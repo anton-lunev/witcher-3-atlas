@@ -20,12 +20,12 @@ jobs:
           node-version-file: package.json
           cache: npm
       - run: npm ci
-      # Every test runs headless, so the headed Chromium build is not downloaded.
-      - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run format:check
       - run: npm run i18n:check
+      # Every test runs headless, so the headed Chromium build is not downloaded.
+      - run: npx playwright install --with-deps --only-shell chromium
       - run: npm test
       - run: npm run build
       - run: npm run test:e2e
