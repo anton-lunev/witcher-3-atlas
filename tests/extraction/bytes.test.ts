@@ -52,9 +52,66 @@ test("a read past the end names the file and the offset of the read", () => {
   expect(caught(() => reader.zString())).toBeInstanceOf(CorruptInput);
 });
 
+test("a non-finite seek target is corrupt input at the current offset", () => {
+  const reader = new ByteReader(sample, "sample.bin", 5);
+  for (const target of [Number.NaN, Number.POSITIVE_INFINITY]) {
+    expect(caught(() => reader.seek(target))).toMatchObject({
+      _tag: "CorruptInput",
+      file: "sample.bin",
+      offset: 5,
+      reason: expect.stringContaining(String(target)),
+    });
+  }
+});
+
+test("fail with a non-finite offset reports the current one and names the bad one", () => {
+  const reader = new ByteReader(sample, "sample.bin", 5);
+  expect(caught(() => reader.fail("bad table", Number.NEGATIVE_INFINITY))).toMatchObject({
+    _tag: "CorruptInput",
+    file: "sample.bin",
+    offset: 5,
+    reason: expect.stringContaining("-Infinity"),
+  });
+});
+
 test("a 64-bit value above the safe range is corrupt input", () => {
   const reader = new ByteReader(sample, "sample.bin", 20);
   expect(caught(() => reader.u64())).toMatchObject({ _tag: "CorruptInput", offset: 20 });
+});
+
+test("u64 accepts 2^53 - 1 and refuses 2^53 at the start of the read", () => {
+  const reader = new ByteReader(
+    Uint8Array.of(0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x1f, 0x00, 0, 0, 0, 0, 0, 0, 0x20, 0),
+    "edge.bin",
+  );
+  expect(reader.u64()).toBe(9007199254740991);
+  expect(caught(() => reader.u64())).toMatchObject({
+    _tag: "CorruptInput",
+    file: "edge.bin",
+    offset: 8,
+  });
+});
+
+test("a reader on a subarray reads from the subarray's start", () => {
+  const buffer = Uint8Array.of(0xee, 0xee, 0xee, 0x07, 0x34, 0x12, 0x43, 0x44, 0x00, 0xee);
+  const reader = new ByteReader(buffer.subarray(3), "sub.bin");
+  expect(reader.length).toBe(7);
+  expect(reader.u8()).toBe(0x07);
+  expect(reader.u16()).toBe(0x1234);
+  expect(reader.fixedString(4)).toBe("CD");
+  expect(reader.offset).toBe(7);
+});
+
+test("a negative or fractional length is corrupt input at the current offset", () => {
+  const reader = new ByteReader(sample, "sample.bin", 5);
+  for (const length of [-1, 1.5]) {
+    expect(caught(() => reader.bytes(length))).toMatchObject({
+      _tag: "CorruptInput",
+      file: "sample.bin",
+      offset: 5,
+    });
+  }
+  expect(reader.offset).toBe(5);
 });
 
 test("invalid UTF-8 is corrupt input", () => {

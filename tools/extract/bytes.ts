@@ -94,9 +94,20 @@ export class ByteReader {
     return this.fixedString(end + 1 - this.#offset);
   }
 
-  /** Throws `CorruptInput` for this file at `offset`, by default the current one. */
+  /**
+   * Throws `CorruptInput` for this file at `offset`, by default the current one.
+   * An `offset` computed from corrupt values can be NaN or infinite, which the
+   * error cannot hold, so the error then names the current offset and the
+   * reason names the bad one.
+   */
   fail(reason: string, offset = this.#offset): never {
-    throw new CorruptInput({ file: this.#file, offset, reason });
+    throw Number.isFinite(offset)
+      ? new CorruptInput({ file: this.#file, offset, reason })
+      : new CorruptInput({
+          file: this.#file,
+          offset: this.#offset,
+          reason: `${reason} (at offset ${offset})`,
+        });
   }
 
   /** Advances past `size` bytes and returns the offset where they start. */
