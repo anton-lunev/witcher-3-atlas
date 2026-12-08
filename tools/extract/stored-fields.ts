@@ -1,0 +1,127 @@
+import { Predicate } from "effect";
+import type { Cr2wChunk, Resource } from "./cr2w.ts";
+import { CorruptInput } from "./errors.ts";
+
+export interface Vector3 {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/**
+ * Typed access to the decoded properties of one struct or chunk. Each accessor
+ * returns `undefined` for a field that is not stored, and throws `CorruptInput`
+ * naming the record and the field for a field of another type. The accessors
+ * are plain functions, so one can be passed on: `fields.required("name", fields.string)`.
+ */
+export interface StoredFields {
+  readonly string: (field: string) => string | undefined;
+  readonly number: (field: string) => number | undefined;
+  readonly strings: (field: string) => ReadonlyArray<string> | undefined;
+  /** A `Vector` whose components are finite. */
+  readonly vector: (field: string) => Vector3 | undefined;
+  readonly struct: (field: string) => StoredFields | undefined;
+  /** An array of structs; one that is not stored is empty. */
+  readonly records: (field: string) => ReadonlyArray<StoredFields>;
+  /** What `read` returns for `field`, which must be stored. */
+  readonly required: <T>(field: string, read: (field: string) => T | undefined) => T;
+}
+
+/**
+ * True for a plain object, the form of a decoded struct or class value. A
+ * `RawValue`, an array and a typed array are not.
+ */
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+const isStrings = (value: unknown): value is ReadonlyArray<string> =>
+  Array.isArray(value) && value.every(Predicate.isString);
+
+/** A stored `Vector` in lower case, with a component that is not stored as 0. */
+export function vectorOf(value: unknown): Vector3 | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const { X: x = 0, Y: y = 0, Z: z = 0 } = value;
+  return typeof x === "number" && typeof y === "number" && typeof z === "number"
+    ? { x, y, z }
+    : undefined;
+}
+
+/**
+ * The fields of `value`, a decoded struct. `where` names it in errors, such as
+ * "record 3" or "chunk 0"; the values are already decoded, so the offset is 0.
+ */
+export function storedFields(file: string, where: string, value: unknown): StoredFields {
+  const corrupt = (reason: string): CorruptInput => new CorruptInput({ file, offset: 0, reason });
+  if (!isRecord(value)) {
+    throw corrupt(`${where} is not a struct`);
+  }
+  const typed =
+    <T>(is: (stored: unknown) => stored is T, what: string) =>
+    (field: string): T | undefined => {
+      const stored = value[field];
+      if (stored !== undefined && !is(stored)) {
+        throw corrupt(`${where}: ${field} is not ${what}`);
+      }
+      return stored;
+    };
+  const fields: StoredFields = {
+    string: typed(Predicate.isString, "a string"),
+    number: typed(Predicate.isNumber, "a number"),
+    strings: typed(isStrings, "a list of strings"),
+    vector: (field) => {
+      const stored = value[field];
+      if (stored === undefined) {
+        return undefined;
+      }
+      const vector = vectorOf(stored);
+      if (vector === undefined || ![vector.x, vector.y, vector.z].every(Number.isFinite)) {
+        throw corrupt(`${where}: ${field} is not a vector of finite numbers`);
+      }
+      return vector;
+    },
+    struct: (field) => {
+      const stored = value[field];
+      return stored === undefined ? undefined : storedFields(file, `${where}, ${field}`, stored);
+    },
+    records: (field) => {
+      const stored = value[field];
+      if (stored === undefined) {
+        return [];
+      }
+      if (!Array.isArray(stored)) {
+        throw corrupt(`${where}: ${field} is not an array`);
+      }
+      return stored.map((record: unknown, index) =>
+        storedFields(file, `record ${index} of ${field}`, record),
+      );
+    },
+    required: (field, read) => {
+      const stored = read(field);
+      if (stored === undefined) {
+        throw corrupt(`${where}: ${field} is missing`);
+      }
+      return stored;
+    },
+  };
+  return fields;
+}
+
+/** Chunk 0 of `resource` when its class is `className`; otherwise corrupt input naming the class found. */
+export function rootChunk(resource: Resource, className: string): Cr2wChunk {
+  const root = resource.chunks[0];
+  if (root?.className !== className) {
+    throw new CorruptInput({
+      file: resource.file,
+      offset: 0,
+      reason: `${root === undefined ? "there is no chunk 0" : `chunk 0 is a ${root.className}`}, where a ${className} belongs`,
+    });
+  }
+  return root;
+}

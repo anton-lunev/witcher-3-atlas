@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { parseResource, vectorOf } from "../../tools/extract/cr2w.ts";
+import { RawValue } from "../../tools/extract/cr2w-values.ts";
+import { parseResource } from "../../tools/extract/cr2w.ts";
 import { CorruptInput } from "../../tools/extract/errors.ts";
 import {
   type FixtureProperty,
@@ -42,7 +43,7 @@ const thing = {
   className: "CThing",
   parent: -1,
   properties: { count: 7 },
-  tailLength: 0,
+  tail: new Uint8Array(0),
 };
 
 /** The offset of the `CorruptInput` that parsing `bytes` throws. */
@@ -131,11 +132,13 @@ test("every value the writer can write comes back", () => {
   const resource = parseResource(bytes, "round.w2x");
   expect(resource.imports).toEqual([{ path: WORLD, className: "CGameWorld", flags: 4 }]);
   expect(
-    resource.chunks.map((chunk) => [chunk.index, chunk.className, chunk.parent, chunk.tailLength]),
+    resource.chunks.map((chunk) => [chunk.index, chunk.className, chunk.parent, chunk.tail]),
   ).toEqual([
-    [0, "CRoot", -1, 0],
-    [1, "CChild", 0, 3],
+    [0, "CRoot", -1, new Uint8Array(0)],
+    // The tail is a view of the given bytes.
+    [1, "CChild", 0, Uint8Array.of(9, 9, 9)],
   ]);
+  expect(resource.chunks[1]?.tail.buffer).toBe(bytes.buffer);
   expect(resource.chunks[1]?.properties).toEqual({ value: 1 });
   expect(resource.chunks[0]?.properties).toEqual({
     flag: true,
@@ -297,6 +300,10 @@ test("a value the encodings table does not allow stays raw", () => {
     // Name 1 is CRoot: three bytes are no enum, bit field or struct, so the payload alone stays raw.
     variant: { variantType: "CRoot", value: { type: "CRoot", raw: hex("070707") } },
   });
+  // A value kept as bytes is a RawValue that says why.
+  const maybe = properties?.["maybe"];
+  expect(maybe).toBeInstanceOf(RawValue);
+  expect(maybe instanceof RawValue ? maybe.reason : "").toContain("Bool 2");
 });
 
 test("a type found to be a bit field is read as one in an array, and a third duplicate is #3", () => {
@@ -344,7 +351,7 @@ test("a value the writer cannot write is a plain error", () => {
 
 test("a chunk that is not a property list is all tail, and bytes after the file size are ignored", () => {
   expect(parseResource(patched(253, [0x40]), "clip.w2x").chunks).toEqual([
-    { ...thing, properties: {}, tailLength: 15 },
+    { ...thing, properties: {}, tail: patched(253, [0x40]).subarray(253) },
   ]);
   const longer = Uint8Array.from([...handBuilt(), 0x49, 0x52, 0x59, 0x4c, 0x0c, 0x01, 0x00, 0x00]);
   expect(parseResource(longer, "layer.w2l").chunks).toEqual([thing]);
@@ -403,15 +410,4 @@ test("a damaged property list is corrupt input at the property", () => {
   expect(offsetOf(patched(258, [0x03, 0x00, 0x00, 0x00]))).toBe(254);
   // The chunk is 13 bytes long, so it ends before the zero that ends the list.
   expect(offsetOf(patched(237, [0x0d, 0x00, 0x00, 0x00]))).toBe(266);
-});
-
-test("vectorOf reads a stored Vector", () => {
-  expect(vectorOf({ X: 1, Y: 2, Z: 3, W: 1 })).toEqual({ x: 1, y: 2, z: 3 });
-  expect(vectorOf({ Y: -4.5 })).toEqual({ x: 0, y: -4.5, z: 0 });
-  expect(vectorOf({})).toEqual({ x: 0, y: 0, z: 0 });
-  expect(vectorOf(undefined)).toBeUndefined();
-  expect(vectorOf(null)).toBeUndefined();
-  expect(vectorOf("1,2,3")).toBeUndefined();
-  expect(vectorOf([1, 2, 3])).toBeUndefined();
-  expect(vectorOf({ X: "1", Y: 2, Z: 3 })).toBeUndefined();
 });

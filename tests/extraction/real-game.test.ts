@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
+import { RawValue } from "../../tools/extract/cr2w-values.ts";
 import { parseResource } from "../../tools/extract/cr2w.ts";
 import { type Game, openGame } from "../../tools/extract/game.ts";
 import { decodeStringTable } from "../../tools/extract/locales.ts";
@@ -80,12 +81,10 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
   });
 
   const rawValues = (value: unknown): number => {
+    if (value instanceof RawValue) return 1;
     if (value === null || typeof value !== "object" || ArrayBuffer.isView(value)) return 0;
-    if (Array.isArray(value))
-      return value.reduce((sum: number, item: unknown) => sum + rawValues(item), 0);
-    const fields = Object.entries(value);
-    if (fields.some(([name, field]) => name === "raw" && field instanceof Uint8Array)) return 1;
-    return fields.reduce((sum, [, field]) => sum + rawValues(field), 0);
+    const items: ReadonlyArray<unknown> = Array.isArray(value) ? value : Object.values(value);
+    return items.reduce((sum: number, item) => sum + rawValues(item), 0);
   };
   const recordCounts = (game: Game, suffix: string): ReadonlyArray<readonly [string, number]> =>
     game.list(suffix).map((resource) => {
@@ -179,7 +178,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
           (resource) => parseResource(game.read(resource.entry.path), resource.entry.path).chunks,
         );
       const undecoded = chunks.reduce((sum, chunk) => sum + rawValues(chunk.properties), 0);
-      const tails = chunks.filter((chunk) => chunk.tailLength > 0).length;
+      const tails = chunks.filter((chunk) => chunk.tail.length > 0).length;
       return [suffix, game.list(suffix).length, undecoded, tails];
     });
     expect(families).toEqual([

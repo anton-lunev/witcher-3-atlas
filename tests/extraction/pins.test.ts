@@ -129,6 +129,11 @@ test("an incomplete record is corrupt input and is named", () => {
   expect(
     reasonOf(pinFile([[...without("entityPosition"), prop("entityPosition", "Vector", infinite)]])),
   ).toMatch(/record 0.*entityPosition/);
+  // Three bytes are no struct, so the position is kept as bytes: it fails, it is not the origin.
+  const damaged = { raw: Uint8Array.of(0, 1, 2) };
+  expect(
+    reasonOf(pinFile([[...without("entityPosition"), prop("entityPosition", "Vector", damaged)]])),
+  ).toMatch(/record 0.*entityPosition/);
   expect(
     reasonOf(resourceOf("CEntityMapPinsResource", [prop("mappinsInfo", "array:2,0,Uint32", [7])])),
   ).toMatch(/record 0/);
