@@ -93,15 +93,12 @@ test("layers are matched exhaustively", () => {
 });
 
 test("brands do not mix", () => {
-  const region: RegionId = Schema.decodeSync(RegionId)("velen-novigrad");
-  const metres: WorldMetres = Schema.decodeSync(WorldMetres)(12.5);
-  // @ts-expect-error a FeatureId is not a RegionId
-  const wrongId: RegionId = Schema.decodeSync(FeatureId)("velen-novigrad/RoadSign/x");
-  // @ts-expect-error pixels are not metres
-  const wrongUnit: WorldMetres = Schema.decodeSync(LayerPixels)(12.5);
-  // @ts-expect-error a plain string is not a RegionId
-  const plain: RegionId = "velen-novigrad";
-  expect([region, metres, wrongId, wrongUnit, plain]).toHaveLength(5);
+  expectTypeOf(Schema.decodeSync(RegionId)("velen-novigrad")).toEqualTypeOf<RegionId>();
+  expectTypeOf(Schema.decodeSync(WorldMetres)(12.5)).toEqualTypeOf<WorldMetres>();
+  expectTypeOf<FeatureId>().not.toExtend<RegionId>();
+  expectTypeOf<LayerPixels>().not.toExtend<WorldMetres>();
+  expectTypeOf<string>().not.toExtend<RegionId>();
+  expectTypeOf<number>().not.toExtend<WorldMetres>();
 });
 
 test("a strings file round-trips", () => {
@@ -120,8 +117,6 @@ test("the strings table is indexed by StringId only", () => {
   });
   const id = Schema.decodeSync(StringId)("1053361");
   expectTypeOf(strings[id]).toEqualTypeOf<string | undefined>();
-  const plainKey: string = "1053361";
-  // @ts-expect-error a plain string does not index the strings table
-  const byPlainKey = strings[plainKey];
-  expect([strings[id], byPlainKey]).toEqual(["Novigrad", "Novigrad"]);
+  expectTypeOf<string>().not.toExtend<keyof typeof strings>();
+  expect(strings[id]).toBe("Novigrad");
 });

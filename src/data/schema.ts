@@ -50,11 +50,7 @@ export const WorldPoint = Schema.Struct({
 });
 export type WorldPoint = typeof WorldPoint.Type;
 
-export const WorldPosition = Schema.Struct({
-  x: WorldMetres,
-  y: WorldMetres,
-  z: WorldMetres,
-});
+export const WorldPosition = Schema.Struct({ ...WorldPoint.fields, z: WorldMetres });
 export type WorldPosition = typeof WorldPosition.Type;
 
 export const Feature = Schema.Struct({

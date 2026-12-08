@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Order } from "effect";
+
+/** Code-unit order, so the result is the same in every locale. */
+const byPath = Order.mapInput(Order.String, (member: { readonly path: string }) => member.path);
 
 /** The first 16 hex digits of the SHA-256 of `bytes`. */
 export function contentHash(bytes: Uint8Array): string {
@@ -15,7 +19,7 @@ export function directoryHash(
   members: ReadonlyArray<{ readonly path: string; readonly hash: string }>,
 ): string {
   const lines = members
-    .toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    .toSorted(byPath)
     .map((member) => `${member.path}\t${member.hash}\n`)
     .join("");
   return contentHash(new TextEncoder().encode(lines));

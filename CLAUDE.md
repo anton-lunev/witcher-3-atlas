@@ -1,7 +1,7 @@
 # The Witcher 3 Atlas
 
-- Checks: `npm run typecheck`, `npm run lint`, `npm run format:check` and `npm test` must all pass before a commit.
-- Write every relative import with its `.ts` or `.tsx` extension; Node runs the files in `tools/` directly and needs it.
+- `npm run check` (type check, lint, format check, tests) must pass before a commit. The type check must print no diagnostics, suggestions included.
+- Relative imports carry their `.ts` or `.tsx` extension because Node runs the files in `tools/` directly; `lint` enforces it.
 - Read `docs/superpowers/plans/2026-12-07-atlas.md` before changing a schema.
 
 # Learning more about Effect
