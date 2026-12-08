@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { openGame } from "../../tools/extract/game.ts";
@@ -12,7 +11,7 @@ import {
 import { discoverRegions } from "../../tools/extract/regions.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
 import { buildFixtureGame } from "../../tools/fixtures/build.ts";
-import { contentsOf, filesOf, fixtureGame } from "./helpers.ts";
+import { contentsOf, emptyDir, filesOf, fixtureGame } from "./helpers.ts";
 
 // The fixture that the read-only tests share.
 const root = fixtureGame();
@@ -79,8 +78,8 @@ test("building twice gives the same bytes, and a folder that is not a fixture is
     "content/content0/texture.cache",
   ]);
   expect(contentsOf(second)).toEqual(contentsOf(root));
-  const foreign = mkdtempSync(join(tmpdir(), "atlas-foreign-"));
+  const foreign = emptyDir();
   writeFileSync(join(foreign, "keep.txt"), "mine");
-  expect(() => buildFixtureGame(foreign)).toThrow(/atlas-foreign-/);
+  expect(() => buildFixtureGame(foreign)).toThrow(foreign);
   expect(readFileSync(join(foreign, "keep.txt"), "utf8")).toBe("mine");
 });

@@ -1,6 +1,6 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { Order, Schema } from "effect";
+import { Schema } from "effect";
 import {
   AtlasEntry,
   CoverageReport,
@@ -56,8 +56,6 @@ const ENGLISH = "en";
 const DATA = "data";
 const ATLAS_FILE = "atlas.json";
 const NOT_IN_TABLE = "not in the English table";
-
-const byId = Order.mapInput(Order.Number, ([id]: readonly [number, string]) => id);
 
 const decodeStringId = Schema.decodeSync(StringId);
 const decodeBounds = Schema.decodeSync(RegionManifest.fields.bounds);
@@ -119,13 +117,14 @@ async function extractOpened(
   const english = readStringTable(game.stringTable(ENGLISH));
   const coverage = createCoverage();
   const dataDir = join(out, DATA);
-  const marked = new Map<number, string>();
+  const marked = new Map<StringId, string>();
   const missing = new Set<number>();
   const markString = (id: number): StringId | undefined => {
     const text = english.strings.get(id);
     if (text !== undefined) {
-      marked.set(id, text);
-      return decodeStringId(String(id));
+      const stringId = decodeStringId(String(id));
+      marked.set(stringId, text);
+      return stringId;
     }
     if (!missing.has(id)) {
       missing.add(id);
@@ -147,8 +146,8 @@ async function extractOpened(
   };
 
   const regions = discoverRegions(game);
-  const known = regions.map((region) => region.id);
-  const unknown = detailRegions.find((name) => !known.some((id) => id === name));
+  const known: ReadonlyArray<string> = regions.map((region) => region.id);
+  const unknown = detailRegions.find((name) => !known.includes(name));
   if (unknown !== undefined) {
     throw new UnknownRegion({ region: unknown, known });
   }
@@ -211,8 +210,8 @@ async function extractOpened(
   coverage.source({ family: "pin-types", found: pinTypes.size, emitted: pinTypes.size });
 
   const strings: Record<StringId, string> = {};
-  for (const [id, text] of [...marked].toSorted(byId)) {
-    strings[decodeStringId(String(id))] = text;
+  for (const [id, text] of marked) {
+    strings[id] = text;
   }
   const locale = Schema.decodeSync(LocaleTag)(ENGLISH);
   const stringsFile = writeHashed(

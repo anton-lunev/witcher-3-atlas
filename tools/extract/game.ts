@@ -11,12 +11,10 @@ export interface GameResource {
 }
 
 /** An installed game, with every bundle open until `close`. */
-export interface Game {
+export interface Game extends Pick<GamePaths, "textureCache" | "stringTable"> {
   readonly root: string;
   readonly build: string;
   readonly bundles: ReadonlyArray<string>;
-  readonly textureCache: string;
-  stringTable(code: string): string;
   find(depotPath: string): GameResource | undefined;
   /** The bytes of `depotPath` and the bundle they come from; a missing resource when no bundle holds it. */
   load(depotPath: string): { readonly bundle: string; readonly bytes: Uint8Array };
@@ -27,7 +25,6 @@ export interface Game {
 
 /** Where an installed game keeps the files the extractor reads; the fixture writer uses it too. */
 export interface GamePaths {
-  readonly content: string;
   readonly bundles: string;
   readonly textureCache: string;
   readonly stringTable: (code: string) => string;
@@ -39,7 +36,6 @@ export interface GamePaths {
 export function gamePaths(root: string): GamePaths {
   const content = join(root, "content", "content0");
   return {
-    content,
     bundles: join(content, "bundles"),
     textureCache: join(content, "texture.cache"),
     stringTable: (code) => join(content, `${code}.w3strings`),
@@ -88,7 +84,7 @@ export function openGame(root: string): Game {
     throw error;
   }
 
-  const load = (depotPath: string): { readonly bundle: string; readonly bytes: Uint8Array } => {
+  const load: Game["load"] = (depotPath) => {
     const found = resources.get(depotPath);
     if (found === undefined) {
       throw new MissingResource({ depotPath });
