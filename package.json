@@ -3,12 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "vite",
     "typecheck": "effect-tsgo tsc -p tsconfig.json",
     "lint": "oxlint",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
+    "i18n:types": "i18next-cli types",
+    "i18n:check": "i18next-cli types --ci && i18next-cli status && i18next-cli status --unused && i18next-cli lint",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm test"
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run i18n:check && npm test"
   },
   "dependencies": {
     "@tanstack/react-router": "1.171.0",

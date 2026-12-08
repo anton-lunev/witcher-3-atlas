@@ -1,0 +1,21 @@
+{
+  "app": {
+    "title": "The Witcher 3 Atlas"
+  },
+  "nav": {
+    "home": "Home",
+    "about": "About"
+  },
+  "home": {
+    "intro": "An interactive map of the world of The Witcher 3: Wild Hunt."
+  },
+  "about": {
+    "heading": "About this atlas",
+    "notice": "This is an unofficial fan work and is not approved/endorsed by CD PROJEKT RED.",
+    "credits": "The Witcher 3: Wild Hunt and its content belong to CD PROJEKT S.A. The game is set in the universe created by Andrzej Sapkowski."
+  },
+  "notFound": {
+    "message": "There is no page at this address."
+  },
+  "loading": "Loading…"
+}
