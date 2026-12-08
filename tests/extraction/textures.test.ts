@@ -159,7 +159,7 @@ test("close can be called twice, and decode after close fails without reading", 
   const entry = cache.find("gameplay/gui_new/interiors/hut.png")!;
   cache.close();
   cache.close();
-  expect(() => cache.decode(entry)).toThrow("decode after close");
+  expect(() => cache.decode(entry)).toThrow("read after close");
 });
 
 test("the fixture writer rejects a block it cannot encode exactly", () => {

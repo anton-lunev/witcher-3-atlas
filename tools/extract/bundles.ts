@@ -1,8 +1,7 @@
-import { closeSync, fstatSync, openSync } from "node:fs";
 import { crc32, inflateSync } from "node:zlib";
 import { ByteReader } from "./bytes.ts";
 import { CorruptInput, UnsupportedVersion } from "./errors.ts";
-import { readAt } from "./files.ts";
+import { type OpenFile, openFile } from "./files.ts";
 
 /** One index record of a bundle, with its depot path in forward slashes. */
 export interface BundleEntry {
@@ -36,24 +35,24 @@ export const BUNDLE_PATH_FIELD = 256;
  * Layout: `docs/data-sources.md`, section Bundles.
  */
 export function openBundle(file: string): Bundle {
-  const fd = openSync(file, "r");
+  const source = openFile(file);
   try {
-    const entries = readIndex(fd, file);
+    const entries = readIndex(source);
     return {
       file,
       entries,
       find: (depotPath) => entries.find((entry) => entry.path === depotPath),
-      read: (entry) => readEntry(fd, file, entry),
-      close: () => closeSync(fd),
+      read: (entry) => readEntry(source, entry),
+      close: source.close,
     };
   } catch (error) {
-    closeSync(fd);
+    source.close();
     throw error;
   }
 }
 
-function readIndex(fd: number, file: string): ReadonlyArray<BundleEntry> {
-  const fileSize = fstatSync(fd).size;
+function readIndex(source: OpenFile): ReadonlyArray<BundleEntry> {
+  const { file, size: fileSize } = source;
   if (fileSize < BUNDLE_HEADER) {
     throw new CorruptInput({
       file,
@@ -61,7 +60,7 @@ function readIndex(fd: number, file: string): ReadonlyArray<BundleEntry> {
       reason: `${fileSize} bytes is shorter than the ${BUNDLE_HEADER}-byte header`,
     });
   }
-  const header = new ByteReader(readAt(fd, file, 0, BUNDLE_HEADER), file);
+  const header = new ByteReader(source.read(0, BUNDLE_HEADER), file);
   header.magic(BUNDLE_MAGIC, "a bundle");
   header.seek(0x14);
   const layout = header.u16();
@@ -82,7 +81,7 @@ function readIndex(fd: number, file: string): ReadonlyArray<BundleEntry> {
   }
 
   // Header and index in one buffer, so the reader's offsets are file offsets.
-  const index = new ByteReader(readAt(fd, file, 0, BUNDLE_HEADER + indexSize), file);
+  const index = new ByteReader(source.read(0, BUNDLE_HEADER + indexSize), file);
   const entries: Array<BundleEntry> = [];
   for (let record = BUNDLE_HEADER; record < BUNDLE_HEADER + indexSize; record += BUNDLE_RECORD) {
     index.seek(record);
@@ -104,7 +103,8 @@ function readIndex(fd: number, file: string): ReadonlyArray<BundleEntry> {
   return entries;
 }
 
-function readEntry(fd: number, file: string, entry: BundleEntry): Uint8Array {
+function readEntry(source: OpenFile, entry: BundleEntry): Uint8Array {
+  const { file } = source;
   if (entry.compression !== 0 && entry.compression !== 1) {
     throw new UnsupportedVersion({
       file,
@@ -114,7 +114,7 @@ function readEntry(fd: number, file: string, entry: BundleEntry): Uint8Array {
   }
   const corrupt = (reason: string): CorruptInput =>
     new CorruptInput({ file, offset: entry.offset, reason: `${entry.path}: ${reason}` });
-  const stored = readAt(fd, file, entry.offset, entry.compressedSize);
+  const stored = source.read(entry.offset, entry.compressedSize);
   let bytes: Uint8Array = stored;
   if (entry.compression === 1) {
     try {

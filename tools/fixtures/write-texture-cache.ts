@@ -1,5 +1,5 @@
 import { deflateSync } from "node:zlib";
-import { DXT5_BLOCK } from "../extract/dxt.ts";
+import { DXT5_BLOCK, dxt5Size } from "../extract/dxt.ts";
 import {
   TEXTURE_CACHE_MAGIC,
   TEXTURE_CACHE_VERSION,
@@ -94,9 +94,10 @@ function encodeSolidBlocks({ path, width, height, rgba }: TextureFixture): Uint8
     );
   }
   const blocksAcross = width / 4;
-  const blocks = new Uint8Array(blocksAcross * (height / 4) * DXT5_BLOCK);
+  const blocksDown = height / 4;
+  const blocks = new Uint8Array(dxt5Size(width, height));
   const view = new DataView(blocks.buffer);
-  for (let blockY = 0; blockY < height / 4; blockY++) {
+  for (let blockY = 0; blockY < blocksDown; blockY++) {
     for (let blockX = 0; blockX < blocksAcross; blockX++) {
       const first = (blockY * 4 * width + blockX * 4) * 4;
       const colour = rgba.subarray(first, first + 4);

@@ -96,3 +96,11 @@ test("an unknown compression code is refused on read", () => {
   expect([...bundle.read(bundle.entries[0]!)]).toEqual([...text("pins")]);
   bundle.close();
 });
+
+test("close can be called twice, and read after close fails without reading", () => {
+  const bundle = openBundle(save(writeBundle(entries)));
+  const entry = bundle.find("game/hub_pins/fixture_land.w2em")!;
+  bundle.close();
+  bundle.close();
+  expect(() => bundle.read(entry)).toThrow("read after close");
+});

@@ -15,13 +15,20 @@ export class ByteReader {
   readonly #bytes: Uint8Array;
   readonly #view: DataView;
   readonly #file: string;
+  readonly #base: number;
   #offset = 0;
 
-  constructor(bytes: Uint8Array, file: string, offset = 0) {
+  /**
+   * `base` is the file offset of the first of `bytes`, for a reader over one
+   * part of a file: reads and `seek` count from the start of `bytes`, errors
+   * name offsets in the file.
+   */
+  constructor(bytes: Uint8Array, file: string, offset = 0, base = 0) {
     this.length = bytes.byteLength;
     this.#bytes = bytes;
     this.#view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     this.#file = file;
+    this.#base = base;
     this.seek(offset);
   }
 
@@ -105,17 +112,18 @@ export class ByteReader {
   }
 
   /**
-   * Throws `CorruptInput` for this file at `offset`, by default the current one.
+   * Throws `CorruptInput` for this file at `offset` of the reader's bytes, by
+   * default the current one; the error names that place in the file.
    * An `offset` computed from corrupt values can be NaN or infinite, which the
    * error cannot hold, so the error then names the current offset and the
    * reason names the bad one.
    */
   fail(reason: string, offset = this.#offset): never {
     throw Number.isFinite(offset)
-      ? new CorruptInput({ file: this.#file, offset, reason })
+      ? new CorruptInput({ file: this.#file, offset: this.#base + offset, reason })
       : new CorruptInput({
           file: this.#file,
-          offset: this.#offset,
+          offset: this.#base + this.#offset,
           reason: `${reason} (at offset ${offset})`,
         });
   }

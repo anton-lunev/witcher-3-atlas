@@ -160,3 +160,14 @@ test("magic consumes matching bytes and refuses others at their start", () => {
     reason: "not a sample: the magic is not AB",
   });
 });
+
+test("a reader over part of a file names file offsets in its errors", () => {
+  const reader = new ByteReader(sample.subarray(4, 12), "sample.bin", 2, 1000);
+  expect(reader.offset).toBe(2);
+  expect(caught(() => reader.fail("bad"))).toMatchObject({ offset: 1002 });
+  expect(caught(() => reader.fail("bad", 0))).toMatchObject({ offset: 1000 });
+  expect(caught(() => reader.seek(9))).toMatchObject({ _tag: "CorruptInput", offset: 1009 });
+  reader.seek(6);
+  expect(caught(() => reader.u32())).toMatchObject({ _tag: "CorruptInput", offset: 1006 });
+  expect(caught(() => reader.seek(Number.NaN))).toMatchObject({ offset: 1006 });
+});

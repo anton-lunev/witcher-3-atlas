@@ -1,90 +1,103 @@
+import { endianness } from "node:os";
+
 /** Bytes in one BC3 block of 4 × 4 pixels: 8 of alpha, then 8 of colour. */
 export const DXT5_BLOCK = 16;
 
+/** Bytes of BC3 data for a `width × height` image: whole blocks, row by row, edge blocks included. */
+export function dxt5Size(width: number, height: number): number {
+  return Math.ceil(width / 4) * Math.ceil(height / 4) * DXT5_BLOCK;
+}
+
 /**
  * Decodes BC3 (DXT5) blocks into `width × height` pixels of R, G, B, A, rows
- * top to bottom. `data` holds `ceil(width / 4) × ceil(height / 4)` blocks, row
- * by row; the caller checks its length. Pixels of an edge block that fall
- * outside the image are dropped. The format's descriptions leave the rounding
- * open; this one is that of the reader that decoded the game's tiles.
+ * top to bottom. `data` holds `dxt5Size(width, height)` bytes; the caller
+ * checks its length. Pixels of an edge block that fall outside the image are
+ * dropped. The format's descriptions leave the rounding open; this one is that
+ * of the reader that decoded the game's tiles.
  */
 export function decodeDxt5(data: Uint8Array, width: number, height: number): Uint8Array {
   const rgba = new Uint8Array(width * height * 4);
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  // One store per pixel: this loop is where the extractor spends its time. The
+  // palettes hold R, G, B, A in bits 0, 8, 16 and 24, the byte order of a
+  // little-endian word.
+  const pixels = new Uint32Array(rgba.buffer);
   const blocksAcross = Math.ceil(width / 4);
   const blocksDown = Math.ceil(height / 4);
-  const alphas = new Uint8Array(8);
-  const colours = new Uint8Array(12);
+  const alphas = new Uint32Array(8);
+  const colours = new Uint32Array(4);
 
   for (let blockY = 0; blockY < blocksDown; blockY++) {
+    const rows = Math.min(4, height - blockY * 4);
     for (let blockX = 0; blockX < blocksAcross; blockX++) {
+      const columns = Math.min(4, width - blockX * 4);
       const block = (blockY * blocksAcross + blockX) * DXT5_BLOCK;
-      alphaPalette(view.getUint8(block), view.getUint8(block + 1), alphas);
-      colourPalette(view.getUint16(block + 8, true), view.getUint16(block + 10, true), colours);
-      // 48 bits of alpha indices, read as two 24-bit halves so that the
-      // shifts stay within 32-bit integers.
-      const alphaLow = view.getUint16(block + 2, true) | (view.getUint8(block + 4) << 16);
-      const alphaHigh = view.getUint16(block + 5, true) | (view.getUint8(block + 7) << 16);
-      const colourIndices = view.getUint32(block + 12, true);
-
-      for (let pixel = 0; pixel < 16; pixel++) {
-        const x = blockX * 4 + (pixel % 4);
-        const y = blockY * 4 + Math.floor(pixel / 4);
-        if (x >= width || y >= height) {
-          continue;
+      alphaPalette(data[block] ?? 0, data[block + 1] ?? 0, alphas);
+      colourPalette(u16(data, block + 8), u16(data, block + 10), colours);
+      // 48 bits of alpha indices as two 24-bit halves of two rows each, so
+      // that the shifts stay within 32-bit integers.
+      const alphaLow = u16(data, block + 2) | ((data[block + 4] ?? 0) << 16);
+      const alphaHigh = u16(data, block + 5) | ((data[block + 7] ?? 0) << 16);
+      const colourIndices = u16(data, block + 12) | (u16(data, block + 14) << 16);
+      for (let row = 0; row < rows; row++) {
+        const alphaRow = row < 2 ? alphaLow >>> (row * 12) : alphaHigh >>> ((row - 2) * 12);
+        const colourRow = colourIndices >>> (row * 8);
+        const out = (blockY * 4 + row) * width + blockX * 4;
+        for (let column = 0; column < columns; column++) {
+          pixels[out + column] =
+            (colours[(colourRow >>> (column * 2)) & 3] ?? 0) |
+            (alphas[(alphaRow >>> (column * 3)) & 7] ?? 0);
         }
-        const alphaIndex =
-          pixel < 8 ? (alphaLow >>> (pixel * 3)) & 7 : (alphaHigh >>> ((pixel - 8) * 3)) & 7;
-        const colour = ((colourIndices >>> (pixel * 2)) & 3) * 3;
-        const out = (y * width + x) * 4;
-        rgba[out] = colours[colour] ?? 0;
-        rgba[out + 1] = colours[colour + 1] ?? 0;
-        rgba[out + 2] = colours[colour + 2] ?? 0;
-        rgba[out + 3] = alphas[alphaIndex] ?? 0;
       }
     }
+  }
+  if (endianness() === "BE") {
+    Buffer.from(rgba.buffer).swap32();
   }
   return rgba;
 }
 
-/** Fills the eight alpha values of a block from its endpoints. */
-function alphaPalette(a0: number, a1: number, palette: Uint8Array): void {
-  palette[0] = a0;
-  palette[1] = a1;
+/** The little-endian 16-bit value at `at`. */
+function u16(data: Uint8Array, at: number): number {
+  return (data[at] ?? 0) | ((data[at + 1] ?? 0) << 8);
+}
+
+/** Fills the eight alpha values of a block from its endpoints, each in bits 24 to 31. */
+function alphaPalette(a0: number, a1: number, palette: Uint32Array): void {
+  palette[0] = a0 << 24;
+  palette[1] = a1 << 24;
   if (a0 > a1) {
     for (let step = 1; step <= 6; step++) {
-      palette[step + 1] = Math.floor(((7 - step) * a0 + step * a1 + 3) / 7);
+      palette[step + 1] = Math.floor(((7 - step) * a0 + step * a1 + 3) / 7) << 24;
     }
   } else {
     for (let step = 1; step <= 4; step++) {
-      palette[step + 1] = Math.floor(((5 - step) * a0 + step * a1 + 2) / 5);
+      palette[step + 1] = Math.floor(((5 - step) * a0 + step * a1 + 2) / 5) << 24;
     }
     palette[6] = 0;
-    palette[7] = 255;
+    palette[7] = 255 << 24;
   }
 }
 
 /**
- * Fills the four colours of a block, three channels each, from its 5:6:5
- * endpoints. BC3 always interpolates two colours between the endpoints,
- * whichever of `c0` and `c1` is larger, unlike BC1.
+ * Fills the four colours of a block, red in bits 0 to 7, green in 8 to 15 and
+ * blue in 16 to 23, from its 5:6:5 endpoints. BC3 always interpolates two
+ * colours between the endpoints, whichever of `c0` and `c1` is larger, unlike
+ * BC1.
  */
-function colourPalette(c0: number, c1: number, palette: Uint8Array): void {
-  const first = expand565(c0);
-  const second = expand565(c1);
-  for (let channel = 0; channel < 3; channel++) {
-    const from = first[channel] ?? 0;
-    const to = second[channel] ?? 0;
-    palette[channel] = from;
-    palette[3 + channel] = to;
-    palette[6 + channel] = Math.floor((2 * from + to + 1) / 3);
-    palette[9 + channel] = Math.floor((from + 2 * to + 1) / 3);
-  }
+function colourPalette(c0: number, c1: number, palette: Uint32Array): void {
+  const r0 = expand5(c0 >>> 11);
+  const g0 = expand6((c0 >>> 5) & 0x3f);
+  const b0 = expand5(c0 & 0x1f);
+  const r1 = expand5(c1 >>> 11);
+  const g1 = expand6((c1 >>> 5) & 0x3f);
+  const b1 = expand5(c1 & 0x1f);
+  palette[0] = r0 | (g0 << 8) | (b0 << 16);
+  palette[1] = r1 | (g1 << 8) | (b1 << 16);
+  palette[2] = third(r0, r1) | (third(g0, g1) << 8) | (third(b0, b1) << 16);
+  palette[3] = third(r1, r0) | (third(g1, g0) << 8) | (third(b1, b0) << 16);
 }
 
-/** The 8-bit red, green and blue of a 5:6:5 colour. */
-function expand565(colour: number): readonly [number, number, number] {
-  const expand5 = (value: number): number => (value * 527 + 23) >> 6;
-  const expand6 = (value: number): number => (value * 259 + 33) >> 6;
-  return [expand5(colour >>> 11), expand6((colour >>> 5) & 0x3f), expand5(colour & 0x1f)];
-}
+const expand5 = (value: number): number => (value * 527 + 23) >> 6;
+const expand6 = (value: number): number => (value * 259 + 33) >> 6;
+/** The channel a third of the way from `near` to `far`. */
+const third = (near: number, far: number): number => Math.floor((2 * near + far + 1) / 3);
