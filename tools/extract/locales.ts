@@ -92,7 +92,7 @@ export function decodeStringTable(bytes: Uint8Array, file: string): StringTable 
   }
 
   const index: Array<{ record: number; id: number; offset: number; length: number }> = [];
-  const stringCount = readCount(body);
+  const stringCount = body.count();
   for (let read = 0; read < stringCount; read++) {
     const record = body.offset;
     const id = (body.u32() ^ magic) >>> 0;
@@ -102,14 +102,14 @@ export function decodeStringTable(bytes: Uint8Array, file: string): StringTable 
   }
 
   const keys = new Map<number, number>();
-  const keyCount = readCount(body);
+  const keyCount = body.count();
   for (let read = 0; read < keyCount; read++) {
     const hash = body.u32();
     keys.set(hash, (body.u32() ^ magic) >>> 0);
   }
 
   const bufferField = body.offset;
-  const bufferLength = readCount(body);
+  const bufferLength = body.count();
   if (body.offset + bufferLength !== body.length) {
     return body.fail(
       `a text buffer of ${bufferLength} bytes at ${body.offset} does not end where the key's low half starts, at ${body.length}`,
@@ -140,26 +140,4 @@ export function decodeStringTable(bytes: Uint8Array, file: string): StringTable 
   }
 
   return { version: STRING_TABLE_VERSION, languageKey, strings, keys };
-}
-
-/**
- * A count of the layout: the first byte holds 6 bits and the flag `0x40`,
- * each later byte 7 bits and the flag `0x80`, lowest bits first.
- */
-function readCount(reader: ByteReader): number {
-  const start = reader.offset;
-  const first = reader.u8();
-  let value = first & 0x3f;
-  let more = (first & 0x40) !== 0;
-  let scale = 0x40;
-  while (more) {
-    const next = reader.u8();
-    value += (next & 0x7f) * scale;
-    scale *= 0x80;
-    more = (next & 0x80) !== 0;
-  }
-  if (!Number.isSafeInteger(value)) {
-    reader.fail("count is above the safe integer range", start);
-  }
-  return value;
 }

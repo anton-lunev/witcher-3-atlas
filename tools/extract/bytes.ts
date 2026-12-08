@@ -76,6 +76,41 @@ export class ByteReader {
     return this.#view.getFloat32(this.#take(4), true);
   }
 
+  /**
+   * The variable-length integer of `docs/data-sources.md`: the first byte holds
+   * the sign flag `0x80`, the continuation flag `0x40` and 6 value bits, each
+   * later byte the continuation flag `0x80` and 7 value bits, lowest bits
+   * first. The resource container's `String` reads the sign flag as "single-byte
+   * characters"; an encoding without it is a `count`.
+   */
+  varInt(): { readonly value: number; readonly sign: boolean } {
+    const start = this.#offset;
+    const first = this.u8();
+    let value = first & 0x3f;
+    let more = (first & 0x40) !== 0;
+    let scale = 0x40;
+    while (more) {
+      const next = this.u8();
+      value += (next & 0x7f) * scale;
+      scale *= 0x80;
+      more = (next & 0x80) !== 0;
+    }
+    if (!Number.isSafeInteger(value)) {
+      this.fail("variable-length integer is above the safe integer range", start);
+    }
+    return { value, sign: (first & 0x80) !== 0 };
+  }
+
+  /** A `varInt` used as a count, which has no sign: the sign flag set is corrupt input at the count's start. */
+  count(): number {
+    const start = this.#offset;
+    const { value, sign } = this.varInt();
+    if (sign) {
+      this.fail("count has the sign flag 0x80 set", start);
+    }
+    return value;
+  }
+
   /** A view on the same memory, not a copy. */
   bytes(length: number): Uint8Array {
     const start = this.#take(length);

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { ByteReader } from "../../tools/extract/bytes.ts";
 import { CorruptInput, MissingResource, UnsupportedVersion } from "../../tools/extract/errors.ts";
+import { encodeVarInt } from "../../tools/fixtures/var-int.ts";
 import { caught } from "./helpers.ts";
 
 // u8 01 | u16 0302 | pad 04 | u64 2^32+1 | "AB\0" in a 4-byte field | f32 1.0 | i32 -1 | u64 too large
@@ -159,6 +160,64 @@ test("magic consumes matching bytes and refuses others at their start", () => {
     offset: 3,
     reason: "not a sample: the magic is not AB",
   });
+});
+
+test("varInt reads the variable-length integer and its sign flag", () => {
+  // 0 | 63 | 64 = 0x40 0x01 | 9000 = 40 + 64 × (12 + 128 × 1) | the empty String's 0x80 | 65 with the sign flag
+  const reader = new ByteReader(
+    Uint8Array.of(0x00, 0x3f, 0x40, 0x01, 0x68, 0x8c, 0x01, 0x80, 0xc1, 0x01),
+    "varint.bin",
+  );
+  expect(reader.varInt()).toEqual({ value: 0, sign: false });
+  expect(reader.varInt()).toEqual({ value: 63, sign: false });
+  expect(reader.varInt()).toEqual({ value: 64, sign: false });
+  expect(reader.varInt()).toEqual({ value: 9000, sign: false });
+  expect(reader.offset).toBe(7);
+  expect(reader.varInt()).toEqual({ value: 0, sign: true });
+  expect(reader.varInt()).toEqual({ value: 65, sign: true });
+  expect(reader.offset).toBe(10);
+});
+
+test("count reads the encoding without a sign and refuses the flag at its start", () => {
+  const reader = new ByteReader(Uint8Array.of(0x68, 0x8c, 0x01, 0x80), "count.bin");
+  expect(reader.count()).toBe(9000);
+  expect(caught(() => reader.count())).toMatchObject({
+    _tag: "CorruptInput",
+    file: "count.bin",
+    offset: 3,
+    reason: expect.stringContaining("0x80"),
+  });
+});
+
+test("a variable-length integer above the safe range or cut short is corrupt input", () => {
+  // 6 + 8 × 7 = 62 value bits.
+  const huge = new ByteReader(
+    Uint8Array.of(0x00, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f),
+    "huge.bin",
+    1,
+  );
+  expect(caught(() => huge.varInt())).toMatchObject({ _tag: "CorruptInput", offset: 1 });
+  const cut = new ByteReader(Uint8Array.of(0x05, 0x40), "cut.bin", 1);
+  expect(caught(() => cut.count())).toMatchObject({
+    _tag: "CorruptInput",
+    file: "cut.bin",
+    offset: 2,
+  });
+});
+
+test("encodeVarInt writes what varInt reads", () => {
+  expect(encodeVarInt(9000)).toEqual([0x68, 0x8c, 0x01]);
+  expect(encodeVarInt(0, true)).toEqual([0x80]);
+  for (const value of [0, 1, 63, 64, 8191, 8192, 2 ** 31, Number.MAX_SAFE_INTEGER]) {
+    for (const sign of [false, true]) {
+      const bytes = Uint8Array.from(encodeVarInt(value, sign));
+      const reader = new ByteReader(bytes, "round.bin");
+      expect(reader.varInt()).toEqual({ value, sign });
+      expect(reader.offset).toBe(bytes.length);
+    }
+  }
+  expect(() => encodeVarInt(-1)).toThrow(RangeError);
+  expect(() => encodeVarInt(1.5)).toThrow(RangeError);
 });
 
 test("a reader over part of a file names file offsets in its errors", () => {

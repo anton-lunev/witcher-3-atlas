@@ -4,6 +4,7 @@ import {
   STRING_TABLE_VERSION,
   obfuscate,
 } from "../extract/locales.ts";
+import { encodeVarInt } from "./var-int.ts";
 
 /** The content of a fixture `.w3strings` table. */
 export interface StringTableFixture {
@@ -43,7 +44,7 @@ export function writeStringTable(fixture: StringTableFixture): Uint8Array {
   append(encoder.encode(STRING_TABLE_MAGIC));
   u32(fixture.version ?? STRING_TABLE_VERSION);
   u16(fixture.languageKey >>> 16);
-  append(encodeCount(strings.length));
+  append(encodeVarInt(strings.length));
   let offset = 0;
   for (const { id, text } of strings) {
     u32((id ^ magic) >>> 0);
@@ -51,31 +52,15 @@ export function writeStringTable(fixture: StringTableFixture): Uint8Array {
     u32(text.length);
     offset += text.length;
   }
-  append(encodeCount(fixture.keys.length));
+  append(encodeVarInt(fixture.keys.length));
   for (const key of fixture.keys) {
     u32(key.hash);
     u32((key.id ^ magic) >>> 0);
   }
-  append(encodeCount(offset));
+  append(encodeVarInt(offset));
   for (const { text } of strings) {
     append(text);
   }
   u16(fixture.languageKey & 0xffff);
   return Uint8Array.from(out);
-}
-
-/** The variable-length count of the layout, the inverse of the reader's. */
-function encodeCount(value: number): Array<number> {
-  const bytes: Array<number> = [];
-  let low = value % 0x40;
-  let rest = Math.floor(value / 0x40);
-  let flag = 0x40;
-  while (rest > 0) {
-    bytes.push(low | flag);
-    low = rest % 0x80;
-    rest = Math.floor(rest / 0x80);
-    flag = 0x80;
-  }
-  bytes.push(low);
-  return bytes;
 }
