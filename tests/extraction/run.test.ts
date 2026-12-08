@@ -293,6 +293,15 @@ test("a data folder the extractor did not write is refused and every file in it 
   expect(contentsOf(target)).toEqual(before);
 });
 
+test("a folder named like the marker does not make a data folder the extractor's", async () => {
+  const target = emptyDir();
+  mkdirSync(join(target, "data", EXPORT_MARKER), { recursive: true });
+  writeFileSync(join(target, "data", "notes.txt"), "notes");
+  const before = contentsOf(target);
+  await expect(extract(gameRoot, target)).rejects.toMatchObject({ _tag: "ForeignOutput" });
+  expect(contentsOf(target)).toEqual(before);
+});
+
 test("an atlas.json the extractor did not write is refused and survives", async () => {
   const target = emptyDir();
   writeFileSync(join(target, "atlas.json"), "mine");

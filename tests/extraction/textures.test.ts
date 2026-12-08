@@ -311,12 +311,10 @@ test("an image of no pixels decodes to no bytes", () => {
   cache.close();
 });
 
-test("a cache path that runs through a file keeps the operating system's error", () => {
-  const error = caught(() => openTextureCache(join(save(new Uint8Array(0)), "texture.cache")));
-  // Windows reports that the path does not exist; elsewhere the error is the open call's ENOTDIR.
-  if (error instanceof MissingResource) {
-    expect(process.platform).toBe("win32");
-  } else {
-    expect(error).toMatchObject({ code: "ENOTDIR", syscall: "open" });
-  }
+test("a cache path that runs through a file is a missing resource", () => {
+  const file = join(save(new Uint8Array(0)), "texture.cache");
+  // The open call fails with ENOENT on Windows and ENOTDIR elsewhere; both mean no such file.
+  const error = caught(() => openTextureCache(file));
+  expect(error).toBeInstanceOf(MissingResource);
+  expect(error).toMatchObject({ depotPath: file });
 });

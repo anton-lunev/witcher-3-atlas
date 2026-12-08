@@ -115,7 +115,7 @@ function overlaps(gameRoot: string, out: string): boolean {
  */
 function isForeign(out: string): boolean {
   const dataDir = join(out, DATA);
-  if (existsSync(join(dataDir, EXPORT_MARKER))) {
+  if (statSync(join(dataDir, EXPORT_MARKER), { throwIfNoEntry: false })?.isFile() === true) {
     return false;
   }
   const data = statSync(dataDir, { throwIfNoEntry: false });

@@ -3211,7 +3211,7 @@ Follow the numbered list above. Decide the overlap in step 1 with `path.relative
 - [ ] **Step 9: Run the tests to verify they pass**
 
 Run: `pnpm test tests/extraction/run.test.ts tests/extraction/features.test.ts`
-Expected: 18 and 3 tests pass.
+Expected: 20 and 3 tests pass.
 
 - [ ] **Step 10: Write the failing test `tests/extraction/cli.test.ts`**
 

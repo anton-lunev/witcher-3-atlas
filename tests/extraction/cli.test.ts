@@ -88,9 +88,15 @@ test("a build without measured counts gets a note, and one whose counts agree ge
 test("a failed system call is told apart from other errors", () => {
   const missing = caught(() => readFileSync(join(emptyDir(), "none.txt")));
   expect(isSystemError(missing)).toBe(true);
-  expect(isSystemError(Object.assign(new Error("busy"), { code: "EBUSY" }))).toBe(true);
+  expect(isSystemError(Object.assign(new Error("busy"), { code: "EBUSY", syscall: "rm" }))).toBe(
+    true,
+  );
   expect(isSystemError(new Error("plain"))).toBe(false);
-  expect(isSystemError(Object.assign(new Error("numbered"), { code: 5 }))).toBe(false);
+  expect(isSystemError(Object.assign(new Error("numbered"), { code: 5, syscall: "rm" }))).toBe(
+    false,
+  );
+  // Node's own argument errors carry a code and no system call: a defect, not a failed call.
+  expect(isSystemError(caught(() => Buffer.alloc(-1)))).toBe(false);
   expect(isSystemError({ code: "EACCES", message: "not an Error" })).toBe(false);
   expect(isSystemError(new MissingResource({ depotPath: "a.w2em" }))).toBe(false);
 });

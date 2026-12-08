@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { contentHash, directoryHash, writeHashed } from "../../tools/hash.ts";
+import { tempDir } from "../extraction/helpers.ts";
 
 const abc = new TextEncoder().encode("abc");
 
@@ -28,7 +28,7 @@ test("directoryHash hashes one tab-separated line per member, sorted by path", (
 });
 
 test("writeHashed puts the hash in the file name and creates the directory", () => {
-  const dir = join(mkdtempSync(join(tmpdir(), "atlas-")), "nested", "out");
+  const dir = join(tempDir(), "nested", "out");
   const name = writeHashed(dir, "features", "json", abc);
   expect(name).toBe("features.ba7816bf8f01cfea.json");
   expect(readdirSync(dir)).toEqual([name]);

@@ -61,11 +61,21 @@ const names = (list: string): ReadonlyArray<string> =>
     .filter((name) => name !== "");
 
 /** A failed system call, such as `EACCES`, `EPERM`, `EBUSY` or `ENOSPC`. */
-export type SystemError = Error & { readonly code: string };
+export type SystemError = Error & { readonly code: string; readonly syscall: string };
 
-/** True for an `Error` with a string `code`, the form Node gives a failed system call. */
+/**
+ * True for an `Error` with a string `code` and a string `syscall`, the form
+ * Node gives a failed system call. Node's own argument and range errors have a
+ * `code` and no `syscall`; they are defects and keep their stack.
+ */
 export function isSystemError(error: unknown): error is SystemError {
-  return error instanceof Error && "code" in error && typeof error.code === "string";
+  return (
+    error instanceof Error &&
+    "code" in error &&
+    typeof error.code === "string" &&
+    "syscall" in error &&
+    typeof error.syscall === "string"
+  );
 }
 
 /**
