@@ -164,12 +164,12 @@ The file has no header. Its parts are found by walking back from the end.
 | First chunk-offset index | 32 | i32 | |
 | Chunk-offset count | 36 | u16 | Number of chunks minus one |
 | Unknown | 38 | u16 | Always 1 |
-| Timestamp | 40 | u64 | Zero for most entries |
+| Timestamp | 40 | u64 | Zero for most entries; above 2^53 in 8,138 entries, so a reader that turns u64 values into numbers skips it |
 | Format | 48 | u8 | `8` BC3 (DXT5), `253` raw RGBA, 8 bits each in the order R, G, B, A. Others exist and are not used by the atlas |
 | Unknown | 49, 51 | u8 each | |
 | Cube flag | 50 | u8 | |
 
-- A texture is one or more chunks. A chunk is a 9-byte header (u32 compressed size, u32 uncompressed size, u8 chunks remaining) followed by one zlib stream.
+- A texture is one or more chunks. A chunk is a 9-byte header (u32 compressed size of the zlib stream, not counting the header; u32 uncompressed size; u8 chunks remaining) followed by one zlib stream.
 - The first chunk starts with the largest mip. Every map, minimap and interior texture has one mip, one slice and one chunk, so the inflated chunk is the image.
 - BC3: 16 bytes per 4 × 4 block, 8 of alpha then 8 of colour; image bytes are `ceil(width / 4) × ceil(height / 4) × 16`. Raw: `width × height × 4`, no row padding. Rows run top to bottom.
 - The path's extension is the source asset's, not the encoding: a `.jpg` path holds BC3 blocks.
@@ -204,7 +204,7 @@ The file has no header. Its parts are found by walking back from the end.
 
 - Interiors by folder: base game 734, `dlc\bob` 249, `dlc\ep1` 40, `dlc\dlc12` 2.
 - File forecast against the hosting limit of 20,000 files: 838 regional tiles, 1,610 minimap tiles plus about a third more for coarser levels, and 1,025 floor images come to roughly 4,000 files.
-- Pin icons are not in the cache. It holds two signpost icons (`gameplay\gui_new\icons\hud\quest\icon_mappin.png` and `icon_mappin_hud.png`, 262 × 326) and placeholders. The map menu's pin artwork is most likely vector shapes inside `gameplay\gui_new\swf\worldmap\panel_worldmap.redswf`, which was not opened. The atlas therefore needs its own pin icons, or a separate extraction from that file; decide in `docs/ui.md`.
+- Pin icons are not in the cache. It holds two signpost icons (`gameplay\gui_new\icons\hud\quest\icon_mappin.png` and `icon_mappin_hud.png`, 262 × 326) and placeholders. The map menu's pin artwork is vector shapes inside `gameplay\gui_new\swf\worldmap\panel_worldmap.redswf`; see Flash movies and map pin symbols below. The extractor reads them from that file, and `docs/ui.md` says how the atlas draws them.
 - References: [w3edit texture cache](https://github.com/Systemcluster/w3edit/blob/main/src/texture_cache.rs) and the [REDengine 3 research wiki](https://wiki.redmodding.org/redengine3-research/formats/game-archives/texture-cache) for the starting layout; WolvenKit for the format codes.
 - Not verified: the hash function and the unknown fields; cache version 6; the colour space; the level grid of `wyzima_castle` and `spiral`, and the framing of `bob` level 0 against its other levels; how the minimap grid and the regional grid map to world metres, which is the Map calibration section.
 
@@ -439,7 +439,7 @@ There is no `bob.w2qm`. Types: SideQuest 645, ChapterQuest 424, MonsterQuest 265
 
 ### Filter groups
 
-The groups of the map menu are not in the scripts and not in any table in the bundles. They are in the ActionScript of the world map Flash movie, `gameplay\gui_new\swf\worldmap\panel_worldmap.redswf` in `r4gui.bundle`, class `red.game.witcher3.menus.worldmap.HubMapPinPanel`. There is no source file and so no line number: the tables are built in the class constructor and the assignment is in its method `addPinInstance`. They were recovered by disassembling the bytecode. The movie is the tail of the resource's `CSwfResource` chunk: a u32 size (403,908), then `CFX`, version byte 12, a u32 length (836,804) and a zlib stream with one `DoABC` tag.
+The groups of the map menu are not in the scripts and not in any table in the bundles. They are in the ActionScript of the world map Flash movie, `gameplay\gui_new\swf\worldmap\panel_worldmap.redswf` in `r4gui.bundle`, class `red.game.witcher3.menus.worldmap.HubMapPinPanel`. There is no source file and so no line number: the tables are built in the class constructor and the assignment is in its method `addPinInstance`. They were recovered by disassembling the bytecode. The movie is the tail of the resource's `CSwfResource` chunk: a u32 size (403,908), then `CFX`, version byte 12, a u32 length (836,804) and a zlib stream that holds the whole movie, of which the ActionScript is one `DoABC` tag; see Flash movies and map pin symbols below.
 
 | Category | Priority | Shows quest pins | Label key | English |
 |---|---|---|---|---|
@@ -534,6 +534,283 @@ Not verified:
 - Whether the engine really reads `minimap_settings.csv`: its columns match the native getters the script uses, but the reading code is native.
 - The filter groups come from the disassembled bytecode of one Flash movie. The tables were evaluated mechanically; the logic of `addPinInstance` was read by hand.
 - What the game uses the `.w2qm` positions for at run time, and runtime changes to pins (quests enabling or disabling them, the discovered state, `alternateVersion`).
+
+## Flash movies and map pin symbols
+
+The map menu draws its pins from vector shapes inside the world map movie, `gameplay\gui_new\swf\worldmap\panel_worldmap.redswf` in `r4gui.bundle`. This section describes the movie container, the tags a pin reader needs, and the pin sprite.
+Read on 2026-12-08 from build `5.0.0.1145604`. Method:
+
+- A strict reader written from the public SWF specification decoded every tag of the movie. Every decoded tag consumed exactly its stated length, and the tag list ends at the declared length.
+- The container rules were checked on all 125 distinct `.redswf` paths in the bundles.
+- The pin sprite was resolved frame by frame into drawing layers.
+- Each layer was drawn with `Path2D` in Chromium (Playwright 1.65.2) next to an SVG of the same frame from an earlier, independent reader, and the pixels were compared.
+
+No shape data from the movie is in this repository. Only names and counts are quoted here.
+
+### Container
+
+The resource is a `CR2W` file (version 164) with six chunks. Chunk 0 is a `CSwfResource`, and the movie is its tail. Chunks 1 to 5 are `CSwfTexture`s: bitmaps that the movie's Scaleform image tags refer to. Pins do not need them.
+
+| Chunk | Class | Properties | Tail |
+|---|---|---|---|
+| 0, at offset 675, 403,988 bytes | `CSwfResource` | `linkageName` (`String`) `panel-worldmap{aba26261}.gfx`; `textures` (`array:2,0,handle:CSwfTexture`) with 5 entries | 403,916 bytes from offset 747: the movie |
+| 1 to 5 | `CSwfTexture` | `width`, `height`, `compression`, `textureGroup`, `linkageName` | Texture data |
+
+The texture chunks are `i1.dds` 1024 × 1016, `i55` 988 × 280, `id0` 40 × 48, `i2a5` 300 × 1448, all `TCM_DXTAlpha` in group `GUIWithAlpha`, and `i2fc` 2100 × 1380, `TCM_DXTNoAlpha` in group `GUIWithoutAlpha`. The resource is stored with compression 1 and is 3,607,588 bytes uncompressed.
+
+The tail of chunk 0:
+
+| Offset in tail | Size | Content |
+|---|---|---|
+| 0 | u32 | Size of what follows up to the trailing bytes: 403,908 |
+| 4 | 3 | ASCII `CFX`, the Scaleform form of a zlib-compressed SWF |
+| 7 | u8 | SWF version: 12 |
+| 8 | u32 | Uncompressed movie length including these 8 bytes: 836,804 |
+| 12 | size − 8 | One zlib stream (`78 DA`), 403,900 bytes |
+| size + 4 | 4 | Trailing bytes, `00 00 00 00` in all 125 movies |
+
+The zlib stream inflates to more than the movie: 839,680 bytes here, which is the body length (declared length − 8 = 836,796) rounded up to a multiple of 4,096. Rule: the body is the first `declared length − 8` bytes of the inflated data. The rest is padding, and the padding is not zero (2,654 of the 2,884 bytes here are non-zero). An earlier note called it zero padding; that was wrong.
+
+Checked on all 125 movies: the signature is `CFX`; the inflated length is the body length rounded up to 4,096; the padding is not all zero; and the body ends with the End tag `00 00` exactly at its end. SWF versions: 12 in 11 movies, including the world map; 15 in 110; 17 in 3 (`panel_character_perks`, `blackscreen`, `popup_tutorial`); and 43 in 1 (`myrewardassets`).
+
+### Movie header and tags
+
+The body starts with the frame RECT, then the frame rate as an unsigned 8.8 number, then the frame count as a u16. The world map movie has a 14-byte header:
+
+- frame 0 to 38,400 by 0 to 21,600 twips, so 1920 × 1080 px at 20 twips per pixel, coded with 17-bit fields
+- 24 frames per second
+- 1 frame
+
+Tags follow until the End tag at body offset 836,794.
+
+Tag header: a u16 holding `code << 6 | length`. A length of 63 means a u32 length follows. The long form is also used for short tags. In this movie, 1,270 tags use the long form with a length below 63, 85 of them shape tags. A reader must accept both forms everywhere.
+
+Tags at the top level of the movie:
+
+| Code | Tag | Count |
+|---|---|---|
+| 0 | End | 1 |
+| 1 | ShowFrame | 1 |
+| 2 | DefineShape | 120 |
+| 9 | SetBackgroundColor | 1 |
+| 22 | DefineShape2 | 90 |
+| 26 | PlaceObject2 | 20 |
+| 32 | DefineShape3 | 29 |
+| 37 | DefineEditText | 35 |
+| 39 | DefineSprite | 289 |
+| 69 | FileAttributes | 1 |
+| 71 | ImportAssets2 | 1. URL `gfxfontlib.swf`, two reserved bytes 1 and 0, 0 items |
+| 74 | CSMTextSettings | 11 |
+| 76 | SymbolClass | 1, with 257 entries. Id 0 is `red.game.witcher3.menus.worldmap.MapMenu` |
+| 78 | DefineScalingGrid | 11 |
+| 82 | DoABC | 1. Name empty, ABC version 46.16, 678,967 bytes, 8,203 strings in the constant pool |
+| 83 | DefineShape4 | 58 |
+| 86 | DefineSceneAndFrameLabelData | 1 |
+| 1000 | Scaleform ExporterInfo | 1, version `0x401`, 50 bytes |
+| 1008 | Scaleform DefineSubImage | 178 |
+| 1009 | Scaleform DefineExternalImage2 | 5 |
+
+Inside the 289 sprites: End 289, ShowFrame 4,805, PlaceObject2 1,090, RemoveObject2 285, FrameLabel 455 and PlaceObject3 248.
+
+The movie has no PlaceObject or RemoveObject (codes 4 and 5), no fonts or static text, no morph shapes, no buttons and no ExportAssets. A pin reader skips every tag it does not decode by its length. That includes codes 1000, 1008 and 1009, whose bodies it never reads. A bitmap fill names its bitmap by character id. Here those ids are Scaleform DefineSubImage characters, and id 65535 means no bitmap.
+
+### Binary layouts the pin reader decodes
+
+All multi-byte integers are little-endian. Bit fields are read from the most significant bit of each byte. UB is unsigned, SB is signed (sign-extended from its width), and FB is a signed 16.16 fixed-point number. "Aligned" means the next field starts at a byte boundary. Coordinates are in twips.
+
+| Structure | Layout |
+|---|---|
+| RECT | UB5 `nbits`, then SB[`nbits`] `xmin`, `xmax`, `ymin`, `ymax`; aligned |
+| MATRIX | UB1 `hasScale`; if set, UB5 `n` and FB[`n`] `scaleX`, `scaleY`. UB1 `hasRotate`; if set, UB5 `n` and FB[`n`] `rotateSkew0`, `rotateSkew1`. Then UB5 `n` and SB[`n`] `translateX`, `translateY`; aligned. Without scale the scale is 1; without rotation the skews are 0 |
+| CXFORMWITHALPHA | UB1 `hasAdd`, UB1 `hasMult`, UB4 `n`; if `hasMult`, SB[`n`] for red, green, blue and alpha multipliers (divide by 256); if `hasAdd`, SB[`n`] for the four additions; aligned |
+| RGB, RGBA | 3 or 4 bytes |
+| FILLSTYLEARRAY | u8 count; in DefineShape2 and later, a count of `0xFF` means a u16 count follows. Then the styles |
+| FILLSTYLE | u8 type. `0x00` solid: RGB in DefineShape and DefineShape2, RGBA in 3 and 4. `0x10` linear, `0x12` radial, `0x13` focal (DefineShape4 only): MATRIX, then GRADIENT, which is UB2 spread, UB2 interpolation, UB4 count, then per stop a u8 ratio and a colour; focal adds a signed 8.8 focal point. `0x40` to `0x43` bitmap: u16 character id and MATRIX; `0x41` and `0x43` are clipped, `0x42` and `0x43` are not smoothed |
+| LINESTYLEARRAY | u8 count, `0xFF` meaning a u16 count follows. Then LINESTYLE, or LINESTYLE2 in DefineShape4 |
+| LINESTYLE | u16 width, then RGB (DefineShape, DefineShape2) or RGBA (DefineShape3) |
+| LINESTYLE2 | u16 width; UB2 start cap, UB2 join, UB1 has fill, UB1 no horizontal scale, UB1 no vertical scale, UB1 pixel hinting, UB5 reserved, UB1 no close, UB2 end cap; a u16 miter limit as 8.8 when join is 2; then a FILLSTYLE when has fill is set, else RGBA. Caps: 0 round, 1 none, 2 square. Joins: 0 round, 1 bevel, 2 miter |
+| SHAPEWITHSTYLE | FILLSTYLEARRAY, LINESTYLEARRAY, UB4 fill index bits, UB4 line index bits, then shape records up to the end record |
+
+Shape records, read as a bit stream with no alignment between records:
+
+| Record | Layout |
+|---|---|
+| Style change | UB1 0, then five flags: UB1 new styles, UB1 line style, UB1 fill style 1, UB1 fill style 0, UB1 move to. All five 0 is the end of the shape. Then, in order and only when its flag is set: UB5 `n` and SB[`n`] absolute move X and Y; UB[fill bits] fill style 0; UB[fill bits] fill style 1; UB[line bits] line style; and for new styles, a FILLSTYLEARRAY and a LINESTYLEARRAY (these two start aligned) followed by new UB4 fill bits and UB4 line bits. The selections in a record are read with the widths in force before that record's new styles. Style index 0 means none; others are 1-based into the current arrays. New styles is only valid in DefineShape2 and later |
+| Straight edge | UB1 1, UB1 1, UB4 `n` (the field width is `n + 2`). UB1 general line: if set, SB dx and SB dy; otherwise UB1 vertical line, then SB dy if set, SB dx if not |
+| Curved edge | UB1 1, UB1 0, UB4 `n` (width `n + 2`), then SB control dx, control dy, anchor dx, anchor dy, each relative to the point before it: a quadratic Bézier |
+
+Each new styles record starts a new style set. Edges after it refer to the new arrays; in this movie the selections never carry over from an older set. All 839 new styles records in the movie, 638 of them in the pin shapes, select their styles in the same record. Each is followed directly by another style change with a selection, so the two possible orderings of selection and new arrays give the same result here.
+
+Character tags:
+
+| Tag | Layout |
+|---|---|
+| DefineShape (2), DefineShape2 (22), DefineShape3 (32) | u16 character id, RECT bounds, SHAPEWITHSTYLE |
+| DefineShape4 (83) | u16 id, RECT bounds, RECT edge bounds, UB5 reserved, UB1 uses fill winding rule, UB1 uses non-scaling strokes, UB1 uses scaling strokes, SHAPEWITHSTYLE. In the 39 DefineShape4 the pin sprite uses, the winding flag is 0 and scaling strokes is 1 |
+| DefineSprite (39) | u16 id, u16 frame count, then its own tag list up to its own End. Inside a sprite only control tags occur: PlaceObject2, PlaceObject3, RemoveObject2, ShowFrame, FrameLabel, End |
+| SymbolClass (76) | u16 count, then per entry u16 character id and a NUL-terminated name |
+
+Control tags:
+
+| Tag | Layout |
+|---|---|
+| PlaceObject2 (26) | u8 flags, from bit 7 down: has clip actions, has clip depth, has name, has ratio, has colour transform, has matrix, has character, move. Then u16 depth, and when flagged in this order: u16 character id, MATRIX, CXFORMWITHALPHA, u16 ratio, NUL-terminated name, u16 clip depth. Clip actions follow; none occur in this movie |
+| PlaceObject3 (70) | Two flag bytes. The first is as in PlaceObject2. The second, from bit 6 down: opaque background, visible, has image, has class name, cache as bitmap, has blend mode, has filter list. Then u16 depth; a NUL-terminated class name when has class name is set, or when has image and has character are both set; then the PlaceObject2 fields in the same order. Filters, blend mode, cache flag, visible and background colour follow. A pin reader can stop after the clip depth, because none of the later fields changes the outline |
+| RemoveObject2 (28) | u16 depth |
+| ShowFrame (1) | Empty. Ends the current frame |
+| FrameLabel (43) | NUL-terminated name. An optional anchor byte may follow; it occurs nowhere in this movie |
+| End (0) | Empty. Ends the movie or the sprite |
+
+Display list rules, as the reader applies them: depth orders drawing, lowest first. PlaceObject with move set changes only the given fields of the object at that depth. Without move, it places a new object. RemoveObject2 removes the object at a depth. The list carries over from frame to frame. An object with a clip depth is not drawn; it masks every object above its depth up to and including its clip depth. A nested sprite draws its frame 0 with the parent's matrix and colour transform applied after its own.
+
+### From edges to outlines
+
+A shape stores edges, not outlines. Each edge carries the fill style on its left (fill style 0), the fill style on its right (fill style 1) and a line style. Left and right are taken in the direction the edge was drawn, with Y pointing down. The reader builds each fill as follows:
+
+1. Per style set and fill index: take the edges whose fill style 1 is that index as they are, and the edges whose fill style 0 is that index reversed.
+2. Index them by start point. Points are exact integers in twips, so equality is exact.
+3. Start at any unused edge and follow unused edges until the walk returns to its start point. Each walk is one closed contour.
+4. Draw the fill's contours together with the even-odd rule. That is the SWF default; no shape here sets the winding flag.
+
+Lines are drawn separately. Consecutive edges with the same line style, where each starts at the previous end, form one open path.
+
+Proof on the 130 vector symbols:
+
+- 809 fills from 19,206 directed edges assemble into 1,606 contours.
+- No vertex is unbalanced. No contour stays open. No edge has the same fill on both sides.
+- There are 20 branch points, where the walk can continue in two directions; either choice gives the same filled area under even-odd.
+- The side convention holds on 140 of the 143 shapes that the sprite reaches. Sampling those 143 shapes on a grid, 1,157 of 326,791 points disagree with it, all in the other three: FistFight (shape 433), WitcherHouse (558) and Enchanter (370). In some of their style sets the fill sits on the opposite side. FistFight's sets 0 to 11, for example, come from mirrored drawings. The opposite convention disagrees on 18,082 of 23,040 points of the agreeing shapes.
+- Even-odd removes the difference. The parity of the raw edges (how many edges a ray from the point crosses) matches the even-odd fill of the assembled contours at all 1,168,000 sample points. Nonzero gives the same result everywhere, because no point is covered twice: the highest winding number is 1.
+
+Worked symbols, small enough to check by hand:
+
+| Label | Shape | Tag | Edges | Result |
+|---|---|---|---|---|
+| Entrance | 375 | DefineShape | 17, all with only fill style 1 | One contour, clockwise on screen |
+| PlayerStash | 374 | DefineShape | 36: 11 with only fill style 0, 25 with both | Fill 1 (`#1d1d1b`): 5 contours, one outer and four holes. Fill 2 (`#89d889`): 4 contours, all outer |
+| NoticeBoard | 373 | DefineShape4 | 16, all with only fill style 0 | 4 contours: three holes and one outer |
+| Hairdresser | 368 | DefineShape | 126, 11 curved, 64 with both fills | Fill 1: 3 contours. Fill 2: 6 |
+
+### The pin sprite
+
+The pin artwork is the sprite with class name `panel_worldmap_fla.PinIcon_122` in SymbolClass, character id 565. Two things support that this is the right sprite. The ABC constant pool contains `PinIcon_122` and `panel_worldmap_fla:PinIcon_122`. And the sprite is placed under the instance name `mcPinIcon`, the name the code uses. The id is an export detail. The class name is what the code refers to, so a reader finds the sprite by class name. Neither is guaranteed to survive a new export of the movie. A similar class, `MC_PinIconQuestTracker_110` (id 635), is the quest tracker's icon and not used for map pins.
+
+| Where it is placed | Instance name | Scale | Parents |
+|---|---|---|---|
+| MapPinIco (566) | `mcPinIcon` | 1.322723388671875 (FB 86,686), translation 0 | MapPinIco is `mcIcon` at scale 1 in StaticMapPinBase (567). Its frame 0 also holds `mcPingAnimation`, `mcHighlightAlt`, `mcPinGlow` and `mcPinRadius` |
+| Sprite 604 | `mcIcon` | 1.79998779296875 (FB 117,964) | `mcIconContainer` in HubMapPinCategoryListRendererRef (612), which is `mcHubMapPinCategoryItem1` to `18` in MC_HubMapPinPanel (623), which is `mcHubMapPinPanel` in MapMenu: the filter list |
+| MC_UserPinItemRendererRef (592) | `mcIcon` | 2.6013031005859375 (FB 170,479), translation 583, 579 twips | `mcUserPin1` to `6` in UserPinPanelRef (596): the user pin panel |
+
+The sprite has 1,379 frames and 136 frame labels. Each label is on its own frame, and no two are equal. Every unlabelled frame shows the same display list as the frame before it, so a label names one picture. Its tags: ShowFrame 1,379, PlaceObject2 146, RemoveObject2 102, FrameLabel 136, PlaceObject3 2, End 1. In the long-form tag header, 138 of its 1,766 tags use it.
+
+The labels, in frame order: RoadSign, Quest, Boat, Horse, Shopkeeper, Blacksmith, Armorer, BoatBuilder, Hairdresser, Alchemic, Enchanter, Container, NoticeBoardFull, NoticeBoard, PlayerStash, PlayerStashDiscoverable, Entrance, MonsterNest, MonsterNest_1, MonsterNest_2, MonsterNest_3, MonsterNestDisabled, MonsterHunt, PlaceOfPower, PlaceOfPowerDisabled, Enemy, EnemyDead, Harbor, MagicLamp, Herbalist, Player, racetrack, QuestAvailable, QuestAvailableHoS, QuestAvailableBaW, StoryQuest, ChapterQuest, SideQuest, MonsterQuest, TreasureQuest, TreasureHuntMappin, TreasureHuntMappin_1, TreasureHuntMappin_2, TreasureHuntMappin_3, TreasureHuntMappinDisabled, MonsterClue, Camp, DwarvenFurnace, Whetstone, ArmorRepairTable, BoatRace, GrindStone, Teleport, PlaceOfPowerStrong, FistFight, GenericFocus, Companion, Prostitute, QuestReturn, QuestGiverStory, QuestGiverChapter, QuestGiverSide, HorseRacingNPC, HorseRace, NonQuestHorseRace, QuestBelgard, QuestCoronata, QuestVermentino, Rift, User1, User2, User3, User4, Herb, Innkeeper, Cave, NotDiscoveredPOI, NotDiscoveredPOI_1, NotDiscoveredPOI_2, NotDiscoveredPOI_3, SpoilsOfWar, SpoilsOfWarDisabled, BanditCamp, BanditCamp_1, BanditCamp_2, BanditCamp_3, BanditCampDisabled, BanditCampfire, BanditCampfireDisabled, BossAndTreasure, BossAndTreasure_1, BossAndTreasure_2, BossAndTreasure_3, BossAndTreasureDisabled, Contraband, ContrabandDisabled, ContrabandShip, ContrabandShipDisabled, RescuingTown, RescuingTown_1, RescuingTown_2, RescuingTown_3, RescuingTownDisabled, DungeonCrawl, DungeonCrawlDisabled, Hideout, HideoutDisabled, Torch, Archmaster, InfestedVineyard, InfestedVineyard_1, InfestedVineyard_2, InfestedVineyard_3, InfestedVineyardDisabled, WineMerchant, DyeMerchant, Plegmund, PlegmundDisabled, WineContract, WineContractDisabled, SignalingStake, SignalingStakeDisabled, Stables, Bed, MutagenDismantle, AlchemyTable, Bookshelf, KnightErrant, KnightErrantDisabled, Cammerlengo, WitcherHouse, QuestObjective, QuestObjectiveOther, User5, User6, User7.
+
+What a labelled frame contains:
+
+- Matrices: the matrices that reach a shape never rotate or skew, and none mirrors (no negative determinant).
+- Nesting: at most 3 sprites below the pin sprite. The labelled frames use 80 nested sprites, 78 of them in the vector frames, and every one has a single frame.
+- Colour transforms: only in Enemy and EnemyDead (multiply 0.30859375, add 176 to red) and in HorseRacingNPC (add 176 to blue). All three are bitmap frames.
+- Masks: clip depths occur in 20 frames: AlchemyTable, BanditCamp_1 to 3, BossAndTreasure_1 to 3, Cammerlengo, DyeMerchant, MonsterNest_1 to 3, NotDiscoveredPOI_1 to 3, RescuingTown_2 and 3, TreasureHuntMappin_1 to 3. The mask is always shape 4: one fill and no lines, placed 43 times. Masks are nested at most two deep.
+- Ignored fields: ratio is set in 39 placements and does nothing for shapes. Filters appear in 2 placements (QuestAvailableBaW and QuestReturn), and the outline does not use them.
+
+130 labels are pure vector. Six are not:
+
+| Label | Why |
+|---|---|
+| Enemy, HorseRacingNPC, QuestObjective, QuestObjectiveOther | Bitmap fills (DefineSubImage characters 395, 560, 562) |
+| EnemyDead | Mixed: the same kind of bitmap fill plus a vector stroke 1 px wide |
+| QuestReturn | A DefineEditText character: text, not a shape. The earlier reader drew it as a vector frame |
+
+The 130 vector labels draw 138 distinct shapes: 39 DefineShape, 65 DefineShape2 and 34 DefineShape4. No DefineShape3 is used. Five groups of labels draw the same picture:
+
+- ChapterQuest, Companion, MonsterQuest, SideQuest and StoryQuest
+- HorseRace and NonQuestHorseRace
+- PlayerStash and PlayerStashDiscoverable
+- QuestBelgard, QuestCoronata and QuestVermentino
+- QuestGiverChapter and QuestGiverStory
+
+Units and bounds:
+
+- The sprite's origin is the pin's anchor. It lies inside the bounds of every symbol.
+- Bounds in the sprite's own units: 72 to 473 twips wide (3.6 to 23.65 px) and 111 to 459 twips high (5.55 to 22.95 px).
+- On the map the game scales them by 1.3227. At 1080p a symbol is therefore about 4.8 to 31.3 px wide on screen. That is before any scaling by code at run time, which was not checked.
+
+Paint:
+
+- 804 fill layers, all solid colours. No gradient.
+- 76 strokes, all LINESTYLE2 in DefineShape4. 57 have round caps and round joins; 19 have no caps, miter joins and a miter limit of 10. None sets no-scale, hinting or a fill.
+- Stroke widths after the placement matrix: 0.1 to 0.9 px. The common ones are 0.5 px (29) and 0.4 px (26).
+- Most frequent colours: `#ffffff` 394, `#343433` 135 (fills and strokes), `#373535` 112, `#333333` 32, `#999999` 28, `#1d1d1b` 27, `#ff9900` 9, `#ffcc00` 9, `#89d889` 4. The tiered and user pins use their own palettes: 115 layers in 29 other colours.
+
+### Pin types and frame labels
+
+Every pin type stored in the pin files has a frame label of the same name:
+
+- 32 `entityType` values in the `.w2em` files (1,060 records)
+- 7 types in the `.w2qm` files (1,777 records)
+
+All 39 match exactly. None needs a transformation, and none lacks a symbol.
+
+| Stored types | Labels |
+|---|---|
+| RoadSign, Entrance, Whetstone, NoticeBoard, Rift, Harbor, ArmorRepairTable, Teleport, MagicLamp, PlayerStash, MutagenDismantle, AlchemyTable, Bed, Bookshelf, PlayerStashDiscoverable, WitcherHouse (`.w2em`) | The same name only |
+| Contraband, BanditCampfire, PlaceOfPower, DungeonCrawl, SpoilsOfWar, WineContract, Plegmund, Hideout, KnightErrant, SignalingStake (`.w2em`) | The name and `<name>Disabled` |
+| TreasureHuntMappin, BossAndTreasure, MonsterNest, RescuingTown, BanditCamp, InfestedVineyard (`.w2em`) | The name, `<name>_1` to `<name>_3` and `<name>Disabled` |
+| SideQuest, ChapterQuest, MonsterQuest, TreasureQuest, HorseRace, StoryQuest, BoatRace (`.w2qm`) | The same name only |
+
+17 labels end in `Disabled`. Sixteen belong to stored types; ContrabandShipDisabled is the 17th. NotDiscoveredPOI also has `_1` to `_3`.
+
+How the game chooses a frame (`scripts\game\gui\menus\mapMenu.ws`):
+
+- The type sent to the movie is `NameToString(pin.visibleType) + GetPinTypePostfix(pin)` (line 1115).
+- `GetPinTypePostfix` returns `"_" + alternateVersion` when `alternateVersion` is above 0 and the pin is not disabled (lines 1176–1183).
+- `AddPinTypeData` has the 17 Disabled visible types as cases (lines 1255–1287).
+- `GetStoryQuestVisibleType` returns QuestObjective or QuestObjectiveOther (lines 1145–1174), and both are bitmap frames.
+
+The atlas has no `alternateVersion` and no disabled state, because both are runtime state. So a stored pin's symbol is the label equal to its type.
+
+The ActionScript constant pool supports the mapping without proving it:
+
+- 109 of the 136 labels are string constants.
+- Present: `gotoAndStop`, `gotoAndPlay`, `currentLabels`, `pinType`, `type`, `_type`, `isPinDisabled`, `funcIsPinDisabled`, `setDisabledPins`, `_`, `mcPinIcon` and `mcIcon`. There is no separate `Disabled` constant.
+- `QuestHoS`, `QuestBaW`, `QuestLy` and `QuestAvailableLy` are constants with no frame label.
+- The call that passes the type to `gotoAndStop` was not located, because no decompiler was used.
+
+### Measured output form
+
+The atlas form, specified in the plan task "Pin symbols from the world map movie", was built in a prototype and measured.
+
+What it stores, per label:
+
+- The bounds as an integer viewBox in twips.
+- Fill, Stroke and Clip layers with absolute SVG path data (`M`, `L`, `Q`, `Z`) in twips, with at most one decimal, and the matrices applied.
+- For each paint, its literal colour and, where the colour has a theme role, that role.
+
+Size and accuracy:
+
+| Measure | Value |
+|---|---|
+| Size of the 130 symbols | 286,135 bytes of JSON, 76,065 with gzip level 9, 61,725 with Brotli quality 11 |
+| Accuracy at 8× (Chromium, even-odd, against the earlier reader's SVG) | Largest channel difference 148 of 255. 0.312 % of inked pixels differ by more than 64, 1.90 % by more than 32 |
+| Accuracy at 16× | Largest difference 161. 0.108 % of inked pixels differ by more than 64, 0.80 % by more than 32 |
+
+The differences are anti-aliasing seams one pixel wide where two fills meet. Their share falls about threefold from 8× to 16×. Rounding to whole twips was tried and rejected: 0.38 % of pixels differed by more than 64 at 16×, with a largest difference of 205. Two runs gave byte-identical files.
+
+### References and what was not verified
+
+- SWF File Format Specification, version 19 (Adobe), for every structure in this section except the container and the Scaleform tag numbers, which were read from the files.
+- `scripts\game\gui\menus\mapMenu.ws` for the type and postfix rules.
+
+Not verified:
+
+- Which ActionScript code moves the pin sprite to a frame, and whether it uses the type string unchanged. Settled by decompiling the methods of the pin classes that reference `gotoAndStop`.
+- What `alternateVersion` means, and whether the game ever sends a type with a postfix that has no label (for example `SpoilsOfWar_1`). Settled by the code above, together with the native code that sets `alternateVersion`.
+- Other game builds, and movies of SWF version 15, 17 and 43. Only the container was checked on those, not their tags.
+- The internals of the Scaleform tags 1000, 1008 and 1009. They are skipped by length.
+- Whether Flash would ignore a stroke inside a mask. This does not matter here, because the only mask shape has no lines.
+- How thin a stroke the game really draws. Strokes of 0.1 px are kept as stored.
+- Whether the origin of MapPinIco is exactly the map point of the pin, and whether code rescales pins at run time. Settled by the map menu's placement code.
+- Which of the two orderings of a new styles record's selections is right in general. This build cannot tell them apart.
 
 ## Map calibration
 
