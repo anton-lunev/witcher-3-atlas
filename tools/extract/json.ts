@@ -27,7 +27,9 @@ const utf8 = new TextEncoder();
  * value is `undefined` is left out.
  *
  * Throws a plain `Error` for a number that is not finite, which
- * `JSON.stringify` would write as `null`. A cycle overflows the stack.
+ * `JSON.stringify` would write as `null`, and for what the type rules out but
+ * can still arrive through `any`: a hole or `undefined` in an array, a
+ * function, a symbol. A cycle overflows the stack.
  */
 export function stableJson(value: Json): Uint8Array {
   return utf8.encode(write(value));
@@ -38,10 +40,21 @@ function write(value: Json): string {
     throw new Error(`stableJson: ${value} is not a finite number`);
   }
   if (value === null || typeof value !== "object") {
-    return JSON.stringify(value);
+    const text: unknown = JSON.stringify(value);
+    if (typeof text !== "string") {
+      throw new Error(`stableJson: a ${typeof value} is not JSON data`);
+    }
+    return text;
   }
   if (Array.isArray(value)) {
-    return `[${value.map((item: Json) => write(item)).join(",")}]`;
+    // `Array.from` visits holes, which `map` skips.
+    const items = Array.from(value, (item: Json | undefined, index) => {
+      if (item === undefined) {
+        throw new Error(`stableJson: item ${index} of an array is undefined`);
+      }
+      return write(item);
+    });
+    return `[${items.join(",")}]`;
   }
   const members = Object.entries(value)
     .toSorted(byKey)

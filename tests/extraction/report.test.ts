@@ -3,6 +3,7 @@ import { expect, expectTypeOf, test } from "vitest";
 import { CoverageReport, FeatureId, RegionId } from "../../src/data/schema.ts";
 import { type Json, stableJson } from "../../tools/extract/json.ts";
 import { EXPECTED, buildCoverage, createCoverage } from "../../tools/extract/report.ts";
+import { caught } from "./helpers.ts";
 
 /** `stableJson` of `value`, decoded, for a readable comparison. */
 const json = (value: Json): string => new TextDecoder().decode(stableJson(value));
@@ -41,6 +42,18 @@ test("stableJson refuses a number JSON cannot hold", () => {
   expect(() => stableJson({ a: { b: [1, Number.NEGATIVE_INFINITY] } })).toThrow(
     "-Infinity is not a finite number",
   );
+});
+
+test("stableJson refuses a hole in an array and a value that reached it untyped", () => {
+  const items: Array<Json> = [1, 2];
+  items.length = 3;
+  expect(() => stableJson({ items })).toThrow("item 2 of an array is undefined");
+  const withFunction: { [key: string]: Json } = { a: 1 };
+  Object.defineProperty(withFunction, "f", { value: () => 0, enumerable: true });
+  expect(() => stableJson(withFunction)).toThrow("a function is not JSON data");
+  const withSymbol: Array<Json> = [];
+  Object.defineProperty(withSymbol, 0, { value: Symbol("s"), enumerable: true });
+  expect(() => stableJson(withSymbol)).toThrow("a symbol is not JSON data");
 });
 
 test("values that are not JSON data are not Json", () => {
@@ -273,11 +286,65 @@ test("a report the collector built does not change when rows are added later", (
   const coverage = createCoverage();
   coverage.source({ family: "strings", found: 1, emitted: 1 });
   const first = coverage.build("0.0.0.1");
-  coverage.source({ family: "strings", found: 2, emitted: 2 });
+  coverage.source({ family: "areas", found: 2, emitted: 2 });
   coverage.unresolved({ kind: "string", reference: "9", reason: "not in the English table" });
   expect(first.sources).toEqual([{ family: "strings", found: 1, emitted: 1, skipped: [] }]);
   expect(first.unresolved).toEqual([]);
   expect(coverage.build("0.0.0.1").sources).toEqual([
-    { family: "strings", found: 3, emitted: 3, skipped: [] },
+    { family: "areas", found: 2, emitted: 2, skipped: [] },
+    { family: "strings", found: 1, emitted: 1, skipped: [] },
+  ]);
+});
+
+test("the collector refuses a second row for the same family and region, or region and layer", () => {
+  const coverage = createCoverage();
+  coverage.source({ family: "strings", found: 1, emitted: 1 });
+  coverage.source({ family: "pins", region: region("skellige"), found: 1, emitted: 1 });
+  coverage.source({ family: "pins", region: region("spiral"), found: 1, emitted: 1 });
+  const [encoding] = details.encodings;
+  if (encoding === undefined) throw new Error("details has an encoding");
+  coverage.encoding(encoding);
+  coverage.encoding({ ...encoding, layer: "outdoor" });
+  for (const add of [
+    () => coverage.source({ family: "strings", found: 2, emitted: 2 }),
+    () => coverage.source({ family: "pins", region: region("skellige"), found: 2, emitted: 2 }),
+    () => coverage.encoding({ ...encoding, bytes: 1 }),
+  ]) {
+    const error = caught(add);
+    expect(error).toBeInstanceOf(Error);
+  }
+  // The rows added before the refusals: strings, the pins total, and pins in each of two regions.
+  expect(coverage.build("0.0.0.1").sources).toHaveLength(4);
+  expect(coverage.build("0.0.0.1").encodings).toHaveLength(2);
+});
+
+test("a family with only regional rows gets a total row that sums them", () => {
+  const report = buildCoverage({
+    ...input,
+    gameBuild: "0.0.0.1",
+    sources: [
+      { family: "pins", region: region("spiral"), found: 2, emitted: 1 },
+      { family: "pins", region: region("skellige"), found: 3, emitted: 3 },
+    ],
+  });
+  expect(report.sources).toEqual([
+    { family: "pins", found: 5, emitted: 4, skipped: [] },
+    { family: "pins", region: "skellige", found: 3, emitted: 3, skipped: [] },
+    { family: "pins", region: "spiral", found: 2, emitted: 1, skipped: [] },
+  ]);
+});
+
+test("a regionless row of a family that also has regional rows counts only in the total", () => {
+  const report = buildCoverage({
+    ...input,
+    gameBuild: "0.0.0.1",
+    sources: [
+      { family: "pins", region: region("spiral"), found: 2, emitted: 2 },
+      { family: "pins", found: 7, emitted: 6, skipped: [{ reason: "x", count: 1 }] },
+    ],
+  });
+  expect(report.sources).toEqual([
+    { family: "pins", found: 9, emitted: 8, skipped: [{ reason: "x", count: 1 }] },
+    { family: "pins", region: "spiral", found: 2, emitted: 2, skipped: [] },
   ]);
 });

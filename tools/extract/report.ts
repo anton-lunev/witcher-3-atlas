@@ -7,7 +7,7 @@ import { byKey } from "./json.ts";
  * The counts `docs/data-sources.md` records for a game build, by build and
  * then by source family.
  */
-export const EXPECTED: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+export const EXPECTED: { readonly [build: string]: { readonly [family: string]: number } } = {
   "5.0.0.1145604": {
     pins: 1060,
     "pin-types": 32,
@@ -44,7 +44,7 @@ export interface CoverageInput {
 type Counts = Pick<CoverageSource, "found" | "emitted" | "skipped">;
 
 const byRegion = Order.Struct({ region: Order.String });
-const byKindReference = Order.Struct({
+const byKindReferenceReason = Order.Struct({
   kind: Order.String,
   reference: Order.String,
   reason: Order.String,
@@ -76,13 +76,12 @@ function counts(rows: ReadonlyArray<SourceCount>): Counts {
  * `EXPECTED` has the build and the family, then the family's rows that have a
  * region, by region. No other row has `expected`, and a difference from it is
  * reported, not thrown. Every row's `skipped` is merged by reason, without a
- * reason whose count is 0, and sorted by reason, empty when nothing was skipped. `collisions` are sorted by
- * region, kind and source tag, `unresolved` by kind, reference and reason,
- * `encodings` by region and layer.
- *
- * The report is the same for the same rows in any order, as long as a family
- * has one row per region and a region one encoding per layer, which is what
- * the stages add; rows that tie keep their given order.
+ * reason whose count is 0, and sorted by reason, empty when nothing was
+ * skipped. `collisions` are sorted by region, kind and source tag,
+ * `unresolved` by kind, reference and reason, `encodings` by region and layer.
+ * Rows that tie keep their given order; `createCoverage` refuses the source
+ * and encoding rows that could tie, so the report it builds is the same for
+ * the same rows in any order.
  */
 export function buildCoverage(input: CoverageInput): CoverageReport {
   const sources = Object.entries(Arr.groupBy(input.sources, (row) => row.family))
@@ -106,7 +105,7 @@ export function buildCoverage(input: CoverageInput): CoverageReport {
     gameBuild: input.gameBuild,
     sources,
     collisions: input.collisions.toSorted(byCollision),
-    unresolved: input.unresolved.toSorted(byKindReference),
+    unresolved: input.unresolved.toSorted(byKindReferenceReason),
     encodings: input.encodings.toSorted(byRegionLayer),
   };
 }
@@ -121,7 +120,11 @@ export interface CoverageCollector {
   build(gameBuild: string): CoverageReport;
 }
 
-/** A collector with no rows. */
+/**
+ * A collector with no rows. A second source row with the same family and
+ * region (or none), or a second encoding with the same region and layer, is a
+ * program mistake: a plain `Error`.
+ */
 export function createCoverage(): CoverageCollector {
   const sources: Array<SourceCount> = [];
   const collisions: Array<FeatureCollision> = [];
@@ -129,6 +132,9 @@ export function createCoverage(): CoverageCollector {
   const encodings: Array<EncodingRow> = [];
   return {
     source: (row) => {
+      if (sources.some((other) => other.family === row.family && other.region === row.region)) {
+        throw new Error(`coverage: a second row for ${row.family} in ${row.region ?? "no region"}`);
+      }
       sources.push(row);
     },
     collision: (row) => {
@@ -138,6 +144,9 @@ export function createCoverage(): CoverageCollector {
       unresolved.push(row);
     },
     encoding: (row) => {
+      if (encodings.some((other) => other.region === row.region && other.layer === row.layer)) {
+        throw new Error(`coverage: a second encoding for the ${row.layer} layer of ${row.region}`);
+      }
       encodings.push(row);
     },
     build: (gameBuild) =>

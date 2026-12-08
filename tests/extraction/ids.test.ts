@@ -36,6 +36,11 @@ test("encodeTag keeps the safe characters and escapes the rest as UTF-8", () => 
   expect(encodeTag("a/b~c.d%")).toBe("a%2Fb%7Ec%2Ed%25");
   expect(encodeTag("żółw")).toBe("%C5%BC%C3%B3%C5%82w");
   expect(encodeTag("\u{1F43A}")).toBe("%F0%9F%90%BA");
+  expect(encodeTag("")).toBe("");
+});
+
+test("no records give no features and no collisions", () => {
+  expect(assignFeatureIds(region, [])).toEqual({ features: [], collisions: [] });
 });
 
 test("a record alone in its group gets a plain ID and keeps its tag exact", () => {
@@ -96,15 +101,61 @@ test("a shared tag is numbered by depot path, then position, then record", () =>
   ]);
 });
 
+test("a shared tag at one depot path and X is numbered by Y, and at one Y by Z", () => {
+  const { features } = assignFeatureIds(region, [
+    raw("Rift", "y", BASE, 1, 5, 2),
+    raw("Rift", "y", BASE, 2, 5, -1),
+    raw("Rift", "z", BASE, 3, 5, 0, 9),
+    raw("Rift", "z", BASE, 4, 5, 0, -3),
+  ]);
+  expect(features.map((feature) => [feature.id, feature.source.recordIndex])).toEqual([
+    ["fixture-land/Rift/y~1", 2],
+    ["fixture-land/Rift/y~2", 1],
+    ["fixture-land/Rift/z~1", 4],
+    ["fixture-land/Rift/z~2", 3],
+  ]);
+});
+
+// Two shared tags of one pin type, one of another and one tag alone, given out of order.
+const MIXED = [
+  raw("Whetstone", "Whetstone", BASE, 1, 5),
+  raw("Bed", "b", BASE, 3, 1),
+  raw("Whetstone", "Whetstone", BASE, 2, 3),
+  raw("Bed", "a", BASE, 4, 2),
+  raw("Bed", "b", DLC, 5, 0),
+  raw("Bed", "a", BASE, 6, 1),
+  raw("Bed", "c", BASE, 7, 1),
+];
+
+test("each shared tag is one collision, sorted by kind and then source tag", () => {
+  const { collisions } = assignFeatureIds(region, MIXED);
+  expect(collisions).toEqual([
+    {
+      region: "fixture-land",
+      kind: "Bed",
+      sourceTag: "a",
+      ids: ["fixture-land/Bed/a~1", "fixture-land/Bed/a~2"],
+    },
+    {
+      region: "fixture-land",
+      kind: "Bed",
+      sourceTag: "b",
+      ids: ["fixture-land/Bed/b~1", "fixture-land/Bed/b~2"],
+    },
+    {
+      region: "fixture-land",
+      kind: "Whetstone",
+      sourceTag: "Whetstone",
+      ids: ["fixture-land/Whetstone/Whetstone~1", "fixture-land/Whetstone/Whetstone~2"],
+    },
+  ]);
+});
+
 test("the result does not depend on the order of the input", () => {
-  const records = [
-    raw("Whetstone", "Whetstone", BASE, 1, 5),
-    raw("Whetstone", "Whetstone", BASE, 2, 3),
-    raw("Bed", "b", BASE, 3, 1),
-  ];
-  const forward = assignFeatureIds(region, records);
-  const backward = assignFeatureIds(region, records.toReversed());
+  const forward = assignFeatureIds(region, MIXED);
+  const backward = assignFeatureIds(region, MIXED.toReversed());
   expect(backward).toEqual(forward);
+  expect(forward.collisions).toHaveLength(3);
 });
 
 test("every assigned ID decodes as a FeatureId and is unique", () => {

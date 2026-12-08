@@ -77,6 +77,7 @@ export function assignFeatureIds(
     for (const [sourceTag, group] of Object.entries(
       Arr.groupBy(ofType, (record) => record.sourceTag),
     )) {
+      // Only the tag is encoded: pin types are game type names and region IDs are checked identifiers.
       const base = `${region}/${pinType}/${encodeTag(sourceTag)}`;
       const shared = group.length > 1;
       const assigned = group.toSorted(byPlace).map((record, index) => ({

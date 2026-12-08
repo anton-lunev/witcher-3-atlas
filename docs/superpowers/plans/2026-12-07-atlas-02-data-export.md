@@ -2442,12 +2442,12 @@ git commit -m "feat: discover regions from the game data and turn pins into feat
   export function stableJson(value: unknown): Uint8Array
   ```
 
-  UTF-8 JSON with the keys of every object sorted by code unit, arrays in the given order, no whitespace and no trailing newline. A key whose value is `undefined` is left out. A number that is not finite throws a plain `Error`, because `JSON.stringify` would silently write `null`.
+  UTF-8 JSON with the keys of every object sorted by code unit, arrays in the given order, no whitespace and no trailing newline. A key whose value is `undefined` is left out. A number that is not finite throws a plain `Error`, because `JSON.stringify` would silently write `null`. So do a hole or `undefined` in an array, a function and a symbol, which the type rules out but which can arrive through `any`.
 
 - Produces, from `tools/extract/report.ts`:
 
   ```ts
-  export const EXPECTED: Readonly<Record<string, Readonly<Record<string, number>>>>
+  export const EXPECTED: { readonly [build: string]: { readonly [family: string]: number } }
   export interface SourceCount {
     readonly family: string
     readonly region?: RegionId
@@ -2483,7 +2483,7 @@ git commit -m "feat: discover regions from the game data and turn pins into feat
   - The total row carries `expected` when `EXPECTED` has the build and the family. No other row has `expected`.
   - Rows are sorted by family, the total first, then by region. `skipped` reasons are merged and sorted by reason; a row with nothing skipped has an empty list. `collisions`, `unresolved` and `encodings` are copied and sorted (collisions by region, kind, tag; unresolved by kind, reference; encodings by region, layer).
   - A difference between `found` and `expected` is reported, not thrown: the report is how a new game build shows what changed.
-  - `createCoverage` returns a collector that the pipeline and its stages add rows to in any order. `build` is `buildCoverage` over everything added so far; it can be called more than once.
+  - `createCoverage` returns a collector that the pipeline and its stages add rows to in any order. `build` is `buildCoverage` over everything added so far; it can be called more than once. A second source row with the same family and region (or no region), or a second encoding with the same region and layer, throws a plain `Error`, so the report does not depend on the order rows were added.
   - Families this plan writes, in Task 9: `areas`, `pins` (one row per region), `pin-types` and `strings`. It writes no tile or texture rows. `EXPECTED` already holds the three texture counts so that the stages of Plans 03 and 04, which add the `regional-tiles`, `outdoor-tiles` and `interior-textures` rows per region, get the expected count on the family's total row without touching this file.
 
 - [ ] **Step 1: Write the failing test `tests/extraction/report.test.ts`**
