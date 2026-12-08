@@ -1,6 +1,6 @@
 import type { SourceRef } from "../../src/data/schema.ts";
 import type { Resource } from "./cr2w.ts";
-import { type Vector3, rootChunk, storedFields } from "./stored-fields.ts";
+import { type Vector3, chunkFields, rootChunk } from "./stored-fields.ts";
 
 /** One record of a `.w2em` pin file, as stored. */
 export interface RawPin {
@@ -23,7 +23,8 @@ export interface RawPin {
     | undefined;
 }
 
-const PINS_CLASS = "CEntityMapPinsResource";
+/** The class of a pin file's chunk; the fixture writers use it too. */
+export const PINS_CLASS = "CEntityMapPinsResource";
 
 /**
  * The records of a parsed `.w2em` pin file in stored order, the layout of
@@ -37,7 +38,7 @@ export function readHubPins(
 ): ReadonlyArray<RawPin> {
   const root = rootChunk(resource, PINS_CLASS);
   // A file with no pins stores no property at all, such as `island_of_mist.w2em`.
-  const records = storedFields(resource.file, "chunk 0", root.properties).records("mappinsInfo");
+  const records = chunkFields(resource, root).records("mappinsInfo");
   return records.map((record, recordIndex) => {
     const entityName = record.required("entityName", record.string);
     const entityType = record.required("entityType", record.string);

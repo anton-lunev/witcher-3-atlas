@@ -4,13 +4,15 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { type Game, openGame } from "../../tools/extract/game.ts";
 import {
+  WORLD_DESCRIPTION_CLASS,
   discoverRegions,
   expansionOf,
   readAreas,
   regionIdFor,
 } from "../../tools/extract/regions.ts";
+import { areaFile, areaRecord, emptyResource, pinsMounter } from "../../tools/fixtures/regions.ts";
 import { writeBundle } from "../../tools/fixtures/write-bundle.ts";
-import { type FixtureValue, prop, writeResource } from "../../tools/fixtures/write-resource.ts";
+import { prop, writeResource } from "../../tools/fixtures/write-resource.ts";
 import { caught } from "./helpers.ts";
 
 interface Stored {
@@ -32,63 +34,12 @@ const makeGame = (resources: ReadonlyArray<Stored>): Game => {
   return openGame(root);
 };
 
-const stub = (className: string): Uint8Array =>
-  writeResource({ chunks: [{ className, properties: [] }] });
-const area = (
-  areaType: number,
-  areaName: string,
-  worldPath: string,
-  key?: string,
-): FixtureValue => ({
-  struct: [
-    prop("areaType", "Int32", areaType),
-    prop("areaName", "CName", areaName),
-    prop("worldPath", "String", worldPath),
-    ...(key === undefined ? [] : [prop("localisationName", "CName", key)]),
-  ],
-});
-const areaFile = (records: ReadonlyArray<FixtureValue>): Uint8Array =>
-  writeResource({
-    chunks: [
-      {
-        className: "CAreaMapPinsResource",
-        properties: [prop("mappinsInfo", "array:2,0,SAreaMapPinInfo", records)],
-      },
-    ],
-  });
-const mounter = (world: string, pins: string, questPins?: string): Uint8Array =>
-  writeResource({
-    imports: [
-      { path: world, className: "CGameWorld", flags: 4 },
-      { path: pins, className: "CEntityMapPinsResource", flags: 4 },
-      ...(questPins === undefined
-        ? []
-        : [{ path: questPins, className: "CQuestMapPinsResource", flags: 4 }]),
-    ],
-    chunks: [
-      {
-        className: "CDLCDefinition",
-        properties: [prop("mounters", "array:2,0,ptr:IGameplayDLCMounter", [{ chunk: 1 }])],
-      },
-      {
-        className: "CR4MappinsDLCMounter",
-        parent: 0,
-        properties: [
-          prop("worldFilePath", "soft:CWorld", { import: 0 }),
-          prop("mappinsFilePath", "soft:CEntityMapPinsResource", { import: 1 }),
-          ...(questPins === undefined
-            ? []
-            : [prop("questMappinsFilePath", "soft:CQuestMapPinsResource", { import: 2 })]),
-        ],
-      },
-    ],
-  });
 const description = (areaName: string, worldPath: string, key: string): Uint8Array =>
   writeResource({
     chunks: [
       { className: "CDLCDefinition", properties: [] },
       {
-        className: "CR4WorldDescriptionDLC",
+        className: WORLD_DESCRIPTION_CLASS,
         parent: 0,
         properties: [
           prop("mapPinInfo", "SAreaMapPinInfo", {
@@ -106,29 +57,33 @@ const description = (areaName: string, worldPath: string, key: string): Uint8Arr
 // Two worlds. alpha has three areas in two folders, base pins and Hearts of Stone pins. beta exists only as an
 // expansion, like Toussaint. AN_Ghost points at a world file that is not in the game, like the game's own test level.
 const WORLD_AREAS = areaFile([
-  area(3, "AN_OneWinter", "levels\\alpha_winter\\alpha.w2w", "map_location_alpha"),
-  area(4, "AN_Ghost", "dummy.w2w"),
-  area(2, "AN_Two", "levels\\alpha\\alpha.w2w", "map_location_alpha_south"),
-  area(1, "AN_One", "levels\\alpha\\alpha.w2w", "map_location_alpha"),
+  areaRecord(3, "AN_OneWinter", "levels\\alpha_winter\\alpha.w2w", "map_location_alpha"),
+  areaRecord(4, "AN_Ghost", "dummy.w2w"),
+  areaRecord(2, "AN_Two", "levels\\alpha\\alpha.w2w", "map_location_alpha_south"),
+  areaRecord(1, "AN_One", "levels\\alpha\\alpha.w2w", "map_location_alpha"),
 ]);
 const resources: ReadonlyArray<Stored> = [
   { bundle: "startup.bundle", path: "game/world.w2am", bytes: WORLD_AREAS },
-  { bundle: "startup.bundle", path: "levels/alpha/alpha.w2w", bytes: stub("CGameWorld") },
-  { bundle: "startup.bundle", path: "levels/alpha_winter/alpha.w2w", bytes: stub("CGameWorld") },
+  { bundle: "startup.bundle", path: "levels/alpha/alpha.w2w", bytes: emptyResource("CGameWorld") },
+  {
+    bundle: "startup.bundle",
+    path: "levels/alpha_winter/alpha.w2w",
+    bytes: emptyResource("CGameWorld"),
+  },
   {
     bundle: "startup.bundle",
     path: "game/hub_pins/alpha.w2em",
-    bytes: stub("CEntityMapPinsResource"),
+    bytes: emptyResource("CEntityMapPinsResource"),
   },
   {
     bundle: "startup.bundle",
     path: "game/hub_pins/alpha.w2qm",
-    bytes: stub("CQuestMapPinsResource"),
+    bytes: emptyResource("CQuestMapPinsResource"),
   },
   {
     bundle: "ep1.bundle",
     path: "dlc/ep1/ep1.reddlc",
-    bytes: mounter(
+    bytes: pinsMounter(
       "levels/alpha/alpha.w2w",
       "dlc/ep1/data/game/hub_pins/alpha.w2em",
       "dlc/ep1/data/game/hub_pins/alpha.w2qm",
@@ -137,12 +92,12 @@ const resources: ReadonlyArray<Stored> = [
   {
     bundle: "ep1.bundle",
     path: "dlc/ep1/data/game/hub_pins/alpha.w2em",
-    bytes: stub("CEntityMapPinsResource"),
+    bytes: emptyResource("CEntityMapPinsResource"),
   },
   {
     bundle: "ep1.bundle",
     path: "dlc/ep1/data/game/hub_pins/alpha.w2qm",
-    bytes: stub("CQuestMapPinsResource"),
+    bytes: emptyResource("CQuestMapPinsResource"),
   },
   {
     bundle: "bob.bundle",
@@ -152,19 +107,23 @@ const resources: ReadonlyArray<Stored> = [
   {
     bundle: "bob.bundle",
     path: "dlc/bob/bob.reddlc",
-    bytes: mounter("dlc/bob/data/levels/beta/beta.w2w", "dlc/bob/data/game/hub_pins/beta.w2em"),
+    bytes: pinsMounter("dlc/bob/data/levels/beta/beta.w2w", "dlc/bob/data/game/hub_pins/beta.w2em"),
   },
-  { bundle: "bob.bundle", path: "dlc/bob/data/levels/beta/beta.w2w", bytes: stub("CGameWorld") },
+  {
+    bundle: "bob.bundle",
+    path: "dlc/bob/data/levels/beta/beta.w2w",
+    bytes: emptyResource("CGameWorld"),
+  },
   {
     bundle: "bob.bundle",
     path: "dlc/bob/data/game/hub_pins/beta.w2em",
-    bytes: stub("CEntityMapPinsResource"),
+    bytes: emptyResource("CEntityMapPinsResource"),
   },
   // A mounter for a world that is not installed.
   {
     bundle: "zz.bundle",
     path: "dlc/zz/zz.reddlc",
-    bytes: mounter("levels/gone/gone.w2w", "dlc/zz/pins.w2em"),
+    bytes: pinsMounter("levels/gone/gone.w2w", "dlc/zz/pins.w2em"),
   },
 ];
 
@@ -275,10 +234,18 @@ test("a mounter for a world without an area record makes a region with no names"
     {
       bundle: "zz.bundle",
       path: "dlc/zz/zz.reddlc",
-      bytes: mounter("dlc/zz/levels/gamma/gamma.w2w", "dlc/zz/pins.w2em"),
+      bytes: pinsMounter("dlc/zz/levels/gamma/gamma.w2w", "dlc/zz/pins.w2em"),
     },
-    { bundle: "zz.bundle", path: "dlc/zz/levels/gamma/gamma.w2w", bytes: stub("CGameWorld") },
-    { bundle: "zz.bundle", path: "dlc/zz/pins.w2em", bytes: stub("CEntityMapPinsResource") },
+    {
+      bundle: "zz.bundle",
+      path: "dlc/zz/levels/gamma/gamma.w2w",
+      bytes: emptyResource("CGameWorld"),
+    },
+    {
+      bundle: "zz.bundle",
+      path: "dlc/zz/pins.w2em",
+      bytes: emptyResource("CEntityMapPinsResource"),
+    },
   ]);
   expect(discoverRegions(game)).toEqual([
     {
@@ -296,7 +263,11 @@ test("a mounter for a world without an area record makes a region with no names"
 
 test("a game without the area file, and a mounted pin file that is not there, are missing resources", () => {
   const empty = makeGame([
-    { bundle: "startup.bundle", path: "levels/alpha/alpha.w2w", bytes: stub("CGameWorld") },
+    {
+      bundle: "startup.bundle",
+      path: "levels/alpha/alpha.w2w",
+      bytes: emptyResource("CGameWorld"),
+    },
   ]);
   expect(caught(() => discoverRegions(empty))).toMatchObject({
     _tag: "MissingResource",
@@ -307,13 +278,17 @@ test("a game without the area file, and a mounted pin file that is not there, ar
     {
       bundle: "startup.bundle",
       path: "game/world.w2am",
-      bytes: areaFile([area(1, "AN_One", "levels\\alpha\\alpha.w2w")]),
+      bytes: areaFile([areaRecord(1, "AN_One", "levels\\alpha\\alpha.w2w")]),
     },
-    { bundle: "startup.bundle", path: "levels/alpha/alpha.w2w", bytes: stub("CGameWorld") },
+    {
+      bundle: "startup.bundle",
+      path: "levels/alpha/alpha.w2w",
+      bytes: emptyResource("CGameWorld"),
+    },
     {
       bundle: "ep1.bundle",
       path: "dlc/ep1/ep1.reddlc",
-      bytes: mounter("levels/alpha/alpha.w2w", "dlc/ep1/data/game/hub_pins/alpha.w2em"),
+      bytes: pinsMounter("levels/alpha/alpha.w2w", "dlc/ep1/data/game/hub_pins/alpha.w2em"),
     },
   ]);
   expect(caught(() => discoverRegions(broken))).toMatchObject({

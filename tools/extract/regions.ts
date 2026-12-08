@@ -4,7 +4,7 @@ import { type Expansion, RegionId } from "../../src/data/schema.ts";
 import { parseResource } from "./cr2w.ts";
 import { MissingResource } from "./errors.ts";
 import type { Game } from "./game.ts";
-import { type StoredFields, chunksOf, rootChunk, storedFields } from "./stored-fields.ts";
+import { type StoredFields, chunkFields, rootChunk } from "./stored-fields.ts";
 
 /** A `.w2em` pin file of a region and the expansion it comes with. */
 export interface PinFile {
@@ -35,9 +35,10 @@ export interface AreaRecord {
 }
 
 const AREAS_FILE = "game/world.w2am";
-const AREAS_CLASS = "CAreaMapPinsResource";
-const WORLD_DESCRIPTION_CLASS = "CR4WorldDescriptionDLC";
-const PINS_MOUNTER_CLASS = "CR4MappinsDLCMounter";
+/** The classes the readers choose chunks by; the fixture writers use them too. */
+export const AREAS_CLASS = "CAreaMapPinsResource";
+export const WORLD_DESCRIPTION_CLASS = "CR4WorldDescriptionDLC";
+export const PINS_MOUNTER_CLASS = "CR4MappinsDLCMounter";
 const DLC_SUFFIX = ".reddlc";
 const WORLD_SUFFIX = ".w2w";
 
@@ -71,12 +72,12 @@ function dlcChunks(
   game: Game,
   className: string,
 ): ReadonlyArray<{ readonly file: string; readonly fields: StoredFields }> {
-  return game.list(DLC_SUFFIX).flatMap(({ entry: { path } }) =>
-    chunksOf(parseResource(game.read(path), path), className).map((chunk) => ({
-      file: path,
-      fields: storedFields(path, `chunk ${chunk.index}`, chunk.properties),
-    })),
-  );
+  return game.list(DLC_SUFFIX).flatMap(({ entry: { path } }) => {
+    const resource = parseResource(game.read(path), path);
+    return resource.chunks
+      .filter((chunk) => chunk.className === className)
+      .map((chunk) => ({ file: path, fields: chunkFields(resource, chunk) }));
+  });
 }
 
 function areaRecord(game: Game, source: string, record: StoredFields): AreaRecord {
@@ -102,9 +103,9 @@ const byAreaType = Order.mapInput(
  * `.reddlc` files, files in depot path order, then chunks in chunk order.
  */
 export function readAreas(game: Game): ReadonlyArray<AreaRecord> {
-  const root = rootChunk(parseResource(game.read(AREAS_FILE), AREAS_FILE), AREAS_CLASS);
+  const resource = parseResource(game.read(AREAS_FILE), AREAS_FILE);
   // `toSorted` is stable, so records of one area type stay in record order.
-  const base = storedFields(AREAS_FILE, "chunk 0", root.properties)
+  const base = chunkFields(resource, rootChunk(resource, AREAS_CLASS))
     .records("mappinsInfo")
     .toSorted(byAreaType)
     .map((record) => areaRecord(game, AREAS_FILE, record));
@@ -144,6 +145,8 @@ function stored(game: Game, depotPath: string): string {
  */
 export function discoverRegions(game: Game): ReadonlyArray<RegionSource> {
   const drafts = new Map<string, RegionDraft>();
+  const ifStored = (depotPath: string): ReadonlyArray<string> =>
+    game.find(depotPath) === undefined ? [] : [depotPath];
   const regionOf = (worldPath: string): RegionDraft => {
     const gameWorld = posix.basename(worldPath, WORLD_SUFFIX);
     let draft = drafts.get(gameWorld);
@@ -152,8 +155,8 @@ export function discoverRegions(game: Game): ReadonlyArray<RegionSource> {
         worldDirs: new Set(),
         areaNames: [],
         nameKeys: new Set(),
-        pinFiles: new Set(),
-        questPinFiles: new Set(),
+        pinFiles: new Set(ifStored(`game/hub_pins/${gameWorld}.w2em`)),
+        questPinFiles: new Set(ifStored(`game/hub_pins/${gameWorld}.w2qm`)),
       };
       drafts.set(gameWorld, draft);
     }
@@ -184,26 +187,16 @@ export function discoverRegions(game: Game): ReadonlyArray<RegionSource> {
   }
 
   return [...drafts]
-    .map(([gameWorld, draft]): RegionSource => {
-      const basePins = `game/hub_pins/${gameWorld}.w2em`;
-      const baseQuestPins = `game/hub_pins/${gameWorld}.w2qm`;
-      if (game.find(basePins) !== undefined) {
-        draft.pinFiles.add(basePins);
-      }
-      if (game.find(baseQuestPins) !== undefined) {
-        draft.questPinFiles.add(baseQuestPins);
-      }
-      return {
-        id: regionIdFor(gameWorld),
-        gameWorld,
-        worldDirs: [...draft.worldDirs].toSorted(Order.String),
-        areaNames: draft.areaNames,
-        nameKeys: [...draft.nameKeys],
-        pinFiles: [...draft.pinFiles]
-          .toSorted(Order.String)
-          .map((depotPath) => ({ depotPath, expansion: expansionOf(depotPath) })),
-        questPinFiles: [...draft.questPinFiles].toSorted(Order.String),
-      };
-    })
+    .map(([gameWorld, draft]): RegionSource => ({
+      id: regionIdFor(gameWorld),
+      gameWorld,
+      worldDirs: [...draft.worldDirs].toSorted(Order.String),
+      areaNames: draft.areaNames,
+      nameKeys: [...draft.nameKeys],
+      pinFiles: [...draft.pinFiles]
+        .toSorted(Order.String)
+        .map((depotPath) => ({ depotPath, expansion: expansionOf(depotPath) })),
+      questPinFiles: [...draft.questPinFiles].toSorted(Order.String),
+    }))
     .toSorted(byId);
 }

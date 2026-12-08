@@ -126,9 +126,9 @@ export function storedFields(file: string, where: string, value: unknown): Store
   return fields;
 }
 
-/** The chunks of `resource` whose class is `className`, in chunk order. */
-export function chunksOf(resource: Resource, className: string): ReadonlyArray<Cr2wChunk> {
-  return resource.chunks.filter((chunk) => chunk.className === className);
+/** The fields of `chunk`, a chunk of `resource`, named in errors as "chunk <index>". */
+export function chunkFields(resource: Resource, chunk: Cr2wChunk): StoredFields {
+  return storedFields(resource.file, `chunk ${chunk.index}`, chunk.properties);
 }
 
 /** Chunk 0 of `resource` when its class is `className`; otherwise corrupt input naming the class found. */

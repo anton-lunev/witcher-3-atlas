@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { RawValue } from "../../tools/extract/cr2w-values.ts";
 import type { Cr2wChunk, Resource } from "../../tools/extract/cr2w.ts";
-import { chunksOf, storedFields, vectorOf } from "../../tools/extract/stored-fields.ts";
+import { chunkFields, storedFields, vectorOf } from "../../tools/extract/stored-fields.ts";
 import { caught } from "./helpers.ts";
 
 test("vectorOf reads a stored Vector", () => {
@@ -50,27 +50,21 @@ test("importPath reads the depot path of a reference to an import", () => {
   }
 });
 
-test("chunksOf returns the chunks of one class in chunk order", () => {
-  const chunk = (index: number, className: string): Cr2wChunk => ({
-    index,
-    className,
-    parent: index === 0 ? -1 : 0,
-    properties: {},
+test("chunkFields names the resource's file and the chunk's index in errors", () => {
+  const chunk: Cr2wChunk = {
+    index: 14,
+    className: "CR4MappinsDLCMounter",
+    parent: 0,
+    properties: { worldFilePath: 1 },
     tail: new Uint8Array(),
-  });
-  const resource: Resource = {
-    file: "bob.reddlc",
-    names: [],
-    imports: [],
-    chunks: [
-      chunk(0, "CDLCDefinition"),
-      chunk(1, "CMounter"),
-      chunk(2, "COther"),
-      chunk(3, "CMounter"),
-    ],
   };
-  expect(chunksOf(resource, "CMounter").map((found) => found.index)).toEqual([1, 3]);
-  expect(chunksOf(resource, "CMissing")).toEqual([]);
+  const resource: Resource = { file: "bob.reddlc", names: [], imports: [], chunks: [chunk] };
+  const fields = chunkFields(resource, chunk);
+  expect(caught(() => fields.importPath("worldFilePath"))).toMatchObject({
+    _tag: "CorruptInput",
+    file: "bob.reddlc",
+    reason: "chunk 14: worldFilePath is not a reference to an import",
+  });
 });
 
 test("required takes any accessor and names the missing field", () => {
