@@ -28,6 +28,35 @@ test("reads little-endian values and advances", () => {
   expect(reader.offset).toBe(15);
 });
 
+test("reads signed bytes and words, doubles and full 64-bit values", () => {
+  // i8 -1 | i16 -2 | f64 1.5 | 2^64 - 1, which is -1 as a signed value
+  const reader = new ByteReader(
+    Uint8Array.of(
+      0xff,
+      0xfe,
+      0xff,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0xf8,
+      0x3f,
+      ...Array.from({ length: 8 }, () => 0xff),
+    ),
+    "wide.bin",
+  );
+  expect(reader.i8()).toBe(-1);
+  expect(reader.i16()).toBe(-2);
+  expect(reader.f64()).toBe(1.5);
+  expect(reader.offset).toBe(11);
+  expect(reader.bigUint64()).toBe(18446744073709551615n);
+  reader.seek(11);
+  expect(reader.bigInt64()).toBe(-1n);
+  expect(caught(() => reader.f64())).toMatchObject({ _tag: "CorruptInput", offset: 19 });
+});
+
 test("bytes returns a view", () => {
   const reader = new ByteReader(sample, "sample.bin", 12);
   const view = reader.bytes(2);

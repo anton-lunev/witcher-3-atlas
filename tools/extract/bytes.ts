@@ -48,8 +48,16 @@ export class ByteReader {
     return this.#view.getUint8(this.#take(1));
   }
 
+  i8(): number {
+    return this.#view.getInt8(this.#take(1));
+  }
+
   u16(): number {
     return this.#view.getUint16(this.#take(2), true);
+  }
+
+  i16(): number {
+    return this.#view.getInt16(this.#take(2), true);
   }
 
   u32(): number {
@@ -72,8 +80,21 @@ export class ByteReader {
     return high * 0x1_0000_0000 + low;
   }
 
+  /** The full unsigned 64-bit range, which `u64` refuses above 2^53 - 1. */
+  bigUint64(): bigint {
+    return this.#view.getBigUint64(this.#take(8), true);
+  }
+
+  bigInt64(): bigint {
+    return this.#view.getBigInt64(this.#take(8), true);
+  }
+
   f32(): number {
     return this.#view.getFloat32(this.#take(4), true);
+  }
+
+  f64(): number {
+    return this.#view.getFloat64(this.#take(8), true);
   }
 
   /**
