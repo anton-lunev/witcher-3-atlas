@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { openGame } from "../../tools/extract/game.ts";
 import { decodeStringTable } from "../../tools/extract/locales.ts";
+import { openTextureCache } from "../../tools/extract/textures.ts";
 
 const root = process.env["ATLAS_GAME_ROOT"];
 
@@ -49,6 +50,29 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       const table = decodeStringTable(readFileSync(game.stringTable(code)), `${code}.w3strings`);
       expect(table.strings.size).toBeGreaterThan(96000);
     }
+    game.close();
+  });
+
+  test("texture cache", () => {
+    const game = openGame(root!);
+    const cache = openTextureCache(game.textureCache);
+    expect(cache.entries).toHaveLength(25487);
+    const count = (pattern: RegExp): number =>
+      cache.entries.filter((entry) => pattern.test(entry.path)).length;
+    expect(count(/(^|\/)gameplay\/gui_new\/maps\/[^/]+\/level\d+\/tile-?\d+x-?\d+\.jpg$/)).toBe(
+      838,
+    );
+    expect(count(/(^|\/)gameplay\/gui_new\/minimaps\/[^/]+\/tile-?\d+x-?\d+\.jpg$/)).toBe(1610);
+    expect(count(/(^|\/)gameplay\/gui_new\/interiors\/[^/]+\.png$/)).toBe(1025);
+    const overview = cache.decode(cache.find("gameplay/gui_new/maps/novigrad/level0/tile0x0.jpg")!);
+    expect([overview.width, overview.height, overview.rgba.length]).toEqual([
+      1024,
+      1024,
+      1024 * 1024 * 4,
+    ]);
+    // The data sources document records that this tile is padded with opaque black outside columns 256 to 1023 and rows 0 to 767.
+    expect([...overview.rgba.subarray(0, 4)]).toEqual([0, 0, 0, 255]);
+    cache.close();
     game.close();
   });
 });

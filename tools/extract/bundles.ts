@@ -1,7 +1,8 @@
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { closeSync, fstatSync, openSync } from "node:fs";
 import { crc32, inflateSync } from "node:zlib";
 import { ByteReader } from "./bytes.ts";
 import { CorruptInput, UnsupportedVersion } from "./errors.ts";
+import { readAt } from "./files.ts";
 
 /** One index record of a bundle, with its depot path in forward slashes. */
 export interface BundleEntry {
@@ -128,24 +129,6 @@ function readEntry(fd: number, file: string, entry: BundleEntry): Uint8Array {
   const checksum = crc32(bytes);
   if (checksum !== entry.crc32) {
     throw corrupt(`CRC-32 ${checksum} where the index records ${entry.crc32}`);
-  }
-  return bytes;
-}
-
-/** Reads exactly `length` bytes at `position`, or throws where the file ends. */
-function readAt(fd: number, file: string, position: number, length: number): Uint8Array {
-  const bytes = new Uint8Array(length);
-  let filled = 0;
-  while (filled < length) {
-    const read = readSync(fd, bytes, filled, length - filled, position + filled);
-    if (read === 0) {
-      throw new CorruptInput({
-        file,
-        offset: position + filled,
-        reason: `the file ends before ${length} bytes at ${position} were read`,
-      });
-    }
-    filled += read;
   }
   return bytes;
 }

@@ -1,0 +1,122 @@
+import { deflateSync } from "node:zlib";
+import { DXT5_BLOCK } from "../extract/dxt.ts";
+import {
+  TEXTURE_CACHE_MAGIC,
+  TEXTURE_CACHE_VERSION,
+  TEXTURE_CHUNK_HEADER,
+  TEXTURE_ENTRY,
+  TEXTURE_FOOTER,
+  TEXTURE_FORMAT_DXT5,
+  TEXTURE_PAGE,
+  fnv1a64,
+} from "../extract/textures.ts";
+
+/** One texture to store in a fixture cache, under a forward-slash path. */
+export interface TextureFixture {
+  readonly path: string;
+  readonly width: number;
+  readonly height: number;
+  readonly format: number;
+  readonly rgba: Uint8Array;
+}
+
+/**
+ * Writes a texture cache in the layout of `docs/data-sources.md`, section
+ * Texture cache: each texture as one chunk starting on its own page, an empty
+ * chunk-offset table, the paths, one entry per texture in the given order, and
+ * the footer. Format 8 is encoded as BC3; any other format stores `rgba` as
+ * given. The hash, timestamp and unknown fields are zero, except the two that
+ * hold the same value in every entry of the game's cache.
+ */
+export function writeTextureCache(textures: ReadonlyArray<TextureFixture>): Uint8Array {
+  const encoder = new TextEncoder();
+  let pages = 0;
+  let pathTableSize = 0;
+  const layout = textures.map((texture) => {
+    const image =
+      texture.format === TEXTURE_FORMAT_DXT5 ? encodeSolidBlocks(texture) : texture.rgba;
+    const stream = deflateSync(image);
+    const chunk = new Uint8Array(TEXTURE_CHUNK_HEADER + stream.length);
+    const header = new DataView(chunk.buffer);
+    header.setUint32(0, stream.length, true);
+    header.setUint32(4, image.length, true);
+    // Byte 8, the number of chunks that follow, stays 0.
+    chunk.set(stream, TEXTURE_CHUNK_HEADER);
+    const page = pages;
+    pages += Math.ceil(chunk.length / TEXTURE_PAGE);
+    const path = encoder.encode(`${texture.path.replaceAll("/", "\\")}\0`);
+    const pathOffset = pathTableSize;
+    pathTableSize += path.length;
+    return { texture, image, chunk, page, path, pathOffset };
+  });
+
+  const tablesAt = pages * TEXTURE_PAGE;
+  const entriesAt = tablesAt + pathTableSize;
+  const footerAt = entriesAt + textures.length * TEXTURE_ENTRY;
+  const bytes = new Uint8Array(footerAt + TEXTURE_FOOTER);
+  const view = new DataView(bytes.buffer);
+  for (const [index, { texture, image, chunk, page, path, pathOffset }] of layout.entries()) {
+    bytes.set(chunk, page * TEXTURE_PAGE);
+    bytes.set(path, tablesAt + pathOffset);
+    const entry = entriesAt + index * TEXTURE_ENTRY;
+    view.setInt32(entry + 4, pathOffset, true);
+    view.setUint32(entry + 8, page, true);
+    view.setUint32(entry + 12, chunk.length, true);
+    view.setUint32(entry + 16, image.length, true);
+    view.setUint32(entry + 20, 16, true);
+    view.setUint16(entry + 24, texture.width, true);
+    view.setUint16(entry + 26, texture.height, true);
+    view.setUint16(entry + 28, 1, true);
+    view.setUint16(entry + 30, 1, true);
+    view.setUint16(entry + 38, 1, true);
+    view.setUint8(entry + 48, texture.format);
+  }
+
+  view.setBigUint64(footerAt, fnv1a64(bytes.subarray(tablesAt, footerAt)), true);
+  view.setUint32(footerAt + 8, pages, true);
+  view.setUint32(footerAt + 12, textures.length, true);
+  view.setUint32(footerAt + 16, pathTableSize, true);
+  view.setUint32(footerAt + 20, 0, true);
+  bytes.set(encoder.encode(TEXTURE_CACHE_MAGIC), footerAt + 24);
+  view.setUint32(footerAt + 28, TEXTURE_CACHE_VERSION, true);
+  return bytes;
+}
+
+/**
+ * BC3 blocks that decode back to `rgba` exactly. Each 4 × 4 block must be one
+ * colour whose red, green and blue are 0 or 255, which both endpoints then
+ * hold with every index zero; anything else is a fixture mistake.
+ */
+function encodeSolidBlocks({ path, width, height, rgba }: TextureFixture): Uint8Array {
+  if (width % 4 !== 0 || height % 4 !== 0 || rgba.length !== width * height * 4) {
+    throw new Error(
+      `${path}: ${width} × ${height} with ${rgba.length} bytes is not whole 4 × 4 blocks of R, G, B, A`,
+    );
+  }
+  const blocksAcross = width / 4;
+  const blocks = new Uint8Array(blocksAcross * (height / 4) * DXT5_BLOCK);
+  const view = new DataView(blocks.buffer);
+  for (let blockY = 0; blockY < height / 4; blockY++) {
+    for (let blockX = 0; blockX < blocksAcross; blockX++) {
+      const first = (blockY * 4 * width + blockX * 4) * 4;
+      const colour = rgba.subarray(first, first + 4);
+      for (let pixel = 0; pixel < 16; pixel++) {
+        const at = ((blockY * 4 + Math.floor(pixel / 4)) * width + blockX * 4 + (pixel % 4)) * 4;
+        if (rgba.subarray(at, at + 4).some((value, channel) => value !== colour[channel])) {
+          throw new Error(`${path}: block ${blockX}, ${blockY} is not one colour`);
+        }
+      }
+      const [red = 0, green = 0, blue = 0, alpha = 0] = colour;
+      if (![red, green, blue].every((value) => value === 0 || value === 255)) {
+        throw new Error(`${path}: block ${blockX}, ${blockY} has a channel other than 0 or 255`);
+      }
+      const block = (blockY * blocksAcross + blockX) * DXT5_BLOCK;
+      const packed = ((red >> 3) << 11) | ((green >> 2) << 5) | (blue >> 3);
+      view.setUint8(block, alpha);
+      view.setUint8(block + 1, alpha);
+      view.setUint16(block + 8, packed, true);
+      view.setUint16(block + 10, packed, true);
+    }
+  }
+  return blocks;
+}
