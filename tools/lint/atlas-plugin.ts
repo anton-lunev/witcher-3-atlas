@@ -58,12 +58,14 @@ function hasLiteralText(node: AttributeValue | ContainedExpression): boolean {
   }
 }
 
+/** An attribute's value without its braces. */
+function unbraced(value: AttributeValue): AttributeValue | ContainedExpression {
+  return value.type === "JSXExpressionContainer" ? value.expression : value;
+}
+
 /** The string an attribute is set to, when it is written as a literal. */
 function literalValue(attribute: JSXAttribute): string | undefined {
-  const value =
-    attribute.value?.type === "JSXExpressionContainer"
-      ? attribute.value.expression
-      : attribute.value;
+  const value = attribute.value === null ? null : unbraced(attribute.value);
   return value?.type === "Literal" && typeof value.value === "string" ? value.value : undefined;
 }
 
@@ -99,17 +101,19 @@ export const noLiteralUserText = {
         if (node.name.type !== "JSXIdentifier" || node.value === null) return;
         const name = node.name.name;
         if (!USER_TEXT_ATTRIBUTES.has(name) && !isButtonInputValue(node, name)) return;
-        const value =
-          node.value.type === "JSXExpressionContainer" ? node.value.expression : node.value;
-        if (hasLiteralText(value)) context.report({ node, messageId: "literal", data: { name } });
+        if (hasLiteralText(unbraced(node.value))) {
+          context.report({ node, messageId: "literal", data: { name } });
+        }
       },
       JSXExpressionContainer(node) {
         if (node.parent.type !== "JSXElement" && node.parent.type !== "JSXFragment") return;
         const expression = node.expression;
         // react/jsx-no-literals reports a literal that sits directly in the
         // braces. It misses one in parentheses, which this rule then reports.
-        const direct = context.sourceCode.getTokenBefore(expression)?.value === "{";
-        if (direct && (expression.type === "Literal" || expression.type === "TemplateLiteral")) {
+        if (
+          (expression.type === "Literal" || expression.type === "TemplateLiteral") &&
+          context.sourceCode.getTokenBefore(expression)?.value === "{"
+        ) {
           return;
         }
         if (hasLiteralText(expression)) context.report({ node, messageId: "child" });

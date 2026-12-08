@@ -33,6 +33,8 @@ const feature = {
   },
 };
 
+const firstLevel = { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] };
+
 const availableLayer = {
   _tag: "Available",
   kind: "outdoor",
@@ -40,10 +42,7 @@ const availableLayer = {
   tileSize: 512,
   origin: { x: -2000, y: 2000 },
   resolutions: [8, 4],
-  levels: [
-    { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] },
-    { z: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [{ x: 1, y: 1 }] },
-  ],
+  levels: [firstLevel, { z: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [{ x: 1, y: 1 }] }],
 };
 
 const manifest = {
@@ -120,7 +119,7 @@ test("a resolution need not be a whole number", () => {
 });
 
 test.each([-1, 0.5])("a level index of %d fails", (z) => {
-  const level = { z, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] };
+  const level = { ...firstLevel, z };
   expect(() => Schema.decodeUnknownSync(TileLayer)({ ...availableLayer, levels: [level] })).toThrow(
     /"z"/,
   );
@@ -131,13 +130,13 @@ test("a tile coordinate is a whole number", () => {
   expect(() =>
     Schema.decodeUnknownSync(TileLayer)({
       ...availableLayer,
-      levels: [{ z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [{ x: 0.5, y: 0 }] }],
+      levels: [{ ...firstLevel, absent: [{ x: 0.5, y: 0 }] }],
     }),
   ).toThrow(/absent/);
 });
 
 test("a level without tiles has the empty box from 0 to -1", () => {
-  const level = { z: 0, minX: 0, maxX: -1, minY: 0, maxY: -1, absent: [] };
+  const level = { ...firstLevel, maxX: -1, maxY: -1 };
   const layer = { ...availableLayer, levels: [level] };
   expect(Schema.encodeSync(TileLayer)(Schema.decodeUnknownSync(TileLayer)(layer))).toEqual(layer);
 });
