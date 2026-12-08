@@ -10,7 +10,7 @@
     }
   ],
   "rules": {
-    "import/extensions": ["error", "always", { "ignorePackages": true }],
+    "import/extensions": ["error", "always", { "ignorePackages": true, "checkTypeImports": true }],
     "react/jsx-no-literals": ["error", { "noStrings": true, "ignoreProps": true }],
     "atlas/no-literal-user-text": "error",
     "react/rules-of-hooks": "error",
