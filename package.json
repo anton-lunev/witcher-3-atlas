@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "effect-tsgo tsc -p tsconfig.json",
-    "lint": "oxlint --type-aware",
+    "lint": "oxlint",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "vitest run",

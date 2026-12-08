@@ -18,7 +18,8 @@
     "types": ["node", "vite/client"],
     "plugins": [
       {
-        "name": "@effect/language-service"
+        "name": "@effect/language-service",
+        "ignoreEffectSuggestionsInTscExitCode": false
       }
     ]
   },
