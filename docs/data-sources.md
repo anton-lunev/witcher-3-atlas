@@ -20,7 +20,7 @@ Local examples include `velen-novigrad-overview.jpg`, `werewolf-lair.png` and `c
 | Overview and placements | Inspect `game/world.w2am`, `panel_worldmap.redswf`, `hud_minimap2.redswf`, `commonMapManager.ws`, world `.w2w` files, placed `.w2l` layers, `.w2ent` templates and their dependencies. The installed script passes interior position, yaw and texture to the minimap. | Verify continent artwork and hotspots. Resolve placed instance, floor, texture, rotation, footprint, vertical bounds and entrances. Prove the transform with landmarks and overlapping floors. |
 | Additional locations | World layers include cave, herb, loot and encounter resources. A Crow's Perch werewolf-lair world layer and a matching named floor texture were observed. | Link by instance references and transforms. A matching filename alone cannot verify the floor or the entrance. |
 | Quests | Join `.journal`, `.w2quest`, `.w2phase` and world layers. Verified resource family `sq107` includes the journal, graph, phase and map layers for the vault gate, clue-search area and uncursing circle. | Extract objective IDs, links, radii, branches, conditions and localized strings. These source files were identified; objective placements have not been validated end to end. |
-| Locales | 18 files named `{ar,br,cn,cz,de,en,es,esmx,fr,hu,it,jp,kr,pl,ru,tr,ua,zh}.w3strings`. | Map depot codes to browser locale tags, verify the Chinese variants against sample text, and retain untranslated IDs in a coverage report. |
+| Locales | 18 files named `{ar,br,cn,cz,de,en,es,esmx,fr,hu,it,jp,kr,pl,ru,tr,ua,zh}.w3strings`. | Map depot codes to browser locale tags and retain untranslated IDs in a coverage report. Decoded on 2026-12-07: container version 164 with UTF-8 text, about 97,000 strings and 17,100 keyed strings per locale. `cn` is Simplified Chinese and `zh` is Traditional Chinese, checked on four place names. Arabic text is stored as presentation forms (U+FB50–FDFF, U+FE70–FEFF) in 99.5% of Arabic strings, with transliterated names in parentheses: apply compatibility normalisation for search (NFKC before tokenising, NFKD in the fold) and verify rendering. This installation has no `dlc/` folder: Hearts of Stone and Blood and Wine text is in the same `content/content0` tables. The container layout is described under Text tables below. |
 | Progress | Read a user-selected PC `.sav`. A local format-68 sample used SNFHFZLC, LZ4 blocks and a SAV3 stream. Verified `worldInfo/world`, `universe/Player/position` and `rotation`, `CCommonMapManager` tag lists, quest-pin states and journal statuses. In that single sample, 271 of 276 distinct discovered tags matched extracted pin names exactly. | Validate versions independently and preserve unknown IDs and overlapping tag sets. Completion, interior visits, and cross-playthrough selection need explicit evidence. No production watcher or browser decoder has been built. |
 
 ## Primary references
@@ -30,3 +30,1242 @@ Local examples include `velen-novigrad-overview.jpg`, `werewolf-lair.png` and `c
 - [Community save-format notes for versions 66 and 67](https://github.com/dodojesuslol/w3-quest-tracker/blob/main/docs/save-format.md)
 - [Texture-cache implementation reference](https://github.com/Systemcluster/w3edit/blob/main/src/texture_cache.rs)
 - [Historical community atlas and earlier pin extraction](https://github.com/witcher3map/witcher3map/issues/103)
+- [Community text-table reader, used as the layout reference](https://github.com/gitsang/the-witcher-3-dual-sub/blob/main/w3dualsub/w3strings.py)
+
+## Game build
+
+The build number is the `FileVersion` text in the version resource of `bin/x64_dx12/witcher3.exe`. To read it without a resource parser: find the UTF-16LE text `FileVersion` followed by a NUL, move to the next file offset that is a multiple of 4, and read UTF-16LE text up to the next NUL. On this installation the value is `5.0.0.1145604(Build Machine)`; the atlas records the part before the bracket. Checked on 2026-12-07. The numeric version in the same resource reads 5.0.17.31492, which is the same number split into 16-bit halves (17 × 65,536 + 31,492 = 1,145,604). Not verified: older builds, which keep the executable in `bin/x64`.
+
+## Text tables
+
+Layout of a `.w3strings` file, little-endian. A TypeScript decoder written from this description read all 18 tables on 2026-12-07 with strict UTF-8 decoding and no errors. The layout and the key-to-magic table follow the community reader listed under Primary references; the versions, keys and counts below were read from this installation.
+
+| Part | Size | Content |
+|---|---|---|
+| Magic | 4 bytes | `RTSW` |
+| Version | u32 | 164 on this build, with UTF-8 text. 162 and 163 are the older UTF-16LE layout and were not seen |
+| Key, high half | u16 | High 16 bits of the language key |
+| String count | variable | First byte holds 6 bits and a continuation flag `0x40`; each later byte holds 7 bits and a continuation flag `0x80` |
+| String index | 12 bytes each | `id XOR magic`, offset, length. Offset and length are in bytes for version 164 |
+| Key count | variable | Same encoding |
+| Key index | 8 bytes each | Hash of the localisation key, `id XOR magic` |
+| Buffer length | variable | Same encoding |
+| Text buffer | | Each string, obfuscated |
+| Key, low half | u16 | Low 16 bits of the language key, the last two bytes of the file |
+
+- The language key selects a constant called magic. Text is XORed byte by byte: start with `k = (magic >> 8) & 0xFFFF`; for each byte XOR it with the low byte of `((length + 1) * k) & 0xFFFF`, then rotate `k` left by one bit within 16 bits.
+- A key of zero means magic is zero and the file is not obfuscated.
+- The hash in the key index is computed from the localisation key's UTF-8 bytes: start at 0, and for each byte multiply by 31, add the byte and keep the low 32 bits. It is not combined with the magic, so a key has the same hash in every table. Checked on 2026-12-08 against `en`, `pl` and `ar`: `map_location_downwarren` hashes to `0x91D5F73C` and leads to string 1079710, "Downwarren". Each key leads to its own ID: the English table has 17,191 keys and 17,191 distinct IDs.
+
+| Table | Language key | Magic |
+|---|---|---|
+| `ar`, `br`, `cn`, `esmx`, `kr`, `tr`, `ua` | `0x00000000` | `0x00000000` |
+| `cz` | `0x24987354` | `0x21793217` |
+| `de` | `0x75886138` | `0x42791159` |
+| `en` | `0x43975139` | `0x79321793` |
+| `es` | `0x18796651` | `0x42387566` |
+| `fr` | `0x23863176` | `0x75921975` |
+| `hu` | `0x42378932` | `0x67823218` |
+| `it` | `0x45931894` | `0x12375973` |
+| `jp` | `0x54834893` | `0x59825646` |
+| `pl` | `0x83496237` | `0x73946816` |
+| `ru` | `0x63481486` | `0x42386347` |
+| `zh` | `0x18632176` | `0x16875467` |
+
+- Each table held between 96,978 and 97,899 strings and between 17,116 and 17,215 keyed strings. Keyed strings are names, titles and interface text; the rest is mostly dialogue.
+- Quest titles were not among the keyed strings in a spot check (`Family Matters`), so they must be reached by ID from the journal files.
+- Not verified: the UTF-16LE layout of versions 162 and 163, and other game builds.
+
+## Bundles
+
+Layout of a `.bundle` file in `content/content0/bundles`, little-endian. Read on 2026-12-07 from build `5.0.0.1145604` with a reader that listed and decoded every entry in all 31 bundles; each decoded entry matched its recorded length and CRC-32. The older community description of the format has 320-byte records with a timestamp; this build's records differ, as below.
+
+A bundle is a 32-byte header, an index of 304-byte records, then the data.
+
+| Header field | Offset | Size | Content |
+|---|---|---|---|
+| Magic | 0x00 | 8 | ASCII `POTATO70` |
+| File size | 0x08 | u64 | Equals the real file size |
+| Index size | 0x10 | u32 | Size of the index in bytes. Entry count is this divided by 304 |
+| Unknown | 0x14 | u16 | `5` in every bundle |
+| Data offset | 0x16 | 8 | `32 + index size`. Not where the first entry is in every bundle; use each entry's own offset |
+
+| Index record field | Offset | Size | Content |
+|---|---|---|---|
+| Path | 0x000 | 256 | Depot path, UTF-8, NUL-terminated, zero-filled |
+| Hash | 0x100 | 16 | One value per distinct path. Function unknown; not needed for reading |
+| Offset | 0x110 | u64 | Absolute file offset of the stored bytes |
+| Size | 0x118 | u32 | Uncompressed size |
+| Compressed size | 0x11C | u32 | Stored size |
+| CRC-32 | 0x120 | u32 | Of the uncompressed bytes |
+| Compression | 0x124 | u32 | `0` stored as is, `1` one zlib stream. No other value occurs in this build |
+| Unknown | 0x128 | 8 | Zero in every record |
+
+- To read a file: find the record whose path matches, read `compressed size` bytes at `offset`, inflate if the compression is 1, then check the length and the CRC-32.
+- Depot paths are lower case with backslash separators. Two entries are not ASCII.
+- A path occurs at most once in a bundle, but 39,900 paths occur in more than one bundle. Every copy records the same size and CRC-32, and 404 sampled paths were byte-identical, so any copy will do.
+- Entries are padded to 16 bytes in most bundles and to 32,768 in `bumpers.bundle`; a reader that uses absolute offsets does not need to know.
+- Expansion content is inside the same folder of bundles under `dlc\ep1\` (Hearts of Stone) and `dlc\bob\` (Blood and Wine) depot paths, mostly in `ep1.bundle`, `bob.bundle` and `world_bob_*.bundle`.
+- `content/metadata.store` is a catalogue of bundle names and depot paths. A reader does not need it.
+- The game's scripts are not in a bundle: 1,524 `.ws` files are loose under `content/content0/scripts`.
+
+| Count | Value |
+|---|---|
+| Bundles | 31 |
+| Entries | 365,864, of which 177,093 stored and 188,771 zlib |
+| Distinct depot paths | 292,506 |
+| Pin resources (`.w2em`) | 9: seven under `game\hub_pins\` in `startup.bundle`, one in `ep1.bundle`, one in `bob.bundle` |
+| World files (`.w2w`) | 10 |
+| Placed layers (`.w2l`) | 34,627 |
+| Entity templates (`.w2ent`) | 36,388 |
+| Journal entries (`.journal`) | 1,442: 1,211 under `gameplay\journal`, 156 under `dlc\bob`, 55 under `dlc\ep1`, 20 in other add-ons |
+| Quest graphs (`.w2quest`) and phases (`.w2phase`) | 168 and 873 |
+| Area map definition (`.w2am`) | 1: `game\world.w2am` |
+
+- Every file with one of those extensions starts with `CR2W` once decoded.
+- References: [WolvenKit bundle reader](https://github.com/WolvenKit/WolvenKit-7/blob/main/WolvenKit.Bundles/Bundle.cs), used as the starting hypothesis and for the names of compression codes 2 to 5 (snappy, doboz, lz4).
+- Not verified: compression codes 2 to 5, which no entry in this build uses; the hash function; the meaning of the two unknown fields; which copy the game prefers for a duplicated path; mod or `dlc/` folder bundles, which this installation does not have.
+
+## Texture cache
+
+Layout of `content/content0/texture.cache`, little-endian. Read on 2026-12-07 from build `5.0.0.1145604` (31,256,462,724 bytes, cache version 7). A reader walked all 25,487 entries and 100,388 chunks, reproduced the footer checksum, and decoded all 3,473 map, minimap and interior textures. Sample tiles were viewed: north is up, text reads left to right, and red and blue are not swapped.
+
+The file has no header. Its parts are found by walking back from the end.
+
+| Part | Position | Size |
+|---|---|---|
+| Data pages | Start of file | `used pages` × 4,096 |
+| Chunk-offset table | After the pages | `offset count` × 4 |
+| Path table | After that | `path table size` |
+| Entry table | After that | `entry count` × 52 |
+| Footer | Last 32 bytes | 32 |
+
+| Footer field | Offset | Size | Content |
+|---|---|---|---|
+| Checksum | 0 | u64 | FNV-1a 64 over the three tables in file order |
+| Used pages | 8 | u32 | Number of 4,096-byte data pages |
+| Entry count | 12 | u32 | |
+| Path table size | 16 | u32 | In bytes |
+| Offset count | 20 | u32 | Number of u32 values in the chunk-offset table |
+| Magic | 24 | 4 | ASCII `HCXT` |
+| Version | 28 | u32 | 7 |
+
+| Entry field | Offset | Size | Content |
+|---|---|---|---|
+| Hash | 0 | u32 | Function unknown; not needed |
+| Path offset | 4 | i32 | Into the path table. Paths are ASCII, lower case, backslash-separated, NUL-terminated |
+| Page | 8 | u32 | Data starts at `page × 4096` |
+| Compressed size | 12 | u32 | Sum of the entry's chunks, headers included |
+| Uncompressed size | 16 | u32 | All mips of all slices |
+| Unknown | 20 | u32 | Always 16 |
+| Width, height | 24, 26 | u16 each | Of the largest mip |
+| Mip count | 28 | u16 | |
+| Slice count | 30 | u16 | 1 for plain textures, 6 for cubes |
+| First chunk-offset index | 32 | i32 | |
+| Chunk-offset count | 36 | u16 | Number of chunks minus one |
+| Unknown | 38 | u16 | Always 1 |
+| Timestamp | 40 | u64 | Zero for most entries |
+| Format | 48 | u8 | `8` BC3 (DXT5), `253` raw RGBA, 8 bits each in the order R, G, B, A. Others exist and are not used by the atlas |
+| Unknown | 49, 51 | u8 each | |
+| Cube flag | 50 | u8 | |
+
+- A texture is one or more chunks. A chunk is a 9-byte header (u32 compressed size, u32 uncompressed size, u8 chunks remaining) followed by one zlib stream.
+- The first chunk starts with the largest mip. Every map, minimap and interior texture has one mip, one slice and one chunk, so the inflated chunk is the image.
+- BC3: 16 bytes per 4 × 4 block, 8 of alpha then 8 of colour; image bytes are `ceil(width / 4) × ceil(height / 4) × 16`. Raw: `width × height × 4`, no row padding. Rows run top to bottom.
+- The path's extension is the source asset's, not the encoding: a `.jpg` path holds BC3 blocks.
+- The earlier note that raw textures are BGRA was wrong for this build: the order is R, G, B, A.
+
+### Tile naming
+
+| Group | Path | Count | Size and format |
+|---|---|---|---|
+| Painted regional map | `gameplay\gui_new\maps\<region>\level<L>\tile<X>x<Y>.jpg` | 838 | 1024 × 1024, BC3, opaque |
+| Outdoor minimap | `gameplay\gui_new\minimaps\<world>\tile<X>x<Y>.jpg` | 1,610 | BC3, opaque. 512 × 512, except 1024 × 1024 in `kaer_morhen`, `island_of_mist` and `spiral` |
+| Interior floor images | `gameplay\gui_new\interiors\<name>.png` | 1,025 | 16 to 3,828 px; BC3 when both sides are multiples of 4, raw otherwise; transparent background |
+
+- Blood and Wine uses the same paths under `dlc\bob\data\` with region `bob`. Hearts of Stone has interiors only, under `dlc\ep1\data\`; its map and minimap are the `novigrad` ones.
+- X is the column and grows east. Y is the row and grows north. In a mosaic, tile (X, Y) goes at pixel column `(X − Xmin) × size` and row `(Ymax − Y) × size`. Checked by comparing touching edges in four regional and four minimap sets.
+- Regional level `L` is a `2^L × 2^L` grid over the square that the level-0 tile shows, with tile (0, 0) at the bottom-left. Higher levels hold only tiles with map content. Checked by scaling each level onto level 0 for `novigrad`, `skellige`, `prolog_village`, `kaer_morhen` and `island_of_mist`.
+- Level-0 tiles can be padded with opaque black: in `novigrad` the picture fills columns 256 to 1023 and rows 0 to 767.
+- The minimap has one scale per world and no level folder.
+- An interior's file name is its only identifier in the cache. Nothing here links it to a position or a floor.
+- A path is not unique in the cache: 233 paths occur more than once, 2,879 extra entries in all. They are environment probes and similar. No map, minimap or interior path is duplicated.
+
+| Region folder | Regional tiles by level | Minimap tiles | Minimap X range, Y range |
+|---|---|---|---|
+| `novigrad` (Velen and Novigrad) | L0 1, L2 9, L3 36, L4 121 | 585 | 18–43, 15–41 (117 absent) |
+| `skellige` | L0 1, L1 4, L2 16, L3 64, L4 256 | 598 | 4–29, 6–28 |
+| `prolog_village` (White Orchard) | L0 1, L1 4, L2 16, L3 42 | 99 | 3–13, 4–12 |
+| `kaer_morhen` | L0 1, L3 16, L4 36 | 24 | 6–9, 5–10 |
+| `island_of_mist` | L0 1, L2 15 | 4 | 1–2, 2–3 |
+| `spiral` | L2 9, with a Y index of −1 | 24 | 6–17, 0–9 (96 absent) |
+| `wyzima_castle` (Vizima) | L0 1, L3 4, L4 4 | none | |
+| `bob` (Toussaint) | L0 1, L2 16, L3 42, L4 121 | 276 | 7–28, 5–24 (164 absent) |
+
+- Interiors by folder: base game 734, `dlc\bob` 249, `dlc\ep1` 40, `dlc\dlc12` 2.
+- File forecast against the hosting limit of 20,000 files: 838 regional tiles, 1,610 minimap tiles plus about a third more for coarser levels, and 1,025 floor images come to roughly 4,000 files.
+- Pin icons are not in the cache. It holds two signpost icons (`gameplay\gui_new\icons\hud\quest\icon_mappin.png` and `icon_mappin_hud.png`, 262 × 326) and placeholders. The map menu's pin artwork is most likely vector shapes inside `gameplay\gui_new\swf\worldmap\panel_worldmap.redswf`, which was not opened. The atlas therefore needs its own pin icons, or a separate extraction from that file; decide in `docs/ui.md`.
+- References: [w3edit texture cache](https://github.com/Systemcluster/w3edit/blob/main/src/texture_cache.rs) and the [REDengine 3 research wiki](https://wiki.redmodding.org/redengine3-research/formats/game-archives/texture-cache) for the starting layout; WolvenKit for the format codes.
+- Not verified: the hash function and the unknown fields; cache version 6; the colour space; the level grid of `wyzima_castle` and `spiral`, and the framing of `bob` level 0 against its other levels; how the minimap grid and the regional grid map to world metres, which is the Map calibration section.
+
+## Pin resources
+
+Map pins are stored in `CR2W` resources inside the bundles. This section describes the container first, because every later reader (pins, layers, journals, quest graphs) uses it, and then the pin files themselves. Read on 2026-12-08 from build `5.0.0.1145604`. A reader written from this description parsed all 159,821 `CR2W` resources in 28 bundles (6,604,261,202 bytes, 3,476,837 chunks) with no parse error and no property value left undecoded; every header, table and chunk CRC and every name hash was reproduced. `buffers.bundle` holds only buffer payloads; `movies.bundle` and `bumpers.bundle` were not examined.
+
+### Container layout
+
+A resource is a 40-byte header, ten 12-byte table headers, the tables, then the data of every chunk. All integers are little-endian. The tables follow each other without gaps, in index order, starting at offset 160.
+
+| Header field | Offset | Size | Content |
+|---|---|---|---|
+| Magic | 0 | 4 | ASCII `CR2W` |
+| Version | 4 | u32 | 164 in every resource |
+| Flags | 8 | u32 | 0 in every resource |
+| Timestamp | 12 | u64 | 0 in every resource |
+| Build version | 20 | u32 | 0 in every resource |
+| File size | 24 | u32 | Size of this resource. More bytes can follow; see Appended layer info |
+| Buffer size | 28 | u32 | Equal to the file size in every resource |
+| CRC-32 | 32 | u32 | Of bytes 0 to 159 with this field replaced by `EF BE AD DE` |
+| Unknown | 36 | u32 | 6 in every resource. The reference calls it a chunk count; it is not |
+| Table headers | 40 | 10 × 12 | Per table: u32 offset from the start of the file, u32 count, u32 CRC-32 of the table's bytes (0 when empty) |
+
+| Table | Record size | Record layout | Notes |
+|---|---|---|---|
+| 0 strings | 1, so the count is a byte length | NUL-terminated byte strings back to back | Always reach a string through the offset stored in tables 1 and 2. In 7,416 files the names and import paths are interleaved |
+| 1 names | 8 | u32 string offset, u32 hash | Index 0 is the empty name with hash 0 |
+| 2 imports | 8 | u32 path string offset, u16 class name index, u16 flags | Depot path and class of another resource. Flags seen: 0, 2, 4 |
+| 3 properties | 16 | u16, u16, u16, u16, u64 | Exactly one all-zero record in every resource. Not needed |
+| 4 exports | 24 | u16 class name index, u16 object flags, u32 parent, u32 data size, u32 data offset, u32 template, u32 CRC-32 | One per chunk. Parent is 1-based and 0 means none. The CRC-32 is of the chunk's data bytes |
+| 5 buffers | 24 | u32 flags, u32 number, u32 offset, u32 disk size, u32 memory size, u32 CRC-32 | The payload is not in the resource; see below |
+| 6 embedded | 24 | Reference only | No resource in this build has an embedded record |
+| 7 to 9 | | | All zero in every resource |
+
+- Name hash: FNV-1a 32 bit (offset basis `0x811C9DC5`, prime `0x01000193`) over each byte taken as a signed char, then over the NUL terminator. It matched all 10,599,989 stored hashes.
+- Names and import paths are single-byte text. 20 of 10,599,989 names contain a byte of `0x80` or above (`E9`, `F3`, `D3`, `92`); the code page was not determined, so a reader maps each byte to the code point of the same number.
+- A buffer's bytes are a separate bundle entry named `<depot path>.<number>.buffer` in `buffers.bundle`. In all 113,012 records the flags and offset are 0, the two sizes are equal, and the number is the record index plus one.
+- Export `template` is non-zero in 93,547 chunks: as a signed value it is always `−(import index + 1)` of the import that the chunk's own `template` property points at.
+
+**Chunk data.** For each export, `data size` bytes at `data offset`:
+
+| Part | Size | Content |
+|---|---|---|
+| Lead byte | 1 | `00`. The 10 `CClipMapCookedData` chunks start with `40` and are not a property list |
+| Property list | variable | Properties until a u16 of 0 |
+| Tail | rest of the data size | Class-specific binary data; often empty |
+
+One property is: u16 name index (0 ends the list), u16 type name index, u32 size that counts its own four bytes, then `size − 4` bytes of value. A property whose value is the class default is not stored at all. Because every property carries its size, a value of an unknown type can be skipped.
+
+**Variable-length integer,** used by `String` and `TagList`: the first byte holds a sign flag `0x80`, a continuation flag `0x40` and 6 value bits; each later byte holds a continuation flag `0x80` and 7 value bits; least significant group first. The text tables use the same count encoding without the sign flag.
+
+**Value encodings.** "Confirmed" means every occurrence in the build decoded to exactly its stored size.
+
+| Type name | Encoding | Status |
+|---|---|---|
+| `Bool` | 1 byte, 0 or 1 | Confirmed |
+| `Int8`, `Uint8` | 1 byte | Confirmed |
+| `Int16`, `Uint16` | 2 bytes | Confirmed |
+| `Int32`, `Uint32` | 4 bytes | Confirmed |
+| `Uint64` | 8 bytes | Confirmed |
+| `Float` | f32 | Confirmed |
+| `Int64`, `Double`, `CDateTime`, `StringAnsi` | 8 bytes, f64, 8 bytes, u8 length plus bytes | Not confirmed: the type names never occur in this build |
+| `CName` | u16 index into the names table | Confirmed |
+| `String` | Variable-length integer, then characters. Sign flag set: that many single-byte characters. Sign flag clear: that many UTF-16LE code units. An empty string is the one byte `80` | Confirmed: 1,325,203 single-byte, 352 UTF-16, 4,216 empty. UTF-16 is written only when a character does not fit one byte |
+| `LocalizedString` | u32 string ID in the text tables | Confirmed |
+| `CGUID` | 16 bytes, printed as four little-endian u32 in upper-case hex: `XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX`, the form the game uses in generated names | Confirmed |
+| `TagList` | Variable-length count, then that many u16 name indices | Confirmed for counts below 64 (all 343,711 lists) |
+| `IdTag` | 1 byte, then a 16-byte GUID | Size confirmed |
+| `EntityHandle` | u8 kind. Kind 0: nothing. Kind 1: 16-byte GUID and 16 more bytes. Kind 2: 1 byte and a 16-byte GUID | Sizes confirmed |
+| `EngineTransform` | u8 flags. Bit 0: position, 3 × f32. Bit 1: rotation, 3 × f32. Bit 2: scale, 3 × f32 | Confirmed. Rotation order below |
+| `EngineQsTransform` | u8 flags. Bit 0: 3 × f32. Bit 1: 4 × f32 | Sizes confirmed; bit 2 never occurs |
+| `DeferredDataBuffer` | u16 buffer number, 1-based into table 5, 0 for none | Confirmed |
+| `DataBuffer`, `SharedDataBuffer` | u32 size, then bytes. An entity's `streamingDataBuffer` holds a nested `CR2W` resource | Confirmed |
+| `CVariant` | u16 type name index, u32 size that counts itself, then a value of that type | Confirmed |
+| `array:A,B,T` | u32 count, then that many values of `T` with no size of their own. `A,B` seen: `2,0`, `13,0`, `33,0`, `47,0`, `71,0`, `134,0`, `138,0`, `147,0`, all read the same | Confirmed |
+| `static:N,T`, `[N]T` | u32 count equal to `N`, then the values | Confirmed on `static:4,Uint32` and `[7]Float`, the only two present |
+| `handle:T`, `ptr:T` | i32. 0 is null. Positive: chunk index plus one, in the same resource. Negative `v`: import index `−v − 1` | Confirmed: 3,430,253 chunk and 1,714,910 import references |
+| `soft:T` | u16. 0 is null, otherwise import index plus one | Confirmed: 225,087, all to imports with flags 4 |
+| `#T` | Read like a handle | One occurrence only |
+| Enum (a named type such as `ELayerType`) | One u16 name index: the value's name | Confirmed, 251 types |
+| Bit field (a named type such as `EDrawableFlags`) | u16 name indices ended by a u16 of 0 | Confirmed, 8 types |
+| Struct or class value (any other named type: `Vector`, `EulerAngles`, `Box`, `Color`, `SEntityMapPinInfo`) | Byte `00`, then a property list exactly like a chunk's | Confirmed, 326 types |
+| `SMeshTypeResourceLODLevel` | One f32 | Size confirmed |
+| `CPhysicalCollision` | u32, variable-length count, that many u16 name indices, two u64 | Sizes confirmed |
+| `SAppearanceAttachment` | Property list, then u32 size that counts itself, a variable-length count and per object a u16 class name index, a byte `00` and a property list | Size confirmed |
+
+- Stored property names of the common structs: `Vector` has `X`, `Y`, `Z`, `W`; `EulerAngles` has `Pitch`, `Yaw`, `Roll`; `Box` has `Min`, `Max`; `Color` has `Red`, `Green`, `Blue`, `Alpha`. A component equal to its default is absent like any other property.
+- A resource does not say whether a named type is an enum, a bit field or a struct. The reader decided from the bytes: two bytes is an enum; a value that starts with `00` and parses exactly as a property list is a struct; otherwise an even number of bytes ending in a u16 of 0 is a bit field. Inside an array it uses what it learned earlier in the resource or looks ahead. This was exact for every value in this build, but it is a heuristic and not a type table.
+- `EngineTransform` rotation: the three floats are stored in the order roll (about Y), pitch (about X), yaw (about Z). Two independent checks agree. For all 262 fast-travel waypoints the entity carrying the waypoint tag has a transform whose floats, read in that order, equal the pin's `EulerAngles` rotation (5 of the 262 are decisive, with a non-zero pitch or roll). A fit against the stored outlines of 1,997 interior areas gives the matrix `Rz(yaw) · Rx(pitch) · Ry(roll)` with a largest error of 0.3 mm.
+- After the property list, 463 of the 2,799 classes have a tail in at least one chunk. The export's data size bounds it, so a reader can always skip it. Pin, quest-pin, area-map, journal and `.reddlc` resources have no tails. Entities and components start their tail with attachment and component references; these were decoded only as far as the interior and quest research needed.
+
+**Appended layer info.** 2,167 files, all `.w2l`, are longer than the header's file size. After the resource comes a second complete `CR2W` resource with one `CLayerInfo` chunk, then 8 bytes: ASCII `IRYL` and a u32 holding the offset of that second resource.
+
+**Rule in words.** Check the magic and read the ten table headers. Read the names and imports through the string table. Each export record is one chunk with a class name, a parent and a byte range. In that range expect a `00` byte, then read properties until a zero name index, decoding each value from its type name and skipping by size when the type is unknown. Whatever is left in the range is the class's own data.
+
+### Entity pins: `.w2em`
+
+A pin file holds one chunk of class `CEntityMapPinsResource` with no parent and no tail. Its single property is `mappinsInfo`, of type `array:2,0,SEntityMapPinInfo`. Each element is a struct. No record stores any property other than these:
+
+| Property | Type | Records of 1,060 | Remarks |
+|---|---|---|---|
+| `entityName` | `CName` | 1,060 | |
+| `entityPosition` | `Vector` | 1,060 | W is 1 in 1,028 records; 0, −1 or −2 in 32 records, all in `bob.w2em` |
+| `entityType` | `CName` | 1,060 | |
+| `entityTags` | `TagList` | 1,059 | Missing in `spiral.w2em` record 0 |
+| `fastTravelTeleportWayPointTag` | `CName` | 262 | |
+| `fastTravelTeleportWayPointPosition` | `Vector` | 262 | Non-zero in all 262 |
+| `fastTravelTeleportWayPointRotation` | `EulerAngles` | 247 | |
+| `entityRadius` | `Float` | 146 | TreasureHuntMappin 66, Contraband 62, SpoilsOfWar 10, BossAndTreasure 4, BanditCampfire 4 |
+| `fastTravelGroupName` | `CName` | 41 | Such as `nml` |
+| `fastTravelSpotName` | `CName` | 40 | Such as `Hunting lodge` |
+| `entityCustomNameId` | `Uint32` | 3 | 2147483713, 2147484470, 2147483796. None is in the English text table |
+
+The script declaration of `SEntityMapPinInfo` (`scripts\game\commonMapManager.ws` lines 20–32) does not list `entityRadius`, `fastTravelSpotName` or `entityCustomNameId`; they exist only on the native side.
+
+`game\hub_pins\novigrad.w2em` record 38, the Downwarren signpost, as stored:
+
+| Property | Value |
+|---|---|
+| `entityName` | `downwarren` |
+| `entityTags` | `downwarren`, `Downwarren` |
+| `entityPosition` | X 1446.2646484375, Y −328.7046813964844, Z 9.93035888671875, W 1 |
+| `entityType` | `RoadSign` |
+| `fastTravelTeleportWayPointTag` | `downwarren_tp` |
+| `fastTravelTeleportWayPointPosition` | X 1446.48876953125, Y −331.20086669921875, Z 9.424331665039062, W 1 |
+| `fastTravelTeleportWayPointRotation` | Pitch 0, Yaw 24.193525314331055, Roll 0 |
+
+The layer entity it was exported from is a `W3FastTravelEntity` in `levels\novigrad\fast_travel_global\crookback_bog\world_points.w2l` with the same name, tags and position.
+
+**Files, worlds and expansions.**
+
+| Pin file | Bundle | Records | World file | Expansion |
+|---|---|---|---|---|
+| `game\hub_pins\novigrad.w2em` | `startup.bundle` | 366 | `levels\novigrad\novigrad.w2w` | Base |
+| `game\hub_pins\skellige.w2em` | `startup.bundle` | 308 | `levels\skellige\skellige.w2w` | Base |
+| `game\hub_pins\kaer_morhen.w2em` | `startup.bundle` | 58 | `levels\kaer_morhen\kaer_morhen.w2w` | Base |
+| `game\hub_pins\prolog_village.w2em` | `startup.bundle` | 43 | `levels\prolog_village\prolog_village.w2w` | Base |
+| `game\hub_pins\spiral.w2em` | `startup.bundle` | 2 | `levels\the_spiral\spiral.w2w` | Base |
+| `game\hub_pins\wyzima_castle.w2em` | `startup.bundle` | 1 | `levels\wyzima_castle\wyzima_castle.w2w` | Base |
+| `game\hub_pins\island_of_mist.w2em` | `startup.bundle` | 0 | `levels\island_of_mist\island_of_mist.w2w` | Base |
+| `dlc\ep1\data\game\hub_pins\novigrad.w2em` | `ep1.bundle` | 53 | `levels\novigrad\novigrad.w2w` | Hearts of Stone |
+| `dlc\bob\data\game\hub_pins\bob.w2em` | `bob.bundle` | 229 | `dlc\bob\data\levels\bob\bob.w2w` | Blood and Wine |
+
+- The total is 1,060 records across 32 pin types, as the earlier export had. Base Velen and Novigrad has 366 and the Hearts of Stone file 53.
+- A base pin file has the base name of its world file, not of the world's folder: `spiral.w2em` belongs to `levels\the_spiral\spiral.w2w`. The executable contains the 14 literal paths `game\hub_pins\<name>.w2em` and `.w2qm` and `game\world.w2am`.
+- The expansions name their pin files in data. `dlc\ep1\ep1.reddlc` (`CDLCDefinition`, name key `dlc_hearts_of_stone`) chunk 27 is a `CR4MappinsDLCMounter` with `worldFilePath` `levels\novigrad\novigrad.w2w`, `mappinsFilePath` `dlc\ep1\data\game\hub_pins\novigrad.w2em` and `questMappinsFilePath` `dlc\ep1\data\game\hub_pins\novigrad.w2qm`. `dlc\bob\bob.reddlc` (name key `dlc_blood_and_wine`) chunk 14 is a `CR4MappinsDLCMounter` with `worldFilePath` `dlc\bob\data\levels\bob\bob.w2w`, `mappinsFilePath` `dlc\bob\data\game\hub_pins\bob.w2em` and no quest file.
+- Cross-check with the levels: for 1,059 of the 1,060 pins a layer entity with the same `entityName` stands at the bit-identical position, in the level folder of the expected world. The exception is `bob.w2em` record 94, `cockatrice_inn_noticeboard`, which is 0.26 m from its twin, record 90. All 262 waypoints were found as entities carrying the waypoint tag at the identical position.
+- A layer belongs to a world when its depot path has the segment `levels\<world folder>\`. That also covers `dlc\ep1\levels\novigrad\`, `dlc\dlc10\levels\kaer_morhen\` (6 Kaer Morhen pins) and `dlc\bob\data\levels\bob\`.
+
+**Pin types.** Counts over all nine files, with the group each type has in the game's map menu (see Filter groups):
+
+| Group | Pin types and record counts |
+|---|---|
+| General | RoadSign 229, NoticeBoard 37, Harbor 33, PlayerStash 5, PlayerStashDiscoverable 1 |
+| Exploration | TreasureHuntMappin 115, Entrance 109, BossAndTreasure 80, Contraband 64, BanditCampfire 59, MonsterNest 47, RescuingTown 34, DungeonCrawl 15, BanditCamp 13, SpoilsOfWar 12, InfestedVineyard 5, Plegmund 5, WineContract 5, Hideout 3, KnightErrant 3, SignalingStake 2 |
+| Buffs | Whetstone 44, ArmorRepairTable 31, PlaceOfPower 30, AlchemyTable 1, Bookshelf 1, MutagenDismantle 1 |
+| No group | Rift 37, Teleport 27, MagicLamp 10, Bed 1, WitcherHouse 1 |
+
+Teleport waypoints are stored in exactly the RoadSign and Harbor records: novigrad 109, skellige 73, bob 50, ep1 novigrad 14, prolog_village 10, kaer_morhen 5, wyzima_castle 1.
+
+**Name uniqueness.** `entityName` is not unique within a file, and neither is the pair of name and type. Only file and record index are.
+
+| File | Records | Distinct names | Names used more than once (records) |
+|---|---|---|---|
+| `novigrad` | 366 | 356 | 9 (19) |
+| `skellige` | 308 | 285 | 20 (43) |
+| `bob` | 229 | 223 | 6 (12) |
+| The other six | 157 | 157 | 0 |
+
+- The same place as a RoadSign and as a Harbor, with different positions and waypoints: `bald_mountain`, `novigrad_piers`, `oxenfurt_harbor` and four more in `novigrad`; `an_skellig_harbor`, `craite_harbor` and others in `skellige`; `beauclair_harbor_ft` and three more in `bob`.
+- Generic names: `Whetstone` three times in `novigrad` and twice in `bob`. Base `novigrad` and the Hearts of Stone file share exactly this one name.
+- Several records of one treasure hunt in `skellige`: `th1005_mp_upgrade_3a` four times, `th1005_mp_upgrade_2a` three times.
+- `cockatrice_inn_noticeboard` twice in `bob`, both NoticeBoard.
+- By world and name there are 35 groups holding 75 records. By world, type and name there are 7 groups holding 19 records, which is why the atlas puts the type in the feature ID.
+- Six records have a name with a space: `Dungeon 5`, ` harbor_district_noticeboard` with a leading space, `Repair Table` three times, `Vyzima castle entrance`. Thirteen names contain upper-case letters. Two names in `spiral.w2em` are generated: `MISSING_NAME_` followed by the entity's GUID. No name is empty or non-ASCII.
+
+### Quest pins: `.w2qm`
+
+A `.w2qm` file holds one chunk `CQuestMapPinsResource` with `mappinsInfo` of type `array:2,0,SQuestMapPinInfo` and no tail. A record has `tag` (`CName`), `type` (`CName`), `positions` (`array:2,0,Vector`, always exactly one position) and, in 1,024 of the 1,777 records, `radius` (`Float`). It is a cooked list of tagged quest locations. It carries no quest names or objective text, and the Quests section shows it covers under half of the journal's pins.
+
+| File | Records |
+|---|---|
+| `novigrad` | 971 |
+| `skellige` | 534 |
+| `kaer_morhen` | 190 |
+| `prolog_village` | 67 |
+| `island_of_mist` | 8 |
+| `spiral` | 5 |
+| `wyzima_castle` | 1 |
+| `dlc\ep1` `novigrad` | 1 |
+
+There is no `bob.w2qm`. Types: SideQuest 645, ChapterQuest 424, MonsterQuest 265, TreasureQuest 159, HorseRace 155, StoryQuest 100, BoatRace 29.
+
+### World areas: `game\world.w2am`
+
+`game\world.w2am` (3,187 bytes, in `startup.bundle`) holds one chunk `CAreaMapPinsResource` with `mappinsInfo` of type `array:2,0,SAreaMapPinInfo`. The position is the area's place on the continent picture; Z and W are 0.
+
+| `areaType` | `areaName` | Position | `worldPath` | `flashAreaName` | `requiredChunk` | `localisationName` |
+|---|---|---|---|---|---|---|
+| 1 | `AN_NMLandNovigrad` | 185, −190 | `levels\novigrad\novigrad.w2w` | `novigrad` | `content4` | `map_location_novigrad` |
+| 2 | `AN_Skellige_ArdSkellig` | −567, 665 | `levels\skellige\skellige.w2w` | `skellige` | `content5` | `map_location_skellige` |
+| 3 | `AN_Kaer_Morhen` | 1720, −1098 | `levels\kaer_morhen\kaer_morhen.w2w` | `kaer_morhen` | `content6` | `map_location_kaer_morhen` |
+| 4 | `AN_Prologue_Village` | 797, 250 | `levels\prolog_village\prolog_village.w2w` | `prolog_village` | `content2` | `map_location_prolog_village` |
+| 5 | `AN_Wyzima` | 519, 252 | `levels\wyzima_castle\wyzima_castle.w2w` | `wyzima_castle` | `content3` | `map_location_wyzima_castle` |
+| 6 | `AN_Island_of_Myst` | −9999, −9999 | `levels\island_of_mist\island_of_mist.w2w` | not stored | `content7` | `map_location_island_of_myst` |
+| 7 | `AN_Spiral` | −9999, −9999 | `levels\the_spiral\spiral.w2w` | not stored | `content10` | `map_location_spiral` |
+| 8 | `AN_Prologue_Village_Winter` | 797, 250 | `levels\prolog_village_winter\prolog_village.w2w` | `prolog_village` | `content12` | `map_location_prolog_village` |
+| 9 | `AN_Velen` | 176, 91 | `levels\novigrad\novigrad.w2w` | `no_mans_land` | `content4` | `map_location_no_mans_land` |
+| 10 | `AN_CombatTestLevel` | −9999, −9999 | `dummy.w2w` | not stored | not stored | not stored |
+
+- `localisationDescription` is the same key with `map_description_` in place of `map_location_`.
+- One world file can serve two areas: Novigrad and Velen share `novigrad.w2w`. The script splits them by position: a point in that world is in Velen when `X > 970` or `Y < 1600` (`commonMapManager.ws` lines 346–365). The same function maps the winter prologue to the prologue.
+- Toussaint is not in this file. `dlc\bob\activation_bob.reddlc` (in `bob.bundle`) has a `CR4WorldDLCMounter` holding a `CR4WorldDescriptionDLC` with `worldName` `bob` and a `mapPinInfo` of the same struct: `areaName` `AN_Bob`, `worldPath` `dlc\bob\data\levels\bob\bob.w2w`, `flashAreaName` `bob`, `requiredChunk` `content4`, `localisationName` `map_location_bob`. The script gives it area number 11.
+- The area numbers 0 to 11 are mapped to names in `commonMapManager.ws` lines 619–652. `GetMapName` (lines 814–831) is the base name of the world path without `.w2w`.
+
+**Map settings.** `world.w2am` has no scale, tile or zoom settings. For the base worlds they are in `gameplay\globals\minimap_settings.csv` in `startup.bundle` (1,455 bytes, `;`-separated). Columns: map name; world size; tile number; minimap texture size; interior texture size; world map texture size; worldmap min lod; worldmap max lod; minimap texture extension; interior texture extension; world map extension, marked unused; vminx; vmaxx; vminy; vmaxy; sminx; smaxx; sminy; smaxy; minzoom; maxzoom; zoom12; zoom23; zoom34; gradient scale; preview_available; map area.
+
+| Map name | World size | Tiles | Minimap, interior, world map texture size | Min, max lod | vminx, vmaxx, vminy, vmaxy | sminx, smaxx, sminy, smaxy | minzoom, maxzoom | zoom12, zoom23, zoom34 | Gradient scale | Map area |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `novigrad` | 8625 | 46 | 512, 2048, 1024 | 2, 4 | −500, 910, −510, 785 | −200, 660, −330, 665 | 1.6, 8.6 | −1, 2.75, 4.7 | 0.6 | `AN_NMLandNovigrad` |
+| `skellige` | 7472 | 32 | 512, 2048, 1024 | 1, 4 | −1024, 1024, −820, 970 | −730, 845, −600, 777 | 1.2, 8.6 | 1.6, 2.75, 4.7 | 1 | `AN_Skellige_ArdSkellig` |
+| `kaer_morhen` | 8000 | 16 | 1024, 2048, 1024 | 3, 4 | −270, 280, −260, 370 | −120, 125, −170, 300 | 3.2, 7.5 | −1, −1, 6.1 | 0.3 | `AN_Kaer_Morhen` |
+| `prolog_village` | 2000 | 16 | 512, 2048, 1024 | 1, 3 | −900, 1024, −623, 660 | −444, 565, −385, 434 | 0.9, 3.5 | 1.5, 2.6, −1 | 1 | `AN_Prologue_Village` |
+| `wyzima_castle` | 3600 | 9 | 256, 2048, 1024 | 4, 4 | −128, 128, −128, 128 | −32, 32, −22, 32 | 8.4, 8.4 | −1, −1, −1 | 0.15 | `AN_Wyzima` |
+| `island_of_mist` | 1868 | 4 | 1024, 2048, 1024 | 2, 2 | −700, 790, −160, 835 | −290, 370, 50, 630 | 2, 2.6 | −1, −1, −1 | 1 | `AN_Island_of_Myst` |
+| `the_spiral` | 8000 | 24 | 1024, 2048, 1024 | 2, 2 | −512, 1024, −1024, 0 | −412, 924, −924, 100 | 1.5, 2 | −1, −1, −1 | 1 | `AN_Spiral` |
+
+- The file also has a first row `none` of zeros for `AN_Undefined`. The minimap texture extension is `<jpg>` in every row except `wyzima_castle`, where it is `<png>`; the interior extension is `<png>` in every row. `preview_available` is 1 except for `wyzima_castle`.
+- Toussaint's settings are properties of the `CR4WorldDescriptionDLC` named above: `worldMiniMapSize` 8000, `worldMiniMapTileCount` 32, `worldMiniMapExteriorTextureSize` 512, `worldMiniMapInteriorTextureSize` 2048, `worldMiniMapTextureSize` 1024, `worldMiniMapMinLod` 2, `worldMiniMapMaxLod` 4, exterior extension `jpg`, interior extension `png`, `VminX` −660, `VmaxX` 600, `VminY` −740, `VmaxY` 350, `SminX` −360, `SmaxX` 300, `SminY` −590, `SmaxY` 200, `MinZoom` 2.2 (stored as 2.200000047683716), `MaxZoom` 9, `Zoom12` −1, `Zoom23` 2.5, `Zoom34` 5, `worldGradientScale` 0.5.
+- The script reads these values through native getters (`scripts\game\gui\menus\mapMenu.ws` lines 2028–2088). What they mean for the tile grid is the Map calibration section.
+
+### Filter groups
+
+The groups of the map menu are not in the scripts and not in any table in the bundles. They are in the ActionScript of the world map Flash movie, `gameplay\gui_new\swf\worldmap\panel_worldmap.redswf` in `r4gui.bundle`, class `red.game.witcher3.menus.worldmap.HubMapPinPanel`. There is no source file and so no line number: the tables are built in the class constructor and the assignment is in its method `addPinInstance`. They were recovered by disassembling the bytecode. The movie is the tail of the resource's `CSwfResource` chunk: a u32 size (403,908), then `CFX`, version byte 12, a u32 length (836,804) and a zlib stream with one `DoABC` tag.
+
+| Category | Priority | Shows quest pins | Label key | English |
+|---|---|---|---|---|
+| All | 1 | Yes | `map_category_all` | All |
+| Default | 2 | Yes | `map_category_default` | Default |
+| General | 3 | No | `map_category_general` | General |
+| Quests | 4 | Yes | `map_category_quests` | Quests |
+| Exploration | 5 | No | `map_category_exploration` | Exploration |
+| NPCs | 6 | No | `map_category_npcs` | Merchants and Craftsmen |
+| Buffs | 7 | No | `map_category_buffs` | Buffs |
+
+Every category shows user pins and fast-travel pins. The movie defines 118 pin types, each with a category and a sort priority:
+
+| Category | Entries | Pin types, in priority order |
+|---|---|---|
+| General | 7 | RoadSign, Harbor, NoticeBoardFull, NoticeBoard, PlayerStash, PlayerStashDiscoverable, Horse |
+| Quests | 18 | StoryQuest, ChapterQuest, SideQuest, MonsterQuest, TreasureQuest, QuestReturn, HorseRace, NonQuestHorseRace, BoatRace, QuestBelgard, QuestCoronata, QuestVermentino, QuestAvailable, QuestAvailableHoS, QuestAvailableBaW, QuestAvailableLy, QuestObjective, QuestObjectiveOther |
+| Exploration | 67 | Entrance; NotDiscoveredPOI and MonsterNest, each with `_1`, `_2`, `_3`, and MonsterNestDisabled; then in blocks of five (plain, `_1`, `_2`, `_3`, Disabled) TreasureHuntMappin, SpoilsOfWar, BanditCamp, BanditCampfire, BossAndTreasure, Contraband, ContrabandShip, RescuingTown, DungeonCrawl; Hideout, HideoutDisabled; InfestedVineyard in a block of five; Plegmund, WineContract, KnightErrant, SignalingStake, Boat |
+| NPCs | 15 | Shopkeeper, Archmaster, Blacksmith, Armorer, Hairdresser, Alchemic, Herbalist, Innkeeper, Enchanter, Prostitute, Hairdresser again, Torch, WineMerchant, DyeMerchant, Cammerlengo |
+| Buffs | 11 | PlaceOfPower with `_1`, `_2`, `_3` and Disabled, Whetstone, GrindStone, ArmorRepairTable, AlchemyTable, MutagenDismantle, Bookshelf |
+
+Assignment, from `addPinInstance`:
+
+- The player marker and the type `Herb` are ignored. User pins go into every category.
+- Every pin is listed under All. A pin whose type has a definition is also listed under that definition's category.
+- It is also listed under Default when its category is General, Quests, NPCs or Buffs, or when its type is `Entrance`. Exploration types other than Entrance are therefore not in Default.
+- A type with no definition appears only under All. Of the 32 types in the pin files these are Rift, Teleport, MagicLamp, Bed and WitcherHouse.
+
+What the script sends to the movie (`mapMenu.ws`):
+
+- `UpdateEntityPins` never sends a pin of type NPC, Enemy, EnemyDead, GenericFocus, Rift, PointOfInterestMappin, Teleport, HorseRaceTarget or HorseRaceDummy (lines 1020–1031). The 37 Rift and 27 Teleport records are therefore never on the game's map.
+- RoadSign pins are hidden while sailing and Harbor pins otherwise (lines 1038–1051).
+- In Toussaint it drops every pin with `X > 1200` and `Y > 800`, and seven tags (lines 1062–1089). One record of `bob.w2em` is in that corner: record 92, `q704_ft_fairy_tale_noticeboard`, a NoticeBoard at about (2610, 1500). Six of the seven tags are the `entityName` of `bob.w2em` records 219 to 224, which supports that a pin's tag is its `entityName`.
+- The type sent is `visibleType` plus `_<alternateVersion>` when that is above 0 and the pin is not disabled (lines 1115 and 1176–1183); the filter looks the pin up by `visibleType` alone (line 1116).
+
+### Display names
+
+The label of a pin is a localisation key looked up in the text tables. The rule is the `switch` on `visibleType` in `AddPinTypeData`, `mapMenu.ws` lines 1185–1405. A key built from a variable is lower-cased first.
+
+| Pin type | Label key | Lines |
+|---|---|---|
+| RoadSign, Harbor | `map_location_` + the pin's tag, which is its `entityName` | 1366–1370 |
+| Horse, Rift, Teleport, QuestAvailable and its variants, MagicLamp, Whetstone, Entrance, NotDiscoveredPOI | `map_location_` + the type | 1237–1251 |
+| MonsterNest, InfestedVineyard, PlaceOfPower, TreasureHuntMappin, SpoilsOfWar, BanditCamp, BanditCampfire, BossAndTreasure, Contraband, ContrabandShip, RescuingTown, DungeonCrawl, Hideout, Plegmund, KnightErrant, WineContract, SignalingStake and their Disabled forms, AlchemyTable, MutagenDismantle, Stables, Bookshelf, Bed | `map_location_` + the type | 1254–1299 |
+| PlayerStash, PlayerStashDiscoverable | `map_location_playerstash` | 1303–1307 |
+| ArmorRepairTable | `map_location_armor_repair_table` | 1352–1355 |
+| NoticeBoard, NoticeBoardFull | `map_location_noticeboard` | 1374–1378 |
+| Quest types | The quest's title from the journal; the description is the objective's text | 1207–1235 |
+| Anything else, which among the 32 types is WitcherHouse | The string `customNameId` when it is not 0, otherwise `map_location_` + the type | 1389–1400 |
+
+- The description uses the same key with `map_description_` in place of `map_location_`.
+- In the game only fast-travel pins have a name of their own; every other pin shows the name of its type. The three records that store `entityCustomNameId` are of types Entrance, Contraband and Bookshelf, which never reach the branch that would use it.
+- A map area's title is its record's `localisationName` (`commonMapManager.ws` line 849).
+
+**From key to text.** A text table's key index stores a hash of the key and a string ID (see Text tables). The hash is: start at 0, and for each UTF-8 byte of the key multiply by 31, add the byte and keep the low 32 bits. It is not combined with the language magic and is the same in every table. Checked on 2026-12-08 against the `en`, `pl` and `ar` tables: 21 of 22 keys tried were found, and the one that was not, `map_location_teleport`, does not exist.
+
+| Key | Hash or note | String ID | English |
+|---|---|---|---|
+| `map_location_downwarren` | `0x91D5F73C` | 1079710 | Downwarren |
+| `map_location_roadsign` | | 1076261 | Signpost |
+| `map_location_noticeboard` | | 1053382 | Notice board |
+| `map_location_whetstone` | | 1084980 | Grindstone |
+| `map_location_rift` | | 1084601 | Portal |
+| `map_location_novigrad` | | 1053361 | Novigrad |
+| `map_location_no_mans_land` | | 1079778 | Velen - No Man's Land |
+| `map_location_skellige` | | 320361 | The Skellige Isles |
+| `map_location_kaer_morhen` | | 1053372 | Kaer Morhen |
+| `map_location_prolog_village` | | 1053373 | White Orchard |
+| `map_location_wyzima_castle` | | 1053374 | Royal Palace in Vizima |
+| `map_location_island_of_myst` | | 1086365 | The Isle of Mists |
+| `map_location_spiral` | | 1083700 | Other Worlds |
+| `map_location_bob` | | 1208494 | The Duchy of Toussaint |
+
+- All 262 RoadSign and Harbor records resolve through `map_location_` + the lower-cased `entityName`.
+- 22 records of other types also have such a key, mostly notice boards: `market_noticeboard` is "Hierarch Square" and `inn_crossroads_notice_board` is "The Inn at the Crossroads". The game does not show these names on the pin, but they name the place, so the atlas uses a pin's own key whenever it exists.
+- 31 of the 32 type keys resolve; `Teleport` has none. Examples that differ from the type name: BanditCamp is "Person(s) in Distress", BanditCampfire is "Bandit Camp", RescuingTown is "Abandoned Site", DungeonCrawl is "Monster Den", MagicLamp is "Place of Haunting", Hideout is "Hanse Base".
+- A string can exist under two IDs: "Downwarren" is 1079710 under the key above and also 1053339.
+
+### References and what was not verified
+
+- [WolvenKit-7](https://github.com/WolvenKit/WolvenKit-7), folder `WolvenKit.CR2W`, for the header and table field names, the record sizes, the variable-length integer and the buffer types. Every item was then checked on the files unless marked otherwise above.
+- Game scripts, read as the source of rules: `scripts\game\commonMapManager.ws`, `scripts\game\gui\menus\mapMenu.ws`, `scripts\game\gameplay\fast_travel_entities\fastTravelEntity.ws`, `scripts\game\dlcWorldExtender.ws`.
+
+Not verified:
+
+- Container versions other than 164; the embedded table; the encodings of the four type names that never occur; `TagList` counts of 64 or more; the meaning of import flags 2 and 4, of object flags `0x2008`, of the constant 6 at offset 36 and of the properties table; the fields inside `EntityHandle`, `IdTag` and `CPhysicalCollision`.
+- The enum, bit field and struct classification is a heuristic that was exact for this build only.
+- Tails: only the start of entity and component tails was decoded. `CClipMapCookedData` was not decoded.
+- That native code loads `game\hub_pins\<world base name>.w2em` for a world. The paths are in the executable and the positions match the levels, but the lookup code was not read.
+- How native code fills a runtime pin from a record. The tag being the `entityName` is supported by the Toussaint tag list; the visible type being the `entityType` is assumed, and it probably depends on game state, since the movie has `NotDiscoveredPOI` types.
+- What W of 0, −1 and −2 means in 32 `bob.w2em` positions, and why `cockatrice_inn_noticeboard` is stored twice.
+- Whether the engine really reads `minimap_settings.csv`: its columns match the native getters the script uses, but the reading code is native.
+- The filter groups come from the disassembled bytecode of one Flash movie. The tables were evaluated mechanically; the logic of `addPinInstance` was read by hand.
+- What the game uses the `.w2qm` positions for at run time, and runtime changes to pins (quests enabling or disabling them, the discovered state, `alternateVersion`).
+
+## Map calibration
+
+How world metres map to pixels of the painted regional map and of the outdoor minimap. Read on 2026-12-08 from build `5.0.0.1145604`. The parameter source was found, so nothing here is a fitted transform: the formulas come from the game's own Flash code and the numbers from its data files. They were checked against the artwork in every region except where the "Not verified" list says otherwise.
+
+### Where the parameters come from
+
+| What | File | Property or line |
+|---|---|---|
+| Base-game region parameters | `gameplay\globals\minimap_settings.csv` in `startup.bundle` (1,455 bytes, `;`-separated, one header row) | Columns `world size`, `tile number`, `minimap texture size`, `world map texture size`, `worldmap min lod`, `worldmap max lod`, `vminx` to `vmaxy`, `sminx` to `smaxy`. The row is chosen by the column `map area` |
+| Loading of that table | `scripts\game\r4Game.ws` | Line 712 `LoadCSV("gameplay\globals\minimap_settings.csv")`; getters at lines 2173 (size), 2192 (tile count), 2211 (exterior texture size), 2250 (map texture size), 2269 and 2288 (min and max LOD), 2346–2403 (Vmin, Vmax), 2422–2479 (Smin, Smax) |
+| Toussaint parameters | `dlc\bob\activation_bob.reddlc` in `bob.bundle`, chunk `CR4WorldDescriptionDLC` | `worldMiniMapSize`, `worldMiniMapTileCount`, `worldMiniMapExteriorTextureSize`, `worldMiniMapTextureSize`, `worldMiniMapMinLod`, `worldMiniMapMaxLod`, `worldMiniMapVminX` to `VmaxY`, `worldMiniMapSminX` to `SmaxY` |
+| Terrain square | `CClipMap` chunk of each `.w2w` | `terrainSize`, `numTilesPerEdge`, `terrainCorner` |
+| Painted map call | `scripts\game\gui\menus\mapMenu.ws` | `UpdateMapSettings()` at line 2028; the `m_fxSetMapSettings` call at line 2087 passes map size, tile count, texture size, min LOD, max LOD and image path |
+| Map folder name | `scripts\game\commonMapManager.ws` | `GetMapName`, line 814: the world file name without `.w2w`, so `spiral` and not the table's `the_spiral` |
+| Minimap call | `scripts\game\gui\hud\modules\hudModuleMinimap2.ws` | `LoadMinimapSettings()` at line 784; `world.GetTerrainParameters` at line 798; `GetMiniMapExteriorTextureSize` at line 806; the Flash call at line 831 |
+| Painted map formula | `gameplay\gui_new\swf\worldmap\panel_worldmap.redswf` in `r4gui.bundle` | `HubMap.WorldXToMapX` and `WorldYToMapY`, `ImageContainer.CreateLod`, `CreateBoundaries` and `CreateTiles`, `HubMapTile`, `HubMapPreview` |
+| Minimap formula | `gameplay\gui_new\swf\hud\hud_minimap2.redswf` in `startup.bundle` | `HudModuleMinimap2.SetMapSettings` and `UpdatePosition`, `minimap2.HubMapContainer.GetTileFilename` and `InitializeTilePositions` |
+| Tile images | `content\content0\texture.cache` | The only texture cache in the installation; it also holds the Toussaint tiles |
+
+- The `CClipMap` values equal the table's or the `.reddlc`'s world size and tile number in all 8 regions.
+- `terrainCorner` is (−W/2, −W/2) in all 8 regions, so the terrain square is centred on world (0, 0).
+- The table's `minimap texture size` equals the pixel size of the minimap tile files in all 7 regions that have minimap tiles.
+
+### Formulas
+
+World x is east and y is north, in metres. Pixel `col` runs right and `row` runs down; (0, 0) is the top-left corner of the top-left pixel. `W` is the world size and `N` is the tile number.
+
+Painted map, level `L`: `2^L × 2^L` tiles of 1,024 pixels span `W`. The file is `level<L>\tile<X>x<Y>.jpg`; X counts from the west and Y from the south.
+
+```
+metresPerPixel = W / (1024 * 2^L)
+full grid:   col = (x / W + 0.5) * 1024 * 2^L        row = (0.5 - y / W) * 1024 * 2^L
+tile:        X = floor(col / 1024)                   Y = 2^L - 1 - floor(row / 1024)
+mosaic of existing tiles (X in Xmin..Xmax, Y in Ymin..Ymax; tile (X,Y) at column (X-Xmin)*1024, row (Ymax-Y)*1024):
+             col_m = col - Xmin * 1024               row_m = row - (2^L - 1 - Ymax) * 1024
+inverse:     x = (col / (1024 * 2^L) - 0.5) * W      y = (0.5 - row / (1024 * 2^L)) * W
+top-left of the mosaic in world: ( -W/2 + Xmin * W/2^L ,  -W/2 + (Ymax + 1) * W/2^L )
+```
+
+In the Flash code, map units are `u = x·2048/W` and `v = −y·2048/W`. Tile (i, j) of level `L` is placed at `((i − T)·1024/T, (T − j − 1)·1024/T)` with `T = 2^(L−1)`, scaled by `1/T`. That is the same statement as above.
+
+Minimap: `N × N` tiles of `S` pixels span `W`. The file is `tile<X>x<Y>.jpg`, with the same X and Y directions.
+
+```
+tileMetres = W / N          metresPerPixel = tileMetres / S
+full grid:   col = (x + W/2) / tileMetres * S        row = (N - (y + W/2) / tileMetres) * S
+tile:        X = floor((x + W/2) / tileMetres)       Y = floor((y + W/2) / tileMetres)
+mosaic:      col_m = col - Xmin * S                  row_m = row - (N - 1 - Ymax) * S
+inverse:     x = col / S * tileMetres - W/2          y = (N - row / S) * tileMetres - W/2
+top-left of the mosaic in world: ( -W/2 + Xmin * tileMetres ,  -W/2 + (Ymax + 1) * tileMetres )
+```
+
+Level 0 is one 1,024-pixel image of the whole `W × W` square: `col = 512 + x·1024/W`, `row = 512 − y·1024/W`. The game uses it only as the preview image, through `HubMapPreviewZoomContainer`.
+
+Visibility and scroll boundaries are in map units: 2,048 units span `W`, the origin is world (0, 0), and y is north-up. Metres are units × `W`/2048.
+
+- The world map masks the artwork to the rectangle `vminX..vmaxX`, `vminY..vmaxY` (`HubMapContainer.UpdateGradient`).
+- A pin counts as inside when `vminX < 2048x/W < vmaxX` and `vminY < 2048y/W < vmaxY` (`HubMap.isInsideWorldBounds`).
+- `Smin` and `Smax` clamp the map centre in the same units.
+- For each level the game requests tiles from the one containing `vmin + 1` to the one containing `vmax − 1`, with tile index `floor(units / (1024/T)) + T`.
+
+### Parameters per region
+
+| Region (`map area`) | W (m) | N | Minimap S (px) | LOD min–max | vminX, vmaxX, vminY, vmaxY | sminX, smaxX, sminY, smaxY |
+|---|---|---|---|---|---|---|
+| `novigrad` (`AN_NMLandNovigrad`) | 8,625 | 46 | 512 | 2–4 | −500, 910, −510, 785 | −200, 660, −330, 665 |
+| `skellige` (`AN_Skellige_ArdSkellig`) | 7,472 | 32 | 512 | 1–4 | −1024, 1024, −820, 970 | −730, 845, −600, 777 |
+| `kaer_morhen` (`AN_Kaer_Morhen`) | 8,000 | 16 | 1,024 | 3–4 | −270, 280, −260, 370 | −120, 125, −170, 300 |
+| `prolog_village` (`AN_Prologue_Village`) | 2,000 | 16 | 512 | 1–3 | −900, 1024, −623, 660 | −444, 565, −385, 434 |
+| `wyzima_castle` (`AN_Wyzima`) | 3,600 | 9 | 256 declared, no files | 4–4 | −128, 128, −128, 128 | −32, 32, −22, 32 |
+| `island_of_mist` (`AN_Island_of_Myst`) | 1,868 | 4 | 1,024 | 2–2 | −700, 790, −160, 835 | −290, 370, 50, 630 |
+| `spiral` (`AN_Spiral`; table name `the_spiral`) | 8,000 | 24 | 1,024 | 2–2 | −512, 1024, −1024, 0 | −412, 924, −924, 100 |
+| `bob` (`AN_Bob`; from the `.reddlc`) | 8,000 | 32 | 512 | 2–4 | −660, 600, −740, 350 | −360, 300, −590, 200 |
+
+The world map texture size is 1,024 in every region.
+
+Visible world rectangle in metres:
+
+| Region | x min to max | y min to max |
+|---|---|---|
+| `novigrad` | −2105.71 to 3832.40 | −2147.83 to 3305.97 |
+| `skellige` | −3736 to 3736 | −2991.72 to 3538.98 |
+| `kaer_morhen` | −1054.69 to 1093.75 | −1015.63 to 1445.31 |
+| `prolog_village` | −878.91 to 1000 | −608.40 to 644.53 |
+| `wyzima_castle` | −225 to 225 | −225 to 225 |
+| `island_of_mist` | −638.48 to 720.57 | −145.94 to 761.61 |
+| `spiral` | −2000 to 4000 | −4000 to 0 |
+| `bob` | −2578.13 to 2343.75 | −2890.63 to 1367.19 |
+
+### Finest-level mosaics
+
+In the mosaic of the existing tiles, `col = x/mpp + colOffset` and `row = −y/mpp + rowOffset`.
+
+| Region, layer | Tiles X, Y | Mosaic (px) | m/px | Top-left world (x, y) | colOffset, rowOffset |
+|---|---|---|---|---|---|
+| `novigrad` map L4 | 5–15, 4–14 | 11264 × 11264 | 0.52642822265625 | −1617.1875, 3773.4375 | 3072, 7168 |
+| `novigrad` minimap | 18–43, 15–41 | 13312 × 13824 | 0.3662109375 | −937.5, 3562.5 | 2560, 9728 |
+| `skellige` map L4 | 0–15, 0–15 | 16384 × 16384 | 0.4560546875 | −3736, 3736 | 8192, 8192 |
+| `skellige` minimap | 4–29, 6–28 | 13312 × 11776 | 0.4560546875 | −2802, 3035.5 | 6144, 6656 |
+| `kaer_morhen` map L4 | 5–10, 5–10 | 6144 × 6144 | 0.48828125 | −1500, 1500 | 3072, 3072 |
+| `kaer_morhen` minimap | 6–9, 5–10 | 4096 × 6144 | 0.48828125 | −1000, 1500 | 2048, 3072 |
+| `prolog_village` map L3 | 1–7, 1–6 | 7168 × 6144 | 0.244140625 | −750, 750 | 3072, 3072 |
+| `prolog_village` minimap | 3–13, 4–12 | 5632 × 4608 | 0.244140625 | −625, 625 | 2560, 2560 |
+| `wyzima_castle` map L4 | 7–8, 7–8 | 2048 × 2048 | 0.2197265625 | −225, 225 | 1024, 1024 |
+| `wyzima_castle` minimap | none | | | | |
+| `island_of_mist` map L2 | 0–3, 0–3 | 4096 × 4096 | 0.4560546875 | −934, 934 | 2048, 2048 |
+| `island_of_mist` minimap | 1–2, 2–3 | 2048 × 2048 | 0.4560546875 | −467, 934 | 1024, 2048 |
+| `spiral` map L2 | 1–3, 0–1 | 3072 × 2048 | 1.953125 | −2000, 0 | 1024, 0 |
+| `spiral` minimap | 6–17, 0–9 | 12288 × 10240 | 0.3255208333 | −2000, −666.6667 | 6144, −2048 |
+| `bob` map L4 | 2–12, 1–11 | 11264 × 11264 | 0.48828125 | −3000, 2000 | 6144, 4096 |
+| `bob` minimap | 7–28, 5–24 | 11264 × 10240 | 0.48828125 | −2250, 2250 | 4608, 4608 |
+
+Every painted tile is 1024 × 1024 and every tile name ends in `.jpg`.
+
+### What the atlas publishes for Velen and Novigrad
+
+Computed on 2026-12-08 from the formulas and the tile list. The published grid has its origin at the top-left corner of the world square, (−4312.5, 4312.5), with tile x equal to the game's X and tile y counted from the top.
+
+- Painted map: the game's levels 0, 2, 3 and 4 become z 0 to 3, at 8.4228515625, 2.105712890625, 1.0528564453125 and 0.52642822265625 m/px, with 1 + 9 + 36 + 121 = 167 tiles. Level 1 does not exist and is not synthesised.
+- Minimap: the game has one scale, 0.3662109375 m/px with 585 tiles. Coarser levels are built by halving, aligned to the grid origin, until one tile holds the region. That gives 7 levels with 1, 2, 4, 14, 44, 160 and 585 tiles, 810 in all, from 23.4375 m/px down to 0.3662109375 m/px.
+- In full-grid pixels at the finest level, the Downwarren signpost is at (10939.316, 8816.406) on the painted map and at (15725.267, 12673.583) on the minimap. Subtracting the mosaic's first tile gives the mosaic pixels in the control-point table below.
+
+### Tile counts read from this build
+
+- The texture cache lists 838 entries under `gui_new\maps` and 1,610 under `gui_new\minimaps`.
+- Painted map files per level:
+
+| Region | Files by level | Note |
+|---|---|---|
+| `novigrad` | L0 1, L2 9, L3 36, L4 121 | |
+| `skellige` | L0 1, L1 4, L2 16, L3 64, L4 256 | |
+| `kaer_morhen` | L0 1, L3 16, L4 36 | |
+| `prolog_village` | L0 1, L1 4, L2 16, L3 42 | |
+| `wyzima_castle` | L0 1, L3 4, L4 4 | L3 is outside its LOD range 4–4 |
+| `island_of_mist` | L0 1, L2 15 | `tile0x0` is missing |
+| `spiral` | L2 9 | No level 0. Six tiles are in the grid; `tile1x-1`, `tile2x-1` and `tile3x-1` are outside it |
+| `bob` | L0 1, L2 16, L3 42, L4 121 | |
+
+- Minimap files, present out of the bounding rectangle: `novigrad` 585 of 702, `skellige` 598 of 598, `kaer_morhen` 24 of 24, `prolog_village` 99 of 99, `island_of_mist` 4 of 4, `spiral` 24 of 120, `bob` 276 of 440, `wyzima_castle` none.
+- Requested tiles that have no file: `novigrad` L4 column X4 and `prolog_village` L3 column X0. The game's rule requests them because the visibility rectangle reaches into them.
+- Files the game never requests: the three `spiral` files with Y of −1, which are outside the grid; and in `bob` L2 row Y3, L3 rows Y0 and Y6, and L4 rows Y1 and Y11, which are beyond the requested range.
+- Other counts: the settings table has 8 rows (7 regions plus `none`); 10 `.w2w` files were parsed; the world map movie has 536 ActionScript classes and the minimap movie 233.
+
+### Level-0 padding
+
+Level 0 always covers the full `W × W` square, so a region painted over a smaller area has black borders.
+
+| Region | Non-black box (columns; rows) | Black fraction | Note |
+|---|---|---|---|
+| `novigrad` | 256–1023; 0–767 | 0.4375 | Exactly the L2 tile coverage X1–3, Y1–3 |
+| `kaer_morhen` | 319–704; 319–704 | 0.8593 | Matches the L4 tile coverage 320–703 |
+| `wyzima_castle` | none | 1.0 | Entirely black |
+| `skellige` | full | 0 | |
+| `prolog_village` | full | 0 | |
+| `island_of_mist` | full | 0.0616 | |
+| `bob` | full | 0.1897 | |
+| `spiral` | | | No level-0 file |
+
+### Control points on Velen and Novigrad
+
+- World coordinates are the fast-travel signpost pins of the pin resources.
+- A crop of each layer was viewed for every point. The residual is an upper bound, estimated by eye on a 4× crop, of the distance from the predicted pixel to the named feature. Signposts are not drawn in either layer, so the bound includes the signpost's own offset from the feature.
+- The formula has no fitted coefficient, so nothing was fitted on the other points. "Held out" (H) only means that the point was designated before its crop was viewed. No number was changed after any crop was viewed.
+- Pixels are in the mosaic of existing tiles at the finest level.
+
+| Point | World x, y | Map L4 col, row | Residual | Minimap col, row | Residual | Feature at the predicted pixel |
+|---|---|---|---|---|---|---|
+| `downwarren` | 1446.26, −328.70 | 5819.3, 7792.4 | ≤ 6 px, 3.2 m | 6509.3, 10625.6 | ≤ 8 px, 2.9 m | Village path T-junction |
+| `crossroads_inn` | 515.10, 552.53 | 4050.5, 6118.4 | ≤ 4 px, 2.1 m | 3966.6, 8219.2 | ≤ 4 px, 1.5 m | Inn courtyard, where the yard paths meet |
+| `temple_bridge_south` | 643.80, 2064.91 | 4295.0, 3245.5 | ≤ 5 px, 2.6 m | 4318.0, 4089.4 | ≤ 5 px, 1.8 m | South-east end of the covered bridge to Temple Isle |
+| `oxenfurt_west` | 1706.57, 903.22 | 6313.8, 5452.3 | ≤ 4 px, 2.1 m | 7220.1, 7261.6 | ≤ 4 px, 1.5 m | Street just inside Oxenfurt's western gate |
+| `mudwell` | 243.54, −1175.38 | 3534.6, 9400.8 | ≤ 3 px, 1.6 m | 3225.0, 12937.6 | ≤ 3 px, 1.1 m | Road at the hamlet's north-west entrance |
+| `shipwreck_shore` | −601.15, −64.78 | 1930.0, 7291.1 | ≤ 5 px, 2.6 m | 918.5, 9904.9 | ≤ 6 px, 2.2 m | Edge of the coast road beside a rock outcrop |
+| `demolished_mansion` | 2389.93, 997.58 | 7611.9, 5273.0 | ≤ 3 px, 1.6 m | 9086.1, 7003.9 | ≤ 3 px, 1.1 m | Road just before the ruined mansion wall |
+| `gustfields_vinyards` | 972.12, 2525.83 | 4918.6, 2369.9 | ≤ 3 px, 1.6 m | 5214.6, 2830.8 | ≤ 3 px, 1.1 m | Y-junction at the south end of the vineyard |
+| `marauders_bridge` | 1549.80, 336.87 | 6016.0, 6528.1 | ≤ 4 px, 2.1 m | 6792.0, 8808.1 | ≤ 4 px, 1.5 m | East end of the bridge deck |
+| `popiels_tower` | 238.17, −774.05 | 3524.4, 8638.4 | ≤ 8 px, 4.2 m | 3210.4, 11841.7 | ≤ 8 px, 2.9 m | Fyke Isle shore, outside the south gap of the ring wall |
+| `novigrad_garrison` (H) | 2414.37, −976.57 | 7658.3, 9023.1 | ≤ 6 px, 3.2 m | 9152.8, 12394.7 | ≤ 6 px, 2.2 m | Road junction beside the large red-roofed building |
+| `ep1_arnskrone_castle` (H) | 2727.69, 1701.49 | 8253.5, 3935.8 | ≤ 5 px, 2.6 m | 10008.4, 5081.8 | ≤ 5 px, 1.8 m | Path bend west of the ruined round tower |
+| `grassy_knoll_lighthouse` (H) | 61.24, 1628.16 | 3188.3, 4075.2 | ≤ 4 px, 2.1 m | 2727.2, 5282.0 | ≤ 4 px, 1.5 m | Path fork east of the lighthouse |
+| `reef_fort` (H) | −283.57, 926.20 | 2533.3, 5408.6 | ≤ 4 px, 2.1 m | 1785.7, 7198.9 | ≤ 4 px, 1.5 m | Mainland end of the causeway to the fort islet |
+
+- The points span x −601 to 2728 and y −1175 to 2526. `ep1_arnskrone_castle` is a Hearts of Stone pin; the others are from the base resource. `popiels_tower` is the signpost record, not the harbour of the same name.
+- For all 14 points both crops show the same feature under the marker. A numerical check agrees: at each point the painted artwork sits 0.96 to 1.85 minimap pixels south of the minimap artwork and within ±0.23 pixels east-west.
+- Over the whole region (308 accepted windows of 399), the painted L4 artwork is 0.52 ± 0.11 m south of the minimap artwork and 0.03 ± 0.04 m west. That is 1.0 L4 pixel, or 1.4 minimap pixels. L3, L2 and L0 show the same offset (0.55, 0.44 and 0.44 m).
+
+### Other regions
+
+Residuals are by-eye upper bounds, as above. All of these points were designated held out.
+
+| Region | Point | World x, y | Map col, row | Residual | Minimap col, row | Residual |
+|---|---|---|---|---|---|---|
+| `skellige` | `kaer_trolde_bridge` | −98.64, 746.47 | 7975.7, 6555.2 | ≤ 5 px, 2.3 m | 5927.7, 5019.2 | ≤ 5 px, 2.3 m |
+| `skellige` | `larvik` | 2752.61, 58.17 | 14227.7, 8064.4 | ≤ 5 px, 2.3 m | 12179.7, 6528.4 | ≤ 5 px, 2.3 m |
+| `skellige` | `spikeroog_harbor` | −1648.52, 1415.16 | 4577.3, 5088.9 | ≤ 3 px, 1.4 m | 2529.3, 3552.9 | not viewed |
+| `skellige` | `faroe_harbor` | 1751.56, −1906.31 | 12032.7, 12372.0 | not viewed | 9984.7, 10836.0 | ≤ 4 px, 1.8 m |
+| `bob` | `corvo_bianco_ft` | −337.03, −785.82 | 5453.8, 5705.4 | ≤ 5 px, 2.4 m | 3917.8, 6217.4 | ≤ 5 px, 2.4 m |
+| `bob` | `tesham_mutna_ft` | 3.75, −2143.67 | 6151.7, 8486.3 | ≤ 6 px, 2.9 m | 4615.7, 8998.3 | ≤ 6 px, 2.9 m |
+| `bob` | `merchants_camp_ft` | 10.72, 262.78 | 6166.0, 3557.8 | ≤ 3 px, 1.5 m | 4630.0, 4069.8 | ≤ 3 px, 1.5 m |
+| `bob` | `old_ruins_ft` | 1101.56, −793.95 | 8400.0, 5722.0 | ≤ 4 px, 2.0 m | 6864.0, 6234.0 | ≤ 4 px, 2.0 m |
+| `kaer_morhen` | `kaer_morhen_entrance` | −82.62, −46.85 | 2902.8, 3167.9 | ≤ 4 px, 2.0 m | 1878.8, 3167.9 | ≤ 4 px, 2.0 m |
+| `kaer_morhen` | `km_outpost_ruins` | −85.50, 824.57 | 2896.9, 1383.3 | ≤ 4 px, 2.0 m | 1872.9, 1383.3 | ≤ 4 px, 2.0 m |
+| `kaer_morhen` | `lake_house` | 25.69, 284.25 | 3124.6, 2489.9 | ≤ 4 px, 2.0 m | 2100.6, 2489.9 | ≤ 4 px, 2.0 m |
+| `prolog_village` | `woesong_bridge` | 100.99, −8.50 | 3485.7, 3106.8 | ≤ 3 px, 0.7 m | 2973.7, 2594.8 | ≤ 9 px, 2.2 m |
+| `prolog_village` | `Nilfgaard_camp` | −353.84, 384.70 | 1622.7, 1496.3 | ≤ 6 px, 1.5 m | 1110.7, 984.3 | ≤ 6 px, 1.5 m |
+| `prolog_village` | `ransacked_village` | 509.14, −74.77 | 5157.4, 3378.3 | ≤ 4 px, 1.0 m | 4645.4, 2866.3 | ≤ 10 px, 2.4 m |
+| `wyzima_castle` | `Vyzima castle entrance` | 11.78, −23.32 | 1077.6, 1130.1 | no bound | | |
+| `spiral` | pin `MISSING_NAME_DC68A555…` | −671.00, −2248.41 | 680.5, 1151.2 | no bound | 4082.7, 4859.1 | no bound |
+| `spiral` | pin `MISSING_NAME_77462E26…` | −1668.95, −2567.15 | 169.5, 1314.4 | not viewed | 1017.0, 5838.3 | not viewed |
+
+- `wyzima_castle`: the region's only pin lands inside the drawn floor plan, at the south end of the long hall. That is a plausibility check, not a measured residual.
+- `spiral`: the painted map is a schematic drawing, not a terrain render. The pin lands inside a rendered minimap patch. No landmark comparison was possible.
+
+Painted map against minimap over a whole region. The value is the painted artwork relative to the minimap artwork; zero means the two agree to the pixel.
+
+| Region | Level | Accepted of tried windows | East (m) | North (m) |
+|---|---|---|---|---|
+| `skellige` | L4 | 220 of 720 | 0.0005 ± 0.003 | −0.0002 ± 0.003 |
+| `bob` | L4 | 267 of 420 | 0.000 ± 0.001 | 0.000 ± 0.001 |
+| `kaer_morhen` | L4 | 211 of 247 | 0.000 ± 0.001 | 0.000 ± 0.001 |
+| `island_of_mist` | L2 | 213 of 289 | 0.000 ± 0.001 | 0.000 ± 0.001 |
+| `prolog_village` | L3 | 348 of 456 | −0.2439 ± 0.001 | −1.9531 ± 0.001 |
+| `novigrad` | L4 | 308 of 399 | −0.031 ± 0.037 | −0.524 ± 0.112 |
+
+- The `prolog_village` offset is exactly 1 pixel west and 8 pixels south, in both layers' pixels. Its coarser levels show 0.20 to 0.24 m east and 1.71 to 1.78 m south.
+- The coarser levels of `skellige`, `bob`, `kaer_morhen` and `island_of_mist` agree with their minimaps within 0.06 m. The one exception is `bob` L0 (0.56 m west, 0.39 m north), which is 0.07 of a level-0 pixel.
+- `spiral` cannot be measured this way.
+
+Artwork against terrain. The water outline in the artwork was compared with the water outline from the terrain height data in the `.w2w` (`cookedMipStackHeight`). This check uses no pins. Values are artwork relative to terrain, east then north, in metres.
+
+| Region | Height cell (m) | Minimap | Painted map |
+|---|---|---|---|
+| `novigrad`, north coast | 11.72 | −1.03, −0.07 | −1.15, −0.04 |
+| `novigrad`, south-west | 11.72 | −0.91, +1.12 | −1.10, +0.70 |
+| `skellige` | 7.30 | +0.10, −0.51 | +0.10, −0.53 |
+| `bob` | 7.81 | −0.10, +0.03 | −0.10, +0.03 |
+| `kaer_morhen` (lake level 42.5 m) | 7.81 | +0.04, +0.13 | +0.04, +0.13 |
+| `prolog_village` | 1.95 | −0.39, +2.06 | −0.68, +0.09 |
+
+- Both layers agree with the terrain within about 1.2 m everywhere except the `prolog_village` minimap artwork, which sits about 2 m (8 pixels) north of both the terrain and the painted map. The game applies the same tile formula to that minimap, so the offset is in the artwork, not in the formula.
+- The height cells are much larger than these differences, so differences near 1 m are not treated as significant.
+- `island_of_mist` gave no usable match (correlation 0.17).
+
+References: none from the web. Every statement comes from files of this installation: the settings table, the `.reddlc`, the `.w2w` files, the three scripts named in the first table, and the disassembled ActionScript of `panel_worldmap.redswf` and `hud_minimap2.redswf`.
+
+Not verified:
+
+- `world.GetTerrainParameters` is native code. It was not confirmed in the executable that it returns `CClipMap.terrainSize` and `numTilesPerEdge`. Those values equal the table's.
+- How `img://maps/bob/…` and `img://minimaps/bob/…` resolve to `dlc\bob\data\gameplay\gui_new\…`. The files exist under that path in the texture cache.
+- Which Novigrad layer is truer at the 0.5 m level. The terrain test cannot decide it.
+- The terrain test's sample convention (sample i at corner + i × cell, row 0 at the south) is an assumption. The half-cell alternative shifts everything by about half a cell.
+- Half-pixel conventions. The pixel-exact agreement of the two layers shows they share one convention; nothing checks it against the world to better than about 1 m.
+- `island_of_mist` has no pin check and no terrain check. Its only evidence is that the two layers agree with each other.
+- `spiral`: the painted map formula is unchecked against any landmark, and the minimap is checked only by one pin landing inside a rendered patch. The second pin's crops were not viewed.
+- `wyzima_castle`: one pin, no measured residual, no minimap files. Its level 0 is black.
+- The `skellige` `spikeroog_harbor` minimap crop and `faroe_harbor` map crop were not viewed.
+- `prolog_village_winter`: its `.w2w` has the same terrain parameters and file name, so it uses the same folders. No separate winter imagery was looked for.
+- Where the black pixels are in the `island_of_mist` and `bob` level-0 images.
+- What the game draws where a requested tile has no file (`novigrad` L4 column X4, `prolog_village` L3 column X0).
+- How `gradient scale` shapes the edge fade, and the zoom thresholds (`zoom12`, `zoom23`, `zoom34`). Both are passed to Flash but were not analysed.
+- All residuals in the control-point tables are by-eye upper bounds, not measurements against a known signpost pixel.
+
+## Interiors
+
+How a placed interior leads to its floor picture and to where that picture lies in the world. Read on 2026-12-08 from build `5.0.0.1145604` by scanning all 34,627 layers and the 36,388 entity templates with the container reader above; 688 layers contain or import an interior, with no chunk errors.
+
+Two things do not exist in the data, and the rest of this section works around them:
+
+- **No explicit entrance link.** Nothing ties an entrance pin or a door to an interior. They can be attached by position only.
+- **No per-picture scale.** The game draws every interior picture at one scale per world. Some pictures were drawn for another world's scale and do not fit their building there.
+
+### What marks an interior
+
+An interior is a trigger volume of class `CR4InteriorAreaComponent`, which extends `CTriggerAreaComponent`. It appears in two forms.
+
+| Kind | Entity class | Where `texture` is stored | Components | Entities |
+|---|---|---|---|---|
+| Entity kind | `CR4InteriorAreaEntity`, a native-only class | On the entity | Exactly one, always named `InteriorTrigger`, scale (2, 2, 2), `height` 1 | 648 |
+| Component kind | Plain `CEntity` | On each component, one per floor or room | One or more | 1,030 |
+
+- An instance is one component with its entity. There are 2,003: 1,997 are stored inline in `.w2l` layers as chunks under the `CLayer`, and 6 come from 3 layer entities whose `template` property points at a `.w2ent` (`poor_woodenroof_med_interior.w2ent`, `sk65_contraband_ship.w2ent`, `sk66_contraband_ship.w2ent`).
+- 53 templates contain the component; only those 3 are placed by a layer.
+
+| Entity property | Type | Notes |
+|---|---|---|
+| `transform` | `EngineTransform` | Position, rotation, scale |
+| `guid` | `CGUID` | |
+| `tags` | `TagList` | On 453 entities |
+| `texture` | `String` | Entity kind only; on 639 |
+| `entranceTag` | `CName` | Set on exactly one entity in the game, with the value `Nane` |
+| `template` | handle | 3 entities |
+
+| Component property | Type | Stored on, of 2,077 | Notes |
+|---|---|---|---|
+| `transform` | `EngineTransform` | All | Relative to the entity |
+| `name`, `guid` | | All | |
+| `localPoints` | Array of `Vector` | All | Outline in component space |
+| `worldPoints` | Array of `Vector` | All | Outline in world metres |
+| `boundingBox` | `Box` | All | World-axis box |
+| `texture` | `String` | 1,580 | Component kind |
+| `height` | `Float` | 869 | 2 when not stored |
+| `isDarkPlace` | `Bool` | 209 | |
+| `movementLock` | Enum | 396 | |
+
+The count of 2,077 includes components inside templates. Each component also has an undecoded tail (1,311 bytes for a four-point box). The script class in `scripts\game\components\interiorArea.ws` declares neither `texture` nor any entrance property; both are native.
+
+### The join
+
+**(a) Picture.** Take `texture` from the entity (entity kind) or the component (component kind). The game script builds `"interiors/" + texture + ".png"` (`hudModuleMinimap2.ws` line 329). In the texture cache, match the lower-case base name `<texture>.png` in these four folders:
+
+- `gameplay\gui_new\interiors\`
+- `dlc\bob\data\gameplay\gui_new\interiors\`
+- `dlc\ep1\data\gameplay\gui_new\interiors\`
+- `dlc\dlc12\data\gameplay\gui_new\interiors\`
+
+No base name occurs twice among the 1,025 interior textures, so the match is unambiguous.
+
+**(b) Position and yaw.** With the rotation order from Pin resources, a point of the outline is `world = Te + Re · (Se · (Tc + Rc · (Sc · local)))`, where `R = Rz(yaw) · Rx(pitch) · Ry(roll)`. This reproduces the stored `worldPoints` of 1,997 components, 223 of them tilted, to within 0.3 mm.
+
+- Entity kind: the picture's centre is the entity's position (X, Y) and its yaw is 0. The picture is aligned to the world axes; the entity's rotation and scale shape only the trigger volume.
+- Component kind: the picture's centre is the component's world position (X, Y) and its yaw is the entity's yaw plus the component's yaw.
+- These two rules are fitted, not read: the native code that hands position and yaw to the script was not inspected. The evidence is the table at the end of this section. CDPR's page on generating minimaps agrees in words: building interiors rotate with the building's transform, and cave minimaps are aligned to the world axes.
+
+**(c) Footprint.** `worldPoints` is the outline in world metres. It is the trigger's outline, not a trace of the walls: four points for a box, up to 16 for a polygon. On the polygon cases viewed it follows the drawn walls closely; on a box it is only a bounding box.
+
+**(d) Vertical bounds.** The bottom is the outline's Z. The top is the bottom plus `height × component scale Z × entity scale Z`, with `height` 2 when not stored. Against the stored `boundingBox` of 1,732 untilted instances the largest error is 0.00004 m. For a tilted area use the `boundingBox` Z range. There is no floor number: overlapping floors are told apart by Z range alone.
+
+**(e) Entrances.** There is no link. Entrance pins (`W3EntranceEntity`, pin type Entrance, 109 records) and doors (`W3NewDoor` 2,058 and `W3Door` 9; 2,080 placed in 315 layers) carry no reference to an interior. The research attached them by position with thresholds that are its own choice, not game data:
+
+- A pin belongs to the area whose outline and Z range contain it; failing that, to the nearest area within 15 m.
+- A door belongs to an area when it is inside the outline or within 2 m of its edge, and within 1 m of its Z range.
+
+### From world position to picture pixel
+
+The source is the disassembled ActionScript of `gameplay\gui_new\swf\hud\hud_minimap2.redswf`. `SetMapSettings` computes the tile size as world size divided by tile count, and the interior coefficient as that tile size divided by the interior texture size. `WorldToInteriorMapX(v)` is `v / coefficient` and `WorldToInteriorMapY(v)` is `−v / coefficient`. `NotifyPlayerEnteredInterior(posX, posY, yaw, texture)` loads the picture, sets its rotation to `−yaw` and centres it on its own middle. No scaling is applied.
+
+With `u` to the right and `v` down in picture pixels, `w` and `h` the picture's size, and `mpp` the metres per pixel:
+
+```
+dx = wx − posX          dy = wy − posY
+a  =  dx · cos(yaw) + dy · sin(yaw)
+b  = −dx · sin(yaw) + dy · cos(yaw)
+u  = w / 2 + a / mpp
+v  = h / 2 − b / mpp
+
+a  = (u − w / 2) · mpp   b = −(v − h / 2) · mpp
+wx = posX + a · cos(yaw) − b · sin(yaw)
+wy = posY + a · sin(yaw) + b · cos(yaw)
+```
+
+Metres per pixel is world size ÷ tile count ÷ interior texture size. World size and tile count are `terrainSize` and `numTilesPerEdge` of the `CClipMap` in the world's `.w2w`, and equal the first two columns of `minimap_settings.csv`. The interior texture size is 2,048 for every world.
+
+| World | World size ÷ tiles | Metres per pixel |
+|---|---|---|
+| `novigrad` | 8625 ÷ 46 | 0.091552734375 |
+| `skellige` | 7472 ÷ 32 | 0.114013671875 |
+| `kaer_morhen` | 8000 ÷ 16 | 0.244140625 |
+| `prolog_village`, `prolog_village_winter` | 2000 ÷ 16 | 0.06103515625 |
+| `wyzima_castle` | 3600 ÷ 9 | 0.1953125 |
+| `island_of_mist` | 1868 ÷ 4 | 0.22802734375 |
+| `the_spiral` | 8000 ÷ 24 | 0.162760416… |
+| `bob` | 8000 ÷ 32 | 0.1220703125 |
+
+**Scale caveat.** Each picture was drawn at one scale, and the game applies the current world's scale to it. A component-kind picture reused in another world does not match the geometry there: `nml_thatched_house_medium_interior_empty` (228 px) fits its 14.2 × 6.2 m box at the White Orchard scale, and in Novigrad the drawn floor is 1.5 times larger than the trigger box. 389 component-kind instances, using 94 pictures, have less than 80% of the drawn floor inside the outline at their world's scale; 190 of them are Novigrad instances that fit the White Orchard scale, and 17 are Skellige instances that do. A per-picture scale that would correct this is a measurement of the research, not stored data.
+
+### Worked cases
+
+**The Crow's Perch werewolf lair, entity kind.**
+
+| Item | Value |
+|---|---|
+| Layer | `levels\novigrad\gameplay\minimap_triggers\caves_dungeons.w2l`, in `world_novigrad_startup.bundle` |
+| Entity | Chunk 227, `CR4InteriorAreaEntity`, GUID `E58C00C1-4ACF4FBD-C97987B0-85FED6F7` |
+| Position | (−375.8627, 542.0022, −12.6157) |
+| Rotation as stored | (0, 10.2597, 327.9185) |
+| Scale | (25.4926, 38.7270, 7.5274) |
+| `texture` | `novigrad_cp10_werewolf_lair` |
+| Component | Chunk 228, `InteriorTrigger`, scale (2, 2, 2), `height` 1, `isDarkPlace` true |
+| `worldPoints` | (−417.7024, 523.2534, −19.5133), (−374.503, 496.174, −19.5133), (−334.023, 560.751, −5.718), (−377.2224, 587.8304, −5.718) |
+| Z range, from `boundingBox` because the area is tilted | −19.5133 to 9.3368 |
+| Picture | `gameplay\gui_new\interiors\novigrad_cp10_werewolf_lair.png`, 992 × 992, BC3 |
+| Placement | Centre (−375.8627, 542.0022), yaw 0, 0.091552734375 m per pixel |
+
+- 992 pixels are 90.8 m, against an outline box of 91.656 m.
+- 24 placed entities from the nine layers under `levels\novigrad\crowperch\cp10_werewolf_lair\` fall in the Z range. Drawn on the picture, 16 land on floor, 8 next to walls and none outside. With the entity's own yaw of 327.9° only about 7 land on floor, which supports yaw 0.
+- The entrance pin `cave_entrance_01` at (−384.844, 571.743, −6.913) maps to pixel (397.9, 171.2), the north-west tip of the drawn cave. It is linked by position only.
+- A second area lies above the cave: a hut in `levels\novigrad\crowperch\cp10_werewolf_lair\cave.w2l` with picture `poor_woodenroof_short_thatched_interior` (65 × 65), Z 10.1329 to 13.9815. It overlaps the cave in plan and is 0.796 m above it.
+
+**A water mill in Toussaint, component kind, two floors overlapping in plan.** Layer `dlc\bob\data\levels\bob\locations\barrens\water_mill\interior_structure.w2l`, entity chunk 1, a `CEntity` at (684.5453, −228.688, 12.8177) with rotation (0, 0, 102.7718).
+
+| | Floor 0, chunk 4 | Floor 1, chunk 5 |
+|---|---|---|
+| Component position | (2.0136, −0.6323, −0.5825) | (0, 0.3422, 3.3744) |
+| Component scale | (9.1100, 12.5242, 3.9481) | (11.1219, 15.5687, 3.4837) |
+| `height` | 1 | 1 |
+| `texture` | `bob_house_poor_01_interior_1v_structure_01` | `bob_house_poor_01_interior_1v_structure_02` |
+| Picture size | 130 × 130 | 162 × 162 |
+| Picture centre | (684.7168, −226.5845) | (684.2116, −228.7636) |
+| Yaw and metres per pixel | 102.7718, 0.1220703125 | The same |
+| Z range | 12.2352 to 16.1832 | 16.1920 to 19.6758 |
+| Outline points | 10 | 9 |
+| Drawn floor inside the outline | 97.8% | 99.9% |
+
+Both pictures are in `dlc\bob\data\gameplay\gui_new\interiors\`. Both outlines follow the drawn outer walls. The floors overlap in plan and are 9 mm apart in Z, so only Z separates them. Two doors from the building's `doors.w2l` land on the floor 0 outline edge, at 0 m and 0.16 m; no property links them.
+
+A template instance was also checked: `levels\novigrad\descent\de7b_letho_farmstead\master_house_interior.w2l` entity chunk 27, from `poor_woodenroof_med_interior.w2ent`, with pictures `poor_woodenroof_med_interior_1` (Z 37.6518 to 42.6189) and `_2` (Z 42.6152 to 46.3036) at yaw 77.7522. All 18 and all 12 reference entities land on drawn floor. The same layer also holds an entity with inline components that duplicate these two areas exactly.
+
+### Counts
+
+| World | Instances | Entity kind, component kind | Picture in cache | Picture missing | No picture name |
+|---|---|---|---|---|---|
+| `novigrad`, including 126 from Hearts of Stone | 1,036 | 272, 764 | 926 | 100 | 10 |
+| `skellige`, including 2 from `dlc12` | 374 | 144, 230 | 365 | 7 | 2 |
+| `bob` | 429 | 197, 232 | 426 | 1 | 2 |
+| `prolog_village` | 43 | 2, 41 | 38 | 4 | 1 |
+| `prolog_village_winter` | 39 | 2, 37 | 31 | 7 | 1 |
+| `the_spiral` | 31 | 4, 27 | 10 | 20 | 1 |
+| `kaer_morhen` | 29 | 21, 8 | 29 | 0 | 0 |
+| `island_of_mist` | 7 | 3, 4 | 3 | 4 | 0 |
+| `wyzima_castle` | 3 | 3, 0 | 3 | 0 | 0 |
+| Game worlds | 1,991 | 648, 1,343 | 1,831 | 143 | 17 |
+| `engine\reference_level`, not a game world | 12 | 0, 12 | 10 | 2 | 0 |
+
+- The 143 instances with a missing picture use 50 names; the most frequent are `poor_woodenroof_loam_roofa_interior_1` (15), `thatched_house_small` (12) and `poor_warehouse_shipyard_closed` (9).
+- Of the 1,025 pictures in the cache, 851 are referenced and 174 by no instance. 156 are used by more than one instance, at most 63 (`nml_thatched_house_small_interior_empty`).
+- 208 of the 1,666 entities have more than one area (two: 116, three: 74, four: 15, and one each with five, six and eight), 533 instances in all. In all 208 the areas overlap in plan.
+- Across separate entities, 1,278 instances overlap another in plan, and 591 of them also overlap in Z by more than 0.5 m. Which area the game picks there is native and was not determined.
+- Entity-kind buildings with several floors are separate entities per floor or room, such as `orianas_house_01` and `_02`.
+- By the position rule, 19 of the 109 entrance pins are inside an area's volume, 85 more are within 15 m of one and 5 are farther; 103 instances get at least one pin. 1,399 of the 2,080 doors attach to an area, and 979 instances have a door.
+
+### Evidence for the placement rules
+
+Each rule was compared with its alternative by the share of the picture's opaque pixels that fall inside the outline, over the 1,831 instances with a picture.
+
+| Question | Instances compared | Result |
+|---|---|---|
+| Entity kind: yaw 0 or the entity's yaw? | 356 whose yaw is at least 15° off a multiple of 90° | Yaw 0 better in 140, entity yaw better in 13, 203 ties. Medians 0.924 against 0.783 |
+| Component kind: the component's yaw or 0? | 691 | Component yaw better in 373, yaw 0 in 56, 262 ties. Medians 0.986 against 0.818 |
+| Component kind: the component's or the entity's position? | 324 with an offset of at least 1.5 m | Component better in 272, entity in none, 52 ties. Medians 0.969 against 0.620 |
+| Picture rows down or mirrored? | 1,831 | Down better in 354, mirrored in 19, 1,458 ties |
+
+Under the chosen rules the median share inside the outline is 0.964 for the entity kind and 0.989 for the component kind. 174 instances have less than half the floor inside; most are the scale caveat.
+
+### References and what was not verified
+
+- Game scripts: `scripts\game\gui\hud\modules\hudModuleMinimap2.ws` lines 324–338 and about 785–843, `r4Game.ws` lines 712 and 2231–2247, `commonMapManager.ws` lines 385–392 and 769–793, `interiorArea.ws`, `entrance.ws`.
+- The disassembly of `hud_minimap2.redswf`: `HudModuleMinimap2.SetMapSettings`, `WorldToInteriorMapX`, `WorldToInteriorMapY`, and `InteriorMapContainer.NotifyPlayerEnteredInterior` with its texture-loaded handler.
+- [CDPR minimap generation and interior masks](https://cdprojektred.atlassian.net/wiki/spaces/W3REDkit/pages/51904544/HOW-TO%2BGenerate%2Bminimaps); the response was truncated, so the tool parameters and the naming rule on that page were not read.
+
+Not verified:
+
+- The native computation of the position and yaw passed to the script. The centre and yaw rules are fits.
+- What is drawn on screen when a picture's drawing scale differs from the world's scale.
+- Which area wins when two volumes overlap in plan and in Z.
+- How `img://interiors/<name>.png` resolves to a depot folder, and which expansion folder wins.
+- Whether a given layer is loaded in normal play: quest-hidden layers, the duplicated template and inline areas in Letho's house, the three copies of the Everec villa.
+- The yaw of a tilted area, taken as the heading of its local X axis.
+- The component's trailing compiled-shape block.
+- Interiors spawned at run time from the 50 templates that no layer places.
+- `levels\kaer_morhen\minimap_zoomscale_triggers.w2l`, which exists and was not examined.
+
+## Quests
+
+How a quest in the journal leads to the places its objectives point at. Read on 2026-12-08 from build `5.0.0.1145604` with the container reader above: all 1,442 `.journal` files and all 1,041 quest graph files (168 `.w2quest`, 873 `.w2phase`) parse without error.
+
+The short answer:
+
+- The journal stores no coordinates. A map pin entry stores a tag, a radius, a type and an enabled flag.
+- A position comes from joining that tag to the world. Of the 4,715 journal map pins, 3,299 (70.0%) resolve to a statically placed entity, 1,149 (24.4%) are tags of spawned characters, and 267 (5.7%) resolve to nothing.
+- The cooked quest-pin files (`.w2qm`, see Pin resources) cover only 2,077 of the 4,715 pins and almost nothing from the expansions. They cannot be the only source.
+- The quest graph says which objectives and pins are ever switched on. It does not give a branch structure that can be read mechanically.
+
+### Journal layout
+
+442 of the journal files are quest files: 416 hold a `CJournalQuest` and 26 a `CJournalQuestGroup`.
+
+| Folder | Quests | Groups |
+|---|---|---|
+| `gameplay\journal\quests` | 294 | 14 |
+| `dlc\bob\journal\quests` | 83 | 5 |
+| `dlc\ep1\journal\quests` | 26 | 2 |
+| `dlc\dlc10` | 7 | 1 |
+| `dlc\dlc15` | 3 | 1 |
+| `dlc\dlc12`, `dlc\dlc3`, `dlc\dlc7` | 1 each | 1 each |
+
+Journal files of all kinds are in four bundles: `startup.bundle` 1,211, `bob.bundle` 156, `ep1.bundle` 55, `dlc0.bundle` 20.
+
+The tree is `CJournalResource.entry` → `CJournalQuest` → `children`: one `CJournalQuestDescriptionGroup` and the `CJournalQuestPhase` entries → `CJournalQuestObjective` → `CJournalQuestMapPin`, `CJournalQuestItemTag`, `CJournalQuestEnemyTag`. A property equal to the class default is not stored, so "stored on" below is how many objects carry it.
+
+| Every entry (`CJournalBase`) | Type | Meaning |
+|---|---|---|
+| `guid` | `CGUID` | Identifier. Graph blocks refer to entries by a chain of GUIDs |
+| `baseName` | `String` | Editor name, not localised |
+| `order` | `Uint32` | A sort key. It does not give the objective order; see below |
+| `uniqueScriptIdentifier` | `CName` | Script tag: hand-written (`sq107_look_at_pigs`) or `<baseName> <guid>` |
+| `parentGuid` | `CGUID` | The parent entry. For a quest, its group |
+| `index` | `Uint8` | Position in the parent's `children`. 0 is not stored |
+
+| `CJournalQuest` (416) | Type | Stored on | Values |
+|---|---|---|---|
+| `title` | `LocalizedString` | 413 | 408 have English text; 8 debug quests do not |
+| `type` | `eQuestType` | 386 | Chapter 71, Side 189, MonsterHunt 38, TreasureHunt 88. Not stored (30) is Story |
+| `contentType` | `EJournalContentType` | 110 | `EJCT_EP1` 26, `EJCT_EP2` 84. Not stored (306) is `EJCT_Vanilla` |
+| `world` | `Uint32` | 390 | Area number: 1 on 101 quests, 2 on 87, 3 on 18, 4 on 13, 5 on 2, 8 on 2, 9 on 84, 11 on 83 |
+| `area` | `CName` | 1 | `AN_Bob` |
+| `huntingQuestPath` | handle to a `CJournalPath` | 33 | Link to a bestiary entry |
+| `questPhase` | soft reference | 27 | Path of a graph file |
+| `children` | Array of pointers | 416 | The description group and the phases |
+
+- **Title.** The title's string ID is the `title` property. Quest titles are not keyed strings, so this ID is the only way to the text.
+- **Category.** Story and Chapter are both main quests, Side is secondary, MonsterHunt is a contract and TreasureHunt a treasure hunt (`scripts\game\gui\menus\journalQuestMenu.ws` lines 245–262 and 628–640).
+- **Expansion.** It comes from `contentType`, not from the folder: `EJCT_EP1` is Hearts of Stone and `EJCT_EP2` Blood and Wine. The quests of the free add-ons (`dlc3`, `dlc7`, `dlc10`, `dlc12`, `dlc15`) are `EJCT_Vanilla`, and one `EJCT_EP2` quest is in `gameplay\journal\quests`.
+- **Area.** The area numbers are those of `commonMapManager.ws` lines 619–650: 1 `AN_NMLandNovigrad`, 2 `AN_Skellige_ArdSkellig`, 3 `AN_Kaer_Morhen`, 4 `AN_Prologue_Village`, 5 `AN_Wyzima`, 6 `AN_Island_of_Myst`, 7 `AN_Spiral`, 8 `AN_Prologue_Village_Winter`, 9 `AN_Velen`, 11 `AN_Bob`. Areas 1 and 9 are both the `novigrad` world.
+
+| `CJournalQuestObjective` (3,380) | Type | Stored on | Meaning |
+|---|---|---|---|
+| `title` | `LocalizedString` | 3,374 | String ID of the objective's text |
+| `index` | `Uint8` | 2,699 | Order inside the phase |
+| `count` | `Uint32` | 90 | Counter target, as in "Herd size: n/9" |
+| `counterType` | `eQuestObjectiveType` | 3 | `Inventory Count` |
+| `mutuallyExclusive` | `Bool` | 15 | true |
+| `world` | `Uint32` | 110 | Overrides the quest's world. The value is the area number plus one |
+| `area` | `CName` | 11 | Area name |
+| `bookShortcut`, `itemShortcut`, `recipeShortcut` | `CName` | 54, 9, 4 | Item links |
+| `monsterShortcut` | handle to a `CJournalPath` | 4 | Bestiary link |
+| `children` | Array | 2,968 | Map pins, item tags, enemy tags |
+
+- **Order.** An objective's position in its phase's `children` equals its `index` for all 3,380 objectives. Use it. `order` does not follow it: 520 adjacent pairs are out of order. The quest menu sorts by the entry index (`journalQuestMenu.ws` line 845).
+- **World offset.** An objective's stored `world` is the area number plus one. Measured against static positions: 2 is `novigrad` in 13 of 13 cases, 3 is `skellige` in 16 of 16, 7 is `island_of_mist` in 8 of 8, 8 is `the_spiral` in 5 of 5, 10 is `novigrad` in 5 of 5, and 5 is `prolog_village` in 6 of 7. The exception is `q401_mp_palace_exit`, which is in `wyzima_castle`.
+- **Keys.** An objective's GUID is not unique across the game: 3,380 objectives have 3,374 distinct GUIDs, because `q704bfairyland` and `q704starting` share five objectives and `q310bombing` and `q310preparationsnovigrad` share one. 22 objective script tags are used by more than one objective. Key an objective by its quest and its GUID. Quest GUIDs are unique.
+
+| `CJournalQuestMapPin` (4,715) | Type | Stored on | Meaning |
+|---|---|---|---|
+| `mapPinID` | `CName` | 4,710 | The tag to find in the world. 3,513 distinct values; 5 pins store none |
+| `radius` | `Float` | 2,076 | Radius of a search area in metres. Not stored is 0, a point |
+| `type` | `EJournalMapPinType` | 322 | `EJMPT_HorseRace` 251, `EJMPT_BoatRace` 67, `EJMPT_QuestReturn` 4. Not stored is `EJMPT_Default` |
+| `enabledAtStartup` | `Bool` | 1,442 | false. Not stored is true |
+| `index` | `Uint8` | 1,760 | Order inside the objective |
+
+Other classes: `CJournalQuestPhase` (684) is a container with no text. `CJournalQuestDescriptionEntry` (1,469) has a `description` string. `CJournalQuestItemTag` (48) has `item`; `CJournalQuestEnemyTag` (6) has `tag`. Some of the 26 groups are test groups.
+
+### The join to the world
+
+When a cooked `.w2qm` record exists, the journal tag matches it exactly and case-sensitively: 2,077 pins match and 2,638 do not, and matching without case rescues none. The cache has 1,777 records with 1,743 distinct tags.
+
+| Journal folder | Pins found in `.w2qm` | Not found |
+|---|---|---|
+| `gameplay` | 2,006 | 1,042 |
+| `dlc\bob` | 4 | 1,182 |
+| `dlc\ep1` | 1 | 312 |
+| `dlc\dlc10` | 40 | 25 |
+| `dlc\dlc12` | 26 | 6 |
+| `dlc\dlc15`, `dlc\dlc3`, `dlc\dlc7` | 0 | 32, 12, 27 |
+
+Where the 2,638 missing pins are:
+
+| Where | Pins | Example |
+|---|---|---|
+| An entity placed in a `.w2l` layer carries the tag | 1,213 | `poi_bar_a_10_mp_q` in `dlc\bob\data\levels\bob\living_world\barrens\poi_bar_a_10\mappin.w2l` |
+| A placed entity whose template carries the tag | 9 | `poi_gor_a_10_candle2` |
+| A character spawned by a community (`.w2comm`) | 1,135 | `mh701_sharley_matriarch` |
+| A creature definition of an encounter | 14 | `mq7004_noonwraith` |
+| Nowhere | 267 | |
+
+The join rules, in order:
+
+1. **Layer entity, static.** Take every entity placed in a `.w2l` layer, that is a chunk whose parent is the root `CLayer`, whose `tags` contain the `mapPinID`. The position is the entity's `transform` position. The world is the `levels\<world>\` segment of the layer's path. Keep the entity that is in the objective's world: the objective's `world` minus one if stored, otherwise the quest's `world`. Validated against the cache: 1,730 of its 1,777 records have such an entity within 1 cm, 8 are a few metres off, and 33 cache tags have no entity at all. Entity classes that matched: `CGameplayEntity` 1,443, `CEntity` 99, `CActionPoint` 63, `W3TreasureHuntMappinEntity` 50, `W3NoticeBoard` 16, `W3MonsterClue` 13.
+2. **Cooked `.w2qm` record.** Use it when no layer entity exists. It is the only source for 31 pins.
+3. **Template or component tag.** A placed entity whose `.w2ent` root entity carries the tag, or one of whose components does.
+4. **Community, spawned.** The tag is in `communityTable[].entities[].entitySpawnTags` of a `CCommunity`. Each of its `storyPhases` may store `cachedMapPinPosition`; 2,839 of 11,685 phases do. Failing that, the entity named by `spawnPointTags`. Failing that, the action points named by the phase's timetable; this last step is a derivation of the research and not a stored pin value. Where a phase has both a cached position and matched action points, only 19 agree and 310 are more than 50 m apart, so an action point is not a reliable position for a pin.
+5. **Encounter, spawned.** The tag is on a `CEncounterCreatureDefinition`; the position is the `CEncounter` entity.
+
+Result per pin, by the quest's expansion:
+
+| Class | Pins | Base | Hearts of Stone | Blood and Wine |
+|---|---|---|---|---|
+| Area: static, radius above 0 | 2,003 | 1,222 | 168 | 613 |
+| Point: static, radius 0 | 1,296 | 938 | 89 | 269 |
+| Spawned | 1,149 | 833 | 52 | 264 |
+| None | 267 | 223 | 4 | 40 |
+
+- Spawned pins: 632 have a cached position, 7 a spawn point, 496 only action points and 14 only an encounter.
+- By distinct tag (3,513): 2,743 static, 528 spawned, 242 none.
+- Of the static pins, 3,223 have exactly one static position in the objective's world, 49 have more than one and 4 have positions in more than one world.
+- The journal's radius and the cache's radius agree for 2,004 pins and differ for 112.
+
+The 267 pins that resolve to nothing:
+
+| Reason | Pins | Examples |
+|---|---|---|
+| The tag is a name in no layer, community, template, graph or scene | 159 | `poi_car_b_10_mp_q`, `q703_mp_dining_area_01` |
+| The tag is only in entity templates that no layer places | 42 | `mq7002_cyclop_remains`, `playerHorse` |
+| A community character with no cached position, spawn point or action point | 31 | `sq107_harassers`, `q111_old_hag` |
+| The tag is only in quest graphs or scenes | 29 | `PLAYER_horse`, `q701_fishery_monster_a` |
+| No `mapPinID` stored | 5 | |
+| A name in a community file that is not a spawn tag | 1 | `q302_ring_bouncers` |
+
+Objectives (3,380) by what their pins resolve to:
+
+| Class | Objectives |
+|---|---|
+| Area only | 1,060 |
+| Point only | 719 |
+| Point and area | 95 |
+| Spawned only | 923 |
+| Pins, none resolved | 160 |
+| No map pin | 423 |
+
+Pins per objective: none on 423, one on 2,449, two on 242, three on 86, four on 43, five on 36, six or more on 101.
+
+### Quest graph
+
+A graph file has a `CQuestGraph` with `graphBlocks`. Each block has `cachedConnections`: a socket ID and a list of targets, each a pointer to the target block and the name of its input socket. The two property names in the file are literally `ock` and `putName`. The only undecoded data in the graph files is the tail of every `CQuestScriptBlock`.
+
+| Block class | Count | Target property | Input sockets and their connections |
+|---|---|---|---|
+| `CJournalQuestBlock` | 10,969 | `questEntry` | Activate 6,018, Success 4,693, Failure 695, Deactivate 523 |
+| `CJournalQuestMappinStateBlock` | 3,089 | `mappinEntry`, with `disableAllOtherMapPins` on 1,010 and `enableOnlyIfLatest` on 365 | Enable 1,909, Disable 1,458 |
+| `CJournalQuestObjectiveCounterGraphBlock` | 509 | `manualObjective` | Increment 587, Decrement 42, Reset 16 |
+| `CJournalQuestTrackBlock` | 187 | `questEntry`, `objectiveEntry` | In |
+| `CJournalBlock` | 819 | `entry` | Activate |
+| `CQuestJournalStatusCondition` | 1,012 | `entry`, `status`, `inverted` | A condition, not a block |
+
+- The target property is a `CJournalPath` chain of `guid`, `resource` and `child`. The entry meant is the last GUID of the chain.
+- 393 of the 416 quests are referenced by at least one block. The other 23 are debug, demo and regatta entries and four others (`mq2033deadmanschest`, `q401_ugliest_man_alive`, `q402gatheringallies`, `lwprologuedeserters`).
+- 2,941 objectives have an Activate connection and 439 never do. This is the test for whether an objective is ever shown.
+- 1,422 pins have an Enable connection and 1,004 a Disable. 157 pins are not enabled at startup and are never enabled.
+- Script blocks whose function affects the map: `SetMapPinStatus` 774, `EnableDynamicMappin` 708, `AddErrandsToTheNoticeBoard` 154, `EnableMapPath` 88, `RemoveErrandsFromNoticeboard` 81, `EnableStaticMappin` 73, `AddQuestMappinToNoticeboard` 60.
+
+Limits of the graph:
+
+- A walk over the connections from the graph's entry reaches all 70 journal blocks of `sq107_pigs.w2phase`, but the order of first reach is not the journal's order. The walk was run on this one file only.
+- Branching happens in `CQuestSceneBlock` (one named output per scene ending), `CQuestConditionBlock`, `CQuestRandomBlock`, `CQuestXorBlock`, `CQuestAndBlock` and `CQuestPauseConditionBlock`. It can be read that two journal blocks hang off different outputs of one block. Deciding that two branches exclude each other needs the meaning of each block class, which was not derived.
+- The journal's own flag `mutuallyExclusive` is on 15 objectives only.
+- Which position of a spawned character applies depends on the active community story phase, set by `CActivateStoryPhase` blocks. Those were not linked to pins.
+
+### Where a quest starts
+
+Two kinds of start marker can be extracted; 330 marker blocks were found.
+
+- **Quest-available pin.** A script block calling `EnableDynamicMappin(tag, true, type)` with the type `EDM_QuestAvailable` or its Hearts of Stone or Blood and Wine variant (`scripts\game\quests\quest_function.ws` lines 6083–6129). The tag joins to the world by the rules above.
+- **Notice board errand.** `AddErrandsToTheNoticeBoard(boardTag, errands)` where an errand has a `newQuestFact` (`quest_function.ws` line 1363, `scripts\game\gameplay\board.ws` lines 6–13). The position is the placed `W3NoticeBoard` entity carrying the board tag.
+
+A script block does not name a journal quest. The rule used: the innermost enclosing graph that refers to a journal quest must refer to exactly one. That attributes 266 markers; 20 are ambiguous and 44 are in files with no journal reference.
+
+| Result | Count |
+|---|---|
+| Quests with at least one marker | 140 |
+| Quests with a marker that has a position | 135 |
+| By category | Base secondary 79, base contract 27, Blood and Wine secondary 20, Blood and Wine contract 5, others 9 |
+| Notice board errands | 110 with a point, 2 with none |
+| Quest-available pins | 24 with a point, 121 spawned (the quest giver is a community character), 9 with none |
+| Quests with no marker | 276 |
+
+Main quests start from other quests. Starts by trigger area or by a picked-up note were not extracted. Only 1 of the 37 placed notice boards stores its notes in its layer, so errands cannot be read from layers.
+
+### Worked example: `sq107`, "Fools' Gold"
+
+| Fact | Value | Source |
+|---|---|---|
+| Journal | `dlc\dlc7\journal\quests\sq107pigs.journal` in `dlc0.bundle` | Chunk 1, `CJournalQuest` |
+| GUID | `5C8108FD-45D9966D-21960981-F9AFBBD2` | `guid` |
+| Title | String 521042, "Fools' Gold" | `title` and the English table |
+| Category and expansion | Side, so secondary; `contentType` not stored, so base game | `type` |
+| World | 9, `AN_Velen`, the `novigrad` world | `world` |
+| Graph | `dlc\dlc7\data\sq107_pigs.w2phase`, under `sq107_pigs.w2quest` | 39 `CJournalQuestBlock`, 12 map-pin state blocks |
+| Start | `EnableDynamicMappin('sq107_roaster', EDM_QuestAvailable)`, graph chunk 402. The character is spawned by `sq107_marauders.w2comm` and has no cached position | The only position is derived from an action point: (1239.0701, 101.5868, 27.855) |
+
+The phases are the quest's children 1 to 4; child 0 is the description group. "Graph" is the chunk of each Activate block in the `.w2phase`. Layer paths are under `dlc\dlc7\levels\novigrad\sq107\` and community files under `dlc\dlc7\data\spawnsets\`.
+
+| Phase.index | String ID and English text | Graph | Pin tag (radius) | Class | Position and source |
+|---|---|---|---|---|---|
+| 1.0 | 521043 "Use your Witcher Senses to examine the pigs in the village of Lurtch." | 1780 | `sq107_pig` (0) | Spawned | (1221.0439, 85.5408, 30.7259), cached in `sq107_pigs_house01.w2comm`; 47 more |
+| 1.1 | 521044 "Talk to Yontek." | 1791, 1543, 1467, 1368 | `sq107_fool` (0) | Spawned | (1240.8069, 96.6763, 28.8824), cached in `sq107_fool.w2comm` phase 0; phase 5 is cached at (1447.72, −96.4271, 4.9466), inside the interior |
+| 1.2 | 521601 "Find the hog hut." | 430 | `sq107_pin_vault` (0) | Point | (1547.8201, −31.4197, 11.1537), `vault\mappins\sq107_vault_location.w2l` chunk 1 |
+| 1.3 | 526785 "Kill the wolves attacking the pigs." | 1354 | `sq107_wolf`, `sq107_wolf2`, `sq107_alpha` (0) | Spawned | (1232.8948, 26.3181, 36.078), cached in `sq107_wolves.w2comm` |
+| 1.4 | 533215 "Defeat the looters." | 1858 | `sq107_harassers` (0) | None | A community character with no cached position, spawn point or action point |
+| 2.0 | 524097 "Gather all the cursed pigs under the windmill." (count 9) | 452, 623 | `sq107_pin_windmill_area` (15) | Area | (1253.4077, 84.836, 30.9993), `village\mappins\sq107_pin_windmill_area.w2l` chunk 1 |
+| 2.0 | The same | | Nine pig tags such as `sq107_alphapig1` (0) | Spawned | Cached in `sq107_pigs_house01`, `02` and `03.w2comm` |
+| 2.1 | 524127 "Get on a horse." | Never | None | No pin | |
+| 2.2 | 524128 "Escort Yontek and the cursed pigs to the hog hut." | 307 | `sq107_fool` (0) | Spawned | As 1.1 |
+| 2.3 | 524470 "Herd size:" (count 9) | 569 | None | No pin | |
+| 2.4 | 533342 "Use the Axii Sign to make the cursed pigs follow you." | 618 | None | No pin | |
+| 3.0 | 529315 "Return to the village for your reward." | Never | `sq107_pin_final_reward` (0) | Point | (1234.6592, 47.9304, 33.1604), `village\mappins\sq107_final_reward.w2l` chunk 1 |
+| 3.1 | 531257 "Look for clues in the hog hut using your Witcher Senses." | 1460 | `sq107_pin_clues_area` (38) | Area | (1461.0352, −89.8829, 7.6641), `vault\mappins\sq107_clues_area.w2l` chunk 1, inside the interior |
+| 3.2 | 531306 "Gather the cursed pigs in the circle." | Never | `sq107_pin_uncursing_circle` (5) | Area | (1443.6134, −94.6772, 4.9466), `vault\mappins\sq107_uncursing_circle.w2l` chunk 1, inside the interior |
+| 3.2 | The same | | `sq107_pig` (0) | Spawned | As 1.0 |
+| 3.3 | 533240 "Go inside the hog hut." | 1455 | `sq107_pin_vault_gate` (0) | Point | (1494.2748, −81.5791, 7.5671), `vault\mappins\sq107_vault_gate.w2l` chunk 1, inside the interior |
+| 3.4 | 1073487 "Talk to the pig." | 526 | `sq107_vault_pig` (0) | Spawned | (1464.0315, −87.595, 7.6641), cached in `sq107_vault_pig.w2comm`, inside the interior |
+| 4.0–4.2 | 531824, 531825, 531844, with no English text | Never | `sq107_fool`, `sq107_roaster`, `sq107_pin_vault_gate` | | A debug phase |
+
+- Every static entity here is a `CGameplayEntity`. No `sq107` tag is in a `.w2qm` file, so this quest cannot be placed from the cooked cache at all.
+- Three objectives outside the debug phase (2.1, 3.0, 3.2) have no Activate block in any graph.
+- The quest has two ending descriptions, one with the fool alive and one with him dead, activated by different graph blocks (chunks 63 and 58).
+
+**The demonstration quest.** `sq107` qualifies: it has objectives inside an interior. The rows marked above lie inside the interior area with picture `de25_treasure_vault`, recorded in `levels\novigrad\gameplay\minimap_triggers\caves_dungeons.w2l` chunk 231, whose bounding box runs from (1396.35, −129.01, 4.52) to (1561.36, −23.28, 13.90). The test for "inside" is: the same world, inside the bounding box including Z, and inside the `worldPoints` polygon. `sq107_pin_vault`, "Find the hog hut", falls outside the polygon and is therefore an outdoor point. This test was run against the 648 entity-kind interior areas only; over the whole game, 793 pins in 528 objectives of 151 quests have a static position inside one.
+
+### Counts
+
+| Expansion | Main | Secondary | Contract | Treasure hunt | Total |
+|---|---|---|---|---|---|
+| Base | 77 (16 Story, 61 Chapter) | 137 | 33 | 59 | 306 |
+| Hearts of Stone | 8 | 9 | 0 | 9 | 26 |
+| Blood and Wine | 16 (6 Story, 10 Chapter) | 43 | 5 | 20 | 84 |
+
+These counts include debug, demo and test quests: 8 quests have no English title and 23 are referenced by no graph.
+
+| Expansion | Objectives with a static position | Spawned only | Pins, none resolved | No map pin | Total |
+|---|---|---|---|---|---|
+| Base | 1,289 | 691 | 141 | 259 | 2,380 |
+| Hearts of Stone | 132 | 38 | 3 | 34 | 207 |
+| Blood and Wine | 453 | 194 | 16 | 130 | 793 |
+
+There are 684 phases.
+
+### References and what was not verified
+
+- Game scripts: `scripts\game\journal.ws` lines 13–14, 37–41, 51–52 and 61–65 for the native accessors; `scripts\game\gui\menus\journalQuestMenu.ws` lines 245–275, 628–646, 845 and 1157–1205; `commonMapManager.ws` lines 345–365, 608–616 and 619–650; `scripts\game\quests\quest_function.ws` lines 337, 1339, 1363, 6083–6101, 6105, 6129 and 6191; `scripts\game\gameplay\board.ws` lines 6–13, 30, 699 and 711.
+- [CDPR quest nodes and journal map pins](https://cdprojektred.atlassian.net/wiki/spaces/W3REDkit/pages/6327742), listed under Primary references. No other web source was used.
+
+Not verified:
+
+- How the game turns a `mapPinID` into a position at run time; that is native code. The layer-entity rule is validated only against the cooked cache.
+- Whether the game uses `cachedMapPinPosition` for a pin, and which story phase applies when.
+- The default values (Story, `EJCT_Vanilla`, `EJMPT_Default`, enabled at startup, radius 0). They are inferred from omission and from the order of the script's `switch`, not read from a class definition.
+- Why an objective's `world` is the area number plus one. It is measured, with one exception.
+- Whether the game uses the journal's radius or the cache's where they differ.
+- The mapping from the journal's pin type and quest type to the cache's `type`.
+- Whether an objective with no Activate block can be activated from a script or a scene. Only graph journal blocks were searched.
+- Whether graph branches and scene outputs exclude each other, and the graph walk beyond `sq107`.
+- Starts for the 276 quests with no marker, and the 20 ambiguous and 44 unattached markers.
+- Why 33 cache tags and 159 journal pins have no entity anywhere.
+- Whether an interior area's polygon equals the walkable cave or building. It is the minimap's trigger region. Component-kind interiors were not part of the inside test.
+- Save files, and references to quests by GUID inside them.

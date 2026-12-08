@@ -1,0 +1,306 @@
+# Stack decisions
+
+Decided 2026-12-07. Versions are the latest on npm that day. Every claim below was checked against the published package or a throwaway prototype (Vite 8.4.1, React 19.3.1, TypeScript 7.0.2). Items that were not checked are listed as not verified. Re-measure before relying on a number.
+
+## Chosen
+
+| Area | Choice | Version checked |
+|---|---|---|
+| App shell | Vite single-page app with React | `vite` 8.4.1, `react` 19.3.1 |
+| Language | TypeScript for the app, the extractor and the tile builder | `typescript` 7.0.2 |
+| Automatic memoization | React Compiler, Rust port. Experimental | `oxc-transform-react` 0.156.0 through `@vitejs/plugin-react` 6.3.1 |
+| Routing and URL state | TanStack Router | `@tanstack/react-router` 1.171.0 |
+| Schemas, typed errors, streams, workers, CLI | Effect | `effect` 4.2.1 |
+| Loading data | Browser `fetch` inside one Effect service, decoded with the manifest schemas, read in React through atoms | `effect` 4.2.1, `@effect/atom-react` 4.2.1 |
+| Storing data | URL for view state, `localStorage` for preferences, IndexedDB for the save-folder handle | `@effect/platform-browser` 4.2.1, `idb-keyval` 6.3.0 |
+| Map | OpenLayers | `ol` 10.11.0 |
+| Atlas UI translations | i18next, native JSON format | `i18next` 27.2.11, `react-i18next` 18.0.3, `i18next-resources-to-backend` 1.3.0, `i18next-cli` 1.97.0 |
+| Lint and format | oxlint and oxfmt. No ESLint | `oxlint` 1.97.0, `oxfmt` 0.82.0 |
+| Logic tests | Vitest in Node, with `@effect/vitest` | `vitest` 5.1.2 |
+| Component, map and storage tests | Vitest Browser Mode in headless Chromium | `@vitest/browser-playwright` 5.1.2, `vitest-browser-react` 2.3.0, `playwright` 1.65.2 |
+| End-to-end and performance tests | Playwright Test against the built app | `@playwright/test` 1.65.2 |
+| Search | MiniSearch with the atlas's own text normalisation, index built in the browser | `minisearch` 7.2.0 |
+| Package manager | npm, with `save-exact=true` | npm 10.8.1 |
+| Extractor and tools | TypeScript files run directly by Node, with `effect/cli` | `@effect/platform-node` 4.2.1, `@effect/vitest` 4.2.1 |
+| Type check with Effect diagnostics | `effect-tsgo tsc` | `@effect/tsgo` 0.74.2 |
+| Type-aware lint | `oxlint --type-aware` | `oxlint-tsgolint` 7.0.2009 |
+| Styling and UI components | Tailwind CSS 4 with shadcn, UI SDK base, pointer cursors | `tailwindcss` 4.3.5, `@tailwindcss/vite` 4.3.5, `shadcn` CLI 4.24.1 |
+| Image encoding | Sharp | `sharp` 0.35.6 |
+| Hosting and deployment | Cloudflare Workers Static Assets through Wrangler | `wrangler` 4.171.1 |
+
+Use Node 26. Vite 8, Vitest 5 and Wrangler require Node 22.12 or newer, and `@effect/platform-node` 4.2.1 requires 22.19 or newer. Running the tools' `.ts` files directly with `node`, with `.ts` import specifiers, was checked on 26.14.0 only.
+
+Pin every dependency to an exact version.
+
+## Vite and TanStack Router
+
+- The atlas is one client-rendered map application with a few routes. Astro, Next.js and TanStack Start were considered. They only earn their place if crawlable per-location or per-quest pages are wanted, and they are not: see the decisions at the end.
+- Keep the region in the path. Keep camera, layer, selection, floor and quest in search params.
+- Validate search params with a plain function that decodes each field on its own with an Effect schema (see the two prototype notes below). An earlier prototype passed one schema through `Schema.toStandardSchemaV1`; the router inferred the types, brands included, but one invalid field then fails the whole search, so that form is not used. Both need the router's `Register` module declaration.
+- Routes: `/` world overview, `/$region`, `/all`, `/coverage` and `/about`, declared in one code-based route tree with `createRootRoute` and `createRoute`. Both prototypes used this form. File-based routing with the router plugin was not prototyped and is not used, so there is no generated route file.
+- The quest journal is a panel over the map, selected by the `quest` search param. Standalone quest pages would need a prerendering framework and are not planned.
+- `validateSearch` given a plain function was prototyped in Browser Mode on 2026-12-08. The router merges the raw URL search underneath the validated result, so a key the function omits keeps its raw, invalid value. The function must return every key, with `undefined` for one that is missing or invalid.
+- In the same prototype, `route.useNavigate()` called with `search: (prev) => ({ ...prev, ...patch })` and `replace: true` rewrote the URL without adding a history entry. With the router's `Register` declaration, `prev` is typed.
+- Prototyped on 2026-12-08, run in Browser Mode and type-checked under the project's strict options:
+  - `getRouteApi("/$region")` gives `useSearch`, `useParams` and `useNavigate` typed for that route without importing the route object, so the module that holds the URL hooks does not import the router;
+  - with every search key required in the validator's result, a `<Link to="/$region">` must pass all of them, unless the validator's parameter is typed `Partial<RegionSearch> & SearchSchemaInput`. With that marker type, which `@tanstack/react-router` exports, a link needs only `params`;
+  - the static route `/about` wins over the parameter route `/$region`;
+  - `Schema.Finite.check(Schema.isGreaterThan(0))` rejects 0, negative numbers, infinity and strings.
+- Not verified: transforming fields, such as a comma-separated list, through the router.
+
+## React Compiler, Rust port
+
+- Enable it with `react({ compiler: true })` in `@vitejs/plugin-react`. The plugin loads `oxc-transform-react`, which runs the compiler, removes TypeScript syntax, transforms JSX and adds Fast Refresh in one native pass. Babel is not in the pipeline.
+- It is experimental. The plugin README, the OXC documentation and the package README all say so, and the package README says to review generated output before production use. React's own documentation still recommends the Babel path for Vite and does not mention the Rust port.
+- Origin: the React team merged a Rust port into `facebook/react` on 2026-06-09 (PR #36173), described there as experimental and work in progress. OXC vendors and maintains its own copy as the `oxc_react_compiler` crate. The npm package first appeared on 2026-08-04 and the plugin option on 2026-08-19 (6.1.0).
+- Pin `oxc-transform-react` to exactly 0.156.0. The plugin's peer range is `>=0.152.0 <0.157.0` and `npm install` fails with the current npm latest, 0.158.0. Later versions have open compiler regressions (oxc issues #30982 from 0.157, #30702 from 0.159). Upgrade the plugin and the compiler together and rerun the checks below.
+- Fallback: `babel({ presets: [reactCompilerPreset()] })` with `@rolldown/plugin-babel` and `babel-plugin-react-compiler` 1.0.0, the stable compiler. It is a change to the Vite config only.
+- Measured on 300 generated components (Windows, Node 26.14.0, best of three warm builds):
+
+  | Build | Time | Minified | Gzipped |
+  |---|---|---|---|
+  | No compiler | 59 ms | 282 KB | 9.4 KB |
+  | Rust compiler | 141 ms | 475 KB | 16.1 KB |
+  | Babel compiler | 2271 ms | 475 KB | 16.1 KB |
+
+  The Rust and Babel builds were the same size, and their unminified output for one hand-written component was identical. Compiled component code was 68% larger before compression. The generated components are repetitive, so the gzipped figures are not a forecast for the app.
+- Checked at runtime in jsdom with the compiled bundle: a `react-i18next` component re-rendered after `changeLanguage`, an `@effect/atom-react` `useAtomValue` component after a registry write, and TanStack Router `useParams` and `useSearch` components after navigation. Results matched the uncompiled and Babel-compiled bundles.
+- Checked in dev mode: the served module had the memo cache, Fast Refresh registration and a source map.
+- The Rust and Babel compilers skipped the same four of ten deliberately wrong components and compiled the same six. Both honour `"use no memo"`.
+- Vitest runs components uncompiled in the `node` environment, because the plugin skips server-consumer environments (plugin issue #1535, open). In Browser Mode the component under test was the compiled one. Component tests run there; see Testing.
+- Components that call a library the compiler knows it cannot memoize safely are skipped and reported. `useVirtualizer` from TanStack Virtual is one, in both compilers.
+- Not verified: behaviour in a real browser, OpenLayers wrapper components, shadcn components, source-map accuracy, and why npm has no release after 0.158.0 while the OXC repository is at 0.162.0.
+
+## Effect 4
+
+- Effect 4 is stable (4.0.0 on 2026-10-01). Platform, CLI, RPC and workers are now inside the `effect` package. Do not install the v3-era `@effect/cli`, `@effect/rpc`, `@effect/platform` or `@effect/schema`.
+- `effect` and every `@effect/*` package must be on the same version. Pin exact versions: `effect/cli`, `effect/rpc`, `effect/workers` and `effect/reactivity` are tagged unstable and may change in minor releases.
+- Used for:
+  - one schema layer for manifests, URL state and save snapshots, with branded IDs and units, tagged unions and JSON Schema export;
+  - the extractor, with `effect/cli` and `@effect/platform-node`;
+  - save synchronization as a stream (debounce, cancel stale decodes, retry partial reads);
+  - the save decoder worker, with `effect/rpc` over `@effect/platform-browser`.
+- Kept out of React components, the map render loop and inner binary-parsing loops. Parsers are plain synchronous functions wrapped at file or batch level.
+- Not provided by Effect: a File System Access wrapper for the save folder, LZ4, and translations.
+- `effect/ui` is experimental and is not used.
+- Measured with Vite, minified and gzipped, React excluded: Effect core 12.5 KB, Schema 31.4 KB, a save service using Schema, Stream, Layer and a runtime 46.8 KB.
+- Tooling: `@effect/tsgo` is the Effect language service for TypeScript 7. `@effect/vitest` requires Vitest 5.
+- Type check: `effect-tsgo tsc -p tsconfig.json` runs the TypeScript 7.0.2 compiler with the Effect diagnostics added. Checked on a file with two planted mistakes: it reported the type error and an unused Effect value (`floatingEffect`), and exited with code 1. Plain `tsc` reported only the type error. `@effect/tsgo` 0.74.2 was published 2026-12-06 and lists TypeScript 7.0.2 and `oxlint-tsgolint` 7.0.2009 as supported. Configure it with `effect-tsgo setup`.
+- Lint stays on stock `oxlint --type-aware`. The Effect-patched oxlint in `@effect/tsgo` 0.74.2 supports oxlint 1.93 to 1.95, and this project uses 1.97.0.
+- Agent guidance: the official `effect-ts` skill is in `.claude/skills/effect-ts`. Once `effect` is installed, add its pointer to `node_modules/effect/AGENTS.md` in `CLAUDE.md`.
+- Not verified: the worker RPC in a real browser. It type-checks, and Effect's own browser tests use the same layers.
+
+## i18next
+
+- Atlas UI strings use i18next's native JSON format: `{{name}}` parameters and one key per plural form (`_one`, `_few`, and so on). ICU was considered and is not required.
+- Locales load on demand through `i18next-resources-to-backend`. `changeLanguage` switches without a page reload; checked in jsdom.
+- Game text extracted from the game files stays outside i18next, as plain per-locale JSON keyed by string ID.
+- `i18next-cli` generates the types and runs the checks, with no ESLint. Required in CI:
+  - `i18next-cli types --ci` fails when generated types are stale;
+  - `i18next-cli status` and `i18next-cli status --unused` fail on missing, empty and unused keys;
+  - `i18next-cli lint` with `lint.checkTranslationPlaceholders: "error"`, because placeholder mismatches are warnings by default.
+- Measured on 18 locales of 200 messages: 21.0 KB first load and about 5.5 KB per locale, gzipped, React excluded. Arabic produced all six plural forms.
+- Known gaps:
+  - a parameter passed to a message that takes none is not a type error;
+  - a plural form a locale never uses is not reported;
+  - `i18next-cli sync` rewrites files and added empty `_one` keys to Japanese, Korean and Chinese in the prototype, so do not run it unreviewed.
+- `i18next-cli` was first published in September 2025 and had 69 releases in the 90 days before this decision. Pin it.
+- Not verified: a real browser, `<Trans>` rich text, date and number arguments, real translations.
+
+Rejected after prototypes:
+
+| Library | Reason |
+|---|---|
+| use-intl 4.15.2 | Strictest typing and native ICU, but typed arguments outside Next.js rely on an undocumented route and it has no catalog validator of its own |
+| Paraglide 3.5.0 | Bundles every locale into each message by default (84.1 KB); its one-locale mode emits a separate app build per locale and reloads the page to switch |
+| Lingui 6.12.0 | `tsc` accepts a string plural count and a missing parameter; its linter needs the `eslint` package |
+| react-intl 12.2.3 | Parameters are not type-checked |
+| intlayer, wuchale, Tolgee, gt-react, `messageformat` | Library-specific format or a compile error at 200 messages; pre-1.0; platform-bound validation; account-bound default workflow; formatter only |
+
+## Loading and storing data
+
+The atlas has no server and no writes to a server. Everything it loads is a static file that never changes within a build, and everything it stores stays in the browser.
+
+What loads what:
+
+| Data | Loaded by |
+|---|---|
+| Map tiles and floor images | OpenLayers and `<img>`. No application fetch code |
+| Atlas UI translations | i18next, through a dynamic `import()` per locale |
+| Region manifests, pins, quest index, game strings per locale | One Effect service that calls `fetch` and decodes with the schemas in `src/data/schema.ts` |
+
+- React reads that service through `@effect/atom-react`: an `Atom.family` keyed by region or locale, read with `useAtomValue`. This settles how React reads Effect services.
+- Checked in jsdom, with and without React Compiler: two components reading the same manifest caused one request; a remount inside the idle time caused none; a manifest with a wrong field type surfaced as a `SchemaError`; an HTTP 404 surfaced as a typed error after the configured single retry.
+- Use plain `fetch` in the service, not `effect/http`. The prototype above used `HttpClient` and it works, but it adds 11.6 KB gzipped for GET requests of same-origin JSON, and the module is tagged unstable. The service is the only caller, so switching later changes one file.
+- The plain-`fetch` form was then checked in Browser Mode, headless Chromium, as three passing tests: a service defined with `Context.Service` and provided with `Layer.succeed`, read through `Atom.runtime(layer)`, `runtime.atom(effect)`, `Atom.family` and `Atom.setIdleTTL("5 minutes")`. Two components reading one region caused one request. A wrong field type surfaced as the service's own decode error after one request. An HTTP 404 surfaced as its request error after two requests, with `Effect.retry({ times: 1, schedule: Schedule.spaced("300 millis") })` placed before the decode step. Inside an effect the service is read with `yield* AtlasData`; the class has no `asEffect` method.
+- No TanStack Query. It adds 8.0 KB gzipped on top of the atoms the app already carries, and its strengths (mutations, invalidation, refetching) have nothing to do here.
+- TanStack Router's loader cache is not the data cache. It is bound to routes, and game strings follow the locale, not the route.
+- Caching is the browser's HTTP cache. Give manifests and tiles content-hashed names and serve them with `Cache-Control: public, max-age=31536000, immutable` from a `_headers` file. Keep one small unhashed entry manifest that points at them. Cloudflare's default for static assets is `public, max-age=0, must-revalidate` with an ETag, and `_headers` allows up to 100 rules.
+- Localisation keys in the game's text tables are looked up by hash: start at 0 and, for each UTF-8 byte of the key, `h = h × 31 + byte`, modulo 2^32. The hash is the same in every language table. Checked on 21 keys. The table layout is in the [data sources](data-sources.md) document, under Text tables and Pin resources.
+
+What is stored where:
+
+| Data | Where | How |
+|---|---|---|
+| Region, camera, layer, selection, floor, quest | URL | TanStack Router search params |
+| Locale, last view per region, filters, revealed spoilers | `localStorage` | `Atom.kvs` over `BrowserKeyValueStore.layerLocalStorage`, one schema per key |
+| Save-folder handle | IndexedDB | `idb-keyval`, wrapped in the save-folder service |
+| Decoded save progress | Memory | An atom fed by the save-sync stream |
+| Manifests, game strings, search index | Memory | Atoms; refetching is served by the HTTP cache |
+
+- Checked for `Atom.kvs`: the value was written to `localStorage`, a fresh registry read it back, and a stored value that failed the schema fell back to the default. It added 3.9 KB gzipped.
+- A directory handle can only be kept in IndexedDB. Effect's `KeyValueStore` stores strings and bytes, so it cannot hold one. Three ways were checked with a non-JSON value under `fake-indexeddb`: `idb-keyval` (0.4 KB gzipped), a 15-line raw wrapper, and Effect's typed IndexedDB tables (5.8 KB, with migrations). All round-tripped. `idb-keyval` is chosen: first published 2016, no dependencies, five releases in the last year.
+- After a reload the stored handle needs `queryPermission` and, on a user gesture, `requestPermission`. Chrome 122 and later can offer "Allow on every visit". `showDirectoryPicker` exists in Chrome and Edge from version 86 and not in Firefox or Safari, and `FileSystemObserver` is experimental and non-standard.
+- Rejected for storage: Dexie 4.4.7 (35 KB gzipped for one record), `idb` 8.0.4 (more API than one key needs), localForage (no release since 2021).
+- Checked in headless Chromium 159: a real `FileSystemDirectoryHandle` from the origin private file system went through `idb-keyval`, came back as the same entry, and still listed and read its file.
+- Not verified: a handle granted through the folder picker and its permission prompt after a reload, `Atom.kvs` updates across tabs, preloading atoms from router loaders, and Suspense-based reads.
+
+## Testing
+
+One runner, Vitest, with two projects, plus Playwright Test for whole-app journeys. No jsdom, no happy-dom and no Testing Library.
+
+| Project | Runs in | Covers |
+|---|---|---|
+| `unit` | Node, with `@effect/vitest` | Extractor, binary parsers, schemas, search, save decoder, sync logic |
+| `browser` | Vitest Browser Mode, headless Chromium through the Playwright provider | Every React component, the OpenLayers map, routing, IndexedDB and folder handles |
+| Playwright Test | Chromium against `vite preview` and the deployed site | Journeys that reload or leave the page, the performance benchmark, the release smoke test |
+
+- A simulated DOM cannot test this app. Under jsdom the OpenLayers test failed with `ResizeObserver is not defined`, and the folder-handle test failed because `navigator.storage` does not exist.
+- Checked in Browser Mode, each as a passing test:
+  - a component compiled by React Compiler, driven by a real click;
+  - an OpenLayers map in a custom metre projection drawing a pin to a canvas, with the pin found by pixel and its colour read back;
+  - a real directory handle stored in IndexedDB and reused;
+  - TanStack Router on the real URL, with a link click and browser Back;
+  - a screenshot comparison with `toMatchScreenshot`.
+- It was faster than jsdom here. 40 test files with 120 component tests took 2.6 s in Browser Mode and 4.6 to 5.5 s in jsdom, wall time, three runs each. jsdom spent most of its time creating an environment per file.
+- Write component tests with `render` from `vitest-browser-react`, locators from `vitest/browser` (`page.getByRole`), and `await expect.element(...)`.
+- Text matching is by the whole text. Measured on Vitest 5.1.2 with an element containing `abc def`: `toHaveTextContent("abc def")` and `getByText("abc def")` passed, while `toHaveTextContent("abc")`, `toHaveTextContent(/abc/)` and `getByText("abc")` all failed. Give matchers and locators the full text, and for a partial match use `await expect.poll(() => locator.element().textContent).toContain(...)`. Why a regular expression fails was not investigated.
+- Playwright Test is still needed. Vitest's documentation says Browser Mode "does not completely replace standalone end-to-end test runners". A test runs inside the page it is testing, so a reload should end the test; this was not tried. Tasks 4 and 8 need reloads, deep links, a production build and frame timing.
+- Limits to plan around:
+  - the native folder picker cannot be automated. Tests use a handle from the origin private file system; the picker path is checked by hand on the deployed site;
+  - `alert` and `confirm` are not available, and ES module exports cannot be reassigned, so mocks use `vi.mock` with `{ spy: true }`;
+  - screenshot references are per browser and operating system (the file was named `connect-button-chromium-win32.png`), and the first run without a reference fails by design. The plan uses no screenshot assertions.
+- CI needs `playwright install chromium`.
+- Rejected:
+  - jsdom or happy-dom with Testing Library: cannot run the map or the folder APIs, and was slower in the measurement above;
+  - Playwright component testing: the `@playwright/experimental-ct-*` packages were discontinued (last release 1.62.1 on 2026-07-30). The current approach serves a gallery page of stories and drives it from Node, so a test cannot pass props or objects to a component directly. Not prototyped;
+  - Cypress 16.5.0: a second runner with 38 dependencies and no gain over the two above. Not prototyped.
+- The first Browser Mode run after a test starts importing a new dependency can fail. Reproduced on 2026-12-07: with an existing Vite cache, a test that newly imported `ol/source/Cluster` failed with `Failed to fetch dynamically imported module` after Vite logged `optimized dependencies changed. reloading`. The rerun passed. With the cache deleted, as in CI, six test files with different imports passed on the first run. An earlier `Cannot read properties of null (reading 'useContext')` failure had the same trigger. Rerun once after adding an import; if it shows up in CI, list the dependencies in `optimizeDeps.include`.
+- Checked in Browser Mode for the map, each as a passing test:
+  - a tile grid in a metre projection with its origin at the top-left corner and uneven zoom steps (16, 4 and 2 metres per pixel). Tile coordinates are `[z, x, y]` with `y` growing downwards from the origin. Returning `undefined` from `tileUrlFunction` skips a tile, and only tiles inside the grid's extent were requested;
+  - `ol/source/Cluster` at a distance of 40 pixels over a vector source, with `geometryFunction` returning `null` for a filtered-out feature and `refresh()` after the filter changes. A cluster's members are in its `features` property, and `view.fit` on their bounding extent separated them;
+  - a component compiled by React Compiler that creates the map in an effect, with `new View({ projection, extent, minResolution, maxResolution, constrainOnlyCenter: true, showFullExtent: true })` and no resolution list. `view.fit(extent, { size: map.getSize() })` must run after the map has its target: before that, the fit used a 100-pixel default size and gave the wrong resolution. `moveend` reported the camera;
+  - two tile layers with different resolution lists, switched with `setVisible` ten times. The view's centre and resolution were untouched;
+  - React 19's `<Context value={…}>` and `use(Context)` handing the map to child components;
+  - the view clamps what it is given: with the options above, a centre far outside the extent was moved to the extent's edge, a resolution above `maxResolution` or below `minResolution` was set to that limit, and `moveend` reported the clamped values. A fit that would need a finer resolution than `minResolution` stops at `minResolution`;
+  - the layer option `extent` limited both drawing and tile requests to that extent;
+  - a test can answer every tile request without a server by spying on the `src` setter of `HTMLImageElement.prototype` with `vi.spyOn(HTMLImageElement.prototype, "src", "set")` and assigning a 1 × 1 data-URL image through the original setter. The map then fires `rendercomplete`, and the recorded values are the tile URLs.
+- `ol/tilegrid/TileGrid`, `ol/proj` and `ol/View` import and work in the Node `unit` project, so grid and camera arithmetic is tested there. A `View` built without `maxResolution` limits the resolution to the projection extent's larger side divided by 256.
+- Not verified: `@effect/vitest` inside Browser Mode, Firefox and WebKit instances for the browsers without a folder picker, running Browser Mode on a Linux CI image, and whether screenshot comparison is stable enough for the game-menu likeness checks.
+
+## Search
+
+Re-evaluated on 2026-12-07 against the installed game's text, decoded from `content/content0/*.w3strings` for all 18 locales.
+
+- Test corpus: about 13,800 short strings per locale (names and titles, 3 to 60 characters). This is larger and noisier than the atlas corpus will be, because it includes item names and descriptions.
+- Test queries: 97 known place and pin names per locale, typed nine ways: full name, first half, lower case, upper case, without diacritics, two adjacent letters swapped, one letter replaced, last word only, and words reversed. A query passes when the place is in the first ten results. About 11,000 queries per configuration.
+- Text normalisation decides the result, and no library does enough of it by default. The atlas owns about 20 lines that every option below needs:
+  - fold with NFKD, remove combining marks except the Japanese voicing marks, lower-case, and map `ł ø đ ß ı æ œ ґ`;
+  - split on anything that is not a letter, digit or mark, and index Chinese, Japanese and Korean words one character at a time.
+- The game stores Arabic as pre-shaped presentation forms (99.5% of Arabic strings). A keyboard produces base letters, so without compatibility normalisation an Arabic query finds nothing: MiniSearch with defaults passed 5% of Arabic full-name queries, and 100% with the normalisation above.
+
+Share of queries passed, all locales:
+
+| Configuration | Full name | First half | No diacritics | Swap | Replace | Last word | Reversed | Query p95 | Gzip |
+|---|---|---|---|---|---|---|---|---|---|
+| MiniSearch, chosen settings | 100% | 96% | 100% | 90% | 96% | 98% | 100% | 1.4 ms | 6.7 KB |
+| MiniSearch, defaults with prefix and fuzzy | 95% | 88% | 68% | 73% | 93% | 69% | 93% | 2.3 ms | 6.7 KB |
+| No library, linear scan of about 50 lines | 100% | 98% | 100% | 96% | 96% | 92% | 100% | 3.5 ms | about 1 KB |
+| uFuzzy, Unicode settings and folded text | 99% | 86% | 99% | 93% | 91% | 92% | 98% | 15 ms | 4.7 KB |
+| Orama, custom tokenizer | 98% | 88% | 95% | 1% | 67% | 89% | 96% | 6.7 ms | 23.8 KB |
+| FlexSearch, `full` tokenizer and custom encoder | 99% | 89% | 99% | 2% | 2% | 85% | 100% | 0.6 ms | 19.1 KB |
+| fuzzysort | 99% | 97% | 66% | 2% | 2% | 96% | 99% | 0.7 ms | 8.9 KB |
+| match-sorter | 94% | 88% | 93% | 0% | 0% | 78% | 0% | 19 ms | 3.9 KB |
+| Fuse.js, defaults | 96% | 92% | 77% | 93% | 94% | 78% | 36% | 113 ms | 10.4 KB |
+
+- Chosen MiniSearch settings: the tokenizer and fold above as `tokenize` and `processTerm`; search with `prefix: true`, `combineWith: "AND"`, `fuzzy` as a function (off under 4 characters, 1 edit under 6, otherwise 2), `weights: { fuzzy: 0.2, prefix: 0.6 }`, and `boostDocument` favouring shorter names. MiniSearch counts a swap as two edits, which is why fuzzy allows 2.
+- Build the index in the browser from the locale's strings. It took 56 ms for 13,800 strings. A serialized index was larger than the strings it was built from (257 to 313 KB against 191 to 245 KB gzipped) and does not contain the display text, so do not ship one.
+- Search can run on the main thread at this size.
+- MiniSearch: first published 2018, no dependencies, written in TypeScript, 7.2 million weekly downloads. No release since 2025-09-16; the maintainer was still answering issues in autumn 2026.
+- The no-library scan is the fallback. It matched or beat MiniSearch on every query type except last word, and it is the smallest option. It was not chosen because the atlas would own the ranking and typo code, and search will grow to several weighted fields (name, category, region, quest objective).
+- Rejected:
+  - Orama 3.1.18: rejects Polish and Korean as unsupported languages, its Chinese and Japanese tokenizers are marked experimental, one typo-tolerance setting applies to the whole query, two releases in twelve months, and it is the largest.
+  - FlexSearch 0.8.212 and fuzzysort 4.0.2: no typo tolerance. fuzzysort also failed without-diacritics queries outside Latin.
+  - uFuzzy 1.0.19: no typo tolerance for Korean, and single queries took up to 623 ms.
+  - Fuse.js 7.5.0: actively maintained, but 35 ms median per query, and it ranked `Supercharged Glyphs` first for `Perch`. Only its default configuration completed the full run.
+  - match-sorter 8.3.2: no typo tolerance and no word reordering.
+  - Pagefind 1.6.0: builds chunked index files with a native binary for site search. Its documentation states no typo tolerance and lists no stemming or segmentation for Czech, Ukrainian or Korean. Not prototyped.
+  - lunr, elasticlunr, js-search, fzf, quick-score: no release in over three years.
+- Not verified: Arabic letters that differ between keyboards and the game text (the game uses Farsi yeh U+06CC where an Arabic keyboard types U+064A), Korean typed through an input method that composes syllables, search over quest objective text, and results on the final atlas corpus.
+
+## oxlint and oxfmt
+
+- `react/jsx-no-literals` is built into oxlint and flagged hard-coded JSX text and attribute strings in a test component.
+- `oxlint --type-aware` with `oxlint-tsgolint` worked on TypeScript 7.
+- oxlint has the React Compiler's checks built in, driven by the same Rust compiler. Enable `react/rules-of-hooks`, `react/exhaustive-deps`, `react/purity`, `react/refs`, `react/immutability`, `react/set-state-in-render`, `react/set-state-in-effect`, `react/static-components`, `react/preserve-manual-memoization`, `react/memo-dependencies`, `react/no-deriving-state-in-effects` and `react/incompatible-library` as errors. They caught nine of ten planted mistakes. The miss was `pins.push(...)` on a prop array, which neither compiler detects either. These rules are reported to be slow on very large components (oxc issue #30737, open).
+- oxlint can load ESLint plugins through `jsPlugins`, but the feature is alpha and installing such a plugin pulls in the `eslint` package. Do not use it.
+- oxfmt formats JSON catalogs. It cannot sort JSON keys. It is still pre-1.0.
+
+## Tailwind CSS and shadcn
+
+- The product specification names shadcn's UI SDK base with pointer cursors. The `shadcn` CLI 4.24.1 (published 2026-12-04) lists `ui-sdk` among its `--base` values, next to `base`, `radix` and `aria`, and has a `--pointer` flag. This was read from the CLI's own help.
+- shadcn's Vite installation guide installs `tailwindcss` and `@tailwindcss/vite`, replaces the global stylesheet with `@import "tailwindcss";`, and needs an `@/*` path alias in `tsconfig.json` and `vite.config.ts`. `@tailwindcss/vite` 4.3.5 accepts Vite 8 in its peer range. Tailwind CSS 4.0.0 was published 2025-01-21 and 4.3.5 on 2026-11-06.
+- Components are copied into the repository under `src/components/ui/`, so they are the project's own code afterwards. They are excluded from linting.
+- Not verified: what the UI SDK base is built on, which packages `shadcn init --base ui-sdk` adds, and its components under React Compiler. A non-interactive `init` in a scratch project produced no output within several minutes and was stopped. Task 3 runs it for real and records the packages it adds here.
+
+## Sharp
+
+- Used by the extractor to encode tiles and floor images as WebP and to build coarser tile levels.
+- `sharp` 0.35.6: first published 2013, seven stable releases in the last twelve months, the latest on 2026-11-28. Three dependencies, Apache-2.0, Node 20.9 or newer. It ships libvips 8.18.8 and libwebp 1.6.0 as prebuilt binaries.
+- Checked on Windows with Node 26.14.0, from raw RGBA pixels:
+  - WebP at quality 90 kept alpha exactly at 0 and 255;
+  - encoding the same pixels twice gave byte-identical files, at quality 90 and lossless;
+  - lossless WebP returned every visible pixel and every alpha value unchanged. The colour under fully transparent pixels is kept only with `exact: true`, which the atlas does not need;
+  - halving with the Lanczos kernel worked. The atlas does not use it: coarser tile levels are built with a 2 × 2 box average in the extractor's own code, which cannot produce seams between tiles (Plan 03, Departures);
+  - `sharp(buffer).raw()` returned three channels for a fully opaque WebP; `sharp(buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true })` always returns RGBA;
+  - at quality 90 a flat colour came back within 1 per channel, but pixels beside a colour edge or an alpha edge moved by up to 139 levels on a synthetic image with hard edges (chroma subsampling). Tests sample the middle of a flat area.
+- Measured on Velen's tiles on 2026-12-08, quality 90 against the decoded source: 36.7 to 39.4 dB over a whole tile and 35.6 to 38.5 dB on 256-pixel crops at a road fork, a town and a coastline; about 325 kB per 1,024-pixel painted tile and 86 kB per 512-pixel minimap tile. Lossless is 3.6 times larger (1.19 MB and 0.29 MB). Every Velen, Skellige and Toussaint map and minimap tile is fully opaque.
+- Alternatives looked up and not prototyped: `@napi-rs/image` 1.16.1 (2022), `jimp` 2.3.0 (2014, JavaScript only) and `@jsquash/webp` 1.5.0 (WebAssembly, no release since 2025-08).
+- Not verified: output on Linux, and whether a different Sharp version produces the same bytes. The content hashes depend on it, so Sharp is upgraded deliberately.
+
+## Hosting
+
+Cloudflare Workers Static Assets, deployed with Wrangler as an assets-only Worker with no script. Read from Cloudflare's documentation on 2026-12-07.
+
+| Fact | Value | Source |
+|---|---|---|
+| Files per Worker version | 20,000 on the free plan, 100,000 on the paid plan. Wrangler 4.34.0 or newer for the higher limit | [Limits](https://developers.cloudflare.com/workers/platform/limits/) |
+| Size of one file | 25 MiB on both plans | [Limits](https://developers.cloudflare.com/workers/platform/limits/) |
+| Requests to static assets | Free and unlimited | [Billing and limitations](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) |
+| Default caching | `Cache-Control: public, max-age=0, must-revalidate` | [Headers](https://developers.cloudflare.com/workers/static-assets/headers/) |
+| `_headers` file | In the assets directory. Up to 100 rules, 2,000 characters per line. Applies to static asset responses | [Headers](https://developers.cloudflare.com/workers/static-assets/headers/) |
+| Range requests | Not supported: the full file is returned with 200 | [Billing and limitations](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) |
+| A path that matches no file, with no Worker script | 404 | [Static assets](https://developers.cloudflare.com/workers/static-assets/) |
+| `/name` when `name.html` exists | Served with 200, under the default `html_handling` of `auto-trailing-slash` | [HTML handling](https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/) |
+| `/name` when only `name/index.html` exists | Redirected with 307 to `/name/` | [HTML handling](https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/) |
+
+- Do not set `not_found_handling` to `single-page-application`. On an assets-only Worker its routing diagram rewrites every unmatched request to `/index.html` with 200, which would answer a missing tile with the app's HTML. The documentation does not state the image case in words; this is read from the diagram.
+- Deep links work because every route is a real file: the build copies `index.html` to `about.html` and to `<region>.html` for each region. Everything else that matches no file is a 404.
+- `_redirects` can proxy with status 200, but its rules are always followed whether or not a file matches, so a `/:region` rule would also capture `/atlas.json`. It is not used.
+- The atlas needs about 3,500 tiles and textures before generated levels, by the counts in the data sources document, which fits the free plan as long as source tiles are not re-cut into smaller ones. Task 0 adds a forecast from the real tile sizes.
+- `wrangler` 4.171.1 was published 2026-12-07. `wrangler deploy --dry-run` accepted a configuration with only `name`, `compatibility_date` and `assets.directory`, and read the assets directory.
+- The owner deploys from a local build with real data. CI builds and tests on fixtures and never deploys.
+- Not verified: any of the above against a real deployment, whether a query string survives the routing above, and whether the 20,000-file limit counts `_headers`. The Task 4 smoke test checks the first two on the deployed origin.
+
+## Decisions made on 2026-12-07
+
+- The extractor, tile builder and save decoder are TypeScript.
+- Package manager: npm. Every prototype in this document was installed with npm 10.8.1, and its peer-dependency check is what exposed the `oxc-transform-react` range problem. pnpm and bun were not tried.
+- Routes and the quest journal: see Vite and TanStack Router.
+- The locale is a stored preference, not part of the URL. Its first value comes from `navigator.languages`, with `en` as the fallback.
+- Decoded save progress is kept in memory only in the first release.
+- No service worker in the first release.
+- The review against CDPR's fan-content guidance happens before implementation, in Task 0, because it decides whether extracted artwork and text may be published at all.
+- Atlas UI text in the 17 other languages reuses the game's own interface string where one matches exactly, and is otherwise drafted by the implementing agent and listed as unreviewed.
+- LZ4 and DXT5 decoding are hand-written, one file each. No dependency was evaluated for either.
+- No screenshot assertions. Whether screenshot comparison is stable enough was never verified, and nothing in the plan needs it.
