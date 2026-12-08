@@ -43,10 +43,12 @@ const byPlace: Order.Order<RawFeature> = Order.combineAll([
 
 const byId = Order.mapInput(Order.String, (feature: Feature) => feature.id);
 
-const byKindThenTag: Order.Order<FeatureCollision> = Order.combine(
-  Order.mapInput(Order.String, (collision: FeatureCollision) => collision.kind),
-  Order.mapInput(Order.String, (collision: FeatureCollision) => collision.sourceTag),
-);
+/** Region, then kind, then source tag, by code unit: one region holds one collision per kind and tag. */
+export const byCollision: Order.Order<FeatureCollision> = Order.Struct({
+  region: Order.String,
+  kind: Order.String,
+  sourceTag: Order.String,
+});
 
 /**
  * The records of `region` with their stable IDs, the rule of the roadmap,
@@ -101,7 +103,7 @@ export function assignFeatureIds(
       );
     }
   }
-  return { features: sorted, collisions: collisions.toSorted(byKindThenTag) };
+  return { features: sorted, collisions: collisions.toSorted(byCollision) };
 }
 
 const place = (feature: Feature): string =>
