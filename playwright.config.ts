@@ -4,18 +4,19 @@ import { defineConfig, devices } from "@playwright/test";
 const external = process.env["ATLAS_BASE_URL"];
 /** The origin of `pnpm run preview`. */
 const local = "http://localhost:4173";
-const onCi = process.env["CI"] !== undefined;
+/** Set by a caller that has just built `dist/`, as the CI workflow does, so it is not built twice. */
+const prebuilt = process.env["ATLAS_PREBUILT"] !== undefined;
 
 export default defineConfig({
   testDir: "e2e",
-  forbidOnly: onCi,
+  forbidOnly: process.env["CI"] !== undefined,
   use: { baseURL: external ?? local, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  // A local run builds first, so it never tests a stale `dist/`. CI builds in its own step.
+  // Unless the caller says `dist/` is fresh, the server command builds first, so a run never tests a stale build.
   webServer:
     external === undefined
       ? {
-          command: onCi ? "pnpm run preview" : "pnpm run build && pnpm run preview",
+          command: prebuilt ? "pnpm run preview" : "pnpm run build && pnpm run preview",
           url: local,
           reuseExistingServer: false,
         }

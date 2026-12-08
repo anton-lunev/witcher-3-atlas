@@ -3,10 +3,11 @@ on:
   push:
     branches: [main]
   pull_request:
-# A newer push to a pull request cancels the run of the older one; every push to main finishes.
+# A newer push to a pull request cancels the older run. A run on main gets a group of its own,
+# because runs that share a group replace each other while they wait.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -23,6 +24,8 @@ jobs:
           node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # From here to the tests: the `check` script of package.json, one step each so a failure
+      # names its step. A check added there is added here.
       - run: pnpm run typecheck
       - run: pnpm run lint
       - run: pnpm run format:check
@@ -32,6 +35,9 @@ jobs:
       - run: pnpm test
       - run: pnpm run build
       - run: pnpm run test:e2e
+        env:
+          # The step above built dist/, so the test server only previews it.
+          ATLAS_PREBUILT: "1"
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
