@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { expect, test } from "vitest";
+import { expect, expectTypeOf, test } from "vitest";
 import { CoverageReport, FeatureId, RegionId } from "../../src/data/schema.ts";
 import { type Json, stableJson } from "../../tools/extract/json.ts";
 import { EXPECTED, buildCoverage, createCoverage } from "../../tools/extract/report.ts";
@@ -43,22 +43,14 @@ test("stableJson refuses a number JSON cannot hold", () => {
   );
 });
 
-test("values that are not JSON data do not compile", () => {
-  const refused = (): ReadonlyArray<Uint8Array> => [
-    // @ts-expect-error -- a Map is not JSON data
-    stableJson(new Map([["a", 1]])),
-    // @ts-expect-error -- a Date is not JSON data
-    stableJson({ a: new Date(0) }),
-    // @ts-expect-error -- a typed array is not JSON data
-    stableJson(new Uint8Array([1])),
-    // @ts-expect-error -- a bigint is not JSON data
-    stableJson([10n]),
-    // @ts-expect-error -- a function is not JSON data
-    stableJson(() => 1),
-    // @ts-expect-error -- undefined is JSON data only as the value of a key
-    stableJson([undefined]),
-  ];
-  expect(refused).toBeTypeOf("function");
+test("values that are not JSON data are not Json", () => {
+  expectTypeOf<Map<string, number>>().not.toExtend<Json>();
+  expectTypeOf<{ a: Date }>().not.toExtend<Json>();
+  expectTypeOf<Uint8Array>().not.toExtend<Json>();
+  expectTypeOf<ReadonlyArray<bigint>>().not.toExtend<Json>();
+  expectTypeOf<() => number>().not.toExtend<Json>();
+  expectTypeOf<ReadonlyArray<undefined>>().not.toExtend<Json>();
+  expectTypeOf<CoverageReport>().toExtend<Json>();
 });
 
 const input = {
