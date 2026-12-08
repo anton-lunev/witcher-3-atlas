@@ -1,6 +1,9 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Schema } from "effect";
 import { describe, expect, test } from "vitest";
-import { StringId } from "../../src/data/schema.ts";
+import { CoverageReport, StringId, StringsFile } from "../../src/data/schema.ts";
 import { RawValue } from "../../tools/extract/cr2w-values.ts";
 import { parseResource } from "../../tools/extract/cr2w.ts";
 import { pinFeature, pinNameKey } from "../../tools/extract/features.ts";
@@ -9,7 +12,9 @@ import { assignFeatureIds } from "../../tools/extract/ids.ts";
 import { keyHash, readStringTable } from "../../tools/extract/locales.ts";
 import { readPinFile } from "../../tools/extract/pins.ts";
 import { type RegionSource, discoverRegions, readAreas } from "../../tools/extract/regions.ts";
+import { runExtract } from "../../tools/extract/run.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
+import { contentsOf, readJson } from "./helpers.ts";
 
 const root = process.env["ATLAS_GAME_ROOT"];
 
@@ -284,5 +289,80 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     });
     expect(en.strings.get(1079710)).toBe("Downwarren");
     game.close();
+  });
+
+  test("the whole pipeline, twice", { timeout: 600_000 }, async () => {
+    const first = mkdtempSync(join(tmpdir(), "atlas-real-a-"));
+    const second = mkdtempSync(join(tmpdir(), "atlas-real-b-"));
+    const entry = await runExtract({
+      gameRoot: root!,
+      out: first,
+      detailRegions: ["velen-novigrad"],
+    });
+    await runExtract({ gameRoot: root!, out: second, detailRegions: ["velen-novigrad"] });
+    expect(contentsOf(second)).toEqual(contentsOf(first));
+
+    expect(entry.gameBuild).toBe("5.0.0.1145604");
+    expect(entry.regions.map((region) => [region.id, region.nameStringIds])).toEqual([
+      ["island-of-mist", ["1086365"]],
+      ["kaer-morhen", ["1053372"]],
+      ["skellige", ["320361"]],
+      ["spiral", ["1083700"]],
+      ["toussaint", ["1208494"]],
+      ["velen-novigrad", ["1053361", "1079778"]],
+      ["vizima", ["1053374"]],
+      ["white-orchard", ["1053373"]],
+    ]);
+
+    const coverage = Schema.decodeUnknownSync(CoverageReport)(
+      readJson(join(first, entry.coverage)),
+    );
+    expect(coverage.sources).toEqual([
+      {
+        family: "areas",
+        found: 11,
+        emitted: 10,
+        skipped: [{ reason: "world file not in the build", count: 1 }],
+      },
+      { family: "pin-types", found: 32, emitted: 32, expected: 32, skipped: [] },
+      { family: "pins", found: 1060, emitted: 1060, expected: 1060, skipped: [] },
+      { family: "pins", region: "island-of-mist", found: 0, emitted: 0, skipped: [] },
+      { family: "pins", region: "kaer-morhen", found: 58, emitted: 58, skipped: [] },
+      { family: "pins", region: "skellige", found: 308, emitted: 308, skipped: [] },
+      { family: "pins", region: "spiral", found: 2, emitted: 2, skipped: [] },
+      { family: "pins", region: "toussaint", found: 229, emitted: 229, skipped: [] },
+      { family: "pins", region: "velen-novigrad", found: 419, emitted: 419, skipped: [] },
+      { family: "pins", region: "vizima", found: 1, emitted: 1, skipped: [] },
+      { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
+      { family: "strings", found: 259, emitted: 259, skipped: [] },
+    ]);
+    expect(coverage.collisions).toHaveLength(7);
+    expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(19);
+    expect(coverage.unresolved).toEqual([
+      {
+        kind: "pin-custom-name",
+        reference: "dlc/bob/data/game/hub_pins/bob.w2em#224",
+        reason: "string 2147483796 is not in the English table",
+      },
+      {
+        kind: "pin-custom-name",
+        reference: "game/hub_pins/novigrad.w2em#4",
+        reason: "string 2147483713 is not in the English table",
+      },
+      {
+        kind: "pin-custom-name",
+        reference: "game/hub_pins/prolog_village.w2em#25",
+        reason: "string 2147484470 is not in the English table",
+      },
+    ]);
+
+    const strings = Schema.decodeUnknownSync(StringsFile)(
+      readJson(join(first, entry.locales[0]!.strings)),
+    );
+    expect(Object.keys(strings.strings)).toHaveLength(259);
+    expect(strings.strings).toMatchObject({
+      "1079710": "Downwarren",
+      "1079778": "Velen - No Man's Land",
+    });
   });
 });

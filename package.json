@@ -14,7 +14,9 @@
     "i18n:types": "i18next-cli types",
     "i18n:check": "i18next-cli types --ci && i18next-cli status && i18next-cli status --unused && i18next-cli lint",
     "test": "vitest run",
-    "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check && pnpm test"
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check && pnpm test",
+    "extract": "node tools/extract/cli.ts",
+    "data:fixtures": "node tools/fixtures/build.ts --out .fixture-game && node tools/extract/cli.ts --game-root .fixture-game --detail-regions fixture-land"
   },
   "dependencies": {
     "@tanstack/react-router": "1.171.0",
