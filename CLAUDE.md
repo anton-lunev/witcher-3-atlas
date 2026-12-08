@@ -4,6 +4,19 @@
 - Relative imports carry their `.ts` or `.tsx` extension because Node runs the files in `tools/` directly; `lint` enforces it.
 - Read `docs/superpowers/plans/2026-12-07-atlas.md` before changing a schema.
 
+# Skills
+
+The skills in `.claude/skills/` were chosen for this stack (`docs/stack.md`, Agent skills). This file, the lint rules and `docs/stack.md` win over a skill. Known conflicts:
+
+- Every skill: commands are `pnpm exec <binary>` or `pnpm dlx <package>@<exact version>`, never `npx`, `npm` or `@latest`. Examples with literal English text in JSX do not pass lint here; text goes through `t(…)`.
+- `effect-ts`: skip its step 1 (`pnpm add effect@latest`). Versions are pinned.
+- `react-hotkeys`, `hotkeys-core`, `app-hotkeys`: do not run `@tanstack/intent`. Preferences are stored through atoms, not `localStorage` directly.
+- `vercel-composition-patterns`: the examples are written for React Native. The React Compiler is on, so do not add `useMemo`, `useCallback` or `memo`.
+- `i18n-best-practices`: this project has no `extract` step and does not use Locize.
+- `vitest`: the browser provider is `playwright()` with `instances`, as in `vitest.config.ts`.
+- `web-design-guidelines`: ignore its hydration, Next.js and nuqs items and its Title Case rule.
+- `shadcn`: use the pinned CLI version written in the skill.
+
 # Learning more about Effect
 
 This repository uses the Effect Typescript library.

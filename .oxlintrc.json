@@ -2,7 +2,7 @@
   "plugins": ["react", "typescript", "import"],
   "jsPlugins": ["./tools/lint/atlas-plugin.ts"],
   "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
-  "ignorePatterns": ["src/components/ui", "src/i18n/*.d.ts"],
+  "ignorePatterns": ["src/components/ui", "src/i18n/*.d.ts", ".claude/skills/"],
   "overrides": [
     {
       "files": ["tests/**", "e2e/**"],

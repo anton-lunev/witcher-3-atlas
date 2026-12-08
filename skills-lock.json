@@ -1,11 +1,92 @@
 {
   "skills": {
+    "app-hotkeys": {
+      "commit": "5c8f92fd04b2c3adf72de350d818fcd0416f3af9",
+      "computedHash": "52474d50f26cd1bd2af7834d791a872364463106389e165ed2fddaf782102db6",
+      "installMode": "copy",
+      "ref": "5c8f92fd04b2c3adf72de350d818fcd0416f3af9",
+      "skillPath": "packages/hotkeys/skills/app-hotkeys/SKILL.md",
+      "source": "TanStack/hotkeys",
+      "sourceType": "github"
+    },
     "effect-ts": {
       "commit": "155c50c911f9c99c294ef8a4461981c5bbe6453e",
       "computedHash": "0e5d926566561f7fe206f5f60c1c53e21d1519fd6de8408a7e3c9934d55ad04f",
       "installMode": "copy",
       "skillPath": "skills/effect-ts/SKILL.md",
       "source": "Effect-TS/skills",
+      "sourceType": "github"
+    },
+    "hotkeys-core": {
+      "commit": "5c8f92fd04b2c3adf72de350d818fcd0416f3af9",
+      "computedHash": "b866448d833a4d107020eb1436ef3e2ca4c2a4ae454e571172fa07398889c2aa",
+      "installMode": "copy",
+      "ref": "5c8f92fd04b2c3adf72de350d818fcd0416f3af9",
+      "skillPath": "packages/hotkeys/skills/hotkeys-core/SKILL.md",
+      "source": "TanStack/hotkeys",
+      "sourceType": "github"
+    },
+    "i18n-best-practices": {
+      "commit": "b37816ac9ed08e2943764191044c6446504a7d8b",
+      "computedHash": "c6a2e03ea9a20f8f3addb5d402af08d07128d6686f22cbd7424b9e79b2aa78bd",
+      "installMode": "copy",
+      "ref": "b37816ac9ed08e2943764191044c6446504a7d8b",
+      "skillPath": "skills/i18n-best-practices/SKILL.md",
+      "source": "i18next/i18n-best-practices",
+      "sourceType": "github"
+    },
+    "playwright-trace": {
+      "commit": "be480cb5adbb37990e8c7042025ae2dedfdc330a",
+      "computedHash": "5c338e0835a331bfaddda23f465574293aa9beca56f45e8deed49d53fcd35581",
+      "installMode": "copy",
+      "ref": "v1.65.2",
+      "skillPath": "packages/playwright-core/src/tools/skills/playwright-trace/SKILL.md",
+      "source": "microsoft/playwright",
+      "sourceType": "github"
+    },
+    "react-hotkeys": {
+      "commit": "5c8f92fd04b2c3adf72de350d818fcd0416f3af9",
+      "computedHash": "1509642299b6dbcf221568e7bd8e99b7e59849163044a0530ef69ddbe28fb1a2",
+      "installMode": "copy",
+      "ref": "5c8f92fd04b2c3adf72de350d818fcd0416f3af9",
+      "skillPath": "packages/react-hotkeys/skills/react-hotkeys/SKILL.md",
+      "source": "TanStack/hotkeys",
+      "sourceType": "github"
+    },
+    "shadcn": {
+      "commit": "c666d3cf934de461faf5ebfb24717cf06ab3bbd5",
+      "computedHash": "837ecde5b9364a0fd9b8c422c00476e7b3e962d94d6380d6a203d5b6913463ed",
+      "installMode": "copy",
+      "ref": "c666d3cf934de461faf5ebfb24717cf06ab3bbd5",
+      "skillPath": "skills/shadcn/SKILL.md",
+      "source": "shadcn-ui/ui",
+      "sourceType": "github"
+    },
+    "vercel-composition-patterns": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "f711ed8b16162eaa712abbcdbbae6c926f86c57e60127735fecc3ad0dd85b3fa",
+      "installMode": "copy",
+      "ref": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "skillPath": "skills/composition-patterns/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vitest": {
+      "commit": "891e3274dce6202665d6ad8bf5c5e629c102f31f",
+      "computedHash": "bd95e41d66d76da9008893c9bc48c30f0a68f352cd2b00017767f5e4c129501d",
+      "installMode": "copy",
+      "ref": "891e3274dce6202665d6ad8bf5c5e629c102f31f",
+      "skillPath": "skills/vitest/SKILL.md",
+      "source": "antfu/skills",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "installMode": "copy",
+      "ref": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
       "sourceType": "github"
     }
   },

@@ -1,6 +1,6 @@
 # Stack decisions
 
-Decided 2026-12-07. Versions are the latest on npm that day. Every claim below was checked against the published package or a throwaway prototype (Vite 8.4.1, React 19.3.1, TypeScript 7.0.2). Items that were not checked are listed as not verified. Re-measure before relying on a number.
+Decided 2026-12-07, except where a section gives another date. Versions are the latest on npm on the day of the decision. Every claim below was checked against the published package or a throwaway prototype (Vite 8.4.1, React 19.3.1, TypeScript 7.0.2). Items that were not checked are listed as not verified. Re-measure before relying on a number.
 
 ## Chosen
 
@@ -327,13 +327,13 @@ pnpm 12.26.0, the owner's choice on 2026-12-08. It replaced npm 10.8.1, which in
 - Settings live in `pnpm-workspace.yaml`. pnpm 12 reads only authentication, registry, TLS and proxy settings from `.npmrc`, and nothing from a `pnpm` field in `package.json`, so the old `.npmrc` was removed. The settings:
   - `saveExact: true`, which replaces npm's `save-exact`. Checked: `pnpm add -D ms@2.1.3` and a bare `pnpm add sisteransi` both saved exact versions. A range in the request is kept, so `pnpm add kleur@4` saved `^4.1.5`: always name the exact version;
   - `engineStrict: true`, which replaces npm's `engine-strict`. It is what enforces "Use Node 26": an install under a Node that does not match the project's own `engines.node` (`^26`), or a dependency's, fails with `ERR_PNPM_UNSUPPORTED_ENGINE`. Without the setting pnpm only prints a warning; checked in a scratch project with `engines.node: "^25"`. `pnpm run` does not check the Node version either way;
-  - `strictPeerDependencies: true`. pnpm's default only prints a warning for a peer range that is not met, and exits 0. With `oxc-transform-react` 0.158.0 next to `@vitejs/plugin-react` 6.3.1, the default printed `1 peer dependency has issues` and exited 0; with the setting on, the install failed with `ERR_PNPM_PEER_DEP_ISSUES`, as npm did;
+  - `strictPeerDependencies: true`. pnpm's default only prints a warning for a peer range that is not met, and exits 0. With `oxc-transform-react` 0.158.0 next to `@vitejs/plugin-react` 6.3.1, the default printed `1 peer dependency has issues` and exited 0; with the setting on, the install failed with `ERR_PNPM_PEER_DEP_ISSUES`, as npm did. The check runs only when pnpm resolves versions, so it guards a version change and not the frozen install in CI; `pnpm peers check` checks an existing tree;
   - `minimumReleaseAge: 1440` and `minimumReleaseAgeStrict: true`. One day is pnpm's default, but its strict mode is on only when `minimumReleaseAge` is set explicitly, so both are written out. With the built-in defaults, a non-interactive `pnpm add seroval@1.9.0`, published 16 hours earlier, installed the version and wrote it into `minimumReleaseAgeExclude` by itself. With strict mode, the same command failed with `does not meet the minimumReleaseAge constraint`. A version younger than a day now needs an exclusion entry added by hand;
   - `permissions`, the decisions on dependencies' install scripts and agent skills. See the next item.
 - Install scripts: pnpm 12 runs no dependency's install script unless it is allowed by name, and an install with an undecided one fails with `ERR_PNPM_IGNORED_BUILDS` (`strictDepBuilds` defaults to true). Two packages in the lockfile have one. Both are denied, because no check, test or build needs them:
   - `@swc/core` 1.16.22, from `i18next-cli`. Its `postinstall` only checks that the native binary from its platform package (`@swc/core-win32-x64-msvc` here) loads, and installs `@swc/wasm` with npm if it does not. `i18n:check` passed without it;
   - `fsevents` 2.3.3, an optional dependency of Vite, installed on macOS only. Its `install` script runs `node-gyp rebuild`, which recompiles the `fsevents.node` that its tarball already contains.
-- Agent skills: pnpm 12.11 and later offer to link the skills a direct dependency ships into the repository's agent folders. `@tanstack/react-router` 1.171.0 ships three. They are denied, so `.claude/skills` holds only the skills chosen for this project.
+- Agent skills: pnpm 12.11 and later offer to link the skills a direct dependency ships into the repository's agent folders. `@tanstack/react-router` 1.171.0 ships three. They are denied, so `.claude/skills` holds only the skills chosen for this project (see Agent skills). pnpm's linking makes symbolic links and covers direct dependencies only; checked with `@tanstack/react-hotkeys` in a scratch project, where it linked one of that library's three skills. A package that ships skills gets a `skills: false` entry when it is added.
 - Strict `node_modules`: pnpm links only declared packages into `node_modules`. Every package the repository imports, names in a configuration file or runs is declared, so no hoisting setting is used. `@effect/language-service` in `tsconfig.json` is not a package: `@effect/tsgo` reads it. Checked after a clean install: `typecheck` reported a planted unused Effect value, `lint` reported a planted floating promise through `oxlint-tsgolint` and a planted `aria-label` text through the project's own plugin, and the browser tests ran through `@vitest/browser-playwright`.
 - Lockfile: `pnpm import` converted `package-lock.json`. Every direct dependency kept its version. One transitive pair changed: `seroval` 1.9.0 and `seroval-plugins` 1.9.0, published on 2026-12-08, became 1.8.6 and 1.8.1, because `minimumReleaseAge` skips versions younger than a day. Both are still in `@tanstack/router-core`'s range `^1.6.7`.
 - Running scripts: pnpm passes everything after the script name to the script, including `--`. `pnpm test --project unit tests/tools/hash.test.ts` ran one file; `pnpm test -- --project unit tests/tools/hash.test.ts` passed the `--` on to Vitest, which then ignored the filters and ran all 64 tests. Write arguments without `--`.
@@ -344,10 +344,31 @@ pnpm 12.26.0, the owner's choice on 2026-12-08. It replaced npm 10.8.1, which in
 - Checked on Windows after deleting `node_modules`: `pnpm install --frozen-lockfile`, `pnpm check` (64 tests), `pnpm test:e2e` (3 tests), `pnpm build` and then `ATLAS_PREBUILT=1 pnpm test:e2e`, and `pnpm i18n:types`, which left the generated files unchanged.
 - Not verified: the CI workflow, which has never run, the install on Linux and macOS, and the `fsevents` denial on macOS.
 
+## Agent skills
+
+The owner asked on 2026-12-08 for agent skills for the stack's libraries. They live in `.claude/skills/`, copied (not linked) by the `skills` CLI 1.10.1 at pinned commits, which `skills-lock.json` records. Each one was read completely before it was installed. `CLAUDE.md` says which of their rules this project overrides.
+
+| Skill | Source, pinned | Notes |
+|---|---|---|
+| `effect-ts` | `Effect-TS/skills` at `155c50c` | A setup skill. Its step 1 (`pnpm add effect@latest`) is not followed: versions are pinned |
+| `react-best-practices` | Merged by hand from `vercel-labs/agent-skills` at `5a37a63` and an archive the owner supplied. Not in `skills-lock.json` | See the skill's `README.md` for what was kept, adapted and dropped |
+| `vercel-composition-patterns`, `web-design-guidelines` | `vercel-labs/agent-skills` at `5a37a63` | The second runs only when a UI review is asked for and uses its bundled copy of the rules |
+| `i18n-best-practices` | `i18next/i18n-best-practices` at `b37816a` | One file |
+| `react-hotkeys`, `hotkeys-core`, `app-hotkeys` | `TanStack/hotkeys` at `5c8f92f`, identical to the skills inside npm 0.35.0 and 0.47.0 | Its line that runs `npx @tanstack/intent@latest load` is not followed |
+| `vitest` | `antfu/skills` at `891e327`, written from Vitest 5.1 documentation | One example uses the old browser-provider form |
+| `playwright-trace` | `microsoft/playwright` at tag `v1.65.2` | Its commands were rewritten from `npx playwright trace` to `pnpm exec playwright trace` |
+| `shadcn` | `shadcn-ui/ui` at `c666d3c` | Changed locally, see below |
+
+- The `shadcn` skill as published runs `npx shadcn@latest info --json` every time it loads and pre-approves every `shadcn@latest` command, so each load would download and run the newest CLI without a prompt. The copy here runs `pnpm dlx shadcn@4.24.1` everywhere, the version this document pins, and pre-approves only `info`, `docs` and `search`. `pnpm dlx shadcn@4.24.1 info --json` was run in the repository before shadcn was set up: exit 0, no file changed. The CLI version in the skill changes together with the version in this document.
+- Not installed, with the reason: TanStack Router's own skills (their examples use file-based routes and the Zod adapter, neither of which this project uses); TanStack Intent (runs `@latest` on every use); Vercel's `writing-guidelines` (fetches its rules from an unpinned address on every use); `i18next-localization` (setup only); Playwright's `playwright-cli` (asks for a global install); Cloudflare's `wrangler` and `workers-best-practices` (little on static assets); antfu's `vite` (about half applies; Vue examples) and `pnpm`; the migration skills of oxc and shadcn. No official skill was found for Tailwind CSS, OpenLayers, MiniSearch or sharp.
+- `.claude/skills/` is excluded from oxlint and oxfmt, which both look inside dot-directories.
+- To update a skill, run `pnpm dlx skills@1.10.1 add <source>@<new commit> --skill <name> --agent claude-code --copy --yes` with `DISABLE_TELEMETRY=1`, read the diff, and reapply the local changes named above. `skills update` keeps a pinned commit. `skills install` also writes an `.agents/` folder and is not used.
+- Not verified: the installer's network traffic (telemetry was turned off as its source says), and each skill's behaviour beyond reading it.
+
 ## Decisions made on 2026-12-07
 
 - The extractor, tile builder and save decoder are TypeScript.
-- Package manager: npm. Every prototype in this document was installed with npm 10.8.1, and its peer-dependency check is what exposed the `oxc-transform-react` range problem. pnpm and bun were not tried. Replaced by pnpm on 2026-12-08; see Package manager.
+- Package manager: npm. Every prototype of 2026-12-07 in this document was installed with npm 10.8.1, and its peer-dependency check is what exposed the `oxc-transform-react` range problem. pnpm and bun were not tried. Replaced by pnpm on 2026-12-08; see Package manager.
 - Routes and the quest journal: see Vite and TanStack Router.
 - The locale is a stored preference, not part of the URL. Its first value comes from `navigator.languages`, with `en` as the fallback.
 - Decoded save progress is kept in memory only in the first release.
