@@ -339,11 +339,10 @@ test("a type found to be a bit field is read as one in an array", () => {
       },
     ],
   });
-  const properties = parseResource(bytes, "flags.w2x").chunks[0]?.properties ?? {};
-  expect(Object.entries(properties)).toEqual([
-    ["flags", ["FF_A"]],
-    ["flagLists", [["FF_A", "FF_B"], ["FF_C"], []]],
-  ]);
+  expect(parseResource(bytes, "flags.w2x").chunks[0]?.properties).toEqual({
+    flags: ["FF_A"],
+    flagLists: [["FF_A", "FF_B"], ["FF_C"], []],
+  });
 });
 
 test("a value the writer cannot write is a plain error", () => {
