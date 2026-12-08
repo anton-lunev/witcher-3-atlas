@@ -4,7 +4,7 @@ import {
   STRING_TABLE_VERSION,
   obfuscate,
 } from "../extract/locales.ts";
-import { encodeVarInt } from "./var-int.ts";
+import { append, encodeVarInt, u16, u32 } from "./encode.ts";
 
 /** The content of a fixture `.w3strings` table. */
 export interface StringTableFixture {
@@ -32,35 +32,23 @@ export function writeStringTable(fixture: StringTableFixture): Uint8Array {
   });
 
   const out: Array<number> = [];
-  const append = (bytes: Iterable<number>): void => {
-    for (const byte of bytes) {
-      out.push(byte);
-    }
-  };
-  const u16 = (value: number): void => append([value & 0xff, value >>> 8]);
-  const u32 = (value: number): void =>
-    append([value & 0xff, (value >>> 8) & 0xff, (value >>> 16) & 0xff, value >>> 24]);
-
-  append(encoder.encode(STRING_TABLE_MAGIC));
-  u32(fixture.version ?? STRING_TABLE_VERSION);
-  u16(fixture.languageKey >>> 16);
-  append(encodeVarInt(strings.length));
+  append(out, encoder.encode(STRING_TABLE_MAGIC));
+  append(out, u32(fixture.version ?? STRING_TABLE_VERSION));
+  append(out, u16(fixture.languageKey >>> 16));
+  append(out, encodeVarInt(strings.length));
   let offset = 0;
   for (const { id, text } of strings) {
-    u32((id ^ magic) >>> 0);
-    u32(offset);
-    u32(text.length);
+    append(out, [...u32((id ^ magic) >>> 0), ...u32(offset), ...u32(text.length)]);
     offset += text.length;
   }
-  append(encodeVarInt(fixture.keys.length));
+  append(out, encodeVarInt(fixture.keys.length));
   for (const key of fixture.keys) {
-    u32(key.hash);
-    u32((key.id ^ magic) >>> 0);
+    append(out, [...u32(key.hash), ...u32((key.id ^ magic) >>> 0)]);
   }
-  append(encodeVarInt(offset));
+  append(out, encodeVarInt(offset));
   for (const { text } of strings) {
-    append(text);
+    append(out, text);
   }
-  u16(fixture.languageKey & 0xffff);
+  append(out, u16(fixture.languageKey & 0xffff));
   return Uint8Array.from(out);
 }

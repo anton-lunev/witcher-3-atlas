@@ -1,4 +1,11 @@
+import { inspect } from "node:util";
 import { crc32 } from "node:zlib";
+import {
+  CR2W_TRANSFORM_POSITION,
+  CR2W_TRANSFORM_ROTATION,
+  CR2W_TRANSFORM_SCALE,
+  typeForm,
+} from "../extract/cr2w-values.ts";
 import {
   CR2W_EXPORT_RECORD,
   CR2W_FILE_SIZE_FIELD,
@@ -11,7 +18,7 @@ import {
   CR2W_TABLES_AT,
   CR2W_VERSION,
 } from "../extract/cr2w.ts";
-import { encodeVarInt } from "./var-int.ts";
+import { append, encodeVarInt, f32, scalar, u16, u32 } from "./encode.ts";
 
 /** A property value; how it is written follows from the property's type name. */
 export type FixtureValue =
@@ -97,32 +104,23 @@ function nameHash(bytes: Uint8Array): number {
   return hash;
 }
 
-// A UTF-16 code unit above 0xFF, which includes both halves of a surrogate pair.
-const ABOVE_ONE_BYTE = /[Ā-￿]/;
+/** True when a UTF-16 code unit is above 0xFF, which includes both halves of a surrogate pair. */
+function aboveOneByte(text: string): boolean {
+  for (let index = 0; index < text.length; index++) {
+    if (text.charCodeAt(index) > 0xff) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /** One byte per code point; a code point above U+00FF is a fixture mistake. */
 function singleByte(text: string): Uint8Array {
-  if (ABOVE_ONE_BYTE.test(text)) {
+  if (aboveOneByte(text)) {
     throw new Error(`${JSON.stringify(text)} has a character above U+00FF`);
   }
   return Uint8Array.from(Buffer.from(text, "latin1"));
 }
-
-const append = (out: Array<number>, bytes: Iterable<number>): void => {
-  for (const byte of bytes) {
-    out.push(byte);
-  }
-};
-
-/** The little-endian bytes that `write` stores in a view of `size` bytes. */
-const scalar = (size: number, write: (view: DataView) => void): Array<number> => {
-  const view = new DataView(new ArrayBuffer(size));
-  write(view);
-  return [...new Uint8Array(view.buffer)];
-};
-const u16 = (value: number): Array<number> => scalar(2, (view) => view.setUint16(0, value, true));
-const u32 = (value: number): Array<number> => scalar(4, (view) => view.setUint32(0, value, true));
-const f32 = (value: number): Array<number> => scalar(4, (view) => view.setFloat32(0, value, true));
 
 const NUMBERS: ReadonlyMap<string, (value: number) => Array<number>> = new Map([
   ["Int8", (value: number) => scalar(1, (view) => view.setInt8(0, value))],
@@ -141,7 +139,6 @@ const BIGINTS: ReadonlyMap<string, (value: bigint) => Array<number>> = new Map([
 ]);
 
 const GUID = /^([0-9A-F]{8})-([0-9A-F]{8})-([0-9A-F]{8})-([0-9A-F]{8})$/;
-const ARRAY = /^array:\d+,\d+,(.+)$/;
 
 const isList = (value: FixtureValue): value is ReadonlyArray<FixtureValue> => Array.isArray(value);
 const isStrings = (value: FixtureValue): value is ReadonlyArray<string> =>
@@ -149,7 +146,7 @@ const isStrings = (value: FixtureValue): value is ReadonlyArray<string> =>
 
 /** A `String`: single-byte when every character fits one byte, otherwise UTF-16LE. */
 function encodeString(text: string): Array<number> {
-  return ABOVE_ONE_BYTE.test(text)
+  return aboveOneByte(text)
     ? [...encodeVarInt(text.length), ...Buffer.from(text, "utf16le")]
     : [...encodeVarInt(text.length, true), ...singleByte(text)];
 }
@@ -197,17 +194,7 @@ class ValueWriter {
   value(type: string, value: FixtureValue): Array<number> {
     const object =
       value !== null && typeof value === "object" && !isList(value) ? value : undefined;
-    const mistake = (): Error => {
-      const shape =
-        typeof value !== "object"
-          ? String(value)
-          : value === null
-            ? "null"
-            : isList(value)
-              ? `an array of ${value.length}`
-              : `{ ${Object.keys(value).join(", ")} }`;
-      return new Error(`cannot write ${shape} as ${type}`);
-    };
+    const mistake = (): Error => new Error(`cannot write ${inspect(value)} as ${type}`);
     if (object !== undefined && "raw" in object) {
       return [...object.raw];
     }
@@ -246,27 +233,30 @@ class ValueWriter {
         if (object === undefined || !("transform" in object)) throw mistake();
         return encodeTransform(object.transform);
     }
-    const element = ARRAY.exec(type)?.[1];
-    if (element !== undefined) {
-      if (!isList(value)) throw mistake();
-      return [...u32(value.length), ...value.flatMap((item) => this.value(element, item))];
-    }
-    if (type.startsWith("handle:") || type.startsWith("ptr:")) {
-      if (value === null) return u32(0);
-      if (object !== undefined && "chunk" in object && object.chunk < this.#chunkCount) {
-        return u32(object.chunk + 1);
-      }
-      if (object !== undefined && "import" in object && object.import < this.#importCount) {
-        return scalar(4, (view) => view.setInt32(0, -(object.import + 1), true));
-      }
-      throw mistake();
-    }
-    if (type.startsWith("soft:")) {
-      if (value === null) return u16(0);
-      if (object !== undefined && "import" in object && object.import < this.#importCount) {
-        return u16(object.import + 1);
-      }
-      throw mistake();
+    const form = typeForm(type);
+    switch (form.kind) {
+      case "array":
+        if (!isList(value) || (form.count !== undefined && value.length !== form.count)) {
+          throw mistake();
+        }
+        return [...u32(value.length), ...value.flatMap((item) => this.value(form.element, item))];
+      case "handle":
+        if (value === null) return u32(0);
+        if (object !== undefined && "chunk" in object && object.chunk < this.#chunkCount) {
+          return u32(object.chunk + 1);
+        }
+        if (object !== undefined && "import" in object && object.import < this.#importCount) {
+          return scalar(4, (view) => view.setInt32(0, -(object.import + 1), true));
+        }
+        throw mistake();
+      case "soft":
+        if (value === null) return u16(0);
+        if (object !== undefined && "import" in object && object.import < this.#importCount) {
+          return u16(object.import + 1);
+        }
+        throw mistake();
+      case "other":
+        break;
     }
     // A named type: an enum, a bit field or a struct, from the shape of the value.
     if (typeof value === "string") {
@@ -284,7 +274,10 @@ class ValueWriter {
 
 /** A flags byte, then the stored parts; the rotation in the order roll, pitch, yaw. */
 function encodeTransform({ position, rotation, scale }: FixtureTransform): Array<number> {
-  const flags = (position ? 1 : 0) | (rotation ? 2 : 0) | (scale ? 4 : 0);
+  const flags =
+    (position ? CR2W_TRANSFORM_POSITION : 0) |
+    (rotation ? CR2W_TRANSFORM_ROTATION : 0) |
+    (scale ? CR2W_TRANSFORM_SCALE : 0);
   const floats = [
     ...(position ? [position.x, position.y, position.z] : []),
     ...(rotation ? [rotation.roll, rotation.pitch, rotation.yaw] : []),

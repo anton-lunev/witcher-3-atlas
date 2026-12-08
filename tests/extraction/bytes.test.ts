@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { ByteReader } from "../../tools/extract/bytes.ts";
 import { CorruptInput, MissingResource, UnsupportedVersion } from "../../tools/extract/errors.ts";
-import { encodeVarInt } from "../../tools/fixtures/var-int.ts";
+import { encodeVarInt } from "../../tools/fixtures/encode.ts";
 import { caught } from "./helpers.ts";
 
 // u8 01 | u16 0302 | pad 04 | u64 2^32+1 | "AB\0" in a 4-byte field | f32 1.0 | i32 -1 | u64 too large

@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 import { type Resource, parseResource } from "../../tools/extract/cr2w.ts";
-import { CorruptInput } from "../../tools/extract/errors.ts";
 import { readHubPins } from "../../tools/extract/pins.ts";
 import {
   type FixtureProperty,
@@ -8,7 +7,7 @@ import {
   vector,
   writeResource,
 } from "../../tools/fixtures/write-resource.ts";
-import { caught } from "./helpers.ts";
+import { corruptInput } from "./helpers.ts";
 
 const SOURCE = {
   bundle: "startup.bundle",
@@ -49,9 +48,9 @@ const table = [
 
 /** The reason of the `CorruptInput` that reading `resource` throws. */
 const reasonOf = (resource: Resource): string => {
-  const error = caught(() => readHubPins(resource, SOURCE));
-  expect(error).toMatchObject({ _tag: "CorruptInput", file: "pins.w2em", offset: 0 });
-  return error instanceof CorruptInput ? error.reason : "";
+  const error = corruptInput(() => readHubPins(resource, SOURCE));
+  expect(error).toMatchObject({ file: "pins.w2em", offset: 0 });
+  return error.reason;
 };
 
 test("records come back in order with their source and stored fields", () => {

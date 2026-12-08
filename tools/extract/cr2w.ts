@@ -1,5 +1,5 @@
 import { ByteReader } from "./bytes.ts";
-import { Values, singleByteText } from "./cr2w-values.ts";
+import { Values, nameAt, singleByteText } from "./cr2w-values.ts";
 import { CorruptInput, UnsupportedVersion } from "./errors.ts";
 
 /** One export of a resource: a class instance with its stored properties. */
@@ -105,7 +105,7 @@ export function parseResource(bytes: Uint8Array, file: string): Resource {
     tables.strings.offset + tables.strings.count,
   );
   const stringAt = (record: number, offset: number): string => {
-    const end = offset < strings.length ? strings.indexOf(0, offset) : -1;
+    const end = strings.indexOf(0, offset);
     if (end === -1) {
       return body.fail(
         `string offset ${offset} is not a string in the ${strings.length}-byte strings table`,
@@ -121,16 +121,13 @@ export function parseResource(bytes: Uint8Array, file: string): Resource {
     body.seek(record);
     names.push(stringAt(record, body.u32()));
   }
-  const nameAt = (record: number, index: number): string =>
-    names[index] ??
-    body.fail(`name index ${index} is not one of the ${names.length} names`, record);
 
   const imports: Array<Cr2wImport> = [];
   for (let index = 0; index < tables.imports.count; index++) {
     const record = tables.imports.offset + index * CR2W_IMPORT_RECORD;
     body.seek(record);
     const path = stringAt(record, body.u32()).replaceAll("\\", "/");
-    const className = nameAt(record, body.u16());
+    const className = nameAt(names, body, body.u16(), record);
     imports.push({ path, className, flags: body.u16() });
   }
 
@@ -138,7 +135,7 @@ export function parseResource(bytes: Uint8Array, file: string): Resource {
   for (let index = 0; index < tables.exports.count; index++) {
     const record = tables.exports.offset + index * CR2W_EXPORT_RECORD;
     body.seek(record);
-    const className = nameAt(record, body.u16());
+    const className = nameAt(names, body, body.u16(), record);
     body.u16(); // object flags
     const parent = body.u32();
     const size = body.u32();

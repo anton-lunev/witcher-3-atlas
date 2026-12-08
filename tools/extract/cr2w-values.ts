@@ -29,30 +29,65 @@ export function singleByteText(view: Uint8Array): string {
 // A property's name index, type index and size.
 const PROPERTY_HEADER = 8;
 
+/** The bits of a transform's flags byte, in the order its parts are stored. */
+export const CR2W_TRANSFORM_POSITION = 1;
+export const CR2W_TRANSFORM_ROTATION = 2;
+export const CR2W_TRANSFORM_SCALE = 4;
+
+/** The forms of a type name that wrap another type, which the reader and the fixture writer share. */
+export type TypeForm =
+  /** `array:A,B,T`, with no fixed count; `static:N,T` and `[N]T`, with the count `N`. */
+  | { readonly kind: "array"; readonly element: string; readonly count: number | undefined }
+  /** `handle:T`, `ptr:T` and `#T`. */
+  | { readonly kind: "handle" }
+  /** `soft:T`. */
+  | { readonly kind: "soft" }
+  | { readonly kind: "other" };
+
+const ARRAY = /^array:\d+,\d+,(.+)$/;
+const STATIC_ARRAY = /^static:(\d+),(.+)$/;
+const BRACKET_ARRAY = /^\[(\d+)\](.+)$/;
+
+export function typeForm(type: string): TypeForm {
+  const element = ARRAY.exec(type)?.[1];
+  if (element !== undefined) {
+    return { kind: "array", element, count: undefined };
+  }
+  const [, count, fixedElement] = STATIC_ARRAY.exec(type) ?? BRACKET_ARRAY.exec(type) ?? [];
+  if (count !== undefined && fixedElement !== undefined) {
+    return { kind: "array", element: fixedElement, count: Number(count) };
+  }
+  if (type.startsWith("handle:") || type.startsWith("ptr:") || type.startsWith("#")) {
+    return { kind: "handle" };
+  }
+  return type.startsWith("soft:") ? { kind: "soft" } : { kind: "other" };
+}
+
+/** The name at `index` of `names`, which was read at `at`; `what` names the index in the error. */
+export function nameAt(
+  names: ReadonlyArray<string>,
+  reader: ByteReader,
+  index: number,
+  at: number,
+  what = "name index",
+): string {
+  return (
+    names[index] ?? reader.fail(`${what} ${index} is not one of the ${names.length} names`, at)
+  );
+}
+
 type Read = (reader: ByteReader) => unknown;
 
 /**
- * How the values of one type name are read. A named type is an enum, a bit
- * field or a struct, which only the bytes tell apart. A raw type is kept as its
- * stored bytes.
+ * How the values of one type name are read: a reader, or "named" for an enum,
+ * a bit field or a struct, which only the bytes tell apart.
  */
-type ValueType =
-  | { readonly kind: "read"; readonly read: Read }
-  | { readonly kind: "named" }
-  | { readonly kind: "raw" };
+type ValueType = Read | "named";
 
 type NamedKind = "enum" | "bitField" | "struct";
 
-const NAMED: ValueType = { kind: "named" };
-const RAW: ValueType = { kind: "raw" };
-
-/** Types whose layout is not decoded, or not confirmed in this build. */
-const RAW_TYPES: ReadonlySet<string> = new Set([
-  "CDateTime",
-  "StringAnsi",
-  "CPhysicalCollision",
-  "SAppearanceAttachment",
-]);
+/** The value is kept as a `RawValue`, through the failure it raises. */
+const keepRaw: Read = (reader) => reader.fail("the layout of this type is not decoded");
 
 const readBool: Read = (reader) => {
   const start = reader.offset;
@@ -74,19 +109,21 @@ const readXyz = (reader: ByteReader): { x: number; y: number; z: number } => ({
   z: reader.f32(),
 });
 
-/** A flags byte, then the parts it names: bit 0 a position, bit 1 a rotation, bit 2 a scale. */
+const TRANSFORM_FLAGS = CR2W_TRANSFORM_POSITION | CR2W_TRANSFORM_ROTATION | CR2W_TRANSFORM_SCALE;
+
+/** A flags byte, then the parts it names: a position, a rotation and a scale. */
 const transformReader =
   (readRotation: Read): Read =>
   (reader) => {
     const start = reader.offset;
     const flags = reader.u8();
-    if (flags > 0b111) {
+    if ((flags & ~TRANSFORM_FLAGS) !== 0) {
       reader.fail(`transform flags ${flags} have a bit above bit 2`, start);
     }
     return {
-      ...((flags & 1) !== 0 && { position: readXyz(reader) }),
-      ...((flags & 2) !== 0 && { rotation: readRotation(reader) }),
-      ...((flags & 4) !== 0 && { scale: readXyz(reader) }),
+      ...((flags & CR2W_TRANSFORM_POSITION) !== 0 && { position: readXyz(reader) }),
+      ...((flags & CR2W_TRANSFORM_ROTATION) !== 0 && { rotation: readRotation(reader) }),
+      ...((flags & CR2W_TRANSFORM_SCALE) !== 0 && { scale: readXyz(reader) }),
     };
   };
 
@@ -157,11 +194,12 @@ const READERS: ReadonlyMap<string, Read> = new Map<string, Read>([
   ["DeferredDataBuffer", (reader) => ({ buffer: reader.u16() })],
   ["DataBuffer", readDataBuffer],
   ["SharedDataBuffer", readDataBuffer],
+  // Not decoded, or not confirmed in this build.
+  ["CDateTime", keepRaw],
+  ["StringAnsi", keepRaw],
+  ["CPhysicalCollision", keepRaw],
+  ["SAppearanceAttachment", keepRaw],
 ]);
-
-const ARRAY = /^array:\d+,\d+,(.+)$/;
-const STATIC_ARRAY = /^static:(\d+),(.+)$/;
-const BRACKET_ARRAY = /^\[(\d+)\](.+)$/;
 
 /** The key a property is stored under: a second one of the same name is `<name>#2`, a third `<name>#3`. */
 function propertyKey(properties: ReadonlyMap<string, unknown>, name: string): string {
@@ -280,12 +318,9 @@ export class Values {
   #sized(type: string, bytes: Uint8Array): unknown {
     try {
       const described = this.#describe(type);
-      if (described.kind === "raw") {
-        return new RawValue(type, bytes, "the layout of this type is not decoded");
-      }
       const reader = this.#readerOf(bytes);
       const value =
-        described.kind === "named" ? this.#namedSized(type, bytes, reader) : described.read(reader);
+        described === "named" ? this.#namedSized(type, bytes, reader) : described(reader);
       if (reader.offset !== reader.length) {
         reader.fail(`${type} decodes to ${reader.offset} of its ${reader.length} bytes`);
       }
@@ -308,43 +343,35 @@ export class Values {
   }
 
   #build(type: string): ValueType {
-    const read = (reader: Read): ValueType => ({ kind: "read", read: reader });
     const plain = READERS.get(type);
     if (plain !== undefined) {
-      return read(plain);
-    }
-    if (RAW_TYPES.has(type)) {
-      return RAW;
+      return plain;
     }
     switch (type) {
       case "CName":
-        return read((reader) => this.#name(reader));
+        return (reader) => this.#name(reader);
       case "TagList":
-        return read((reader) => {
+        return (reader) => {
           const tags: Array<string> = [];
           for (let count = reader.count(); count > 0; count--) {
             tags.push(this.#name(reader));
           }
           return tags;
-        });
+        };
       case "CVariant":
-        return read((reader) => this.#variant(reader));
+        return (reader) => this.#variant(reader);
     }
-    const element = ARRAY.exec(type)?.[1];
-    if (element !== undefined) {
-      return read((reader) => this.#array(element, reader, undefined));
+    const form = typeForm(type);
+    switch (form.kind) {
+      case "array":
+        return (reader) => this.#array(form.element, reader, form.count);
+      case "handle":
+        return (reader) => this.#handle(reader);
+      case "soft":
+        return (reader) => this.#soft(reader);
+      case "other":
+        return "named";
     }
-    const [, count, fixedElement] = STATIC_ARRAY.exec(type) ?? BRACKET_ARRAY.exec(type) ?? [];
-    if (count !== undefined && fixedElement !== undefined) {
-      return read((reader) => this.#array(fixedElement, reader, Number(count)));
-    }
-    if (type.startsWith("handle:") || type.startsWith("ptr:") || type.startsWith("#")) {
-      return read((reader) => this.#handle(reader));
-    }
-    if (type.startsWith("soft:")) {
-      return read((reader) => this.#soft(reader));
-    }
-    return NAMED;
   }
 
   /** A name index, read as the name. */
@@ -355,10 +382,7 @@ export class Values {
 
   /** The name at `index`, which was read at `start`. */
   #nameAt(reader: ByteReader, index: number, start: number): string {
-    return (
-      this.#names[index] ??
-      reader.fail(`name index ${index} is not one of the ${this.#names.length} names`, start)
-    );
+    return nameAt(this.#names, reader, index, start);
   }
 
   /** Name indices up to a zero. */
@@ -487,20 +511,13 @@ export class Values {
       return new Int8Array(bytes.buffer, bytes.byteOffset, bytes.length);
     }
     const described = this.#describe(element);
-    if (described.kind === "raw") {
-      return count === 0
-        ? []
-        : reader.fail(`${element} has no size of its own to be read as an array element`, start);
-    }
-    if (described.kind === "named") {
+    if (described === "named") {
       this.#beforeNamedElements(element, count, reader.length - reader.offset);
     }
     // Every element takes at least one byte, so a damaged count fails at the end of the value.
     const values: Array<unknown> = [];
     for (let index = 0; index < count; index++) {
-      values.push(
-        described.kind === "named" ? this.#namedElement(element, reader) : described.read(reader),
-      );
+      values.push(described === "named" ? this.#namedElement(element, reader) : described(reader));
     }
     return values;
   }
@@ -517,12 +534,7 @@ export class Values {
     if (typeIndex === 0) {
       return null;
     }
-    const variantType =
-      this.#names[typeIndex] ??
-      reader.fail(
-        `variant type index ${typeIndex} is not one of the ${this.#names.length} names`,
-        start,
-      );
+    const variantType = nameAt(this.#names, reader, typeIndex, start, "variant type index");
     return { variantType, value: this.#sized(variantType, payload) };
   }
 

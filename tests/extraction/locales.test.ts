@@ -1,11 +1,9 @@
 import { expect, test } from "vitest";
 import { LANGUAGE_MAGIC, decodeStringTable } from "../../tools/extract/locales.ts";
 import { writeStringTable } from "../../tools/fixtures/write-string-table.ts";
-import { caught } from "./helpers.ts";
+import { caught, hex, toHex } from "./helpers.ts";
 
 const EN = 0x43975139;
-const hex = (value: string): Uint8Array =>
-  Uint8Array.from(Buffer.from(value.replaceAll(" ", ""), "hex"));
 
 const strings = [
   { id: 1053339, text: "Downwarren" },
@@ -31,7 +29,7 @@ test("a hand-built obfuscated table decodes", () => {
 
 test("the writer reproduces the hand-built table", () => {
   const written = writeStringTable({ languageKey: EN, strings: [{ id: 1, text: "AB" }], keys: [] });
-  expect(Buffer.from(written).toString("hex")).toBe(Buffer.from(handBuilt).toString("hex"));
+  expect(toHex(written)).toBe(toHex(handBuilt));
 });
 
 test("an obfuscated table and a key-zero table hold the same strings", () => {

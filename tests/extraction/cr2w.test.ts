@@ -8,10 +8,7 @@ import {
   vector,
   writeResource,
 } from "../../tools/fixtures/write-resource.ts";
-import { caught } from "./helpers.ts";
-
-const hex = (text: string): Uint8Array =>
-  Uint8Array.from(Buffer.from(text.replaceAll(/\s/g, ""), "hex"));
+import { caught, corruptInput, hex, toHex } from "./helpers.ts";
 
 // One chunk of class CThing whose only property is count: Uint32 = 7. 268 bytes, written by hand from the
 // Container layout section and checked with the research reader, which reproduced every CRC and name hash.
@@ -47,11 +44,8 @@ const thing = {
 };
 
 /** The offset of the `CorruptInput` that parsing `bytes` throws. */
-const offsetOf = (bytes: Uint8Array): number | undefined => {
-  const error = caught(() => parseResource(bytes, "bad.w2x"));
-  expect(error).toMatchObject({ _tag: "CorruptInput", file: "bad.w2x" });
-  return error instanceof CorruptInput ? error.offset : undefined;
-};
+const offsetOf = (bytes: Uint8Array): number =>
+  corruptInput(() => parseResource(bytes, "bad.w2x")).offset;
 
 test("the hand-built resource parses", () => {
   expect(handBuilt()).toHaveLength(268);
@@ -66,7 +60,7 @@ test("the writer reproduces the hand-built resource byte for byte", () => {
   const written = writeResource({
     chunks: [{ className: "CThing", properties: [prop("count", "Uint32", 7)] }],
   });
-  expect(Buffer.from(written).toString("hex")).toBe(Buffer.from(handBuilt()).toString("hex"));
+  expect(toHex(written)).toBe(toHex(handBuilt()));
 });
 
 const WORLD = "levels/fixture_land/fixture_land.w2w";
@@ -322,7 +316,6 @@ test("a type found to be a bit field is read as one in an array, and a third dup
     ],
   });
   const properties = parseResource(bytes, "flags.w2x").chunks[0]?.properties ?? {};
-  expect(properties["flagLists"]).toEqual([["FF_A", "FF_B"], ["FF_C"], []]);
   expect(Object.entries(properties)).toEqual([
     ["flags", ["FF_A"]],
     ["flagLists", [["FF_A", "FF_B"], ["FF_C"], []]],

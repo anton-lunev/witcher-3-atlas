@@ -1,6 +1,8 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inspect } from "node:util";
+import { CorruptInput } from "../../tools/extract/errors.ts";
 
 /** What `run` throws, or `undefined` when it returns. */
 export const caught = (run: () => unknown): unknown => {
@@ -11,6 +13,22 @@ export const caught = (run: () => unknown): unknown => {
   }
   return undefined;
 };
+
+/** The `CorruptInput` that `run` throws; anything else is a plain error naming what it got. */
+export const corruptInput = (run: () => unknown): CorruptInput => {
+  const error = caught(run);
+  if (error instanceof CorruptInput) {
+    return error;
+  }
+  throw new Error(`expected CorruptInput, got ${inspect(error)}`);
+};
+
+/** The bytes written in hex in `text`, which may hold whitespace anywhere. */
+export const hex = (text: string): Uint8Array =>
+  Uint8Array.from(Buffer.from(text.replaceAll(/\s/g, ""), "hex"));
+
+/** `bytes` in lower-case hex, for a readable comparison of two byte strings. */
+export const toHex = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
 
 /** The UTF-8 bytes of `value`. */
 export const text = (value: string): Uint8Array => new TextEncoder().encode(value);

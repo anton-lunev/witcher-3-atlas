@@ -107,13 +107,8 @@ function readTables(source: OpenFile): ReadonlyArray<TextureEntry> {
       supported: String(TEXTURE_CACHE_VERSION),
     });
   }
-  // The checksum is a full 64-bit value, beyond what `ByteReader.u64` accepts.
-  const checksum = new DataView(
-    footerBytes.buffer,
-    footerBytes.byteOffset,
-    footerBytes.byteLength,
-  ).getBigUint64(0, true);
-  footer.seek(8);
+  footer.seek(0);
+  const checksum = footer.bigUint64();
   const usedPages = footer.u32();
   const entryCount = footer.u32();
   const pathTableSize = footer.u32();
