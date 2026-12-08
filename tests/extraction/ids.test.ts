@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { Feature, RegionId } from "../../src/data/schema.ts";
 import { type RawFeature, assignFeatureIds, encodeTag } from "../../tools/extract/ids.ts";
+import { caught } from "./helpers.ts";
 
 const region = Schema.decodeSync(RegionId)("fixture-land");
 
@@ -115,4 +116,17 @@ test("every assigned ID decodes as a FeatureId and is unique", () => {
   expect(() =>
     Schema.decodeSync(Schema.Array(Feature))(Schema.encodeSync(Schema.Array(Feature))(features)),
   ).not.toThrow();
+});
+
+test("two tags that encode to the same text stop the build, naming the ID and both records", () => {
+  // `TextEncoder` writes every lone surrogate as U+FFFD, so both tags encode to `%EF%BF%BD`.
+  const error = caught(() =>
+    assignFeatureIds(region, [raw("Rift", "\uD800", BASE, 4, 1), raw("Rift", "\uDBFF", DLC, 7, 2)]),
+  );
+  if (!(error instanceof Error)) {
+    throw new Error(`expected an Error, got ${String(error)}`);
+  }
+  expect(error.message).toContain("fixture-land/Rift/%EF%BF%BD");
+  expect(error.message).toContain(`${BASE} record 4`);
+  expect(error.message).toContain(`${DLC} record 7`);
 });

@@ -55,6 +55,10 @@ const byKindThenTag: Order.Order<FeatureCollision> = Order.combine(
  * source tag exactly. The result is independent of the order of `records`:
  * `features` is sorted by ID and `collisions`, one per shared tag, by kind and
  * then source tag.
+ *
+ * Throws an `Error` naming the ID and both records' depot path and record index
+ * when two features get the same ID. Distinct tags can encode alike: a lone
+ * surrogate has no UTF-8 form, and `TextEncoder` writes every one as U+FFFD.
  */
 export function assignFeatureIds(
   region: RegionId,
@@ -88,5 +92,17 @@ export function assignFeatureIds(
       }
     }
   }
-  return { features: features.toSorted(byId), collisions: collisions.toSorted(byKindThenTag) };
+  const sorted = features.toSorted(byId);
+  for (const [index, feature] of sorted.entries()) {
+    const previous = sorted[index - 1];
+    if (previous?.id === feature.id) {
+      throw new Error(
+        `two features have the ID ${feature.id}: ${place(previous)} and ${place(feature)}`,
+      );
+    }
+  }
+  return { features: sorted, collisions: collisions.toSorted(byKindThenTag) };
 }
+
+const place = (feature: Feature): string =>
+  `${feature.source.depotPath} record ${feature.source.recordIndex}`;
