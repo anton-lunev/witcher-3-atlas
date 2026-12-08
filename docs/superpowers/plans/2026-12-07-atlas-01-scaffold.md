@@ -27,7 +27,7 @@ This plan was executed with npm; its commands were rewritten to pnpm on 2026-12-
 ## Review Focus
 
 1. A stored or fetched value with a wrong field type must fail decoding with the field named, not flow into the app. Pinned by the schema tests in Task 2.
-2. IDs from different spaces (region, feature, floor) and coordinates in different units (metres, pixels) must not be assignable to each other. Pinned by the `@ts-expect-error` tests in Task 2.
+2. IDs from different spaces (region, feature, floor) and coordinates in different units (metres, pixels) must not be assignable to each other. Pinned by the type tests in Task 2, which the committed file writes as `expectTypeOf<…>().not.toExtend<…>()` in place of the `@ts-expect-error` lines of Step 1.
 3. A deep link opened directly (`/about`, not via a click) must render the same page as navigation. Pinned by the Playwright test in Task 4.
 4. A translation key that exists in the catalog but is missing from the generated types, or a hard-coded string in JSX, must fail the checks. Pinned by `i18n:check` and `lint` in Task 3.
 5. The component the browser tests exercise must be the compiled one, since React Compiler is experimental. Pinned by the assertion in Task 3.
@@ -150,6 +150,8 @@ Run: `pnpm exec effect-tsgo setup --project tsconfig.json --non-interactive --ac
 Expected: `tsconfig.json` gains a `plugins` entry for the Effect language service. Keep every option above unchanged.
 
 - [ ] **Step 4: Create `.oxlintrc.json`**
+
+The committed `.oxlintrc.json` is the current form and differs from this first listing: `options` with `typeAware`, `denyWarnings` and `reportUnusedDisableDirectives`; `jsPlugins` loading `tools/lint/atlas-plugin.ts` and its rule `atlas/no-literal-user-text`, with `react/jsx-no-literals` at `ignoreProps: true`; the `import/extensions` rule with `checkTypeImports`; and `ignorePatterns` of `src/components/ui`, `src/i18n/*.d.ts` and `.claude/skills/`.
 
 ```json
 {
@@ -278,18 +280,18 @@ git commit -m "chore: scaffold the toolchain and add content hashing"
 **Interfaces:**
 - Produces, from `src/data/schema.ts`, each as an Effect schema with a type of the same name:
   - Brands on strings: `RegionId`, `FeatureId`, `FloorId`, `StringId`, `QuestId`, `ObjectiveId`, `LocaleTag`. A `StringId` holds the game's decimal text ID, such as `"1079710"`.
-  - Brands on finite numbers: `WorldMetres`, `LayerPixels`, `TileCoord`.
+  - Brands on finite numbers: `WorldMetres`, `LayerPixels`. Brand on integers: `TileCoord`, of either sign, since a level without tiles has the empty box from 0 to −1 (Plan 03).
   - `Expansion`: literals `base`, `hearts-of-stone`, `blood-and-wine`.
   - `LayerKind`: literals `regional`, `outdoor`.
-  - `SourceRef`: `bundle: string`, `depotPath: string`, `recordIndex: number`, `contentHash: string`.
+  - `SourceRef`: `bundle: string`, `depotPath: string`, `recordIndex: number` (a non-negative integer), `contentHash: string`.
   - `WorldPoint`: `x: WorldMetres`, `y: WorldMetres`. `WorldPosition`: `x`, `y`, `z`, all `WorldMetres`.
   - `Feature`: `id: FeatureId`, `sourceTag: string`, `kind: string`, `pinType: string`, `position: WorldPosition`, optional `teleportPosition: WorldPosition`, optional `nameStringId: StringId`, `expansion: Expansion`, `source: SourceRef`.
   - `FeaturesFile`: `region: RegionId`, `features: ReadonlyArray<Feature>`.
-  - `TileLevel`: `z: number`, `minX`, `maxX`, `minY`, `maxY` as `TileCoord`, `absent: ReadonlyArray<{ x: TileCoord; y: TileCoord }>`.
-  - `TileLayer`: tagged union. `Available`: `kind: LayerKind`, `urlTemplate: string`, `tileSize: number`, `origin: WorldPoint`, `resolutions: ReadonlyArray<number>`, `levels: ReadonlyArray<TileLevel>`. `Unavailable`: `kind: LayerKind`, `reason` literal `not-in-build` or `not-extracted`.
+  - `TileLevel`: `z: number` (a non-negative integer, the index in `resolutions`), `minX`, `maxX`, `minY`, `maxY` as `TileCoord`, `absent: ReadonlyArray<{ x: TileCoord; y: TileCoord }>`.
+  - `TileLayer`: tagged union. `Available`: `kind: LayerKind`, `urlTemplate: string`, `tileSize: number` (a positive integer), `origin: WorldPoint`, `resolutions: ReadonlyArray<number>` (each positive and finite), `levels: ReadonlyArray<TileLevel>`. `Unavailable`: `kind: LayerKind`, `reason` literal `not-in-build` or `not-extracted`.
   - `ControlPoint`: `name: string`, optional `featureId: FeatureId`, `world: WorldPoint`, `layer: LayerKind`, `pixel: { x: LayerPixels; y: LayerPixels }`, `heldOut: boolean`.
   - `RegionManifest`: `id: RegionId`, `gameWorld: string`, `bounds: { minX; minY; maxX; maxY }` in `WorldMetres`, `layers: ReadonlyArray<TileLayer>`, `controlPoints: ReadonlyArray<ControlPoint>`, `files: { features: string; interiors?: string; quests?: string }`.
-  - `StringsFile`: `locale: LocaleTag`, `strings`: record from string to string.
+  - `StringsFile`: `locale: LocaleTag`, `strings`: record from `StringId` to string. A key that is not a `StringId` fails decoding.
   - `CoverageSource`: `family: string`, optional `region: RegionId`, `found: number`, `emitted: number`, optional `expected: number`, `skipped: ReadonlyArray<{ reason: string; count: number }>`.
   - `CoverageReport`: `gameBuild: string`, `sources: ReadonlyArray<CoverageSource>`, `collisions: ReadonlyArray<{ region: RegionId; kind: string; sourceTag: string; ids: ReadonlyArray<FeatureId> }>` (one entry per group of records that share a region, kind and tag), `unresolved: ReadonlyArray<{ kind: string; reference: string; reason: string }>`, `encodings: ReadonlyArray<{ region: RegionId; layer: LayerKind; setting: string; bytes: number }>`.
   - `AtlasEntry`: `schemaVersion` literal `1`, `gameBuild: string`, `regions: ReadonlyArray<{ id: RegionId; manifest: string; nameStringIds: ReadonlyArray<StringId> }>` (a region can carry two of the game's area names, such as Novigrad and Velen), `locales: ReadonlyArray<{ tag: LocaleTag; table: string; strings: string }>`, `coverage: string`.

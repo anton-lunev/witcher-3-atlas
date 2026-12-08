@@ -265,10 +265,14 @@ The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React
 
 ## oxlint and oxfmt
 
-- `react/jsx-no-literals` is built into oxlint and flagged hard-coded JSX text and attribute strings in a test component.
+- `react/jsx-no-literals` is built into oxlint. It runs with `noStrings` and `ignoreProps`, so it reports text written directly as a JSX child, either as plain text or as a lone string or template literal in braces, and no attribute. Probed on oxlint 1.97.0: it misses a literal inside an expression (`{open ? "Yes" : t("no")}`, `{count + " items"}`) and a literal in parentheses (`{("Yes")}`). The project's own rule covers those (see the `jsPlugins` item below).
 - `oxlint --type-aware` with `oxlint-tsgolint` worked on TypeScript 7.
 - oxlint has the React Compiler's checks built in, driven by the same Rust compiler. Enable `react/rules-of-hooks`, `react/exhaustive-deps`, `react/purity`, `react/refs`, `react/immutability`, `react/set-state-in-render`, `react/set-state-in-effect`, `react/static-components`, `react/preserve-manual-memoization`, `react/memo-dependencies`, `react/no-deriving-state-in-effects` and `react/incompatible-library` as errors. They caught nine of ten planted mistakes. The miss was `pins.push(...)` on a prop array, which neither compiler detects either. These rules are reported to be slow on very large components (oxc issue #30737, open).
-- oxlint can load ESLint plugins through `jsPlugins`, but the feature is alpha and installing such a plugin pulls in the `eslint` package. Do not use it.
+- ESLint plugins are not used: oxlint can load them through `jsPlugins`, but installing one pulls in the `eslint` package. The project's own plugin, `tools/lint/atlas-plugin.ts`, is loaded through `jsPlugins` and needs no other package. Its rule `atlas/no-literal-user-text` covers what `react/jsx-no-literals` leaves:
+  - children: literal text inside an expression in braces, through `?:`, `&&`, `||`, `??`, `+`, template literals, `as`, `satisfies` and `!`, and a literal in parentheses. A literal alone in the braces is left to `react/jsx-no-literals`, so it is reported once;
+  - attributes: the ones that are shown or announced (`aria-label`, `aria-description`, `aria-placeholder`, `aria-roledescription`, `aria-valuetext`, `alt`, `title`, `placeholder`, `label`, and `value` on an `input` whose `type` is `submit`, `button` or `reset`), bare or in braces. `alt=""` marks a decorative image and passes.
+- JS plugins are alpha in oxlint, so on every oxlint upgrade the rule's tests (`tests/tools/atlas-plugin.test.ts`) are rerun and `pnpm run lint` is checked to still report a planted literal through the plugin.
+- `import/extensions` runs with `always`, `ignorePackages` and `checkTypeImports`, so a relative `import type` needs its extension too; without `checkTypeImports`, oxlint 1.97.0 skips `import type` declarations (probed in a scratch file).
 - oxfmt formats JSON catalogs. It cannot sort JSON keys. It is still pre-1.0.
 
 ## Tailwind CSS and shadcn
@@ -322,7 +326,7 @@ Cloudflare Workers Static Assets, deployed with Wrangler as an assets-only Worke
 pnpm 12.26.0, the owner's choice on 2026-12-08. It replaced npm 10.8.1, which installed everything up to then. Read from pnpm's 12.x documentation on pnpm.io on 2026-12-08.
 
 - Version: 12.26.0 was the `latest` tag on 2026-12-08, published 2026-12-02. `next-12` (12.28.0) is not used. The package accepts Node 18 or newer. Everything below was run on Node 26.14.0.
-- Installing pnpm: Node 26 ships no Corepack, and pnpm's CI page says not to use it. pnpm 12 is a native executable. Its installation page recommends installing it through npm on Windows, because Windows Defender can block the standalone script. This machine used `npm install -g pnpm@12.26.0`; this is the only npm command left in the project. On Linux and macOS the standalone script takes the version: `curl -fsSL https://get.pnpm.io/install.sh | env PNPM_VERSION=12.26.0 sh -`. CI uses `pnpm/action-setup@v6` (v6.1.1, 2026-11-03).
+- Installing pnpm: Node 26 ships no Corepack, and pnpm's CI page says not to use it. pnpm 12 is a native executable. Its installation page recommends installing it through npm on Windows, because Windows Defender can block the standalone script. This machine used `npm install -g pnpm@12.26.0`; this is the only npm command left in the project. On Linux and macOS the standalone script takes the version: `curl -fsSL https://get.pnpm.io/install.sh | env PNPM_VERSION=12.26.0 sh -`. CI uses `pnpm/action-setup` v6.1.1 (2026-11-03).
 - The version is pinned in `package.json` as `devEngines.packageManager`, with `"onFail": "error"`. pnpm's documentation calls the `packageManager` field the legacy form, and its default reaction to a different pnpm is to download the pinned one. With `onFail: "error"`, a different pnpm stops with `ERR_PNPM_BAD_PM_VERSION` and names both versions; checked by pinning 12.25.0 under 12.26.0. pnpm records the pin in a first document of `pnpm-lock.yaml`, under `packageManagerDependencies`.
 - Settings live in `pnpm-workspace.yaml`. pnpm 12 reads only authentication, registry, TLS and proxy settings from `.npmrc`, and nothing from a `pnpm` field in `package.json`, so the old `.npmrc` was removed. The settings:
   - `saveExact: true`, which replaces npm's `save-exact`. Checked: `pnpm add -D ms@2.1.3` and a bare `pnpm add sisteransi` both saved exact versions. A range in the request is kept, so `pnpm add kleur@4` saved `^4.1.5`: always name the exact version;
@@ -340,9 +344,11 @@ pnpm 12.26.0, the owner's choice on 2026-12-08. It replaced npm 10.8.1, which in
 - `pnpm <script>` runs a script only when no built-in command has that name, so scripts and CI use `pnpm run <script>`. `pnpm test` is the built-in alias of `pnpm run test`.
 - Before `pnpm run` and `pnpm exec`, pnpm checks that `node_modules` matches the lockfile and installs if it does not (`verifyDepsBeforeRun` defaults to `install`).
 - CI: pnpm turns on `--frozen-lockfile` by itself when it detects CI. The workflow passes the flag anyway, so the install cannot resolve new versions if that detection or default changes. pnpm's own CI page now suggests `pnpm/setup`, which installs pnpm and Node in one step. It was not used, so that the existing `actions/setup-node` step, which reads `engines.node`, stays.
+- CI actions are pinned by full commit SHA, with the release in a trailing comment (`uses: actions/checkout@<sha> # v7.0.1`), so a moved tag cannot change what runs. To update one, take the release's tag from `git ls-remote --tags https://github.com/<owner>/<repo>`, use the commit it names (for an annotated tag, the peeled `^{}` line), and change the SHA and the comment together.
+- The workflow runs on pushes to `main`, on pull requests, and by hand (`workflow_dispatch`, the Run workflow button on the Actions page).
 - `oxfmt` 0.82.0 skips `pnpm-lock.yaml` by itself, as it skipped `package-lock.json`, so `.oxfmtrc.json` is unchanged.
 - Checked on Windows after deleting `node_modules`: `pnpm install --frozen-lockfile`, `pnpm check` (64 tests), `pnpm test:e2e` (3 tests), `pnpm build` and then `ATLAS_PREBUILT=1 pnpm test:e2e`, and `pnpm i18n:types`, which left the generated files unchanged.
-- Not verified: the CI workflow, which has never run, the install on Linux and macOS, and the `fsevents` denial on macOS.
+- Not verified: the CI workflow, which has never run (the owner starts its first run by hand), the install on Linux and macOS, and the `fsevents` denial on macOS.
 
 ## Agent skills
 
