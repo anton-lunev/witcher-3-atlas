@@ -21,6 +21,8 @@ export interface StoredFields {
   /** A `Vector` whose components are finite. */
   readonly vector: (field: string) => Vector3 | undefined;
   readonly struct: (field: string) => StoredFields | undefined;
+  /** The depot path of a `soft:` or handle reference to an import; a null reference counts as not stored. */
+  readonly importPath: (field: string) => string | undefined;
   /** An array of structs; one that is not stored is empty. */
   readonly records: (field: string) => ReadonlyArray<StoredFields>;
   /** What `read` returns for `field`, which must be stored. */
@@ -90,6 +92,17 @@ export function storedFields(file: string, where: string, value: unknown): Store
       const stored = value[field];
       return stored === undefined ? undefined : storedFields(file, `${where}, ${field}`, stored);
     },
+    importPath: (field) => {
+      const stored = value[field];
+      if (stored === undefined || stored === null) {
+        return undefined;
+      }
+      const path = isRecord(stored) ? stored["import"] : undefined;
+      if (!Predicate.isString(path)) {
+        throw corrupt(`${where}: ${field} is not a reference to an import`);
+      }
+      return path;
+    },
     records: (field) => {
       const stored = value[field];
       if (stored === undefined) {
@@ -111,6 +124,11 @@ export function storedFields(file: string, where: string, value: unknown): Store
     },
   };
   return fields;
+}
+
+/** The chunks of `resource` whose class is `className`, in chunk order. */
+export function chunksOf(resource: Resource, className: string): ReadonlyArray<Cr2wChunk> {
+  return resource.chunks.filter((chunk) => chunk.className === className);
 }
 
 /** Chunk 0 of `resource` when its class is `className`; otherwise corrupt input naming the class found. */
