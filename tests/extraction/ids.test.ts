@@ -1,0 +1,118 @@
+import { Schema } from "effect";
+import { expect, test } from "vitest";
+import { Feature, RegionId } from "../../src/data/schema.ts";
+import { type RawFeature, assignFeatureIds, encodeTag } from "../../tools/extract/ids.ts";
+
+const region = Schema.decodeSync(RegionId)("fixture-land");
+
+const raw = (
+  pinType: string,
+  sourceTag: string,
+  depotPath: string,
+  recordIndex: number,
+  x: number,
+  y = 0,
+  z = 0,
+): RawFeature => {
+  const { id: _id, ...rest } = Schema.decodeSync(Feature)({
+    id: "placeholder",
+    sourceTag,
+    kind: "pin",
+    pinType,
+    position: { x, y, z },
+    expansion: depotPath.startsWith("dlc/") ? "hearts-of-stone" : "base",
+    source: { bundle: "fixture.bundle", depotPath, recordIndex, contentHash: "0000000000000000" },
+  });
+  return rest;
+};
+const BASE = "game/hub_pins/fixture_land.w2em";
+const DLC = "dlc/ep1/data/game/hub_pins/fixture_land.w2em";
+
+test("encodeTag keeps the safe characters and escapes the rest as UTF-8", () => {
+  expect(encodeTag("nml_mp_sb11-a")).toBe("nml_mp_sb11-a");
+  expect(encodeTag("Repair Table")).toBe("Repair%20Table");
+  expect(encodeTag(" harbor_district_noticeboard")).toBe("%20harbor_district_noticeboard");
+  expect(encodeTag("a/b~c.d%")).toBe("a%2Fb%7Ec%2Ed%25");
+  expect(encodeTag("żółw")).toBe("%C5%BC%C3%B3%C5%82w");
+  expect(encodeTag("\u{1F43A}")).toBe("%F0%9F%90%BA");
+});
+
+test("a record alone in its group gets a plain ID and keeps its tag exact", () => {
+  const { features, collisions } = assignFeatureIds(region, [
+    raw("RoadSign", "Vyzima castle entrance", BASE, 0, 1),
+  ]);
+  expect(features.map((feature) => feature.id)).toEqual([
+    "fixture-land/RoadSign/Vyzima%20castle%20entrance",
+  ]);
+  expect(features[0]?.sourceTag).toBe("Vyzima castle entrance");
+  expect(collisions).toEqual([]);
+});
+
+test("the same tag under two pin types is not a collision", () => {
+  const { features, collisions } = assignFeatureIds(region, [
+    raw("RoadSign", "bald_mountain", BASE, 0, 961.5),
+    raw("Harbor", "bald_mountain", BASE, 1, 946.8),
+  ]);
+  expect(features.map((feature) => feature.id)).toEqual([
+    "fixture-land/Harbor/bald_mountain",
+    "fixture-land/RoadSign/bald_mountain",
+  ]);
+  expect(collisions).toEqual([]);
+});
+
+test("a shared tag is numbered by depot path, then position, then record", () => {
+  const { features, collisions } = assignFeatureIds(region, [
+    raw("Whetstone", "Whetstone", BASE, 7, 598.7, 1704.6),
+    raw("Whetstone", "Whetstone", BASE, 3, 1455.2, -1208.4),
+    raw("Whetstone", "Whetstone", DLC, 9, 2048.3, 1168.9),
+    raw("Whetstone", "Whetstone", BASE, 8, 598.7, 1704.6),
+    raw("Whetstone", "whetstone", BASE, 1, 0),
+  ]);
+  const byId = new Map<string, Feature>(features.map((feature) => [feature.id, feature]));
+  expect([...byId.keys()]).toEqual([
+    "fixture-land/Whetstone/Whetstone~1",
+    "fixture-land/Whetstone/Whetstone~2",
+    "fixture-land/Whetstone/Whetstone~3",
+    "fixture-land/Whetstone/Whetstone~4",
+    "fixture-land/Whetstone/whetstone",
+  ]);
+  expect(byId.get("fixture-land/Whetstone/Whetstone~1")?.source.depotPath).toBe(DLC);
+  expect(byId.get("fixture-land/Whetstone/Whetstone~2")?.source.recordIndex).toBe(7);
+  expect(byId.get("fixture-land/Whetstone/Whetstone~3")?.source.recordIndex).toBe(8);
+  expect(byId.get("fixture-land/Whetstone/Whetstone~4")?.position.x).toBe(1455.2);
+  expect(collisions).toEqual([
+    {
+      region: "fixture-land",
+      kind: "Whetstone",
+      sourceTag: "Whetstone",
+      ids: [
+        "fixture-land/Whetstone/Whetstone~1",
+        "fixture-land/Whetstone/Whetstone~2",
+        "fixture-land/Whetstone/Whetstone~3",
+        "fixture-land/Whetstone/Whetstone~4",
+      ],
+    },
+  ]);
+});
+
+test("the result does not depend on the order of the input", () => {
+  const records = [
+    raw("Whetstone", "Whetstone", BASE, 1, 5),
+    raw("Whetstone", "Whetstone", BASE, 2, 3),
+    raw("Bed", "b", BASE, 3, 1),
+  ];
+  const forward = assignFeatureIds(region, records);
+  const backward = assignFeatureIds(region, records.toReversed());
+  expect(backward).toEqual(forward);
+});
+
+test("every assigned ID decodes as a FeatureId and is unique", () => {
+  const records = Array.from({ length: 50 }, (_, index) =>
+    raw("Rift", index % 2 === 0 ? "twin" : `solo ${index}`, BASE, index, index),
+  );
+  const { features } = assignFeatureIds(region, records);
+  expect(new Set(features.map((feature) => feature.id)).size).toBe(50);
+  expect(() =>
+    Schema.decodeSync(Schema.Array(Feature))(Schema.encodeSync(Schema.Array(Feature))(features)),
+  ).not.toThrow();
+});
