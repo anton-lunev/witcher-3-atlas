@@ -2,14 +2,11 @@
 saveExact: true
 engineStrict: true
 strictPeerDependencies: true
+minimumReleaseAge: 1440
 permissions:
-  # Its postinstall only checks that the platform's native binary loads. The binary comes from an
-  # optional dependency.
   "@swc/core":
     build: false
-  # macOS only. Its install script recompiles the fsevents.node that the package already ships.
   fsevents:
     build: false
-  # The agent skills shipped in the package are not linked into the repository.
   "@tanstack/react-router":
     skills: false
