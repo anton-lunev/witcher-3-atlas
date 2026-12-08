@@ -4,15 +4,17 @@
 
 **Goal:** A buildable, tested, linted app shell with the manifest schemas, so every later plan adds features to a project whose checks already run in CI.
 
-**Architecture:** One npm package holds the app (`src/`), the offline tools (`tools/`) and the tests. Vite builds the app with React Compiler. Vitest runs logic tests in Node and component tests in headless Chromium; Playwright Test opens the built app. The Effect schemas in `src/data/schema.ts` are the contract between the tools and the app.
+**Architecture:** One package holds the app (`src/`), the offline tools (`tools/`) and the tests. Vite builds the app with React Compiler. Vitest runs logic tests in Node and component tests in headless Chromium; Playwright Test opens the built app. The Effect schemas in `src/data/schema.ts` are the contract between the tools and the app.
 
-**Tech Stack:** React 19.3.1, TypeScript 7.0.2, Vite 8.4.1, TanStack Router 1.171.0, Effect 4.2.1, i18next 27.2.11, Vitest 5.1.2, Playwright 1.65.2, oxlint 1.97.0, oxfmt 0.82.0, npm, Node 26.
+**Tech Stack:** React 19.3.1, TypeScript 7.0.2, Vite 8.4.1, TanStack Router 1.171.0, Effect 4.2.1, i18next 27.2.11, Vitest 5.1.2, Playwright 1.65.2, oxlint 1.97.0, oxfmt 0.82.0, pnpm 12.26.0, Node 26.
 
 **Spec:** [Atlas roadmap](2026-12-07-atlas.md), Task 1 (scaffold half), with its Global constraints, Data contract and Decisions sections. Versions and evidence are in [stack decisions](../../stack.md). The notice text is in [distribution review](../../distribution.md).
 
+This plan was executed with npm; its commands were rewritten to pnpm on 2026-12-08, after the switch to pnpm (Task 6 of its execution, recorded in [stack decisions](../../stack.md), under Package manager).
+
 ## Global Constraints
 
-- Node 26. npm with `save-exact=true`. Every dependency pinned to the exact version listed in Task 1.
+- Node 26. pnpm 12.26.0 with `saveExact: true` in `pnpm-workspace.yaml`. Every dependency pinned to the exact version listed in Task 1.
 - TypeScript options: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, `allowImportingTsExtensions`, `noEmit`.
 - Every relative import is written with its `.ts` or `.tsx` extension. Node runs the files in `tools/` directly and needs it.
 - oxlint and oxfmt only. No ESLint, no Prettier.
@@ -37,7 +39,7 @@
 The first TypeScript file proves that type checking, linting, formatting, unit tests and running a tool directly with Node all work.
 
 **Files:**
-- Create: `package.json`, `package-lock.json`, `.npmrc`, `.gitignore`, `tsconfig.json`, `.oxlintrc.json`, `vitest.config.ts`, `CLAUDE.md`
+- Create: `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.gitignore`, `tsconfig.json`, `.oxlintrc.json`, `vitest.config.ts`, `AGENTS.md`
 - Create: `tools/hash.ts`
 - Test: `tests/tools/hash.test.ts`
 
@@ -48,16 +50,27 @@ The first TypeScript file proves that type checking, linting, formatting, unit t
   - `writeHashed(dir: string, name: string, extension: string, bytes: Uint8Array): string`: writes `<dir>/<name>.<hash>.<extension>`, creating `dir`, and returns the file name without the directory.
 - Produces the scripts `typecheck`, `lint`, `format:check` and `test`.
 
-- [ ] **Step 1: Create `package.json`, `.npmrc` and install**
+- [ ] **Step 1: Create `package.json`, `pnpm-workspace.yaml` and install**
 
-`.npmrc`:
+`pnpm-workspace.yaml`:
 
-```ini
-save-exact=true
-engine-strict=true
+```yaml
+# pnpm settings for this project. The reason for each one is in docs/stack.md, under Package manager.
+saveExact: true
+engineStrict: true
+strictPeerDependencies: true
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+permissions:
+  "@swc/core":
+    build: false
+  fsevents:
+    build: false
+  "@tanstack/react-router":
+    skills: false
 ```
 
-`package.json` fields: `"name": "witcher-3-atlas"`, `"private": true`, `"type": "module"`, `"engines": { "node": ">=26" }`.
+`package.json` fields: `"name": "witcher-3-atlas"`, `"private": true`, `"type": "module"`, `"engines": { "node": "^26" }`, `"devEngines": { "packageManager": { "name": "pnpm", "version": "12.26.0", "onFail": "error" } }`.
 
 Dependencies, exact:
 
@@ -92,8 +105,8 @@ Dev dependencies, exact:
 | `@types/react-dom` | 19.3.0 |
 | `@types/node` | 26.6.11 |
 
-Run: `npm install`
-Expected: exits 0 with no `ERESOLVE` error. `oxc-transform-react` must stay at 0.156.0; the plugin's peer range rejects newer versions.
+Run: `pnpm install`
+Expected: exits 0 with no `ERR_PNPM_PEER_DEP_ISSUES` error. `oxc-transform-react` must stay at 0.156.0; the plugin's peer range rejects newer versions.
 
 - [ ] **Step 2: Create `.gitignore`**
 
@@ -133,7 +146,7 @@ playwright-report/
 }
 ```
 
-Run: `npx effect-tsgo setup --project tsconfig.json --non-interactive --accept-defaults --apply --typescript`
+Run: `pnpm exec effect-tsgo setup --project tsconfig.json --non-interactive --accept-defaults --apply --typescript`
 Expected: `tsconfig.json` gains a `plugins` entry for the Effect language service. Keep every option above unchanged.
 
 - [ ] **Step 4: Create `.oxlintrc.json`**
@@ -189,10 +202,11 @@ export default defineConfig({
 ```json
 {
   "typecheck": "effect-tsgo tsc -p tsconfig.json",
-  "lint": "oxlint --type-aware",
+  "lint": "oxlint",
   "format": "oxfmt",
   "format:check": "oxfmt --check",
-  "test": "vitest run"
+  "test": "vitest run",
+  "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm test"
 }
 ```
 
@@ -230,7 +244,7 @@ test("writeHashed puts the hash in the file name and creates the directory", () 
 
 - [ ] **Step 8: Run the test to verify it fails**
 
-Run: `npm test`
+Run: `pnpm test`
 Expected: FAIL, cannot find `../../tools/hash.ts`.
 
 - [ ] **Step 9: Implement the three functions in `tools/hash.ts`**
@@ -239,17 +253,17 @@ Use `createHash("sha256")` from `node:crypto` and the synchronous `node:fs` call
 
 - [ ] **Step 10: Run every check**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
-Expected: 3 tests pass; the other three commands exit 0. If `format:check` lists files, run `npm run format` and rerun.
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
+Expected: 3 tests pass; the other three commands exit 0. If `format:check` lists files, run `pnpm run format` and rerun.
 
-- [ ] **Step 11: Create `CLAUDE.md`**
+- [ ] **Step 11: Create `AGENTS.md`**
 
 Add the pointer to `node_modules/effect/AGENTS.md` as the `effect-ts` skill in `.claude/skills/effect-ts/SKILL.md` describes, and one line each for: the four check scripts, the import-extension rule, and "read `docs/superpowers/plans/2026-12-07-atlas.md` before changing a schema".
 
 - [ ] **Step 12: Commit**
 
 ```bash
-git add package.json package-lock.json .npmrc .gitignore tsconfig.json .oxlintrc.json vitest.config.ts CLAUDE.md tools/hash.ts tests/tools/hash.test.ts
+git add package.json pnpm-lock.yaml pnpm-workspace.yaml .gitignore tsconfig.json .oxlintrc.json vitest.config.ts AGENTS.md tools/hash.ts tests/tools/hash.test.ts
 git commit -m "chore: scaffold the toolchain and add content hashing"
 ```
 
@@ -365,7 +379,7 @@ test("brands do not mix", () => {
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npm test -- tests/data/schema.test.ts`
+Run: `pnpm test tests/data/schema.test.ts`
 Expected: FAIL, cannot find `../../src/data/schema.ts`.
 
 - [ ] **Step 3: Write `src/data/schema.ts` from the Interfaces block**
@@ -374,7 +388,7 @@ Export each schema as a `const` and its type with `export type X = typeof X.Type
 
 - [ ] **Step 4: Run the checks**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: 9 tests pass in total; the other commands exit 0. `typecheck` passing is what proves the three `@ts-expect-error` lines: an unused one is a compile error.
 
 - [ ] **Step 5: Commit**
@@ -440,7 +454,7 @@ Add a second entry to `projects`. A project does not inherit the root Vite confi
 
 with `import react from "@vitejs/plugin-react"` and `import { playwright } from "@vitest/browser-playwright"`.
 
-Run: `npx playwright install chromium`
+Run: `pnpm exec playwright install chromium`
 Expected: the browser is present; a second run reports nothing to download.
 
 - [ ] **Step 3: Create `i18next.config.ts` and the English catalog**
@@ -477,7 +491,7 @@ Add the scripts:
 }
 ```
 
-Run: `npm run i18n:types`
+Run: `pnpm run i18n:types`
 Expected: `src/i18n/i18next.d.ts` and `src/i18n/resources.d.ts` exist, and `resources.d.ts` lists the eight keys.
 
 - [ ] **Step 4: Write the failing test `tests/app/shell.browser.test.tsx`**
@@ -534,7 +548,7 @@ test("the component under test was compiled by React Compiler", () => {
 
 - [ ] **Step 5: Run the test to verify it fails**
 
-Run: `npm test -- --project browser`
+Run: `pnpm test --project browser`
 Expected: FAIL, cannot find `../../src/App.tsx`.
 
 - [ ] **Step 6: Write the app shell**
@@ -548,22 +562,22 @@ Expected: FAIL, cannot find `../../src/App.tsx`.
 - `src/main.tsx`: `createRoot(document.getElementById("root")!).render(<StrictMode><App router={createAppRouter()} /></StrictMode>)`.
 - `index.html`: `<html lang="en">`, a `<div id="root">`, and `<script type="module" src="/src/main.tsx">`. The `<title>` is the one string outside the catalog: `The Witcher 3 Atlas`.
 
-Add the not-found message as catalog key `notFound.message`, then run `npm run i18n:types`.
+Add the not-found message as catalog key `notFound.message`, then run `pnpm run i18n:types`.
 
 - [ ] **Step 7: Run the checks**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check && npm run i18n:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check`
 Expected: 5 browser tests and 9 unit tests pass; every other command exits 0.
 
 - [ ] **Step 8: Verify the guards bite**
 
 Temporarily add `<p>Hello</p>` to `src/routes/Home.tsx`.
-Run: `npm run lint`
+Run: `pnpm run lint`
 Expected: FAIL with `react/jsx-no-literals` on that line. Remove the line.
 
 Temporarily add `"unused": { "key": "x" }` to `ui.json`.
-Run: `npm run i18n:check`
-Expected: FAIL: the types are stale, and after `npm run i18n:types` the unused key is reported. Remove the key and run `npm run i18n:types` again.
+Run: `pnpm run i18n:check`
+Expected: FAIL: the types are stale, and after `pnpm run i18n:types` the unused key is reported. Remove the key and run `pnpm run i18n:types` again.
 
 - [ ] **Step 9: Commit**
 
@@ -597,19 +611,32 @@ git commit -m "feat: add the translated app shell with browser tests"
 - [ ] **Step 2: Create `playwright.config.ts`**
 
 ```ts
-import { defineConfig, devices } from "@playwright/test"
+import { defineConfig, devices } from "@playwright/test";
 
-const external = process.env["ATLAS_BASE_URL"]
+/** When set, the tests run against this origin (no path) and no local server is started. */
+const external = process.env["ATLAS_BASE_URL"];
+/** The origin of `pnpm run preview`. */
+const local = "http://localhost:4173";
+/**
+ * Set by a caller that has just built `dist/`, as the CI workflow does. Otherwise the server
+ * command builds first, so a run never tests a stale build.
+ */
+const prebuilt = process.env["ATLAS_PREBUILT"] !== undefined;
 
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: process.env["CI"] !== undefined,
-  use: { baseURL: external ?? "http://localhost:4173" },
+  use: { baseURL: external ?? local, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  ...(external === undefined
-    ? { webServer: { command: "npm run preview", url: "http://localhost:4173", reuseExistingServer: false } }
-    : {}),
-})
+  webServer:
+    external === undefined
+      ? {
+          command: prebuilt ? "pnpm run preview" : "pnpm run build && pnpm run preview",
+          url: local,
+          reuseExistingServer: false,
+        }
+      : [],
+});
 ```
 
 - [ ] **Step 3: Write `e2e/smoke.spec.ts`**
@@ -647,7 +674,7 @@ test("no console errors on load", async ({ page }) => {
 
 - [ ] **Step 4: Run it**
 
-Run: `npm run build && npm run test:e2e`
+Run: `pnpm run build && pnpm run test:e2e`
 Expected: the build writes `dist/`; 3 tests pass.
 
 - [ ] **Step 5: Commit**
@@ -665,7 +692,7 @@ git commit -m "test: open the built app with Playwright Test"
 - Create: `.github/workflows/ci.yml`
 
 **Interfaces:**
-- Produces: one job, `check`, that later plans extend with `npm run data:fixtures` before the build step.
+- Produces: one job, `check`, that later plans extend with `pnpm run data:fixtures` before the build step.
 
 - [ ] **Step 1: Create the workflow**
 
@@ -675,30 +702,52 @@ on:
   push:
     branches: [main]
   pull_request:
+# A newer push to a pull request cancels the older run. A run on main gets a group of its own,
+# because runs that share a group replace each other while they wait.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      # Installs the pnpm version named in devEngines.packageManager in package.json. It comes
+      # before setup-node, whose pnpm cache runs `pnpm store path`.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
-          node-version: 26
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm run i18n:check
-      - run: npm test
-      - run: npm run build
-      - run: npm run test:e2e
+          node-version-file: package.json
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # From here to the tests: the `check` script of package.json, one step each so a failure
+      # names its step. A check added there is added here.
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: pnpm run format:check
+      - run: pnpm run i18n:check
+      # Every test runs headless, so the headed Chromium build is not downloaded.
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm test
+      - run: pnpm run build
+      - run: pnpm run test:e2e
+        env:
+          # The step above built dist/, so the test server only previews it.
+          ATLAS_PREBUILT: "1"
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: test-results/
+          if-no-files-found: ignore
 ```
 
 - [ ] **Step 2: Run the same sequence locally**
 
-Run: `npm ci && npm run typecheck && npm run lint && npm run format:check && npm run i18n:check && npm test && npm run build && npm run test:e2e`
+Run: `pnpm install --frozen-lockfile && pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check && pnpm test && pnpm run build && ATLAS_PREBUILT=1 pnpm run test:e2e`
 Expected: every command exits 0.
 
 - [ ] **Step 3: Commit and watch the first run**

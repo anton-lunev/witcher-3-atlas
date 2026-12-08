@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** `npm run extract -- --game-root <path>` reads an installed game and writes `public/atlas.json` with hashed feature, string and coverage files, and `npm run data:fixtures` produces the same layout in CI from a synthetic game root.
+**Goal:** `pnpm run extract --game-root <path>` reads an installed game and writes `public/atlas.json` with hashed feature, string and coverage files, and `pnpm run data:fixtures` produces the same layout in CI from a synthetic game root.
 
 **Architecture:** Each game format has one reader in `tools/extract/`, a plain synchronous function that returns values or throws a typed error, and one writer in `tools/fixtures/` that produces the same format from values written in the repository. `tools/extract/run.ts` is the pipeline: `runExtract` is an asynchronous function that discovers the regions from the game data, calls one stage per concern for each region and awaits each one, so a stage may be synchronous or return a promise. `tools/extract/cli.ts` wraps it in an `effect/cli` command with `Effect.tryPromise`. Every output file is encoded with the schemas from Plan 01, so the app decodes exactly what the extractor wrote.
 
@@ -17,7 +17,7 @@
 - A reader is a synchronous function. It throws `CorruptInput`, `UnsupportedVersion` or `MissingResource` and nothing else. The `file` field of an error is the path that was passed to the reader.
 - `runExtract` is the only asynchronous function in this plan (Plan 03 adds an asynchronous tile stage that it awaits). It rejects with one of those three errors, or with `UnsafeOutput` or `UnknownRegion` from Task 9.
 - Helpers used by more than one test file (`caught`, `text`, `save`, `filesOf`, `readJson`) live in `tests/extraction/helpers.ts`, which the first task that needs one creates and later tasks extend. A test file imports them; it never defines its own copy, even where a step's code block shows the helper inline. When a real-game step says "inside the `describe` block", also add the imports the new code uses.
-- `npm run check` must pass before every commit: the type check fails on Effect suggestions, and lint fails on warnings. Decode a statically typed value with `Schema.decodeSync` and an `unknown` or deliberately invalid one with `Schema.decodeUnknownSync`, whatever a code block here shows. No `as` assertion other than `as const`, in tests too: narrow with a type guard, `toMatchObject` or a decoded value.
+- `pnpm check` must pass before every commit: the type check fails on Effect suggestions, and lint fails on warnings. Decode a statically typed value with `Schema.decodeSync` and an `unknown` or deliberately invalid one with `Schema.decodeUnknownSync`, whatever a code block here shows. No `as` assertion other than `as const`, in tests too: narrow with a type guard, `toMatchObject` or a decoded value.
 - Bundles and the texture cache are read by offset with `openSync` and `readSync`. Never read one whole: the texture cache is 31 GB.
 - Depot paths and texture paths are written with forward slashes everywhere in the tools and in the output. The readers convert from the stored backslashes, and the fixture writers convert back.
 - Every path inside a manifest is relative to the directory of the file that contains it.
@@ -173,7 +173,7 @@ test("the three errors are Error subclasses with a tag", () => {
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/bytes.test.ts`
+Run: `pnpm test tests/extraction/bytes.test.ts`
 Expected: FAIL, cannot find `../../tools/extract/bytes.ts`.
 
 - [ ] **Step 3: Write `tools/extract/errors.ts` and `tools/extract/bytes.ts` from the Interfaces block**
@@ -182,7 +182,7 @@ Use one `DataView` over the bytes and `new TextDecoder("utf-8", { fatal: true })
 
 - [ ] **Step 4: Run the checks**
 
-Run: `npm test -- tests/extraction/bytes.test.ts && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test tests/extraction/bytes.test.ts && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: 7 tests pass; the other commands exit 0.
 
 - [ ] **Step 5: Commit**
@@ -387,7 +387,7 @@ test("an unknown compression code is refused on read", () => {
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/bundles.test.ts`
+Run: `pnpm test tests/extraction/bundles.test.ts`
 Expected: FAIL, cannot find `../../tools/extract/bundles.ts`.
 
 - [ ] **Step 3: Write `tools/fixtures/write-bundle.ts` and `tools/extract/bundles.ts`**
@@ -396,7 +396,7 @@ Expected: FAIL, cannot find `../../tools/extract/bundles.ts`.
 
 - [ ] **Step 4: Run the test to verify it passes**
 
-Run: `npm test -- tests/extraction/bundles.test.ts`
+Run: `pnpm test tests/extraction/bundles.test.ts`
 Expected: 7 tests pass.
 
 - [ ] **Step 5: Write the failing test `tests/extraction/game.test.ts`**
@@ -496,7 +496,7 @@ test("the build is read from the executable's FileVersion text", () => {
 
 - [ ] **Step 6: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/game.test.ts`
+Run: `pnpm test tests/extraction/game.test.ts`
 Expected: FAIL, cannot find `../../tools/extract/game.ts`.
 
 - [ ] **Step 7: Write `tools/extract/game.ts`**
@@ -505,7 +505,7 @@ Open only files whose name ends with `.bundle`. Build one map from depot path to
 
 - [ ] **Step 8: Run the test to verify it passes**
 
-Run: `npm test -- tests/extraction/game.test.ts`
+Run: `pnpm test tests/extraction/game.test.ts`
 Expected: 5 tests pass.
 
 - [ ] **Step 9: Start `tests/extraction/real-game.test.ts` and run it against the installed game**
@@ -533,15 +533,15 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
 })
 ```
 
-Run, with the owner's game root: `ATLAS_GAME_ROOT="<game root>" npm test -- tests/extraction/real-game.test.ts`
+Run, with the owner's game root: `ATLAS_GAME_ROOT="<game root>" pnpm test tests/extraction/real-game.test.ts`
 Expected: 1 test passes. In PowerShell set the variable with `$env:ATLAS_GAME_ROOT = "<game root>"` first.
 
-Run: `npm test -- tests/extraction/real-game.test.ts`
+Run: `pnpm test tests/extraction/real-game.test.ts`
 Expected: 1 test skipped.
 
 - [ ] **Step 10: Run the checks and commit**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 ```bash
@@ -710,7 +710,7 @@ test("a wrong magic and a truncated table are corrupt input", () => {
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/locales.test.ts`
+Run: `pnpm test tests/extraction/locales.test.ts`
 Expected: FAIL, cannot find `../../tools/extract/locales.ts`.
 
 - [ ] **Step 3: Write `tools/extract/locales.ts` and `tools/fixtures/write-string-table.ts`**
@@ -719,7 +719,7 @@ The text transform is its own inverse, so both files import one function for it 
 
 - [ ] **Step 4: Run the test to verify it passes**
 
-Run: `npm test -- tests/extraction/locales.test.ts`
+Run: `pnpm test tests/extraction/locales.test.ts`
 Expected: 8 tests pass.
 
 - [ ] **Step 5: Add the real tables to `tests/extraction/real-game.test.ts`**
@@ -743,12 +743,12 @@ test("text tables", () => {
 })
 ```
 
-Run, with the game root set: `npm test -- tests/extraction/real-game.test.ts`
+Run, with the game root set: `pnpm test tests/extraction/real-game.test.ts`
 Expected: 2 tests pass.
 
 - [ ] **Step 6: Run the checks and commit**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 ```bash
@@ -899,7 +899,7 @@ test("blocks are laid out left to right and cropped to the image", () => {
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/dxt.test.ts`
+Run: `pnpm test tests/extraction/dxt.test.ts`
 Expected: FAIL, cannot find `../../tools/extract/dxt.ts`.
 
 - [ ] **Step 3: Write `tools/extract/dxt.ts` from the decoding rules**
@@ -908,7 +908,7 @@ Read the 48 alpha index bits as two 24-bit halves so the arithmetic stays within
 
 - [ ] **Step 4: Run the test to verify it passes**
 
-Run: `npm test -- tests/extraction/dxt.test.ts`
+Run: `pnpm test tests/extraction/dxt.test.ts`
 Expected: 5 tests pass.
 
 - [ ] **Step 5: Write the failing test `tests/extraction/textures.test.ts`**
@@ -1033,7 +1033,7 @@ test("the fixture writer rejects a block it cannot encode exactly", () => {
 
 - [ ] **Step 6: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/textures.test.ts`
+Run: `pnpm test tests/extraction/textures.test.ts`
 Expected: FAIL, cannot find `../../tools/extract/textures.ts`.
 
 - [ ] **Step 7: Write `tools/extract/textures.ts` and `tools/fixtures/write-texture-cache.ts`**
@@ -1042,7 +1042,7 @@ Expected: FAIL, cannot find `../../tools/extract/textures.ts`.
 
 - [ ] **Step 8: Run the test to verify it passes**
 
-Run: `npm test -- tests/extraction/textures.test.ts`
+Run: `pnpm test tests/extraction/textures.test.ts`
 Expected: 8 tests pass.
 
 - [ ] **Step 9: Add the real cache to `tests/extraction/real-game.test.ts`**
@@ -1066,12 +1066,12 @@ test("texture cache", () => {
 })
 ```
 
-Run, with the game root set: `npm test -- tests/extraction/real-game.test.ts`
+Run, with the game root set: `pnpm test tests/extraction/real-game.test.ts`
 Expected: 3 tests pass. If a count differs, list the paths the pattern missed before changing the pattern, and correct the Texture cache section if it was wrong.
 
 - [ ] **Step 10: Run the checks and commit**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 ```bash
@@ -1571,7 +1571,7 @@ test("vectorOf reads a stored Vector", () => {
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/cr2w.test.ts`
+Run: `pnpm test tests/extraction/cr2w.test.ts`
 Expected: FAIL, cannot find `../../tools/extract/cr2w.ts`.
 
 - [ ] **Step 3: Write `tools/fixtures/write-resource.ts` and `tools/extract/cr2w.ts`**
@@ -1582,7 +1582,7 @@ In the reader, describe a type name once (primitive, array with its element type
 
 - [ ] **Step 4: Run the test to verify it passes**
 
-Run: `npm test -- tests/extraction/cr2w.test.ts`
+Run: `pnpm test tests/extraction/cr2w.test.ts`
 Expected: 11 tests pass.
 
 - [ ] **Step 5: Write the failing test `tests/extraction/pins.test.ts`**
@@ -1691,7 +1691,7 @@ test("an incomplete record is corrupt input and is named", () => {
 
 - [ ] **Step 6: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/pins.test.ts`
+Run: `pnpm test tests/extraction/pins.test.ts`
 Expected: FAIL, cannot find `../../tools/extract/pins.ts`.
 
 - [ ] **Step 7: Write `tools/extract/pins.ts` from the Interfaces block and its checks**
@@ -1700,7 +1700,7 @@ Read each field with explicit `typeof` checks and `vectorOf`; do not cast. `Eule
 
 - [ ] **Step 8: Run the test to verify it passes**
 
-Run: `npm test -- tests/extraction/pins.test.ts`
+Run: `pnpm test tests/extraction/pins.test.ts`
 Expected: 4 tests pass.
 
 - [ ] **Step 9: Add the real resources to `tests/extraction/real-game.test.ts`**
@@ -1808,12 +1808,12 @@ test("the small resource families decode completely", { timeout: 120_000 }, () =
 
 Add the imports the new tests use: `Game` as a type from `game.ts`, `parseResource`, `readHubPins`, and `contentHash` from `../../tools/hash.ts`.
 
-Run, with the game root set: `npm test -- tests/extraction/real-game.test.ts`
+Run, with the game root set: `pnpm test tests/extraction/real-game.test.ts`
 Expected: 6 tests pass. If a family reports an undecoded value, print its `type` and the file before changing the reader: the value encodings table lists every type the game stores, and a miss means the reader departs from it.
 
 - [ ] **Step 10: Run the checks and commit**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 ```bash
@@ -1956,7 +1956,7 @@ test("every assigned ID decodes as a FeatureId and is unique", () => {
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/ids.test.ts`
+Run: `pnpm test tests/extraction/ids.test.ts`
 Expected: FAIL, cannot find `../../tools/extract/ids.ts`.
 
 - [ ] **Step 3: Write `tools/extract/ids.ts` from the Interfaces block**
@@ -1965,7 +1965,7 @@ Encode with `TextEncoder` so a character outside the basic plane becomes four es
 
 - [ ] **Step 4: Run the checks and commit**
 
-Run: `npm test -- tests/extraction/ids.test.ts && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test tests/extraction/ids.test.ts && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: 6 tests pass; the other commands exit 0.
 
 ```bash
@@ -2304,7 +2304,7 @@ test("a pin becomes a feature that keeps its tag, both positions and its source"
 
 - [ ] **Step 4: Run the tests to verify they fail**
 
-Run: `npm test -- tests/extraction/locales.test.ts tests/extraction/regions.test.ts tests/extraction/features.test.ts`
+Run: `pnpm test tests/extraction/locales.test.ts tests/extraction/regions.test.ts tests/extraction/features.test.ts`
 Expected: FAIL. `locales.ts` has no export `keyHash`; `regions.ts` and `features.ts` cannot be found.
 
 - [ ] **Step 5: Write `keyHash`, `tools/extract/regions.ts` and `tools/extract/features.ts`**
@@ -2313,7 +2313,7 @@ Make every branded value with `Schema.decodeUnknownSync` of its schema (`RegionI
 
 - [ ] **Step 6: Run the tests to verify they pass**
 
-Run: `npm test -- tests/extraction/locales.test.ts tests/extraction/regions.test.ts tests/extraction/features.test.ts`
+Run: `pnpm test tests/extraction/locales.test.ts tests/extraction/regions.test.ts tests/extraction/features.test.ts`
 Expected: 9, 4 and 2 tests pass.
 
 - [ ] **Step 7: Add the real regions to `tests/extraction/real-game.test.ts`**
@@ -2410,12 +2410,12 @@ test("regions and pin features", () => {
 
 Add the imports the test uses: `Schema` from `effect`, `StringId` from the schema file, `keyHash`, `discoverRegions`, `readAreas`, `pinFeature`, `pinNameKey` and `assignFeatureIds`.
 
-Run, with the game root set: `npm test -- tests/extraction/real-game.test.ts`
+Run, with the game root set: `pnpm test tests/extraction/real-game.test.ts`
 Expected: 7 tests pass. The counts are the ones in the data sources document: 1,060 pins, 284 of them with a name key, 7 collision groups holding 19 pins. If the regions differ, print `readAreas(game)` and the `CR4MappinsDLCMounter` chunks before changing the grouping rule.
 
 - [ ] **Step 8: Run the checks and commit**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 ```bash
@@ -2596,7 +2596,7 @@ test("the collector builds the same report from rows added one at a time", () =>
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/report.test.ts`
+Run: `pnpm test tests/extraction/report.test.ts`
 Expected: FAIL, cannot find `../../tools/extract/json.ts`.
 
 - [ ] **Step 3: Write `tools/extract/json.ts` and `tools/extract/report.ts`**
@@ -2605,7 +2605,7 @@ Expected: FAIL, cannot find `../../tools/extract/json.ts`.
 
 - [ ] **Step 4: Run the checks and commit**
 
-Run: `npm test -- tests/extraction/report.test.ts && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test tests/extraction/report.test.ts && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: 7 tests pass; the other commands exit 0.
 
 ```bash
@@ -2890,7 +2890,7 @@ test("building twice gives the same bytes, and a folder that is not a fixture is
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/fixture-game.test.ts`
+Run: `pnpm test tests/extraction/fixture-game.test.ts`
 Expected: FAIL, cannot find `../../tools/fixtures/build.ts`.
 
 - [ ] **Step 3: Write `tools/fixtures/pins.ts` and `tools/fixtures/build.ts`**
@@ -2899,7 +2899,7 @@ Build the resources in `pins.ts` with `prop`, `vector` and `writeResource`, from
 
 - [ ] **Step 4: Run the test to verify it passes**
 
-Run: `npm test -- tests/extraction/fixture-game.test.ts`
+Run: `pnpm test tests/extraction/fixture-game.test.ts`
 Expected: 3 tests pass.
 
 - [ ] **Step 5: Write the failing test `tests/extraction/run.test.ts`**
@@ -3176,7 +3176,7 @@ test("the stage uses a custom name that the English table has", () => {
 
 - [ ] **Step 7: Run the tests to verify they fail**
 
-Run: `npm test -- tests/extraction/run.test.ts tests/extraction/features.test.ts`
+Run: `pnpm test tests/extraction/run.test.ts tests/extraction/features.test.ts`
 Expected: FAIL. `run.ts` cannot be found, and `features.ts` has no export `buildFeatures`.
 
 - [ ] **Step 8: Add the two errors, write `buildFeatures` and write `tools/extract/run.ts`**
@@ -3185,7 +3185,7 @@ Follow the numbered list above. Decide the overlap in step 1 with `path.relative
 
 - [ ] **Step 9: Run the tests to verify they pass**
 
-Run: `npm test -- tests/extraction/run.test.ts tests/extraction/features.test.ts`
+Run: `pnpm test tests/extraction/run.test.ts tests/extraction/features.test.ts`
 Expected: 12 and 3 tests pass.
 
 - [ ] **Step 10: Write the failing test `tests/extraction/cli.test.ts`**
@@ -3253,7 +3253,7 @@ test("a missing --game-root is a usage error", { timeout: 30_000 }, () => {
 
 - [ ] **Step 11: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/cli.test.ts`
+Run: `pnpm test tests/extraction/cli.test.ts`
 Expected: FAIL, cannot find `../../tools/extract/cli.ts`.
 
 - [ ] **Step 12: Write `tools/extract/cli.ts` from the checked forms**
@@ -3262,12 +3262,12 @@ Match the error in `describeFailure` with a `switch` on `_tag` and no `default`,
 
 - [ ] **Step 13: Run the test to verify it passes**
 
-Run: `npm test -- tests/extraction/cli.test.ts`
+Run: `pnpm test tests/extraction/cli.test.ts`
 Expected: 4 tests pass.
 
 - [ ] **Step 14: Run the checks and commit**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 ```bash
@@ -3284,7 +3284,7 @@ git commit -m "feat: extract the atlas from a game root, with a fixture game for
 
 **Interfaces:**
 - Consumes: `tools/extract/cli.ts` and `tools/fixtures/build.ts` from Task 9; the `check` job and `e2e/smoke.spec.ts` from Plan 01.
-- Produces the scripts `extract` and `data:fixtures`. After `npm run data:fixtures`, `public/atlas.json` and `public/data/` hold the fixture region, and `vite build` copies them into `dist/`. Later plans rely on this for every Playwright test.
+- Produces the scripts `extract` and `data:fixtures`. After `pnpm run data:fixtures`, `public/atlas.json` and `public/data/` hold the fixture region, and `vite build` copies them into `dist/`. Later plans rely on this for every Playwright test.
 
 - [ ] **Step 1: Add the scripts to `package.json`**
 
@@ -3297,7 +3297,7 @@ git commit -m "feat: extract the atlas from a game root, with a fixture game for
 
 - [ ] **Step 2: Run the fixture export and check that Git ignores what it wrote**
 
-Run: `npm run data:fixtures`
+Run: `pnpm run data:fixtures`
 Expected: the last line is `atlas.json written to public (build 0.0.0.1, regions: 1)`.
 
 Run: `git status --short`
@@ -3308,12 +3308,12 @@ Expected: all three paths are printed.
 
 - [ ] **Step 3: Add the fixture export to CI**
 
-In `.github/workflows/ci.yml`, add one step between `npm test` and `npm run build`:
+In `.github/workflows/ci.yml`, add one step between `pnpm test` and `pnpm run build`:
 
 ```yaml
-      - run: npm test
-      - run: npm run data:fixtures
-      - run: npm run build
+      - run: pnpm test
+      - run: pnpm run data:fixtures
+      - run: pnpm run build
 ```
 
 - [ ] **Step 4: Add the served atlas to `e2e/smoke.spec.ts`**
@@ -3338,7 +3338,7 @@ The test names no fixture value, so it also holds against a deployed origin thro
 
 - [ ] **Step 5: Run the CI sequence locally**
 
-Run: `npm run typecheck && npm run lint && npm run format:check && npm run i18n:check && npm test && npm run data:fixtures && npm run build && npm run test:e2e`
+Run: `pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check && pnpm test && pnpm run data:fixtures && pnpm run build && ATLAS_PREBUILT=1 pnpm run test:e2e`
 Expected: every command exits 0. `dist/atlas.json` exists.
 
 - [ ] **Step 6: Add the whole pipeline to `tests/extraction/real-game.test.ts`**
@@ -3400,21 +3400,21 @@ test("the whole pipeline, twice", { timeout: 600_000 }, async () => {
 
 Add the imports the test uses: `mkdtempSync`, `readdirSync`, `statSync`, `tmpdir`, `join`, `runExtract`, `CoverageReport` and `StringsFile`.
 
-Run, with the game root set: `npm test -- tests/extraction/real-game.test.ts`
+Run, with the game root set: `pnpm test tests/extraction/real-game.test.ts`
 Expected: 8 tests pass. The 259 strings are the 250 distinct names of the 284 named pins and the 9 region names.
 
 - [ ] **Step 7: Run the command against the installed game and reconcile the counts**
 
-Run, with the owner's game root: `npm run extract -- --game-root "<game root>"`
+Run, with the owner's game root: `pnpm run extract --game-root "<game root>"`
 Expected: `atlas.json written to public (build 5.0.0.1145604, regions: 8)`.
 
 Open `public/data/coverage.<hash>.json` and compare every total row that has `expected` with its `found`. A difference is a finding, not a failure: do not change the reader or `EXPECTED` to make the numbers agree. Find the records that explain it, write what you found into the Pin resources section of `docs/data-sources.md`, and say so in the commit message. On another game build the rows have no `expected`; add that build's counts to `EXPECTED` only after its files have been inspected the way Task 0 of the roadmap describes.
 
-Then put the fixture data back, so that a local `npm run build` matches CI: `npm run data:fixtures`.
+Then put the fixture data back, so that a local `pnpm run build` matches CI: `pnpm run data:fixtures`.
 
 - [ ] **Step 8: Run the checks and commit**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass. Without `ATLAS_GAME_ROOT` the 8 real-game tests are skipped.
 
 ```bash

@@ -14,7 +14,7 @@
 
 - Everything in the Global Constraints of Plans 01 and 02 applies: the strict compiler options, `.ts` extensions on relative imports, oxlint and oxfmt only, no `useMemo`, `useCallback` or `React.memo`, every visible string from the i18next catalog, a read-only game root, forward-slash paths, deterministic output.
 - Exception to Plan 02's "only asynchronous function" rule: `buildTileLayer` and `buildRegionTiles` return promises, because sharp encodes asynchronously. Readers stay synchronous.
-- `npm run check` must pass before every commit: the type check fails on Effect suggestions, and lint fails on warnings. Decode a statically typed value with `Schema.decodeSync` and an `unknown` or deliberately invalid one with `Schema.decodeUnknownSync`, whatever a code block here shows. No `as` assertion other than `as const`, in tests too. A branded number or string is produced by decoding (for example `Schema.decodeSync(WorldMetres)(n)`), never by a cast.
+- `pnpm check` must pass before every commit: the type check fails on Effect suggestions, and lint fails on warnings. Decode a statically typed value with `Schema.decodeSync` and an `unknown` or deliberately invalid one with `Schema.decodeUnknownSync`, whatever a code block here shows. No `as` assertion other than `as const`, in tests too. A branded number or string is produced by decoding (for example `Schema.decodeSync(WorldMetres)(n)`), never by a cast.
 - Lint: `react/jsx-no-literals` flags literal JSX children; the local rule `atlas/no-literal-user-text` flags literal text in `aria-label`, `aria-description`, `aria-placeholder`, `aria-roledescription`, `aria-valuetext`, `alt`, `title`, `placeholder` and `label`. Literals in `className`, `role`, `type`, `name`, `to` and the like are allowed. Both rules are off under `tests/` and `e2e/`.
 - Exact versions: `sharp@0.35.6`, `ol@10.11.0`, `@effect/atom-react@4.2.1`, `@effect/platform-browser@4.2.1`.
 - A published layer is one grid: origin at the north-west corner of the world square, `(−W/2, W/2)`; tile `x` counts from the west and tile `y` from the north; `resolutions` are metres per pixel, coarsest first; `z` is an index into `resolutions`. `LayerPixels` are pixels at the layer's finest resolution, measured from the origin, `x` east and `y` south.
@@ -282,7 +282,7 @@ test("a world point lands on the pixel the calibration section lists", () => {
 
 - [ ] **Step 3: Run the tests to verify they fail**
 
-Run: `npm test -- --project unit tests/tiles`
+Run: `pnpm test --project unit tests/tiles`
 Expected: FAIL, cannot find `../../tools/extract/map-settings.ts`.
 
 - [ ] **Step 4: Write `tools/extract/map-settings.ts` and `tools/tiles/calibration.ts`**
@@ -291,7 +291,7 @@ From the Interfaces block. `readMapSettings` uses `game.find` before `game.read`
 
 - [ ] **Step 5: Run the tests to verify they pass**
 
-Run: `npm test -- --project unit tests/tiles`
+Run: `pnpm test --project unit tests/tiles`
 Expected: 9 tests pass.
 
 - [ ] **Step 6: Check the settings of the installed game**
@@ -322,7 +322,7 @@ test("map settings of every region", () => {
 
 `spiral` is the check that the row is found by `map area` (`AN_Spiral`) and not by the table's first column, which says `the_spiral`.
 
-Run: `ATLAS_GAME_ROOT="F:/SteamLibrary/steamapps/common/The Witcher 3" npm test -- --project unit tests/extraction/real-game.test.ts`
+Run: `ATLAS_GAME_ROOT="F:/SteamLibrary/steamapps/common/The Witcher 3" pnpm test --project unit tests/extraction/real-game.test.ts`
 Expected: PASS. A region missing from the list is a finding for `discoverRegions`, not for this task; report it.
 
 - [ ] **Step 7: Commit**
@@ -337,7 +337,7 @@ git commit -m "feat: read map settings and compute both tile grids from the game
 ### Task 2: Halving and the tile writer
 
 **Files:**
-- Modify: `package.json`, `package-lock.json`
+- Modify: `package.json`, `pnpm-lock.yaml`
 - Create: `tools/tiles/downsample.ts`, `tools/tiles/build.ts`
 - Test: `tests/tiles/downsample.test.ts`, `tests/tiles/build.test.ts`
 
@@ -394,8 +394,10 @@ Facts about sharp 0.35.6 that the tests rely on, each checked in a prototype on 
 
 - [ ] **Step 1: Install sharp**
 
-Run: `npm install --save-dev sharp@0.35.6`
+Run: `pnpm add -D sharp@0.35.6`
 Expected: exits 0, and `node -e "import('sharp').then((m) => console.log(m.default.versions.webp))"` prints a version.
+
+If pnpm refuses the version as younger than a day, add exactly `sharp@0.35.6` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, stage that file with the commit, and say so in the report. If the install stops with `ERR_PNPM_IGNORED_BUILDS`, read what the named script does, add `<name>: { build: true }` under `permissions` in `pnpm-workspace.yaml` only if the package cannot work without it (otherwise `build: false`), record the reason in `docs/stack.md` under Package manager, and stage both files. If pnpm reports `Packages awaiting approval: <pkg> skills`, the install has still succeeded; name it in the report and leave the decision to the controller.
 
 - [ ] **Step 2: Write the failing test `tests/tiles/downsample.test.ts`**
 
@@ -579,7 +581,7 @@ test("a layer whose tiles are all transparent is not available and leaves nothin
 
 - [ ] **Step 4: Run the tests to verify they fail**
 
-Run: `npm test -- --project unit tests/tiles/downsample.test.ts tests/tiles/build.test.ts`
+Run: `pnpm test --project unit tests/tiles/downsample.test.ts tests/tiles/build.test.ts`
 Expected: FAIL, cannot find `../../tools/tiles/downsample.ts`.
 
 - [ ] **Step 5: Write `tools/tiles/downsample.ts` and `tools/tiles/build.ts`**
@@ -588,11 +590,11 @@ From the Interfaces block. Build the returned layer as a plain object and decode
 
 - [ ] **Step 6: Run the checks and commit**
 
-Run: `npm test -- --project unit tests/tiles && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test --project unit tests/tiles && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: 9 new tests pass with the 9 of Task 1; the other commands exit 0.
 
 ```bash
-git add package.json package-lock.json tools/tiles/downsample.ts tools/tiles/build.ts tests/tiles/downsample.test.ts tests/tiles/build.test.ts
+git add package.json pnpm-lock.yaml tools/tiles/downsample.ts tools/tiles/build.ts tests/tiles/downsample.test.ts tests/tiles/build.test.ts
 git commit -m "feat: write WebP tile sets with levels built by exact halving"
 ```
 
@@ -785,7 +787,7 @@ test("two runs give the same manifest name", async () => {
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npm test -- --project unit tests/tiles/stage.test.ts`
+Run: `pnpm test --project unit tests/tiles/stage.test.ts`
 Expected: FAIL: `bounds` is still the pins' box (`{ minX: -20, minY: -70, maxX: 100, maxY: 50 }`) and both layers are `Unavailable` with `not-extracted`.
 
 - [ ] **Step 3: Write `tools/fixtures/tiles.ts` and add it to `tools/fixtures/build.ts`**
@@ -794,7 +796,7 @@ Expected: FAIL: `bounds` is still the pins' box (`{ minX: -20, minY: -70, maxX: 
 
 - [ ] **Step 5: Run the checks**
 
-Run: `npm test -- --project unit && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test --project unit && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: the 6 new tests pass. Four tests of Plan 02 compare whole values and now fail; change exactly these and nothing else in them:
 
 | File, test | Change |
@@ -806,7 +808,7 @@ Expected: the 6 new tests pass. Four tests of Plan 02 compare whole values and n
 
 Plan 02's "a second run is byte-identical" stays as it is and now also covers the tiles.
 
-Run: `npm run data:fixtures && ls public/data/regions/fixture-land/tiles`
+Run: `pnpm run data:fixtures && ls public/data/regions/fixture-land/tiles`
 Expected: two directories, `regional-<hash>` and `outdoor-<hash>`.
 
 - [ ] **Step 6: Commit**
@@ -933,7 +935,7 @@ If the control-point feature IDs have another form than `velen-novigrad/RoadSign
 
 Plan 02's real-game test "the whole pipeline, twice" compares `coverage.sources` with an exact list and now also writes Velen's tiles twice. In `tests/extraction/real-game.test.ts`, compare only the rows whose family is `areas`, `pin-types`, `pins` or `strings`, and raise that test's timeout to 1,800,000 ms. Its byte-for-byte comparison of the two runs now covers the real tiles, which is the determinism check for sharp on real artwork.
 
-Run: `ATLAS_GAME_ROOT="F:/SteamLibrary/steamapps/common/The Witcher 3" npm test -- --project unit tests/tiles/real-game.test.ts tests/extraction/real-game.test.ts`
+Run: `ATLAS_GAME_ROOT="F:/SteamLibrary/steamapps/common/The Witcher 3" pnpm test --project unit tests/tiles/real-game.test.ts tests/extraction/real-game.test.ts`
 Expected: the 5 new tests and Plan 02's real-game tests pass in a few minutes. A count that differs is a finding: correct the code if the code is wrong; if the game differs from the Map calibration section, correct the section and the expected value together and say so in the commit message.
 
 - [ ] **Step 3: Look at the three crops**
@@ -956,7 +958,7 @@ git commit -m "test: pin the Velen tile grids, counts and control points against
 Prototype: these exact Effect forms ran in Browser Mode and type-checked under the project's strict options on 2026-12-07; see [stack decisions](../../stack.md), section Loading and storing data.
 
 **Files:**
-- Modify: `package.json`, `package-lock.json`, `src/main.tsx`, `src/App.tsx`, `tests/app/shell.browser.test.tsx`
+- Modify: `package.json`, `pnpm-lock.yaml`, `src/main.tsx`, `src/App.tsx`, `tests/app/shell.browser.test.tsx`
 - Create: `src/data/atlas-data.ts`
 - Test: `tests/data/atlas-data.browser.test.tsx`
 
@@ -1038,8 +1040,10 @@ The layer is `Layer.effect(AtlasData, Effect.gen(function* () { const entry = yi
 
 - [ ] **Step 1: Install the atom packages**
 
-Run: `npm install @effect/atom-react@4.2.1 @effect/platform-browser@4.2.1`
+Run: `pnpm add @effect/atom-react@4.2.1 @effect/platform-browser@4.2.1`
 Expected: exits 0. Both must be on the same version as `effect`.
+
+If pnpm refuses a version as younger than a day, add exactly the refused one of `@effect/atom-react@4.2.1` and `@effect/platform-browser@4.2.1` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, stage that file with the commit, and say so in the report. If pnpm reports `Packages awaiting approval: <pkg> skills`, the install has still succeeded; name it in the report and leave the decision to the controller.
 
 - [ ] **Step 2: Write the failing test `tests/data/atlas-data.browser.test.tsx`**
 
@@ -1165,7 +1169,7 @@ test("a network failure has status 0", async () => {
 
 - [ ] **Step 3: Run the test to verify it fails**
 
-Run: `npm test -- --project browser tests/data/atlas-data.browser.test.tsx`
+Run: `pnpm test --project browser tests/data/atlas-data.browser.test.tsx`
 Expected: FAIL, cannot find `../../src/data/atlas-data.ts`.
 
 - [ ] **Step 4: Write `src/data/atlas-data.ts`**
@@ -1178,11 +1182,11 @@ In `src/App.tsx`, wrap the router in `<RegistryContext.Provider value={registry}
 
 - [ ] **Step 6: Run the checks and commit**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: 5 new browser tests pass with the rest; the other commands exit 0. If the first browser run fails with `Failed to fetch dynamically imported module`, run it once more: that is Vite optimising the newly imported packages.
 
 ```bash
-git add src/data/atlas-data.ts src/App.tsx src/main.tsx tests/data/atlas-data.browser.test.tsx tests/app/shell.browser.test.tsx package.json package-lock.json
+git add src/data/atlas-data.ts src/App.tsx src/main.tsx tests/data/atlas-data.browser.test.tsx tests/app/shell.browser.test.tsx package.json pnpm-lock.yaml
 git commit -m "feat: load manifests through one Effect service and atoms"
 ```
 
@@ -1191,7 +1195,7 @@ git commit -m "feat: load manifests through one Effect service and atoms"
 ### Task 6: Layer geometry, the camera, the URL fields and names
 
 **Files:**
-- Modify: `package.json`, `package-lock.json`
+- Modify: `package.json`, `pnpm-lock.yaml`
 - Create: `src/map/region.ts`, `src/map/camera.ts`, `src/state/url.ts`, `src/data/names.ts`
 - Test: `tests/map/region.test.ts`, `tests/map/camera.test.ts`, `tests/state/url.test.ts`, `tests/data/names.test.ts`
 
@@ -1259,8 +1263,10 @@ git commit -m "feat: load manifests through one Effect service and atoms"
 
 - [ ] **Step 1: Install OpenLayers**
 
-Run: `npm install ol@10.11.0`
+Run: `pnpm add ol@10.11.0`
 Expected: exits 0.
+
+If pnpm refuses the version as younger than a day, add exactly `ol@10.11.0` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, stage that file with the commit, and say so in the report. If pnpm reports `Packages awaiting approval: <pkg> skills`, the install has still succeeded; name it in the report and leave the decision to the controller.
 
 - [ ] **Step 2: Write the failing test `tests/map/region.test.ts`**
 
@@ -1456,7 +1462,7 @@ test("a text is looked up by its ID", () => {
 
 - [ ] **Step 4: Run the tests to verify they fail**
 
-Run: `npm test -- --project unit tests/map tests/state tests/data/names.test.ts`
+Run: `pnpm test --project unit tests/map tests/state tests/data/names.test.ts`
 Expected: FAIL, cannot find `../../src/map/region.ts`.
 
 - [ ] **Step 5: Write the four files**
@@ -1470,11 +1476,11 @@ const pick = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, value: unk
 
 - [ ] **Step 6: Run the checks and commit**
 
-Run: `npm test -- --project unit && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test --project unit && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: 11 new tests pass; the other commands exit 0.
 
 ```bash
-git add package.json package-lock.json src/map/region.ts src/map/camera.ts src/state/url.ts src/data/names.ts tests/map tests/state tests/data/names.test.ts
+git add package.json pnpm-lock.yaml src/map/region.ts src/map/camera.ts src/state/url.ts src/data/names.ts tests/map tests/state tests/data/names.test.ts
 git commit -m "feat: add layer geometry, the camera and the URL search fields"
 ```
 
@@ -1869,18 +1875,18 @@ Notes for the expectations:
 
 - [ ] **Step 3: Run the tests to verify they fail**
 
-Run: `npm test -- --project browser tests/map tests/routes`
+Run: `pnpm test --project browser tests/map tests/routes`
 Expected: FAIL, cannot find `../../src/map/AtlasMap.tsx`.
 
 - [ ] **Step 4: Write the code**
 
-In this order: the catalog keys and `npm run i18n:types`; the route in `src/router.tsx` with a placeholder component, so that `/$region` is a known route ID; `useRegionParam` and `useRegionSearch` in `src/state/url.ts`; `src/map/layers.ts`; `src/map/MapContext.ts`; `src/map/AtlasMap.tsx`; `src/map/LayerSwitch.tsx`; `src/routes/Region.tsx` as the route's component; the list in `src/routes/Home.tsx`.
+In this order: the catalog keys and `pnpm run i18n:types`; the route in `src/router.tsx` with a placeholder component, so that `/$region` is a known route ID; `useRegionParam` and `useRegionSearch` in `src/state/url.ts`; `src/map/layers.ts`; `src/map/MapContext.ts`; `src/map/AtlasMap.tsx`; `src/map/LayerSwitch.tsx`; `src/routes/Region.tsx` as the route's component; the list in `src/routes/Home.tsx`.
 
 Update `tests/app/shell.browser.test.tsx`: stub `fetch` to answer 404 in `beforeEach`, so the home page's entry request does not reach the network; the existing assertions do not change.
 
 - [ ] **Step 5: Run the checks**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check && npm run i18n:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check`
 Expected: 5 + 9 new browser tests pass with the rest; every command exits 0.
 
 - [ ] **Step 6: Commit**
@@ -1899,7 +1905,7 @@ git commit -m "feat: show a region's two map layers with the view in the URL"
 - Create: `tools/review/layer-shots.ts`
 
 **Interfaces:**
-- Consumes: the built app; `npm run data:fixtures` from Plan 02; the `ATLAS_BASE_URL` convention from Plan 01.
+- Consumes: the built app; `pnpm run data:fixtures` from Plan 02; the `ATLAS_BASE_URL` convention from Plan 01.
 - Produces: `tools/review/layer-shots.ts`, a script later plans reuse for their own review images: `node tools/review/layer-shots.ts --base-url <origin> --out <dir>`.
 
 - [ ] **Step 1: Extend `e2e/smoke.spec.ts`**
@@ -1931,10 +1937,10 @@ The existing test "no console errors on load" now also proves that the home page
 
 - [ ] **Step 2: Run the built fixture app**
 
-Run: `npm run data:fixtures && npm run build && npm run test:e2e`
+Run: `pnpm run data:fixtures && pnpm run build && pnpm run test:e2e`
 Expected: 5 tests pass: three from Plan 01, one from Plan 02 and this one. A 404 for a `.webp` means `tileUrl` let a tile through that the extractor did not write.
 
-Confirm that the CI workflow runs `npm run data:fixtures` before `npm run build`; Plan 02 added it. If it does not, add it.
+Confirm that the CI workflow runs `pnpm run data:fixtures` before `pnpm run build`; Plan 02 added it. If it does not, add it.
 
 - [ ] **Step 3: Write `tools/review/layer-shots.ts`**
 
@@ -1942,16 +1948,16 @@ A Node script using `import { chromium } from "@playwright/test"`: `chromium.lau
 
 - [ ] **Step 4: Compare the layers on Velen**
 
-`data:fixtures` and `extract` both write `public/`, and each deletes `public/data` first. Run the real extract now, and run `npm run data:fixtures` again before the next `test:e2e`.
+`data:fixtures` and `extract` both write `public/`, and each deletes `public/data` first. Run the real extract now, and run `pnpm run data:fixtures` again before the next `test:e2e`.
 
 Run:
 
 ```bash
-npm run extract -- --game-root "F:/SteamLibrary/steamapps/common/The Witcher 3"
-npm run build
+pnpm run extract --game-root "F:/SteamLibrary/steamapps/common/The Witcher 3"
+pnpm run build
 ```
 
-Then start `npm run preview` as a background process, and run:
+Then start `pnpm run preview` as a background process, and run:
 
 ```bash
 node tools/review/layer-shots.ts --base-url http://localhost:4173 --out reference/review/layers
@@ -1966,7 +1972,7 @@ Also open `http://localhost:4173/velen-novigrad` at the fitted view and confirm 
 - [ ] **Step 5: Commit**
 
 ```bash
-npm run data:fixtures
+pnpm run data:fixtures
 git add e2e/smoke.spec.ts tools/review/layer-shots.ts
 git commit -m "test: load fixture tiles in the built app and add the layer review script"
 ```
