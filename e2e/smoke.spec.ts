@@ -11,9 +11,14 @@ test("a deep link to /about survives a reload and Back returns home", async ({ p
   await page.getByRole("link", { name: "About" }).click();
   await expect(page).toHaveURL(/\/about$/);
   await page.reload();
-  await expect(page.getByRole("heading", { level: 2 })).toBeVisible();
+  const aboutHeading = page.getByRole("heading", { level: 2, name: "About this atlas" });
+  await expect(aboutHeading).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/$/);
+  await expect(aboutHeading).toBeHidden();
+  await expect(
+    page.getByText("An interactive map of the world of The Witcher 3: Wild Hunt."),
+  ).toBeVisible();
 });
 
 test("no console errors on load", async ({ page }) => {
