@@ -14,7 +14,7 @@
     "i18n:types": "i18next-cli types",
     "i18n:check": "i18next-cli types --ci && i18next-cli status && i18next-cli status --unused && i18next-cli lint",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm run i18n:check && npm test"
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check && pnpm test"
   },
   "dependencies": {
     "@tanstack/react-router": "1.171.0",
@@ -45,6 +45,13 @@
     "vite": "8.4.1",
     "vitest": "5.1.2",
     "vitest-browser-react": "2.3.0"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.26.0",
+      "onFail": "error"
+    }
   },
   "engines": {
     "node": "^26"

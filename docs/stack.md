@@ -20,7 +20,7 @@ Decided 2026-12-07. Versions are the latest on npm that day. Every claim below w
 | Component, map and storage tests | Vitest Browser Mode in headless Chromium | `@vitest/browser-playwright` 5.1.2, `vitest-browser-react` 2.3.0, `playwright` 1.65.2 |
 | End-to-end and performance tests | Playwright Test against the built app | `@playwright/test` 1.65.2 |
 | Search | MiniSearch with the atlas's own text normalisation, index built in the browser | `minisearch` 7.2.0 |
-| Package manager | npm, with `save-exact=true` | npm 10.8.1 |
+| Package manager | pnpm, settings in `pnpm-workspace.yaml`. See Package manager | `pnpm` 12.26.0 |
 | Extractor and tools | TypeScript files run directly by Node, with `effect/cli` | `@effect/platform-node` 4.2.1, `@effect/vitest` 4.2.1 |
 | Type check with Effect diagnostics | `effect-tsgo tsc` | `@effect/tsgo` 0.74.2 |
 | Type-aware lint | `oxlint --type-aware` | `oxlint-tsgolint` 7.0.2009 |
@@ -53,7 +53,7 @@ Pin every dependency to an exact version.
 - Enable it with `react({ compiler: true })` in `@vitejs/plugin-react`. The plugin loads `oxc-transform-react`, which runs the compiler, removes TypeScript syntax, transforms JSX and adds Fast Refresh in one native pass. Babel is not in the pipeline.
 - It is experimental. The plugin README, the OXC documentation and the package README all say so, and the package README says to review generated output before production use. React's own documentation still recommends the Babel path for Vite and does not mention the Rust port.
 - Origin: the React team merged a Rust port into `facebook/react` on 2026-06-09 (PR #36173), described there as experimental and work in progress. OXC vendors and maintains its own copy as the `oxc_react_compiler` crate. The npm package first appeared on 2026-08-04 and the plugin option on 2026-08-19 (6.1.0).
-- Pin `oxc-transform-react` to exactly 0.156.0. The plugin's peer range is `>=0.152.0 <0.157.0` and `npm install` fails with the current npm latest, 0.158.0. Later versions have open compiler regressions (oxc issues #30982 from 0.157, #30702 from 0.159). Upgrade the plugin and the compiler together and rerun the checks below.
+- Pin `oxc-transform-react` to exactly 0.156.0. The plugin's peer range is `>=0.152.0 <0.157.0`, and an install of the current latest, 0.158.0, failed under npm 10.8.1. Under pnpm 12.26.0 it fails the same way only because `strictPeerDependencies` is on (see Package manager). Later versions have open compiler regressions (oxc issues #30982 from 0.157, #30702 from 0.159). Upgrade the plugin and the compiler together and rerun the checks below.
 - Fallback: `babel({ presets: [reactCompilerPreset()] })` with `@rolldown/plugin-babel` and `babel-plugin-react-compiler` 1.0.0, the stable compiler. It is a change to the Vite config only.
 - Measured on 300 generated components (Windows, Node 26.14.0, best of three warm builds):
 
@@ -292,10 +292,37 @@ Cloudflare Workers Static Assets, deployed with Wrangler as an assets-only Worke
 - The owner deploys from a local build with real data. CI builds and tests on fixtures and never deploys.
 - Not verified: any of the above against a real deployment, whether a query string survives the routing above, and whether the 20,000-file limit counts `_headers`. The Task 4 smoke test checks the first two on the deployed origin.
 
+## Package manager
+
+pnpm 12.26.0, the owner's choice on 2026-12-08. It replaced npm 10.8.1, which installed everything up to then. Read from pnpm's 12.x documentation on pnpm.io on 2026-12-08.
+
+- Version: 12.26.0 was the `latest` tag on 2026-12-08, published 2026-12-02. `next-12` (12.28.0) is not used. The package accepts Node 18 or newer. Everything below was run on Node 26.14.0.
+- Installing pnpm: Node 26 ships no Corepack, and pnpm's CI page says not to use it. pnpm 12 is a native executable. Its installation page recommends installing it through npm on Windows, because Windows Defender can block the standalone script. This machine used `npm install -g pnpm@12.26.0`; this is the only npm command left in the project. On Linux and macOS the standalone script takes the version: `curl -fsSL https://get.pnpm.io/install.sh | env PNPM_VERSION=12.26.0 sh -`. CI uses `pnpm/action-setup@v6` (v6.1.1, 2026-11-03), which reads the version from `package.json`.
+- The version is pinned in `package.json` as `devEngines.packageManager`, with `"onFail": "error"`. pnpm's documentation calls the `packageManager` field the legacy form, and its default reaction to a different pnpm is to download the pinned one. With `onFail: "error"`, a different pnpm stops with `ERR_PNPM_BAD_PM_VERSION` and names both versions; checked by pinning 12.25.0 under 12.26.0. pnpm records the pin in a first document of `pnpm-lock.yaml`, under `packageManagerDependencies`.
+- Settings live in `pnpm-workspace.yaml`. pnpm 12 reads only authentication, registry, TLS and proxy settings from `.npmrc`, and nothing from a `pnpm` field in `package.json`, so the old `.npmrc` was removed. The settings:
+  - `saveExact: true`, which replaces npm's `save-exact`. Checked: `pnpm add -D ms@2.1.3` and a bare `pnpm add sisteransi` both saved exact versions. A range in the request is kept, so `pnpm add kleur@4` saved `^4.1.5`: always name the exact version;
+  - `engineStrict: true`, which replaces npm's `engine-strict`: a dependency whose `engines.node` rejects the running Node fails the install;
+  - `strictPeerDependencies: true`. pnpm's default only prints a warning for a peer range that is not met, and exits 0. With `oxc-transform-react` 0.158.0 next to `@vitejs/plugin-react` 6.3.1, the default printed `1 peer dependency has issues` and exited 0; with the setting on, the install failed with `ERR_PNPM_PEER_DEP_ISSUES`, as npm did;
+  - `permissions`, the decisions on dependencies' install scripts and agent skills. See the next item.
+- Install scripts: pnpm 12 runs no dependency's install script unless it is allowed by name, and an install with an undecided one fails with `ERR_PNPM_IGNORED_BUILDS` (`strictDepBuilds` defaults to true). Two packages in the lockfile have one. Both are denied, because no check, test or build needs them:
+  - `@swc/core` 1.16.22, from `i18next-cli`. Its `postinstall` only checks that the native binary from its platform package (`@swc/core-win32-x64-msvc` here) loads, and installs `@swc/wasm` with npm if it does not. `i18n:check` passed without it;
+  - `fsevents` 2.3.3, an optional dependency of Vite, installed on macOS only. Its `install` script runs `node-gyp rebuild`, which recompiles the `fsevents.node` that its tarball already contains.
+- Agent skills: pnpm 12.11 and later offer to link the skills a direct dependency ships into the repository's agent folders. `@tanstack/react-router` 1.171.0 ships three. They are denied, so `.claude/skills` holds only the skills chosen for this project.
+- Strict `node_modules`: pnpm links only declared packages into `node_modules`. Every package the repository imports, names in a configuration file or runs is declared, so no hoisting setting is used. `@effect/language-service` in `tsconfig.json` is not a package: `@effect/tsgo` reads it. Checked after a clean install: `typecheck` reported a planted unused Effect value, `lint` reported a planted floating promise through `oxlint-tsgolint` and a planted `aria-label` text through the project's own plugin, and the browser tests ran through `@vitest/browser-playwright`.
+- Lockfile: `pnpm import` converted `package-lock.json`. Every direct dependency kept its version. One transitive pair changed: `seroval` 1.9.0 and `seroval-plugins` 1.9.0, published on 2026-12-08, became 1.8.6 and 1.8.1, because `minimumReleaseAge` (default 1,440 minutes) skips versions younger than a day. Both are still in `@tanstack/router-core`'s range `^1.6.7`.
+- `minimumReleaseAge` also applies to `pnpm add`. In a non-interactive run, adding a version younger than a day still installed it, and pnpm wrote that version into `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. Checked with `seroval@1.9.0` in a scratch project.
+- Running scripts: pnpm passes everything after the script name to the script, including `--`. `pnpm test --project unit tests/tools/hash.test.ts` ran one file; `pnpm test -- --project unit tests/tools/hash.test.ts` passed the `--` on to Vitest, which then ignored the filters and ran all 64 tests. Write arguments without `--`.
+- `pnpm <script>` runs a script only when no built-in command has that name, so scripts and CI use `pnpm run <script>`. `pnpm test` is the built-in alias of `pnpm run test`.
+- Before `pnpm run` and `pnpm exec`, pnpm checks that `node_modules` matches the lockfile and installs if it does not (`verifyDepsBeforeRun` defaults to `install`).
+- CI: `pnpm/action-setup` must come before `actions/setup-node`, because `cache: pnpm` runs `pnpm store path`. pnpm turns on `--frozen-lockfile` by itself in CI. The workflow passes it anyway, so the install step reads the same everywhere. pnpm's own CI page now suggests `pnpm/setup`, which installs pnpm and Node in one step. It was not used, so that the existing `actions/setup-node` step, which reads `engines.node`, stays.
+- `oxfmt` 0.82.0 skips `pnpm-lock.yaml` by itself, as it skipped `package-lock.json`, so `.oxfmtrc.json` is unchanged.
+- Checked on Windows after deleting `node_modules`: `pnpm install --frozen-lockfile`, `pnpm check` (64 tests), `pnpm test:e2e` (3 tests), `pnpm build` and then `CI=1 pnpm test:e2e`, and `pnpm i18n:types`, which left the generated files unchanged.
+- Not verified: the CI workflow, which has never run, the install on Linux and macOS, and the `fsevents` denial on macOS.
+
 ## Decisions made on 2026-12-07
 
 - The extractor, tile builder and save decoder are TypeScript.
-- Package manager: npm. Every prototype in this document was installed with npm 10.8.1, and its peer-dependency check is what exposed the `oxc-transform-react` range problem. pnpm and bun were not tried.
+- Package manager: npm. Every prototype in this document was installed with npm 10.8.1, and its peer-dependency check is what exposed the `oxc-transform-react` range problem. pnpm and bun were not tried. Replaced by pnpm on 2026-12-08; see Package manager.
 - Routes and the quest journal: see Vite and TanStack Router.
 - The locale is a stored preference, not part of the URL. Its first value comes from `navigator.languages`, with `en` as the fallback.
 - Decoded save progress is kept in memory only in the first release.

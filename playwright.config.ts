@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 /** When set, the tests run against this origin (no path) and no local server is started. */
 const external = process.env["ATLAS_BASE_URL"];
-/** The origin of `npm run preview`. */
+/** The origin of `pnpm run preview`. */
 const local = "http://localhost:4173";
 const onCi = process.env["CI"] !== undefined;
 
@@ -15,7 +15,7 @@ export default defineConfig({
   webServer:
     external === undefined
       ? {
-          command: onCi ? "npm run preview" : "npm run build && npm run preview",
+          command: onCi ? "pnpm run preview" : "pnpm run build && pnpm run preview",
           url: local,
           reuseExistingServer: false,
         }

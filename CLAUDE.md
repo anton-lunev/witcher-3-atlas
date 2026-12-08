@@ -1,6 +1,6 @@
 # The Witcher 3 Atlas
 
-- `npm run check` must pass before a commit. CI runs the same checks, then the build and the end-to-end tests.
+- `pnpm check` must pass before a commit. CI runs the same checks, then the build and the end-to-end tests.
 - Relative imports carry their `.ts` or `.tsx` extension because Node runs the files in `tools/` directly; `lint` enforces it.
 - Read `docs/superpowers/plans/2026-12-07-atlas.md` before changing a schema.
 
