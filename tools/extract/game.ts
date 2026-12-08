@@ -1,0 +1,115 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { type Bundle, type BundleEntry, openBundle } from "./bundles.ts";
+import { MissingResource } from "./errors.ts";
+
+/** Where a depot path is stored: a bundle file name and its index record. */
+export interface GameResource {
+  readonly bundle: string;
+  readonly entry: BundleEntry;
+}
+
+/** An installed game, with every bundle open until `close`. */
+export interface Game {
+  readonly root: string;
+  readonly build: string;
+  readonly bundles: ReadonlyArray<string>;
+  readonly textureCache: string;
+  stringTable(code: string): string;
+  find(depotPath: string): GameResource | undefined;
+  read(depotPath: string): Uint8Array;
+  list(suffix: string): ReadonlyArray<GameResource>;
+  close(): void;
+}
+
+/**
+ * Opens every `.bundle` file under `<root>/content/content0/bundles` in name
+ * order. A depot path stored in several bundles resolves to the first, so the
+ * bundle a resource is reported from does not change between runs.
+ */
+export function openGame(root: string): Game {
+  const content = join(root, "content", "content0");
+  const folder = join(content, "bundles");
+  if (statSync(folder, { throwIfNoEntry: false })?.isDirectory() !== true) {
+    throw new MissingResource({ depotPath: folder });
+  }
+  // `toSorted` without a comparator orders by UTF-16 code unit, independent of locale.
+  const names = readdirSync(folder)
+    .filter((name) => name.endsWith(".bundle"))
+    .toSorted();
+
+  const opened: Array<Bundle> = [];
+  const resources = new Map<string, { readonly resource: GameResource; readonly bundle: Bundle }>();
+  try {
+    for (const name of names) {
+      const bundle = openBundle(join(folder, name));
+      opened.push(bundle);
+      for (const entry of bundle.entries) {
+        if (!resources.has(entry.path)) {
+          resources.set(entry.path, { resource: { bundle: name, entry }, bundle });
+        }
+      }
+    }
+  } catch (error) {
+    for (const bundle of opened) {
+      bundle.close();
+    }
+    throw error;
+  }
+
+  return {
+    root,
+    build: readGameBuild(root),
+    bundles: names,
+    textureCache: join(content, "texture.cache"),
+    stringTable: (code) => join(content, `${code}.w3strings`),
+    find: (depotPath) => resources.get(depotPath)?.resource,
+    read: (depotPath) => {
+      const found = resources.get(depotPath);
+      if (found === undefined) {
+        throw new MissingResource({ depotPath });
+      }
+      return found.bundle.read(found.resource.entry);
+    },
+    list: (suffix) =>
+      [...resources.values()]
+        .map(({ resource }) => resource)
+        .filter((resource) => resource.entry.path.endsWith(suffix))
+        .toSorted((a, b) => (a.entry.path < b.entry.path ? -1 : 1)),
+    close: () => {
+      for (const bundle of opened) {
+        bundle.close();
+      }
+    },
+  };
+}
+
+const FILE_VERSION = Buffer.from("FileVersion\0", "utf16le");
+
+/**
+ * The `FileVersion` text of the game executable up to its first `(`, found
+ * without a resource parser: the value follows the key at the next multiple of
+ * 4 and ends at a UTF-16 NUL. `unknown` without an executable or the key.
+ */
+export function readGameBuild(root: string): string {
+  const exe = [
+    join(root, "bin", "x64_dx12", "witcher3.exe"),
+    join(root, "bin", "x64", "witcher3.exe"),
+  ].find((file) => existsSync(file));
+  if (exe === undefined) {
+    return "unknown";
+  }
+  const bytes = readFileSync(exe);
+  const key = bytes.indexOf(FILE_VERSION);
+  if (key === -1) {
+    return "unknown";
+  }
+  const start = Math.ceil((key + FILE_VERSION.length) / 4) * 4;
+  let end = start;
+  while (end + 1 < bytes.length && (bytes[end] !== 0 || bytes[end + 1] !== 0)) {
+    end += 2;
+  }
+  const value = bytes.toString("utf16le", start, end);
+  const bracket = value.indexOf("(");
+  return bracket === -1 ? value : value.slice(0, bracket);
+}
