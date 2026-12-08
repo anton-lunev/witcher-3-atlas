@@ -6,29 +6,34 @@
 
 **Architecture:** The extractor gains a layer scan (`tools/extract/layers.ts`) that hands every placed entity of a region to visitors, an interior stage that turns interior trigger areas into an `InteriorIndex` with lossless WebP floor pictures, and a legend stage for pin type and category names. In the app, filtering, clustering, hit testing and hover timing live in plain OpenLayers functions (`src/map/features.ts`, `src/map/selection.ts`, `src/interiors/footprints.ts`); thin React components add them to the map. The URL owns the selection (`sel`) and the open floor (`floor`); `localStorage` owns the filters through schema-checked atoms. Panels are shadcn components on Tailwind CSS.
 
-**Tech Stack:** As Plans 01 to 03, plus Tailwind CSS 4.3.5 with `@tailwindcss/vite` 4.3.5, the shadcn CLI 4.24.1 with the UI SDK base (`@ui-sdk/react` 0.1.0-beta.24), MiniSearch 7.2.0, and `sharp` 0.35.6 for floor pictures.
+**Tech Stack:** As Plans 01 to 03, plus Tailwind CSS 4.3.5 with `@tailwindcss/vite` 4.3.5, the shadcn CLI 4.24.1 with the UI SDK base (`@ui-sdk/react` 0.1.0-beta.24), MiniSearch 7.2.0, `sharp` 0.35.6 for floor pictures, and `@tanstack/react-hotkeys` 0.35.0 (a beta that pins `@tanstack/hotkeys` 0.47.0) for keyboard shortcuts.
 
 **Spec:** [Atlas roadmap](2026-12-07-atlas.md), Task 3, with its Data contract and Interfaces sections. The interior format and its measured counts are in [data sources](../../data-sources.md), section Interiors; pin types, filter groups and display names are in its section Pin resources. Versions and evidence are in [stack decisions](../../stack.md). The player-facing behaviour is in the [product specification](../../product.md), section Maps and places. This plan starts after Plan 03 is merged.
 
 ## Global Constraints
 
 - Everything in the Global Constraints of Plans 01 and 02 still holds: Node 26, exact versions, `.ts` and `.tsx` extensions on relative imports, oxlint and oxfmt only, no jsdom, no screenshot assertions, the game root read-only, no byte of a game file in the repository, deterministic output.
-- Every visible string and accessible name in `src/` comes from the i18next catalog. `react/jsx-no-literals` rejects there a literal text child and a literal in `aria-label`, `alt`, `title`, `placeholder` and the other attributes its configuration lists; `className`, `role`, `type` and `key` may be literals. The rule is off for `tests/` and `e2e/`. A test that looks for a catalog text takes it from `src/i18n/locales/en/ui.json`, so a reworded text does not break it; a test's own harness may use literals.
+- Exception to Plan 02's "only asynchronous function" rule, as in Plan 03: `buildInteriors` returns a promise, because sharp encodes asynchronously. Readers, the collector and `buildInteriorIndex` stay synchronous.
+- `pnpm check` (type check, lint, format check, i18n check, tests) must exit 0 before every commit, whatever subset of commands a step lists. Lint warnings and Effect diagnostics fail it.
+- The project's agent skills are in `.claude/skills/`; `AGENTS.md` says which apply and which of their rules this project overrides.
+- Every visible string and accessible name in `src/` comes from the i18next catalog. `react/jsx-no-literals` rejects a literal text child; the local rule `atlas/no-literal-user-text` rejects literal text in `aria-label`, `aria-description`, `aria-placeholder`, `aria-roledescription`, `aria-valuetext`, `alt`, `title`, `placeholder` and `label`. Literals in `className`, `role`, `type`, `name`, `to` and `key` are allowed. The rules are off for `tests/` and `e2e/`. A test that looks for a catalog text takes it from `src/i18n/locales/en/ui.json`, so a reworded text does not break it; a test's own harness may use literals.
 - An interpolation value is never called `count`: i18next takes that name as a request for a plural form. The catalog uses `number` and `total`.
 - Every catalog key is used as a literal: `t("filters.category.general")`, never a key built from a variable. `i18n:check` reports a key it cannot find in a literal call as unused.
 - No `useMemo`, `useCallback` or `React.memo`. A value derived during render is written as a plain expression; React Compiler caches it.
 - Filtering, clustering, hit testing and hover timing are done by the OpenLayers functions, not in React. A component only creates the layer or attaches the handlers, and forwards prop changes.
 - The URL is the only owner of `sel` and `floor`. A component reads them with `useRegionSearch()` and changes them with `setSearch`. No component imports `regionRoute`; the region comes from `useRegionParam()`.
-- History: opening a floor adds a history entry, so Back closes the dialog. Every other change of `sel` or `floor` replaces the current entry: selecting, clearing the selection, choosing another floor, closing the dialog.
+- History: in this plan's components, opening a floor adds a history entry, so Back closes the dialog. Every other change of `sel` or `floor` replaces the current entry: selecting, clearing the selection, choosing another floor, closing the dialog. Plan 05 adds navigation steps (choosing a quest or an objective) that push.
 - A click that selects a feature and opens its floor is one `setSearch` call. Two calls in one event both start from the old URL, and the second undoes the first.
 - Map clicks are handled on OpenLayers' `singleclick`, never `click`. OpenLayers treats two clicks within 250 ms as a double click and zooms, wherever they land. A test waits 300 ms between two clicks on a map.
 - In Browser Mode a text matcher takes the element's whole text. A locator by role does not match an element that is not displayed; assert its absence with `not.toBeInTheDocument()`.
 - Browser tests build their manifests inline and stub `fetch`. Unit tests that need extractor output call `buildFixtureGame` and `runExtract` into a temporary directory. No unit or browser test reads `public/`.
 - A browser test that opens the region page clears `localStorage` first, and no test asserts that a storage key is absent: an atom made with `Atom.kvs` writes its default the first time it is read.
-- Branded values in tests are made with `Schema.decodeUnknownSync`, never with a cast.
-- The files under `src/components/ui/` are written by the shadcn CLI. They are formatted with oxfmt and otherwise not edited. The atlas's own components live in `src/ui/`, `src/map/` and `src/interiors/` and import them with a relative path.
+- Decode a statically typed value with `Schema.decodeSync` and an `unknown` or deliberately invalid one with `Schema.decodeUnknownSync`, whatever a code block here shows (ledger ruling; effect-tsgo exits 1 otherwise). A branded value is produced by decoding, never by a cast.
+- Plan 02's `tests/extraction/helpers.ts` holds `caught`, `readJson` and the other shared helpers; a test file imports them and never defines its own copy, whatever a code block here shows. `gameWith` of `tests/extraction/layers.ts` moves there as well if a second file needs it.
+- The files under `src/components/ui/` are written by the shadcn CLI. They are formatted with oxfmt and otherwise not edited. The atlas's own components live in `src/ui/`, `src/map/`, `src/interiors/` and `src/shortcuts/` and import them with a relative path.
 - A module in `src/` that a file in `tools/` imports (`src/map/categories.ts`, `src/interiors/model.ts`) imports nothing from the browser, React or OpenLayers.
 - The entrance thresholds, the floor chosen where volumes overlap and the pin symbols are the atlas's own choices, not game data. Each is a named constant, and the interior index says in `evidence` how a relation was resolved.
+- Keyboard shortcuts (Task 13) are entries of `src/shortcuts/registry.ts`, registered once by the region page's one `<MapShortcuts>`. No other component registers a hotkey or listens for `keydown` on the document or the window for a page command; Task 8's Escape for the preview is the one document listener, and Task 13 removes Task 10's `/` listener. A focused element keeps its own keys: the search field its arrows, Enter and Escape, a dialog its Escape, the map its Enter, arrows, `+` and `-`. None of those map keys is registered.
 - Test files: `tests/extraction/*.test.ts`, `tests/map/*.test.ts`, `tests/interiors/*.test.ts`, `tests/search/*.test.ts` in the `unit` project; `*.browser.test.{ts,tsx}` in the `browser` project.
 
 ## Review Focus
@@ -38,6 +43,7 @@
 3. Nothing in the game links an entrance pin to an interior. The link is by position: inside the volume, or else the nearest volume within 15 m, and a pin farther away gets no link. Pinned by the entrance test in Task 3; the real counts are checked in Task 4, Step 7.
 4. Filters are applied before clustering: a cluster's number is the count of visible members, a hidden category never appears inside a cluster, and a stored filter value that fails its schema falls back to the default. Pinned in Tasks 6 and 7.
 5. The floor preview must not open after the pointer has left or the map has moved within the hover delay; Escape must close the dialog, return focus and leave the view where it was; with reduced motion nothing is animated, and a selection must not pull the map back to the view in the URL. Pinned in Tasks 8, 10 and 11.
+6. A shortcut must never fire while the player types: in the search field a single key is text, and only `Mod+K` and `Escape` act there. Escape closes one thing at a time (an open dialog or result list first, then the preview, the card, the filter panel, the selection). Turning single-key shortcuts off stops `/`, `L`, `F`, `[`, `]` and `?`, keeps `Mod+K` and `Escape`, and survives a reload; each shortcut is registered once. Pinned in Task 13.
 
 ## Departures from the roadmap
 
@@ -60,12 +66,16 @@
 | A tap selects the feature and shows a card with an Open button | The same, and a tap on a footprint that has no pin shows the preview pinned, with an Open button | Most floors have no entrance pin, so there is no feature to select |
 | Fixture: "one building template placed twice, one interior with two overlapping floors, one cave with two entrances and one instance whose floor texture is missing" | The same four, plus four `Entrance` pins added to Plan 02's pin fixture | The entrances are pins, and pins come from the pin file |
 | The slice run passes on the owner's sign-off | The agent captures twelve images with a script and checks them against a list in Task 12. The sign-off is an Owner step that nothing waits for | As the first row |
+| `/` focuses the search field | Task 13: eight shortcuts from one registry through TanStack Hotkeys (`/`, `Mod+K`, `Escape`, `L`, `F`, `[`, `]`, `?`), a list of them, and a switch for the single-key ones | The owner chose TanStack Hotkeys on 2026-12-08; the cross-plan ledger puts the task at the end of this plan |
+| Ledger: `SearchBox({ entries, onChoose })` | `SearchBox({ entries, onChoose, ref, keyShortcuts })`, the two new props optional (Task 13) | The `/` and `Mod+K` shortcuts focus the field through the ref, and the field names its keys in `aria-keyshortcuts` |
+| Plan 03: `LayerSwitch({ manifest, value, onChange })` | Gains the optional `keyShortcuts` (Task 13) | The layer switch names its key `L` in `aria-keyshortcuts` |
+| Ledger: `MapFilters({ legend, counts })` | `MapFilters({ legend, strings, counts })`, `legend` and `strings` possibly `undefined` | A category's game name needs the strings file; the panel works while either file loads |
 
-Files this plan adds beyond the roadmap's table: `tools/extract/transform.ts`, `tools/extract/layers.ts`, `tools/extract/legend.ts`, `tools/fixtures/write-layer.ts`, `tools/fixtures/interiors.ts`, `tools/review/capture-pins-interiors.ts`, `src/interiors/model.ts`, `src/interiors/footprints.ts`, `src/interiors/FootprintLayer.tsx`, `src/map/symbols.ts`, `src/map/filters.ts`, `src/map/motion.ts`, `src/map/FeatureLayer.tsx`, `src/map/MapInteractions.tsx`, `src/ui/FeatureCard.tsx`, `e2e/interiors.spec.ts`.
+Files this plan adds beyond the roadmap's table: `tools/extract/transform.ts`, `tools/extract/layers.ts`, `tools/extract/legend.ts`, `tools/fixtures/write-layer.ts`, `tools/fixtures/interiors.ts`, `tools/review/capture-pins-interiors.ts`, `src/interiors/model.ts`, `src/interiors/footprints.ts`, `src/interiors/FootprintLayer.tsx`, `src/map/symbols.ts`, `src/map/filters.ts`, `src/map/motion.ts`, `src/map/FeatureLayer.tsx`, `src/map/MapInteractions.tsx`, `src/ui/FeatureCard.tsx`, `src/shortcuts/registry.ts`, `src/shortcuts/MapShortcuts.tsx`, `src/shortcuts/useShortcutAria.ts`, `src/shortcuts/ShortcutHelp.tsx`, `src/shortcuts/ShortcutsProvider.tsx`, `e2e/catalog.ts`, `e2e/interiors.spec.ts`.
 
-Test files beyond the roadmap's list: `tests/ui/shadcn.browser.test.tsx`, `tests/extraction/transform.test.ts`, `tests/extraction/layers.test.ts`, `tests/extraction/interior-index.test.ts`, `tests/extraction/legend.test.ts`, `tests/interiors/model.test.ts`, `tests/interiors/footprints.browser.test.ts`, `tests/map/filters.test.ts`, `tests/map/features.browser.test.ts`, `tests/map/selection.browser.test.ts`, `tests/routes/region-pins.browser.test.tsx`, `tests/routes/region-interiors.browser.test.tsx`.
+Test files beyond the roadmap's list: `tests/ui/shadcn.browser.test.tsx`, `tests/extraction/transform.test.ts`, `tests/extraction/layers.test.ts`, `tests/extraction/interior-index.test.ts`, `tests/extraction/legend.test.ts`, `tests/interiors/model.test.ts`, `tests/interiors/footprints.browser.test.ts`, `tests/map/filters.test.ts`, `tests/map/features.browser.test.ts`, `tests/map/selection.browser.test.ts`, `tests/routes/region-pins.browser.test.tsx`, `tests/routes/region-interiors.browser.test.tsx`, `tests/shortcuts/shortcuts.browser.test.tsx`.
 
-Changes to earlier plans' code that their tests pin: `SEARCH_FIELDS` in `src/state/url.ts` gains `sel` and `floor` (Task 9); the camera effect of `src/map/AtlasMap.tsx` depends on the camera's three numbers instead of the object (Task 10); `atlas.json` gains `legend` (Task 5); the extractor's output gains the interior stage's files and coverage rows and four fixture pins (Task 4). Each task that changes one lists the earlier tests to edit in a table, test by test.
+Changes to earlier plans' code that their tests pin: `SEARCH_FIELDS` in `src/state/url.ts` gains `sel` and `floor` (Task 9); the camera effect of `src/map/AtlasMap.tsx` depends on the camera's three numbers instead of the object (Task 10); `atlas.json` gains `legend` (Task 5); the extractor's output gains the interior stage's files and coverage rows and four fixture pins (Task 4); Plan 03's `LayerSwitch` gains an optional `keyShortcuts` prop and `src/App.tsx` wraps the router in `ShortcutsProvider` (Task 13). Each task that changes one lists the earlier tests to edit in a table, test by test.
 
 Known limits, stated so nobody takes them for bugs:
 
@@ -83,7 +93,7 @@ Prototype: the commands and the test below ran in a scratch project on 2026-12-0
 - Create: `docs/ui.md`
 - Create, by the shadcn CLI: `components.json`, `src/lib/utils.ts`, `src/components/ui/button.tsx`, `src/components/ui/dialog.tsx`, `src/components/ui/input.tsx`, `src/components/ui/checkbox.tsx`
 - Create: `src/index.css` (the CLI rewrites it)
-- Modify: `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `i18next.config.ts`, `src/main.tsx`, `docs/stack.md`
+- Modify: `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `i18next.config.ts`, `src/main.tsx`, `docs/stack.md`
 - Test: `tests/ui/shadcn.browser.test.tsx`
 
 **Interfaces:**
@@ -136,8 +146,8 @@ Motion: a pan or zoom the atlas starts lasts 250 ms. With `prefers-reduced-motio
 
 - [ ] **Step 2: Install Tailwind CSS and add the alias**
 
-Run: `npm install -D tailwindcss@4.3.5 @tailwindcss/vite@4.3.5`
-Expected: exits 0.
+Run: `pnpm add -D tailwindcss@4.3.5 @tailwindcss/vite@4.3.5`
+Expected: exits 0. If pnpm refuses a version as younger than a day, add exactly that `<name>@<version>` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, stage that file with the commit, and say so in the report. If pnpm prints `Packages awaiting approval: <package> skills`, the install has still succeeded; name the package in the report and leave the decision to the controller.
 
 Create `src/index.css` with the single line `@import "tailwindcss";`.
 
@@ -163,11 +173,13 @@ In `src/main.tsx` add `import "./index.css"` as the first import.
 
 - [ ] **Step 3: Run `shadcn init` and add the components**
 
-Run: `npx shadcn@4.24.1 init -t vite -b ui-sdk -p nova --pointer --no-rtl --no-monorepo -y`
-Expected: exits 0 without asking anything. It writes `components.json` with `"style": "ui-sdk-nova"`, `"rsc": false`, `"tsx": true`, `"baseColor": "neutral"`, `"cssVariables": true`, `"iconLibrary": "lucide"`, `"rtl": false` and the aliases `@/components`, `@/lib/utils`, `@/components/ui`, `@/lib`, `@/hooks`. It creates `src/components/ui/button.tsx` and `src/lib/utils.ts`, and rewrites `src/index.css` to about 135 lines that begin `@layer ui-sdk;` and import `tailwindcss`, `tw-animate-css`, `shadcn/tailwind.css` and `@fontsource-variable/geist`. If it stops at a question, the flags are wrong for the CLI version in use: check `npx shadcn@4.24.1 init --help` and do not answer by hand.
+Run: `pnpm dlx shadcn@4.24.1 init -t vite -b ui-sdk -p nova --pointer --no-rtl --no-monorepo -y`
+Expected: exits 0 without asking anything. It writes `components.json` with `"style": "ui-sdk-nova"`, `"rsc": false`, `"tsx": true`, `"baseColor": "neutral"`, `"cssVariables": true`, `"iconLibrary": "lucide"`, `"rtl": false` and the aliases `@/components`, `@/lib/utils`, `@/components/ui`, `@/lib`, `@/hooks`. It creates `src/components/ui/button.tsx` and `src/lib/utils.ts`, and rewrites `src/index.css` to about 135 lines that begin `@layer ui-sdk;` and import `tailwindcss`, `tw-animate-css`, `shadcn/tailwind.css` and `@fontsource-variable/geist`. If it stops at a question, the flags are wrong for the CLI version in use: check `pnpm dlx shadcn@4.24.1 init --help` and do not answer by hand.
 
-Run: `npx shadcn@4.24.1 add dialog input checkbox -y`
+Run: `pnpm dlx shadcn@4.24.1 add dialog input checkbox -y`
 Expected: exits 0 and creates `dialog.tsx`, `input.tsx` and `checkbox.tsx` in `src/components/ui/`.
+
+Run `pnpm run lint` and `pnpm run typecheck` right after the CLI writes its files. If `src/lib/utils.ts` is reported, fix the file by hand (it is atlas code from then on); do not add it to an ignore list.
 
 - [ ] **Step 4: Pin what the CLI installed**
 
@@ -183,14 +195,14 @@ The CLI adds these to `dependencies`. `package.json` must hold exactly these ver
 | `tw-animate-css` | 1.4.0 | Open and close animations |
 | `@fontsource-variable/geist` | 5.3.1 | The font |
 
-Run: `npm install --save-exact @ui-sdk/core@0.1.0-beta.24 @ui-sdk/react@0.1.0-beta.24 class-variance-authority@0.7.1 cn@0.5.2 lucide-react@1.89.0 shadcn@4.24.1 tw-animate-css@1.4.0 @fontsource-variable/geist@5.3.1`
-Expected: exits 0; `git diff package.json` shows the eight packages without a range.
+Run: `pnpm add @ui-sdk/core@0.1.0-beta.24 @ui-sdk/react@0.1.0-beta.24 class-variance-authority@0.7.1 cn@0.5.2 lucide-react@1.89.0 shadcn@4.24.1 tw-animate-css@1.4.0 @fontsource-variable/geist@5.3.1`
+Expected: exits 0; `git diff package.json` shows the eight packages without a range. If pnpm refuses a version as younger than a day, add exactly that `<name>@<version>` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, stage that file with the commit, and say so in the report. If pnpm prints `Packages awaiting approval: <package> skills`, the install has still succeeded; name the package in the report and leave the decision to the controller.
 
 - [ ] **Step 5: Keep the translation lint out of the generated files**
 
 `dialog.tsx` contains the literal word `Close`, which `i18next-cli lint` reports. In `i18next.config.ts` add to `extract`: `ignore: ["src/components/ui/**"]`. The lint step honours the extract ignore list; this was run against the generated `dialog.tsx` with `i18next-cli` 1.97.0.
 
-Run: `npm run format`
+Run: `pnpm run format`
 Expected: the generated files are reformatted; nothing else changes.
 
 - [ ] **Step 6: Write the test `tests/ui/shadcn.browser.test.tsx`**
@@ -257,10 +269,10 @@ test("the stylesheet is applied: buttons have the pointer cursor", async () => {
 
 - [ ] **Step 7: Run the checks**
 
-Run: `npm test -- --project browser tests/ui/shadcn.browser.test.tsx`
+Run: `pnpm test --project browser tests/ui/shadcn.browser.test.tsx`
 Expected: 3 tests pass. If the first run fails with `Failed to fetch dynamically imported module` or `Cannot read properties of null (reading 'useContext')`, run it once more: Vite was optimising the newly imported packages.
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check && npm run i18n:check && npm run build`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check && pnpm run build`
 Expected: all pass. The build output now contains a CSS file.
 
 - [ ] **Step 8: Record the result in `docs/stack.md`**
@@ -274,7 +286,7 @@ The owner captures the map menu, the quest journal and an interior minimap at 19
 - [ ] **Step 10: Commit**
 
 ```bash
-git add docs/ui.md docs/stack.md components.json package.json package-lock.json tsconfig.json vite.config.ts vitest.config.ts i18next.config.ts src/index.css src/main.tsx src/lib src/components tests/ui/shadcn.browser.test.tsx
+git add docs/ui.md docs/stack.md components.json package.json pnpm-lock.yaml tsconfig.json vite.config.ts vitest.config.ts i18next.config.ts src/index.css src/main.tsx src/lib src/components tests/ui/shadcn.browser.test.tsx
 git commit -m "feat: add Tailwind CSS and shadcn with a provisional UI specification"
 ```
 
@@ -378,9 +390,9 @@ Three facts measured on build `5.0.0.1145604` with the research reader, used by 
 
 ```ts
 import { expect, test } from "vitest"
-import { CorruptInput } from "../../tools/extract/errors.ts"
 import type { Transform } from "../../tools/extract/layers.ts"
 import { type Vec3, applyTransform, headingOf, multiply, rotationMatrix, transformOf } from "../../tools/extract/transform.ts"
+import { caught } from "./helpers.ts"
 
 const IDENTITY: Transform = { position: { x: 0, y: 0, z: 0 }, rotation: { roll: 0, pitch: 0, yaw: 0 }, scale: { x: 1, y: 1, z: 1 } }
 const rotate = (rotation: Transform["rotation"], point: Vec3): Vec3 => applyTransform({ ...IDENTITY, rotation }, point)
@@ -440,24 +452,14 @@ test("transformOf fills in what a file does not store", () => {
 })
 
 test("transformOf refuses a value of another shape and names the file", () => {
-  const attempt = (value: unknown): unknown => {
-    try {
-      return transformOf(value, "levels/fixture_land/a.w2l")
-    } catch (error) {
-      return error
-    }
-  }
-  for (const value of ["transform", 7, { position: { x: "1", y: 2, z: 3 } }]) {
-    const error = attempt(value)
-    expect(error).toBeInstanceOf(CorruptInput)
-    expect((error as CorruptInput).file).toBe("levels/fixture_land/a.w2l")
-  }
+  for (const value of ["transform", 7, { position: { x: "1", y: 2, z: 3 } }])
+    expect(caught(() => transformOf(value, "levels/fixture_land/a.w2l"))).toMatchObject({ _tag: "CorruptInput", file: "levels/fixture_land/a.w2l" })
 })
 ```
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/transform.test.ts`
+Run: `pnpm test tests/extraction/transform.test.ts`
 Expected: FAIL, cannot find `../../tools/extract/transform.ts`.
 
 - [ ] **Step 3: Write `tools/extract/transform.ts` and the `Transform` type**
@@ -466,7 +468,7 @@ Create `tools/extract/layers.ts` with the two interfaces and the `LayerVisitor` 
 
 - [ ] **Step 4: Run the test to verify it passes**
 
-Run: `npm test -- tests/extraction/transform.test.ts`
+Run: `pnpm test tests/extraction/transform.test.ts`
 Expected: 7 tests pass.
 
 - [ ] **Step 5: Write the failing test `tests/extraction/layers.test.ts`**
@@ -477,11 +479,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, test } from "vitest"
 import { vectorOf } from "../../tools/extract/cr2w.ts"
-import { CorruptInput } from "../../tools/extract/errors.ts"
 import { type Game, openGame } from "../../tools/extract/game.ts"
 import { type LayerEntity, readLayer, scanLayers, worldLayers } from "../../tools/extract/layers.ts"
 import { writeBundle } from "../../tools/fixtures/write-bundle.ts"
 import { type Triple, writeLayer } from "../../tools/fixtures/write-layer.ts"
+import { caught } from "./helpers.ts"
 
 const CAVE = "C0000000-00000000-00000000-00000001"
 const HUT = "A0000000-00000000-00000000-00000001"
@@ -568,7 +570,8 @@ test("readLayer returns the placed entities with defaults, stored values and the
   expect(cave!.components.map((component) => [component.index, component.className, component.parent])).toEqual([[3, "CR4InteriorAreaComponent", 2]])
   const area = cave!.components[0]!.properties
   expect([area["name"], area["guid"], area["height"]]).toEqual(["InteriorTrigger", TRIGGER, 1])
-  expect((area["worldPoints"] as ReadonlyArray<unknown>).map(vectorOf)).toEqual([
+  const points = area["worldPoints"]
+  expect(Array.isArray(points) ? points.map(vectorOf) : points).toEqual([
     { x: -50, y: -120, z: -5 },
     { x: -50, y: -80, z: -5 },
     { x: -110, y: -80, z: -5 },
@@ -594,21 +597,14 @@ test("scanLayers reads each layer once and hands it to every visitor in path ord
 
 test("a truncated layer stops the scan with the layer named", () => {
   const game = gameWith({ "levels/fixture_land/broken.w2l": LAYER.subarray(0, 40) })
-  let error: unknown
-  try {
-    scanLayers(game, ["fixture_land"], [])
-  } catch (caught) {
-    error = caught
-  }
-  expect(error).toBeInstanceOf(CorruptInput)
-  expect((error as CorruptInput).file).toBe("levels/fixture_land/broken.w2l")
+  expect(caught(() => scanLayers(game, ["fixture_land"], []))).toMatchObject({ _tag: "CorruptInput", file: "levels/fixture_land/broken.w2l" })
   game.close()
 })
 ```
 
 - [ ] **Step 6: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/layers.test.ts`
+Run: `pnpm test tests/extraction/layers.test.ts`
 Expected: FAIL, cannot find `../../tools/fixtures/write-layer.ts`.
 
 - [ ] **Step 7: Write `tools/fixtures/write-layer.ts` and the three functions in `tools/extract/layers.ts`**
@@ -617,7 +613,7 @@ Expected: FAIL, cannot find `../../tools/fixtures/write-layer.ts`.
 
 - [ ] **Step 8: Run the tests to verify they pass**
 
-Run: `npm test -- tests/extraction/layers.test.ts tests/extraction/transform.test.ts`
+Run: `pnpm test tests/extraction/layers.test.ts tests/extraction/transform.test.ts`
 Expected: 11 tests pass.
 
 - [ ] **Step 9: Add the real layers to `tests/extraction/real-game.test.ts`**
@@ -640,12 +636,12 @@ test("the layers of Velen and Novigrad", { timeout: 300_000 }, () => {
 })
 ```
 
-Run, with the game root set: `npm test -- tests/extraction/real-game.test.ts`
+Run, with the game root set: `pnpm test tests/extraction/real-game.test.ts`
 Expected: this test passes with the earlier ones. If the layer count is right and the entity count is not, compare the rule "parent chunk has class `CLayer`" with the "What marks an interior" part of the data sources document before changing anything.
 
 - [ ] **Step 10: Run the checks and commit**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 ```bash
@@ -870,9 +866,9 @@ test("where volumes overlap, locateFloor takes the one with the smaller height r
 })
 
 test("findFloor returns the interior and the floor's number; entranceFloors picks one floor per pin", () => {
-  const found = findFloor(INDEX, Schema.decodeUnknownSync(FloorId)("house.2"))
+  const found = findFloor(INDEX, Schema.decodeSync(FloorId)("house.2"))
   expect([found?.interior.id, found?.floor.id, found?.number]).toEqual(["house", "house.2", 2])
-  expect(findFloor(INDEX, Schema.decodeUnknownSync(FloorId)("nowhere"))).toBeUndefined()
+  expect(findFloor(INDEX, Schema.decodeSync(FloorId)("nowhere"))).toBeUndefined()
   expect([...entranceFloors(INDEX)]).toEqual([
     ["fixture-land/Entrance/both", "house.1"],
     ["fixture-land/Entrance/far", "cave.t"],
@@ -883,7 +879,7 @@ test("findFloor returns the interior and the floor's number; entranceFloors pick
 
 - [ ] **Step 3: Run the test to verify it fails**
 
-Run: `npm test -- tests/interiors/model.test.ts`
+Run: `pnpm test tests/interiors/model.test.ts`
 Expected: FAIL, cannot find `../../src/interiors/model.ts`.
 
 - [ ] **Step 4: Write `src/interiors/model.ts`**
@@ -892,7 +888,7 @@ Expected: FAIL, cannot find `../../src/interiors/model.ts`.
 
 - [ ] **Step 5: Run the test to verify it passes**
 
-Run: `npm test -- tests/interiors/model.test.ts`
+Run: `pnpm test tests/interiors/model.test.ts`
 Expected: 8 tests pass.
 
 - [ ] **Step 6: Write the failing test `tests/extraction/interior-index.test.ts`**
@@ -902,11 +898,11 @@ import { Schema } from "effect"
 import { expect, test } from "vitest"
 import { Feature, InteriorIndex, RegionId } from "../../src/data/schema.ts"
 import type { Cr2wChunk } from "../../tools/extract/cr2w.ts"
-import { CorruptInput } from "../../tools/extract/errors.ts"
 import { type InteriorSource, buildInteriorIndex, textureNames } from "../../tools/extract/interiors.ts"
 import type { LayerEntity, Transform } from "../../tools/extract/layers.ts"
+import { caught } from "./helpers.ts"
 
-const REGION = Schema.decodeUnknownSync(RegionId)("fixture-land")
+const REGION = Schema.decodeSync(RegionId)("fixture-land")
 const HUT_A = "A0000000-00000000-00000000-00000001"
 const HUT_B = "A0000000-00000000-00000000-00000002"
 const HOUSE = "B0000000-00000000-00000000-00000001"
@@ -981,7 +977,7 @@ const imageOf = (name: string) => {
   return size === undefined ? undefined : { path: `floors-0000000000000000/${name}.webp`, width: size[0], height: size[1] }
 }
 const pin = (pinType: string, tag: string, position: Triple): Feature =>
-  Schema.decodeUnknownSync(Feature)({
+  Schema.decodeSync(Feature)({
     id: `fixture-land/${pinType}/${tag}`,
     sourceTag: tag,
     kind: "pin",
@@ -1104,40 +1100,33 @@ test("entities that share a GUID, and areas that share one inside an entity, get
 
 test("an inline area without a stored outline is refused, with the layer named", () => {
   const broken = source(entity({ guid: LOST, layer: CAVES, chunk: 3 }), [area(4, TRIGGER, { texture: "fixture_cave" })])
-  let error: unknown
-  try {
-    build([broken], [])
-  } catch (caught) {
-    error = caught
-  }
-  expect(error).toBeInstanceOf(CorruptInput)
-  expect((error as CorruptInput).file).toBe(CAVES)
+  expect(caught(() => build([broken], []))).toMatchObject({ _tag: "CorruptInput", file: CAVES })
 })
 
 test("the index is sorted by ID and survives its own schema", () => {
   expect(result.index.interiors.map((interior) => interior.id)).toEqual([HUT_A, HUT_B, HOUSE, CAVE, LOST])
   expect(result.duplicates).toEqual([])
-  expect(Schema.decodeUnknownSync(InteriorIndex)(Schema.encodeSync(InteriorIndex)(result.index))).toEqual(result.index)
+  expect(Schema.decodeSync(InteriorIndex)(Schema.encodeSync(InteriorIndex)(result.index))).toEqual(result.index)
 })
 ```
 
 - [ ] **Step 7: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/interior-index.test.ts`
+Run: `pnpm test tests/extraction/interior-index.test.ts`
 Expected: FAIL, cannot find `../../tools/extract/interiors.ts`.
 
 - [ ] **Step 8: Write `textureNames` and `buildInteriorIndex` in `tools/extract/interiors.ts`**
 
-Follow the rule table. Build the result as plain values and pass the index through `Schema.decodeUnknownSync(InteriorIndex)` once at the end, so the brands come from the schema and a wrong shape fails here.
+Follow the rule table. Build the result as plain values and pass the index through `Schema.decodeSync(InteriorIndex)` once at the end, so the brands come from the schema and a wrong shape fails here.
 
 - [ ] **Step 9: Run the tests to verify they pass**
 
-Run: `npm test -- tests/extraction/interior-index.test.ts tests/interiors/model.test.ts`
+Run: `pnpm test tests/extraction/interior-index.test.ts tests/interiors/model.test.ts`
 Expected: 17 tests pass.
 
 - [ ] **Step 10: Run the checks and commit**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 ```bash
@@ -1158,7 +1147,7 @@ Layout and counts: [data sources](../../data-sources.md), section Interiors. The
 - Test: `tests/extraction/interiors.test.ts`
 
 **Interfaces:**
-- Consumes: Tasks 2 and 3; `ExtractContext`, `runExtract` from `tools/extract/run.ts`; `RegionSource` from `tools/extract/regions.ts`; `readMapSettings` from `tools/extract/map-settings.ts` (Plan 03); `TextureCache`, `TextureEntry` from `tools/extract/textures.ts`; `contentHash`, `directoryHash`, `writeHashed` from `tools/hash.ts`; `stableJson` from `tools/extract/report.ts`; `FixturePart`, `FIXTURE_PARTS` from `tools/fixtures/build.ts`; `TextureFixture` from `tools/fixtures/write-texture-cache.ts`; `sharp`, installed by Plan 03.
+- Consumes: Tasks 2 and 3; `ExtractContext`, `runExtract` from `tools/extract/run.ts`; `RegionSource` from `tools/extract/regions.ts`; `readMapSettings` from `tools/extract/map-settings.ts` (Plan 03); `TextureCache`, `TextureEntry` from `tools/extract/textures.ts`; `contentHash`, `directoryHash`, `writeHashed` from `tools/hash.ts`; `stableJson` from `tools/extract/json.ts`; `FixturePart`, `FIXTURE_PARTS` from `tools/fixtures/build.ts`; `TextureFixture` from `tools/fixtures/write-texture-cache.ts`; `sharp`, installed by Plan 03.
 - Produces, added to `tools/extract/interiors.ts`:
 
   ```ts
@@ -1256,7 +1245,7 @@ Pictures, with `flatPicture`: `fixture_hut` 64 × 48 red (255, 0, 0); `fixture_h
 - [ ] **Step 1: Write the failing test `tests/extraction/interiors.test.ts`**
 
 ```ts
-import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs"
+import { existsSync, mkdtempSync, readdirSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { Schema } from "effect"
@@ -1270,6 +1259,7 @@ import { scanLayers } from "../../tools/extract/layers.ts"
 import { runExtract } from "../../tools/extract/run.ts"
 import { openTextureCache } from "../../tools/extract/textures.ts"
 import { buildFixtureGame } from "../../tools/fixtures/build.ts"
+import { readJson } from "./helpers.ts"
 
 const HUT_A = "A0000000-00000000-00000000-00000001"
 const HUT_B = "A0000000-00000000-00000000-00000002"
@@ -1284,7 +1274,6 @@ const HUTS = "levels/fixture_land/town/huts.w2l"
 const HOUSES = "levels/fixture_land/town/house.w2l"
 const CAVES = "levels/fixture_land/caves/cave.w2l"
 
-const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"))
 const round = (value: number): number => Math.round(value * 1e6) / 1e6 + 0
 const gameRoot = join(mkdtempSync(join(tmpdir(), "atlas-interiors-")), "game")
 buildFixtureGame(gameRoot)
@@ -1407,7 +1396,7 @@ test("a region that is not a detail region gets no interiors", async () => {
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npm test -- tests/extraction/interiors.test.ts`
+Run: `pnpm test tests/extraction/interiors.test.ts`
 Expected: FAIL, `tools/extract/interiors.ts` has no export named `createInteriorCollector`.
 
 - [ ] **Step 3: Write the fixture**
@@ -1420,12 +1409,12 @@ Import `ExtractContext` with `import type`, as the features stage does.
 
 - [ ] **Step 5: Run the test to verify it passes**
 
-Run: `npm test -- tests/extraction/interiors.test.ts`
+Run: `pnpm test tests/extraction/interiors.test.ts`
 Expected: 5 tests pass.
 
 - [ ] **Step 6: Update the earlier tests that compare whole values**
 
-Run: `npm test -- --project unit`
+Run: `pnpm test --project unit`
 Expected: the tests in this table fail, and only they. Change exactly these lines and loosen nothing else.
 
 | File, test | Change |
@@ -1439,10 +1428,10 @@ Expected: the tests in this table fail, and only they. Change exactly these line
 
 Plan 02's "a second run is byte-identical" stays as it is and now also covers the interior index and the pictures.
 
-Run: `npm test -- --project unit && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test --project unit && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
-Run: `npm run data:fixtures && ls public/data/regions/fixture-land`
+Run: `pnpm run data:fixtures && ls public/data/regions/fixture-land`
 Expected: the listing has `interiors.<hash>.json` and one `floors-<hash>` directory beside the features file, the manifest and `tiles`.
 
 - [ ] **Step 7: Check Velen and Novigrad in `tests/extraction/real-game.test.ts`**
@@ -1508,7 +1497,7 @@ In "the whole pipeline, twice", raise the timeout to `2_400_000`: each run now a
   expect(computed[1]!.centre.y).toBeCloseTo(-166.6361, 3)
 ```
 
-Run, with the game root set: `npm test -- tests/extraction/real-game.test.ts`
+Run, with the game root set: `pnpm test tests/extraction/real-game.test.ts`
 Expected: all its tests pass. The numbers are the data sources document's, measured with the research reader. A different number is a finding: report it with the interior or the picture name it concerns, and change neither the rule table of Task 3 nor an expected value without the reviewer's agreement.
 
 - [ ] **Step 8: Commit**
@@ -1649,7 +1638,7 @@ test("a pin type's label key follows the game's rule", () => {
 - [ ] **Step 2: Write the failing test `tests/extraction/legend.test.ts`**
 
 ```ts
-import { mkdtempSync, readFileSync } from "node:fs"
+import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Schema } from "effect"
@@ -1659,6 +1648,7 @@ import { buildLegend, legendFor } from "../../tools/extract/legend.ts"
 import { createCoverage } from "../../tools/extract/report.ts"
 import { runExtract } from "../../tools/extract/run.ts"
 import { buildFixtureGame } from "../../tools/fixtures/build.ts"
+import { readJson } from "./helpers.ts"
 
 const IDS: Readonly<Record<string, string>> = {
   map_location_entrance: "9000200",
@@ -1672,10 +1662,9 @@ const asked: Array<string> = []
 const useKey = (key: string): StringId | undefined => {
   asked.push(key)
   const id = IDS[key]
-  return id === undefined ? undefined : Schema.decodeUnknownSync(StringId)(id)
+  return id === undefined ? undefined : Schema.decodeSync(StringId)(id)
 }
 const CATEGORY_ROWS = [{ id: "general", nameStringId: "9000210" }, { id: "exploration", nameStringId: "9000211" }, { id: "buffs", nameStringId: "9000212" }, { id: "other" }, { id: "hidden" }]
-const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"))
 
 test("the legend lists each pin type once, sorted, with the name its key resolves to", () => {
   const { legend, unknown } = legendFor(["RoadSign", "Whetstone", "Entrance", "RoadSign", "PlayerStashDiscoverable", "PlayerStash"], useKey)
@@ -1730,14 +1719,14 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
 
 - [ ] **Step 3: Run the tests to verify they fail**
 
-Run: `npm test -- tests/map/categories.test.ts tests/extraction/legend.test.ts`
+Run: `pnpm test tests/map/categories.test.ts tests/extraction/legend.test.ts`
 Expected: FAIL, cannot find `../../src/map/categories.ts` and `../../tools/extract/legend.ts`.
 
 - [ ] **Step 4: Write `src/map/categories.ts`, the schema changes, `tools/extract/legend.ts`, the call in `run.ts` and the five fixture strings**
 
 - [ ] **Step 5: Run the tests to verify they pass**
 
-Run: `npm test -- tests/map/categories.test.ts tests/extraction/legend.test.ts`
+Run: `pnpm test tests/map/categories.test.ts tests/extraction/legend.test.ts`
 Expected: 4 and 3 tests pass.
 
 - [ ] **Step 6: Add the failing tests for the names to `tests/data/names.test.ts`**
@@ -1745,13 +1734,13 @@ Expected: 4 and 3 tests pass.
 Add `Feature` and `LegendFile` to the schema import, the three functions to the import from `names.ts`, and:
 
 ```ts
-const legend = Schema.decodeUnknownSync(LegendFile)({
+const legend = Schema.decodeSync(LegendFile)({
   pinTypes: [{ pinType: "RoadSign", nameStringId: "9000201" }, { pinType: "Whetstone" }, { pinType: "Entrance", nameStringId: "77" }],
   categories: [{ id: "general", nameStringId: "9000210" }, { id: "exploration", nameStringId: "78" }, { id: "other" }],
 })
-const legendStrings = Schema.decodeUnknownSync(StringsFile)({ locale: "en", strings: { "9000001": "Fixture Crossing", "9000201": "Signpost", "9000210": "General" } })
+const legendStrings = Schema.decodeSync(StringsFile)({ locale: "en", strings: { "9000001": "Fixture Crossing", "9000201": "Signpost", "9000210": "General" } })
 const pin = (pinType: string, tag: string, nameStringId?: string) =>
-  Schema.decodeUnknownSync(Feature)({
+  Schema.decodeSync(Feature)({
     id: `fixture-land/${pinType}/${tag}`,
     sourceTag: tag,
     kind: "pin",
@@ -1858,14 +1847,14 @@ In the same file, `ENTRY` gains `legend: "data/legend.eeeeeeeeeeeeeeee.json"`.
 
 - [ ] **Step 8: Run the tests to verify they fail**
 
-Run: `npm test -- tests/data/names.test.ts && npm test -- --project browser tests/data/atlas-data.browser.test.tsx`
+Run: `pnpm test tests/data/names.test.ts && pnpm test --project browser tests/data/atlas-data.browser.test.tsx`
 Expected: FAIL. `names.ts` has no export named `featureLabel`, and `atlas-data.ts` has no export named `legendAtom`.
 
 - [ ] **Step 9: Write the three name functions and the two service methods with their atoms**
 
 - [ ] **Step 10: Update the earlier tests that compare whole values**
 
-Run: `npm test`
+Run: `pnpm test`
 Expected: the tests in this table fail, and only they. Change exactly these lines.
 
 | File, test | Change |
@@ -1878,7 +1867,7 @@ Expected: the tests in this table fail, and only they. Change exactly these line
 | `tests/extraction/run.test.ts`, "the strings file holds only the strings a manifest refers to" | Rename it "the strings file holds only the strings a manifest or the legend refers to". The expected `strings` gain `"9000200": "Entrance"`, `"9000201": "Signpost"`, `"9000210": "General"`, `"9000211": "Exploration"`, `"9000212": "Buffs"` |
 | `tests/extraction/run.test.ts`, "the coverage report counts every family" | `strings` is found 7, emitted 7 |
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: 3 + 3 new tests pass with the rest; every command exits 0.
 
 - [ ] **Step 11: Check the real legend in `tests/extraction/real-game.test.ts`**
@@ -1912,7 +1901,7 @@ In "the whole pipeline, twice": the `strings` row is `{ family: "strings", found
   expect(coverage.unresolved.filter((row) => row.kind === "pin-type")).toEqual([])
 ```
 
-Run, with the game root set: `npm test -- tests/extraction/real-game.test.ts`
+Run, with the game root set: `pnpm test tests/extraction/real-game.test.ts`
 Expected: all its tests pass.
 
 - [ ] **Step 12: Commit**
@@ -1978,8 +1967,8 @@ import { render } from "vitest-browser-react"
 import { RegionId } from "../../src/data/schema.ts"
 import { DEFAULT_FILTERS, filtersAtom, lastViewAtom, localeAtom, spoilersAtom } from "../../src/state/preferences.ts"
 
-const FIXTURE = Schema.decodeUnknownSync(RegionId)("fixture-land")
-const OTHER = Schema.decodeUnknownSync(RegionId)("other-land")
+const FIXTURE = Schema.decodeSync(RegionId)("fixture-land")
+const OTHER = Schema.decodeSync(RegionId)("other-land")
 const HIDE_BUFFS = "hide buffs"
 const MOVE = "move"
 
@@ -2049,14 +2038,14 @@ test("an expansion that does not exist makes the whole stored filter invalid", a
 
 test("the last view is kept for each region on its own", async () => {
   const first = await mount()
-  await expect.element(page.getByText("view: none", { exact: true })).toBeVisible()
+  await expect.element(page.getByText("view: none")).toBeVisible()
   await page.getByRole("button", { name: MOVE }).click()
-  await expect.element(page.getByText("view: 12.5,-3,2,outdoor", { exact: true })).toBeVisible()
+  await expect.element(page.getByText("view: 12.5,-3,2,outdoor")).toBeVisible()
   await expect.element(page.getByText("other view: none")).toBeVisible()
   expect(JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null")).toEqual({ x: 12.5, y: -3, res: 2, layer: "outdoor" })
   await first.unmount()
   await mount()
-  await expect.element(page.getByText("view: 12.5,-3,2,outdoor", { exact: true })).toBeVisible()
+  await expect.element(page.getByText("view: 12.5,-3,2,outdoor")).toBeVisible()
 })
 
 test("stored values with the right shape are read", async () => {
@@ -2070,11 +2059,9 @@ test("stored values with the right shape are read", async () => {
 })
 ```
 
-`view: none` is matched with `exact` because `other view: none` contains it.
-
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npm test -- --project browser tests/state/preferences.browser.test.tsx`
+Run: `pnpm test --project browser tests/state/preferences.browser.test.tsx`
 Expected: FAIL, cannot find `../../src/state/preferences.ts`.
 
 - [ ] **Step 3: Write `src/state/preferences.ts`**
@@ -2083,12 +2070,12 @@ Exactly the Interfaces block, with its imports.
 
 - [ ] **Step 4: Run the test to verify it passes**
 
-Run: `npm test -- --project browser tests/state/preferences.browser.test.tsx`
+Run: `pnpm test --project browser tests/state/preferences.browser.test.tsx`
 Expected: 5 tests pass.
 
 - [ ] **Step 5: Run the checks and commit**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 ```bash
@@ -2335,7 +2322,7 @@ test("a cluster of one category has its colour, a mixed cluster the neutral one,
 test("the selected feature stays drawn when its category is hidden, with a ring", async () => {
   const { layer, redraw, colourAt } = await mount()
   expect(colourAt(-100, 100, 3)).toEqual([0, 0, 0])
-  await redraw(() => setLayerSelection(layer, Schema.decodeUnknownSync(FeatureId)("fixture-land/Rift/e")))
+  await redraw(() => setLayerSelection(layer, Schema.decodeSync(FeatureId)("fixture-land/Rift/e")))
   expect(groups(layer)).toEqual(["ab", "cd", "e", "f"])
   expect(colourAt(-100, 100, 3)).toEqual(rgb(CATEGORY_COLOURS.hidden))
   expect(colourAt(-100, 100, 7)).toEqual(rgb(SELECTED_COLOUR))
@@ -2359,19 +2346,19 @@ test("the layer is marked as the pin overlay and a cluster knows its members and
 
 - [ ] **Step 3: Run the tests to verify they fail**
 
-Run: `npm test -- tests/map/filters.test.ts tests/map/features.browser.test.ts`
+Run: `pnpm test tests/map/filters.test.ts tests/map/features.browser.test.ts`
 Expected: FAIL, cannot find `../../src/map/filters.ts` and `../../src/map/features.ts`.
 
 - [ ] **Step 4: Write `src/map/symbols.ts`, `src/map/filters.ts` and `src/map/features.ts`**
 
 - [ ] **Step 5: Run the tests to verify they pass**
 
-Run: `npm test -- tests/map/filters.test.ts tests/map/features.browser.test.ts`
+Run: `pnpm test tests/map/filters.test.ts tests/map/features.browser.test.ts`
 Expected: 4 and 4 tests pass.
 
 - [ ] **Step 6: Run the checks and commit**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 ```bash
@@ -2480,7 +2467,7 @@ import { MOVE_DURATION_MS, moveTo } from "../../src/map/motion.ts"
 import { CLUSTER_FIT_PADDING, FOOTPRINT_OVERLAY, HOVER_DELAY_MS, attachMapInteractions } from "../../src/map/selection.ts"
 
 const feature = (tag: string, pinType: string, x: number, y: number): Feature =>
-  Schema.decodeUnknownSync(Feature)({
+  Schema.decodeSync(Feature)({
     id: `fixture-land/${pinType}/${tag}`,
     sourceTag: tag,
     kind: "pin",
@@ -2492,7 +2479,7 @@ const feature = (tag: string, pinType: string, x: number, y: number): Feature =>
 const FEATURES = [feature("a", "RoadSign", 0, 0), feature("b", "Harbor", 30, 0), feature("door", "Entrance", -100, -100), feature("sign", "RoadSign", 100, 100)]
 const DOOR = "fixture-land/Entrance/door"
 const SIGN = "fixture-land/RoadSign/sign"
-const CAVE = Schema.decodeUnknownSync(FloorId)("cave.t")
+const CAVE = Schema.decodeSync(FloorId)("cave.t")
 const rect = (id: string, minX: number, minY: number, maxX: number, maxY: number, minZ: number): OlFeature<Polygon> => {
   const ring = [
     [minX, minY],
@@ -2707,7 +2694,7 @@ The map element sits at the page's top left corner, so a position inside the ele
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npm test -- tests/map/selection.browser.test.ts`
+Run: `pnpm test tests/map/selection.browser.test.ts`
 Expected: FAIL, cannot find `../../src/map/motion.ts`.
 
 - [ ] **Step 3: Write `src/map/motion.ts` and `src/map/selection.ts`**
@@ -2716,12 +2703,12 @@ Keep the pending timer, the hovered target and the shown preview in variables in
 
 - [ ] **Step 4: Run the test to verify it passes**
 
-Run: `npm test -- tests/map/selection.browser.test.ts`
+Run: `pnpm test tests/map/selection.browser.test.ts`
 Expected: 13 tests pass. Run it three times: every wait in it is longer than the delay it waits for by at least 100 ms, and a failure in one run of three is a defect to fix, not to retry.
 
 - [ ] **Step 5: Run the checks and commit**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 ```bash
@@ -2744,7 +2731,7 @@ Not prototyped: the wiring in `Region.tsx` itself, because Plan 03's code does n
 
 **Files:**
 - Create: `src/ui/MapFilters.tsx`, `src/ui/FeatureCard.tsx`, `src/map/FeatureLayer.tsx`, `src/map/MapInteractions.tsx`
-- Modify: `src/state/url.ts`, `src/routes/Region.tsx`, `src/map/atlas-map.css`, `src/i18n/locales/en/ui.json`, `src/i18n/i18next.d.ts`, `src/i18n/resources.d.ts`
+- Modify: `src/state/url.ts`, `src/routes/Region.tsx`, `src/map/atlas-map.css`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`
 - Modify, tests of Plan 03: `tests/state/url.test.ts`, `tests/routes/region.browser.test.tsx`
 - Test: `tests/ui/filters.browser.test.tsx`, `tests/routes/region-pins.browser.test.tsx`
 
@@ -2800,15 +2787,15 @@ Not prototyped: the wiring in `Region.tsx` itself, because Plan 03's code does n
   - `src/map/atlas-map.css` becomes `.atlas-map { width: 100%; height: 75dvh; min-height: 320px; }`.
   - Inside `<AtlasMap>`: `<FeatureLayer key={id} features={…} filters={filters} selected={search.sel} />` once the features are loaded, and `<MapInteractions floorOf={() => undefined} onSelect={(feature) => setSearch({ sel: feature }, { replace: true })} onOpen={() => {}} onPreview={() => {}} onEnter={() => {}} />`. Task 11 replaces the four placeholders.
   - The card is shown when `search.sel` is the ID of a loaded feature, with `featureLabel(feature, strings, legend)` as its title, `onOpen={undefined}` until Task 11, and `onClose={() => setSearch({ sel: undefined }, { replace: true })}`. A `sel` that names no loaded feature shows no card and stays in the URL.
-  - The last view. `const restored = cameraOf(search) === undefined && search.layer === undefined ? lastView : undefined`: the stored view counts only when the URL names neither a view nor a layer, so a link always shows what it says. The map gets `camera={cameraOf(search) ?? restored}` and `layer={effectiveLayer(manifest, search.layer ?? restored?.layer)}`. `onCameraChange` writes the camera to the URL as before, together with `restored.layer` when there is one, in the same `setSearch` call; and it stores `{ ...camera, layer }` with the layer in effect through the atom's setter. A layer switch stores the new layer too when the URL holds a camera.
+  - The last view. `const restored = cameraOf(search) === undefined && search.layer === undefined ? lastView : undefined`: the stored view counts only when the URL names neither a view nor a layer, so a link always shows what it says. The map gets `camera={cameraOf(search) ?? restored}` and `layer={effectiveLayer(manifest, search.layer ?? restored?.layer)}`. `onCameraChange` writes the camera to the URL as before, together with `restored.layer` when there is one, in the same `setSearch` call; and it stores the camera through the atom's setter, with `layer` added only when a layer is in effect: `layer === undefined ? camera : { ...camera, layer }`. A layer switch stores the new layer too when the URL holds a camera.
 - Catalog keys added: `filters.heading` "Filters", `filters.categories` "Categories", `filters.expansions` "Expansions", `filters.option` "{{name}} ({{number}})", `filters.showing` "{{visible}} of {{total}} shown", `filters.category.general` "General", `filters.category.exploration` "Exploration", `filters.category.buffs` "Buffs", `filters.category.other` "Other", `filters.category.hidden` "Not on the game's map", `filters.expansion.base` "Base game", `filters.expansion.heartsOfStone` "Hearts of Stone", `filters.expansion.bloodAndWine` "Blood and Wine", `feature.card` "Selected place", `feature.open` "Open floor plan", `feature.close` "Close".
 
 - [ ] **Step 1: Add the catalog keys**
 
 Add the sixteen keys to `src/i18n/locales/en/ui.json`.
 
-Run: `npm run i18n:types`
-Expected: exits 0 and rewrites the two generated files.
+Run: `pnpm run i18n:types`
+Expected: exits 0; of the two generated files only `src/i18n/resources.d.ts` is expected to change.
 
 - [ ] **Step 2: Write the failing test `tests/ui/filters.browser.test.tsx`**
 
@@ -2847,11 +2834,11 @@ const FEATURES = [
   feature("f", "Entrance", "hearts-of-stone"),
 ]
 // the legend names three categories; the strings hold two of those names
-const LEGEND = Schema.decodeUnknownSync(LegendFile)({
+const LEGEND = Schema.decodeSync(LegendFile)({
   pinTypes: [],
   categories: [{ id: "general", nameStringId: "9000210" }, { id: "exploration", nameStringId: "77" }, { id: "buffs", nameStringId: "9000212" }, { id: "other" }, { id: "hidden" }],
 })
-const STRINGS = Schema.decodeUnknownSync(StringsFile)({ locale: "en", strings: { "9000210": "Common places", "9000212": "Workshops" } })
+const STRINGS = Schema.decodeSync(StringsFile)({ locale: "en", strings: { "9000210": "Common places", "9000212": "Workshops" } })
 const fill = (text: string, values: Readonly<Record<string, string | number>>): string => text.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => String(values[key]))
 
 function Harness({ named }: { named: boolean }) {
@@ -2939,14 +2926,14 @@ A checkbox keeps its name while it is toggled: a category's count does not depen
 
 - [ ] **Step 3: Run the test to verify it fails**
 
-Run: `npm test -- --project browser tests/ui/filters.browser.test.tsx`
+Run: `pnpm test --project browser tests/ui/filters.browser.test.tsx`
 Expected: FAIL, cannot find `../../src/ui/MapFilters.tsx`.
 
 - [ ] **Step 4: Write `src/ui/MapFilters.tsx`**
 
 - [ ] **Step 5: Run the test to verify it passes**
 
-Run: `npm test -- --project browser tests/ui/filters.browser.test.tsx`
+Run: `pnpm test --project browser tests/ui/filters.browser.test.tsx`
 Expected: 6 tests pass.
 
 - [ ] **Step 6: Add the two search params, test first**
@@ -2967,12 +2954,12 @@ test("a selection and a floor are kept when they are strings", () => {
 })
 ```
 
-Run: `npm test -- --project unit tests/state/url.test.ts`
+Run: `pnpm test --project unit tests/state/url.test.ts`
 Expected: FAIL: the key list lacks `floor` and `sel`.
 
 Add the two entries to `SEARCH_FIELDS`.
 
-Run: `npm test -- --project unit tests/state/url.test.ts`
+Run: `pnpm test --project unit tests/state/url.test.ts`
 Expected: 4 tests pass.
 
 - [ ] **Step 7: Write the failing test `tests/routes/region-pins.browser.test.tsx`**
@@ -3180,7 +3167,7 @@ Notes for the expectations:
 
 - [ ] **Step 8: Run the test to verify it fails**
 
-Run: `npm test -- --project browser tests/routes/region-pins.browser.test.tsx`
+Run: `pnpm test --project browser tests/routes/region-pins.browser.test.tsx`
 Expected: FAIL: the first test finds no region named "Filters".
 
 - [ ] **Step 9: Write `FeatureCard.tsx`, `FeatureLayer.tsx`, `MapInteractions.tsx`, the new rule in `atlas-map.css` and the wiring in `Region.tsx`**
@@ -3195,10 +3182,10 @@ No assertion of that file changes: the selection and the last view add nothing t
 
 - [ ] **Step 11: Run the checks**
 
-Run: `npm test -- --project browser tests/routes tests/ui`
+Run: `pnpm test --project browser tests/routes tests/ui`
 Expected: 8 tests pass in `region-pins.browser.test.tsx`, 9 in `region.browser.test.tsx`, 6 in `filters.browser.test.tsx` and 3 in `shadcn.browser.test.tsx`.
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check && npm run i18n:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check`
 Expected: all pass. `i18n:check` reports no unused key: each of the sixteen is read in a literal `t(...)` call.
 
 - [ ] **Step 12: Commit**
@@ -3220,9 +3207,9 @@ Prototype, 2026-12-08:
 - A page that changes the selection and moves the view in one handler was run against two forms of the map's camera effect. When the effect depended on the camera object, a new object with the old numbers arrived with the selection and, under reduced motion, put the map back where it had been. When it depended on the three numbers, the map ended on the chosen place with and without reduced motion. Hence the change to `AtlasMap.tsx` below.
 
 **Files:**
-- Modify: `package.json`, `package-lock.json`
+- Modify: `package.json`, `pnpm-lock.yaml`
 - Create: `src/search/normalize.ts`, `src/search/index.ts`, `src/ui/SearchBox.tsx`
-- Modify: `src/map/AtlasMap.tsx`, `src/routes/Region.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/i18next.d.ts`, `src/i18n/resources.d.ts`, `tests/routes/region-pins.browser.test.tsx`
+- Modify: `src/map/AtlasMap.tsx`, `src/routes/Region.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`, `tests/routes/region-pins.browser.test.tsx`
 - Test: `tests/search/search.test.ts`, `tests/ui/search.browser.test.tsx`
 
 **Interfaces:**
@@ -3310,8 +3297,8 @@ MiniSearch settings, exactly:
 
 - [ ] **Step 1: Install MiniSearch**
 
-Run: `npm install minisearch@7.2.0`
-Expected: exits 0.
+Run: `pnpm add minisearch@7.2.0`
+Expected: exits 0. If pnpm refuses the version as younger than a day, add exactly `minisearch@7.2.0` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, stage that file with the commit, and say so in the report. If pnpm prints `Packages awaiting approval: <package> skills`, the install has still succeeded; name the package in the report and leave the decision to the controller.
 
 - [ ] **Step 2: Write the failing test `tests/search/search.test.ts`**
 
@@ -3379,7 +3366,7 @@ test("results are capped and carry the entry", () => {
 
 - [ ] **Step 3: Run the test to verify it fails**
 
-Run: `npm test -- --project unit tests/search/search.test.ts`
+Run: `pnpm test --project unit tests/search/search.test.ts`
 Expected: FAIL, cannot find `../../src/search/index.ts`.
 
 - [ ] **Step 4: Write `src/search/normalize.ts` and `src/search/index.ts`**
@@ -3388,14 +3375,14 @@ Expected: FAIL, cannot find `../../src/search/index.ts`.
 
 - [ ] **Step 5: Run the test to verify it passes**
 
-Run: `npm test -- --project unit tests/search/search.test.ts`
+Run: `pnpm test --project unit tests/search/search.test.ts`
 Expected: 13 tests pass: two, the eight rows of the table, and three.
 
 - [ ] **Step 6: Add the catalog keys**
 
 Add the four keys to `src/i18n/locales/en/ui.json`.
 
-Run: `npm run i18n:types`
+Run: `pnpm run i18n:types`
 Expected: exits 0.
 
 - [ ] **Step 7: Write the failing test `tests/ui/search.browser.test.tsx`**
@@ -3513,14 +3500,14 @@ test("the search box was compiled by React Compiler", () => {
 
 - [ ] **Step 8: Run the test to verify it fails**
 
-Run: `npm test -- --project browser tests/ui/search.browser.test.tsx`
+Run: `pnpm test --project browser tests/ui/search.browser.test.tsx`
 Expected: FAIL, cannot find `../../src/ui/SearchBox.tsx`.
 
 - [ ] **Step 9: Write `src/ui/SearchBox.tsx`**
 
 - [ ] **Step 10: Run the test to verify it passes**
 
-Run: `npm test -- --project browser tests/ui/search.browser.test.tsx`
+Run: `pnpm test --project browser tests/ui/search.browser.test.tsx`
 Expected: 7 tests pass.
 
 - [ ] **Step 11: Add the failing region tests to `tests/routes/region-pins.browser.test.tsx`**
@@ -3561,23 +3548,23 @@ test("a pin without a name of its own is not in the search", async () => {
 })
 ```
 
-Run: `npm test -- --project browser tests/routes/region-pins.browser.test.tsx`
+Run: `pnpm test --project browser tests/routes/region-pins.browser.test.tsx`
 Expected: FAIL: the three new tests find no combobox.
 
 - [ ] **Step 12: Change the camera effect in `AtlasMap.tsx` and wire the search into `Region.tsx`**
 
 - [ ] **Step 13: Run the checks**
 
-Run: `npm test -- --project browser tests/routes tests/map`
+Run: `pnpm test --project browser tests/routes tests/map`
 Expected: 11 tests pass in `region-pins.browser.test.tsx`; the tests of `atlas-map.browser.test.tsx` and `region.browser.test.tsx` pass unchanged. The reduced-motion test is the one that fails if the camera effect still depends on the camera object.
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check && npm run i18n:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check`
 Expected: all pass.
 
 - [ ] **Step 14: Commit**
 
 ```bash
-git add package.json package-lock.json src tests/search tests/ui/search.browser.test.tsx tests/routes/region-pins.browser.test.tsx
+git add package.json pnpm-lock.yaml src tests/search tests/ui/search.browser.test.tsx tests/routes/region-pins.browser.test.tsx
 git commit -m "feat: find a place by name"
 ```
 
@@ -3595,8 +3582,8 @@ Prototype, 2026-12-08, in the scratch project of Task 9:
 Not prototyped: the wiring in `Region.tsx`, the region test and the end-to-end test, which need Plan 03's code and the built fixture data.
 
 **Files:**
-- Create: `src/interiors/footprints.ts`, `src/interiors/FootprintLayer.tsx`, `src/interiors/FloorPreview.tsx`, `src/interiors/InteriorDialog.tsx`, `e2e/interiors.spec.ts`
-- Modify: `src/routes/Region.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/i18next.d.ts`, `src/i18n/resources.d.ts`
+- Create: `src/interiors/footprints.ts`, `src/interiors/FootprintLayer.tsx`, `src/interiors/FloorPreview.tsx`, `src/interiors/InteriorDialog.tsx`, `e2e/catalog.ts`, `e2e/interiors.spec.ts`
+- Modify: `src/routes/Region.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`
 - Test: `tests/interiors/footprints.browser.test.ts`, `tests/interiors/dialog.browser.test.tsx`, `tests/routes/region-interiors.browser.test.tsx`
 
 **Interfaces:**
@@ -3661,7 +3648,7 @@ Not prototyped: the wiring in `Region.tsx`, the region test and the end-to-end t
 
 Add the nine keys to `src/i18n/locales/en/ui.json`.
 
-Run: `npm run i18n:types`
+Run: `pnpm run i18n:types`
 Expected: exits 0.
 
 - [ ] **Step 2: Write the failing test `tests/interiors/footprints.browser.test.ts`**
@@ -3795,7 +3782,7 @@ const INDEX = Schema.decodeUnknownSync(InteriorIndex)({
   ],
 })
 const BASE = "/data/regions/fixture-land/"
-const id = (text: string): FloorId => Schema.decodeUnknownSync(FloorId)(text)
+const id = (text: string): FloorId => Schema.decodeSync(FloorId)(text)
 const fill = (text: string, values: Readonly<Record<string, string | number>>): string => text.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => String(values[key]))
 const log: Array<string> = []
 afterEach(() => {
@@ -3924,14 +3911,14 @@ The entrance of the house lies at (−100, −152); with the floor turned 90° a
 
 - [ ] **Step 4: Run the tests to verify they fail**
 
-Run: `npm test -- --project browser tests/interiors`
+Run: `pnpm test --project browser tests/interiors`
 Expected: FAIL, cannot find `../../src/interiors/footprints.ts` and `../../src/interiors/FloorPreview.tsx`.
 
 - [ ] **Step 5: Write `footprints.ts`, `FootprintLayer.tsx`, `InteriorDialog.tsx` and `FloorPreview.tsx`**
 
 - [ ] **Step 6: Run the tests to verify they pass**
 
-Run: `npm test -- --project browser tests/interiors`
+Run: `pnpm test --project browser tests/interiors`
 Expected: 2 and 9 tests pass.
 
 - [ ] **Step 7: Write the failing test `tests/routes/region-interiors.browser.test.tsx`**
@@ -4195,20 +4182,30 @@ Notes for the expectations:
 
 - [ ] **Step 8: Run the test to verify it fails**
 
-Run: `npm test -- --project browser tests/routes/region-interiors.browser.test.tsx`
+Run: `pnpm test --project browser tests/routes/region-interiors.browser.test.tsx`
 Expected: FAIL: no dialog appears in the first test.
 
 - [ ] **Step 9: Wire the footprints, the preview and the dialog into `Region.tsx`**
 
 - [ ] **Step 10: Run the browser tests**
 
-Run: `npm test -- --project browser tests/routes tests/interiors`
+Run: `pnpm test --project browser tests/routes tests/interiors`
 Expected: 8 tests pass in `region-interiors.browser.test.tsx`, 11 in `region-pins.browser.test.tsx` and 9 in `region.browser.test.tsx`; 2 and 9 in `tests/interiors`. Run `region-interiors.browser.test.tsx` three times in a row; all three runs must pass.
 
-- [ ] **Step 11: Write `e2e/interiors.spec.ts`**
+- [ ] **Step 11: Write `e2e/catalog.ts` and `e2e/interiors.spec.ts`**
+
+`e2e/catalog.ts` is the one helper through which every end-to-end spec reads catalog text (Plan 05's journey imports it too). Its JSON import form was tested on 2026-12-08 in a scratch project with the repository's installed Playwright Test 1.65.2: a spec importing the helper passed, and effect-tsgo, oxlint and oxfmt accepted the file. `resolveJsonModule` in `tsconfig.json` types `en` from the file, so no `as` is needed.
+
+```ts
+import en from "../src/i18n/locales/en/ui.json" with { type: "json" }
+
+/** The English catalog, for the accessible names an end-to-end test looks up. */
+export { en }
+```
 
 ```ts
 import { expect, test } from "@playwright/test"
+import { en } from "./catalog.ts"
 
 const MOUTH = "fixture-land/Entrance/fixture_cave_mouth"
 const CAVE_FLOOR = "C0000000-00000000-00000000-00000001.F0000000-00000000-00000000-000000FF"
@@ -4220,12 +4217,12 @@ test("an entrance's floor plan opens from its card with a real picture, and Back
     if (/^\/data\/regions\/fixture-land\/floors-[0-9a-f]{16}\/fixture_cave\.webp$/.test(new URL(response.url()).pathname)) pictures.push(response.status())
   })
   await page.goto(`/fixture-land?x=-108&y=-100&res=2&sel=${MOUTH}`)
-  const card = page.getByRole("region", { name: "Selected place" })
+  const card = page.getByRole("region", { name: en.feature.card })
   await expect(card.getByRole("heading", { level: 3, name: "Entrance" })).toBeVisible()
-  await card.getByRole("button", { name: "Open floor plan" }).click()
+  await card.getByRole("button", { name: en.feature.open }).click()
   const dialog = page.getByRole("dialog", { name: "Entrance" })
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole("img", { name: "Plan of floor 1" })).toBeVisible()
+  await expect(dialog.getByRole("img", { name: en.interior.imageAlt.replace("{{number}}", "1") })).toBeVisible()
   await expect.poll(() => pictures).toEqual([200])
   expect(param(page.url(), "floor")).toBe(CAVE_FLOOR)
 
@@ -4244,20 +4241,20 @@ test("an entrance's floor plan opens from its card with a real picture, and Back
 })
 ```
 
-The floor ID is the cave's entity GUID and its trigger's GUID from Task 4's fixture.
+The floor ID is the cave's entity GUID and its trigger's GUID from Task 4's fixture. "Entrance" is game text from the fixture's strings, not catalog text, so it stays a literal.
 
 - [ ] **Step 12: Run the built fixture app**
 
-Run: `npm run data:fixtures && npm run build && npm run test:e2e`
+Run: `pnpm run data:fixtures && pnpm run build && pnpm run test:e2e`
 Expected: 6 tests pass: the five of Plans 01 to 03 and this one.
 
 - [ ] **Step 13: Run the checks and commit**
 
-Run: `npm test && npm run typecheck && npm run lint && npm run format:check && npm run i18n:check`
+Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check`
 Expected: all pass.
 
 ```bash
-git add src e2e/interiors.spec.ts tests/interiors tests/routes/region-interiors.browser.test.tsx
+git add src e2e/catalog.ts e2e/interiors.spec.ts tests/interiors tests/routes/region-interiors.browser.test.tsx
 git commit -m "feat: preview and open the floor plan of a cave or building"
 ```
 
@@ -4303,7 +4300,7 @@ Prototype, 2026-12-08, with `@playwright/test` 1.65.2 from Node: `chromium.launc
 
 - [ ] **Step 1: Write `tools/review/capture-pins-interiors.ts`**
 
-Run: `npm run typecheck && npm run lint && npm run format:check`
+Run: `pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 - [ ] **Step 2: Build the app with real Velen data**
@@ -4313,15 +4310,15 @@ Expected: all pass.
 Run:
 
 ```bash
-npm run extract -- --game-root "F:/SteamLibrary/steamapps/common/The Witcher 3"
-npm run build
+pnpm run extract --game-root "F:/SteamLibrary/steamapps/common/The Witcher 3"
+pnpm run build
 ```
 
 Expected: both exit 0. The extract now also scans the layers and writes 413 floor pictures; allow it the time Task 4's real-game test took for one run.
 
 - [ ] **Step 3: Capture**
 
-Start `npm run preview` as a background process, then run:
+Start `pnpm run preview` as a background process, then run:
 
 ```bash
 node tools/review/capture-pins-interiors.ts --base-url http://localhost:4173 --out reference/review/pins-interiors
@@ -4351,7 +4348,7 @@ Compare `desktop-dialog` with the owner's capture of an interior minimap under `
 - [ ] **Step 5: Commit**
 
 ```bash
-npm run data:fixtures
+pnpm run data:fixtures
 git add tools/review/capture-pins-interiors.ts
 git commit -m "test: add the capture script for pins, search and interiors on Velen"
 ```
@@ -4361,6 +4358,625 @@ git commit -m "test: add the capture script for pins, search and interiors on Ve
 - [ ] **Step 6: Owner step: sign off the slice against `docs/ui.md`**
 
 The owner opens the local preview on real Velen at 1920 × 1080 and on a phone, looks through the twelve images next to their own captures under `reference/`, and either approves or lists what differs from `docs/ui.md`. The roadmap makes this sign-off the pass criterion of Task 3. Plan 05 does not wait for it; what the owner lists becomes a follow-up change to `docs/ui.md` and the components.
+
+---
+
+### Task 13: Keyboard shortcuts
+
+The owner chose TanStack Hotkeys on 2026-12-08; the cross-plan ledger puts this task last in Plan 04, and Plan 05 adds its `quests` shortcut to the registry made here.
+
+Prototype, 2026-12-08, in a scratch project with this repository's versions (React 19.3.1 with React Compiler, TypeScript 7.0.2, Vitest 5.1.2 Browser Mode with Playwright chromium, the shadcn components of Task 1, `effect` 4.2.1) and `@tanstack/react-hotkeys` 0.35.0:
+
+- The registry, `MapShortcuts`, `useShortcutAria`, the preference atom, `ShortcutHelp`, the `SearchBox` with its two new props and the body of `ShortcutsProvider` below (as a component inside the scratch app's shell), on a small page standing in for the region page, passed 19 Browser Mode tests, the TypeScript type check with the project's compiler options, and oxlint with the project's React rules. The components used a stand-in for `t`. The shortcut test of Step 3 ran in this form, against these components, and passed.
+- What the runs showed, and the steps rely on:
+  - A single key or a Shift combination does not fire while a text field has focus; `Mod+K` and `Escape` do. A global `Escape` does not fire while the UI SDK `Dialog` is open, nor while the search field's result list is open (a combobox with `aria-expanded="true"`); the dialog or the field handles it.
+  - The floor keys work while focus is inside the open interior dialog. The shortcuts fire while the map's `role="application"` element has focus.
+  - `<HotkeysProvider suspendCharacterKeys>` turns off `/`, `L`, `F`, `[`, `]` and `?` and keeps `Mod+K` and `Escape`. `useFormatForAria` then gives no value for a suspended key, so `aria-keyshortcuts` names only the keys that work.
+  - A test's outer `<HotkeysProvider defaultOptions={{ platform }}>` reaches the app's own provider: with `"mac"`, `Meta+K` fires and `Control+K` does not, and the help shows `⌘ K`.
+  - A `keydown` listener on the document still receives an `Escape` that the `close` shortcut handled, so Task 8's Escape for the preview keeps working.
+  - `useHotkeyRegistrations()` lists every registration with `options.meta.name` and `options.enabled`, also from outside the app's provider.
+  - The atom reads a stored `false` on the first render and stores `false` when the switch is turned off.
+  - pnpm refused 0.35.0 on 2026-12-08 as younger than a day, together with the core it pins, `@tanstack/hotkeys` 0.47.0 (both published on 2026-12-07 at 20:02 UTC). With both excluded, the install printed `Packages awaiting approval: @tanstack/react-hotkeys skills`.
+- In Vitest 5 Browser Mode, `toHaveTextContent` with a string compares the whole text; `userEvent.keyboard("[[")` types `[` (a lone `[` opens a key descriptor), and `userEvent.keyboard("?")` types `?`.
+
+Not prototyped: the wiring in `Region.tsx`, the region tests and the end-to-end test, which need Plan 03's code and the built fixture data.
+
+The package is a beta with no breaking-change policy. If `node_modules/@tanstack/react-hotkeys/package.json` is not version 0.35.0, or its dependency `@tanstack/hotkeys` is not 0.47.0, stop and report instead of adapting the code below.
+
+**Files:**
+- Create: `src/shortcuts/registry.ts`, `src/shortcuts/MapShortcuts.tsx`, `src/shortcuts/useShortcutAria.ts`, `src/shortcuts/ShortcutHelp.tsx`, `src/shortcuts/ShortcutsProvider.tsx`
+- Modify: `package.json`, `pnpm-lock.yaml`, `src/state/preferences.ts`, `src/App.tsx`, `src/ui/SearchBox.tsx`, `src/map/LayerSwitch.tsx`, `src/routes/Region.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`, `docs/ui.md`
+- Modify, tests of earlier tasks: `tests/ui/search.browser.test.tsx`, `tests/routes/region-interiors.browser.test.tsx`, `e2e/interiors.spec.ts`
+- Test: `tests/shortcuts/shortcuts.browser.test.tsx`
+
+**Interfaces:**
+- Consumes: `useHotkeys`, `HotkeysProvider`, `useFormatForDisplay`, `useFormatForAria`, `HotkeyChord` from `@tanstack/react-hotkeys`; `SearchBox` from Task 10; `LayerSwitch`, `availableLayers`, `effectiveLayer` from Plan 03; `findFloor` from Task 3; the preferences of Task 6; `Button`, `Checkbox`, `Dialog`, `DialogContent`, `DialogTitle`, `DialogDescription` from Task 1.
+- Produces, exactly as Plan 05 expects it:
+
+  ```ts
+  // src/shortcuts/registry.ts
+  import type { HotkeyChord } from "@tanstack/react-hotkeys"
+  export const shortcuts = [
+    { id: "search", hotkey: "/" },
+    { id: "searchPalette", hotkey: "Mod+K" },
+    { id: "close", hotkey: "Escape" },
+    { id: "layer", hotkey: "L" },
+    { id: "filters", hotkey: "F" },
+    { id: "floorDown", hotkey: "[" },
+    { id: "floorUp", hotkey: "]" },
+    { id: "help", hotkey: "?" },
+  ] as const satisfies ReadonlyArray<{ readonly id: string; readonly hotkey: HotkeyChord }>
+  export type ShortcutId = (typeof shortcuts)[number]["id"]
+
+  // src/shortcuts/MapShortcuts.tsx: registers every entry once; an entry whose handler is undefined is registered disabled.
+  export function MapShortcuts(props: {
+    readonly handlers: Readonly<Record<ShortcutId, (() => void) | undefined>>
+  }): null
+  ```
+
+  - `Mod` is Command on macOS and Control elsewhere. TypeScript rejects a misspelt key in the string form, which is why the registry uses strings.
+  - Plan 05 adds `{ id: "quests", hotkey: "Q" }` to `shortcuts`, the key `shortcuts.quests`, the `quests` handler where the region page renders `<MapShortcuts>`, and the label in `ShortcutHelp`, whose `Record<ShortcutId, string>` makes a missing label a type error.
+- Produces, from `src/shortcuts/useShortcutAria.ts`: `export function useShortcutAria(): (ids: ReadonlyArray<ShortcutId>) => string | undefined`. The returned function gives the `aria-keyshortcuts` value of those entries, joined by spaces, and `undefined` when none of them is registered, enabled and not suspended.
+- Produces, from `src/shortcuts/ShortcutHelp.tsx`: `export function ShortcutHelp(props: { readonly open: boolean; readonly onClose: () => void }): React.ReactNode`, a dialog that lists every registry entry with its label and key, and holds the switch for single-key shortcuts.
+- Produces, in `src/state/preferences.ts`: `export const singleKeyShortcutsAtom = Atom.kvs({ runtime, key: "atlas.singleKeyShortcuts", schema: Schema.Boolean, defaultValue: () => true })`, beside the other preference atoms and with the same `runtime`.
+- Modifies `src/ui/SearchBox.tsx` (Task 10): the document `keydown` effect for `/` is deleted; the shortcuts do its work. The props become:
+
+  ```ts
+  export function SearchBox(props: {
+    readonly entries: ReadonlyArray<SearchEntry>
+    readonly onChoose: (entry: SearchEntry) => void
+    readonly ref?: Ref<HTMLInputElement> | undefined
+    readonly keyShortcuts?: string | undefined
+  }): React.ReactNode
+  ```
+
+  The `Input` gets `ref={props.ref}` and `aria-keyshortcuts={props.keyShortcuts}`. React 19 passes `ref` to a function component as a prop, and the shadcn `Input` hands it to the `<input>`.
+- Modifies `src/map/LayerSwitch.tsx` (Plan 03): the props gain `readonly keyShortcuts?: string | undefined`, and the `<fieldset>` gets `aria-keyshortcuts={props.keyShortcuts}`.
+- Produces, from `src/shortcuts/ShortcutsProvider.tsx`, the provider that the preference drives:
+
+  ```tsx
+  export function ShortcutsProvider(props: { readonly children: ReactNode }): React.ReactNode {
+    const singleKeys = useAtomValue(singleKeyShortcutsAtom)
+    return <HotkeysProvider suspendCharacterKeys={!singleKeys}>{props.children}</HotkeysProvider>
+  }
+  ```
+
+- Modifies `src/App.tsx`: inside `<RegistryContext.Provider>`, the `Suspense` and the router are wrapped in `<ShortcutsProvider>`. The provider reads an atom, so it sits inside the registry's provider.
+
+- Modifies `src/routes/Region.tsx`, in the loaded page:
+  - `const searchField = useRef<HTMLInputElement>(null)`, `const ariaKeys = useShortcutAria()` and `const [helpOpen, setHelpOpen] = useState(false)`.
+  - `<SearchBox ref={searchField} keyShortcuts={ariaKeys(["search", "searchPalette"])} …>`, the Filters button with `aria-keyshortcuts={ariaKeys(["filters"])}`, and `<LayerSwitch keyShortcuts={ariaKeys(["layer"])} …>`.
+  - After the layer switch, a `Button variant="outline"` labelled `shortcuts.open`, with `aria-keyshortcuts={ariaKeys(["help"])}`, that calls `setHelpOpen(true)`; and `<ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} />`.
+  - One `<MapShortcuts handlers={…}>`, with these handlers:
+
+    | Id | Handler | `undefined` when |
+    |---|---|---|
+    | `search`, `searchPalette` | `() => searchField.current?.focus()` | never |
+    | `close` | The first that applies: the card is shown, so `setSearch({ sel: undefined }, { replace: true })`; the filter panel is open, so close it; `search.sel` is set, so clear it in the same way | the preview is shown (Task 8's own Escape hides it), or none of the three applies |
+    | `layer` | The page's layer change, the function `<LayerSwitch onChange>` gets, with the kind that follows the layer in effect in `availableLayers(manifest)`, wrapping round | fewer than two layers are available |
+    | `filters` | Toggles the open state of the filter panel that the Filters button toggles | never |
+    | `floorDown`, `floorUp` | `setSearch({ floor }, { replace: true })` with the ID of `open.interior.floors[open.number - 2]` or `[open.number]`, where `open` is the `findFloor` result the dialog shows | no floor is open, or there is no floor below or above |
+    | `help` | `() => setHelpOpen(true)` | never |
+
+  - Each Escape therefore closes one thing: an open dialog or result list handles it before any shortcut, then the preview, the card, the filter panel and the selection, in that order. Escape in the search field with its list closed empties the field (Task 10) and also runs `close`; this is deliberate, and the fourth test of Step 3 pins it. From 768 px the filter panel is always shown, so `F` changes nothing visible there.
+- Catalog keys added: `shortcuts.heading` "Keyboard shortcuts", `shortcuts.open` "Show keyboard shortcuts", `shortcuts.description` "Single-key shortcuts do nothing while you type in a field.", `shortcuts.closeDialog` "Close", `shortcuts.singleKeys` "Single-key shortcuts", `shortcuts.search` "Go to the search field", `shortcuts.searchPalette` "Go to the search field, even from another field", `shortcuts.close` "Close the card or the filter panel, or clear the selection", `shortcuts.layer` "Switch to the next map layer", `shortcuts.filters` "Open or close the filter panel", `shortcuts.floorDown` "Floor below", `shortcuts.floorUp` "Floor above", `shortcuts.help` "Show this list".
+
+- [ ] **Step 1: Install TanStack Hotkeys**
+
+Run: `pnpm add @tanstack/react-hotkeys@0.35.0`
+Expected: exits 0, and `package.json` has `"@tanstack/react-hotkeys": "0.35.0"` in `dependencies`. If pnpm refuses a version as younger than a day, add exactly the refused `<name>@<version>` entries (on 2026-12-08 they were `@tanstack/react-hotkeys@0.35.0` and `@tanstack/hotkeys@0.47.0`) to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, stage that file with the commit, and say so in the report. pnpm prints `Packages awaiting approval: @tanstack/react-hotkeys skills`; the install has still succeeded. Name it in the report and leave the decision to the controller: do not run `pnpm approve` or `@tanstack/intent`, and do not edit `permissions`.
+
+- [ ] **Step 2: Add the catalog keys**
+
+Add the thirteen keys to `src/i18n/locales/en/ui.json`.
+
+Run: `pnpm run i18n:types`
+Expected: exits 0; of the two generated files only `src/i18n/resources.d.ts` is expected to change.
+
+- [ ] **Step 3: Write the failing test `tests/shortcuts/shortcuts.browser.test.tsx`**
+
+```tsx
+import { RegistryContext } from "@effect/atom-react"
+import { type HotkeyPlatform, HotkeyManager, HotkeysProvider, KeyStateTracker, useHotkeyRegistrations } from "@tanstack/react-hotkeys"
+import { AtomRegistry } from "effect/reactivity"
+import { type ReactNode, Suspense } from "react"
+import { afterEach, beforeEach, expect, test } from "vitest"
+import { page, userEvent } from "vitest/browser"
+import { cleanup, render } from "vitest-browser-react"
+import "../../src/index.css"
+import "../../src/i18n/i18n.ts"
+import en from "../../src/i18n/locales/en/ui.json" with { type: "json" }
+import type { SearchEntry } from "../../src/search/index.ts"
+import { MapShortcuts } from "../../src/shortcuts/MapShortcuts.tsx"
+import type { ShortcutId } from "../../src/shortcuts/registry.ts"
+import { ShortcutHelp } from "../../src/shortcuts/ShortcutHelp.tsx"
+import { SearchBox } from "../../src/ui/SearchBox.tsx"
+
+const ENTRIES: ReadonlyArray<SearchEntry> = [{ id: "fixture-land/RoadSign/fixture_crossing", text: "Fixture Crossing", kind: "feature" }]
+const calls: Array<ShortcutId> = []
+const record = (id: ShortcutId) => (): void => {
+  calls.push(id)
+}
+const ALL: Readonly<Record<ShortcutId, (() => void) | undefined>> = {
+  search: record("search"),
+  searchPalette: record("searchPalette"),
+  close: record("close"),
+  layer: record("layer"),
+  filters: record("filters"),
+  floorDown: record("floorDown"),
+  floorUp: record("floorUp"),
+  help: record("help"),
+}
+beforeEach(() => {
+  localStorage.clear()
+})
+afterEach(async () => {
+  await cleanup()
+  HotkeyManager.resetInstance()
+  KeyStateTracker.resetInstance()
+  calls.length = 0
+})
+function Registrations() {
+  const names = useHotkeyRegistrations().map((registration) => `${registration.options.meta?.name ?? "?"}:${registration.options.enabled === false ? "off" : "on"}`)
+  return <p data-testid="registrations">{names.toSorted().join(",")}</p>
+}
+const withKeys = (node: ReactNode, platform: HotkeyPlatform = "windows") =>
+  render(
+    <RegistryContext.Provider value={AtomRegistry.make()}>
+      <HotkeysProvider defaultOptions={{ platform }}>
+        <Suspense fallback={null}>{node}</Suspense>
+        <Registrations />
+      </HotkeysProvider>
+    </RegistryContext.Provider>,
+  )
+const field = () => page.getByRole("combobox", { name: en.search.label })
+
+test("MapShortcuts registers each entry once, and an entry without a handler as disabled", async () => {
+  await withKeys(<MapShortcuts handlers={{ ...ALL, floorDown: undefined, floorUp: undefined }} />)
+  await expect.element(page.getByTestId("registrations")).toHaveTextContent("close:on,filters:on,floorDown:off,floorUp:off,help:on,layer:on,search:on,searchPalette:on")
+  await userEvent.keyboard("[[]")
+  expect(calls).toEqual([])
+})
+
+test("each key calls its handler", async () => {
+  await withKeys(<MapShortcuts handlers={ALL} />)
+  await userEvent.keyboard("/{Control>}k{/Control}{Escape}lf[[]?")
+  expect(calls).toEqual(["search", "searchPalette", "close", "layer", "filters", "floorDown", "floorUp", "help"])
+})
+
+test("the shortcuts fire while the map's element has focus", async () => {
+  await withKeys(
+    <>
+      <div role="application" aria-label="map" tabIndex={0} style={{ width: 100, height: 100 }} />
+      <MapShortcuts handlers={ALL} />
+    </>,
+  )
+  const map = page.getByRole("application", { name: "map" })
+  map.element().focus()
+  await userEvent.keyboard("lf?{Escape}")
+  expect(calls).toEqual(["layer", "filters", "help", "close"])
+  await expect.element(map).toHaveFocus()
+})
+
+test("in the search field a single key is text, Mod+K and Escape still fire, and Escape yields to an open result list", async () => {
+  await withKeys(
+    <>
+      <SearchBox entries={ENTRIES} onChoose={() => {}} />
+      <MapShortcuts handlers={ALL} />
+    </>,
+  )
+  await field().click()
+  await userEvent.keyboard("l/f?[[]")
+  await expect.element(field()).toHaveValue("l/f?[]")
+  expect(calls).toEqual([])
+  await userEvent.keyboard("{Control>}k{/Control}")
+  expect(calls).toEqual(["searchPalette"])
+  await userEvent.keyboard("{Escape}")
+  expect(calls).toEqual(["searchPalette", "close"])
+  await expect.element(field()).toHaveValue("")
+  await field().fill("fixture")
+  await expect.element(page.getByRole("listbox")).toBeVisible()
+  await userEvent.keyboard("{Escape}")
+  await expect.element(page.getByRole("listbox")).not.toBeInTheDocument()
+  expect(calls).toEqual(["searchPalette", "close"])
+})
+
+test("the help lists every shortcut with its key, and its checkbox stores the choice", async () => {
+  await withKeys(<ShortcutHelp open={true} onClose={() => {}} />)
+  const help = page.getByRole("dialog", { name: en.shortcuts.heading })
+  await expect.element(help).toBeVisible()
+  const rows = [...help.element().querySelectorAll("dt")].map((term) => [term.textContent, term.nextElementSibling?.textContent])
+  expect(rows).toEqual([
+    [en.shortcuts.search, "/"],
+    [en.shortcuts.searchPalette, "Ctrl+K"],
+    [en.shortcuts.close, "Esc"],
+    [en.shortcuts.layer, "L"],
+    [en.shortcuts.filters, "F"],
+    [en.shortcuts.floorDown, "["],
+    [en.shortcuts.floorUp, "]"],
+    [en.shortcuts.help, "?"],
+  ])
+  const box = page.getByRole("checkbox", { name: en.shortcuts.singleKeys })
+  await expect.element(box).toBeChecked()
+  await box.click()
+  await expect.element(box).not.toBeChecked()
+  expect(localStorage.getItem("atlas.singleKeyShortcuts")).toBe("false")
+})
+
+test("on macOS Mod+K is Command+K, and the help shows it so", async () => {
+  await withKeys(
+    <>
+      <ShortcutHelp open={true} onClose={() => {}} />
+      <MapShortcuts handlers={ALL} />
+    </>,
+    "mac",
+  )
+  const help = page.getByRole("dialog", { name: en.shortcuts.heading })
+  await expect.element(help).toBeVisible()
+  expect([...help.element().querySelectorAll("kbd")].map((key) => key.textContent)[1]).toBe("⌘ K")
+  await userEvent.keyboard("{Control>}k{/Control}")
+  expect(calls).toEqual([])
+  await userEvent.keyboard("{Meta>}k{/Meta}")
+  expect(calls).toEqual(["searchPalette"])
+})
+
+test("the components were compiled by React Compiler", () => {
+  expect(ShortcutHelp.toString()).toContain("$[")
+  expect(MapShortcuts.toString()).toContain("$[")
+})
+```
+
+Notes for the expectations:
+
+- `cleanup` runs before the two resets: vitest-browser-react unmounts at the start of the next test, which is too late for a reset of the singletons.
+- The fourth test still renders Task 10's `SearchBox`, whose `/` listener focuses the field; the test types inside the field, so the listener does not change its result. Step 7 removes the listener.
+
+- [ ] **Step 4: Run the test to verify it fails**
+
+Run: `pnpm test --project browser tests/shortcuts/shortcuts.browser.test.tsx`
+Expected: FAIL, cannot find `../../src/shortcuts/MapShortcuts.tsx`.
+
+- [ ] **Step 5: Write the registry, `MapShortcuts`, `useShortcutAria`, `ShortcutHelp` and the preference atom**
+
+`src/shortcuts/registry.ts` is the block in the Interfaces above. The other three files, as they ran (with `useTranslation` in place of the stand-in):
+
+```tsx
+// src/shortcuts/MapShortcuts.tsx
+import { useHotkeys } from "@tanstack/react-hotkeys"
+import { type ShortcutId, shortcuts } from "./registry.ts"
+
+export function MapShortcuts(props: { readonly handlers: Readonly<Record<ShortcutId, (() => void) | undefined>> }): null {
+  useHotkeys(
+    shortcuts.map((shortcut) => ({
+      hotkey: shortcut.hotkey,
+      callback: () => props.handlers[shortcut.id]?.(),
+      options: { enabled: props.handlers[shortcut.id] !== undefined, meta: { name: shortcut.id } },
+    })),
+  )
+  return null
+}
+```
+
+```ts
+// src/shortcuts/useShortcutAria.ts
+import { useFormatForAria } from "@tanstack/react-hotkeys"
+import { type ShortcutId, shortcuts } from "./registry.ts"
+
+export function useShortcutAria(): (ids: ReadonlyArray<ShortcutId>) => string | undefined {
+  const formatForAria = useFormatForAria()
+  return (ids) => {
+    const values = shortcuts
+      .filter((shortcut) => ids.includes(shortcut.id))
+      .flatMap((shortcut) => {
+        const value = formatForAria(shortcut.hotkey)
+        return value === undefined ? [] : [value]
+      })
+    return values.length === 0 ? undefined : values.join(" ")
+  }
+}
+```
+
+```tsx
+// src/shortcuts/ShortcutHelp.tsx
+import { useAtom } from "@effect/atom-react"
+import { useFormatForDisplay } from "@tanstack/react-hotkeys"
+import { useTranslation } from "react-i18next"
+import { Button } from "../components/ui/button.tsx"
+import { Checkbox } from "../components/ui/checkbox.tsx"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog.tsx"
+import { singleKeyShortcutsAtom } from "../state/preferences.ts"
+import { type ShortcutId, shortcuts } from "./registry.ts"
+
+export function ShortcutHelp(props: { readonly open: boolean; readonly onClose: () => void }): React.ReactNode {
+  const { t } = useTranslation()
+  const formatForDisplay = useFormatForDisplay()
+  const [singleKeys, setSingleKeys] = useAtom(singleKeyShortcutsAtom)
+  const labels: Readonly<Record<ShortcutId, string>> = {
+    search: t("shortcuts.search"),
+    searchPalette: t("shortcuts.searchPalette"),
+    close: t("shortcuts.close"),
+    layer: t("shortcuts.layer"),
+    filters: t("shortcuts.filters"),
+    floorDown: t("shortcuts.floorDown"),
+    floorUp: t("shortcuts.floorUp"),
+    help: t("shortcuts.help"),
+  }
+  return (
+    <Dialog
+      open={props.open}
+      onOpenChange={(next) => {
+        if (!next) props.onClose()
+      }}
+    >
+      {props.open ? (
+        <DialogContent showCloseButton={false}>
+          <DialogTitle>{t("shortcuts.heading")}</DialogTitle>
+          <DialogDescription>{t("shortcuts.description")}</DialogDescription>
+          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+            {shortcuts.map((shortcut) => (
+              <div key={shortcut.id} className="contents">
+                <dt>{labels[shortcut.id]}</dt>
+                <dd>
+                  <kbd dir="ltr">{formatForDisplay(shortcut.hotkey)}</kbd>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <label className="flex items-center gap-2">
+            <Checkbox checked={singleKeys} onCheckedChange={(checked) => setSingleKeys(checked === true)} />
+            <span>{t("shortcuts.singleKeys")}</span>
+          </label>
+          <Button onClick={() => props.onClose()}>{t("shortcuts.closeDialog")}</Button>
+        </DialogContent>
+      ) : null}
+    </Dialog>
+  )
+}
+```
+
+- The `Checkbox` reports `boolean | "indeterminate"`, hence `checked === true`.
+- The dialog's root stays mounted and its content renders only while open, as in `InteriorDialog`, so that it returns focus when it closes.
+- Add `singleKeyShortcutsAtom` to `src/state/preferences.ts` as given in the Interfaces.
+
+- [ ] **Step 6: Run the test to verify it passes**
+
+Run: `pnpm test --project browser tests/shortcuts/shortcuts.browser.test.tsx`
+Expected: 7 tests pass.
+
+- [ ] **Step 7: Move the slash key out of `SearchBox` and name the keys on the controls**
+
+In `tests/ui/search.browser.test.tsx` (Task 10), delete `<button>elsewhere</button>` from `mount` and replace the test "the slash key focuses the field from elsewhere and is an ordinary character inside it" with:
+
+```tsx
+test("the slash key is an ordinary character in the field", async () => {
+  await mount()
+  await field().click()
+  await userEvent.keyboard("a/b")
+  await expect.element(field()).toHaveValue("a/b")
+})
+```
+
+Then change `src/ui/SearchBox.tsx` and `src/map/LayerSwitch.tsx` as the Interfaces say.
+
+Run: `pnpm test --project browser tests/ui/search.browser.test.tsx tests/shortcuts`
+Expected: 7 tests pass in each file.
+
+- [ ] **Step 8: Add the failing region tests to `tests/routes/region-interiors.browser.test.tsx`**
+
+Import `HotkeyManager`, `HotkeysProvider`, `KeyStateTracker` and `useHotkeyRegistrations` from `@tanstack/react-hotkeys`, and `cleanup` beside `render` from `vitest-browser-react`. Make these the first three lines of `afterEach`:
+
+```tsx
+  await cleanup()
+  HotkeyManager.resetInstance()
+  KeyStateTracker.resetInstance()
+```
+
+Replace `open` with `mount` and `open` below, keeping the comment on `open`, and add the helpers and the tests:
+
+```tsx
+function Registrations() {
+  const names = useHotkeyRegistrations().map((registration) => `${registration.options.meta?.name ?? "?"}:${registration.options.enabled === false ? "off" : "on"}`)
+  return <p data-testid="registrations">{names.toSorted().join(",")}</p>
+}
+const mount = (url: string) => {
+  history.replaceState(null, "", url)
+  return render(
+    <HotkeysProvider defaultOptions={{ platform: "windows" }}>
+      <App router={createAppRouter()} registry={AtomRegistry.make()} />
+      <Registrations />
+    </HotkeysProvider>,
+  )
+}
+const open = async (url: string): Promise<void> => {
+  await mount(url)
+  await expect.element(page.getByText(fill(en.filters.showing, { visible: 3, total: 3 }))).toBeVisible()
+  await wait(300)
+}
+const registrations = () => page.getByTestId("registrations")
+const searchField = () => page.getByRole("combobox", { name: en.search.label })
+const layerSwitch = () => page.getByRole("group", { name: en.map.layerSwitch })
+const blur = (): void => {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+}
+const registered = (on: ReadonlyArray<string>): string =>
+  ["close", "filters", "floorDown", "floorUp", "help", "layer", "search", "searchPalette"].map((id) => `${id}:${on.includes(id) ? "on" : "off"}`).join(",")
+const UNLESS_FLOORS = ["filters", "help", "layer", "search", "searchPalette"]
+
+test("/ and Ctrl+K go to the search field, and keys typed there stay text", async () => {
+  await open("/fixture-land?x=-100&y=-150&res=0.5")
+  await userEvent.keyboard("/")
+  await expect.element(searchField()).toHaveFocus()
+  await expect.element(searchField()).toHaveValue("")
+  await userEvent.keyboard("l?f")
+  await expect.element(searchField()).toHaveValue("l?f")
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+  expect(param("layer")).toBeNull()
+  blur()
+  await userEvent.keyboard("{Control>}k{/Control}")
+  await expect.element(searchField()).toHaveFocus()
+})
+
+test("L switches to the next layer and replaces the history entry", async () => {
+  await open("/fixture-land?x=-100&y=-150&res=0.5")
+  const entries = history.length
+  await userEvent.keyboard("l")
+  await expect.poll(() => param("layer")).toBe("outdoor")
+  await expect.element(page.getByRole("radio", { name: en.map.layer.outdoor })).toBeChecked()
+  await userEvent.keyboard("l")
+  await expect.poll(() => param("layer")).toBe("regional")
+  expect(history.length).toBe(entries)
+})
+
+test("on a phone F opens and closes the filter panel, and Escape closes the card first, then the panel", async () => {
+  await page.viewport(390, 844)
+  await mount(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`)
+  await expect.element(card()).toBeVisible()
+  const button = page.getByRole("button", { name: en.filters.heading })
+  await expect.element(button).toHaveAttribute("aria-keyshortcuts", "F")
+  await userEvent.keyboard("f")
+  await expect.element(button).toHaveAttribute("aria-expanded", "true")
+  await userEvent.keyboard("f")
+  await expect.element(button).toHaveAttribute("aria-expanded", "false")
+  await userEvent.keyboard("f")
+  await expect.element(button).toHaveAttribute("aria-expanded", "true")
+  await userEvent.keyboard("{Escape}")
+  await expect.element(card()).not.toBeInTheDocument()
+  await expect.poll(() => param("sel")).toBeNull()
+  await expect.element(button).toHaveAttribute("aria-expanded", "true")
+  await userEvent.keyboard("{Escape}")
+  await expect.element(button).toHaveAttribute("aria-expanded", "false")
+  await expect.element(registrations()).toHaveTextContent(registered(UNLESS_FLOORS))
+})
+
+test("[ and ] change the floor of the open interior and stop at the ends; Escape closes only the dialog", async () => {
+  await open(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`)
+  await expect.element(dialog("Entrance")).toBeVisible()
+  await expect.element(registrations()).toHaveTextContent(registered(["close", "floorUp", ...UNLESS_FLOORS]))
+  const entries = history.length
+  await userEvent.keyboard("]]")
+  await expect.poll(() => param("floor")).toBe("house.2")
+  await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true")
+  await expect.element(registrations()).toHaveTextContent(registered(["close", "floorDown", ...UNLESS_FLOORS]))
+  await userEvent.keyboard("[[")
+  await expect.poll(() => param("floor")).toBe("house.1")
+  expect(history.length).toBe(entries)
+  await userEvent.keyboard("{Escape}")
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+  expect(param("sel")).toBe(DOOR)
+  await expect.element(card()).toBeVisible()
+})
+
+test("? lists every shortcut, and Escape closes only the list", async () => {
+  await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`)
+  await userEvent.keyboard("?")
+  const help = page.getByRole("dialog", { name: en.shortcuts.heading })
+  await expect.element(help).toBeVisible()
+  expect([...help.element().querySelectorAll("kbd")].map((key) => key.textContent)).toEqual(["/", "Ctrl+K", "Esc", "L", "F", "[", "]", "?"])
+  await userEvent.keyboard("{Escape}")
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+  expect(param("sel")).toBe(MOUTH)
+})
+
+test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls name only those", async () => {
+  await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`)
+  await page.getByRole("button", { name: en.shortcuts.open }).click()
+  const box = page.getByRole("checkbox", { name: en.shortcuts.singleKeys })
+  await box.click()
+  await expect.element(box).not.toBeChecked()
+  expect(localStorage.getItem("atlas.singleKeyShortcuts")).toBe("false")
+  await page.getByRole("dialog", { name: en.shortcuts.heading }).getByRole("button", { name: en.shortcuts.closeDialog }).click()
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+  await expect.element(searchField()).toHaveAttribute("aria-keyshortcuts", "Control+K")
+  expect(layerSwitch().element().hasAttribute("aria-keyshortcuts")).toBe(false)
+  blur()
+  await userEvent.keyboard("/l?")
+  await expect.element(searchField()).not.toHaveFocus()
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+  expect(param("layer")).toBeNull()
+  await userEvent.keyboard("{Control>}k{/Control}")
+  await expect.element(searchField()).toHaveFocus()
+  blur()
+  await userEvent.keyboard("{Escape}")
+  await expect.poll(() => param("sel")).toBeNull()
+})
+
+test("a stored choice of off is read when the page opens", async () => {
+  localStorage.setItem("atlas.singleKeyShortcuts", "false")
+  await open("/fixture-land?x=-100&y=-150&res=0.5")
+  await expect.element(searchField()).toHaveAttribute("aria-keyshortcuts", "Control+K")
+  expect(layerSwitch().element().hasAttribute("aria-keyshortcuts")).toBe(false)
+})
+
+test("each shortcut is registered once, and the controls name their keys", async () => {
+  await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`)
+  await expect.element(registrations()).toHaveTextContent(registered(["close", ...UNLESS_FLOORS]))
+  await expect.element(searchField()).toHaveAttribute("aria-keyshortcuts", "/ Control+K")
+  await expect.element(page.getByRole("button", { name: en.shortcuts.open })).toHaveAttribute("aria-keyshortcuts", "?")
+  await expect.element(layerSwitch()).toHaveAttribute("aria-keyshortcuts", "L")
+})
+```
+
+Notes for the expectations:
+
+- The probe is a `<p>`, not an `<output>`, because an `<output>` has the role `status` and Task 10's tests look for the one status on the page.
+- The phone test uses `mount`, because `open` waits for the filter panel's text, which a phone hides until the panel opens. The Filters button is not displayed from 768 px, so its `aria-keyshortcuts` is checked on the phone.
+- A registration list is compared whole: `toHaveTextContent` with a string matches the element's whole text in Vitest 5.
+- The house's two floors are `house.1` and `house.2`, so `]` at floor 2 and `[` at floor 1 have no handler, which the registration list shows.
+
+Run: `pnpm test --project browser tests/routes/region-interiors.browser.test.tsx`
+Expected: FAIL: the new tests find no shortcut registered (the probe is empty) and the search field has no `aria-keyshortcuts`.
+
+- [ ] **Step 9: Wire the shortcuts into `App.tsx` and `Region.tsx`**
+
+Write `src/shortcuts/ShortcutsProvider.tsx` as the Interfaces show it, with `useAtomValue` from `@effect/atom-react`, `HotkeysProvider` from `@tanstack/react-hotkeys`, `ReactNode` as a type from `react` and `singleKeyShortcutsAtom` from `../state/preferences.ts`. Then wrap the router in `src/App.tsx` and wire `Region.tsx` as the Interfaces say.
+
+- [ ] **Step 10: Run the browser tests**
+
+Run: `pnpm test --project browser tests/routes tests/interiors tests/ui tests/shortcuts`
+Expected: 16 tests pass in `region-interiors.browser.test.tsx`, 11 in `region-pins.browser.test.tsx` and 9 in `region.browser.test.tsx`; 2 and 9 in `tests/interiors`; 7 in `search.browser.test.tsx`; 7 in `shortcuts.browser.test.tsx`; the other files in `tests/ui` as before. Run `region-interiors.browser.test.tsx` three times in a row; all three runs must pass.
+
+- [ ] **Step 11: Add the end-to-end test**
+
+Add to `e2e/interiors.spec.ts`:
+
+```ts
+test("the slash key focuses the search field once the page has loaded", async ({ page }) => {
+  await page.goto("/fixture-land")
+  const field = page.getByRole("combobox", { name: en.search.label })
+  await expect(field).toBeVisible()
+  await page.keyboard.press("/")
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue("")
+})
+```
+
+Run: `pnpm run data:fixtures && pnpm run build && pnpm run test:e2e`
+Expected: 7 tests pass: the five of Plans 01 to 03 and the two in `e2e/interiors.spec.ts`.
+
+- [ ] **Step 12: Update `docs/ui.md`**
+
+In the component inventory add the row `| Shortcut list | shadcn `Dialog`, `Checkbox`, `Button` | `src/shortcuts/ShortcutHelp.tsx` |`. In the key bindings, add the shortcuts button after the Filters button in the Tab row; replace the `/` row with the rows below; and change the Effect of the row "Escape | Search field" to "Close the list when it is open; otherwise empty the field, and Escape also acts as in the row below":
+
+| Key | Where | Effect |
+|---|---|---|
+| `/`, Ctrl+K (⌘ K on macOS) | Anywhere but a text field; Ctrl+K in a text field too | Focus the search field |
+| Escape | No dialog open and no result list open | Close the preview, else the feature card, else the filter panel, else clear the selection |
+| `L` | Anywhere but a text field | Switch to the next map layer |
+| `F` | Anywhere but a text field | Open or close the filter panel (below 768 px; wider, the panel is always shown) |
+| `[`, `]` | A floor plan open | The floor below, the floor above |
+| `?` | Anywhere but a text field | Show the list of shortcuts |
+
+Add under the table: "The list of shortcuts has a switch for the single-key shortcuts (`/`, `L`, `F`, `[`, `]`, `?`), on by default and stored in the browser. Turned off, Ctrl+K and Escape still work (WCAG 2.1.4). Pan and zoom stay the map's own keys."
+
+- [ ] **Step 13: Run the checks and commit**
+
+Run: `pnpm check`
+Expected: exits 0.
+
+```bash
+git add package.json pnpm-lock.yaml docs/ui.md src tests/shortcuts tests/ui/search.browser.test.tsx tests/routes/region-interiors.browser.test.tsx e2e/interiors.spec.ts
+git commit -m "feat: add keyboard shortcuts with a help list and a switch for single keys"
+```
 
 ---
 
