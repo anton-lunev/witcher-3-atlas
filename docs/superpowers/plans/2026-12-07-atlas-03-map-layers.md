@@ -13,6 +13,9 @@
 ## Global Constraints
 
 - Everything in the Global Constraints of Plans 01 and 02 applies: the strict compiler options, `.ts` extensions on relative imports, oxlint and oxfmt only, no `useMemo`, `useCallback` or `React.memo`, every visible string from the i18next catalog, a read-only game root, forward-slash paths, deterministic output.
+- Exception to Plan 02's "only asynchronous function" rule: `buildTileLayer` and `buildRegionTiles` return promises, because sharp encodes asynchronously. Readers stay synchronous.
+- `npm run check` must pass before every commit: the type check fails on Effect suggestions, and lint fails on warnings. Decode a statically typed value with `Schema.decodeSync` and an `unknown` or deliberately invalid one with `Schema.decodeUnknownSync`, whatever a code block here shows. No `as` assertion other than `as const`, in tests too. A branded number or string is produced by decoding (for example `Schema.decodeSync(WorldMetres)(n)`), never by a cast.
+- Lint: `react/jsx-no-literals` flags literal JSX children; the local rule `atlas/no-literal-user-text` flags literal text in `aria-label`, `aria-description`, `aria-placeholder`, `aria-roledescription`, `aria-valuetext`, `alt`, `title`, `placeholder` and `label`. Literals in `className`, `role`, `type`, `name`, `to` and the like are allowed. Both rules are off under `tests/` and `e2e/`.
 - Exact versions: `sharp@0.35.6`, `ol@10.11.0`, `@effect/atom-react@4.2.1`, `@effect/platform-browser@4.2.1`.
 - A published layer is one grid: origin at the north-west corner of the world square, `(−W/2, W/2)`; tile `x` counts from the west and tile `y` from the north; `resolutions` are metres per pixel, coarsest first; `z` is an index into `resolutions`. `LayerPixels` are pixels at the layer's finest resolution, measured from the origin, `x` east and `y` south.
 - The game's tile files count `Y` from the south. Only `tools/tiles/calibration.ts` knows that.
@@ -581,7 +584,7 @@ Expected: FAIL, cannot find `../../tools/tiles/downsample.ts`.
 
 - [ ] **Step 5: Write `tools/tiles/downsample.ts` and `tools/tiles/build.ts`**
 
-From the Interfaces block. Build the returned layer as a plain object and pass it through `Schema.decodeUnknownSync(TileLayer)`: that brands its numbers and checks its shape. Do not cast.
+From the Interfaces block. Build the returned layer as a plain object and decode it: that brands its numbers and checks its shape. Do not cast. Decoding with the union schema gives the union type, so narrow the result to the `Available` variant with the tagged union's own guard or member schema (look up what `Schema.TaggedUnion` exposes in Effect 4.2.1), and throw `CorruptInput` if it is not `Available`.
 
 - [ ] **Step 6: Run the checks and commit**
 
@@ -641,7 +644,7 @@ git commit -m "feat: write WebP tile sets with levels built by exact halving"
   - With settings: `bounds` is `boundsOf(settings)`. Without settings: `context.coverage.unresolved({ kind: "map-settings", reference: region.gameWorld, reason: "no settings row and no world description" })`, both layers are `Unavailable` with reason `not-in-build`, there are no control points, and `bounds` is the box around the features' positions (around the origin when there are none) grown by 1 m on every side, so that it is never empty.
   - For each kind: no plan, or a build without a written tile, gives `Unavailable` with `not-in-build`. A plan in a region that is not `detail` gives `Unavailable` with `not-extracted`, and nothing is decoded. Otherwise `buildTileLayer` with a source whose `decode` is `context.textures.find` then `context.textures.decode`.
   - Coverage, one `source` row per region and kind with the families `regional-tiles` and `outdoor-tiles` (Plan 02's `buildCoverage` adds each family's total row and, for the known game build, its expected count): `found` is the number of the kind's tile files; `emitted` is `sourceTiles`; `skipped` has the non-zero counts among `outside-grid`, `outside-lod-range`, `transparent`, and `not-extracted` (the planned tiles of a region that is not `detail`). A detail region with an outdoor layer adds a row `outdoor-overview-tiles` with `found` and `emitted` both `overviewTiles`. Each built layer adds `context.coverage.encoding({ region, layer, setting, bytes })`.
-  - Control points are computed from the plans of the layers that were built, so a region that is not `detail` has none.
+  - Control points are computed from the plans of the layers that were built, so a region that is not `detail` has none. The `report` callback the stage passes to `controlPointsFor` adds `context.coverage.unresolved({ kind: "control-point", reference: "<gameWorld>/<tag>", reason: "no RoadSign feature with this tag" })`; add a stage test that removes the fixture's `fixture_crossing` feature from the input and expects exactly that row.
 
 - Modifies `tools/extract/run.ts`: after `buildFeatures` and before the region's manifest is written, `const tiles = await buildRegionTiles(context, region, regionDir, features.features, options.detailRegions.includes(region.id))`, and the manifest takes `bounds`, `layers` and `controlPoints` from it. This replaces the two `Unavailable` layers, the empty `controlPoints` and the pins' bounds that Plan 02 wrote.
 - Produces, from `tools/fixtures/tiles.ts`: `export const tilesPart: FixturePart`, added to `FIXTURE_PARTS` in `tools/fixtures/build.ts`.
@@ -783,7 +786,7 @@ test("two runs give the same manifest name", async () => {
 - [ ] **Step 2: Run the test to verify it fails**
 
 Run: `npm test -- --project unit tests/tiles/stage.test.ts`
-Expected: FAIL: the manifest's `layers` is empty.
+Expected: FAIL: `bounds` is still the pins' box (`{ minX: -20, minY: -70, maxX: 100, maxY: 50 }`) and both layers are `Unavailable` with `not-extracted`.
 
 - [ ] **Step 3: Write `tools/fixtures/tiles.ts` and add it to `tools/fixtures/build.ts`**
 
@@ -796,7 +799,7 @@ Expected: the 6 new tests pass. Four tests of Plan 02 compare whole values and n
 
 | File, test | Change |
 |---|---|
-| `tests/extraction/run.test.ts`, "the output is atlas.json and hashed files under data" | Compare the file list without the paths that contain `/tiles/`, and apply the hash-in-name check only to those |
+| `tests/extraction/run.test.ts`, "the output is atlas.json and hashed files under data" | Compare the file list without the paths that contain `/tiles/`, and apply the hash-in-name check only to the files outside `/tiles/` (a tile is named `<y>.webp` inside a hashed directory) |
 | `tests/extraction/run.test.ts`, "the region manifest has the pins' bounds and both layers unavailable" | Rename it "the region manifest has the map's bounds and both layers"; `bounds` is `{ minX: -256, minY: -256, maxX: 256, maxY: 256 }`; `layers` is `[expect.objectContaining({ _tag: "Available", kind: "regional" }), expect.objectContaining({ _tag: "Available", kind: "outdoor" })]`; `controlPoints` is `expect.any(Array)` |
 | `tests/extraction/run.test.ts`, "the coverage report counts every family" | Compare only the rows whose family is `areas`, `pin-types`, `pins` or `strings`, and drop the line about `encodings` |
 | `tests/extraction/fixture-game.test.ts`, "the fixture game root opens like an installed game" | Replace `expect(cache.entries).toEqual([])` with a check that the entries whose path contains `/maps/` or `/minimaps/` number 8 |
@@ -942,7 +945,7 @@ Write the six crop pairs (game tile and published tile, side by side, at 100%) t
 - [ ] **Step 4: Commit**
 
 ```bash
-git add tests/tiles/real-game.test.ts tests/extraction/real-game.test.ts
+git add tests/tiles/real-game.test.ts tests/extraction/real-game.test.ts docs/data-sources.md tools/tiles/stage.ts
 git commit -m "test: pin the Velen tile grids, counts and control points against the installed game"
 ```
 
@@ -1005,7 +1008,7 @@ Prototype: these exact Effect forms ran in Browser Mode and type-checked under t
   - `region(id)` finds the region in the entry and requests its manifest. `baseUrl` is the manifest's URL up to and including the last `/`; the map resolves `urlTemplate` against it, and `features` resolves `files.features` against it.
   - `strings(locale)` finds the locale in the entry and requests its strings file.
   - A region or locale that the entry does not list fails with `ManifestRequestError`, status 404 and `url` `<base>atlas.json#<id>`, without a request.
-  - A request that fails or returns a status outside 200–299 is retried `MANIFEST_RETRIES` time after `MANIFEST_RETRY_DELAY`, then fails with `ManifestRequestError`; `status` is 0 when there was no response. A body that does not decode fails with `ManifestDecodeError` and is not retried.
+  - A request that fails or returns a status outside 200–299 is retried `MANIFEST_RETRIES` time after `MANIFEST_RETRY_DELAY`, then fails with `ManifestRequestError`; `status` is 0 when there was no response. A body that is not JSON (for example the preview server's HTML page when `atlas.json` is missing) or that does not decode fails with `ManifestDecodeError` and is not retried. Add a test for the not-JSON body: one request, `ManifestDecodeError`.
   - `failureOf` returns the typed error of a failed result and `undefined` for anything else.
   - Each atom family is `Atom.family((key) => atlasRuntime.atom(...).pipe(Atom.setIdleTTL(MANIFEST_IDLE)))`.
 
@@ -1017,14 +1020,14 @@ const fetchJson = <S extends Schema.ConstraintDecoder<unknown>>(url: string, sch
     try: async () => {
       const response = await fetch(url)
       if (!response.ok) throw response.status
-      return (await response.json()) as unknown
+      return await response.text()
     },
     catch: (cause) => new ManifestRequestError({ url, status: typeof cause === "number" ? cause : 0 }),
   }).pipe(
     Effect.retry({ times: MANIFEST_RETRIES, schedule: Schedule.spaced(MANIFEST_RETRY_DELAY) }),
-    Effect.flatMap((json) =>
+    Effect.flatMap((text) =>
       Effect.try({
-        try: () => Schema.decodeUnknownSync(schema)(json),
+        try: () => Schema.decodeUnknownSync(schema)(JSON.parse(text)),
         catch: (cause) => new ManifestDecodeError({ url, issue: String(cause) }),
       }),
     ),
@@ -1532,7 +1535,7 @@ git commit -m "feat: add layer geometry, the camera and the URL search fields"
   - Renders `<div className="atlas-map" role="application" aria-label={t("map.label")} tabIndex={0}>` and, once the map exists, `<MapContext value={map}>{children}</MapContext>`.
   - One effect, depending on `props.region` only, creates the map and its cleanup disposes it (`map.setTarget(undefined)`, then `map.dispose()`): `new View({ projection, extent, ...viewLimits(manifest), constrainOnlyCenter: true, showFullExtent: true })` with `projection = projectionFor(manifest)` and `extent` the bounds; `new OlMap({ target, view, controls: [], layers: [...createBaseLayers(region, projection)] })`; then `view.fit(extent, { size: map.getSize() })`, which must come after the map has its target; then `map.on("moveend", …)` calling the latest `onCameraChange` with `readCamera(view)`; then `onMapReady`.
   - `controls: []` because the default zoom buttons carry English titles that are not in the catalog. The default interactions stay: drag, wheel, pinch, and with focus on the map the arrow keys, `+` and `-`.
-  - The latest `onCameraChange` is kept in a ref that an effect without dependencies updates.
+  - Neither callback prop is a dependency of the map effect: a parent passes new arrow functions on every render, and the map must not be recreated for that. Wrap `onCameraChange` and `onMapReady` with React's `useEffectEvent` (stable since React 19.2) and call the wrapped functions from the effect; confirm that `react/exhaustive-deps` in oxlint 1.97.0 accepts it with `[props.region]` as the only dependency. If it does not, keep the latest of both callbacks in one ref that an effect without dependencies updates, and read the ref inside the map effect.
   - A second effect applies `props.camera` with `applyCamera` when it is defined; a third calls `showBaseLayer(map, props.layer)`.
   - The element needs a size, in the tests too. `src/map/atlas-map.css` holds `.atlas-map { width: 100%; height: 70vh; }` and `AtlasMap.tsx` imports it. Plan 04 replaces the rule with the designed layout.
 
