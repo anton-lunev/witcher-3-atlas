@@ -29,6 +29,15 @@ export function singleByteText(view: Uint8Array): string {
 // A property's name index, type index and size.
 const PROPERTY_HEADER = 8;
 
+/**
+ * How deeply structs, arrays and variants may nest, counting the chunk's own
+ * property list as the first level. The game's resources nest a few levels;
+ * a value nested deeper is kept as a `RawValue`, so damaged input cannot
+ * overflow the stack.
+ */
+export const CR2W_MAX_DEPTH = 64;
+const TOO_DEEP = `values are nested deeper than ${CR2W_MAX_DEPTH} levels`;
+
 /** The bits of a transform's flags byte, in the order its parts are stored. */
 export const CR2W_TRANSFORM_POSITION = 1;
 export const CR2W_TRANSFORM_ROTATION = 2;
@@ -255,6 +264,9 @@ export class Values {
   readonly #chunkCount: number;
   readonly #types = new Map<string, ValueType>();
   readonly #named = new Map<string, NamedKind>();
+  // The types in `#named`, in the order they were added, so a discarded attempt can forget what it added.
+  readonly #learned: Array<string> = [];
+  #depth = 0;
 
   constructor(resource: {
     readonly names: ReadonlyArray<string>;
@@ -410,12 +422,33 @@ export class Values {
     if (reader.u8() !== 0) {
       reader.fail("a struct does not start with 00", start);
     }
-    return this.#properties(reader);
+    return this.#nested(reader, () => this.#properties(reader));
+  }
+
+  /** What `read` returns, one level deeper; past `CR2W_MAX_DEPTH` levels, corrupt input at the reader's offset. */
+  #nested<T>(reader: ByteReader, read: () => T): T {
+    if (this.#depth >= CR2W_MAX_DEPTH) {
+      reader.fail(TOO_DEEP);
+    }
+    this.#depth++;
+    try {
+      return read();
+    } finally {
+      this.#depth--;
+    }
   }
 
   #remember(type: string, kind: NamedKind): void {
     if (!this.#named.has(type)) {
       this.#named.set(type, kind);
+      this.#learned.push(type);
+    }
+  }
+
+  /** Forgets the named types remembered since `#learned` had `mark` entries. */
+  #forgetSince(mark: number): void {
+    for (const type of this.#learned.splice(mark)) {
+      this.#named.delete(type);
     }
   }
 
@@ -434,6 +467,9 @@ export class Values {
       return value;
     }
     if (bytes[0] === 0) {
+      // A struct attempt that is thrown away must not leave what its values taught about other types.
+      const mark = this.#learned.length;
+      let tooDeep: CorruptInput | undefined;
       try {
         const value = this.#struct(reader);
         if (reader.offset === reader.length) {
@@ -444,6 +480,14 @@ export class Values {
         if (!(error instanceof CorruptInput)) {
           throw error;
         }
+        if (error.reason === TOO_DEEP) {
+          tooDeep = error;
+        }
+      }
+      this.#forgetSince(mark);
+      // Nesting too deep is no reason to try another kind; the value stays raw for that reason.
+      if (tooDeep !== undefined) {
+        throw tooDeep;
       }
       reader.seek(0);
     }
@@ -517,11 +561,15 @@ export class Values {
       this.#remember(element, "enum");
     }
     // Every element takes at least one byte, so a damaged count fails at the end of the value.
-    const values: Array<unknown> = [];
-    for (let index = 0; index < count; index++) {
-      values.push(described === "named" ? this.#namedElement(element, reader) : described(reader));
-    }
-    return values;
+    return this.#nested(reader, () => {
+      const values: Array<unknown> = [];
+      for (let index = 0; index < count; index++) {
+        values.push(
+          described === "named" ? this.#namedElement(element, reader) : described(reader),
+        );
+      }
+      return values;
+    });
   }
 
   /** A type index, a size that counts itself, then a value of that type. */
@@ -538,7 +586,7 @@ export class Values {
       return null;
     }
     const variantType = nameAt(this.#names, reader, typeIndex, start, "variant type index");
-    return { variantType, value: this.#sized(variantType, payload) };
+    return { variantType, value: this.#nested(reader, () => this.#sized(variantType, payload)) };
   }
 
   /** 0 for none, a chunk index plus one, or minus an import index plus one. */

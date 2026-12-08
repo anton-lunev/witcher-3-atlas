@@ -2,7 +2,7 @@ import { posix } from "node:path";
 import { Order, Schema } from "effect";
 import { type Expansion, RegionId } from "../../src/data/schema.ts";
 import { parseResource } from "./cr2w.ts";
-import { MissingResource } from "./errors.ts";
+import { CorruptInput, MissingResource } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { type StoredFields, chunkFields, rootFields } from "./stored-fields.ts";
 
@@ -117,6 +117,8 @@ export function readAreas(game: Game): ReadonlyArray<AreaRecord> {
 }
 
 interface RegionDraft {
+  /** The depot path of the first file that named the world, for errors. */
+  readonly source: string;
   readonly worldDirs: Set<string>;
   readonly areaNames: Array<string>;
   readonly nameKeys: Set<string>;
@@ -126,8 +128,11 @@ interface RegionDraft {
 
 const byId = Order.mapInput(Order.String, (region: RegionSource) => region.id);
 
+// Lower-case letters and digits, in words joined by single hyphens.
+const REGION_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
 /** `depotPath`, which the game data refers to; a missing resource when no bundle holds it. */
-function stored(game: Game, depotPath: string): string {
+function requireStored(game: Game, depotPath: string): string {
   if (game.find(depotPath) === undefined) {
     throw new MissingResource({ depotPath });
   }
@@ -142,22 +147,26 @@ function stored(game: Game, depotPath: string): string {
  * the files its mounters name, which must be in the game. Folder names and pin
  * files are distinct and sorted, area names in `readAreas` order, name keys
  * distinct in that order; regions are sorted by ID. Strings are compared by
- * code unit.
+ * code unit. A region ID that is not lower-case letters and digits joined by
+ * single hyphens is corrupt input for the file that first named the world, an
+ * area record's file or a mounter's `.reddlc`; so is an ID that two worlds
+ * share, for the file that named the later of the two.
  */
 export function discoverRegions(game: Game): ReadonlyArray<RegionSource> {
   const drafts = new Map<string, RegionDraft>();
-  const ifStored = (depotPath: string): ReadonlyArray<string> =>
+  const storedOrNone = (depotPath: string): ReadonlyArray<string> =>
     game.find(depotPath) === undefined ? [] : [depotPath];
-  const regionOf = (worldPath: string): RegionDraft => {
+  const regionOf = (worldPath: string, source: string): RegionDraft => {
     const gameWorld = posix.basename(worldPath, WORLD_SUFFIX);
     let draft = drafts.get(gameWorld);
     if (draft === undefined) {
       draft = {
+        source,
         worldDirs: new Set(),
         areaNames: [],
         nameKeys: new Set(),
-        pinFiles: new Set(ifStored(`game/hub_pins/${gameWorld}.w2em`)),
-        questPinFiles: new Set(ifStored(`game/hub_pins/${gameWorld}.w2qm`)),
+        pinFiles: new Set(storedOrNone(`game/hub_pins/${gameWorld}.w2em`)),
+        questPinFiles: new Set(storedOrNone(`game/hub_pins/${gameWorld}.w2qm`)),
       };
       drafts.set(gameWorld, draft);
     }
@@ -167,24 +176,41 @@ export function discoverRegions(game: Game): ReadonlyArray<RegionSource> {
 
   for (const area of readAreas(game)) {
     if (area.worldFound) {
-      const draft = regionOf(area.worldPath);
+      const draft = regionOf(area.worldPath, area.source);
       draft.areaNames.push(area.areaName);
       if (area.nameKey !== undefined) {
         draft.nameKeys.add(area.nameKey);
       }
     }
   }
-  for (const { fields } of dlcChunks(game, PINS_MOUNTER_CLASS)) {
+  for (const { file, fields } of dlcChunks(game, PINS_MOUNTER_CLASS)) {
     const worldPath = fields.required("worldFilePath", fields.importPath);
     if (game.find(worldPath) === undefined) {
       continue;
     }
-    const draft = regionOf(worldPath);
-    draft.pinFiles.add(stored(game, fields.required("mappinsFilePath", fields.importPath)));
+    const draft = regionOf(worldPath, file);
+    draft.pinFiles.add(requireStored(game, fields.required("mappinsFilePath", fields.importPath)));
     const questPins = fields.importPath("questMappinsFilePath");
     if (questPins !== undefined) {
-      draft.questPinFiles.add(stored(game, questPins));
+      draft.questPinFiles.add(requireStored(game, questPins));
     }
+  }
+
+  const worldsById = new Map<RegionId, string>();
+  for (const [gameWorld, { source }] of drafts) {
+    const id = regionIdFor(gameWorld);
+    const corrupt = (reason: string): CorruptInput =>
+      new CorruptInput({ file: source, offset: 0, reason });
+    if (!REGION_ID.test(id)) {
+      throw corrupt(
+        `the world ${gameWorld} gets the region ID ${id}, which is not lower-case letters and digits joined by single hyphens`,
+      );
+    }
+    const other = worldsById.get(id);
+    if (other !== undefined) {
+      throw corrupt(`the worlds ${other} and ${gameWorld} both get the region ID ${id}`);
+    }
+    worldsById.set(id, gameWorld);
   }
 
   return [...drafts]

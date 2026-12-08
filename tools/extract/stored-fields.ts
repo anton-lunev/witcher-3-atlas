@@ -23,7 +23,7 @@ export interface StoredFields {
   readonly struct: (field: string) => StoredFields | undefined;
   /** The depot path of a `soft:` or handle reference to an import; a null reference counts as not stored. */
   readonly importPath: (field: string) => string | undefined;
-  /** An array of structs; one that is not stored is empty. */
+  /** An array of structs, each named "<where>, record <index> of <field>" in errors; one that is not stored is empty. */
   readonly records: (field: string) => ReadonlyArray<StoredFields>;
   /** What `read` returns for `field`, which must be stored. */
   readonly required: <T>(field: string, read: (field: string) => T | undefined) => T;
@@ -112,7 +112,7 @@ export function storedFields(file: string, where: string, value: unknown): Store
         throw corrupt(`${where}: ${field} is not an array`);
       }
       return stored.map((record: unknown, index) =>
-        storedFields(file, `record ${index} of ${field}`, record),
+        storedFields(file, `${where}, record ${index} of ${field}`, record),
       );
     },
     required: (field, read) => {

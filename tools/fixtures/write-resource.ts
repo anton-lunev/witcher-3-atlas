@@ -122,21 +122,70 @@ function singleByte(text: string): Uint8Array {
   return Uint8Array.from(Buffer.from(text, "latin1"));
 }
 
-const NUMBERS: ReadonlyMap<string, (value: number) => Array<number>> = new Map([
-  ["Int8", (value: number) => scalar(1, (view) => view.setInt8(0, value))],
-  ["Uint8", (value: number) => scalar(1, (view) => view.setUint8(0, value))],
-  ["Int16", (value: number) => scalar(2, (view) => view.setInt16(0, value, true))],
-  ["Uint16", u16],
-  ["Int32", (value: number) => scalar(4, (view) => view.setInt32(0, value, true))],
-  ["Uint32", u32],
-  ["Float", f32],
-  ["Double", (value: number) => scalar(8, (view) => view.setFloat64(0, value, true))],
+interface NumberType<T> {
+  readonly encode: (value: T) => Array<number>;
+  /** The smallest and largest value of an integer type; a float type takes any number. */
+  readonly range?: readonly [T, T];
+}
+
+const NUMBERS: ReadonlyMap<string, NumberType<number>> = new Map<string, NumberType<number>>([
+  [
+    "Int8",
+    { encode: (value) => scalar(1, (view) => view.setInt8(0, value)), range: [-0x80, 0x7f] },
+  ],
+  ["Uint8", { encode: (value) => scalar(1, (view) => view.setUint8(0, value)), range: [0, 0xff] }],
+  [
+    "Int16",
+    {
+      encode: (value) => scalar(2, (view) => view.setInt16(0, value, true)),
+      range: [-0x8000, 0x7fff],
+    },
+  ],
+  ["Uint16", { encode: u16, range: [0, 0xffff] }],
+  [
+    "Int32",
+    {
+      encode: (value) => scalar(4, (view) => view.setInt32(0, value, true)),
+      range: [-0x8000_0000, 0x7fff_ffff],
+    },
+  ],
+  ["Uint32", { encode: u32, range: [0, 0xffff_ffff] }],
+  ["Float", { encode: f32 }],
+  ["Double", { encode: (value) => scalar(8, (view) => view.setFloat64(0, value, true)) }],
 ]);
 
-const BIGINTS: ReadonlyMap<string, (value: bigint) => Array<number>> = new Map([
-  ["Int64", (value: bigint) => scalar(8, (view) => view.setBigInt64(0, value, true))],
-  ["Uint64", (value: bigint) => scalar(8, (view) => view.setBigUint64(0, value, true))],
+const BIGINTS: ReadonlyMap<string, NumberType<bigint>> = new Map<string, NumberType<bigint>>([
+  [
+    "Int64",
+    {
+      encode: (value) => scalar(8, (view) => view.setBigInt64(0, value, true)),
+      range: [-(2n ** 63n), 2n ** 63n - 1n],
+    },
+  ],
+  [
+    "Uint64",
+    {
+      encode: (value) => scalar(8, (view) => view.setBigUint64(0, value, true)),
+      range: [0n, 2n ** 64n - 1n],
+    },
+  ],
 ]);
+
+/** True when `value` is in `range`, and an integer when the range is a number range. */
+function fits<T extends number | bigint>(value: T, range: readonly [T, T] | undefined): boolean {
+  if (range === undefined) {
+    return true;
+  }
+  return (
+    (typeof value === "bigint" || Number.isInteger(value)) && value >= range[0] && value <= range[1]
+  );
+}
+
+/** True when `index` is an index of a list of `count` items. */
+const isIndex = (index: number, count: number): boolean =>
+  Number.isInteger(index) && index >= 0 && index < count;
+
+const MAX_NAMES = 0x1_0000;
 
 const GUID = /^([0-9A-F]{8})-([0-9A-F]{8})-([0-9A-F]{8})-([0-9A-F]{8})$/;
 
@@ -153,8 +202,9 @@ function encodeString(text: string): Array<number> {
 
 /**
  * Writes the values of one fixture: the names table fills in order of first
- * use as values are written, and references are checked against the chunks
- * and imports.
+ * use as values are written, references are checked against the chunks and
+ * imports, and integers against the range of their type. A value that does not
+ * fit is a fixture mistake, a plain `Error`.
  */
 class ValueWriter {
   readonly names: Array<string> = [""];
@@ -171,6 +221,9 @@ class ValueWriter {
     let index = this.#indices.get(text);
     if (index === undefined) {
       index = this.names.length;
+      if (index === MAX_NAMES) {
+        throw new Error(`${JSON.stringify(text)} would be name ${index}, past what a u16 indexes`);
+      }
       this.names.push(text);
       this.#indices.set(text, index);
     }
@@ -200,13 +253,13 @@ class ValueWriter {
     }
     const number = NUMBERS.get(type);
     if (number !== undefined) {
-      if (typeof value !== "number") throw mistake();
-      return number(value);
+      if (typeof value !== "number" || !fits(value, number.range)) throw mistake();
+      return number.encode(value);
     }
     const big = BIGINTS.get(type);
     if (big !== undefined) {
-      if (typeof value !== "bigint") throw mistake();
-      return big(value);
+      if (typeof value !== "bigint" || !fits(value, big.range)) throw mistake();
+      return big.encode(value);
     }
     switch (type) {
       case "Bool":
@@ -220,6 +273,7 @@ class ValueWriter {
         return encodeString(value);
       case "LocalizedString":
         if (object === undefined || !("stringId" in object)) throw mistake();
+        if (!fits(object.stringId, [0, 0xffff_ffff])) throw mistake();
         return u32(object.stringId);
       case "CGUID": {
         const parts = typeof value === "string" ? GUID.exec(value)?.slice(1) : undefined;
@@ -242,16 +296,24 @@ class ValueWriter {
         return [...u32(value.length), ...value.flatMap((item) => this.value(form.element, item))];
       case "handle":
         if (value === null) return u32(0);
-        if (object !== undefined && "chunk" in object && object.chunk < this.#chunkCount) {
+        if (object !== undefined && "chunk" in object && isIndex(object.chunk, this.#chunkCount)) {
           return u32(object.chunk + 1);
         }
-        if (object !== undefined && "import" in object && object.import < this.#importCount) {
+        if (
+          object !== undefined &&
+          "import" in object &&
+          isIndex(object.import, this.#importCount)
+        ) {
           return scalar(4, (view) => view.setInt32(0, -(object.import + 1), true));
         }
         throw mistake();
       case "soft":
         if (value === null) return u16(0);
-        if (object !== undefined && "import" in object && object.import < this.#importCount) {
+        if (
+          object !== undefined &&
+          "import" in object &&
+          isIndex(object.import, this.#importCount)
+        ) {
           return u16(object.import + 1);
         }
         throw mistake();
@@ -299,6 +361,11 @@ export function writeResource(fixture: ResourceFixture): Uint8Array {
   const values = new ValueWriter(fixture.chunks.length, imports.length);
   // The data first: writing the values is what fills the names table.
   const chunks = fixture.chunks.map((chunk, index) => {
+    if (chunk.parent !== undefined && !isIndex(chunk.parent, fixture.chunks.length)) {
+      throw new Error(
+        `chunk ${index}: parent ${chunk.parent} is not one of the ${fixture.chunks.length} chunks`,
+      );
+    }
     const className = values.name(chunk.className);
     const data = Uint8Array.from([
       0,
@@ -311,6 +378,9 @@ export function writeResource(fixture: ResourceFixture): Uint8Array {
   });
   // The imports' class names are the last names.
   for (const entry of imports) {
+    if (!fits(entry.flags, [0, 0xffff])) {
+      throw new Error(`${entry.path}: import flags ${entry.flags} do not fit a u16`);
+    }
     values.name(entry.className);
   }
 

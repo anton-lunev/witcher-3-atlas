@@ -1242,6 +1242,8 @@ A resource does not say whether a named type is an enum, a bit field or a struct
 - A value with a known size (a property or a variant payload). Two bytes are one name index: index 0 is `[]`, an empty bit field; any other index is an enum value, and the type is remembered as an enum unless it is already remembered. Otherwise, a value that starts with `00` and parses as a property list ending exactly at its size is a struct. Otherwise, an even number of bytes, at least four, ending in a `u16` of 0 with no zero before it, is a bit field. Anything else is `{ type, raw }`.
 - An array element, which has no size. A type remembered as an enum or a struct is read as that. Otherwise the element is a struct when the bytes look like one: a `00`, then either a `u16` of 0, or a valid name index, a valid type index naming a non-empty name, and a size of at least 4 that fits. Otherwise it is read as a bit field if the type is remembered as one, and as an enum if not.
 - Before the elements of an array are read: when the element type is a named type that is not remembered yet, the count is above 0 and the bytes left in the value are exactly twice the count, the type is remembered as an enum.
+- A struct attempt that is thrown away forgets every type it remembered.
+- Structs, array elements and variant payloads nest at most `CR2W_MAX_DEPTH` (64) levels, the chunk's own property list counting as the first. A value nested deeper is `{ type, raw }` whose reason says so; the rest of the resource decodes.
 
 Checks `parseResource` makes, in this order. A value that fails to decode is never an error; it becomes `{ type, raw }`.
 
@@ -1578,7 +1580,7 @@ Expected: FAIL, cannot find `../../tools/extract/cr2w.ts`.
 
 Write the writer first, from its Interfaces rules, until the byte-for-byte test would pass: that test is what ties the writer to the hand-built bytes instead of to the reader. Compute the chunk data before the tables, because writing the values is what fills the names table. Use `crc32` from `node:zlib`.
 
-In the reader, describe a type name once (primitive, array with its element type, handle, soft, or named) and keep the descriptions in a map, since a large resource repeats a few type names many thousands of times. Decode each property value inside a `try` that turns a `CorruptInput` raised within the value's own bytes into `{ type, raw }`; the checks in the table above are made outside it. Keep the map of remembered named types per call of `parseResource`.
+In the reader, describe a type name once (primitive, array with its element type, handle, soft, or named) and keep the descriptions in a map, since a large resource repeats a few type names many thousands of times. Decode each property value inside a `try` that turns a `CorruptInput` raised within the value's own bytes into `{ type, raw }`; the checks in the table above are made outside it. Keep the map of remembered named types per call of `parseResource`. Export `CR2W_MAX_DEPTH` from `cr2w-values.ts`.
 
 - [ ] **Step 4: Run the test to verify it passes**
 
@@ -2031,6 +2033,7 @@ Sources: [data sources](../../data-sources.md), section Pin resources, parts "Fi
     - `pinFiles` and `questPinFiles` start with `game/hub_pins/<gameWorld>.w2em` and `game/hub_pins/<gameWorld>.w2qm`, each only if the game has it.
     - Each chunk of class `CR4MappinsDLCMounter` in a `.reddlc` adds its `mappinsFilePath` and, when stored, its `questMappinsFilePath` to the region of its `worldFilePath`. All three are `soft:` references, decoded as `{ import, className }`. A mounter whose world file is not in the game is ignored. A mounter whose world file is in the game but whose pin file or quest pin file is not throws `MissingResource` for that file. A mounter for a world that has no area record still makes a region, with no names.
     - Both lists are sorted by depot path and hold each path once. The result is sorted by `id`. Compare strings by code unit.
+    - A region's `id` must match `^[a-z0-9]+(-[a-z0-9]+)*$`, and no two worlds may get the same `id`. Otherwise `CorruptInput`, offset 0, for the file that first named the world (an area record's `source` or the mounter's `.reddlc`; for a shared ID, the later world's). The reason names the world and the ID, or both worlds and the ID.
 
 - Produces, from `tools/extract/features.ts`:
 

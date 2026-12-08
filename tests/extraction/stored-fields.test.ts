@@ -67,6 +67,26 @@ test("chunkFields names the resource's file and the chunk's index in errors", ()
   });
 });
 
+test("a record of an array is named inside the struct that holds the array", () => {
+  const fields = storedFields("pins.w2em", "chunk 0", {
+    areas: [{ name: "a" }, { name: 2 }],
+    notList: 3,
+  });
+  const [first, second] = fields.records("areas");
+  expect(first?.string("name")).toBe("a");
+  expect(caught(() => second?.string("name"))).toMatchObject({
+    _tag: "CorruptInput",
+    reason: "chunk 0, record 1 of areas: name is not a string",
+  });
+  expect(caught(() => fields.records("notList"))).toMatchObject({
+    reason: "chunk 0: notList is not an array",
+  });
+  const nested = storedFields("pins.w2em", "chunk 0", { outer: { inner: [7] } });
+  expect(caught(() => nested.struct("outer")?.records("inner"))).toMatchObject({
+    reason: "chunk 0, outer, record 0 of inner is not a struct",
+  });
+});
+
 test("required takes any accessor and names the missing field", () => {
   const fields = storedFields("pins.w2em", "chunk 0", { name: "a", count: 2 });
   expect(fields.required("name", fields.string)).toBe("a");

@@ -307,3 +307,160 @@ test("an area record whose name or world path is not a string is corrupt input f
   });
   game.close();
 });
+
+/** A game with one world file for each of `worlds`, every one named by an area record of the base game's area list. */
+const gameWithWorlds = (worlds: ReadonlyArray<string>): Game =>
+  makeGame([
+    {
+      bundle: "startup.bundle",
+      path: AREAS_FILE,
+      bytes: areaFile(
+        worlds.map((world, index) =>
+          areaRecord(index, `AN_${index}`, `levels\\${world}\\${world}.w2w`),
+        ),
+      ),
+    },
+    ...worlds.map((world) => ({
+      bundle: "startup.bundle",
+      path: `levels/${world}/${world}.w2w`,
+      bytes: emptyResource(WORLD_CLASS),
+    })),
+  ]);
+
+test("a world whose region ID is not lower-case words joined by single hyphens is corrupt input", () => {
+  for (const [world, id] of [
+    ["Alpha", "Alpha"],
+    ["a__b", "a--b"],
+    ["_a", "-a"],
+    ["a.b", "a.b"],
+  ]) {
+    const game = gameWithWorlds([world ?? ""]);
+    expect(caught(() => discoverRegions(game))).toMatchObject({
+      _tag: "CorruptInput",
+      file: AREAS_FILE,
+      offset: 0,
+      reason: `the world ${world} gets the region ID ${id}, which is not lower-case letters and digits joined by single hyphens`,
+    });
+    game.close();
+  }
+});
+
+test("two worlds that get the same region ID are corrupt input naming both", () => {
+  const game = gameWithWorlds(["novigrad", "velen_novigrad"]);
+  expect(caught(() => discoverRegions(game))).toMatchObject({
+    _tag: "CorruptInput",
+    file: AREAS_FILE,
+    offset: 0,
+    reason: "the worlds novigrad and velen_novigrad both get the region ID velen-novigrad",
+  });
+  game.close();
+});
+
+test("a world reached only through a mounter is named by the mounter's file", () => {
+  const game = makeGame([
+    { bundle: "startup.bundle", path: AREAS_FILE, bytes: areaFile([]) },
+    {
+      bundle: "zz.bundle",
+      path: "dlc/zz/zz.reddlc",
+      bytes: pinsMounter("dlc/zz/levels/Gamma/Gamma.w2w", "dlc/zz/pins.w2em"),
+    },
+    {
+      bundle: "zz.bundle",
+      path: "dlc/zz/levels/Gamma/Gamma.w2w",
+      bytes: emptyResource(WORLD_CLASS),
+    },
+    { bundle: "zz.bundle", path: "dlc/zz/pins.w2em", bytes: emptyResource(PINS_CLASS) },
+  ]);
+  expect(caught(() => discoverRegions(game))).toMatchObject({
+    _tag: "CorruptInput",
+    file: "dlc/zz/zz.reddlc",
+    reason: expect.stringContaining("Gamma"),
+  });
+  game.close();
+});
+
+test("two mounters naming the same pin file list it once", () => {
+  const game = makeGame([
+    {
+      bundle: "startup.bundle",
+      path: AREAS_FILE,
+      bytes: areaFile([areaRecord(1, "AN_One", "levels\\alpha\\alpha.w2w")]),
+    },
+    {
+      bundle: "startup.bundle",
+      path: "levels/alpha/alpha.w2w",
+      bytes: emptyResource(WORLD_CLASS),
+    },
+    {
+      bundle: "ep1.bundle",
+      path: "dlc/ep1/ep1.reddlc",
+      bytes: pinsMounter("levels/alpha/alpha.w2w", "dlc/ep1/data/game/hub_pins/alpha.w2em"),
+    },
+    {
+      bundle: "ep1.bundle",
+      path: "dlc/ep1/ep1_again.reddlc",
+      bytes: pinsMounter("levels/alpha/alpha.w2w", "dlc/ep1/data/game/hub_pins/alpha.w2em"),
+    },
+    {
+      bundle: "ep1.bundle",
+      path: "dlc/ep1/data/game/hub_pins/alpha.w2em",
+      bytes: emptyResource(PINS_CLASS),
+    },
+  ]);
+  expect(discoverRegions(game).map((region) => region.pinFiles)).toEqual([
+    [{ depotPath: "dlc/ep1/data/game/hub_pins/alpha.w2em", expansion: "hearts-of-stone" }],
+  ]);
+  game.close();
+});
+
+test("a mounted quest pin file that is not there is a missing resource", () => {
+  const game = makeGame([
+    {
+      bundle: "startup.bundle",
+      path: AREAS_FILE,
+      bytes: areaFile([areaRecord(1, "AN_One", "levels\\alpha\\alpha.w2w")]),
+    },
+    {
+      bundle: "startup.bundle",
+      path: "levels/alpha/alpha.w2w",
+      bytes: emptyResource(WORLD_CLASS),
+    },
+    {
+      bundle: "ep1.bundle",
+      path: "dlc/ep1/ep1.reddlc",
+      bytes: pinsMounter(
+        "levels/alpha/alpha.w2w",
+        "dlc/ep1/data/game/hub_pins/alpha.w2em",
+        "dlc/ep1/data/game/hub_pins/alpha.w2qm",
+      ),
+    },
+    {
+      bundle: "ep1.bundle",
+      path: "dlc/ep1/data/game/hub_pins/alpha.w2em",
+      bytes: emptyResource(PINS_CLASS),
+    },
+  ]);
+  expect(caught(() => discoverRegions(game))).toMatchObject({
+    _tag: "MissingResource",
+    depotPath: "dlc/ep1/data/game/hub_pins/alpha.w2qm",
+  });
+  game.close();
+});
+
+test("an area record without an area type sorts as area type 0", () => {
+  const game = makeGame([
+    {
+      bundle: "startup.bundle",
+      path: AREAS_FILE,
+      bytes: areaFile([
+        areaRecord(1, "AN_One", "a.w2w"),
+        {
+          struct: [prop("areaName", "CName", "AN_Untyped"), prop("worldPath", "String", "b.w2w")],
+        },
+        areaRecord(0, "AN_Zero", "c.w2w"),
+      ]),
+    },
+  ]);
+  expect(readAreas(game).map((area) => area.areaName)).toEqual(["AN_Untyped", "AN_Zero", "AN_One"]);
+  game.close();
+});

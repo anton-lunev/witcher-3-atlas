@@ -1,7 +1,13 @@
+import { inspect } from "node:util";
 import { expect, test } from "vitest";
-import { RawValue } from "../../tools/extract/cr2w-values.ts";
-import { parseResource } from "../../tools/extract/cr2w.ts";
+import { CR2W_MAX_DEPTH, RawValue } from "../../tools/extract/cr2w-values.ts";
+import {
+  CR2W_TABLE_HEADER,
+  CR2W_TABLE_HEADERS_AT,
+  parseResource,
+} from "../../tools/extract/cr2w.ts";
 import { CorruptInput } from "../../tools/extract/errors.ts";
+import { append, u16, u32 } from "../../tools/fixtures/encode.ts";
 import {
   type FixtureProperty,
   prop,
@@ -355,11 +361,63 @@ test("a value the writer cannot write is a plain error", () => {
     prop("child", "handle:CRoot", { chunk: 1 }),
     prop("thing", "SThing", { stringId: 1 }),
     prop("name", "CName", "ŵ"),
+    // References outside the chunks and imports.
+    prop("child", "handle:CRoot", { chunk: -1 }),
+    prop("child", "handle:CRoot", { chunk: 0.5 }),
+    prop("world", "handle:CRoot", { import: -1 }),
+    prop("world", "soft:CRoot", { import: -1 }),
+    // Numbers that do not fit their type.
+    prop("small", "Uint8", 256),
+    prop("small", "Uint8", -1),
+    prop("tiny", "Int8", 128),
+    prop("short", "Int16", -32769),
+    prop("word", "Uint16", 65536),
+    prop("signed", "Int32", 2 ** 31),
+    prop("count", "Uint32", 2 ** 32),
+    prop("count", "Uint32", 1.5),
+    prop("count", "Uint32", Number.NaN),
+    prop("wide", "Int64", 2n ** 63n),
+    prop("big", "Uint64", -1n),
+    prop("big", "Uint64", 2n ** 64n),
+    prop("title", "LocalizedString", { stringId: 2 ** 32 }),
+    prop("title", "LocalizedString", { stringId: -1 }),
   ]) {
     const error = write(property);
+    expect(error, inspect(property)).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(CorruptInput);
+  }
+});
+
+test("a chunk whose parent is not one of the chunks is a plain error", () => {
+  for (const parent of [-1, 1, 0.5, Number.NaN]) {
+    const error = caught(() =>
+      writeResource({ chunks: [{ className: "CRoot", parent, properties: [] }] }),
+    );
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(CorruptInput);
   }
+});
+
+test("import flags that do not fit a u16 are a plain error", () => {
+  const error = caught(() =>
+    writeResource({
+      imports: [{ path: WORLD, className: "CGameWorld", flags: 0x10000 }],
+      chunks: [{ className: "CRoot", properties: [] }],
+    }),
+  );
+  expect(error).toBeInstanceOf(Error);
+  expect(error).not.toBeInstanceOf(CorruptInput);
+});
+
+test("a resource with more names than a u16 indexes is a plain error", () => {
+  const tags = Array.from({ length: 0x10000 }, (_, index) => `t${index}`);
+  const error = caught(() =>
+    writeResource({
+      chunks: [{ className: "CRoot", properties: [prop("tags", "TagList", tags)] }],
+    }),
+  );
+  expect(error).toBeInstanceOf(Error);
+  expect(error).not.toBeInstanceOf(CorruptInput);
 });
 
 test("a chunk that is not a property list is all tail, and bytes after the file size are ignored", () => {
@@ -423,4 +481,197 @@ test("a damaged property list is corrupt input at the property", () => {
   expect(offsetOf(patched(258, [0x03, 0x00, 0x00, 0x00]))).toBe(254);
   // The chunk is 13 bytes long, so it ends before the zero that ends the list.
   expect(offsetOf(patched(237, [0x0d, 0x00, 0x00, 0x00]))).toBe(266);
+});
+
+test("an EngineTransform written by hand stores position, rotation as roll, pitch, yaw, then scale", () => {
+  const bytes = writeResource({
+    chunks: [
+      {
+        className: "CRoot",
+        properties: [
+          prop("all", "EngineTransform", {
+            raw: hex(
+              "07 0000803f 00000040 00004040 00002041 0000a041 0000f041 00008040 0000a040 0000c040",
+            ),
+          }),
+          prop("scaled", "EngineTransform", { raw: hex("04 00008040 0000a040 0000c040") }),
+        ],
+      },
+    ],
+  });
+  expect(parseResource(bytes, "transform.w2x").chunks[0]?.properties).toEqual({
+    all: {
+      position: { x: 1, y: 2, z: 3 },
+      rotation: { roll: 10, pitch: 20, yaw: 30 },
+      scale: { x: 4, y: 5, z: 6 },
+    },
+    scaled: { scale: { x: 4, y: 5, z: 6 } },
+  });
+});
+
+const TOO_DEEP = `values are nested deeper than ${CR2W_MAX_DEPTH} levels`;
+
+/**
+ * `levels` structs, each the value of the property `inner` of type `SNest` of
+ * the one around it, around an empty struct. Names 2 and 3 are `inner` and `SNest`.
+ */
+function nestedStructs(levels: number): Uint8Array {
+  const out: Array<number> = [];
+  // A struct is 11 bytes around its inner value; the empty struct is 3.
+  for (let level = levels - 1; level >= 0; level--) {
+    append(out, [0, ...u16(2), ...u16(3), ...u32(4 + 3 + 11 * level)]);
+  }
+  append(out, [0, 0, 0]);
+  for (let level = 0; level < levels; level++) {
+    append(out, u16(0));
+  }
+  return Uint8Array.from(out);
+}
+
+/** `levels` variants, each the payload of the one around it, around an empty variant. Name 3 is `CVariant`. */
+function nestedVariants(levels: number): Uint8Array {
+  const out: Array<number> = [];
+  // A variant is 6 bytes before its payload; the empty variant is 6.
+  for (let level = levels - 1; level >= 0; level--) {
+    append(out, [...u16(3), ...u32(4 + 6 + 6 * level)]);
+  }
+  append(out, [...u16(0), ...u32(4)]);
+  return Uint8Array.from(out);
+}
+
+test("values nested past the depth bound stay raw and the rest of the file decodes", () => {
+  const bytes = writeResource({
+    chunks: [
+      {
+        className: "CRoot",
+        properties: [
+          prop("inner", "SNest", { raw: nestedStructs(50_000) }),
+          prop("after", "Uint32", 9),
+        ],
+      },
+    ],
+  });
+  const properties = parseResource(bytes, "deep.w2x").chunks[0]?.properties;
+  expect(properties?.["after"]).toBe(9);
+  // The chunk's own list is the first level.
+  let value: unknown = properties;
+  let structs = 0;
+  while (typeof value === "object" && value !== null && "inner" in value) {
+    value = value.inner;
+    structs++;
+  }
+  expect(structs).toBe(CR2W_MAX_DEPTH);
+  expect(value).toBeInstanceOf(RawValue);
+  expect(value instanceof RawValue && [value.type, value.reason]).toEqual(["SNest", TOO_DEEP]);
+});
+
+test("variants nested past the depth bound stay raw", () => {
+  const bytes = writeResource({
+    chunks: [
+      {
+        className: "CRoot",
+        properties: [
+          prop("chain", "CVariant", { raw: nestedVariants(50_000) }),
+          prop("after", "Uint32", 9),
+        ],
+      },
+    ],
+  });
+  const properties = parseResource(bytes, "deep.w2x").chunks[0]?.properties;
+  expect(properties?.["after"]).toBe(9);
+  let value: unknown = properties?.["chain"];
+  let variants = 0;
+  while (typeof value === "object" && value !== null && "variantType" in value) {
+    expect(value.variantType).toBe("CVariant");
+    value = "value" in value ? value.value : undefined;
+    variants++;
+  }
+  expect(variants).toBe(CR2W_MAX_DEPTH - 1);
+  expect(value).toBeInstanceOf(RawValue);
+  expect(value instanceof RawValue && [value.type, value.reason]).toEqual(["CVariant", TOO_DEEP]);
+});
+
+test("a struct attempt that is thrown away forgets what its values taught", () => {
+  const bytes = writeResource({
+    chunks: [
+      {
+        className: "CRoot",
+        properties: [
+          // Names 4, 5 and 6.
+          prop("names", "TagList", ["x", "EInner", "V_A"]),
+          // A struct whose property x: EInner = V_A would make EInner an enum, but two bytes
+          // follow its list and the whole is an odd length, so it stays raw.
+          prop("amb", "SAmb", { raw: hex("00 0400 0500 06000000 0600 0000 0707") }),
+          // An element of EInner that is an empty struct, which an enum would misread.
+          prop("list", "array:2,0,EInner", { raw: hex("01000000 00 0000") }),
+        ],
+      },
+    ],
+  });
+  const properties = parseResource(bytes, "forget.w2x").chunks[0]?.properties;
+  expect(properties?.["amb"]).toBeInstanceOf(RawValue);
+  expect(properties?.["list"]).toEqual([{}]);
+});
+
+test("an array whose bytes are two per element is read as enum values, even names that start with 00", () => {
+  // More than 1024 names, so names 256 and 1024 exist; their indices are stored as 00 01 and 00 04.
+  const tags = Array.from({ length: 1100 }, (_, index) => `tag${index}`);
+  const bytes = writeResource({
+    chunks: [
+      {
+        className: "CRoot",
+        properties: [
+          prop("tags", "TagList", tags),
+          // Read as structs, the first element would be 00, name 1, type 1 and size 4.
+          prop("modes", "array:2,0,EMode", { raw: hex("05000000 0001 0001 0004 0000 0001") }),
+        ],
+      },
+    ],
+  });
+  const resource = parseResource(bytes, "enums.w2x");
+  const names = resource.names;
+  expect(names.length).toBeGreaterThan(1024);
+  expect(resource.chunks[0]?.properties["modes"]).toEqual([
+    names[256],
+    names[256],
+    names[1024],
+    "",
+    names[256],
+  ]);
+});
+
+test("a named value with a zero before its last two bytes is no bit field and stays raw", () => {
+  const bytes = writeResource({
+    chunks: [
+      {
+        className: "CRoot",
+        properties: [prop("flags", "EFlags", { raw: hex("0100 0000 0100 0000") })],
+      },
+    ],
+  });
+  const flags = parseResource(bytes, "flags.w2x").chunks[0]?.properties["flags"];
+  expect(flags).toBeInstanceOf(RawValue);
+  expect(flags instanceof RawValue ? flags.reason : "").toBe(
+    "EFlags: 8 bytes are not an enum, a bit field or a struct",
+  );
+});
+
+test("an import whose class or path is not in the tables is corrupt input at its record", () => {
+  const bytes = writeResource({
+    imports: [{ path: WORLD, className: "CGameWorld", flags: 4 }],
+    chunks: [{ className: "CRoot", properties: [] }],
+  });
+  const record = new DataView(bytes.buffer).getUint32(
+    CR2W_TABLE_HEADERS_AT + 2 * CR2W_TABLE_HEADER,
+    true,
+  );
+  const withField = (field: number, value: ReadonlyArray<number>): Uint8Array => {
+    const copy = bytes.slice();
+    copy.set(value, record + field);
+    return copy;
+  };
+  // The class is name 65535.
+  expect(offsetOf(withField(4, u16(0xffff)))).toBe(record);
+  // The path is at a string offset past the strings table.
+  expect(offsetOf(withField(0, u32(0xffffff)))).toBe(record);
 });
