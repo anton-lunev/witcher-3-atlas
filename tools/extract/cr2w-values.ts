@@ -98,10 +98,25 @@ const readBool: Read = (reader) => {
   return byte === 1;
 };
 
-const readGuid = (reader: ByteReader): string =>
-  [reader.u32(), reader.u32(), reader.u32(), reader.u32()]
-    .map((part) => part.toString(16).toUpperCase().padStart(8, "0"))
-    .join("-");
+// Two upper-case hex digits per byte value.
+const HEX = Array.from({ length: 256 }, (_, byte) =>
+  byte.toString(16).toUpperCase().padStart(2, "0"),
+);
+
+/** Four little-endian u32s, each as eight hex digits, joined by `-`. */
+const readGuid = (reader: ByteReader): string => {
+  const bytes = reader.bytes(16);
+  let text = "";
+  for (let group = 0; group < 16; group += 4) {
+    text +=
+      (group === 0 ? "" : "-") +
+      HEX[bytes[group + 3] ?? 0] +
+      HEX[bytes[group + 2] ?? 0] +
+      HEX[bytes[group + 1] ?? 0] +
+      HEX[bytes[group] ?? 0];
+  }
+  return text;
+};
 
 const readXyz = (reader: ByteReader): { x: number; y: number; z: number } => ({
   x: reader.f32(),
@@ -202,12 +217,12 @@ const READERS: ReadonlyMap<string, Read> = new Map<string, Read>([
 ]);
 
 /** The key a property is stored under: a second one of the same name is `<name>#2`, a third `<name>#3`. */
-function propertyKey(properties: ReadonlyMap<string, unknown>, name: string): string {
-  if (!properties.has(name)) {
+function propertyKey(properties: Readonly<Record<string, unknown>>, name: string): string {
+  if (!Object.hasOwn(properties, name)) {
     return name;
   }
   let number = 2;
-  while (properties.has(`${name}#${number}`)) {
+  while (Object.hasOwn(properties, `${name}#${number}`)) {
     number++;
   }
   return `${name}#${number}`;
@@ -236,7 +251,8 @@ function isBitField(bytes: Uint8Array): boolean {
  */
 export class Values {
   readonly #bytes: Uint8Array;
-  readonly #file: string;
+  // A reader over the whole file, whose parts read the values: one `DataView` per file.
+  readonly #root: ByteReader;
   readonly #names: ReadonlyArray<string>;
   readonly #imports: ReadonlyArray<{ readonly path: string; readonly className: string }>;
   readonly #chunkCount: number;
@@ -251,7 +267,7 @@ export class Values {
     readonly chunkCount: number;
   }) {
     this.#bytes = resource.bytes;
-    this.#file = resource.file;
+    this.#root = new ByteReader(resource.bytes, resource.file);
     this.#names = resource.names;
     this.#imports = resource.imports;
     this.#chunkCount = resource.chunkCount;
@@ -273,7 +289,7 @@ export class Values {
 
   /** A reader over `view`, a part of the resource, whose errors name file offsets. */
   #readerOf(view: Uint8Array): ByteReader {
-    return new ByteReader(view, this.#file, 0, view.byteOffset - this.#bytes.byteOffset);
+    return this.#root.part(view.byteOffset - this.#bytes.byteOffset, view.length);
   }
 
   /**
@@ -282,7 +298,7 @@ export class Values {
    * decode is kept as a `RawValue`.
    */
   #properties(reader: ByteReader): Readonly<Record<string, unknown>> {
-    const properties = new Map<string, unknown>();
+    const properties: Record<string, unknown> = {};
     for (;;) {
       const at = reader.offset;
       if (reader.length - at < 2) {
@@ -290,8 +306,7 @@ export class Values {
       }
       const nameIndex = reader.u16();
       if (nameIndex === 0) {
-        // `fromEntries` defines each key, so a property named `__proto__` stays a property.
-        return Object.fromEntries(properties);
+        return properties;
       }
       if (reader.length - at < PROPERTY_HEADER) {
         reader.fail("the property's header passes the end", at);
@@ -310,7 +325,19 @@ export class Values {
       if (size < 4 || at + 4 + size > reader.length) {
         reader.fail(`${name}: size ${size} is below 4 or passes the end at ${reader.length}`, at);
       }
-      properties.set(propertyKey(properties, name), this.#sized(type, reader.bytes(size - 4)));
+      const key = propertyKey(properties, name);
+      const value = this.#sized(type, reader.bytes(size - 4));
+      if (key === "__proto__") {
+        // Assigning would set the prototype; defining keeps it a property.
+        Object.defineProperty(properties, key, {
+          value,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      } else {
+        properties[key] = value;
+      }
     }
   }
 

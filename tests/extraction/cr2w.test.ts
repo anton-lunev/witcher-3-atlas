@@ -259,6 +259,31 @@ test("a value that cannot be decoded is kept as raw bytes and the list goes on",
   });
 });
 
+test("a property named __proto__ is an own property, and a raw value read from a Buffer is a plain view", () => {
+  const bytes = writeResource({
+    chunks: [
+      {
+        className: "CRoot",
+        properties: [
+          prop("__proto__", "Uint32", 5),
+          prop("__proto__", "Uint32", 6),
+          prop("cut", "Float", { raw: Uint8Array.of(1, 2, 3) }),
+        ],
+      },
+    ],
+  });
+  const properties = parseResource(Buffer.from(bytes), "proto.w2x").chunks[0]?.properties ?? {};
+  expect(Object.getPrototypeOf(properties)).toBe(Object.prototype);
+  expect(Object.hasOwn(properties, "__proto__")).toBe(true);
+  expect(Object.entries(properties)).toEqual([
+    ["__proto__", 5],
+    ["__proto__#2", 6],
+    ["cut", expect.any(RawValue)],
+  ]);
+  const cut = properties["cut"];
+  expect(cut instanceof RawValue && Object.getPrototypeOf(cut.raw)).toBe(Uint8Array.prototype);
+});
+
 test("a value the encodings table does not allow stays raw", () => {
   const bytes = writeResource({
     imports: [{ path: WORLD, className: "CGameWorld", flags: 4 }],

@@ -48,9 +48,11 @@ const EMBEDDED_RECORD = 24;
  * Value encodings. Bytes after the header's file size are ignored, and CRCs
  * and name hashes are not checked: `Bundle.read` has already checked the
  * CRC-32 of the whole resource. A value that fails to decode is kept as
- * `{ type, raw }`; a damaged table, record or property list is corrupt input.
+ * a `RawValue`; a damaged table, record or property list is corrupt input.
  */
-export function parseResource(bytes: Uint8Array, file: string): Resource {
+export function parseResource(input: Uint8Array, file: string): Resource {
+  // A plain view of a Node `Buffer`: its `subarray` is slower, and raw values come back as plain `Uint8Array`s.
+  const bytes = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
   if (bytes.length < CR2W_TABLES_AT) {
     throw new CorruptInput({
       file,

@@ -249,6 +249,32 @@ test("encodeVarInt writes what varInt reads", () => {
   expect(() => encodeVarInt(1.5)).toThrow(RangeError);
 });
 
+test("a part reads only its range and names file offsets in its errors", () => {
+  // 0xee | u16 0x1234 | "AB" with no NUL in the part | NUL just after the part | 0xee
+  const reader = new ByteReader(
+    Uint8Array.of(0xee, 0x34, 0x12, 0x41, 0x42, 0x00, 0xee),
+    "part.bin",
+    0,
+    100,
+  );
+  const part = reader.part(1, 4);
+  expect(part.length).toBe(4);
+  expect(part.u16()).toBe(0x1234);
+  expect([...part.bytes(2)]).toEqual([0x41, 0x42]);
+  expect(caught(() => part.u8())).toMatchObject({ _tag: "CorruptInput", offset: 105 });
+  // The NUL at 5 is outside the part, so the string has none.
+  part.seek(2);
+  expect(caught(() => part.zString())).toMatchObject({ _tag: "CorruptInput", offset: 103 });
+  expect(caught(() => part.fail("bad", 0))).toMatchObject({ offset: 101 });
+  // A part of a part.
+  const inner = part.part(2, 2);
+  expect(inner.fixedString(2)).toBe("AB");
+  expect(caught(() => inner.seek(3))).toMatchObject({ offset: 106 });
+  expect(reader.part(3, 3).zString()).toBe("AB");
+  expect(caught(() => reader.part(5, 3))).toMatchObject({ _tag: "CorruptInput", offset: 105 });
+  expect(reader.offset).toBe(0);
+});
+
 test("a reader over part of a file names file offsets in its errors", () => {
   const reader = new ByteReader(sample.subarray(4, 12), "sample.bin", 2, 1000);
   expect(reader.offset).toBe(2);

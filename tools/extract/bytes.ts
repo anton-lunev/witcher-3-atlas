@@ -4,6 +4,13 @@ const utf8 = new TextDecoder("utf-8", { fatal: true });
 // Decodes any byte, so a magic of arbitrary bytes compares unequal instead of failing to decode.
 const latin1 = new TextDecoder("latin1");
 
+/** What a reader made by `part` shares with the reader it was taken from; not exported, only `part` passes one. */
+interface Part {
+  readonly view: DataView;
+  readonly begin: number;
+  readonly length: number;
+}
+
 /**
  * A cursor over the bytes of one game file. Every read is little-endian,
  * advances the cursor and throws `CorruptInput` naming the file and the offset
@@ -14,6 +21,8 @@ export class ByteReader {
   readonly length: number;
   readonly #bytes: Uint8Array;
   readonly #view: DataView;
+  // Where the reader's offset 0 is in `#bytes` and `#view`: not 0 for a part.
+  readonly #begin: number;
   readonly #file: string;
   readonly #base: number;
   #offset = 0;
@@ -21,15 +30,38 @@ export class ByteReader {
   /**
    * `base` is the file offset of the first of `bytes`, for a reader over one
    * part of a file: reads and `seek` count from the start of `bytes`, errors
-   * name offsets in the file.
+   * name offsets in the file. `part` is passed only by the method of that name.
    */
-  constructor(bytes: Uint8Array, file: string, offset = 0, base = 0) {
-    this.length = bytes.byteLength;
+  constructor(bytes: Uint8Array, file: string, offset = 0, base = 0, part?: Part) {
+    this.length = part?.length ?? bytes.byteLength;
     this.#bytes = bytes;
-    this.#view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    this.#view = part?.view ?? new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    this.#begin = part?.begin ?? 0;
     this.#file = file;
     this.#base = base;
     this.seek(offset);
+  }
+
+  /**
+   * A reader over `length` bytes from `start` of this one, sharing its bytes
+   * and its view: a reader per value then costs no `DataView`. Its errors name
+   * file offsets like this reader's.
+   */
+  part(start: number, length: number): ByteReader {
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(length) ||
+      start < 0 ||
+      length < 0 ||
+      start + length > this.length
+    ) {
+      this.fail(`cannot take ${length} bytes at ${start} of ${this.length}`, start);
+    }
+    return new ByteReader(this.#bytes, this.#file, 0, this.#base + start, {
+      view: this.#view,
+      begin: this.#begin + start,
+      length,
+    });
   }
 
   get offset(): number {
@@ -70,9 +102,10 @@ export class ByteReader {
 
   /** Throws when the value does not fit a number exactly. */
   u64(): number {
-    const start = this.#take(8);
-    const low = this.#view.getUint32(start, true);
-    const high = this.#view.getUint32(start + 4, true);
+    const start = this.#offset;
+    const at = this.#take(8);
+    const low = this.#view.getUint32(at, true);
+    const high = this.#view.getUint32(at + 4, true);
     // Number.MAX_SAFE_INTEGER is 2^53 - 1, so the high half may use 21 bits.
     if (high > 0x1f_ffff) {
       this.fail("64-bit value is above the safe integer range", start);
@@ -160,11 +193,13 @@ export class ByteReader {
 
   /** Returns the UTF-8 text up to the next NUL and consumes the NUL. */
   zString(): string {
-    const end = this.#bytes.indexOf(0, this.#offset);
-    if (end === -1) {
+    const start = this.#begin + this.#offset;
+    const end = this.#bytes.indexOf(0, start);
+    // A part ends before the end of `#bytes`: a NUL after it is not this reader's.
+    if (end === -1 || end >= this.#begin + this.length) {
       this.fail("string has no terminating NUL");
     }
-    return this.fixedString(end + 1 - this.#offset);
+    return this.fixedString(end + 1 - start);
   }
 
   /**
@@ -184,13 +219,13 @@ export class ByteReader {
         });
   }
 
-  /** Advances past `size` bytes and returns the offset where they start. */
+  /** Advances past `size` bytes and returns where they start in `#bytes` and `#view`. */
   #take(size: number): number {
     const start = this.#offset;
     if (!Number.isSafeInteger(size) || size < 0 || size > this.length - start) {
       this.fail(`cannot read ${size} bytes with ${this.length - start} left`, start);
     }
     this.#offset = start + size;
-    return start;
+    return this.#begin + start;
   }
 }
