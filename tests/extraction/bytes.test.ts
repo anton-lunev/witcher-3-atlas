@@ -1,0 +1,92 @@
+import { expect, test } from "vitest";
+import { ByteReader } from "../../tools/extract/bytes.ts";
+import { CorruptInput, MissingResource, UnsupportedVersion } from "../../tools/extract/errors.ts";
+import { caught } from "./helpers.ts";
+
+// u8 01 | u16 0302 | pad 04 | u64 2^32+1 | "AB\0" in a 4-byte field | f32 1.0 | i32 -1 | u64 too large
+const sample = Uint8Array.from([
+  0x01, 0x02, 0x03, 0x04, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x41, 0x42, 0x00, 0xff,
+  0x00, 0x00, 0x80, 0x3f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+]);
+
+test("reads little-endian values and advances", () => {
+  const reader = new ByteReader(sample, "sample.bin");
+  expect(reader.length).toBe(28);
+  expect(reader.u8()).toBe(1);
+  expect(reader.u16()).toBe(0x0302);
+  expect(reader.offset).toBe(3);
+  reader.seek(0);
+  expect(reader.u32()).toBe(0x04030201);
+  expect(reader.u64()).toBe(4294967297);
+  expect(reader.fixedString(4)).toBe("AB");
+  expect(reader.offset).toBe(16);
+  expect(reader.f32()).toBe(1);
+  expect(reader.i32()).toBe(-1);
+  reader.seek(12);
+  expect(reader.zString()).toBe("AB");
+  expect(reader.offset).toBe(15);
+});
+
+test("bytes returns a view", () => {
+  const reader = new ByteReader(sample, "sample.bin", 12);
+  const view = reader.bytes(2);
+  expect([...view]).toEqual([0x41, 0x42]);
+  expect(view.buffer).toBe(sample.buffer);
+});
+
+test("a read past the end names the file and the offset of the read", () => {
+  const reader = new ByteReader(Uint8Array.of(1, 2, 3), "short.bin");
+  expect(caught(() => reader.u32())).toMatchObject({
+    _tag: "CorruptInput",
+    file: "short.bin",
+    offset: 0,
+  });
+  reader.u16();
+  expect(caught(() => reader.u16())).toMatchObject({
+    _tag: "CorruptInput",
+    file: "short.bin",
+    offset: 2,
+  });
+  expect(caught(() => reader.seek(4))).toMatchObject({ _tag: "CorruptInput", offset: 4 });
+  reader.seek(3);
+  expect(caught(() => reader.zString())).toBeInstanceOf(CorruptInput);
+});
+
+test("a 64-bit value above the safe range is corrupt input", () => {
+  const reader = new ByteReader(sample, "sample.bin", 20);
+  expect(caught(() => reader.u64())).toMatchObject({ _tag: "CorruptInput", offset: 20 });
+});
+
+test("invalid UTF-8 is corrupt input", () => {
+  const reader = new ByteReader(Uint8Array.of(0xc3, 0x28, 0x00), "bad.bin");
+  expect(caught(() => reader.zString())).toMatchObject({
+    _tag: "CorruptInput",
+    file: "bad.bin",
+    offset: 0,
+  });
+});
+
+test("fail throws for this file at the current offset", () => {
+  const reader = new ByteReader(sample, "sample.bin", 5);
+  expect(caught(() => reader.fail("bad magic"))).toMatchObject({
+    _tag: "CorruptInput",
+    file: "sample.bin",
+    offset: 5,
+    reason: "bad magic",
+  });
+  expect(caught(() => reader.fail("bad magic", 0))).toMatchObject({ offset: 0 });
+});
+
+test("the three errors are Error subclasses with a tag", () => {
+  const errors = [
+    new UnsupportedVersion({ file: "a", found: "6", supported: "5" }),
+    new CorruptInput({ file: "a", offset: 1, reason: "r" }),
+    new MissingResource({ depotPath: "game/x.w2em" }),
+  ];
+  expect(errors.map((error) => error._tag)).toEqual([
+    "UnsupportedVersion",
+    "CorruptInput",
+    "MissingResource",
+  ]);
+  expect(errors.every((error) => error instanceof Error)).toBe(true);
+});
