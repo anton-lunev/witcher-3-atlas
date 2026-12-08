@@ -20,6 +20,7 @@ Decided 2026-12-07. Versions are the latest on npm that day. Every claim below w
 | Component, map and storage tests | Vitest Browser Mode in headless Chromium | `@vitest/browser-playwright` 5.1.2, `vitest-browser-react` 2.3.0, `playwright` 1.65.2 |
 | End-to-end and performance tests | Playwright Test against the built app | `@playwright/test` 1.65.2 |
 | Search | MiniSearch with the atlas's own text normalisation, index built in the browser | `minisearch` 7.2.0 |
+| Keyboard shortcuts | TanStack Hotkeys. Beta. See Keyboard shortcuts | `@tanstack/react-hotkeys` 0.35.0, which pins `@tanstack/hotkeys` 0.47.0 |
 | Package manager | pnpm, settings in `pnpm-workspace.yaml`. See Package manager | `pnpm` 12.26.0 |
 | Extractor and tools | TypeScript files run directly by Node, with `effect/cli` | `@effect/platform-node` 4.2.1, `@effect/vitest` 4.2.1 |
 | Type check with Effect diagnostics | `effect-tsgo tsc` | `@effect/tsgo` 0.74.2 |
@@ -237,6 +238,30 @@ Share of queries passed, all locales:
   - Pagefind 1.6.0: builds chunked index files with a native binary for site search. Its documentation states no typo tolerance and lists no stemming or segmentation for Czech, Ukrainian or Korean. Not prototyped.
   - lunr, elasticlunr, js-search, fzf, quick-score: no release in over three years.
 - Not verified: Arabic letters that differ between keyboards and the game text (the game uses Farsi yeh U+06CC where an Arabic keyboard types U+064A), Korean typed through an input method that composes syllables, search over quest objective text, and results on the final atlas corpus.
+
+## Keyboard shortcuts
+
+The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React 19.3.1, React Compiler, TypeScript 7.0.2, Vitest 5.1.2 Browser Mode, oxlint 1.97.0 and OpenLayers 10.11.0 passed 63 browser tests, the type check (also with `skipLibCheck: false`) and lint with no suppression. Everything below was run in that prototype unless it says "read in the source".
+
+- Peers are `react` and `react-dom` 18 or newer. The core has no runtime dependencies. MIT licence.
+- A shortcut is a typed string: `"Mod+K"`, `"?"`, `"["`, `"L"`. TypeScript rejects `"Ctrl+K"`, `"Shift+/"`, lower-case letters and misspellings. Use the string form: in the object form, `key` accepts any string.
+- `Mod` is Cmd on macOS and Control elsewhere.
+- One registry, `as const satisfies ReadonlyArray<{ id; hotkey: HotkeyChord }>`, drives both `useHotkeys` and the list of shortcuts shown to the user. The library's `defineAppHotkeys`, which adds user rebinding, is not used.
+- The hook keeps the latest callback without registering again, survives StrictMode, needs no provider and needs no `useCallback`. Components that use it are compiled by React Compiler.
+- Defaults: a match calls `preventDefault` and `stopPropagation`, and a key that matches nothing is left alone. Single keys and Shift or Alt combinations do not fire in text inputs, textareas, selects, `role="textbox"`, `role="searchbox"` and contenteditable. Ctrl and Meta chords and `Escape` still fire there.
+- Matching uses `event.key`. For a letter typed on a non-Latin layout it falls back to `event.code`, so a Russian `д` on the L key fires `L`. A symbol shortcut follows the character typed, so `/` on a German layout is Shift+7. Layouts were simulated with dispatched events, not real keyboards.
+- A global `Escape` does not fire while a modal `<dialog>`, a popover, or an ARIA dialog or menu around the focus is open; the dialog closes by itself. An `Escape` targeted at the dialog element fires and, because of `preventDefault`, keeps the dialog open. Never target the dialog.
+- OpenLayers keeps its arrow, `+` and `-` keys. A global shortcut on a key OpenLayers handles fires as well, after the map has moved, unless it sets `ignoreDefaultPrevented: true`. The atlas registers none of those keys.
+- WCAG 2.1.4 (character key shortcuts): `<HotkeysProvider suspendCharacterKeys>` turns off the shortcuts made only of character keys and keeps modifier chords, `Escape` and shortcuts targeted at an element. A preference drives it.
+- `useFormatForDisplay` gives `Ctrl+K` or `⌘ K`. `useFormatForAria` gives the value for `aria-keyshortcuts`, and returns `undefined` while the shortcut is not registered.
+- Two registrations of the same key both fire, and the only signal is a warning in development. Mount the registry once and test for one registration per id.
+- In tests, send `?` with `userEvent.keyboard("?")`; `{Shift>}/{/Shift}` sends `/`. Vitest inserts a non-US character as text with no `keydown`. Force the platform with `HotkeysProvider defaultOptions={{ platform }}`, and call `HotkeyManager.resetInstance()` and `KeyStateTracker.resetInstance()` after each test.
+- With `exactOptionalPropertyTypes`, `enabled: boolean | undefined` is a type error.
+- Cost: 12.0 KB gzipped for one `useHotkey`, and 15.0 KB for a provider, a nine-key registry and the formatters, measured against a bare React app and not the atlas.
+- Risk: the library is beta, published about 50 versions in the 60 days before the decision, and ships no breaking-change policy. Between 0.29.0 and 0.35.0 the signature of `useHotkey` was rewritten. Pin the exact version and rerun the shortcut tests on every upgrade.
+- `@tanstack/react-hotkeys-devtools` 0.14.36 is not used. It brings Solid and 31 packages, and `useHotkeyRegistrations()` gives the same data.
+- Both packages ship agent skills (`skills/react-hotkeys/SKILL.md`, `skills/hotkeys-core/`).
+- Not verified: macOS, Linux, Firefox, Safari, real non-US keyboards, IME composition (read in the source), a rebinding round trip, and the size inside the atlas.
 
 ## oxlint and oxfmt
 
