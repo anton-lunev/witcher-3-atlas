@@ -4,7 +4,10 @@ import { expect, test } from "vitest";
 import type { AtlasEntry, Feature } from "../../src/data/schema.ts";
 import { openBundle } from "../../tools/extract/bundles.ts";
 import { gamePaths, openGame } from "../../tools/extract/game.ts";
+import { AREAS_FILE } from "../../tools/extract/regions.ts";
 import { EXPORT_MARKER, runExtract } from "../../tools/extract/run.ts";
+import { buildFixtureGame } from "../../tools/fixtures/build.ts";
+import { WORLD_CLASS, areaFile, areaRecord, emptyResource } from "../../tools/fixtures/regions.ts";
 import { contentHash } from "../../tools/hash.ts";
 import {
   contentsOf,
@@ -338,4 +341,35 @@ test("a detail region the game does not have is named", async () => {
     known: ["fixture-land"],
   });
   expect(existsSync(join(target, "atlas.json"))).toBe(false);
+});
+
+test("a region without features has bounds of four zeros", async () => {
+  const world = "levels/empty_land/empty_land.w2w";
+  const root = join(tempDir("atlas-empty-"), "game");
+  buildFixtureGame(root, [
+    {
+      resources: [
+        {
+          bundle: "startup.bundle",
+          path: AREAS_FILE,
+          compression: 0,
+          bytes: areaFile([areaRecord(1, "AN_EmptyLand", world)]),
+        },
+        {
+          bundle: "startup.bundle",
+          path: world,
+          compression: 0,
+          bytes: emptyResource(WORLD_CLASS),
+        },
+      ],
+      textures: [],
+      strings: [],
+    },
+  ]);
+  const target = emptyDir();
+  await runExtract({ gameRoot: root, out: target, detailRegions: [] });
+  const empty = loadAtlas(target);
+  expect(empty.manifest.id).toBe("empty-land");
+  expect(empty.manifest.bounds).toEqual({ minX: 0, minY: 0, maxX: 0, maxY: 0 });
+  expect(empty.features.features).toEqual([]);
 });

@@ -2648,11 +2648,11 @@ Output layout and the fixture set: [roadmap](2026-12-07-atlas.md), sections Data
     readonly strings: ReadonlyArray<{ readonly id: number; readonly text: string; readonly key?: string }>
   }
   export const FIXTURE_PARTS: ReadonlyArray<FixturePart>
-  export function buildFixtureGame(outDir: string): void
+  export function buildFixtureGame(outDir: string, parts?: ReadonlyArray<FixturePart>): void
   ```
 
   - `FIXTURE_PARTS` is `[pinsPart]`. Plans 03 to 05 each add one file `tools/fixtures/<topic>.ts` and one entry.
-  - `buildFixtureGame` merges the parts and writes, under `outDir`:
+  - `buildFixtureGame` merges the parts, `FIXTURE_PARTS` unless `parts` is given, and writes, under `outDir`:
 
     | Path | Content |
     |---|---|
@@ -2664,7 +2664,7 @@ Output layout and the fixture set: [roadmap](2026-12-07-atlas.md), sections Data
     | `bin/x64/witcher3.exe` | 2 zero bytes, UTF-16LE `FileVersion` and a NUL, 2 zero bytes, UTF-16LE `0.0.0.1(fixture)` and a NUL, 8 zero bytes. `readGameBuild` returns `0.0.0.1` |
 
   - If `outDir` exists, is not empty and has no `.atlas-fixture`, it throws a plain `Error` naming the folder and deletes nothing. Otherwise it removes `outDir` and writes it again, creating the folders above it when they are missing.
-  - The same depot path twice, the same texture path twice, or the same string ID twice throws a plain `Error`: it is a mistake in the fixture parts.
+  - The same depot path twice, the same texture path twice, or the same string ID twice throws a plain `Error`, before anything is deleted or written: it is a mistake in the fixture parts.
   - Run as a program, `node tools/fixtures/build.ts --out <dir>` calls `buildFixtureGame`. `--out` is required.
 
 - Produces, from `tools/fixtures/pins.ts`: `export const pinsPart: FixturePart`. It has no textures. Its resources:
@@ -2902,6 +2902,8 @@ test("building twice gives the same bytes, and a folder that is not a fixture is
 })
 ```
 
+The file also holds, in the same style: a test that two copies of a part (sharing a depot path), two parts sharing a texture path and two sharing a string ID each throw a plain `Error` naming what they share and write nothing; and a test that runs `node tools/fixtures/build.ts --out <dir>`, which exits 0 and writes the same files as `buildFixtureGame`, and the command without `--out`, which exits 1 and prints its usage line on stderr.
+
 - [ ] **Step 2: Run the test to verify it fails**
 
 Run: `pnpm test tests/extraction/fixture-game.test.ts`
@@ -2914,7 +2916,7 @@ Build the resources in `pins.ts` with `prop`, `vector` and `writeResource`, from
 - [ ] **Step 4: Run the test to verify it passes**
 
 Run: `pnpm test tests/extraction/fixture-game.test.ts`
-Expected: 3 tests pass.
+Expected: 5 tests pass.
 
 - [ ] **Step 5: Write the failing test `tests/extraction/run.test.ts`**
 
@@ -3148,6 +3150,7 @@ The file also holds these tests of the output folder, in the same style:
 - A `data` folder with files but no marker is refused with `ForeignOutput`, and every file in it survives. An `atlas.json` alone without the marker is refused and survives.
 - An empty `data` folder, a folder with other files, and an `out` that does not exist yet are accepted.
 - After a complete run, a run with a misspelled game root (`GameNotFound`) and one with an unknown name in `detailRegions` leave the output byte-identical.
+- A region with no features, from a fixture game built with `buildFixtureGame(root, parts)` from one part holding an area and its world, gets the bounds `{ minX: 0, minY: 0, maxX: 0, maxY: 0 }`.
 
 - [ ] **Step 6: Add the failing stage test to `tests/extraction/features.test.ts`**
 
@@ -3208,7 +3211,7 @@ Follow the numbered list above. Decide the overlap in step 1 with `path.relative
 - [ ] **Step 9: Run the tests to verify they pass**
 
 Run: `pnpm test tests/extraction/run.test.ts tests/extraction/features.test.ts`
-Expected: 17 and 3 tests pass.
+Expected: 18 and 3 tests pass.
 
 - [ ] **Step 10: Write the failing test `tests/extraction/cli.test.ts`**
 

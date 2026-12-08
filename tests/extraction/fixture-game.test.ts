@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
@@ -10,8 +11,9 @@ import {
 } from "../../tools/extract/locales.ts";
 import { discoverRegions } from "../../tools/extract/regions.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
-import { buildFixtureGame } from "../../tools/fixtures/build.ts";
-import { contentsOf, emptyDir, filesOf, fixtureGame } from "./helpers.ts";
+import { type FixturePart, buildFixtureGame } from "../../tools/fixtures/build.ts";
+import { pinsPart } from "../../tools/fixtures/pins.ts";
+import { contentsOf, emptyDir, filesOf, fixtureGame, tempDir } from "./helpers.ts";
 
 // The fixture that the read-only tests share.
 const root = fixtureGame();
@@ -82,4 +84,33 @@ test("building twice gives the same bytes, and a folder that is not a fixture is
   writeFileSync(join(foreign, "keep.txt"), "mine");
   expect(() => buildFixtureGame(foreign)).toThrow(foreign);
   expect(readFileSync(join(foreign, "keep.txt"), "utf8")).toBe("mine");
+});
+
+test("parts that share a depot path, a texture path or a string ID are a plain error that writes nothing", () => {
+  const texture = { path: "t/a.xbm", width: 4, height: 4, format: 0, rgba: new Uint8Array(64) };
+  const withTexture: FixturePart = { resources: [], textures: [texture], strings: [] };
+  const withString: FixturePart = { resources: [], textures: [], strings: [{ id: 7, text: "a" }] };
+  const [first] = pinsPart.resources;
+  for (const [parts, shared] of [
+    [[pinsPart, pinsPart], `the depot path ${first?.path ?? ""}`],
+    [[withTexture, withTexture], "the texture path t/a.xbm"],
+    [[withString, withString], "the string ID 7"],
+  ] as const) {
+    const out = emptyDir();
+    expect(() => buildFixtureGame(out, parts)).toThrow(`the fixture parts hold ${shared} twice`);
+    expect(filesOf(out)).toEqual([]);
+  }
+});
+
+const build = (...args: ReadonlyArray<string>) =>
+  spawnSync(process.execPath, ["tools/fixtures/build.ts", ...args], { encoding: "utf8" });
+
+test("the build command writes the fixture to --out, and without it prints its usage", () => {
+  const out = join(tempDir("atlas-build-"), "game");
+  const built = build("--out", out);
+  expect([built.status, built.stderr]).toEqual([0, ""]);
+  expect(contentsOf(out)).toEqual(contentsOf(root));
+  const usage = build();
+  expect(usage.status).toBe(1);
+  expect(usage.stderr).toMatch(/^usage: node tools\/fixtures\/build\.ts --out <dir>\r?\n$/);
 });

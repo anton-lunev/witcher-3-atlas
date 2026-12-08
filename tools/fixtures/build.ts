@@ -61,7 +61,7 @@ function writeFile(file: string, bytes: Uint8Array): void {
 }
 
 /**
- * Writes the fixture game root of `FIXTURE_PARTS` to `outDir`: the bundles,
+ * Writes the fixture game root of `parts` to `outDir`: the bundles,
  * the texture cache, an obfuscated English table, a plain `ar` table with the
  * same strings, an executable whose build is `0.0.0.1`, and the marker file.
  * Bundle entries and textures are sorted by path, strings by ID, keys by hash.
@@ -69,21 +69,25 @@ function writeFile(file: string, bytes: Uint8Array): void {
  * Throws a plain `Error` naming `outDir`, and deletes nothing, when `outDir`
  * is a folder that is not empty and has no marker. Otherwise it removes
  * `outDir` and writes it again, creating the folders above it. A depot path,
- * texture path or string ID that two parts share is a plain `Error`.
+ * texture path or string ID that two parts share is a plain `Error`, thrown
+ * before anything is deleted or written.
  */
-export function buildFixtureGame(outDir: string): void {
+export function buildFixtureGame(
+  outDir: string,
+  parts: ReadonlyArray<FixturePart> = FIXTURE_PARTS,
+): void {
   const resources = distinct(
-    FIXTURE_PARTS.flatMap((part) => part.resources),
+    parts.flatMap((part) => part.resources),
     (resource) => resource.path,
     "the depot path",
   );
   const textures = distinct(
-    FIXTURE_PARTS.flatMap((part) => part.textures),
+    parts.flatMap((part) => part.textures),
     (texture) => texture.path,
     "the texture path",
   ).toSorted(byPath);
   const strings = distinct(
-    FIXTURE_PARTS.flatMap((part) => part.strings),
+    parts.flatMap((part) => part.strings),
     (entry) => entry.id,
     "the string ID",
   ).toSorted(byId);
