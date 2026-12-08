@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { expect, test } from "vitest";
+import { expect, expectTypeOf, test } from "vitest";
 import {
   AtlasEntry,
   Feature,
@@ -7,6 +7,8 @@ import {
   LayerPixels,
   RegionId,
   RegionManifest,
+  StringId,
+  StringsFile,
   TileLayer,
   WorldMetres,
 } from "../../src/data/schema.ts";
@@ -91,13 +93,35 @@ test("layers are matched exhaustively", () => {
 });
 
 test("brands do not mix", () => {
-  const region: RegionId = Schema.decodeUnknownSync(RegionId)("velen-novigrad");
-  const metres: WorldMetres = Schema.decodeUnknownSync(WorldMetres)(12.5);
+  const region: RegionId = Schema.decodeSync(RegionId)("velen-novigrad");
+  const metres: WorldMetres = Schema.decodeSync(WorldMetres)(12.5);
   // @ts-expect-error a FeatureId is not a RegionId
-  const wrongId: RegionId = Schema.decodeUnknownSync(FeatureId)("velen-novigrad/RoadSign/x");
+  const wrongId: RegionId = Schema.decodeSync(FeatureId)("velen-novigrad/RoadSign/x");
   // @ts-expect-error pixels are not metres
-  const wrongUnit: WorldMetres = Schema.decodeUnknownSync(LayerPixels)(12.5);
+  const wrongUnit: WorldMetres = Schema.decodeSync(LayerPixels)(12.5);
   // @ts-expect-error a plain string is not a RegionId
   const plain: RegionId = "velen-novigrad";
   expect([region, metres, wrongId, wrongUnit, plain]).toHaveLength(5);
+});
+
+test("a strings file round-trips", () => {
+  const file = { locale: "en", strings: { "1053361": "Novigrad" } };
+  expect(Schema.encodeSync(StringsFile)(Schema.decodeSync(StringsFile)(file))).toEqual(file);
+  expect(Schema.decodeSync(StringsFile)({ locale: "en", strings: {} })).toEqual({
+    locale: "en",
+    strings: {},
+  });
+});
+
+test("the strings table is indexed by StringId only", () => {
+  const { strings } = Schema.decodeSync(StringsFile)({
+    locale: "en",
+    strings: { "1053361": "Novigrad" },
+  });
+  const id = Schema.decodeSync(StringId)("1053361");
+  expectTypeOf(strings[id]).toEqualTypeOf<string | undefined>();
+  const plainKey: string = "1053361";
+  // @ts-expect-error a plain string does not index the strings table
+  const byPlainKey = strings[plainKey];
+  expect([strings[id], byPlainKey]).toEqual(["Novigrad", "Novigrad"]);
 });

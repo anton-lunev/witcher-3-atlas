@@ -133,7 +133,7 @@ export type RegionManifest = typeof RegionManifest.Type;
 
 export const StringsFile = Schema.Struct({
   locale: LocaleTag,
-  strings: Schema.Record(Schema.String, Schema.String),
+  strings: Schema.Record(StringId, Schema.String),
 });
 export type StringsFile = typeof StringsFile.Type;
 
