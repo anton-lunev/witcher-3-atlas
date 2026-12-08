@@ -6,7 +6,7 @@
 
 # Skills
 
-The skills in `.claude/skills/` were chosen for this stack (`docs/stack.md`, Agent skills). This file, the lint rules and `docs/stack.md` win over a skill. Known conflicts:
+The skills in `.claude/skills/<name>/SKILL.md` were chosen for this stack (`docs/stack.md`, Agent skills). An agent whose tool does not load that folder by itself reads the skill that matches its task. This file, the lint rules and `docs/stack.md` win over a skill. Known conflicts:
 
 - Every skill: commands are `pnpm exec <binary>` or `pnpm dlx <package>@<exact version>`, never `npx`, `npm` or `@latest`. Examples with literal English text in JSX do not pass lint here; text goes through `t(…)`.
 - `effect-ts`: skip its step 1 (`pnpm add effect@latest`). Versions are pinned.

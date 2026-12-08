@@ -88,7 +88,7 @@ Pin every dependency to an exact version.
 - Tooling: `@effect/tsgo` is the Effect language service for TypeScript 7. `@effect/vitest` requires Vitest 5.
 - Type check: `effect-tsgo tsc -p tsconfig.json` runs the TypeScript 7.0.2 compiler with the Effect diagnostics added. Checked on a file with two planted mistakes: it reported the type error and an unused Effect value (`floatingEffect`), and exited with code 1. Plain `tsc` reported only the type error. `@effect/tsgo` 0.74.2 was published 2026-12-06 and lists TypeScript 7.0.2 and `oxlint-tsgolint` 7.0.2009 as supported. Configure it with `effect-tsgo setup`.
 - Lint stays on stock `oxlint --type-aware`. The Effect-patched oxlint in `@effect/tsgo` 0.74.2 supports oxlint 1.93 to 1.95, and this project uses 1.97.0.
-- Agent guidance: the official `effect-ts` skill is in `.claude/skills/effect-ts`. Once `effect` is installed, add its pointer to `node_modules/effect/AGENTS.md` in `CLAUDE.md`.
+- Agent guidance: the official `effect-ts` skill is in `.claude/skills/effect-ts`. Once `effect` is installed, add its pointer to `node_modules/effect/AGENTS.md` in the repository's `AGENTS.md`.
 - Not verified: the worker RPC in a real browser. It type-checks, and Effect's own browser tests use the same layers.
 
 ## i18next
@@ -346,7 +346,7 @@ pnpm 12.26.0, the owner's choice on 2026-12-08. It replaced npm 10.8.1, which in
 
 ## Agent skills
 
-The owner asked on 2026-12-08 for agent skills for the stack's libraries. They live in `.claude/skills/`, copied (not linked) by the `skills` CLI 1.10.1 at pinned commits, which `skills-lock.json` records. Each one was read completely before it was installed. `CLAUDE.md` says which of their rules this project overrides.
+The owner asked on 2026-12-08 for agent skills for the stack's libraries. They live in `.claude/skills/`, copied (not linked) by the `skills` CLI 1.10.1 at pinned commits, which `skills-lock.json` records. Each one was read completely before it was installed. The repository's `AGENTS.md` says which of their rules this project overrides.
 
 | Skill | Source, pinned | Notes |
 |---|---|---|
