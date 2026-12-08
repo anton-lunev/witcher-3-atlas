@@ -1,9 +1,22 @@
 import { Schema } from "effect";
-import { type Expansion, type StringId, WorldPosition } from "../../src/data/schema.ts";
-import type { RawFeature } from "./ids.ts";
-import type { RawPin } from "./pins.ts";
+import {
+  type Expansion,
+  type Feature,
+  FeaturesFile,
+  type StringId,
+  WorldPosition,
+} from "../../src/data/schema.ts";
+import { contentHash, writeHashed } from "../hash.ts";
+import { parseResource } from "./cr2w.ts";
+import { MissingResource } from "./errors.ts";
+import { type RawFeature, assignFeatureIds } from "./ids.ts";
+import { stableJson } from "./json.ts";
+import { type RawPin, readHubPins } from "./pins.ts";
+import type { RegionSource } from "./regions.ts";
+import type { ExtractContext } from "./run.ts";
 
 const decodePosition = Schema.decodeSync(WorldPosition);
+const encodeFeatures = Schema.encodeSync(FeaturesFile);
 
 /**
  * The localisation key of a pin's own name, the rule of `docs/data-sources.md`,
@@ -35,4 +48,76 @@ export function pinFeature(
     expansion,
     source: pin.source,
   };
+}
+
+/** What the features stage wrote for one region: the file name in the region's folder, and its features by ID. */
+export interface RegionFeatures {
+  readonly file: string;
+  readonly features: ReadonlyArray<Feature>;
+}
+
+/**
+ * The features stage: every record of `region`'s pin files as a feature with
+ * the file's expansion, its stable ID and its name. A pin is named by its
+ * stored `entityCustomNameId` when the English table has that ID, otherwise
+ * by the key `pinNameKey(entityName)`; a custom name the table lacks is an
+ * unresolved row naming the pin. Adds the collisions and the region's `pins`
+ * row to the coverage, writes `features.<hash>.json` into `regionDir` and
+ * returns its name and the features.
+ *
+ * Throws what the readers throw, and a plain `Error` when two features get the
+ * same ID.
+ */
+export function buildFeatures(
+  context: ExtractContext,
+  region: RegionSource,
+  regionDir: string,
+): RegionFeatures {
+  const { game, english, coverage } = context;
+  const pinName = (pin: RawPin): StringId | undefined => {
+    const { customNameId, source } = pin;
+    if (customNameId !== undefined) {
+      if (english.strings.has(customNameId)) {
+        return context.useString(customNameId);
+      }
+      coverage.unresolved({
+        kind: "pin-custom-name",
+        reference: `${source.depotPath}#${source.recordIndex}`,
+        reason: `string ${customNameId} is not in the English table`,
+      });
+    }
+    return context.useKey(pinNameKey(pin.entityName));
+  };
+
+  const records = region.pinFiles.flatMap(({ depotPath, expansion }) => {
+    const stored = game.find(depotPath);
+    if (stored === undefined) {
+      throw new MissingResource({ depotPath });
+    }
+    const bytes = game.read(depotPath);
+    const pins = readHubPins(parseResource(bytes, depotPath), {
+      bundle: stored.bundle,
+      depotPath,
+      contentHash: contentHash(bytes),
+    });
+    return pins.map((pin) => pinFeature(pin, expansion, pinName(pin)));
+  });
+
+  const { features, collisions } = assignFeatureIds(region.id, records);
+  for (const collision of collisions) {
+    coverage.collision(collision);
+  }
+  coverage.source({
+    family: "pins",
+    region: region.id,
+    found: records.length,
+    emitted: features.length,
+  });
+  const file = writeHashed(
+    regionDir,
+    "features",
+    "json",
+    stableJson(encodeFeatures({ region: region.id, features })),
+  );
+  return { file, features };
 }

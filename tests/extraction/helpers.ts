@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspect } from "node:util";
@@ -39,3 +39,13 @@ export const save = (bytes: Uint8Array): string => {
   writeFileSync(file, bytes);
   return file;
 };
+
+/** Every file under `dir`, relative to it in forward slashes, sorted by code unit. */
+export const filesOf = (dir: string): ReadonlyArray<string> =>
+  readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((name) => statSync(join(dir, name)).isFile())
+    .map((name) => name.replaceAll("\\", "/"))
+    .toSorted();
+
+/** The parsed JSON of `file`, to be decoded with a schema. */
+export const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));

@@ -1,0 +1,103 @@
+import { PINS_CLASS } from "../extract/pins.ts";
+import type { FixturePart } from "./build.ts";
+import { WORLD_CLASS, areaFile, areaRecord, emptyResource, pinsMounter } from "./regions.ts";
+import {
+  type FixtureProperty,
+  type FixtureValue,
+  prop,
+  vector,
+  writeResource,
+} from "./write-resource.ts";
+
+const WORLD = "levels/fixture_land/fixture_land.w2w";
+const BASE_PINS = "game/hub_pins/fixture_land.w2em";
+const EXPANSION_PINS = "dlc/ep1/data/game/hub_pins/fixture_land.w2em";
+
+/** One `SEntityMapPinInfo` record: the four properties every pin stores, then `other`. */
+const pinRecord = (
+  name: string,
+  type: string,
+  tags: ReadonlyArray<string>,
+  [x, y, z]: readonly [number, number, number],
+  other: ReadonlyArray<FixtureProperty> = [],
+): FixtureValue => ({
+  struct: [
+    prop("entityName", "CName", name),
+    prop("entityType", "CName", type),
+    prop("entityTags", "TagList", tags),
+    prop("entityPosition", "Vector", vector(x, y, z)),
+    ...other,
+  ],
+});
+
+/** A `.w2em` pin file: one `CEntityMapPinsResource` chunk holding `records`. */
+const pinFile = (records: ReadonlyArray<FixtureValue>): Uint8Array =>
+  writeResource({
+    chunks: [
+      {
+        className: PINS_CLASS,
+        properties: [prop("mappinsInfo", "array:2,0,SEntityMapPinInfo", records)],
+      },
+    ],
+  });
+
+const basePins = pinFile([
+  pinRecord(
+    "fixture_crossing",
+    "RoadSign",
+    ["fixture_crossing", "Fixture_Crossing"],
+    [100, 50, 5],
+    [
+      prop("fastTravelTeleportWayPointTag", "CName", "fixture_crossing_tp"),
+      prop("fastTravelTeleportWayPointPosition", "Vector", vector(102, 48, 5.5)),
+      prop("fastTravelTeleportWayPointRotation", "EulerAngles", {
+        struct: [prop("Yaw", "Float", 90)],
+      }),
+    ],
+  ),
+  pinRecord("Whetstone", "Whetstone", ["Whetstone"], [-20, 30, 2]),
+  pinRecord(
+    "Repair Table",
+    "ArmorRepairTable",
+    ["Repair Table"],
+    [10, -40, 1],
+    [prop("entityCustomNameId", "Uint32", 2147483700)],
+  ),
+]);
+
+const expansionPins = pinFile([pinRecord("Whetstone", "Whetstone", ["Whetstone"], [60, -70, 3])]);
+
+/**
+ * The fixture set's one region, Fixture Land: its area, its world, a base pin
+ * file with a signpost, a whetstone and a repair table whose custom name the
+ * English table lacks, and a Hearts of Stone pin file with a second whetstone,
+ * so the two whetstones collide. Two strings name the region and the signpost;
+ * a third is in the tables but no manifest refers to it.
+ */
+export const pinsPart: FixturePart = {
+  resources: [
+    {
+      bundle: "startup.bundle",
+      path: "game/world.w2am",
+      compression: 0,
+      bytes: areaFile([
+        areaRecord(1, "AN_FixtureLand", WORLD.replaceAll("/", "\\"), "map_location_fixture_land"),
+      ]),
+    },
+    { bundle: "startup.bundle", path: WORLD, compression: 0, bytes: emptyResource(WORLD_CLASS) },
+    { bundle: "startup.bundle", path: BASE_PINS, compression: 1, bytes: basePins },
+    {
+      bundle: "ep1.bundle",
+      path: "dlc/ep1/ep1.reddlc",
+      compression: 0,
+      bytes: pinsMounter(WORLD, EXPANSION_PINS),
+    },
+    { bundle: "ep1.bundle", path: EXPANSION_PINS, compression: 1, bytes: expansionPins },
+  ],
+  textures: [],
+  strings: [
+    { id: 9000000, text: "Fixture Land", key: "map_location_fixture_land" },
+    { id: 9000001, text: "Fixture Crossing", key: "map_location_fixture_crossing" },
+    { id: 9000002, text: "Unused Text" },
+  ],
+};

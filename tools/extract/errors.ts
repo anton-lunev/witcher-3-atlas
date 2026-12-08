@@ -27,3 +27,21 @@ export class MissingResource extends Schema.TaggedError<
 >()("MissingResource", {
   depotPath: Schema.String,
 }) {}
+
+/** The output folder and the game root overlap, so writing one could delete the other. */
+export class UnsafeOutput extends Schema.TaggedError<
+  UnsafeOutput,
+  { readonly brand: unique symbol }
+>()("UnsafeOutput", {
+  out: Schema.String,
+  gameRoot: Schema.String,
+}) {}
+
+/** A region asked for by name is not one of `known`, the regions of this game. */
+export class UnknownRegion extends Schema.TaggedError<
+  UnknownRegion,
+  { readonly brand: unique symbol }
+>()("UnknownRegion", {
+  region: Schema.String,
+  known: Schema.Array(Schema.String),
+}) {}
