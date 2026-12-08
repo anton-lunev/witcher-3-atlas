@@ -73,7 +73,7 @@ Each departure follows from what the Quests research found, or from the ledger o
 
 Plans 01, 02 and 03 were read as written on 2026-12-08, and every name this plan uses from them is theirs: the resource reader and writer, `FixturePart` and `FIXTURE_PARTS`, `ExtractContext` and the stage form, the coverage collector, `RegionSource`, `AtlasData` and its atoms, `SEARCH_FIELDS`, `useRegionSearch`, `useRegionParam`, `AtlasMap`, `useMap`, `LayerSwitch`, and the test helpers of `tests/data/atlas-data.browser.test.tsx`.
 
-Plan 04 was not written when this plan was finished. What this plan uses from it comes from the ledger of shared interfaces or is assumed, as listed below. Before starting a task, read the merged code for the rows that name it. Where the merged code differs, adapt this plan's call site or fixture to it. Do not change an expected value in a test to make it pass.
+Plan 04 was not written when this plan was first finished. The rows on search, the filter panel, the keyboard shortcuts and `e2e/catalog.ts` were then checked against Plan 04 as written on 2026-12-08 and name its files, exports, catalog keys and tests exactly; the other rows come from the ledger of shared interfaces or are assumed. Before starting a task, read the merged code for the rows that name it. Where the merged code differs, adapt this plan's call site or fixture to it. Do not change an expected value in a test to make it pass.
 
 | From Plan 04 | Used in | If it differs |
 |---|---|---|
@@ -84,11 +84,11 @@ Plan 04 was not written when this plan was finished. What this plan uses from it
 | `roomEntity(room)` and `flatPicture(name, width, height, colour)` in `tools/fixtures/interiors.ts` and `writeLayer(entities)` in `tools/fixtures/write-layer.ts` build a one-floor fixture interior, its picture and its layer; an entrance pin is linked to an interior by a rule this plan's vault can satisfy with a pin at (145, −170, 5) beside a footprint that starts at X 150 (a `nearest` link at 5 m) | Task 2 | Import the helpers; do not copy them. If the entrance rule needs the pin elsewhere, move the pin and change the three places that state (145, −170): the fixture table, `tests/quests/data.ts` and `e2e/quest-journey.spec.ts` |
 | `interiorsAtom(id)` in `src/data/atlas-data.ts`, built like `featuresAtom` | Task 5 | Use the merged name |
 | `InteriorDialog` and `FloorPicture` in `src/interiors/InteriorDialog.tsx`: `FloorPicture` draws one floor picture and its entrance marks, placed with `worldToFloor` from a world position to a pixel of that picture | Task 5 | Task 5 Step 7 says what to add |
-| `SearchEntry` is `{ id: string; text: string; kind: string }`, and `Region.tsx` builds the entries and passes `onChoose` to `SearchBox` (ledger) | Tasks 4, 5 | Add the quest entries wherever the feature entries are built |
-| `filtersAtom`, `spoilersAtom` and the `Filters` schema in `src/state/preferences.ts`; `MapFilters` in `src/ui/MapFilters.tsx` (ledger) | Task 5 | Use the merged names |
-| The shortcut registry of Plan 04's last task, interface fixed in `.superpowers/sdd/drafts/hotkeys.md`, section "Fixed interface": `shortcuts` and `ShortcutId` in `src/shortcuts/registry.ts` (`as const satisfies ReadonlyArray<{ readonly id: string; readonly hotkey: HotkeyChord }>`); `MapShortcuts({ handlers })` in `src/shortcuts/MapShortcuts.tsx`, which registers every entry once and registers an entry whose handler is `undefined` disabled; `ShortcutHelp` in `src/shortcuts/ShortcutHelp.tsx`, the dialog opened by `?` that lists every entry with its `shortcuts.<id>` label and its key in `<kbd>`; the catalog keys `shortcuts.heading` and `shortcuts.<id>`; `useFormatForAria` from `@tanstack/react-hotkeys` | Tasks 5, 6 | Use the merged names; the `quests` entry, its handler and its label are added the way Plan 04 adds its own |
+| `SearchEntry` in `src/search/index.ts` is `{ readonly id: string; readonly text: string; readonly kind: "feature" or "quest" }` (Plan 04, Task 10). `Region.tsx` builds the feature entries as `{ id: feature.id, text, kind: "feature" }` and renders `SearchBox({ entries, onChoose, ref, keyShortcuts })`, the last two props from Plan 04's Task 13 | Tasks 4, 5 | Add the quest entries after the feature entries, in the same `entries` array |
+| `filtersAtom`, `spoilersAtom` (`Schema.Array(QuestId)` under the key `atlas.spoilers`) and the `Filters` schema in `src/state/preferences.ts` (Plan 04, Task 6); `MapFilters({ legend, strings, counts })` in `src/ui/MapFilters.tsx` with eight checkboxes, five categories and three expansions (Plan 04, Task 9) | Task 5 | Use the merged names |
+| The keyboard shortcuts of Plan 04, Task 13. `shortcuts` and `ShortcutId` in `src/shortcuts/registry.ts`, `as const satisfies ReadonlyArray<{ readonly id: string; readonly hotkey: HotkeyChord }>`, with eight entries in this order: `search` `/`, `searchPalette` `Mod+K`, `close` `Escape`, `layer` `L`, `filters` `F`, `floorDown` `[`, `floorUp` `]`, `help` `?`. `MapShortcuts({ handlers })` in `src/shortcuts/MapShortcuts.tsx`, `handlers` a `Readonly<Record<ShortcutId, …>>` holding a function or `undefined` per ID; it registers every entry once and an entry whose handler is `undefined` disabled. `useShortcutAria()` in `src/shortcuts/useShortcutAria.ts`, whose returned function (the region page's `ariaKeys`) gives the `aria-keyshortcuts` value of the IDs it is given, or `undefined` when none of them is registered, enabled and not suspended. `ShortcutHelp({ open, onClose })` in `src/shortcuts/ShortcutHelp.tsx`, the dialog named by `shortcuts.heading` and opened by `?`: one `<dt>` per entry in registry order with its label from `labels`, a `Readonly<Record<ShortcutId, string>>` of literal `t("shortcuts.<id>")` calls, and a `<dd>` with the key in `<kbd>`. `ShortcutsProvider` in `src/shortcuts/ShortcutsProvider.tsx`, round the router in `src/App.tsx`, suspends the single-character keys while `singleKeyShortcutsAtom` (key `atlas.singleKeyShortcuts`) is `false` | Tasks 5, 6 | Use the merged names; the `quests` entry, its handler and its label are added the way Plan 04 adds its own, and Task 5 Step 8 lists every file of Plan 04 that names all the entries |
 | The search field is a combobox named by `search.label`; it takes focus on `/`, the `search` entry of the shortcut registry; typing makes the first result active and Enter chooses it. The button that opens an interior is the feature card's button named by the catalog key `feature.open` | Task 6 | Use the merged keys and catalog key in the two journey specs; keep the journey's steps |
-| `e2e/catalog.ts`, created by Plan 04's `e2e/interiors.spec.ts` task, exports `en`, the English catalog, typed without an `as` assertion | Task 6 | If the helper decodes only the keys Plan 04's specs use, add the keys the journey uses to it and commit it with the journey |
+| `e2e/catalog.ts` (Plan 04, Task 11, Step 11) imports `../src/i18n/locales/en/ui.json` with `{ type: "json" }` and re-exports the whole catalog as `export { en }`, typed through `resolveJsonModule` without an `as` assertion | Task 6 | Nothing to add: a key is in `en` as soon as it is in `ui.json` |
 | `AtlasEntry.legend` names the legend file (ledger) | Task 8 | Check whatever file the entry names |
 
 ---
@@ -1390,13 +1390,13 @@ git commit -m "feat: derive visible objectives, markers and search entries from 
 
 **Files:**
 - Create: `src/quests/objective-layer.ts`, `src/quests/ObjectiveLayer.tsx`, `src/quests/QuestPanel.tsx`, `src/quests/QuestTypeFilter.tsx`
-- Modify: `src/state/url.ts`, `src/state/preferences.ts`, `src/data/atlas-data.ts`, `src/ui/MapFilters.tsx`, `src/interiors/InteriorDialog.tsx`, `src/routes/Region.tsx`, `src/shortcuts/registry.ts`, `src/shortcuts/ShortcutHelp.tsx` (only if it maps shortcut IDs to catalog keys in a table typed by `ShortcutId`), `src/i18n/locales/en/ui.json`
+- Modify: `src/state/url.ts`, `src/state/preferences.ts`, `src/data/atlas-data.ts`, `src/ui/MapFilters.tsx`, `src/interiors/InteriorDialog.tsx`, `src/routes/Region.tsx`, `src/shortcuts/registry.ts`, `src/shortcuts/ShortcutHelp.tsx` (its `labels` record is typed by `ShortcutId`), `src/i18n/locales/en/ui.json`, `docs/ui.md`
 - Generated, committed: `src/i18n/i18next.d.ts`, `src/i18n/resources.d.ts`
 - Test: `tests/quests/quest-param.test.ts`, `tests/quests/objective-layer.test.ts`, `tests/quests/QuestPanel.browser.test.tsx`, `tests/routes/region-quests.browser.test.tsx`
-- Modify, tests of earlier plans: `tests/data/atlas-data.browser.test.tsx`; `tests/state/url.test.ts` (the key list becomes `["floor", "layer", "quest", "res", "sel", "x", "y"]` and `EMPTY` gains `quest: undefined`); `tests/ui/filters.browser.test.tsx` (`toHaveLength(12)`); the shortcut tests of Plan 04's last task under `tests/shortcuts/`, where they count the registry (see Step 8)
+- Modify, tests of earlier plans: `tests/data/atlas-data.browser.test.tsx`; `tests/state/url.test.ts` (the key list becomes `["floor", "layer", "quest", "res", "sel", "x", "y"]` and `EMPTY` gains `quest: undefined`); `tests/ui/filters.browser.test.tsx` (`toHaveLength(12)`); `tests/shortcuts/shortcuts.browser.test.tsx` and `tests/routes/region-interiors.browser.test.tsx` (Plan 04, Task 13), where they list every registry entry (see Step 8)
 
 **Interfaces:**
-- Consumes: Task 4's functions and `tests/quests/data.ts`; `SEARCH_FIELDS`, `parseRegionSearch`, `useRegionSearch`, `useRegionParam` from `src/state/url.ts`; `Filters`, `filtersAtom`, `spoilersAtom` from `src/state/preferences.ts`; `AtlasData`, `featuresAtom`, `stringsAtom`, `regionAtom`, `ManifestError` from `src/data/atlas-data.ts`; `interiorsAtom`; `textOf` from `src/data/names.ts`; `SearchBox`, `SearchEntry`; `MapFilters`; `InteriorDialog`, `FloorPicture`; `useMap` from `src/map/MapContext.ts`; `i18nReady` from `src/i18n/i18n.ts`; from Plan 04's last task, `shortcuts` and `ShortcutId` from `src/shortcuts/registry.ts`, `MapShortcuts` from `src/shortcuts/MapShortcuts.tsx`, the `?` help dialog `ShortcutHelp` and the catalog key `shortcuts.heading`; `useFormatForAria` from `@tanstack/react-hotkeys`; `App` from `src/App.tsx` and `createAppRouter` from `src/router.tsx`, rendered as in Plan 04's `tests/routes/region-pins.browser.test.tsx`.
+- Consumes: Task 4's functions and `tests/quests/data.ts`; `SEARCH_FIELDS`, `parseRegionSearch`, `useRegionSearch`, `useRegionParam` from `src/state/url.ts`; `Filters`, `filtersAtom`, `spoilersAtom` from `src/state/preferences.ts`; `AtlasData`, `featuresAtom`, `stringsAtom`, `regionAtom`, `ManifestError` from `src/data/atlas-data.ts`; `interiorsAtom`; `textOf` from `src/data/names.ts`; `SearchBox`, `SearchEntry`; `MapFilters`; `InteriorDialog`, `FloorPicture`; `useMap` from `src/map/MapContext.ts`; `i18nReady` from `src/i18n/i18n.ts`; from Plan 04's last task, `shortcuts` and `ShortcutId` from `src/shortcuts/registry.ts`, `MapShortcuts` from `src/shortcuts/MapShortcuts.tsx`, `useShortcutAria` from `src/shortcuts/useShortcutAria.ts`, the `?` help dialog `ShortcutHelp` and the catalog key `shortcuts.heading`; `App` from `src/App.tsx` and `createAppRouter` from `src/router.tsx`, rendered as in Plan 04's `tests/routes/region-pins.browser.test.tsx`.
 - Produces:
 
   ```ts
@@ -1709,10 +1709,10 @@ test("a region without a quest file has no quests and asks for nothing more", as
 Run: `pnpm test --project browser tests/data/atlas-data.browser.test.tsx`
 Expected: FAIL, `questsAtom` is not exported. Then write the method and the atom.
 
-`src/interiors/InteriorDialog.tsx`: add an optional `markers?: ReadonlyArray<FloorMarker>` prop (the type from `src/quests/model.ts`) to `FloorPicture` and pass it through `InteriorDialog`. Draw quest markers with the same code as entrance marks, named by `marker.label`: for each marker whose `floorId` is the floor shown and whose pixel from `worldToFloor` lies inside the picture, a `<span role="img">` positioned with `left` and `top` in percent of the picture's size. Markers of other floors are not drawn. The dialog's own tests keep passing with the prop absent.
+`src/interiors/InteriorDialog.tsx`: add an optional `markers?: ReadonlyArray<FloorMarker>` prop (the type from `src/quests/model.ts`) to `FloorPicture` and pass it through `InteriorDialog`. Draw quest markers with the same code as entrance marks, named by `marker.label`: for each marker whose `floorId` is the floor shown and whose pixel from `worldToFloor` lies inside the picture, a `<span role="img">` positioned with `left` and `top` in percent of the picture's size. Markers of other floors are not drawn. The dialog's own tests, in Plan 04's `tests/interiors/dialog.browser.test.tsx`, keep passing with the prop absent.
 
 Run: `pnpm test --project browser tests/data/atlas-data.browser.test.tsx tests/interiors`
-Expected: all pass, with two more tests in the first file. If Plan 04 keeps the dialog's tests in another folder, run that folder.
+Expected: all pass, with two more tests in the first file, and 2 and 9 tests in `tests/interiors/footprints.browser.test.ts` and `tests/interiors/dialog.browser.test.tsx`, as Plan 04 left them.
 
 - [ ] **Step 8: Wire the region page and the quest shortcut**
 
@@ -1724,7 +1724,7 @@ import { Schema } from "effect"
 import { AtomRegistry } from "effect/reactivity"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
-import { render } from "vitest-browser-react"
+import { cleanup, render } from "vitest-browser-react"
 import "../../src/index.css"
 import { App } from "../../src/App.tsx"
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts"
@@ -1774,11 +1774,12 @@ beforeEach(async () => {
   })
 })
 afterEach(async () => {
+  await cleanup()
+  HotkeyManager.resetInstance()
+  KeyStateTracker.resetInstance()
   vi.restoreAllMocks()
   history.replaceState(null, "", start)
   await page.viewport(414, 896)
-  HotkeyManager.resetInstance()
-  KeyStateTracker.resetInstance()
 })
 const open = async (url: string) => {
   history.replaceState(null, "", url)
@@ -1822,29 +1823,42 @@ test("the shortcut list shows the quest shortcut", async () => {
 })
 ```
 
-The harness is Plan 04's, cut to one feature-less region: copy any change Plan 04's merged `region-pins.browser.test.tsx` made to it (a provider, a stub, the image `src` spy). The letter forms are those of the prototype recorded in `docs/stack.md`, section Keyboard shortcuts: `userEvent.keyboard("l")` fires the shortcut `"L"`, `userEvent.keyboard("?")` fires `"?"`, typing `l/` in a text field fires neither, and `useFormatForAria` gave `"L"` for `"L"` on every platform; `"Q"` is the same kind of key. Vitest 5.1.2's locators match a name or text exactly by default (`browser.locators.exact`, read in `@vitest/browser`'s `context.d.ts`), so the toggle named "Quests" and the "All quests" button do not collide. If Plan 04's help dialog is named by another key or shows each key differently, take its locators from Plan 04's own help test.
+The harness is that of Plan 04's `region-pins.browser.test.tsx` (Task 9, Step 7), cut to one feature-less region, with the three first lines of `afterEach` that Plan 04's Task 13 gives `region-interiors.browser.test.tsx` (Step 8): `cleanup` runs before the two resets, because vitest-browser-react unmounts only at the start of the next test, too late for a reset of the singletons. The letter forms are those of the prototype recorded in `docs/stack.md`, section Keyboard shortcuts: `userEvent.keyboard("l")` fires the shortcut `"L"`, `userEvent.keyboard("?")` fires `"?"`, typing `l/` in a text field fires neither, and `useFormatForAria` gave `"L"` for `"L"` on every platform; `"Q"` is the same kind of key. Vitest 5.1.2's locators match a name or text exactly by default (`browser.locators.exact`, read in `@vitest/browser`'s `context.d.ts`), so the toggle named "Quests" and the "All quests" button do not collide. Plan 04's help dialog is named by `shortcuts.heading` and shows each label in a `<dt>` and each key in a `<kbd>`, as its test "the help lists every shortcut with its key, and its checkbox stores the choice" reads them.
 
 Run: `pnpm test --project browser tests/routes/region-quests.browser.test.tsx`
 Expected: FAIL: the toggle is not found, and the help dialog has no quest row.
 
-Then, in `src/shortcuts/registry.ts`, add `{ id: "quests", hotkey: "Q" }` after the `help` entry, and add `quests: "shortcuts.quests"` wherever Plan 04 maps a shortcut ID to its catalog key (`src/shortcuts/ShortcutHelp.tsx`). `pnpm run typecheck` lists every `handlers` record that must gain `quests`: the region page's, and any a Plan 04 test builds by hand.
+Then, in `src/shortcuts/registry.ts`, add `{ id: "quests", hotkey: "Q" }` after the `help` entry, and in `src/shortcuts/ShortcutHelp.tsx` add `quests: t("shortcuts.quests")` after `help` in `labels`, a literal call so that `i18n:check` finds the key used. `pnpm run typecheck` then reports every `Record<ShortcutId, …>` literal that lacks `quests`: `labels`, the region page's `handlers`, and `ALL` in `tests/shortcuts/shortcuts.browser.test.tsx`.
 
-Plan 04's shortcut tests under `tests/shortcuts/` that count the registry change with it, and only by the new entry: the test that checks one registration per id expects one more registration, and the test that lists the shortcut dialog's rows expects one more row, `shortcuts.quests` with `Q`. If its switch test names the keys that the single-key switch suspends, add `Q` to them. Change nothing else in those files, and name each changed test in the commit message.
+Plan 04's tests that name every registry entry change with it, and only by the new entry:
+
+| Test | Change |
+|---|---|
+| `tests/shortcuts/shortcuts.browser.test.tsx`, `ALL` | Gains `quests: record("quests")` after `help` |
+| Same file, "MapShortcuts registers each entry once, and an entry without a handler as disabled" | The expected list gains `quests:on` between `layer:on` and `search:on` |
+| Same file, "the help lists every shortcut with its key, and its checkbox stores the choice" | `rows` gains `[en.shortcuts.quests, "Q"]` after the `help` row |
+| `tests/routes/region-interiors.browser.test.tsx`, `registered` | Its ID list gains `"quests"` between `"layer"` and `"search"`, so it stays in the probe's sorted order |
+| Same file, `UNLESS_FLOORS` | Gains `"quests"` between `"layer"` and `"search"`: that file's region has no quest file, so its quest index loads empty and `quests` is registered enabled. This changes the registrations expected by "on a phone F opens and closes the filter panel, and Escape closes the card first, then the panel", "[ and ] change the floor of the open interior and stop at the ends; Escape closes only the dialog" and "each shortcut is registered once, and the controls name their keys" |
+| Same file, "? lists every shortcut, and Escape closes only the list" | The expected `<kbd>` list gains `"Q"` at the end |
+
+The other tests of both files pass unchanged: none of them types `q`, and neither switch test lists the keys the switch suspends (the region test types `/l?` as a sample). Change nothing else in those files, and name each changed test in the commit message.
 
 In `src/routes/Region.tsx`, with `const { search, setSearch } = useRegionSearch()` and `const region = useRegionParam()`; no component imports `regionRoute`:
 
 - Read `questsAtom(region)`, and `spoilersAtom` and `filtersAtom` for the markers. While the quests are loading or have failed, the quest panel is not rendered and the rest of the page works; a failure shows the region page's existing error line with `failureOf`.
 - Search: the entries are the feature entries followed by `questEntries(index, strings)`. In `onChoose`, an entry of kind `quest` is decoded with `Schema.decodeOption(QuestId)` and, when valid, `setSearch({ quest, sel: undefined, floor: undefined })` and the quest panel is opened. Feature entries behave as before.
 - Open state: `const [questsOpen, setQuestsOpen] = useState(true)`. The panel starts open, so a quest chosen from search is shown at once.
-- Toggle: in the `<aside>`, after the search field and before the filters button, always visible at every width, a `Button` labelled `quests.heading` with `aria-expanded={questsOpen}` and `aria-keyshortcuts` set to `useFormatForAria()` applied to the registry's `quests` entry's `hotkey` (take the hotkey from the registry, as Plan 04's controls do, not a second literal). A click calls `setQuestsOpen((open) => !open)`. `useFormatForAria` gives `undefined` until the shortcut is registered, so the test below waits for the attribute.
+- Toggle: in the `<aside>`, after the search field and before the filters button, always visible at every width, a `Button` labelled `quests.heading` with `aria-expanded={questsOpen}` and `aria-keyshortcuts={ariaKeys(["quests"])}`, where `ariaKeys` is the page's `useShortcutAria()` function that Plan 04's controls already use, so the key comes from the registry and not from a second literal. A click calls `setQuestsOpen((open) => !open)`. `ariaKeys` gives `undefined` until the shortcut is registered and enabled, and while single-key shortcuts are off, so the test above waits for the attribute.
 - Panel: in the `<aside>`, right after the toggle, rendered only while `questsOpen`: `<QuestPanel quests={index} strings={strings} interiors={interiors} selected={search.quest} onSelect={(quest) => setSearch({ quest, sel: undefined, floor: undefined })} onFocus={(focus) => setSearch({ x: focus.x, y: focus.y, sel: focus.sel, floor: undefined })} />`, where `interiors` is the loaded `InteriorIndex`'s `interiors`, or `[]`. It is not inside the filters section, which Plan 04 hides on a phone until its button opens it.
 - Shortcut: where the page renders `<MapShortcuts handlers={…}>`, the record gains `quests: () => setQuestsOpen((open) => !open)` while the quest index is loaded, and `quests: undefined` (registered disabled) while it is loading or has failed. Add no `keydown` listener.
 - Map: inside `AtlasMap`, `<ObjectiveLayer markers={mapMarkers(index.quests, search.quest, spoilers, filters.hiddenQuestTypes ?? [])} />`.
 - Dialog: pass `markers={floorMarkers(quest, revealed, strings)}` for the selected quest, or leave the prop out when none is selected.
 - These calls add a history entry. This extends Plan 04's history rule: choosing a quest or an objective is a navigation step and pushes; a `sel` change made by the map, the card or a feature search result still replaces. The camera and layer writes of Plan 03 keep replacing. Opening or closing the panel is page state and does not touch the URL.
 
-Run: `pnpm test --project browser tests/routes/region-quests.browser.test.tsx tests/shortcuts`
-Expected: 3 tests pass in `region-quests.browser.test.tsx`, and Plan 04's shortcut tests pass with the counts changed above. If Plan 04 keeps its shortcut tests in another folder, run that folder.
+In `docs/ui.md`, in the key bindings that Plan 04's Task 13 wrote: add the row `| `Q` | Anywhere but a text field | Open or close the quest panel |` after the `?` row, add `Q` to the single-key shortcuts named in the sentence under the table, and in the Tab row put the quest panel's toggle and the panel after the search field.
+
+Run: `pnpm test --project browser tests/routes/region-quests.browser.test.tsx tests/routes/region-interiors.browser.test.tsx tests/shortcuts`
+Expected: 3 tests pass in `region-quests.browser.test.tsx`, 16 in `region-interiors.browser.test.tsx` and 7 in `shortcuts.browser.test.tsx`, the last two with the changes above.
 
 Run: `pnpm run dev`, open `/fixture-land` after `pnpm run data:fixtures`, and check by hand that the quest list appears, that choosing "The Fixture Errand" puts `quest=A0000000-00000000-00000000-00000001` in the address, and that a start marker is at the notice board. Task 6 automates this.
 
@@ -1854,11 +1868,9 @@ Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check 
 Expected: all pass.
 
 ```bash
-git add src tests/quests tests/data/atlas-data.browser.test.tsx tests/state/url.test.ts tests/ui/filters.browser.test.tsx tests/routes/region-quests.browser.test.tsx tests/shortcuts
+git add src docs/ui.md tests/quests tests/data/atlas-data.browser.test.tsx tests/state/url.test.ts tests/ui/filters.browser.test.tsx tests/routes/region-quests.browser.test.tsx tests/routes/region-interiors.browser.test.tsx tests/shortcuts/shortcuts.browser.test.tsx
 git commit -m "feat: show quests, their objectives and markers, find quests by title, and toggle the panel with Q"
 ```
-
-`tests/shortcuts` stands for the folder that holds Plan 04's shortcut tests; if Plan 04 put them elsewhere, stage that path instead, because `git add` of a path that does not exist exits 1.
 
 ---
 
@@ -1866,12 +1878,11 @@ git commit -m "feat: show quests, their objectives and markers, find quests by t
 
 **Files:**
 - Create: `e2e/quest-journey.spec.ts`, `e2e/quest-journey.real.spec.ts`, `docs/review/coverage-5.0.0.1145604.json`, `docs/review/quest-journey-notes.md`
-- Modify, only if it decodes a fixed list of keys: `e2e/catalog.ts` (Plan 04)
 - Written, not committed: the screenshots in `reference/review/quest-journey/` (`reference/` is git-ignored)
 
 **Interfaces:**
 - Consumes: the built fixture app served by `pnpm run preview` (Plan 01's `playwright.config.ts`); the fixture quest of Task 2; the search field, the layer switch and the interior card and dialog of Plans 03 and 04; `en` from `e2e/catalog.ts` (Plan 04). From the ledger: the layer switch is a radio group whose radios are named by `map.layer.regional` and `map.layer.outdoor`; a layer switch and a camera move replace the history entry; OpenLayers may clamp `x`, `y` and `res` and the map rewrites them.
-- Consumes from Plan 04: the `/` keystroke is the `search` entry of the shortcut registry (`src/shortcuts/registry.ts`), which focuses the combobox named `search.label`; typing makes the first result active and Enter chooses it; the button that opens an interior is the feature card's, named by `feature.open`; the dialog's floor buttons are in the group named `interior.floors`, each labelled `interior.floor` with its number. Check each in Plan 04's code before writing the spec.
+- Consumes from Plan 04: the `/` keystroke is the `search` entry of the shortcut registry (`src/shortcuts/registry.ts`), which focuses the combobox named `search.label`; typing makes the first result active and Enter chooses it; the button that opens an interior is the feature card's, named by `feature.open`; the dialog's floor buttons are in the group named `interior.floors`, each labelled `interior.floor` with its number (Plan 04, Tasks 9, 10, 11 and 13).
 - Produces: the journey as a Playwright test on the fixture app, and the same journey on real data behind `ATLAS_REAL_DATA`. Plan 03's `tools/review/layer-shots.ts` photographs single views; this journey needs the test's clicks between the pictures, so its screenshots come from the spec itself.
 
 Playwright forms run on 2026-12-08 with 1.65.2: `page.reload()`, `page.goBack()`, `expect(page).toHaveURL(regex)`, `expect.poll`, `page.screenshot({ path, fullPage })`, `page.setViewportSize`, `test.skip(condition, reason)` inside `test.describe`.
@@ -1950,19 +1961,19 @@ test("search a quest, follow an objective indoors, reload, and go back", async (
 })
 ```
 
-The spec waits for the search field before pressing `/`, because `goto` resolves on `load` and the shortcut is registered only once the region page has rendered. It presses no arrow key: typing already makes the first result active, and on real data a second result would take an arrow press. The spec reads `en.search.label`, `en.quests.reveal`, `en.map.layer.regional`, `en.map.layer.outdoor` and `en.feature.open` from `e2e/catalog.ts`; if that helper decodes only the keys Plan 04's specs use, add the missing ones to it and stage it in Step 3.
+The spec waits for the search field before pressing `/`, because `goto` resolves on `load` and the shortcut is registered only once the region page has rendered. It presses no arrow key: typing already makes the first result active, and on real data a second result would take an arrow press. The spec reads `en.search.label`, `en.quests.reveal`, `en.map.layer.regional`, `en.map.layer.outdoor` and `en.feature.open` from `e2e/catalog.ts`, which exports the whole catalog, so the helper does not change.
 
-`x` and `y` are compared only after the map has settled and only to the metre; `res` is not compared at all. If Plan 04's dialog writes `floor` only when a floor is chosen from its list, add that click after the dialog opens.
+`x` and `y` are compared only after the map has settled and only to the metre; `res` is not compared at all. The card's open button writes `floor` itself and adds a history entry (Plan 04, Task 11: the card's `onOpen` is `setSearch({ floor })`), so the spec chooses no floor from the dialog's list.
 
 - [ ] **Step 2: Run the journey on the fixture app**
 
 Run: `pnpm run data:fixtures && pnpm run build && pnpm run test:e2e`
-Expected: the new test passes with the earlier ones. If the search step fails, compare it with how Plan 04's `tests/ui/search.browser.test.tsx` chooses a result from the keyboard and use the same keys; do not replace the search step with a click on the quest list.
+Expected: 8 tests pass: the seven of Plans 01 to 04 and this one. If the search step fails, compare it with how Plan 04's `tests/ui/search.browser.test.tsx` chooses a result from the keyboard and use the same keys; do not replace the search step with a click on the quest list.
 
 - [ ] **Step 3: Commit**
 
 ```bash
-git add e2e/quest-journey.spec.ts          # and e2e/catalog.ts if you added keys to it
+git add e2e/quest-journey.spec.ts
 git commit -m "test: prove the quest journey from search to an indoor objective"
 ```
 
@@ -2016,7 +2027,7 @@ Expected: 2 tests pass and 14 screenshots are in `reference/review/quest-journey
 Look at each screenshot yourself before reporting: the entrance marker and the objective marker must be where the picture shows a door and the inside of the hut, not at a corner of the image. Write what you saw, per stage, in `docs/review/quest-journey-notes.md`, and record there which floor the dialog opened first and whether the floor control was needed.
 
 Run: `pnpm run data:fixtures && pnpm run test:e2e`
-Expected: the real spec is skipped and the fixture journey passes. `public/` holds fixture data again.
+Expected: 8 tests pass, the fixture journey among them, and the real spec's 2 are skipped. `public/` holds fixture data again.
 
 - [ ] **Step 6: Commit the journey on real data and the coverage report**
 
@@ -2128,7 +2139,7 @@ Run: `pnpm test tests/tools/route-pages.test.ts && pnpm run data:fixtures && pnp
 Expected: 4 tests pass; the build's last two lines are `about.html` and `fixture-land.html`, and both files are in `dist/`.
 
 Run: `pnpm run test:e2e`
-Expected: all pass, the journey of Task 6 among them. The preview server already answered deep links; the pages matter on the host, which Task 9 checks.
+Expected: 8 tests pass, the journey of Task 6 among them, and the real spec's 2 are skipped. The preview server already answered deep links; the pages matter on the host, which Task 9 checks.
 
 - [ ] **Step 5: Run the checks and commit**
 
@@ -2463,7 +2474,7 @@ Add `import { Schema } from "effect"` to the file's imports. The two response bo
 The deep link carries no camera: the map rewrites `x`, `y` and `res` after it settles, so only `layer` and `quest`, which nothing rewrites, are compared. The quest ID is a valid `QuestId` whether or not the deployed region has that quest; the panel says so and the param stays.
 
 Run: `pnpm run test:e2e`
-Expected: the three new tests are reported as skipped; the others pass.
+Expected: the three new tests are reported as skipped with the real spec's 2; the other 8 pass.
 
 - [ ] **Step 4: Write `docs/release.md`**
 
