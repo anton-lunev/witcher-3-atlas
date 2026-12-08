@@ -1,14 +1,13 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { FILE_VERSION, gamePaths, openGame, readGameBuild } from "../../tools/extract/game.ts";
 import { writeBundle } from "../../tools/fixtures/write-bundle.ts";
 import { writeExecutable } from "../../tools/fixtures/write-executable.ts";
-import { caught, text } from "./helpers.ts";
+import { caught, tempDir, text } from "./helpers.ts";
 
 const makeRoot = (): string => {
-  const root = mkdtempSync(join(tmpdir(), "atlas-game-"));
+  const root = tempDir("atlas-game-");
   const { bundles } = gamePaths(root);
   mkdirSync(bundles, { recursive: true });
   writeFileSync(
@@ -62,7 +61,7 @@ test("a missing resource and a missing bundles folder are named", () => {
     depotPath: "no/such.w2em",
   });
   game.close();
-  const empty = mkdtempSync(join(tmpdir(), "atlas-empty-"));
+  const empty = tempDir("atlas-empty-");
   expect(caught(() => openGame(empty))).toMatchObject({ _tag: "MissingResource" });
 });
 

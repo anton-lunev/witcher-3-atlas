@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { type Game, gamePaths, openGame } from "../../tools/extract/game.ts";
@@ -22,7 +21,7 @@ import {
 } from "../../tools/fixtures/regions.ts";
 import { writeBundle } from "../../tools/fixtures/write-bundle.ts";
 import { prop } from "../../tools/fixtures/write-resource.ts";
-import { caught } from "./helpers.ts";
+import { caught, tempDir } from "./helpers.ts";
 
 interface Stored {
   readonly bundle: string;
@@ -30,7 +29,7 @@ interface Stored {
   readonly bytes: Uint8Array;
 }
 const makeGame = (resources: ReadonlyArray<Stored>): Game => {
-  const root = mkdtempSync(join(tmpdir(), "atlas-regions-"));
+  const root = tempDir("atlas-regions-");
   const { bundles } = gamePaths(root);
   mkdirSync(bundles, { recursive: true });
   for (const bundle of new Set(resources.map((resource) => resource.bundle))) {
