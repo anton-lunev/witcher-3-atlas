@@ -9,7 +9,9 @@ export type FeatureId = typeof FeatureId.Type;
 export const FloorId = Schema.String.pipe(Schema.brand("FloorId"));
 export type FloorId = typeof FloorId.Type;
 
-export const StringId = Schema.String.pipe(Schema.brand("StringId"));
+export const StringId = Schema.String.check(Schema.isPattern(/^[0-9]+$/)).pipe(
+  Schema.brand("StringId"),
+);
 export type StringId = typeof StringId.Type;
 
 export const QuestId = Schema.String.pipe(Schema.brand("QuestId"));
@@ -127,9 +129,14 @@ export const RegionManifest = Schema.Struct({
 });
 export type RegionManifest = typeof RegionManifest.Type;
 
+// A record whose key schema has a check selects only the matching keys and
+// drops the rest. Selection uses the encoded key, so keying on a plain string
+// that decodes to a StringId makes a key such as "abc" fail instead.
+const StringIdKey = Schema.String.pipe(Schema.decodeTo(StringId));
+
 export const StringsFile = Schema.Struct({
   locale: LocaleTag,
-  strings: Schema.Record(StringId, Schema.String),
+  strings: Schema.Record(StringIdKey, Schema.String),
 });
 export type StringsFile = typeof StringsFile.Type;
 

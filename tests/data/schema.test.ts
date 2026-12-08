@@ -4,11 +4,16 @@ import {
   AtlasEntry,
   Feature,
   FeatureId,
+  FloorId,
   LayerPixels,
+  LocaleTag,
+  ObjectiveId,
+  QuestId,
   RegionId,
   RegionManifest,
   StringId,
   StringsFile,
+  TileCoord,
   TileLayer,
   WorldMetres,
 } from "../../src/data/schema.ts";
@@ -57,6 +62,16 @@ test("a feature round-trips through decode and encode", () => {
   expect("teleportPosition" in decoded).toBe(false);
 });
 
+test("a feature with its optional fields round-trips through decode and encode", () => {
+  const full = {
+    ...feature,
+    teleportPosition: { x: 1440.5, y: -331.25, z: 10 },
+    nameStringId: "1079710",
+  };
+  const decoded = Schema.decodeUnknownSync(Feature)(full);
+  expect(Schema.encodeSync(Feature)(decoded)).toEqual(full);
+});
+
 test("a region manifest round-trips, with both layer variants", () => {
   const decoded = Schema.decodeUnknownSync(RegionManifest)(manifest);
   expect(Schema.encodeSync(RegionManifest)(decoded)).toEqual(manifest);
@@ -69,7 +84,9 @@ test("a wrong field type fails and names the field", () => {
 });
 
 test("an unknown layer tag and an unknown schema version fail", () => {
-  expect(() => Schema.decodeUnknownSync(TileLayer)({ _tag: "Pending", kind: "outdoor" })).toThrow();
+  expect(() => Schema.decodeUnknownSync(TileLayer)({ _tag: "Pending", kind: "outdoor" })).toThrow(
+    /"_tag": "Available".*"_tag": "Unavailable"/,
+  );
   expect(() =>
     Schema.decodeUnknownSync(AtlasEntry)({
       schemaVersion: 2,
@@ -93,12 +110,35 @@ test("layers are matched exhaustively", () => {
 });
 
 test("brands do not mix", () => {
-  expectTypeOf(Schema.decodeSync(RegionId)("velen-novigrad")).toEqualTypeOf<RegionId>();
-  expectTypeOf(Schema.decodeSync(WorldMetres)(12.5)).toEqualTypeOf<WorldMetres>();
   expectTypeOf<FeatureId>().not.toExtend<RegionId>();
   expectTypeOf<LayerPixels>().not.toExtend<WorldMetres>();
+});
+
+test("no brand accepts its unbranded base type", () => {
   expectTypeOf<string>().not.toExtend<RegionId>();
+  expectTypeOf<string>().not.toExtend<FeatureId>();
+  expectTypeOf<string>().not.toExtend<FloorId>();
+  expectTypeOf<string>().not.toExtend<StringId>();
+  expectTypeOf<string>().not.toExtend<QuestId>();
+  expectTypeOf<string>().not.toExtend<ObjectiveId>();
+  expectTypeOf<string>().not.toExtend<LocaleTag>();
   expectTypeOf<number>().not.toExtend<WorldMetres>();
+  expectTypeOf<number>().not.toExtend<LayerPixels>();
+  expectTypeOf<number>().not.toExtend<TileCoord>();
+});
+
+test("a StringId holds a decimal text ID", () => {
+  expect(Schema.decodeSync(StringId)("1079710")).toBe("1079710");
+});
+
+test.each(["abc", "", "12a", "-5"])("a StringId rejects %j", (input) => {
+  expect(() => Schema.decodeSync(StringId)(input)).toThrow(/matching the RegExp \^\[0-9\]\+\$/);
+});
+
+test("a strings file with a key that is not a StringId fails", () => {
+  expect(() =>
+    Schema.decodeSync(StringsFile)({ locale: "en", strings: { abc: "Novigrad" } }),
+  ).toThrow(/\["strings"\]\["abc"\]/);
 });
 
 test("a strings file round-trips", () => {
