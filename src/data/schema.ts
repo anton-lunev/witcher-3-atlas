@@ -1,0 +1,198 @@
+import { Schema } from "effect";
+
+export const RegionId = Schema.String.pipe(Schema.brand("RegionId"));
+export type RegionId = typeof RegionId.Type;
+
+export const FeatureId = Schema.String.pipe(Schema.brand("FeatureId"));
+export type FeatureId = typeof FeatureId.Type;
+
+export const FloorId = Schema.String.pipe(Schema.brand("FloorId"));
+export type FloorId = typeof FloorId.Type;
+
+export const StringId = Schema.String.pipe(Schema.brand("StringId"));
+export type StringId = typeof StringId.Type;
+
+export const QuestId = Schema.String.pipe(Schema.brand("QuestId"));
+export type QuestId = typeof QuestId.Type;
+
+export const ObjectiveId = Schema.String.pipe(Schema.brand("ObjectiveId"));
+export type ObjectiveId = typeof ObjectiveId.Type;
+
+export const LocaleTag = Schema.String.pipe(Schema.brand("LocaleTag"));
+export type LocaleTag = typeof LocaleTag.Type;
+
+export const WorldMetres = Schema.Finite.pipe(Schema.brand("WorldMetres"));
+export type WorldMetres = typeof WorldMetres.Type;
+
+export const LayerPixels = Schema.Finite.pipe(Schema.brand("LayerPixels"));
+export type LayerPixels = typeof LayerPixels.Type;
+
+export const TileCoord = Schema.Finite.pipe(Schema.brand("TileCoord"));
+export type TileCoord = typeof TileCoord.Type;
+
+export const Expansion = Schema.Literals(["base", "hearts-of-stone", "blood-and-wine"]);
+export type Expansion = typeof Expansion.Type;
+
+export const LayerKind = Schema.Literals(["regional", "outdoor"]);
+export type LayerKind = typeof LayerKind.Type;
+
+export const SourceRef = Schema.Struct({
+  bundle: Schema.String,
+  depotPath: Schema.String,
+  recordIndex: Schema.Finite,
+  contentHash: Schema.String,
+});
+export type SourceRef = typeof SourceRef.Type;
+
+export const WorldPoint = Schema.Struct({
+  x: WorldMetres,
+  y: WorldMetres,
+});
+export type WorldPoint = typeof WorldPoint.Type;
+
+export const WorldPosition = Schema.Struct({
+  x: WorldMetres,
+  y: WorldMetres,
+  z: WorldMetres,
+});
+export type WorldPosition = typeof WorldPosition.Type;
+
+export const Feature = Schema.Struct({
+  id: FeatureId,
+  sourceTag: Schema.String,
+  kind: Schema.String,
+  pinType: Schema.String,
+  position: WorldPosition,
+  teleportPosition: Schema.optionalKey(WorldPosition),
+  nameStringId: Schema.optionalKey(StringId),
+  expansion: Expansion,
+  source: SourceRef,
+});
+export type Feature = typeof Feature.Type;
+
+export const FeaturesFile = Schema.Struct({
+  region: RegionId,
+  features: Schema.Array(Feature),
+});
+export type FeaturesFile = typeof FeaturesFile.Type;
+
+export const TileLevel = Schema.Struct({
+  z: Schema.Finite,
+  minX: TileCoord,
+  maxX: TileCoord,
+  minY: TileCoord,
+  maxY: TileCoord,
+  absent: Schema.Array(Schema.Struct({ x: TileCoord, y: TileCoord })),
+});
+export type TileLevel = typeof TileLevel.Type;
+
+export const TileLayer = Schema.TaggedUnion({
+  Available: {
+    kind: LayerKind,
+    urlTemplate: Schema.String,
+    tileSize: Schema.Finite,
+    origin: WorldPoint,
+    resolutions: Schema.Array(Schema.Finite),
+    levels: Schema.Array(TileLevel),
+  },
+  Unavailable: {
+    kind: LayerKind,
+    reason: Schema.Literals(["not-in-build", "not-extracted"]),
+  },
+});
+export type TileLayer = typeof TileLayer.Type;
+
+export const ControlPoint = Schema.Struct({
+  name: Schema.String,
+  featureId: Schema.optionalKey(FeatureId),
+  world: WorldPoint,
+  layer: LayerKind,
+  pixel: Schema.Struct({ x: LayerPixels, y: LayerPixels }),
+  heldOut: Schema.Boolean,
+});
+export type ControlPoint = typeof ControlPoint.Type;
+
+export const RegionManifest = Schema.Struct({
+  id: RegionId,
+  gameWorld: Schema.String,
+  bounds: Schema.Struct({
+    minX: WorldMetres,
+    minY: WorldMetres,
+    maxX: WorldMetres,
+    maxY: WorldMetres,
+  }),
+  layers: Schema.Array(TileLayer),
+  controlPoints: Schema.Array(ControlPoint),
+  files: Schema.Struct({
+    features: Schema.String,
+    interiors: Schema.optionalKey(Schema.String),
+    quests: Schema.optionalKey(Schema.String),
+  }),
+});
+export type RegionManifest = typeof RegionManifest.Type;
+
+export const StringsFile = Schema.Struct({
+  locale: LocaleTag,
+  strings: Schema.Record(Schema.String, Schema.String),
+});
+export type StringsFile = typeof StringsFile.Type;
+
+export const CoverageSource = Schema.Struct({
+  family: Schema.String,
+  region: Schema.optionalKey(RegionId),
+  found: Schema.Finite,
+  emitted: Schema.Finite,
+  expected: Schema.optionalKey(Schema.Finite),
+  skipped: Schema.Array(Schema.Struct({ reason: Schema.String, count: Schema.Finite })),
+});
+export type CoverageSource = typeof CoverageSource.Type;
+
+export const CoverageReport = Schema.Struct({
+  gameBuild: Schema.String,
+  sources: Schema.Array(CoverageSource),
+  collisions: Schema.Array(
+    Schema.Struct({
+      region: RegionId,
+      kind: Schema.String,
+      sourceTag: Schema.String,
+      ids: Schema.Array(FeatureId),
+    }),
+  ),
+  unresolved: Schema.Array(
+    Schema.Struct({
+      kind: Schema.String,
+      reference: Schema.String,
+      reason: Schema.String,
+    }),
+  ),
+  encodings: Schema.Array(
+    Schema.Struct({
+      region: RegionId,
+      layer: LayerKind,
+      setting: Schema.String,
+      bytes: Schema.Finite,
+    }),
+  ),
+});
+export type CoverageReport = typeof CoverageReport.Type;
+
+export const AtlasEntry = Schema.Struct({
+  schemaVersion: Schema.Literal(1),
+  gameBuild: Schema.String,
+  regions: Schema.Array(
+    Schema.Struct({
+      id: RegionId,
+      manifest: Schema.String,
+      nameStringIds: Schema.Array(StringId),
+    }),
+  ),
+  locales: Schema.Array(
+    Schema.Struct({
+      tag: LocaleTag,
+      table: Schema.String,
+      strings: Schema.String,
+    }),
+  ),
+  coverage: Schema.String,
+});
+export type AtlasEntry = typeof AtlasEntry.Type;
