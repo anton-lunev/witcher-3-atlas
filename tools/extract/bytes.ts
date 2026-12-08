@@ -30,7 +30,7 @@ export class ByteReader {
   /**
    * `base` is the file offset of the first of `bytes`, for a reader over one
    * part of a file: reads and `seek` count from the start of `bytes`, errors
-   * name offsets in the file. `part` is passed only by the method of that name.
+   * name offsets in the file. The fifth argument is for the method `part` only.
    */
   constructor(bytes: Uint8Array, file: string, offset = 0, base = 0, part?: Part) {
     this.length = part?.length ?? bytes.byteLength;

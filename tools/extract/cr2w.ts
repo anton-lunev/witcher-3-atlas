@@ -102,19 +102,19 @@ export function parseResource(input: Uint8Array, file: string): Resource {
 
   // More bytes can follow the resource, such as a layer's appended layer info.
   const body = new ByteReader(bytes.subarray(0, fileSize), file);
-  const strings = bytes.subarray(
-    tables.strings.offset,
-    tables.strings.offset + tables.strings.count,
+  // Decoded once, not once per name: one byte is one character, so text offsets are byte offsets.
+  const strings = singleByteText(
+    bytes.subarray(tables.strings.offset, tables.strings.offset + tables.strings.count),
   );
   const stringAt = (record: number, offset: number): string => {
-    const end = strings.indexOf(0, offset);
+    const end = strings.indexOf("\0", offset);
     if (end === -1) {
       return body.fail(
         `string offset ${offset} is not a string in the ${strings.length}-byte strings table`,
         record,
       );
     }
-    return singleByteText(strings.subarray(offset, end));
+    return strings.slice(offset, end);
   };
 
   const names: Array<string> = [];
@@ -133,7 +133,8 @@ export function parseResource(input: Uint8Array, file: string): Resource {
     imports.push({ path, className, flags: body.u16() });
   }
 
-  const exports: Array<{ className: string; parent: number; data: Uint8Array }> = [];
+  // Every export record is checked before any chunk is decoded.
+  const exports: Array<{ className: string; parent: number; offset: number; size: number }> = [];
   for (let index = 0; index < tables.exports.count; index++) {
     const record = tables.exports.offset + index * CR2W_EXPORT_RECORD;
     body.seek(record);
@@ -149,15 +150,15 @@ export function parseResource(input: Uint8Array, file: string): Resource {
       body.fail(`${size} bytes at ${offset} pass the file size ${fileSize}`, record);
     }
     // The stored parent is 1-based with 0 for none.
-    exports.push({ className, parent: parent - 1, data: bytes.subarray(offset, offset + size) });
+    exports.push({ className, parent: parent - 1, offset, size });
   }
 
-  const values = new Values({ bytes, file, names, imports, chunkCount: exports.length });
-  const chunks = exports.map(({ className, parent, data }, index): Cr2wChunk => ({
+  const values = new Values({ names, imports, chunkCount: exports.length });
+  const chunks = exports.map(({ className, parent, offset, size }, index): Cr2wChunk => ({
     index,
     className,
     parent,
-    ...values.chunk(data),
+    ...values.chunk(body.part(offset, size)),
   }));
   return { file, names, imports, chunks };
 }

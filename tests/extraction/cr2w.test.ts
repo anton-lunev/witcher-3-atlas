@@ -267,6 +267,7 @@ test("a property named __proto__ is an own property, and a raw value read from a
         properties: [
           prop("__proto__", "Uint32", 5),
           prop("__proto__", "Uint32", 6),
+          prop("__proto__", "Uint32", 7),
           prop("cut", "Float", { raw: Uint8Array.of(1, 2, 3) }),
         ],
       },
@@ -278,6 +279,7 @@ test("a property named __proto__ is an own property, and a raw value read from a
   expect(Object.entries(properties)).toEqual([
     ["__proto__", 5],
     ["__proto__#2", 6],
+    ["__proto__#3", 7],
     ["cut", expect.any(RawValue)],
   ]);
   const cut = properties["cut"];
@@ -325,7 +327,7 @@ test("a value the encodings table does not allow stays raw", () => {
   expect(maybe instanceof RawValue ? maybe.reason : "").toContain("Bool 2");
 });
 
-test("a type found to be a bit field is read as one in an array, and a third duplicate is #3", () => {
+test("a type found to be a bit field is read as one in an array", () => {
   const bytes = writeResource({
     chunks: [
       {
@@ -333,9 +335,6 @@ test("a type found to be a bit field is read as one in an array, and a third dup
         properties: [
           prop("flags", "EFixtureFlags", ["FF_A"]),
           prop("flagLists", "array:2,0,EFixtureFlags", [["FF_A", "FF_B"], ["FF_C"], []]),
-          prop("__proto__", "Uint32", 1),
-          prop("__proto__", "Uint32", 2),
-          prop("__proto__", "Uint32", 3),
         ],
       },
     ],
@@ -344,9 +343,6 @@ test("a type found to be a bit field is read as one in an array, and a third dup
   expect(Object.entries(properties)).toEqual([
     ["flags", ["FF_A"]],
     ["flagLists", [["FF_A", "FF_B"], ["FF_C"], []]],
-    ["__proto__", 1],
-    ["__proto__#2", 2],
-    ["__proto__#3", 3],
   ]);
 });
 

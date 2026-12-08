@@ -250,9 +250,6 @@ function isBitField(bytes: Uint8Array): boolean {
  * resource.
  */
 export class Values {
-  readonly #bytes: Uint8Array;
-  // A reader over the whole file, whose parts read the values: one `DataView` per file.
-  readonly #root: ByteReader;
   readonly #names: ReadonlyArray<string>;
   readonly #imports: ReadonlyArray<{ readonly path: string; readonly className: string }>;
   readonly #chunkCount: number;
@@ -260,14 +257,10 @@ export class Values {
   readonly #named = new Map<string, NamedKind>();
 
   constructor(resource: {
-    readonly bytes: Uint8Array;
-    readonly file: string;
     readonly names: ReadonlyArray<string>;
     readonly imports: ReadonlyArray<{ readonly path: string; readonly className: string }>;
     readonly chunkCount: number;
   }) {
-    this.#bytes = resource.bytes;
-    this.#root = new ByteReader(resource.bytes, resource.file);
     this.#names = resource.names;
     this.#imports = resource.imports;
     this.#chunkCount = resource.chunkCount;
@@ -276,20 +269,14 @@ export class Values {
   /**
    * A chunk's data: a struct value, then a tail of class-specific bytes. Data
    * that does not start with `00`, such as `CClipMapCookedData`, is all tail.
-   * A damaged property list is corrupt input at the property.
+   * A damaged property list is corrupt input at the property. `reader` is
+   * over the chunk's data alone, from its start.
    */
-  chunk(data: Uint8Array): { properties: Readonly<Record<string, unknown>>; tail: Uint8Array } {
-    if (data[0] !== 0) {
-      return { properties: {}, tail: data };
-    }
-    const reader = this.#readerOf(data);
-    const properties = this.#struct(reader);
-    return { properties, tail: data.subarray(reader.offset) };
-  }
-
-  /** A reader over `view`, a part of the resource, whose errors name file offsets. */
-  #readerOf(view: Uint8Array): ByteReader {
-    return this.#root.part(view.byteOffset - this.#bytes.byteOffset, view.length);
+  chunk(reader: ByteReader): { properties: Readonly<Record<string, unknown>>; tail: Uint8Array } {
+    const isList = reader.length > 0 && reader.u8() === 0;
+    reader.seek(0);
+    const properties = isList ? this.#struct(reader) : {};
+    return { properties, tail: reader.bytes(reader.length - reader.offset) };
   }
 
   /**
@@ -313,20 +300,15 @@ export class Values {
       }
       const typeIndex = reader.u16();
       const size = reader.u32();
-      const name = this.#names[nameIndex];
-      const type = this.#names[typeIndex];
-      if (name === undefined || type === undefined) {
-        return reader.fail(
-          `name index ${nameIndex} or type index ${typeIndex} is not one of the ${this.#names.length} names`,
-          at,
-        );
-      }
+      const name = nameAt(this.#names, reader, nameIndex, at);
+      const type = nameAt(this.#names, reader, typeIndex, at, "type index");
       // The size counts its own four bytes.
       if (size < 4 || at + 4 + size > reader.length) {
         reader.fail(`${name}: size ${size} is below 4 or passes the end at ${reader.length}`, at);
       }
       const key = propertyKey(properties, name);
-      const value = this.#sized(type, reader.bytes(size - 4));
+      const value = this.#sized(type, reader.part(reader.offset, size - 4));
+      reader.seek(reader.offset + size - 4);
       if (key === "__proto__") {
         // Assigning would set the prototype; defining keeps it a property.
         Object.defineProperty(properties, key, {
@@ -341,20 +323,22 @@ export class Values {
     }
   }
 
-  /** A value with a known size, a property or a variant payload: what does not decode to exactly `bytes` stays raw. */
-  #sized(type: string, bytes: Uint8Array): unknown {
+  /**
+   * A value with a known size, a property or a variant payload, over all of
+   * `reader`: what does not decode to exactly its bytes stays raw.
+   */
+  #sized(type: string, reader: ByteReader): unknown {
     try {
       const described = this.#describe(type);
-      const reader = this.#readerOf(bytes);
-      const value =
-        described === "named" ? this.#namedSized(type, bytes, reader) : described(reader);
+      const value = described === "named" ? this.#namedSized(type, reader) : described(reader);
       if (reader.offset !== reader.length) {
         reader.fail(`${type} decodes to ${reader.offset} of its ${reader.length} bytes`);
       }
       return value;
     } catch (error) {
       if (error instanceof CorruptInput) {
-        return new RawValue(type, bytes, error.reason);
+        reader.seek(0);
+        return new RawValue(type, reader.bytes(reader.length), error.reason);
       }
       throw error;
     }
@@ -404,12 +388,7 @@ export class Values {
   /** A name index, read as the name. */
   #name(reader: ByteReader): string {
     const start = reader.offset;
-    return this.#nameAt(reader, reader.u16(), start);
-  }
-
-  /** The name at `index`, which was read at `start`. */
-  #nameAt(reader: ByteReader, index: number, start: number): string {
-    return nameAt(this.#names, reader, index, start);
+    return nameAt(this.#names, reader, reader.u16(), start);
   }
 
   /** Name indices up to a zero. */
@@ -421,7 +400,7 @@ export class Values {
       if (index === 0) {
         return names;
       }
-      names.push(this.#nameAt(reader, index, start));
+      names.push(nameAt(this.#names, reader, index, start));
     }
   }
 
@@ -440,15 +419,17 @@ export class Values {
     }
   }
 
-  /** A named type whose size is known: `bytes`, which `reader` reads from the start, decide what it is. */
-  #namedSized(type: string, bytes: Uint8Array, reader: ByteReader): unknown {
+  /** A named type whose size is known: all of `reader`'s bytes decide what it is. */
+  #namedSized(type: string, reader: ByteReader): unknown {
+    const bytes = reader.bytes(reader.length);
+    reader.seek(0);
     if (bytes.length === 2) {
       const index = reader.u16();
       // Index 0 is an empty bit field.
       if (index === 0) {
         return [];
       }
-      const value = this.#nameAt(reader, index, 0);
+      const value = nameAt(this.#names, reader, index, 0);
       this.#remember(type, "enum");
       return value;
     }
@@ -475,13 +456,6 @@ export class Values {
       `${type}: ${bytes.length} bytes are not an enum, a bit field or a struct`,
       0,
     );
-  }
-
-  /** Before the elements of an array of a named type: two bytes per element are enum values. */
-  #beforeNamedElements(type: string, count: number, left: number): void {
-    if (count > 0 && left === 2 * count) {
-      this.#remember(type, "enum");
-    }
   }
 
   /** A named type inside an array, which has no size of its own. */
@@ -538,8 +512,9 @@ export class Values {
       return new Int8Array(bytes.buffer, bytes.byteOffset, bytes.length);
     }
     const described = this.#describe(element);
-    if (described === "named") {
-      this.#beforeNamedElements(element, count, reader.length - reader.offset);
+    // Two bytes per element of a named type are enum values.
+    if (described === "named" && count > 0 && reader.length - reader.offset === 2 * count) {
+      this.#remember(element, "enum");
     }
     // Every element takes at least one byte, so a damaged count fails at the end of the value.
     const values: Array<unknown> = [];
@@ -557,7 +532,8 @@ export class Values {
     if (size < 4) {
       reader.fail(`variant size ${size} is below 4`, start);
     }
-    const payload = reader.bytes(size - 4);
+    const payload = reader.part(reader.offset, size - 4);
+    reader.seek(reader.offset + size - 4);
     if (typeIndex === 0) {
       return null;
     }
