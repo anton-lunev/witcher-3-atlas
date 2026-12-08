@@ -143,3 +143,12 @@ test("a wrong buffer length, a string outside the buffer and invalid text name t
     offset: 11,
   });
 });
+
+test("decoding leaves the caller's bytes as they were", () => {
+  // A Node Buffer: its `slice` is a view, so a decoder that undoes the obfuscation in a slice changes the input.
+  const bytes = Buffer.from(writeStringTable({ languageKey: EN, strings, keys }));
+  const before = Uint8Array.from(bytes);
+  const first = decodeStringTable(bytes, "en.w3strings");
+  expect(Buffer.compare(bytes, before)).toBe(0);
+  expect([...decodeStringTable(bytes, "en.w3strings").strings]).toEqual([...first.strings]);
+});

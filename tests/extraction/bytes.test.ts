@@ -147,3 +147,16 @@ test("the three errors are Error subclasses with a tag", () => {
   ]);
   expect(errors.every((error) => error instanceof Error)).toBe(true);
 });
+
+test("magic consumes matching bytes and refuses others at their start", () => {
+  const reader = new ByteReader(Uint8Array.of(0x00, 0x41, 0x42, 0xff, 0xfe), "sample.bin", 1);
+  reader.magic("AB", "a sample");
+  expect(reader.offset).toBe(3);
+  // 0xff 0xfe is not valid UTF-8: the answer is still "not this format", not a decoding failure.
+  expect(caught(() => reader.magic("AB", "a sample"))).toMatchObject({
+    _tag: "CorruptInput",
+    file: "sample.bin",
+    offset: 3,
+    reason: "not a sample: the magic is not AB",
+  });
+});

@@ -31,7 +31,6 @@ export const LANGUAGE_MAGIC: ReadonlyMap<number, number> = new Map([
   [0x18632176, 0x16875467],
 ]);
 
-const MAGIC = Buffer.from(STRING_TABLE_MAGIC, "latin1");
 // Magic, version, the key's high half and its low half: the parts every table has.
 const MINIMUM_SIZE = 12;
 const KEY_LOW_SIZE = 2;
@@ -43,10 +42,15 @@ const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
  * depends only on the magic and the text's length, so the same call undoes it.
  */
 export function obfuscate(text: Uint8Array, magic: number): void {
+  if (magic === 0) {
+    return;
+  }
   const factor = text.length + 1;
   let k = (magic >>> 8) & 0xffff;
-  for (const [index, byte] of text.entries()) {
-    text[index] = byte ^ ((factor * k) & 0xff);
+  // An index loop: `entries()` allocates a pair per byte, over 160 MB of text per run.
+  for (let index = 0; index < text.length; index++) {
+    // `index` is below `text.length`, so the element is there.
+    text[index] = text[index]! ^ ((factor * k) & 0xff);
     k = ((k << 1) | (k >>> 15)) & 0xffff;
   }
 }
@@ -63,17 +67,10 @@ export function decodeStringTable(bytes: Uint8Array, file: string): StringTable 
       reason: `${bytes.length} bytes is shorter than the ${MINIMUM_SIZE} bytes every table has`,
     });
   }
-  if (Buffer.compare(bytes.subarray(0, MAGIC.length), MAGIC) !== 0) {
-    throw new CorruptInput({
-      file,
-      offset: 0,
-      reason: `not a text table: the magic is not ${STRING_TABLE_MAGIC}`,
-    });
-  }
-
   // The key's low half is the last two bytes, so the body reader stops before
   // it and a count that runs on fails instead of reading the key as data.
-  const body = new ByteReader(bytes.subarray(0, bytes.length - KEY_LOW_SIZE), file, MAGIC.length);
+  const body = new ByteReader(bytes.subarray(0, bytes.length - KEY_LOW_SIZE), file);
+  body.magic(STRING_TABLE_MAGIC, "a text table");
   const version = body.u32();
   if (version !== STRING_TABLE_VERSION) {
     throw new UnsupportedVersion({
@@ -122,6 +119,9 @@ export function decodeStringTable(bytes: Uint8Array, file: string): StringTable 
   const buffer = body.bytes(bufferLength);
 
   const strings = new Map<number, string>();
+  // One working copy for every string: undoing the obfuscation must leave the
+  // caller's bytes alone, and two index records may name the same bytes.
+  const scratch = new Uint8Array(bufferLength);
   for (const { record, id, offset, length } of index) {
     if (offset + length > bufferLength) {
       return body.fail(
@@ -129,8 +129,8 @@ export function decodeStringTable(bytes: Uint8Array, file: string): StringTable 
         record,
       );
     }
-    // A copy, so that undoing the obfuscation leaves the caller's bytes alone.
-    const text = buffer.slice(offset, offset + length);
+    const text = scratch.subarray(0, length);
+    text.set(buffer.subarray(offset, offset + length));
     obfuscate(text, magic);
     try {
       strings.set(id, utf8.decode(text));

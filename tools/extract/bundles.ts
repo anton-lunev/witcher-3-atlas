@@ -29,8 +29,6 @@ export const BUNDLE_HEADER = 32;
 export const BUNDLE_RECORD = 304;
 export const BUNDLE_PATH_FIELD = 256;
 
-const MAGIC = Buffer.from(BUNDLE_MAGIC, "latin1");
-
 /**
  * Reads the header and the index of the bundle at `file` and keeps the file
  * open until `close`, so that `read` fetches only the bytes of one entry.
@@ -63,9 +61,7 @@ function readIndex(fd: number, file: string): ReadonlyArray<BundleEntry> {
     });
   }
   const header = new ByteReader(readAt(fd, file, 0, BUNDLE_HEADER), file);
-  if (Buffer.compare(header.bytes(MAGIC.length), MAGIC) !== 0) {
-    header.fail(`not a bundle: the magic is not ${BUNDLE_MAGIC}`, 0);
-  }
+  header.magic(BUNDLE_MAGIC, "a bundle");
   header.seek(0x14);
   const layout = header.u16();
   if (layout !== BUNDLE_LAYOUT) {

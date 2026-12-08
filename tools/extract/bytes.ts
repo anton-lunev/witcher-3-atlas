@@ -1,6 +1,8 @@
 import { CorruptInput } from "./errors.ts";
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
+// Decodes any byte, so a magic of arbitrary bytes compares unequal instead of failing to decode.
+const latin1 = new TextDecoder("latin1");
 
 /**
  * A cursor over the bytes of one game file. Every read is little-endian,
@@ -82,6 +84,14 @@ export class ByteReader {
       return utf8.decode(end === -1 ? field : field.subarray(0, end));
     } catch {
       return this.fail("invalid UTF-8", start);
+    }
+  }
+
+  /** Consumes the ASCII magic `expected`, or throws at its start that the file is not `what`. */
+  magic(expected: string, what: string): void {
+    const start = this.#offset;
+    if (latin1.decode(this.bytes(expected.length)) !== expected) {
+      this.fail(`not ${what}: the magic is not ${expected}`, start);
     }
   }
 
