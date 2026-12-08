@@ -292,7 +292,7 @@ One property is: u16 name index (0 ends the list), u16 type name index, u32 size
 | `CPhysicalCollision` | u32, variable-length count, that many u16 name indices, two u64 | Sizes confirmed |
 | `SAppearanceAttachment` | Property list, then u32 size that counts itself, a variable-length count and per object a u16 class name index, a byte `00` and a property list | Size confirmed |
 
-- Stored property names of the common structs: `Vector` has `X`, `Y`, `Z`, `W`; `EulerAngles` has `Pitch`, `Yaw`, `Roll`; `Box` has `Min`, `Max`; `Color` has `Red`, `Green`, `Blue`, `Alpha`. A component equal to its default is usually absent like any other property, but not always: Downwarren's teleport rotation stores a `Pitch` of 0.
+- Stored property names of the common structs: `Vector` has `X`, `Y`, `Z`, `W`; `EulerAngles` has `Pitch`, `Yaw`, `Roll`; `Box` has `Min`, `Max`; `Color` has `Red`, `Green`, `Blue`, `Alpha`. A component equal to its default is absent like any other property, except in the pin files' `EulerAngles`: all 247 stored teleport rotations store all three components, and of those 741 components 242 are 0 and 242 are −0.
 - A resource does not say whether a named type is an enum, a bit field or a struct. The reader decided from the bytes: two bytes is an enum; a value that starts with `00` and parses exactly as a property list is a struct; otherwise an even number of bytes ending in a u16 of 0 is a bit field. Inside an array it uses what it learned earlier in the resource or looks ahead. This was exact for every value in this build, but it is a heuristic and not a type table.
 - `EngineTransform` rotation: the three floats are stored in the order roll (about Y), pitch (about X), yaw (about Z). Two independent checks agree. For all 262 fast-travel waypoints the entity carrying the waypoint tag has a transform whose floats, read in that order, equal the pin's `EulerAngles` rotation (5 of the 262 are decisive, with a non-zero pitch or roll). A fit against the stored outlines of 1,997 interior areas gives the matrix `Rz(yaw) · Rx(pitch) · Ry(roll)` with a largest error of 0.3 mm.
 - After the property list, 463 of the 2,799 classes have a tail in at least one chunk. The export's data size bounds it, so a reader can always skip it. Pin, quest-pin, area-map, journal and `.reddlc` resources have no tails. Entities and components start their tail with attachment and component references; these were decoded only as far as the interior and quest research needed.
@@ -331,7 +331,7 @@ The script declaration of `SEntityMapPinInfo` (`scripts\game\commonMapManager.ws
 | `entityType` | `RoadSign` |
 | `fastTravelTeleportWayPointTag` | `downwarren_tp` |
 | `fastTravelTeleportWayPointPosition` | X 1446.48876953125, Y −331.20086669921875, Z 9.424331665039062, W 1 |
-| `fastTravelTeleportWayPointRotation` | Pitch 0, Yaw 24.193525314331055, Roll −0 (the float negative zero; 242 of the 247 stored rotations have a component of −0, and the reader returns it as stored) |
+| `fastTravelTeleportWayPointRotation` | Pitch 0, Yaw 24.193525314331055, Roll −0 (the float negative zero; 242 of the 247 stored rotations have exactly one component of −0, and the reader returns it as stored) |
 
 The layer entity it was exported from is a `W3FastTravelEntity` in `levels\novigrad\fast_travel_global\crookback_bog\world_points.w2l` with the same name, tags and position.
 
