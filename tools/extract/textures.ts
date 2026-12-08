@@ -55,8 +55,6 @@ export function fnv1a64(bytes: Uint8Array): bigint {
   return hash;
 }
 
-const utf8 = new TextDecoder("utf-8", { fatal: true });
-
 /**
  * Reads the footer and the tables of the texture cache at `file` and keeps the
  * file open until `close`, so that `decode` fetches only the pages of one
@@ -141,7 +139,13 @@ function readTables(source: OpenFile): ReadonlyArray<TextureEntry> {
     );
   }
 
-  const paths = tablesBytes.subarray(pathsAt, entriesAt);
+  // A reader over the path table alone, so that a path without its NUL cannot run into the entry table.
+  const paths = new ByteReader(
+    tablesBytes.subarray(pathsAt, entriesAt),
+    file,
+    0,
+    tablesAt + pathsAt,
+  );
   // The tables' size was checked against the footer, so no field read below can run past the end.
   const tables = new ByteReader(tablesBytes, file, 0, tablesAt);
   const entries: Array<TextureEntry> = [];
@@ -159,7 +163,14 @@ function readTables(source: OpenFile): ReadonlyArray<TextureEntry> {
     // Skips the timestamp at 40: thousands of the game's entries hold one above 2^53.
     tables.seek(record + 48);
     const format = tables.u8();
-    const path = readPath(paths, pathOffset, (reason) => tables.fail(reason, record + 4));
+    if (pathOffset < 0 || pathOffset >= paths.length) {
+      tables.fail(
+        `path offset ${pathOffset} is outside the ${paths.length}-byte path table`,
+        record + 4,
+      );
+    }
+    paths.seek(pathOffset);
+    const path = paths.zString().replaceAll("\\", "/");
     entries.push({
       path,
       page,
@@ -173,19 +184,6 @@ function readTables(source: OpenFile): ReadonlyArray<TextureEntry> {
     });
   }
   return entries;
-}
-
-/** The NUL-terminated path at `offset` of the path table, with forward slashes. */
-function readPath(paths: Uint8Array, offset: number, fail: (reason: string) => never): string {
-  const end = offset < 0 ? -1 : paths.indexOf(0, offset);
-  if (end === -1) {
-    return fail(`path offset ${offset} has no NUL-terminated path in ${paths.length} bytes`);
-  }
-  try {
-    return utf8.decode(paths.subarray(offset, end)).replaceAll("\\", "/");
-  } catch {
-    return fail(`the path at offset ${offset} is not UTF-8`);
-  }
 }
 
 function decodeEntry(source: OpenFile, entry: TextureEntry): DecodedTexture {
