@@ -33,25 +33,24 @@ const feature = {
   },
 };
 
+const availableLayer = {
+  _tag: "Available",
+  kind: "outdoor",
+  urlTemplate: "tiles/outdoor-0123456789abcdef/{z}/{x}/{y}.webp",
+  tileSize: 512,
+  origin: { x: -2000, y: 2000 },
+  resolutions: [8, 4],
+  levels: [
+    { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] },
+    { z: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [{ x: 1, y: 1 }] },
+  ],
+};
+
 const manifest = {
   id: "velen-novigrad",
   gameWorld: "novigrad",
   bounds: { minX: -2000, minY: -2000, maxX: 2000, maxY: 2000 },
-  layers: [
-    {
-      _tag: "Available",
-      kind: "outdoor",
-      urlTemplate: "tiles/outdoor-0123456789abcdef/{z}/{x}/{y}.webp",
-      tileSize: 512,
-      origin: { x: -2000, y: 2000 },
-      resolutions: [8, 4],
-      levels: [
-        { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] },
-        { z: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [{ x: 1, y: 1 }] },
-      ],
-    },
-    { _tag: "Unavailable", kind: "regional", reason: "not-in-build" },
-  ],
+  layers: [availableLayer, { _tag: "Unavailable", kind: "regional", reason: "not-in-build" }],
   controlPoints: [],
   files: { features: "features.ba7816bf8f01cfea.json" },
 };
@@ -96,6 +95,51 @@ test("an unknown layer tag and an unknown schema version fail", () => {
       coverage: "c.json",
     }),
   ).toThrow(/schemaVersion/);
+});
+
+test.each([-1, 0.5])("a record index of %d fails", (recordIndex) => {
+  const bad = { ...feature, source: { ...feature.source, recordIndex } };
+  expect(() => Schema.decodeUnknownSync(Feature)(bad)).toThrow(/recordIndex/);
+});
+
+test.each([0, -512, 511.5])("a tile size of %d fails", (tileSize) => {
+  expect(() => Schema.decodeUnknownSync(TileLayer)({ ...availableLayer, tileSize })).toThrow(
+    /tileSize/,
+  );
+});
+
+test.each([0, -8])("a resolution of %d fails", (resolution) => {
+  expect(() =>
+    Schema.decodeUnknownSync(TileLayer)({ ...availableLayer, resolutions: [resolution, 4] }),
+  ).toThrow(/resolutions/);
+});
+
+test("a resolution need not be a whole number", () => {
+  const layer = { ...availableLayer, resolutions: [8.4228515625, 0.52642822265625] };
+  expect(Schema.encodeSync(TileLayer)(Schema.decodeUnknownSync(TileLayer)(layer))).toEqual(layer);
+});
+
+test.each([-1, 0.5])("a level index of %d fails", (z) => {
+  const level = { z, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] };
+  expect(() => Schema.decodeUnknownSync(TileLayer)({ ...availableLayer, levels: [level] })).toThrow(
+    /"z"/,
+  );
+});
+
+test("a tile coordinate is a whole number", () => {
+  expect(() => Schema.decodeSync(TileCoord)(0.5)).toThrow(/integer/);
+  expect(() =>
+    Schema.decodeUnknownSync(TileLayer)({
+      ...availableLayer,
+      levels: [{ z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [{ x: 0.5, y: 0 }] }],
+    }),
+  ).toThrow(/absent/);
+});
+
+test("a level without tiles has the empty box from 0 to -1", () => {
+  const level = { z: 0, minX: 0, maxX: -1, minY: 0, maxY: -1, absent: [] };
+  const layer = { ...availableLayer, levels: [level] };
+  expect(Schema.encodeSync(TileLayer)(Schema.decodeUnknownSync(TileLayer)(layer))).toEqual(layer);
 });
 
 test("layers are matched exhaustively", () => {

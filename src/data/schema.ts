@@ -29,7 +29,9 @@ export type WorldMetres = typeof WorldMetres.Type;
 export const LayerPixels = Schema.Finite.pipe(Schema.brand("LayerPixels"));
 export type LayerPixels = typeof LayerPixels.Type;
 
-export const TileCoord = Schema.Finite.pipe(Schema.brand("TileCoord"));
+// A tile column or row. Not checked for sign: a level without any tile has the
+// empty box from 0 to -1 (Plan 03, Task 2).
+export const TileCoord = Schema.Int.pipe(Schema.brand("TileCoord"));
 export type TileCoord = typeof TileCoord.Type;
 
 export const Expansion = Schema.Literals(["base", "hearts-of-stone", "blood-and-wine"]);
@@ -41,7 +43,7 @@ export type LayerKind = typeof LayerKind.Type;
 export const SourceRef = Schema.Struct({
   bundle: Schema.String,
   depotPath: Schema.String,
-  recordIndex: Schema.Finite,
+  recordIndex: Schema.Natural,
   contentHash: Schema.String,
 });
 export type SourceRef = typeof SourceRef.Type;
@@ -75,7 +77,7 @@ export const FeaturesFile = Schema.Struct({
 export type FeaturesFile = typeof FeaturesFile.Type;
 
 export const TileLevel = Schema.Struct({
-  z: Schema.Finite,
+  z: Schema.Natural,
   minX: TileCoord,
   maxX: TileCoord,
   minY: TileCoord,
@@ -88,9 +90,9 @@ export const TileLayer = Schema.TaggedUnion({
   Available: {
     kind: LayerKind,
     urlTemplate: Schema.String,
-    tileSize: Schema.Finite,
+    tileSize: Schema.Int.check(Schema.isGreaterThan(0)),
     origin: WorldPoint,
-    resolutions: Schema.Array(Schema.Finite),
+    resolutions: Schema.Array(Schema.Finite.check(Schema.isGreaterThan(0))),
     levels: Schema.Array(TileLevel),
   },
   Unavailable: {
