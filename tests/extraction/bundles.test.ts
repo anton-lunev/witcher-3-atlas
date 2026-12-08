@@ -58,6 +58,14 @@ test("a short file, a wrong magic and a wrong recorded size are corrupt input", 
   });
 });
 
+test("a bundle that does not exist is a missing resource naming its path", () => {
+  const missing = `${save(new Uint8Array(0))}.missing`;
+  expect(caught(() => openBundle(missing))).toMatchObject({
+    _tag: "MissingResource",
+    depotPath: missing,
+  });
+});
+
 test("another layout marker is an unsupported version", () => {
   const bytes = Uint8Array.from(writeBundle(entries));
   bytes[0x14] = 6;

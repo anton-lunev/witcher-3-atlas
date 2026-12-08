@@ -1,5 +1,5 @@
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import { CorruptInput } from "./errors.ts";
+import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
+import { CorruptInput, MissingResource } from "./errors.ts";
 
 /** A file kept open and read by offset: readers of large files fetch one part at a time. */
 export interface OpenFile {
@@ -11,8 +11,22 @@ export interface OpenFile {
   readonly close: () => void;
 }
 
+/**
+ * Opens `file` for reading. A file that does not exist is `MissingResource`;
+ * any other failure of the operating system is rethrown as it is, because it
+ * says nothing about the bytes.
+ */
 export function openFile(file: string): OpenFile {
-  let fd: number | undefined = openSync(file, "r");
+  let fd: number | undefined;
+  try {
+    fd = openSync(file, "r");
+  } catch (error) {
+    // Asks the file system again, as `openGame` does, instead of reading the error's code.
+    if (statSync(file, { throwIfNoEntry: false }) === undefined) {
+      throw new MissingResource({ depotPath: file });
+    }
+    throw error;
+  }
   let size: number;
   try {
     size = fstatSync(fd).size;

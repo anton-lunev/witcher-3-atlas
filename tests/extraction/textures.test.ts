@@ -111,6 +111,15 @@ test("a short file, a wrong magic and a wrong checksum are corrupt input", () =>
   });
 });
 
+test("a cache that does not exist is a missing resource naming its path", () => {
+  // A name next to a fresh temporary file, in a folder nothing else writes to.
+  const missing = `${save(new Uint8Array(0))}.missing`;
+  expect(caught(() => openTextureCache(missing))).toMatchObject({
+    _tag: "MissingResource",
+    depotPath: missing,
+  });
+});
+
 test("another cache version is refused by name", () => {
   const bytes = Uint8Array.from(writeTextureCache(textures));
   bytes[bytes.length - 4] = 6;
