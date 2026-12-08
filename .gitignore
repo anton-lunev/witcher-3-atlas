@@ -1,0 +1,8 @@
+node_modules/
+dist/
+public/atlas.json
+public/data/
+.fixture-game/
+reference/
+test-results/
+playwright-report/

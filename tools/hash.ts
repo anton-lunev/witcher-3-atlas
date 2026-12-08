@@ -1,0 +1,38 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+/** The first 16 hex digits of the SHA-256 of `bytes`. */
+export function contentHash(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+}
+
+/**
+ * The `contentHash` of one `<path>\t<hash>\n` line per member, sorted by path,
+ * so the result does not depend on the order of `members`.
+ */
+export function directoryHash(
+  members: ReadonlyArray<{ readonly path: string; readonly hash: string }>,
+): string {
+  const lines = members
+    .toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    .map((member) => `${member.path}\t${member.hash}\n`)
+    .join("");
+  return contentHash(new TextEncoder().encode(lines));
+}
+
+/**
+ * Writes `bytes` to `<dir>/<name>.<hash>.<extension>`, creating `dir`, and
+ * returns the file name without the directory.
+ */
+export function writeHashed(
+  dir: string,
+  name: string,
+  extension: string,
+  bytes: Uint8Array,
+): string {
+  const fileName = `${name}.${contentHash(bytes)}.${extension}`;
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, fileName), bytes);
+  return fileName;
+}
