@@ -3,6 +3,7 @@ saveExact: true
 engineStrict: true
 strictPeerDependencies: true
 minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
 permissions:
   "@swc/core":
     build: false
