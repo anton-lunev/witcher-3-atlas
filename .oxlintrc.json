@@ -1,27 +1,18 @@
 {
   "plugins": ["react", "typescript", "import"],
+  "jsPlugins": ["./tools/lint/atlas-plugin.ts"],
   "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
   "ignorePatterns": ["src/components/ui", "src/i18n/*.d.ts"],
-  "overrides": [{ "files": ["tests/**", "e2e/**"], "rules": { "react/jsx-no-literals": "off" } }],
+  "overrides": [
+    {
+      "files": ["tests/**", "e2e/**"],
+      "rules": { "react/jsx-no-literals": "off", "atlas/no-literal-user-text": "off" }
+    }
+  ],
   "rules": {
     "import/extensions": ["error", "always", { "ignorePackages": true }],
-    "react/jsx-no-literals": [
-      "error",
-      {
-        "noStrings": true,
-        "ignoreProps": true,
-        "restrictedAttributes": [
-          "aria-label",
-          "aria-description",
-          "aria-placeholder",
-          "aria-roledescription",
-          "aria-valuetext",
-          "alt",
-          "title",
-          "placeholder"
-        ]
-      }
-    ],
+    "react/jsx-no-literals": ["error", { "noStrings": true, "ignoreProps": true }],
+    "atlas/no-literal-user-text": "error",
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
     "react/purity": "error",
