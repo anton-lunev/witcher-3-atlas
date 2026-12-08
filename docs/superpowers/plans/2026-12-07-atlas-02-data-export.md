@@ -2439,7 +2439,7 @@ git commit -m "feat: discover regions from the game data and turn pins into feat
 - Produces, from `tools/extract/json.ts`:
 
   ```ts
-  export function stableJson(value: unknown): Uint8Array
+  export function stableJson(value: Json): Uint8Array
   ```
 
   UTF-8 JSON with the keys of every object sorted by code unit, arrays in the given order, no whitespace and no trailing newline. A key whose value is `undefined` is left out. A number that is not finite throws a plain `Error`, because `JSON.stringify` would silently write `null`. So do a hole or `undefined` in an array, a function and a symbol, which the type rules out but which can arrive through `any`.

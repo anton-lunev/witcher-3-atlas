@@ -21,7 +21,7 @@
 - Every visible string goes through i18next with the prefix `quests.`, except the shortcut label `shortcuts.quests`. Game text (quest titles, objective text) comes from the strings file through `textOf`.
 - No `useMemo`, `useCallback` or `React.memo`: React Compiler does that work.
 - In Browser Mode a text locator matches the whole text. For a partial match use `expect.poll(() => locator.element().textContent).toContain(...)`.
-- Unit tests that need extractor output call `buildFixtureGame` and `await runExtract(...)` into a temporary directory. Unit and browser tests never read `public/`. Browser tests build values inline. Only Playwright tests use the built fixture app.
+- Unit tests that need extractor output build the fixture game with `fixtureGame()` and `await runExtract(...)` into `emptyDir()`. Test files import `readJson`, `fixtureGame`, `emptyDir`, `tempDir`, `filesOf`, `contentsOf`, `loadAtlas`, `caught`, `corruptInput`, `save`, `text`, `hex` and `toHex` from `tests/extraction/helpers.ts`, never define their own copy and never call `mkdtempSync`; the helpers remove their folders when the test file ends. Unit and browser tests never read `public/`. Browser tests build values inline. Only Playwright tests use the built fixture app.
 - The URL is the only owner of `quest`, `sel` and `floor`. Components call `setSearch`.
 - History extends Plan 04's rule: choosing a quest or an objective is a navigation step and pushes a history entry; a `sel` change made by the map, the card or a feature search result still replaces.
 - A keyboard command of the page is an entry of Plan 04's shortcut registry, `src/shortcuts/registry.ts`, handled where the region page renders `<MapShortcuts>`. No component adds its own `keydown` listener.
@@ -71,7 +71,7 @@ Each departure follows from what the Quests research found, or from the ledger o
 
 ## Interfaces this plan builds on
 
-Plans 01, 02 and 03 were read as written on 2026-12-08, and every name this plan uses from them is theirs: the resource reader and writer, `FixturePart` and `FIXTURE_PARTS`, `ExtractContext` and the stage form, the coverage collector, `RegionSource`, `AtlasData` and its atoms, `SEARCH_FIELDS`, `useRegionSearch`, `useRegionParam`, `AtlasMap`, `useMap`, `LayerSwitch`, and the test helpers of `tests/data/atlas-data.browser.test.tsx`.
+Plans 01, 02 and 03 were read as written on 2026-12-08, and every name this plan uses from them is theirs: the resource reader and writer, `FixturePart` and `FIXTURE_PARTS`, `ExtractContext` and the stage calls, which Plan 03 makes directly in the region loop of `extractOpened(game, textures, out, detailRegions)` with its locals `features` and `detailRegions`, awaiting only a stage that returns a promise, the coverage collector, `RegionSource`, `AtlasData` and its atoms, `SEARCH_FIELDS`, `useRegionSearch`, `useRegionParam`, `AtlasMap`, `useMap`, `LayerSwitch`, and the test helpers of `tests/data/atlas-data.browser.test.tsx`.
 
 Plan 04 was not written when this plan was first finished. The rows on search, the filter panel, the keyboard shortcuts and `e2e/catalog.ts` were then checked against Plan 04 as written on 2026-12-08 and name its files, exports, catalog keys and tests exactly; the other rows come from the ledger of shared interfaces or are assumed. Before starting a task, read the merged code for the rows that name it. Where the merged code differs, adapt this plan's call site or fixture to it. Do not change an expected value in a test to make it pass.
 
@@ -80,7 +80,7 @@ Plan 04 was not written when this plan was first finished. The rows on search, t
 | `scanLayers(game, worldDirs, visitors)` and `LayerVisitor` in `tools/extract/layers.ts` hand a visitor every entity of every layer of the region's world folders, with its `tags`, its `transform.position`, the layer's bundle and depot path and the entity's chunk index (ledger) | Task 2 | The real-game counts in Task 2 need every `CGameplayEntity` whose parent is the layer's `CLayer`. No count changes if members of a `CEntityGroup` are also handed over: no pin of the Velen slice is resolved by one |
 | `InteriorIndex` is `{ region; interiors }`; `Interior` has `floors` (each with `id`, `footprint`, `minZ`, `maxZ`, an optional picture) and `entrances` (`featureId`, `floorId`, `position`, `link`, `distance`) | Tasks 2, 4, 5, 8 | Use the merged field names in `floorAt`, `entranceFor` and `validateDist`; their tests keep their expected results |
 | `locateFloor(index, position)` in `src/interiors/model.ts` returns the floor a world position lies on, choosing the smallest height range where floors overlap; the file imports only schema types, so `tools/` can import it | Task 2 | Call the merged function; do not write a second point-in-floor test |
-| The interiors stage returns the `InteriorIndex` it wrote, or can be made to | Task 2 | Make it return the index beside the file name |
+| The interiors stage, `buildInteriors`, returns a `RegionInteriors` or `undefined`; its `index` is the `InteriorIndex` it wrote (Plan 04, Task 4) | Task 2 | Pass `interiors?.index` |
 | `roomEntity(room)` and `flatPicture(name, width, height, colour)` in `tools/fixtures/interiors.ts` and `writeLayer(entities)` in `tools/fixtures/write-layer.ts` build a one-floor fixture interior, its picture and its layer; an entrance pin is linked to an interior by a rule this plan's vault can satisfy with a pin at (145, −170, 5) beside a footprint that starts at X 150 (a `nearest` link at 5 m) | Task 2 | Import the helpers; do not copy them. If the entrance rule needs the pin elsewhere, move the pin and change the three places that state (145, −170): the fixture table, `tests/quests/data.ts` and `e2e/quest-journey.spec.ts` |
 | `interiorsAtom(id)` in `src/data/atlas-data.ts`, built like `featuresAtom` | Task 5 | Use the merged name |
 | `InteriorDialog` and `FloorPicture` in `src/interiors/InteriorDialog.tsx`: `FloorPicture` draws one floor picture and its entrance marks, placed with `worldToFloor` from a world position to a pixel of that picture | Task 5 | Task 5 Step 7 says what to add |
@@ -252,11 +252,11 @@ Layout and join rules: [data sources](../../data-sources.md), section Quests, su
 
 **Files:**
 - Create: `tools/extract/quests.ts`, `tools/fixtures/quests.ts`
-- Modify: `tools/fixtures/build.ts`, `tools/extract/run.ts`, `tools/extract/report.ts`, `tools/extract/regions.ts`, `tests/extraction/fixture-game.test.ts`, `tests/extraction/run.test.ts`, `tests/extraction/regions.test.ts`, `tests/extraction/legend.test.ts`, `tests/extraction/interiors.test.ts`
-- Test: `tests/extraction/quests.test.ts`, `tests/extraction/real-game.test.ts`
+- Modify: `tools/fixtures/build.ts`, `tools/fixtures/pins.ts` (exports `pinRecord`), `tools/extract/run.ts`, `tools/extract/report.ts`, `tools/extract/regions.ts`, `tools/extract/stored-fields.ts` (adds `boolean`, `chunk` and `chunks`), `tests/extraction/fixture-game.test.ts`, `tests/extraction/run.test.ts`, `tests/extraction/regions.test.ts`, `tests/extraction/legend.test.ts`, `tests/extraction/interiors.test.ts`
+- Test: `tests/extraction/quests.test.ts`, `tests/extraction/stored-fields.test.ts`, `tests/extraction/real-game.test.ts`
 
 **Interfaces:**
-- Consumes: `parseResource`, `vectorOf`, `Cr2wChunk` from `tools/extract/cr2w.ts`; `Game` from `tools/extract/game.ts`; `RegionSource`, `AreaRecord`, `readAreas`, `discoverRegions` from `tools/extract/regions.ts`; `locateFloor` from `src/interiors/model.ts` (Plan 04); `writeLayer` from `tools/fixtures/write-layer.ts` and `roomEntity`, `flatPicture` from `tools/fixtures/interiors.ts` (Plan 04); `LayerVisitor`, `LayerEntity`, `scanLayers` from `tools/extract/layers.ts`; `ExtractContext`, `runExtract` from `tools/extract/run.ts`; `SourceCount`, `EXPECTED` from `tools/extract/report.ts`; `StringTable`, `decodeStringTable` from `tools/extract/locales.ts`; `stableJson` from `tools/extract/json.ts`; `writeHashed` from `tools/hash.ts`; `CorruptInput` from Plan 02 Task 1; `FixturePart`, `FIXTURE_PARTS`, `buildFixtureGame` from `tools/fixtures/build.ts`; `prop`, `vector`, `writeResource` from `tools/fixtures/write-resource.ts`; the schemas of Task 1 and `Feature`, `InteriorIndex`, `RegionManifest`, `CoverageReport`, `StringsFile` from `src/data/schema.ts`.
+- Consumes: `parseResource`, `Cr2wChunk` from `tools/extract/cr2w.ts`; `vectorOf`, `storedFields`, `chunkFields`, `rootFields`, `StoredFields` from `tools/extract/stored-fields.ts`; `Game` from `tools/extract/game.ts`; `RegionSource`, `AreaRecord`, `readAreas`, `discoverRegions` from `tools/extract/regions.ts`; `locateFloor` from `src/interiors/model.ts` (Plan 04); `writeLayer` from `tools/fixtures/write-layer.ts` and `roomEntity`, `flatPicture` from `tools/fixtures/interiors.ts` (Plan 04); `LayerVisitor`, `LayerEntity`, `scanLayers` from `tools/extract/layers.ts`; `ExtractContext`, `runExtract` from `tools/extract/run.ts`; `SourceCount`, `EXPECTED` from `tools/extract/report.ts`; `StringTable`, `readStringTable` from `tools/extract/locales.ts`; `stableJson` from `tools/extract/json.ts`; `writeHashed` from `tools/hash.ts`; `CorruptInput` from Plan 02 Task 1; `FixturePart`, `FIXTURE_PARTS` from `tools/fixtures/build.ts`; `prop`, `vector`, `writeResource` from `tools/fixtures/write-resource.ts`; `pinsMounter`, `pinFile` from `tools/fixtures/regions.ts` and `pinRecord` from `tools/fixtures/pins.ts`; `fixtureGame`, `emptyDir`, `readJson`, `caught` from `tests/extraction/helpers.ts`; the schemas of Task 1 and `Feature`, `InteriorIndex`, `RegionManifest`, `CoverageReport`, `StringsFile` from `src/data/schema.ts`.
 - Produces, from `tools/extract/quests.ts`:
 
   ```ts
@@ -326,6 +326,20 @@ Layout and join rules: [data sources](../../data-sources.md), section Quests, su
   ```
 
 - Produces, from `tools/fixtures/quests.ts`: `export const questsPart: FixturePart`, added as one more entry of `FIXTURE_PARTS`.
+- Produces, in `StoredFields` of `tools/extract/stored-fields.ts`, three accessors in the style of the others:
+
+  ```ts
+  readonly boolean: (field: string) => boolean | undefined
+  /** The index of the chunk a handle points at; a null handle counts as not stored. */
+  readonly chunk: (field: string) => number | undefined
+  /** The chunk indexes of an array of handles; one that is not stored is empty. */
+  readonly chunks: (field: string) => ReadonlyArray<number>
+  ```
+
+  - `boolean` throws `CorruptInput` with the reason `<where>: <field> is not a boolean` for a value of another type.
+  - `chunk` reads a decoded handle `{ chunk }`. Any other value, a reference to an import among them, throws `CorruptInput` with the reason `<where>: <field> is not a reference to a chunk`.
+  - `chunks` throws `CorruptInput` with the reason `<where>: <field> is not a list of references to chunks` for anything other than an array whose every element is a handle `{ chunk }`.
+- Modifies `tools/fixtures/pins.ts` (Plan 02): `pinRecord(name, type, tags, position, other?)` is exported, so this part writes its pin records the way `pinsPart` does.
 - Modifies `tools/extract/regions.ts` (Plan 02): `AreaRecord` gains `readonly areaType: number`, the record's stored `areaType`, 0 when not stored.
 - Produces: `RegionManifest.files.quests` is set for a detail region; `EXPECTED["5.0.0.1145604"]` gains `quests: 416`, `quest-objectives: 3380`, `quest-pins: 4715`.
 
@@ -345,6 +359,8 @@ Layout and join rules: [data sources](../../data-sources.md), section Quests, su
 | Pins | The objective's `children` of class `CJournalQuestMapPin`, in array order: `mapPinID`, `radius`, `enabledAtStartup` | `undefined`, 0, `true` |
 
 A `type` or `contentType` outside the table, or a `children` entry that is not a pointer to a chunk of the file, throws `CorruptInput` for that journal. The folder a journal lies in decides nothing.
+
+Every value is read through `chunkFields(resource, chunk)`: `guid`, `type`, `contentType` and `mapPinID` with `string`; `world`, `count` and `radius` with `number`; a title with `struct("title")?.number("stringId")`; `mutuallyExclusive` and `enabledAtStartup` with `boolean`; `entry` with `chunk`; and `children` with `chunks`. A missing field gives the default in the table; a field stored with another type throws `CorruptInput`, as every `StoredFields` accessor does. The communities and the `.w2qm` records below are read the same way, through `chunkFields` and `records`. A `Vector` field is read with `vector`; `cachedMapPinPosition` counts only when `struct("cachedMapPinPosition")?.number("X")` is stored; the vectors of an array, such as `positions`, come from `records`, each component with `number("X") ?? 0` and likewise for Y and Z.
 
 **Areas.** `areas` maps each `areaType` of `game/world.w2am` (`CAreaMapPinsResource.mappinsInfo[]`) to the region whose `areaNames` contain that record's `areaName`, and adds 11 for the region whose `areaNames` contain `AN_Bob` (the number comes from `commonMapManager.ws` lines 619–652; Toussaint is not in `world.w2am`). An area with no such region is left out of the map. Add `areaType: number` (0 when not stored) to Plan 02's `AreaRecord` in `readAreas`, and build `areas` from the records `readAreas(game)` returns, the reader `discoverRegions` uses, so the area file has one parser: only records whose `source` is `game/world.w2am` give an area number. In `tests/extraction/regions.test.ts`, "areas come in area order, expansions last, with the missing world marked", the expected records gain `areaType`: 1 for `AN_One`, 2 for `AN_Two`, 3 for `AN_OneWinter`, 4 for `AN_Ghost` (the values the test's `world.w2am` stores) and 0 for `AN_Beta`, whose `.reddlc` record stores none.
 
@@ -436,8 +452,8 @@ Pins, in a pin file of this part, mounted for `fixture_land` the way `pinsPart` 
 
 | Depot path | Compression | Content |
 |---|---|---|
-| `dlc/fixturequests/fixturequests.reddlc` | 0 | Chunk 0 `CDLCDefinition` with `mounters` (`array:2,0,ptr:IGameplayDLCMounter`) pointing at chunk 1. Chunk 1 `CR4MappinsDLCMounter`, parent 0, with `worldFilePath` (`soft:CWorld`) to import 0 and `mappinsFilePath` (`soft:CEntityMapPinsResource`) to import 1. Imports, both with flags 4: `levels/fixture_land/fixture_land.w2w` of class `CGameWorld`, and the pin file below of class `CEntityMapPinsResource` |
-| `dlc/fixturequests/data/game/hub_pins/fixture_land.w2em` | 1 | One `CEntityMapPinsResource`; `mappinsInfo` (`array:2,0,SEntityMapPinInfo`) holds record 0: `entityName` `fixture_quest_board`, `entityType` `NoticeBoard`, `entityTags` `fixture_quest_board`, `entityPosition` 60, −60, 5; and record 1: `entityName` `fixture_quest_vault_entrance`, `entityType` `Entrance`, `entityTags` `fixture_quest_vault_entrance`, `entityPosition` 145, −170, 5. Property types as in `pinsPart` |
+| `dlc/fixturequests/fixturequests.reddlc` | 0 | `pinsMounter("levels/fixture_land/fixture_land.w2w", "dlc/fixturequests/data/game/hub_pins/fixture_land.w2em")` from `tools/fixtures/regions.ts`: chunk 0 `CDLCDefinition` with `mounters` pointing at chunk 1, chunk 1 `CR4MappinsDLCMounter` with `worldFilePath` and `mappinsFilePath` to its two imports, both with flags 4, as `pinsPart` mounts its expansion file |
+| `dlc/fixturequests/data/game/hub_pins/fixture_land.w2em` | 1 | `pinFile([pinRecord("fixture_quest_board", "NoticeBoard", ["fixture_quest_board"], [60, -60, 5]), pinRecord("fixture_quest_vault_entrance", "Entrance", ["fixture_quest_vault_entrance"], [145, -170, 5])])`, with `pinFile` from `tools/fixtures/regions.ts` and `pinRecord` from `tools/fixtures/pins.ts`: one `CEntityMapPinsResource` whose `mappinsInfo` holds the two records, property types as in `pinsPart` |
 
 `expansionOf` makes both pins `base`. Neither has a name string.
 
@@ -462,21 +478,18 @@ Read `tools/fixtures/write-resource.ts`, `tools/fixtures/write-layer.ts`, `tools
 - [ ] **Step 2: Write the failing test `tests/extraction/quests.test.ts`**
 
 ```ts
-import { mkdtempSync, readFileSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { Schema } from "effect"
 import { beforeAll, expect, test } from "vitest"
 import { type AtlasEntry, CoverageReport, InteriorIndex, QuestIndex, type QuestLocation, RegionManifest, StringsFile } from "../../src/data/schema.ts"
 import { runExtract } from "../../tools/extract/run.ts"
-import { buildFixtureGame } from "../../tools/fixtures/build.ts"
+import { emptyDir, fixtureGame, readJson } from "./helpers.ts"
 
 const Q1 = "A0000000-00000000-00000000-00000001"
 const Q2 = "A0000000-00000000-00000000-00000002"
 const objective = (quest: string, n: string): string => `${quest}/B0000000-00000000-00000000-0000000${n}`
 const LAYER = "levels/fixture_land/quests/fixture_errand.w2l"
 const layer = (index: number) => ({ join: "layer-entity", bundle: "startup.bundle", depotPath: LAYER, index })
-const json = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"))
 
 interface Extracted {
   readonly entry: AtlasEntry
@@ -487,19 +500,17 @@ interface Extracted {
   readonly questsFile: string
 }
 const extract = async (): Promise<Extracted> => {
-  const root = mkdtempSync(join(tmpdir(), "atlas-quests-"))
-  buildFixtureGame(join(root, "game"))
-  const out = join(root, "out")
-  const entry = await runExtract({ gameRoot: join(root, "game"), out, detailRegions: ["fixture-land"] })
+  const out = emptyDir()
+  const entry = await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] })
   const manifestPath = join(out, entry.regions.find((region) => region.id === "fixture-land")!.manifest)
-  const manifest = Schema.decodeUnknownSync(RegionManifest)(json(manifestPath))
-  const file = (name: string | undefined): unknown => json(join(dirname(manifestPath), name!))
+  const manifest = Schema.decodeUnknownSync(RegionManifest)(readJson(manifestPath))
+  const file = (name: string | undefined): unknown => readJson(join(dirname(manifestPath), name!))
   return {
     entry,
     quests: Schema.decodeUnknownSync(QuestIndex)(file(manifest.files.quests)),
     interiors: Schema.decodeUnknownSync(InteriorIndex)(file(manifest.files.interiors)),
-    coverage: Schema.decodeUnknownSync(CoverageReport)(json(join(out, entry.coverage))),
-    strings: Schema.decodeUnknownSync(StringsFile)(json(join(out, entry.locales[0]!.strings))),
+    coverage: Schema.decodeUnknownSync(CoverageReport)(readJson(join(out, entry.coverage))),
+    strings: Schema.decodeUnknownSync(StringsFile)(readJson(join(out, entry.locales[0]!.strings))),
     questsFile: manifest.files.quests!,
   }
 }
@@ -671,14 +682,36 @@ test("a second run writes the same quest file", { timeout: 120_000 }, async () =
 })
 ```
 
-- [ ] **Step 3: Run the test to verify it fails**
+Add to `tests/extraction/stored-fields.test.ts`:
 
-Run: `pnpm test tests/extraction/quests.test.ts`
-Expected: FAIL, cannot find `../../tools/extract/quests.ts`.
+```ts
+test("boolean, chunk and chunks read flags and pointers to chunks of the same file", () => {
+  const fields = storedFields("fixture_errand.journal", "chunk 4", {
+    flag: true,
+    entry: { chunk: 2 },
+    none: null,
+    children: [{ chunk: 5 }, { chunk: 6 }],
+    imported: { import: "a.w2ent", className: "CEntityTemplate" },
+    mixed: [{ chunk: 5 }, null],
+    word: "yes",
+  })
+  expect([fields.boolean("flag"), fields.boolean("missing")]).toEqual([true, undefined])
+  expect([fields.chunk("entry"), fields.chunk("none"), fields.chunk("missing")]).toEqual([2, undefined, undefined])
+  expect([fields.chunks("children"), fields.chunks("missing")]).toEqual([[5, 6], []])
+  expect(caught(() => fields.boolean("word"))).toMatchObject({ _tag: "CorruptInput", reason: "chunk 4: word is not a boolean" })
+  expect(caught(() => fields.chunk("imported"))).toMatchObject({ reason: "chunk 4: imported is not a reference to a chunk" })
+  expect(caught(() => fields.chunks("mixed"))).toMatchObject({ reason: "chunk 4: mixed is not a list of references to chunks" })
+})
+```
+
+- [ ] **Step 3: Run the tests to verify they fail**
+
+Run: `pnpm test tests/extraction/quests.test.ts tests/extraction/stored-fields.test.ts`
+Expected: FAIL, cannot find `../../tools/extract/quests.ts`, and `fields.boolean is not a function`.
 
 - [ ] **Step 4: Write `tools/fixtures/quests.ts` and add it to the list in `tools/fixtures/build.ts`**
 
-Build every file from the tables in this task with the resource writer; write no bytes by hand. Class and property names are the stored ones named in this task and in data sources, section Quests. The journal tree is `CJournalResource.entry` → `CJournalQuest.children` → `CJournalQuestPhase.children` → `CJournalQuestObjective.children` → `CJournalQuestMapPin`, each child a pointer to a chunk whose parent is the entry above it.
+Build every file from the tables in this task with the resource writer; write no bytes by hand. Export `pinRecord` from `tools/fixtures/pins.ts` for the pin file, and change nothing else in that file. Class and property names are the stored ones named in this task and in data sources, section Quests. The journal tree is `CJournalResource.entry` → `CJournalQuest.children` → `CJournalQuestPhase.children` → `CJournalQuestObjective.children` → `CJournalQuestMapPin`, each child a pointer to a chunk whose parent is the entry above it.
 
 Add `questsPart` to `FIXTURE_PARTS`. The fixture now has two more pins, one more pin file, a quest pin file, one more interior and its picture, and, once Step 6 wires the stage, a quest file, 14 more shipped strings and five more unresolved rows. Tests of earlier plans that compare whole values change as follows; change exactly these lines and loosen nothing to a range. The rows that follow from the fixture (its files, pins, strings and the vault) change with this step, the rest when Step 6 wires the stage; make all the edits in Step 6 and run the whole suite in Step 9.
 
@@ -686,10 +719,10 @@ Add `questsPart` to `FIXTURE_PARTS`. The fixture now has two more pins, one more
 |---|---|
 | `tests/extraction/fixture-game.test.ts`, "the fixture game root opens like an installed game" | `game.list(".w2em")` gains `["startup.bundle", "dlc/fixturequests/data/game/hub_pins/fixture_land.w2em", 1]` between the two entries; `pinFiles` gains `{ depotPath: "dlc/fixturequests/data/game/hub_pins/fixture_land.w2em", expansion: "base" }` between the two entries; `questPinFiles` is `["game/hub_pins/fixture_land.w2qm"]`. `game.bundles` does not change |
 | `tests/extraction/run.test.ts`, "the two same-named pins become ~1 and ~2 with different sources and one collision entry" | The list of feature IDs gains `"fixture-land/Entrance/fixture_quest_vault_entrance"` and `"fixture-land/NoticeBoard/fixture_quest_board"`, in code-unit order (after `ArmorRepairTable`, before `RoadSign`) |
-| `tests/extraction/run.test.ts`, "the output is atlas.json and hashed files under data" | The file list gains `"data/regions/fixture-land/quests.<hash>.json"`, after the manifest |
+| `tests/extraction/run.test.ts`, "the output is atlas.json, the marker and hashed files under data" | The file list gains `"data/regions/fixture-land/quests.<hash>.json"`, after the manifest; the marker `data/.atlas-export` stays in the list and out of the hash check |
 | `tests/extraction/run.test.ts`, "a tag with a space and capitals is escaped in the ID and exact in sourceTag" | Compare `data.coverage.unresolved.filter((row) => row.kind === "pin-custom-name")` with the same one row. The quest rows have their own test in this task |
 | `tests/extraction/run.test.ts`, "the strings file holds only the strings a manifest or the legend refers to" | The expected `strings` gain the 14 entries 9000400 to 9000411, 9000413 and 9000414 with the texts in the list above. 9000415 and 9000416 stay out |
-| `tests/extraction/run.test.ts`, "the coverage report counts every family" | `pins`: 2 more in the total row and in the `fixture-land` row. `pin-types`: 2 more (`NoticeBoard`, `Entrance`), unless Plan 04's fixture already has a pin of that type. `strings`: 14 more found and emitted |
+| `tests/extraction/run.test.ts`, "the coverage report counts every family" | `pins`: 10 in the total row and in the `fixture-land` row (Plan 04 left 8). `pin-types`: 1 more (`NoticeBoard`), 5 in all; Plan 04's fixture already has `Entrance` pins. `strings`: 14 more found and emitted |
 | `tests/extraction/run.test.ts`, "the region manifest has the map's bounds and both layers" | `files` gains `quests: expect.stringMatching(/^quests\.[0-9a-f]{16}\.json$/)` |
 | `tests/extraction/legend.test.ts`, "a run writes the legend, names it in atlas.json and ships its strings" | `pinTypes` gains `{ pinType: "NoticeBoard" }` between `Entrance` and `RoadSign`; `strings.strings` gains the 14 entries of the strings row above |
 | `tests/extraction/fixture-game.test.ts`, "the fixture has an obfuscated English table and a plain second table" | The English list gains the 16 entries 9000400 to 9000411 and 9000413 to 9000416, in ID order; `en.keys.size` stays 7, because the quest strings have no keys |
@@ -699,20 +732,20 @@ Those are the numbers against Plan 02's fixture. Plans 03 and 04 changed some of
 
 - [ ] **Step 5: Write `tools/extract/quests.ts` from the Interfaces block**
 
-Validate every stored value before use and throw `CorruptInput` with the journal's or community's depot path on a wrong shape. Brand positions and IDs with `Schema.decodeUnknownSync`, as the features stage does, never with a cast. `english.strings` is a `Map` keyed by number; "in the English table" is `english.strings.has(id)`. `buildQuests` calls `context.useString` only for IDs that passed that check, so it adds no `string` row to the unresolved list.
+First add `boolean`, `chunk` and `chunks` to `storedFields` in `tools/extract/stored-fields.ts`, as the Interfaces block gives them. Validate every stored value before use and throw `CorruptInput` with the journal's or community's depot path on a wrong shape. Brand positions and IDs with `Schema.decodeSync`, as the features stage does, never with a cast. `english.strings` is a `Map` keyed by number; "in the English table" is `english.strings.has(id)`. `buildQuests` calls `context.useString` only for IDs that passed that check, so it adds no `string` row to the unresolved list.
 
 - [ ] **Step 6: Wire the stage into `tools/extract/run.ts` and add the expected counts**
 
 - Before the region loop: `const questSources = readQuestSources(context.game, regions)`.
-- In a detail region: create `const places = createTagIndex()` before the layer scan and add `places.visitor` to the visitors of the one `scanLayers` call. After the features and interiors stages, set `files.quests` to `buildQuests(context, region, regionDir, { sources: questSources, places, features, interiors })`, with the region's features and the `InteriorIndex` those stages produced. If `buildInteriors` returns only a file name, make it return the index as well.
+- In a detail region: create `const places = createTagIndex()` before the layer scan and add `places.visitor` to the visitors of the one `scanLayers` call. After the features and interiors stages, set `files.quests` to `buildQuests(context, region, regionDir, { sources: questSources, places, features, interiors: interiors?.index })`, with `features`, the array the features stage returned, and the `InteriorIndex` of the `RegionInteriors` that `buildInteriors` returned. `buildQuests` returns no promise, so it is not awaited.
 - In any other region: `skipQuests(context, region, questSources)`.
 - After the loop: `reportQuestsWithoutRegion(context, questSources)`.
 - In `tools/extract/report.ts`, add `quests: 416`, `"quest-objectives": 3380` and `"quest-pins": 4715` to the entry for build `5.0.0.1145604`.
 
 - [ ] **Step 7: Run the test to verify it passes**
 
-Run: `pnpm test tests/extraction/quests.test.ts`
-Expected: 14 tests pass.
+Run: `pnpm test tests/extraction/quests.test.ts tests/extraction/stored-fields.test.ts`
+Expected: 22 tests pass: 14 in `quests.test.ts` and 8 in `stored-fields.test.ts`.
 
 - [ ] **Step 8: Add the real game to `tests/extraction/real-game.test.ts`**
 
@@ -741,7 +774,7 @@ test("quests of Velen and Novigrad", { timeout: 900_000 }, () => {
 
   const places = createTagIndex()
   scanLayers(game, region.worldDirs, [places.visitor])
-  const english = decodeStringTable(readFileSync(game.stringTable("en")), "en.w3strings")
+  const english = readStringTable(game.stringTable("en"))
   const { index, rows } = resolveQuests(region, { sources, places, features: [], interiors: undefined }, english)
   const sorted = rows.map((row) => ({ ...row, skipped: [...(row.skipped ?? [])].sort((a, b) => (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0)) }))
   expect(sorted).toEqual([
@@ -836,7 +869,7 @@ test("quests of Velen and Novigrad", { timeout: 900_000 }, () => {
 })
 ```
 
-Add the imports the block needs: `readFileSync`, `discoverRegions`, `scanLayers`, `decodeStringTable`, `createTagIndex`, `readQuestSources`, `resolveQuests` and the type `QuestLocation`. The bundle of the hog hut's layer is blanked in the comparison because one layer can be in more than one bundle and Plan 02's rule picks the first by name.
+Add the imports the block needs: `discoverRegions`, `scanLayers`, `readStringTable` (from `tools/extract/locales.ts`), `createTagIndex`, `readQuestSources`, `resolveQuests` and the type `QuestLocation`. The bundle of the hog hut's layer is blanked in the comparison because one layer can be in more than one bundle and Plan 02's rule picks the first by name.
 
 Plan 02's test "the whole pipeline, twice" in the same file compares three whole values that the quest stage changes. Change exactly these:
 
@@ -862,7 +895,7 @@ Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 ```bash
-git add tools/extract/quests.ts tools/extract/run.ts tools/extract/report.ts tools/extract/regions.ts tools/fixtures/quests.ts tools/fixtures/build.ts tests/extraction
+git add tools/extract/quests.ts tools/extract/run.ts tools/extract/report.ts tools/extract/regions.ts tools/extract/stored-fields.ts tools/fixtures/quests.ts tools/fixtures/build.ts tools/fixtures/pins.ts tests/extraction
 git commit -m "feat: resolve journal map pins to placed entities, cooked pins and communities"
 ```
 
@@ -878,7 +911,7 @@ Rules: [data sources](../../data-sources.md), section Quests, subsections Quest 
 - Test: `tests/extraction/quest-starts.test.ts`, `tests/extraction/real-game.test.ts`
 
 **Interfaces:**
-- Consumes: Task 2's `QuestSources`, `resolveQuests`, `reportQuestsWithoutRegion`; `parseResource`, which returns a stored `CVariant` as `null` or `{ variantType: string; value: unknown }`; `Game`; `FixtureValue`, `prop`, `writeResource` from `tools/fixtures/write-resource.ts`.
+- Consumes: Task 2's `QuestSources`, `resolveQuests`, `reportQuestsWithoutRegion`; `parseResource`, which returns a stored `CVariant` as `null` or `{ variantType: string; value: unknown }`; `chunkFields` and `StoredFields` from `tools/extract/stored-fields.ts`, with Task 2's `boolean`, `chunk` and `chunks`; `Game`; `FixtureValue`, `prop`, `writeResource` from `tools/fixtures/write-resource.ts`; `fixtureGame`, `emptyDir`, `readJson` from `tests/extraction/helpers.ts`.
 - Produces, from `tools/extract/quest-starts.ts`:
 
   ```ts
@@ -912,6 +945,8 @@ Rules: [data sources](../../data-sources.md), section Quests, subsections Quest 
 |---|---|---|---|
 | `EnableDynamicMappin` | `enable` is true, and `type` contains the text `QuestAvailable` or is not stored | `quest-available` | `tag` |
 | `AddErrandsToTheNoticeBoard` | `errandDetails` has an element with a non-empty `newQuestFact` whose `displayAsFluff` is not true | `notice-board` | `boardTag` |
+
+Every value is read through `chunkFields(resource, chunk)`: `functionName` with `string`, `parameters` with `records`, and in each record `name` with `string` and the variant with `struct("value")`. `struct` throws on `null`, so a record whose stored `value` is `null`, a parameter that is not stored, is passed over before `struct` is called. The variant's own `value` is read with `string` for a `CName` or an enum, `boolean` for `Bool` and `records` for `errandDetails` (`newQuestFact` with `string`, `displayAsFluff` with `boolean`). Pointers are read with `chunk` (`graph`, and `child` of a `CJournalPath`) and `chunks` (`graphBlocks`), and a `guid` with `string`. A missing field counts as not stored; a field stored with another type throws `CorruptInput`. Besides the `null` variant, the one exception is the list of properties under Attribution: a chunk refers through one of them only when its value is a handle `{ chunk }` to a `CJournalPath` chunk, and any other value, stored by a class that gives the name another type, is no reference and no error.
 
 **Attribution.** This is the atlas's rule, not a stored fact:
 
@@ -985,8 +1020,6 @@ git commit -m "test: let the resource writer write variant values"
 - [ ] **Step 2: Write the failing test `tests/extraction/quest-starts.test.ts`**
 
 ```ts
-import { mkdtempSync, readFileSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { Schema } from "effect"
 import { beforeAll, expect, test } from "vitest"
@@ -994,28 +1027,26 @@ import { CoverageReport, QuestIndex, RegionManifest } from "../../src/data/schem
 import { openGame } from "../../tools/extract/game.ts"
 import { readStartMarkers, type StartScan } from "../../tools/extract/quest-starts.ts"
 import { runExtract } from "../../tools/extract/run.ts"
-import { buildFixtureGame } from "../../tools/fixtures/build.ts"
+import { emptyDir, fixtureGame, readJson } from "./helpers.ts"
 
 const Q1 = "A0000000-00000000-00000000-00000001"
 const Q2 = "A0000000-00000000-00000000-00000002"
 const GRAPH = "gameplay/quests/fixture_errand.w2phase"
-const json = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"))
 
 let scan: StartScan
 let quests: QuestIndex
 let coverage: CoverageReport
 beforeAll(async () => {
-  const root = mkdtempSync(join(tmpdir(), "atlas-starts-"))
-  buildFixtureGame(join(root, "game"))
-  const game = openGame(join(root, "game"))
+  const gameRoot = fixtureGame()
+  const game = openGame(gameRoot)
   scan = readStartMarkers(game, new Set([Q1, Q2]))
   game.close()
-  const out = join(root, "out")
-  const entry = await runExtract({ gameRoot: join(root, "game"), out, detailRegions: ["fixture-land"] })
+  const out = emptyDir()
+  const entry = await runExtract({ gameRoot, out, detailRegions: ["fixture-land"] })
   const manifestPath = join(out, entry.regions.find((region) => region.id === "fixture-land")!.manifest)
-  const manifest = Schema.decodeUnknownSync(RegionManifest)(json(manifestPath))
-  quests = Schema.decodeUnknownSync(QuestIndex)(json(join(dirname(manifestPath), manifest.files.quests!)))
-  coverage = Schema.decodeUnknownSync(CoverageReport)(json(join(out, entry.coverage)))
+  const manifest = Schema.decodeUnknownSync(RegionManifest)(readJson(manifestPath))
+  quests = Schema.decodeUnknownSync(QuestIndex)(readJson(join(dirname(manifestPath), manifest.files.quests!)))
+  coverage = Schema.decodeUnknownSync(CoverageReport)(readJson(join(out, entry.coverage)))
 }, 120_000)
 
 test("a marker belongs to the quest its nearest graph refers to, looking outward", () => {
@@ -1196,21 +1227,38 @@ Pure functions between the quest index and the screen. Nothing here touches Reac
 
 ```ts
 import { Schema } from "effect"
-import { FeatureId, FloorId, QuestId, QuestIndex, StringsFile, WorldPosition } from "../../src/data/schema.ts"
+import {
+  FeatureId,
+  FloorId,
+  QuestEvidence,
+  QuestId,
+  QuestIndex,
+  QuestLocation,
+  QuestObjective,
+  QuestPoint,
+  StringsFile,
+  WorldPosition,
+} from "../../src/data/schema.ts"
 import type { FloorOwner } from "../../src/quests/model.ts"
 
 export const Q1 = "A0000000-00000000-00000000-00000001"
 export const Q2 = "A0000000-00000000-00000000-00000002"
-const evidence = { join: "layer-entity", bundle: "startup.bundle", depotPath: "levels/fixture_land/quests/fixture_errand.w2l", index: 1 }
-const point = (tag: string, x: number, y: number, extra: Record<string, unknown> = {}) => ({ _tag: "Point", tag, position: { x, y, z: 5 }, evidence, ...extra })
-const objectiveOf = (quest: string, n: number, stage: number, text: string, locations: ReadonlyArray<unknown>) => ({
+const evidence: typeof QuestEvidence.Encoded = { join: "layer-entity", bundle: "startup.bundle", depotPath: "levels/fixture_land/quests/fixture_errand.w2l", index: 1 }
+const point = (tag: string, x: number, y: number, extra: Pick<typeof QuestPoint.Encoded, "featureId" | "floorId"> = {}): typeof QuestPoint.Encoded => ({
+  _tag: "Point",
+  tag,
+  position: { x, y, z: 5 },
+  evidence,
+  ...extra,
+})
+const objectiveOf = (quest: string, n: number, stage: number, text: string, locations: ReadonlyArray<typeof QuestLocation.Encoded>): typeof QuestObjective.Encoded => ({
   id: `${quest}/B0000000-00000000-00000000-0000000${n}`,
   order: n - 1,
   stage,
   textStringId: text,
   locations,
 })
-export const index = Schema.decodeUnknownSync(QuestIndex)({
+export const index = Schema.decodeSync(QuestIndex)({
   region: "fixture-land",
   quests: [
     {
@@ -1281,7 +1329,7 @@ export const interiors: ReadonlyArray<FloorOwner> = [
 ]
 ```
 
-The third quest has a title that is in no strings file, so it must never be listed or searchable. `index` stays `decodeUnknownSync`: its locations are built through `Record<string, unknown>` and `ReadonlyArray<unknown>`, so its input is not the schema's encoded type. Every other value here is a typed literal and uses `decodeSync`.
+The third quest has a title that is in no strings file, so it must never be listed or searchable. Every value here is a typed literal and uses `decodeSync`: the helpers `point` and `objectiveOf` return the schemas' encoded types (`typeof QuestPoint.Encoded`, `typeof QuestObjective.Encoded`), so `index` is checked against `QuestIndex` when it is written.
 
 - [ ] **Step 2: Write the failing test `tests/quests/model.test.ts`**
 
@@ -1745,6 +1793,7 @@ const FILES: Readonly<Record<string, unknown>> = {
     regions: [{ id: "fixture-land", manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json", nameStringIds: ["9000000"] }],
     locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
     coverage: "data/coverage.dddddddddddddddd.json",
+    legend: "data/legend.eeeeeeeeeeeeeeee.json",
   },
   "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": {
     id: "fixture-land",
@@ -1980,7 +2029,7 @@ git commit -m "test: prove the quest journey from search to an indoor objective"
 - [ ] **Step 4: Extract real Velen and check the demonstration quest's data**
 
 Run: `pnpm run extract --game-root "<game root>" --detail-regions velen-novigrad`
-Expected: `public/atlas.json` and `public/data/` are written; the run ends without an error.
+Expected: `public/atlas.json` and `public/data/` are written; the run ends without an error, and no `warning:` line follows the success line on stderr: the counts measured for build 5.0.0.1145604 (`EXPECTED` in `tools/extract/report.ts`, with this plan's `quests`, `quest-objectives`, `quest-pins` and `quest-starts`) all agree. A `warning:` line names the family that differs; stop and compare it with data sources before going on.
 
 Then read the written files (the manifest named in `public/atlas.json`, its `files.quests` and `files.interiors`) and check, for quest `5C8108FD-45D9966D-21960981-F9AFBBD2`:
 
@@ -2072,15 +2121,15 @@ Hosting facts: [stack decisions](../../stack.md), section Hosting. Every route m
 - [ ] **Step 1: Write the failing test `tests/tools/route-pages.test.ts`**
 
 ```ts
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "vitest"
 import { RESERVED_PAGES, writeRoutePages } from "../../tools/route-pages.ts"
+import { tempDir } from "../extraction/helpers.ts"
 
 const INDEX = "<!doctype html><title>The Witcher 3 Atlas</title><div id=root></div>"
 const dist = (regions: ReadonlyArray<string>, withIndex = true): string => {
-  const dir = mkdtempSync(join(tmpdir(), "atlas-dist-"))
+  const dir = tempDir("atlas-dist-")
   if (withIndex) writeFileSync(join(dir, "index.html"), INDEX)
   const entry = {
     schemaVersion: 1,
@@ -2116,7 +2165,7 @@ test("a region ID that is not a slug is refused", () => {
 
 test("a build without index.html, without atlas.json or with a malformed one is refused", () => {
   expect(() => writeRoutePages(dist(["fixture-land"], false))).toThrow("index.html")
-  expect(() => writeRoutePages(mkdtempSync(join(tmpdir(), "atlas-dist-")))).toThrow("atlas.json")
+  expect(() => writeRoutePages(tempDir("atlas-dist-"))).toThrow("atlas.json")
   const dir = dist(["fixture-land"])
   writeFileSync(join(dir, "atlas.json"), JSON.stringify({ regions: [{ manifest: "x" }] }))
   expect(() => writeRoutePages(dir)).toThrow("atlas.json")
@@ -2160,7 +2209,7 @@ git commit -m "build: write one page per route so deep links are real files"
 - Test: `tests/tools/validate-dist.test.ts`
 
 **Interfaces:**
-- Consumes: `AtlasEntry`, `RegionManifest`, `InteriorIndex` from `src/data/schema.ts`; `buildFixtureGame` from `tools/fixtures/build.ts`; `runExtract` from `tools/extract/run.ts`; `writeRoutePages` from Task 7.
+- Consumes: `AtlasEntry`, `RegionManifest`, `InteriorIndex` from `src/data/schema.ts`; `runExtract` and `EXPORT_MARKER` from `tools/extract/run.ts`; `fixtureGame`, `emptyDir`, `tempDir`, `readJson` from `tests/extraction/helpers.ts`; `writeRoutePages` from Task 7.
 - Produces, from `tools/validate-dist.ts`:
 
   ```ts
@@ -2197,6 +2246,7 @@ Problems `validateDist` reports. Paths in a sentence are relative to `distDir`, 
 | A file is larger than `maxFileBytes` | `too large: <path> (<bytes> bytes)` |
 | More files than `maxFiles` | `too many files: <count>, the limit is <maxFiles>` |
 | A game archive, script, executable or save: extension `.bundle`, `.cache`, `.store`, `.w3strings`, `.sav`, `.redswf`, `.journal`, `.ws`, `.exe`, `.dll`, or any extension that starts with `.w2` | `game file: <path>` |
+| The extractor's marker `data/.atlas-export` (`EXPORT_MARKER` of `tools/extract/run.ts`) | None: it is accepted. `vite build` copies it from `public/data`; it holds one fixed line and no game content, and it is deployed as it is |
 
 A layer's tile folder is the part of its `urlTemplate` before `{z}`, resolved against the manifest's folder; the tile of `z`, `x`, `y` is the template with the three placeholders replaced. A level's range is its `minX` to `maxX` and `minY` to `maxY`, and `absent` lists the tiles inside it that have no file (Plan 03). An `Unavailable` layer has no tiles to check.
 
@@ -2214,36 +2264,32 @@ Node forms run on 2026-12-08 with Node 26.14.0: `parseArgs` as above returns `{ 
 - [ ] **Step 1: Write the failing test `tests/tools/validate-dist.test.ts`**
 
 ```ts
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { cpSync, existsSync, mkdirSync, rmSync, truncateSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { Schema } from "effect"
 import { beforeAll, expect, test } from "vitest"
 import { AtlasEntry, RegionManifest } from "../../src/data/schema.ts"
-import { runExtract } from "../../tools/extract/run.ts"
-import { buildFixtureGame } from "../../tools/fixtures/build.ts"
+import { EXPORT_MARKER, runExtract } from "../../tools/extract/run.ts"
 import { writeRoutePages } from "../../tools/route-pages.ts"
 import { HOSTING_LIMITS, checkWorkerConfig, checkWorkerName, validateDist } from "../../tools/validate-dist.ts"
+import { emptyDir, fixtureGame, readJson, tempDir } from "../extraction/helpers.ts"
 
 let built: string
 beforeAll(async () => {
-  const root = mkdtempSync(join(tmpdir(), "atlas-validate-"))
-  buildFixtureGame(join(root, "game"))
-  built = join(root, "dist")
-  await runExtract({ gameRoot: join(root, "game"), out: built, detailRegions: ["fixture-land"] })
+  built = emptyDir()
+  await runExtract({ gameRoot: fixtureGame(), out: built, detailRegions: ["fixture-land"] })
   writeFileSync(join(built, "index.html"), "<!doctype html>")
   writeFileSync(join(built, "_headers"), "/data/*\n  Cache-Control: public, max-age=31536000, immutable\n")
   writeRoutePages(built)
 }, 120_000)
 
 const goodDist = (): string => {
-  const copy = join(mkdtempSync(join(tmpdir(), "atlas-validate-copy-")), "dist")
+  const copy = join(tempDir("atlas-validate-copy-"), "dist")
   cpSync(built, copy, { recursive: true })
   return copy
 }
-const json = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"))
-const entryOf = (dist: string): AtlasEntry => Schema.decodeUnknownSync(AtlasEntry)(json(join(dist, "atlas.json")))
-const manifestOf = (path: string): RegionManifest => Schema.decodeUnknownSync(RegionManifest)(json(path))
+const entryOf = (dist: string): AtlasEntry => Schema.decodeUnknownSync(AtlasEntry)(readJson(join(dist, "atlas.json")))
+const manifestOf = (path: string): RegionManifest => Schema.decodeUnknownSync(RegionManifest)(readJson(path))
 const manifestPathOf = (dist: string): string => join(dist, entryOf(dist).regions[0]!.manifest)
 const firstTile = (dist: string): string => {
   const manifestPath = manifestPathOf(dist)
@@ -2260,7 +2306,9 @@ const firstTile = (dist: string): string => {
 
 test("the fixture build is clean and within the hosting limits", () => {
   expect(HOSTING_LIMITS).toEqual({ maxFiles: 20000, maxFileBytes: 26214400 })
-  expect(validateDist(goodDist())).toEqual([])
+  const dist = goodDist()
+  expect(existsSync(join(dist, "data", EXPORT_MARKER))).toBe(true)
+  expect(validateDist(dist)).toEqual([])
 })
 
 test("a missing data file, tile, page and headers file are each reported", () => {
@@ -2334,7 +2382,7 @@ test("the worker name is one DNS label: no leading or trailing dash, at most 63 
 })
 
 test("a deployment needs a configuration that states an allowed name", () => {
-  const dir = mkdtempSync(join(tmpdir(), "atlas-worker-"))
+  const dir = tempDir("atlas-worker-")
   const config = (value: unknown): string => {
     const file = join(dir, "wrangler.json")
     writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value))

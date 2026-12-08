@@ -26,10 +26,10 @@
 - A click that selects a feature and opens its floor is one `setSearch` call. Two calls in one event both start from the old URL, and the second undoes the first.
 - Map clicks are handled on OpenLayers' `singleclick`, never `click`. OpenLayers treats two clicks within 250 ms as a double click and zooms, wherever they land. A test waits 300 ms between two clicks on a map.
 - In Browser Mode a text matcher takes the element's whole text. A locator by role does not match an element that is not displayed; assert its absence with `not.toBeInTheDocument()`.
-- Browser tests build their manifests inline and stub `fetch`. Unit tests that need extractor output call `buildFixtureGame` and `runExtract` into a temporary directory. No unit or browser test reads `public/`.
+- Browser tests build their manifests inline and stub `fetch`. Unit tests that need extractor output build the fixture game with `fixtureGame()` and call `runExtract` into `emptyDir()`; every temporary folder is made with `tempDir`, `emptyDir` or `fixtureGame`, never with `mkdtempSync`. No unit or browser test reads `public/`.
 - A browser test that opens the region page clears `localStorage` first, and no test asserts that a storage key is absent: an atom made with `Atom.kvs` writes its default the first time it is read.
 - Decode a statically typed value with `Schema.decodeSync` and an `unknown` or deliberately invalid one with `Schema.decodeUnknownSync`, whatever a code block here shows (ledger ruling; effect-tsgo exits 1 otherwise). A branded value is produced by decoding, never by a cast.
-- Plan 02's `tests/extraction/helpers.ts` holds `caught`, `readJson` and the other shared helpers; a test file imports them and never defines its own copy, whatever a code block here shows. `gameWith` of `tests/extraction/layers.ts` moves there as well if a second file needs it.
+- Plan 02's `tests/extraction/helpers.ts` holds `readJson`, `fixtureGame`, `emptyDir`, `tempDir`, `filesOf`, `contentsOf`, `loadAtlas`, `caught`, `corruptInput`, `save`, `text`, `hex` and `toHex`; a test file imports them and never defines its own copy, whatever a code block here shows. `gameWith` of `tests/extraction/layers.ts` moves there as well if a second file needs it.
 - The files under `src/components/ui/` are written by the shadcn CLI. They are formatted with oxfmt and otherwise not edited. The atlas's own components live in `src/ui/`, `src/map/`, `src/interiors/` and `src/shortcuts/` and import them with a relative path.
 - A module in `src/` that a file in `tools/` imports (`src/map/categories.ts`, `src/interiors/model.ts`) imports nothing from the browser, React or OpenLayers.
 - The entrance thresholds, the floor chosen where volumes overlap and the pin symbols are the atlas's own choices, not game data. Each is a named constant, and the interior index says in `evidence` how a relation was resolved.
@@ -298,11 +298,20 @@ Layout: [data sources](../../data-sources.md), section Interiors, parts "What ma
 
 **Files:**
 - Create: `tools/extract/transform.ts`, `tools/extract/layers.ts`, `tools/fixtures/write-layer.ts`
-- Modify: `tests/extraction/real-game.test.ts`
-- Test: `tests/extraction/transform.test.ts`, `tests/extraction/layers.test.ts`
+- Modify: `tools/extract/stored-fields.ts` (adds `importPathOrNone`), `tests/extraction/real-game.test.ts`
+- Test: `tests/extraction/transform.test.ts`, `tests/extraction/layers.test.ts`, `tests/extraction/stored-fields.test.ts`
 
 **Interfaces:**
-- Consumes: `parseResource`, `vectorOf`, `Cr2wChunk` from `tools/extract/cr2w.ts`; `writeResource`, `prop`, `vector`, `FixtureTransform`, `FixtureProperty` from `tools/fixtures/write-resource.ts` (both Plan 02 Task 5); `Game`, `GameResource`, `openGame` from `tools/extract/game.ts`; `writeBundle` from `tools/fixtures/write-bundle.ts`; `CorruptInput` from `tools/extract/errors.ts`.
+- Consumes: `parseResource`, `Cr2wChunk` from `tools/extract/cr2w.ts`; `vectorOf`, `chunkFields`, `StoredFields` from `tools/extract/stored-fields.ts`; `gamePaths` from `tools/extract/game.ts`; `tempDir` from `tests/extraction/helpers.ts`; `writeResource`, `prop`, `vector`, `FixtureTransform`, `FixtureProperty` from `tools/fixtures/write-resource.ts` (both Plan 02 Task 5); `Game`, `GameResource`, `openGame` from `tools/extract/game.ts`; `writeBundle` from `tools/fixtures/write-bundle.ts`; `CorruptInput` from `tools/extract/errors.ts`.
+- Produces, in `StoredFields` of `tools/extract/stored-fields.ts`, one accessor:
+
+  ```ts
+  /** The depot path of a reference to an import; a reference that is null or names a chunk of the same file counts as not stored. */
+  readonly importPathOrNone: (field: string) => string | undefined
+  ```
+
+  - It is `importPath` except that a handle to a chunk, `{ chunk }`, gives `undefined` instead of throwing. Any other value that is not a reference to an import still throws `CorruptInput` with the reason `<where>: <field> is not a reference to an import`.
+
 - Produces, from `tools/extract/layers.ts`, exactly as the other plans expect it:
 
   ```ts
@@ -330,7 +339,7 @@ Layout: [data sources](../../data-sources.md), section Interiors, parts "What ma
   ```
 
   - `worldLayers` returns the resources of `game.list(".w2l")` whose depot path, with a `/` put in front, contains `/levels/<dir>/` for one of `worldDirs`. The order is `game.list`'s, by path.
-  - An entity is a chunk whose parent chunk has the class `CLayer`. `readLayer` returns them in chunk order. `guid` is the `guid` property, `tags` the `tags` property, `template` the `import` path of the `template` property when that decodes as `{ import, className }`, otherwise `undefined`. `properties` is the chunk's property record unchanged.
+  - An entity is a chunk whose parent chunk has the class `CLayer`. `readLayer` returns them in chunk order. It reads the entity's fields through `const fields = chunkFields(resource, chunk)`: `guid` is `fields.string("guid") ?? ""`, `tags` is `fields.strings("tags") ?? []`, and `template` is `fields.importPathOrNone("template")`, the `import` path when the property is a reference to an import and `undefined` when it is not stored, null or a handle to a chunk. A field stored with another type throws `CorruptInput`, as every `StoredFields` accessor does. `properties` is the chunk's property record unchanged.
   - A layer without a `CLayer` chunk has no entities. A layer that does not parse throws what `parseResource` throws, with the depot path as `file`.
   - `scanLayers` reads every layer of `worldLayers` once, calls every visitor with its entities and the layer, in path order, and returns the number of layers read.
 
@@ -474,16 +483,15 @@ Expected: 7 tests pass.
 - [ ] **Step 5: Write the failing test `tests/extraction/layers.test.ts`**
 
 ```ts
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "vitest"
-import { vectorOf } from "../../tools/extract/cr2w.ts"
-import { type Game, openGame } from "../../tools/extract/game.ts"
+import { type Game, gamePaths, openGame } from "../../tools/extract/game.ts"
 import { type LayerEntity, readLayer, scanLayers, worldLayers } from "../../tools/extract/layers.ts"
+import { vectorOf } from "../../tools/extract/stored-fields.ts"
 import { writeBundle } from "../../tools/fixtures/write-bundle.ts"
 import { type Triple, writeLayer } from "../../tools/fixtures/write-layer.ts"
-import { caught } from "./helpers.ts"
+import { caught, tempDir } from "./helpers.ts"
 
 const CAVE = "C0000000-00000000-00000000-00000001"
 const HUT = "A0000000-00000000-00000000-00000001"
@@ -516,8 +524,8 @@ const LAYER = writeLayer([
 const EMPTY = writeLayer([])
 
 function gameWith(files: Readonly<Record<string, Uint8Array>>): Game {
-  const root = mkdtempSync(join(tmpdir(), "atlas-layers-"))
-  const bundles = join(root, "content", "content0", "bundles")
+  const root = tempDir("atlas-layers-")
+  const bundles = gamePaths(root).bundles
   mkdirSync(bundles, { recursive: true })
   writeFileSync(join(bundles, "world.bundle"), writeBundle(Object.entries(files).map(([path, bytes]) => ({ path, bytes, compression: 1 as const }))))
   return openGame(root)
@@ -602,19 +610,41 @@ test("a truncated layer stops the scan with the layer named", () => {
 })
 ```
 
-- [ ] **Step 6: Run the test to verify it fails**
+Add this test to `tests/extraction/stored-fields.test.ts`:
 
-Run: `pnpm test tests/extraction/layers.test.ts`
-Expected: FAIL, cannot find `../../tools/fixtures/write-layer.ts`.
+```ts
+test("importPathOrNone reads a reference to an import and passes over one to a chunk", () => {
+  const fields = storedFields("levels/fixture_land/a.w2l", "chunk 2", {
+    template: { import: "fixtures/buildings/hut_interior.w2ent", className: "CEntityTemplate" },
+    none: null,
+    local: { chunk: 3 },
+    raw: new RawValue("handle:CEntityTemplate", Uint8Array.of(1), "cut short"),
+  })
+  expect(fields.importPathOrNone("template")).toBe("fixtures/buildings/hut_interior.w2ent")
+  expect(fields.importPathOrNone("none")).toBeUndefined()
+  expect(fields.importPathOrNone("local")).toBeUndefined()
+  expect(fields.importPathOrNone("missing")).toBeUndefined()
+  expect(caught(() => fields.importPathOrNone("raw"))).toMatchObject({
+    _tag: "CorruptInput",
+    file: "levels/fixture_land/a.w2l",
+    reason: "chunk 2: raw is not a reference to an import",
+  })
+})
+```
 
-- [ ] **Step 7: Write `tools/fixtures/write-layer.ts` and the three functions in `tools/extract/layers.ts`**
+- [ ] **Step 6: Run the tests to verify they fail**
 
-`readLayer` calls `parseResource(game.read(layer.entry.path), layer.entry.path)` and `transformOf(chunk.properties["transform"], layer.entry.path)`.
+Run: `pnpm test tests/extraction/layers.test.ts tests/extraction/stored-fields.test.ts`
+Expected: FAIL, cannot find `../../tools/fixtures/write-layer.ts`, and `fields.importPathOrNone` is not a function.
+
+- [ ] **Step 7: Write `importPathOrNone`, `tools/fixtures/write-layer.ts` and the three functions in `tools/extract/layers.ts`**
+
+`readLayer` calls `parseResource(game.read(layer.entry.path), layer.entry.path)`, `chunkFields(resource, chunk)` and `transformOf(chunk.properties["transform"], layer.entry.path)`.
 
 - [ ] **Step 8: Run the tests to verify they pass**
 
-Run: `pnpm test tests/extraction/layers.test.ts tests/extraction/transform.test.ts`
-Expected: 11 tests pass.
+Run: `pnpm test tests/extraction/layers.test.ts tests/extraction/transform.test.ts tests/extraction/stored-fields.test.ts`
+Expected: 18 tests pass: 4 in `layers.test.ts`, 7 in `transform.test.ts`, and 7 in `stored-fields.test.ts`, the six of Plan 02 and the new one.
 
 - [ ] **Step 9: Add the real layers to `tests/extraction/real-game.test.ts`**
 
@@ -645,7 +675,7 @@ Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 ```bash
-git add tools/extract/transform.ts tools/extract/layers.ts tools/fixtures/write-layer.ts tests/extraction/transform.test.ts tests/extraction/layers.test.ts tests/extraction/real-game.test.ts
+git add tools/extract/transform.ts tools/extract/layers.ts tools/extract/stored-fields.ts tools/fixtures/write-layer.ts tests/extraction/transform.test.ts tests/extraction/layers.test.ts tests/extraction/stored-fields.test.ts tests/extraction/real-game.test.ts
 git commit -m "feat: scan world layers for placed entities"
 ```
 
@@ -661,12 +691,12 @@ Rules: [data sources](../../data-sources.md), section Interiors, parts "The join
 - Test: `tests/interiors/model.test.ts`, `tests/extraction/interior-index.test.ts`
 
 **Interfaces:**
-- Consumes: `LayerEntity`, `Transform` from Task 2; `transformOf`, `rotationMatrix`, `multiply`, `applyTransform`, `headingOf` from Task 2; `Cr2wChunk`, `vectorOf` from `tools/extract/cr2w.ts`; `expansionOf` from `tools/extract/regions.ts`; `CorruptInput`; `Feature`, `FeatureId`, `FloorId`, `RegionId`, `SourceRef`, `Expansion`, `WorldPoint`, `WorldPosition`, `WorldMetres` from `src/data/schema.ts`.
+- Consumes: `LayerEntity`, `Transform` from Task 2; `transformOf`, `rotationMatrix`, `multiply`, `applyTransform`, `headingOf` from Task 2; `Cr2wChunk` from `tools/extract/cr2w.ts`; `storedFields`, `StoredFields` from `tools/extract/stored-fields.ts`; `expansionOf` from `tools/extract/regions.ts`; `CorruptInput`; `Feature`, `FeatureId`, `FloorId`, `RegionId`, `SourceRef`, `Expansion`, `WorldPoint`, `WorldPosition`, `WorldMetres` from `src/data/schema.ts`.
 - Produces, in `src/data/schema.ts`, each an Effect schema with a type of the same name:
   - `InteriorId`: a brand on strings.
-  - `FloorImage`: `path: string` (relative to the interiors file), `width: number`, `height: number` in pixels.
-  - `InteriorFloor`: `id: FloorId`, `name: string` (the game's picture name, `""` when the area has none), optional `image: FloorImage`, `centre: WorldPoint`, `yaw: number` in degrees, `metresPerPixel: number`, `footprint: ReadonlyArray<WorldPoint>`, `minZ: WorldMetres`, `maxZ: WorldMetres`. A floor without `image` is unmapped.
-  - `InteriorEntrance`: `featureId: FeatureId`, `floorId: FloorId`, `position: WorldPosition`, `link` literal `inside` or `nearest`, `distance: number` in metres, 0 for `inside`.
+  - `FloorImage`: `path: string` (relative to the interiors file), `width` and `height` in pixels, each a positive integer (`Schema.Int.check(Schema.isGreaterThan(0))`).
+  - `InteriorFloor`: `id: FloorId`, `name: string` (the game's picture name, `""` when the area has none), optional `image: FloorImage`, `centre: WorldPoint`, `yaw: Schema.Finite` in degrees, `metresPerPixel: Schema.Finite`, `footprint: ReadonlyArray<WorldPoint>`, `minZ: WorldMetres`, `maxZ: WorldMetres`. A floor without `image` is unmapped.
+  - `InteriorEntrance`: `featureId: FeatureId`, `floorId: FloorId`, `position: WorldPosition`, `link` literal `inside` or `nearest`, `distance: Schema.Finite` in metres, 0 for `inside`.
   - `Interior`: `id: InteriorId`, `kind` literal `entity` or `component`, `tags: ReadonlyArray<string>`, `position: WorldPosition`, `expansion: Expansion`, `floors: ReadonlyArray<InteriorFloor>`, `entrances: ReadonlyArray<InteriorEntrance>`, `source: SourceRef`, `evidence: { placement: "entity-position" | "component-position"; footprint: "stored" | "computed"; entrances: "position" }`.
   - `InteriorIndex`: `region: RegionId`, `interiors: ReadonlyArray<Interior>`.
 - Produces, from `src/interiors/model.ts`:
@@ -729,16 +759,16 @@ Rules: [data sources](../../data-sources.md), section Interiors, parts "The join
   export function buildInteriorIndex(input: InteriorBuildInput): InteriorBuildResult
   ```
 
-The rules `buildInteriorIndex` follows. `Te`, `Re`, `Se` are the entity's transform; `Tc`, `Rc`, `Sc` the area's own `transform` property read with `transformOf`.
+The rules `buildInteriorIndex` follows. `Te`, `Re`, `Se` are the entity's transform; `Tc`, `Rc`, `Sc` the area's own `transform` property read with `transformOf`. The entity's properties are read through ``storedFields(entity.layer, `chunk ${entity.chunk}`, entity.properties)``, and an area's through ``storedFields(file, `chunk ${area.index}`, area.properties)``, where `file` is the layer, or the template for an area from a template. A missing field gives the default the table states; a field stored with another type throws `CorruptInput`, as every `StoredFields` accessor does.
 
 | What | Rule |
 |---|---|
 | Kind | `entity` when the entity's class is `CR4InteriorAreaEntity`, otherwise `component` |
-| Picture name | Entity kind: the entity's `texture` property. Component kind: the area's `texture` property. Anything but a non-empty string is `""` |
+| Picture name | Entity kind: the entity's `string("texture") ?? ""`. Component kind: the area's `string("texture") ?? ""` |
 | Centre and yaw, entity kind | The entity's position X and Y; yaw 0. The entity's own rotation is not used. Evidence `entity-position` |
 | Centre and yaw, component kind | `applyTransform(entity, Tc)` X and Y; yaw `headingOf(multiply(Re, Rc))`. Evidence `component-position` |
-| Footprint and height, not from a template | The area's stored `worldPoints`, X and Y through `vectorOf`; `minZ` and `maxZ` are the Z of the stored `boundingBox` `Min` and `Max`. Evidence `stored`. Fewer than three `worldPoints`, or no `boundingBox`, throws `CorruptInput` with the layer as `file`, offset 0 |
-| Footprint and height, from a template | Each of the area's `localPoints` through `applyTransform(entity, applyTransform(area, point))`; `minZ` is the least Z of those points, `maxZ` the greatest plus `height × Sc.z × Se.z`, with `height` the stored value or `DEFAULT_AREA_HEIGHT`. The template's own `worldPoints` are in template space and are ignored. Evidence `computed`. Fewer than three `localPoints` throws `CorruptInput` with the template as `file` |
+| Footprint and height, not from a template | The area's `records("worldPoints")`, X and Y of each read with `number("X") ?? 0` and `number("Y") ?? 0`; `minZ` and `maxZ` are the Z of `struct("boundingBox")`'s `vector("Min")` and `vector("Max")`. Evidence `stored`. Fewer than three `worldPoints`, or no `boundingBox`, throws `CorruptInput` with the layer as `file`, offset 0 |
+| Footprint and height, from a template | Each of the area's `records("localPoints")`, read like `worldPoints` with Z as well, through `applyTransform(entity, applyTransform(area, point))`; `minZ` is the least Z of those points, `maxZ` the greatest plus `height × Sc.z × Se.z`, with `height` the area's `number("height") ?? DEFAULT_AREA_HEIGHT`. The template's own `worldPoints` are in template space and are ignored. Evidence `computed`. Fewer than three `localPoints` throws `CorruptInput` with the template as `file` |
 | Interior ID | The entity's GUID. Sources are sorted by layer path, then entity chunk. When several share a GUID, every one of them gets `~1`, `~2` and so on in that order, and the group is listed in `duplicates` |
 | Floor order and ID | Floors are sorted by `minZ`, then `maxZ`, then the area's chunk number. The ID is `<interior ID>.<area GUID>`. When two floors of one interior share the area GUID they get `~1`, `~2` in that order |
 | Picture | `imageOf(name)` for a non-empty name. Without a name the floor is unmapped with reason `no-texture-name`; with a name `imageOf` does not know, `missing-texture` |
@@ -759,7 +789,7 @@ Write them from the Interfaces block, in the style of the file. `image` uses `Sc
 ```ts
 import { Schema } from "effect"
 import { expect, test } from "vitest"
-import { FloorId, InteriorFloor, InteriorIndex } from "../../src/data/schema.ts"
+import { FloorId, Interior, InteriorEntrance, InteriorFloor, InteriorIndex } from "../../src/data/schema.ts"
 import { distanceToPolygon, entranceFloors, findFloor, floorToWorld, isMapped, locateFloor, pointInPolygon, worldToFloor } from "../../src/interiors/model.ts"
 
 const rect = (minX: number, minY: number, maxX: number, maxY: number) => [
@@ -774,8 +804,8 @@ const HOUSE_1 = { id: "house.1", name: "fixture_house_1", centre: { x: -100, y: 
 const HOUSE_2 = { id: "house.2", name: "fixture_house_2", centre: { x: -100, y: -150 }, yaw: 90, metresPerPixel: 0.125, footprint: rect(-104, -154, -96, -146), minZ: 23, maxZ: 26, image: { path: "floors-0/fixture_house_2.webp", width: 64, height: 64 } }
 const LOST = { id: "lost.t", name: "fixture_missing", centre: { x: -180, y: -180 }, yaw: 0, metresPerPixel: 0.125, footprint: rect(-190, -190, -170, -170), minZ: 0, maxZ: 4 }
 
-const entrance = (tag: string, floorId: string, link: "inside" | "nearest", distance: number) => ({ featureId: `fixture-land/Entrance/${tag}`, floorId, position: { x: 0, y: 0, z: 0 }, link, distance })
-const interior = (id: string, floors: ReadonlyArray<unknown>, entrances: ReadonlyArray<unknown> = []) => ({
+const entrance = (tag: string, floorId: string, link: "inside" | "nearest", distance: number): typeof InteriorEntrance.Encoded => ({ featureId: `fixture-land/Entrance/${tag}`, floorId, position: { x: 0, y: 0, z: 0 }, link, distance })
+const interior = (id: string, floors: ReadonlyArray<typeof InteriorFloor.Encoded>, entrances: ReadonlyArray<typeof InteriorEntrance.Encoded> = []): typeof Interior.Encoded => ({
   id,
   kind: "component",
   tags: [],
@@ -786,15 +816,15 @@ const interior = (id: string, floors: ReadonlyArray<unknown>, entrances: Readonl
   source: { bundle: "startup.bundle", depotPath: "levels/fixture_land/a.w2l", recordIndex: 1, contentHash: "0123456789abcdef" },
   evidence: { placement: "component-position", footprint: "stored", entrances: "position" },
 })
-const index = (interiors: ReadonlyArray<unknown>): InteriorIndex => Schema.decodeUnknownSync(InteriorIndex)({ region: "fixture-land", interiors })
+const index = (interiors: ReadonlyArray<typeof Interior.Encoded>): InteriorIndex => Schema.decodeSync(InteriorIndex)({ region: "fixture-land", interiors })
 const INDEX = index([
   interior("cave", [CAVE], [entrance("both", "cave.t", "nearest", 4), entrance("far", "cave.t", "nearest", 10)]),
   interior("house", [HOUSE_1, HOUSE_2], [entrance("both", "house.1", "inside", 0), entrance("twice", "house.2", "inside", 0), entrance("twice", "house.1", "inside", 0)]),
   interior("hutb", [HUT_B]),
   interior("lost", [LOST]),
 ])
-const mapped = (value: unknown) => {
-  const floor = Schema.decodeUnknownSync(InteriorFloor)(value)
+const mapped = (value: typeof InteriorFloor.Encoded) => {
+  const floor = Schema.decodeSync(InteriorFloor)(value)
   if (!isMapped(floor)) throw new Error("the test floor has no image")
   return floor
 }
@@ -817,7 +847,7 @@ test("distanceToPolygon is 0 inside and the distance to the nearest edge outside
 })
 
 test("worldToFloor puts a world point on the picture, with u right and v down", () => {
-  const at = (floor: unknown, x: number, y: number) => {
+  const at = (floor: typeof InteriorFloor.Encoded, x: number, y: number) => {
     const pixel = worldToFloor(mapped(floor), { x, y })
     return [Math.round(pixel.u * 1e6) / 1e6 + 0, Math.round(pixel.v * 1e6) / 1e6 + 0]
   }
@@ -932,7 +962,7 @@ const area = (index: number, guid: string, properties: Readonly<Record<string, u
   className: "CR4InteriorAreaComponent",
   parent: 1,
   properties: { guid, localPoints: UNIT_SQUARE, ...properties },
-  tailLength: 0,
+  tail: new Uint8Array(0),
 })
 const entity = (fields: Partial<LayerEntity> & Pick<LayerEntity, "guid" | "layer">): LayerEntity => ({
   bundle: "startup.bundle",
@@ -1192,15 +1222,18 @@ Layout and counts: [data sources](../../data-sources.md), section Interiors. The
     | `unresolved`, kind `interior-texture`, one per distinct unknown picture name | `reference` the name, `reason` `not in the texture cache; floors: <n>` |
     | `unresolved`, kind `interior-scale`, one per region that has floors of kind `component` | `reference` the game world, `reason` `<n> floors of plain entities are placed at this world's scale; a picture drawn for another scale does not fit its footprint` |
 
-- Modifies `tools/extract/run.ts`. In the region loop, for a region named in `detailRegions`, after the tile stage and before the manifest is written:
+- Modifies `tools/extract/run.ts`. In the region loop of `extractOpened(game, textures, out, detailRegions)`, for a region named in `detailRegions`, after the tile stage and before the manifest is written. `features` is the array the features stage returned, and the stage is called directly, as Plan 03 calls the tile stage:
 
   ```ts
-  const collector = createInteriorCollector(context.game)
-  scanLayers(context.game, region.worldDirs, [collector.visitor])
-  const interiors = await buildInteriors(context, region, regionDir, collector.sources(), features.features)
+  let interiors: RegionInteriors | undefined
+  if (detailRegions.includes(region.id)) {
+    const collector = createInteriorCollector(game)
+    scanLayers(game, region.worldDirs, [collector.visitor])
+    interiors = await buildInteriors(context, region, regionDir, collector.sources(), features)
+  }
   ```
 
-  The manifest's `files.interiors` is `interiors.file` when the stage returned a value; otherwise the key is absent. Plan 05 adds its visitor to the same `scanLayers` call. After the region loop, when at least one region is in `detailRegions`, add one row `{ family: "interior-textures", found, emitted, skipped }`: `found` is the size of `interiorTextures(context.textures)`, `emitted` the number of distinct picture names written over all regions, and the difference, when not zero, is skipped as `not-used-by-an-extracted-region`. Plan 02's report already expects 1,025 for this family on the real build.
+  The manifest's `files.interiors` is `interiors.file` when the stage returned a value; otherwise, and for a region not in `detailRegions`, the key is absent. Plan 05 adds its visitor to the same `scanLayers` call. After the region loop, when at least one region is in `detailRegions`, add one row `{ family: "interior-textures", found, emitted, skipped }`: `found` is the size of `interiorTextures(context.textures)`, `emitted` the number of distinct picture names written over all regions, and the difference, when not zero, is skipped as `not-used-by-an-extracted-region`. Plan 02's report already expects 1,025 for this family on the real build.
 
 - Modifies `tools/fixtures/pins.ts`: four records are appended to the base pin file, so the entrance rule has pins to work on. Each has `entityName`, the same string as its only tag, `entityType` `Entrance` and `entityPosition`:
 
@@ -1245,21 +1278,19 @@ Pictures, with `flatPicture`: `fixture_hut` 64 × 48 red (255, 0, 0); `fixture_h
 - [ ] **Step 1: Write the failing test `tests/extraction/interiors.test.ts`**
 
 ```ts
-import { existsSync, mkdtempSync, readdirSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, readdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { Schema } from "effect"
 import sharp from "sharp"
 import { expect, test } from "vitest"
-import { AtlasEntry, CoverageReport, InteriorIndex, RegionManifest } from "../../src/data/schema.ts"
+import { InteriorIndex } from "../../src/data/schema.ts"
 import { isMapped, worldToFloor } from "../../src/interiors/model.ts"
 import { openGame } from "../../tools/extract/game.ts"
 import { createInteriorCollector, interiorTextures } from "../../tools/extract/interiors.ts"
 import { scanLayers } from "../../tools/extract/layers.ts"
 import { runExtract } from "../../tools/extract/run.ts"
 import { openTextureCache } from "../../tools/extract/textures.ts"
-import { buildFixtureGame } from "../../tools/fixtures/build.ts"
-import { readJson } from "./helpers.ts"
+import { emptyDir, fixtureGame, loadAtlas, readJson } from "./helpers.ts"
 
 const HUT_A = "A0000000-00000000-00000000-00000001"
 const HUT_B = "A0000000-00000000-00000000-00000002"
@@ -1275,16 +1306,13 @@ const HOUSES = "levels/fixture_land/town/house.w2l"
 const CAVES = "levels/fixture_land/caves/cave.w2l"
 
 const round = (value: number): number => Math.round(value * 1e6) / 1e6 + 0
-const gameRoot = join(mkdtempSync(join(tmpdir(), "atlas-interiors-")), "game")
-buildFixtureGame(gameRoot)
+const gameRoot = fixtureGame()
 
 const run = async (detailRegions: ReadonlyArray<string>) => {
-  const out = mkdtempSync(join(tmpdir(), "atlas-interiors-out-"))
+  const out = emptyDir()
   await runExtract({ gameRoot, out, detailRegions })
-  const atlas = Schema.decodeUnknownSync(AtlasEntry)(readJson(join(out, "atlas.json")))
+  const { atlas, manifest, coverage } = loadAtlas(out)
   const regionDir = dirname(join(out, atlas.regions[0]!.manifest))
-  const manifest = Schema.decodeUnknownSync(RegionManifest)(readJson(join(out, atlas.regions[0]!.manifest)))
-  const coverage = Schema.decodeUnknownSync(CoverageReport)(readJson(join(out, atlas.coverage)))
   return { regionDir, manifest, coverage }
 }
 const detail = await run(["fixture-land"])
@@ -1419,7 +1447,7 @@ Expected: the tests in this table fail, and only they. Change exactly these line
 
 | File, test | Change |
 |---|---|
-| `tests/extraction/run.test.ts`, "the output is atlas.json and hashed files under data" | Leave the paths that contain `/floors-` out of the compared list and out of the hash-in-name check, as Plan 03 did for `/tiles/`. The list gains `"data/regions/fixture-land/interiors.<hash>.json"`, after the features file |
+| `tests/extraction/run.test.ts`, "the output is atlas.json, the marker and hashed files under data" | Leave the paths that contain `/floors-` out of the compared list and out of the hash-in-name check, as Plan 03 did for `/tiles/`; the marker `data/.atlas-export` stays in the list and out of the hash check. The list gains `"data/regions/fixture-land/interiors.<hash>.json"`, after the features file |
 | `tests/extraction/run.test.ts`, "the region manifest has the map's bounds and both layers" | `files` is `{ features: expect.stringMatching(/^features\.[0-9a-f]{16}\.json$/), interiors: expect.stringMatching(/^interiors\.[0-9a-f]{16}\.json$/) }` |
 | `tests/extraction/run.test.ts`, "the two same-named pins become ~1 and ~2 with different sources and one collision entry" | The list of feature IDs gains, after the `ArmorRepairTable` entry: `"fixture-land/Entrance/fixture_cave_back"`, `"fixture-land/Entrance/fixture_cave_mouth"`, `"fixture-land/Entrance/fixture_far_door"`, `"fixture-land/Entrance/fixture_house_door"` |
 | `tests/extraction/run.test.ts`, "a tag with a space and capitals is escaped in the ID and exact in sourceTag" | Compare `data.coverage.unresolved.filter((row) => row.kind === "pin-custom-name")` with the same one row |
@@ -1432,11 +1460,11 @@ Run: `pnpm test --project unit && pnpm run typecheck && pnpm run lint && pnpm ru
 Expected: all pass.
 
 Run: `pnpm run data:fixtures && ls public/data/regions/fixture-land`
-Expected: the listing has `interiors.<hash>.json` and one `floors-<hash>` directory beside the features file, the manifest and `tiles`.
+Expected: the listing has `interiors.<hash>.json` and one `floors-<hash>` directory beside the features file, the manifest and `tiles`. `data:fixtures` still ends with the `note:` line on stderr after its success line, because the fixture build `0.0.0.1` has no measured counts.
 
 - [ ] **Step 7: Check Velen and Novigrad in `tests/extraction/real-game.test.ts`**
 
-In "the whole pipeline, twice", raise the timeout to `2_400_000`: each run now also reads 15,871 layers. Compare `coverage.unresolved.filter((row) => row.kind === "pin-custom-name")` with the same three rows as before. Then add, at the end of the test, with `InteriorIndex` and `RegionManifest` imported from the schema, `isMapped` and `worldToFloor` from `src/interiors/model.ts` and `dirname` from `node:path`:
+In "the whole pipeline, twice", raise the timeout to `2_400_000`: each run now also reads 15,871 layers. Compare `coverage.unresolved.filter((row) => row.kind === "pin-custom-name")` with the same three rows as before. Then add, at the end of the test, with `InteriorIndex` and `RegionManifest` imported from the schema, `isMapped` and `worldToFloor` from `src/interiors/model.ts`, `readJson` added to the import from `./helpers.ts`, and `import { dirname, join } from "node:path"` (the file has no `node:path` import yet):
 
 ```ts
   expect(coverage.sources.filter((row) => row.family.startsWith("interior"))).toEqual([
@@ -1638,8 +1666,6 @@ test("a pin type's label key follows the game's rule", () => {
 - [ ] **Step 2: Write the failing test `tests/extraction/legend.test.ts`**
 
 ```ts
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Schema } from "effect"
 import { expect, test } from "vitest"
@@ -1647,8 +1673,7 @@ import { AtlasEntry, LegendFile, StringId, StringsFile } from "../../src/data/sc
 import { buildLegend, legendFor } from "../../tools/extract/legend.ts"
 import { createCoverage } from "../../tools/extract/report.ts"
 import { runExtract } from "../../tools/extract/run.ts"
-import { buildFixtureGame } from "../../tools/fixtures/build.ts"
-import { readJson } from "./helpers.ts"
+import { emptyDir, fixtureGame, readJson } from "./helpers.ts"
 
 const IDS: Readonly<Record<string, string>> = {
   map_location_entrance: "9000200",
@@ -1682,7 +1707,7 @@ test("the legend lists each pin type once, sorted, with the name its key resolve
 })
 
 test("a type the atlas does not know is written, drawn under other and reported", () => {
-  const dataDir = mkdtempSync(join(tmpdir(), "atlas-legend-"))
+  const dataDir = emptyDir()
   const coverage = createCoverage()
   const name = buildLegend({ dataDir, coverage, useKey }, ["Zeppelin", "RoadSign", "Zeppelin"])
   expect(name).toMatch(/^legend\.[0-9a-f]{16}\.json$/)
@@ -1692,9 +1717,8 @@ test("a type the atlas does not know is written, drawn under other and reported"
 })
 
 test("a run writes the legend, names it in atlas.json and ships its strings", async () => {
-  const gameRoot = join(mkdtempSync(join(tmpdir(), "atlas-legend-game-")), "game")
-  buildFixtureGame(gameRoot)
-  const out = mkdtempSync(join(tmpdir(), "atlas-legend-out-"))
+  const gameRoot = fixtureGame()
+  const out = emptyDir()
   const entry = await runExtract({ gameRoot, out, detailRegions: ["fixture-land"] })
   const atlas = Schema.decodeUnknownSync(AtlasEntry)(readJson(join(out, "atlas.json")))
   expect(atlas.legend).toMatch(/^data\/legend\.[0-9a-f]{16}\.json$/)
@@ -1863,7 +1887,7 @@ Expected: the tests in this table fail, and only they. Change exactly these line
 | `tests/data/names.test.ts`, the `entry` constant | Gains `legend: "l.json"` |
 | `tests/routes/region.browser.test.tsx`, the `/atlas.json` value in `FILES` | Gains `legend: "data/legend.eeeeeeeeeeeeeeee.json"`. The file itself is not served; the page must work without it |
 | `tests/extraction/fixture-game.test.ts`, "the fixture has an obfuscated English table and a plain second table" | The list of English strings gains `[9000200, "Entrance"]`, `[9000201, "Signpost"]`, `[9000210, "General"]`, `[9000211, "Exploration"]`, `[9000212, "Buffs"]` after the third entry. `en.keys.size` is 7 |
-| `tests/extraction/run.test.ts`, "the output is atlas.json and hashed files under data" | The file list gains `"data/legend.<hash>.json"`, after the coverage file. The expected `atlas.json` gains `legend: expect.stringMatching(/^data\/legend\.[0-9a-f]{16}\.json$/)` |
+| `tests/extraction/run.test.ts`, "the output is atlas.json, the marker and hashed files under data" | The file list gains `"data/legend.<hash>.json"`, after the coverage file. The expected `atlas.json` gains `legend: expect.stringMatching(/^data\/legend\.[0-9a-f]{16}\.json$/)` |
 | `tests/extraction/run.test.ts`, "the strings file holds only the strings a manifest refers to" | Rename it "the strings file holds only the strings a manifest or the legend refers to". The expected `strings` gain `"9000200": "Entrance"`, `"9000201": "Signpost"`, `"9000210": "General"`, `"9000211": "Exploration"`, `"9000212": "Buffs"` |
 | `tests/extraction/run.test.ts`, "the coverage report counts every family" | `strings` is found 7, emitted 7 |
 
@@ -2156,8 +2180,8 @@ import { Feature } from "../../src/data/schema.ts"
 import { countFeatures, isVisible } from "../../src/map/filters.ts"
 import type { Filters } from "../../src/state/preferences.ts"
 
-const feature = (tag: string, pinType: string, expansion = "base"): Feature =>
-  Schema.decodeUnknownSync(Feature)({
+const feature = (tag: string, pinType: string, expansion: Feature["expansion"] = "base"): Feature =>
+  Schema.decodeSync(Feature)({
     id: `fixture-land/${pinType}/${tag}`,
     sourceTag: tag,
     kind: "pin",
@@ -2235,8 +2259,8 @@ import { CLUSTER_DISTANCE, PIN_OVERLAY, clusterExtent, clusterMembers, createFea
 import { CATEGORY_COLOURS, MIXED_COLOUR, SELECTED_COLOUR } from "../../src/map/symbols.ts"
 import type { Filters } from "../../src/state/preferences.ts"
 
-const feature = (tag: string, pinType: string, x: number, y: number, expansion = "base"): Feature =>
-  Schema.decodeUnknownSync(Feature)({
+const feature = (tag: string, pinType: string, x: number, y: number, expansion: Feature["expansion"] = "base"): Feature =>
+  Schema.decodeSync(Feature)({
     id: `fixture-land/${pinType}/${tag}`,
     sourceTag: tag,
     kind: "pin",
@@ -2815,8 +2839,8 @@ import { countFeatures } from "../../src/map/filters.ts"
 import { filtersAtom } from "../../src/state/preferences.ts"
 import { MapFilters } from "../../src/ui/MapFilters.tsx"
 
-const feature = (tag: string, pinType: string, expansion = "base"): Feature =>
-  Schema.decodeUnknownSync(Feature)({
+const feature = (tag: string, pinType: string, expansion: Feature["expansion"] = "base"): Feature =>
+  Schema.decodeSync(Feature)({
     id: `fixture-land/${pinType}/${tag}`,
     sourceTag: tag,
     kind: "pin",
@@ -3656,7 +3680,7 @@ Expected: exits 0.
 ```ts
 import { Schema } from "effect"
 import { expect, test } from "vitest"
-import { InteriorIndex } from "../../src/data/schema.ts"
+import { Interior, InteriorFloor, InteriorIndex } from "../../src/data/schema.ts"
 import { createFootprintLayer } from "../../src/interiors/footprints.ts"
 import { FOOTPRINT_OVERLAY } from "../../src/map/selection.ts"
 
@@ -3666,8 +3690,8 @@ const rect = (minX: number, minY: number, maxX: number, maxY: number) => [
   { x: maxX, y: maxY },
   { x: minX, y: maxY },
 ]
-const floor = (id: string, footprint: ReadonlyArray<unknown>, minZ: number, maxZ: number) => ({ id, name: "", centre: { x: 0, y: 0 }, yaw: 0, metresPerPixel: 0.125, footprint, minZ, maxZ })
-const interior = (id: string, floors: ReadonlyArray<unknown>) => ({
+const floor = (id: string, footprint: typeof InteriorFloor.Encoded["footprint"], minZ: number, maxZ: number): typeof InteriorFloor.Encoded => ({ id, name: "", centre: { x: 0, y: 0 }, yaw: 0, metresPerPixel: 0.125, footprint, minZ, maxZ })
+const interior = (id: string, floors: ReadonlyArray<typeof InteriorFloor.Encoded>): typeof Interior.Encoded => ({
   id,
   kind: "component",
   tags: [],
@@ -3678,7 +3702,7 @@ const interior = (id: string, floors: ReadonlyArray<unknown>) => ({
   source: { bundle: "startup.bundle", depotPath: "levels/fixture_land/a.w2l", recordIndex: 1, contentHash: "0123456789abcdef" },
   evidence: { placement: "component-position", footprint: "stored", entrances: "position" },
 })
-const index = (interiors: ReadonlyArray<unknown>): InteriorIndex => Schema.decodeUnknownSync(InteriorIndex)({ region: "fixture-land", interiors })
+const index = (interiors: ReadonlyArray<typeof Interior.Encoded>): InteriorIndex => Schema.decodeSync(InteriorIndex)({ region: "fixture-land", interiors })
 
 test("each floor becomes one closed outline with its ID and its lowest height", () => {
   const layer = createFootprintLayer(
@@ -3721,7 +3745,7 @@ import { page, userEvent } from "vitest/browser"
 import { render } from "vitest-browser-react"
 import "../../src/index.css"
 import "../../src/i18n/i18n.ts"
-import { FloorId, InteriorIndex } from "../../src/data/schema.ts"
+import { FloorId, Interior, InteriorEntrance, InteriorFloor, InteriorIndex } from "../../src/data/schema.ts"
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" }
 import { FloorPreview } from "../../src/interiors/FloorPreview.tsx"
 import { InteriorDialog } from "../../src/interiors/InteriorDialog.tsx"
@@ -3733,7 +3757,7 @@ const rect = (minX: number, minY: number, maxX: number, maxY: number) => [
   { x: maxX, y: maxY },
   { x: minX, y: maxY },
 ]
-const floor = (id: string, name: string, centre: { x: number; y: number }, yaw: number, footprint: ReadonlyArray<unknown>, minZ: number, maxZ: number, size?: readonly [number, number]) => ({
+const floor = (id: string, name: string, centre: { x: number; y: number }, yaw: number, footprint: typeof InteriorFloor.Encoded["footprint"], minZ: number, maxZ: number, size?: readonly [number, number]): typeof InteriorFloor.Encoded => ({
   id,
   name,
   centre,
@@ -3744,14 +3768,14 @@ const floor = (id: string, name: string, centre: { x: number; y: number }, yaw: 
   maxZ,
   ...(size === undefined ? {} : { image: { path: `floors-0/${name}.webp`, width: size[0], height: size[1] } }),
 })
-const entrance = (tag: string, floorId: string, x: number, y: number, z: number, link: string, distance: number) => ({
+const entrance = (tag: string, floorId: string, x: number, y: number, z: number, link: "inside" | "nearest", distance: number): typeof InteriorEntrance.Encoded => ({
   featureId: `fixture-land/Entrance/${tag}`,
   floorId,
   position: { x, y, z },
   link,
   distance,
 })
-const interior = (id: string, floors: ReadonlyArray<unknown>, entrances: ReadonlyArray<unknown>) => ({
+const interior = (id: string, floors: ReadonlyArray<typeof InteriorFloor.Encoded>, entrances: ReadonlyArray<typeof InteriorEntrance.Encoded>): typeof Interior.Encoded => ({
   id,
   kind: "component",
   tags: [],
@@ -3762,7 +3786,7 @@ const interior = (id: string, floors: ReadonlyArray<unknown>, entrances: Readonl
   source: { bundle: "startup.bundle", depotPath: "levels/fixture_land/a.w2l", recordIndex: 1, contentHash: "0123456789abcdef" },
   evidence: { placement: "component-position", footprint: "stored", entrances: "position" },
 })
-const INDEX = Schema.decodeUnknownSync(InteriorIndex)({
+const INDEX = Schema.decodeSync(InteriorIndex)({
   region: "fixture-land",
   interiors: [
     interior(
@@ -4305,7 +4329,7 @@ Expected: all pass.
 
 - [ ] **Step 2: Build the app with real Velen data**
 
-`data:fixtures` and `extract` both write `public/`, and each deletes `public/data` first.
+`data:fixtures` and `extract` both write `public/`, and each replaces the earlier output once the game has been checked; `public/data` carries the marker `.atlas-export`, so neither refuses the other's output.
 
 Run:
 
@@ -4314,7 +4338,7 @@ pnpm run extract --game-root "F:/SteamLibrary/steamapps/common/The Witcher 3"
 pnpm run build
 ```
 
-Expected: both exit 0. The extract now also scans the layers and writes 413 floor pictures; allow it the time Task 4's real-game test took for one run.
+Expected: both exit 0. The extract now also scans the layers and writes 413 floor pictures; allow it the time Task 4's real-game test took for one run. It prints no `warning:` line after its success line; a warning names a family whose count differs from the measured counts in `EXPECTED`, such as `interior-textures`, which this plan's stage now reports, and is a finding to report.
 
 - [ ] **Step 3: Capture**
 

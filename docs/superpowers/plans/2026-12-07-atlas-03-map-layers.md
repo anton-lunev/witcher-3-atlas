@@ -22,7 +22,7 @@
 - A source tile keeps its own pixel size and its own grid cell. Tiles are never re-cut.
 - World coordinates are the map's coordinates. The OpenLayers projection has units of metres, X east, Y north; a world point (x, y) is the OpenLayers coordinate `[x, y]`.
 - Until roadmap Task 5 only the regions in `ExtractOptions.detailRegions` get tiles (`velen-novigrad` for the real game, `fixture-land` for the fixtures).
-- Unit and browser tests never read `public/`. A unit test that needs extractor output calls `buildFixtureGame` and `runExtract` into a temporary directory. A browser test builds its manifest values inline and stubs `fetch`.
+- Unit and browser tests never read `public/`. A unit test that needs extractor output builds the fixture game with `fixtureGame()` and calls `runExtract` into `emptyDir()`. Test files import `readJson`, `fixtureGame`, `emptyDir`, `tempDir`, `filesOf` and the other shared helpers from `tests/extraction/helpers.ts`, never define their own copy and never call `mkdtempSync`; the helpers remove their folders when the test file ends. A browser test builds its manifest values inline and stubs `fetch`.
 - Test files: `tests/tiles/*.test.ts` and `tests/map/*.test.ts` in the `unit` project; `tests/**/*.browser.test.tsx` in the `browser` project. Checks against the installed game run only when `ATLAS_GAME_ROOT` is set.
 - Every `getByText` in a browser test is given the element's whole text: in Browser Mode 5.1.2 a partial text does not match.
 
@@ -55,10 +55,12 @@ Layout: [data sources](../../data-sources.md), section Map calibration, subsecti
 
 **Files:**
 - Create: `tools/extract/map-settings.ts`, `tools/tiles/calibration.ts`
+- Modify: `tools/extract/regions.ts` (export `dlcChunks`)
 - Test: `tests/tiles/map-settings.test.ts`, `tests/tiles/calibration.test.ts`
 
 **Interfaces:**
-- Consumes: `Game` from `tools/extract/game.ts`; `parseResource` from `tools/extract/cr2w.ts`; `RegionSource` from `tools/extract/regions.ts`; `CorruptInput` from `tools/extract/errors.ts`; `LayerKind` from `src/data/schema.ts`.
+- Consumes: `Game` from `tools/extract/game.ts`; `parseResource` from `tools/extract/cr2w.ts`; `RegionSource`, `WORLD_DESCRIPTION_CLASS` and `dlcChunks` (exported by this task; it was private) from `tools/extract/regions.ts`; `StoredFields` and `storedFields` from `tools/extract/stored-fields.ts`; `CorruptInput` from `tools/extract/errors.ts`; `LayerKind` from `src/data/schema.ts`.
+- Produces, from `tools/extract/regions.ts`: `export function dlcChunks(game: Game, className: string): ReadonlyArray<{ readonly file: string; readonly fields: StoredFields }>`, unchanged except for the `export`.
 - Produces, from `tools/extract/map-settings.ts`:
 
   ```ts
@@ -73,14 +75,14 @@ Layout: [data sources](../../data-sources.md), section Map calibration, subsecti
     readonly visible: { readonly minX: number; readonly maxX: number; readonly minY: number; readonly maxY: number }
   }
   export function parseMapSettingsTable(text: string, file: string): ReadonlyMap<string, MapSettings>
-  export function settingsFromWorldDescription(properties: Readonly<Record<string, unknown>>): MapSettings | undefined
+  export function settingsFromWorldDescription(fields: StoredFields): MapSettings | undefined
   export function readMapSettings(game: Game, region: RegionSource): MapSettings | undefined
   ```
 
   - `visible` is in the game's map units: 2,048 units span `W`, the origin is world (0, 0), Y is north.
   - `parseMapSettingsTable` reads a `;`-separated table with one header row. Lines end with CRLF or LF and every line ends with a `;`. Columns are found by header name, never by position: `world size`, `tile number`, `minimap texture size`, `interior texture size`, `world map texture size`, `worldmap min lod`, `worldmap max lod`, `vminx`, `vmaxx`, `vminy`, `vmaxy`, and the key column `map area`. A missing column throws `CorruptInput` with offset 0 and the column name in `reason`; a cell that is not a finite number throws `CorruptInput` with the offset of its line and the column name in `reason`. Blank lines are skipped.
-  - `settingsFromWorldDescription` reads the properties `worldMiniMapSize`, `worldMiniMapTileCount`, `worldMiniMapExteriorTextureSize`, `worldMiniMapInteriorTextureSize`, `worldMiniMapTextureSize`, `worldMiniMapMinLod`, `worldMiniMapMaxLod`, `worldMiniMapVminX`, `worldMiniMapVmaxX`, `worldMiniMapVminY`, `worldMiniMapVmaxY`. A property that is absent or not a number is 0, because the container omits a property that has its default. It returns `undefined` when the size or the tile count is not positive.
-  - `readMapSettings` decodes `gameplay/globals/minimap_settings.csv` as UTF-8 and returns the row whose `map area` is one of `region.areaNames`, if its `worldSize` is positive. Otherwise it parses each resource of `game.list(".reddlc")` and returns the settings of the first `CR4WorldDescriptionDLC` chunk whose `worldName` equals `region.gameWorld`. Otherwise `undefined`. A game without the table is not an error.
+  - `settingsFromWorldDescription` reads the properties `worldMiniMapSize`, `worldMiniMapTileCount`, `worldMiniMapExteriorTextureSize`, `worldMiniMapInteriorTextureSize`, `worldMiniMapTextureSize`, `worldMiniMapMinLod`, `worldMiniMapMaxLod`, `worldMiniMapVminX`, `worldMiniMapVmaxX`, `worldMiniMapVminY`, `worldMiniMapVmaxY`, each with `fields.number(name) ?? 0`. A property that is absent is 0, because the container omits a property that has its default; a property stored with another type throws `CorruptInput`, as every `StoredFields` accessor does. It returns `undefined` when the size or the tile count is not positive.
+  - `readMapSettings` decodes `gameplay/globals/minimap_settings.csv` as UTF-8 and returns the row whose `map area` is one of `region.areaNames`, if its `worldSize` is positive. Otherwise it returns the settings of the first entry of `dlcChunks(game, WORLD_DESCRIPTION_CLASS)` whose `fields.string("worldName")` equals `region.gameWorld`. Otherwise `undefined`. A game without the table is not an error.
 
 - Produces, from `tools/tiles/calibration.ts`:
 
@@ -119,6 +121,8 @@ The table text is written by hand in the game's layout; no row is copied from th
 import { expect, test } from "vitest"
 import { CorruptInput } from "../../tools/extract/errors.ts"
 import { parseMapSettingsTable, settingsFromWorldDescription } from "../../tools/extract/map-settings.ts"
+import { storedFields } from "../../tools/extract/stored-fields.ts"
+import { corruptInput } from "../extraction/helpers.ts"
 
 const HEADER =
   "map name;world size;tile number;minimap texture size;interior texture size;world map texture size;worldmap min lod;worldmap max lod;minimap texture extension;interior texture extension;world map extension (UNUSED!);vminx;vmaxx;vminy;vmaxy;sminx;smaxx;sminy;smaxy;minzoom;maxzoom;zoom12;zoom23;zoom34;gradient scale;preview_available;map area;"
@@ -159,8 +163,8 @@ test("a missing column or a cell that is not a number names the file and the col
   expect(text).toThrow(/world size/)
 })
 
-test("a world description gives the same settings, with an absent number as 0", () => {
-  const properties = {
+test("a world description gives the same settings, with an absent number as 0 and a number of another type refused", () => {
+  const properties = storedFields("bob.reddlc", "chunk 1", {
     worldName: "bob",
     worldMiniMapSize: 8000,
     worldMiniMapTileCount: 32,
@@ -172,7 +176,7 @@ test("a world description gives the same settings, with an absent number as 0", 
     worldMiniMapVminX: -660,
     worldMiniMapVmaxX: 600,
     worldMiniMapVminY: -740,
-  }
+  })
   expect(settingsFromWorldDescription(properties)).toEqual({
     worldSize: 8000,
     tileCount: 32,
@@ -183,7 +187,9 @@ test("a world description gives the same settings, with an absent number as 0", 
     maxLod: 4,
     visible: { minX: -660, maxX: 600, minY: -740, maxY: 0 },
   })
-  expect(settingsFromWorldDescription({ worldName: "empty" })).toBeUndefined()
+  expect(settingsFromWorldDescription(storedFields("bob.reddlc", "chunk 2", { worldName: "empty" }))).toBeUndefined()
+  const wrong = corruptInput(() => settingsFromWorldDescription(storedFields("bob.reddlc", "chunk 3", { worldMiniMapSize: "8000" })))
+  expect(wrong).toMatchObject({ file: "bob.reddlc", reason: "chunk 3: worldMiniMapSize is not a number" })
 })
 ```
 
@@ -328,7 +334,7 @@ Expected: PASS. A region missing from the list is a finding for `discoverRegions
 - [ ] **Step 7: Commit**
 
 ```bash
-git add tools/extract/map-settings.ts tools/tiles/calibration.ts tests/tiles tests/extraction/real-game.test.ts
+git add tools/extract/map-settings.ts tools/extract/regions.ts tools/tiles/calibration.ts tests/tiles tests/extraction/real-game.test.ts
 git commit -m "feat: read map settings and compute both tile grids from the game's formula"
 ```
 
@@ -439,14 +445,14 @@ Mark the `input` literal with `// oxfmt-ignore` so the rows stay readable.
 The source is made in memory, so this test needs no fixture game.
 
 ```ts
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import sharp from "sharp"
-import { afterEach, expect, test } from "vitest"
+import { expect, test } from "vitest"
 import { CorruptInput } from "../../tools/extract/errors.ts"
 import { buildTileLayer, type TileSource } from "../../tools/tiles/build.ts"
 import type { LayerPlan } from "../../tools/tiles/calibration.ts"
+import { filesOf, tempDir } from "../extraction/helpers.ts"
 
 const SIZE = 64
 type Colour = readonly [number, number, number, number]
@@ -480,20 +486,6 @@ const source = (plan: LayerPlan = PLAN): TileSource => ({
   decode: (path) => ({ width: SIZE, height: SIZE, rgba: PIXELS[path] ?? image(CLEAR) }),
 })
 
-const dirs: Array<string> = []
-const tempDir = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), "atlas-tiles-"))
-  dirs.push(dir)
-  return dir
-}
-afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
-})
-const files = (dir: string): Array<string> =>
-  readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1).replaceAll("\\", "/"))
-    .sort()
 const pixelAt = async (file: string, x: number, y: number): Promise<Array<number>> => {
   const { data, info } = await sharp(readFileSync(file)).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   expect([info.width, info.height, info.channels]).toEqual([SIZE, SIZE, 4])
@@ -511,7 +503,7 @@ test("the transparent tile has no file and is listed as absent; the coarser leve
   const layer = built.layer!
   expect(layer.urlTemplate).toMatch(/^tiles\/outdoor-[0-9a-f]{16}\/\{z\}\/\{x\}\/\{y\}\.webp$/)
   const root = rootOf(dir, layer.urlTemplate)
-  expect(files(root)).toEqual(["0/0/0.webp", "1/0/0.webp", "1/0/1.webp", "1/1/1.webp"])
+  expect(filesOf(root)).toEqual(["0/0/0.webp", "1/0/0.webp", "1/0/1.webp", "1/1/1.webp"])
   expect(readdirSync(join(dir, "tiles"))).toHaveLength(1)
   expect(layer).toMatchObject({ _tag: "Available", kind: "outdoor", tileSize: SIZE, origin: { x: -256, y: 256 }, resolutions: [8, 4] })
   expect(layer.levels).toEqual([
@@ -519,7 +511,7 @@ test("the transparent tile has no file and is listed as absent; the coarser leve
     { z: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [{ x: 1, y: 0 }] },
   ])
   expect(built).toMatchObject({ sourceTiles: 3, transparentTiles: 1, overviewTiles: 1, setting: "webp q90" })
-  expect(built.bytes).toBe(files(root).reduce((sum, file) => sum + readFileSync(join(root, file)).length, 0))
+  expect(built.bytes).toBe(filesOf(root).reduce((sum, file) => sum + readFileSync(join(root, file)).length, 0))
 
   // the half tile: opaque magenta on the west, alpha 0 on the east
   near(await pixelAt(join(root, "1/1/1.webp"), 16, 32), MAGENTA)
@@ -538,8 +530,8 @@ test("two runs write the same bytes under the same directory name", async () => 
   const a = await buildTileLayer(source(), first)
   const b = await buildTileLayer(source(), second)
   expect(a.layer?.urlTemplate).toBe(b.layer?.urlTemplate)
-  expect(files(first)).toEqual(files(second))
-  for (const file of files(first)) expect(readFileSync(join(first, file)).equals(readFileSync(join(second, file)))).toBe(true)
+  expect(filesOf(first)).toEqual(filesOf(second))
+  for (const file of filesOf(first)) expect(readFileSync(join(first, file)).equals(readFileSync(join(second, file)))).toBe(true)
 })
 
 test("a level the plan supplies is written from its own tile, not by halving", async () => {
@@ -575,7 +567,7 @@ test("a layer whose tiles are all transparent is not available and leaves nothin
   const built = await buildTileLayer(source(empty), dir)
   expect(built.layer).toBeUndefined()
   expect(built).toMatchObject({ sourceTiles: 0, transparentTiles: 1, overviewTiles: 0, bytes: 0 })
-  expect(files(dir)).toEqual([])
+  expect(filesOf(dir)).toEqual([])
 })
 ```
 
@@ -608,7 +600,7 @@ git commit -m "feat: write WebP tile sets with levels built by exact halving"
 - Test: `tests/tiles/stage.test.ts`
 
 **Interfaces:**
-- Consumes: Tasks 1 and 2; from Plan 02 `ExtractContext`, `ExtractOptions`, `runExtract` (`tools/extract/run.ts`), `RegionSource`, `CoverageCollector`, `FixturePart`, `buildFixtureGame`, `TextureFixture`; from the schema `Feature`, `ControlPoint`, `TileLayer`, `RegionManifest`.
+- Consumes: Tasks 1 and 2; from Plan 02 `ExtractContext`, `ExtractOptions`, `runExtract` (`tools/extract/run.ts`), `buildFeatures` (`tools/extract/features.ts`), `RegionSource`, `CoverageCollector`, `FixturePart`, `FIXTURE_PARTS`, `TextureFixture`; `fixtureGame`, `emptyDir`, `readJson` from `tests/extraction/helpers.ts`; from the schema `Feature`, `ControlPoint`, `TileLayer`, `RegionManifest`.
 - Produces, from `tools/tiles/control-points.ts`:
 
   ```ts
@@ -648,7 +640,11 @@ git commit -m "feat: write WebP tile sets with levels built by exact halving"
   - Coverage, one `source` row per region and kind with the families `regional-tiles` and `outdoor-tiles` (Plan 02's `buildCoverage` adds each family's total row and, for the known game build, its expected count): `found` is the number of the kind's tile files; `emitted` is `sourceTiles`; `skipped` has the non-zero counts among `outside-grid`, `outside-lod-range`, `transparent`, and `not-extracted` (the planned tiles of a region that is not `detail`). A detail region with an outdoor layer adds a row `outdoor-overview-tiles` with `found` and `emitted` both `overviewTiles`. Each built layer adds `context.coverage.encoding({ region, layer, setting, bytes })`.
   - Control points are computed from the plans of the layers that were built, so a region that is not `detail` has none. The `report` callback the stage passes to `controlPointsFor` adds `context.coverage.unresolved({ kind: "control-point", reference: "<gameWorld>/<tag>", reason: "no RoadSign feature with this tag" })`; add a stage test that removes the fixture's `fixture_crossing` feature from the input and expects exactly that row.
 
-- Modifies `tools/extract/run.ts`: after `buildFeatures` and before the region's manifest is written, `const tiles = await buildRegionTiles(context, region, regionDir, features.features, options.detailRegions.includes(region.id))`, and the manifest takes `bounds`, `layers` and `controlPoints` from it. This replaces the two `Unavailable` layers, the empty `controlPoints` and the pins' bounds that Plan 02 wrote.
+- Modifies `tools/extract/run.ts`, in the region loop of `extractOpened(game, textures, out, detailRegions)`:
+  - Remove the private `Stage<T>` alias and the `featuresStage` constant, and call the features stage directly. It is synchronous, so it is not awaited: `const { file, features } = buildFeatures(context, region, regionDir)`. Here `features` is the array.
+  - After it, and before the region's manifest is written: `const tiles = await buildRegionTiles(context, region, regionDir, features, detailRegions.includes(region.id))`. The manifest takes `bounds`, `layers` and `controlPoints` from it.
+  - This replaces the `decodeBounds(...)` box of the pins, the two `Unavailable` layers and the empty `controlPoints` that Plan 02 wrote. Remove `decodeBounds` and the `RegionFeatures` import, which nothing uses any more.
+  - Later plans call their stages the same way, directly and with `extractOpened`'s locals; only a stage that returns a promise is awaited.
 - Produces, from `tools/fixtures/tiles.ts`: `export const tilesPart: FixturePart`, added to `FIXTURE_PARTS` in `tools/fixtures/build.ts`.
 
 The fixture part:
@@ -673,31 +669,25 @@ The fixture part:
 - [ ] **Step 1: Write the failing test `tests/tiles/stage.test.ts`**
 
 ```ts
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { Schema } from "effect"
-import { afterAll, beforeAll, expect, test } from "vitest"
+import { beforeAll, expect, test } from "vitest"
 import { AtlasEntry, CoverageReport, RegionManifest } from "../../src/data/schema.ts"
 import { runExtract } from "../../tools/extract/run.ts"
-import { buildFixtureGame } from "../../tools/fixtures/build.ts"
+import { emptyDir, fixtureGame, readJson } from "../extraction/helpers.ts"
 
-const root = mkdtempSync(join(tmpdir(), "atlas-stage-"))
-const out = join(root, "out")
-const json = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"))
+const gameRoot = fixtureGame()
+const out = emptyDir()
 let entry: AtlasEntry
 let manifestFile = ""
 let manifest: RegionManifest
 
 beforeAll(async () => {
-  buildFixtureGame(join(root, "game"))
-  entry = await runExtract({ gameRoot: join(root, "game"), out, detailRegions: ["fixture-land"] })
+  entry = await runExtract({ gameRoot, out, detailRegions: ["fixture-land"] })
   manifestFile = join(out, entry.regions.find((region) => region.id === "fixture-land")!.manifest)
-  manifest = Schema.decodeUnknownSync(RegionManifest)(json(manifestFile))
+  manifest = Schema.decodeUnknownSync(RegionManifest)(readJson(manifestFile))
 }, 60_000)
-afterAll(() => {
-  rmSync(root, { recursive: true, force: true })
-})
 
 test("the fixture region has both layers on one grid", () => {
   expect(manifest.bounds).toEqual({ minX: -256, minY: -256, maxX: 256, maxY: 256 })
@@ -744,7 +734,7 @@ test("the signpost is a control point at the same world position on both layers"
 })
 
 test("the coverage report counts the tiles and records the encoding", () => {
-  const report = Schema.decodeUnknownSync(CoverageReport)(json(join(out, entry.coverage)))
+  const report = Schema.decodeUnknownSync(CoverageReport)(readJson(join(out, entry.coverage)))
   const row = (family: string) => report.sources.find((source) => source.family === family && source.region === "fixture-land")
   expect(row("regional-tiles")).toMatchObject({ found: 4, emitted: 4, skipped: [] })
   expect(row("outdoor-tiles")).toMatchObject({ found: 4, emitted: 3, skipped: [{ reason: "transparent", count: 1 }] })
@@ -758,10 +748,10 @@ test("the coverage report counts the tiles and records the encoding", () => {
 })
 
 test("a region outside the detail list gets its bounds but no tiles", async () => {
-  const bare = join(root, "bare")
-  const bareEntry = await runExtract({ gameRoot: join(root, "game"), out: bare, detailRegions: [] })
+  const bare = emptyDir()
+  const bareEntry = await runExtract({ gameRoot, out: bare, detailRegions: [] })
   const file = join(bare, bareEntry.regions.find((region) => region.id === "fixture-land")!.manifest)
-  const bareManifest = Schema.decodeUnknownSync(RegionManifest)(json(file))
+  const bareManifest = Schema.decodeUnknownSync(RegionManifest)(readJson(file))
   expect(bareManifest.bounds).toEqual({ minX: -256, minY: -256, maxX: 256, maxY: 256 })
   expect(bareManifest.layers).toEqual([
     { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
@@ -769,7 +759,7 @@ test("a region outside the detail list gets its bounds but no tiles", async () =
   ])
   expect(bareManifest.controlPoints).toEqual([])
   expect(existsSync(join(dirname(file), "tiles"))).toBe(false)
-  const report = Schema.decodeUnknownSync(CoverageReport)(json(join(bare, bareEntry.coverage)))
+  const report = Schema.decodeUnknownSync(CoverageReport)(readJson(join(bare, bareEntry.coverage)))
   expect(report.sources.find((source) => source.family === "outdoor-tiles" && source.region === "fixture-land")).toMatchObject({
     found: 4,
     emitted: 0,
@@ -779,8 +769,8 @@ test("a region outside the detail list gets its bounds but no tiles", async () =
 })
 
 test("two runs give the same manifest name", async () => {
-  const again = join(root, "again")
-  const second = await runExtract({ gameRoot: join(root, "game"), out: again, detailRegions: ["fixture-land"] })
+  const again = emptyDir()
+  const second = await runExtract({ gameRoot, out: again, detailRegions: ["fixture-land"] })
   expect(second.regions).toEqual(entry.regions)
 })
 ```
@@ -797,19 +787,20 @@ Expected: FAIL: `bounds` is still the pins' box (`{ minX: -20, minY: -70, maxX: 
 - [ ] **Step 5: Run the checks**
 
 Run: `pnpm test --project unit && pnpm run typecheck && pnpm run lint && pnpm run format:check`
-Expected: the 6 new tests pass. Four tests of Plan 02 compare whole values and now fail; change exactly these and nothing else in them:
+Expected: the 6 new tests pass. Five tests of Plan 02 compare whole values and now fail; change exactly these and nothing else in them:
 
 | File, test | Change |
 |---|---|
-| `tests/extraction/run.test.ts`, "the output is atlas.json and hashed files under data" | Compare the file list without the paths that contain `/tiles/`, and apply the hash-in-name check only to the files outside `/tiles/` (a tile is named `<y>.webp` inside a hashed directory) |
+| `tests/extraction/run.test.ts`, "the output is atlas.json, the marker and hashed files under data" | Compare the file list without the paths that contain `/tiles/`; the list keeps `data/.atlas-export`. Apply the hash-in-name check only to the files outside `/tiles/` (a tile is named `<y>.webp` inside a hashed directory) and, as now, not to the marker, which the test leaves out by `EXPORT_MARKER` |
 | `tests/extraction/run.test.ts`, "the region manifest has the pins' bounds and both layers unavailable" | Rename it "the region manifest has the map's bounds and both layers"; `bounds` is `{ minX: -256, minY: -256, maxX: 256, maxY: 256 }`; `layers` is `[expect.objectContaining({ _tag: "Available", kind: "regional" }), expect.objectContaining({ _tag: "Available", kind: "outdoor" })]`; `controlPoints` is `expect.any(Array)` |
 | `tests/extraction/run.test.ts`, "the coverage report counts every family" | Compare only the rows whose family is `areas`, `pin-types`, `pins` or `strings`, and drop the line about `encodings` |
+| `tests/extraction/run.test.ts`, "a region without features has bounds of four zeros" | Rename it "a region without features or map settings has bounds of a metre around the origin"; `bounds` is `{ minX: -1, minY: -1, maxX: 1, maxY: 1 }`, the stage's box for a region without settings |
 | `tests/extraction/fixture-game.test.ts`, "the fixture game root opens like an installed game" | Replace `expect(cache.entries).toEqual([])` with a check that the entries whose path contains `/maps/` or `/minimaps/` number 8 |
 
 Plan 02's "a second run is byte-identical" stays as it is and now also covers the tiles.
 
 Run: `pnpm run data:fixtures && ls public/data/regions/fixture-land/tiles`
-Expected: two directories, `regional-<hash>` and `outdoor-<hash>`.
+Expected: two directories, `regional-<hash>` and `outdoor-<hash>`. The last line `data:fixtures` prints on stdout is its success line, and a `note:` line on stderr follows it: the fixture build `0.0.0.1` has no measured counts, so its coverage is not compared.
 
 - [ ] **Step 6: Commit**
 
@@ -834,7 +825,7 @@ This task changes code only if the game disagrees with the plan. Its product is 
 
 - [ ] **Step 1: Write `tests/tiles/real-game.test.ts`**
 
-The whole file is inside `describe.skipIf(process.env["ATLAS_GAME_ROOT"] === undefined)`. `beforeAll`, with a timeout of 15 minutes, runs `runExtract({ gameRoot, out: <temporary directory>, detailRegions: ["velen-novigrad"] })` once and decodes the `velen-novigrad` manifest and the coverage report; `afterAll` removes the directory. Helpers: `layer(kind)` returns the `Available` layer of that kind and fails the test otherwise; `tileFile(layer, z, x, y)` resolves the URL template next to the manifest; `decodeWebp(file)` uses the sharp form from Task 2.
+The whole file is inside `describe.skipIf(process.env["ATLAS_GAME_ROOT"] === undefined)`. `beforeAll`, with a timeout of 15 minutes, runs `runExtract({ gameRoot, out: emptyDir(), detailRegions: ["velen-novigrad"] })` once and decodes the `velen-novigrad` manifest and the coverage report. `emptyDir` and `readJson` come from `tests/extraction/helpers.ts`, whose own `afterAll` removes the directory. Helpers: `layer(kind)` returns the `Available` layer of that kind and fails the test otherwise; `tileFile(layer, z, x, y)` resolves the URL template next to the manifest; `decodeWebp(file)` uses the sharp form from Task 2.
 
 ```ts
 const VELEN_BOUNDS = { minX: -2105.712890625, minY: -2147.8271484375, maxX: 3832.3974609375, maxY: 3305.96923828125 }
@@ -967,11 +958,11 @@ Prototype: these exact Effect forms ran in Browser Mode and type-checked under t
 - Produces, from `src/data/atlas-data.ts`:
 
   ```ts
-  export class ManifestRequestError extends Schema.TaggedError<ManifestRequestError>()("ManifestRequestError", {
+  export class ManifestRequestError extends Schema.TaggedError<ManifestRequestError, { readonly brand: unique symbol }>()("ManifestRequestError", {
     url: Schema.String,
-    status: Schema.Number,
+    status: Schema.Finite,
   }) {}
-  export class ManifestDecodeError extends Schema.TaggedError<ManifestDecodeError>()("ManifestDecodeError", {
+  export class ManifestDecodeError extends Schema.TaggedError<ManifestDecodeError, { readonly brand: unique symbol }>()("ManifestDecodeError", {
     url: Schema.String,
     issue: Schema.String,
   }) {}
@@ -1058,8 +1049,8 @@ import { render } from "vitest-browser-react"
 import { failureOf, featuresAtom, regionAtom, stringsAtom } from "../../src/data/atlas-data.ts"
 import { LocaleTag, RegionId } from "../../src/data/schema.ts"
 
-const region = (id: string): RegionId => Schema.decodeUnknownSync(RegionId)(id)
-const locale = (tag: string): LocaleTag => Schema.decodeUnknownSync(LocaleTag)(tag)
+const region = (id: string): RegionId => Schema.decodeSync(RegionId)(id)
+const locale = (tag: string): LocaleTag => Schema.decodeSync(LocaleTag)(tag)
 
 const ENTRY = {
   schemaVersion: 1,
@@ -1306,7 +1297,7 @@ const manifestOf = (layers: ReadonlyArray<unknown>, bounds = { minX: -2105.71289
 const MANIFEST = manifestOf([PAINTED, MINIMAP])
 const painted = availableLayers(MANIFEST)[0]!
 const minimap = availableLayers(MANIFEST)[1]!
-const world = (x: number, y: number): WorldPoint => Schema.decodeUnknownSync(WorldPoint)({ x, y })
+const world = (x: number, y: number): WorldPoint => Schema.decodeSync(WorldPoint)({ x, y })
 const DOWNWARREN = world(1446.2646484375, -328.7046813964844)
 const BASE = "/data/regions/velen-novigrad/"
 
@@ -1431,8 +1422,8 @@ import { expect, test } from "vitest"
 import { regionName, textOf } from "../../src/data/names.ts"
 import { AtlasEntry, StringsFile } from "../../src/data/schema.ts"
 
-const strings = Schema.decodeUnknownSync(StringsFile)({ locale: "en", strings: { "1053361": "Novigrad", "1079778": "Velen - No Man's Land" } })
-const entry = Schema.decodeUnknownSync(AtlasEntry)({
+const strings = Schema.decodeSync(StringsFile)({ locale: "en", strings: { "1053361": "Novigrad", "1079778": "Velen - No Man's Land" } })
+const entry = Schema.decodeSync(AtlasEntry)({
   schemaVersion: 1,
   gameBuild: "0.0.0.1",
   regions: [
@@ -1505,7 +1496,7 @@ git commit -m "feat: add layer geometry, the camera and the URL search fields"
   }
   ```
 
-  Both use `const regionApi = getRouteApi("/$region")` from `@tanstack/react-router`, not the route object, so this file does not import the router and no import cycle forms. `useRegionParam` returns `regionApi.useParams().region` as a `RegionId`, made with `Schema.decodeUnknownSync`. `setSearch` calls the function from `regionApi.useNavigate()` with `search: (prev) => ({ ...prev, ...patch })` and `replace: options?.replace ?? false`; a key set to `undefined` leaves the URL. No component imports `regionRoute`.
+  Both use `const regionApi = getRouteApi("/$region")` from `@tanstack/react-router`, not the route object, so this file does not import the router and no import cycle forms. `useRegionParam` returns `regionApi.useParams().region` as a `RegionId`, made with `Schema.decodeSync`, because the router types the param as a `string`. `setSearch` calls the function from `regionApi.useNavigate()` with `search: (prev) => ({ ...prev, ...patch })` and `replace: options?.replace ?? false`; a key set to `undefined` leaves the URL. No component imports `regionRoute`.
 
 - Produces, from `src/map/layers.ts`:
 
@@ -1948,7 +1939,7 @@ A Node script using `import { chromium } from "@playwright/test"`: `chromium.lau
 
 - [ ] **Step 4: Compare the layers on Velen**
 
-`data:fixtures` and `extract` both write `public/`, and each deletes `public/data` first. Run the real extract now, and run `pnpm run data:fixtures` again before the next `test:e2e`.
+`data:fixtures` and `extract` both write `public/`, and each replaces the earlier output once the game has been checked; `public/data` carries the marker `.atlas-export`, so neither refuses the other's output. Run the real extract now, and run `pnpm run data:fixtures` again before the next `test:e2e`.
 
 Run:
 
@@ -1963,7 +1954,7 @@ Then start `pnpm run preview` as a background process, and run:
 node tools/review/layer-shots.ts --base-url http://localhost:4173 --out reference/review/layers
 ```
 
-Expected: six images in `reference/review/layers/`. Stop the preview server afterwards.
+Expected: six images in `reference/review/layers/`. Stop the preview server afterwards. The extract prints no `warning:` line after its success line: a warning names a family whose count differs from the measured counts in `EXPECTED`, which already holds `regional-tiles` and `outdoor-tiles` and is now compared with them; it is a finding to report, as in Task 4.
 
 View each pair. The pass criterion: in both images of a pair the crosshair is on the same feature, the one the Map calibration section names for that point (Downwarren: the village path T-junction; the garrison: the road junction beside the large red-roofed building; Reef Fort: the mainland end of the causeway). The section measured the painted artwork about 0.5 m south of the minimap artwork across Velen, which is one pixel at this zoom; a larger disagreement is a finding to report, with the two images.
 
