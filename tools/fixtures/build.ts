@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { Array as Arr, Order } from "effect";
 import { gamePaths } from "../extract/game.ts";
 import { ENGLISH_LANGUAGE_KEY, PLAIN_LANGUAGE_KEY, keyHash } from "../extract/locales.ts";
+import { byPath } from "../hash.ts";
 import { pinsPart } from "./pins.ts";
 import { writeBundle } from "./write-bundle.ts";
 import { writeExecutable } from "./write-executable.ts";
@@ -34,7 +35,6 @@ export const FIXTURE_PARTS: ReadonlyArray<FixturePart> = [pinsPart];
 const MARKER = ".atlas-fixture";
 const BUILD = "0.0.0.1(fixture)";
 
-const byPath = Order.mapInput(Order.String, (item: { readonly path: string }) => item.path);
 const byId = Order.mapInput(Order.Number, (item: { readonly id: number }) => item.id);
 const byHash = Order.mapInput(Order.Number, (item: { readonly hash: number }) => item.hash);
 

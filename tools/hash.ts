@@ -3,8 +3,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Order } from "effect";
 
-/** Code-unit order, so the result is the same in every locale. */
-const byPath = Order.mapInput(Order.String, (member: { readonly path: string }) => member.path);
+/** By `path`, in code-unit order, so the result is the same in every locale. */
+export const byPath = Order.mapInput(
+  Order.String,
+  (member: { readonly path: string }) => member.path,
+);
 
 /** The first 16 hex digits of the SHA-256 of `bytes`. */
 export function contentHash(bytes: Uint8Array): string {

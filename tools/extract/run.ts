@@ -1,6 +1,6 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { Schema } from "effect";
+import { Record, Schema } from "effect";
 import {
   AtlasEntry,
   CoverageReport,
@@ -209,10 +209,7 @@ async function extractOpened(
   }
   coverage.source({ family: "pin-types", found: pinTypes.size, emitted: pinTypes.size });
 
-  const strings: Record<StringId, string> = {};
-  for (const [id, text] of marked) {
-    strings[id] = text;
-  }
+  const strings = Record.fromEntries(marked);
   const locale = Schema.decodeSync(LocaleTag)(ENGLISH);
   const stringsFile = writeHashed(
     join(dataDir, "strings"),
