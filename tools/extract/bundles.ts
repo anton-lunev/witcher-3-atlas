@@ -22,11 +22,14 @@ export interface Bundle {
   close(): void;
 }
 
-const HEADER = 32;
-const RECORD = 304;
-const PATH_FIELD = 256;
-const MAGIC = new TextEncoder().encode("POTATO70");
-const LAYOUT = 5;
+/** The layout values of `docs/data-sources.md`, section Bundles; the fixture writer uses them too. */
+export const BUNDLE_MAGIC = "POTATO70";
+export const BUNDLE_LAYOUT = 5;
+export const BUNDLE_HEADER = 32;
+export const BUNDLE_RECORD = 304;
+export const BUNDLE_PATH_FIELD = 256;
+
+const MAGIC = Buffer.from(BUNDLE_MAGIC, "latin1");
 
 /**
  * Reads the header and the index of the bundle at `file` and keeps the file
@@ -37,17 +40,16 @@ export function openBundle(file: string): Bundle {
   const fd = openSync(file, "r");
   try {
     const entries = readIndex(fd, file);
-    const byPath = new Map<string, BundleEntry>();
-    // The inspected build has no path twice in one bundle; keep the first, as across bundles.
-    for (const entry of entries) {
-      if (!byPath.has(entry.path)) {
-        byPath.set(entry.path, entry);
-      }
-    }
+    // Built on the first `find`: a game holds its own map across all bundles.
+    let byPath: Map<string, BundleEntry> | undefined;
     return {
       file,
       entries,
-      find: (depotPath) => byPath.get(depotPath),
+      find: (depotPath) => {
+        // The inspected build has no path twice in one bundle; reversed, the first one wins, as across bundles.
+        byPath ??= new Map(entries.toReversed().map((entry) => [entry.path, entry]));
+        return byPath.get(depotPath);
+      },
       read: (entry) => readEntry(fd, file, entry),
       close: () => closeSync(fd),
     };
@@ -59,21 +61,21 @@ export function openBundle(file: string): Bundle {
 
 function readIndex(fd: number, file: string): ReadonlyArray<BundleEntry> {
   const fileSize = fstatSync(fd).size;
-  if (fileSize < HEADER) {
+  if (fileSize < BUNDLE_HEADER) {
     throw new CorruptInput({
       file,
       offset: 0,
-      reason: `${fileSize} bytes is shorter than the ${HEADER}-byte header`,
+      reason: `${fileSize} bytes is shorter than the ${BUNDLE_HEADER}-byte header`,
     });
   }
-  const header = new ByteReader(readAt(fd, file, 0, HEADER), file);
-  if (!header.bytes(MAGIC.length).every((byte, index) => byte === MAGIC[index])) {
-    header.fail("not a bundle: the magic is not POTATO70", 0);
+  const header = new ByteReader(readAt(fd, file, 0, BUNDLE_HEADER), file);
+  if (Buffer.compare(header.bytes(MAGIC.length), MAGIC) !== 0) {
+    header.fail(`not a bundle: the magic is not ${BUNDLE_MAGIC}`, 0);
   }
   header.seek(0x14);
   const layout = header.u16();
-  if (layout !== LAYOUT) {
-    throw new UnsupportedVersion({ file, found: String(layout), supported: String(LAYOUT) });
+  if (layout !== BUNDLE_LAYOUT) {
+    throw new UnsupportedVersion({ file, found: String(layout), supported: String(BUNDLE_LAYOUT) });
   }
   header.seek(0x08);
   const recordedSize = header.u64();
@@ -81,19 +83,19 @@ function readIndex(fd: number, file: string): ReadonlyArray<BundleEntry> {
     header.fail(`the header records ${recordedSize} bytes but the file has ${fileSize}`, 0x08);
   }
   const indexSize = header.u32();
-  if (indexSize % RECORD !== 0 || HEADER + indexSize > fileSize) {
+  if (indexSize % BUNDLE_RECORD !== 0 || BUNDLE_HEADER + indexSize > fileSize) {
     header.fail(
-      `index of ${indexSize} bytes is not whole ${RECORD}-byte records within ${fileSize} bytes`,
+      `index of ${indexSize} bytes is not whole ${BUNDLE_RECORD}-byte records within ${fileSize} bytes`,
       0x10,
     );
   }
 
   // Header and index in one buffer, so the reader's offsets are file offsets.
-  const index = new ByteReader(readAt(fd, file, 0, HEADER + indexSize), file);
+  const index = new ByteReader(readAt(fd, file, 0, BUNDLE_HEADER + indexSize), file);
   const entries: Array<BundleEntry> = [];
-  for (let record = HEADER; record < HEADER + indexSize; record += RECORD) {
+  for (let record = BUNDLE_HEADER; record < BUNDLE_HEADER + indexSize; record += BUNDLE_RECORD) {
     index.seek(record);
-    const path = index.fixedString(PATH_FIELD).replaceAll("\\", "/");
+    const path = index.fixedString(BUNDLE_PATH_FIELD).replaceAll("\\", "/");
     index.seek(record + 0x110);
     const offset = index.u64();
     const size = index.u32();

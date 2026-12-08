@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { Order } from "effect";
 import { type Bundle, type BundleEntry, openBundle } from "./bundles.ts";
 import { MissingResource } from "./errors.ts";
 
@@ -33,13 +34,18 @@ export function openGame(root: string): Game {
   if (statSync(folder, { throwIfNoEntry: false })?.isDirectory() !== true) {
     throw new MissingResource({ depotPath: folder });
   }
-  // `toSorted` without a comparator orders by UTF-16 code unit, independent of locale.
   const names = readdirSync(folder)
     .filter((name) => name.endsWith(".bundle"))
-    .toSorted();
+    .toSorted(Order.String);
+  const build = readGameBuild(root);
 
   const opened: Array<Bundle> = [];
   const resources = new Map<string, { readonly resource: GameResource; readonly bundle: Bundle }>();
+  const closeAll = (): void => {
+    for (const bundle of opened) {
+      bundle.close();
+    }
+  };
   try {
     for (const name of names) {
       const bundle = openBundle(join(folder, name));
@@ -51,15 +57,13 @@ export function openGame(root: string): Game {
       }
     }
   } catch (error) {
-    for (const bundle of opened) {
-      bundle.close();
-    }
+    closeAll();
     throw error;
   }
 
   return {
     root,
-    build: readGameBuild(root),
+    build,
     bundles: names,
     textureCache: join(content, "texture.cache"),
     stringTable: (code) => join(content, `${code}.w3strings`),
@@ -75,14 +79,12 @@ export function openGame(root: string): Game {
       [...resources.values()]
         .map(({ resource }) => resource)
         .filter((resource) => resource.entry.path.endsWith(suffix))
-        .toSorted((a, b) => (a.entry.path < b.entry.path ? -1 : 1)),
-    close: () => {
-      for (const bundle of opened) {
-        bundle.close();
-      }
-    },
+        .toSorted(byPath),
+    close: closeAll,
   };
 }
+
+const byPath = Order.mapInput(Order.String, (resource: GameResource) => resource.entry.path);
 
 const FILE_VERSION = Buffer.from("FileVersion\0", "utf16le");
 

@@ -1,4 +1,11 @@
 import { crc32, deflateSync } from "node:zlib";
+import {
+  BUNDLE_HEADER,
+  BUNDLE_LAYOUT,
+  BUNDLE_MAGIC,
+  BUNDLE_PATH_FIELD,
+  BUNDLE_RECORD,
+} from "../extract/bundles.ts";
 
 /** One file to store in a fixture bundle, under a forward-slash depot path. */
 export interface BundleFixtureEntry {
@@ -7,9 +14,6 @@ export interface BundleFixtureEntry {
   readonly compression: 0 | 1;
 }
 
-const HEADER = 32;
-const RECORD = 304;
-const PATH_FIELD = 256;
 const DATA_ALIGNMENT = 16;
 
 /**
@@ -20,8 +24,8 @@ const DATA_ALIGNMENT = 16;
  */
 export function writeBundle(entries: ReadonlyArray<BundleFixtureEntry>): Uint8Array {
   const encoder = new TextEncoder();
-  const indexSize = entries.length * RECORD;
-  let end = HEADER + indexSize;
+  const indexSize = entries.length * BUNDLE_RECORD;
+  let end = BUNDLE_HEADER + indexSize;
   const layout = entries.map((entry) => {
     const stored = entry.compression === 1 ? deflateSync(entry.bytes) : entry.bytes;
     const offset = Math.ceil(end / DATA_ALIGNMENT) * DATA_ALIGNMENT;
@@ -31,18 +35,20 @@ export function writeBundle(entries: ReadonlyArray<BundleFixtureEntry>): Uint8Ar
 
   const bytes = new Uint8Array(end);
   const view = new DataView(bytes.buffer);
-  bytes.set(encoder.encode("POTATO70"), 0x00);
+  bytes.set(encoder.encode(BUNDLE_MAGIC), 0x00);
   view.setBigUint64(0x08, BigInt(end), true);
   view.setUint32(0x10, indexSize, true);
-  view.setUint16(0x14, 5, true);
-  view.setBigUint64(0x16, BigInt(HEADER + indexSize), true);
+  view.setUint16(0x14, BUNDLE_LAYOUT, true);
+  view.setBigUint64(0x16, BigInt(BUNDLE_HEADER + indexSize), true);
 
   for (const [index, { entry, stored, offset }] of layout.entries()) {
-    const record = HEADER + index * RECORD;
+    const record = BUNDLE_HEADER + index * BUNDLE_RECORD;
     const path = encoder.encode(entry.path.replaceAll("/", "\\"));
     // The field must keep a terminating NUL for the reader to find the end.
-    if (path.length >= PATH_FIELD) {
-      throw new RangeError(`depot path is ${path.length} bytes, the limit is ${PATH_FIELD - 1}`);
+    if (path.length >= BUNDLE_PATH_FIELD) {
+      throw new RangeError(
+        `depot path is ${path.length} bytes, the limit is ${BUNDLE_PATH_FIELD - 1}`,
+      );
     }
     bytes.set(path, record);
     view.setBigUint64(record + 0x110, BigInt(offset), true);
