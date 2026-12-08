@@ -10,6 +10,7 @@ export const i18nReady: Promise<unknown> = i18next
     lng: defaultLocale,
     fallbackLng: defaultLocale,
     ns: [defaultNS],
+    defaultNS,
     interpolation: { escapeValue: false },
   });
 

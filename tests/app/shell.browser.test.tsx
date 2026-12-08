@@ -22,6 +22,7 @@ async function renderAt(path: string) {
 test("the home route shows the translated title and the fan-work notice", async () => {
   await renderAt("/");
   await expect.element(page.getByRole("heading", { level: 1, name: en.app.title })).toBeVisible();
+  await expect.element(page.getByText(en.home.intro)).toBeVisible();
   await expect.element(page.getByRole("contentinfo")).toHaveTextContent(en.about.notice);
 });
 
@@ -35,7 +36,9 @@ test("the about link navigates and shows the credits", async () => {
 
 test("opening /about directly renders the about page", async () => {
   await renderAt("/about");
-  await expect.element(page.getByRole("heading", { name: en.about.heading })).toBeVisible();
+  await expect
+    .element(page.getByRole("heading", { level: 2, name: en.about.heading }))
+    .toBeVisible();
 });
 
 test("an unknown path shows the not-found text and a way home", async () => {
