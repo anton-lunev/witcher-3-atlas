@@ -2733,6 +2733,9 @@ Output layout and the fixture set: [roadmap](2026-12-07-atlas.md), sections Data
   ```ts
   export type ExtractFailure = UnsupportedVersion | CorruptInput | MissingResource | UnsafeOutput | GameNotFound | ForeignOutput | UnknownRegion
   export function describeFailure(error: ExtractFailure): string
+  export type SystemError = Error & { readonly code: string }
+  export function isSystemError(error: unknown): error is SystemError
+  export function coverageNotice(report: CoverageReport, file: string): string | undefined
   export const extract
   ```
 
@@ -2760,7 +2763,8 @@ Every file is `stableJson` of `Schema.encodeSync` of its schema, and every hashe
 What the command does:
 
 - It calls `runExtract` inside `Effect.tryPromise`. On success it prints `atlas.json written to <out> (build <gameBuild>, regions: <n>)`, with `<out>` as it was given.
-- When the promise rejects with one of the seven typed errors, it prints `extract failed: <describeFailure(error)>` to standard error and sets `process.exitCode = 1`. Anything else is a defect: it is passed to `Effect.die`, which prints the stack and also exits with 1.
+- After the success line it decodes the coverage file the entry names and prints `coverageNotice(report, file)` to standard error when that returns a line: `warning: …` naming the build, each family whose `found` differs from its `expected`, and the file; otherwise `note: …` naming the build and the file when no row carries `expected`. The exit code stays 0.
+- When the promise rejects with one of the seven typed errors, it prints `extract failed: <describeFailure(error)>` to standard error and sets `process.exitCode = 1`. A failed system call, an `Error` with a string `code` such as `EACCES` (`isSystemError`), prints `extract failed: <message>` the same way. Anything else is a defect: it is passed to `Effect.die`, which prints the stack and also exits with 1.
 - `describeFailure` returns:
 
   | Error | Text |
@@ -3266,6 +3270,8 @@ test("a missing --game-root is a usage error", { timeout: 30_000 }, () => {
 })
 ```
 
+The file also holds: unit tests of `coverageNotice` for a differing count (the warning), a build without `expected` (the note) and agreeing counts (nothing); a unit test of `isSystemError`; the fixture run printing the note on standard error with exit code 0; and a run whose `--out` is a file, which prints one `extract failed: E…` line and exits with 1.
+
 - [ ] **Step 11: Run the test to verify it fails**
 
 Run: `pnpm test tests/extraction/cli.test.ts`
@@ -3273,12 +3279,12 @@ Expected: FAIL, cannot find `../../tools/extract/cli.ts`.
 
 - [ ] **Step 12: Write `tools/extract/cli.ts` from the checked forms**
 
-Match the error in `describeFailure` with a `switch` on `_tag` and no `default`, so a sixth error added to `ExtractFailure` later is a compile error until it has a text.
+Match the error in `describeFailure` with a `switch` on `_tag` and no `default`, so an error added to `ExtractFailure` later is a compile error until it has a text.
 
 - [ ] **Step 13: Run the test to verify it passes**
 
 Run: `pnpm test tests/extraction/cli.test.ts`
-Expected: 4 tests pass.
+Expected: 8 tests pass.
 
 - [ ] **Step 14: Run the checks and commit**
 

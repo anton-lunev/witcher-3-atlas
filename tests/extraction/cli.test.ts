@@ -1,8 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { describeFailure } from "../../tools/extract/cli.ts";
+import { CoverageReport } from "../../src/data/schema.ts";
+import { coverageNotice, describeFailure, isSystemError } from "../../tools/extract/cli.ts";
 import {
   CorruptInput,
   ForeignOutput,
@@ -13,7 +15,7 @@ import {
   UnsupportedVersion,
 } from "../../tools/extract/errors.ts";
 import { gamePaths } from "../../tools/extract/game.ts";
-import { emptyDir, fixtureGame } from "./helpers.ts";
+import { caught, emptyDir, fixtureGame } from "./helpers.ts";
 
 const cli = (args: ReadonlyArray<string>) =>
   spawnSync(process.execPath, ["tools/extract/cli.ts", ...args], { encoding: "utf8" });
@@ -47,19 +49,88 @@ test("each typed error has one line that names what to look at", () => {
   );
 });
 
-test("the command extracts the fixture game", { timeout: 30_000 }, () => {
-  const out = emptyDir();
+const report = (
+  gameBuild: string,
+  rows: ReadonlyArray<{ family: string; found: number; expected?: number }>,
+): CoverageReport =>
+  Schema.decodeSync(CoverageReport)({
+    gameBuild,
+    sources: rows.map((row) => ({ ...row, emitted: row.found, skipped: [] })),
+    collisions: [],
+    unresolved: [],
+    encodings: [],
+  });
+
+test("a run whose measured counts differ is told so in one warning line", () => {
+  const differing = report("5.0.0.1145604", [
+    { family: "areas", found: 11 },
+    { family: "pin-types", found: 31, expected: 32 },
+    { family: "pins", found: 1060, expected: 1060 },
+    { family: "regional-tiles", found: 830, expected: 838 },
+  ]);
+  expect(coverageNotice(differing, "public/data/coverage.1.json")).toBe(
+    "warning: build 5.0.0.1145604 differs from its measured counts: pin-types found 31, expected 32; regional-tiles found 830, expected 838; see public/data/coverage.1.json",
+  );
+});
+
+test("a build without measured counts gets a note, and one whose counts agree gets nothing", () => {
+  const unmeasured = report("0.0.0.1", [{ family: "pins", found: 4 }]);
+  expect(coverageNotice(unmeasured, "out/data/coverage.2.json")).toBe(
+    "note: build 0.0.0.1 has no measured counts, so its coverage was not compared; see out/data/coverage.2.json",
+  );
+  const agreeing = report("5.0.0.1145604", [
+    { family: "areas", found: 11 },
+    { family: "pins", found: 1060, expected: 1060 },
+  ]);
+  expect(coverageNotice(agreeing, "out/data/coverage.3.json")).toBeUndefined();
+});
+
+test("a failed system call is told apart from other errors", () => {
+  const missing = caught(() => readFileSync(join(emptyDir(), "none.txt")));
+  expect(isSystemError(missing)).toBe(true);
+  expect(isSystemError(Object.assign(new Error("busy"), { code: "EBUSY" }))).toBe(true);
+  expect(isSystemError(new Error("plain"))).toBe(false);
+  expect(isSystemError(Object.assign(new Error("numbered"), { code: 5 }))).toBe(false);
+  expect(isSystemError({ code: "EACCES", message: "not an Error" })).toBe(false);
+  expect(isSystemError(new MissingResource({ depotPath: "a.w2em" }))).toBe(false);
+});
+
+test(
+  "the command extracts the fixture game and notes the unmeasured build",
+  { timeout: 30_000 },
+  () => {
+    const out = emptyDir();
+    const result = cli([
+      "--game-root",
+      fixtureGame(),
+      "--out",
+      out,
+      "--detail-regions",
+      "fixture-land",
+    ]);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain(`atlas.json written to ${out} (build 0.0.0.1, regions: 1)`);
+    expect(existsSync(join(out, "atlas.json"))).toBe(true);
+    expect(result.stderr).toMatch(
+      /^note: build 0\.0\.0\.1 has no measured counts, so its coverage was not compared; see .*coverage\.[0-9a-f]{16}\.json\r?\n$/,
+    );
+  },
+);
+
+test("a failed system call prints one line and exits with 1", { timeout: 30_000 }, () => {
+  // An output folder that is a file: creating <out>/data fails in the operating system.
+  const file = join(emptyDir(), "a-file");
+  writeFileSync(file, "");
   const result = cli([
     "--game-root",
     fixtureGame(),
     "--out",
-    out,
+    file,
     "--detail-regions",
     "fixture-land",
   ]);
-  expect(result.status, result.stderr).toBe(0);
-  expect(result.stdout).toContain(`atlas.json written to ${out} (build 0.0.0.1, regions: 1)`);
-  expect(existsSync(join(out, "atlas.json"))).toBe(true);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toMatch(/^extract failed: E[A-Z]+: [^\n]*\r?\n$/);
 });
 
 test("a typed failure prints one line and exits with 1", { timeout: 30_000 }, () => {
