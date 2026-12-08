@@ -3,8 +3,10 @@ on:
   push:
     branches: [main]
   pull_request:
-# A newer push to a pull request cancels the older run. A run on main gets a group of its own,
-# because runs that share a group replace each other while they wait.
+  workflow_dispatch:
+# A newer push to a pull request cancels the older run. Any other run, a push to main or one
+# started by hand, gets a group of its own (its run_id), because runs that share a group
+# replace each other while they wait.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
@@ -15,11 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Installs the pnpm version named in devEngines.packageManager in package.json. It comes
       # before setup-node, whose pnpm cache runs `pnpm store path`.
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
           cache: pnpm
@@ -39,7 +41,7 @@ jobs:
           # The step above built dist/, so the test server only previews it.
           ATLAS_PREBUILT: "1"
       - if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
           path: test-results/
