@@ -1,17 +1,19 @@
 import { Array as Arr, Order, Schema } from "effect";
-import { type Feature, FeatureId, type RegionId } from "../../src/data/schema.ts";
+import {
+  type CoverageReport,
+  type Feature,
+  FeatureId,
+  type RegionId,
+} from "../../src/data/schema.ts";
 
 /** A map feature before it has an ID. */
 export type RawFeature = Omit<Feature, "id">;
 
-/** Records of one region that share pin type and source tag, so their IDs carry `~n`. */
-export interface FeatureCollision {
-  readonly region: RegionId;
-  readonly kind: string;
-  readonly sourceTag: string;
-  /** In suffix order, from `~1`. */
-  readonly ids: ReadonlyArray<FeatureId>;
-}
+/**
+ * Records of one region that share pin type and source tag, so their IDs carry
+ * `~n`: a row of the coverage report, its `ids` in suffix order, from `~1`.
+ */
+export type FeatureCollision = CoverageReport["collisions"][number];
 
 const UNSAFE_RUN = /[^A-Za-z0-9_-]+/gu;
 const utf8 = new TextEncoder();
