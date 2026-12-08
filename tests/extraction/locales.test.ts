@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { LANGUAGE_MAGIC, decodeStringTable } from "../../tools/extract/locales.ts";
+import { LANGUAGE_MAGIC, decodeStringTable, keyHash } from "../../tools/extract/locales.ts";
 import { writeStringTable } from "../../tools/fixtures/write-string-table.ts";
 import { caught, hex, toHex } from "./helpers.ts";
 
@@ -61,6 +61,17 @@ test("every language key in the data sources table is known", () => {
   expect(LANGUAGE_MAGIC.get(EN)).toBe(0x79321793);
   expect(LANGUAGE_MAGIC.get(0)).toBe(0);
   expect(LANGUAGE_MAGIC.get(0x83496237)).toBe(0x73946816);
+});
+
+test("keyHash is the multiply-by-31 hash of the UTF-8 bytes", () => {
+  expect(keyHash("")).toBe(0);
+  expect(keyHash("a")).toBe(97);
+  expect(keyHash("ab")).toBe(3105);
+  expect(keyHash("ż")).toBe(6295);
+  // Read from the installed game's tables: this hash leads to string 1079710, "Downwarren".
+  expect(keyHash("map_location_downwarren")).toBe(0x91d5f73c);
+  expect(keyHash("map_location_fixture_land")).toBe(0x10702008);
+  expect(keyHash("map_location_fixture_crossing")).toBe(0xfaee4f3f);
 });
 
 test("another version is refused by name", () => {

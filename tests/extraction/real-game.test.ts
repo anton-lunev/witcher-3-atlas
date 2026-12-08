@@ -1,10 +1,15 @@
 import { readFileSync } from "node:fs";
+import { Schema } from "effect";
 import { describe, expect, test } from "vitest";
+import { StringId } from "../../src/data/schema.ts";
 import { RawValue } from "../../tools/extract/cr2w-values.ts";
 import { parseResource } from "../../tools/extract/cr2w.ts";
+import { pinFeature, pinNameKey } from "../../tools/extract/features.ts";
 import { type Game, openGame } from "../../tools/extract/game.ts";
-import { decodeStringTable } from "../../tools/extract/locales.ts";
+import { assignFeatureIds } from "../../tools/extract/ids.ts";
+import { decodeStringTable, keyHash } from "../../tools/extract/locales.ts";
 import { readHubPins } from "../../tools/extract/pins.ts";
+import { type RegionSource, discoverRegions, readAreas } from "../../tools/extract/regions.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
 import { contentHash } from "../../tools/hash.ts";
 
@@ -188,6 +193,112 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       [".w2qm", 8, 0, 0],
       [".w2am", 1, 0, 0],
     ]);
+    game.close();
+  });
+
+  test("regions and pin features", () => {
+    const game = openGame(root!);
+    const en = decodeStringTable(readFileSync(game.stringTable("en")), "en.w3strings");
+    const regions = discoverRegions(game);
+    expect(regions.map((region) => region.id)).toEqual([
+      "island-of-mist",
+      "kaer-morhen",
+      "skellige",
+      "spiral",
+      "toussaint",
+      "velen-novigrad",
+      "vizima",
+      "white-orchard",
+    ]);
+    const byId = new Map<string, RegionSource>(regions.map((region) => [region.id, region]));
+    expect(byId.get("velen-novigrad")).toEqual({
+      id: "velen-novigrad",
+      gameWorld: "novigrad",
+      worldDirs: ["novigrad"],
+      areaNames: ["AN_NMLandNovigrad", "AN_Velen"],
+      nameKeys: ["map_location_novigrad", "map_location_no_mans_land"],
+      pinFiles: [
+        { depotPath: "dlc/ep1/data/game/hub_pins/novigrad.w2em", expansion: "hearts-of-stone" },
+        { depotPath: "game/hub_pins/novigrad.w2em", expansion: "base" },
+      ],
+      questPinFiles: ["dlc/ep1/data/game/hub_pins/novigrad.w2qm", "game/hub_pins/novigrad.w2qm"],
+    });
+    expect(byId.get("white-orchard")).toMatchObject({
+      gameWorld: "prolog_village",
+      worldDirs: ["prolog_village", "prolog_village_winter"],
+      areaNames: ["AN_Prologue_Village", "AN_Prologue_Village_Winter"],
+      nameKeys: ["map_location_prolog_village"],
+    });
+    expect(byId.get("spiral")).toMatchObject({
+      gameWorld: "spiral",
+      worldDirs: ["the_spiral"],
+      areaNames: ["AN_Spiral"],
+    });
+    expect(byId.get("toussaint")).toEqual({
+      id: "toussaint",
+      gameWorld: "bob",
+      worldDirs: ["bob"],
+      areaNames: ["AN_Bob"],
+      nameKeys: ["map_location_bob"],
+      pinFiles: [{ depotPath: "dlc/bob/data/game/hub_pins/bob.w2em", expansion: "blood-and-wine" }],
+      questPinFiles: [],
+    });
+    const areas = readAreas(game);
+    expect(areas).toHaveLength(11);
+    expect(
+      areas.filter((area) => !area.worldFound).map((area) => [area.areaName, area.worldPath]),
+    ).toEqual([["AN_CombatTestLevel", "dummy.w2w"]]);
+
+    const perRegion = regions.map((region) => {
+      const raw = region.pinFiles.flatMap((file) => {
+        const bytes = game.read(file.depotPath);
+        const source = {
+          bundle: game.find(file.depotPath)!.bundle,
+          depotPath: file.depotPath,
+          contentHash: contentHash(bytes),
+        };
+        return readHubPins(parseResource(bytes, file.depotPath), source).map((pin) => {
+          const id = en.keys.get(keyHash(pinNameKey(pin.entityName)));
+          return pinFeature(
+            pin,
+            file.expansion,
+            id === undefined ? undefined : Schema.decodeSync(StringId)(String(id)),
+          );
+        });
+      });
+      return assignFeatureIds(region.id, raw);
+    });
+    expect(regions.map((region, index) => [region.id, perRegion[index]!.features.length])).toEqual([
+      ["island-of-mist", 0],
+      ["kaer-morhen", 58],
+      ["skellige", 308],
+      ["spiral", 2],
+      ["toussaint", 229],
+      ["velen-novigrad", 419],
+      ["vizima", 1],
+      ["white-orchard", 43],
+    ]);
+    const features = perRegion.flatMap((result) => result.features);
+    const collisions = perRegion.flatMap((result) => result.collisions);
+    expect(new Set(features.map((feature) => feature.id)).size).toBe(1060);
+    expect(features.filter((feature) => feature.nameStringId !== undefined)).toHaveLength(284);
+    expect(collisions).toHaveLength(7);
+    expect(collisions.flatMap((collision) => collision.ids)).toHaveLength(19);
+    expect(
+      features.find((feature) => feature.id === "velen-novigrad/RoadSign/downwarren"),
+    ).toMatchObject({
+      sourceTag: "downwarren",
+      nameStringId: "1079710",
+      position: { x: 1446.2646484375, y: -328.7046813964844, z: 9.93035888671875 },
+      teleportPosition: { x: 1446.48876953125, y: -331.20086669921875, z: 9.4243316650390625 },
+      expansion: "base",
+      source: {
+        bundle: "startup.bundle",
+        depotPath: "game/hub_pins/novigrad.w2em",
+        recordIndex: 38,
+      },
+    });
+    expect(en.strings.get(1079710)).toBe("Downwarren");
     game.close();
   });
 });

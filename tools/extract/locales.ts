@@ -37,6 +37,21 @@ const KEY_LOW_SIZE = 2;
 // A string may start with U+FEFF, which is text here and not a byte order mark.
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
+const utf8Bytes = new TextEncoder();
+
+/**
+ * The hash a text table's key index stores for the localisation key `key`, the
+ * rule of `docs/data-sources.md`, section Text tables: from 0, for each UTF-8
+ * byte multiply by 31 and add the byte, keeping the low 32 bits, unsigned.
+ */
+export function keyHash(key: string): number {
+  let hash = 0;
+  for (const byte of utf8Bytes.encode(key)) {
+    hash = (Math.imul(hash, 31) + byte) >>> 0;
+  }
+  return hash;
+}
+
 /**
  * XORs `text` in place with the key stream that `magic` selects. The stream
  * depends only on the magic and the text's length, so the same call undoes it.
