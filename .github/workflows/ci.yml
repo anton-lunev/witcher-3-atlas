@@ -3,6 +3,10 @@ on:
   push:
     branches: [main]
   pull_request:
+# A newer push to a pull request cancels the run of the older one; every push to main finishes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -16,7 +20,8 @@ jobs:
           node-version-file: package.json
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # Every test runs headless, so the headed Chromium build is not downloaded.
+      - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run format:check
