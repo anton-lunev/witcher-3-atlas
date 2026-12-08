@@ -1,35 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { Schema } from "effect";
+import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
-import {
-  AtlasEntry,
-  CoverageReport,
-  type Feature,
-  FeaturesFile,
-  RegionManifest,
-  StringsFile,
-} from "../../src/data/schema.ts";
+import type { AtlasEntry, Feature } from "../../src/data/schema.ts";
 import { openBundle } from "../../tools/extract/bundles.ts";
 import { gamePaths, openGame } from "../../tools/extract/game.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { contentHash } from "../../tools/hash.ts";
-import { contentsOf, emptyDir, filesOf, fixtureGame, readJson } from "./helpers.ts";
+import { contentsOf, emptyDir, filesOf, fixtureGame, loadAtlas, readJson } from "./helpers.ts";
 const extract = (gameRoot: string, out: string): Promise<AtlasEntry> =>
   runExtract({ gameRoot, out, detailRegions: ["fixture-land"] });
-const load = (out: string) => {
-  const atlas = Schema.decodeUnknownSync(AtlasEntry)(readJson(join(out, "atlas.json")));
-  const manifestFile = join(out, atlas.regions[0]!.manifest);
-  const manifest = Schema.decodeUnknownSync(RegionManifest)(readJson(manifestFile));
-  const features = Schema.decodeUnknownSync(FeaturesFile)(
-    readJson(join(dirname(manifestFile), manifest.files.features)),
-  );
-  const strings = Schema.decodeUnknownSync(StringsFile)(
-    readJson(join(out, atlas.locales[0]!.strings)),
-  );
-  const coverage = Schema.decodeUnknownSync(CoverageReport)(readJson(join(out, atlas.coverage)));
-  return { atlas, manifest, features, strings, coverage };
-};
 
 const BASE_PINS = "game/hub_pins/fixture_land.w2em";
 const EXPANSION_PINS = "dlc/ep1/data/game/hub_pins/fixture_land.w2em";
@@ -39,7 +18,7 @@ const HASH = /^[0-9a-f]{16}$/;
 const gameRoot = fixtureGame();
 const out = emptyDir();
 const entry = await extract(gameRoot, out);
-const data = load(out);
+const data = loadAtlas(out);
 const featureById = new Map<string, Feature>(
   data.features.features.map((feature) => [feature.id, feature]),
 );

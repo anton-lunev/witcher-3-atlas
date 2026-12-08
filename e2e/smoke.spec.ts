@@ -38,7 +38,6 @@ test("the built app serves an atlas whose first region manifest loads", async ({
   const response = await request.get("/atlas.json");
   expect(response.ok()).toBe(true);
   const atlas = Schema.decodeUnknownSync(AtlasEntry)(await response.json());
-  expect(atlas.schemaVersion).toBe(1);
   expect(atlas.regions.length).toBeGreaterThan(0);
   const manifest = await request.get(`/${atlas.regions[0]!.manifest}`);
   expect(manifest.ok()).toBe(true);

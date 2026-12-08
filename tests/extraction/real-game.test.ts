@@ -1,9 +1,6 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { Schema } from "effect";
 import { describe, expect, test } from "vitest";
-import { CoverageReport, StringId, StringsFile } from "../../src/data/schema.ts";
+import { StringId } from "../../src/data/schema.ts";
 import { RawValue } from "../../tools/extract/cr2w-values.ts";
 import { parseResource } from "../../tools/extract/cr2w.ts";
 import { pinFeature, pinNameKey } from "../../tools/extract/features.ts";
@@ -14,7 +11,7 @@ import { readPinFile } from "../../tools/extract/pins.ts";
 import { type RegionSource, discoverRegions, readAreas } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
-import { contentsOf, readJson } from "./helpers.ts";
+import { contentsOf, emptyDir, loadAtlas } from "./helpers.ts";
 
 const root = process.env["ATLAS_GAME_ROOT"];
 
@@ -292,14 +289,12 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
   });
 
   test("the whole pipeline, twice", { timeout: 600_000 }, async () => {
-    const first = mkdtempSync(join(tmpdir(), "atlas-real-a-"));
-    const second = mkdtempSync(join(tmpdir(), "atlas-real-b-"));
-    const entry = await runExtract({
-      gameRoot: root!,
-      out: first,
-      detailRegions: ["velen-novigrad"],
-    });
-    await runExtract({ gameRoot: root!, out: second, detailRegions: ["velen-novigrad"] });
+    const extract = (out: string) =>
+      runExtract({ gameRoot: root!, out, detailRegions: ["velen-novigrad"] });
+    const first = emptyDir();
+    const second = emptyDir();
+    const entry = await extract(first);
+    await extract(second);
     expect(contentsOf(second)).toEqual(contentsOf(first));
 
     expect(entry.gameBuild).toBe("5.0.0.1145604");
@@ -314,9 +309,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       ["white-orchard", ["1053373"]],
     ]);
 
-    const coverage = Schema.decodeUnknownSync(CoverageReport)(
-      readJson(join(first, entry.coverage)),
-    );
+    const { coverage, strings } = loadAtlas(first);
     expect(coverage.sources).toEqual([
       {
         family: "areas",
@@ -356,9 +349,6 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       },
     ]);
 
-    const strings = Schema.decodeUnknownSync(StringsFile)(
-      readJson(join(first, entry.locales[0]!.strings)),
-    );
     expect(Object.keys(strings.strings)).toHaveLength(259);
     expect(strings.strings).toMatchObject({
       "1079710": "Downwarren",

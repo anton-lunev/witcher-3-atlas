@@ -1,7 +1,15 @@
 import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { inspect } from "node:util";
+import { Schema } from "effect";
+import {
+  AtlasEntry,
+  CoverageReport,
+  FeaturesFile,
+  RegionManifest,
+  StringsFile,
+} from "../../src/data/schema.ts";
 import { CorruptInput } from "../../tools/extract/errors.ts";
 import { buildFixtureGame } from "../../tools/fixtures/build.ts";
 import { contentHash } from "../../tools/hash.ts";
@@ -65,3 +73,21 @@ export const fixtureGame = (parent = mkdtempSync(join(tmpdir(), "atlas-fixture-"
 
 /** A new, empty temporary folder. */
 export const emptyDir = (): string => mkdtempSync(join(tmpdir(), "atlas-out-"));
+
+/**
+ * The decoded files of the extraction in `out`: the entry manifest, the first
+ * region's manifest and features, the English strings and the coverage report.
+ */
+export const loadAtlas = (out: string) => {
+  const atlas = Schema.decodeUnknownSync(AtlasEntry)(readJson(join(out, "atlas.json")));
+  const manifestFile = join(out, atlas.regions[0]!.manifest);
+  const manifest = Schema.decodeUnknownSync(RegionManifest)(readJson(manifestFile));
+  const features = Schema.decodeUnknownSync(FeaturesFile)(
+    readJson(join(dirname(manifestFile), manifest.files.features)),
+  );
+  const strings = Schema.decodeUnknownSync(StringsFile)(
+    readJson(join(out, atlas.locales[0]!.strings)),
+  );
+  const coverage = Schema.decodeUnknownSync(CoverageReport)(readJson(join(out, atlas.coverage)));
+  return { atlas, manifest, features, strings, coverage };
+};
