@@ -37,6 +37,17 @@ export const areaFile = (records: ReadonlyArray<FixtureValue>): Uint8Array =>
     ],
   });
 
+/** A `.w2em` pin file: one `CEntityMapPinsResource` chunk holding `records`, each an `SEntityMapPinInfo` struct. */
+export const pinFile = (records: ReadonlyArray<FixtureValue>): Uint8Array =>
+  writeResource({
+    chunks: [
+      {
+        className: PINS_CLASS,
+        properties: [prop("mappinsInfo", "array:2,0,SEntityMapPinInfo", records)],
+      },
+    ],
+  });
+
 /** A `.reddlc` whose `CDLCDefinition` mounts the pin files of `world` with one `CR4MappinsDLCMounter`. */
 export const pinsMounter = (world: string, pins: string, questPins?: string): Uint8Array =>
   writeResource({

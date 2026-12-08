@@ -1,13 +1,14 @@
-import { PINS_CLASS } from "../extract/pins.ts";
+import { AREAS_FILE } from "../extract/regions.ts";
 import type { FixturePart } from "./build.ts";
-import { WORLD_CLASS, areaFile, areaRecord, emptyResource, pinsMounter } from "./regions.ts";
 import {
-  type FixtureProperty,
-  type FixtureValue,
-  prop,
-  vector,
-  writeResource,
-} from "./write-resource.ts";
+  WORLD_CLASS,
+  areaFile,
+  areaRecord,
+  emptyResource,
+  pinFile,
+  pinsMounter,
+} from "./regions.ts";
+import { type FixtureProperty, type FixtureValue, prop, vector } from "./write-resource.ts";
 
 const WORLD = "levels/fixture_land/fixture_land.w2w";
 const BASE_PINS = "game/hub_pins/fixture_land.w2em";
@@ -29,17 +30,6 @@ const pinRecord = (
     ...other,
   ],
 });
-
-/** A `.w2em` pin file: one `CEntityMapPinsResource` chunk holding `records`. */
-const pinFile = (records: ReadonlyArray<FixtureValue>): Uint8Array =>
-  writeResource({
-    chunks: [
-      {
-        className: PINS_CLASS,
-        properties: [prop("mappinsInfo", "array:2,0,SEntityMapPinInfo", records)],
-      },
-    ],
-  });
 
 const basePins = pinFile([
   pinRecord(
@@ -78,7 +68,7 @@ export const pinsPart: FixturePart = {
   resources: [
     {
       bundle: "startup.bundle",
-      path: "game/world.w2am",
+      path: AREAS_FILE,
       compression: 0,
       bytes: areaFile([
         areaRecord(1, "AN_FixtureLand", WORLD.replaceAll("/", "\\"), "map_location_fixture_land"),

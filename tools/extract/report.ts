@@ -51,7 +51,10 @@ const byKindReference = Order.Struct({
 });
 const byRegionLayer = Order.Struct({ region: Order.String, layer: Order.String });
 
-/** The sums of `rows`' counts, with the counts of each skip reason added up and sorted by reason. */
+/**
+ * The sums of `rows`' counts, with the counts of each skip reason added up and
+ * sorted by reason; a reason whose sum is 0 is left out.
+ */
 function counts(rows: ReadonlyArray<SourceCount>): Counts {
   const skipped = new Map<string, number>();
   for (const { reason, count } of rows.flatMap((row) => row.skipped ?? [])) {
@@ -60,7 +63,10 @@ function counts(rows: ReadonlyArray<SourceCount>): Counts {
   return {
     found: rows.reduce((sum, row) => sum + row.found, 0),
     emitted: rows.reduce((sum, row) => sum + row.emitted, 0),
-    skipped: [...skipped].toSorted(byKey).map(([reason, count]) => ({ reason, count })),
+    skipped: [...skipped]
+      .filter(([, count]) => count !== 0)
+      .toSorted(byKey)
+      .map(([reason, count]) => ({ reason, count })),
   };
 }
 
@@ -69,8 +75,8 @@ function counts(rows: ReadonlyArray<SourceCount>): Counts {
  * without a region that sums the family's rows and carries `expected` when
  * `EXPECTED` has the build and the family, then the family's rows that have a
  * region, by region. No other row has `expected`, and a difference from it is
- * reported, not thrown. Every row's `skipped` is merged by reason and sorted
- * by reason, empty when nothing was skipped. `collisions` are sorted by
+ * reported, not thrown. Every row's `skipped` is merged by reason, without a
+ * reason whose count is 0, and sorted by reason, empty when nothing was skipped. `collisions` are sorted by
  * region, kind and source tag, `unresolved` by kind, reference and reason,
  * `encodings` by region and layer.
  *

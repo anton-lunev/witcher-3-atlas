@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { describeFailure } from "../../tools/extract/cli.ts";
@@ -11,16 +10,10 @@ import {
   UnsafeOutput,
   UnsupportedVersion,
 } from "../../tools/extract/errors.ts";
-import { buildFixtureGame } from "../../tools/fixtures/build.ts";
+import { emptyDir, fixtureGame } from "./helpers.ts";
 
 const cli = (args: ReadonlyArray<string>) =>
   spawnSync(process.execPath, ["tools/extract/cli.ts", ...args], { encoding: "utf8" });
-const fixtureGame = (): string => {
-  const root = join(mkdtempSync(join(tmpdir(), "atlas-cli-")), "game");
-  buildFixtureGame(root);
-  return root;
-};
-const emptyDir = (): string => mkdtempSync(join(tmpdir(), "atlas-cli-out-"));
 
 test("each typed error has one line that names what to look at", () => {
   expect(

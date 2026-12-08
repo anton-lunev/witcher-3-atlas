@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { Schema } from "effect";
 import { describe, expect, test } from "vitest";
 import { StringId } from "../../src/data/schema.ts";
@@ -7,11 +6,10 @@ import { parseResource } from "../../tools/extract/cr2w.ts";
 import { pinFeature, pinNameKey } from "../../tools/extract/features.ts";
 import { type Game, openGame } from "../../tools/extract/game.ts";
 import { assignFeatureIds } from "../../tools/extract/ids.ts";
-import { decodeStringTable, keyHash } from "../../tools/extract/locales.ts";
-import { readHubPins } from "../../tools/extract/pins.ts";
+import { keyHash, readStringTable } from "../../tools/extract/locales.ts";
+import { readPinFile } from "../../tools/extract/pins.ts";
 import { type RegionSource, discoverRegions, readAreas } from "../../tools/extract/regions.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
-import { contentHash } from "../../tools/hash.ts";
 
 const root = process.env["ATLAS_GAME_ROOT"];
 
@@ -32,11 +30,11 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
 
   test("text tables", () => {
     const game = openGame(root!);
-    const en = decodeStringTable(readFileSync(game.stringTable("en")), "en.w3strings");
+    const en = readStringTable(game.stringTable("en"));
     expect(en.strings.size).toBe(96978);
     expect(en.strings.get(1053339)).toBe("Downwarren");
     expect(en.strings.get(337286)).toBe("Family Matters");
-    const pl = decodeStringTable(readFileSync(game.stringTable("pl")), "pl.w3strings");
+    const pl = readStringTable(game.stringTable("pl"));
     expect(pl.strings.get(1053339)).toBe("Sztygary");
     for (const code of [
       "ar",
@@ -56,7 +54,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "ua",
       "zh",
     ]) {
-      const table = decodeStringTable(readFileSync(game.stringTable(code)), `${code}.w3strings`);
+      const table = readStringTable(game.stringTable(code));
       expect(table.strings.size).toBeGreaterThan(96000);
     }
     game.close();
@@ -100,15 +98,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
 
   test("pin resources", () => {
     const game = openGame(root!);
-    const pins = game.list(".w2em").flatMap((resource) => {
-      const depotPath = resource.entry.path;
-      const bytes = game.read(depotPath);
-      return readHubPins(parseResource(bytes, depotPath), {
-        bundle: resource.bundle,
-        depotPath,
-        contentHash: contentHash(bytes),
-      });
-    });
+    const pins = game.list(".w2em").flatMap((resource) => readPinFile(game, resource.entry.path));
     expect(recordCounts(game, ".w2em")).toEqual([
       ["dlc/bob/data/game/hub_pins/bob.w2em", 229],
       ["dlc/ep1/data/game/hub_pins/novigrad.w2em", 53],
@@ -198,7 +188,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
 
   test("regions and pin features", () => {
     const game = openGame(root!);
-    const en = decodeStringTable(readFileSync(game.stringTable("en")), "en.w3strings");
+    const en = readStringTable(game.stringTable("en"));
     const regions = discoverRegions(game);
     expect(regions.map((region) => region.id)).toEqual([
       "island-of-mist",
@@ -250,22 +240,16 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     ).toEqual([["AN_CombatTestLevel", "dummy.w2w"]]);
 
     const perRegion = regions.map((region) => {
-      const raw = region.pinFiles.flatMap((file) => {
-        const bytes = game.read(file.depotPath);
-        const source = {
-          bundle: game.find(file.depotPath)!.bundle,
-          depotPath: file.depotPath,
-          contentHash: contentHash(bytes),
-        };
-        return readHubPins(parseResource(bytes, file.depotPath), source).map((pin) => {
+      const raw = region.pinFiles.flatMap((file) =>
+        readPinFile(game, file.depotPath).map((pin) => {
           const id = en.keys.get(keyHash(pinNameKey(pin.entityName)));
           return pinFeature(
             pin,
             file.expansion,
             id === undefined ? undefined : Schema.decodeSync(StringId)(String(id)),
           );
-        });
-      });
+        }),
+      );
       return assignFeatureIds(region.id, raw);
     });
     expect(regions.map((region, index) => [region.id, perRegion[index]!.features.length])).toEqual([

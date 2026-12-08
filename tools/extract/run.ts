@@ -1,4 +1,4 @@
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Order, Schema } from "effect";
 import {
@@ -13,7 +13,7 @@ import { writeHashed } from "../hash.ts";
 import { UnknownRegion, UnsafeOutput } from "./errors.ts";
 import { type RegionFeatures, buildFeatures } from "./features.ts";
 import { type Game, openGame } from "./game.ts";
-import { type StringTable, decodeStringTable, keyHash } from "./locales.ts";
+import { type StringTable, keyHash, readStringTable } from "./locales.ts";
 import { stableJson } from "./json.ts";
 import { type RegionSource, discoverRegions, readAreas } from "./regions.ts";
 import { type CoverageCollector, createCoverage } from "./report.ts";
@@ -55,7 +55,6 @@ const featuresStage: Stage<RegionFeatures> = buildFeatures;
 const ENGLISH = "en";
 const DATA = "data";
 const ATLAS_FILE = "atlas.json";
-const SCHEMA_VERSION = 1;
 const NOT_IN_TABLE = "not in the English table";
 
 const byId = Order.mapInput(Order.Number, ([id]: readonly [number, string]) => id);
@@ -117,21 +116,19 @@ async function extractOpened(
   out: string,
   detailRegions: ReadonlyArray<string>,
 ): Promise<AtlasEntry> {
-  const englishFile = game.stringTable(ENGLISH);
-  const english = decodeStringTable(readFileSync(englishFile), englishFile);
+  const english = readStringTable(game.stringTable(ENGLISH));
   const coverage = createCoverage();
   const dataDir = join(out, DATA);
-  const asked = new Set<number>();
   const marked = new Map<number, string>();
+  const missing = new Set<number>();
   const markString = (id: number): StringId | undefined => {
-    const firstAsk = !asked.has(id);
-    asked.add(id);
     const text = english.strings.get(id);
     if (text !== undefined) {
       marked.set(id, text);
       return decodeStringId(String(id));
     }
-    if (firstAsk) {
+    if (!missing.has(id)) {
+      missing.add(id);
       coverage.unresolved({ kind: "string", reference: String(id), reason: NOT_IN_TABLE });
     }
     return undefined;
@@ -158,13 +155,11 @@ async function extractOpened(
 
   const areas = readAreas(game);
   const areasEmitted = areas.filter((area) => area.worldFound).length;
-  const areasSkipped = areas.length - areasEmitted;
   coverage.source({
     family: "areas",
     found: areas.length,
     emitted: areasEmitted,
-    skipped:
-      areasSkipped > 0 ? [{ reason: "world file not in the build", count: areasSkipped }] : [],
+    skipped: [{ reason: "world file not in the build", count: areas.length - areasEmitted }],
   });
 
   const pinTypes = new Set<string>();
@@ -226,12 +221,11 @@ async function extractOpened(
     "json",
     stableJson(encodeStrings({ locale, strings })),
   );
-  const stringsSkipped = asked.size - marked.size;
   coverage.source({
     family: "strings",
-    found: asked.size,
+    found: marked.size + missing.size,
     emitted: marked.size,
-    skipped: stringsSkipped > 0 ? [{ reason: NOT_IN_TABLE, count: stringsSkipped }] : [],
+    skipped: [{ reason: NOT_IN_TABLE, count: missing.size }],
   });
 
   const coverageFile = writeHashed(
@@ -242,7 +236,7 @@ async function extractOpened(
   );
 
   const atlas: AtlasEntry = {
-    schemaVersion: SCHEMA_VERSION,
+    schemaVersion: 1,
     gameBuild: game.build,
     regions: entries,
     locales: [{ tag: locale, table: ENGLISH, strings: `${DATA}/strings/${stringsFile}` }],

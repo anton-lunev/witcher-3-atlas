@@ -1,5 +1,4 @@
-import { existsSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
@@ -12,7 +11,7 @@ import { discoverRegions } from "../../tools/extract/regions.ts";
 import { createCoverage } from "../../tools/extract/report.ts";
 import type { ExtractContext } from "../../tools/extract/run.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
-import { buildFixtureGame } from "../../tools/fixtures/build.ts";
+import { emptyDir, fixtureGame } from "./helpers.ts";
 
 const source = {
   bundle: "startup.bundle",
@@ -69,15 +68,8 @@ test("a pin becomes a feature that keeps its tag, both positions and its source"
 });
 
 test("the stage uses a custom name that the English table has", () => {
-  const root = join(mkdtempSync(join(tmpdir(), "atlas-stage-")), "game");
-  buildFixtureGame(root);
-  const regionDir = join(
-    mkdtempSync(join(tmpdir(), "atlas-stage-out-")),
-    "data",
-    "regions",
-    "fixture-land",
-  );
-  const game = openGame(root);
+  const regionDir = join(emptyDir(), "data", "regions", "fixture-land");
+  const game = openGame(fixtureGame());
   const textures = openTextureCache(game.textureCache);
   const english: StringTable = {
     version: 164,

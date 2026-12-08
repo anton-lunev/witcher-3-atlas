@@ -1,5 +1,7 @@
 import type { SourceRef } from "../../src/data/schema.ts";
-import type { Resource } from "./cr2w.ts";
+import { contentHash } from "../hash.ts";
+import { type Resource, parseResource } from "./cr2w.ts";
+import type { Game } from "./game.ts";
 import { type Vector3, rootFields } from "./stored-fields.ts";
 
 /** One record of a `.w2em` pin file, as stored. */
@@ -64,5 +66,19 @@ export function readHubPins(
       teleport:
         teleportPosition === undefined ? undefined : { tag, position: teleportPosition, rotation },
     };
+  });
+}
+
+/**
+ * The records of the `.w2em` pin file at `depotPath`, read through `game`,
+ * with the bundle that holds it and the hash of its bytes as their source.
+ * Throws what `game.load`, `parseResource` and `readHubPins` throw.
+ */
+export function readPinFile(game: Game, depotPath: string): ReadonlyArray<RawPin> {
+  const { bundle, bytes } = game.load(depotPath);
+  return readHubPins(parseResource(bytes, depotPath), {
+    bundle,
+    depotPath,
+    contentHash: contentHash(bytes),
   });
 }

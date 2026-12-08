@@ -144,7 +144,7 @@ test("an empty report has empty lists", () => {
   ).toEqual({ gameBuild: "0.0.0.1", sources: [], collisions: [], unresolved: [], encodings: [] });
 });
 
-test("skipped reasons are merged across rows and sorted by code unit", () => {
+test("skipped reasons are merged across rows, sorted by code unit, and a zero count is left out", () => {
   const report = buildCoverage({
     ...input,
     sources: [
@@ -165,6 +165,7 @@ test("skipped reasons are merged across rows and sorted by code unit", () => {
           { reason: "world file not in the build", count: 1 },
           { reason: "no name", count: 1 },
           { reason: "world file not in the build", count: 1 },
+          { reason: "nothing skipped", count: 0 },
         ],
       },
     ],

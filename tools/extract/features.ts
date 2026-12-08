@@ -6,12 +6,10 @@ import {
   type StringId,
   WorldPosition,
 } from "../../src/data/schema.ts";
-import { contentHash, writeHashed } from "../hash.ts";
-import { parseResource } from "./cr2w.ts";
-import { MissingResource } from "./errors.ts";
+import { writeHashed } from "../hash.ts";
 import { type RawFeature, assignFeatureIds } from "./ids.ts";
 import { stableJson } from "./json.ts";
-import { type RawPin, readHubPins } from "./pins.ts";
+import { type RawPin, readPinFile } from "./pins.ts";
 import type { RegionSource } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
 
@@ -89,19 +87,9 @@ export function buildFeatures(
     return context.useKey(pinNameKey(pin.entityName));
   };
 
-  const records = region.pinFiles.flatMap(({ depotPath, expansion }) => {
-    const stored = game.find(depotPath);
-    if (stored === undefined) {
-      throw new MissingResource({ depotPath });
-    }
-    const bytes = game.read(depotPath);
-    const pins = readHubPins(parseResource(bytes, depotPath), {
-      bundle: stored.bundle,
-      depotPath,
-      contentHash: contentHash(bytes),
-    });
-    return pins.map((pin) => pinFeature(pin, expansion, pinName(pin)));
-  });
+  const records = region.pinFiles.flatMap(({ depotPath, expansion }) =>
+    readPinFile(game, depotPath).map((pin) => pinFeature(pin, expansion, pinName(pin))),
+  );
 
   const { features, collisions } = assignFeatureIds(region.id, records);
   for (const collision of collisions) {

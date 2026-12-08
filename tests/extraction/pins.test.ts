@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { type Resource, parseResource } from "../../tools/extract/cr2w.ts";
-import { readHubPins } from "../../tools/extract/pins.ts";
+import { PINS_CLASS, readHubPins } from "../../tools/extract/pins.ts";
+import { pinFile as writePinFile } from "../../tools/fixtures/regions.ts";
 import {
   type FixtureProperty,
   prop,
@@ -17,13 +18,7 @@ const SOURCE = {
 const resourceOf = (className: string, properties: ReadonlyArray<FixtureProperty>): Resource =>
   parseResource(writeResource({ chunks: [{ className, properties }] }), "pins.w2em");
 const pinFile = (records: ReadonlyArray<ReadonlyArray<FixtureProperty>>): Resource =>
-  resourceOf("CEntityMapPinsResource", [
-    prop(
-      "mappinsInfo",
-      "array:2,0,SEntityMapPinInfo",
-      records.map((properties) => ({ struct: properties })),
-    ),
-  ]);
+  parseResource(writePinFile(records.map((properties) => ({ struct: properties }))), "pins.w2em");
 
 const signpost = [
   prop("entityName", "CName", "fixture_crossing"),
@@ -99,15 +94,15 @@ test("a teleport without a tag or a rotation has an empty tag and no rotation", 
 });
 
 test("a pin file without a list, or with an empty one, has no pins", () => {
-  expect(readHubPins(resourceOf("CEntityMapPinsResource", []), SOURCE)).toEqual([]);
+  expect(readHubPins(resourceOf(PINS_CLASS, []), SOURCE)).toEqual([]);
   expect(readHubPins(pinFile([]), SOURCE)).toEqual([]);
 });
 
 test("another class and a list of the wrong type are corrupt input", () => {
   expect(reasonOf(resourceOf("CQuestMapPinsResource", []))).toContain("CQuestMapPinsResource");
-  expect(
-    reasonOf(resourceOf("CEntityMapPinsResource", [prop("mappinsInfo", "Uint32", 3)])),
-  ).toContain("mappinsInfo");
+  expect(reasonOf(resourceOf(PINS_CLASS, [prop("mappinsInfo", "Uint32", 3)]))).toContain(
+    "mappinsInfo",
+  );
   expect(reasonOf({ file: "pins.w2em", names: [""], imports: [], chunks: [] })).toContain(
     "no chunk",
   );
@@ -133,9 +128,9 @@ test("an incomplete record is corrupt input and is named", () => {
   expect(
     reasonOf(pinFile([[...without("entityPosition"), prop("entityPosition", "Vector", damaged)]])),
   ).toMatch(/record 0.*entityPosition/);
-  expect(
-    reasonOf(resourceOf("CEntityMapPinsResource", [prop("mappinsInfo", "array:2,0,Uint32", [7])])),
-  ).toMatch(/record 0/);
+  expect(reasonOf(resourceOf(PINS_CLASS, [prop("mappinsInfo", "array:2,0,Uint32", [7])]))).toMatch(
+    /record 0/,
+  );
 });
 
 test("an optional field of the wrong type is corrupt input and is named", () => {

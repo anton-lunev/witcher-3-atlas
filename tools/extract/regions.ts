@@ -34,7 +34,8 @@ export interface AreaRecord {
   readonly worldFound: boolean;
 }
 
-const AREAS_FILE = "game/world.w2am";
+/** The depot path of the base game's area list; the fixture writers use it too. */
+export const AREAS_FILE = "game/world.w2am";
 /** The classes the readers choose chunks by; the fixture writers use them too. */
 export const AREAS_CLASS = "CAreaMapPinsResource";
 export const WORLD_DESCRIPTION_CLASS = "CR4WorldDescriptionDLC";

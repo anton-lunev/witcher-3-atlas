@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
@@ -12,18 +11,10 @@ import {
   StringsFile,
 } from "../../src/data/schema.ts";
 import { openBundle } from "../../tools/extract/bundles.ts";
-import { openGame } from "../../tools/extract/game.ts";
+import { gamePaths, openGame } from "../../tools/extract/game.ts";
 import { runExtract } from "../../tools/extract/run.ts";
-import { buildFixtureGame } from "../../tools/fixtures/build.ts";
 import { contentHash } from "../../tools/hash.ts";
-import { filesOf, readJson } from "./helpers.ts";
-
-const fixtureGame = (parent = mkdtempSync(join(tmpdir(), "atlas-run-"))): string => {
-  const root = join(parent, "game");
-  buildFixtureGame(root);
-  return root;
-};
-const emptyDir = (): string => mkdtempSync(join(tmpdir(), "atlas-out-"));
+import { contentsOf, emptyDir, filesOf, fixtureGame, readJson } from "./helpers.ts";
 const extract = (gameRoot: string, out: string): Promise<AtlasEntry> =>
   runExtract({ gameRoot, out, detailRegions: ["fixture-land"] });
 const load = (out: string) => {
@@ -193,13 +184,7 @@ test("the coverage report counts every family", () => {
 test("a second run is byte-identical", async () => {
   const again = emptyDir();
   await extract(gameRoot, again);
-  expect(filesOf(again)).toEqual(filesOf(out));
-  for (const name of filesOf(out)) {
-    expect(
-      Buffer.compare(readFileSync(join(again, name)), readFileSync(join(out, name))),
-      name,
-    ).toBe(0);
-  }
+  expect(contentsOf(again)).toEqual(contentsOf(out));
 });
 
 test("a rerun removes what the last run left and keeps other files", async () => {
@@ -224,7 +209,7 @@ test("a stage that fails leaves no atlas.json", async () => {
   expect(existsSync(join(target, "atlas.json"))).toBe(true);
   // Damage the stored bytes of the expansion pin file. Discovering the regions only looks the file up;
   // the features stage is the first to read it, after the old output has been deleted.
-  const file = join(root, "content", "content0", "bundles", "ep1.bundle");
+  const file = join(gamePaths(root).bundles, "ep1.bundle");
   const bundle = openBundle(file);
   const stored = bundle.find(EXPANSION_PINS)!;
   bundle.close();
@@ -236,6 +221,16 @@ test("a stage that fails leaves no atlas.json", async () => {
     offset: stored.offset,
   });
   expect(existsSync(join(target, "atlas.json"))).toBe(false);
+});
+
+test("a game without an English table is a missing resource that names the file", async () => {
+  const root = fixtureGame();
+  const english = gamePaths(root).stringTable("en");
+  rmSync(english);
+  await expect(extract(root, emptyDir())).rejects.toMatchObject({
+    _tag: "MissingResource",
+    depotPath: english,
+  });
 });
 
 test("an output folder that overlaps the game root is refused before anything is deleted", async () => {

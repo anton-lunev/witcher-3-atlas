@@ -1,9 +1,15 @@
 import { expect, test } from "vitest";
-import { LANGUAGE_MAGIC, decodeStringTable, keyHash } from "../../tools/extract/locales.ts";
+import {
+  ENGLISH_LANGUAGE_KEY,
+  LANGUAGE_MAGIC,
+  PLAIN_LANGUAGE_KEY,
+  decodeStringTable,
+  keyHash,
+} from "../../tools/extract/locales.ts";
 import { writeStringTable } from "../../tools/fixtures/write-string-table.ts";
 import { caught, hex, toHex } from "./helpers.ts";
 
-const EN = 0x43975139;
+const EN = ENGLISH_LANGUAGE_KEY;
 
 const strings = [
   { id: 1053339, text: "Downwarren" },
@@ -59,7 +65,7 @@ test("counts above 63 use the continuation bytes", () => {
 test("every language key in the data sources table is known", () => {
   expect(LANGUAGE_MAGIC.size).toBe(12);
   expect(LANGUAGE_MAGIC.get(EN)).toBe(0x79321793);
-  expect(LANGUAGE_MAGIC.get(0)).toBe(0);
+  expect(LANGUAGE_MAGIC.get(PLAIN_LANGUAGE_KEY)).toBe(0);
   expect(LANGUAGE_MAGIC.get(0x83496237)).toBe(0x73946816);
 });
 

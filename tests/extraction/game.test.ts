@@ -2,13 +2,14 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { openGame, readGameBuild } from "../../tools/extract/game.ts";
+import { FILE_VERSION, gamePaths, openGame, readGameBuild } from "../../tools/extract/game.ts";
 import { writeBundle } from "../../tools/fixtures/write-bundle.ts";
+import { writeExecutable } from "../../tools/fixtures/write-executable.ts";
 import { caught, text } from "./helpers.ts";
 
 const makeRoot = (): string => {
   const root = mkdtempSync(join(tmpdir(), "atlas-game-"));
-  const bundles = join(root, "content", "content0", "bundles");
+  const { bundles } = gamePaths(root);
   mkdirSync(bundles, { recursive: true });
   writeFileSync(
     join(bundles, "b.bundle"),
@@ -71,17 +72,13 @@ test("the build is read from the executable's FileVersion text", () => {
   const opened = openGame(root);
   expect(opened.build).toBe("unknown");
   opened.close();
-  const key = Buffer.from("FileVersion\0", "utf16le");
-  const value = Buffer.from("0.0.0.1(fixture)\0", "utf16le");
-  // The key starts at offset 2 and ends at 26, so the value starts at 28.
-  const exe = Buffer.concat([Buffer.alloc(2), key, Buffer.alloc(2), value, Buffer.alloc(8)]);
   mkdirSync(join(root, "bin", "x64"), { recursive: true });
-  writeFileSync(join(root, "bin", "x64", "witcher3.exe"), exe);
+  writeFileSync(join(root, "bin", "x64", "witcher3.exe"), writeExecutable("0.0.0.1(fixture)"));
   expect(readGameBuild(root)).toBe("0.0.0.1");
   mkdirSync(join(root, "bin", "x64_dx12"), { recursive: true });
   writeFileSync(
     join(root, "bin", "x64_dx12", "witcher3.exe"),
-    Buffer.concat([Buffer.alloc(4), key, Buffer.from("9.9\0", "utf16le")]),
+    Buffer.concat([Buffer.alloc(4), FILE_VERSION, Buffer.from("9.9\0", "utf16le")]),
   );
   expect(readGameBuild(root)).toBe("9.9");
 });

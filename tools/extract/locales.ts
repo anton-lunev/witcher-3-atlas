@@ -1,5 +1,6 @@
 import { ByteReader } from "./bytes.ts";
 import { CorruptInput, UnsupportedVersion } from "./errors.ts";
+import { openFile } from "./files.ts";
 
 /** One decoded `.w3strings` file. */
 export interface StringTable {
@@ -15,12 +16,17 @@ export interface StringTable {
 export const STRING_TABLE_MAGIC = "RTSW";
 export const STRING_TABLE_VERSION = 164;
 
+/** The language key of the English table; the fixture writer uses it too. */
+export const ENGLISH_LANGUAGE_KEY = 0x43975139;
+/** The language key of the tables whose text is not obfuscated, such as `ar`; the fixture writer uses it too. */
+export const PLAIN_LANGUAGE_KEY = 0x00000000;
+
 /** Each language key of `docs/data-sources.md`, section Text tables, and the magic it selects. */
 export const LANGUAGE_MAGIC: ReadonlyMap<number, number> = new Map([
-  [0x00000000, 0x00000000],
+  [PLAIN_LANGUAGE_KEY, 0x00000000],
   [0x24987354, 0x21793217],
   [0x75886138, 0x42791159],
-  [0x43975139, 0x79321793],
+  [ENGLISH_LANGUAGE_KEY, 0x79321793],
   [0x18796651, 0x42387566],
   [0x23863176, 0x75921975],
   [0x42378932, 0x67823218],
@@ -155,4 +161,18 @@ export function decodeStringTable(bytes: Uint8Array, file: string): StringTable 
   }
 
   return { version: STRING_TABLE_VERSION, languageKey, strings, keys };
+}
+
+/**
+ * Reads and decodes the `.w3strings` table at `file`. A file that does not
+ * exist is `MissingResource` naming it; a damaged one is what
+ * `decodeStringTable` throws.
+ */
+export function readStringTable(file: string): StringTable {
+  const source = openFile(file);
+  try {
+    return decodeStringTable(source.read(0, source.size), file);
+  } finally {
+    source.close();
+  }
 }

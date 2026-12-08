@@ -1,7 +1,8 @@
 // The command line is built with `effect/cli`, which Effect marks unstable as a whole.
 // @effect-diagnostics unstableApiUsage:off
-import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { Console, Effect } from "effect";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { Console, Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import {
   CorruptInput,
@@ -12,20 +13,17 @@ import {
 } from "./errors.ts";
 import { runExtract } from "./run.ts";
 
+const ExtractFailure = Schema.Union([
+  UnsupportedVersion,
+  CorruptInput,
+  MissingResource,
+  UnsafeOutput,
+  UnknownRegion,
+]);
 /** The errors `runExtract` rejects with that the command reports in one line; anything else is a defect. */
-export type ExtractFailure =
-  | UnsupportedVersion
-  | CorruptInput
-  | MissingResource
-  | UnsafeOutput
-  | UnknownRegion;
+export type ExtractFailure = typeof ExtractFailure.Type;
 
-const isExtractFailure = (cause: unknown): cause is ExtractFailure =>
-  cause instanceof UnsupportedVersion ||
-  cause instanceof CorruptInput ||
-  cause instanceof MissingResource ||
-  cause instanceof UnsafeOutput ||
-  cause instanceof UnknownRegion;
+const isExtractFailure = Schema.is(ExtractFailure);
 
 /** One line that says what failed and which file, path or name to look at. */
 export function describeFailure(error: ExtractFailure): string {
@@ -55,7 +53,6 @@ const report = (error: ExtractFailure) =>
     Console.error(`extract failed: ${describeFailure(error)}`),
     Effect.sync(() => {
       process.exitCode = 1;
-      return undefined;
     }),
   );
 
@@ -77,15 +74,20 @@ export const extract = Command.make(
     ),
   },
   Effect.fn(function* ({ gameRoot, out, detailRegions }) {
-    // A rejection arrives as an `UnknownError` that keeps the rejected value as its `cause`.
-    const entry = yield* Effect.tryPromise(() => runExtract({ gameRoot, out, detailRegions })).pipe(
-      Effect.catch(({ cause }) => (isExtractFailure(cause) ? report(cause) : Effect.die(cause))),
+    yield* Effect.tryPromise({
+      try: () => runExtract({ gameRoot, out, detailRegions }),
+      catch: (cause) => {
+        if (isExtractFailure(cause)) return cause;
+        throw cause;
+      },
+    }).pipe(
+      Effect.andThen((entry) =>
+        Console.log(
+          `atlas.json written to ${out} (build ${entry.gameBuild}, regions: ${entry.regions.length})`,
+        ),
+      ),
+      Effect.catch(report),
     );
-    if (entry !== undefined) {
-      yield* Console.log(
-        `atlas.json written to ${out} (build ${entry.gameBuild}, regions: ${entry.regions.length})`,
-      );
-    }
   }),
 ).pipe(Command.withDescription("Read an installed game and write the atlas data"));
 

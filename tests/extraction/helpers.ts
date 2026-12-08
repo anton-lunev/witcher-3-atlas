@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspect } from "node:util";
 import { CorruptInput } from "../../tools/extract/errors.ts";
+import { buildFixtureGame } from "../../tools/fixtures/build.ts";
+import { contentHash } from "../../tools/hash.ts";
 
 /** What `run` throws, or `undefined` when it returns. */
 export const caught = (run: () => unknown): unknown => {
@@ -47,5 +49,19 @@ export const filesOf = (dir: string): ReadonlyArray<string> =>
     .map((name) => name.replaceAll("\\", "/"))
     .toSorted();
 
+/** Each of `filesOf(dir)` with the `contentHash` of its bytes, to compare two folders file by file. */
+export const contentsOf = (dir: string): ReadonlyArray<readonly [string, string]> =>
+  filesOf(dir).map((name) => [name, contentHash(readFileSync(join(dir, name)))] as const);
+
 /** The parsed JSON of `file`, to be decoded with a schema. */
 export const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
+
+/** Builds the fixture game root in `<parent>/game`, a new temporary folder by default, and returns its path. */
+export const fixtureGame = (parent = mkdtempSync(join(tmpdir(), "atlas-fixture-"))): string => {
+  const root = join(parent, "game");
+  buildFixtureGame(root);
+  return root;
+};
+
+/** A new, empty temporary folder. */
+export const emptyDir = (): string => mkdtempSync(join(tmpdir(), "atlas-out-"));

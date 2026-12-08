@@ -2,9 +2,11 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { Array as Arr, Order } from "effect";
-import { keyHash } from "../extract/locales.ts";
+import { gamePaths } from "../extract/game.ts";
+import { ENGLISH_LANGUAGE_KEY, PLAIN_LANGUAGE_KEY, keyHash } from "../extract/locales.ts";
 import { pinsPart } from "./pins.ts";
 import { writeBundle } from "./write-bundle.ts";
+import { writeExecutable } from "./write-executable.ts";
 import { writeStringTable } from "./write-string-table.ts";
 import { type TextureFixture, writeTextureCache } from "./write-texture-cache.ts";
 
@@ -30,8 +32,6 @@ export const FIXTURE_PARTS: ReadonlyArray<FixturePart> = [pinsPart];
 
 /** The empty file that marks a folder as one `buildFixtureGame` may replace. */
 const MARKER = ".atlas-fixture";
-const ENGLISH_LANGUAGE_KEY = 0x43975139;
-const PLAIN_LANGUAGE_KEY = 0;
 const BUILD = "0.0.0.1(fixture)";
 
 const byPath = Order.mapInput(Order.String, (item: { readonly path: string }) => item.path);
@@ -53,15 +53,6 @@ function distinct<T>(
     seen.add(value);
   }
   return items;
-}
-
-const zeros = (count: number): Uint8Array => new Uint8Array(count);
-const utf16z = (text: string): Uint8Array => Uint8Array.from(Buffer.from(`${text}\0`, "utf16le"));
-
-/** An executable that holds only the `FileVersion` text, laid out where `readGameBuild` looks for its value. */
-function fixtureExecutable(): Uint8Array {
-  const parts = [zeros(2), utf16z("FileVersion"), zeros(2), utf16z(BUILD), zeros(8)];
-  return Uint8Array.from(parts.flatMap((part) => [...part]));
 }
 
 function writeFile(file: string, bytes: Uint8Array): void {
@@ -107,22 +98,23 @@ export function buildFixtureGame(outDir: string): void {
   }
   rmSync(outDir, { recursive: true, force: true });
 
-  const content = join(outDir, "content", "content0");
+  const paths = gamePaths(outDir);
   const bundles = Arr.groupBy(resources, (resource) => resource.bundle);
   for (const [bundle, entries] of Object.entries(bundles)) {
-    writeFile(join(content, "bundles", bundle), writeBundle(entries.toSorted(byPath)));
+    writeFile(join(paths.bundles, bundle), writeBundle(entries.toSorted(byPath)));
   }
-  writeFile(join(content, "texture.cache"), writeTextureCache(textures));
+  writeFile(paths.textureCache, writeTextureCache(textures));
   writeFile(
-    join(content, "en.w3strings"),
+    paths.stringTable("en"),
     writeStringTable({ languageKey: ENGLISH_LANGUAGE_KEY, strings, keys }),
   );
   writeFile(
-    join(content, "ar.w3strings"),
+    paths.stringTable("ar"),
     writeStringTable({ languageKey: PLAIN_LANGUAGE_KEY, strings, keys }),
   );
-  writeFile(join(outDir, "bin", "x64", "witcher3.exe"), fixtureExecutable());
-  writeFile(join(outDir, MARKER), zeros(0));
+  const [, x64Executable] = paths.executables;
+  writeFile(x64Executable, writeExecutable(BUILD));
+  writeFile(join(outDir, MARKER), new Uint8Array(0));
 }
 
 if (import.meta.main) {

@@ -2,9 +2,10 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { type Game, openGame } from "../../tools/extract/game.ts";
+import { type Game, gamePaths, openGame } from "../../tools/extract/game.ts";
 import { PINS_CLASS } from "../../tools/extract/pins.ts";
 import {
+  AREAS_FILE,
   discoverRegions,
   expansionOf,
   readAreas,
@@ -30,7 +31,7 @@ interface Stored {
 }
 const makeGame = (resources: ReadonlyArray<Stored>): Game => {
   const root = mkdtempSync(join(tmpdir(), "atlas-regions-"));
-  const bundles = join(root, "content", "content0", "bundles");
+  const { bundles } = gamePaths(root);
   mkdirSync(bundles, { recursive: true });
   for (const bundle of new Set(resources.map((resource) => resource.bundle))) {
     const entries = resources.filter((resource) => resource.bundle === bundle);
@@ -51,7 +52,7 @@ const WORLD_AREAS = areaFile([
   areaRecord(1, "AN_One", "levels\\alpha\\alpha.w2w", "map_location_alpha"),
 ]);
 const resources: ReadonlyArray<Stored> = [
-  { bundle: "startup.bundle", path: "game/world.w2am", bytes: WORLD_AREAS },
+  { bundle: "startup.bundle", path: AREAS_FILE, bytes: WORLD_AREAS },
   { bundle: "startup.bundle", path: "levels/alpha/alpha.w2w", bytes: emptyResource(WORLD_CLASS) },
   {
     bundle: "startup.bundle",
@@ -222,7 +223,7 @@ test("regions are grouped by world file and carry their pin files", () => {
 
 test("a mounter for a world without an area record makes a region with no names", () => {
   const game = makeGame([
-    { bundle: "startup.bundle", path: "game/world.w2am", bytes: areaFile([]) },
+    { bundle: "startup.bundle", path: AREAS_FILE, bytes: areaFile([]) },
     {
       bundle: "zz.bundle",
       path: "dlc/zz/zz.reddlc",
@@ -269,7 +270,7 @@ test("a game without the area file, and a mounted pin file that is not there, ar
   const broken = makeGame([
     {
       bundle: "startup.bundle",
-      path: "game/world.w2am",
+      path: AREAS_FILE,
       bytes: areaFile([areaRecord(1, "AN_One", "levels\\alpha\\alpha.w2w")]),
     },
     {
@@ -294,7 +295,7 @@ test("an area record whose name or world path is not a string is corrupt input f
   const game = makeGame([
     {
       bundle: "startup.bundle",
-      path: "game/world.w2am",
+      path: AREAS_FILE,
       bytes: areaFile([
         { struct: [prop("areaName", "Int32", 1), prop("worldPath", "String", "a.w2w")] },
       ]),

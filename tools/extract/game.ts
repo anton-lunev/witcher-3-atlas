@@ -18,9 +18,36 @@ export interface Game {
   readonly textureCache: string;
   stringTable(code: string): string;
   find(depotPath: string): GameResource | undefined;
+  /** The bytes of `depotPath` and the bundle they come from; a missing resource when no bundle holds it. */
+  load(depotPath: string): { readonly bundle: string; readonly bytes: Uint8Array };
   read(depotPath: string): Uint8Array;
   list(suffix: string): ReadonlyArray<GameResource>;
   close(): void;
+}
+
+/** Where an installed game keeps the files the extractor reads; the fixture writer uses it too. */
+export interface GamePaths {
+  readonly content: string;
+  readonly bundles: string;
+  readonly textureCache: string;
+  readonly stringTable: (code: string) => string;
+  /** The game executables, in the order `readGameBuild` tries them: DirectX 12 first. */
+  readonly executables: readonly [string, string];
+}
+
+/** The layout of the game folder at `root`. */
+export function gamePaths(root: string): GamePaths {
+  const content = join(root, "content", "content0");
+  return {
+    content,
+    bundles: join(content, "bundles"),
+    textureCache: join(content, "texture.cache"),
+    stringTable: (code) => join(content, `${code}.w3strings`),
+    executables: [
+      join(root, "bin", "x64_dx12", "witcher3.exe"),
+      join(root, "bin", "x64", "witcher3.exe"),
+    ],
+  };
 }
 
 /**
@@ -29,8 +56,8 @@ export interface Game {
  * bundle a resource is reported from does not change between runs.
  */
 export function openGame(root: string): Game {
-  const content = join(root, "content", "content0");
-  const folder = join(content, "bundles");
+  const paths = gamePaths(root);
+  const folder = paths.bundles;
   if (statSync(folder, { throwIfNoEntry: false })?.isDirectory() !== true) {
     throw new MissingResource({ depotPath: folder });
   }
@@ -61,20 +88,23 @@ export function openGame(root: string): Game {
     throw error;
   }
 
+  const load = (depotPath: string): { readonly bundle: string; readonly bytes: Uint8Array } => {
+    const found = resources.get(depotPath);
+    if (found === undefined) {
+      throw new MissingResource({ depotPath });
+    }
+    return { bundle: found.resource.bundle, bytes: found.bundle.read(found.resource.entry) };
+  };
+
   return {
     root,
     build,
     bundles: names,
-    textureCache: join(content, "texture.cache"),
-    stringTable: (code) => join(content, `${code}.w3strings`),
+    textureCache: paths.textureCache,
+    stringTable: paths.stringTable,
     find: (depotPath) => resources.get(depotPath)?.resource,
-    read: (depotPath) => {
-      const found = resources.get(depotPath);
-      if (found === undefined) {
-        throw new MissingResource({ depotPath });
-      }
-      return found.bundle.read(found.resource.entry);
-    },
+    load,
+    read: (depotPath) => load(depotPath).bytes,
     list: (suffix) =>
       [...resources.values()]
         .map(({ resource }) => resource)
@@ -86,7 +116,8 @@ export function openGame(root: string): Game {
 
 const byPath = Order.mapInput(Order.String, (resource: GameResource) => resource.entry.path);
 
-const FILE_VERSION = Buffer.from("FileVersion\0", "utf16le");
+/** The `FileVersion` key of the executable's version resource, in UTF-16LE with its NUL; the fixture writer uses it too. */
+export const FILE_VERSION = Buffer.from("FileVersion\0", "utf16le");
 
 /**
  * The `FileVersion` text of the game executable up to its first `(`, found
@@ -94,10 +125,7 @@ const FILE_VERSION = Buffer.from("FileVersion\0", "utf16le");
  * 4 and ends at a UTF-16 NUL. `unknown` without an executable or the key.
  */
 export function readGameBuild(root: string): string {
-  const exe = [
-    join(root, "bin", "x64_dx12", "witcher3.exe"),
-    join(root, "bin", "x64", "witcher3.exe"),
-  ].find((file) => existsSync(file));
+  const exe = gamePaths(root).executables.find((file) => existsSync(file));
   if (exe === undefined) {
     return "unknown";
   }

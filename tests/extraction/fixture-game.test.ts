@@ -3,15 +3,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { openGame } from "../../tools/extract/game.ts";
-import { decodeStringTable, keyHash } from "../../tools/extract/locales.ts";
+import {
+  ENGLISH_LANGUAGE_KEY,
+  PLAIN_LANGUAGE_KEY,
+  keyHash,
+  readStringTable,
+} from "../../tools/extract/locales.ts";
 import { discoverRegions } from "../../tools/extract/regions.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
 import { buildFixtureGame } from "../../tools/fixtures/build.ts";
-import { filesOf } from "./helpers.ts";
+import { contentsOf, filesOf, fixtureGame } from "./helpers.ts";
+
+// The fixture that the read-only tests share.
+const root = fixtureGame();
 
 test("the fixture game root opens like an installed game", () => {
-  const root = join(mkdtempSync(join(tmpdir(), "atlas-fixture-")), "game");
-  buildFixtureGame(root);
   const game = openGame(root);
   expect(game.build).toBe("0.0.0.1");
   expect(game.bundles).toEqual(["ep1.bundle", "startup.bundle"]);
@@ -44,12 +50,10 @@ test("the fixture game root opens like an installed game", () => {
 });
 
 test("the fixture has an obfuscated English table and a plain second table", () => {
-  const root = join(mkdtempSync(join(tmpdir(), "atlas-fixture-")), "game");
-  buildFixtureGame(root);
   const game = openGame(root);
-  const en = decodeStringTable(readFileSync(game.stringTable("en")), "en.w3strings");
-  const ar = decodeStringTable(readFileSync(game.stringTable("ar")), "ar.w3strings");
-  expect([en.languageKey, ar.languageKey]).toEqual([0x43975139, 0]);
+  const en = readStringTable(game.stringTable("en"));
+  const ar = readStringTable(game.stringTable("ar"));
+  expect([en.languageKey, ar.languageKey]).toEqual([ENGLISH_LANGUAGE_KEY, PLAIN_LANGUAGE_KEY]);
   expect([...en.strings]).toEqual([
     [9000000, "Fixture Land"],
     [9000001, "Fixture Crossing"],
@@ -63,12 +67,9 @@ test("the fixture has an obfuscated English table and a plain second table", () 
 });
 
 test("building twice gives the same bytes, and a folder that is not a fixture is left alone", () => {
-  const first = join(mkdtempSync(join(tmpdir(), "atlas-fixture-")), "game");
-  const second = join(mkdtempSync(join(tmpdir(), "atlas-fixture-")), "game");
-  buildFixtureGame(first);
+  const second = fixtureGame();
   buildFixtureGame(second);
-  buildFixtureGame(second);
-  expect(filesOf(first)).toEqual([
+  expect(filesOf(root)).toEqual([
     ".atlas-fixture",
     "bin/x64/witcher3.exe",
     "content/content0/ar.w3strings",
@@ -77,13 +78,7 @@ test("building twice gives the same bytes, and a folder that is not a fixture is
     "content/content0/en.w3strings",
     "content/content0/texture.cache",
   ]);
-  expect(filesOf(second)).toEqual(filesOf(first));
-  for (const name of filesOf(first)) {
-    expect(
-      Buffer.compare(readFileSync(join(first, name)), readFileSync(join(second, name))),
-      name,
-    ).toBe(0);
-  }
+  expect(contentsOf(second)).toEqual(contentsOf(root));
   const foreign = mkdtempSync(join(tmpdir(), "atlas-foreign-"));
   writeFileSync(join(foreign, "keep.txt"), "mine");
   expect(() => buildFixtureGame(foreign)).toThrow(/atlas-foreign-/);
