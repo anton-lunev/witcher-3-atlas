@@ -26,13 +26,17 @@ export interface TextureFixture {
  * chunk-offset table, the paths, one entry per texture in the given order, and
  * the footer. Format 8 is encoded as BC3; any other format stores `rgba` as
  * given. The hash, timestamp and unknown fields are zero, except the two that
- * hold the same value in every entry of the game's cache.
+ * hold the same value in every entry of the game's cache. A width, height or
+ * format that does not fit its field is a plain `Error`.
  */
 export function writeTextureCache(textures: ReadonlyArray<TextureFixture>): Uint8Array {
   const encoder = new TextEncoder();
   let pages = 0;
   let pathTableSize = 0;
   const layout = textures.map((texture) => {
+    checkField(texture, "width", texture.width, 0xffff);
+    checkField(texture, "height", texture.height, 0xffff);
+    checkField(texture, "format", texture.format, 0xff);
     const image =
       texture.format === TEXTURE_FORMAT_DXT5 ? encodeSolidBlocks(texture) : texture.rgba;
     const stream = deflateSync(image);
@@ -80,6 +84,13 @@ export function writeTextureCache(textures: ReadonlyArray<TextureFixture>): Uint
   bytes.set(encoder.encode(TEXTURE_CACHE_MAGIC), footerAt + 24);
   view.setUint32(footerAt + 28, TEXTURE_CACHE_VERSION, true);
   return bytes;
+}
+
+/** A plain error when `value`, the texture's `field`, is not a whole number from 0 to `max`, which its entry field holds. */
+function checkField(texture: TextureFixture, field: string, value: number, max: number): void {
+  if (!Number.isInteger(value) || value < 0 || value > max) {
+    throw new Error(`${texture.path}: ${field} ${value} does not fit its field, 0 to ${max}`);
+  }
 }
 
 /**

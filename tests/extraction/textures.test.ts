@@ -1,5 +1,7 @@
+import { join } from "node:path";
 import { expect, test } from "vitest";
-import { fnv1a64, openTextureCache } from "../../tools/extract/textures.ts";
+import { MissingResource } from "../../tools/extract/errors.ts";
+import { TEXTURE_TABLES_LIMIT, fnv1a64, openTextureCache } from "../../tools/extract/textures.ts";
 import {
   type TextureFixture,
   writeTextureCache,
@@ -175,5 +177,146 @@ test("the fixture writer rejects a block it cannot encode exactly", () => {
   const gradient = fill(4, 4, (x) => [x * 60, 0, 0, 255]);
   expect(() =>
     writeTextureCache([{ path: "a.jpg", width: 4, height: 4, format: 8, rgba: gradient }]),
-  ).toThrow();
+  ).toThrow("is not one colour");
+  const grey = fill(4, 4, () => [128, 0, 0, 255]);
+  expect(() =>
+    writeTextureCache([{ path: "b.jpg", width: 4, height: 4, format: 8, rgba: grey }]),
+  ).toThrow("has a channel other than 0 or 255");
+  const narrow = fill(6, 4, () => [255, 0, 0, 255]);
+  expect(() =>
+    writeTextureCache([{ path: "c.jpg", width: 6, height: 4, format: 8, rgba: narrow }]),
+  ).toThrow("is not whole 4 × 4 blocks");
+});
+
+test("the fixture writer rejects a width, height or format its field cannot hold", () => {
+  const texture = { path: "d.png", width: 1, height: 1, format: 253, rgba: new Uint8Array(4) };
+  for (const [field, value] of [
+    ["width", 0x10000],
+    ["height", -1],
+    ["format", 256],
+    ["width", 1.5],
+  ] as const) {
+    expect(() => writeTextureCache([{ ...texture, [field]: value }])).toThrow(
+      `d.png: ${field} ${value} does not fit its field`,
+    );
+  }
+});
+
+/** The written cache of `textures` with `change` applied through a view, and the footer's checksum written again. */
+const rewritten = (
+  change: (view: DataView, at: { readonly footer: number; readonly entries: number }) => void,
+): Uint8Array => {
+  const bytes = Uint8Array.from(writeTextureCache(textures));
+  const view = new DataView(bytes.buffer);
+  const footer = bytes.length - 32;
+  const tablesAt = view.getUint32(footer + 8, true) * 4096;
+  change(view, { footer, entries: tablesAt + view.getUint32(footer + 16, true) });
+  view.setBigUint64(footer, fnv1a64(bytes.subarray(tablesAt, footer)), true);
+  return bytes;
+};
+const HUT = 1;
+const entryAt = (entries: number, index: number): number => entries + index * 52;
+
+test("tables above the limit are refused, even when the footer's sizes are consistent", () => {
+  // No pages and a path table of one byte more than the limit, which ends exactly at the footer.
+  const written = writeTextureCache(textures);
+  const footer = TEXTURE_TABLES_LIMIT + 1;
+  const bytes = new Uint8Array(footer + 32);
+  bytes.set(written.subarray(written.length - 32), footer);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(footer + 8, 0, true);
+  view.setUint32(footer + 12, 0, true);
+  view.setUint32(footer + 16, TEXTURE_TABLES_LIMIT + 1, true);
+  view.setUint32(footer + 20, 0, true);
+  expect(caught(() => openTextureCache(save(bytes)))).toMatchObject({
+    _tag: "CorruptInput",
+    offset: footer,
+    reason: `tables of ${TEXTURE_TABLES_LIMIT + 1} bytes are above the limit of ${TEXTURE_TABLES_LIMIT}`,
+  });
+});
+
+test("a path without its NUL or not in UTF-8 is corrupt input that names the entry", () => {
+  const noNul = rewritten((view, { entries }) => view.setUint8(entries - 1, 0x58));
+  expect(caught(() => openTextureCache(save(noNul)))).toMatchObject({
+    _tag: "CorruptInput",
+    reason: expect.stringMatching(/^the path of entry 2, at \d+: string has no terminating NUL$/),
+  });
+  const notUtf8 = rewritten((view, { footer }) =>
+    view.setUint8(view.getUint32(footer + 8, true) * 4096, 0xff),
+  );
+  expect(caught(() => openTextureCache(save(notUtf8)))).toMatchObject({
+    _tag: "CorruptInput",
+    offset: 3 * 4096,
+    reason: expect.stringMatching(/^the path of entry 0, at \d+: invalid UTF-8$/),
+  });
+});
+
+test("a chunk that passes the end of the pages is refused before it is read", () => {
+  const bytes = rewritten((view, { entries }) =>
+    view.setUint32(entryAt(entries, HUT) + 12, 0xffff_ffff, true),
+  );
+  const cache = openTextureCache(save(bytes));
+  expect(caught(() => cache.decode(cache.entries[HUT]!))).toMatchObject({
+    _tag: "CorruptInput",
+    offset: 4096,
+    reason: expect.stringContaining("pass the end of the pages at 12288"),
+  });
+  cache.close();
+});
+
+test("more than one mip or slice is refused on decode", () => {
+  for (const [field, found] of [
+    [28, "texture format 253, 2 mips, 1 slices"],
+    [30, "texture format 253, 1 mips, 2 slices"],
+  ] as const) {
+    const bytes = rewritten((view, { entries }) =>
+      view.setUint16(entryAt(entries, HUT) + field, 2, true),
+    );
+    const cache = openTextureCache(save(bytes));
+    expect(caught(() => cache.decode(cache.entries[HUT]!))).toMatchObject({
+      _tag: "UnsupportedVersion",
+      found,
+    });
+    cache.close();
+  }
+});
+
+test("an image that inflates to another size than its sides give is corrupt input", () => {
+  // The hut is 3 × 2 in 24 bytes; as 4 × 2 it would have 32.
+  const bytes = rewritten((view, { entries }) =>
+    view.setUint16(entryAt(entries, HUT) + 24, 4, true),
+  );
+  const cache = openTextureCache(save(bytes));
+  expect(caught(() => cache.decode(cache.entries[HUT]!))).toMatchObject({
+    _tag: "CorruptInput",
+    offset: 4096,
+    reason: "gameplay/gui_new/interiors/hut.png: 24 bytes where a 4 × 2 image has 32",
+  });
+  cache.close();
+});
+
+test("an image of no pixels decodes to no bytes", () => {
+  const cache = openTextureCache(
+    save(
+      writeTextureCache([
+        { path: "empty.png", width: 0, height: 0, format: 253, rgba: new Uint8Array(0) },
+      ]),
+    ),
+  );
+  expect(cache.decode(cache.find("empty.png")!)).toEqual({
+    width: 0,
+    height: 0,
+    rgba: new Uint8Array(0),
+  });
+  cache.close();
+});
+
+test("a cache path that runs through a file keeps the operating system's error", () => {
+  const error = caught(() => openTextureCache(join(save(new Uint8Array(0)), "texture.cache")));
+  // Windows reports that the path does not exist; elsewhere the error is the open call's ENOTDIR.
+  if (error instanceof MissingResource) {
+    expect(process.platform).toBe("win32");
+  } else {
+    expect(error).toMatchObject({ code: "ENOTDIR", syscall: "open" });
+  }
 });

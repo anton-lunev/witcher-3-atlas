@@ -89,7 +89,7 @@ test("a non-finite seek target is corrupt input at the current offset", () => {
       _tag: "CorruptInput",
       file: "sample.bin",
       offset: 5,
-      reason: expect.stringContaining(String(target)),
+      reason: `cannot seek to ${target} in ${sample.length} bytes`,
     });
   }
 });

@@ -1,7 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { FILE_VERSION, gamePaths, openGame, readGameBuild } from "../../tools/extract/game.ts";
+import { MissingResource } from "../../tools/extract/errors.ts";
+import { fileVersionKey, gamePaths, openGame, readGameBuild } from "../../tools/extract/game.ts";
 import { writeBundle } from "../../tools/fixtures/write-bundle.ts";
 import { writeExecutable } from "../../tools/fixtures/write-executable.ts";
 import { caught, tempDir, text } from "./helpers.ts";
@@ -62,7 +63,13 @@ test("a missing resource and a missing bundles folder are named", () => {
   });
   game.close();
   const empty = tempDir("atlas-empty-");
-  expect(caught(() => openGame(empty))).toMatchObject({ _tag: "MissingResource" });
+  const error = caught(() => openGame(empty));
+  expect(error).toBeInstanceOf(MissingResource);
+  // The reader joins the path with the platform's separator; compared in forward slashes.
+  const forward = (path: string): string => path.replaceAll("\\", "/");
+  expect(error instanceof MissingResource && forward(error.depotPath)).toBe(
+    `${forward(empty)}/content/content0/bundles`,
+  );
 });
 
 test("the build is read from the executable's FileVersion text", () => {
@@ -77,7 +84,18 @@ test("the build is read from the executable's FileVersion text", () => {
   mkdirSync(join(root, "bin", "x64_dx12"), { recursive: true });
   writeFileSync(
     join(root, "bin", "x64_dx12", "witcher3.exe"),
-    Buffer.concat([Buffer.alloc(4), FILE_VERSION, Buffer.from("9.9\0", "utf16le")]),
+    Buffer.concat([Buffer.alloc(4), fileVersionKey(), Buffer.from("9.9\0", "utf16le")]),
   );
   expect(readGameBuild(root)).toBe("9.9");
+  // The key ends the file, so no text follows it.
+  writeFileSync(
+    join(root, "bin", "x64_dx12", "witcher3.exe"),
+    Buffer.concat([Buffer.alloc(2), fileVersionKey()]),
+  );
+  expect(readGameBuild(root)).toBe("unknown");
+});
+
+test("the FileVersion key is a new buffer on each call", () => {
+  fileVersionKey().fill(0);
+  expect(fileVersionKey().toString("utf16le")).toBe("FileVersion\0");
 });

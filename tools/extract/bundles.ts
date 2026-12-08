@@ -87,17 +87,19 @@ function readIndex(source: OpenFile): ReadonlyArray<BundleEntry> {
     index.seek(record);
     const path = index.fixedString(BUNDLE_PATH_FIELD).replaceAll("\\", "/");
     index.seek(record + 0x110);
-    const offset = index.u64();
+    // Compared as a bigint, so an offset above 2^53 is reported at its record like any other.
+    const storedOffset = index.bigUint64();
     const size = index.u32();
     const compressedSize = index.u32();
     const checksum = index.u32();
     const compression = index.u32();
-    if (offset + compressedSize > fileSize) {
+    if (storedOffset + BigInt(compressedSize) > BigInt(fileSize)) {
       index.fail(
-        `${path}: ${compressedSize} bytes at ${offset} pass the end at ${fileSize}`,
+        `${path}: ${compressedSize} bytes at ${storedOffset} pass the end at ${fileSize}`,
         record,
       );
     }
+    const offset = Number(storedOffset);
     entries.push({ path, offset, size, compressedSize, crc32: checksum, compression });
   }
   return entries;
@@ -118,7 +120,8 @@ function readEntry(source: OpenFile, entry: BundleEntry): Uint8Array {
   let bytes: Uint8Array = stored;
   if (entry.compression === 1) {
     try {
-      bytes = inflateSync(stored);
+      // The bound keeps a damaged stream from allocating more than the recorded size.
+      bytes = inflateSync(stored, { maxOutputLength: Math.max(1, entry.size) });
     } catch (error) {
       throw corrupt(`inflate failed: ${String(error)}`);
     }

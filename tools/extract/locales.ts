@@ -78,7 +78,10 @@ export function obfuscate(text: Uint8Array, magic: number): void {
 
 /**
  * Decodes a `.w3strings` table of version 164, the layout of
- * `docs/data-sources.md`, section Text tables.
+ * `docs/data-sources.md`, section Text tables. A second index record with the
+ * same string ID is corrupt input at that record. A second key with the same
+ * 32-bit hash is ignored: `keys` holds the first, because distinct keys can
+ * share a hash.
  */
 export function decodeStringTable(bytes: Uint8Array, file: string): StringTable {
   if (bytes.length < MINIMUM_SIZE) {
@@ -113,12 +116,17 @@ export function decodeStringTable(bytes: Uint8Array, file: string): StringTable 
   }
 
   const index: Array<{ record: number; id: number; offset: number; length: number }> = [];
+  const ids = new Set<number>();
   const stringCount = body.count();
   for (let read = 0; read < stringCount; read++) {
     const record = body.offset;
     const id = (body.u32() ^ magic) >>> 0;
     const offset = body.u32();
     const length = body.u32();
+    if (ids.has(id)) {
+      return body.fail(`string ID ${id} is in the index twice`, record);
+    }
+    ids.add(id);
     index.push({ record, id, offset, length });
   }
 
@@ -126,7 +134,11 @@ export function decodeStringTable(bytes: Uint8Array, file: string): StringTable 
   const keyCount = body.count();
   for (let read = 0; read < keyCount; read++) {
     const hash = body.u32();
-    keys.set(hash, (body.u32() ^ magic) >>> 0);
+    const id = (body.u32() ^ magic) >>> 0;
+    // Two keys can share a 32-bit hash; the first one is kept.
+    if (!keys.has(hash)) {
+      keys.set(hash, id);
+    }
   }
 
   const bufferField = body.offset;

@@ -1,4 +1,4 @@
-import { FILE_VERSION } from "../extract/game.ts";
+import { fileVersionKey } from "../extract/game.ts";
 
 /**
  * An executable that holds only its `FileVersion` text: 2 zero bytes, the key,
@@ -9,7 +9,7 @@ import { FILE_VERSION } from "../extract/game.ts";
 export function writeExecutable(fileVersion: string): Uint8Array {
   return Buffer.concat([
     Buffer.alloc(2),
-    FILE_VERSION,
+    fileVersionKey(),
     Buffer.alloc(2),
     Buffer.from(`${fileVersion}\0`, "utf16le"),
     Buffer.alloc(8),

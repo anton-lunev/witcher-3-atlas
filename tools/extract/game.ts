@@ -112,13 +112,22 @@ export function openGame(root: string): Game {
 
 const byPath = Order.mapInput(Order.String, (resource: GameResource) => resource.entry.path);
 
-/** The `FileVersion` key of the executable's version resource, in UTF-16LE with its NUL; the fixture writer uses it too. */
-export const FILE_VERSION = Buffer.from("FileVersion\0", "utf16le");
+const FILE_VERSION_TEXT = "FileVersion\0";
+const FILE_VERSION = Buffer.from(FILE_VERSION_TEXT, "utf16le");
+
+/**
+ * The `FileVersion` key of the executable's version resource, in UTF-16LE with
+ * its NUL, as a new buffer on each call; the fixture writer uses it too.
+ */
+export function fileVersionKey(): Buffer {
+  return Buffer.from(FILE_VERSION_TEXT, "utf16le");
+}
 
 /**
  * The `FileVersion` text of the game executable up to its first `(`, found
  * without a resource parser: the value follows the key at the next multiple of
- * 4 and ends at a UTF-16 NUL. `unknown` without an executable or the key.
+ * 4 and ends at a UTF-16 NUL. `unknown` without an executable, without the key,
+ * or when no text follows the key.
  */
 export function readGameBuild(root: string): string {
   const exe = gamePaths(root).executables.find((file) => existsSync(file));
@@ -137,5 +146,6 @@ export function readGameBuild(root: string): string {
   }
   const value = bytes.toString("utf16le", start, end);
   const bracket = value.indexOf("(");
-  return bracket === -1 ? value : value.slice(0, bracket);
+  const build = bracket === -1 ? value : value.slice(0, bracket);
+  return build === "" ? "unknown" : build;
 }

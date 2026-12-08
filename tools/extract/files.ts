@@ -22,7 +22,13 @@ export function openFile(file: string): OpenFile {
     fd = openSync(file, "r");
   } catch (error) {
     // Asks the file system again, as `openGame` does, instead of reading the error's code.
-    if (statSync(file, { throwIfNoEntry: false }) === undefined) {
+    let missing = false;
+    try {
+      missing = statSync(file, { throwIfNoEntry: false }) === undefined;
+    } catch {
+      // The open error is the one to report; the failure of this second question adds nothing.
+    }
+    if (missing) {
       throw new MissingResource({ depotPath: file });
     }
     throw error;

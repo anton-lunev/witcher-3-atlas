@@ -159,6 +159,59 @@ test("a wrong buffer length, a string outside the buffer and invalid text name t
   });
 });
 
+test("a language key with the high bit set decodes as an unsigned number", () => {
+  const table = decodeStringTable(
+    writeStringTable({ languageKey: 0x83496237, strings, keys }),
+    "jp.w3strings",
+  );
+  expect(table.languageKey).toBe(0x83496237);
+  expect([...table.strings]).toEqual(strings.map((entry) => [entry.id, entry.text]));
+});
+
+test("an empty table decodes to no strings and no keys", () => {
+  const bytes = writeStringTable({ languageKey: EN, strings: [], keys: [] });
+  // Magic, version, key high, three zero counts, key low.
+  expect(toHex(bytes)).toBe("52545357a40000009743000000" + "3951");
+  const table = decodeStringTable(bytes, "en.w3strings");
+  expect(table.strings.size).toBe(0);
+  expect(table.keys.size).toBe(0);
+});
+
+test("a second record with the same string ID is corrupt input at that record", () => {
+  // Index records at 11 and 23.
+  const bytes = writeStringTable({
+    languageKey: EN,
+    strings: [
+      { id: 5, text: "A" },
+      { id: 5, text: "B" },
+    ],
+    keys: [],
+  });
+  expect(caught(() => decodeStringTable(bytes, "en.w3strings"))).toMatchObject({
+    _tag: "CorruptInput",
+    offset: 23,
+    reason: expect.stringContaining("string ID 5"),
+  });
+});
+
+test("a second key with the same hash keeps the first", () => {
+  const table = decodeStringTable(
+    writeStringTable({
+      languageKey: EN,
+      strings: [
+        { id: 1, text: "A" },
+        { id: 2, text: "B" },
+      ],
+      keys: [
+        { hash: 77, id: 1 },
+        { hash: 77, id: 2 },
+      ],
+    }),
+    "en.w3strings",
+  );
+  expect([...table.keys]).toEqual([[77, 1]]);
+});
+
 test("decoding leaves the caller's bytes as they were", () => {
   // A Node Buffer: its `slice` is a view, so a decoder that undoes the obfuscation in a slice changes the input.
   const bytes = Buffer.from(writeStringTable({ languageKey: EN, strings, keys }));

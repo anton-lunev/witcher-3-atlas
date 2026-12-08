@@ -11,7 +11,8 @@ export function dxt5Size(width: number, height: number): number {
 /**
  * Decodes BC3 (DXT5) blocks into `width × height` pixels of R, G, B, A, rows
  * top to bottom. `data` holds `dxt5Size(width, height)` bytes; the caller
- * checks its length. Pixels of an edge block that fall outside the image are
+ * checks its length, because bytes missing from shorter data read as zeros
+ * instead of failing. Pixels of an edge block that fall outside the image are
  * dropped. The format's descriptions leave the rounding open; this one is that
  * of the reader that decoded the game's tiles.
  */

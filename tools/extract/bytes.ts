@@ -68,10 +68,16 @@ export class ByteReader {
     return this.#offset;
   }
 
-  /** Moves the cursor to `offset`; `length` itself is allowed. */
+  /**
+   * Moves the cursor to `offset`; `length` itself is allowed. A target that is
+   * not finite is reported at the current offset, and the reason names it.
+   */
   seek(offset: number): void {
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > this.length) {
-      this.fail(`cannot seek to ${offset} in ${this.length} bytes`, offset);
+      this.fail(
+        `cannot seek to ${offset} in ${this.length} bytes`,
+        Number.isFinite(offset) ? offset : this.#offset,
+      );
     }
     this.#offset = offset;
   }

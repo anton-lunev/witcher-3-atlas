@@ -43,6 +43,13 @@ export const TEXTURE_CHUNK_HEADER = 9;
 export const TEXTURE_FORMAT_DXT5 = 8;
 export const TEXTURE_FORMAT_RGBA = 253;
 
+/**
+ * The largest size of the tables before the footer that `openTextureCache`
+ * reads, so a footer with consistent but absurd sizes cannot make it read most
+ * of the file. The cache of build 5.0.0.1145604 has tables of 3,458,404 bytes.
+ */
+export const TEXTURE_TABLES_LIMIT = 64 * 1024 * 1024;
+
 const FNV_OFFSET_BASIS = 0xcbf29ce484222325n;
 const FNV_PRIME = 0x100000001b3n;
 
@@ -64,7 +71,7 @@ export function fnv1a64(bytes: Uint8Array): bigint {
 export function openTextureCache(file: string): TextureCache {
   const source = openFile(file);
   try {
-    const entries = readTables(source);
+    const { entries, tablesAt } = readTables(source);
     // The game repeats some paths; `find` returns the first entry of each. A
     // map, because the tile stage looks up every tile by path.
     const byPath = new Map<string, TextureEntry>();
@@ -77,7 +84,7 @@ export function openTextureCache(file: string): TextureCache {
       file,
       entries,
       find: (path) => byPath.get(path),
-      decode: (entry) => decodeEntry(source, entry),
+      decode: (entry) => decodeEntry(source, entry, tablesAt),
       close: source.close,
     };
   } catch (error) {
@@ -86,7 +93,10 @@ export function openTextureCache(file: string): TextureCache {
   }
 }
 
-function readTables(source: OpenFile): ReadonlyArray<TextureEntry> {
+function readTables(source: OpenFile): {
+  readonly entries: ReadonlyArray<TextureEntry>;
+  readonly tablesAt: number;
+} {
   const { file, size: fileSize } = source;
   if (fileSize < TEXTURE_FOOTER) {
     throw new CorruptInput({
@@ -118,6 +128,9 @@ function readTables(source: OpenFile): ReadonlyArray<TextureEntry> {
   const pathsAt = offsetCount * 4;
   const entriesAt = pathsAt + pathTableSize;
   const tablesSize = entriesAt + entryCount * TEXTURE_ENTRY;
+  if (tablesSize > TEXTURE_TABLES_LIMIT) {
+    footer.fail(`tables of ${tablesSize} bytes are above the limit of ${TEXTURE_TABLES_LIMIT}`, 0);
+  }
   if (tablesAt + tablesSize !== footerAt) {
     footer.fail(
       `${usedPages} pages and tables of ${tablesSize} bytes do not end at the footer at ${footerAt}`,
@@ -145,6 +158,7 @@ function readTables(source: OpenFile): ReadonlyArray<TextureEntry> {
   const tables = new ByteReader(tablesBytes, file, 0, tablesAt);
   const entries: Array<TextureEntry> = [];
   for (let record = entriesAt; record < tablesSize; record += TEXTURE_ENTRY) {
+    const entryIndex = (record - entriesAt) / TEXTURE_ENTRY;
     tables.seek(record + 4);
     const pathOffset = tables.i32();
     const page = tables.u32();
@@ -165,7 +179,7 @@ function readTables(source: OpenFile): ReadonlyArray<TextureEntry> {
       );
     }
     paths.seek(pathOffset);
-    const path = paths.zString().replaceAll("\\", "/");
+    const path = entryPath(paths, entryIndex, tablesAt + record).replaceAll("\\", "/");
     entries.push({
       path,
       page,
@@ -178,10 +192,27 @@ function readTables(source: OpenFile): ReadonlyArray<TextureEntry> {
       format,
     });
   }
-  return entries;
+  return { entries, tablesAt };
 }
 
-function decodeEntry(source: OpenFile, entry: TextureEntry): DecodedTexture {
+/** The path at the cursor of `paths`; a path without its NUL or not UTF-8 is corrupt input whose reason names the entry. */
+function entryPath(paths: ByteReader, entryIndex: number, record: number): string {
+  try {
+    return paths.zString();
+  } catch (error) {
+    if (error instanceof CorruptInput) {
+      throw new CorruptInput({
+        file: error.file,
+        offset: error.offset,
+        reason: `the path of entry ${entryIndex}, at ${record}: ${error.reason}`,
+      });
+    }
+    throw error;
+  }
+}
+
+/** Decodes `entry`, whose stored chunk must end at `tablesAt`, where the pages end, or before. */
+function decodeEntry(source: OpenFile, entry: TextureEntry, tablesAt: number): DecodedTexture {
   const { file } = source;
   const { width, height, format } = entry;
   if (
@@ -200,6 +231,12 @@ function decodeEntry(source: OpenFile, entry: TextureEntry): DecodedTexture {
   const corrupt = (reason: string): CorruptInput =>
     new CorruptInput({ file, offset: at, reason: `${entry.path}: ${reason}` });
 
+  // Checked before anything is allocated: the size is a u32 from the entry table.
+  if (at + entry.compressedSize > tablesAt) {
+    throw corrupt(
+      `${entry.compressedSize} bytes at ${at} pass the end of the pages at ${tablesAt}`,
+    );
+  }
   // One mip of one slice is one chunk: its header, then the zlib stream.
   const stored = source.read(at, entry.compressedSize);
   let image: Uint8Array;
