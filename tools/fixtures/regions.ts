@@ -1,6 +1,11 @@
 import { PINS_CLASS } from "../extract/pins.ts";
-import { AREAS_CLASS, PINS_MOUNTER_CLASS } from "../extract/regions.ts";
+import { AREAS_CLASS, PINS_MOUNTER_CLASS, WORLD_DESCRIPTION_CLASS } from "../extract/regions.ts";
 import { type FixtureValue, prop, writeResource } from "./write-resource.ts";
+
+/** Classes no reader checks; the fixtures write them as the game stores them. */
+export const WORLD_CLASS = "CGameWorld";
+export const QUEST_PINS_CLASS = "CQuestMapPinsResource";
+const DLC_DEFINITION_CLASS = "CDLCDefinition";
 
 /** A resource of one chunk of class `className` with no properties, such as a world file that only has to exist. */
 export const emptyResource = (className: string): Uint8Array =>
@@ -36,15 +41,15 @@ export const areaFile = (records: ReadonlyArray<FixtureValue>): Uint8Array =>
 export const pinsMounter = (world: string, pins: string, questPins?: string): Uint8Array =>
   writeResource({
     imports: [
-      { path: world, className: "CGameWorld", flags: 4 },
+      { path: world, className: WORLD_CLASS, flags: 4 },
       { path: pins, className: PINS_CLASS, flags: 4 },
       ...(questPins === undefined
         ? []
-        : [{ path: questPins, className: "CQuestMapPinsResource", flags: 4 }]),
+        : [{ path: questPins, className: QUEST_PINS_CLASS, flags: 4 }]),
     ],
     chunks: [
       {
-        className: "CDLCDefinition",
+        className: DLC_DEFINITION_CLASS,
         properties: [prop("mounters", "array:2,0,ptr:IGameplayDLCMounter", [{ chunk: 1 }])],
       },
       {
@@ -55,7 +60,32 @@ export const pinsMounter = (world: string, pins: string, questPins?: string): Ui
           prop("mappinsFilePath", `soft:${PINS_CLASS}`, { import: 1 }),
           ...(questPins === undefined
             ? []
-            : [prop("questMappinsFilePath", "soft:CQuestMapPinsResource", { import: 2 })]),
+            : [prop("questMappinsFilePath", `soft:${QUEST_PINS_CLASS}`, { import: 2 })]),
+        ],
+      },
+    ],
+  });
+
+/**
+ * A `.reddlc` like `dlc/bob/activation_bob.reddlc`: a `CDLCDefinition` and a
+ * `CR4WorldDescriptionDLC` whose `mapPinInfo` names one area. Like the game's,
+ * the record stores no `areaType`.
+ */
+export const worldDescription = (areaName: string, worldPath: string, key: string): Uint8Array =>
+  writeResource({
+    chunks: [
+      { className: DLC_DEFINITION_CLASS, properties: [] },
+      {
+        className: WORLD_DESCRIPTION_CLASS,
+        parent: 0,
+        properties: [
+          prop("mapPinInfo", "SAreaMapPinInfo", {
+            struct: [
+              prop("areaName", "CName", areaName),
+              prop("worldPath", "String", worldPath),
+              prop("localisationName", "CName", key),
+            ],
+          }),
         ],
       },
     ],

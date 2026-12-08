@@ -4,7 +4,7 @@ import { type Expansion, RegionId } from "../../src/data/schema.ts";
 import { parseResource } from "./cr2w.ts";
 import { MissingResource } from "./errors.ts";
 import type { Game } from "./game.ts";
-import { type StoredFields, chunkFields, rootChunk } from "./stored-fields.ts";
+import { type StoredFields, chunkFields, rootFields } from "./stored-fields.ts";
 
 /** A `.w2em` pin file of a region and the expansion it comes with. */
 export interface PinFile {
@@ -105,7 +105,7 @@ const byAreaType = Order.mapInput(
 export function readAreas(game: Game): ReadonlyArray<AreaRecord> {
   const resource = parseResource(game.read(AREAS_FILE), AREAS_FILE);
   // `toSorted` is stable, so records of one area type stay in record order.
-  const base = chunkFields(resource, rootChunk(resource, AREAS_CLASS))
+  const base = rootFields(resource, AREAS_CLASS)
     .records("mappinsInfo")
     .toSorted(byAreaType)
     .map((record) => areaRecord(game, AREAS_FILE, record));

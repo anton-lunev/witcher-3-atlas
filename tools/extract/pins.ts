@@ -1,6 +1,6 @@
 import type { SourceRef } from "../../src/data/schema.ts";
 import type { Resource } from "./cr2w.ts";
-import { type Vector3, chunkFields, rootChunk } from "./stored-fields.ts";
+import { type Vector3, rootFields } from "./stored-fields.ts";
 
 /** One record of a `.w2em` pin file, as stored. */
 export interface RawPin {
@@ -36,9 +36,8 @@ export function readHubPins(
   resource: Resource,
   source: Omit<SourceRef, "recordIndex">,
 ): ReadonlyArray<RawPin> {
-  const root = rootChunk(resource, PINS_CLASS);
   // A file with no pins stores no property at all, such as `island_of_mist.w2em`.
-  const records = chunkFields(resource, root).records("mappinsInfo");
+  const records = rootFields(resource, PINS_CLASS).records("mappinsInfo");
   return records.map((record, recordIndex) => {
     const entityName = record.required("entityName", record.string);
     const entityType = record.required("entityType", record.string);

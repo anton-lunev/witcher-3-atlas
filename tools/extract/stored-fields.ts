@@ -131,8 +131,8 @@ export function chunkFields(resource: Resource, chunk: Cr2wChunk): StoredFields 
   return storedFields(resource.file, `chunk ${chunk.index}`, chunk.properties);
 }
 
-/** Chunk 0 of `resource` when its class is `className`; otherwise corrupt input naming the class found. */
-export function rootChunk(resource: Resource, className: string): Cr2wChunk {
+/** The fields of chunk 0 of `resource` when its class is `className`; otherwise corrupt input naming the class found. */
+export function rootFields(resource: Resource, className: string): StoredFields {
   const root = resource.chunks[0];
   if (root?.className !== className) {
     throw new CorruptInput({
@@ -141,5 +141,5 @@ export function rootChunk(resource: Resource, className: string): Cr2wChunk {
       reason: `${root === undefined ? "there is no chunk 0" : `chunk 0 is a ${root.className}`}, where a ${className} belongs`,
     });
   }
-  return root;
+  return chunkFields(resource, root);
 }
