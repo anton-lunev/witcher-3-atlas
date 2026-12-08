@@ -40,16 +40,10 @@ export function openBundle(file: string): Bundle {
   const fd = openSync(file, "r");
   try {
     const entries = readIndex(fd, file);
-    // Built on the first `find`: a game holds its own map across all bundles.
-    let byPath: Map<string, BundleEntry> | undefined;
     return {
       file,
       entries,
-      find: (depotPath) => {
-        // The inspected build has no path twice in one bundle; reversed, the first one wins, as across bundles.
-        byPath ??= new Map(entries.toReversed().map((entry) => [entry.path, entry]));
-        return byPath.get(depotPath);
-      },
+      find: (depotPath) => entries.find((entry) => entry.path === depotPath),
       read: (entry) => readEntry(fd, file, entry),
       close: () => closeSync(fd),
     };
