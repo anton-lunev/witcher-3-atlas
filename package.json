@@ -4,6 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "test:e2e": "playwright test",
     "typecheck": "effect-tsgo tsc -p tsconfig.json",
     "lint": "oxlint",
     "format": "oxfmt",
