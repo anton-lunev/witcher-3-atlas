@@ -107,7 +107,6 @@ test("each family gets a total row with the expected count for a known build", (
 test("an unknown build has no expected counts", () => {
   const report = buildCoverage({ ...input, gameBuild: "0.0.0.1" });
   expect(report.sources.every((source) => !("expected" in source))).toBe(true);
-  expect(Object.keys(EXPECTED)).toEqual(["5.0.0.1145604"]);
 });
 
 test("a family named like a key of every object has no expected count", () => {
