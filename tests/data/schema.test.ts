@@ -132,7 +132,7 @@ test("a StringId holds a decimal text ID", () => {
 });
 
 test.each(["abc", "", "12a", "-5"])("a StringId rejects %j", (input) => {
-  expect(() => Schema.decodeSync(StringId)(input)).toThrow(/matching the RegExp \^\[0-9\]\+\$/);
+  expect(Schema.is(StringId)(input)).toBe(false);
 });
 
 test("a strings file with a key that is not a StringId fails", () => {

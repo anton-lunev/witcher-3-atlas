@@ -1,7 +1,7 @@
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 import { About } from "./routes/About.tsx";
 import { Home } from "./routes/Home.tsx";
-import { NotFound, Root } from "./routes/Root.tsx";
+import { NotFound, Pending, Root } from "./routes/Root.tsx";
 
 export const rootRoute = createRootRoute({ component: Root, notFoundComponent: NotFound });
 
@@ -15,7 +15,7 @@ const aboutRoute = createRoute({
 
 export const routeTree = rootRoute.addChildren([homeRoute, aboutRoute]);
 
-export const createAppRouter = () => createRouter({ routeTree });
+export const createAppRouter = () => createRouter({ routeTree, defaultPendingComponent: Pending });
 
 declare module "@tanstack/react-router" {
   interface Register {

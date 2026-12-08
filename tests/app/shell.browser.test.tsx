@@ -14,16 +14,19 @@ afterEach(() => {
   history.replaceState(null, "", start);
 });
 
-test("the home route shows the translated title and the fan-work notice", async () => {
-  history.replaceState(null, "", "/");
+async function renderAt(path: string) {
+  history.replaceState(null, "", path);
   await render(<App router={createAppRouter()} />);
+}
+
+test("the home route shows the translated title and the fan-work notice", async () => {
+  await renderAt("/");
   await expect.element(page.getByRole("heading", { level: 1, name: en.app.title })).toBeVisible();
   await expect.element(page.getByRole("contentinfo")).toHaveTextContent(en.about.notice);
 });
 
 test("the about link navigates and shows the credits", async () => {
-  history.replaceState(null, "", "/");
-  await render(<App router={createAppRouter()} />);
+  await renderAt("/");
   await page.getByRole("link", { name: en.nav.about }).click();
   await expect.element(page.getByText(en.about.credits)).toBeVisible();
   await expect.element(page.getByRole("contentinfo")).toHaveTextContent(en.about.notice);
@@ -31,14 +34,12 @@ test("the about link navigates and shows the credits", async () => {
 });
 
 test("opening /about directly renders the about page", async () => {
-  history.replaceState(null, "", "/about");
-  await render(<App router={createAppRouter()} />);
+  await renderAt("/about");
   await expect.element(page.getByRole("heading", { name: en.about.heading })).toBeVisible();
 });
 
 test("an unknown path shows the not-found text and a way home", async () => {
-  history.replaceState(null, "", "/no/such/page");
-  await render(<App router={createAppRouter()} />);
+  await renderAt("/no/such/page");
   await expect.element(page.getByText(en.notFound.message)).toBeVisible();
   await expect
     .element(page.getByRole("main").getByRole("link", { name: en.nav.home }))

@@ -1,5 +1,4 @@
 import { Link, Outlet } from "@tanstack/react-router";
-import { Suspense } from "react";
 import { useTranslation } from "react-i18next";
 
 export function Root() {
@@ -14,13 +13,16 @@ export function Root() {
         </nav>
       </header>
       <main>
-        <Suspense fallback={<p>{t("loading")}</p>}>
-          <Outlet />
-        </Suspense>
+        <Outlet />
       </main>
       <footer>{t("about.notice")}</footer>
     </>
   );
+}
+
+export function Pending() {
+  const { t } = useTranslation();
+  return <p>{t("loading")}</p>;
 }
 
 export function NotFound() {

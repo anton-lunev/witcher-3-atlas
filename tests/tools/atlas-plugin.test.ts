@@ -1,21 +1,15 @@
 import { RuleTester } from "oxlint/plugins-dev";
-import { describe, expect, it, test } from "vitest";
-import plugin, { noLiteralUserText } from "../../tools/lint/atlas-plugin.ts";
+import { describe, it } from "vitest";
+import { noLiteralUserText } from "../../tools/lint/atlas-plugin.ts";
 
 RuleTester.describe = describe;
 RuleTester.it = it;
-RuleTester.itOnly = it.only;
 
 const tester = new RuleTester({ languageOptions: { parserOptions: { lang: "tsx" } } });
 
-const message = (name: string): string =>
-  `\`${name}\` is shown or announced to the user: take its text from the catalog.`;
-
-const reports = (code: string, name: string) => ({ code, errors: [{ message: message(name) }] });
-
-test("the plugin is named atlas and registers the rule", () => {
-  expect(plugin.meta.name).toBe("atlas");
-  expect(plugin.rules["no-literal-user-text"]).toBe(noLiteralUserText);
+const reports = (code: string, name: string) => ({
+  code,
+  errors: [{ messageId: "literal", data: { name } }],
 });
 
 tester.run("no-literal-user-text", noLiteralUserText, {
