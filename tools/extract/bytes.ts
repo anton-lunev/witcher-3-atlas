@@ -54,11 +54,13 @@ export class ByteReader {
   /** Throws when the value does not fit a number exactly. */
   u64(): number {
     const start = this.#take(8);
-    const value = this.#view.getBigUint64(start, true);
-    if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
-      this.fail(`64-bit value ${value} is above the safe integer range`, start);
+    const low = this.#view.getUint32(start, true);
+    const high = this.#view.getUint32(start + 4, true);
+    // Number.MAX_SAFE_INTEGER is 2^53 - 1, so the high half may use 21 bits.
+    if (high > 0x1f_ffff) {
+      this.fail("64-bit value is above the safe integer range", start);
     }
-    return Number(value);
+    return high * 0x1_0000_0000 + low;
   }
 
   f32(): number {
@@ -76,19 +78,20 @@ export class ByteReader {
     const start = this.#offset;
     const field = this.bytes(length);
     const end = field.indexOf(0);
-    return this.#decode(end === -1 ? field : field.subarray(0, end), start);
+    try {
+      return utf8.decode(end === -1 ? field : field.subarray(0, end));
+    } catch {
+      return this.fail("invalid UTF-8", start);
+    }
   }
 
   /** Returns the UTF-8 text up to the next NUL and consumes the NUL. */
   zString(): string {
-    const start = this.#offset;
-    const end = this.#bytes.indexOf(0, start);
+    const end = this.#bytes.indexOf(0, this.#offset);
     if (end === -1) {
-      this.fail("string has no terminating NUL", start);
+      this.fail("string has no terminating NUL");
     }
-    const text = this.#decode(this.#bytes.subarray(start, end), start);
-    this.#offset = end + 1;
-    return text;
+    return this.fixedString(end + 1 - this.#offset);
   }
 
   /** Throws `CorruptInput` for this file at `offset`, by default the current one. */
@@ -104,13 +107,5 @@ export class ByteReader {
     }
     this.#offset = start + size;
     return start;
-  }
-
-  #decode(bytes: Uint8Array, start: number): string {
-    try {
-      return utf8.decode(bytes);
-    } catch {
-      return this.fail("invalid UTF-8", start);
-    }
   }
 }
