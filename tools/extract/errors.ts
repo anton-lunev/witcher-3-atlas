@@ -37,6 +37,26 @@ export class UnsafeOutput extends Schema.TaggedError<
   gameRoot: Schema.String,
 }) {}
 
+/** `gameRoot` has no bundles folder, so it is not the folder of an installed game. */
+export class GameNotFound extends Schema.TaggedError<
+  GameNotFound,
+  { readonly brand: unique symbol }
+>()("GameNotFound", {
+  gameRoot: Schema.String,
+}) {}
+
+/**
+ * `out` holds an `atlas.json` or a non-empty `data` folder without the
+ * extractor's marker, so replacing them could delete files the extractor did
+ * not write.
+ */
+export class ForeignOutput extends Schema.TaggedError<
+  ForeignOutput,
+  { readonly brand: unique symbol }
+>()("ForeignOutput", {
+  out: Schema.String,
+}) {}
+
 /** A region asked for by name is not one of `known`, the regions of this game. */
 export class UnknownRegion extends Schema.TaggedError<
   UnknownRegion,

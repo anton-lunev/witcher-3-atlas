@@ -1,5 +1,14 @@
-import { rmSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Record, Schema } from "effect";
 import {
   AtlasEntry,
@@ -10,9 +19,9 @@ import {
   StringsFile,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
-import { UnknownRegion, UnsafeOutput } from "./errors.ts";
+import { ForeignOutput, GameNotFound, UnknownRegion, UnsafeOutput } from "./errors.ts";
 import { type RegionFeatures, buildFeatures } from "./features.ts";
-import { type Game, openGame } from "./game.ts";
+import { type Game, gamePaths, openGame } from "./game.ts";
 import { type StringTable, keyHash, readStringTable } from "./locales.ts";
 import { stableJson } from "./json.ts";
 import { type RegionSource, discoverRegions, readAreas } from "./regions.ts";
@@ -57,6 +66,11 @@ const DATA = "data";
 const ATLAS_FILE = "atlas.json";
 const NOT_IN_TABLE = "not in the English table";
 
+/** The file in `<out>/data` that marks the output as written by the extractor, which a later run may then replace. */
+export const EXPORT_MARKER = ".atlas-export";
+// One fixed line: no date, path or build, so two runs write the same bytes.
+const MARKER_TEXT = "This folder is written by the atlas extractor and replaced on every run.\n";
+
 const decodeStringId = Schema.decodeSync(StringId);
 const decodeBounds = Schema.decodeSync(RegionManifest.fields.bounds);
 const encodeManifest = Schema.encodeSync(RegionManifest);
@@ -71,28 +85,79 @@ function within(parent: string, path: string): boolean {
 }
 
 /**
+ * The absolute `path` with links and junctions resolved: the real path of its
+ * nearest existing ancestor, then the segments below that ancestor.
+ */
+function realPath(path: string): string {
+  const below: Array<string> = [];
+  let existing = path;
+  while (!existsSync(existing)) {
+    const parent = dirname(existing);
+    if (parent === existing) {
+      return path;
+    }
+    below.unshift(basename(existing));
+    existing = parent;
+  }
+  return join(realpathSync.native(existing), ...below);
+}
+
+/** True when the game root and `out` overlap, as written or where their links lead. */
+function overlaps(gameRoot: string, out: string): boolean {
+  const unsafe = (game: string, output: string): boolean =>
+    within(game, output) || within(join(output, DATA), game);
+  return unsafe(gameRoot, out) || unsafe(realPath(gameRoot), realPath(out));
+}
+
+/**
+ * True when `out` holds output the extractor did not write: an `atlas.json`,
+ * or a `data` that is not an empty folder, while `data` has no marker.
+ */
+function isForeign(out: string): boolean {
+  const dataDir = join(out, DATA);
+  if (existsSync(join(dataDir, EXPORT_MARKER))) {
+    return false;
+  }
+  const data = statSync(dataDir, { throwIfNoEntry: false });
+  const dataUsed = data !== undefined && (!data.isDirectory() || readdirSync(dataDir).length > 0);
+  return dataUsed || lstatSync(join(out, ATLAS_FILE), { throwIfNoEntry: false }) !== undefined;
+}
+
+/**
  * Extracts the atlas from the game at `gameRoot` into `out`: one features file
  * and one manifest per region under `<out>/data/regions/<id>`, the English
  * strings the manifests refer to, the coverage report, and `<out>/atlas.json`
- * last. The output of the last run (`atlas.json` and `data`) is deleted
- * first, so a run that stops leaves no `atlas.json`; nothing else in `out` is
- * touched. The game and the texture cache are closed whether the run succeeds
- * or not.
+ * last. The game and the texture cache are closed whether the run succeeds or
+ * not.
  *
- * Rejects with `UnsafeOutput`, before anything is opened or deleted, when
- * `out` is the game root or inside it, or the game root is `<out>/data` or
- * inside it; with `UnknownRegion` for the first name in `detailRegions` that
- * is not a region of this game; and with what the readers throw.
+ * Nothing is deleted or written until the game, its texture cache and its
+ * English table are open, its regions are found and every name in
+ * `detailRegions` is one of them; a run that fails before that leaves the
+ * previous output as it was. Then `<out>/atlas.json` and `<out>/data` are
+ * deleted and `<out>/data/.atlas-export` is written first, so a run that stops
+ * later leaves no `atlas.json`. Nothing else in `out` is touched.
+ *
+ * Rejects, in this order and before anything is opened: with `UnsafeOutput`
+ * when `out` is the game root or inside it, or the game root is `<out>/data`
+ * or inside it, as written or where links and junctions lead; with
+ * `GameNotFound` when the game root has no bundles folder; with
+ * `ForeignOutput` when `out` holds an `atlas.json` or a non-empty `data`
+ * without the marker. Then with what the readers throw, and with
+ * `UnknownRegion` for the first name in `detailRegions` that is not a region
+ * of this game.
  */
 export async function runExtract(options: ExtractOptions): Promise<AtlasEntry> {
   const gameRoot = resolve(options.gameRoot);
   const out = resolve(options.out);
-  const dataDir = join(out, DATA);
-  if (within(gameRoot, out) || within(dataDir, gameRoot)) {
+  if (overlaps(gameRoot, out)) {
     throw new UnsafeOutput({ out, gameRoot });
   }
-  rmSync(join(out, ATLAS_FILE), { force: true });
-  rmSync(dataDir, { recursive: true, force: true });
+  if (statSync(gamePaths(gameRoot).bundles, { throwIfNoEntry: false })?.isDirectory() !== true) {
+    throw new GameNotFound({ gameRoot });
+  }
+  if (isForeign(out)) {
+    throw new ForeignOutput({ out });
+  }
 
   const game = openGame(gameRoot);
   try {
@@ -107,7 +172,7 @@ export async function runExtract(options: ExtractOptions): Promise<AtlasEntry> {
   }
 }
 
-/** Steps 3 to 10 of `runExtract`, with the game and the texture cache open. */
+/** `runExtract` from the English table on, with the game and the texture cache open. */
 async function extractOpened(
   game: Game,
   textures: TextureCache,
@@ -151,6 +216,12 @@ async function extractOpened(
   if (unknown !== undefined) {
     throw new UnknownRegion({ region: unknown, known });
   }
+
+  // Nothing has been deleted or written up to here.
+  rmSync(join(out, ATLAS_FILE), { force: true });
+  rmSync(dataDir, { recursive: true, force: true });
+  mkdirSync(dataDir, { recursive: true });
+  writeFileSync(join(dataDir, EXPORT_MARKER), MARKER_TEXT);
 
   const areas = readAreas(game);
   const areasEmitted = areas.filter((area) => area.worldFound).length;

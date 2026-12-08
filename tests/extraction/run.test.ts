@@ -1,12 +1,21 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
 import type { AtlasEntry, Feature } from "../../src/data/schema.ts";
 import { openBundle } from "../../tools/extract/bundles.ts";
 import { gamePaths, openGame } from "../../tools/extract/game.ts";
-import { runExtract } from "../../tools/extract/run.ts";
+import { EXPORT_MARKER, runExtract } from "../../tools/extract/run.ts";
 import { contentHash } from "../../tools/hash.ts";
-import { contentsOf, emptyDir, filesOf, fixtureGame, loadAtlas, readJson } from "./helpers.ts";
+import {
+  contentsOf,
+  emptyDir,
+  filesOf,
+  fixtureGame,
+  loadAtlas,
+  readJson,
+  tempDir,
+} from "./helpers.ts";
+
 const extract = (gameRoot: string, out: string): Promise<AtlasEntry> =>
   runExtract({ gameRoot, out, detailRegions: ["fixture-land"] });
 
@@ -23,15 +32,24 @@ const featureById = new Map<string, Feature>(
   data.features.features.map((feature) => [feature.id, feature]),
 );
 
-test("the output is atlas.json and hashed files under data", () => {
+test("the output is atlas.json, the marker and hashed files under data", () => {
   expect(filesOf(out).map((name) => name.replace(/\.[0-9a-f]{16}\./, ".<hash>."))).toEqual([
     "atlas.json",
+    "data/.atlas-export",
     "data/coverage.<hash>.json",
     "data/regions/fixture-land/features.<hash>.json",
     "data/regions/fixture-land/manifest.<hash>.json",
     "data/strings/en.<hash>.json",
   ]);
-  for (const name of filesOf(out).filter((file) => file.startsWith("data/"))) {
+  expect(EXPORT_MARKER).toBe(".atlas-export");
+  // One fixed line, so two runs write the same bytes.
+  expect(readFileSync(join(out, "data", EXPORT_MARKER), "utf8")).toMatch(
+    /^[^\n]*extractor[^\n]*\n$/,
+  );
+  const hashed = filesOf(out).filter(
+    (file) => file.startsWith("data/") && !file.endsWith(EXPORT_MARKER),
+  );
+  for (const name of hashed) {
     expect(name, name).toContain(`.${contentHash(readFileSync(join(out, name)))}.`);
   }
   expect(data.atlas).toEqual(entry);
@@ -166,7 +184,7 @@ test("a second run is byte-identical", async () => {
   expect(contentsOf(again)).toEqual(contentsOf(out));
 });
 
-test("a rerun removes what the last run left and keeps other files", async () => {
+test("a rerun into a folder the extractor wrote removes what the last run left and keeps other files", async () => {
   const target = emptyDir();
   await extract(gameRoot, target);
   const expected = [...filesOf(target), "robots.txt"].toSorted();
@@ -187,7 +205,7 @@ test("a stage that fails leaves no atlas.json", async () => {
   await extract(root, target);
   expect(existsSync(join(target, "atlas.json"))).toBe(true);
   // Damage the stored bytes of the expansion pin file. Discovering the regions only looks the file up;
-  // the features stage is the first to read it, after the old output has been deleted.
+  // the features stage is the first to read it, after the previous output has been deleted.
   const file = join(gamePaths(root).bundles, "ep1.bundle");
   const bundle = openBundle(file);
   const stored = bundle.find(EXPANSION_PINS)!;
@@ -227,11 +245,84 @@ test("an output folder that overlaps the game root is refused before anything is
     _tag: "UnsafeOutput",
   });
   expect(readFileSync(join(inside, "atlas.json"), "utf8")).toBe("old");
-  // The game root inside <out>/data would be deleted by step 2.
+  // The game root inside <out>/data would be deleted with the previous output.
   const outer = emptyDir();
   const nested = fixtureGame(join(outer, "data"));
   await expect(extract(nested, outer)).rejects.toMatchObject({ _tag: "UnsafeOutput" });
   expect(existsSync(join(nested, ".atlas-fixture"))).toBe(true);
+});
+
+test("an output folder or a game root reached through a junction is checked where it leads", async () => {
+  // A junction needs no privilege on Windows; elsewhere the type is ignored and a symbolic link is made.
+  const root = fixtureGame();
+  const links = tempDir("atlas-links-");
+  const intoGame = join(links, "into-game");
+  symlinkSync(root, intoGame, "junction");
+  await expect(extract(root, join(intoGame, "public"))).rejects.toMatchObject({
+    _tag: "UnsafeOutput",
+    out: resolve(intoGame, "public"),
+    gameRoot: resolve(root),
+  });
+  expect(existsSync(join(root, "public"))).toBe(false);
+
+  const outer = emptyDir();
+  const nested = fixtureGame(join(outer, "data"));
+  const toNested = join(links, "to-nested");
+  symlinkSync(nested, toNested, "junction");
+  await expect(extract(toNested, outer)).rejects.toMatchObject({
+    _tag: "UnsafeOutput",
+    out: resolve(outer),
+    gameRoot: resolve(toNested),
+  });
+  expect(existsSync(join(nested, ".atlas-fixture"))).toBe(true);
+});
+
+test("a data folder the extractor did not write is refused and every file in it survives", async () => {
+  const target = emptyDir();
+  mkdirSync(join(target, "data", "photos"), { recursive: true });
+  writeFileSync(join(target, "data", "photos", "holiday.jpg"), "photo");
+  writeFileSync(join(target, "data", "notes.txt"), "notes");
+  const before = contentsOf(target);
+  await expect(extract(gameRoot, target)).rejects.toMatchObject({
+    _tag: "ForeignOutput",
+    out: resolve(target),
+  });
+  expect(contentsOf(target)).toEqual(before);
+});
+
+test("an atlas.json the extractor did not write is refused and survives", async () => {
+  const target = emptyDir();
+  writeFileSync(join(target, "atlas.json"), "mine");
+  await expect(extract(gameRoot, target)).rejects.toMatchObject({ _tag: "ForeignOutput" });
+  expect(filesOf(target)).toEqual(["atlas.json"]);
+  expect(readFileSync(join(target, "atlas.json"), "utf8")).toBe("mine");
+});
+
+test("an empty data folder and a folder with other files are accepted", async () => {
+  const target = emptyDir();
+  mkdirSync(join(target, "data"));
+  writeFileSync(join(target, "index.html"), "<p>");
+  await extract(gameRoot, target);
+  expect(contentsOf(target).filter(([name]) => name !== "index.html")).toEqual(contentsOf(out));
+  expect(readFileSync(join(target, "index.html"), "utf8")).toBe("<p>");
+  await extract(gameRoot, join(target, "not", "there", "yet"));
+  expect(contentsOf(join(target, "not", "there", "yet"))).toEqual(contentsOf(out));
+});
+
+test("a misspelled game root and an unknown detail region leave the previous output as it was", async () => {
+  const target = emptyDir();
+  await extract(gameRoot, target);
+  const before = contentsOf(target);
+  const typo = `${gameRoot}-typo`;
+  await expect(extract(typo, target)).rejects.toMatchObject({
+    _tag: "GameNotFound",
+    gameRoot: resolve(typo),
+  });
+  expect(contentsOf(target)).toEqual(before);
+  await expect(
+    runExtract({ gameRoot, out: target, detailRegions: ["no-such-region"] }),
+  ).rejects.toMatchObject({ _tag: "UnknownRegion", region: "no-such-region" });
+  expect(contentsOf(target)).toEqual(before);
 });
 
 test("a detail region the game does not have is named", async () => {

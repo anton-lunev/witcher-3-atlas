@@ -1,15 +1,18 @@
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { describeFailure } from "../../tools/extract/cli.ts";
 import {
   CorruptInput,
+  ForeignOutput,
+  GameNotFound,
   MissingResource,
   UnknownRegion,
   UnsafeOutput,
   UnsupportedVersion,
 } from "../../tools/extract/errors.ts";
+import { gamePaths } from "../../tools/extract/game.ts";
 import { emptyDir, fixtureGame } from "./helpers.ts";
 
 const cli = (args: ReadonlyArray<string>) =>
@@ -35,6 +38,13 @@ test("each typed error has one line that names what to look at", () => {
   expect(
     describeFailure(new UnknownRegion({ region: "velen", known: ["skellige", "velen-novigrad"] })),
   ).toBe("no region named velen; the game has: skellige, velen-novigrad");
+  const gameRoot = join("games", "witcher");
+  expect(describeFailure(new GameNotFound({ gameRoot }))).toBe(
+    `no game found at ${gameRoot}: there is no folder ${gamePaths(gameRoot).bundles}`,
+  );
+  expect(describeFailure(new ForeignOutput({ out: "/site" }))).toBe(
+    "/site holds an atlas.json or a data folder that this extractor did not write, so nothing was deleted; choose another --out, or remove atlas.json and data there by hand",
+  );
 });
 
 test("the command extracts the fixture game", { timeout: 30_000 }, () => {
@@ -56,7 +66,13 @@ test("a typed failure prints one line and exits with 1", { timeout: 30_000 }, ()
   const out = emptyDir();
   const noGame = cli(["--game-root", emptyDir(), "--out", out]);
   expect(noGame.status).toBe(1);
-  expect(noGame.stderr).toMatch(/extract failed: .* is not in the game data/);
+  expect(noGame.stderr).toMatch(/^extract failed: no game found at .*bundles\r?\n$/);
+  const foreign = emptyDir();
+  writeFileSync(join(foreign, "atlas.json"), "mine");
+  const refused = cli(["--game-root", fixtureGame(), "--out", foreign]);
+  expect(refused.status).toBe(1);
+  expect(refused.stderr).toContain("so nothing was deleted");
+  expect(readFileSync(join(foreign, "atlas.json"), "utf8")).toBe("mine");
   // --detail-regions defaults to velen-novigrad, which the fixture game does not have.
   const wrongRegion = cli(["--game-root", fixtureGame(), "--out", out]);
   expect(wrongRegion.status).toBe(1);

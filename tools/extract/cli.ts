@@ -6,11 +6,14 @@ import { Console, Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import {
   CorruptInput,
+  ForeignOutput,
+  GameNotFound,
   MissingResource,
   UnknownRegion,
   UnsafeOutput,
   UnsupportedVersion,
 } from "./errors.ts";
+import { gamePaths } from "./game.ts";
 import { runExtract } from "./run.ts";
 
 const ExtractFailure = Schema.Union([
@@ -18,6 +21,8 @@ const ExtractFailure = Schema.Union([
   CorruptInput,
   MissingResource,
   UnsafeOutput,
+  GameNotFound,
+  ForeignOutput,
   UnknownRegion,
 ]);
 /** The errors `runExtract` rejects with that the command reports in one line; anything else is a defect. */
@@ -36,6 +41,10 @@ export function describeFailure(error: ExtractFailure): string {
       return `${error.depotPath} is not in the game data`;
     case "UnsafeOutput":
       return `refusing to write to ${error.out}: it overlaps the game root ${error.gameRoot}`;
+    case "GameNotFound":
+      return `no game found at ${error.gameRoot}: there is no folder ${gamePaths(error.gameRoot).bundles}`;
+    case "ForeignOutput":
+      return `${error.out} holds an atlas.json or a data folder that this extractor did not write, so nothing was deleted; choose another --out, or remove atlas.json and data there by hand`;
     case "UnknownRegion":
       return `no region named ${error.region}; the game has: ${error.known.join(", ")}`;
   }
