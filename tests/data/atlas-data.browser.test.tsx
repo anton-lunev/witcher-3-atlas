@@ -14,6 +14,7 @@ import {
   type ManifestError,
 } from "../../src/data/atlas-data.ts";
 import { LocaleTag, RegionId, StringId } from "../../src/data/schema.ts";
+import { serve, urlOf } from "../browser.ts";
 
 const region = (id: string): RegionId => Schema.decodeSync(RegionId)(id);
 const locale = (tag: string): LocaleTag => Schema.decodeSync(LocaleTag)(tag);
@@ -45,18 +46,6 @@ const MANIFEST = {
 const FEATURES = { region: "fixture-land", features: [] };
 const STRINGS = { locale: "en", strings: { "9000000": "Fixture Land" } };
 
-const urlOf = (input: RequestInfo | URL): string =>
-  input instanceof Request ? input.url : String(input);
-const serve = (
-  files: Readonly<Record<string, unknown>>,
-  status: Readonly<Record<string, number>> = {},
-) =>
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const url = urlOf(input);
-    if (url in status) return new Response("no", { status: status[url]! });
-    if (url in files) return new Response(JSON.stringify(files[url]));
-    return new Response("no", { status: 404 });
-  });
 const ALL = {
   "/atlas.json": ENTRY,
   [MANIFEST_URL]: MANIFEST,
