@@ -154,7 +154,7 @@ export function InteriorDialog(
     >
       {props.open === undefined ? null : (
         <DialogContent
-          className="z-50 max-h-[calc(100dvh-1.25rem)] w-[calc(100%-1.25rem)] max-w-w3-dialog gap-0 overflow-auto rounded-none bg-transparent p-0 ring-0 duration-0 sm:max-w-w3-dialog data-closed:animate-none data-open:animate-none"
+          className="z-50 max-h-w3-dialog-height w-w3-viewport-inner max-w-w3-dialog gap-0 overflow-auto rounded-none bg-transparent p-0 ring-0 duration-0 sm:max-w-w3-dialog data-closed:animate-none data-open:animate-none"
           showCloseButton={false}
           initialFocus={props.open.interior.floors.length > 1 ? '[aria-pressed="true"]' : "auto"}
           {...(props.finalFocus === undefined ? {} : { finalFocus: props.finalFocus })}

@@ -1,7 +1,7 @@
 import { RegistryContext } from "@effect/atom-react";
 import { type HotkeyPlatform, HotkeysProvider } from "@tanstack/react-hotkeys";
 import { AtomRegistry } from "effect/reactivity";
-import { type ReactNode, Suspense } from "react";
+import { type ReactNode, Suspense, useState } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -12,7 +12,9 @@ import type { SearchEntry } from "../../src/search/index.ts";
 import { MapShortcuts } from "../../src/shortcuts/MapShortcuts.tsx";
 import type { ShortcutId } from "../../src/shortcuts/registry.ts";
 import { KeyHint, ShortcutCheckRow, ShortcutHelp } from "../../src/shortcuts/ShortcutHelp.tsx";
+import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { SearchBox } from "../../src/ui/SearchBox.tsx";
+import { PIXEL } from "../browser.ts";
 import { Registrations, resetHotkeys } from "../hotkeys.tsx";
 import { field } from "../open-app.ts";
 
@@ -236,6 +238,35 @@ test("the check box row starts its label 24.9 px right of the check's centre, as
   if (check === null) throw new Error("no check box");
   const box = check.getBoundingClientRect();
   expect(label.getBoundingClientRect().left - (box.left + box.width / 2)).toBe(25);
+});
+
+test("keyboard focus highlights the row alone while its checkbox art is loaded", async () => {
+  const art = new Map([
+    ["checkOn", { src: PIXEL, width: 12, height: 12 }],
+    ["checkOff", { src: PIXEL, width: 16, height: 16 }],
+  ]);
+  function Harness() {
+    const [checked, setChecked] = useState(true);
+    return (
+      <GameUiContext value={art}>
+        <ShortcutCheckRow checked={checked} onChange={setChecked} />
+      </GameUiContext>
+    );
+  }
+  await withKeys(<Harness />);
+  await userEvent.tab();
+  const checkbox = page.getByRole("checkbox", { name: en.shortcuts.singleKeys });
+  await expect.element(checkbox).toHaveFocus();
+  const element = checkbox.element();
+  const row = element.closest("label")!;
+  expect(element.querySelector('[data-slot="checkbox-indicator"] img')).not.toBeNull();
+  expect(getComputedStyle(element).outlineStyle).toBe("none");
+  expect(getComputedStyle(row, "::after").visibility).toBe("visible");
+  await userEvent.keyboard(" ");
+  await expect.element(checkbox).not.toBeChecked();
+  expect(element.querySelector('[data-slot="checkbox-indicator"] img')).toBeNull();
+  expect(getComputedStyle(element).outlineStyle).toBe("none");
+  expect(getComputedStyle(row, "::after").visibility).toBe("visible");
 });
 
 test("the components were compiled by React Compiler", () => {

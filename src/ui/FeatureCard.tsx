@@ -31,7 +31,7 @@ export function FeatureCard({
             <GameSymbol name="tooltipDelimiter" className="h-full w-full" />
           </div>
         )}
-        <h3 className="relative px-3.5 pt-2.25 text-center leading-[1.16]! text-w3-title w3-type-title">
+        <h3 className="relative px-3.5 pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title">
           {props.title}
         </h3>
       </div>

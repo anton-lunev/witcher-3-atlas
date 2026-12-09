@@ -54,12 +54,12 @@ import { RegionName } from "../ui/RegionName.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
 
 const MAP_SCREEN = "lg:fixed lg:inset-x-0 lg:inset-y-w3-map-bar";
-const MAP_BOX = "relative h-[62dvh] overflow-hidden lg:absolute lg:inset-0 lg:h-auto";
+const MAP_BOX = "relative h-w3-mobile-map overflow-hidden lg:absolute lg:inset-0 lg:h-auto";
 // The desktop stage extends over both bars (docs/ui.md §9.2).
 const STAGE =
   "max-lg:contents lg:pointer-events-none lg:absolute lg:inset-x-0 lg:-inset-y-w3-map-bar lg:overflow-hidden";
 const PART = "pointer-events-auto z-10 px-2.5 lg:absolute lg:px-0";
-const STATE = `${MAP_SCREEN} flex h-[62dvh] items-center justify-center p-2.5 lg:h-auto`;
+const STATE = `${MAP_SCREEN} flex h-w3-mobile-map items-center justify-center p-2.5 lg:h-auto`;
 const DESKTOP = "(min-width: 64rem)";
 const isDesktop = () => matchMedia(DESKTOP).matches;
 
@@ -78,7 +78,8 @@ function revealOnPhone(card: HTMLElement | null): void {
 }
 
 // Shared with the card to clear the legend's focus outline (docs/ui.md §6.8).
-const JOURNAL_WIDTH = "lg:max-w-[calc(100%-var(--spacing-w3-left-clearance)-2.875rem)]";
+const JOURNAL_WIDTH =
+  "lg:max-w-[calc(100%-var(--spacing-w3-left-clearance)-var(--spacing-w3-journal-right))]";
 const TRACKER_GRID = [
   "lg:col-span-2 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:grid lg:grid-cols-subgrid lg:grid-rows-subgrid",
   "lg:[&>[data-part=tracker-body]]:contents",
@@ -254,7 +255,7 @@ export function Region(): ReactNode {
         </div>
         {/* Three result rows still fit on short screens by stacking over the legend (docs/ui.md §9.2). */}
         <div
-          className={`${PART} z-11 lg:top-44.5 lg:left-15 lg:w-82.5 lg:[--search-results-max-height:max(6.5625rem,calc(100dvh-43.625rem))]`}
+          className={`${PART} z-11 lg:top-44.5 lg:left-15 lg:w-82.5 lg:[--search-results-max-height:var(--spacing-w3-search-results)]`}
         >
           <SearchBox
             key={id}
@@ -280,7 +281,7 @@ export function Region(): ReactNode {
         </div>
         <div
           ref={journalBox}
-          className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-43.75 lg:right-11.5 lg:bottom-30 lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[2.875rem_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[119.625rem]:bottom-[max(7.5rem,calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+0.625rem))]" : ""}`}
+          className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-43.75 lg:right-w3-journal-right lg:bottom-w3-journal-bottom lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
         >
           <div className="pointer-events-auto lg:z-1 lg:col-start-1 lg:row-start-1 lg:justify-self-end">
             <TrackerTitle
@@ -461,7 +462,7 @@ export function Region(): ReactNode {
           <div
             key={search.sel}
             ref={cardBox}
-            className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-0.625rem)] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
+            className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
           >
             <FeatureCard
               ref={revealOnPhone}

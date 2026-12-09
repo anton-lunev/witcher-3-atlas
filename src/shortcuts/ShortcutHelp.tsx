@@ -3,7 +3,6 @@ import { useFormatForDisplay, type HotkeyChord } from "@tanstack/react-hotkeys";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
-import { Checkbox } from "../components/ui/checkbox.tsx";
 import {
   Dialog,
   DialogClose,
@@ -13,8 +12,8 @@ import {
 } from "../components/ui/dialog.tsx";
 import { singleKeyShortcutsAtom } from "../state/preferences.ts";
 import { DIALOG_MESSAGE, DIALOG_TITLE, HINT_LABEL, TEXT_BUTTON } from "../ui/classes.ts";
+import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { GameDialogPanel } from "../ui/GameDialog.tsx";
-import { GameSymbol } from "../ui/gameUi.tsx";
 import { shortcuts, type ShortcutId } from "./registry.ts";
 
 export function ShortcutKey(props: { readonly hotkey: HotkeyChord }): ReactNode {
@@ -54,24 +53,8 @@ export function ShortcutCheckRow(props: {
 }): ReactNode {
   const { t } = useTranslation();
   return (
-    <label className="w3-sel-check flex min-h-10.5 cursor-pointer items-center gap-2.75 px-2 text-w3-check-size text-w3-check-text has-focus-visible:after:visible">
-      <span className="group/checkbox relative inline-grid size-7 shrink-0 place-items-center">
-        <GameSymbol
-          name="checkOff"
-          className="pointer-events-none absolute group-has-data-checked/checkbox:hidden"
-        />
-        <Checkbox
-          checked={props.checked}
-          onCheckedChange={(checked) => props.onChange(checked === true)}
-          className="has-[[data-slot=checkbox-indicator]_img]:border-transparent! has-[[data-slot=checkbox-indicator]_img]:bg-transparent! group-has-[>img]/checkbox:not-data-checked:border-transparent! group-has-[>img]/checkbox:not-data-checked:bg-transparent!"
-          indicator={
-            <GameSymbol
-              name="checkOn"
-              className="pointer-events-none absolute top-1/2 left-1/2 -translate-1/2"
-            />
-          }
-        />
-      </span>
+    <label className="w3-sel-check flex min-h-10.5 cursor-pointer items-center gap-2.75 px-2 text-w3-check-size text-w3-check-text has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible">
+      <GameCheckbox checked={props.checked} onChange={props.onChange} />
       <span>{t("shortcuts.singleKeys")}</span>
     </label>
   );
@@ -99,7 +82,7 @@ export function ShortcutHelpPanel(props: {
   };
   return (
     <GameDialogPanel
-      className="max-h-[calc(100dvh-1.25rem)] w-[min(var(--container-w3-dialog),calc(100vw-1.25rem))] overflow-y-auto"
+      className="max-h-w3-dialog-height w-w3-viewport-inner max-w-w3-dialog overflow-y-auto"
       title={<Heading className={DIALOG_TITLE}>{t("shortcuts.heading")}</Heading>}
     >
       <div className="grid gap-3 px-3 pb-3 sm:px-6 sm:pb-5">

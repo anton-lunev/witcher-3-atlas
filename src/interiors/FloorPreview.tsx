@@ -44,11 +44,11 @@ export function FloorPreview(props: {
         baseUrl={baseUrl}
         pinned={pinned}
         onOpen={onOpen}
-        className="fixed z-30 w-max max-w-[min(16.25rem,calc(100vw-1.25rem))] [--preview-bottom-gutter:0.625rem] lg:[--preview-bottom-gutter:var(--spacing-w3-map-bar)]"
+        className="fixed z-30 w-max max-w-[min(var(--container-w3-floor-preview),var(--spacing-w3-viewport-inner))] [--preview-bottom-gutter:var(--spacing-w3-edge-gutter)] lg:[--preview-bottom-gutter:var(--spacing-w3-map-bar)]"
         style={{
           left,
           top,
-          translate: `min(0%, calc(100vw - ${left} - 0.625rem - 100%)) min(0%, calc(100dvh - var(--preview-bottom-gutter) - ${top} - 100%))`,
+          translate: `min(0px, calc(100vw - ${left} - var(--spacing-w3-edge-gutter) - 100%)) min(0px, calc(100dvh - var(--preview-bottom-gutter) - ${top} - 100%))`,
         }}
       />
     </div>
