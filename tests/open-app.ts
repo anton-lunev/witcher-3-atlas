@@ -20,10 +20,18 @@ export const restoreUrl = (): void => {
   history.replaceState(null, "", savedUrl);
 };
 
-/** Opens the whole app at `url` with a new router; a new atom registry unless one is given. */
-export const openApp = async (url: string, registry = AtomRegistry.make()) => {
+/**
+ * Opens the whole app at `url` with a new router; a new atom registry unless one is given.
+ * `beforeRender` runs before the first paint, so a history subscription cannot miss a URL write.
+ */
+export const openApp = async (
+  url: string,
+  registry = AtomRegistry.make(),
+  beforeRender?: (router: ReturnType<typeof createAppRouter>) => void,
+) => {
   history.replaceState(null, "", url);
   const router = createAppRouter();
+  beforeRender?.(router);
   const screen = await render(createElement(App, { router, registry }));
   return { router, screen };
 };
