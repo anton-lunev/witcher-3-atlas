@@ -116,6 +116,11 @@
 
   /* The bare `border` class, in generated components too, draws one hairline. */
   --default-border-width: var(--w3-line);
+
+  /* lane S */
+  /* Section 6.4: the search field's text keeps the game's 28 px on every screen. */
+  --text-w3-field: 28px;
+  /* end lane S */
 }
 
 /* Type tokens. Not inline, so the variables exist on :root for script (the map reads --font-w3).
