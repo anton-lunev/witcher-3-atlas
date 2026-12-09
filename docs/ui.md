@@ -463,7 +463,7 @@ Plan 04 Task 1's inventory stands, with the rows later plans add. The look of ea
 - The change-menu arrows (`btnChangeMenu`, 29 × 26 at scale 1) sit 27.25 px below the tab icon's top, the right one from 143.75 px right of the bar's centre, the left one turned by 180° and ending 152.75 px left of it. They are decorative: there is no other tab to change to. The selected bands (121.03 × 76.19) start 4.2 px left of the tab and 4.95 px above its icon. The atlas rounds these places to whole px (arrows at 144 and −182 from the centre, the bands at −4 and −5, the tab 110 wide, its icon box 47).
 - Each tab is a UI SDK `Button` that renders the router's link, so it stays a link and an agent can press it.
 - The large "WORLD MAP" heading with neighbouring titles of the first version is removed: that was the 2019 build's look.
-- Hint bar. The region page right-aligns `KeyHint` pairs (section 4.4) 132 px from the stage's right edge, rounding the game's x 1788.25 to 1788 at 1920 × 1080. The atlas uses the game's module y of 1006 as the label baseline, 74 px from the stage bottom. The gap from one label's end to the next key is 15 px (`ModuleInputFeedback` `BUTTONS_PADDING`). The bar shows the active region shortcuts on one line with short labels from the shared registry and follows the single-key setting (sections 6.11 and 6.12). It shows from 64 rem wide and 27 rem tall, where the hint row starts below the three visible search results. The bar is hidden while a dialog is open and from the accessibility tree.
+- Hint bar. The region page right-aligns `KeyHint` pairs (section 4.4) 132 px from the stage's right edge, rounding the game's x 1788.25 to 1788 at 1920 × 1080. The atlas places the cap bottoms 72 px above the stage bottom, leaving 4 px above the 68 px footer. This raises the label baseline 6 px from the game's module y of 1006 to y 1000 at 1080 px. The gap from one label's end to the next key is 15 px (`ModuleInputFeedback` `BUTTONS_PADDING`). The bar shows the active region shortcuts on one line with short labels from the shared registry and follows the single-key setting (sections 6.11 and 6.12). Search shows the modifier chord because it works with single-key shortcuts turned off. The bar shows from 64 rem wide and 27.5 rem tall, where the hint row starts below the three visible search results. The selected-place test at 1024 px requires 32 px of unused width for the English hints. The bar is hidden while a dialog is open and from the accessibility tree.
 - The fan-work notice sits at the bottom left (x 59.2, y 1011.75), section 12.
 
 ### 6.4 Search field and results
@@ -697,7 +697,7 @@ Positions are the game's stage coordinates (x, y), at their run-time places wher
 | Tracker | quest box at 1874, 175 | top right | game files (648) |
 | Quest panel (Plan 05) | top y 231, right edge x 1874, 594 px wide, under the tracker's title box | top right | atlas (section 6.13) |
 | Feature card | anchor bottom at y 974, left edge x 642 | bottom centre | game files (656) |
-| Hint bar (section 6.3) | right end at 1788, game module y 1006 used by the atlas as the label baseline | bottom right | game files (hint bar 137.65 to 1788.25), rounded by the atlas |
+| Hint bar (section 6.3) | right end at 1788, label baseline y 1000 | bottom right | game files (hint bar 137.65 to 1788.25), raised by the atlas to clear the footer |
 
 The desktop search list keeps at least three 35 px rows. At full stage height it stops before the legend's up arrow. Below roughly 803 px tall the list can overlap the legend and stacks above it.
 
