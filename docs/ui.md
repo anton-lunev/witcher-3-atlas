@@ -1403,7 +1403,7 @@ The map draws QuestReturn as this font character, not as the HUD minimap's vecto
 
 Plan 04's 48 rem aside breakpoint moves to 64 rem: the game's legend and tooltip need 1024 px.
 
-From 64 rem every part keeps its 1080p size; the vignette is the one part that stretches, fitted to the map area on any screen size (section 9.2).
+From 64 rem every part keeps its 1080p size; the map area stretches between the bars, and the vignette is the one overlay that stretches with it, fitted to the map area on any screen size (section 9.2).
 
 ### 9.2 Map screen at 1920×1080
 

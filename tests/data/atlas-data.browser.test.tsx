@@ -21,6 +21,8 @@ const locale = (tag: string): LocaleTag => Schema.decodeSync(LocaleTag)(tag);
 const FIXTURE_NAME = Schema.decodeSync(StringId)("9000000");
 const MANIFEST_PATH = "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
 const MANIFEST_URL = `/${MANIFEST_PATH}`;
+const UI_PATH = "data/ui-elements.eeeeeeeeeeeeeeee.json";
+const UI_URL = `/${UI_PATH}`;
 
 const ENTRY = {
   schemaVersion: 1,
@@ -53,6 +55,8 @@ const ALL = {
   "/data/strings/en.bbbbbbbbbbbbbbbb.json": STRINGS,
 };
 const urls = (spy: ReturnType<typeof serve>): Array<string> => requestedUrls(spy).toSorted();
+const serveUi = (body: unknown) =>
+  serve({ ...ALL, "/atlas.json": { ...ENTRY, uiElements: UI_PATH }, [UI_URL]: body });
 const withData = <A, E>(read: (data: AtlasData["Service"]) => Effect.Effect<A, E>) =>
   Effect.runPromise(
     Effect.gen(function* () {
@@ -224,7 +228,6 @@ test("the interface elements are undefined, with no request, when the entry name
 });
 
 test("the interface elements the entry names are requested and decoded", async () => {
-  const UI_PATH = "data/ui-elements.eeeeeeeeeeeeeeee.json";
   const UI_FILE = {
     sources: [],
     frames: [],
@@ -233,25 +236,16 @@ test("the interface elements the entry names are requested and decoded", async (
       { name: "vignette", href: "data/ui-bitmap.fedcba9876543210.png", width: 512, height: 256 },
     ],
   };
-  const spy = serve({
-    ...ALL,
-    "/atlas.json": { ...ENTRY, uiElements: UI_PATH },
-    [`/${UI_PATH}`]: UI_FILE,
-  });
+  const spy = serveUi(UI_FILE);
   expect(await withData((data) => data.uiElements)).toEqual(UI_FILE);
-  expect(urls(spy)).toEqual(["/atlas.json", `/${UI_PATH}`]);
+  expect(urls(spy)).toEqual(["/atlas.json", UI_URL]);
 });
 
 test("a body that is not an interface elements file is a decode error", async () => {
-  const UI_PATH = "data/ui-elements.eeeeeeeeeeeeeeee.json";
-  serve({
-    ...ALL,
-    "/atlas.json": { ...ENTRY, uiElements: UI_PATH },
-    [`/${UI_PATH}`]: { sources: [], frames: [], symbols: [], bitmaps: [{ name: "nothing" }] },
-  });
+  serveUi({ sources: [], frames: [], symbols: [], bitmaps: [{ name: "nothing" }] });
   expect(await withData((data) => Effect.flip(data.uiElements))).toMatchObject({
     _tag: "ManifestDecodeError",
-    url: `/${UI_PATH}`,
+    url: UI_URL,
   });
 });
 
