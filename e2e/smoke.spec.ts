@@ -50,8 +50,10 @@ test("the fixture region loads real tiles and a deep link keeps its view", async
   // 304: after the reload, the browser revalidates the tiles it already has.
   const arrived = (tile: { status: number }): boolean => tile.status === 200 || tile.status === 304;
   page.on("response", (response) => {
-    if (response.url().endsWith(".webp"))
-      tiles.push({ url: new URL(response.url()).pathname, status: response.status() });
+    const { pathname } = new URL(response.url());
+    // Pin pictures are WebP files too, under data/pins/.
+    if (pathname.endsWith(".webp") && !pathname.startsWith("/data/pins/"))
+      tiles.push({ url: pathname, status: response.status() });
   });
   await page.goto("/");
   await page.getByRole("link", { name: "Fixture Land" }).click();
