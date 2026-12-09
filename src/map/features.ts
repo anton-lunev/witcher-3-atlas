@@ -21,6 +21,7 @@ export const CLUSTER_DISTANCE = 40;
 
 type PinFeature = Feature<Point>;
 
+// Filters, selection and labels live on the layer, not in React state, so a change restyles without a re-render.
 interface PinLayerState {
   filters: Filters;
   selected: FeatureId | undefined;
@@ -206,7 +207,7 @@ export function clusterExtent(cluster: FeatureLike): Extent {
 }
 
 // The box of the unselected sprite, plus `tolerance`. The selected sprite's glow is
-// decoration, so a hit on the glow is not a hit on the pin (docs/ui.md section 7.1).
+// decoration, so a hit on the glow is not a hit on the pin (docs/ui.md section 12).
 export function withinRestingSprite(
   layer: BaseLayer,
   cluster: FeatureLike,

@@ -102,8 +102,8 @@ export class AtlasData extends Context.Service<
   static readonly layer: Layer.Layer<AtlasData> = Layer.effect(
     AtlasData,
     Effect.gen(function* () {
-      // A success is kept for the layer's life: the name carries a content hash.
-      // A failure is not kept, so the next read asks again.
+      // atlas.json is read once per page. A success is kept for the layer's life: the name
+      // carries a content hash. A failure is not kept, so the next read asks again.
       const keepLoaded = (exit: Exit.Exit<unknown, unknown>) =>
         Exit.isSuccess(exit) ? Duration.infinity : Duration.zero;
       const entry = yield* Effect.cachedWithTTL(fetchJson(entryUrl, AtlasEntry), keepLoaded);
@@ -209,8 +209,8 @@ export const questsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.
 export const uiElementsAtom = dataAtom((data) => data.uiElements);
 export const pinSymbolsAtom = dataAtom((data) => data.pinSymbols);
 
-// A failed load stays on the atom for MANIFEST_IDLE, so a mount refreshes a settled failure.
-// Strict Mode runs the effect twice; the registry read starts one retry.
+// An effect, not a handler: any link, address or history entry can mount the page.
+// A mount refreshes a settled failure. Strict Mode runs the effect twice and starts one retry.
 export function useDataAtom<A, E>(
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
 ): AsyncResult.AsyncResult<A, E> {

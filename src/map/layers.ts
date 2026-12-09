@@ -18,8 +18,8 @@ import { isListedTile } from "./tile-path.ts";
 // The layer property that marks a base layer and names its kind.
 const KIND = "kind";
 
-// An unlisted cell is marked loaded and empty: OpenLayers then neither queues it nor
-// lets a coarser neighbour stand in. `getTile` is not public API.
+// An unlisted cell is a loaded, empty tile: OpenLayers never queues or requests it and draws nothing.
+// Returning null would show the coarser stand-in tile there. `getTile` is an override, not @api: recheck on an ol upgrade past 10.11.0.
 class ListedTiles extends ImageTile {
   readonly #layer: AvailableLayer;
 

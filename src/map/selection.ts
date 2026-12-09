@@ -84,7 +84,7 @@ function offsetOf(
 }
 
 // A hit counts only within the unselected sprite: the selected one also holds the glow,
-// and a click on that glow is meant for whatever lies under it (docs/ui.md section 7.2).
+// and a click on that glow is meant for whatever lies under it (docs/ui.md section 12).
 function pinAt(map: OlMap, pixel: Pixel): FeatureLike | undefined {
   let nearest: FeatureLike | undefined;
   let nearestDistanceSq = Number.POSITIVE_INFINITY;

@@ -46,6 +46,7 @@ export function tileGridFor(layer: AvailableLayer): TileGrid {
 // resolution stays at least 1 m per pixel and never 0.
 const FIT_PIXELS = 512;
 
+// A settings row can have an empty visible rectangle; the view, projection and layers need an area.
 export function viewExtent(manifest: RegionManifest): [number, number, number, number] {
   const { minX, minY, maxX, maxY } = manifest.bounds;
   const grow = (min: number, max: number): readonly [number, number] => {
