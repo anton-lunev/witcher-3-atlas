@@ -110,6 +110,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   restoreUrl();
+  history.scrollRestoration = "auto";
   await page.viewport(414, 896);
 });
 const param = (name: string): string | null => new URLSearchParams(location.search).get(name);
@@ -255,6 +256,30 @@ test("Escape dismisses a focused pinned preview before clearing the selected pla
   await userEvent.keyboard("{Escape}");
   await expect.element(card()).not.toBeInTheDocument();
   await expect.poll(() => param("sel")).toBeNull();
+});
+
+test("on a phone Back and Forward within the region keep the page where it is scrolled, as Close does", async () => {
+  await page.viewport(390, 844);
+  // Not open(): below 64 rem the legend and its summary are closed.
+  await openApp(`/fixture-land?x=-80&y=-100&res=0.5&sel=${DOOR}`);
+  await expect.element(card()).toBeVisible();
+  await expect.poll(() => scrollY).toBeGreaterThan(0);
+  await quiet();
+  const scrolled = scrollY;
+  await card().getByRole("button", { name: en.feature.open }).click();
+  await expect.element(dialog("Entrance")).toBeVisible();
+  // Chromium puts back an entry's scroll after a traversal by itself; other browsers may not, so
+  // the test turns that off to see what the router does.
+  history.scrollRestoration = "manual";
+
+  history.back();
+  await expect.element(dialog("Entrance")).not.toBeInTheDocument();
+  await quiet();
+  expect(scrollY).toBe(scrolled);
+  history.forward();
+  await expect.element(dialog("Entrance")).toBeVisible();
+  await quiet();
+  expect(scrollY).toBe(scrolled);
 });
 
 test("a floor without a picture shows the missing state", async () => {

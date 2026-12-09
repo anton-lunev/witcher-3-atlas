@@ -179,6 +179,8 @@ const CAPTURES: ReadonlyArray<Capture> = [
       const floor2 = en.interior.floor.replace("{{number}}", "2");
       await dialog.getByRole("button", { name: floor2, exact: true, pressed: true }).waitFor();
       await loaded(page, pictureOf(dialog, 2), undefined);
+      // Focus starts on the pressed floor button; on Close, the image shows the pressed frame alone.
+      await dialog.getByRole("button", exact(en.interior.close)).focus();
       return undefined;
     },
   },

@@ -361,6 +361,20 @@ test("from 64 rem the result list ends above the legend and scrolls", async () =
   );
 });
 
+test("in a short window from 64 rem the result list still shows a whole row", async () => {
+  await page.viewport(1280, 650);
+  await open("/fixture-land?x=0&y=0&res=2");
+  await searchField().fill("crossing");
+  const list = page.getByRole("listbox", { name: en.search.results });
+  const option = list.getByRole("option", { name: "Fixture Crossing" });
+  await expect.element(option).toBeVisible();
+  // The list keeps three rows of room, overlapping the legend, rather than clipping its option.
+  const box = list.element().getBoundingClientRect();
+  const row = option.element().getBoundingClientRect();
+  expect(row.top).toBeGreaterThanOrEqual(box.top);
+  expect(row.bottom).toBeLessThanOrEqual(box.bottom);
+});
+
 test("search sits at its stage position from 64 rem and follows the region name on a phone", async () => {
   await page.viewport(1024, 800);
   await open("/fixture-land?x=0&y=0&res=2");

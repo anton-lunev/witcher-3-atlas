@@ -190,3 +190,17 @@ test("in a list cut short by its page, the option Down makes active scrolls into
     await page.viewport(414, 896);
   }
 });
+
+test("in a list that does not scroll, Down moves the active option without scrolling anything", async () => {
+  const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+  try {
+    await mount();
+    await field().fill("fixture");
+    await expect.element(page.getByRole("option").nth(1)).toBeVisible();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(page.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
+    expect(scroll).not.toHaveBeenCalled();
+  } finally {
+    scroll.mockRestore();
+  }
+});

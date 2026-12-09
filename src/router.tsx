@@ -39,7 +39,22 @@ export const regionRoute = createRoute({
 
 export const routeTree = rootRoute.addChildren([homeRoute, aboutRoute, designRoute, regionRoute]);
 
-export const createAppRouter = () => createRouter({ routeTree, defaultPendingComponent: Pending });
+export const createAppRouter = () => {
+  let shownPath: string | undefined;
+  return createRouter({
+    routeTree,
+    defaultPendingComponent: Pending,
+    // Called once each time the router has rendered a location. A step that stays on the same page
+    // (a region's camera, selection, floor or quest, also by Back and Forward) leaves the window
+    // where it is scrolled, as the dialog's Close does: on a phone the card stays in view. A step
+    // to another page puts back the scroll that page's history entry had, or starts at the top.
+    scrollRestoration: ({ location }) => {
+      const samePage = location.pathname === shownPath;
+      shownPath = location.pathname;
+      return !samePage;
+    },
+  });
+};
 
 declare module "@tanstack/react-router" {
   interface Register {

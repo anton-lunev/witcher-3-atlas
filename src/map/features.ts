@@ -131,12 +131,10 @@ export function createFeatureLayer(
     ),
     features: new WeakMap(),
   };
-  const byId = new Map<FeatureId, PinFeature>();
   const pins = features.map((feature, order) => {
     const pin: PinFeature = new Feature(new Point([feature.position.x, feature.position.y]));
     pin.setId(feature.id);
     state.features.set(pin, { feature, order });
-    byId.set(feature.id, pin);
     return pin;
   });
   const orderOf = (member: FeatureLike): number => state.features.get(member)?.order ?? 0;
@@ -156,10 +154,11 @@ export function createFeatureLayer(
     clusterFacts.set(feature, { members: atlas, shared });
     return feature;
   };
+  const source = new VectorSource<PinFeature>({ features: pins });
   const cluster = new PinCluster(
     {
       distance: CLUSTER_DISTANCE,
-      source: new VectorSource<PinFeature>({ features: pins }),
+      source,
       geometryFunction: (pin) => {
         const entry = state.features.get(pin);
         if (entry === undefined || entry.feature.id === state.selected) return null;
@@ -167,7 +166,10 @@ export function createFeatureLayer(
       },
       createCluster: makeCluster,
     },
-    () => (state.selected === undefined ? undefined : byId.get(state.selected)),
+    () =>
+      state.selected === undefined
+        ? undefined
+        : (source.getFeatureById(state.selected) ?? undefined),
     makeCluster,
   );
   const layer = new VectorLayer({

@@ -260,9 +260,11 @@ export function Region(): ReactNode {
         </div>
         {/* Section 9.2. The result list ends above the legend's up arrow, which is 468.7 px above
             the screen's bottom (row 6's top at y 633.6 of 1080, the arrow 22.3 px above it), and
-            scrolls: 228 is the field's bottom, and 1.3 px are left between. */}
+            scrolls: 228 is the field's bottom, and 1.3 px are left between. It keeps at least
+            three 35 px rows, so on screens shorter than about 803 px it overlaps the legend and
+            its z-index keeps it on top. */}
         <div
-          className={`${PART} z-[11] lg:top-[178px] lg:left-[59.2px] lg:w-[329.2px] lg:[--search-results-max-height:calc(100dvh-698px)]`}
+          className={`${PART} z-[11] lg:top-[178px] lg:left-[59.2px] lg:w-[329.2px] lg:[--search-results-max-height:max(105px,calc(100dvh-698px))]`}
         >
           <SearchBox
             key={id}

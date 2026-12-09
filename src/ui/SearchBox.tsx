@@ -95,13 +95,16 @@ export function SearchBox({
     onChoose(entry);
   }
 
-  /** Makes the option at `index` the active one, and keeps it in sight when the list scrolls. */
+  /**
+   * Makes the option at `index` the active one, and keeps it in sight when the list scrolls. A list
+   * that does not scroll (below 64 rem it lies in the column) leaves the page where it is.
+   */
   function activate(index: number): void {
     setActive(index);
+    const list = document.getElementById(listId);
     const entry = results[index];
-    if (entry !== undefined) {
-      document.getElementById(optionId(entry))?.scrollIntoView({ block: "nearest" });
-    }
+    if (entry === undefined || list === null || list.scrollHeight <= list.clientHeight) return;
+    document.getElementById(optionId(entry))?.scrollIntoView({ block: "nearest" });
   }
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     switch (event.key) {
