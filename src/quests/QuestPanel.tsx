@@ -64,7 +64,7 @@ export function QuestGroupHeader(props: {
       type="button"
       aria-expanded={props.open}
       onClick={props.onToggle}
-      className="group/header w3-sel-header block h-[65.45px] w-[564.65px] max-w-full text-left [--w3-sel-h:65.5px] [--w3-sel-inset:0.5px_auto_auto_-5.1px] [--w3-sel-w:min(573px,calc(100%+8.35px))]"
+      className="group/header w3-sel-header block h-[65.45px] w-[564.65px] max-w-[calc(100%+2.25px)] text-left [--w3-sel-h:65.5px] [--w3-sel-inset:0.5px_auto_auto_-5.1px] [--w3-sel-w:min(573px,calc(100%+8.35px))]"
     >
       <span
         data-part="band"

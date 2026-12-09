@@ -132,6 +132,17 @@ const questScrollArea = () => {
   return area;
 };
 
+test("the desktop journal keeps the stage width and inset of the group header", async () => {
+  await page.viewport(1920, 1080);
+  await open("/fixture-land");
+  const groupHeader = panel().getByRole("button", { name: en.quests.type.secondary });
+  const firstRow = panel().getByRole("button", { name: "The Fixture Errand" });
+  await expect.element(firstRow).toBeVisible();
+  const header = bounds(groupHeader.element());
+  expect(Math.abs(header.width - 564.65)).toBeLessThanOrEqual(0.1);
+  expect(header.left - bounds(firstRow.element()).left).toBeCloseTo(11.35, 1);
+});
+
 test.each([
   [1920, 1080],
   [390, 844],
@@ -163,6 +174,24 @@ test.each([
   expect(getComputedStyle(scrollArea, "::before").content).toBe("none");
   expect(decoration.pointerEvents).toBe("none");
   expect(decoration.zIndex).toBe("1");
+
+  const first = panel().getByRole("button", { name: LONG_OBJECTIVE }).element();
+  scrollArea.scrollTop += bounds(first).top - bounds(scrollArea).top + 4;
+  const row = bounds(first);
+  const topLineHit = () =>
+    document.elementFromPoint(row.left + row.width / 2, bounds(frame).top + 0.5);
+  expect(first.contains(topLineHit())).toBe(true);
+
+  // Make the decorative pseudo-element hit-testable to check its paint order over the row.
+  const hitTestStyle = document.createElement("style");
+  hitTestStyle.textContent =
+    ".w3-frame:has(> [data-part=quest-scroll])::before { pointer-events: auto; }";
+  frame.append(hitTestStyle);
+  try {
+    expect(topLineHit()).toBe(frame);
+  } finally {
+    hitTestStyle.remove();
+  }
 });
 
 test.each([
