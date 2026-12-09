@@ -213,3 +213,10 @@ test("the table names only the four movies, and its symbols and bitmaps are the 
     new Set(UI_BITMAP_NAMES),
   ]);
 });
+
+test("every frame is wider and taller than its two slices, which frameSvg divides the middle by", () => {
+  const narrow = UI_ELEMENTS.flatMap((each) =>
+    each.kind === "frame" && each.size.some((side) => side <= 2 * each.slice) ? [each.name] : [],
+  );
+  expect(narrow).toEqual([]);
+});
