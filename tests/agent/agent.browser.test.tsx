@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { fill } from "../browser.ts";
+import { fill, quiet, serve } from "../browser.ts";
 import {
   card,
   dialog,
@@ -17,8 +17,9 @@ import {
   SHOWN,
   showing,
 } from "../open-app.ts";
+import { featureJson } from "../builders.ts";
 import { Q1, Q2 } from "../quests/data.ts";
-import { CROSSING, DOOR, openRegion, param, prepare } from "./fixture.ts";
+import { CROSSING, DOOR, FILES, openRegion, param, PLACES, prepare } from "./fixture.ts";
 
 beforeEach(prepare);
 afterEach(async () => {
@@ -342,4 +343,45 @@ test("an agent expands a journal group and focuses a contract objective", async 
   await expect.poll(() => param("quest")).toBe(Q2);
   await act({ ref: "Track the beast.", action: "press" });
   await expect.poll(() => [param("x"), param("y")]).toEqual(["130", "-140"]);
+});
+
+test("an agent turns Group nearby pins off and on", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  const groupPins = page.getByRole("checkbox", { name: en.filters.groupPins });
+  await expect.element(groupPins).toBeChecked();
+  await act({ ref: en.filters.groupPins, action: "setChecked", args: [false] });
+  await expect.element(groupPins).not.toBeChecked();
+  expect(localStorage.getItem("atlas.groupPins")).toBe("false");
+  await act({ ref: en.filters.groupPins, action: "setChecked", args: [true] });
+  await expect.element(groupPins).toBeChecked();
+  expect(localStorage.getItem("atlas.groupPins")).toBe("true");
+});
+
+const FEATURES = "/data/regions/fixture-land/features.0000000000000000.json";
+const TWIN = "fixture-land/RoadSign/crossing_twin";
+
+test("an agent chooses a place from the card of pins at one spot, and no two names clash", async () => {
+  // A second signpost on the crossing: at the deepest zoom a click on the spot opens their card.
+  serve({
+    ...FILES,
+    [FEATURES]: {
+      region: "fixture-land",
+      features: [...PLACES, featureJson("crossing_twin", "RoadSign", 100, 50)],
+    },
+  });
+  await openApp("/fixture-land?x=100&y=50&res=0.5");
+  await expect.element(showing(4, 4)).toBeVisible();
+  await quiet();
+  const stack = page.getByRole("region", {
+    name: fill(en.map.cluster.label_other, { formatted: 2 }),
+  });
+  await repeatUntil(
+    () => map().click(),
+    () => stack.elements().length > 0,
+  );
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining(["Fixture Crossing", "Signpost"]));
+  expect(duplicates()).toEqual([]);
+  await act({ ref: "Signpost", action: "press" });
+  await expect.poll(() => param("sel")).toBe(TWIN);
+  await expect.element(stack).not.toBeInTheDocument();
 });

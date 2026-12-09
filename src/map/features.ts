@@ -18,6 +18,13 @@ import { readMapTokens } from "./tokens.ts";
 export const PIN_OVERLAY = "pins";
 // docs/ui.md section 12.
 export const CLUSTER_DISTANCE = 40;
+// docs/ui.md section 7.2: the zoom levels, counted from the deepest, where clusters split.
+export const SPLIT_LEVELS = 1;
+
+export const splitResolution = (minResolution: number): number => minResolution * 2 ** SPLIT_LEVELS;
+
+// Zoom steps leave a resolution a rounding error away from the limit it was meant to reach.
+const SPLIT_TOLERANCE = 1 + 1e-9;
 
 type PinFeature = Feature<Point>;
 
@@ -26,6 +33,9 @@ interface PinLayerState {
   filters: Filters;
   selected: FeatureId | undefined;
   labels: ReadonlyMap<FeatureId, string>;
+  grouped: boolean;
+  split: number;
+  hovered: FeatureLike | undefined;
   readonly styles: PinStyles;
   readonly features: WeakMap<
     FeatureLike,
@@ -59,14 +69,20 @@ function styleOf(
 ): Style | Array<Style> {
   const { members, shared } = factsOf(cluster);
   const selected = !resting && members.some((member) => member.id === state.selected);
+  const hovered = !resting && cluster === state.hovered;
   const [only] = members;
   if (members.length === 1 && only !== undefined) {
-    const pin = state.styles.pin(only.pinType, selected);
+    const pin = state.styles.pin(only.pinType, selected, hovered);
     const text = state.labels.get(only.id);
     if (text === undefined) return pin;
     return [...(Array.isArray(pin) ? pin : [pin]), state.styles.label(text, selected)];
   }
-  return state.styles.cluster(members.length, shared, selected);
+  return state.styles.cluster(members.length, shared, selected, hovered);
+}
+
+interface ClusterMode {
+  readonly grouped: boolean;
+  readonly split: number;
 }
 
 // The selected pin is its own cluster, drawn over its glow, and the pins it would have
@@ -74,20 +90,35 @@ function styleOf(
 class PinCluster extends Cluster<PinFeature> {
   private readonly selectedPin: () => PinFeature | undefined;
   private readonly makeCluster: (point: Point, members: Array<PinFeature>) => Feature;
+  private readonly mode: () => ClusterMode;
 
   constructor(
     options: ClusterOptions<PinFeature>,
     selectedPin: () => PinFeature | undefined,
     makeCluster: (point: Point, members: Array<PinFeature>) => Feature,
+    mode: () => ClusterMode,
   ) {
     super(options);
     this.selectedPin = selectedPin;
     this.makeCluster = makeCluster;
+    this.mode = mode;
   }
 
   protected override cluster(): void {
-    super.cluster();
     if (this.resolution === undefined) return;
+    const { grouped, split } = this.mode();
+    if (!grouped) {
+      for (const pin of this.source?.getFeatures() ?? []) {
+        const geometry = this.geometryFunction(pin);
+        if (geometry !== null) this.features.push(this.makeCluster(geometry.clone(), [pin]));
+      }
+    } else {
+      // At the split zoom a distance of 0 keeps only pins at one spot together (docs/ui.md section 7.2).
+      const distance = this.distance;
+      if (this.resolution <= split * SPLIT_TOLERANCE) this.distance = 0;
+      super.cluster();
+      this.distance = distance;
+    }
     const pin = this.selectedPin();
     const geometry = pin?.getGeometry();
     if (pin === undefined || geometry === undefined) return;
@@ -104,6 +135,9 @@ export function createFeatureLayer(
     filters,
     selected: undefined,
     labels: new Map(),
+    grouped: true,
+    split: 0,
+    hovered: undefined,
     // The map's pixel ratio is fixed when it is made (section 7.3).
     styles: new PinStyles(
       art,
@@ -153,6 +187,7 @@ export function createFeatureLayer(
         ? undefined
         : (source.getFeatureById(state.selected) ?? undefined),
     makeCluster,
+    () => state,
   );
   const layer = new VectorLayer({
     source: cluster,
@@ -192,6 +227,24 @@ export function setLayerLabels(
   recluster(layer);
 }
 
+export function setLayerGrouping(layer: VectorLayer<Cluster>, grouped: boolean): void {
+  stateOf(layer).grouped = grouped;
+  recluster(layer);
+}
+
+export function setLayerSplitResolution(layer: VectorLayer<Cluster>, resolution: number): void {
+  stateOf(layer).split = resolution;
+  recluster(layer);
+}
+
+// Restyles without clustering again, which would replace the hovered cluster.
+export function setLayerHover(layer: BaseLayer, cluster: FeatureLike | undefined): void {
+  const state = stateOf(layer);
+  if (state.hovered === cluster) return;
+  state.hovered = cluster;
+  layer.changed();
+}
+
 export function refreshLayerTokens(layer: VectorLayer<Cluster>): void {
   stateOf(layer).styles.setTokens(readMapTokens(document.documentElement));
   layer.changed();
@@ -199,6 +252,10 @@ export function refreshLayerTokens(layer: VectorLayer<Cluster>): void {
 
 export function clusterMembers(cluster: FeatureLike): ReadonlyArray<FeatureId> {
   return factsOf(cluster).members.map((member) => member.id);
+}
+
+export function clusterFeatures(cluster: FeatureLike): ReadonlyArray<AtlasFeature> {
+  return factsOf(cluster).members;
 }
 
 export function clusterExtent(cluster: FeatureLike): Extent {

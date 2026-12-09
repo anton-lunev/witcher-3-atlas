@@ -15,9 +15,14 @@ import {
   refreshLayerTokens,
   setLayerArt,
   setLayerFilters,
+  setLayerGrouping,
   setLayerLabels,
   setLayerSelection,
+  setLayerSplitResolution,
+  SPLIT_LEVELS,
+  splitResolution,
 } from "../../src/map/features.ts";
+import type { Feature as AtlasFeature } from "../../src/data/schema.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
@@ -47,11 +52,14 @@ afterEach(() => {
 });
 const settled = (map: OlMap): Promise<void> =>
   new Promise((resolve) => map.once("rendercomplete", () => resolve()));
-const mount = async (filters: Filters = DEFAULT) => {
+const mount = async (
+  filters: Filters = DEFAULT,
+  features: ReadonlyArray<AtlasFeature> = FEATURES,
+) => {
   const target = document.createElement("div");
   target.style.cssText = "width:400px;height:400px;position:absolute;left:0;top:0";
   document.body.append(target);
-  const layer = createFeatureLayer(FEATURES, filters, ART);
+  const layer = createFeatureLayer(features, filters, ART);
   const view = new View({
     projection: new Projection({ code: "atlas:test", units: "m", extent: [-256, -256, 256, 256] }),
     center: [0, 0],
@@ -208,4 +216,32 @@ test("the layer is marked as the pin overlay and a cluster knows its members and
     .find((cluster) => clusterMembers(cluster).some((id) => id.endsWith("/a")));
   expect(clusterMembers(pair!)).toEqual(["fixture-land/RoadSign/a", "fixture-land/RoadSign/b"]);
   expect(clusterExtent(pair!)).toEqual([0, 0, 30, 0]);
+});
+
+// g lies on a: the two are at one spot.
+const WITH_STACK = [...FEATURES, feature("g", "RoadSign", 0, 0)];
+
+test("from the split resolution down, clusters split and only pins at one spot stay together", async () => {
+  const { layer, redraw } = await mount(DEFAULT, WITH_STACK);
+  expect(groups(layer)).toEqual(["abg", "cd", "f"]);
+  // the view is at 1 m per pixel: above a split at 0.5 nothing changes
+  await redraw(() => setLayerSplitResolution(layer, 0.5));
+  expect(groups(layer)).toEqual(["abg", "cd", "f"]);
+  await redraw(() => setLayerSplitResolution(layer, 1));
+  expect(groups(layer)).toEqual(["ag", "b", "c", "d", "f"]);
+  // the last zoom level: twice the view's finest resolution
+  expect([SPLIT_LEVELS, splitResolution(0.25)]).toEqual([1, 0.5]);
+});
+
+test("with grouping off every pin is drawn alone at every zoom, even at one spot", async () => {
+  const { layer, redraw } = await mount(DEFAULT, WITH_STACK);
+  await redraw(() => setLayerGrouping(layer, false));
+  expect(groups(layer)).toEqual(["a", "b", "c", "d", "f", "g"]);
+  // the selected pin is still drawn once, over its glow
+  await redraw(() =>
+    setLayerSelection(layer, Schema.decodeSync(FeatureId)("fixture-land/RoadSign/a")),
+  );
+  expect(groups(layer)).toEqual(["a", "b", "c", "d", "f", "g"]);
+  await redraw(() => setLayerGrouping(layer, true));
+  expect(groups(layer)).toEqual(["a", "bg", "cd", "f"]);
 });

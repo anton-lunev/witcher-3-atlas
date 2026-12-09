@@ -368,13 +368,13 @@ test("from 64 rem the result list ends above the legend and scrolls", async () =
   await searchField().fill("crossing");
   const list = page.getByRole("listbox", { name: en.search.results });
   await expect.element(list).toBeVisible();
-  const legend = page.getByRole("region", { name: en.filters.heading }).element();
+  const up = page.getByRole("button", { name: en.filters.scrollUp }).element();
   const box = list.element().getBoundingClientRect();
   const style = getComputedStyle(list.element());
   expect(style.overflowY).toBe("auto");
-  // The legend's up arrow is 22.3 px above its rows.
+  // The legend's up arrow starts 22 px above its rows; the list ends 0.3 px above that.
   expect(box.top + Number.parseFloat(style.maxHeight)).toBeLessThanOrEqual(
-    legend.getBoundingClientRect().top - 22.3,
+    up.getBoundingClientRect().top - 0.3,
   );
 });
 

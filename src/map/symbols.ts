@@ -49,6 +49,8 @@ const LABEL_SHADOW_BLUR = 2 * Math.sqrt((3 * (2 ** 2 - 1)) / 12);
 const LABEL_SHADOW_DISTANCE = 1;
 const LABEL_ROOM = 4;
 const SELECTED_Z = 1;
+// docs/ui.md section 7.2: a hovered pin shows the selection glow at this strength.
+export const HOVER_GLOW_OPACITY = 0.5;
 
 const fontOf = (size: number, tokens: MapTokens): string =>
   `400 ${size * tokens.fontScale}px ${tokens.font}`;
@@ -153,7 +155,7 @@ const iconOf = (sprite: Sprite, pixelRatio: number, right = 0, down = 0): Icon =
 
 // An Icon sized in CSS px crops a raster of ratio 2 or 3, so it takes the natural size and scales
 // down (docs/ui.md section 7.1).
-const pictureIcon = (image: HTMLImageElement, picture: PinPicture): Icon => {
+const pictureIcon = (image: HTMLImageElement, picture: PinPicture, opacity = 1): Icon => {
   const perCss = image.naturalWidth / picture.width;
   return new Icon({
     img: image,
@@ -162,6 +164,7 @@ const pictureIcon = (image: HTMLImageElement, picture: PinPicture): Icon => {
     anchorXUnits: "pixels",
     anchorYUnits: "pixels",
     scale: 1 / perCss,
+    opacity,
   });
 };
 
@@ -200,28 +203,40 @@ export class PinStyles {
     this.clear();
   }
 
-  pin(pinType: string, selected: boolean): Style | Array<Style> {
+  pin(pinType: string, selected: boolean, hovered = false): Style | Array<Style> {
     return this.cached(
       this.cache,
-      `pin|${pinType}|${selected}`,
-      () => this.symbolStyles(pinType, selected) ?? this.style(this.badge(1), selected),
+      `pin|${pinType}|${selected}|${hovered}`,
+      () =>
+        this.symbolStyles(pinType, selected, hovered) ??
+        this.badgeStyles(this.badge(1), selected, hovered),
     );
   }
 
-  cluster(count: number, pinType: string | undefined, selected: boolean): Style | Array<Style> {
-    return this.cached(this.cache, `cluster|${count}|${pinType ?? ""}|${selected}`, () => {
-      const symbol = pinType === undefined ? undefined : this.art?.symbols.get(pinType);
-      const base = pinType === undefined ? undefined : this.symbolStyles(pinType, selected);
-      if (symbol === undefined || base === undefined) {
-        return this.style(this.badge(count), selected);
-      }
-      const above = countBoxAbove(symbol.viewBox[1], this.pixelRatio);
-      const text = formatNumber(count, this.language());
-      return [
-        ...base,
-        this.style(countSprite(above, text, this.tokens, this.pixelRatio), selected),
-      ];
-    });
+  cluster(
+    count: number,
+    pinType: string | undefined,
+    selected: boolean,
+    hovered = false,
+  ): Style | Array<Style> {
+    return this.cached(
+      this.cache,
+      `cluster|${count}|${pinType ?? ""}|${selected}|${hovered}`,
+      () => {
+        const symbol = pinType === undefined ? undefined : this.art?.symbols.get(pinType);
+        const base =
+          pinType === undefined ? undefined : this.symbolStyles(pinType, selected, hovered);
+        if (symbol === undefined || base === undefined) {
+          return this.badgeStyles(this.badge(count), selected, hovered);
+        }
+        const above = countBoxAbove(symbol.viewBox[1], this.pixelRatio);
+        const text = formatNumber(count, this.language());
+        return [
+          ...base,
+          this.style(countSprite(above, text, this.tokens, this.pixelRatio), selected),
+        ];
+      },
+    );
   }
 
   label(text: string, selected: boolean): Style {
@@ -253,11 +268,15 @@ export class PinStyles {
     return style;
   }
 
-  private symbolStyles(pinType: string, selected: boolean): Array<Style> | undefined {
+  private symbolStyles(
+    pinType: string,
+    selected: boolean,
+    hovered: boolean,
+  ): Array<Style> | undefined {
     const symbol = this.art?.symbols.get(pinType);
     const image = this.art?.images.get(pinType);
     if (symbol === undefined || image === undefined) return undefined;
-    const zIndex = selected ? SELECTED_Z : 0;
+    const zIndex = selected || hovered ? SELECTED_Z : 0;
     const pin = new Style({ image: pictureIcon(image, symbol.map), zIndex });
     const [x, y, width, height] = symbol.viewBox;
     const perTwip = MAP_SCALE / TWIPS_PER_PIXEL;
@@ -267,10 +286,22 @@ export class PinStyles {
       (x + width) * perTwip + GLOW_ROOM,
       (y + height) * perTwip + GLOW_ROOM,
     ]);
-    const glow = selected ? this.art?.glow : undefined;
-    return glow === undefined
-      ? [pin]
-      : [new Style({ image: pictureIcon(glow.image, glow.picture), zIndex }), pin];
+    const glow = this.glowStyle(selected, hovered, zIndex);
+    return glow === undefined ? [pin] : [glow, pin];
+  }
+
+  private glowStyle(selected: boolean, hovered: boolean, zIndex: number): Style | undefined {
+    const glow = selected || hovered ? this.art?.glow : undefined;
+    if (glow === undefined) return undefined;
+    const opacity = selected ? 1 : HOVER_GLOW_OPACITY;
+    return new Style({ image: pictureIcon(glow.image, glow.picture, opacity), zIndex });
+  }
+
+  // A badge has no selected look of its own; hovered, it takes the pins' hover glow.
+  private badgeStyles(sprite: Sprite, selected: boolean, hovered: boolean): Style | Array<Style> {
+    const badge = this.style(sprite, selected || hovered);
+    const glow = selected ? undefined : this.glowStyle(false, hovered, SELECTED_Z);
+    return glow === undefined ? badge : [glow, badge];
   }
 
   private badge(count: number): Sprite {

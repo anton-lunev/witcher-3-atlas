@@ -1,25 +1,126 @@
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import type { FeatureId } from "../data/schema.ts";
+import { ClusterCard } from "./ClusterCard.tsx";
 import { useMap } from "./MapContext.ts";
-import { attachMapInteractions, type MapHandlers } from "./selection.ts";
+import {
+  attachMapInteractions,
+  HOVER_DELAY_MS,
+  type ClusterTarget,
+  type MapHandlers,
+} from "./selection.ts";
 
-export function MapInteractions(props: MapHandlers): null {
+// docs/ui.md section 8.
+export const CLUSTER_CARD_GRACE_MS = 300;
+
+interface ShownCard {
+  readonly target: ClusterTarget;
+  // A click pins it: hover does not replace it, and the pointer leaving does not hide it.
+  readonly pinned: boolean;
+}
+
+export function MapInteractions(props: MapHandlers): ReactNode {
   const map = useMap();
+  const [card, setCard] = useState<ShownCard>();
+  const showing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const hiding = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // React reports entering the card before the map's own pointerleave arrives.
+  const overCard = useRef(false);
   const floorOf = useEffectEvent(props.floorOf);
   const onSelect = useEffectEvent(props.onSelect);
   const onOpen = useEffectEvent(props.onOpen);
   const onPreview = useEffectEvent(props.onPreview);
   const onEnter = useEffectEvent(props.onEnter);
+
+  const keep = (): void => {
+    clearTimeout(hiding.current);
+    hiding.current = undefined;
+  };
+  const hide = (): void => {
+    clearTimeout(showing.current);
+    keep();
+    overCard.current = false;
+    setCard(undefined);
+  };
+  // Time to move the pointer from the cluster onto its card.
+  const release = (): void => {
+    clearTimeout(showing.current);
+    keep();
+    if (overCard.current) return;
+    hiding.current = setTimeout(
+      () => setCard((current) => (current?.pinned ? current : undefined)),
+      CLUSTER_CARD_GRACE_MS,
+    );
+  };
+  // A card already shown follows the pointer to the next cluster at once.
+  const hoverCluster = useEffectEvent((target: ClusterTarget | undefined) => {
+    if (target === undefined) {
+      release();
+      return;
+    }
+    keep();
+    clearTimeout(showing.current);
+    const show = () =>
+      setCard((current) => (current?.pinned ? current : { target, pinned: false }));
+    if (card === undefined) showing.current = setTimeout(show, HOVER_DELAY_MS);
+    else show();
+  });
+  const pinCluster = useEffectEvent((target: ClusterTarget | undefined) => {
+    if (target === undefined) {
+      hide();
+      return;
+    }
+    clearTimeout(showing.current);
+    keep();
+    setCard({ target, pinned: true });
+  });
+
   // An effect event may be called from here but not handed out, so OpenLayers gets new arrows.
-  useEffect(
-    () =>
-      attachMapInteractions(map, {
+  useEffect(() => {
+    const detach = attachMapInteractions(
+      map,
+      {
         floorOf: (feature) => floorOf(feature),
         onSelect: (feature) => onSelect(feature),
         onOpen: (floor, feature) => onOpen(floor, feature),
         onPreview: (preview) => onPreview(preview),
         onEnter: () => onEnter(),
-      }),
-    [map],
+      },
+      {
+        onClusterHover: (target) => hoverCluster(target),
+        onClusterPin: (target) => pinCluster(target),
+      },
+    );
+    return () => {
+      detach();
+      clearTimeout(showing.current);
+      clearTimeout(hiding.current);
+    };
+  }, [map]);
+
+  // The same path as a click on the pin.
+  const choose = (feature: FeatureId): void => {
+    hide();
+    const floor = props.floorOf(feature);
+    if (floor === undefined) props.onSelect(feature);
+    else props.onOpen(floor, feature);
+  };
+
+  if (card === undefined) return null;
+  return (
+    <ClusterCard
+      members={card.target.members}
+      x={card.target.x}
+      y={card.target.y}
+      onChoose={choose}
+      onClose={hide}
+      onPointerEnter={() => {
+        overCard.current = true;
+        keep();
+      }}
+      onPointerLeave={() => {
+        overCard.current = false;
+        if (!card.pinned) release();
+      }}
+    />
   );
-  return null;
 }

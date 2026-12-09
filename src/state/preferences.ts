@@ -68,3 +68,10 @@ export const spoilersAtom = Atom.kvs({
   schema: Schema.Array(QuestId),
   defaultValue: (): ReadonlyArray<QuestId> => [],
 });
+
+export const groupPinsAtom = Atom.kvs({
+  runtime,
+  key: "atlas.groupPins",
+  schema: Schema.Boolean,
+  defaultValue: () => true,
+});

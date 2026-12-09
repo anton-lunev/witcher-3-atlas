@@ -1,0 +1,184 @@
+/// <reference types="@vitest/browser-playwright" />
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import "../../src/index.css";
+import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { CLUSTER_CARD_ROWS } from "../../src/map/ClusterCard.tsx";
+import { CLUSTER_CARD_GRACE_MS } from "../../src/map/MapInteractions.tsx";
+import { HOVER_DELAY_MS } from "../../src/map/selection.ts";
+import { fill, layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts";
+import { featureJson as pin } from "../builders.ts";
+import { card, map, openApp, restoreUrl, saveUrl, showing } from "../open-app.ts";
+
+// The artwork's 8 and 4 m per pixel let the view range from 8 down to 2; clusters split from 4
+// (twice the finest view), so they form only between 4 and 8, where 40 px span 160 to 320 m.
+// Ten pins 2 m apart at (-200, -200) form one cluster; at (200, 200) two pins share one spot.
+const ROW = ["RoadSign", "Harbor", "NoticeBoard"] as const;
+const FEATURES = [
+  ...Array.from({ length: 10 }, (_, index) =>
+    pin(`west_${index}`, ROW[index % 3]!, -200 + 2 * index, -200),
+  ),
+  pin("fixture_crossing", "RoadSign", 200, 200, { nameStringId: "9000001" }),
+  pin("crossing_board", "NoticeBoard", 200, 200),
+];
+const CROSSING = "fixture-land/RoadSign/fixture_crossing";
+const BOARD = "fixture-land/NoticeBoard/crossing_board";
+const FILES: Readonly<Record<string, unknown>> = {
+  "/atlas.json": {
+    schemaVersion: 1,
+    gameBuild: "0.0.0.1",
+    regions: [
+      {
+        id: "fixture-land",
+        manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
+        nameStringIds: ["9000000"],
+      },
+    ],
+    locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
+    coverage: "data/coverage.dddddddddddddddd.json",
+    legend: "data/legend.eeeeeeeeeeeeeeee.json",
+  },
+  "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": manifestOf("fixture-land", [
+    layerOf("regional"),
+    layerOf("outdoor"),
+  ]),
+  "/data/regions/fixture-land/features.0000000000000000.json": {
+    region: "fixture-land",
+    features: FEATURES,
+  },
+  "/data/legend.eeeeeeeeeeeeeeee.json": {
+    pinTypes: [
+      { pinType: "Harbor", nameStringId: "9000202" },
+      { pinType: "NoticeBoard", nameStringId: "9000203" },
+      { pinType: "RoadSign", nameStringId: "9000201" },
+    ],
+    categories: [
+      { id: "general" },
+      { id: "exploration" },
+      { id: "buffs" },
+      { id: "other" },
+      { id: "hidden" },
+    ],
+  },
+  "/data/strings/en.cccccccccccccccc.json": {
+    locale: "en",
+    strings: {
+      "9000000": "Fixture Land",
+      "9000001": "Fixture Crossing",
+      "9000201": "Signpost",
+      "9000202": "Harbour",
+      "9000203": "Notice board",
+    },
+  },
+};
+
+beforeEach(async () => {
+  saveUrl();
+  localStorage.clear();
+  await page.viewport(1280, 800);
+  serve(FILES);
+  recordImages();
+});
+afterEach(async () => {
+  restoreUrl();
+  await page.viewport(414, 896);
+});
+
+const sel = (): string | null => new URLSearchParams(location.search).get("sel");
+const cluster = (count: number) =>
+  page.getByRole("region", { name: fill(en.map.cluster.label_other, { formatted: count }) });
+const groupPins = () => page.getByRole("checkbox", { name: en.filters.groupPins });
+
+/** Opens the region centred on (0, 0) at `res` and waits for the pins. */
+const open = async (res: number) => {
+  await openApp(`/fixture-land?x=0&y=0&res=${res}`);
+  await expect.element(showing(12, 12)).toBeVisible();
+  await quiet();
+};
+/** The position inside the map element of a world point, with the view centred on (0, 0). */
+const at = (x: number, y: number, res: number) => {
+  const { width, height } = map().element().getBoundingClientRect();
+  return { position: { x: Math.round(width / 2 + x / res), y: Math.round(height / 2 - y / res) } };
+};
+
+test("hovering a cluster shows a card of its pins by type, capped, and choosing one selects it", async () => {
+  await open(8);
+  await userEvent.hover(map(), at(-191, -200, 8));
+  const shown = cluster(10);
+  await expect.element(shown).toBeVisible();
+  const names = shown
+    .getByRole("button")
+    .elements()
+    .map((button) => button.textContent);
+  // Harbour, then Notice board, then Signpost; repeated names are numbered
+  expect(names).toEqual([
+    "Harbour 1",
+    "Harbour 2",
+    "Harbour 3",
+    "Notice board 1",
+    "Notice board 2",
+    "Notice board 3",
+    "Signpost 1",
+    "Signpost 2",
+  ]);
+  expect(names).toHaveLength(CLUSTER_CARD_ROWS);
+  await expect
+    .element(shown.getByText(fill(en.map.cluster.more_other, { formatted: 2 })))
+    .toBeVisible();
+  // the pointer moves onto the card, which stays, and a row selects its pin
+  await userEvent.hover(shown.getByRole("button", { name: "Harbour 1" }));
+  await wait(CLUSTER_CARD_GRACE_MS + 100);
+  await shown.getByRole("button", { name: "Harbour 1" }).click();
+  await expect.poll(sel).toBe("fixture-land/Harbor/west_1");
+  await expect.element(shown).not.toBeInTheDocument();
+  await expect.element(card().getByRole("heading", { name: "Harbour" })).toBeVisible();
+});
+
+test("the card waits for the hover delay and leaves after the grace once the pointer goes", async () => {
+  await open(8);
+  await userEvent.hover(map(), at(-191, -200, 8));
+  await wait(HOVER_DELAY_MS / 2);
+  expect(cluster(10).elements()).toHaveLength(0);
+  await expect.element(cluster(10)).toBeVisible();
+  await userEvent.hover(map(), at(0, 1800, 8));
+  await expect.element(cluster(10)).not.toBeInTheDocument();
+  expect(sel()).toBeNull();
+});
+
+test("a click on pins at one spot opens their card at the deepest zoom, and it stays", async () => {
+  await open(2);
+  await userEvent.click(map(), at(200, 200, 2));
+  const shown = cluster(2);
+  await expect.element(shown).toBeVisible();
+  await userEvent.hover(map(), at(0, 0, 2));
+  await wait(CLUSTER_CARD_GRACE_MS + 100);
+  await expect.element(shown).toBeVisible();
+  expect(sel()).toBeNull();
+  await shown.getByRole("button", { name: "Notice board" }).click();
+  await expect.poll(sel).toBe(BOARD);
+  expect(new URLSearchParams(location.search).get("res")).toBe("2");
+});
+
+test("at the deepest zoom pins near each other are drawn alone: hovering one shows no card", async () => {
+  await open(2);
+  await userEvent.hover(map(), at(-191, -200, 2));
+  await wait(HOVER_DELAY_MS + 150);
+  expect(page.getByRole("region", { name: /places here/ }).elements()).toHaveLength(0);
+});
+
+test("Group nearby pins, on by default, turns grouping off and is remembered", async () => {
+  await open(8);
+  await expect.element(groupPins()).toBeChecked();
+  await groupPins().click();
+  await expect.element(groupPins()).not.toBeChecked();
+  expect(localStorage.getItem("atlas.groupPins")).toBe("false");
+  // the ten pins are drawn alone, and the two at one spot too: a click selects one of them
+  await userEvent.hover(map(), at(-191, -200, 8));
+  await wait(HOVER_DELAY_MS + 150);
+  expect(page.getByRole("region", { name: /places here/ }).elements()).toHaveLength(0);
+  await userEvent.click(map(), at(200, 200, 8));
+  await expect.poll(sel).toBeOneOf([CROSSING, BOARD]);
+  await groupPins().click();
+  await expect.element(groupPins()).toBeChecked();
+  expect(localStorage.getItem("atlas.groupPins")).toBe("true");
+});

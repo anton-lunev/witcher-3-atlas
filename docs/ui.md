@@ -1,6 +1,6 @@
 # UI specification
 
-Revised 2026-12-08 (fidelity phase 3: the six pin symbols that are not vector shapes); section 2.3 points at `src/index.css` instead of copying it since 2026-12-09. This document replaces the provisional specification of Plan 04 Task 1 and the first version of this file. It keeps that task's component inventory, key bindings and plan decisions, and replaces the look: every element is now the game's own shape or bitmap, or is built from values measured in the game's interface movies. The values were first built in a scratch prototype that ran with this repository's versions (Vite 8.4.1, React 19.3.1, Tailwind CSS 4.3.5, shadcn CLI 4.24.1 with the UI SDK base and the `nova` preset, OpenLayers 10.11.0). In that prototype, 30 Vitest Browser Mode tests and the type check passed, and an image-difference harness compared every element and state with the game's originals (section 11). Re-measure before relying on a number.
+Revised 2026-12-08 (fidelity phase 3: the six pin symbols that are not vector shapes); section 2.3 points at `src/index.css` instead of copying it since 2026-12-09; the map camera (section 9.5), cluster splitting and hover (sections 7.2 and 12) and the grouping setting (section 6.5) were added on 2026-12-09. This document replaces the provisional specification of Plan 04 Task 1 and the first version of this file. It keeps that task's component inventory, key bindings and plan decisions, and replaces the look: every element is now the game's own shape or bitmap, or is built from values measured in the game's interface movies. The values were first built in a scratch prototype that ran with this repository's versions (Vite 8.4.1, React 19.3.1, Tailwind CSS 4.3.5, shadcn CLI 4.24.1 with the UI SDK base and the `nova` preset, OpenLayers 10.11.0). In that prototype, 30 Vitest Browser Mode tests and the type check passed, and an image-difference harness compared every element and state with the game's originals (section 11). Re-measure before relying on a number.
 
 ## 1. Principles and sources
 
@@ -479,6 +479,7 @@ The field is a UI SDK `Autocomplete`: MiniSearch ranks the results (`filter={fal
 - Arrows: the up arrow shows while rows lie above the six (its y is item 6's, 64.75 px below its design place); the down arrow while the list is scrolled. They have no hover look.
 - The atlas's arrow targets are 40 × 24 px, 4 px left of the rows, with the upper target starting 22 px above the viewport and the lower one immediately after it. Four pixels of inline padding preserve the row focus outlines without exposing the next rows.
 - A hidden category: the label turns `#bf1f1f` and the icon shows the game's disabled overlay. Each row is a `button` with `aria-pressed`.
+- Above the list, one check box row, "Group nearby pins" (the shortcut dialog's check box row of overlay 406, on the row band), with room under it for the up arrow. It is stored like the other preferences (`atlas.groupPins`) and is on by default; off draws every pin alone at every zoom (section 7.2). It is one self-contained component, so it can move when the legend changes.
 - Plan 04 Task 11's two `fieldset` groups (categories, then expansions) and Plan 05's quest type group are listed in this one legend, in that order; their names are rows of the list.
 
 ### 6.6 Layer switch
@@ -585,12 +586,15 @@ Not prototyped; composed from prototyped elements.
 |---|---|---|
 | Symbol | The game's shape and colours, in the extractor's picture files (section 7.3) | game files |
 | Selected | The game's pin glow (worldmap class `PinGlow`, frame 0, extracted as the symbol `pinGlow`, 33.85 × 33.85, written as picture files like a pin): the glow bitmap, 31 × 30 placed at 0.8516 inside the symbol, and four `#ff9900` arcs; centred on the pin under the symbol, at the pin's scale and no other factor; drawn above other pins | game files; the glow's scale against the game is not verified |
+| Hovered | The selection glow at 0.5 (`HOVER_GLOW_OPACITY`) under the pin or cluster, drawn above other pins; the pointer turns to a hand over it | atlas |
 | Dimmed | Every colour × 0.6, so white becomes `#999999` | game files (disabled pins `#999999`) |
 | QuestAvailableBaW | The symbol's glow of section 4.5, an SVG filter in its picture | game files |
 | Label | `tfLabel` of StaticMapPinBase (worldmap 567): 23 px, `#ffffff`, centred on x −2 from the pin's point (the field from −241, 478 wide), its baseline 34.68 px below it (the field at y 12.35, then the 2 px gutter and 18100 / 20480 × 23), whatever the symbol; the field is not scaled with the icon. The canvas sets it at 23 × `fontScale` (section 7.3), so its capitals are as tall as the DOM's | game files |
 | Label shadow | Section 4.5: `#000000`, σ 0.866 px, offset 1 px at 45°, drawn twice (strength 2) | game files |
 | Clusters | Atlas, section 12 | atlas |
 
+- Clusters split at the deepest zoom levels. Atlas rule (2026-12-09): from the finest artwork at its own pixels down to the finest view (one zoom level, `SPLIT_LEVELS`, at twice the finest view's resolution, `splitResolution`), every pin is drawn alone. Only pins at exactly one spot still stack, since nothing can show them apart; a click on such a stack opens its card (section 12). Evidence on the build of 2026-12-09, Velen at 1920 × 1080 with 40 px clusters: 69 clusters holding 160 pins at 0.732 m per pixel, 42 holding 96 at 0.366 (the finest artwork's own pixels) and still 30 holding 64 at 0.183, the finest view (Toussaint 29). A smaller distance does not cure it: within 20 px, 30 groups remain at 0.366; within 10 px, 22. Splitting at the finest view alone would leave 42 clusters at the artwork's own pixels, one zoom step before the pins can be read; splitting there leaves only the exact stacks (Velen 2, Toussaint 2, Kaer Morhen 1, every other region none) at both levels, while the coarser levels keep the 40 px clusters that make a whole region readable.
+- "Group nearby pins" off (section 6.5) draws every pin alone at every zoom. Pins at one spot then overlap, and only the top one takes a click on the map; search and the legend still reach the others.
 - Footprints (Plan 04) are a 1 px `--w3-pin-outline` line, 2 px `--w3-accent` while hovered. Not prototyped.
 - Objective markers (Plan 05) use the game's QuestObjective pin frames where the extractor can draw them (section 13) and the pin radius circle `#ffcc00` at 0.298 with a 0.3 px line. Not prototyped on the map.
 - A map label is the pin's own name only. A pin without one is not labelled; the type name is not drawn on the map.
@@ -659,6 +663,8 @@ The map draws QuestReturn as this font character, not as the HUD minimap's vecto
 | Selection pulse, check box row | 1.45833 s, 35 steps, 1 → 0.41 → 1 | game files (406) | Off |
 | Pan or zoom the atlas starts | 250 ms (`MOVE_DURATION_MS`) | Plan 04 | Instant |
 | Hover before the floor preview | 350 ms (`HOVER_DELAY_MS`) | Plan 04 | Unchanged; a delay, not motion |
+| Hover before a cluster's card | 350 ms (`HOVER_DELAY_MS`); at once while another card shows | atlas | Unchanged; a delay, not motion |
+| A cluster's card after the pointer leaves | 300 ms (`CLUSTER_CARD_GRACE_MS`), time to reach the card; it stays while the pointer is on it | atlas | Unchanged; a delay, not motion |
 | Dialog open and close | Instant | game files (the overlay shows at once) | Instant |
 
 - The durations and steps above are the game's; the atlas eases one pulse per period, rounded as section 2.4 says.
@@ -1108,9 +1114,10 @@ These have no original in the game. Each is built from the game's tokens and the
 | Cluster badge | the legend counter (worldmap 612) and the panel frame | a disc 30 px across of `#000000` at 0.749 with a 0.9 px `#45362d` ring, the count 20 px `#ffffff`; a single-category cluster shows its symbol with the count in a box of the same look |
 | Focus outline | the accent (`#ff9900`, the track indicator) | 2 px solid outline, 2 px out (WCAG 2.2) |
 | Card buttons | as text buttons | under the tooltip's description |
+| Cluster card | the legend (worldmap 623) in the panel frame | a panel beside the cluster, 20 px from its point (`CARD_OFFSET`, past the badge's 15 px radius), flipped or held inside the map; a row per pin as a legend row: its type's symbol and its name (the type's name when it has none, numbered when names repeat), sorted by type name, then name; at most 8 rows (`CLUSTER_CARD_ROWS`), then "+N more" in the row text. Each row is a button that selects its pin as a click on the pin does |
 | Floor plan entrance mark | atlas, no game original | A 10 px accent disc with a 1 px pin-outline ring, centred on the entrance's position in the picture |
 
-Clustering and hits are the atlas's, not the game's. Pins within 40 CSS px (`CLUSTER_DISTANCE`) form one cluster. A click on a cluster whose pins are not on one point fits their extent with 80 CSS px of padding on each side (`CLUSTER_FIT_PADDING`). A pointer hits a pin only within 4 CSS px of the sprite it has when it is not selected (`HIT_TOLERANCE`); the selected sprite's glow is not a target (section 7.2).
+Clustering and hits are the atlas's, not the game's. Pins within 40 CSS px (`CLUSTER_DISTANCE`) form one cluster. A click on a cluster whose pins are not on one point fits their extent with 80 CSS px of padding on each side (`CLUSTER_FIT_PADDING`); a click on a stack of pins at one spot opens its card instead, and that card stays until a row is chosen, the map moves, Escape is pressed or the map is clicked elsewhere. Hovering a cluster shows the same card after the hover delay (section 8). The pointer turns to a hand over any pin or cluster. A pointer hits a pin only within 4 CSS px of the sprite it has when it is not selected (`HIT_TOLERANCE`); the selected sprite's glow is not a target (section 7.2).
 
 ## 13. Not verified, and open choices
 
