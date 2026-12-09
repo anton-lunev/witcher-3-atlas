@@ -111,6 +111,13 @@ test("a camera outside the region is clamped", async () => {
   await expect.poll(() => location.search).toBe("?x=256&y=10&res=8");
 });
 
+test("a camera zoomed in beyond the limit is clamped", async () => {
+  // The limit is half the finest resolution of 4 m per pixel. The centre is kept,
+  // so the view was clamped, not replaced by the fitted one.
+  await openApp("/fixture-land?x=100&y=50&res=0.0001");
+  await expect.poll(() => location.search).toBe("?x=100&y=50&res=2");
+});
+
 test("a clamped camera is written to the URL once and then left alone", async () => {
   const { router } = await openApp("/fixture-land?x=99999&y=10&res=1000");
   // The region page loads its manifest after this, so no write is missed.
