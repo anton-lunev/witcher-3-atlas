@@ -24,8 +24,8 @@ export const serve = (
     return new Response("no", { status: 404 });
   });
 
-/** Records every image the page asks for and answers each with a transparent pixel. */
-export const recordImages = (): Array<string> => {
+/** Records every image the page asks for and answers each with `answer`, a transparent pixel by default. */
+export const recordImages = (answer = PIXEL): Array<string> => {
   const requested: Array<string> = [];
   const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
   vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (
@@ -33,7 +33,7 @@ export const recordImages = (): Array<string> => {
     value: string,
   ) {
     if (!value.startsWith("data:")) requested.push(value);
-    descriptor.set!.call(this, PIXEL);
+    descriptor.set!.call(this, answer);
   });
   return requested;
 };

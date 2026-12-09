@@ -1,5 +1,7 @@
 import { Schema } from "effect";
+import TileLayer from "ol/layer/Tile";
 import type OlMap from "ol/Map";
+import ImageTile from "ol/source/ImageTile";
 import { Suspense } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
@@ -111,6 +113,47 @@ test("only tiles the manifest lists are requested", async () => {
     "/data/regions/fixture-land/tiles/regional-0000000000000000/1/0/1.webp",
     "/data/regions/fixture-land/tiles/regional-0000000000000000/1/1/1.webp",
   ]);
+});
+
+// An opaque red pixel: a drawn tile can be told from an empty cell.
+const RED = (() => {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "#ff0000";
+  context.fillRect(0, 0, 1, 1);
+  return canvas.toDataURL();
+})();
+/** The alpha of the drawn map at a world point. */
+const alphaAt = (map: OlMap, point: Array<number>): number => {
+  const canvas = map.getViewport()!.querySelector<HTMLCanvasElement>(".ol-layer canvas")!;
+  const [x, y] = map.getPixelFromCoordinate(point);
+  const data = canvas
+    .getContext("2d")!
+    .getImageData(Math.round(x! * devicePixelRatio), Math.round(y! * devicePixelRatio), 1, 1).data;
+  return data[3]!;
+};
+
+test("a cell the manifest does not list stays empty: no request, no load error, no coarser artwork in it", async () => {
+  const requested = recordImages(RED);
+  // At 8 m per pixel the one coarse tile is loaded: it is at hand to fill a cell that failed to load.
+  const { map } = await mount({ camera: { x: 0, y: 0, res: 8 } });
+  const errors: Array<unknown> = [];
+  for (const layer of map.getLayers().getArray()) {
+    const source: unknown = layer instanceof TileLayer ? layer.getSource() : undefined;
+    if (source instanceof ImageTile) source.on("tileloaderror", (event) => errors.push(event));
+  }
+  expect(alphaAt(map, [128, 128])).toBe(255);
+  map.getView().setResolution(4);
+  await settled(map);
+  expect(requested).not.toContain(
+    "/data/regions/fixture-land/tiles/regional-0000000000000000/1/1/0.webp",
+  );
+  expect(errors).toEqual([]);
+  // listed cell 1/0/0, then absent cell 1/1/0
+  expect(alphaAt(map, [-128, 128])).toBe(255);
+  expect(alphaAt(map, [128, 128])).toBe(0);
 });
 
 test("ten layer switches leave the centre, the resolution and a point's screen position unchanged", async () => {
