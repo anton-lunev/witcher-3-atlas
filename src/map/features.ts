@@ -6,7 +6,7 @@ import { boundingExtent, type Extent } from "ol/extent";
 import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
 import VectorLayer from "ol/layer/Vector";
-import Cluster from "ol/source/Cluster";
+import Cluster, { type Options as ClusterOptions } from "ol/source/Cluster";
 import VectorSource from "ol/source/Vector";
 import type Style from "ol/style/Style";
 import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
@@ -80,8 +80,38 @@ function styleOf(
 }
 
 /**
+ * OpenLayers' clustering, with the selected pin left out of it and added back as a cluster of its
+ * own, so that it is drawn by itself over the game's glow (section 7.2) and the pins it would have
+ * joined cluster without it.
+ */
+class PinCluster extends Cluster<PinFeature> {
+  private readonly selectedPin: () => PinFeature | undefined;
+  private readonly makeCluster: (point: Point, members: Array<PinFeature>) => Feature;
+
+  constructor(
+    options: ClusterOptions<PinFeature>,
+    selectedPin: () => PinFeature | undefined,
+    makeCluster: (point: Point, members: Array<PinFeature>) => Feature,
+  ) {
+    super(options);
+    this.selectedPin = selectedPin;
+    this.makeCluster = makeCluster;
+  }
+
+  protected override cluster(): void {
+    super.cluster();
+    if (this.resolution === undefined) return;
+    const pin = this.selectedPin();
+    const geometry = pin?.getGeometry();
+    if (pin === undefined || geometry === undefined) return;
+    this.features.push(this.makeCluster(new Point(geometry.getCoordinates()), [pin]));
+  }
+}
+
+/**
  * One point feature per atlas feature, clustered by OpenLayers after the filter: a feature reaches
- * a cluster only when it is visible under the current filters or is the selected feature.
+ * a cluster only when it is visible under the current filters. The selected feature is never
+ * clustered: it is a cluster of its own, whatever the filters.
  */
 export function createFeatureLayer(
   features: ReadonlyArray<AtlasFeature>,
@@ -101,39 +131,45 @@ export function createFeatureLayer(
     ),
     features: new WeakMap(),
   };
+  const byId = new Map<FeatureId, PinFeature>();
   const pins = features.map((feature, order) => {
     const pin: PinFeature = new Feature(new Point([feature.position.x, feature.position.y]));
     pin.setId(feature.id);
     state.features.set(pin, { feature, order });
+    byId.set(feature.id, pin);
     return pin;
   });
   const orderOf = (member: FeatureLike): number => state.features.get(member)?.order ?? 0;
-  const cluster = new Cluster<PinFeature>({
-    distance: CLUSTER_DISTANCE,
-    source: new VectorSource<PinFeature>({ features: pins }),
-    geometryFunction: (pin) => {
-      const entry = state.features.get(pin);
-      if (entry === undefined) return null;
-      const shown = isVisible(entry.feature, state.filters) || entry.feature.id === state.selected;
-      return shown ? (pin.getGeometry() ?? null) : null;
+  // The members in source order; every change to membership makes new clusters.
+  const makeCluster = (point: Point, members: Array<FeatureLike>): Feature => {
+    const ordered = members.toSorted((one, other) => orderOf(one) - orderOf(other));
+    const feature = new Feature({ geometry: point, features: ordered });
+    const atlas = ordered.flatMap((member) => {
+      const entry = state.features.get(member);
+      return entry === undefined ? [] : [entry.feature];
+    });
+    const [first] = atlas;
+    const shared =
+      first !== undefined && atlas.every((member) => member.pinType === first.pinType)
+        ? first.pinType
+        : undefined;
+    clusterFacts.set(feature, { members: atlas, shared });
+    return feature;
+  };
+  const cluster = new PinCluster(
+    {
+      distance: CLUSTER_DISTANCE,
+      source: new VectorSource<PinFeature>({ features: pins }),
+      geometryFunction: (pin) => {
+        const entry = state.features.get(pin);
+        if (entry === undefined || entry.feature.id === state.selected) return null;
+        return isVisible(entry.feature, state.filters) ? (pin.getGeometry() ?? null) : null;
+      },
+      createCluster: makeCluster,
     },
-    // The members in source order; every change to membership makes new clusters.
-    createCluster: (point, members) => {
-      const ordered = members.toSorted((one, other) => orderOf(one) - orderOf(other));
-      const feature = new Feature({ geometry: point, features: ordered });
-      const atlas = ordered.flatMap((member) => {
-        const entry = state.features.get(member);
-        return entry === undefined ? [] : [entry.feature];
-      });
-      const [first] = atlas;
-      const shared =
-        first !== undefined && atlas.every((member) => member.pinType === first.pinType)
-          ? first.pinType
-          : undefined;
-      clusterFacts.set(feature, { members: atlas, shared });
-      return feature;
-    },
-  });
+    () => (state.selected === undefined ? undefined : byId.get(state.selected)),
+    makeCluster,
+  );
   const layer = new VectorLayer({
     source: cluster,
     zIndex: PIN_LAYER_Z,

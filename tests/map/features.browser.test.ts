@@ -159,6 +159,21 @@ test("the selected feature stays drawn when its category is hidden, over the gam
   expect(groups(layer)).toEqual(["ab", "cd", "f"]);
 });
 
+test("a selected pin leaves its cluster: it is drawn alone over the glow, and the other is a plain pin", async () => {
+  const { layer, redraw, colourAt } = await mount();
+  expect(groups(layer)).toEqual(["ab", "cd", "f"]);
+  await redraw(() =>
+    setLayerSelection(layer, Schema.decodeSync(FeatureId)("fixture-land/RoadSign/a")),
+  );
+  expect(groups(layer)).toEqual(["a", "b", "cd", "f"]);
+  // a: the glow at its centre and its ring 7 px out
+  expect([colourAt(0, 0, 0), colourAt(0, 0, 7)]).toEqual([[18, 52, 86, 255], ORANGE]);
+  // b, 30 px away: its ring, and no glow inside the ring past the reach of a's glow (30.75 px)
+  expect([colourAt(30, 0, 7), colourAt(30, 0, 2)]).toEqual([ORANGE, [0, 0, 0, 0]]);
+  await redraw(() => setLayerSelection(layer, undefined));
+  expect(groups(layer)).toEqual(["ab", "cd", "f"]);
+});
+
 test("after a token change the layer redraws with the new colour", async () => {
   const { layer, redraw, colourAt } = await mount({
     hiddenCategories: ["hidden", "buffs"],

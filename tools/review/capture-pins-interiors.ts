@@ -132,7 +132,17 @@ const CAPTURES: ReadonlyArray<Capture> = [
     sizes: ["desktop", "phone"],
     search: `?${AT_ENTRANCE}&sel=${LAIR_ENTRANCE}`,
     prepare: async (page) => {
-      await page.getByRole("region", exact(en.feature.card)).waitFor();
+      const card = page.getByRole("region", exact(en.feature.card));
+      await card.waitFor();
+      // On a phone the page scrolls the card into view (docs/ui.md section 9.4): the image is
+      // taken once the card lies wholly in the viewport.
+      await page.waitForFunction(
+        (element) => {
+          const { top, bottom } = element.getBoundingClientRect();
+          return top > -1 && bottom < innerHeight + 1;
+        },
+        await card.elementHandle(),
+      );
       return undefined;
     },
   },

@@ -29,7 +29,7 @@ import { FeatureLayer } from "../map/FeatureLayer.tsx";
 import { countFeatures } from "../map/filters.ts";
 import { LayerSwitch } from "../map/LayerSwitch.tsx";
 import { MapInteractions } from "../map/MapInteractions.tsx";
-import { moveTo } from "../map/motion.ts";
+import { moveTo, prefersReducedMotion } from "../map/motion.ts";
 import { pinArtAtom } from "../map/pin-art.ts";
 import { availableLayers, effectiveLayer, stepLayer } from "../map/region.ts";
 import type { PreviewTarget } from "../map/selection.ts";
@@ -62,6 +62,18 @@ const STAGE =
 const PART = "pointer-events-auto z-10 px-[10px] lg:absolute lg:px-0";
 // A state with no map: its text centred where the map would be (section 6.15).
 const STATE = `${MAP_SCREEN} flex h-[62dvh] items-center justify-center p-[10px] lg:h-auto`;
+
+/**
+ * Below 64 rem the card lies under the map, below the fold (section 9.4): scrolls it into view,
+ * smoothly unless the reader asks for reduced motion. From 64 rem the card is on the map.
+ */
+function revealOnPhone(card: HTMLElement | null): void {
+  if (card === null || matchMedia("(min-width: 64rem)").matches) return;
+  card.scrollIntoView({
+    block: "nearest",
+    behavior: prefersReducedMotion() ? "instant" : "smooth",
+  });
+}
 
 /** Only pins with a name of their own get a label (docs/ui.md section 7.2). */
 function labelsOf(
@@ -215,8 +227,12 @@ export function Region(): ReactNode {
         <div className={`${PART} lg:top-[116.7px] lg:left-[59.2px]`}>
           <RegionName name={name} />
         </div>
-        {/* Section 9.2. The results can overlap the legend on shorter screens. */}
-        <div className={`${PART} z-[11] lg:top-[178px] lg:left-[59.2px] lg:w-[329.2px]`}>
+        {/* Section 9.2. The result list ends above the legend's up arrow, which is 468.7 px above
+            the screen's bottom (row 6's top at y 633.6 of 1080, the arrow 22.3 px above it), and
+            scrolls: 228 is the field's bottom, and 1.3 px are left between. */}
+        <div
+          className={`${PART} z-[11] lg:top-[178px] lg:left-[59.2px] lg:w-[329.2px] lg:[--search-results-max-height:calc(100dvh-698px)]`}
+        >
           <SearchBox
             key={id}
             ref={searchField}
@@ -347,8 +363,14 @@ export function Region(): ReactNode {
         </div>
         {/* Section 6.8: the panel's bottom at y 974.22 and its left edge at x 642.27, anchored
             bottom centre; below 64 rem, full width less 10 px each side, under the map. */}
+        {/* Keyed by the selection, so that each new selection, or one restored from the URL,
+            calls revealOnPhone again. */}
         {selectedLabel === undefined ? null : (
-          <div className={`${PART} lg:bottom-[calc(1080px-974.22px)] lg:left-[calc(50%-317.73px)]`}>
+          <div
+            key={search.sel}
+            ref={revealOnPhone}
+            className={`${PART} lg:bottom-[calc(1080px-974.22px)] lg:left-[calc(50%-317.73px)]`}
+          >
             <FeatureCard
               title={selectedLabel}
               onOpen={selectedFloor === undefined ? undefined : () => openFloor(selectedFloor)}

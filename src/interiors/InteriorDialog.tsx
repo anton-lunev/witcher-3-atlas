@@ -124,6 +124,8 @@ export function InteriorDialog(
         <DialogContent
           className="z-50 max-h-[calc(100dvh-20px)] w-[calc(100%-20px)] max-w-[720px] gap-0 overflow-auto rounded-none bg-transparent p-0 ring-0 duration-0 sm:max-w-[720px] data-closed:animate-none data-open:animate-none"
           showCloseButton={false}
+          // Focus starts on the current floor's button, which is pressed; with one floor, on Close.
+          initialFocus={props.open.interior.floors.length > 1 ? '[aria-pressed="true"]' : "auto"}
         >
           <InteriorPanel {...props} open={props.open} modal />
         </DialogContent>

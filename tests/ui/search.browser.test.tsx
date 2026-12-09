@@ -158,3 +158,35 @@ test("the field is the game's text input: 50 px high, 28 px text in #cba084 (sec
 test("the search box was compiled by React Compiler", () => {
   expect(SearchBox.toString()).toContain("$[");
 });
+
+test("in a list cut short by its page, the option Down makes active scrolls into sight", async () => {
+  await page.viewport(1280, 800);
+  try {
+    const many = Array.from({ length: 8 }, (_, number) => ({
+      id: `fixture-land/RoadSign/place_${number}`,
+      text: `Place ${number}`,
+      kind: "feature" as const,
+    }));
+    await render(
+      <Suspense fallback={null}>
+        <div
+          ref={(box) => box?.style.setProperty("--search-results-max-height", "80px")}
+          style={{ position: "relative", width: 300 }}
+        >
+          <SearchBox entries={many} onChoose={() => undefined} />
+        </div>
+      </Suspense>,
+    );
+    await field().fill("place");
+    const list = page.getByRole("listbox", { name: en.search.results });
+    await expect.element(list).toBeVisible();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+    const active = page.getByRole("option", { selected: true }).element().getBoundingClientRect();
+    const box = list.element().getBoundingClientRect();
+    expect(box.height).toBeLessThanOrEqual(80);
+    expect(active.top).toBeGreaterThanOrEqual(box.top - 1);
+    expect(active.bottom).toBeLessThanOrEqual(box.bottom + 1);
+  } finally {
+    await page.viewport(414, 896);
+  }
+});

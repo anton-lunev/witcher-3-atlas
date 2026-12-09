@@ -80,6 +80,9 @@ export function useRegionSearch(): {
         // writes every key in the order of SEARCH_FIELDS, however the URL got here.
         search: (prev) => parseRegionSearch({ ...prev, ...patch }),
         replace: options?.replace ?? false,
+        // The page stays where it is scrolled: on a phone a selection scrolls its card into
+        // view, and the router's reset to the top would undo that at the next camera write.
+        resetScroll: false,
       });
     },
   };

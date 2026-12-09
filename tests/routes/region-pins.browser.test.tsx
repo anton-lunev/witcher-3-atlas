@@ -243,6 +243,68 @@ test("with reduced motion the map also ends on the chosen place", async () => {
   await expect.poll(() => location.search.startsWith("?x=100&y=50&res=2&sel=")).toBe(true);
 });
 
+/** Whether the whole of `element` lies within the viewport, to the pixel: the page scrolls by whole pixels. */
+const inView = (element: Element): boolean => {
+  const { top, bottom } = element.getBoundingClientRect();
+  return top > -1 && bottom < innerHeight + 1;
+};
+
+test("on a phone the card of a selection from the URL and then of a search choice scrolls into view", async () => {
+  // Reduced motion makes the scroll instant, so the test can wait for where it ends.
+  await cdp().send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
+  await page.viewport(390, 844);
+  const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+  await open(`/fixture-land?x=0&y=0&res=2&sel=${MILL}`);
+  await expect.element(card().getByRole("heading", { level: 3, name: "Signpost" })).toBeVisible();
+  await expect.poll(() => inView(card().element())).toBe(true);
+  expect(scrollY).toBeGreaterThan(0);
+  expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", behavior: "instant" });
+
+  scrollTo({ top: 0, behavior: "instant" });
+  expect(inView(card().element())).toBe(false);
+  await searchField().fill("crossing");
+  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect
+    .element(card().getByRole("heading", { level: 3, name: "Fixture Crossing" }))
+    .toBeVisible();
+  // It stays in view after the camera's move is written to the URL.
+  await expect.poll(sel).toBe(CROSSING);
+  await expect.poll(() => location.search.startsWith("?x=100&y=50&res=2&sel=")).toBe(true);
+  await expect.poll(() => inView(card().element())).toBe(true);
+  expect(scroll).toHaveBeenCalledTimes(2);
+});
+
+test("on a phone a camera change written to the URL keeps the page where it is scrolled", async () => {
+  await page.viewport(390, 844);
+  await open("/fixture-land?x=0&y=0&res=2");
+  await expect.element(map()).toBeVisible();
+  map().element().focus({ preventScroll: true });
+  scrollTo({ top: 100, behavior: "instant" });
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBe("0");
+  await quiet();
+  expect(scrollY).toBe(100);
+});
+
+test("on a phone without reduced motion the card scrolls into view smoothly", async () => {
+  await page.viewport(390, 844);
+  const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+  await open(`/fixture-land?x=0&y=0&res=2&sel=${MILL}`);
+  await expect.element(card()).toBeVisible();
+  expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", behavior: "smooth" });
+  await expect.poll(() => inView(card().element())).toBe(true);
+});
+
+test("from 64 rem a selection does not scroll the page", async () => {
+  const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+  await open(`/fixture-land?x=0&y=0&res=2&sel=${MILL}`);
+  await expect.element(card()).toBeVisible();
+  expect(scroll).not.toHaveBeenCalled();
+});
+
 test("a pin without a name of its own is not in the search", async () => {
   await open("/fixture-land?x=0&y=0&res=2");
   await expect.element(showing(5, 6)).toBeVisible();
@@ -269,6 +331,34 @@ test("the search entries keep their identity when the camera moves", async () =>
   await expect.poll(storedView).toEqual({ x: 100, y: 50, res: 2, layer: "regional" });
   expect(searchBox.mock.lastCall).not.toBe(before);
   expect(searchBox.mock.lastCall?.[0].entries).toBe(before?.[0].entries);
+});
+
+test("on a phone the result list pushes the Filters button down instead of lying over it", async () => {
+  await page.viewport(390, 844);
+  await open("/fixture-land?x=0&y=0&res=2");
+  const filters = page.getByRole("button", { name: en.filters.heading });
+  await expect.element(filters).toBeVisible();
+  await searchField().fill("crossing");
+  const list = page.getByRole("listbox", { name: en.search.results });
+  await expect.element(list).toBeVisible();
+  const top = filters.element().getBoundingClientRect().top;
+  expect(top).toBeGreaterThanOrEqual(list.element().getBoundingClientRect().bottom);
+});
+
+test("from 64 rem the result list ends above the legend and scrolls", async () => {
+  await page.viewport(1920, 1080);
+  await open("/fixture-land?x=0&y=0&res=2");
+  await searchField().fill("crossing");
+  const list = page.getByRole("listbox", { name: en.search.results });
+  await expect.element(list).toBeVisible();
+  const legend = page.getByRole("region", { name: en.filters.heading }).element();
+  const box = list.element().getBoundingClientRect();
+  const style = getComputedStyle(list.element());
+  expect(style.overflowY).toBe("auto");
+  // The legend's up arrow is 22.3 px above its rows.
+  expect(box.top + Number.parseFloat(style.maxHeight)).toBeLessThanOrEqual(
+    legend.getBoundingClientRect().top - 22.3,
+  );
 });
 
 test("search sits at its stage position from 64 rem and follows the region name on a phone", async () => {

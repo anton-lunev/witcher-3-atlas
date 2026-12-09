@@ -95,15 +95,23 @@ export function SearchBox({
     onChoose(entry);
   }
 
+  /** Makes the option at `index` the active one, and keeps it in sight when the list scrolls. */
+  function activate(index: number): void {
+    setActive(index);
+    const entry = results[index];
+    if (entry !== undefined) {
+      document.getElementById(optionId(entry))?.scrollIntoView({ block: "nearest" });
+    }
+  }
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
-        if (activeResult !== undefined) setActive(Math.min(activeIndex + 1, results.length - 1));
+        if (activeResult !== undefined) activate(Math.min(activeIndex + 1, results.length - 1));
         break;
       case "ArrowUp":
         event.preventDefault();
-        if (activeResult !== undefined) setActive(Math.max(activeIndex - 1, 0));
+        if (activeResult !== undefined) activate(Math.max(activeIndex - 1, 0));
         break;
       case "Enter":
         event.preventDefault();
@@ -143,7 +151,11 @@ export function SearchBox({
           id={listId}
           role="listbox"
           aria-label={t("search.results")}
-          className="absolute top-full z-10 w-full"
+          // The rows are the legend's translucent band (docs/ui.md section 6.4), so nothing that
+          // can be pressed may lie under them. Below 64 rem the list takes its place in the
+          // column and pushes what follows down; from 64 rem it lies over the map, and the page
+          // may set --search-results-max-height to keep it clear of what is below.
+          className="z-10 w-full lg:absolute lg:top-full lg:max-h-(--search-results-max-height) lg:overflow-y-auto"
         >
           {results.map((entry) => (
             <SearchOption
@@ -157,7 +169,7 @@ export function SearchBox({
           ))}
         </ul>
       ) : null}
-      <p role="status" className={`${RESULT_ROW} absolute top-full z-10 w-full empty:p-0`}>
+      <p role="status" className={`${RESULT_ROW} z-10 w-full empty:p-0 lg:absolute lg:top-full`}>
         {open && activeResult === undefined && query.trim() !== "" ? t("search.noResults") : ""}
       </p>
     </div>

@@ -97,6 +97,23 @@ test("choosing another floor reports it and shows that floor with its entrance",
   expect(marks()).toEqual([[expect.closeTo((8 / 48) * 100), 50]]);
 });
 
+test("focus starts on the pressed floor's button, whether the dialog opens or is rendered open", async () => {
+  await render(<Harness first="house.2" />);
+  await expect.element(floorButton(2)).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog()).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "opener" }).click();
+  await expect.element(floorButton(2)).toHaveFocus();
+  await expect.element(floorButton(1)).not.toHaveFocus();
+});
+
+test("with one floor, focus starts on Close", async () => {
+  await render(<Harness first="cave.t" name="Fixture Cave" />);
+  await expect
+    .element(dialog("Fixture Cave").getByRole("button", { name: en.interior.close }))
+    .toHaveFocus();
+});
+
 test("an entrance outside the picture is not drawn, and a single floor has no floor buttons", async () => {
   await render(<Harness first="cave.t" name="Fixture Cave" />);
   await expect.element(dialog("Fixture Cave")).toBeVisible();
