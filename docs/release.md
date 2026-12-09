@@ -1,0 +1,40 @@
+# Releasing the atlas
+
+## Before the first public deployment
+
+1. Review the open question about publishing extracted artwork and text. [Distribution review](distribution.md)
+2. Keep the address private until the owner has an answer.
+
+## The Worker name
+
+1. Choose a `name` for `wrangler.json`. It becomes the first part of `<name>.<account>.workers.dev`.
+2. Use 1 to 63 lowercase letters `a`–`z`, digits `0`–`9`, or hyphens. Start and end with a letter or digit. Omit the game's and company's names.
+3. Run `node tools/validate-dist.ts --deploy` against the build to check the name. Wrangler falls back to the project folder's name when the field is absent, so the validator requires it explicitly.
+
+## Deploy
+
+Only the owner signs in and deploys. CI and agents never deploy.
+
+1. To turn off usage metrics, set `WRANGLER_SEND_METRICS=false` before signing in or deploying. In PowerShell, run `$env:WRANGLER_SEND_METRICS = "false"`. Wrangler 4.171.1 checks this variable before its configuration and cached permission. `DO_NOT_TRACK=1` also turns off usage metrics.
+2. Run `pnpm exec wrangler login` once.
+3. Run `pnpm run extract --game-root "<game root>"` to generate the data.
+4. Run `pnpm run deploy` to build, validate and publish the atlas.
+
+## Check
+
+1. Set `ATLAS_BASE_URL` to the deployed origin. The full suite command is `ATLAS_BASE_URL="https://<origin>" pnpm run test:e2e`. In PowerShell, set `$env:ATLAS_BASE_URL = "https://<origin>"` before the Playwright command.
+2. A real-data deployment lacks the data expected by the fixture tests, including the journey in `e2e/quest-journey.spec.ts`. With `ATLAS_BASE_URL` set, run `pnpm exec playwright test e2e/smoke.spec.ts --grep "deployed origin"` to run the three origin checks:
+   - A region deep link returns the map with HTTP 200 and preserves the `layer` and `quest` parameters.
+   - A missing tile returns HTTP 404 with a response type other than HTML.
+   - The coverage file uses immutable caching for a year. The atlas entry's cache header omits `immutable`.
+3. With the same origin set, run `ATLAS_REAL_DATA=1 pnpm exec playwright test e2e/quest-journey.real.spec.ts` for the real-data journey. In PowerShell, set `$env:ATLAS_REAL_DATA = "1"` before running `pnpm exec playwright test e2e/quest-journey.real.spec.ts`.
+
+## Deployments
+
+| Date | Game build | Origin | Commit deployed |
+|---|---|---|---|
+
+## If a check fails
+
+1. If a deep link loses its parameters or a tile path returns the app, stop and record the response from the deployed origin.
+2. Update the hosting decisions with the observed behavior before changing the configuration. [Stack decisions](stack.md#hosting)

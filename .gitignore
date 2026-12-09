@@ -6,3 +6,4 @@ public/data/
 reference/
 test-results/
 playwright-report/
+.wrangler/

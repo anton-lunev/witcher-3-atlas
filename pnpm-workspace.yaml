@@ -7,7 +7,11 @@ minimumReleaseAgeStrict: true
 permissions:
   "@swc/core":
     build: false
+  esbuild:
+    build: false
   fsevents:
+    build: false
+  workerd:
     build: false
   "@tanstack/react-router":
     skills: false

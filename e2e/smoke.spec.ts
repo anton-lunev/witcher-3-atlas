@@ -77,3 +77,49 @@ test("the fixture region loads real tiles and a deep link keeps its view", async
   await expect.poll(() => tiles.some((tile) => tile.url.includes("/tiles/outdoor-"))).toBe(true);
   expect(tiles.every(arrived)).toBe(true);
 });
+
+const Regions = Schema.Struct({ regions: Schema.Array(Schema.Struct({ id: Schema.String })) });
+const Coverage = Schema.Struct({ coverage: Schema.String });
+
+test.describe("deployed origin", () => {
+  test.skip(process.env["ATLAS_BASE_URL"] === undefined, "runs only against a deployed origin");
+
+  test("a region deep link with search params returns the app and keeps its params", async ({
+    page,
+    request,
+  }) => {
+    const body: unknown = await (await request.get("/atlas.json")).json();
+    const entry = Schema.decodeUnknownSync(Regions)(body);
+    const region =
+      entry.regions.find((candidate) => candidate.id === "velen-novigrad")?.id ??
+      entry.regions[0]!.id;
+    const response = await page.goto(
+      `/${region}?layer=outdoor&quest=5C8108FD-45D9966D-21960981-F9AFBBD2`,
+    );
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole("application")).toBeVisible();
+    const url = new URL(page.url());
+    expect(url.pathname).toBe(`/${region}`);
+    expect(url.searchParams.get("layer")).toBe("outdoor");
+    expect(url.searchParams.get("quest")).toBe("5C8108FD-45D9966D-21960981-F9AFBBD2");
+  });
+
+  test("a missing tile is a 404, not the app", async ({ request }) => {
+    const response = await request.get(
+      "/data/regions/none/tiles/outdoor-0000000000000000/0/0/0.webp",
+    );
+    expect(response.status()).toBe(404);
+    expect(response.headers()["content-type"] ?? "").not.toContain("text/html");
+  });
+
+  test("data files are served as immutable and the entry file is not", async ({ request }) => {
+    const atlas = await request.get("/atlas.json");
+    expect(atlas.status()).toBe(200);
+    expect(atlas.headers()["cache-control"] ?? "").not.toContain("immutable");
+    const body: unknown = await atlas.json();
+    const entry = Schema.decodeUnknownSync(Coverage)(body);
+    const response = await request.get(`/${entry.coverage}`);
+    expect(response.status()).toBe(200);
+    expect(response.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
+  });
+});
