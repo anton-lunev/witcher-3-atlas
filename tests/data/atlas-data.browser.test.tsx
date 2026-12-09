@@ -70,8 +70,18 @@ function Region({ id, label }: { id: RegionId; label: string }) {
     ? `${label}: ${result.value.manifest.gameWorld} at ${result.value.baseUrl}`
     : error === undefined
       ? `${label}: loading`
-      : `${label}: ${error._tag} ${error.url} ${error._tag === "ManifestRequestError" ? error.status : "decode"}`;
+      : `${label}: ${error._tag} ${error.url} ${detailOf(error)}`;
   return <p>{text}</p>;
+}
+function detailOf(error: ManifestError): string | number {
+  switch (error._tag) {
+    case "ManifestRequestError":
+      return error.status;
+    case "ManifestDecodeError":
+      return "decode";
+    case "ManifestNotListedError":
+      return error.id;
+  }
 }
 function Features({ id }: { id: RegionId }) {
   const result = useAtomValue(featuresAtom(id));
@@ -149,7 +159,7 @@ test("a region the entry does not list fails without a request of its own", asyn
   const spy = serve(ALL);
   await show(<Region id={region("atlantis")} label="unknown" />);
   await expect
-    .element(page.getByText("unknown: ManifestRequestError /atlas.json#atlantis 404"))
+    .element(page.getByText("unknown: ManifestNotListedError /atlas.json atlantis"))
     .toBeVisible();
   expect(urls(spy)).toEqual(["/atlas.json"]);
 });
@@ -204,7 +214,7 @@ test.each<FailedThenServed>([
 test("a locale the entry does not list fails without a request of its own", async () => {
   const spy = serve(ALL);
   const error = await withData((data) => Effect.flip(data.strings(locale("xx"))));
-  expect(error).toMatchObject({ _tag: "ManifestRequestError", url: "/atlas.json#xx", status: 404 });
+  expect(error).toMatchObject({ _tag: "ManifestNotListedError", url: "/atlas.json", id: "xx" });
   expect(urls(spy)).toEqual(["/atlas.json"]);
 });
 

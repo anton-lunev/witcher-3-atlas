@@ -25,7 +25,16 @@ export class ManifestDecodeError extends Schema.TaggedError<
   issue: Schema.String,
 }) {}
 
-export type ManifestError = ManifestRequestError | ManifestDecodeError;
+/** The entry manifest at `url` lists no region or locale `id`; no request was made for it. */
+export class ManifestNotListedError extends Schema.TaggedError<
+  ManifestNotListedError,
+  { readonly brand: unique symbol }
+>()("ManifestNotListedError", {
+  url: Schema.String,
+  id: Schema.String,
+}) {}
+
+export type ManifestError = ManifestRequestError | ManifestDecodeError | ManifestNotListedError;
 
 export interface LoadedRegion {
   readonly manifest: RegionManifest;
@@ -64,8 +73,7 @@ const fetchJson = <S extends Schema.ConstraintDecoder<unknown>>(
     ),
   );
 
-const notListed = (id: string) =>
-  new ManifestRequestError({ url: `${entryUrl}#${id}`, status: 404 });
+const notListed = (id: string) => new ManifestNotListedError({ url: entryUrl, id });
 
 export class AtlasData extends Context.Service<
   AtlasData,

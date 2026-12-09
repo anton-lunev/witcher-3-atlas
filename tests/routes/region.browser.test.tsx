@@ -36,6 +36,12 @@ const FILES: Readonly<Record<string, unknown>> = {
         manifest: "data/regions/point-land/manifest.eeeeeeeeeeeeeeee.json",
         nameStringIds: [],
       },
+      // listed, but the host has no such file: every request for it is a 404
+      {
+        id: "gone-land",
+        manifest: "data/regions/gone-land/manifest.ffffffffffffffff.json",
+        nameStringIds: [],
+      },
     ],
     locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
     coverage: "data/coverage.dddddddddddddddd.json",
@@ -165,6 +171,14 @@ test("an unknown region shows the not-found state and a way home", async () => {
   await expect
     .element(page.getByRole("main").getByRole("link", { name: en.nav.home }))
     .toBeVisible();
+});
+
+test("a region the entry lists whose manifest answers 404 is a failed load, not an unknown region", async () => {
+  await openApp("/gone-land");
+  await expect
+    .element(page.getByRole("heading", { level: 2, name: en.region.loadFailed }))
+    .toBeVisible();
+  expect(page.getByRole("heading", { level: 2, name: en.region.notFound }).query()).toBeNull();
 });
 
 test("a layer switch keeps the same map", async () => {

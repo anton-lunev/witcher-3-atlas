@@ -29,8 +29,8 @@ export function Region(): ReactNode {
   if (region === undefined) {
     if (!AsyncResult.isFailure(result)) return <p>{t("region.loading")}</p>;
     // A defect or an interruption carries no typed error: it is a failed load too.
-    const error = failureOf(result);
-    if (error?._tag === "ManifestRequestError" && error.status === 404) {
+    // A manifest the entry lists but the host answers with 404 is a failed load too.
+    if (failureOf(result)?._tag === "ManifestNotListedError") {
       return (
         <>
           <h2>{t("region.notFound")}</h2>
