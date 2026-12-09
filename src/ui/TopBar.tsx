@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 import { GameSymbol } from "./gameUi.tsx";
 
 /**
- * The tab row of docs/ui.md section 6.3: one tab per page, centred at y 16 between the two
- * change-menu arrows. The Map tab is the current page on the home page and on a region page.
+ * The tab row of docs/ui.md section 6.3: one tab per page between the two change-menu arrows,
+ * the bar's origin at y 16 and the tab icon's top at y 6.75, as the game places `mcTestElem`. The Map tab is the current page on the home page and on a region page.
  *
  * The game's top bar (common movie, `mcPlayerDetails/mcTopBar`) places the arrows (`btnChangeMenu`,
  * 29 × 26 at scale 1) 27.25 px below the tab icon's top, starting 143.75 px right of the bar's
@@ -17,15 +17,15 @@ export function TopBar(): ReactNode {
     select: (state) =>
       state.matches.some((match) => match.routeId === "/" || match.routeId === "/$region"),
   });
-  const arrow = "absolute top-[43.25px] h-[26px] w-[29px]";
+  const arrow = "absolute top-[34px] h-[26px] w-[29px]";
   return (
-    <nav className="relative flex h-[110px] items-start justify-center pt-[16px]">
+    <nav className="relative flex h-[110px] items-start justify-center pt-[6.75px]">
       <span aria-hidden="true" className={`${arrow} left-[calc(50%-181.75px)] rotate-180`}>
-        <GameSymbol name="changeArrow" className="block" />
+        <GameSymbol name="changeArrow" />
       </span>
       <MapTab current={current} />
       <span aria-hidden="true" className={`${arrow} left-[calc(50%+143.75px)]`}>
-        <GameSymbol name="changeArrow" className="block" />
+        <GameSymbol name="changeArrow" />
       </span>
     </nav>
   );
@@ -34,7 +34,8 @@ export function TopBar(): ReactNode {
 /**
  * One tab: the tab icon (46.92 px) over the label, 110.42 px wide, both at the top bar's scale
  * 0.552. The selected tab shows the selected bands (121.03 × 76.19, from 4.2 px left of the tab and
- * 4.95 px above the icon, as the game places them) behind the icon and a #000000 label.
+ * 4.95 px above the icon, as the game places them) behind its selected icon, which the game draws
+ * black from another bitmap at the same 46.93 px, and a #000000 label.
  */
 export function MapTab(props: { readonly current: boolean }): ReactNode {
   const { t } = useTranslation();
@@ -51,11 +52,11 @@ export function MapTab(props: { readonly current: boolean }): ReactNode {
           aria-hidden="true"
           className="absolute top-[-4.95px] left-[-4.2px] -z-10 h-[76.19px] w-[121.03px]"
         >
-          <GameSymbol name="tabSelectedBand" className="block" />
+          <GameSymbol name="tabSelectedBand" />
         </span>
       ) : null}
-      <span aria-hidden="true" className="size-[46.92px]">
-        <GameSymbol name="tabIconMap" className="block" />
+      <span aria-hidden="true" className="flex size-[46.92px] items-center justify-center">
+        <GameSymbol name={props.current ? "tabIconMapSelected" : "tabIconMap"} />
       </span>
       {t("nav.map")}
     </Link>

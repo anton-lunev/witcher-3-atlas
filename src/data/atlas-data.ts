@@ -130,15 +130,10 @@ export class AtlasData extends Context.Service<
         return yield* fetchJson(`${base}${listed.strings}`, StringsFile);
       });
 
-      const uiElements = yield* Effect.cachedWithTTL(
-        Effect.gen(function* () {
-          const file = (yield* entry).uiElements;
-          return file === undefined
-            ? undefined
-            : yield* fetchJson(`${base}${file}`, UiElementsFile);
-        }).pipe(Effect.withSpan("AtlasData.uiElements")),
-        keepLoaded,
-      );
+      const uiElements = Effect.gen(function* () {
+        const file = (yield* entry).uiElements;
+        return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, UiElementsFile);
+      }).pipe(Effect.withSpan("AtlasData.uiElements"));
 
       return AtlasData.of({ entry, region, features, strings, uiElements });
     }),

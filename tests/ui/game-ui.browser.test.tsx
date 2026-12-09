@@ -12,6 +12,7 @@ import {
   installGameUi,
   layersSvg,
   loadGameUi,
+  symbolImages,
 } from "../../src/ui/gameUi.tsx";
 import { PIXEL } from "../browser.ts";
 
@@ -84,14 +85,14 @@ test("layersSvg draws the layers in stage pixels with the game's colours", async
   ]);
 });
 
-test("loadGameUi reads each PNG the file names as a data URL", async () => {
+test("loadGameUi reads each PNG of a frame or symbol as a data URL, and no bitmap", async () => {
   const requested: Array<string> = [];
   const ui = await loadGameUi(FILE, "/base/", async (url) => {
     requested.push(url);
     return pixel();
   });
-  expect(requested.toSorted()).toEqual([`/base/${IMAGE}`, `/base/${VIGNETTE}`]);
-  expect([...ui.images.keys()].toSorted()).toEqual([IMAGE, VIGNETTE]);
+  expect(requested).toEqual([`/base/${IMAGE}`]);
+  expect([...ui.images.keys()]).toEqual([IMAGE]);
   expect(ui.images.get(IMAGE)?.startsWith("data:image/png;base64,")).toBe(true);
   const image = svgOf(
     layersSvg(FILE.symbols[1]!.layers, [0, -260, 580, 520], ui.images, 1),
@@ -99,22 +100,20 @@ test("loadGameUi reads each PNG the file names as a data URL", async () => {
   expect(image?.getAttribute("href")).toBe(ui.images.get(IMAGE));
 });
 
-test("installGameUi sets each frame's image and slice and each bitmap's image on the root", async () => {
+test("installGameUi sets each frame's image and slice and each bitmap's address on the root", async () => {
   expect(frameProperty("frameSelectMap")).toBe("--w3-frame-select-map");
   expect(frameProperty("frameMap")).toBe("--w3-frame-map");
-  installGameUi(await loadGameUi(FILE, "/", pixel), root, 2);
+  installGameUi(await loadGameUi(FILE, "/", pixel), root, 2, "/base/");
   const style = getComputedStyle(root);
   expect(
     style.getPropertyValue("--w3-frame-select-map").startsWith('url("data:image/svg+xml,'),
   ).toBe(true);
   expect(style.getPropertyValue("--w3-frame-select-map-slice")).toBe("9");
-  expect(
-    style.getPropertyValue("--w3-bitmap-vignette").startsWith('url("data:image/png;base64,'),
-  ).toBe(true);
+  expect(style.getPropertyValue("--w3-bitmap-vignette")).toBe(`url("/base/${VIGNETTE}")`);
 });
 
 test("a selected row draws the installed frame with its slice", async () => {
-  installGameUi(await loadGameUi(FILE, "/", pixel), root, 1);
+  installGameUi(await loadGameUi(FILE, "/", pixel), root, 1, "/");
   await render(
     <div data-testid="row" className="w3-sel-map h-[35.84px] w-[348.3px]" aria-selected="true" />,
   );
@@ -126,7 +125,7 @@ test("a selected row draws the installed frame with its slice", async () => {
 test("GameSymbol draws a present symbol at its size and nothing for an absent one", async () => {
   const ui = await loadGameUi(FILE, "/", pixel);
   await render(
-    <GameUiContext value={{ ui, hairline: 1 }}>
+    <GameUiContext value={symbolImages(ui, 1)}>
       <span data-testid="absent">
         <GameSymbol name="tabIconMap" />
       </span>
@@ -146,7 +145,8 @@ test("GameSymbol draws a present symbol at its size and nothing for an absent on
     image?.width,
     image?.height,
     image?.src.startsWith("data:image/svg+xml,"),
-  ]).toEqual(["", "true", 10, 10, true]);
+    image?.className,
+  ]).toEqual(["", "true", 10, 10, true, "block max-w-none"]);
   const scaled = page.getByTestId("scaled").element().querySelector("img");
   expect([scaled?.width, scaled?.height]).toEqual([20, 20]);
 });

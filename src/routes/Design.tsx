@@ -157,7 +157,7 @@ export function Design(): ReactNode {
       <section className="flex flex-wrap items-start gap-[16px]">
         {UI_SYMBOL_NAMES.map((name) => (
           <Box key={name} name={`symbols/${name}/rest`}>
-            <GameSymbol name={name} className="block" />
+            <GameSymbol name={name} />
           </Box>
         ))}
       </section>

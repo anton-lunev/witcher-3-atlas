@@ -755,7 +755,8 @@ This is `src/index.css`. It replaces the file `shadcn init` writes. Sections 4, 
   }
 }
 
-/* The map's left edge: the game's vignette bitmap (worldmap 786), stretched over the map's left part. */
+/* The map's edge: the game's vignette bitmap (worldmap 786), stretched over its box; at 1920 × 1080 only
+   its top and bottom bands fall inside the map area. */
 @utility w3-vignette {
   background-image: var(--w3-bitmap-vignette);
   background-size: 100% 100%;
@@ -1180,7 +1181,8 @@ Plan 04 Task 1's inventory stands, with the rows later plans add. The look of ea
 
 ### 6.3 Top bar
 
-- The game's build 5.0 has no screen title. The top bar is the tab row: one tab per page (Map, Quests), centred, 110.42 px apart, between the two change-menu arrows. Each tab is the game's tab icon (46.92 px) over its 16.01 px upper-case label in `#9a8a72`; the current page's tab shows the selected bands and a `#000000` label and has `aria-current="page"`.
+- The game's build 5.0 has no screen title. The top bar is the tab row: one tab per page (Map, Quests), centred, 110.42 px apart, between the two change-menu arrows. Each tab is the game's tab icon (46.92 px) over its 16.01 px upper-case label in `#9a8a72`; the current page's tab shows the selected bands, the selected icon (`mcTestElem` at `selected_up`: another bitmap, 46.93 px, drawn black by colour multiply 0, centred on the same point) and a `#000000` label and has `aria-current="page"`.
+- Bar origin y 16 (TopNavigationBar at 960, 16); tab icon top y 6.75 (`mcTestElem`'s centre at y 30.25, less half the icon); the change-menu arrows' top y 34.
 - The large "WORLD MAP" heading with neighbouring titles of the first version is removed: that was the 2019 build's look.
 - Hint bar: key hints right-aligned at the game's position (ending at x 1788.25, y 1006), 15 px from one label's end to the next key (`ModuleInputFeedback` BUTTONS_PADDING 15). Only shortcuts that exist (section 6.12). Hidden below 64 rem.
 - The fan-work notice sits at the bottom left (x 59.2, y 1011.75), section 12.
@@ -1395,9 +1397,9 @@ Positions are the game's stage coordinates (x, y), at their run-time places wher
 
 | Part | Position | Anchored to | Source |
 |---|---|---|---|
-| Tab row | centred, y 16 | top centre | game files (TopNavigationBar at 960, 16) |
+| Tab row | centred; bar origin y 16; tab icon top y 6.75; arrows' top y 34 | top centre | game files (TopNavigationBar at 960, 16; `mcTestElem` centre at y 30.25) |
 | Map area | 0, 110 to 1920, 970 | — | game files (`mcVisibleArea`) |
-| Vignette | from x −524, 2930.5 × 1053.5 | top centre | game files (786) |
+| Vignette | from x −524, y 1, 2930.5 × 1053.5, alpha 0.5 (in the PNG's pixels); masked to −2.25, 95.75 to 1917.75, 975.75 | top centre | game files (786; the mask at root depth 2, `clipDepth` 184) |
 | Region box | 59.2, 116.7 | top left | atlas: the model's timeline keeps the box off screen (y −770.25) and no code read sets its y; the 2019 build showed it under the legend |
 | Search field | 59.2, 178, 329.2 × 50 | top left | atlas |
 | Legend | row 1 at 60.05, 856.6; rows 35 px apart upwards | bottom left | game files (623) |

@@ -1,28 +1,37 @@
 import { Effect } from "effect";
 import { createContext, use, useEffect, useSyncExternalStore, type ReactNode } from "react";
-import { atlasRuntime, successOf, uiElementsAtom, useDataAtom } from "../data/atlas-data.ts";
+import {
+  atlasRuntime,
+  entryAtom,
+  successOf,
+  uiElementsAtom,
+  useDataAtom,
+} from "../data/atlas-data.ts";
 import type {
   PinFilter,
   PinLayer,
   PinPaint,
   PinSymbol,
+  UiBitmap,
   UiElementsFile,
   UiFrame,
   UiSymbol,
 } from "../data/schema.ts";
+import { cn } from "../lib/utils.ts";
+import type { UiSymbolName } from "./ui-element-names.ts";
 
 export interface GameUi {
-  readonly frames: ReadonlyMap<string, UiFrame>;
-  readonly symbols: ReadonlyMap<string, UiSymbol>;
-  /** Each PNG the file names, as a data URL, so that an SVG used as an image can show it. */
+  readonly frames: ReadonlyArray<UiFrame>;
+  readonly symbols: ReadonlyArray<UiSymbol>;
+  /** Each PNG the frames and symbols name, as a data URL, so that an SVG used as an image can show it. */
   readonly images: ReadonlyMap<string, string>;
-  /** Each bitmap's PNG, by the bitmap's name, as a key of `images`. */
-  readonly bitmaps: ReadonlyMap<string, string>;
+  /** Drawn by the stylesheet, which loads each PNG itself. */
+  readonly bitmaps: ReadonlyArray<UiBitmap>;
 }
 
 const TWIPS_PER_PIXEL = 20;
 
-const blobUrl = (blob: Blob): Promise<string> =>
+const dataUrlOf = (blob: Blob): Promise<string> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
     // `readAsDataURL` leaves a string.
@@ -45,27 +54,22 @@ const imageHrefs = (layers: ReadonlyArray<PinLayer>): ReadonlyArray<string> =>
     }
   });
 
-/** The elements of `file`, with each PNG it names fetched from `base` + its href through `fetchImage`. */
+/** The elements of `file`, with each PNG of a frame or symbol fetched from `base` + its href through `fetchImage`. */
 export async function loadGameUi(
   file: UiElementsFile,
   base: string,
   fetchImage: (url: string) => Promise<Blob>,
 ): Promise<GameUi> {
-  const hrefs = new Set([
-    ...[...file.frames, ...file.symbols].flatMap((element) => imageHrefs(element.layers)),
-    ...file.bitmaps.map((bitmap) => bitmap.href),
-  ]);
+  const hrefs = new Set(
+    [...file.frames, ...file.symbols].flatMap((element) => imageHrefs(element.layers)),
+  );
   const images = await Promise.all(
     [...hrefs].map(
-      async (href) => [href, await blobUrl(await fetchImage(`${base}${href}`))] as const,
+      async (href) => [href, await dataUrlOf(await fetchImage(`${base}${href}`))] as const,
     ),
   );
-  return {
-    frames: new Map(file.frames.map((frame) => [frame.name, frame])),
-    symbols: new Map(file.symbols.map((symbol) => [symbol.name, symbol])),
-    images: new Map(images),
-    bitmaps: new Map(file.bitmaps.map((bitmap) => [bitmap.name, bitmap.href])),
-  };
+  const { frames, symbols, bitmaps } = file;
+  return { frames, symbols, images: new Map(images), bitmaps };
 }
 
 const opacity = (attribute: string, paint: PinPaint): string =>
@@ -154,46 +158,67 @@ export const frameProperty = (name: string): string =>
 const svgUrl = (svg: string): string => `data:image/svg+xml,${encodeURIComponent(svg)}`;
 
 /**
- * Sets on `root.style` each frame's image and slice and each bitmap's image. A line thinner than
- * one device pixel is drawn one device pixel wide, as Flash draws it (docs/ui.md section 4.1).
+ * Sets on `root.style` each frame's image and slice, and each bitmap's image as `base` + its
+ * href. A line thinner than one device pixel is drawn one device pixel wide, as Flash draws it
+ * (docs/ui.md section 4.1).
  */
-export function installGameUi(ui: GameUi, root: HTMLElement, pixelRatio: number): void {
-  for (const frame of ui.frames.values()) {
+export function installGameUi(
+  ui: GameUi,
+  root: HTMLElement,
+  pixelRatio: number,
+  base: string,
+): void {
+  for (const frame of ui.frames) {
     const property = frameProperty(frame.name);
     const svg = layersSvg(frame.layers, frame.viewBox, ui.images, 1 / pixelRatio);
     root.style.setProperty(property, `url("${svgUrl(svg)}")`);
     root.style.setProperty(`${property}-slice`, String(frame.slice));
   }
-  for (const [name, href] of ui.bitmaps) {
-    const url = ui.images.get(href);
-    if (url !== undefined) root.style.setProperty(`--w3-bitmap-${kebab(name)}`, `url("${url}")`);
+  for (const { name, href } of ui.bitmaps) {
+    root.style.setProperty(`--w3-bitmap-${kebab(name)}`, `url("${base}${href}")`);
   }
 }
 
-/** The loaded elements, and a device pixel in stage pixels; `undefined` while they load or after a failure. */
-export const GameUiContext = createContext<
-  { readonly ui: GameUi; readonly hairline: number } | undefined
->(undefined);
+/** A symbol drawn as an image: its SVG as a data URL and its size in stage pixels. */
+export interface SymbolImage {
+  readonly src: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Each symbol of `ui` drawn once, by name, with a line at least one device pixel wide. */
+export const symbolImages = (ui: GameUi, pixelRatio: number): ReadonlyMap<string, SymbolImage> =>
+  new Map(
+    ui.symbols.map((symbol) => [
+      symbol.name,
+      {
+        src: svgUrl(layersSvg(symbol.layers, symbol.viewBox, ui.images, 1 / pixelRatio)),
+        width: symbol.viewBox[2] / TWIPS_PER_PIXEL,
+        height: symbol.viewBox[3] / TWIPS_PER_PIXEL,
+      },
+    ]),
+  );
+
+/** The drawn symbols; `undefined` while they load or after a failure. */
+export const GameUiContext = createContext<ReadonlyMap<string, SymbolImage> | undefined>(undefined);
 
 /** A symbol of the game's interface at its size times `scale`; nothing while it loads or when the file lacks it. */
 export function GameSymbol(props: {
-  readonly name: string;
+  readonly name: UiSymbolName;
   readonly scale?: number;
   readonly className?: string;
 }): ReactNode {
-  const loaded = use(GameUiContext);
-  const symbol = loaded?.ui.symbols.get(props.name);
-  if (loaded === undefined || symbol === undefined) return null;
-  const scale = (props.scale ?? 1) / TWIPS_PER_PIXEL;
-  const [, , width, height] = symbol.viewBox;
+  const symbol = use(GameUiContext)?.get(props.name);
+  if (symbol === undefined) return null;
+  const scale = props.scale ?? 1;
   return (
     <img
       alt=""
       aria-hidden="true"
-      src={svgUrl(layersSvg(symbol.layers, symbol.viewBox, loaded.ui.images, loaded.hairline))}
-      width={width * scale}
-      height={height * scale}
-      className={props.className}
+      src={symbol.src}
+      width={symbol.width * scale}
+      height={symbol.height * scale}
+      className={cn("block max-w-none", props.className)}
     />
   );
 }
@@ -204,13 +229,17 @@ const fetchImage = async (url: string): Promise<Blob> => {
   return response.blob();
 };
 
-// The elements file and its PNGs; a failure is logged once, and every property stays unset.
+// The elements file and its PNGs; every property stays unset after a failure. A failure of the
+// entry is shown by the page that reads it, so only a failure of this file or a PNG is logged.
 const gameUiAtom = atlasRuntime.atom((get) =>
   Effect.gen(function* () {
-    const file = yield* get.result(uiElementsAtom);
-    if (file === undefined) return undefined;
-    return yield* Effect.tryPromise(() => loadGameUi(file, import.meta.env.BASE_URL, fetchImage));
-  }).pipe(Effect.tapCause((cause) => Effect.logError("the interface elements", cause))),
+    yield* get.result(entryAtom);
+    return yield* Effect.gen(function* () {
+      const file = yield* get.result(uiElementsAtom);
+      if (file === undefined) return undefined;
+      return yield* Effect.tryPromise(() => loadGameUi(file, import.meta.env.BASE_URL, fetchImage));
+    }).pipe(Effect.tapCause((cause) => Effect.logError("the interface elements", cause)));
+  }),
 );
 
 /** Calls `onChange` when the device pixel ratio changes, from a query on the current one. */
@@ -236,10 +265,12 @@ export function GameUiProvider(props: { readonly children: ReactNode }): ReactNo
   const ui = successOf(useDataAtom(gameUiAtom));
   const ratio = useSyncExternalStore(subscribePixelRatio, pixelRatio);
   useEffect(() => {
-    if (ui !== undefined) installGameUi(ui, document.documentElement, ratio);
+    if (ui !== undefined) {
+      installGameUi(ui, document.documentElement, ratio, import.meta.env.BASE_URL);
+    }
   }, [ui, ratio]);
   return (
-    <GameUiContext value={ui === undefined ? undefined : { ui, hairline: 1 / ratio }}>
+    <GameUiContext value={ui === undefined ? undefined : symbolImages(ui, ratio)}>
       {props.children}
     </GameUiContext>
   );

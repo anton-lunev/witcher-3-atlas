@@ -57,7 +57,7 @@ export function LayerSwitch(props: {
         onClick={() => step(-1)}
         className={arrow}
       >
-        <GameSymbol name="mapCategoryArrowLeft" className="block" />
+        <GameSymbol name="mapCategoryArrowLeft" />
       </button>
       {/* Section 6.6: #ebe3d9, a colour section 2.2 has no token for. */}
       <output className="flex-1 truncate text-center text-[#ebe3d9] w3-type-select">
@@ -70,7 +70,7 @@ export function LayerSwitch(props: {
         onClick={() => step(1)}
         className={arrow}
       >
-        <GameSymbol name="mapCategoryArrowRight" className="block" />
+        <GameSymbol name="mapCategoryArrowRight" />
       </button>
       {unavailable.map((layer) => (
         <p key={layer.kind} id={noteOf(layer.kind)} className="sr-only">

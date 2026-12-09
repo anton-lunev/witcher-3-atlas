@@ -590,7 +590,8 @@
   }
 }
 
-/* The map's left edge: the game's vignette bitmap (worldmap 786), stretched over the map's left part. */
+/* The map's edge: the game's vignette bitmap (worldmap 786), stretched over its box; at 1920 × 1080 only
+   its top and bottom bands fall inside the map area. */
 @utility w3-vignette {
   background-image: var(--w3-bitmap-vignette);
   background-size: 100% 100%;

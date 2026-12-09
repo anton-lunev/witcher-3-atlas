@@ -27,9 +27,8 @@ const MAP_SCREEN = "lg:fixed lg:inset-x-0 lg:top-[110px] lg:bottom-[110px]";
 // The map's own box: 62dvh tall in the column, the whole map area from 64 rem.
 const MAP_BOX = "relative h-[62dvh] overflow-hidden lg:absolute lg:inset-0 lg:h-auto";
 // From 64 rem, the whole screen (the 1920 x 1080 stage at that size) laid over the map area, so
-// that each part is placed by section 9.2's stage numbers as written. Section 9.2 names nothing
-// that clips the vignette, so the screen's own box does. The map takes the pointer wherever no part
-// is. Below 64 rem a stage layer adds no box, and its parts are items of the column. The page's
+// that each part is placed by section 9.2's stage numbers as written. The map takes the pointer
+// wherever no part is. Below 64 rem a stage layer adds no box, and its parts are items of the column. The page's
 // header and footer sit above it (Root).
 const STAGE =
   "max-lg:contents lg:pointer-events-none lg:absolute lg:inset-x-0 lg:-top-[110px] lg:-bottom-[110px] lg:overflow-hidden";
@@ -95,11 +94,12 @@ export function Region(): ReactNode {
         />
       </div>
       <div className={STAGE}>
-        {/* Section 9.2: the game's vignette over the map's left part (worldmap 786, Task 8's bitmap),
-            from x -524 of the centred 1920 px stage and from the top of the screen. */}
+        {/* Section 9.2: the game's vignette (worldmap 786, Task 8's bitmap) from x -524 of the
+            centred 1920 px stage and y 1, clipped like the game's mask to (-2.25, 95.75) to
+            (1917.75, 975.75), where only its top and bottom bands show. */}
         <div
           aria-hidden="true"
-          className="absolute top-0 left-[calc(50%-1484px)] h-[1053.5px] w-[2930.5px] w3-vignette max-lg:hidden"
+          className="absolute top-[1px] left-[calc(50%-1484px)] h-[1053.5px] w-[2930.5px] w3-vignette [clip-path:inset(94.75px_488.75px_78.75px_521.75px)] max-lg:hidden"
         />
         {/* Anchored bottom left: 1080 - y - height from the screen's bottom. */}
         <div className={`${PART} lg:bottom-[calc(1080px-914px-47.15px)] lg:left-[47.84px]`}>
