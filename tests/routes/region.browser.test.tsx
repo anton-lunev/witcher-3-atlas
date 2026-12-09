@@ -1,11 +1,19 @@
-import { Cause, Schema } from "effect";
+import { Cause, Effect, Layer, Schema } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import { regionAtom } from "../../src/data/atlas-data.ts";
+import {
+  AtlasData,
+  atlasRuntime,
+  entryAtom,
+  ManifestRequestError,
+  regionAtom,
+  type ManifestError,
+} from "../../src/data/atlas-data.ts";
 import { RegionId } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import {
+  fill,
   layerOf,
   manifestOf,
   NO_ARTWORK,
@@ -75,8 +83,8 @@ afterEach(() => {
   vi.restoreAllMocks();
   restoreUrl();
 });
-const radio = (name: string) => page.getByRole("radio", { name });
-// Longer than a `moveend` takes to arrive.
+const layerValue = () => page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status");
+const nextLayer = () => page.getByRole("button", { name: en.map.layerNext });
 
 test("the home page lists the regions by name and a link opens one", async () => {
   await openApp("/");
@@ -92,7 +100,7 @@ test("the home page lists the regions by name and a link opens one", async () =>
 
 test("a URL with a view and a layer opens at that view", async () => {
   await openApp("/fixture-land?x=100&y=50&res=4&layer=outdoor");
-  await expect.element(radio(en.map.layer.outdoor)).toBeChecked();
+  await expect.element(layerValue()).toHaveTextContent(en.map.layer.outdoor);
   await expect.element(page.getByRole("application", { name: en.map.label })).toBeVisible();
   // the map echoes the same view back, so the URL is unchanged
   await quiet();
@@ -104,12 +112,12 @@ test("without a view the fitted view is written to the URL without a new history
   await openApp("/fixture-land");
   await expect.poll(() => location.search).toBe("?x=0&y=0&res=2");
   expect(history.length).toBe(entries);
-  await expect.element(radio(en.map.layer.regional)).toBeChecked();
+  await expect.element(layerValue()).toHaveTextContent(en.map.layer.regional);
 });
 
 test("an invalid layer falls back to the regional map and an invalid number to the fitted view", async () => {
   await openApp("/fixture-land?x=east&y=50&res=4&layer=satellite");
-  await expect.element(radio(en.map.layer.regional)).toBeChecked();
+  await expect.element(layerValue()).toHaveTextContent(en.map.layer.regional);
   await expect.poll(() => location.search).toBe("?x=0&y=0&res=2");
 });
 
@@ -146,22 +154,22 @@ test("a region whose bounds have no area and that has no artwork opens on a fini
 
 test("a layer switch writes the layer, replaces the history entry and keeps the view", async () => {
   await openApp("/fixture-land?x=100&y=50&res=4");
-  await expect.element(radio(en.map.layer.regional)).toBeChecked();
+  await expect.element(layerValue()).toHaveTextContent(en.map.layer.regional);
   const entries = history.length;
-  await radio(en.map.layer.outdoor).click();
+  await nextLayer().click();
   await expect.poll(() => location.search).toBe("?x=100&y=50&res=4&layer=outdoor");
-  await expect.element(radio(en.map.layer.outdoor)).toBeChecked();
+  await expect.element(layerValue()).toHaveTextContent(en.map.layer.outdoor);
   expect(history.length).toBe(entries);
 });
 
 test("a region with one layer ignores a request for the other", async () => {
   await openApp("/outdoor-only?layer=regional");
   await expect.element(page.getByRole("heading", { level: 2, name: "outdoor-only" })).toBeVisible();
-  await expect.element(radio(en.map.layer.outdoor)).toBeChecked();
-  await expect.element(radio(en.map.layer.regional)).toBeDisabled();
+  await expect.element(layerValue()).toHaveTextContent(en.map.layer.outdoor);
+  await expect.element(nextLayer()).toBeDisabled();
   await expect
-    .element(radio(en.map.layer.regional))
-    .toHaveAccessibleDescription(en.map.layer.unavailable);
+    .element(page.getByRole("group", { name: en.map.layerSwitch }))
+    .toHaveAccessibleDescription(fill(en.map.layer.unavailable, { name: en.map.layer.regional }));
 });
 
 test("an unknown region shows the not-found state and a way home", async () => {
@@ -196,7 +204,7 @@ test("a region that failed to load is requested again when its page is opened ag
   // the request and its one retry
   expect(requestsFor(spy, manifest)).toBe(2);
   serve(FILES);
-  await nav(en.nav.home).click();
+  await nav(en.nav.map).click();
   await page.getByRole("link", { name: "Fixture Land" }).click();
   await expect.element(page.getByRole("heading", { level: 2, name: "Fixture Land" })).toBeVisible();
   expect(requestsFor(spy, manifest)).toBe(3);
@@ -208,9 +216,9 @@ test("an entry manifest that failed to load is requested again when the home pag
   await expect.element(page.getByText(en.home.noData)).toBeVisible();
   expect(requestsFor(spy, "/atlas.json")).toBe(2);
   serve(FILES);
-  await nav(en.nav.about).click();
+  await page.getByRole("contentinfo").getByRole("link", { name: en.nav.about }).click();
   await expect.element(page.getByRole("heading", { name: en.about.heading })).toBeVisible();
-  await nav(en.nav.home).click();
+  await nav(en.nav.map).click();
   await expect.element(page.getByRole("link", { name: "Fixture Land" })).toBeVisible();
   expect(page.getByText(en.home.noData).query()).toBeNull();
   // the entry and the strings atoms both read it again, and share the one request
@@ -219,34 +227,82 @@ test("an entry manifest that failed to load is requested again when the home pag
 
 test("a layer switch keeps the same map", async () => {
   await openApp("/fixture-land?x=100&y=50&res=4");
-  await expect.element(radio(en.map.layer.regional)).toBeChecked();
+  await expect.element(layerValue()).toHaveTextContent(en.map.layer.regional);
   await expect.poll(() => document.querySelector(".atlas-map .ol-viewport")).not.toBeNull();
   const viewport = document.querySelector(".atlas-map .ol-viewport");
-  await radio(en.map.layer.outdoor).click();
+  await nextLayer().click();
   await expect.poll(() => location.search).toBe("?x=100&y=50&res=4&layer=outdoor");
   await quiet();
   expect(document.querySelector(".atlas-map .ol-viewport")).toBe(viewport);
   expect(document.querySelectorAll(".ol-viewport")).toHaveLength(1);
 });
 
-test("a load that fails without a typed error says so instead of loading forever", async () => {
-  // The page asks again for a failure it mounts with. That request never
-  // answers, so the defect stays the failure on show.
-  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
-  // A defect, which carries no typed error.
-  const registry = AtomRegistry.make({
+const FIXTURE_LAND = Schema.decodeSync(RegionId)("fixture-land");
+const MANIFEST = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
+// A defect carries no typed error.
+const DEFECT = Cause.die("boom");
+// A data service whose every read dies, so a retry also fails without a typed error.
+const DYING = Layer.succeed(
+  AtlasData,
+  AtlasData.of({
+    entry: Effect.die("boom"),
+    region: () => Effect.die("boom"),
+    features: () => Effect.die("boom"),
+    strings: () => Effect.die("boom"),
+  }),
+);
+// A registry whose region atom already holds a failure, as after an earlier failed load.
+// `useDataAtom` asks again when the page mounts with it.
+const failedBefore = (cause: Cause.Cause<ManifestError>, layer?: Layer.Layer<AtlasData>) =>
+  AtomRegistry.make({
     initialValues: [
-      [
-        regionAtom(Schema.decodeSync(RegionId)("fixture-land")),
-        AsyncResult.failure(Cause.die("boom")),
-        { skipInitialRun: true },
-      ],
+      [regionAtom(FIXTURE_LAND), AsyncResult.failure(cause), { skipInitialRun: true }],
+      ...(layer === undefined ? [] : [[atlasRuntime.layer, layer] as const]),
     ],
   });
-  await openApp("/fixture-land", registry);
-  await expect
-    .element(page.getByRole("heading", { level: 2, name: en.region.loadFailed }))
-    .toBeVisible();
+const failedHeading = () => page.getByRole("heading", { level: 2, name: en.region.loadFailed });
+
+test("while the retry of a failed load is in flight the page shows the loading state, not the old failure", async () => {
+  // No request answers, so the retry stays in flight.
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
+  await openApp(
+    "/fixture-land",
+    failedBefore(Cause.fail(new ManifestRequestError({ url: MANIFEST, status: 500 }))),
+  );
+  await expect.element(page.getByText(en.region.loading)).toBeVisible();
+  await quiet();
+  expect(failedHeading().query()).toBeNull();
+});
+
+test("a retry that fails shows the failed load", async () => {
+  const spy = serve(FILES, { [MANIFEST]: 500 });
+  await openApp("/fixture-land", failedBefore(DEFECT));
+  await expect.element(failedHeading()).toBeVisible();
+  // the retry's request and the data service's own retry of it
+  expect(requestedUrls(spy).filter((url) => url === MANIFEST)).toHaveLength(2);
+});
+
+test("a retry that fails without a typed error shows the failed load, not the loading state forever", async () => {
+  await openApp("/fixture-land", failedBefore(DEFECT, DYING));
+  await expect.element(failedHeading()).toBeVisible();
+  expect(page.getByText(en.region.loading).query()).toBeNull();
+});
+
+test("a retry that succeeds shows the region", async () => {
+  await openApp("/fixture-land", failedBefore(DEFECT));
+  await expect.element(page.getByRole("heading", { level: 2, name: "Fixture Land" })).toBeVisible();
+  expect(failedHeading().query()).toBeNull();
+});
+
+test("while the home page asks again for a failed entry manifest it does not show the old failure", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
+  const registry = AtomRegistry.make({
+    initialValues: [[entryAtom, AsyncResult.failure(DEFECT), { skipInitialRun: true }]],
+  });
+  await openApp("/", registry);
+  await expect.element(page.getByText(en.home.intro)).toBeVisible();
+  await quiet();
+  expect(page.getByText(en.home.noData).query()).toBeNull();
 });
 
 test("/about is still the about page", async () => {

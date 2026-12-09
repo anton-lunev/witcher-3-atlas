@@ -19,14 +19,14 @@ test("the home route shows the translated title and the fan-work notice", async 
   await openApp("/");
   await expect.element(page.getByRole("heading", { level: 1, name: en.app.title })).toBeVisible();
   await expect.element(page.getByText(en.home.intro)).toBeVisible();
-  await expect.element(page.getByRole("contentinfo")).toHaveTextContent(en.about.notice);
+  await expect.element(page.getByRole("contentinfo").getByText(en.about.notice)).toBeVisible();
 });
 
 test("the about link navigates and shows the credits", async () => {
   await openApp("/");
   await page.getByRole("link", { name: en.nav.about }).click();
   await expect.element(page.getByText(en.about.credits)).toBeVisible();
-  await expect.element(page.getByRole("contentinfo")).toHaveTextContent(en.about.notice);
+  await expect.element(page.getByRole("contentinfo").getByText(en.about.notice)).toBeVisible();
   expect(location.pathname).toBe("/about");
 });
 

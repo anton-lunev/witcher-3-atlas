@@ -70,7 +70,7 @@ Pin every dependency to an exact version.
 - The Rust and Babel compilers skipped the same four of ten deliberately wrong components and compiled the same six. Both honour `"use no memo"`.
 - Vitest runs components uncompiled in the `node` environment, because the plugin skips server-consumer environments (plugin issue #1535, open). In Browser Mode the component under test was the compiled one. Component tests run there; see Testing.
 - Components that call a library the compiler knows it cannot memoize safely are skipped and reported. `useVirtualizer` from TanStack Virtual is one, in both compilers.
-- Not verified: behaviour in a real browser, OpenLayers wrapper components, shadcn components, source-map accuracy, and why npm has no release after 0.158.0 while the OXC repository is at 0.162.0.
+- Not verified: behaviour in a real browser, OpenLayers wrapper components, source-map accuracy, and why npm has no release after 0.158.0 while the OXC repository is at 0.162.0.
 
 ## Effect 4
 
@@ -280,7 +280,29 @@ The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React
 - The product specification names shadcn's UI SDK base with pointer cursors. The `shadcn` CLI 4.24.1 (published 2026-12-04) lists `ui-sdk` among its `--base` values, next to `base`, `radix` and `aria`, and has a `--pointer` flag. This was read from the CLI's own help.
 - shadcn's Vite installation guide installs `tailwindcss` and `@tailwindcss/vite`, replaces the global stylesheet with `@import "tailwindcss";`, and needs an `@/*` path alias in `tsconfig.json` and `vite.config.ts`. `@tailwindcss/vite` 4.3.5 accepts Vite 8 in its peer range. Tailwind CSS 4.0.0 was published 2025-01-21 and 4.3.5 on 2026-11-06.
 - Components are copied into the repository under `src/components/ui/`, so they are the project's own code afterwards. They are excluded from linting.
-- Not verified: what the UI SDK base is built on, which packages `shadcn init --base ui-sdk` adds, and its components under React Compiler. A non-interactive `init` in a scratch project produced no output within several minutes and was stopped. Task 3 runs it for real and records the packages it adds here.
+- Set up on 2026-12-08 (Plan 04, Task 1) with `pnpm dlx shadcn@4.24.1 init -t vite -b ui-sdk -p nova --pointer --no-rtl --no-monorepo -y`, then `pnpm dlx shadcn@4.24.1 add dialog input checkbox -y`. Both exited 0 without a question. `init` needs `-p <preset>` to run without prompts (found in the plan's scratch prototype; here, with `-p`, no prompt appeared). It wrote `components.json` (`"style": "ui-sdk-nova"`), `src/components/ui/button.tsx` and `src/lib/utils.ts` (one line, `export { cn } from "cn"`, which passes lint and the type check as written), and rewrote `src/index.css`.
+- The UI SDK base is `@ui-sdk/react` with `@ui-sdk/core`, a beta from `vercel-labs/ui`, Apache-2.0. The packages, all pinned without a range:
+
+  | Package | Version | What it is |
+  |---|---|---|
+  | `@ui-sdk/core`, `@ui-sdk/react` | 0.1.0-beta.24 | The UI SDK primitives the generated components wrap |
+  | `class-variance-authority` | 0.7.1 | Variant classes in `button.tsx` |
+  | `cn` | 0.5.2 | Class merging; `src/lib/utils.ts` re-exports it |
+  | `lucide-react` | 1.89.0 | Icons of the generated components |
+  | `shadcn` | 4.24.1 | Provides `shadcn/tailwind.css` |
+  | `tw-animate-css` | 1.4.0 | Imported by the stylesheet |
+  | `@fontsource-variable/sofia-sans-condensed` | 5.3.1 | The atlas family, OFL-1.1 |
+  | `@fontsource/barlow-condensed` | 5.3.1 | The alternative family, on the components page only, OFL-1.1 |
+  | `@fontsource-variable/noto-sans-arabic` | 5.3.1 | `ar`, OFL-1.1 |
+  | `@fontsource-variable/noto-serif-jp` | 5.3.2 | `ja`, OFL-1.1 |
+  | `@fontsource/nanum-myeongjo` | 5.3.1 | `ko`, OFL-1.1 |
+  | `@fontsource-variable/noto-sans-sc` | 5.3.2 | `zh-Hans`, OFL-1.1 |
+  | `@fontsource-variable/noto-sans-tc` | 5.3.2 | `zh-Hant`, OFL-1.1 |
+
+  The CLI also added `@fontsource-variable/geist`, which the fonts replace and which was removed. It installed `lucide-react` 1.88.0, because 1.89.0 was younger than `minimumReleaseAge`; 1.89.0 is pinned through one `minimumReleaseAgeExclude` entry in `pnpm-workspace.yaml`. pnpm reports `@ui-sdk/core` as awaiting approval for `skills`; it is not approved.
+- The generated `Button` and `Dialog` work compiled by React Compiler in Browser Mode (`tests/ui/shadcn.browser.test.tsx`): a real click, Escape closing the dialog, and focus returning to the opener.
+- `dialog.tsx` contains the literal word `Close`; `i18next-cli lint` honours the extract ignore list, so `i18next.config.ts` has `ignore: ["src/components/ui/**"]` under `extract`.
+- The stylesheet is the one of `docs/ui.md` section 2.3, in `src/index.css`. A generated component's own utilities come later in the output than the stylesheet's `@utility` type roles, so a role passed as `className` over a generated `text-sm` needs the important modifier (`w3-type-header!` in `TEXT_BUTTON`).
 
 ## Sharp
 

@@ -1,36 +1,50 @@
 import { Link, Outlet } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { NOTICE, QUIET_TEXT, TEXT_BUTTON } from "../ui/classes.ts";
+import { MessagePanel } from "../ui/MessagePanel.tsx";
+import { TopBar } from "../ui/TopBar.tsx";
 
-export function Root() {
+export function Root(): ReactNode {
   const { t } = useTranslation();
   return (
-    <>
+    <div className="flex min-h-dvh flex-col">
       <header>
-        <h1>{t("app.title")}</h1>
-        <nav>
-          <Link to="/">{t("nav.home")}</Link>
-          <Link to="/about">{t("nav.about")}</Link>
-        </nav>
+        <TopBar />
+        {/* The game's build 5.0 has no screen title (docs/ui.md section 6.3). */}
+        <h1 className="sr-only">{t("app.title")}</h1>
       </header>
-      <main>
+      <main className="flex-1">
         <Outlet />
       </main>
-      <footer>{t("about.notice")}</footer>
-    </>
+      {/* Section 12, the fan-work notice; from 64 rem its text starts at (59.2, 1011.75). */}
+      <footer
+        className={`${NOTICE} flex flex-wrap gap-x-[0.5em] p-[10px] lg:h-[68.25px] lg:px-[59.2px] lg:py-0`}
+      >
+        <span>{t("about.notice")}</span>
+        <Link to="/about" className="underline hover:text-w3-bright">
+          {t("nav.about")}
+        </Link>
+      </footer>
+    </div>
   );
 }
 
-export function Pending() {
+export function Pending(): ReactNode {
   const { t } = useTranslation();
-  return <p>{t("loading")}</p>;
+  return <p className={`${QUIET_TEXT} p-[10px] text-center`}>{t("loading")}</p>;
 }
 
-export function NotFound() {
+export function NotFound(): ReactNode {
   const { t } = useTranslation();
   return (
-    <>
-      <p>{t("notFound.message")}</p>
-      <Link to="/">{t("nav.home")}</Link>
-    </>
+    <div className="p-[10px]">
+      <MessagePanel>
+        <p>{t("notFound.message")}</p>
+        <Link to="/" className={TEXT_BUTTON}>
+          {t("nav.home")}
+        </Link>
+      </MessagePanel>
+    </div>
   );
 }

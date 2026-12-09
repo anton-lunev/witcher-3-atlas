@@ -20,6 +20,14 @@ const aboutRoute = createRoute({
   component: About,
 });
 
+// The components page: every element and state the atlas draws, for review and the fidelity check.
+// Not linked from the app; on demand, like the region page.
+const designRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/design",
+  component: lazyRouteComponent(() => import("./routes/Design.tsx"), "Design"),
+});
+
 export const regionRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "$region",
@@ -29,7 +37,7 @@ export const regionRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/Region.tsx"), "Region"),
 });
 
-export const routeTree = rootRoute.addChildren([homeRoute, aboutRoute, regionRoute]);
+export const routeTree = rootRoute.addChildren([homeRoute, aboutRoute, designRoute, regionRoute]);
 
 export const createAppRouter = () => createRouter({ routeTree, defaultPendingComponent: Pending });
 

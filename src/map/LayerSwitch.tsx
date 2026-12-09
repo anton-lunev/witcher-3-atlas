@@ -1,15 +1,20 @@
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { LayerKind, RegionManifest } from "../data/schema.ts";
+import { PANEL } from "../ui/classes.ts";
 
-/** One radio per manifest layer; an unavailable layer's radio is disabled and says so. */
+/**
+ * The layer switch of docs/ui.md section 6.6, the game's pin category button: the current layer
+ * between two arrows that step to the previous and the next available layer, wrapping round. An
+ * unavailable layer is skipped, and the group's description says it is not available.
+ */
 export function LayerSwitch(props: {
   readonly manifest: RegionManifest;
   readonly value: LayerKind | undefined;
   readonly onChange: (kind: LayerKind) => void;
 }): ReactNode {
   const { t } = useTranslation();
-  // The radio group's name, and the prefix of the notes' IDs: unique per switch.
+  // The prefix of the notes' IDs: unique per switch.
   const id = useId();
   // A literal key per kind, so the catalog checks see both keys in use.
   const labelOf = (kind: LayerKind): string => {
@@ -20,31 +25,54 @@ export function LayerSwitch(props: {
         return t("map.layer.outdoor");
     }
   };
+  const available = props.manifest.layers
+    .filter((layer) => layer._tag === "Available")
+    .map((layer) => layer.kind);
+  const unavailable = props.manifest.layers.filter((layer) => layer._tag === "Unavailable");
+  const noteOf = (kind: LayerKind): string => `${id}-${kind}-note`;
+  const step = (by: number): void => {
+    const at = props.value === undefined ? 0 : available.indexOf(props.value);
+    const next = available[(at + by + available.length) % available.length];
+    if (next !== undefined) props.onChange(next);
+  };
+  const stuck = available.length < 2;
+  // Section 6.6: the arrows are 35.35 x 33.25. Task 8 draws its symbols `mapCategoryArrowLeft` and
+  // `mapCategoryArrowRight` in them through its `GameSymbol`; until then each is an empty button of
+  // that size with its accessible name.
+  const arrow = "h-[33.25px] w-[35.35px] shrink-0";
   return (
-    <fieldset>
-      <legend>{t("map.layerSwitch")}</legend>
-      {props.manifest.layers.map((layer) => {
-        const unavailable = layer._tag === "Unavailable";
-        // The note is outside the label, so it is not part of the radio's name; it describes it.
-        const note = `${id}-${layer.kind}-note`;
-        return (
-          <div key={layer.kind}>
-            <label>
-              <input
-                type="radio"
-                name={id}
-                value={layer.kind}
-                checked={props.value === layer.kind}
-                disabled={unavailable}
-                aria-describedby={unavailable ? note : undefined}
-                onChange={() => props.onChange(layer.kind)}
-              />
-              {labelOf(layer.kind)}
-            </label>
-            {unavailable ? <small id={note}>{t("map.layer.unavailable")}</small> : null}
-          </div>
-        );
-      })}
+    <fieldset
+      aria-describedby={
+        unavailable.length === 0
+          ? undefined
+          : unavailable.map((layer) => noteOf(layer.kind)).join(" ")
+      }
+      className={`${PANEL} w3-sel-map flex h-[47.15px] w-[348.42px] items-center has-focus-visible:after:visible`}
+    >
+      <legend className="sr-only">{t("map.layerSwitch")}</legend>
+      <button
+        type="button"
+        aria-label={t("map.layerPrevious")}
+        disabled={stuck}
+        onClick={() => step(-1)}
+        className={arrow}
+      />
+      {/* Section 6.6: #ebe3d9, a colour section 2.2 has no token for. */}
+      <output className="flex-1 truncate text-center text-[#ebe3d9] w3-type-select">
+        {props.value === undefined ? null : labelOf(props.value)}
+      </output>
+      <button
+        type="button"
+        aria-label={t("map.layerNext")}
+        disabled={stuck}
+        onClick={() => step(1)}
+        className={arrow}
+      />
+      {unavailable.map((layer) => (
+        <p key={layer.kind} id={noteOf(layer.kind)} className="sr-only">
+          {t("map.layer.unavailable", { name: labelOf(layer.kind) })}
+        </p>
+      ))}
     </fieldset>
   );
 }

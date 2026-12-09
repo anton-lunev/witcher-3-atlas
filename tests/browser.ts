@@ -71,6 +71,10 @@ export const NO_ARTWORK = [
 /** A settings row with an empty visible rectangle: the bounds are a point. */
 export const POINT_BOUNDS = { minX: 100, minY: 50, maxX: 100, maxY: 50 };
 
+/** A catalog text with its `{{name}}` placeholders filled in, as i18next fills them. */
+export const fill = (text: string, values: Readonly<Record<string, string | number>>): string =>
+  text.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => String(values[key]));
+
 /** Waits long enough for a late frame, request or navigation to show up. */
 export const quiet = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 300));
 

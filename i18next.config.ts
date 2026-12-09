@@ -8,6 +8,8 @@ export default defineConfig({
     output: "src/i18n/locales/{{language}}/{{namespace}}.json",
     defaultNS,
     primaryLanguage: defaultLocale,
+    // Written by the shadcn CLI; the atlas passes its own text to these components.
+    ignore: ["src/components/ui/**"],
   },
   types: {
     input: [`src/i18n/locales/${defaultLocale}/*.json`],

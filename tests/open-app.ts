@@ -3,6 +3,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { createElement } from "react";
 import { render } from "vitest-browser-react";
 import { App } from "../src/App.tsx";
+import "../src/index.css";
 import { createAppRouter } from "../src/router.tsx";
 
 let savedUrl = "";

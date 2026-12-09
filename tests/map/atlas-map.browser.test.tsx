@@ -44,7 +44,8 @@ function Child() {
 }
 const frame = (props: AtlasMapProps) => (
   <Suspense fallback={null}>
-    <div style={{ width: "512px" }}>
+    {/* The map fills its box; the region page gives it one (docs/ui.md section 9). */}
+    <div style={{ width: "512px", height: "70vh" }}>
       <AtlasMap {...props}>
         <Child />
       </AtlasMap>

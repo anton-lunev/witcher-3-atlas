@@ -9,6 +9,14 @@ export default interface Resources {
     "app": {
       "title": "The Witcher 3 Atlas"
     },
+    "design": {
+      "family": {
+        "barlow": "Barlow Condensed",
+        "sofia": "Sofia Sans Condensed"
+      },
+      "sample": "The quick brown fox jumps over the lazy dog",
+      "title": "Components"
+    },
     "home": {
       "intro": "An interactive map of the world of The Witcher 3: Wild Hunt.",
       "noData": "No map data was found. Run the extractor first.",
@@ -20,13 +28,16 @@ export default interface Resources {
       "layer": {
         "outdoor": "Outdoor minimap",
         "regional": "Regional map",
-        "unavailable": "not available"
+        "unavailable": "{{name}} is not available"
       },
+      "layerNext": "Next artwork",
+      "layerPrevious": "Previous artwork",
       "layerSwitch": "Artwork"
     },
     "nav": {
       "about": "About",
-      "home": "Home"
+      "home": "Home",
+      "map": "Map"
     },
     "notFound": {
       "message": "There is no page at this address."

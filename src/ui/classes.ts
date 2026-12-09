@@ -1,0 +1,28 @@
+// The class lists the atlas's own components share, built from the utilities of the stylesheet
+// (docs/ui.md section 2.3). A component passes one as `className` to its own element or to a
+// generated component; the generated files under src/components/ui are never edited (section 6.2).
+
+/** Section 4.2: the panel fill inside the map panel frame (frame 616). */
+export const PANEL = "w3-frame bg-w3-panel";
+
+/**
+ * Section 12, text buttons: frame 616 with the panel fill, the region box's 24 px #a08968 in upper
+ * case, #ede0ce under the pointer, the map's white selection frame while pressed, #635f5e disabled.
+ * Works on a generated `Button` and on a link; on a `Button` it also replaces the generated
+ * colours, size, weight, press offset, fade and transition, which the game does not have. The type
+ * role is important because the generated `text-sm` comes later in the stylesheet and would win.
+ */
+export const TEXT_BUTTON = [
+  PANEL,
+  "w3-sel-map w3-type-header! text-w3-muted",
+  "inline-flex h-auto min-h-[48.14px] items-center justify-center whitespace-nowrap px-[10px] font-normal",
+  "transition-none hover:bg-w3-panel hover:text-w3-bright focus-visible:border-transparent",
+  "active:after:visible active:not-aria-[haspopup]:translate-y-0 aria-pressed:after:visible",
+  "disabled:text-w3-disabled disabled:opacity-100",
+].join(" ");
+
+/** Section 12, the fan-work notice: the tab label's colour at 16 px. */
+export const NOTICE = "text-[16px] text-w3-tab";
+
+/** The atlas's own secondary text (section 2.2, --w3-text-sub). */
+export const QUIET_TEXT = "w3-type-body text-w3-sub";

@@ -1,27 +1,76 @@
 import { Schema } from "effect";
 import { Suspense } from "react";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { RegionManifest } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import "../../src/index.css";
 import { LayerSwitch } from "../../src/map/LayerSwitch.tsx";
-import { layerOf, manifestOf } from "../browser.ts";
+import { fill, layerOf, manifestOf } from "../browser.ts";
 import "../../src/i18n/i18n.ts";
 
 const MANIFEST = Schema.decodeUnknownSync(RegionManifest)(
   manifestOf("fixture-land", [layerOf("regional"), layerOf("outdoor")]),
 );
+const OUTDOOR_UNAVAILABLE = Schema.decodeUnknownSync(RegionManifest)(
+  manifestOf("fixture-land", [
+    layerOf("regional"),
+    { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
+  ]),
+);
+afterEach(async () => {
+  await page.viewport(414, 896);
+});
+const group = () => page.getByRole("group", { name: en.map.layerSwitch });
+const previous = () => page.getByRole("button", { name: en.map.layerPrevious });
+const next = () => page.getByRole("button", { name: en.map.layerNext });
 
-test("two switches on one page are two radio groups", async () => {
+test("two switches on one page are two groups, each with its own value", async () => {
   await render(
     <Suspense fallback={null}>
       <LayerSwitch manifest={MANIFEST} value="regional" onChange={() => {}} />
       <LayerSwitch manifest={MANIFEST} value="outdoor" onChange={() => {}} />
     </Suspense>,
   );
-  const regional = page.getByRole("radio", { name: en.map.layer.regional });
-  const outdoor = page.getByRole("radio", { name: en.map.layer.outdoor });
-  await expect.element(regional.nth(0)).toBeChecked();
-  await expect.element(outdoor.nth(1)).toBeChecked();
+  await expect.element(group().nth(0).getByRole("status")).toHaveTextContent(en.map.layer.regional);
+  await expect.element(group().nth(1).getByRole("status")).toHaveTextContent(en.map.layer.outdoor);
+});
+
+test("the arrows step to the other available layer and are disabled when there is none", async () => {
+  const onChange = vi.fn();
+  const screen = await render(
+    <Suspense fallback={null}>
+      <LayerSwitch manifest={MANIFEST} value="regional" onChange={onChange} />
+    </Suspense>,
+  );
+  await next().click();
+  await previous().click();
+  expect(onChange.mock.calls).toEqual([["outdoor"], ["outdoor"]]);
+  await screen.rerender(
+    <Suspense fallback={null}>
+      <LayerSwitch manifest={OUTDOOR_UNAVAILABLE} value="regional" onChange={onChange} />
+    </Suspense>,
+  );
+  await expect.element(previous()).toBeDisabled();
+  await expect.element(next()).toBeDisabled();
+  await expect
+    .element(group())
+    .toHaveAccessibleDescription(fill(en.map.layer.unavailable, { name: en.map.layer.outdoor }));
+});
+
+test("the value is 21 px #ebe3d9 in upper case (section 6.6)", async () => {
+  await page.viewport(1280, 800);
+  await render(
+    <Suspense fallback={null}>
+      <LayerSwitch manifest={MANIFEST} value="regional" onChange={() => {}} />
+    </Suspense>,
+  );
+  await expect.element(group().getByRole("status")).toHaveTextContent(en.map.layer.regional);
+  const style = getComputedStyle(group().getByRole("status").element());
+  expect([style.fontSize, style.color, style.textTransform]).toEqual([
+    "21px",
+    "rgb(235, 227, 217)",
+    "uppercase",
+  ]);
 });

@@ -4,6 +4,7 @@
   },
   "nav": {
     "home": "Home",
+    "map": "Map",
     "about": "About"
   },
   "home": {
@@ -19,10 +20,12 @@
   "map": {
     "label": "Map",
     "layerSwitch": "Artwork",
+    "layerPrevious": "Previous artwork",
+    "layerNext": "Next artwork",
     "layer": {
       "regional": "Regional map",
       "outdoor": "Outdoor minimap",
-      "unavailable": "not available"
+      "unavailable": "{{name}} is not available"
     }
   },
   "about": {
@@ -32,6 +35,14 @@
   },
   "notFound": {
     "message": "There is no page at this address."
+  },
+  "design": {
+    "title": "Components",
+    "sample": "The quick brown fox jumps over the lazy dog",
+    "family": {
+      "sofia": "Sofia Sans Condensed",
+      "barlow": "Barlow Condensed"
+    }
   },
   "loading": "Loading…"
 }

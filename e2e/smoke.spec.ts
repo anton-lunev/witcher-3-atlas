@@ -67,10 +67,12 @@ test("the fixture region loads real tiles and a deep link keeps its view", async
     ),
   ).toBe(true);
 
+  // The layer switch's value: the layer on show.
+  const layerValue = page.getByRole("group", { name: "Artwork" }).getByRole("status");
   await page.goto("/fixture-land?x=100&y=50&res=2&layer=outdoor");
-  await expect(page.getByRole("radio", { name: "Outdoor minimap" })).toBeChecked();
+  await expect(layerValue).toHaveText("Outdoor minimap");
   await page.reload();
-  await expect(page.getByRole("radio", { name: "Outdoor minimap" })).toBeChecked();
+  await expect(layerValue).toHaveText("Outdoor minimap");
   expect(new URL(page.url()).search).toBe("?x=100&y=50&res=2&layer=outdoor");
   await expect.poll(() => tiles.some((tile) => tile.url.includes("/tiles/outdoor-"))).toBe(true);
   expect(tiles.every(arrived)).toBe(true);
