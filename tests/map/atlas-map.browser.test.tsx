@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import TileLayer from "ol/layer/Tile";
+import { unByKey } from "ol/Observable";
 import type OlMap from "ol/Map";
 import ImageTile from "ol/source/ImageTile";
 import { Suspense } from "react";
@@ -109,7 +110,7 @@ const alphaAt = (map: OlMap, point: Array<number>): number => {
   return data[3]!;
 };
 
-test("a cell the manifest does not list stays empty: no request, no load error, no coarser artwork in it", async () => {
+test("a cell the manifest does not list stays empty in every frame: no request, no load error, no coarser artwork in it", async () => {
   const requested = recordImages(RED);
   // At 8 m per pixel the one coarse tile is loaded: it is at hand to fill a cell that failed to load.
   const { map } = await mount({ camera: { x: 0, y: 0, res: 8 } });
@@ -119,8 +120,14 @@ test("a cell the manifest does not list stays empty: no request, no load error, 
     if (source instanceof ImageTile) source.on("tileloaderror", (event) => errors.push(event));
   }
   expect(alphaAt(map, [128, 128])).toBe(255);
+  // the absent cell 1/1/0 in each frame from the zoom to the settled view
+  const frames: Array<number> = [];
+  const sample = map.on("postrender", () => frames.push(alphaAt(map, [128, 128])));
   map.getView().setResolution(4);
   await settled(map);
+  unByKey(sample);
+  expect(frames.length).toBeGreaterThan(0);
+  expect(frames.filter((alpha) => alpha !== 0)).toEqual([]);
   expect(requested).not.toContain(
     "/data/regions/fixture-land/tiles/regional-0000000000000000/1/1/0.webp",
   );
