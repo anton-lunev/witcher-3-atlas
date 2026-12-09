@@ -16,6 +16,7 @@ The skills in `.claude/skills/<name>/SKILL.md` were chosen for this stack (`docs
 - `vitest`: the browser provider is `playwright()` with `instances`, as in `vitest.config.ts`.
 - `web-design-guidelines`: ignore its hydration, Next.js and nuqs items and its Title Case rule.
 - `shadcn`: use the pinned CLI version written in the skill.
+- `ui-sdk`: this project uses no jsdom, so skip the skill's jsdom setup and its `npm i -D` line; tests run in Vitest Browser Mode, as in `vitest.config.ts`. Type-check with `pnpm check`, not `npx tsc`. The game's look in `docs/ui.md` replaces `web.css`. Never file or comment on an issue upstream.
 
 # Learning more about Effect
 
