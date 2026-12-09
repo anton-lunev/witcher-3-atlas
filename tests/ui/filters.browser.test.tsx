@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { Suspense } from "react";
 import { beforeEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import "../../src/index.css";
 import "../../src/i18n/i18n.ts";
@@ -129,6 +129,41 @@ test("without the legend the catalog's names are used, and a click on the label 
   await expect.element(row(en.filters.category.general, 3)).toHaveAttribute(...SHOWN);
   await page.getByText(en.filters.category.buffs, { exact: true }).click();
   await expect.element(row(en.filters.category.buffs, 1)).toHaveAttribute(...HIDDEN);
+});
+
+// Ten rows, six in view: the first (the categories' header) at the bottom, four above the view.
+test("the arrows show while there are rows to scroll to, and a click scrolls one row", async () => {
+  await mount();
+  const up = page.getByRole("button", { name: en.filters.scrollUp });
+  const down = page.getByRole("button", { name: en.filters.scrollDown });
+  await expect.element(up).toBeInTheDocument();
+  await expect.element(down).not.toBeInTheDocument();
+  const list = row("Common places", 3).element().closest(".overflow-y-auto")!;
+  await up.click();
+  await expect.poll(() => list.scrollTop).toBe(-35);
+  await expect.element(down).toBeInTheDocument();
+  await down.click();
+  await expect.poll(() => list.scrollTop).toBe(0);
+  await expect.element(down).not.toBeInTheDocument();
+});
+
+test("Tab to a row above the view scrolls it into view", async () => {
+  await mount();
+  const base = row(en.filters.expansion.base, 4);
+  const list = base.element().closest(".overflow-y-auto")!;
+  const inView = (element: Element): boolean => {
+    const box = element.getBoundingClientRect();
+    const view = list.getBoundingClientRect();
+    return box.top >= view.top - 0.5 && box.bottom <= view.bottom + 0.5;
+  };
+  expect(inView(base.element())).toBe(false);
+  row(en.filters.category.hidden, 1).element().focus();
+  await userEvent.tab();
+  await expect.element(base).toHaveFocus();
+  await expect.poll(() => inView(base.element())).toBe(true);
+  await expect
+    .element(page.getByRole("button", { name: en.filters.scrollDown }))
+    .toBeInTheDocument();
 });
 
 test("the panel was compiled by React Compiler", () => {

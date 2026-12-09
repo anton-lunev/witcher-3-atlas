@@ -106,13 +106,16 @@ function filterSvg(id: string, filters: ReadonlyArray<PinFilter>): string {
 
 /**
  * One SVG document of `layers` in stage pixels: the view box over 20, the paths in twips under a
- * scale of 1/20. A stroke is at least `hairline` stage pixels wide; no colour is changed.
+ * scale of 1/20. A stroke is at least `hairline` stage pixels wide; no colour is changed. With
+ * `stretch`, a box of another shape stretches the drawing to fill it, as Flash scales a symbol's
+ * width and height apart; without it, the drawing keeps its shape inside the box.
  */
 export function layersSvg(
   layers: ReadonlyArray<PinLayer>,
   viewBox: PinSymbol["viewBox"],
   images: GameUi["images"],
   hairline: number,
+  stretch = false,
 ): string {
   const defs: Array<string> = [];
   const nextId = (): string => `l${defs.length}`;
@@ -145,7 +148,7 @@ export function layersSvg(
   };
   const body = layers.map(draw).join("");
   const [x, y, width, height] = viewBox.map((twips) => twips / TWIPS_PER_PIXEL);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${width} ${height}" width="${width}" height="${height}"><defs>${defs.join("")}</defs><g transform="scale(${1 / TWIPS_PER_PIXEL})">${body}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${width} ${height}" width="${width}" height="${height}"${stretch ? ' preserveAspectRatio="none"' : ""}><defs>${defs.join("")}</defs><g transform="scale(${1 / TWIPS_PER_PIXEL})">${body}</g></svg>`;
 }
 
 const kebab = (name: string): string =>
@@ -186,13 +189,16 @@ export interface SymbolImage {
   readonly height: number;
 }
 
-/** Each symbol of `ui` drawn once, by name, with a line at least one device pixel wide. */
+/**
+ * Each symbol of `ui` drawn once, by name, with a line at least one device pixel wide. An image
+ * sized apart from the symbol's box stretches it, as the feature card's title band does on phones.
+ */
 export const symbolImages = (ui: GameUi, pixelRatio: number): ReadonlyMap<string, SymbolImage> =>
   new Map(
     ui.symbols.map((symbol) => [
       symbol.name,
       {
-        src: svgUrl(layersSvg(symbol.layers, symbol.viewBox, ui.images, 1 / pixelRatio)),
+        src: svgUrl(layersSvg(symbol.layers, symbol.viewBox, ui.images, 1 / pixelRatio, true)),
         width: symbol.viewBox[2] / TWIPS_PER_PIXEL,
         height: symbol.viewBox[3] / TWIPS_PER_PIXEL,
       },
@@ -260,10 +266,13 @@ function subscribePixelRatio(onChange: () => void): () => void {
 
 const pixelRatio = (): number => window.devicePixelRatio;
 
+/** The device pixel ratio, rendering again when it changes (page zoom, another screen). */
+export const usePixelRatio = (): number => useSyncExternalStore(subscribePixelRatio, pixelRatio);
+
 /** Loads the game's interface elements, installs the frames and bitmaps on the page, and gives the symbols to `GameSymbol`. */
 export function GameUiProvider(props: { readonly children: ReactNode }): ReactNode {
   const ui = successOf(useDataAtom(gameUiAtom));
-  const ratio = useSyncExternalStore(subscribePixelRatio, pixelRatio);
+  const ratio = usePixelRatio();
   useEffect(() => {
     if (ui !== undefined) {
       installGameUi(ui, document.documentElement, ratio, import.meta.env.BASE_URL);

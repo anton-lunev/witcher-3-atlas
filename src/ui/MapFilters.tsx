@@ -1,16 +1,16 @@
 import { useAtom } from "@effect/atom-react";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { categoryName } from "../data/names.ts";
-import type { Expansion, LegendFile, PinSymbol, StringsFile } from "../data/schema.ts";
+import { Expansion, type LegendFile, type PinSymbol, type StringsFile } from "../data/schema.ts";
+import { formatNumber } from "../i18n/numbers.ts";
 import { CATEGORIES, categoryOf, type CategoryId } from "../map/categories.ts";
 import type { FeatureCounts } from "../map/filters.ts";
 import { glowRoom, LEGEND_SCALE, symbolSprite, type PinArt } from "../map/pin-symbols.ts";
-import { readMapTokens } from "../map/tokens.ts";
+import { tokensOnceFontsReady } from "../map/tokens.ts";
 import { filtersAtom } from "../state/preferences.ts";
-import { GameSymbol } from "./gameUi.tsx";
+import { GameSymbol, usePixelRatio } from "./gameUi.tsx";
 
-const EXPANSIONS: ReadonlyArray<Expansion> = ["base", "hearts-of-stone", "blood-and-wine"];
 /** Section 6.5: rows are 35 px apart. */
 const ROW_HEIGHT = 35;
 
@@ -46,7 +46,6 @@ export function MapFilters(props: {
   const [filters, setFilters] = useAtom(filtersAtom);
   const categoriesId = useId();
   const expansionsId = useId();
-  const format = new Intl.NumberFormat(i18n.language);
   // A literal key per name, so the catalog checks see every key in use.
   const catalogCategory: Readonly<Record<CategoryId, string>> = {
     general: t("filters.category.general"),
@@ -66,8 +65,8 @@ export function MapFilters(props: {
       {/* The game's legend has no summary; it is read, not drawn. */}
       <p className="sr-only">
         {t("filters.showing", {
-          visible: format.format(counts.visible),
-          total: format.format(counts.total),
+          visible: formatNumber(counts.visible, i18n.language),
+          total: formatNumber(counts.total, i18n.language),
         })}
       </p>
       <FilterList>
@@ -92,7 +91,7 @@ export function MapFilters(props: {
         </div>
         <div role="group" aria-labelledby={expansionsId} className={GROUP}>
           <FilterHeader id={expansionsId} name={t("filters.expansions")} />
-          {EXPANSIONS.map((id) => (
+          {Expansion.literals.map((id) => (
             <FilterRow
               key={id}
               name={expansionName[id]}
@@ -154,7 +153,7 @@ export function FilterRow(props: {
   readonly onToggle: () => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
-  const number = new Intl.NumberFormat(i18n.language).format(props.number);
+  const number = formatNumber(props.number, i18n.language);
   return (
     <button
       type="button"
@@ -188,23 +187,28 @@ export function FilterRow(props: {
   );
 }
 
-/** The symbol at the legend's scale, its view box without the glow room (section 7.1). */
+/**
+ * The symbol at the legend's scale, its view box without the glow room (section 7.1). It draws
+ * again when the pixel ratio changes, so that it stays sharp after a zoom or on another screen.
+ */
 function LegendIcon(props: { readonly symbol: PinSymbol; readonly art: PinArt }): ReactNode {
+  const ratio = usePixelRatio();
   return (
     <canvas
       aria-hidden="true"
       className="block"
       ref={(canvas) => {
         if (canvas === null) return;
-        const ratio = window.devicePixelRatio;
-        const tokens = readMapTokens(document.documentElement);
-        const sprite = symbolSprite(props.symbol, props.art, tokens, ratio, LEGEND_SCALE, false);
-        const room = glowRoom(ratio);
-        canvas.width = sprite.canvas.width - 2 * room;
-        canvas.height = sprite.canvas.height - 2 * room;
-        canvas.style.width = `${canvas.width / ratio}px`;
-        canvas.style.height = `${canvas.height / ratio}px`;
-        canvas.getContext("2d")?.drawImage(sprite.canvas, -room, -room);
+        // The icons of one commit share one read of the tokens.
+        void tokensOnceFontsReady().then((tokens) => {
+          const sprite = symbolSprite(props.symbol, props.art, tokens, ratio, LEGEND_SCALE, false);
+          const room = glowRoom(ratio);
+          canvas.width = sprite.canvas.width - 2 * room;
+          canvas.height = sprite.canvas.height - 2 * room;
+          canvas.style.width = `${canvas.width / ratio}px`;
+          canvas.style.height = `${canvas.height / ratio}px`;
+          canvas.getContext("2d")?.drawImage(sprite.canvas, -room, -room);
+        });
       }}
     />
   );
@@ -215,10 +219,17 @@ function LegendIcon(props: { readonly symbol: PinSymbol; readonly art: PinArt })
  * by Tab and by the up and down arrows, each shown only while there is something to scroll to.
  * Section 6.5 places the arrows: the up arrow's top 22.3 px above row 6 (its y is item 6's, 64.75
  * px below its design place), the down arrow 0.65 px under row 1, both 2.6 px left of the rows.
+ * Each arrow's button is its symbol's box, 38.95 x 24, larger than the arrow drawn in it (section
+ * 10's target sizes).
  */
-export function FilterList(props: { readonly children: ReactNode }): ReactNode {
+export function FilterList(props: {
+  readonly children: ReactNode;
+  /** Rows scrolled up from the start when the list mounts; none by default. */
+  readonly initialScrollRows?: number;
+}): ReactNode {
   const { t } = useTranslation();
-  const [list, setList] = useState<HTMLDivElement | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const [above, setAbove] = useState(false);
   const [below, setBelow] = useState(false);
   // With `column-reverse`, the list starts at the bottom: `scrollTop` is 0 there and negative above.
@@ -226,25 +237,32 @@ export function FilterList(props: { readonly children: ReactNode }): ReactNode {
     setAbove(box.scrollHeight - box.clientHeight + box.scrollTop >= 1);
     setBelow(box.scrollTop <= -1);
   };
-  // The list's size changes when the phone's panel opens; an observer reports the first size too.
+  const initialScrollRows = props.initialScrollRows ?? 0;
+  // The list's box changes when the phone's panel opens, and its content when a group gains or
+  // loses rows; an observer on each reports the first size too.
   useEffect(() => {
-    if (list === null) return;
-    const observer = new ResizeObserver(() => measure(list));
-    observer.observe(list);
+    const box = list.current;
+    const rows = content.current;
+    if (box === null || rows === null) return;
+    box.scrollTop = -initialScrollRows * ROW_HEIGHT;
+    const observer = new ResizeObserver(() => measure(box));
+    observer.observe(box);
+    observer.observe(rows);
     return () => observer.disconnect();
-  }, [list]);
-  const scrollBy = (rows: number): void => list?.scrollBy({ top: rows * ROW_HEIGHT });
+  }, [initialScrollRows]);
+  const scrollBy = (rows: number): void => list.current?.scrollBy({ top: rows * ROW_HEIGHT });
   // The list scrolls, so it clips: 4 px of room on each side keep a row's focus outline (2 px
   // out, 2 px wide, section 10) in sight. Above and below, room would show the next rows' edges.
   return (
     <div className="relative w-[349px]">
       <div
-        ref={setList}
-        data-part="list"
+        ref={list}
         onScroll={(event) => measure(event.currentTarget)}
         className="-mx-[4px] flex h-[210px] flex-col-reverse overflow-y-auto px-[4px] [scrollbar-width:none]"
       >
-        {props.children}
+        <div ref={content} className="flex shrink-0 flex-col-reverse">
+          {props.children}
+        </div>
       </div>
       {above ? (
         <button

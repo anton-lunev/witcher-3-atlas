@@ -20,18 +20,15 @@ export function FeatureCard(props: {
 }): ReactNode {
   const { t } = useTranslation();
   return (
-    <section
-      aria-label={t("feature.card")}
-      className={`${PANEL} @container w-full lg:w-[618.28px]`}
-    >
+    <section aria-label={t("feature.card")} className={`${PANEL} w-full lg:w-[618.28px]`}>
       <div className="relative">
         {/* The title band (`delimiterLine`, Task 8's tooltipDelimiter): 615.25 x 42.9 at (1.98,
             4.45) of the panel under a one-line title, and pushed down by each further line, so
-            it keeps its place under the title's last line. A narrower panel stretches it along
-            its length, as the game's would. */}
-        <div className="pointer-events-none absolute inset-x-0 -bottom-[9.22px] h-[42.9px] overflow-hidden">
-          <div className="ml-[1.98px] w-[615.25px] origin-left max-lg:[scale:calc((100cqw-3.03px)/615.25px)_1]">
-            <GameSymbol name="tooltipDelimiter" />
+            it keeps its place under the title's last line. Below 64 rem the panel is narrower and
+            the band stretches along its length, keeping the 1.98 and 1.05 px margins. */}
+        <div className="pointer-events-none absolute inset-x-0 -bottom-[9.22px] h-[42.9px]">
+          <div className="ml-[1.98px] w-[615.25px] max-lg:w-[calc(100%-3.03px)]">
+            <GameSymbol name="tooltipDelimiter" className="h-[42.9px] w-full" />
           </div>
         </div>
         {/* The title field: 592.99 px wide at x 11.46 of the panel with Flash's 2 px gutter, its

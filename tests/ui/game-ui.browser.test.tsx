@@ -85,6 +85,17 @@ test("layersSvg draws the layers in stage pixels with the game's colours", async
   ]);
 });
 
+test("a symbol's image stretches to a box of another shape; a frame's keeps its shape", async () => {
+  const ui = await loadGameUi(FILE, "/", pixel);
+  const aspect = (src: string): string | null =>
+    svgOf(decodeURIComponent(src.slice(src.indexOf(",") + 1))).documentElement.getAttribute(
+      "preserveAspectRatio",
+    );
+  expect(aspect(symbolImages(ui, 1).get("pinGlow")!.src)).toBe("none");
+  const frame = layersSvg(FILE.frames[0]!.layers, FILE.frames[0]!.viewBox, ui.images, 1);
+  expect(svgOf(frame).documentElement.getAttribute("preserveAspectRatio")).toBeNull();
+});
+
 test("loadGameUi reads each PNG of a frame or symbol as a data URL, and no bitmap", async () => {
   const requested: Array<string> = [];
   const ui = await loadGameUi(FILE, "/base/", async (url) => {

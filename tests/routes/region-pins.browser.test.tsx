@@ -171,6 +171,12 @@ test("on a phone the filter panel is closed until the Filters button is pressed"
   await button.click();
   await expect.element(button).toHaveAttribute("aria-expanded", "true");
   await expect.element(row("Common places", 3)).toHaveAttribute(...SHOWN);
+  // The open panel lies over the map's top, where the crossing is (section 9.4); closed, it does not.
+  const panelTop = page.getByRole("region", { name: en.filters.heading }).element();
+  const top = (element: Element): number => element.getBoundingClientRect().top;
+  expect(top(panelTop)).toBeCloseTo(top(map().element()), 0);
+  await button.click();
+  await expect.element(button).toHaveAttribute("aria-expanded", "false");
   await clickMapUntil(() => sel() === CROSSING);
 });
 

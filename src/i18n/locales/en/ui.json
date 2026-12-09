@@ -34,8 +34,8 @@
     "expansions": "Expansions",
     "option": "{{name}} ({{number}})",
     "showing": "{{visible}} of {{total}} shown",
-    "scrollUp": "Earlier rows",
-    "scrollDown": "Later rows",
+    "scrollUp": "Show rows above",
+    "scrollDown": "Show rows below",
     "category": {
       "general": "General",
       "exploration": "Exploration",

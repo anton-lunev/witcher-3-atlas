@@ -19,7 +19,7 @@ import {
   type Sprite,
 } from "../map/pin-symbols.ts";
 import { PinStyles } from "../map/symbols.ts";
-import { readMapTokens, type MapTokens } from "../map/tokens.ts";
+import { tokensOnceFontsReady, type MapTokens } from "../map/tokens.ts";
 import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
@@ -247,29 +247,21 @@ function LegendBoxes(): ReactNode {
       <Box name="legend/row/focus" pulse="first" className={HELD_ROW_FOCUS}>
         <FilterRow name={general} number={12} shown icon={icon} art={art} onToggle={ignore} />
       </Box>
-      {/* Eight rows, one scrolled under the list's bottom, so that both arrows show. The list
-          starts at its bottom, where `scrollTop` is 0; a row above is -35. */}
+      {/* Eight rows, one scrolled under the list's bottom, so that both arrows show. */}
       <Box name="legend/arrows/rest" className="pt-[36px] pb-[38px]">
-        <div
-          ref={(box) => {
-            const list = box?.querySelector("[data-part=list]");
-            if (list !== null && list !== undefined) list.scrollTop = -35;
-          }}
-        >
-          <FilterList>
-            {rows.map((name, index) => (
-              <FilterRow
-                key={name}
-                name={name}
-                number={index}
-                shown
-                icon={undefined}
-                art={undefined}
-                onToggle={ignore}
-              />
-            ))}
-          </FilterList>
-        </div>
+        <FilterList initialScrollRows={1}>
+          {rows.map((name, index) => (
+            <FilterRow
+              key={name}
+              name={name}
+              number={index}
+              shown
+              icon={undefined}
+              art={undefined}
+              onToggle={ignore}
+            />
+          ))}
+        </FilterList>
       </Box>
     </section>
   );
@@ -326,20 +318,6 @@ function showPicture(canvas: HTMLCanvasElement, paint: Paint, tokens: MapTokens)
   const { source, x, y, width, height } = picture;
   context.drawImage(source, x, y, width, height, 0, 0, width, height);
 }
-
-let tokenRead: Promise<MapTokens> | undefined;
-
-/**
- * The tokens once the page's fonts are ready, read once for every canvas that asks before they
- * are: the canvases of one commit share one read, and a later mount reads again.
- */
-const tokensOnceFontsReady = (): Promise<MapTokens> => {
-  tokenRead ??= document.fonts.ready.then(() => {
-    tokenRead = undefined;
-    return readMapTokens(document.documentElement);
-  });
-  return tokenRead;
-};
 
 /** A canvas drawn once the page's fonts are ready, so a count or label is set in the atlas family. */
 function PictureCanvas(props: { readonly paint: Paint }): ReactNode {

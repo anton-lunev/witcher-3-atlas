@@ -1441,7 +1441,8 @@ The group header at (91.2, 164.7), the first quest row's box at (79.85, 230.21),
 | Tab row | 110 px | The same tabs, centred |
 | Bar | search field and Filters button, 10 px padding and gap | The Filters button is the atlas's button with `aria-expanded` |
 | Map | 62 dvh | Plan 04 |
-| Filter panel | over the map's top, the panel fill, the layer switch then the legend | Closed at first (Plan 04) |
+| Filter panel | over the map's top, the panel fill with the legend | Closed at first (Plan 04); before the map in the Tab order |
+| Layer switch | under the map, 10 px from the left | Not in the filter panel: always reachable, the game has no phone layout to match (Plan 04 Task 11) |
 | Feature card | under the map, full width less 10 px each side | The page scrolls |
 | Notice | under the card | |
 
@@ -1452,7 +1453,7 @@ The group header at (91.2, 164.7), the first quest row's box at (79.85, 230.21),
 - Forced colours: the game's frames are images and disappear; the frame becomes one `CanvasText` hairline and selected rows a 2 px `Highlight` line. Checked in Chromium's emulation only.
 - Upper case: always CSS `text-transform` on sentence-case text, only where the game's code upper-cases (section 3.3). `lang` on `html` must be the active locale.
 - Screen readers: decorative symbols and bitmaps are `aria-hidden`. Done, failed and hidden states have text, not only a colour. Not tested with a screen reader.
-- Target sizes (WCAG 2.5.8, 24 × 24 px minimum): legend rows 349 × 35, arrows 24.75 px squares, layer-switch arrows 35.35 × 33.25, quest rows 91 px, buttons and the search field 47–50 px.
+- Target sizes (WCAG 2.5.8, 24 × 24 px minimum): legend rows 349 × 35, the legend's scroll arrows 38.95 × 24 (their symbols' boxes, larger than the arrows drawn in them), layer-switch arrows 35.35 × 33.25, quest rows 91 px, buttons and the search field 47–50 px.
 - Right-to-left: the game mirrors text alignment in `isArabicAligmentMode`; a full right-to-left page was not prototyped.
 
 ## 11. Fidelity
@@ -1725,7 +1726,7 @@ These have no original in the game. Each is built from the game's tokens and the
 | Element | Derived from | What is taken |
 |---|---|---|
 | Search field | the text input (overlay 34, `shared.textInput`) | `frameInput`, the white fill at 0.098, 28 px `#cba084`, the placeholder at 0.4; the map selection frame on focus |
-| Filter list on phones | the legend (worldmap 623) | the same rows in the panel fill, under the layer switch |
+| Filter list on phones | the legend (worldmap 623) | the same rows in the panel fill, over the map's top; the layer switch stays under the map (section 9.4) |
 | Layer switch | the pin category button (worldmap 620) | frame 616, the two arrows, 21 px `#ebe3d9` upper case, the map selection frame on focus |
 | Region switch | the region box (worldmap 792) | the box as a button when the atlas offers another region; not prototyped |
 | Shortcut dialog | the message dialog (overlay 400) | the dialog with key hints (214) and a check box row (406) |

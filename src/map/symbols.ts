@@ -3,6 +3,7 @@
 import Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
 import type { PinSymbol } from "../data/schema.ts";
+import { formatNumber } from "../i18n/numbers.ts";
 import {
   canvasOf,
   context2d,
@@ -166,7 +167,6 @@ export class PinStyles {
   private readonly cache = new Map<string, Style>();
   /** The drawn symbol sprites by `${pinType}|${selected}`, cleared with the styles. */
   private readonly sprites = new Map<string, Sprite>();
-  private readonly formats = new Map<string, Intl.NumberFormat>();
   private art: PinArt | undefined;
   private tokens: MapTokens;
   private readonly pixelRatio: number;
@@ -250,13 +250,7 @@ export class PinStyles {
 
   /** The count in the current language's digits. */
   private countText(count: number): string {
-    const language = this.language() ?? "";
-    let format = this.formats.get(language);
-    if (format === undefined) {
-      format = new Intl.NumberFormat(language === "" ? undefined : language);
-      this.formats.set(language, format);
-    }
-    return format.format(count);
+    return formatNumber(count, this.language());
   }
 
   private symbol(pinType: string): PinSymbol | undefined {

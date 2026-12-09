@@ -40,8 +40,8 @@ export default interface Resources {
       "expansions": "Expansions",
       "heading": "Filters",
       "option": "{{name}} ({{number}})",
-      "scrollDown": "Later rows",
-      "scrollUp": "Earlier rows",
+      "scrollDown": "Show rows below",
+      "scrollUp": "Show rows above",
       "showing": "{{visible}} of {{total}} shown"
     },
     "home": {

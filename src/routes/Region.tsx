@@ -130,10 +130,12 @@ export function Region(): ReactNode {
         </div>
         {/* Section 9.2: the legend's row 1 at (60.05, 856.6), anchored bottom left. Below 64 rem,
             section 12's filter list on phones: the same rows in the panel fill, with room for
-            the arrows above and below the six rows. */}
+            the arrows above and below the six rows, over the map's top (section 9.4). The
+            section is the column's item just before the map, with no height and the gap taken
+            back, so the panel lies over the map and keeps its place in the Tab order. */}
         <section
           aria-label={t("filters.heading")}
-          className={`${PART} ${filtersOpen ? "" : "hidden"} lg:bottom-[calc(1080px-856.6px-35px)] lg:left-[60.05px] lg:block`}
+          className={`${PART} ${filtersOpen ? "" : "hidden"} max-lg:-mb-[10px] max-lg:h-0 lg:bottom-[calc(1080px-856.6px-35px)] lg:left-[60.05px] lg:block`}
         >
           <div className="max-lg:flex max-lg:justify-center max-lg:bg-w3-panel max-lg:py-[26px]">
             <MapFilters

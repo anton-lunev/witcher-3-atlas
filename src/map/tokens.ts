@@ -82,6 +82,20 @@ export function readMapTokens(root: HTMLElement): MapTokens {
   }
 }
 
+let tokenRead: Promise<MapTokens> | undefined;
+
+/**
+ * The page's tokens once its fonts are ready, read once for every canvas that asks before they
+ * are: the canvases of one commit share one read, and a later mount or a theme change reads again.
+ */
+export function tokensOnceFontsReady(): Promise<MapTokens> {
+  tokenRead ??= document.fonts.ready.then(() => {
+    tokenRead = undefined;
+    return readMapTokens(document.documentElement);
+  });
+  return tokenRead;
+}
+
 /**
  * The colour to paint for a model colour: the token's current value when `colour` is that token's
  * game value, `colour` itself otherwise. The default theme so draws every colour as the file has it.
