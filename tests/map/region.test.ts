@@ -3,7 +3,9 @@ import { expect, test } from "vitest";
 import { RegionManifest, WorldPoint } from "../../src/data/schema.ts";
 import {
   availableLayers,
+  coverResolution,
   effectiveLayer,
+  fitFor,
   layerExtent,
   pixelToWorld,
   projectionFor,
@@ -193,4 +195,23 @@ test("the view's extent is the bounds, each side grown to at least 512 m around 
     minResolution: 0.263214111328125,
     maxResolution: 8.4228515625,
   });
+});
+
+test("the cover resolution fills the map on both axes", () => {
+  // 2000 × 1000 m in 1000 × 800 px: 2 m per pixel across, 1.25 m per pixel down; cover takes the finer
+  expect(coverResolution([0, 0, 2000, 1000], [1000, 800])).toBe(1.25);
+  expect(coverResolution([0, 0, 1000, 2000], [1000, 800])).toBe(1);
+});
+
+test("a region covers the map unless that enlarges its finest artwork past its own pixels", () => {
+  // Velen's 5938 × 5454 m at 1920 × 860 px: about 3.09 m per pixel, coarser than the finest 0.366
+  expect(fitFor(MANIFEST, [1920, 860])).toBe("cover");
+  expect(fitFor(MANIFEST, [390, 523])).toBe("cover");
+  // 5938 m across 16,300 px would be 0.364 m per pixel, finer than the minimap's 0.366
+  expect(fitFor(MANIFEST, [16_300, 16_300])).toBe("contain");
+  const none = manifestOf([
+    { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
+    { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
+  ]);
+  expect(fitFor(none, [1920, 860])).toBe("contain");
 });

@@ -65,6 +65,16 @@ export function layerExtent(manifest: RegionManifest): [number, number, number, 
   return minX < maxX && minY < maxY ? [minX, minY, maxX, maxY] : viewExtent(manifest);
 }
 
+// The resolution at which the extent fills the map on both axes, like `background-size: cover`.
+export function coverResolution(
+  extent: readonly [number, number, number, number],
+  size: ReadonlyArray<number>,
+): number {
+  const [west, south, east, north] = extent;
+  const [width = 1, height = 1] = size;
+  return Math.min((east - west) / width, (north - south) / height);
+}
+
 export function projectionFor(manifest: RegionManifest): Projection {
   return new Projection({ code: `atlas:${manifest.id}`, units: "m", extent: viewExtent(manifest) });
 }
@@ -106,6 +116,17 @@ export function effectiveLayer(
   return kinds.includes("regional") ? "regional" : kinds[0];
 }
 
+// The finest artwork can be enlarged twice.
+export const ENLARGEMENT = 2;
+
+// Cover unless that enlarges the finest artwork past its own pixels; without artwork there is
+// nothing to cover (docs/ui.md section 9.5).
+export function fitFor(manifest: RegionManifest, size: ReadonlyArray<number>): "cover" | "contain" {
+  if (availableLayers(manifest).length === 0) return "contain";
+  const cover = coverResolution(viewExtent(manifest), size);
+  return cover >= viewLimits(manifest).minResolution * ENLARGEMENT ? "cover" : "contain";
+}
+
 export function viewLimits(manifest: RegionManifest): {
   readonly minResolution: number;
   readonly maxResolution: number;
@@ -116,9 +137,9 @@ export function viewLimits(manifest: RegionManifest): {
     const maxResolution = Math.max(maxX - minX, maxY - minY) / FIT_PIXELS;
     return { minResolution: maxResolution / 64, maxResolution };
   }
-  // The finest artwork can be enlarged twice.
   return {
-    minResolution: Math.min(...layers.map((layer) => Arr.lastNonEmpty(layer.resolutions))) / 2,
+    minResolution:
+      Math.min(...layers.map((layer) => Arr.lastNonEmpty(layer.resolutions))) / ENLARGEMENT,
     maxResolution: Math.max(...layers.map((layer) => Arr.headNonEmpty(layer.resolutions))),
   };
 }

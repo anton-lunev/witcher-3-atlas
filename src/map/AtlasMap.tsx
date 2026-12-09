@@ -1,5 +1,6 @@
 import OlMap from "ol/Map";
 import View from "ol/View";
+import { getCenter } from "ol/extent";
 import { defaults as defaultInteractions } from "ol/interaction/defaults";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,7 +10,7 @@ import "./atlas-map.css";
 import { applyCamera, readCamera, sameCamera, type Camera } from "./camera.ts";
 import { createBaseLayers, showBaseLayer } from "./layers.ts";
 import { MapContext } from "./MapContext.ts";
-import { projectionFor, viewExtent, viewLimits } from "./region.ts";
+import { coverResolution, fitFor, projectionFor, viewExtent, viewLimits } from "./region.ts";
 
 export interface AtlasMapProps {
   readonly region: LoadedRegion;
@@ -45,12 +46,15 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
     const { manifest } = props.region;
     const projection = projectionFor(manifest);
     const extent = viewExtent(manifest);
+    const size = [element.clientWidth, element.clientHeight];
+    // A covering view stays inside the extent and never zooms out past cover (docs/ui.md section 9.5).
+    const contain = fitFor(manifest, size) === "contain";
     const view = new View({
       projection,
       extent,
       ...viewLimits(manifest),
-      constrainOnlyCenter: true,
-      showFullExtent: true,
+      constrainOnlyCenter: contain,
+      showFullExtent: contain,
     });
     const created = new OlMap({
       target: element,
@@ -60,15 +64,20 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
       interactions: defaultInteractions(),
       layers: [...createBaseLayers(props.region, projection)],
     });
-    // After the target is set: the fit needs the element's size.
-    view.fit(extent, { size: created.getSize() });
-    // Before the first frame, so the first `moveend` reports the URL's camera, not the fit.
+    // After the target is set: the fit needs the map's size.
+    if (contain) {
+      view.fit(extent, { size: created.getSize() });
+    } else {
+      view.setCenter(getCenter(extent));
+      view.setResolution(coverResolution(extent, size));
+    }
+    // Before the first frame, so the first `moveend` reports the URL's camera, not the default.
     echoes.current = [];
     const camera = initialCamera();
     if (camera !== undefined) applyCamera(view, camera);
     created.on("moveend", () => cameraChanged(readCamera(view)));
     // OpenLayers sends the first `moveend` from the second frame. A map with no
-    // tiles to load renders only one, so the fitted view would never be reported.
+    // tiles to load renders only one, so the default view would never be reported.
     created.once("postrender", () => created.render());
     setMap(created);
     mapReady(created);

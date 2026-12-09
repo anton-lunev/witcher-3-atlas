@@ -724,6 +724,16 @@ The group header at (91.2, 164.7), the first quest row's box at (79.85, 230.21),
 | Feature card | below the layer switch, full width less 10 px each side | The page scrolls |
 | Notice | under the card | |
 
+### 9.5 Map camera
+
+Atlas rule (2026-12-09), for usability on the web: the owner found the old default, the whole region fitted inside the map, left empty bands.
+
+- Without a camera in the URL or a stored view, the region opens covering the map, like CSS `background-size: cover`: centred on the region's extent, at the resolution where the extent fills the map on both axes (`coverResolution`), so no empty band shows on either axis.
+- A covering view cannot zoom out past cover, and a pan stops where the map's edge meets the extent's. Both follow the map's size when the window changes (OpenLayers' extent constraint: `constrainOnlyCenter` and `showFullExtent` off).
+- The finest zoom is the finest artwork enlarged twice (`ENLARGEMENT`), the coarsest the coarsest artwork. Where cover is coarser than the coarsest artwork, the coarsest wins, which still covers.
+- A region whose cover would enlarge its finest artwork past its own pixels contains instead, as before: the whole region fits, bands may show, the view zooms out to the coarsest artwork and its centre may reach the extent's edge (`fitFor`). This keeps a small region sharp and zoomable on a large screen. On the build of 2026-12-09 that is Vizima on maps wider or taller than about 2050 px and the Isle of Mists on maps wider than about 2980 px or taller than about 1990 px; every other region covers a 3840 × 2160 screen. A region without artwork contains too: it has nothing to cover. The choice is made when the map is created.
+- A camera in the URL, or the stored view, wins over the default view. It is held to the same limits, so a link made on a larger screen opens zoomed in to cover.
+
 ## 10. Accessibility
 
 - Contrast: section 5.2. Where the game's colours fail, section 5.3.
