@@ -33,6 +33,7 @@ export default defineConfig({
         resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
         test: {
           name: "browser",
+          setupFiles: ["./tests/setup/ui-sdk-strict.ts"],
           include: ["tests/**/*.browser.test.{ts,tsx}"],
           browser: {
             enabled: true,
