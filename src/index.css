@@ -590,12 +590,24 @@
   }
 }
 
-/* The map's edge: the game's vignette bitmap (worldmap 786), stretched over its box; at 1920 × 1080 only
-   its top and bottom bands fall inside the map area. */
+/* The map's edge: the game's vignette bitmap (worldmap 786) in a box that is the game's mask, 1920 × 880
+   at (−2.25, 95.75) on the 1080p stage. The game places the picture, 2930.5 × 1053.5, at (−524, 1),
+   which is (−521.75, −94.75) from the box's corner; each length is a fraction of the box's width
+   (1920) or height (880), so at 1920 × 1080 the picture lies where the game puts it and on any other
+   size it stretches with the map area. Only its top and bottom bands fall inside the box. */
 @utility w3-vignette {
-  background-image: var(--w3-bitmap-vignette);
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
+  overflow: hidden;
+  &::before {
+    content: "";
+    position: absolute;
+    left: calc(-521.75 / 1920 * 100%);
+    top: calc(-94.75 / 880 * 100%);
+    width: calc(2930.5 / 1920 * 100%);
+    height: calc(1053.5 / 880 * 100%);
+    background-image: var(--w3-bitmap-vignette);
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+  }
 }
 
 /* The selection pulse: the game's alpha per frame, held for one frame each (worldmap 611: 30 frames

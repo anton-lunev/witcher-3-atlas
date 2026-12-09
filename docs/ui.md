@@ -755,12 +755,24 @@ This is `src/index.css`. It replaces the file `shadcn init` writes. Sections 4, 
   }
 }
 
-/* The map's edge: the game's vignette bitmap (worldmap 786), stretched over its box; at 1920 × 1080 only
-   its top and bottom bands fall inside the map area. */
+/* The map's edge: the game's vignette bitmap (worldmap 786) in a box that is the game's mask, 1920 × 880
+   at (−2.25, 95.75) on the 1080p stage. The game places the picture, 2930.5 × 1053.5, at (−524, 1),
+   which is (−521.75, −94.75) from the box's corner; each length is a fraction of the box's width
+   (1920) or height (880), so at 1920 × 1080 the picture lies where the game puts it and on any other
+   size it stretches with the map area. Only its top and bottom bands fall inside the box. */
 @utility w3-vignette {
-  background-image: var(--w3-bitmap-vignette);
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
+  overflow: hidden;
+  &::before {
+    content: "";
+    position: absolute;
+    left: calc(-521.75 / 1920 * 100%);
+    top: calc(-94.75 / 880 * 100%);
+    width: calc(2930.5 / 1920 * 100%);
+    height: calc(1053.5 / 880 * 100%);
+    background-image: var(--w3-bitmap-vignette);
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+  }
 }
 
 /* The selection pulse: the game's alpha per frame, held for one frame each (worldmap 611: 30 frames
@@ -1391,6 +1403,8 @@ The map draws QuestReturn as this font character, not as the HUD minimap's vecto
 
 Plan 04's 48 rem aside breakpoint moves to 64 rem: the game's legend and tooltip need 1024 px.
 
+From 64 rem every part keeps its 1080p size; the vignette is the one part that stretches, fitted to the map area on any screen size (section 9.2).
+
 ### 9.2 Map screen at 1920×1080
 
 Positions are the game's stage coordinates (x, y), at their run-time places where code moves them:
@@ -1399,7 +1413,7 @@ Positions are the game's stage coordinates (x, y), at their run-time places wher
 |---|---|---|---|
 | Tab row | centred; bar origin y 16; tab icon top y 6.75; arrows' top y 34 | top centre | game files (TopNavigationBar at 960, 16; `mcTestElem` centre at y 30.25) |
 | Map area | 0, 110 to 1920, 970 | — | game files (`mcVisibleArea`) |
-| Vignette | from x −524, y 1, 2930.5 × 1053.5, alpha 0.5 (in the PNG's pixels); masked to −2.25, 95.75 to 1917.75, 975.75 | top centre | game files (786; the mask at root depth 2, `clipDepth` 184) |
+| Vignette | in the game's mask, 95.75 px from the top, 104.25 px from the bottom, −2.25 px from the left and 2.25 px from the right edge; fitted to the map area, stretches with it; the picture (2930.5 × 1053.5 at −524, 1 at 1080p, alpha 0.5 in the PNG's pixels) in fractions of that box | all four edges | game files (786; the mask at root depth 2, `clipDepth` 184) |
 | Region box | 59.2, 116.7 | top left | atlas: the model's timeline keeps the box off screen (y −770.25) and no code read sets its y; the 2019 build showed it under the legend |
 | Search field | 59.2, 178, 329.2 × 50 | top left | atlas |
 | Legend | row 1 at 60.05, 856.6; rows 35 px apart upwards | bottom left | game files (623) |

@@ -5,7 +5,8 @@ import { GameSymbol } from "./gameUi.tsx";
 
 /**
  * The tab row of docs/ui.md section 6.3: one tab per page between the two change-menu arrows,
- * the bar's origin at y 16 and the tab icon's top at y 6.75, as the game places `mcTestElem`. The Map tab is the current page on the home page and on a region page.
+ * the bar's origin at y 16 and the tab icon's top at y 6.75, as the game places `mcTestElem`.
+ * The Map tab is the current page on the home page and on a region page.
  *
  * The game's top bar (common movie, `mcPlayerDetails/mcTopBar`) places the arrows (`btnChangeMenu`,
  * 29 × 26 at scale 1) 27.25 px below the tab icon's top, starting 143.75 px right of the bar's

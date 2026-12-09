@@ -223,6 +223,38 @@ test("the interface elements are undefined, with no request, when the entry name
   expect(urls(spy)).toEqual(["/atlas.json"]);
 });
 
+test("the interface elements the entry names are requested and decoded", async () => {
+  const UI_PATH = "data/ui-elements.eeeeeeeeeeeeeeee.json";
+  const UI_FILE = {
+    sources: [],
+    frames: [],
+    symbols: [],
+    bitmaps: [
+      { name: "vignette", href: "data/ui-bitmap.fedcba9876543210.png", width: 512, height: 256 },
+    ],
+  };
+  const spy = serve({
+    ...ALL,
+    "/atlas.json": { ...ENTRY, uiElements: UI_PATH },
+    [`/${UI_PATH}`]: UI_FILE,
+  });
+  expect(await withData((data) => data.uiElements)).toEqual(UI_FILE);
+  expect(urls(spy)).toEqual(["/atlas.json", `/${UI_PATH}`]);
+});
+
+test("a body that is not an interface elements file is a decode error", async () => {
+  const UI_PATH = "data/ui-elements.eeeeeeeeeeeeeeee.json";
+  serve({
+    ...ALL,
+    "/atlas.json": { ...ENTRY, uiElements: UI_PATH },
+    [`/${UI_PATH}`]: { sources: [], frames: [], symbols: [], bitmaps: [{ name: "nothing" }] },
+  });
+  expect(await withData((data) => Effect.flip(data.uiElements))).toMatchObject({
+    _tag: "ManifestDecodeError",
+    url: `/${UI_PATH}`,
+  });
+});
+
 test("a manifest read twice in sequence is requested once", async () => {
   const spy = serve(ALL);
   await withData((data) =>
