@@ -8,7 +8,16 @@ interface AllowEntry {
   readonly reason: string;
 }
 
-const CHECKED_FILES: readonly string[] = ["src/index.css", "src/map/atlas-map.css"];
+const CHECKED_FILES: readonly string[] = [
+  "src/index.css",
+  "src/map/atlas-map.css",
+  "src/quests/model.ts",
+  "src/quests/objective-layer.ts",
+  "src/quests/ObjectiveLayer.tsx",
+  "src/quests/QuestPanel.tsx",
+  "src/quests/QuestTracker.tsx",
+  "src/quests/QuestTypeFilter.tsx",
+];
 
 const ALLOWLIST: readonly AllowEntry[] = [];
 

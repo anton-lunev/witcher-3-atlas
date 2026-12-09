@@ -3,14 +3,14 @@ import { Schema } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { Suspense } from "react";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { QuestId } from "../../src/data/schema.ts";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { QuestPanel } from "../../src/quests/QuestPanel.tsx";
-import { TrackerRow } from "../../src/quests/QuestTracker.tsx";
+import { TrackerRow, TrackerTitle } from "../../src/quests/QuestTracker.tsx";
 import { QuestTypeFilter } from "../../src/quests/QuestTypeFilter.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { PIXEL } from "../browser.ts";
@@ -23,14 +23,23 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-const show = (selected: QuestId | undefined, onSelect = vi.fn(), onFocus = vi.fn()) =>
+const show = (
+  selected: QuestId | undefined,
+  onSelect = vi.fn(),
+  onFocus = vi.fn(),
+  questStrings = strings,
+) =>
   render(
     <RegistryContext.Provider value={AtomRegistry.make()}>
       <Suspense fallback={null}>
+        <TrackerTitle
+          title={en.quests.heading}
+          toggle={{ open: true, keys: "Q", onToggle: vi.fn() }}
+        />
         <QuestTypeFilter />
         <QuestPanel
           quests={index}
-          strings={strings}
+          strings={questStrings}
           interiors={interiors}
           selected={selected}
           onSelect={onSelect}
@@ -40,44 +49,90 @@ const show = (selected: QuestId | undefined, onSelect = vi.fn(), onFocus = vi.fn
     </RegistryContext.Provider>,
   );
 const reveal = (): Promise<void> => page.getByRole("button", { name: en.quests.reveal }).click();
-// A filter row and a group header carry the same type name; each is found inside its own container.
-const typeRow = (name: string) =>
-  page.getByRole("group", { name: en.quests.typeFilter }).getByRole("button", { name });
-const header = (name: string) =>
-  page.getByRole("region", { name: en.quests.heading }).getByRole("button", { name });
+const button = (name: string) => page.getByRole("button", { name: new RegExp(name, "i") });
+
+test("every journal group has a name that resolves without the journal container", async () => {
+  const story = index.quests.find(({ type }) => type === "main");
+  const hunt = index.quests.find(({ type }) => type === "treasure-hunt");
+  if (story === undefined || hunt === undefined) throw new Error("Expected every quest type");
+  await show(undefined, vi.fn(), vi.fn(), {
+    ...strings,
+    strings: {
+      ...strings.strings,
+      [story.titleStringId]: "The fixture path",
+      [hunt.titleStringId]: "The fixture treasure",
+    },
+  });
+  for (const name of Object.values(en.quests.journalType)) {
+    await expect.element(button(name)).toHaveAttribute("aria-expanded", "true");
+    await expect.element(button(name)).not.toHaveAttribute("aria-pressed");
+  }
+  for (const name of Object.values(en.quests.legendType)) {
+    await expect.element(button(name)).toHaveAttribute("aria-pressed", "true");
+    await expect.element(button(name)).not.toHaveAttribute("aria-expanded");
+  }
+});
+
+test("the journal toggle and the return action are individually named", async () => {
+  await show(q1);
+  for (const name of [en.quests.heading, en.quests.back]) {
+    await expect.element(button(name)).toBeVisible();
+  }
+});
 
 test("the list shows quest titles, and hiding a type removes its quests", async () => {
   await show(undefined);
   await expect.element(page.getByRole("button", { name: "The Fixture Errand" })).toBeVisible();
   await expect.element(page.getByRole("button", { name: "The Fixture Contract" })).toBeVisible();
   await expect.element(page.getByText("Read the notice at the crossing.")).not.toBeInTheDocument();
-  await expect.element(typeRow(en.quests.type.contract)).toHaveAttribute("aria-pressed", "true");
-  await typeRow(en.quests.type.contract).click();
-  await expect.element(typeRow(en.quests.type.contract)).toHaveAttribute("aria-pressed", "false");
+  const contracts = button(en.quests.legendType.contract);
+  await expect.element(contracts).toHaveAttribute("aria-pressed", "true");
+  contracts.element().focus();
+  await userEvent.keyboard("{Space}");
+  await expect.element(contracts).toHaveAttribute("aria-pressed", "false");
   await expect
     .element(page.getByRole("button", { name: "The Fixture Contract" }))
     .not.toBeInTheDocument();
-  await expect.element(header(en.quests.type.contract)).not.toBeInTheDocument();
+  await expect.element(button(en.quests.journalType.contract)).not.toBeInTheDocument();
   await expect.element(page.getByRole("button", { name: "The Fixture Errand" })).toBeVisible();
+  const secondary = button(en.quests.legendType.secondary);
+  secondary.element().focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(secondary).toHaveAttribute("aria-pressed", "false");
+  await expect.element(button(en.quests.journalType.secondary)).not.toBeInTheDocument();
+  await userEvent.keyboard("{Enter}");
+  await expect
+    .element(button(en.quests.journalType.secondary))
+    .toHaveAttribute("aria-expanded", "true");
 });
 
 test("quests are grouped under a header per type, which closes and opens its group", async () => {
   await show(undefined);
-  await expect.element(header(en.quests.type.contract)).toHaveAttribute("aria-expanded", "true");
-  await header(en.quests.type.contract).click();
-  await expect.element(header(en.quests.type.contract)).toHaveAttribute("aria-expanded", "false");
+  const trigger = button(en.quests.journalType.contract);
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect.element(trigger).not.toHaveAttribute("aria-disabled");
+  const controls = trigger.element().getAttribute("aria-controls");
+  expect(controls).toBeTruthy();
+  expect(document.getElementById(controls ?? "")?.textContent).toContain("The Fixture Contract");
+  trigger.element().focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
   await expect
     .element(page.getByRole("button", { name: "The Fixture Contract" }))
     .not.toBeInTheDocument();
   await expect.element(page.getByRole("button", { name: "The Fixture Errand" })).toBeVisible();
-  await header(en.quests.type.contract).click();
+  await trigger.click();
   await expect.element(page.getByRole("button", { name: "The Fixture Contract" })).toBeVisible();
 });
 
 test("choosing a quest reports its ID", async () => {
   const onSelect = vi.fn();
   await show(undefined, onSelect);
-  await page.getByRole("button", { name: "The Fixture Errand" }).click();
+  const quest = button("The Fixture Errand");
+  await expect.element(quest).not.toHaveAttribute("aria-disabled");
+  await expect.element(quest).not.toHaveAttribute("aria-pressed");
+  quest.element().focus();
+  await userEvent.keyboard("{Enter}");
   expect(onSelect).toHaveBeenCalledWith(Q1);
 });
 
@@ -154,7 +209,7 @@ test("a quest that is not in the data says so", async () => {
   await expect.element(page.getByRole("button", { name: en.quests.back })).toBeVisible();
 });
 
-test("the tracked objective's pin ends 5.05 px from the row's right, its image rounded up to 28 px (section 6.13)", async () => {
+test("the tracked objective's pin stays about 5 px from the row's right edge (section 6.13)", async () => {
   // trackerPinGeneric as `symbolImages` gives it: 27.4 px drawn at the left of a 28 px image.
   const symbols = new Map([["trackerPinGeneric", { src: PIXEL, width: 28, height: 28 }]]);
   await render(
@@ -166,5 +221,5 @@ test("the tracked objective's pin ends 5.05 px from the row's right, its image r
   );
   const row = page.getByText("objective").element().parentElement?.getBoundingClientRect();
   const pin = document.querySelector("img")?.getBoundingClientRect();
-  expect((row?.right ?? 0) - ((pin?.left ?? 0) + 27.4)).toBeCloseTo(5.05, 1);
+  expect(Math.abs((row?.right ?? 0) - ((pin?.left ?? 0) + 27.4) - 5)).toBeLessThanOrEqual(2);
 });

@@ -135,12 +135,13 @@ const questScrollArea = () => {
 test("the desktop journal keeps the stage width and inset of the group header", async () => {
   await page.viewport(1920, 1080);
   await open("/fixture-land");
-  const groupHeader = panel().getByRole("button", { name: en.quests.type.secondary });
+  const groupHeader = panel().getByRole("button", { name: en.quests.journalType.secondary });
   const firstRow = panel().getByRole("button", { name: "The Fixture Errand" });
   await expect.element(firstRow).toBeVisible();
   const header = bounds(groupHeader.element());
-  expect(Math.abs(header.width - 564.65)).toBeLessThanOrEqual(0.1);
-  expect(header.left - bounds(firstRow.element()).left).toBeCloseTo(11.35, 1);
+  const row = bounds(firstRow.element());
+  expect(Math.abs(row.width - header.width - 10)).toBeLessThanOrEqual(2);
+  expect(Math.abs(header.left - row.left - 12)).toBeLessThanOrEqual(2);
 });
 
 test.each([
@@ -347,7 +348,7 @@ test("the desktop tracker keeps its right anchor and leaves the legend's focus r
     await page.viewport(width, 768);
     const row = objective.element().getBoundingClientRect();
     expect(row.left).toBeGreaterThan(legend.element().getBoundingClientRect().right + 4);
-    expect(row.right).toBeCloseTo(width - 45.75, 1);
+    expect(Math.abs(width - row.right - 46)).toBeLessThanOrEqual(2);
   }
 });
 

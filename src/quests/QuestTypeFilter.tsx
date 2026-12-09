@@ -13,11 +13,18 @@ import {
 import { GameSymbol } from "../ui/gameUi.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
 
-export const TYPE_KEYS = {
-  main: "quests.type.main",
-  secondary: "quests.type.secondary",
-  contract: "quests.type.contract",
-  "treasure-hunt": "quests.type.treasureHunt",
+export const QUEST_TYPE_KEYS = {
+  main: "quests.journalType.main",
+  secondary: "quests.journalType.secondary",
+  contract: "quests.journalType.contract",
+  "treasure-hunt": "quests.journalType.treasureHunt",
+} as const satisfies Record<QuestType, string>;
+
+const LEGEND_TYPE_KEYS = {
+  main: "quests.legendType.main",
+  secondary: "quests.legendType.secondary",
+  contract: "quests.legendType.contract",
+  "treasure-hunt": "quests.legendType.treasureHunt",
 } as const satisfies Record<QuestType, string>;
 
 export const QUEST_BARS = {
@@ -35,11 +42,12 @@ export function QuestTypeRow(props: {
   const { t } = useTranslation();
   return (
     <FilterRow
-      name={t(TYPE_KEYS[props.type])}
+      name={t(QUEST_TYPE_KEYS[props.type])}
+      ariaLabel={t(LEGEND_TYPE_KEYS[props.type])}
       shown={props.shown}
       icon={
         <span className={LEGEND_ICON_BOX}>
-          <GameSymbol name={QUEST_BARS[props.type]} scale={29.75 / 77} />
+          <GameSymbol name={QUEST_BARS[props.type]} scale={30 / 77} />
         </span>
       }
       onToggle={props.onToggle}

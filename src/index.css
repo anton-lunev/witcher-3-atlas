@@ -113,6 +113,14 @@
   --color-w3-baw: var(--w3-baw);
 
   --default-border-width: var(--w3-line);
+
+  /* lane Q */
+  --spacing-w3-quest-panel: 594px;
+  --spacing-w3-tracker: 666px;
+  --spacing-w3-tracker-title: 46px;
+  --text-w3-tracker-objective: 23px;
+  --text-w3-quest-detail: 25px;
+  /* end lane Q */
 }
 
 /* Not inline so :root exposes --font-w3 to script (the map canvas reads it). */

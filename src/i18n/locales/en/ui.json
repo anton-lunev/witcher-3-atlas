@@ -106,7 +106,7 @@
   },
   "loading": "Loading…",
   "quests": {
-    "heading": "Quests",
+    "heading": "Quest journal",
     "tracker": "Tracked quest",
     "none": "No quests match the filters.",
     "back": "All quests",
@@ -121,7 +121,14 @@
       "conditional": "Appears later"
     },
     "typeFilter": "Quest types",
-    "type": {
+    "journalGroups": "Journal sections",
+    "legendType": {
+      "main": "Main quest filter",
+      "secondary": "Secondary quest filter",
+      "contract": "Contract filter",
+      "treasureHunt": "Treasure hunt filter"
+    },
+    "journalType": {
       "main": "Main quests",
       "secondary": "Secondary quests",
       "contract": "Contracts",

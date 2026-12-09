@@ -82,13 +82,26 @@ export default interface Resources {
     },
     "quests": {
       "back": "All quests",
-      "heading": "Quests",
+      "heading": "Quest journal",
       "hidden_one": "{{count}} later objective is hidden.",
       "hidden_other": "{{count}} later objectives are hidden.",
+      "journalGroups": "Journal sections",
+      "journalType": {
+        "contract": "Contracts",
+        "main": "Main quests",
+        "secondary": "Secondary quests",
+        "treasureHunt": "Treasure hunts"
+      },
       "kind": {
         "area": "Search area",
         "conditional": "Appears later",
         "mobile": "Moves"
+      },
+      "legendType": {
+        "contract": "Contract filter",
+        "main": "Main quest filter",
+        "secondary": "Secondary quest filter",
+        "treasureHunt": "Treasure hunt filter"
       },
       "noPosition": "No stored position",
       "none": "No quests match the filters.",
@@ -98,12 +111,6 @@ export default interface Resources {
         "title": "The Fixture Errand"
       },
       "tracker": "Tracked quest",
-      "type": {
-        "contract": "Contracts",
-        "main": "Main quests",
-        "secondary": "Secondary quests",
-        "treasureHunt": "Treasure hunts"
-      },
       "typeFilter": "Quest types",
       "unknown": "This quest is not in this region's data."
     },
