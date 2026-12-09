@@ -5,7 +5,7 @@ import type VectorLayer from "ol/layer/Vector";
 import { Projection } from "ol/proj";
 import type Cluster from "ol/source/Cluster";
 import { afterEach, expect, test, vi } from "vitest";
-import { FeatureId, PinSymbol, UiSymbol } from "../../src/data/schema.ts";
+import { FeatureId, UiSymbol } from "../../src/data/schema.ts";
 import {
   CLUSTER_DISTANCE,
   PIN_OVERLAY,
@@ -19,7 +19,7 @@ import {
 import type { PinArt } from "../../src/map/pin-symbols.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
-import { feature } from "../builders.ts";
+import { feature, ringSymbol } from "../builders.ts";
 
 const FEATURES = [
   feature("a", "RoadSign", 0, 0),
@@ -29,19 +29,6 @@ const FEATURES = [
   feature("e", "Rift", -100, 100),
   feature("f", "Entrance", -100, -100, { expansion: "hearts-of-stone" }),
 ];
-const ring = (id: string) =>
-  Schema.decodeSync(PinSymbol)({
-    id,
-    frame: 0,
-    viewBox: [-100, -100, 200, 200],
-    layers: [
-      {
-        _tag: "Fill",
-        d: "M-100 -100L100 -100L100 100L-100 100L-100 -100ZM40 -40L-40 -40L-40 40L40 40L40 -40Z",
-        paint: { colour: "#ff9900", role: "quest" },
-      },
-    ],
-  });
 const GLOW = Schema.decodeSync(UiSymbol)({
   name: "pinGlow",
   viewBox: [-310, -300, 620, 600],
@@ -55,7 +42,7 @@ const GLOW = Schema.decodeSync(UiSymbol)({
 });
 // Entrance has no symbol here: it is drawn as a badge of one
 const ART: PinArt = {
-  symbols: new Map(["RoadSign", "Whetstone", "Rift"].map((id) => [id, ring(id)])),
+  symbols: new Map(["RoadSign", "Whetstone", "Rift"].map((id) => [id, ringSymbol(id)])),
   images: new Map(),
   glow: GLOW,
 };

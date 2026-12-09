@@ -1,7 +1,7 @@
 // Data builders shared by the unit and browser tests. No `node:` imports and no browser globals;
 // app-free: it imports nothing but `effect` and the schemas.
 import { Schema } from "effect";
-import { Feature } from "../src/data/schema.ts";
+import { Feature, PinSymbol } from "../src/data/schema.ts";
 
 interface PinOptions {
   readonly z?: number;
@@ -35,3 +35,18 @@ export const featureJson = (
 /** The same pin, decoded. */
 export const feature = (...args: Parameters<typeof featureJson>): Feature =>
   Schema.decodeSync(Feature)(featureJson(...args));
+
+/** A synthetic pin symbol: an orange ring from 40 to 100 twips round its origin. */
+export const ringSymbol = (id: string): PinSymbol =>
+  Schema.decodeSync(PinSymbol)({
+    id,
+    frame: 0,
+    viewBox: [-100, -100, 200, 200],
+    layers: [
+      {
+        _tag: "Fill",
+        d: "M-100 -100L100 -100L100 100L-100 100L-100 -100ZM40 -40L-40 -40L-40 40L40 40L40 -40Z",
+        paint: { colour: "#ff9900", role: "quest" },
+      },
+    ],
+  });
