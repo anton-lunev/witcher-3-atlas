@@ -52,6 +52,13 @@ export const canvasOf = (width: number, height: number): HTMLCanvasElement => {
   return canvas;
 };
 
+/**
+ * The CSS px a canvas of `devicePixels` takes at `ratio`, rounded up to a whole number: Chromium
+ * shows a canvas of a fractional CSS size resampled, so a picture is padded to the next whole CSS px.
+ */
+export const cssPixels = (devicePixels: number, ratio: number): number =>
+  Math.ceil(devicePixels / ratio);
+
 /** Device pixels per twip under the context's current transform. */
 const devicePerTwip = (context: CanvasRenderingContext2D): number => {
   const { a, b } = context.getTransform();
@@ -89,7 +96,7 @@ function paddedCopy(image: CanvasImageSource, width: number, height: number): HT
 function withPaint(
   context: CanvasRenderingContext2D,
   paint: PinPaint,
-  tokens: MapTokens,
+  tokens: MapTokens | undefined,
   draw: (colour: string) => void,
 ): void {
   context.save();
@@ -103,7 +110,7 @@ function drawLayer(
   layer: PinLayer | PinFilteredLayer,
   devicePerStage: number,
   art: PinArt,
-  tokens: MapTokens,
+  tokens: MapTokens | undefined,
 ): void {
   switch (layer._tag) {
     case "Fill":
@@ -150,14 +157,15 @@ function drawLayer(
 
 /**
  * Draws `layers` in order; the caller's transform maps twips to device pixels. `devicePerStage` is
- * the device pixels of one stage pixel, the unit of a filter's blur and distance.
+ * the device pixels of one stage pixel, the unit of a filter's blur and distance. Without `tokens`,
+ * every colour is the file's.
  */
 export function drawPinSymbol(
   context: CanvasRenderingContext2D,
   layers: ReadonlyArray<PinLayer>,
   devicePerStage: number,
   art: PinArt,
-  tokens: MapTokens,
+  tokens: MapTokens | undefined,
 ): void {
   for (const layer of layers) drawLayer(context, layer, devicePerStage, art, tokens);
 }
@@ -174,7 +182,7 @@ function drawFiltered(
   layers: ReadonlyArray<PinFilteredLayer>,
   devicePerStage: number,
   art: PinArt,
-  tokens: MapTokens,
+  tokens: MapTokens | undefined,
 ): void {
   const { width, height } = context.canvas;
   let current = canvasOf(width, height);
@@ -312,14 +320,50 @@ export function symbolSprite(
   const bottom = Math.max(toDevice(y + height) + room, glowY);
   const anchor = [left, top] as const;
   const canvas = canvasOf(left + right, top + bottom);
-  const context = context2d(canvas);
+  drawSymbol(context2d(canvas), symbol, art, tokens, pixelRatio, perTwip, glow, anchor);
+  return { canvas, anchor };
+}
+
+/**
+ * `symbol` drawn into a canvas of `size` device pixels with its origin at `origin`, which may lie
+ * between pixels, over `art.glow` centred on the origin when `selected`. The components page
+ * places a pin where JPEXS's export of the pin sprite has its origin, so the fidelity check
+ * compares JPEXS's render unresampled (docs/ui.md section 11.6); the map uses `symbolSprite`.
+ */
+export function symbolAt(
+  symbol: PinSymbol,
+  art: PinArt,
+  tokens: MapTokens,
+  pixelRatio: number,
+  scale: number,
+  selected: boolean,
+  origin: readonly [number, number],
+  size: readonly [number, number],
+): HTMLCanvasElement {
+  const canvas = canvasOf(size[0], size[1]);
+  const perTwip = (scale * pixelRatio) / TWIPS_PER_PIXEL;
+  const glow = selected ? art.glow : undefined;
+  drawSymbol(context2d(canvas), symbol, art, tokens, pixelRatio, perTwip, glow, origin);
+  return canvas;
+}
+
+/** The glow, if any, centred on `origin`, then the symbol with its origin at `origin`. */
+function drawSymbol(
+  context: CanvasRenderingContext2D,
+  symbol: PinSymbol,
+  art: PinArt,
+  tokens: MapTokens,
+  pixelRatio: number,
+  perTwip: number,
+  glow: UiSymbol | undefined,
+  origin: readonly [number, number],
+): void {
   if (glow !== undefined) {
     const [gx, gy, gw, gh] = glow.viewBox;
-    context.setTransform(perTwip, 0, 0, perTwip, anchor[0], anchor[1]);
+    context.setTransform(perTwip, 0, 0, perTwip, origin[0], origin[1]);
     context.translate(-(gx + gw / 2), -(gy + gh / 2));
     drawPinSymbol(context, glow.layers, pixelRatio, art, tokens);
   }
-  context.setTransform(perTwip, 0, 0, perTwip, anchor[0], anchor[1]);
+  context.setTransform(perTwip, 0, 0, perTwip, origin[0], origin[1]);
   drawPinSymbol(context, symbol.layers, pixelRatio, art, tokens);
-  return { canvas, anchor };
 }

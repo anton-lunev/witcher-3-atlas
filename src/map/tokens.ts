@@ -109,9 +109,10 @@ export function refreshWhenMapTokensReady(refresh: () => void): () => void {
 
 /**
  * The colour to paint for a model colour: the token's current value when `colour` is that token's
- * game value, `colour` itself otherwise. The default theme so draws every colour as the file has it.
+ * game value, `colour` itself otherwise or without tokens. The default theme so draws every colour as
+ * the file has it.
  */
-export function paintColour(colour: string, tokens: MapTokens): string {
+export function paintColour(colour: string, tokens: MapTokens | undefined): string {
   const token = TOKEN_OF_GAME_COLOUR.get(colour.toLowerCase());
-  return token === undefined ? colour : tokens[token];
+  return token === undefined || tokens === undefined ? colour : tokens[token];
 }

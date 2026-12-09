@@ -33,10 +33,12 @@ export function FeatureCard({
         {/* The title band (`delimiterLine`, Task 8's tooltipDelimiter): 615.25 x 42.9 at (1.98,
             4.45) of the panel under a one-line title, and pushed down by each further line, so
             it keeps its place under the title's last line. It keeps the 1.98 and 1.05 px margins,
-            so in a narrower panel it stretches along its length. */}
+            so in a narrower panel it stretches along its length. Its image is 616 x 43, the band
+            rounded up to whole pixels (`symbolImages`), so the box is 0.75 px wider and 0.1 px
+            taller than the band. */}
         <GameSymbol
           name="tooltipDelimiter"
-          className="pointer-events-none absolute -bottom-[9.22px] left-[1.98px] h-[42.9px] w-[calc(100%-3.03px)]"
+          className="pointer-events-none absolute -bottom-[9.22px] left-[1.98px] h-[43px] w-[calc(100%-2.28px)]"
         />
         {/* The title field: 592.99 px wide at x 11.46 of the panel with Flash's 2 px gutter, its
             first line 8.9 px down; 24.96 px #ffffff, centred, upper case, wrapping. */}

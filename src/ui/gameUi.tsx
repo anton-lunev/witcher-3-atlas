@@ -18,7 +18,7 @@ import type {
   UiSymbol,
 } from "../data/schema.ts";
 import { cn } from "../lib/utils.ts";
-import { TWIPS_PER_PIXEL } from "../map/pin-symbols.ts";
+import { canvasOf, context2d, drawPinSymbol, TWIPS_PER_PIXEL } from "../map/pin-symbols.ts";
 import type { UiSymbolName } from "./ui-element-names.ts";
 
 export interface GameUi {
@@ -26,6 +26,8 @@ export interface GameUi {
   readonly symbols: ReadonlyArray<UiSymbol>;
   /** Each PNG the frames and symbols name, as a data URL, so that an SVG used as an image can show it. */
   readonly images: ReadonlyMap<string, string>;
+  /** The same PNGs decoded, for the symbols the canvas draws. */
+  readonly pictures: ReadonlyMap<string, ImageBitmap>;
   /** Drawn by the stylesheet, which loads each PNG itself. */
   readonly bitmaps: ReadonlyArray<UiBitmap>;
 }
@@ -64,12 +66,19 @@ export async function loadGameUi(
     [...file.frames, ...file.symbols].flatMap((element) => imageHrefs(element.layers)),
   );
   const images = await Promise.all(
-    [...hrefs].map(
-      async (href) => [href, await dataUrlOf(await fetchImage(`${base}${href}`))] as const,
-    ),
+    [...hrefs].map(async (href) => {
+      const blob = await fetchImage(`${base}${href}`);
+      return [href, await dataUrlOf(blob), await createImageBitmap(blob)] as const;
+    }),
   );
   const { frames, symbols, bitmaps } = file;
-  return { frames, symbols, images: new Map(images), bitmaps };
+  return {
+    frames,
+    symbols,
+    images: new Map(images.map(([href, url]) => [href, url])),
+    pictures: new Map(images.map(([href, , picture]) => [href, picture])),
+    bitmaps,
+  };
 }
 
 const opacity = (attribute: string, paint: PinPaint): string =>
@@ -105,18 +114,14 @@ function filterSvg(id: string, filters: ReadonlyArray<PinFilter>): string {
 }
 
 /**
- * One SVG document of `layers` in stage pixels: the view box over 20, the paths in twips under a
- * scale of 1/20. A stroke is at least `hairline` stage pixels wide; no colour is changed. With
- * `stretch`, a box of another shape stretches the drawing to fill it, as Flash scales a symbol's
- * width and height apart; without it, the drawing keeps its shape inside the box.
+ * The SVG of `layers`, their paths in twips, and the definitions it refers to. A stroke is at least
+ * `hairline` stage pixels wide; no colour is changed.
  */
-export function layersSvg(
+function svgParts(
   layers: ReadonlyArray<PinLayer>,
-  viewBox: PinSymbol["viewBox"],
   images: GameUi["images"],
   hairline: number,
-  stretch = false,
-): string {
+): { readonly defs: string; readonly body: string } {
   const defs: Array<string> = [];
   const nextId = (): string => `l${defs.length}`;
   const clipped = (clips: ReadonlyArray<string>, content: string): string =>
@@ -147,8 +152,39 @@ export function layersSvg(
     }
   };
   const body = layers.map(draw).join("");
-  const [x, y, width, height] = viewBox.map((twips) => twips / TWIPS_PER_PIXEL);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${width} ${height}" width="${width}" height="${height}"${stretch ? ' preserveAspectRatio="none"' : ""}><defs>${defs.join("")}</defs><g transform="scale(${1 / TWIPS_PER_PIXEL})">${body}</g></svg>`;
+  return { defs: defs.join(""), body };
+}
+
+/**
+ * A frame's SVG document, nine-sliced to its size rounded to whole pixels with its own slice:
+ * Chromium resamples a border image of a fractional size, which moves and thins its lines, and
+ * CSS border-image's nine-slice with the same slice continues this one exactly. Each cell shows
+ * the drawing through a nested `svg` that clips it on whole pixels.
+ */
+export function frameSvg(frame: UiFrame, images: GameUi["images"], hairline: number): string {
+  const { defs, body } = svgParts(frame.layers, images, hairline);
+  const [x, y, width, height] = frame.viewBox;
+  const { slice } = frame;
+  const cells = (start: number, size: number, whole: number) => [
+    { from: start, at: 0, length: slice, scale: 1 },
+    {
+      from: start + slice,
+      at: slice,
+      length: whole - 2 * slice,
+      scale: (whole - 2 * slice) / (size - 2 * slice),
+    },
+    { from: start + size - slice, at: whole - slice, length: slice, scale: 1 },
+  ];
+  const stage = (twips: number): number => twips / TWIPS_PER_PIXEL;
+  const wholeWidth = Math.round(stage(width));
+  const wholeHeight = Math.round(stage(height));
+  const uses = cells(stage(x), stage(width), wholeWidth).flatMap((across) =>
+    cells(stage(y), stage(height), wholeHeight).map(
+      (down) =>
+        `<svg x="${across.at}" y="${down.at}" width="${across.length}" height="${down.length}"><use href="#frame" transform="matrix(${across.scale} 0 0 ${down.scale} ${-across.from * across.scale} ${-down.from * down.scale})"/></svg>`,
+    ),
+  );
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${wholeWidth} ${wholeHeight}" width="${wholeWidth}" height="${wholeHeight}"><defs>${defs}<g id="frame" transform="scale(${1 / TWIPS_PER_PIXEL})">${body}</g></defs>${uses.join("")}</svg>`;
 }
 
 const kebab = (name: string): string =>
@@ -163,7 +199,7 @@ const svgUrl = (svg: string): string => `data:image/svg+xml,${encodeURIComponent
 /**
  * Sets on `root.style` each frame's image and slice, and each bitmap's image as `base` + its
  * href. A line thinner than one device pixel is drawn one device pixel wide, as Flash draws it
- * (docs/ui.md section 4.1).
+ * (docs/ui.md section 4.1). A frame's image is nine-sliced to whole pixels (`frameSvg`).
  */
 export function installGameUi(
   ui: GameUi,
@@ -173,7 +209,7 @@ export function installGameUi(
 ): void {
   for (const frame of ui.frames) {
     const property = frameProperty(frame.name);
-    const svg = layersSvg(frame.layers, frame.viewBox, ui.images, 1 / pixelRatio);
+    const svg = frameSvg(frame, ui.images, 1 / pixelRatio);
     root.style.setProperty(property, `url("${svgUrl(svg)}")`);
     root.style.setProperty(`${property}-slice`, String(frame.slice));
   }
@@ -182,7 +218,30 @@ export function installGameUi(
   }
 }
 
-/** A symbol drawn as an image: its SVG as a data URL and its size in stage pixels. */
+/**
+ * A symbol drawn by the canvas as the pins are (`drawPinSymbol`), at `pixelRatio` device pixels per
+ * stage pixel, as a PNG data URL. A bitmap is sampled bilinearly without mipmaps, as the game
+ * samples its one-mip textures, and a clipped bitmap's edge extended (docs/ui.md section 7.5),
+ * where Chromium draws an SVG's image mipmapped; edges are anti-aliased as the pins' and the
+ * model renderer's are.
+ */
+function canvasUrl(
+  layers: ReadonlyArray<PinLayer>,
+  viewBox: PinSymbol["viewBox"],
+  pictures: GameUi["pictures"],
+  pixelRatio: number,
+): string {
+  const [x, y, width, height] = viewBox;
+  const perTwip = pixelRatio / TWIPS_PER_PIXEL;
+  const canvas = canvasOf(Math.round(width * perTwip), Math.round(height * perTwip));
+  const context = context2d(canvas);
+  context.setTransform(perTwip, 0, 0, perTwip, -x * perTwip, -y * perTwip);
+  const art = { symbols: new Map(), images: pictures, glow: undefined };
+  drawPinSymbol(context, layers, pixelRatio, art, undefined);
+  return canvas.toDataURL("image/png");
+}
+
+/** A symbol drawn as an image: its PNG as a data URL, and its size in stage pixels. */
 export interface SymbolImage {
   readonly src: string;
   readonly width: number;
@@ -190,19 +249,27 @@ export interface SymbolImage {
 }
 
 /**
- * Each symbol of `ui` drawn once, by name, with a line at least one device pixel wide. An image
- * sized apart from the symbol's box stretches it, as the feature card's title band does on phones.
+ * Each symbol of `ui` drawn once, by name, at the device pixel ratio, with a line at least one
+ * device pixel wide. Its box is rounded up to whole stage pixels, the drawing keeping its place and
+ * size inside it: Chromium paints an image of a fractional CSS size stretched to whole CSS px. An
+ * image sized apart from that box stretches it, as the feature card's title band does on phones.
  */
 export const symbolImages = (ui: GameUi, pixelRatio: number): ReadonlyMap<string, SymbolImage> =>
   new Map(
-    ui.symbols.map((symbol) => [
-      symbol.name,
-      {
-        src: svgUrl(layersSvg(symbol.layers, symbol.viewBox, ui.images, 1 / pixelRatio, true)),
-        width: symbol.viewBox[2] / TWIPS_PER_PIXEL,
-        height: symbol.viewBox[3] / TWIPS_PER_PIXEL,
-      },
-    ]),
+    ui.symbols.map((symbol) => {
+      const [x, y, width, height] = symbol.viewBox;
+      const wholeWidth = Math.ceil(width / TWIPS_PER_PIXEL);
+      const wholeHeight = Math.ceil(height / TWIPS_PER_PIXEL);
+      const viewBox = [x, y, wholeWidth * TWIPS_PER_PIXEL, wholeHeight * TWIPS_PER_PIXEL] as const;
+      return [
+        symbol.name,
+        {
+          src: canvasUrl(symbol.layers, viewBox, ui.pictures, pixelRatio),
+          width: wholeWidth,
+          height: wholeHeight,
+        },
+      ];
+    }),
   );
 
 /** The drawn symbols; `undefined` while they load or after a failure. */

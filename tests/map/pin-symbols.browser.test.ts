@@ -6,7 +6,9 @@ import {
   MAP_SCALE,
   type PinArt,
   boxBlurAlpha,
+  cssPixels,
   drawPinSymbol,
+  symbolAt,
   symbolSprite,
 } from "../../src/map/pin-symbols.ts";
 import { readMapTokens } from "../../src/map/tokens.ts";
@@ -145,6 +147,42 @@ test("a selected sprite grows until the whole glow fits, its anchor on a whole p
   ]);
 });
 
+test("drawn at a whole-pixel origin, a symbol has the pixels of its sprite, selected or not", () => {
+  const art: PinArt = { ...ART, glow: glowSymbol(1000) };
+  const tokens = readMapTokens(document.documentElement);
+  for (const selected of [false, true]) {
+    const sprite = symbolSprite(RING, art, tokens, 2, 1, selected);
+    const { width, height } = sprite.canvas;
+    const placed = symbolAt(RING, art, tokens, 2, 1, selected, sprite.anchor, [width, height]);
+    const pixels = (canvas: HTMLCanvasElement) =>
+      canvas.getContext("2d")!.getImageData(0, 0, width, height).data;
+    expect([placed.width, placed.height]).toEqual([width, height]);
+    expect(pixels(placed)).toEqual(pixels(sprite.canvas));
+  }
+});
+
+test("a symbol's origin may lie between pixels, so its edges fall where the origin puts them", () => {
+  // the ring reaches 10 px each way at scale 2: from x 0.5 to 20.5 with the origin at 10.5
+  const placed = symbolAt(
+    RING,
+    ART,
+    readMapTokens(document.documentElement),
+    1,
+    2,
+    false,
+    [10.5, 10.5],
+    [22, 22],
+  );
+  expect([placed.width, placed.height]).toEqual([22, 22]);
+  // the first and last columns are half covered, the second wholly
+  const half = (alpha: number | undefined) => Math.abs((alpha ?? 0) - 128) <= 8;
+  expect([
+    half(pixel(placed, 0, 5)[3]),
+    pixel(placed, 1, 5),
+    half(pixel(placed, 20, 5)[3]),
+  ]).toEqual([true, [255, 255, 255, 255], true]);
+});
+
 test("at scale 2 a filter's reach is in stage pixels, which only the pixel ratio scales", () => {
   const glowing = symbol({
     id: "QuestAvailableBaW",
@@ -178,4 +216,12 @@ test("at scale 2 a filter's reach is in stage pixels, which only the pixel ratio
   expect(sprite.anchor).toEqual([28, 28]);
   expect(pixel(sprite.canvas, 49, 38)).toEqual([0, 255, 0, 255]);
   expect(pixel(sprite.canvas, 51, 38)[3]).toBe(0);
+});
+
+test("a canvas shown at a ratio is a whole number of CSS px, so Chromium shows it unresampled", () => {
+  // 165 device px at ratio 2 would be 82.5 CSS px: Chromium resamples such a canvas.
+  expect([cssPixels(165, 2), cssPixels(166, 2), cssPixels(248, 3), cssPixels(249, 3)]).toEqual([
+    83, 83, 83, 83,
+  ]);
+  expect([cssPixels(32, 1), cssPixels(0, 3)]).toEqual([32, 0]);
 });

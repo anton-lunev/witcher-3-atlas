@@ -19,12 +19,12 @@ import { InteriorPanel } from "../interiors/InteriorDialog.tsx";
 import { LayerSwitch } from "../map/LayerSwitch.tsx";
 import { pinArtAtom } from "../map/pin-art.ts";
 import {
-  glowRoom,
+  cssPixels,
   LEGEND_SCALE,
   MAP_SCALE,
-  symbolSprite,
+  symbolAt,
+  TWIPS_PER_PIXEL,
   type PinArt,
-  type Sprite,
 } from "../map/pin-symbols.ts";
 import { PinStyles } from "../map/symbols.ts";
 import { tokensOnceFontsReady, type MapTokens } from "../map/tokens.ts";
@@ -135,15 +135,19 @@ const HELD_LAYER_FOCUS = "[&_fieldset]:after:visible [&_legend+button]:w3-focus-
 const SEARCH_SAMPLE = "[&>*]:w-[329.2px]";
 const HELD_SEARCH_FOCUS = "[&_.w3-sel-map]:after:visible [&_input]:w3-focus-held";
 
-// Each frame of section 4.1 that Plan 04 uses, at the size of the game element it comes from.
+// Each frame of section 4.1 that the atlas uses, at the size of the game element it comes from. Plan
+// 04's seven are rounded to whole pixels: Chromium paints a box of a fractional size on whole CSS px,
+// so a fractional box would move the frame's far edges by a fraction the check cannot place. The
+// nine-slice stretch takes the difference, as it does on every box the app frames. Plan 05's quest
+// frames keep their sizes until Plan 05 Task 5 measures them.
 const FRAMES = [
-  { name: "frameMap", className: `${PANEL} h-[58.15px] w-[283.2px]` },
-  { name: "frameInput", className: "w3-frame-input h-[50px] w-[299.99px]" },
-  { name: "frameInputArea", className: "w3-frame-input-area h-[49.45px] w-[340.75px]" },
-  { name: "frameDialog", className: "w3-frame-dialog h-[252.74px] w-[513.55px]" },
-  { name: "frameKey", className: "w3-key relative h-[31.52px] w-[37.58px]" },
-  { name: "frameCheckRow", className: "w3-sel-check h-[42.3px] w-[759.83px]", selected: true },
-  { name: "frameSelectMap", className: "w3-sel-map h-[35.84px] w-[348.3px]", selected: true },
+  { name: "frameMap", className: `${PANEL} h-[58px] w-[283px]` },
+  { name: "frameInput", className: "w3-frame-input h-[50px] w-[300px]" },
+  { name: "frameInputArea", className: "w3-frame-input-area h-[49px] w-[341px]" },
+  { name: "frameDialog", className: "w3-frame-dialog h-[253px] w-[514px]" },
+  { name: "frameKey", className: "w3-key relative h-[32px] w-[38px]" },
+  { name: "frameCheckRow", className: "w3-sel-check h-[42px] w-[760px]", selected: true },
+  { name: "frameSelectMap", className: "w3-sel-map h-[36px] w-[348px]", selected: true },
   { name: "frameHeader", className: "w3-frame-header h-[57.9px] w-[565.75px]" },
   { name: "frameHeaderDown", className: "w3-frame-header-down h-[57.9px] w-[565.75px]" },
   { name: "frameHeaderFocus", className: "w3-sel-header h-[65.5px] w-[573px]", selected: true },
@@ -498,25 +502,44 @@ interface Picture {
 }
 type Paint = (pixelRatio: number, tokens: MapTokens) => Picture | undefined;
 
-/** A sprite with its glow room cut off: the symbol's view box. */
-const viewBoxOf = (sprite: Sprite, pixelRatio: number): Picture => {
-  const room = glowRoom(pixelRatio);
-  return {
-    source: sprite.canvas,
-    x: room,
-    y: room,
-    width: sprite.canvas.width - 2 * room,
-    height: sprite.canvas.height - 2 * room,
-  };
-};
+/**
+ * Where JPEXS 26.6.0, the reference renderer of docs/ui.md section 11, puts a frame of the pin
+ * sprite when it exports one: a canvas of the sprite's bounds, 791 × 878 twips, with the origin
+ * 381 and 401 twips from its top left, at a zoom of the scale times the pixel ratio. The six
+ * bitmap and text frames are exported 2 stage px × the pixel ratio wider on each side, for their
+ * drop shadow; every pin box has that margin, so one placement fits all.
+ */
+const JPEXS_PIN_FRAME = { origin: [381, 401], size: [791, 878], margin: 2 } as const;
 
-const wholeSprite = (sprite: Sprite): Picture => ({
-  source: sprite.canvas,
-  x: 0,
-  y: 0,
-  width: sprite.canvas.width,
-  height: sprite.canvas.height,
-});
+/**
+ * A pin drawn with its origin where JPEXS has it, between pixels, so that the fidelity check
+ * compares JPEXS's render unresampled (section 11.6); the map draws the same symbol on a whole
+ * pixel (`symbolSprite`).
+ */
+function pinPicture(
+  symbol: PinSymbol,
+  art: PinArt,
+  tokens: MapTokens,
+  ratio: number,
+  scale: number,
+  selected: boolean,
+): Picture {
+  const perTwip = (scale * ratio) / TWIPS_PER_PIXEL;
+  const margin = JPEXS_PIN_FRAME.margin * ratio;
+  const [x, y] = JPEXS_PIN_FRAME.origin;
+  const [width, height] = JPEXS_PIN_FRAME.size;
+  const source = symbolAt(
+    symbol,
+    art,
+    tokens,
+    ratio,
+    scale,
+    selected,
+    [x * perTwip + margin, y * perTwip + margin],
+    [Math.ceil(width * perTwip) + 2 * margin, Math.ceil(height * perTwip) + 2 * margin],
+  );
+  return { source, x: 0, y: 0, width: source.width, height: source.height };
+}
 
 /** The image of a style of `PinStyles`, at the size it is drawn. */
 const styleImage = (style: Style): Picture | undefined => {
@@ -532,12 +555,25 @@ function showPicture(canvas: HTMLCanvasElement, paint: Paint, tokens: MapTokens)
   const picture = paint(ratio, tokens);
   const context = canvas.getContext("2d");
   if (picture === undefined || context === null) return;
-  canvas.width = picture.width;
-  canvas.height = picture.height;
-  canvas.style.width = `${picture.width / ratio}px`;
-  canvas.style.height = `${picture.height / ratio}px`;
-  const { source, x, y, width, height } = picture;
-  context.drawImage(source, x, y, width, height, 0, 0, width, height);
+  // Padded to whole CSS px, so Chromium shows the picture one canvas pixel to one device pixel.
+  const width = cssPixels(picture.width, ratio);
+  const height = cssPixels(picture.height, ratio);
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
+  const { source, x, y } = picture;
+  context.drawImage(
+    source,
+    x,
+    y,
+    picture.width,
+    picture.height,
+    0,
+    0,
+    picture.width,
+    picture.height,
+  );
 }
 
 /** A canvas drawn once the page's fonts are ready, so a count or label is set in the atlas family. */
@@ -553,30 +589,24 @@ function PictureCanvas(props: { readonly paint: Paint }): ReactNode {
   );
 }
 
-/** Each pin symbol at the map and legend scales and selected (Task 16 compares them). */
+/** Each pin symbol at the map and legend scales and selected, placed as JPEXS places it (Task 16 compares them). */
 function SymbolBoxes(props: { readonly art: PinArt; readonly symbol: PinSymbol }): ReactNode {
   const { art, symbol } = props;
   return (
     <>
       <Box name={`pins/${symbol.id}/map`}>
         <PictureCanvas
-          paint={(ratio, tokens) =>
-            viewBoxOf(symbolSprite(symbol, art, tokens, ratio, MAP_SCALE, false), ratio)
-          }
+          paint={(ratio, tokens) => pinPicture(symbol, art, tokens, ratio, MAP_SCALE, false)}
         />
       </Box>
       <Box name={`pins/${symbol.id}/legend`}>
         <PictureCanvas
-          paint={(ratio, tokens) =>
-            viewBoxOf(symbolSprite(symbol, art, tokens, ratio, LEGEND_SCALE, false), ratio)
-          }
+          paint={(ratio, tokens) => pinPicture(symbol, art, tokens, ratio, LEGEND_SCALE, false)}
         />
       </Box>
       <Box name={`pins/${symbol.id}/selected`}>
         <PictureCanvas
-          paint={(ratio, tokens) =>
-            wholeSprite(symbolSprite(symbol, art, tokens, ratio, MAP_SCALE, true))
-          }
+          paint={(ratio, tokens) => pinPicture(symbol, art, tokens, ratio, MAP_SCALE, true)}
         />
       </Box>
     </>

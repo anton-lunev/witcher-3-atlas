@@ -10,7 +10,7 @@ import {
   GameUiContext,
   frameProperty,
   installGameUi,
-  layersSvg,
+  frameSvg,
   loadGameUi,
   symbolImages,
 } from "../../src/ui/gameUi.tsx";
@@ -56,6 +56,11 @@ const FILE = Schema.decodeSync(UiElementsFile)({
         },
       ],
     },
+    {
+      name: "legendArrowLeft",
+      viewBox: [0, 0, 495, 519],
+      layers: [{ _tag: "Fill", d: SQUARE, paint: { colour: "#ffffff", role: "glyph" } }],
+    },
   ],
   bitmaps: [{ name: "vignette", href: VIGNETTE, width: 512, height: 256 }],
 });
@@ -67,11 +72,12 @@ afterEach(() => {
   for (const name of [...root.style]) root.style.removeProperty(name);
 });
 
-test("layersSvg draws the layers in stage pixels with the game's colours", async () => {
+test("frameSvg draws the layers in stage pixels with the game's colours", async () => {
   const ui = await loadGameUi(FILE, "/", pixel);
-  const svg = svgOf(layersSvg(FILE.symbols[0]!.layers, [-100, -100, 200, 200], ui.images, 0.5));
-  expect(svg.documentElement.getAttribute("viewBox")).toBe("-5 -5 10 10");
-  const paths = [...svg.querySelectorAll("path")];
+  const frame = { ...FILE.frames[0]!, slice: 2, layers: FILE.symbols[0]!.layers };
+  const svg = svgOf(frameSvg(frame, ui.images, 0.5));
+  expect(svg.documentElement.getAttribute("viewBox")).toBe("0 0 10 10");
+  const paths = [...svg.querySelectorAll("#frame path")];
   expect(
     paths.map((path) => [
       path.getAttribute("d"),
@@ -85,15 +91,35 @@ test("layersSvg draws the layers in stage pixels with the game's colours", async
   ]);
 });
 
-test("a symbol's image stretches to a box of another shape; a frame's keeps its shape", async () => {
-  const ui = await loadGameUi(FILE, "/", pixel);
-  const aspect = (src: string): string | null =>
-    svgOf(decodeURIComponent(src.slice(src.indexOf(",") + 1))).documentElement.getAttribute(
-      "preserveAspectRatio",
-    );
-  expect(aspect(symbolImages(ui, 1).get("pinGlow")!.src)).toBe("none");
-  const frame = layersSvg(FILE.frames[0]!.layers, FILE.frames[0]!.viewBox, ui.images, 1);
-  expect(svgOf(frame).documentElement.getAttribute("preserveAspectRatio")).toBeNull();
+test("a frame's image is nine-sliced to whole px with its slice", async () => {
+  // 300.05 × 49.45 px: Chromium resamples a border image of a fractional size, moving its lines.
+  const frame = { ...FILE.frames[0]!, viewBox: [0, 0, 6001, 989] as const };
+  installGameUi({ ...(await loadGameUi(FILE, "/", pixel)), frames: [frame] }, root, 1, "/");
+  const value = getComputedStyle(root).getPropertyValue("--w3-frame-select-map");
+  const svg = svgOf(decodeURIComponent(value.slice(value.indexOf(",") + 1, -2))).documentElement;
+  expect(["viewBox", "width", "height"].map((name) => svg.getAttribute(name))).toEqual([
+    "0 0 300 49",
+    "300",
+    "49",
+  ]);
+  const cells = [...svg.querySelectorAll(":scope > svg")].map((cell) =>
+    ["x", "y", "width", "height"].map((name) => Number(cell.getAttribute(name))),
+  );
+  expect(cells).toEqual([
+    [0, 0, 9, 9],
+    [0, 9, 9, 31],
+    [0, 40, 9, 9],
+    [9, 0, 282, 9],
+    [9, 9, 282, 31],
+    [9, 40, 282, 9],
+    [291, 0, 9, 9],
+    [291, 9, 9, 31],
+    [291, 40, 9, 9],
+  ]);
+  // The bottom right cell shows the drawing's own bottom right corner, unscaled.
+  expect(svg.querySelectorAll("use")[8]?.getAttribute("transform")).toBe(
+    "matrix(1 0 0 1 -291.05 -40.45)",
+  );
 });
 
 test("loadGameUi reads each PNG of a frame or symbol as a data URL, and no bitmap", async () => {
@@ -105,9 +131,12 @@ test("loadGameUi reads each PNG of a frame or symbol as a data URL, and no bitma
   expect(requested).toEqual([`/base/${IMAGE}`]);
   expect([...ui.images.keys()]).toEqual([IMAGE]);
   expect(ui.images.get(IMAGE)?.startsWith("data:image/png;base64,")).toBe(true);
-  const image = svgOf(
-    layersSvg(FILE.symbols[1]!.layers, [0, -260, 580, 520], ui.images, 1),
-  ).querySelector("image");
+  const frame = {
+    ...FILE.frames[0]!,
+    viewBox: [0, -260, 580, 520] as const,
+    layers: FILE.symbols[1]!.layers,
+  };
+  const image = svgOf(frameSvg(frame, ui.images, 1)).querySelector("image");
   expect(image?.getAttribute("href")).toBe(ui.images.get(IMAGE));
 });
 
@@ -155,11 +184,76 @@ test("GameSymbol draws a present symbol at its size and nothing for an absent on
     image?.getAttribute("aria-hidden"),
     image?.width,
     image?.height,
-    image?.src.startsWith("data:image/svg+xml,"),
+    image?.src.startsWith("data:image/png;base64,"),
     image?.className,
   ]).toEqual(["", "true", 10, 10, true, "block max-w-none"]);
   const scaled = page.getByTestId("scaled").element().querySelector("img");
   expect([scaled?.width, scaled?.height]).toEqual([20, 20]);
+});
+
+test("a symbol of a fractional size is drawn on whole CSS px, at the device pixel ratio", async () => {
+  // 24.75 × 25.95 px: Chromium would paint an image of that size at 25 × 26 px, stretching it.
+  const ui = await loadGameUi(FILE, "/", pixel);
+  const sizes = await Promise.all(
+    [1, 2].map(async (ratio) => {
+      const image = symbolImages(ui, ratio).get("legendArrowLeft")!;
+      const picture = new Image();
+      picture.src = image.src;
+      await picture.decode();
+      return [image.width, image.height, picture.naturalWidth, picture.naturalHeight];
+    }),
+  );
+  expect(sizes).toEqual([
+    [25, 26, 25, 26],
+    [25, 26, 50, 52],
+  ]);
+});
+
+test("a symbol with a bitmap is sampled bilinearly without mipmaps, as the game samples its one-mip textures", async () => {
+  // A 4 × 4 texture, white in its middle 2 × 2, drawn into one device pixel: a bilinear sample at
+  // its centre is white; a mipmapped one, as Chromium draws an SVG image, averages it to a grey.
+  const texture = document.createElement("canvas");
+  texture.width = 4;
+  texture.height = 4;
+  const paint = texture.getContext("2d");
+  paint!.fillStyle = "#000000";
+  paint!.fillRect(0, 0, 4, 4);
+  paint!.fillStyle = "#ffffff";
+  paint!.fillRect(1, 1, 2, 2);
+  const blob = await new Promise<Blob | null>((resolve) => texture.toBlob(resolve));
+  const file = Schema.decodeSync(UiElementsFile)({
+    sources: [],
+    frames: [],
+    symbols: [
+      {
+        name: "trackerPinObjective",
+        viewBox: [0, 0, 20, 20],
+        layers: [
+          {
+            _tag: "Image",
+            href: IMAGE,
+            width: 4,
+            height: 4,
+            matrix: [5, 0, 0, 5, 0, 0],
+            clip: "M0 0L20 0L20 20L0 20L0 0Z",
+            smooth: true,
+          },
+        ],
+      },
+    ],
+    bitmaps: [],
+  });
+  const ui = await loadGameUi(file, "/", async () => blob!);
+  const picture = new Image();
+  picture.src = symbolImages(ui, 1).get("trackerPinObjective")!.src;
+  await picture.decode();
+  const probe = document.createElement("canvas").getContext("2d");
+  probe!.drawImage(picture, 0, 0);
+  expect([
+    picture.naturalWidth,
+    picture.naturalHeight,
+    ...probe!.getImageData(0, 0, 1, 1).data,
+  ]).toEqual([1, 1, 255, 255, 255, 255]);
 });
 
 test("GameSymbol draws nothing while the elements load", async () => {
