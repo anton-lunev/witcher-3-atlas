@@ -1,5 +1,6 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
+import type { AsyncResult } from "effect/reactivity";
 import type OlMap from "ol/Map";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,7 +18,7 @@ import {
   useDataAtom,
 } from "../data/atlas-data.ts";
 import { featureLabel, regionName, textOf } from "../data/names.ts";
-import type { FeatureId } from "../data/schema.ts";
+import type { FeatureId, FeaturesFile, StringsFile } from "../data/schema.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
 import { countFeatures } from "../map/filters.ts";
@@ -52,6 +53,21 @@ const STAGE =
 const PART = "pointer-events-auto z-10 px-[10px] lg:absolute lg:px-0";
 // A state with no map: its text centred where the map would be (section 6.15).
 const STATE = `${MAP_SCREEN} flex h-[62dvh] items-center justify-center p-[10px] lg:h-auto`;
+
+/** Only pins with a name of their own get a label (docs/ui.md section 7.2). */
+function labelsOf(
+  stringsResult: AsyncResult.AsyncResult<StringsFile, unknown>,
+  featuresResult: AsyncResult.AsyncResult<FeaturesFile, unknown>,
+): ReadonlyMap<FeatureId, string> {
+  if (stringsResult._tag !== "Success" || featuresResult._tag !== "Success") return new Map();
+  const strings = stringsResult.value;
+  return new Map(
+    featuresResult.value.features.flatMap((feature) => {
+      const text = textOf(strings, feature.nameStringId);
+      return text === undefined ? [] : [[feature.id, text] as const];
+    }),
+  );
+}
 
 export function Region(): ReactNode {
   const { t } = useTranslation();
@@ -108,16 +124,8 @@ export function Region(): ReactNode {
   const restored = camera === undefined && search.layer === undefined ? lastView : undefined;
   const layer = effectiveLayer(region.manifest, search.layer ?? restored?.layer);
   // The compiler caches the shared names by their atom results, so camera and selection updates
-  // reuse the same search entries. Only the pins with a name of their own get a label (section 7.2).
-  const labels = (() => {
-    const names = successOf(stringsResult);
-    return new Map<FeatureId, string>(
-      (successOf(featuresResult)?.features ?? []).flatMap((feature) => {
-        const text = textOf(names, feature.nameStringId);
-        return text === undefined ? [] : [[feature.id, text] as const];
-      }),
-    );
-  })();
+  // reuse the same search entries.
+  const labels = labelsOf(stringsResult, featuresResult);
   const searchEntries = Array.from(labels, ([id, text]): SearchEntry => ({
     id,
     text,

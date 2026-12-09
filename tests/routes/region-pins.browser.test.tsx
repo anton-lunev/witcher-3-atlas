@@ -3,9 +3,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { SearchBox } from "../../src/ui/SearchBox.tsx";
 import { layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts";
 import { featureJson as pin } from "../builders.ts";
 import { HIDDEN, openApp, restoreUrl, row, saveUrl, SHOWN, showing } from "../open-app.ts";
+
+vi.mock(import("../../src/ui/SearchBox.tsx"), { spy: true });
 
 // At 2 m per pixel a cluster spans 80 m. No two of these pins are within 80 m of each other on both axes, so none cluster.
 const FEATURES = [
@@ -244,6 +247,27 @@ test("a pin without a name of its own is not in the search", async () => {
   await expect.element(showing(5, 6)).toBeVisible();
   await searchField().fill("signpost");
   await expect.element(page.getByText(en.search.noResults)).toBeVisible();
+});
+
+test("the search entries keep their identity when the camera moves", async () => {
+  const { router } = await openApp("/fixture-land?x=-100&y=-100&res=2");
+  await searchField().fill("crossing");
+  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
+  const searchBox = vi.mocked(SearchBox);
+  const before = searchBox.mock.lastCall;
+  expect(before?.[0].entries).toEqual([
+    { id: CROSSING, text: "Fixture Crossing", kind: "feature" },
+  ]);
+
+  await router.navigate({
+    to: "/$region",
+    params: { region: "fixture-land" },
+    search: (prev) => ({ ...prev, x: 100, y: 50 }),
+    replace: true,
+  });
+  await expect.poll(storedView).toEqual({ x: 100, y: 50, res: 2, layer: "regional" });
+  expect(searchBox.mock.lastCall).not.toBe(before);
+  expect(searchBox.mock.lastCall?.[0].entries).toBe(before?.[0].entries);
 });
 
 test("search sits at its stage position from 64 rem and follows the region name on a phone", async () => {

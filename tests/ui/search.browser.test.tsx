@@ -129,6 +129,11 @@ test("Escape reaches the page after the field has been cleared", async () => {
     expect(onPageKeyDown).not.toHaveBeenCalled();
     await userEvent.keyboard("{Escape}");
     expect(onPageKeyDown).toHaveBeenCalledOnce();
+    await field().fill("fixture");
+    await field().fill("");
+    onPageKeyDown.mockClear();
+    await userEvent.keyboard("{Escape}");
+    expect(onPageKeyDown).toHaveBeenCalledOnce();
   } finally {
     document.removeEventListener("keydown", onPageKeyDown);
   }
