@@ -158,7 +158,7 @@ const iconOf = (sprite: Sprite, pixelRatio: number, right = 0, down = 0): Icon =
 
 /**
  * The styles of the pin layer, each made once for its arguments and kept until `setArt` or
- * `setTokens` clears them; a type's symbol is drawn once for its pin and all its clusters. A pin whose type has no symbol, or any pin while `art` is undefined,
+ * `setTokens` clears them. A pin whose type has no symbol, or any pin while `art` is undefined,
  * is the badge with the count 1. Counts are formatted for `language()`, the current language,
  * which is part of every cache key.
  */
