@@ -44,15 +44,18 @@ export const createAppRouter = () => {
   return createRouter({
     routeTree,
     defaultPendingComponent: Pending,
-    // Called once each time the router has rendered a location. A step that stays on the same page
+    // Called each time the router has rendered a location. A step that stays on the same page
     // (a region's camera, selection, floor or quest, also by Back and Forward) leaves the window
     // where it is scrolled, as the dialog's Close does: on a phone the card stays in view. A step
-    // to another page puts back the scroll that page's history entry had, or starts at the top.
+    // to another page puts back that page's last scroll, or starts at the top. The router may call
+    // it twice for one location; the second call skips, which only skips a second reset.
     scrollRestoration: ({ location }) => {
       const samePage = location.pathname === shownPath;
       shownPath = location.pathname;
       return !samePage;
     },
+    // One stored scroll per page, not per history entry: every camera write is a new entry.
+    getScrollRestorationKey: (location) => location.pathname,
   });
 };
 

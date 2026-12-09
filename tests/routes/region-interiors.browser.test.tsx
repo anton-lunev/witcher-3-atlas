@@ -111,6 +111,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   restoreUrl();
   history.scrollRestoration = "auto";
+  document.body.style.paddingBottom = "";
   await page.viewport(414, 896);
 });
 const param = (name: string): string | null => new URLSearchParams(location.search).get(name);
@@ -278,6 +279,29 @@ test("on a phone Back and Forward within the region keep the page where it is sc
   expect(scrollY).toBe(scrolled);
   history.forward();
   await expect.element(dialog("Entrance")).toBeVisible();
+  await quiet();
+  expect(scrollY).toBe(scrolled);
+});
+
+test("on a phone a step to another page starts at the top, and Back puts the region's scroll back", async () => {
+  await page.viewport(390, 844);
+  await openApp(`/fixture-land?x=-80&y=-100&res=0.5&sel=${DOOR}`);
+  await expect.element(card()).toBeVisible();
+  await expect.poll(() => scrollY).toBeGreaterThan(0);
+  await quiet();
+  const scrolled = scrollY;
+
+  // The home page fits a phone's screen, so room below it lets the window stay scrolled if the
+  // router left it. A DOM click: the locator's would first scroll the link, at the top, into view.
+  document.body.style.paddingBottom = "1000px";
+  const home = page.getByRole("link", { name: en.nav.map }).element();
+  if (home instanceof HTMLElement) home.click();
+  await expect.poll(() => location.pathname).toBe("/");
+  await quiet();
+  expect(scrollY).toBe(0);
+
+  history.back();
+  await expect.element(card()).toBeVisible();
   await quiet();
   expect(scrollY).toBe(scrolled);
 });
