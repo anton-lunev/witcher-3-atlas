@@ -11,13 +11,15 @@ import {
   featuresAtom,
   regionAtom,
   stringsAtom,
+  type ManifestError,
 } from "../../src/data/atlas-data.ts";
 import { LocaleTag, RegionId, StringId } from "../../src/data/schema.ts";
 
 const region = (id: string): RegionId => Schema.decodeSync(RegionId)(id);
 const locale = (tag: string): LocaleTag => Schema.decodeSync(LocaleTag)(tag);
 const FIXTURE_NAME = Schema.decodeSync(StringId)("9000000");
-const MANIFEST_URL = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
+const MANIFEST_PATH = "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
+const MANIFEST_URL = `/${MANIFEST_PATH}`;
 
 const ENTRY = {
   schemaVersion: 1,
@@ -25,7 +27,7 @@ const ENTRY = {
   regions: [
     {
       id: "fixture-land",
-      manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
+      manifest: MANIFEST_PATH,
       nameStringIds: ["9000000"],
     },
   ],
@@ -63,8 +65,12 @@ const ALL = {
 };
 const urls = (spy: ReturnType<typeof serve>): Array<string> =>
   spy.mock.calls.map((call) => urlOf(call[0])).sort();
-const withService = <A, E>(program: Effect.Effect<A, E, AtlasData>) =>
-  Effect.runPromise(program.pipe(Effect.provide(AtlasData.layer)));
+const withData = <A, E>(read: (data: AtlasData["Service"]) => Effect.Effect<A, E>) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      return yield* read(yield* AtlasData);
+    }).pipe(Effect.provide(AtlasData.layer)),
+  );
 const show = (node: ReactNode) =>
   render(<RegistryContext.Provider value={AtomRegistry.make()}>{node}</RegistryContext.Provider>);
 
@@ -165,58 +171,58 @@ test("a network failure has status 0", async () => {
   await expect.element(page.getByText("offline: ManifestRequestError /atlas.json 0")).toBeVisible();
 });
 
-test("a manifest that failed is requested again on the next read", async () => {
-  const spy = serve(ALL, { [MANIFEST_URL]: 500 });
-  const [first, second] = await withService(
-    Effect.gen(function* () {
-      const data = yield* AtlasData;
-      const failed = yield* Effect.flip(data.region(region("fixture-land")));
-      serve(ALL);
-      const loaded = yield* data.region(region("fixture-land"));
-      return [failed, loaded] as const;
-    }),
-  );
-  expect(first).toMatchObject({ _tag: "ManifestRequestError", url: MANIFEST_URL, status: 500 });
-  expect(second.manifest.gameWorld).toBe("fixture_land");
-  expect(urls(spy)).toEqual(["/atlas.json", MANIFEST_URL, MANIFEST_URL, MANIFEST_URL]);
-});
+interface FailedThenServed {
+  readonly file: string;
+  readonly url: string;
+  readonly read: (data: AtlasData["Service"]) => Effect.Effect<unknown, ManifestError>;
+  readonly value: unknown;
+  readonly requests: ReadonlyArray<string>;
+}
 
-test("an atlas.json that failed is requested again on the next read", async () => {
-  const spy = serve(ALL, { "/atlas.json": 500 });
-  const [first, second] = await withService(
-    Effect.gen(function* () {
-      const data = yield* AtlasData;
-      const failed = yield* Effect.flip(data.entry);
-      serve(ALL);
-      const loaded = yield* data.entry;
-      return [failed, loaded] as const;
-    }),
-  );
-  expect(first).toMatchObject({ _tag: "ManifestRequestError", url: "/atlas.json", status: 500 });
-  expect(second.gameBuild).toBe("0.0.0.1");
-  expect(urls(spy)).toEqual(["/atlas.json", "/atlas.json", "/atlas.json"]);
-});
+test.each<FailedThenServed>([
+  {
+    file: "a manifest",
+    url: MANIFEST_URL,
+    read: (data) =>
+      Effect.map(data.region(region("fixture-land")), (loaded) => loaded.manifest.gameWorld),
+    value: "fixture_land",
+    requests: ["/atlas.json", MANIFEST_URL, MANIFEST_URL, MANIFEST_URL],
+  },
+  {
+    file: "an atlas.json",
+    url: "/atlas.json",
+    read: (data) => Effect.map(data.entry, (entry) => entry.gameBuild),
+    value: "0.0.0.1",
+    requests: ["/atlas.json", "/atlas.json", "/atlas.json"],
+  },
+])(
+  "$file that failed is requested again on the next read",
+  async ({ url, read, value, requests }) => {
+    const spy = serve(ALL, { [url]: 500 });
+    const [failed, loaded] = await withData((data) =>
+      Effect.gen(function* () {
+        const first = yield* Effect.flip(read(data));
+        serve(ALL);
+        return [first, yield* read(data)] as const;
+      }),
+    );
+    expect(failed).toMatchObject({ _tag: "ManifestRequestError", url, status: 500 });
+    expect(loaded).toBe(value);
+    expect(urls(spy)).toEqual(requests);
+  },
+);
 
 test("a locale the entry does not list fails without a request of its own", async () => {
   const spy = serve(ALL);
-  const error = await withService(
-    Effect.gen(function* () {
-      const data = yield* AtlasData;
-      return yield* Effect.flip(data.strings(locale("xx")));
-    }),
-  );
+  const error = await withData((data) => Effect.flip(data.strings(locale("xx"))));
   expect(error).toMatchObject({ _tag: "ManifestRequestError", url: "/atlas.json#xx", status: 404 });
   expect(urls(spy)).toEqual(["/atlas.json"]);
 });
 
 test("a manifest read twice in sequence is requested once", async () => {
   const spy = serve(ALL);
-  await withService(
-    Effect.gen(function* () {
-      const data = yield* AtlasData;
-      yield* data.region(region("fixture-land"));
-      yield* data.region(region("fixture-land"));
-    }),
+  await withData((data) =>
+    Effect.andThen(data.region(region("fixture-land")), data.region(region("fixture-land"))),
   );
   expect(urls(spy)).toEqual(["/atlas.json", MANIFEST_URL]);
 });

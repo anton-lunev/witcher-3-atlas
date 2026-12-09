@@ -58,9 +58,8 @@ const fetchJson = <S extends Schema.ConstraintDecoder<unknown>>(
   }).pipe(
     Effect.retry({ times: MANIFEST_RETRIES, schedule: Schedule.spaced(MANIFEST_RETRY_DELAY) }),
     Effect.flatMap((text) =>
-      Effect.try({ try: (): unknown => JSON.parse(text), catch: String }).pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(schema)),
-        Effect.mapError((cause) => new ManifestDecodeError({ url, issue: String(cause) })),
+      Schema.decodeEffect(Schema.fromJsonString(schema))(text).pipe(
+        Effect.mapError((issue) => new ManifestDecodeError({ url, issue: String(issue) })),
       ),
     ),
   );
