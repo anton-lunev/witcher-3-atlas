@@ -1,4 +1,5 @@
 import "./index.css";
+import "./agent.ts";
 import { AtomRegistry } from "effect/reactivity";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
