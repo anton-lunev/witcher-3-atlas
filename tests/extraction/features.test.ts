@@ -87,6 +87,8 @@ test("the stage uses a custom name that the English table has", async () => {
       ["fixture_cave_mouth", undefined],
       ["fixture_far_door", undefined],
       ["fixture_house_door", undefined],
+      ["fixture_quest_vault_entrance", undefined],
+      ["fixture_quest_board", undefined],
       ["fixture_crossing", undefined],
       ["Whetstone", undefined],
       ["Whetstone", undefined],
@@ -95,8 +97,8 @@ test("the stage uses a custom name that the English table has", async () => {
     const report = context.coverage.build("0.0.0.1");
     expect(report.unresolved).toEqual([]);
     expect(report.sources).toEqual([
-      { family: "pins", found: 8, emitted: 8, skipped: [] },
-      { family: "pins", region: "fixture-land", found: 8, emitted: 8, skipped: [] },
+      { family: "pins", found: 10, emitted: 10, skipped: [] },
+      { family: "pins", region: "fixture-land", found: 10, emitted: 10, skipped: [] },
     ]);
   });
 });

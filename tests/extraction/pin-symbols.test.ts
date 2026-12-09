@@ -87,14 +87,20 @@ test("the run writes each Image's PNG under the name the symbols file gives it",
   ]);
 });
 
-test("the coverage report counts the frames, and every pin type has a symbol", () => {
+test("the coverage report counts the frames and names the pin type without a symbol", () => {
   expect(sourceRow(coverage, "pin-symbols", undefined)).toEqual({
     family: "pin-symbols",
     found: 5,
     emitted: 5,
     skipped: [],
   });
-  expect(coverage.unresolved.filter((row) => row.kind.startsWith("pin-symbol"))).toEqual([]);
+  expect(coverage.unresolved.filter((row) => row.kind.startsWith("pin-symbol"))).toEqual([
+    {
+      kind: "pin-symbol",
+      reference: "NoticeBoard",
+      reason: "no frame with this label; drawn as a badge",
+    },
+  ]);
 });
 
 test("a game without the movie gets a coverage row and no file", async () => {

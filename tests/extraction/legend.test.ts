@@ -78,6 +78,7 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
     pinTypes: [
       { pinType: "ArmorRepairTable" },
       { pinType: "Entrance", nameStringId: "9000200" },
+      { pinType: "NoticeBoard" },
       { pinType: "RoadSign", nameStringId: "9000201" },
       { pinType: "Whetstone" },
     ],
@@ -94,5 +95,19 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
     "9000210": "General",
     "9000211": "Exploration",
     "9000212": "Buffs",
+    "9000400": "The Fixture Errand",
+    "9000401": "Read the notice at the crossing.",
+    "9000402": "Search the old orchard.",
+    "9000403": "Side with the miller.",
+    "9000404": "Side with the baker.",
+    "9000405": "Find the strongbox in the vault.",
+    "9000406": "Wait until dusk.",
+    "9000407": "Talk to the courier.",
+    "9000408": "Follow the wandering trader.",
+    "9000409": "Open the sealed door.",
+    "9000410": "Report to the outpost.",
+    "9000411": "Check the ferry landing.",
+    "9000413": "The Fixture Contract",
+    "9000414": "Track the beast.",
   });
 });

@@ -15,7 +15,7 @@ const BASE_PINS = "game/hub_pins/fixture_land.w2em";
 const EXPANSION_PINS = "dlc/ep1/data/game/hub_pins/fixture_land.w2em";
 
 /** One `SEntityMapPinInfo` record: the four properties every pin stores, then `other`. */
-const pinRecord = (
+export const pinRecord = (
   name: string,
   type: string,
   tags: ReadonlyArray<string>,

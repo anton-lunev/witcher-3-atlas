@@ -136,6 +136,9 @@ test("EXPECTED holds the counts of the data sources document", () => {
       "regional-tiles": 838,
       "outdoor-tiles": 1610,
       "interior-textures": 1025,
+      quests: 416,
+      "quest-objectives": 3380,
+      "quest-pins": 4715,
     },
   });
 });

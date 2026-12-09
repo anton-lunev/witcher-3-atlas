@@ -28,6 +28,7 @@ test("the fixture game root opens like an installed game", () => {
       .map((resource) => [resource.bundle, resource.entry.path, resource.entry.compression]),
   ).toEqual([
     ["ep1.bundle", "dlc/ep1/data/game/hub_pins/fixture_land.w2em", 1],
+    ["startup.bundle", "dlc/fixturequests/data/game/hub_pins/fixture_land.w2em", 1],
     ["startup.bundle", "game/hub_pins/fixture_land.w2em", 1],
   ]);
   expect(discoverRegions(game)).toEqual([
@@ -39,9 +40,10 @@ test("the fixture game root opens like an installed game", () => {
       nameKeys: ["map_location_fixture_land"],
       pinFiles: [
         { depotPath: "dlc/ep1/data/game/hub_pins/fixture_land.w2em", expansion: "hearts-of-stone" },
+        { depotPath: "dlc/fixturequests/data/game/hub_pins/fixture_land.w2em", expansion: "base" },
         { depotPath: "game/hub_pins/fixture_land.w2em", expansion: "base" },
       ],
-      questPinFiles: [],
+      questPinFiles: ["game/hub_pins/fixture_land.w2qm"],
     },
   ]);
   const cache = openTextureCache(game.textureCache);
@@ -68,6 +70,22 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9000210, "General"],
     [9000211, "Exploration"],
     [9000212, "Buffs"],
+    [9000400, "The Fixture Errand"],
+    [9000401, "Read the notice at the crossing."],
+    [9000402, "Search the old orchard."],
+    [9000403, "Side with the miller."],
+    [9000404, "Side with the baker."],
+    [9000405, "Find the strongbox in the vault."],
+    [9000406, "Wait until dusk."],
+    [9000407, "Talk to the courier."],
+    [9000408, "Follow the wandering trader."],
+    [9000409, "Open the sealed door."],
+    [9000410, "Report to the outpost."],
+    [9000411, "Check the ferry landing."],
+    [9000413, "The Fixture Contract"],
+    [9000414, "Track the beast."],
+    [9000415, "The Wide World"],
+    [9000416, "Travel on."],
   ]);
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);

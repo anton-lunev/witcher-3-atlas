@@ -1,0 +1,448 @@
+import { dirname, join } from "node:path";
+import { Schema } from "effect";
+import { beforeAll, expect, test } from "vitest";
+import {
+  type AtlasEntry,
+  CoverageReport,
+  InteriorIndex,
+  QuestIndex,
+  type QuestLocation,
+  RegionManifest,
+  StringsFile,
+} from "../../src/data/schema.ts";
+import { runExtract } from "../../tools/extract/run.ts";
+import { emptyDir, fixtureGame, readJson } from "./helpers.ts";
+
+const Q1 = "A0000000-00000000-00000000-00000001";
+const Q2 = "A0000000-00000000-00000000-00000002";
+const objective = (quest: string, n: string): string =>
+  `${quest}/B0000000-00000000-00000000-0000000${n}`;
+const LAYER = "levels/fixture_land/quests/fixture_errand.w2l";
+const layer = (index: number) => ({
+  join: "layer-entity",
+  bundle: "startup.bundle",
+  depotPath: LAYER,
+  index,
+});
+
+interface Extracted {
+  readonly entry: AtlasEntry;
+  readonly quests: QuestIndex;
+  readonly interiors: InteriorIndex;
+  readonly coverage: CoverageReport;
+  readonly strings: StringsFile;
+  readonly questsFile: string;
+}
+const extract = async (): Promise<Extracted> => {
+  const out = emptyDir();
+  const entry = await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
+  const manifestPath = join(
+    out,
+    entry.regions.find((region) => region.id === "fixture-land")!.manifest,
+  );
+  const manifest = Schema.decodeUnknownSync(RegionManifest)(readJson(manifestPath));
+  const file = (name: string | undefined): unknown => readJson(join(dirname(manifestPath), name!));
+  return {
+    entry,
+    quests: Schema.decodeUnknownSync(QuestIndex)(file(manifest.files.quests)),
+    interiors: Schema.decodeUnknownSync(InteriorIndex)(file(manifest.files.interiors)),
+    coverage: Schema.decodeUnknownSync(CoverageReport)(readJson(join(out, entry.coverage))),
+    strings: Schema.decodeUnknownSync(StringsFile)(readJson(join(out, entry.locales[0]!.strings))),
+    questsFile: manifest.files.quests!,
+  };
+};
+
+let data: Extracted;
+beforeAll(async () => {
+  data = await extract();
+}, 120_000);
+
+const quest = (id: string) => data.quests.quests.find((candidate) => candidate.id === id)!;
+const locations = (questId: string, n: string): ReadonlyArray<QuestLocation> =>
+  quest(questId).objectives.find((candidate) => candidate.id === objective(questId, n))!.locations;
+
+test("a quest is listed with its type, expansion, title and journal; quests without a region or a title are not", () => {
+  expect(data.quests.region).toBe("fixture-land");
+  expect(
+    data.quests.quests.map(({ id, type, expansion, titleStringId, journal }) => ({
+      id,
+      type,
+      expansion,
+      titleStringId,
+      journal,
+    })),
+  ).toEqual([
+    {
+      id: Q1,
+      type: "secondary",
+      expansion: "base",
+      titleStringId: "9000400",
+      journal: {
+        bundle: "startup.bundle",
+        depotPath: "gameplay/journal/quests/fixture_errand.journal",
+      },
+    },
+    {
+      id: Q2,
+      type: "contract",
+      expansion: "hearts-of-stone",
+      titleStringId: "9000413",
+      journal: {
+        bundle: "ep1.bundle",
+        depotPath: "dlc/ep1/journal/quests/fixture_contract.journal",
+      },
+    },
+  ]);
+});
+
+test("objectives keep the journal's order, and stage and branch come from the phases and the stored flag", () => {
+  expect(
+    quest(Q1).objectives.map(({ id, order, stage, branch, textStringId, count }) => ({
+      id,
+      order,
+      stage,
+      branch,
+      textStringId,
+      count,
+    })),
+  ).toEqual([
+    {
+      id: objective(Q1, "1"),
+      order: 0,
+      stage: 0,
+      branch: undefined,
+      textStringId: "9000401",
+      count: undefined,
+    },
+    {
+      id: objective(Q1, "2"),
+      order: 1,
+      stage: 0,
+      branch: undefined,
+      textStringId: "9000402",
+      count: 3,
+    },
+    {
+      id: objective(Q1, "3"),
+      order: 2,
+      stage: 1,
+      branch: 1,
+      textStringId: "9000403",
+      count: undefined,
+    },
+    {
+      id: objective(Q1, "4"),
+      order: 3,
+      stage: 1,
+      branch: 2,
+      textStringId: "9000404",
+      count: undefined,
+    },
+    {
+      id: objective(Q1, "5"),
+      order: 4,
+      stage: 2,
+      branch: undefined,
+      textStringId: "9000405",
+      count: undefined,
+    },
+    {
+      id: objective(Q1, "6"),
+      order: 5,
+      stage: 2,
+      branch: undefined,
+      textStringId: "9000406",
+      count: undefined,
+    },
+    {
+      id: objective(Q1, "7"),
+      order: 6,
+      stage: 2,
+      branch: undefined,
+      textStringId: "9000407",
+      count: undefined,
+    },
+    {
+      id: objective(Q1, "8"),
+      order: 7,
+      stage: 2,
+      branch: undefined,
+      textStringId: "9000408",
+      count: undefined,
+    },
+    {
+      id: objective(Q1, "9"),
+      order: 8,
+      stage: 2,
+      branch: undefined,
+      textStringId: "9000409",
+      count: undefined,
+    },
+    {
+      id: objective(Q1, "A"),
+      order: 9,
+      stage: 2,
+      branch: undefined,
+      textStringId: "9000410",
+      count: undefined,
+    },
+    {
+      id: objective(Q1, "B"),
+      order: 10,
+      stage: 2,
+      branch: undefined,
+      textStringId: "9000411",
+      count: undefined,
+    },
+  ]);
+});
+
+test("two quests that share an objective GUID get two objective IDs", () => {
+  expect(quest(Q2).objectives.map((candidate) => candidate.id)).toEqual([objective(Q2, "1")]);
+  const ids = data.quests.quests.flatMap((candidate) =>
+    candidate.objectives.map((entry) => entry.id),
+  );
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(ids).toHaveLength(12);
+});
+
+test("a point pin takes the placed entity's position, its evidence and the feature standing there", () => {
+  expect(locations(Q1, "1")).toEqual([
+    {
+      _tag: "Point",
+      tag: "fq_board",
+      position: { x: 60, y: -60, z: 5 },
+      featureId: "fixture-land/NoticeBoard/fixture_quest_board",
+      evidence: layer(1),
+    },
+  ]);
+  expect(locations(Q1, "3")).toEqual([
+    { _tag: "Point", tag: "fq_miller", position: { x: 90, y: -120, z: 4 }, evidence: layer(3) },
+  ]);
+});
+
+test("a pin with a radius is a search area, and a placed entity wins over the cooked record", () => {
+  expect(locations(Q1, "2")).toEqual([
+    {
+      _tag: "SearchArea",
+      tag: "fq_orchard",
+      centre: { x: 120, y: -80, z: 6 },
+      radius: 25,
+      evidence: layer(2),
+    },
+  ]);
+});
+
+test("a pin inside an interior carries the floor, and one above it does not", () => {
+  const vault = data.interiors.interiors.find((interior) =>
+    interior.entrances.some(
+      (entrance) => entrance.featureId === "fixture-land/Entrance/fixture_quest_vault_entrance",
+    ),
+  )!;
+  const floorId = vault.floors[0]!.id;
+  expect(locations(Q1, "5")).toEqual([
+    {
+      _tag: "Point",
+      tag: "fq_strongbox",
+      position: { x: 170, y: -170, z: 5 },
+      floorId,
+      evidence: layer(5),
+    },
+  ]);
+  expect(locations(Q1, "4")).toEqual([
+    { _tag: "Point", tag: "fq_baker", position: { x: 160, y: -180, z: 20 }, evidence: layer(4) },
+  ]);
+});
+
+test("a pin that starts disabled is a conditional target around its location", () => {
+  const [door] = locations(Q1, "9");
+  expect(door?._tag).toBe("ConditionalTarget");
+  expect(door?._tag === "ConditionalTarget" && door.condition).toBe("disabled-at-start");
+  expect(
+    door?._tag === "ConditionalTarget" && door.target._tag === "Point" && door.target.position,
+  ).toEqual({ x: 180, y: -160, z: 5 });
+  expect(
+    door?._tag === "ConditionalTarget" && door.target._tag === "Point" && door.target.floorId,
+  ).toBeTypeOf("string");
+});
+
+test("a spawned character is a mobile target with the cached positions of files that name no other world", () => {
+  expect(locations(Q1, "7")).toEqual([
+    {
+      _tag: "MobileTarget",
+      entityTag: "fq_courier",
+      knownPositions: [
+        { x: 110, y: -100, z: 5 },
+        { x: 112, y: -102, z: 5 },
+        { x: 114, y: -104, z: 5 },
+      ],
+      evidence: [
+        {
+          join: "community",
+          bundle: "startup.bundle",
+          depotPath: "gameplay/community/fixture_courier.w2comm",
+          index: 0,
+        },
+        {
+          join: "community",
+          bundle: "startup.bundle",
+          depotPath: "gameplay/community/fixture_courier_road.w2comm",
+          index: 0,
+        },
+      ],
+    },
+  ]);
+  expect(locations(Q1, "8")).toEqual([
+    {
+      _tag: "MobileTarget",
+      entityTag: "fq_trader",
+      knownPositions: [],
+      evidence: [
+        {
+          join: "community",
+          bundle: "startup.bundle",
+          depotPath: "gameplay/community/fixture_trader.w2comm",
+          index: 0,
+        },
+      ],
+    },
+  ]);
+});
+
+test("one pin placed twice gives two points; the other pins of the objective keep their order", () => {
+  expect(locations(Q1, "B")).toEqual([
+    { _tag: "Point", tag: "fq_ferry", position: { x: 70, y: -180, z: 2 }, evidence: layer(8) },
+    { _tag: "Point", tag: "fq_ferry", position: { x: 75, y: -185, z: 2 }, evidence: layer(7) },
+    { _tag: "Unresolved", tag: "fq_nowhere", reason: "not-found" },
+    { _tag: "Unresolved", reason: "no-tag" },
+    {
+      _tag: "MobileTarget",
+      entityTag: "fq_roaster",
+      knownPositions: [],
+      evidence: [
+        {
+          join: "community",
+          bundle: "startup.bundle",
+          depotPath: "gameplay/community/fixture_roaster.w2comm",
+          index: 0,
+        },
+      ],
+    },
+  ]);
+});
+
+test("nothing is placed without a stored position", () => {
+  expect(locations(Q1, "6")).toEqual([{ _tag: "Unresolved", reason: "no-map-pin" }]);
+  expect(locations(Q1, "A")).toEqual([
+    { _tag: "Unresolved", tag: "fq_outpost", reason: "other-region" },
+  ]);
+  const text = JSON.stringify(data.quests);
+  expect(text).not.toContain('{"x":0,"y":0,"z":0}');
+  expect(text).not.toContain('{"x":1,"y":1,"z":1}');
+  expect(text).not.toContain('{"x":150,"y":-60,"z":5}');
+  expect(text).not.toContain('{"x":0.5,"y":0.5,"z":0.5}');
+});
+
+test("the cooked quest pin is the fallback, with the journal's radius", () => {
+  const [tracks] = locations(Q2, "1");
+  expect(
+    tracks?._tag === "SearchArea" && {
+      tag: tracks.tag,
+      centre: tracks.centre,
+      radius: tracks.radius,
+      join: tracks.evidence.join,
+    },
+  ).toEqual({
+    tag: "fq_tracks",
+    centre: { x: 130, y: -140, z: 3 },
+    radius: 12,
+    join: "cooked-quest-pin",
+  });
+});
+
+test("the coverage report counts what was found, listed and left out, and why", () => {
+  const pinsSkipped = [
+    { reason: "mobile-no-position", count: 1 },
+    { reason: "mobile-other-world", count: 1 },
+    { reason: "no-tag", count: 1 },
+    { reason: "not-found", count: 1 },
+    { reason: "objective-not-listed", count: 1 },
+    { reason: "other-region", count: 1 },
+  ];
+  const rows = data.coverage.sources.filter((source) =>
+    ["quests", "quest-objectives", "quest-pins"].includes(source.family),
+  );
+  expect(rows).toEqual([
+    {
+      family: "quest-objectives",
+      found: 16,
+      emitted: 12,
+      skipped: [
+        { reason: "no-text", count: 2 },
+        { reason: "no-world", count: 1 },
+        { reason: "quest-no-title", count: 1 },
+      ],
+    },
+    {
+      family: "quest-objectives",
+      region: "fixture-land",
+      found: 15,
+      emitted: 12,
+      skipped: [
+        { reason: "no-text", count: 2 },
+        { reason: "quest-no-title", count: 1 },
+      ],
+    },
+    { family: "quest-pins", found: 15, emitted: 9, skipped: pinsSkipped },
+    { family: "quest-pins", region: "fixture-land", found: 15, emitted: 9, skipped: pinsSkipped },
+    {
+      family: "quests",
+      found: 4,
+      emitted: 2,
+      skipped: [
+        { reason: "no-title", count: 1 },
+        { reason: "no-world", count: 1 },
+      ],
+    },
+    {
+      family: "quests",
+      region: "fixture-land",
+      found: 3,
+      emitted: 2,
+      skipped: [{ reason: "no-title", count: 1 }],
+    },
+  ]);
+  const unresolved = data.coverage.unresolved.filter(
+    (entry) => entry.kind === "quest" || entry.kind === "quest-pin",
+  );
+  expect(unresolved).toEqual([
+    {
+      kind: "quest",
+      reference: "gameplay/journal/quests/fixture_debug.journal",
+      reason: "no-title",
+    },
+    {
+      kind: "quest",
+      reference: "gameplay/journal/quests/fixture_wide_world.journal",
+      reason: "no-world",
+    },
+    { kind: "quest-pin", reference: `${objective(Q1, "A")}#fq_outpost`, reason: "other-region" },
+    { kind: "quest-pin", reference: `${objective(Q1, "B")}#`, reason: "no-tag" },
+    { kind: "quest-pin", reference: `${objective(Q1, "B")}#fq_nowhere`, reason: "not-found" },
+  ]);
+});
+
+test("listed text is shipped and text that is not listed is not", () => {
+  expect(data.strings.strings).toMatchObject({
+    "9000400": "The Fixture Errand",
+    "9000411": "Check the ferry landing.",
+    "9000414": "Track the beast.",
+  });
+  expect("9000415" in data.strings.strings).toBe(false);
+  expect("9000416" in data.strings.strings).toBe(false);
+});
+
+test("a second run writes the same quest file", { timeout: 120_000 }, async () => {
+  expect((await extract()).questsFile).toBe(data.questsFile);
+  expect(data.questsFile).toMatch(/^quests\.[0-9a-f]{16}\.json$/);
+});

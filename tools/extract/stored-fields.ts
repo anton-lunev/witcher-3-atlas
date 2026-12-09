@@ -21,6 +21,11 @@ export interface StoredFields {
   /** A stored number that is finite; NaN or an infinity is refused. */
   readonly finite: (field: string) => number | undefined;
   readonly strings: (field: string) => ReadonlyArray<string> | undefined;
+  readonly boolean: (field: string) => boolean | undefined;
+  /** The index of the chunk a handle points at; a null handle counts as not stored. */
+  readonly chunk: (field: string) => number | undefined;
+  /** The chunk indexes of an array of handles; one that is not stored is empty. */
+  readonly chunks: (field: string) => ReadonlyArray<number>;
   /** A `Vector` whose components are finite. */
   readonly vector: (field: string) => Vector3 | undefined;
   readonly struct: (field: string) => StoredFields | undefined;
@@ -50,6 +55,10 @@ const isFiniteNumber = (value: unknown): value is number => Number.isFinite(valu
 
 const isStrings = (value: unknown): value is ReadonlyArray<string> =>
   Array.isArray(value) && value.every(Predicate.isString);
+
+/** The index a decoded handle `{ chunk }` points at; `undefined` for any other value. */
+const chunkOf = (value: unknown): number | undefined =>
+  isRecord(value) && Predicate.isNumber(value["chunk"]) ? value["chunk"] : undefined;
 
 /** A stored `Vector` in lower case, with a component that is not stored as 0. */
 export function vectorOf(value: unknown): Vector3 | undefined {
@@ -102,6 +111,29 @@ export function storedFields(file: string, where: string, value: unknown): Store
     number: typed(Predicate.isNumber, "a number"),
     finite: typed(isFiniteNumber, "a finite number"),
     strings: typed(isStrings, "a list of strings"),
+    boolean: typed(Predicate.isBoolean, "a boolean"),
+    chunk: (field) => {
+      const stored = value[field];
+      if (stored === undefined || stored === null) {
+        return undefined;
+      }
+      const chunk = chunkOf(stored);
+      if (chunk === undefined) {
+        throw corrupt(`${where}: ${field} is not a reference to a chunk`);
+      }
+      return chunk;
+    },
+    chunks: (field) => {
+      const stored = value[field];
+      if (stored === undefined) {
+        return [];
+      }
+      const chunks = Array.isArray(stored) ? stored.map(chunkOf) : [undefined];
+      if (!chunks.every(Predicate.isNumber)) {
+        throw corrupt(`${where}: ${field} is not a list of references to chunks`);
+      }
+      return chunks;
+    },
     vector: (field) => {
       const stored = value[field];
       if (stored === undefined) {

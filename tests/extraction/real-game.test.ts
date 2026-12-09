@@ -6,6 +6,7 @@ import {
   InteriorIndex,
   LegendFile,
   PinSymbolsFile,
+  type QuestLocation,
   RegionManifest,
   StringId,
   UiElementsFile,
@@ -20,6 +21,7 @@ import { scanLayers } from "../../tools/extract/layers.ts";
 import { keyHash, readStringTable } from "../../tools/extract/locales.ts";
 import { readMapSettings } from "../../tools/extract/map-settings.ts";
 import { readPinFile } from "../../tools/extract/pins.ts";
+import { createTagIndex, readQuestSources, resolveQuests } from "../../tools/extract/quests.ts";
 import { type RegionSource, discoverRegions, readAreas } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
@@ -402,7 +404,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       { family: "pins", region: "velen-novigrad", found: 419, emitted: 419, skipped: [] },
       { family: "pins", region: "vizima", found: 1, emitted: 1, skipped: [] },
       { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
-      { family: "strings", found: 291, emitted: 291, skipped: [] },
+      { family: "strings", found: 1933, emitted: 1933, skipped: [] },
     ]);
     expect(coverage.collisions).toHaveLength(7);
     expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(19);
@@ -424,7 +426,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       },
     ]);
 
-    expect(Object.keys(strings.strings)).toHaveLength(291);
+    expect(Object.keys(strings.strings)).toHaveLength(1933);
     expect(strings.strings).toMatchObject({
       "1079710": "Downwarren",
       "1079778": "Velen - No Man's Land",
@@ -700,12 +702,14 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "interior-scale",
       "interior-texture",
       "pin-custom-name",
+      "quest",
+      "quest-pin",
     ]);
     expect(
-      ["interior-duplicate-guid", "interior-scale", "interior-texture"].map(
+      ["interior-duplicate-guid", "interior-scale", "interior-texture", "quest-pin"].map(
         (kind) => unresolvedKinds.filter((each) => each === kind).length,
       ),
-    ).toEqual([1, 1, 26]);
+    ).toEqual([1, 1, 26, 114]);
 
     const velen = entry.regions.find((region) => region.id === "velen-novigrad")!;
     const regionDir = dirname(join(first, velen.manifest));
@@ -788,5 +792,205 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(computed[0]!.yaw).toBeCloseTo(77.752243, 4);
     expect(computed[1]!.centre.x).toBeCloseTo(1421.9694, 3);
     expect(computed[1]!.centre.y).toBeCloseTo(-166.6361, 3);
+  });
+
+  const SQ107 = "5C8108FD-45D9966D-21960981-F9AFBBD2";
+  const near = (
+    actual: { readonly x: number; readonly y: number; readonly z: number } | undefined,
+    x: number,
+    y: number,
+    z: number,
+  ): void => {
+    expect(actual?.x).toBeCloseTo(x, 3);
+    expect(actual?.y).toBeCloseTo(y, 3);
+    expect(actual?.z).toBeCloseTo(z, 3);
+  };
+
+  test("quests of Velen and Novigrad", { timeout: 900_000 }, () => {
+    const game = openGame(root!);
+    const regions = discoverRegions(game);
+    const region = regions.find((candidate) => candidate.id === "velen-novigrad")!;
+    const sources = readQuestSources(game, regions);
+    const objectives = sources.journals.flatMap((journal) => journal.phases.flat());
+    expect(sources.journals).toHaveLength(416);
+    expect(sources.journals.filter((journal) => journal.area === undefined)).toHaveLength(26);
+    expect(objectives).toHaveLength(3380);
+    expect(new Set(objectives.map((entry) => entry.guid)).size).toBe(3374);
+    expect(objectives.flatMap((entry) => entry.pins)).toHaveLength(4715);
+    expect([1, 9, 2, 11].map((area) => sources.areas.get(area))).toEqual([
+      "velen-novigrad",
+      "velen-novigrad",
+      "skellige",
+      "toussaint",
+    ]);
+
+    const places = createTagIndex();
+    scanLayers(game, region.worldDirs, [places.visitor]);
+    const english = readStringTable(game.stringTable("en"));
+    const { index, rows } = resolveQuests(
+      region,
+      { sources, places, features: [], interiors: undefined },
+      english,
+    );
+    const sorted = rows.map((row) => ({
+      ...row,
+      skipped: [...(row.skipped ?? [])].sort((a, b) =>
+        a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0,
+      ),
+    }));
+    expect(sorted).toEqual([
+      { family: "quests", region: "velen-novigrad", found: 185, emitted: 185, skipped: [] },
+      {
+        family: "quest-objectives",
+        region: "velen-novigrad",
+        found: 1473,
+        emitted: 1460,
+        skipped: [{ reason: "no-text", count: 13 }],
+      },
+      {
+        family: "quest-pins",
+        region: "velen-novigrad",
+        found: 2108,
+        emitted: 1604,
+        skipped: [
+          { reason: "mobile-no-position", count: 247 },
+          { reason: "mobile-other-world", count: 121 },
+          { reason: "no-tag", count: 2 },
+          { reason: "not-found", count: 96 },
+          { reason: "objective-not-listed", count: 22 },
+          { reason: "other-region", count: 16 },
+        ],
+      },
+    ]);
+    const tags = new Map<string, number>();
+    for (const quest of index.quests)
+      for (const entry of quest.objectives)
+        for (const location of entry.locations)
+          tags.set(location._tag, (tags.get(location._tag) ?? 0) + 1);
+    expect(Object.fromEntries(tags)).toEqual({
+      ConditionalTarget: 654,
+      MobileTarget: 526,
+      Point: 374,
+      SearchArea: 467,
+      Unresolved: 217,
+    });
+    expect(
+      index.quests.filter((quest) => quest.objectives.some((entry) => entry.branch !== undefined)),
+    ).toHaveLength(0);
+
+    const quest = index.quests.find((candidate) => candidate.id === SQ107)!;
+    expect({
+      type: quest.type,
+      expansion: quest.expansion,
+      title: quest.titleStringId,
+      journal: quest.journal.depotPath,
+    }).toEqual({
+      type: "secondary",
+      expansion: "base",
+      title: "521042",
+      journal: "dlc/dlc7/journal/quests/sq107pigs.journal",
+    });
+    expect(quest.objectives.map((entry) => entry.textStringId)).toEqual([
+      "521043",
+      "521044",
+      "521601",
+      "526785",
+      "533215",
+      "524097",
+      "524127",
+      "524128",
+      "524470",
+      "533342",
+      "529315",
+      "531257",
+      "531306",
+      "533240",
+      "1073487",
+    ]);
+    expect(quest.objectives.map((entry) => entry.stage)).toEqual([
+      0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2,
+    ]);
+    expect(quest.objectives[0]!.id).toBe(`${SQ107}/E3990709-4717D71E-E7E323BF-E028BD9D`);
+    expect(quest.objectives[5]!.count).toBe(9);
+    const at = (order: number): ReadonlyArray<QuestLocation> => quest.objectives[order]!.locations;
+
+    const [hut] = at(2);
+    expect(hut?._tag === "Point" && { tag: hut.tag, ...hut.evidence, bundle: "" }).toEqual({
+      tag: "sq107_pin_vault",
+      join: "layer-entity",
+      bundle: "",
+      depotPath: "dlc/dlc7/levels/novigrad/sq107/vault/mappins/sq107_vault_location.w2l",
+      index: 1,
+    });
+    near(hut?._tag === "Point" ? hut.position : undefined, 1547.8201, -31.4197, 11.1537);
+
+    const [windmill, ...pigs] = at(5);
+    expect(windmill?._tag === "SearchArea" && windmill.radius).toBe(15);
+    near(windmill?._tag === "SearchArea" ? windmill.centre : undefined, 1253.4077, 84.836, 30.9993);
+    expect(pigs.map((pig) => pig._tag === "MobileTarget" && pig.knownPositions.length)).toEqual([
+      1, 1, 1, 1, 1, 1, 1, 1, 1,
+    ]);
+
+    const [herd] = at(0);
+    expect(herd?._tag === "MobileTarget" && herd.entityTag).toBe("sq107_pig");
+    expect(herd?._tag === "MobileTarget" && herd.knownPositions.length).toBe(16);
+    near(
+      herd?._tag === "MobileTarget" ? herd.knownPositions[0] : undefined,
+      1216.4509,
+      31.5135,
+      36.3942,
+    );
+    expect(
+      herd?._tag === "MobileTarget" && [...new Set(herd.evidence.map((entry) => entry.depotPath))],
+    ).toEqual([
+      "dlc/dlc7/data/spawnsets/sq107_pigs_house01.w2comm",
+      "dlc/dlc7/data/spawnsets/sq107_pigs_house02.w2comm",
+      "dlc/dlc7/data/spawnsets/sq107_pigs_house03.w2comm",
+      "dlc/dlc7/data/spawnsets/sq107_temple_pigs.w2comm",
+    ]);
+
+    const [fool] = at(1);
+    expect(fool?._tag === "MobileTarget" && fool.knownPositions.length).toBe(2);
+    near(
+      fool?._tag === "MobileTarget" ? fool.knownPositions[0] : undefined,
+      1240.8069,
+      96.6763,
+      28.8824,
+    );
+    near(
+      fool?._tag === "MobileTarget" ? fool.knownPositions[1] : undefined,
+      1447.72,
+      -96.4271,
+      4.9466,
+    );
+
+    expect(at(3).map((wolf) => wolf._tag === "MobileTarget" && wolf.knownPositions.length)).toEqual(
+      [1, 1, 1],
+    );
+    expect(at(4)).toMatchObject([
+      { _tag: "MobileTarget", entityTag: "sq107_harassers", knownPositions: [] },
+    ]);
+    for (const order of [6, 8, 9])
+      expect(at(order)).toEqual([{ _tag: "Unresolved", reason: "no-map-pin" }]);
+
+    const [reward] = at(10);
+    near(reward?._tag === "Point" ? reward.position : undefined, 1234.6592, 47.9304, 33.1604);
+    const [clues] = at(11);
+    expect(clues?._tag === "SearchArea" && clues.radius).toBe(38);
+    near(clues?._tag === "SearchArea" ? clues.centre : undefined, 1461.0352, -89.8829, 7.6641);
+    expect(at(12).map((location) => location._tag)).toEqual(["MobileTarget", "SearchArea"]);
+    const [, circle] = at(12);
+    expect(circle?._tag === "SearchArea" && circle.radius).toBe(5);
+    near(circle?._tag === "SearchArea" ? circle.centre : undefined, 1443.6134, -94.6772, 4.9466);
+    const [gate] = at(13);
+    near(gate?._tag === "Point" ? gate.position : undefined, 1494.2748, -81.5791, 7.5671);
+    const [vaultPig] = at(14);
+    near(
+      vaultPig?._tag === "MobileTarget" ? vaultPig.knownPositions[0] : undefined,
+      1464.0315,
+      -87.595,
+      7.6641,
+    );
+    game.close();
   });
 });

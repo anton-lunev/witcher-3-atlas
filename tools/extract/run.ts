@@ -34,6 +34,13 @@ import { buildLegend } from "./legend.ts";
 import { type StringTable, keyHash, readStringTable } from "./locales.ts";
 import { stableJson } from "./json.ts";
 import { buildPinSymbols } from "./pin-symbols.ts";
+import {
+  buildQuests,
+  createTagIndex,
+  readQuestSources,
+  reportQuestsWithoutRegion,
+  skipQuests,
+} from "./quests.ts";
 import { discoverRegions, readAreas } from "./regions.ts";
 import { type CoverageCollector, createCoverage } from "./report.ts";
 import { type TextureCache, openTextureCache } from "./textures.ts";
@@ -127,9 +134,9 @@ function isForeign(out: string): boolean {
 /**
  * Extracts the atlas from the game at `gameRoot` into `out`: one features file
  * and one manifest per region under `<out>/data/regions/<id>`, with the tiles,
- * the interiors and the floor pictures of each region in `detailRegions`; the
- * legend of the pin types; the English strings the manifests and the legend
- * refer to; the coverage report; and
+ * the interiors, the floor pictures and the quests of each region in
+ * `detailRegions`; the legend of the pin types; the English strings the
+ * manifests and the legend refer to; the coverage report; and
  * `<out>/atlas.json` last. The game and the texture cache are closed whether
  * the run succeeds or not.
  *
@@ -235,6 +242,7 @@ async function extractOpened(
     skipped: [{ reason: "world file not in the build", count: areas.length - areasEmitted }],
   });
 
+  const questSources = readQuestSources(game, regions);
   const pinTypes = new Set<string>();
   const floorPictures = new Set<string>();
   const entries: Array<AtlasEntry["regions"][number]> = [];
@@ -252,13 +260,23 @@ async function extractOpened(
       detailRegions.includes(region.id),
     );
     let interiors: RegionInteriors | undefined;
+    let quests: string | undefined;
     if (detailRegions.includes(region.id)) {
       const collector = createInteriorCollector(game);
-      scanLayers(game, region.worldDirs, [collector.visitor]);
+      const places = createTagIndex();
+      scanLayers(game, region.worldDirs, [collector.visitor, places.visitor]);
       interiors = await buildInteriors(context, region, regionDir, collector.sources(), features);
       for (const name of interiors?.textures ?? []) {
         floorPictures.add(name);
       }
+      quests = buildQuests(context, region, regionDir, {
+        sources: questSources,
+        places,
+        features,
+        interiors: interiors?.index,
+      });
+    } else {
+      skipQuests(context, region, questSources);
     }
     const manifest: RegionManifest = {
       id: region.id,
@@ -269,6 +287,7 @@ async function extractOpened(
       files: {
         features: file,
         ...(interiors === undefined ? {} : { interiors: interiors.file }),
+        ...(quests === undefined ? {} : { quests }),
       },
     };
     const manifestFile = writeHashed(
@@ -286,6 +305,7 @@ async function extractOpened(
       }),
     });
   }
+  reportQuestsWithoutRegion(context, questSources);
   if (detailRegions.length > 0) {
     const interiorPictures = interiorTextures(textures).size;
     coverage.source({

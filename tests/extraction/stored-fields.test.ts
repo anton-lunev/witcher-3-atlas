@@ -124,6 +124,35 @@ test("finite reads a finite number and refuses NaN and the infinities, which num
   }
 });
 
+test("boolean, chunk and chunks read flags and pointers to chunks of the same file", () => {
+  const fields = storedFields("fixture_errand.journal", "chunk 4", {
+    flag: true,
+    entry: { chunk: 2 },
+    none: null,
+    children: [{ chunk: 5 }, { chunk: 6 }],
+    imported: { import: "a.w2ent", className: "CEntityTemplate" },
+    mixed: [{ chunk: 5 }, null],
+    word: "yes",
+  });
+  expect([fields.boolean("flag"), fields.boolean("missing")]).toEqual([true, undefined]);
+  expect([fields.chunk("entry"), fields.chunk("none"), fields.chunk("missing")]).toEqual([
+    2,
+    undefined,
+    undefined,
+  ]);
+  expect([fields.chunks("children"), fields.chunks("missing")]).toEqual([[5, 6], []]);
+  expect(caught(() => fields.boolean("word"))).toMatchObject({
+    _tag: "CorruptInput",
+    reason: "chunk 4: word is not a boolean",
+  });
+  expect(caught(() => fields.chunk("imported"))).toMatchObject({
+    reason: "chunk 4: imported is not a reference to a chunk",
+  });
+  expect(caught(() => fields.chunks("mixed"))).toMatchObject({
+    reason: "chunk 4: mixed is not a list of references to chunks",
+  });
+});
+
 test("required takes any accessor and names the missing field", () => {
   const fields = storedFields("pins.w2em", "chunk 0", { name: "a", count: 2 });
   expect(fields.required("name", fields.string)).toBe("a");

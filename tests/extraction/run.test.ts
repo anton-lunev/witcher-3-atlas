@@ -51,6 +51,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/regions/fixture-land/features.<hash>.json",
     "data/regions/fixture-land/interiors.<hash>.json",
     "data/regions/fixture-land/manifest.<hash>.json",
+    "data/regions/fixture-land/quests.<hash>.json",
     "data/strings/en.<hash>.json",
   ]);
   expect(EXPORT_MARKER).toBe(".atlas-export");
@@ -101,6 +102,7 @@ test("the region manifest has the map's bounds and both layers", () => {
     files: {
       features: expect.stringMatching(/^features\.[0-9a-f]{16}\.json$/),
       interiors: expect.stringMatching(/^interiors\.[0-9a-f]{16}\.json$/),
+      quests: expect.stringMatching(/^quests\.[0-9a-f]{16}\.json$/),
     },
   });
   expect(data.features.region).toBe("fixture-land");
@@ -113,6 +115,8 @@ test("the two same-named pins become ~1 and ~2 with different sources and one co
     "fixture-land/Entrance/fixture_cave_mouth",
     "fixture-land/Entrance/fixture_far_door",
     "fixture-land/Entrance/fixture_house_door",
+    "fixture-land/Entrance/fixture_quest_vault_entrance",
+    "fixture-land/NoticeBoard/fixture_quest_board",
     "fixture-land/RoadSign/fixture_crossing",
     "fixture-land/Whetstone/Whetstone~1",
     "fixture-land/Whetstone/Whetstone~2",
@@ -223,6 +227,20 @@ test("the strings file holds only the strings a manifest or the legend refers to
       "9000210": "General",
       "9000211": "Exploration",
       "9000212": "Buffs",
+      "9000400": "The Fixture Errand",
+      "9000401": "Read the notice at the crossing.",
+      "9000402": "Search the old orchard.",
+      "9000403": "Side with the miller.",
+      "9000404": "Side with the baker.",
+      "9000405": "Find the strongbox in the vault.",
+      "9000406": "Wait until dusk.",
+      "9000407": "Talk to the courier.",
+      "9000408": "Follow the wandering trader.",
+      "9000409": "Open the sealed door.",
+      "9000410": "Report to the outpost.",
+      "9000411": "Check the ferry landing.",
+      "9000413": "The Fixture Contract",
+      "9000414": "Track the beast.",
     },
   });
 });
@@ -240,10 +258,10 @@ test("the coverage report counts every family", () => {
   expect(data.coverage.sources.filter((source) => families.includes(source.family))).toEqual([
     { family: "areas", found: 1, emitted: 1, skipped: [] },
     { family: "pin-symbols", found: 5, emitted: 5, skipped: [] },
-    { family: "pin-types", found: 4, emitted: 4, skipped: [] },
-    { family: "pins", found: 8, emitted: 8, skipped: [] },
-    { family: "pins", region: "fixture-land", found: 8, emitted: 8, skipped: [] },
-    { family: "strings", found: 7, emitted: 7, skipped: [] },
+    { family: "pin-types", found: 5, emitted: 5, skipped: [] },
+    { family: "pins", found: 10, emitted: 10, skipped: [] },
+    { family: "pins", region: "fixture-land", found: 10, emitted: 10, skipped: [] },
+    { family: "strings", found: 21, emitted: 21, skipped: [] },
     // The 13 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
     { family: "ui-elements", found: 13, emitted: 0, skipped: [] },
   ]);

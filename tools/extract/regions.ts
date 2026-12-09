@@ -25,6 +25,8 @@ export interface RegionSource {
 
 /** One `SAreaMapPinInfo` record, the layout of `docs/data-sources.md`, section Pin resources, part World areas. */
 export interface AreaRecord {
+  /** The record's stored `areaType`, 0 when not stored. */
+  readonly areaType: number;
   readonly areaName: string;
   /** A depot path in forward slashes. */
   readonly worldPath: string;
@@ -84,6 +86,7 @@ export function dlcChunks(
 function areaRecord(game: Game, source: string, record: StoredFields): AreaRecord {
   const worldPath = record.required("worldPath", record.string).replaceAll("\\", "/");
   return {
+    areaType: record.number("areaType") ?? 0,
     areaName: record.required("areaName", record.string),
     worldPath,
     nameKey: record.string("localisationName"),

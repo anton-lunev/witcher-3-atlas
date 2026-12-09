@@ -27,6 +27,7 @@ const HUT_B = "A0000000-00000000-00000000-00000002";
 const HOUSE = "B0000000-00000000-00000000-00000001";
 const CAVE = "C0000000-00000000-00000000-00000001";
 const LOST = "D0000000-00000000-00000000-00000001";
+const VAULT = "90000000-00000000-00000000-00000001";
 const HUT_FLOOR = "E0000000-00000000-00000000-00000001";
 const HOUSE_FLOOR_1 = "E0000000-00000000-00000000-00000002";
 const HOUSE_FLOOR_2 = "E0000000-00000000-00000000-00000003";
@@ -34,6 +35,7 @@ const TRIGGER = "F0000000-00000000-00000000-000000FF";
 const HUTS = "levels/fixture_land/town/huts.w2l";
 const HOUSES = "levels/fixture_land/town/house.w2l";
 const CAVES = "levels/fixture_land/caves/cave.w2l";
+const VAULTS = "levels/fixture_land/quests/fixture_vault.w2l";
 
 const gameRoot = fixtureGame();
 
@@ -78,10 +80,10 @@ const pixelsOf = async (path: string) => {
   return { size: [width, height], at };
 };
 
-test("the collector finds the five interiors, two of them through one template that is read once", () => {
+test("the collector finds the six interiors, two of them through one template that is read once", () => {
   const game = openGame(gameRoot);
   const collector = createInteriorCollector(game);
-  expect(scanLayers(game, ["fixture_land"], [collector.visitor])).toBe(3);
+  expect(scanLayers(game, ["fixture_land"], [collector.visitor])).toBe(5);
   const sources = collector.sources();
   expect(
     sources.map((source) => [
@@ -94,11 +96,12 @@ test("the collector finds the five interiors, two of them through one template t
   ).toEqual([
     [CAVES, 1, CAVE, false, [2]],
     [CAVES, 3, LOST, false, [4]],
+    [VAULTS, 1, VAULT, false, [2]],
     [HOUSES, 1, HOUSE, false, [2, 3]],
     [HUTS, 1, HUT_A, true, [2]],
     [HUTS, 2, HUT_B, true, [2]],
   ]);
-  expect(sources[3]!.areas[0]).toBe(sources[4]!.areas[0]);
+  expect(sources[4]!.areas[0]).toBe(sources[5]!.areas[0]);
   expect(sources.every((source) => /^[0-9a-f]{16}$/.test(source.layerHash))).toBe(true);
   expect(sources[0]!.layerHash).toBe(sources[1]!.layerHash);
   const textures = openTextureCache(game.textureCache);
@@ -107,6 +110,7 @@ test("the collector finds the five interiors, two of them through one template t
     "fixture_house_1",
     "fixture_house_2",
     "fixture_hut",
+    "fixture_quest_vault",
   ]);
   textures.close();
   game.close();
@@ -139,6 +143,7 @@ test("the run writes the fixture's interiors with their floors and entrances", (
       interior.source.recordIndex,
     ]),
   ).toEqual([
+    [VAULT, "entity", "stored", VAULTS, 1],
     [HUT_A, "component", "computed", HUTS, 1],
     [HUT_B, "component", "computed", HUTS, 2],
     [HOUSE, "component", "stored", HOUSES, 1],
@@ -159,6 +164,7 @@ test("the run writes the fixture's interiors with their floors and entrances", (
       each.metresPerPixel,
     ]),
   ).toEqual([
+    [`${VAULT}.${TRIGGER}`, "fixture_quest_vault", 320, 320, 0, 10, 170, -170, 0, 0.125],
     [`${HUT_A}.${HUT_FLOOR}`, "fixture_hut", 64, 48, 10, 13, -179, -80, 0, 0.125],
     [`${HUT_B}.${HUT_FLOOR}`, "fixture_hut", 64, 48, 12, 15, -140, -79, 90, 0.125],
     [`${HOUSE}.${HOUSE_FLOOR_1}`, "fixture_house_1", 48, 48, 20, 22.75, -100, -150, 90, 0.125],
@@ -176,6 +182,7 @@ test("the run writes the fixture's interiors with their floors and entrances", (
       ]),
     ),
   ).toEqual([
+    ["fixture-land/Entrance/fixture_quest_vault_entrance", `${VAULT}.${TRIGGER}`, "nearest", 5],
     ["fixture-land/Entrance/fixture_house_door", `${HOUSE}.${HOUSE_FLOOR_1}`, "inside", 0],
     ["fixture-land/Entrance/fixture_cave_back", `${CAVE}.${TRIGGER}`, "nearest", 10],
     ["fixture-land/Entrance/fixture_cave_mouth", `${CAVE}.${TRIGGER}`, "inside", 0],
@@ -193,6 +200,7 @@ test("floor pictures are lossless WebP files in one hashed folder, one per pictu
     "fixture_house_1.webp",
     "fixture_house_2.webp",
     "fixture_hut.webp",
+    "fixture_quest_vault.webp",
   ]);
   expect(floor(`${HUT_A}.${HUT_FLOOR}`).image.path).toBe(`${folders[0]}/fixture_hut.webp`);
   expect(floor(`${HUT_B}.${HUT_FLOOR}`).image.path).toBe(`${folders[0]}/fixture_hut.webp`);
@@ -215,29 +223,29 @@ test("the coverage report counts floors, entrances and pictures, and names what 
   expect(detail.coverage.sources.filter((row) => row.family.startsWith("interior"))).toEqual([
     {
       family: "interior-entrances",
-      found: 4,
-      emitted: 3,
+      found: 5,
+      emitted: 4,
       skipped: [{ reason: "farther-than-15-m", count: 1 }],
     },
     {
       family: "interior-entrances",
       region: "fixture-land",
-      found: 4,
-      emitted: 3,
+      found: 5,
+      emitted: 4,
       skipped: [{ reason: "farther-than-15-m", count: 1 }],
     },
-    { family: "interior-textures", found: 4, emitted: 4, skipped: [] },
+    { family: "interior-textures", found: 5, emitted: 5, skipped: [] },
     {
       family: "interiors",
-      found: 6,
-      emitted: 5,
+      found: 7,
+      emitted: 6,
       skipped: [{ reason: "missing-texture", count: 1 }],
     },
     {
       family: "interiors",
       region: "fixture-land",
-      found: 6,
-      emitted: 5,
+      found: 7,
+      emitted: 6,
       skipped: [{ reason: "missing-texture", count: 1 }],
     },
   ]);
