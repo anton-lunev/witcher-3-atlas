@@ -441,8 +441,38 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         "QuestObjective",
         "QuestObjectiveOther",
         "QuestReturn",
+        "QuestAvailableBaW",
       ].map(kinds),
-    ).toEqual(["Image", "Stroke Image", "Image", "Image", "Image", "Filter(Fill)"]);
+    ).toEqual([
+      "Image",
+      "Stroke Image",
+      "Image",
+      "Image",
+      "Image",
+      "Filter(Fill)",
+      "Filter(Fill) Fill",
+    ]);
+    const filtered = pins.symbols.filter((symbol) =>
+      symbol.layers.some((layer) => layer._tag === "Filter"),
+    );
+    expect(filtered.map((symbol) => symbol.id)).toEqual(["QuestAvailableBaW", "QuestReturn"]);
+    // The game's one GlowFilter: RGBA 254, 134, 75, 255, blur 7 × 7, strength 634/256, 2 passes, outer.
+    const glow = filtered[0]!;
+    expect(glow.viewBox).toEqual([-172, -299, 343, 587]);
+    expect(glow.layers[0]?._tag === "Filter" ? glow.layers[0].filters : []).toEqual([
+      {
+        type: "glow",
+        colour: "#fe864b",
+        alpha: 1,
+        blurX: 7,
+        blurY: 7,
+        passes: 2,
+        strength: 634 / 256,
+        angle: 0,
+        distance: 0,
+        knockout: false,
+      },
+    ]);
     const images = drawn.flatMap((layer) => (layer._tag === "Image" ? [layer] : []));
     expect([images.length, new Set(images.map((image) => image.href)).size]).toEqual([5, 4]);
     expect(images.map((image) => [image.width, image.height])).toEqual([
@@ -480,7 +510,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     for (const layer of painted) {
       roles.set(layer.paint.role ?? "literal", (roles.get(layer.paint.role ?? "literal") ?? 0) + 1);
     }
-    expect(Object.fromEntries([...roles].toSorted(([a], [b]) => (a < b ? -1 : 1)))).toEqual({
+    expect(Object.fromEntries(roles)).toEqual({
       bloodAndWine: 1,
       dark: 319,
       disabled: 28,
@@ -504,14 +534,24 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
           x <= 0 && y <= 0 && x + width >= 0 && y + height >= 0,
       ),
     ).toBe(true);
+    // The symbol of the largest `viewBox[side]` among `symbols`, and that value.
+    const largest = (symbols: typeof pins.symbols, side: 2 | 3) => {
+      const top = symbols.reduce((a, b) => (b.viewBox[side] > a.viewBox[side] ? b : a));
+      return [top.id, top.viewBox[side]];
+    };
     expect([
       Math.min(...pins.symbols.map((symbol) => symbol.viewBox[2])),
-      Math.max(...pins.symbols.map((symbol) => symbol.viewBox[2])),
-    ]).toEqual([72, 473]);
-    expect([
       Math.min(...pins.symbols.map((symbol) => symbol.viewBox[3])),
-      Math.max(...pins.symbols.map((symbol) => symbol.viewBox[3])),
-    ]).toEqual([111, 459]);
+    ]).toEqual([72, 111]);
+    expect(largest(pins.symbols, 2)).toEqual(["Enchanter", 473]);
+    // With its glow's reach; the tallest outline, which docs/data-sources.md measures, is 459.
+    expect(largest(pins.symbols, 3)).toEqual(["QuestAvailableBaW", 587]);
+    expect(
+      largest(
+        pins.symbols.filter((symbol) => !filtered.includes(symbol)),
+        3,
+      ),
+    ).toEqual(["Player", 459]);
     const same = (a: string, b: string) =>
       JSON.stringify(pins.symbols.find((s) => s.id === a)!.layers) ===
       JSON.stringify(pins.symbols.find((s) => s.id === b)!.layers);
