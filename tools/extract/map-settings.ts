@@ -104,14 +104,57 @@ function linesOf(text: string): ReadonlyArray<Line> {
   return lines;
 }
 
+/** Half the world square's edge in map units, where the region's bounds are clamped. */
+const HALF_EDGE_UNITS = 1024;
+
+/**
+ * Why the region bounds made from `settings` would not be a rectangle with
+ * finite, ordered sides, as a reason about `subject` that names the values by
+ * `names`; `undefined` when they would be. The bounds are the visible rectangle
+ * times `worldSize / 2048`, clamped to the world square. For a positive world
+ * size that keeps an ordered pair ordered and orders an inverted pair only when
+ * both values are at or beyond the same edge, so each pair is compared after
+ * the same clamp in map units. A world size that is not positive gives no
+ * region settings and is not checked.
+ */
+function boundsProblem(
+  settings: MapSettings,
+  subject: string,
+  names: Record.ReadonlyRecord<NumberField, string>,
+): string | undefined {
+  const { worldSize, visible } = settings;
+  if (!(worldSize > 0)) {
+    return undefined;
+  }
+  const valueOf = (field: "worldSize" | keyof MapSettings["visible"]): number =>
+    field === "worldSize" ? worldSize : visible[field];
+  const infinite = (["worldSize", "minX", "maxX", "minY", "maxY"] as const).find(
+    (field) => !Number.isFinite(valueOf(field)),
+  );
+  if (infinite !== undefined) {
+    return `${subject} has ${names[infinite]} ${valueOf(infinite)}, which is not a finite number`;
+  }
+  const clamp = (units: number): number =>
+    Math.min(HALF_EDGE_UNITS, Math.max(-HALF_EDGE_UNITS, units));
+  for (const [min, max] of [
+    ["minX", "maxX"],
+    ["minY", "maxY"],
+  ] as const) {
+    if (clamp(visible[min]) > clamp(visible[max])) {
+      return `the visible rectangle of ${subject} is inverted: ${names[min]} ${visible[min]} is above ${names[max]} ${visible[max]}`;
+    }
+  }
+  return undefined;
+}
+
 /**
  * The rows of the `;`-separated settings table in `text`, keyed by the column
  * `map area`, in row order. Columns are found by their header name. A missing
  * column is corrupt input at offset 0, found before any row is read. A row with
  * another number of cells than the header, without a `map area`, with a `map
- * area` an earlier row has, or with a cell that is not a finite number, is
- * corrupt input at the offset of its line, counted in UTF-16 code units of
- * `text`. Blank lines are skipped.
+ * area` an earlier row has, with a cell that is not a finite number, or whose
+ * visible rectangle `boundsProblem` refuses, is corrupt input at the offset of
+ * its line, counted in UTF-16 code units of `text`. Blank lines are skipped.
  */
 export function parseMapSettingsTable(
   text: string,
@@ -142,17 +185,19 @@ export function parseMapSettingsTable(
     if (table.has(area)) {
       throw corrupt(`the ${AREA_COLUMN} ${area} is repeated`);
     }
-    table.set(
-      area,
-      settingsOf((field) => {
-        const cell = cells[columnIndex[field]] ?? "";
-        return Option.getOrThrowWith(decodeNumberCell(cell), () =>
-          corrupt(
-            `the ${TABLE_COLUMNS[field]} of ${area} is not a finite number: ${JSON.stringify(cell)}`,
-          ),
-        );
-      }),
-    );
+    const settings = settingsOf((field) => {
+      const cell = cells[columnIndex[field]] ?? "";
+      return Option.getOrThrowWith(decodeNumberCell(cell), () =>
+        corrupt(
+          `the ${TABLE_COLUMNS[field]} of ${area} is not a finite number: ${JSON.stringify(cell)}`,
+        ),
+      );
+    });
+    const problem = boundsProblem(settings, area, TABLE_COLUMNS);
+    if (problem !== undefined) {
+      throw corrupt(problem);
+    }
+    table.set(area, settings);
   }
   return table;
 }
@@ -172,7 +217,8 @@ export function settingsFromWorldDescription(fields: StoredFields): MapSettings 
  * for the first of its area names whose row has a positive world size;
  * otherwise those of the first world description of the `.reddlc` files whose
  * `worldName` is the region's world; otherwise `undefined`. A game without the
- * table is not an error.
+ * table is not an error. Settings from a world description whose bounds
+ * `boundsProblem` refuses are corrupt input for its `.reddlc` at offset 0.
  */
 export function readMapSettings(game: Game, region: RegionSource): MapSettings | undefined {
   if (game.find(MAP_SETTINGS_TABLE) !== undefined) {
@@ -190,5 +236,21 @@ export function readMapSettings(game: Game, region: RegionSource): MapSettings |
   const description = dlcChunks(game, WORLD_DESCRIPTION_CLASS).find(
     ({ fields }) => fields.string("worldName") === region.gameWorld,
   );
-  return description === undefined ? undefined : settingsFromWorldDescription(description.fields);
+  if (description === undefined) {
+    return undefined;
+  }
+  const settings = settingsFromWorldDescription(description.fields);
+  const problem =
+    settings === undefined
+      ? undefined
+      : boundsProblem(
+          settings,
+          `the world description of ${region.gameWorld}`,
+          DESCRIPTION_PROPERTIES,
+        );
+  if (problem !== undefined) {
+    // The properties are already decoded, so the offset is 0, as for every stored field.
+    throw new CorruptInput({ file: description.file, offset: 0, reason: problem });
+  }
+  return settings;
 }

@@ -118,6 +118,37 @@ test("an empty map area, an empty number cell and a padded number cell are refus
   });
 });
 
+/** The fixture table with Fixture Land's visible rectangle, in map units, replaced. */
+const withVisible = (minX: number, maxX: number, minY: number, maxY: number): string =>
+  TABLE.replace(";-1024;1024;-1024;1024;-1024;", `;${minX};${maxX};${minY};${maxY};-1024;`);
+
+test("a row whose visible rectangle is inverted on either axis is refused at its line", () => {
+  expect(refused(withVisible(1000, -1000, -1024, 1024))).toMatchObject({
+    file: "t.csv",
+    offset: ROW,
+    reason: "the visible rectangle of AN_FixtureLand is inverted: vminx 1000 is above vmaxx -1000",
+  });
+  expect(refused(withVisible(-1024, 1024, 5, 4))).toMatchObject({
+    file: "t.csv",
+    offset: ROW,
+    reason: "the visible rectangle of AN_FixtureLand is inverted: vminy 5 is above vmaxy 4",
+  });
+});
+
+test("a visible rectangle of zero width or height is accepted, and so is one that the world square clamps to zero width", () => {
+  const visibleOf = (table: string) =>
+    parseMapSettingsTable(table, "t.csv").get("AN_FixtureLand")?.visible;
+  expect(visibleOf(withVisible(300, 300, -1024, 1024))).toEqual({
+    minX: 300,
+    maxX: 300,
+    minY: -1024,
+    maxY: 1024,
+  });
+  expect(visibleOf(withVisible(-1024, 1024, 0, 0))).toMatchObject({ minY: 0, maxY: 0 });
+  // Both values are beyond the east edge, so the published bounds are the edge on both sides.
+  expect(visibleOf(withVisible(1500, 1200, -1024, 1024))).toMatchObject({ minX: 1500, maxX: 1200 });
+});
+
 test("a blank line between rows is skipped", () => {
   const spaced = TABLE.replace("\r\nfixture_land", "\r\n\r\n  \r\nfixture_land");
   expect(parseMapSettingsTable(spaced, "t.csv")).toEqual(parseMapSettingsTable(TABLE, "t.csv"));
@@ -266,6 +297,57 @@ test("a game without the table is not an error", () => {
   });
   withGame(withoutTable, (game) => {
     expect(readMapSettings(game, fixtureLand)).toBeUndefined();
+  });
+});
+
+/** A `.reddlc` with one world description of Fixture Land, of the given world size and visible rectangle. */
+const describedAs = (
+  worldSize: number,
+  visible: { minX: number; maxX: number; minY: number; maxY: number },
+): FixturePart => ({
+  resources: [
+    {
+      bundle: "bob.bundle",
+      path: "dlc/bob/activation_bob.reddlc",
+      compression: 0,
+      bytes: writeResource({
+        chunks: [
+          {
+            className: WORLD_DESCRIPTION_CLASS,
+            properties: [
+              prop("worldName", "String", "fixture_land"),
+              prop("worldMiniMapSize", "Float", worldSize),
+              prop("worldMiniMapTileCount", "Int32", 4),
+              prop("worldMiniMapVminX", "Int32", visible.minX),
+              prop("worldMiniMapVmaxX", "Int32", visible.maxX),
+              prop("worldMiniMapVminY", "Int32", visible.minY),
+              prop("worldMiniMapVmaxY", "Int32", visible.maxY),
+            ],
+          },
+        ],
+      }),
+    },
+  ],
+  textures: [],
+  strings: [],
+});
+
+test("a world description whose visible rectangle is inverted, or whose world size is not finite, is refused by world", () => {
+  const read = (part: FixturePart): unknown =>
+    withGame([...FIXTURE_PARTS, part], (game) =>
+      corruptInput(() => readMapSettings(game, withAreas("AN_Nowhere"))),
+    );
+  expect(read(describedAs(1024, { minX: -512, maxX: 512, minY: 300, maxY: -300 }))).toMatchObject({
+    file: "dlc/bob/activation_bob.reddlc",
+    offset: 0,
+    reason:
+      "the visible rectangle of the world description of fixture_land is inverted: worldMiniMapVminY 300 is above worldMiniMapVmaxY -300",
+  });
+  expect(read(describedAs(Infinity, DESCRIBED.visible))).toMatchObject({
+    file: "dlc/bob/activation_bob.reddlc",
+    offset: 0,
+    reason:
+      "the world description of fixture_land has worldMiniMapSize Infinity, which is not a finite number",
   });
 });
 
