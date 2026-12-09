@@ -1,0 +1,227 @@
+import { cpSync, existsSync, mkdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { Schema } from "effect";
+import { beforeAll, expect, test } from "vitest";
+import { AtlasEntry, RegionManifest } from "../../src/data/schema.ts";
+import { isListedTile, tilePath } from "../../src/map/tile-path.ts";
+import { EXPORT_MARKER, runExtract } from "../../tools/extract/run.ts";
+import { UI_ELEMENTS, buildUiElements } from "../../tools/extract/ui-elements.ts";
+import { FIXTURE_PARTS } from "../../tools/fixtures/build.ts";
+import { uiElementsPart } from "../../tools/fixtures/ui-elements.ts";
+import { writeRoutePages } from "../../tools/route-pages.ts";
+import {
+  HOSTING_LIMITS,
+  checkWorkerConfig,
+  checkWorkerName,
+  validateDist,
+} from "../../tools/validate-dist.ts";
+import {
+  emptyDir,
+  filesOf,
+  fixtureGame,
+  readJson,
+  tempDir,
+  withStageContext,
+} from "../extraction/helpers.ts";
+
+let built: string;
+beforeAll(async () => {
+  built = emptyDir();
+  const parts = [...FIXTURE_PARTS, uiElementsPart];
+  const atlas = await runExtract({
+    gameRoot: fixtureGame(undefined, parts),
+    out: built,
+    detailRegions: ["fixture-land"],
+  });
+  const frameInput = UI_ELEMENTS.find(({ name }) => name === "frameInput");
+  if (frameInput === undefined) throw new Error("missing frameInput extraction rule");
+  // The fixture movie has a 10 × 10 frame, so it needs its own expected size.
+  const uiElements = await withStageContext(
+    {},
+    (context) => {
+      const file = buildUiElements(context, [{ ...frameInput, size: [10, 10] }]);
+      if (file === undefined)
+        throw new Error("the fixture did not produce an interface elements file");
+      const relativePath = `data/${file}`;
+      cpSync(join(context.dataDir, file), join(built, relativePath));
+      return relativePath;
+    },
+    parts,
+  );
+  writeFileSync(join(built, "atlas.json"), JSON.stringify({ ...atlas, uiElements }));
+  writeFileSync(join(built, "index.html"), "<!doctype html>");
+  writeFileSync(
+    join(built, "_headers"),
+    "/data/*\n  Cache-Control: public, max-age=31536000, immutable\n",
+  );
+  writeRoutePages(built);
+}, 120_000);
+
+const goodDist = (): string => {
+  const copy = join(tempDir("atlas-validate-copy-"), "dist");
+  cpSync(built, copy, { recursive: true });
+  return copy;
+};
+const entryOf = (dist: string): AtlasEntry =>
+  Schema.decodeUnknownSync(AtlasEntry)(readJson(join(dist, "atlas.json")));
+const manifestOf = (path: string): RegionManifest =>
+  Schema.decodeUnknownSync(RegionManifest)(readJson(path));
+const manifestPathOf = (dist: string): string => join(dist, entryOf(dist).regions[0]!.manifest);
+const firstTile = (dist: string): string => {
+  const manifestPath = manifestPathOf(dist);
+  const layer = manifestOf(manifestPath).layers.flatMap((candidate) =>
+    candidate._tag === "Available" ? [candidate] : [],
+  )[0]!;
+  const level = layer.levels[0]!;
+  for (let x = level.minX; x <= level.maxX; x++) {
+    for (let y = level.minY; y <= level.maxY; y++) {
+      if (!isListedTile(layer, level.z, x, y)) continue;
+      return join(dirname(manifestPath), tilePath(layer.urlTemplate, level.z, x, y));
+    }
+  }
+  throw new Error("the fixture has no tile");
+};
+
+test("the fixture build is clean and within the hosting limits", () => {
+  expect(HOSTING_LIMITS).toEqual({ maxFiles: 20000, maxFileBytes: 26214400 });
+  const dist = goodDist();
+  expect(existsSync(join(dist, "data", EXPORT_MARKER))).toBe(true);
+  expect(validateDist(dist)).toEqual([]);
+});
+
+test("a missing data file, tile, page and headers file are each reported", () => {
+  const dist = goodDist();
+  const manifestPath = manifestPathOf(dist);
+  rmSync(firstTile(dist));
+  rmSync(join(dist, entryOf(dist).coverage));
+  rmSync(join(dirname(manifestPath), manifestOf(manifestPath).files.interiors!));
+  rmSync(join(dist, "about.html"));
+  rmSync(join(dist, "fixture-land.html"));
+  rmSync(join(dist, "_headers"));
+  const problems = validateDist(dist);
+  expect(
+    problems.filter((problem) =>
+      problem.startsWith("missing tile: data/regions/fixture-land/tiles/"),
+    ),
+  ).toHaveLength(1);
+  expect(
+    problems.filter((problem) =>
+      /^missing file: data\/coverage\.[0-9a-f]{16}\.json$/.test(problem),
+    ),
+  ).toHaveLength(1);
+  expect(
+    problems.filter((problem) =>
+      /^missing file: data\/regions\/fixture-land\/interiors\.[0-9a-f]{16}\.json$/.test(problem),
+    ),
+  ).toHaveLength(1);
+  expect(problems).toContain("missing page: about.html");
+  expect(problems).toContain("missing page: fixture-land.html");
+  expect(problems).toContain("missing file: _headers");
+  expect(problems).toHaveLength(6);
+  expect([...problems].sort()).toEqual(problems);
+});
+
+test("a missing pin bitmap and a missing interface elements file are each reported", () => {
+  const dist = goodDist();
+  const elements = entryOf(dist).uiElements!;
+  const bitmap = filesOf(join(dist, "data")).find((name) => name.startsWith("pin-bitmap."))!;
+  rmSync(join(dist, "data", bitmap));
+  rmSync(join(dist, elements));
+  expect(validateDist(dist)).toEqual(
+    [`missing file: data/${bitmap}`, `missing file: ${elements}`].toSorted(),
+  );
+});
+
+test("a tile outside every level's range is a stray", () => {
+  const dist = goodDist();
+  const stray = join(dirname(dirname(dirname(firstTile(dist)))), "9", "0", "0.webp");
+  mkdirSync(dirname(stray), { recursive: true });
+  writeFileSync(stray, "x");
+  const problems = validateDist(dist);
+  expect(problems).toHaveLength(1);
+  expect(problems[0]).toMatch(
+    /^stray tile: data\/regions\/fixture-land\/tiles\/[a-z]+-[0-9a-f]{16}\/9\/0\/0\.webp$/,
+  );
+});
+
+test("game files, oversized files and too many files are reported", () => {
+  const dist = goodDist();
+  writeFileSync(join(dist, "data", "startup.bundle"), "x");
+  writeFileSync(join(dist, "data", "pins.w2em"), "x");
+  writeFileSync(join(dist, "data", "AutoSave_1.sav"), "x");
+  writeFileSync(join(dist, "big.bin"), "");
+  truncateSync(join(dist, "big.bin"), 30_000_000);
+  const problems = validateDist(dist);
+  expect(problems.filter((problem) => problem.startsWith("game file:"))).toEqual([
+    "game file: data/AutoSave_1.sav",
+    "game file: data/pins.w2em",
+    "game file: data/startup.bundle",
+  ]);
+  expect(problems).toContain("too large: big.bin (30000000 bytes)");
+  expect(problems).toHaveLength(4);
+  expect(
+    validateDist(dist, { maxFiles: 5, maxFileBytes: 26214400 }).filter((problem) =>
+      /^too many files: \d+, the limit is 5$/.test(problem),
+    ),
+  ).toHaveLength(1);
+});
+
+test("a broken atlas.json is one problem and ends the check", () => {
+  const dist = goodDist();
+  writeFileSync(join(dist, "atlas.json"), "{");
+  const problems = validateDist(dist);
+  expect(problems).toHaveLength(1);
+  expect(problems[0]).toMatch(/^atlas\.json: /);
+});
+
+test("the worker name may not contain the game's or the company's name", () => {
+  expect(checkWorkerName("continent-atlas")).toBeUndefined();
+  for (const name of [
+    "witcher-atlas",
+    "TheWitcher3",
+    "cdpr-map",
+    "cd-projekt-atlas",
+    "cdprojektred",
+    "gwent-map",
+    "wiedzmin",
+    "Atlas Map",
+    "atlas_map",
+    "",
+  ]) {
+    expect(checkWorkerName(name), name).toMatch(/^worker name: /);
+  }
+});
+
+test("the worker name is one DNS label: no leading or trailing dash, at most 63 characters", () => {
+  expect(checkWorkerName("-continent-atlas")).toMatch(/^worker name: /);
+  expect(checkWorkerName("continent-atlas-")).toMatch(/^worker name: /);
+  expect(checkWorkerName("a".repeat(64))).toMatch(/^worker name: /);
+  expect(checkWorkerName("a".repeat(63))).toBeUndefined();
+});
+
+test("a deployment needs a configuration that states an allowed name", () => {
+  const dir = tempDir("atlas-worker-");
+  const config = (value: unknown): string => {
+    const file = join(dir, "wrangler.json");
+    writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value));
+    return file;
+  };
+  expect(
+    checkWorkerConfig(
+      config({
+        name: "continent-atlas",
+        compatibility_date: "2026-12-07",
+        assets: { directory: "./dist" },
+      }),
+    ),
+  ).toBeUndefined();
+  expect(
+    checkWorkerConfig(
+      config({ compatibility_date: "2026-12-07", assets: { directory: "./dist" } }),
+    ),
+  ).toMatch(/^worker name: /);
+  expect(checkWorkerConfig(config({ name: 7 }))).toMatch(/^worker name: /);
+  expect(checkWorkerConfig(config({ name: "witcher-3-atlas" }))).toMatch(/^worker name: /);
+  expect(checkWorkerConfig(config("{ // a comment\n }"))).toMatch(/^worker name: /);
+  expect(checkWorkerConfig(join(dir, "absent.json"))).toMatch(/^worker name: /);
+});

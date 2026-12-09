@@ -1,0 +1,214 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, posix, relative, sep } from "node:path";
+import { parseArgs } from "node:util";
+import { Predicate, Schema } from "effect";
+import {
+  AtlasEntry,
+  InteriorIndex,
+  type PinLayer,
+  PinSymbolsFile,
+  RegionManifest,
+  type TileLayer,
+  UiElementsFile,
+} from "../src/data/schema.ts";
+import { isListedTile, tilePath } from "../src/map/tile-path.ts";
+
+export interface DistLimits {
+  readonly maxFiles: number;
+  readonly maxFileBytes: number;
+}
+
+export const HOSTING_LIMITS: DistLimits = { maxFiles: 20000, maxFileBytes: 26214400 };
+export const FORBIDDEN_NAME = /witcher|wiedzmin|cd-?projekt|cdpr|gwent|cyberpunk/i;
+
+const GAME_FILE_EXTENSIONS = new Set([
+  ".bundle",
+  ".cache",
+  ".store",
+  ".w3strings",
+  ".sav",
+  ".redswf",
+  ".journal",
+  ".ws",
+  ".exe",
+  ".dll",
+]);
+
+const decodeAtlas = Schema.decodeUnknownSync(AtlasEntry);
+const decodeRegion = Schema.decodeUnknownSync(RegionManifest);
+const decodeInteriors = Schema.decodeUnknownSync(InteriorIndex);
+const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
+const decodeUiElements = Schema.decodeUnknownSync(UiElementsFile);
+
+const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
+
+function listFiles(distDir: string): ReadonlyMap<string, number> {
+  const files = new Map<string, number>();
+  for (const entry of readdirSync(distDir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const path = join(entry.parentPath, entry.name);
+    const name = relative(distDir, path).replaceAll(sep, "/");
+    files.set(name, statSync(path).size);
+  }
+  return files;
+}
+
+function checkTiles(
+  files: ReadonlyMap<string, number>,
+  problems: Set<string>,
+  manifestDir: string,
+  layer: Extract<TileLayer, { readonly _tag: "Available" }>,
+): void {
+  const listed = new Set<string>();
+  for (const level of layer.levels) {
+    for (let x = level.minX; x <= level.maxX; x++) {
+      for (let y = level.minY; y <= level.maxY; y++) {
+        if (!isListedTile(layer, level.z, x, y)) continue;
+        const name = posix.join(manifestDir, tilePath(layer.urlTemplate, level.z, x, y));
+        listed.add(name);
+        if (!files.has(name)) problems.add(`missing tile: ${name}`);
+      }
+    }
+  }
+
+  const tileFolder = posix.join(manifestDir, layer.urlTemplate.split("{z}")[0] ?? "", ".");
+  const prefix = tileFolder === "." ? "" : `${tileFolder}/`;
+  for (const name of files.keys()) {
+    if (name.startsWith(prefix) && !listed.has(name)) problems.add(`stray tile: ${name}`);
+  }
+}
+
+export function validateDist(
+  distDir: string,
+  limits: DistLimits = HOSTING_LIMITS,
+): ReadonlyArray<string> {
+  let files: ReadonlyMap<string, number>;
+  try {
+    files = listFiles(distDir);
+  } catch {
+    return ["atlas.json: could not inspect build files"];
+  }
+  if (!files.has("atlas.json")) return ["atlas.json: missing file"];
+
+  let atlas: AtlasEntry;
+  try {
+    atlas = decodeAtlas(readJson(join(distDir, "atlas.json")));
+  } catch {
+    return ["atlas.json: could not read a valid atlas entry"];
+  }
+
+  const problems = new Set<string>();
+  const requireFile = (name: string): boolean => {
+    if (files.has(name)) return true;
+    problems.add(`missing file: ${name}`);
+    return false;
+  };
+  const readManifest = <A>(name: string, decode: (json: unknown) => A): A | undefined => {
+    if (!requireFile(name)) return undefined;
+    try {
+      return decode(readJson(join(distDir, name)));
+    } catch {
+      problems.add(`bad manifest: ${name}`);
+      return undefined;
+    }
+  };
+  const checkImageLayers = (layers: ReadonlyArray<PinLayer>): void => {
+    for (const layer of layers) {
+      for (const drawable of layer._tag === "Filter" ? layer.layers : [layer]) {
+        if (drawable._tag === "Image") requireFile(drawable.href);
+      }
+    }
+  };
+
+  requireFile(posix.normalize(atlas.coverage));
+  requireFile(posix.normalize(atlas.legend));
+  requireFile("_headers");
+  for (const locale of atlas.locales) requireFile(posix.normalize(locale.strings));
+  if (atlas.pinSymbols !== undefined) {
+    const pins = readManifest(posix.normalize(atlas.pinSymbols), decodePinSymbols);
+    for (const symbol of pins?.symbols ?? []) checkImageLayers(symbol.layers);
+  }
+  if (atlas.uiElements !== undefined) {
+    const ui = readManifest(posix.normalize(atlas.uiElements), decodeUiElements);
+    if (ui !== undefined) {
+      for (const frame of ui.frames) checkImageLayers(frame.layers);
+      for (const symbol of ui.symbols) checkImageLayers(symbol.layers);
+      for (const bitmap of ui.bitmaps) requireFile(bitmap.href);
+    }
+  }
+
+  for (const region of atlas.regions) {
+    const manifestPath = posix.normalize(region.manifest);
+    const manifestDir = posix.dirname(manifestPath);
+    const manifest = readManifest(manifestPath, decodeRegion);
+    if (manifest === undefined) continue;
+    for (const [kind, file] of Object.entries(manifest.files)) {
+      if (file === undefined) continue;
+      const path = posix.join(manifestDir, file);
+      if (kind !== "interiors") {
+        requireFile(path);
+        continue;
+      }
+      const interiors = readManifest(path, decodeInteriors);
+      for (const interior of interiors?.interiors ?? []) {
+        for (const floor of interior.floors) {
+          if (floor.image !== undefined)
+            requireFile(posix.join(posix.dirname(path), floor.image.path));
+        }
+      }
+    }
+    for (const layer of manifest.layers) {
+      if (layer._tag === "Available") checkTiles(files, problems, manifestDir, layer);
+    }
+  }
+
+  for (const name of ["index.html", "about.html", ...atlas.regions.map(({ id }) => `${id}.html`)]) {
+    if (!files.has(name)) problems.add(`missing page: ${name}`);
+  }
+  for (const [name, size] of files) {
+    if (size > limits.maxFileBytes) problems.add(`too large: ${name} (${size} bytes)`);
+    const extension = posix.extname(name).toLowerCase();
+    if (GAME_FILE_EXTENSIONS.has(extension) || extension.startsWith(".w2")) {
+      problems.add(`game file: ${name}`);
+    }
+  }
+  if (files.size > limits.maxFiles) {
+    problems.add(`too many files: ${files.size}, the limit is ${limits.maxFiles}`);
+  }
+
+  return [...problems].sort();
+}
+
+export function checkWorkerName(name: string): string | undefined {
+  if (FORBIDDEN_NAME.test(name)) return "worker name: remove game and company names";
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(name)) {
+    return "worker name: use 1 to 63 lowercase letters, digits or hyphens, with a letter or digit at each end";
+  }
+  return undefined;
+}
+
+export function checkWorkerConfig(configFile: string): string | undefined {
+  let config: unknown;
+  try {
+    config = readJson(configFile);
+  } catch {
+    return "worker name: could not read the Wrangler configuration as JSON";
+  }
+  if (!Predicate.isObject(config) || typeof config["name"] !== "string") {
+    return "worker name: set an explicit string name in the Wrangler configuration";
+  }
+  return checkWorkerName(config["name"]);
+}
+
+if (import.meta.main) {
+  const { values, positionals } = parseArgs({
+    args: process.argv.slice(2),
+    options: { deploy: { type: "boolean", default: false } },
+    allowPositionals: true,
+  });
+  const problems = [...validateDist(positionals[0] ?? "dist")];
+  const workerProblem = values.deploy ? checkWorkerConfig("wrangler.json") : undefined;
+  if (workerProblem !== undefined) problems.push(workerProblem);
+  for (const problem of problems) console.error(problem);
+  if (problems.length > 0) process.exitCode = 1;
+}
