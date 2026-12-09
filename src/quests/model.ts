@@ -1,0 +1,190 @@
+import { textOf } from "../data/names.ts";
+import type {
+  FeatureId,
+  FloorId,
+  ObjectiveId,
+  Quest,
+  QuestId,
+  QuestIndex,
+  QuestLocation,
+  QuestObjective,
+  QuestType,
+  StringsFile,
+  WorldPosition,
+} from "../data/schema.ts";
+import type { SearchEntry } from "../search/index.ts";
+
+export interface Marker {
+  readonly quest: QuestId;
+  readonly source: ObjectiveId | "start";
+  readonly kind: "point" | "area" | "mobile";
+  readonly position: WorldPosition;
+  readonly radius: number; // Metres, zero for points and mobile targets.
+  readonly conditional: boolean;
+  readonly floorId: FloorId | undefined;
+  readonly featureId: FeatureId | undefined;
+}
+
+export interface FloorOwner {
+  readonly entrances: ReadonlyArray<{
+    readonly featureId: FeatureId;
+    readonly floorId: FloorId;
+    readonly position: WorldPosition;
+  }>;
+  readonly floors: ReadonlyArray<{ readonly id: FloorId }>;
+}
+
+export interface Focus {
+  readonly x: number;
+  readonly y: number;
+  readonly sel: FeatureId | undefined;
+}
+
+export interface FloorMarker {
+  readonly floorId: FloorId;
+  readonly position: WorldPosition;
+  readonly label: string;
+}
+
+export function visibleObjectives(quest: Quest, revealed: boolean): ReadonlyArray<QuestObjective> {
+  if (revealed) return quest.objectives;
+  const firstStage = quest.objectives.reduce(
+    (lowest, objective) => Math.min(lowest, objective.stage),
+    Infinity,
+  );
+  return quest.objectives.filter((objective) => objective.stage === firstStage);
+}
+
+export function hiddenCount(quest: Quest, revealed: boolean): number {
+  return quest.objectives.length - visibleObjectives(quest, revealed).length;
+}
+
+export function markersOf(
+  quest: QuestId,
+  source: ObjectiveId | "start",
+  locations: ReadonlyArray<QuestLocation>,
+): ReadonlyArray<Marker> {
+  const base = {
+    quest,
+    source,
+    radius: 0,
+    conditional: false,
+    floorId: undefined,
+    featureId: undefined,
+  };
+  const positions = new Set<string>();
+  return locations
+    .flatMap((location): ReadonlyArray<Marker> => {
+      switch (location._tag) {
+        case "Point":
+          return [
+            {
+              ...base,
+              kind: "point",
+              position: location.position,
+              floorId: location.floorId,
+              featureId: location.featureId,
+            },
+          ];
+        case "SearchArea":
+          return [
+            {
+              ...base,
+              kind: "area",
+              position: location.centre,
+              radius: location.radius,
+              floorId: location.floorId,
+            },
+          ];
+        case "MobileTarget":
+          return location.knownPositions.map((position) => ({ ...base, kind: "mobile", position }));
+        case "Unresolved":
+          return [];
+        case "ConditionalTarget":
+          return markersOf(quest, source, [location.target]).map((marker) => ({
+            ...marker,
+            conditional: true,
+          }));
+      }
+    })
+    .filter(({ position: { x, y, z } }) => {
+      // Keep the first marker at each stored position for this quest and source.
+      const position = `${x},${y},${z}`;
+      if (positions.has(position)) return false;
+      positions.add(position);
+      return true;
+    });
+}
+
+function startMarkers(quest: Quest): ReadonlyArray<Marker> {
+  return markersOf(
+    quest.id,
+    "start",
+    quest.starts.map((start) => start.location),
+  );
+}
+
+export function mapMarkers(
+  quests: ReadonlyArray<Quest>,
+  selected: QuestId | undefined,
+  revealed: ReadonlyArray<QuestId>,
+  hiddenTypes: ReadonlyArray<QuestType>,
+): ReadonlyArray<Marker> {
+  if (selected === undefined) {
+    return quests.flatMap((quest) => (hiddenTypes.includes(quest.type) ? [] : startMarkers(quest)));
+  }
+  const quest = quests.find((quest) => quest.id === selected);
+  if (quest === undefined) return [];
+  return [
+    ...startMarkers(quest),
+    ...visibleObjectives(quest, revealed.includes(quest.id)).flatMap((objective) =>
+      markersOf(quest.id, objective.id, objective.locations),
+    ),
+  ];
+}
+
+export function entranceFor(
+  interiors: ReadonlyArray<FloorOwner>,
+  floorId: FloorId,
+): FloorOwner["entrances"][number] | undefined {
+  const interior = interiors.find(({ floors }) => floors.some(({ id }) => id === floorId));
+  return (
+    interior?.entrances.find((entrance) => entrance.floorId === floorId) ?? interior?.entrances[0]
+  );
+}
+
+export function focusOf(
+  objective: QuestObjective,
+  quest: QuestId,
+  interiors: ReadonlyArray<FloorOwner>,
+): Focus | undefined {
+  const [marker] = markersOf(quest, objective.id, objective.locations);
+  if (marker === undefined) return undefined;
+  const entrance =
+    marker.floorId === undefined ? undefined : entranceFor(interiors, marker.floorId);
+  const { x, y } = entrance?.position ?? marker.position;
+  return { x, y, sel: entrance?.featureId ?? marker.featureId };
+}
+
+export function floorMarkers(
+  quest: Quest,
+  revealed: boolean,
+  strings: StringsFile | undefined,
+): ReadonlyArray<FloorMarker> {
+  return visibleObjectives(quest, revealed).flatMap((objective) => {
+    const label = textOf(strings, objective.textStringId) ?? objective.id;
+    return markersOf(quest.id, objective.id, objective.locations).flatMap(({ floorId, position }) =>
+      floorId === undefined ? [] : [{ floorId, position, label }],
+    );
+  });
+}
+
+export function questEntries(
+  index: QuestIndex,
+  strings: StringsFile | undefined,
+): ReadonlyArray<SearchEntry> {
+  return index.quests.flatMap((quest): ReadonlyArray<SearchEntry> => {
+    const text = textOf(strings, quest.titleStringId);
+    return text === undefined ? [] : [{ id: quest.id, text, kind: "quest" }];
+  });
+}
