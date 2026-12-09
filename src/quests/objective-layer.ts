@@ -1,5 +1,6 @@
 // The quest marker layer: one OpenLayers feature per marker of `mapMarkers`, drawn in the quest
-// colour. The markers are plain data; the styles are read from the page's tokens on first draw.
+// colour. The markers are plain data; the styles are made from the page's tokens on the first draw
+// after the layer is made or its tokens are refreshed.
 import Feature, { type FeatureLike } from "ol/Feature";
 import { asArray } from "ol/color";
 import Circle from "ol/geom/Circle";
@@ -11,7 +12,7 @@ import CircleStyle from "ol/style/Circle";
 import Fill from "ol/style/Fill";
 import Stroke from "ol/style/Stroke";
 import Style from "ol/style/Style";
-import { PIN_LAYER_Z } from "../map/features.ts";
+import { OBJECTIVE_LAYER_Z } from "../map/layer-order.ts";
 import { readMapTokens, type MapTokens } from "../map/tokens.ts";
 import type { Marker } from "./model.ts";
 
@@ -74,19 +75,31 @@ function featureOf(marker: Marker): Feature<Geometry> {
   });
 }
 
+/** Each quest layer's styles, made on its first draw; no entry until then. */
+const layerStyles = new WeakMap<VectorLayer<VectorSource>, ObjectiveStyles>();
+
 export function createObjectiveLayer(markers: ReadonlyArray<Marker>): VectorLayer<VectorSource> {
-  let styles: ObjectiveStyles | undefined;
-  const styleOf = (feature: FeatureLike): Style | undefined => {
-    const kind: unknown = feature.get("kind");
-    if (!isKind(kind)) return undefined;
-    styles ??= stylesOf(readMapTokens(document.documentElement));
-    return styles[kind][feature.get("conditional") === true ? 1 : 0];
-  };
-  return new VectorLayer({
+  const layer: VectorLayer<VectorSource> = new VectorLayer({
     source: new VectorSource({ features: markers.map(featureOf) }),
-    zIndex: PIN_LAYER_Z + 1,
-    style: styleOf,
+    zIndex: OBJECTIVE_LAYER_Z,
+    style: (feature: FeatureLike): Style | undefined => {
+      const kind: unknown = feature.get("kind");
+      if (!isKind(kind)) return undefined;
+      let styles = layerStyles.get(layer);
+      if (styles === undefined) {
+        styles = stylesOf(readMapTokens(document.documentElement));
+        layerStyles.set(layer, styles);
+      }
+      return styles[kind][feature.get("conditional") === true ? 1 : 0];
+    },
   });
+  return layer;
+}
+
+/** Makes the layer's styles again from the page's current tokens, as `refreshLayerTokens` does for pins. */
+export function refreshObjectiveTokens(layer: VectorLayer<VectorSource>): void {
+  layerStyles.delete(layer);
+  layer.changed();
 }
 
 export function setObjectiveMarkers(
@@ -95,6 +108,7 @@ export function setObjectiveMarkers(
 ): void {
   const source = layer.getSource();
   if (source === null) return;
-  source.clear();
+  // Quietly: `addFeatures` raises the one change event that repaints the layer.
+  source.clear(true);
   source.addFeatures(markers.map(featureOf));
 }

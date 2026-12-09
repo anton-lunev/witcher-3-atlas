@@ -12,6 +12,7 @@ import type Style from "ol/style/Style";
 import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
 import type { Filters } from "../state/preferences.ts";
 import { isVisible } from "./filters.ts";
+import { PIN_LAYER_Z } from "./layer-order.ts";
 import type { PinArt } from "./pin-symbols.ts";
 import { PinStyles } from "./symbols.ts";
 import { readMapTokens } from "./tokens.ts";
@@ -20,9 +21,6 @@ import { readMapTokens } from "./tokens.ts";
 export const PIN_OVERLAY = "pins";
 /** CSS px within which pins fall into one cluster. */
 export const CLUSTER_DISTANCE = 40;
-
-/** The pin layer's place in the stack; the quest objective layer is drawn one above it. */
-export const PIN_LAYER_Z = 20;
 
 type PinFeature = Feature<Point>;
 
