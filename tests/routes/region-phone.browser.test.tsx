@@ -180,6 +180,8 @@ describe.each([
     await openApp("/fixture-land?x=-80&y=-100&res=0.5");
     await expect.poll(() => map().element().querySelector("canvas")).not.toBeNull();
     await quiet();
+    await journalToggle().click();
+    await expect.element(journal()).toBeVisible();
     const preview = page.getByRole("figure", { name: en.interior.preview });
     await repeatUntil(
       () => {
@@ -207,8 +209,9 @@ describe.each([
       .toBeVisible();
     const before = bounds(preview.element());
     const mapBefore = bounds(map().element());
-    scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
-    expect(scrollY).toBeGreaterThan(0);
+    const at = scrollY;
+    scrollTo({ top: at > 0 ? 0 : document.documentElement.scrollHeight, behavior: "instant" });
+    expect(scrollY).not.toBe(at);
     await quiet();
     expect(bounds(map().element()).top).toBe(mapBefore.top);
     const after = bounds(preview.element());
@@ -250,11 +253,20 @@ test("with the on-screen keyboard up the result list keeps three rows", async ()
 describe.each([
   [360, 640],
   [375, 553],
+  [320, 512],
 ])("at %i × %i, a phone with browser toolbars", (width, height) => {
   test("Filters and the journal's title show without scrolling", async () => {
     await page.viewport(width, height);
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await expect.element(map()).toBeVisible();
+    const mapBox = bounds(map().element());
+    expect(mapBox.height).toBeCloseTo(Math.min(0.55 * height, height - 232) - 1, 0);
+    const notice = page.getByRole("contentinfo");
+    await expect.element(notice.getByText(en.about.notice)).toBeVisible();
+    expect(bounds(notice.element()).top).toBeGreaterThanOrEqual(mapBox.top);
+    await document.fonts.ready;
+    expect(bounds(notice.element()).height).toBeLessThanOrEqual(40);
+    expect(tappable(notice.getByRole("link", { name: en.nav.about }).element())).toBe(true);
     expect(scrollY).toBe(0);
     expect(tappable(filtersButton().element())).toBe(true);
     expect(tappable(journalToggle().element())).toBe(true);

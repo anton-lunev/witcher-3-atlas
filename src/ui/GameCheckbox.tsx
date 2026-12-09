@@ -1,6 +1,7 @@
 import { CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import { use, type ReactNode } from "react";
 import { Checkbox } from "../components/ui/checkbox.tsx";
+import { cn } from "../lib/utils.ts";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
 
 export function GameCheckbox(props: {
@@ -14,11 +15,11 @@ export function GameCheckbox(props: {
       <Checkbox
         checked={props.checked}
         onCheckedChange={(checked) => props.onChange(checked === true)}
-        className={
-          hasArt
-            ? "group/game-check border-transparent! bg-transparent! focus-visible:ring-0! focus-visible:outline-none! forced-colors:focus-visible:outline-solid!"
-            : ""
-        }
+        className={cn(
+          "cursor-pointer transition-[filter] ease-out group-hover/shortcut-check:brightness-125",
+          hasArt &&
+            "group/game-check border-transparent! bg-transparent! focus-visible:ring-0! focus-visible:outline-none! forced-colors:focus-visible:outline-solid!",
+        )}
         render={(buttonProps) => (
           <button {...buttonProps}>
             {hasArt ? (

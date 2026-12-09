@@ -1,6 +1,8 @@
 // Barlow Condensed, only here: the owner compares it with the atlas family (docs/ui.md section 3.1).
 import "@fontsource/barlow-condensed/latin-400.css";
 import "@fontsource/barlow-condensed/latin-ext-400.css";
+import { Link } from "@tanstack/react-router";
+import { Button as LinkButton } from "@ui-sdk/react/button";
 import { Schema } from "effect";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -29,7 +31,14 @@ import { TrackerRow, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { QuestTypeRow } from "../quests/QuestTypeFilter.tsx";
 import { shortcuts } from "../shortcuts/registry.ts";
 import { KeyHint, ShortcutCheckRow, ShortcutHelpPanel } from "../shortcuts/ShortcutHelp.tsx";
-import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import {
+  NOTICE,
+  PAGE_GUTTER,
+  PAGE_HEADING,
+  PANEL,
+  QUIET_LINK,
+  TEXT_BUTTON,
+} from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { artFile, GameSymbol, usePixelRatio } from "../ui/gameUi.tsx";
 import { FilterRow, LegendIcon } from "../ui/FilterRow.tsx";
@@ -37,7 +46,7 @@ import { FilterList } from "../ui/MapFilters.tsx";
 import { UI_SYMBOL_NAMES } from "../ui/ui-element-names.ts";
 import { RegionName } from "../ui/RegionName.tsx";
 import { SearchField, SearchListSample } from "../ui/SearchBox.tsx";
-import { MapTab } from "../ui/TopBar.tsx";
+import { MapTab } from "../ui/MapTab.tsx";
 
 const decodeManifest = Schema.decodeSync(RegionManifest);
 const availableLayer = (kind: LayerKind) =>
@@ -149,12 +158,16 @@ export function Design(): ReactNode {
   const sample = t("design.sample");
   return (
     <div className={`${PAGE_GUTTER} flex flex-col gap-6`}>
-      <h2 className={PAGE_HEADING}>{t("design.title")}</h2>
+      <div>
+        <LinkButton render={<Link to="/" />} className={QUIET_LINK}>
+          {t("nav.home")}
+        </LinkButton>
+        <h2 className={PAGE_HEADING}>{t("design.title")}</h2>
+      </div>
 
       <section className="flex flex-wrap items-start gap-4">
-        {/* Inert: a second current-page Map link would be announced and focusable in the page. */}
         <Box name="shell/tab/selected" inert>
-          <MapTab current />
+          <MapTab />
         </Box>
         <Box name="shell/notice/rest">
           <p className={NOTICE}>{t("about.notice")}</p>

@@ -13,6 +13,7 @@ import {
 import { RegionId } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import {
+  expectHover,
   fill,
   layerOf,
   manifestOf,
@@ -100,6 +101,19 @@ test("the home page lists the regions by name and a link opens one", async () =>
   expect(location.pathname).toBe("/fixture-land");
 });
 
+test("the desktop map reaches every edge of the window", async () => {
+  await page.viewport(1280, 720);
+  try {
+    await openApp("/fixture-land");
+    const map = page.getByRole("application", { name: en.map.label });
+    await expect.element(map).toBeVisible();
+    const { top, right, bottom, left } = map.element().getBoundingClientRect();
+    expect([top, right, bottom, left]).toEqual([0, innerWidth, innerHeight, 0]);
+  } finally {
+    await page.viewport(414, 896);
+  }
+});
+
 test("switching regions in place closes the phone filter panel", async () => {
   await page.viewport(390, 844);
   try {
@@ -178,6 +192,9 @@ test("a layer switch writes the layer, replaces the history entry and keeps the 
   await openApp("/fixture-land?x=100&y=50&res=4");
   await expect.element(layerValue()).toHaveTextContent(en.map.layer.regional);
   const entries = history.length;
+  for (const name of [en.map.layerPrevious, en.map.layerNext]) {
+    await expectHover(page.getByRole("button", { name }));
+  }
   await nextLayer().click();
   await expect.poll(() => location.search).toBe("?x=100&y=50&res=4&layer=outdoor");
   await expect.element(layerValue()).toHaveTextContent(en.map.layer.outdoor);
@@ -217,7 +234,6 @@ test("a region the entry lists whose manifest answers 404 is a failed load, not 
 const MANIFEST = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
 const requestsFor = (spy: ReturnType<typeof serve>, url: string): number =>
   requestedUrls(spy).filter((requested) => requested === url).length;
-const nav = (name: string) => page.getByRole("navigation").getByRole("link", { name });
 
 test("a region that failed to load is requested again when its page is opened again", async () => {
   const spy = serve(FILES, { [MANIFEST]: 500 });
@@ -228,7 +244,8 @@ test("a region that failed to load is requested again when its page is opened ag
   // the request and its one retry
   expect(requestsFor(spy, MANIFEST)).toBe(2);
   serve(FILES);
-  await nav(en.nav.map).click();
+  await page.getByRole("link", { name: en.nav.about }).click();
+  await page.getByRole("link", { name: en.nav.home }).click();
   await page.getByRole("link", { name: "Fixture Land" }).click();
   await expect.element(page.getByRole("heading", { level: 2, name: "Fixture Land" })).toBeVisible();
   expect(requestsFor(spy, MANIFEST)).toBe(3);
@@ -242,7 +259,7 @@ test("an entry manifest that failed to load is requested again when the home pag
   serve(FILES);
   await page.getByRole("contentinfo").getByRole("link", { name: en.nav.about }).click();
   await expect.element(page.getByRole("heading", { name: en.about.heading })).toBeVisible();
-  await nav(en.nav.map).click();
+  await page.getByRole("link", { name: en.nav.home }).click();
   await expect.element(page.getByRole("link", { name: "Fixture Land" })).toBeVisible();
   expect(page.getByText(en.home.noData).query()).toBeNull();
   // the entry and the strings atoms both read it again, and share the one request
