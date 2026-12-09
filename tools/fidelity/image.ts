@@ -122,7 +122,7 @@ export function borderMedian(image: Rgba): readonly [number, number, number] {
     for (let x = 0; x < image.width; x++) {
       if (x > 1 && y > 1 && x < image.width - 2 && y < image.height - 2) continue;
       const i = (y * image.width + x) * 4;
-      for (let c = 0; c < 3; c++) channels[c]!.push(image.data[i + c] ?? 0);
+      channels.forEach((channel, c) => channel.push(image.data[i + c] ?? 0));
     }
   }
   const median = (values: Array<number>): number =>

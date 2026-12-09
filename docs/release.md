@@ -22,12 +22,14 @@ Only the owner signs in and deploys. CI and agents never deploy.
 
 ## Check
 
-1. Set `ATLAS_BASE_URL` to the deployed origin. The full suite command is `ATLAS_BASE_URL="https://<origin>" pnpm run test:e2e`. In PowerShell, set `$env:ATLAS_BASE_URL = "https://<origin>"` before the Playwright command.
+1. Set `ATLAS_BASE_URL` to the deployed origin. In PowerShell, set `$env:ATLAS_BASE_URL = "https://<origin>"`.
 2. A real-data deployment lacks the data expected by the fixture tests, including the journey in `e2e/quest-journey.spec.ts`. With `ATLAS_BASE_URL` set, run `pnpm exec playwright test e2e/smoke.spec.ts --grep "deployed origin"` to run the three origin checks:
    - A region deep link returns the map with HTTP 200 and preserves the `layer` and `quest` parameters.
    - A missing tile returns HTTP 404 with a response type other than HTML.
    - The coverage file uses immutable caching for a year. The atlas entry's cache header omits `immutable`.
 3. With the same origin set, run `ATLAS_REAL_DATA=1 pnpm exec playwright test e2e/quest-journey.real.spec.ts` for the real-data journey. In PowerShell, set `$env:ATLAS_REAL_DATA = "1"` before running `pnpm exec playwright test e2e/quest-journey.real.spec.ts`.
+
+The missing-tile and immutable-cache checks fail against `vite preview`, which serves the app shell for missing paths and ignores Cloudflare's `_headers` file.
 
 ## Deployments
 

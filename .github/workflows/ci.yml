@@ -37,6 +37,7 @@ jobs:
       - run: pnpm test
       - run: pnpm run data:fixtures
       - run: pnpm run build
+      - run: node tools/validate-dist.ts
       - run: pnpm run test:e2e
         env:
           # The step above built dist/, so the test server only previews it.

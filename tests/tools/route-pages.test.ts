@@ -25,13 +25,28 @@ const dist = (regions: ReadonlyArray<string>, withIndex = true): string => {
 
 test("each route becomes a copy of index.html", () => {
   const dir = dist(["skellige", "fixture-land"]);
-  expect(writeRoutePages(dir)).toEqual(["about.html", "fixture-land.html", "skellige.html"]);
-  for (const name of ["about.html", "fixture-land.html", "skellige.html"])
+  expect(writeRoutePages(dir)).toEqual([
+    "about.html",
+    "design.html",
+    "fixture-land.html",
+    "skellige.html",
+  ]);
+  for (const name of ["about.html", "design.html", "fixture-land.html", "skellige.html"])
     expect(readFileSync(join(dir, name), "utf8")).toBe(INDEX);
 });
 
 test("a region that would shadow another route or file is refused, and nothing is written", () => {
-  for (const id of ["about", "all", "coverage", "data", "assets", "atlas", "index", "404"]) {
+  for (const id of [
+    "about",
+    "design",
+    "all",
+    "coverage",
+    "data",
+    "assets",
+    "atlas",
+    "index",
+    "404",
+  ]) {
     expect(RESERVED_PAGES.has(id)).toBe(true);
     const dir = dist(["fixture-land", id]);
     expect(() => writeRoutePages(dir)).toThrow(`Reserved route page for region ID "${id}"`);
