@@ -18,7 +18,7 @@
     "loadFailed": "The region could not be loaded."
   },
   "map": {
-    "label": "Map",
+    "label": "Region view",
     "layerSwitch": "Terrain style",
     "layerPrevious": "Previous artwork",
     "layerNext": "Next artwork",
@@ -41,7 +41,7 @@
       "exploration": "Exploration",
       "buffs": "Buffs",
       "other": "Other",
-      "hidden": "Not on the game's map"
+      "hidden": "Not shown in the game"
     },
     "expansion": {
       "base": "Base game",

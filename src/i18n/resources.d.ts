@@ -29,7 +29,7 @@ export default interface Resources {
         "buffs": "Buffs",
         "exploration": "Exploration",
         "general": "General",
-        "hidden": "Not on the game's map",
+        "hidden": "Not shown in the game",
         "other": "Other"
       },
       "expansion": {
@@ -63,7 +63,7 @@ export default interface Resources {
     },
     "loading": "Loading…",
     "map": {
-      "label": "Map",
+      "label": "Region view",
       "layer": {
         "outdoor": "Outdoor minimap",
         "regional": "Regional map",
