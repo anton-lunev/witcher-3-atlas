@@ -20,10 +20,12 @@ const GLOW_ROOM = 8;
 /** Twips per stage pixel. */
 export const TWIPS_PER_PIXEL = 20;
 
+/** Each PNG an Image layer names, decoded, by href. */
+export type PinImages = ReadonlyMap<string, CanvasImageSource>;
+
 export interface PinArt {
   readonly symbols: ReadonlyMap<string, PinSymbol>;
-  /** Each PNG an Image layer names, decoded, by href. */
-  readonly images: ReadonlyMap<string, CanvasImageSource>;
+  readonly images: PinImages;
   /** Task 8's `pinGlow`, drawn under the selected pin; undefined when the interface elements are missing. */
   readonly glow: UiSymbol | undefined;
 }
@@ -109,7 +111,7 @@ function drawLayer(
   context: CanvasRenderingContext2D,
   layer: PinLayer | PinFilteredLayer,
   devicePerStage: number,
-  art: PinArt,
+  images: PinImages,
   tokens: MapTokens | undefined,
 ): void {
   switch (layer._tag) {
@@ -131,7 +133,7 @@ function drawLayer(
       });
       return;
     case "Image": {
-      const image = art.images.get(layer.href);
+      const image = images.get(layer.href);
       if (image === undefined) return;
       context.save();
       context.clip(new Path2D(layer.clip), "evenodd");
@@ -146,11 +148,11 @@ function drawLayer(
     case "Clip":
       context.save();
       for (const d of layer.clips) context.clip(new Path2D(d), "evenodd");
-      for (const inner of layer.layers) drawLayer(context, inner, devicePerStage, art, tokens);
+      for (const inner of layer.layers) drawLayer(context, inner, devicePerStage, images, tokens);
       context.restore();
       return;
     case "Filter":
-      drawFiltered(context, layer.filters, layer.layers, devicePerStage, art, tokens);
+      drawFiltered(context, layer.filters, layer.layers, devicePerStage, images, tokens);
       return;
   }
 }
@@ -164,10 +166,10 @@ export function drawPinSymbol(
   context: CanvasRenderingContext2D,
   layers: ReadonlyArray<PinLayer>,
   devicePerStage: number,
-  art: PinArt,
+  images: PinImages,
   tokens: MapTokens | undefined,
 ): void {
-  for (const layer of layers) drawLayer(context, layer, devicePerStage, art, tokens);
+  for (const layer of layers) drawLayer(context, layer, devicePerStage, images, tokens);
 }
 
 /**
@@ -181,14 +183,14 @@ function drawFiltered(
   filters: ReadonlyArray<PinFilter>,
   layers: ReadonlyArray<PinFilteredLayer>,
   devicePerStage: number,
-  art: PinArt,
+  images: PinImages,
   tokens: MapTokens | undefined,
 ): void {
   const { width, height } = context.canvas;
   let current = canvasOf(width, height);
   const source = context2d(current);
   source.setTransform(context.getTransform());
-  for (const layer of layers) drawLayer(source, layer, devicePerStage, art, tokens);
+  for (const layer of layers) drawLayer(source, layer, devicePerStage, images, tokens);
   for (const filter of filters) {
     const next = canvasOf(width, height);
     const target = context2d(next, { willReadFrequently: true });
@@ -341,10 +343,32 @@ export function symbolAt(
   size: readonly [number, number],
 ): HTMLCanvasElement {
   const canvas = canvasOf(size[0], size[1]);
-  const perTwip = (scale * pixelRatio) / TWIPS_PER_PIXEL;
-  const glow = selected ? art.glow : undefined;
-  drawSymbol(context2d(canvas), symbol, art, tokens, pixelRatio, perTwip, glow, origin);
+  drawSymbolAt(context2d(canvas), symbol, art, tokens, pixelRatio, scale, selected, origin);
   return canvas;
+}
+
+/** `symbolAt`'s drawing, into a context the caller has sized and cleared. */
+export function drawSymbolAt(
+  context: CanvasRenderingContext2D,
+  symbol: PinSymbol,
+  art: PinArt,
+  tokens: MapTokens,
+  pixelRatio: number,
+  scale: number,
+  selected: boolean,
+  origin: readonly [number, number],
+): void {
+  const perTwip = (scale * pixelRatio) / TWIPS_PER_PIXEL;
+  drawSymbol(
+    context,
+    symbol,
+    art,
+    tokens,
+    pixelRatio,
+    perTwip,
+    selected ? art.glow : undefined,
+    origin,
+  );
 }
 
 /** The glow, if any, centred on `origin`, then the symbol with its origin at `origin`. */
@@ -362,8 +386,8 @@ function drawSymbol(
     const [gx, gy, gw, gh] = glow.viewBox;
     context.setTransform(perTwip, 0, 0, perTwip, origin[0], origin[1]);
     context.translate(-(gx + gw / 2), -(gy + gh / 2));
-    drawPinSymbol(context, glow.layers, pixelRatio, art, tokens);
+    drawPinSymbol(context, glow.layers, pixelRatio, art.images, tokens);
   }
   context.setTransform(perTwip, 0, 0, perTwip, origin[0], origin[1]);
-  drawPinSymbol(context, symbol.layers, pixelRatio, art, tokens);
+  drawPinSymbol(context, symbol.layers, pixelRatio, art.images, tokens);
 }

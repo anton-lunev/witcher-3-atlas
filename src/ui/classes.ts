@@ -25,18 +25,25 @@ export const DIALOG_MESSAGE =
 export const HINT_LABEL = "text-[22px] text-w3-hint w3-glow";
 
 /**
+ * The region box's label line (worldmap 792, frame 790), which the text buttons share: 48.14 px
+ * tall, 10 px on each side, the baseline 31.51 px below the top (the field at y 895.25 in a box
+ * from 886.95, then the 2 px gutter and 18100 / 20480 × 24): centred, then 1.3 px lower.
+ */
+export const HEADER_LINE = "inline-flex min-h-[48.14px] items-center px-[10px] pt-[1.3px]";
+
+/**
  * Section 12, text buttons: frame 616 with the panel fill, the region box's 24 px #a08968 in upper
  * case, #ede0ce under the pointer, the map's white selection frame while pressed, #635f5e disabled.
  * Works on a generated `Button` and on a link; on a `Button` it also replaces the generated
  * colours, size, weight, press offset, fade and transition, which the game does not have. The type
  * role is important because the generated `text-sm` comes later in the stylesheet and would win.
- * The label's baseline is the region box's, 31.51 px below the top (the field at y 895.25 in a box
- * from 886.95, then the 2 px gutter and 18100 / 20480 × 24): centred, then 1.3 px lower.
+ * The label sits on the region box's line (`HEADER_LINE`).
  */
 export const TEXT_BUTTON = [
   PANEL,
   "w3-sel-map w3-type-header! text-w3-muted",
-  "inline-flex h-auto min-h-[48.14px] items-center justify-center whitespace-nowrap px-[10px] pt-[1.3px] pb-0 font-normal",
+  HEADER_LINE,
+  "h-auto justify-center whitespace-nowrap pb-0 font-normal",
   "transition-none hover:bg-w3-panel hover:text-w3-bright focus-visible:border-transparent",
   "active:after:visible active:not-aria-[haspopup]:translate-y-0 aria-pressed:after:visible",
   "disabled:text-w3-disabled disabled:opacity-100",

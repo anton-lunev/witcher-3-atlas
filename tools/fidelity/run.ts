@@ -289,7 +289,13 @@ async function capture(
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x: x + window.scrollX, y: y + window.scrollY, width, height };
     });
-    return crop(shot, boxInCapture(rect, ratio));
+    const inside = boxInCapture(rect, ratio);
+    const whole =
+      inside.x === 0 &&
+      inside.y === 0 &&
+      inside.width === shot.width &&
+      inside.height === shot.height;
+    return whole ? shot : crop(shot, inside);
   }
   let page = pages.screens.get(target.path);
   if (page === undefined) {

@@ -114,7 +114,7 @@ test("a drop shadow is the box blur of the alpha, not the canvas blur filter", (
   const context = canvas.getContext("2d")!;
   context.translate(200, 200);
   // one device pixel per twip: 20 device pixels per stage pixel, so the blur box is 40 px wide
-  drawPinSymbol(context, SHADOWED.layers, 20, ART, readMapTokens(document.documentElement));
+  drawPinSymbol(context, SHADOWED.layers, 20, ART.images, readMapTokens(document.documentElement));
   expect(context.filter).toBe("none");
   expect(pixel(canvas, 200 + 210, 300)).toEqual([51, 51, 51, 255]);
   expect(pixel(canvas, 200 + 230, 300)[3]).toBe(0);

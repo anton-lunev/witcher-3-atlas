@@ -2,7 +2,13 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { PinSymbol } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { LEGEND_SCALE, symbolAt, TWIPS_PER_PIXEL, type PinArt } from "../map/pin-symbols.ts";
+import {
+  context2d,
+  drawSymbolAt,
+  LEGEND_SCALE,
+  TWIPS_PER_PIXEL,
+  type PinArt,
+} from "../map/pin-symbols.ts";
 import { tokensOnceFontsReady } from "../map/tokens.ts";
 import { GameSymbol, usePixelRatio } from "./gameUi.tsx";
 
@@ -123,7 +129,11 @@ export function LegendIcon(props: { readonly symbol: PinSymbol; readonly art: Pi
           if (cancelled) return;
           const size = [Math.round(boxWidth * ratio), Math.round(boxHeight * ratio)] as const;
           const origin = [(originX - left) * ratio, (originY - top) * ratio] as const;
-          const drawn = symbolAt(
+          // Setting the size clears the canvas and resets its transform.
+          canvas.width = size[0];
+          canvas.height = size[1];
+          drawSymbolAt(
+            context2d(canvas),
             props.symbol,
             props.art,
             tokens,
@@ -131,11 +141,7 @@ export function LegendIcon(props: { readonly symbol: PinSymbol; readonly art: Pi
             LEGEND_SCALE,
             false,
             origin,
-            size,
           );
-          canvas.width = size[0];
-          canvas.height = size[1];
-          canvas.getContext("2d")?.drawImage(drawn, 0, 0);
         });
         // React 19 calls this on unmount and before the ref callback runs again.
         return () => {

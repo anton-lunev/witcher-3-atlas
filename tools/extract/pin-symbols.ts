@@ -640,15 +640,13 @@ class FrameResolver {
   ): Drawn {
     const local = this.walk(display, IDENTITY, tint, path, kept);
     const { bounds } = local;
-    const { allowAlpha, dropText, spriteFrame, bitmapStem } = this.#options;
-    const everything = new FrameResolver(this.#movie, this.#sources, {
-      allowAlpha,
-      dropText,
-      bitmapStem,
-      ...(spriteFrame === undefined ? {} : { spriteFrame }),
-    });
-    const points = pointBounds(everything.walk(display, IDENTITY, tint, path, true).layers);
-    if (bounds === undefined || points === undefined) return local;
+    if (bounds === undefined) return local;
+    const points = pointBounds(
+      kept && this.#options.paint === undefined
+        ? local.layers
+        : this.drawnByAll(display, tint, path),
+    );
+    if (points === undefined) return local;
     const x = sliceAxis(points.xMin, points.xMax, grid.xMin, grid.xMax, matrix.a, matrix.tx);
     const y = sliceAxis(points.yMin, points.yMax, grid.yMin, grid.yMax, matrix.d, matrix.ty);
     const cell = (
@@ -671,6 +669,22 @@ class FrameResolver {
         yMax: y(bounds.yMax),
       },
     };
+  }
+
+  /** Every layer of `display`, whatever `keep` and `paint` leave out. */
+  drawnByAll(
+    display: ReadonlyArray<SwfPlacement>,
+    tint: SwfColourTransform,
+    path: ReadonlyArray<string>,
+  ): ReadonlyArray<Layer> {
+    const { allowAlpha, dropText, spriteFrame, bitmapStem } = this.#options;
+    const everything = new FrameResolver(this.#movie, this.#sources, {
+      allowAlpha,
+      dropText,
+      bitmapStem,
+      ...(spriteFrame === undefined ? {} : { spriteFrame }),
+    });
+    return everything.walk(display, IDENTITY, tint, path, true).layers;
   }
 
   /**

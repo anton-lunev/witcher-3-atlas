@@ -24,9 +24,9 @@ import type { UiSymbolName } from "./ui-element-names.ts";
 export interface GameUi {
   readonly frames: ReadonlyArray<UiFrame>;
   readonly symbols: ReadonlyArray<UiSymbol>;
-  /** Each PNG the frames and symbols name, as a data URL, so that an SVG used as an image can show it. */
+  /** Each PNG the frames name, as a data URL, so that an SVG used as an image can show it. */
   readonly images: ReadonlyMap<string, string>;
-  /** The same PNGs decoded, for the symbols the canvas draws. */
+  /** Each PNG the symbols name, decoded, for the canvas that draws them. */
   readonly pictures: ReadonlyMap<string, ImageBitmap>;
   /** Drawn by the stylesheet, which loads each PNG itself. */
   readonly bitmaps: ReadonlyArray<UiBitmap>;
@@ -62,23 +62,25 @@ export async function loadGameUi(
   base: string,
   fetchImage: (url: string) => Promise<Blob>,
 ): Promise<GameUi> {
-  const hrefs = new Set(
-    [...file.frames, ...file.symbols].flatMap((element) => imageHrefs(element.layers)),
-  );
-  const images = await Promise.all(
-    [...hrefs].map(async (href) => {
+  const { frames, symbols, bitmaps } = file;
+  // A frame is drawn as an SVG image, which needs a data URL; a symbol by the canvas, which needs
+  // the decoded picture. Each PNG is fetched once and converted only for what names it.
+  const frameHrefs = new Set(frames.flatMap((element) => imageHrefs(element.layers)));
+  const symbolHrefs = new Set(symbols.flatMap((element) => imageHrefs(element.layers)));
+  const images = new Map<string, string>();
+  const pictures = new Map<string, ImageBitmap>();
+  await Promise.all(
+    [...new Set([...frameHrefs, ...symbolHrefs])].map(async (href) => {
       const blob = await fetchImage(`${base}${href}`);
-      return [href, await dataUrlOf(blob), await createImageBitmap(blob)] as const;
+      await Promise.all([
+        frameHrefs.has(href) ? dataUrlOf(blob).then((url) => images.set(href, url)) : undefined,
+        symbolHrefs.has(href)
+          ? createImageBitmap(blob).then((picture) => pictures.set(href, picture))
+          : undefined,
+      ]);
     }),
   );
-  const { frames, symbols, bitmaps } = file;
-  return {
-    frames,
-    symbols,
-    images: new Map(images.map(([href, url]) => [href, url])),
-    pictures: new Map(images.map(([href, , picture]) => [href, picture])),
-    bitmaps,
-  };
+  return { frames, symbols, images, pictures, bitmaps };
 }
 
 const opacity = (attribute: string, paint: PinPaint): string =>
@@ -236,8 +238,7 @@ function canvasUrl(
   const canvas = canvasOf(Math.round(width * perTwip), Math.round(height * perTwip));
   const context = context2d(canvas);
   context.setTransform(perTwip, 0, 0, perTwip, -x * perTwip, -y * perTwip);
-  const art = { symbols: new Map(), images: pictures, glow: undefined };
-  drawPinSymbol(context, layers, pixelRatio, art, undefined);
+  drawPinSymbol(context, layers, pixelRatio, pictures, undefined);
   return canvas.toDataURL("image/png");
 }
 

@@ -122,20 +122,23 @@ test("a frame's image is nine-sliced to whole px with its slice", async () => {
   );
 });
 
-test("loadGameUi reads each PNG of a frame or symbol as a data URL, and no bitmap", async () => {
-  const requested: Array<string> = [];
-  const ui = await loadGameUi(FILE, "/base/", async (url) => {
-    requested.push(url);
-    return pixel();
-  });
-  expect(requested).toEqual([`/base/${IMAGE}`]);
-  expect([...ui.images.keys()]).toEqual([IMAGE]);
-  expect(ui.images.get(IMAGE)?.startsWith("data:image/png;base64,")).toBe(true);
+test("loadGameUi fetches each PNG once: a symbol's decoded, a frame's as a data URL", async () => {
+  const symbolOnly = await loadGameUi(FILE, "/base/", pixel);
+  expect([...symbolOnly.pictures.keys()]).toEqual([IMAGE]);
+  expect([...symbolOnly.images.keys()]).toEqual([]);
   const frame = {
     ...FILE.frames[0]!,
     viewBox: [0, -260, 580, 520] as const,
     layers: FILE.symbols[1]!.layers,
   };
+  const requested: Array<string> = [];
+  const ui = await loadGameUi({ ...FILE, frames: [frame] }, "/base/", async (url) => {
+    requested.push(url);
+    return pixel();
+  });
+  expect(requested).toEqual([`/base/${IMAGE}`]);
+  expect([...ui.pictures.keys()]).toEqual([IMAGE]);
+  expect(ui.images.get(IMAGE)?.startsWith("data:image/png;base64,")).toBe(true);
   const image = svgOf(frameSvg(frame, ui.images, 1)).querySelector("image");
   expect(image?.getAttribute("href")).toBe(ui.images.get(IMAGE));
 });

@@ -482,11 +482,9 @@ function QuestBoxes(): ReactNode {
   );
 }
 
-/** A part of a drawn canvas, in its pixels. */
+/** A drawn image and its size in pixels. */
 interface Picture {
   readonly source: CanvasImageSource;
-  readonly x: number;
-  readonly y: number;
   readonly width: number;
   readonly height: number;
 }
@@ -528,7 +526,7 @@ function pinPicture(
     [x * perTwip + margin, y * perTwip + margin],
     [Math.ceil(width * perTwip) + 2 * margin, Math.ceil(height * perTwip) + 2 * margin],
   );
-  return { source, x: 0, y: 0, width: source.width, height: source.height };
+  return { source, width: source.width, height: source.height };
 }
 
 /** The image of a style of `PinStyles`, at the size it is drawn. */
@@ -536,7 +534,7 @@ const styleImage = (style: Style): Picture | undefined => {
   const image = style.getImage();
   const [width, height] = image?.getImageSize() ?? [];
   if (image === null || width === undefined || height === undefined) return undefined;
-  return { source: image.getImage(1), x: 0, y: 0, width, height };
+  return { source: image.getImage(1), width, height };
 };
 
 /** Draws `paint`'s picture into `canvas`, one CSS pixel per device pixel ratio of canvas pixels. */
@@ -552,18 +550,7 @@ function showPicture(canvas: HTMLCanvasElement, paint: Paint, tokens: MapTokens)
   canvas.height = Math.round(height * ratio);
   canvas.style.width = `${width}px`;
   canvas.style.height = `${height}px`;
-  const { source, x, y } = picture;
-  context.drawImage(
-    source,
-    x,
-    y,
-    picture.width,
-    picture.height,
-    0,
-    0,
-    picture.width,
-    picture.height,
-  );
+  context.drawImage(picture.source, 0, 0);
 }
 
 /** A canvas drawn once the page's fonts are ready, so a count or label is set in the atlas family. */
