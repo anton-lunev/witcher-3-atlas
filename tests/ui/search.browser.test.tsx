@@ -95,15 +95,20 @@ test.each(["click", "Enter"])(
   },
 );
 
-test("the result list closes when the field loses focus", async () => {
-  await mount();
-  await field().fill("fixture");
-  const list = page.getByRole("listbox");
-  await expect.element(list).toBeVisible();
-  field().element().blur();
-  await expect.element(list).not.toBeInTheDocument();
-  await expect.element(field()).toHaveAttribute("aria-expanded", "false");
-});
+test.each(["blur", "Escape"])(
+  "%s dismisses a highlighted result without choosing it",
+  async (action) => {
+    await mount();
+    await field().fill("Old Quay");
+    await expect.element(option("Old Quay")).toHaveAttribute("aria-selected", "true");
+    if (action === "blur") field().element().blur();
+    else await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+    await expect.element(field()).toHaveAttribute("aria-expanded", "false");
+    await expect.element(field()).toHaveValue(action === "blur" ? "Old Quay" : "");
+    expect(chosen).toEqual([]);
+  },
+);
 
 test("a misspelt and a half-typed name still find the place", async () => {
   await mount();

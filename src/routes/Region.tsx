@@ -128,7 +128,7 @@ export function Region(): ReactNode {
   const journalBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
   const cardBox = useRef<HTMLDivElement>(null);
-  const { search, setSearch, historyState, back } = useRegionSearch();
+  const { search, setSearch, historyState, openFloor, closeFloor } = useRegionSearch();
   const { labels, searchEntries } = useAtomValue(regionNamesAtom(id));
   const strings = successOf(stringsResult);
 
@@ -210,12 +210,6 @@ export function Region(): ReactNode {
   const interiorName = open?.interior.entrances.some(({ featureId }) => featureId === selected?.id)
     ? selectedLabel
     : undefined;
-  const openFloor = (floor: FloorId, feature?: FeatureId): void => {
-    setSearch(feature === undefined ? { floor } : { sel: feature, floor }, {
-      state: { floorOpened: true },
-    });
-  };
-
   const focusSearch = () => searchField.current?.focus();
   const toggleFilters = () => setFiltersOpen((open) => !open);
   const toggleQuests = () => {
@@ -530,10 +524,7 @@ export function Region(): ReactNode {
         name={interiorName}
         markers={quest === undefined ? undefined : floorMarkers(quest, revealed, strings)}
         onFloorChange={(floor) => setSearch({ floor }, { replace: true })}
-        onClose={() => {
-          if (historyState?.floorOpened) back();
-          else setSearch({ floor: undefined }, { replace: true });
-        }}
+        onClose={closeFloor}
         finalFocus={() => {
           const opener = floorReturnFocus.current;
           floorReturnFocus.current = null;
