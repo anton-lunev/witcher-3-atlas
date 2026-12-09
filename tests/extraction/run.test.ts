@@ -45,6 +45,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "atlas.json",
     "data/.atlas-export",
     "data/coverage.<hash>.json",
+    "data/legend.<hash>.json",
     "data/pin-bitmap.<hash>.png",
     "data/pin-symbols.<hash>.json",
     "data/regions/fixture-land/features.<hash>.json",
@@ -82,6 +83,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
       },
     ],
     coverage: expect.stringMatching(/^data\/coverage\.[0-9a-f]{16}\.json$/),
+    legend: expect.stringMatching(/^data\/legend\.[0-9a-f]{16}\.json$/),
     pinSymbols: expect.stringMatching(/^data\/pin-symbols\.[0-9a-f]{16}\.json$/),
   });
 });
@@ -210,10 +212,18 @@ test("a tag with a space and capitals is escaped in the ID and exact in sourceTa
   ]);
 });
 
-test("the strings file holds only the strings a manifest refers to", () => {
+test("the strings file holds only the strings a manifest or the legend refers to", () => {
   expect(data.strings).toEqual({
     locale: "en",
-    strings: { "9000000": "Fixture Land", "9000001": "Fixture Crossing" },
+    strings: {
+      "9000000": "Fixture Land",
+      "9000001": "Fixture Crossing",
+      "9000200": "Entrance",
+      "9000201": "Signpost",
+      "9000210": "General",
+      "9000211": "Exploration",
+      "9000212": "Buffs",
+    },
   });
 });
 
@@ -233,7 +243,7 @@ test("the coverage report counts every family", () => {
     { family: "pin-types", found: 4, emitted: 4, skipped: [] },
     { family: "pins", found: 8, emitted: 8, skipped: [] },
     { family: "pins", region: "fixture-land", found: 8, emitted: 8, skipped: [] },
-    { family: "strings", found: 2, emitted: 2, skipped: [] },
+    { family: "strings", found: 7, emitted: 7, skipped: [] },
     // The 13 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
     { family: "ui-elements", found: 13, emitted: 0, skipped: [] },
   ]);

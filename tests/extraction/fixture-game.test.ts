@@ -63,11 +63,16 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9000000, "Fixture Land"],
     [9000001, "Fixture Crossing"],
     [9000002, "Unused Text"],
+    [9000200, "Entrance"],
+    [9000201, "Signpost"],
+    [9000210, "General"],
+    [9000211, "Exploration"],
+    [9000212, "Buffs"],
   ]);
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
   expect(en.keys.get(keyHash("map_location_fixture_crossing"))).toBe(9000001);
-  expect(en.keys.size).toBe(2);
+  expect(en.keys.size).toBe(7);
   game.close();
 });
 

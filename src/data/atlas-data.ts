@@ -5,6 +5,8 @@ import { use, useEffect } from "react";
 import {
   AtlasEntry,
   FeaturesFile,
+  InteriorIndex,
+  LegendFile,
   LocaleTag,
   RegionManifest,
   StringsFile,
@@ -85,6 +87,9 @@ export class AtlasData extends Context.Service<
     region(id: RegionId): Effect.Effect<LoadedRegion, ManifestError>;
     features(id: RegionId): Effect.Effect<FeaturesFile, ManifestError>;
     strings(locale: LocaleTag): Effect.Effect<StringsFile, ManifestError>;
+    readonly legend: Effect.Effect<LegendFile, ManifestError>;
+    /** The region's interiors; an empty index, with no request, when its manifest names no file. */
+    interiors(id: RegionId): Effect.Effect<InteriorIndex, ManifestError>;
     /** The interface elements file; `undefined`, with no request, when the entry names none. */
     readonly uiElements: Effect.Effect<UiElementsFile | undefined, ManifestError>;
   }
@@ -130,12 +135,25 @@ export class AtlasData extends Context.Service<
         return yield* fetchJson(`${base}${listed.strings}`, StringsFile);
       });
 
+      const legend = Effect.gen(function* () {
+        return yield* fetchJson(`${base}${(yield* entry).legend}`, LegendFile);
+      }).pipe(Effect.withSpan("AtlasData.legend"));
+
+      const interiors = Effect.fn("AtlasData.interiors")(function* (
+        id: RegionId,
+      ): Effect.fn.Return<InteriorIndex, ManifestError> {
+        const { manifest, baseUrl } = yield* region(id);
+        const file = manifest.files.interiors;
+        if (file === undefined) return { region: id, interiors: [] };
+        return yield* fetchJson(`${baseUrl}${file}`, InteriorIndex);
+      });
+
       const uiElements = Effect.gen(function* () {
         const file = (yield* entry).uiElements;
         return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, UiElementsFile);
       }).pipe(Effect.withSpan("AtlasData.uiElements"));
 
-      return AtlasData.of({ entry, region, features, strings, uiElements });
+      return AtlasData.of({ entry, region, features, strings, legend, interiors, uiElements });
     }),
   );
 }
@@ -157,6 +175,8 @@ export const featuresAtom = Atom.family((id: RegionId) => dataAtom((data) => dat
 export const stringsAtom = Atom.family((locale: LocaleTag) =>
   dataAtom((data) => data.strings(locale)),
 );
+export const legendAtom = dataAtom((data) => data.legend);
+export const interiorsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.interiors(id)));
 export const uiElementsAtom = dataAtom((data) => data.uiElements);
 
 /**

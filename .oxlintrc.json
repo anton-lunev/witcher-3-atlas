@@ -13,7 +13,8 @@
         "src/map/tile-path.ts",
         "src/map/layer-pixel.ts",
         "src/ui/ui-element-names.ts",
-        "src/interiors/model.ts"
+        "src/interiors/model.ts",
+        "src/map/categories.ts"
       ],
       "rules": {
         "no-restricted-imports": [

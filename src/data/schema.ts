@@ -411,6 +411,18 @@ export const UiElementsFile = Schema.Struct({
 });
 export type UiElementsFile = typeof UiElementsFile.Type;
 
+// The game's names of the pin types and the categories that occur in this build.
+// A type or category whose key the English table lacks has no `nameStringId`.
+export const LegendFile = Schema.Struct({
+  pinTypes: Schema.Array(
+    Schema.Struct({ pinType: Schema.String, nameStringId: Schema.optionalKey(StringId) }),
+  ),
+  categories: Schema.Array(
+    Schema.Struct({ id: Schema.String, nameStringId: Schema.optionalKey(StringId) }),
+  ),
+});
+export type LegendFile = typeof LegendFile.Type;
+
 export const AtlasEntry = Schema.Struct({
   schemaVersion: Schema.Literal(1),
   gameBuild: Schema.String,
@@ -429,6 +441,8 @@ export const AtlasEntry = Schema.Struct({
     }),
   ),
   coverage: Schema.String,
+  // The legend file relative to atlas.json.
+  legend: Schema.String,
   // The pin symbols file relative to atlas.json; absent when the game has no usable movie.
   pinSymbols: Schema.optionalKey(Schema.String),
   // The interface elements file relative to atlas.json; absent when the game has none of the menu movies.

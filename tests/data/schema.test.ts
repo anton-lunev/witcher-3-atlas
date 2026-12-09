@@ -92,6 +92,7 @@ test("an unknown layer tag and an unknown schema version fail", () => {
       regions: [],
       locales: [],
       coverage: "c.json",
+      legend: "l.json",
     }),
   ).toThrow(/schemaVersion/);
 });

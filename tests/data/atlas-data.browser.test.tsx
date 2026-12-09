@@ -9,8 +9,11 @@ import {
   AtlasData,
   failureOf,
   featuresAtom,
+  interiorsAtom,
+  legendAtom,
   regionAtom,
   stringsAtom,
+  useDataAtom,
   type ManifestError,
 } from "../../src/data/atlas-data.ts";
 import { LocaleTag, RegionId, StringId } from "../../src/data/schema.ts";
@@ -36,6 +39,7 @@ const ENTRY = {
   ],
   locales: [{ tag: "en", table: "en", strings: "data/strings/en.bbbbbbbbbbbbbbbb.json" }],
   coverage: "data/coverage.cccccccccccccccc.json",
+  legend: "data/legend.eeeeeeeeeeeeeeee.json",
 };
 const MANIFEST = {
   id: "fixture-land",
@@ -65,6 +69,43 @@ const withData = <A, E>(read: (data: AtlasData["Service"]) => Effect.Effect<A, E
   );
 const show = (node: ReactNode) =>
   render(<RegistryContext.Provider value={AtomRegistry.make()}>{node}</RegistryContext.Provider>);
+const FIRST = "first";
+const SECOND = "second";
+const LEGEND_URL = "/data/legend.eeeeeeeeeeeeeeee.json";
+const INTERIORS_URL = "/data/regions/fixture-land/interiors.ffffffffffffffff.json";
+const LEGEND = {
+  pinTypes: [{ pinType: "RoadSign", nameStringId: "9000201" }, { pinType: "Whetstone" }],
+  categories: [{ id: "general" }],
+};
+const INTERIORS = {
+  region: "fixture-land",
+  interiors: [
+    {
+      id: "C0000000-00000000-00000000-00000001",
+      kind: "entity",
+      tags: [],
+      position: { x: -80, y: -100, z: -5 },
+      expansion: "base",
+      floors: [],
+      entrances: [],
+      source: {
+        bundle: "startup.bundle",
+        depotPath: "levels/fixture_land/caves/cave.w2l",
+        recordIndex: 1,
+        contentHash: "0123456789abcdef",
+      },
+      evidence: { placement: "entity-position", footprint: "stored", entrances: "position" },
+    },
+  ],
+};
+const WITH_INTERIORS = {
+  ...ALL,
+  [MANIFEST_URL]: {
+    ...MANIFEST,
+    files: { ...MANIFEST.files, interiors: "interiors.ffffffffffffffff.json" },
+  },
+  [INTERIORS_URL]: INTERIORS,
+};
 
 function Region({ id, label }: { id: RegionId; label: string }) {
   const result = useAtomValue(regionAtom(id));
@@ -98,6 +139,21 @@ function Strings({ tag }: { tag: LocaleTag }) {
   const text = AsyncResult.isSuccess(result)
     ? `string: ${result.value.strings[FIXTURE_NAME]}`
     : "strings: waiting";
+  return <p>{text}</p>;
+}
+
+function Legend({ label }: { label: string }) {
+  const result = useDataAtom(legendAtom);
+  const text = AsyncResult.isSuccess(result)
+    ? `${label}: ${result.value.pinTypes.length} types`
+    : `${label}: waiting`;
+  return <p>{text}</p>;
+}
+function Interiors({ id }: { id: RegionId }) {
+  const result = useDataAtom(interiorsAtom(id));
+  const text = AsyncResult.isSuccess(result)
+    ? `interiors: ${result.value.interiors.length} in ${result.value.region}`
+    : "interiors: waiting";
   return <p>{text}</p>;
 }
 
@@ -254,5 +310,32 @@ test("a manifest read twice in sequence is requested once", async () => {
   await withData((data) =>
     Effect.andThen(data.region(region("fixture-land")), data.region(region("fixture-land"))),
   );
+  expect(urls(spy)).toEqual(["/atlas.json", MANIFEST_URL]);
+});
+
+test("two readers of the legend cause one request", async () => {
+  const spy = serve({ ...ALL, [LEGEND_URL]: LEGEND });
+  await show(
+    <>
+      <Legend label={FIRST} />
+      <Legend label={SECOND} />
+    </>,
+  );
+  await expect.element(page.getByText("first: 2 types")).toBeVisible();
+  await expect.element(page.getByText("second: 2 types")).toBeVisible();
+  expect(urls(spy)).toEqual(["/atlas.json", LEGEND_URL]);
+});
+
+test("the interiors of a region come from the file its manifest names", async () => {
+  const spy = serve(WITH_INTERIORS);
+  await show(<Interiors id={region("fixture-land")} />);
+  await expect.element(page.getByText("interiors: 1 in fixture-land")).toBeVisible();
+  expect(urls(spy)).toEqual(["/atlas.json", INTERIORS_URL, MANIFEST_URL]);
+});
+
+test("a region without an interiors file has an empty index and causes no request for one", async () => {
+  const spy = serve(ALL);
+  await show(<Interiors id={region("fixture-land")} />);
+  await expect.element(page.getByText("interiors: 0 in fixture-land")).toBeVisible();
   expect(urls(spy)).toEqual(["/atlas.json", MANIFEST_URL]);
 });

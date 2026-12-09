@@ -3,6 +3,7 @@ import { Order, Schema } from "effect";
 import { describe, expect, test } from "vitest";
 import {
   InteriorIndex,
+  LegendFile,
   PinSymbolsFile,
   RegionManifest,
   StringId,
@@ -400,7 +401,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       { family: "pins", region: "velen-novigrad", found: 419, emitted: 419, skipped: [] },
       { family: "pins", region: "vizima", found: 1, emitted: 1, skipped: [] },
       { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
-      { family: "strings", found: 259, emitted: 259, skipped: [] },
+      { family: "strings", found: 291, emitted: 291, skipped: [] },
     ]);
     expect(coverage.collisions).toHaveLength(7);
     expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(19);
@@ -422,11 +423,53 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       },
     ]);
 
-    expect(Object.keys(strings.strings)).toHaveLength(259);
+    expect(Object.keys(strings.strings)).toHaveLength(291);
     expect(strings.strings).toMatchObject({
       "1079710": "Downwarren",
       "1079778": "Velen - No Man's Land",
     });
+
+    const legend = Schema.decodeUnknownSync(LegendFile)(readJson(join(first, entry.legend)));
+    expect(legend.pinTypes).toHaveLength(32);
+    expect(
+      legend.pinTypes.filter((row) => row.nameStringId === undefined).map((row) => row.pinType),
+    ).toEqual(["Teleport"]);
+    const typeName = (pinType: string): string | undefined => {
+      const id = legend.pinTypes.find((row) => row.pinType === pinType)?.nameStringId;
+      return id === undefined ? undefined : strings.strings[id];
+    };
+    expect(
+      [
+        "RoadSign",
+        "Whetstone",
+        "BanditCamp",
+        "BanditCampfire",
+        "DungeonCrawl",
+        "PlayerStashDiscoverable",
+        "Entrance",
+      ].map(typeName),
+    ).toEqual([
+      "Signpost",
+      "Grindstone",
+      "Person(s) in Distress",
+      "Bandit Camp",
+      "Monster Den",
+      "Stash",
+      "Entrance",
+    ]);
+    expect(
+      legend.categories.map((row) => [
+        row.id,
+        row.nameStringId === undefined ? undefined : strings.strings[row.nameStringId],
+      ]),
+    ).toEqual([
+      ["general", "General"],
+      ["exploration", "Exploration"],
+      ["buffs", "Buffs"],
+      ["other", undefined],
+      ["hidden", undefined],
+    ]);
+    expect(coverage.unresolved.filter((row) => row.kind === "pin-type")).toEqual([]);
 
     expect(coverage.sources.filter((row) => row.family === "pin-symbols")).toEqual([
       { family: "pin-symbols", found: 136, emitted: 136, skipped: [] },

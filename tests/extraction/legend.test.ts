@@ -1,0 +1,98 @@
+import { join } from "node:path";
+import { Schema } from "effect";
+import { expect, test } from "vitest";
+import { AtlasEntry, LegendFile, StringId, StringsFile } from "../../src/data/schema.ts";
+import { buildLegend, legendFor } from "../../tools/extract/legend.ts";
+import { createCoverage } from "../../tools/extract/report.ts";
+import { runExtract } from "../../tools/extract/run.ts";
+import { emptyDir, fixtureGame, readJson } from "./helpers.ts";
+
+const IDS: Readonly<Record<string, string>> = {
+  map_location_entrance: "9000200",
+  map_location_roadsign: "9000201",
+  map_location_playerstash: "9000300",
+  map_category_general: "9000210",
+  map_category_exploration: "9000211",
+  map_category_buffs: "9000212",
+};
+const asked: Array<string> = [];
+const useKey = (key: string): StringId | undefined => {
+  asked.push(key);
+  const id = IDS[key];
+  return id === undefined ? undefined : Schema.decodeSync(StringId)(id);
+};
+const CATEGORY_ROWS = [
+  { id: "general", nameStringId: "9000210" },
+  { id: "exploration", nameStringId: "9000211" },
+  { id: "buffs", nameStringId: "9000212" },
+  { id: "other" },
+  { id: "hidden" },
+];
+
+test("the legend lists each pin type once, sorted, with the name its key resolves to", () => {
+  const { legend, unknown } = legendFor(
+    ["RoadSign", "Whetstone", "Entrance", "RoadSign", "PlayerStashDiscoverable", "PlayerStash"],
+    useKey,
+  );
+  expect(legend.pinTypes).toEqual([
+    { pinType: "Entrance", nameStringId: "9000200" },
+    { pinType: "PlayerStash", nameStringId: "9000300" },
+    { pinType: "PlayerStashDiscoverable", nameStringId: "9000300" },
+    { pinType: "RoadSign", nameStringId: "9000201" },
+    { pinType: "Whetstone" },
+  ]);
+  expect(legend.categories).toEqual(CATEGORY_ROWS);
+  expect(unknown).toEqual([]);
+  expect(asked).toContain("map_location_whetstone");
+  expect(asked.filter((key) => key.startsWith("map_category_")).toSorted()).toEqual([
+    "map_category_buffs",
+    "map_category_exploration",
+    "map_category_general",
+  ]);
+});
+
+test("a type the atlas does not know is written, drawn under other and reported", () => {
+  const dataDir = emptyDir();
+  const coverage = createCoverage();
+  const name = buildLegend({ dataDir, coverage, useKey }, ["Zeppelin", "RoadSign", "Zeppelin"]);
+  expect(name).toMatch(/^legend\.[0-9a-f]{16}\.json$/);
+  const legend = Schema.decodeUnknownSync(LegendFile)(readJson(join(dataDir, name)));
+  expect(legend.pinTypes).toEqual([
+    { pinType: "RoadSign", nameStringId: "9000201" },
+    { pinType: "Zeppelin" },
+  ]);
+  expect(coverage.build("0.0.0.1").unresolved).toEqual([
+    { kind: "pin-type", reference: "Zeppelin", reason: "not a known pin type; drawn under other" },
+  ]);
+});
+
+test("a run writes the legend, names it in atlas.json and ships its strings", async () => {
+  const gameRoot = fixtureGame();
+  const out = emptyDir();
+  const entry = await runExtract({ gameRoot, out, detailRegions: ["fixture-land"] });
+  const atlas = Schema.decodeUnknownSync(AtlasEntry)(readJson(join(out, "atlas.json")));
+  expect(atlas.legend).toMatch(/^data\/legend\.[0-9a-f]{16}\.json$/);
+  expect(entry.legend).toBe(atlas.legend);
+  const legend = Schema.decodeUnknownSync(LegendFile)(readJson(join(out, atlas.legend)));
+  expect(legend).toEqual({
+    pinTypes: [
+      { pinType: "ArmorRepairTable" },
+      { pinType: "Entrance", nameStringId: "9000200" },
+      { pinType: "RoadSign", nameStringId: "9000201" },
+      { pinType: "Whetstone" },
+    ],
+    categories: CATEGORY_ROWS,
+  });
+  const strings = Schema.decodeUnknownSync(StringsFile)(
+    readJson(join(out, atlas.locales[0]!.strings)),
+  );
+  expect(strings.strings).toEqual({
+    "9000000": "Fixture Land",
+    "9000001": "Fixture Crossing",
+    "9000200": "Entrance",
+    "9000201": "Signpost",
+    "9000210": "General",
+    "9000211": "Exploration",
+    "9000212": "Buffs",
+  });
+});

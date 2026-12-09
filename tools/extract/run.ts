@@ -30,6 +30,7 @@ import {
   interiorTextures,
 } from "./interiors.ts";
 import { scanLayers } from "./layers.ts";
+import { buildLegend } from "./legend.ts";
 import { type StringTable, keyHash, readStringTable } from "./locales.ts";
 import { stableJson } from "./json.ts";
 import { buildPinSymbols } from "./pin-symbols.ts";
@@ -127,7 +128,8 @@ function isForeign(out: string): boolean {
  * Extracts the atlas from the game at `gameRoot` into `out`: one features file
  * and one manifest per region under `<out>/data/regions/<id>`, with the tiles,
  * the interiors and the floor pictures of each region in `detailRegions`; the
- * English strings the manifests refer to; the coverage report; and
+ * legend of the pin types; the English strings the manifests and the legend
+ * refer to; the coverage report; and
  * `<out>/atlas.json` last. The game and the texture cache are closed whether
  * the run succeeds or not.
  *
@@ -299,6 +301,7 @@ async function extractOpened(
     });
   }
   coverage.source({ family: "pin-types", found: pinTypes.size, emitted: pinTypes.size });
+  const legend = buildLegend(context, [...pinTypes]);
   const pinSymbols = buildPinSymbols(context, [...pinTypes]);
   const uiElements = buildUiElements(context);
 
@@ -330,6 +333,7 @@ async function extractOpened(
     regions: entries,
     locales: [{ tag: locale, table: ENGLISH, strings: `${DATA}/strings/${stringsFile}` }],
     coverage: `${DATA}/${coverageFile}`,
+    legend: `${DATA}/${legend}`,
     ...(pinSymbols === undefined ? {} : { pinSymbols: `${DATA}/${pinSymbols}` }),
     ...(uiElements === undefined ? {} : { uiElements: `${DATA}/${uiElements}` }),
   };

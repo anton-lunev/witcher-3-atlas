@@ -71,7 +71,9 @@ const expansionPins = pinFile([pinRecord("Whetstone", "Whetstone", ["Whetstone"]
  * English table lacks and four entrances near the interiors of
  * `interiorsPart`, and a Hearts of Stone pin file with a second whetstone,
  * so the two whetstones collide. Two strings name the region and the signpost;
- * a third is in the tables but no manifest refers to it.
+ * a third is in the tables but no manifest refers to it. Five more name the
+ * Entrance and RoadSign pin types and three categories for the legend; the
+ * Whetstone and ArmorRepairTable types have no name.
  */
 export const pinsPart: FixturePart = {
   resources: [
@@ -98,5 +100,10 @@ export const pinsPart: FixturePart = {
     { id: 9000000, text: "Fixture Land", key: "map_location_fixture_land" },
     { id: 9000001, text: "Fixture Crossing", key: "map_location_fixture_crossing" },
     { id: 9000002, text: "Unused Text" },
+    { id: 9000200, text: "Entrance", key: "map_location_entrance" },
+    { id: 9000201, text: "Signpost", key: "map_location_roadsign" },
+    { id: 9000210, text: "General", key: "map_category_general" },
+    { id: 9000211, text: "Exploration", key: "map_category_exploration" },
+    { id: 9000212, text: "Buffs", key: "map_category_buffs" },
   ],
 };

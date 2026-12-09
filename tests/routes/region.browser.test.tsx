@@ -54,6 +54,7 @@ const FILES: Readonly<Record<string, unknown>> = {
     ],
     locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
     coverage: "data/coverage.dddddddddddddddd.json",
+    legend: "data/legend.eeeeeeeeeeeeeeee.json",
   },
   "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": manifestOf("fixture-land", [
     layerOf("regional"),
@@ -260,6 +261,8 @@ const DYING = Layer.succeed(
     region: () => Effect.die("boom"),
     features: () => Effect.die("boom"),
     strings: () => Effect.die("boom"),
+    legend: Effect.die("boom"),
+    interiors: () => Effect.die("boom"),
     uiElements: Effect.die("boom"),
   }),
 );

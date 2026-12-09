@@ -1,4 +1,5 @@
-import type { AtlasEntry, StringId, StringsFile } from "./schema.ts";
+import type { CategoryId } from "../map/categories.ts";
+import type { AtlasEntry, Feature, LegendFile, StringId, StringsFile } from "./schema.ts";
 
 /** The text with ID `id`; `undefined` when the strings are not loaded, there is no ID, or the table lacks it. */
 export function textOf(
@@ -18,4 +19,38 @@ export function regionName(
     return text === undefined ? [] : [text];
   });
   return names.length === 0 ? region.id : names.join(" · ");
+}
+
+/** The game's name of the pin type; `undefined` when the legend or the strings are not loaded or hold none. */
+export function pinTypeName(
+  pinType: string,
+  strings: StringsFile | undefined,
+  legend: LegendFile | undefined,
+): string | undefined {
+  return textOf(strings, legend?.pinTypes.find((row) => row.pinType === pinType)?.nameStringId);
+}
+
+/**
+ * The game's name of the category; `undefined` for `other` and `hidden`, which
+ * the game does not name, and when the legend or the strings are not loaded.
+ */
+export function categoryName(
+  category: CategoryId,
+  strings: StringsFile | undefined,
+  legend: LegendFile | undefined,
+): string | undefined {
+  return textOf(strings, legend?.categories.find((row) => row.id === category)?.nameStringId);
+}
+
+/** The feature's own name, else the name of its pin type, else its source tag. */
+export function featureLabel(
+  feature: Feature,
+  strings: StringsFile | undefined,
+  legend: LegendFile | undefined,
+): string {
+  return (
+    textOf(strings, feature.nameStringId) ??
+    pinTypeName(feature.pinType, strings, legend) ??
+    feature.sourceTag
+  );
 }
