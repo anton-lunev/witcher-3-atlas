@@ -40,10 +40,10 @@ const OUTDOOR_ONLY = manifestWith([
 const ignore = (): void => {};
 
 // Keyboard focus held still for the picture: the outline of the stylesheet's :focus-visible rule
-// (docs/ui.md section 10) and the selection frame, which the stylesheet shows for data-selected.
-// Important, because the generated Button's outline-none comes later in Tailwind's output.
-const HELD_FOCUS = "w3-focus-held!";
-// The same on the layer switch: its selection frame and the outline of its first arrow.
+// (docs/ui.md section 10), set from the box as a descendant variant (`[&_button]:w3-focus-held`),
+// whose selector outranks the generated outline-none; the text button adds the selection frame,
+// which the stylesheet shows for data-selected. On the layer switch: its selection frame and the
+// outline of its first arrow.
 const HELD_LAYER_FOCUS = "[&_fieldset]:after:visible [&_legend+button]:w3-focus-held";
 
 // Each frame of section 4.1 that Plan 04 uses, at the size of the game element it comes from.
@@ -114,8 +114,8 @@ export function Design(): ReactNode {
             {t("nav.home")}
           </Button>
         </Box>
-        <Box name="button/text/focus" pulse="first">
-          <Button className={`${TEXT_BUTTON} ${HELD_FOCUS}`} data-selected>
+        <Box name="button/text/focus" pulse="first" className="[&_button]:w3-focus-held">
+          <Button className={TEXT_BUTTON} data-selected>
             {t("nav.home")}
           </Button>
         </Box>
@@ -160,9 +160,10 @@ export function Design(): ReactNode {
       </section>
 
       <section className="grid gap-[24px] md:grid-cols-2">
-        <FamilySample label={t("design.family.sofia")} className="font-w3" />
+        <FamilySample label={t("design.family.sofia")} sample={sample} className="font-w3" />
         <FamilySample
           label={t("design.family.barlow")}
+          sample={sample}
           className="font-['Barlow_Condensed','Arial_Narrow',sans-serif]"
         />
       </section>
@@ -171,15 +172,17 @@ export function Design(): ReactNode {
 }
 
 /** One font family, named, in the title, body and row roles. */
-function FamilySample(props: { readonly label: string; readonly className: string }): ReactNode {
-  const { t } = useTranslation();
-  const sample = t("design.sample");
+function FamilySample(props: {
+  readonly label: string;
+  readonly className: string;
+  readonly sample: string;
+}): ReactNode {
   return (
     <div className={`flex flex-col gap-[8px] ${props.className}`}>
       <p className="text-w3-muted w3-type-header">{props.label}</p>
-      <p className="w3-type-title">{sample}</p>
-      <p className="w3-type-body">{sample}</p>
-      <p className="w3-type-row">{sample}</p>
+      <p className="w3-type-title">{props.sample}</p>
+      <p className="w3-type-body">{props.sample}</p>
+      <p className="w3-type-row">{props.sample}</p>
     </div>
   );
 }

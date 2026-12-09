@@ -48,7 +48,6 @@ export function Region(): ReactNode {
 
   const region = successOf(result);
   if (region === undefined) {
-    // A failure that is being asked for again is a load in progress.
     if (!isSettledFailure(result)) {
       return (
         <div className={STATE}>
@@ -100,7 +99,7 @@ export function Region(): ReactNode {
             from x -524 of the centred 1920 px stage and from the top of the screen. */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-0 left-[calc(50%-1484px)] h-[1053.5px] w-[2930.5px] w3-vignette max-lg:hidden"
+          className="absolute top-0 left-[calc(50%-1484px)] h-[1053.5px] w-[2930.5px] w3-vignette max-lg:hidden"
         />
         {/* Anchored bottom left: 1080 - y - height from the screen's bottom. */}
         <div className={`${PART} lg:bottom-[calc(1080px-914px-47.15px)] lg:left-[47.84px]`}>
