@@ -1156,10 +1156,21 @@ The atlas draws the game's colours. These fail WCAG 2.2 where they appear:
 | Game value | Where | Ratio | What the atlas does today |
 |---|---|---|---|
 | Failed quest title `#9c1509` | Journal list | 2.33 | Drawn as the game; the failed state is also the failed marker and hidden text for screen readers |
-| Hidden category label `#bf1f1f` | Legend over the map | 2.23–3.43 | Drawn as the game; the state is also `aria-pressed="false"` and the disabled overlay on the icon |
+| Hidden category label `#bf1f1f` | Legend over the map | 2.23–3.41 (measured) | Drawn as the game; the state is also `aria-pressed="false"` and the disabled overlay on the icon |
 | Done objective `#6b6a69` | Journal objectives | 3.60 | Drawn as the game; the done marker and hidden text carry the state |
 | Second line `#7f7f7f` | Quest rows | 4.15 over the light map, 4.85 on the solid panel | Drawn as the game; the journal's rows sit on dark panels, not over the map |
 | Selection pulse low point 0.398 | Every selection | decorative | The focus indicator is the accent outline, not the pulse |
+
+Four more pairs fail when measured in the browser. `tests/contrast/contrast.browser.test.tsx` reads the colours that `getComputedStyle` reports, composites every translucent fill and opacity under the pixel onto the two bases of section 5.2 (`#040404` and parchment `#c9b48a`), and keeps the lower ratio. It cannot see bitmaps: the vignette over the map's edges and the dialog's header bitmap are left out, so a pair over the bare map is measured as if the light map reached it undimmed. The test holds each ratio below to within 0.05.
+
+| Pair | The game's colour | Measured, dark / light map | Needs | Smallest change that passes |
+|---|---|---|---|---|
+| Search placeholder | `#cba084` at alpha 0.4 (the game's text input) | 2.25 / 1.10 | 3:1 (28 px) | No alpha of `#cba084` passes while the field lies on the bare map. With the panel fill `#0e0d0ce5` (section 4.2) under the field: `#cba084a0`, 3.47 / 3.02 |
+| Tracker objectives that are not highlighted | `#dfdede`, the whole row at alpha 0.5 | 4.24 / 2.94 | 4.5:1 (23 px) | No text colour passes at alpha 0.5. The whole row at alpha 0.68 (`ad`) instead of 0.5: 7.20 / 4.55 |
+| Check box ring, not checked | `#5a483b` on the dialog fill | 2.25 / 2.24 | 3:1 (control edge) | `#6c5c50`: 3.05 / 3.03. The generated box shows only while the game's check art loads; the art covers it afterwards |
+| Search text | `#cba084` (the game's text input) | 7.18 / 1.26 | 3:1 (28 px) | `#7c6251`: 3.00 / 3.01. Or the panel fill `#0e0d0ce5` under the field, which keeps `#cba084`: 6.58 / 5.25 |
+
+The review that listed the first three computed the search field over a panel; the field has none and lies on the map, which is why the search text appears here too.
 
 Raising these colours would break the match with the game. Whether to keep the game's values or raise them for WCAG is the owner's decision (section 13).
 
