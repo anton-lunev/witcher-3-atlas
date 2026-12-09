@@ -34,7 +34,8 @@ export interface PreviewTarget {
   readonly pinned: boolean;
 }
 
-// A cluster whose card is asked for, at its point in the map element's CSS px.
+// A cluster whose card is asked for, or a pin whose name is asked for, at its point in the map
+// element's CSS px.
 export interface ClusterTarget {
   readonly members: ReadonlyArray<AtlasFeature>;
   readonly x: number;
@@ -46,11 +47,14 @@ export interface ClusterHandlers {
   readonly onClusterHover: (cluster: ClusterTarget | undefined) => void;
   // A target pins its card open; undefined closes any card.
   readonly onClusterPin: (cluster: ClusterTarget | undefined) => void;
+  // A single pin under the pointer, with one member, or undefined when the pointer leaves it.
+  readonly onPinHover: (pin: ClusterTarget | undefined) => void;
 }
 
 const NO_CLUSTER_HANDLERS: ClusterHandlers = {
   onClusterHover: () => {},
   onClusterPin: () => {},
+  onPinHover: () => {},
 };
 
 export interface MapHandlers {
@@ -178,6 +182,7 @@ export function attachMapInteractions(
   // The pin or cluster under the pointer, highlighted, and the cluster whose card it asked for.
   let over: PinHit | undefined;
   let overCluster: FeatureLike | undefined;
+  let overPin: FeatureLike | undefined;
   let cardPinned = false;
 
   const cancelPending = (): void => {
@@ -209,6 +214,11 @@ export function attachMapInteractions(
     over = hit;
     if (hit !== undefined) setLayerHover(hit.layer, hit.pin);
     element.toggleAttribute("data-over-pin", hit !== undefined);
+    const single = hit !== undefined && clusterMembers(hit.pin).length === 1 ? hit.pin : undefined;
+    if (single !== overPin) {
+      overPin = single;
+      clusters.onPinHover(single === undefined ? undefined : clusterTarget(map, single));
+    }
     const cluster = hit !== undefined && clusterMembers(hit.pin).length > 1 ? hit.pin : undefined;
     if (cluster === overCluster) return;
     overCluster = cluster;
@@ -296,9 +306,13 @@ export function attachMapInteractions(
     hover(undefined);
     if (shown !== "pinned") dismiss();
   };
+  // A moving map carries the pin away from its name.
   const onMoveStart = (): void => {
     dismiss();
     closeCard();
+    if (overPin === undefined) return;
+    overPin = undefined;
+    clusters.onPinHover(undefined);
   };
   const onDocumentKey = (event: KeyboardEvent): void => {
     if (event.key !== "Escape" || event.defaultPrevented) return;

@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "rea
 import type { FeatureId } from "../data/schema.ts";
 import { ClusterCard } from "./ClusterCard.tsx";
 import { useMap } from "./MapContext.ts";
+import { PinTooltip } from "./PinTooltip.tsx";
 import {
   attachMapInteractions,
   HOVER_DELAY_MS,
@@ -21,6 +22,7 @@ interface ShownCard {
 export function MapInteractions(props: MapHandlers): ReactNode {
   const map = useMap();
   const [card, setCard] = useState<ShownCard>();
+  const [tip, setTip] = useState<ClusterTarget>();
   const showing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const hiding = useRef<ReturnType<typeof setTimeout>>(undefined);
   // React reports entering the card before the map's own pointerleave arrives.
@@ -88,6 +90,7 @@ export function MapInteractions(props: MapHandlers): ReactNode {
       {
         onClusterHover: (target) => hoverCluster(target),
         onClusterPin: (target) => pinCluster(target),
+        onPinHover: (target) => setTip(target),
       },
     );
     return () => {
@@ -105,22 +108,29 @@ export function MapInteractions(props: MapHandlers): ReactNode {
     else props.onOpen(floor, feature);
   };
 
-  if (card === undefined) return null;
+  const [named] = tip?.members ?? [];
   return (
-    <ClusterCard
-      members={card.target.members}
-      x={card.target.x}
-      y={card.target.y}
-      onChoose={choose}
-      onClose={hide}
-      onPointerEnter={() => {
-        overCard.current = true;
-        keep();
-      }}
-      onPointerLeave={() => {
-        overCard.current = false;
-        if (!card.pinned) release();
-      }}
-    />
+    <>
+      {tip === undefined || named === undefined ? null : (
+        <PinTooltip feature={named} x={tip.x} y={tip.y} />
+      )}
+      {card === undefined ? null : (
+        <ClusterCard
+          members={card.target.members}
+          x={card.target.x}
+          y={card.target.y}
+          onChoose={choose}
+          onClose={hide}
+          onPointerEnter={() => {
+            overCard.current = true;
+            keep();
+          }}
+          onPointerLeave={() => {
+            overCard.current = false;
+            if (!card.pinned) release();
+          }}
+        />
+      )}
+    </>
   );
 }

@@ -124,6 +124,8 @@ const mount = async ({
   const log: Array<string> = [];
   // the cluster card's requests, apart from the log: "hover:ab", "hover:none", "pin:ab", "pin:none"
   const cards: Array<string> = [];
+  // the pin name tooltip's requests: "tip:sign", "tip:none"
+  const tips: Array<string> = [];
   const tags = (cluster: ClusterTarget | undefined): string =>
     cluster === undefined
       ? "none"
@@ -151,6 +153,7 @@ const mount = async ({
     {
       onClusterHover: (cluster) => cards.push(`hover:${tags(cluster)}`),
       onClusterPin: (cluster) => cards.push(`pin:${tags(cluster)}`),
+      onPinHover: (pin) => tips.push(`tip:${tags(pin)}`),
     },
   );
   mounted.push({
@@ -198,6 +201,7 @@ const mount = async ({
     view,
     log,
     cards,
+    tips,
     moves,
     previews,
     at,
@@ -206,6 +210,7 @@ const mount = async ({
     detach,
     pins,
     settled,
+    map,
   };
 };
 
@@ -474,6 +479,61 @@ test("the pointer over a pin or a cluster shows the pointer cursor and the hover
   await userEvent.hover(target, at(150, -150));
   await expect.poll(() => target.hasAttribute("data-over-pin")).toBe(false);
   expect(opacities(pins, hovered)).toEqual([1]);
+});
+
+test("the pointer over a single pin asks for its name at once, and not over a cluster", async () => {
+  const { target, outside, tips, cards, at } = await mount();
+  await userEvent.hover(target, at(100, 100));
+  await expect.poll(() => tips).toEqual(["tip:sign"]);
+  await userEvent.hover(target, at(15, 0));
+  await expect.poll(() => cards).toContain("hover:ab");
+  expect(tips).toEqual(["tip:sign", "tip:none"]);
+  await userEvent.hover(target, at(100, 100));
+  await userEvent.hover(outside);
+  await expect.poll(() => tips).toEqual(["tip:sign", "tip:none", "tip:sign", "tip:none"]);
+});
+
+test("a map that starts moving takes the pin's name back", async () => {
+  const { target, tips, at, view } = await mount();
+  await userEvent.hover(target, at(100, 100));
+  await expect.poll(() => tips).toEqual(["tip:sign"]);
+  view.setCenter([10, 0]);
+  await expect.poll(() => tips).toEqual(["tip:sign", "tip:none"]);
+});
+
+test("pins are drawn in the area a drag reveals before the drag ends", async () => {
+  // 800 px past the right edge at 1 m per pixel, beyond any buffer drawn ahead of the view
+  const far = feature("far", "RoadSign", 1000, 0);
+  const { target, map, pins } = await mount({ features: [...FEATURES, far] });
+  target.focus();
+  const frame = () => new Promise<void>((resolve) => map.once("postrender", () => resolve()));
+  const box = target.getBoundingClientRect();
+  const pointer = (type: string, x: number, buttons: number) =>
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: box.left + x,
+      clientY: box.top + 200,
+      pointerId: 3,
+      pointerType: "mouse",
+      isPrimary: true,
+      button: 0,
+      buttons,
+    });
+  const farPin = () =>
+    map.getFeaturesAtPixel(map.getPixelFromCoordinate([1000, 0]), {
+      layerFilter: (layer) => layer === pins,
+      hitTolerance: 4,
+    });
+  map.getViewport()!.dispatchEvent(pointer("pointerdown", 390, 1));
+  // ten steps of 100 px to the left, the button held throughout; the first only starts the drag
+  for (let step = 1; step <= 10; step += 1) {
+    document.dispatchEvent(pointer("pointermove", 390 - step * 100, 1));
+    await frame();
+  }
+  expect(map.getView().getCenter()![0]).toBeCloseTo(900, -1);
+  expect(farPin().length).toBeGreaterThan(0);
+  document.dispatchEvent(pointer("pointerup", -610, 0));
 });
 
 test("hovering does not replace a pinned preview", async () => {

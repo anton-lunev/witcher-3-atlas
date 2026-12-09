@@ -23,6 +23,9 @@ export const SPLIT_LEVELS = 1;
 
 export const splitResolution = (minResolution: number): number => minResolution * 2 ** SPLIT_LEVELS;
 
+// docs/ui.md section 7.2: half the game's 478 px label field, so a pin past the edge draws its name.
+export const PIN_RENDER_BUFFER = 250;
+
 // Zoom steps leave a resolution a rounding error away from the limit it was meant to reach.
 const SPLIT_TOLERANCE = 1 + 1e-9;
 
@@ -193,6 +196,10 @@ export function createFeatureLayer(
     source: cluster,
     zIndex: PIN_LAYER_Z,
     properties: { overlay: PIN_OVERLAY },
+    // Drawn on every frame of a drag or zoom, not after it (docs/ui.md section 7.2).
+    updateWhileInteracting: true,
+    updateWhileAnimating: true,
+    renderBuffer: PIN_RENDER_BUFFER,
     style: (feature) => styleOf(state, feature),
   });
   states.set(layer, state);

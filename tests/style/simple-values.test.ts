@@ -38,6 +38,7 @@ const CHECKED_FILES: readonly string[] = [
   "src/ui/MapFilters.tsx",
   "src/ui/GroupPinsSetting.tsx",
   "src/map/ClusterCard.tsx",
+  "src/map/PinTooltip.tsx",
   "src/map/MapInteractions.tsx",
   "src/routes/Design.tsx",
   "src/ui/SearchBox.tsx",
