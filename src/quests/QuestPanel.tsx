@@ -79,10 +79,10 @@ function QuestGroupTrigger({ type }: { readonly type: QuestType }): ReactNode {
   const { t } = useTranslation();
   return (
     <AccordionHeader render={<h2 />}>
-      <AccordionTrigger className="group/header w3-sel-header block h-16.5 w-141 max-w-[calc(100%+--spacing(0.5))] text-left [--w3-sel-h:--spacing(16.5)] [--w3-sel-inset:0_auto_auto_--spacing(-1.25)] [--w3-sel-w:min(--spacing(143.25),calc(100%+--spacing(2)))]">
+      <AccordionTrigger className="group/header w3-sel-header block cursor-pointer transition-[filter] ease-out hover:brightness-125 h-16.5 w-141 max-w-[calc(100%+--spacing(0.5))] text-left [--w3-sel-h:--spacing(16.5)] [--w3-sel-inset:0_auto_auto_--spacing(-1.25)] [--w3-sel-w:min(--spacing(143.25),calc(100%+--spacing(2)))]">
         <span
           data-part="band"
-          className="absolute top-1 left-0 h-14.25 w-full bg-w3-panel-solid group-hover/header:bg-w3-row-hover group-active/header:bg-w3-row-pressed group-data-open/header:bg-w3-row-pressed"
+          className="absolute top-1 left-0 h-14.25 w-full bg-w3-panel-solid transition-colors ease-out group-hover/header:bg-w3-row-hover group-active/header:bg-w3-row-pressed group-data-open/header:bg-w3-row-pressed"
         />
         <span className="w3-frame-header absolute top-1 left-0 h-14.5 w-141.5 max-w-[calc(100%+--spacing(0.25))] group-active/header:invisible group-data-open/header:invisible" />
         <span className="w3-frame-header-down invisible absolute top-1 left-0 h-14.5 w-141.5 max-w-[calc(100%+--spacing(0.25))] group-active/header:visible group-data-open/header:visible" />
@@ -113,12 +113,12 @@ export function QuestRow(props: {
   return (
     <Button
       onClick={props.onSelect}
-      className="group/quest w3-sel-journal block h-23 w-143.5 max-w-full text-left [--w3-sel-h:--spacing(22.25)] [--w3-sel-inset:--spacing(0.5)_auto_auto_--spacing(3)] [--w3-sel-w:min(--spacing(141.25),calc(100%_-_--spacing(2)))]"
+      className="group/quest w3-sel-journal block cursor-pointer transition-[filter] ease-out hover:brightness-110 h-23 w-143.5 max-w-full text-left [--w3-sel-h:--spacing(22.25)] [--w3-sel-inset:--spacing(0.5)_auto_auto_--spacing(3)] [--w3-sel-w:min(--spacing(141.25),calc(100%_-_--spacing(2)))]"
     >
       <GameSymbol name="questRowGradient" className="absolute top-1.5 left-4.5" />
       <GameSymbol
         name="questRowGradient"
-        className="invisible absolute top-1.5 left-4.5 group-hover/quest:visible"
+        className="absolute top-1.5 left-4.5 opacity-0 transition-opacity ease-out group-hover/quest:opacity-100"
       />
       <GameSymbol name={QUEST_BARS[props.type]} className="absolute top-2 left-4" />
       <GameSymbol name={props.crest} className="absolute top-4.5 left-7" />
@@ -170,7 +170,7 @@ export function QuestObjectiveRow(props: {
       ) : (
         <Button
           onClick={props.onFocusObjective}
-          className={`${row} group/objective w3-sel-objective [--w3-sel-inset:--spacing(-1.75)_auto_--spacing(-1)_--spacing(0.25)] [--w3-sel-w:min(--spacing(131.5),calc(100%_-_--spacing(0.25)))] focus-visible:text-w3-title`}
+          className={`${row} group/objective w3-sel-objective [--w3-sel-inset:--spacing(-1.75)_auto_--spacing(-1)_--spacing(0.25)] [--w3-sel-w:min(--spacing(131.5),calc(100%_-_--spacing(0.25)))] cursor-pointer transition-colors ease-out hover:text-w3-bright focus-visible:text-w3-title`}
         >
           <GameSymbol
             name="objectiveOver"
@@ -283,7 +283,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     <section
       key={props.selected}
       aria-label={t("quests.heading")}
-      className={`${PANEL} pointer-events-auto flex min-h-0 w-w3-quest-panel max-w-full before:z-1 max-lg:max-h-[max(--spacing(50),calc(100svh_-_--spacing(60)))] phone-map:max-h-w3-phone-panel max-lg:w-full`}
+      className={`${PANEL} pointer-events-auto flex min-h-0 w-w3-quest-panel max-w-full before:z-1 max-lg:max-h-[max(--spacing(50),calc(100svh_-_--spacing(32.5)))] phone-map:max-h-w3-phone-panel max-lg:w-full`}
     >
       <div
         data-part="quest-scroll"

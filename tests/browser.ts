@@ -1,7 +1,8 @@
 // Shared pieces of the browser tests. Runs in the browser: no `node:` imports.
 // App-free: the app's own helpers are in `open-app.ts`.
 import { Schema } from "effect";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
+import { userEvent, type Locator } from "vitest/browser";
 import { PinArt, PinPicture, UiSymbolArt } from "../src/data/schema.ts";
 import type { PinArtSet } from "../src/map/pin-art.ts";
 import { LEGEND_SCALE, MAP_SCALE, TWIPS_PER_PIXEL } from "../src/map/pin-symbols.ts";
@@ -244,3 +245,22 @@ export const manifestOf = (
   controlPoints: [],
   files: { features: "features.0000000000000000.json" },
 });
+
+export const expectHover = async (control: Locator): Promise<void> => {
+  await expect.element(control).toBeVisible();
+  await userEvent.hover(document.body, { position: { x: 0, y: 0 } });
+  const element = control.element();
+  const paint = () => {
+    const { color, backgroundColor, filter } = getComputedStyle(element);
+    return [color, backgroundColor, filter];
+  };
+  const rest = paint();
+  await control.hover();
+  expect(element.matches(":hover")).toBe(true);
+  expect(getComputedStyle(element).cursor).toBe("pointer");
+  await expect
+    .poll(paint, {
+      message: element.getAttribute("aria-label") ?? element.textContent ?? undefined,
+    })
+    .not.toEqual(rest);
+};

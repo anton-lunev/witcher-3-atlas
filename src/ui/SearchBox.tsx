@@ -12,17 +12,17 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { buildIndex, search, type SearchEntry } from "../search/index.ts";
 
 const RESULT_ROW = "bg-w3-row w3-type-row px-2.5 py-1 text-w3-text";
-const RESULT_OPTION = `w3-sel-map ${RESULT_ROW} min-h-8.75 cursor-pointer wrap-anywhere data-[highlighted]:after:visible`;
+const RESULT_OPTION = `w3-sel-map ${RESULT_ROW} min-h-8.75 cursor-pointer wrap-anywhere transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:after:visible`;
 
 function SearchInput(props: ComponentProps<typeof AutocompleteInput>): ReactNode {
   const { t } = useTranslation();
   return (
-    <div className="w3-frame-input w3-sel-map bg-w3-input-fill">
+    <div className="w3-frame-input w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover">
       <AutocompleteInput
         aria-label={t("search.label")}
         name="search"
         placeholder={t("search.placeholder")}
-        className="block h-12.5 w-full min-w-0 px-2.25 text-w3-field text-w3-input placeholder:text-w3-input/40"
+        className="block h-12.5 w-full min-w-0 px-2.25 text-w3-field text-w3-input transition-colors ease-out hover:cursor-pointer hover:text-w3-bright placeholder:text-w3-input/40 hover:placeholder:text-w3-bright/70"
         {...props}
       />
     </div>
@@ -144,7 +144,7 @@ export function SearchBox({
         if (entry !== undefined) choose(entry);
       }}
     >
-      <div className="relative">
+      <div className="relative bg-w3-panel [&_input]:placeholder:text-w3-input/70 [&_input]:hover:placeholder:text-w3-bright">
         <SearchInput
           ref={ref}
           aria-keyshortcuts={keyShortcuts}

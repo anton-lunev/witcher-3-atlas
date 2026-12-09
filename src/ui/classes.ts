@@ -16,12 +16,14 @@ export const TEXT_BUTTON = [
   "w3-sel-map w3-type-header! text-w3-muted",
   HEADER_LINE,
   "h-auto justify-center whitespace-nowrap pb-0 font-normal",
-  "transition-none hover:bg-w3-panel hover:text-w3-bright focus-visible:border-transparent",
+  "cursor-pointer transition-colors ease-out enabled:hover:bg-w3-row-hover hover:text-w3-bright focus-visible:border-transparent dark:hover:bg-w3-row-hover",
   "active:after:visible active:not-aria-[haspopup]:translate-y-0 data-pressed:after:visible aria-pressed:after:visible",
-  "disabled:text-w3-disabled disabled:opacity-100",
+  "disabled:cursor-default disabled:text-w3-disabled disabled:opacity-100 disabled:hover:text-w3-disabled",
 ].join(" ");
 
-export const NOTICE = "text-base text-w3-tab";
+export const NOTICE = "text-xs leading-4 text-w3-quiet max-[22rem]:tracking-tight";
+export const QUIET_LINK =
+  "cursor-pointer text-w3-quiet underline transition-colors ease-out hover:text-w3-bright";
 
 export const QUIET_TEXT = "w3-type-body text-w3-sub";
 

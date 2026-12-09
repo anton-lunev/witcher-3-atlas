@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { layerOf, manifestOf, NO_ARTWORK, recordImages, serve } from "../browser.ts";
+import { expectHover, layerOf, manifestOf, NO_ARTWORK, recordImages, serve } from "../browser.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
 import {
@@ -371,6 +371,7 @@ test("a tracker click focuses the map and shows the selection frame on only the 
   expect(frame(orchard.element())).toBe("visible");
   await expect.element(notice).not.toHaveAttribute("aria-current");
   expect(frame(notice.element())).toBe("hidden");
+  await expectHover(notice);
   await notice.click();
   await expect.poll(() => [param("x"), param("y")]).toEqual(["60", "-60"]);
   await expect.element(notice).toHaveAttribute("aria-current", "true");
@@ -476,7 +477,7 @@ test.each([
     }
     expect.soft(Math.abs(cardBox.left - left)).toBeLessThanOrEqual(2);
     expect.soft(Math.abs(cardBox.width - cardWidth)).toBeLessThanOrEqual(2);
-    expect.soft(Math.abs(height - cardBox.bottom - 122)).toBeLessThanOrEqual(2);
+    expect.soft(Math.abs(height - cardBox.bottom - 82)).toBeLessThanOrEqual(2);
     expect(cardBox.right).toBeLessThanOrEqual(width - 10);
   },
 );
@@ -509,13 +510,13 @@ test("a long desktop journal leaves room for the feature card and the legend", a
     .toBeCloseTo(10);
   cardContent.style.removeProperty("padding-top");
 
-  await page.viewport(1280, 360);
+  await page.viewport(1280, 320);
   await expect.poll(() => bounds(panel().element()).height).toBe(0);
   await expect.element(toggle()).toBeVisible();
   await page.viewport(1280, 720);
   await page.getByRole("button", { name: en.feature.close }).click();
   await expect.element(card()).not.toBeInTheDocument();
-  await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(600, 0);
+  await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(652, 0);
   for (const width of [1024, 1048]) {
     await page.viewport(width, 720);
     await expect

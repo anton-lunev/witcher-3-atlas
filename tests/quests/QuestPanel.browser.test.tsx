@@ -14,7 +14,7 @@ import { QuestPanel } from "../../src/quests/QuestPanel.tsx";
 import { TrackerRow, TrackerTitle } from "../../src/quests/QuestTracker.tsx";
 import { QuestTypeFilter } from "../../src/quests/QuestTypeFilter.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
-import { gameSymbols } from "../browser.ts";
+import { expectHover, gameSymbols } from "../browser.ts";
 import { Q1, entrance, index, interiors, q1, strings } from "./data.ts";
 
 beforeAll(async () => {
@@ -33,22 +33,24 @@ const show = (
 ) =>
   render(
     <RegistryContext.Provider value={AtomRegistry.make()}>
-      <Suspense fallback={null}>
-        <Collapsible defaultOpen>
-          <TrackerTitle title={en.quests.heading} toggle={{ keys: "Q" }} />
-          <QuestTypeFilter />
-          <CollapsiblePanel>
-            <QuestPanel
-              quests={quests}
-              strings={questStrings}
-              interiors={interiors}
-              selected={selected}
-              onSelect={onSelect}
-              onFocus={onFocus}
-            />
-          </CollapsiblePanel>
-        </Collapsible>
-      </Suspense>
+      <GameUiContext value={gameSymbols({ questRowGradient: [187, 80] })}>
+        <Suspense fallback={null}>
+          <Collapsible defaultOpen>
+            <TrackerTitle title={en.quests.heading} toggle={{ keys: "Q" }} />
+            <QuestTypeFilter />
+            <CollapsiblePanel>
+              <QuestPanel
+                quests={quests}
+                strings={questStrings}
+                interiors={interiors}
+                selected={selected}
+                onSelect={onSelect}
+                onFocus={onFocus}
+              />
+            </CollapsiblePanel>
+          </Collapsible>
+        </Suspense>
+      </GameUiContext>
     </RegistryContext.Provider>,
   );
 const reveal = (): Promise<void> => page.getByRole("button", { name: en.quests.reveal }).click();
@@ -78,8 +80,13 @@ test("every journal group has a name that resolves without the journal container
 
 test("the journal toggle and the return action are individually named", async () => {
   await show(q1);
-  for (const name of [en.quests.heading, en.quests.back]) {
-    await expect.element(button(name)).toBeVisible();
+  for (const name of [
+    en.quests.heading,
+    en.quests.back,
+    en.quests.reveal,
+    "Read the notice at the crossing.",
+  ]) {
+    await expectHover(button(name));
   }
 });
 
@@ -114,6 +121,7 @@ test("quests are grouped under a header per type, which closes and opens its gro
   const trigger = button(en.quests.journalType.contract);
   await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
   await expect.element(trigger).not.toHaveAttribute("aria-disabled");
+  await expectHover(trigger);
   const controls = trigger.element().getAttribute("aria-controls");
   expect(controls).toBeTruthy();
   expect(document.getElementById(controls ?? "")?.textContent).toContain("The Fixture Contract");
@@ -138,6 +146,14 @@ test("choosing a quest reports its ID", async () => {
   const onSelect = vi.fn();
   await show(undefined, onSelect);
   const quest = button("The Fixture Errand");
+  const gradients = () =>
+    [...quest.element().querySelectorAll('img[src*="questRowGradient"]')].map(
+      (gradient) => getComputedStyle(gradient).opacity,
+    );
+  await expect.element(quest).toBeVisible();
+  expect(gradients()).toEqual(["1", "0"]);
+  await expectHover(quest);
+  await expect.poll(gradients).toEqual(["1", "1"]);
   await expect.element(quest).not.toHaveAttribute("aria-disabled");
   await expect.element(quest).not.toHaveAttribute("aria-pressed");
   quest.element().focus();

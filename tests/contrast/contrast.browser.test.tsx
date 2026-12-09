@@ -32,8 +32,6 @@ const NOTHING: Colour = { r: 0, g: 0, b: 0, a: 0 };
 const KNOWN: Readonly<Record<string, number>> = {
   "text button label, disabled": 2.63,
   "legend label, hidden row": 2.23,
-  "search placeholder": 1.1,
-  "search text": 1.26,
   "tracker objective, greyed": 2.94,
   "checkbox edge, not checked": 2.24,
   "focus outline over the map": 1.06,
