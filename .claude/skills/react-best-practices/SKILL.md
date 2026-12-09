@@ -40,21 +40,24 @@ Checked in the repository on 2026-12-08:
 - **Entry:** `src/main.tsx` renders in `<StrictMode>` and creates the router once.
 - **Routing:** TanStack Router 1.171.0 with code-based routes in `src/router.tsx`. View state
   (region, camera, layer, selection, floor, quest) lives in the URL (`docs/stack.md`, Loading
-  and storing data), read and written through `src/state/url.ts` (planned, Plan 03).
+  and storing data), read and written through `src/state/url.ts` (`parseRegionSearch`,
+  `useRegionParam`, `useRegionSearch`).
 - **Text:** i18next and react-i18next, set up in `src/i18n/i18n.ts`, catalog
   `src/i18n/locales/en/ui.json`. See the `i18n-best-practices` skill.
 - **Data:** manifests and game strings load through the `AtlasData` service and its atoms in
-  `src/data/atlas-data.ts` (planned, Plan 03), read with `@effect/atom-react`. No TanStack Query or
+  `src/data/atlas-data.ts`, read with `useDataAtom` from the same file. No TanStack Query or
   other HTTP client (roadmap, Global constraints).
 - **Preferences:** locale, last view per region, filters and spoilers are `Atom.kvs` atoms in
   `src/state/preferences.ts` (planned, Plan 04).
-- **Map:** OpenLayers under `src/map/` (planned, Plan 03): `MapContext.ts` with `useMap()`,
-  `AtlasMap.tsx`, `layers.ts`.
+- **Map:** OpenLayers under `src/map/`: `MapContext.ts` with `useMap()`, `AtlasMap.tsx`,
+  `layers.ts`, `region.ts`. `tile-path.ts` and `layer-pixel.ts` are loaded by Node from `tools/`
+  and tests, so they import nothing from `ol`; an override in `.oxlintrc.json` enforces it.
 - **Keyboard:** TanStack Hotkeys from one typed registry (`docs/stack.md`, Keyboard shortcuts;
   Plan 04 introduces it, Plan 05 names `src/shortcuts/registry.ts` and `<MapShortcuts>`, planned).
-- **Not yet dependencies** (`package.json`): `@effect/atom-react`, `@effect/platform-browser`,
-  `ol`, `@tanstack/react-hotkeys`, MiniSearch, Tailwind, shadcn. Their APIs used here were checked
-  in the prototypes `docs/stack.md` describes or in the package source, not in this repository.
+- **Not yet dependencies** (`package.json`): `@tanstack/react-hotkeys`, MiniSearch, Tailwind,
+  shadcn. Their APIs used here were checked in the prototypes `docs/stack.md` describes or in the
+  package source, not in this repository. `@effect/atom-react`, `@effect/platform-browser` and
+  `ol` are dependencies.
 
 ## Effects are escape hatches
 

@@ -48,14 +48,17 @@ function FeatureCount({ regionId }: { readonly regionId: RegionId }) {
 }
 ```
 
-These are the forms Plan 03 specifies and tests for `src/data/atlas-data.ts` (planned): the
-`AtlasData` service, `entryAtom`, `regionAtom(id)`, `featuresAtom(id)`, `stringsAtom(locale)`, and
-`failureOf(result)` for the typed error (`ManifestRequestError`, `ManifestDecodeError`, and
-`ManifestNotListedError` for a region or locale the entry does not list). Tell the errors apart by
+These are the forms Plan 03 specifies and tests in `src/data/atlas-data.ts`: the `AtlasData`
+service, `entryAtom`, `regionAtom(id)`, `featuresAtom(id)`, `stringsAtom(locale)`, `successOf(result)`
+for the loaded value, and `failureOf(result)` for the typed error (`ManifestError`:
+`ManifestRequestError`, `ManifestDecodeError`, and `ManifestNotListedError` for a region or locale
+the entry does not list). A listed file that answers 404 is a `ManifestRequestError`. A failure
+without a typed error (a defect) has no `failureOf`; treat it as a failed load. Tell the errors apart by
 `_tag`, not by a status or a URL. Branch on the result as in `structure-early-return-one-wrapper`.
 
 - **A new kind of file:** add a method to the service and an atom family beside the others, in the
-  form Plan 03 gives (`Atom.family((key) => atlasRuntime.atom(...).pipe(Atom.setIdleTTL(MANIFEST_IDLE)))`),
+  form the file uses (`Atom.family((key) => dataAtom((data) => data.method(key)))`; `dataAtom` wraps
+  `atlasRuntime.atom(...)` with `Atom.setIdleTTL(MANIFEST_IDLE)`),
   and read it with `useDataAtom`, not `useAtomValue`. Read `node_modules/effect/AGENTS.md` before
   writing the Effect code.
 - **Not loaded by the service:** map tiles and floor images (OpenLayers and `<img>`) and the UI

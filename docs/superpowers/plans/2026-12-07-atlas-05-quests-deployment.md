@@ -22,7 +22,12 @@
 - No `useMemo`, `useCallback` or `React.memo`: React Compiler does that work.
 - In Browser Mode a text locator matches the whole text. For a partial match use `expect.poll(() => locator.element().textContent).toContain(...)`.
 - Unit tests that need extractor output build the fixture game with `fixtureGame()` and `await runExtract(...)` into `emptyDir()`. Test files import `readJson`, `fixtureGame`, `emptyDir`, `tempDir`, `filesOf`, `contentsOf`, `loadAtlas`, `caught`, `corruptInput`, `save`, `text`, `hex` and `toHex` from `tests/extraction/helpers.ts`, never define their own copy and never call `mkdtempSync`; the helpers remove their folders when the test file ends. Unit and browser tests never read `public/`. Browser tests build values inline. Only Playwright tests use the built fixture app.
-- The URL is the only owner of `quest`, `sel` and `floor`. Components call `setSearch`.
+- The URL is the only owner of `quest`, `sel` and `floor`. Components call `setSearch`. A new search param is one entry in `SEARCH_FIELDS` plus one line in `parseRegionSearch` (`src/state/url.ts`); the type check fails until that line exists.
+- A data atom is made with `dataAtom` in `src/data/atlas-data.ts`, inside an `Atom.family` when it takes a key, and a component reads it with `useDataAtom` from the same file, never `useAtomValue`, so a page that mounts with a failed load asks again. `useAtomValue` stays right for atoms that are not data-service results (preferences, plain state). `successOf` and `failureOf` read a result; a region or locale the entry does not list fails with `ManifestNotListedError`.
+- Browser tests take their shared pieces from `tests/browser.ts` (`serve`, `requestedUrls`, `recordImages`, `PIXEL`, `LEVELS`, `layerOf`, `manifestOf`, `quiet`) and `tests/open-app.ts` (`saveUrl`, `restoreUrl`, `openApp`), never their own copy. A test that counts requests uses `requestedUrls`.
+- A module in `src/` that a file in `tools/` imports imports nothing from the browser, React or OpenLayers, and its path is in the `files` of the `.oxlintrc.json` override that forbids `ol` imports (Plan 03 put `src/map/tile-path.ts` and `src/map/layer-pixel.ts` there; Plan 04 adds `src/map/categories.ts` and `src/interiors/model.ts`).
+- Commands are `pnpm run <script>`, `pnpm exec <binary>` or `node <file>`; never `npx`, `npm` or `@latest`. An agent runs the extractor as `node tools/extract/cli.ts --game-root "$ATLAS_GAME_ROOT"`; `pnpm run extract` runs the same file and is the form `docs/release.md` gives the owner.
+- A tile answer in an end-to-end test may be 200 or 304 (a revalidated tile; Plan 03's `arrived` in `e2e/smoke.spec.ts`). Review screenshots go to the git-ignored `reference/review/`.
 - History extends Plan 04's rule: choosing a quest or an objective is a navigation step and pushes a history entry; a `sel` change made by the map, the card or a feature search result still replaces.
 - A keyboard command of the page is an entry of Plan 04's shortcut registry, `src/shortcuts/registry.ts`, handled where the region page renders `<MapShortcuts>`. No component adds its own `keydown` listener.
 - An agent never runs `wrangler deploy` and never chooses the Worker name. Both are Owner steps.
@@ -71,7 +76,7 @@ Each departure follows from what the Quests research found, or from the ledger o
 
 ## Interfaces this plan builds on
 
-Plans 01, 02 and 03 were read as written on 2026-12-08, and every name this plan uses from them is theirs: the resource reader and writer, `FixturePart` and `FIXTURE_PARTS`, `ExtractContext` and the stage calls, which Plan 03 makes directly in the region loop of `extractOpened(game, textures, out, detailRegions)` with its locals `features` and `detailRegions`, awaiting only a stage that returns a promise, the coverage collector, `RegionSource`, `AtlasData` and its atoms, `SEARCH_FIELDS`, `useRegionSearch`, `useRegionParam`, `AtlasMap`, `useMap`, `LayerSwitch`, and the test helpers of `tests/data/atlas-data.browser.test.tsx`.
+Plans 01, 02 and 03 were read as written on 2026-12-08, and every name this plan uses from them is theirs: the resource reader and writer, `FixturePart` and `FIXTURE_PARTS`, `ExtractContext` and the stage calls, which Plan 03 makes directly in the region loop of `extractOpened(game, textures, out, detailRegions)` with its locals `features` and `detailRegions`, awaiting only a stage that returns a promise, the coverage collector, `RegionSource`, `AtlasData` and its atoms, `SEARCH_FIELDS`, `useRegionSearch`, `useRegionParam`, `AtlasMap`, `useMap`, `LayerSwitch`, and the test helpers of `tests/data/atlas-data.browser.test.tsx`. Plan 03's fix wave, read in the code at commit 1f7e2f4, adds: `dataAtom` and `useDataAtom<A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>): AsyncResult.AsyncResult<A, E>`, `successOf`, `failureOf` and `ManifestNotListedError` (`url`, `id`) in `src/data/atlas-data.ts`, so `ManifestError = ManifestRequestError | ManifestDecodeError | ManifestNotListedError`; `tilePath(urlTemplate, z, x, y)` and `isListedTile(layer, z, x, y)` in `src/map/tile-path.ts`, which imports nothing from `ol`; `layerExtent(manifest)` and `viewExtent` in `src/map/region.ts`; and the shared browser-test helpers of `tests/browser.ts` and `tests/open-app.ts`.
 
 Plan 04 was not written when this plan was first finished. The rows on search, the filter panel, the keyboard shortcuts and `e2e/catalog.ts` were then checked against Plan 04 as written on 2026-12-08 and name its files, exports, catalog keys and tests exactly; the other rows come from the ledger of shared interfaces or are assumed. Before starting a task, read the merged code for the rows that name it. Where the merged code differs, adapt this plan's call site or fixture to it. Do not change an expected value in a test to make it pass.
 
@@ -82,13 +87,14 @@ Plan 04 was not written when this plan was first finished. The rows on search, t
 | `locateFloor(index, position)` in `src/interiors/model.ts` returns the floor a world position lies on, choosing the smallest height range where floors overlap; the file imports only schema types, so `tools/` can import it | Task 2 | Call the merged function; do not write a second point-in-floor test |
 | The interiors stage, `buildInteriors`, returns a `RegionInteriors` or `undefined`; its `index` is the `InteriorIndex` it wrote (Plan 04, Task 4) | Task 2 | Pass `interiors?.index` |
 | `roomEntity(room)` and `flatPicture(name, width, height, colour)` in `tools/fixtures/interiors.ts` and `writeLayer(entities)` in `tools/fixtures/write-layer.ts` build a one-floor fixture interior, its picture and its layer; an entrance pin is linked to an interior by a rule this plan's vault can satisfy with a pin at (145, −170, 5) beside a footprint that starts at X 150 (a `nearest` link at 5 m) | Task 2 | Import the helpers; do not copy them. If the entrance rule needs the pin elsewhere, move the pin and change the three places that state (145, −170): the fixture table, `tests/quests/data.ts` and `e2e/quest-journey.spec.ts` |
-| `interiorsAtom(id)` in `src/data/atlas-data.ts`, built like `featuresAtom` | Task 5 | Use the merged name |
+| `interiorsAtom(id)` in `src/data/atlas-data.ts`, `Atom.family((id) => dataAtom(...))` like `featuresAtom`, read with `useDataAtom` | Task 5 | Use the merged name |
 | `InteriorDialog` and `FloorPicture` in `src/interiors/InteriorDialog.tsx`: `FloorPicture` draws one floor picture and its entrance marks, placed with `worldToFloor` from a world position to a pixel of that picture | Task 5 | Task 5 Step 7 says what to add |
-| `SearchEntry` in `src/search/index.ts` is `{ readonly id: string; readonly text: string; readonly kind: "feature" or "quest" }` (Plan 04, Task 10). `Region.tsx` builds the feature entries as `{ id: feature.id, text, kind: "feature" }` and renders `SearchBox({ entries, onChoose, ref, keyShortcuts })`, the last two props from Plan 04's Task 13 | Tasks 4, 5 | Add the quest entries after the feature entries, in the same `entries` array |
-| `filtersAtom`, `spoilersAtom` (`Schema.Array(QuestId)` under the key `atlas.spoilers`) and the `Filters` schema in `src/state/preferences.ts` (Plan 04, Task 6); `MapFilters({ legend, strings, counts })` in `src/ui/MapFilters.tsx` with eight checkboxes, five categories and three expansions (Plan 04, Task 9) | Task 5 | Use the merged names |
-| The keyboard shortcuts of Plan 04, Task 13. `shortcuts` and `ShortcutId` in `src/shortcuts/registry.ts`, `as const satisfies ReadonlyArray<{ readonly id: string; readonly hotkey: HotkeyChord }>`, with eight entries in this order: `search` `/`, `searchPalette` `Mod+K`, `close` `Escape`, `layer` `L`, `filters` `F`, `floorDown` `[`, `floorUp` `]`, `help` `?`. `MapShortcuts({ handlers })` in `src/shortcuts/MapShortcuts.tsx`, `handlers` a `Readonly<Record<ShortcutId, …>>` holding a function or `undefined` per ID; it registers every entry once and an entry whose handler is `undefined` disabled. `useShortcutAria()` in `src/shortcuts/useShortcutAria.ts`, whose returned function (the region page's `ariaKeys`) gives the `aria-keyshortcuts` value of the IDs it is given, or `undefined` when none of them is registered, enabled and not suspended. `ShortcutHelp({ open, onClose })` in `src/shortcuts/ShortcutHelp.tsx`, the dialog named by `shortcuts.heading` and opened by `?`: one `<dt>` per entry in registry order with its label from `labels`, a `Readonly<Record<ShortcutId, string>>` of literal `t("shortcuts.<id>")` calls, and a `<dd>` with the key in `<kbd>`. `ShortcutsProvider` in `src/shortcuts/ShortcutsProvider.tsx`, round the router in `src/App.tsx`, suspends the single-character keys while `singleKeyShortcutsAtom` (key `atlas.singleKeyShortcuts`) is `false` | Tasks 5, 6 | Use the merged names; the `quests` entry, its handler and its label are added the way Plan 04 adds its own, and Task 5 Step 8 lists every file of Plan 04 that names all the entries |
+| `SearchEntry` in `src/search/index.ts` is `{ readonly id: string; readonly text: string; readonly kind: "feature" or "quest" }` (Plan 04, Task 12). `Region.tsx` builds the feature entries as `{ id: feature.id, text, kind: "feature" }` and renders `SearchBox({ entries, onChoose, ref, keyShortcuts })`, the last two props from Plan 04's Task 15 | Tasks 4, 5 | Add the quest entries after the feature entries, in the same `entries` array |
+| `filtersAtom`, `spoilersAtom` (`Schema.Array(QuestId)` under the key `atlas.spoilers`) and the `Filters` schema in `src/state/preferences.ts` (Plan 04, Task 6); `MapFilters({ legend, strings, counts, art })` in `src/ui/MapFilters.tsx`, the legend of `docs/ui.md` section 6.5: eight rows, five categories and three expansions, each a `<button aria-pressed>` named by `filters.option`, in groups named by their header row (Plan 04, Task 11) | Task 5 | Use the merged names |
+| The keyboard shortcuts of Plan 04, Task 15. `shortcuts` and `ShortcutId` in `src/shortcuts/registry.ts`, `as const satisfies ReadonlyArray<{ readonly id: string; readonly hotkey: HotkeyChord }>`, with eight entries in this order: `search` `/`, `searchPalette` `Mod+K`, `close` `Escape`, `layer` `L`, `filters` `F`, `floorDown` `[`, `floorUp` `]`, `help` `?`. `MapShortcuts({ handlers })` in `src/shortcuts/MapShortcuts.tsx`, `handlers` a `Readonly<Record<ShortcutId, …>>` holding a function or `undefined` per ID; it registers every entry once and an entry whose handler is `undefined` disabled. `useShortcutAria()` in `src/shortcuts/useShortcutAria.ts`, whose returned function (the region page's `ariaKeys`) gives the `aria-keyshortcuts` value of the IDs it is given, or `undefined` when none of them is registered, enabled and not suspended. `ShortcutHelp({ open, onClose })` in `src/shortcuts/ShortcutHelp.tsx`, the dialog named by `shortcuts.heading` and opened by `?`: one `<dt>` per entry in registry order with its label from `labels`, a `Readonly<Record<ShortcutId, string>>` of literal `t("shortcuts.<id>")` calls, and a `<dd>` with the key in `<kbd>`. `ShortcutsProvider` in `src/shortcuts/ShortcutsProvider.tsx`, round the router in `src/App.tsx`, suspends the single-character keys while `singleKeyShortcutsAtom` (key `atlas.singleKeyShortcuts`) is `false` | Tasks 5, 6 | Use the merged names; the `quests` entry, its handler and its label are added the way Plan 04 adds its own, and Task 5 Step 8 lists every file of Plan 04 that names all the entries |
+| The layer switch (Plan 04, Task 1) is a group named `map.layerSwitch` holding the buttons `map.layerPrevious` and `map.layerNext` and an `<output>` (role `status`) with the current layer's label | Task 6 | Use the merged names in the journey |
 | The search field is a combobox named by `search.label`; it takes focus on `/`, the `search` entry of the shortcut registry; typing makes the first result active and Enter chooses it. The button that opens an interior is the feature card's button named by the catalog key `feature.open` | Task 6 | Use the merged keys and catalog key in the two journey specs; keep the journey's steps |
-| `e2e/catalog.ts` (Plan 04, Task 11, Step 11) imports `../src/i18n/locales/en/ui.json` with `{ type: "json" }` and re-exports the whole catalog as `export { en }`, typed through `resolveJsonModule` without an `as` assertion | Task 6 | Nothing to add: a key is in `en` as soon as it is in `ui.json` |
+| `e2e/catalog.ts` (Plan 04, Task 13, Step 11) imports `../src/i18n/locales/en/ui.json` with `{ type: "json" }` and re-exports the whole catalog as `export { en }`, typed through `resolveJsonModule` without an `as` assertion | Task 6 | Nothing to add: a key is in `en` as soon as it is in `ui.json` |
 | `AtlasEntry.legend` names the legend file (ledger) | Task 8 | Check whatever file the entry names |
 
 ---
@@ -1438,18 +1444,19 @@ git commit -m "feat: derive visible objectives, markers and search entries from 
 
 **Files:**
 - Create: `src/quests/objective-layer.ts`, `src/quests/ObjectiveLayer.tsx`, `src/quests/QuestPanel.tsx`, `src/quests/QuestTypeFilter.tsx`
-- Modify: `src/state/url.ts`, `src/state/preferences.ts`, `src/data/atlas-data.ts`, `src/ui/MapFilters.tsx`, `src/interiors/InteriorDialog.tsx`, `src/routes/Region.tsx`, `src/shortcuts/registry.ts`, `src/shortcuts/ShortcutHelp.tsx` (its `labels` record is typed by `ShortcutId`), `src/i18n/locales/en/ui.json`, `docs/ui.md`
+- Modify: `src/state/url.ts`, `src/state/preferences.ts`, `src/data/atlas-data.ts`, `src/ui/MapFilters.tsx`, `tools/extract/ui-elements.ts`, `tools/fixtures/ui-elements.ts`, `tests/extraction/ui-elements.test.ts`, `src/interiors/InteriorDialog.tsx`, `src/routes/Region.tsx`, `src/shortcuts/registry.ts`, `src/shortcuts/ShortcutHelp.tsx` (its `labels` record is typed by `ShortcutId`), `src/i18n/locales/en/ui.json`, `src/routes/Design.tsx`, `tests/ui/design-page.browser.test.tsx`
 - Generated, committed: `src/i18n/i18next.d.ts`, `src/i18n/resources.d.ts`
 - Test: `tests/quests/quest-param.test.ts`, `tests/quests/objective-layer.test.ts`, `tests/quests/QuestPanel.browser.test.tsx`, `tests/routes/region-quests.browser.test.tsx`
-- Modify, tests of earlier plans: `tests/data/atlas-data.browser.test.tsx`; `tests/state/url.test.ts` (the key list becomes `["floor", "layer", "quest", "res", "sel", "x", "y"]` and `EMPTY` gains `quest: undefined`); `tests/ui/filters.browser.test.tsx` (`toHaveLength(12)`); `tests/shortcuts/shortcuts.browser.test.tsx` and `tests/routes/region-interiors.browser.test.tsx` (Plan 04, Task 13), where they list every registry entry (see Step 8)
+- Modify, tests of earlier plans: `tests/data/atlas-data.browser.test.tsx`; `tests/state/url.test.ts` (the key list becomes `["floor", "layer", "quest", "res", "sel", "x", "y"]` and `EMPTY` gains `quest: undefined`); `tests/ui/filters.browser.test.tsx` (the row count becomes `toHaveLength(12)`); `tests/shortcuts/shortcuts.browser.test.tsx` and `tests/routes/region-interiors.browser.test.tsx` (Plan 04, Task 15), where they list every registry entry (see Step 8)
 
 **Interfaces:**
-- Consumes: Task 4's functions and `tests/quests/data.ts`; `SEARCH_FIELDS`, `parseRegionSearch`, `useRegionSearch`, `useRegionParam` from `src/state/url.ts`; `Filters`, `filtersAtom`, `spoilersAtom` from `src/state/preferences.ts`; `AtlasData`, `featuresAtom`, `stringsAtom`, `regionAtom`, `ManifestError` from `src/data/atlas-data.ts`; `interiorsAtom`; `textOf` from `src/data/names.ts`; `SearchBox`, `SearchEntry`; `MapFilters`; `InteriorDialog`, `FloorPicture`; `useMap` from `src/map/MapContext.ts`; `i18nReady` from `src/i18n/i18n.ts`; from Plan 04's last task, `shortcuts` and `ShortcutId` from `src/shortcuts/registry.ts`, `MapShortcuts` from `src/shortcuts/MapShortcuts.tsx`, `useShortcutAria` from `src/shortcuts/useShortcutAria.ts`, the `?` help dialog `ShortcutHelp` and the catalog key `shortcuts.heading`; `App` from `src/App.tsx` and `createAppRouter` from `src/router.tsx`, rendered as in Plan 04's `tests/routes/region-pins.browser.test.tsx`.
+- Consumes: Task 4's functions and `tests/quests/data.ts`; `SEARCH_FIELDS`, `parseRegionSearch`, `useRegionSearch`, `useRegionParam` from `src/state/url.ts`; `Filters`, `filtersAtom`, `spoilersAtom` from `src/state/preferences.ts`; `AtlasData`, `dataAtom`, `useDataAtom`, `featuresAtom`, `stringsAtom`, `regionAtom`, `ManifestError` from `src/data/atlas-data.ts`; `interiorsAtom`; `PinArt` and `uiElementsAtom` (Plan 04, Tasks 8 and 9); `textOf` from `src/data/names.ts`; `SearchBox`, `SearchEntry`; `MapFilters`; `InteriorDialog`, `FloorPicture`; `useMap` from `src/map/MapContext.ts`; `i18nReady` from `src/i18n/i18n.ts`; from Plan 04's last task, `shortcuts` and `ShortcutId` from `src/shortcuts/registry.ts`, `MapShortcuts` from `src/shortcuts/MapShortcuts.tsx`, `useShortcutAria` from `src/shortcuts/useShortcutAria.ts`, the `?` help dialog `ShortcutHelp` and the catalog key `shortcuts.heading`; `App` from `src/App.tsx` and `createAppRouter` from `src/router.tsx`, and `openApp` from `tests/open-app.ts`, as in Plan 04's `tests/routes/region-pins.browser.test.tsx`.
 - Produces:
 
   ```ts
-  // src/state/url.ts: one more entry
+  // src/state/url.ts: one more entry, and one more line in parseRegionSearch
   export const SEARCH_FIELDS = { /* x, y, res, layer, sel, floor */ quest: QuestId } as const
+  //   in parseRegionSearch's object: quest: pick(SEARCH_FIELDS.quest, input["quest"]),
 
   // src/shortcuts/registry.ts: one more entry, after `help`
   { id: "quests", hotkey: "Q" }
@@ -1459,7 +1466,7 @@ git commit -m "feat: derive visible objectives, markers and search entries from 
 
   // src/data/atlas-data.ts
   // AtlasData gains: quests(id: RegionId): Effect.Effect<QuestIndex, ManifestError>
-  export const questsAtom: (id: RegionId) => Atom.Atom<AsyncResult.AsyncResult<QuestIndex, ManifestError>>
+  export const questsAtom: (id: RegionId) => Atom.Atom<AsyncResult.AsyncResult<QuestIndex, ManifestError>>   // Atom.family((id) => dataAtom((data) => data.quests(id)))
 
   // src/quests/objective-layer.ts
   export function createObjectiveLayer(markers: ReadonlyArray<Marker>): VectorLayer<VectorSource>
@@ -1484,10 +1491,11 @@ git commit -m "feat: derive visible objectives, markers and search entries from 
   ```
 
   - `hiddenQuestTypes` is an optional key so that filters stored before this plan still decode; a required key would reset every user's filters.
-  - `AtlasData.quests(id)` loads the region, and when its manifest has `files.quests` requests that file against `baseUrl` and decodes it with `QuestIndex`. A region without the key succeeds with `{ region: id, quests: [] }` and makes no request. `questsAtom` is built exactly like `featuresAtom`.
+  - `AtlasData.quests(id)` loads the region, and when its manifest has `files.quests` requests that file against `baseUrl` and decodes it with `QuestIndex`. A region without the key succeeds with `{ region: id, quests: [] }` and makes no request. `questsAtom` is built exactly like `featuresAtom`, with `dataAtom` inside `Atom.family`, and every component reads it with `useDataAtom`.
   - `createObjectiveLayer`: one OpenLayers feature per marker with the properties `kind`, `source`, `quest` and `conditional`. An `area` marker is an `ol/geom/Circle` with centre `[x, y]` and the marker's radius; map units are metres, so the radius needs no conversion. Every other marker is an `ol/geom/Point`. The style function draws an area as a stroked, translucent circle, a point as a filled dot, a mobile marker as a hollow dot, and anything `conditional` with a dashed stroke (`lineDash`). Colours come from the tokens in `docs/ui.md`. The layer's `zIndex` is one above Plan 04's feature layer. `setObjectiveMarkers` clears the source and adds the new features.
   - `ObjectiveLayer` creates the layer once, adds it to `useMap()` in an effect and removes it on cleanup; a second effect calls `setObjectiveMarkers` when `markers` changes. It renders nothing.
-  - `QuestTypeFilter`: a `fieldset` with the legend `quests.typeFilter` and one checkbox per quest type, labelled `quests.type.main`, `quests.type.secondary`, `quests.type.contract` and `quests.type.treasureHunt`, checked when the type is not in `hiddenQuestTypes`. A change writes `filtersAtom` as `{ ...filters, hiddenQuestTypes }`, keeping the other keys.
+  - `QuestTypeFilter`: the third group of the legend, after Plan 04's categories and expansions, in the same list (`docs/ui.md` sections 6.5 and 6.14). It is a `<div role="group">` whose header row `<p id>` holds `quests.typeFilter` (`aria-labelledby`), followed by one row per quest type in the order `main`, `secondary`, `contract`, `treasure-hunt`. A row is Plan 04's legend row: a `<button type="button" aria-pressed={shown} aria-label={name}>`, `name` being `quests.type.main`, `quests.type.secondary`, `quests.type.contract` or `quests.type.treasureHunt`, and `shown` true when the type is not in `hiddenQuestTypes`. Inside it, in the places of section 6.5: the icon, the decorative arrows, and the label `<span data-part="label">`; a hidden row's label is `#bf1f1f` with Task 8's `legendDisabled` over the icon, as in Plan 04. The counter stays empty and the name carries no number: nothing in this plan counts quests per type for the filter. A click writes `filtersAtom` as `{ ...filters, hiddenQuestTypes }`, keeping the other keys.
+  - The icon of a quest-type row is the type's accent bar of the journal's group header (section 6.13, journal 136). These bars are not in Plan 04's `UI_ELEMENTS`. Step 6 adds four rows to that table, `questBarMain`, `questBarSecondary`, `questBarContract` and `questBarTreasureHunt`, the way Plan 04's Task 8 says a later plan does ("adds a row and its test, and changes nothing else"); the row draws the bitmap from `uiElementsAtom` and leaves the icon box empty while the file is loading or names no such bitmap.
   - `QuestPanel` is a `section` labelled `quests.heading` and reads `spoilersAtom` and `filtersAtom` itself.
     - With no `selected` quest: one `button` per quest whose type is not hidden and whose title resolves, named by the title, sorted by title; a click calls `onSelect(id)`. With none to show: the text `quests.none`.
     - With a `selected` quest that is in `quests`: an `h2` with the title; a `button` `quests.back` that calls `onSelect(undefined)`; an `ol` of `visibleObjectives(quest, revealed)`. An objective for which `focusOf` gives a focus is a `button` named by exactly the objective's text; a click calls `onFocus(focus)`. An objective without one is plain text followed by `quests.noPosition`. Next to the objective, outside the button, one short label per distinct marker kind other than `point`: `quests.kind.area`, `quests.kind.mobile`, and `quests.kind.conditional` when a marker is conditional. When `hiddenCount` is above 0: the text `quests.hidden` with `count`, and a `button` `quests.reveal` that adds the quest's ID to `spoilersAtom`.
@@ -1496,7 +1504,7 @@ git commit -m "feat: derive visible objectives, markers and search entries from 
   - Catalog keys under `quests`: `heading` "Quests", `none` "No quests match the filters.", `back` "All quests", `unknown` "This quest is not in this region's data.", `reveal` "Reveal later stages", `hidden_one` "{{count}} later objective is hidden.", `hidden_other` "{{count}} later objectives are hidden.", `noPosition` "No stored position", `kind.area` "Search area", `kind.mobile` "Moves", `kind.conditional` "Appears later", `typeFilter` "Quest types", `type.main` "Main quests", `type.secondary` "Secondary quests", `type.contract` "Contracts", `type.treasureHunt` "Treasure hunts". This is the one place a plural is wanted, so the value is called `count`, as an exception to Plan 04's rule.
   - The quest shortcut. The registry gains `{ id: "quests", hotkey: "Q" }`, so `ShortcutId` gains `"quests"` and the help dialog lists it. Catalog key `shortcuts.quests` "Open or close the quest panel". The region page owns whether the panel is open (Step 8); `Q` and the panel's toggle button both flip it. `Q` is a single character key, so it does not fire while focus is in the search field and it is suspended with Plan 04's other single-key shortcuts when the user turns them off.
 
-Forms run on 2026-12-08. In Node with OpenLayers 10.11.0: `new Circle([120, -80], 25)` with `getRadius()` and `getCenter()`; `new VectorLayer({ source: new VectorSource({ features }), style, zIndex })`; `source.clear()` and `source.addFeatures(...)`; `new Stroke({ color, width, lineDash: [6, 4] })`. In Browser Mode with `@effect/atom-react` 4.2.1: `useAtomValue` and `useAtomSet` on an `Atom.kvs` atom whose schema has a `Schema.optionalKey`; `const screen = await render(...)`, `await screen.unmount()`, a second `render` under a new `AtomRegistry.make()` reading the stored value, and a second test starting from `localStorage.clear()` with nothing carried over; `expect.element(locator).not.toBeInTheDocument()`; `page.getByRole("checkbox", { name })`. `getFeatures()` of a vector source does not promise insertion order, so the tests sort.
+Forms run on 2026-12-08. In Node with OpenLayers 10.11.0: `new Circle([120, -80], 25)` with `getRadius()` and `getCenter()`; `new VectorLayer({ source: new VectorSource({ features }), style, zIndex })`; `source.clear()` and `source.addFeatures(...)`; `new Stroke({ color, width, lineDash: [6, 4] })`. In Browser Mode with `@effect/atom-react` 4.2.1: `useAtomValue` and `useAtomSet` on an `Atom.kvs` atom whose schema has a `Schema.optionalKey`; `const screen = await render(...)`, `await screen.unmount()`, a second `render` under a new `AtomRegistry.make()` reading the stored value, and a second test starting from `localStorage.clear()` with nothing carried over; `expect.element(locator).not.toBeInTheDocument()`; `page.getByRole("button", { name })` with `toHaveAttribute("aria-pressed", …)`. `getFeatures()` of a vector source does not promise insertion order, so the tests sort.
 
 - [ ] **Step 1: Write the failing tests `tests/quests/quest-param.test.ts` and `tests/quests/objective-layer.test.ts`**
 
@@ -1578,7 +1586,7 @@ Expected: FAIL: `SEARCH_FIELDS` has no `quest`, and `../../src/quests/objective-
 
 - [ ] **Step 3: Add `quest` to `SEARCH_FIELDS` and write `src/quests/objective-layer.ts`**
 
-`quest: QuestId` is one entry in `SEARCH_FIELDS`; `RegionSearch` and `parseRegionSearch` follow from it. Do not edit a struct or the parser.
+`quest: QuestId` is one entry in `SEARCH_FIELDS`, and `parseRegionSearch` gains the one line `quest: pick(SEARCH_FIELDS.quest, input["quest"]),`; `RegionSearch` follows from `SEARCH_FIELDS`. The type check fails until the parser line exists.
 
 Run: `pnpm test tests/quests/quest-param.test.ts tests/quests/objective-layer.test.ts && pnpm run typecheck`
 Expected: 2 and 3 tests pass. `typecheck` shows every place that builds a full `RegionSearch` by hand; add `quest: undefined` there. One is `EMPTY` in `tests/state/url.test.ts`; in the same file, "valid fields are kept and every key is always present" expects the key list `["floor", "layer", "quest", "res", "sel", "x", "y"]`.
@@ -1623,7 +1631,9 @@ test("the list shows quest titles, and hiding a type removes its quests", async 
   await expect.element(page.getByRole("button", { name: "The Fixture Errand" })).toBeVisible()
   await expect.element(page.getByRole("button", { name: "The Fixture Contract" })).toBeVisible()
   await expect.element(page.getByText("Read the notice at the crossing.")).not.toBeInTheDocument()
-  await page.getByRole("checkbox", { name: en.quests.type.contract }).click()
+  await expect.element(page.getByRole("button", { name: en.quests.type.contract })).toHaveAttribute("aria-pressed", "true")
+  await page.getByRole("button", { name: en.quests.type.contract }).click()
+  await expect.element(page.getByRole("button", { name: en.quests.type.contract })).toHaveAttribute("aria-pressed", "false")
   await expect.element(page.getByRole("button", { name: "The Fixture Contract" })).not.toBeInTheDocument()
   await expect.element(page.getByRole("button", { name: "The Fixture Errand" })).toBeVisible()
 })
@@ -1715,18 +1725,19 @@ Expected: FAIL, cannot find `../../src/quests/QuestPanel.tsx`. The first Browser
 
 - Render `<QuestTypeFilter />` inside `MapFilters`, after its last group. `MapFilters` takes no new prop.
 - Both `MapFilters` and `QuestTypeFilter` write `{ ...filters, <their list> }`, so each keeps the other's keys; check that `MapFilters` already does.
-- In `tests/ui/filters.browser.test.tsx` (Plan 04), the checkbox count becomes `toHaveLength(12)`: the four quest types join the eight boxes of `MapFilters`.
+- In `tests/ui/filters.browser.test.tsx` (Plan 04), `expect(document.querySelectorAll("button[aria-pressed]")).toHaveLength(8)` becomes `toHaveLength(12)`: the four quest-type rows join the eight rows of `MapFilters`.
+- Add the four accent bars to `UI_ELEMENTS` in `tools/extract/ui-elements.ts` (Plan 04, Task 8) as bitmap rows, with the movie, placement path and frame read from the installed game the way Task 8's rows were, a fixture row in `tools/fixtures/ui-elements.ts` and a line in Task 8's `tests/extraction/ui-elements.test.ts` that finds each name in the fixture's output. Add a `legend/quest-type/<type>` box per type to `src/routes/Design.tsx` and to the name list of `tests/ui/design-page.browser.test.tsx`, so Task 16 of Plan 04 compares them. The placement paths of the journal movie were not prototyped: without `ATLAS_GAME_ROOT` set, write the fixture rows and the test, leave the real rows out, and report BLOCKED for them to the controller; do not guess a path.
 
 Run: `pnpm test --project browser tests/quests/QuestPanel.browser.test.tsx && pnpm run i18n:check`
 Expected: 8 tests pass; `i18n:check` exits 0.
 
 - [ ] **Step 7: Load the quests and show a floor's objectives**
 
-`src/data/atlas-data.ts`: add `quests(id)` and `questsAtom` as in the Interfaces block. First add two failing cases to `tests/data/atlas-data.browser.test.tsx`, with that file's own `serve`, `ALL`, `MANIFEST`, `urls`, `show` and `region` helpers, and `questsAtom` added to its import:
+`src/data/atlas-data.ts`: add `quests(id)` and `questsAtom` as in the Interfaces block. First add two failing cases to `tests/data/atlas-data.browser.test.tsx`, with `serve` from `tests/browser.ts` and that file's own `ALL`, `MANIFEST`, `MANIFEST_URL`, `urls`, `show` and `region` helpers, and `questsAtom` and `useDataAtom` added to its import from `src/data/atlas-data.ts`:
 
 ```tsx
 function Quests({ id }: { id: RegionId }) {
-  const result = useAtomValue(questsAtom(id))
+  const result = useDataAtom(questsAtom(id))
   const text = AsyncResult.isSuccess(result) ? `quests: ${result.value.region} ${result.value.quests.length}` : "quests: waiting"
   return <p>{text}</p>
 }
@@ -1734,7 +1745,7 @@ function Quests({ id }: { id: RegionId }) {
 test("a region with a quest file loads it from beside its manifest", async () => {
   const spy = serve({
     ...ALL,
-    "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": { ...MANIFEST, files: { ...MANIFEST.files, quests: "quests.0123456789abcdef.json" } },
+    [MANIFEST_URL]: { ...MANIFEST, files: { ...MANIFEST.files, quests: "quests.0123456789abcdef.json" } },
     "/data/regions/fixture-land/quests.0123456789abcdef.json": { region: "fixture-land", quests: [] },
   })
   await show(<Quests id={region("fixture-land")} />)
@@ -1769,23 +1780,17 @@ First add the catalog key `shortcuts.quests` "Open or close the quest panel" and
 ```tsx
 import { HotkeyManager, KeyStateTracker } from "@tanstack/react-hotkeys"
 import { Schema } from "effect"
-import { AtomRegistry } from "effect/reactivity"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
-import { cleanup, render } from "vitest-browser-react"
+import { cleanup } from "vitest-browser-react"
 import "../../src/index.css"
-import { App } from "../../src/App.tsx"
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts"
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" }
-import { createAppRouter } from "../../src/router.tsx"
+import { layerOf, manifestOf, recordImages, serve } from "../browser.ts"
+import { openApp, restoreUrl, saveUrl } from "../open-app.ts"
 import { index, strings } from "../quests/data.ts"
 
-const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-const LEVELS = [
-  { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] },
-  { z: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [] },
-]
-const layerOf = (kind: string) => ({ _tag: "Available", kind, urlTemplate: `tiles/${kind}-0000000000000000/{z}/{x}/{y}.webp`, tileSize: 64, origin: { x: -256, y: 256 }, resolutions: [8, 4], levels: LEVELS })
+const MANIFEST = manifestOf("fixture-land", [layerOf("regional"), layerOf("outdoor")])
 const FILES: Readonly<Record<string, unknown>> = {
   "/atlas.json": {
     schemaVersion: 1,
@@ -1795,45 +1800,28 @@ const FILES: Readonly<Record<string, unknown>> = {
     coverage: "data/coverage.dddddddddddddddd.json",
     legend: "data/legend.eeeeeeeeeeeeeeee.json",
   },
-  "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": {
-    id: "fixture-land",
-    gameWorld: "fixture_land",
-    bounds: { minX: -256, minY: -256, maxX: 256, maxY: 256 },
-    layers: [layerOf("regional"), layerOf("outdoor")],
-    controlPoints: [],
-    files: { features: "features.ffffffffffffffff.json", quests: "quests.0123456789abcdef.json" },
-  },
-  "/data/regions/fixture-land/features.ffffffffffffffff.json": { region: "fixture-land", features: [] },
+  "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": { ...MANIFEST, files: { ...MANIFEST.files, quests: "quests.0123456789abcdef.json" } },
+  "/data/regions/fixture-land/features.0000000000000000.json": { region: "fixture-land", features: [] },
   "/data/regions/fixture-land/quests.0123456789abcdef.json": Schema.encodeSync(QuestIndex)(index),
   "/data/strings/en.cccccccccccccccc.json": { locale: "en", strings: { "9000000": "Fixture Land", ...Schema.encodeSync(StringsFile)(strings).strings } },
 }
 
-let start = ""
 beforeEach(async () => {
-  start = location.href
+  saveUrl()
   localStorage.clear()
   await page.viewport(1280, 800)
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const url = String(input)
-    return url in FILES ? new Response(JSON.stringify(FILES[url])) : new Response("no", { status: 404 })
-  })
-  const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!
-  vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (this: HTMLImageElement, _value: string) {
-    descriptor.set!.call(this, PIXEL)
-  })
+  serve(FILES)
+  recordImages()
 })
 afterEach(async () => {
   await cleanup()
   HotkeyManager.resetInstance()
   KeyStateTracker.resetInstance()
   vi.restoreAllMocks()
-  history.replaceState(null, "", start)
+  restoreUrl()
   await page.viewport(414, 896)
 })
-const open = async (url: string) => {
-  history.replaceState(null, "", url)
-  return render(<App router={createAppRouter()} registry={AtomRegistry.make()} />)
-}
+const open = async (url: string) => (await openApp(url)).screen
 const panel = () => page.getByRole("region", { name: en.quests.heading })
 const toggle = () => page.getByRole("button", { name: en.quests.heading })
 
@@ -1872,7 +1860,7 @@ test("the shortcut list shows the quest shortcut", async () => {
 })
 ```
 
-The harness is that of Plan 04's `region-pins.browser.test.tsx` (Task 9, Step 7), cut to one feature-less region, with the three first lines of `afterEach` that Plan 04's Task 13 gives `region-interiors.browser.test.tsx` (Step 8): `cleanup` runs before the two resets, because vitest-browser-react unmounts only at the start of the next test, too late for a reset of the singletons. The letter forms are those of the prototype recorded in `docs/stack.md`, section Keyboard shortcuts: `userEvent.keyboard("l")` fires the shortcut `"L"`, `userEvent.keyboard("?")` fires `"?"`, typing `l/` in a text field fires neither, and `useFormatForAria` gave `"L"` for `"L"` on every platform; `"Q"` is the same kind of key. Vitest 5.1.2's locators match a name or text exactly by default (`browser.locators.exact`, read in `@vitest/browser`'s `context.d.ts`), so the toggle named "Quests" and the "All quests" button do not collide. Plan 04's help dialog is named by `shortcuts.heading` and shows each label in a `<dt>` and each key in a `<kbd>`, as its test "the help lists every shortcut with its key, and its checkbox stores the choice" reads them.
+The harness is that of Plan 04's `region-pins.browser.test.tsx` (Task 11, Step 7), on the shared helpers of `tests/browser.ts` and `tests/open-app.ts`, cut to one feature-less region, with the three first lines of `afterEach` that Plan 04's Task 15 gives `region-interiors.browser.test.tsx` (Step 8): `cleanup` runs before the two resets, because vitest-browser-react unmounts only at the start of the next test, too late for a reset of the singletons. The letter forms are those of the prototype recorded in `docs/stack.md`, section Keyboard shortcuts: `userEvent.keyboard("l")` fires the shortcut `"L"`, `userEvent.keyboard("?")` fires `"?"`, typing `l/` in a text field fires neither, and `useFormatForAria` gave `"L"` for `"L"` on every platform; `"Q"` is the same kind of key. Vitest 5.1.2's locators match a name or text exactly by default (`browser.locators.exact`, read in `@vitest/browser`'s `context.d.ts`), so the toggle named "Quests" and the "All quests" button do not collide. Plan 04's help dialog is named by `shortcuts.heading` and shows each label in a `<dt>` and each key in a `<kbd>`, as its test "the help lists every shortcut with its key, and its checkbox stores the choice" reads them.
 
 Run: `pnpm test --project browser tests/routes/region-quests.browser.test.tsx`
 Expected: FAIL: the toggle is not found, and the help dialog has no quest row.
@@ -1894,17 +1882,17 @@ The other tests of both files pass unchanged: none of them types `q`, and neithe
 
 In `src/routes/Region.tsx`, with `const { search, setSearch } = useRegionSearch()` and `const region = useRegionParam()`; no component imports `regionRoute`:
 
-- Read `questsAtom(region)`, and `spoilersAtom` and `filtersAtom` for the markers. While the quests are loading or have failed, the quest panel is not rendered and the rest of the page works; a failure shows the region page's existing error line with `failureOf`.
+- Read `questsAtom(region)` with `useDataAtom`, and `spoilersAtom` and `filtersAtom` with `useAtomValue` for the markers. While the quests are loading or have failed, the quest panel is not rendered and the rest of the page works; a failure shows the region page's existing error line with `failureOf`.
 - Search: the entries are the feature entries followed by `questEntries(index, strings)`. In `onChoose`, an entry of kind `quest` is decoded with `Schema.decodeOption(QuestId)` and, when valid, `setSearch({ quest, sel: undefined, floor: undefined })` and the quest panel is opened. Feature entries behave as before.
 - Open state: `const [questsOpen, setQuestsOpen] = useState(true)`. The panel starts open, so a quest chosen from search is shown at once.
-- Toggle: in the `<aside>`, after the search field and before the filters button, always visible at every width, a `Button` labelled `quests.heading` with `aria-expanded={questsOpen}` and `aria-keyshortcuts={ariaKeys(["quests"])}`, where `ariaKeys` is the page's `useShortcutAria()` function that Plan 04's controls already use, so the key comes from the registry and not from a second literal. A click calls `setQuestsOpen((open) => !open)`. `ariaKeys` gives `undefined` until the shortcut is registered and enabled, and while single-key shortcuts are off, so the test above waits for the attribute.
-- Panel: in the `<aside>`, right after the toggle, rendered only while `questsOpen`: `<QuestPanel quests={index} strings={strings} interiors={interiors} selected={search.quest} onSelect={(quest) => setSearch({ quest, sel: undefined, floor: undefined })} onFocus={(focus) => setSearch({ x: focus.x, y: focus.y, sel: focus.sel, floor: undefined })} />`, where `interiors` is the loaded `InteriorIndex`'s `interiors`, or `[]`. It is not inside the filters section, which Plan 04 hides on a phone until its button opens it.
+- Toggle: after the search field and before the legend section in the reading order, always visible at every width. From 64 rem the toggle and the panel are anchored to the top right, at the tracker's place of `docs/ui.md` section 9.2 (the quest box at 1874.1, 175.9, right-aligned), because the game shows its quest over the map there; below 64 rem they follow the search field in the column of section 9.4. The toggle is a `Button` labelled `quests.heading` with `aria-expanded={questsOpen}` and `aria-keyshortcuts={ariaKeys(["quests"])}`, where `ariaKeys` is the page's `useShortcutAria()` function that Plan 04's controls already use, so the key comes from the registry and not from a second literal. A click calls `setQuestsOpen((open) => !open)`. `ariaKeys` gives `undefined` until the shortcut is registered and enabled, and while single-key shortcuts are off, so the test above waits for the attribute.
+- Panel: right after the toggle in the reading order, rendered only while `questsOpen`: `<QuestPanel quests={index} strings={strings} interiors={interiors} selected={search.quest} onSelect={(quest) => setSearch({ quest, sel: undefined, floor: undefined })} onFocus={(focus) => setSearch({ x: focus.x, y: focus.y, sel: focus.sel, floor: undefined })} />`, where `interiors` is the loaded `InteriorIndex`'s `interiors`, or `[]`. It is not inside the legend section, which Plan 04 hides on a phone until its button opens it.
 - Shortcut: where the page renders `<MapShortcuts handlers={…}>`, the record gains `quests: () => setQuestsOpen((open) => !open)` while the quest index is loaded, and `quests: undefined` (registered disabled) while it is loading or has failed. Add no `keydown` listener.
 - Map: inside `AtlasMap`, `<ObjectiveLayer markers={mapMarkers(index.quests, search.quest, spoilers, filters.hiddenQuestTypes ?? [])} />`.
 - Dialog: pass `markers={floorMarkers(quest, revealed, strings)}` for the selected quest, or leave the prop out when none is selected.
 - These calls add a history entry. This extends Plan 04's history rule: choosing a quest or an objective is a navigation step and pushes; a `sel` change made by the map, the card or a feature search result still replaces. The camera and layer writes of Plan 03 keep replacing. Opening or closing the panel is page state and does not touch the URL.
 
-In `docs/ui.md`, in the key bindings that Plan 04's Task 13 wrote: add the row `| `Q` | Anywhere but a text field | Open or close the quest panel |` after the `?` row, add `Q` to the single-key shortcuts named in the sentence under the table, and in the Tab row put the quest panel's toggle and the panel after the search field.
+`docs/ui.md` section 6.12 already has the `Q` row ("Anywhere but a text field", open or close the quest panel); this task does not edit it. Check that the registry, the help list and the Tab order agree with that table, the toggle and the panel after the search field; a difference is a finding to report to the controller, not a change to `docs/ui.md`.
 
 Run: `pnpm test --project browser tests/routes/region-quests.browser.test.tsx tests/routes/region-interiors.browser.test.tsx tests/shortcuts`
 Expected: 3 tests pass in `region-quests.browser.test.tsx`, 16 in `region-interiors.browser.test.tsx` and 7 in `shortcuts.browser.test.tsx`, the last two with the changes above.
@@ -1917,7 +1905,7 @@ Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check 
 Expected: all pass.
 
 ```bash
-git add src docs/ui.md tests/quests tests/data/atlas-data.browser.test.tsx tests/state/url.test.ts tests/ui/filters.browser.test.tsx tests/routes/region-quests.browser.test.tsx tests/routes/region-interiors.browser.test.tsx tests/shortcuts/shortcuts.browser.test.tsx
+git add src tools/extract/ui-elements.ts tools/fixtures/ui-elements.ts tests/extraction/ui-elements.test.ts tests/quests tests/data/atlas-data.browser.test.tsx tests/state/url.test.ts tests/ui/filters.browser.test.tsx tests/ui/design-page.browser.test.tsx tests/routes/region-quests.browser.test.tsx tests/routes/region-interiors.browser.test.tsx tests/shortcuts/shortcuts.browser.test.tsx
 git commit -m "feat: show quests, their objectives and markers, find quests by title, and toggle the panel with Q"
 ```
 
@@ -1930,8 +1918,8 @@ git commit -m "feat: show quests, their objectives and markers, find quests by t
 - Written, not committed: the screenshots in `reference/review/quest-journey/` (`reference/` is git-ignored)
 
 **Interfaces:**
-- Consumes: the built fixture app served by `pnpm run preview` (Plan 01's `playwright.config.ts`); the fixture quest of Task 2; the search field, the layer switch and the interior card and dialog of Plans 03 and 04; `en` from `e2e/catalog.ts` (Plan 04). From the ledger: the layer switch is a radio group whose radios are named by `map.layer.regional` and `map.layer.outdoor`; a layer switch and a camera move replace the history entry; OpenLayers may clamp `x`, `y` and `res` and the map rewrites them.
-- Consumes from Plan 04: the `/` keystroke is the `search` entry of the shortcut registry (`src/shortcuts/registry.ts`), which focuses the combobox named `search.label`; typing makes the first result active and Enter chooses it; the button that opens an interior is the feature card's, named by `feature.open`; the dialog's floor buttons are in the group named `interior.floors`, each labelled `interior.floor` with its number (Plan 04, Tasks 9, 10, 11 and 13).
+- Consumes: the built fixture app served by `pnpm run preview` (Plan 01's `playwright.config.ts`); the fixture quest of Task 2; the search field, the layer switch and the interior card and dialog of Plans 03 and 04; `en` from `e2e/catalog.ts` (Plan 04). From Plan 04, Task 1: the layer switch is a group named `map.layerSwitch` with an `<output>` (role `status`) holding the current layer's label, `map.layer.regional` or `map.layer.outdoor`, and the arrow buttons `map.layerPrevious` and `map.layerNext`. From the ledger: a layer switch and a camera move replace the history entry; OpenLayers may clamp `x`, `y` and `res` and the map rewrites them.
+- Consumes from Plan 04: the `/` keystroke is the `search` entry of the shortcut registry (`src/shortcuts/registry.ts`), which focuses the combobox named `search.label`; typing makes the first result active and Enter chooses it; the button that opens an interior is the feature card's, named by `feature.open`; the dialog's floor buttons are in the group named `interior.floors`, each labelled `interior.floor` with its number (Plan 04, Tasks 11, 12, 13 and 15).
 - Produces: the journey as a Playwright test on the fixture app, and the same journey on real data behind `ATLAS_REAL_DATA`. Plan 03's `tools/review/layer-shots.ts` photographs single views; this journey needs the test's clicks between the pictures, so its screenshots come from the spec itself.
 
 Playwright forms run on 2026-12-08 with 1.65.2: `page.reload()`, `page.goBack()`, `expect(page).toHaveURL(regex)`, `expect.poll`, `page.screenshot({ path, fullPage })`, `page.setViewportSize`, `test.skip(condition, reason)` inside `test.describe`.
@@ -1968,9 +1956,11 @@ test("search a quest, follow an objective indoors, reload, and go back", async (
   expect(param(page, "floor")).toBeNull()
 
   // Switch artwork.
-  const outdoor = page.getByRole("radio", { name: en.map.layer.outdoor })
-  const target = (await outdoor.isChecked()) ? "regional" : "outdoor"
-  await page.getByRole("radio", { name: en.map.layer[target] }).check()
+  const layerValue = page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status")
+  const target = (await layerValue.textContent()) === en.map.layer.outdoor ? "regional" : "outdoor"
+  // With two layers, the next one is the other one.
+  await page.getByRole("button", { name: en.map.layerNext }).click()
+  await expect(layerValue).toHaveText(en.map.layer[target])
   await expect.poll(() => param(page, "layer")).toBe(target)
   expect(param(page, "sel")).toBe(ENTRANCE)
 
@@ -2012,7 +2002,7 @@ test("search a quest, follow an objective indoors, reload, and go back", async (
 
 The spec waits for the search field before pressing `/`, because `goto` resolves on `load` and the shortcut is registered only once the region page has rendered. It presses no arrow key: typing already makes the first result active, and on real data a second result would take an arrow press. The spec reads `en.search.label`, `en.quests.reveal`, `en.map.layer.regional`, `en.map.layer.outdoor` and `en.feature.open` from `e2e/catalog.ts`, which exports the whole catalog, so the helper does not change.
 
-`x` and `y` are compared only after the map has settled and only to the metre; `res` is not compared at all. The card's open button writes `floor` itself and adds a history entry (Plan 04, Task 11: the card's `onOpen` is `setSearch({ floor })`), so the spec chooses no floor from the dialog's list.
+`x` and `y` are compared only after the map has settled and only to the metre; `res` is not compared at all. The card's open button writes `floor` itself and adds a history entry (Plan 04, Task 13: the card's `onOpen` is `setSearch({ floor })`), so the spec chooses no floor from the dialog's list.
 
 - [ ] **Step 2: Run the journey on the fixture app**
 
@@ -2028,7 +2018,7 @@ git commit -m "test: prove the quest journey from search to an indoor objective"
 
 - [ ] **Step 4: Extract real Velen and check the demonstration quest's data**
 
-Run: `pnpm run extract --game-root "<game root>" --detail-regions velen-novigrad`
+Run: `node tools/extract/cli.ts --game-root "$ATLAS_GAME_ROOT" --detail-regions velen-novigrad` (in PowerShell, `$env:ATLAS_GAME_ROOT` holds the owner's game root)
 Expected: `public/atlas.json` and `public/data/` are written; the run ends without an error, and no `warning:` line follows the success line on stderr: the counts measured for build 5.0.0.1145604 (`EXPECTED` in `tools/extract/report.ts`, with this plan's `quests`, `quest-objectives`, `quest-pins` and `quest-starts`) all agree. A `warning:` line names the family that differs; stop and compare it with data sources before going on.
 
 Then read the written files (the manifest named in `public/atlas.json`, its `files.quests` and `files.interiors`) and check, for quest `5C8108FD-45D9966D-21960981-F9AFBBD2`:
@@ -2206,10 +2196,11 @@ git commit -m "build: write one page per route so deep links are real files"
 
 **Files:**
 - Create: `tools/validate-dist.ts`, `public/_headers`
+- Modify: `vite.config.ts`, `package.json`, `pnpm-lock.yaml`, `docs/stack.md` (Step 5, the entry chunk's size)
 - Test: `tests/tools/validate-dist.test.ts`
 
 **Interfaces:**
-- Consumes: `AtlasEntry`, `RegionManifest`, `InteriorIndex` from `src/data/schema.ts`; `runExtract` and `EXPORT_MARKER` from `tools/extract/run.ts`; `fixtureGame`, `emptyDir`, `tempDir`, `readJson` from `tests/extraction/helpers.ts`; `writeRoutePages` from Task 7.
+- Consumes: `AtlasEntry`, `RegionManifest`, `InteriorIndex`, `PinSymbolsFile`, `UiElementsFile` from `src/data/schema.ts`; `tilePath` and `isListedTile` from `src/map/tile-path.ts` (Plan 03), the functions the map's `ListedTiles` source uses, so the checker and the map agree on which tiles exist; `runExtract` and `EXPORT_MARKER` from `tools/extract/run.ts`; `fixtureGame`, `emptyDir`, `tempDir`, `readJson` from `tests/extraction/helpers.ts`; `writeRoutePages` from Task 7.
 - Produces, from `tools/validate-dist.ts`:
 
   ```ts
@@ -2235,7 +2226,8 @@ Problems `validateDist` reports. Paths in a sentence are relative to `distDir`, 
 | Check | Sentence |
 |---|---|
 | `atlas.json` is missing or does not decode with `AtlasEntry` | `atlas.json: <what>` |
-| A file named in `atlas.json` has no file: a region manifest, a strings file, the coverage file, the legend file | `missing file: <path>` |
+| A file named in `atlas.json` has no file: a region manifest, a strings file, the coverage file, the legend file, and the pin symbols and interface elements files when the entry names them (Plan 04, Tasks 7 and 8) | `missing file: <path>` |
+| The pin symbols file does not decode with `PinSymbolsFile` or the interface elements file with `UiElementsFile`, or a PNG one of them names has no file: an `Image` layer's `href` (`data/pin-bitmap.<hash>.png`, `data/ui-bitmap.<hash>.png`) or a bitmap entry's `href` | `bad manifest: <path>`, `missing file: <path>` |
 | A region manifest does not decode with `RegionManifest` | `bad manifest: <path>` |
 | A file named in a region manifest's `files` has no file: features, interiors, quests | `missing file: <path>` |
 | The interiors file does not decode with `InteriorIndex`, or a floor picture it names has no file | `bad manifest: <path>`, `missing file: <path>` |
@@ -2248,7 +2240,7 @@ Problems `validateDist` reports. Paths in a sentence are relative to `distDir`, 
 | A game archive, script, executable or save: extension `.bundle`, `.cache`, `.store`, `.w3strings`, `.sav`, `.redswf`, `.journal`, `.ws`, `.exe`, `.dll`, or any extension that starts with `.w2` | `game file: <path>` |
 | The extractor's marker `data/.atlas-export` (`EXPORT_MARKER` of `tools/extract/run.ts`) | None: it is accepted. `vite build` copies it from `public/data`; it holds one fixed line and no game content, and it is deployed as it is |
 
-A layer's tile folder is the part of its `urlTemplate` before `{z}`, resolved against the manifest's folder; the tile of `z`, `x`, `y` is the template with the three placeholders replaced. A level's range is its `minX` to `maxX` and `minY` to `maxY`, and `absent` lists the tiles inside it that have no file (Plan 03). An `Unavailable` layer has no tiles to check.
+A layer's tile folder is the part of its `urlTemplate` before `{z}`, resolved against the manifest's folder. The tile of `z`, `x`, `y` is `tilePath(urlTemplate, z, x, y)`, resolved the same way, and it must have a file exactly when `isListedTile(layer, z, x, y)`: the layer has level `z`, the cell is inside its `minX` to `maxX` and `minY` to `maxY`, and it is not in `absent` (Plan 03). Import both from `src/map/tile-path.ts`; do not write a second copy. That module imports nothing from `ol`, and the `.oxlintrc.json` override keeps it so, which is why Node can load it from `tools/`. An `Unavailable` layer has no tiles to check.
 
 `public/_headers`, exactly:
 
@@ -2269,10 +2261,11 @@ import { dirname, join } from "node:path"
 import { Schema } from "effect"
 import { beforeAll, expect, test } from "vitest"
 import { AtlasEntry, RegionManifest } from "../../src/data/schema.ts"
+import { isListedTile, tilePath } from "../../src/map/tile-path.ts"
 import { EXPORT_MARKER, runExtract } from "../../tools/extract/run.ts"
 import { writeRoutePages } from "../../tools/route-pages.ts"
 import { HOSTING_LIMITS, checkWorkerConfig, checkWorkerName, validateDist } from "../../tools/validate-dist.ts"
-import { emptyDir, fixtureGame, readJson, tempDir } from "../extraction/helpers.ts"
+import { emptyDir, filesOf, fixtureGame, readJson, tempDir } from "../extraction/helpers.ts"
 
 let built: string
 beforeAll(async () => {
@@ -2297,8 +2290,8 @@ const firstTile = (dist: string): string => {
   const level = layer.levels[0]!
   for (let x = level.minX; x <= level.maxX; x++) {
     for (let y = level.minY; y <= level.maxY; y++) {
-      if (level.absent.some((tile) => tile.x === x && tile.y === y)) continue
-      return join(dirname(manifestPath), layer.urlTemplate.replace("{z}", String(level.z)).replace("{x}", String(x)).replace("{y}", String(y)))
+      if (!isListedTile(layer, level.z, x, y)) continue
+      return join(dirname(manifestPath), tilePath(layer.urlTemplate, level.z, x, y))
     }
   }
   throw new Error("the fixture has no tile")
@@ -2329,6 +2322,15 @@ test("a missing data file, tile, page and headers file are each reported", () =>
   expect(problems).toContain("missing file: _headers")
   expect(problems).toHaveLength(6)
   expect([...problems].sort()).toEqual(problems)
+})
+
+test("a missing pin bitmap and a missing interface elements file are each reported", () => {
+  const dist = goodDist()
+  const elements = entryOf(dist).uiElements!
+  const bitmap = filesOf(join(dist, "data")).find((name) => name.startsWith("pin-bitmap."))!
+  rmSync(join(dist, "data", bitmap))
+  rmSync(join(dist, elements))
+  expect(validateDist(dist)).toEqual([`missing file: data/${bitmap}`, `missing file: ${elements}`].toSorted())
 })
 
 test("a tile outside every level's range is a stray", () => {
@@ -2406,19 +2408,57 @@ Expected: FAIL, cannot find `../../tools/validate-dist.ts`.
 
 - [ ] **Step 3: Write `tools/validate-dist.ts` and `public/_headers`**
 
-Walk the directory once and keep each file's relative path, with forward slashes, and its size. Every check works on that list; no check reads a tile. Decode the three JSON kinds with their schemas, so a field renamed in a later plan fails here and not on the host. For the floor pictures, resolve each picture path the way the app's interior dialog does (Plan 04).
+Walk the directory once and keep each file's relative path, with forward slashes, and its size. Every check works on that list; no check reads a tile or a PNG. Decode the five JSON kinds with their schemas (the entry, the region manifests, the interiors, the pin symbols and the interface elements), so a field renamed in a later plan fails here and not on the host. For the floor pictures, resolve each picture path the way the app's interior dialog does (Plan 04).
 
-- [ ] **Step 4: Run the checks and commit**
+- [ ] **Step 4: Run the checks**
 
 Run: `pnpm test tests/tools/validate-dist.test.ts && pnpm run typecheck && pnpm run lint && pnpm run format:check`
-Expected: 8 tests pass; the other commands exit 0.
+Expected: 9 tests pass; the other commands exit 0.
 
 Run: `pnpm run data:fixtures && pnpm run build && node tools/validate-dist.ts`
 Expected: nothing is printed and the exit code is 0. `dist/_headers` exists, copied from `public/`.
 
+- [ ] **Step 5: Measure the entry chunk by package and settle its size**
+
+Plan 03's build wrote an entry chunk of 517 kB (169 kB gzip), above Vite's warning limit: `build.chunkSizeWarningLimit` defaults to 500 kB (`node_modules/vite/dist/node/index.d.ts`, line 3007, Vite 8.4.1). The chunk holds React, TanStack Router, Effect and i18next; OpenLayers is in the lazy region chunk. Plans 04 and 05 add to it. Measure before deciding; do not guess which package is large.
+
+The tool is `rollup-plugin-visualizer` 7.3.0: MIT, published on 2026-11-24, a peer dependency on `rolldown` 1.x (Vite 8.4.1 bundles rolldown 1.3.4) and Node 22 or later. Read on 2026-12-08 in the published package's README, not run in this repository: the Vite and TypeScript form (line 124), the `list` template, "a YAML file with report data" (line 221), and the options `template` (line 236), `gzipSize` (line 237) and `filename`. The README writes `visualizer() as PluginOption`; this project allows no `as`, so if the type check refuses the plugin without it, report that to the controller instead of adding the assertion.
+
+Run: `pnpm add -D --save-exact rollup-plugin-visualizer@7.3.0`
+Expected: exits 0. The version is older than pnpm's `minimumReleaseAge` of 1,440 minutes.
+
+In `vite.config.ts`, add the plugin only when the report is asked for, so a normal build is unchanged:
+
+```ts
+import { visualizer } from "rollup-plugin-visualizer"
+// in plugins, after the others:
+...(process.env["ATLAS_BUNDLE_REPORT"] === "1" ? [visualizer({ filename: "reference/bundle/stats.yml", template: "list", gzipSize: true })] : []),
+```
+
+Run: `ATLAS_BUNDLE_REPORT=1 pnpm run build` (in PowerShell, `$env:ATLAS_BUNDLE_REPORT = "1"; pnpm run build`)
+Expected: exits 0 and writes `reference/bundle/stats.yml`; `reference/` is git-ignored. From it, add up the rendered and gzip sizes of the entry chunk's modules by package, the folder after the last `node_modules/` with its scope, and the app's own `src/` as one more row.
+
+Then decide by the numbers:
+
+- **Split**, when the size is made of packages that every page needs and each of them is below 500 kB on its own. Add `build.rolldownOptions.output.codeSplitting.groups` to `vite.config.ts`, one group per package or family, each with a `name` and a `test` that names only that package's folder, for example `{ name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }`. In rolldown 1.3.4, `codeSplitting` replaces the deprecated `advancedChunks`; the group type with `name` and `test` is `CodeSplittingGroup` in rolldown's `dist/shared/define-config-*.d.mts`. No group may match `ol` or a package that only a lazy page imports: a shared chunk that held `ol` would load with the entry. Splitting does not shrink the first download; it keeps each file under the limit and lets a deployment that changes only the app's code keep the vendor files cached.
+- **Raise the limit**, when one package alone is above 500 kB or the size is the app's own code. Set `build.chunkSizeWarningLimit` to the measured entry size rounded up to the next 50 kB, with a comment on the line before it that gives the date, the measured size and the packages that make it up.
+
+Run: `pnpm run build`
+Expected: exits 0 with no chunk-size warning. Run the report build once more and check in `reference/bundle/stats.yml` that every module under `node_modules/ol/` is in the region chunk and none is in the entry chunk or a chunk it imports.
+
+Run: `pnpm run data:fixtures && pnpm run build && node tools/validate-dist.ts && pnpm run test:e2e`
+Expected: nothing is printed by the validator, and every end-to-end test passes.
+
+In `docs/stack.md`, section "Vite and TanStack Router", add the per-package table, the decision and its reason, and the tool and version.
+
+- [ ] **Step 6: Commit**
+
+Run: `pnpm check`
+Expected: exits 0.
+
 ```bash
-git add tools/validate-dist.ts tests/tools/validate-dist.test.ts public/_headers
-git commit -m "build: validate the build against the manifests and the hosting limits"
+git add tools/validate-dist.ts tests/tools/validate-dist.test.ts public/_headers vite.config.ts package.json pnpm-lock.yaml docs/stack.md
+git commit -m "build: validate the build against the manifests and the hosting limits, and settle the entry chunk size"
 ```
 
 ---

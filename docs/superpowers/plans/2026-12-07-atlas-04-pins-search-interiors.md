@@ -4,15 +4,15 @@
 
 **Goal:** On `/$region` the pins are drawn filtered and clustered, a place is found by name, and a cave or building shows its floor plan in a hover preview and a dialog, from an interior index the extractor writes.
 
-**Architecture:** The extractor gains a layer scan (`tools/extract/layers.ts`) that hands every placed entity of a region to visitors, an interior stage that turns interior trigger areas into an `InteriorIndex` with lossless WebP floor pictures, and a legend stage for pin type and category names. In the app, filtering, clustering, hit testing and hover timing live in plain OpenLayers functions (`src/map/features.ts`, `src/map/selection.ts`, `src/interiors/footprints.ts`); thin React components add them to the map. The URL owns the selection (`sel`) and the open floor (`floor`); `localStorage` owns the filters through schema-checked atoms. Panels are shadcn components on Tailwind CSS.
+**Architecture:** The extractor gains a layer scan (`tools/extract/layers.ts`) that hands every placed entity of a region to visitors, an interior stage that turns interior trigger areas into an `InteriorIndex` with lossless WebP floor pictures, and a legend stage for pin type and category names. In the app, filtering, clustering, hit testing and hover timing live in plain OpenLayers functions (`src/map/features.ts`, `src/map/selection.ts`, `src/interiors/footprints.ts`); thin React components add them to the map. The URL owns the selection (`sel`) and the open floor (`floor`); `localStorage` owns the filters through schema-checked atoms. The look is the game's. [`docs/ui.md`](../../ui.md) is the specification. Task 1 builds its tokens, fonts and treatments on Tailwind CSS and shadcn components; Tasks 7 and 8 extract the game's pin symbols and interface elements from its Flash movies into the build output; Task 9 draws the symbols on the map; Task 16 measures the built app against the game's originals.
 
-**Tech Stack:** As Plans 01 to 03, plus Tailwind CSS 4.3.5 with `@tailwindcss/vite` 4.3.5, the shadcn CLI 4.24.1 with the UI SDK base (`@ui-sdk/react` 0.1.0-beta.24), MiniSearch 7.2.0, `sharp` 0.35.6 for floor pictures, and `@tanstack/react-hotkeys` 0.35.0 (a beta that pins `@tanstack/hotkeys` 0.47.0) for keyboard shortcuts.
+**Tech Stack:** As Plans 01 to 03, plus Tailwind CSS 4.3.5 with `@tailwindcss/vite` 4.3.5, the shadcn CLI 4.24.1 with the UI SDK base (`@ui-sdk/react` 0.1.0-beta.24), MiniSearch 7.2.0, `sharp` 0.35.6 for floor pictures, `@tanstack/react-hotkeys` 0.35.0 (a beta that pins `@tanstack/hotkeys` 0.47.0) for keyboard shortcuts, the font packages of Task 1 (Sofia Sans Condensed for the atlas, Noto and Nanum faces for other scripts), and `ssim.js` 5.0.1 for the local fidelity check (Task 16).
 
-**Spec:** [Atlas roadmap](2026-12-07-atlas.md), Task 3, with its Data contract and Interfaces sections. The interior format and its measured counts are in [data sources](../../data-sources.md), section Interiors; pin types, filter groups and display names are in its section Pin resources. Versions and evidence are in [stack decisions](../../stack.md). The player-facing behaviour is in the [product specification](../../product.md), section Maps and places. This plan starts after Plan 03 is merged.
+**Spec:** [Atlas roadmap](2026-12-07-atlas.md), Task 3, with its Data contract and Interfaces sections. The interior format and its measured counts are in [data sources](../../data-sources.md), section Interiors; pin types, filter groups and display names are in its section Pin resources. Versions and evidence are in [stack decisions](../../stack.md). The player-facing behaviour is in the [product specification](../../product.md), section Maps and places. The look, its values and the fidelity results are in the [interface specification](../../ui.md). This plan starts after Plan 03 is merged.
 
 ## Global Constraints
 
-- Everything in the Global Constraints of Plans 01 and 02 still holds: Node 26, exact versions, `.ts` and `.tsx` extensions on relative imports, oxlint and oxfmt only, no jsdom, no screenshot assertions, the game root read-only, no byte of a game file in the repository, deterministic output.
+- Everything in the Global Constraints of Plans 01 and 02 still holds: Node 26, exact versions, `.ts` and `.tsx` extensions on relative imports, oxlint and oxfmt only, no jsdom, no screenshot assertions, the game root read-only, no byte of a game file in the repository, deterministic output. Task 16's fidelity check compares images, but it is a local tool run outside `pnpm check`, not a test assertion.
 - Exception to Plan 02's "only asynchronous function" rule, as in Plan 03: `buildInteriors` returns a promise, because sharp encodes asynchronously. Readers, the collector and `buildInteriorIndex` stay synchronous.
 - `pnpm check` (type check, lint, format check, i18n check, tests) must exit 0 before every commit, whatever subset of commands a step lists. Lint warnings and Effect diagnostics fail it.
 - The project's agent skills are in `.claude/skills/`; `AGENTS.md` says which apply and which of their rules this project overrides.
@@ -31,27 +31,41 @@
 - Decode a statically typed value with `Schema.decodeSync` and an `unknown` or deliberately invalid one with `Schema.decodeUnknownSync`, whatever a code block here shows (ledger ruling; effect-tsgo exits 1 otherwise). A branded value is produced by decoding, never by a cast.
 - Plan 02's `tests/extraction/helpers.ts` holds `readJson`, `fixtureGame`, `emptyDir`, `tempDir`, `filesOf`, `contentsOf`, `loadAtlas`, `caught`, `corruptInput`, `save`, `text`, `hex` and `toHex`; a test file imports them and never defines its own copy, whatever a code block here shows. `gameWith` of `tests/extraction/layers.ts` moves there as well if a second file needs it.
 - The files under `src/components/ui/` are written by the shadcn CLI. They are formatted with oxfmt and otherwise not edited. The atlas's own components live in `src/ui/`, `src/map/`, `src/interiors/` and `src/shortcuts/` and import them with a relative path.
-- A module in `src/` that a file in `tools/` imports (`src/map/categories.ts`, `src/interiors/model.ts`) imports nothing from the browser, React or OpenLayers.
-- The entrance thresholds, the floor chosen where volumes overlap and the pin symbols are the atlas's own choices, not game data. Each is a named constant, and the interior index says in `evidence` how a relation was resolved.
-- Keyboard shortcuts (Task 13) are entries of `src/shortcuts/registry.ts`, registered once by the region page's one `<MapShortcuts>`. No other component registers a hotkey or listens for `keydown` on the document or the window for a page command; Task 8's Escape for the preview is the one document listener, and Task 13 removes Task 10's `/` listener. A focused element keeps its own keys: the search field its arrows, Enter and Escape, a dialog its Escape, the map its Enter, arrows, `+` and `-`. None of those map keys is registered.
-- Test files: `tests/extraction/*.test.ts`, `tests/map/*.test.ts`, `tests/interiors/*.test.ts`, `tests/search/*.test.ts` in the `unit` project; `*.browser.test.{ts,tsx}` in the `browser` project.
+- A module in `src/` that a file in `tools/` imports (`src/map/categories.ts`, `src/interiors/model.ts`) imports nothing from the browser, React or OpenLayers. The task that creates it adds its path to the `files` of the `.oxlintrc.json` override that already forbids every `ol` import in `src/map/tile-path.ts` and `src/map/layer-pixel.ts` (Plan 03), so lint keeps it that way.
+- The entrance thresholds and the floor chosen where volumes overlap are the atlas's own choices, not game data. Each is a named constant, and the interior index says in `evidence` how a relation was resolved.
+- The look follows `docs/ui.md`. A task names the section that holds a value and copies into the plan only the values its tests assert; where the plan and `docs/ui.md` differ, `docs/ui.md` wins. Colours come from the tokens of section 2.2; the canvas reads them through a probe element (section 7.3).
+- The pin symbols and the interface elements are the game's, read by the extractor from the installed game into the build output (Tasks 7 and 8). The repository never holds game artwork, path data or bitmap bytes: tests draw synthetic symbols, and the real-game tests are skipped without `ATLAS_GAME_ROOT`.
+- Pins are drawn at the map scale 1.984 and legend symbols at 1.8 (section 7.1). A filter is drawn with the app's own box blur, never the canvas `filter` property (sections 4.5 and 7.5).
+- The map element keeps `role="application"` and its name `map.label`: Plan 03's review script `tools/review/layer-shots.ts` and the end-to-end tests find it that way.
+- The region page is lazy. Nothing the entry chunk imports may import `ol` as a value; a component that needs OpenLayers is imported from the region page's side or from the components page. Base layers are `TileLayer<ListedTiles>` on `ol/source/ImageTile`; a new layer uses a class of `ol` 10.11.0 that is not deprecated.
+- A new search param is one entry in `SEARCH_FIELDS` plus one line in `parseRegionSearch` (`src/state/url.ts`). `useRegionSearch()` returns `{ search, setSearch }`. `AtlasMap` applies a camera from the URL unless it is the echo of its own write, and already depends on the camera's three numbers (Plan 03). Children of `AtlasMap` reach the map through `useMap()`; the page, which is not a child, keeps the map `onMapReady` gives it. `viewExtent(manifest)` is the one rule for what the view may show, and `layerExtent(manifest)`, beside it in `src/map/region.ts`, the one rule for where the base layers draw (the region's bounds, or `viewExtent` when the bounds have no area). A new layer uses them; it does not compute its own.
+- A data atom is made with Plan 03's `dataAtom` in `src/data/atlas-data.ts`, inside an `Atom.family` when it takes a key. Pages read a data atom through `useDataAtom<A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>): AsyncResult.AsyncResult<A, E>` from the same file (Plan 03's fix wave), never `useAtomValue`, so a page that mounts while the atom holds a failure asks again; `successOf` and `failureOf` read a result. JSON is decoded with `Schema.decodeEffect(Schema.fromJsonString(schema))`.
+- Unstable Effect modules are allowed through `allowedUnstableApis` in `tsconfig.json`; no `@effect-diagnostics unstableApiUsage` directive anywhere.
+- Browser tests import `PIXEL`, `LEVELS`, `layerOf`, `NO_ARTWORK`, `manifestOf`, `POINT_BOUNDS`, `quiet`, `serve`, `urlOf` and `recordImages` from `tests/browser.ts`, and `openApp`, `saveUrl` and `restoreUrl` from `tests/open-app.ts`, whatever a code block here shows; they never paste their own copy. A fixture that differs from the shared one (other levels, an image stub that lets floor pictures through) keeps its own builder under its own name.
+- Commands are `pnpm exec <binary>` or `pnpm run <script>`; the extractor runs as `node tools/extract/cli.ts …`. An end-to-end assertion on a file's status accepts 200 or 304, because `vite preview` answers a revalidated file with 304 (see `arrived` in `e2e/smoke.spec.ts`). Review images of real game artwork go to the git-ignored `reference/review/`; a review script that photographs places imports `layerShots` from `tools/review/layer-shots.ts` and passes its own places, and never edits or copies that file.
+- From Task 16 on, a commit that changes how a pin or an element is drawn runs `pnpm run fidelity` again and updates `docs/ui.md` section 11.6 in the same commit.
+- Keyboard shortcuts (Task 15) are entries of `src/shortcuts/registry.ts`, registered once by the region page's one `<MapShortcuts>`. No other component registers a hotkey or listens for `keydown` on the document or the window for a page command; Task 10's Escape for the preview is the one document listener, and Task 15 removes Task 12's `/` listener. A focused element keeps its own keys: the search field its arrows, Enter and Escape, a dialog its Escape, the map its Enter, arrows, `+` and `-`. None of those map keys is registered.
+- Test files: `tests/extraction/*.test.ts`, `tests/map/*.test.ts`, `tests/interiors/*.test.ts`, `tests/search/*.test.ts`, `tests/fidelity/*.test.ts` in the `unit` project; `*.browser.test.{ts,tsx}` in the `browser` project.
 
 ## Review Focus
 
 1. One building template placed twice, and the trigger component whose GUID 260 Velen caves share, must give separate interiors with distinct floor IDs and one shared picture file. Pinned by the index tests in Task 3 and the fixture run in Task 4.
-2. Stacked floors overlap in plan and are told apart by height alone. A position must resolve to the right floor, and the dialog must open the floor named in the URL, not the first one. Pinned by `locateFloor` in Task 3 and the dialog tests in Task 11.
+2. Stacked floors overlap in plan and are told apart by height alone. A position must resolve to the right floor, and the dialog must open the floor named in the URL, not the first one. Pinned by `locateFloor` in Task 3 and the dialog tests in Task 13.
 3. Nothing in the game links an entrance pin to an interior. The link is by position: inside the volume, or else the nearest volume within 15 m, and a pin farther away gets no link. Pinned by the entrance test in Task 3; the real counts are checked in Task 4, Step 7.
-4. Filters are applied before clustering: a cluster's number is the count of visible members, a hidden category never appears inside a cluster, and a stored filter value that fails its schema falls back to the default. Pinned in Tasks 6 and 7.
-5. The floor preview must not open after the pointer has left or the map has moved within the hover delay; Escape must close the dialog, return focus and leave the view where it was; with reduced motion nothing is animated, and a selection must not pull the map back to the view in the URL. Pinned in Tasks 8, 10 and 11.
-6. A shortcut must never fire while the player types: in the search field a single key is text, and only `Mod+K` and `Escape` act there. Escape closes one thing at a time (an open dialog or result list first, then the preview, the card, the filter panel, the selection). Turning single-key shortcuts off stops `/`, `L`, `F`, `[`, `]` and `?`, keeps `Mod+K` and `Escape`, and survives a reload; each shortcut is registered once. Pinned in Task 13.
+4. Filters are applied before clustering: a cluster's number is the count of visible members, a hidden category never appears inside a cluster, and a stored filter value that fails its schema falls back to the default. Pinned in Tasks 6 and 9.
+5. The floor preview must not open after the pointer has left or the map has moved within the hover delay; Escape must close the dialog, return focus and leave the view where it was; with reduced motion nothing is animated, and a selection must not pull the map back to the view in the URL. Pinned in Tasks 10, 12 and 13.
+6. A shortcut must never fire while the player types: in the search field a single key is text, and only `Mod+K` and `Escape` act there. Escape closes one thing at a time (an open dialog or result list first, then the preview, the card, the filter panel, the selection). Turning single-key shortcuts off stops `/`, `L`, `F`, `[`, `]` and `?`, keeps `Mod+K` and `Escape`, and survives a reload; each shortcut is registered once. Pinned in Task 15.
+7. A pin is the game's symbol, read from the world map movie, at 1.984 on the map and 1.8 in the legend. A colour equal to a token's game value follows the token and any other colour stays; a filter is the app's own box blur, centred, never canvas `blur()`. A pin type without a symbol is drawn as a badge, not hidden. Pinned in Tasks 7 and 9.
+8. No game artwork enters the repository: the fixture movies are synthetic, the extracted symbols, frames and bitmaps go to the build output, the review images and fidelity pictures to the git-ignored `reference/`. Pinned by Tasks 7, 8, 14 and 16.
+9. The fidelity check uses the thresholds of `docs/ui.md` section 11 unchanged, fails on a pin or element box it does not compare, and reports QuestReturn's drop shadow as open with its numbers, never as within. Its numbers land in section 11.6 in the same commit. Task 16.
 
 ## Departures from the roadmap
 
 | Roadmap, Task 3 | This plan | Why |
 |---|---|---|
-| The owner captures the game's menus and approves `docs/ui.md` before any component is built | The implementing agent writes a provisional `docs/ui.md` with the default shadcn tokens and the atlas's own simple pin symbols. The captures and the approval are Owner steps that nothing waits for | The owner asked for implementation to follow the plans directly |
+| The owner captures the game's menus and approves `docs/ui.md` before any component is built | `docs/ui.md` was written on 2026-12-08 from three measured fidelity phases against the game's own files. Task 1 builds it, Tasks 7 and 8 extract the game's artwork, Task 16 measures the app against the game. The owner's choices it lists (game artwork in a public deployment, the colours that fail contrast, the font family) are owner items that no task waits for | The owner required the Witcher design system, built from the game's interface and proven by image differences |
 | Run `shadcn init` in a terminal and answer its prompts | One command with every answer given as a flag | The prompt that stopped the earlier attempt was the preset question. `-p nova` answers it; the command below ran to the end without input in a scratch project |
-| `src/ui/theme.css` holds the tokens | Not created. The shadcn tokens stay in `src/index.css` as generated; the pin colours are in `src/map/symbols.ts`, because a canvas cannot read a CSS variable | There are no game-derived tokens until the owner's captures exist |
+| `src/ui/theme.css` holds the tokens | Not created. The tokens are in `src/index.css`, the stylesheet of `docs/ui.md` section 2.3; the canvas reads them through a probe element (section 7.3, Task 9) | One stylesheet, as the specification has it |
 | `InteriorIndex` has one record per placed instance with `sourceTag`, `template`, `position`, `yaw`, `scale`, one `footprint`, and floors with `originX`, `originY` | One record per placed entity. Each floor is one trigger area with its own `footprint`, Z range, picture, `centre` and `yaw` | In the game a floor is a trigger area with its own outline; an entity with several floors has several outlines. The picture is centred on a point and turned by a yaw, which is what the game's own code passes around. An interior has no tag |
 | "The instance with a missing texture has no floors and is counted as unmapped" | It keeps its floor, with footprint and Z range, without an `image`; the floor is counted as unmapped | The footprint is still true and useful as a hover target; the dialog shows the missing-floor state |
 | `floor` is ignored without `sel` | `floor` opens the dialog on its own | Only 28 of the 1,036 Velen and Novigrad floors have an entrance pin. A footprint has no feature to select |
@@ -62,94 +76,119 @@
 | Locale: first value from `navigator.languages` | `localeAtom` defaults to `en` | Only English strings are shipped until roadmap Task 6, which adds the negotiation |
 | Search test: seven query kinds | Eight, and 13 tests in the file | An apostrophe left out is the commonest real typo for these names |
 | Search over feature names | Over the pins that have a name of their own, which in the game are the signposts and harbours. A pin that shows only the name of its type is not an entry | Hundreds of pins would otherwise be the same result, "Entrance" |
-| A cluster of one category shows that category's icon | It has that category's colour | The provisional `docs/ui.md` has no icons |
+| A cluster of one category shows that category's icon | A cluster whose members all have one pin type shows that type's symbol with the count in a box; any other cluster is the badge of `docs/ui.md` section 12 | Section 12 says "single-category", but a category holds pin types with different symbols, so one symbol can stand only for one type |
 | A tap selects the feature and shows a card with an Open button | The same, and a tap on a footprint that has no pin shows the preview pinned, with an Open button | Most floors have no entrance pin, so there is no feature to select |
 | Fixture: "one building template placed twice, one interior with two overlapping floors, one cave with two entrances and one instance whose floor texture is missing" | The same four, plus four `Entrance` pins added to Plan 02's pin fixture | The entrances are pins, and pins come from the pin file |
-| The slice run passes on the owner's sign-off | The agent captures twelve images with a script and checks them against a list in Task 12. The sign-off is an Owner step that nothing waits for | As the first row |
-| `/` focuses the search field | Task 13: eight shortcuts from one registry through TanStack Hotkeys (`/`, `Mod+K`, `Escape`, `L`, `F`, `[`, `]`, `?`), a list of them, and a switch for the single-key ones | The owner chose TanStack Hotkeys on 2026-12-08; the cross-plan ledger puts the task at the end of this plan |
-| Ledger: `SearchBox({ entries, onChoose })` | `SearchBox({ entries, onChoose, ref, keyShortcuts })`, the two new props optional (Task 13) | The `/` and `Mod+K` shortcuts focus the field through the ref, and the field names its keys in `aria-keyshortcuts` |
-| Plan 03: `LayerSwitch({ manifest, value, onChange })` | Gains the optional `keyShortcuts` (Task 13) | The layer switch names its key `L` in `aria-keyshortcuts` |
+| The slice run passes on the owner's sign-off | The agent captures twelve images with a script and checks them against a list in Task 14, and Task 16 compares the app with the game's originals and writes the pictures for the owner. The sign-off is an Owner step that nothing waits for | As the first row |
+| (not in the roadmap) | Task 7 reads the pin symbols from the world map movie and Task 8 the game's frames, arrows, bands, pin glow and vignette from three menu movies, into the build output | The owner's requirement: every icon and element as close to the game's as possible |
+| (not in the roadmap) | Task 16: a local check of the built app against reference renders, by the method and thresholds of `docs/ui.md` section 11, with its numbers in section 11.6 | Fidelity proven in the real app, not only in the prototype |
+| Plan 03: `LayerSwitch` as radio buttons | A `fieldset` with previous and next arrows and an `output` (Task 1) | `docs/ui.md` section 6.6 |
+| Ledger: `MapFilters` with a checkbox per row | One legend of rows, each a button with `aria-pressed` (Task 11) | `docs/ui.md` section 6.5 |
+| A components page is not planned | `/design`, a lazy route not linked from the app, shows every element and state in a named box (Task 1) | The owner is shown screenshots of it, a browser test reads computed styles from it, and Task 16 compares its boxes |
+| `/` focuses the search field | Task 15: eight shortcuts from one registry through TanStack Hotkeys (`/`, `Mod+K`, `Escape`, `L`, `F`, `[`, `]`, `?`), a list of them, and a switch for the single-key ones | The owner chose TanStack Hotkeys on 2026-12-08; the cross-plan ledger puts the task at the end of this plan |
+| Ledger: `SearchBox({ entries, onChoose })` | `SearchBox({ entries, onChoose, ref, keyShortcuts })`, the two new props optional (Task 15) | The `/` and `Mod+K` shortcuts focus the field through the ref, and the field names its keys in `aria-keyshortcuts` |
+| Plan 03: `LayerSwitch({ manifest, value, onChange })` | Gains the optional `keyShortcuts` (Task 15) | The layer switch names its key `L` in `aria-keyshortcuts` |
 | Ledger: `MapFilters({ legend, counts })` | `MapFilters({ legend, strings, counts })`, `legend` and `strings` possibly `undefined` | A category's game name needs the strings file; the panel works while either file loads |
 
-Files this plan adds beyond the roadmap's table: `tools/extract/transform.ts`, `tools/extract/layers.ts`, `tools/extract/legend.ts`, `tools/fixtures/write-layer.ts`, `tools/fixtures/interiors.ts`, `tools/review/capture-pins-interiors.ts`, `src/interiors/model.ts`, `src/interiors/footprints.ts`, `src/interiors/FootprintLayer.tsx`, `src/map/symbols.ts`, `src/map/filters.ts`, `src/map/motion.ts`, `src/map/FeatureLayer.tsx`, `src/map/MapInteractions.tsx`, `src/ui/FeatureCard.tsx`, `src/shortcuts/registry.ts`, `src/shortcuts/MapShortcuts.tsx`, `src/shortcuts/useShortcutAria.ts`, `src/shortcuts/ShortcutHelp.tsx`, `src/shortcuts/ShortcutsProvider.tsx`, `e2e/catalog.ts`, `e2e/interiors.spec.ts`.
+Files this plan adds beyond the roadmap's table: `src/index.css`, `src/fonts.ts`, `src/ui/classes.ts`, `src/ui/TopBar.tsx`, `src/ui/RegionName.tsx`, `src/ui/MessagePanel.tsx`, `src/ui/gameUi.tsx`, `src/routes/Design.tsx`, `tools/extract/swf.ts`, `tools/extract/swf-shapes.ts`, `tools/extract/pin-symbols.ts`, `tools/extract/png.ts`, `tools/extract/ui-elements.ts`, `tools/fixtures/write-swf.ts`, `tools/fixtures/pin-symbols.ts`, `tools/fixtures/ui-elements.ts`, `src/map/tokens.ts`, `src/map/pin-symbols.ts`, `src/map/pin-art.ts`, `tools/fidelity/image.ts`, `tools/fidelity/metrics.ts`, `tools/fidelity/manifest.ts`, `tools/fidelity/sheets.ts`, `tools/fidelity/run.ts`, `tools/extract/transform.ts`, `tools/extract/layers.ts`, `tools/extract/legend.ts`, `tools/fixtures/write-layer.ts`, `tools/fixtures/interiors.ts`, `tools/review/capture-pins-interiors.ts`, `src/interiors/model.ts`, `src/interiors/footprints.ts`, `src/interiors/FootprintLayer.tsx`, `src/map/symbols.ts`, `src/map/filters.ts`, `src/map/motion.ts`, `src/map/FeatureLayer.tsx`, `src/map/MapInteractions.tsx`, `src/ui/FeatureCard.tsx`, `src/shortcuts/registry.ts`, `src/shortcuts/MapShortcuts.tsx`, `src/shortcuts/useShortcutAria.ts`, `src/shortcuts/ShortcutHelp.tsx`, `src/shortcuts/ShortcutsProvider.tsx`, `e2e/catalog.ts`, `e2e/interiors.spec.ts`.
 
-Test files beyond the roadmap's list: `tests/ui/shadcn.browser.test.tsx`, `tests/extraction/transform.test.ts`, `tests/extraction/layers.test.ts`, `tests/extraction/interior-index.test.ts`, `tests/extraction/legend.test.ts`, `tests/interiors/model.test.ts`, `tests/interiors/footprints.browser.test.ts`, `tests/map/filters.test.ts`, `tests/map/features.browser.test.ts`, `tests/map/selection.browser.test.ts`, `tests/routes/region-pins.browser.test.tsx`, `tests/routes/region-interiors.browser.test.tsx`, `tests/shortcuts/shortcuts.browser.test.tsx`.
+Test files beyond the roadmap's list: `tests/ui/shadcn.browser.test.tsx`, `tests/ui/design-system.browser.test.tsx`, `tests/ui/design-page.browser.test.tsx`, `tests/ui/game-ui.browser.test.tsx`, `tests/extraction/swf.test.ts`, `tests/extraction/pin-symbols.test.ts`, `tests/extraction/ui-elements.test.ts`, `tests/map/pin-symbols.browser.test.ts`, `tests/fidelity/metrics.test.ts`, `tests/fidelity/manifest.test.ts`, `tests/extraction/transform.test.ts`, `tests/extraction/layers.test.ts`, `tests/extraction/interior-index.test.ts`, `tests/extraction/legend.test.ts`, `tests/interiors/model.test.ts`, `tests/interiors/footprints.browser.test.ts`, `tests/map/filters.test.ts`, `tests/map/features.browser.test.ts`, `tests/map/selection.browser.test.ts`, `tests/routes/region-pins.browser.test.tsx`, `tests/routes/region-interiors.browser.test.tsx`, `tests/shortcuts/shortcuts.browser.test.tsx`.
 
-Changes to earlier plans' code that their tests pin: `SEARCH_FIELDS` in `src/state/url.ts` gains `sel` and `floor` (Task 9); the camera effect of `src/map/AtlasMap.tsx` depends on the camera's three numbers instead of the object (Task 10); `atlas.json` gains `legend` (Task 5); the extractor's output gains the interior stage's files and coverage rows and four fixture pins (Task 4); Plan 03's `LayerSwitch` gains an optional `keyShortcuts` prop and `src/App.tsx` wraps the router in `ShortcutsProvider` (Task 13). Each task that changes one lists the earlier tests to edit in a table, test by test.
+Changes to earlier plans' code that their tests pin: the shell, the home page and the region page take the game's look, and `LayerSwitch` becomes a switch with arrows (Task 1); `SEARCH_FIELDS` in `src/state/url.ts` gains `sel` and `floor`, each with its line in `parseRegionSearch` (Task 11); `atlas.json` gains `legend` (Task 5), `pinSymbols` (Task 7) and `uiElements` (Task 8); the coverage report gains the families `pin-symbols` and `ui-elements` (Tasks 7 and 8); the extractor's output gains the interior stage's files and coverage rows and four fixture pins (Task 4); Plan 03's `LayerSwitch` gains an optional `keyShortcuts` prop and `src/App.tsx` wraps the router in `ShortcutsProvider` (Task 15). Each task that changes one lists the earlier tests to edit in a table, test by test. The camera effect of `src/map/AtlasMap.tsx` already depends on the camera's three numbers: Plan 03 did that, and Task 12 no longer changes it.
 
 Known limits, stated so nobody takes them for bugs:
 
 - A building whose floors are separate entity-kind entities (`orianas_house_01`, `_02`) is one interior per floor. Nothing in the data groups them.
 - Every picture is placed at its world's one scale, as the game does. 389 component-kind pictures in the game were drawn for another world's scale and do not fit their footprint. The atlas records this in the coverage report and does not correct it.
 - Where two volumes overlap in plan and in height, which one the game picks is not known. The atlas picks the one with the smaller height range.
+- QuestReturn's drop shadow differs from the reference render by 10 to 31 % of pixels (`docs/ui.md` sections 11.2 and 13). It is the one open fidelity item: a capture of the running game would settle it. Task 16 reports it as open with its numbers.
+- A pin type whose symbol the game does not have, or a region without the extracted symbols, is drawn as the badge of section 12 with the count 1; the coverage report names each such type.
+- The dimmed state of a pin (section 7.2, colours × 0.6) has no use in this plan; nothing draws a pin dimmed.
 
 ---
 
-### Task 1: The provisional UI specification, Tailwind CSS and shadcn
+### Task 1: The Witcher design system
 
-Prototype: the commands and the test below ran in a scratch project on 2026-12-08 with the versions of this repository (Vite 8.4.1, React 19.3.1, TypeScript 7.0.2, React Compiler on). The generated components type-checked under the project's strict options.
+The specification is [`docs/ui.md`](../../ui.md), revised on 2026-12-08 and already in the repository. This task builds what it describes and does not edit it. It replaces the provisional specification that this task used to write.
+
+What this task builds, from `docs/ui.md`:
+
+- The tokens of section 2.2 as CSS custom properties, with Tailwind CSS 4 utilities through `@theme inline` (section 2.1). `src/index.css` is the stylesheet of section 2.3.
+- The fonts of section 3: Sofia Sans Condensed for Latin and Cyrillic, and the five locale faces through `src/fonts.ts`.
+- The shared treatments of sections 4, 5, 8 and 10: the frame classes, the selection pulse, the glow, the focus outline, the dialog backdrop, forced colours and reduced motion.
+- The atlas's own elements of section 12 that Plan 03's pages use: the text button, the region box, the layer switch and the fan-work notice.
+- The restyle of Plan 03's shell, home region list, region page, layer switch and map frame (sections 6.3, 6.6, 6.7, 6.15 and 9).
+- A components page at `/design` that shows every element and state, and that Tasks 7 to 15 extend.
+
+What this task does not build, and which task does:
+
+- The game's frames, selection frames, arrows, tab icons and the vignette are game artwork. The extractor reads them from the installed game; the repository never holds them (section 1). Task 8 extracts them and sets the `--w3-frame-*`, `--w3-frame-*-slice` and `--w3-bitmap-*` properties the stylesheet already reads. Until Task 8 is merged those properties are unset: the frames are not drawn, and everything else of this task is.
+- The pin symbols (section 7) come from Task 7 and are drawn by Task 9.
+- The legend, search field, feature card, floor preview, interior dialog and shortcut list are styled by the tasks that build them (Tasks 11 to 15), from the sections each one names.
+
+Prototype: the stylesheet of section 2.3 and the shadcn commands below ran in a scratch project on 2026-12-08 with this repository's versions (Vite 8.4.1, React 19.3.1, TypeScript 7.0.2, Tailwind CSS 4.3.5, the shadcn CLI 4.24.1 with the UI SDK base and the `nova` preset, React Compiler on). The generated components type-checked under the project's strict options. The font packages and their licences were read from the prototype's installed `package.json` files.
 
 **Files:**
-- Create: `docs/ui.md`
 - Create, by the shadcn CLI: `components.json`, `src/lib/utils.ts`, `src/components/ui/button.tsx`, `src/components/ui/dialog.tsx`, `src/components/ui/input.tsx`, `src/components/ui/checkbox.tsx`
-- Create: `src/index.css` (the CLI rewrites it)
-- Modify: `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `i18next.config.ts`, `src/main.tsx`, `docs/stack.md`
-- Test: `tests/ui/shadcn.browser.test.tsx`
+- Create: `src/index.css`, `src/fonts.ts`, `src/ui/classes.ts`, `src/ui/TopBar.tsx`, `src/ui/RegionName.tsx`, `src/ui/MessagePanel.tsx`, `src/routes/Design.tsx`
+- Modify: `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `i18next.config.ts`, `src/main.tsx`, `src/router.tsx`, `src/routes/Root.tsx`, `src/routes/Home.tsx`, `src/routes/Region.tsx`, `src/map/LayerSwitch.tsx`, `src/map/atlas-map.css`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`, `docs/stack.md`
+- Modify, tests of Plans 01 and 03: `tests/map/layer-switch.browser.test.tsx`, `tests/routes/region.browser.test.tsx`, `e2e/smoke.spec.ts`
+- Test: `tests/ui/shadcn.browser.test.tsx`, `tests/ui/design-system.browser.test.tsx`, `tests/ui/design-page.browser.test.tsx`
 
 **Interfaces:**
-- Produces: `Button`, `Dialog`, `DialogContent`, `DialogTitle`, `DialogDescription`, `Input`, `Checkbox` from `src/components/ui/`. `DialogContent` takes `showCloseButton`; the atlas always passes `false`, because the built-in close button's label is the literal word `Close`.
+- Produces: `Button`, `Dialog`, `DialogContent`, `DialogTitle`, `DialogDescription`, `Input`, `Checkbox` from `src/components/ui/`. `DialogContent` takes `showCloseButton`; the atlas always passes `false`, because the built-in close button's label is the literal word `Close` (section 6.2).
 - Produces: the `@/*` alias for `src/*` in TypeScript, Vite and the Vitest `browser` project. Only the generated components use it.
-- Produces: `docs/ui.md`, which the later tasks build from.
+- Produces, from `src/fonts.ts`: `export async function loadLocaleFont(lang: string): Promise<void>`, exactly the code of section 3.2. `src/main.tsx` calls it once with `i18n.language` before the first render; it resolves at once for English. Roadmap Task 6, which adds the other locales, calls it on a language change.
+- Produces, from `src/ui/classes.ts`, the class lists the atlas's components share, each a string constant built from the utilities of section 2.3:
 
-- [ ] **Step 1: Write the provisional `docs/ui.md`**
+  ```ts
+  export const PANEL: string        // section 4.2 panel fill and the map panel frame: "w3-frame bg-w3-panel"
+  export const TEXT_BUTTON: string  // section 12, text buttons: frame 616 with the panel fill, w3-type-header, text-w3-muted, hover text-w3-bright, pressed w3-sel-map, disabled text-w3-disabled
+  export const NOTICE: string       // section 12, fan-work notice: 16 px text-w3-tab
+  export const QUIET_TEXT: string   // the atlas's own secondary text: w3-type-body text-w3-sub
+  ```
 
-Start the file with this paragraph: "Provisional. Written without the owner's captures from the game. The layout, key bindings and component inventory are settled; the colours, the font and the pin symbols are the shadcn defaults and plain coloured circles, to be replaced when the captures under `reference/` exist and the owner has approved this document." Then these sections, with this content.
+  A component passes them as `className` to its own element or to a generated component (section 6.2). No file under `src/components/ui/` is edited.
+- Produces, from `src/ui/TopBar.tsx`: `export function TopBar(): React.ReactNode`, the tab row of section 6.3. It holds one tab, Map (`nav.map`), a link to `/` with `aria-current="page"` on the home and region pages. The change-menu arrows of section 6.3 are drawn on both sides and are `aria-hidden`, because there is no second tab to change to. The tab icon and the selected bands are Task 8's bitmaps; the label is `w3-type-tab` in `text-w3-tab`, `#000000` on the selected tab. Below 64 rem the row is 110 px tall (section 9.4).
+- Produces, from `src/ui/RegionName.tsx`: `export function RegionName(props: { readonly name: string }): React.ReactNode`, the region box of section 6.7: an `h2` in `PANEL`, 48.14 px tall, the name in `w3-type-header text-w3-muted`, its width the text's width plus 20 px.
+- Produces, from `src/ui/MessagePanel.tsx`: `export function MessagePanel(props: { readonly children: React.ReactNode }): React.ReactNode`, the message dialog's body without backdrop, title and message of section 6.15, in `--w3-tooltip` with `frameDialog`. The not-found, failed and no-data states of Plans 01 and 03 render inside it.
+- Modifies `src/map/LayerSwitch.tsx` (Plan 03) to the switch of section 6.6. The props stay `{ manifest, value, onChange }`:
+  - A `<fieldset>` whose `<legend>` holds `map.layerSwitch` and is visually hidden (`sr-only`), so the group keeps its name.
+  - In it, in this order: a `<button>` named `map.layerPrevious`, an `<output>` holding the label of `value` (`map.layer.regional` or `map.layer.outdoor`), and a `<button>` named `map.layerNext`.
+  - Each arrow calls `onChange` with the previous or the next available layer in manifest order, wrapping round. An unavailable layer is skipped. With fewer than two available layers, both arrows are disabled.
+  - Each unavailable layer of the manifest has a visually hidden paragraph with `t("map.layer.unavailable", { name })`, `name` being the layer's label, and the fieldset names those paragraphs in `aria-describedby`.
+  - The look: `PANEL` at 348.42 × 47.15 px; the arrows 35.35 × 33.25 px, drawn with Task 8's `mapCategoryArrowLeft` and `mapCategoryArrowRight` symbols; the value in `w3-type-select` and the colour `#ebe3d9`, centred. Keyboard focus shows `w3-sel-map` and the outline. Section 2.2 has no token for `#ebe3d9`; the class is `text-[#ebe3d9]` with a comment naming section 6.6.
+  - The shape changes from radio buttons to arrows; the tests of Plan 03 that assert radios change in Step 9.
+- Modifies `src/routes/Root.tsx`: `<header>` holds `<TopBar>` and the `h1` with `app.title`, which is visually hidden, because the game's build 5.0 has no screen title (section 6.3). `<main>` holds the outlet. `<footer>` is the notice of section 12 in `NOTICE`: `about.notice` and, after it, the link `nav.about`. The `nav.home` link of the header is gone; the Map tab is the way home. `Pending` and `NotFound` render a `QUIET_TEXT` paragraph and a `MessagePanel`.
+- Modifies `src/routes/Home.tsx`: the intro is `QUIET_TEXT`; the heading `home.regions` is `w3-type-title text-w3-title`; each region link is a `TEXT_BUTTON`, one per line, in the list. `home.noData` renders in a `MessagePanel`, and only for a failure that is not being retried: `AsyncResult.isFailure(entry) && !entry.waiting`. While `useDataAtom` asks again (a failure with `waiting` set), the page shows what it shows during the first load, the intro alone, not the old failure text.
+- Modifies `src/routes/Region.tsx` and `src/map/atlas-map.css`, the map frame of sections 9.1 and 9.2:
+  - From 64 rem (Tailwind's `lg`, 1024 px): the region page is the game's map screen. The map area runs from 110 px below the top to 110 px above the bottom of the viewport, full width (`mcVisibleArea`, 0, 110 to 1920, 970). The parts are placed at the positions of section 9.2, in CSS pixels from the corner they are anchored to: a part anchored to the top left is at `left: x; top: y`, one anchored to the bottom left at `left: x; bottom: 1080 − y − height`. The region box is at (59.2, 116.7) and the layer switch at (47.84, 914). Tasks 11 to 13 place the search field, the legend and the card the same way.
+  - Below 64 rem: one column of section 9.4: the tab row, the region box, the map at `62dvh`, then the rest of the page.
+  - The vignette of section 9.2 (`w3-vignette`, Task 8's bitmap) covers the map's left part, from x −524, 2930.5 × 1053.5 px, with `pointer-events: none`.
+  - `.atlas-map` becomes `width: 100%; height: 100%;` inside its positioned container.
+  - The map element keeps `role="application"` and its accessible name `t("map.label")`. Plan 03's review script `tools/review/layer-shots.ts` and the end-to-end tests find the map by that role and name, so the restyle changes neither.
+  - The loading, not-found and failed states are those of section 6.15: `region.loading` as a `QUIET_TEXT` paragraph centred in the map area, the other two in a `MessagePanel`, with the home link as a `TEXT_BUTTON`.
+  - A failure that is being retried is a load in progress. When the page mounts with a failed data atom, `useDataAtom` asks again, and while that retry is in flight the result is a failure with `waiting` set. The page shows `region.loading` then, not the old failure text: the loading branch becomes `if (!AsyncResult.isFailure(result) || result.waiting)`. The not-found and failed branches are unchanged, so a failure without a typed error still shows `region.loadFailed` once the retry has answered. Today `Region.tsx` and `Home.tsx` show the old failure until the retry answers (review note N1 of Plan 03).
+- Produces, from `src/routes/Design.tsx`: `export function Design(): React.ReactNode`, the components page, loaded with `lazyRouteComponent` on the path `/design` like the region page. It is not linked from the app. Every element and every state the atlas draws is on it, each in its own box with `data-fidelity="<group>/<element>/<state>"`, the name Task 16 compares it under. Groups are `shell`, `button`, `layer`, `legend`, `search`, `card`, `preview`, `dialog`, `keys`, `pins` and `frames`. A state the game draws on a timeline (the selection pulse) is pinned with `data-pulse-frame="first"` or `"lowest"`, the hooks section 2.3 already has. This task puts these on it:
+  - `shell/tab/selected`, `shell/notice/rest`, `shell/region-name/rest`
+  - `button/text/rest`, `button/text/hover`, `button/text/pressed`, `button/text/disabled`, `button/text/focus`
+  - `layer/switch/regional`, `layer/switch/outdoor`, `layer/switch/one-available`, `layer/switch/focus`
+  - `frames/<name>/rest` for each frame of section 4.1 that Plan 04 uses: `frameMap`, `frameInput`, `frameInputArea`, `frameDialog`, `frameKey`, `frameCheckRow`, `frameSelectMap`
+  - one sample line of each type role of section 2.3, and the two families side by side: Sofia Sans Condensed and Barlow Condensed (section 3.1), so that the owner can choose. Only this page imports `@fontsource/barlow-condensed`, in its own chunk.
 
-Component inventory:
+  The page uses the catalog for every word; sample text is catalog text under `design.*`.
+- Catalog keys added: `nav.map` "Map", `map.layerPrevious` "Previous artwork", `map.layerNext` "Next artwork", `design.title` "Components", `design.sample` "The quick brown fox jumps over the lazy dog", `design.family.sofia` "Sofia Sans Condensed", `design.family.barlow` "Barlow Condensed". Catalog value changed: `map.layer.unavailable` becomes "{{name}} is not available". `nav.home` stays: the not-found states still link home.
 
-| Part | Built from | File |
-|---|---|---|
-| Search field with result list | shadcn `Input` as a combobox, a plain `ul` list box | `src/ui/SearchBox.tsx` |
-| Filter panel | shadcn `Checkbox` in two `fieldset` groups | `src/ui/MapFilters.tsx` |
-| Feature card | shadcn `Button` | `src/ui/FeatureCard.tsx` |
-| Floor preview | a `figure`, shadcn `Button` when pinned by a tap | `src/interiors/FloorPreview.tsx` |
-| Interior dialog | shadcn `Dialog`, `Button` | `src/interiors/InteriorDialog.tsx` |
-| Pins, clusters, footprints | OpenLayers canvas styles | `src/map/features.ts`, `src/interiors/footprints.ts` |
+The font choice is made in one place: the `--font-w3` token in the `@theme` block of `src/index.css` and the one `@import` of its package above it (section 2.3). Swapping to Barlow Condensed changes those two lines and nothing else. This is an owner item (section 13).
 
-Layout:
+The colours that fail WCAG 2.2 stay as the game has them (sections 5.2 and 5.3): the failed quest title `#9c1509` (2.33:1), the hidden category label `#bf1f1f` (2.23 to 3.43:1), the done objective `#6b6a69` (3.60:1) and the quest row's second line `#7f7f7f` (4.15:1 over the light map). Each state also has text, not only a colour. Raising them is an owner item (section 13); the test of Step 7 pins the game's values, so a change is a visible decision, not a drift.
 
-- From 768 px wide: a side panel 320 px wide on the inline-start side holds the search field and, under it, the filter panel. The map fills the rest. The feature card sits over the map's lower inline-start corner.
-- Below 768 px: the search field and a Filters button form a bar above the map. The filter panel opens under the bar when the button is pressed and is closed at first, so the map stays visible. The feature card spans the bottom of the map.
-- The floor preview is drawn over the map next to the pointer. The interior dialog is centred and at most 720 px wide.
-- No zoom buttons. The map zooms with the wheel, a pinch, and `+` and `-`.
-
-Key bindings:
-
-| Key | Where | Effect |
-|---|---|---|
-| Tab | Anywhere | Reaches the search field, the Filters button, every checkbox, the map, the card's buttons, and inside the dialog its floor buttons and Close |
-| Arrow keys | Map focused | Pan |
-| `+`, `-` | Map focused | Zoom in, zoom out |
-| `/` | Anywhere but a text field | Focus the search field |
-| Up, Down | Search field | Move through the results |
-| Enter | Search field | Choose the active result |
-| Escape | Search field | Clear the field and close the list |
-| Enter | Map focused, a feature with an interior selected | Open its floor plan |
-| Escape | Preview shown | Close the preview |
-| Escape | Dialog open | Close it and return focus to where it was |
-
-Tokens: the `nova` preset's tokens as `shadcn init` writes them to `src/index.css` (neutral base colour, radius 0.625 rem). Font: Geist Variable from `@fontsource-variable/geist`, SIL Open Font License 1.1. Pointer cursors on every button.
-
-Pin symbols, from `src/map/symbols.ts`: a filled circle of radius 7 px with a 2 px white edge, coloured by category; a cluster is a circle of radius 10 px with its member count in white, in the category's colour when all members share it and in the neutral colour otherwise; the selected pin has a 3 px yellow ring. A footprint is a 1 px outline. These are the atlas's own drawings and use no game asset.
-
-Motion: a pan or zoom the atlas starts lasts 250 ms. With `prefers-reduced-motion: reduce` it is instant.
-
-- [ ] **Step 2: Install Tailwind CSS and add the alias**
+- [ ] **Step 1: Install Tailwind CSS and add the alias**
 
 Run: `pnpm add -D tailwindcss@4.3.5 @tailwindcss/vite@4.3.5`
 Expected: exits 0. If pnpm refuses a version as younger than a day, add exactly that `<name>@<version>` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, stage that file with the commit, and say so in the report. If pnpm prints `Packages awaiting approval: <package> skills`, the install has still succeeded; name the package in the report and leave the decision to the controller.
 
-Create `src/index.css` with the single line `@import "tailwindcss";`.
+Create `src/index.css` with the single line `@import "tailwindcss";` for now; Step 4 replaces it.
 
 In `tsconfig.json` add to `compilerOptions`: `"paths": { "@/*": ["./src/*"] }`. There is no `baseUrl`.
 
@@ -171,41 +210,51 @@ In `vitest.config.ts` give the `browser` project the same `tailwindcss()` plugin
 
 In `src/main.tsx` add `import "./index.css"` as the first import.
 
-- [ ] **Step 3: Run `shadcn init` and add the components**
+- [ ] **Step 2: Run `shadcn init` and add the components**
 
 Run: `pnpm dlx shadcn@4.24.1 init -t vite -b ui-sdk -p nova --pointer --no-rtl --no-monorepo -y`
-Expected: exits 0 without asking anything. It writes `components.json` with `"style": "ui-sdk-nova"`, `"rsc": false`, `"tsx": true`, `"baseColor": "neutral"`, `"cssVariables": true`, `"iconLibrary": "lucide"`, `"rtl": false` and the aliases `@/components`, `@/lib/utils`, `@/components/ui`, `@/lib`, `@/hooks`. It creates `src/components/ui/button.tsx` and `src/lib/utils.ts`, and rewrites `src/index.css` to about 135 lines that begin `@layer ui-sdk;` and import `tailwindcss`, `tw-animate-css`, `shadcn/tailwind.css` and `@fontsource-variable/geist`. If it stops at a question, the flags are wrong for the CLI version in use: check `pnpm dlx shadcn@4.24.1 init --help` and do not answer by hand.
+Expected: exits 0 without asking anything. It writes `components.json` with `"style": "ui-sdk-nova"`, `"rsc": false`, `"tsx": true`, `"baseColor": "neutral"`, `"cssVariables": true`, `"iconLibrary": "lucide"`, `"rtl": false` and the aliases `@/components`, `@/lib/utils`, `@/components/ui`, `@/lib`, `@/hooks`. It creates `src/components/ui/button.tsx` and `src/lib/utils.ts`, and rewrites `src/index.css`; Step 4 replaces that file again. If it stops at a question, the flags are wrong for the CLI version in use: check `pnpm dlx shadcn@4.24.1 init --help` and do not answer by hand.
 
 Run: `pnpm dlx shadcn@4.24.1 add dialog input checkbox -y`
 Expected: exits 0 and creates `dialog.tsx`, `input.tsx` and `checkbox.tsx` in `src/components/ui/`.
 
 Run `pnpm run lint` and `pnpm run typecheck` right after the CLI writes its files. If `src/lib/utils.ts` is reported, fix the file by hand (it is atlas code from then on); do not add it to an ignore list.
 
-- [ ] **Step 4: Pin what the CLI installed**
+- [ ] **Step 3: Pin what the CLI installed, and add the fonts**
 
-The CLI adds these to `dependencies`. `package.json` must hold exactly these versions, with no `^`:
+`package.json` must hold exactly these versions, with no `^`. The first six come with the CLI; the fonts replace the `@fontsource-variable/geist` the CLI adds, which is removed.
 
 | Package | Version | What it is |
 |---|---|---|
 | `@ui-sdk/core`, `@ui-sdk/react` | 0.1.0-beta.24 | The UI SDK primitives the generated components wrap. A beta, from `vercel-labs/ui`, Apache-2.0 |
 | `class-variance-authority` | 0.7.1 | Variant classes in `button.tsx` |
 | `cn` | 0.5.2 | Class merging; `src/lib/utils.ts` re-exports it |
-| `lucide-react` | 1.89.0 | Icons |
+| `lucide-react` | 1.89.0 | Icons of the generated components |
 | `shadcn` | 4.24.1 | Provides `shadcn/tailwind.css` |
-| `tw-animate-css` | 1.4.0 | Open and close animations |
-| `@fontsource-variable/geist` | 5.3.1 | The font |
+| `tw-animate-css` | 1.4.0 | Imported by the stylesheet; section 6.2 removes the dialog's animation |
+| `@fontsource-variable/sofia-sans-condensed` | 5.3.1 | The atlas family, OFL-1.1 |
+| `@fontsource/barlow-condensed` | 5.3.1 | The alternative family, on the components page only, OFL-1.1 |
+| `@fontsource-variable/noto-sans-arabic` | 5.3.1 | `ar`, OFL-1.1 |
+| `@fontsource-variable/noto-serif-jp` | 5.3.2 | `ja`, OFL-1.1 |
+| `@fontsource/nanum-myeongjo` | 5.3.1 | `ko`, OFL-1.1 |
+| `@fontsource-variable/noto-sans-sc` | 5.3.2 | `zh-Hans`, OFL-1.1 |
+| `@fontsource-variable/noto-sans-tc` | 5.3.2 | `zh-Hant`, OFL-1.1 |
 
-Run: `pnpm add @ui-sdk/core@0.1.0-beta.24 @ui-sdk/react@0.1.0-beta.24 class-variance-authority@0.7.1 cn@0.5.2 lucide-react@1.89.0 shadcn@4.24.1 tw-animate-css@1.4.0 @fontsource-variable/geist@5.3.1`
-Expected: exits 0; `git diff package.json` shows the eight packages without a range. If pnpm refuses a version as younger than a day, add exactly that `<name>@<version>` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, stage that file with the commit, and say so in the report. If pnpm prints `Packages awaiting approval: <package> skills`, the install has still succeeded; name the package in the report and leave the decision to the controller.
+Run: `pnpm remove @fontsource-variable/geist && pnpm add --save-exact @ui-sdk/core@0.1.0-beta.24 @ui-sdk/react@0.1.0-beta.24 class-variance-authority@0.7.1 cn@0.5.2 lucide-react@1.89.0 shadcn@4.24.1 tw-animate-css@1.4.0 @fontsource-variable/sofia-sans-condensed@5.3.1 @fontsource/barlow-condensed@5.3.1 @fontsource-variable/noto-sans-arabic@5.3.1 @fontsource-variable/noto-serif-jp@5.3.2 @fontsource/nanum-myeongjo@5.3.1 @fontsource-variable/noto-sans-sc@5.3.2 @fontsource-variable/noto-sans-tc@5.3.2`
+Expected: exits 0; `git diff package.json` shows the packages without a range. The same rules for a refused version and for `Packages awaiting approval` apply as in Step 1.
 
-- [ ] **Step 5: Keep the translation lint out of the generated files**
+- [ ] **Step 4: Write the stylesheet and `src/fonts.ts`**
+
+`src/index.css` is the stylesheet of `docs/ui.md` section 2.3, copied whole, with one change: the two `@import "@fontsource/barlow-condensed/…"` lines are left out, because, as their comment says, the app imports the one chosen family. `src/routes/Design.tsx` imports them for the comparison.
+
+`src/fonts.ts` is the code of section 3.2. `src/main.tsx` awaits `loadLocaleFont(i18n.language)` with the i18n instance's language before it renders.
 
 `dialog.tsx` contains the literal word `Close`, which `i18next-cli lint` reports. In `i18next.config.ts` add to `extract`: `ignore: ["src/components/ui/**"]`. The lint step honours the extract ignore list; this was run against the generated `dialog.tsx` with `i18next-cli` 1.97.0.
 
 Run: `pnpm run format`
 Expected: the generated files are reformatted; nothing else changes.
 
-- [ ] **Step 6: Write the test `tests/ui/shadcn.browser.test.tsx`**
+- [ ] **Step 5: Write the test `tests/ui/shadcn.browser.test.tsx`**
 
 This test is a check of generated code, not a driver for new code: it passes on its first run. It is the roadmap's "first shadcn component tested with a real click".
 
@@ -267,28 +316,267 @@ test("the stylesheet is applied: buttons have the pointer cursor", async () => {
 })
 ```
 
-- [ ] **Step 7: Run the checks**
-
 Run: `pnpm test --project browser tests/ui/shadcn.browser.test.tsx`
 Expected: 3 tests pass. If the first run fails with `Failed to fetch dynamically imported module` or `Cannot read properties of null (reading 'useContext')`, run it once more: Vite was optimising the newly imported packages.
 
-Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check && pnpm run build`
-Expected: all pass. The build output now contains a CSS file.
+- [ ] **Step 6: Add the catalog keys**
 
-- [ ] **Step 8: Record the result in `docs/stack.md`**
+Add the seven keys and change `map.layer.unavailable` as listed in the Interfaces.
 
-In the section "Tailwind CSS and shadcn", replace the "Not verified" line with: the `init` command above and that it needs `-p <preset>` to run without prompts; the package table from Step 4; that the UI SDK base is `@ui-sdk/react`, a beta; that the generated `Button` and `Dialog` work compiled by React Compiler in Browser Mode, with a real click, Escape and focus return; and that `i18next-cli lint` needs the ignore entry. In the React Compiler section, remove "shadcn components" from its "Not verified" line.
+Run: `pnpm run i18n:types`
+Expected: exits 0; of the two generated files only `src/i18n/resources.d.ts` is expected to change.
 
-- [ ] **Step 9: Owner step: capture the game's menus and approve `docs/ui.md`**
+- [ ] **Step 7: Write the failing tests: `tests/ui/design-system.browser.test.tsx` and the retry states of `tests/routes/region.browser.test.tsx`**
 
-The owner captures the map menu, the quest journal and an interior minimap at 1920 × 1080 into `reference/`, and replaces the provisional tokens, font and pin symbols in `docs/ui.md` with ones taken from the captures. No later step depends on this.
+Every expected value below is a value of `docs/ui.md`, in the form `getComputedStyle` returns it. The test imports `src/ui/classes.ts`, which does not exist yet.
 
-- [ ] **Step 10: Commit**
+```tsx
+/// <reference types="@vitest/browser-playwright" />
+import { useState } from "react"
+import { afterEach, expect, test } from "vitest"
+import { cdp, page, userEvent } from "vitest/browser"
+import { render } from "vitest-browser-react"
+import "../../src/index.css"
+import { Button } from "../../src/components/ui/button.tsx"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../src/components/ui/dialog.tsx"
+import { TEXT_BUTTON } from "../../src/ui/classes.ts"
+
+const LABEL = "label"
+const root = () => getComputedStyle(document.documentElement)
+afterEach(async () => {
+  await cdp().send("Emulation.setEmulatedMedia", { features: [] })
+  await page.viewport(414, 896)
+})
+
+test("the page has the screen colour, the text colour and the atlas family (sections 2.2, 3.1, 3.3)", async () => {
+  await render(<p>{LABEL}</p>)
+  const body = getComputedStyle(document.body)
+  expect([body.backgroundColor, body.color, body.fontVariantNumeric]).toEqual(["rgb(4, 4, 4)", "rgb(223, 222, 222)", "lining-nums"])
+  expect(body.fontFamily.startsWith('"Sofia Sans Condensed Variable"')).toBe(true)
+  expect(root().getPropertyValue("--font-w3").trim()).toBe('"Sofia Sans Condensed Variable", "Arial Narrow", sans-serif')
+  expect(root().fontSizeAdjust).toBe("cap-height 0.707")
+})
+
+test("the type roles have the game's sizes and case, and shrink by 0.8 below 48 rem (sections 2.3, 3.4)", async () => {
+  await page.viewport(1280, 800)
+  await render(
+    <>
+      <span data-testid="select" className="w3-type-select">{LABEL}</span>
+      <span data-testid="row" className="w3-type-row">{LABEL}</span>
+      <span data-testid="header" className="w3-type-header">{LABEL}</span>
+    </>,
+  )
+  const style = (id: string) => getComputedStyle(page.getByTestId(id).element())
+  expect([style("select").fontSize, style("select").textTransform]).toEqual(["21px", "uppercase"])
+  expect([style("row").fontSize, style("row").textTransform]).toEqual(["22px", "none"])
+  expect([style("header").fontSize, style("header").textTransform]).toEqual(["24px", "uppercase"])
+  await page.viewport(390, 844)
+  await expect.poll(() => style("select").fontSize).toBe("16.8px")
+})
+
+test("a text button: panel fill, 24 px #a08968 in upper case, square; #ede0ce under the pointer, #635f5e disabled (section 12)", async () => {
+  await render(
+    <>
+      <Button className={TEXT_BUTTON}>{LABEL}</Button>
+      <Button className={TEXT_BUTTON} disabled>{LABEL}</Button>
+    </>,
+  )
+  const [active, disabled] = page.getByRole("button").elements()
+  const style = getComputedStyle(active!)
+  expect([style.backgroundColor, style.color, style.fontSize, style.textTransform, style.borderRadius, style.cursor]).toEqual([
+    "rgba(14, 13, 12, 0.898)", "rgb(160, 137, 104)", "24px", "uppercase", "0px", "pointer",
+  ])
+  expect(getComputedStyle(disabled!).color).toBe("rgb(99, 95, 94)")
+  await userEvent.hover(active!)
+  await expect.poll(() => getComputedStyle(active!).color).toBe("rgb(237, 224, 206)")
+})
+
+test("keyboard focus is a 2 px #ff9900 outline 2 px out (section 10)", async () => {
+  await render(<Button className={TEXT_BUTTON}>{LABEL}</Button>)
+  await userEvent.tab()
+  const style = getComputedStyle(page.getByRole("button").element())
+  expect([style.outlineStyle, style.outlineWidth, style.outlineColor, style.outlineOffset]).toEqual(["solid", "2px", "rgb(255, 153, 0)", "2px"])
+})
+
+test("the dialog's backdrop is black at 0.898 with no blur (sections 4.2, 6.2)", async () => {
+  function Open() {
+    const [open, setOpen] = useState(true)
+    return (
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent showCloseButton={false}>
+          <DialogTitle>{LABEL}</DialogTitle>
+          <DialogDescription>{LABEL}</DialogDescription>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+  await render(<Open />)
+  await expect.element(page.getByRole("dialog")).toBeVisible()
+  const backdrop = getComputedStyle(document.querySelector('[data-slot="dialog-backdrop"]')!)
+  expect([backdrop.backgroundColor, backdrop.backdropFilter]).toEqual(["rgba(0, 0, 0, 0.898)", "none"])
+})
+
+test("a selected row shows the map selection pulsing every 1.25 s, and reduced motion stops it (sections 4.6, 8)", async () => {
+  await render(<div className="w3-sel-map" aria-selected="true" data-testid="row">{LABEL}</div>)
+  const after = () => getComputedStyle(page.getByTestId("row").element(), "::after")
+  expect([after().visibility, after().animationName, after().animationDuration]).toEqual(["visible", "w3-pulse-map", "1.25s"])
+  await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] })
+  await expect.poll(() => after().animationDuration).toBe("0s")
+})
+
+test("the colours that fail WCAG 2.2 are the game's (section 5.3, an owner choice)", () => {
+  expect(["--w3-text-filter-off", "--w3-title-failed", "--w3-text-second-line"].map((name) => root().getPropertyValue(name).trim())).toEqual(["#bf1f1f", "#9c1509", "#7f7f7f"])
+})
+```
+
+The done objective's `#6b6a69` is the fourth failing colour; section 2.2 has no token for it, and Plan 05's journal draws it.
+
+Run: `pnpm test --project browser tests/ui/design-system.browser.test.tsx`
+Expected: FAIL, cannot find `../../src/ui/classes.ts`.
+
+Then rewrite the retry states in `tests/routes/region.browser.test.tsx`. Plan 03's test "a load that fails without a typed error says so instead of loading forever" asserts the failure text while a retry is in flight (its `fetch` stub never answers); that is the behaviour this task changes. Delete it and add the five tests below. The file already imports `Cause`, `Schema`, `AsyncResult`, `AtomRegistry`, `vi`, `regionAtom`, `RegionId`, `serve`, `requestedUrls`, `quiet` and `openApp`; add `Effect` and `Layer` from `effect`, and `AtlasData`, `atlasRuntime`, `entryAtom`, `ManifestRequestError` and the type `ManifestError` from `../../src/data/atlas-data.ts`.
+
+```tsx
+const FIXTURE_LAND = Schema.decodeSync(RegionId)("fixture-land")
+const MANIFEST = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json"
+// A defect carries no typed error.
+const DEFECT = Cause.die("boom")
+// A data service whose every read dies, so a retry also fails without a typed error.
+const DYING = Layer.succeed(
+  AtlasData,
+  AtlasData.of({
+    entry: Effect.die("boom"),
+    region: () => Effect.die("boom"),
+    features: () => Effect.die("boom"),
+    strings: () => Effect.die("boom"),
+  }),
+)
+// A registry whose region atom already holds a failure, as after an earlier failed load.
+// `useDataAtom` asks again when the page mounts with it.
+const failedBefore = (cause: Cause.Cause<ManifestError>, layer?: Layer.Layer<AtlasData>) =>
+  AtomRegistry.make({
+    initialValues: [
+      [regionAtom(FIXTURE_LAND), AsyncResult.failure(cause), { skipInitialRun: true }],
+      ...(layer === undefined ? [] : [[atlasRuntime.layer, layer] as const]),
+    ],
+  })
+const failedHeading = () => page.getByRole("heading", { level: 2, name: en.region.loadFailed })
+
+test("while the retry of a failed load is in flight the page shows the loading state, not the old failure", async () => {
+  // No request answers, so the retry stays in flight.
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}))
+  await openApp("/fixture-land", failedBefore(Cause.fail(new ManifestRequestError({ url: MANIFEST, status: 500 }))))
+  await expect.element(page.getByText(en.region.loading)).toBeVisible()
+  await quiet()
+  expect(failedHeading().query()).toBeNull()
+})
+
+test("a retry that fails shows the failed load", async () => {
+  const spy = serve(FILES, { [MANIFEST]: 500 })
+  await openApp("/fixture-land", failedBefore(DEFECT))
+  await expect.element(failedHeading()).toBeVisible()
+  // the retry's request and the data service's own retry of it
+  expect(requestedUrls(spy).filter((url) => url === MANIFEST)).toHaveLength(2)
+})
+
+test("a retry that fails without a typed error shows the failed load, not the loading state forever", async () => {
+  await openApp("/fixture-land", failedBefore(DEFECT, DYING))
+  await expect.element(failedHeading()).toBeVisible()
+  expect(page.getByText(en.region.loading).query()).toBeNull()
+})
+
+test("a retry that succeeds shows the region", async () => {
+  await openApp("/fixture-land", failedBefore(DEFECT))
+  await expect.element(page.getByRole("heading", { level: 2, name: "Fixture Land" })).toBeVisible()
+  expect(failedHeading().query()).toBeNull()
+})
+
+test("while the home page asks again for a failed entry manifest it does not show the old failure", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}))
+  const registry = AtomRegistry.make({
+    initialValues: [[entryAtom, AsyncResult.failure(DEFECT), { skipInitialRun: true }]],
+  })
+  await openApp("/", registry)
+  await expect.element(page.getByText(en.home.intro)).toBeVisible()
+  await quiet()
+  expect(page.getByText(en.home.noData).query()).toBeNull()
+})
+```
+
+`atlasRuntime.layer` is the atom that holds the runtime's layer (`AtomRuntime.layer: Atom<Layer.Layer<R, ER>>`, `node_modules/effect/src/reactivity/Atom.ts` line 752; the runtime reads it with `get(layerAtom)`, line 921), so a registry's `initialValues` can give one test its own service. Both were read in the installed Effect 4.2.1 source, not run. If the merged registry ignores the seeded layer, the third test fails by showing the page; report that instead of dropping the test. The first frame, before `useDataAtom`'s Effect starts the retry, still holds the old failure; no test asserts that frame.
+
+Run: `pnpm test --project browser tests/routes/region.browser.test.tsx`
+Expected: FAIL: the first and the last new tests find the old failure text (`region.loadFailed`, `home.noData`) while the retry is in flight; the other three pass.
+
+- [ ] **Step 8: Write `src/ui/classes.ts`, the shell components and the restyled pages**
+
+Write `src/ui/classes.ts`, `TopBar.tsx`, `RegionName.tsx` and `MessagePanel.tsx`, then change `Root.tsx`, `Home.tsx`, `Region.tsx`, `LayerSwitch.tsx` and `atlas-map.css` as the Interfaces say.
+
+Run: `pnpm test --project browser tests/ui/design-system.browser.test.tsx tests/routes/region.browser.test.tsx`
+Expected: 7 tests pass in the first file; in the second, the five retry tests pass, and the tests that still use the radio helper fail until Step 9.
+
+- [ ] **Step 9: Update the tests of Plans 01 and 03 that assert the old look**
+
+| File, test | Change |
+|---|---|
+| `tests/map/layer-switch.browser.test.tsx`, "two switches on one page are two radio groups" | Renamed "two switches on one page are two groups, each with its own value". Each switch is found as `page.getByRole("group", { name: en.map.layerSwitch }).nth(i)`; the first group's `status` has the text `en.map.layer.regional`, the second's `en.map.layer.outdoor` |
+| Same file, new test "the arrows step to the other available layer and are disabled when there is none" | With both layers available, a click on `map.layerNext` and one on `map.layerPrevious` each call `onChange` with `"outdoor"` when the value is `"regional"`. With the manifest's outdoor layer `Unavailable`, both arrows are disabled and the group's accessible description is `fill(en.map.layer.unavailable, { name: en.map.layer.outdoor })` |
+| Same file, new test "the value is 21 px #ebe3d9 in upper case (section 6.6)" | The `status`'s computed `fontSize`, `color` and `textTransform` are `"21px"`, `"rgb(235, 227, 217)"` and `"uppercase"`; the file imports `src/index.css` |
+| `tests/routes/region.browser.test.tsx`, the helper `radio` | Replaced by `layerValue = () => page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status")` and `nextLayer = () => page.getByRole("button", { name: en.map.layerNext })` |
+| Same file, every `expect.element(radio(<label>)).toBeChecked()` | `expect.element(layerValue()).toHaveTextContent(<label>)` |
+| Same file, every `radio(<label>).click()` | `nextLayer().click()`; in these tests the next layer is the one the old line clicked |
+| Same file, `toBeDisabled()` and `toHaveAccessibleDescription(en.map.layer.unavailable)` on the unavailable regional layer | `expect.element(nextLayer()).toBeDisabled()` and `expect.element(page.getByRole("group", { name: en.map.layerSwitch })).toHaveAccessibleDescription(fill(en.map.layer.unavailable, { name: en.map.layer.regional }))`, with a local `fill` as in the other tests of this plan |
+| `e2e/smoke.spec.ts`, the two `getByRole("radio", { name: "Outdoor minimap" })` lines | `expect(page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status")).toHaveText(en.map.layer.outdoor)`, importing `en` from `./catalog.ts` once Task 13 has created it; until then the literal `"Outdoor minimap"` stays as the expected text |
+
+No other assertion changes. `tests/app/shell.browser.test.tsx` passes unchanged: the `h1` is visually hidden but in the page, the footer still holds `about.notice`, and the About link is in it.
+
+Run: `pnpm test --project browser tests/map tests/routes tests/app`
+Expected: all pass: 3 tests in `layer-switch.browser.test.tsx`, 21 in `region.browser.test.tsx` (Plan 03 left 17; Step 7 replaced one by five), and the counts of Plan 03 elsewhere.
+
+- [ ] **Step 10: Write the components page and its test `tests/ui/design-page.browser.test.tsx`**
+
+Add the route `/design` to `src/router.tsx` with `lazyRouteComponent(() => import("./routes/Design.tsx"), "Design")`, listed before `regionRoute`, and write `Design.tsx` as the Interfaces say.
+
+The test opens the app at `/design` with `openApp` from `tests/open-app.ts`, `saveUrl` in `beforeEach` and `restoreUrl` in `afterEach`:
+
+- the heading `design.title` is shown;
+- each `data-fidelity` name of the Interfaces' list is on the page exactly once (`document.querySelectorAll('[data-fidelity="…"]').length === 1`);
+- the box `button/text/disabled` holds a disabled button, and `layer/switch/one-available` a switch whose two arrows are disabled;
+- the `h1` `app.title` is in the page and the Map tab has `aria-current="page"` only on `/` and on a region page, not on `/design` and `/about`.
+
+Run: `pnpm test --project browser tests/ui/design-page.browser.test.tsx`
+Expected: 4 tests pass.
+
+- [ ] **Step 11: Check that the entry chunk still holds no OpenLayers**
+
+The region page and the components page are lazy. Nothing the entry chunk imports may import `ol` as a value. The files this task adds to the entry (`src/ui/*`, `src/fonts.ts`) and the shell routes import nothing from `ol` and no module of `src/map/`.
+
+Run: `git grep -l -e 'from "ol' -e 'map/' -- src/ui src/fonts.ts src/routes/Root.tsx src/routes/Home.tsx src/routes/About.tsx src/main.tsx src/App.tsx`
+Expected: no output, exit code 1.
+
+Run: `pnpm run build`
+Expected: exits 0. The output lists a CSS file, the entry chunk `index-*.js`, and separate chunks for `Region` and `Design`.
+
+- [ ] **Step 12: Run the checks**
+
+Run: `pnpm check && pnpm run build`
+Expected: both exit 0.
+
+Then: `pnpm run data:fixtures && pnpm run build && pnpm run test:e2e`
+Expected: all end-to-end tests pass.
+
+- [ ] **Step 13: Record the result in `docs/stack.md`**
+
+In the section "Tailwind CSS and shadcn", replace the "Not verified" line with: the `init` command above and that it needs `-p <preset>` to run without prompts; the package table of Step 3; that the UI SDK base is `@ui-sdk/react`, a beta; that the generated `Button` and `Dialog` work compiled by React Compiler in Browser Mode, with a real click, Escape and focus return; that `i18next-cli lint` needs the ignore entry; and that the stylesheet of `docs/ui.md` section 2.3 is the one in use. In the React Compiler section, remove "shadcn components" from its "Not verified" line.
+
+- [ ] **Step 14: Commit**
 
 ```bash
-git add docs/ui.md docs/stack.md components.json package.json pnpm-lock.yaml tsconfig.json vite.config.ts vitest.config.ts i18next.config.ts src/index.css src/main.tsx src/lib src/components tests/ui/shadcn.browser.test.tsx
-git commit -m "feat: add Tailwind CSS and shadcn with a provisional UI specification"
+git add docs/stack.md components.json package.json pnpm-lock.yaml tsconfig.json vite.config.ts vitest.config.ts i18next.config.ts src tests/ui tests/map/layer-switch.browser.test.tsx tests/routes/region.browser.test.tsx e2e/smoke.spec.ts
+git commit -m "feat: build the Witcher design system and restyle the shell, the home page and the region page"
 ```
+
+Add `pnpm-workspace.yaml` to the commit if Step 1 or Step 3 changed it.
 
 ---
 
@@ -686,7 +974,7 @@ git commit -m "feat: scan world layers for placed entities"
 Rules: [data sources](../../data-sources.md), section Interiors, parts "The join" and "From world position to picture pixel". This task is pure: its tests build entities by hand and need no game files.
 
 **Files:**
-- Modify: `src/data/schema.ts`
+- Modify: `src/data/schema.ts`, `.oxlintrc.json` (add `src/interiors/model.ts` to the override that forbids `ol` imports)
 - Create: `src/interiors/model.ts`, `tools/extract/interiors.ts`
 - Test: `tests/interiors/model.test.ts`, `tests/extraction/interior-index.test.ts`
 
@@ -1160,7 +1448,7 @@ Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 ```bash
-git add src/data/schema.ts src/interiors/model.ts tools/extract/interiors.ts tests/interiors/model.test.ts tests/extraction/interior-index.test.ts
+git add .oxlintrc.json src/data/schema.ts src/interiors/model.ts tools/extract/interiors.ts tests/interiors/model.test.ts tests/extraction/interior-index.test.ts
 git commit -m "feat: define the interior index and build it from placed entities"
 ```
 
@@ -1543,7 +1831,7 @@ Source: [data sources](../../data-sources.md), section Pin resources, parts "Pin
 
 **Files:**
 - Create: `src/map/categories.ts`, `tools/extract/legend.ts`
-- Modify: `src/data/schema.ts`, `src/data/names.ts`, `src/data/atlas-data.ts`, `tools/extract/run.ts`, `tools/fixtures/pins.ts`
+- Modify: `src/data/schema.ts`, `src/data/names.ts`, `src/data/atlas-data.ts`, `tools/extract/run.ts`, `tools/fixtures/pins.ts`, `.oxlintrc.json` (add `src/map/categories.ts` to the override that forbids `ol` imports)
 - Modify, tests of earlier plans: `tests/data/schema.test.ts`, `tests/data/names.test.ts`, `tests/data/atlas-data.browser.test.tsx`, `tests/routes/region.browser.test.tsx`, `tests/extraction/run.test.ts`, `tests/extraction/fixture-game.test.ts`, `tests/extraction/real-game.test.ts`
 - Test: `tests/map/categories.test.ts`, `tests/extraction/legend.test.ts`
 
@@ -1607,7 +1895,7 @@ Source: [data sources](../../data-sources.md), section Pin resources, parts "Pin
 - Produces, added to `src/data/atlas-data.ts`:
   - The service gains `readonly legend: Effect.Effect<LegendFile, ManifestError>` and `interiors(id: RegionId): Effect.Effect<InteriorIndex, ManifestError>`.
   - `legend` requests `<base>` followed by the entry's `legend`. `interiors(id)` loads the region and requests `files.interiors` against its `baseUrl`. When the manifest has no `files.interiors` it succeeds with `{ region: id, interiors: [] }` and makes no request.
-  - `export const legendAtom` and `export const interiorsAtom: (id: RegionId) => …`, built like `entryAtom` and `featuresAtom`, with the same idle time.
+  - `export const legendAtom = dataAtom((data) => data.legend)` and `export const interiorsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.interiors(id)))`, in the form of `entryAtom` and `featuresAtom`: Plan 03's `dataAtom` sets the idle time. Pages read them through `useDataAtom`, as the test harness below does.
 
 - [ ] **Step 1: Write the failing test `tests/map/categories.test.ts`**
 
@@ -1798,7 +2086,7 @@ test("pin types and categories have the game's name when the legend and the stri
 
 - [ ] **Step 7: Add the failing tests for the data service to `tests/data/atlas-data.browser.test.tsx`**
 
-Add `interiorsAtom` and `legendAtom` to the import from `atlas-data.ts`, and below the existing constants:
+Add `interiorsAtom`, `legendAtom` and `useDataAtom` to the import from `atlas-data.ts` (the harness reads the atoms as a page does), and below the existing constants:
 
 ```tsx
 const FIRST = "first"
@@ -1829,12 +2117,12 @@ const WITH_INTERIORS = {
 }
 
 function Legend({ label }: { label: string }) {
-  const result = useAtomValue(legendAtom)
+  const result = useDataAtom(legendAtom)
   const text = AsyncResult.isSuccess(result) ? `${label}: ${result.value.pinTypes.length} types` : `${label}: waiting`
   return <p>{text}</p>
 }
 function Interiors({ id }: { id: RegionId }) {
-  const result = useAtomValue(interiorsAtom(id))
+  const result = useDataAtom(interiorsAtom(id))
   const text = AsyncResult.isSuccess(result) ? `interiors: ${result.value.interiors.length} in ${result.value.region}` : "interiors: waiting"
   return <p>{text}</p>
 }
@@ -1931,7 +2219,7 @@ Expected: all its tests pass.
 - [ ] **Step 12: Commit**
 
 ```bash
-git add src/map/categories.ts src/data tools/extract/legend.ts tools/extract/run.ts tools/fixtures/pins.ts tests
+git add .oxlintrc.json src/map/categories.ts src/data tools/extract/legend.ts tools/extract/run.ts tools/fixtures/pins.ts tests
 git commit -m "feat: add pin categories and a legend of the game's names"
 ```
 
@@ -2109,33 +2397,1301 @@ git commit -m "feat: keep filters, locale, last view and spoilers in localStorag
 
 ---
 
-### Task 7: Draw the pins: filter, then cluster, then draw
+### Task 7: Pin symbols from the world map movie
 
-Prototype: the browser test below ran on 2026-12-08 against a throwaway implementation of this interface with `ol` 10.11.0, with these exact positions, colours and expected groups. The OpenLayers forms it relies on: a `Cluster` source whose `geometryFunction` returns `null` leaves that feature out of every cluster; `cluster.refresh()` clusters again after the filter changed; a cluster sits at the mean position of its members; and two features fall into one cluster when both their X and their Y distance are within `distance` pixels.
+Layout and counts: [data sources](../../data-sources.md), section Flash movies and map pin symbols. What the app does with the symbols: [`docs/ui.md`](../../ui.md), section 7. This task writes the file; Task 9 draws it.
+
+The task needs the distinct pin types that Task 5 hands to `buildLegend`, and the Entrance pins that Task 4 adds to the fixture. The repository holds no game artwork: the fixture movie below is the atlas's own drawing (squares, a dome and a rectangle as the one glyph), and the test against the real movie is skipped without `ATLAS_GAME_ROOT`.
+
+The prototype ran on 2026-12-08. It was a scratch reader and model in plain JavaScript, written from that section, and it read the installed game.
+
+- **Size.** The 130 vector symbols came to 286,135 bytes of JSON, or 76,065 bytes with gzip at level 9. Two runs were byte-identical.
+- **Accuracy.** Each symbol was drawn with `Path2D` (even-odd) in Chromium through Playwright 1.65.2, at 8 and at 16 times its size, and compared with an SVG of the same frame written by an earlier reader. The largest channel difference was 148 of 255 at 8×. At 16×, 0.108 % of inked pixels differed by more than 64; these are anti-aliasing seams one pixel wide.
+- **Fixture.** The fixture movie of this task was written by a JavaScript copy of the writer specified below and read back by the same prototype. Every path string, viewBox and byte offset in Step 1 comes from that run.
+- **The six frames that are not vector (fidelity phase 3).** A second scratch stage read the six frames of the installed game and wrote them in the layer kinds `Image` and `Filter` below. A Chromium canvas drew them, and they were compared with JPEXS 26.6.0 renders of the same frames at the map scale ×1.984 and the legend scale ×1.8, at device pixel ratios 1, 2 and 3. The five bitmap frames came within the harness's thresholds at every scale and ratio, and their model matched the game's frames on 0.00 % of pixels. QuestReturn's glyph matched (3.11 % and 3.23 % of pixels without the filter, anti-aliasing), but its drop shadow differed from JPEXS's by 10–31 % of pixels. This is not settled: JPEXS draws that filter differently on a text field than on a shape, and neither JPEXS's blur nor the canvas's is known to be Scaleform's. The fixture's QuestReturn test pins the filter's values, not its look.
+- **The fixture's bitmap and text frames.** The new byte offsets come from the same JavaScript writer, extended by the rules below (sub-image, external image, edit text, colour transform, filters). The expected layers of the two frames were worked out by the rules of this task, not read back by a prototype reader; the scratch stage that drew the game's frames used the same rules.
+
+Not prototyped: the TypeScript code, the CR2W wrapper of the fixture, the fixture's texture chunk, font movie and `fonts.xml`.
 
 **Files:**
-- Create: `src/map/symbols.ts`, `src/map/filters.ts`, `src/map/features.ts`
-- Test: `tests/map/filters.test.ts`, `tests/map/features.browser.test.ts`
+- Create: `tools/extract/swf.ts`, `tools/extract/swf-shapes.ts`, `tools/extract/pin-symbols.ts`, `tools/extract/png.ts`, `tools/fixtures/write-swf.ts`, `tools/fixtures/pin-symbols.ts`
+- Modify: `src/data/schema.ts`, `tools/extract/dxt.ts`, `tools/extract/run.ts`, `tools/fixtures/build.ts`
+- Modify, tests of earlier tasks: `tests/extraction/run.test.ts`, `tests/extraction/real-game.test.ts`, and each test the table of Step 6 names
+- Test: `tests/extraction/swf.test.ts`, `tests/extraction/pin-symbols.test.ts`
 
 **Interfaces:**
-- Consumes: `Feature`, `FeatureId`, `Expansion` from `src/data/schema.ts`; `CategoryId`, `categoryOf` from Task 5; the type `Filters` from Task 6.
+- Consumes: `ByteReader` from `tools/extract/bytes.ts`; `CorruptInput`, `UnsupportedVersion` and `MissingResource` from `tools/extract/errors.ts`; `Game` from `tools/extract/game.ts`; `parseResource` and `Cr2wChunk` from `tools/extract/cr2w.ts`, whose `tail` is the bytes after a chunk's property list, a view of the caller's bytes; `chunkFields` from `tools/extract/stored-fields.ts`; `ExtractContext` and `runExtract` from `tools/extract/run.ts`; `contentHash` and `writeHashed` from `tools/hash.ts`; `stableJson` from `tools/extract/json.ts`; `FixturePart` and `FIXTURE_PARTS` from `tools/fixtures/build.ts`; `writeResource` and `prop` from `tools/fixtures/write-resource.ts`, which already writes an enum type as its name; `SourceRef` from `src/data/schema.ts`; `decodeDxt5` from `tools/extract/dxt.ts`; `caught`, `corruptInput`, `fixtureGame`, `emptyDir`, `loadAtlas`, `readJson`, `sourceRow` and `withStageContext` from `tests/extraction/helpers.ts`. From Task 5: the distinct `pinType` values that `run.ts` hands to `buildLegend`.
+- No change to `tools/extract/cr2w.ts`: `Cr2wChunk.tail` already holds each chunk's tail as a view of the resource's bytes.
+
+- Produces, added to `src/data/schema.ts`:
+
+  ```ts
+  const PATH_NUMBER = String.raw`-?\d+(?:\.\d)?`
+  const POINT = `${PATH_NUMBER} ${PATH_NUMBER}`
+  export const PinPath = Schema.String.check(
+    Schema.isPattern(new RegExp(`^(?:M${POINT}(?:L${POINT}|Q${POINT} ${POINT}|M${POINT}|Z)*)+$`)),
+  ).pipe(Schema.brand("PinPath"))
+  export type PinPath = typeof PinPath.Type
+
+  export const PinSymbolId = Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_]*$/)).pipe(Schema.brand("PinSymbolId"))
+  export type PinSymbolId = typeof PinSymbolId.Type
+
+  export const PinPaintRole = Schema.Literals(["glyph", "dark", "disabled", "quest", "questAvailable", "travel", "heartsOfStone", "bloodAndWine"])
+  export type PinPaintRole = typeof PinPaintRole.Type
+
+  export const PinPaint = Schema.Struct({
+    colour: Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/)),
+    role: Schema.optionalKey(PinPaintRole),
+  })
+  export type PinPaint = typeof PinPaint.Type
+
+  const fill = { d: PinPath, paint: PinPaint }
+  const stroke = {
+    d: PinPath,
+    paint: PinPaint,
+    width: Schema.Int.check(Schema.isGreaterThan(0)),
+    cap: Schema.Literals(["round", "butt", "square"]),
+    join: Schema.Literals(["round", "bevel", "miter"]),
+    miterLimit: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThan(0))),
+  }
+  export const PinPaintLayer = Schema.TaggedUnion({ Fill: fill, Stroke: stroke })
+  export type PinPaintLayer = typeof PinPaintLayer.Type
+
+  const image = {
+    href: Schema.String.check(Schema.isPattern(/^data\/pin-bitmap\.[0-9a-f]{16}\.png$/)),
+    width: Schema.Int.check(Schema.isGreaterThan(0)),
+    height: Schema.Int.check(Schema.isGreaterThan(0)),
+    matrix: Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite, Schema.Finite, Schema.Finite, Schema.Finite]),
+    clip: PinPath,
+    smooth: Schema.Boolean,
+  }
+  export const PinFilter = Schema.Struct({
+    type: Schema.Literals(["dropShadow", "glow"]),
+    colour: Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/)),
+    alpha: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+    blurX: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+    blurY: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+    passes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 31 })),
+    strength: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+    angle: Schema.Finite,
+    distance: Schema.Finite,
+    knockout: Schema.Boolean,
+  })
+  export type PinFilter = typeof PinFilter.Type
+  export const PinFilteredLayer = Schema.TaggedUnion({ Fill: fill, Stroke: stroke, Image: image })
+  export type PinFilteredLayer = typeof PinFilteredLayer.Type
+  export const PinLayer = Schema.TaggedUnion({
+    Fill: fill,
+    Stroke: stroke,
+    Image: image,
+    Clip: { clips: Schema.NonEmptyArray(PinPath), layers: Schema.NonEmptyArray(PinPaintLayer) },
+    Filter: { filters: Schema.NonEmptyArray(PinFilter), layers: Schema.NonEmptyArray(PinFilteredLayer) },
+  })
+  export type PinLayer = typeof PinLayer.Type
+
+  export const PinSymbol = Schema.Struct({
+    id: PinSymbolId,
+    frame: Schema.Natural,
+    viewBox: Schema.Tuple([Schema.Int, Schema.Int, Schema.Int.check(Schema.isGreaterThan(0)), Schema.Int.check(Schema.isGreaterThan(0))]),
+    layers: Schema.NonEmptyArray(PinLayer),
+  })
+  export type PinSymbol = typeof PinSymbol.Type
+
+  export const PinSymbolsFile = Schema.Struct({
+    source: SourceRef,
+    spriteClass: Schema.String,
+    symbols: Schema.Array(PinSymbol),
+  })
+  export type PinSymbolsFile = typeof PinSymbolsFile.Type
+  ```
+
+  - **Units.** Every coordinate is in twips, the movie's unit: 20 twips are 1 pixel of the game's 1920 × 1080 stage. `viewBox` is `[minX, minY, width, height]`, the bounds rounded outward to whole twips. The point (0, 0) is the pin's anchor.
+  - **Path data.** `d` holds only `M`, `L`, `Q` and `Z` with absolute coordinates. A number has at most one decimal, no trailing zero, and is never `-0`.
+  - **Layers.** A layer is drawn in order, each `Fill` with the even-odd rule. A `Clip` intersects all of its `clips` paths (each one even-odd) and draws its `layers` inside them. Clips do not nest: a clip inside a clip becomes one `Clip` whose `clips` list both paths. The schema is not recursive for that reason; on the real game a group has at most two paths.
+  - **Images.** An `Image` draws the PNG at `href` (relative to `atlas.json`, like `pinSymbols`), `width` by `height` pixels, through `matrix` `[a, b, c, d, tx, ty]` from bitmap pixels to twips, inside its `clip` path (even-odd), sampled smoothly when `smooth` is set. The colour transform of the placement is already applied to the PNG's pixels, which are unpremultiplied RGBA. Outside the bitmap and inside the clip, the bitmap's edge pixels repeat: a clipped bitmap fill in Flash extends its edges.
+  - **Filters.** A `Filter` draws its `layers` into a layer of its own and applies its `filters` in order, as Flash does: the filters are in stage pixels (1 stage pixel = 20 twips) and are not scaled by the symbol's matrix, only by the stage's scale on screen. `alpha` is the filter colour's alpha divided by 255. A Filter holds no Clip and no Filter, so the schema stays flat; on the real game the one Filter holds one Fill.
+  - **Stroke widths** are whole twips, at least 1.
+  - **Paint.** `colour` is always the literal colour, so the file can be drawn with no theme. `role` is present when the colour belongs to a group of `PAINT_ROLES`. The app does not draw from the role: by `docs/ui.md` section 7.3 it replaces a colour equal to a token's game value with the token's value and draws every other colour as it is (Task 9). The role stays in the file for the coverage of colours and for the real-game test.
+  - **Source.** `source` is the movie's resource: `recordIndex` is the index of the `CSwfResource` chunk (0), `contentHash` the `contentHash` of the resource's bytes. `frame` is the frame index in the sprite, so a symbol can be traced to the movie.
+  - **The manifest field.** `AtlasEntry` gains `pinSymbols: Schema.optionalKey(Schema.String)`, the path of the file relative to `atlas.json`. The field is absent when the game has no usable movie; Task 9 then draws each pin as the atlas's badge of `docs/ui.md` section 12, and the coverage report says why. The PNG files of `Image` layers are not listed in `atlas.json`; the symbols file names them.
+
+- Produces, from `tools/extract/swf.ts`:
+
+  ```ts
+  export const SWF_SIGNATURE = "CFX"
+  export const SWF_VERSIONS: ReadonlyArray<number> = [12]
+  export interface SwfRect { readonly xMin: number; readonly yMin: number; readonly xMax: number; readonly yMax: number }
+  export interface SwfMatrix { readonly a: number; readonly b: number; readonly c: number; readonly d: number; readonly tx: number; readonly ty: number }
+  export interface SwfColourTransform {
+    readonly multiply: readonly [number, number, number, number]   // already divided by 256
+    readonly add: readonly [number, number, number, number]
+  }
+  export type SwfFilter =
+    | {
+        readonly type: "dropShadow" | "glow"
+        readonly rgba: readonly [number, number, number, number]
+        readonly blurX: number
+        readonly blurY: number
+        readonly angle: number            // 0 for a glow
+        readonly distance: number         // 0 for a glow
+        readonly strength: number
+        readonly inner: boolean
+        readonly knockout: boolean
+        readonly passes: number
+      }
+    | { readonly type: "other"; readonly filterId: number }
+  export interface SwfPlacement {
+    readonly depth: number
+    readonly characterId: number
+    readonly matrix: SwfMatrix
+    readonly colourTransform?: SwfColourTransform
+    readonly clipDepth?: number
+    readonly name?: string
+    readonly filters?: ReadonlyArray<SwfFilter>
+  }
+  export interface SwfFrame {
+    readonly index: number
+    readonly label?: string
+    readonly display: ReadonlyArray<SwfPlacement>                 // sorted by depth
+  }
+  export type SwfCharacter =
+    | { readonly kind: "shape"; readonly id: number; readonly version: 1 | 2 | 3 | 4; readonly bounds: SwfRect; readonly shape: SwfShape }
+    | { readonly kind: "sprite"; readonly id: number; readonly frames: ReadonlyArray<SwfFrame> }
+    | { readonly kind: "subImage"; readonly id: number; readonly imageId: number; readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number }
+    | {
+        readonly kind: "text"
+        readonly id: number
+        readonly bounds: SwfRect
+        readonly fontId?: number
+        readonly fontClass?: string
+        readonly height: number                                     // twips
+        readonly rgba?: readonly [number, number, number, number]
+        readonly align: number                                      // 0 left, 1 right, 2 centre, 3 justify; 0 without a layout
+        readonly leftMargin: number
+        readonly indent: number
+        readonly html: boolean
+        readonly text: string
+      }
+    | {
+        readonly kind: "font"
+        readonly id: number
+        readonly name: string
+        readonly bold: boolean
+        readonly italic: boolean
+        readonly ascent: number                                     // glyph units, 20480 per em
+        readonly glyphs: ReadonlyArray<{ readonly code: number; readonly advance: number; readonly shape: SwfShape }>
+      }
+    | { readonly kind: "other"; readonly id: number; readonly code: number }
+  export interface SwfExternalImage { readonly id: number; readonly fileName: string; readonly width: number; readonly height: number }
+  export interface SwfMovie {
+    readonly file: string
+    readonly version: number
+    readonly frame: SwfRect
+    readonly frameRate: number
+    readonly frameCount: number
+    readonly characters: ReadonlyMap<number, SwfCharacter>
+    readonly classes: ReadonlyMap<string, number>                  // SymbolClass name → character id
+    readonly externalImages: ReadonlyMap<number, SwfExternalImage> // DefineExternalImage2 by its u32 id
+  }
+  export interface SwfTexture { readonly linkageName: string; readonly width: number; readonly height: number; readonly rgba: Uint8Array }
+  export function readSwfTail(tail: Uint8Array, file: string): { readonly version: number; readonly body: Uint8Array }
+  export function parseMovie(body: Uint8Array, version: number, file: string): SwfMovie
+  export function readSwfResource(bytes: Uint8Array, file: string): SwfMovie
+  export function readSwfTextures(bytes: Uint8Array, file: string): ReadonlyMap<string, SwfTexture>
+  ```
+
+  - `readSwfTail` reads the tail layout of the data sources section with a `ByteReader` over `tail`, so its offsets count from the start of the tail.
+    - A signature other than `CFX` throws `UnsupportedVersion { file, found: "signature <sig>", supported: "signature CFX" }`. A version byte not in `SWF_VERSIONS` throws `UnsupportedVersion { file, found: "SWF <n>", supported: "SWF 12" }`. Only version 12 tags were checked against the game; a new version is a finding, not something to guess at.
+    - A size field that runs past the tail throws `CorruptInput` at offset 0.
+    - The stream is `tail.subarray(12, 4 + size)`, inflated with `inflateSync` from `node:zlib`. A failed inflate throws `CorruptInput` at offset 12 whose reason starts with `zlib stream: `.
+    - Inflated data shorter than `declared length − 8` throws `CorruptInput` at offset 8 with the reason `declares <declared> bytes; the stream holds <inflated + 8>`.
+    - `body` is the first `declared length − 8` bytes of the inflated data. The padding after it is not checked, because it is not zero in the game's files.
+  - `parseMovie` reads the header and the tags, with every offset counted from the start of `body`.
+    - It decodes the tags and structures of the data sources section: the shape tags 2, 22, 32 and 83 through `readShape`, DefineSprite 39 with its own tag list, PlaceObject2 26, PlaceObject3 70, RemoveObject2 28, ShowFrame 1, FrameLabel 43, SymbolClass 76 and End 0.
+    - It also decodes, from the SWF File Format Specification v19 and the Scaleform tags as the game stores them:
+      - DefineEditText 37 into a `text` character: the id, the bounds RECT, two flag bytes, then the font id (HasFont), the font class string (HasFontClass, Scaleform), the height u16 when either is set, the RGBA (HasTextColor), the max length u16 (HasMaxLength), the layout (HasLayout: align u8, left and right margins u16, indent u16, leading s16), the variable name string, and the initial text string (HasText). `html` is the HTML flag.
+      - DefineFont3 75 into a `font` character: the flags byte, the language byte, the name (u8 length, then bytes, trailing NULs dropped), the glyph count, the offset table (u32 when WideOffsets is set, else u16) and the code table offset, the glyph shapes (`readGlyphShape` over each glyph's span), the code table (u16 when WideCodes is set, else u8), and when HasLayout is set the ascent, descent, leading, the advance table and the bounds table; the kerning table is skipped by the tag length. Glyph coordinates are in units of 1/20480 em.
+      - GFx DefineSubImage 1008 into a `subImage` character: id, image id, then x1, y1, x2, y2, all u16; the rectangle is in pixels of the image.
+      - GFx DefineExternalImage2 1009 into `externalImages`: the u32 id, the u16 bitmap format, the u16 target width and height, the export name and the file name (each a u8 length and that many bytes). It is not a character: the game's ids carry 9 in their high half (`0x9 << 16 | n` for the atlas that sub-images cut up), and the low half would collide with character 0.
+      - The PlaceObject3 filter list (HasFilterList) into the placement's `filters`. DropShadow (id 0) is RGBA, blurX, blurY, angle and distance as 16.16 fixed, strength as 8.8 fixed, then one byte: inner, knockout, composite source, and five bits of passes. Glow (id 2) is RGBA, blurX, blurY, strength and the same byte. Every other filter id is read to its length (Blur 9 bytes, Bevel 27, ColorMatrix 80, Convolution and the two gradient filters by their counts) and kept as `other`.
+    - For each tag of `OTHER_CHARACTER_TAGS` = `[6, 7, 10, 11, 14, 20, 21, 33, 34, 35, 36, 46, 48, 60, 84, 87, 90]` it records the first u16 as an `other` character with the tag's code.
+    - Every other tag is skipped by its length.
+    - A decoded tag that does not end exactly at its length throws `CorruptInput` at the tag's start with the reason `tag <code>: decoded <n> of <length> bytes`. A tag whose length runs past the end of the enclosing list throws at the tag's start with the reason `tag <code> runs past <end>`. A list without an End tag throws at the list's end with the reason `no End tag`. A read past the end of a tag throws at the offset of the byte that was missing.
+    - A tag header uses the short or the long form; both are accepted everywhere.
+    - The movie's own display list is not built. A sprite's frames are built by the display list rules of the data sources section:
+      - A PlaceObject without move on an occupied depth throws `CorruptInput` at the tag's start, and so does a move on an empty depth.
+      - Clip actions, and the PlaceObject3 fields after the filter list (blend mode, bitmap cache), are skipped by the tag length.
+      - A frame's `label` is the last FrameLabel before its ShowFrame.
+  - `readSwfResource` takes the chunk of class `CSwfResource` from `parseResource(bytes, file)` and reads its `tail`. It calls `readSwfTail(tail, file)`, then `parseMovie(body, version, \`${file}:movie\`)`. A resource without such a chunk throws `MissingResource { depotPath: file }`.
+  - `readSwfTextures` reads every chunk of class `CSwfTexture` of the same resource through `chunkFields(resource, chunk)`: `linkageName` with `fields.string`, `width` and `height` with `fields.number`, and `compression` with `fields.string`, because the reader decodes an enum as its name (`TCM_DXTAlpha` for DXT5, `TCM_DXTNoAlpha` for DXT1). Each of the four is read with `fields.required`. The chunk's `tail` is a u32 that is not read, a u32 mip count, and per mip five u32 (width, height, pitch, size, one more) and `size` bytes. Only mip 0 is decoded: DXT5 through `decodeDxt5`, DXT1 through a `decodeDxt1` added next to it in `tools/extract/dxt.ts` (the DXT1 texture of the world map movie is not used by a pin; the decoder is there so a new build is not a crash). A tail that does not end exactly after the last mip throws `CorruptInput` at the tail's end. Another compression throws `UnsupportedVersion { file, found: "texture <compression>", supported: "TCM_DXTAlpha, TCM_DXTNoAlpha" }`. On the real game's world map movie there are five such chunks, each with one mip; the pins use `panel-worldmap{aba26261}_i1.dds`, 1024 × 1016, DXT5.
+
+- Produces, from `tools/extract/swf-shapes.ts`:
+
+  ```ts
+  export type SwfFillStyle =
+    | { readonly kind: "solid"; readonly rgba: readonly [number, number, number, number] }
+    | { readonly kind: "gradient"; readonly type: 0x10 | 0x12 | 0x13 }
+    | { readonly kind: "bitmap"; readonly bitmapId: number }
+  export interface SwfLineStyle {
+    readonly width: number
+    readonly rgba: readonly [number, number, number, number]
+    readonly cap: "round" | "butt" | "square"
+    readonly join: "round" | "bevel" | "miter"
+    readonly miterLimit?: number
+    readonly hasFill: boolean
+    readonly noScale: boolean          // no horizontal or no vertical scale
+  }
+  export interface SwfStyleSet { readonly fills: ReadonlyArray<SwfFillStyle>; readonly lines: ReadonlyArray<SwfLineStyle> }
+  export interface SwfEdge {
+    readonly set: number
+    readonly fill0: number
+    readonly fill1: number
+    readonly line: number
+    readonly x0: number
+    readonly y0: number
+    readonly x1: number
+    readonly y1: number
+    readonly control?: { readonly x: number; readonly y: number }
+  }
+  export interface SwfShape { readonly styleSets: ReadonlyArray<SwfStyleSet>; readonly edges: ReadonlyArray<SwfEdge> }
+  export class BitReader {
+    constructor(bytes: Uint8Array, file: string, start: number, end: number)
+    get offset(): number
+    ub(width: number): number
+    sb(width: number): number
+    fb(width: number): number
+    align(): void
+    u8(): number
+    u16(): number
+    rect(): SwfRect
+    matrix(): SwfMatrix
+    colourTransform(): SwfColourTransform
+    string(): string
+  }
+  export function readShape(reader: BitReader, version: 1 | 2 | 3 | 4): SwfShape
+  export function readGlyphShape(reader: BitReader): SwfShape
+  export function fillContours(shape: SwfShape, set: number, fill: number): ReadonlyArray<ReadonlyArray<SwfEdge>>
+  export function lineRuns(shape: SwfShape, set: number, line: number): ReadonlyArray<ReadonlyArray<SwfEdge>>
+  export function pathData(runs: ReadonlyArray<ReadonlyArray<SwfEdge>>, matrix: SwfMatrix, close: boolean): string
+  export function formatTwips(value: number): string
+  ```
+
+  - `BitReader` reads within `[start, end)` of `bytes`. A read that needs a byte at or past `end` throws `CorruptInput { file, offset: <that byte's offset> }`. `rect`, `matrix`, `colourTransform`, `u8`, `u16` and `string` start on a byte boundary; `string` is NUL-terminated UTF-8.
+  - `readShape` reads one SHAPEWITHSTYLE through the end record. A new styles record adds a style set, and the edges after it carry the new set's index. The selections in a record are read with the widths in force before its new arrays. A new styles flag in a version 1 shape throws `CorruptInput` at the record.
+  - `readGlyphShape` reads a SHAPE (a font glyph): the fill and line index widths, then the records through the end record, as one style set with one solid fill and no line style. A glyph's edges use fill 1 on one side.
+  - `fillContours` is the assembly of the data sources section:
+    1. Take the edges of `set` in stored order. An edge whose `fill1` is `fill` is taken as is. An edge whose `fill0` is `fill` is taken reversed (start and end swapped, control kept). An edge with both is taken twice.
+    2. Walk from the first unused edge. At each end point, continue with the first unused edge, in that list order, that starts there. Stop when the walk is back at its start point, or when no edge continues (the contour stays open).
+    3. Points are compared as exact integers.
+  - `lineRuns` groups the edges of `set` whose `line` is `line` into runs. A run continues while each edge starts where the previous one ended.
+  - `pathData` applies `matrix` to every point and writes `M` at each contour's start, and again where an edge does not start at the previous end. It writes `L` for a straight edge, `Q` for a curve, and `Z` after each contour when `close` is set. When the matrix mirrors (negative determinant) and `close` is set, each contour is reversed first.
+  - `formatTwips` rounds to one decimal, `Math.round(value * 10) / 10`, and prints the shortest form, with `0` for `-0`.
+
+- Produces, from `tools/extract/pin-symbols.ts`:
+
+  ```ts
+  export const PIN_MOVIE = "gameplay/gui_new/swf/worldmap/panel_worldmap.redswf"
+  export const PIN_SPRITE_CLASS = "panel_worldmap_fla.PinIcon_122"
+  export const PAINT_ROLES: ReadonlyMap<string, PinPaintRole>
+  export const FONTS_XML = "gameplay/gui_new/fonts.xml"
+  export const FONT_LANGUAGE = "EN"
+  export const SKIP_REASONS = ["bitmap fill", "gradient fill", "line with a fill", "translucent paint", "text field", "filter", "other character"] as const
+  export type SkipReason = (typeof SKIP_REASONS)[number]
+  export interface SkippedFrame { readonly label: string; readonly frame: number; readonly reason: SkipReason }
+  /** A PNG an Image layer names: `href` is `data/pin-bitmap.<contentHash(png)>.png`. */
+  export interface PinBitmap { readonly href: string; readonly png: Uint8Array }
+  export interface PinSources {
+    readonly textures: ReadonlyMap<string, SwfTexture>
+    /** The font movie of FONT_LANGUAGE and its class names, from fonts.xml; undefined when either is missing. */
+    readonly fonts?: { readonly movie: SwfMovie; readonly classes: ReadonlyMap<string, { readonly name: string; readonly bold: boolean; readonly italic: boolean }> }
+  }
+  export interface PinSymbolSet {
+    readonly symbols: ReadonlyArray<PinSymbol>
+    readonly skipped: ReadonlyArray<SkippedFrame>
+    readonly bitmaps: ReadonlyArray<PinBitmap>               // distinct, sorted by href
+  }
+  export function pinSymbols(movie: SwfMovie, className: string, sources: PinSources): PinSymbolSet
+  export function buildPinSymbols(context: ExtractContext, pinTypes: ReadonlyArray<string>): string | undefined
+  ```
+
+  `tools/extract/png.ts`:
+
+  ```ts
+  export function encodePng(rgba: Uint8Array, width: number, height: number): Uint8Array
+  ```
+
+  - 8-bit RGBA, no interlace, filter 0 on every row, one IDAT deflated with `deflateSync(raw, { level: 9 })`, CRCs from `crc32` of `node:zlib`, no ancillary chunks. The same pixels give the same bytes, so a second run stays byte-identical.
+
+  - `PAINT_ROLES` maps the colours as read from this build:
+    - `#ffffff` to `glyph`
+    - `#1d1d1b`, `#292925`, `#292929`, `#30302f`, `#333333`, `#343433`, `#353535` and `#373535` to `dark`
+    - `#999999` to `disabled`
+    - `#ff9900` to `quest`, `#ffcc00` to `questAvailable` and `#89d889` to `travel`
+    - `#55aae3` to `heartsOfStone` and `#fb712f` to `bloodAndWine`
+
+    Any other colour has no role.
+  - `pinSymbols` finds the sprite through `movie.classes.get(className)`. A missing class, or a class whose character is not a sprite, throws `MissingResource { depotPath: \`${movie.file}#${className}\` }`.
+    - Each labelled frame becomes one symbol or one skipped frame. The display list is walked depth by depth with the matrix and the colour transform composed parent first. A nested sprite draws its frame 0. A placement with a clip depth opens a clip that covers the depths above it up to that depth, and its character's fills become one clip path.
+    - For a shape, in style set order and within a set in style order: one `Fill` per fill style with at least one contour, then one `Stroke` per line style with at least one run.
+    - A stroke's width is `round(width × √|det(matrix)|)` twips, at least 1. A style with no-scale set keeps its stored width.
+    - A colour is `#rrggbb` after the colour transform, each channel `round(v × multiply + add)` clamped to 0 to 255.
+    - **A bitmap fill** (types `0x41` clipped smoothed and `0x43` clipped not smoothed) becomes one `Image` in the fill's place among the shape's layers:
+      - Its bitmap must be a `subImage` character. Its image is the external image `0x9 << 16 | imageId`, whose `fileName` must be the `linkageName` of one of `sources.textures`. The pixels are the rectangle x1, y1 to x2, y2 of that texture's mip 0.
+      - Each pixel's four channels pass through the placement's composed colour transform, `round(v × multiply + add)` clamped to 0 to 255, on unpremultiplied RGBA. Then `encodePng`, `width` = x2 − x1, `height` = y2 − y1.
+      - `matrix` is the composed placement matrix times the fill's matrix, both in twips: a, b, c, d rounded to 5 decimals, tx, ty to one decimal, `-0` written as `0`.
+      - `clip` is the fill style's contours through the placement matrix, as a `Fill`'s `d` would be. `smooth` is true for `0x41`.
+      - The colour transform is applied to the pixels and not kept, so two placements of one sub-image with different transforms give two PNGs, and the same crop and transform give one.
+    - **A text field** (a `text` character) becomes one `Fill` per glyph, all with the text colour after the colour transform:
+      - It needs a font class that `sources.fonts.classes` maps to a font name (the field's `$NormalFont` names the element `NormalFont`; the map is keyed by the element name), a `font` character of `sources.fonts.movie` with that name and the same bold and italic flags, `html` false, align 0 (left), and a text that, after a trailing `\r` and anything after it is removed, is one line whose every character has a glyph. A field with a font id instead of a class, or any other case, is skipped as `text field`.
+      - The layout is a Flash text field's: `k = height / 20480` twips per glyph unit, the first glyph's origin at `x = bounds.xMin + 40 + leftMargin + indent`, `y = bounds.yMin + 40 + ascent × k` (a 2 px gutter is 40 twips), each next glyph `advance × k` further; kerning is not applied. A glyph point (gx, gy) is at (x + gx × k, y + gy × k) in the field, then through the placement matrix.
+      - A glyph's `d` is its fill 1 contours, closed, through that transform, written with `pathData`'s rules.
+    - **A placement with filters** wraps the layers of its character in one `Filter`. Every filter must be `dropShadow` or `glow` with `inner` false; anything else skips the frame as `filter`. A filter's `colour` is its RGB, `alpha` its A / 255; `blurX`, `blurY`, `angle`, `distance` and `strength` as read; `passes`; `knockout`. A filtered placement inside another, or a filter over a clip, skips the frame as `filter` (the schema has no nesting; the real game has neither).
+    - **Paint and filter colours** with no role keep their literal value, as before: the QuestReturn glyph colour `#d9b495` and the EnemyDead cross `#000000` have none.
+    - `viewBox` comes from the shapes' bounds through their matrices. The union is taken over the drawn layers, a clip's group counting as the intersection of its content's bounds with the mask's edge bounds (the bounds for shapes before version 4). An `Image` counts its clip path's bounds, a glyph `Fill` its path's points. A `Filter` grows its content's bounds by `max(blurX, blurY) / 2 × passes + distance` stage pixels, times 20, on every side. It is rounded outward.
+    - A frame is skipped with the first reason that applies, in `SKIP_REASONS` order:
+      - a bitmap fill that is repeating, or whose bitmap is not a sub-image of a texture of the same resource
+      - a gradient fill
+      - a line style with a fill
+      - an alpha below 255 after the colour transform, in a paint or in an Image's colour transform multiplier
+      - a text field the rules above do not take
+      - a filter the rules above do not take
+      - a placed character that is neither a shape, a sprite nor a text field
+    - A frame that draws nothing is skipped as `other character`.
+    - The skip reasons are short phrases, as the coverage report's other reasons are ("world file not in the build", "not in the English table").
+    - Symbols are sorted by `id`, skipped frames by frame.
+  - `buildPinSymbols` is the stage:
+    1. `context.game.find(PIN_MOVIE)`. When the movie is absent, add the unresolved row `{ kind: "pin-symbols", reference: PIN_MOVIE, reason: "not in any bundle; pins are drawn as badges" }` and return `undefined`.
+    2. `readSwfResource` and `readSwfTextures` of `context.game.load(PIN_MOVIE).bytes`; `load` also gives the bundle for `source`. Then the fonts: `context.game.find(FONTS_XML)`, its `<lang name="EN" fontlib="…">` element, the class elements inside it (`<NormalFont font="PF Din Text Cond Pro"/>`, with `bold="1"` or `italic="1"` when set), and `readSwfResource` of the `fontlib` movie. When `fonts.xml`, the language or the font movie is missing, `fonts` is left out and the frames with text are skipped as `text field`. Then `pinSymbols(movie, PIN_SPRITE_CLASS, sources)`. A `MissingResource` from `pinSymbols` adds the unresolved row `{ kind: "pin-symbols", reference: "<PIN_MOVIE>#<PIN_SPRITE_CLASS>", reason: "the movie has no such sprite; pins are drawn as badges" }` and returns `undefined`. `UnsupportedVersion` and `CorruptInput` are not caught: like every other reader, they stop the run.
+    3. The source row through `context.coverage.source({ family: "pin-symbols", found: <labelled frames>, emitted: <symbols>, skipped: <one { reason, count } per reason that occurs> })`. The family has no entry in `EXPECTED` of `tools/extract/report.ts`, so a new build's difference shows in `found` and in the real-game test.
+    4. For each distinct entry of `pinTypes`, sorted, that is not the `id` of a symbol, one unresolved row `{ kind: "pin-symbol", reference: <pin type>, reason }`. The reason is `frame skipped: <reason>; drawn as a badge` when a skipped frame has that label, and `no frame with this label; drawn as a badge` otherwise.
+    5. Write each of `bitmaps` with `writeHashed(context.dataDir, "pin-bitmap", "png", png)`. The name it returns must be the `href` without `data/`; the stage throws an `Error` naming both when it is not, because that is a fault of this code, not of the game's data.
+    6. Write `{ source, spriteClass: PIN_SPRITE_CLASS, symbols }` through `Schema.encodeSync(PinSymbolsFile)` and `stableJson`, with `writeHashed(context.dataDir, "pin-symbols", "json", bytes)`, and return the file name.
+
+    Import `ExtractContext` with `import type`.
+
+- Modifies `tools/extract/run.ts`: directly after `buildLegend`, `const pinSymbols = buildPinSymbols(context, <the same distinct pinType values>)`. `atlas.json` gains `pinSymbols: "data/<file name>"` when the stage returned a name; otherwise the key is absent.
+
+- Produces, from `tools/fixtures/write-swf.ts`:
+
+  ```ts
+  export type FixtureRect = readonly [xMin: number, yMin: number, xMax: number, yMax: number]
+  export type FixtureRgba = readonly [number, number, number, number]
+  export interface FixtureMatrix { readonly scale?: number; readonly tx?: number; readonly ty?: number }
+  export type FixtureFill = { readonly kind: "solid"; readonly rgba: FixtureRgba } | { readonly kind: "bitmap"; readonly bitmapId: number; readonly matrix?: FixtureMatrix }
+  export interface FixtureFilter { readonly rgba: FixtureRgba; readonly blurX: number; readonly blurY: number; readonly angle: number; readonly distance: number; readonly strength: number; readonly passes: number }
+  export interface FixtureLine { readonly width: number; readonly rgba: FixtureRgba; readonly cap: 0 | 1 | 2; readonly join: 0 | 1 | 2; readonly miterLimit?: number }
+  export type FixtureShapeRecord =
+    | { readonly kind: "style"; readonly moveTo?: readonly [number, number]; readonly fill0?: number; readonly fill1?: number; readonly line?: number }
+    | { readonly kind: "line"; readonly dx: number; readonly dy: number }
+    | { readonly kind: "curve"; readonly cdx: number; readonly cdy: number; readonly adx: number; readonly ady: number }
+  export type FixtureControl =
+    | { readonly kind: "place"; readonly depth: number; readonly charId: number; readonly matrix?: FixtureMatrix; readonly colourTransform?: { readonly multiply: FixtureRgba; readonly add: FixtureRgba }; readonly clipDepth?: number; readonly name?: string; readonly version?: 2 | 3; readonly blendMode?: number; readonly filters?: ReadonlyArray<FixtureFilter> }
+    | { readonly kind: "remove"; readonly depth: number }
+    | { readonly kind: "label"; readonly name: string }
+    | { readonly kind: "show" }
+  export type FixtureCharacter =
+    | { readonly kind: "shape"; readonly version: 1 | 2 | 3 | 4; readonly id: number; readonly bounds: FixtureRect; readonly edgeBounds?: FixtureRect; readonly fills: ReadonlyArray<FixtureFill>; readonly lines: ReadonlyArray<FixtureLine>; readonly records: ReadonlyArray<FixtureShapeRecord>; readonly longHeader?: boolean; readonly dropLastBytes?: number }
+    | { readonly kind: "sprite"; readonly id: number; readonly tags: ReadonlyArray<FixtureControl>; readonly dropLastBytes?: number }
+    | { readonly kind: "opaque"; readonly code: number; readonly id: number; readonly rest: ReadonlyArray<number> }
+    | { readonly kind: "subImage"; readonly id: number; readonly imageId: number; readonly rect: FixtureRect }
+    | { readonly kind: "externalImage"; readonly id: number; readonly format: number; readonly width: number; readonly height: number; readonly exportName: string; readonly fileName: string }
+    | { readonly kind: "editText"; readonly id: number; readonly bounds: FixtureRect; readonly fontClass: string; readonly height: number; readonly rgba: FixtureRgba; readonly leading: number; readonly text: string }
+    | { readonly kind: "font"; readonly id: number; readonly name: string; readonly ascent: number; readonly descent: number; readonly glyphs: ReadonlyArray<{ readonly code: number; readonly advance: number; readonly records: ReadonlyArray<FixtureShapeRecord> }> }
+  export interface MovieFixture {
+    readonly frame: FixtureRect
+    readonly frameRate: number
+    readonly characters: ReadonlyArray<FixtureCharacter>
+    readonly symbols: ReadonlyArray<readonly [id: number, name: string]>
+  }
+  export interface TailOptions {
+    readonly version?: number          // 12
+    readonly signature?: string        // "CFX"
+    readonly declaredLength?: number   // body length + 8
+    readonly padTo?: number            // 4096
+    readonly padByte?: number          // 0x5a
+    readonly stream?: Uint8Array       // replaces the deflated stream
+  }
+  export function writeMovie(movie: MovieFixture): Uint8Array
+  export function writeSwfTail(body: Uint8Array, options?: TailOptions): Uint8Array
+  ```
+
+  - `writeMovie` returns a SWF body: the frame RECT, the frame rate as 8.8, a frame count of 1, then one tag per character in the given order, then SymbolClass, ShowFrame and End. Writer rules, which the offsets in the tests depend on:
+    - **Field widths.** A signed field uses the fewest bits that hold every value it shares a width with. A RECT, the move of a style record and a matrix's scale or translation each share one width. An edge's width is that minimum, but at least 2.
+    - **Fill and line index widths** are the fewest unsigned bits that hold the number of styles. A shape never has new styles.
+    - **Straight edges.** An edge with both deltas non-zero is a general line; otherwise it is a vertical or a horizontal line.
+    - **Style records** carry only the fields given.
+    - **Fill styles.** A solid fill is RGB in versions 1 and 2. A bitmap fill is type `0x41` with its matrix, written by the matrix rule below (identity when none is given).
+    - **Line styles.** A line is LINESTYLE2 in version 4, with the start and end cap both `cap`, no flags, and a miter limit when `join` is 2. In versions 1 to 3 it is LINESTYLE.
+    - **Version 4 shapes** have the flags byte `0x01`: scaling strokes only.
+    - **Matrices.** A matrix with scale 1 has no scale. A matrix never has rotation. A matrix with no translation writes a translation width of 0.
+    - **PlaceObject.** A PlaceObject2 sets only the flags of the fields given, in the specification's order: depth, character, matrix, colour transform, name, clip depth. A colour transform is a CXFORMWITHALPHA with both the add and the multiply terms, all eight values sharing the fewest signed bits. With `version: 3` it is a PlaceObject3 whose second flag byte has `0x02` when `blendMode` is given and `0x01` when `filters` are; after the clip depth come the filter list, then the blend byte.
+    - **Filters** are DropShadow filters (id 0): RGBA, blurX, blurY, angle and distance as `round(v × 65536)` in a u32, strength as `round(v × 256)` in a u16, then one byte: composite source set, inner and knockout clear, `passes` in the low five bits.
+    - **Sub-images** (tag 1008) are the u16 id, the u16 image id and the rectangle's x1, y1, x2, y2 as u16.
+    - **External images** (tag 1009) are the u32 id, the u16 format, the u16 width and height, then the export name and the file name, each a u8 length and its bytes.
+    - **Edit texts** (tag 37) are the id, the bounds RECT, the flag bytes `0xac` (HasText, Multiline, ReadOnly, HasTextColor) and `0xb5` (HasFontClass, HasLayout, NoSelect, WasStatic, UseOutlines), the font class string, the height u16, the RGBA, the layout (align 0, margins 0, indent 0, `leading` as s16), an empty variable name and the text, each string NUL-terminated. These are the flags of the game's QuestReturn field.
+    - **Fonts** (DefineFont3, tag 75) have the flags `0x84` (HasLayout, WideCodes), language 0, the name with a u8 length, the glyph count, u16 offsets, the glyphs as SHAPE records (fill and line index widths 1 and 0), u16 codes, then ascent, descent, leading 0, the advances as s16, one empty RECT per glyph and a kerning count of 0.
+    - **Sprites.** A sprite's frame count is its number of `show` entries, and its tag list ends with End.
+    - **Opaque characters** are written as the u16 id followed by `rest`.
+    - **Tag headers.** A tag uses the long header when `longHeader` is set or its body is 63 bytes or longer. `dropLastBytes` removes that many bytes from the end of the tag body and writes the header for the shorter body.
+  - `writeSwfTail` writes the tail layout. The body is padded with `padByte` up to a multiple of `padTo` and deflated with `deflateSync(padded, { level: 9 })`. Then come the u32 size (8 + stream length), the signature, the version byte, the u32 declared length, the stream and 4 zero bytes.
+
+- Produces, from `tools/fixtures/pin-symbols.ts`:
+
+  ```ts
+  export const FIXTURE_MOVIE: MovieFixture
+  export const FIXTURE_FONT_MOVIE: MovieFixture
+  export const pinSymbolsPart: FixturePart
+  ```
+
+  - `pinSymbolsPart` has three resources, all in bundle `startup.bundle` with compression 1. A new bundle would change the bundle list that other tests compare. It has no texture-cache textures and no strings.
+    - `PIN_MOVIE`: `writeResource` of two chunks. Chunk 0 is `CSwfResource` with `prop("linkageName", "String", "panel-worldmap{fixture}.gfx")` and the tail `writeSwfTail(writeMovie(FIXTURE_MOVIE))`. Chunk 1 is `CSwfTexture` with `linkageName` (`String`) `panel-worldmap{fixture}_i1.dds`, `width` and `height` (`Uint32`) 8, `compression` (`ETextureCompression`) `TCM_DXTAlpha`, and a tail of u32 0, u32 1 (one mip), the mip's u32 width 8, height 8, pitch 32, size 64 and 0, then four DXT5 blocks of 16 bytes in row order. Block 0 (the top-left 4 × 4 pixels) has alpha 255, 255 with zero alpha indices, colours `0xffff`, `0xffff` and zero colour indices: opaque white. Blocks 1 to 3 have alpha 255, 255 and colours `0x0000`, `0x0000`: opaque black. `writeResource` writes the enum as its name already (a named type, chosen from the shape of the value).
+    - `FONTS_XML`, raw UTF-8: `<fonts fontlib="gfxfontlib">` `<lang name="EN" fontlib="gameplay/gui_new/swf/witcher3/fonts_en.redswf">` `<NormalFont font="Fixture Sans"/>` `</lang>` `</fonts>`, one element per line.
+    - `gameplay/gui_new/swf/witcher3/fonts_en.redswf`: `writeResource` of one `CSwfResource` chunk with `linkageName` `fonts_en{fixture}.gfx` and the tail `writeSwfTail(writeMovie(FIXTURE_FONT_MOVIE))`. `FIXTURE_FONT_MOVIE` has the frame `[0, 0, 2000, 1000]`, 24 frames per second, no symbol classes, and one character: font 1, `Fixture Sans`, ascent 18432, descent 4096, one glyph for code 63 (`?`) with advance 10240: move to (2048, −16384), fill 1 = 1, lines (8192, 0), (0, 16384), (−8192, 0), (0, −16384). A rectangle, the atlas's own glyph, not the game font's.
+
+The fixture movie. It is the atlas's own drawing: squares and a dome, not game artwork. The frame is `[0, 0, 2000, 1000]` at 24 frames per second. Coordinates are in twips.
+
+| Character | Kind | Content |
+|---|---|---|
+| 1 | DefineShape | Bounds −100, −100 to 100, 100. Fill 1 solid `#ffffff`. Outer square: move to (−100, −100), fill 1 = 1, lines (200, 0), (0, 200), (−200, 0), (0, −200). Inner square: move to (−40, −40), fill 0 = 1 and fill 1 = 0, lines (80, 0), (0, 80), (−80, 0), (0, −80). Both squares run clockwise on screen, so the hole uses the other fill side |
+| 2 | DefineShape2, long header | Bounds −60, −30 to 60, 30. Fills `#ff9900` and `#123456`. Move to (0, −30), fill 0 = 2 and fill 1 = 1, line (0, 60): the shared middle edge. Then fill 0 = 0 and lines (−60, 0), (0, −60), (60, 0). Then fill 1 = 2 and lines (60, 0), (0, 60), (−60, 0) |
+| 3 | DefineShape4 | Bounds −66, −66 to 66, 6; edge bounds −60, −60 to 60, 0. Fill `#89d889`. Line: width 12, `#343433`, cap 1 (none), join 2 (miter), miter limit 3. Move to (−60, 0), fill 0 = 1, line (120, 0); then line style 1, curve with control (−60, −120) and anchor (−60, 120) |
+| 4 | DefineShape | Bounds −50, −50 to 50, 50. Fill `#ff0000`. Move to (−50, −50), fill 1 = 1, lines (100, 0), (0, 100), (−100, 0), (0, −100). The mask |
+| — | External image, tag 1009 | Id `0x90000`, format 14, 8 × 8, export name empty, file name `panel-worldmap{fixture}_i1.dds`. Not a character |
+| 7 | Sub-image, tag 1008 | Image 0, rectangle 0, 0 to 4, 4: the white block of the texture |
+| 5 | DefineShape2 | Bounds −20, −20 to 20, 20. Fill: bitmap 7 with scale 10 and translation (−20, −20), so the 4 pixels span the 40 twips. Move to (−20, −20), fill 1 = 1, a 40-twip square clockwise |
+| 8 | Edit text, tag 37 | Bounds −40, −40 to 400, 800. Font class `$NormalFont`, height 720, RGBA `#d9b495ff`, leading 40, text `?\r` |
+| 10 | Sprite, 1 frame | Character 3 at depth 1 with scale 0.5, translation (40, −10) |
+| 20 | Sprite, 6 frames | Below |
+
+Sprite 20, the pin sprite, in tag order. `SymbolClass` has `[0, "fixture.MapMenu"]` and `[20, "panel_worldmap_fla.PinIcon_122"]`.
+
+| Frame | Label | Tags before its ShowFrame |
+|---|---|---|
+| 0 | RoadSign | Place 1 at depth 1 |
+| 1 | none | Nothing: frame 1 repeats frame 0 |
+| 2 | Whetstone | Remove depth 1; PlaceObject3 of 2 at depth 1, translation (10, −20), blend mode 1 |
+| 3 | ArmorRepairTable | Remove depth 1; place 4 at depth 1 with clip depth 2; place 10 at depth 2 with name `mcInner`; place 1 at depth 3 with scale 0.25 |
+| 4 | Entrance | Remove depths 1, 2 and 3; place 5 at depth 1 with the colour transform multiply (79, 79, 79, 256) / 256 and add (176, 0, 0, 0): the game's Enemy tint |
+| 5 | QuestReturn | Remove depth 1; PlaceObject3 of 8 at depth 1 with scale 0.5 and one DropShadow: `#333333ff`, blur 2 × 2, angle 0.785385, distance 0, strength 20, 1 pass. The game's QuestReturn values |
+
+The body is 618 bytes. Its first tag starts at offset 11, after the 11-byte header. Shape 1 starts at offset 11 with its body at 13 to 52, the external image at 169, the sub-image at 213, shape 5 at 227, the edit text at 262, and sprite 20 at offset 331 with its body at 337 to 559. The End tag's header is at 616.
+
+- [ ] **Step 1: Write the failing tests**
+
+`tests/extraction/swf.test.ts`:
+
+```ts
+import { deflateSync, inflateSync } from "node:zlib"
+import { expect, test } from "vitest"
+import { MissingResource, UnsupportedVersion } from "../../tools/extract/errors.ts"
+import { type PinSources, pinSymbols } from "../../tools/extract/pin-symbols.ts"
+import { parseMovie, readSwfTail } from "../../tools/extract/swf.ts"
+import { FIXTURE_FONT_MOVIE, FIXTURE_MOVIE } from "../../tools/fixtures/pin-symbols.ts"
+import { type MovieFixture, writeMovie, writeSwfTail } from "../../tools/fixtures/write-swf.ts"
+import { caught, corruptInput } from "./helpers.ts"
+
+const FILE = "fixture.redswf"
+const CLASS = "panel_worldmap_fla.PinIcon_122"
+const body = writeMovie(FIXTURE_MOVIE)
+// the fixture texture: 8 x 8, the top-left 4 x 4 white, the rest black, all opaque
+const texture = new Uint8Array(8 * 8 * 4).map((_, i) => (i % 4 === 3 || (Math.floor(i / 32) < 4 && (i % 32) < 16) ? 255 : 0))
+const SOURCES: PinSources = {
+  textures: new Map([["panel-worldmap{fixture}_i1.dds", { linkageName: "panel-worldmap{fixture}_i1.dds", width: 8, height: 8, rgba: texture }]]),
+  fonts: { movie: parseMovie(writeMovie(FIXTURE_FONT_MOVIE), 12, "fonts.redswf"), classes: new Map([["NormalFont", { name: "Fixture Sans", bold: false, italic: false }]]) },
+}
+const symbolsOf = (fixture: MovieFixture, sources: PinSources = SOURCES) => pinSymbols(parseMovie(writeMovie(fixture), 12, FILE), CLASS, sources)
+const fixtureSet = symbolsOf(FIXTURE_MOVIE)
+const symbol = (id: string) => fixtureSet.symbols.find((each) => each.id === id)
+const dropping = (id: number, bytes: number): MovieFixture => ({
+  ...FIXTURE_MOVIE,
+  characters: FIXTURE_MOVIE.characters.map((character) => ((character.kind === "shape" || character.kind === "sprite") && character.id === id ? { ...character, dropLastBytes: bytes } : character)),
+})
+const failure = (run: () => unknown) => {
+  const { file, offset, reason } = corruptInput(run)
+  return { file, offset, reason }
+}
+
+test("the tail gives the body back without its padding", () => {
+  const tail = writeSwfTail(body)
+  expect(body.length).toBe(618)
+  expect([...tail.subarray(4, 8)]).toEqual([0x43, 0x46, 0x58, 12])
+  expect(tail.length - 12 - 4).toBe(new DataView(tail.buffer, tail.byteOffset).getUint32(0, true) - 8)
+  const read = readSwfTail(tail, FILE)
+  expect(read.version).toBe(12)
+  expect(Buffer.compare(read.body, body)).toBe(0)
+})
+
+test("the movie header, the characters and the class names", () => {
+  const movie = parseMovie(body, 12, FILE)
+  expect([movie.frame, movie.frameRate, movie.frameCount]).toEqual([{ xMin: 0, yMin: 0, xMax: 2000, yMax: 1000 }, 24, 1])
+  expect([...movie.characters.values()].map((character) => [character.id, character.kind])).toEqual([
+    [1, "shape"], [2, "shape"], [3, "shape"], [4, "shape"], [7, "subImage"], [5, "shape"], [8, "text"], [10, "sprite"], [20, "sprite"],
+  ])
+  expect([...movie.classes]).toEqual([["fixture.MapMenu", 0], [CLASS, 20]])
+  expect([...movie.externalImages.values()]).toEqual([{ id: 0x90000, fileName: "panel-worldmap{fixture}_i1.dds", width: 8, height: 8 }])
+  const sprite = movie.characters.get(20)
+  if (sprite?.kind !== "sprite") throw new Error("no pin sprite")
+  expect(sprite.frames.map((frame) => [frame.index, frame.label, frame.display.map((placement) => [placement.depth, placement.characterId, placement.clipDepth])])).toEqual([
+    [0, "RoadSign", [[1, 1, undefined]]],
+    [1, undefined, [[1, 1, undefined]]],
+    [2, "Whetstone", [[1, 2, undefined]]],
+    [3, "ArmorRepairTable", [[1, 4, 2], [2, 10, undefined], [3, 1, undefined]]],
+    [4, "Entrance", [[1, 5, undefined]]],
+    [5, "QuestReturn", [[1, 8, undefined]]],
+  ])
+  expect(sprite.frames[3]!.display[1]!.name).toBe("mcInner")
+  expect(sprite.frames[3]!.display[2]!.matrix).toEqual({ a: 0.25, b: 0, c: 0, d: 0.25, tx: 0, ty: 0 })
+})
+
+test("a square with a hole: the hole's edges carry the fill on their other side and are walked reversed", () => {
+  expect(symbol("RoadSign")).toEqual({
+    id: "RoadSign",
+    frame: 0,
+    viewBox: [-100, -100, 200, 200],
+    layers: [{ _tag: "Fill", d: "M-100 -100L100 -100L100 100L-100 100L-100 -100ZM40 -40L-40 -40L-40 40L40 40L40 -40Z", paint: { colour: "#ffffff", role: "glyph" } }],
+  })
+})
+
+test("two fills share an edge, and a colour without a role keeps only its literal value", () => {
+  expect(symbol("Whetstone")).toEqual({
+    id: "Whetstone",
+    frame: 2,
+    viewBox: [-50, -50, 120, 60],
+    layers: [
+      { _tag: "Fill", d: "M10 -50L10 10L-50 10L-50 -50L10 -50Z", paint: { colour: "#ff9900", role: "quest" } },
+      { _tag: "Fill", d: "M10 10L10 -50L70 -50L70 10L10 10Z", paint: { colour: "#123456" } },
+    ],
+  })
+})
+
+test("a curved edge in a nested sprite, clipped by a mask, under a shape above the mask", () => {
+  expect(symbol("ArmorRepairTable")).toEqual({
+    id: "ArmorRepairTable",
+    frame: 3,
+    viewBox: [-25, -43, 75, 68],
+    layers: [
+      {
+        _tag: "Clip",
+        clips: ["M-50 -50L50 -50L50 50L-50 50L-50 -50Z"],
+        layers: [
+          { _tag: "Fill", d: "M70 -10L10 -10Q40 -70 70 -10Z", paint: { colour: "#89d889", role: "travel" } },
+          { _tag: "Stroke", d: "M70 -10Q40 -70 10 -10", paint: { colour: "#343433", role: "dark" }, width: 6, cap: "butt", join: "miter", miterLimit: 3 },
+        ],
+      },
+      { _tag: "Fill", d: "M-25 -25L25 -25L25 25L-25 25L-25 -25ZM10 -10L-10 -10L-10 10L10 10L10 -10Z", paint: { colour: "#ffffff", role: "glyph" } },
+    ],
+  })
+})
+
+test("a tinted sub-image becomes an Image of its crop, with the colour transform in its pixels", () => {
+  expect(fixtureSet.symbols.map((each) => each.id)).toEqual(["ArmorRepairTable", "Entrance", "QuestReturn", "RoadSign", "Whetstone"])
+  expect(fixtureSet.skipped).toEqual([])
+  const entrance = symbol("Entrance")
+  expect(entrance).toEqual({
+    id: "Entrance",
+    frame: 4,
+    viewBox: [-20, -20, 40, 40],
+    layers: [{ _tag: "Image", href: expect.stringMatching(/^data\/pin-bitmap\.[0-9a-f]{16}\.png$/), width: 4, height: 4, matrix: [10, 0, 0, 10, -20, -20], clip: "M-20 -20L20 -20L20 20L-20 20L-20 -20Z", smooth: true }],
+  })
+  expect(fixtureSet.bitmaps.map((each) => each.href)).toEqual([entrance?.layers[0]?._tag === "Image" ? entrance.layers[0].href : ""])
+  const png = fixtureSet.bitmaps[0]!.png
+  expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  // 255 × 79/256 + 176 = 254.7 → 255; 255 × 79/256 = 78.7 → 79: every pixel of the white block, none of the black ones
+  // signature 8, IHDR 25, then the one IDAT's length and type: its data runs to its CRC, before the 12-byte IEND
+  const pixels = inflateSync(png.subarray(41, png.length - 12 - 4))
+  expect([...pixels]).toEqual(Array.from({ length: 4 }, () => [0, ...Array.from({ length: 4 }, () => [255, 79, 79, 255]).flat()]).flat())
+})
+
+test("a text field becomes its font's glyph, laid out as Flash lays out a field, under its drop shadow", () => {
+  const questReturn = symbol("QuestReturn")
+  expect(questReturn).toEqual({
+    id: "QuestReturn",
+    frame: 5,
+    viewBox: [16, 16, 184, 328],
+    layers: [
+      {
+        _tag: "Filter",
+        filters: [{ type: "dropShadow", colour: "#333333", alpha: 1, blurX: 2, blurY: 2, passes: 1, strength: 20, angle: 51471 / 65536, distance: 0, knockout: false }],
+        layers: [{ _tag: "Fill", d: "M36 36L180 36L180 324L36 324L36 36Z", paint: { colour: "#d9b495" } }],
+      },
+    ],
+  })
+  expect(symbolsOf(FIXTURE_MOVIE, { textures: SOURCES.textures }).skipped).toEqual([{ label: "QuestReturn", frame: 5, reason: "text field" }])
+  expect(symbolsOf(FIXTURE_MOVIE, { textures: new Map() }).skipped).toEqual([
+    { label: "Entrance", frame: 4, reason: "bitmap fill" },
+    { label: "QuestReturn", frame: 5, reason: "text field" },
+  ])
+})
+
+test("a fill drawn on the side the convention does not expect still gives its area", () => {
+  const mirrored: MovieFixture = {
+    frame: [0, 0, 2000, 1000],
+    frameRate: 24,
+    symbols: [[20, CLASS]],
+    characters: [
+      {
+        kind: "shape", version: 1, id: 1, bounds: [-50, -50, 50, 50], fills: [{ kind: "solid", rgba: [255, 255, 255, 255] }], lines: [],
+        records: [{ kind: "style", moveTo: [-50, -50], fill1: 1 }, { kind: "line", dx: 0, dy: 100 }, { kind: "line", dx: 100, dy: 0 }, { kind: "line", dx: 0, dy: -100 }, { kind: "line", dx: -100, dy: 0 }],
+      },
+      { kind: "sprite", id: 20, tags: [{ kind: "label", name: "Bed" }, { kind: "place", depth: 1, charId: 1 }, { kind: "show" }] },
+    ],
+  }
+  expect(symbolsOf(mirrored).symbols).toEqual([
+    { id: "Bed", frame: 0, viewBox: [-50, -50, 100, 100], layers: [{ _tag: "Fill", d: "M-50 -50L-50 50L50 50L50 -50L-50 -50Z", paint: { colour: "#ffffff", role: "glyph" } }] },
+  ])
+})
+
+test("truncation at each level names the file and the offset", () => {
+  const tail = writeSwfTail(body)
+  const padded = new Uint8Array(4096).fill(0x5a)
+  padded.set(body)
+  expect(failure(() => readSwfTail(tail.subarray(0, 10), FILE))).toMatchObject({ file: FILE, offset: 8 })
+  expect(failure(() => readSwfTail(tail.subarray(0, tail.length - 20), FILE))).toMatchObject({ file: FILE, offset: 0 })
+  const stream = failure(() => readSwfTail(writeSwfTail(body, { stream: deflateSync(padded, { level: 9 }).subarray(0, 20) }), FILE))
+  expect(stream).toMatchObject({ file: FILE, offset: 12 })
+  expect(stream.reason).toMatch(/^zlib stream: /)
+  expect(failure(() => readSwfTail(writeSwfTail(body, { declaredLength: body.length + 8 + 4096 }), FILE))).toEqual({ file: FILE, offset: 8, reason: "declares 4722 bytes; the stream holds 4104" })
+  expect(failure(() => parseMovie(body.subarray(0, body.length - 1), 12, FILE))).toMatchObject({ file: FILE, offset: 616 })
+  expect(failure(() => parseMovie(body.subarray(0, 20), 12, FILE))).toEqual({ file: FILE, offset: 11, reason: "tag 2 runs past 20" })
+  expect(failure(() => parseMovie(writeMovie(dropping(1, 1)), 12, FILE))).toMatchObject({ file: FILE, offset: 51 })
+  expect(failure(() => parseMovie(writeMovie(dropping(20, 2)), 12, FILE))).toEqual({ file: FILE, offset: 557, reason: "no End tag" })
+})
+
+test("an unknown signature or SWF version is reported, not guessed at", () => {
+  expect(caught(() => readSwfTail(writeSwfTail(body, { version: 13 }), FILE))).toEqual(new UnsupportedVersion({ file: FILE, found: "SWF 13", supported: "SWF 12" }))
+  expect(caught(() => readSwfTail(writeSwfTail(body, { signature: "CWS" }), FILE))).toEqual(new UnsupportedVersion({ file: FILE, found: "signature CWS", supported: "signature CFX" }))
+})
+
+test("a movie without the pin sprite's class is a missing resource", () => {
+  const movie = parseMovie(body, 12, FILE)
+  expect(caught(() => pinSymbols(movie, "panel_worldmap_fla.NoSuchIcon", SOURCES))).toEqual(new MissingResource({ depotPath: `${FILE}#panel_worldmap_fla.NoSuchIcon` }))
+  expect(caught(() => pinSymbols(movie, "fixture.MapMenu", SOURCES))).toEqual(new MissingResource({ depotPath: `${FILE}#fixture.MapMenu` }))
+})
+```
+
+`fixture.MapMenu` names character 0. That character is not in `characters`, so it is not a sprite, and the second expectation pins that case.
+
+`tests/extraction/pin-symbols.test.ts`:
+
+```ts
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { Schema } from "effect"
+import { expect, test } from "vitest"
+import { PinSymbolsFile } from "../../src/data/schema.ts"
+import { parseResource } from "../../tools/extract/cr2w.ts"
+import { openGame } from "../../tools/extract/game.ts"
+import { PIN_MOVIE, buildPinSymbols } from "../../tools/extract/pin-symbols.ts"
+import { runExtract } from "../../tools/extract/run.ts"
+import { readSwfTextures } from "../../tools/extract/swf.ts"
+import { contentHash } from "../../tools/hash.ts"
+import { emptyDir, filesOf, fixtureGame, loadAtlas, readJson, sourceRow, withStageContext } from "./helpers.ts"
+
+// One run that the read-only tests share.
+const gameRoot = fixtureGame()
+const out = emptyDir()
+await runExtract({ gameRoot, out, detailRegions: ["fixture-land"] })
+const { atlas, coverage } = loadAtlas(out)
+const symbolsFile = () => Schema.decodeUnknownSync(PinSymbolsFile)(readJson(join(out, atlas.pinSymbols!)))
+
+test("the movie is the first chunk's tail, and the texture chunk decodes", () => {
+  const game = openGame(gameRoot)
+  try {
+    const bytes = game.read(PIN_MOVIE)
+    const resource = parseResource(bytes, PIN_MOVIE)
+    expect(resource.chunks.map((chunk) => chunk.className)).toEqual(["CSwfResource", "CSwfTexture"])
+    expect([...resource.chunks[0]!.tail.subarray(4, 8)]).toEqual([0x43, 0x46, 0x58, 12])
+    const texture = readSwfTextures(bytes, PIN_MOVIE).get("panel-worldmap{fixture}_i1.dds")
+    expect([texture?.width, texture?.height, [...texture!.rgba.subarray(0, 4)], [...texture!.rgba.subarray(16, 20)]]).toEqual([8, 8, [255, 255, 255, 255], [0, 0, 0, 255]])
+  } finally {
+    game.close()
+  }
+})
+
+test("the run writes the pin symbols and names them in atlas.json", () => {
+  expect(atlas.pinSymbols).toMatch(/^data\/pin-symbols\.[0-9a-f]{16}\.json$/)
+  const file = symbolsFile()
+  expect(file.source).toMatchObject({ bundle: "startup.bundle", depotPath: PIN_MOVIE, recordIndex: 0 })
+  expect(file.spriteClass).toBe("panel_worldmap_fla.PinIcon_122")
+  expect(file.symbols.map((symbol) => [symbol.id, symbol.frame, symbol.viewBox])).toEqual([
+    ["ArmorRepairTable", 3, [-25, -43, 75, 68]],
+    ["Entrance", 4, [-20, -20, 40, 40]],
+    ["QuestReturn", 5, [16, 16, 184, 328]],
+    ["RoadSign", 0, [-100, -100, 200, 200]],
+    ["Whetstone", 2, [-50, -50, 120, 60]],
+  ])
+  expect(readFileSync(join(out, atlas.pinSymbols!), "utf8")).not.toMatch(/\s/)
+})
+
+test("the run writes each Image's PNG under the name the symbols file gives it", () => {
+  const images = symbolsFile().symbols.flatMap((symbol) => symbol.layers.flatMap((layer) => (layer._tag === "Image" ? [layer.href] : [])))
+  expect(images).toEqual([expect.stringMatching(/^data\/pin-bitmap\.[0-9a-f]{16}\.png$/)])
+  const png = readFileSync(join(out, images[0]!))
+  expect(images[0]).toBe(`data/pin-bitmap.${contentHash(png)}.png`)
+  expect(filesOf(join(out, "data")).filter((name) => name.startsWith("pin-bitmap."))).toEqual([images[0]!.slice("data/".length)])
+})
+
+test("the coverage report counts the frames, and every pin type has a symbol", () => {
+  expect(sourceRow(coverage, "pin-symbols", undefined)).toEqual({ family: "pin-symbols", found: 5, emitted: 5, skipped: [] })
+  expect(coverage.unresolved.filter((row) => row.kind.startsWith("pin-symbol"))).toEqual([])
+})
+
+test("a game without the movie gets a coverage row and no file", async () => {
+  await withStageContext({}, (context) => {
+    expect(buildPinSymbols({ ...context, game: { ...context.game, find: () => undefined } }, ["RoadSign"])).toBeUndefined()
+    const report = context.coverage.build("0.0.0.1")
+    expect(report.unresolved).toEqual([{ kind: "pin-symbols", reference: PIN_MOVIE, reason: "not in any bundle; pins are drawn as badges" }])
+    expect(report.sources).toEqual([])
+    expect(existsSync(context.dataDir)).toBe(false)
+  })
+})
+```
+
+The offsets in the truncation test follow from the writer rules above: 616 is the start of the End tag's header, 11 the first tag, 51 the first byte cut from shape 1 and 557 the end of sprite 20's shortened body. The two declared lengths are 618 + 8 + 4,096 = 4,722 and 4,096 + 8 = 4,104. The body still fits in one 4,096-byte padding block. A different offset means the writer departs from its rules. Fix the writer, not the number.
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `pnpm test tests/extraction/swf.test.ts tests/extraction/pin-symbols.test.ts`
+Expected: FAIL. `tools/fixtures/pin-symbols.ts` and `tools/extract/swf.ts` cannot be found.
+
+- [ ] **Step 3: Write the fixture writer and the fixture**
+
+Write `tools/fixtures/write-swf.ts` from the writer rules, and `tools/fixtures/pin-symbols.ts` from the two tables. Add `pinSymbolsPart` to `FIXTURE_PARTS` in `tools/fixtures/build.ts`.
+
+- [ ] **Step 4: Write the readers, the stage and the schema**
+
+Add the schema of the Interfaces to `src/data/schema.ts`. Write `tools/extract/swf-shapes.ts`, `tools/extract/swf.ts` and `tools/extract/pin-symbols.ts`, and call the stage from `tools/extract/run.ts`.
+
+- [ ] **Step 5: Run the tests to verify they pass**
+
+Run: `pnpm test tests/extraction/swf.test.ts tests/extraction/pin-symbols.test.ts`
+Expected: 16 tests pass, 11 in `swf.test.ts` and 5 in `pin-symbols.test.ts`.
+
+- [ ] **Step 6: Update the earlier tests that compare whole values**
+
+Run: `pnpm test --project unit`
+Expected: the tests in this table fail, and only they. Change exactly these lines and loosen nothing else.
+
+| File, test | Change |
+|---|---|
+| `tests/extraction/run.test.ts`, "the output is atlas.json, the marker and hashed files under data" | The file list gains `"data/pin-bitmap.<hash>.png"` and `"data/pin-symbols.<hash>.json"`, after the legend file. The expected `atlas.json` gains `pinSymbols: expect.stringMatching(/^data\/pin-symbols\.[0-9a-f]{16}\.json$/)` |
+| `tests/extraction/run.test.ts`, "the coverage report counts every family" | `families` gains `"pin-symbols"`, and the sources gain `{ family: "pin-symbols", found: 5, emitted: 5, skipped: [] }` in family order. The unresolved rows gain nothing |
+| Any test of Plans 02 to 04 that lists the entries of the fixture's `startup.bundle` (search `tests/extraction` for `startup.bundle`) | The list gains `gameplay/gui_new/fonts.xml`, `gameplay/gui_new/swf/witcher3/fonts_en.redswf` and `gameplay/gui_new/swf/worldmap/panel_worldmap.redswf` in path order |
+
+Plan 02's "a second run is byte-identical" stays as it is and now also covers the pin symbols.
+
+Run: `pnpm test --project unit && pnpm run typecheck && pnpm run lint && pnpm run format:check`
+Expected: all pass.
+
+- [ ] **Step 7: Check the real movie in `tests/extraction/real-game.test.ts`**
+
+At the end of "the whole pipeline, twice", with `PinSymbolsFile` imported from the schema:
+
+```ts
+  expect(coverage.sources.filter((row) => row.family === "pin-symbols")).toEqual([
+    { family: "pin-symbols", found: 136, emitted: 136, skipped: [] },
+  ])
+  expect(coverage.unresolved.filter((row) => row.kind.startsWith("pin-symbol"))).toEqual([])
+
+  const pins = Schema.decodeUnknownSync(PinSymbolsFile)(readJson(join(first, entry.pinSymbols!)))
+  expect(pins.source).toMatchObject({ bundle: "r4gui.bundle", depotPath: "gameplay/gui_new/swf/worldmap/panel_worldmap.redswf", recordIndex: 0 })
+  const ids = pins.symbols.map((symbol) => symbol.id)
+  expect(ids.length).toBe(136)
+  const layers = pins.symbols.flatMap((symbol) => symbol.layers)
+  const drawn = layers.flatMap((layer) => (layer._tag === "Clip" || layer._tag === "Filter" ? layer.layers : [layer]))
+  const painted = drawn.flatMap((layer) => (layer._tag === "Image" ? [] : [layer]))
+  expect([painted.filter((layer) => layer._tag === "Fill").length, painted.filter((layer) => layer._tag === "Stroke").length, layers.filter((layer) => layer._tag === "Clip").length]).toEqual([805, 77, 37])
+  const kinds = (id: string) => pins.symbols.find((symbol) => symbol.id === id)!.layers.map((layer) => (layer._tag === "Filter" ? `Filter(${layer.layers.map((inner) => inner._tag).join("+")})` : layer._tag)).join(" ")
+  expect(["Enemy", "EnemyDead", "HorseRacingNPC", "QuestObjective", "QuestObjectiveOther", "QuestReturn"].map(kinds)).toEqual(["Image", "Stroke Image", "Image", "Image", "Image", "Filter(Fill)"])
+  const images = drawn.flatMap((layer) => (layer._tag === "Image" ? [layer] : []))
+  expect([images.length, new Set(images.map((image) => image.href)).size]).toEqual([5, 4])
+  expect(images.map((image) => [image.width, image.height])).toEqual([[32, 32], [32, 32], [32, 32], [128, 128], [128, 128]])
+  const questReturn = pins.symbols.find((symbol) => symbol.id === "QuestReturn")!
+  expect(questReturn.viewBox).toEqual([-97, -149, 194, 301])
+  expect(questReturn.layers[0]).toMatchObject({ _tag: "Filter", filters: [{ type: "dropShadow", colour: "#333333", alpha: 1, blurX: 2, blurY: 2, passes: 1, strength: 20, distance: 0, knockout: false }] })
+  expect(pins.symbols.filter((symbol) => symbol.layers.some((layer) => layer._tag === "Clip")).length).toBe(20)
+  expect(Math.max(...layers.map((layer) => (layer._tag === "Clip" ? layer.clips.length : 0)))).toBe(2)
+  const roles = new Map<string, number>()
+  for (const layer of painted) roles.set(layer.paint.role ?? "literal", (roles.get(layer.paint.role ?? "literal") ?? 0) + 1)
+  expect(Object.fromEntries([...roles].toSorted(([a], [b]) => (a < b ? -1 : 1)))).toEqual({
+    bloodAndWine: 1, dark: 319, disabled: 28, glyph: 394, heartsOfStone: 1, literal: 117, quest: 9, questAvailable: 9, travel: 4,
+  })
+  const strokes = painted.flatMap((layer) => (layer._tag === "Stroke" ? [`${layer.cap}/${layer.join}/${layer.miterLimit ?? ""}`] : []))
+  expect([strokes.filter((key) => key === "round/round/").length, strokes.filter((key) => key === "butt/miter/10").length]).toEqual([58, 19])
+  expect(pins.symbols.every(({ viewBox: [x, y, width, height] }) => x <= 0 && y <= 0 && x + width >= 0 && y + height >= 0)).toBe(true)
+  expect([Math.min(...pins.symbols.map((symbol) => symbol.viewBox[2])), Math.max(...pins.symbols.map((symbol) => symbol.viewBox[2]))]).toEqual([72, 473])
+  expect([Math.min(...pins.symbols.map((symbol) => symbol.viewBox[3])), Math.max(...pins.symbols.map((symbol) => symbol.viewBox[3]))]).toEqual([111, 459])
+  const same = (a: string, b: string) => JSON.stringify(pins.symbols.find((s) => s.id === a)!.layers) === JSON.stringify(pins.symbols.find((s) => s.id === b)!.layers)
+  expect([same("SideQuest", "StoryQuest"), same("HorseRace", "NonQuestHorseRace"), same("PlayerStash", "PlayerStashDiscoverable"), same("QuestBelgard", "QuestVermentino"), same("Entrance", "RoadSign")]).toEqual([true, true, true, true, false])
+```
+
+The Fill and Stroke counts include the layers inside clips and filters: 805 and 77 painted layers in all (the vector frames' 804 and 76, QuestReturn's glyph and EnemyDead's cross), and 37 clip groups. The two new literal colours are that glyph's `#d9b495` and that cross's `#000000`. Enemy and EnemyDead share one PNG (the same crop and red tint); HorseRacingNPC has the blue tint; the two objectives are 128-pixel crops drawn through a 45° matrix.
+
+Run, with `ATLAS_GAME_ROOT` set to the installed game: `pnpm test tests/extraction/real-game.test.ts`
+Expected: all its tests pass. Without `ATLAS_GAME_ROOT` the file is skipped, as it is in continuous integration (CI). The numbers are the data sources document's, measured with the prototype reader.
+
+The prototype's file was 286,135 bytes, without the `source`, `spriteClass` and `frame` fields this file adds. The written file should be within a few kilobytes of that; check it by hand and do not assert it. A different number is a finding: report it with the label it concerns, and change neither `PAINT_ROLES` nor an expected value without the reviewer's agreement.
+
+- [ ] **Step 8: Run the full check**
+
+Run: `pnpm check`
+Expected: passes.
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add src/data/schema.ts tools/extract/dxt.ts tools/extract/png.ts tools/extract/swf.ts tools/extract/swf-shapes.ts tools/extract/pin-symbols.ts tools/extract/run.ts tools/fixtures/write-swf.ts tools/fixtures/pin-symbols.ts tools/fixtures/build.ts tests/extraction
+git commit -m "feat: extract the map pin symbols from the world map movie"
+```
+
+---
+
+### Task 8: Interface elements from the menu movies
+
+What is extracted and why: [`docs/ui.md`](../../ui.md), sections 1, 4.1, 4.3 and 4.4. The game's frames, selection frames, arrows, check box, tab icon and bands, dialog header, pin glow and vignette are game artwork. The extractor reads them from the installed game into the build output; the repository never holds them. The stylesheet of Task 1 already reads them through custom properties (`--w3-frame-*`, `--w3-frame-*-slice`, `--w3-bitmap-*`); this task sets those properties.
+
+This task extracts the elements Plan 04's components use, listed in `UI_ELEMENTS` below. The table is the extension point: a later plan that needs another element (the journal's for Plan 05) adds a row and its test, and changes nothing else.
+
+The stage reuses Task 7's reader and its frame walk. Each element is drawn from the same layer model as a pin symbol, so the app has one renderer. The element model of the scratch reader (`drafts/ui-elements.md`, section 7) has gradient, text and nine-slice layers as well; none of the elements below needs them, so the model stays the pin model with one addition, a paint's `alpha`.
+
+Prototype: the scratch build of 2026-12-08 (`game-ui/build.mjs` in the fidelity work) read these elements from the installed game, drew them as SVG, and the fidelity harness compared them with JPEXS renders and model renders (`docs/ui.md` section 11.3). The element names, the placement paths, the frame labels, the sizes and the slices below are that build's. Not prototyped: the TypeScript stage, its fixture and the app module.
+
+**Files:**
+- Create: `tools/extract/ui-elements.ts`, `tools/fixtures/ui-elements.ts`, `src/ui/gameUi.tsx`
+- Modify: `src/data/schema.ts`, `src/data/atlas-data.ts`, `tools/extract/swf.ts`, `tools/extract/pin-symbols.ts`, `tools/extract/run.ts`, `src/routes/Root.tsx`, `src/routes/Design.tsx`
+- Modify, tests of earlier tasks: `tests/extraction/helpers.ts`, `tests/extraction/swf.test.ts`, `tests/extraction/run.test.ts`, `tests/extraction/real-game.test.ts`, `tests/data/atlas-data.browser.test.tsx`, `tests/ui/design-page.browser.test.tsx`
+- Test: `tests/extraction/ui-elements.test.ts`, `tests/ui/game-ui.browser.test.tsx`
+
+**Interfaces:**
+- Consumes, from Task 7: `parseMovie`, `readSwfResource`, `readSwfTextures`, `SwfMovie`, `SwfTexture` from `tools/extract/swf.ts`; `PinLayer`, `PinPaint`, `PinSymbolId` from `src/data/schema.ts`; `encodePng`; the fixture writers `writeMovie`, `writeSwfTail`. From the code: `parseResource`, `writeResource`, `prop`, `writeHashed`, `stableJson`, `contentHash`, `ExtractContext`, and from `tests/extraction/helpers.ts` `withStageContext`, `readJson`, `sourceRow`. From Task 1: `src/routes/Design.tsx` and its `data-fidelity` boxes.
+- Modifies `tools/extract/swf.ts`: `SWF_VERSIONS` becomes `[12, 15]`, and the error's `supported` text is `"SWF 12, 15"`. The interface movies are version 15 (`drafts/ui-elements.md` section 1.2: the same tags and layouts as version 12). A PlaceObject3 reads its class name only when HasClassName is set; the game's version 15 movies set HasImage and HasCharacter without a class name, and the tag lengths fit only when none is read (same section). DefineScalingGrid stays skipped by its length: the slices are the table's.
+- Modifies `tools/extract/pin-symbols.ts`: the walk that turns one frame of a sprite into layers and a view box is exported for this task:
+
+  ```ts
+  export interface FrameWalkOptions {
+    /** Keeps a placement and everything under it when it returns true for its path from the walk's start. */
+    readonly keep?: (path: ReadonlyArray<string>) => boolean
+    /** A paint below alpha 255 becomes a paint with `alpha` instead of skipping the frame. */
+    readonly allowAlpha: boolean
+    /** A text field is left out instead of being drawn from the font or skipping the frame. */
+    readonly dropText: boolean
+  }
+  export function walkFrame(movie: SwfMovie, display: SwfFrame["display"], sources: PinSources, options: FrameWalkOptions):
+    | { readonly layers: ReadonlyArray<PinLayer>; readonly viewBox: PinSymbol["viewBox"]; readonly bitmaps: ReadonlyArray<PinBitmap> }
+    | { readonly skipped: SkipReason }
+  ```
+
+  A path segment is the placement's instance name, or `#<depth>` when it has none. `pinSymbols` calls it with `allowAlpha: false`, `dropText: false` and no `keep`, so its output does not change; Task 7's tests pin that.
+- Modifies `src/data/schema.ts`:
+  - `PinPaint` gains `alpha: Schema.optionalKey(Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })))`. It is written only when below 1, as the colour's alpha divided by 255, rounded to 4 decimals. A pin symbol never has it.
+  - The `href` pattern of an `Image` layer becomes `/^data\/(?:pin|ui)-bitmap\.[0-9a-f]{16}\.png$/`.
+  - New:
+
+    ```ts
+    export const UiElementName = Schema.String.check(Schema.isPattern(/^[a-z][A-Za-z0-9]*$/)).pipe(Schema.brand("UiElementName"))
+    export const UiFrame = Schema.Struct({
+      name: UiElementName,
+      viewBox: PinSymbol.fields.viewBox,
+      slice: Schema.Finite.check(Schema.isGreaterThan(0)),   // stage pixels from each edge
+      fill: Schema.Boolean,                                   // the centre slice is drawn too
+      layers: Schema.NonEmptyArray(PinLayer),
+    })
+    export const UiSymbol = Schema.Struct({ name: UiElementName, viewBox: PinSymbol.fields.viewBox, layers: Schema.NonEmptyArray(PinLayer) })
+    export const UiBitmap = Schema.Struct({
+      name: UiElementName,
+      href: Schema.String.check(Schema.isPattern(/^data\/ui-bitmap\.[0-9a-f]{16}\.png$/)),
+      width: Schema.Int.check(Schema.isGreaterThan(0)),
+      height: Schema.Int.check(Schema.isGreaterThan(0)),
+    })
+    export const UiElementsFile = Schema.Struct({
+      sources: Schema.Array(SourceRef),                       // one per movie read: worldmap, overlay, common
+      frames: Schema.Array(UiFrame),
+      symbols: Schema.Array(UiSymbol),
+      bitmaps: Schema.Array(UiBitmap),
+    })
+    ```
+
+  - `AtlasEntry` gains `uiElements: Schema.optionalKey(Schema.String)`, absent when the game has none of the movies.
+- Produces, from `tools/extract/ui-elements.ts`:
+
+  ```ts
+  export const UI_MOVIES: Readonly<Record<"worldmap" | "overlay" | "common", string>>
+  export interface UiElementSource {
+    /** The sprite of this SymbolClass name; the movie's root timeline when absent. */
+    readonly className?: string
+    /** The frame of that sprite (frame 0 when absent). */
+    readonly label?: string
+    /** Inside it, the first placement in depth order whose path, joined with "/", matches. */
+    readonly child?: RegExp
+    /** That placement's sprite, at the frame with this label; a placement whose sprite has no such frame does not match. */
+    readonly childLabel?: string
+  }
+  export interface UiElementEntry {
+    readonly name: string
+    readonly kind: "frame" | "symbol" | "bitmap"
+    readonly movie: keyof typeof UI_MOVIES
+    readonly source: UiElementSource
+    /** Keeps the placements whose path, joined with "/", matches one of these, with everything under them; all when absent. */
+    readonly keep?: ReadonlyArray<RegExp>
+    /** Leaves out the fills of this colour and alpha (a frame whose panel fill is the host's background). */
+    readonly withoutFill?: string
+    /** Keeps only the paints of this colour (`#rrggbb`). */
+    readonly onlyColour?: string
+    /** The expected size in stage pixels, from the prototype; another size is a finding. */
+    readonly size: readonly [number, number]
+    readonly slice?: number
+    readonly fill?: boolean
+  }
+  export const UI_ELEMENTS: ReadonlyArray<UiElementEntry>
+  export function uiElements(movies: ReadonlyMap<string, { readonly movie: SwfMovie; readonly sources: PinSources }>, entries: ReadonlyArray<UiElementEntry>): {
+    readonly frames: ReadonlyArray<UiFrame>
+    readonly symbols: ReadonlyArray<UiSymbol>
+    readonly bitmaps: ReadonlyArray<UiBitmap & { readonly png: Uint8Array }>
+    readonly imageFiles: ReadonlyArray<PinBitmap>
+    readonly missing: ReadonlyArray<{ readonly movie: string; readonly name: string; readonly reason: string }>
+  }
+  export function buildUiElements(context: ExtractContext, entries?: ReadonlyArray<UiElementEntry>): string | undefined
+  ```
+
+  - `UI_MOVIES`: `worldmap` is `gameplay/gui_new/swf/worldmap/panel_worldmap.redswf` (Task 7's `PIN_MOVIE`), `overlay` is `gameplay/gui_new/swf/overlay/panel_overlay.redswf`, `common` is `gameplay/gui_new/swf/common/panel_common.redswf`.
+  - Finding an element: the sprite of `className` at `label`, or the root timeline's first frame, which `parseMovie` does not build today: this task adds `root: ReadonlyArray<SwfFrame>` to `SwfMovie`, built by the same display-list rules as a sprite's frames. Then, when `child` is given, the placement it names, at `childLabel` when given. Character ids are never used to find an element, because an unexported character's id changes between builds (`drafts/ui-elements.md` section 7).
+  - A nested sprite is drawn at its frame labelled `up` when it has one, and at frame 0 otherwise, as the prototype did.
+  - The walk is `walkFrame` with `allowAlpha: true`, `dropText: true` and `keep` built from the entry's `keep`. A fill whose colour and alpha equal `withoutFill` (`#rrggbbaa`) is left out. A layer left out, and a text field, do not count toward the view box.
+  - A frame or symbol is the walk's layers and view box. A bitmap entry is the crop of the one `Image` layer its walk gives, as a PNG: `width` and `height` are the crop's, and its `href` is `data/ui-bitmap.<contentHash(png)>.png`.
+  - The view box, in stage pixels (twips / 20), must equal `size` within 0.05 px in each direction. Otherwise the element is missing with the reason `size <w> × <h>, expected <size>`. A class that is absent, a label the sprite does not have, a `keep` that matches nothing (`nothing matches <patterns>`), a walk that is skipped (with its `SkipReason`) and a bitmap entry without exactly one `Image` layer are each missing with a reason that says which.
+  - Results are sorted by `name`; `imageFiles` (the PNGs of `Image` layers) are distinct and sorted by `href`.
+  - `buildUiElements` is the stage:
+    1. For each movie of `UI_MOVIES` in the order worldmap, overlay, common: when `context.game.find` does not find it, add the unresolved row `{ kind: "ui-elements", reference: <depot path>, reason: "not in any bundle; its elements are not drawn" }`. Otherwise `context.game.load`, `readSwfResource` and `readSwfTextures`, and record the movie's `SourceRef`.
+    2. `uiElements(movies, entries ?? UI_ELEMENTS)`, given only the entries of the movies found. For each movie with missing elements, add one unresolved row `{ kind: "ui-elements", reference: <depot path>, reason: "missing <name>: <reason>; <name>: <reason>; not drawn" }`, the names sorted.
+    3. The source row `{ family: "ui-elements", found: <entries of the movies found>, emitted: <frames + symbols + bitmaps>, skipped: [] }`. A missing element is an unresolved row, not a skip, because its reason is specific to it.
+    4. When `emitted` is 0, write nothing and return `undefined`: an empty file would only hide that nothing was found.
+    5. Write each of `imageFiles` with `writeHashed(context.dataDir, "ui-bitmap", "png", png)` and each bitmap entry's PNG the same way; a returned name that differs from the `href` is an `Error`, as in Task 7. Then write the file with `Schema.encodeSync(UiElementsFile)` and `stableJson` as `ui-elements.<hash>.json`, and return its name.
+  - `UI_ELEMENTS`, the elements Plan 04 uses. A path segment `#n` is the unnamed placement at depth n. The sizes are the prototype's, in stage pixels.
+
+    In the Source column, `root P` is `{ child: /^P$/ }`, `class C` is `{ className: C }`, and `child P` adds `child: /^P$/`. In the Keep column, a name N is the pattern `/^N(/|$)/`, and "contains N" is `/N/`.
+
+    | Name | Kind | Movie | Source | Keep, or fill left out | Size | Slice | Used by |
+    |---|---|---|---|---|---|---|---|
+    | `frameMap` | frame | worldmap | root `mcWorldMapButton/mcBackground` | without `#0e0d0ce5` | 283.2 × 58.15 | 8 | `w3-frame` (Task 1); panels of Tasks 11 to 13 |
+    | `frameSelectMap` | frame | worldmap | class `HubMapPinCategoryListRendererRef`, child `mcSelectionAnim` | all | 348.3 × 35.84 | 9 | `w3-sel-map` |
+    | `frameKey` | frame, centre drawn | worldmap | class `InputFeedbackButton_keyboardButton` | all (its text field is left out) | 37.58 × 31.52 | 8 | `w3-key` (Task 15) |
+    | `frameDialog` | frame | overlay | class `ConfirmationPopupRef` | `mcBackground`, `onlyColour` `#423831` | 513.55 × 252.65 | 12 | `w3-frame-dialog` (Tasks 13, 15) |
+    | `frameInputArea` | frame | overlay | class `ConfirmationPopupRef` | `mcInputBackground`, `onlyColour` `#241d17` | 340.75 × 49.45 | 9 | `w3-frame-input-area` |
+    | `frameInput` | frame | overlay | class `MC_TextInput` | `mcBorder` | 299.99 × 50 | 8 | `w3-frame-input` (Task 12) |
+    | `frameCheckRow` | frame | overlay | class `ModuleFilters_CheckboxListItem`, label `selected_up` | `mcSelection` | 759.83 × 42.3 | 9 | `w3-sel-check` (Task 15) |
+    | `legendArrowLeft`, `legendArrowRight` | symbol | worldmap | class `HubMapPinCategoryListRendererRef`, label `up` | contains `ArrowLeft`; contains `ArrowRight` | from the prototype | — | legend rows (Task 11) |
+    | `legendDisabled` | symbol | worldmap | the same | `mcDisabled` | from the prototype | — | a hidden category's icon (Task 11) |
+    | `mapCategoryArrowLeft`, `mapCategoryArrowRight` | symbol | worldmap | root `mcHubMapPinPanel/mcHubMapPinCategoryButton/mcArrowLeft`, `…/mcArrowRight` | all | 35.35 × 33.25 | — | layer switch (Task 1) |
+    | `mapLegendArrowUp`, `mapLegendArrowDown` | symbol | worldmap | root `mcHubMapPinPanel/mcHubMapPinArrowUp`, `…/mcHubMapPinArrowDown` | all | 24.75 × 24.75 | — | legend scrolling (Task 11) |
+    | `tooltipDelimiter` | symbol | worldmap | class `TooltipMap` | `delimiterLine` | from the prototype | — | feature card (Task 13) |
+    | `pinGlow` | symbol | worldmap | class `PinGlow` | all | 31 × 30 | — | the selected pin (Task 9) |
+    | `checkOff`, `checkOn` | symbol | overlay | class `ModuleFilters_CheckboxListItem`, `child: /./` with `childLabel` `off`; the same with `on` | all | from the prototype | — | the single-key switch (Task 15) |
+    | `dialogHeader` | symbol | overlay | class `ConfirmationPopupRef` | `mcHeader` | 512 × 64 | — | dialogs (Tasks 13, 15) |
+    | `changeArrow` | symbol | common | class `btnChangeMenu`, label `up` | all | from the prototype | — | the top bar (Task 1) |
+    | `tabSelectedBand` | symbol | common | class `mcTopBarTabItem`, label `selected_up` | `#2` | from the prototype | — | the selected tab (Task 1) |
+    | `tabIconMap` | symbol | common | class `mcHubTabIcon_14`, label `MapMenu` | all | 46.92 × 46.92 | — | the Map tab (Task 1) |
+    | `vignette` | bitmap | worldmap | root `#182` | all | 2930.5 × 1053.5 as placed; the crop is 512 × 256 px | — | `w3-vignette` (Task 1) |
+
+    "From the prototype" means the implementer reads the size from the scratch build's output for that name and writes it into the table; `docs/ui.md` does not give it. Plan 05's journal and tracker elements are not in this table.
+- Produces, added to `src/data/atlas-data.ts`: the service gains `readonly uiElements: Effect.Effect<UiElementsFile | undefined, ManifestError>`, which requests `<base>` followed by the entry's `uiElements` and succeeds with `undefined`, with no request, when the entry has none. `export const uiElementsAtom = dataAtom((data) => data.uiElements)`.
+- Produces, from `src/ui/gameUi.tsx`, which imports nothing from OpenLayers:
+
+  ```ts
+  export interface GameUi {
+    readonly frames: ReadonlyMap<string, UiFrame>
+    readonly symbols: ReadonlyMap<string, UiSymbol>
+    /** Each PNG the file names, as a data URL, so that an SVG used as an image can show it. */
+    readonly images: ReadonlyMap<string, string>
+  }
+  export function loadGameUi(file: UiElementsFile, base: string, fetchImage: (url: string) => Promise<Blob>): Promise<GameUi>
+  export function layersSvg(layers: ReadonlyArray<PinLayer>, viewBox: PinSymbol["viewBox"], images: GameUi["images"], hairline: number): string
+  export function frameProperty(name: string): string
+  export function installGameUi(ui: GameUi, root: HTMLElement, pixelRatio: number): void
+  export function GameSymbol(props: { readonly name: string; readonly scale?: number; readonly className?: string }): React.ReactNode
+  export function GameUiProvider(props: { readonly children: React.ReactNode }): React.ReactNode
+  ```
+
+  - `layersSvg` writes one SVG document in stage pixels: `viewBox` divided by 20, the paths scaled by 1/20, each `Fill` a `path` with `fill-rule="evenodd"`, `fill` the colour and `fill-opacity` the alpha; each `Stroke` a `path` with its width, cap, join and miter limit, at least `hairline` stage pixels wide; a `Clip` a `clipPath` of its paths; an `Image` an `image` with the data URL, its matrix and its clip; a `Filter` an SVG `filter` whose Gaussian blur has σ = √(passes × (blur² − 1) / 12) stage pixels, the variance rule of `docs/ui.md` section 4.5. No colour is changed: the interface's colours are the game's (section 2.2).
+  - `frameProperty("frameSelectMap")` is `--w3-frame-select-map`: the name without its `frame` prefix, in kebab case, after `--w3-frame-`. A bitmap's property is `--w3-bitmap-<kebab name>`.
+  - `installGameUi` sets on `root.style`, for each frame, `<frameProperty>` to `url("data:image/svg+xml,<encoded layersSvg>")` and `<frameProperty>-slice` to the slice, and for each bitmap `--w3-bitmap-<name>` to `url("<data URL>")`. The hairline is one device pixel in stage pixels at `pixelRatio`: Flash draws a line thinner than a pixel one pixel wide (section 4.1).
+  - `GameSymbol` is an `img` with `alt=""` and `aria-hidden="true"`, the symbol's SVG as its data URL, sized to the view box in stage pixels times `scale` (default 1). It renders nothing while the elements load or when the name is missing; the element it decorates still has its text.
+  - `GameUiProvider` reads `uiElementsAtom` through `useDataAtom`; when it succeeds, it calls `loadGameUi` and then `installGameUi(ui, document.documentElement, window.devicePixelRatio)` in an effect, and again when the pixel ratio changes (a `matchMedia` listener on the current resolution). It provides the `GameUi` to `GameSymbol` through a context. `Root.tsx` wraps its children in it. A failed request leaves every property unset: the pages keep working without frames, and the failure is logged once.
+  - The entry chunk may import `src/ui/gameUi.tsx`: it imports nothing from `ol`.
+- Modifies `src/routes/Design.tsx`: each `frames/<name>/rest` box of Task 1 shows its frame at the element's size, and a `symbols/<name>/rest` box is added for each symbol of `UI_ELEMENTS`, through `GameSymbol`. With no extraction (the fixture app), the boxes are empty and still on the page.
+
+The fixture interface movie. It is the atlas's own drawing, not game artwork, and holds only what the unit test needs.
+
+`FIXTURE_UI_MOVIE`, version 15, frame `[0, 0, 2000, 1000]`, 24 frames per second:
+
+| Character | Kind | Content |
+|---|---|---|
+| 1 | DefineShape | Task 7's character 1: the white square with a square hole |
+| 2 | DefineShape3 | Bounds −50, −50 to 50, 50. Fill RGBA `#0e0d0ce5`. Move to (−50, −50), fill 1 = 1, lines (100, 0), (0, 100), (−100, 0), (0, −100) |
+| 3 | Edit text | Task 7's character 8 |
+| 10 | Sprite, 1 frame, class `MC_TextInput` | Place 2 at depth 1 named `mcFill`; place 1 at depth 2 named `mcBorder`; place 3 at depth 3 named `tfText`; show |
+
+`uiElementsPart` writes it at `UI_MOVIES.overlay` in `startup.bundle` with compression 1, as one `CSwfResource` chunk with `linkageName` `panel-overlay{fixture}.gfx`. It is not added to `FIXTURE_PARTS`: the fixture game of the other tests stays as it is, and the unit test builds its own game through the parts parameter `withStageContext` gains in Step 1.
+
+- [ ] **Step 1: Write the failing test `tests/extraction/ui-elements.test.ts`**
+
+```ts
+import { join } from "node:path"
+import { Schema } from "effect"
+import { expect, test } from "vitest"
+import { UiElementsFile } from "../../src/data/schema.ts"
+import { parseMovie } from "../../tools/extract/swf.ts"
+import { UI_ELEMENTS, UI_MOVIES, type UiElementEntry, buildUiElements, uiElements } from "../../tools/extract/ui-elements.ts"
+import { FIXTURE_PARTS } from "../../tools/fixtures/build.ts"
+import { FIXTURE_UI_MOVIE, uiElementsPart } from "../../tools/fixtures/ui-elements.ts"
+import { writeMovie } from "../../tools/fixtures/write-swf.ts"
+import { readJson, sourceRow, withStageContext } from "./helpers.ts"
+
+const RING = "M-100 -100L100 -100L100 100L-100 100L-100 -100ZM40 -40L-40 -40L-40 40L40 40L40 -40Z"
+const SQUARE = "M-50 -50L50 -50L50 50L-50 50L-50 -50Z"
+const movie = parseMovie(writeMovie(FIXTURE_UI_MOVIE), 15, "overlay.redswf")
+const movies = new Map([[UI_MOVIES.overlay, { movie, sources: { textures: new Map() } }]])
+const entry = (name: string, rest: Partial<UiElementEntry>): UiElementEntry => ({
+  name, kind: "symbol", movie: "overlay", source: { className: "MC_TextInput" }, size: [10, 10], ...rest,
+})
+
+test("a frame keeps the placements under its path, and a text field is left out", () => {
+  const result = uiElements(movies, [entry("frameInput", { kind: "frame", keep: [/^mcBorder/], slice: 8, fill: false })])
+  expect(result.frames).toEqual([
+    { name: "frameInput", viewBox: [-100, -100, 200, 200], slice: 8, fill: false, layers: [{ _tag: "Fill", d: RING, paint: { colour: "#ffffff", role: "glyph" } }] },
+  ])
+  expect(result.missing).toEqual([])
+})
+
+test("a translucent fill keeps its alpha, and withoutFill leaves it out", () => {
+  const whole = uiElements(movies, [entry("inputWhole", {})])
+  expect(whole.symbols[0]?.layers).toEqual([
+    { _tag: "Fill", d: SQUARE, paint: { colour: "#0e0d0c", alpha: 0.898 } },
+    { _tag: "Fill", d: RING, paint: { colour: "#ffffff", role: "glyph" } },
+  ])
+  const framed = uiElements(movies, [entry("inputFramed", { withoutFill: "#0e0d0ce5" })])
+  expect(framed.symbols[0]?.layers).toEqual([{ _tag: "Fill", d: RING, paint: { colour: "#ffffff", role: "glyph" } }])
+})
+
+test("an absent class, a wrong size and an empty path are missing, each with its reason", () => {
+  const result = uiElements(movies, [
+    entry("noClass", { source: { className: "NoSuchClass" } }),
+    entry("wrongSize", { keep: [/^mcFill/], size: [6, 5] }),
+    entry("noPath", { keep: [/^mcNothing/] }),
+  ])
+  expect(result.symbols).toEqual([])
+  expect(result.missing).toEqual([
+    { movie: UI_MOVIES.overlay, name: "noClass", reason: "no class NoSuchClass" },
+    { movie: UI_MOVIES.overlay, name: "noPath", reason: "nothing matches /^mcNothing/" },
+    { movie: UI_MOVIES.overlay, name: "wrongSize", reason: "size 5 × 5, expected 6 × 5" },
+  ])
+})
+
+const frameInput = entry("frameInput", { kind: "frame", keep: [/^mcBorder/], slice: 8, fill: false })
+
+test("a game without the interface movies gets a row per movie and no file", async () => {
+  await withStageContext({}, (context) => {
+    expect(buildUiElements(context, [frameInput])).toBeUndefined()
+    const report = context.coverage.build("0.0.0.1")
+    expect(report.unresolved).toEqual([
+      { kind: "ui-elements", reference: UI_MOVIES.common, reason: "not in any bundle; its elements are not drawn" },
+      { kind: "ui-elements", reference: UI_MOVIES.overlay, reason: "not in any bundle; its elements are not drawn" },
+    ])
+    expect(sourceRow(report, "ui-elements", undefined)).toEqual({ family: "ui-elements", found: 0, emitted: 0, skipped: [] })
+  })
+})
+
+test("the stage writes the file of the elements it found", async () => {
+  await withStageContext(
+    {},
+    (context) => {
+      const name = buildUiElements(context, [frameInput])
+      expect(name).toMatch(/^ui-elements.[0-9a-f]{16}.json$/)
+      const file = Schema.decodeUnknownSync(UiElementsFile)(readJson(join(context.dataDir, name!)))
+      expect(file.sources.map((source) => [source.bundle, source.depotPath, source.recordIndex])).toEqual([
+        ["startup.bundle", UI_MOVIES.worldmap, 0],
+        ["startup.bundle", UI_MOVIES.overlay, 0],
+      ])
+      expect([file.frames.map((frame) => frame.name), file.symbols, file.bitmaps]).toEqual([["frameInput"], [], []])
+    },
+    [...FIXTURE_PARTS, uiElementsPart],
+  )
+})
+
+test("the table names only the three movies, and every frame has a slice", () => {
+  expect(new Set(UI_ELEMENTS.map((each) => each.movie))).toEqual(new Set(["worldmap", "overlay", "common"]))
+  expect(UI_ELEMENTS.filter((each) => each.kind === "frame").every((each) => each.slice !== undefined)).toBe(true)
+  expect(UI_ELEMENTS.map((each) => each.name)).toEqual([...new Set(UI_ELEMENTS.map((each) => each.name))])
+})
+```
+
+`withStageContext` gains an optional third parameter, the fixture parts (`FIXTURE_PARTS` by default), passed to `fixtureGame`; no existing call changes.
+
+- [ ] **Step 2: Run the test to verify it fails**
+
+Run: `pnpm test tests/extraction/ui-elements.test.ts`
+Expected: FAIL, `tools/extract/ui-elements.ts` cannot be found.
+
+- [ ] **Step 3: Write the reader changes, the walk, the stage, the schema and the fixture**
+
+Change `swf.ts` (versions, the class-name rule, `root`), export `walkFrame` from `pin-symbols.ts` and make `pinSymbols` use it, add the schema, write `tools/fixtures/ui-elements.ts` and `tools/extract/ui-elements.ts` with the table, and call `buildUiElements(context)` in `run.ts` directly after `buildPinSymbols`. `atlas.json` gains `uiElements: "data/<file name>"` when the stage returns a name.
+
+Run: `pnpm test tests/extraction/ui-elements.test.ts tests/extraction/swf.test.ts tests/extraction/pin-symbols.test.ts`
+Expected: the new tests pass; in `swf.test.ts` only "an unknown signature or SWF version is reported, not guessed at" fails, because its `supported` text is now `"SWF 12, 15"`. Change that one expectation; version 13 stays unsupported.
+
+- [ ] **Step 4: Update the earlier tests that compare whole values**
+
+Run: `pnpm test --project unit`
+Expected: only these fail. Change exactly these lines.
+
+| File, test | Change |
+|---|---|
+| `tests/extraction/run.test.ts`, "the coverage report counts every family" | `families` gains `"ui-elements"`; the sources gain `{ family: "ui-elements", found: 13, emitted: 0, skipped: [] }`: the 13 world-map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds. No file is written, so the file list and `atlas.json` of "the output is atlas.json, the marker and hashed files under data" do not change |
+| `tests/extraction/run.test.ts`, "a tag with a space and capitals is escaped in the ID and exact in sourceTag" | The expected unresolved rows gain, in the report's order, `{ kind: "ui-elements", reference: UI_MOVIES.common, reason: "not in any bundle; its elements are not drawn" }`, the same for `UI_MOVIES.overlay`, and the one row for `UI_MOVIES.worldmap` whose reason lists its 13 missing elements with the reasons the stage gives, written out in full |
+
+- [ ] **Step 5: Write the failing browser test `tests/ui/game-ui.browser.test.tsx`**
+
+The test builds a `UiElementsFile` inline with the fixture's two layers (no file is read from `public/`), and:
+
+1. `layersSvg` of the ring at a hairline of 0.5 gives a document whose `viewBox` is `-5 -5 10 10` and whose path has `fill-rule="evenodd"` and `fill="#ffffff"`; the square's path has `fill-opacity="0.898"`.
+2. `installGameUi` with a frame `frameSelectMap` (slice 9) sets `--w3-frame-select-map` to a value that starts with `url("data:image/svg+xml,` and `--w3-frame-select-map-slice` to `9`.
+3. With that frame installed and `src/index.css` imported, a `div` with `class="w3-sel-map" aria-selected="true"` has a computed `::after` `border-image-source` that starts with `url("data:image/svg+xml,`, and `border-image-slice` `9`.
+4. `GameSymbol` of a name the file lacks renders nothing, and of a present symbol an `img` with `alt=""`, width and height the view box divided by 20.
+
+Run: `pnpm test --project browser tests/ui/game-ui.browser.test.tsx`
+Expected: FAIL, `src/ui/gameUi.tsx` cannot be found.
+
+- [ ] **Step 6: Write `src/ui/gameUi.tsx`, the atom, and wire the provider**
+
+Write the module, add `uiElements` and `uiElementsAtom` to `src/data/atlas-data.ts`, wrap the outlet of `Root.tsx` in `GameUiProvider`, and add the symbol boxes to `Design.tsx`.
+
+`tests/data/atlas-data.browser.test.tsx` gains one test: an entry without `uiElements` resolves `uiElements` to `undefined` with no request; one with it requests `<base>data/ui-elements.<hash>.json` once. `tests/ui/design-page.browser.test.tsx`'s list of `data-fidelity` names gains `symbols/<name>/rest` for each symbol of `UI_ELEMENTS`.
+
+Run: `pnpm test --project browser tests/ui tests/data`
+Expected: all pass.
+
+- [ ] **Step 7: Check the real movies in `tests/extraction/real-game.test.ts`**
+
+At the end of "the whole pipeline, twice":
+
+```ts
+    expect(coverage.sources.filter((row) => row.family === "ui-elements")).toEqual([
+      { family: "ui-elements", found: UI_ELEMENTS.length, emitted: UI_ELEMENTS.length, skipped: [] },
+    ])
+    expect(coverage.unresolved.filter((row) => row.kind === "ui-elements")).toEqual([])
+    const ui = Schema.decodeUnknownSync(UiElementsFile)(readJson(join(first, entry.uiElements!)))
+    expect(ui.sources.map((source) => [source.bundle, source.depotPath])).toEqual([
+      ["r4gui.bundle", UI_MOVIES.worldmap],
+      ["r4gui.bundle", UI_MOVIES.overlay],
+      ["r4gui.bundle", UI_MOVIES.common],
+    ])
+    expect(ui.frames.map((frame) => [frame.name, frame.slice, frame.fill])).toEqual(
+      UI_ELEMENTS.filter((each) => each.kind === "frame").map((each) => [each.name, each.slice, each.fill ?? false]).toSorted(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+    )
+    expect(ui.bitmaps.map((bitmap) => [bitmap.name, bitmap.width, bitmap.height])).toEqual([["vignette", 512, 256]])
+```
+
+The size check of the stage pins every element's size; this test pins that every element of the table was found in build 5.0.0.1145604. A missing element is a finding: report its reason, and change neither the table nor this test without the reviewer's agreement.
+
+Run, with `ATLAS_GAME_ROOT` set: `pnpm test tests/extraction/real-game.test.ts`
+Expected: all its tests pass. Without the variable the file is skipped.
+
+Then build the app on the real game's extraction and look at the components page:
+
+```bash
+node tools/extract/cli.ts --game-root "$ATLAS_GAME_ROOT" --out public
+pnpm run build
+pnpm exec vite preview --port 4173
+```
+
+Open `http://localhost:4173/design`. Expected: every `frames/…` and `symbols/…` box shows the game's element; the text buttons, the layer switch and the region box of Task 1 now have their frames. Stop the server. `public/atlas.json` and `public/data/` are git-ignored.
+
+- [ ] **Step 8: Run the full check**
+
+Run: `pnpm check`
+Expected: passes.
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add src/data/schema.ts src/data/atlas-data.ts src/ui/gameUi.tsx src/routes/Root.tsx src/routes/Design.tsx tools/extract/swf.ts tools/extract/pin-symbols.ts tools/extract/ui-elements.ts tools/extract/run.ts tools/fixtures/ui-elements.ts tests/extraction tests/ui tests/data
+git commit -m "feat: extract the interface frames and symbols from the menu movies and install them"
+```
+
+---
+
+### Task 9: Draw the pins: filter, then cluster, then draw the game's symbols
+
+What the pins look like: [`docs/ui.md`](../../ui.md), section 7 (symbols, scale, selection, labels, how colours reach the canvas) and section 12 (the cluster badge). This task draws the file Task 7 writes; there is no symbol set in the repository (section 7.4), and the tests draw synthetic symbols in the model's form.
+
+Prototype: the clustering test below ran on 2026-12-08 against a throwaway implementation with `ol` 10.11.0. The OpenLayers forms it relies on: a `Cluster` source whose `geometryFunction` returns `null` leaves that feature out of every cluster; `cluster.refresh()` clusters again after the filter changed; a cluster sits at the mean position of its members; and two features fall into one cluster when both their X and their Y distance are within `distance` pixels. The drawing (symbols into a canvas shown as an `Icon` at `scale: 1 / pixelRatio`, the badge, the token probe, the box blur) is the fidelity prototype's (`proto-w3`, `src/map/pinStyles.ts` and `src/map/tokens.ts`), whose renders are the results of section 11.2. `Icon` takes a canvas as `img` with its `size` (`node_modules/ol/style/Icon.d.ts`, lines 50 and 94), and hit-detects an untainted canvas by its own pixels (`node_modules/ol/style/IconImage.js`, lines 210 to 234), so a pin is hit where it is drawn.
+
+**Files:**
+- Create: `src/map/tokens.ts`, `src/map/pin-symbols.ts`, `src/map/symbols.ts`, `src/map/filters.ts`, `src/map/features.ts`, `src/map/pin-art.ts`
+- Modify: `src/data/atlas-data.ts`, `src/routes/Design.tsx`
+- Modify, tests of earlier tasks: `tests/data/atlas-data.browser.test.tsx`, `tests/ui/design-page.browser.test.tsx`
+- Test: `tests/map/filters.test.ts`, `tests/map/pin-symbols.browser.test.ts`, `tests/map/features.browser.test.ts`
+
+**Interfaces:**
+- Consumes: `Feature`, `FeatureId`, `Expansion`, `PinSymbolsFile`, `PinSymbol`, `PinLayer`, `UiSymbol`, `UiElementsFile` from `src/data/schema.ts`; `CategoryId`, `categoryOf` from Task 5; the type `Filters` from Task 6; `uiElementsAtom` from Task 8; the custom properties of `src/index.css` (Task 1).
+- Produces, from `src/map/tokens.ts`, the interface of `docs/ui.md` section 7.3:
+
+  ```ts
+  export interface MapTokens { /* glyph, outline, detail, ground, travel, accent, quest, hos, baw, disabled, label, shadow, badgeFill, badgeText, badgeEdge, font: each a string */ }
+  export const GAME_COLOURS: Readonly<Record<Exclude<keyof MapTokens, "font" | "badgeFill" | "badgeText" | "badgeEdge" | "label" | "shadow">, string>>
+  export function readMapTokens(root: HTMLElement): MapTokens
+  export function paintColour(colour: string, tokens: MapTokens): string
+  ```
+
+  - `readMapTokens` resolves each colour through a hidden probe element's computed `color`, with `var(<name>)` from: `glyph` `--w3-pin-glyph`, `outline` `--w3-pin-outline`, `detail` `--w3-pin-detail`, `ground` `--w3-pin-ground`, `travel` `--w3-pin-travel`, `accent` `--w3-accent`, `quest` `--w3-quest`, `hos` `--w3-hos`, `baw` `--w3-baw`, `disabled` `--w3-pin-disabled`, `label` `--w3-pin-label`, `shadow` `--w3-pin-shadow`, `badgeFill` `--w3-row`, `badgeText` `--w3-text-title`, `badgeEdge` `--w3-frame`. `font` is the trimmed value of `--font-w3` on `root`.
+  - `GAME_COLOURS` is each token's game value from section 2.2: glyph `#ffffff`, outline `#373535`, detail `#343433`, ground `#1d1d1b`, travel `#89d889`, accent `#ff9900`, quest `#ffcc00`, hos `#55aae3`, baw `#fb712f`, disabled `#999999`.
+  - `paintColour` returns the token's current value when `colour` equals that token's game value, and `colour` otherwise. So the default theme draws every colour exactly as the file has it, and a changed token changes the pins that use its game colour (section 7.3). The file's `role` is not used.
+- Produces, from `src/map/pin-symbols.ts`:
+
+  ```ts
+  export const MAP_SCALE = (1.5 * 86686) / 65536       // 1.984, section 7.1
+  export const LEGEND_SCALE = 117964 / 65536           // 1.8, section 7.1
+  export const GLOW_ROOM = 8                           // CSS px round each sprite for the selection glow
+  export const SYMBOL_GLOWS: Readonly<Record<string, PinFilter>>
+  export interface PinArt {
+    readonly symbols: ReadonlyMap<string, PinSymbol>
+    /** Each PNG an Image layer names, decoded, by href. */
+    readonly images: ReadonlyMap<string, CanvasImageSource>
+    /** Task 8's `pinGlow`, drawn under the selected pin; undefined when the interface elements are missing. */
+    readonly glow: UiSymbol | undefined
+  }
+  export function drawPinSymbol(context: CanvasRenderingContext2D, layers: ReadonlyArray<PinLayer>, devicePerStage: number, art: PinArt, tokens: MapTokens): void
+  export function boxBlurAlpha(alpha: Float32Array, width: number, height: number, boxX: number, boxY: number, passes: number): Float32Array
+  export interface Sprite { readonly canvas: HTMLCanvasElement; readonly anchor: readonly [number, number] }
+  export function symbolSprite(symbol: PinSymbol, art: PinArt, tokens: MapTokens, pixelRatio: number, scale: number, selected: boolean): Sprite
+  ```
+
+  - `drawPinSymbol` draws the layers in order, the caller's transform mapping twips to device pixels. Fills are even-odd. A stroke is at least one device pixel wide (section 7.1). A `Clip` is `save`, one `clip(new Path2D(d), "evenodd")` per path, its layers, `restore`. An `Image` is `save`, `clip` by its path, `transform(...matrix)`, `imageSmoothingEnabled = smooth` with `imageSmoothingQuality = "low"`, `drawImage` of a copy padded by one pixel that repeats the edge pixels, at (−1, −1), then `restore`. Every colour goes through `paintColour`.
+  - A `Filter` draws its layers into an offscreen canvas with the same transform. Per filter, the alpha channel (shifted by `distance` along `angle` for a drop shadow) goes through `boxBlurAlpha` with boxes of `blurX` and `blurY` stage pixels times `devicePerStage`, is multiplied by `strength × alpha` and clamped to 1, and is filled with the filter's colour; the layers are drawn over it unless `knockout`. The context's `filter` property is never set: Chromium's canvas `blur()` leaves an image unchanged for σ up to 0.6 and draws σ 0.8 and σ 1 alike, and QuestReturn's blur is σ = 0.5 stage pixels (sections 4.5 and 7.5).
+  - `boxBlurAlpha` runs `passes` times a horizontal then a vertical box of the given widths in device pixels, centred, each end pixel weighted by its overlap; a width of 1 or less leaves the channel as it is.
+  - `SYMBOL_GLOWS` has one entry, QuestAvailableBaW: `{ type: "glow", colour: "#fe864b", alpha: 1, blurX: 7, blurY: 7, passes: 2, strength: 2.48, angle: 0, distance: 0, knockout: false }` (section 4.5). `symbolSprite` wraps that symbol's layers in it, because the file's model has no filter there (section 11.2).
+  - `symbolSprite` makes a canvas of the view box in stage pixels (twips / 20) times `scale × pixelRatio`, plus `GLOW_ROOM × pixelRatio` on each side, and draws the symbol into it. When `selected` and `art.glow` is defined, the glow symbol is drawn first, centred on the anchor, at the pin's scale: 31 × 30 at 0.8516 in the game's units (section 7.2). The anchor is the model's origin.
 - Produces, from `src/map/symbols.ts`:
 
   ```ts
-  export const CATEGORY_COLOURS: Readonly<Record<CategoryId, string>>
-  export const MIXED_COLOUR = "#374151"
-  export const SELECTED_COLOUR = "#facc15"
-  export const PIN_RADIUS = 7
-  export const CLUSTER_RADIUS = 10
-  export function pinStyle(category: CategoryId, selected: boolean): Style
-  export function clusterStyle(category: CategoryId | undefined, count: number, selected: boolean): Style
+  export const BADGE_DIAMETER = 30        // CSS px, section 12
+  export const BADGE_TEXT = 20            // CSS px
+  export const BADGE_LINE = 0.9           // CSS px, at least one device pixel
+  export const LABEL_SIZE = 22            // CSS px, section 7.2
+  export class PinStyles {
+    constructor(art: PinArt | undefined, tokens: MapTokens, pixelRatio: number)
+    setArt(art: PinArt | undefined): void
+    setTokens(tokens: MapTokens): void
+    pin(pinType: string, selected: boolean): Style
+    cluster(count: number, pinType: string | undefined, selected: boolean): Style
+    label(text: string, pinType: string, selected: boolean): Style
+  }
   ```
 
-  - `CATEGORY_COLOURS`: `general` `#2563eb`, `exploration` `#b45309`, `buffs` `#15803d`, `other` `#7c3aed`, `hidden` `#6b7280`. A canvas cannot read a CSS variable, which is why the colours are here and not in the stylesheet.
-  - `pinStyle`: `new Style({ image: new Circle({ radius: PIN_RADIUS, fill, stroke }) })` from `ol/style`, the fill in the category's colour, the stroke white and 2 px wide, or `SELECTED_COLOUR` and 3 px wide when `selected`.
-  - `clusterStyle`: the same circle with `CLUSTER_RADIUS`, filled with the category's colour or with `MIXED_COLOUR` for `undefined`, plus `text: new Text({ text: String(count), font: "bold 11px sans-serif", fill: white })`.
-  - Both return the same `Style` object for the same arguments: keep the ones made in a `Map`.
-
+  - `pin`: an `Icon` of `symbolSprite(symbol, art, tokens, pixelRatio, MAP_SCALE, selected)` with `scale: 1 / pixelRatio` and the anchor in pixels. A selected pin has `zIndex` 1, every other style 0: the selected pin is drawn above the others (section 7.2).
+  - `cluster` with a `pinType` (every member has that type and it has a symbol) is that symbol with the count in a box of the badge's look at its top inline-end corner; without one, the badge of section 12: a disc `BADGE_DIAMETER` across in `badgeFill`, a `BADGE_LINE` ring in `badgeEdge`, the count `BADGE_TEXT` px in `badgeText` and the `font` token, centred.
+  - A pin whose type has no symbol, or any pin while `art` is `undefined`, is the badge with the count 1. The coverage report already names each such type (Task 7).
+  - `label`: the text `LABEL_SIZE` px in `label` and the `font` token, centred under the symbol's view box 1 px down, with the shadow of section 7.2: `shadow`, blur 2 px, offset 1 px at 45°, drawn twice.
+  - Each method returns the same `Style` object for the same arguments until `setArt` or `setTokens` clears the cache.
 - Produces, from `src/map/filters.ts`, which imports no browser module (`Filters` is imported with `import type`):
 
   ```ts
@@ -2150,26 +3706,32 @@ Prototype: the browser test below ran on 2026-12-08 against a throwaway implemen
   ```
 
   - `isVisible`: the feature's category is not in `hiddenCategories` and its expansion is not in `hiddenExpansions`.
-  - `countFeatures`: `categories[c]` counts the features of category `c` whose expansion is shown; `expansions[e]` counts the features of expansion `e` whose category is shown. So the number beside a checkbox is what ticking it would add or what unticking it would remove. `visible` counts the features for which `isVisible` holds.
+  - `countFeatures`: `categories[c]` counts the features of category `c` whose expansion is shown; `expansions[e]` counts the features of expansion `e` whose category is shown. So the number on a legend row is what showing it would add or what hiding it would remove. `visible` counts the features for which `isVisible` holds.
 
 - Produces, from `src/map/features.ts`:
 
   ```ts
   export const PIN_OVERLAY = "pins"
   export const CLUSTER_DISTANCE = 40
-  export function createFeatureLayer(features: ReadonlyArray<Feature>, filters: Filters): VectorLayer<Cluster>
+  export function createFeatureLayer(features: ReadonlyArray<Feature>, filters: Filters, art: PinArt | undefined): VectorLayer<Cluster>
   export function setLayerFilters(layer: VectorLayer<Cluster>, filters: Filters): void
   export function setLayerSelection(layer: VectorLayer<Cluster>, selected: FeatureId | undefined): void
+  export function setLayerArt(layer: VectorLayer<Cluster>, art: PinArt | undefined): void
+  export function setLayerLabels(layer: VectorLayer<Cluster>, labels: ReadonlyMap<FeatureId, string>): void
+  export function refreshLayerTokens(layer: VectorLayer<Cluster>): void
   export function clusterMembers(cluster: FeatureLike): ReadonlyArray<FeatureId>
   export function clusterExtent(cluster: FeatureLike): Extent
   ```
 
-  - `VectorLayer` is `ol/layer/Vector`, `Cluster` is `ol/source/Cluster`, `FeatureLike` is a type export of `ol/Feature`, `Extent` of `ol/extent`.
-  - `createFeatureLayer` makes one OpenLayers point feature per atlas feature, at `[position.x, position.y]`, with the feature's ID as its ID, in a `VectorSource`; a `Cluster` over it with `distance: CLUSTER_DISTANCE`; and a `VectorLayer` over the cluster with `zIndex: 20` and the property `overlay` set to `PIN_OVERLAY`. Other code finds the pin layer by that property, never by a reference.
+  - `VectorLayer` is `ol/layer/Vector`, `Cluster` is `ol/source/Cluster`, `FeatureLike` is a type export of `ol/Feature`, `Extent` of `ol/extent`. None is deprecated in `ol` 10.11.0.
+  - `createFeatureLayer` makes one OpenLayers point feature per atlas feature, at `[position.x, position.y]`, with the feature's ID as its ID and its `pinType` as a property, in a `VectorSource`; a `Cluster` over it with `distance: CLUSTER_DISTANCE`; and a `VectorLayer` over the cluster with `zIndex: 20` and the property `overlay` set to `PIN_OVERLAY`. Other code finds the pin layer by that property, never by a reference. The layer holds one `PinStyles` made with `readMapTokens(document.documentElement)` and `window.devicePixelRatio`, read when the layer is made (the map's pixel ratio is fixed then, section 7.3).
   - The cluster's `geometryFunction` returns the point when the feature `isVisible` under the layer's current filters or is the selected feature, and `null` otherwise. That is the whole filter: nothing hidden reaches a cluster, and a cluster's count is its visible members.
-  - The style of a cluster with one member is `pinStyle`; with more, `clusterStyle` with the members' category when they share one, else `undefined`, and the member count. `selected` is true when the selected feature is among the members.
-  - `setLayerFilters` and `setLayerSelection` store the new value and call `refresh()` on the cluster source. The current filters and selection live in one object the layer holds; they are not React state.
+  - The style of a cluster with one member is `pin(pinType, selected)`, and with a label in the layer's labels also `label(text, pinType, selected)`; with more, `cluster(count, <the shared pin type, or undefined>, selected)`. `selected` is true when the selected feature is among the members.
+  - `setLayerFilters`, `setLayerSelection` and `setLayerLabels` store the new value and call `refresh()` on the cluster source. `setLayerArt` hands the art to `PinStyles` and calls `layer.changed()`. `refreshLayerTokens` reads the tokens again, hands them to `PinStyles` and calls `layer.changed()` (section 7.3). The current values live in one object the layer holds; they are not React state.
   - `clusterMembers` returns the IDs of a cluster feature's members in source order, each made with `Schema.decodeUnknownSync(FeatureId)`; for anything that is not a cluster feature it returns an empty list. `clusterExtent` is `boundingExtent` of the members' coordinates.
+- Produces, added to `src/data/atlas-data.ts`: the service gains `readonly pinSymbols: Effect.Effect<PinSymbolsFile | undefined, ManifestError>`, which requests `<base>` followed by the entry's `pinSymbols` and succeeds with `undefined`, with no request, when the entry has none. `export const pinSymbolsAtom = dataAtom((data) => data.pinSymbols)`.
+- Produces, from `src/map/pin-art.ts`: `export const pinArtAtom`, an atom that resolves to `PinArt | undefined` once `pinSymbolsAtom` and `uiElementsAtom` have resolved and every PNG the symbols name is decoded with `createImageBitmap` (drawing is synchronous, so the images are ready before the first draw). It is `undefined` when the entry has no `pinSymbols`. It is imported only from the region page's side and the components page, never from the entry chunk. Pages read it, like every data atom, through `useDataAtom` of `src/data/atlas-data.ts` (Plan 03's fix wave), so a page that mounts while the atom holds a failure asks again.
+- Modifies `src/routes/Design.tsx`: the `pins` group of Task 1 gets, once `pinArtAtom` has resolved, one box per symbol of the file at each scale, `data-fidelity="pins/<symbol id>/map"` and `"pins/<symbol id>/legend"`, each a canvas from `symbolSprite` at `MAP_SCALE` or `LEGEND_SCALE` and `window.devicePixelRatio`, shown at `1 / devicePixelRatio`, with the glow room cut off so the box is the view box; one `pins/<symbol id>/selected` box per symbol at the map scale with `selected` true; and the boxes `pins/badge/rest` (the badge with the count 12), `pins/cluster-one-type/rest` (the first symbol of the file with the count 3) and `pins/label/rest` (the label "Novigrad" under the first symbol), drawn by `PinStyles` into a canvas the size of the style's image. With no extraction (the fixture app), only the badge box is drawn and the others are still on the page, empty. Task 16 compares these boxes.
 
 - [ ] **Step 1: Write the failing test `tests/map/filters.test.ts`**
 
@@ -2244,7 +3806,80 @@ test("an unknown pin type counts as other, and no features give zeros", () => {
 })
 ```
 
-- [ ] **Step 2: Write the failing test `tests/map/features.browser.test.ts`**
+- [ ] **Step 2: Write the failing test `tests/map/pin-symbols.browser.test.ts`**
+
+The symbols are synthetic, in the model's form: the squares of Task 7's fixture, not game shapes.
+
+```ts
+import { Schema } from "effect"
+import { afterEach, expect, test } from "vitest"
+import { PinSymbol } from "../../src/data/schema.ts"
+import { LEGEND_SCALE, MAP_SCALE, type PinArt, boxBlurAlpha, drawPinSymbol, symbolSprite } from "../../src/map/pin-symbols.ts"
+import { readMapTokens } from "../../src/map/tokens.ts"
+import "../../src/index.css"
+
+const symbol = (value: unknown) => Schema.decodeUnknownSync(PinSymbol)(value)
+const RING = symbol({ id: "RoadSign", frame: 0, viewBox: [-100, -100, 200, 200], layers: [
+  { _tag: "Fill", d: "M-100 -100L100 -100L100 100L-100 100L-100 -100ZM40 -40L-40 -40L-40 40L40 40L40 -40Z", paint: { colour: "#ffffff", role: "glyph" } },
+] })
+const TWO = symbol({ id: "Whetstone", frame: 2, viewBox: [-50, -50, 120, 60], layers: [
+  { _tag: "Fill", d: "M10 -50L10 10L-50 10L-50 -50L10 -50Z", paint: { colour: "#ff9900", role: "quest" } },
+  { _tag: "Fill", d: "M10 10L10 -50L70 -50L70 10L10 10Z", paint: { colour: "#123456" } },
+] })
+const SHADOWED = symbol({ id: "QuestReturn", frame: 5, viewBox: [-200, -200, 600, 600], layers: [
+  { _tag: "Filter", filters: [{ type: "dropShadow", colour: "#333333", alpha: 1, blurX: 2, blurY: 2, passes: 1, strength: 20, angle: 0.785385, distance: 0, knockout: false }],
+    layers: [{ _tag: "Fill", d: "M0 0L200 0L200 200L0 200L0 0Z", paint: { colour: "#d9b495" } }] },
+] })
+const ART: PinArt = { symbols: new Map([[RING.id, RING], [TWO.id, TWO]]), images: new Map(), glow: undefined }
+afterEach(() => document.documentElement.style.removeProperty("--w3-accent"))
+
+const pixel = (canvas: HTMLCanvasElement, x: number, y: number) => [...canvas.getContext("2d")!.getImageData(x, y, 1, 1).data]
+
+test("the scales are the game's", () => {
+  expect([MAP_SCALE.toFixed(4), LEGEND_SCALE.toFixed(4)]).toEqual(["1.9841", "1.8000"])
+})
+
+test("a symbol is drawn at its view box times the scale, even-odd, with room for the glow", () => {
+  const sprite = symbolSprite(RING, ART, readMapTokens(document.documentElement), 1, 2, false)
+  // 200 twips are 10 stage px, times 2, plus 8 px each side
+  expect([sprite.canvas.width, sprite.canvas.height, ...sprite.anchor]).toEqual([36, 36, 18, 18])
+  expect(pixel(sprite.canvas, 18, 18)).toEqual([0, 0, 0, 0])
+  expect(pixel(sprite.canvas, 25, 18)).toEqual([255, 255, 255, 255])
+})
+
+test("a colour equal to a token's game value follows the token, any other colour stays", () => {
+  const before = symbolSprite(TWO, ART, readMapTokens(document.documentElement), 1, 2, false)
+  expect([pixel(before.canvas, 8 + 2, 8 + 6), pixel(before.canvas, 8 + 14, 8 + 6)]).toEqual([[255, 153, 0, 255], [18, 52, 86, 255]])
+  document.documentElement.style.setProperty("--w3-accent", "#00ff00")
+  const after = symbolSprite(TWO, ART, readMapTokens(document.documentElement), 1, 2, false)
+  expect([pixel(after.canvas, 8 + 2, 8 + 6), pixel(after.canvas, 8 + 14, 8 + 6)]).toEqual([[0, 255, 0, 255], [18, 52, 86, 255]])
+})
+
+test("a drop shadow is the box blur of the alpha, not the canvas blur filter", () => {
+  const canvas = document.createElement("canvas")
+  canvas.width = 600
+  canvas.height = 600
+  const context = canvas.getContext("2d")!
+  context.translate(200, 200)
+  // one device pixel per twip: 20 device pixels per stage pixel, so the blur box is 40 px wide
+  drawPinSymbol(context, SHADOWED.layers, 20, ART, readMapTokens(document.documentElement))
+  expect(context.filter).toBe("none")
+  expect(pixel(canvas, 200 + 210, 300)).toEqual([51, 51, 51, 255])
+  expect(pixel(canvas, 200 + 230, 300)[3]).toBe(0)
+  expect(pixel(canvas, 300, 300)).toEqual([217, 180, 149, 255])
+})
+
+test("a box blur spreads a column over its width and keeps the sum", () => {
+  const alpha = new Float32Array(9)
+  alpha[4] = 1
+  const blurred = boxBlurAlpha(alpha, 9, 1, 3, 1, 1)
+  expect([...blurred].map((value) => Math.round(value * 1000) / 1000)).toEqual([0, 0, 0, 0.333, 0.333, 0.333, 0, 0, 0])
+})
+```
+
+At 10 px outside the square the box of 40 px covers 10 of its 40 px, a quarter; times the strength 20 the alpha clamps to 1. At 30 px outside the box no longer reaches the square.
+
+- [ ] **Step 3: Write the failing test `tests/map/features.browser.test.ts`**
 
 ```ts
 import { Schema } from "effect"
@@ -2254,10 +3889,11 @@ import type VectorLayer from "ol/layer/Vector"
 import { Projection } from "ol/proj"
 import type Cluster from "ol/source/Cluster"
 import { afterEach, expect, test } from "vitest"
-import { Feature, FeatureId } from "../../src/data/schema.ts"
-import { CLUSTER_DISTANCE, PIN_OVERLAY, clusterExtent, clusterMembers, createFeatureLayer, setLayerFilters, setLayerSelection } from "../../src/map/features.ts"
-import { CATEGORY_COLOURS, MIXED_COLOUR, SELECTED_COLOUR } from "../../src/map/symbols.ts"
+import { Feature, FeatureId, PinSymbol, UiSymbol } from "../../src/data/schema.ts"
+import { CLUSTER_DISTANCE, PIN_OVERLAY, clusterExtent, clusterMembers, createFeatureLayer, refreshLayerTokens, setLayerFilters, setLayerSelection } from "../../src/map/features.ts"
+import type { PinArt } from "../../src/map/pin-symbols.ts"
 import type { Filters } from "../../src/state/preferences.ts"
+import "../../src/index.css"
 
 const feature = (tag: string, pinType: string, x: number, y: number, expansion: Feature["expansion"] = "base"): Feature =>
   Schema.decodeSync(Feature)({
@@ -2271,14 +3907,21 @@ const feature = (tag: string, pinType: string, x: number, y: number, expansion: 
   })
 const FEATURES = [
   feature("a", "RoadSign", 0, 0),
-  feature("b", "Harbor", 30, 0),
+  feature("b", "RoadSign", 30, 0),
   feature("c", "Whetstone", 100, 100),
   feature("d", "RoadSign", 102, 100),
   feature("e", "Rift", -100, 100),
   feature("f", "Entrance", -100, -100, "hearts-of-stone"),
 ]
+const ring = (id: string) => Schema.decodeUnknownSync(PinSymbol)({ id, frame: 0, viewBox: [-100, -100, 200, 200], layers: [
+  { _tag: "Fill", d: "M-100 -100L100 -100L100 100L-100 100L-100 -100ZM40 -40L-40 -40L-40 40L40 40L40 -40Z", paint: { colour: "#ff9900", role: "quest" } },
+] })
+const GLOW = Schema.decodeUnknownSync(UiSymbol)({ name: "pinGlow", viewBox: [-310, -300, 620, 600], layers: [
+  { _tag: "Fill", d: "M-310 -300L310 -300L310 300L-310 300L-310 -300Z", paint: { colour: "#123456" } },
+] })
+// Entrance has no symbol here: it is drawn as a badge of one
+const ART: PinArt = { symbols: new Map(["RoadSign", "Whetstone", "Rift"].map((id) => [id, ring(id)])), images: new Map(), glow: GLOW }
 const DEFAULT: Filters = { hiddenCategories: ["hidden"], hiddenExpansions: [] }
-const rgb = (hex: string): Array<number> => [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16))
 
 const mounted: Array<{ map: OlMap; target: HTMLElement }> = []
 afterEach(() => {
@@ -2286,13 +3929,14 @@ afterEach(() => {
     map.setTarget(undefined)
     target.remove()
   }
+  document.documentElement.style.removeProperty("--w3-accent")
 })
 const settled = (map: OlMap): Promise<void> => new Promise((resolve) => map.once("rendercomplete", () => resolve()))
 const mount = async (filters: Filters = DEFAULT) => {
   const target = document.createElement("div")
   target.style.cssText = "width:400px;height:400px;position:absolute;left:0;top:0"
   document.body.append(target)
-  const layer = createFeatureLayer(FEATURES, filters)
+  const layer = createFeatureLayer(FEATURES, filters, ART)
   const view = new View({ projection: new Projection({ code: "atlas:test", units: "m", extent: [-256, -256, 256, 256] }), center: [0, 0], resolution: 1 })
   const map = new OlMap({ target, view, controls: [], layers: [layer] })
   mounted.push({ map, target })
@@ -2301,12 +3945,12 @@ const mount = async (filters: Filters = DEFAULT) => {
     change()
     await settled(map)
   }
-  /** The colour drawn `right` pixels to the right of a world position. */
+  /** The colour, with alpha, drawn `right` CSS pixels to the right of a world position. */
   const colourAt = (x: number, y: number, right: number): Array<number> => {
     const canvas = target.querySelector("canvas")!
     const ratio = canvas.width / 400
     const [px, py] = map.getPixelFromCoordinate([x, y])
-    return [...canvas.getContext("2d")!.getImageData(Math.round((px! + right) * ratio), Math.round(py! * ratio), 1, 1).data].slice(0, 3)
+    return [...canvas.getContext("2d")!.getImageData(Math.round((px! + right) * ratio), Math.round(py! * ratio), 1, 1).data]
   }
   return { layer, redraw, colourAt }
 }
@@ -2321,6 +3965,8 @@ const groups = (layer: VectorLayer<Cluster>): Array<string> =>
         .join(""),
     )
     .sort()
+const ORANGE = [255, 153, 0, 255]
+const BADGE = [0, 0, 0, 191]
 
 test("filters are applied before clustering", async () => {
   const { layer, redraw } = await mount()
@@ -2333,25 +3979,36 @@ test("filters are applied before clustering", async () => {
   expect(groups(layer)).toEqual(["ab", "cd", "e", "f"])
 })
 
-test("a cluster of one category has its colour, a mixed cluster the neutral one, a single pin its own", async () => {
-  const { layer, redraw, colourAt } = await mount()
-  expect(colourAt(15, 0, 6)).toEqual(rgb(CATEGORY_COLOURS.general))
-  expect(colourAt(101, 100, 6)).toEqual(rgb(MIXED_COLOUR))
-  expect(colourAt(-100, -100, 3)).toEqual(rgb(CATEGORY_COLOURS.exploration))
-  await redraw(() => setLayerFilters(layer, { hiddenCategories: ["hidden", "general"], hiddenExpansions: [] }))
-  expect(colourAt(100, 100, 3)).toEqual(rgb(CATEGORY_COLOURS.buffs))
-  expect(colourAt(15, 0, 6)).toEqual([0, 0, 0])
+test("a pin is its symbol at the map scale; a cluster of one type shows that symbol, a mixed cluster the badge", async () => {
+  const { layer, redraw, colourAt } = await mount({ hiddenCategories: ["hidden", "buffs"], hiddenExpansions: [] })
+  expect(groups(layer)).toEqual(["ab", "d", "f"])
+  // the ring spans 40 to 100 twips from the centre: 3.97 to 9.92 CSS px at 1.984
+  expect([colourAt(102, 100, 0), colourAt(102, 100, 7)]).toEqual([[0, 0, 0, 0], ORANGE])
+  expect(colourAt(15, 0, 7)).toEqual(ORANGE)
+  await redraw(() => setLayerFilters(layer, DEFAULT))
+  expect(colourAt(101, 100, 10)).toEqual(BADGE)
 })
 
-test("the selected feature stays drawn when its category is hidden, with a ring", async () => {
+test("a pin type without a symbol is a badge of one", async () => {
+  const { colourAt } = await mount()
+  expect(colourAt(-100, -100, 10)).toEqual(BADGE)
+})
+
+test("the selected feature stays drawn when its category is hidden, over the game's glow", async () => {
   const { layer, redraw, colourAt } = await mount()
-  expect(colourAt(-100, 100, 3)).toEqual([0, 0, 0])
+  expect(colourAt(-100, 100, 7)).toEqual([0, 0, 0, 0])
   await redraw(() => setLayerSelection(layer, Schema.decodeSync(FeatureId)("fixture-land/Rift/e")))
   expect(groups(layer)).toEqual(["ab", "cd", "e", "f"])
-  expect(colourAt(-100, 100, 3)).toEqual(rgb(CATEGORY_COLOURS.hidden))
-  expect(colourAt(-100, 100, 7)).toEqual(rgb(SELECTED_COLOUR))
+  expect([colourAt(-100, 100, 7), colourAt(-100, 100, 0)]).toEqual([ORANGE, [18, 52, 86, 255]])
   await redraw(() => setLayerSelection(layer, undefined))
   expect(groups(layer)).toEqual(["ab", "cd", "f"])
+})
+
+test("after a token change the layer redraws with the new colour", async () => {
+  const { layer, redraw, colourAt } = await mount({ hiddenCategories: ["hidden", "buffs"], hiddenExpansions: [] })
+  document.documentElement.style.setProperty("--w3-accent", "#00ff00")
+  await redraw(() => refreshLayerTokens(layer))
+  expect(colourAt(102, 100, 7)).toEqual([0, 255, 0, 255])
 })
 
 test("the layer is marked as the pin overlay and a cluster knows its members and their extent", async () => {
@@ -2361,40 +4018,42 @@ test("the layer is marked as the pin overlay and a cluster knows its members and
     .getSource()!
     .getFeatures()
     .find((cluster) => clusterMembers(cluster).some((id) => id.endsWith("/a")))
-  expect(clusterMembers(pair!)).toEqual(["fixture-land/RoadSign/a", "fixture-land/Harbor/b"])
+  expect(clusterMembers(pair!)).toEqual(["fixture-land/RoadSign/a", "fixture-land/RoadSign/b"])
   expect(clusterExtent(pair!)).toEqual([0, 0, 30, 0])
 })
 ```
 
-`[0, 0, 0]` is the colour of a transparent canvas pixel. The colours are sampled inside the fill and away from the count: 6 px right of a cluster's centre, 3 px right of a pin's centre, and 7 px for the selection ring, which is centred on the pin's edge.
+`[0, 0, 0, 0]` is a transparent canvas pixel. The ring is sampled 7 CSS px from a centre, inside its band; the badge 10 px from its centre, inside the 15 px disc and clear of the count's digits. `#000000` at 0.749 reads back as alpha 191. The glow is a synthetic square in `#123456`, seen through the ring's hole.
 
-- [ ] **Step 3: Run the tests to verify they fail**
+- [ ] **Step 4: Run the tests to verify they fail**
 
-Run: `pnpm test tests/map/filters.test.ts tests/map/features.browser.test.ts`
-Expected: FAIL, cannot find `../../src/map/filters.ts` and `../../src/map/features.ts`.
+Run: `pnpm test tests/map/filters.test.ts tests/map/pin-symbols.browser.test.ts tests/map/features.browser.test.ts`
+Expected: FAIL, cannot find `../../src/map/filters.ts`, `../../src/map/pin-symbols.ts` and `../../src/map/features.ts`.
 
-- [ ] **Step 4: Write `src/map/symbols.ts`, `src/map/filters.ts` and `src/map/features.ts`**
+- [ ] **Step 5: Write `src/map/tokens.ts`, `src/map/pin-symbols.ts`, `src/map/symbols.ts`, `src/map/filters.ts`, `src/map/features.ts` and `src/map/pin-art.ts`, and the atom**
 
-- [ ] **Step 5: Run the tests to verify they pass**
+Add `pinSymbols` and `pinSymbolsAtom` to `src/data/atlas-data.ts`, and the pin boxes to `src/routes/Design.tsx`. `tests/data/atlas-data.browser.test.tsx` gains one test: an entry without `pinSymbols` resolves to `undefined` with no request; one with it requests `<base>data/pin-symbols.<hash>.json` once. The list of names in `tests/ui/design-page.browser.test.tsx` gains `pins/badge/rest`, `pins/cluster-one-type/rest` and `pins/label/rest`, and one more check: under the fixture app the `pins/badge/rest` box holds a canvas whose centre pixel is `[0, 0, 0, 191]`. The words "Novigrad" and the count come through `t(…)`: the label is `t("design.sampleLabel")`, a new catalog key.
 
-Run: `pnpm test tests/map/filters.test.ts tests/map/features.browser.test.ts`
-Expected: 4 and 4 tests pass.
+- [ ] **Step 6: Run the tests to verify they pass**
 
-- [ ] **Step 6: Run the checks and commit**
+Run: `pnpm test tests/map tests/data`
+Expected: 4 tests in `filters.test.ts`, 5 in `pin-symbols.browser.test.ts`, 6 in `features.browser.test.ts`, and the data tests, pass.
 
-Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
-Expected: all pass.
+- [ ] **Step 7: Run the checks and commit**
+
+Run: `pnpm check`
+Expected: passes.
 
 ```bash
-git add src/map/symbols.ts src/map/filters.ts src/map/features.ts tests/map/filters.test.ts tests/map/features.browser.test.ts
-git commit -m "feat: draw pins filtered, then clustered"
+git add src/map/tokens.ts src/map/pin-symbols.ts src/map/symbols.ts src/map/filters.ts src/map/features.ts src/map/pin-art.ts src/data/atlas-data.ts src/routes/Design.tsx src/i18n/locales/en/ui.json src/i18n/resources.d.ts tests/map tests/data/atlas-data.browser.test.tsx tests/ui/design-page.browser.test.tsx
+git commit -m "feat: draw the game's pin symbols, filtered, then clustered"
 ```
 
 ---
 
-### Task 8: Clicks, taps, hover and keys on the map
+### Task 10: Clicks, taps, hover and keys on the map
 
-This task is plain OpenLayers and DOM code with no React in it, so that every rule of selection and of the hover preview is tested against a real map with real pointer events. Task 9 and Task 11 connect it to the URL and to the components.
+This task is plain OpenLayers and DOM code with no React in it, so that every rule of selection and of the hover preview is tested against a real map with real pointer events. Task 11 and Task 13 connect it to the URL and to the components.
 
 Prototype: the test below ran three times in a row on 2026-12-08 against a throwaway implementation of this interface. What it established:
 
@@ -2410,7 +4069,7 @@ Prototype: the test below ran three times in a row on 2026-12-08 against a throw
 - Test: `tests/map/selection.browser.test.ts`
 
 **Interfaces:**
-- Consumes: `PIN_OVERLAY`, `clusterMembers`, `clusterExtent`, `createFeatureLayer` from Task 7; `FeatureId`, `FloorId` from `src/data/schema.ts`.
+- Consumes: `PIN_OVERLAY`, `clusterMembers`, `clusterExtent`, `createFeatureLayer` from Task 9; `FeatureId`, `FloorId` from `src/data/schema.ts`.
 - Produces, from `src/map/motion.ts`:
 
   ```ts
@@ -2448,7 +4107,7 @@ Prototype: the test below ran three times in a row on 2026-12-08 against a throw
   export function attachMapInteractions(map: OlMap, handlers: MapHandlers): () => void
   ```
 
-  The function looks layers up when an event arrives, by their `overlay` property: `PIN_OVERLAY` for pins and `FOOTPRINT_OVERLAY` for footprints. So it works whichever layer is added first and whether or not a region has interiors. A footprint feature has a `FloorId` as its ID and its floor's lowest height in the property `minZ`; Task 11 creates them. The returned function removes every listener and cancels a pending preview.
+  The function looks layers up when an event arrives, by their `overlay` property: `PIN_OVERLAY` for pins and `FOOTPRINT_OVERLAY` for footprints. So it works whichever layer is added first and whether or not a region has interiors. A footprint feature has a `FloorId` as its ID and its floor's lowest height in the property `minZ`; Task 13 creates them. The returned function removes every listener and cancels a pending preview.
 
   The pin under a pixel is the first feature there on the pin layer, with `hitTolerance: HIT_TOLERANCE`. The floor under a pixel is, of the footprint features there, the one with the lowest `minZ`, and of equal ones the one with the smaller ID.
 
@@ -2531,7 +4190,7 @@ const mount = async () => {
   const outside = document.createElement("button")
   outside.style.cssText = "position:absolute;left:450px;top:10px;width:40px;height:40px"
   document.body.append(target, outside)
-  const pins = createFeatureLayer(FEATURES, { hiddenCategories: [], hiddenExpansions: [] })
+  const pins = createFeatureLayer(FEATURES, { hiddenCategories: [], hiddenExpansions: [] }, undefined)
   const footprints = new VectorLayer({
     properties: { overlay: FOOTPRINT_OVERLAY },
     source: new VectorSource({
@@ -2714,7 +4373,7 @@ test("Enter on the focused map is reported, and nothing is reported after detach
 })
 ```
 
-The map element sits at the page's top left corner, so a position inside the element is also a client position; `tap` relies on that. In the test "where footprints overlap", the filter leaves out the hover preview that a real pointer may start on its way to the click.
+The map element sits at the page's top left corner, so a position inside the element is also a client position; `tap` relies on that. With no pin art every pin is Task 9's badge, a disc 30 px across, so a pin is hit within 15 px of its centre plus `HIT_TOLERANCE`; every position the tests click is either a pin's centre or more than 40 px from every pin. In the test "where footprints overlap", the filter leaves out the hover preview that a real pointer may start on its way to the click.
 
 - [ ] **Step 2: Run the test to verify it fails**
 
@@ -2742,26 +4401,28 @@ git commit -m "feat: select, zoom into clusters and preview floors on the map"
 
 ---
 
-### Task 9: The filter panel, the pins on the region page, the selection in the URL and the last view
+### Task 11: The filter panel, the pins on the region page, the selection in the URL and the last view
 
-Prototype, 2026-12-08, in a scratch project with the shadcn components of Task 1 and the throwaway layer code of Tasks 7 and 8:
+The look: [`docs/ui.md`](../../ui.md), sections 6.5 (the legend), 6.8 (the feature card), 9.1, 9.2 and 9.4 (the layout) and 12 (the filter list on phones).
 
-- The filter panel test below passed against a throwaway `MapFilters`, with a stand-in for `t`. A shadcn `Checkbox` inside a `<label>` takes its accessible name from the label's text, and a click on the text toggles it.
+Prototype, 2026-12-08, in a scratch project with the shadcn components of Task 1 and the throwaway layer code of Tasks 9 and 10:
+
+- The filter panel test passed against a throwaway `MapFilters` with checkboxes, with a stand-in for `t`. The rows are now buttons with `aria-pressed` (section 6.5), the form the fidelity prototype's legend rows took; the test below is the same test with each checkbox query replaced by the row's button.
 - A React page with an OpenLayers map, a `FeatureLayer` and a `MapInteractions` component in the form described below passed the click idiom of the region test: `clickMapUntil` with the camera centred on the pin, at 1280 × 800 and at 390 × 844.
 - A stored preference is read synchronously: the first render of a component already sees the value in `localStorage`. The last view can therefore be restored during render, without an effect.
-- `page.viewport(width, height)` from `vitest/browser` resizes the test frame, and Tailwind's `md:` variants follow it. The default is 414 × 896.
+- `page.viewport(width, height)` from `vitest/browser` resizes the test frame, and Tailwind's responsive variants follow it (the prototype used `md:`; this plan's breakpoint is `lg:`, 64 rem, section 9.1). The default is 414 × 896.
 
 Not prototyped: the wiring in `Region.tsx` itself, because Plan 03's code does not exist yet. The region test below was written from the interfaces.
 
 **Files:**
 - Create: `src/ui/MapFilters.tsx`, `src/ui/FeatureCard.tsx`, `src/map/FeatureLayer.tsx`, `src/map/MapInteractions.tsx`
-- Modify: `src/state/url.ts`, `src/routes/Region.tsx`, `src/map/atlas-map.css`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`
-- Modify, tests of Plan 03: `tests/state/url.test.ts`, `tests/routes/region.browser.test.tsx`
+- Modify: `src/state/url.ts`, `src/routes/Region.tsx`, `src/routes/Design.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`
+- Modify, tests of Plan 03 and Task 1: `tests/state/url.test.ts`, `tests/routes/region.browser.test.tsx`, `tests/ui/design-page.browser.test.tsx`
 - Test: `tests/ui/filters.browser.test.tsx`, `tests/routes/region-pins.browser.test.tsx`
 
 **Interfaces:**
-- Consumes: `featuresAtom`, `legendAtom`, `stringsAtom`, `entryAtom`, `regionAtom` from `src/data/atlas-data.ts`; `featureLabel`, `categoryName` from `src/data/names.ts`; `CATEGORIES`, `CategoryId` from Task 5; `filtersAtom`, `lastViewAtom`, `Filters` from Task 6; `countFeatures`, `FeatureCounts`, `createFeatureLayer`, `setLayerFilters`, `setLayerSelection` from Task 7; `attachMapInteractions`, `MapHandlers` from Task 8; `useMap`, `AtlasMap`, `LayerSwitch`, `useRegionParam`, `useRegionSearch`, `cameraOf`, `effectiveLayer` from Plan 03; `Button`, `Checkbox` from Task 1.
-- Modifies `src/state/url.ts`: `SEARCH_FIELDS` gains `sel: FeatureId` and `floor: FloorId`, after `layer`. Nothing else in the file changes; `RegionSearch` and `parseRegionSearch` follow from the table.
+- Consumes: `featuresAtom`, `legendAtom`, `stringsAtom`, `entryAtom`, `regionAtom` and Plan 03's fix-wave hook `useDataAtom` from `src/data/atlas-data.ts`; `featureLabel`, `categoryName`, `textOf` from `src/data/names.ts`; `CATEGORIES`, `CategoryId` from Task 5; `filtersAtom`, `lastViewAtom`, `Filters` from Task 6; `countFeatures`, `FeatureCounts`, `createFeatureLayer`, `setLayerFilters`, `setLayerSelection`, `setLayerArt`, `setLayerLabels`, `pinArtAtom`, `PinArt`, `symbolSprite`, `LEGEND_SCALE` from Task 9; `GameSymbol` from Task 8; `attachMapInteractions`, `MapHandlers` from Task 10; `useMap`, `AtlasMap`, `LayerSwitch`, `useRegionParam`, `useRegionSearch`, `cameraOf`, `effectiveLayer` from Plan 03; `Button`, `Checkbox` from Task 1.
+- Modifies `src/state/url.ts`: `SEARCH_FIELDS` gains `sel: FeatureId` and `floor: FloorId`, after `layer`, and `parseRegionSearch` gains one line for each: `sel: pick(SEARCH_FIELDS.sel, input["sel"])` and `floor: pick(SEARCH_FIELDS.floor, input["floor"])`. `RegionSearch` follows from the table; the type check fails until both lines exist.
 - Produces, from `src/ui/MapFilters.tsx`:
 
   ```ts
@@ -2769,12 +4430,15 @@ Not prototyped: the wiring in `Region.tsx` itself, because Plan 03's code does n
     readonly legend: LegendFile | undefined
     readonly strings: StringsFile | undefined
     readonly counts: FeatureCounts
+    readonly art: PinArt | undefined
   }): React.ReactNode
   ```
 
   - It reads and writes `filtersAtom` with `useAtom`. The counts are a prop because they depend on the region's features, which the page has.
-  - A paragraph with `filters.showing`, then a `<fieldset>` with the legend `filters.categories` and one row per entry of `CATEGORIES`, then a `<fieldset>` with the legend `filters.expansions` and one row for each of `base`, `hearts-of-stone` and `blood-and-wine`.
-  - A row is `<label><Checkbox checked={…} onCheckedChange={…} /><span>{t("filters.option", { name, number })}</span></label>`. It is ticked when the category or expansion is not in the hidden list.
+  - A paragraph with `filters.showing`, then the legend of section 6.5: one list in which the categories come first and the expansions after them (Plan 05 adds the quest types after those). Each group is a `<div role="group">` named by its first row, a header row `<p id>` with `filters.categories` or `filters.expansions` (`aria-labelledby`), followed by one row per entry of `CATEGORIES` or one for each of `base`, `hearts-of-stone` and `blood-and-wine`.
+  - A row is a `<button type="button" aria-pressed={shown} aria-label={t("filters.option", { name, number })}>`; `shown` is true when the category or expansion is not in the hidden list. Inside it, in the places of section 6.5: the icon, the left and right arrows (Task 8's `legendArrowLeft` and `legendArrowRight`, `aria-hidden`; they do nothing in the atlas), the counter with `number`, and the label `<span data-part="label">` with `name`. A hidden row's label is `#bf1f1f` and its icon carries Task 8's `legendDisabled` over it (section 6.5). Keyboard focus shows `w3-sel-map` and the outline.
+  - A category's icon is the symbol of the first pin type of the legend file in that category that has a symbol in `art`, drawn by `symbolSprite` at `LEGEND_SCALE` into a canvas `aria-hidden` in the 29.75 px box; with no such symbol the box is empty. An expansion row has no icon.
+  - The list shows six rows at a time, the first row at the bottom (`flex-direction: column-reverse`, row 1 at section 9.2's place); rows above the six are reached by scrolling the list, by the up and down arrows of section 6.5 (Task 8's `mapLegendArrowUp` and `mapLegendArrowDown`, `<button>`s named `filters.scrollUp` and `filters.scrollDown` with `tabIndex={-1}`, shown only while there is something to scroll to), and by Tab, which scrolls the focused row into view. The reading and Tab order is the list's order: the first row first.
   - A category's `name` is `categoryName(id, strings, legend)`, the game's own word, and otherwise the catalog's `filters.category.<id>`. Each of the five catalog texts is read with its own literal `t(...)` call into an object keyed by `CategoryId`; the three expansion names likewise.
   - Unticking appends the ID to its hidden list, ticking removes it. The other list is passed on unchanged.
   - The interpolation value is called `number`, not `count`: i18next treats `count` as a request for a plural form.
@@ -2789,7 +4453,7 @@ Not prototyped: the wiring in `Region.tsx` itself, because Plan 03's code does n
   }): React.ReactNode
   ```
 
-  A `<section aria-label={t("feature.card")}>` with the title in an `<h3>`, a `Button` with `feature.open` when `onOpen` is given, and a `Button` with `feature.close`.
+  A `<section aria-label={t("feature.card")}>` with the title in an `<h3>`, a `Button` with `feature.open` when `onOpen` is given, and a `Button` with `feature.close`. The look is the game's tooltip of section 6.8: `frameMap` with the panel fill, the title band, the title 24.96 px `#ffffff` centred and upper case, Task 8's `tooltipDelimiter` under it, the buttons under it as the atlas's text buttons. The tracked tag of section 6.8 is Plan 05's.
 
 - Produces, from `src/map/FeatureLayer.tsx`:
 
@@ -2798,25 +4462,28 @@ Not prototyped: the wiring in `Region.tsx` itself, because Plan 03's code does n
     readonly features: ReadonlyArray<Feature>
     readonly filters: Filters
     readonly selected: FeatureId | undefined
+    readonly art: PinArt | undefined
+    readonly labels: ReadonlyMap<FeatureId, string>
   }): null
   ```
 
-  `const [layer] = useState(() => createFeatureLayer(props.features, props.filters))`. One effect adds the layer to `useMap()` and its cleanup removes it; a second calls `setLayerFilters(layer, props.filters)`; a third calls `setLayerSelection(layer, props.selected)`. The layer keeps the features it was created with, so the caller gives the component a `key` that changes with them: the region ID.
+  `const [layer] = useState(() => createFeatureLayer(props.features, props.filters, props.art))`. One effect adds the layer to `useMap()` and its cleanup removes it; a second calls `setLayerFilters(layer, props.filters)`; a third calls `setLayerSelection(layer, props.selected)`; a fourth `setLayerArt(layer, props.art)`; a fifth `setLayerLabels(layer, props.labels)`. The layer keeps the features it was created with, so the caller gives the component a `key` that changes with them: the region ID.
 
 - Produces, from `src/map/MapInteractions.tsx`: `export function MapInteractions(props: MapHandlers): null`. Each of the five handlers is wrapped with `useEffectEvent`, and one effect that depends on the map alone returns `attachMapInteractions(map, { floorOf: (feature) => floorOf(feature), onSelect: (feature) => onSelect(feature), onOpen: (floor, feature) => onOpen(floor, feature), … })`. The handlers given to OpenLayers are arrow functions made inside the effect, because an effect event may be called from an effect but not handed out of one. The listeners are attached once for each map and always call the latest props.
 
 - Modifies `src/routes/Region.tsx`. The loaded page becomes:
-  - It also reads `useAtomValue(featuresAtom(id))`, `useAtomValue(legendAtom)`, `useAtomValue(filtersAtom)` and `useAtom(lastViewAtom(id))`. A features file or a legend that is loading or has failed counts as no features and no legend; the map and the layer switch still work. Plan 03's region tests serve neither file and must keep passing.
-  - Layout: a container that is a two-column grid from 768 px (`md:grid md:grid-cols-[320px_1fr]`). The first column is an `<aside>` with a `Button` labelled `filters.heading`, shown below 768 px only (`md:hidden`) and carrying `aria-expanded`, and a `<section aria-label={t("filters.heading")}>` holding `<MapFilters>`; the section has the classes `hidden md:block` until the button opens it. Task 10 puts the search field at the top of the `<aside>`. The second column holds the heading, the layer switch and a `relative` box with the map and, over its lower inline-start corner, the feature card.
-  - `src/map/atlas-map.css` becomes `.atlas-map { width: 100%; height: 75dvh; min-height: 320px; }`.
-  - Inside `<AtlasMap>`: `<FeatureLayer key={id} features={…} filters={filters} selected={search.sel} />` once the features are loaded, and `<MapInteractions floorOf={() => undefined} onSelect={(feature) => setSearch({ sel: feature }, { replace: true })} onOpen={() => {}} onPreview={() => {}} onEnter={() => {}} />`. Task 11 replaces the four placeholders.
-  - The card is shown when `search.sel` is the ID of a loaded feature, with `featureLabel(feature, strings, legend)` as its title, `onOpen={undefined}` until Task 11, and `onClose={() => setSearch({ sel: undefined }, { replace: true })}`. A `sel` that names no loaded feature shows no card and stays in the URL.
+  - It also reads `featuresAtom(id)`, `legendAtom`, `stringsAtom(locale)` and `pinArtAtom` through `useDataAtom`, `useAtomValue(filtersAtom)` and `useAtom(lastViewAtom(id))`. A features file, a legend or pin art that is loading or has failed counts as none; the map and the layer switch still work, and the pins are badges until the art arrives. Plan 03's region tests serve none of these files and must keep passing.
+  - Layout, on Task 1's frame: from 64 rem (`lg:`), the legend section `<section aria-label={t("filters.heading")}>` holding `<MapFilters>` sits over the map at the place of section 9.2, anchored to the bottom left (row 1 at x 60.05, y 856.6), and the card's bottom at y 974.22 with its left edge at x 642.27 (section 6.8). Below 64 rem, the column of section 9.4: under the layer switch a `Button` labelled `filters.heading`, carrying `aria-expanded` and shown only there (`lg:hidden`), opens the legend section in the panel fill (section 12, filter list on phones); the section has the classes `hidden lg:block` until the button opens it; the card is full width less 10 px each side, under the map. Task 12 puts the search field at section 9.2's place, above the legend section in the reading order. `src/map/atlas-map.css` keeps Task 1's rules.
+  - The pins' labels: `labels` is a map from the ID of each loaded feature with a name of its own (`textOf(strings, feature.nameStringId)` resolves) to that name. These are the signposts and harbours, the pins the game labels on its map (section 7.2).
+  - Inside `<AtlasMap>`: `<FeatureLayer key={id} features={…} filters={filters} selected={search.sel} art={art} labels={labels} />` once the features are loaded, and `<MapInteractions floorOf={() => undefined} onSelect={(feature) => setSearch({ sel: feature }, { replace: true })} onOpen={() => {}} onPreview={() => {}} onEnter={() => {}} />`. Task 13 replaces the four placeholders.
+  - The card is shown when `search.sel` is the ID of a loaded feature, with `featureLabel(feature, strings, legend)` as its title, `onOpen={undefined}` until Task 13, and `onClose={() => setSearch({ sel: undefined }, { replace: true })}`. A `sel` that names no loaded feature shows no card and stays in the URL.
   - The last view. `const restored = cameraOf(search) === undefined && search.layer === undefined ? lastView : undefined`: the stored view counts only when the URL names neither a view nor a layer, so a link always shows what it says. The map gets `camera={cameraOf(search) ?? restored}` and `layer={effectiveLayer(manifest, search.layer ?? restored?.layer)}`. `onCameraChange` writes the camera to the URL as before, together with `restored.layer` when there is one, in the same `setSearch` call; and it stores the camera through the atom's setter, with `layer` added only when a layer is in effect: `layer === undefined ? camera : { ...camera, layer }`. A layer switch stores the new layer too when the URL holds a camera.
-- Catalog keys added: `filters.heading` "Filters", `filters.categories` "Categories", `filters.expansions` "Expansions", `filters.option` "{{name}} ({{number}})", `filters.showing` "{{visible}} of {{total}} shown", `filters.category.general` "General", `filters.category.exploration` "Exploration", `filters.category.buffs` "Buffs", `filters.category.other` "Other", `filters.category.hidden` "Not on the game's map", `filters.expansion.base` "Base game", `filters.expansion.heartsOfStone` "Hearts of Stone", `filters.expansion.bloodAndWine` "Blood and Wine", `feature.card` "Selected place", `feature.open` "Open floor plan", `feature.close` "Close".
+- Catalog keys added: `filters.heading` "Filters", `filters.categories` "Categories", `filters.expansions` "Expansions", `filters.option` "{{name}} ({{number}})", `filters.showing` "{{visible}} of {{total}} shown", `filters.category.general` "General", `filters.category.exploration` "Exploration", `filters.category.buffs` "Buffs", `filters.category.other` "Other", `filters.category.hidden` "Not on the game's map", `filters.expansion.base` "Base game", `filters.expansion.heartsOfStone` "Hearts of Stone", `filters.expansion.bloodAndWine` "Blood and Wine", `feature.card` "Selected place", `feature.open` "Open floor plan", `feature.close` "Close", `filters.scrollUp` "Earlier rows", `filters.scrollDown` "Later rows".
+- Modifies `src/routes/Design.tsx`: the `legend` group gets the boxes `legend/row/shown`, `legend/row/hidden`, `legend/row/focus` and `legend/arrows/rest` (a list of eight rows, scrolled to show the arrows), and the `card` group `card/feature/rest`, each with fixture names and counts from the catalog. `tests/ui/design-page.browser.test.tsx`'s list of names gains them.
 
 - [ ] **Step 1: Add the catalog keys**
 
-Add the sixteen keys to `src/i18n/locales/en/ui.json`.
+Add the eighteen keys to `src/i18n/locales/en/ui.json`.
 
 Run: `pnpm run i18n:types`
 Expected: exits 0; of the two generated files only `src/i18n/resources.d.ts` is expected to change.
@@ -2867,7 +4534,7 @@ const fill = (text: string, values: Readonly<Record<string, string | number>>): 
 
 function Harness({ named }: { named: boolean }) {
   const filters = useAtomValue(filtersAtom)
-  return <MapFilters legend={named ? LEGEND : undefined} strings={named ? STRINGS : undefined} counts={countFeatures(FEATURES, filters)} />
+  return <MapFilters legend={named ? LEGEND : undefined} strings={named ? STRINGS : undefined} counts={countFeatures(FEATURES, filters)} art={undefined} />
 }
 const mount = (named = true) =>
   render(
@@ -2877,7 +4544,9 @@ const mount = (named = true) =>
       </RegistryContext.Provider>
     </Suspense>,
   )
-const box = (name: string, number: number) => page.getByRole("checkbox", { name: fill(en.filters.option, { name, number }) })
+const row = (name: string, number: number) => page.getByRole("button", { name: fill(en.filters.option, { name, number }) })
+const SHOWN = ["aria-pressed", "true"] as const
+const HIDDEN = ["aria-pressed", "false"] as const
 const showing = (visible: number, total: number) => page.getByText(fill(en.filters.showing, { visible, total }))
 const stored = (): unknown => JSON.parse(localStorage.getItem("atlas.filters") ?? "null")
 
@@ -2885,60 +4554,68 @@ beforeEach(() => {
   localStorage.clear()
 })
 
-test("each category and expansion has a checkbox with its name and count, and the hidden category starts unticked", async () => {
+test("each category and expansion has a row with its name and count, and the hidden category starts hidden", async () => {
   await mount()
   await expect.element(showing(5, 6)).toBeVisible()
   await expect.element(page.getByRole("group", { name: en.filters.categories })).toBeVisible()
-  await expect.element(page.getByRole("group", { name: en.filters.expansions })).toBeVisible()
+  await expect.element(page.getByRole("group", { name: en.filters.expansions })).toBeInTheDocument()
   // the game's name where the legend and the strings have one, the catalog's otherwise
-  await expect.element(box("Common places", 3)).toBeChecked()
-  await expect.element(box(en.filters.category.exploration, 1)).toBeChecked()
-  await expect.element(box("Workshops", 1)).toBeChecked()
-  await expect.element(box(en.filters.category.other, 0)).toBeChecked()
-  await expect.element(box(en.filters.category.hidden, 1)).not.toBeChecked()
-  await expect.element(box(en.filters.expansion.base, 4)).toBeChecked()
-  await expect.element(box(en.filters.expansion.heartsOfStone, 1)).toBeChecked()
-  await expect.element(box(en.filters.expansion.bloodAndWine, 0)).toBeChecked()
-  expect(page.getByRole("checkbox").elements()).toHaveLength(8)
+  await expect.element(row("Common places", 3)).toHaveAttribute(...SHOWN)
+  await expect.element(row(en.filters.category.exploration, 1)).toHaveAttribute(...SHOWN)
+  await expect.element(row("Workshops", 1)).toHaveAttribute(...SHOWN)
+  await expect.element(row(en.filters.category.other, 0)).toHaveAttribute(...SHOWN)
+  await expect.element(row(en.filters.category.hidden, 1)).toHaveAttribute(...HIDDEN)
+  await expect.element(row(en.filters.expansion.base, 4)).toHaveAttribute(...SHOWN)
+  await expect.element(row(en.filters.expansion.heartsOfStone, 1)).toHaveAttribute(...SHOWN)
+  await expect.element(row(en.filters.expansion.bloodAndWine, 0)).toHaveAttribute(...SHOWN)
+  expect(document.querySelectorAll("button[aria-pressed]")).toHaveLength(8)
 })
 
-test("unticking a category is stored and changes the summary and the expansion counts", async () => {
+test("a hidden row's label is #bf1f1f, a shown one's is not (section 6.5)", async () => {
   await mount()
-  await box("Common places", 3).click()
-  await expect.element(box("Common places", 3)).not.toBeChecked()
+  const label = (name: string, number: number) => getComputedStyle(row(name, number).element().querySelector("[data-part=label]")!).color
+  await expect.element(row(en.filters.category.hidden, 1)).toBeInTheDocument()
+  expect(label(en.filters.category.hidden, 1)).toBe("rgb(191, 31, 31)")
+  expect(label("Common places", 3)).not.toBe("rgb(191, 31, 31)")
+})
+
+test("hiding a category is stored and changes the summary and the expansion counts", async () => {
+  await mount()
+  await row("Common places", 3).click()
+  await expect.element(row("Common places", 3)).toHaveAttribute(...HIDDEN)
   await expect.element(showing(2, 6)).toBeVisible()
-  await expect.element(box(en.filters.expansion.base, 1)).toBeChecked()
+  await expect.element(row(en.filters.expansion.base, 1)).toHaveAttribute(...SHOWN)
   expect(stored()).toEqual({ hiddenCategories: ["hidden", "general"], hiddenExpansions: [] })
-  await box(en.filters.category.hidden, 1).click()
+  await row(en.filters.category.hidden, 1).click()
   await expect.element(showing(3, 6)).toBeVisible()
-  await expect.element(box(en.filters.expansion.base, 2)).toBeChecked()
+  await expect.element(row(en.filters.expansion.base, 2)).toHaveAttribute(...SHOWN)
   expect(stored()).toEqual({ hiddenCategories: ["general"], hiddenExpansions: [] })
 })
 
-test("unticking an expansion is stored and changes the category counts", async () => {
+test("hiding an expansion is stored and changes the category counts", async () => {
   await mount()
-  await box(en.filters.expansion.heartsOfStone, 1).click()
-  await expect.element(box(en.filters.expansion.heartsOfStone, 1)).not.toBeChecked()
-  await expect.element(box(en.filters.category.exploration, 0)).toBeChecked()
+  await row(en.filters.expansion.heartsOfStone, 1).click()
+  await expect.element(row(en.filters.expansion.heartsOfStone, 1)).toHaveAttribute(...HIDDEN)
+  await expect.element(row(en.filters.category.exploration, 0)).toHaveAttribute(...SHOWN)
   await expect.element(showing(4, 6)).toBeVisible()
   expect(stored()).toEqual({ hiddenCategories: ["hidden"], hiddenExpansions: ["hearts-of-stone"] })
 })
 
 test("the choice survives a remount with a new registry", async () => {
   const first = await mount()
-  await box("Workshops", 1).click()
-  await expect.element(box("Workshops", 1)).not.toBeChecked()
+  await row("Workshops", 1).click()
+  await expect.element(row("Workshops", 1)).toHaveAttribute(...HIDDEN)
   await first.unmount()
   await mount()
-  await expect.element(box("Workshops", 1)).not.toBeChecked()
+  await expect.element(row("Workshops", 1)).toHaveAttribute(...HIDDEN)
   await expect.element(showing(4, 6)).toBeVisible()
 })
 
-test("without the legend the catalog's names are used, and a click on the text toggles too", async () => {
+test("without the legend the catalog's names are used, and a click on the label toggles the row", async () => {
   await mount(false)
-  await expect.element(box(en.filters.category.general, 3)).toBeChecked()
-  await page.getByText(fill(en.filters.option, { name: en.filters.category.buffs, number: 1 })).click()
-  await expect.element(box(en.filters.category.buffs, 1)).not.toBeChecked()
+  await expect.element(row(en.filters.category.general, 3)).toHaveAttribute(...SHOWN)
+  await page.getByText(en.filters.category.buffs, { exact: true }).click()
+  await expect.element(row(en.filters.category.buffs, 1)).toHaveAttribute(...HIDDEN)
 })
 
 test("the panel was compiled by React Compiler", () => {
@@ -2946,7 +4623,7 @@ test("the panel was compiled by React Compiler", () => {
 })
 ```
 
-A checkbox keeps its name while it is toggled: a category's count does not depend on the hidden categories, and an expansion's not on the hidden expansions.
+A row keeps its name while it is toggled: a category's count does not depend on the hidden categories, and an expansion's not on the hidden expansions. The expansions group is checked with `toBeInTheDocument`, because with six rows showing at a time its rows may lie below the list's fold.
 
 - [ ] **Step 3: Run the test to verify it fails**
 
@@ -2958,7 +4635,7 @@ Expected: FAIL, cannot find `../../src/ui/MapFilters.tsx`.
 - [ ] **Step 5: Run the test to verify it passes**
 
 Run: `pnpm test --project browser tests/ui/filters.browser.test.tsx`
-Expected: 6 tests pass.
+Expected: 7 tests pass.
 
 - [ ] **Step 6: Add the two search params, test first**
 
@@ -2981,7 +4658,7 @@ test("a selection and a floor are kept when they are strings", () => {
 Run: `pnpm test --project unit tests/state/url.test.ts`
 Expected: FAIL: the key list lacks `floor` and `sel`.
 
-Add the two entries to `SEARCH_FIELDS`.
+Add the two entries to `SEARCH_FIELDS` and their two lines to `parseRegionSearch`.
 
 Run: `pnpm test --project unit tests/state/url.test.ts`
 Expected: 4 tests pass.
@@ -2989,21 +4666,13 @@ Expected: 4 tests pass.
 - [ ] **Step 7: Write the failing test `tests/routes/region-pins.browser.test.tsx`**
 
 ```tsx
-import { AtomRegistry } from "effect/reactivity"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { page } from "vitest/browser"
-import { render } from "vitest-browser-react"
 import "../../src/index.css"
-import { App } from "../../src/App.tsx"
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" }
-import { createAppRouter } from "../../src/router.tsx"
+import { layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts"
+import { openApp, restoreUrl, saveUrl } from "../open-app.ts"
 
-const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-const LEVELS = [
-  { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] },
-  { z: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [] },
-]
-const layerOf = (kind: string) => ({ _tag: "Available", kind, urlTemplate: `tiles/${kind}-0000000000000000/{z}/{x}/{y}.webp`, tileSize: 64, origin: { x: -256, y: 256 }, resolutions: [8, 4], levels: LEVELS })
 const pin = (tag: string, pinType: string, x: number, y: number, extra: Readonly<Record<string, unknown>> = {}) => ({
   id: `fixture-land/${pinType}/${tag}`,
   sourceTag: tag,
@@ -3034,15 +4703,8 @@ const FILES: Readonly<Record<string, unknown>> = {
     coverage: "data/coverage.dddddddddddddddd.json",
     legend: "data/legend.eeeeeeeeeeeeeeee.json",
   },
-  "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": {
-    id: "fixture-land",
-    gameWorld: "fixture_land",
-    bounds: { minX: -256, minY: -256, maxX: 256, maxY: 256 },
-    layers: [layerOf("regional"), layerOf("outdoor")],
-    controlPoints: [],
-    files: { features: "features.ffffffffffffffff.json" },
-  },
-  "/data/regions/fixture-land/features.ffffffffffffffff.json": { region: "fixture-land", features: FEATURES },
+  "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": manifestOf("fixture-land", [layerOf("regional"), layerOf("outdoor")]),
+  "/data/regions/fixture-land/features.0000000000000000.json": { region: "fixture-land", features: FEATURES },
   "/data/legend.eeeeeeeeeeeeeeee.json": {
     pinTypes: [{ pinType: "Entrance", nameStringId: "9000200" }, { pinType: "Harbor" }, { pinType: "Rift" }, { pinType: "RoadSign", nameStringId: "9000201" }, { pinType: "Whetstone" }],
     categories: [{ id: "general", nameStringId: "9000210" }, { id: "exploration", nameStringId: "9000211" }, { id: "buffs", nameStringId: "9000212" }, { id: "other" }, { id: "hidden" }],
@@ -3053,35 +4715,28 @@ const FILES: Readonly<Record<string, unknown>> = {
   },
 }
 
-let start = ""
 beforeEach(async () => {
-  start = location.href
+  saveUrl()
   localStorage.clear()
   await page.viewport(1280, 800)
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const url = String(input)
-    return url in FILES ? new Response(JSON.stringify(FILES[url])) : new Response("no", { status: 404 })
-  })
-  const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!
-  vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (this: HTMLImageElement, _value: string) {
-    descriptor.set!.call(this, PIXEL)
-  })
+  serve(FILES)
+  recordImages()
 })
 afterEach(async () => {
   vi.restoreAllMocks()
-  history.replaceState(null, "", start)
+  restoreUrl()
   await page.viewport(414, 896)
 })
-const open = async (url: string) => {
-  history.replaceState(null, "", url)
-  return render(<App router={createAppRouter()} registry={AtomRegistry.make()} />)
-}
+const open = async (url: string) => (await openApp(url)).screen
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 const fill = (text: string, values: Readonly<Record<string, string | number>>): string => text.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => String(values[key]))
 const map = () => page.getByRole("application", { name: en.map.label })
 const sel = (): string | null => new URLSearchParams(location.search).get("sel")
-const box = (name: string, number: number) => page.getByRole("checkbox", { name: fill(en.filters.option, { name, number }) })
+const row = (name: string, number: number) => page.getByRole("button", { name: fill(en.filters.option, { name, number }) })
+const SHOWN = ["aria-pressed", "true"] as const
+const HIDDEN = ["aria-pressed", "false"] as const
 const showing = (visible: number, total: number) => page.getByText(fill(en.filters.showing, { visible, total }))
+const layerValue = () => page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status")
 const card = () => page.getByRole("region", { name: en.feature.card })
 const storedView = (): unknown => JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null")
 /** Clicks the middle of the map until `done` holds. The pins are drawn a frame after they arrive, and the map reports a click 250 ms after it happens. */
@@ -3097,11 +4752,11 @@ test("the filter panel shows the game's category names and the counts of the reg
   await open("/fixture-land?x=100&y=50&res=2")
   await expect.element(page.getByRole("region", { name: en.filters.heading })).toBeVisible()
   await expect.element(showing(5, 6)).toBeVisible()
-  await expect.element(box("Common places", 3)).toBeChecked()
-  await expect.element(box("Exploration", 1)).toBeChecked()
-  await expect.element(box("Workshops", 1)).toBeChecked()
-  await expect.element(box(en.filters.category.hidden, 1)).not.toBeChecked()
-  await expect.element(box(en.filters.expansion.base, 4)).toBeChecked()
+  await expect.element(row("Common places", 3)).toHaveAttribute(...SHOWN)
+  await expect.element(row("Exploration", 1)).toHaveAttribute(...SHOWN)
+  await expect.element(row("Workshops", 1)).toHaveAttribute(...SHOWN)
+  await expect.element(row(en.filters.category.hidden, 1)).toHaveAttribute(...HIDDEN)
+  await expect.element(row(en.filters.expansion.base, 4)).toHaveAttribute(...SHOWN)
   await expect.element(page.getByRole("button", { name: en.filters.heading })).not.toBeInTheDocument()
 })
 
@@ -3137,13 +4792,13 @@ test("a pin of a hidden category cannot be clicked, and can again once the categ
   await clickMapUntil(() => sel() === CROSSING)
   await card().getByRole("button", { name: en.feature.close }).click()
   await expect.poll(sel).toBeNull()
-  await box("Common places", 3).click()
+  await row("Common places", 3).click()
   await expect.element(showing(2, 6)).toBeVisible()
-  await wait(300)
+  await quiet()
   await map().click()
   await wait(500)
   expect(sel()).toBeNull()
-  await box("Common places", 3).click()
+  await row("Common places", 3).click()
   await clickMapUntil(() => sel() === CROSSING)
 })
 
@@ -3156,7 +4811,7 @@ test("on a phone the filter panel is closed until the Filters button is pressed"
   await expect.element(map()).toBeVisible()
   await button.click()
   await expect.element(button).toHaveAttribute("aria-expanded", "true")
-  await expect.element(box("Common places", 3)).toBeChecked()
+  await expect.element(row("Common places", 3)).toHaveAttribute(...SHOWN)
   await clickMapUntil(() => sel() === CROSSING)
 })
 
@@ -3166,13 +4821,13 @@ test("a move stores the view with its layer, and a later visit without a view re
   await first.unmount()
   await open("/fixture-land")
   await expect.poll(() => location.search).toBe("?x=100&y=50&res=4&layer=outdoor")
-  await expect.element(page.getByRole("radio", { name: en.map.layer.outdoor })).toBeChecked()
+  await expect.element(layerValue()).toHaveTextContent(en.map.layer.outdoor)
 })
 
 test("a link that names a view or a layer is not replaced by the stored view", async () => {
   localStorage.setItem("atlas.view.fixture-land", JSON.stringify({ x: 100, y: 50, res: 4, layer: "outdoor" }))
   const first = await open("/fixture-land?x=-50&y=20&res=8")
-  await expect.element(page.getByRole("radio", { name: en.map.layer.regional })).toBeChecked()
+  await expect.element(layerValue()).toHaveTextContent(en.map.layer.regional)
   await expect.poll(storedView).toEqual({ x: -50, y: 20, res: 8, layer: "regional" })
   expect(location.search).toBe("?x=-50&y=20&res=8")
   await first.unmount()
@@ -3186,7 +4841,8 @@ Notes for the expectations:
 
 - The camera in each URL is centred on the pin the test clicks, so the pin is in the middle of the map element whatever the layout is. `locator.click()` clicks the middle of an element.
 - `sel` is read through `URLSearchParams` because the router percent-encodes the slashes of a feature ID.
-- The stylesheet is imported because the app's own import of it is in `src/main.tsx`, which a test does not run; without it the `md:` classes do nothing.
+- The stylesheet is imported because the app's own import of it is in `src/main.tsx`, which a test does not run; without it the `lg:` classes do nothing. At 1280 × 800 the page has the map screen's layout (from 64 rem), at 390 × 844 the phone's.
+- The fixture serves no pin symbols, so every pin is Task 9's badge; a click in the middle of the map hits the pin the camera is centred on.
 - In the last test the fitted view is `x=0&y=0&res=2`, as in Plan 03's region test: the layers limit the view to 2 m per pixel and finer is not allowed.
 
 - [ ] **Step 8: Run the test to verify it fails**
@@ -3194,7 +4850,7 @@ Notes for the expectations:
 Run: `pnpm test --project browser tests/routes/region-pins.browser.test.tsx`
 Expected: FAIL: the first test finds no region named "Filters".
 
-- [ ] **Step 9: Write `FeatureCard.tsx`, `FeatureLayer.tsx`, `MapInteractions.tsx`, the new rule in `atlas-map.css` and the wiring in `Region.tsx`**
+- [ ] **Step 9: Write `FeatureCard.tsx`, `FeatureLayer.tsx`, `MapInteractions.tsx`, the wiring in `Region.tsx` and the boxes in `Design.tsx`**
 
 - [ ] **Step 10: Update Plan 03's region test**
 
@@ -3207,10 +4863,10 @@ No assertion of that file changes: the selection and the last view add nothing t
 - [ ] **Step 11: Run the checks**
 
 Run: `pnpm test --project browser tests/routes tests/ui`
-Expected: 8 tests pass in `region-pins.browser.test.tsx`, 9 in `region.browser.test.tsx`, 6 in `filters.browser.test.tsx` and 3 in `shadcn.browser.test.tsx`.
+Expected: 8 tests pass in `region-pins.browser.test.tsx`, 21 in `region.browser.test.tsx`, 7 in `filters.browser.test.tsx`, and the other files of `tests/ui` as before.
 
 Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check`
-Expected: all pass. `i18n:check` reports no unused key: each of the sixteen is read in a literal `t(...)` call.
+Expected: all pass. `i18n:check` reports no unused key: each of the eighteen is read in a literal `t(...)` call.
 
 - [ ] **Step 12: Commit**
 
@@ -3221,23 +4877,25 @@ git commit -m "feat: show filterable pins on the region page with the selection 
 
 ---
 
-### Task 10: Search
+### Task 12: Search
 
 Settings and measurements: [stack decisions](../../stack.md), section Search. The place names in the unit test are invented for the test; the expected results were produced by running these exact settings on this exact list.
 
 Prototype, 2026-12-08:
 
 - The component test below passed against a throwaway `SearchBox` over the real search functions, with a stand-in for `t`. A shadcn `Input` accepts `role="combobox"` and the ARIA attributes, and `locator.fill` drives its `onChange`.
-- A page that changes the selection and moves the view in one handler was run against two forms of the map's camera effect. When the effect depended on the camera object, a new object with the old numbers arrived with the selection and, under reduced motion, put the map back where it had been. When it depended on the three numbers, the map ended on the chosen place with and without reduced motion. Hence the change to `AtlasMap.tsx` below.
+- A page that changes the selection and moves the view in one handler was run against two forms of the map's camera effect. When the effect depended on the camera object, a new object with the old numbers arrived with the selection and, under reduced motion, put the map back where it had been. When it depended on the three numbers, the map ended on the chosen place with and without reduced motion. Plan 03 already made `AtlasMap.tsx` depend on the three numbers, so this task does not change it; the reduced-motion test below guards it.
+
+The look: [`docs/ui.md`](../../ui.md), section 6.4 (the field and the result list) and 9.2 (its place: x 59.2, y 178, 329.2 × 50 px).
 
 **Files:**
 - Modify: `package.json`, `pnpm-lock.yaml`
 - Create: `src/search/normalize.ts`, `src/search/index.ts`, `src/ui/SearchBox.tsx`
-- Modify: `src/map/AtlasMap.tsx`, `src/routes/Region.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`, `tests/routes/region-pins.browser.test.tsx`
+- Modify: `src/routes/Region.tsx`, `src/routes/Design.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`, `tests/routes/region-pins.browser.test.tsx`, `tests/ui/design-page.browser.test.tsx`
 - Test: `tests/search/search.test.ts`, `tests/ui/search.browser.test.tsx`
 
 **Interfaces:**
-- Consumes: `featuresAtom(id)` and `stringsAtom(locale)` from Plan 03; `textOf` from `src/data/names.ts`; `moveTo` from Task 8; `useRegionSearch` from Plan 03; `Input` from Task 1. The selection is set with `setSearch({ sel })`; there is no `select` function.
+- Consumes: `featuresAtom(id)` and `stringsAtom(locale)` from Plan 03, read through `useDataAtom`; `textOf` from `src/data/names.ts`; `moveTo` from Task 10; `useRegionSearch` from Plan 03; `Input` from Task 1. The selection is set with `setSearch({ sel })`; there is no `select` function.
 - Produces, from `src/search/normalize.ts`:
 
   ```ts
@@ -3280,12 +4938,12 @@ Prototype, 2026-12-08:
   - Choosing puts the entry's text in the field, closes the list and calls `onChoose`.
   - While the list is open, the query is not blank and there is no result, a `<p role="status">` shows `search.noResults`.
   - One effect listens for `keydown` on the document: `/` focuses the field and its default action is prevented, unless the event's target is an `input`, a `textarea` or editable content, or Ctrl, Meta or Alt is held.
-
-- Modifies `src/map/AtlasMap.tsx`: the effect that applies the camera depends on the camera's three numbers, read into three constants before it, and not on the camera object. A parent that renders again with the same view, because the selection changed, must not make the map go back to that view while it is on its way to another.
+  - The look of section 6.4: the field in `w3-frame-input` (Task 8's `frameInput`), 50 px high, `#ffffff` at 0.098 inside, 28 px text in `#cba084`, the placeholder at 0.4; keyboard focus shows `w3-sel-map`, pulsing, and the outline. The list uses the legend row's look: the row band, 22 px `#dfdede`, `w3-sel-map` on the active option.
+- Modifies `src/routes/Design.tsx`: the `search` group gets `search/field/rest`, `search/field/focus`, `search/field/placeholder` and `search/list/active`. `tests/ui/design-page.browser.test.tsx`'s list of names gains them.
 - Modifies `src/routes/Region.tsx`:
-  - `<SearchBox>` is the first child of the `<aside>`.
+  - `<SearchBox>` comes before the legend section in the reading order. From 64 rem it is at section 9.2's place (x 59.2, y 178) and 329.2 px wide; below, it heads the column of section 9.4.
   - Its entries are the loaded features whose own name resolves: `{ id: feature.id, text, kind: "feature" }` with `text = textOf(strings, feature.nameStringId)`. A pin that shows only the name of its type is not an entry; there would be hundreds of identical results.
-  - The page keeps the map it gets from `onMapReady` in state. Choosing an entry finds the feature with that ID, calls `setSearch({ sel: feature.id }, { replace: true })` and `moveTo(map.getView(), [feature.position.x, feature.position.y])`. The URL's view follows when the move ends, as for any move.
+  - The page keeps the map it gets from `AtlasMap`'s `onMapReady` in state: the page is not a child of `AtlasMap`, so it cannot call `useMap()`. Choosing an entry finds the feature with that ID, calls `setSearch({ sel: feature.id }, { replace: true })` and `moveTo(map.getView(), [feature.position.x, feature.position.y])`. The URL's view follows when the move ends, as for any move.
 - Catalog keys added: `search.label` "Search places", `search.placeholder` "Search…", `search.noResults` "No places found", `search.results` "Search results".
 
 The two functions of `normalize.ts`, exactly. They are the 20 lines the stack decisions say the atlas owns:
@@ -3515,6 +5173,12 @@ test("the slash key focuses the field from elsewhere and is an ordinary characte
   await expect.element(field()).toHaveValue("a/b")
 })
 
+test("the field is the game's text input: 50 px high, 28 px text in #cba084 (section 6.4)", async () => {
+  await mount()
+  const style = getComputedStyle(field().element())
+  expect([style.height, style.fontSize, style.color]).toEqual(["50px", "28px", "rgb(203, 160, 132)"])
+})
+
 test("the search box was compiled by React Compiler", () => {
   expect(SearchBox.toString()).toContain("$[")
 })
@@ -3532,7 +5196,7 @@ Expected: FAIL, cannot find `../../src/ui/SearchBox.tsx`.
 - [ ] **Step 10: Run the test to verify it passes**
 
 Run: `pnpm test --project browser tests/ui/search.browser.test.tsx`
-Expected: 7 tests pass.
+Expected: 8 tests pass.
 
 - [ ] **Step 11: Add the failing region tests to `tests/routes/region-pins.browser.test.tsx`**
 
@@ -3568,19 +5232,21 @@ test("a pin without a name of its own is not in the search", async () => {
   await open("/fixture-land?x=0&y=0&res=2")
   await expect.element(showing(5, 6)).toBeVisible()
   await page.getByRole("combobox", { name: en.search.label }).fill("signpost")
-  await expect.element(page.getByRole("status")).toHaveTextContent(en.search.noResults)
+  await expect.element(page.getByText(en.search.noResults)).toBeVisible()
 })
 ```
+
+The message is found by its text, not as the page's one `status`: since Task 1 the layer switch's `<output>` is a `status` too.
 
 Run: `pnpm test --project browser tests/routes/region-pins.browser.test.tsx`
 Expected: FAIL: the three new tests find no combobox.
 
-- [ ] **Step 12: Change the camera effect in `AtlasMap.tsx` and wire the search into `Region.tsx`**
+- [ ] **Step 12: Wire the search into `Region.tsx` and add its boxes to `Design.tsx`**
 
 - [ ] **Step 13: Run the checks**
 
 Run: `pnpm test --project browser tests/routes tests/map`
-Expected: 11 tests pass in `region-pins.browser.test.tsx`; the tests of `atlas-map.browser.test.tsx` and `region.browser.test.tsx` pass unchanged. The reduced-motion test is the one that fails if the camera effect still depends on the camera object.
+Expected: 11 tests pass in `region-pins.browser.test.tsx`; the tests of `atlas-map.browser.test.tsx` and `region.browser.test.tsx` pass unchanged. The reduced-motion test is the one that would fail if the camera effect depended on the camera object.
 
 Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check`
 Expected: all pass.
@@ -3594,24 +5260,26 @@ git commit -m "feat: find a place by name"
 
 ---
 
-### Task 11: Footprints, the floor preview and the interior dialog
+### Task 13: Footprints, the floor preview and the interior dialog
 
-Prototype, 2026-12-08, in the scratch project of Task 9:
+Prototype, 2026-12-08, in the scratch project of Task 11:
 
 - The footprint test and the dialog test below passed against throwaway implementations, with a stand-in for `t`.
 - A shadcn `Dialog` whose `open` prop is driven from outside, with its content rendered only while open, closes on Escape through `onOpenChange(false)` and returns focus to the element that had it, a plain button or the map's element.
 - A footprint filled with `rgba(0,0,0,0.01)` is found by `getFeaturesAtPixel` anywhere inside its outline; without a fill only the outline is.
-- On a page with the map, the layers and the handlers of Task 8: a click on an entrance opened the dialog and Escape put focus back on the map; Enter on the map then opened it again, once the Enter handler prevented the default action; hovering the middle of the map showed the preview and hovering another element hid it; a synthetic touch tap pinned a preview whose Open button opened the dialog.
+- On a page with the map, the layers and the handlers of Task 10: a click on an entrance opened the dialog and Escape put focus back on the map; Enter on the map then opened it again, once the Enter handler prevented the default action; hovering the middle of the map showed the preview and hovering another element hid it; a synthetic touch tap pinned a preview whose Open button opened the dialog.
 
 Not prototyped: the wiring in `Region.tsx`, the region test and the end-to-end test, which need Plan 03's code and the built fixture data.
 
+The look: [`docs/ui.md`](../../ui.md), sections 6.9 (the floor preview), 6.10 (the interior dialog) and 6.2 (skinning the generated `Dialog`).
+
 **Files:**
 - Create: `src/interiors/footprints.ts`, `src/interiors/FootprintLayer.tsx`, `src/interiors/FloorPreview.tsx`, `src/interiors/InteriorDialog.tsx`, `e2e/catalog.ts`, `e2e/interiors.spec.ts`
-- Modify: `src/routes/Region.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`
+- Modify: `src/routes/Region.tsx`, `src/routes/Design.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`, `tests/ui/design-page.browser.test.tsx`
 - Test: `tests/interiors/footprints.browser.test.ts`, `tests/interiors/dialog.browser.test.tsx`, `tests/routes/region-interiors.browser.test.tsx`
 
 **Interfaces:**
-- Consumes: `InteriorIndex`, `Interior`, `InteriorFloor`, `FloorId` from the schema; `findFloor`, `entranceFloors`, `isMapped`, `worldToFloor` from Task 3; `interiorsAtom` from Task 5; `FOOTPRINT_OVERLAY`, `PreviewTarget` from Task 8; `FeatureCard`, `MapInteractions` from Task 9; `featureLabel`; `Button`, `Dialog`, `DialogContent`, `DialogTitle`, `DialogDescription` from Task 1.
+- Consumes: `InteriorIndex`, `Interior`, `InteriorFloor`, `FloorId` from the schema; `findFloor`, `entranceFloors`, `isMapped`, `worldToFloor` from Task 3; `interiorsAtom` from Task 5; `FOOTPRINT_OVERLAY`, `PreviewTarget` from Task 10; `FeatureCard`, `MapInteractions` from Task 11; `featureLabel`; `Button`, `Dialog`, `DialogContent`, `DialogTitle`, `DialogDescription` from Task 1.
 - Produces, from `src/interiors/footprints.ts`:
 
   ```ts
@@ -3638,6 +5306,7 @@ Not prototyped: the wiring in `Region.tsx`, the region test and the end-to-end t
   ```
 
   - `InteriorDialog` always renders `<Dialog open={props.open !== undefined} onOpenChange={(next) => { if (!next) props.onClose() }}>`, and inside it, only while open, `<DialogContent showCloseButton={false}>` at most 720 px wide. The root stays mounted so that the dialog can return focus when it closes.
+  - The look is the game's message dialog of section 6.10, through the overrides of section 6.2: body `#0e0d0c` at 0.949 in `w3-frame-dialog`, Task 8's `dialogHeader` bitmap, the title 24 px `#888478` centred and upper case, the description 24 px `#eddec1` centred, the buttons in `w3-frame-input-area`; floor buttons are the atlas's text buttons with `aria-pressed`. The backdrop is Task 1's (black at 0.898, no blur, no animation).
   - In the content: `<DialogTitle>` with `props.name ?? t("interior.title")`; `<DialogDescription>` with `interior.description`; when the interior has more than one floor, a `<div role="group">` named `interior.floors` with one `Button` for each floor in stored order, labelled `interior.floor` with its number, with `aria-pressed` true on the open floor, calling `onFloorChange` with the floor's ID; then `<FloorPicture>`; then a `Button` with `interior.close` that calls `onClose`.
   - `FloorPicture` of a floor without an image is a paragraph with `interior.missing`. Otherwise it is a `relative` box holding `<img src={baseUrl + image.path} width={image.width} height={image.height} alt={t("interior.imageAlt", { number })} />` and one marker for each entrance of the interior whose `floorId` is this floor and whose pixel, from `worldToFloor(floor, entrance.position)`, lies inside the picture. A marker is a `<span role="img">` named `interior.entrance`, positioned with `left` and `top` in percent of the picture's size, carrying the pixel rounded to one decimal in `data-u` and `data-v`. An entrance linked as `nearest` usually lies outside the picture and is not drawn.
 
@@ -3655,10 +5324,10 @@ Not prototyped: the wiring in `Region.tsx`, the region test and the end-to-end t
   }): React.ReactNode
   ```
 
-  A `<figure>` named `interior.preview`, with `position: fixed`, `left` and `top` the client position plus `PREVIEW_OFFSET`, and `pointer-events: none` unless pinned, so that it can never come between the pointer and the map and end the hover that shows it. It holds `<FloorPicture open={found} baseUrl={baseUrl} />`, so the picture, its `alt`, the entrance marks and the missing state are the dialog's; a `<figcaption>` with `interior.description`; and, when pinned, a `Button` with `feature.open` that calls `onOpen`.
+  The look of section 6.9: the panel frame and fill, the picture at its own aspect ratio, the caption 20 px `#cccccc`. A `<figure>` named `interior.preview`, with `position: fixed`, `left` and `top` the client position plus `PREVIEW_OFFSET`, and `pointer-events: none` unless pinned, so that it can never come between the pointer and the map and end the hover that shows it. It holds `<FloorPicture open={found} baseUrl={baseUrl} />`, so the picture, its `alt`, the entrance marks and the missing state are the dialog's; a `<figcaption>` with `interior.description`; and, when pinned, a `Button` with `feature.open` that calls `onOpen`.
 
 - Modifies `src/routes/Region.tsx`:
-  - It reads `useAtomValue(interiorsAtom(id))`. While the index is loading, and when it has failed, the page behaves as if the region had no interiors: no footprints, no entrance has a floor, and `floor` opens nothing. Plan 03's region tests serve no interiors file and must keep passing.
+  - It reads `interiorsAtom(id)` through `useDataAtom`. While the index is loading, and when it has failed, the page behaves as if the region had no interiors: no footprints, no entrance has a floor, and `floor` opens nothing. Plan 03's region tests serve no interiors file and must keep passing.
   - `floors` is `entranceFloors(index)` of the loaded index, and an empty map otherwise. Inside `<AtlasMap>`, `<FootprintLayer key={id} index={index} />` once the index is loaded.
   - The preview is page state: `const [preview, setPreview] = useState<PreviewTarget>()`.
   - `<MapInteractions>` now gets `floorOf={(feature) => floors.get(feature)}`, `onOpen={(floor, feature) => setSearch(feature === undefined ? { floor } : { sel: feature, floor })}`, `onPreview={setPreview}` and an `onEnter` that calls `setSearch({ floor })` with the floor of the selected feature when it has one.
@@ -3667,6 +5336,7 @@ Not prototyped: the wiring in `Region.tsx`, the region test and the end-to-end t
   - `<InteriorDialog open={search.floor === undefined ? undefined : findFloor(index, search.floor)} …>`. `name` is the label of the selected feature when that feature is one of the open interior's entrances. `onFloorChange` is `setSearch({ floor }, { replace: true })` and `onClose` is `setSearch({ floor: undefined }, { replace: true })`.
   - History: opening a floor adds an entry, so Back closes the dialog. Changing the floor and closing replace the entry. `floor` works without `sel`. A `floor` the index does not know opens nothing and stays in the URL.
 - Catalog keys added: `interior.title` "Floor plan", `interior.description` "Floor {{number}} of {{total}}", `interior.floors` "Floors", `interior.floor` "Floor {{number}}", `interior.imageAlt` "Plan of floor {{number}}", `interior.missing` "The game has no plan of this floor.", `interior.entrance` "Entrance", `interior.close` "Close", `interior.preview` "Floor plan preview".
+- Modifies `src/routes/Design.tsx`: the `preview` group gets `preview/floor/rest` and `preview/floor/pinned`, the `dialog` group `dialog/interior/rest` and `dialog/interior/missing`, with a synthetic picture (a grey square drawn in a canvas). `tests/ui/design-page.browser.test.tsx`'s list of names gains them.
 
 - [ ] **Step 1: Add the catalog keys**
 
@@ -3948,22 +5618,19 @@ Expected: 2 and 9 tests pass.
 - [ ] **Step 7: Write the failing test `tests/routes/region-interiors.browser.test.tsx`**
 
 ```tsx
-import { AtomRegistry } from "effect/reactivity"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
-import { render } from "vitest-browser-react"
 import "../../src/index.css"
-import { App } from "../../src/App.tsx"
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" }
-import { createAppRouter } from "../../src/router.tsx"
+import { PIXEL, manifestOf, quiet, serve } from "../browser.ts"
+import { openApp, restoreUrl, saveUrl } from "../open-app.ts"
 
-const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-// Levels of 1 and 0.5 m per pixel, so the view may go down to 0.25. At 0.5 a cluster spans 20 m and the two entrances, 52 m apart, stay separate.
-const LEVELS = [
+// Not the shared fixture: levels of 1 and 0.5 m per pixel, so the view may go down to 0.25. At 0.5 a cluster spans 20 m and the two entrances, 52 m apart, stay separate.
+const FINE_LEVELS = [
   { z: 0, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [] },
   { z: 1, minX: 0, maxX: 3, minY: 0, maxY: 3, absent: [] },
 ]
-const layerOf = (kind: string) => ({ _tag: "Available", kind, urlTemplate: `tiles/${kind}-0000000000000000/{z}/{x}/{y}.webp`, tileSize: 256, origin: { x: -256, y: 256 }, resolutions: [1, 0.5], levels: LEVELS })
+const fineLayerOf = (kind: string) => ({ _tag: "Available", kind, urlTemplate: `tiles/${kind}-0000000000000000/{z}/{x}/{y}.webp`, tileSize: 256, origin: { x: -256, y: 256 }, resolutions: [1, 0.5], levels: FINE_LEVELS })
 const pin = (tag: string, pinType: string, x: number, y: number, z: number, extra: Readonly<Record<string, unknown>> = {}) => ({
   id: `fixture-land/${pinType}/${tag}`,
   sourceTag: tag,
@@ -4014,14 +5681,10 @@ const FILES: Readonly<Record<string, unknown>> = {
     legend: "data/legend.eeeeeeeeeeeeeeee.json",
   },
   "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": {
-    id: "fixture-land",
-    gameWorld: "fixture_land",
-    bounds: { minX: -256, minY: -256, maxX: 256, maxY: 256 },
-    layers: [layerOf("regional"), layerOf("outdoor")],
-    controlPoints: [],
-    files: { features: "features.ffffffffffffffff.json", interiors: "interiors.9999999999999999.json" },
+    ...manifestOf("fixture-land", [fineLayerOf("regional"), fineLayerOf("outdoor")]),
+    files: { features: "features.0000000000000000.json", interiors: "interiors.9999999999999999.json" },
   },
-  "/data/regions/fixture-land/features.ffffffffffffffff.json": {
+  "/data/regions/fixture-land/features.0000000000000000.json": {
     region: "fixture-land",
     features: [
       pin("fixture_crossing", "RoadSign", 100, 50, 0, { nameStringId: "9000001" }),
@@ -4055,15 +5718,12 @@ const FILES: Readonly<Record<string, unknown>> = {
   "/data/strings/en.cccccccccccccccc.json": { locale: "en", strings: { "9000000": "Fixture Land", "9000001": "Fixture Crossing", "9000200": "Entrance", "9000201": "Signpost" } },
 }
 
-let start = ""
 beforeEach(async () => {
-  start = location.href
+  saveUrl()
   localStorage.clear()
   await page.viewport(1280, 800)
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const url = String(input)
-    return url in FILES ? new Response(JSON.stringify(FILES[url])) : new Response("no", { status: 404 })
-  })
+  serve(FILES)
+  // Not recordImages: tiles get the transparent pixel, a floor picture keeps its own source so its src can be asserted
   const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!
   vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (this: HTMLImageElement, value: string) {
     descriptor.set!.call(this, value.includes("/tiles/") ? PIXEL : value)
@@ -4071,7 +5731,7 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   vi.restoreAllMocks()
-  history.replaceState(null, "", start)
+  restoreUrl()
   await page.viewport(414, 896)
 })
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -4085,10 +5745,9 @@ const figure = () => page.getByRole("figure", { name: en.interior.preview })
 const card = () => page.getByRole("region", { name: en.feature.card })
 /** Opens the page and waits until the pins and the footprints are drawn: the panel shows the counts once the features are there, and the layers draw a frame later. */
 const open = async (url: string): Promise<void> => {
-  history.replaceState(null, "", url)
-  await render(<App router={createAppRouter()} registry={AtomRegistry.make()} />)
+  await openApp(url)
   await expect.element(page.getByText(fill(en.filters.showing, { visible: 3, total: 3 }))).toBeVisible()
-  await wait(300)
+  await quiet()
 }
 const repeatUntil = async (act: () => Promise<void> | void, done: () => boolean): Promise<void> => {
   for (let attempt = 0; attempt < 5 && !done(); attempt++) {
@@ -4214,7 +5873,7 @@ Expected: FAIL: no dialog appears in the first test.
 - [ ] **Step 10: Run the browser tests**
 
 Run: `pnpm test --project browser tests/routes tests/interiors`
-Expected: 8 tests pass in `region-interiors.browser.test.tsx`, 11 in `region-pins.browser.test.tsx` and 9 in `region.browser.test.tsx`; 2 and 9 in `tests/interiors`. Run `region-interiors.browser.test.tsx` three times in a row; all three runs must pass.
+Expected: 8 tests pass in `region-interiors.browser.test.tsx`, 11 in `region-pins.browser.test.tsx` and 21 in `region.browser.test.tsx`; 2 and 9 in `tests/interiors`. Run `region-interiors.browser.test.tsx` three times in a row; all three runs must pass.
 
 - [ ] **Step 11: Write `e2e/catalog.ts` and `e2e/interiors.spec.ts`**
 
@@ -4284,7 +5943,7 @@ git commit -m "feat: preview and open the floor plan of a cave or building"
 
 ---
 
-### Task 12: The Velen slice with one calibrated entrance and its floor
+### Task 14: The Velen slice with one calibrated entrance and its floor
 
 The calibrated entrance is the one the data sources document works through: the pin `cave_entrance_01` of the Crow's Perch werewolf lair, at world (−384.84, 571.74), which lands on pixel (397.9, 171.2) of the lair's 992 × 992 picture. Task 3 pins the arithmetic and Task 4 the extracted values; this task shows them in the running app.
 
@@ -4296,7 +5955,8 @@ Prototype, 2026-12-08, with `@playwright/test` 1.65.2 from Node: `chromium.launc
 
 **Interfaces:**
 - Consumes: the built app on a local preview server with real Velen data; the catalog `src/i18n/locales/en/ui.json`, imported `with { type: "json" }`, for every accessible name the script looks up.
-- Produces: `node tools/review/capture-pins-interiors.ts --base-url <origin> --out <directory>`. It writes the twelve images of the table below, prints one line for each image and the line `entrance mark <data-u> <data-v>` for each of the two dialog captures, and exits 1 when a mark is not `397.9 171.2` or a step times out.
+- Consumes, besides: `layerShots` and `Place` from Plan 03's `tools/review/layer-shots.ts`, imported, not copied or edited.
+- Produces: `node tools/review/capture-pins-interiors.ts --base-url <origin> --out <directory>`. It writes the twelve images of the table below and calls `layerShots({ baseUrl, out, places: [{ name: "lair-entrance", x: -384.84, y: 571.74 }] })`, which writes `lair-entrance-<kind>.png` for each base layer with its crosshair on the entrance and fails, naming the shot, on a page, map, tile or crosshair fault (Plan 03, Task 8). It prints one line for each image and the line `entrance mark <data-u> <data-v>` for each of the two dialog captures, and exits 1 when a mark is not `397.9 171.2` or a step times out.
 
   ```ts
   const LAIR_FLOOR = "E58C00C1-4ACF4FBD-C97987B0-85FED6F7.61A9E9EF-452F6EE7-5855D2A4-7F117EF2"
@@ -4314,7 +5974,7 @@ Prototype, 2026-12-08, with `@playwright/test` 1.65.2 from Node: `chromium.launc
   | Image, `<size>-<name>.png` | URL after `/velen-novigrad` | Then, before the screenshot |
   |---|---|---|
   | `overview` | none | Nothing: the fitted view, pins clustered |
-  | `filters` | none | Phone: click the button named `filters.heading`. Both: click the first checkbox of the group named `filters.categories`, and wait for the `filters.showing` text to change |
+  | `filters` | none | Phone: click the button named `filters.heading`. Both: click the first button of the group named `filters.categories`, and wait for the `filters.showing` text to change |
   | `search` | none | Fill the combobox named `search.label` with `downwaren`, one letter short, and wait for the list box named `search.results` |
   | `selected` | `?` + `AT_ENTRANCE` + `&sel=` + `LAIR_ENTRANCE` | Wait for the region named `feature.card` |
   | `dialog` | the same with `&floor=` + `LAIR_FLOOR` | Wait for the dialog and for its picture to load (`img.complete && img.naturalWidth === 992`), read the entrance mark's `data-u` and `data-v` |
@@ -4334,7 +5994,7 @@ Expected: all pass.
 Run:
 
 ```bash
-pnpm run extract --game-root "F:/SteamLibrary/steamapps/common/The Witcher 3"
+node tools/extract/cli.ts --game-root "$ATLAS_GAME_ROOT"
 pnpm run build
 ```
 
@@ -4348,9 +6008,9 @@ Start `pnpm run preview` as a background process, then run:
 node tools/review/capture-pins-interiors.ts --base-url http://localhost:4173 --out reference/review/pins-interiors
 ```
 
-Expected: exit code 0, twelve images in `reference/review/pins-interiors/`, and the line `entrance mark 397.9 171.2` twice. Stop the preview server afterwards.
+Expected: exit code 0, twelve images and the two `lair-entrance-<kind>.png` layer shots in `reference/review/pins-interiors/`, and the line `entrance mark 397.9 171.2` twice. Stop the preview server afterwards.
 
-If the phone `preview` capture times out because the tap opened the dialog, the tap did not arrive as a touch: report it, and do not change the click table of Task 8 to make the capture pass.
+If the phone `preview` capture times out because the tap opened the dialog, the tap did not arrive as a touch: report it, and do not change the click table of Task 10 to make the capture pass.
 
 - [ ] **Step 4: Check the images against `docs/ui.md`**
 
@@ -4358,12 +6018,13 @@ View every image. Each line is a pass criterion; a line that fails is a finding 
 
 | Image | Must show |
 |---|---|
-| `desktop-overview` | The side panel 320 px wide on the left with the search field above the filter panel; the map filling the rest; clusters with numbers and no overlapping heap of single pins; no zoom buttons |
-| `phone-overview` | The search field and the Filters button above the map; the filter panel closed; the map visible without scrolling |
-| `desktop-filters`, `phone-filters` | The first category unticked; the shown count lower than the total; on the phone the panel open under the bar |
+| `desktop-overview` | The map screen of `docs/ui.md` section 9.2: the tab row, the region box, the search field under it, the legend rows at the bottom left with the layer switch under them, the vignette on the left; the game's pin symbols; clusters as badges or as one symbol with a count, and no overlapping heap of single pins; no zoom buttons |
+| `phone-overview` | The column of section 9.4: the tab row, the region box, the map, the search field and the Filters button; the legend closed; the map visible without scrolling |
+| `desktop-filters`, `phone-filters` | The first category hidden, its label red and its icon crossed by the disabled overlay; the shown count lower than the total; on the phone the legend open under the layer switch |
 | `desktop-search`, `phone-search` | A result list under the field whose first entry is Downwarren, the signpost Plan 02's real-game test pins by name, found although the query misses a letter |
-| `desktop-selected`, `phone-selected` | The card with the pin's label, an Open floor plan button and a Close button; the selected pin with its yellow ring in the middle of the map; on the phone the card across the bottom of the map |
-| `desktop-dialog`, `phone-dialog` | The dialog centred, at most 720 px wide and within the phone's width; the lair's plan; one entrance mark on the north-west tip of the drawn cave, which is where the data sources document places it |
+| `desktop-selected`, `phone-selected` | The card in the game's tooltip look with the pin's label, an Open floor plan button and a Close button; the selected pin drawn over the game's pin glow, above the other pins, in the middle of the map; on the phone the card under the map |
+| `desktop-dialog`, `phone-dialog` | The game's message dialog, centred, at most 720 px wide and within the phone's width; the lair's plan; one entrance mark on the north-west tip of the drawn cave, which is where the data sources document places it |
+| `lair-entrance-regional`, `lair-entrance-outdoor` | The crosshair on the cave entrance on both base layers |
 | `desktop-preview` | The lair's plan beside the pointer, with its caption and no button |
 | `phone-preview` | The plan with an Open floor plan button |
 
@@ -4381,11 +6042,11 @@ git commit -m "test: add the capture script for pins, search and interiors on Ve
 
 - [ ] **Step 6: Owner step: sign off the slice against `docs/ui.md`**
 
-The owner opens the local preview on real Velen at 1920 × 1080 and on a phone, looks through the twelve images next to their own captures under `reference/`, and either approves or lists what differs from `docs/ui.md`. The roadmap makes this sign-off the pass criterion of Task 3. Plan 05 does not wait for it; what the owner lists becomes a follow-up change to `docs/ui.md` and the components.
+The owner opens the local preview on real Velen at 1920 × 1080 and on a phone, looks through the images next to their own captures under `reference/` and, once Task 16 has run, its contact sheets under `reference/fidelity/`, and either approves or lists what differs from `docs/ui.md`. The roadmap makes this sign-off the pass criterion of Task 3. Plan 05 does not wait for it; what the owner lists becomes a follow-up change to `docs/ui.md` and the components.
 
 ---
 
-### Task 13: Keyboard shortcuts
+### Task 15: Keyboard shortcuts
 
 The owner chose TanStack Hotkeys on 2026-12-08; the cross-plan ledger puts this task last in Plan 04, and Plan 05 adds its `quests` shortcut to the registry made here.
 
@@ -4397,7 +6058,7 @@ Prototype, 2026-12-08, in a scratch project with this repository's versions (Rea
   - The floor keys work while focus is inside the open interior dialog. The shortcuts fire while the map's `role="application"` element has focus.
   - `<HotkeysProvider suspendCharacterKeys>` turns off `/`, `L`, `F`, `[`, `]` and `?` and keeps `Mod+K` and `Escape`. `useFormatForAria` then gives no value for a suspended key, so `aria-keyshortcuts` names only the keys that work.
   - A test's outer `<HotkeysProvider defaultOptions={{ platform }}>` reaches the app's own provider: with `"mac"`, `Meta+K` fires and `Control+K` does not, and the help shows `⌘ K`.
-  - A `keydown` listener on the document still receives an `Escape` that the `close` shortcut handled, so Task 8's Escape for the preview keeps working.
+  - A `keydown` listener on the document still receives an `Escape` that the `close` shortcut handled, so Task 10's Escape for the preview keeps working.
   - `useHotkeyRegistrations()` lists every registration with `options.meta.name` and `options.enabled`, also from outside the app's provider.
   - The atom reads a stored `false` on the first render and stores `false` when the switch is turned off.
   - pnpm refused 0.35.0 on 2026-12-08 as younger than a day, together with the core it pins, `@tanstack/hotkeys` 0.47.0 (both published on 2026-12-07 at 20:02 UTC). With both excluded, the install printed `Packages awaiting approval: @tanstack/react-hotkeys skills`.
@@ -4409,12 +6070,12 @@ The package is a beta with no breaking-change policy. If `node_modules/@tanstack
 
 **Files:**
 - Create: `src/shortcuts/registry.ts`, `src/shortcuts/MapShortcuts.tsx`, `src/shortcuts/useShortcutAria.ts`, `src/shortcuts/ShortcutHelp.tsx`, `src/shortcuts/ShortcutsProvider.tsx`
-- Modify: `package.json`, `pnpm-lock.yaml`, `src/state/preferences.ts`, `src/App.tsx`, `src/ui/SearchBox.tsx`, `src/map/LayerSwitch.tsx`, `src/routes/Region.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`, `docs/ui.md`
+- Modify: `package.json`, `pnpm-lock.yaml`, `src/state/preferences.ts`, `src/App.tsx`, `src/ui/SearchBox.tsx`, `src/map/LayerSwitch.tsx`, `src/routes/Region.tsx`, `src/routes/Design.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`, `tests/ui/design-page.browser.test.tsx`
 - Modify, tests of earlier tasks: `tests/ui/search.browser.test.tsx`, `tests/routes/region-interiors.browser.test.tsx`, `e2e/interiors.spec.ts`
 - Test: `tests/shortcuts/shortcuts.browser.test.tsx`
 
 **Interfaces:**
-- Consumes: `useHotkeys`, `HotkeysProvider`, `useFormatForDisplay`, `useFormatForAria`, `HotkeyChord` from `@tanstack/react-hotkeys`; `SearchBox` from Task 10; `LayerSwitch`, `availableLayers`, `effectiveLayer` from Plan 03; `findFloor` from Task 3; the preferences of Task 6; `Button`, `Checkbox`, `Dialog`, `DialogContent`, `DialogTitle`, `DialogDescription` from Task 1.
+- Consumes: `useHotkeys`, `HotkeysProvider`, `useFormatForDisplay`, `useFormatForAria`, `HotkeyChord` from `@tanstack/react-hotkeys`; `SearchBox` from Task 12; `LayerSwitch`, `availableLayers`, `effectiveLayer` from Plan 03; `findFloor` from Task 3; the preferences of Task 6; `Button`, `Checkbox`, `Dialog`, `DialogContent`, `DialogTitle`, `DialogDescription` from Task 1.
 - Produces, exactly as Plan 05 expects it:
 
   ```ts
@@ -4441,9 +6102,11 @@ The package is a beta with no breaking-change policy. If `node_modules/@tanstack
   - `Mod` is Command on macOS and Control elsewhere. TypeScript rejects a misspelt key in the string form, which is why the registry uses strings.
   - Plan 05 adds `{ id: "quests", hotkey: "Q" }` to `shortcuts`, the key `shortcuts.quests`, the `quests` handler where the region page renders `<MapShortcuts>`, and the label in `ShortcutHelp`, whose `Record<ShortcutId, string>` makes a missing label a type error.
 - Produces, from `src/shortcuts/useShortcutAria.ts`: `export function useShortcutAria(): (ids: ReadonlyArray<ShortcutId>) => string | undefined`. The returned function gives the `aria-keyshortcuts` value of those entries, joined by spaces, and `undefined` when none of them is registered, enabled and not suspended.
+- The look of the shortcut list: the game's message dialog, as Task 13's (`docs/ui.md` sections 6.10 and 6.11). Each key is a key hint: `<kbd className="w3-key">` (Task 8's `frameKey`, the key cap of section 4.4) and its label. The single-key switch is a check box row of overlay 406: the row in `w3-sel-check` on keyboard focus with `w3-pulse-check`, Task 8's `checkOff` or `checkOn` symbol drawn as the box, `aria-hidden`, and the shadcn `Checkbox` kept for its role and name with its own box made transparent through `className` (section 6.2: the generated file is not edited).
+- Modifies `src/routes/Design.tsx`: the `keys` group gets `keys/hint/rest` (one key hint), the `dialog` group `dialog/shortcuts/rest`, `dialog/checkRow/off`, `dialog/checkRow/on` and `dialog/checkRow/focus`. `tests/ui/design-page.browser.test.tsx`'s list of names gains them.
 - Produces, from `src/shortcuts/ShortcutHelp.tsx`: `export function ShortcutHelp(props: { readonly open: boolean; readonly onClose: () => void }): React.ReactNode`, a dialog that lists every registry entry with its label and key, and holds the switch for single-key shortcuts.
 - Produces, in `src/state/preferences.ts`: `export const singleKeyShortcutsAtom = Atom.kvs({ runtime, key: "atlas.singleKeyShortcuts", schema: Schema.Boolean, defaultValue: () => true })`, beside the other preference atoms and with the same `runtime`.
-- Modifies `src/ui/SearchBox.tsx` (Task 10): the document `keydown` effect for `/` is deleted; the shortcuts do its work. The props become:
+- Modifies `src/ui/SearchBox.tsx` (Task 12): the document `keydown` effect for `/` is deleted; the shortcuts do its work. The props become:
 
   ```ts
   export function SearchBox(props: {
@@ -4476,13 +6139,13 @@ The package is a beta with no breaking-change policy. If `node_modules/@tanstack
     | Id | Handler | `undefined` when |
     |---|---|---|
     | `search`, `searchPalette` | `() => searchField.current?.focus()` | never |
-    | `close` | The first that applies: the card is shown, so `setSearch({ sel: undefined }, { replace: true })`; the filter panel is open, so close it; `search.sel` is set, so clear it in the same way | the preview is shown (Task 8's own Escape hides it), or none of the three applies |
+    | `close` | The first that applies: the card is shown, so `setSearch({ sel: undefined }, { replace: true })`; the filter panel is open, so close it; `search.sel` is set, so clear it in the same way | the preview is shown (Task 10's own Escape hides it), or none of the three applies |
     | `layer` | The page's layer change, the function `<LayerSwitch onChange>` gets, with the kind that follows the layer in effect in `availableLayers(manifest)`, wrapping round | fewer than two layers are available |
     | `filters` | Toggles the open state of the filter panel that the Filters button toggles | never |
     | `floorDown`, `floorUp` | `setSearch({ floor }, { replace: true })` with the ID of `open.interior.floors[open.number - 2]` or `[open.number]`, where `open` is the `findFloor` result the dialog shows | no floor is open, or there is no floor below or above |
     | `help` | `() => setHelpOpen(true)` | never |
 
-  - Each Escape therefore closes one thing: an open dialog or result list handles it before any shortcut, then the preview, the card, the filter panel and the selection, in that order. Escape in the search field with its list closed empties the field (Task 10) and also runs `close`; this is deliberate, and the fourth test of Step 3 pins it. From 768 px the filter panel is always shown, so `F` changes nothing visible there.
+  - Each Escape therefore closes one thing: an open dialog or result list handles it before any shortcut, then the preview, the card, the filter panel and the selection, in that order. Escape in the search field with its list closed empties the field (Task 12) and also runs `close`; this is deliberate, and the fourth test of Step 3 pins it. From 768 px the filter panel is always shown, so `F` changes nothing visible there.
 - Catalog keys added: `shortcuts.heading` "Keyboard shortcuts", `shortcuts.open` "Show keyboard shortcuts", `shortcuts.description` "Single-key shortcuts do nothing while you type in a field.", `shortcuts.closeDialog` "Close", `shortcuts.singleKeys` "Single-key shortcuts", `shortcuts.search` "Go to the search field", `shortcuts.searchPalette` "Go to the search field, even from another field", `shortcuts.close` "Close the card or the filter panel, or clear the selection", `shortcuts.layer` "Switch to the next map layer", `shortcuts.filters` "Open or close the filter panel", `shortcuts.floorDown` "Floor below", `shortcuts.floorUp` "Floor above", `shortcuts.help` "Show this list".
 
 - [ ] **Step 1: Install TanStack Hotkeys**
@@ -4653,7 +6316,7 @@ test("the components were compiled by React Compiler", () => {
 Notes for the expectations:
 
 - `cleanup` runs before the two resets: vitest-browser-react unmounts at the start of the next test, which is too late for a reset of the singletons.
-- The fourth test still renders Task 10's `SearchBox`, whose `/` listener focuses the field; the test types inside the field, so the listener does not change its result. Step 7 removes the listener.
+- The fourth test still renders Task 12's `SearchBox`, whose `/` listener focuses the field; the test types inside the field, so the listener does not change its result. Step 7 removes the listener.
 
 - [ ] **Step 4: Run the test to verify it fails**
 
@@ -4769,7 +6432,7 @@ Expected: 7 tests pass.
 
 - [ ] **Step 7: Move the slash key out of `SearchBox` and name the keys on the controls**
 
-In `tests/ui/search.browser.test.tsx` (Task 10), delete `<button>elsewhere</button>` from `mount` and replace the test "the slash key focuses the field from elsewhere and is an ordinary character inside it" with:
+In `tests/ui/search.browser.test.tsx` (Task 12), delete `<button>elsewhere</button>` from `mount` and replace the test "the slash key focuses the field from elsewhere and is an ordinary character inside it" with:
 
 ```tsx
 test("the slash key is an ordinary character in the field", async () => {
@@ -4795,7 +6458,7 @@ Import `HotkeyManager`, `HotkeysProvider`, `KeyStateTracker` and `useHotkeyRegis
   KeyStateTracker.resetInstance()
 ```
 
-Replace `open` with `mount` and `open` below, keeping the comment on `open`, and add the helpers and the tests:
+Replace `open` with `mount` and `open` below, keeping the comment on `open`, and add the helpers and the tests. This `mount` renders the app inside a provider, which `openApp` cannot do, so the file imports `App` from `src/App.tsx`, `createAppRouter` from `src/router.tsx`, `AtomRegistry` from `effect/reactivity` and `render` from `vitest-browser-react` for it:
 
 ```tsx
 function Registrations() {
@@ -4814,7 +6477,7 @@ const mount = (url: string) => {
 const open = async (url: string): Promise<void> => {
   await mount(url)
   await expect.element(page.getByText(fill(en.filters.showing, { visible: 3, total: 3 }))).toBeVisible()
-  await wait(300)
+  await quiet()
 }
 const registrations = () => page.getByTestId("registrations")
 const searchField = () => page.getByRole("combobox", { name: en.search.label })
@@ -4845,7 +6508,7 @@ test("L switches to the next layer and replaces the history entry", async () => 
   const entries = history.length
   await userEvent.keyboard("l")
   await expect.poll(() => param("layer")).toBe("outdoor")
-  await expect.element(page.getByRole("radio", { name: en.map.layer.outdoor })).toBeChecked()
+  await expect.element(layerSwitch().getByRole("status")).toHaveTextContent(en.map.layer.outdoor)
   await userEvent.keyboard("l")
   await expect.poll(() => param("layer")).toBe("regional")
   expect(history.length).toBe(entries)
@@ -4942,8 +6605,8 @@ test("each shortcut is registered once, and the controls name their keys", async
 
 Notes for the expectations:
 
-- The probe is a `<p>`, not an `<output>`, because an `<output>` has the role `status` and Task 10's tests look for the one status on the page.
-- The phone test uses `mount`, because `open` waits for the filter panel's text, which a phone hides until the panel opens. The Filters button is not displayed from 768 px, so its `aria-keyshortcuts` is checked on the phone.
+- The probe is a `<p>`, not an `<output>`, because an `<output>` has the role `status`, which the layer switch's value already has.
+- The phone test uses `mount`, because `open` waits for the filter panel's text, which a phone hides until the panel opens. The Filters button is not displayed from 64 rem, so its `aria-keyshortcuts` is checked on the phone.
 - A registration list is compared whole: `toHaveTextContent` with a string matches the element's whole text in Vitest 5.
 - The house's two floors are `house.1` and `house.2`, so `]` at floor 2 and `[` at floor 1 have no handler, which the registration list shows.
 
@@ -4957,7 +6620,7 @@ Write `src/shortcuts/ShortcutsProvider.tsx` as the Interfaces show it, with `use
 - [ ] **Step 10: Run the browser tests**
 
 Run: `pnpm test --project browser tests/routes tests/interiors tests/ui tests/shortcuts`
-Expected: 16 tests pass in `region-interiors.browser.test.tsx`, 11 in `region-pins.browser.test.tsx` and 9 in `region.browser.test.tsx`; 2 and 9 in `tests/interiors`; 7 in `search.browser.test.tsx`; 7 in `shortcuts.browser.test.tsx`; the other files in `tests/ui` as before. Run `region-interiors.browser.test.tsx` three times in a row; all three runs must pass.
+Expected: 16 tests pass in `region-interiors.browser.test.tsx`, 11 in `region-pins.browser.test.tsx` and 21 in `region.browser.test.tsx`; 2 and 9 in `tests/interiors`; 7 in `search.browser.test.tsx`; 7 in `shortcuts.browser.test.tsx`; the other files in `tests/ui` as before. Run `region-interiors.browser.test.tsx` three times in a row; all three runs must pass.
 
 - [ ] **Step 11: Add the end-to-end test**
 
@@ -4977,20 +6640,9 @@ test("the slash key focuses the search field once the page has loaded", async ({
 Run: `pnpm run data:fixtures && pnpm run build && pnpm run test:e2e`
 Expected: 7 tests pass: the five of Plans 01 to 03 and the two in `e2e/interiors.spec.ts`.
 
-- [ ] **Step 12: Update `docs/ui.md`**
+- [ ] **Step 12: Check the shortcuts against `docs/ui.md`**
 
-In the component inventory add the row `| Shortcut list | shadcn `Dialog`, `Checkbox`, `Button` | `src/shortcuts/ShortcutHelp.tsx` |`. In the key bindings, add the shortcuts button after the Filters button in the Tab row; replace the `/` row with the rows below; and change the Effect of the row "Escape | Search field" to "Close the list when it is open; otherwise empty the field, and Escape also acts as in the row below":
-
-| Key | Where | Effect |
-|---|---|---|
-| `/`, Ctrl+K (⌘ K on macOS) | Anywhere but a text field; Ctrl+K in a text field too | Focus the search field |
-| Escape | No dialog open and no result list open | Close the preview, else the feature card, else the filter panel, else clear the selection |
-| `L` | Anywhere but a text field | Switch to the next map layer |
-| `F` | Anywhere but a text field | Open or close the filter panel (below 768 px; wider, the panel is always shown) |
-| `[`, `]` | A floor plan open | The floor below, the floor above |
-| `?` | Anywhere but a text field | Show the list of shortcuts |
-
-Add under the table: "The list of shortcuts has a switch for the single-key shortcuts (`/`, `L`, `F`, `[`, `]`, `?`), on by default and stored in the browser. Turned off, Ctrl+K and Escape still work (WCAG 2.1.4). Pan and zoom stay the map's own keys."
+`docs/ui.md` already lists the shortcut list (sections 6.1 and 6.11) and every key binding (section 6.12, Plan 05's `Q` row included); this task does not edit it. Compare the registry, the help list and the Tab order with the table of section 6.12, row by row. A difference is a finding to report to the controller, not a change to `docs/ui.md`.
 
 - [ ] **Step 13: Run the checks and commit**
 
@@ -4998,18 +6650,319 @@ Run: `pnpm check`
 Expected: exits 0.
 
 ```bash
-git add package.json pnpm-lock.yaml docs/ui.md src tests/shortcuts tests/ui/search.browser.test.tsx tests/routes/region-interiors.browser.test.tsx e2e/interiors.spec.ts
+git add package.json pnpm-lock.yaml src tests/shortcuts tests/ui/search.browser.test.tsx tests/routes/region-interiors.browser.test.tsx e2e/interiors.spec.ts
 git commit -m "feat: add keyboard shortcuts with a help list and a switch for single keys"
+```
+
+---
+
+### Task 16: Fidelity in the real app
+
+The owner asked for every icon and element to be as close to the game's original as possible, proven by image differences. The prototype proved it for its own code ([`docs/ui.md`](../../ui.md), section 11). This task proves it for the app: a local check renders the built app's pins and elements, compares them with reference renders of the game's originals by the method and thresholds of section 11, writes the numbers into section 11, and writes the pictures for the owner to a git-ignored folder.
+
+The check needs the game and the reference renders, which are game artwork and never enter the repository. It runs on a machine that has both, as the real-game extraction test does. Without them it prints that it was skipped and exits 0, so CI never runs it. The metric code is tested in CI with synthetic images.
+
+Prototype: the method is the prototype harness's (`proto-w3`, `fidelity/metrics.ts`), whose numbers are section 11. `ssim.js` 5.0.1 (MIT, published 2026-12-05, no dependencies, ships its types) gave those SSIM numbers with the options below. `sharp` 0.35.6 and `playwright` 1.65.2 are already in the repository.
+
+**Files:**
+- Create: `tools/fidelity/image.ts`, `tools/fidelity/metrics.ts`, `tools/fidelity/manifest.ts`, `tools/fidelity/sheets.ts`, `tools/fidelity/run.ts`
+- Modify: `package.json`, `pnpm-lock.yaml`, `docs/ui.md`, `docs/stack.md`
+- Test: `tests/fidelity/metrics.test.ts`, `tests/fidelity/manifest.test.ts`
+
+**Interfaces:**
+- Consumes: the `data-fidelity` boxes of `/design` (Tasks 1, 8, 9, 11 to 15); `runExtract` is not called: the step runs the extractor's command line.
+- Produces, from `tools/fidelity/image.ts`:
+
+  ```ts
+  export interface Rgba { readonly width: number; readonly height: number; readonly data: Uint8Array }
+  export interface Box { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+  export function blank(width: number, height: number, fill?: readonly [number, number, number, number]): Rgba
+  export function readPng(file: string): Promise<Rgba>          // sharp(file).ensureAlpha().raw()
+  export function decodePng(bytes: Uint8Array): Promise<Rgba>
+  export function writePng(file: string, image: Rgba): Promise<void>
+  export function crop(image: Rgba, box: Box): Rgba
+  export function padTo(image: Rgba, width: number, height: number): Rgba   // transparent, at the top left
+  export function over(image: Rgba, background: readonly [number, number, number]): Rgba
+  export function borderMedian(image: Rgba): readonly [number, number, number]
+  ```
+
+- Produces, from `tools/fidelity/metrics.ts`, the method of section 11:
+
+  ```ts
+  export const PIXEL = 24
+  export const SCREENSHOT = { pixel: 48, share: 0.2, ssim: 0.8 } as const
+  export const MODEL_FAULT = { pixel: 24, share: 0.03, ssim: 0.995 } as const
+  export const CALIBRATION_MARGIN = { share: 0.02, ssim: 0.005 } as const
+  export interface CompareOptions {
+    readonly pixel: number
+    readonly align: "anchor" | "search"
+    readonly radius: number
+    readonly background: readonly [number, number, number]
+    readonly opaque: boolean
+  }
+  export interface Metrics {
+    readonly offset: readonly [number, number]
+    readonly inked: number
+    readonly differing: number
+    readonly share: number
+    readonly ssim: number
+    readonly window: Box
+  }
+  export interface Comparison { readonly metrics: Metrics; readonly reference: Rgba; readonly app: Rgba; readonly heat: Rgba }
+  export type Judgement =
+    | { readonly _tag: "Fixed"; readonly pixel: number; readonly share: number; readonly ssim: number }
+    | { readonly _tag: "Calibrated"; readonly pixel: number; readonly calibration: { readonly share: number; readonly ssim: number } }
+  export function compare(reference: Rgba, app: Rgba, options: CompareOptions): Comparison
+  export function judge(metrics: Pick<Metrics, "share" | "ssim">, judgement: Judgement): ReadonlyArray<string>
+  ```
+
+  - `compare` pads both images to the larger width and height. Channels are compared premultiplied by alpha, so two transparent pixels are equal whatever their colour.
+  - Registration: the whole-pixel shift of the app's image within `radius` on each axis with the least sum of absolute premultiplied differences; a tie goes to the shorter shift. `offset` is that shift. `"anchor"` measures at no shift (an element is where the app places it); `"search"` measures at `offset` (a crop of a screenshot, whose place is not exact).
+  - A pixel differs when its largest channel difference, alpha included, is above `pixel`. `inked` counts the pixels where either image has alpha above 0; `share` is `differing / inked`, and 0 when `inked` is 0.
+  - With `opaque` (a screenshot reference), the app's image is put over `background` after the shift, and only its footprint is compared: the pixels where its alpha is above 0, grown by 2 px. The reference's terrain and labels around it are not counted.
+  - SSIM is `ssim(a, b, { ssim: "gaussian", downsample: false, windowSize: Math.min(11, width, height), bitDepth: 8, k1: 0.01, k2: 0.03, rgb2grayVersion: "integer" }).mssim` from `ssim.js`, over the compared window with both images put over `background`; 1 when the window is narrower than 3 px.
+  - `heat` colours each pixel's largest difference from black through blue, red and yellow to white.
+  - `judge` returns the failures as text, empty when within. `Fixed`: share at most `share` and SSIM at least `ssim`. `Calibrated`: share at most the calibration's share plus `CALIBRATION_MARGIN.share`, and SSIM at least the calibration's SSIM minus `CALIBRATION_MARGIN.ssim`.
+
+- Produces, from `tools/fidelity/manifest.ts`, the form of the reference folder:
+
+  ```ts
+  export const FidelityRatio = Schema.Literals([1, 2, 3])
+  const BoxSchema = Schema.Struct({ x: Schema.Finite, y: Schema.Finite, width: Schema.Finite, height: Schema.Finite })
+  export const FidelityTarget = Schema.TaggedUnion({
+    Box: { name: Schema.String },                                      // a data-fidelity name on /design
+    Screen: { path: Schema.String, crop: BoxSchema },                  // a region of an app page at 1920 × 1080, CSS px
+  })
+  export const FidelityJudgement = Schema.TaggedUnion({
+    Fixed: { pixel: Schema.Int, share: Schema.Finite, ssim: Schema.Finite },
+    Calibrated: { pixel: Schema.Int, calibration: Schema.Record(Schema.Literals(["1", "2", "3"]), Schema.Struct({ share: Schema.Finite, ssim: Schema.Finite })) },
+  })
+  export const FidelityEntry = Schema.Struct({
+    id: Schema.String,
+    group: Schema.String,
+    /** A PNG in the folder; `{ratio}` is replaced by 1, 2 or 3. */
+    reference: Schema.String,
+    ratios: Schema.NonEmptyArray(FidelityRatio),
+    target: FidelityTarget,
+    align: Schema.Literals(["anchor", "search"]),
+    radius: Schema.Int,
+    judgement: FidelityJudgement,
+    /** A known open item: its numbers are reported under "open" with this text, never as within. */
+    open: Schema.optionalKey(Schema.String),
+  })
+  export const FidelityManifest = Schema.Struct({ version: Schema.Literal(1), entries: Schema.Array(FidelityEntry) })
+  export function loadManifest(folder: string): Promise<FidelityManifest>
+  ```
+
+  - `loadManifest` reads `<folder>/manifest.json` with `Schema.decodeEffect(Schema.fromJsonString(FidelityManifest))`. It rejects two entries with one `id`, a `Calibrated` entry without the numbers of one of its ratios, and a reference file that does not exist for one of its ratios, each with the entry's `id` in the message.
+  - Groups follow section 11.1 with the prefix `app`: `app pins map`, `app pins legend`, `app bitmap and text pins map`, `app bitmap and text pins legend`, `app ui parts vs JPEXS` (JPEXS is the JPEXS Free Flash Decompiler, version 26.6.0, which section 11 uses), `app composites vs model render`, `app screenshot map pins`, `app screens`. Each entry against a JPEXS or model render is `Calibrated` with the calibration numbers of section 11 for the same element; each against a screenshot is `Fixed` with `SCREENSHOT`.
+  - The reference folder is made outside the repository from the game: the reference renders of section 11 (the extraction's renderer validated against JPEXS 26.6.0, JPEXS renders, crops of the game's screenshots) and their calibration numbers. The fidelity prototype's harness writes exactly these. `ATLAS_FIDELITY_REFERENCE` names the folder.
+
+- Produces, from `tools/fidelity/sheets.ts`:
+  - `triptych(comparison, caption): Promise<Uint8Array>`: the reference, the app's image and the heat map side by side at their pixel size on a checkerboard, 8 px apart, with the caption (id, ratio, share, SSIM, result) under them, rendered with sharp from an SVG text layer.
+  - `contactSheet(triptychs): Promise<Uint8Array>`: the triptychs of one group and ratio in rows, at most 1920 px wide.
+
+- Produces, from `tools/fidelity/run.ts`: `node tools/fidelity/run.ts --base-url <origin> [--out <folder>] [--group <regular expression>]`, run through the script `"fidelity": "node tools/fidelity/run.ts"`.
+  - When `ATLAS_GAME_ROOT` or `ATLAS_FIDELITY_REFERENCE` is not set, it prints `fidelity skipped: set ATLAS_GAME_ROOT and ATLAS_FIDELITY_REFERENCE` and exits 0.
+  - `--out` defaults to `reference/fidelity`, which `.gitignore` already covers through `reference/`. The folder is emptied first.
+  - Per ratio 1, 2 and 3: a Chromium context of 1920 × 1080 CSS px at that device scale factor. It opens `/design`, waits for `document.fonts.ready` and every image to be decoded, and makes `html`, `body` and `main` transparent, so each box is captured with its own alpha (`locator.screenshot({ omitBackground: true, animations: "disabled" })`). A `Screen` target opens its path, waits until the map (role `application`, name `map.label` of the English catalog) is visible and the network is idle, and captures its crop. Each capture is compared with `compare` and judged with `judge`.
+  - Coverage: every `pins/…`, `frames/…` and `symbols/…` box on `/design` must have an entry for each ratio. A box without one is listed as "not compared" and fails the run, so a new symbol or element cannot slip past the check.
+  - It writes `results.json` (every entry, ratio and number), `results.md` (the tables of section 11.6 below), one triptych per entry and ratio under `<group>/`, one contact sheet per group and ratio under `sheets/`, and full-page screenshots of `/design` and of the region page at the start camera under `screens/`, at each ratio: the pictures for the owner.
+  - The exit code is 1 when an entry is outside its thresholds and has no `open`, or a box is not compared. An entry with `open` is counted as open and shown with its numbers and its text.
+
+- QuestReturn's drop shadow is the one known open item (sections 7.5, 11.2 and 13). Its entries carry `open` with the text: "QuestReturn's drop shadow: JPEXS draws this filter differently under a text field than under a shape, and neither JPEXS's blur nor the canvas's is known to be Scaleform's; a capture of the running game would settle it." Its thresholds are those of every other symbol; the shadow is not hidden by a wider one, and its numbers are written into section 11.6 as they come out.
+
+- [ ] **Step 1: Add the dependency**
+
+Run: `pnpm add -D --save-exact ssim.js@5.0.1`
+Expected: exits 0, and `package.json` lists `"ssim.js": "5.0.1"` without a range. If pnpm refuses it as younger than a day, the rule of Task 1, Step 1 applies.
+
+Add the script `"fidelity": "node tools/fidelity/run.ts"` to `package.json`.
+
+- [ ] **Step 2: Write the failing test `tests/fidelity/metrics.test.ts`**
+
+```ts
+import { expect, test } from "vitest"
+import { blank, type Rgba } from "../../tools/fidelity/image.ts"
+import { CALIBRATION_MARGIN, type CompareOptions, MODEL_FAULT, PIXEL, SCREENSHOT, compare, judge } from "../../tools/fidelity/metrics.ts"
+
+type Colour = readonly [number, number, number, number]
+const paint = (image: Rgba, size: number, at: readonly [number, number], colour: Colour): Rgba => {
+  for (let y = at[1]; y < at[1] + size; y++) for (let x = at[0]; x < at[0] + size; x++) image.data.set(colour, (y * image.width + x) * 4)
+  return image
+}
+const square = (at: readonly [number, number], colour: Colour): Rgba => paint(blank(20, 20), 10, at, colour)
+const WHITE: Colour = [255, 255, 255, 255]
+const OPTIONS: CompareOptions = { pixel: PIXEL, align: "anchor", radius: 2, background: [138, 115, 80], opaque: false }
+
+test("the thresholds are section 11's", () => {
+  expect([PIXEL, SCREENSHOT, MODEL_FAULT, CALIBRATION_MARGIN]).toEqual([
+    24,
+    { pixel: 48, share: 0.2, ssim: 0.8 },
+    { pixel: 24, share: 0.03, ssim: 0.995 },
+    { share: 0.02, ssim: 0.005 },
+  ])
+})
+
+test("an image against itself has no differing pixel and an SSIM of 1", () => {
+  const { metrics } = compare(square([5, 5], WHITE), square([5, 5], WHITE), OPTIONS)
+  expect([metrics.inked, metrics.differing, metrics.share, metrics.offset]).toEqual([100, 0, 0, [0, 0]])
+  expect(metrics.ssim).toBeCloseTo(1, 6)
+})
+
+test("a pixel differs above the threshold, and transparent pixels are equal whatever their colour", () => {
+  const near = compare(square([5, 5], WHITE), square([5, 5], [231, 255, 255, 255]), OPTIONS).metrics
+  const far = compare(square([5, 5], WHITE), square([5, 5], [230, 255, 255, 255]), OPTIONS).metrics
+  const clear = compare(square([5, 5], [255, 0, 0, 0]), square([5, 5], [0, 0, 255, 0]), OPTIONS).metrics
+  expect([near.differing, far.differing, far.share, clear.inked, clear.share]).toEqual([0, 100, 1, 0, 0])
+})
+
+test("an anchored element is measured where it is placed, a searched one where it fits best", () => {
+  const anchored = compare(square([5, 5], WHITE), square([6, 5], WHITE), OPTIONS).metrics
+  const searched = compare(square([5, 5], WHITE), square([6, 5], WHITE), { ...OPTIONS, align: "search" }).metrics
+  expect([anchored.offset, anchored.differing, searched.offset, searched.differing]).toEqual([[-1, 0], 20, [-1, 0], 0])
+})
+
+test("against an opaque reference only the app's footprint is compared", () => {
+  const reference = paint(paint(blank(20, 20, [138, 115, 80, 255]), 10, [5, 5], WHITE), 2, [0, 0], [0, 0, 0, 255])
+  const { metrics } = compare(reference, square([5, 5], WHITE), { ...OPTIONS, pixel: 48, opaque: true })
+  // the 10 px square grown by 2 px on each side; the dark mark in the corner is outside it
+  expect([metrics.inked, metrics.differing]).toEqual([196, 0])
+})
+
+test("a calibrated entry may be 2 points of share and 0.005 of SSIM worse than its calibration, and no more", () => {
+  const calibrated = { _tag: "Calibrated", pixel: 24, calibration: { share: 0.05, ssim: 0.9 } } as const
+  const failures = [
+    judge({ share: 0.069, ssim: 0.9 }, calibrated),
+    judge({ share: 0.071, ssim: 0.9 }, calibrated),
+    judge({ share: 0.05, ssim: 0.8951 }, calibrated),
+    judge({ share: 0.05, ssim: 0.8949 }, calibrated),
+  ]
+  expect(failures.map((list) => list.length)).toEqual([0, 1, 0, 1])
+  expect(judge({ share: 0.2, ssim: 0.8 }, { _tag: "Fixed", ...SCREENSHOT })).toEqual([])
+  expect(judge({ share: 0.21, ssim: 0.8 }, { _tag: "Fixed", ...SCREENSHOT })).toHaveLength(1)
+})
+```
+
+- [ ] **Step 3: Write the failing test `tests/fidelity/manifest.test.ts`**
+
+The PNGs are synthetic, written by the test into a temporary folder; no game artwork.
+
+```ts
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import sharp from "sharp"
+import { afterEach, expect, test } from "vitest"
+import { loadManifest } from "../../tools/fidelity/manifest.ts"
+
+const folders: Array<string> = []
+afterEach(() => {
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true })
+})
+const png = () => sharp({ create: { width: 2, height: 2, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer()
+const ENTRY = {
+  id: "pins/Whetstone/map",
+  group: "app pins map",
+  reference: "pins/Whetstone-map@{ratio}.png",
+  ratios: [1, 2],
+  target: { _tag: "Box", name: "pins/Whetstone/map" },
+  align: "anchor",
+  radius: 2,
+  judgement: { _tag: "Calibrated", pixel: 24, calibration: { "1": { share: 0.05, ssim: 0.9 }, "2": { share: 0.04, ssim: 0.92 } } },
+}
+const folderWith = async (entries: ReadonlyArray<unknown>, files: ReadonlyArray<string>): Promise<string> => {
+  const folder = mkdtempSync(join(tmpdir(), "fidelity-"))
+  folders.push(folder)
+  writeFileSync(join(folder, "manifest.json"), JSON.stringify({ version: 1, entries }))
+  for (const file of files) {
+    const path = join(folder, file)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, await png())
+  }
+  return folder
+}
+const BOTH = ["pins/Whetstone-map@1.png", "pins/Whetstone-map@2.png"]
+
+test("a folder with its manifest and every reference loads", async () => {
+  const manifest = await loadManifest(await folderWith([ENTRY], BOTH))
+  expect(manifest.entries.map((entry) => entry.id)).toEqual(["pins/Whetstone/map"])
+})
+
+test("two entries with one ID, a missing calibration and a missing file are refused by name", async () => {
+  await expect(loadManifest(await folderWith([ENTRY, ENTRY], BOTH))).rejects.toThrow("pins/Whetstone/map")
+  const noCalibration = { ...ENTRY, judgement: { _tag: "Calibrated", pixel: 24, calibration: { "1": { share: 0.05, ssim: 0.9 } } } }
+  await expect(loadManifest(await folderWith([noCalibration], BOTH))).rejects.toThrow("pins/Whetstone/map")
+  await expect(loadManifest(await folderWith([ENTRY], BOTH.slice(0, 1)))).rejects.toThrow("pins/Whetstone/map")
+})
+```
+
+- [ ] **Step 4: Run the tests to verify they fail**
+
+Run: `pnpm test tests/fidelity`
+Expected: FAIL, cannot find `../../tools/fidelity/image.ts`, `metrics.ts` and `manifest.ts`.
+
+- [ ] **Step 5: Write `tools/fidelity/image.ts`, `metrics.ts`, `manifest.ts`, `sheets.ts` and `run.ts`**
+
+As the Interfaces say. `run.ts` imports nothing from `src/` except the English catalog for the map's name, with `import en from "../../src/i18n/locales/en/ui.json" with { type: "json" }`, as `tools/review/layer-shots.ts` does.
+
+- [ ] **Step 6: Run the tests to verify they pass**
+
+Run: `pnpm test tests/fidelity`
+Expected: 6 tests in `metrics.test.ts` and 2 in `manifest.test.ts` pass.
+
+Run: `pnpm run fidelity -- --base-url http://localhost:4173` in a shell without the two variables.
+Expected: prints `fidelity skipped: set ATLAS_GAME_ROOT and ATLAS_FIDELITY_REFERENCE` and exits 0.
+
+- [ ] **Step 7: Run the check against the game**
+
+On the machine with the game and the reference folder, with `ATLAS_GAME_ROOT` and `ATLAS_FIDELITY_REFERENCE` set:
+
+```bash
+node tools/extract/cli.ts --game-root "$ATLAS_GAME_ROOT"
+pnpm run build
+pnpm run preview
+```
+
+Leave the preview running and, in a second shell:
+
+Run: `pnpm run fidelity -- --base-url http://localhost:4173`
+Expected: one line per group and ratio, `<group> @<ratio>: within <n> of <m>, open <k>`, then exit 0. A box listed as "not compared" gets its entry in the reference folder; an entry outside its thresholds is a fault in the app's drawing, fixed in the task's code, never by a wider threshold. QuestReturn's entries are listed as open with their numbers. Stop the preview.
+
+If either variable cannot be set on the machine running the plan, the task is not done: stop and report it to the controller. The numbers of Step 8 come only from a run.
+
+- [ ] **Step 8: Write the numbers into `docs/ui.md`**
+
+- Add section "11.6 The app" after 11.5: one sentence naming the check (`pnpm run fidelity`, this task) and the date of the run, then the tables of `reference/fidelity/results.md`: per group and ratio, within of compared and open; per entry outside or open, its numbers and its cause.
+- Add the `app …` groups as rows of the table in section 11.1.
+- In section 13, the QuestReturn item gains the app's numbers; it stays open.
+- Add one sentence to the end of section 11's first paragraph: "The app's own check compares the built app with the same references; its results are in section 11.6."
+
+From this task on, a commit that changes how a pin or an element is drawn runs the check again and updates section 11.6 in the same commit.
+
+- [ ] **Step 9: Show the owner**
+
+The pictures for the owner are in `reference/fidelity/`: `sheets/` (one contact sheet per group and ratio), `<group>/` (one triptych per entry: reference, app, difference) and `screens/` (the components page and the region page at ratios 1, 2 and 3). The folder is git-ignored. Report its path and the totals to the controller, who shows them to the owner.
+
+- [ ] **Step 10: Record the library and commit**
+
+In `docs/stack.md`, add a row "Fidelity check | `ssim.js` 5.0.1 with Sharp and Playwright" to the table of the chosen stack, and a section "Fidelity check": `ssim.js` 5.0.1, MIT, no dependencies, ships its types, published 2026-12-05; the SSIM options of this task; the reference folder stays outside the repository; and that `pixelmatch` is not used because section 11's rule counts premultiplied channel differences, which `metrics.ts` does itself.
+
+Run: `pnpm check`
+Expected: passes.
+
+```bash
+git add tools/fidelity tests/fidelity package.json pnpm-lock.yaml docs/ui.md docs/stack.md
+git commit -m "feat: compare the app's pins and elements with the game's originals"
 ```
 
 ---
 
 ## Out of scope
 
-- Pin symbols, colours and a font taken from the game: they follow the owner's captures and the approval of `docs/ui.md`.
 - Interiors of the regions other than Velen and Novigrad, and a correction for the 389 pictures drawn for another world's scale: roadmap Task 5.
 - Grouping floors that the game stores as separate entities into one building.
 - Search over quests, and a search index built ahead of time: Plan 05 and roadmap Task 5.
 - Translated names and choosing the locale from the browser: roadmap Task 6.
 - Discovered and undiscovered pins from a save: roadmap Task 7.
-- Zoom buttons. `docs/ui.md` has none; if the owner's review asks for them, they are added with its approval.
+- Zoom buttons. The game has no zoom control and `docs/ui.md` section 6.12 adds none.

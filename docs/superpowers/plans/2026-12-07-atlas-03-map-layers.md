@@ -966,7 +966,12 @@ Prototype: these exact Effect forms ran in Browser Mode and type-checked under t
     url: Schema.String,
     issue: Schema.String,
   }) {}
-  export type ManifestError = ManifestRequestError | ManifestDecodeError
+  /** The entry manifest at `url` lists no region or locale `id`; no request was made for it. */
+  export class ManifestNotListedError extends Schema.TaggedError<ManifestNotListedError, { readonly brand: unique symbol }>()("ManifestNotListedError", {
+    url: Schema.String,
+    id: Schema.String,
+  }) {}
+  export type ManifestError = ManifestRequestError | ManifestDecodeError | ManifestNotListedError
 
   export interface LoadedRegion {
     readonly manifest: RegionManifest
@@ -1000,7 +1005,7 @@ Prototype: these exact Effect forms ran in Browser Mode and type-checked under t
   - `entry` requests `<base>atlas.json`, where `<base>` is `import.meta.env.BASE_URL`. It is requested once per page and shared by the other three methods.
   - `region(id)` finds the region in the entry and requests its manifest. `baseUrl` is the manifest's URL up to and including the last `/`; the map resolves `urlTemplate` against it, and `features` resolves `files.features` against it.
   - `strings(locale)` finds the locale in the entry and requests its strings file.
-  - A region or locale that the entry does not list fails with `ManifestRequestError`, status 404 and `url` `<base>atlas.json#<id>`, without a request.
+  - A region or locale that the entry does not list fails with `ManifestNotListedError`, `url` the entry's URL `<base>atlas.json` and `id` the region ID or locale tag, without a request. A manifest the entry lists but the host answers with 404 is a `ManifestRequestError` with status 404, like any other failed request.
   - A request that fails or returns a status outside 200–299 is retried `MANIFEST_RETRIES` time after `MANIFEST_RETRY_DELAY`, then fails with `ManifestRequestError`; `status` is 0 when there was no response. A body that is not JSON (for example the preview server's HTML page when `atlas.json` is missing) or that does not decode fails with `ManifestDecodeError` and is not retried. Add a test for the not-JSON body: one request, `ManifestDecodeError`.
   - `failureOf` returns the typed error of a failed result and `undefined` for anything else.
   - Each atom family is `Atom.family((key) => atlasRuntime.atom(...).pipe(Atom.setIdleTTL(MANIFEST_IDLE)))`.
@@ -1046,7 +1051,7 @@ import type { ReactNode } from "react"
 import { afterEach, expect, test, vi } from "vitest"
 import { page } from "vitest/browser"
 import { render } from "vitest-browser-react"
-import { failureOf, featuresAtom, regionAtom, stringsAtom } from "../../src/data/atlas-data.ts"
+import { failureOf, featuresAtom, type ManifestError, regionAtom, stringsAtom } from "../../src/data/atlas-data.ts"
 import { LocaleTag, RegionId } from "../../src/data/schema.ts"
 
 const region = (id: string): RegionId => Schema.decodeSync(RegionId)(id)
@@ -1093,8 +1098,18 @@ function Region({ id, label }: { id: RegionId; label: string }) {
     ? `${label}: ${result.value.manifest.gameWorld} at ${result.value.baseUrl}`
     : error === undefined
       ? `${label}: loading`
-      : `${label}: ${error._tag} ${error.url} ${error._tag === "ManifestRequestError" ? error.status : "decode"}`
+      : `${label}: ${error._tag} ${error.url} ${detailOf(error)}`
   return <p>{text}</p>
+}
+function detailOf(error: ManifestError): string | number {
+  switch (error._tag) {
+    case "ManifestRequestError":
+      return error.status
+    case "ManifestDecodeError":
+      return "decode"
+    case "ManifestNotListedError":
+      return error.id
+  }
 }
 function Features({ id }: { id: RegionId }) {
   const result = useAtomValue(featuresAtom(id))
@@ -1147,7 +1162,7 @@ test("an HTTP 404 is a request error after one retry", async () => {
 test("a region the entry does not list fails without a request of its own", async () => {
   const spy = serve(ALL)
   await show(<Region id={region("atlantis")} label="unknown" />)
-  await expect.element(page.getByText("unknown: ManifestRequestError /atlas.json#atlantis 404")).toBeVisible()
+  await expect.element(page.getByText("unknown: ManifestNotListedError /atlas.json atlantis")).toBeVisible()
   expect(urls(spy)).toEqual(["/atlas.json"])
 })
 
@@ -1544,10 +1559,10 @@ git commit -m "feat: add layer geometry, the camera and the URL search fields"
 
   A `<fieldset>` with `<legend>` `map.layerSwitch` and one `<input type="radio" name="layer">` per manifest layer, labelled `map.layer.regional` or `map.layer.outdoor`. The radio of an `Unavailable` layer is `disabled`, and its label is followed by `map.layer.unavailable` in a `<small>`.
 
-- Produces, from `src/routes/Region.tsx`: `export function Region(): React.ReactNode`. It reads `useRegionParam()`, `useAtomValue(regionAtom(id))`, `useAtomValue(entryAtom)`, `useAtomValue(stringsAtom(DEFAULT_LOCALE))` and `useRegionSearch()`.
+- Produces, from `src/routes/Region.tsx`: `export function Region(): React.ReactNode`. It reads `useRegionParam()`, `useDataAtom(regionAtom(id))`, `useDataAtom(entryAtom)`, `useDataAtom(stringsAtom(DEFAULT_LOCALE))` and `useRegionSearch()`. `useDataAtom` (fix wave) reads a data atom like `useAtomValue` and asks again when the page mounts with a failure.
   - While the region loads: a paragraph with `region.loading`.
-  - `failureOf(result)` is a `ManifestRequestError` with status 404: an `h2` with `region.notFound` and a link home with `nav.home`.
-  - Any other failure: an `h2` with `region.loadFailed`.
+  - `failureOf(result)` is a `ManifestNotListedError`: an `h2` with `region.notFound` and a link home with `nav.home`.
+  - Any other failure, a listed manifest that answers 404 and a failure without a typed error included: an `h2` with `region.loadFailed`.
   - Loaded: an `h2` with `regionName` of the entry's record for this region (the region ID while the entry or the strings are loading), then `<LayerSwitch>`, then `<AtlasMap region={…} camera={cameraOf(search)} layer={effectiveLayer(manifest, search.layer)} onCameraChange={(camera) => setSearch(camera, { replace: true })} />`. A layer change calls `setSearch({ layer }, { replace: true })`.
   - Later plans add children to `AtlasMap` and panels beside it.
 
