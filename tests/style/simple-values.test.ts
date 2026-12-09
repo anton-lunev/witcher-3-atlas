@@ -17,6 +17,9 @@ const FRACTIONAL_PX = /(?:\d+\.\d+|\.\d+)px\b/g;
 const HAS_FRACTIONAL_PX = /(?:\d+\.\d+|\.\d+)px\b/;
 const WHOLE_PX = /(?<![.\d])-?\d+px\b/g;
 const HAS_WHOLE_PX = /(?<![.\d])-?\d+px\b/;
+const REM_EM_LITERAL = /(?<![A-Za-z0-9_.])(-?(?:\d+(?:\.\d+)?|\.\d+))(?:rem|em)\b/g;
+const DECIMAL_PERCENT = /(?<![A-Za-z0-9_.])-?(?:\d+\.\d+|\.\d+)%/g;
+const HAS_DECIMAL_PERCENT = /(?<![A-Za-z0-9_.])-?(?:\d+\.\d+|\.\d+)%/;
 const TAILWIND_ARBITRARY_TOKEN =
   /(?<=^|[\s"'`}])(?:(?:[^\s"'`{}[\]:]+(?:\[[^\]\s"'`{}]*\])?|\[[^\]\s"'`{}]*\]):)*-?(?:[A-Za-z0-9_-]+-)?\[(?:[^\]"'`\s{}]|\$\{[^}]*\})+\](?:\/(?:\[[^\]]+\]|[A-Za-z0-9_.]+))?!?/g;
 const CALC_START = /\bcalc\(/g;
@@ -25,6 +28,25 @@ const ANY_PX = /(?:\d+|\d*\.\d+)px\b/;
 const ANY_PX_OR_INTERP = /(?:\d+|\d*\.\d+|\})px\b/;
 const NON_FRACTIONAL_PX_OR_INTERP = /(?:(?<![.\d])-?\d+|\})px\b/;
 const TOKEN_BLOCK_HEADER = /^(?:@theme(?:\s+inline)?|:root)$/;
+
+function isQuarterStep(rawNumber: string): boolean {
+  const dot = rawNumber.indexOf(".");
+  if (dot === -1) return true;
+  const frac = rawNumber.slice(dot + 1).replace(/0+$/, "");
+  return frac === "" || frac === "25" || frac === "5" || frac === "75";
+}
+
+function hasImpreciseRemEm(text: string): boolean {
+  for (const match of text.matchAll(REM_EM_LITERAL)) {
+    const rawNumber = match[1];
+    if (rawNumber !== undefined && !isQuarterStep(rawNumber)) return true;
+  }
+  return false;
+}
+
+function isAllowed(allowlist: readonly AllowEntry[], file: string, value: string): boolean {
+  return allowlist.some((entry) => entry.file === file && entry.value === value);
+}
 
 function stripComments(source: string, isCss: boolean): string {
   const withoutBlocks = source.replace(/\/\*[\s\S]*?\*\//g, (match) =>
@@ -50,13 +72,28 @@ function scanCss(file: string, cleaned: string, allowlist: readonly AllowEntry[]
   const blockStack: boolean[] = [];
   let segmentStart = 0;
 
-  const checkWholePx = (segment: string, startIndex: number): void => {
+  const checkCssSegment = (segment: string, startIndex: number): void => {
     for (const match of segment.matchAll(WHOLE_PX)) {
       const value = match[0];
-      const allowed = allowlist.some((entry) => entry.file === file && entry.value === value);
-      if (!allowed) {
+      if (!isAllowed(allowlist, file, value)) {
         const line = lineNumberAt(cleaned, startIndex + match.index);
         violations.push(`${file}:${line}: unlisted CSS px literal "${value}"`);
+      }
+    }
+    for (const match of segment.matchAll(REM_EM_LITERAL)) {
+      const rawNumber = match[1];
+      if (rawNumber === undefined || isQuarterStep(rawNumber)) continue;
+      const value = match[0];
+      if (!isAllowed(allowlist, file, value)) {
+        const line = lineNumberAt(cleaned, startIndex + match.index);
+        violations.push(`${file}:${line}: unlisted CSS imprecise rem/em literal "${value}"`);
+      }
+    }
+    for (const match of segment.matchAll(DECIMAL_PERCENT)) {
+      const value = match[0];
+      if (!isAllowed(allowlist, file, value)) {
+        const line = lineNumberAt(cleaned, startIndex + match.index);
+        violations.push(`${file}:${line}: unlisted CSS decimal percent literal "${value}"`);
       }
     }
   };
@@ -66,14 +103,14 @@ function scanCss(file: string, cleaned: string, allowlist: readonly AllowEntry[]
     const inTokenBlock = blockStack.at(-1) === true;
     const isTokenDefinition = inTokenBlock && /^--[A-Za-z0-9_-]+\s*:/.test(trimmed);
     if (isTokenDefinition) return;
-    checkWholePx(segment, startIndex);
+    checkCssSegment(segment, startIndex);
   };
 
   for (let i = 0; i < cleaned.length; i += 1) {
     const ch = cleaned[i];
     if (ch === "{") {
       const rawHeader = cleaned.slice(segmentStart, i);
-      checkWholePx(rawHeader, segmentStart);
+      checkCssSegment(rawHeader, segmentStart);
       blockStack.push(TOKEN_BLOCK_HEADER.test(rawHeader.trim()));
       segmentStart = i + 1;
     } else if (ch === ";") {
@@ -132,6 +169,49 @@ function readTemplateLiteral(source: string, start: number): number {
   return source.length;
 }
 
+function checkStyleLiteral(
+  file: string,
+  cleaned: string,
+  start: number,
+  end: number,
+  isTemplate: boolean,
+  allowlist: readonly AllowEntry[],
+  coveredSpans: Array<readonly [number, number]>,
+  violations: string[],
+): void {
+  const content = cleaned.slice(start + 1, end - 1);
+  const pxPattern = isTemplate ? ANY_PX_OR_INTERP : ANY_PX;
+  const nonFracPxPattern = isTemplate ? NON_FRACTIONAL_PX_OR_INTERP : HAS_WHOLE_PX;
+
+  if (pxPattern.test(content)) {
+    coveredSpans.push([start, end]);
+    if (!HAS_FRACTIONAL_PX.test(content) || nonFracPxPattern.test(content)) {
+      if (!isAllowed(allowlist, file, content)) {
+        const line = lineNumberAt(cleaned, start);
+        violations.push(`${file}:${line}: unlisted style px value "${content}"`);
+      }
+    }
+    return;
+  }
+
+  if (hasImpreciseRemEm(content)) {
+    coveredSpans.push([start, end]);
+    if (!isAllowed(allowlist, file, content)) {
+      const line = lineNumberAt(cleaned, start);
+      violations.push(`${file}:${line}: unlisted style imprecise rem/em value "${content}"`);
+    }
+    return;
+  }
+
+  if (HAS_DECIMAL_PERCENT.test(content)) {
+    coveredSpans.push([start, end]);
+    if (!isAllowed(allowlist, file, content)) {
+      const line = lineNumberAt(cleaned, start);
+      violations.push(`${file}:${line}: unlisted style decimal percent value "${content}"`);
+    }
+  }
+}
+
 function scanStyleObjects(
   file: string,
   cleaned: string,
@@ -149,37 +229,13 @@ function scanStyleObjects(
       const ch = cleaned[i];
       if (ch === '"' || ch === "'") {
         const end = readQuotedLiteral(cleaned, i);
-        const content = cleaned.slice(i + 1, end - 1);
-        if (ANY_PX.test(content)) {
-          coveredSpans.push([i, end]);
-          if (!HAS_FRACTIONAL_PX.test(content) || HAS_WHOLE_PX.test(content)) {
-            const allowed = allowlist.some(
-              (entry) => entry.file === file && entry.value === content,
-            );
-            if (!allowed) {
-              const line = lineNumberAt(cleaned, i);
-              violations.push(`${file}:${line}: unlisted style px value "${content}"`);
-            }
-          }
-        }
+        checkStyleLiteral(file, cleaned, i, end, false, allowlist, coveredSpans, violations);
         i = end;
         continue;
       }
       if (ch === "`") {
         const end = readTemplateLiteral(cleaned, i);
-        const content = cleaned.slice(i + 1, end - 1);
-        if (ANY_PX_OR_INTERP.test(content)) {
-          coveredSpans.push([i, end]);
-          if (!HAS_FRACTIONAL_PX.test(content) || NON_FRACTIONAL_PX_OR_INTERP.test(content)) {
-            const allowed = allowlist.some(
-              (entry) => entry.file === file && entry.value === content,
-            );
-            if (!allowed) {
-              const line = lineNumberAt(cleaned, i);
-              violations.push(`${file}:${line}: unlisted style px value "${content}"`);
-            }
-          }
-        }
+        checkStyleLiteral(file, cleaned, i, end, true, allowlist, coveredSpans, violations);
         i = end;
         continue;
       }
@@ -198,14 +254,30 @@ function scanScript(file: string, cleaned: string, allowlist: readonly AllowEntr
 
   for (const match of cleaned.matchAll(TAILWIND_ARBITRARY_TOKEN)) {
     const value = match[0];
-    if (!ANY_PX_OR_INTERP.test(value)) continue;
     const start = match.index;
-    coveredSpans.push([start, start + value.length]);
-    if (HAS_FRACTIONAL_PX.test(value)) continue;
-    const allowed = allowlist.some((entry) => entry.file === file && entry.value === value);
-    if (!allowed) {
-      const line = lineNumberAt(cleaned, start);
-      violations.push(`${file}:${line}: unlisted arbitrary px value "${value}"`);
+    if (ANY_PX_OR_INTERP.test(value)) {
+      coveredSpans.push([start, start + value.length]);
+      if (HAS_FRACTIONAL_PX.test(value)) continue;
+      if (!isAllowed(allowlist, file, value)) {
+        const line = lineNumberAt(cleaned, start);
+        violations.push(`${file}:${line}: unlisted arbitrary px value "${value}"`);
+      }
+      continue;
+    }
+    if (hasImpreciseRemEm(value)) {
+      coveredSpans.push([start, start + value.length]);
+      if (!isAllowed(allowlist, file, value)) {
+        const line = lineNumberAt(cleaned, start);
+        violations.push(`${file}:${line}: unlisted arbitrary imprecise rem/em value "${value}"`);
+      }
+      continue;
+    }
+    if (HAS_DECIMAL_PERCENT.test(value)) {
+      coveredSpans.push([start, start + value.length]);
+      if (!isAllowed(allowlist, file, value)) {
+        const line = lineNumberAt(cleaned, start);
+        violations.push(`${file}:${line}: unlisted arbitrary decimal percent value "${value}"`);
+      }
     }
   }
 
@@ -229,12 +301,26 @@ function scanScript(file: string, cleaned: string, allowlist: readonly AllowEntr
     }
     if (depth !== 0) continue;
     const value = cleaned.slice(start, end);
-    if (!ANY_PX.test(value)) continue;
-    if (HAS_FRACTIONAL_PX.test(value)) continue;
-    const allowed = allowlist.some((entry) => entry.file === file && entry.value === value);
-    if (!allowed) {
-      const line = lineNumberAt(cleaned, start);
-      violations.push(`${file}:${line}: unlisted calc with px "${value}"`);
+    if (ANY_PX.test(value)) {
+      if (HAS_FRACTIONAL_PX.test(value)) continue;
+      if (!isAllowed(allowlist, file, value)) {
+        const line = lineNumberAt(cleaned, start);
+        violations.push(`${file}:${line}: unlisted calc with px "${value}"`);
+      }
+      continue;
+    }
+    if (hasImpreciseRemEm(value)) {
+      if (!isAllowed(allowlist, file, value)) {
+        const line = lineNumberAt(cleaned, start);
+        violations.push(`${file}:${line}: unlisted calc with imprecise rem/em "${value}"`);
+      }
+      continue;
+    }
+    if (HAS_DECIMAL_PERCENT.test(value)) {
+      if (!isAllowed(allowlist, file, value)) {
+        const line = lineNumberAt(cleaned, start);
+        violations.push(`${file}:${line}: unlisted calc with decimal percent "${value}"`);
+      }
     }
   }
 
@@ -270,7 +356,7 @@ describe("simple CSS values", () => {
   });
 
   for (const file of CHECKED_FILES) {
-    test(`${file} has no fractional px or unlisted px values`, () => {
+    test(`${file} has no fractional px or unlisted px, rem/em, or decimal percent values`, () => {
       const source = fs.readFileSync(path.join(ROOT, file), "utf8");
       expect(scanFile(file, source, ALLOWLIST)).toEqual([]);
     });
@@ -319,6 +405,65 @@ describe("simple CSS values", () => {
       scanFile("a.tsx", '<div className="w-[48px]" style={{ width: "10px" }} />', [
         { file: "a.tsx", value: "w-[48px]", reason: "corner case" },
         { file: "a.tsx", value: "10px", reason: "corner case" },
+      ]),
+    ).toEqual([]);
+  });
+
+  test("the scanner catches imprecise rem/em and decimal % in Tailwind, style props, and CSS", () => {
+    expect(
+      scanFile(
+        "a.tsx",
+        'const cls = "w-[6.5625rem] gap-[0.3rem] tracking-[0.03em] w-[33.333%] max-w-[calc(100%-6.5625rem)] w-[calc(33.333%-1rem)]";\nconst ok = "w-[1.75rem] p-[0.25em] h-[2rem] w-[50%] max-w-[calc(100%-1.5rem)]";',
+        [],
+      ),
+    ).toEqual([
+      'a.tsx:1: unlisted arbitrary imprecise rem/em value "w-[6.5625rem]"',
+      'a.tsx:1: unlisted arbitrary imprecise rem/em value "gap-[0.3rem]"',
+      'a.tsx:1: unlisted arbitrary imprecise rem/em value "tracking-[0.03em]"',
+      'a.tsx:1: unlisted arbitrary decimal percent value "w-[33.333%]"',
+      'a.tsx:1: unlisted arbitrary imprecise rem/em value "max-w-[calc(100%-6.5625rem)]"',
+      'a.tsx:1: unlisted arbitrary decimal percent value "w-[calc(33.333%-1rem)]"',
+    ]);
+    expect(
+      scanFile(
+        "a.tsx",
+        '<div style={{ width: "6.5625rem", marginLeft: "0.3em", left: "33.333%", top: `calc(${y}% - 0.3rem)` }} />\n<div style={{ width: "1.75rem", padding: "0.5em", left: "50%", top: `${p}%` }} />',
+        [],
+      ),
+    ).toEqual([
+      'a.tsx:1: unlisted style imprecise rem/em value "6.5625rem"',
+      'a.tsx:1: unlisted style imprecise rem/em value "0.3em"',
+      'a.tsx:1: unlisted style decimal percent value "33.333%"',
+      'a.tsx:1: unlisted style imprecise rem/em value "calc(${y}% - 0.3rem)"',
+    ]);
+    expect(
+      scanFile(
+        "a.css",
+        ":root { --w3-ok: 0.3rem; --w3-stop: 33.333%; }\n@media (width < 48rem) { .x { width: 1.75rem; padding: 0.25em; height: 100%; } }\n@media (min-width: 64.1rem) { .y { width: 6.5625rem; letter-spacing: 0.03em; left: 33.333%; } }",
+        [],
+      ),
+    ).toEqual([
+      'a.css:3: unlisted CSS imprecise rem/em literal "64.1rem"',
+      'a.css:3: unlisted CSS imprecise rem/em literal "6.5625rem"',
+      'a.css:3: unlisted CSS imprecise rem/em literal "0.03em"',
+      'a.css:3: unlisted CSS decimal percent literal "33.333%"',
+    ]);
+    expect(
+      scanFile(
+        "a.tsx",
+        '<div className="w-[6.5625rem] w-[33.333%]" style={{ width: "0.3rem", left: "33.333%" }} />',
+        [
+          { file: "a.tsx", value: "w-[6.5625rem]", reason: "corner case" },
+          { file: "a.tsx", value: "w-[33.333%]", reason: "corner case" },
+          { file: "a.tsx", value: "0.3rem", reason: "corner case" },
+          { file: "a.tsx", value: "33.333%", reason: "corner case" },
+        ],
+      ),
+    ).toEqual([]);
+    expect(
+      scanFile("a.css", ".y { width: 6.5625rem; left: 33.333%; }", [
+        { file: "a.css", value: "6.5625rem", reason: "corner case" },
+        { file: "a.css", value: "33.333%", reason: "corner case" },
       ]),
     ).toEqual([]);
   });
