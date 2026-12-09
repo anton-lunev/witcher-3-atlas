@@ -147,6 +147,19 @@ test("the desktop journal keeps the stage width and inset of the group header", 
 
 test.each([
   [1920, 1080],
+  [1024, 768],
+])("the open journal clears the key hints by 16 px at %i × %i", async (width, height) => {
+  await page.viewport(width, height);
+  serveLongQuest();
+  await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
+  const hints = page.getByTestId("shortcut-hints");
+  await expect.element(panel()).toBeVisible();
+  await expect.element(hints).toBeVisible();
+  expect(bounds(hints.element()).top - bounds(panel().element()).bottom).toBeGreaterThanOrEqual(16);
+});
+
+test.each([
+  [1920, 1080],
   [390, 844],
 ])("the journal frame stays above the scrolling rows at %i × %i", async (width, height) => {
   await page.viewport(width, height);
@@ -516,7 +529,7 @@ test("a long desktop journal leaves room for the feature card and the legend", a
   await page.viewport(1280, 720);
   await page.getByRole("button", { name: en.feature.close }).click();
   await expect.element(card()).not.toBeInTheDocument();
-  await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(652, 0);
+  await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(640, 0);
   for (const width of [1024, 1048]) {
     await page.viewport(width, 720);
     await expect

@@ -113,7 +113,7 @@ export function QuestRow(props: {
   return (
     <Button
       onClick={props.onSelect}
-      className="group/quest w3-sel-journal block cursor-pointer transition-[filter] ease-out hover:brightness-110 h-23 w-143.5 max-w-full text-left [--w3-sel-h:--spacing(22.25)] [--w3-sel-inset:--spacing(0.5)_auto_auto_--spacing(3)] [--w3-sel-w:min(--spacing(141.25),calc(100%_-_--spacing(2)))]"
+      className="group/quest w3-sel-journal block h-23 w-143.5 max-w-full cursor-pointer text-left transition-colors ease-out hover:bg-w3-frame [--w3-sel-h:--spacing(22.25)] [--w3-sel-inset:--spacing(0.5)_auto_auto_--spacing(3)] [--w3-sel-w:min(--spacing(141.25),calc(100%_-_--spacing(2)))]"
     >
       <GameSymbol name="questRowGradient" className="absolute top-1.5 left-4.5" />
       <GameSymbol

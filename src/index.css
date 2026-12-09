@@ -94,7 +94,6 @@
   --color-w3-done: var(--w3-done);
   --color-w3-check: var(--w3-check);
   --color-w3-icon-bg: var(--w3-icon-bg);
-  --color-w3-tab: var(--w3-text-tab);
   --color-w3-header-open: var(--w3-text-header-open);
   --color-w3-second-line: var(--w3-text-second-line);
   --color-w3-dialog-title: var(--w3-text-dialog-title);
@@ -139,7 +138,7 @@
   --spacing-w3-viewport-inner: calc(100vw - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-dialog-height: calc(100dvh - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-journal-right: 46px;
-  --spacing-w3-journal-bottom: --spacing(17);
+  --spacing-w3-journal-bottom: --spacing(20);
   --spacing-w3-search-rows: 105px;
   --spacing-w3-search-results: max(var(--spacing-w3-search-rows), calc(100dvh - --spacing(134.25)));
   --container-w3-dialog: 45rem;
@@ -208,7 +207,6 @@
   --w3-text-key-letter: #c0ae8c;
   --w3-text-active: #f0be38;
   --w3-text-location: #cccccc;
-  --w3-text-tab: #9a8a72;
   --w3-text-header-open: #ede0ce;
   --w3-text-second-line: #7f7f7f;
   --w3-text-dialog-title: #888478;

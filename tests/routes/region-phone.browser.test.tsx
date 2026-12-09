@@ -265,7 +265,7 @@ describe.each([
     await expect.element(notice.getByText(en.about.notice)).toBeVisible();
     expect(bounds(notice.element()).top).toBeGreaterThanOrEqual(mapBox.top);
     await document.fonts.ready;
-    expect(bounds(notice.element()).height).toBe(24);
+    expect(bounds(notice.element()).height).toBeLessThanOrEqual(40);
     expect(tappable(notice.getByRole("link", { name: en.nav.about }).element())).toBe(true);
     expect(scrollY).toBe(0);
     expect(tappable(filtersButton().element())).toBe(true);

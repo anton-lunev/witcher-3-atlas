@@ -22,7 +22,7 @@ function SearchInput(props: ComponentProps<typeof AutocompleteInput>): ReactNode
         aria-label={t("search.label")}
         name="search"
         placeholder={t("search.placeholder")}
-        className="block h-12.5 w-full min-w-0 px-2.25 text-w3-field text-w3-input transition-colors ease-out hover:cursor-pointer hover:text-w3-bright placeholder:text-w3-input/40 hover:placeholder:text-w3-bright/70"
+        className="block h-12.5 w-full min-w-0 cursor-text px-2.25 text-w3-field text-w3-input transition-colors ease-out hover:text-w3-bright placeholder:text-w3-input/40 hover:placeholder:text-w3-bright/70"
         {...props}
       />
     </div>

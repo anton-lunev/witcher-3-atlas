@@ -4,7 +4,7 @@ export default interface Resources {
     "about": {
       "credits": "The Witcher 3: Wild Hunt and its content belong to CD PROJEKT S.A. The game is set in the universe created by Andrzej Sapkowski.",
       "heading": "About this atlas",
-      "notice": "Unofficial fan work. Not approved or endorsed by CD PROJEKT RED."
+      "notice": "This is an unofficial fan work and is not approved/endorsed by CD PROJEKT RED."
     },
     "app": {
       "title": "The Witcher 3 Atlas"

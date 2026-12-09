@@ -176,11 +176,13 @@ test.each([
     const notice = page.getByRole("contentinfo");
     await expect.element(notice.getByText(en.about.notice)).toBeVisible();
     expect(notice.element().getBoundingClientRect().top - bar.bottom).toBeGreaterThanOrEqual(4);
-    for (const pair of hints().element().children) {
+    for (const cap of hints().element().querySelectorAll("kbd")) {
+      const pair = cap.parentElement;
+      if (pair === null) throw new Error("Expected each key cap to have a hint pair");
       const rect = pair.getBoundingClientRect();
       expect(rect.top).toBe(bar.top);
       expect(rect.height).toBe(32);
-      expect(rect.left - bar.left, "room for wider hint labels").toBeGreaterThanOrEqual(32);
+      expect(rect.left - bar.left - 8, "room for wider hint labels").toBeGreaterThanOrEqual(32);
       expect(rect.right).toBeLessThanOrEqual(bar.right);
     }
     for (const panel of [

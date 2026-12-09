@@ -55,13 +55,15 @@ export function ShortcutHintBar(): ReactNode {
     <div
       aria-hidden="true"
       data-testid="shortcut-hints"
-      className="pointer-events-none absolute inset-x-33 bottom-8 hidden flex-nowrap justify-end gap-x-3.75 whitespace-nowrap lg:[@media(min-height:20rem)]:flex rtl:justify-start"
+      className="pointer-events-none absolute inset-x-31 bottom-8 hidden justify-end lg:[@media(min-height:20rem)]:flex rtl:justify-start"
     >
-      {shortcuts.map((shortcut) =>
-        "hint" in shortcut && available(shortcut.hotkey) !== undefined ? (
-          <KeyHint key={shortcut.id} hotkey={shortcut.hotkey} label={shortcut.hint(t)} />
-        ) : null,
-      )}
+      <div className="flex flex-nowrap gap-x-3.75 bg-w3-panel-solid px-2 whitespace-nowrap">
+        {shortcuts.map((shortcut) =>
+          "hint" in shortcut && available(shortcut.hotkey) !== undefined ? (
+            <KeyHint key={shortcut.id} hotkey={shortcut.hotkey} label={shortcut.hint(t)} />
+          ) : null,
+        )}
+      </div>
     </div>
   );
 }

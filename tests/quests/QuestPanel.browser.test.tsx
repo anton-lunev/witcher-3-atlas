@@ -152,8 +152,9 @@ test("choosing a quest reports its ID", async () => {
     );
   await expect.element(quest).toBeVisible();
   expect(gradients()).toEqual(["1", "0"]);
-  await expectHover(quest);
+  await expectHover(quest, { paint: "background" });
   await expect.poll(gradients).toEqual(["1", "1"]);
+  expect(getComputedStyle(quest.element(), "::after").visibility).toBe("hidden");
   await expect.element(quest).not.toHaveAttribute("aria-disabled");
   await expect.element(quest).not.toHaveAttribute("aria-pressed");
   quest.element().focus();

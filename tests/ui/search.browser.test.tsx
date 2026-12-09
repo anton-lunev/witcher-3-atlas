@@ -415,7 +415,7 @@ const frame = (element: Element): string => getComputedStyle(element, "::after")
 
 test("typed with real keys, the query keeps its caret, and only the highlighted row has the frame", async () => {
   await mount();
-  await expectHover(field());
+  await expectHover(field(), { cursor: "text" });
   await field().click();
   await userEvent.keyboard("fixture mll");
   await userEvent.keyboard("{ArrowLeft}{ArrowLeft}i");
