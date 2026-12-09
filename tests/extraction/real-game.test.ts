@@ -728,6 +728,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "interior-texture",
       "pin-custom-name",
       "quest",
+      "quest-outside-map",
       "quest-pin",
       "quest-start",
     ]);
@@ -736,10 +737,11 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         "interior-duplicate-guid",
         "interior-scale",
         "interior-texture",
+        "quest-outside-map",
         "quest-pin",
         "quest-start",
       ].map((kind) => unresolvedKinds.filter((each) => each === kind).length),
-    ).toEqual([1, 1, 26, 114, 104]);
+    ).toEqual([1, 1, 26, 15, 114, 104]);
 
     const velen = entry.regions.find((region) => region.id === "velen-novigrad")!;
     const regionDir = dirname(join(first, velen.manifest));

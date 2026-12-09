@@ -230,12 +230,18 @@ async function extractOpened(
       for (const name of interiors?.textures ?? []) {
         floorPictures.add(name);
       }
-      quests = buildQuests(context, region, regionDir, {
-        sources: questSources,
-        places,
-        features,
-        interiors: interiors?.index,
-      });
+      quests = buildQuests(
+        context,
+        region,
+        regionDir,
+        {
+          sources: questSources,
+          places,
+          features,
+          interiors: interiors?.index,
+        },
+        tiles.bounds,
+      );
     } else {
       skipQuests(context, region, questSources);
     }
