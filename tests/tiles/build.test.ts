@@ -22,6 +22,8 @@ const PLAN: LayerPlan = {
   outsideGrid: 0,
   outsideLods: 0,
 };
+/** The files `PLAN` gives: the clear tile is not written, and level 0 is built by halving. */
+const PLAN_FILES = ["0/0/0.webp", "1/0/0.webp", "1/0/1.webp", "1/1/1.webp"];
 const PIXELS: Readonly<Record<string, Uint8Array>> = {
   cyan: image(CYAN),
   yellow: image(YELLOW),
@@ -55,7 +57,7 @@ test("the transparent tile has no file and is listed as absent; the coarser leve
   const layer = built.layer!;
   expect(layer.urlTemplate).toMatch(/^tiles\/outdoor-[0-9a-f]{16}\/\{z\}\/\{x\}\/\{y\}\.webp$/);
   const root = rootOf(dir, layer.urlTemplate);
-  expect(filesOf(root)).toEqual(["0/0/0.webp", "1/0/0.webp", "1/0/1.webp", "1/1/1.webp"]);
+  expect(filesOf(root)).toEqual(PLAN_FILES);
   expect(readdirSync(join(dir, "tiles"))).toHaveLength(1);
   expect(layer).toMatchObject({
     _tag: "Available",
@@ -202,37 +204,26 @@ test("a tile of the wrong size stops the build and names the texture", async () 
         : source().decode(path),
   });
   const dir = tempDir();
-  await expect(buildTileLayer(sized(32, 32), dir)).rejects.toMatchObject({
-    _tag: "CorruptInput",
-    file: "yellow",
-    offset: 0,
-    reason: "the tile is 32 × 32 pixels where the layer's tiles are 64 × 64",
-  });
-  // the right width with the wrong height, and the other way round
-  await expect(buildTileLayer(sized(64, 32), dir)).rejects.toMatchObject({
-    _tag: "CorruptInput",
-    file: "yellow",
-    offset: 0,
-    reason: "the tile is 64 × 32 pixels where the layer's tiles are 64 × 64",
-  });
-  await expect(buildTileLayer(sized(32, 64), dir)).rejects.toMatchObject({
-    _tag: "CorruptInput",
-    file: "yellow",
-    offset: 0,
-    reason: "the tile is 32 × 64 pixels where the layer's tiles are 64 × 64",
-  });
+  // square but too small, the right width with the wrong height, and the other way round
+  for (const [width, height] of [
+    [32, 32],
+    [64, 32],
+    [32, 64],
+  ] as const) {
+    await expect(buildTileLayer(sized(width, height), dir)).rejects.toMatchObject({
+      _tag: "CorruptInput",
+      file: "yellow",
+      offset: 0,
+      reason: `the tile is ${width} × ${height} pixels where the layer's tiles are 64 × 64`,
+    });
+  }
 
   // a later run removes what a failed run left in the temporary directory
   mkdirSync(join(dir, "tiles", "outdoor.tmp", "9", "9"), { recursive: true });
   writeFileSync(join(dir, "tiles", "outdoor.tmp", "9", "9", "9.webp"), "stale");
   const built = await buildTileLayer(source(), dir);
   expect(readdirSync(join(dir, "tiles"))).toEqual([built.layer!.urlTemplate.split("/")[1]]);
-  expect(filesOf(rootOf(dir, built.layer!.urlTemplate))).toEqual([
-    "0/0/0.webp",
-    "1/0/0.webp",
-    "1/0/1.webp",
-    "1/1/1.webp",
-  ]);
+  expect(filesOf(rootOf(dir, built.layer!.urlTemplate))).toEqual(PLAN_FILES);
 });
 
 test("a layer whose tiles are all transparent is not available and leaves nothing behind", async () => {
