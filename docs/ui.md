@@ -1077,7 +1077,7 @@ Bitmaps are drawn at the game's size from the texture atlases the extractor read
 
 ### 4.4 Key cap
 
-worldmap 68 at scale 0.75: a rounded rectangle 37.58 × 31.52 px, ring and face `#191919`, the face the stretched centre slice; the key letter 21 px `#c0ae8c`. Longer key names widen the cap. The letter's baseline is 22.88 px below the cap's top (the field at y 6.26 against the cap's 3.44, then the 2 px gutter and 18100 / 20480 × 28, × 0.75). In a key hint (InputFeedbackButton, worldmap 214) the label's field starts 5 px after the cap's width (`TEXT_PADDING_KEYBOARD`), so its text starts 6.82 px right of the cap, and its baseline is 23.8 px below the cap's top (Plan 04 Task 16; the first version put the label 15 px away). The `#292623` box of the same button (`mcClickRect`, character 63) is shown by `InputFeedbackButton` only when it writes the key as a bracketed text label; the hint bar does not use it.
+worldmap 68 at scale 0.75: a rounded rectangle 37.58 × 31.52 px, ring and face `#191919`, the face the stretched centre slice; the key letter 21 px `#c0ae8c`. Longer key names widen the cap. The letter's baseline is 22.88 px below the cap's top (the field at y 6.26 against the cap's 3.44, then the 2 px gutter and 18100 / 20480 × 28, × 0.75). In the game's key hint (InputFeedbackButton, worldmap 214) the label's field starts 5 px after the cap's width (`TEXT_PADDING_KEYBOARD`), so its text starts 6.82 px right of the cap, and its baseline is 23.8 px below the cap's top. The atlas's `KeyHint` has that layout (Plan 04 Task 16; the first version put the label 15 px away), but only `/design` shows it: the hint bar of section 6.3 is not built, and the shortcut list (section 6.11) sets its labels and caps in a grid of its own. The `#292623` box of the same button (`mcClickRect`, character 63) is shown by `InputFeedbackButton` only when it writes the key as a bracketed text label; the game's hint bar does not use it.
 
 ### 4.5 Glow and shadow
 
@@ -1243,7 +1243,7 @@ The game's message dialog (overlay 400): body `#0e0d0c` at 0.949 in `frameDialog
 
 ### 6.11 Shortcut list
 
-The same dialog. Each shortcut is a key hint (key cap and label, section 4.4); the single-key switch is a check box row (overlay 406) with the check box pulse, its label's text 24.9 px right of the check's centre (the row's field at x 22.9, then the 2 px gutter; the first version had 22 px).
+The same dialog. Each shortcut is a row of its label (the key hint's label type) and its key cap (section 4.4), in a two-column grid (`dt` and `dd`), not the key hint's layout; the single-key switch is a check box row (overlay 406) with the check box pulse, its label's text 24.9 px right of the check's centre (the row's field at x 22.9, then the 2 px gutter; the first version had 22 px).
 
 ### 6.12 Key bindings
 
@@ -1353,7 +1353,7 @@ export interface MapTokens {
 }
 ```
 
-- `fontScale` stands in for `font-size-adjust`, which the canvas lacks: `--w3-cap` over the face's own cap height per em, measured on a 1000 px "H" (1.077 for the atlas face). Every canvas text size is multiplied by it, so the label's and the badge's capitals are as tall as the DOM's (section 3.3).
+- `fontScale` stands in for `font-size-adjust`, which the canvas lacks: `--w3-cap` over the face's own cap height per em, measured on a 1000 px "H" (1.077 for the atlas face). Every canvas text size is multiplied by it, so the label's and the badge's capitals are as tall as the DOM's (section 3.3). It applies `--w3-cap` in every locale, while the DOM sets `font-size-adjust: none` for `:lang(ar|ja|ko|zh)`; in those locales the canvas's label and badge text is therefore set larger or smaller than the DOM's by the face's cap ratio (roadmap Task 6). The tokens are read again once the fonts are ready (`refreshWhenMapTokensReady`, `readMapTokens`), which measures `fontScale` on the loaded face, not a fallback.
 - The canvas does not follow a token change by itself. After one: read the tokens again, clear the style cache, call `layer.changed()`. A test checks the accent pixel changes after this.
 - The map's pixel ratio is fixed when the map is created.
 
@@ -1506,6 +1506,7 @@ Within thresholds of compared, at each device pixel ratio.
 | app bitmap and text pins map | the app's six bitmap and text symbols at the map scale against JPEXS renders | 5/6, open 1 | 5/6, open 1 | 5/6, open 1 |
 | app bitmap and text pins legend | the same at the legend scale | 5/6, open 1 | 5/6, open 1 | 5/6, open 1 |
 | app composites vs model render | the app's frames, interface symbols and selected pins against the model render | 185/186, open 1 | 185/186, open 1 | 185/186, open 1 |
+| app ui parts vs JPEXS | the app's interface symbols and frame corners against JPEXS renders of the game's sprites | 18/18 | 18/18 | 18/18 |
 
 ### 11.2 Map symbols
 
@@ -1763,7 +1764,9 @@ The map and journal screens at 1920 × 1080, ratios 1 and 2, against the model's
 
 An entry judged against a screenshot (fixed thresholds) is compared as opaque; every other entry is judged against its calibration.
 
-The check ran on 2026-12-09 against this branch's build with the real game's extraction, with 458 entries built from `reference/ui-reference/`, at ratios 1, 2 and 3. Within of compared, and open:
+Scope: fidelity is per element. Every game element on `/design` is compared on its own: the pins (map, legend and selected), the frames, the interface symbols, and the interface parts JPEXS exported. The composite boxes and the screens are the atlas's own layout, built from game elements; they are not fidelity targets, because the atlas adds features the game does not have. The composites left out are `legend/row/*`, `legend/arrows/rest`, `keys/hint/rest`, `dialog/checkRow/*`, `dialog/shortcuts/rest`, `dialog/interior/*`, `shell/tab/selected`, `shell/region-name/rest`, `card/feature/rest`, and the other composite boxes of `/design` (buttons, layer switch, search, floor preview, quest panel). Their geometry is tested against the game's fields instead (the drawing fixes below). The groups `app screens` and `app screenshot map pins` are not built for the same reason; the pins are compared per element against JPEXS renders.
+
+The check ran on 2026-12-09 against this branch's build with the real game's extraction, with 476 entries built from `reference/ui-reference/`, at ratios 1, 2 and 3. Within of compared, and open:
 
 | Group | @1 | @2 | @3 |
 |---|---|---|---|
@@ -1772,8 +1775,9 @@ The check ran on 2026-12-09 against this branch's build with the real game's ext
 | app pins legend | 130/130 | 130/130 | 130/130 |
 | app bitmap and text pins legend | 5/6, open 1 | 5/6, open 1 | 5/6, open 1 |
 | app composites vs model render | 185/186, open 1 | 185/186, open 1 | 185/186, open 1 |
+| app ui parts vs JPEXS | 18/18 | 18/18 | 18/18 |
 
-1,365 of 1,374 comparisons are within; none is outside; 9 are open, all QuestReturn's. Its entries carry the open cause: "QuestReturn's drop shadow: JPEXS draws this filter differently under a text field than under a shape, and neither JPEXS's blur nor the canvas's is known to be Scaleform's; a capture of the running game would settle it." Share / SSIM, and the thresholds an entry passes beyond when it does:
+1,419 of 1,428 comparisons are within; none is outside; 9 are open, all QuestReturn's. Its entries carry the open cause: "QuestReturn's drop shadow: JPEXS draws this filter differently under a text field than under a shape, and neither JPEXS's blur nor the canvas's is known to be Scaleform's; a capture of the running game would settle it." Share / SSIM, and the thresholds an entry passes beyond when it does:
 
 | Entry | @1 | @2 | @3 |
 |---|---|---|---|
@@ -1781,16 +1785,31 @@ The check ran on 2026-12-09 against this branch's build with the real game's ext
 | pins/QuestReturn/legend | 46.07 % / 0.7713 (SSIM below 0.8144) | 25.03 % / 0.9282 (within) | 24.74 % / 0.9535 (share above 20.90 %) |
 | pins/QuestReturn/selected | 4.50 % / 0.9534 (within) | 2.62 % / 0.9884 (within) | 1.71 % / 0.9929 (within) |
 
-Exempt and not compared: `pins/badge/rest` and `pins/cluster-one-type/rest` (section 12) and `pins/label/rest` (section 11.4, whose table holds the label's measured properties).
+Exempt and not compared: `pins/badge/rest` and `pins/cluster-one-type/rest` (section 12) and `pins/label/rest` (section 11.4, whose table holds the label's measured properties). Not compared yet: Plan 05 Task 5B's quest frames `frames/frameHeader/rest`, `frames/frameHeaderDown/rest`, `frames/frameHeaderFocus/rest`, `frames/frameSelectJournal/rest`, `frames/frameSelectObjective/rest` and `frames/frameSelectTracker/rest`, which Plan 05 Task 5 Step 9 measures and adds; the run lists them as not compared and fails on them until then.
 
-Not built in this run: the groups that compare the app with JPEXS renders of interface parts, with the 2019 screenshots and whole screens. Every box of `/design` that has an original is covered by the groups above.
+"app composites vs model render" compares the frames (`frames/*`, 7), the interface symbols (`symbols/*`, 43) and the selected pins (`pins/*/selected`, 136) with the model renders. "app ui parts vs JPEXS" compares the same `/design` boxes with JPEXS's render of the game's sprite wherever JPEXS exported it (`game-ui/jpexs-index.json`) and the box puts the sprite's origin on a whole device pixel of the render at every ratio, so the render is copied, never resampled; each is judged against that sprite's `calibration ui parts`. It also checks the model renders the first group uses. Share / SSIM at ratios 1, 2 and 3:
+
+| Box | @1 | @2 | @3 |
+|---|---|---|---|
+| `symbols/pinGlow/rest` | 9.78 % / 0.9841 | 2.81 % / 0.9902 | 3.30 % / 0.9936 |
+| `symbols/groupArrowOpen/rest` | 0.00 % / 0.9985 | 0.00 % / 0.9969 | 0.00 % / 0.9980 |
+| `symbols/questBar*/rest` (4) | 0.00 % / 1.0000 | 0.00 % / 0.9979 or more | 0.00 % / 0.9976 or more |
+| `symbols/checkOff/rest` | 14.13 % / 0.9982 | 12.96 % / 0.9984 | 8.70 % / 0.9986 |
+| `symbols/checkOn/rest` | 9.91 % / 0.9980 | 6.73 % / 0.9977 | 4.55 % / 0.9979 |
+| `symbols/changeArrow/rest` | 0.00 % / 1.0000 | 0.00 % / 0.9984 | 0.00 % / 0.9981 |
+| `symbols/crest*/rest` (7) | 0.00 % / 1.0000 | 0.00 % / 0.9990 or more | 0.00 % / 0.9981 or more |
+| `frames/frameMap/rest`, top left corner (616) | 0.00 % / 0.9993 | 0.00 % / 0.9999 | 0.00 % / 0.9998 |
+| `frames/frameSelectMap/rest`, top left corner (611, frame 1) | 20.31 % / 0.9943 | 7.53 % / 0.9983 | 5.29 % / 0.9981 |
+
+A frame is compared by its top left corner, which Flash never scales, because the app's frame box has its own size. Not compared with JPEXS, and compared with the model render only: `groupArrowClosed` and `crestToussaint` (the sprite's origin 1.65 px, and 1.70 × 1.75 px, from the view box's: a fraction of a device pixel at every ratio), `trackIndicator` and the four `questDetail*` (drawn at their placement's scale, larger than the sprite's bounds), and the symbols and frames JPEXS was not run on (the legend's and the layer switch's arrows, `legendDisabled`, `tooltipDelimiter`, `dialogHeader`, the tab's icon and band, `questRowGradient`, `objectiveCheck`, `objectiveOver`, the tracker's pins, and the frames other than 616 and 611).
 
 How the check measures, where it differs from the prototype's harness:
 
 - A box is cut out of its element screenshot at its position rounded to whole CSS px (`boxInCapture`), because Chromium paints a canvas there while Playwright clips to the whole CSS px round the box's rectangle.
-- The references draw a line thinner than one device pixel one device pixel wide, as Flash and the app do; they are rendered by an exact copy of the model library (no rounding to 0.01 px), and the specs of the tab icon, the tracker's pins and the map selection are resolved from their game placements. A selected pin's calibration is the worse of its two parts' (the pin's map calibration and the glow's composite calibration).
+- The references draw a line thinner than one device pixel one device pixel wide, as Flash and the app do; they are rendered by an exact copy of the model library (no rounding to 0.01 px), and the specs of the tab icon, the tracker's pins and the map selection are resolved from their game placements. A selected pin's calibration is the looser of its two parts' (the pin's map calibration and the glow's composite calibration): the larger share and the lower SSIM, which loosens its limit against either part's alone.
+- The model is fitted to the extractor's element where the two differ: `build/ui.ts` `placed()` scales the model by the view boxes when they differ by more than 1 %, and positions it by the two bounds when neither the element's own coordinates nor its placement fits. In this run only the tab's icon took a scale, 0.5530 (`tabIconMap`, `tabIconMapSelected`: the model's 85 px icon against the 47 px placed one), and no element took a position from the bounds. The frame references are nine-sliced to the app's whole-px box with the app's slice (`css9`), so the frame comparison is close to self-consistent (under 1 px of stretch); their corners are checked against JPEXS above.
 
-Drawing fixes this check made (each with tests): the pin boxes at JPEXS's placement on whole-px canvases (section 7.1); the extractor's nine-slice by the scaling grid (section 4.1); the interface symbols drawn by the canvas at whole px, bilinear without mipmaps, and the feature card's band box at its image's size (section 4.3); the frames nine-sliced to whole px, and `/design`'s frame boxes at whole px (section 4.1); the legend icon's origin (section 6.5). Geometry fixed against the game's fields: the search field's text (section 6.4), the dialog's header, title and message (section 6.10), the key hint and the check box row (sections 4.4 and 6.11), the text buttons' and the region name's baseline (sections 6.7 and 12), and the pin label (sections 7.2 and 11.4).
+Drawing fixes this check made (each with tests): the pin boxes at JPEXS's placement on whole-px canvases (section 7.1); the extractor's nine-slice by the scaling grid (section 4.1); the interface symbols drawn by the canvas at whole px, bilinear without mipmaps, and the feature card's band box at its image's size (section 4.3); the frames nine-sliced to whole px, and `/design`'s frame boxes at whole px (section 4.1); the tracked objective's pin and the layer switch's arrows keeping their drawing's place in the whole-px images (sections 6.6 and 6.13); the legend icon's origin (section 6.5). Geometry fixed against the game's fields: the search field's text (section 6.4), the dialog's header, title and message (section 6.10), the key hint and the check box row (sections 4.4 and 6.11), the text buttons' and the region name's baseline (sections 6.7 and 12), and the pin label (sections 7.2 and 11.4).
 
 ## 12. The atlas's own elements
 
