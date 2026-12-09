@@ -1,5 +1,3 @@
-// `@effect/atom-react` and `effect/reactivity` are marked unstable by Effect.
-// @effect-diagnostics unstableApiUsage:off
 import { RegistryContext } from "@effect/atom-react";
 import { RouterProvider } from "@tanstack/react-router";
 import type { AtomRegistry } from "effect/reactivity";

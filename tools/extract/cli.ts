@@ -1,5 +1,3 @@
-// The command line is built with `effect/cli`, which Effect marks unstable as a whole.
-// @effect-diagnostics unstableApiUsage:off
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { readFileSync } from "node:fs";

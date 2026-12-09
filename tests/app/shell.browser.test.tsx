@@ -1,5 +1,3 @@
-// `effect/reactivity` is marked unstable by Effect.
-// @effect-diagnostics unstableApiUsage:off
 import { AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
