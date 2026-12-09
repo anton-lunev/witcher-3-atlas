@@ -14,7 +14,7 @@ import {
 import { storedFields } from "../../tools/extract/stored-fields.ts";
 import { FIXTURE_PARTS, type FixturePart } from "../../tools/fixtures/build.ts";
 import { MAP_SETTINGS_TEXT, tilesPart } from "../../tools/fixtures/tiles.ts";
-import { prop, writeResource } from "../../tools/fixtures/write-resource.ts";
+import { type FixtureProperty, prop, writeResource } from "../../tools/fixtures/write-resource.ts";
 import { corruptInput, fixtureGame, text } from "../extraction/helpers.ts";
 
 const TABLE = MAP_SETTINGS_TEXT;
@@ -206,7 +206,7 @@ const DESCRIBED = {
 
 /** A `.reddlc` with one world description for each list of properties, in that order. */
 const descriptionFile = (
-  ...descriptions: ReadonlyArray<ReadonlyArray<ReturnType<typeof prop>>>
+  ...descriptions: ReadonlyArray<ReadonlyArray<FixtureProperty>>
 ): FixturePart => ({
   resources: [
     {
