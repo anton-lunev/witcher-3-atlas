@@ -83,6 +83,10 @@ test("the stage uses a custom name that the English table has", async () => {
     expect(existsSync(join(regionDir, result.file))).toBe(true);
     expect(result.features.map((feature) => [feature.sourceTag, feature.nameStringId])).toEqual([
       ["Repair Table", "2147483700"],
+      ["fixture_cave_back", undefined],
+      ["fixture_cave_mouth", undefined],
+      ["fixture_far_door", undefined],
+      ["fixture_house_door", undefined],
       ["fixture_crossing", undefined],
       ["Whetstone", undefined],
       ["Whetstone", undefined],
@@ -91,8 +95,8 @@ test("the stage uses a custom name that the English table has", async () => {
     const report = context.coverage.build("0.0.0.1");
     expect(report.unresolved).toEqual([]);
     expect(report.sources).toEqual([
-      { family: "pins", found: 4, emitted: 4, skipped: [] },
-      { family: "pins", region: "fixture-land", found: 4, emitted: 4, skipped: [] },
+      { family: "pins", found: 8, emitted: 8, skipped: [] },
+      { family: "pins", region: "fixture-land", found: 8, emitted: 8, skipped: [] },
     ]);
   });
 });

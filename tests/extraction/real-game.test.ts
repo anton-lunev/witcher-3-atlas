@@ -1,7 +1,14 @@
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Order, Schema } from "effect";
 import { describe, expect, test } from "vitest";
-import { PinSymbolsFile, StringId, UiElementsFile } from "../../src/data/schema.ts";
+import {
+  InteriorIndex,
+  PinSymbolsFile,
+  RegionManifest,
+  StringId,
+  UiElementsFile,
+} from "../../src/data/schema.ts";
+import { isMapped, worldToFloor } from "../../src/interiors/model.ts";
 import { RawValue } from "../../tools/extract/cr2w-values.ts";
 import { parseResource } from "../../tools/extract/cr2w.ts";
 import { pinFeature, pinNameKey } from "../../tools/extract/features.ts";
@@ -352,7 +359,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     game.close();
   });
 
-  test("the whole pipeline, twice", { timeout: 1_800_000 }, async () => {
+  test("the whole pipeline, twice", { timeout: 2_400_000 }, async () => {
     const extract = (out: string) =>
       runExtract({ gameRoot: root!, out, detailRegions: ["velen-novigrad"] });
     const first = emptyDir();
@@ -397,7 +404,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     ]);
     expect(coverage.collisions).toHaveLength(7);
     expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(19);
-    expect(coverage.unresolved).toEqual([
+    expect(coverage.unresolved.filter((row) => row.kind === "pin-custom-name")).toEqual([
       {
         kind: "pin-custom-name",
         reference: "dlc/bob/data/game/hub_pins/bob.w2em#224",
@@ -608,5 +615,134 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(ui.bitmaps.map((bitmap) => [bitmap.name, bitmap.width, bitmap.height])).toEqual([
       ["vignette", 512, 256],
     ]);
+
+    expect(coverage.sources.filter((row) => row.family.startsWith("interior"))).toEqual([
+      {
+        family: "interior-entrances",
+        found: 29,
+        emitted: 28,
+        skipped: [{ reason: "farther-than-15-m", count: 1 }],
+      },
+      {
+        family: "interior-entrances",
+        region: "velen-novigrad",
+        found: 29,
+        emitted: 28,
+        skipped: [{ reason: "farther-than-15-m", count: 1 }],
+      },
+      {
+        family: "interior-textures",
+        found: 1025,
+        emitted: 413,
+        expected: 1025,
+        skipped: [{ reason: "not-used-by-an-extracted-region", count: 612 }],
+      },
+      {
+        family: "interiors",
+        found: 1036,
+        emitted: 926,
+        skipped: [
+          { reason: "missing-texture", count: 100 },
+          { reason: "no-texture-name", count: 10 },
+        ],
+      },
+      {
+        family: "interiors",
+        region: "velen-novigrad",
+        found: 1036,
+        emitted: 926,
+        skipped: [
+          { reason: "missing-texture", count: 100 },
+          { reason: "no-texture-name", count: 10 },
+        ],
+      },
+    ]);
+    const unresolvedKinds = coverage.unresolved.map((row) => row.kind);
+    expect(
+      ["interior-duplicate-guid", "interior-scale", "interior-texture"].map(
+        (kind) => unresolvedKinds.filter((each) => each === kind).length,
+      ),
+    ).toEqual([1, 1, 26]);
+
+    const velen = entry.regions.find((region) => region.id === "velen-novigrad")!;
+    const regionDir = dirname(join(first, velen.manifest));
+    const manifest = Schema.decodeUnknownSync(RegionManifest)(
+      readJson(join(first, velen.manifest)),
+    );
+    const interiors = Schema.decodeUnknownSync(InteriorIndex)(
+      readJson(join(regionDir, manifest.files.interiors!)),
+    );
+    const allFloors = interiors.interiors.flatMap((interior) => interior.floors);
+    expect([
+      interiors.interiors.length,
+      interiors.interiors.filter((interior) => interior.kind === "entity").length,
+    ]).toEqual([797, 272]);
+    expect([
+      allFloors.length,
+      allFloors.filter(isMapped).length,
+      new Set(allFloors.filter(isMapped).map((floor) => floor.image.path)).size,
+    ]).toEqual([1036, 926, 413]);
+    // Every area stores a guid, as docs/data-sources.md says of all 2,077 components, so no floor ID ends in ".".
+    expect(allFloors.filter((floor) => floor.id.endsWith(".")).map((floor) => floor.id)).toEqual(
+      [],
+    );
+
+    // The Crow's Perch werewolf lair: the worked example of the data sources document.
+    const lair = interiors.interiors.find(
+      (interior) => interior.id === "E58C00C1-4ACF4FBD-C97987B0-85FED6F7",
+    )!;
+    const [den] = lair.floors;
+    expect([
+      lair.kind,
+      lair.floors.length,
+      den!.id,
+      den!.name,
+      den!.yaw,
+      den!.metresPerPixel,
+    ]).toEqual([
+      "entity",
+      1,
+      "E58C00C1-4ACF4FBD-C97987B0-85FED6F7.61A9E9EF-452F6EE7-5855D2A4-7F117EF2",
+      "novigrad_cp10_werewolf_lair",
+      0,
+      0.091552734375,
+    ]);
+    expect([den!.image?.width, den!.image?.height]).toEqual([992, 992]);
+    expect(den!.centre.x).toBeCloseTo(-375.8627, 3);
+    expect(den!.centre.y).toBeCloseTo(542.0022, 3);
+    expect(den!.minZ).toBeCloseTo(-19.5133, 3);
+    expect(den!.maxZ).toBeCloseTo(9.3368, 3);
+    expect(
+      lair.entrances.map((entrance) => [entrance.featureId, entrance.link, entrance.distance]),
+    ).toEqual([["velen-novigrad/Entrance/cave_entrance_01", "inside", 0]]);
+    if (!isMapped(den!)) throw new Error("the lair has no picture");
+    const tip = worldToFloor(den, lair.entrances[0]!.position);
+    expect(tip.u).toBeCloseTo(397.897, 1);
+    expect(tip.v).toBeCloseTo(171.151, 1);
+
+    // One house is stored twice under one GUID: once through its template, once inline.
+    const twins = interiors.interiors.filter((interior) =>
+      interior.id.startsWith("C7304414-4EE7BA0B-CE3F1FAC-2C89166D"),
+    );
+    expect(
+      twins.map((interior) => [
+        interior.id,
+        interior.evidence.footprint,
+        interior.source.recordIndex,
+      ]),
+    ).toEqual([
+      ["C7304414-4EE7BA0B-CE3F1FAC-2C89166D~1", "computed", 27],
+      ["C7304414-4EE7BA0B-CE3F1FAC-2C89166D~2", "stored", 34],
+    ]);
+    const computed = twins[0]!.floors;
+    expect(computed.map((floor) => [floor.name, floor.image?.width])).toEqual([
+      ["poor_woodenroof_med_interior_1", 108],
+      ["poor_woodenroof_med_interior_2", 140],
+    ]);
+    expect(computed[0]!.minZ).toBeCloseTo(37.6518, 3);
+    expect(computed[0]!.maxZ).toBeCloseTo(42.6189, 3);
+    expect(computed[0]!.yaw).toBeCloseTo(77.752243, 4);
+    expect(computed[1]!.centre.x).toBeCloseTo(1421.9694, 3);
+    expect(computed[1]!.centre.y).toBeCloseTo(-166.6361, 3);
   });
 });

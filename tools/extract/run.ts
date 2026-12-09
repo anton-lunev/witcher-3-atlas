@@ -23,6 +23,13 @@ import { buildRegionTiles } from "../tiles/stage.ts";
 import { ForeignOutput, GameNotFound, UnknownRegion, UnsafeOutput } from "./errors.ts";
 import { buildFeatures } from "./features.ts";
 import { type Game, gamePaths, openGame } from "./game.ts";
+import {
+  type RegionInteriors,
+  buildInteriors,
+  createInteriorCollector,
+  interiorTextures,
+} from "./interiors.ts";
+import { scanLayers } from "./layers.ts";
 import { type StringTable, keyHash, readStringTable } from "./locales.ts";
 import { stableJson } from "./json.ts";
 import { buildPinSymbols } from "./pin-symbols.ts";
@@ -118,7 +125,8 @@ function isForeign(out: string): boolean {
 
 /**
  * Extracts the atlas from the game at `gameRoot` into `out`: one features file
- * and one manifest per region under `<out>/data/regions/<id>`, the English
+ * and one manifest per region under `<out>/data/regions/<id>`, with the tiles,
+ * the interiors and the floor pictures of each region in `detailRegions`, the English
  * strings the manifests refer to, the coverage report, and `<out>/atlas.json`
  * last. The game and the texture cache are closed whether the run succeeds or
  * not.
@@ -226,6 +234,7 @@ async function extractOpened(
   });
 
   const pinTypes = new Set<string>();
+  const floorPictures = new Set<string>();
   const entries: Array<AtlasEntry["regions"][number]> = [];
   for (const region of regions) {
     const regionDir = join(dataDir, "regions", region.id);
@@ -240,13 +249,25 @@ async function extractOpened(
       features,
       detailRegions.includes(region.id),
     );
+    let interiors: RegionInteriors | undefined;
+    if (detailRegions.includes(region.id)) {
+      const collector = createInteriorCollector(game);
+      scanLayers(game, region.worldDirs, [collector.visitor]);
+      interiors = await buildInteriors(context, region, regionDir, collector.sources(), features);
+      for (const name of interiors?.textures ?? []) {
+        floorPictures.add(name);
+      }
+    }
     const manifest: RegionManifest = {
       id: region.id,
       gameWorld: region.gameWorld,
       bounds: tiles.bounds,
       layers: tiles.layers,
       controlPoints: tiles.controlPoints,
-      files: { features: file },
+      files: {
+        features: file,
+        ...(interiors === undefined ? {} : { interiors: interiors.file }),
+      },
     };
     const manifestFile = writeHashed(
       regionDir,
@@ -261,6 +282,20 @@ async function extractOpened(
         const id = context.useKey(key);
         return id === undefined ? [] : [id];
       }),
+    });
+  }
+  if (detailRegions.length > 0) {
+    const interiorPictures = interiorTextures(textures).size;
+    coverage.source({
+      family: "interior-textures",
+      found: interiorPictures,
+      emitted: floorPictures.size,
+      skipped: [
+        {
+          reason: "not-used-by-an-extracted-region",
+          count: interiorPictures - floorPictures.size,
+        },
+      ],
     });
   }
   coverage.source({ family: "pin-types", found: pinTypes.size, emitted: pinTypes.size });

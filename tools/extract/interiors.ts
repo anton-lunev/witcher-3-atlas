@@ -1,4 +1,7 @@
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join, posix } from "node:path";
 import { Order, Schema } from "effect";
+import sharp from "sharp";
 import {
   type Feature,
   type FeatureId,
@@ -12,12 +15,17 @@ import {
   type RegionId,
 } from "../../src/data/schema.ts";
 import { type PlanePoint, distanceToPolygon, pointInPolygon } from "../../src/interiors/model.ts";
-import type { Cr2wChunk } from "./cr2w.ts";
+import { contentHash, directoryHash, writeHashed } from "../hash.ts";
+import { type Cr2wChunk, parseResource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
-import { byKey } from "./json.ts";
-import type { LayerEntity } from "./layers.ts";
-import { expansionOf } from "./regions.ts";
+import type { Game } from "./game.ts";
+import { byKey, stableJson } from "./json.ts";
+import type { LayerEntity, LayerVisitor } from "./layers.ts";
+import { readMapSettings } from "./map-settings.ts";
+import { type RegionSource, expansionOf } from "./regions.ts";
+import type { ExtractContext } from "./run.ts";
 import { type StoredFields, chunkFields, storedFields } from "./stored-fields.ts";
+import type { TextureCache, TextureEntry } from "./textures.ts";
 import {
   type Transform,
   type Vec3,
@@ -34,6 +42,7 @@ export const ENTRANCE_NEAREST_METRES = 15;
 export const DEFAULT_AREA_HEIGHT = 2;
 
 const ENTITY_KIND_CLASS = "CR4InteriorAreaEntity";
+const AREA_CLASS = "CR4InteriorAreaComponent";
 const ENTRANCE_PIN_TYPE = "Entrance";
 
 /** A placed interior: an entity and its `CR4InteriorAreaComponent` chunks. */
@@ -390,4 +399,255 @@ export function buildInteriorIndex(input: InteriorBuildInput): InteriorBuildResu
     unmapped: unmapped.toSorted(Order.mapInput(Order.String, (entry) => entry.floor)),
     unlinkedEntrances: unlinkedEntrances.toSorted(Order.String),
   };
+}
+
+/** Finds the placed interiors among the entities of the layers its visitor is handed. */
+export interface InteriorCollector {
+  readonly visitor: LayerVisitor;
+  /** The sources found so far, in the order they were found. */
+  sources(): ReadonlyArray<InteriorSource>;
+}
+
+const isArea = (chunk: Cr2wChunk): boolean => chunk.className === AREA_CLASS;
+
+/** The `CR4InteriorAreaComponent` chunks of the template `bytes`; none, unparsed, when the bytes do not contain the class name. */
+function templateAreasOf(bytes: Uint8Array, path: string): ReadonlyArray<Cr2wChunk> {
+  // Most placed templates hold no interior, and a text search is far cheaper than a parse.
+  if (!Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(AREA_CLASS)) {
+    return [];
+  }
+  return parseResource(bytes, path).chunks.filter(isArea);
+}
+
+/**
+ * A collector of the interiors of `game`. An entity with components of class
+ * `CR4InteriorAreaComponent` is a source with those components. Otherwise an
+ * entity with a `template` is a source when the template has chunks of that
+ * class, which become its areas; a template the game does not have gives no
+ * source. Each template is read at most once per collector, and the layer's
+ * bytes are hashed once per layer that has a source.
+ */
+export function createInteriorCollector(game: Game): InteriorCollector {
+  /** The areas of each template read so far, empty for a template without any. */
+  const templates = new Map<string, ReadonlyArray<Cr2wChunk>>();
+  const areasOfTemplate = (path: string): ReadonlyArray<Cr2wChunk> => {
+    const known = templates.get(path);
+    if (known !== undefined) {
+      return known;
+    }
+    const areas = game.find(path) === undefined ? [] : templateAreasOf(game.read(path), path);
+    templates.set(path, areas);
+    return areas;
+  };
+  const found: Array<InteriorSource> = [];
+  return {
+    visitor: (entities, layer) => {
+      let layerHash: string | undefined;
+      for (const entity of entities) {
+        const own = entity.components.filter(isArea);
+        const fromTemplate = own.length === 0;
+        const areas = !fromTemplate
+          ? own
+          : entity.template === undefined
+            ? []
+            : areasOfTemplate(entity.template);
+        if (areas.length === 0) {
+          continue;
+        }
+        layerHash ??= contentHash(game.read(layer.entry.path));
+        found.push({ entity, areas, fromTemplate, layerHash });
+      }
+    },
+    sources: () => [...found],
+  };
+}
+
+const INTERIOR_TEXTURE = /(^|\/)gameplay\/gui_new\/interiors\/[^/]+\.png$/;
+/** A lower-cased picture name that can be a file name in the output. */
+const PICTURE_NAME = /^[a-z0-9_-]+$/;
+
+/**
+ * The interior pictures of the texture cache by picture name: every entry
+ * under a `gameplay/gui_new/interiors/` folder ending in `.png`, keyed by its
+ * file name without `.png`, lower-cased. The first entry with a name wins.
+ */
+export function interiorTextures(textures: TextureCache): ReadonlyMap<string, TextureEntry> {
+  const pictures = new Map<string, TextureEntry>();
+  for (const entry of textures.entries) {
+    if (INTERIOR_TEXTURE.test(entry.path)) {
+      const name = posix.basename(entry.path, ".png").toLowerCase();
+      if (!pictures.has(name)) {
+        pictures.set(name, entry);
+      }
+    }
+  }
+  return pictures;
+}
+
+/**
+ * Writes the picture of each of `names` that `interiorTextures` knows, looked
+ * up lower-cased, as lossless WebP to `<regionDir>/floors-<hash>/<name>.webp`,
+ * `<hash>` being the `directoryHash` of the files, and returns each written
+ * picture by its lower-cased name. A name that is not a safe file name is not
+ * written. Without a picture no folder is left.
+ */
+async function writeFloorPictures(
+  textures: TextureCache,
+  names: ReadonlyArray<string>,
+  regionDir: string,
+): Promise<ReadonlyMap<string, FloorImage>> {
+  const known = interiorTextures(textures);
+  const temporary = join(regionDir, "floors.tmp");
+  // Left by an earlier run that failed.
+  rmSync(temporary, { recursive: true, force: true });
+  mkdirSync(temporary, { recursive: true });
+  // Only the size and hash of each picture, so the encoded bytes are not all held at once.
+  const written = new Map<
+    string,
+    { readonly width: number; readonly height: number; readonly hash: string }
+  >();
+  for (const stored of names) {
+    const name = stored.toLowerCase();
+    const entry = known.get(name);
+    if (entry === undefined || written.has(name) || !PICTURE_NAME.test(name)) {
+      continue;
+    }
+    const { width, height, rgba } = textures.decode(entry);
+    const bytes = await sharp(rgba, { raw: { width, height, channels: 4 } })
+      .webp({ lossless: true })
+      .toBuffer();
+    writeFileSync(join(temporary, `${name}.webp`), bytes);
+    written.set(name, { width, height, hash: contentHash(bytes) });
+  }
+  if (written.size === 0) {
+    rmSync(temporary, { recursive: true, force: true });
+    return new Map();
+  }
+  const members = [...written].map(([name, { hash }]) => ({ path: `${name}.webp`, hash }));
+  const folder = `floors-${directoryHash(members)}`;
+  const target = join(regionDir, folder);
+  // A folder of the same name holds the same files, from an earlier run.
+  rmSync(target, { recursive: true, force: true });
+  renameSync(temporary, target);
+  return new Map(
+    [...written].map(([name, { width, height }]) => [
+      name,
+      { path: `${folder}/${name}.webp`, width, height },
+    ]),
+  );
+}
+
+/** What the interior stage wrote for one region. */
+export interface RegionInteriors {
+  /** `interiors.<hash>.json`, in the region's folder. */
+  readonly file: string;
+  readonly index: InteriorIndex;
+  /** The picture names written, sorted. */
+  readonly textures: ReadonlyArray<string>;
+}
+
+const encodeIndex = Schema.encodeSync(InteriorIndex);
+
+/** Adds the coverage rows of the interior index `result` of `region`, whose features are `features`. */
+function reportInteriors(
+  context: ExtractContext,
+  region: RegionSource,
+  result: InteriorBuildResult,
+  features: ReadonlyArray<Feature>,
+): void {
+  const { coverage } = context;
+  const { interiors } = result.index;
+  const floors = interiors.flatMap((interior) => interior.floors);
+  const unmappedAs = (reason: InteriorBuildResult["unmapped"][number]["reason"]): number =>
+    result.unmapped.filter((entry) => entry.reason === reason).length;
+  coverage.source({
+    family: "interiors",
+    region: region.id,
+    found: floors.length,
+    emitted: floors.filter((floor) => floor.image !== undefined).length,
+    skipped: [
+      { reason: "missing-texture", count: unmappedAs("missing-texture") },
+      { reason: "no-texture-name", count: unmappedAs("no-texture-name") },
+    ],
+  });
+  const entrances = features.filter((feature) => feature.pinType === ENTRANCE_PIN_TYPE).length;
+  const unlinked = result.unlinkedEntrances.length;
+  coverage.source({
+    family: "interior-entrances",
+    region: region.id,
+    found: entrances,
+    emitted: entrances - unlinked,
+    skipped: [{ reason: `farther-than-${ENTRANCE_NEAREST_METRES}-m`, count: unlinked }],
+  });
+
+  for (const { guid, ids } of result.duplicates) {
+    coverage.unresolved({
+      kind: "interior-duplicate-guid",
+      reference: guid,
+      reason: `shared by ${ids.length} entities`,
+    });
+  }
+  const missing = new Map<string, number>();
+  for (const { name, reason } of result.unmapped) {
+    if (reason === "missing-texture") {
+      missing.set(name, (missing.get(name) ?? 0) + 1);
+    }
+  }
+  for (const [name, total] of missing) {
+    coverage.unresolved({
+      kind: "interior-texture",
+      reference: name,
+      reason: `not in the texture cache; floors: ${total}`,
+    });
+  }
+  const plain = interiors
+    .filter((interior) => interior.kind === "component")
+    .reduce((sum, interior) => sum + interior.floors.length, 0);
+  if (plain > 0) {
+    coverage.unresolved({
+      kind: "interior-scale",
+      reference: region.gameWorld,
+      reason: `${plain} floors of plain entities are placed at this world's scale; a picture drawn for another scale does not fit its footprint`,
+    });
+  }
+}
+
+/**
+ * The interior stage of a region: the floor pictures of `sources` under
+ * `<regionDir>/floors-<hash>`, and the interior index, linked to the entrance
+ * pins of `features`, as `interiors.<hash>.json` in `regionDir`, at the
+ * region's scale of world size ÷ tile count ÷ interior texture size metres per
+ * pixel. Adds the stage's coverage rows. Without map settings, or with an
+ * interior texture size of 0, it writes nothing, adds an unresolved row and
+ * returns `undefined`.
+ *
+ * Throws what `buildInteriorIndex`, the readers and sharp throw.
+ */
+export async function buildInteriors(
+  context: ExtractContext,
+  region: RegionSource,
+  regionDir: string,
+  sources: ReadonlyArray<InteriorSource>,
+  features: ReadonlyArray<Feature>,
+): Promise<RegionInteriors | undefined> {
+  const settings = readMapSettings(context.game, region);
+  if (settings === undefined || settings.interiorTextureSize === 0) {
+    context.coverage.unresolved({
+      kind: "interior-scale",
+      reference: region.gameWorld,
+      reason: "no map settings; interiors not extracted",
+    });
+    return undefined;
+  }
+  const pictures = await writeFloorPictures(context.textures, textureNames(sources), regionDir);
+  const result = buildInteriorIndex({
+    region: region.id,
+    metresPerPixel: settings.worldSize / settings.tileCount / settings.interiorTextureSize,
+    sources,
+    entrances: features,
+    imageOf: (name) => pictures.get(name.toLowerCase()),
+  });
+  const file = writeHashed(regionDir, "interiors", "json", stableJson(encodeIndex(result.index)));
+  reportInteriors(context, region, result, features);
+  return { file, index: result.index, textures: [...pictures.keys()].toSorted(Order.String) };
 }

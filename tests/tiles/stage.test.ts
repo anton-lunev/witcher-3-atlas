@@ -189,8 +189,8 @@ test("a region without map settings skips its tile files and gets a box around i
   const target = emptyDir();
   await runExtract({ gameRoot: root, out: target, detailRegions: ["fixture-land"] });
   const { manifest, coverage } = loadAtlas(target);
-  // The pins lie from (-20, -70) to (100, 50).
-  expect(manifest.bounds).toEqual({ minX: -21, minY: -71, maxX: 101, maxY: 51 });
+  // The pins lie from (-108, -190) to (100, 50).
+  expect(manifest.bounds).toEqual({ minX: -109, minY: -191, maxX: 101, maxY: 51 });
   expect(manifest.layers).toEqual([
     { _tag: "Unavailable", kind: "regional", reason: "not-in-build" },
     { _tag: "Unavailable", kind: "outdoor", reason: "not-in-build" },

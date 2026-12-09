@@ -36,8 +36,11 @@ const featureById = new Map<string, Feature>(
 );
 
 test("the output is atlas.json, the marker and hashed files under data", () => {
-  // A tile is named `<y>.webp` inside a hashed directory, so tiles are left out here.
-  const files = filesOf(out).filter((name) => !name.includes("/tiles/"));
+  // A tile is named `<y>.webp` inside a hashed directory, and a floor picture by its
+  // picture name inside one, so tiles and floor pictures are left out here.
+  const files = filesOf(out).filter(
+    (name) => !name.includes("/tiles/") && !name.includes("/floors-"),
+  );
   expect(files.map((name) => name.replace(/\.[0-9a-f]{16}\./, ".<hash>."))).toEqual([
     "atlas.json",
     "data/.atlas-export",
@@ -45,6 +48,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/pin-bitmap.<hash>.png",
     "data/pin-symbols.<hash>.json",
     "data/regions/fixture-land/features.<hash>.json",
+    "data/regions/fixture-land/interiors.<hash>.json",
     "data/regions/fixture-land/manifest.<hash>.json",
     "data/strings/en.<hash>.json",
   ]);
@@ -92,7 +96,10 @@ test("the region manifest has the map's bounds and both layers", () => {
       expect.objectContaining({ _tag: "Available", kind: "outdoor" }),
     ],
     controlPoints: expect.any(Array),
-    files: { features: expect.stringMatching(/^features\.[0-9a-f]{16}\.json$/) },
+    files: {
+      features: expect.stringMatching(/^features\.[0-9a-f]{16}\.json$/),
+      interiors: expect.stringMatching(/^interiors\.[0-9a-f]{16}\.json$/),
+    },
   });
   expect(data.features.region).toBe("fixture-land");
 });
@@ -100,6 +107,10 @@ test("the region manifest has the map's bounds and both layers", () => {
 test("the two same-named pins become ~1 and ~2 with different sources and one collision entry", () => {
   expect([...featureById.keys()]).toEqual([
     "fixture-land/ArmorRepairTable/Repair%20Table",
+    "fixture-land/Entrance/fixture_cave_back",
+    "fixture-land/Entrance/fixture_cave_mouth",
+    "fixture-land/Entrance/fixture_far_door",
+    "fixture-land/Entrance/fixture_house_door",
     "fixture-land/RoadSign/fixture_crossing",
     "fixture-land/Whetstone/Whetstone~1",
     "fixture-land/Whetstone/Whetstone~2",
@@ -156,7 +167,11 @@ test("a tag with a space and capitals is escaped in the ID and exact in sourceTa
   });
   expect(table?.source.contentHash).toMatch(HASH);
   expect(table !== undefined && "nameStringId" in table).toBe(false);
-  expect(data.coverage.unresolved).toEqual([
+  expect(
+    data.coverage.unresolved.filter(
+      (row) => row.kind === "pin-custom-name" || row.kind === "ui-elements",
+    ),
+  ).toEqual([
     {
       kind: "pin-custom-name",
       reference: `${BASE_PINS}#2`,
@@ -215,9 +230,9 @@ test("the coverage report counts every family", () => {
   expect(data.coverage.sources.filter((source) => families.includes(source.family))).toEqual([
     { family: "areas", found: 1, emitted: 1, skipped: [] },
     { family: "pin-symbols", found: 5, emitted: 5, skipped: [] },
-    { family: "pin-types", found: 3, emitted: 3, skipped: [] },
-    { family: "pins", found: 4, emitted: 4, skipped: [] },
-    { family: "pins", region: "fixture-land", found: 4, emitted: 4, skipped: [] },
+    { family: "pin-types", found: 4, emitted: 4, skipped: [] },
+    { family: "pins", found: 8, emitted: 8, skipped: [] },
+    { family: "pins", region: "fixture-land", found: 8, emitted: 8, skipped: [] },
     { family: "strings", found: 2, emitted: 2, skipped: [] },
     // The 13 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
     { family: "ui-elements", found: 13, emitted: 0, skipped: [] },

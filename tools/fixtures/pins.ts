@@ -31,6 +31,10 @@ const pinRecord = (
   ],
 });
 
+/** An entrance pin whose only tag is its name, for the entrance rule of the interiors. */
+const entrance = (name: string, position: readonly [number, number, number]): FixtureValue =>
+  pinRecord(name, "Entrance", [name], position);
+
 const basePins = pinFile([
   pinRecord(
     "fixture_crossing",
@@ -53,14 +57,19 @@ const basePins = pinFile([
     [10, -40, 1],
     [prop("entityCustomNameId", "Uint32", 2147483700)],
   ),
+  entrance("fixture_cave_mouth", [-108, -100, 0]),
+  entrance("fixture_cave_back", [-80, -74, 13]),
+  entrance("fixture_house_door", [-100, -152, 21]),
+  entrance("fixture_far_door", [-60, -190, 0]),
 ]);
 
 const expansionPins = pinFile([pinRecord("Whetstone", "Whetstone", ["Whetstone"], [60, -70, 3])]);
 
 /**
  * The fixture set's one region, Fixture Land: its area, its world, a base pin
- * file with a signpost, a whetstone and a repair table whose custom name the
- * English table lacks, and a Hearts of Stone pin file with a second whetstone,
+ * file with a signpost, a whetstone, a repair table whose custom name the
+ * English table lacks and four entrances near the interiors of
+ * `interiorsPart`, and a Hearts of Stone pin file with a second whetstone,
  * so the two whetstones collide. Two strings name the region and the signpost;
  * a third is in the tables but no manifest refers to it.
  */
