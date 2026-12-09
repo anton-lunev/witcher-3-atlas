@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { AsyncResult } from "effect/reactivity";
 import type { ReactNode } from "react";
@@ -10,6 +9,7 @@ import {
   regionAtom,
   stringsAtom,
   successOf,
+  useDataAtom,
 } from "../data/atlas-data.ts";
 import { regionName } from "../data/names.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
@@ -20,9 +20,9 @@ import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
 export function Region(): ReactNode {
   const { t } = useTranslation();
   const id = useRegionParam();
-  const result = useAtomValue(regionAtom(id));
-  const entry = useAtomValue(entryAtom);
-  const strings = useAtomValue(stringsAtom(DEFAULT_LOCALE));
+  const result = useDataAtom(regionAtom(id));
+  const entry = useDataAtom(entryAtom);
+  const strings = useDataAtom(stringsAtom(DEFAULT_LOCALE));
   const { search, setSearch } = useRegionSearch();
 
   const region = successOf(result);

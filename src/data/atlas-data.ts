@@ -1,5 +1,7 @@
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Cache, Context, Duration, Effect, Exit, Layer, Option, Schedule, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { use, useEffect } from "react";
 import {
   AtlasEntry,
   FeaturesFile,
@@ -147,6 +149,31 @@ export const featuresAtom = Atom.family((id: RegionId) => dataAtom((data) => dat
 export const stringsAtom = Atom.family((locale: LocaleTag) =>
   dataAtom((data) => data.strings(locale)),
 );
+
+/**
+ * Reads a data atom like `useAtomValue`, and asks again when the component
+ * mounts while the atom holds a failure that is not already being retried.
+ *
+ * The service keeps no failure, but an atom keeps its last value while it has
+ * readers and for `MANIFEST_IDLE` after the last one leaves, so without this a
+ * failed load would stay failed until the page is reloaded. A failure that
+ * arrives while the component is mounted is shown, not retried: the next mount
+ * asks again. The mount is the trigger, whichever link, address or history
+ * entry caused it, so no event handler can own it. The Effect reads the
+ * registry, not the rendered value, so React's Strict Mode, which runs it
+ * twice, starts one retry.
+ */
+export function useDataAtom<A, E>(
+  atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
+): AsyncResult.AsyncResult<A, E> {
+  const registry = use(RegistryContext);
+  const result = useAtomValue(atom);
+  useEffect(() => {
+    const now = registry.get(atom);
+    if (AsyncResult.isFailure(now) && !now.waiting) registry.refresh(atom);
+  }, [registry, atom]);
+  return result;
+}
 
 export function failureOf<E>(result: AsyncResult.AsyncResult<unknown, E>): E | undefined {
   return Option.getOrUndefined(AsyncResult.error(result));
