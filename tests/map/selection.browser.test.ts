@@ -13,6 +13,7 @@ import { cdp, userEvent } from "vitest/browser";
 import {
   FeatureId,
   FloorId,
+  StringsFile,
   UiSymbol,
   type Feature as AtlasFeature,
 } from "../../src/data/schema.ts";
@@ -23,6 +24,7 @@ import {
   setLayerLabels,
   setLayerSelection,
 } from "../../src/map/features.ts";
+import { featureLabel } from "../../src/data/names.ts";
 import { MOVE_DURATION_MS, moveTo } from "../../src/map/motion.ts";
 import type { PinArt } from "../../src/map/pin-symbols.ts";
 import {
@@ -82,9 +84,13 @@ const olFootprint = (
 };
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-const mounted: Array<() => void> = [];
+const mounted: Array<{ readonly outside: HTMLElement; readonly undo: () => void }> = [];
 afterEach(async () => {
-  for (const undo of mounted.splice(0)) undo();
+  for (const { outside, undo } of mounted.splice(0)) {
+    // the real cursor rests off the map, so that the next test's map gets no stray pointermove
+    await userEvent.hover(outside);
+    undo();
+  }
   await cdp().send("Emulation.setEmulatedMedia", { features: [] });
 });
 const mount = async ({
@@ -121,23 +127,32 @@ const mount = async ({
     new Promise<void>((resolve) => map.once("rendercomplete", () => resolve()));
   await settled();
   const log: Array<string> = [];
+  // when each pointermove reached the viewport and each preview came, in performance.now() time
+  const moves: Array<number> = [];
+  const previews: Array<number> = [];
+  map.getViewport()!.addEventListener("pointermove", (event) => moves.push(event.timeStamp));
   const detach = attachMapInteractions(map, {
     floorOf: (id) => (id === DOOR ? CAVE : undefined),
     onSelect: (id) => log.push(`select:${id ?? "none"}`),
     onOpen: (floor, feature) => log.push(`open:${floor}:${feature ?? "none"}`),
-    onPreview: (preview) =>
+    onPreview: (preview) => {
+      previews.push(performance.now());
       log.push(
         preview === undefined
           ? "preview:none"
           : `preview:${preview.floor}:${preview.pinned ? "pinned" : "hover"}`,
-      ),
+      );
+    },
     onEnter: () => log.push("enter"),
   });
-  mounted.push(() => {
-    detach();
-    map.setTarget(undefined);
-    target.remove();
-    outside.remove();
+  mounted.push({
+    outside,
+    undo: () => {
+      detach();
+      map.setTarget(undefined);
+      target.remove();
+      outside.remove();
+    },
   });
   /** The click or hover position, inside the map element, of a world position. */
   const at = (x: number, y: number) => {
@@ -191,7 +206,21 @@ const mount = async ({
     }
     return ink;
   };
-  return { target, outside, view, log, at, tap, groups, detach, pins, settled, inkNear };
+  return {
+    target,
+    outside,
+    view,
+    log,
+    moves,
+    previews,
+    at,
+    tap,
+    groups,
+    detach,
+    pins,
+    settled,
+    inkNear,
+  };
 };
 
 test("a click on a pin selects it, and on an entrance with a floor opens the floor with the entrance", async () => {
@@ -248,11 +277,11 @@ test("without reduced motion a move is animated and ends at the target", async (
 });
 
 test("hovering a footprint shows its preview after the delay and not before", async () => {
-  const { target, log, at } = await mount();
+  const { target, log, moves, previews, at } = await mount();
   await userEvent.hover(target, at(-175, 75));
-  await wait(HOVER_DELAY_MS - 150);
-  expect(log).toEqual([]);
   await expect.poll(() => log).toEqual(["preview:cave.t:hover"]);
+  // measured, not slept on: the preview came no sooner than the delay after the last move
+  expect(previews[0]! - moves.at(-1)!).toBeGreaterThanOrEqual(HOVER_DELAY_MS);
   await userEvent.hover(target, at(-175, 150));
   await expect.poll(() => log).toEqual(["preview:cave.t:hover", "preview:none"]);
 });
@@ -338,24 +367,111 @@ test("a click on a pin beside the selected one selects that pin, not the selecte
   await userEvent.click(target, at(34, 0));
   await expect.poll(() => log).toEqual(["select:fixture-land/RoadSign/next"]);
   await wait(300);
-  // a click in the glow away from any other pin still selects the selected pin
+  // the resting ring's sprite reaches 18 px, so a click 25 px away, in the glow, is on empty map
   await userEvent.click(target, at(-25, 0));
-  await expect
-    .poll(() => log)
-    .toEqual(["select:fixture-land/RoadSign/next", "select:fixture-land/RoadSign/chosen"]);
+  await expect.poll(() => log).toEqual(["select:fixture-land/RoadSign/next", "select:none"]);
+});
+
+/** A selected pin 10 px right of the cave's footprint, whose glow reaches over it. */
+const mountGlowOverCave = async () => {
+  const mounting = await mount({ features: [feature("chosen", "RoadSign", -140, 75)], art: ART });
+  setLayerSelection(mounting.pins, Schema.decodeSync(FeatureId)("fixture-land/RoadSign/chosen"));
+  await mounting.settled();
+  return mounting;
+};
+
+test("a click on a footprint inside the selected pin's glow opens the floor", async () => {
+  const { target, log, at } = await mountGlowOverCave();
+  await userEvent.click(target, at(-165, 75));
+  await expect.poll(() => log).toEqual(["open:cave.t:none"]);
+});
+
+test("hovering a footprint inside the selected pin's glow previews it", async () => {
+  const { target, log, at } = await mountGlowOverCave();
+  await userEvent.hover(target, at(-165, 75));
+  await expect.poll(() => log).toEqual(["preview:cave.t:hover"]);
 });
 
 test("a labelled pin is drawn with its label under it, and a click on the pin still selects it", async () => {
-  const named = feature("named", "RoadSign", 100, 100);
+  const named = feature("named", "RoadSign", 100, 100, { nameStringId: "1053361" });
+  const strings = Schema.decodeSync(StringsFile)({
+    locale: "en",
+    strings: { "1053361": "Novigrad" },
+  });
   const { target, log, at, pins, settled, inkNear } = await mount({ features: [named] });
   // the label sits below the ring, which reaches 10 px from the centre
   const labelInk = () => inkNear(100, 100, -40, 14, 40, 40);
   setLayerArt(pins, ART);
   await settled();
   expect(labelInk()).toBe(0);
-  setLayerLabels(pins, new Map([[named.id, "Signpost"]]));
+  setLayerLabels(pins, new Map([[named.id, featureLabel(named, strings, undefined)]]));
   await settled();
   expect(labelInk()).toBeGreaterThan(0);
-  await userEvent.click(target, at(100, 100));
+  // on the ring's ink, 7 px right of its centre, not in its hollow middle
+  await userEvent.click(target, at(107, 100));
   await expect.poll(() => log).toEqual([`select:${named.id}`]);
+});
+
+test("a click on pins at one position selects the first of them instead of zooming", async () => {
+  const { target, view, log, at, groups } = await mount({
+    features: [feature("one", "RoadSign", 100, 100), feature("two", "Harbor", 100, 100)],
+  });
+  expect(groups()).toEqual(["onetwo"]);
+  await userEvent.click(target, at(100, 100));
+  await expect.poll(() => log).toEqual(["select:fixture-land/RoadSign/one"]);
+  expect([view.getResolution(), view.getAnimating()]).toEqual([1, false]);
+});
+
+test("hovering does not replace a pinned preview", async () => {
+  const { target, log, at, tap } = await mount();
+  tap(-175, 75);
+  await expect.poll(() => log).toEqual(["preview:cave.t:pinned"]);
+  await userEvent.hover(target, at(-40, -140));
+  await wait(HOVER_DELAY_MS + 150);
+  expect(log).toEqual(["preview:cave.t:pinned"]);
+});
+
+test("the pointer leaving the map does not hide a pinned preview", async () => {
+  const { target, outside, log, at, tap } = await mount();
+  tap(-175, 75);
+  await expect.poll(() => log).toEqual(["preview:cave.t:pinned"]);
+  await userEvent.hover(target, at(150, -150));
+  await userEvent.hover(outside);
+  await wait(100);
+  expect(log).toEqual(["preview:cave.t:pinned"]);
+});
+
+test("Enter on a control inside the map is not reported and not prevented", async () => {
+  const { target, log } = await mount();
+  const control = document.createElement("button");
+  target.append(control);
+  const prevented: Array<boolean> = [];
+  target.addEventListener("keydown", (event) => prevented.push(event.defaultPrevented));
+  control.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(log).toEqual([]);
+  expect(prevented).toEqual([false]);
+});
+
+test("a press cancels a pending preview, and its release opens the floor", async () => {
+  const { target, log, at } = await mount();
+  const { position } = at(-175, 75);
+  await userEvent.hover(target, { position });
+  const init = {
+    bubbles: true,
+    cancelable: true,
+    clientX: position.x,
+    clientY: position.y,
+    pointerId: 1,
+    pointerType: "mouse",
+    isPrimary: true,
+    button: 0,
+  };
+  target
+    .querySelector(".ol-viewport")!
+    .dispatchEvent(new PointerEvent("pointerdown", { ...init, buttons: 1 }));
+  await wait(HOVER_DELAY_MS + 150);
+  expect(log).toEqual([]);
+  document.dispatchEvent(new PointerEvent("pointerup", { ...init, buttons: 0 }));
+  await expect.poll(() => log).toEqual(["open:cave.t:none"]);
 });

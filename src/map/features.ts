@@ -4,6 +4,7 @@ import i18next from "i18next";
 import Feature, { type FeatureLike } from "ol/Feature";
 import { boundingExtent, type Extent } from "ol/extent";
 import Point from "ol/geom/Point";
+import type BaseLayer from "ol/layer/Base";
 import VectorLayer from "ol/layer/Vector";
 import Cluster from "ol/source/Cluster";
 import VectorSource from "ol/source/Vector";
@@ -36,9 +37,9 @@ interface PinLayerState {
   >;
 }
 
-const states = new WeakMap<VectorLayer<Cluster>, PinLayerState>();
+const states = new WeakMap<BaseLayer, PinLayerState>();
 
-const stateOf = (layer: VectorLayer<Cluster>): PinLayerState => {
+const stateOf = (layer: BaseLayer): PinLayerState => {
   const state = states.get(layer);
   if (state === undefined) throw new Error("not a layer of createFeatureLayer");
   return state;
@@ -59,10 +60,17 @@ const NO_FACTS: ClusterFacts = { members: [], shared: undefined };
 /** A cluster's recorded facts; no members for anything that is not a cluster of this layer. */
 const factsOf = (cluster: FeatureLike): ClusterFacts => clusterFacts.get(cluster) ?? NO_FACTS;
 
-/** A pin is its symbol, with its label if it has one; a cluster is its one type's symbol or the badge. */
-function styleOf(state: PinLayerState, cluster: FeatureLike): Style | Array<Style> {
+/**
+ * A pin is its symbol, with its label if it has one; a cluster is its one type's symbol or the
+ * badge. `resting` asks for the styles as they are when the cluster is not selected.
+ */
+function styleOf(
+  state: PinLayerState,
+  cluster: FeatureLike,
+  resting = false,
+): Style | Array<Style> {
   const { members, shared } = factsOf(cluster);
-  const selected = members.some((member) => member.id === state.selected);
+  const selected = !resting && members.some((member) => member.id === state.selected);
   const [only] = members;
   if (members.length === 1 && only !== undefined) {
     const pin = state.styles.pin(only.pinType, selected);
@@ -181,4 +189,36 @@ export function clusterMembers(cluster: FeatureLike): ReadonlyArray<FeatureId> {
 /** The extent of a cluster's members' positions. */
 export function clusterExtent(cluster: FeatureLike): Extent {
   return boundingExtent(factsOf(cluster).members.map(({ position }) => [position.x, position.y]));
+}
+
+/**
+ * Whether a point `dx`, `dy` CSS px from a cluster's position (right and down) lies within
+ * `tolerance` CSS px of the box of a sprite the cluster has when it is not selected: its symbol or
+ * badge, and its label. The selected sprite also holds the selection glow (section 7.1), which is
+ * decoration: this tells a hit on the glow from a hit on the pin.
+ */
+export function withinRestingSprite(
+  layer: BaseLayer,
+  cluster: FeatureLike,
+  dx: number,
+  dy: number,
+  tolerance: number,
+): boolean {
+  const styles = styleOf(stateOf(layer), cluster, true);
+  return (Array.isArray(styles) ? styles : [styles]).some((style) => {
+    const image = style.getImage();
+    if (image === null) return false;
+    const anchor = image.getAnchor();
+    const size = image.getSize();
+    if (anchor === null || size === null) return false;
+    const [scaleX = 1, scaleY = 1] = image.getScaleArray();
+    const [anchorX = 0, anchorY = 0] = anchor;
+    const [width = 0, height = 0] = size;
+    return (
+      dx >= -anchorX * scaleX - tolerance &&
+      dx <= (width - anchorX) * scaleX + tolerance &&
+      dy >= -anchorY * scaleY - tolerance &&
+      dy <= (height - anchorY) * scaleY + tolerance
+    );
+  });
 }

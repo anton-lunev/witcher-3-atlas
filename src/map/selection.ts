@@ -5,12 +5,13 @@ import { Predicate, Schema } from "effect";
 import Feature, { type FeatureLike } from "ol/Feature";
 import type MapBrowserEvent from "ol/MapBrowserEvent";
 import type OlMap from "ol/Map";
+import { getHeight, getWidth } from "ol/extent";
 import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
 import { unByKey } from "ol/Observable";
 import type { Pixel } from "ol/pixel";
 import { FloorId, type FeatureId } from "../data/schema.ts";
-import { PIN_OVERLAY, clusterExtent, clusterMembers } from "./features.ts";
+import { PIN_OVERLAY, clusterExtent, clusterMembers, withinRestingSprite } from "./features.ts";
 import { fitTo } from "./motion.ts";
 
 /** The value of the footprint layer's `overlay` property: this code finds the layer by it. */
@@ -50,6 +51,8 @@ const isFootprintLayer = overlayIs(FOOTPRINT_OVERLAY);
 
 interface Pointer {
   readonly touch: boolean;
+  /** A button is down. */
+  readonly pressed: boolean;
   readonly clientX: number;
   readonly clientY: number;
 }
@@ -60,6 +63,7 @@ function pointerOf(viewport: HTMLElement, event: MapBrowserEvent): Pointer {
   if (original instanceof PointerEvent) {
     return {
       touch: original.pointerType === "touch",
+      pressed: original.buttons !== 0,
       clientX: original.clientX,
       clientY: original.clientY,
     };
@@ -67,37 +71,45 @@ function pointerOf(viewport: HTMLElement, event: MapBrowserEvent): Pointer {
   const { left, top } = viewport.getBoundingClientRect();
   return {
     touch: false,
+    pressed: false,
     clientX: left + (event.pixel[0] ?? 0),
     clientY: top + (event.pixel[1] ?? 0),
   };
 }
 
-/** The squared CSS px from `pixel` to the point of a pin feature; Infinity without one. */
-function distanceSq(map: OlMap, pixel: Pixel, pin: FeatureLike): number {
+/** The CSS px from the point of a pin feature to `pixel`, right and down; undefined without one. */
+function offsetOf(
+  map: OlMap,
+  pixel: Pixel,
+  pin: FeatureLike,
+): readonly [number, number] | undefined {
   const geometry = pin instanceof Feature ? pin.getGeometry() : undefined;
-  if (!(geometry instanceof Point)) return Number.POSITIVE_INFINITY;
+  if (!(geometry instanceof Point)) return undefined;
   const [x = 0, y = 0] = map.getPixelFromCoordinate(geometry.getCoordinates());
-  return (x - (pixel[0] ?? 0)) ** 2 + (y - (pixel[1] ?? 0)) ** 2;
+  return [(pixel[0] ?? 0) - x, (pixel[1] ?? 0) - y];
 }
 
 /**
- * The pin feature (a cluster of one or more pins) under `pixel`: of the pins hit within
- * `HIT_TOLERANCE`, the one whose point is nearest, and of equal ones the first OpenLayers reports.
- * The selected pin is drawn above the others with its glow, which can reach over a neighbour;
- * taking the first hit alone would let the glow take clicks meant for that neighbour.
+ * The pin feature (a cluster of one or more pins) under `pixel`. A pin hit within `HIT_TOLERANCE`
+ * counts only within that tolerance of the sprite it has when not selected: the selected sprite
+ * also holds the glow, drawn above the other pins, and a click on the glow is meant for what lies
+ * under it. Of the pins that count, the one whose point is nearest is taken, and of equal ones the
+ * first OpenLayers reports.
  */
 function pinAt(map: OlMap, pixel: Pixel): FeatureLike | undefined {
   let nearest: { readonly pin: FeatureLike; readonly distanceSq: number } | undefined;
-  const hits = map.getFeaturesAtPixel(pixel, {
-    hitTolerance: HIT_TOLERANCE,
-    layerFilter: isPinLayer,
-  });
-  for (const pin of hits) {
-    const distance = distanceSq(map, pixel, pin);
-    if (nearest === undefined || distance < nearest.distanceSq) {
-      nearest = { pin, distanceSq: distance };
-    }
-  }
+  map.forEachFeatureAtPixel(
+    pixel,
+    (pin, layer) => {
+      const offset = offsetOf(map, pixel, pin);
+      if (offset === undefined) return;
+      const [dx, dy] = offset;
+      if (!withinRestingSprite(layer, pin, dx, dy, HIT_TOLERANCE)) return;
+      const distanceSq = dx * dx + dy * dy;
+      if (nearest === undefined || distanceSq < nearest.distanceSq) nearest = { pin, distanceSq };
+    },
+    { hitTolerance: HIT_TOLERANCE, layerFilter: isPinLayer },
+  );
   return nearest?.pin;
 }
 
@@ -127,11 +139,13 @@ function floorAt(map: OlMap, pixel: Pixel): FloorId | undefined {
 export function attachMapInteractions(map: OlMap, handlers: MapHandlers): () => void {
   const viewport = map.getViewport();
   if (viewport === undefined) throw new Error("a map without a viewport");
+  const element = map.getTargetElement();
+  if (element === null || element === undefined) throw new Error("a map without a target element");
   let pending: ReturnType<typeof setTimeout> | undefined;
   // The floor the pointer rests on, whose preview is pending or shown.
   let hovered: FloorId | undefined;
   let shown: "hover" | "pinned" | undefined;
-  let last: Pointer = { touch: false, clientX: 0, clientY: 0 };
+  let last: Pointer = { touch: false, pressed: false, clientX: 0, clientY: 0 };
 
   const cancelPending = (): void => {
     clearTimeout(pending);
@@ -157,7 +171,7 @@ export function attachMapInteractions(map: OlMap, handlers: MapHandlers): () => 
 
   const onPointerMove = (event: MapBrowserEvent): void => {
     const pointer = pointerOf(viewport, event);
-    if (pointer.touch || event.dragging || shown === "pinned") return;
+    if (pointer.touch || pointer.pressed || event.dragging || shown === "pinned") return;
     last = pointer;
     const target = hoverTarget(event.pixel);
     if (target === hovered) return;
@@ -183,7 +197,10 @@ export function attachMapInteractions(map: OlMap, handlers: MapHandlers): () => 
     const members = pin === undefined ? [] : clusterMembers(pin);
     const [only] = members;
     if (pin !== undefined && members.length > 1) {
-      fitTo(map.getView(), clusterExtent(pin), CLUSTER_FIT_PADDING);
+      const extent = clusterExtent(pin);
+      // Pins at one position never separate: the first in source order is selected.
+      if (getWidth(extent) === 0 && getHeight(extent) === 0) handlers.onSelect(only);
+      else fitTo(map.getView(), extent, CLUSTER_FIT_PADDING);
       return;
     }
     if (only !== undefined) {
@@ -218,7 +235,6 @@ export function attachMapInteractions(map: OlMap, handlers: MapHandlers): () => 
   const onDocumentKey = (event: KeyboardEvent): void => {
     if (event.key === "Escape") dismiss();
   };
-  const element = map.getTargetElement();
   const onTargetKey = (event: KeyboardEvent): void => {
     if (event.key !== "Enter" || event.target !== element) return;
     // A dialog that `onEnter` opens takes focus before the key press ends; without this, the
@@ -235,13 +251,13 @@ export function attachMapInteractions(map: OlMap, handlers: MapHandlers): () => 
   viewport.addEventListener("pointerdown", onPointerDown);
   viewport.addEventListener("pointerleave", onPointerLeave);
   document.addEventListener("keydown", onDocumentKey);
-  element?.addEventListener("keydown", onTargetKey);
+  element.addEventListener("keydown", onTargetKey);
   return () => {
     unByKey(keys);
     viewport.removeEventListener("pointerdown", onPointerDown);
     viewport.removeEventListener("pointerleave", onPointerLeave);
     document.removeEventListener("keydown", onDocumentKey);
-    element?.removeEventListener("keydown", onTargetKey);
+    element.removeEventListener("keydown", onTargetKey);
     cancelPending();
   };
 }
