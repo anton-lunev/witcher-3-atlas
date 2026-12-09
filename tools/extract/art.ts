@@ -4,8 +4,9 @@
 // other element as an SVG document (`svg.ts`), a bitmap inside it embedded.
 import { join } from "node:path";
 import sharp from "sharp";
-import type { ArtFile, ArtFiles, PinLayer, PinPicture } from "../../src/data/schema.ts";
+import type { ArtFile, ArtFiles, PinPicture } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
+import type { PinLayer } from "./model.ts";
 import { encodePng } from "./png.ts";
 import {
   frameDocument,

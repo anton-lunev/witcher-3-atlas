@@ -44,7 +44,7 @@ test("a frame keeps the placements under its path, and a text field is left out"
       viewBox: [-100, -100, 200, 200],
       slice: 8,
       fill: false,
-      layers: [{ _tag: "Fill", d: RING, paint: { colour: "#ffffff", role: "glyph" } }],
+      layers: [{ _tag: "Fill", d: RING, paint: { colour: "#ffffff" } }],
     },
   ]);
   expect(result.missing).toEqual([]);
@@ -54,11 +54,11 @@ test("a translucent fill keeps its alpha, and withoutFill leaves it out", () => 
   const whole = uiElements(movies, [entry("inputWhole", {})]);
   expect(whole.symbols[0]?.layers).toEqual([
     { _tag: "Fill", d: SQUARE, paint: { colour: "#0e0d0c", alpha: 0.898 } },
-    { _tag: "Fill", d: RING, paint: { colour: "#ffffff", role: "glyph" } },
+    { _tag: "Fill", d: RING, paint: { colour: "#ffffff" } },
   ]);
   const framed = uiElements(movies, [entry("inputFramed", { withoutFill: "#0e0d0ce5" })]);
   expect(framed.symbols[0]?.layers).toEqual([
-    { _tag: "Fill", d: RING, paint: { colour: "#ffffff", role: "glyph" } },
+    { _tag: "Fill", d: RING, paint: { colour: "#ffffff" } },
   ]);
 });
 
@@ -92,7 +92,7 @@ test("a sprite with a scaling grid placed wider keeps its corners, and the grid 
     {
       name: "sliced",
       viewBox: [-230, -120, 460, 240],
-      layers: [{ _tag: "Fill", d: SLICED_RING, paint: { colour: "#ffffff", role: "glyph" } }],
+      layers: [{ _tag: "Fill", d: SLICED_RING, paint: { colour: "#ffffff" } }],
     },
   ]);
 });
@@ -103,10 +103,7 @@ test("a sprite with a scaling grid measures its cells from the paints a colour l
   ]);
   expect(result.missing).toEqual([]);
   expect(result.symbols.map((symbol) => [symbol.viewBox, symbol.layers])).toEqual([
-    [
-      [-230, -120, 460, 240],
-      [{ _tag: "Fill", d: SLICED_RING, paint: { colour: "#ffffff", role: "glyph" } }],
-    ],
+    [[-230, -120, 460, 240], [{ _tag: "Fill", d: SLICED_RING, paint: { colour: "#ffffff" } }]],
   ]);
 });
 

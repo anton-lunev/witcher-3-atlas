@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { PinLayer } from "../../src/data/schema.ts";
+import { PinLayer } from "../../tools/extract/model.ts";
 import {
   deviceSampled,
   frameDocument,

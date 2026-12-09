@@ -1,18 +1,9 @@
 import { Array as Arr, Order, Schema } from "effect";
-import {
-  type PinArt,
-  PinFilteredLayer,
-  PinLayer,
-  type PinPaintLayer,
-  type PinPaintRole,
-  PinSymbol,
-  PinSymbolId,
-  PinSymbolsFile,
-  type SourceRef,
-} from "../../src/data/schema.ts";
+import { type PinArt, PinSymbolId, PinSymbolsFile, type SourceRef } from "../../src/data/schema.ts";
 import { LEGEND_SCALE, MAP_SCALE } from "../../src/map/pin-symbols.ts";
 import { contentHash, writeHashed } from "../hash.ts";
 import { utf8Text } from "./bytes.ts";
+import { PinFilteredLayer, PinLayer, type PinPaintLayer, PinSymbol } from "./model.ts";
 import { parseResource } from "./cr2w.ts";
 import { MissingResource } from "./errors.ts";
 import type { Game } from "./game.ts";
@@ -54,25 +45,6 @@ export const PIN_MOVIE = "gameplay/gui_new/swf/worldmap/panel_worldmap.redswf";
 export const PIN_SPRITE_CLASS = "panel_worldmap_fla.PinIcon_122";
 export const FONTS_XML = "gameplay/gui_new/fonts.xml";
 export const FONT_LANGUAGE = "EN";
-
-/** The colours of this build that belong to a group of the theme, by `#rrggbb`. */
-export const PAINT_ROLES: ReadonlyMap<string, PinPaintRole> = new Map<string, PinPaintRole>([
-  ["#ffffff", "glyph"],
-  ["#1d1d1b", "dark"],
-  ["#292925", "dark"],
-  ["#292929", "dark"],
-  ["#30302f", "dark"],
-  ["#333333", "dark"],
-  ["#343433", "dark"],
-  ["#353535", "dark"],
-  ["#373535", "dark"],
-  ["#999999", "disabled"],
-  ["#ff9900", "quest"],
-  ["#ffcc00", "questAvailable"],
-  ["#89d889", "travel"],
-  ["#55aae3", "heartsOfStone"],
-  ["#fb712f", "bloodAndWine"],
-]);
 
 /**
  * In the order they are checked: a label that is not a `PinSymbolId` before the
@@ -439,11 +411,8 @@ class FrameResolver {
     if (translucent && !this.#options.allowAlpha) {
       this.reasons.add("translucent paint");
     }
-    const value = hex(colour);
-    const role = PAINT_ROLES.get(value);
     return {
-      colour: value,
-      ...(role === undefined ? {} : { role }),
+      colour: hex(colour),
       ...(translucent && this.#options.allowAlpha ? { alpha: rounded(colour[3] / 255, 4) } : {}),
     };
   }

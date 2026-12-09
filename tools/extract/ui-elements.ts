@@ -1,16 +1,11 @@
 import { Order, Schema } from "effect";
-import {
-  type SourceRef,
-  UiBitmapArt,
-  UiElementsFile,
-  UiFrame,
-  UiSymbol,
-} from "../../src/data/schema.ts";
+import { type SourceRef, UiBitmapArt, UiElementsFile } from "../../src/data/schema.ts";
 import { MAP_SCALE } from "../../src/map/pin-symbols.ts";
 import type { UiBitmapName, UiSymbolName } from "../../src/ui/ui-element-names.ts";
 import { writeHashed } from "../hash.ts";
 import { ArtWriter } from "./art.ts";
 import { stableJson } from "./json.ts";
+import { UiFrame, UiSymbol } from "./model.ts";
 import {
   type FrameWalkOptions,
   PIN_MOVIE,
