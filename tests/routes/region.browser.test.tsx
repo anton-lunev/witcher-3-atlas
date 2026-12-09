@@ -1,37 +1,17 @@
-import { AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
-import { App } from "../../src/App.tsx";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { createAppRouter } from "../../src/router.tsx";
-import { recordImages, serve } from "../browser.ts";
+import {
+  layerOf,
+  manifestOf,
+  NO_ARTWORK,
+  openApp,
+  recordImages,
+  restoreUrl,
+  saveUrl,
+  serve,
+} from "../browser.ts";
 
-const LEVELS = [
-  { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] },
-  { z: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [{ x: 1, y: 0 }] },
-];
-const layerOf = (kind: string) => ({
-  _tag: "Available",
-  kind,
-  urlTemplate: `tiles/${kind}-0000000000000000/{z}/{x}/{y}.webp`,
-  tileSize: 64,
-  origin: { x: -256, y: 256 },
-  resolutions: [8, 4],
-  levels: LEVELS,
-});
-const manifestOf = (
-  id: string,
-  layers: ReadonlyArray<unknown>,
-  bounds = { minX: -256, minY: -256, maxX: 256, maxY: 256 },
-) => ({
-  id,
-  gameWorld: id.replaceAll("-", "_"),
-  bounds,
-  layers,
-  controlPoints: [],
-  files: { features: "features.0000000000000000.json" },
-});
 const FILES: Readonly<Record<string, unknown>> = {
   "/atlas.json": {
     schemaVersion: 1,
@@ -65,40 +45,33 @@ const FILES: Readonly<Record<string, unknown>> = {
     layerOf("outdoor"),
   ]),
   // A settings row with an empty visible rectangle and no artwork.
-  "/data/regions/point-land/manifest.eeeeeeeeeeeeeeee.json": manifestOf(
-    "point-land",
-    [
-      { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
-      { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
-    ],
-    { minX: 100, minY: 50, maxX: 100, maxY: 50 },
-  ),
+  "/data/regions/point-land/manifest.eeeeeeeeeeeeeeee.json": manifestOf("point-land", NO_ARTWORK, {
+    minX: 100,
+    minY: 50,
+    maxX: 100,
+    maxY: 50,
+  }),
   "/data/strings/en.cccccccccccccccc.json": {
     locale: "en",
     strings: { "9000000": "Fixture Land" },
   },
 };
 
-let start = "";
 beforeEach(() => {
-  start = location.href;
+  saveUrl();
   serve(FILES);
   recordImages();
 });
 afterEach(() => {
   vi.restoreAllMocks();
-  history.replaceState(null, "", start);
+  restoreUrl();
 });
-const open = async (url: string) => {
-  history.replaceState(null, "", url);
-  return render(<App router={createAppRouter()} registry={AtomRegistry.make()} />);
-};
 const radio = (name: string) => page.getByRole("radio", { name });
 // Longer than a `moveend` takes to arrive.
 const quiet = () => new Promise((resolve) => setTimeout(resolve, 300));
 
 test("the home page lists the regions by name and a link opens one", async () => {
-  await open("/");
+  await openApp("/");
   await expect
     .element(page.getByRole("heading", { level: 2, name: en.home.regions }))
     .toBeVisible();
@@ -110,7 +83,7 @@ test("the home page lists the regions by name and a link opens one", async () =>
 });
 
 test("a URL with a view and a layer opens at that view", async () => {
-  await open("/fixture-land?x=100&y=50&res=4&layer=outdoor");
+  await openApp("/fixture-land?x=100&y=50&res=4&layer=outdoor");
   await expect.element(radio(en.map.layer.outdoor)).toBeChecked();
   await expect.element(page.getByRole("application", { name: en.map.label })).toBeVisible();
   // the map echoes the same view back, so the URL is unchanged
@@ -120,29 +93,28 @@ test("a URL with a view and a layer opens at that view", async () => {
 
 test("without a view the fitted view is written to the URL without a new history entry", async () => {
   const entries = history.length;
-  await open("/fixture-land");
+  await openApp("/fixture-land");
   await expect.poll(() => location.search).toBe("?x=0&y=0&res=2");
   expect(history.length).toBe(entries);
   await expect.element(radio(en.map.layer.regional)).toBeChecked();
 });
 
 test("an invalid layer falls back to the regional map and an invalid number to the fitted view", async () => {
-  await open("/fixture-land?x=east&y=50&res=4&layer=satellite");
+  await openApp("/fixture-land?x=east&y=50&res=4&layer=satellite");
   await expect.element(radio(en.map.layer.regional)).toBeChecked();
   await expect.poll(() => location.search).toBe("?x=0&y=0&res=2");
 });
 
 test("a camera outside the region is clamped", async () => {
-  await open("/fixture-land?x=99999&y=10&res=1000");
+  await openApp("/fixture-land?x=99999&y=10&res=1000");
   await expect.poll(() => location.search).toBe("?x=256&y=10&res=8");
 });
 
 test("a clamped camera is written to the URL once and then left alone", async () => {
-  history.replaceState(null, "", "/fixture-land?x=99999&y=10&res=1000");
-  const router = createAppRouter();
+  const { router } = await openApp("/fixture-land?x=99999&y=10&res=1000");
+  // The region page loads its manifest after this, so no write is missed.
   const writes: Array<string> = [];
   router.history.subscribe(({ location: written }) => writes.push(written.search));
-  await render(<App router={router} registry={AtomRegistry.make()} />);
   await expect.poll(() => location.search).toBe("?x=256&y=10&res=8");
   await quiet();
   expect(writes).toEqual(["?x=256&y=10&res=8"]);
@@ -150,7 +122,7 @@ test("a clamped camera is written to the URL once and then left alone", async ()
 });
 
 test("a region whose bounds have no area and that has no artwork opens on a finite view", async () => {
-  await open("/point-land");
+  await openApp("/point-land");
   await expect.element(page.getByRole("heading", { level: 2, name: "point-land" })).toBeVisible();
   await expect.element(page.getByRole("application", { name: en.map.label })).toBeVisible();
   // the bounds grow to 512 m around their centre; the coarsest view without artwork is 1 m per pixel
@@ -158,7 +130,7 @@ test("a region whose bounds have no area and that has no artwork opens on a fini
 });
 
 test("a layer switch writes the layer, replaces the history entry and keeps the view", async () => {
-  await open("/fixture-land?x=100&y=50&res=4");
+  await openApp("/fixture-land?x=100&y=50&res=4");
   await expect.element(radio(en.map.layer.regional)).toBeChecked();
   const entries = history.length;
   await radio(en.map.layer.outdoor).click();
@@ -168,7 +140,7 @@ test("a layer switch writes the layer, replaces the history entry and keeps the 
 });
 
 test("a region with one layer ignores a request for the other", async () => {
-  await open("/outdoor-only?layer=regional");
+  await openApp("/outdoor-only?layer=regional");
   await expect.element(page.getByRole("heading", { level: 2, name: "outdoor-only" })).toBeVisible();
   await expect.element(radio(en.map.layer.outdoor)).toBeChecked();
   await expect.element(radio(en.map.layer.regional)).toBeDisabled();
@@ -178,7 +150,7 @@ test("a region with one layer ignores a request for the other", async () => {
 });
 
 test("an unknown region shows the not-found state and a way home", async () => {
-  await open("/atlantis");
+  await openApp("/atlantis");
   await expect
     .element(page.getByRole("heading", { level: 2, name: en.region.notFound }))
     .toBeVisible();
@@ -188,6 +160,6 @@ test("an unknown region shows the not-found state and a way home", async () => {
 });
 
 test("/about is still the about page", async () => {
-  await open("/about");
+  await openApp("/about");
   await expect.element(page.getByRole("heading", { name: en.about.heading })).toBeVisible();
 });

@@ -9,6 +9,7 @@ import {
   failureOf,
   regionAtom,
   stringsAtom,
+  successOf,
 } from "../data/atlas-data.ts";
 import { regionName } from "../data/names.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
@@ -39,13 +40,8 @@ export function Region(): ReactNode {
   }
 
   const region = result.value;
-  const listed = AsyncResult.isSuccess(entry)
-    ? entry.value.regions.find((candidate) => candidate.id === id)
-    : undefined;
-  const name =
-    listed === undefined
-      ? id
-      : regionName(listed, AsyncResult.isSuccess(strings) ? strings.value : undefined);
+  const listed = successOf(entry)?.regions.find((candidate) => candidate.id === id);
+  const name = listed === undefined ? id : regionName(listed, successOf(strings));
   const layer = effectiveLayer(region.manifest, search.layer);
 
   return (

@@ -12,44 +12,18 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { AtlasMap, type AtlasMapProps } from "../../src/map/AtlasMap.tsx";
 import type { Camera } from "../../src/map/camera.ts";
 import { useMap } from "../../src/map/MapContext.ts";
-import { recordImages } from "../browser.ts";
+import { layerOf, manifestOf, NO_ARTWORK, recordImages } from "../browser.ts";
 import "../../src/i18n/i18n.ts";
 
-const LEVELS = [
-  { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] },
-  { z: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [{ x: 1, y: 0 }] },
-];
-const layerOf = (kind: string) => ({
-  _tag: "Available",
-  kind,
-  urlTemplate: `tiles/${kind}-0000000000000000/{z}/{x}/{y}.webp`,
-  tileSize: 64,
-  origin: { x: -256, y: 256 },
-  resolutions: [8, 4],
-  levels: LEVELS,
-});
-const regionOf = (
-  layers: ReadonlyArray<unknown>,
-  bounds = { minX: -256, minY: -256, maxX: 256, maxY: 256 },
-): LoadedRegion => ({
-  baseUrl: "/data/regions/fixture-land/",
-  manifest: Schema.decodeUnknownSync(RegionManifest)({
-    id: "fixture-land",
-    gameWorld: "fixture_land",
-    bounds,
-    layers,
-    controlPoints: [],
-    files: { features: "features.0000000000000000.json" },
-  }),
-});
-const UNAVAILABLE = [
-  { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
-  { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
-];
-const BOTH = regionOf([layerOf("regional"), layerOf("outdoor")]);
-const NONE = regionOf(UNAVAILABLE);
 // A settings row with an empty visible rectangle: the bounds are a point.
-const POINT = regionOf(UNAVAILABLE, { minX: 100, minY: 50, maxX: 100, maxY: 50 });
+const POINT_BOUNDS = { minX: 100, minY: 50, maxX: 100, maxY: 50 };
+const regionOf = (layers: ReadonlyArray<unknown>, bounds?: typeof POINT_BOUNDS): LoadedRegion => ({
+  baseUrl: "/data/regions/fixture-land/",
+  manifest: Schema.decodeUnknownSync(RegionManifest)(manifestOf("fixture-land", layers, bounds)),
+});
+const BOTH = regionOf([layerOf("regional"), layerOf("outdoor")]);
+const NONE = regionOf(NO_ARTWORK);
+const POINT = regionOf(NO_ARTWORK, POINT_BOUNDS);
 
 const settled = (map: OlMap): Promise<void> =>
   new Promise((resolve) => map.once("rendercomplete", () => resolve()));

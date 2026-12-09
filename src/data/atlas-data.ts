@@ -143,3 +143,11 @@ export const stringsAtom = Atom.family((locale: LocaleTag) =>
 export function failureOf<E>(result: AsyncResult.AsyncResult<unknown, E>): E | undefined {
   return Option.getOrUndefined(AsyncResult.error(result));
 }
+
+/**
+ * The loaded value; `undefined` while loading and after a failure. Unlike
+ * `AsyncResult.value`, a failure does not return an earlier success.
+ */
+export function successOf<A>(result: AsyncResult.AsyncResult<A, unknown>): A | undefined {
+  return AsyncResult.isSuccess(result) ? result.value : undefined;
+}
