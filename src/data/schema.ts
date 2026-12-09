@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Array as Arr, Schema } from "effect";
 
 export const RegionId = Schema.String.pipe(Schema.brand("RegionId"));
 export type RegionId = typeof RegionId.Type;
@@ -86,13 +86,23 @@ export const TileLevel = Schema.Struct({
 });
 export type TileLevel = typeof TileLevel.Type;
 
+// Metres per pixel of each level, coarsest first: OpenLayers refuses a tile
+// grid whose resolutions do not strictly decrease.
+const Resolutions = Schema.NonEmptyArray(Schema.Finite.check(Schema.isGreaterThan(0))).check(
+  Schema.makeFilter((resolutions) =>
+    Arr.zip(resolutions, resolutions.slice(1)).every(([coarser, finer]) => finer < coarser)
+      ? undefined
+      : "each resolution must be smaller than the one before it (coarsest first)",
+  ),
+);
+
 export const TileLayer = Schema.TaggedUnion({
   Available: {
     kind: LayerKind,
     urlTemplate: Schema.String,
     tileSize: Schema.Int.check(Schema.isGreaterThan(0)),
     origin: WorldPoint,
-    resolutions: Schema.Array(Schema.Finite.check(Schema.isGreaterThan(0))),
+    resolutions: Resolutions,
     levels: Schema.Array(TileLevel),
   },
   Unavailable: {
@@ -115,12 +125,18 @@ export type ControlPoint = typeof ControlPoint.Type;
 export const RegionManifest = Schema.Struct({
   id: RegionId,
   gameWorld: Schema.String,
+  // Zero area is allowed: a settings table can have an empty visible rectangle.
   bounds: Schema.Struct({
     minX: WorldMetres,
     minY: WorldMetres,
     maxX: WorldMetres,
     maxY: WorldMetres,
-  }),
+  }).check(
+    Schema.makeFilter(({ minX, minY, maxX, maxY }) => [
+      ...(minX <= maxX ? [] : [{ path: ["minX"], issue: "minX must not be greater than maxX" }]),
+      ...(minY <= maxY ? [] : [{ path: ["minY"], issue: "minY must not be greater than maxY" }]),
+    ]),
+  ),
   layers: Schema.Array(TileLayer),
   controlPoints: Schema.Array(ControlPoint),
   files: Schema.Struct({

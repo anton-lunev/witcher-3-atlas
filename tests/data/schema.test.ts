@@ -113,6 +113,47 @@ test.each([0, -8])("a resolution of %d fails", (resolution) => {
   ).toThrow(/resolutions/);
 });
 
+test("a layer without resolutions fails", () => {
+  expect(() => Schema.decodeUnknownSync(TileLayer)({ ...availableLayer, resolutions: [] })).toThrow(
+    /resolutions/,
+  );
+});
+
+test.each([
+  ["ascending", [4, 8]],
+  ["an equal pair", [8, 4, 4]],
+])("resolutions that are not coarsest first fail: %s", (_, resolutions) => {
+  expect(() => Schema.decodeUnknownSync(TileLayer)({ ...availableLayer, resolutions })).toThrow(
+    /each resolution must be smaller than the one before it[\s\S]*resolutions/,
+  );
+});
+
+test("the published Velen resolutions are accepted", () => {
+  for (const resolutions of [
+    [8.4228515625, 2.105712890625, 1.0528564453125, 0.52642822265625],
+    [23.4375, 11.71875, 5.859375, 2.9296875, 1.46484375, 0.732421875, 0.3662109375],
+  ]) {
+    expect(Schema.decodeUnknownSync(TileLayer)({ ...availableLayer, resolutions })).toMatchObject({
+      resolutions,
+    });
+  }
+});
+
+test("bounds whose minimum is past their maximum fail, on each axis", () => {
+  const bounds = manifest.bounds;
+  expect(() =>
+    Schema.decodeUnknownSync(RegionManifest)({ ...manifest, bounds: { ...bounds, minX: 2001 } }),
+  ).toThrow(/minX must not be greater than maxX[\s\S]*minX/);
+  expect(() =>
+    Schema.decodeUnknownSync(RegionManifest)({ ...manifest, bounds: { ...bounds, maxY: -2001 } }),
+  ).toThrow(/minY must not be greater than maxY[\s\S]*minY/);
+});
+
+test("bounds with zero area are accepted", () => {
+  const bounds = { minX: 5, minY: -3, maxX: 5, maxY: -3 };
+  expect(Schema.decodeUnknownSync(RegionManifest)({ ...manifest, bounds }).bounds).toEqual(bounds);
+});
+
 test("a resolution need not be a whole number", () => {
   const layer = { ...availableLayer, resolutions: [8.4228515625, 0.52642822265625] };
   expect(Schema.encodeSync(TileLayer)(Schema.decodeUnknownSync(TileLayer)(layer))).toEqual(layer);

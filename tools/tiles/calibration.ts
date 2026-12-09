@@ -1,4 +1,4 @@
-import { Order } from "effect";
+import { Array as Arr, Order } from "effect";
 import type { LayerKind } from "../../src/data/schema.ts";
 import type { MapSettings } from "../extract/map-settings.ts";
 
@@ -27,7 +27,7 @@ export interface LayerPlan {
   readonly kind: LayerKind;
   readonly tileSize: number;
   readonly origin: { readonly x: number; readonly y: number };
-  readonly resolutions: ReadonlyArray<number>;
+  readonly resolutions: Arr.NonEmptyReadonlyArray<number>;
   /** Sorted by z, then x, then y. */
   readonly tiles: ReadonlyArray<PlannedTile>;
   /**
@@ -135,14 +135,17 @@ export function planRegional(
     level === 0 || (level >= settings.minLod && level <= settings.maxLod) ? 2 ** level : undefined,
   );
   const levels = [...new Set(inside.map((tile) => tile.level))].toSorted(Order.Number);
-  if (levels.length === 0) {
+  if (!Arr.isArrayNonEmpty(levels)) {
     return undefined;
   }
   return {
     kind: "regional",
     tileSize: settings.mapTextureSize,
     origin: originOf(settings),
-    resolutions: levels.map((level) => settings.worldSize / (settings.mapTextureSize * 2 ** level)),
+    resolutions: Arr.map(
+      levels,
+      (level) => settings.worldSize / (settings.mapTextureSize * 2 ** level),
+    ),
     tiles: inside
       .map(({ level, x, y, path }) => ({ z: levels.indexOf(level), x, y, path }))
       .toSorted(byCell),
@@ -183,7 +186,7 @@ export function planOutdoor(
     kind: "outdoor",
     tileSize: settings.minimapTextureSize,
     origin: originOf(settings),
-    resolutions: Array.from({ length: last + 1 }, (_, z) => finest * 2 ** (last - z)),
+    resolutions: Arr.makeBy(last + 1, (z) => finest * 2 ** (last - z)),
     tiles: inside.map(({ x, y, path }) => ({ z: last, x, y, path })).toSorted(byCell),
     outsideGrid,
     outsideLods,
@@ -209,7 +212,6 @@ export function layerPixel(
   plan: Pick<LayerPlan, "origin" | "resolutions">,
   world: { readonly x: number; readonly y: number },
 ): { readonly x: number; readonly y: number } {
-  // A plan has at least one resolution.
-  const finest = plan.resolutions[plan.resolutions.length - 1]!;
+  const finest = Arr.lastNonEmpty(plan.resolutions);
   return { x: (world.x - plan.origin.x) / finest, y: (plan.origin.y - world.y) / finest };
 }

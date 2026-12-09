@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Array as Arr, Schema } from "effect";
 import { Projection } from "ol/proj";
 import TileGrid from "ol/tilegrid/TileGrid";
 import {
@@ -13,21 +13,15 @@ export type AvailableLayer = Extract<TileLayer, { readonly _tag: "Available" }>;
 
 const isAvailable = TileLayer.isAnyOf(["Available"]);
 
-/**
- * The first and the last of the layer's resolutions in metres per pixel. The
- * schema allows an empty list; the extractor never publishes one, so it is a
- * defect here.
- */
+/** The first and the last of the layer's resolutions in metres per pixel. */
 function resolutionRange(layer: AvailableLayer): {
   readonly coarsest: number;
   readonly finest: number;
 } {
-  const coarsest = layer.resolutions[0];
-  const finest = layer.resolutions.at(-1);
-  if (coarsest === undefined || finest === undefined) {
-    throw new Error(`The ${layer.kind} layer has no resolution`);
-  }
-  return { coarsest, finest };
+  return {
+    coarsest: Arr.headNonEmpty(layer.resolutions),
+    finest: Arr.lastNonEmpty(layer.resolutions),
+  };
 }
 
 /** The pixel of the layer's finest level at `point`, measured from the origin, `x` east and `y` south. */
