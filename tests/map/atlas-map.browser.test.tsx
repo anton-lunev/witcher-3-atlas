@@ -13,6 +13,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { AtlasMap, type AtlasMapProps } from "../../src/map/AtlasMap.tsx";
 import type { Camera } from "../../src/map/camera.ts";
 import { useMap } from "../../src/map/MapContext.ts";
+import { layerExtent, viewExtent } from "../../src/map/region.ts";
 import { layerOf, manifestOf, NO_ARTWORK, POINT_BOUNDS, quiet, recordImages } from "../browser.ts";
 import "../../src/i18n/i18n.ts";
 
@@ -217,32 +218,20 @@ test("a region whose bounds have no area and that has no layer opens on a finite
   expect(requested).toEqual([]);
 });
 
-test("the base layers are clipped to the region's bounds while the view keeps the grown extent", async () => {
+test("the base layers take the layer extent and the view the view's extent", async () => {
   recordImages();
-  const extentsOf = (map: OlMap) =>
-    map
-      .getLayers()
-      .getArray()
-      .map((layer) => layer.getExtent());
-  // 400 × 200 m: both sides shorter than 512 m, so the view's extent grows
-  const narrow = await mount({
-    region: regionOf([layerOf("regional"), layerOf("outdoor")], {
-      minX: -200,
-      minY: -100,
-      maxX: 200,
-      maxY: 100,
-    }),
+  // 400 × 200 m: both sides shorter than 512 m, so the two extents differ
+  const region = regionOf([layerOf("regional"), layerOf("outdoor")], {
+    minX: -200,
+    minY: -100,
+    maxX: 200,
+    maxY: 100,
   });
-  expect(extentsOf(narrow.map)).toEqual([
-    [-200, -100, 200, 100],
-    [-200, -100, 200, 100],
-  ]);
-  expect(narrow.map.getView().getProjection().getExtent()).toEqual([-256, -256, 256, 256]);
-  await narrow.screen.unmount();
-  // bounds without area have nothing to clip to: the layers take the view's extent
-  const point = await mount({ region: regionOf([layerOf("regional")], POINT_BOUNDS) });
-  expect(extentsOf(point.map)).toEqual([[-156, -206, 356, 306]]);
-  expect(point.map.getView().getProjection().getExtent()).toEqual([-156, -206, 356, 306]);
+  const { map } = await mount({ region });
+  const layers = map.getLayers().getArray();
+  expect(layers).toHaveLength(2);
+  for (const layer of layers) expect(layer.getExtent()).toEqual(layerExtent(region.manifest));
+  expect(map.getView().getProjection().getExtent()).toEqual(viewExtent(region.manifest));
 });
 
 test("the map is created once, whatever new callbacks and equal cameras a parent passes", async () => {

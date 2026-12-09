@@ -4,6 +4,7 @@ import { RegionManifest, WorldPoint } from "../../src/data/schema.ts";
 import {
   availableLayers,
   effectiveLayer,
+  layerExtent,
   pixelToWorld,
   projectionFor,
   tileGridFor,
@@ -169,6 +170,11 @@ test("the view's extent is the bounds, each side grown to at least 512 m around 
   expect(viewExtent(manifestOf(NO_ARTWORK, { minX: 0, minY: 0, maxX: 100, maxY: 2000 }))).toEqual([
     -206, 0, 306, 2000,
   ]);
+  // the base layers are clipped to bounds with area, and take the grown extent of bounds without
+  const narrow = manifestOf(NO_ARTWORK, { minX: -200, minY: -100, maxX: 200, maxY: 100 });
+  expect(viewExtent(narrow)).toEqual([-256, -256, 256, 256]);
+  expect(layerExtent(narrow)).toEqual([-200, -100, 200, 100]);
+  expect(layerExtent(point)).toEqual([-156, -206, 356, 306]);
   // the projection, the fallback limits and a region with artwork use the same extent
   expect(projectionFor(point).getExtent()).toEqual([-156, -206, 356, 306]);
   expect(viewLimits(point)).toEqual({ minResolution: 0.015625, maxResolution: 1 });

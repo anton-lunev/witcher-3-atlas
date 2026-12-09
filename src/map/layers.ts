@@ -5,12 +5,12 @@ import type { Projection } from "ol/proj";
 import ImageTile from "ol/source/ImageTile";
 import TileState from "ol/TileState";
 import type { LoadedRegion } from "../data/atlas-data.ts";
-import type { LayerKind, RegionManifest } from "../data/schema.ts";
+import type { LayerKind } from "../data/schema.ts";
 import {
   availableLayers,
+  layerExtent,
   tileGridFor,
   tileUrl,
-  viewExtent,
   type AvailableLayer,
 } from "./region.ts";
 
@@ -57,16 +57,6 @@ class ListedTiles extends ImageTile {
     if (tile !== null && this.#urlAt(z, x, y) === undefined) tile.setState(TileState.LOADED);
     return tile;
   }
-}
-
-/**
- * Where a base layer is drawn: the region's bounds, the game's visible
- * rectangle, which also hides the artwork's border. Bounds without area have
- * nothing to clip to, so the layer takes the view's extent.
- */
-function layerExtent(manifest: RegionManifest): [number, number, number, number] {
-  const { minX, minY, maxX, maxY } = manifest.bounds;
-  return minX < maxX && minY < maxY ? [minX, minY, maxX, maxY] : viewExtent(manifest);
 }
 
 /**

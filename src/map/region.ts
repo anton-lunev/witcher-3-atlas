@@ -66,6 +66,17 @@ export function viewExtent(manifest: RegionManifest): [number, number, number, n
   return [west, south, east, north];
 }
 
+/**
+ * Where a base layer is drawn, `[minX, minY, maxX, maxY]`: the region's
+ * bounds, the game's visible rectangle, which also hides the artwork's border.
+ * Bounds without area have nothing to clip to, so the layer takes
+ * {@link viewExtent}.
+ */
+export function layerExtent(manifest: RegionManifest): [number, number, number, number] {
+  const { minX, minY, maxX, maxY } = manifest.bounds;
+  return minX < maxX && minY < maxY ? [minX, minY, maxX, maxY] : viewExtent(manifest);
+}
+
 /** A projection in world metres, X east and Y north, whose extent is {@link viewExtent}. */
 export function projectionFor(manifest: RegionManifest): Projection {
   return new Projection({ code: `atlas:${manifest.id}`, units: "m", extent: viewExtent(manifest) });
