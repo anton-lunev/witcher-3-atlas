@@ -288,7 +288,7 @@ The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React
   | `@ui-sdk/core`, `@ui-sdk/react` | 0.1.0-beta.24 | The UI SDK primitives the generated components wrap |
   | `class-variance-authority` | 0.7.1 | Variant classes in `button.tsx` |
   | `cn` | 0.5.2 | Class merging; `src/lib/utils.ts` re-exports it |
-  | `lucide-react` | 1.89.0 | Icons of the generated components |
+  | `lucide-react` | 1.88.0 | Icons of the generated components |
   | `shadcn` | 4.24.1 | Provides `shadcn/tailwind.css` |
   | `tw-animate-css` | 1.4.0 | Imported by the stylesheet |
   | `@fontsource-variable/sofia-sans-condensed` | 5.3.1 | The atlas family, OFL-1.1 |
@@ -299,7 +299,7 @@ The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React
   | `@fontsource-variable/noto-sans-sc` | 5.3.2 | `zh-Hans`, OFL-1.1 |
   | `@fontsource-variable/noto-sans-tc` | 5.3.2 | `zh-Hant`, OFL-1.1 |
 
-  The CLI also added `@fontsource-variable/geist`, which the fonts replace and which was removed. It installed `lucide-react` 1.88.0, because 1.89.0 was younger than `minimumReleaseAge`; 1.89.0 is pinned through one `minimumReleaseAgeExclude` entry in `pnpm-workspace.yaml`. `@ui-sdk/core` ships agent skills, which pnpm reported as awaiting approval; they are denied with a `skills: false` entry, as the Package manager section rules.
+  The CLI also added `@fontsource-variable/geist`, which the fonts replace and which was removed. `lucide-react` 1.89.0 (published 2026-12-08) was younger than `minimumReleaseAge`, so 1.88.0, the version the CLI installed, is pinned. `@ui-sdk/core` ships agent skills, which pnpm reported as awaiting approval; they are denied with a `skills: false` entry, as the Package manager section rules.
 - The generated `Button` and `Dialog` work compiled by React Compiler in Browser Mode (`tests/ui/shadcn.browser.test.tsx`): a real click, Escape closing the dialog, and focus returning to the opener.
 - `dialog.tsx` contains the literal word `Close`; `i18next-cli lint` honours the extract ignore list, so `i18next.config.ts` has `ignore: ["src/components/ui/**"]` under `extract`.
 - The stylesheet is the one of `docs/ui.md` section 2.3, in `src/index.css`. A generated component's own utilities come later in the output than the stylesheet's `@utility` type roles, so a role passed as `className` over a generated `text-sm` needs the important modifier (`w3-type-header!` in `TEXT_BUTTON`).
