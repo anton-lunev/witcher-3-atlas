@@ -36,7 +36,9 @@ const featureById = new Map<string, Feature>(
 );
 
 test("the output is atlas.json, the marker and hashed files under data", () => {
-  expect(filesOf(out).map((name) => name.replace(/\.[0-9a-f]{16}\./, ".<hash>."))).toEqual([
+  // A tile is named `<y>.webp` inside a hashed directory, so tiles are left out here.
+  const files = filesOf(out).filter((name) => !name.includes("/tiles/"));
+  expect(files.map((name) => name.replace(/\.[0-9a-f]{16}\./, ".<hash>."))).toEqual([
     "atlas.json",
     "data/.atlas-export",
     "data/coverage.<hash>.json",
@@ -49,9 +51,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
   expect(readFileSync(join(out, "data", EXPORT_MARKER), "utf8")).toMatch(
     /^[^\n]*extractor[^\n]*\n$/,
   );
-  const hashed = filesOf(out).filter(
-    (file) => file.startsWith("data/") && !file.endsWith(EXPORT_MARKER),
-  );
+  const hashed = files.filter((file) => file.startsWith("data/") && !file.endsWith(EXPORT_MARKER));
   for (const name of hashed) {
     expect(name, name).toContain(`.${contentHash(readFileSync(join(out, name)))}.`);
   }
@@ -79,16 +79,16 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
   });
 });
 
-test("the region manifest has the pins' bounds and both layers unavailable", () => {
+test("the region manifest has the map's bounds and both layers", () => {
   expect(data.manifest).toEqual({
     id: "fixture-land",
     gameWorld: "fixture_land",
-    bounds: { minX: -20, minY: -70, maxX: 100, maxY: 50 },
+    bounds: { minX: -256, minY: -256, maxX: 256, maxY: 256 },
     layers: [
-      { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
-      { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
+      expect.objectContaining({ _tag: "Available", kind: "regional" }),
+      expect.objectContaining({ _tag: "Available", kind: "outdoor" }),
     ],
-    controlPoints: [],
+    controlPoints: expect.any(Array),
     files: { features: expect.stringMatching(/^features\.[0-9a-f]{16}\.json$/) },
   });
   expect(data.features.region).toBe("fixture-land");
@@ -171,14 +171,14 @@ test("the strings file holds only the strings a manifest refers to", () => {
 
 test("the coverage report counts every family", () => {
   expect(data.coverage.gameBuild).toBe("0.0.0.1");
-  expect(data.coverage.sources).toEqual([
+  const families: ReadonlyArray<string> = ["areas", "pin-types", "pins", "strings"];
+  expect(data.coverage.sources.filter((source) => families.includes(source.family))).toEqual([
     { family: "areas", found: 1, emitted: 1, skipped: [] },
     { family: "pin-types", found: 3, emitted: 3, skipped: [] },
     { family: "pins", found: 4, emitted: 4, skipped: [] },
     { family: "pins", region: "fixture-land", found: 4, emitted: 4, skipped: [] },
     { family: "strings", found: 2, emitted: 2, skipped: [] },
   ]);
-  expect(data.coverage.encodings).toEqual([]);
 });
 
 test("a second run is byte-identical", async () => {
@@ -352,7 +352,7 @@ test("a detail region the game does not have is named", async () => {
   expect(existsSync(join(target, "atlas.json"))).toBe(false);
 });
 
-test("a region without features has bounds of four zeros", async () => {
+test("a region without features or map settings has bounds of a metre around the origin", async () => {
   const world = "levels/empty_land/empty_land.w2w";
   const root = join(tempDir("atlas-empty-"), "game");
   buildFixtureGame(root, [
@@ -379,6 +379,6 @@ test("a region without features has bounds of four zeros", async () => {
   await runExtract({ gameRoot: root, out: target, detailRegions: [] });
   const empty = loadAtlas(target);
   expect(empty.manifest.id).toBe("empty-land");
-  expect(empty.manifest.bounds).toEqual({ minX: 0, minY: 0, maxX: 0, maxY: 0 });
+  expect(empty.manifest.bounds).toEqual({ minX: -1, minY: -1, maxX: 1, maxY: 1 });
   expect(empty.features.features).toEqual([]);
 });

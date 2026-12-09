@@ -45,7 +45,11 @@ test("the fixture game root opens like an installed game", () => {
     },
   ]);
   const cache = openTextureCache(game.textureCache);
-  expect(cache.entries).toEqual([]);
+  expect(
+    cache.entries.filter(
+      (entry) => entry.path.includes("/maps/") || entry.path.includes("/minimaps/"),
+    ),
+  ).toHaveLength(8);
   cache.close();
   game.close();
 });

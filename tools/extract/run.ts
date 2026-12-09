@@ -19,12 +19,13 @@ import {
   StringsFile,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
+import { buildRegionTiles } from "../tiles/stage.ts";
 import { ForeignOutput, GameNotFound, UnknownRegion, UnsafeOutput } from "./errors.ts";
-import { type RegionFeatures, buildFeatures } from "./features.ts";
+import { buildFeatures } from "./features.ts";
 import { type Game, gamePaths, openGame } from "./game.ts";
 import { type StringTable, keyHash, readStringTable } from "./locales.ts";
 import { stableJson } from "./json.ts";
-import { type RegionSource, discoverRegions, readAreas } from "./regions.ts";
+import { discoverRegions, readAreas } from "./regions.ts";
 import { type CoverageCollector, createCoverage } from "./report.ts";
 import { type TextureCache, openTextureCache } from "./textures.ts";
 
@@ -52,15 +53,6 @@ export interface ExtractContext {
   useKey(key: string): StringId | undefined;
 }
 
-/** A stage: its first three parameters are the context, the region and the region's folder; it may return a value or a promise. */
-type Stage<T> = (
-  context: ExtractContext,
-  region: RegionSource,
-  regionDir: string,
-) => T | Promise<T>;
-
-const featuresStage: Stage<RegionFeatures> = buildFeatures;
-
 const ENGLISH = "en";
 const DATA = "data";
 const ATLAS_FILE = "atlas.json";
@@ -72,7 +64,6 @@ export const EXPORT_MARKER = ".atlas-export";
 const MARKER_TEXT = "This folder is written by the atlas extractor and replaced on every run.\n";
 
 const decodeStringId = Schema.decodeSync(StringId);
-const decodeBounds = Schema.decodeSync(RegionManifest.fields.bounds);
 const encodeManifest = Schema.encodeSync(RegionManifest);
 const encodeStrings = Schema.encodeSync(StringsFile);
 const encodeCoverage = Schema.encodeSync(CoverageReport);
@@ -236,31 +227,23 @@ async function extractOpened(
   const entries: Array<AtlasEntry["regions"][number]> = [];
   for (const region of regions) {
     const regionDir = join(dataDir, "regions", region.id);
-    const { file, features } = await featuresStage(context, region, regionDir);
+    const { file, features } = buildFeatures(context, region, regionDir);
     for (const feature of features) {
       pinTypes.add(feature.pinType);
     }
-    const xs = features.map((feature) => feature.position.x);
-    const ys = features.map((feature) => feature.position.y);
-    const bounds = decodeBounds(
-      features.length === 0
-        ? { minX: 0, minY: 0, maxX: 0, maxY: 0 }
-        : {
-            minX: Math.min(...xs),
-            minY: Math.min(...ys),
-            maxX: Math.max(...xs),
-            maxY: Math.max(...ys),
-          },
+    const tiles = await buildRegionTiles(
+      context,
+      region,
+      regionDir,
+      features,
+      detailRegions.includes(region.id),
     );
     const manifest: RegionManifest = {
       id: region.id,
       gameWorld: region.gameWorld,
-      bounds,
-      layers: [
-        { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
-        { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
-      ],
-      controlPoints: [],
+      bounds: tiles.bounds,
+      layers: tiles.layers,
+      controlPoints: tiles.controlPoints,
       files: { features: file },
     };
     const manifestFile = writeHashed(
