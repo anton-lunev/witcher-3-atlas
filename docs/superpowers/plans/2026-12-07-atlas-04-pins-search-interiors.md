@@ -2731,7 +2731,7 @@ Not prototyped: the TypeScript code, the CR2W wrapper of the fixture, the fixtur
   export const PAINT_ROLES: ReadonlyMap<string, PinPaintRole>
   export const FONTS_XML = "gameplay/gui_new/fonts.xml"
   export const FONT_LANGUAGE = "EN"
-  export const SKIP_REASONS = ["bitmap fill", "gradient fill", "line with a fill", "translucent paint", "text field", "filter", "other character"] as const
+  export const SKIP_REASONS = ["label not a symbol id", "bitmap fill", "gradient fill", "line with a fill", "translucent paint", "text field", "filter", "other character", "empty viewBox"] as const
   export type SkipReason = (typeof SKIP_REASONS)[number]
   export interface SkippedFrame { readonly label: string; readonly frame: number; readonly reason: SkipReason }
   /** A PNG an Image layer names: `href` is `data/pin-bitmap.<contentHash(png)>.png`. */
