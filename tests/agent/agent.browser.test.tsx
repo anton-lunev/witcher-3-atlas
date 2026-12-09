@@ -3,8 +3,20 @@ import { page } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { fill } from "../browser.ts";
-import { card, dialog, floorButton, restoreUrl } from "../open-app.ts";
-import { DOOR, openRegion, param, prepare } from "./fixture.ts";
+import {
+  card,
+  dialog,
+  field,
+  floorButton,
+  HIDDEN,
+  openApp,
+  restoreUrl,
+  row,
+  SHOWN,
+  showing,
+} from "../open-app.ts";
+import { Q1 } from "../quests/data.ts";
+import { CROSSING, DOOR, openRegion, param, prepare } from "./fixture.ts";
 
 beforeEach(prepare);
 afterEach(async () => {
@@ -106,22 +118,128 @@ test("an agent opens a place's floor plan, changes the floor and closes the plan
   expect(param("sel")).toBe(DOOR);
 });
 
-// The steps below wait for the controls the other lanes are turning into UI SDK parts.
-test.todo(
-  'the snapshot lists every legend row and the layer switch: expect labels to contain "General (1)", "Exploration (2)", "Buffs (0)", "Other (0)", "Not on the game\'s map (0)", "Base game (3)", "Hearts of Stone (0)", "Blood and Wine (0)", the quest-type rows en.quests.type.main, en.quests.type.secondary, en.quests.type.contract and en.quests.type.treasureHunt ("Main quests", "Secondary quests", "Contracts", "Treasure hunts" today), and en.map.layerSwitch',
-);
-test.todo(
-  'an agent searches for a place and chooses it: act [{ ref: en.search.label, action: "setValue", args: ["Fixture Crossing"] }, { ref: en.search.label, action: "press", args: ["Fixture Crossing"] }] (setValue only filters; the press chooses the suggestion; confirm the action name in the Autocomplete\'s snapshot entry), then expect param("sel") to be CROSSING and the card titled "Fixture Crossing"',
-);
-test.todo(
-  'an agent searches for a quest and chooses it: act [{ ref: en.search.label, action: "setValue", args: ["The Fixture Errand"] }, { ref: en.search.label, action: "press", args: ["The Fixture Errand"] }] (as above), then expect param("quest") to be Q1 and the quest panel open on it',
-);
-test.todo(
-  'an agent hides a category: act [{ ref: "Exploration (2)", action: "press" }], then expect row("Exploration", 2) to have aria-pressed "false" and showing(1, 3); press again to show it',
-);
-test.todo(
-  'an agent steps the artwork layer: act [{ ref: en.map.layerNext, action: "press" }], then expect param("layer") to be "outdoor" and the switch to read en.map.layer.outdoor; act [{ ref: en.map.layerPrevious, action: "press" }] puts "regional" back',
-);
-test.todo(
-  'an agent opens a quest: act [{ ref: "The Fixture Errand", action: "press" }], then expect param("quest") to be Q1 and the panel to show en.quests.back; act [{ ref: en.quests.back, action: "press" }] clears it',
-);
+const option = (name: string, number: number) => fill(en.filters.option, { name, number });
+const LEGEND_ROWS = [
+  option(en.filters.category.general, 1),
+  option(en.filters.category.exploration, 2),
+  option(en.filters.category.buffs, 0),
+  option(en.filters.category.other, 0),
+  option(en.filters.category.hidden, 0),
+  option(en.filters.expansion.base, 3),
+  option(en.filters.expansion.heartsOfStone, 0),
+  option(en.filters.expansion.bloodAndWine, 0),
+  en.quests.legendType.main,
+  en.quests.legendType.secondary,
+  en.quests.legendType.contract,
+  en.quests.legendType.treasureHunt,
+];
+
+test("the snapshot lists every legend row, the journal sections and the artwork arrows", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  const labels = expectEveryoneNamed();
+  for (const label of [
+    ...LEGEND_ROWS,
+    en.quests.journalGroups,
+    en.map.layerPrevious,
+    en.map.layerNext,
+  ]) {
+    expect(labels, `${label} is missing from the snapshot`).toContain(label);
+  }
+});
+
+const duplicates = (): Array<string> => {
+  const labels = onPage().map((entry) => entry.label ?? "");
+  return [...new Set(labels.filter((label, at) => labels.indexOf(label) !== at))];
+};
+
+// Region.tsx's DialogTrigger renders the atlas's Button, itself a UI SDK part, so the opener is
+// listed as a dialog and as a button: the doubling the floors had. Not lane B's file.
+const OPENER_DOUBLED = en.shortcuts.open;
+
+test("no two components share a name on the region page with the legend and the journal", async () => {
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
+  await expect.element(questPanel()).toBeVisible();
+  expect(duplicates().filter((label) => label !== OPENER_DOUBLED)).toEqual([]);
+});
+
+test.fails("the shortcut opener is listed once, not as a dialog and a button", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  expect(duplicates()).not.toContain(OPENER_DOUBLED);
+});
+
+// The same doubling: below 64 rem the Filters CollapsibleTrigger renders the atlas's Button.
+test.fails("on a phone the Filters toggle is listed once, not as a collapsible and a button", async () => {
+  await page.viewport(390, 844);
+  await openApp("/fixture-land?x=-100&y=-150&res=0.5");
+  await expect.element(page.getByRole("button", { name: en.filters.heading })).toBeVisible();
+  expect(duplicates()).not.toContain(en.filters.heading);
+});
+
+test("an agent searches for a place and chooses it", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  await act(
+    { ref: en.search.label, action: "setValue", args: ["Fixture"] },
+    { ref: en.search.label, action: "setValue", args: ["Fixture Crossing"] },
+  );
+  await expect.poll(() => param("sel")).toBe(CROSSING);
+  await expect.element(card()).toBeVisible();
+  await expect.element(card().getByRole("heading", { name: "Fixture Crossing" })).toBeVisible();
+  await expect.element(field()).toHaveValue("Fixture Crossing");
+});
+
+test("an agent searches for a quest and chooses it", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  await act({ ref: en.quests.heading, action: "press" });
+  await expect.element(questPanel()).not.toBeInTheDocument();
+  await act(
+    { ref: en.search.label, action: "setValue", args: ["Errand"] },
+    { ref: en.search.label, action: "setValue", args: ["The Fixture Errand"] },
+  );
+  await expect.poll(() => param("quest")).toBe(Q1);
+  await expect.element(questPanel()).toBeVisible();
+  await expect.element(questPanel().getByRole("button", { name: en.quests.back })).toBeVisible();
+});
+
+test("an agent hides a category and shows it again", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  const url = location.search;
+  const exploration = option(en.filters.category.exploration, 2);
+
+  await act({ ref: exploration, action: "setPressed", args: [false] });
+  await expect.element(row(en.filters.category.exploration, 2)).toHaveAttribute(...HIDDEN);
+  await expect.element(showing(1, 3)).toBeVisible();
+
+  await act({ ref: exploration, action: "setPressed", args: [true] });
+  await expect.element(row(en.filters.category.exploration, 2)).toHaveAttribute(...SHOWN);
+  await expect.element(showing(3, 3)).toBeVisible();
+  expect(location.search).toBe(url);
+});
+
+test("an agent steps the artwork layer forward and back", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  const layerValue = () =>
+    page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status");
+
+  await act({ ref: en.map.layerNext, action: "press" });
+  await expect.poll(() => param("layer")).toBe("outdoor");
+  await expect.element(layerValue()).toHaveTextContent(en.map.layer.outdoor);
+
+  await act({ ref: en.map.layerPrevious, action: "press" });
+  await expect.poll(() => param("layer")).toBe("regional");
+  await expect.element(layerValue()).toHaveTextContent(en.map.layer.regional);
+});
+
+test("an agent opens a quest from the journal and goes back to all quests", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  await act({ ref: "The Fixture Errand", action: "press" });
+  await expect.poll(() => param("quest")).toBe(Q1);
+  const back = questPanel().getByRole("button", { name: en.quests.back });
+  await expect.element(back).toBeVisible();
+
+  await act({ ref: en.quests.back, action: "press" });
+  await expect.poll(() => param("quest")).toBeNull();
+  await expect.element(back).not.toBeInTheDocument();
+  await expect
+    .element(questPanel().getByRole("button", { name: "The Fixture Errand" }))
+    .toBeVisible();
+});
