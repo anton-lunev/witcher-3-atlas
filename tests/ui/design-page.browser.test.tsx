@@ -199,11 +199,11 @@ test("the components page draws no canvas: the game's pictures are images, its p
 test("the pin label sample has the map label's size and shadow (docs/ui.md section 11.4)", async () => {
   serveArt();
   await openApp("/design");
-  const label = page
-    .elementLocator(box("pins/label/rest")[0] ?? document.body)
-    .getByText(en.design.sampleLabel);
-  await expect.element(label).toBeVisible();
-  const style = getComputedStyle(label.element());
+  // The box is there before the pin index loads and the label only after, so wait on the label itself.
+  const label = () => box("pins/label/rest")[0]?.querySelector("span") ?? null;
+  await expect.poll(() => label()?.textContent).toBe(en.design.sampleLabel);
+  expect(label()!.checkVisibility()).toBe(true);
+  const style = getComputedStyle(label()!);
   // src/map/symbols.ts: 23 px under the cap height scale, a shadow of blur 2σ = 1.73 px at 1 px and 45°, twice.
   expect([style.fontSize, style.fontSizeAdjust]).toEqual(["23px", "cap-height 0.707"]);
   const shadows = style.textShadow.split(/,(?![^(]*\))/).map((shadow) => shadow.trim());
