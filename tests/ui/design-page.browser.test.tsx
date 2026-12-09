@@ -1,5 +1,6 @@
+/// <reference types="@vitest/browser-playwright" />
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { cdp, page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { serve } from "../browser.ts";
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
@@ -51,6 +52,34 @@ test("every element and state is on the page once, under its fidelity name", asy
   await openApp("/design");
   await expect.element(heading()).toBeVisible();
   expect(NAMES.filter((name) => box(name).length !== 1)).toEqual([]);
+});
+
+// Chromium's own accessibility tree, every frame of it. Vitest's role queries do not leave out an
+// `inert` subtree, so they cannot show what assistive technology reaches.
+const frameTree = async () => (await cdp().send("Page.getFrameTree")).frameTree;
+const treeOf = async (frameId: string) =>
+  (await cdp().send("Accessibility.getFullAXTree", { frameId })).nodes;
+type FrameTree = Awaited<ReturnType<typeof frameTree>>;
+type AXNode = Awaited<ReturnType<typeof treeOf>>[number];
+const frameIds = (tree: FrameTree): string[] => [
+  tree.frame.id,
+  ...(tree.childFrames ?? []).flatMap(frameIds),
+];
+const accessibilityTree = async (): Promise<AXNode[]> =>
+  (await Promise.all(frameIds(await frameTree()).map(treeOf))).flat();
+
+test("the selected-tab sample is out of reach: the only Map link reached by role is the banner's", async () => {
+  await openApp("/design");
+  await expect.element(heading()).toBeVisible();
+  const nodes = await accessibilityTree();
+  const byId = new Map(nodes.map((node) => [node.nodeId, node]));
+  const roles = (node: AXNode | undefined): unknown[] =>
+    node === undefined ? [] : [node.role?.value, ...roles(byId.get(node.parentId ?? ""))];
+  // Chromium names the tab as drawn, in upper case; Vitest's role queries ignore case too.
+  const named = (node: AXNode) =>
+    String(node.name?.value).toLowerCase() === en.nav.map.toLowerCase();
+  const links = nodes.filter((node) => !node.ignored && node.role?.value === "link" && named(node));
+  expect(links.map((link) => roles(link).includes("banner"))).toEqual([true]);
 });
 
 test("the disabled states are disabled", async () => {

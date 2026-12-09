@@ -86,7 +86,8 @@ export function Design(): ReactNode {
       <h2 className="text-w3-title w3-type-title">{t("design.title")}</h2>
 
       <section className="flex flex-wrap items-start gap-[16px]">
-        <Box name="shell/tab/selected">
+        {/* Inert: a second current-page Map link would be announced and focusable in the page. */}
+        <Box name="shell/tab/selected" inert>
           <MapTab current />
         </Box>
         <Box name="shell/notice/rest">
@@ -182,12 +183,15 @@ function Box(props: {
   readonly name: string;
   readonly pulse?: "first" | "lowest" | undefined;
   readonly className?: string;
+  /** Kept out of the accessibility tree and the tab order; the pixels stay. */
+  readonly inert?: boolean;
   readonly children: ReactNode;
 }): ReactNode {
   return (
     <div
       data-fidelity={props.name}
       data-pulse-frame={props.pulse}
+      inert={props.inert}
       className={`max-w-full overflow-x-auto p-[12px] ${props.className ?? ""}`}
     >
       {props.children}
