@@ -1,0 +1,1635 @@
+{
+  "collisions": [
+    {
+      "ids": [
+        "skellige/TreasureHuntMappin/th1005_mp_upgrade_2a~1",
+        "skellige/TreasureHuntMappin/th1005_mp_upgrade_2a~2",
+        "skellige/TreasureHuntMappin/th1005_mp_upgrade_2a~3"
+      ],
+      "kind": "TreasureHuntMappin",
+      "region": "skellige",
+      "sourceTag": "th1005_mp_upgrade_2a"
+    },
+    {
+      "ids": [
+        "skellige/TreasureHuntMappin/th1005_mp_upgrade_2c~1",
+        "skellige/TreasureHuntMappin/th1005_mp_upgrade_2c~2"
+      ],
+      "kind": "TreasureHuntMappin",
+      "region": "skellige",
+      "sourceTag": "th1005_mp_upgrade_2c"
+    },
+    {
+      "ids": [
+        "skellige/TreasureHuntMappin/th1005_mp_upgrade_3a~1",
+        "skellige/TreasureHuntMappin/th1005_mp_upgrade_3a~2",
+        "skellige/TreasureHuntMappin/th1005_mp_upgrade_3a~3",
+        "skellige/TreasureHuntMappin/th1005_mp_upgrade_3a~4"
+      ],
+      "kind": "TreasureHuntMappin",
+      "region": "skellige",
+      "sourceTag": "th1005_mp_upgrade_3a"
+    },
+    {
+      "ids": [
+        "skellige/TreasureHuntMappin/th1005_mp_upgrade_3c~1",
+        "skellige/TreasureHuntMappin/th1005_mp_upgrade_3c~2"
+      ],
+      "kind": "TreasureHuntMappin",
+      "region": "skellige",
+      "sourceTag": "th1005_mp_upgrade_3c"
+    },
+    {
+      "ids": [
+        "toussaint/NoticeBoard/cockatrice_inn_noticeboard~1",
+        "toussaint/NoticeBoard/cockatrice_inn_noticeboard~2"
+      ],
+      "kind": "NoticeBoard",
+      "region": "toussaint",
+      "sourceTag": "cockatrice_inn_noticeboard"
+    },
+    {
+      "ids": ["toussaint/Whetstone/Whetstone~1", "toussaint/Whetstone/Whetstone~2"],
+      "kind": "Whetstone",
+      "region": "toussaint",
+      "sourceTag": "Whetstone"
+    },
+    {
+      "ids": [
+        "velen-novigrad/Whetstone/Whetstone~1",
+        "velen-novigrad/Whetstone/Whetstone~2",
+        "velen-novigrad/Whetstone/Whetstone~3",
+        "velen-novigrad/Whetstone/Whetstone~4"
+      ],
+      "kind": "Whetstone",
+      "region": "velen-novigrad",
+      "sourceTag": "Whetstone"
+    }
+  ],
+  "encodings": [
+    { "bytes": 56489844, "layer": "outdoor", "region": "velen-novigrad", "setting": "webp q90" },
+    { "bytes": 46928150, "layer": "regional", "region": "velen-novigrad", "setting": "webp q90" }
+  ],
+  "gameBuild": "5.0.0.1145604",
+  "sources": [
+    {
+      "emitted": 10,
+      "family": "areas",
+      "found": 11,
+      "skipped": [{ "count": 1, "reason": "world file not in the build" }]
+    },
+    {
+      "emitted": 28,
+      "family": "interior-entrances",
+      "found": 29,
+      "skipped": [{ "count": 1, "reason": "farther-than-15-m" }]
+    },
+    {
+      "emitted": 28,
+      "family": "interior-entrances",
+      "found": 29,
+      "region": "velen-novigrad",
+      "skipped": [{ "count": 1, "reason": "farther-than-15-m" }]
+    },
+    {
+      "emitted": 413,
+      "expected": 1025,
+      "family": "interior-textures",
+      "found": 1025,
+      "skipped": [{ "count": 612, "reason": "not-used-by-an-extracted-region" }]
+    },
+    {
+      "emitted": 926,
+      "family": "interiors",
+      "found": 1036,
+      "skipped": [
+        { "count": 100, "reason": "missing-texture" },
+        { "count": 10, "reason": "no-texture-name" }
+      ]
+    },
+    {
+      "emitted": 926,
+      "family": "interiors",
+      "found": 1036,
+      "region": "velen-novigrad",
+      "skipped": [
+        { "count": 100, "reason": "missing-texture" },
+        { "count": 10, "reason": "no-texture-name" }
+      ]
+    },
+    { "emitted": 225, "family": "outdoor-overview-tiles", "found": 225, "skipped": [] },
+    {
+      "emitted": 225,
+      "family": "outdoor-overview-tiles",
+      "found": 225,
+      "region": "velen-novigrad",
+      "skipped": []
+    },
+    {
+      "emitted": 585,
+      "expected": 1610,
+      "family": "outdoor-tiles",
+      "found": 1610,
+      "skipped": [{ "count": 1025, "reason": "not-extracted" }]
+    },
+    {
+      "emitted": 0,
+      "family": "outdoor-tiles",
+      "found": 4,
+      "region": "island-of-mist",
+      "skipped": [{ "count": 4, "reason": "not-extracted" }]
+    },
+    {
+      "emitted": 0,
+      "family": "outdoor-tiles",
+      "found": 24,
+      "region": "kaer-morhen",
+      "skipped": [{ "count": 24, "reason": "not-extracted" }]
+    },
+    {
+      "emitted": 0,
+      "family": "outdoor-tiles",
+      "found": 598,
+      "region": "skellige",
+      "skipped": [{ "count": 598, "reason": "not-extracted" }]
+    },
+    {
+      "emitted": 0,
+      "family": "outdoor-tiles",
+      "found": 24,
+      "region": "spiral",
+      "skipped": [{ "count": 24, "reason": "not-extracted" }]
+    },
+    {
+      "emitted": 0,
+      "family": "outdoor-tiles",
+      "found": 276,
+      "region": "toussaint",
+      "skipped": [{ "count": 276, "reason": "not-extracted" }]
+    },
+    {
+      "emitted": 585,
+      "family": "outdoor-tiles",
+      "found": 585,
+      "region": "velen-novigrad",
+      "skipped": []
+    },
+    { "emitted": 0, "family": "outdoor-tiles", "found": 0, "region": "vizima", "skipped": [] },
+    {
+      "emitted": 0,
+      "family": "outdoor-tiles",
+      "found": 99,
+      "region": "white-orchard",
+      "skipped": [{ "count": 99, "reason": "not-extracted" }]
+    },
+    { "emitted": 136, "family": "pin-symbols", "found": 136, "skipped": [] },
+    { "emitted": 32, "expected": 32, "family": "pin-types", "found": 32, "skipped": [] },
+    { "emitted": 1060, "expected": 1060, "family": "pins", "found": 1060, "skipped": [] },
+    { "emitted": 0, "family": "pins", "found": 0, "region": "island-of-mist", "skipped": [] },
+    { "emitted": 58, "family": "pins", "found": 58, "region": "kaer-morhen", "skipped": [] },
+    { "emitted": 308, "family": "pins", "found": 308, "region": "skellige", "skipped": [] },
+    { "emitted": 2, "family": "pins", "found": 2, "region": "spiral", "skipped": [] },
+    { "emitted": 229, "family": "pins", "found": 229, "region": "toussaint", "skipped": [] },
+    { "emitted": 419, "family": "pins", "found": 419, "region": "velen-novigrad", "skipped": [] },
+    { "emitted": 1, "family": "pins", "found": 1, "region": "vizima", "skipped": [] },
+    { "emitted": 43, "family": "pins", "found": 43, "region": "white-orchard", "skipped": [] },
+    {
+      "emitted": 1460,
+      "expected": 3380,
+      "family": "quest-objectives",
+      "found": 3380,
+      "skipped": [
+        { "count": 13, "reason": "no-text" },
+        { "count": 176, "reason": "no-world" },
+        { "count": 1731, "reason": "region-not-extracted" }
+      ]
+    },
+    {
+      "emitted": 0,
+      "family": "quest-objectives",
+      "found": 0,
+      "region": "island-of-mist",
+      "skipped": []
+    },
+    {
+      "emitted": 0,
+      "family": "quest-objectives",
+      "found": 213,
+      "region": "kaer-morhen",
+      "skipped": [{ "count": 213, "reason": "region-not-extracted" }]
+    },
+    {
+      "emitted": 0,
+      "family": "quest-objectives",
+      "found": 626,
+      "region": "skellige",
+      "skipped": [{ "count": 626, "reason": "region-not-extracted" }]
+    },
+    { "emitted": 0, "family": "quest-objectives", "found": 0, "region": "spiral", "skipped": [] },
+    {
+      "emitted": 0,
+      "family": "quest-objectives",
+      "found": 788,
+      "region": "toussaint",
+      "skipped": [{ "count": 788, "reason": "region-not-extracted" }]
+    },
+    {
+      "emitted": 1460,
+      "family": "quest-objectives",
+      "found": 1473,
+      "region": "velen-novigrad",
+      "skipped": [{ "count": 13, "reason": "no-text" }]
+    },
+    {
+      "emitted": 0,
+      "family": "quest-objectives",
+      "found": 5,
+      "region": "vizima",
+      "skipped": [{ "count": 5, "reason": "region-not-extracted" }]
+    },
+    {
+      "emitted": 0,
+      "family": "quest-objectives",
+      "found": 99,
+      "region": "white-orchard",
+      "skipped": [{ "count": 99, "reason": "region-not-extracted" }]
+    },
+    {
+      "emitted": 1599,
+      "expected": 4715,
+      "family": "quest-pins",
+      "found": 4715,
+      "skipped": [
+        { "count": 247, "reason": "mobile-no-position" },
+        { "count": 126, "reason": "mobile-other-world" },
+        { "count": 2, "reason": "no-tag" },
+        { "count": 168, "reason": "no-world" },
+        { "count": 96, "reason": "not-found" },
+        { "count": 22, "reason": "objective-not-listed" },
+        { "count": 16, "reason": "other-region" },
+        { "count": 2439, "reason": "region-not-extracted" }
+      ]
+    },
+    { "emitted": 0, "family": "quest-pins", "found": 0, "region": "island-of-mist", "skipped": [] },
+    {
+      "emitted": 0,
+      "family": "quest-pins",
+      "found": 275,
+      "region": "kaer-morhen",
+      "skipped": [{ "count": 275, "reason": "region-not-extracted" }]
+    },
+    {
+      "emitted": 0,
+      "family": "quest-pins",
+      "found": 856,
+      "region": "skellige",
+      "skipped": [{ "count": 856, "reason": "region-not-extracted" }]
+    },
+    { "emitted": 0, "family": "quest-pins", "found": 0, "region": "spiral", "skipped": [] },
+    {
+      "emitted": 0,
+      "family": "quest-pins",
+      "found": 1171,
+      "region": "toussaint",
+      "skipped": [{ "count": 1171, "reason": "region-not-extracted" }]
+    },
+    {
+      "emitted": 1599,
+      "family": "quest-pins",
+      "found": 2108,
+      "region": "velen-novigrad",
+      "skipped": [
+        { "count": 247, "reason": "mobile-no-position" },
+        { "count": 126, "reason": "mobile-other-world" },
+        { "count": 2, "reason": "no-tag" },
+        { "count": 96, "reason": "not-found" },
+        { "count": 22, "reason": "objective-not-listed" },
+        { "count": 16, "reason": "other-region" }
+      ]
+    },
+    {
+      "emitted": 0,
+      "family": "quest-pins",
+      "found": 5,
+      "region": "vizima",
+      "skipped": [{ "count": 5, "reason": "region-not-extracted" }]
+    },
+    {
+      "emitted": 0,
+      "family": "quest-pins",
+      "found": 132,
+      "region": "white-orchard",
+      "skipped": [{ "count": 132, "reason": "region-not-extracted" }]
+    },
+    {
+      "emitted": 266,
+      "expected": 330,
+      "family": "quest-starts",
+      "found": 330,
+      "skipped": [
+        { "count": 20, "reason": "ambiguous" },
+        { "count": 44, "reason": "no-journal-reference" }
+      ]
+    },
+    {
+      "emitted": 185,
+      "expected": 416,
+      "family": "quests",
+      "found": 416,
+      "skipped": [
+        { "count": 26, "reason": "no-world" },
+        { "count": 205, "reason": "region-not-extracted" }
+      ]
+    },
+    { "emitted": 0, "family": "quests", "found": 0, "region": "island-of-mist", "skipped": [] },
+    {
+      "emitted": 0,
+      "family": "quests",
+      "found": 18,
+      "region": "kaer-morhen",
+      "skipped": [{ "count": 18, "reason": "region-not-extracted" }]
+    },
+    {
+      "emitted": 0,
+      "family": "quests",
+      "found": 87,
+      "region": "skellige",
+      "skipped": [{ "count": 87, "reason": "region-not-extracted" }]
+    },
+    { "emitted": 0, "family": "quests", "found": 0, "region": "spiral", "skipped": [] },
+    {
+      "emitted": 0,
+      "family": "quests",
+      "found": 83,
+      "region": "toussaint",
+      "skipped": [{ "count": 83, "reason": "region-not-extracted" }]
+    },
+    { "emitted": 185, "family": "quests", "found": 185, "region": "velen-novigrad", "skipped": [] },
+    {
+      "emitted": 0,
+      "family": "quests",
+      "found": 2,
+      "region": "vizima",
+      "skipped": [{ "count": 2, "reason": "region-not-extracted" }]
+    },
+    {
+      "emitted": 0,
+      "family": "quests",
+      "found": 15,
+      "region": "white-orchard",
+      "skipped": [{ "count": 15, "reason": "region-not-extracted" }]
+    },
+    {
+      "emitted": 167,
+      "expected": 838,
+      "family": "regional-tiles",
+      "found": 838,
+      "skipped": [
+        { "count": 664, "reason": "not-extracted" },
+        { "count": 3, "reason": "outside-grid" },
+        { "count": 4, "reason": "outside-lod-range" }
+      ]
+    },
+    {
+      "emitted": 0,
+      "family": "regional-tiles",
+      "found": 16,
+      "region": "island-of-mist",
+      "skipped": [{ "count": 16, "reason": "not-extracted" }]
+    },
+    {
+      "emitted": 0,
+      "family": "regional-tiles",
+      "found": 53,
+      "region": "kaer-morhen",
+      "skipped": [{ "count": 53, "reason": "not-extracted" }]
+    },
+    {
+      "emitted": 0,
+      "family": "regional-tiles",
+      "found": 341,
+      "region": "skellige",
+      "skipped": [{ "count": 341, "reason": "not-extracted" }]
+    },
+    {
+      "emitted": 0,
+      "family": "regional-tiles",
+      "found": 9,
+      "region": "spiral",
+      "skipped": [
+        { "count": 6, "reason": "not-extracted" },
+        { "count": 3, "reason": "outside-grid" }
+      ]
+    },
+    {
+      "emitted": 0,
+      "family": "regional-tiles",
+      "found": 180,
+      "region": "toussaint",
+      "skipped": [{ "count": 180, "reason": "not-extracted" }]
+    },
+    {
+      "emitted": 167,
+      "family": "regional-tiles",
+      "found": 167,
+      "region": "velen-novigrad",
+      "skipped": []
+    },
+    {
+      "emitted": 0,
+      "family": "regional-tiles",
+      "found": 9,
+      "region": "vizima",
+      "skipped": [
+        { "count": 5, "reason": "not-extracted" },
+        { "count": 4, "reason": "outside-lod-range" }
+      ]
+    },
+    {
+      "emitted": 0,
+      "family": "regional-tiles",
+      "found": 63,
+      "region": "white-orchard",
+      "skipped": [{ "count": 63, "reason": "not-extracted" }]
+    },
+    { "emitted": 1933, "family": "strings", "found": 1933, "skipped": [] },
+    { "emitted": 57, "family": "ui-elements", "found": 57, "skipped": [] }
+  ],
+  "unresolved": [
+    {
+      "kind": "interior-duplicate-guid",
+      "reason": "shared by 2 entities",
+      "reference": "C7304414-4EE7BA0B-CE3F1FAC-2C89166D"
+    },
+    {
+      "kind": "interior-scale",
+      "reason": "764 floors of plain entities are placed at this world's scale; a picture drawn for another scale does not fit its footprint",
+      "reference": "novigrad"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 2",
+      "reference": "hms_oxenfurt_tretogor"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 1",
+      "reference": "janek_spot"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 1",
+      "reference": "mh307_minion_cave"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 1",
+      "reference": "novigrad_midget_forgers"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 8",
+      "reference": "poor_tall_stairs_house_interior_2"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 8",
+      "reference": "poor_tall_stairs_house_interior_3"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 8",
+      "reference": "poor_tall_stairs_house_interior_4"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 1",
+      "reference": "poor_woodenroof_loam_herbalist_shop_interior_2"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 1",
+      "reference": "poor_woodenroof_loam_herbalist_shop_interior_3"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 1",
+      "reference": "poor_woodenroof_loam_herbalist_shop_interior_4"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 1",
+      "reference": "poor_woodenroof_loam_herbalist_shop_interior_5"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 15",
+      "reference": "poor_woodenroof_loam_roofa_interior_1"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 6",
+      "reference": "poor_woodenroof_loam_roofa_small_interior_2"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 6",
+      "reference": "poor_woodenroof_loam_roofb_interior_1"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 7",
+      "reference": "poor_woodenroof_loam_roofb_interior_2"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 7",
+      "reference": "poor_woodenroof_loam_roofb_interior_3"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 4",
+      "reference": "poor_woodenroof_loam_roofb_interior_4"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 1",
+      "reference": "popiel_island_cave_01"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 1",
+      "reference": "popiel_island_cave_03"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 1",
+      "reference": "popiel_island_cave_04"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 1",
+      "reference": "q309_anisse_berthold_house_1"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 2",
+      "reference": "tawern_2"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 3",
+      "reference": "tawern_interior_main_02"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 2",
+      "reference": "thatched_house_big_02"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 10",
+      "reference": "thatched_house_small"
+    },
+    {
+      "kind": "interior-texture",
+      "reason": "not in the texture cache; floors: 1",
+      "reference": "whitebridge_very_rich_maison_tile_32_28"
+    },
+    {
+      "kind": "pin-custom-name",
+      "reason": "string 2147483796 is not in the English table",
+      "reference": "dlc/bob/data/game/hub_pins/bob.w2em#224"
+    },
+    {
+      "kind": "pin-custom-name",
+      "reason": "string 2147483713 is not in the English table",
+      "reference": "game/hub_pins/novigrad.w2em#4"
+    },
+    {
+      "kind": "pin-custom-name",
+      "reason": "string 2147484470 is not in the English table",
+      "reference": "game/hub_pins/prolog_village.w2em#25"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/biddebugquest.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/biddebugquest2.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/cginnkeepers.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/cgmetagatherall.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/cgoldfriends.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/ch1quest.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/combat.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/e3demo2013.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/e3demo2013fake.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/e3demo2014novigrad.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/e3y2014stage.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/exploration.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/interactions.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/lwprologuedeserters.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/mq2048_msg_in_a_bottle.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/mq3031agingromance.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/mswerewolfdemo.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/q402ciri.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/q402gatheringallies.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/q505cirifree.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/sq106killbill.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/sq108masterblacksmith.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/tempminortestingquestquest.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/thlynxupgrademq.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/thunttemplate.journal"
+    },
+    {
+      "kind": "quest",
+      "reason": "no-world",
+      "reference": "gameplay/journal/quests/tipstricks.journal"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "01ED9015-41F7A1C1-3C1F26BB-6E0A3E0B/C6CA2A91-4ACDD199-B3A6B685-88C041D6#mh103_nightwraith_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "0292F065-4622C52C-4B7C3492-C7B3FA8E/88B06D6B-4202180E-E402A1A8-8039AB53#q303_mp_pops_area"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "0C6B1407-41BD2F11-7FD48CA2-DBDB8F77/CF77E4B6-46134E50-55AB18AB-944C82CC#q111_hole_mappin"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "0C6B1407-41BD2F11-7FD48CA2-DBDB8F77/D88E9D71-46F8568A-BAB361AB-6EC00ED5#q111_succubus_ferry"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "0FD87FDB-405C3D98-3871229B-03B5864B/F0FFFF55-4372344E-8B3B3F93-3E9BF3C1#mh301_gryphon_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "210232CB-4EF519B3-67C847AA-2FA3F75F/259B5CA4-49EA780F-39022CB1-12693F0A#mh108_ancient_fogling_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "256F8A48-4F3E33FD-E11C309D-93EA863F/2030AEE9-4ADA5319-C584A09A-B1E9111B#mh307_minion_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "2EE64753-4749CF55-84ECCFA2-AFF34B00/2976EED7-41DEDA55-DDA977A2-569B4308#mh303_succubus_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "2EE64753-4749CF55-84ECCFA2-AFF34B00/4CD9A8BC-4EC1BD22-ABAD6F85-90C5204C#novi_brothel_dist_pegleg_peggys"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "30A9D01A-4F9DC8AF-93BD3E90-040A9450/605707CF-48136F31-8EA45483-4192DCEE#mh308_noonwraith_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "31761A49-453910B0-B7EB03A7-BA362A08/B098A470-4E79598A-70684E89-E399EFC8#mh302_leszy_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "323560BF-4414ECF7-1A9A6CBA-03E51D37/B426B99B-48B26221-4AD9E19A-CE42492C#sq108_griffon_trophy"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "34DDEA30-468AE445-77D61A92-31DD03DC/CEC60703-43B45DB1-DDD6638C-BCF57742#mh106_gravehag_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "no-tag",
+      "reference": "43E9C2A8-43DADE8C-FEC51388-977FB3FC/C3728574-4623C08A-C112E781-6C779698#"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "43E9C2A8-43DADE8C-FEC51388-977FB3FC/CC7BE166-43E2D2C5-E827E5AE-D7C5C167#mh304_katakans_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/8572711F-41F9018B-B388E185-F84CA834#br301_racemistress"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/8DB69BF3-4F54203E-CF8B2D87-B0D15A9F#br301_mp_boat"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/F665F780-4D2AC9CE-E1F0FEA8-21187524#br301_mp_checkpoint_1"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/F665F780-4D2AC9CE-E1F0FEA8-21187524#br301_mp_checkpoint_10"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/F665F780-4D2AC9CE-E1F0FEA8-21187524#br301_mp_checkpoint_11"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/F665F780-4D2AC9CE-E1F0FEA8-21187524#br301_mp_checkpoint_12"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/F665F780-4D2AC9CE-E1F0FEA8-21187524#br301_mp_checkpoint_13"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/F665F780-4D2AC9CE-E1F0FEA8-21187524#br301_mp_checkpoint_14"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/F665F780-4D2AC9CE-E1F0FEA8-21187524#br301_mp_checkpoint_15"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/F665F780-4D2AC9CE-E1F0FEA8-21187524#br301_mp_checkpoint_2"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/F665F780-4D2AC9CE-E1F0FEA8-21187524#br301_mp_checkpoint_3"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/F665F780-4D2AC9CE-E1F0FEA8-21187524#br301_mp_checkpoint_4"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/F665F780-4D2AC9CE-E1F0FEA8-21187524#br301_mp_checkpoint_5"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/F665F780-4D2AC9CE-E1F0FEA8-21187524#br301_mp_checkpoint_6"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/F665F780-4D2AC9CE-E1F0FEA8-21187524#br301_mp_checkpoint_7"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/F665F780-4D2AC9CE-E1F0FEA8-21187524#br301_mp_checkpoint_8"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "4770B20C-490E259E-DAB00990-F491113A/F665F780-4D2AC9CE-E1F0FEA8-21187524#br301_mp_checkpoint_9"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "550442BD-43AF7D49-9E0A09B5-54BCCDCC/4448D16D-4CB2E9ED-A3F865A4-F0470FCF#steingrim"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "550442BD-43AF7D49-9E0A09B5-54BCCDCC/7292F099-476FFB30-C34D7D9A-C4E3E815#steingrim"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "550442BD-43AF7D49-9E0A09B5-54BCCDCC/739E761F-448A74F7-0B286AB2-3343837B#q201_mappin_ship_battle"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "550442BD-43AF7D49-9E0A09B5-54BCCDCC/7F003DAA-4904A87D-8EB097AC-8139C793#q201_mappin_burial"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "5B858684-4A646E08-258AF3AD-635E235B/3CE93AEE-435C467D-BB9F3CAD-47BD55B5#q310\u001f_wh_officer"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "5E9E0041-463E3ECD-C72D1B98-5CF5D6C6/04C687F9-4216FC16-9029A29B-C8250DD8#q302_ring_bouncers"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "5E9E0041-463E3ECD-C72D1B98-5CF5D6C6/6B2ADCC9-4DF1BB32-3FD5BD93-8F4C20BC#q302_ring_leader_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "5F9AB09D-451BD33F-475ABAA4-4B7BF3BF/8A50FCD5-4CAD5D4B-AFC36BAC-4C1A9A25#q604_villager"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "5F9AB09D-451BD33F-475ABAA4-4B7BF3BF/DEFA6DAD-4AA7EF73-DF5E0FA0-F392FB39#q604_iris_letter"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "61F50930-4F9F98E3-ADF189B3-0F4B59EA/104B10DC-422D6325-3D12A084-AEC55BCA#q302_mappin_tannery"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "61F50930-4F9F98E3-ADF189B3-0F4B59EA/A1938216-4501DE06-F1CE4F98-6C44EF8B#isengrim"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "629E3452-444A67F6-70C1C197-BF6E22EF/64356B22-43E03805-5C486BB3-D9B4A1ED#q701_nml_bandits"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "6A08DBE7-4175DDD4-548D01BB-21B0CA3E/01EA4CFA-491283B2-CEEE3DB1-FB6A722D#q311_spiral_door2"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "6A08DBE7-4175DDD4-548D01BB-21B0CA3E/04143148-4599B69F-B83755A0-766C02C8#q311_spiral_door1"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "6A08DBE7-4175DDD4-548D01BB-21B0CA3E/21E0EDA3-4BC09C70-C828D9A8-B128138F#avallach"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "6A08DBE7-4175DDD4-548D01BB-21B0CA3E/A9FFCEEA-4208A9AD-9B8307A8-6EE5AA00#q311_spiral_door1"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "6A08DBE7-4175DDD4-548D01BB-21B0CA3E/CA705282-440D8193-23C999B1-8F8DE1AA#q311_lighthouse"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "6A08DBE7-4175DDD4-548D01BB-21B0CA3E/CA705282-440D8193-23C999B1-8F8DE1AA#q311_lighthouse2"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "6A08DBE7-4175DDD4-548D01BB-21B0CA3E/DBC1EA2E-45936A3C-36A0B19D-594A70E5#geels"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "6A08DBE7-4175DDD4-548D01BB-21B0CA3E/DEFB8BAA-479D5AE6-ABF1DD8B-86FE6E43#avallach"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "6A08DBE7-4175DDD4-548D01BB-21B0CA3E/FCEA55EB-4AD60522-8B00FFBA-F498BEA6#q311_teleport_in_lighthouse"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "6AFAFC3C-47D50499-6D21D3A7-0D30C14D/22DF365F-4AC74BD8-302ADBAA-027E5A93#sq305_vern_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "6C4EF31A-4B5F767F-B846D393-85EA4A1C/658B99A7-4EC88FF0-A0FBCB9F-F9B65D5D#mh102_arachas_corpse"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "7E03203E-4D6504E3-165C8693-A93BD13C/01440C80-4C55C3E8-CF49FFB4-EA654D55#q107_mappin_cellar"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "7E03203E-4D6504E3-165C8693-A93BD13C/7B616795-4BF80A3C-CCE439BE-DA6DA838#q107_fiend"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "8B503A4F-450F7B93-389231AC-D1ED282C/32BF37D5-481A4F9A-4DDDB881-EB080192#q401_mp_palace_exit"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/BDC60891-4C22C720-48A531B4-462AEEF7#br302_racemaster"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_1"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_2"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_2a"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_2b"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_3"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_3a"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_4"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_4a"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_5"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_5a"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_5b"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_5c"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_5d"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_6"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_6a"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_6b"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_6c"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_6d"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "8CDD13D6-40483D03-7204558A-DE05E334/E310538B-4848FDF6-2362D2AD-4AD91A5F#br302_mp_7"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "915C91BF-47B869DE-0B9CEDBE-44113A37/449AFA2B-42B27921-7A3AC592-BD8ECCB0#mh105_royal_wyvern_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "96D759B7-465E24FF-1E756D99-63C57C10/D1755560-483B3E13-F1E621AC-63ED5E5A#mh104_ekimma_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "9B0CDB84-48EB84A9-D74AE685-1F8EBF16/130CE8DA-4E4CC615-C45944BD-4A040934#q104_gate_teleport4"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "9B0CDB84-48EB84A9-D74AE685-1F8EBF16/1A1C4E79-47A8C4F7-816821B3-87990E11#q104_exit"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "9B0CDB84-48EB84A9-D74AE685-1F8EBF16/2D78C841-4CD4EDAB-AF8C4091-F6BF2B3F#q104_mappin_blizzard_rift_4"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "9B0CDB84-48EB84A9-D74AE685-1F8EBF16/6404D440-44D9052A-BF4867A1-902E7D58#q104_exit_tunnel"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "9D3E34EB-4DB8F4BA-4B1C649B-7B7BBAA5/51B18860-4F5313A2-897D84BD-EEADE147#yennefer"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "other-region",
+      "reference": "9D3E34EB-4DB8F4BA-4B1C649B-7B7BBAA5/F5BB89C2-4B75AE2A-371F62BD-434D61E8#yennefer"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "AEDB434D-438C5423-61A7D898-6DC9F894/A9CB40F4-4C6E2FE9-3E2B18BC-DA75364C#mh101_cockatrice_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "AF164E2C-41CC196D-1AB4BFB6-1DAA9A91/01678757-40013D43-453533AF-7EA7FBAD#mh306_dao_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "no-tag",
+      "reference": "B554FBE9-41969AB7-7123A48A-258002C0/AFB40819-426189EC-A2DCD99A-B1D413E4#"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "B89DD723-4BD41D61-01BB70B8-849A3C8C/AB609201-4C06690C-80B857AA-A0BA0935#mq6004_boken_rose_leader"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "BCFD66C3-4E55BECB-00975882-A9203CDC/038091C3-4504848A-F8469BAC-EC5F13FD#sq304_pin_watch"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "BCFD66C3-4E55BECB-00975882-A9203CDC/741165AD-48A8C159-F28AE48E-89483B25#sq304_pin_watch"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "BCFD66C3-4E55BECB-00975882-A9203CDC/AB590B16-4DB50293-054BD8B0-1714FA9A#sq304_pin_watch"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "C5583B34-44155D58-82174C98-CE7BE4EF/49BD51A4-48E396D6-1F6EFA90-FAB812E8#mq1051_wyvern"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "C5583B34-44155D58-82174C98-CE7BE4EF/A26665CE-4FFAEF53-D01AAF88-8085E0CE#mq1051_wyvern"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "C5583B34-44155D58-82174C98-CE7BE4EF/A84A5680-4B38F5CF-B570ACAB-7D1858A0#mq1051_mp_track1"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "C5583B34-44155D58-82174C98-CE7BE4EF/A84A5680-4B38F5CF-B570ACAB-7D1858A0#mq1051_mp_track2"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "CB6EA4CB-43AB4C94-F37278B7-68FD10A6/BA991510-4180EFC8-568A409A-55D50143#sq312_bob"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "CB6EA4CB-43AB4C94-F37278B7-68FD10A6/BA991510-4180EFC8-568A409A-55D50143#sq312_camp_guard_01"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "CB6EA4CB-43AB4C94-F37278B7-68FD10A6/BA991510-4180EFC8-568A409A-55D50143#sq312_camp_guard_02"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "CB6EA4CB-43AB4C94-F37278B7-68FD10A6/BA991510-4180EFC8-568A409A-55D50143#sq312_camp_guard_03"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "CB6EA4CB-43AB4C94-F37278B7-68FD10A6/BA991510-4180EFC8-568A409A-55D50143#sq312_commando_01"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "CB6EA4CB-43AB4C94-F37278B7-68FD10A6/BA991510-4180EFC8-568A409A-55D50143#sq312_commando_02"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "CB6EA4CB-43AB4C94-F37278B7-68FD10A6/BA991510-4180EFC8-568A409A-55D50143#sq312_commando_03"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "CB6EA4CB-43AB4C94-F37278B7-68FD10A6/BA991510-4180EFC8-568A409A-55D50143#sq312_commando_04"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "CB6EA4CB-43AB4C94-F37278B7-68FD10A6/BA991510-4180EFC8-568A409A-55D50143#sq312_commando_05"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "CB6EA4CB-43AB4C94-F37278B7-68FD10A6/BA991510-4180EFC8-568A409A-55D50143#sq312_commando_06"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "CB6EA4CB-43AB4C94-F37278B7-68FD10A6/BA991510-4180EFC8-568A409A-55D50143#sq312_commando_07"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "D713995F-4D748EC3-F8C29892-A5309EB8/0F0D0717-4D360D4C-FC6B0B86-0A3219F4#mh305_doppler_remains"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "DB024D36-4E9AE35E-FB098D89-C8E7AB0F/A4E0D402-403BE66A-7707E5B9-DFFAE2A2#q103_fiend"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "DF5C1032-43CFD052-056742B1-5E8C57B0/8F38439C-499E9947-FD4397B2-42222A32#sq301_inquisitor_fountain"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "DF5C1032-43CFD052-056742B1-5E8C57B0/A06C13BC-4EC454BD-D0116483-A464EF49#sq301_elihal_masks"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "EA962976-4E950F34-834FC1BD-461991C7/22253E4D-481B9C6E-2C4EF499-112D7705#q105_mappin_johnny_foot1"
+    },
+    {
+      "kind": "quest-pin",
+      "reason": "not-found",
+      "reference": "FDADCB0D-43B1AC15-D25AF1A3-92360167/250BBA60-4D888D93-AC2D3AAA-DF1933F4#mh107_czart_remains"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "dlc/bob/data/quests/main_quests/quest_files/q704b_fairy_tale/phases/q704_02b_fairy_tale_land.w2phase#1631"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "dlc/bob/data/quests/minor_quests/quest_files/ff701_fistfights.w2phase#123"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "dlc/bob/data/quests/minor_quests/quest_files/ff701_fistfights.w2phase#125"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "dlc/bob/data/quests/minor_quests/quest_files/mq7003_troll_poop.w2phase#941"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "dlc/bob/data/quests/minor_quests/quest_files/mq7003_troll_poop.w2phase#963"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "dlc/bob/data/quests/minor_quests/quest_files/mq7006_the_paths_of_destiny.w2phase#1031"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "dlc/bob/data/quests/minor_quests/quest_files/mq7006_the_paths_of_destiny.w2phase#517"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "dlc/dlc15/data/quests/mq1058_lynx_witcher.w2phase#124"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "dlc/dlc15/data/quests/quest_files/phases/mq1058_noticeboard_controls.w2phase#2"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "dlc/dlc15/data/quests/quest_files/phases/mq1058_noticeboard_controls.w2phase#7"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "dlc/ep1/data/quests/mq6005_enchanter.w2phase#422"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "dlc/ep1/data/quests/mq6005_enchanter.w2phase#465"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "quests/bugfixing_phase.w2phase#1985"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "quests/generic_quests/card_minigame_all_hubs/cg_card_minigame_meta.w2phase#435"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "quests/generic_quests/card_minigame_all_hubs/cg_card_minigame_meta.w2phase#438"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "quests/generic_quests/card_minigame_all_hubs/cg_card_minigame_meta.w2phase#444"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "quests/generic_quests/card_minigame_all_hubs/cg_card_minigame_meta.w2phase#447"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "quests/generic_quests/card_minigame_all_hubs/cg_card_minigame_meta.w2phase#451"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "quests/generic_quests/card_minigame_all_hubs/cg_card_minigame_meta.w2phase#456"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/generic_quests/no_mans_land/ff_nml.w2phase#5"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/generic_quests/no_mans_land/quest_files/mh105_wyvern/phases/mh105_quest_giver.w2phase#16"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/generic_quests/novigrad/ff_novigrad.w2phase#3"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/generic_quests/skellige/ff_skellige.w2phase#3"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/generic_quests/skellige/quest_files/mh202_nekker_warrior/phases/mh202_elder.w2phase#9"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1006_harassing_the_troll.w2phase#54"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1006_harassing_the_troll.w2phase#78"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1014_looters.w2phase#162"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1014_looters.w2phase#242"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1026_warm_welcome.w2phase#125"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "quests/minor_quests/no_mans_land/mq1028_courier.w2phase#85"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1033_face_me_if_you_dare.w2phase#155"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1033_face_me_if_you_dare.w2phase#24"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1033_face_me_if_you_dare.w2phase#89"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1035_karmic_justice.w2phase#32"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1036_at_the_mercy_of_strangers.w2phase#187"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1036_at_the_mercy_of_strangers.w2phase#60"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1037_deadly_crossing.w2phase#10"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1037_deadly_crossing.w2phase#40"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1037_deadly_crossing.w2phase#84"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1038_mens_best_friend.w2phase#81"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1041_strangers_in_the_night.w2phase#218"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1043_highway_mens_cache.w2phase#77"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/no_mans_land/mq1044_highway_robbery.w2phase#42"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/novigrad/mq3001_never_trust_a_child.w2phase#62"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/novigrad/mq3004_money_from_merchant.w2phase#6"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/novigrad/mq3007_racists_in_favela.w2phase#54"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/novigrad/mq3007_racists_in_favela.w2phase#93"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/novigrad/mq3008_prostitute_in_distress.w2phase#14"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/novigrad/mq3008_prostitute_in_distress.w2phase#92"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/novigrad/mq3009_witch_hunter_raids.w2phase#136"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/novigrad/mq3023_flame_of_hatred.w2phase#161"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "quests/minor_quests/skellige/mq2001_clan_renegades.w2phase#622"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "quests/minor_quests/skellige/mq2001_clan_renegades.w2phase#624"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/skellige/mq2016_sweet_bait.w2phase#80"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/skellige/mq2019_lamenting_man.w2phase#53"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/skellige/mq2021_sirens_call.w2phase#90"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/minor_quests/skellige/mq2034_fourth_tide.w2phase#348"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/part_1/quest_files/q305_blanka/phases/q305_midgets_painting.w2phase#15"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/persistent_content.w2phase#996"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "quests/sidequests/no_mans_land/sq102_letho.w2phase#1122"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/sidequests/novigrad/quest_files/sq306_maverick/phases/sq306_notice_boards.w2phase#10"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/sidequests/novigrad/quest_files/sq306_maverick/phases/sq306_notice_boards.w2phase#4"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "no-journal-reference",
+      "reference": "quests/sidequests/novigrad/quest_files/sq306_maverick/phases/sq306_notice_boards.w2phase#7"
+    },
+    {
+      "kind": "quest-start",
+      "reason": "ambiguous",
+      "reference": "quests/sidequests/skellige/sq201_curse.w2phase#1801"
+    }
+  ]
+}
