@@ -8,8 +8,12 @@ import { render } from "vitest-browser-react";
 import { QuestId } from "../../src/data/schema.ts";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import "../../src/index.css";
 import { QuestPanel } from "../../src/quests/QuestPanel.tsx";
+import { TrackerRow } from "../../src/quests/QuestTracker.tsx";
 import { QuestTypeFilter } from "../../src/quests/QuestTypeFilter.tsx";
+import { GameUiContext } from "../../src/ui/gameUi.tsx";
+import { PIXEL } from "../browser.ts";
 import { Q1, entrance, index, interiors, q1, strings } from "./data.ts";
 
 beforeAll(async () => {
@@ -148,4 +152,19 @@ test("a quest that is not in the data says so", async () => {
   await show(Schema.decodeSync(QuestId)("A0000000-00000000-00000000-000000FF"));
   await expect.element(page.getByText(en.quests.unknown)).toBeVisible();
   await expect.element(page.getByRole("button", { name: en.quests.back })).toBeVisible();
+});
+
+test("the tracked objective's pin ends 5.05 px from the row's right, its image rounded up to 28 px (section 6.13)", async () => {
+  // trackerPinGeneric as `symbolImages` gives it: 27.4 px drawn at the left of a 28 px image.
+  const symbols = new Map([["trackerPinGeneric", { src: PIXEL, width: 28, height: 28 }]]);
+  await render(
+    <GameUiContext value={symbols}>
+      <ul>
+        <TrackerRow text="objective" highlighted />
+      </ul>
+    </GameUiContext>,
+  );
+  const row = page.getByText("objective").element().parentElement?.getBoundingClientRect();
+  const pin = document.querySelector("img")?.getBoundingClientRect();
+  expect((row?.right ?? 0) - ((pin?.left ?? 0) + 27.4)).toBeCloseTo(5.05, 1);
 });

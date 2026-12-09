@@ -1218,7 +1218,7 @@ Atlas element, section 12. The field is the game's text input: `frameInput` at t
 
 ### 6.6 Layer switch
 
-Atlas element, section 12: the pin category button (worldmap 620) as a switch. Frame 616 at 348.42 × 47.15, the arrows 35.35 × 33.25, the value 21 px `#ebe3d9` centred and upper case. The arrows step to the previous or next layer; an unavailable layer is skipped and its option is announced as `map.layer.unavailable`. Keyboard focus shows the button's selection frame (map pulse) and the outline.
+Atlas element, section 12: the pin category button (worldmap 620) as a switch. Frame 616 at 348.42 × 47.15, the arrows 35.35 × 33.25 (each holds its symbol's image, rounded up to whole px, 36 × 34, at its top left, so the drawing keeps its place), the value 21 px `#ebe3d9` centred and upper case. The arrows step to the previous or next layer; an unavailable layer is skipped and its option is announced as `map.layer.unavailable`. Keyboard focus shows the button's selection frame (map pulse) and the outline.
 
 ### 6.7 Region name
 

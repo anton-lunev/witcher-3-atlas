@@ -49,7 +49,9 @@ export function TrackerRow(props: {
       <span className="block break-words">{props.text}</span>
       {props.highlighted ? (
         <>
-          <GameSymbol name="trackerPinGeneric" className="absolute top-[3.15px] right-[5.05px]" />
+          {/* The drawing's right edge 5.05 px from the row's: its 27.4 px sit at the left of the
+              28 px image (`symbolImages`), so the image stands 0.6 px further right. */}
+          <GameSymbol name="trackerPinGeneric" className="absolute top-[3.15px] right-[4.45px]" />
           <GameSymbol name="trackIndicator" className="absolute top-[3.8px] left-[6.45px]" />
         </>
       ) : (

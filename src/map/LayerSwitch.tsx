@@ -38,8 +38,9 @@ export function LayerSwitch(props: {
   };
   const stuck = availableLayers(props.manifest).length < 2;
   // Section 6.6: the arrows are 35.35 x 33.25, the size of the game's symbols drawn in them; the
-  // button keeps that size while they load.
-  const arrow = "h-[33.25px] w-[35.35px] shrink-0";
+  // button keeps that size while they load. The symbol's image is rounded up to whole px
+  // (`symbolImages`), the drawing at its top left, so it is set at the button's top left.
+  const arrow = "flex h-[33.25px] w-[35.35px] shrink-0 items-start";
   return (
     <fieldset
       aria-keyshortcuts={props.keyShortcuts}
