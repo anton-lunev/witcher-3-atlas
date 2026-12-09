@@ -1,10 +1,8 @@
-// The game's pin types, the filter category each is drawn under, and the keys of
-// their names in the game's text tables. The extractor imports this module, so it
-// imports nothing.
+// The extractor imports this module, so it imports nothing.
 
 export type CategoryId = "general" | "exploration" | "buffs" | "other" | "hidden";
 
-/** The categories in the order of the game's map menu, each with the key of its name, if the game has one. */
+// Order of the game's map menu. `labelKey` is absent when the game does not name the category.
 export const CATEGORIES: ReadonlyArray<{
   readonly id: CategoryId;
   readonly labelKey: string | undefined;
@@ -51,28 +49,23 @@ const CATEGORY_OF: ReadonlyMap<string, CategoryId> = new Map<string, CategoryId>
   ["Teleport", "hidden"],
 ]);
 
-/** The 32 pin types of the game's pin files. */
 export const KNOWN_PIN_TYPES: ReadonlyArray<string> = [...CATEGORY_OF.keys()];
 
-// The types whose name key does not follow the rule `map_location_<type in lower
-// case>`. PlayerStash and NoticeBoard follow it: their keys are
-// `map_location_playerstash` and `map_location_noticeboard`.
+// Names that do not follow `map_location_<type in lower case>`. PlayerStash and
+// NoticeBoard do follow it (`map_location_playerstash`, `map_location_noticeboard`).
 const LABEL_KEY_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
   ["PlayerStashDiscoverable", "map_location_playerstash"],
   ["ArmorRepairTable", "map_location_armor_repair_table"],
 ]);
 
-/** The category `pinType` is drawn under; `other` for a type the atlas does not know. */
 export function categoryOf(pinType: string): CategoryId {
   return CATEGORY_OF.get(pinType) ?? "other";
 }
 
-/** True for the 32 types of `KNOWN_PIN_TYPES`, case included. */
 export function isKnownPinType(pinType: string): boolean {
   return CATEGORY_OF.has(pinType);
 }
 
-/** The key of the type's name in the game's text tables, by the game's rule. */
 export function pinTypeLabelKey(pinType: string): string {
   return LABEL_KEY_EXCEPTIONS.get(pinType) ?? `map_location_${pinType.toLowerCase()}`;
 }

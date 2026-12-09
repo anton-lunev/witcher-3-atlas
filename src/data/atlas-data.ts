@@ -32,7 +32,6 @@ export class ManifestDecodeError extends Schema.TaggedError<
   issue: Schema.String,
 }) {}
 
-/** The entry manifest at `url` lists no region or locale `id`; no request was made for it. */
 export class ManifestNotListedError extends Schema.TaggedError<
   ManifestNotListedError,
   { readonly brand: unique symbol }
@@ -90,22 +89,21 @@ export class AtlasData extends Context.Service<
     features(id: RegionId): Effect.Effect<FeaturesFile, ManifestError>;
     strings(locale: LocaleTag): Effect.Effect<StringsFile, ManifestError>;
     readonly legend: Effect.Effect<LegendFile, ManifestError>;
-    /** The region's interiors; an empty index, with no request, when its manifest names no file. */
+    // No request: an empty index when the manifest names no interiors file.
     interiors(id: RegionId): Effect.Effect<InteriorIndex, ManifestError>;
-    /** The region's quests; an empty index, with no request, when its manifest names no file. */
+    // No request: an empty index when the manifest names no quests file.
     quests(id: RegionId): Effect.Effect<QuestIndex, ManifestError>;
-    /** The interface elements file; `undefined`, with no request, when the entry names none. */
+    // No request, and undefined, when the entry names no interface elements file.
     readonly uiElements: Effect.Effect<UiElementsFile | undefined, ManifestError>;
-    /** The pin symbols file; `undefined`, with no request, when the entry names none. */
+    // No request, and undefined, when the entry names no pin symbols file.
     readonly pinSymbols: Effect.Effect<PinSymbolsFile | undefined, ManifestError>;
   }
 >()("atlas/data/AtlasData") {
   static readonly layer: Layer.Layer<AtlasData> = Layer.effect(
     AtlasData,
     Effect.gen(function* () {
-      // A loaded file is kept for the layer's life: `atlas.json` is read once per
-      // page, and a manifest's name carries a content hash, so it never changes
-      // within a build. A failure is not kept, so the next read asks again.
+      // A success is kept for the layer's life: the name carries a content hash.
+      // A failure is not kept, so the next read asks again.
       const keepLoaded = (exit: Exit.Exit<unknown, unknown>) =>
         Exit.isSuccess(exit) ? Duration.infinity : Duration.zero;
       const entry = yield* Effect.cachedWithTTL(fetchJson(entryUrl, AtlasEntry), keepLoaded);
@@ -211,19 +209,8 @@ export const questsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.
 export const uiElementsAtom = dataAtom((data) => data.uiElements);
 export const pinSymbolsAtom = dataAtom((data) => data.pinSymbols);
 
-/**
- * Reads a data atom like `useAtomValue`, and asks again when the component
- * mounts while the atom holds a failure that is not already being retried.
- *
- * The service keeps no failure, but an atom keeps its last value while it has
- * readers and for `MANIFEST_IDLE` after the last one leaves, so without this a
- * failed load would stay failed until the page is reloaded. A failure that
- * arrives while the component is mounted is shown, not retried: the next mount
- * asks again. The mount is the trigger, whichever link, address or history
- * entry caused it, so no event handler can own it. The Effect reads the
- * registry, not the rendered value, so React's Strict Mode, which runs it
- * twice, starts one retry.
- */
+// A failed load stays on the atom for MANIFEST_IDLE, so a mount refreshes a settled failure.
+// Strict Mode runs the effect twice; the registry read starts one retry.
 export function useDataAtom<A, E>(
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
 ): AsyncResult.AsyncResult<A, E> {
@@ -236,10 +223,7 @@ export function useDataAtom<A, E>(
   return result;
 }
 
-/**
- * A failure that is not being asked for again. Only this is a failure a page shows; a failure
- * that is being asked for again is a load in progress.
- */
+// A failure still being asked for is a load in progress. A page shows only a settled one.
 export function isSettledFailure(result: AsyncResult.AsyncResult<unknown, unknown>): boolean {
   return AsyncResult.isFailure(result) && !result.waiting;
 }
@@ -248,10 +232,7 @@ export function failureOf<E>(result: AsyncResult.AsyncResult<unknown, E>): E | u
   return Option.getOrUndefined(AsyncResult.error(result));
 }
 
-/**
- * The loaded value; `undefined` while loading and after a failure. Unlike
- * `AsyncResult.value`, a failure does not return an earlier success.
- */
+// Undefined while loading and after a failure, including when an earlier success is still stored.
 export function successOf<A>(result: AsyncResult.AsyncResult<A, unknown>): A | undefined {
   return AsyncResult.isSuccess(result) ? result.value : undefined;
 }

@@ -12,14 +12,10 @@ import { projectionFor, viewExtent, viewLimits } from "./region.ts";
 
 export interface AtlasMapProps {
   readonly region: LoadedRegion;
-  /** `undefined`: fit the region's bounds. */
   readonly camera: Camera | undefined;
-  /** `undefined`: no base layer is available. */
   readonly layer: LayerKind | undefined;
   readonly onCameraChange: (camera: Camera) => void;
-  /** Tests read the view through this. */
   readonly onMapReady?: (map: OlMap) => void;
-  /** Rendered inside `MapContext` once the map exists. */
   readonly children?: ReactNode;
 }
 
@@ -27,9 +23,8 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
   const { t } = useTranslation();
   const target = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<OlMap | null>(null);
-  // The cameras this map has written whose echo has not come back as `props.camera`
-  // yet, oldest first. The echo arrives after the router commits; by then a new
-  // gesture may have moved the view, and applying the echo would pull it back.
+  // Cameras this map wrote, oldest first, waiting for their URL echo. Applying an
+  // echo after a newer gesture would pull the view back.
   const echoes = useRef<Array<Camera>>([]);
   // Not dependencies of the map: a parent passes new functions on every render.
   const cameraChanged = useEffectEvent((camera: Camera) => {

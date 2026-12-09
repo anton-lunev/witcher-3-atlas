@@ -1,5 +1,3 @@
-// The pin layer: filter, then cluster, then draw the game's symbols. OpenLayers does all three; the
-// current filters, selection and labels live in one object the layer holds, not in React state.
 import i18next from "i18next";
 import Feature, { type FeatureLike } from "ol/Feature";
 import { boundingExtent, type Extent } from "ol/extent";
@@ -17,9 +15,8 @@ import type { PinArt } from "./pin-symbols.ts";
 import { PinStyles } from "./symbols.ts";
 import { readMapTokens, refreshWhenMapTokensReady } from "./tokens.ts";
 
-/** The value of the pin layer's `overlay` property: other code finds the layer by it. */
 export const PIN_OVERLAY = "pins";
-/** CSS px within which pins fall into one cluster. */
+// docs/ui.md section 12.
 export const CLUSTER_DISTANCE = 40;
 
 type PinFeature = Feature<Point>;
@@ -29,7 +26,6 @@ interface PinLayerState {
   selected: FeatureId | undefined;
   labels: ReadonlyMap<FeatureId, string>;
   readonly styles: PinStyles;
-  /** Each pin's atlas feature and its place in the source. */
   readonly features: WeakMap<
     FeatureLike,
     { readonly feature: AtlasFeature; readonly order: number }
@@ -44,11 +40,8 @@ const stateOf = (layer: BaseLayer): PinLayerState => {
   return state;
 };
 
-/** What the layer needs of a cluster, recorded once when OpenLayers makes it. */
 interface ClusterFacts {
-  /** The members' atlas features in source order. */
   readonly members: ReadonlyArray<AtlasFeature>;
-  /** The members' pin type when they all share one. */
   readonly shared: string | undefined;
 }
 
@@ -56,13 +49,8 @@ const clusterFacts = new WeakMap<FeatureLike, ClusterFacts>();
 
 const NO_FACTS: ClusterFacts = { members: [], shared: undefined };
 
-/** A cluster's recorded facts; no members for anything that is not a cluster of this layer. */
 const factsOf = (cluster: FeatureLike): ClusterFacts => clusterFacts.get(cluster) ?? NO_FACTS;
 
-/**
- * A pin is its symbol, with its label if it has one; a cluster is its one type's symbol or the
- * badge. `resting` asks for the styles as they are when the cluster is not selected.
- */
 function styleOf(
   state: PinLayerState,
   cluster: FeatureLike,
@@ -79,11 +67,8 @@ function styleOf(
   return state.styles.cluster(members.length, shared, selected);
 }
 
-/**
- * OpenLayers' clustering, with the selected pin left out of it and added back as a cluster of its
- * own, so that it is drawn by itself over the game's glow (section 7.2) and the pins it would have
- * joined cluster without it.
- */
+// The selected pin is its own cluster, drawn over its glow, and the pins it would have
+// joined cluster without it (docs/ui.md section 7.2).
 class PinCluster extends Cluster<PinFeature> {
   private readonly selectedPin: () => PinFeature | undefined;
   private readonly makeCluster: (point: Point, members: Array<PinFeature>) => Feature;
@@ -108,11 +93,6 @@ class PinCluster extends Cluster<PinFeature> {
   }
 }
 
-/**
- * One point feature per atlas feature, clustered by OpenLayers after the filter: a feature reaches
- * a cluster only when it is visible under the current filters. The selected feature is never
- * clustered: it is a cluster of its own, whatever the filters.
- */
 export function createFeatureLayer(
   features: ReadonlyArray<AtlasFeature>,
   filters: Filters,
@@ -212,28 +192,21 @@ export function setLayerLabels(
   recluster(layer);
 }
 
-/** Reads the tokens again after a theme change and redraws (section 7.3). */
 export function refreshLayerTokens(layer: VectorLayer<Cluster>): void {
   stateOf(layer).styles.setTokens(readMapTokens(document.documentElement));
   layer.changed();
 }
 
-/** The IDs of a cluster's members in source order; none for anything that is not a cluster. */
 export function clusterMembers(cluster: FeatureLike): ReadonlyArray<FeatureId> {
   return factsOf(cluster).members.map((member) => member.id);
 }
 
-/** The extent of a cluster's members' positions. */
 export function clusterExtent(cluster: FeatureLike): Extent {
   return boundingExtent(factsOf(cluster).members.map(({ position }) => [position.x, position.y]));
 }
 
-/**
- * Whether a point `dx`, `dy` CSS px from a cluster's position (right and down) lies within
- * `tolerance` CSS px of the box of a sprite the cluster has when it is not selected: its symbol or
- * badge, and its label. The selected sprite also holds the selection glow (section 7.1), which is
- * decoration: this tells a hit on the glow from a hit on the pin.
- */
+// The box of the unselected sprite, plus `tolerance`. The selected sprite's glow is
+// decoration, so a hit on the glow is not a hit on the pin (docs/ui.md section 7.1).
 export function withinRestingSprite(
   layer: BaseLayer,
   cluster: FeatureLike,

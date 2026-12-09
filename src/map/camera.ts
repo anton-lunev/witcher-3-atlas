@@ -1,6 +1,5 @@
 import type View from "ol/View";
 
-/** The view's centre in world metres and its resolution in metres per pixel, as the URL holds them. */
 export interface Camera {
   readonly x: number;
   readonly y: number;
@@ -12,10 +11,7 @@ const toDecimetre = (metres: number): number => Math.round(metres * 10) / 10 + 0
 
 const toThreeDigits = (value: number): number => Number(value.toPrecision(3));
 
-/**
- * The view's camera with the centre rounded to 0.1 m and the resolution to 3
- * significant digits. A view without a centre or a resolution reads as 0.
- */
+// Centre to 0.1 m and resolution to 3 significant digits. A view without either reads as 0.
 export function readCamera(view: View): Camera {
   const [x = 0, y = 0] = view.getCenter() ?? [];
   return {
@@ -29,10 +25,7 @@ export function sameCamera(a: Camera, b: Camera): boolean {
   return a.x === b.x && a.y === b.y && a.res === b.res;
 }
 
-/**
- * Moves the view to `camera`, unless the view already reads as `camera`: the
- * URL echoes every move with rounded values, which must not snap the view.
- */
+// A view that already reads as `camera` stays put: the URL echo must not snap it.
 export function applyCamera(view: View, camera: Camera): void {
   if (sameCamera(readCamera(view), camera)) return;
   view.setCenter([camera.x, camera.y]);

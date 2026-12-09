@@ -1,4 +1,3 @@
-/** Colours and the font the canvas needs, read from the same CSS custom properties the DOM uses (docs/ui.md section 7.3). */
 export interface MapTokens {
   readonly glyph: string;
   readonly outline: string;
@@ -16,11 +15,7 @@ export interface MapTokens {
   readonly badgeText: string;
   readonly badgeEdge: string;
   readonly font: string;
-  /**
-   * The canvas has no `font-size-adjust`, so it multiplies each size by this: the DOM's
-   * `cap-height` (--w3-cap) over the face's own cap height per em, which sets the canvas's capitals
-   * as tall as the DOM's (docs/ui.md section 3.3).
-   */
+  // The canvas has no font-size-adjust, so sizes are multiplied by this (docs/ui.md section 7.3).
   readonly fontScale: number;
 }
 
@@ -29,7 +24,7 @@ type GameColourToken = Exclude<
   "font" | "fontScale" | "badgeFill" | "badgeText" | "badgeEdge" | "label" | "shadow"
 >;
 
-/** Each pin token's game value (docs/ui.md section 2.2). */
+// Each pin token's game value (docs/ui.md section 2.2).
 const GAME_COLOURS: Readonly<Record<GameColourToken, string>> = {
   glyph: "#ffffff",
   outline: "#373535",
@@ -53,13 +48,13 @@ function isGameColourToken(token: string): token is GameColourToken {
   return Object.hasOwn(GAME_COLOURS, token);
 }
 
-/** A custom property's computed value is its text, so a colour is resolved through a probe's `color`. */
+// A custom property's computed value is its text, so the colour is read from a probe's `color`.
 function resolveColour(probe: HTMLElement, name: string): string {
   probe.style.color = `var(${name})`;
   return getComputedStyle(probe).color;
 }
 
-/** The cap height `font` asks for over the cap height `family` draws, measured on a 1000 px "H". */
+// docs/ui.md section 7.3: measured on a 1000 px "H".
 function capScale(family: string, cap: number): number {
   const context = new OffscreenCanvas(1, 1).getContext("2d");
   if (context === null) return 1;
@@ -88,7 +83,7 @@ export function readMapTokens(root: HTMLElement): MapTokens {
       disabled: resolveColour(probe, "--w3-pin-disabled"),
       label: resolveColour(probe, "--w3-pin-label"),
       shadow: resolveColour(probe, "--w3-pin-shadow"),
-      // The cluster badge has no original: the legend row's band, its counter's colour and the panel frame's line.
+      // The cluster badge has no original (docs/ui.md section 12).
       badgeFill: resolveColour(probe, "--w3-row"),
       badgeText: resolveColour(probe, "--w3-text-title"),
       badgeEdge: resolveColour(probe, "--w3-frame"),
@@ -102,10 +97,7 @@ export function readMapTokens(root: HTMLElement): MapTokens {
 
 let tokenRead: Promise<MapTokens> | undefined;
 
-/**
- * The page's tokens once its fonts are ready, read once for every canvas that asks before they
- * are: the canvases of one commit share one read, and a later mount or a theme change reads again.
- */
+// Canvases of one commit share one read. A later mount, or a theme change, reads again.
 export function tokensOnceFontsReady(): Promise<MapTokens> {
   tokenRead ??= document.fonts.ready.then(() => {
     tokenRead = undefined;
@@ -114,7 +106,6 @@ export function tokensOnceFontsReady(): Promise<MapTokens> {
   return tokenRead;
 }
 
-/** Refreshes a map layer's token cache once the atlas fonts and styles are ready. */
 export function refreshWhenMapTokensReady(refresh: () => void): () => void {
   let cancelled = false;
   void document.fonts.ready.then(() => {
@@ -125,11 +116,8 @@ export function refreshWhenMapTokensReady(refresh: () => void): () => void {
   };
 }
 
-/**
- * The colour to paint for a model colour: the token's current value when `colour` is that token's
- * game value, `colour` itself otherwise or without tokens. The default theme so draws every colour as
- * the file has it.
- */
+// A model colour equal to a token's game value is painted as that token's current value.
+// Anything else, and a missing token set, is painted as the file has it.
 export function paintColour(colour: string, tokens: MapTokens | undefined): string {
   const token = TOKEN_OF_GAME_COLOUR.get(colour.toLowerCase());
   return token === undefined || tokens === undefined ? colour : tokens[token];
