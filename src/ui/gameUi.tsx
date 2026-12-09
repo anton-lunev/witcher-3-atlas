@@ -11,26 +11,18 @@ import type { ArtFiles, UiElementsFile, UiSymbolArt } from "../data/schema.ts";
 import { cn } from "../lib/utils.ts";
 import type { UiSymbolName } from "./ui-element-names.ts";
 
-/**
- * The file of `files` for the device pixel ratio: the files of ratios 1, 2 and 3 draw no line
- * thinner than one device pixel at their ratio, so a ratio between two takes the lower one's
- * (docs/ui.md section 4.1).
- */
+// A ratio between two takes the lower file, whose lines are still one device pixel (docs/ui.md section 4.1).
 export const artFile = (files: ArtFiles, pixelRatio: number): string =>
   files[Math.min(Math.max(Math.floor(pixelRatio), 1), files.length) - 1] ?? files[0];
 
 const kebab = (name: string): string =>
   name.replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
-/** The custom property of the frame `name`: `frameSelectMap` is `--w3-frame-select-map`. */
 export const frameProperty = (name: string): string =>
   `--w3-frame${kebab(name.replace(/^frame/, ""))}`;
 
-/**
- * Sets on `root.style` each frame's file for the device pixel ratio and its slice, and each
- * bitmap's file, as `base` + its path. A frame's file is nine-sliced to whole pixels, so CSS
- * border-image's nine-slice with the same slice continues it exactly (docs/ui.md section 4.3).
- */
+// A frame's file is nine-sliced to whole pixels, so border-image with the same slice continues it
+// exactly (docs/ui.md section 4.1).
 export function installGameUi(
   file: UiElementsFile,
   root: HTMLElement,
@@ -47,19 +39,13 @@ export function installGameUi(
   }
 }
 
-/** The symbols by name and the device pixel ratio their files are picked for. */
 export interface GameSymbols {
   readonly symbols: ReadonlyMap<string, UiSymbolArt>;
   readonly pixelRatio: number;
 }
 
-/** The interface elements' symbols; `undefined` while they load or after a failure. */
 export const GameUiContext = createContext<GameSymbols | undefined>(undefined);
 
-/**
- * A symbol of the game's interface: its file for the device pixel ratio at its own size times
- * `scale`; nothing while the index loads or when it lacks the symbol.
- */
 export function GameSymbol(props: {
   readonly name: UiSymbolName;
   readonly scale?: number;
@@ -70,9 +56,8 @@ export function GameSymbol(props: {
   if (ui === undefined || symbol === undefined) return null;
   const scale = props.scale ?? 1;
   const file = artFile(symbol.files, ui.pixelRatio);
-  // Chromium rasterizes an SVG image differently where a raster tile's seam crosses it, which put
-  // two arrows outside their thresholds; on a layer of its own the image is drawn whole (measured:
-  // mapLegendArrowDown at ratio 1 went from 2.63% to 0% differing pixels). Bitmaps are unaffected.
+  // Chromium rasterizes an SVG image differently across a raster tile's seam; its own layer draws it
+  // whole (docs/ui.md section 4.3).
   return (
     <img
       alt=""
@@ -89,8 +74,7 @@ export function GameSymbol(props: {
   );
 }
 
-// The index of the interface elements. A failure of the entry is shown by the page that reads it,
-// so only a failure of the index is logged.
+// The page that reads the entry shows its failure, so only the index's failure is logged.
 const gameUiAtom = atlasRuntime.atom((get) =>
   Effect.gen(function* () {
     yield* get.result(entryAtom);
@@ -100,7 +84,7 @@ const gameUiAtom = atlasRuntime.atom((get) =>
   }),
 );
 
-/** Calls `onChange` when the device pixel ratio changes, from a query on the current one. */
+// A resolution query matches only the current ratio, so it is made again after each change.
 function subscribePixelRatio(onChange: () => void): () => void {
   let query: MediaQueryList | undefined;
   const listen = (): void => {
@@ -118,10 +102,8 @@ function subscribePixelRatio(onChange: () => void): () => void {
 
 const pixelRatio = (): number => window.devicePixelRatio;
 
-/** The device pixel ratio, rendering again when it changes (page zoom, another screen). */
 export const usePixelRatio = (): number => useSyncExternalStore(subscribePixelRatio, pixelRatio);
 
-/** Loads the index of the game's interface elements, installs the frames and bitmaps on the page, and gives the symbols to `GameSymbol`. */
 export function GameUiProvider(props: { readonly children: ReactNode }): ReactNode {
   const file = successOf(useDataAtom(gameUiAtom));
   const ratio = usePixelRatio();

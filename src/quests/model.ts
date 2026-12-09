@@ -20,7 +20,7 @@ export interface Marker {
   readonly source: ObjectiveId | "start";
   readonly kind: "point" | "area" | "mobile";
   readonly position: WorldPosition;
-  readonly radius: number; // Metres, zero for points and mobile targets.
+  readonly radius: number;
   readonly conditional: boolean;
   readonly floorId: FloorId | undefined;
   readonly featureId: FeatureId | undefined;

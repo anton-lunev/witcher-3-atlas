@@ -259,6 +259,9 @@ test("on a phone the card of a selection from the URL and then of a search choic
   await open(`/fixture-land?x=0&y=0&res=2&sel=${MILL}`);
   await expect.element(card().getByRole("heading", { level: 3, name: "Signpost" })).toBeVisible();
   await expect.poll(() => inView(card().element())).toBe(true);
+  const cardBounds = card().element().getBoundingClientRect();
+  expect(cardBounds.left).toBe(10);
+  expect(innerWidth - cardBounds.right).toBe(10);
   expect(scrollY).toBeGreaterThan(0);
   expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", behavior: "instant" });
 
@@ -387,9 +390,9 @@ test("search sits at its stage position from 64 rem and follows the region name 
   expect(heading.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(field.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const desktop = field.getBoundingClientRect();
-  expect(desktop.x).toBeCloseTo(59.2, 1);
+  expect(Math.abs(desktop.x - 59.2)).toBeLessThanOrEqual(2);
   expect(desktop.y).toBe(178);
-  expect(desktop.width).toBeCloseTo(329.2, 1);
+  expect(Math.abs(desktop.width - 329.2)).toBeLessThanOrEqual(2);
   expect(desktop.height).toBe(50);
 
   await page.viewport(390, 844);

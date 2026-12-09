@@ -1,6 +1,3 @@
-// Clicks, taps, hover and keys on the map, as plain OpenLayers and DOM listeners: what is under
-// the pointer decides between selecting a pin, zooming into a cluster, opening a floor and
-// previewing one. The page connects the handlers to the URL and the components.
 import { Predicate, Schema } from "effect";
 import Feature, { type FeatureLike } from "ol/Feature";
 import type MapBrowserEvent from "ol/MapBrowserEvent";
@@ -14,27 +11,26 @@ import { FloorId, type FeatureId } from "../data/schema.ts";
 import { PIN_OVERLAY, clusterExtent, clusterMembers, withinRestingSprite } from "./features.ts";
 import { fitTo } from "./motion.ts";
 
-/** The value of the footprint layer's `overlay` property: this code finds the layer by it. */
 export const FOOTPRINT_OVERLAY = "footprints";
-/** How long the pointer rests on a floor before its preview shows. */
+// docs/ui.md section 8.
 export const HOVER_DELAY_MS = 350;
-/** CSS px left round a cluster's members when a click zooms into it. */
+// docs/ui.md section 12.
 export const CLUSTER_FIT_PADDING = 80;
-/** CSS px round the pointer within which a pin is hit. */
+// docs/ui.md section 12.
 export const HIT_TOLERANCE = 4;
 
 export interface PreviewTarget {
   readonly floor: FloorId;
   readonly clientX: number;
   readonly clientY: number;
-  /** A tap pins the preview: hovering does not replace it and leaving the map does not hide it. */
+  // A tap pins it: hover does not replace it, and leaving the map does not hide it.
   readonly pinned: boolean;
 }
 
 export interface MapHandlers {
   readonly floorOf: (feature: FeatureId) => FloorId | undefined;
   readonly onSelect: (feature: FeatureId | undefined) => void;
-  /** One call for the floor and the entrance, so that the page changes the URL once. */
+  // One call for the floor and the entrance, so the page changes the URL once.
   readonly onOpen: (floor: FloorId, feature: FeatureId | undefined) => void;
   readonly onPreview: (preview: PreviewTarget | undefined) => void;
   readonly onEnter: () => void;
@@ -51,13 +47,12 @@ const isFootprintLayer = overlayIs(FOOTPRINT_OVERLAY);
 
 interface Pointer {
   readonly touch: boolean;
-  /** A button is down. */
   readonly pressed: boolean;
   readonly clientX: number;
   readonly clientY: number;
 }
 
-/** The pointer of a map event: a touch only for a touch `PointerEvent`, anything else a mouse. */
+// OpenLayers' originalEvent is a PointerEvent only for pointer input; anything else counts as a mouse.
 function pointerOf(viewport: HTMLElement, event: MapBrowserEvent): Pointer {
   const original = event.originalEvent;
   if (original instanceof PointerEvent) {
@@ -77,7 +72,6 @@ function pointerOf(viewport: HTMLElement, event: MapBrowserEvent): Pointer {
   };
 }
 
-/** The CSS px from the point of a pin feature to `pixel`, right and down; undefined without one. */
 function offsetOf(
   map: OlMap,
   pixel: Pixel,
@@ -89,13 +83,8 @@ function offsetOf(
   return [(pixel[0] ?? 0) - x, (pixel[1] ?? 0) - y];
 }
 
-/**
- * The pin feature (a cluster of one or more pins) under `pixel`. A pin hit within `HIT_TOLERANCE`
- * counts only within that tolerance of the sprite it has when not selected: the selected sprite
- * also holds the glow, drawn above the other pins, and a click on the glow is meant for what lies
- * under it. Of the pins that count, the one whose point is nearest is taken, and of equal ones the
- * first OpenLayers reports.
- */
+// A hit counts only within the unselected sprite: the selected one also holds the glow,
+// and a click on that glow is meant for whatever lies under it (docs/ui.md section 12).
 function pinAt(map: OlMap, pixel: Pixel): FeatureLike | undefined {
   let nearest: FeatureLike | undefined;
   let nearestDistanceSq = Number.POSITIVE_INFINITY;
@@ -117,7 +106,6 @@ function pinAt(map: OlMap, pixel: Pixel): FeatureLike | undefined {
   return nearest;
 }
 
-/** Of the footprints under `pixel`, the floor with the lowest `minZ`, and of equal ones the smaller ID. */
 function floorAt(map: OlMap, pixel: Pixel): FloorId | undefined {
   let lowest: { readonly floor: FloorId; readonly minZ: number } | undefined;
   for (const footprint of map.getFeaturesAtPixel(pixel, { layerFilter: isFootprintLayer })) {
@@ -135,11 +123,6 @@ function floorAt(map: OlMap, pixel: Pixel): FloorId | undefined {
   return lowest?.floor;
 }
 
-/**
- * Listens to the map for clicks, taps, hover and Enter, and reports what they mean through
- * `handlers`. Layers are looked up at each event by their `overlay` property. The returned
- * function removes every listener and dismisses the preview.
- */
 export function attachMapInteractions(map: OlMap, handlers: MapHandlers): () => void {
   const viewport = map.getViewport();
   if (viewport === undefined) throw new Error("a map without a viewport");
@@ -156,7 +139,6 @@ export function attachMapInteractions(map: OlMap, handlers: MapHandlers): () => 
     pending = undefined;
     hovered = undefined;
   };
-  /** Cancels a pending preview and hides a shown one. */
   const dismiss = (): void => {
     cancelPending();
     if (shown === undefined) return;
@@ -164,7 +146,6 @@ export function attachMapInteractions(map: OlMap, handlers: MapHandlers): () => 
     handlers.onPreview(undefined);
   };
 
-  /** The single pin under `pixel` and the floor `floorOf` gives it, or the floor under it. */
   const hoverTarget = (pixel: Pixel): FloorId | undefined => {
     const pin = pinAt(map, pixel);
     if (pin === undefined) return floorAt(map, pixel);

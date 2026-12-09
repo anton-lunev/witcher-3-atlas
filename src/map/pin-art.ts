@@ -1,6 +1,4 @@
-// The pin pictures the map draws, each map picture's file for the device pixel ratio decoded, ready
-// for the synchronous styles of `symbols.ts`. Imported only from the region page's side, never from
-// the entry chunk.
+// Decoded up front because OpenLayers styles are synchronous. Kept out of the entry chunk.
 import { Effect } from "effect";
 import { Atom } from "effect/reactivity";
 import {
@@ -14,15 +12,11 @@ import type { PinArt, PinPicture } from "../data/schema.ts";
 import { artFile } from "../ui/gameUi.tsx";
 
 export interface PinArtSet {
-  /** Each pin type's entry of the pin art index. */
   readonly symbols: ReadonlyMap<string, PinArt>;
-  /** Each pin type's map picture, decoded, for the map's pixel ratio. */
   readonly images: ReadonlyMap<string, HTMLImageElement>;
-  /** The selection glow's picture, decoded; undefined when the interface elements are missing. */
   readonly glow: { readonly picture: PinPicture; readonly image: HTMLImageElement } | undefined;
 }
 
-/** The image of `url`, once decoded. */
 const decodedImage = async (url: string): Promise<HTMLImageElement> => {
   const image = new Image();
   image.src = url;
@@ -30,12 +24,7 @@ const decodedImage = async (url: string): Promise<HTMLImageElement> => {
   return image;
 };
 
-/**
- * The pin art once the index, the interface elements and every map picture are loaded, for the
- * device pixel ratio the map is made at (docs/ui.md section 7.3); `undefined` when the entry names
- * no pin art. A failure of the entry is shown by the page that reads it, so only a failure of
- * these files is logged. A failed interface elements file leaves only the glow out.
- */
+// The page that reads the entry shows its failure, so only these files' failures are logged.
 export const pinArtAtom = atlasRuntime
   .atom((get) =>
     Effect.gen(function* () {

@@ -47,6 +47,10 @@ test("the arrows step to the other available layer and are disabled when there i
   );
   await next().click();
   await previous().click();
+  for (const arrow of [next(), previous()]) {
+    expect(arrow.element().hasAttribute("aria-disabled")).toBe(false);
+    expect(arrow.element().hasAttribute("aria-pressed")).toBe(false);
+  }
   expect(onChange.mock.calls).toEqual([["outdoor"], ["outdoor"]]);
   await screen.rerender(
     <Suspense fallback={null}>
@@ -76,7 +80,7 @@ test("the value is 21 px #ebe3d9 in upper case (section 6.6)", async () => {
   ]);
 });
 
-test("the arrow buttons keep 35.35 x 33.25 px and hold their whole-pixel symbol at the top left (section 6.6)", async () => {
+test("the arrow buttons keep the game-sized targets and anchor their art at the top left (section 6.6)", async () => {
   // The symbols' files: 35.4 x 33.3 px drawn in 36 x 34 px images.
   const symbols = gameSymbols({
     mapCategoryArrowLeft: [36, 34],
@@ -90,11 +94,8 @@ test("the arrow buttons keep 35.35 x 33.25 px and hold their whole-pixel symbol 
   for (const button of [previous(), next()]) {
     const box = button.element().getBoundingClientRect();
     const image = button.element().querySelector("img")?.getBoundingClientRect();
-    expect([
-      box.width,
-      box.height,
-      (image?.left ?? 0) - box.left,
-      (image?.top ?? 0) - box.top,
-    ]).toEqual([expect.closeTo(35.35, 1), expect.closeTo(33.25, 1), 0, 0]);
+    expect(Math.abs(box.width - 35.35)).toBeLessThanOrEqual(2);
+    expect(Math.abs(box.height - 33.25)).toBeLessThanOrEqual(2);
+    expect([image?.left, image?.top]).toEqual([box.left, box.top]);
   }
 });

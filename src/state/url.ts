@@ -7,11 +7,7 @@ import type { Camera } from "../map/camera.ts";
 const regionApi = getRouteApi("/$region");
 const decodeRegionId = Schema.decodeSync(RegionId);
 
-/**
- * The search params of a region's page, each decoded on its own. A new param
- * is one entry here plus one line in `parseRegionSearch`; the type check fails
- * until that line exists.
- */
+// A new param is one entry here plus one line in `parseRegionSearch`; the type check fails until then.
 export const SEARCH_FIELDS = {
   x: Schema.Finite,
   y: Schema.Finite,
@@ -31,11 +27,7 @@ const pick = <S extends Schema.ConstraintDecoder<unknown>>(
   value: unknown,
 ): S["Type"] | undefined => Option.getOrUndefined(Schema.decodeUnknownOption(schema)(value));
 
-/**
- * The region's search params, an absent or invalid one as `undefined`. Every
- * key is present: TanStack Router lays the result over the raw search, so a
- * missing key would keep its raw, invalid value. Never throws.
- */
+// Every key is present. TanStack Router lays this over the raw search, so a missing key would keep its raw value.
 export function parseRegionSearch(input: Record<string, unknown>): RegionSearch {
   return {
     x: pick(SEARCH_FIELDS.x, input["x"]),
@@ -48,21 +40,16 @@ export function parseRegionSearch(input: Record<string, unknown>): RegionSearch 
   };
 }
 
-/** The camera the search asks for; `undefined` unless `x`, `y` and `res` are all there. */
 export function cameraOf(search: RegionSearch): Camera | undefined {
   const { x, y, res } = search;
   return x === undefined || y === undefined || res === undefined ? undefined : { x, y, res };
 }
 
-/** The region of the page; the router types the param as a plain string. */
 export function useRegionParam(): RegionId {
   return decodeRegionId(regionApi.useParams().region);
 }
 
-/**
- * The region page's search and a function that lays a patch over it. A key set
- * to `undefined` leaves the URL. A new history entry unless `replace` is set.
- */
+// A key set to `undefined` leaves the URL. A new history entry unless `replace` is set.
 export function useRegionSearch(): {
   readonly search: RegionSearch;
   readonly setSearch: (
@@ -76,8 +63,8 @@ export function useRegionSearch(): {
     search,
     setSearch: (patch, options) => {
       void navigate({
-        // `prev` holds only the keys the URL has, in its order; parsing the merge
-        // writes every key in the order of SEARCH_FIELDS, however the URL got here.
+        // `prev` has only the URL's keys, in its order. Parsing the merge writes every
+        // key in SEARCH_FIELDS order, however the URL got here.
         search: (prev) => parseRegionSearch({ ...prev, ...patch }),
         replace: options?.replace ?? false,
       });

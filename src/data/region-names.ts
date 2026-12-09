@@ -5,7 +5,7 @@ import { DEFAULT_LOCALE, featuresAtom, questsAtom, stringsAtom, successOf } from
 import { textOf } from "./names.ts";
 import type { FeatureId, FeaturesFile, RegionId, StringsFile } from "./schema.ts";
 
-/** Only pins with a name of their own get a label (docs/ui.md section 7.2). */
+// Only a pin with a name of its own is labelled (docs/ui.md section 7.2).
 function labelsOf(
   stringsResult: AsyncResult.AsyncResult<StringsFile, unknown>,
   featuresResult: AsyncResult.AsyncResult<FeaturesFile, unknown>,

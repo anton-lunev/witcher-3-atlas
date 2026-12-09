@@ -1,7 +1,5 @@
-// The OpenLayers styles of the pin layer (docs/ui.md sections 7 and 12): a pin is its picture, the
-// extractor's file for the map's pixel ratio, drawn over the selection glow's picture when selected;
-// the atlas's own badge, a one-type cluster's count box and a label are drawn once per argument set
-// into a canvas shown as an Icon at 1 / pixel ratio. Canvas is used only here, inside the map.
+// docs/ui.md sections 7 and 12. Pins are the extractor's pictures; only the atlas's own badge, count
+// box and label are drawn on a canvas, the one place outside OpenLayers that uses one.
 import Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
 import type { PinPicture } from "../data/schema.ts";
@@ -12,18 +10,15 @@ import type { MapTokens } from "./tokens.ts";
 
 interface Sprite {
   readonly canvas: HTMLCanvasElement;
-  /** The point the sprite is placed by, in canvas pixels. */
   readonly anchor: readonly [number, number];
 }
 
-/** The canvas's 2d context; a canvas always has one unless another kind was asked for first. */
 const context2d = (canvas: HTMLCanvasElement): CanvasRenderingContext2D => {
   const context = canvas.getContext("2d");
   if (context === null) throw new Error("a canvas without a 2d context");
   return context;
 };
 
-/** A new canvas of `width` × `height` pixels. */
 const canvasOf = (width: number, height: number): HTMLCanvasElement => {
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -31,36 +26,26 @@ const canvasOf = (width: number, height: number): HTMLCanvasElement => {
   return canvas;
 };
 
-/** CSS px round a pin's symbol that its resting box holds, as the selection glow's room, section 7.1. */
+// docs/ui.md section 7.1: the selection glow's room.
 const GLOW_ROOM = 8;
 
-/** The cluster badge, which has no original (section 12): a disc of the legend row's band. */
+// docs/ui.md section 12.
 const BADGE_DIAMETER = 30;
-/** The legend counter's size. */
 const BADGE_TEXT = 20;
-/** The panel frame's line, drawn at least one device pixel wide. */
 const BADGE_LINE = 0.9;
-/**
- * The game's pin label (section 7.2): `tfLabel` of StaticMapPinBase (worldmap 567), 23 px, centred
- * on x −2 (the field from −241, 478 wide), its baseline 34.68 px below the pin's point (the field
- * at y 12.35, then the 2 px gutter and 18100 / 20480 × 23). The field is not scaled with the icon.
- */
+// docs/ui.md section 7.2.
 const LABEL_SIZE = 23;
 const LABEL_CENTRE = -2;
 const LABEL_BASELINE = 34.68;
 
-// The count box of a one-type cluster: its height and the room on each side of the count.
+// docs/ui.md section 12.
 const COUNT_BOX_HEIGHT = 24;
 const COUNT_BOX_INSET = 4;
-// The count box starts this far right of the anchor (the prototype's placement).
 const COUNT_BOX_OFFSET = 5;
-// The label's shadow (section 7.2): blur 2 × 2 px in 3 passes, distance 1 px at 45°, strength 2,
-// drawn twice. Three passes of a box blur 2 px wide have σ = √(3 × (2² − 1) / 12) = 0.866 px, and
-// a canvas shadow's blur is 2σ.
+// docs/ui.md section 4.5: a canvas shadow's blur is 2σ of the game's three box blurs.
 const LABEL_SHADOW_BLUR = 2 * Math.sqrt((3 * (2 ** 2 - 1)) / 12);
 const LABEL_SHADOW_DISTANCE = 1;
 const LABEL_ROOM = 4;
-// The selected pin is drawn above the others (section 7.2).
 const SELECTED_Z = 1;
 
 const fontOf = (size: number, tokens: MapTokens): string =>
@@ -68,17 +53,15 @@ const fontOf = (size: number, tokens: MapTokens): string =>
 
 let measuring: CanvasRenderingContext2D | undefined;
 
-/** The metrics of `text` in `font`, from one measuring context. */
 const measureText = (text: string, font: string): TextMetrics => {
   measuring ??= context2d(canvasOf(1, 1));
   measuring.font = font;
   return measuring.measureText(text);
 };
 
-/** The badge's line in device pixels: at least one. */
+// Flash draws a line thinner than one device pixel one device pixel wide.
 const badgeLine = (pixelRatio: number): number => Math.max(1, BADGE_LINE * pixelRatio);
 
-/** The count, centred at (x, y) in the badge's text look. */
 function drawCount(
   context: CanvasRenderingContext2D,
   text: string,
@@ -94,7 +77,6 @@ function drawCount(
   context.fillText(text, x, y + 0.5 * pixelRatio);
 }
 
-/** Section 12's badge: a disc in the row band with the frame's line, the count centred. */
 function badgeSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprite {
   const radius = (BADGE_DIAMETER / 2) * pixelRatio;
   const line = badgeLine(pixelRatio);
@@ -113,10 +95,6 @@ function badgeSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprit
   return { canvas, anchor: [centre, centre] };
 }
 
-/**
- * The count in a box of the badge's look, as a sprite whose anchor is the pin's anchor: the box
- * is centred `above` device px over it and starts 5 px right of it.
- */
 function countSprite(above: number, text: string, tokens: MapTokens, pixelRatio: number): Sprite {
   const line = badgeLine(pixelRatio);
   const boxWidth = Math.ceil(
@@ -138,7 +116,6 @@ function countSprite(above: number, text: string, tokens: MapTokens, pixelRatio:
   };
 }
 
-/** The label: white text with the game's shadow drawn twice; its anchor is the middle of its baseline. */
 function labelSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprite {
   const font = fontOf(LABEL_SIZE * pixelRatio, tokens);
   const metrics = measureText(text, font);
@@ -162,7 +139,6 @@ function labelSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprit
   return { canvas, anchor: [canvas.width / 2, room + ascent] };
 }
 
-/** The sprite as an Icon; `right` and `down` CSS px move it off the feature's point. */
 const iconOf = (sprite: Sprite, pixelRatio: number, right = 0, down = 0): Icon =>
   new Icon({
     img: sprite.canvas,
@@ -173,12 +149,8 @@ const iconOf = (sprite: Sprite, pixelRatio: number, right = 0, down = 0): Icon =
     scale: 1 / pixelRatio,
   });
 
-/**
- * A picture's file as an Icon at its CSS size, anchored at the pin's anchor. The file for the pixel
- * ratio is drawn whole: an SVG at its CSS size, which the canvas draws at the device resolution, a
- * raster at its device size scaled down by the ratio. OpenLayers draws it at a whole device pixel,
- * so its pixels fall one to one on the screen's (measured against the same file in an `img`).
- */
+// An Icon sized in CSS px crops a raster of ratio 2 or 3, so it takes the natural size and scales
+// down (docs/ui.md section 7.1).
 const pictureIcon = (image: HTMLImageElement, picture: PinPicture): Icon => {
   const perCss = image.naturalWidth / picture.width;
   return new Icon({
@@ -191,19 +163,13 @@ const pictureIcon = (image: HTMLImageElement, picture: PinPicture): Icon => {
   });
 };
 
-/** A box round the anchor in CSS px: left, top, right, bottom. */
+// Left, top, right, bottom in CSS px round the anchor.
 export type RestingBox = readonly [number, number, number, number];
 
-/**
- * The styles of the pin layer, each made once for its arguments and kept until `setArt` or
- * `setTokens` clears them. A pin whose type has no picture, or any pin while `art` is undefined,
- * is the badge with the count 1. Counts are formatted for `language()`, the current language,
- * which is part of every cache key.
- */
+// The language is part of every cache key because counts are formatted for it.
 export class PinStyles {
   private readonly cache = new Map<string, Style | Array<Style>>();
   private readonly labels = new Map<string, Style>();
-  /** The box a pin's style takes for hits at rest: its symbol and the glow's room round it. */
   private readonly boxes = new WeakMap<Style, RestingBox>();
   private art: PinArtSet | undefined;
   private tokens: MapTokens;
@@ -270,7 +236,6 @@ export class PinStyles {
     );
   }
 
-  /** The box `style` takes for hits at rest, when it is a pin's picture; undefined otherwise. */
   restingBox(style: Style): RestingBox | undefined {
     return this.boxes.get(style);
   }
@@ -289,10 +254,6 @@ export class PinStyles {
     return style;
   }
 
-  /**
-   * The type's picture at the map's scale, over the glow's picture when selected; undefined when
-   * the type has no picture. The selected pin is drawn above the others (section 7.2).
-   */
   private symbolStyles(pinType: string, selected: boolean): Array<Style> | undefined {
     const symbol = this.art?.symbols.get(pinType);
     const image = this.art?.images.get(pinType);
@@ -317,7 +278,6 @@ export class PinStyles {
     return badgeSprite(formatNumber(count, this.language()), this.tokens, this.pixelRatio);
   }
 
-  /** The sprite's style, `right` and `down` CSS px off the point; the selected one drawn above. */
   private style(sprite: Sprite, selected: boolean, right = 0, down = 0): Style {
     return new Style({
       image: iconOf(sprite, this.pixelRatio, right, down),

@@ -1,0 +1,42 @@
+import { CheckboxIndicator } from "@ui-sdk/react/checkbox";
+import { use, type ReactNode } from "react";
+import { Checkbox } from "../components/ui/checkbox.tsx";
+import { GameSymbol, GameUiContext } from "./gameUi.tsx";
+
+export function GameCheckbox(props: {
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+}): ReactNode {
+  const symbols = use(GameUiContext)?.symbols;
+  const hasArt = symbols?.has("checkOn") && symbols.has("checkOff");
+  return (
+    <span className="relative inline-grid size-7 shrink-0 place-items-center">
+      <Checkbox
+        checked={props.checked}
+        onCheckedChange={(checked) => props.onChange(checked === true)}
+        className={
+          hasArt
+            ? "group/game-check border-transparent! bg-transparent! focus-visible:ring-0! focus-visible:outline-none! forced-colors:focus-visible:outline-solid!"
+            : ""
+        }
+        render={(buttonProps) => (
+          <button {...buttonProps}>
+            {hasArt ? (
+              <>
+                <GameSymbol
+                  name="checkOff"
+                  className="pointer-events-none absolute top-1/2 left-1/2 -translate-1/2 group-data-checked/game-check:hidden"
+                />
+                <CheckboxIndicator className="pointer-events-none absolute top-1/2 left-1/2 -translate-1/2">
+                  <GameSymbol name="checkOn" />
+                </CheckboxIndicator>
+              </>
+            ) : (
+              buttonProps.children
+            )}
+          </button>
+        )}
+      />
+    </span>
+  );
+}

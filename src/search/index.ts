@@ -59,7 +59,6 @@ class MiniSearchIndex implements SearchIndex {
 
 const built = new WeakMap<ReadonlyArray<SearchEntry>, MiniSearchIndex>();
 
-/** Builds once per immutable entries array so subsequent queries can reuse the index. */
 export function buildIndex(entries: ReadonlyArray<SearchEntry>): SearchIndex {
   const existing = built.get(entries);
   if (existing !== undefined) return existing;

@@ -1,6 +1,4 @@
-// The names of the interface symbols and bitmaps the extractor reads from the
-// game's menu movies (`tools/extract/ui-elements.ts`), written once for the
-// browser and for the tools. This module imports nothing.
+// Names shared with the extractor (`tools/extract/ui-elements.ts`). This module imports nothing.
 
 export const UI_SYMBOL_NAMES = [
   "legendArrowLeft",

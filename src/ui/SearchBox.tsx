@@ -1,70 +1,79 @@
 import {
-  type ComponentProps,
-  type KeyboardEvent,
-  type ReactNode,
-  type Ref,
-  useId,
-  useState,
-} from "react";
+  Autocomplete,
+  AutocompleteContent,
+  AutocompleteEmpty,
+  AutocompleteInput,
+  AutocompleteItem,
+  AutocompleteList,
+} from "@ui-sdk/react/autocomplete";
+import { type ComponentProps, type ReactNode, type Ref, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Input } from "../components/ui/input.tsx";
 import { buildIndex, search, type SearchEntry } from "../search/index.ts";
 
-const RESULT_ROW = "bg-w3-row w3-type-row px-[10px] py-[4px] text-w3-text";
+const RESULT_ROW = "bg-w3-row w3-type-row px-2.5 py-1 text-w3-text";
+const RESULT_OPTION = `w3-sel-map ${RESULT_ROW} min-h-8.75 cursor-pointer wrap-anywhere data-[highlighted]:after:visible`;
 
-/** The text input and its frame, shared with the components page. */
-export function SearchField(
-  props: Pick<
-    ComponentProps<typeof Input>,
-    | "ref"
-    | "readOnly"
-    | "value"
-    | "onBlur"
-    | "onChange"
-    | "onKeyDown"
-    | "aria-keyshortcuts"
-    | "aria-expanded"
-    | "aria-controls"
-    | "aria-activedescendant"
-  >,
-): ReactNode {
+function SearchInput(props: ComponentProps<typeof AutocompleteInput>): ReactNode {
   const { t } = useTranslation();
   return (
     <div className="w3-frame-input w3-sel-map bg-w3-input-fill">
-      <Input
-        type="text"
-        role="combobox"
+      <AutocompleteInput
         aria-label={t("search.label")}
-        aria-autocomplete="list"
-        aria-expanded={false}
-        autoComplete="off"
         name="search"
         placeholder={t("search.placeholder")}
-        className="h-[50px] rounded-none border-transparent px-[8px] pt-0 pb-[0.5px] text-[28px] text-w3-input transition-none placeholder:text-w3-input/40 focus-visible:border-transparent md:text-[28px] dark:bg-transparent"
+        className="block h-12.5 w-full min-w-0 px-2.25 text-w3-field text-w3-input placeholder:text-w3-input/40"
         {...props}
       />
     </div>
   );
 }
 
-/** A result row, shared with the components page. The input owns keyboard focus. */
-export function SearchOption(props: {
-  readonly id?: string;
-  readonly selected: boolean;
-  readonly children: string;
-  readonly onChoose?: () => void;
+export function SearchField(props: {
+  readonly value: string;
+  readonly readOnly: boolean;
 }): ReactNode {
   return (
-    <li
-      id={props.id}
-      role="option"
-      aria-selected={props.selected}
-      className={`w3-sel-map ${RESULT_ROW} min-h-[35px] cursor-pointer wrap-anywhere`}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={props.onChoose}
-    >
-      {props.children}
-    </li>
+    <Autocomplete defaultValue={props.value} readOnly={props.readOnly}>
+      <SearchInput />
+    </Autocomplete>
+  );
+}
+
+// For /design: the list portals into the sample's own box, and its one row shows the highlight
+// that typing would give it.
+export function SearchListSample(props: { readonly text: string }): ReactNode {
+  const { t } = useTranslation();
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  return (
+    <div ref={setBox} className="relative">
+      <Autocomplete
+        open
+        defaultValue={props.text}
+        items={[{ value: "sample", label: props.text }]}
+        filter={false}
+        readOnly
+      >
+        <SearchInput />
+        {box === null ? null : (
+          <AutocompleteContent
+            container={box}
+            sideOffset={0}
+            collisionPadding={0}
+            className="w-(--anchor-width)"
+          >
+            <AutocompleteList aria-label={t("search.results")}>
+              <AutocompleteItem
+                value="sample"
+                label={props.text}
+                className={`${RESULT_OPTION} after:visible`}
+              >
+                {props.text}
+              </AutocompleteItem>
+            </AutocompleteList>
+          </AutocompleteContent>
+        )}
+      </Autocomplete>
+    </div>
   );
 }
 
@@ -80,14 +89,11 @@ export function SearchBox({
   readonly keyShortcuts?: string | undefined;
 }): ReactNode {
   const { t } = useTranslation();
-  const listId = useId();
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
   const [open, setOpen] = useState(false);
-  const results = open ? search(buildIndex(entries), query) : [];
-  const activeIndex = Math.min(active, results.length - 1);
-  const activeResult = results[activeIndex];
-  const optionId = (entry: SearchEntry): string => `${listId}-${entry.id}`;
+  const typed = query.trim() !== "";
+  const results = typed ? search(buildIndex(entries), query) : [];
+  const shown = open && results.length > 0;
 
   function choose(entry: SearchEntry): void {
     setQuery(entry.text);
@@ -95,86 +101,73 @@ export function SearchBox({
     onChoose(entry);
   }
 
-  /**
-   * Makes the option at `index` the active one, and keeps it in sight when the list scrolls. A list
-   * that does not scroll (below 64 rem it lies in the column) leaves the page where it is.
-   */
-  function activate(index: number): void {
-    setActive(index);
-    const list = document.getElementById(listId);
-    const entry = results[index];
-    if (entry === undefined || list === null || list.scrollHeight <= list.clientHeight) return;
-    document.getElementById(optionId(entry))?.scrollIntoView({ block: "nearest" });
-  }
-  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
-    switch (event.key) {
-      case "ArrowDown":
-        event.preventDefault();
-        if (activeResult !== undefined) activate(Math.min(activeIndex + 1, results.length - 1));
-        break;
-      case "ArrowUp":
-        event.preventDefault();
-        if (activeResult !== undefined) activate(Math.max(activeIndex - 1, 0));
-        break;
-      case "Enter":
-        event.preventDefault();
-        if (activeResult !== undefined) choose(activeResult);
-        break;
-      case "Escape":
-        if (query === "") break;
-        if (activeResult !== undefined) {
-          event.preventDefault();
-          event.stopPropagation();
-        }
-        setQuery("");
-        setOpen(false);
-        break;
-    }
-  }
-
   return (
-    <div className="relative">
-      <SearchField
-        ref={ref}
-        value={query}
-        aria-keyshortcuts={keyShortcuts}
-        aria-expanded={activeResult !== undefined}
-        aria-controls={listId}
-        aria-activedescendant={activeResult === undefined ? undefined : optionId(activeResult)}
-        onBlur={() => setOpen(false)}
-        onChange={(event) => {
-          setQuery(event.currentTarget.value);
-          setActive(0);
-          setOpen(true);
-        }}
-        onKeyDown={handleKeyDown}
-      />
-      {activeResult !== undefined ? (
-        <ul
-          id={listId}
-          role="listbox"
+    <Autocomplete
+      value={query}
+      open={shown}
+      items={results.map((entry) => ({ value: entry.id, label: entry.text }))}
+      filter={false}
+      autoHighlight
+      loop={false}
+      // The empty status already says when nothing matches.
+      announcement={(change) =>
+        change.type === "results" && change.count > 0
+          ? t("search.resultCount", { count: change.count })
+          : null
+      }
+      onValueChange={(text, details) => {
+        // An agent's choice arrives as the entry's id, with no item; typed text never chooses.
+        const id = details.item?.value ?? (details.source === "agent" ? text : undefined);
+        const entry = entries.find((candidate) => candidate.id === id);
+        if (entry === undefined) setQuery(text);
+        else choose(entry);
+      }}
+      onOpenChange={setOpen}
+    >
+      <div className="relative">
+        <SearchInput
+          ref={ref}
+          aria-keyshortcuts={keyShortcuts}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+            // The list's own Escape keeps the text and reaches the page, whose Escape clears the
+            // map's selection. Here Escape clears the field, and while results show it stops there.
+            if (shown) event.stopPropagation();
+            setQuery("");
+            setOpen(false);
+          }}
+        />
+        {/* Outside the popup, so the status is in the page before its message, and the list stays
+            closed while nothing matches. */}
+        <AutocompleteEmpty
+          className={`${RESULT_ROW} z-10 w-full empty:p-0 lg:absolute lg:top-full`}
+        >
+          {typed ? t("search.noResults") : null}
+        </AutocompleteEmpty>
+      </div>
+      {/* Below 64 rem the list lies over the column's buttons: the page's fill keeps them from
+          showing through the translucent rows. */}
+      <AutocompleteContent
+        sideOffset={0}
+        collisionPadding={0}
+        className="w-(--anchor-width) overflow-visible bg-w3-screen lg:bg-transparent [--list-height:var(--available-height)] lg:[--list-height:min(var(--available-height),var(--search-results-max-height,100dvh))]"
+      >
+        <AutocompleteList
           aria-label={t("search.results")}
-          // The rows are the legend's translucent band (docs/ui.md section 6.4), so nothing that
-          // can be pressed may lie under them. Below 64 rem the list takes its place in the
-          // column and pushes what follows down; from 64 rem it lies over the map, and the page
-          // may set --search-results-max-height to keep it clear of what is below.
-          className="z-10 w-full lg:absolute lg:top-full lg:max-h-(--search-results-max-height) lg:overflow-y-auto"
+          className="max-h-(--list-height) overflow-y-auto"
         >
           {results.map((entry) => (
-            <SearchOption
+            <AutocompleteItem
               key={entry.id}
-              id={optionId(entry)}
-              selected={entry.id === activeResult.id}
-              onChoose={() => choose(entry)}
+              value={entry.id}
+              label={entry.text}
+              className={RESULT_OPTION}
             >
               {entry.text}
-            </SearchOption>
+            </AutocompleteItem>
           ))}
-        </ul>
-      ) : null}
-      <p role="status" className={`${RESULT_ROW} z-10 w-full empty:p-0 lg:absolute lg:top-full`}>
-        {open && activeResult === undefined && query.trim() !== "" ? t("search.noResults") : ""}
-      </p>
-    </div>
+        </AutocompleteList>
+      </AutocompleteContent>
+    </Autocomplete>
   );
 }

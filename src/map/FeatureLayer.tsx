@@ -11,11 +11,8 @@ import {
 import { useMap } from "./MapContext.ts";
 import type { PinArtSet } from "./pin-art.ts";
 
-/**
- * The pin layer of the enclosing map. The layer keeps the features it was made with, so the
- * caller gives this component a `key` that changes with them: the region's ID. Every other prop
- * is passed on to the layer as it changes.
- */
+// The layer keeps the features it was made with, so key this by the region id.
+// Every other prop is applied to the layer as it changes.
 export function FeatureLayer(props: {
   readonly features: ReadonlyArray<Feature>;
   readonly filters: Filters;

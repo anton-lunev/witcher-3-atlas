@@ -1,6 +1,3 @@
-// The quest marker layer: one OpenLayers feature per marker of `mapMarkers`, drawn in the quest
-// colour. The markers are plain data; the styles are made from the page's tokens on the first draw
-// after the layer is made or its tokens are refreshed.
 import Feature, { type FeatureLike } from "ol/Feature";
 import { asArray } from "ol/color";
 import Circle from "ol/geom/Circle";
@@ -16,14 +13,12 @@ import { OBJECTIVE_LAYER_Z } from "../map/layer-order.ts";
 import { readMapTokens, type MapTokens } from "../map/tokens.ts";
 import type { Marker } from "./model.ts";
 
-/** The pin radius circle's fill alpha (docs/ui.md section 7.2). */
+// The map's radius-circle fill comes from the game art in docs/ui.md section 7.2.
 const AREA_ALPHA = 0.298;
-/** CSS px. */
 const DOT_RADIUS = 6;
 const LINE_WIDTH = 2;
 const LINE_DASH = [6, 4];
 
-/** Each kind's style, plain and conditional. */
 type ObjectiveStyles = Readonly<Record<Marker["kind"], readonly [Style, Style]>>;
 
 function stylesOf(tokens: MapTokens): ObjectiveStyles {
@@ -63,7 +58,6 @@ function isKind(kind: unknown): kind is Marker["kind"] {
   return kind === "point" || kind === "area" || kind === "mobile";
 }
 
-/** An area is a circle of its radius in map units, which are metres; every other marker is a point. */
 function featureOf(marker: Marker): Feature<Geometry> {
   const { x, y } = marker.position;
   return new Feature({
@@ -75,7 +69,6 @@ function featureOf(marker: Marker): Feature<Geometry> {
   });
 }
 
-/** Each quest layer's styles, made on its first draw; no entry until then. */
 const layerStyles = new WeakMap<VectorLayer<VectorSource>, ObjectiveStyles>();
 
 export function createObjectiveLayer(markers: ReadonlyArray<Marker>): VectorLayer<VectorSource> {
@@ -96,7 +89,6 @@ export function createObjectiveLayer(markers: ReadonlyArray<Marker>): VectorLaye
   return layer;
 }
 
-/** Makes the layer's styles again from the page's current tokens, as `refreshLayerTokens` does for pins. */
 export function refreshObjectiveTokens(layer: VectorLayer<VectorSource>): void {
   layerStyles.delete(layer);
   layer.changed();
@@ -108,7 +100,7 @@ export function setObjectiveMarkers(
 ): void {
   const source = layer.getSource();
   if (source === null) return;
-  // Quietly: `addFeatures` raises the one change event that repaints the layer.
+  // Batch the repaint because OpenLayers emits a change when the new markers are added.
   source.clear(true);
   source.addFeatures(markers.map(featureOf));
 }

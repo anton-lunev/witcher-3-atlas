@@ -2,10 +2,6 @@ import { useEffect, useEffectEvent } from "react";
 import { useMap } from "./MapContext.ts";
 import { attachMapInteractions, type MapHandlers } from "./selection.ts";
 
-/**
- * Clicks, taps, hover and Enter on the enclosing map, reported through the handlers. The listeners
- * are attached once for each map and always call the latest props.
- */
 export function MapInteractions(props: MapHandlers): null {
   const map = useMap();
   const floorOf = useEffectEvent(props.floorOf);

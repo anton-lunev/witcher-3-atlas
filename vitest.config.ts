@@ -19,8 +19,16 @@ export default defineConfig({
         plugins: [react({ compiler: true }), tailwindcss()],
         optimizeDeps: {
           include: [
+            "@ui-sdk/react/accordion",
+            "@ui-sdk/react/agent",
+            "@ui-sdk/react/autocomplete",
+            "@ui-sdk/react/button",
             "@ui-sdk/react/checkbox",
+            "@ui-sdk/react/collapsible",
+            "@ui-sdk/react/dialog",
             "@ui-sdk/react/input",
+            "@ui-sdk/react/scroll-area",
+            "@ui-sdk/react/toggle",
             "minisearch",
             "ol/color",
             "ol/geom/Circle",
@@ -33,6 +41,7 @@ export default defineConfig({
         resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
         test: {
           name: "browser",
+          setupFiles: ["./tests/setup/ui-sdk-strict.ts"],
           include: ["tests/**/*.browser.test.{ts,tsx}"],
           browser: {
             enabled: true,

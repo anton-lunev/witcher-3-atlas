@@ -939,6 +939,12 @@ This is `src/index.css`. It replaces the file `shadcn init` writes. Sections 4, 
 
 Packages this needs beyond Plan 04 Task 1's list: `@fontsource-variable/sofia-sans-condensed` 5.3.1 in place of `@fontsource-variable/geist`, and the five locale packages of section 3.2. All are SIL Open Font License 1.1 (each package's `license` field). Install them with `pnpm add --save-exact`.
 
+### 2.4 CSS conventions
+
+Styling uses Tailwind's scale and the `@theme` / `:root` tokens in `src/index.css` first. When a design value repeats, give it a named token in `src/index.css` instead of repeating literals. Arbitrary `px` values and `calc(…px)` expressions are reserved for rare corner cases; each one must appear in `ALLOWLIST` in `tests/style/simple-values.test.ts` with a short reason, and CSS rules outside `@theme` and `:root` token definitions follow the same check. Do not write fractional `px` values anywhere, and keep opacity to one or two decimals (the two `0.898` surfaces remain for the exact `0xe5` assertions in `tests/ui/design-system.browser.test.tsx`). Animations use a few keyframes with `ease-in-out` rather than per-frame tables, and honour `prefers-reduced-motion`.
+
+When parallel lanes add tokens to `src/index.css`, check for an existing token first, then place new tokens only at the end of `@theme inline` (and of `:root` for custom properties) wrapped in `/* lane <X> */ … /* end lane <X> */`; the coordinator merges the lane blocks. Foundation tokens added in `src/index.css`: `--w3-dialog-fill` (`--color-w3-dialog-fill`), `--w3-text-select` (`--color-w3-select`), `--w3-backdrop`, `--w3-glow-blur`, and `--w3-size-screen`, `--w3-size-title`, `--w3-size-header`, `--w3-size-body`, `--w3-size-row`, `--w3-size-select`, `--w3-size-counter`, `--w3-size-tab`.
+
 ## 3. Typography
 
 ### 3.1 The family
@@ -1151,10 +1157,24 @@ The atlas draws the game's colours. These fail WCAG 2.2 where they appear:
 | Game value | Where | Ratio | What the atlas does today |
 |---|---|---|---|
 | Failed quest title `#9c1509` | Journal list | 2.33 | Drawn as the game; the failed state is also the failed marker and hidden text for screen readers |
-| Hidden category label `#bf1f1f` | Legend over the map | 2.23–3.43 | Drawn as the game; the state is also `aria-pressed="false"` and the disabled overlay on the icon |
+| Hidden category label `#bf1f1f` | Legend over the map | 2.23–3.41 (measured) | Drawn as the game; the state is also `aria-pressed="false"` and the disabled overlay on the icon |
 | Done objective `#6b6a69` | Journal objectives | 3.60 | Drawn as the game; the done marker and hidden text carry the state |
 | Second line `#7f7f7f` | Quest rows | 4.15 over the light map, 4.85 on the solid panel | Drawn as the game; the journal's rows sit on dark panels, not over the map |
 | Selection pulse low point 0.398 | Every selection | decorative | The focus indicator is the accent outline, not the pulse |
+
+Five more pairs fail when measured in the browser. `tests/contrast/contrast.browser.test.tsx` reads the colours that `getComputedStyle` reports, composites the background colour and opacity of each element the text sits inside, and a dialog's backdrop, onto the two bases of section 5.2 (`#040404` and parchment `#c9b48a`), and keeps the lower ratio. It cannot see bitmaps. The vignette over the map's edges is black, so for the pairs over the map the light-map figure is a worst case. The test holds each ratio below to within 0.05.
+
+| Pair | The game's colour | Measured, dark / light map | Needs | Smallest change that passes |
+|---|---|---|---|---|
+| Search placeholder | `#cba084` at alpha 0.4 (the game's text input) | 2.25 / 1.10 | 3:1 (28 px) | No alpha of `#cba084` passes while the field lies on the bare map. With the panel fill `#0e0d0ce5` (section 4.2) under the field: `#cba084a0`, 3.47 / 3.02 |
+| Tracker objectives that are not highlighted | `#dfdede`, the whole row at alpha 0.5 | 4.24 / 2.94 | 4.5:1 (23 px) | No text colour passes at alpha 0.5. The whole row at alpha 0.68 (`ad`) instead of 0.5: 7.20 / 4.55 |
+| Check box ring, not checked | `#5a483b` on the dialog fill | 2.25 / 2.24 | 3:1 (control edge) | `#6c5c50`: 3.05 / 3.03. The generated box shows only while the game's check art loads; the art covers it afterwards |
+| Search text | `#cba084` (the game's text input) | 7.18 / 1.26 | 3:1 (28 px) | `#7c6251`: 3.00 / 3.01. Or the panel fill `#0e0d0ce5` under the field, which keeps `#cba084`: 6.58 / 5.25 |
+| Focus outline of the Shortcuts opener | `#ff9900` (the game's track indicator and pin glow, the atlas's focus colour), 2 px outside the button, on the bare map | 9.58 / 1.06 | 3:1 (focus indicator) | `#8e5500`: 3.37 / 3.01. Or a dark ring next to the outline, which keeps `#ff9900`: 9.81 against `#000000`. The card's buttons pass (7.75), since their outline lies on the card's panel |
+
+The review that listed the first three computed the search field over a panel; the field has none and lies on the map, which is why the search text appears here too.
+
+Not measurable from CSS: the dialog title `#888478` is painted over the game's header bitmap (section 6.10), not over the dialog fill. Against the fill alone it reads 5.22 / 5.19, but what lies under the glyphs is the bitmap, which computed styles cannot see and the test fixture does not have. It needs a measurement against the extracted header art before it can count as a pass.
 
 Raising these colours would break the match with the game. Whether to keep the game's values or raise them for WCAG is the owner's decision (section 13).
 
@@ -1166,9 +1186,9 @@ Plan 04 Task 1's inventory stands, with the rows later plans add. The look of ea
 
 | Part | Built from | Game element (or "atlas", section 12) | File |
 |---|---|---|---|
-| Top bar | `nav` of links | the tab row (common 554, tabs 90, change-menu arrows 397) | new component |
+| Top bar | `nav` with the tab as a UI SDK `Button` rendering the router's link | the tab row (common 554, tabs 90, change-menu arrows 397) | `src/ui/TopBar.tsx` |
 | Region name | `h2` | the region box (worldmap 792, frame 790) | new component |
-| Search field with result list | shadcn `Input` as a combobox, a `ul` list box | atlas, derived from the text input (overlay 34) | `src/ui/SearchBox.tsx` |
+| Search field with result list | UI SDK `Autocomplete` fed MiniSearch's results | atlas, derived from the text input (overlay 34) | `src/ui/SearchBox.tsx` |
 | Filter panel | buttons with `aria-pressed` | the legend (worldmap 623 with rows 612, arrows) | `src/ui/MapFilters.tsx` |
 | Layer switch (Plan 03) | `fieldset` with two arrow buttons and an `output` | atlas, derived from the pin category button (worldmap 620) | `src/map/LayerSwitch.tsx` |
 | Feature card | `section` | the map tooltip (worldmap 656 with frame 650, tracked tag 595 and track indicator 637), plus the atlas's buttons | `src/ui/FeatureCard.tsx` |
@@ -1195,19 +1215,24 @@ Plan 04 Task 1's inventory stands, with the rows later plans add. The look of ea
 
 - The game's build 5.0 has no screen title. The top bar is the tab row: one tab per page (Map, Quests), centred, 110.42 px apart, between the two change-menu arrows. Each tab is the game's tab icon (46.92 px) over its 16.01 px upper-case label in `#9a8a72`; the current page's tab shows the selected bands, the selected icon (`mcTestElem` at `selected_up`: another bitmap, 46.93 px, drawn black by colour multiply 0, centred on the same point) and a `#000000` label and has `aria-current="page"`.
 - Bar origin y 16 (TopNavigationBar at 960, 16); tab icon top y 6.75 (`mcTestElem`'s centre at y 30.25, less half the icon); the change-menu arrows' top y 34.
+- The change-menu arrows (`btnChangeMenu`, 29 × 26 at scale 1) sit 27.25 px below the tab icon's top, the right one from 143.75 px right of the bar's centre, the left one turned by 180° and ending 152.75 px left of it. They are decorative: there is no other tab to change to. The selected bands (121.03 × 76.19) start 4.2 px left of the tab and 4.95 px above its icon. The atlas rounds these places to whole px (arrows at 144 and −182 from the centre, the bands at −4 and −5, the tab 110 wide, its icon box 47).
+- Each tab is a UI SDK `Button` that renders the router's link, so it stays a link and an agent can press it.
 - The large "WORLD MAP" heading with neighbouring titles of the first version is removed: that was the 2019 build's look.
 - Hint bar: key hints right-aligned at the game's position (ending at x 1788.25, y 1006), 15 px from one label's end to the next key (`ModuleInputFeedback` BUTTONS_PADDING 15). Only shortcuts that exist (section 6.12). Hidden below 64 rem.
 - The fan-work notice sits at the bottom left (x 59.2, y 1011.75), section 12.
 
 ### 6.4 Search field and results
 
-Atlas element, section 12. The field is the game's text input: `frameInput` at the field's width and 50 px high, `#ffffff` at 0.098 inside, 28 px text in `#cba084`, the placeholder at 0.4. The text is set where overlay 34 sets the input's field (`textField` at (7, 7), 286 × 37.3, no margins): the pen 9 px from each side (the field's 7 plus the 2 px gutter) and the baseline at 9 + 18100 / 20480 × 28 = 33.75 px. Chromium centres an input's line in its content box, so 0.5 px of bottom padding lays the baseline out at 33.75. The atlas's first choice, a `10px` inset inside the input's 1 px border, set the pen 2 px further in and the baseline 0.25 px lower (Plan 04 Task 16). Keyboard focus shows the map's white selection frame, pulsing, and the accent outline. The result list is not prototyped; it uses the legend row's look (row band, 22 px `#dfdede`, the selection frame on the active option).
+Atlas element, section 12. The field is the game's text input: `frameInput` at the field's width and 50 px high, `#ffffff` at 0.098 inside, 28 px text in `#cba084` (the `--text-w3-field` token, the same on every screen), the placeholder at 0.4. The text is set where overlay 34 sets the input's field (`textField` at (7, 7), 286 × 37.3, no margins): the pen 9 px from each side (the field's 7 plus the 2 px gutter) and the baseline at 9 + 18100 / 20480 × 28 = 33.75 px. Chromium centres an input's line in its content box; without padding below it lays the baseline out at 34, 0.25 px under the game's, as whole px allow. The atlas's first choice, a `10px` inset inside the input's 1 px border, set the pen 2 px further in and the baseline 0.25 px lower (Plan 04 Task 16). Keyboard focus shows the map's white selection frame, pulsing, and the accent outline. The result list is not prototyped; it uses the legend row's look (row band, 22 px `#dfdede`, the selection frame on the highlighted option, from `data-highlighted`).
+
+The field is a UI SDK `Autocomplete`: MiniSearch ranks the results (`filter={false}`), the first is highlighted (`autoHighlight`), and the arrow keys stop at either end (`loop={false}`). A person's choice arrives with its item; an agent's `setValue` with a result's name or id arrives as the entry's id, which the box looks up only for an agent, so typed text never chooses. Once typing pauses, the result count is announced through `search.resultCount`. The list is the component's popup in the top layer, right under the field and as wide as it, at every width: below 64 rem it lies over the column instead of pushing it down, on the page's fill (`--w3-screen`), so the buttons under it do not show through the translucent rows. It scrolls inside the room below the field, and from 64 rem inside `--search-results-max-height` when the page sets it. "No places found" is the component's empty status. It sits outside the popup, so it is in the page before its message, and while nothing matches the list stays closed and Escape reaches the page. Escape clears the field, except while an input method composes; while results show it stops there, otherwise it goes on to the page.
 
 ### 6.5 Filter rows
 
 - The legend: rows 349 × 35, 35 px apart, the list's first row at the bottom (row 1 at x 60.05, y 856.6). Six rows show at a time (`HubMapPinPanel.SHORT_LIST_COUNT`); 18 in the long list.
 - A row: the category's map symbol at ×1.8 with its origin at (19.85, 18.35) px, where worldmap 612 places `mcIconContainer` (397, 367 twips) and the symbol sits on the container's origin; the canvas covers the whole CSS px round the symbol's view box, so the origin keeps its fraction. The prototype centred the view box in a 29.75 px box at x 5, which put 92 of the 136 symbols more than 0.5 px and up to 4 px off the game's place (Plan 04 Task 16); the counter between the left and right arrows (`#929292`, 20 px counter in a 65.35 px field at x 48.3); the label 22 px from x 126.6. The row band keeps the movie's x 0.25 and is 126.6 − 0.25 + textWidth + 10 px wide, and the selection frame takes the same width (run time, `HubMapPinCategoryItemRenderer.setData`; the movie stores 348.5 px). The 2019 screenshot shows the band from x 28.91 to about 12 px past the label's ink; the game files win (section 1).
 - Arrows: the up arrow shows while rows lie above the six (its y is item 6's, 64.75 px below its design place); the down arrow while the list is scrolled. They have no hover look.
+- The atlas's arrow targets are 40 × 24 px, 4 px left of the rows, with the upper target starting 22 px above the viewport and the lower one immediately after it. Four pixels of inline padding preserve the row focus outlines without exposing the next rows.
 - A hidden category: the label turns `#bf1f1f` and the icon shows the game's disabled overlay. Each row is a `button` with `aria-pressed`.
 - Plan 04 Task 11's two `fieldset` groups (categories, then expansions) and Plan 05's quest type group are listed in this one legend, in that order; their names are rows of the list.
 
@@ -1217,20 +1242,21 @@ Atlas element, section 12: the pin category button (worldmap 620) as a switch. F
 
 ### 6.7 Region name
 
-The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968` upper case, centred, its baseline 31.51 px below the box's top (the field at y 895.25 in a box from 886.95, then the 2 px gutter and 18100 / 20480 × 24; the first version had it 0.65 px higher). Its width is textWidth + 20 (`MapMenu.MAPNAME_SAFE_PADDING` 10 each side), growing to the right from x 59.2 (the background's registration point is its centre and the clip moves by half the change). Desktop: at (59.2, 116.7), an atlas placement (section 9.2). Plan 04 Task 11's heading keeps its role.
+The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968` upper case, centred, its baseline 31.51 px below the box's top (the field at y 895.25 in a box from 886.95, then the 2 px gutter and 18100 / 20480 × 24; the first version had it 0.65 px higher). The atlas draws the box 48 px tall. Its width is textWidth + 20 (`MapMenu.MAPNAME_SAFE_PADDING` 10 each side), growing to the right from x 59.2 (the background's registration point is its centre and the clip moves by half the change). Desktop: at (59.2, 116.7), an atlas placement (section 9.2). Plan 04 Task 11's heading keeps its role.
 
 ### 6.8 Feature card
 
 - The game's tooltip (worldmap 656). Panel 618.28 px wide, `frameMap` with the panel fill; the title band's outline `#45362d` at 0.659, 615.25 × 42.9 at y 4.45; the title 24.96 px `#ffffff` centred, upper case, wrapping in a 593 px field; the description 23 px `#b8aa98` centred, wrapping, leading 1.
 - Height as `TooltipMap` computes it: (title textHeight + 7) + (description textHeight + 7) + 35; the delimiter 4 px under the title's text and the description 4 px under the delimiter.
+- The atlas currently shows the title by itself. The game title's line is 29.23 px (24.96 px with the face metrics and field leading), and the original atlas card with actions allowed 111 px beyond the title's lines. The band follows the final line when it wraps and stretches across the card with a 2 px inset.
 - The tracked tag above the top left: frame 595 154.55 × 29.58 at y −29.65, the track indicator at x 5.25, the label 24 px `#b0834e` at x 30, in the catalogue's case.
 - Actions (atlas): `feature.open` and `feature.close` as the atlas's buttons under the description, centred; the card is 64 px taller than the game's tooltip.
-- Desktop: the panel's bottom at y 974.22 (the model's), its left edge at x 642.27. Phone: full width less 10 px each side, under the map.
-- When the desktop anchor would put the card within 10 px of the left column, the card moves to x 423.05, clearing the legend and its focus outline as well as the layer switch and Shortcuts. The card narrows as needed to leave 10 px at the window's right edge.
+- Desktop: anchor the 620 px card 106 px above the stage bottom and 318 px left of the centre line. The action row leaves 16 px of space at the bottom of that anchor box. Phone: full width less 10 px each side, under the map.
+- When that anchor falls inside the left column's clearance, the card starts at x 424. The legend starts at x 60, runs 349 px wide, and needs 4 px for its focus outline plus 10 px beside it. The card narrows as needed to leave 10 px at the window's right edge. The journal shares the left clearance and the card's bottom inset and leaves another 10 px above the measured card on narrower desktop screens.
 
 ### 6.9 Floor preview
 
-Not prototyped. Built from the panel frame and fill, the picture inside at its own aspect ratio, the caption 20 px `#cccccc`.
+Built from the panel frame and fill, the picture inside at its own aspect ratio, the caption 20 px `#cccccc`. The panel shifts inward at the viewport edges so its action remains reachable.
 
 ### 6.10 Interior dialog
 
@@ -1239,6 +1265,8 @@ The game's message dialog (overlay 400): body `#0e0d0c` at 0.949 in `frameDialog
 ### 6.11 Shortcut list
 
 The same dialog. Each shortcut is a row of its label (the key hint's label type) and its key cap (section 4.4), in a two-column grid (`dt` and `dd`), not the key hint's layout; the single-key switch is a check box row (overlay 406) with the check box pulse, its label's text 24.9 px right of the check's centre (the row's field at x 22.9, then the 2 px gutter; the first version had 22 px).
+
+The atlas uses 32 px key caps and a 25 px offset from the check's centre to the label. The checkbox remains usable while its artwork loads. The guide's trigger and keyboard shortcut each restore focus to their opener when the dialog closes.
 
 ### 6.12 Key bindings
 
@@ -1268,20 +1296,20 @@ The list of shortcuts has a switch for the single-key shortcuts (`/`, `L`, `F`, 
 
 Plan 05's quest panel takes the journal's elements and the tracker's, read from the game (`gameplay/gui_new/swf/journal/panel_journal_quests.redswf`, the world map movie for the tracker; Plan 05 Task 5 lists every element with its source and size). The atlas has one screen, so the panel is one journal column over the map at the top right, from 64 rem: the toggle is the tracker's title box, the panel opens under it, and with the panel closed the chosen quest is shown in the tracker's rows. Positions inside a part are from that part's top left.
 
-- Group headers (journal 136): a box 564.65 × 65.45. The band 564.65 × 57 at (0, 4.65); the frame 565.75 × 57.9 at (0, 4.25); the accent bar 8 × 57.67 at (0, 4.3); the label 24 px `#a08968` at (26.15, 21.35); the closed arrow (18 × 14) at (527.75, 25.2), the open one at (527.75, 23.55); states of section 5.1; focus shows sprite 112 (573 × 65.5 at (−5.1, 0.5)). Each is a `button` with `aria-expanded`. A header's box is 11.35 px right of its rows'.
+- Group headers (journal 136): a box 564.65 × 65.45. The band 564.65 × 57 at (0, 4.65); the frame 565.75 × 57.9 at (0, 4.25); the accent bar 8 × 57.67 at (0, 4.3); the label 24 px `#a08968` at (26.15, 21.35); the closed arrow (18 × 14) at (527.75, 25.2), the open one at (527.75, 23.55); states of section 5.1; focus shows sprite 112 (573 × 65.5 at (−5.1, 0.5)). The atlas uses one Accordion with all groups initially open, and each header sits 12 px right of its rows.
 - Quest rows (journal 119): a box 573.75 × 91.2, 88.2 px apart, the first directly under its header. The row gradient (187 × 80) at (17.2, 6.3), drawn twice on hover; the type bar 8 × 77 at (15.85, 8); the area crest at (28.2, 17.05); the title 24 px at (124.65, 13.65) in a 447.55 px field, coloured by the rule of section 2.2; the second line 22 px `#7f7f7f` at (124.65, 57.4); the level field (the game shows `data.area`, empty in the game's capture). Focus and selection show the journal pulse, sprite 112 as the row places it (565.19 × 88.82 at (12.6, 1.4)). The status markers and the tracked background show progress, which the atlas does not have.
 - Objectives (journal 185): a box 549.8 × 31.4, 38 px apart. The check frame (29 × 29) at (7.1, 0.45); the text 24 px `#a9a598` at (52.6, 1.4) in a 470.1 px field (height from textHeight as the game's code sets it); the hover background (187 × 36.05) at (−3.8, −3.4); the selection, a white double frame 525.57 × 42.71 at (0.95, −6.75), pulsing, the text `#ffffff`. The done and failed markers show progress and are not drawn.
 - Detail header (journal 215, as `MC_MODULE_TextAreaLegend` places it): 563.05 × 109.96 at alpha 0.59; the crest at (13.2, 27.15); the title 25 px `#ffffff` at (87.95, 9.7) in a 471.05 px field; the location and difficulty fields stay empty.
 - Description: 24 px `#a9a598`, leading 0. Scroll bar (journal 173): track `#384b5e`, 1.9 px, at 12 % (0.4 in the shape, 0.301 in the placement), thumb 24.1 × 50.35, ring `#392f28`, body `#4c3e35`. The panel uses the browser's thin scroll bar in those two colours.
-- The panel itself: the map panel frame and fill (`frameMap`), 593.75 px wide, its rows 10 px inside; its top at y 231.05 and right edge at x 1874.3; atlas placement. The journal's own columns (edge bitmaps at x 84.4, 656.85, 690.5, 1252.45, 1265.5 and 1827.45, the top line 568 px from x 88.9 at y 160.25) belong to the game's full-screen journal, which the atlas does not have.
+- The panel itself: the map panel frame and fill (`frameMap`), 594 px wide, its rows 10 px inside. The frame sits above the scrollable rows. See section 9.2 for its stage placement. The journal's own columns (edge bitmaps at x 84.4, 656.85, 690.5, 1252.45, 1265.5 and 1827.45, the top line 568 px from x 88.9 at y 160.25) belong to the game's full-screen journal.
 - Tracker over the map (worldmap 648), relative to the quest box's anchor (1874.1, 175.9): the title box is the map panel frame (616) 46.01 px tall, its top right corner at (+0.2, −0.6), as wide as the text plus 75; the title 24 px `#ffffff` right-aligned, ending 51.2 px left of the box's right edge, 10.55 px below its top; the quest pin icon (28 × 34.6, `#ffa900`) 38.2 px left of the right edge, 5.75 px down. The objective rows (644) 36 px apart, the first band's top right corner at (+0.15, +55.15): the band `#000000` at 0.749, 665.85 × 34; the text 23 px right-aligned, ending 50.9 px left of the band's right edge, 5.25 px down; the others at alpha 0.5 with `#dfdede` text and the objective pin (30 × 30) 33.65 px left of the right edge; the highlighted row with `#f0be38` text, the generic pin (27.4 × 27.4) 32.45 px left of the right edge and the track indicator (23.45 at 1.169, 27.41 × 27.41) 6.45 px right of the band's left edge. The track indicator is four `#ff9900` arcs, the same drawing as the journal's "tracked" marker. No track indicator on the quest box. The selected row shows the tracker's white selection (638), the band's size, with the map pulse.
 - `quests.hidden` and `quests.reveal` use the atlas's text and buttons.
 
-From 64 rem, the journal preserves the stage dimensions above wherever the full 593.75 px panel fits. At narrower panel widths, the journal caps the rows to the available space so objective text can wrap. The group header's arrow and label use right-side insets, the objective selection frame grows with the text, and below 64 rem the tracker body takes the column's width.
+From 64 rem, the journal uses the full 594 px wherever it fits. At narrower panel widths, the journal caps the rows to the available space so objective text can wrap. The group header's arrow and label use right-side insets, the objective selection frame grows with the text, and below 64 rem the tracker body takes the column's width. The desktop tracker is 666 px wide with a 46 px title box. Its highlighted pin sits in a 28 px image, with the 27.4 px drawing at the left edge. The image's 4 px right inset leaves about 5 px after the drawing.
 
 ### 6.14 Quest type filter
 
-Rows of the legend (section 6.5), one per quest type, with the type's accent bar (8 × 77) as the icon, at the uniform scale that makes it 29.75 px tall, centred in the 29.75 px box at (5, 3.5) that the prototype gave the icon (atlas).
+Rows of the legend (section 6.5), one per quest type, with the type's accent bar (8 × 77) scaled to about 30 px tall and centred in the legend's icon box. Main quests, Secondary quests, Contracts and Treasure hunts are the visible captions in both the legend and journal. The legend toggles have their own accessible names, such as “Contract filter”, so an agent can choose the intended control.
 
 ### 6.15 Pending, not-found and failure states
 
@@ -1320,6 +1348,7 @@ Not prototyped; composed from prototyped elements.
 
 - Footprints (Plan 04) are a 1 px `--w3-pin-outline` line, 2 px `--w3-accent` while hovered. Not prototyped.
 - Objective markers (Plan 05) use the game's QuestObjective pin frames where the extractor can draw them (section 13) and the pin radius circle `#ffcc00` at 0.298 with a 0.3 px line. Not prototyped on the map.
+- A map label is the pin's own name only. A pin without one is not labelled; the type name is not drawn on the map.
 
 ### 7.3 How colours reach the canvas
 
@@ -1413,16 +1442,18 @@ Positions are the game's stage coordinates (x, y), at their run-time places wher
 | Tab row | centred; bar origin y 16; tab icon top y 6.75; arrows' top y 34 | top centre | game files (TopNavigationBar at 960, 16; `mcTestElem` centre at y 30.25) |
 | Map area | 0, 110 to 1920, 970 | — | game files (`mcVisibleArea`) |
 | Vignette | in the game's mask, 95.75 px from the top, 104.25 px from the bottom, −2.25 px from the left and 2.25 px from the right edge; fitted to the map area, stretches with it; the picture (2930.5 × 1053.5 at −524, 1 at 1080p, alpha 0.5 in the PNG's pixels) in fractions of that box | all four edges | game files (786; the mask at root depth 2, `clipDepth` 184) |
-| Region box | 59.2, 116.7 | top left | atlas: the model's timeline keeps the box off screen (y −770.25) and no code read sets its y; the 2019 build showed it under the legend |
-| Search field | 59.2, 178, 329.2 × 50 | top left | atlas |
-| Legend | row 1 at 60.05, 808.6; rows 35 px apart upwards | bottom left | game files (623), raised 48 px by the atlas to clear Shortcuts and the down-arrow target |
-| Shortcut list opener | 47.84, 875, 136 × 34 | bottom left | atlas, 5 px above the layer switch |
-| Layer switch | 47.84, 914 | bottom left | game files (the pin category button) |
+| Region box | 60, 117 | top left | atlas: the model's timeline keeps the box off screen (y −770.25) and no code read sets its y; the 2019 build showed it under the legend |
+| Search field | 60, 178, 330 × 50 | top left | atlas |
+| Legend | bottom at y 844, x 60; rows 35 px apart upwards | bottom left | game files (623), raised 48 px by the atlas to clear the shortcut opener and the down-arrow target |
+| Shortcut list opener | 48, 874, 136 × 34 | bottom left | atlas, 5 px above the layer switch |
+| Layer switch | 48, 913 | bottom left | the game's pin category button |
 | Fan-work notice | 59.2, 1011.75 | bottom left | atlas |
-| Tracker | quest box at 1874.1, 175.9 | top right | game files (648) |
-| Quest panel (Plan 05) | top y 231.05, right edge x 1874.3, 593.75 wide, under the tracker's title box | top right | atlas (section 6.13) |
-| Feature card | panel bottom at 974.22, left edge 642.27 | bottom centre | game files (656) |
+| Tracker | quest box at 1874, 175 | top right | game files (648) |
+| Quest panel (Plan 05) | top y 231, right edge x 1874, 594 px wide, under the tracker's title box | top right | atlas (section 6.13) |
+| Feature card | anchor bottom at y 974, left edge x 642 | bottom centre | game files (656) |
 | Hint bar | right end at 1788.25, y 1006 | bottom right | game files (hint bar 137.65 to 1788.25) |
+
+The desktop search list keeps at least three 35 px rows. At full stage height it stops before the legend's up arrow. Below roughly 803 px tall the list can overlap the legend and stacks above it.
 
 ### 9.3 Journal at 1920×1080
 
@@ -1819,6 +1850,8 @@ These have no original in the game. Each is built from the game's tokens and the
 | Card buttons | as text buttons | under the tooltip's description |
 | Floor plan entrance mark | atlas, no game original | A 10 px accent disc with a 1 px pin-outline ring, centred on the entrance's position in the picture |
 
+Clustering and hits are the atlas's, not the game's. Pins within 40 CSS px (`CLUSTER_DISTANCE`) form one cluster. A click on a cluster whose pins are not on one point fits their extent with 80 CSS px of padding on each side (`CLUSTER_FIT_PADDING`). A pointer hits a pin only within 4 CSS px of the sprite it has when it is not selected (`HIT_TOLERANCE`); the selected sprite's glow is not a target (section 7.2).
+
 ## 13. Not verified, and open choices
 
 Open choices for the owner:
@@ -1844,7 +1877,7 @@ Not verified, and what would settle it:
 - The easing curves of code tweens; the atlas has none of those transitions.
 - Fractional device pixel ratios (1.25, 1.5). Elements were compared at 1, 2 and 3 only.
 - `font-size-adjust: cap-height` in Firefox and WebKit; forced colours outside Chromium's emulation.
-- Browsers without `text-box-trim` (Firefox today). The key cap's letter and the key hint's label have a line as tall as their cap height (14.85 px and 15.55 px), so the cap keeps its 31.52 px, and an `@supports not (text-box: …)` margin moves each to the trimmed position: untrimmed, measured in Chromium with the trim turned off, the letter's cap top lies 1.84 px and the label's 1.55 px above their line's top, so their margins are 9.87 px and 9.8 px instead of 8.03 px and 8.25 px (`tests/shortcuts/shortcuts.browser.test.tsx`). The dialog's title and message (`DIALOG_TITLE`, `DIALOG_MESSAGE`) keep their trim without a fallback: untrimmed, their first line starts lower by the line's half-leading and the ascent above the cap. Not checked in Firefox itself.
+- Browsers without `text-box-trim`. The 21 px key glyph and 22 px hint label have measured cap heights of 14.85 and 15.55 px with Sofia Sans Condensed. In Chromium with trim disabled their cap tops were 1.84 and 1.55 px above their line tops. The atlas uses 15 and 16 px lines and a 10 px fallback top margin instead of 8 px, keeping the cap at 32 px tall (`tests/shortcuts/shortcuts.browser.test.tsx`). The dialog's title and message keep their trim without a fallback: untrimmed, their first line starts lower by the line's half-leading and the ascent above the cap. Firefox remains unverified.
 - The map viewport's focus ring on the real map.
 - Not prototyped: the search result list, the floor preview, objective markers and footprints on the map, the region switch, the pending and not-found states.
 - shadcn components beyond Dialog are not used for the game's elements.

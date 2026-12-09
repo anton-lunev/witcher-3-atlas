@@ -131,7 +131,7 @@ test("a stored filter without quest types loads and a hidden type survives a rem
   localStorage.setItem("atlas.filters", JSON.stringify(original));
   const contract = page
     .getByRole("group", { name: en.quests.typeFilter })
-    .getByRole("button", { name: en.quests.type.contract });
+    .getByRole("button", { name: en.quests.legendType.contract });
   const first = await mount();
   await expect.element(row("Workshops", 1)).toHaveAttribute(...HIDDEN);
   await expect.element(row(en.filters.expansion.heartsOfStone, 1)).toHaveAttribute(...HIDDEN);

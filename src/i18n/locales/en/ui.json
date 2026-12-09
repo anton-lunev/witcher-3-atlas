@@ -18,8 +18,8 @@
     "loadFailed": "The region could not be loaded."
   },
   "map": {
-    "label": "Map",
-    "layerSwitch": "Artwork",
+    "label": "Region view",
+    "layerSwitch": "Terrain style",
     "layerPrevious": "Previous artwork",
     "layerNext": "Next artwork",
     "layer": {
@@ -41,7 +41,7 @@
       "exploration": "Exploration",
       "buffs": "Buffs",
       "other": "Other",
-      "hidden": "Not on the game's map"
+      "hidden": "Not shown in the game"
     },
     "expansion": {
       "base": "Base game",
@@ -52,13 +52,13 @@
   "feature": {
     "card": "Selected place",
     "open": "Open floor plan",
-    "close": "Close"
+    "close": "Deselect place"
   },
   "shortcuts": {
     "heading": "Keyboard shortcuts",
-    "open": "Shortcuts",
+    "open": "Key guide",
     "description": "Single-key shortcuts do nothing while you type in a field.",
-    "closeDialog": "Close",
+    "closeDialog": "Dismiss guide",
     "singleKeys": "Single-key shortcuts",
     "search": "Go to the search field",
     "searchPalette": "Go to the search field, even from another field",
@@ -71,20 +71,23 @@
     "quests": "Open or close the quest panel"
   },
   "interior": {
-    "title": "Floor plan",
+    "title": "Interior layout",
     "description": "Floor {{number}} of {{total}}",
     "floors": "Floors",
     "floor": "Floor {{number}}",
     "imageAlt": "Plan of floor {{number}}",
     "missing": "The game has no plan of this floor.",
     "entrance": "Entrance",
-    "close": "Close",
-    "preview": "Floor plan preview"
+    "close": "Exit plan",
+    "preview": "Level preview",
+    "openPreview": "View this level"
   },
   "search": {
     "label": "Search places",
     "placeholder": "Search…",
     "noResults": "No places found",
+    "resultCount_one": "{{count}} place found",
+    "resultCount_other": "{{count}} places found",
     "results": "Search results"
   },
   "about": {
@@ -106,7 +109,7 @@
   },
   "loading": "Loading…",
   "quests": {
-    "heading": "Quests",
+    "heading": "Quest journal",
     "tracker": "Tracked quest",
     "none": "No quests match the filters.",
     "back": "All quests",
@@ -121,7 +124,14 @@
       "conditional": "Appears later"
     },
     "typeFilter": "Quest types",
-    "type": {
+    "journalGroups": "Journal sections",
+    "legendType": {
+      "main": "Main quest filter",
+      "secondary": "Secondary quest filter",
+      "contract": "Contract filter",
+      "treasureHunt": "Treasure hunt filter"
+    },
+    "journalType": {
       "main": "Main quests",
       "secondary": "Secondary quests",
       "contract": "Contracts",

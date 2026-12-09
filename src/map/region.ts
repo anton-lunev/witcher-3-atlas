@@ -19,7 +19,6 @@ const isAvailable = TileLayer.isAnyOf(["Available"]);
 const decodePixel = Schema.decodeSync(ControlPoint.fields.pixel);
 const decodeWorld = Schema.decodeSync(WorldPoint);
 
-/** The pixel of the layer's finest level at `point`, measured from the origin, `x` east and `y` south. */
 export function worldToPixel(
   layer: AvailableLayer,
   point: WorldPoint,
@@ -27,7 +26,6 @@ export function worldToPixel(
   return decodePixel(layerPixel(layer, point));
 }
 
-/** The world point at a pixel of the layer's finest level: the inverse of {@link worldToPixel}. */
 export function pixelToWorld(
   layer: AvailableLayer,
   pixel: { readonly x: LayerPixels; readonly y: LayerPixels },
@@ -35,7 +33,7 @@ export function pixelToWorld(
   return decodeWorld(worldAtPixel(layer, pixel));
 }
 
-/** The layer's grid. It has no extent: {@link tileUrl} decides which tiles exist. */
+// No extent: `tileUrl` decides which tiles exist.
 export function tileGridFor(layer: AvailableLayer): TileGrid {
   return new TileGrid({
     origin: [layer.origin.x, layer.origin.y],
@@ -44,17 +42,11 @@ export function tileGridFor(layer: AvailableLayer): TileGrid {
   });
 }
 
-// Without artwork the view fits the region into this many pixels at its
-// coarsest. Each side of the view's extent is at least as many metres, so that
-// coarsest resolution is at least 1 m per pixel and never 0.
+// Without artwork, each side of the view is at least 512 m, so the coarsest
+// resolution stays at least 1 m per pixel and never 0.
 const FIT_PIXELS = 512;
 
-/**
- * The part of the world the view may show, `[minX, minY, maxX, maxY]`: the
- * region's bounds, each side grown around its centre to at least 512 m. The
- * bounds may have zero width or height (a settings row with an empty visible
- * rectangle); the view, its fit, the projection and the layers need an area.
- */
+// A settings row can have an empty visible rectangle; the view, projection and layers need an area.
 export function viewExtent(manifest: RegionManifest): [number, number, number, number] {
   const { minX, minY, maxX, maxY } = manifest.bounds;
   const grow = (min: number, max: number): readonly [number, number] => {
@@ -66,26 +58,17 @@ export function viewExtent(manifest: RegionManifest): [number, number, number, n
   return [west, south, east, north];
 }
 
-/**
- * Where a base layer is drawn, `[minX, minY, maxX, maxY]`: the region's
- * bounds, the game's visible rectangle, which also hides the artwork's border.
- * Bounds without area have nothing to clip to, so the layer takes
- * {@link viewExtent}.
- */
+// The game's visible rectangle, which hides the artwork's border. Bounds without
+// area have nothing to clip, so the layer takes `viewExtent`.
 export function layerExtent(manifest: RegionManifest): [number, number, number, number] {
   const { minX, minY, maxX, maxY } = manifest.bounds;
   return minX < maxX && minY < maxY ? [minX, minY, maxX, maxY] : viewExtent(manifest);
 }
 
-/** A projection in world metres, X east and Y north, whose extent is {@link viewExtent}. */
 export function projectionFor(manifest: RegionManifest): Projection {
   return new Projection({ code: `atlas:${manifest.id}`, units: "m", extent: viewExtent(manifest) });
 }
 
-/**
- * The URL of the tile at `z`, `x`, `y`; `undefined` when the manifest lists no
- * level `z`, when the cell is outside that level's range, or when it is absent.
- */
 export function tileUrl(
   layer: AvailableLayer,
   baseUrl: string,
@@ -102,7 +85,6 @@ export function availableLayers(manifest: RegionManifest): ReadonlyArray<Availab
   return manifest.layers.filter(isAvailable);
 }
 
-/** Step through the available layers in manifest order, starting at the first if unset. */
 export function stepLayer(
   manifest: RegionManifest,
   from: LayerKind | undefined,
@@ -113,10 +95,6 @@ export function stepLayer(
   return kinds[(at + by + kinds.length) % kinds.length];
 }
 
-/**
- * The layer to show: the requested one when it is available, otherwise the
- * regional one, otherwise the first available one; `undefined` when none is.
- */
 export function effectiveLayer(
   manifest: RegionManifest,
   requested: LayerKind | undefined,
@@ -128,7 +106,6 @@ export function effectiveLayer(
   return kinds.includes("regional") ? "regional" : kinds[0];
 }
 
-/** How far the view zooms out (`maxResolution`) and in (`minResolution`), in metres per pixel. */
 export function viewLimits(manifest: RegionManifest): {
   readonly minResolution: number;
   readonly maxResolution: number;

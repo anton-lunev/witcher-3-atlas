@@ -20,7 +20,7 @@ export default interface Resources {
     },
     "feature": {
       "card": "Selected place",
-      "close": "Close",
+      "close": "Deselect place",
       "open": "Open floor plan"
     },
     "filters": {
@@ -29,7 +29,7 @@ export default interface Resources {
         "buffs": "Buffs",
         "exploration": "Exploration",
         "general": "General",
-        "hidden": "Not on the game's map",
+        "hidden": "Not shown in the game",
         "other": "Other"
       },
       "expansion": {
@@ -50,19 +50,20 @@ export default interface Resources {
       "regions": "Regions"
     },
     "interior": {
-      "close": "Close",
+      "close": "Exit plan",
       "description": "Floor {{number}} of {{total}}",
       "entrance": "Entrance",
       "floor": "Floor {{number}}",
       "floors": "Floors",
       "imageAlt": "Plan of floor {{number}}",
       "missing": "The game has no plan of this floor.",
-      "preview": "Floor plan preview",
-      "title": "Floor plan"
+      "openPreview": "View this level",
+      "preview": "Level preview",
+      "title": "Interior layout"
     },
     "loading": "Loading…",
     "map": {
-      "label": "Map",
+      "label": "Region view",
       "layer": {
         "outdoor": "Outdoor minimap",
         "regional": "Regional map",
@@ -70,7 +71,7 @@ export default interface Resources {
       },
       "layerNext": "Next artwork",
       "layerPrevious": "Previous artwork",
-      "layerSwitch": "Artwork"
+      "layerSwitch": "Terrain style"
     },
     "nav": {
       "about": "About",
@@ -82,13 +83,26 @@ export default interface Resources {
     },
     "quests": {
       "back": "All quests",
-      "heading": "Quests",
+      "heading": "Quest journal",
       "hidden_one": "{{count}} later objective is hidden.",
       "hidden_other": "{{count}} later objectives are hidden.",
+      "journalGroups": "Journal sections",
+      "journalType": {
+        "contract": "Contracts",
+        "main": "Main quests",
+        "secondary": "Secondary quests",
+        "treasureHunt": "Treasure hunts"
+      },
       "kind": {
         "area": "Search area",
         "conditional": "Appears later",
         "mobile": "Moves"
+      },
+      "legendType": {
+        "contract": "Contract filter",
+        "main": "Main quest filter",
+        "secondary": "Secondary quest filter",
+        "treasureHunt": "Treasure hunt filter"
       },
       "noPosition": "No stored position",
       "none": "No quests match the filters.",
@@ -98,12 +112,6 @@ export default interface Resources {
         "title": "The Fixture Errand"
       },
       "tracker": "Tracked quest",
-      "type": {
-        "contract": "Contracts",
-        "main": "Main quests",
-        "secondary": "Secondary quests",
-        "treasureHunt": "Treasure hunts"
-      },
       "typeFilter": "Quest types",
       "unknown": "This quest is not in this region's data."
     },
@@ -116,11 +124,13 @@ export default interface Resources {
       "label": "Search places",
       "noResults": "No places found",
       "placeholder": "Search…",
+      "resultCount_one": "{{count}} place found",
+      "resultCount_other": "{{count}} places found",
       "results": "Search results"
     },
     "shortcuts": {
       "close": "Close the card or the filter panel, or clear the selection",
-      "closeDialog": "Close",
+      "closeDialog": "Dismiss guide",
       "description": "Single-key shortcuts do nothing while you type in a field.",
       "filters": "Open or close the filter panel",
       "floorDown": "Floor below",
@@ -128,7 +138,7 @@ export default interface Resources {
       "heading": "Keyboard shortcuts",
       "help": "Show this list",
       "layer": "Switch to the next map layer",
-      "open": "Shortcuts",
+      "open": "Key guide",
       "quests": "Open or close the quest panel",
       "search": "Go to the search field",
       "searchPalette": "Go to the search field, even from another field",

@@ -3,6 +3,8 @@
 - `pnpm check` must pass before a commit. CI runs the same checks, then the build and the end-to-end tests.
 - Relative imports carry their `.ts` or `.tsx` extension because Node runs the files in `tools/` directly; `lint` enforces it.
 - Read `docs/superpowers/plans/2026-12-07-atlas.md` before changing a schema.
+- Comments follow the `ui-sdk` skill's rule: no JSDoc on app code; a comment names a browser quirk or a trade-off in one or two lines. Where a number would otherwise look arbitrary, a one-line pointer to its `docs/ui.md` section is allowed; the derivation itself lives in `docs/ui.md`.
+- The atlas exposes its interface to AI agents through UI SDK's agent bridge. Controls are UI SDK parts with unique names, and the agent test covers every control.
 
 # Skills
 
@@ -16,6 +18,7 @@ The skills in `.claude/skills/<name>/SKILL.md` were chosen for this stack (`docs
 - `vitest`: the browser provider is `playwright()` with `instances`, as in `vitest.config.ts`.
 - `web-design-guidelines`: ignore its hydration, Next.js and nuqs items and its Title Case rule.
 - `shadcn`: use the pinned CLI version written in the skill.
+- `ui-sdk`: this project uses no jsdom, so skip the skill's jsdom setup and its `npm i -D` line; tests run in Vitest Browser Mode, as in `vitest.config.ts`. Type-check with `pnpm check`, not `npx tsc`. The game's look in `docs/ui.md` replaces `web.css`. Never file or comment on an issue upstream.
 
 # Learning more about Effect
 

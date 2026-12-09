@@ -1,3 +1,4 @@
+import { Button } from "@ui-sdk/react/button";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { LayerKind, RegionManifest } from "../data/schema.ts";
@@ -6,11 +7,6 @@ import { PANEL } from "../ui/classes.ts";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { availableLayers, stepLayer } from "./region.ts";
 
-/**
- * The layer switch of docs/ui.md section 6.6, the game's pin category button: the current layer
- * between two arrows that step to the previous and the next available layer, wrapping round. An
- * unavailable layer is skipped, and the group's description says it is not available.
- */
 export function LayerSwitch(props: {
   readonly manifest: RegionManifest;
   readonly value: LayerKind | undefined;
@@ -19,9 +15,7 @@ export function LayerSwitch(props: {
   readonly className?: string;
 }): ReactNode {
   const { t } = useTranslation();
-  // The prefix of the notes' IDs: unique per switch.
   const id = useId();
-  // A literal key per kind, so the catalog checks see both keys in use.
   const labelOf = (kind: LayerKind): string => {
     switch (kind) {
       case "regional":
@@ -37,10 +31,8 @@ export function LayerSwitch(props: {
     if (next !== undefined) props.onChange(next);
   };
   const stuck = availableLayers(props.manifest).length < 2;
-  // Section 6.6: the arrows are 35.35 x 33.25, the size of the game's symbols drawn in them; the
-  // button keeps that size while they load. The symbol's image is rounded up to whole px
-  // (`symbolImages`), the drawing at its top left, so it is set at the button's top left.
-  const arrow = "flex h-[33.25px] w-[35.35px] shrink-0 items-start";
+  // Keep the arrow targets available while the art loads (docs/ui.md §6.6).
+  const arrow = "flex h-8.5 w-9 shrink-0 items-start";
   return (
     <fieldset
       aria-keyshortcuts={props.keyShortcuts}
@@ -51,33 +43,30 @@ export function LayerSwitch(props: {
       }
       className={cn(
         PANEL,
-        "w3-sel-map flex h-[47.15px] w-[348.42px] items-center has-focus-visible:after:visible",
+        "w3-sel-map flex h-12 w-w3-legend items-center has-focus-visible:after:visible",
         props.className,
       )}
     >
       <legend className="sr-only">{t("map.layerSwitch")}</legend>
-      <button
-        type="button"
+      <Button
         aria-label={t("map.layerPrevious")}
         disabled={stuck}
         onClick={() => step(-1)}
         className={arrow}
       >
         <GameSymbol name="mapCategoryArrowLeft" />
-      </button>
-      {/* Section 6.6: #ebe3d9, a colour section 2.2 has no token for. */}
-      <output className="flex-1 truncate text-center text-[#ebe3d9] w3-type-select">
+      </Button>
+      <output className="flex-1 truncate text-center text-w3-select w3-type-select">
         {props.value === undefined ? null : labelOf(props.value)}
       </output>
-      <button
-        type="button"
+      <Button
         aria-label={t("map.layerNext")}
         disabled={stuck}
         onClick={() => step(1)}
         className={arrow}
       >
         <GameSymbol name="mapCategoryArrowRight" />
-      </button>
+      </Button>
       {unavailable.map((layer) => (
         <p key={layer.kind} id={noteOf(layer.kind)} className="sr-only">
           {t("map.layer.unavailable", { name: labelOf(layer.kind) })}

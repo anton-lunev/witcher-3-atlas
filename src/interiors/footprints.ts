@@ -10,7 +10,6 @@ import { readMapTokens } from "../map/tokens.ts";
 type FootprintVectorLayer = VectorLayer<VectorSource<Feature<Polygon>>>;
 const HOVERED_FLOOR = "hoveredFloor";
 
-/** The footprint of every floor, below the pins (docs/ui.md section 7.2). */
 export function createFootprintLayer(index: InteriorIndex): FootprintVectorLayer {
   const features = index.interiors.flatMap((interior) =>
     interior.floors.map((floor) => {

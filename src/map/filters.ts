@@ -1,5 +1,4 @@
-// What the legend's filters show, and the counts on its rows. Imports no browser module, so the
-// unit tests run it in Node.
+// No browser import: the unit tests run this module in Node.
 import type { Expansion, Feature } from "../data/schema.ts";
 import type { Filters } from "../state/preferences.ts";
 import { categoryOf, type CategoryId } from "./categories.ts";
@@ -7,9 +6,7 @@ import { categoryOf, type CategoryId } from "./categories.ts";
 export interface FeatureCounts {
   readonly total: number;
   readonly visible: number;
-  /** The features of each category whose expansion is shown. */
   readonly categories: Readonly<Record<CategoryId, number>>;
-  /** The features of each expansion whose category is shown. */
   readonly expansions: Readonly<Record<Expansion, number>>;
 }
 
@@ -19,15 +16,12 @@ const categoryShown = (feature: Feature, filters: Filters): boolean =>
 const expansionShown = (feature: Feature, filters: Filters): boolean =>
   !filters.hiddenExpansions.includes(feature.expansion);
 
-/** Neither the feature's category nor its expansion is hidden. */
 export function isVisible(feature: Feature, filters: Filters): boolean {
   return categoryShown(feature, filters) && expansionShown(feature, filters);
 }
 
-/**
- * The counts of the legend: the number on a row is what showing it would add or what hiding it
- * would remove.
- */
+// A category's count is the features whose expansion is shown; an expansion's count
+// is the features whose category is shown. That is what showing the row would add.
 export function countFeatures(features: ReadonlyArray<Feature>, filters: Filters): FeatureCounts {
   const categories: Record<CategoryId, number> = {
     general: 0,

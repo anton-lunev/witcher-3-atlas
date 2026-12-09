@@ -16,3 +16,7 @@ createRoot(document.getElementById("root")!).render(
     <App router={createAppRouter()} registry={AtomRegistry.make()} />
   </StrictMode>,
 );
+
+// After the first render: the bridge finds the components already on the page, stays out of the
+// first download, and a failure to register its tools cannot stop the app from rendering.
+void import("./agent.ts");

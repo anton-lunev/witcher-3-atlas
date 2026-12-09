@@ -1,4 +1,3 @@
-/** Colours and the font the canvas needs, read from the same CSS custom properties the DOM uses (docs/ui.md section 7.3). */
 export interface MapTokens {
   readonly outline: string;
   readonly accent: string;
@@ -9,21 +8,17 @@ export interface MapTokens {
   readonly badgeText: string;
   readonly badgeEdge: string;
   readonly font: string;
-  /**
-   * The canvas has no `font-size-adjust`, so it multiplies each size by this: the DOM's
-   * `cap-height` (--w3-cap) over the face's own cap height per em, which sets the canvas's capitals
-   * as tall as the DOM's (docs/ui.md section 3.3).
-   */
+  // The canvas has no font-size-adjust, so sizes are multiplied by this (docs/ui.md section 7.3).
   readonly fontScale: number;
 }
 
-/** A custom property's computed value is its text, so a colour is resolved through a probe's `color`. */
+// A custom property's computed value is its text, so the colour is read from a probe's `color`.
 function resolveColour(probe: HTMLElement, name: string): string {
   probe.style.color = `var(${name})`;
   return getComputedStyle(probe).color;
 }
 
-/** The cap height `font` asks for over the cap height `family` draws, measured on a 1000 px "H". */
+// docs/ui.md section 7.3: measured on a 1000 px "H".
 function capScale(family: string, cap: number): number {
   const context = new OffscreenCanvas(1, 1).getContext("2d");
   if (context === null) return 1;
@@ -45,7 +40,7 @@ export function readMapTokens(root: HTMLElement): MapTokens {
       quest: resolveColour(probe, "--w3-quest"),
       label: resolveColour(probe, "--w3-pin-label"),
       shadow: resolveColour(probe, "--w3-pin-shadow"),
-      // The cluster badge has no original: the legend row's band, its counter's colour and the panel frame's line.
+      // The cluster badge has no original (docs/ui.md section 12).
       badgeFill: resolveColour(probe, "--w3-row"),
       badgeText: resolveColour(probe, "--w3-text-title"),
       badgeEdge: resolveColour(probe, "--w3-frame"),
@@ -57,7 +52,6 @@ export function readMapTokens(root: HTMLElement): MapTokens {
   }
 }
 
-/** Refreshes a map layer's token cache once the atlas fonts and styles are ready. */
 export function refreshWhenMapTokensReady(refresh: () => void): () => void {
   let cancelled = false;
   void document.fonts.ready.then(() => {
