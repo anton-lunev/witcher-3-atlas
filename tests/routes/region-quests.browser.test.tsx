@@ -1,3 +1,4 @@
+import { createAgent } from "@ui-sdk/react/agent";
 import { Schema } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -251,6 +252,32 @@ test("Q closes and opens the quest panel, like its toggle, which names the key",
   await expect.element(panel()).not.toBeInTheDocument();
 });
 
+test("the journal has one agent disclosure and its trigger controls the panel by keyboard", async () => {
+  await open("/fixture-land");
+  await expect.element(panel()).toBeVisible();
+  const trigger = toggle();
+  const controlled = trigger.element().getAttribute("aria-controls");
+  expect(controlled).toBeTruthy();
+  expect(document.getElementById(controlled ?? "")?.contains(panel().element())).toBe(true);
+
+  const agent = createAgent();
+  expect(agent.snapshot().filter(({ label }) => label === en.quests.heading)).toMatchObject([
+    { component: "collapsible" },
+  ]);
+
+  trigger.element().focus();
+  await userEvent.keyboard("{Space}");
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect.element(panel()).not.toBeInTheDocument();
+  await expect.element(trigger).toHaveFocus();
+
+  await userEvent.keyboard("{Enter}");
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect.element(panel()).toBeVisible();
+  const reopened = trigger.element().getAttribute("aria-controls");
+  expect(document.getElementById(reopened ?? "")?.contains(panel().element())).toBe(true);
+});
+
 test("Q typed in the search field is text, and the panel stays open", async () => {
   await open("/fixture-land");
   await expect.element(panel()).toBeVisible();
@@ -294,6 +321,7 @@ test("quest search and objective focus each push a URL that Back can restore", a
   await toggle().click();
   await field().fill("Fixture Errand");
   await page.getByRole("option", { name: "The Fixture Errand" }).click();
+  await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
   await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
   expect(param("quest")).toBe(Q1);
   await panel().getByRole("button", { name: "Search the old orchard." }).click();

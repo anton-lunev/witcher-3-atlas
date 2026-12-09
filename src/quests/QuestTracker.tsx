@@ -1,7 +1,9 @@
 import { Button } from "@ui-sdk/react/button";
+import { CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { cn } from "cn";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button as StyledButton } from "../components/ui/button.tsx";
+import { buttonVariants } from "../components/ui/button.tsx";
 import { textOf } from "../data/names.ts";
 import type { ObjectiveId, Quest, StringsFile } from "../data/schema.ts";
 import { PANEL } from "../ui/classes.ts";
@@ -11,9 +13,7 @@ import { focusOf, visibleObjectives, type FloorOwner, type Focus } from "./model
 export function TrackerTitle(props: {
   readonly title: string;
   readonly toggle?: {
-    readonly open: boolean;
     readonly keys: string | undefined;
-    readonly onToggle: () => void;
   };
 }): ReactNode {
   const titleClass = `${PANEL} relative block h-w3-tracker-title w-max min-w-0 shrink-0 rounded-none pt-2.5 pr-13 pl-6 text-right text-2xl/[1.1] font-normal text-w3-title`;
@@ -24,16 +24,15 @@ export function TrackerTitle(props: {
     </>
   );
   if (props.toggle === undefined) return <p className={titleClass}>{content}</p>;
+  const className = `${titleClass} flex items-start justify-end border-0 bg-clip-border transition-none hover:bg-w3-panel hover:text-w3-title dark:hover:bg-w3-panel active:not-aria-[haspopup]:translate-y-0 max-lg:w-full`;
+  // Composing two UI SDK parts would register the disclosure twice with the agent bridge.
   return (
-    <StyledButton
-      variant="ghost"
-      className={`${titleClass} flex items-start justify-end border-0 bg-clip-border transition-none hover:bg-w3-panel hover:text-w3-title dark:hover:bg-w3-panel active:not-aria-[haspopup]:translate-y-0 max-lg:w-full`}
-      aria-expanded={props.toggle.open}
+    <CollapsibleTrigger
+      render={<button className={cn(buttonVariants({ variant: "ghost", className }))} />}
       aria-keyshortcuts={props.toggle.keys}
-      onClick={props.toggle.onToggle}
     >
       {content}
-    </StyledButton>
+    </CollapsibleTrigger>
   );
 }
 
