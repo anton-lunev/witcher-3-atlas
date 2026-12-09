@@ -2,7 +2,7 @@ import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { Option, Schema } from "effect";
 import type OlMap from "ol/Map";
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import {
@@ -81,14 +81,15 @@ function revealOnPhone(card: HTMLElement | null): void {
 }
 
 // The legend starts at 60.05 px and the list is 349 px wide, plus 4 px of focus room. Leave a
-// 10 px gap between it and the journal, whose right inset is 45.7 px.
+// 10 px gap between it and the journal or tracker, whose right inset is 45.7 px.
 const JOURNAL_WIDTH = "lg:max-w-[calc(100%-423.05px-45.7px)]";
 const TRACKER_GRID = [
   "lg:col-span-2 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:grid lg:grid-cols-subgrid lg:grid-rows-subgrid",
   "lg:[&>[data-part=tracker-body]]:contents",
   "lg:[&_[data-part=tracker-title]]:col-start-2 lg:[&_[data-part=tracker-title]]:row-start-1 lg:[&_[data-part=tracker-title]]:justify-self-end",
   "lg:[&_[data-part=tracker-objectives]]:col-span-2 lg:[&_[data-part=tracker-objectives]]:col-start-1 lg:[&_[data-part=tracker-objectives]]:row-start-2 lg:[&_[data-part=tracker-objectives]]:mr-[0.05px]",
-  "lg:[&_[data-part=tracker-objectives]]:min-h-0 lg:[&_[data-part=tracker-objectives]]:overflow-x-hidden lg:[&_[data-part=tracker-objectives]]:overflow-y-auto",
+  "lg:[&_[data-part=tracker-objectives]]:min-h-0 lg:[&_[data-part=tracker-objectives]]:min-w-0 lg:[&_[data-part=tracker-objectives]]:overflow-x-hidden lg:[&_[data-part=tracker-objectives]]:overflow-y-auto",
+  "lg:[&_[data-part=tracker-objectives]>li>*]:max-w-full",
 ].join(" ");
 
 export function Region(): ReactNode {
@@ -120,21 +121,37 @@ export function Region(): ReactNode {
   // Below 64 rem the legend is closed until the Filters button opens it (section 9.4).
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useState(() => matchMedia("(min-width: 64rem)").matches);
-  const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
-  const [cardHeight, setCardHeight] = useState(0);
-  useLayoutEffect(() => {
-    if (cardBox === null) return;
-    const measure = () => setCardHeight(cardBox.getBoundingClientRect().height);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(cardBox);
-    return () => observer.disconnect();
-  }, [cardBox]);
+  const journalBox = useRef<HTMLDivElement>(null);
+  const cardBox = useRef<HTMLDivElement>(null);
   const { search, setSearch } = useRegionSearch();
   const { labels, searchEntries } = useAtomValue(regionNamesAtom(id));
   const strings = successOf(stringsResult);
 
   const region = successOf(result);
+  const features = successOf(featuresResult)?.features;
+  // A selection that names no loaded feature shows no card and stays in the URL.
+  const selected = features?.find((feature) => feature.id === search.sel);
+  const selectedLabel =
+    selected === undefined ? undefined : featureLabel(selected, strings, legend);
+  const journalClearance = questsOpen && selectedLabel !== undefined;
+  // Reserve room for the card below the journal, including when the title or buttons reflow.
+  // The card is keyed by the selection, so a new selection is a new element to observe.
+  useLayoutEffect(() => {
+    const journal = journalBox.current;
+    const card = cardBox.current;
+    if (!journalClearance || journal === null || card === null) return;
+    const property = "--w3-quest-card-height";
+    const measure = () =>
+      journal.style.setProperty(property, `${card.getBoundingClientRect().height}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(card);
+    return () => {
+      observer.disconnect();
+      journal.style.removeProperty(property);
+    };
+  }, [journalClearance, region, search.sel]);
+
   if (region === undefined) {
     if (!isSettledFailure(result)) {
       return (
@@ -161,7 +178,6 @@ export function Region(): ReactNode {
     );
   }
 
-  const features = successOf(featuresResult)?.features;
   const listed = successOf(entry)?.regions.find((candidate) => candidate.id === id);
   const name = listed === undefined ? id : regionName(listed, strings);
   const camera = cameraOf(search);
@@ -178,16 +194,6 @@ export function Region(): ReactNode {
     setSearch({ quest, sel: undefined, floor: undefined });
   const focusObjective = ({ x, y, sel }: Focus) =>
     setSearch({ x, y, res: camera?.res ?? map?.getView().getResolution(), sel, floor: undefined });
-  // A selection that names no loaded feature shows no card and stays in the URL.
-  const selected = features?.find((feature) => feature.id === search.sel);
-  const selectedLabel =
-    selected === undefined ? undefined : featureLabel(selected, strings, legend);
-  // Below the stage width where the journal crosses the card's envelope, end the journal 10 px
-  // above the measured card. Its height can change when the title wraps or the buttons change.
-  const journalClearance: (CSSProperties & { "--w3-quest-card-height": string }) | undefined =
-    questsOpen && selectedLabel !== undefined
-      ? { "--w3-quest-card-height": `${cardHeight}px` }
-      : undefined;
   const floors = index === undefined ? new Map<FeatureId, FloorId>() : entranceFloors(index);
   const selectedFloor = selected === undefined ? undefined : floors.get(selected.id);
   const open =
@@ -283,8 +289,8 @@ export function Region(): ReactNode {
         {/* The panel and tracker rows start at stage y 231.05. While tracking, the tracker title
             keeps the original top-right anchor and the toggle sits immediately before it. */}
         <div
-          className={`${PART} flex min-w-0 flex-col gap-[10px] lg:pointer-events-none lg:top-[175.3px] lg:right-[45.7px] lg:bottom-[120px] lg:items-end lg:gap-[9.74px] ${tracking ? "lg:grid lg:w-[665.85px] lg:grid-cols-[1fr_auto] lg:grid-rows-[46.01px_minmax(0,1fr)] lg:gap-x-[10px]" : JOURNAL_WIDTH} ${journalClearance === undefined ? "" : "lg:max-[1914px]:bottom-[max(120px,calc(105.78px+var(--w3-quest-card-height)+10px))]"}`}
-          style={journalClearance}
+          ref={journalBox}
+          className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-[10px] lg:pointer-events-none lg:top-[175.3px] lg:right-[45.7px] lg:bottom-[120px] lg:items-end lg:gap-[9.74px] ${tracking ? "lg:grid lg:w-[665.85px] lg:grid-cols-[1fr_auto] lg:grid-rows-[46.01px_minmax(0,1fr)] lg:gap-x-[10px]" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(120px,calc(105.78px+var(--w3-quest-card-height)+10px))]" : ""}`}
         >
           <div className="pointer-events-auto lg:z-[1] lg:col-start-1 lg:row-start-1 lg:justify-self-end">
             <TrackerTitle
@@ -458,8 +464,8 @@ export function Region(): ReactNode {
           <div
             key={search.sel}
             ref={(card) => {
+              cardBox.current = card;
               revealOnPhone(card);
-              setCardBox(card);
             }}
             className={`${PART} lg:bottom-[calc(1080px-974.22px)] lg:left-[calc(50%-317.73px)]`}
           >

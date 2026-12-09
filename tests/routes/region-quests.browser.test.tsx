@@ -191,6 +191,22 @@ test("a tracker click focuses the map and shows the selection frame on only the 
   await expect.element(orchard).not.toHaveAttribute("aria-current");
 });
 
+test("the desktop tracker keeps its right anchor and leaves the legend's focus room clear", async () => {
+  await page.viewport(1024, 768);
+  await open(`/fixture-land?quest=${Q1}`);
+  await toggle().click();
+  const tracker = page.getByRole("region", { name: en.quests.tracker });
+  const objective = tracker.getByRole("button", { name: "Read the notice at the crossing." });
+  const legend = page.getByRole("region", { name: en.filters.heading });
+  await expect.element(objective).toBeVisible();
+  for (const width of [1024, 1100]) {
+    await page.viewport(width, 768);
+    const row = objective.element().getBoundingClientRect();
+    expect(row.left).toBeGreaterThan(legend.element().getBoundingClientRect().right + 4);
+    expect(row.right).toBeCloseTo(width - 45.75, 1);
+  }
+});
+
 test("a failed quest load shows the region message and leaves the map available", async () => {
   serve(FILES, { [QUEST_FILE]: 500 });
   await open("/fixture-land");
@@ -268,6 +284,14 @@ test("a long desktop journal leaves room for the feature card and the legend", a
   await expect
     .poll(() => bounds(panel().element()).bottom)
     .toBeLessThan(bounds(card().element()).top);
+  const cardContent = card().element();
+  if (!(cardContent instanceof HTMLElement)) throw new Error("Expected a feature card element");
+  cardContent.style.paddingTop = "30px";
+  await expect
+    .poll(() => bounds(cardContent).top - bounds(panel().element()).bottom)
+    .toBeCloseTo(10);
+  cardContent.style.removeProperty("padding-top");
+
   await page.viewport(1280, 360);
   await expect.poll(() => bounds(panel().element()).height).toBe(0);
   await expect.element(toggle()).toBeVisible();

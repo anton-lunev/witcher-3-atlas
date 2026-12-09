@@ -99,6 +99,21 @@ test("every element and state is on the page once, under its fidelity name", asy
   expect(NAMES.filter((name) => box(name).length !== 1)).toEqual([]);
 });
 
+test("the highlighted tracker sample draws its selection frame from aria-current", async () => {
+  await openApp("/design");
+  await expect.element(heading()).toBeVisible();
+  const button = box("quests/tracker/highlighted")[0]!.querySelector("button")!;
+  const frame = () => getComputedStyle(button, "::after").visibility;
+  expect(button.getAttribute("aria-current")).toBe("true");
+  expect(frame()).toBe("visible");
+  button.removeAttribute("aria-current");
+  try {
+    expect(frame()).toBe("hidden");
+  } finally {
+    button.setAttribute("aria-current", "true");
+  }
+});
+
 test("without an extraction the cluster badge is drawn: its centre is the row band", async () => {
   await openApp("/design");
   await expect.element(heading()).toBeVisible();

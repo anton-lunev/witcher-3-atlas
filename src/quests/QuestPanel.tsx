@@ -51,6 +51,8 @@ const TITLE_COLOURS: Readonly<Record<Expansion, string>> = {
   "blood-and-wine": "text-w3-title-baw",
 };
 
+const byTitle = Order.mapInput(Order.String, ({ title }: { readonly title: string }) => title);
+
 export function QuestGroupHeader(props: {
   readonly type: QuestType;
   readonly open: boolean;
@@ -200,7 +202,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
           const title = textOf(props.strings, entry.titleStringId);
           return title === undefined ? [] : [{ entry, title }];
         })
-        .sort(Order.mapInput(Order.String, ({ title }: { readonly title: string }) => title)),
+        .sort(byTitle),
     }))
     .filter(({ rows }) => rows.length > 0);
 
