@@ -2,32 +2,23 @@
 import "@fontsource/barlow-condensed/latin-400.css";
 import "@fontsource/barlow-condensed/latin-ext-400.css";
 import { Schema } from "effect";
-import type Style from "ol/style/Style";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
-import { successOf, useDataAtom } from "../data/atlas-data.ts";
+import { pinSymbolsAtom, successOf, uiElementsAtom, useDataAtom } from "../data/atlas-data.ts";
 import {
   Interior,
   QuestType,
   RegionManifest,
   type LayerKind,
-  type PinSymbol,
+  type PinArt,
+  type PinPicture,
 } from "../data/schema.ts";
+import { formatNumber } from "../i18n/numbers.ts";
 import { PreviewPanel } from "../interiors/FloorPreview.tsx";
 import { InteriorPanel } from "../interiors/InteriorDialog.tsx";
 import { LayerSwitch } from "../map/LayerSwitch.tsx";
-import { pinArtAtom } from "../map/pin-art.ts";
-import {
-  cssPixels,
-  LEGEND_SCALE,
-  MAP_SCALE,
-  symbolAt,
-  TWIPS_PER_PIXEL,
-  type PinArt,
-} from "../map/pin-symbols.ts";
-import { PinStyles } from "../map/symbols.ts";
-import { tokensOnceFontsReady, type MapTokens } from "../map/tokens.ts";
+import { MAP_SCALE, TWIPS_PER_PIXEL } from "../map/pin-symbols.ts";
 import {
   QuestDetailHeader,
   QuestGroupHeader,
@@ -40,12 +31,12 @@ import { shortcuts } from "../shortcuts/registry.ts";
 import { KeyHint, ShortcutCheckRow, ShortcutHelpPanel } from "../shortcuts/ShortcutHelp.tsx";
 import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
-import { GameSymbol } from "../ui/gameUi.tsx";
+import { artFile, GameSymbol, usePixelRatio } from "../ui/gameUi.tsx";
 import { FilterRow, LegendIcon } from "../ui/FilterRow.tsx";
 import { FilterList } from "../ui/MapFilters.tsx";
 import { UI_SYMBOL_NAMES } from "../ui/ui-element-names.ts";
 import { RegionName } from "../ui/RegionName.tsx";
-import { SearchField, SearchOption } from "../ui/SearchBox.tsx";
+import { SearchField, SearchListSample } from "../ui/SearchBox.tsx";
 import { MapTab } from "../ui/TopBar.tsx";
 
 const decodeManifest = Schema.decodeSync(RegionManifest);
@@ -86,15 +77,11 @@ const SAMPLE_FLOOR = {
   maxZ: 0,
 };
 
+const SAMPLE_PICTURE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="gray"/></svg>',
+)}`;
+
 function sampleInterior() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
-  const context = canvas.getContext("2d");
-  if (context !== null) {
-    context.fillStyle = "gray";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-  }
   return Schema.decodeSync(Interior)({
     id: "design",
     kind: "component",
@@ -104,7 +91,7 @@ function sampleInterior() {
     floors: [
       {
         ...SAMPLE_FLOOR,
-        image: { path: canvas.toDataURL(), width: canvas.width, height: canvas.height },
+        image: { path: SAMPLE_PICTURE, width: 128, height: 128 },
       },
       { ...SAMPLE_FLOOR, id: "design.2" },
     ],
@@ -119,45 +106,30 @@ function sampleInterior() {
   });
 }
 
-// Keyboard focus held still for the picture: the outline of the stylesheet's :focus-visible rule
-// (docs/ui.md section 10), set from the box as a descendant variant (`[&_button]:w3-focus-held`),
-// whose selector outranks the generated outline-none; the text button adds the selection frame,
-// which the stylesheet shows for data-selected. On the layer switch: its selection frame and the
-// outline of its first arrow.
+// Focus held still for the picture: a descendant variant's selector outranks the generated
+// outline-none (docs/ui.md section 10).
 const HELD_LAYER_FOCUS = "[&_fieldset]:after:visible [&_legend+button]:w3-focus-held";
-const SEARCH_SAMPLE = "[&>*]:w-[329.2px]";
+const SEARCH_SAMPLE = "[&>*]:w-82.25";
 const HELD_SEARCH_FOCUS = "[&_.w3-sel-map]:after:visible [&_input]:w3-focus-held";
 
-// Each frame of section 4.1 that the atlas uses, at the size of the game element it comes from. Plan
-// 04's seven are rounded to whole pixels: Chromium paints a box of a fractional size on whole CSS px,
-// so a fractional box would move the frame's far edges by a fraction the check cannot place. The
-// nine-slice stretch takes the difference, as it does on every box the app frames. Plan 05's quest
-// frames keep their sizes until Plan 05 Task 5 measures them.
+// Frame boxes are whole px: Chromium paints a fractional box on whole CSS px, which would move a
+// frame's far edges by a fraction the fidelity check cannot place (docs/ui.md section 11.6).
 const FRAMES = [
-  { name: "frameMap", className: `${PANEL} h-[58px] w-[283px]` },
-  { name: "frameInput", className: "w3-frame-input h-[50px] w-[300px]" },
-  { name: "frameInputArea", className: "w3-frame-input-area h-[49px] w-[341px]" },
-  { name: "frameDialog", className: "w3-frame-dialog h-[253px] w-[514px]" },
-  { name: "frameKey", className: "w3-key relative h-[32px] w-[38px]" },
-  { name: "frameCheckRow", className: "w3-sel-check h-[42px] w-[760px]", selected: true },
-  { name: "frameSelectMap", className: "w3-sel-map h-[36px] w-[348px]", selected: true },
-  { name: "frameHeader", className: "w3-frame-header h-[57.9px] w-[565.75px]" },
-  { name: "frameHeaderDown", className: "w3-frame-header-down h-[57.9px] w-[565.75px]" },
-  { name: "frameHeaderFocus", className: "w3-sel-header h-[65.5px] w-[573px]", selected: true },
-  {
-    name: "frameSelectJournal",
-    className: "w3-sel-journal h-[88.82px] w-[565.19px]",
-    selected: true,
-  },
-  {
-    name: "frameSelectObjective",
-    className: "w3-sel-objective h-[42.71px] w-[525.57px]",
-    selected: true,
-  },
-  { name: "frameSelectTracker", className: "w3-sel-tracker h-[34px] w-[665.85px]", selected: true },
+  { name: "frameMap", className: `${PANEL} h-14.5 w-70.75` },
+  { name: "frameInput", className: "w3-frame-input h-12.5 w-75" },
+  { name: "frameInputArea", className: "w3-frame-input-area h-12.25 w-85.25" },
+  { name: "frameDialog", className: "w3-frame-dialog h-63.25 w-128.5" },
+  { name: "frameKey", className: "w3-key relative h-8 w-9.5" },
+  { name: "frameCheckRow", className: "w3-sel-check h-10.5 w-190", selected: true },
+  { name: "frameSelectMap", className: "w3-sel-map h-9 w-87", selected: true },
+  { name: "frameHeader", className: "w3-frame-header h-14.5 w-141.5" },
+  { name: "frameHeaderDown", className: "w3-frame-header-down h-14.5 w-141.5" },
+  { name: "frameHeaderFocus", className: "w3-sel-header h-16.5 w-143.25", selected: true },
+  { name: "frameSelectJournal", className: "w3-sel-journal h-22.25 w-141.25", selected: true },
+  { name: "frameSelectObjective", className: "w3-sel-objective h-10.75 w-131.5", selected: true },
+  { name: "frameSelectTracker", className: "w3-sel-tracker h-8.5 w-166.5", selected: true },
 ] as const;
 
-// The type roles of section 2.3, one sample line each.
 const TYPE_ROLES = [
   "w3-type-screen",
   "w3-type-title",
@@ -172,19 +144,14 @@ const TYPE_ROLES = [
   "w3-type-tab",
 ] as const;
 
-/**
- * The components page: every element and state the atlas draws, each in its own box named
- * `<group>/<element>/<state>`, the name the fidelity check compares it under. A state the game
- * draws on a timeline is pinned to one frame with `data-pulse-frame`.
- */
 export function Design(): ReactNode {
   const { t } = useTranslation();
   const sample = t("design.sample");
   return (
-    <div className={`${PAGE_GUTTER} flex flex-col gap-[24px]`}>
+    <div className={`${PAGE_GUTTER} flex flex-col gap-6`}>
       <h2 className={PAGE_HEADING}>{t("design.title")}</h2>
 
-      <section className="flex flex-wrap items-start gap-[16px]">
+      <section className="flex flex-wrap items-start gap-4">
         {/* Inert: a second current-page Map link would be announced and focusable in the page. */}
         <Box name="shell/tab/selected" inert>
           <MapTab current />
@@ -197,7 +164,7 @@ export function Design(): ReactNode {
         </Box>
       </section>
 
-      <section className="flex flex-wrap items-start gap-[16px]">
+      <section className="flex flex-wrap items-start gap-4">
         <Box name="button/text/rest">
           <Button className={TEXT_BUTTON}>{t("nav.home")}</Button>
         </Box>
@@ -221,7 +188,7 @@ export function Design(): ReactNode {
         </Box>
       </section>
 
-      <section className="flex flex-wrap items-start gap-[16px]">
+      <section className="flex flex-wrap items-start gap-4">
         <Box name="layer/switch/regional">
           <LayerSwitch manifest={BOTH_LAYERS} value="regional" onChange={ignore} />
         </Box>
@@ -239,13 +206,13 @@ export function Design(): ReactNode {
       <LegendBoxes />
       <QuestBoxes />
 
-      <section className="flex flex-wrap items-start gap-[16px]">
+      <section className="flex flex-wrap items-start gap-4">
         <Box name="card/feature/rest">
           <FeatureCard title={t("design.sampleLabel")} onOpen={ignore} onClose={ignore} />
         </Box>
       </section>
 
-      <section className="flex flex-wrap items-start gap-[16px]">
+      <section className="flex flex-wrap items-start gap-4">
         <Box name="search/field/rest" inert className={SEARCH_SAMPLE}>
           <SearchField value={t("design.sampleLabel")} readOnly />
         </Box>
@@ -261,17 +228,15 @@ export function Design(): ReactNode {
           <SearchField value="" readOnly />
         </Box>
         <Box name="search/list/active" pulse="first" inert className={SEARCH_SAMPLE}>
-          <ul role="listbox" aria-label={t("search.results")}>
-            <SearchOption selected>{t("design.sampleLabel")}</SearchOption>
-          </ul>
+          <SearchListSample text={t("design.sampleLabel")} />
         </Box>
       </section>
 
-      <section className="flex flex-wrap items-start gap-[16px]">
+      <section className="flex flex-wrap items-start gap-4">
         <InteriorBoxes />
       </section>
 
-      <section className="flex flex-wrap items-start gap-[16px]">
+      <section className="flex flex-wrap items-start gap-4">
         {FRAMES.map((frame) => (
           <Box
             key={frame.name}
@@ -286,13 +251,13 @@ export function Design(): ReactNode {
         ))}
       </section>
 
-      <section className="flex flex-wrap items-start gap-[16px]">
+      <section className="flex flex-wrap items-start gap-4">
         <Box name="keys/hint/rest">
           <KeyHint hotkey={shortcuts[0].hotkey} label={t("shortcuts.search")} />
         </Box>
       </section>
 
-      <section className="flex flex-wrap items-start gap-[16px]">
+      <section className="flex flex-wrap items-start gap-4">
         <Box name="dialog/shortcuts/rest" inert>
           <ShortcutHelpPanel singleKeys onSingleKeysChange={ignore} onClose={ignore} />
         </Box>
@@ -313,7 +278,7 @@ export function Design(): ReactNode {
       </section>
 
       {/* Each symbol of the game's interface at its size; empty until the elements load. */}
-      <section className="flex flex-wrap items-start gap-[16px]">
+      <section className="flex flex-wrap items-start gap-4">
         {UI_SYMBOL_NAMES.map((name) => (
           <Box key={name} name={`symbols/${name}/rest`}>
             <GameSymbol name={name} />
@@ -323,7 +288,7 @@ export function Design(): ReactNode {
 
       <PinBoxes />
 
-      <section className="flex flex-col gap-[8px]">
+      <section className="flex flex-col gap-2">
         {TYPE_ROLES.map((role) => (
           <p key={role} className={role}>
             {sample}
@@ -331,7 +296,7 @@ export function Design(): ReactNode {
         ))}
       </section>
 
-      <section className="grid gap-[24px] md:grid-cols-2">
+      <section className="grid gap-6 md:grid-cols-2">
         <FamilySample label={t("design.family.sofia")} sample={sample} className="font-w3" />
         <FamilySample
           label={t("design.family.barlow")}
@@ -370,16 +335,12 @@ function InteriorBoxes(): ReactNode {
 // The legend row's focus held still: the outline of its button and the selection frame of its band.
 const HELD_ROW_FOCUS = "[&_[data-part=band]]:after:visible [&_button]:w3-focus-held";
 
-/**
- * The legend's rows and its arrows (docs/ui.md section 6.5), with the catalog's names. The rows
- * show the road sign's symbol once an extraction is loaded.
- */
 function LegendBoxes(): ReactNode {
   const { t } = useTranslation();
-  const art = successOf(useDataAtom(pinArtAtom));
-  const roadSign = art?.symbols.get("RoadSign");
-  const icon =
-    roadSign === undefined || art === undefined ? null : <LegendIcon symbol={roadSign} art={art} />;
+  const roadSign = successOf(useDataAtom(pinSymbolsAtom))?.symbols.find(
+    (symbol) => symbol.id === "RoadSign",
+  );
+  const icon = roadSign === undefined ? null : <LegendIcon symbol={roadSign} />;
   const general = t("filters.category.general");
   const rows = [
     general,
@@ -392,7 +353,7 @@ function LegendBoxes(): ReactNode {
     t("filters.expansion.bloodAndWine"),
   ];
   return (
-    <section className="flex flex-wrap items-start gap-[16px]">
+    <section className="flex flex-wrap items-start gap-4">
       <Box name="legend/row/shown">
         <FilterRow name={general} number={12} shown icon={icon} onToggle={ignore} />
       </Box>
@@ -408,7 +369,7 @@ function LegendBoxes(): ReactNode {
         </Box>
       ))}
       {/* Eight rows, one scrolled under the list's bottom, so that both arrows show. */}
-      <Box name="legend/arrows/rest" className="pt-[36px] pb-[38px]">
+      <Box name="legend/arrows/rest" className="pt-9 pb-9.5">
         <FilterList initialScrollRows={1}>
           {rows.map((name, index) => (
             <FilterRow key={name} name={name} number={index} shown onToggle={ignore} />
@@ -428,7 +389,7 @@ function QuestBoxes(): ReactNode {
   const header = { type: "main", onToggle: ignore } as const;
   const quest = { type: "main", crest: "crestAny", title } as const;
   return (
-    <section className="flex flex-wrap items-start gap-[16px]">
+    <section className="flex flex-wrap items-start gap-4">
       <Box name="quests/header/rest" inert>
         <QuestGroupHeader {...header} open={false} />
       </Box>
@@ -482,167 +443,112 @@ function QuestBoxes(): ReactNode {
   );
 }
 
-/** A drawn image and its size in pixels. */
-interface Picture {
-  readonly source: CanvasImageSource;
-  readonly width: number;
-  readonly height: number;
-}
-type Paint = (pixelRatio: number, tokens: MapTokens) => Picture | undefined;
-
-/**
- * Where JPEXS 26.6.0, the reference renderer of docs/ui.md section 11, puts a frame of the pin
- * sprite when it exports one: a canvas of the sprite's bounds, 791 × 878 twips, with the origin
- * 381 and 401 twips from its top left, at a zoom of the scale times the pixel ratio. The six
- * bitmap and text frames are exported 2 stage px × the pixel ratio wider on each side, for their
- * drop shadow; every pin box has that margin, so one placement fits all.
- */
-const JPEXS_PIN_FRAME = { origin: [381, 401], size: [791, 878], margin: 2 } as const;
-
-/**
- * A pin drawn with its origin where JPEXS has it, between pixels, so that the fidelity check
- * compares JPEXS's render unresampled (section 11.6); the map draws the same symbol on a whole
- * pixel (`symbolSprite`).
- */
-function pinPicture(
-  symbol: PinSymbol,
-  art: PinArt,
-  tokens: MapTokens,
-  ratio: number,
-  scale: number,
-  selected: boolean,
-): Picture {
-  const perTwip = (scale * ratio) / TWIPS_PER_PIXEL;
-  const margin = JPEXS_PIN_FRAME.margin * ratio;
-  const [x, y] = JPEXS_PIN_FRAME.origin;
-  const [width, height] = JPEXS_PIN_FRAME.size;
-  const source = symbolAt(
-    symbol,
-    art,
-    tokens,
-    ratio,
-    scale,
-    selected,
-    [x * perTwip + margin, y * perTwip + margin],
-    [Math.ceil(width * perTwip) + 2 * margin, Math.ceil(height * perTwip) + 2 * margin],
-  );
-  return { source, width: source.width, height: source.height };
-}
-
-/** The image of a style of `PinStyles`, at the size it is drawn. */
-const styleImage = (style: Style): Picture | undefined => {
-  const image = style.getImage();
-  const [width, height] = image?.getImageSize() ?? [];
-  if (image === null || width === undefined || height === undefined) return undefined;
-  return { source: image.getImage(1), width, height };
-};
-
-/** Draws `paint`'s picture into `canvas`, one CSS pixel per device pixel ratio of canvas pixels. */
-function showPicture(canvas: HTMLCanvasElement, paint: Paint, tokens: MapTokens): void {
-  const ratio = window.devicePixelRatio;
-  const picture = paint(ratio, tokens);
-  const context = canvas.getContext("2d");
-  if (picture === undefined || context === null) return;
-  // Padded to whole CSS px, so Chromium shows the picture one canvas pixel to one device pixel.
-  const width = cssPixels(picture.width, ratio);
-  const height = cssPixels(picture.height, ratio);
-  canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(height * ratio);
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
-  context.drawImage(picture.source, 0, 0);
-}
-
-/** A canvas drawn once the page's fonts are ready, so a count or label is set in the atlas family. */
-function PictureCanvas(props: { readonly paint: Paint }): ReactNode {
+function PinImage(props: { readonly picture: PinPicture; readonly className?: string }): ReactNode {
+  const ratio = usePixelRatio();
+  const { picture } = props;
   return (
-    <canvas
-      className="block"
-      ref={(canvas) => {
-        if (canvas !== null)
-          void tokensOnceFontsReady().then((tokens) => showPicture(canvas, props.paint, tokens));
-      }}
+    <img
+      alt=""
+      src={`${import.meta.env.BASE_URL}${artFile(picture.files, ratio)}`}
+      width={picture.width}
+      height={picture.height}
+      className={`block max-w-none ${props.className ?? ""}`}
     />
   );
 }
 
-/** Each pin symbol at the map and legend scales and selected, placed as JPEXS places it (Task 16 compares them). */
-function SymbolBoxes(props: { readonly art: PinArt; readonly symbol: PinSymbol }): ReactNode {
-  const { art, symbol } = props;
+// Both pictures share JPEXS's box with the anchor at one place, so they lie over each other
+// (docs/ui.md section 7.1).
+function SelectedPin(props: {
+  readonly picture: PinPicture;
+  readonly glow: PinPicture | undefined;
+}): ReactNode {
+  return (
+    <div className="relative">
+      {props.glow === undefined ? null : (
+        <PinImage picture={props.glow} className="absolute top-0 left-0" />
+      )}
+      <PinImage picture={props.picture} className="relative" />
+    </div>
+  );
+}
+
+function SymbolBoxes(props: {
+  readonly symbol: PinArt;
+  readonly glow: PinPicture | undefined;
+}): ReactNode {
+  const { symbol, glow } = props;
   return (
     <>
       <Box name={`pins/${symbol.id}/map`}>
-        <PictureCanvas
-          paint={(ratio, tokens) => pinPicture(symbol, art, tokens, ratio, MAP_SCALE, false)}
-        />
+        <PinImage picture={symbol.map} />
       </Box>
       <Box name={`pins/${symbol.id}/legend`}>
-        <PictureCanvas
-          paint={(ratio, tokens) => pinPicture(symbol, art, tokens, ratio, LEGEND_SCALE, false)}
-        />
+        <PinImage picture={symbol.legend} />
       </Box>
       <Box name={`pins/${symbol.id}/selected`}>
-        <PictureCanvas
-          paint={(ratio, tokens) => pinPicture(symbol, art, tokens, ratio, MAP_SCALE, true)}
-        />
+        <SelectedPin picture={symbol.map} glow={glow} />
       </Box>
     </>
   );
 }
 
-/**
- * The pins of the extraction and the atlas's own badge. Without an extraction only the badge is
- * drawn; the one-type cluster and the label boxes stay empty.
- */
+// docs/ui.md section 12: the count box is placed as on the map.
+const GLOW_ROOM = 8;
+
+function CountedPin(props: { readonly symbol: PinArt; readonly count: string }): ReactNode {
+  const { map, viewBox } = props.symbol;
+  const above = Math.ceil((-viewBox[1] * MAP_SCALE) / TWIPS_PER_PIXEL) + GLOW_ROOM;
+  return (
+    <div className="relative">
+      <PinImage picture={map} />
+      <span
+        className="absolute flex h-6 -translate-y-1/2 items-center border border-w3-frame bg-w3-row px-1 text-w3-title tabular-nums w3-type-counter"
+        style={{ left: Math.round(map.anchor[0]) + 5, top: Math.round(map.anchor[1]) - above }}
+      >
+        {props.count}
+      </span>
+    </div>
+  );
+}
+
+// The map draws the badge, the count box and the label on its canvas; these are CSS samples of them.
 function PinBoxes(): ReactNode {
   const { t, i18n } = useTranslation();
-  const language = i18n.language;
-  const art = successOf(useDataAtom(pinArtAtom));
-  const stylesOf = (ratio: number, tokens: MapTokens): PinStyles =>
-    new PinStyles(art, tokens, ratio, () => language);
-  const symbols = art === undefined ? [] : [...art.symbols.values()];
+  const symbols = successOf(useDataAtom(pinSymbolsAtom))?.symbols ?? [];
+  const glow = successOf(useDataAtom(uiElementsAtom))?.glow;
   const [first] = symbols;
-  const label = t("design.sampleLabel");
   return (
-    <section className="flex flex-wrap items-start gap-[16px]">
-      {art === undefined
-        ? null
-        : symbols.map((symbol) => <SymbolBoxes key={symbol.id} art={art} symbol={symbol} />)}
+    <section className="flex flex-wrap items-start gap-4">
+      {symbols.map((symbol) => (
+        <SymbolBoxes key={symbol.id} symbol={symbol} glow={glow} />
+      ))}
       <Box name="pins/badge/rest">
-        <PictureCanvas
-          paint={(ratio, tokens) =>
-            styleImage(stylesOf(ratio, tokens).cluster(12, undefined, false))
-          }
-        />
+        <span className="grid size-7.5 place-items-center rounded-full border border-w3-frame bg-w3-row text-w3-title tabular-nums w3-type-counter">
+          {formatNumber(12, i18n.language)}
+        </span>
       </Box>
       <Box name="pins/cluster-one-type/rest">
         {first === undefined ? null : (
-          <PictureCanvas
-            paint={(ratio, tokens) =>
-              styleImage(stylesOf(ratio, tokens).cluster(3, first.id, false))
-            }
-          />
+          <CountedPin symbol={first} count={formatNumber(3, i18n.language)} />
         )}
       </Box>
       <Box name="pins/label/rest">
         {first === undefined ? null : (
-          <PictureCanvas
-            paint={(ratio, tokens) => styleImage(stylesOf(ratio, tokens).label(label, false))}
-          />
+          <span className="block w3-pin-label">{t("design.sampleLabel")}</span>
         )}
       </Box>
     </section>
   );
 }
 
-/** One font family, named, in the title, body and row roles. */
 function FamilySample(props: {
   readonly label: string;
   readonly className: string;
   readonly sample: string;
 }): ReactNode {
   return (
-    <div className={`flex flex-col gap-[8px] ${props.className}`}>
+    <div className={`flex flex-col gap-2 ${props.className}`}>
       <p className="text-w3-muted w3-type-header">{props.label}</p>
       <p className="w3-type-title">{props.sample}</p>
       <p className="w3-type-body">{props.sample}</p>
@@ -651,12 +557,12 @@ function FamilySample(props: {
   );
 }
 
-/** One element in one state, under the name the fidelity check knows it by. */
+// Samples are hidden from agents, so the agent snapshot lists no fake controls; inert also keeps
+// a box out of the accessibility tree and the tab order.
 function Box(props: {
   readonly name: string;
   readonly pulse?: "first" | "lowest" | undefined;
   readonly className?: string;
-  /** Kept out of the accessibility tree and the tab order; the pixels stay. */
   readonly inert?: boolean;
   readonly children: ReactNode;
 }): ReactNode {
@@ -664,8 +570,9 @@ function Box(props: {
     <div
       data-fidelity={props.name}
       data-pulse-frame={props.pulse}
+      data-agent-hidden
       inert={props.inert}
-      className={`max-w-full overflow-x-auto p-[12px] ${props.className ?? ""}`}
+      className={`max-w-full overflow-x-auto p-3 ${props.className ?? ""}`}
     >
       {props.children}
     </div>

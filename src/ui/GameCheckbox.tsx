@@ -7,7 +7,7 @@ export function GameCheckbox(props: {
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
 }): ReactNode {
-  const symbols = use(GameUiContext);
+  const symbols = use(GameUiContext)?.symbols;
   const hasArt = symbols?.has("checkOn") && symbols.has("checkOff");
   return (
     <span className="relative inline-grid size-7 shrink-0 place-items-center">

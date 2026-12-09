@@ -1,25 +1,15 @@
-import { Schema } from "effect";
-import { Icon } from "ol/style";
+import { Icon, type Style } from "ol/style";
 import { expect, test } from "vitest";
-import { PinSymbol } from "../../src/data/schema.ts";
-import type { PinArt } from "../../src/map/pin-symbols.ts";
 import { PinStyles } from "../../src/map/symbols.ts";
 import { readMapTokens } from "../../src/map/tokens.ts";
 import "../../src/index.css";
+import { pinArtSet } from "../browser.ts";
 
-const RING = Schema.decodeSync(PinSymbol)({
-  id: "RoadSign",
-  frame: 0,
-  viewBox: [-100, -100, 200, 200],
-  layers: [
-    {
-      _tag: "Fill",
-      d: "M-100 -100L100 -100L100 100L-100 100L-100 -100ZM40 -40L-40 -40L-40 40L40 40L40 -40Z",
-      paint: { colour: "#ffffff", role: "glyph" },
-    },
-  ],
-});
-const ART: PinArt = { symbols: new Map([[RING.id, RING]]), images: new Map(), glow: undefined };
+const ART = await pinArtSet(["RoadSign"], [300, 300]);
+
+/** The Icon of a style, or of each style of an array. */
+const iconsOf = (style: Style | ReadonlyArray<Style>) =>
+  (Array.isArray(style) ? style : [style]).map((each: Style) => each.getImage());
 
 /** Each style the class makes, once for the same arguments. */
 const allOf = (styles: PinStyles) => [
@@ -65,22 +55,45 @@ test("the same arguments give the same Style, until the tokens, the art or the l
   ]);
 });
 
-test("a symbol is drawn once for its pin and its clusters, and again after the tokens or the art change", () => {
-  const tokens = readMapTokens(document.documentElement);
-  let language = "en";
-  const styles = new PinStyles(ART, tokens, 1, () => language);
-  const drawn = () => styles.pin("RoadSign", false).getImage()?.getImage(1);
-  const first = drawn();
-  styles.cluster(3, "RoadSign", false);
-  styles.cluster(4, "RoadSign", false);
-  // A new language makes new styles, but the symbol is the same drawing.
-  language = "de";
-  expect(drawn()).toBe(first);
-  styles.setTokens(tokens);
-  const afterTokens = drawn();
-  expect(afterTokens).not.toBe(first);
-  styles.setArt(ART);
-  expect(drawn()).not.toBe(afterTokens);
+test("a pin is drawn from its decoded picture, the selected one over the glow's", () => {
+  const styles = new PinStyles(ART, readMapTokens(document.documentElement), 2, () => "en");
+  const ring = ART.images.get("RoadSign");
+  const glow = ART.glow;
+  const [pin] = iconsOf(styles.pin("RoadSign", false));
+  if (!(pin instanceof Icon)) throw new Error("the pin is not an icon");
+  // The file is drawn whole at its CSS size, anchored at the pin's anchor.
+  expect([pin.getImage(2), pin.getSize(), pin.getScale(), pin.getAnchor()]).toEqual([
+    ring,
+    [83, 92],
+    1,
+    [...(ART.symbols.get("RoadSign")?.map.anchor ?? [])],
+  ]);
+  expect(iconsOf(styles.pin("RoadSign", true)).map((icon) => icon?.getImage(2))).toEqual([
+    glow?.image,
+    ring,
+  ]);
+  // A cluster of one type is its pin and the count's box beside it.
+  expect(iconsOf(styles.cluster(3, "RoadSign", false))[0]?.getImage(2)).toBe(ring);
+});
+
+test("a raster picture is drawn at its device size, scaled down by the ratio", async () => {
+  const image = new Image(166, 184);
+  image.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="166" height="184"/>')}`;
+  await image.decode();
+  const art = { ...ART, images: new Map([["RoadSign", image]]) };
+  const [pin] = iconsOf(
+    new PinStyles(art, readMapTokens(document.documentElement), 2, () => "en").pin(
+      "RoadSign",
+      false,
+    ),
+  );
+  if (!(pin instanceof Icon)) throw new Error("the pin is not an icon");
+  const anchor = ART.symbols.get("RoadSign")?.map.anchor ?? [0, 0];
+  expect([pin.getSize(), pin.getScale(), pin.getAnchor()]).toEqual([
+    [166, 184],
+    0.5,
+    [anchor[0] * 2, anchor[1] * 2],
+  ]);
 });
 
 /** The rows of a canvas's darkest-to-brightest column of white ink, each the share of full alpha. */

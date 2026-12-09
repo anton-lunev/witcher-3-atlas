@@ -230,12 +230,7 @@
   --w3-baw: #fb712f;
 
   /* Read by src/map/tokens.ts through a probe element. */
-  --w3-pin-glyph: #ffffff;
   --w3-pin-outline: #373535;
-  --w3-pin-detail: #343433;
-  --w3-pin-ground: #1d1d1b;
-  --w3-pin-travel: #89d889;
-  --w3-pin-disabled: #999999;
   --w3-pin-label: #ffffff;
   --w3-pin-shadow: #000000;
 
@@ -298,6 +293,12 @@
   --w3-text-select: #ebe3d9;
   --w3-dialog-fill: rgb(14 13 12 / 0.95);
   /* end lane R */
+  /* lane G */
+  /* The map label's size and shadow, as src/map/symbols.ts draws them (docs/ui.md section 4.5). */
+  --w3-pin-label-size: 23px;
+  --w3-pin-label-shadow: calc(1px * sqrt(0.5)) calc(1px * sqrt(0.5)) calc(2px * sqrt(0.75))
+    var(--w3-pin-shadow);
+  /* end lane G */
 }
 
 @media (width < 48rem) {
@@ -398,6 +399,12 @@
   line-height: 1.15;
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
+}
+/* Not scaled by --w3-type-scale: the map's label is not. Its shadow is drawn twice (strength 2). */
+@utility w3-pin-label {
+  font-size: var(--w3-pin-label-size);
+  color: var(--w3-pin-label);
+  text-shadow: var(--w3-pin-label-shadow), var(--w3-pin-label-shadow);
 }
 
 /* Nine-slice game frames painted on pseudo-elements so host layout and focus stay untouched (docs/ui.md section 4.1). */

@@ -1,5 +1,6 @@
 import { Array as Arr, Order, Schema } from "effect";
 import {
+  type PinArt,
   PinFilteredLayer,
   PinLayer,
   type PinPaintLayer,
@@ -9,14 +10,16 @@ import {
   PinSymbolsFile,
   type SourceRef,
 } from "../../src/data/schema.ts";
-import { contentHash, hashedName, writeHashed } from "../hash.ts";
+import { LEGEND_SCALE, MAP_SCALE } from "../../src/map/pin-symbols.ts";
+import { contentHash, writeHashed } from "../hash.ts";
 import { utf8Text } from "./bytes.ts";
 import { parseResource } from "./cr2w.ts";
 import { MissingResource } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { stableJson } from "./json.ts";
-import { encodePng } from "./png.ts";
+import { ArtWriter } from "./art.ts";
 import type { ExtractContext } from "./run.ts";
+import type { SvgBitmap } from "./svg.ts";
 import {
   EXTERNAL_IMAGE_HIGH,
   IDENTITY,
@@ -95,10 +98,17 @@ export interface SkippedFrame {
   readonly reason: SkipReason;
 }
 
-/** A PNG an Image layer names: `href` is `data/` and its `hashedName` with the stem `pin-bitmap`. */
-export interface PinBitmap {
-  readonly href: string;
-  readonly png: Uint8Array;
+/** The pixels of the bitmaps Image layers name, by their key (`bitmapKey`). */
+export type PinBitmaps = ReadonlyMap<string, SvgBitmap>;
+
+/** A bitmap's key: the `contentHash` of its width and height (32-bit, big-endian) and its pixels. */
+export function bitmapKey(bitmap: SvgBitmap): string {
+  const bytes = new Uint8Array(8 + bitmap.rgba.length);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, bitmap.width);
+  view.setUint32(4, bitmap.height);
+  bytes.set(bitmap.rgba, 8);
+  return contentHash(bytes);
 }
 
 export interface PinSources {
@@ -116,8 +126,7 @@ export interface PinSources {
 export interface PinSymbolSet {
   readonly symbols: ReadonlyArray<PinSymbol>;
   readonly skipped: ReadonlyArray<SkippedFrame>;
-  /** Distinct, sorted by href. */
-  readonly bitmaps: ReadonlyArray<PinBitmap>;
+  readonly bitmaps: PinBitmaps;
 }
 
 type Layer = typeof PinLayer.Encoded;
@@ -140,9 +149,8 @@ const TEXT_GUTTER = 40;
 export const TWIPS_PER_PIXEL = 20;
 const POINT = /(-?\d+(?:\.\d)?) (-?\d+(?:\.\d)?)/g;
 
-const BITMAP_STEM = "pin-bitmap";
 /** A pin frame: every placement, no translucent paint, text drawn from the font, nested sprites at frame 0. */
-const PIN_WALK: FrameWalkOptions = { allowAlpha: false, dropText: false, bitmapStem: BITMAP_STEM };
+const PIN_WALK: FrameWalkOptions = { allowAlpha: false, dropText: false };
 
 const channels = (value: (channel: 0 | 1 | 2 | 3) => number): SwfRgba => [
   value(0),
@@ -347,8 +355,6 @@ export interface FrameWalkOptions {
     frames: ReadonlyArray<SwfFrame>,
     path: ReadonlyArray<string>,
   ) => SwfFrame | undefined;
-  /** Starts the hashed name of each PNG. */
-  readonly bitmapStem: string;
 }
 
 /** A path segment: the placement's instance name, or `#<depth>` when it has none. */
@@ -408,7 +414,7 @@ function pointBounds(layers: ReadonlyArray<Layer>): SwfRect | undefined {
 /** The resolution of one frame: the reasons found on the way, and the bitmaps its Image layers name. */
 class FrameResolver {
   readonly reasons = new Set<SkipReason>();
-  readonly bitmaps = new Map<string, Uint8Array>();
+  readonly bitmaps = new Map<string, SvgBitmap>();
   readonly #movie: SwfMovie;
   readonly #sources: PinSources;
   readonly #options: FrameWalkOptions;
@@ -677,11 +683,10 @@ class FrameResolver {
     tint: SwfColourTransform,
     path: ReadonlyArray<string>,
   ): ReadonlyArray<Layer> {
-    const { allowAlpha, dropText, spriteFrame, bitmapStem } = this.#options;
+    const { allowAlpha, dropText, spriteFrame } = this.#options;
     const everything = new FrameResolver(this.#movie, this.#sources, {
       allowAlpha,
       dropText,
-      bitmapStem,
       ...(spriteFrame === undefined ? {} : { spriteFrame }),
     });
     return everything.walk(display, IDENTITY, tint, path, true).layers;
@@ -805,13 +810,13 @@ class FrameResolver {
         }
       }
     }
-    const png = encodePng(pixels, width, height);
-    const href = `data/${hashedName(this.#options.bitmapStem, "png", png)}`;
-    this.bitmaps.set(href, png);
+    const pixelsOf = { rgba: pixels, width, height };
+    const key = bitmapKey(pixelsOf);
+    this.bitmaps.set(key, pixelsOf);
     const fill = multiply(matrix, style.matrix);
     return {
       _tag: "Image",
-      href,
+      bitmap: key,
       width,
       height,
       matrix: [
@@ -951,25 +956,18 @@ const glyphPath = (
 ): string => placedPathData(fillContours(shape, 0, 1), place, mirrored, true);
 
 const byId = Order.mapInput(Order.String, (symbol: PinSymbol) => symbol.id);
-const byHref = Order.mapInput(Order.String, (bitmap: PinBitmap) => bitmap.href);
-
-/** `bitmaps` with one per href, sorted by href. */
-export const distinctBitmaps = (bitmaps: Iterable<PinBitmap>): ReadonlyArray<PinBitmap> =>
-  [...new Map([...bitmaps].map(({ href, png }) => [href, png]))]
-    .map(([href, png]) => ({ href, png }))
-    .toSorted(byHref);
 const decodeSymbol = Schema.decodeSync(PinSymbol);
 const isSymbolId = Schema.is(PinSymbolId);
 
 /**
  * The layers a frame draws, their bounds in twips, the view box of whole twips
- * around them, and the PNGs their Image layers name, one per href.
+ * around them, and the bitmaps their Image layers name.
  */
 export interface WalkedFrame {
   readonly layers: Arr.NonEmptyReadonlyArray<Layer>;
   readonly bounds: SwfRect;
   readonly viewBox: readonly [number, number, number, number];
-  readonly bitmaps: ReadonlyArray<PinBitmap>;
+  readonly bitmaps: PinBitmaps;
 }
 
 /**
@@ -1000,7 +998,7 @@ export function walkFrame(
     layers,
     bounds,
     viewBox: [x, y, width, height],
-    bitmaps: [...resolver.bitmaps].map(([href, png]) => ({ href, png })),
+    bitmaps: resolver.bitmaps,
   };
 }
 
@@ -1060,7 +1058,7 @@ export function pinSymbols(movie: SwfMovie, className: string, sources: PinSourc
   }
   const symbols: Array<PinSymbol> = [];
   const skipped: Array<SkippedFrame> = [];
-  const bitmaps: Array<PinBitmap> = [];
+  const bitmaps = new Map<string, SvgBitmap>();
   for (const frame of sprite.frames) {
     const { label } = frame;
     if (label === undefined) continue;
@@ -1076,7 +1074,7 @@ export function pinSymbols(movie: SwfMovie, className: string, sources: PinSourc
       skip(walked.skipped);
       continue;
     }
-    bitmaps.push(...walked.bitmaps);
+    for (const [key, bitmap] of walked.bitmaps) bitmaps.set(key, bitmap);
     symbols.push(
       decodeSymbol({
         id: label,
@@ -1089,7 +1087,7 @@ export function pinSymbols(movie: SwfMovie, className: string, sources: PinSourc
   return {
     symbols: symbols.toSorted(byId),
     skipped,
-    bitmaps: distinctBitmaps(bitmaps),
+    bitmaps,
   };
 }
 
@@ -1106,7 +1104,7 @@ const attributes = (text: string): ReadonlyMap<string, string> =>
  * The font movie of `FONT_LANGUAGE` and its class elements, from `FONTS_XML`;
  * `undefined` when `fonts.xml`, the language or the font movie is missing.
  */
-function readFonts(game: Game): PinSources["fonts"] {
+export function readFonts(game: Game): PinSources["fonts"] {
   if (game.find(FONTS_XML) === undefined) {
     return undefined;
   }
@@ -1153,34 +1151,20 @@ export function loadMovie(game: Game, file: string) {
   };
 }
 
-/** Writes each PNG to `dataDir` with `writeHashed` and `stem`; a name that differs from its `href` is an `Error`. */
-export function writeBitmaps(
-  dataDir: string,
-  stem: string,
-  bitmaps: ReadonlyArray<PinBitmap>,
-): void {
-  for (const { href, png } of bitmaps) {
-    const name = writeHashed(dataDir, stem, "png", png);
-    if (`data/${name}` !== href) {
-      throw new Error(`the bitmap ${href} was written as ${name}`);
-    }
-  }
-}
-
 const encodeFile = Schema.encodeSync(PinSymbolsFile);
 
 /**
  * The pin symbols stage: reads the world map movie, its textures and the font
- * movie, writes the PNG of each Image layer and the symbols file to
- * `context.dataDir`, adds the coverage rows, and returns the symbols file's
- * name; `undefined`, with an unresolved row, when the game has no movie or the
- * movie has no pin sprite. `pinTypes` are the pin types of the features: one
- * without a symbol is an unresolved row.
+ * movie, writes each symbol's pictures at the map's and the legend's scale
+ * (`ArtWriter.pin`) and their index to `context.dataDir`, adds the coverage
+ * rows, and returns the index's name; `undefined`, with an unresolved row,
+ * when the game has no movie or the movie has no pin sprite. `pinTypes` are the
+ * pin types of the features: one without a symbol is an unresolved row.
  */
-export function buildPinSymbols(
+export async function buildPinSymbols(
   context: ExtractContext,
   pinTypes: ReadonlyArray<string>,
-): string | undefined {
+): Promise<string | undefined> {
   const { game, coverage } = context;
   if (game.find(PIN_MOVIE) === undefined) {
     coverage.unresolved({
@@ -1229,11 +1213,19 @@ export function buildPinSymbols(
     });
   }
 
-  writeBitmaps(context.dataDir, BITMAP_STEM, set.bitmaps);
+  const writer = new ArtWriter(context.dataDir);
+  const symbols = await Promise.all(
+    set.symbols.map(async ({ id, viewBox, layers }): Promise<PinArt> => ({
+      id,
+      viewBox,
+      map: await writer.pin("pins", `${id}-map`, layers, MAP_SCALE, set.bitmaps),
+      legend: await writer.pin("pins", `${id}-legend`, layers, LEGEND_SCALE, set.bitmaps),
+    })),
+  );
   return writeHashed(
     context.dataDir,
     "pin-symbols",
     "json",
-    stableJson(encodeFile({ source, spriteClass: PIN_SPRITE_CLASS, symbols: set.symbols })),
+    stableJson(encodeFile({ source, spriteClass: PIN_SPRITE_CLASS, symbols })),
   );
 }

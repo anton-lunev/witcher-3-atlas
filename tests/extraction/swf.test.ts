@@ -1,7 +1,7 @@
-import { deflateSync, inflateSync } from "node:zlib";
+import { deflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 import { MissingResource, UnsupportedVersion } from "../../tools/extract/errors.ts";
-import { type PinSources, pinSymbols } from "../../tools/extract/pin-symbols.ts";
+import { type PinSources, bitmapKey, pinSymbols } from "../../tools/extract/pin-symbols.ts";
 import { parseMovie, readSwfTail } from "../../tools/extract/swf.ts";
 import {
   FIXTURE_FONT_MOVIE,
@@ -201,7 +201,7 @@ test("a tinted sub-image becomes an Image of its crop, with the colour transform
     layers: [
       {
         _tag: "Image",
-        href: expect.stringMatching(/^data\/pin-bitmap\.[0-9a-f]{16}\.png$/),
+        bitmap: expect.stringMatching(/^[0-9a-f]{16}$/),
         width: 4,
         height: 4,
         matrix: [10, 0, 0, 10, -20, -20],
@@ -210,19 +210,13 @@ test("a tinted sub-image becomes an Image of its crop, with the colour transform
       },
     ],
   });
-  expect(fixtureSet.bitmaps.map((each) => each.href)).toEqual([
-    entrance?.layers[0]?._tag === "Image" ? entrance.layers[0].href : "",
-  ]);
-  const png = fixtureSet.bitmaps[0]!.png;
-  expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const key = entrance?.layers[0]?._tag === "Image" ? entrance.layers[0].bitmap : "";
+  expect([...fixtureSet.bitmaps.keys()]).toEqual([key]);
+  const bitmap = fixtureSet.bitmaps.get(key);
+  expect([bitmap?.width, bitmap?.height, bitmap && bitmapKey(bitmap)]).toEqual([4, 4, key]);
   // 255 × 79/256 + 176 = 254.7 → 255; 255 × 79/256 = 78.7 → 79: every pixel of the white block, none of the black ones
-  // signature 8, IHDR 25, then the one IDAT's length and type: its data runs to its CRC, before the 12-byte IEND
-  const pixels = inflateSync(png.subarray(41, png.length - 12 - 4));
-  expect([...pixels]).toEqual(
-    Array.from({ length: 4 }, () => [
-      0,
-      ...Array.from({ length: 4 }, () => [255, 79, 79, 255]).flat(),
-    ]).flat(),
+  expect([...(bitmap?.rgba ?? [])]).toEqual(
+    Array.from({ length: 16 }, () => [255, 79, 79, 255]).flat(),
   );
 });
 

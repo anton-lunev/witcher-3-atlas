@@ -14,7 +14,7 @@ import { QuestPanel } from "../../src/quests/QuestPanel.tsx";
 import { TrackerRow, TrackerTitle } from "../../src/quests/QuestTracker.tsx";
 import { QuestTypeFilter } from "../../src/quests/QuestTypeFilter.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
-import { PIXEL } from "../browser.ts";
+import { gameSymbols } from "../browser.ts";
 import { Q1, entrance, index, interiors, q1, strings } from "./data.ts";
 
 beforeAll(async () => {
@@ -212,8 +212,8 @@ test("a quest that is not in the data says so", async () => {
 });
 
 test("the tracked objective's pin stays about 5 px from the row's right edge (section 6.13)", async () => {
-  // trackerPinGeneric as `symbolImages` gives it: 27.4 px drawn at the left of a 28 px image.
-  const symbols = new Map([["trackerPinGeneric", { src: PIXEL, width: 28, height: 28 }]]);
+  // trackerPinGeneric's file: 27.4 px drawn at the left of a 28 px image.
+  const symbols = gameSymbols({ trackerPinGeneric: [28, 28] });
   await render(
     <GameUiContext value={symbols}>
       <ul>

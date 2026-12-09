@@ -14,7 +14,7 @@ export function FeatureCard({
   readonly ref?: Ref<HTMLElement>;
 }): ReactNode {
   const { t } = useTranslation();
-  const band = use(GameUiContext)?.get("tooltipDelimiter");
+  const band = use(GameUiContext)?.symbols.get("tooltipDelimiter");
   return (
     <section
       ref={ref}

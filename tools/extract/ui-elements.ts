@@ -1,27 +1,28 @@
 import { Order, Schema } from "effect";
 import {
   type SourceRef,
-  UiBitmap,
+  UiBitmapArt,
   UiElementsFile,
   UiFrame,
   UiSymbol,
 } from "../../src/data/schema.ts";
+import { MAP_SCALE } from "../../src/map/pin-symbols.ts";
 import type { UiBitmapName, UiSymbolName } from "../../src/ui/ui-element-names.ts";
 import { writeHashed } from "../hash.ts";
+import { ArtWriter } from "./art.ts";
 import { stableJson } from "./json.ts";
 import {
   type FrameWalkOptions,
   PIN_MOVIE,
-  type PinBitmap,
+  type PinBitmaps,
   type PinSources,
   TWIPS_PER_PIXEL,
-  distinctBitmaps,
   findPlacement,
   hex,
   loadMovie,
   walkFrame,
-  writeBitmaps,
 } from "./pin-symbols.ts";
+import { wholeView, type SvgBitmap } from "./svg.ts";
 import type { ExtractContext } from "./run.ts";
 import type { SwfFrame, SwfMovie } from "./swf.ts";
 import { rounded } from "./swf-shapes.ts";
@@ -583,12 +584,20 @@ export interface UiMovie {
   readonly sources: PinSources;
 }
 
+/** An element of the kind `bitmap`: the key of its one bitmap and the bitmap's size in pixels. */
+export interface UiBitmapElement {
+  readonly name: string;
+  readonly bitmap: string;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface UiElementSet {
   readonly frames: ReadonlyArray<UiFrame>;
   readonly symbols: ReadonlyArray<UiSymbol>;
-  readonly bitmaps: ReadonlyArray<UiBitmap>;
-  /** The PNGs of every element's Image layers, distinct and sorted by href. */
-  readonly imageFiles: ReadonlyArray<PinBitmap>;
+  readonly bitmaps: ReadonlyArray<UiBitmapElement>;
+  /** The pixels of every element's Image layers, by key. */
+  readonly pixels: PinBitmaps;
   readonly missing: ReadonlyArray<{
     readonly movie: string;
     readonly name: string;
@@ -596,14 +605,15 @@ export interface UiElementSet {
   }>;
 }
 
-const BITMAP_STEM = "ui-bitmap";
+/** The selected pin's glow (docs/ui.md section 7.1), which the map and the components page draw under the pin. */
+const GLOW: UiSymbolName = "pinGlow";
 /** How close a view box must come to the table's size, in stage pixels. */
 const SIZE_TOLERANCE = 0.05;
 
 const byName = Order.mapInput(Order.String, (element: { readonly name: string }) => element.name);
 const decodeFrame = Schema.decodeSync(UiFrame);
 const decodeSymbol = Schema.decodeSync(UiSymbol);
-const decodeBitmap = Schema.decodeSync(UiBitmap);
+const decodeBitmap = Schema.decodeSync(UiBitmapArt);
 
 const labelled = (frames: ReadonlyArray<SwfFrame>, label: string): SwfFrame | undefined =>
   frames.find((frame) => frame.label === label);
@@ -656,7 +666,6 @@ function walkEntry(
   const options: FrameWalkOptions = {
     allowAlpha: true,
     dropText: true,
-    bitmapStem: BITMAP_STEM,
     // The found child is the walk's one placement: it is drawn at `childLabel`.
     spriteFrame: (spriteFrames, path) =>
       childLabel !== undefined && path.length === 1
@@ -703,8 +712,8 @@ export function uiElements(
 ): UiElementSet {
   const frames: Array<UiFrame> = [];
   const symbols: Array<UiSymbol> = [];
-  const bitmaps: Array<UiBitmap> = [];
-  const imageFiles: Array<PinBitmap> = [];
+  const bitmaps: Array<UiBitmapElement> = [];
+  const pixels = new Map<string, SvgBitmap>();
   const missing: Array<UiElementSet["missing"][number]> = [];
   for (const entry of entries) {
     const file = UI_MOVIES[entry.movie];
@@ -725,6 +734,9 @@ export function uiElements(
     // The size is the exact bounds of the kept layers; the view box is those bounds rounded out
     // to whole twips, up to 0.1 px larger, and is what the browser draws.
     const { layers, bounds, viewBox } = walked;
+    const keep = (): void => {
+      for (const [key, bitmap] of walked.bitmaps) pixels.set(key, bitmap);
+    };
     const [width, height] = [
       rounded((bounds.xMax - bounds.xMin) / TWIPS_PER_PIXEL, 2),
       rounded((bounds.yMax - bounds.yMin) / TWIPS_PER_PIXEL, 2),
@@ -748,11 +760,11 @@ export function uiElements(
             layers,
           }),
         );
-        imageFiles.push(...walked.bitmaps);
+        keep();
         break;
       case "symbol":
         symbols.push(decodeSymbol({ name: entry.name, viewBox, layers }));
-        imageFiles.push(...walked.bitmaps);
+        keep();
         break;
       case "bitmap": {
         const images = layers.flatMap((layer) => (layer._tag === "Image" ? [layer] : []));
@@ -761,11 +773,13 @@ export function uiElements(
           fail(`${images.length} Image layers, expected 1`);
           break;
         }
-        const { href, width: imageWidth, height: imageHeight } = image;
-        bitmaps.push(
-          decodeBitmap({ name: entry.name, href, width: imageWidth, height: imageHeight }),
-        );
-        imageFiles.push(...walked.bitmaps);
+        bitmaps.push({
+          name: entry.name,
+          bitmap: image.bitmap,
+          width: image.width,
+          height: image.height,
+        });
+        keep();
         break;
       }
     }
@@ -774,7 +788,7 @@ export function uiElements(
     frames: frames.toSorted(byName),
     symbols: symbols.toSorted(byName),
     bitmaps: bitmaps.toSorted(byName),
-    imageFiles: distinctBitmaps(imageFiles),
+    pixels,
     missing: missing.toSorted(byName),
   };
 }
@@ -783,14 +797,16 @@ const encodeFile = Schema.encodeSync(UiElementsFile);
 
 /**
  * The interface elements stage: reads the menu movies of `UI_MOVIES` the game
- * has, writes the PNGs and the elements file to `context.dataDir`, adds the
- * coverage rows, and returns the elements file's name; `undefined`, writing
- * nothing, when no element was found.
+ * has, writes each element's files (`ArtWriter`) and their index to
+ * `context.dataDir`, adds the coverage rows, and returns the index's name;
+ * `undefined`, writing nothing, when no element was found. A symbol is written
+ * at its size, a frame nine-sliced to its size in whole pixels, a bitmap as it
+ * is, and the pin glow also at the map's scale, centred on the pin's anchor.
  */
-export function buildUiElements(
+export async function buildUiElements(
   context: ExtractContext,
   entries: ReadonlyArray<UiElementEntry> = UI_ELEMENTS,
-): string | undefined {
+): Promise<string | undefined> {
   const { game, coverage } = context;
   const movies = new Map<string, UiMovie>();
   const sources: Array<SourceRef> = [];
@@ -825,12 +841,50 @@ export function buildUiElements(
     return undefined;
   }
 
-  writeBitmaps(context.dataDir, BITMAP_STEM, set.imageFiles);
-  const { frames, symbols, bitmaps } = set;
+  const writer = new ArtWriter(context.dataDir);
+  const { pixels } = set;
+  const frames = await Promise.all(
+    set.frames.map(async ({ name, layers, viewBox, slice, fill }) => ({
+      name,
+      ...(await writer.frame(name, { layers, viewBox, slice }, pixels)),
+      slice,
+      fill,
+    })),
+  );
+  const symbols = await Promise.all(
+    set.symbols.map(async ({ name, layers, viewBox }) => {
+      const { width, height } = wholeView(viewBox, 1, 1);
+      const files = await writer.picture(
+        "ui",
+        name,
+        layers,
+        (ratio) => wholeView(viewBox, 1, ratio),
+        pixels,
+      );
+      return { name, files, width, height };
+    }),
+  );
+  const bitmaps = await Promise.all(
+    set.bitmaps.map(async ({ name, bitmap, width, height }) => {
+      const found = pixels.get(bitmap);
+      if (found === undefined) throw new Error(`no pixels for the bitmap of ${name}`);
+      return decodeBitmap({ name, file: await writer.raster("ui", name, found), width, height });
+    }),
+  );
+  const glowSymbol = set.symbols.find((symbol) => symbol.name === GLOW);
+  const glow =
+    glowSymbol === undefined
+      ? undefined
+      : await writer.pin("ui", `${GLOW}-selected`, glowSymbol.layers, MAP_SCALE, pixels, [
+          glowSymbol.viewBox[0] + glowSymbol.viewBox[2] / 2,
+          glowSymbol.viewBox[1] + glowSymbol.viewBox[3] / 2,
+        ]);
   return writeHashed(
     context.dataDir,
     "ui-elements",
     "json",
-    stableJson(encodeFile({ sources, frames, symbols, bitmaps })),
+    stableJson(
+      encodeFile({ sources, frames, symbols, bitmaps, ...(glow === undefined ? {} : { glow }) }),
+    ),
   );
 }

@@ -39,14 +39,41 @@ export function SearchField(props: {
   );
 }
 
-export function SearchOption(props: {
-  readonly selected: boolean;
-  readonly children: string;
-}): ReactNode {
+// For /design: the list portals into the sample's own box, and its one row shows the highlight
+// that typing would give it.
+export function SearchListSample(props: { readonly text: string }): ReactNode {
+  const { t } = useTranslation();
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
   return (
-    <li data-highlighted={props.selected ? "" : undefined} className={RESULT_OPTION}>
-      {props.children}
-    </li>
+    <div ref={setBox} className="relative">
+      <Autocomplete
+        open
+        defaultValue={props.text}
+        items={[{ value: "sample", label: props.text }]}
+        filter={false}
+        readOnly
+      >
+        <SearchInput />
+        {box === null ? null : (
+          <AutocompleteContent
+            container={box}
+            sideOffset={0}
+            collisionPadding={0}
+            className="w-(--anchor-width)"
+          >
+            <AutocompleteList aria-label={t("search.results")}>
+              <AutocompleteItem
+                value="sample"
+                label={props.text}
+                className={`${RESULT_OPTION} after:visible`}
+              >
+                {props.text}
+              </AutocompleteItem>
+            </AutocompleteList>
+          </AutocompleteContent>
+        )}
+      </Autocomplete>
+    </div>
   );
 }
 

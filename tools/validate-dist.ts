@@ -5,7 +5,6 @@ import { Predicate, Schema } from "effect";
 import {
   AtlasEntry,
   InteriorIndex,
-  type PinLayer,
   PinSymbolsFile,
   RegionManifest,
   type TileLayer,
@@ -135,28 +134,27 @@ export function validateDist(
       return undefined;
     }
   };
-  const checkImageLayers = (layers: ReadonlyArray<PinLayer>): void => {
-    for (const layer of layers) {
-      for (const drawable of layer._tag === "Filter" ? layer.layers : [layer]) {
-        if (drawable._tag === "Image") requireFile(drawable.href);
-      }
-    }
-  };
-
   requireFile(atlas.coverage);
   requireFile(atlas.legend);
   requireFile("_headers");
   for (const locale of atlas.locales) requireFile(locale.strings);
   if (atlas.pinSymbols !== undefined) {
     const pins = readManifest(atlas.pinSymbols, decodePinSymbols);
-    for (const symbol of pins?.symbols ?? []) checkImageLayers(symbol.layers);
+    for (const symbol of pins?.symbols ?? []) {
+      for (const file of [...symbol.map.files, ...symbol.legend.files]) requireFile(file);
+    }
   }
   if (atlas.uiElements !== undefined) {
     const ui = readManifest(atlas.uiElements, decodeUiElements);
     if (ui !== undefined) {
-      for (const frame of ui.frames) checkImageLayers(frame.layers);
-      for (const symbol of ui.symbols) checkImageLayers(symbol.layers);
-      for (const bitmap of ui.bitmaps) requireFile(bitmap.href);
+      for (const element of [
+        ...ui.frames,
+        ...ui.symbols,
+        ...(ui.glow === undefined ? [] : [ui.glow]),
+      ]) {
+        for (const file of element.files) requireFile(file);
+      }
+      for (const bitmap of ui.bitmaps) requireFile(bitmap.file);
     }
   }
 

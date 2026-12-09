@@ -14,7 +14,7 @@ import type { ShortcutId } from "../../src/shortcuts/registry.ts";
 import { KeyHint, ShortcutCheckRow, ShortcutHelp } from "../../src/shortcuts/ShortcutHelp.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { SearchBox } from "../../src/ui/SearchBox.tsx";
-import { PIXEL } from "../browser.ts";
+import { gameSymbols } from "../browser.ts";
 import { Registrations, resetHotkeys } from "../hotkeys.tsx";
 import { field } from "../open-app.ts";
 
@@ -241,10 +241,7 @@ test("the check box row starts its label 24.9 px right of the check's centre, as
 });
 
 test("keyboard focus highlights the row alone while its checkbox art is loaded", async () => {
-  const art = new Map([
-    ["checkOn", { src: PIXEL, width: 12, height: 12 }],
-    ["checkOff", { src: PIXEL, width: 16, height: 16 }],
-  ]);
+  const art = gameSymbols({ checkOn: [12, 12], checkOff: [16, 16] });
   function Harness() {
     const [checked, setChecked] = useState(true);
     return (

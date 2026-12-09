@@ -132,8 +132,8 @@ test("an absent class, a wrong size and an empty path are missing, each with its
 });
 
 test("a game without the interface movies gets a row per movie and no file", async () => {
-  await withStageContext({}, (context) => {
-    expect(buildUiElements(context, [frameInput])).toBeUndefined();
+  await withStageContext({}, async (context) => {
+    expect(await buildUiElements(context, [frameInput])).toBeUndefined();
     const report = context.coverage.build("0.0.0.1");
     expect(report.unresolved).toEqual([
       {
@@ -164,8 +164,8 @@ test("a game without the interface movies gets a row per movie and no file", asy
 test("the stage writes the file of the elements it found", async () => {
   await withStageContext(
     {},
-    (context) => {
-      const name = buildUiElements(context, [frameInput]);
+    async (context) => {
+      const name = await buildUiElements(context, [frameInput]);
       expect(name).toMatch(/^ui-elements.[0-9a-f]{16}.json$/);
       const file = Schema.decodeUnknownSync(UiElementsFile)(
         readJson(join(context.dataDir, name ?? "")),
@@ -214,7 +214,7 @@ test("the table names only the four movies, and its symbols and bitmaps are the 
   ]);
 });
 
-test("every frame is wider and taller than its two slices, which frameSvg divides the middle by", () => {
+test("every frame is wider and taller than its two slices, which frameDocument divides the middle by", () => {
   const narrow = UI_ELEMENTS.flatMap((each) =>
     each.kind === "frame" && each.size.some((side) => side <= 2 * each.slice) ? [each.name] : [],
   );

@@ -1,6 +1,4 @@
-// The pin symbols and the selection glow, with every PNG they name decoded, ready for the
-// synchronous drawing of `pin-symbols.ts`. Imported only from the region page's side and the
-// components page, never from the entry chunk.
+// Decoded up front because OpenLayers styles are synchronous. Kept out of the entry chunk.
 import { Effect } from "effect";
 import { Atom } from "effect/reactivity";
 import {
@@ -10,23 +8,23 @@ import {
   pinSymbolsAtom,
   uiElementsAtom,
 } from "../data/atlas-data.ts";
-import { imageHrefs } from "../ui/gameUi.tsx";
-import type { PinArt } from "./pin-symbols.ts";
+import type { PinArt, PinPicture } from "../data/schema.ts";
+import { artFile } from "../ui/gameUi.tsx";
 
-const GLOW_NAME = "pinGlow";
+export interface PinArtSet {
+  readonly symbols: ReadonlyMap<string, PinArt>;
+  readonly images: ReadonlyMap<string, HTMLImageElement>;
+  readonly glow: { readonly picture: PinPicture; readonly image: HTMLImageElement } | undefined;
+}
 
-const decodeImage = async (url: string): Promise<ImageBitmap> => {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return createImageBitmap(await response.blob());
+const decodedImage = async (url: string): Promise<HTMLImageElement> => {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  return image;
 };
 
-/**
- * The pin art once the symbols file, the interface elements and every PNG they name are loaded;
- * `undefined` when the entry names no symbols file. A failure of the entry is shown by the page
- * that reads it, so only a failure of these files or a PNG is logged. A failed interface elements
- * file leaves only the glow out (`glow: undefined`).
- */
+// The page that reads the entry shows its failure, so only these files' failures are logged.
 export const pinArtAtom = atlasRuntime
   .atom((get) =>
     Effect.gen(function* () {
@@ -34,7 +32,7 @@ export const pinArtAtom = atlasRuntime
       return yield* Effect.gen(function* () {
         const file = yield* get.result(pinSymbolsAtom);
         if (file === undefined) return undefined;
-        // Only the selection glow needs the interface elements: without them the pins keep their symbols.
+        // Only the selection glow needs the interface elements: without them the pins keep their pictures.
         const ui = yield* get
           .result(uiElementsAtom)
           .pipe(
@@ -45,21 +43,19 @@ export const pinArtAtom = atlasRuntime
               ).pipe(Effect.as(undefined)),
             ),
           );
-        const glow = ui?.symbols.find((symbol) => symbol.name === GLOW_NAME);
-        const hrefs = new Set(
-          [...file.symbols, ...(glow === undefined ? [] : [glow])].flatMap((symbol) =>
-            imageHrefs(symbol.layers),
-          ),
-        );
+        const ratio = window.devicePixelRatio;
+        const load = (picture: PinPicture) =>
+          Effect.tryPromise(() =>
+            decodedImage(`${import.meta.env.BASE_URL}${artFile(picture.files, ratio)}`),
+          );
         const images = yield* Effect.forEach(
-          hrefs,
-          (href) =>
-            Effect.tryPromise(() => decodeImage(`${import.meta.env.BASE_URL}${href}`)).pipe(
-              Effect.map((image) => [href, image] as const),
-            ),
+          file.symbols,
+          (symbol) => load(symbol.map).pipe(Effect.map((image) => [symbol.id, image] as const)),
           { concurrency: "unbounded" },
         );
-        const art: PinArt = {
+        const glow =
+          ui?.glow === undefined ? undefined : { picture: ui.glow, image: yield* load(ui.glow) };
+        const art: PinArtSet = {
           symbols: new Map(file.symbols.map((symbol) => [symbol.id, symbol])),
           images: new Map(images),
           glow,

@@ -11,7 +11,7 @@ import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
 import type { Filters } from "../state/preferences.ts";
 import { isVisible } from "./filters.ts";
 import { PIN_LAYER_Z } from "./layer-order.ts";
-import type { PinArt } from "./pin-symbols.ts";
+import type { PinArtSet } from "./pin-art.ts";
 import { PinStyles } from "./symbols.ts";
 import { readMapTokens, refreshWhenMapTokensReady } from "./tokens.ts";
 
@@ -63,7 +63,8 @@ function styleOf(
   if (members.length === 1 && only !== undefined) {
     const pin = state.styles.pin(only.pinType, selected);
     const text = state.labels.get(only.id);
-    return text === undefined ? pin : [pin, state.styles.label(text, selected)];
+    if (text === undefined) return pin;
+    return [...(Array.isArray(pin) ? pin : [pin]), state.styles.label(text, selected)];
   }
   return state.styles.cluster(members.length, shared, selected);
 }
@@ -97,7 +98,7 @@ class PinCluster extends Cluster<PinFeature> {
 export function createFeatureLayer(
   features: ReadonlyArray<AtlasFeature>,
   filters: Filters,
-  art: PinArt | undefined,
+  art: PinArtSet | undefined,
 ): VectorLayer<Cluster> {
   const state: PinLayerState = {
     filters,
@@ -180,7 +181,7 @@ export function setLayerSelection(
   recluster(layer);
 }
 
-export function setLayerArt(layer: VectorLayer<Cluster>, art: PinArt | undefined): void {
+export function setLayerArt(layer: VectorLayer<Cluster>, art: PinArtSet | undefined): void {
   stateOf(layer).styles.setArt(art);
   layer.changed();
 }
@@ -215,8 +216,19 @@ export function withinRestingSprite(
   dy: number,
   tolerance: number,
 ): boolean {
-  const styles = styleOf(stateOf(layer), cluster, true);
+  const state = stateOf(layer);
+  const styles = styleOf(state, cluster, true);
   return (Array.isArray(styles) ? styles : [styles]).some((style) => {
+    const box = state.styles.restingBox(style);
+    if (box !== undefined) {
+      const [left, top, right, bottom] = box;
+      return (
+        dx >= left - tolerance &&
+        dx <= right + tolerance &&
+        dy >= top - tolerance &&
+        dy <= bottom + tolerance
+      );
+    }
     const image = style.getImage();
     if (image === null) return false;
     const anchor = image.getAnchor();

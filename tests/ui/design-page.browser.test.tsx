@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { UI_SYMBOL_NAMES } from "../../src/ui/ui-element-names.ts";
-import { serve } from "../browser.ts";
+import { allLoaded, answerArtImages, artImages, artIndexFiles, serve } from "../browser.ts";
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
 
 // The names the fidelity check compares the boxes under (Plan 04, Task 1).
@@ -142,17 +142,79 @@ test("the highlighted tracker sample draws its selection frame from aria-current
   }
 });
 
-test("without an extraction the cluster badge is drawn: its centre is the row band", async () => {
+test("without an extraction the cluster badge is drawn in CSS: a disc in the row band", async () => {
   await openApp("/design");
   await expect.element(heading()).toBeVisible();
-  const centre = () => {
-    const canvas = box("pins/badge/rest")[0]?.querySelector("canvas");
-    if (canvas === null || canvas === undefined || canvas.width === 0) return [];
-    const x = Math.floor(canvas.width / 2);
-    const y = Math.floor(canvas.height / 2);
-    return [...canvas.getContext("2d")!.getImageData(x, y, 1, 1).data];
-  };
-  await expect.poll(centre).toEqual([0, 0, 0, 191]);
+  const badge = box("pins/badge/rest")[0]?.firstElementChild;
+  if (!(badge instanceof HTMLElement)) throw new Error("no badge");
+  const style = getComputedStyle(badge);
+  const { width, height } = badge.getBoundingClientRect();
+  expect([
+    width,
+    height,
+    style.backgroundColor,
+    Number.parseFloat(style.borderTopLeftRadius) > 15,
+  ]).toEqual([30, 30, "rgba(0, 0, 0, 0.75)", true]);
+});
+
+const serveArt = () => {
+  const { entry, ...indexes } = artIndexFiles(
+    ["RoadSign"],
+    ["legendArrowLeft", "legendArrowRight", "legendDisabled", "checkOn"],
+  );
+  serve({
+    "/atlas.json": {
+      schemaVersion: 1,
+      gameBuild: "0.0.0.1",
+      regions: [],
+      locales: [],
+      coverage: "data/coverage.dddddddddddddddd.json",
+      legend: "data/legend.eeeeeeeeeeeeeeee.json",
+      ...entry,
+    },
+    ...indexes,
+  });
+  answerArtImages();
+};
+
+test("the components page draws no canvas: the game's pictures are images, its parts CSS", async () => {
+  serveArt();
+  await openApp("/design");
+  await expect.element(heading()).toBeVisible();
+  const files = () => artImages().map((image) => image.dataset["artFile"]);
+  // The pins at both scales and selected, the glow, the legend rows' icons and the symbols.
+  await expect
+    .poll(files)
+    .toEqual(expect.arrayContaining(["/data/pins/RoadSign.0000000000000000.svg"]));
+  await expect
+    .poll(files)
+    .toEqual(expect.arrayContaining(["/data/pins/pinGlow.0000000000000000.svg"]));
+  await expect
+    .poll(files)
+    .toEqual(expect.arrayContaining(["/data/ui/legendArrowLeft.0000000000000000.svg"]));
+  await expect.poll(() => allLoaded(artImages())).toBe(true);
+  expect(document.querySelectorAll("canvas")).toHaveLength(0);
+});
+
+test("the pin label sample has the map label's size and shadow (docs/ui.md section 11.4)", async () => {
+  serveArt();
+  await openApp("/design");
+  const label = page
+    .elementLocator(box("pins/label/rest")[0] ?? document.body)
+    .getByText(en.design.sampleLabel);
+  await expect.element(label).toBeVisible();
+  const style = getComputedStyle(label.element());
+  // src/map/symbols.ts: 23 px under the cap height scale, a shadow of blur 2σ = 1.73 px at 1 px and 45°, twice.
+  expect([style.fontSize, style.fontSizeAdjust]).toEqual(["23px", "cap-height 0.707"]);
+  const shadows = style.textShadow.split(/,(?![^(]*\))/).map((shadow) => shadow.trim());
+  expect(shadows).toHaveLength(2);
+  for (const shadow of shadows) {
+    expect(shadow.startsWith("rgb(0, 0, 0)")).toBe(true);
+    const [x, y, blur] = [...shadow.matchAll(/(-?[\d.]+)px/g)].map((match) => Number(match[1]));
+    expect(x).toBeCloseTo(Math.SQRT1_2, 4);
+    expect(y).toBeCloseTo(Math.SQRT1_2, 4);
+    expect(blur).toBeCloseTo(2 * Math.sqrt(0.75), 4);
+  }
 });
 
 // Chromium's own accessibility tree, every frame of it. Vitest's role queries do not leave out an

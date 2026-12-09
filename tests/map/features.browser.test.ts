@@ -18,10 +18,11 @@ import {
   setLayerLabels,
   setLayerSelection,
 } from "../../src/map/features.ts";
-import type { PinArt } from "../../src/map/pin-symbols.ts";
+import type { PinArtSet } from "../../src/map/pin-art.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
-import { feature, glowSymbol, ringSymbol } from "../builders.ts";
+import { pinArtSet } from "../browser.ts";
+import { feature } from "../builders.ts";
 
 const FEATURES = [
   feature("a", "RoadSign", 0, 0),
@@ -33,11 +34,7 @@ const FEATURES = [
 ];
 
 // Entrance has no symbol here: it is drawn as a badge of one
-const ART: PinArt = {
-  symbols: new Map(["RoadSign", "Whetstone", "Rift"].map((id) => [id, ringSymbol(id)])),
-  images: new Map(),
-  glow: glowSymbol(310, 300),
-};
+const ART: PinArtSet = await pinArtSet(["RoadSign", "Whetstone", "Rift"], [310, 300]);
 const DEFAULT: Filters = { hiddenCategories: ["hidden"], hiddenExpansions: [] };
 
 const mounted: Array<{ map: OlMap; target: HTMLElement }> = [];
@@ -46,7 +43,7 @@ afterEach(() => {
     map.setTarget(undefined);
     target.remove();
   }
-  document.documentElement.style.removeProperty("--w3-accent");
+  document.documentElement.style.removeProperty("--w3-row");
 });
 const settled = (map: OlMap): Promise<void> =>
   new Promise((resolve) => map.once("rendercomplete", () => resolve()));
@@ -174,14 +171,16 @@ test("a selected pin leaves its cluster: it is drawn alone over the glow, and th
   expect(groups(layer)).toEqual(["ab", "cd", "f"]);
 });
 
-test("after a token change the layer redraws with the new colour", async () => {
+test("after a token change the layer redraws its badges with the new colour; pictures keep the game's", async () => {
   const { layer, redraw, colourAt } = await mount({
     hiddenCategories: ["hidden", "buffs"],
     hiddenExpansions: [],
   });
-  document.documentElement.style.setProperty("--w3-accent", "#00ff00");
+  const ring = colourAt(102, 100, 7);
+  document.documentElement.style.setProperty("--w3-row", "#00ff00");
   await redraw(() => refreshLayerTokens(layer));
-  expect(colourAt(102, 100, 7)).toEqual([0, 255, 0, 255]);
+  // f is a badge of one, 15 px round: 10 px right of its centre is its fill.
+  expect([colourAt(-100, -100, 10), colourAt(102, 100, 7)]).toEqual([[0, 255, 0, 255], ring]);
 });
 
 test("a label set on the layer is drawn under its pin, and stays drawn when the art changes", async () => {

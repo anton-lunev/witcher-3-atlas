@@ -7,12 +7,13 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import "../../src/index.css";
 import "../../src/i18n/i18n.ts";
-import { LegendFile, PinSymbol, StringsFile } from "../../src/data/schema.ts";
+import { LegendFile, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { countFeatures } from "../../src/map/filters.ts";
 import { filtersAtom } from "../../src/state/preferences.ts";
 import { FilterRow, LegendIcon } from "../../src/ui/FilterRow.tsx";
 import { MapFilters } from "../../src/ui/MapFilters.tsx";
+import { pinArtSet } from "../browser.ts";
 import { feature } from "../builders.ts";
 import { HIDDEN, row, SHOWN, showing } from "../open-app.ts";
 
@@ -186,34 +187,28 @@ test("Tab to a row above the view scrolls it into view", async () => {
     .toBeInTheDocument();
 });
 
-test("a row puts its symbol's origin where the game puts it, not its box's centre (section 6.5)", async () => {
-  // A symbol reaching 100 twips left and 200 up of its origin and 300 right and 100 down: at ×1.8
-  // its origin is at (19.85, 18.35) in the row, its canvas the whole pixels round it.
-  const symbol = Schema.decodeSync(PinSymbol)({
-    id: "Bed",
-    frame: 0,
-    viewBox: [-100, -200, 400, 300],
-    layers: [
-      { _tag: "Fill", d: "M-100 -200L300 -200L300 100L-100 100Z", paint: { colour: "#ffffff" } },
-    ],
-  });
-  const art = { symbols: new Map([[symbol.id, symbol]]), images: new Map(), glow: undefined };
+test("a row puts its symbol's anchor where the game puts its origin, to the whole pixel (section 6.5)", async () => {
+  // The legend picture is JPEXS's pin box at ×1.8, 76 × 84 px with the anchor at (36.29, 38.09);
+  // the game's origin is at (19.85, 18.35) in the row.
+  const art = await pinArtSet(["Bed"]);
+  const symbol = art.symbols.get("Bed");
+  if (symbol === undefined) throw new Error("no symbol");
   await render(
     <FilterRow
       name="Lopsided"
       number={1}
       shown
-      icon={<LegendIcon symbol={symbol} art={art} />}
+      icon={<LegendIcon symbol={symbol} />}
       onToggle={() => undefined}
     />,
   );
-  const canvas = page.getByRole("button").element().querySelector("canvas");
-  expect([
-    canvas?.style.left,
-    canvas?.style.top,
-    canvas?.style.width,
-    canvas?.style.height,
-  ]).toEqual(["10px", "0px", "37px", "28px"]);
+  const image = page.getByRole("button").element().querySelector("img");
+  expect([image?.style.left, image?.style.top, image?.width, image?.height]).toEqual([
+    "-16px",
+    "-20px",
+    76,
+    84,
+  ]);
 });
 
 test("the panel was compiled by React Compiler", () => {

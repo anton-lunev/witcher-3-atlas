@@ -9,7 +9,7 @@ import {
   setLayerSelection,
 } from "./features.ts";
 import { useMap } from "./MapContext.ts";
-import type { PinArt } from "./pin-symbols.ts";
+import type { PinArtSet } from "./pin-art.ts";
 
 // The layer keeps the features it was made with, so key this by the region id.
 // Every other prop is applied to the layer as it changes.
@@ -17,7 +17,7 @@ export function FeatureLayer(props: {
   readonly features: ReadonlyArray<Feature>;
   readonly filters: Filters;
   readonly selected: FeatureId | undefined;
-  readonly art: PinArt | undefined;
+  readonly art: PinArtSet | undefined;
   readonly labels: ReadonlyMap<FeatureId, string>;
 }): null {
   const map = useMap();

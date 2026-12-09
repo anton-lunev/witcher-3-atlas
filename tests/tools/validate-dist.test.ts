@@ -38,8 +38,8 @@ beforeAll(async () => {
   // The fixture movie has a 10 × 10 frame, so it needs its own expected size.
   const uiElements = await withStageContext(
     {},
-    (context) => {
-      const file = buildUiElements(context, [{ ...frameInput, size: [10, 10] }]);
+    async (context) => {
+      const file = await buildUiElements(context, [{ ...frameInput, size: [10, 10] }]);
       if (file === undefined)
         throw new Error("the fixture did not produce an interface elements file");
       cpSync(context.dataDir, join(built, "data"), { recursive: true });
@@ -123,14 +123,21 @@ test("a missing data file, tile, page and headers file are each reported", () =>
   expect([...problems].sort()).toEqual(problems);
 });
 
-test("a missing pin bitmap and a missing interface elements file are each reported", () => {
+test("a missing pin picture, frame file and interface elements file are each reported", () => {
   const dist = goodDist();
   const elements = entryOf(dist).uiElements!;
-  const bitmap = filesOf(join(dist, "data")).find((name) => name.startsWith("pin-bitmap."))!;
-  rmSync(join(dist, "data", bitmap));
+  const picture = filesOf(join(dist, "data/pins")).find((name) =>
+    name.startsWith("Entrance-map."),
+  )!;
+  const frame = filesOf(join(dist, "data/ui")).find((name) => name.startsWith("frameInput"))!;
+  rmSync(join(dist, "data/pins", picture));
+  rmSync(join(dist, "data/ui", frame));
+  expect(validateDist(dist)).toEqual(
+    [`missing file: data/pins/${picture}`, `missing file: data/ui/${frame}`].toSorted(),
+  );
   rmSync(join(dist, elements));
   expect(validateDist(dist)).toEqual(
-    [`missing file: data/${bitmap}`, `missing file: ${elements}`].toSorted(),
+    [`missing file: data/pins/${picture}`, `missing file: ${elements}`].toSorted(),
   );
 });
 

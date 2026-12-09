@@ -8,7 +8,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { LayerSwitch } from "../../src/map/LayerSwitch.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
-import { fill, layerOf, manifestOf, PIXEL } from "../browser.ts";
+import { fill, gameSymbols, layerOf, manifestOf } from "../browser.ts";
 import "../../src/i18n/i18n.ts";
 
 const MANIFEST = Schema.decodeUnknownSync(RegionManifest)(
@@ -81,12 +81,11 @@ test("the value is 21 px #ebe3d9 in upper case (section 6.6)", async () => {
 });
 
 test("the arrow buttons keep the game-sized targets and anchor their art at the top left (section 6.6)", async () => {
-  // The symbols as `symbolImages` gives them: 35.4 x 33.3 px drawn in 36 x 34 px images.
-  const arrow = { src: PIXEL, width: 36, height: 34 };
-  const symbols = new Map([
-    ["mapCategoryArrowLeft", arrow],
-    ["mapCategoryArrowRight", arrow],
-  ]);
+  // The symbols' files: 35.4 x 33.3 px drawn in 36 x 34 px images.
+  const symbols = gameSymbols({
+    mapCategoryArrowLeft: [36, 34],
+    mapCategoryArrowRight: [36, 34],
+  });
   await render(
     <GameUiContext value={symbols}>
       <LayerSwitch manifest={MANIFEST} value="regional" onChange={() => {}} />

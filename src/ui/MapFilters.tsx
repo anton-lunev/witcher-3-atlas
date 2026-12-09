@@ -3,11 +3,11 @@ import { Button } from "@ui-sdk/react/button";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { categoryName } from "../data/names.ts";
-import { Expansion, type LegendFile, type PinSymbol, type StringsFile } from "../data/schema.ts";
+import { Expansion, type LegendFile, type PinArt, type StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { CATEGORIES, categoryOf, type CategoryId } from "../map/categories.ts";
 import type { FeatureCounts } from "../map/filters.ts";
-import type { PinArt } from "../map/pin-symbols.ts";
+import type { PinArtSet } from "../map/pin-art.ts";
 import { QuestTypeFilter } from "../quests/QuestTypeFilter.tsx";
 import { filtersAtom } from "../state/preferences.ts";
 import { FILTER_GROUP, FilterHeader, FilterRow, LegendIcon, toggled } from "./FilterRow.tsx";
@@ -19,8 +19,8 @@ const ROW_HEIGHT = 35;
 function categorySymbol(
   category: CategoryId,
   legend: LegendFile | undefined,
-  art: PinArt | undefined,
-): PinSymbol | undefined {
+  art: PinArtSet | undefined,
+): PinArt | undefined {
   for (const { pinType } of legend?.pinTypes ?? []) {
     const symbol = art?.symbols.get(pinType);
     if (symbol !== undefined && categoryOf(pinType) === category) return symbol;
@@ -32,7 +32,7 @@ export function MapFilters(props: {
   readonly legend: LegendFile | undefined;
   readonly strings: StringsFile | undefined;
   readonly counts: FeatureCounts;
-  readonly art: PinArt | undefined;
+  readonly art: PinArtSet | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useAtom(filtersAtom);
@@ -71,11 +71,7 @@ export function MapFilters(props: {
                 name={categoryName(id, props.strings, props.legend) ?? catalogCategory[id]}
                 number={counts.categories[id]}
                 shown={!filters.hiddenCategories.includes(id)}
-                icon={
-                  symbol === undefined || props.art === undefined ? null : (
-                    <LegendIcon symbol={symbol} art={props.art} />
-                  )
-                }
+                icon={symbol === undefined ? null : <LegendIcon symbol={symbol} />}
                 onToggle={() =>
                   setFilters({
                     ...filters,

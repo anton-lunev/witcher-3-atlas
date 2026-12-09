@@ -41,12 +41,28 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
   const files = filesOf(out).filter(
     (name) => !name.includes("/tiles/") && !name.includes("/floors-"),
   );
-  expect(files.map((name) => name.replace(/\.[0-9a-f]{16}\./, ".<hash>."))).toEqual([
+  // Each pin's pictures are in data/pins, the files of identical ratios written once.
+  const pictures = files.filter((name) => name.startsWith("data/pins/"));
+  expect(
+    new Set(
+      pictures.map((name) => name.replace(/-(?:map|legend)\.[0-9a-f]{16}\.(?:svg|webp)$/, "")),
+    ),
+  ).toEqual(
+    new Set(
+      ["ArmorRepairTable", "Entrance", "QuestReturn", "RoadSign", "Whetstone"].map(
+        (id) => `data/pins/${id}`,
+      ),
+    ),
+  );
+  expect(
+    files
+      .filter((name) => !name.startsWith("data/pins/"))
+      .map((name) => name.replace(/\.[0-9a-f]{16}\./, ".<hash>.")),
+  ).toEqual([
     "atlas.json",
     "data/.atlas-export",
     "data/coverage.<hash>.json",
     "data/legend.<hash>.json",
-    "data/pin-bitmap.<hash>.png",
     "data/pin-symbols.<hash>.json",
     "data/regions/fixture-land/features.<hash>.json",
     "data/regions/fixture-land/interiors.<hash>.json",

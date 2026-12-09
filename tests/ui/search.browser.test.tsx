@@ -7,7 +7,7 @@ import "../../src/index.css";
 import "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import type { SearchEntry } from "../../src/search/index.ts";
-import { SearchBox, SearchOption } from "../../src/ui/SearchBox.tsx";
+import { SearchBox, SearchListSample } from "../../src/ui/SearchBox.tsx";
 import { field } from "../open-app.ts";
 
 const ENTRIES: ReadonlyArray<SearchEntry> = [
@@ -418,16 +418,10 @@ test("typed with real keys, the query keeps its caret, and only the highlighted 
   ).toEqual(["visible", "hidden"]);
 });
 
-test("a sample row takes its frame from data-highlighted alone", async () => {
-  const screen = await render(
-    <ul>
-      <SearchOption selected>Fixture Mill</SearchOption>
-      <SearchOption selected={false}>Fixture Crossing</SearchOption>
-    </ul>,
-  );
-  const rows = screen.container.querySelectorAll("li");
-  expect([...rows].map((row) => [row.getAttribute("aria-selected"), frame(row)])).toEqual([
-    [null, "visible"],
-    [null, "hidden"],
-  ]);
+test("the /design list sample is the Autocomplete's own list, inside its box, its row framed", async () => {
+  const screen = await render(<SearchListSample text="Fixture Mill" />);
+  const list = page.getByRole("listbox", { name: en.search.results });
+  await expect.element(list).toBeVisible();
+  expect(screen.container.contains(list.element())).toBe(true);
+  expect(frame(option("Fixture Mill").element())).toBe("visible");
 });
