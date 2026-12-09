@@ -34,22 +34,33 @@ test("a region that would shadow another route or file is refused, and nothing i
   for (const id of ["about", "all", "coverage", "data", "assets", "atlas", "index", "404"]) {
     expect(RESERVED_PAGES.has(id)).toBe(true);
     const dir = dist(["fixture-land", id]);
-    expect(() => writeRoutePages(dir)).toThrow(id);
+    expect(() => writeRoutePages(dir)).toThrow(`Reserved route page for region ID "${id}"`);
     expect(readdirSync(dir).sort()).toEqual(["atlas.json", "index.html"]);
   }
 });
 
 test("a region ID that is not a slug is refused", () => {
-  expect(() => writeRoutePages(dist(["Velen Novigrad"]))).toThrow("Velen Novigrad");
-  expect(() => writeRoutePages(dist(["../escape"]))).toThrow("../escape");
-  expect(() => writeRoutePages(dist(["fixture_land"]))).toThrow("fixture_land");
+  for (const id of ["Velen Novigrad", "../escape", "fixture_land", ""]) {
+    expect(() => writeRoutePages(dist([id]))).toThrow(`Invalid slug for region ID "${id}"`);
+  }
 });
 
-test("a build without index.html, without atlas.json or with a malformed one is refused", () => {
+test("a repeated region ID is refused before writing any page", () => {
+  const dir = dist(["fixture-land", "skellige", "fixture-land"]);
+  expect(() => writeRoutePages(dir)).toThrow('Duplicate region ID "fixture-land"');
+  expect(readdirSync(dir).sort()).toEqual(["atlas.json", "index.html"]);
+});
+
+test("a build without index.html or atlas.json is refused", () => {
   expect(() => writeRoutePages(dist(["fixture-land"], false))).toThrow("index.html");
   expect(() => writeRoutePages(tempDir("atlas-dist-"))).toThrow("atlas.json");
+});
+
+test("malformed atlas.json is refused before writing any page", () => {
   const dir = dist(["fixture-land"]);
-  writeFileSync(join(dir, "atlas.json"), JSON.stringify({ regions: [{ manifest: "x" }] }));
-  expect(() => writeRoutePages(dir)).toThrow("atlas.json");
-  expect(readdirSync(dir).sort()).toEqual(["atlas.json", "index.html"]);
+  for (const content of ["{", '{"regions":{}}', '{"regions":[{}]}', '{"regions":[{"id":7}]}']) {
+    writeFileSync(join(dir, "atlas.json"), content);
+    expect(() => writeRoutePages(dir)).toThrow("atlas.json");
+    expect(readdirSync(dir).sort()).toEqual(["atlas.json", "index.html"]);
+  }
 });

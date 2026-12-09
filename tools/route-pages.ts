@@ -31,6 +31,7 @@ export function writeRoutePages(distDir: string): ReadonlyArray<string> {
     throw new Error(invalidRegions);
   }
 
+  const seen = new Set<string>();
   const regionPages = entry.regions.map((region: unknown) => {
     if (
       typeof region !== "object" ||
@@ -41,9 +42,11 @@ export function writeRoutePages(distDir: string): ReadonlyArray<string> {
       throw new Error(invalidRegions);
     }
     const { id } = region;
-    if (RESERVED_PAGES.has(id) || id.length === 0 || /[^a-z0-9-]/.test(id)) {
-      throw new Error(`Invalid route page for region ID "${id}"`);
-    }
+    if (RESERVED_PAGES.has(id)) throw new Error(`Reserved route page for region ID "${id}"`);
+    if (id.length === 0 || /[^a-z0-9-]/.test(id))
+      throw new Error(`Invalid slug for region ID "${id}"`);
+    if (seen.has(id)) throw new Error(`Duplicate region ID "${id}"`);
+    seen.add(id);
     return `${id}.html`;
   });
 
