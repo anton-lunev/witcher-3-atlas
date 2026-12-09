@@ -205,6 +205,9 @@ const DESCRIBED = {
   visible: { minX: -512, maxX: 512, minY: -256, maxY: 256 },
 };
 
+/** The file that holds the fixture's world descriptions. */
+const DESCRIPTION_FILE = "dlc/bob/activation_bob.reddlc";
+
 /** A `.reddlc` with one world description for each list of properties, in that order. */
 const descriptionFile = (
   ...descriptions: ReadonlyArray<ReadonlyArray<FixtureProperty>>
@@ -212,7 +215,7 @@ const descriptionFile = (
   resources: [
     {
       bundle: "bob.bundle",
-      path: "dlc/bob/activation_bob.reddlc",
+      path: DESCRIPTION_FILE,
       compression: 0,
       bytes: writeResource({
         chunks: descriptions.map((properties) => ({
@@ -321,19 +324,19 @@ test("a world description whose visible rectangle is inverted, or whose world si
       corruptInput(() => readMapSettings(game, withAreas("AN_Nowhere"))),
     );
   expect(read(describedAs(1024, { minX: -512, maxX: 512, minY: 300, maxY: -300 }))).toMatchObject({
-    file: "dlc/bob/activation_bob.reddlc",
+    file: DESCRIPTION_FILE,
     offset: 0,
     reason:
       "the visible rectangle of the world description of fixture_land is inverted: worldMiniMapVminY 300 is above worldMiniMapVmaxY -300",
   });
   expect(read(describedAs(Infinity, DESCRIBED.visible))).toMatchObject({
-    file: "dlc/bob/activation_bob.reddlc",
+    file: DESCRIPTION_FILE,
     offset: 0,
     reason:
       "the world description of fixture_land has worldMiniMapSize Infinity, which is not a finite number",
   });
   expect(read(describedAs(1024, { ...DESCRIBED.visible, minX: NaN }))).toMatchObject({
-    file: "dlc/bob/activation_bob.reddlc",
+    file: DESCRIPTION_FILE,
     offset: 0,
     reason:
       "the world description of fixture_land has worldMiniMapVminX NaN, which is not a finite number",
