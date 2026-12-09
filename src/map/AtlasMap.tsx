@@ -33,10 +33,10 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
   const echoes = useRef<Array<Camera>>([]);
   // Not dependencies of the map: a parent passes new functions on every render.
   const cameraChanged = useEffectEvent((camera: Camera) => {
-    // A camera the page already holds changes nothing, so no echo comes back for it.
-    if (props.camera === undefined || !sameCamera(camera, props.camera)) {
-      echoes.current.push(camera);
-    }
+    // A camera equal to the one the page will hold next changes nothing, so no
+    // echo comes back for it. While a write is pending, that is the newest write.
+    const next = echoes.current.at(-1) ?? props.camera;
+    if (next === undefined || !sameCamera(camera, next)) echoes.current.push(camera);
     props.onCameraChange(camera);
   });
   const mapReady = useEffectEvent((ready: OlMap) => props.onMapReady?.(ready));

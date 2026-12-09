@@ -220,9 +220,8 @@ test("the map is created once, whatever new callbacks and equal cameras a parent
   });
   const screen = await render(frame(props()));
   await expect.poll(() => ready.length).toBe(1);
+  // Effects run inside the awaited rerender: a recreated map would be reported by now.
   for (let i = 0; i < 5; i++) await screen.rerender(frame(props()));
-  // the newest map: a recreated one would have replaced the first
-  await settled(ready.at(-1)!);
   expect(ready).toHaveLength(1);
 });
 
@@ -241,6 +240,29 @@ test("the echo of the map's own write does not pull back a newer move, and a cam
   // a link or a typed URL still moves the map
   await screen.rerender(frame({ ...base, camera: { x: 10, y: -10, res: 4 } }));
   expect(view.getCenter()).toEqual([10, -10]);
+});
+
+test("a move away and back before the page commits either is not pulled back when both echoes arrive", async () => {
+  recordImages();
+  const { map, moves, screen, base } = await mount({ camera: { x: 0, y: 0, res: 4 } });
+  const view = map.getView();
+  const moveTo = (center: Array<number>) => {
+    const moved = new Promise((resolve) => map.once("moveend", resolve));
+    view.setCenter(center);
+    return moved;
+  };
+  // A to B and back to exactly A, while the page still holds A
+  await moveTo([50, 20]);
+  await moveTo([0, 0]);
+  expect(moves.slice(-2)).toEqual([
+    { x: 50, y: 20, res: 4 },
+    { x: 0, y: 0, res: 4 },
+  ]);
+  // a new gesture moves the view before the page's updates arrive
+  view.setCenter([-60, 10]);
+  await screen.rerender(frame({ ...base, camera: { x: 50, y: 20, res: 4 } }));
+  await screen.rerender(frame({ ...base, camera: { x: 0, y: 0, res: 4 } }));
+  expect(view.getCenter()).toEqual([-60, 10]);
 });
 
 test("the map component was compiled by React Compiler", () => {
