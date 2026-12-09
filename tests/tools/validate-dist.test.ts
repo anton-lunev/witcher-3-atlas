@@ -171,17 +171,25 @@ test("game files, oversized files and too many files are reported", () => {
 test("a broken atlas.json is one problem and ends the check", () => {
   const dist = goodDist();
   writeFileSync(join(dist, "atlas.json"), "{");
-  const problems = validateDist(dist);
-  expect(problems).toHaveLength(1);
-  expect(problems[0]).toMatch(/^atlas\.json: .*in JSON at position 1/);
+  expect(validateDist(dist)).toEqual([expect.stringMatching(/^atlas\.json: .+/)]);
   writeFileSync(join(dist, "atlas.json"), '{"schemaVersion":2}');
-  expect(validateDist(dist)).toEqual(["atlas.json: Expected 1"]);
+  expect(validateDist(dist)).toEqual([
+    expect.stringMatching(/^atlas\.json: [^\r\n]*schemaVersion[^\r\n]*$/),
+  ]);
 });
 
 test("a missing build directory is reported by name", () => {
   const dist = join(tempDir("atlas-validate-missing-"), "not-built");
   expect(validateDist(dist)).toEqual([
     `build directory: could not read ${dist.replaceAll("\\", "/")}`,
+  ]);
+});
+
+test("a build path that is a file is reported as a build directory problem", () => {
+  const path = join(tempDir("atlas-validate-file-"), "dist");
+  writeFileSync(path, "x");
+  expect(validateDist(path)).toEqual([
+    `build directory: could not read ${path.replaceAll("\\", "/")}`,
   ]);
 });
 

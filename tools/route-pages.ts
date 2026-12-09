@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Order } from "effect";
 
 export const RESERVED_PAGES: ReadonlySet<string> = new Set([
   "index",
@@ -11,6 +12,10 @@ export const RESERVED_PAGES: ReadonlySet<string> = new Set([
   "assets",
   "404",
 ]);
+
+export function routePages(regionIds: ReadonlyArray<string>): ReadonlyArray<string> {
+  return ["about.html", ...regionIds.map((id) => `${id}.html`)].toSorted(Order.String);
+}
 
 export function writeRoutePages(distDir: string): ReadonlyArray<string> {
   const atlasJson = readFileSync(join(distDir, "atlas.json"), "utf8");
@@ -32,7 +37,7 @@ export function writeRoutePages(distDir: string): ReadonlyArray<string> {
   }
 
   const seen = new Set<string>();
-  const regionPages = entry.regions.map((region: unknown) => {
+  const regionIds = entry.regions.map((region: unknown) => {
     if (
       typeof region !== "object" ||
       region === null ||
@@ -47,11 +52,11 @@ export function writeRoutePages(distDir: string): ReadonlyArray<string> {
       throw new Error(`Invalid slug for region ID "${id}"`);
     if (seen.has(id)) throw new Error(`Duplicate region ID "${id}"`);
     seen.add(id);
-    return `${id}.html`;
+    return id;
   });
 
   const index = readFileSync(join(distDir, "index.html"));
-  const pages = ["about.html", ...regionPages].sort();
+  const pages = routePages(regionIds);
   for (const page of pages) writeFileSync(join(distDir, page), index);
   return pages;
 }

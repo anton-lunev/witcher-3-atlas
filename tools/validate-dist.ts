@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, posix, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { Predicate, Schema } from "effect";
@@ -12,6 +12,7 @@ import {
   UiElementsFile,
 } from "../src/data/schema.ts";
 import { isListedTile, tilePath } from "../src/map/tile-path.ts";
+import { routePages } from "./route-pages.ts";
 
 export interface DistLimits {
   readonly maxFiles: number;
@@ -83,7 +84,13 @@ export function validateDist(
   limits: DistLimits = HOSTING_LIMITS,
 ): ReadonlyArray<string> {
   const directoryProblem = `build directory: could not read ${distDir.replaceAll(sep, "/")}`;
-  if (!existsSync(distDir)) return [directoryProblem];
+  try {
+    if (statSync(distDir, { throwIfNoEntry: false })?.isDirectory() !== true) {
+      return [directoryProblem];
+    }
+  } catch {
+    return [directoryProblem];
+  }
 
   let atlas: AtlasEntry;
   try {
@@ -96,8 +103,10 @@ export function validateDist(
     if (cause instanceof SyntaxError)
       return [`atlas.json: ${cause.message.replace(/\r?\n/g, " ")}`];
     if (Schema.isSchemaError(cause)) {
-      const [message] = cause.message.split(/\r?\n/, 1);
-      return [`atlas.json: ${message ?? "invalid atlas entry"}`];
+      const [message = "invalid atlas entry", location = ""] = cause.message.split(/\r?\n/, 2);
+      const field = location.trim();
+      const detail = field.startsWith("at [") ? `${message} ${field}` : message;
+      return [`atlas.json: ${detail}`];
     }
     return ["atlas.json: could not read file"];
   }
@@ -175,7 +184,7 @@ export function validateDist(
     }
   }
 
-  for (const name of ["index.html", "about.html", ...atlas.regions.map(({ id }) => `${id}.html`)]) {
+  for (const name of ["index.html", ...routePages(atlas.regions.map(({ id }) => id))]) {
     if (!files.has(name)) problems.add(`missing page: ${name}`);
   }
   for (const [name, size] of files) {
