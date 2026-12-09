@@ -23,6 +23,7 @@ import {
 } from "./manifest.ts";
 import {
   compare,
+  type Comparison,
   type CompareOptions,
   judge,
   type Judgement,
@@ -88,10 +89,12 @@ export function optionsOf(argv: ReadonlyArray<string>) {
 }
 
 /**
- * Why the run must not empty `out`, or undefined when it may. `out` must not hold the working
- * folder, must lie outside the repository or inside its git-ignored `reference/` folder (not that
- * folder itself), and must not overlap a `kept` folder (the reference folder, the game root); as
- * written or where links and junctions lead. All paths are absolute.
+ * Why the run must not empty `out`, or undefined when it may. `out` must not be the repository or
+ * one of its ancestors, must not hold the working folder, must not be, hold or lie inside a kept
+ * folder (the reference folder, the game root) or `reference/ui-reference`, and must lie outside
+ * the repository or strictly inside its git-ignored `reference/` folder. Each rule is checked on
+ * the paths as written and where links and junctions lead, so the answer does not depend on the
+ * working folder beyond the rule about it. All paths are absolute.
  */
 export function unsafeOut(
   out: string,
@@ -101,16 +104,24 @@ export function unsafeOut(
     readonly kept: ReadonlyArray<string>;
   },
 ): string | undefined {
-  const real = realPath(out);
-  if (within(out, folders.cwd) || within(real, realPath(folders.cwd))) {
-    return `--out ${out} holds the working folder`;
+  const forms = (path: string): ReadonlyArray<string> => [path, realPath(path)];
+  const outs = forms(out);
+  const holds = (folder: string): boolean =>
+    outs.some((form) => forms(folder).some((other) => within(form, other)));
+  if (holds(folders.repository)) return `--out ${out} holds the repository`;
+  if (holds(folders.cwd)) return `--out ${out} holds the working folder`;
+  for (const repository of forms(folders.repository)) {
+    const ignored = join(repository, "reference");
+    const misplaced = outs.some(
+      (form) =>
+        within(repository, form) && (!within(ignored, form) || relative(ignored, form) === ""),
+    );
+    if (misplaced) {
+      return `--out ${out} is in the repository but not inside its git-ignored reference/ folder`;
+    }
   }
-  const repository = realPath(folders.repository);
-  const ignored = join(repository, "reference");
-  if (within(repository, real) && (!within(ignored, real) || relative(ignored, real) === "")) {
-    return `--out ${out} is in the repository but not inside its git-ignored reference/ folder`;
-  }
-  const overlapping = folders.kept.find((folder) => overlaps(folder, out));
+  const kept = [...folders.kept, join(folders.repository, "reference", "ui-reference")];
+  const overlapping = kept.find((folder) => overlaps(folder, out));
   return overlapping === undefined ? undefined : `--out ${out} overlaps ${overlapping}`;
 }
 
@@ -267,7 +278,7 @@ async function measure(
     ...(entry.open === undefined ? {} : { open: entry.open }),
   };
   const judgement = judgementAt(entry, ratio);
-  let comparison: ReturnType<typeof compare>;
+  let comparison: Comparison;
   try {
     if (judgement === undefined) throw new Error(`no calibration for ratio ${ratio}`);
     const inputs = comparisonInputs(
@@ -315,12 +326,12 @@ export function uncovered(
 }
 
 /** The groups of the results, in the order they first appear. */
-export const groupsOf = (results: ReadonlyArray<Result>): ReadonlyArray<string> => [
+const groupsOf = (results: ReadonlyArray<Result>): ReadonlyArray<string> => [
   ...new Set(results.map((result) => result.group)),
 ];
 
 /** The counts of one group at one ratio, or undefined when it has no result there. */
-export function cellOf(
+function cellOf(
   results: ReadonlyArray<Result>,
   group: string,
   ratio: FidelityRatio,

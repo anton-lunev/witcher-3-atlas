@@ -42,24 +42,47 @@ test("a leading -- from pnpm is dropped, and the options are read either way", (
   expect(() => optionsOf(["--base", "x"])).toThrow();
 });
 
-test("--out must lie outside the repository or inside its reference folder, apart from what is kept", () => {
+test("--out is refused where emptying it could delete the repository, a reference or the game", () => {
   // removed when the test file ends (Global Constraints: never mkdtempSync)
   const root = tempDir("fidelity-out-");
   const repository = join(root, "repo");
-  mkdirSync(join(repository, "reference"), { recursive: true });
+  const work = join(root, "work");
+  mkdirSync(join(repository, "reference", "ui-reference"), { recursive: true });
   mkdirSync(join(repository, "src"));
-  const kept = [join(repository, "reference", "fidelity-reference"), join(root, "game")];
-  const check = (out: string) => unsafeOut(out, { repository, cwd: repository, kept });
-  expect(check(join(repository, "reference", "fidelity"))).toBeUndefined();
-  expect(check(join(root, "elsewhere"))).toBeUndefined();
-  expect(check(join(repository, "src"))).toContain("not inside its git-ignored reference/ folder");
-  expect(check(join(repository, "reference"))).toContain("not inside");
-  expect(check(root)).toContain("holds the working folder");
-  expect(check(join(repository, "reference", "fidelity-reference", "x"))).toContain("overlaps");
-  expect(check(join(root, "game", "out"))).toContain("overlaps");
-  // A junction (a link on Linux and macOS) outside the repository that leads into it.
+  mkdirSync(join(root, "elsewhere"));
+  mkdirSync(work);
+  const fidelityReference = join(root, "refs", "fidelity-reference");
+  const kept = [fidelityReference, join(root, "game")];
+  // A junction (a link on Linux and macOS) outside the repository that leads into it, and one
+  // inside the repository that leads out of it.
   symlinkSync(join(repository, "src"), join(root, "link"), "junction");
-  expect(check(join(root, "link", "out"))).toContain("not inside");
+  symlinkSync(join(root, "elsewhere"), join(repository, "src", "link"), "junction");
+  const cases: ReadonlyArray<readonly [string, string | undefined]> = [
+    [join(repository, "reference", "fidelity"), undefined],
+    [join(root, "elsewhere", "fidelity"), undefined],
+    [repository, "holds the repository"],
+    [root, "holds the repository"],
+    [join(repository, "src"), "not inside its git-ignored reference/ folder"],
+    [join(repository, "reference"), "not inside"],
+    [join(repository, "reference", "ui-reference"), "overlaps"],
+    [join(repository, "reference", "ui-reference", "proto"), "overlaps"],
+    [fidelityReference, "overlaps"],
+    [join(fidelityReference, "x"), "overlaps"],
+    [join(root, "refs"), "overlaps"],
+    [join(root, "game", "out"), "overlaps"],
+    [join(root, "link", "out"), "not inside"],
+    [join(repository, "src", "link", "out"), "not inside"],
+  ];
+  // The same answers whether the tool runs from the repository or from elsewhere.
+  for (const cwd of [repository, work]) {
+    for (const [out, refusal] of cases) {
+      const answer = unsafeOut(out, { repository, cwd, kept });
+      if (refusal === undefined) expect(answer, out).toBeUndefined();
+      else expect(answer, out).toContain(refusal);
+    }
+  }
+  expect(unsafeOut(join(work, "out"), { repository, cwd: work, kept })).toBeUndefined();
+  expect(unsafeOut(work, { repository, cwd: work, kept })).toContain("holds the working folder");
 });
 
 test("excluded rectangles are blanked in both images, or only in the app's against a screenshot", () => {
