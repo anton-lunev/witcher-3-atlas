@@ -6,7 +6,8 @@ import { Button } from "../components/ui/button.tsx";
 import { Checkbox } from "../components/ui/checkbox.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog.tsx";
 import { singleKeyShortcutsAtom } from "../state/preferences.ts";
-import { DIALOG_FILL, HINT_LABEL, TEXT_BUTTON } from "../ui/classes.ts";
+import { DIALOG_MESSAGE, DIALOG_TITLE, HINT_LABEL, TEXT_BUTTON } from "../ui/classes.ts";
+import { GameDialogPanel } from "../ui/GameDialog.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { shortcuts, type ShortcutId } from "./registry.ts";
 
@@ -69,22 +70,12 @@ export function ShortcutHelpPanel(props: {
     quests: t("shortcuts.quests"),
   };
   return (
-    <div
-      className={`${DIALOG_FILL} w3-frame-dialog max-h-[calc(100dvh-20px)] w-[min(720px,calc(100vw-20px))] overflow-y-auto`}
+    <GameDialogPanel
+      className="max-h-[calc(100dvh-20px)] w-[min(720px,calc(100vw-20px))] overflow-y-auto"
+      title={<Heading className={DIALOG_TITLE}>{t("shortcuts.heading")}</Heading>}
     >
-      <div className="relative isolate grid min-h-16 place-items-center px-3 text-center">
-        <GameSymbol
-          name="dialogHeader"
-          className="pointer-events-none absolute -z-10 h-auto max-w-full"
-        />
-        <Heading className="text-[24px] leading-none font-normal tracking-[1px] text-w3-dialog-title uppercase">
-          {t("shortcuts.heading")}
-        </Heading>
-      </div>
       <div className="grid gap-3 px-3 pb-3 sm:px-6 sm:pb-5">
-        <Description className="text-center text-[24px] leading-tight text-w3-dialog-text">
-          {t("shortcuts.description")}
-        </Description>
+        <Description className={DIALOG_MESSAGE}>{t("shortcuts.description")}</Description>
         <dl className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-[15px] gap-y-1 leading-tight">
           {shortcuts.map((shortcut) => (
             <div key={shortcut.id} className="contents">
@@ -102,7 +93,7 @@ export function ShortcutHelpPanel(props: {
           </Button>
         </div>
       </div>
-    </div>
+    </GameDialogPanel>
   );
 }
 

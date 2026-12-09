@@ -8,6 +8,19 @@ export const PANEL = "w3-frame bg-w3-panel";
 /** The message dialog body fill (section 6.10), which section 2.2 has no token for. */
 export const DIALOG_FILL = "bg-[rgb(14_13_12/0.949)]";
 
+/**
+ * Overlay 400's title and message (sections 3.3 and 6.10), 24 px with the fields' leading of 2: lines
+ * (18100 + 4240) / 20480 × 24 + 2 = 28.18 px apart. Each block starts at its first line's cap top, so
+ * a block put at the game's field y + 2 px gutter + (18100 / 20480 − 0.707) × 24 has its baseline
+ * where the game's is, whatever the face's own ascent. They keep the game's size on every screen
+ * (section 3.4). Size and line height are important because the generated dialog title and
+ * description set their own.
+ */
+export const DIALOG_TITLE =
+  "text-[24px]! leading-[28.18px]! font-normal tracking-[1px] text-w3-dialog-title uppercase [text-box:trim-start_cap_alphabetic]";
+export const DIALOG_MESSAGE =
+  "text-[24px]! leading-[28.18px]! text-center text-w3-dialog-text [text-box:trim-start_cap_alphabetic]";
+
 /** Key hint labels use the game's text colour, size and glow (sections 3.3 and 4.5). */
 export const HINT_LABEL = "text-[22px] text-w3-hint w3-glow";
 

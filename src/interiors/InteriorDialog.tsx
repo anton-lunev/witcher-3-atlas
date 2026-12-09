@@ -4,12 +4,11 @@ import { Button } from "../components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog.tsx";
 import type { FloorId, WorldPosition } from "../data/schema.ts";
 import type { FloorMarker } from "../quests/model.ts";
-import { DIALOG_FILL, TEXT_BUTTON } from "../ui/classes.ts";
-import { GameSymbol } from "../ui/gameUi.tsx";
+import { DIALOG_MESSAGE, DIALOG_TITLE, TEXT_BUTTON } from "../ui/classes.ts";
+import { GameDialogPanel } from "../ui/GameDialog.tsx";
 import { isMapped, worldToFloor, type findFloor } from "./model.ts";
 
 export type OpenFloor = NonNullable<ReturnType<typeof findFloor>>;
-const DIALOG_MESSAGE = "text-center w3-type-item! text-w3-dialog-text";
 
 export function FloorPicture(props: {
   readonly open: OpenFloor;
@@ -76,18 +75,10 @@ export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boo
   const Title = props.modal ? DialogTitle : "h3";
   const Description = props.modal ? DialogDescription : "p";
   return (
-    <div className={`w3-frame-dialog w-full max-w-[720px] ${DIALOG_FILL} text-w3-dialog-text`}>
-      <div className="relative grid min-h-[64px] place-items-center px-[10px]">
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[64px] overflow-hidden">
-          <GameSymbol
-            name="dialogHeader"
-            className="absolute top-0 left-1/2 h-[64px] w-[512px] -translate-x-1/2"
-          />
-        </div>
-        <Title className="relative text-center w3-type-header! font-normal tracking-[1px] text-w3-dialog-title uppercase">
-          {props.name ?? t("interior.title")}
-        </Title>
-      </div>
+    <GameDialogPanel
+      className="w-full max-w-[720px]"
+      title={<Title className={DIALOG_TITLE}>{props.name ?? t("interior.title")}</Title>}
+    >
       <div className="space-y-[10px] px-[10px] pb-[10px]">
         <Description className={DIALOG_MESSAGE}>
           {t("interior.description", { number, total: interior.floors.length })}
@@ -122,7 +113,7 @@ export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boo
           </Button>
         </div>
       </div>
-    </div>
+    </GameDialogPanel>
   );
 }
 
