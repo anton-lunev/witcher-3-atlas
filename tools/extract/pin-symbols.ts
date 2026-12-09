@@ -5,10 +5,11 @@ import {
   type PinPaintLayer,
   type PinPaintRole,
   PinSymbol,
+  PinSymbolId,
   PinSymbolsFile,
   type SourceRef,
 } from "../../src/data/schema.ts";
-import { contentHash, writeHashed } from "../hash.ts";
+import { contentHash, hashedName, writeHashed } from "../hash.ts";
 import { utf8Text } from "./bytes.ts";
 import { parseResource } from "./cr2w.ts";
 import { MissingResource } from "./errors.ts";
@@ -18,6 +19,7 @@ import { encodePng } from "./png.ts";
 import type { ExtractContext } from "./run.ts";
 import {
   EXTERNAL_IMAGE_HIGH,
+  IDENTITY,
   type SwfCharacter,
   type SwfColourTransform,
   type SwfFilter,
@@ -25,10 +27,12 @@ import {
   type SwfMovie,
   type SwfPlacement,
   type SwfRect,
+  type SwfRgba,
   type SwfTexture,
   readSwfResource,
-  readSwfTextures,
   swfChunk,
+  swfMovieOf,
+  swfTexturesOf,
 } from "./swf.ts";
 import {
   type SwfShape,
@@ -38,6 +42,7 @@ import {
   mirrors,
   pathData,
   placedPathData,
+  rounded,
 } from "./swf-shapes.ts";
 
 export const PIN_MOVIE = "gameplay/gui_new/swf/worldmap/panel_worldmap.redswf";
@@ -46,8 +51,9 @@ export const FONTS_XML = "gameplay/gui_new/fonts.xml";
 export const FONT_LANGUAGE = "EN";
 /**
  * The SWF versions read for the font movie. The game's `fonts_en.redswf` is
- * SWF 15, where the pin movie is SWF 12; the strict reader checks that every
- * tag it decodes there ends at its length.
+ * SWF 15, where the pin movie is SWF 12. The reader checks that every tag it
+ * decodes there, DefineFont3 with its kerning table included, ends at its
+ * length; the three fonts of the installed game's movie do.
  */
 export const FONT_SWF_VERSIONS: ReadonlyArray<number> = [12, 15];
 
@@ -70,7 +76,13 @@ export const PAINT_ROLES: ReadonlyMap<string, PinPaintRole> = new Map<string, Pi
   ["#fb712f", "bloodAndWine"],
 ]);
 
+/**
+ * In the order they are checked: a label that is not a `PinSymbolId` before the
+ * frame is resolved, the reasons found while resolving it, and a frame whose
+ * viewBox rounds to no width or height.
+ */
 export const SKIP_REASONS = [
+  "label not a symbol id",
   "bitmap fill",
   "gradient fill",
   "line with a fill",
@@ -78,6 +90,7 @@ export const SKIP_REASONS = [
   "text field",
   "filter",
   "other character",
+  "empty viewBox",
 ] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 
@@ -87,7 +100,7 @@ export interface SkippedFrame {
   readonly reason: SkipReason;
 }
 
-/** A PNG an Image layer names: `href` is `data/pin-bitmap.<contentHash(png)>.png`. */
+/** A PNG an Image layer names: `href` is `data/` and its `hashedName` with the stem `pin-bitmap`. */
 export interface PinBitmap {
   readonly href: string;
   readonly png: Uint8Array;
@@ -112,7 +125,6 @@ export interface PinSymbolSet {
   readonly bitmaps: ReadonlyArray<PinBitmap>;
 }
 
-type Rgba = readonly [number, number, number, number];
 type Layer = typeof PinLayer.Encoded;
 type PaintLayer = typeof PinPaintLayer.Encoded;
 type FilteredLayer = typeof PinFilteredLayer.Encoded;
@@ -125,7 +137,6 @@ interface Drawn {
 }
 
 const NOTHING: Drawn = { layers: [], bounds: undefined };
-const IDENTITY: SwfMatrix = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
 const NO_TINT: SwfColourTransform = { multiply: [1, 1, 1, 1], add: [0, 0, 0, 0] };
 /** Glyph units per em in DefineFont3. */
 const GLYPH_EM = 20480;
@@ -134,7 +145,9 @@ const TEXT_GUTTER = 40;
 const TWIPS_PER_PIXEL = 20;
 const POINT = /(-?\d+(?:\.\d)?) (-?\d+(?:\.\d)?)/g;
 
-const channels = (value: (channel: 0 | 1 | 2 | 3) => number): Rgba => [
+const BITMAP_STEM = "pin-bitmap";
+
+const channels = (value: (channel: 0 | 1 | 2 | 3) => number): SwfRgba => [
   value(0),
   value(1),
   value(2),
@@ -160,13 +173,15 @@ const compose = (parent: SwfColourTransform, child: SwfColourTransform | undefin
         add: channels((at) => child.add[at] * parent.multiply[at] + parent.add[at]),
       };
 
-/** Each channel through `tint`, rounded and clamped to 0 to 255. */
-const tinted = (tint: SwfColourTransform, rgba: Rgba): Rgba =>
-  channels((at) =>
-    Math.max(0, Math.min(255, Math.round(rgba[at] * tint.multiply[at] + tint.add[at]))),
-  );
+/** Channel `at` of value `value` through `tint`, rounded and clamped to 0 to 255. */
+const tintChannel = (tint: SwfColourTransform, at: 0 | 1 | 2 | 3, value: number): number =>
+  Math.max(0, Math.min(255, Math.round(value * tint.multiply[at] + tint.add[at])));
 
-const hex = (rgba: Rgba): string =>
+/** Each channel through `tint`. */
+const tinted = (tint: SwfColourTransform, rgba: SwfRgba): SwfRgba =>
+  channels((at) => tintChannel(tint, at, rgba[at]));
+
+const hex = (rgba: SwfRgba): string =>
   `#${rgba
     .slice(0, 3)
     .map((value) => value.toString(16).padStart(2, "0"))
@@ -224,26 +239,22 @@ function pathBounds(d: string): SwfRect | undefined {
 const drawn = (layers: ReadonlyArray<Layer>, bounds: SwfRect | undefined): Drawn =>
   layers.length === 0 ? NOTHING : { layers, bounds };
 
-/** Rounds to `decimals`, with `0` for `-0`. */
-const rounded = (value: number, decimals: number): number => {
-  const scale = 10 ** decimals;
-  const result = Math.round(value * scale) / scale;
-  return Object.is(result, -0) ? 0 : result;
-};
-
 /** The resolution of one labelled frame: the reasons found on the way, and the bitmaps its Image layers name. */
 class FrameResolver {
   readonly reasons = new Set<SkipReason>();
   readonly bitmaps = new Map<string, Uint8Array>();
   readonly #movie: SwfMovie;
   readonly #sources: PinSources;
+  readonly #stem: string;
 
-  constructor(movie: SwfMovie, sources: PinSources) {
+  /** `stem` starts the hashed name of each PNG. */
+  constructor(movie: SwfMovie, sources: PinSources, stem: string) {
     this.#movie = movie;
     this.#sources = sources;
+    this.#stem = stem;
   }
 
-  paint(rgba: Rgba, tint: SwfColourTransform): PaintLayer["paint"] {
+  paint(rgba: SwfRgba, tint: SwfColourTransform): PaintLayer["paint"] {
     const colour = tinted(tint, rgba);
     if (colour[3] < 255) {
       this.reasons.add("translucent paint");
@@ -476,29 +487,25 @@ class FrameResolver {
       this.reasons.add("bitmap fill");
       return undefined;
     }
-    if (tinted(tint, [0, 0, 0, 255])[3] < 255) {
+    // The multiplier alone: 255 through any multiplier below 1 (256/256) is below 255.
+    if (tint.multiply[3] < 1) {
       this.reasons.add("translucent paint");
     }
     const width = bitmap.x2 - bitmap.x1;
     const height = bitmap.y2 - bitmap.y1;
     const pixels = new Uint8Array(width * height * 4);
+    const source = texture.rgba;
     for (let row = 0; row < height; row++) {
       for (let column = 0; column < width; column++) {
         const from = ((bitmap.y1 + row) * texture.width + bitmap.x1 + column) * 4;
         const to = (row * width + column) * 4;
         for (const at of [0, 1, 2, 3] as const) {
-          pixels[to + at] = Math.max(
-            0,
-            Math.min(
-              255,
-              Math.round((texture.rgba[from + at] ?? 0) * tint.multiply[at] + tint.add[at]),
-            ),
-          );
+          pixels[to + at] = tintChannel(tint, at, source[from + at] ?? 0);
         }
       }
     }
     const png = encodePng(pixels, width, height);
-    const href = `data/pin-bitmap.${contentHash(png)}.png`;
+    const href = `data/${hashedName(this.#stem, "png", png)}`;
     this.bitmaps.set(href, png);
     const fill = multiply(matrix, style.matrix);
     return {
@@ -595,14 +602,18 @@ class FrameResolver {
     const inner = content.layers.flatMap((layer): ReadonlyArray<FilteredLayer> =>
       layer._tag === "Clip" || layer._tag === "Filter" ? [] : [layer],
     );
-    if (kept.length !== filters.length || inner.length !== content.layers.length) {
+    if (
+      !Arr.isReadonlyArrayNonEmpty(kept) ||
+      kept.length !== filters.length ||
+      inner.length !== content.layers.length
+    ) {
       this.reasons.add("filter");
       return NOTHING;
     }
     if (!Arr.isReadonlyArrayNonEmpty(inner) || content.bounds === undefined) {
       return NOTHING;
     }
-    const pinFilters = kept.map((filter) => ({
+    const pinFilters = Arr.map(kept, (filter) => ({
       type: filter.type,
       colour: hex(filter.rgba),
       alpha: filter.rgba[3] / 255,
@@ -614,9 +625,6 @@ class FrameResolver {
       distance: filter.distance,
       knockout: filter.knockout,
     }));
-    if (!Arr.isReadonlyArrayNonEmpty(pinFilters)) {
-      return content;
-    }
     const reach =
       Math.max(
         ...kept.map(
@@ -641,6 +649,7 @@ const glyphPath = (
 const byId = Order.mapInput(Order.String, (symbol: PinSymbol) => symbol.id);
 const byHref = Order.mapInput(Order.String, (bitmap: PinBitmap) => bitmap.href);
 const decodeSymbol = Schema.decodeSync(PinSymbol);
+const isSymbolId = Schema.is(PinSymbolId);
 
 /**
  * The symbols of the labelled frames of the sprite of class `className`, each
@@ -661,23 +670,30 @@ export function pinSymbols(movie: SwfMovie, className: string, sources: PinSourc
   for (const frame of sprite.frames) {
     const { label } = frame;
     if (label === undefined) continue;
-    const resolver = new FrameResolver(movie, sources);
+    const skip = (reason: SkipReason): void => {
+      skipped.push({ label, frame: frame.index, reason });
+    };
+    if (!isSymbolId(label)) {
+      skip("label not a symbol id");
+      continue;
+    }
+    const resolver = new FrameResolver(movie, sources, BITMAP_STEM);
     const { layers, bounds } = resolver.walk(frame.display, IDENTITY, NO_TINT);
     const reason = SKIP_REASONS.find((each) => resolver.reasons.has(each));
     // A frame that draws nothing is skipped as `other character`.
     if (reason !== undefined || bounds === undefined || !Arr.isReadonlyArrayNonEmpty(layers)) {
-      skipped.push({ label, frame: frame.index, reason: reason ?? "other character" });
+      skip(reason ?? "other character");
+      continue;
+    }
+    const [x, y] = [Math.floor(bounds.xMin), Math.floor(bounds.yMin)];
+    const [width, height] = [Math.ceil(bounds.xMax) - x, Math.ceil(bounds.yMax) - y];
+    if (width <= 0 || height <= 0) {
+      skip("empty viewBox");
       continue;
     }
     for (const [href, png] of resolver.bitmaps) bitmaps.set(href, png);
-    const [x, y] = [Math.floor(bounds.xMin), Math.floor(bounds.yMin)];
     symbols.push(
-      decodeSymbol({
-        id: label,
-        frame: frame.index,
-        viewBox: [x, y, Math.ceil(bounds.xMax) - x, Math.ceil(bounds.yMax) - y],
-        layers,
-      }),
+      decodeSymbol({ id: label, frame: frame.index, viewBox: [x, y, width, height], layers }),
     );
   }
   return {
@@ -755,8 +771,9 @@ export function buildPinSymbols(
     return undefined;
   }
   const { bundle, bytes } = game.load(PIN_MOVIE);
-  const movie = readSwfResource(bytes, PIN_MOVIE);
-  const textures = readSwfTextures(bytes, PIN_MOVIE);
+  const resource = parseResource(bytes, PIN_MOVIE);
+  const movie = swfMovieOf(resource, PIN_MOVIE);
+  const textures = swfTexturesOf(resource, PIN_MOVIE);
   const fonts = readFonts(game);
   let set: PinSymbolSet;
   try {
@@ -774,15 +791,12 @@ export function buildPinSymbols(
     return undefined;
   }
 
-  const skippedByReason = new Map<string, number>();
-  for (const { reason } of set.skipped) {
-    skippedByReason.set(reason, (skippedByReason.get(reason) ?? 0) + 1);
-  }
+  // The collector merges the rows by reason and sorts them.
   coverage.source({
     family: "pin-symbols",
     found: set.symbols.length + set.skipped.length,
     emitted: set.symbols.length,
-    skipped: [...skippedByReason].map(([reason, count]) => ({ reason, count })),
+    skipped: set.skipped.map(({ reason }) => ({ reason, count: 1 })),
   });
   const ids = new Set<string>(set.symbols.map((symbol) => symbol.id));
   for (const pinType of new Set(pinTypes.toSorted(Order.String))) {
@@ -799,7 +813,7 @@ export function buildPinSymbols(
   }
 
   for (const { href, png } of set.bitmaps) {
-    const name = writeHashed(context.dataDir, "pin-bitmap", "png", png);
+    const name = writeHashed(context.dataDir, BITMAP_STEM, "png", png);
     if (`data/${name}` !== href) {
       throw new Error(`pin symbols: the bitmap ${href} was written as ${name}`);
     }
@@ -807,7 +821,7 @@ export function buildPinSymbols(
   const source: SourceRef = {
     bundle,
     depotPath: PIN_MOVIE,
-    recordIndex: swfChunk(parseResource(bytes, PIN_MOVIE), PIN_MOVIE).index,
+    recordIndex: swfChunk(resource, PIN_MOVIE).index,
     contentHash: contentHash(bytes),
   };
   return writeHashed(

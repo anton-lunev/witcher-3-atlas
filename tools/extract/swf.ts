@@ -1,5 +1,5 @@
 import { inflateSync } from "node:zlib";
-import { ByteReader, utf8Text } from "./bytes.ts";
+import { ByteReader } from "./bytes.ts";
 import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
 import { decodeDxt1, decodeDxt5, dxt1Size, dxt5Size } from "./dxt.ts";
 import { CorruptInput, MissingResource, UnsupportedVersion } from "./errors.ts";
@@ -93,6 +93,7 @@ export const FONT = {
 /** The high half of a DefineExternalImage2 ID that sub-images refer to by its low half. */
 export const EXTERNAL_IMAGE_HIGH = 0x9 << 16;
 
+export type SwfRgba = readonly [number, number, number, number];
 export interface SwfRect {
   readonly xMin: number;
   readonly yMin: number;
@@ -115,7 +116,7 @@ export interface SwfColourTransform {
 export type SwfFilter =
   | {
       readonly type: "dropShadow" | "glow";
-      readonly rgba: readonly [number, number, number, number];
+      readonly rgba: SwfRgba;
       readonly blurX: number;
       readonly blurY: number;
       /** 0 for a glow. */
@@ -171,7 +172,7 @@ export type SwfCharacter =
       readonly fontClass?: string;
       /** Twips. */
       readonly height: number;
-      readonly rgba?: readonly [number, number, number, number];
+      readonly rgba?: SwfRgba;
       /** 0 left, 1 right, 2 centre, 3 justify; 0 without a layout. */
       readonly align: number;
       readonly leftMargin: number;
@@ -264,6 +265,10 @@ export function readSwfTail(
       12,
     );
   }
+  // The declared length counts the 8-byte header too: the signature, the version and itself.
+  if (declared < 8) {
+    reader.fail(`declares ${declared} bytes, fewer than the 8 of the header`, 8);
+  }
   const length = declared - 8;
   if (inflated.length < length) {
     reader.fail(`declares ${declared} bytes; the stream holds ${inflated.length + 8}`, 8);
@@ -317,11 +322,11 @@ function forEachTag(
 const tagReader = (body: Uint8Array, file: string, tag: Tag): BitReader =>
   new BitReader(body, file, tag.start, tag.end);
 
-/** Throws unless `reader` stopped exactly at the end of `tag`. */
-function decodedExactly(reader: BitReader, tag: Tag): void {
-  if (reader.offset !== tag.end) {
+/** Throws unless the decoding of `tag` stopped at `end`, by default where `reader` is, exactly at the tag's end. */
+function decodedExactly(reader: BitReader, tag: Tag, end = reader.offset): void {
+  if (end !== tag.end) {
     reader.fail(
-      `tag ${tag.code}: decoded ${reader.offset - tag.start} of ${tag.end - tag.start} bytes`,
+      `tag ${tag.code}: decoded ${end - tag.start} of ${tag.end - tag.start} bytes`,
       tag.at,
     );
   }
@@ -427,7 +432,7 @@ function readPlace(reader: BitReader, code: number): PlaceChange {
   };
 }
 
-const IDENTITY: SwfMatrix = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
+export const IDENTITY: SwfMatrix = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
 
 /** The frames of a DefineSprite whose tag list is `[start, end)`, by the display list rules of the data sources section. */
 function readSpriteFrames(
@@ -526,12 +531,11 @@ function readEditText(reader: BitReader, id: number): SwfCharacter {
   };
 }
 
-/** DefineFont3 as a `font` character, up to its bounds table; the kerning table is skipped by the tag length. */
+/** DefineFont3 as a `font` character; the layout's bounds and kerning tables are read past, to the tag's end. */
 function readFont(body: Uint8Array, file: string, tag: Tag, reader: BitReader, id: number) {
   const flags = reader.u8();
   reader.u8(); // language
-  const nameBytes = reader.bytes(reader.u8());
-  const name = utf8Text(nameBytes, file, reader.offset - nameBytes.length).replace(/\0+$/, "");
+  const name = reader.shortString();
   const count = reader.u16();
   const tableAt = reader.offset;
   const offset = (flags & FONT.wideOffsets) !== 0 ? () => reader.u32() : () => reader.u16();
@@ -553,7 +557,15 @@ function readFont(body: Uint8Array, file: string, tag: Tag, reader: BitReader, i
     codes.s16(); // leading
     advances = Array.from({ length: count }, () => codes.s16());
     for (let glyph = 0; glyph < count; glyph++) codes.rect();
+    // KERNINGRECORD: two codes as wide as the code table's, and an s16 adjustment.
+    const kernings = codes.u16();
+    for (let kerning = 0; kerning < kernings; kerning++) {
+      code();
+      code();
+      codes.s16();
+    }
   }
+  decodedExactly(codes, tag);
   return {
     kind: "font",
     id,
@@ -612,12 +624,7 @@ export function parseMovie(body: Uint8Array, version: number, file: string): Swf
         const id = reader.u16();
         reader.u16(); // frame count
         const sprite = readSpriteFrames(body, file, reader.offset, tag.end);
-        if (sprite.end !== tag.end) {
-          reader.fail(
-            `tag ${tag.code}: decoded ${sprite.end - tag.start} of ${tag.end - tag.start} bytes`,
-            tag.at,
-          );
-        }
+        decodedExactly(reader, tag, sprite.end);
         define({ kind: "sprite", id, frames: sprite.frames }, tag.at);
         break;
       }
@@ -661,12 +668,8 @@ export function parseMovie(body: Uint8Array, version: number, file: string): Swf
         reader.u16(); // bitmap format
         const width = reader.u16();
         const height = reader.u16();
-        const text = () => {
-          const bytes = reader.bytes(reader.u8());
-          return utf8Text(bytes, file, reader.offset - bytes.length);
-        };
-        text(); // export name
-        const fileName = text();
+        reader.shortString(); // export name
+        const fileName = reader.shortString();
         decodedExactly(reader, tag);
         externalImages.set(id, { id, fileName, width, height });
         break;
@@ -685,19 +688,22 @@ export function swfChunk(resource: Resource, file: string): Cr2wChunk {
   return chunk;
 }
 
-/** The movie of a `.redswf` resource: the tail of its `CSwfResource` chunk, read with `readSwfTail` and `parseMovie`. */
-export function readSwfResource(
-  bytes: Uint8Array,
+/** The movie of a parsed `.redswf` resource named `file`: the tail of its `CSwfResource` chunk, read with `readSwfTail` and `parseMovie`. */
+export function swfMovieOf(
+  resource: Resource,
   file: string,
   versions: ReadonlyArray<number> = SWF_VERSIONS,
 ): SwfMovie {
-  const { version, body } = readSwfTail(
-    swfChunk(parseResource(bytes, file), file).tail,
-    file,
-    versions,
-  );
+  const { version, body } = readSwfTail(swfChunk(resource, file).tail, file, versions);
   return parseMovie(body, version, `${file}:movie`);
 }
+
+/** `swfMovieOf` the `.redswf` resource in `bytes`. */
+export const readSwfResource = (
+  bytes: Uint8Array,
+  file: string,
+  versions: ReadonlyArray<number> = SWF_VERSIONS,
+): SwfMovie => swfMovieOf(parseResource(bytes, file), file, versions);
 
 const DECODERS: ReadonlyMap<
   string,
@@ -711,13 +717,13 @@ const DECODERS: ReadonlyMap<
 ]);
 
 /**
- * The textures of every `CSwfTexture` chunk of a `.redswf` resource by their
- * linkage name, mip 0 decoded to RGBA. The chunk's tail is a u32 that is not
+ * The textures of every `CSwfTexture` chunk of a parsed `.redswf` resource
+ * named `file` by their linkage name. The chunk's tail is a u32 that is not
  * read, the mip count, and per mip five u32 (width, height, pitch, size, one
- * more) and `size` bytes.
+ * more) and `size` bytes. The sizes and the tail are checked here; mip 0 is
+ * decoded to RGBA when `rgba` is first read.
  */
-export function readSwfTextures(bytes: Uint8Array, file: string): ReadonlyMap<string, SwfTexture> {
-  const resource = parseResource(bytes, file);
+export function swfTexturesOf(resource: Resource, file: string): ReadonlyMap<string, SwfTexture> {
   const textures = new Map<string, SwfTexture>();
   for (const chunk of resource.chunks.filter((each) => each.className === "CSwfTexture")) {
     const fields = chunkFields(resource, chunk);
@@ -733,11 +739,11 @@ export function readSwfTextures(bytes: Uint8Array, file: string): ReadonlyMap<st
         supported: [...DECODERS.keys()].join(", "),
       });
     }
-    // Annotated, so that a call to `fail`, which returns never, narrows `rgba` below.
+    // Annotated, so that a call to `fail`, which returns never, narrows `mip0` below.
     const reader: ByteReader = new ByteReader(chunk.tail, file);
     reader.u32();
     const mips = reader.u32();
-    let rgba: Uint8Array | undefined;
+    let mip0: Uint8Array | undefined;
     for (let mip = 0; mip < mips; mip++) {
       const at = reader.offset;
       const [mipWidth, mipHeight] = [reader.u32(), reader.u32()];
@@ -752,16 +758,29 @@ export function readSwfTextures(bytes: Uint8Array, file: string): ReadonlyMap<st
             at,
           );
         }
-        rgba = decoder.decode(data, width, height);
+        mip0 = data;
       }
     }
-    if (reader.offset !== chunk.tail.length || rgba === undefined) {
+    if (reader.offset !== chunk.tail.length || mip0 === undefined) {
       reader.fail(
         `chunk ${chunk.index}: the tail holds ${chunk.tail.length - reader.offset} bytes after ${mips} mips`,
         chunk.tail.length,
       );
     }
-    textures.set(linkageName, { linkageName, width, height, rgba });
+    const data = mip0;
+    let decoded: Uint8Array | undefined;
+    textures.set(linkageName, {
+      linkageName,
+      width,
+      height,
+      get rgba() {
+        return (decoded ??= decoder.decode(data, width, height));
+      },
+    });
   }
   return textures;
 }
+
+/** `swfTexturesOf` the `.redswf` resource in `bytes`. */
+export const readSwfTextures = (bytes: Uint8Array, file: string): ReadonlyMap<string, SwfTexture> =>
+  swfTexturesOf(parseResource(bytes, file), file);

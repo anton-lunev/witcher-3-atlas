@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { Order, Record, Schema } from "effect";
+import { Record, Schema } from "effect";
 import {
   AtlasEntry,
   CoverageReport,
@@ -263,7 +263,7 @@ async function extractOpened(
     });
   }
   coverage.source({ family: "pin-types", found: pinTypes.size, emitted: pinTypes.size });
-  const pinSymbols = buildPinSymbols(context, [...pinTypes].toSorted(Order.String));
+  const pinSymbols = buildPinSymbols(context, [...pinTypes]);
 
   const strings = Record.fromEntries(marked);
   const locale = Schema.decodeSync(LocaleTag)(ENGLISH);

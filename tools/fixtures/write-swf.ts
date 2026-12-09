@@ -11,6 +11,7 @@ import {
   SWF_VERSIONS,
   TAG,
 } from "../extract/swf.ts";
+import { append, u16, u32 } from "./encode.ts";
 
 export type FixtureRect = readonly [xMin: number, yMin: number, xMax: number, yMax: number];
 export type FixtureRgba = readonly [number, number, number, number];
@@ -180,23 +181,20 @@ class BitWriter {
   }
 
   u8(value: number): void {
-    this.align();
-    this.#bytes.push(value & 0xff);
+    this.raw([value & 0xff]);
   }
 
   u16(value: number): void {
-    this.u8(value);
-    this.u8(value >> 8);
+    this.raw(u16(value));
   }
 
   u32(value: number): void {
-    this.u16(value & 0xffff);
-    this.u16(Math.floor(value / 0x1_0000));
+    this.raw(u32(value));
   }
 
   raw(bytes: Iterable<number>): void {
     this.align();
-    for (const byte of bytes) this.#bytes.push(byte);
+    append(this.#bytes, bytes);
   }
 
   /** NUL-terminated UTF-8. */
@@ -384,16 +382,6 @@ function tag(code: number, body: Uint8Array, long = false): Uint8Array {
 
 const dropped = (body: Uint8Array, bytes = 0): Uint8Array => body.subarray(0, body.length - bytes);
 
-function concat(parts: ReadonlyArray<Uint8Array>): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
-}
-
 function controlTag(control: FixtureControl): Uint8Array {
   const writer = new BitWriter();
   switch (control.kind) {
@@ -496,7 +484,7 @@ function characterTag(character: FixtureCharacter): Uint8Array {
     case "sprite": {
       writer.u16(character.id);
       writer.u16(character.tags.filter((control) => control.kind === "show").length);
-      const body = concat([
+      const body = Buffer.concat([
         writer.bytes(),
         ...character.tags.map(controlTag),
         tag(TAG.end, new Uint8Array(0)),
@@ -555,7 +543,7 @@ export function writeMovie(movie: MovieFixture): Uint8Array {
     classes.u16(id);
     classes.string(name);
   }
-  return concat([
+  return Buffer.concat([
     header.bytes(),
     ...movie.characters.map(characterTag),
     tag(TAG.symbolClass, classes.bytes()),

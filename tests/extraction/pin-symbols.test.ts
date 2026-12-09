@@ -9,6 +9,7 @@ import { PIN_MOVIE, buildPinSymbols } from "../../tools/extract/pin-symbols.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { readSwfTextures } from "../../tools/extract/swf.ts";
 import { contentHash } from "../../tools/hash.ts";
+import { FIXTURE_MOVIE, pinMovieResource } from "../../tools/fixtures/pin-symbols.ts";
 import {
   emptyDir,
   filesOf,
@@ -109,5 +110,43 @@ test("a game without the movie gets a coverage row and no file", async () => {
     ]);
     expect(report.sources).toEqual([]);
     expect(existsSync(context.dataDir)).toBe(false);
+  });
+});
+
+test("the skipped frames reach the coverage report merged and sorted by reason", async () => {
+  // Frame 0's label is not a symbol id, and without the texture frame 4 is a bitmap fill.
+  const movie = {
+    ...FIXTURE_MOVIE,
+    characters: FIXTURE_MOVIE.characters.map((character) =>
+      character.kind === "sprite" && character.id === 20
+        ? {
+            ...character,
+            tags: character.tags.map((control) =>
+              control.kind === "label" && control.name === "RoadSign"
+                ? { ...control, name: "Road Sign" }
+                : control,
+            ),
+          }
+        : character,
+    ),
+  };
+  await withStageContext({}, (context) => {
+    const game = {
+      ...context.game,
+      load: (depotPath: string) =>
+        depotPath === PIN_MOVIE
+          ? { bundle: "startup.bundle", bytes: pinMovieResource(movie, false) }
+          : context.game.load(depotPath),
+    };
+    buildPinSymbols({ ...context, game }, []);
+    expect(sourceRow(context.coverage.build("0.0.0.1"), "pin-symbols", undefined)).toEqual({
+      family: "pin-symbols",
+      found: 5,
+      emitted: 3,
+      skipped: [
+        { reason: "bitmap fill", count: 1 },
+        { reason: "label not a symbol id", count: 1 },
+      ],
+    });
   });
 });

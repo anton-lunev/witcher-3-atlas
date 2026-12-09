@@ -1,6 +1,7 @@
 import { FONTS_XML, PIN_MOVIE, PIN_SPRITE_CLASS } from "../extract/pin-symbols.ts";
 import type { FixturePart } from "./build.ts";
 import { u32 } from "./encode.ts";
+import { encodeSolidBlocks } from "./write-texture-cache.ts";
 import { type MovieFixture, writeMovie, writeSwfTail } from "./write-swf.ts";
 import { prop, writeResource } from "./write-resource.ts";
 
@@ -225,40 +226,51 @@ export const FIXTURE_FONT_MOVIE: MovieFixture = {
   symbols: [],
 };
 
-/** One DXT5 block of one opaque colour: alpha 255 and 255 with zero indices, then the colour twice with zero indices. */
-const opaqueBlock = (colour: number): ReadonlyArray<number> => [
-  255,
-  255,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  colour & 0xff,
-  colour >> 8,
-  colour & 0xff,
-  colour >> 8,
-  0,
-  0,
-  0,
-  0,
-];
+/** The fixture texture: 8 × 8 pixels, the top-left 4 × 4 white, the rest black, all opaque. */
+export const FIXTURE_TEXTURE = {
+  width: 8,
+  height: 8,
+  rgba: new Uint8Array(8 * 8 * 4).map((_, index) =>
+    index % 4 === 3 || (Math.floor(index / 32) < 4 && index % 32 < 16) ? 255 : 0,
+  ),
+} as const;
 
 /**
  * The texture chunk's tail: an unread u32, one mip of 8 × 8 pixels (width,
- * height, pitch, size and one more u32), then four DXT5 blocks in row order:
- * the top-left block white, the others black.
+ * height, pitch, size and one more u32), then its four DXT5 blocks in row order.
  */
 const textureTail = Uint8Array.from([
   ...u32(0),
   ...u32(1),
   ...[8, 8, 32, 64, 0].flatMap(u32),
-  ...opaqueBlock(0xffff),
-  ...opaqueBlock(0x0000),
-  ...opaqueBlock(0x0000),
-  ...opaqueBlock(0x0000),
+  ...encodeSolidBlocks({ path: TEXTURE, ...FIXTURE_TEXTURE }),
 ]);
+
+/** The world map movie resource of `movie`: its `CSwfResource` chunk, then the texture's chunk unless `texture` is false. */
+export const pinMovieResource = (movie = FIXTURE_MOVIE, texture = true): Uint8Array =>
+  writeResource({
+    chunks: [
+      {
+        className: "CSwfResource",
+        properties: [prop("linkageName", "String", "panel-worldmap{fixture}.gfx")],
+        tail: writeSwfTail(writeMovie(movie)),
+      },
+      ...(texture
+        ? [
+            {
+              className: "CSwfTexture",
+              properties: [
+                prop("linkageName", "String", TEXTURE),
+                prop("width", "Uint32", 8),
+                prop("height", "Uint32", 8),
+                prop("compression", "ETextureCompression", "TCM_DXTAlpha"),
+              ],
+              tail: textureTail,
+            },
+          ]
+        : []),
+    ],
+  });
 
 const FONTS = [
   `<fonts fontlib="gfxfontlib">`,
@@ -279,25 +291,7 @@ export const pinSymbolsPart: FixturePart = {
       bundle: "startup.bundle",
       path: PIN_MOVIE,
       compression: 1,
-      bytes: writeResource({
-        chunks: [
-          {
-            className: "CSwfResource",
-            properties: [prop("linkageName", "String", "panel-worldmap{fixture}.gfx")],
-            tail: writeSwfTail(writeMovie(FIXTURE_MOVIE)),
-          },
-          {
-            className: "CSwfTexture",
-            properties: [
-              prop("linkageName", "String", TEXTURE),
-              prop("width", "Uint32", 8),
-              prop("height", "Uint32", 8),
-              prop("compression", "ETextureCompression", "TCM_DXTAlpha"),
-            ],
-            tail: textureTail,
-          },
-        ],
-      }),
+      bytes: pinMovieResource(),
     },
     {
       bundle: "startup.bundle",
@@ -314,7 +308,8 @@ export const pinSymbolsPart: FixturePart = {
           {
             className: "CSwfResource",
             properties: [prop("linkageName", "String", "fonts_en{fixture}.gfx")],
-            tail: writeSwfTail(writeMovie(FIXTURE_FONT_MOVIE)),
+            // SWF 15, as the game's font movie is.
+            tail: writeSwfTail(writeMovie(FIXTURE_FONT_MOVIE), { version: 15 }),
           },
         ],
       }),

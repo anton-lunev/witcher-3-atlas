@@ -98,7 +98,12 @@ function checkField(texture: TextureFixture, field: string, value: number, max: 
  * colour whose red, green and blue are 0 or 255, which both endpoints then
  * hold with every index zero; anything else is a fixture mistake.
  */
-function encodeSolidBlocks({ path, width, height, rgba }: TextureFixture): Uint8Array {
+export function encodeSolidBlocks({
+  path,
+  width,
+  height,
+  rgba,
+}: Pick<TextureFixture, "path" | "width" | "height" | "rgba">): Uint8Array {
   if (width % 4 !== 0 || height % 4 !== 0 || rgba.length !== width * height * 4) {
     throw new Error(
       `${path}: ${width} × ${height} with ${rgba.length} bytes is not whole 4 × 4 blocks of R, G, B, A`,

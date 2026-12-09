@@ -28,8 +28,12 @@ export function directoryHash(
   return contentHash(new TextEncoder().encode(lines));
 }
 
+/** The file name `<name>.<hash>.<extension>` of `bytes`, with their `contentHash`. */
+export const hashedName = (name: string, extension: string, bytes: Uint8Array): string =>
+  `${name}.${contentHash(bytes)}.${extension}`;
+
 /**
- * Writes `bytes` to `<dir>/<name>.<hash>.<extension>`, creating `dir`, and
+ * Writes `bytes` to `dir` under their `hashedName`, creating `dir`, and
  * returns the file name without the directory.
  */
 export function writeHashed(
@@ -38,7 +42,7 @@ export function writeHashed(
   extension: string,
   bytes: Uint8Array,
 ): string {
-  const fileName = `${name}.${contentHash(bytes)}.${extension}`;
+  const fileName = hashedName(name, extension, bytes);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, fileName), bytes);
   return fileName;

@@ -1,28 +1,38 @@
 import { deflateSync, inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 import { MissingResource, UnsupportedVersion } from "../../tools/extract/errors.ts";
-import { type PinSources, pinSymbols } from "../../tools/extract/pin-symbols.ts";
+import { FONT_SWF_VERSIONS, type PinSources, pinSymbols } from "../../tools/extract/pin-symbols.ts";
 import { parseMovie, readSwfTail } from "../../tools/extract/swf.ts";
-import { FIXTURE_FONT_MOVIE, FIXTURE_MOVIE } from "../../tools/fixtures/pin-symbols.ts";
+import {
+  FIXTURE_FONT_MOVIE,
+  FIXTURE_MOVIE,
+  FIXTURE_TEXTURE,
+} from "../../tools/fixtures/pin-symbols.ts";
 import { type MovieFixture, writeMovie, writeSwfTail } from "../../tools/fixtures/write-swf.ts";
 import { caught, corruptInput } from "./helpers.ts";
 
 const FILE = "fixture.redswf";
 const CLASS = "panel_worldmap_fla.PinIcon_122";
 const body = writeMovie(FIXTURE_MOVIE);
-// the fixture texture: 8 x 8, the top-left 4 x 4 white, the rest black, all opaque
-const texture = new Uint8Array(8 * 8 * 4).map((_, i) =>
-  i % 4 === 3 || (Math.floor(i / 32) < 4 && i % 32 < 16) ? 255 : 0,
-);
+const fontTail = writeSwfTail(writeMovie(FIXTURE_FONT_MOVIE), { version: 15 });
 const SOURCES: PinSources = {
   textures: new Map([
     [
       "panel-worldmap{fixture}_i1.dds",
-      { linkageName: "panel-worldmap{fixture}_i1.dds", width: 8, height: 8, rgba: texture },
+      {
+        linkageName: "panel-worldmap{fixture}_i1.dds",
+        width: 8,
+        height: 8,
+        rgba: FIXTURE_TEXTURE.rgba,
+      },
     ],
   ]),
   fonts: {
-    movie: parseMovie(writeMovie(FIXTURE_FONT_MOVIE), 12, "fonts.redswf"),
+    movie: parseMovie(
+      readSwfTail(fontTail, "fonts.redswf", FONT_SWF_VERSIONS).body,
+      15,
+      "fonts.redswf",
+    ),
     classes: new Map([["NormalFont", { name: "Fixture Sans", bold: false, italic: false }]]),
   },
 };
@@ -315,6 +325,55 @@ test("a fill drawn on the side the convention does not expect still gives its ar
   ]);
 });
 
+/** A movie whose pin sprite has one labelled frame placing shape 1, `square` twips wide, with `bounds`. */
+const oneFrame = (
+  label: string,
+  bounds: readonly [number, number, number, number],
+): MovieFixture => ({
+  frame: [0, 0, 2000, 1000],
+  frameRate: 24,
+  symbols: [[20, CLASS]],
+  characters: [
+    {
+      kind: "shape",
+      version: 1,
+      id: 1,
+      bounds,
+      fills: [{ kind: "solid", rgba: [255, 255, 255, 255] }],
+      lines: [],
+      records: [
+        { kind: "style", moveTo: [0, 0], fill1: 1 },
+        { kind: "line", dx: 0, dy: 0 },
+      ],
+    },
+    {
+      kind: "sprite",
+      id: 20,
+      tags: [
+        { kind: "label", name: label },
+        { kind: "place", depth: 1, charId: 1 },
+        { kind: "show" },
+      ],
+    },
+  ],
+});
+
+test("a frame label that is not a symbol id is a skipped frame", () => {
+  const set = symbolsOf(oneFrame("Road-Sign", [-10, -10, 10, 10]));
+  expect([set.symbols, set.skipped]).toEqual([
+    [],
+    [{ label: "Road-Sign", frame: 0, reason: "label not a symbol id" }],
+  ]);
+});
+
+test("a frame whose viewBox rounds to no width or height is a skipped frame", () => {
+  const set = symbolsOf(oneFrame("Dot", [0, 0, 0, 0]));
+  expect([set.symbols, set.skipped]).toEqual([
+    [],
+    [{ label: "Dot", frame: 0, reason: "empty viewBox" }],
+  ]);
+});
+
 test("truncation at each level names the file and the offset", () => {
   const tail = writeSwfTail(body);
   const padded = new Uint8Array(4096).fill(0x5a);
@@ -358,6 +417,21 @@ test("truncation at each level names the file and the offset", () => {
     offset: 557,
     reason: "no End tag",
   });
+});
+
+test("a declared length below the 8 bytes of the header is corrupt input", () => {
+  expect(failure(() => readSwfTail(writeSwfTail(body, { declaredLength: 7 }), FILE))).toEqual({
+    file: FILE,
+    offset: 8,
+    reason: "declares 7 bytes, fewer than the 8 of the header",
+  });
+});
+
+test("the font movie is read as SWF 15 only where the font versions allow it", () => {
+  expect(readSwfTail(fontTail, "fonts.redswf", FONT_SWF_VERSIONS).version).toBe(15);
+  expect(caught(() => readSwfTail(fontTail, "fonts.redswf"))).toEqual(
+    new UnsupportedVersion({ file: "fonts.redswf", found: "SWF 15", supported: "SWF 12" }),
+  );
 });
 
 test("an unknown signature or SWF version is reported, not guessed at", () => {

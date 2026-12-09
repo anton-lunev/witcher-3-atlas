@@ -31,17 +31,10 @@ export function encodePng(rgba: Uint8Array, width: number, height: number): Uint
   for (let row = 0; row < height; row++) {
     raw.set(rgba.subarray(row * stride, (row + 1) * stride), row * (stride + 1) + 1);
   }
-  const parts = [
+  return Buffer.concat([
     Uint8Array.from(SIGNATURE),
     chunk("IHDR", header),
     chunk("IDAT", deflateSync(raw, { level: 9 })),
     chunk("IEND", new Uint8Array(0)),
-  ];
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
+  ]);
 }

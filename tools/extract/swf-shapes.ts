@@ -1,14 +1,11 @@
-import { utf8Text } from "./bytes.ts";
-import { CorruptInput } from "./errors.ts";
-import type { SwfColourTransform, SwfMatrix, SwfRect } from "./swf.ts";
-
-type Rgba = readonly [number, number, number, number];
+import { ByteReader } from "./bytes.ts";
+import type { SwfColourTransform, SwfMatrix, SwfRect, SwfRgba } from "./swf.ts";
 
 /** The bitmap fill types: `0x41` and `0x43` are clipped, `0x42` and `0x43` are not smoothed. */
 export type SwfBitmapFillType = 0x40 | 0x41 | 0x42 | 0x43;
 
 export type SwfFillStyle =
-  | { readonly kind: "solid"; readonly rgba: Rgba }
+  | { readonly kind: "solid"; readonly rgba: SwfRgba }
   | { readonly kind: "gradient"; readonly type: 0x10 | 0x12 | 0x13 }
   | {
       readonly kind: "bitmap";
@@ -21,7 +18,7 @@ export type SwfFillStyle =
 export interface SwfLineStyle {
   readonly width: number;
   /** All zero when `hasFill` is set: the line is painted by a fill style the pin reader does not read. */
-  readonly rgba: Rgba;
+  readonly rgba: SwfRgba;
   readonly cap: "round" | "butt" | "square";
   readonly join: "round" | "bevel" | "miter";
   readonly miterLimit?: number;
@@ -57,50 +54,45 @@ export interface SwfShape {
 /**
  * A cursor over `[start, end)` of `bytes` that reads the bit fields of
  * `docs/data-sources.md`, section Flash movies, part Binary layouts, most
- * significant bit first, and the little-endian bytes between them. A read
- * that needs a byte at or past `end` throws `CorruptInput` at the offset of
- * the read: the byte that was missing for a bit field, the first byte of the
- * field for an aligned value. `rect`, `matrix`, `colourTransform` and every
- * byte-sized read start on a byte boundary.
+ * significant bit first, and the little-endian bytes between them through a
+ * `ByteReader` over that range. A read that needs a byte at or past `end`
+ * throws `CorruptInput` at the offset in `bytes` where the read started: the
+ * byte that was missing for a bit field, the first byte of the field for an
+ * aligned value. `rect`, `matrix`, `colourTransform` and every byte-sized read
+ * start on a byte boundary.
  */
 export class BitReader {
-  readonly #bytes: Uint8Array;
-  readonly #file: string;
-  readonly #end: number;
-  #offset: number;
+  readonly #bytes: ByteReader;
+  readonly #start: number;
   // The byte the bit fields are read from, and how many of its bits are left.
   #current = 0;
   #bitsLeft = 0;
 
   constructor(bytes: Uint8Array, file: string, start: number, end: number) {
-    this.#bytes = bytes;
-    this.#file = file;
-    this.#end = Math.min(end, bytes.length);
-    this.#offset = start;
+    this.#bytes = new ByteReader(bytes, file).part(start, end - start);
+    this.#start = start;
   }
 
   /** The offset of the next byte not yet read; a byte whose bits are partly read counts as read. */
   get offset(): number {
-    return this.#offset;
+    return this.#start + this.#bytes.offset;
   }
 
   /** The offset of the byte that holds the next bit. */
   get bitOffset(): number {
-    return this.#bitsLeft > 0 ? this.#offset - 1 : this.#offset;
+    return this.#bitsLeft > 0 ? this.offset - 1 : this.offset;
   }
 
-  /** Throws `CorruptInput` for this reader's file at `offset`, by default the byte that holds the next bit. */
+  /** Throws `CorruptInput` for this reader's file at `offset` of `bytes`, by default the byte that holds the next bit. */
   fail(reason: string, offset = this.bitOffset): never {
-    throw new CorruptInput({ file: this.#file, offset, reason });
+    return this.#bytes.fail(reason, offset - this.#start);
   }
 
   ub(width: number): number {
     let value = 0;
     for (let bit = 0; bit < width; bit++) {
       if (this.#bitsLeft === 0) {
-        this.#need(1);
-        this.#current = this.#bytes[this.#offset] ?? 0;
-        this.#offset += 1;
+        this.#current = this.#bytes.u8();
         this.#bitsLeft = 8;
       }
       this.#bitsLeft -= 1;
@@ -124,41 +116,41 @@ export class BitReader {
   }
 
   u8(): number {
-    return this.#take(1);
+    this.align();
+    return this.#bytes.u8();
   }
 
   u16(): number {
-    return this.#take(2);
+    this.align();
+    return this.#bytes.u16();
   }
 
   u32(): number {
-    return this.#take(4);
+    this.align();
+    return this.#bytes.u32();
   }
 
   s16(): number {
-    const value = this.u16();
-    return value >= 0x8000 ? value - 0x1_0000 : value;
+    this.align();
+    return this.#bytes.i16();
   }
 
   s32(): number {
-    const value = this.u32();
-    return value >= 0x8000_0000 ? value - 0x1_0000_0000 : value;
+    this.align();
+    return this.#bytes.i32();
   }
 
   /** `length` bytes as a view of the reader's bytes. */
   bytes(length: number): Uint8Array {
     this.align();
-    this.#need(length);
-    const start = this.#offset;
-    this.#offset += length;
-    return this.#bytes.subarray(start, start + length);
+    return this.#bytes.bytes(length);
   }
 
-  rgb(): Rgba {
+  rgb(): SwfRgba {
     return [this.u8(), this.u8(), this.u8(), 255];
   }
 
-  rgba(): Rgba {
+  rgba(): SwfRgba {
     return [this.u8(), this.u8(), this.u8(), this.u8()];
   }
 
@@ -209,34 +201,15 @@ export class BitReader {
     return { multiply: [r / 256, g / 256, b / 256, a / 256], add };
   }
 
-  /** NUL-terminated UTF-8. */
+  /** NUL-terminated UTF-8; a string without its NUL is reported at its start. */
   string(): string {
     this.align();
-    const start = this.#offset;
-    const nul = this.#bytes.subarray(start, this.#end).indexOf(0);
-    if (nul === -1) {
-      this.fail("string has no terminating NUL", this.#end);
-    }
-    this.#offset = start + nul + 1;
-    return utf8Text(this.#bytes.subarray(start, start + nul), this.#file, start);
+    return this.#bytes.zString();
   }
 
-  /** A little-endian unsigned integer of `size` bytes. */
-  #take(size: number): number {
-    this.align();
-    this.#need(size);
-    let value = 0;
-    for (let index = size - 1; index >= 0; index--) {
-      value = value * 256 + (this.#bytes[this.#offset + index] ?? 0);
-    }
-    this.#offset += size;
-    return value;
-  }
-
-  #need(size: number): void {
-    if (this.#offset + size > this.#end) {
-      this.fail(`cannot read ${size} bytes before ${this.#end}`, this.#offset);
-    }
+  /** A u8 length and that many bytes, as the UTF-8 text before the first NUL in them. */
+  shortString(): string {
+    return this.#bytes.fixedString(this.u8());
   }
 }
 
@@ -497,11 +470,15 @@ export function lineRuns(
   return runs;
 }
 
+/** Rounds to `decimals`, with `0` for `-0`. */
+export const rounded = (value: number, decimals: number): number => {
+  const scale = 10 ** decimals;
+  const result = Math.round(value * scale) / scale;
+  return Object.is(result, -0) ? 0 : result;
+};
+
 /** Twips with one decimal, in the shortest form, `0` for `-0`. */
-export function formatTwips(value: number): string {
-  const rounded = Math.round(value * 10) / 10;
-  return String(Object.is(rounded, -0) ? 0 : rounded);
-}
+export const formatTwips = (value: number): string => String(rounded(value, 1));
 
 /** `(x, y)` through `matrix`. */
 export const applyMatrix = (matrix: SwfMatrix, x: number, y: number): readonly [number, number] => [
