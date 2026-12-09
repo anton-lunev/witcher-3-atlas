@@ -1,0 +1,215 @@
+import { Order } from "effect";
+import type { LayerKind } from "../../src/data/schema.ts";
+import type { MapSettings } from "../extract/map-settings.ts";
+
+/** A tile file of the game: its layer, its level and its grid cell with Y counted from the south. */
+export interface GameTile {
+  readonly kind: LayerKind;
+  readonly level: number;
+  readonly x: number;
+  readonly y: number;
+  readonly path: string;
+}
+
+/** A tile of a published layer: its index into `resolutions`, its cell with `y` counted from the north, and the game file. */
+export interface PlannedTile {
+  readonly z: number;
+  readonly x: number;
+  readonly y: number;
+  readonly path: string;
+}
+
+/**
+ * One published layer: a grid whose origin is the north-west corner of the
+ * world square, with resolutions in metres per pixel, coarsest first.
+ */
+export interface LayerPlan {
+  readonly kind: LayerKind;
+  readonly tileSize: number;
+  readonly origin: { readonly x: number; readonly y: number };
+  readonly resolutions: ReadonlyArray<number>;
+  /** Sorted by z, then x, then y. */
+  readonly tiles: ReadonlyArray<PlannedTile>;
+  /** Tiles of a published level that lie outside its grid. */
+  readonly outsideGrid: number;
+  /** Tiles of a level that is not published. */
+  readonly outsideLods: number;
+}
+
+/** Map units per world edge: the unit of the settings' visibility rectangle. */
+const MAP_UNITS = 2048;
+
+// A painted tile `maps/<world>/level<L>/tile<X>x<Y>.jpg` or a minimap tile
+// `minimaps/<world>/tile<X>x<Y>.jpg`, under `gameplay/gui_new/` at the start of
+// the path or after a `/`.
+const TILE_PATH =
+  /(?:^|\/)gameplay\/gui_new\/(?:maps\/([^/]+)\/level(\d+)|minimaps\/([^/]+))\/tile(-?\d+)x(-?\d+)\.jpg$/;
+
+/** The tile that `path` names for the world `gameWorld`; `undefined` for any other path or world. */
+export function parseTilePath(path: string, gameWorld: string): GameTile | undefined {
+  const match = TILE_PATH.exec(path);
+  if (match === null) {
+    return undefined;
+  }
+  const [, mapWorld, level, minimapWorld, x, y] = match;
+  if ((mapWorld ?? minimapWorld) !== gameWorld) {
+    return undefined;
+  }
+  return {
+    kind: mapWorld === undefined ? "outdoor" : "regional",
+    level: Number(level ?? 0),
+    x: Number(x),
+    y: Number(y),
+    path,
+  };
+}
+
+const byCell: Order.Order<PlannedTile> = Order.combineAll([
+  Order.mapInput(Order.Number, (tile: PlannedTile) => tile.z),
+  Order.mapInput(Order.Number, (tile: PlannedTile) => tile.x),
+  Order.mapInput(Order.Number, (tile: PlannedTile) => tile.y),
+]);
+
+/** The north-west corner of the world square. */
+function originOf(settings: MapSettings): { readonly x: number; readonly y: number } {
+  return { x: -settings.worldSize / 2, y: settings.worldSize / 2 };
+}
+
+/** True when the cell of `tile` is in a grid of `size` × `size` cells numbered from 0. */
+function inGrid(tile: GameTile, size: number): boolean {
+  return tile.x >= 0 && tile.x < size && tile.y >= 0 && tile.y < size;
+}
+
+/**
+ * The painted map: level 0 and the levels from `minLod` to `maxLod` that have
+ * a tile inside their grid, in ascending order, `z` being the index in that
+ * list. Level `L` is `2^L` × `2^L` tiles of `mapTextureSize` pixels over the
+ * world square. Tiles of the outdoor layer are ignored. `undefined` when no
+ * tile is published.
+ */
+export function planRegional(
+  settings: MapSettings,
+  tiles: ReadonlyArray<GameTile>,
+): LayerPlan | undefined {
+  const wanted = new Set([0]);
+  for (let level = settings.minLod; level <= settings.maxLod; level++) {
+    wanted.add(level);
+  }
+  const byLevel = new Map<number, Array<GameTile>>();
+  let outsideGrid = 0;
+  let outsideLods = 0;
+  for (const tile of tiles) {
+    if (tile.kind !== "regional") {
+      continue;
+    }
+    if (!wanted.has(tile.level)) {
+      outsideLods++;
+    } else if (!inGrid(tile, 2 ** tile.level)) {
+      outsideGrid++;
+    } else {
+      const sameLevel = byLevel.get(tile.level);
+      if (sameLevel === undefined) {
+        byLevel.set(tile.level, [tile]);
+      } else {
+        sameLevel.push(tile);
+      }
+    }
+  }
+  const levels = [...byLevel.keys()].toSorted(Order.Number);
+  if (levels.length === 0) {
+    return undefined;
+  }
+  return {
+    kind: "regional",
+    tileSize: settings.mapTextureSize,
+    origin: originOf(settings),
+    resolutions: levels.map((level) => settings.worldSize / (settings.mapTextureSize * 2 ** level)),
+    tiles: levels
+      .flatMap((level, z) =>
+        (byLevel.get(level) ?? []).map((tile) => ({
+          z,
+          x: tile.x,
+          y: 2 ** level - 1 - tile.y,
+          path: tile.path,
+        })),
+      )
+      .toSorted(byCell),
+    outsideGrid,
+    outsideLods,
+  };
+}
+
+/**
+ * The minimap: `tileCount` × `tileCount` tiles of `minimapTextureSize` pixels
+ * over the world square, all at the last level `K`, the smallest number for
+ * which every tile has the same `(x >> K, y >> K)`. Each of the `K` coarser
+ * levels has twice the metres per pixel of the next; their tiles are built
+ * later and are not in `tiles`. Tiles of the regional layer are ignored, and a tile of a
+ * level other than 0 counts in `outsideLods`. `undefined` when no tile is
+ * inside the grid.
+ */
+export function planOutdoor(
+  settings: MapSettings,
+  tiles: ReadonlyArray<GameTile>,
+): LayerPlan | undefined {
+  const count = settings.tileCount;
+  const planned: Array<PlannedTile> = [];
+  let outsideGrid = 0;
+  let outsideLods = 0;
+  for (const tile of tiles) {
+    if (tile.kind !== "outdoor") {
+      continue;
+    }
+    if (tile.level !== 0) {
+      outsideLods++;
+    } else if (!inGrid(tile, count)) {
+      outsideGrid++;
+    } else {
+      planned.push({ z: 0, x: tile.x, y: count - 1 - tile.y, path: tile.path });
+    }
+  }
+  const [first] = planned;
+  if (first === undefined) {
+    return undefined;
+  }
+  let last = 0;
+  while (
+    planned.some((tile) => tile.x >> last !== first.x >> last || tile.y >> last !== first.y >> last)
+  ) {
+    last++;
+  }
+  const finest = settings.worldSize / count / settings.minimapTextureSize;
+  return {
+    kind: "outdoor",
+    tileSize: settings.minimapTextureSize,
+    origin: originOf(settings),
+    resolutions: Array.from({ length: last + 1 }, (_, z) => finest * 2 ** (last - z)),
+    tiles: planned.map((tile) => ({ ...tile, z: last })).toSorted(byCell),
+    outsideGrid,
+    outsideLods,
+  };
+}
+
+/** The visibility rectangle of `settings` in metres, clamped to the world square. */
+export function boundsOf(settings: MapSettings): {
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+} {
+  const half = settings.worldSize / 2;
+  const metresPerUnit = settings.worldSize / MAP_UNITS;
+  const metres = (units: number): number => Math.min(half, Math.max(-half, units * metresPerUnit));
+  const { minX, minY, maxX, maxY } = settings.visible;
+  return { minX: metres(minX), minY: metres(minY), maxX: metres(maxX), maxY: metres(maxY) };
+}
+
+/** The pixel of a layer's finest level at the world point `world`, measured from the origin, `x` east and `y` south. */
+export function layerPixel(
+  plan: Pick<LayerPlan, "origin" | "resolutions">,
+  world: { readonly x: number; readonly y: number },
+): { readonly x: number; readonly y: number } {
+  // A plan has at least one resolution.
+  const finest = plan.resolutions[plan.resolutions.length - 1]!;
+  return { x: (world.x - plan.origin.x) / finest, y: (plan.origin.y - world.y) / finest };
+}

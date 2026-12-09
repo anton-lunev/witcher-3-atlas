@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Order, Schema } from "effect";
 import { describe, expect, test } from "vitest";
 import { StringId } from "../../src/data/schema.ts";
 import { RawValue } from "../../tools/extract/cr2w-values.ts";
@@ -7,6 +7,7 @@ import { pinFeature, pinNameKey } from "../../tools/extract/features.ts";
 import { type Game, openGame } from "../../tools/extract/game.ts";
 import { assignFeatureIds } from "../../tools/extract/ids.ts";
 import { keyHash, readStringTable } from "../../tools/extract/locales.ts";
+import { readMapSettings } from "../../tools/extract/map-settings.ts";
 import { readPinFile } from "../../tools/extract/pins.ts";
 import { type RegionSource, discoverRegions, readAreas } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
@@ -285,6 +286,48 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       },
     });
     expect(en.strings.get(1079710)).toBe("Downwarren");
+    game.close();
+  });
+
+  test("map settings of every region", () => {
+    const game = openGame(root!);
+    const settings = new Map(
+      discoverRegions(game).map((region) => [region.gameWorld, readMapSettings(game, region)]),
+    );
+    expect([...settings.keys()].toSorted(Order.String)).toEqual([
+      "bob",
+      "island_of_mist",
+      "kaer_morhen",
+      "novigrad",
+      "prolog_village",
+      "skellige",
+      "spiral",
+      "wyzima_castle",
+    ]);
+    expect(settings.get("novigrad")).toEqual({
+      worldSize: 8625,
+      tileCount: 46,
+      minimapTextureSize: 512,
+      interiorTextureSize: 2048,
+      mapTextureSize: 1024,
+      minLod: 2,
+      maxLod: 4,
+      visible: { minX: -500, maxX: 910, minY: -510, maxY: 785 },
+    });
+    expect(settings.get("bob")).toMatchObject({
+      worldSize: 8000,
+      tileCount: 32,
+      minimapTextureSize: 512,
+      minLod: 2,
+      maxLod: 4,
+      visible: { minX: -660, maxX: 600, minY: -740, maxY: 350 },
+    });
+    expect(settings.get("spiral")).toMatchObject({
+      worldSize: 8000,
+      tileCount: 24,
+      minimapTextureSize: 1024,
+    });
+    expect(settings.get("wyzima_castle")).toMatchObject({ worldSize: 3600, tileCount: 9 });
     game.close();
   });
 

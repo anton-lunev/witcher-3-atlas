@@ -69,7 +69,7 @@ export function expansionOf(depotPath: string): Expansion {
 }
 
 /** The stored properties of every chunk of class `className` in the `.reddlc` files, files in depot path order, then chunks in chunk order. */
-function dlcChunks(
+export function dlcChunks(
   game: Game,
   className: string,
 ): ReadonlyArray<{ readonly file: string; readonly fields: StoredFields }> {
