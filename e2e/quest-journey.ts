@@ -46,6 +46,8 @@ export async function questJourney(
   // first result active.
   await page.keyboard.press("/");
   await page.keyboard.type(values.search);
+  // The quest titles join the results once the region's quests have loaded.
+  await expect(page.getByRole("option", { name: title, exact: true })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect.poll(() => param(page, "quest")).toBe(quest);
   await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
