@@ -31,7 +31,7 @@
 - Decode a statically typed value with `Schema.decodeSync` and an `unknown` or deliberately invalid one with `Schema.decodeUnknownSync`, whatever a code block here shows (ledger ruling; effect-tsgo exits 1 otherwise). A branded value is produced by decoding, never by a cast.
 - Plan 02's `tests/extraction/helpers.ts` holds `readJson`, `fixtureGame`, `emptyDir`, `tempDir`, `filesOf`, `contentsOf`, `loadAtlas`, `caught`, `corruptInput`, `save`, `text`, `hex`, `toHex`, `withStageContext`, `sourceRow`, `tileFile` and `decodeWebp`; a test file imports them and never defines its own copy, whatever a code block here shows. `gameWith` of `tests/extraction/layers.ts` moves there as well if a second file needs it.
 - The files under `src/components/ui/` are written by the shadcn CLI. They are formatted with oxfmt and otherwise not edited. The atlas's own components live in `src/ui/`, `src/map/`, `src/interiors/` and `src/shortcuts/` and import them with a relative path.
-- A module in `src/` that a file in `tools/` imports (`src/map/categories.ts`, `src/interiors/model.ts`) imports nothing from the browser, React or OpenLayers. The task that creates it adds its path to the `files` of the `.oxlintrc.json` override that already forbids every `ol` import in `src/map/tile-path.ts` and `src/map/layer-pixel.ts` (Plan 03), so lint keeps it that way.
+- A module in `src/` that a file in `tools/` imports (`src/map/categories.ts`, `src/interiors/model.ts`, `src/ui/ui-element-names.ts`) imports nothing from the browser, React or OpenLayers. The task that creates it adds its path to the `files` of the `.oxlintrc.json` override that already forbids every `ol` import in `src/map/tile-path.ts` and `src/map/layer-pixel.ts` (Plan 03), so lint keeps it that way.
 - The entrance thresholds and the floor chosen where volumes overlap are the atlas's own choices, not game data. Each is a named constant, and the interior index says in `evidence` how a relation was resolved.
 - The look follows `docs/ui.md`. A task names the section that holds a value and copies into the plan only the values its tests assert; where the plan and `docs/ui.md` differ, `docs/ui.md` wins. Colours come from the tokens of section 2.2; the canvas reads them through a probe element (section 7.3).
 - The pin symbols and the interface elements are the game's, read by the extractor from the installed game into the build output (Tasks 7 and 8). The repository never holds game artwork, path data or bitmap bytes: tests draw synthetic symbols, and the real-game tests are skipped without `ATLAS_GAME_ROOT`.
@@ -41,7 +41,12 @@
 - A new search param is one entry in `SEARCH_FIELDS` plus one line in `parseRegionSearch` (`src/state/url.ts`). `useRegionSearch()` returns `{ search, setSearch }`. `AtlasMap` applies a camera from the URL unless it is the echo of its own write, and already depends on the camera's three numbers (Plan 03). Children of `AtlasMap` reach the map through `useMap()`; the page, which is not a child, keeps the map `onMapReady` gives it. `viewExtent(manifest)` is the one rule for what the view may show, and `layerExtent(manifest)`, beside it in `src/map/region.ts`, the one rule for where the base layers draw (the region's bounds, or `viewExtent` when the bounds have no area). A new layer uses them; it does not compute its own.
 - A data atom is made with Plan 03's `dataAtom` in `src/data/atlas-data.ts`, inside an `Atom.family` when it takes a key. Pages read a data atom through `useDataAtom<A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>): AsyncResult.AsyncResult<A, E>` from the same file (Plan 03's fix wave), never `useAtomValue`, so a page that mounts while the atom holds a failure asks again; `successOf` and `failureOf` read a result. JSON is decoded with `Schema.decodeEffect(Schema.fromJsonString(schema))`.
 - Unstable Effect modules are allowed through `allowedUnstableApis` in `tsconfig.json`; no `@effect-diagnostics unstableApiUsage` directive anywhere.
-- Browser tests import `PIXEL`, `LEVELS`, `layerOf`, `NO_ARTWORK`, `manifestOf`, `POINT_BOUNDS`, `quiet`, `serve`, `requestedUrls`, `urlOf` and `recordImages` from `tests/browser.ts`, and `openApp`, `saveUrl` and `restoreUrl` from `tests/open-app.ts`, whatever a code block here shows; they never paste their own copy. A fixture that differs from the shared one (other levels, an image stub that lets floor pictures through) keeps its own builder under its own name.
+- Browser tests import `PIXEL`, `LEVELS`, `layerOf`, `NO_ARTWORK`, `manifestOf`, `POINT_BOUNDS`, `quiet`, `fill` (Task 1), `wait` (Task 11), `serve`, `requestedUrls`, `urlOf` and `recordImages` from `tests/browser.ts`, and `openApp`, `saveUrl` and `restoreUrl` from `tests/open-app.ts`, whatever a code block here shows; they never paste their own copy. A fixture that differs from the shared one (other levels, an image stub that lets floor pictures through) keeps its own builder under its own name.
+- A test builder or helper that a second test file needs (`feature(…)`, `rect`, `floor`, `interior`, `Registrations` and the like) is moved by the task that writes that second file into one shared test module, and both files import it from there; it is never pasted. The task changes the first file too and lists both in its Files and its commit. The shared modules:
+  - `tests/builders.ts` holds the data builders: `featureJson` and `feature` (Task 3), and `rect`, `floor`, `entrance`, `interior` and `index` (Task 13). Unit tests and browser tests both import it, so it follows the line `tests/browser.ts` draws: no `node:` imports and no browser globals, and app-free, importing nothing but `effect` and the schemas of `src/data/schema.ts`. It never imports `tests/extraction/helpers.ts`, which is Node-side.
+  - `tests/browser.ts` holds the browser-only helpers listed above, `fill` and `wait` among them.
+  - `tests/hotkeys.tsx` holds `Registrations` and `resetHotkeys` (Task 15). It runs in the browser and imports only `@tanstack/react-hotkeys`, React and `vitest-browser-react`.
+  - A builder whose output differs from the shared one (a footprint as an OpenLayers feature, a footprint with heights) keeps a local builder under its own name.
 - Commands are `pnpm exec <binary>` or `pnpm run <script>`; the extractor runs as `node tools/extract/cli.ts …`. An end-to-end assertion on a file's status accepts 200 or 304, because `vite preview` answers a revalidated file with 304 (see `arrived` in `e2e/smoke.spec.ts`). Review images of real game artwork go to the git-ignored `reference/review/`; a review script that photographs places imports `layerShots` from `tools/review/layer-shots.ts` and passes its own places, and never edits or copies that file.
 - From Task 16 on, a commit that changes how a pin or an element is drawn runs `pnpm run fidelity` again and updates `docs/ui.md` section 11.6 in the same commit.
 - Keyboard shortcuts (Task 15) are entries of `src/shortcuts/registry.ts`, registered once by the region page's one `<MapShortcuts>`. No other component registers a hotkey or listens for `keydown` on the document or the window for a page command; Task 10's Escape for the preview is the one document listener, and Task 15 removes Task 12's `/` listener. A focused element keeps its own keys: the search field its arrows, Enter and Escape, a dialog its Escape, the map its Enter, arrows, `+` and `-`. None of those map keys is registered.
@@ -90,7 +95,7 @@
 | Plan 03: `LayerSwitch({ manifest, value, onChange })` | Gains the optional `keyShortcuts` (Task 15) | The layer switch names its key `L` in `aria-keyshortcuts` |
 | Ledger: `MapFilters({ legend, counts })` | `MapFilters({ legend, strings, counts })`, `legend` and `strings` possibly `undefined` | A category's game name needs the strings file; the panel works while either file loads |
 
-Files this plan adds beyond the roadmap's table: `src/index.css`, `src/fonts.ts`, `src/ui/classes.ts`, `src/ui/TopBar.tsx`, `src/ui/RegionName.tsx`, `src/ui/MessagePanel.tsx`, `src/ui/gameUi.tsx`, `src/routes/Design.tsx`, `tools/extract/swf.ts`, `tools/extract/swf-shapes.ts`, `tools/extract/pin-symbols.ts`, `tools/extract/png.ts`, `tools/extract/ui-elements.ts`, `tools/fixtures/write-swf.ts`, `tools/fixtures/pin-symbols.ts`, `tools/fixtures/ui-elements.ts`, `src/map/tokens.ts`, `src/map/pin-symbols.ts`, `src/map/pin-art.ts`, `tools/fidelity/image.ts`, `tools/fidelity/metrics.ts`, `tools/fidelity/manifest.ts`, `tools/fidelity/sheets.ts`, `tools/fidelity/run.ts`, `tools/extract/transform.ts`, `tools/extract/layers.ts`, `tools/extract/legend.ts`, `tools/fixtures/write-layer.ts`, `tools/fixtures/interiors.ts`, `tools/review/capture-pins-interiors.ts`, `src/interiors/model.ts`, `src/interiors/footprints.ts`, `src/interiors/FootprintLayer.tsx`, `src/map/symbols.ts`, `src/map/filters.ts`, `src/map/motion.ts`, `src/map/FeatureLayer.tsx`, `src/map/MapInteractions.tsx`, `src/ui/FeatureCard.tsx`, `src/shortcuts/registry.ts`, `src/shortcuts/MapShortcuts.tsx`, `src/shortcuts/useShortcutAria.ts`, `src/shortcuts/ShortcutHelp.tsx`, `src/shortcuts/ShortcutsProvider.tsx`, `e2e/catalog.ts`, `e2e/interiors.spec.ts`.
+Files this plan adds beyond the roadmap's table: `src/index.css`, `src/fonts.ts`, `src/ui/classes.ts`, `src/ui/TopBar.tsx`, `src/ui/RegionName.tsx`, `src/ui/MessagePanel.tsx`, `src/ui/gameUi.tsx`, `src/ui/ui-element-names.ts`, `src/routes/Design.tsx`, `tools/extract/swf.ts`, `tools/extract/swf-shapes.ts`, `tools/extract/pin-symbols.ts`, `tools/extract/png.ts`, `tools/extract/ui-elements.ts`, `tools/fixtures/write-swf.ts`, `tools/fixtures/pin-symbols.ts`, `tools/fixtures/ui-elements.ts`, `src/map/tokens.ts`, `src/map/pin-symbols.ts`, `src/map/pin-art.ts`, `tools/fidelity/image.ts`, `tools/fidelity/metrics.ts`, `tools/fidelity/manifest.ts`, `tools/fidelity/sheets.ts`, `tools/fidelity/run.ts`, `tools/extract/transform.ts`, `tools/extract/layers.ts`, `tools/extract/legend.ts`, `tools/fixtures/write-layer.ts`, `tools/fixtures/interiors.ts`, `tools/review/capture-pins-interiors.ts`, `src/interiors/model.ts`, `src/interiors/footprints.ts`, `src/interiors/FootprintLayer.tsx`, `src/map/symbols.ts`, `src/map/filters.ts`, `src/map/motion.ts`, `src/map/FeatureLayer.tsx`, `src/map/MapInteractions.tsx`, `src/ui/FeatureCard.tsx`, `src/shortcuts/registry.ts`, `src/shortcuts/MapShortcuts.tsx`, `src/shortcuts/useShortcutAria.ts`, `src/shortcuts/ShortcutHelp.tsx`, `src/shortcuts/ShortcutsProvider.tsx`, `e2e/catalog.ts`, `e2e/interiors.spec.ts`.
 
 Test files beyond the roadmap's list: `tests/ui/shadcn.browser.test.tsx`, `tests/ui/design-system.browser.test.tsx`, `tests/ui/design-page.browser.test.tsx`, `tests/ui/game-ui.browser.test.tsx`, `tests/extraction/swf.test.ts`, `tests/extraction/pin-symbols.test.ts`, `tests/extraction/ui-elements.test.ts`, `tests/map/pin-symbols.browser.test.ts`, `tests/fidelity/metrics.test.ts`, `tests/fidelity/manifest.test.ts`, `tests/extraction/transform.test.ts`, `tests/extraction/layers.test.ts`, `tests/extraction/interior-index.test.ts`, `tests/extraction/legend.test.ts`, `tests/interiors/model.test.ts`, `tests/interiors/footprints.browser.test.ts`, `tests/map/filters.test.ts`, `tests/map/features.browser.test.ts`, `tests/map/selection.browser.test.ts`, `tests/routes/region-pins.browser.test.tsx`, `tests/routes/region-interiors.browser.test.tsx`, `tests/shortcuts/shortcuts.browser.test.tsx`.
 
@@ -133,6 +138,7 @@ Prototype: the stylesheet of section 2.3 and the shadcn commands below ran in a 
 - Create: `src/index.css`, `src/fonts.ts`, `src/ui/classes.ts`, `src/ui/TopBar.tsx`, `src/ui/RegionName.tsx`, `src/ui/MessagePanel.tsx`, `src/routes/Design.tsx`
 - Modify: `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `i18next.config.ts`, `src/main.tsx`, `src/router.tsx`, `src/routes/Root.tsx`, `src/routes/Home.tsx`, `src/routes/Region.tsx`, `src/map/LayerSwitch.tsx`, `src/map/atlas-map.css`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`, `docs/stack.md`
 - Modify, tests of Plans 01 and 03: `tests/map/layer-switch.browser.test.tsx`, `tests/routes/region.browser.test.tsx`, `e2e/smoke.spec.ts`
+- Modify, test helpers: `tests/browser.ts` (adds `fill`, Step 9)
 - Test: `tests/ui/shadcn.browser.test.tsx`, `tests/ui/design-system.browser.test.tsx`, `tests/ui/design-page.browser.test.tsx`
 
 **Interfaces:**
@@ -149,7 +155,7 @@ Prototype: the stylesheet of section 2.3 and the shadcn commands below ran in a 
   ```
 
   A component passes them as `className` to its own element or to a generated component (section 6.2). No file under `src/components/ui/` is edited.
-- Produces, from `src/ui/TopBar.tsx`: `export function TopBar(): React.ReactNode`, the tab row of section 6.3, a `<nav>` of links (section 6.1). It holds one tab, Map (`nav.map`), a link to `/` with `aria-current="page"` on the home and region pages. The change-menu arrows of section 6.3 are drawn on both sides and are `aria-hidden`, because there is no second tab to change to. The tab icon, the selected bands and the arrows are Task 8's symbols `tabIconMap`, `tabSelectedBand` and `changeArrow`, which Task 8 draws here through its `GameSymbol`; until then each is an empty box of its size. The label is upper case in `text-w3-tab`, 16.01 px with letter spacing 0.552 px (sections 3.3 and 6.3; the stylesheet's `w3-type-tab` is 18 px, so size and spacing are arbitrary-value classes with a comment naming section 3.3), `#000000` on the selected tab. Below 64 rem the row is 110 px tall (section 9.4).
+- Produces, from `src/ui/TopBar.tsx`: `export function TopBar(): React.ReactNode`, the tab row of section 6.3, a `<nav>` of links (section 6.1). It holds one tab, Map (`nav.map`), a link to `/` with `aria-current="page"` on the home and region pages. The change-menu arrows of section 6.3 are drawn on both sides and are `aria-hidden`, because there is no second tab to change to. The tab icon, the selected bands and the arrows are Task 8's symbols `tabIconMap`, `tabSelectedBand` and `changeArrow`, which Task 8 draws here through its `GameSymbol`; until then each is an empty box of its size. The label is `w3-type-tab` in `text-w3-tab`, `#000000` on the selected tab. Below 64 rem the row is 110 px tall (section 9.4).
 - Produces, from `src/ui/RegionName.tsx`: `export function RegionName(props: { readonly name: string }): React.ReactNode`, the region box of section 6.7: an `h2` in `PANEL`, 48.14 px tall, the name in `w3-type-header text-w3-muted`, its width the text's width plus 20 px.
 - Produces, from `src/ui/MessagePanel.tsx`: `export function MessagePanel(props: { readonly children: React.ReactNode }): React.ReactNode`, the message dialog's body without backdrop, title and message of section 6.15, on the dialog body's fill, `#0e0d0c` at 0.949 (sections 4.1 and 6.10; section 2.2 has no token for it, so the class is `bg-[rgb(14_13_12/0.949)]` with a comment naming section 6.10), with `frameDialog` (`w3-frame-dialog`). The not-found, failed and no-data states of Plans 01 and 03 render inside it.
 - Modifies `src/map/LayerSwitch.tsx` (Plan 03) to the switch of section 6.6. The props stay `{ manifest, value, onChange }`:
@@ -529,7 +535,7 @@ Expected: 7 tests pass in the first file; in the second, the five retry tests pa
 | `tests/routes/region.browser.test.tsx`, the helper `radio` | Replaced by `layerValue = () => page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status")` and `nextLayer = () => page.getByRole("button", { name: en.map.layerNext })` |
 | Same file, every `expect.element(radio(<label>)).toBeChecked()` | `expect.element(layerValue()).toHaveTextContent(<label>)` |
 | Same file, every `radio(<label>).click()` | `nextLayer().click()`; in these tests the next layer is the one the old line clicked |
-| Same file, `toBeDisabled()` and `toHaveAccessibleDescription(en.map.layer.unavailable)` on the unavailable regional layer | `expect.element(nextLayer()).toBeDisabled()` and `expect.element(page.getByRole("group", { name: en.map.layerSwitch })).toHaveAccessibleDescription(fill(en.map.layer.unavailable, { name: en.map.layer.regional }))`, with a local `fill` as in the other tests of this plan |
+| Same file, `toBeDisabled()` and `toHaveAccessibleDescription(en.map.layer.unavailable)` on the unavailable regional layer | `expect.element(nextLayer()).toBeDisabled()` and `expect.element(page.getByRole("group", { name: en.map.layerSwitch })).toHaveAccessibleDescription(fill(en.map.layer.unavailable, { name: en.map.layer.regional }))`, with `fill` imported from `tests/browser.ts`, where this step adds it: `/** A catalog text with its {{name}} placeholders filled in, as i18next fills them. */ export const fill = (text: string, values: Readonly<Record<string, string | number>>): string => text.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => String(values[key]))` |
 | Same file, the helper `nav` and its two calls `nav(en.nav.home)` | `nav(en.nav.map)`: the header's `nav.home` link is gone and the Map tab, in the tab row's `nav`, is the way home |
 | Same file, the call `nav(en.nav.about)` | `page.getByRole("contentinfo").getByRole("link", { name: en.nav.about })`: the About link is in the footer |
 | `e2e/smoke.spec.ts`, the two `getByRole("radio", { name: "Outdoor minimap" })` lines | `expect(page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status")).toHaveText(en.map.layer.outdoor)`, importing `en` from `./catalog.ts` once Task 13 has created it; until then the literal `"Outdoor minimap"` stays as the expected text |
@@ -578,7 +584,7 @@ In the section "Tailwind CSS and shadcn", replace the "Not verified" line with: 
 - [ ] **Step 14: Commit**
 
 ```bash
-git add docs/stack.md components.json package.json pnpm-lock.yaml tsconfig.json vite.config.ts vitest.config.ts i18next.config.ts src tests/ui tests/map/layer-switch.browser.test.tsx tests/routes/region.browser.test.tsx e2e/smoke.spec.ts
+git add docs/stack.md components.json package.json pnpm-lock.yaml tsconfig.json vite.config.ts vitest.config.ts i18next.config.ts src tests/browser.ts tests/ui tests/map/layer-switch.browser.test.tsx tests/routes/region.browser.test.tsx e2e/smoke.spec.ts
 git commit -m "feat: build the Witcher design system and restyle the shell, the home page and the region page"
 ```
 
@@ -982,6 +988,8 @@ Rules: [data sources](../../data-sources.md), section Interiors, parts "The join
 **Files:**
 - Modify: `src/data/schema.ts`, `.oxlintrc.json` (add `src/interiors/model.ts` to the override that forbids `ol` imports)
 - Create: `src/interiors/model.ts`, `tools/extract/interiors.ts`
+- Create, a shared test module: `tests/builders.ts` (the Global Constraints; `feature` moves there from Plan 03's test, Step 6)
+- Modify, a test of Plan 03: `tests/tiles/control-points.test.ts`
 - Test: `tests/interiors/model.test.ts`, `tests/extraction/interior-index.test.ts`
 
 **Interfaces:**
@@ -1217,6 +1225,38 @@ Expected: 8 tests pass.
 
 - [ ] **Step 6: Write the failing test `tests/extraction/interior-index.test.ts`**
 
+This is the second test file that builds decoded pins; Plan 03's `tests/tiles/control-points.test.ts` is the first. Move that builder into the new shared module `tests/builders.ts` (the Global Constraints), in a form every later test can use:
+
+```ts
+// Data builders shared by the unit and browser tests. No `node:` imports and no browser globals;
+// app-free: it imports nothing but `effect` and the schemas.
+import { Schema } from "effect"
+import { Feature } from "../src/data/schema.ts"
+
+interface PinOptions {
+  readonly z?: number
+  readonly expansion?: Feature["expansion"]
+  readonly nameStringId?: string
+}
+
+/** A pin of the fixture region, encoded as the features file holds it. */
+export const featureJson = (tag: string, pinType: string, x = 0, y = 0, { z = 0, expansion = "base", nameStringId }: PinOptions = {}): typeof Feature.Encoded => ({
+  id: `fixture-land/${pinType}/${tag}`,
+  sourceTag: tag,
+  kind: "pin",
+  pinType,
+  position: { x, y, z },
+  ...(nameStringId === undefined ? {} : { nameStringId }),
+  expansion,
+  source: { bundle: "startup.bundle", depotPath: "game/hub_pins/fixture_land.w2em", recordIndex: 0, contentHash: "0123456789abcdef" },
+})
+
+/** The same pin, decoded. */
+export const feature = (...args: Parameters<typeof featureJson>): Feature => Schema.decodeSync(Feature)(featureJson(...args))
+```
+
+In `tests/tiles/control-points.test.ts`, delete the local `feature` and the now unused `Schema` import (`Feature` stays, as a type import, for `pointsOf`), import `feature` from `../builders.ts`, and keep the three call sites through one local line: `const crossing = (pinType: string) => feature("fixture_crossing", pinType, 100, 50, { z: 5 })`, with `feature("Harbor")` and `feature("RoadSign")` becoming `crossing("Harbor")` and `crossing("RoadSign")`. Its tests still pass unchanged.
+
 ```ts
 import { Schema } from "effect"
 import { expect, test } from "vitest"
@@ -1224,6 +1264,7 @@ import { Feature, InteriorIndex, RegionId } from "../../src/data/schema.ts"
 import type { Cr2wChunk } from "../../tools/extract/cr2w.ts"
 import { type InteriorSource, buildInteriorIndex, textureNames } from "../../tools/extract/interiors.ts"
 import type { LayerEntity, Transform } from "../../tools/extract/layers.ts"
+import { feature } from "../builders.ts"
 import { caught } from "./helpers.ts"
 
 const REGION = Schema.decodeSync(RegionId)("fixture-land")
@@ -1246,7 +1287,7 @@ const xyz = ([x, y, z]: Triple) => ({ x, y, z })
 const vector = ([x, y, z]: Triple) => ({ X: x, Y: y, Z: z, W: 1 })
 const transform = (position: Triple, yaw = 0, scale: Triple = [1, 1, 1]): Transform => ({ position: xyz(position), rotation: { roll: 0, pitch: 0, yaw }, scale: xyz(scale) })
 const UNIT_SQUARE = ([[-0.5, -0.5, 0], [0.5, -0.5, 0], [0.5, 0.5, 0], [-0.5, 0.5, 0]] as const).map(vector)
-const rect = (minX: number, minY: number, maxX: number, maxY: number, z: number): ReadonlyArray<Triple> => [[minX, minY, z], [maxX, minY, z], [maxX, maxY, z], [minX, maxY, z]]
+const rectAt = (minX: number, minY: number, maxX: number, maxY: number, z: number): ReadonlyArray<Triple> => [[minX, minY, z], [maxX, minY, z], [maxX, maxY, z], [minX, maxY, z]]
 const stored = (points: ReadonlyArray<Triple>, minZ: number, maxZ: number) => ({
   worldPoints: points.map(vector),
   boundingBox: { Min: vector([0, 0, minZ]), Max: vector([0, 0, maxZ]) },
@@ -1274,7 +1315,7 @@ const source = (placed: LayerEntity, areas: ReadonlyArray<Cr2wChunk>, fromTempla
 // One template with one floor: a box 8 m by 6 m, 3 m high, whose centre is 1 m along the entity's +X.
 const HUT_AREA = area(2, HUT_FLOOR, {
   transform: { position: xyz([1, 0, 0]), scale: xyz([8, 6, 1]) },
-  ...stored(rect(-3, -3, 5, 3, 0), 0, 3), // template space: must not be used
+  ...stored(rectAt(-3, -3, 5, 3, 0), 0, 3), // template space: must not be used
   height: 3,
   texture: "fixture_hut",
 })
@@ -1282,8 +1323,8 @@ const hutA = source(entity({ guid: HUT_A, layer: HUTS, chunk: 1, transform: tran
 const hutB = source(entity({ guid: HUT_B, layer: HUTS, chunk: 2, transform: transform([-140, -80, 12], 90), template: TEMPLATE }), [HUT_AREA], true)
 // Two floors, given upper floor first. The entity is turned 60 degrees and each area 30 more.
 const house = source(entity({ guid: HOUSE, layer: HOUSES, transform: transform([-100, -150, 20], 60), tags: ["fx_house"] }), [
-  area(3, HOUSE_FLOOR_2, { transform: { position: xyz([0, 0, 3]), rotation: { roll: 0, pitch: 0, yaw: 30 } }, ...stored(rect(-104, -154, -96, -146, 23), 23, 26), texture: "fixture_house_2" }),
-  area(2, HOUSE_FLOOR_1, { transform: { rotation: { roll: 0, pitch: 0, yaw: 30 } }, ...stored(rect(-103, -153, -97, -147, 20), 20, 22.75), texture: "fixture_house_1" }),
+  area(3, HOUSE_FLOOR_2, { transform: { position: xyz([0, 0, 3]), rotation: { roll: 0, pitch: 0, yaw: 30 } }, ...stored(rectAt(-104, -154, -96, -146, 23), 23, 26), texture: "fixture_house_2" }),
+  area(2, HOUSE_FLOOR_1, { transform: { rotation: { roll: 0, pitch: 0, yaw: 30 } }, ...stored(rectAt(-103, -153, -97, -147, 20), 20, 22.75), texture: "fixture_house_1" }),
 ])
 // An entity-kind cave: the entity is turned 90 degrees, and the picture must not be.
 const cave = source(
@@ -1292,7 +1333,7 @@ const cave = source(
 )
 const lost = source(
   entity({ guid: LOST, layer: CAVES, chunk: 3, className: "CR4InteriorAreaEntity", transform: transform([-180, -180, 0]), properties: { texture: "fixture_missing" } }),
-  [area(4, TRIGGER, { ...stored(rect(-190, -190, -170, -170, 0), 0, 4) })],
+  [area(4, TRIGGER, { ...stored(rectAt(-190, -190, -170, -170, 0), 0, 4) })],
 )
 
 const SIZES: Readonly<Record<string, readonly [number, number]>> = { fixture_hut: [64, 48], fixture_house_1: [48, 48], fixture_house_2: [64, 64], fixture_cave: [480, 320] }
@@ -1300,22 +1341,12 @@ const imageOf = (name: string) => {
   const size = SIZES[name]
   return size === undefined ? undefined : { path: `floors-0000000000000000/${name}.webp`, width: size[0], height: size[1] }
 }
-const pin = (pinType: string, tag: string, position: Triple): Feature =>
-  Schema.decodeSync(Feature)({
-    id: `fixture-land/${pinType}/${tag}`,
-    sourceTag: tag,
-    kind: "pin",
-    pinType,
-    position: xyz(position),
-    expansion: "base",
-    source: { bundle: "startup.bundle", depotPath: "game/hub_pins/fixture_land.w2em", recordIndex: 0, contentHash: "0123456789abcdef" },
-  })
 const PINS = [
-  pin("Entrance", "fixture_cave_mouth", [-108, -100, 0]), // inside the cave
-  pin("Entrance", "fixture_cave_back", [-80, -74, 13]), // 6 m north of it and 8 m above: 10 m away
-  pin("Entrance", "fixture_house_door", [-100, -152, 21]), // inside both house outlines, in the lower floor's height range
-  pin("Entrance", "fixture_far_door", [-60, -190, 0]), // more than 15 m from everything
-  pin("RoadSign", "fixture_sign_in_cave", [-80, -100, 0]), // not an entrance
+  feature("fixture_cave_mouth", "Entrance", -108, -100), // inside the cave
+  feature("fixture_cave_back", "Entrance", -80, -74, { z: 13 }), // 6 m north of it and 8 m above: 10 m away
+  feature("fixture_house_door", "Entrance", -100, -152, { z: 21 }), // inside both house outlines, in the lower floor's height range
+  feature("fixture_far_door", "Entrance", -60, -190), // more than 15 m from everything
+  feature("fixture_sign_in_cave", "RoadSign", -80, -100), // not an entrance
 ]
 
 const build = (sources: ReadonlyArray<InteriorSource>, entrances: ReadonlyArray<Feature> = PINS) => buildInteriorIndex({ region: REGION, metresPerPixel: 0.125, sources, entrances, imageOf })
@@ -1384,7 +1415,7 @@ test("entrance pins are linked by position: inside, else the nearest within 15 m
 test("a pin inside two volumes is linked to both", () => {
   const upper = source(
     entity({ guid: "C0000000-00000000-00000000-00000009", layer: CAVES, chunk: 5, className: "CR4InteriorAreaEntity", transform: transform([-80, -100, 0]), properties: { texture: "fixture_cave" } }),
-    [area(6, TRIGGER, { ...stored(rect(-110, -120, -100, -80, -1), -1, 1) })],
+    [area(6, TRIGGER, { ...stored(rectAt(-110, -120, -100, -80, -1), -1, 1) })],
   )
   const both = build([cave, upper], [PINS[0]!])
   expect(both.index.interiors.flatMap((interior) => interior.entrances.map((entry) => [entry.floorId, entry.link]))).toEqual([
@@ -1398,7 +1429,7 @@ test("a floor without a picture stays in the index and is reported", () => {
   expect("image" in floor).toBe(false)
   expect([floor.id, floor.name]).toEqual([`${LOST}.${TRIGGER}`, "fixture_missing"])
   expect(result.unmapped).toEqual([{ floor: `${LOST}.${TRIGGER}`, name: "fixture_missing", reason: "missing-texture" }])
-  const nameless = source(entity({ guid: "D0000000-00000000-00000000-00000002", layer: CAVES, chunk: 7 }), [area(8, HUT_FLOOR, { ...stored(rect(-70, -70, -60, -60, 0), 0, 4) })])
+  const nameless = source(entity({ guid: "D0000000-00000000-00000000-00000002", layer: CAVES, chunk: 7 }), [area(8, HUT_FLOOR, { ...stored(rectAt(-70, -70, -60, -60, 0), 0, 4) })])
   expect(build([nameless], []).unmapped).toEqual([{ floor: `D0000000-00000000-00000000-00000002.${HUT_FLOOR}`, name: "", reason: "no-texture-name" }])
   expect(textureNames([lost, cave, house, hutB, hutA, nameless])).toEqual(["fixture_cave", "fixture_house_1", "fixture_house_2", "fixture_hut", "fixture_missing"])
 })
@@ -1406,8 +1437,8 @@ test("a floor without a picture stays in the index and is reported", () => {
 test("entities that share a GUID, and areas that share one inside an entity, get numbered IDs", () => {
   const twin = (layer: string, chunk: number): InteriorSource =>
     source(entity({ guid: HOUSE, layer, chunk }), [
-      area(chunk + 2, HUT_FLOOR, { ...stored(rect(-70, -70, -60, -60, 4), 4, 8), texture: "fixture_hut" }),
-      area(chunk + 1, HUT_FLOOR, { ...stored(rect(-70, -70, -60, -60, 0), 0, 4), texture: "fixture_hut" }),
+      area(chunk + 2, HUT_FLOOR, { ...stored(rectAt(-70, -70, -60, -60, 4), 4, 8), texture: "fixture_hut" }),
+      area(chunk + 1, HUT_FLOOR, { ...stored(rectAt(-70, -70, -60, -60, 0), 0, 4), texture: "fixture_hut" }),
     ])
   const twins = build([twin("levels/fixture_land/b.w2l", 1), twin("levels/fixture_land/a.w2l", 9), twin("levels/fixture_land/a.w2l", 4)], [])
   expect(twins.index.interiors.map((interior) => [interior.id, interior.source.depotPath, interior.source.recordIndex])).toEqual([
@@ -1454,7 +1485,7 @@ Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: all pass.
 
 ```bash
-git add .oxlintrc.json src/data/schema.ts src/interiors/model.ts tools/extract/interiors.ts tests/interiors/model.test.ts tests/extraction/interior-index.test.ts
+git add .oxlintrc.json src/data/schema.ts src/interiors/model.ts tools/extract/interiors.ts tests/builders.ts tests/tiles/control-points.test.ts tests/interiors/model.test.ts tests/extraction/interior-index.test.ts
 git commit -m "feat: define the interior index and build it from placed entities"
 ```
 
@@ -2049,7 +2080,7 @@ Expected: 4 and 3 tests pass.
 
 - [ ] **Step 6: Add the failing tests for the names to `tests/data/names.test.ts`**
 
-Add `Feature` and `LegendFile` to the schema import, the three functions to the import from `names.ts`, and:
+Add `LegendFile` to the schema import, the three functions to the import from `names.ts`, `import { feature } from "../builders.ts"` (Task 3), and:
 
 ```ts
 const legend = Schema.decodeSync(LegendFile)({
@@ -2057,17 +2088,7 @@ const legend = Schema.decodeSync(LegendFile)({
   categories: [{ id: "general", nameStringId: "9000210" }, { id: "exploration", nameStringId: "78" }, { id: "other" }],
 })
 const legendStrings = Schema.decodeSync(StringsFile)({ locale: "en", strings: { "9000001": "Fixture Crossing", "9000201": "Signpost", "9000210": "General" } })
-const pin = (pinType: string, tag: string, nameStringId?: string) =>
-  Schema.decodeSync(Feature)({
-    id: `fixture-land/${pinType}/${tag}`,
-    sourceTag: tag,
-    kind: "pin",
-    pinType,
-    position: { x: 0, y: 0, z: 0 },
-    ...(nameStringId === undefined ? {} : { nameStringId }),
-    expansion: "base",
-    source: { bundle: "startup.bundle", depotPath: "game/hub_pins/fixture_land.w2em", recordIndex: 0, contentHash: "0123456789abcdef" },
-  })
+const pin = (pinType: string, tag: string, nameStringId?: string) => feature(tag, pinType, 0, 0, nameStringId === undefined ? {} : { nameStringId })
 
 test("a feature is labelled with its own name, else its type's name, else its tag", () => {
   expect(featureLabel(pin("RoadSign", "fixture_crossing", "9000001"), legendStrings, legend)).toBe("Fixture Crossing")
@@ -3265,8 +3286,8 @@ The stage reuses Task 7's reader and its frame walk. Each element is drawn from 
 Prototype: the scratch build of 2026-12-08 (`game-ui/build.mjs` in the fidelity work) read these elements from the installed game, drew them as SVG, and the fidelity harness compared them with JPEXS renders and model renders (`docs/ui.md` section 11.3). The element names, the placement paths, the frame labels, the sizes and the slices below are that build's. Not prototyped: the TypeScript stage, its fixture and the app module.
 
 **Files:**
-- Create: `tools/extract/ui-elements.ts`, `tools/fixtures/ui-elements.ts`, `src/ui/gameUi.tsx`
-- Modify: `src/data/schema.ts`, `src/data/atlas-data.ts`, `tools/extract/swf.ts`, `tools/extract/pin-symbols.ts`, `tools/extract/run.ts`, `src/routes/Root.tsx`, `src/routes/Design.tsx`
+- Create: `tools/extract/ui-elements.ts`, `tools/fixtures/ui-elements.ts`, `src/ui/gameUi.tsx`, `src/ui/ui-element-names.ts`
+- Modify: `.oxlintrc.json` (add `src/ui/ui-element-names.ts` to the override that forbids `ol` imports), `src/data/schema.ts`, `src/data/atlas-data.ts`, `tools/extract/swf.ts`, `tools/extract/pin-symbols.ts`, `tools/extract/run.ts`, `src/routes/Root.tsx`, `src/routes/Design.tsx`
 - Modify, components of Task 1: `src/map/LayerSwitch.tsx`, `src/ui/TopBar.tsx`
 - Modify, tests of earlier tasks: `tests/extraction/helpers.ts`, `tests/extraction/swf.test.ts`, `tests/extraction/run.test.ts`, `tests/extraction/real-game.test.ts`, `tests/data/atlas-data.browser.test.tsx`, `tests/ui/design-page.browser.test.tsx`, `tests/routes/region.browser.test.tsx`
 - Test: `tests/extraction/ui-elements.test.ts`, `tests/ui/game-ui.browser.test.tsx`
@@ -3351,7 +3372,9 @@ Prototype: the scratch build of 2026-12-08 (`game-ui/build.mjs` in the fidelity 
     readonly slice?: number
     readonly fill?: boolean
   }
-  export const UI_ELEMENTS: ReadonlyArray<UiElementEntry>
+  /** A row of `UI_ELEMENTS`. A symbol row's name is a `UiSymbolName` and a bitmap row's a `UiBitmapName` (`src/ui/ui-element-names.ts`), so a name the browser draws cannot be misspelled in the table; `uiElements` and the tests take any `UiElementEntry`. */
+  export type UiElementRow = UiElementEntry & ({ readonly kind: "symbol"; readonly name: UiSymbolName } | { readonly kind: "bitmap"; readonly name: UiBitmapName } | { readonly kind: "frame" })
+  export const UI_ELEMENTS: ReadonlyArray<UiElementRow>
   export function uiElements(movies: ReadonlyMap<string, { readonly movie: SwfMovie; readonly sources: PinSources }>, entries: ReadonlyArray<UiElementEntry>): {
     readonly frames: ReadonlyArray<UiFrame>
     readonly symbols: ReadonlyArray<UiSymbol>
@@ -3403,6 +3426,16 @@ Prototype: the scratch build of 2026-12-08 (`game-ui/build.mjs` in the fidelity 
 
     "From the prototype" means the implementer reads the size from the scratch build's output for that name and writes it into the table; `docs/ui.md` does not give it. Plan 05's journal and tracker elements are not in this table.
 - Produces, added to `src/data/atlas-data.ts`: the service gains `readonly uiElements: Effect.Effect<UiElementsFile | undefined, ManifestError>`, which requests `<base>` followed by the entry's `uiElements` and succeeds with `undefined`, with no request, when the entry has none. `export const uiElementsAtom = dataAtom((data) => data.uiElements)`.
+- Produces, from `src/ui/ui-element-names.ts`, the names of the table's symbols and bitmaps, written once for the browser and for `tools/` (tools import from `src/`, never the other way; the Global Constraints). It imports nothing, and its path joins the `.oxlintrc.json` override that forbids `ol` imports:
+
+  ```ts
+  export const UI_SYMBOL_NAMES = ["legendArrowLeft", "legendArrowRight", "legendDisabled", "mapCategoryArrowLeft", "mapCategoryArrowRight", "mapLegendArrowUp", "mapLegendArrowDown", "tooltipDelimiter", "pinGlow", "checkOff", "checkOn", "dialogHeader", "changeArrow", "tabSelectedBand", "tabIconMap"] as const
+  export type UiSymbolName = (typeof UI_SYMBOL_NAMES)[number]
+  export const UI_BITMAP_NAMES = ["vignette"] as const
+  export type UiBitmapName = (typeof UI_BITMAP_NAMES)[number]
+  ```
+
+  The type alone does not prove the lists complete, so the table test asserts that the symbol and bitmap names of `UI_ELEMENTS` are these lists. A later plan's symbol or bitmap row adds its name here and its row to the table.
 - Produces, from `src/ui/gameUi.tsx`, which imports nothing from OpenLayers:
 
   ```ts
@@ -3426,7 +3459,7 @@ Prototype: the scratch build of 2026-12-08 (`game-ui/build.mjs` in the fidelity 
   - `GameSymbol` is an `img` with `alt=""` and `aria-hidden="true"`, the symbol's SVG as its data URL, sized to the view box in stage pixels times `scale` (default 1). It renders nothing while the elements load or when the name is missing; the element it decorates still has its text.
   - `GameUiProvider` reads `uiElementsAtom` through `useDataAtom`; when it succeeds, it calls `loadGameUi` and then `installGameUi(ui, document.documentElement, window.devicePixelRatio)` in an effect, and again when the pixel ratio changes (a `matchMedia` listener on the current resolution). It provides the `GameUi` to `GameSymbol` through a context. `Root.tsx` wraps its children in it. A failed request leaves every property unset: the pages keep working without frames, and the failure is logged once.
   - The entry chunk may import `src/ui/gameUi.tsx`: it imports nothing from `ol`.
-- Modifies `src/routes/Design.tsx`: each `frames/<name>/rest` box of Task 1 shows its frame at the element's size, and a `symbols/<name>/rest` box is added for each symbol of `UI_ELEMENTS`, through `GameSymbol`. With no extraction (the fixture app), the boxes are empty and still on the page.
+- Modifies `src/routes/Design.tsx`: each `frames/<name>/rest` box of Task 1 shows its frame at the element's size, and a `symbols/<name>/rest` box is added for each name of `UI_SYMBOL_NAMES`, through `GameSymbol`; the page imports the list from `src/ui/ui-element-names.ts`, never from `tools/`. With no extraction (the fixture app), the boxes are empty and still on the page.
 
 The fixture interface movie. It is the atlas's own drawing, not game artwork, and holds only what the unit test needs.
 
@@ -3448,6 +3481,7 @@ import { join } from "node:path"
 import { Schema } from "effect"
 import { expect, test } from "vitest"
 import { UiElementsFile } from "../../src/data/schema.ts"
+import { UI_BITMAP_NAMES, UI_SYMBOL_NAMES } from "../../src/ui/ui-element-names.ts"
 import { parseMovie } from "../../tools/extract/swf.ts"
 import { UI_ELEMENTS, UI_MOVIES, type UiElementEntry, buildUiElements, uiElements } from "../../tools/extract/ui-elements.ts"
 import { FIXTURE_PARTS } from "../../tools/fixtures/build.ts"
@@ -3526,10 +3560,12 @@ test("the stage writes the file of the elements it found", async () => {
   )
 })
 
-test("the table names only the three movies, and every frame has a slice", () => {
+test("the table names only the three movies, every frame has a slice, and its symbols and bitmaps are the browser's lists", () => {
   expect(new Set(UI_ELEMENTS.map((each) => each.movie))).toEqual(new Set(["worldmap", "overlay", "common"]))
   expect(UI_ELEMENTS.filter((each) => each.kind === "frame").every((each) => each.slice !== undefined)).toBe(true)
   expect(UI_ELEMENTS.map((each) => each.name)).toEqual([...new Set(UI_ELEMENTS.map((each) => each.name))])
+  const named = (kind: string) => new Set(UI_ELEMENTS.filter((each) => each.kind === kind).map((each) => each.name))
+  expect([named("symbol"), named("bitmap")]).toEqual([new Set(UI_SYMBOL_NAMES), new Set(UI_BITMAP_NAMES)])
 })
 ```
 
@@ -3575,7 +3611,7 @@ Write the module, add `uiElements` and `uiElementsAtom` to `src/data/atlas-data.
 
 `tests/routes/region.browser.test.tsx`: Task 1's `DYING` service gains `uiElements: Effect.die("boom")`, because `AtlasData.of` takes every member of the service.
 
-`tests/data/atlas-data.browser.test.tsx` gains one test: an entry without `uiElements` resolves `uiElements` to `undefined` with no request; one with it requests `<base>data/ui-elements.<hash>.json` once. `tests/ui/design-page.browser.test.tsx`'s list of `data-fidelity` names gains `symbols/<name>/rest` for each symbol of `UI_ELEMENTS`.
+`tests/data/atlas-data.browser.test.tsx` gains one test: an entry without `uiElements` resolves `uiElements` to `undefined` with no request; one with it requests `<base>data/ui-elements.<hash>.json` once. `tests/ui/design-page.browser.test.tsx`'s list of `data-fidelity` names gains `` UI_SYMBOL_NAMES.map((name) => `symbols/${name}/rest`) ``, with the list imported from `src/ui/ui-element-names.ts`.
 
 Run: `pnpm test --project browser tests/ui tests/data`
 Expected: all pass.
@@ -3624,7 +3660,7 @@ Expected: passes.
 - [ ] **Step 9: Commit**
 
 ```bash
-git add src/data/schema.ts src/data/atlas-data.ts src/ui/gameUi.tsx src/ui/TopBar.tsx src/map/LayerSwitch.tsx src/routes/Root.tsx src/routes/Design.tsx tools/extract/swf.ts tools/extract/pin-symbols.ts tools/extract/ui-elements.ts tools/extract/run.ts tools/fixtures/ui-elements.ts tests/extraction tests/ui tests/data tests/routes/region.browser.test.tsx
+git add .oxlintrc.json src/data/schema.ts src/data/atlas-data.ts src/ui/gameUi.tsx src/ui/ui-element-names.ts src/ui/TopBar.tsx src/map/LayerSwitch.tsx src/routes/Root.tsx src/routes/Design.tsx tools/extract/swf.ts tools/extract/pin-symbols.ts tools/extract/ui-elements.ts tools/extract/run.ts tools/fixtures/ui-elements.ts tests/extraction tests/ui tests/data tests/routes/region.browser.test.tsx
 git commit -m "feat: extract the interface frames and symbols from the menu movies and install them"
 ```
 
@@ -3747,29 +3783,18 @@ Prototype: the clustering test below ran on 2026-12-08 against a throwaway imple
 - [ ] **Step 1: Write the failing test `tests/map/filters.test.ts`**
 
 ```ts
-import { Schema } from "effect"
 import { expect, test } from "vitest"
-import { Feature } from "../../src/data/schema.ts"
 import { countFeatures, isVisible } from "../../src/map/filters.ts"
 import type { Filters } from "../../src/state/preferences.ts"
+import { feature } from "../builders.ts"
 
-const feature = (tag: string, pinType: string, expansion: Feature["expansion"] = "base"): Feature =>
-  Schema.decodeSync(Feature)({
-    id: `fixture-land/${pinType}/${tag}`,
-    sourceTag: tag,
-    kind: "pin",
-    pinType,
-    position: { x: 0, y: 0, z: 0 },
-    expansion,
-    source: { bundle: "startup.bundle", depotPath: "game/hub_pins/fixture_land.w2em", recordIndex: 0, contentHash: "0123456789abcdef" },
-  })
 const FEATURES = [
   feature("a", "RoadSign"),
   feature("b", "Harbor"),
   feature("c", "Whetstone"),
   feature("d", "RoadSign"),
   feature("e", "Rift"),
-  feature("f", "Entrance", "hearts-of-stone"),
+  feature("f", "Entrance", 0, 0, { expansion: "hearts-of-stone" }),
 ]
 const DEFAULT: Filters = { hiddenCategories: ["hidden"], hiddenExpansions: [] }
 
@@ -3900,29 +3925,20 @@ import type VectorLayer from "ol/layer/Vector"
 import { Projection } from "ol/proj"
 import type Cluster from "ol/source/Cluster"
 import { afterEach, expect, test } from "vitest"
-import { Feature, FeatureId, PinSymbol, UiSymbol } from "../../src/data/schema.ts"
+import { FeatureId, PinSymbol, UiSymbol } from "../../src/data/schema.ts"
 import { CLUSTER_DISTANCE, PIN_OVERLAY, clusterExtent, clusterMembers, createFeatureLayer, refreshLayerTokens, setLayerFilters, setLayerSelection } from "../../src/map/features.ts"
 import type { PinArt } from "../../src/map/pin-symbols.ts"
 import type { Filters } from "../../src/state/preferences.ts"
 import "../../src/index.css"
+import { feature } from "../builders.ts"
 
-const feature = (tag: string, pinType: string, x: number, y: number, expansion: Feature["expansion"] = "base"): Feature =>
-  Schema.decodeSync(Feature)({
-    id: `fixture-land/${pinType}/${tag}`,
-    sourceTag: tag,
-    kind: "pin",
-    pinType,
-    position: { x, y, z: 0 },
-    expansion,
-    source: { bundle: "startup.bundle", depotPath: "game/hub_pins/fixture_land.w2em", recordIndex: 0, contentHash: "0123456789abcdef" },
-  })
 const FEATURES = [
   feature("a", "RoadSign", 0, 0),
   feature("b", "RoadSign", 30, 0),
   feature("c", "Whetstone", 100, 100),
   feature("d", "RoadSign", 102, 100),
   feature("e", "Rift", -100, 100),
-  feature("f", "Entrance", -100, -100, "hearts-of-stone"),
+  feature("f", "Entrance", -100, -100, { expansion: "hearts-of-stone" }),
 ]
 const ring = (id: string) => Schema.decodeUnknownSync(PinSymbol)({ id, frame: 0, viewBox: [-100, -100, 200, 200], layers: [
   { _tag: "Fill", d: "M-100 -100L100 -100L100 100L-100 100L-100 -100ZM40 -40L-40 -40L-40 40L40 40L40 -40Z", paint: { colour: "#ff9900", role: "quest" } },
@@ -4155,26 +4171,17 @@ import VectorSource from "ol/source/Vector"
 import { Fill, Style } from "ol/style"
 import { afterEach, expect, test } from "vitest"
 import { cdp, userEvent } from "vitest/browser"
-import { Feature, FloorId } from "../../src/data/schema.ts"
+import { FloorId } from "../../src/data/schema.ts"
 import { clusterMembers, createFeatureLayer } from "../../src/map/features.ts"
 import { MOVE_DURATION_MS, moveTo } from "../../src/map/motion.ts"
 import { CLUSTER_FIT_PADDING, FOOTPRINT_OVERLAY, HOVER_DELAY_MS, attachMapInteractions } from "../../src/map/selection.ts"
+import { feature } from "../builders.ts"
 
-const feature = (tag: string, pinType: string, x: number, y: number): Feature =>
-  Schema.decodeSync(Feature)({
-    id: `fixture-land/${pinType}/${tag}`,
-    sourceTag: tag,
-    kind: "pin",
-    pinType,
-    position: { x, y, z: 0 },
-    expansion: "base",
-    source: { bundle: "startup.bundle", depotPath: "game/hub_pins/fixture_land.w2em", recordIndex: 0, contentHash: "0123456789abcdef" },
-  })
 const FEATURES = [feature("a", "RoadSign", 0, 0), feature("b", "Harbor", 30, 0), feature("door", "Entrance", -100, -100), feature("sign", "RoadSign", 100, 100)]
 const DOOR = "fixture-land/Entrance/door"
 const SIGN = "fixture-land/RoadSign/sign"
 const CAVE = Schema.decodeSync(FloorId)("cave.t")
-const rect = (id: string, minX: number, minY: number, maxX: number, maxY: number, minZ: number): OlFeature<Polygon> => {
+const olFootprint = (id: string, minX: number, minY: number, maxX: number, maxY: number, minZ: number): OlFeature<Polygon> => {
   const ring = [
     [minX, minY],
     [maxX, minY],
@@ -4205,7 +4212,7 @@ const mount = async () => {
   const footprints = new VectorLayer({
     properties: { overlay: FOOTPRINT_OVERLAY },
     source: new VectorSource({
-      features: [rect("cave.t", -200, 50, -150, 100, -5), rect("house.2", -60, -160, -20, -120, 23), rect("house.1", -60, -160, -20, -120, 20)],
+      features: [olFootprint("cave.t", -200, 50, -150, 100, -5), olFootprint("house.2", -60, -160, -20, -120, 23), olFootprint("house.1", -60, -160, -20, -120, 20)],
     }),
     style: new Style({ fill: new Fill({ color: "rgba(0,0,0,0.01)" }) }),
   })
@@ -4429,6 +4436,7 @@ Not prototyped: the wiring in `Region.tsx` itself, because Plan 03's code does n
 - Create: `src/ui/MapFilters.tsx`, `src/ui/FeatureCard.tsx`, `src/map/FeatureLayer.tsx`, `src/map/MapInteractions.tsx`
 - Modify: `src/state/url.ts`, `src/routes/Region.tsx`, `src/routes/Design.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`
 - Modify, tests of Plan 03 and Task 1: `tests/state/url.test.ts`, `tests/routes/region.browser.test.tsx`, `tests/ui/design-page.browser.test.tsx`
+- Modify, test helpers and a test of Task 10: `tests/browser.ts` (gains `wait`, Step 7), `tests/map/selection.browser.test.ts` (imports it instead of its own copy)
 - Test: `tests/ui/filters.browser.test.tsx`, `tests/routes/region-pins.browser.test.tsx`
 
 **Interfaces:**
@@ -4511,29 +4519,21 @@ import { page } from "vitest/browser"
 import { render } from "vitest-browser-react"
 import "../../src/index.css"
 import "../../src/i18n/i18n.ts"
-import { Feature, LegendFile, StringsFile } from "../../src/data/schema.ts"
+import { LegendFile, StringsFile } from "../../src/data/schema.ts"
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" }
 import { countFeatures } from "../../src/map/filters.ts"
 import { filtersAtom } from "../../src/state/preferences.ts"
 import { MapFilters } from "../../src/ui/MapFilters.tsx"
+import { fill } from "../browser.ts"
+import { feature } from "../builders.ts"
 
-const feature = (tag: string, pinType: string, expansion: Feature["expansion"] = "base"): Feature =>
-  Schema.decodeSync(Feature)({
-    id: `fixture-land/${pinType}/${tag}`,
-    sourceTag: tag,
-    kind: "pin",
-    pinType,
-    position: { x: 0, y: 0, z: 0 },
-    expansion,
-    source: { bundle: "startup.bundle", depotPath: "game/hub_pins/fixture_land.w2em", recordIndex: 0, contentHash: "0123456789abcdef" },
-  })
 const FEATURES = [
   feature("a", "RoadSign"),
   feature("b", "Harbor"),
   feature("c", "Whetstone"),
   feature("d", "RoadSign"),
   feature("e", "Rift"),
-  feature("f", "Entrance", "hearts-of-stone"),
+  feature("f", "Entrance", 0, 0, { expansion: "hearts-of-stone" }),
 ]
 // the legend names three categories; the strings hold two of those names
 const LEGEND = Schema.decodeSync(LegendFile)({
@@ -4541,7 +4541,6 @@ const LEGEND = Schema.decodeSync(LegendFile)({
   categories: [{ id: "general", nameStringId: "9000210" }, { id: "exploration", nameStringId: "77" }, { id: "buffs", nameStringId: "9000212" }, { id: "other" }, { id: "hidden" }],
 })
 const STRINGS = Schema.decodeSync(StringsFile)({ locale: "en", strings: { "9000210": "Common places", "9000212": "Workshops" } })
-const fill = (text: string, values: Readonly<Record<string, string | number>>): string => text.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => String(values[key]))
 
 function Harness({ named }: { named: boolean }) {
   const filters = useAtomValue(filtersAtom)
@@ -4676,24 +4675,22 @@ Expected: 4 tests pass.
 
 - [ ] **Step 7: Write the failing test `tests/routes/region-pins.browser.test.tsx`**
 
+This is the second file that waits a set time; Task 10's `tests/map/selection.browser.test.ts` is the first. Move its `wait` into `tests/browser.ts`, below `quiet`, and import it there instead of the local copy:
+
+```ts
+/** Waits `ms` milliseconds: for a reaction that comes after a known delay. */
+export const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+```
+
 ```tsx
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { page } from "vitest/browser"
 import "../../src/index.css"
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" }
-import { layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts"
+import { fill, layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts"
+import { featureJson as pin } from "../builders.ts"
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts"
 
-const pin = (tag: string, pinType: string, x: number, y: number, extra: Readonly<Record<string, unknown>> = {}) => ({
-  id: `fixture-land/${pinType}/${tag}`,
-  sourceTag: tag,
-  kind: "pin",
-  pinType,
-  position: { x, y, z: 0 },
-  expansion: "base",
-  source: { bundle: "startup.bundle", depotPath: "game/hub_pins/fixture_land.w2em", recordIndex: 0, contentHash: "0123456789abcdef" },
-  ...extra,
-})
 // At 2 m per pixel a cluster spans 80 m. No two of these pins are within 80 m of each other on both axes, so none cluster.
 const FEATURES = [
   pin("fixture_crossing", "RoadSign", 100, 50, { nameStringId: "9000001" }),
@@ -4739,8 +4736,6 @@ afterEach(async () => {
   await page.viewport(414, 896)
 })
 const open = async (url: string) => (await openApp(url)).screen
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-const fill = (text: string, values: Readonly<Record<string, string | number>>): string => text.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => String(values[key]))
 const map = () => page.getByRole("application", { name: en.map.label })
 const sel = (): string | null => new URLSearchParams(location.search).get("sel")
 const row = (name: string, number: number) => page.getByRole("button", { name: fill(en.filters.option, { name, number }) })
@@ -4882,7 +4877,7 @@ Expected: all pass. `i18n:check` reports no unused key: each of the eighteen is 
 - [ ] **Step 12: Commit**
 
 ```bash
-git add src tests/ui/filters.browser.test.tsx tests/ui/design-page.browser.test.tsx tests/routes tests/state/url.test.ts
+git add src tests/browser.ts tests/map/selection.browser.test.ts tests/ui/filters.browser.test.tsx tests/ui/design-page.browser.test.tsx tests/routes tests/state/url.test.ts
 git commit -m "feat: show filterable pins on the region page with the selection in the URL"
 ```
 
@@ -5287,20 +5282,21 @@ The look: [`docs/ui.md`](../../ui.md), sections 6.9 (the floor preview), 6.10 (t
 **Files:**
 - Create: `src/interiors/footprints.ts`, `src/interiors/FootprintLayer.tsx`, `src/interiors/FloorPreview.tsx`, `src/interiors/InteriorDialog.tsx`, `e2e/catalog.ts`, `e2e/interiors.spec.ts`
 - Modify: `src/routes/Region.tsx`, `src/routes/Design.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`, `tests/ui/design-page.browser.test.tsx`
+- Modify, shared test modules and tests of earlier tasks: `tests/builders.ts` (gains `rect`, `floor`, `entrance`, `interior` and `index`, Step 2), `tests/interiors/model.test.ts` (imports them instead of its own copies), `e2e/smoke.spec.ts` (takes its catalog texts from `e2e/catalog.ts`, Step 11)
 - Test: `tests/interiors/footprints.browser.test.ts`, `tests/interiors/dialog.browser.test.tsx`, `tests/routes/region-interiors.browser.test.tsx`
 
 **Interfaces:**
-- Consumes: `InteriorIndex`, `Interior`, `InteriorFloor`, `FloorId` from the schema; `findFloor`, `entranceFloors`, `isMapped`, `worldToFloor` from Task 3; `interiorsAtom` from Task 5; `FOOTPRINT_OVERLAY`, `PreviewTarget` from Task 10; `FeatureCard`, `MapInteractions` from Task 11; `GameSymbol` from Task 8; `featureLabel`; `Button`, `Dialog`, `DialogContent`, `DialogTitle`, `DialogDescription` from Task 1.
+- Consumes: `InteriorIndex`, `Interior`, `InteriorFloor`, `FloorId` from the schema; `findFloor`, `entranceFloors`, `isMapped`, `worldToFloor` from Task 3; `interiorsAtom` from Task 5; `FOOTPRINT_OVERLAY`, `PreviewTarget` from Task 10; `readMapTokens` from Task 9; `FeatureCard`, `MapInteractions` from Task 11; `GameSymbol` from Task 8; `featureLabel`; `Button`, `Dialog`, `DialogContent`, `DialogTitle`, `DialogDescription` from Task 1.
 - Produces, from `src/interiors/footprints.ts`:
 
   ```ts
-  export const FOOTPRINT_STROKE = "#52525b"
   export function createFootprintLayer(index: InteriorIndex): VectorLayer<VectorSource<OlFeature<Polygon>>>
+  export function setFootprintHover(layer: VectorLayer<VectorSource<OlFeature<Polygon>>>, floor: FloorId | undefined): void
   ```
 
-  One polygon for each floor of each interior: its ring is the floor's `footprint` with the first point repeated at the end, its ID the floor's ID, and its property `minZ` the floor's. The layer has `zIndex: 10`, below the pins, the property `overlay` set to `FOOTPRINT_OVERLAY`, and one style: a fill of `rgba(0,0,0,0.01)` and a stroke of `FOOTPRINT_STROKE`, 1 px wide.
+  One polygon for each floor of each interior: its ring is the floor's `footprint` with the first point repeated at the end, its ID the floor's ID, and its property `minZ` the floor's. The layer has `zIndex: 10`, below the pins, and the property `overlay` set to `FOOTPRINT_OVERLAY`. The look is `docs/ui.md` section 7.2: every footprint has a fill of `rgba(0,0,0,0.01)` and a 1 px stroke in the `outline` token (`--w3-pin-outline`); the hovered one a 2 px stroke in the `accent` token (`--w3-accent`). The colours come from `readMapTokens(document.documentElement)` when the layer is made, as the pin layer's do (Task 9); no colour is written in the module. The layer's style is a function of the feature that returns one of the two styles. `setFootprintHover` stores the hovered floor in the state the layer holds and calls `layer.changed()`; `undefined` hovers none.
 
-- Produces, from `src/interiors/FootprintLayer.tsx`: `export function FootprintLayer(props: { readonly index: InteriorIndex }): null`, in the form of `FeatureLayer`: the layer is made once in `useState`, an effect adds it to `useMap()` and removes it, and the caller gives the component the region ID as `key`.
+- Produces, from `src/interiors/FootprintLayer.tsx`: `export function FootprintLayer(props: { readonly index: InteriorIndex; readonly hovered: FloorId | undefined }): null`, in the form of `FeatureLayer`: the layer is made once in `useState`, an effect adds it to `useMap()` and removes it, another calls `setFootprintHover(layer, props.hovered)` when `hovered` changes, and the caller gives the component the region ID as `key`.
 
 - Produces, from `src/interiors/InteriorDialog.tsx`:
 
@@ -5339,7 +5335,7 @@ The look: [`docs/ui.md`](../../ui.md), sections 6.9 (the floor preview), 6.10 (t
 
 - Modifies `src/routes/Region.tsx`:
   - It reads `interiorsAtom(id)` through `useDataAtom`. While the index is loading, and when it has failed, the page behaves as if the region had no interiors: no footprints, no entrance has a floor, and `floor` opens nothing. Plan 03's region tests serve no interiors file and must keep passing.
-  - `floors` is `entranceFloors(index)` of the loaded index, and an empty map otherwise. Inside `<AtlasMap>`, `<FootprintLayer key={id} index={index} />` once the index is loaded.
+  - `floors` is `entranceFloors(index)` of the loaded index, and an empty map otherwise. Inside `<AtlasMap>`, `<FootprintLayer key={id} index={index} hovered={preview?.floor} />` once the index is loaded: the floor of the preview, hovered or pinned, is the hovered footprint.
   - The preview is page state: `const [preview, setPreview] = useState<PreviewTarget>()`.
   - `<MapInteractions>` now gets `floorOf={(feature) => floors.get(feature)}`, `onOpen={(floor, feature) => setSearch(feature === undefined ? { floor } : { sel: feature, floor })}`, `onPreview={setPreview}` and an `onEnter` that calls `setSearch({ floor })` with the floor of the selected feature when it has one.
   - The card's `onOpen` is `() => setSearch({ floor })` for a selected feature with a floor, and `undefined` otherwise.
@@ -5356,42 +5352,71 @@ Add the nine keys to `src/i18n/locales/en/ui.json`.
 Run: `pnpm run i18n:types`
 Expected: exits 0.
 
-- [ ] **Step 2: Write the failing test `tests/interiors/footprints.browser.test.ts`**
+- [ ] **Step 2: Move the interior builders into `tests/builders.ts` and write the failing test `tests/interiors/footprints.browser.test.ts`**
+
+This test is the second file that builds an interior index; Task 3's `tests/interiors/model.test.ts` is the first. Move its `rect`, `entrance`, `interior` and `index` into `tests/builders.ts`, add `floor`, which the three test files of this task share, and delete the copies in `model.test.ts`, which imports the four instead (its schema import keeps `FloorId` and `InteriorFloor`). Add to `tests/builders.ts`, with `FloorId`, `Interior`, `InteriorEntrance`, `InteriorFloor` and `InteriorIndex` added to its schema import:
 
 ```ts
-import { Schema } from "effect"
-import { expect, test } from "vitest"
-import { Interior, InteriorFloor, InteriorIndex } from "../../src/data/schema.ts"
-import { createFootprintLayer } from "../../src/interiors/footprints.ts"
-import { FOOTPRINT_OVERLAY } from "../../src/map/selection.ts"
-
-const rect = (minX: number, minY: number, maxX: number, maxY: number) => [
+/** A footprint: the rectangle's four corners, counter-clockwise from the south-west. */
+export const rect = (minX: number, minY: number, maxX: number, maxY: number) => [
   { x: minX, y: minY },
   { x: maxX, y: minY },
   { x: maxX, y: maxY },
   { x: minX, y: maxY },
 ]
-const floor = (id: string, footprint: typeof InteriorFloor.Encoded["footprint"], minZ: number, maxZ: number): typeof InteriorFloor.Encoded => ({ id, name: "", centre: { x: 0, y: 0 }, yaw: 0, metresPerPixel: 0.125, footprint, minZ, maxZ })
-const interior = (id: string, floors: ReadonlyArray<typeof InteriorFloor.Encoded>): typeof Interior.Encoded => ({
+
+/** A floor as the interior index holds it; with `size`, it has a picture of that size named after `name`. */
+export const floor = (id: string, name: string, centre: { readonly x: number; readonly y: number }, yaw: number, footprint: typeof InteriorFloor.Encoded["footprint"], minZ: number, maxZ: number, size?: readonly [number, number]): typeof InteriorFloor.Encoded => ({
+  id,
+  name,
+  centre,
+  yaw,
+  metresPerPixel: 0.125,
+  footprint,
+  minZ,
+  maxZ,
+  ...(size === undefined ? {} : { image: { path: `floors-0/${name}.webp`, width: size[0], height: size[1] } }),
+})
+
+/** An entrance link of the entrance pin `tag`, at the origin unless `position` is given. */
+export const entrance = (tag: string, floorId: string, link: "inside" | "nearest", distance: number, position = { x: 0, y: 0, z: 0 }): typeof InteriorEntrance.Encoded => ({ featureId: `fixture-land/Entrance/${tag}`, floorId, position, link, distance })
+
+/** A component-kind interior of the fixture region. */
+export const interior = (id: string, floors: ReadonlyArray<typeof InteriorFloor.Encoded>, entrances: ReadonlyArray<typeof InteriorEntrance.Encoded> = []): typeof Interior.Encoded => ({
   id,
   kind: "component",
   tags: [],
   position: { x: 0, y: 0, z: 0 },
   expansion: "base",
   floors,
-  entrances: [],
+  entrances,
   source: { bundle: "startup.bundle", depotPath: "levels/fixture_land/a.w2l", recordIndex: 1, contentHash: "0123456789abcdef" },
   evidence: { placement: "component-position", footprint: "stored", entrances: "position" },
 })
-const index = (interiors: ReadonlyArray<typeof Interior.Encoded>): InteriorIndex => Schema.decodeSync(InteriorIndex)({ region: "fixture-land", interiors })
+
+/** The fixture region's interior index, decoded. */
+export const index = (interiors: ReadonlyArray<typeof Interior.Encoded>): InteriorIndex => Schema.decodeSync(InteriorIndex)({ region: "fixture-land", interiors })
+```
+
+Run: `pnpm test --project unit tests/interiors/model.test.ts`
+Expected: its tests pass as before.
+
+```ts
+import { Schema } from "effect"
+import type { Style } from "ol/style"
+import { expect, test } from "vitest"
+import "../../src/index.css"
+import { FloorId } from "../../src/data/schema.ts"
+import { createFootprintLayer, setFootprintHover } from "../../src/interiors/footprints.ts"
+import { readMapTokens } from "../../src/map/tokens.ts"
+import { FOOTPRINT_OVERLAY } from "../../src/map/selection.ts"
+import { floor, index, interior, rect } from "../builders.ts"
+
+const plain = (id: string, footprint: ReturnType<typeof rect>, minZ: number, maxZ: number) => floor(id, "", { x: 0, y: 0 }, 0, footprint, minZ, maxZ)
+const HOUSE = interior("house", [plain("house.1", rect(-103, -153, -97, -147), 20, 22.75), plain("house.2", rect(-104, -154, -96, -146), 23, 26)])
 
 test("each floor becomes one closed outline with its ID and its lowest height", () => {
-  const layer = createFootprintLayer(
-    index([
-      interior("cave", [floor("cave.t", rect(-110, -120, -50, -80), -5, 5)]),
-      interior("house", [floor("house.1", rect(-103, -153, -97, -147), 20, 22.75), floor("house.2", rect(-104, -154, -96, -146), 23, 26)]),
-    ]),
-  )
+  const layer = createFootprintLayer(index([interior("cave", [plain("cave.t", rect(-110, -120, -50, -80), -5, 5)]), HOUSE]))
   const source = layer.getSource()!
   expect(
     source
@@ -5414,6 +5439,20 @@ test("each floor becomes one closed outline with its ID and its lowest height", 
 test("an index without interiors gives an empty layer", () => {
   expect(createFootprintLayer(index([])).getSource()?.getFeatures()).toEqual([])
 })
+
+test("a footprint is a 1 px line in the outline token, and 2 px in the accent token while hovered (docs/ui.md section 7.2)", () => {
+  const layer = createFootprintLayer(index([HOUSE]))
+  const tokens = readMapTokens(document.documentElement)
+  const stroke = (id: string) => {
+    const style = layer.getStyleFunction()!(layer.getSource()!.getFeatureById(id)!, 1) as Style
+    return [style.getStroke()?.getColor(), style.getStroke()?.getWidth()]
+  }
+  expect([stroke("house.1"), stroke("house.2")]).toEqual([[tokens.outline, 1], [tokens.outline, 1]])
+  setFootprintHover(layer, Schema.decodeSync(FloorId)("house.2"))
+  expect([stroke("house.1"), stroke("house.2")]).toEqual([[tokens.outline, 1], [tokens.accent, 2]])
+  setFootprintHover(layer, undefined)
+  expect(stroke("house.2")).toEqual([tokens.outline, 1])
+})
 ```
 
 - [ ] **Step 3: Write the failing test `tests/interiors/dialog.browser.test.tsx`**
@@ -5426,69 +5465,32 @@ import { page, userEvent } from "vitest/browser"
 import { render } from "vitest-browser-react"
 import "../../src/index.css"
 import "../../src/i18n/i18n.ts"
-import { FloorId, Interior, InteriorEntrance, InteriorFloor, InteriorIndex } from "../../src/data/schema.ts"
+import { FloorId } from "../../src/data/schema.ts"
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" }
 import { FloorPreview } from "../../src/interiors/FloorPreview.tsx"
 import { InteriorDialog } from "../../src/interiors/InteriorDialog.tsx"
 import { findFloor } from "../../src/interiors/model.ts"
+import { fill } from "../browser.ts"
+import { entrance, floor, index, interior, rect } from "../builders.ts"
 
-const rect = (minX: number, minY: number, maxX: number, maxY: number) => [
-  { x: minX, y: minY },
-  { x: maxX, y: minY },
-  { x: maxX, y: maxY },
-  { x: minX, y: maxY },
-]
-const floor = (id: string, name: string, centre: { x: number; y: number }, yaw: number, footprint: typeof InteriorFloor.Encoded["footprint"], minZ: number, maxZ: number, size?: readonly [number, number]): typeof InteriorFloor.Encoded => ({
-  id,
-  name,
-  centre,
-  yaw,
-  metresPerPixel: 0.125,
-  footprint,
-  minZ,
-  maxZ,
-  ...(size === undefined ? {} : { image: { path: `floors-0/${name}.webp`, width: size[0], height: size[1] } }),
-})
-const entrance = (tag: string, floorId: string, x: number, y: number, z: number, link: "inside" | "nearest", distance: number): typeof InteriorEntrance.Encoded => ({
-  featureId: `fixture-land/Entrance/${tag}`,
-  floorId,
-  position: { x, y, z },
-  link,
-  distance,
-})
-const interior = (id: string, floors: ReadonlyArray<typeof InteriorFloor.Encoded>, entrances: ReadonlyArray<typeof InteriorEntrance.Encoded>): typeof Interior.Encoded => ({
-  id,
-  kind: "component",
-  tags: [],
-  position: { x: 0, y: 0, z: 0 },
-  expansion: "base",
-  floors,
-  entrances,
-  source: { bundle: "startup.bundle", depotPath: "levels/fixture_land/a.w2l", recordIndex: 1, contentHash: "0123456789abcdef" },
-  evidence: { placement: "component-position", footprint: "stored", entrances: "position" },
-})
-const INDEX = Schema.decodeSync(InteriorIndex)({
-  region: "fixture-land",
-  interiors: [
-    interior(
-      "cave",
-      [floor("cave.t", "fixture_cave", { x: -80, y: -100 }, 0, rect(-110, -120, -50, -80), -5, 5, [480, 320])],
-      [entrance("fixture_cave_back", "cave.t", -80, -74, 13, "nearest", 10), entrance("fixture_cave_mouth", "cave.t", -108, -100, 0, "inside", 0)],
-    ),
-    interior(
-      "house",
-      [
-        floor("house.1", "fixture_house_1", { x: -100, y: -150 }, 90, rect(-103, -153, -97, -147), 20, 22.75, [48, 48]),
-        floor("house.2", "fixture_house_2", { x: -100, y: -150 }, 90, rect(-104, -154, -96, -146), 23, 26, [64, 64]),
-      ],
-      [entrance("fixture_house_door", "house.1", -100, -152, 21, "inside", 0)],
-    ),
-    interior("lost", [floor("lost.t", "fixture_missing", { x: -180, y: -180 }, 0, rect(-190, -190, -170, -170), 0, 4)], []),
-  ],
-})
+const INDEX = index([
+  interior(
+    "cave",
+    [floor("cave.t", "fixture_cave", { x: -80, y: -100 }, 0, rect(-110, -120, -50, -80), -5, 5, [480, 320])],
+    [entrance("fixture_cave_back", "cave.t", "nearest", 10, { x: -80, y: -74, z: 13 }), entrance("fixture_cave_mouth", "cave.t", "inside", 0, { x: -108, y: -100, z: 0 })],
+  ),
+  interior(
+    "house",
+    [
+      floor("house.1", "fixture_house_1", { x: -100, y: -150 }, 90, rect(-103, -153, -97, -147), 20, 22.75, [48, 48]),
+      floor("house.2", "fixture_house_2", { x: -100, y: -150 }, 90, rect(-104, -154, -96, -146), 23, 26, [64, 64]),
+    ],
+    [entrance("fixture_house_door", "house.1", "inside", 0, { x: -100, y: -152, z: 21 })],
+  ),
+  interior("lost", [floor("lost.t", "fixture_missing", { x: -180, y: -180 }, 0, rect(-190, -190, -170, -170), 0, 4)], []),
+])
 const BASE = "/data/regions/fixture-land/"
 const id = (text: string): FloorId => Schema.decodeSync(FloorId)(text)
-const fill = (text: string, values: Readonly<Record<string, string | number>>): string => text.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => String(values[key]))
 const log: Array<string> = []
 afterEach(() => {
   log.length = 0
@@ -5624,7 +5626,7 @@ Expected: FAIL, cannot find `../../src/interiors/footprints.ts` and `../../src/i
 - [ ] **Step 6: Run the tests to verify they pass**
 
 Run: `pnpm test --project browser tests/interiors`
-Expected: 2 and 9 tests pass.
+Expected: 3 and 9 tests pass.
 
 - [ ] **Step 7: Write the failing test `tests/routes/region-interiors.browser.test.tsx`**
 
@@ -5633,7 +5635,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import "../../src/index.css"
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" }
-import { PIXEL, manifestOf, quiet, serve } from "../browser.ts"
+import { PIXEL, fill, manifestOf, quiet, serve, wait } from "../browser.ts"
+import { featureJson, floor, interior, rect } from "../builders.ts"
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts"
 
 // Not the shared fixture: levels of 1 and 0.5 m per pixel, so the view may go down to 0.25. At 0.5 a cluster spans 20 m and the two entrances, 52 m apart, stay separate.
@@ -5642,46 +5645,8 @@ const FINE_LEVELS = [
   { z: 1, minX: 0, maxX: 3, minY: 0, maxY: 3, absent: [] },
 ]
 const fineLayerOf = (kind: string) => ({ _tag: "Available", kind, urlTemplate: `tiles/${kind}-0000000000000000/{z}/{x}/{y}.webp`, tileSize: 256, origin: { x: -256, y: 256 }, resolutions: [1, 0.5], levels: FINE_LEVELS })
-const pin = (tag: string, pinType: string, x: number, y: number, z: number, extra: Readonly<Record<string, unknown>> = {}) => ({
-  id: `fixture-land/${pinType}/${tag}`,
-  sourceTag: tag,
-  kind: "pin",
-  pinType,
-  position: { x, y, z },
-  expansion: "base",
-  source: { bundle: "startup.bundle", depotPath: "game/hub_pins/fixture_land.w2em", recordIndex: 0, contentHash: "0123456789abcdef" },
-  ...extra,
-})
 const MOUTH = "fixture-land/Entrance/fixture_cave_mouth"
 const DOOR = "fixture-land/Entrance/fixture_house_door"
-const rect = (minX: number, minY: number, maxX: number, maxY: number) => [
-  { x: minX, y: minY },
-  { x: maxX, y: minY },
-  { x: maxX, y: maxY },
-  { x: minX, y: maxY },
-]
-const floor = (id: string, name: string, centre: { x: number; y: number }, yaw: number, footprint: ReadonlyArray<unknown>, minZ: number, maxZ: number, size?: readonly [number, number]) => ({
-  id,
-  name,
-  centre,
-  yaw,
-  metresPerPixel: 0.125,
-  footprint,
-  minZ,
-  maxZ,
-  ...(size === undefined ? {} : { image: { path: `floors-0/${name}.webp`, width: size[0], height: size[1] } }),
-})
-const interior = (id: string, floors: ReadonlyArray<unknown>, entrances: ReadonlyArray<unknown>) => ({
-  id,
-  kind: "component",
-  tags: [],
-  position: { x: 0, y: 0, z: 0 },
-  expansion: "base",
-  floors,
-  entrances,
-  source: { bundle: "startup.bundle", depotPath: "levels/fixture_land/a.w2l", recordIndex: 1, contentHash: "0123456789abcdef" },
-  evidence: { placement: "component-position", footprint: "stored", entrances: "position" },
-})
 const FILES: Readonly<Record<string, unknown>> = {
   "/atlas.json": {
     schemaVersion: 1,
@@ -5698,9 +5663,9 @@ const FILES: Readonly<Record<string, unknown>> = {
   "/data/regions/fixture-land/features.0000000000000000.json": {
     region: "fixture-land",
     features: [
-      pin("fixture_crossing", "RoadSign", 100, 50, 0, { nameStringId: "9000001" }),
-      pin("fixture_cave_mouth", "Entrance", -108, -100, 0),
-      pin("fixture_house_door", "Entrance", -100, -152, 21),
+      featureJson("fixture_crossing", "RoadSign", 100, 50, { nameStringId: "9000001" }),
+      featureJson("fixture_cave_mouth", "Entrance", -108, -100),
+      featureJson("fixture_house_door", "Entrance", -100, -152, { z: 21 }),
     ],
   },
   "/data/regions/fixture-land/interiors.9999999999999999.json": {
@@ -5745,8 +5710,6 @@ afterEach(async () => {
   restoreUrl()
   await page.viewport(414, 896)
 })
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-const fill = (text: string, values: Readonly<Record<string, string | number>>): string => text.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => String(values[key]))
 const map = () => page.getByRole("application", { name: en.map.label })
 const param = (name: string): string | null => new URLSearchParams(location.search).get(name)
 const dialog = (name: string = en.interior.title) => page.getByRole("dialog", { name })
@@ -5884,7 +5847,7 @@ Expected: FAIL: no dialog appears in the first test.
 - [ ] **Step 10: Run the browser tests**
 
 Run: `pnpm test --project browser tests/routes tests/interiors`
-Expected: 8 tests pass in `region-interiors.browser.test.tsx`, 11 in `region-pins.browser.test.tsx` and 21 in `region.browser.test.tsx`; 2 and 9 in `tests/interiors`. Run `region-interiors.browser.test.tsx` three times in a row; all three runs must pass.
+Expected: 8 tests pass in `region-interiors.browser.test.tsx`, 11 in `region-pins.browser.test.tsx` and 21 in `region.browser.test.tsx`; 3 and 9 in `tests/interiors`. Run `region-interiors.browser.test.tsx` three times in a row; all three runs must pass.
 
 - [ ] **Step 11: Write `e2e/catalog.ts` and `e2e/interiors.spec.ts`**
 
@@ -5937,6 +5900,8 @@ test("an entrance's floor plan opens from its card with a real picture, and Back
 
 The floor ID is the cave's entity GUID and its trigger's GUID from Task 4's fixture. "Entrance" is game text from the fixture's strings, not catalog text, so it stays a literal.
 
+Then change `e2e/smoke.spec.ts` to take its catalog texts from the new helper: `import { en } from "./catalog.ts"`, and replace each literal with its key: `"The Witcher 3 Atlas"` (the heading and the title) with `en.app.title`, `"About"` with `en.nav.about`, `"About this atlas"` with `en.about.heading`, the intro sentence with `en.home.intro`, `"Map"` with `en.map.label`, `"Artwork"` with `en.map.layerSwitch` and `"Outdoor minimap"` with `en.map.layer.outdoor` (the literals Task 1 Step 9 left). `"Fixture Land"` is game text from the fixture's strings and stays a literal. The smoke tests keep their names and their number.
+
 - [ ] **Step 12: Run the built fixture app**
 
 Run: `pnpm run data:fixtures && pnpm run build && pnpm run test:e2e`
@@ -5948,7 +5913,7 @@ Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check 
 Expected: all pass.
 
 ```bash
-git add src e2e/catalog.ts e2e/interiors.spec.ts tests/interiors tests/routes/region-interiors.browser.test.tsx tests/ui/design-page.browser.test.tsx
+git add src e2e/catalog.ts e2e/interiors.spec.ts e2e/smoke.spec.ts tests/builders.ts tests/interiors tests/routes/region-interiors.browser.test.tsx tests/ui/design-page.browser.test.tsx
 git commit -m "feat: preview and open the floor plan of a cave or building"
 ```
 
@@ -6083,6 +6048,7 @@ The package is a beta with no breaking-change policy. If `node_modules/@tanstack
 - Create: `src/shortcuts/registry.ts`, `src/shortcuts/MapShortcuts.tsx`, `src/shortcuts/useShortcutAria.ts`, `src/shortcuts/ShortcutHelp.tsx`, `src/shortcuts/ShortcutsProvider.tsx`
 - Modify: `package.json`, `pnpm-lock.yaml`, `src/state/preferences.ts`, `src/App.tsx`, `src/ui/SearchBox.tsx`, `src/map/LayerSwitch.tsx`, `src/routes/Region.tsx`, `src/routes/Design.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`, `tests/ui/design-page.browser.test.tsx`
 - Modify, tests of earlier tasks: `tests/ui/search.browser.test.tsx`, `tests/routes/region-interiors.browser.test.tsx`, `e2e/interiors.spec.ts`
+- Create, a shared test module: `tests/hotkeys.tsx` (`Registrations` and `resetHotkeys`, which this task's two test files share; Step 3)
 - Test: `tests/shortcuts/shortcuts.browser.test.tsx`
 
 **Interfaces:**
@@ -6171,16 +6137,37 @@ Add the thirteen keys to `src/i18n/locales/en/ui.json`.
 Run: `pnpm run i18n:types`
 Expected: exits 0; of the two generated files only `src/i18n/resources.d.ts` is expected to change.
 
-- [ ] **Step 3: Write the failing test `tests/shortcuts/shortcuts.browser.test.tsx`**
+- [ ] **Step 3: Write the shared `tests/hotkeys.tsx` and the failing test `tests/shortcuts/shortcuts.browser.test.tsx`**
+
+This test and Step 8's region tests both list the registrations and reset the hotkey singletons, so the two pieces live in one shared module (the Global Constraints):
+
+```tsx
+// Hotkey helpers shared by the browser tests. Runs in the browser; imports no app code.
+import { HotkeyManager, KeyStateTracker, useHotkeyRegistrations } from "@tanstack/react-hotkeys"
+import { cleanup } from "vitest-browser-react"
+
+/** Lists every registration as `name:on` or `name:off`, sorted, in a paragraph with the test ID `registrations`. */
+export function Registrations() {
+  const names = useHotkeyRegistrations().map((registration) => `${registration.options.meta?.name ?? "?"}:${registration.options.enabled === false ? "off" : "on"}`)
+  return <p data-testid="registrations">{names.toSorted().join(",")}</p>
+}
+
+/** Unmounts what the test rendered, then resets the hotkey singletons; the first line of `afterEach`. */
+export const resetHotkeys = async (): Promise<void> => {
+  await cleanup()
+  HotkeyManager.resetInstance()
+  KeyStateTracker.resetInstance()
+}
+```
 
 ```tsx
 import { RegistryContext } from "@effect/atom-react"
-import { type HotkeyPlatform, HotkeyManager, HotkeysProvider, KeyStateTracker, useHotkeyRegistrations } from "@tanstack/react-hotkeys"
+import { type HotkeyPlatform, HotkeysProvider } from "@tanstack/react-hotkeys"
 import { AtomRegistry } from "effect/reactivity"
 import { type ReactNode, Suspense } from "react"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { page, userEvent } from "vitest/browser"
-import { cleanup, render } from "vitest-browser-react"
+import { render } from "vitest-browser-react"
 import "../../src/index.css"
 import "../../src/i18n/i18n.ts"
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" }
@@ -6189,6 +6176,7 @@ import { MapShortcuts } from "../../src/shortcuts/MapShortcuts.tsx"
 import type { ShortcutId } from "../../src/shortcuts/registry.ts"
 import { ShortcutHelp } from "../../src/shortcuts/ShortcutHelp.tsx"
 import { SearchBox } from "../../src/ui/SearchBox.tsx"
+import { Registrations, resetHotkeys } from "../hotkeys.tsx"
 
 const ENTRIES: ReadonlyArray<SearchEntry> = [{ id: "fixture-land/RoadSign/fixture_crossing", text: "Fixture Crossing", kind: "feature" }]
 const calls: Array<ShortcutId> = []
@@ -6209,15 +6197,9 @@ beforeEach(() => {
   localStorage.clear()
 })
 afterEach(async () => {
-  await cleanup()
-  HotkeyManager.resetInstance()
-  KeyStateTracker.resetInstance()
+  await resetHotkeys()
   calls.length = 0
 })
-function Registrations() {
-  const names = useHotkeyRegistrations().map((registration) => `${registration.options.meta?.name ?? "?"}:${registration.options.enabled === false ? "off" : "on"}`)
-  return <p data-testid="registrations">{names.toSorted().join(",")}</p>
-}
 const withKeys = (node: ReactNode, platform: HotkeyPlatform = "windows") =>
   render(
     <RegistryContext.Provider value={AtomRegistry.make()}>
@@ -6326,7 +6308,7 @@ test("the components were compiled by React Compiler", () => {
 
 Notes for the expectations:
 
-- `cleanup` runs before the two resets: vitest-browser-react unmounts at the start of the next test, which is too late for a reset of the singletons.
+- `resetHotkeys` runs `cleanup` before the two resets: vitest-browser-react unmounts at the start of the next test, which is too late for a reset of the singletons.
 - The fourth test still renders Task 12's `SearchBox`, whose `/` listener focuses the field; the test types inside the field, so the listener does not change its result. Step 7 removes the listener.
 
 - [ ] **Step 4: Run the test to verify it fails**
@@ -6462,21 +6444,15 @@ Expected: 8 tests pass in `search.browser.test.tsx` and 7 in `shortcuts.browser.
 
 - [ ] **Step 8: Add the failing region tests to `tests/routes/region-interiors.browser.test.tsx`**
 
-Import `HotkeyManager`, `HotkeysProvider`, `KeyStateTracker` and `useHotkeyRegistrations` from `@tanstack/react-hotkeys`, and `cleanup` beside `render` from `vitest-browser-react`. Make these the first three lines of `afterEach`:
+Import `HotkeysProvider` from `@tanstack/react-hotkeys`, and `Registrations` and `resetHotkeys` from `../hotkeys.tsx` (Step 3). Make this the first line of `afterEach`:
 
 ```tsx
-  await cleanup()
-  HotkeyManager.resetInstance()
-  KeyStateTracker.resetInstance()
+  await resetHotkeys()
 ```
 
 Replace `open` with `mount` and `open` below, keeping the comment on `open`, and add the helpers and the tests. This `mount` renders the app inside a provider, which `openApp` cannot do, so the file imports `App` from `src/App.tsx`, `createAppRouter` from `src/router.tsx`, `AtomRegistry` from `effect/reactivity` and `render` from `vitest-browser-react` for it:
 
 ```tsx
-function Registrations() {
-  const names = useHotkeyRegistrations().map((registration) => `${registration.options.meta?.name ?? "?"}:${registration.options.enabled === false ? "off" : "on"}`)
-  return <p data-testid="registrations">{names.toSorted().join(",")}</p>
-}
 const mount = (url: string) => {
   history.replaceState(null, "", url)
   return render(
@@ -6632,7 +6608,7 @@ Write `src/shortcuts/ShortcutsProvider.tsx` as the Interfaces show it, with `use
 - [ ] **Step 10: Run the browser tests**
 
 Run: `pnpm test --project browser tests/routes tests/interiors tests/ui tests/shortcuts`
-Expected: 16 tests pass in `region-interiors.browser.test.tsx`, 11 in `region-pins.browser.test.tsx` and 21 in `region.browser.test.tsx`; 2 and 9 in `tests/interiors`; 8 in `search.browser.test.tsx`; 7 in `shortcuts.browser.test.tsx`; the other files in `tests/ui` as before. Run `region-interiors.browser.test.tsx` three times in a row; all three runs must pass.
+Expected: 16 tests pass in `region-interiors.browser.test.tsx`, 11 in `region-pins.browser.test.tsx` and 21 in `region.browser.test.tsx`; 3 and 9 in `tests/interiors`; 8 in `search.browser.test.tsx`; 7 in `shortcuts.browser.test.tsx`; the other files in `tests/ui` as before. Run `region-interiors.browser.test.tsx` three times in a row; all three runs must pass.
 
 - [ ] **Step 11: Add the end-to-end test**
 
@@ -6662,7 +6638,7 @@ Run: `pnpm check`
 Expected: exits 0.
 
 ```bash
-git add package.json pnpm-lock.yaml src tests/shortcuts tests/ui/search.browser.test.tsx tests/ui/design-page.browser.test.tsx tests/routes/region-interiors.browser.test.tsx e2e/interiors.spec.ts
+git add package.json pnpm-lock.yaml src tests/hotkeys.tsx tests/shortcuts tests/ui/search.browser.test.tsx tests/ui/design-page.browser.test.tsx tests/routes/region-interiors.browser.test.tsx e2e/interiors.spec.ts
 git commit -m "feat: add keyboard shortcuts with a help list and a switch for single keys"
 ```
 

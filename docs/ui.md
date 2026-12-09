@@ -549,8 +549,9 @@ This is `src/index.css`. It replaces the file `shadcn init` writes. Sections 4, 
   line-height: 1.15;
 }
 @utility w3-type-tab {
-  font-size: calc(18px * var(--w3-type-scale));
+  font-size: calc(16.01px * var(--w3-type-scale));
   line-height: 1.15;
+  letter-spacing: 0.552px;
   text-transform: uppercase;
 }
 
@@ -1192,7 +1193,7 @@ Atlas element, section 12. The field is the game's text input: `frameInput` at t
 - A row: the category's map symbol at ×1.8 in a 29.75 px box at x 5; the counter between the left and right arrows (`#929292`, 20 px counter in a 65.35 px field at x 48.3); the label 22 px from x 126.6. The row band keeps the movie's x 0.25 and is 126.6 − 0.25 + textWidth + 10 px wide, and the selection frame takes the same width (run time, `HubMapPinCategoryItemRenderer.setData`; the movie stores 348.5 px). The 2019 screenshot shows the band from x 28.91 to about 12 px past the label's ink; the game files win (section 1).
 - Arrows: the up arrow shows while rows lie above the six (its y is item 6's, 64.75 px below its design place); the down arrow while the list is scrolled. They have no hover look.
 - A hidden category: the label turns `#bf1f1f` and the icon shows the game's disabled overlay. Each row is a `button` with `aria-pressed`.
-- Plan 04 Task 9's two `fieldset` groups (categories, then expansions) and Plan 05's quest type group are listed in this one legend, in that order; their names are rows of the list.
+- Plan 04 Task 11's two `fieldset` groups (categories, then expansions) and Plan 05's quest type group are listed in this one legend, in that order; their names are rows of the list.
 
 ### 6.6 Layer switch
 
@@ -1200,7 +1201,7 @@ Atlas element, section 12: the pin category button (worldmap 620) as a switch. F
 
 ### 6.7 Region name
 
-The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968` upper case, centred. Its width is textWidth + 20 (`MapMenu.MAPNAME_SAFE_PADDING` 10 each side), growing to the right from x 59.2 (the background's registration point is its centre and the clip moves by half the change). Desktop: at (59.2, 116.7), an atlas placement (section 9.2). Plan 04 Task 9's heading keeps its role.
+The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968` upper case, centred. Its width is textWidth + 20 (`MapMenu.MAPNAME_SAFE_PADDING` 10 each side), growing to the right from x 59.2 (the background's registration point is its centre and the clip moves by half the change). Desktop: at (59.2, 116.7), an atlas placement (section 9.2). Plan 04 Task 11's heading keeps its role.
 
 ### 6.8 Feature card
 
@@ -1224,7 +1225,7 @@ The same dialog. Each shortcut is a key hint (key cap and label); the single-key
 
 ### 6.12 Key bindings
 
-Plan 04 Task 1's table, with Task 13's changes and Plan 05's `Q` row:
+Plan 04 Task 1's table, with Task 15's changes and Plan 05's `Q` row:
 
 | Key | Where | Effect |
 |---|---|---|
