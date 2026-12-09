@@ -463,13 +463,11 @@ export function Region(): ReactNode {
         {selectedLabel === undefined ? null : (
           <div
             key={search.sel}
-            ref={(card) => {
-              cardBox.current = card;
-              revealOnPhone(card);
-            }}
+            ref={cardBox}
             className={`${PART} lg:bottom-[calc(1080px-974.22px)] lg:left-[calc(50%-317.73px)]`}
           >
             <FeatureCard
+              ref={revealOnPhone}
               title={selectedLabel}
               onOpen={selectedFloor === undefined ? undefined : () => openFloor(selectedFloor)}
               onClose={clearSelection}

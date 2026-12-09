@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { PANEL, TEXT_BUTTON } from "./classes.ts";
@@ -17,10 +17,15 @@ export function FeatureCard(props: {
   /** `undefined`: the feature has no floor plan. */
   readonly onOpen: (() => void) | undefined;
   readonly onClose: () => void;
+  readonly ref?: Ref<HTMLElement>;
 }): ReactNode {
   const { t } = useTranslation();
   return (
-    <section aria-label={t("feature.card")} className={`${PANEL} w-full lg:w-[618.28px]`}>
+    <section
+      ref={props.ref}
+      aria-label={t("feature.card")}
+      className={`${PANEL} w-full lg:w-[618.28px]`}
+    >
       <div className="relative">
         {/* The title band (`delimiterLine`, Task 8's tooltipDelimiter): 615.25 x 42.9 at (1.98,
             4.45) of the panel under a one-line title, and pushed down by each further line, so
