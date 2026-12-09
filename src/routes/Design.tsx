@@ -37,15 +37,8 @@ import {
 import { TrackerRow, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { QuestTypeRow } from "../quests/QuestTypeFilter.tsx";
 import { shortcuts } from "../shortcuts/registry.ts";
-import { ShortcutCheckRow, ShortcutHelpPanel, ShortcutKey } from "../shortcuts/ShortcutHelp.tsx";
-import {
-  HINT_LABEL,
-  NOTICE,
-  PAGE_GUTTER,
-  PAGE_HEADING,
-  PANEL,
-  TEXT_BUTTON,
-} from "../ui/classes.ts";
+import { KeyHint, ShortcutCheckRow, ShortcutHelpPanel } from "../shortcuts/ShortcutHelp.tsx";
+import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { FilterRow, LegendIcon } from "../ui/FilterRow.tsx";
@@ -295,10 +288,7 @@ export function Design(): ReactNode {
 
       <section className="flex flex-wrap items-start gap-[16px]">
         <Box name="keys/hint/rest">
-          <span className="flex items-center gap-[15px]">
-            <ShortcutKey hotkey={shortcuts[0].hotkey} />
-            <span className={HINT_LABEL}>{t("shortcuts.search")}</span>
-          </span>
+          <KeyHint hotkey={shortcuts[0].hotkey} label={t("shortcuts.search")} />
         </Box>
       </section>
 

@@ -11,7 +11,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import type { SearchEntry } from "../../src/search/index.ts";
 import { MapShortcuts } from "../../src/shortcuts/MapShortcuts.tsx";
 import type { ShortcutId } from "../../src/shortcuts/registry.ts";
-import { ShortcutHelp } from "../../src/shortcuts/ShortcutHelp.tsx";
+import { KeyHint, ShortcutCheckRow, ShortcutHelp } from "../../src/shortcuts/ShortcutHelp.tsx";
 import { SearchBox } from "../../src/ui/SearchBox.tsx";
 import { Registrations, resetHotkeys } from "../hotkeys.tsx";
 import { field } from "../open-app.ts";
@@ -155,6 +155,46 @@ test("on macOS Mod+K is Command+K, and the help shows it so", async () => {
   expect(calls).toEqual([]);
   await userEvent.keyboard("{Meta>}k{/Meta}");
   expect(calls).toEqual(["searchPalette"]);
+});
+
+/** Where an element's last line has its baseline: an empty inline block sits on it. */
+function baseline(element: Element): number {
+  const mark = document.createElement("span");
+  mark.style.display = "inline-block";
+  element.append(mark);
+  const top = mark.getBoundingClientRect().top;
+  mark.remove();
+  return top;
+}
+
+test("a key hint keeps the cap 31.52 px tall and sets its letter and label where worldmap 214 sets them (section 4.4)", async () => {
+  await withKeys(<KeyHint hotkey="/" label={en.shortcuts.search} />);
+  await document.fonts.ready;
+  const cap = document.querySelector("kbd");
+  if (cap === null) throw new Error("no key cap");
+  const letter = page.getByText("/").element();
+  const label = page.getByText(en.shortcuts.search).element();
+  const box = cap.getBoundingClientRect();
+  expect([
+    box.height,
+    label.getBoundingClientRect().left - box.right,
+    baseline(letter) - box.top,
+    baseline(label) - box.top,
+  ]).toEqual([
+    expect.closeTo(31.52, 1),
+    expect.closeTo(6.82, 1),
+    expect.closeTo(22.88, 1),
+    expect.closeTo(23.8, 1),
+  ]);
+});
+
+test("the check box row starts its label 24.9 px right of the check's centre, as overlay 406 does", async () => {
+  await withKeys(<ShortcutCheckRow checked onChange={() => {}} />);
+  const check = page.getByRole("checkbox").element().parentElement;
+  const label = page.getByText(en.shortcuts.singleKeys).element();
+  if (check === null) throw new Error("no check box");
+  const box = check.getBoundingClientRect();
+  expect(label.getBoundingClientRect().left - (box.left + box.width / 2)).toBeCloseTo(24.9, 1);
 });
 
 test("the components were compiled by React Compiler", () => {

@@ -11,27 +11,57 @@ import { GameDialogPanel } from "../ui/GameDialog.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { shortcuts, type ShortcutId } from "./registry.ts";
 
-/** The key cap of docs/ui.md section 4.4, with the platform's key label. */
+/**
+ * The key cap of docs/ui.md section 4.4, with the platform's key label. The letter's cap top is
+ * where worldmap 68 puts it at scale 0.75: the field at y 6.26 of the cap's top 3.44, then the 2 px
+ * gutter and (18100 / 20480 − 0.707) × 28, all × 0.75, 8.03 px down; its baseline 22.88 px down.
+ */
 export function ShortcutKey(props: { readonly hotkey: HotkeyChord }): ReactNode {
   const formatForDisplay = useFormatForDisplay();
   return (
     <kbd
-      className="w3-key relative inline-flex min-h-[31.52px] min-w-[37.58px] items-center justify-center rounded-[5px] bg-w3-keycap px-2 font-w3 text-[21px] whitespace-nowrap text-w3-key-letter"
+      className="w3-key relative inline-flex min-h-[31.52px] min-w-[37.58px] items-start justify-center rounded-[5px] bg-w3-keycap px-2 font-w3 text-[21px] whitespace-nowrap text-w3-key-letter"
       dir="ltr"
     >
-      <span className="relative">{formatForDisplay(props.hotkey)}</span>
+      <span className="relative mt-[8.03px] [text-box:trim-both_cap_alphabetic]">
+        {formatForDisplay(props.hotkey)}
+      </span>
     </kbd>
   );
 }
 
-/** Overlay 406. The generated checkbox supplies the semantics and works while the art loads. */
+/**
+ * A key hint as InputFeedbackButton (worldmap 214) lays one out: the label's field 5 px after the
+ * key cap's width (`TEXT_PADDING_KEYBOARD`), so its text starts 6.82 px right of the cap, which
+ * stands at x 0.18; the label's baseline 23.8 px below the cap's top (the field at y −13.7 against
+ * the cap's −16.06, then the 2 px gutter and 18100 / 20480 × 22), so its cap top 8.25 px down.
+ */
+export function KeyHint(props: {
+  readonly hotkey: HotkeyChord;
+  readonly label: string;
+}): ReactNode {
+  return (
+    <span className="flex items-start gap-[6.82px]">
+      <ShortcutKey hotkey={props.hotkey} />
+      <span className={`${HINT_LABEL} mt-[8.25px] [text-box:trim-start_cap_alphabetic]`}>
+        {props.label}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Overlay 406. The generated checkbox supplies the semantics and works while the art loads. The
+ * check is centred in its box, and the label's text starts 24.9 px right of the check's centre,
+ * where the row's field puts it (x 22.9, then the 2 px gutter).
+ */
 export function ShortcutCheckRow(props: {
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
 }): ReactNode {
   const { t } = useTranslation();
   return (
-    <label className="w3-sel-check flex min-h-[42.3px] cursor-pointer items-center gap-2 px-2 text-[23px] text-w3-check-text has-focus-visible:after:visible">
+    <label className="w3-sel-check flex min-h-[42.3px] cursor-pointer items-center gap-[10.9px] px-2 text-[23px] text-w3-check-text has-focus-visible:after:visible">
       <span className="group/checkbox relative inline-grid size-7 shrink-0 place-items-center">
         <GameSymbol
           name={props.checked ? "checkOn" : "checkOff"}
