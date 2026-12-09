@@ -7,6 +7,22 @@
     {
       "files": ["tests/**", "e2e/**"],
       "rules": { "react/jsx-no-literals": "off", "atlas/no-literal-user-text": "off" }
+    },
+    {
+      "files": ["src/map/tile-path.ts", "src/map/layer-pixel.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["ol", "ol/*"],
+                "message": "Node loads this module from tools/ and from tests, where ol does not resolve."
+              }
+            ]
+          }
+        ]
+      }
     }
   ],
   "rules": {

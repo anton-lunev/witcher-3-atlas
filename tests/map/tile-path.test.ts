@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { TileLevel } from "../../src/data/schema.ts";
@@ -30,12 +29,4 @@ test("a tile is listed only inside its level's range and outside its absent list
   // a level without any tile has the empty box from 0 to -1
   const empty = layerOf({ z: 0, minX: 0, maxX: -1, minY: 0, maxY: -1, absent: [] });
   expect(isListedTile(empty, 0, 0, 0)).toBe(false);
-});
-
-test("Node loads the module on its own, without OpenLayers", () => {
-  const url = new URL("../../src/map/tile-path.ts", import.meta.url).href;
-  const script = `const m = await import(${JSON.stringify(url)}); console.log(m.tilePath("{z}/{x}/{y}", 1, 2, 3));`;
-  expect(
-    execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" }),
-  ).toBe("1/2/3\n");
 });

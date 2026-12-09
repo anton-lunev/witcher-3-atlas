@@ -1,6 +1,6 @@
 import type { TileLevel } from "../data/schema.ts";
 
-// Without OpenLayers: tests and the data checker load this module in Node, where `ol` does not resolve.
+// Without OpenLayers: the Node tests load this module through `tests/extraction/helpers.ts`.
 
 /** The path of tile (`z`, `x`, `y`): `urlTemplate` with `{z}`, `{x}` and `{y}` replaced, relative to the region's folder. */
 export function tilePath(urlTemplate: string, z: number, x: number, y: number): string {
