@@ -33,6 +33,7 @@ export type FixtureValue =
   | { readonly stringId: number }
   | { readonly struct: ReadonlyArray<FixtureProperty> }
   | { readonly transform: FixtureTransform }
+  | { readonly variant: { readonly type: string; readonly value: FixtureValue } }
   | { readonly raw: Uint8Array };
 
 export interface FixtureTransform {
@@ -295,6 +296,13 @@ class ValueWriter {
       case "EngineTransform":
         if (object === undefined || !("transform" in object)) throw mistake();
         return encodeTransform(object.transform);
+      case "CVariant": {
+        if (object === undefined || !("variant" in object)) throw mistake();
+        // The type name is used before the names of the value, as the bytes run.
+        const typeIndex = this.name(object.variant.type);
+        const bytes = this.value(object.variant.type, object.variant.value);
+        return [...u16(typeIndex), ...u32(4 + bytes.length), ...bytes];
+      }
     }
     const form = typeForm(type);
     switch (form.kind) {

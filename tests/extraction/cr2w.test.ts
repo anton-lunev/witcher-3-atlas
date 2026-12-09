@@ -118,6 +118,17 @@ test("every value the writer can write comes back", () => {
           prop("modes", "array:2,0,EFixtureMode", ["FM_First", "FM_Second"]),
           prop("others", "array:2,0,EOther", ["O_A"]),
           prop("angles", "EulerAngles", { struct: [prop("Yaw", "Float", 90)] }),
+          prop("variantName", "CVariant", { variant: { type: "CName", value: "fq_board" } }),
+          prop("variantFlag", "CVariant", { variant: { type: "Bool", value: true } }),
+          prop("variantKind", "CVariant", {
+            variant: { type: "EFixtureKind", value: "EFK_First" },
+          }),
+          prop("variantList", "CVariant", {
+            variant: {
+              type: "array:2,0,SFixtureErrand",
+              value: [{ struct: [prop("newQuestFact", "String", "taken")] }],
+            },
+          }),
           prop("count", "Uint32", 2),
         ],
       },
@@ -179,6 +190,10 @@ test("every value the writer can write comes back", () => {
     modes: ["FM_First", "FM_Second"],
     others: ["O_A"],
     angles: { Yaw: 90 },
+    variantName: { variantType: "CName", value: "fq_board" },
+    variantFlag: { variantType: "Bool", value: true },
+    variantKind: { variantType: "EFixtureKind", value: "EFK_First" },
+    variantList: { variantType: "array:2,0,SFixtureErrand", value: [{ newQuestFact: "taken" }] },
     "count#2": 2,
   });
 });
