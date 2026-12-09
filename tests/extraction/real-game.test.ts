@@ -7,6 +7,7 @@ import { parseResource } from "../../tools/extract/cr2w.ts";
 import { pinFeature, pinNameKey } from "../../tools/extract/features.ts";
 import { type Game, openGame } from "../../tools/extract/game.ts";
 import { assignFeatureIds } from "../../tools/extract/ids.ts";
+import { scanLayers } from "../../tools/extract/layers.ts";
 import { keyHash, readStringTable } from "../../tools/extract/locales.ts";
 import { readMapSettings } from "../../tools/extract/map-settings.ts";
 import { readPinFile } from "../../tools/extract/pins.ts";
@@ -329,6 +330,24 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       minimapTextureSize: 1024,
     });
     expect(settings.get("wyzima_castle")).toMatchObject({ worldSize: 3600, tileCount: 9 });
+    game.close();
+  });
+
+  test("the layers of Velen and Novigrad", { timeout: 300_000 }, () => {
+    const game = openGame(root!);
+    let entities = 0;
+    let templated = 0;
+    const layers = scanLayers(
+      game,
+      ["novigrad"],
+      [
+        (list) => {
+          entities += list.length;
+          templated += list.filter((entity) => entity.template !== undefined).length;
+        },
+      ],
+    );
+    expect([layers, entities, templated]).toEqual([15871, 126874, 44803]);
     game.close();
   });
 

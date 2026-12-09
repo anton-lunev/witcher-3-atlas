@@ -151,6 +151,9 @@ const transformReader =
     };
   };
 
+/** A variable-length count of 0 with the sign flag set, which a `TagList` can store for no tags. */
+const SIGNED_EMPTY_COUNT = 0x80;
+
 const readString: Read = (reader) => {
   const { value: length, sign } = reader.varInt();
   if (sign) {
@@ -375,6 +378,14 @@ export class Values {
         return (reader) => this.#name(reader);
       case "TagList":
         return (reader) => {
+          // 1,089 of the 126,874 entities placed in the layers of novigrad store `tags` as the
+          // single byte 0x80, a count of 0 with the sign flag; no other signed count occurs in the 34,627 layers.
+          // That byte alone is the empty list; any other signed count stays corrupt input.
+          const start = reader.offset;
+          if (reader.u8() === SIGNED_EMPTY_COUNT) {
+            return [];
+          }
+          reader.seek(start);
           const tags: Array<string> = [];
           for (let count = reader.count(); count > 0; count--) {
             tags.push(this.#name(reader));

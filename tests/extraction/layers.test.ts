@@ -59,6 +59,8 @@ const LAYER = writeLayer([
     transform: { position: xyz(-180, -80, 10) },
     template: "fixtures/buildings/hut_interior.w2ent",
   },
+  // No tags, stored as the game stores them on 1,089 entities: the single byte 80, a signed count of 0.
+  { className: "CGameplayEntity", tags: { raw: Uint8Array.of(0x80) } },
 ]);
 const EMPTY = writeLayer([]);
 
@@ -102,7 +104,7 @@ test("worldLayers takes the layers under levels/<dir>/, wherever that segment is
 test("readLayer returns the placed entities with defaults, stored values and their components", () => {
   const game = gameWith({ "levels/fixture_land/caves/cave.w2l": LAYER });
   const [layer] = worldLayers(game, ["fixture_land"]);
-  const [bare, cave, hut, ...rest] = readLayer(game, layer!);
+  const [bare, cave, hut, lamp, ...rest] = readLayer(game, layer!);
   expect(rest).toEqual([]);
   expect(bare).toMatchObject({
     layer: "levels/fixture_land/caves/cave.w2l",
@@ -149,6 +151,7 @@ test("readLayer returns the placed entities with defaults, stored values and the
     template: "fixtures/buildings/hut_interior.w2ent",
     transform: { position: { x: -180, y: -80, z: 10 }, scale: { x: 1, y: 1, z: 1 } },
   });
+  expect(lamp).toMatchObject({ chunk: 5, className: "CGameplayEntity", tags: [] });
   game.close();
 });
 
@@ -171,9 +174,9 @@ test("scanLayers reads each layer once and hands it to every visitor in path ord
   expect(count).toBe(2);
   expect(seen).toEqual([
     "levels/fixture_land/a_empty.w2l:0",
-    "levels/fixture_land/caves/cave.w2l:3",
+    "levels/fixture_land/caves/cave.w2l:4",
   ]);
-  expect(counts).toEqual([0, 3]);
+  expect(counts).toEqual([0, 4]);
   game.close();
 });
 

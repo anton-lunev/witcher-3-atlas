@@ -27,7 +27,8 @@ export interface FixtureArea {
 export interface FixtureEntity {
   readonly className: string;
   readonly guid?: string;
-  readonly tags?: ReadonlyArray<string>;
+  /** The tags, or the stored bytes of the `TagList` as they are. */
+  readonly tags?: ReadonlyArray<string> | { readonly raw: Uint8Array };
   readonly transform?: FixtureTransform;
   /** The depot path of a `.w2ent`. */
   readonly template?: string;

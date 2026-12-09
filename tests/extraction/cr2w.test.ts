@@ -656,6 +656,43 @@ test("a named value with a zero before its last two bytes is no bit field and st
   );
 });
 
+const tagLists = (values: Readonly<Record<string, string>>) =>
+  parseResource(
+    writeResource({
+      chunks: [
+        {
+          className: "CRoot",
+          properties: Object.entries(values).map(([name, bytes]) =>
+            prop(name, "TagList", { raw: hex(bytes) }),
+          ),
+        },
+      ],
+    }),
+    "tags.w2x",
+  ).chunks[0]?.properties;
+
+test("a TagList stored as the single byte 80, a signed count of 0, is the empty list of one byte", () => {
+  const properties = tagLists({ signedEmpty: "80", trailing: "80 00" });
+  expect(properties?.["signedEmpty"]).toEqual([]);
+  const trailing = properties?.["trailing"];
+  expect(trailing instanceof RawValue ? trailing.reason : trailing).toBe(
+    "TagList decodes to 1 of its 2 bytes",
+  );
+});
+
+test("a TagList with any other signed count stays raw", () => {
+  // Without its sign flag, 01 0000 is the list of the one name "".
+  const properties = tagLists({ unsigned: "01 0000", signed: "81 0000", signedLong: "c0 00" });
+  expect(properties?.["unsigned"]).toEqual([""]);
+  for (const field of ["signed", "signedLong"]) {
+    const value = properties?.[field];
+    expect(value instanceof RawValue ? [value.type, value.reason] : value).toEqual([
+      "TagList",
+      "count has the sign flag 0x80 set",
+    ]);
+  }
+});
+
 test("an import whose class or path is not in the tables is corrupt input at its record", () => {
   const bytes = writeResource({
     imports: [{ path: WORLD, className: "CGameWorld", flags: 4 }],

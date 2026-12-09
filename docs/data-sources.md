@@ -255,7 +255,7 @@ A resource is a 40-byte header, ten 12-byte table headers, the tables, then the 
 
 One property is: u16 name index (0 ends the list), u16 type name index, u32 size that counts its own four bytes, then `size − 4` bytes of value. A property whose value is the class default is not stored at all. Because every property carries its size, a value of an unknown type can be skipped.
 
-**Variable-length integer,** used by `String` and `TagList`: the first byte holds a sign flag `0x80`, a continuation flag `0x40` and 6 value bits; each later byte holds a continuation flag `0x80` and 7 value bits; least significant group first. The text tables use the same count encoding without the sign flag.
+**Variable-length integer,** used by `String` and `TagList`: the first byte holds a sign flag `0x80`, a continuation flag `0x40` and 6 value bits; each later byte holds a continuation flag `0x80` and 7 value bits; least significant group first. The text tables use the same count encoding without the sign flag. An empty `TagList` can also be the single byte `80`, a count of 0 with the sign flag: 1,089 of the 126,874 entities placed in the layers of `novigrad` store `tags` that way, and no other signed count occurs in the 34,627 layers.
 
 **Value encodings.** "Confirmed" means every occurrence in the build decoded to exactly its stored size.
 
