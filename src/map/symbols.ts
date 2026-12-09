@@ -22,22 +22,31 @@ const BADGE_DIAMETER = 30;
 const BADGE_TEXT = 20;
 /** The panel frame's line, drawn at least one device pixel wide. */
 const BADGE_LINE = 0.9;
-/** The game's pin label (section 7.2). */
-const LABEL_SIZE = 22;
+/**
+ * The game's pin label (section 7.2): `tfLabel` of StaticMapPinBase (worldmap 567), 23 px, centred
+ * on x −2 (the field from −241, 478 wide), its baseline 34.68 px below the pin's point (the field
+ * at y 12.35, then the 2 px gutter and 18100 / 20480 × 23). The field is not scaled with the icon.
+ */
+const LABEL_SIZE = 23;
+const LABEL_CENTRE = -2;
+const LABEL_BASELINE = 34.68;
 
 // The count box of a one-type cluster: its height and the room on each side of the count.
 const COUNT_BOX_HEIGHT = 24;
 const COUNT_BOX_INSET = 4;
 // The count box starts this far right of the anchor (the prototype's placement).
 const COUNT_BOX_OFFSET = 5;
-// The label's shadow (section 7.2): blur 2 px, distance 1 px at 45°, drawn twice.
-const LABEL_SHADOW_BLUR = 2;
+// The label's shadow (section 7.2): blur 2 × 2 px in 3 passes, distance 1 px at 45°, strength 2,
+// drawn twice. Three passes of a box blur 2 px wide have σ = √(3 × (2² − 1) / 12) = 0.866 px, and
+// a canvas shadow's blur is 2σ.
+const LABEL_SHADOW_BLUR = 2 * Math.sqrt((3 * (2 ** 2 - 1)) / 12);
 const LABEL_SHADOW_DISTANCE = 1;
 const LABEL_ROOM = 4;
 // The selected pin is drawn above the others (section 7.2).
 const SELECTED_Z = 1;
 
-const fontOf = (size: number, tokens: MapTokens): string => `400 ${size}px ${tokens.font}`;
+const fontOf = (size: number, tokens: MapTokens): string =>
+  `400 ${size * tokens.fontScale}px ${tokens.font}`;
 
 let measuring: CanvasRenderingContext2D | undefined;
 
@@ -122,7 +131,7 @@ function countedSprite(
   return { canvas, anchor: [base.anchor[0], base.anchor[1] + raise] };
 }
 
-/** The label: white text with the game's shadow drawn twice; its anchor is the middle of its top. */
+/** The label: white text with the game's shadow drawn twice; its anchor is the middle of its baseline. */
 function labelSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprite {
   const font = fontOf(LABEL_SIZE * pixelRatio, tokens);
   const metrics = measureText(text, font);
@@ -143,7 +152,7 @@ function labelSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprit
   // Strength 2: the shadow drawn twice.
   context.fillText(text, room, room + ascent);
   context.fillText(text, room, room + ascent);
-  return { canvas, anchor: [canvas.width / 2, room] };
+  return { canvas, anchor: [canvas.width / 2, room + ascent] };
 }
 
 /** The sprite as an Icon; `right` and `down` CSS px move it off the feature's point. */
@@ -217,21 +226,15 @@ export class PinStyles {
     });
   }
 
-  label(text: string, pinType: string, selected: boolean): Style {
-    return this.cached(`label|${text}|${pinType}|${selected}`, () => {
-      const symbol = this.symbol(pinType);
-      // Centred under the symbol's view box, or under the badge that stands for it, 1 px down.
-      const toCss = (twips: number): number => (twips / TWIPS_PER_PIXEL) * MAP_SCALE;
-      const [x, y, width, height] = symbol?.viewBox ?? [0, 0, 0, 0];
-      const centre = symbol === undefined ? 0 : toCss(x + width / 2);
-      const bottom = symbol === undefined ? BADGE_DIAMETER / 2 : toCss(y + height);
-      return this.style(
+  label(text: string, selected: boolean): Style {
+    return this.cached(`label|${text}|${selected}`, () =>
+      this.style(
         labelSprite(text, this.tokens, this.pixelRatio),
         selected,
-        centre,
-        bottom + 1,
-      );
-    });
+        LABEL_CENTRE,
+        LABEL_BASELINE,
+      ),
+    );
   }
 
   private clear(): void {

@@ -640,9 +640,7 @@ function PinBoxes(): ReactNode {
       <Box name="pins/label/rest">
         {first === undefined ? null : (
           <PictureCanvas
-            paint={(ratio, tokens) =>
-              styleImage(stylesOf(ratio, tokens).label(label, first.id, false))
-            }
+            paint={(ratio, tokens) => styleImage(stylesOf(ratio, tokens).label(label, false))}
           />
         )}
       </Box>

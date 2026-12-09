@@ -74,7 +74,7 @@ function styleOf(
   if (members.length === 1 && only !== undefined) {
     const pin = state.styles.pin(only.pinType, selected);
     const text = state.labels.get(only.id);
-    return text === undefined ? pin : [pin, state.styles.label(text, only.pinType, selected)];
+    return text === undefined ? pin : [pin, state.styles.label(text, selected)];
   }
   return state.styles.cluster(members.length, shared, selected);
 }

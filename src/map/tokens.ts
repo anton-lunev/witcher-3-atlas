@@ -16,11 +16,17 @@ export interface MapTokens {
   readonly badgeText: string;
   readonly badgeEdge: string;
   readonly font: string;
+  /**
+   * The canvas has no `font-size-adjust`, so it multiplies each size by this: the DOM's
+   * `cap-height` (--w3-cap) over the face's own cap height per em, which sets the canvas's capitals
+   * as tall as the DOM's (docs/ui.md section 3.3).
+   */
+  readonly fontScale: number;
 }
 
 type GameColourToken = Exclude<
   keyof MapTokens,
-  "font" | "badgeFill" | "badgeText" | "badgeEdge" | "label" | "shadow"
+  "font" | "fontScale" | "badgeFill" | "badgeText" | "badgeEdge" | "label" | "shadow"
 >;
 
 /** Each pin token's game value (docs/ui.md section 2.2). */
@@ -53,10 +59,21 @@ function resolveColour(probe: HTMLElement, name: string): string {
   return getComputedStyle(probe).color;
 }
 
+/** The cap height `font` asks for over the cap height `family` draws, measured on a 1000 px "H". */
+function capScale(family: string, cap: number): number {
+  const context = new OffscreenCanvas(1, 1).getContext("2d");
+  if (context === null) return 1;
+  context.font = `1000px ${family}`;
+  const drawn = context.measureText("H").actualBoundingBoxAscent;
+  return Number.isFinite(cap) && drawn > 0 ? (cap * 1000) / drawn : 1;
+}
+
 export function readMapTokens(root: HTMLElement): MapTokens {
   const probe = document.createElement("span");
   probe.style.display = "none";
   root.append(probe);
+  const style = getComputedStyle(root);
+  const font = style.getPropertyValue("--font-w3").trim();
   try {
     return {
       glyph: resolveColour(probe, "--w3-pin-glyph"),
@@ -75,7 +92,8 @@ export function readMapTokens(root: HTMLElement): MapTokens {
       badgeFill: resolveColour(probe, "--w3-row"),
       badgeText: resolveColour(probe, "--w3-text-title"),
       badgeEdge: resolveColour(probe, "--w3-frame"),
-      font: getComputedStyle(root).getPropertyValue("--font-w3").trim(),
+      font,
+      fontScale: capScale(font, Number.parseFloat(style.getPropertyValue("--w3-cap"))),
     };
   } finally {
     probe.remove();
