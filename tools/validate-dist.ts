@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, posix, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { Predicate, Schema } from "effect";
@@ -82,28 +82,42 @@ export function validateDist(
   distDir: string,
   limits: DistLimits = HOSTING_LIMITS,
 ): ReadonlyArray<string> {
+  const directoryProblem = `build directory: could not read ${distDir.replaceAll(sep, "/")}`;
+  if (!existsSync(distDir)) return [directoryProblem];
+
+  let atlas: AtlasEntry;
+  try {
+    const path = join(distDir, "atlas.json");
+    if (lstatSync(path, { throwIfNoEntry: false })?.isFile() !== true) {
+      return ["atlas.json: missing file"];
+    }
+    atlas = decodeAtlas(readJson(path));
+  } catch (cause) {
+    if (cause instanceof SyntaxError)
+      return [`atlas.json: ${cause.message.replace(/\r?\n/g, " ")}`];
+    if (Schema.isSchemaError(cause)) {
+      const [message] = cause.message.split(/\r?\n/, 1);
+      return [`atlas.json: ${message ?? "invalid atlas entry"}`];
+    }
+    return ["atlas.json: could not read file"];
+  }
+
   let files: ReadonlyMap<string, number>;
   try {
     files = listFiles(distDir);
   } catch {
-    return ["atlas.json: could not inspect build files"];
-  }
-  if (!files.has("atlas.json")) return ["atlas.json: missing file"];
-
-  let atlas: AtlasEntry;
-  try {
-    atlas = decodeAtlas(readJson(join(distDir, "atlas.json")));
-  } catch {
-    return ["atlas.json: could not read a valid atlas entry"];
+    return [directoryProblem];
   }
 
   const problems = new Set<string>();
-  const requireFile = (name: string): boolean => {
+  const requireFile = (raw: string): boolean => {
+    const name = posix.normalize(raw);
     if (files.has(name)) return true;
     problems.add(`missing file: ${name}`);
     return false;
   };
-  const readManifest = <A>(name: string, decode: (json: unknown) => A): A | undefined => {
+  const readManifest = <A>(raw: string, decode: (json: unknown) => A): A | undefined => {
+    const name = posix.normalize(raw);
     if (!requireFile(name)) return undefined;
     try {
       return decode(readJson(join(distDir, name)));
@@ -120,16 +134,16 @@ export function validateDist(
     }
   };
 
-  requireFile(posix.normalize(atlas.coverage));
-  requireFile(posix.normalize(atlas.legend));
+  requireFile(atlas.coverage);
+  requireFile(atlas.legend);
   requireFile("_headers");
-  for (const locale of atlas.locales) requireFile(posix.normalize(locale.strings));
+  for (const locale of atlas.locales) requireFile(locale.strings);
   if (atlas.pinSymbols !== undefined) {
-    const pins = readManifest(posix.normalize(atlas.pinSymbols), decodePinSymbols);
+    const pins = readManifest(atlas.pinSymbols, decodePinSymbols);
     for (const symbol of pins?.symbols ?? []) checkImageLayers(symbol.layers);
   }
   if (atlas.uiElements !== undefined) {
-    const ui = readManifest(posix.normalize(atlas.uiElements), decodeUiElements);
+    const ui = readManifest(atlas.uiElements, decodeUiElements);
     if (ui !== undefined) {
       for (const frame of ui.frames) checkImageLayers(frame.layers);
       for (const symbol of ui.symbols) checkImageLayers(symbol.layers);
@@ -138,10 +152,9 @@ export function validateDist(
   }
 
   for (const region of atlas.regions) {
-    const manifestPath = posix.normalize(region.manifest);
-    const manifestDir = posix.dirname(manifestPath);
-    const manifest = readManifest(manifestPath, decodeRegion);
+    const manifest = readManifest(region.manifest, decodeRegion);
     if (manifest === undefined) continue;
+    const manifestDir = posix.dirname(region.manifest);
     for (const [kind, file] of Object.entries(manifest.files)) {
       if (file === undefined) continue;
       const path = posix.join(manifestDir, file);

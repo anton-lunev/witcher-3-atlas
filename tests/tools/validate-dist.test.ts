@@ -1,9 +1,10 @@
 import { cpSync, existsSync, mkdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { Schema } from "effect";
 import { beforeAll, expect, test } from "vitest";
-import { AtlasEntry, RegionManifest } from "../../src/data/schema.ts";
+import { AtlasEntry, InteriorIndex, RegionManifest } from "../../src/data/schema.ts";
 import { isListedTile, tilePath } from "../../src/map/tile-path.ts";
+import { stableJson } from "../../tools/extract/json.ts";
 import { EXPORT_MARKER, runExtract } from "../../tools/extract/run.ts";
 import { UI_ELEMENTS, buildUiElements } from "../../tools/extract/ui-elements.ts";
 import { FIXTURE_PARTS } from "../../tools/fixtures/build.ts";
@@ -27,9 +28,8 @@ import {
 let built: string;
 beforeAll(async () => {
   built = emptyDir();
-  const parts = [...FIXTURE_PARTS, uiElementsPart];
   const atlas = await runExtract({
-    gameRoot: fixtureGame(undefined, parts),
+    gameRoot: fixtureGame(undefined, [...FIXTURE_PARTS, uiElementsPart]),
     out: built,
     detailRegions: ["fixture-land"],
   });
@@ -42,13 +42,15 @@ beforeAll(async () => {
       const file = buildUiElements(context, [{ ...frameInput, size: [10, 10] }]);
       if (file === undefined)
         throw new Error("the fixture did not produce an interface elements file");
-      const relativePath = `data/${file}`;
-      cpSync(join(context.dataDir, file), join(built, relativePath));
-      return relativePath;
+      cpSync(context.dataDir, join(built, "data"), { recursive: true });
+      return `data/${file}`;
     },
-    parts,
+    [uiElementsPart],
   );
-  writeFileSync(join(built, "atlas.json"), JSON.stringify({ ...atlas, uiElements }));
+  writeFileSync(
+    join(built, "atlas.json"),
+    stableJson(Schema.encodeSync(AtlasEntry)({ ...atlas, uiElements })),
+  );
   writeFileSync(join(built, "index.html"), "<!doctype html>");
   writeFileSync(
     join(built, "_headers"),
@@ -171,7 +173,43 @@ test("a broken atlas.json is one problem and ends the check", () => {
   writeFileSync(join(dist, "atlas.json"), "{");
   const problems = validateDist(dist);
   expect(problems).toHaveLength(1);
-  expect(problems[0]).toMatch(/^atlas\.json: /);
+  expect(problems[0]).toMatch(/^atlas\.json: .*in JSON at position 1/);
+  writeFileSync(join(dist, "atlas.json"), '{"schemaVersion":2}');
+  expect(validateDist(dist)).toEqual(["atlas.json: Expected 1"]);
+});
+
+test("a missing build directory is reported by name", () => {
+  const dist = join(tempDir("atlas-validate-missing-"), "not-built");
+  expect(validateDist(dist)).toEqual([
+    `build directory: could not read ${dist.replaceAll("\\", "/")}`,
+  ]);
+});
+
+test("a missing atlas.json is one problem and ends the check", () => {
+  expect(validateDist(emptyDir())).toEqual(["atlas.json: missing file"]);
+});
+
+test("a region manifest that does not decode is reported", () => {
+  const dist = goodDist();
+  const path = entryOf(dist).regions[0]!.manifest;
+  writeFileSync(join(dist, path), "{}");
+  expect(validateDist(dist)).toEqual([`bad manifest: ${path}`]);
+});
+
+test("a missing floor picture is reported relative to the interiors file", () => {
+  const dist = goodDist();
+  const manifestPath = entryOf(dist).regions[0]!.manifest;
+  const interiorsPath = posix.join(
+    posix.dirname(manifestPath),
+    manifestOf(join(dist, manifestPath)).files.interiors!,
+  );
+  const index = Schema.decodeUnknownSync(InteriorIndex)(readJson(join(dist, interiorsPath)));
+  const image = index.interiors
+    .flatMap(({ floors }) => floors)
+    .find((floor) => floor.image !== undefined)!.image!;
+  const path = posix.join(posix.dirname(interiorsPath), image.path);
+  rmSync(join(dist, path));
+  expect(validateDist(dist)).toEqual([`missing file: ${path}`]);
 });
 
 test("the worker name may not contain the game's or the company's name", () => {
