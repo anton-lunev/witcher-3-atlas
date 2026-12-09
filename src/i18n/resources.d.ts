@@ -90,7 +90,7 @@ export default interface Resources {
       "heading": "Keyboard shortcuts",
       "help": "Show this list",
       "layer": "Switch to the next map layer",
-      "open": "Show keyboard shortcuts",
+      "open": "Shortcuts",
       "search": "Go to the search field",
       "searchPalette": "Go to the search field, even from another field",
       "singleKeys": "Single-key shortcuts"

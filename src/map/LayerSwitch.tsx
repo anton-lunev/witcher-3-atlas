@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { LayerKind, RegionManifest } from "../data/schema.ts";
+import { cn } from "../lib/utils.ts";
 import { PANEL } from "../ui/classes.ts";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { availableLayers, stepLayer } from "./region.ts";
@@ -47,7 +48,11 @@ export function LayerSwitch(props: {
           ? undefined
           : unavailable.map((layer) => noteOf(layer.kind)).join(" ")
       }
-      className={`${PANEL} w3-sel-map flex h-[47.15px] w-[348.42px] items-center has-focus-visible:after:visible ${props.className ?? ""}`}
+      className={cn(
+        PANEL,
+        "w3-sel-map flex h-[47.15px] w-[348.42px] items-center has-focus-visible:after:visible",
+        props.className,
+      )}
     >
       <legend className="sr-only">{t("map.layerSwitch")}</legend>
       <button

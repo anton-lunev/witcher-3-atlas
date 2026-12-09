@@ -225,14 +225,15 @@ export function Region(): ReactNode {
             {t("filters.heading")}
           </Button>
         </div>
-        {/* Section 9.2: the legend's row 1 at (60.05, 856.6), anchored bottom left. Below 64 rem,
+        {/* Section 9.2: the legend is raised above the shortcuts button and its own scroll arrow
+            has room below the rows. Below 64 rem,
             section 12's filter list on phones: the same rows in the panel fill, with room for
             the arrows above and below the six rows, over the map's top (section 9.4). The
             section is the column's item just before the map, with no height and the gap taken
             back, so the panel lies over the map and keeps its place in the Tab order. */}
         <section
           aria-label={t("filters.heading")}
-          className={`${PART} ${filtersOpen ? "" : "hidden"} max-lg:-mb-[10px] max-lg:h-0 lg:bottom-[calc(1080px-856.6px-35px)] lg:left-[60.05px] lg:block`}
+          className={`${PART} ${filtersOpen ? "" : "hidden"} max-lg:-mb-[10px] max-lg:h-0 lg:bottom-[calc(1080px-808.6px-35px)] lg:left-[60.05px] lg:block`}
         >
           <div className="max-lg:flex max-lg:justify-center max-lg:bg-w3-panel max-lg:py-[26px]">
             <MapFilters
@@ -285,33 +286,31 @@ export function Region(): ReactNode {
           aria-hidden="true"
           className="absolute top-[95.75px] right-[2.25px] bottom-[104.25px] left-[-2.25px] w3-vignette max-lg:hidden"
         />
-        {/* Section 9.2: the help opener shares the layer switch's bottom edge on desktop. */}
+        {/* Section 9.2: the help opener sits above the switch, anchored at the bottom left. */}
         <div
-          className={`${PART} flex flex-wrap items-center gap-[10px] lg:bottom-[calc(1080px-914px-47.15px)] lg:left-[47.84px] lg:items-end`}
+          className={`${PART} flex flex-col items-start gap-[10px] lg:bottom-[calc(1080px-914px-47.15px)] lg:left-[47.84px] lg:gap-[5px]`}
         >
-          <LayerSwitch
-            manifest={region.manifest}
-            value={layer}
-            keyShortcuts={ariaKeys(["layer"])}
-            onChange={changeLayer}
-            className="max-lg:w-auto max-lg:min-w-[180px] max-lg:max-w-[348.42px] max-lg:flex-1"
-          />
           <Button
             variant="outline"
-            className={`${TEXT_BUTTON} max-w-[226px] wrap-anywhere whitespace-normal max-lg:w-[42%]`}
+            className={`${TEXT_BUTTON} w-[136px] max-w-full lg:min-h-[34px]`}
             aria-haspopup="dialog"
             aria-keyshortcuts={ariaKeys(["help"])}
             onClick={showHelp}
           >
             {t("shortcuts.open")}
           </Button>
+          <LayerSwitch
+            manifest={region.manifest}
+            value={layer}
+            keyShortcuts={ariaKeys(["layer"])}
+            onChange={changeLayer}
+            className="max-w-full"
+          />
         </div>
-        {/* Section 9.2: keep the card at least 10 px past the toolbar's reserved width. The card
-            shrinks to fit the right margin on narrow desktops. */}
+        {/* Section 6.8: the panel's bottom at y 974.22 and its left edge at x 642.27, anchored
+            bottom centre; below 64 rem, full width less 10 px each side, under the map. */}
         {selected === undefined ? null : (
-          <div
-            className={`${PART} lg:bottom-[calc(1080px-974.22px)] lg:left-[max(642.27px,calc(50%-317.73px))] lg:w-[min(618.28px,calc(100%-652.27px))] lg:[&>section]:max-w-full`}
-          >
+          <div className={`${PART} lg:bottom-[calc(1080px-974.22px)] lg:left-[calc(50%-317.73px)]`}>
             <FeatureCard
               title={featureLabel(selected, strings, legend)}
               onOpen={undefined}

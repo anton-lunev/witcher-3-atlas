@@ -8,6 +8,9 @@ export const PANEL = "w3-frame bg-w3-panel";
 /** The message dialog body fill (section 6.10), which section 2.2 has no token for. */
 export const DIALOG_FILL = "bg-[rgb(14_13_12/0.949)]";
 
+/** Key hint labels use the game's text colour, size and glow (sections 3.3 and 4.5). */
+export const HINT_LABEL = "text-[22px] text-w3-hint w3-glow";
+
 /**
  * Section 12, text buttons: frame 616 with the panel fill, the region box's 24 px #a08968 in upper
  * case, #ede0ce under the pointer, the map's white selection frame while pressed, #635f5e disabled.

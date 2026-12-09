@@ -56,7 +56,7 @@
   },
   "shortcuts": {
     "heading": "Keyboard shortcuts",
-    "open": "Show keyboard shortcuts",
+    "open": "Shortcuts",
     "description": "Single-key shortcuts do nothing while you type in a field.",
     "closeDialog": "Close",
     "singleKeys": "Single-key shortcuts",

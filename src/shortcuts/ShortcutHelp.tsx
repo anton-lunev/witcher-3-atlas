@@ -6,7 +6,7 @@ import { Button } from "../components/ui/button.tsx";
 import { Checkbox } from "../components/ui/checkbox.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog.tsx";
 import { singleKeyShortcutsAtom } from "../state/preferences.ts";
-import { DIALOG_FILL, TEXT_BUTTON } from "../ui/classes.ts";
+import { DIALOG_FILL, HINT_LABEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { shortcuts, type ShortcutId } from "./registry.ts";
 
@@ -84,10 +84,10 @@ export function ShortcutHelpPanel(props: {
         <Description className="text-center text-[24px] leading-tight text-w3-dialog-text">
           {t("shortcuts.description")}
         </Description>
-        <dl className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-[15px] gap-y-1 text-[22px] leading-tight">
+        <dl className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-[15px] gap-y-1 leading-tight">
           {shortcuts.map((shortcut) => (
             <div key={shortcut.id} className="contents">
-              <dt className="text-w3-hint w3-glow">{labels[shortcut.id]}</dt>
+              <dt className={HINT_LABEL}>{labels[shortcut.id]}</dt>
               <dd className="justify-self-end">
                 <ShortcutKey hotkey={shortcut.hotkey} />
               </dd>

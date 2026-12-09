@@ -22,7 +22,14 @@ import { PinStyles } from "../map/symbols.ts";
 import { tokensOnceFontsReady, type MapTokens } from "../map/tokens.ts";
 import { shortcuts } from "../shortcuts/registry.ts";
 import { ShortcutCheckRow, ShortcutHelpPanel, ShortcutKey } from "../shortcuts/ShortcutHelp.tsx";
-import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import {
+  HINT_LABEL,
+  NOTICE,
+  PAGE_GUTTER,
+  PAGE_HEADING,
+  PANEL,
+  TEXT_BUTTON,
+} from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { FilterList, FilterRow } from "../ui/MapFilters.tsx";
@@ -207,7 +214,7 @@ export function Design(): ReactNode {
         <Box name="keys/hint/rest">
           <span className="flex items-center gap-[15px]">
             <ShortcutKey hotkey={shortcuts[0].hotkey} />
-            <span className="text-[22px] text-w3-hint w3-glow">{t("shortcuts.search")}</span>
+            <span className={HINT_LABEL}>{t("shortcuts.search")}</span>
           </span>
         </Box>
       </section>

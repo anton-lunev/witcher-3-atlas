@@ -1250,7 +1250,7 @@ Plan 04 Task 1's table, with Task 15's changes and Plan 05's `Q` row:
 
 | Key | Where | Effect |
 |---|---|---|
-| Tab | Anywhere | Reaches the search field, the quest panel's toggle and the panel, the Filters button, every legend row, the map, the layer switch arrows, the shortcut list opener and the card's buttons. Inside the floor dialog it reaches the floor buttons and Close. Inside the shortcut list it reaches the single-key switch and Close. |
+| Tab | Anywhere | Reaches the search field, the quest panel's toggle and the panel, the Filters button, every legend row, the map, the shortcut list opener, the layer switch arrows and the card's buttons. Inside the floor dialog it reaches the floor buttons and Close. Inside the shortcut list it reaches the single-key switch and Close. |
 | Arrow keys | Map focused | Pan |
 | `+`, `-` | Map focused | Zoom in, zoom out |
 | `/`, Ctrl+K (⌘ K on macOS) | Anywhere but a text field; Ctrl+K in a text field too | Focus the search field |
@@ -1403,12 +1403,12 @@ The map draws QuestReturn as this font character, not as the HUD minimap's vecto
 | Width | Layout | Source |
 |---|---|---|
 | From 64 rem (1024 px) | The game's screen: parts at their 1080p positions, each anchored to the screen edge or corner the game anchors it to | atlas, from the game's stage |
-| Below 64 rem | One column: tab row, search and Filters button, map, card, notice | Plan 04 |
+| Below 64 rem | One column: tab row, search and Filters button, map, Shortcuts, layer switch, card, notice | Plan 04 |
 | Below 48 rem | The atlas's own text at type scale 0.8 | atlas |
 
 Plan 04's 48 rem aside breakpoint moves to 64 rem: the game's legend and tooltip need 1024 px.
 
-From 64 rem the map area stretches between the bars, and the vignette stretches with it. The map controls keep their 1080p sizes and the feature card can narrow beside the layer controls (section 9.2).
+From 64 rem the map area stretches between the bars, and the vignette stretches with it. The feature card keeps its 1080p width and bottom-centre anchor, and Shortcuts sits above the layer switch (section 9.2).
 
 ### 9.2 Map screen at 1920×1080
 
@@ -1421,16 +1421,14 @@ Positions are the game's stage coordinates (x, y), at their run-time places wher
 | Vignette | in the game's mask, 95.75 px from the top, 104.25 px from the bottom, −2.25 px from the left and 2.25 px from the right edge; fitted to the map area, stretches with it; the picture (2930.5 × 1053.5 at −524, 1 at 1080p, alpha 0.5 in the PNG's pixels) in fractions of that box | all four edges | game files (786; the mask at root depth 2, `clipDepth` 184) |
 | Region box | 59.2, 116.7 | top left | atlas: the model's timeline keeps the box off screen (y −770.25) and no code read sets its y; the 2019 build showed it under the legend |
 | Search field | 59.2, 178, 329.2 × 50 | top left | atlas |
-| Legend | row 1 at 60.05, 856.6; rows 35 px apart upwards | bottom left | game files (623) |
+| Legend | row 1 at 60.05, 808.6; rows 35 px apart upwards | bottom left | game files (623), raised 48 px by the atlas to clear Shortcuts and the down-arrow target |
+| Shortcut list opener | 47.84, 875, 136 × 34 | bottom left | atlas, 5 px above the layer switch |
 | Layer switch | 47.84, 914 | bottom left | game files (the pin category button) |
-| Shortcut list opener | x 406.26, bottom aligned with the layer switch, at most 226 px wide | bottom left | atlas, 10 px after the layer switch |
 | Fan-work notice | 59.2, 1011.75 | bottom left | atlas |
 | Tracker | quest box at 1874.1, 175.9 | top right | game files (648) |
 | Quest panel (Plan 05) | top y 231.05, right edge x 1874.3, 593.75 wide, under the tracker's title box | top right | atlas (section 6.13) |
 | Feature card | panel bottom at 974.22, left edge 642.27 | bottom centre | game files (656) |
 | Hint bar | right end at 1788.25, y 1006 | bottom right | game files (hint bar 137.65 to 1788.25) |
-
-On narrower desktops the feature card stays at least 10 px to the right of the shortcut opener's reserved width. It shrinks against a 10 px right margin when needed.
 
 ### 9.3 Journal at 1920×1080
 
@@ -1450,8 +1448,9 @@ The group header at (91.2, 164.7), the first quest row's box at (79.85, 230.21),
 | Bar | search field and Filters button, 10 px padding and gap | The Filters button is the atlas's button with `aria-expanded` |
 | Map | 62 dvh | Plan 04 |
 | Filter panel | over the map's top, the panel fill with the legend | Closed at first (Plan 04); before the map in the Tab order |
-| Layer switch and shortcut list opener | under the map, 10 px from the left, 10 px apart | The switch flexes to fit beside the opener. On narrower phones the opener wraps below the switch. |
-| Feature card | under the map, full width less 10 px each side | The page scrolls |
+| Shortcut list opener | under the map, 136 px wide, 10 px from the left | Sits 10 px above the layer switch. |
+| Layer switch | below Shortcuts, 10 px from the left | Keeps its width up to the available space. |
+| Feature card | below the layer switch, full width less 10 px each side | The page scrolls |
 | Notice | under the card | |
 
 ## 10. Accessibility
