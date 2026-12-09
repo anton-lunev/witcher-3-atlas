@@ -17,6 +17,7 @@ export default defineConfig({
       },
       {
         plugins: [react({ compiler: true }), tailwindcss()],
+        optimizeDeps: { include: ["@ui-sdk/react/input", "minisearch", "react-dom/client"] },
         resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
         test: {
           name: "browser",

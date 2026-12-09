@@ -30,6 +30,7 @@ export function SearchField(
     | "ref"
     | "readOnly"
     | "value"
+    | "onBlur"
     | "onChange"
     | "onKeyDown"
     | "aria-expanded"
@@ -39,7 +40,7 @@ export function SearchField(
 ): ReactNode {
   const { t } = useTranslation();
   return (
-    <div className="w3-frame-input w3-sel-map bg-white/[0.098]">
+    <div className="w3-frame-input w3-sel-map bg-w3-input-fill">
       <Input
         type="text"
         role="combobox"
@@ -49,7 +50,7 @@ export function SearchField(
         autoComplete="off"
         name="search"
         placeholder={t("search.placeholder")}
-        className="h-[50px] rounded-none border-transparent px-[10px] text-[28px] text-[#cba084] transition-none placeholder:text-[#cba084]/40 focus-visible:border-transparent md:text-[28px] dark:bg-transparent"
+        className="h-[50px] rounded-none border-transparent px-[10px] py-0 text-[28px] text-w3-text-input transition-none placeholder:text-w3-text-input/40 focus-visible:border-transparent md:text-[28px] dark:bg-transparent"
         {...props}
       />
     </div>
@@ -90,6 +91,7 @@ export function SearchBox(props: {
   const results = open ? search(indexFor(props.entries), query) : [];
   const activeIndex = Math.min(active, results.length - 1);
   const activeResult = results[activeIndex];
+  const optionId = (entry: SearchEntry): string => `${listId}-${entry.id}`;
 
   useEffect(() => {
     const focusSearch = (event: globalThis.KeyboardEvent): void => {
@@ -128,6 +130,7 @@ export function SearchBox(props: {
         if (activeResult !== undefined) choose(activeResult);
         break;
       case "Escape":
+        if (query === "" && !open) break;
         event.preventDefault();
         event.stopPropagation();
         setQuery("");
@@ -143,7 +146,8 @@ export function SearchBox(props: {
         value={query}
         aria-expanded={activeResult !== undefined}
         aria-controls={listId}
-        aria-activedescendant={activeResult === undefined ? undefined : `${listId}-${activeIndex}`}
+        aria-activedescendant={activeResult === undefined ? undefined : optionId(activeResult)}
+        onBlur={() => setOpen(false)}
         onChange={(event) => {
           setQuery(event.currentTarget.value);
           setActive(0);
@@ -158,25 +162,24 @@ export function SearchBox(props: {
           aria-label={t("search.results")}
           className="absolute top-full z-10 w-full"
         >
-          {results.map((entry, index) => (
+          {results.map((entry) => (
             <SearchOption
               key={entry.id}
-              id={`${listId}-${index}`}
-              selected={index === activeIndex}
+              id={optionId(entry)}
+              selected={entry.id === activeResult.id}
               onChoose={() => choose(entry)}
             >
               {entry.text}
             </SearchOption>
           ))}
         </ul>
-      ) : open && query.trim() !== "" ? (
-        <p
-          role="status"
-          className="bg-w3-row w3-type-row absolute top-full z-10 w-full px-[10px] py-[4px] text-w3-text"
-        >
-          {t("search.noResults")}
-        </p>
       ) : null}
+      <p
+        role="status"
+        className="bg-w3-row w3-type-row absolute top-full z-10 w-full px-[10px] py-[4px] text-w3-text empty:p-0"
+      >
+        {open && activeResult === undefined && query.trim() !== "" ? t("search.noResults") : ""}
+      </p>
     </div>
   );
 }

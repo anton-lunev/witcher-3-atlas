@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import "../../src/index.css";
@@ -48,6 +48,12 @@ test("typing lists the matching places, best first, with the first one active", 
   expect(field().element().getAttribute("aria-controls")).toBe(
     page.getByRole("listbox").element().id,
   );
+  const millId = option("Fixture Mill").element().id;
+  await field().fill("fixture cro");
+  await expect.element(option("Fixture Crossing")).toHaveAttribute("aria-selected", "true");
+  const crossingId = option("Fixture Crossing").element().id;
+  expect(crossingId).not.toBe(millId);
+  await expect.element(field()).toHaveAttribute("aria-activedescendant", crossingId);
 });
 
 test("Down and Up move through the results without leaving them, and Enter chooses", async () => {
@@ -72,6 +78,17 @@ test("a click on a result chooses it", async () => {
   await option("Old Quay").click();
   expect(chosen).toEqual(["fixture-land/Harbor/old_quay"]);
   await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+  await expect.element(field()).toHaveFocus();
+});
+
+test("the result list closes when the field loses focus", async () => {
+  await mount();
+  await field().fill("fixture");
+  const list = page.getByRole("listbox");
+  await expect.element(list).toBeVisible();
+  await page.getByRole("button", { name: "elsewhere" }).click();
+  await expect.element(list).not.toBeInTheDocument();
+  await expect.element(field()).toHaveAttribute("aria-expanded", "false");
 });
 
 test("a misspelt and a half-typed name still find the place", async () => {
@@ -85,14 +102,36 @@ test("a misspelt and a half-typed name still find the place", async () => {
 
 test("no match says so, Enter then chooses nothing, and Escape clears the field", async () => {
   await mount();
+  const status = page.getByRole("status");
+  await expect.element(status).toBeEmptyDOMElement();
+  const statusElement = status.element();
+  expect(statusElement.getBoundingClientRect().height).toBe(0);
   await field().fill("zzzz");
-  await expect.element(page.getByRole("status")).toHaveTextContent(en.search.noResults);
+  await expect.element(status).toHaveTextContent(en.search.noResults);
+  expect(status.element()).toBe(statusElement);
   await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
   await userEvent.keyboard("{Enter}");
   expect(chosen).toEqual([]);
   await userEvent.keyboard("{Escape}");
   await expect.element(field()).toHaveValue("");
-  await expect.element(page.getByRole("status")).not.toBeInTheDocument();
+  await expect.element(status).toBeEmptyDOMElement();
+  expect(status.element()).toBe(statusElement);
+});
+
+test("Escape reaches the page after the field has been cleared", async () => {
+  await mount();
+  await field().fill("fixture");
+  const onPageKeyDown = vi.fn();
+  document.addEventListener("keydown", onPageKeyDown);
+  try {
+    await userEvent.keyboard("{Escape}");
+    await expect.element(field()).toHaveValue("");
+    expect(onPageKeyDown).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    expect(onPageKeyDown).toHaveBeenCalledOnce();
+  } finally {
+    document.removeEventListener("keydown", onPageKeyDown);
+  }
 });
 
 test("the slash key focuses the field from elsewhere and is an ordinary character inside it", async () => {

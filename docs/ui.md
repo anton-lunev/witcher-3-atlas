@@ -49,6 +49,7 @@ Surfaces:
 | `--w3-row-pressed` | `#000000` | game files (group header band, down, selected and open) | Pressed and open group header |
 | `--w3-tooltip` | `rgb(14 13 12 / 0.898)` | game files (tooltip background 650) | Feature card body |
 | `--w3-tooltip-title` | `rgb(69 54 45 / 0.659)` | game files (tooltip delimiterLine, #45362d at 0xa8) | The title band's outline |
+| `--w3-input-fill` | `rgb(255 255 255 / 0.098)` | game text input (sections 4.2 and 6.4) | Search field fill |
 | `--w3-keycap` | `#191919` | game files (key cap ring and face, worldmap 68 `mcKeyboardIcon/mcBackground`) | Key caps |
 | `--w3-tracker-band` | `rgb(0 0 0 / 0.749)` | game files (tracker objective rows) | Tracker rows |
 | `--w3-icon-bg` | `rgb(102 51 0 / 0.2)` | game files (quest row icon backing) | Under the quest row's status marker |
@@ -76,6 +77,7 @@ Text (stored in the movie unless ActionScript sets another value; then the code'
 |---|---|---|---|
 | `--w3-text-title` | `#ffffff` | game files (titles, tooltip title, tracker quest) | Titles, selected rows, counters |
 | `--w3-text` | `#dfdede` | ActionScript (`setColoredText`: legend label; tracker objective not tracked) | Default text, shadcn `foreground` |
+| `--w3-text-input` | `#cba084` | game text input (sections 3.3 and 6.4) | Search field text, placeholder at alpha 0.4 |
 | `--w3-text-bright` | `#ede0ce` | game files (group header label in the selected and open states) | Open group header, button hover |
 | `--w3-text-header-open` | `#ede0ce` | same | Open group header label |
 | `--w3-text-label` | `#f3e7d6` | game files (hub labels) | Labels on the world overview |
@@ -1201,7 +1203,7 @@ Plan 04 Task 1's inventory stands, with the rows later plans add. The look of ea
 
 ### 6.4 Search field and results
 
-Atlas element, section 12. The field is the game's text input: `frameInput` at the field's width and 50 px high, `#ffffff` at 0.098 inside, 28 px text in `#cba084`, the placeholder at 0.4. Keyboard focus shows the map's white selection frame, pulsing, and the accent outline. The result list is not prototyped; it uses the legend row's look (row band, 22 px `#dfdede`, the selection frame on the active option).
+Atlas element, section 12. The field is the game's text input: `frameInput` at the field's width and 50 px high, `#ffffff` at 0.098 inside, 28 px text in `#cba084`, the placeholder at 0.4. The atlas uses a `10px` horizontal text inset. Keyboard focus shows the map's white selection frame, pulsing, and the accent outline. The result list is not prototyped; it uses the legend row's look (row band, 22 px `#dfdede`, the selection frame on the active option).
 
 ### 6.5 Filter rows
 

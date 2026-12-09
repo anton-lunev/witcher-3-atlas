@@ -64,6 +64,7 @@
   --color-w3-row-pressed: var(--w3-row-pressed);
   --color-w3-tooltip: var(--w3-tooltip);
   --color-w3-tooltip-title: var(--w3-tooltip-title);
+  --color-w3-input-fill: var(--w3-input-fill);
   --color-w3-keycap: var(--w3-keycap);
   --color-w3-tracker-band: var(--w3-tracker-band);
   --color-w3-arrow: var(--w3-arrow);
@@ -73,6 +74,7 @@
   --color-w3-selection: var(--w3-selection);
   --color-w3-title: var(--w3-text-title);
   --color-w3-text: var(--w3-text);
+  --color-w3-text-input: var(--w3-text-input);
   --color-w3-bright: var(--w3-text-bright);
   --color-w3-label: var(--w3-text-label);
   --color-w3-muted: var(--w3-text-muted);
@@ -154,6 +156,7 @@
   --w3-row-pressed: #000000;
   --w3-tooltip: rgb(14 13 12 / 0.898);
   --w3-tooltip-title: rgb(69 54 45 / 0.659);
+  --w3-input-fill: rgb(255 255 255 / 0.098);
   /* The key cap's ring and face (worldmap 68, mcKeyboardIcon/mcBackground). The #292623 box of the same button
      is mcClickRect, which InputFeedbackButton shows only when it writes the key as a bracketed label instead. */
   --w3-keycap: #191919;
@@ -177,6 +180,7 @@
   /* Text */
   --w3-text-title: #ffffff;
   --w3-text: #dfdede;
+  --w3-text-input: #cba084;
   --w3-text-bright: #ede0ce;
   --w3-text-label: #f3e7d6;
   --w3-text-muted: #a08968;
