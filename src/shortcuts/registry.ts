@@ -6,7 +6,6 @@ export const shortcuts = [
     id: "search",
     hotkey: "/",
     label: (t) => t("shortcuts.search"),
-    hint: (t) => t("shortcuts.hints.search"),
   },
   {
     id: "searchPalette",
@@ -60,7 +59,7 @@ export const shortcuts = [
   readonly id: string;
   readonly hotkey: HotkeyChord;
   readonly label: (t: TFunction) => string;
-  readonly hint: (t: TFunction) => string;
+  readonly hint?: (t: TFunction) => string;
 }>;
 
 export type ShortcutId = (typeof shortcuts)[number]["id"];

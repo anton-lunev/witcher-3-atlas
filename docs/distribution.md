@@ -22,9 +22,11 @@ If the Guidelines and the User Agreement conflict, the Guidelines say "those doc
 
 ## Required notice
 
-The Guidelines ask fan content to display this "or similar" wording "in a sensible and obvious location". The atlas shows it in the footer of every page, in every language:
+The Guidelines ask fan content to display this "or similar" wording "in a sensible and obvious location". Their example reads:
 
 > This is an unofficial fan work and is not approved/endorsed by CD PROJEKT RED.
+
+The atlas shows it in the bottom-left attribution of every page, in every language.
 
 The Guidelines also say: "Please don't do or say anything which could make anyone think we endorse or support you." No copyright or trademark credit line is required by the text. The atlas adds one anyway, as its credits line: the game and its content belong to CD PROJEKT S.A., and the game is set in the universe created by Andrzej Sapkowski.
 

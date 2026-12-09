@@ -81,7 +81,7 @@ Keep Rolldown's automatic splitting and Vite's default 500 kB per-chunk warning 
 
 `ShortcutsProvider` is rendered by the lazy region route, so `@tanstack/hotkeys` is not in this graph. The package is in the lazy `SearchBox` chunk (79,367 rendered bytes), which the region page and the design page share. `@tanstack/react-hotkeys` and `@effect/platform-browser` left with it. The home page does not load that chunk.
 
-`GameSymbol` in the top bar imports `cn`, so the package stays in this graph by choice (measured on 2026-12-09: about 22 kB of the 613.65 kB; without it, 586.65 kB plus the hand-written class logic it needs). The package's `cn build` mode fits the tables to this project's classes and could shrink it later, at the cost of a generated tables file and a staleness check.
+`GameSymbol`, used by the map controls, imports `cn`, so the package stays in this graph by choice (measured on 2026-12-09: about 22 kB of the 613.65 kB; without it, 586.65 kB plus the hand-written class logic it needs). The package's `cn build` mode fits the tables to this project's classes and could shrink it later, at the cost of a generated tables file and a staleness check.
 
 OpenLayers has 156 modules in the lazy `Region` chunk and 24 in `SearchBox`. The entry and its static imports contain zero OpenLayers modules. The UI SDK agent bridge in `src/agent.ts` is in a separate dynamic `agent` chunk at 57.91 kB (20.50 kB gzip). The entry calls the dynamic import after its render call.
 

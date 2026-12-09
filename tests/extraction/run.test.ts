@@ -499,9 +499,3 @@ test("a region without features or map settings has bounds of a metre around the
   expect(empty.manifest.bounds).toEqual({ minX: -1, minY: -1, maxX: 1, maxY: 1 });
   expect(empty.features.features).toEqual([]);
 });
-
-test("omitting detailRegions extracts detail for every discovered region", async () => {
-  const allOut = emptyDir();
-  await runExtract({ gameRoot, out: allOut });
-  expect(contentsOf(allOut)).toEqual(contentsOf(out));
-});

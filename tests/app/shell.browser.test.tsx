@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { About } from "../../src/routes/About.tsx";
-import { serve } from "../browser.ts";
+import { expectHover, serve } from "../browser.ts";
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
 
 const agent = createAgent({ allow: () => true });
@@ -68,10 +68,15 @@ test("the home route shows the translated title and the fan-work notice", async 
 
 test("the about link navigates and shows the credits", async () => {
   await openApp("/");
-  await page.getByRole("link", { name: en.nav.about }).click();
+  const about = page.getByRole("link", { name: en.nav.about });
+  await expectHover(about);
+  await about.click();
   await expect.element(page.getByText(en.about.credits)).toBeVisible();
   await expect.element(page.getByRole("contentinfo").getByText(en.about.notice)).toBeVisible();
   expect(location.pathname).toBe("/about");
+  const home = await agent.act({ steps: [{ ref: en.nav.home, action: "press" }] });
+  expect(home.ok, home.error?.message).toBe(true);
+  await expect.element(page.getByText(en.home.intro)).toBeVisible();
 });
 
 test("opening /about directly renders the about page", async () => {
@@ -94,16 +99,16 @@ test("every link on the home page is a button an agent can press, each with a na
   await openApp("/");
   await expect.element(page.getByRole("link", { name: "outdoor-only" })).toBeVisible();
   expect(links()).toEqual([
-    [en.nav.map, "button", null, null],
     ["Fixture Land", "button", null, null],
     ["outdoor-only", "button", null, null],
     [en.nav.about, "button", null, null],
   ]);
   const names = pressable();
-  expect(names).toEqual([en.nav.map, "Fixture Land", "outdoor-only", en.nav.about]);
+  expect(names).toEqual(["Fixture Land", "outdoor-only", en.nav.about]);
   for (const name of names) {
     expect(names.filter((other) => contains(other, name))).toEqual([name]);
   }
+  await expectHover(page.getByRole("link", { name: "Fixture Land" }));
   const result = await agent.act({ steps: [{ ref: "Fixture Land", action: "press" }] });
   expect(result.ok, result.error?.message).toBe(true);
   await expect.poll(() => location.pathname).toBe("/fixture-land");
@@ -116,7 +121,6 @@ test("the not-found page's way home is a button an agent can press", async () =>
   await openApp("/no/such/page");
   await expect.element(page.getByText(en.notFound.message)).toBeVisible();
   expect(links()).toEqual([
-    [en.nav.map, "button", null, null],
     [en.nav.home, "button", null, null],
     [en.nav.about, "button", null, null],
   ]);

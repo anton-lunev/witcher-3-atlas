@@ -2,31 +2,27 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { NOTICE, PAGE_GUTTER, QUIET_TEXT, TEXT_BUTTON } from "../ui/classes.ts";
+import { NOTICE, QUIET_LINK, QUIET_TEXT, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameUiProvider } from "../ui/gameUi.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
-import { TopBar } from "../ui/TopBar.tsx";
 
 export function Root(): ReactNode {
   const { t } = useTranslation();
   return (
     <GameUiProvider>
-      <div className="flex min-h-dvh flex-col">
-        {/* Above the region page's full-screen stage layers (section 9.2). */}
-        <header className="relative z-20">
-          <TopBar />
-          {/* The game shows no screen title (docs/ui.md section 6.3). */}
-          <h1 className="sr-only">{t("app.title")}</h1>
-        </header>
+      <div className="flex min-h-dvh flex-col pb-8 max-[26rem]:pb-12 phone-map:has-[.atlas-map]:pb-w3-phone-map">
+        <h1 className="sr-only">{t("app.title")}</h1>
         <main className="flex-1">
           <Outlet />
         </main>
-        {/* The fan-work notice, docs/ui.md sections 9.2 and 12. */}
         <footer
-          className={`${NOTICE} ${PAGE_GUTTER} relative z-20 flex flex-wrap gap-x-[0.5em] lg:h-17 lg:py-0`}
+          className={`${NOTICE} pointer-events-none fixed bottom-1 left-1 z-26 max-w-[calc(100%-2*--spacing(1))] bg-w3-panel-solid px-1.5`}
         >
           <span>{t("about.notice")}</span>
-          <Button render={<Link to="/about" />} className="underline hover:text-w3-bright">
+          <Button
+            render={<Link to="/about" />}
+            className={`${QUIET_LINK} pointer-events-auto ml-1 inline-flex min-h-6 items-center`}
+          >
             {t("nav.about")}
           </Button>
         </footer>

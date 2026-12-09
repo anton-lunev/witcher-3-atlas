@@ -97,10 +97,9 @@ function isForeign(out: string): boolean {
  * Extracts the atlas from the game at `gameRoot` into `out`: one features file
  * and one manifest per region under `<out>/data/regions/<id>`, with the tiles,
  * the interiors, the floor pictures and the quests of each region in
- * `detailRegions` (every region of the game when omitted); the legend of the
- * pin types; the pin symbols, the interface elements and the world view; the
- * English strings the
- * manifests and the legend refer to; the coverage report; and
+ * `detailRegions` (every region of the game when omitted); the pin type legend;
+ * the pin symbols, the interface elements and the world view; the English
+ * strings referenced by the manifests and the legend; the coverage report; and
  * `<out>/atlas.json` last. The game and the texture cache are closed whether
  * the run succeeds or not.
  *

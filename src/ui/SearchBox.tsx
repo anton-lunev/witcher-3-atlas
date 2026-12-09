@@ -12,17 +12,17 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { buildIndex, search, type SearchEntry } from "../search/index.ts";
 
 const RESULT_ROW = "bg-w3-row w3-type-row px-2.5 py-1 text-w3-text";
-const RESULT_OPTION = `w3-sel-map ${RESULT_ROW} min-h-8.75 cursor-pointer wrap-anywhere data-[highlighted]:after:visible`;
+const RESULT_OPTION = `w3-sel-map ${RESULT_ROW} min-h-8.75 cursor-pointer wrap-anywhere transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:after:visible`;
 
 function SearchInput(props: ComponentProps<typeof AutocompleteInput>): ReactNode {
   const { t } = useTranslation();
   return (
-    <div className="w3-frame-input w3-sel-map bg-w3-input-fill">
+    <div className="w3-frame-input w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover">
       <AutocompleteInput
         aria-label={t("search.label")}
         name="search"
         placeholder={t("search.placeholder")}
-        className="block h-12.5 w-full min-w-0 px-2.25 text-w3-field text-w3-input placeholder:text-w3-input/40"
+        className="block h-12.5 w-full min-w-0 cursor-text px-2.25 text-w3-field text-w3-input transition-colors ease-out hover:text-w3-bright placeholder:text-w3-input/40 hover:placeholder:text-w3-bright/70"
         {...props}
       />
     </div>
@@ -144,7 +144,7 @@ export function SearchBox({
         if (entry !== undefined) choose(entry);
       }}
     >
-      <div className="relative">
+      <div className="relative bg-w3-panel [&_input]:placeholder:text-w3-input/70 [&_input]:hover:placeholder:text-w3-bright">
         <SearchInput
           ref={ref}
           aria-keyshortcuts={keyShortcuts}
@@ -165,12 +165,13 @@ export function SearchBox({
           {typed ? t("search.noResults") : null}
         </AutocompleteEmpty>
       </div>
-      {/* Below 64 rem the list lies over the column's buttons: the page's fill keeps them from
-          showing through the translucent rows. */}
+      {/* Below 64 rem the list lies over the column's buttons on the page's fill, so they do not
+          show through the translucent rows. Above a fixed map it stops at the map, but keeps three
+          rows while the on-screen keyboard shrinks the visual viewport the room is measured in. */}
       <AutocompleteContent
         sideOffset={0}
         collisionPadding={0}
-        className="w-(--anchor-width) overflow-visible bg-w3-screen lg:bg-transparent [--list-height:var(--available-height)] lg:[--list-height:min(var(--available-height),var(--search-results-max-height,100dvh))]"
+        className="w-(--anchor-width) overflow-visible bg-w3-screen lg:bg-transparent [--list-height:var(--available-height)] phone-map:[--list-height:max(min(var(--available-height),var(--spacing-w3-search-rows)),calc(var(--available-height)-var(--spacing-w3-phone-map)))] lg:[--list-height:min(var(--available-height),var(--search-results-max-height,100dvh))]"
       >
         <AutocompleteList
           aria-label={t("search.results")}

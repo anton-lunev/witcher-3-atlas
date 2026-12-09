@@ -40,7 +40,7 @@ const CHECKED_FILES: readonly string[] = [
   "src/ui/SearchBox.tsx",
   "src/search/index.ts",
   "src/search/normalize.ts",
-  "src/ui/TopBar.tsx",
+  "src/ui/MapTab.tsx",
   "src/routes/Home.tsx",
   "src/routes/Root.tsx",
   "src/routes/About.tsx",
@@ -68,16 +68,6 @@ const ALLOWLIST: readonly AllowEntry[] = [
     file: "src/interiors/FloorPreview.tsx",
     value: "[min(var(--container-w3-floor-preview),var(--spacing-w3-viewport-inner))]",
     reason: "Limit the preview to its nominal width or the viewport gutters, whichever fits.",
-  },
-  {
-    file: "src/interiors/FloorPreview.tsx",
-    value: "[--preview-bottom-gutter:var(--spacing-w3-edge-gutter)]",
-    reason: "Use the page gutter when shifting the preview inward on phones.",
-  },
-  {
-    file: "src/interiors/FloorPreview.tsx",
-    value: "[--preview-bottom-gutter:var(--spacing-w3-map-bar)]",
-    reason: "Keep the preview above the desktop map bar.",
   },
   {
     file: "src/routes/Region.tsx",

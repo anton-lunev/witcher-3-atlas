@@ -190,10 +190,10 @@ test("on a phone the filter panel is closed until the Filters button is pressed"
   await button.click();
   await expect.element(button).toHaveAttribute("aria-expanded", "true");
   await expect.element(row("Common places", 3)).toHaveAttribute(...SHOWN);
-  // The open panel lies over the map's top, where the crossing is (section 9.4); closed, it does not.
-  const panelTop = page.getByRole("region", { name: en.filters.heading }).element();
-  const top = (element: Element): number => element.getBoundingClientRect().top;
-  expect(top(panelTop)).toBeCloseTo(top(map().element()), 0);
+  // The open panel sits in the page above the fixed map, not over it (section 9.4).
+  const panel = page.getByRole("region", { name: en.filters.heading }).element();
+  const mapTop = map().element().getBoundingClientRect().top;
+  await expect.poll(() => panel.getBoundingClientRect().bottom <= mapTop).toBe(true);
   await button.click();
   await expect.element(button).toHaveAttribute("aria-expanded", "false");
   await clickMapUntil(() => sel() === CROSSING);
@@ -255,10 +255,13 @@ test("with reduced motion the map also ends on the chosen place", async () => {
   await expect.poll(() => location.search.startsWith("?x=100&y=50&res=2&sel=")).toBe(true);
 });
 
-/** Whether the whole of `element` lies within the viewport, to the pixel: the page scrolls by whole pixels. */
+/**
+ * Whether the whole of `element` lies within the viewport above the phone's fixed map, to the pixel:
+ * the page scrolls by whole pixels.
+ */
 const inView = (element: Element): boolean => {
   const { top, bottom } = element.getBoundingClientRect();
-  return top > -1 && bottom < innerHeight + 1;
+  return top > -1 && bottom < map().element().getBoundingClientRect().top + 1;
 };
 
 test("on a phone the card of a selection from the URL and then of a search choice scrolls into view", async () => {
@@ -294,16 +297,19 @@ test("on a phone the card of a selection from the URL and then of a search choic
 
 test("on a phone a camera change written to the URL keeps the page where it is scrolled", async () => {
   await page.viewport(390, 844);
-  await open("/fixture-land?x=0&y=0&res=2");
-  await expect.element(map()).toBeVisible();
+  await open(`/fixture-land?x=0&y=0&res=2&sel=${MILL}`);
+  await expect.element(card()).toBeVisible();
+  await quiet();
   // OpenLayers hands keys to its interactions only once the first frame is drawn, and draws its canvas then.
   await expect.poll(() => map().element().querySelector("canvas")).not.toBeNull();
   map().element().focus({ preventScroll: true });
   scrollTo({ top: 100, behavior: "instant" });
+  const scrolled = scrollY;
+  expect(scrolled).toBeGreaterThan(0);
   await userEvent.keyboard("{ArrowRight}");
   await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBe("0");
   await quiet();
-  expect(scrollY).toBe(100);
+  expect(scrollY).toBe(scrolled);
 });
 
 test("on a phone without reduced motion the card scrolls into view smoothly", async () => {
@@ -403,7 +409,7 @@ test("search sits at its stage position from 64 rem and follows the region name 
   expect(field.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const desktop = field.getBoundingClientRect();
   expect(Math.abs(desktop.x - 59.2)).toBeLessThanOrEqual(2);
-  expect(desktop.y).toBe(178);
+  expect(desktop.y).toBe(68);
   expect(Math.abs(desktop.width - 329.2)).toBeLessThanOrEqual(2);
   expect(desktop.height).toBe(50);
 
