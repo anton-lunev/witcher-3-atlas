@@ -197,6 +197,115 @@ export const CoverageReport = Schema.Struct({
 });
 export type CoverageReport = typeof CoverageReport.Type;
 
+// Pin symbols, in twips of the game's 1920 × 1080 stage (20 per pixel), with
+// the pin's anchor at (0, 0). Path data holds only absolute M, L, Q and Z, and
+// a number has at most one decimal.
+const PATH_NUMBER = String.raw`-?\d+(?:\.\d)?`;
+const POINT = `${PATH_NUMBER} ${PATH_NUMBER}`;
+export const PinPath = Schema.String.check(
+  Schema.isPattern(new RegExp(`^(?:M${POINT}(?:L${POINT}|Q${POINT} ${POINT}|M${POINT}|Z)*)+$`)),
+).pipe(Schema.brand("PinPath"));
+export type PinPath = typeof PinPath.Type;
+
+export const PinSymbolId = Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_]*$/)).pipe(
+  Schema.brand("PinSymbolId"),
+);
+export type PinSymbolId = typeof PinSymbolId.Type;
+
+export const PinPaintRole = Schema.Literals([
+  "glyph",
+  "dark",
+  "disabled",
+  "quest",
+  "questAvailable",
+  "travel",
+  "heartsOfStone",
+  "bloodAndWine",
+]);
+export type PinPaintRole = typeof PinPaintRole.Type;
+
+const HexColour = Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/));
+
+export const PinPaint = Schema.Struct({
+  colour: HexColour,
+  role: Schema.optionalKey(PinPaintRole),
+});
+export type PinPaint = typeof PinPaint.Type;
+
+const fill = { d: PinPath, paint: PinPaint };
+const stroke = {
+  d: PinPath,
+  paint: PinPaint,
+  width: Schema.Int.check(Schema.isGreaterThan(0)),
+  cap: Schema.Literals(["round", "butt", "square"]),
+  join: Schema.Literals(["round", "bevel", "miter"]),
+  miterLimit: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThan(0))),
+};
+export const PinPaintLayer = Schema.TaggedUnion({ Fill: fill, Stroke: stroke });
+export type PinPaintLayer = typeof PinPaintLayer.Type;
+
+const image = {
+  href: Schema.String.check(Schema.isPattern(/^data\/pin-bitmap\.[0-9a-f]{16}\.png$/)),
+  width: Schema.Int.check(Schema.isGreaterThan(0)),
+  height: Schema.Int.check(Schema.isGreaterThan(0)),
+  matrix: Schema.Tuple([
+    Schema.Finite,
+    Schema.Finite,
+    Schema.Finite,
+    Schema.Finite,
+    Schema.Finite,
+    Schema.Finite,
+  ]),
+  clip: PinPath,
+  smooth: Schema.Boolean,
+};
+export const PinFilter = Schema.Struct({
+  type: Schema.Literals(["dropShadow", "glow"]),
+  colour: HexColour,
+  alpha: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+  blurX: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  blurY: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  passes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 31 })),
+  strength: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  angle: Schema.Finite,
+  distance: Schema.Finite,
+  knockout: Schema.Boolean,
+});
+export type PinFilter = typeof PinFilter.Type;
+export const PinFilteredLayer = Schema.TaggedUnion({ Fill: fill, Stroke: stroke, Image: image });
+export type PinFilteredLayer = typeof PinFilteredLayer.Type;
+export const PinLayer = Schema.TaggedUnion({
+  Fill: fill,
+  Stroke: stroke,
+  Image: image,
+  Clip: { clips: Schema.NonEmptyArray(PinPath), layers: Schema.NonEmptyArray(PinPaintLayer) },
+  Filter: {
+    filters: Schema.NonEmptyArray(PinFilter),
+    layers: Schema.NonEmptyArray(PinFilteredLayer),
+  },
+});
+export type PinLayer = typeof PinLayer.Type;
+
+export const PinSymbol = Schema.Struct({
+  id: PinSymbolId,
+  frame: Schema.Natural,
+  viewBox: Schema.Tuple([
+    Schema.Int,
+    Schema.Int,
+    Schema.Int.check(Schema.isGreaterThan(0)),
+    Schema.Int.check(Schema.isGreaterThan(0)),
+  ]),
+  layers: Schema.NonEmptyArray(PinLayer),
+});
+export type PinSymbol = typeof PinSymbol.Type;
+
+export const PinSymbolsFile = Schema.Struct({
+  source: SourceRef,
+  spriteClass: Schema.String,
+  symbols: Schema.Array(PinSymbol),
+});
+export type PinSymbolsFile = typeof PinSymbolsFile.Type;
+
 export const AtlasEntry = Schema.Struct({
   schemaVersion: Schema.Literal(1),
   gameBuild: Schema.String,
@@ -215,5 +324,7 @@ export const AtlasEntry = Schema.Struct({
     }),
   ),
   coverage: Schema.String,
+  // The pin symbols file relative to atlas.json; absent when the game has no usable movie.
+  pinSymbols: Schema.optionalKey(Schema.String),
 });
 export type AtlasEntry = typeof AtlasEntry.Type;

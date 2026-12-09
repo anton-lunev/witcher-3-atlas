@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { Record, Schema } from "effect";
+import { Order, Record, Schema } from "effect";
 import {
   AtlasEntry,
   CoverageReport,
@@ -25,6 +25,7 @@ import { buildFeatures } from "./features.ts";
 import { type Game, gamePaths, openGame } from "./game.ts";
 import { type StringTable, keyHash, readStringTable } from "./locales.ts";
 import { stableJson } from "./json.ts";
+import { buildPinSymbols } from "./pin-symbols.ts";
 import { discoverRegions, readAreas } from "./regions.ts";
 import { type CoverageCollector, createCoverage } from "./report.ts";
 import { type TextureCache, openTextureCache } from "./textures.ts";
@@ -262,6 +263,7 @@ async function extractOpened(
     });
   }
   coverage.source({ family: "pin-types", found: pinTypes.size, emitted: pinTypes.size });
+  const pinSymbols = buildPinSymbols(context, [...pinTypes].toSorted(Order.String));
 
   const strings = Record.fromEntries(marked);
   const locale = Schema.decodeSync(LocaleTag)(ENGLISH);
@@ -291,6 +293,7 @@ async function extractOpened(
     regions: entries,
     locales: [{ tag: locale, table: ENGLISH, strings: `${DATA}/strings/${stringsFile}` }],
     coverage: `${DATA}/${coverageFile}`,
+    ...(pinSymbols === undefined ? {} : { pinSymbols: `${DATA}/${pinSymbols}` }),
   };
   writeFileSync(join(out, ATLAS_FILE), stableJson(encodeAtlas(atlas)));
   return atlas;

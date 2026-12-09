@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { decodeDxt5 } from "../../tools/extract/dxt.ts";
+import { decodeDxt1, decodeDxt5 } from "../../tools/extract/dxt.ts";
 
 const pixels = (rgba: Uint8Array): Array<Array<number>> =>
   Array.from({ length: rgba.length / 4 }, (_, index) => [
@@ -107,4 +107,33 @@ test("blocks are laid out left to right and cropped to the image", () => {
     [0, 0, 255, 0],
   ];
   expect(pixels(decodeDxt5(data, 6, 2))).toEqual([...row, ...row]);
+});
+
+test("BC1 with c0 above c1 has four opaque colours", () => {
+  const block = Uint8Array.from([...RED, ...BLUE, ...INDICES_COLOUR]);
+  const row = [
+    [255, 0, 0, 255],
+    [0, 0, 255, 255],
+    [170, 0, 85, 255],
+    [85, 0, 170, 255],
+  ];
+  expect(pixels(decodeDxt1(block, 4, 4))).toEqual([...row, ...row, ...row, ...row]);
+});
+
+test("BC1 with c0 not above c1 has three colours and a transparent index 3", () => {
+  const block = Uint8Array.from([...BLUE, ...RED, ...INDICES_COLOUR]);
+  const row = [
+    [0, 0, 255, 255],
+    [255, 0, 0, 255],
+    [128, 0, 128, 255],
+    [0, 0, 0, 0],
+  ];
+  expect(pixels(decodeDxt1(block, 4, 4))).toEqual([...row, ...row, ...row, ...row]);
+});
+
+test("BC1 crops the edge blocks to the image", () => {
+  const block = Uint8Array.from([...RED, ...BLUE, 0, 0, 0, 0]);
+  expect(pixels(decodeDxt1(block, 2, 3))).toEqual(
+    Array.from({ length: 6 }, () => [255, 0, 0, 255]),
+  );
 });

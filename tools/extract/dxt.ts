@@ -57,6 +57,59 @@ export function decodeDxt5(data: Uint8Array, width: number, height: number): Uin
   return rgba;
 }
 
+/** Bytes in one BC1 block of 4 × 4 pixels: 8 of colour. */
+export const DXT1_BLOCK = 8;
+
+/** Bytes of BC1 data for a `width × height` image: whole blocks, row by row, edge blocks included. */
+export function dxt1Size(width: number, height: number): number {
+  return Math.ceil(width / 4) * Math.ceil(height / 4) * DXT1_BLOCK;
+}
+
+/**
+ * Decodes BC1 (DXT1) blocks into `width × height` pixels of R, G, B, A, rows
+ * top to bottom, as `decodeDxt5` does. A block whose first endpoint is not
+ * above the second has three colours, the third halfway, and index 3 is
+ * transparent black; otherwise it has four, as in BC3. `data` holds
+ * `dxt1Size(width, height)` bytes, checked by the caller.
+ */
+export function decodeDxt1(data: Uint8Array, width: number, height: number): Uint8Array {
+  const rgba = new Uint8Array(width * height * 4);
+  const colours = new Uint32Array(4);
+  const blocksAcross = Math.ceil(width / 4);
+  for (let blockY = 0; blockY < Math.ceil(height / 4); blockY++) {
+    for (let blockX = 0; blockX < blocksAcross; blockX++) {
+      const block = (blockY * blocksAcross + blockX) * DXT1_BLOCK;
+      const c0 = u16(data, block);
+      const c1 = u16(data, block + 2);
+      colourPalette(c0, c1, colours);
+      if (c0 <= c1) {
+        const [first = 0, second = 0] = colours;
+        colours[2] =
+          half(first & 0xff, second & 0xff) |
+          (half((first >>> 8) & 0xff, (second >>> 8) & 0xff) << 8) |
+          (half((first >>> 16) & 0xff, (second >>> 16) & 0xff) << 16);
+      }
+      const indices = u16(data, block + 4) | (u16(data, block + 6) << 16);
+      for (let row = 0; row < Math.min(4, height - blockY * 4); row++) {
+        for (let column = 0; column < Math.min(4, width - blockX * 4); column++) {
+          const index = (indices >>> (row * 8 + column * 2)) & 3;
+          const colour = colours[index] ?? 0;
+          const transparent = c0 <= c1 && index === 3;
+          const out = ((blockY * 4 + row) * width + blockX * 4 + column) * 4;
+          rgba[out] = transparent ? 0 : colour & 0xff;
+          rgba[out + 1] = transparent ? 0 : (colour >>> 8) & 0xff;
+          rgba[out + 2] = transparent ? 0 : (colour >>> 16) & 0xff;
+          rgba[out + 3] = transparent ? 0 : 255;
+        }
+      }
+    }
+  }
+  return rgba;
+}
+
+/** The channel halfway from `a` to `b`, rounded up. */
+const half = (a: number, b: number): number => Math.floor((a + b + 1) / 2);
+
 /** The little-endian 16-bit value at `at`. */
 function u16(data: Uint8Array, at: number): number {
   return (data[at] ?? 0) | ((data[at + 1] ?? 0) << 8);

@@ -41,6 +41,8 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "atlas.json",
     "data/.atlas-export",
     "data/coverage.<hash>.json",
+    "data/pin-bitmap.<hash>.png",
+    "data/pin-symbols.<hash>.json",
     "data/regions/fixture-land/features.<hash>.json",
     "data/regions/fixture-land/manifest.<hash>.json",
     "data/strings/en.<hash>.json",
@@ -75,6 +77,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
       },
     ],
     coverage: expect.stringMatching(/^data\/coverage\.[0-9a-f]{16}\.json$/),
+    pinSymbols: expect.stringMatching(/^data\/pin-symbols\.[0-9a-f]{16}\.json$/),
   });
 });
 
@@ -170,9 +173,10 @@ test("the strings file holds only the strings a manifest refers to", () => {
 
 test("the coverage report counts every family", () => {
   expect(data.coverage.gameBuild).toBe("0.0.0.1");
-  const families: ReadonlyArray<string> = ["areas", "pin-types", "pins", "strings"];
+  const families: ReadonlyArray<string> = ["areas", "pin-symbols", "pin-types", "pins", "strings"];
   expect(data.coverage.sources.filter((source) => families.includes(source.family))).toEqual([
     { family: "areas", found: 1, emitted: 1, skipped: [] },
+    { family: "pin-symbols", found: 5, emitted: 5, skipped: [] },
     { family: "pin-types", found: 3, emitted: 3, skipped: [] },
     { family: "pins", found: 4, emitted: 4, skipped: [] },
     { family: "pins", region: "fixture-land", found: 4, emitted: 4, skipped: [] },

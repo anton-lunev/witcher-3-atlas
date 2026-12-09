@@ -5,6 +5,7 @@ import { Array as Arr, Order } from "effect";
 import { gamePaths } from "../extract/game.ts";
 import { ENGLISH_LANGUAGE_KEY, PLAIN_LANGUAGE_KEY, keyHash } from "../extract/locales.ts";
 import { byPath } from "../hash.ts";
+import { pinSymbolsPart } from "./pin-symbols.ts";
 import { pinsPart } from "./pins.ts";
 import { tilesPart } from "./tiles.ts";
 import { writeBundle } from "./write-bundle.ts";
@@ -30,7 +31,7 @@ export interface FixturePart {
 }
 
 /** Every part of the fixture set; Plans 03 to 05 each add one. */
-export const FIXTURE_PARTS: ReadonlyArray<FixturePart> = [pinsPart, tilesPart];
+export const FIXTURE_PARTS: ReadonlyArray<FixturePart> = [pinsPart, tilesPart, pinSymbolsPart];
 
 /** The empty file that marks a folder as one `buildFixtureGame` may replace. */
 const MARKER = ".atlas-fixture";

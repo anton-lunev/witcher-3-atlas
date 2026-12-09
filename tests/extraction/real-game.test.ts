@@ -1,6 +1,7 @@
+import { join } from "node:path";
 import { Order, Schema } from "effect";
 import { describe, expect, test } from "vitest";
-import { StringId } from "../../src/data/schema.ts";
+import { PinSymbolsFile, StringId } from "../../src/data/schema.ts";
 import { RawValue } from "../../tools/extract/cr2w-values.ts";
 import { parseResource } from "../../tools/extract/cr2w.ts";
 import { pinFeature, pinNameKey } from "../../tools/extract/features.ts";
@@ -12,7 +13,7 @@ import { readPinFile } from "../../tools/extract/pins.ts";
 import { type RegionSource, discoverRegions, readAreas } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
-import { contentsOf, emptyDir, loadAtlas } from "./helpers.ts";
+import { contentsOf, emptyDir, loadAtlas, readJson } from "./helpers.ts";
 
 const root = process.env["ATLAS_GAME_ROOT"];
 
@@ -399,5 +400,127 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "1079710": "Downwarren",
       "1079778": "Velen - No Man's Land",
     });
+
+    expect(coverage.sources.filter((row) => row.family === "pin-symbols")).toEqual([
+      { family: "pin-symbols", found: 136, emitted: 136, skipped: [] },
+    ]);
+    expect(coverage.unresolved.filter((row) => row.kind.startsWith("pin-symbol"))).toEqual([]);
+
+    const pins = Schema.decodeUnknownSync(PinSymbolsFile)(readJson(join(first, entry.pinSymbols!)));
+    expect(pins.source).toMatchObject({
+      bundle: "r4gui.bundle",
+      depotPath: "gameplay/gui_new/swf/worldmap/panel_worldmap.redswf",
+      recordIndex: 0,
+    });
+    const ids = pins.symbols.map((symbol) => symbol.id);
+    expect(ids.length).toBe(136);
+    const layers = pins.symbols.flatMap((symbol) => symbol.layers);
+    const drawn = layers.flatMap((layer) =>
+      layer._tag === "Clip" || layer._tag === "Filter" ? layer.layers : [layer],
+    );
+    const painted = drawn.flatMap((layer) => (layer._tag === "Image" ? [] : [layer]));
+    expect([
+      painted.filter((layer) => layer._tag === "Fill").length,
+      painted.filter((layer) => layer._tag === "Stroke").length,
+      layers.filter((layer) => layer._tag === "Clip").length,
+    ]).toEqual([805, 77, 37]);
+    const kinds = (id: string) =>
+      pins.symbols
+        .find((symbol) => symbol.id === id)!
+        .layers.map((layer) =>
+          layer._tag === "Filter"
+            ? `Filter(${layer.layers.map((inner) => inner._tag).join("+")})`
+            : layer._tag,
+        )
+        .join(" ");
+    expect(
+      [
+        "Enemy",
+        "EnemyDead",
+        "HorseRacingNPC",
+        "QuestObjective",
+        "QuestObjectiveOther",
+        "QuestReturn",
+      ].map(kinds),
+    ).toEqual(["Image", "Stroke Image", "Image", "Image", "Image", "Filter(Fill)"]);
+    const images = drawn.flatMap((layer) => (layer._tag === "Image" ? [layer] : []));
+    expect([images.length, new Set(images.map((image) => image.href)).size]).toEqual([5, 4]);
+    expect(images.map((image) => [image.width, image.height])).toEqual([
+      [32, 32],
+      [32, 32],
+      [32, 32],
+      [128, 128],
+      [128, 128],
+    ]);
+    const questReturn = pins.symbols.find((symbol) => symbol.id === "QuestReturn")!;
+    expect(questReturn.viewBox).toEqual([-97, -149, 194, 301]);
+    expect(questReturn.layers[0]).toMatchObject({
+      _tag: "Filter",
+      filters: [
+        {
+          type: "dropShadow",
+          colour: "#333333",
+          alpha: 1,
+          blurX: 2,
+          blurY: 2,
+          passes: 1,
+          strength: 20,
+          distance: 0,
+          knockout: false,
+        },
+      ],
+    });
+    expect(
+      pins.symbols.filter((symbol) => symbol.layers.some((layer) => layer._tag === "Clip")).length,
+    ).toBe(20);
+    expect(
+      Math.max(...layers.map((layer) => (layer._tag === "Clip" ? layer.clips.length : 0))),
+    ).toBe(2);
+    const roles = new Map<string, number>();
+    for (const layer of painted) {
+      roles.set(layer.paint.role ?? "literal", (roles.get(layer.paint.role ?? "literal") ?? 0) + 1);
+    }
+    expect(Object.fromEntries([...roles].toSorted(([a], [b]) => (a < b ? -1 : 1)))).toEqual({
+      bloodAndWine: 1,
+      dark: 319,
+      disabled: 28,
+      glyph: 394,
+      heartsOfStone: 1,
+      literal: 117,
+      quest: 9,
+      questAvailable: 9,
+      travel: 4,
+    });
+    const strokes = painted.flatMap((layer) =>
+      layer._tag === "Stroke" ? [`${layer.cap}/${layer.join}/${layer.miterLimit ?? ""}`] : [],
+    );
+    expect([
+      strokes.filter((key) => key === "round/round/").length,
+      strokes.filter((key) => key === "butt/miter/10").length,
+    ]).toEqual([58, 19]);
+    expect(
+      pins.symbols.every(
+        ({ viewBox: [x, y, width, height] }) =>
+          x <= 0 && y <= 0 && x + width >= 0 && y + height >= 0,
+      ),
+    ).toBe(true);
+    expect([
+      Math.min(...pins.symbols.map((symbol) => symbol.viewBox[2])),
+      Math.max(...pins.symbols.map((symbol) => symbol.viewBox[2])),
+    ]).toEqual([72, 473]);
+    expect([
+      Math.min(...pins.symbols.map((symbol) => symbol.viewBox[3])),
+      Math.max(...pins.symbols.map((symbol) => symbol.viewBox[3])),
+    ]).toEqual([111, 459]);
+    const same = (a: string, b: string) =>
+      JSON.stringify(pins.symbols.find((s) => s.id === a)!.layers) ===
+      JSON.stringify(pins.symbols.find((s) => s.id === b)!.layers);
+    expect([
+      same("SideQuest", "StoryQuest"),
+      same("HorseRace", "NonQuestHorseRace"),
+      same("PlayerStash", "PlayerStashDiscoverable"),
+      same("QuestBelgard", "QuestVermentino"),
+      same("Entrance", "RoadSign"),
+    ]).toEqual([true, true, true, true, false]);
   });
 });
