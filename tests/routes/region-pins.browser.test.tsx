@@ -4,7 +4,18 @@ import { cdp, page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { SearchBox } from "../../src/ui/SearchBox.tsx";
-import { layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts";
+import {
+  allLoaded,
+  answerArtImages,
+  artImages,
+  artIndexFiles,
+  layerOf,
+  manifestOf,
+  quiet,
+  recordImages,
+  serve,
+  wait,
+} from "../browser.ts";
 import { featureJson as pin } from "../builders.ts";
 import {
   card,
@@ -33,21 +44,22 @@ const FEATURES = [
 ];
 const CROSSING = "fixture-land/RoadSign/fixture_crossing";
 const MILL = "fixture-land/RoadSign/fixture_mill";
+const ATLAS = {
+  schemaVersion: 1,
+  gameBuild: "0.0.0.1",
+  regions: [
+    {
+      id: "fixture-land",
+      manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
+      nameStringIds: ["9000000"],
+    },
+  ],
+  locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
+  coverage: "data/coverage.dddddddddddddddd.json",
+  legend: "data/legend.eeeeeeeeeeeeeeee.json",
+};
 const FILES: Readonly<Record<string, unknown>> = {
-  "/atlas.json": {
-    schemaVersion: 1,
-    gameBuild: "0.0.0.1",
-    regions: [
-      {
-        id: "fixture-land",
-        manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
-        nameStringIds: ["9000000"],
-      },
-    ],
-    locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
-    coverage: "data/coverage.dddddddddddddddd.json",
-    legend: "data/legend.eeeeeeeeeeeeeeee.json",
-  },
+  "/atlas.json": ATLAS,
   "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": manifestOf("fixture-land", [
     layerOf("regional"),
     layerOf("outdoor"),
@@ -405,8 +417,23 @@ test("search sits at its stage position from 64 rem and follows the region name 
 });
 
 test("a region page draws no canvas outside the map: the game's pictures are images, its parts CSS", async () => {
+  const { entry, ...indexes } = artIndexFiles(
+    ["RoadSign", "Harbor", "Entrance"],
+    ["legendArrowLeft", "legendArrowRight", "legendDisabled", "mapLegendArrowDown"],
+  );
+  serve({ ...FILES, ...indexes, "/atlas.json": { ...ATLAS, ...entry } });
+  answerArtImages();
   await open("/fixture-land?x=0&y=0&res=2");
   await expect.element(showing(5, 6)).toBeVisible();
+  const files = () => artImages().map((image) => image.dataset["artFile"]);
+  // The legend rows' pin icons (each category's first pin type with a picture) and its symbols.
+  await expect
+    .poll(files)
+    .toEqual(expect.arrayContaining(["/data/pins/Harbor.0000000000000000.svg"]));
+  await expect
+    .poll(files)
+    .toEqual(expect.arrayContaining(["/data/ui/legendArrowLeft.0000000000000000.svg"]));
+  await expect.poll(() => allLoaded(artImages())).toBe(true);
   const map = page.getByRole("application", { name: en.map.label, exact: true }).element();
   await expect.poll(() => map.querySelector("canvas")).not.toBeNull();
   expect(

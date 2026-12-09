@@ -92,6 +92,71 @@ export const pinArtSet = async (
   };
 };
 
+const TEST_SOURCE = { bundle: "test", depotPath: "test", recordIndex: 0, contentHash: "test" };
+
+// For `serve`: the two art indexes as the extractor writes them, naming files that `recordImages`
+// answers, and the entry fields that point at them.
+export const artIndexFiles = (
+  pinIds: ReadonlyArray<string>,
+  symbolNames: ReadonlyArray<string>,
+): Readonly<Record<string, unknown>> & {
+  readonly entry: { readonly pinSymbols: string; readonly uiElements: string };
+} => {
+  const picture = (id: string, scale: number) => {
+    const file = `data/pins/${id}.0000000000000000.svg`;
+    return { files: [file, file, file], ...pinBox(scale) };
+  };
+  const entry = {
+    pinSymbols: "data/pin-symbols.1111111111111111.json",
+    uiElements: "data/ui-elements.2222222222222222.json",
+  };
+  return {
+    entry,
+    [`/${entry.pinSymbols}`]: {
+      source: TEST_SOURCE,
+      spriteClass: "test",
+      symbols: pinIds.map((id) => ({
+        id,
+        viewBox: [-100, -100, 200, 200],
+        map: picture(id, MAP_SCALE),
+        legend: picture(id, LEGEND_SCALE),
+      })),
+    },
+    [`/${entry.uiElements}`]: {
+      sources: [TEST_SOURCE],
+      frames: [],
+      symbols: symbolNames.map((name) => {
+        const file = `data/ui/${name}.0000000000000000.svg`;
+        return { name, files: [file, file, file], width: 20, height: 20 };
+      }),
+      bitmaps: [],
+      glow: picture("pinGlow", MAP_SCALE),
+    },
+  };
+};
+
+const ART_FILE = /\/data\/(?:pins|ui)\//;
+
+// An art file an image names loads `PIXEL` instead and keeps its own name in `data-art-file`.
+// React's last write of an image's src goes through the property, so the setter is the one spied.
+const IMAGE_SRC = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
+export const answerArtImages = (): void => {
+  const descriptor = IMAGE_SRC;
+  vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (
+    this: HTMLImageElement,
+    value: string,
+  ) {
+    if (ART_FILE.test(value)) this.setAttribute("data-art-file", value);
+    descriptor.set!.call(this, value.startsWith("data:") ? value : PIXEL);
+  });
+};
+
+export const artImages = (): ReadonlyArray<HTMLImageElement> => [
+  ...document.querySelectorAll<HTMLImageElement>("img[data-art-file]"),
+];
+export const allLoaded = (images: ReadonlyArray<HTMLImageElement>): boolean =>
+  images.every((image) => image.complete && image.naturalWidth > 0);
+
 /** The URL a `fetch` input names; the input may be a `Request`. */
 export const urlOf = (input: RequestInfo | URL): string =>
   input instanceof Request ? input.url : String(input);

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { UI_SYMBOL_NAMES } from "../../src/ui/ui-element-names.ts";
-import { serve } from "../browser.ts";
+import { allLoaded, answerArtImages, artImages, artIndexFiles, serve } from "../browser.ts";
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
 
 // The names the fidelity check compares the boxes under (Plan 04, Task 1).
@@ -158,8 +158,37 @@ test("without an extraction the cluster badge is drawn in CSS: a disc in the row
 });
 
 test("the components page draws no canvas: the game's pictures are images, its parts CSS", async () => {
+  const { entry, ...indexes } = artIndexFiles(
+    ["RoadSign"],
+    ["legendArrowLeft", "legendArrowRight", "legendDisabled", "checkOn"],
+  );
+  serve({
+    "/atlas.json": {
+      schemaVersion: 1,
+      gameBuild: "0.0.0.1",
+      regions: [],
+      locales: [],
+      coverage: "data/coverage.dddddddddddddddd.json",
+      legend: "data/legend.eeeeeeeeeeeeeeee.json",
+      ...entry,
+    },
+    ...indexes,
+  });
+  answerArtImages();
   await openApp("/design");
   await expect.element(heading()).toBeVisible();
+  const files = () => artImages().map((image) => image.dataset["artFile"]);
+  // The pins at both scales and selected, the glow, the legend rows' icons and the symbols.
+  await expect
+    .poll(files)
+    .toEqual(expect.arrayContaining(["/data/pins/RoadSign.0000000000000000.svg"]));
+  await expect
+    .poll(files)
+    .toEqual(expect.arrayContaining(["/data/pins/pinGlow.0000000000000000.svg"]));
+  await expect
+    .poll(files)
+    .toEqual(expect.arrayContaining(["/data/ui/legendArrowLeft.0000000000000000.svg"]));
+  await expect.poll(() => allLoaded(artImages())).toBe(true);
   expect(document.querySelectorAll("canvas")).toHaveLength(0);
 });
 
