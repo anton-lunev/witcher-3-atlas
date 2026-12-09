@@ -2,7 +2,10 @@ import { Array as Arr } from "effect";
 
 // Without OpenLayers: the extractor loads this module in Node, where `ol` does not resolve.
 
-/** A layer's grid: its north-west origin in world metres and its resolutions, coarsest first. */
+/**
+ * A published layer's grid: its origin, the north-west corner of the world
+ * square in world metres, and its resolutions in metres per pixel, coarsest first.
+ */
 export interface LayerGrid {
   readonly origin: { readonly x: number; readonly y: number };
   readonly resolutions: Arr.NonEmptyReadonlyArray<number>;

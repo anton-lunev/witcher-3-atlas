@@ -15,17 +15,6 @@ export type AvailableLayer = Extract<TileLayer, { readonly _tag: "Available" }>;
 
 const isAvailable = TileLayer.isAnyOf(["Available"]);
 
-/** The first and the last of the layer's resolutions in metres per pixel. */
-function resolutionRange(layer: AvailableLayer): {
-  readonly coarsest: number;
-  readonly finest: number;
-} {
-  return {
-    coarsest: Arr.headNonEmpty(layer.resolutions),
-    finest: Arr.lastNonEmpty(layer.resolutions),
-  };
-}
-
 const decodePixel = Schema.decodeSync(ControlPoint.fields.pixel);
 const decodeWorld = Schema.decodeSync(WorldPoint);
 
@@ -117,15 +106,15 @@ export function viewLimits(manifest: RegionManifest): {
   readonly minResolution: number;
   readonly maxResolution: number;
 } {
-  const ranges = availableLayers(manifest).map(resolutionRange);
-  if (ranges.length === 0) {
+  const layers = availableLayers(manifest);
+  if (layers.length === 0) {
     const { minX, minY, maxX, maxY } = manifest.bounds;
     const maxResolution = Math.max(maxX - minX, maxY - minY) / 512;
     return { minResolution: maxResolution / 64, maxResolution };
   }
   // The finest artwork can be enlarged twice.
   return {
-    minResolution: Math.min(...ranges.map((range) => range.finest)) / 2,
-    maxResolution: Math.max(...ranges.map((range) => range.coarsest)),
+    minResolution: Math.min(...layers.map((layer) => Arr.lastNonEmpty(layer.resolutions))) / 2,
+    maxResolution: Math.max(...layers.map((layer) => Arr.headNonEmpty(layer.resolutions))),
   };
 }

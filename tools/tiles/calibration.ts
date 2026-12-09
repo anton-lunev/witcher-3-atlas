@@ -1,5 +1,6 @@
 import { Array as Arr, Order } from "effect";
 import type { LayerKind } from "../../src/data/schema.ts";
+import type { LayerGrid } from "../../src/map/layer-pixel.ts";
 import type { MapSettings } from "../extract/map-settings.ts";
 
 /** A tile file of the game: its layer, its level and its grid cell with Y counted from the south. */
@@ -19,15 +20,10 @@ export interface PlannedTile {
   readonly path: string;
 }
 
-/**
- * One published layer: a grid whose origin is the north-west corner of the
- * world square, with resolutions in metres per pixel, coarsest first.
- */
-export interface LayerPlan {
+/** One published layer: its grid and the game tiles it publishes. */
+export interface LayerPlan extends LayerGrid {
   readonly kind: LayerKind;
   readonly tileSize: number;
-  readonly origin: { readonly x: number; readonly y: number };
-  readonly resolutions: Arr.NonEmptyReadonlyArray<number>;
   /** Sorted by z, then x, then y. */
   readonly tiles: ReadonlyArray<PlannedTile>;
   /**
