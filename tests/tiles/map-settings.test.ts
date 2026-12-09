@@ -204,51 +204,50 @@ const DESCRIBED = {
   visible: { minX: -512, maxX: 512, minY: -256, maxY: 256 },
 };
 
-/** A `.reddlc` with three world descriptions: one without sizes, then two of Fixture Land, of which the first counts. */
-const worldDescriptions: FixturePart = {
+/** A `.reddlc` with one world description for each list of properties, in that order. */
+const descriptionFile = (
+  ...descriptions: ReadonlyArray<ReadonlyArray<ReturnType<typeof prop>>>
+): FixturePart => ({
   resources: [
     {
       bundle: "bob.bundle",
       path: "dlc/bob/activation_bob.reddlc",
       compression: 0,
       bytes: writeResource({
-        chunks: [
-          {
-            className: WORLD_DESCRIPTION_CLASS,
-            properties: [prop("worldName", "String", "other_land")],
-          },
-          {
-            className: WORLD_DESCRIPTION_CLASS,
-            properties: [
-              prop("worldName", "String", "fixture_land"),
-              prop("worldMiniMapSize", "Float", DESCRIBED.worldSize),
-              prop("worldMiniMapTileCount", "Int32", DESCRIBED.tileCount),
-              prop("worldMiniMapExteriorTextureSize", "Int32", DESCRIBED.minimapTextureSize),
-              prop("worldMiniMapInteriorTextureSize", "Int32", DESCRIBED.interiorTextureSize),
-              prop("worldMiniMapTextureSize", "Int32", DESCRIBED.mapTextureSize),
-              prop("worldMiniMapMinLod", "Int32", DESCRIBED.minLod),
-              prop("worldMiniMapMaxLod", "Int32", DESCRIBED.maxLod),
-              prop("worldMiniMapVminX", "Int32", DESCRIBED.visible.minX),
-              prop("worldMiniMapVmaxX", "Int32", DESCRIBED.visible.maxX),
-              prop("worldMiniMapVminY", "Int32", DESCRIBED.visible.minY),
-              prop("worldMiniMapVmaxY", "Int32", DESCRIBED.visible.maxY),
-            ],
-          },
-          {
-            className: WORLD_DESCRIPTION_CLASS,
-            properties: [
-              prop("worldName", "String", "fixture_land"),
-              prop("worldMiniMapSize", "Float", 2048),
-              prop("worldMiniMapTileCount", "Int32", 8),
-            ],
-          },
-        ],
+        chunks: descriptions.map((properties) => ({
+          className: WORLD_DESCRIPTION_CLASS,
+          properties,
+        })),
       }),
     },
   ],
   textures: [],
   strings: [],
-};
+});
+
+/** Three world descriptions: one without sizes, then two of Fixture Land, of which the first counts. */
+const worldDescriptions = descriptionFile(
+  [prop("worldName", "String", "other_land")],
+  [
+    prop("worldName", "String", "fixture_land"),
+    prop("worldMiniMapSize", "Float", DESCRIBED.worldSize),
+    prop("worldMiniMapTileCount", "Int32", DESCRIBED.tileCount),
+    prop("worldMiniMapExteriorTextureSize", "Int32", DESCRIBED.minimapTextureSize),
+    prop("worldMiniMapInteriorTextureSize", "Int32", DESCRIBED.interiorTextureSize),
+    prop("worldMiniMapTextureSize", "Int32", DESCRIBED.mapTextureSize),
+    prop("worldMiniMapMinLod", "Int32", DESCRIBED.minLod),
+    prop("worldMiniMapMaxLod", "Int32", DESCRIBED.maxLod),
+    prop("worldMiniMapVminX", "Int32", DESCRIBED.visible.minX),
+    prop("worldMiniMapVmaxX", "Int32", DESCRIBED.visible.maxX),
+    prop("worldMiniMapVminY", "Int32", DESCRIBED.visible.minY),
+    prop("worldMiniMapVmaxY", "Int32", DESCRIBED.visible.maxY),
+  ],
+  [
+    prop("worldName", "String", "fixture_land"),
+    prop("worldMiniMapSize", "Float", 2048),
+    prop("worldMiniMapTileCount", "Int32", 8),
+  ],
+);
 
 /** `read` of the game built from `parts`, which is closed afterwards. */
 const withGame = <T>(parts: ReadonlyArray<FixturePart>, read: (game: Game) => T): T => {
@@ -300,37 +299,23 @@ test("a game without the table is not an error", () => {
   });
 });
 
-/** A `.reddlc` with one world description of Fixture Land, of the given world size and visible rectangle, stored as floats so that they can be infinite or NaN. */
+/**
+ * One world description of Fixture Land, of the given world size and visible rectangle. The game stores the four
+ * visible values as `Int32`. Here they are floats so that they can be infinite or NaN, as in a damaged or modded file.
+ */
 const describedAs = (
   worldSize: number,
   visible: { minX: number; maxX: number; minY: number; maxY: number },
-): FixturePart => ({
-  resources: [
-    {
-      bundle: "bob.bundle",
-      path: "dlc/bob/activation_bob.reddlc",
-      compression: 0,
-      bytes: writeResource({
-        chunks: [
-          {
-            className: WORLD_DESCRIPTION_CLASS,
-            properties: [
-              prop("worldName", "String", "fixture_land"),
-              prop("worldMiniMapSize", "Float", worldSize),
-              prop("worldMiniMapTileCount", "Int32", 4),
-              prop("worldMiniMapVminX", "Float", visible.minX),
-              prop("worldMiniMapVmaxX", "Float", visible.maxX),
-              prop("worldMiniMapVminY", "Float", visible.minY),
-              prop("worldMiniMapVmaxY", "Float", visible.maxY),
-            ],
-          },
-        ],
-      }),
-    },
-  ],
-  textures: [],
-  strings: [],
-});
+): FixturePart =>
+  descriptionFile([
+    prop("worldName", "String", "fixture_land"),
+    prop("worldMiniMapSize", "Float", worldSize),
+    prop("worldMiniMapTileCount", "Int32", 4),
+    prop("worldMiniMapVminX", "Float", visible.minX),
+    prop("worldMiniMapVmaxX", "Float", visible.maxX),
+    prop("worldMiniMapVminY", "Float", visible.minY),
+    prop("worldMiniMapVmaxY", "Float", visible.maxY),
+  ]);
 
 test("a world description whose visible rectangle is inverted, or whose world size or a visible value is not a number boundsOf can use, is refused by world", () => {
   const read = (part: FixturePart): unknown =>
