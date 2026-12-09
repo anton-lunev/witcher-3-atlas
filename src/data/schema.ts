@@ -266,7 +266,7 @@ export const QuestEvidence = Schema.Struct({
   join: Schema.Literals(["layer-entity", "cooked-quest-pin", "community"]),
   bundle: Schema.String,
   depotPath: Schema.String,
-  index: Schema.Int,
+  index: Schema.Natural,
 });
 export type QuestEvidence = typeof QuestEvidence.Type;
 
@@ -337,11 +337,11 @@ export type QuestStart = typeof QuestStart.Type;
 
 export const QuestObjective = Schema.Struct({
   id: ObjectiveId,
-  order: Schema.Int,
-  stage: Schema.Int,
+  order: Schema.Natural,
+  stage: Schema.Natural,
   branch: Schema.optionalKey(Schema.Int),
   textStringId: StringId,
-  count: Schema.optionalKey(Schema.Int),
+  count: Schema.optionalKey(Schema.Natural),
   locations: Schema.Array(QuestLocation),
 });
 export type QuestObjective = typeof QuestObjective.Type;

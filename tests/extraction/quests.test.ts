@@ -570,7 +570,8 @@ test("an unresolved start names its quest and tag in coverage", () => {
 });
 
 test.each([
-  ["count", 1.5, "count 1.5 is not an integer"],
+  ["count", 1.5, "count 1.5 is not a whole number"],
+  ["count", -1, "count -1 is not a whole number"],
   ["count", Infinity, "count is not a finite number"],
   ["world", NaN, "world is not a finite number"],
 ])("a malformed objective %s (%s) names the journal", (field, value, reason) => {

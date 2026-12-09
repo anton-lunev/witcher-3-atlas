@@ -295,11 +295,11 @@ function readJournal(resource: Resource, bundle: string): JournalQuest | undefin
     const fields = chunkFields(resource, objectiveChunk);
     const world = fields.finite("world");
     const count = fields.finite("count");
-    if (count !== undefined && !Number.isInteger(count)) {
+    if (count !== undefined && !(Number.isInteger(count) && count >= 0)) {
       throw new CorruptInput({
         file: resource.file,
         offset: 0,
-        reason: `chunk ${objectiveChunk.index}: count ${count} is not an integer`,
+        reason: `chunk ${objectiveChunk.index}: count ${count} is not a whole number`,
       });
     }
     return {
