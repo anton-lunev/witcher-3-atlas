@@ -1,12 +1,10 @@
 import { Schema } from "effect";
-import Feature from "ol/Feature";
 import OlMap from "ol/Map";
 import View from "ol/View";
-import Point from "ol/geom/Point";
 import type VectorLayer from "ol/layer/Vector";
 import { Projection } from "ol/proj";
 import type Cluster from "ol/source/Cluster";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { FeatureId, PinSymbol, UiSymbol } from "../../src/data/schema.ts";
 import {
   CLUSTER_DISTANCE,
@@ -181,13 +179,29 @@ test("the layer is marked as the pin overlay and a cluster knows its members and
   expect(clusterExtent(pair!)).toEqual([0, 0, 30, 0]);
 });
 
-test("once the fonts are ready the layer draws its styles again, in the loaded font", async () => {
-  const layer = createFeatureLayer(FEATURES, DEFAULT, ART);
-  const [pin] = layer.getSource()!.getSource()!.getFeatures();
-  const single = new Feature({ geometry: new Point([0, 0]), features: [pin] });
-  const style = () => layer.getStyleFunction()!(single, 1);
-  const before = style();
-  expect(style()).toBe(before);
-  await document.fonts.ready;
-  expect(style()).not.toBe(before);
+// The browser cannot hold a real font pending without a server that never answers, so the test
+// holds `document.fonts.ready` itself: the layer is made while a font is still loading.
+test("a layer made while a font loads draws its styles again once the fonts are ready", async () => {
+  let fontsLoaded = (): void => undefined;
+  const pending = new Promise<FontFaceSet>((resolve) => {
+    fontsLoaded = () => resolve(document.fonts);
+  });
+  const ready = vi.spyOn(document.fonts, "ready", "get").mockReturnValue(pending);
+  try {
+    const { layer } = await mount();
+    const pair = layer
+      .getSource()!
+      .getFeatures()
+      .find((cluster) => clusterMembers(cluster).length === 2)!;
+    const style = () => layer.getStyleFunction()!(pair, 1);
+    const before = style();
+    await Promise.resolve();
+    expect(style()).toBe(before);
+    fontsLoaded();
+    await pending;
+    await Promise.resolve();
+    expect(style()).not.toBe(before);
+  } finally {
+    ready.mockRestore();
+  }
 });

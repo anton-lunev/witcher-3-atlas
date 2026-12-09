@@ -223,11 +223,12 @@ export class PinStyles {
       const [x, y, width, height] = symbol?.viewBox ?? [0, 0, 0, 0];
       const centre = symbol === undefined ? 0 : toCss(x + width / 2);
       const bottom = symbol === undefined ? BADGE_DIAMETER / 2 : toCss(y + height);
-      const sprite = labelSprite(text, this.tokens, this.pixelRatio);
-      return new Style({
-        image: iconOf(sprite, this.pixelRatio, centre, bottom + 1),
-        zIndex: selected ? SELECTED_Z : 0,
-      });
+      return this.style(
+        labelSprite(text, this.tokens, this.pixelRatio),
+        selected,
+        centre,
+        bottom + 1,
+      );
     });
   }
 
@@ -265,9 +266,10 @@ export class PinStyles {
     return badgeSprite(this.countText(count), this.tokens, this.pixelRatio);
   }
 
-  private style(sprite: Sprite, selected: boolean): Style {
+  /** The sprite's style, `right` and `down` CSS px off the point; the selected one drawn above. */
+  private style(sprite: Sprite, selected: boolean, right = 0, down = 0): Style {
     return new Style({
-      image: iconOf(sprite, this.pixelRatio),
+      image: iconOf(sprite, this.pixelRatio, right, down),
       zIndex: selected ? SELECTED_Z : 0,
     });
   }

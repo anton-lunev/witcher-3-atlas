@@ -236,9 +236,9 @@ const styleImage = (style: Style): Picture | undefined => {
 };
 
 /** Draws `paint`'s picture into `canvas`, one CSS pixel per device pixel ratio of canvas pixels. */
-function showPicture(canvas: HTMLCanvasElement, paint: Paint): void {
+function showPicture(canvas: HTMLCanvasElement, paint: Paint, tokens: MapTokens): void {
   const ratio = window.devicePixelRatio;
-  const picture = paint(ratio, readMapTokens(document.documentElement));
+  const picture = paint(ratio, tokens);
   const context = canvas.getContext("2d");
   if (picture === undefined || context === null) return;
   canvas.width = picture.width;
@@ -249,13 +249,28 @@ function showPicture(canvas: HTMLCanvasElement, paint: Paint): void {
   context.drawImage(source, x, y, width, height, 0, 0, width, height);
 }
 
+let tokenRead: Promise<MapTokens> | undefined;
+
+/**
+ * The tokens once the page's fonts are ready, read once for every canvas that asks before they
+ * are: the canvases of one commit share one read, and a later mount reads again.
+ */
+const tokensOnceFontsReady = (): Promise<MapTokens> => {
+  tokenRead ??= document.fonts.ready.then(() => {
+    tokenRead = undefined;
+    return readMapTokens(document.documentElement);
+  });
+  return tokenRead;
+};
+
 /** A canvas drawn once the page's fonts are ready, so a count or label is set in the atlas family. */
 function PictureCanvas(props: { readonly paint: Paint }): ReactNode {
   return (
     <canvas
       className="block"
       ref={(canvas) => {
-        if (canvas !== null) void document.fonts.ready.then(() => showPicture(canvas, props.paint));
+        if (canvas !== null)
+          void tokensOnceFontsReady().then((tokens) => showPicture(canvas, props.paint, tokens));
       }}
     />
   );

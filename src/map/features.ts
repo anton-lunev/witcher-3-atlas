@@ -52,16 +52,20 @@ const membersOf = (cluster: FeatureLike): ReadonlyArray<Feature> => {
   return Array.isArray(members) ? members.filter((member) => member instanceof Feature) : [];
 };
 
-/** The atlas features of a cluster's members. */
-const atlasMembers = (state: PinLayerState, cluster: FeatureLike): ReadonlyArray<AtlasFeature> =>
-  membersOf(cluster).flatMap((member) => {
-    const entry = state.features.get(member);
-    return entry === undefined ? [] : [entry.feature];
-  });
+/** What the style needs of a cluster, recorded once when OpenLayers makes it. */
+interface ClusterFacts {
+  readonly members: ReadonlyArray<AtlasFeature>;
+  /** The members' pin type when they all share one. */
+  readonly shared: string | undefined;
+}
+
+const clusterFacts = new WeakMap<FeatureLike, ClusterFacts>();
+
+const NO_FACTS: ClusterFacts = { members: [], shared: undefined };
 
 /** A pin is its symbol, with its label if it has one; a cluster is its one type's symbol or the badge. */
 function styleOf(state: PinLayerState, cluster: FeatureLike): Style | Array<Style> {
-  const members = atlasMembers(state, cluster);
+  const { members, shared } = clusterFacts.get(cluster) ?? NO_FACTS;
   const selected = members.some((member) => member.id === state.selected);
   const [only] = members;
   if (members.length === 1 && only !== undefined) {
@@ -69,8 +73,6 @@ function styleOf(state: PinLayerState, cluster: FeatureLike): Style | Array<Styl
     const text = state.labels.get(only.id);
     return text === undefined ? pin : [pin, state.styles.label(text, only.pinType, selected)];
   }
-  const types = new Set(members.map((member) => member.pinType));
-  const shared = types.size === 1 ? [...types][0] : undefined;
   return state.styles.cluster(members.length, shared, selected);
 }
 
@@ -115,12 +117,22 @@ export function createFeatureLayer(
       const shown = isVisible(entry.feature, state.filters) || entry.feature.id === state.selected;
       return shown ? (pin.getGeometry() ?? null) : null;
     },
-    // The members in source order.
-    createCluster: (point, members) =>
-      new Feature({
-        geometry: point,
-        features: members.toSorted((one, other) => orderOf(one) - orderOf(other)),
-      }),
+    // The members in source order; every change to membership makes new clusters.
+    createCluster: (point, members) => {
+      const ordered = members.toSorted((one, other) => orderOf(one) - orderOf(other));
+      const feature = new Feature({ geometry: point, features: ordered });
+      const atlas = ordered.flatMap((member) => {
+        const entry = state.features.get(member);
+        return entry === undefined ? [] : [entry.feature];
+      });
+      const [first] = atlas;
+      const shared =
+        first !== undefined && atlas.every((member) => member.pinType === first.pinType)
+          ? first.pinType
+          : undefined;
+      clusterFacts.set(feature, { members: atlas, shared });
+      return feature;
+    },
   });
   const layer = new VectorLayer({
     source: cluster,

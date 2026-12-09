@@ -18,6 +18,7 @@ import type {
   UiSymbol,
 } from "../data/schema.ts";
 import { cn } from "../lib/utils.ts";
+import { TWIPS_PER_PIXEL } from "../map/pin-symbols.ts";
 import type { UiSymbolName } from "./ui-element-names.ts";
 
 export interface GameUi {
@@ -28,8 +29,6 @@ export interface GameUi {
   /** Drawn by the stylesheet, which loads each PNG itself. */
   readonly bitmaps: ReadonlyArray<UiBitmap>;
 }
-
-const TWIPS_PER_PIXEL = 20;
 
 const dataUrlOf = (blob: Blob): Promise<string> =>
   new Promise((resolve, reject) => {
