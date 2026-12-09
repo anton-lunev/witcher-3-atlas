@@ -42,7 +42,8 @@ export function TrackerRow(props: {
   readonly highlighted: boolean;
   readonly onFocusObjective?: (() => void) | undefined;
 }): ReactNode {
-  const row = "w3-sel-tracker block w-w3-tracker text-right text-2xl/6.5 max-lg:max-w-full";
+  const row =
+    "w3-sel-tracker block w-w3-tracker text-right text-w3-tracker-objective/[1.1] max-lg:max-w-full";
   const content = (
     <span
       className={`relative block min-h-8.5 bg-w3-row pt-1.25 pr-12.75 pb-0.75 pl-9 ${props.highlighted ? "text-w3-active" : "text-w3-text opacity-50"}`}

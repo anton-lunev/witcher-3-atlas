@@ -67,7 +67,7 @@ test("every journal group has a name that resolves without the journal container
     await expect.element(button(name)).toHaveAttribute("aria-expanded", "true");
     await expect.element(button(name)).not.toHaveAttribute("aria-pressed");
   }
-  for (const name of Object.values(en.quests.type)) {
+  for (const name of Object.values(en.quests.legendType)) {
     await expect.element(button(name)).toHaveAttribute("aria-pressed", "true");
     await expect.element(button(name)).not.toHaveAttribute("aria-expanded");
   }
@@ -85,7 +85,7 @@ test("the list shows quest titles, and hiding a type removes its quests", async 
   await expect.element(page.getByRole("button", { name: "The Fixture Errand" })).toBeVisible();
   await expect.element(page.getByRole("button", { name: "The Fixture Contract" })).toBeVisible();
   await expect.element(page.getByText("Read the notice at the crossing.")).not.toBeInTheDocument();
-  const contracts = button(en.quests.type.contract);
+  const contracts = button(en.quests.legendType.contract);
   await expect.element(contracts).toHaveAttribute("aria-pressed", "true");
   contracts.element().focus();
   await userEvent.keyboard("{Space}");
@@ -95,7 +95,7 @@ test("the list shows quest titles, and hiding a type removes its quests", async 
     .not.toBeInTheDocument();
   await expect.element(button(en.quests.journalType.contract)).not.toBeInTheDocument();
   await expect.element(page.getByRole("button", { name: "The Fixture Errand" })).toBeVisible();
-  const secondary = button(en.quests.type.secondary);
+  const secondary = button(en.quests.legendType.secondary);
   secondary.element().focus();
   await userEvent.keyboard("{Enter}");
   await expect.element(secondary).toHaveAttribute("aria-pressed", "false");
@@ -110,10 +110,12 @@ test("quests are grouped under a header per type, which closes and opens its gro
   await show(undefined);
   const trigger = button(en.quests.journalType.contract);
   await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect.element(trigger).not.toHaveAttribute("aria-disabled");
   const controls = trigger.element().getAttribute("aria-controls");
   expect(controls).toBeTruthy();
   expect(document.getElementById(controls ?? "")?.textContent).toContain("The Fixture Contract");
-  await trigger.click();
+  trigger.element().focus();
+  await userEvent.keyboard("{Enter}");
   await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
   await expect
     .element(page.getByRole("button", { name: "The Fixture Contract" }))
@@ -129,7 +131,8 @@ test("choosing a quest reports its ID", async () => {
   const quest = button("The Fixture Errand");
   await expect.element(quest).not.toHaveAttribute("aria-disabled");
   await expect.element(quest).not.toHaveAttribute("aria-pressed");
-  await quest.click();
+  quest.element().focus();
+  await userEvent.keyboard("{Enter}");
   expect(onSelect).toHaveBeenCalledWith(Q1);
 });
 

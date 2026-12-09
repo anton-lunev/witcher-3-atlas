@@ -32,7 +32,7 @@ import {
   type FloorOwner,
   type Focus,
 } from "./model.ts";
-import { QUEST_BARS } from "./QuestTypeFilter.tsx";
+import { QUEST_BARS, QUEST_TYPE_KEYS } from "./QuestTypeFilter.tsx";
 
 const CRESTS: Readonly<Partial<Record<string, UiSymbolName>>> = {
   "velen-novigrad": "crestNoMansLand",
@@ -51,13 +51,6 @@ const DETAIL_BANDS = {
   contract: "questDetailContract",
   "treasure-hunt": "questDetailTreasureHunt",
 } as const satisfies Record<QuestType, UiSymbolName>;
-
-const JOURNAL_TYPE_KEYS = {
-  main: "quests.journalType.main",
-  secondary: "quests.journalType.secondary",
-  contract: "quests.journalType.contract",
-  "treasure-hunt": "quests.journalType.treasureHunt",
-} as const satisfies Record<QuestType, string>;
 
 const TITLE_COLOURS: Readonly<Record<Expansion, string>> = {
   base: "text-w3-title-main",
@@ -95,7 +88,7 @@ function QuestGroupTrigger({ type }: { readonly type: QuestType }): ReactNode {
         <span className="w3-frame-header-down invisible absolute top-1 left-0 h-14.5 w-141.5 max-w-[calc(100%+--spacing(0.25))] group-active/header:visible group-data-open/header:visible" />
         <GameSymbol name={QUEST_BARS[type]} className="absolute top-1 left-0 h-14.5 w-2" />
         <span className="absolute top-5.5 right-11 left-6.5 truncate text-2xl/[1.1] text-w3-muted uppercase group-data-open/header:text-w3-header-open">
-          {t(JOURNAL_TYPE_KEYS[type])}
+          {t(QUEST_TYPE_KEYS[type])}
         </span>
         <GameSymbol
           name="groupArrowOpen"
@@ -147,7 +140,9 @@ export function QuestDetailHeader(props: {
     <div className="relative min-h-27.5 w-141 max-w-full pt-2.5 pr-1 pl-22">
       <GameSymbol name={DETAIL_BANDS[props.type]} className="absolute top-0 left-0 max-w-full" />
       <GameSymbol name={props.crest} className="absolute top-7 left-3.5" />
-      <h2 className="relative text-2xl/[1.1] text-wrap break-words text-w3-title">{props.title}</h2>
+      <h2 className="relative text-w3-quest-detail/[1.1] text-wrap break-words text-w3-title">
+        {props.title}
+      </h2>
     </div>
   );
 }
@@ -206,6 +201,8 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
   const { t } = useTranslation();
   const filters = useAtomValue(filtersAtom);
   const [openGroups, setOpenGroups] = useState<QuestType[]>(() => [...QuestType.literals]);
+  // UI SDK looks up accordion actions by item value, even when it reads the trigger's caption.
+  const groupName = (type: QuestType) => t(QUEST_TYPE_KEYS[type]);
   const crest = CRESTS[props.quests.region] ?? "crestAny";
   const quest = props.quests.quests.find(({ id }) => id === props.selected);
   const onBack = () => props.onSelect(undefined);
@@ -230,12 +227,14 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
       ) : (
         <Accordion
           multiple
-          aria-label={t("quests.typeFilter")}
-          value={openGroups}
-          onValueChange={setOpenGroups}
+          aria-label={t("quests.journalGroups")}
+          value={openGroups.map(groupName)}
+          onValueChange={(names) =>
+            setOpenGroups(QuestType.literals.filter((type) => names.includes(groupName(type))))
+          }
         >
           {groups.map(({ type, rows }) => (
-            <AccordionItem key={type} value={type} className="w-143.5 max-w-full">
+            <AccordionItem key={type} value={groupName(type)} className="w-143.5 max-w-full">
               <div className="pl-3">
                 <QuestGroupTrigger type={type} />
               </div>

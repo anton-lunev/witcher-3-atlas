@@ -1,3 +1,4 @@
+import { Toggle } from "@ui-sdk/react/toggle";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { PinSymbol } from "../data/schema.ts";
@@ -49,6 +50,7 @@ export function FilterHeader(props: { readonly id: string; readonly name: string
  */
 export function FilterRow(props: {
   readonly name: string;
+  readonly ariaLabel?: string;
   readonly number?: number;
   readonly shown: boolean;
   /** The icon, placed in the row by itself; none leaves the place empty. */
@@ -58,33 +60,34 @@ export function FilterRow(props: {
   const { t, i18n } = useTranslation();
   const number = props.number === undefined ? undefined : formatNumber(props.number, i18n.language);
   return (
-    <button
-      type="button"
-      aria-pressed={props.shown}
+    <Toggle
+      pressed={props.shown}
       aria-label={
-        number === undefined ? props.name : t("filters.option", { name: props.name, number })
+        props.ariaLabel ??
+        (number === undefined ? props.name : t("filters.option", { name: props.name, number }))
       }
-      onClick={props.onToggle}
-      className="relative block h-[35px] w-[349px] shrink-0 text-start"
+      onPressedChange={props.onToggle}
+      className="group/filter relative block h-[35px] w-[349px] shrink-0 text-start"
     >
       <span data-part="band" className={BAND}>
         <span
           data-part="label"
-          className={`whitespace-nowrap w3-type-row ${props.shown ? "text-w3-text" : "text-w3-filter-off"}`}
+          className="w3-type-row whitespace-nowrap text-w3-filter-off group-data-[pressed]/filter:text-w3-text"
         >
           {props.name}
         </span>
       </span>
       {props.icon}
-      {props.shown ? null : (
-        <GameSymbol name="legendDisabled" className="absolute top-[9.85px] left-[11.35px]" />
-      )}
+      <GameSymbol
+        name="legendDisabled"
+        className="absolute top-[9.85px] left-[11.35px] group-data-[pressed]/filter:hidden"
+      />
       <GameSymbol name="legendArrowLeft" className="absolute top-[6.25px] left-[30.25px]" />
       <GameSymbol name="legendArrowRight" className="absolute top-[6.45px] left-[107px]" />
       <span className="absolute top-[1.5px] left-[48.3px] flex h-[34px] w-[65.35px] items-center justify-center text-w3-text tabular-nums w3-type-counter">
         {number}
       </span>
-    </button>
+    </Toggle>
   );
 }
 

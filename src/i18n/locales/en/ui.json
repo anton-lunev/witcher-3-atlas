@@ -121,11 +121,12 @@
       "conditional": "Appears later"
     },
     "typeFilter": "Quest types",
-    "type": {
-      "main": "Story missions",
-      "secondary": "Side missions",
-      "contract": "Monster bounties",
-      "treasureHunt": "Scavenger hunts"
+    "journalGroups": "Journal sections",
+    "legendType": {
+      "main": "Main quest filter",
+      "secondary": "Secondary quest filter",
+      "contract": "Contract filter",
+      "treasureHunt": "Treasure hunt filter"
     },
     "journalType": {
       "main": "Main quests",

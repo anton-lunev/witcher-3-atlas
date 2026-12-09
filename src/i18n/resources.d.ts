@@ -85,6 +85,7 @@ export default interface Resources {
       "heading": "Quest journal",
       "hidden_one": "{{count}} later objective is hidden.",
       "hidden_other": "{{count}} later objectives are hidden.",
+      "journalGroups": "Journal sections",
       "journalType": {
         "contract": "Contracts",
         "main": "Main quests",
@@ -96,6 +97,12 @@ export default interface Resources {
         "conditional": "Appears later",
         "mobile": "Moves"
       },
+      "legendType": {
+        "contract": "Contract filter",
+        "main": "Main quest filter",
+        "secondary": "Secondary quest filter",
+        "treasureHunt": "Treasure hunt filter"
+      },
       "noPosition": "No stored position",
       "none": "No quests match the filters.",
       "reveal": "Reveal later stages",
@@ -104,12 +111,6 @@ export default interface Resources {
         "title": "The Fixture Errand"
       },
       "tracker": "Tracked quest",
-      "type": {
-        "contract": "Monster bounties",
-        "main": "Story missions",
-        "secondary": "Side missions",
-        "treasureHunt": "Scavenger hunts"
-      },
       "typeFilter": "Quest types",
       "unknown": "This quest is not in this region's data."
     },

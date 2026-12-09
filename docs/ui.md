@@ -1286,7 +1286,7 @@ From 64 rem, the journal uses the full 594 px wherever it fits. At narrower pane
 
 ### 6.14 Quest type filter
 
-Rows of the legend (section 6.5), one per quest type, with the type's accent bar (8 × 77) scaled to about 30 px tall and centred in the legend's icon box. The atlas labels these map filters Story missions, Side missions, Monster bounties and Scavenger hunts so their names differ from the journal groups.
+Rows of the legend (section 6.5), one per quest type, with the type's accent bar (8 × 77) scaled to about 30 px tall and centred in the legend's icon box. Main quests, Secondary quests, Contracts and Treasure hunts are the visible captions in both the legend and journal. The legend toggles have their own accessible names, such as “Contract filter”, so an agent can choose the intended control.
 
 ### 6.15 Pending, not-found and failure states
 
