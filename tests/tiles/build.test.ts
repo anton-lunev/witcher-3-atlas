@@ -171,6 +171,22 @@ test("a level the plan supplies is written from its own tile, not by halving", a
   expect(built).toMatchObject({ sourceTiles: 4, overviewTiles: 0 });
 });
 
+test("a layer with one resolution writes its one level and builds nothing by halving", async () => {
+  const plan: LayerPlan = {
+    ...PLAN,
+    resolutions: [4],
+    tiles: [{ z: 0, x: 0, y: 0, path: "yellow" }],
+  };
+  const dir = tempDir();
+  const built = await buildTileLayer(source(plan), dir);
+  const root = rootOf(dir, built.layer!.urlTemplate);
+  expect(filesOf(root)).toEqual(["0/0/0.webp"]);
+  expect(built.layer).toMatchObject({ resolutions: [4] });
+  expect(built.layer!.levels).toEqual([{ z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] }]);
+  expect(built).toMatchObject({ sourceTiles: 1, transparentTiles: 0, overviewTiles: 0 });
+  near(await pixelAt(join(root, "0/0/0.webp"), 16, 16), YELLOW);
+});
+
 test("lossless returns every pixel and is recorded in the setting and the directory name", async () => {
   const lossyDir = tempDir();
   const losslessDir = tempDir();

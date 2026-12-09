@@ -99,6 +99,31 @@ test("a tile URL exists only inside a level's range and outside its absent list"
   expect(tileUrl(painted, BASE, 0, -1, 0)).toBeUndefined();
 });
 
+test("a layer with one resolution has a one-level grid, zoom limits from that resolution and tiles only at z = 0", () => {
+  // the painted map of a region whose table lists only one level
+  const single = availableLayers(
+    manifestOf([
+      {
+        ...PAINTED,
+        resolutions: [2.105712890625],
+        levels: [{ z: 0, minX: 1, maxX: 3, minY: 0, maxY: 2, absent: [{ x: 2, y: 1 }] }],
+      },
+    ]),
+  )[0]!;
+  expect(tileGridFor(single).getResolutions()).toEqual([2.105712890625]);
+  expect(tileGridFor(single).getMinZoom()).toBe(0);
+  expect(tileGridFor(single).getMaxZoom()).toBe(0);
+  expect(viewLimits(manifestOf([single]))).toEqual({
+    minResolution: 1.0528564453125,
+    maxResolution: 2.105712890625,
+  });
+  expect(tileUrl(single, BASE, 0, 1, 0)).toBe(
+    "/data/regions/velen-novigrad/tiles/regional-0123456789abcdef/0/1/0.webp",
+  );
+  expect(tileUrl(single, BASE, 0, 2, 1)).toBeUndefined(); // absent
+  expect(tileUrl(single, BASE, 1, 1, 0)).toBeUndefined(); // no level 1
+});
+
 test("the projection, the layer fallback and the zoom limits come from the manifest", () => {
   const projection = projectionFor(MANIFEST);
   expect(projection.getCode()).toBe("atlas:velen-novigrad");
