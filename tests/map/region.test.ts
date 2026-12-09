@@ -1,0 +1,126 @@
+import { Schema } from "effect";
+import { expect, test } from "vitest";
+import { RegionManifest, WorldPoint } from "../../src/data/schema.ts";
+import {
+  availableLayers,
+  effectiveLayer,
+  pixelToWorld,
+  projectionFor,
+  tileGridFor,
+  tileUrl,
+  viewLimits,
+  worldToPixel,
+} from "../../src/map/region.ts";
+
+const PAINTED = {
+  _tag: "Available",
+  kind: "regional",
+  urlTemplate: "tiles/regional-0123456789abcdef/{z}/{x}/{y}.webp",
+  tileSize: 1024,
+  origin: { x: -4312.5, y: 4312.5 },
+  resolutions: [8.4228515625, 2.105712890625, 1.0528564453125, 0.52642822265625],
+  levels: [
+    { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] },
+    { z: 1, minX: 1, maxX: 3, minY: 0, maxY: 2, absent: [] },
+    { z: 2, minX: 2, maxX: 7, minY: 0, maxY: 5, absent: [] },
+    { z: 3, minX: 5, maxX: 15, minY: 1, maxY: 11, absent: [{ x: 5, y: 1 }] },
+  ],
+};
+const MINIMAP = {
+  _tag: "Available",
+  kind: "outdoor",
+  urlTemplate: "tiles/outdoor-fedcba9876543210/{z}/{x}/{y}.webp",
+  tileSize: 512,
+  origin: { x: -4312.5, y: 4312.5 },
+  resolutions: [23.4375, 11.71875, 5.859375, 2.9296875, 1.46484375, 0.732421875, 0.3662109375],
+  levels: [{ z: 6, minX: 18, maxX: 43, minY: 4, maxY: 30, absent: [] }],
+};
+const manifestOf = (
+  layers: ReadonlyArray<unknown>,
+  bounds = {
+    minX: -2105.712890625,
+    minY: -2147.8271484375,
+    maxX: 3832.3974609375,
+    maxY: 3305.96923828125,
+  },
+): RegionManifest =>
+  Schema.decodeUnknownSync(RegionManifest)({
+    id: "velen-novigrad",
+    gameWorld: "novigrad",
+    bounds,
+    layers,
+    controlPoints: [],
+    files: { features: "features.0000000000000000.json" },
+  });
+const MANIFEST = manifestOf([PAINTED, MINIMAP]);
+const painted = availableLayers(MANIFEST)[0]!;
+const minimap = availableLayers(MANIFEST)[1]!;
+const world = (x: number, y: number): WorldPoint => Schema.decodeSync(WorldPoint)({ x, y });
+const DOWNWARREN = world(1446.2646484375, -328.7046813964844);
+const BASE = "/data/regions/velen-novigrad/";
+
+test("world to pixel and back, on both layers", () => {
+  expect(worldToPixel(painted, DOWNWARREN).x).toBeCloseTo(10939.316, 3);
+  expect(worldToPixel(painted, DOWNWARREN).y).toBeCloseTo(8816.406, 3);
+  expect(worldToPixel(minimap, DOWNWARREN).x).toBeCloseTo(15725.267, 3);
+  expect(worldToPixel(minimap, DOWNWARREN).y).toBeCloseTo(12673.583, 3);
+  for (const layer of [painted, minimap]) {
+    const back = pixelToWorld(layer, worldToPixel(layer, DOWNWARREN));
+    expect(Math.abs(back.x - DOWNWARREN.x)).toBeLessThan(0.001);
+    expect(Math.abs(back.y - DOWNWARREN.y)).toBeLessThan(0.001);
+  }
+  // the origin is the north-west corner; pixel rows grow to the south while world Y grows to the north
+  expect(worldToPixel(painted, world(-4312.5, 4312.5))).toEqual({ x: 0, y: 0 });
+  expect(worldToPixel(painted, world(-4312.5, 4212.5)).y).toBeGreaterThan(0);
+});
+
+test("the tile grid finds the same ground on a layer with a missing level and on the minimap", () => {
+  const point = [DOWNWARREN.x, DOWNWARREN.y];
+  expect(tileGridFor(painted).getTileCoordForCoordAndZ(point, 3)).toEqual([3, 10, 8]);
+  expect(tileGridFor(painted).getTileCoordForCoordAndZ(point, 1)).toEqual([1, 2, 2]);
+  expect(tileGridFor(painted).getTileCoordForCoordAndZ(point, 0)).toEqual([0, 0, 0]);
+  expect(tileGridFor(painted).getResolutions()).toEqual(PAINTED.resolutions);
+  expect(tileGridFor(minimap).getTileCoordForCoordAndZ(point, 6)).toEqual([6, 30, 24]);
+  expect(tileGridFor(minimap).getTileCoordForCoordAndZ(point, 0)).toEqual([0, 0, 0]);
+});
+
+test("a tile URL exists only inside a level's range and outside its absent list", () => {
+  expect(tileUrl(painted, BASE, 3, 10, 8)).toBe(
+    "/data/regions/velen-novigrad/tiles/regional-0123456789abcdef/3/10/8.webp",
+  );
+  expect(tileUrl(painted, BASE, 3, 5, 1)).toBeUndefined(); // absent
+  expect(tileUrl(painted, BASE, 3, 4, 8)).toBeUndefined(); // west of the range: the artwork does not start at the grid's origin
+  expect(tileUrl(painted, BASE, 3, 10, 0)).toBeUndefined(); // north of the range
+  expect(tileUrl(painted, BASE, 3, 16, 8)).toBeUndefined();
+  expect(tileUrl(painted, BASE, 3, 10, 12)).toBeUndefined();
+  expect(tileUrl(painted, BASE, 4, 0, 0)).toBeUndefined(); // no such level
+  expect(tileUrl(minimap, BASE, 5, 9, 2)).toBeUndefined(); // a level this manifest does not list
+  expect(tileUrl(painted, BASE, 0, -1, 0)).toBeUndefined();
+});
+
+test("the projection, the layer fallback and the zoom limits come from the manifest", () => {
+  const projection = projectionFor(MANIFEST);
+  expect(projection.getCode()).toBe("atlas:velen-novigrad");
+  expect(projection.getUnits()).toBe("m");
+  expect(projection.getExtent()).toEqual([
+    -2105.712890625, -2147.8271484375, 3832.3974609375, 3305.96923828125,
+  ]);
+  expect(effectiveLayer(MANIFEST, undefined)).toBe("regional");
+  expect(effectiveLayer(MANIFEST, "outdoor")).toBe("outdoor");
+  const outdoorOnly = manifestOf([
+    { _tag: "Unavailable", kind: "regional", reason: "not-in-build" },
+    MINIMAP,
+  ]);
+  expect(effectiveLayer(outdoorOnly, "regional")).toBe("outdoor");
+  expect(effectiveLayer(outdoorOnly, undefined)).toBe("outdoor");
+  const none = manifestOf(
+    [
+      { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
+      { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
+    ],
+    { minX: -256, minY: -128, maxX: 256, maxY: 128 },
+  );
+  expect(effectiveLayer(none, "outdoor")).toBeUndefined();
+  expect(viewLimits(MANIFEST)).toEqual({ minResolution: 0.18310546875, maxResolution: 23.4375 });
+  expect(viewLimits(none)).toEqual({ minResolution: 0.015625, maxResolution: 1 });
+});
