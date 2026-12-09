@@ -1213,6 +1213,7 @@ Atlas element, section 12. The field is the game's text input: `frameInput` at t
 - The legend: rows 349 × 35, 35 px apart, the list's first row at the bottom (row 1 at x 60.05, y 856.6). Six rows show at a time (`HubMapPinPanel.SHORT_LIST_COUNT`); 18 in the long list.
 - A row: the category's map symbol at ×1.8 with its origin at (19.85, 18.35) px, where worldmap 612 places `mcIconContainer` (397, 367 twips) and the symbol sits on the container's origin; the canvas covers the whole CSS px round the symbol's view box, so the origin keeps its fraction. The prototype centred the view box in a 29.75 px box at x 5, which put 92 of the 136 symbols more than 0.5 px and up to 4 px off the game's place (Plan 04 Task 16); the counter between the left and right arrows (`#929292`, 20 px counter in a 65.35 px field at x 48.3); the label 22 px from x 126.6. The row band keeps the movie's x 0.25 and is 126.6 − 0.25 + textWidth + 10 px wide, and the selection frame takes the same width (run time, `HubMapPinCategoryItemRenderer.setData`; the movie stores 348.5 px). The 2019 screenshot shows the band from x 28.91 to about 12 px past the label's ink; the game files win (section 1).
 - Arrows: the up arrow shows while rows lie above the six (its y is item 6's, 64.75 px below its design place); the down arrow while the list is scrolled. They have no hover look.
+- The atlas's arrow targets are 40 × 24 px, 4 px left of the rows, with the upper target starting 22 px above the viewport and the lower one immediately after it. Four pixels of inline padding preserve the row focus outlines without exposing the next rows.
 - A hidden category: the label turns `#bf1f1f` and the icon shows the game's disabled overlay. Each row is a `button` with `aria-pressed`.
 - Plan 04 Task 11's two `fieldset` groups (categories, then expansions) and Plan 05's quest type group are listed in this one legend, in that order; their names are rows of the list.
 
@@ -1228,14 +1229,15 @@ The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968
 
 - The game's tooltip (worldmap 656). Panel 618.28 px wide, `frameMap` with the panel fill; the title band's outline `#45362d` at 0.659, 615.25 × 42.9 at y 4.45; the title 24.96 px `#ffffff` centred, upper case, wrapping in a 593 px field; the description 23 px `#b8aa98` centred, wrapping, leading 1.
 - Height as `TooltipMap` computes it: (title textHeight + 7) + (description textHeight + 7) + 35; the delimiter 4 px under the title's text and the description 4 px under the delimiter.
+- The atlas currently shows the title by itself. The game title's line is 29.23 px (24.96 px with the face metrics and field leading), and the original atlas card with actions allowed 111 px beyond the title's lines. The band follows the final line when it wraps and stretches across the card with a 2 px inset.
 - The tracked tag above the top left: frame 595 154.55 × 29.58 at y −29.65, the track indicator at x 5.25, the label 24 px `#b0834e` at x 30, in the catalogue's case.
 - Actions (atlas): `feature.open` and `feature.close` as the atlas's buttons under the description, centred; the card is 64 px taller than the game's tooltip.
-- Desktop: the panel's bottom at y 974.22 (the model's), its left edge at x 642.27. Phone: full width less 10 px each side, under the map.
-- When the desktop anchor would put the card within 10 px of the left column, the card moves to x 423.05, clearing the legend and its focus outline as well as the layer switch and Shortcuts. The card narrows as needed to leave 10 px at the window's right edge.
+- Desktop: anchor the 620 px card 106 px above the stage bottom and 318 px left of the centre line. The action row leaves 16 px of space at the bottom of that anchor box. Phone: full width less 10 px each side, under the map.
+- When that anchor falls inside the left column's clearance, the card starts at x 424. The legend starts at x 60, runs 349 px wide, and needs 4 px for its focus outline plus 10 px beside it. The card narrows as needed to leave 10 px at the window's right edge. The journal shares the left clearance and the card's bottom inset and leaves another 10 px above the measured card on narrower desktop screens.
 
 ### 6.9 Floor preview
 
-Not prototyped. Built from the panel frame and fill, the picture inside at its own aspect ratio, the caption 20 px `#cccccc`.
+Built from the panel frame and fill, the picture inside at its own aspect ratio, the caption 20 px `#cccccc`. The panel shifts inward at the viewport edges so its action remains reachable.
 
 ### 6.10 Interior dialog
 
@@ -1244,6 +1246,8 @@ The game's message dialog (overlay 400): body `#0e0d0c` at 0.949 in `frameDialog
 ### 6.11 Shortcut list
 
 The same dialog. Each shortcut is a row of its label (the key hint's label type) and its key cap (section 4.4), in a two-column grid (`dt` and `dd`), not the key hint's layout; the single-key switch is a check box row (overlay 406) with the check box pulse, its label's text 24.9 px right of the check's centre (the row's field at x 22.9, then the 2 px gutter; the first version had 22 px).
+
+The atlas uses 32 px key caps and a 25 px offset from the check's centre to the label. The checkbox remains usable while its artwork loads. The guide's trigger and keyboard shortcut each restore focus to their opener when the dialog closes.
 
 ### 6.12 Key bindings
 
@@ -1425,16 +1429,18 @@ Positions are the game's stage coordinates (x, y), at their run-time places wher
 | Tab row | centred; bar origin y 16; tab icon top y 6.75; arrows' top y 34 | top centre | game files (TopNavigationBar at 960, 16; `mcTestElem` centre at y 30.25) |
 | Map area | 0, 110 to 1920, 970 | — | game files (`mcVisibleArea`) |
 | Vignette | in the game's mask, 95.75 px from the top, 104.25 px from the bottom, −2.25 px from the left and 2.25 px from the right edge; fitted to the map area, stretches with it; the picture (2930.5 × 1053.5 at −524, 1 at 1080p, alpha 0.5 in the PNG's pixels) in fractions of that box | all four edges | game files (786; the mask at root depth 2, `clipDepth` 184) |
-| Region box | 59.2, 116.7 | top left | atlas: the model's timeline keeps the box off screen (y −770.25) and no code read sets its y; the 2019 build showed it under the legend |
-| Search field | 59.2, 178, 329.2 × 50 | top left | atlas |
-| Legend | row 1 at 60.05, 808.6; rows 35 px apart upwards | bottom left | game files (623), raised 48 px by the atlas to clear Shortcuts and the down-arrow target |
-| Shortcut list opener | 47.84, 875, 136 × 34 | bottom left | atlas, 5 px above the layer switch |
-| Layer switch | 47.84, 914 | bottom left | game files (the pin category button) |
+| Region box | 60, 117 | top left | atlas: the model's timeline keeps the box off screen (y −770.25) and no code read sets its y; the 2019 build showed it under the legend |
+| Search field | 60, 178, 330 × 50 | top left | atlas |
+| Legend | bottom at y 844, x 60; rows 35 px apart upwards | bottom left | game files (623), raised 48 px by the atlas to clear the shortcut opener and the down-arrow target |
+| Shortcut list opener | 48, 874, 136 × 34 | bottom left | atlas, 5 px above the layer switch |
+| Layer switch | 48, 913 | bottom left | the game's pin category button |
 | Fan-work notice | 59.2, 1011.75 | bottom left | atlas |
-| Tracker | quest box at 1874.1, 175.9 | top right | game files (648) |
-| Quest panel (Plan 05) | top y 231.05, right edge x 1874.3, 593.75 wide, under the tracker's title box | top right | atlas (section 6.13) |
-| Feature card | panel bottom at 974.22, left edge 642.27 | bottom centre | game files (656) |
+| Tracker | quest box at 1874, 175 | top right | game files (648) |
+| Quest panel (Plan 05) | top y 231, right edge x 1874, under the tracker's title box | top right | atlas (section 6.13) |
+| Feature card | anchor bottom at y 974, left edge x 642 | bottom centre | game files (656) |
 | Hint bar | right end at 1788.25, y 1006 | bottom right | game files (hint bar 137.65 to 1788.25) |
+
+The desktop search list keeps at least three 35 px rows. At full stage height it stops before the legend's up arrow. Below roughly 803 px tall the list can overlap the legend and stacks above it.
 
 ### 9.3 Journal at 1920×1080
 
@@ -1854,7 +1860,7 @@ Not verified, and what would settle it:
 - The easing curves of code tweens; the atlas has none of those transitions.
 - Fractional device pixel ratios (1.25, 1.5). Elements were compared at 1, 2 and 3 only.
 - `font-size-adjust: cap-height` in Firefox and WebKit; forced colours outside Chromium's emulation.
-- Browsers without `text-box-trim` (Firefox today). The key cap's letter and the key hint's label have a line as tall as their cap height (14.85 px and 15.55 px), so the cap keeps its 31.52 px, and an `@supports not (text-box: …)` margin moves each to the trimmed position: untrimmed, measured in Chromium with the trim turned off, the letter's cap top lies 1.84 px and the label's 1.55 px above their line's top, so their margins are 9.87 px and 9.8 px instead of 8.03 px and 8.25 px (`tests/shortcuts/shortcuts.browser.test.tsx`). The dialog's title and message (`DIALOG_TITLE`, `DIALOG_MESSAGE`) keep their trim without a fallback: untrimmed, their first line starts lower by the line's half-leading and the ascent above the cap. Not checked in Firefox itself.
+- Browsers without `text-box-trim`. The 21 px key glyph and 22 px hint label have measured cap heights of 14.85 and 15.55 px with Sofia Sans Condensed. In Chromium with trim disabled their cap tops were 1.84 and 1.55 px above their line tops. The atlas uses 15 and 16 px lines and a 10 px fallback top margin instead of 8 px, keeping the cap at 32 px tall (`tests/shortcuts/shortcuts.browser.test.tsx`). The dialog's title and message keep their trim without a fallback: untrimmed, their first line starts lower by the line's half-leading and the ascent above the cap. Firefox remains unverified.
 - The map viewport's focus ring on the real map.
 - Not prototyped: the search result list, the floor preview, objective markers and footprints on the map, the region switch, the pending and not-found states.
 - shadcn components beyond Dialog are not used for the game's elements.
