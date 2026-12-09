@@ -1,6 +1,4 @@
-// The atom modules (`effect/reactivity`) are marked unstable by Effect.
-// @effect-diagnostics unstableApiUsage:off
-import { Cache, Context, Effect, Exit, Layer, Schedule, Schema } from "effect";
+import { Cache, Context, Duration, Effect, Exit, Layer, Option, Schedule, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import {
   AtlasEntry,
@@ -43,14 +41,15 @@ export const MANIFEST_IDLE = "5 minutes";
 const CACHED_MANIFESTS = 16;
 
 const base = import.meta.env.BASE_URL;
+const entryUrl = `${base}atlas.json`;
 
 const fetchJson = <S extends Schema.ConstraintDecoder<unknown>>(
   url: string,
   schema: S,
 ): Effect.Effect<S["Type"], ManifestError> =>
   Effect.tryPromise({
-    try: async () => {
-      const response = await fetch(url);
+    try: async (signal) => {
+      const response = await fetch(url, { signal });
       if (!response.ok) throw response.status;
       return await response.text();
     },
@@ -67,7 +66,7 @@ const fetchJson = <S extends Schema.ConstraintDecoder<unknown>>(
   );
 
 const notListed = (id: string) =>
-  new ManifestRequestError({ url: `${base}atlas.json#${id}`, status: 404 });
+  new ManifestRequestError({ url: `${entryUrl}#${id}`, status: 404 });
 
 export class AtlasData extends Context.Service<
   AtlasData,
@@ -81,12 +80,17 @@ export class AtlasData extends Context.Service<
   static readonly layer: Layer.Layer<AtlasData> = Layer.effect(
     AtlasData,
     Effect.gen(function* () {
-      const entry = yield* Effect.cached(fetchJson(`${base}atlas.json`, AtlasEntry));
+      // A loaded file is kept for the layer's life: `atlas.json` is read once per
+      // page, and a manifest's name carries a content hash, so it never changes
+      // within a build. A failure is not kept, so the next read asks again.
+      const keepLoaded = (exit: Exit.Exit<unknown, unknown>) =>
+        Exit.isSuccess(exit) ? Duration.infinity : Duration.zero;
+      const entry = yield* Effect.cachedWithTTL(fetchJson(entryUrl, AtlasEntry), keepLoaded);
       // The region and features atoms both need a region's manifest; this keeps
-      // it to one request. A failure is not kept, so the next read asks again.
+      // it to one request.
       const manifests = yield* Cache.makeWith((url: string) => fetchJson(url, RegionManifest), {
         capacity: CACHED_MANIFESTS,
-        timeToLive: (exit) => (Exit.isSuccess(exit) ? MANIFEST_IDLE : 0),
+        timeToLive: keepLoaded,
       });
 
       const region = Effect.fn("AtlasData.region")(function* (
@@ -121,50 +125,22 @@ export class AtlasData extends Context.Service<
 
 export const atlasRuntime = Atom.runtime(AtlasData.layer);
 
-export const entryAtom = atlasRuntime
-  .atom(
-    Effect.gen(function* () {
-      const data = yield* AtlasData;
-      return yield* data.entry;
-    }),
-  )
-  .pipe(Atom.setIdleTTL(MANIFEST_IDLE));
-
-export const regionAtom = Atom.family((id: RegionId) =>
+const dataAtom = <A>(read: (data: AtlasData["Service"]) => Effect.Effect<A, ManifestError>) =>
   atlasRuntime
     .atom(
       Effect.gen(function* () {
-        const data = yield* AtlasData;
-        return yield* data.region(id);
+        return yield* read(yield* AtlasData);
       }),
     )
-    .pipe(Atom.setIdleTTL(MANIFEST_IDLE)),
-);
+    .pipe(Atom.setIdleTTL(MANIFEST_IDLE));
 
-export const featuresAtom = Atom.family((id: RegionId) =>
-  atlasRuntime
-    .atom(
-      Effect.gen(function* () {
-        const data = yield* AtlasData;
-        return yield* data.features(id);
-      }),
-    )
-    .pipe(Atom.setIdleTTL(MANIFEST_IDLE)),
-);
-
+export const entryAtom = dataAtom((data) => data.entry);
+export const regionAtom = Atom.family((id: RegionId) => dataAtom((data) => data.region(id)));
+export const featuresAtom = Atom.family((id: RegionId) => dataAtom((data) => data.features(id)));
 export const stringsAtom = Atom.family((locale: LocaleTag) =>
-  atlasRuntime
-    .atom(
-      Effect.gen(function* () {
-        const data = yield* AtlasData;
-        return yield* data.strings(locale);
-      }),
-    )
-    .pipe(Atom.setIdleTTL(MANIFEST_IDLE)),
+  dataAtom((data) => data.strings(locale)),
 );
 
 export function failureOf<E>(result: AsyncResult.AsyncResult<unknown, E>): E | undefined {
-  if (!AsyncResult.isFailure(result)) return undefined;
-  const reason = result.cause.reasons[0];
-  return reason?._tag === "Fail" ? reason.error : undefined;
+  return Option.getOrUndefined(AsyncResult.error(result));
 }

@@ -1,18 +1,23 @@
-// `@effect/atom-react` and `effect/reactivity` are marked unstable by Effect.
-// @effect-diagnostics unstableApiUsage:off
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { failureOf, featuresAtom, regionAtom, stringsAtom } from "../../src/data/atlas-data.ts";
+import {
+  AtlasData,
+  failureOf,
+  featuresAtom,
+  regionAtom,
+  stringsAtom,
+} from "../../src/data/atlas-data.ts";
 import { LocaleTag, RegionId, StringId } from "../../src/data/schema.ts";
 
 const region = (id: string): RegionId => Schema.decodeSync(RegionId)(id);
 const locale = (tag: string): LocaleTag => Schema.decodeSync(LocaleTag)(tag);
 const FIXTURE_NAME = Schema.decodeSync(StringId)("9000000");
+const MANIFEST_URL = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
 
 const ENTRY = {
   schemaVersion: 1,
@@ -52,12 +57,14 @@ const serve = (
   });
 const ALL = {
   "/atlas.json": ENTRY,
-  "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": MANIFEST,
+  [MANIFEST_URL]: MANIFEST,
   "/data/regions/fixture-land/features.dddddddddddddddd.json": FEATURES,
   "/data/strings/en.bbbbbbbbbbbbbbbb.json": STRINGS,
 };
 const urls = (spy: ReturnType<typeof serve>): Array<string> =>
   spy.mock.calls.map((call) => urlOf(call[0])).sort();
+const withService = <A, E>(program: Effect.Effect<A, E, AtlasData>) =>
+  Effect.runPromise(program.pipe(Effect.provide(AtlasData.layer)));
 const show = (node: ReactNode) =>
   render(<RegistryContext.Provider value={AtomRegistry.make()}>{node}</RegistryContext.Provider>);
 
@@ -112,16 +119,15 @@ test("two readers of one region cause one request for each file", async () => {
 });
 
 test("a wrong field type is a decode error and is not retried", async () => {
-  const manifestUrl = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
   const spy = serve({
     ...ALL,
-    [manifestUrl]: { ...MANIFEST, bounds: { ...MANIFEST.bounds, minX: "-256" } },
+    [MANIFEST_URL]: { ...MANIFEST, bounds: { ...MANIFEST.bounds, minX: "-256" } },
   });
   await show(<Region id={region("fixture-land")} label="bad" />);
   await expect
-    .element(page.getByText(`bad: ManifestDecodeError ${manifestUrl} decode`))
+    .element(page.getByText(`bad: ManifestDecodeError ${MANIFEST_URL} decode`))
     .toBeVisible();
-  expect(urls(spy)).toEqual(["/atlas.json", manifestUrl]);
+  expect(urls(spy)).toEqual(["/atlas.json", MANIFEST_URL]);
 });
 
 test("a body that is not JSON is a decode error and is not retried", async () => {
@@ -136,13 +142,12 @@ test("a body that is not JSON is a decode error and is not retried", async () =>
 });
 
 test("an HTTP 404 is a request error after one retry", async () => {
-  const manifestUrl = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
-  const spy = serve(ALL, { [manifestUrl]: 404 });
+  const spy = serve(ALL, { [MANIFEST_URL]: 404 });
   await show(<Region id={region("fixture-land")} label="gone" />);
   await expect
-    .element(page.getByText(`gone: ManifestRequestError ${manifestUrl} 404`))
+    .element(page.getByText(`gone: ManifestRequestError ${MANIFEST_URL} 404`))
     .toBeVisible();
-  expect(urls(spy)).toEqual(["/atlas.json", manifestUrl, manifestUrl]);
+  expect(urls(spy)).toEqual(["/atlas.json", MANIFEST_URL, MANIFEST_URL]);
 });
 
 test("a region the entry does not list fails without a request of its own", async () => {
@@ -158,4 +163,60 @@ test("a network failure has status 0", async () => {
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("offline"));
   await show(<Region id={region("fixture-land")} label="offline" />);
   await expect.element(page.getByText("offline: ManifestRequestError /atlas.json 0")).toBeVisible();
+});
+
+test("a manifest that failed is requested again on the next read", async () => {
+  const spy = serve(ALL, { [MANIFEST_URL]: 500 });
+  const [first, second] = await withService(
+    Effect.gen(function* () {
+      const data = yield* AtlasData;
+      const failed = yield* Effect.flip(data.region(region("fixture-land")));
+      serve(ALL);
+      const loaded = yield* data.region(region("fixture-land"));
+      return [failed, loaded] as const;
+    }),
+  );
+  expect(first).toMatchObject({ _tag: "ManifestRequestError", url: MANIFEST_URL, status: 500 });
+  expect(second.manifest.gameWorld).toBe("fixture_land");
+  expect(urls(spy)).toEqual(["/atlas.json", MANIFEST_URL, MANIFEST_URL, MANIFEST_URL]);
+});
+
+test("an atlas.json that failed is requested again on the next read", async () => {
+  const spy = serve(ALL, { "/atlas.json": 500 });
+  const [first, second] = await withService(
+    Effect.gen(function* () {
+      const data = yield* AtlasData;
+      const failed = yield* Effect.flip(data.entry);
+      serve(ALL);
+      const loaded = yield* data.entry;
+      return [failed, loaded] as const;
+    }),
+  );
+  expect(first).toMatchObject({ _tag: "ManifestRequestError", url: "/atlas.json", status: 500 });
+  expect(second.gameBuild).toBe("0.0.0.1");
+  expect(urls(spy)).toEqual(["/atlas.json", "/atlas.json", "/atlas.json"]);
+});
+
+test("a locale the entry does not list fails without a request of its own", async () => {
+  const spy = serve(ALL);
+  const error = await withService(
+    Effect.gen(function* () {
+      const data = yield* AtlasData;
+      return yield* Effect.flip(data.strings(locale("xx")));
+    }),
+  );
+  expect(error).toMatchObject({ _tag: "ManifestRequestError", url: "/atlas.json#xx", status: 404 });
+  expect(urls(spy)).toEqual(["/atlas.json"]);
+});
+
+test("a manifest read twice in sequence is requested once", async () => {
+  const spy = serve(ALL);
+  await withService(
+    Effect.gen(function* () {
+      const data = yield* AtlasData;
+      yield* data.region(region("fixture-land"));
+      yield* data.region(region("fixture-land"));
+    }),
+  );
+  expect(urls(spy)).toEqual(["/atlas.json", MANIFEST_URL]);
 });
