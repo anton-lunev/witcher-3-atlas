@@ -119,10 +119,10 @@ Accents and states:
 | `--w3-quest` | `#ffcc00` | game files (quest available, pin radius) | Quest areas |
 | `--w3-done` | `#209226` | ActionScript (succeeded title) | Done state |
 | `--w3-check` | `#b0aaa4` | game files (check mark, overlay 403) | Check mark |
-| `--w3-hos` | `#55aae3` | game files (Hearts of Stone pin colour) | Pin colour role; expansion sample |
-| `--w3-baw` | `#fb712f` | game files (Blood and Wine pin colour) | Pin colour role; expansion sample |
+| `--w3-hos` | `#55aae3` | game files (Hearts of Stone pin colour) | Expansion sample |
+| `--w3-baw` | `#fb712f` | game files (Blood and Wine pin colour) | Expansion sample |
 
-Map symbols (read by the canvas, section 7): `--w3-pin-glyph` #ffffff, `--w3-pin-outline` #373535, `--w3-pin-detail` #343433, `--w3-pin-ground` #1d1d1b, `--w3-pin-travel` #89d889, `--w3-pin-disabled` #999999, `--w3-pin-label` #ffffff, `--w3-pin-shadow` #000000, all game files.
+The map's own marks (read by the canvas, section 7): `--w3-pin-outline` #373535, `--w3-pin-label` #ffffff, `--w3-pin-shadow` #000000, all game files. The pins themselves are the extractor's files in the game's colours (section 7.3).
 
 Geometry, in CSS pixels at 1080p (game files unless stated):
 
@@ -388,18 +388,13 @@ This is `src/index.css`. It replaces the file `shadcn init` writes. Sections 4, 
   --w3-quest: #ffcc00;
   --w3-done: #209226;
   --w3-check: #b0aaa4;
-  /* The expansions' pin colours (worldmap pin sprite: Hearts of Stone and Blood and Wine quest pins); the
-     canvas maps the pin model's colours through them. Their quest titles are --w3-title-hos and -baw. */
+  /* The expansions' pin colours (worldmap pin sprite: Hearts of Stone and Blood and Wine quest pins). Their
+     quest titles are --w3-title-hos and -baw. */
   --w3-hos: #55aae3;
   --w3-baw: #fb712f;
 
-  /* Map symbols: read by src/map/tokens.ts through a probe element. */
-  --w3-pin-glyph: #ffffff;
+  /* The map's own marks (badges, labels, footprints): read by src/map/tokens.ts through a probe element. */
   --w3-pin-outline: #373535;
-  --w3-pin-detail: #343433;
-  --w3-pin-ground: #1d1d1b;
-  --w3-pin-travel: #89d889;
-  --w3-pin-disabled: #999999;
   --w3-pin-label: #ffffff;
   --w3-pin-shadow: #000000;
 
@@ -1333,16 +1328,9 @@ The pins are the extractor's picture files and keep the game's colours whatever 
 ```ts
 /** Colours and the font the canvas needs, read from the same CSS custom properties the DOM uses. */
 export interface MapTokens {
-  readonly glyph: string
   readonly outline: string
-  readonly detail: string
-  readonly ground: string
-  readonly travel: string
   readonly accent: string
   readonly quest: string
-  readonly hos: string
-  readonly baw: string
-  readonly disabled: string
   readonly label: string
   readonly shadow: string
   readonly badgeFill: string

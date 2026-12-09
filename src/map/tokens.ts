@@ -1,15 +1,8 @@
 /** Colours and the font the canvas needs, read from the same CSS custom properties the DOM uses (docs/ui.md section 7.3). */
 export interface MapTokens {
-  readonly glyph: string;
   readonly outline: string;
-  readonly detail: string;
-  readonly ground: string;
-  readonly travel: string;
   readonly accent: string;
   readonly quest: string;
-  readonly hos: string;
-  readonly baw: string;
-  readonly disabled: string;
   readonly label: string;
   readonly shadow: string;
   readonly badgeFill: string;
@@ -47,16 +40,9 @@ export function readMapTokens(root: HTMLElement): MapTokens {
   const font = style.getPropertyValue("--font-w3").trim();
   try {
     return {
-      glyph: resolveColour(probe, "--w3-pin-glyph"),
       outline: resolveColour(probe, "--w3-pin-outline"),
-      detail: resolveColour(probe, "--w3-pin-detail"),
-      ground: resolveColour(probe, "--w3-pin-ground"),
-      travel: resolveColour(probe, "--w3-pin-travel"),
       accent: resolveColour(probe, "--w3-accent"),
       quest: resolveColour(probe, "--w3-quest"),
-      hos: resolveColour(probe, "--w3-hos"),
-      baw: resolveColour(probe, "--w3-baw"),
-      disabled: resolveColour(probe, "--w3-pin-disabled"),
       label: resolveColour(probe, "--w3-pin-label"),
       shadow: resolveColour(probe, "--w3-pin-shadow"),
       // The cluster badge has no original: the legend row's band, its counter's colour and the panel frame's line.
