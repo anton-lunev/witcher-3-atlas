@@ -1,11 +1,12 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { cn } from "cn";
 import { Option, Schema } from "effect";
 import type OlMap from "ol/Map";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "../components/ui/button.tsx";
+import { Button, buttonVariants } from "../components/ui/button.tsx";
 import { DialogTrigger } from "../components/ui/dialog.tsx";
 import {
   DEFAULT_LOCALE,
@@ -332,7 +333,9 @@ export function Region(): ReactNode {
         >
           <div className={`${PART} lg:hidden`}>
             <CollapsibleTrigger
-              render={<Button className={TEXT_BUTTON} />}
+              render={
+                <button type="button" className={cn(buttonVariants({ className: TEXT_BUTTON }))} />
+              }
               aria-keyshortcuts={ariaKeys(["filters"])}
             >
               {t("filters.heading")}
@@ -440,9 +443,14 @@ export function Region(): ReactNode {
             trigger={
               <DialogTrigger
                 render={
-                  <Button
-                    variant="outline"
-                    className={`${TEXT_BUTTON} w-34 max-w-full lg:min-h-8.5`}
+                  <button
+                    type="button"
+                    className={cn(
+                      buttonVariants({
+                        variant: "outline",
+                        className: `${TEXT_BUTTON} w-34 max-w-full lg:min-h-8.5`,
+                      }),
+                    )}
                   />
                 }
                 aria-keyshortcuts={ariaKeys(["help"])}

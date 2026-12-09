@@ -152,27 +152,31 @@ const duplicates = (): Array<string> => {
   return [...new Set(labels.filter((label, at) => labels.indexOf(label) !== at))];
 };
 
-// Region.tsx's DialogTrigger renders the atlas's Button, itself a UI SDK part, so the opener is
-// listed as a dialog and as a button: the doubling the floors had. Not lane B's file.
-const OPENER_DOUBLED = en.shortcuts.open;
-
+// A trigger or close part that renders the atlas's Button, itself a UI SDK part, is listed twice.
 test("no two components share a name on the region page with the legend and the journal", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
   await expect.element(questPanel()).toBeVisible();
-  expect(duplicates().filter((label) => label !== OPENER_DOUBLED)).toEqual([]);
+  expect(duplicates()).toEqual([]);
 });
 
-test.fails("the shortcut opener is listed once, not as a dialog and a button", async () => {
+test("no two components share a name with the floor plan open", async () => {
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
+  await expect.element(dialog("Entrance")).toBeVisible();
+  expect(duplicates()).toEqual([]);
+});
+
+test("no two components share a name with the shortcut list open", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
-  expect(duplicates()).not.toContain(OPENER_DOUBLED);
+  await act({ ref: en.shortcuts.open, action: "press" });
+  await expect.element(helpDialog()).toBeVisible();
+  expect(duplicates()).toEqual([]);
 });
 
-// The same doubling: below 64 rem the Filters CollapsibleTrigger renders the atlas's Button.
-test.fails("on a phone the Filters toggle is listed once, not as a collapsible and a button", async () => {
+test("on a phone no two components share a name", async () => {
   await page.viewport(390, 844);
   await openApp("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(page.getByRole("button", { name: en.filters.heading })).toBeVisible();
-  expect(duplicates()).not.toContain(en.filters.heading);
+  expect(duplicates()).toEqual([]);
 });
 
 test("an agent searches for a place and chooses it", async () => {
