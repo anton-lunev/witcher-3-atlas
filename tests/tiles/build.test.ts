@@ -181,7 +181,7 @@ test("lossless returns every pixel and is recorded in the setting and the direct
 
   // The half tile has a colour edge and an alpha edge: lossless returns every byte, lossy does not.
   const halfTile = async (dir: string, urlTemplate: string): Promise<Uint8Array> =>
-    Uint8Array.from((await decodeWebp(join(rootOf(dir, urlTemplate), "1/1/1.webp"))).rgba);
+    (await decodeWebp(join(rootOf(dir, urlTemplate), "1/1/1.webp"))).rgba;
   expect(await halfTile(losslessDir, lossless.layer!.urlTemplate)).toEqual(PIXELS.half);
   expect(await halfTile(lossyDir, lossy.layer!.urlTemplate)).not.toEqual(PIXELS.half);
 });

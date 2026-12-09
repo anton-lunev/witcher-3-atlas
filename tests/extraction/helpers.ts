@@ -178,7 +178,7 @@ export const tileFile = (
     layer.urlTemplate.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y)),
   );
 
-/** The RGBA pixels of the WebP `file`. */
+/** The RGBA pixels of the WebP `file`, as a plain `Uint8Array`: `toEqual` never equates a `Buffer` with one. */
 export const decodeWebp = async (
   file: string,
 ): Promise<{ readonly width: number; readonly height: number; readonly rgba: Uint8Array }> => {
@@ -187,5 +187,9 @@ export const decodeWebp = async (
     .raw()
     .toBuffer({ resolveWithObject: true });
   expect(info.channels).toBe(4);
-  return { width: info.width, height: info.height, rgba: data };
+  return {
+    width: info.width,
+    height: info.height,
+    rgba: new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+  };
 };
