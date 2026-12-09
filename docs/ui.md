@@ -569,6 +569,19 @@ Rows of the legend (section 6.5), one per quest type, with the type's accent bar
 
 Not prototyped; composed from prototyped elements.
 
+### 6.16 World view
+
+The start page is the game's world view: the universe layer of the map menu (`panel_worldmap.redswf`, `UniverseMapContainer` 781), which the player reaches by zooming out of a hub map. docs/data-sources.md, World view, lists its sources and the file `tools/extract/world-view.ts` writes. Boxes below are stage px of the container.
+
+- Stage. `view` is the union of the hub icons (944.65 × 1115.25 in build 5.0), with 64 px of room left and right and 24 px above and below (`ROOM` in `src/ui/WorldView.tsx`) for the labels that reach past the icons. One stage px is `--u` CSS px: the larger of the scale that fits the stage into the window and 1 rem over the label size (26 px), so a label is never smaller than 1 rem. A window that fits the stage shows it whole, centred; a smaller one, a phone, scrolls the stage and opens at its centre. The game instead keeps its 1920 × 1080 frame and pans to the current hub; the atlas has no current hub.
+- Backdrop. The painting (2307 × 1517) and the darkened edges (2330 × 1547) at their places round the hubs, clipped to the stage, so a wide window shows more of the painting and never its edge. Page background `--w3-screen` past it. The painting is the one element written as a lossy WebP (docs/data-sources.md, Art files); it is not a fidelity target, as it is under every hub and a photograph-like painting.
+- Hub. A link per hub, the size of the icon's `inactive` box (175 × 157 px; Skellige 178 × 159, Kaer Morhen 175 × 170), named by its label. At rest the `inactive` icon; under the pointer and with keyboard focus the `active` icon, as the map menu's `updateAreaSelection` swaps them, a frame change with no transition. The game's hit area is the hub's transparent 88 × 92 rectangle (`mcCenterPosition`); the atlas's is the icon's box, larger, and the label is inside the link. Focus also shows the atlas's focus outline (section 12).
+- Label. The hub's area name (the area's `localisationName`, else the region's name), 26 px `--w3-text-label` upper case in `$NormalFont`, at the text field's box inside its 2 px gutter, left or right aligned as the field is. Its shadow is the game's drop shadow at angle 0: 1 px to the right, blur 8 in three passes (σ² = 3 · (8² − 1) / 12, σ 3.97, a CSS blur radius of 2σ, 7.94 px), strength 2.5 drawn as three shadows, `#161210` (`--w3-world-shadow`).
+- Hubs the build lacks. A hub whose world has no data is left out, as the game hides Toussaint without the expansion (`ShowToussaint(false)`). A region with no hub (Island of Mist, Spiral) and every region when the build has no world view are links of their own: the "Other regions" list (`home.otherRegions`) of text buttons at the top left, 10 px in, 60 px from 64 rem; without the world view the start page is the list of regions as before.
+- Back control. `WorldViewLink` (`src/ui/WorldViewLink.tsx`) links to `/`. It is the map menu's World Map button (`mcWorldMapButton`, frame 616 with the panel fill, 58 px tall, the key hint and the label "World Map", 1070967, 20 px in), which the game places at the bottom right, its right edge at stage x 1864 and its bottom at y 975, and binds to Space. It shows the key hint only when given a bound shortcut (`hotkey`); otherwise the label alone, 22 px as the hint label. On `/design` as `shell/world-link/rest`.
+
+The tooltip (the area's description and suggested level), the player and quest markers, and the crosshair are left out: they are the game's run-time state.
+
 ## 7. Map symbols
 
 ### 7.1 Sprites and scale
@@ -1029,7 +1042,7 @@ The map and journal screens at 1920 × 1080, ratios 1 and 2, against the model's
 
 An entry judged against a screenshot (fixed thresholds) is compared as opaque; every other entry is judged against its calibration.
 
-Scope: fidelity is per element. Every game element on `/design` is compared on its own: the pins (map, legend and selected), the frames, the interface symbols, and the interface parts JPEXS exported. The composite boxes and the screens are the atlas's own layout, built from game elements; they are not fidelity targets, because the atlas adds features the game does not have. The composites left out are `legend/row/*`, `legend/arrows/rest`, `keys/hint/rest`, `dialog/checkRow/*`, `dialog/shortcuts/rest`, `dialog/interior/*`, `shell/tab/selected`, `shell/region-name/rest`, `card/feature/rest`, and the other composite boxes of `/design` (buttons, layer switch, search, floor preview, quest panel). Their geometry is tested against the game's fields instead (the drawing fixes below). The groups `app screens` and `app screenshot map pins` are not built for the same reason; the pins are compared per element against JPEXS renders.
+Scope: fidelity is per element. Every game element on `/design` is compared on its own: the pins (map, legend and selected), the frames, the interface symbols, the world view's hub icons (`world/<hub>/rest` and `world/<hub>/hover`, section 6.16), and the interface parts JPEXS exported. The composite boxes and the screens are the atlas's own layout, built from game elements; they are not fidelity targets, because the atlas adds features the game does not have. The composites left out are `legend/row/*`, `legend/arrows/rest`, `keys/hint/rest`, `dialog/checkRow/*`, `dialog/shortcuts/rest`, `dialog/interior/*`, `shell/tab/selected`, `shell/region-name/rest`, `shell/world-link/rest`, `card/feature/rest`, and the other composite boxes of `/design` (buttons, layer switch, search, floor preview, quest panel). Their geometry is tested against the game's fields instead (the drawing fixes below). The groups `app screens` and `app screenshot map pins` are not built for the same reason; the pins are compared per element against JPEXS renders.
 
 The check ran on 2026-12-09 against this branch's build with the real game's extraction, with 476 entries built from `reference/ui-reference/`, at ratios 1, 2 and 3, last after Plan 04 Task SVG moved every game element from the app's canvas to the extractor's SVG and WebP files (sections 4.3 and 7.1, docs/data-sources.md Art files). Within of compared, and open:
 
@@ -1068,6 +1081,8 @@ Exempt and not compared: `pins/badge/rest` and `pins/cluster-one-type/rest` (sec
 
 A frame is compared by its top left corner, which Flash never scales, because the app's frame box has its own size. Not compared with JPEXS, and compared with the model render only: `groupArrowClosed` and `crestToussaint` (the sprite's origin 1.65 px, and 1.70 × 1.75 px, from the view box's: a fraction of a device pixel at every ratio), `trackIndicator` and the four `questDetail*` (drawn at their placement's scale, larger than the sprite's bounds), and the symbols and frames JPEXS was not run on (the legend's and the layer switch's arrows, `legendDisabled`, `tooltipDelimiter`, `dialogHeader`, the tab's icon and band, `questRowGradient`, `objectiveCheck`, `objectiveOver`, the tracker's pins, and the frames other than 616 and 611).
 
+The world view's hub icons (section 6.16) were compared on 2026-12-09 in their own run against the same build's real extraction, with 14 entries of the group "app world view hubs vs model render" (seven hubs at rest and hover). Each reference is the model render of the hub's `mcIcon`, resolved from `UniverseMapContainer` with the icon at its `inactive` or `active` frame, so in the container's coordinates, as the extractor's boxes are; the model's bounds sit 22.5 px inside every app box, the drop shadow's margin, at the same offset for all 14. The calibration is EXACT, as no prototype number exists. All 42 comparisons are open, none outside by its own drawing: share 3.23–3.52 %, 2.19–3.36 % and 2.13–3.34 %, SSIM 0.9849–0.9891, 0.9853–0.9919 and 0.9850–0.9928 at ratios 1, 2 and 3. Every difference is in the icon's drop shadow (blur 43 in one pass): the model draws one box blur, the extractor a Gaussian of the same σ (section 13), which leaves the model's shadow darker by the shield and cut off square. On the pixels the shield covers opaquely in the model's render without the shadow, no pixel differs by more than 24 at any ratio (the largest difference 21, the mean 2.06 or less). The entries carry that open cause.
+
 How the check measures, where it differs from the prototype's harness:
 
 - A box is cut out of its element screenshot at its position rounded to whole CSS px (`boxInCapture`), because Chromium paints an image there while Playwright clips to the whole CSS px round the box's rectangle.
@@ -1098,6 +1113,7 @@ These have no original in the game. Each is built from the game's tokens and the
 | Cluster badge | the legend counter (worldmap 612) and the panel frame | a disc 30 px across of `#000000` at 0.749 with a 0.9 px `#45362d` ring, the count 20 px `#ffffff`; a single-category cluster shows its symbol with the count in a box of the same look |
 | Focus outline | the accent (`#ff9900`, the track indicator) | 2 px solid outline, 2 px out (WCAG 2.2) |
 | Card buttons | as text buttons | under the tooltip's description |
+| Other regions on the world view | the text buttons | the regions the world view has no hub for, at the top left (section 6.16) |
 | Floor plan entrance mark | atlas, no game original | A 10 px accent disc with a 1 px pin-outline ring, centred on the entrance's position in the picture |
 
 Clustering and hits are the atlas's, not the game's. Pins within 40 CSS px (`CLUSTER_DISTANCE`) form one cluster. A click on a cluster whose pins are not on one point fits their extent with 80 CSS px of padding on each side (`CLUSTER_FIT_PADDING`). A pointer hits a pin only within 4 CSS px of the sprite it has when it is not selected (`HIT_TOLERANCE`); the selected sprite's glow is not a target (section 7.2).
@@ -1112,6 +1128,8 @@ Open choices for the owner:
 | Game colours that fail WCAG 2.2 | keep (fidelity) or raise (failed title, hidden category, done objective, second line) | Section 5.3 |
 | Font family | Sofia Sans Condensed (current) or Barlow Condensed | One token and one import either way |
 | A one-type cluster's count box | at the symbol's top right (current) or at inline-end | It sits at inline-end only once a right-to-left locale ships; today it is always on the right |
+| The world view's tooltip | none (current), or the area's description and suggested level as the game shows them | The game's tooltip reads the quest system's state; the description strings are in the build (section 6.16) |
+| A shortcut back to the world view | none (current), or Space as the game binds it | `WorldViewLink` takes the chord once the shortcut registry has one |
 
 Not verified, and what would settle it:
 

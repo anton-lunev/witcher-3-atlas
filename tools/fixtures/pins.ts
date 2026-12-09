@@ -82,7 +82,13 @@ export const pinsPart: FixturePart = {
       path: AREAS_FILE,
       compression: 0,
       bytes: areaFile([
-        areaRecord(1, "AN_FixtureLand", WORLD.replaceAll("/", "\\"), "map_location_fixture_land"),
+        areaRecord(
+          1,
+          "AN_FixtureLand",
+          WORLD.replaceAll("/", "\\"),
+          "map_location_fixture_land",
+          "fixture_land",
+        ),
       ]),
     },
     { bundle: "startup.bundle", path: WORLD, compression: 0, bytes: emptyResource(WORLD_CLASS) },

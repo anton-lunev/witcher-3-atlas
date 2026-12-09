@@ -5,7 +5,13 @@ import { Schema } from "effect";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
-import { pinSymbolsAtom, successOf, uiElementsAtom, useDataAtom } from "../data/atlas-data.ts";
+import {
+  pinSymbolsAtom,
+  successOf,
+  uiElementsAtom,
+  useDataAtom,
+  worldViewAtom,
+} from "../data/atlas-data.ts";
 import {
   Interior,
   QuestType,
@@ -13,6 +19,7 @@ import {
   type LayerKind,
   type PinArt,
   type PinPicture,
+  type WorldArt,
 } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { PreviewPanel } from "../interiors/FloorPreview.tsx";
@@ -38,6 +45,7 @@ import { UI_SYMBOL_NAMES } from "../ui/ui-element-names.ts";
 import { RegionName } from "../ui/RegionName.tsx";
 import { SearchField, SearchListSample } from "../ui/SearchBox.tsx";
 import { MapTab } from "../ui/TopBar.tsx";
+import { WorldViewLink } from "../ui/WorldViewLink.tsx";
 
 const decodeManifest = Schema.decodeSync(RegionManifest);
 const availableLayer = (kind: LayerKind) =>
@@ -162,6 +170,9 @@ export function Design(): ReactNode {
         <Box name="shell/region-name/rest">
           <RegionName name={sample} />
         </Box>
+        <Box name="shell/world-link/rest">
+          <WorldViewLink />
+        </Box>
       </section>
 
       <section className="flex flex-wrap items-start gap-4">
@@ -285,6 +296,8 @@ export function Design(): ReactNode {
           </Box>
         ))}
       </section>
+
+      <WorldBoxes />
 
       <PinBoxes />
 
@@ -510,6 +523,34 @@ function CountedPin(props: { readonly symbol: PinArt; readonly count: string }):
         {props.count}
       </span>
     </div>
+  );
+}
+
+// Each world view hub's icon at rest and under the pointer, one stage px per CSS px.
+function WorldBoxes(): ReactNode {
+  const ratio = usePixelRatio();
+  const hubs = successOf(useDataAtom(worldViewAtom))?.hubs ?? [];
+  const picture = (art: WorldArt): ReactNode => (
+    <img
+      alt=""
+      aria-hidden="true"
+      src={`${import.meta.env.BASE_URL}${artFile(art.files, ratio)}`}
+      width={art.box[2]}
+      height={art.box[3]}
+      className="block max-w-none will-change-transform"
+    />
+  );
+  return (
+    <section className="flex flex-wrap items-start gap-4">
+      {hubs.map((hub) => [
+        <Box key={`${hub.hub}/rest`} name={`world/${hub.hub}/rest`}>
+          {picture(hub.rest)}
+        </Box>,
+        <Box key={`${hub.hub}/hover`} name={`world/${hub.hub}/hover`}>
+          {picture(hub.hover)}
+        </Box>,
+      ])}
+    </section>
   );
 }
 

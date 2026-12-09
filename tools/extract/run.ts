@@ -37,6 +37,7 @@ import { discoverRegions, readAreas } from "./regions.ts";
 import { type CoverageCollector, createCoverage } from "./report.ts";
 import { type TextureCache, openTextureCache } from "./textures.ts";
 import { buildUiElements } from "./ui-elements.ts";
+import { buildWorldView } from "./world-view.ts";
 
 /** What to extract: the installed game, the folder to write into, and the regions given detailed stages (all discovered regions when omitted). */
 export interface ExtractOptions {
@@ -97,7 +98,8 @@ function isForeign(out: string): boolean {
  * and one manifest per region under `<out>/data/regions/<id>`, with the tiles,
  * the interiors, the floor pictures and the quests of each region in
  * `detailRegions` (every region of the game when omitted); the legend of the
- * pin types; the English strings the
+ * pin types; the pin symbols, the interface elements and the world view; the
+ * English strings the
  * manifests and the legend refer to; the coverage report; and
  * `<out>/atlas.json` last. The game and the texture cache are closed whether
  * the run succeeds or not.
@@ -293,6 +295,7 @@ async function extractOpened(
   const legend = buildLegend(context, [...pinTypes]);
   const pinSymbols = await buildPinSymbols(context, [...pinTypes]);
   const uiElements = await buildUiElements(context);
+  const worldView = await buildWorldView(context, areas);
 
   const strings = Record.fromEntries(marked);
   const locale = Schema.decodeSync(LocaleTag)(ENGLISH);
@@ -325,6 +328,7 @@ async function extractOpened(
     legend: `${DATA}/${legend}`,
     ...(pinSymbols === undefined ? {} : { pinSymbols: `${DATA}/${pinSymbols}` }),
     ...(uiElements === undefined ? {} : { uiElements: `${DATA}/${uiElements}` }),
+    ...(worldView === undefined ? {} : { worldView: `${DATA}/${worldView}` }),
   };
   writeFileSync(join(out, ATLAS_FILE), stableJson(encodeAtlas(atlas)));
   return atlas;

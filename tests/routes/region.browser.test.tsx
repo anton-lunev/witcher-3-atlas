@@ -289,6 +289,7 @@ const DYING = Layer.succeed(
     quests: () => Effect.die("boom"),
     uiElements: Effect.die("boom"),
     pinSymbols: Effect.die("boom"),
+    worldView: Effect.die("boom"),
   }),
 );
 // A registry whose region atom already holds a failure, as after an earlier failed load.

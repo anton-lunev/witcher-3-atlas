@@ -16,6 +16,9 @@ const manifest = manifestOf("fixture-land", [
   { ...layerOf("outdoor"), resolutions: [1, 0.5] },
 ]);
 
+const worldArt = (stem: string) =>
+  [1, 2, 3].map((ratio) => `data/ui/${stem}.${String(ratio).repeat(16)}.svg`);
+
 export const FILES: Readonly<Record<string, unknown>> = {
   "/atlas.json": {
     schemaVersion: 1,
@@ -30,6 +33,7 @@ export const FILES: Readonly<Record<string, unknown>> = {
     locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
     coverage: "data/coverage.dddddddddddddddd.json",
     legend: "data/legend.eeeeeeeeeeeeeeee.json",
+    worldView: "data/world-view.ffffffffffffffff.json",
   },
   "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": {
     ...manifest,
@@ -63,6 +67,27 @@ export const FILES: Readonly<Record<string, unknown>> = {
       { id: "buffs" },
       { id: "other" },
       { id: "hidden" },
+    ],
+  },
+  "/data/world-view.ffffffffffffffff.json": {
+    source: {
+      bundle: "startup.bundle",
+      depotPath: "gameplay/gui_new/swf/worldmap/panel_worldmap.redswf",
+      recordIndex: 0,
+      contentHash: "0123456789abcdef",
+    },
+    view: [-100, -50, 200, 100],
+    backdrop: { files: worldArt("world-backdrop"), box: [-400, -300, 800, 600] },
+    edge: { files: worldArt("world-edge"), box: [-400, -300, 800, 600] },
+    hubs: [
+      {
+        hub: "fixture_land",
+        region: "fixture-land",
+        nameStringId: "9000000",
+        rest: { files: worldArt("world-fixture_land-rest"), box: [-100, -50, 200, 100] },
+        hover: { files: worldArt("world-fixture_land-hover"), box: [-100, -50, 200, 100] },
+        label: { box: [100, -20, 300, 40], align: "left", size: 26 },
+      },
     ],
   },
   "/data/strings/en.cccccccccccccccc.json": {

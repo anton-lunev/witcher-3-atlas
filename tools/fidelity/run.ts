@@ -53,7 +53,7 @@ const PREFERRED_REGION = "velen-novigrad";
 /** The part of `atlas.json` the run reads. */
 const AtlasRegions = Schema.Struct({ regions: Schema.Array(Schema.Struct({ id: Schema.String })) });
 /** The boxes that must each have an entry for every ratio, or an exemption. */
-const COVERED = /^(pins|frames|symbols)\//;
+const COVERED = /^(pins|frames|symbols|world)\//;
 /**
  * The colour a transparent reference and the app's element are put over for SSIM: the map's base
  * colour of the fidelity prototype, whose numbers are section 11's.

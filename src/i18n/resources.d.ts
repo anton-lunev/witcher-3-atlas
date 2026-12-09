@@ -47,6 +47,7 @@ export default interface Resources {
     "home": {
       "intro": "An interactive map of the world of The Witcher 3: Wild Hunt.",
       "noData": "No map data was found. Run the extractor first.",
+      "otherRegions": "Other regions",
       "regions": "Regions"
     },
     "interior": {
@@ -76,7 +77,8 @@ export default interface Resources {
     "nav": {
       "about": "About",
       "home": "Home",
-      "map": "Map"
+      "map": "Map",
+      "worldMap": "World Map"
     },
     "notFound": {
       "message": "There is no page at this address."

@@ -13,6 +13,7 @@ import {
   RegionManifest,
   StringsFile,
   UiElementsFile,
+  WorldViewFile,
   type RegionId,
 } from "./schema.ts";
 
@@ -97,6 +98,8 @@ export class AtlasData extends Context.Service<
     readonly uiElements: Effect.Effect<UiElementsFile | undefined, ManifestError>;
     // No request, and undefined, when the entry names no pin symbols file.
     readonly pinSymbols: Effect.Effect<PinSymbolsFile | undefined, ManifestError>;
+    // No request, and undefined, when the entry names no world view file.
+    readonly worldView: Effect.Effect<WorldViewFile | undefined, ManifestError>;
   }
 >()("atlas/data/AtlasData") {
   static readonly layer: Layer.Layer<AtlasData> = Layer.effect(
@@ -171,6 +174,11 @@ export class AtlasData extends Context.Service<
         return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, PinSymbolsFile);
       }).pipe(Effect.withSpan("AtlasData.pinSymbols"));
 
+      const worldView = Effect.gen(function* () {
+        const file = (yield* entry).worldView;
+        return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, WorldViewFile);
+      }).pipe(Effect.withSpan("AtlasData.worldView"));
+
       return AtlasData.of({
         entry,
         region,
@@ -181,6 +189,7 @@ export class AtlasData extends Context.Service<
         quests,
         uiElements,
         pinSymbols,
+        worldView,
       });
     }),
   );
@@ -208,6 +217,7 @@ export const interiorsAtom = Atom.family((id: RegionId) => dataAtom((data) => da
 export const questsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.quests(id)));
 export const uiElementsAtom = dataAtom((data) => data.uiElements);
 export const pinSymbolsAtom = dataAtom((data) => data.pinSymbols);
+export const worldViewAtom = dataAtom((data) => data.worldView);
 
 // An effect, not a handler: any link, address or history entry can mount the page.
 // A mount refreshes a settled failure. Strict Mode runs the effect twice and starts one retry.

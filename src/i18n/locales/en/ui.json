@@ -5,11 +5,13 @@
   "nav": {
     "home": "Home",
     "map": "Map",
+    "worldMap": "World Map",
     "about": "About"
   },
   "home": {
     "intro": "An interactive map of the world of The Witcher 3: Wild Hunt.",
     "regions": "Regions",
+    "otherRegions": "Other regions",
     "noData": "No map data was found. Run the extractor first."
   },
   "region": {

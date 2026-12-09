@@ -46,6 +46,9 @@ const CHECKED_FILES: readonly string[] = [
   "src/routes/About.tsx",
   "src/ui/RegionName.tsx",
   "src/ui/MessagePanel.tsx",
+  "src/ui/WorldView.tsx",
+  "src/ui/WorldViewLink.tsx",
+  "src/ui/world-view.css",
 ];
 
 const ALLOWLIST: readonly AllowEntry[] = [

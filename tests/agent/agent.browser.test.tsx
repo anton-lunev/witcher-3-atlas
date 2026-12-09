@@ -64,6 +64,17 @@ test("every component an agent sees has a name, and the page's controls are list
   }
 });
 
+test("an agent opens a region from the world view, where each hub is named", async () => {
+  await openApp("/");
+  await expect
+    .element(page.getByRole("navigation", { name: en.home.regions }).getByRole("link"))
+    .toHaveTextContent("Fixture Land");
+  expect(expectEveryoneNamed()).toContain("Fixture Land");
+  await act({ ref: "Fixture Land", action: "press" });
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
+  await expect.element(showing(3, 3)).toBeVisible();
+});
+
 test("an agent opens the shortcut list, turns single-key shortcuts off and closes the list", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   const url = location.search;
