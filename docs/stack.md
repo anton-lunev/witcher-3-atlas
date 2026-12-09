@@ -50,6 +50,40 @@ Pin every dependency to an exact version.
   - `Schema.Finite.check(Schema.isGreaterThan(0))` rejects 0, negative numbers, infinity and strings.
 - Not verified: transforming fields, such as a comma-separated list, through the router.
 
+### Entry bundle size
+
+Measured on 2026-12-09 with `rollup-plugin-visualizer` 7.3.0. Run `ATLAS_BUNDLE_REPORT=1 pnpm run build` to write `reference/bundle/stats.yml`. The table sums module sizes in bytes, using the last `node_modules/` path segment to identify the package. The static graph includes the entry and all of its static JavaScript imports. The visualizer reports rendered module sizes before final minification and compresses each module separately.
+
+| Package or source | Entry rendered | Entry gzip | Static graph rendered | Static graph gzip |
+| --- | ---: | ---: | ---: | ---: |
+| `react-dom` | 529,901 | 99,370 | 536,697 | 101,392 |
+| `effect` | 0 | 0 | 415,355 | 121,779 |
+| `@tanstack/router-core` | 204 | 160 | 114,714 | 31,695 |
+| `i18next` | 0 | 0 | 87,663 | 21,632 |
+| `@tanstack/hotkeys` | 0 | 0 | 78,270 | 24,789 |
+| `@ui-sdk/core` | 0 | 0 | 66,206 | 23,652 |
+| `src/` | 11,160 | 4,736 | 55,485 | 19,905 |
+| `cn` | 0 | 0 | 44,129 | 13,783 |
+| `@tanstack/react-router` | 18,411 | 7,361 | 37,682 | 14,328 |
+| `@ui-sdk/react` | 0 | 0 | 23,855 | 7,609 |
+| `react` | 0 | 0 | 17,902 | 5,452 |
+| `react-i18next` | 227 | 178 | 11,057 | 4,549 |
+| `@tanstack/history` | 0 | 0 | 10,022 | 2,712 |
+| `scheduler` | 0 | 0 | 9,284 | 2,453 |
+| `@tanstack/store` | 8,527 | 2,546 | 8,527 | 2,546 |
+| `use-sync-external-store` | 0 | 0 | 4,787 | 1,897 |
+| `@effect/atom-react` | 0 | 0 | 3,798 | 1,441 |
+| `@tanstack/react-hotkeys` | 0 | 0 | 2,665 | 1,012 |
+| `i18next-resources-to-backend` | 1,512 | 634 | 1,512 | 634 |
+| `@tanstack/react-store` | 0 | 0 | 737 | 379 |
+| `@effect/platform-browser` | 0 | 0 | 216 | 167 |
+| Vite and Rolldown helpers | 1,913 | 944 | 6,634 | 2,829 |
+| **Total** | **571,855** | **115,929** | **1,537,197** | **406,635** |
+
+Keep Rolldown's automatic splitting and Vite's default 500 kB per-chunk warning limit. Vite reports the minified entry at 221.39 kB (70.58 kB gzip) and the largest emitted JavaScript file, `gameUi`, at 406.03 kB (141.31 kB gzip). The seven files in the static entry graph total 660.20 kB of emitted JavaScript. The normal build emits no chunk-size warning.
+
+OpenLayers has 129 modules in the lazy `Region` chunk and 51 in `SearchBox`, a chunk shared by the lazy `Region` and `Design` routes. The entry and its static imports contain zero OpenLayers modules. The UI SDK agent bridge in `src/agent.ts` is in a separate dynamic `agent` chunk at 57.91 kB (20.50 kB gzip). The entry calls the dynamic import after its render call.
+
 ## React Compiler, Rust port
 
 - Enable it with `react({ compiler: true })` in `@vitejs/plugin-react`. The plugin loads `oxc-transform-react`, which runs the compiler, removes TypeScript syntax, transforms JSX and adds Fast Refresh in one native pass. Babel is not in the pipeline.
