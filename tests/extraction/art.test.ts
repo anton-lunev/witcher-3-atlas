@@ -5,7 +5,13 @@ import sharp from "sharp";
 import { expect, test } from "vitest";
 import { PinLayer } from "../../src/data/schema.ts";
 import { MAP_SCALE } from "../../src/map/pin-symbols.ts";
-import { ArtWriter, pinAnchor, pinView, smallestRaster } from "../../tools/extract/art.ts";
+import {
+  ArtWriter,
+  pinAnchor,
+  pinView,
+  SAMPLED_ONLY,
+  smallestRaster,
+} from "../../tools/extract/art.ts";
 import { encodePng } from "../../tools/extract/png.ts";
 import { contentHash } from "../../tools/hash.ts";
 import { emptyDir, filesOf } from "./helpers.ts";
@@ -68,7 +74,7 @@ test("a picture is one content-hashed file per ratio, an identical ratio's writt
   expect(filesOf(join(dataDir, "pins"))).toHaveLength(1);
 });
 
-test("a bitmap element is a raster at every ratio, of the ratio's device pixels; a bitmap in vector art is embedded", async () => {
+test("a bitmap element is one raster: its own pixels where enlarged, sampled where not; a bitmap in vector art is embedded", async () => {
   const dataDir = join(emptyDir(), "data");
   const writer = new ArtWriter(dataDir);
   const image = imageLayer({
@@ -87,19 +93,37 @@ test("a bitmap element is a raster at every ratio, of the ratio's device pixels;
     (ratio) => ({ box: [0, 0, 80, 80], width: 4, height: 4, ratio }),
     new Map([[image.bitmap, red(4, 4)]]),
   );
-  const sizes = await Promise.all(
-    files.map(async (file) => {
-      // From a buffer: sharp given a path keeps the file open on Windows, and the cleanup fails.
-      const bytes = readFileSync(join(dataDir, "..", file));
-      const { width, height, format } = await sharp(bytes).metadata();
-      return [format, width, height];
-    }),
-  );
-  expect(sizes).toEqual([
+  const sizes = (written: ReadonlyArray<string>) =>
+    Promise.all(
+      written.map(async (file) => {
+        // From a buffer: sharp given a path keeps the file open on Windows, and the cleanup fails.
+        const bytes = readFileSync(join(dataDir, "..", file));
+        const { width, height, format } = await sharp(bytes).metadata();
+        return [format, width, height];
+      }),
+    );
+  // One to one at ratio 1; enlarged at 2 and 3, where the browser scales its own 4 × 4 pixels.
+  expect(await sizes(files)).toEqual([
     ["webp", 4, 4],
-    ["webp", 8, 8],
-    ["webp", 12, 12],
+    ["webp", 4, 4],
+    ["webp", 4, 4],
   ]);
+  expect(new Set(files).size).toBe(1);
+  // The elements fidelity keeps on device-sampled files at every ratio.
+  for (const stem of SAMPLED_ONLY) {
+    const sampled = await writer.picture(
+      "ui",
+      stem,
+      [image],
+      (ratio) => ({ box: [0, 0, 80, 80], width: 4, height: 4, ratio }),
+      new Map([[image.bitmap, red(4, 4)]]),
+    );
+    expect(await sizes(sampled)).toEqual([
+      ["webp", 4, 4],
+      ["webp", 8, 8],
+      ["webp", 12, 12],
+    ]);
+  }
   const [composed] = await writer.picture(
     "ui",
     "composed",

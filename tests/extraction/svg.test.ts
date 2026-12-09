@@ -5,6 +5,7 @@ import {
   deviceSampled,
   frameDocument,
   minifyPath,
+  nativeBitmap,
   padded,
   pureBitmap,
   rasterPicture,
@@ -12,10 +13,15 @@ import {
   svgDocument,
   svgNumber,
   wholeView,
+  type ImageHref,
   type SvgBitmap,
 } from "../../tools/extract/svg.ts";
 
 const layer = Schema.decodeSync(PinLayer);
+// For documents without a bitmap: no image is embedded.
+const NO_IMAGES: ImageHref = () => {
+  throw new Error("an image in a document without bitmaps");
+};
 const imageLayer = Schema.decodeSync(PinLayer.cases.Image);
 const RING = "M-100 -100L100 -100L100 100L-100 100L-100 -100ZM40 -40L-40 -40L-40 40L40 40L40 -40Z";
 const SQUARE = "M-50 -50L50 -50L50 50L-50 50L-50 -50Z";
@@ -83,7 +89,9 @@ test("the simplifier drops what draws nothing and keeps the rest in order", () =
 
 test("a run of fills of one paint shares a group, and paths are not joined", () => {
   const view = wholeView([-100, -100, 200, 200], 1, 1);
-  expect(svgDocument([fill(RING), fill(SQUARE), fill(SQUARE, "#ff9900")], view, new Map())).toBe(
+  expect(
+    svgDocument([fill(RING), fill(SQUARE), fill(SQUARE, "#ff9900")], view, new Map(), NO_IMAGES),
+  ).toBe(
     '<svg xmlns="http://www.w3.org/2000/svg" fill-rule="evenodd" clip-rule="evenodd" width="10" height="10" viewBox="-100 -100 200 200">' +
       '<g fill="#fff"><path d="M-100-100l200 0 0 200-200 0 0-200zM40-40l-80 0 0 80 80 0 0-80z"/><path d="M-50-50L50-50 50 50-50 50l0-100z"/></g>' +
       '<path d="M-50-50L50-50 50 50-50 50l0-100z" fill="#f90"/></svg>',
@@ -102,7 +110,7 @@ test("a stroke is at least one device pixel wide at the file's ratio, its miter 
   // One device pixel is 20 twips at ratio 1, 10 at 2 and 6.667 at 3: Chromium ignores a media
   // query inside an SVG drawn as an image, so each ratio has its own file.
   const documents = [1, 2, 3].map((ratio) =>
-    svgDocument([stroke], wholeView([-100, -100, 200, 200], 1, ratio), new Map()),
+    svgDocument([stroke], wholeView([-100, -100, 200, 200], 1, ratio), new Map(), NO_IMAGES),
   );
   expect(
     documents.map((text) => [
@@ -196,10 +204,66 @@ test("an element that is one bitmap clipped to its own quad is a raster, the sam
   ]);
 });
 
+test("an enlarged bitmap that fills its view is its own pixels, mirrored as drawn; otherwise none", () => {
+  // Column x is red x * 60, so a mirror shows in the first pixel.
+  const bitmap = bitmapOf(4, 4, (x) => [x * 60, 0, 0, 255]);
+  const image = imageLayer({
+    _tag: "Image",
+    bitmap: "0123456789abcdef",
+    width: 4,
+    height: 4,
+    matrix: [-20, 0, 0, 20, 80, 0],
+    clip: "M0 0L80 0L80 80L0 80Z",
+    smooth: true,
+  });
+  const pixels = new Map([[image.bitmap, bitmap]]);
+  const view = (ratio: number) => wholeView([0, 0, 80, 80], 1, ratio);
+  const native = nativeBitmap(image, view(2), pixels);
+  expect([native?.width, native?.height, native?.rgba[0]]).toEqual([4, 4, 180]);
+  // One to one is not enlarged: the device-sampled raster is the same pixels.
+  expect(nativeBitmap(image, view(1), pixels)).toBeUndefined();
+  // Rotated, or a quad that leaves more than 1 px of its view empty on any edge.
+  const rotated = imageLayer({ ...image, matrix: [14.142, 14.142, -14.142, 14.142, 40, 0] });
+  expect(nativeBitmap(rotated, view(2), pixels)).toBeUndefined();
+  const partial = [
+    [0, 0, 120, 80],
+    [0, 0, 80, 120],
+    [-40, 0, 120, 80],
+    [0, -40, 80, 120],
+  ] as const;
+  expect(partial.map((box) => nativeBitmap(image, wholeView(box, 1, 2), pixels))).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  // The browser would scale a nearest-neighbour bitmap bilinearly.
+  expect(nativeBitmap(imageLayer({ ...image, smooth: false }), view(2), pixels)).toBeUndefined();
+});
+
+test("a vertically mirrored bitmap is mirrored in its own pixels; one shrunk on an axis has none", () => {
+  // Row y is red y * 60, so a vertical mirror shows in the first pixel.
+  const rows = (height: number) => bitmapOf(4, height, (_, y) => [y * 60, 0, 0, 255]);
+  const image = imageLayer({
+    _tag: "Image",
+    bitmap: "0123456789abcdef",
+    width: 4,
+    height: 4,
+    matrix: [20, 0, 0, -20, 0, 80],
+    clip: "M0 0L80 0L80 80L0 80Z",
+    smooth: true,
+  });
+  const view = wholeView([0, 0, 80, 80], 1, 2);
+  expect(nativeBitmap(image, view, new Map([[image.bitmap, rows(4)]]))?.rgba[0]).toBe(180);
+  // 4 px across drawn on 8 device px, 16 px down on 8: enlarged across, shrunk down.
+  const squashed = imageLayer({ ...image, height: 16, matrix: [20, 0, 0, 5, 0, 0] });
+  expect(nativeBitmap(squashed, view, new Map([[image.bitmap, rows(16)]]))).toBeUndefined();
+});
+
 test("a frame is nine-sliced to whole px with its slice, each cell showing its part unscaled at the corners", () => {
   // 300.05 × 49.45 px: Chromium resamples a border image of a fractional size, moving its lines.
   const frame = { layers: [fill(RING)], viewBox: [0, 0, 6001, 989] as const, slice: 9 };
-  const { svg, width, height } = frameDocument(frame, 1, new Map());
+  const { svg, width, height } = frameDocument(frame, 1, new Map(), NO_IMAGES);
   expect([width, height, attributes(svg, "viewBox")[0]]).toEqual([300, 49, "0 0 300 49"]);
   const cells = [
     ...svg.matchAll(/<svg x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)">/g),

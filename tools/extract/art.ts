@@ -5,11 +5,14 @@
 import { join } from "node:path";
 import sharp from "sharp";
 import type { ArtFile, ArtFiles, PinLayer, PinPicture } from "../../src/data/schema.ts";
+import { UI_SYMBOL_NAMES, type UiSymbolName } from "../../src/ui/ui-element-names.ts";
 import { writeHashed } from "../hash.ts";
 import { encodePng } from "./png.ts";
 import {
   frameDocument,
+  frameSize,
   type ImageHref,
+  nativeBitmap,
   pureBitmap,
   rasterPicture,
   RATIOS,
@@ -79,6 +82,16 @@ export function pinView(
   };
 }
 
+// Drawn from their own pixels these fall outside fidelity at ratios 2 or 3 (docs/data-sources.md, Art files).
+export const SAMPLED_ONLY: ReadonlySet<UiSymbolName> = new Set<UiSymbolName>([
+  "dialogHeader",
+  "legendDisabled",
+  "changeArrow",
+]);
+
+const sampledOnly = (stem: string): boolean =>
+  UI_SYMBOL_NAMES.some((name) => name === stem && SAMPLED_ONLY.has(name));
+
 /** Writes the art files of the extraction to `dataDir`; each file's path is relative to atlas.json. */
 export class ArtWriter {
   readonly #dataDir: string;
@@ -100,8 +113,9 @@ export class ArtWriter {
 
   /**
    * `layers` in `view` at each ratio of `RATIOS`: an element that is one bitmap (`pureBitmap`) as
-   * a raster sampled on the ratio's device pixels, enlarged or not, as Scaleform samples it; any
-   * other as an SVG document.
+   * a raster, at its own pixels where the ratio enlarges it and it fills the view (`nativeBitmap`)
+   * unless it is in `SAMPLED_ONLY`, otherwise sampled on the ratio's device pixels as Scaleform
+   * samples it; any other as an SVG document.
    */
   async picture(
     folder: ArtFolder,
@@ -115,7 +129,12 @@ export class ArtWriter {
       RATIOS.map((ratio) =>
         bitmap === undefined
           ? this.#svg(folder, stem, (href) => svgDocument(layers, view(ratio), bitmaps, href))
-          : this.raster(folder, stem, rasterPicture(bitmap, view(ratio), bitmaps)),
+          : this.raster(
+              folder,
+              stem,
+              (sampledOnly(stem) ? undefined : nativeBitmap(bitmap, view(ratio), bitmaps)) ??
+                rasterPicture(bitmap, view(ratio), bitmaps),
+            ),
       ),
     );
     if (one === undefined || two === undefined || three === undefined) {
@@ -130,7 +149,7 @@ export class ArtWriter {
     frame: Parameters<typeof frameDocument>[0],
     bitmaps: ReadonlyMap<string, SvgBitmap>,
   ): Promise<{ readonly files: ArtFiles; readonly width: number; readonly height: number }> {
-    const { width, height } = frameDocument(frame, 1, bitmaps);
+    const { width, height } = frameSize(frame.viewBox);
     const [one, two, three] = await Promise.all(
       RATIOS.map((ratio) =>
         this.#svg("ui", stem, (href) => frameDocument(frame, ratio, bitmaps, href).svg),
