@@ -7,7 +7,13 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { successOf, useDataAtom } from "../data/atlas-data.ts";
-import { Interior, RegionManifest, type LayerKind, type PinSymbol } from "../data/schema.ts";
+import {
+  Interior,
+  QuestType,
+  RegionManifest,
+  type LayerKind,
+  type PinSymbol,
+} from "../data/schema.ts";
 import { PreviewPanel } from "../interiors/FloorPreview.tsx";
 import { InteriorPanel } from "../interiors/InteriorDialog.tsx";
 import { LayerSwitch } from "../map/LayerSwitch.tsx";
@@ -22,6 +28,14 @@ import {
 } from "../map/pin-symbols.ts";
 import { PinStyles } from "../map/symbols.ts";
 import { tokensOnceFontsReady, type MapTokens } from "../map/tokens.ts";
+import {
+  QuestDetailHeader,
+  QuestGroupHeader,
+  QuestObjectiveRow,
+  QuestRow,
+} from "../quests/QuestPanel.tsx";
+import { TrackerRow, TrackerTitle } from "../quests/QuestTracker.tsx";
+import { QuestTypeRow } from "../quests/QuestTypeFilter.tsx";
 import { shortcuts } from "../shortcuts/registry.ts";
 import { ShortcutCheckRow, ShortcutHelpPanel, ShortcutKey } from "../shortcuts/ShortcutHelp.tsx";
 import {
@@ -34,7 +48,8 @@ import {
 } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
-import { FilterList, FilterRow } from "../ui/MapFilters.tsx";
+import { FilterRow, LegendIcon } from "../ui/FilterRow.tsx";
+import { FilterList } from "../ui/MapFilters.tsx";
 import { UI_SYMBOL_NAMES } from "../ui/ui-element-names.ts";
 import { RegionName } from "../ui/RegionName.tsx";
 import { SearchField, SearchOption } from "../ui/SearchBox.tsx";
@@ -129,6 +144,20 @@ const FRAMES = [
   { name: "frameKey", className: "w3-key relative h-[31.52px] w-[37.58px]" },
   { name: "frameCheckRow", className: "w3-sel-check h-[42.3px] w-[759.83px]", selected: true },
   { name: "frameSelectMap", className: "w3-sel-map h-[35.84px] w-[348.3px]", selected: true },
+  { name: "frameHeader", className: "w3-frame-header h-[57.9px] w-[565.75px]" },
+  { name: "frameHeaderDown", className: "w3-frame-header-down h-[57.9px] w-[565.75px]" },
+  { name: "frameHeaderFocus", className: "w3-sel-header h-[65.5px] w-[573px]", selected: true },
+  {
+    name: "frameSelectJournal",
+    className: "w3-sel-journal h-[88.82px] w-[565.19px]",
+    selected: true,
+  },
+  {
+    name: "frameSelectObjective",
+    className: "w3-sel-objective h-[42.71px] w-[525.57px]",
+    selected: true,
+  },
+  { name: "frameSelectTracker", className: "w3-sel-tracker h-[34px] w-[665.85px]", selected: true },
 ] as const;
 
 // The type roles of section 2.3, one sample line each.
@@ -211,6 +240,7 @@ export function Design(): ReactNode {
       </section>
 
       <LegendBoxes />
+      <QuestBoxes />
 
       <section className="flex flex-wrap items-start gap-[16px]">
         <Box name="card/feature/rest">
@@ -353,7 +383,9 @@ const HELD_ROW_FOCUS = "[&_[data-part=band]]:after:visible [&_button]:w3-focus-h
 function LegendBoxes(): ReactNode {
   const { t } = useTranslation();
   const art = successOf(useDataAtom(pinArtAtom));
-  const icon = art?.symbols.get("RoadSign");
+  const roadSign = art?.symbols.get("RoadSign");
+  const icon =
+    roadSign === undefined || art === undefined ? null : <LegendIcon symbol={roadSign} art={art} />;
   const general = t("filters.category.general");
   const rows = [
     general,
@@ -368,36 +400,94 @@ function LegendBoxes(): ReactNode {
   return (
     <section className="flex flex-wrap items-start gap-[16px]">
       <Box name="legend/row/shown">
-        <FilterRow name={general} number={12} shown icon={icon} art={art} onToggle={ignore} />
+        <FilterRow name={general} number={12} shown icon={icon} onToggle={ignore} />
       </Box>
       <Box name="legend/row/hidden">
-        <FilterRow
-          name={general}
-          number={12}
-          shown={false}
-          icon={icon}
-          art={art}
-          onToggle={ignore}
-        />
+        <FilterRow name={general} number={12} shown={false} icon={icon} onToggle={ignore} />
       </Box>
       <Box name="legend/row/focus" pulse="first" className={HELD_ROW_FOCUS}>
-        <FilterRow name={general} number={12} shown icon={icon} art={art} onToggle={ignore} />
+        <FilterRow name={general} number={12} shown icon={icon} onToggle={ignore} />
       </Box>
+      {QuestType.literals.map((type) => (
+        <Box key={type} name={`legend/quest-type/${type}`}>
+          <QuestTypeRow type={type} shown onToggle={ignore} />
+        </Box>
+      ))}
       {/* Eight rows, one scrolled under the list's bottom, so that both arrows show. */}
       <Box name="legend/arrows/rest" className="pt-[36px] pb-[38px]">
         <FilterList initialScrollRows={1}>
           {rows.map((name, index) => (
-            <FilterRow
-              key={name}
-              name={name}
-              number={index}
-              shown
-              icon={undefined}
-              art={undefined}
-              onToggle={ignore}
-            />
+            <FilterRow key={name} name={name} number={index} shown onToggle={ignore} />
           ))}
         </FilterList>
+      </Box>
+    </section>
+  );
+}
+
+const HELD_QUEST_FOCUS = "[&_button]:after:visible [&_button]:w3-focus-held";
+
+function QuestBoxes(): ReactNode {
+  const { t } = useTranslation();
+  const title = t("quests.samples.title");
+  const text = t("quests.samples.objective");
+  const header = { type: "main", onToggle: ignore } as const;
+  const quest = { type: "main", crest: "crestAny", title } as const;
+  return (
+    <section className="flex flex-wrap items-start gap-[16px]">
+      <Box name="quests/header/rest" inert>
+        <QuestGroupHeader {...header} open={false} />
+      </Box>
+      <Box name="quests/header/over" inert className="[&_[data-part=band]]:bg-w3-row-hover">
+        <QuestGroupHeader {...header} open={false} />
+      </Box>
+      <Box name="quests/header/open" inert>
+        <QuestGroupHeader {...header} open />
+      </Box>
+      <Box name="quests/header/focus" inert pulse="first" className={HELD_QUEST_FOCUS}>
+        <QuestGroupHeader {...header} open />
+      </Box>
+      <Box name="quests/row/rest" inert>
+        <QuestRow {...quest} expansion="base" onSelect={ignore} />
+      </Box>
+      <Box name="quests/row/focus" inert pulse="first" className={HELD_QUEST_FOCUS}>
+        <QuestRow {...quest} expansion="base" onSelect={ignore} />
+      </Box>
+      <Box name="quests/detail/main" inert>
+        <QuestDetailHeader {...quest} />
+      </Box>
+      <Box name="quests/objective/rest" inert>
+        <ol>
+          <QuestObjectiveRow text={text} onFocusObjective={ignore} />
+        </ol>
+      </Box>
+      <Box
+        name="quests/objective/focus"
+        inert
+        pulse="first"
+        className={`${HELD_QUEST_FOCUS} [&_button]:text-w3-title`}
+      >
+        <ol>
+          <QuestObjectiveRow text={text} onFocusObjective={ignore} />
+        </ol>
+      </Box>
+      <Box name="quests/tracker/box" inert>
+        <TrackerTitle title={title} />
+      </Box>
+      <Box name="quests/tracker/row" inert>
+        <ol>
+          <TrackerRow text={text} highlighted={false} onFocusObjective={ignore} />
+        </ol>
+      </Box>
+      <Box
+        name="quests/tracker/highlighted"
+        inert
+        pulse="first"
+        className="[&_button]:after:visible"
+      >
+        <ol>
+          <TrackerRow text={text} highlighted onFocusObjective={ignore} />
+        </ol>
       </Box>
     </section>
   );

@@ -96,6 +96,17 @@ export function tokensOnceFontsReady(): Promise<MapTokens> {
   return tokenRead;
 }
 
+/** Refreshes a map layer's token cache once the atlas fonts and styles are ready. */
+export function refreshWhenMapTokensReady(refresh: () => void): () => void {
+  let cancelled = false;
+  void document.fonts.ready.then(() => {
+    if (!cancelled) refresh();
+  });
+  return () => {
+    cancelled = true;
+  };
+}
+
 /**
  * The colour to paint for a model colour: the token's current value when `colour` is that token's
  * game value, `colour` itself otherwise. The default theme so draws every colour as the file has it.

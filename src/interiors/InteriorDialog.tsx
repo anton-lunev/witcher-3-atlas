@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog.tsx";
-import type { FloorId } from "../data/schema.ts";
+import type { FloorId, WorldPosition } from "../data/schema.ts";
+import type { FloorMarker } from "../quests/model.ts";
 import { DIALOG_FILL, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { isMapped, worldToFloor, type findFloor } from "./model.ts";
@@ -14,26 +15,42 @@ export function FloorPicture(props: {
   readonly open: OpenFloor;
   readonly baseUrl: string;
   readonly missingClassName: string;
+  readonly markers?: ReadonlyArray<FloorMarker> | undefined;
 }): ReactNode {
   const { t } = useTranslation();
   const { floor, interior, number } = props.open;
   if (!isMapped(floor)) return <p className={props.missingClassName}>{t("interior.missing")}</p>;
 
   const { image } = floor;
-  const marks = interior.entrances.flatMap((entrance) => {
-    if (entrance.floorId !== floor.id) return [];
-    const { u, v } = worldToFloor(floor, entrance.position);
-    if (u < 0 || v < 0 || u >= image.width || v >= image.height) return [];
+  const drawMark = (
+    id: string,
+    marker: { readonly floorId: FloorId; readonly position: WorldPosition },
+    label: string,
+    colour: string,
+  ) => {
+    if (marker.floorId !== floor.id) return null;
+    const { u, v } = worldToFloor(floor, marker.position);
+    if (u < 0 || v < 0 || u >= image.width || v >= image.height) return null;
     return (
       <span
-        key={entrance.featureId}
+        key={id}
         role="img"
-        aria-label={t("interior.entrance")}
-        className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-w3-pin-outline bg-w3-accent"
+        aria-label={label}
+        className={`absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-w3-pin-outline ${colour}`}
         style={{ left: `${(u / image.width) * 100}%`, top: `${(v / image.height) * 100}%` }}
       />
     );
-  });
+  };
+  const questMarks = new Map(
+    props.markers?.map((marker) => {
+      const {
+        floorId,
+        label,
+        position: { x, y, z },
+      } = marker;
+      return [JSON.stringify([floorId, label, x, y, z]), marker] as const;
+    }),
+  );
   return (
     <div className="relative mx-auto w-fit max-w-full">
       <img
@@ -43,7 +60,10 @@ export function FloorPicture(props: {
         alt={t("interior.imageAlt", { number })}
         className="block h-auto max-w-full"
       />
-      {marks}
+      {interior.entrances.map((entrance) =>
+        drawMark(entrance.featureId, entrance, t("interior.entrance"), "bg-w3-accent"),
+      )}
+      {Array.from(questMarks, ([id, marker]) => drawMark(id, marker, marker.label, "bg-w3-quest"))}
     </div>
   );
 }
@@ -52,6 +72,7 @@ interface InteriorPanelProps {
   readonly open: OpenFloor;
   readonly baseUrl: string;
   readonly name: string | undefined;
+  readonly markers?: ReadonlyArray<FloorMarker> | undefined;
   readonly onFloorChange: (floor: FloorId) => void;
   readonly onClose: () => void;
 }
@@ -97,7 +118,12 @@ export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boo
             ))}
           </div>
         ) : null}
-        <FloorPicture open={props.open} baseUrl={props.baseUrl} missingClassName={DIALOG_MESSAGE} />
+        <FloorPicture
+          open={props.open}
+          baseUrl={props.baseUrl}
+          missingClassName={DIALOG_MESSAGE}
+          markers={props.markers}
+        />
         <div className="w3-frame-input-area flex justify-center p-2">
           <Button className={TEXT_BUTTON} onClick={props.onClose}>
             {t("interior.close")}

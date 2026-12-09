@@ -80,7 +80,7 @@ test("each category and expansion has a row with its name and count, and the hid
   await expect.element(row(en.filters.expansion.base, 4)).toHaveAttribute(...SHOWN);
   await expect.element(row(en.filters.expansion.heartsOfStone, 1)).toHaveAttribute(...SHOWN);
   await expect.element(row(en.filters.expansion.bloodAndWine, 0)).toHaveAttribute(...SHOWN);
-  expect(document.querySelectorAll("button[aria-pressed]")).toHaveLength(8);
+  expect(document.querySelectorAll("button[aria-pressed]")).toHaveLength(12);
 });
 
 test("a hidden row's label is #bf1f1f, a shown one's is not (section 6.5)", async () => {

@@ -9,6 +9,7 @@ export const shortcuts = [
   { id: "floorDown", hotkey: "[" },
   { id: "floorUp", hotkey: "]" },
   { id: "help", hotkey: "?" },
+  { id: "quests", hotkey: "Q" },
 ] as const satisfies ReadonlyArray<{ readonly id: string; readonly hotkey: HotkeyChord }>;
 
 export type ShortcutId = (typeof shortcuts)[number]["id"];

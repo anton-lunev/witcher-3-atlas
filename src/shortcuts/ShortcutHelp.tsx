@@ -66,6 +66,7 @@ export function ShortcutHelpPanel(props: {
     floorDown: t("shortcuts.floorDown"),
     floorUp: t("shortcuts.floorUp"),
     help: t("shortcuts.help"),
+    quests: t("shortcuts.quests"),
   };
   return (
     <div

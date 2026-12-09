@@ -67,7 +67,8 @@
     "filters": "Open or close the filter panel",
     "floorDown": "Floor below",
     "floorUp": "Floor above",
-    "help": "Show this list"
+    "help": "Show this list",
+    "quests": "Open or close the quest panel"
   },
   "interior": {
     "title": "Floor plan",
@@ -103,5 +104,32 @@
       "barlow": "Barlow Condensed"
     }
   },
-  "loading": "Loading…"
+  "loading": "Loading…",
+  "quests": {
+    "heading": "Quests",
+    "tracker": "Tracked quest",
+    "none": "No quests match the filters.",
+    "back": "All quests",
+    "unknown": "This quest is not in this region's data.",
+    "reveal": "Reveal later stages",
+    "hidden_one": "{{count}} later objective is hidden.",
+    "hidden_other": "{{count}} later objectives are hidden.",
+    "noPosition": "No stored position",
+    "kind": {
+      "area": "Search area",
+      "mobile": "Moves",
+      "conditional": "Appears later"
+    },
+    "typeFilter": "Quest types",
+    "type": {
+      "main": "Main quests",
+      "secondary": "Secondary quests",
+      "contract": "Contracts",
+      "treasureHunt": "Treasure hunts"
+    },
+    "samples": {
+      "title": "The Fixture Errand",
+      "objective": "Read the notice at the crossing."
+    }
+  }
 }

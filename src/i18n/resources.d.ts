@@ -80,6 +80,33 @@ export default interface Resources {
     "notFound": {
       "message": "There is no page at this address."
     },
+    "quests": {
+      "back": "All quests",
+      "heading": "Quests",
+      "hidden_one": "{{count}} later objective is hidden.",
+      "hidden_other": "{{count}} later objectives are hidden.",
+      "kind": {
+        "area": "Search area",
+        "conditional": "Appears later",
+        "mobile": "Moves"
+      },
+      "noPosition": "No stored position",
+      "none": "No quests match the filters.",
+      "reveal": "Reveal later stages",
+      "samples": {
+        "objective": "Read the notice at the crossing.",
+        "title": "The Fixture Errand"
+      },
+      "tracker": "Tracked quest",
+      "type": {
+        "contract": "Contracts",
+        "main": "Main quests",
+        "secondary": "Secondary quests",
+        "treasureHunt": "Treasure hunts"
+      },
+      "typeFilter": "Quest types",
+      "unknown": "This quest is not in this region's data."
+    },
     "region": {
       "loadFailed": "The region could not be loaded.",
       "loading": "Loading the region…",
@@ -102,6 +129,7 @@ export default interface Resources {
       "help": "Show this list",
       "layer": "Switch to the next map layer",
       "open": "Shortcuts",
+      "quests": "Open or close the quest panel",
       "search": "Go to the search field",
       "searchPalette": "Go to the search field, even from another field",
       "singleKeys": "Single-key shortcuts"

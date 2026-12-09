@@ -1,6 +1,7 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
-import type { AsyncResult } from "effect/reactivity";
+import { Option, Schema } from "effect";
+import { Atom, type AsyncResult } from "effect/reactivity";
 import type OlMap from "ol/Map";
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,13 +14,22 @@ import {
   interiorsAtom,
   isSettledFailure,
   legendAtom,
+  questsAtom,
   regionAtom,
   stringsAtom,
   successOf,
   useDataAtom,
 } from "../data/atlas-data.ts";
 import { featureLabel, regionName, textOf } from "../data/names.ts";
-import type { FeatureId, FeaturesFile, FloorId, LayerKind, StringsFile } from "../data/schema.ts";
+import {
+  QuestId,
+  type FeatureId,
+  type FeaturesFile,
+  type FloorId,
+  type LayerKind,
+  type RegionId,
+  type StringsFile,
+} from "../data/schema.ts";
 import { FloorPreview } from "../interiors/FloorPreview.tsx";
 import { FootprintLayer } from "../interiors/FootprintLayer.tsx";
 import { InteriorDialog } from "../interiors/InteriorDialog.tsx";
@@ -33,11 +43,15 @@ import { moveTo, prefersReducedMotion } from "../map/motion.ts";
 import { pinArtAtom } from "../map/pin-art.ts";
 import { availableLayers, effectiveLayer, stepLayer } from "../map/region.ts";
 import type { PreviewTarget } from "../map/selection.ts";
+import { floorMarkers, mapMarkers, questEntries, type Focus } from "../quests/model.ts";
+import { ObjectiveLayer } from "../quests/ObjectiveLayer.tsx";
+import { QuestPanel } from "../quests/QuestPanel.tsx";
+import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
 import type { SearchEntry } from "../search/index.ts";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
 import { ShortcutHelp } from "../shortcuts/ShortcutHelp.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
-import { filtersAtom, lastViewAtom } from "../state/preferences.ts";
+import { filtersAtom, lastViewAtom, spoilersAtom } from "../state/preferences.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
 import { TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
@@ -90,6 +104,27 @@ function labelsOf(
   );
 }
 
+// Titles and pin labels depend on the loaded data. Keep their references across camera writes.
+const regionNamesAtom = Atom.family((id: RegionId) =>
+  Atom.make((get) => {
+    const stringsResult = get(stringsAtom(DEFAULT_LOCALE));
+    const labels = labelsOf(stringsResult, get(featuresAtom(id)));
+    const entries = Array.from(labels, ([id, text]): SearchEntry => ({
+      id,
+      text,
+      kind: "feature",
+    }));
+    const quests = successOf(get(questsAtom(id)));
+    return {
+      labels,
+      searchEntries:
+        quests === undefined
+          ? entries
+          : entries.concat(questEntries(quests, successOf(stringsResult))),
+    };
+  }),
+);
+
 export function Region(): ReactNode {
   const { t } = useTranslation();
   const id = useRegionParam();
@@ -100,9 +135,12 @@ export function Region(): ReactNode {
   // pins are badges until the art arrives.
   const featuresResult = useDataAtom(featuresAtom(id));
   const index = successOf(useDataAtom(interiorsAtom(id)));
+  const questsResult = useDataAtom(questsAtom(id));
+  const quests = successOf(questsResult);
   const legend = successOf(useDataAtom(legendAtom));
   const art = successOf(useDataAtom(pinArtAtom));
   const filters = useAtomValue(filtersAtom);
+  const spoilers = useAtomValue(spoilersAtom);
   const [lastView, setLastView] = useAtom(lastViewAtom(id));
   const [map, setMap] = useState<OlMap>();
   const [preview, setPreview] = useState<Pick<PreviewTarget, "floor" | "pinned">>();
@@ -115,7 +153,10 @@ export function Region(): ReactNode {
   const [helpOpen, setHelpOpen] = useState(false);
   // Below 64 rem the legend is closed until the Filters button opens it (section 9.4).
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [questsOpen, setQuestsOpen] = useState(true);
   const { search, setSearch } = useRegionSearch();
+  const { labels, searchEntries } = useAtomValue(regionNamesAtom(id));
+  const strings = successOf(stringsResult);
 
   const region = successOf(result);
   if (region === undefined) {
@@ -144,7 +185,6 @@ export function Region(): ReactNode {
     );
   }
 
-  const strings = successOf(stringsResult);
   const features = successOf(featuresResult)?.features;
   const listed = successOf(entry)?.regions.find((candidate) => candidate.id === id);
   const name = listed === undefined ? id : regionName(listed, strings);
@@ -153,14 +193,15 @@ export function Region(): ReactNode {
   // shows what it says.
   const restored = camera === undefined && search.layer === undefined ? lastView : undefined;
   const layer = effectiveLayer(region.manifest, search.layer ?? restored?.layer);
-  // The compiler caches the shared names by their atom results, so camera and selection updates
-  // reuse the same search entries.
-  const labels = labelsOf(stringsResult, featuresResult);
-  const searchEntries = Array.from(labels, ([id, text]): SearchEntry => ({
-    id,
-    text,
-    kind: "feature",
-  }));
+  const quest = quests?.quests.find(({ id }) => id === search.quest);
+  const revealed = quest !== undefined && spoilers.includes(quest.id);
+  const tracking = !questsOpen && quest !== undefined;
+  const questLoadFailed = isSettledFailure(questsResult);
+  const interiors = index?.interiors ?? [];
+  const selectQuest = (quest: QuestId | undefined) =>
+    setSearch({ quest, sel: undefined, floor: undefined });
+  const focusObjective = ({ x, y, sel }: Focus) =>
+    setSearch({ x, y, res: camera?.res ?? map?.getView().getResolution(), sel, floor: undefined });
   // A selection that names no loaded feature shows no card and stays in the URL.
   const selected = features?.find((feature) => feature.id === search.sel);
   const selectedLabel =
@@ -182,6 +223,7 @@ export function Region(): ReactNode {
 
   const focusSearch = () => searchField.current?.focus();
   const toggleFilters = () => setFiltersOpen((open) => !open);
+  const toggleQuests = () => setQuestsOpen((open) => !open);
   const showHelp = () => setHelpOpen(true);
   const clearSelection = () => setSearch({ sel: undefined }, { replace: true });
   const changeLayer = (kind: LayerKind) => {
@@ -201,7 +243,7 @@ export function Region(): ReactNode {
     else if (search.sel !== undefined) close = clearSelection;
   }
 
-  // Two stage layers around the map. The heading, search, legend, map, layer switch and card
+  // Two stage layers around the map. The heading, search, quests, legend, map, layer switch and card
   // follow section 6.12's Tab order, which is also the column's order below 64 rem.
   return (
     <div className={`${MAP_SCREEN} flex flex-col gap-[10px] lg:block`}>
@@ -221,6 +263,7 @@ export function Region(): ReactNode {
               ? undefined
               : () => setSearch({ floor: floorUp }, { replace: true }),
           help: showHelp,
+          quests: quests === undefined ? undefined : toggleQuests,
         }}
       />
       <div className={STAGE}>
@@ -239,6 +282,14 @@ export function Region(): ReactNode {
             keyShortcuts={ariaKeys(["search", "searchPalette"])}
             entries={searchEntries}
             onChoose={(entry) => {
+              if (entry.kind === "quest") {
+                const chosen = Schema.decodeOption(QuestId)(entry.id);
+                if (Option.isSome(chosen)) {
+                  selectQuest(chosen.value);
+                  setQuestsOpen(true);
+                }
+                return;
+              }
               const feature = features?.find((candidate) => candidate.id === entry.id);
               if (feature === undefined) return;
               setSearch({ sel: feature.id }, { replace: true });
@@ -246,6 +297,50 @@ export function Region(): ReactNode {
                 moveTo(map.getView(), [feature.position.x, feature.position.y]);
             }}
           />
+        </div>
+        {/* The panel and tracker rows start at stage y 231.05. While tracking, the tracker title
+            keeps the original top-right anchor and the toggle sits immediately before it. */}
+        <div
+          className={`${PART} flex min-w-0 flex-col gap-[10px] lg:pointer-events-none lg:top-[175.3px] lg:right-[45.7px] lg:bottom-[120px] lg:items-end lg:gap-[9.74px] ${tracking ? "lg:grid lg:w-[665.85px] lg:grid-cols-[1fr_auto] lg:grid-rows-[46.01px_minmax(0,1fr)] lg:gap-x-[10px]" : ""}`}
+        >
+          <div className="pointer-events-auto lg:z-[1] lg:col-start-1 lg:row-start-1 lg:justify-self-end">
+            <TrackerTitle
+              title={t("quests.heading")}
+              toggle={{ open: questsOpen, keys: ariaKeys(["quests"]), onToggle: toggleQuests }}
+            />
+          </div>
+          {questsOpen && quests !== undefined ? (
+            <QuestPanel
+              key={id}
+              quests={quests}
+              strings={strings}
+              interiors={interiors}
+              selected={search.quest}
+              onSelect={selectQuest}
+              onFocus={focusObjective}
+            />
+          ) : null}
+          {tracking ? (
+            <QuestTracker
+              key={quest.id}
+              quest={quest}
+              strings={strings}
+              interiors={interiors}
+              revealed={revealed}
+              onFocus={focusObjective}
+            />
+          ) : null}
+          {questLoadFailed ? (
+            <div className="pointer-events-auto">
+              <MessagePanel>
+                <p>
+                  {failureOf(questsResult)?._tag === "ManifestNotListedError"
+                    ? t("region.notFound")
+                    : t("region.loadFailed")}
+                </p>
+              </MessagePanel>
+            </div>
+          ) : null}
         </div>
         <div className={`${PART} lg:hidden`}>
           <Button
@@ -305,6 +400,16 @@ export function Region(): ReactNode {
               selected={search.sel}
               art={art}
               labels={labels}
+            />
+          )}
+          {quests === undefined ? null : (
+            <ObjectiveLayer
+              markers={mapMarkers(
+                quests.quests,
+                search.quest,
+                spoilers,
+                filters.hiddenQuestTypes ?? [],
+              )}
             />
           )}
           {open === undefined ? (
@@ -394,6 +499,7 @@ export function Region(): ReactNode {
         open={open}
         baseUrl={region.baseUrl}
         name={interiorName}
+        markers={quest === undefined ? undefined : floorMarkers(quest, revealed, strings)}
         onFloorChange={(floor) => setSearch({ floor }, { replace: true })}
         onClose={() => setSearch({ floor: undefined }, { replace: true })}
       />

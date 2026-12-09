@@ -32,6 +32,7 @@ const ALL: Readonly<Record<ShortcutId, (() => void) | undefined>> = {
   floorDown: record("floorDown"),
   floorUp: record("floorUp"),
   help: record("help"),
+  quests: record("quests"),
 };
 beforeEach(() => {
   localStorage.clear();
@@ -55,7 +56,7 @@ test("MapShortcuts registers each entry once, and an entry without a handler as 
   await expect
     .element(page.getByTestId("registrations"))
     .toHaveTextContent(
-      "close:on,filters:on,floorDown:off,floorUp:off,help:on,layer:on,search:on,searchPalette:on",
+      "close:on,filters:on,floorDown:off,floorUp:off,help:on,layer:on,quests:on,search:on,searchPalette:on",
     );
   await userEvent.keyboard("[[]");
   expect(calls).toEqual([]);
@@ -130,6 +131,7 @@ test("the help lists every shortcut with its key, and its checkbox stores the ch
     [en.shortcuts.floorDown, "["],
     [en.shortcuts.floorUp, "]"],
     [en.shortcuts.help, "?"],
+    [en.shortcuts.quests, "Q"],
   ]);
   const box = page.getByRole("checkbox", { name: en.shortcuts.singleKeys });
   await expect.element(box).toBeChecked();

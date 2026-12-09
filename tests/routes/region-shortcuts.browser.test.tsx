@@ -111,10 +111,10 @@ const blur = (): void => {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 };
 const registered = (on: ReadonlyArray<string>): string =>
-  ["close", "filters", "floorDown", "floorUp", "help", "layer", "search", "searchPalette"]
+  ["close", "filters", "floorDown", "floorUp", "help", "layer", "quests", "search", "searchPalette"]
     .map((id) => `${id}:${on.includes(id) ? "on" : "off"}`)
     .join(",");
-const UNLESS_FLOORS = ["filters", "help", "layer", "search", "searchPalette"];
+const UNLESS_FLOORS = ["filters", "help", "layer", "quests", "search", "searchPalette"];
 
 test("/ and Ctrl+K go to the search field, and keys typed there stay text", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
@@ -213,6 +213,7 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
     "[",
     "]",
     "?",
+    "Q",
   ]);
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();

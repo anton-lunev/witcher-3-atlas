@@ -1,0 +1,307 @@
+import { useAtom, useAtomValue } from "@effect/atom-react";
+import { useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "../components/ui/button.tsx";
+import { textOf } from "../data/names.ts";
+import {
+  QuestType,
+  type Expansion,
+  type QuestId,
+  type QuestIndex,
+  type StringsFile,
+} from "../data/schema.ts";
+import { filtersAtom, spoilersAtom } from "../state/preferences.ts";
+import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import { toggled } from "../ui/FilterRow.tsx";
+import { GameSymbol } from "../ui/gameUi.tsx";
+import type { UiSymbolName } from "../ui/ui-element-names.ts";
+import {
+  focusOf,
+  hiddenCount,
+  markersOf,
+  visibleObjectives,
+  type FloorOwner,
+  type Focus,
+} from "./model.ts";
+import { QUEST_BARS, TYPE_KEYS } from "./QuestTypeFilter.tsx";
+
+const CRESTS: Readonly<Partial<Record<string, UiSymbolName>>> = {
+  "velen-novigrad": "crestNoMansLand",
+  skellige: "crestSkellige",
+  "kaer-morhen": "crestKaerMorhen",
+  "white-orchard": "crestWhiteOrchard",
+  vizima: "crestVizima",
+  "island-of-mist": "crestIsleOfMists",
+  spiral: "crestSpiral",
+  toussaint: "crestToussaint",
+};
+
+const DETAIL_BANDS = {
+  main: "questDetailMain",
+  secondary: "questDetailSecondary",
+  contract: "questDetailContract",
+  "treasure-hunt": "questDetailTreasureHunt",
+} as const satisfies Record<QuestType, UiSymbolName>;
+
+const TITLE_COLOURS: Readonly<Record<Expansion, string>> = {
+  base: "text-w3-title-main",
+  "hearts-of-stone": "text-w3-title-hos",
+  "blood-and-wine": "text-w3-title-baw",
+};
+
+export function QuestGroupHeader(props: {
+  readonly type: QuestType;
+  readonly open: boolean;
+  readonly onToggle: () => void;
+}): ReactNode {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      aria-expanded={props.open}
+      onClick={props.onToggle}
+      className="group/header w3-sel-header block h-[65.45px] w-[564.65px] text-left [--w3-sel-h:65.5px] [--w3-sel-inset:0.5px_auto_auto_-5.1px] [--w3-sel-w:573px]"
+    >
+      <span
+        data-part="band"
+        className="absolute top-[4.65px] left-0 h-[57px] w-full bg-w3-panel-solid group-hover/header:bg-w3-row-hover group-active/header:bg-w3-row-pressed group-aria-expanded/header:bg-w3-row-pressed"
+      />
+      <span className="w3-frame-header absolute top-[4.25px] left-0 h-[57.9px] w-[565.75px] group-active/header:invisible group-aria-expanded/header:invisible" />
+      <span className="w3-frame-header-down invisible absolute top-[4.25px] left-0 h-[57.9px] w-[565.75px] group-active/header:visible group-aria-expanded/header:visible" />
+      <GameSymbol
+        name={QUEST_BARS[props.type]}
+        className="absolute top-[4.3px] left-0 h-[57.67px] w-[8px]"
+      />
+      <span className="absolute top-[21.35px] left-[26.15px] text-[24px]/[1.1] text-w3-muted uppercase group-aria-expanded/header:text-w3-header-open">
+        {t(TYPE_KEYS[props.type])}
+      </span>
+      {props.open ? (
+        <GameSymbol name="groupArrowOpen" className="absolute top-[23.55px] left-[527.75px]" />
+      ) : (
+        <GameSymbol name="groupArrowClosed" className="absolute top-[25.2px] left-[527.75px]" />
+      )}
+    </button>
+  );
+}
+
+export function QuestRow(props: {
+  readonly type: QuestType;
+  readonly expansion: Expansion;
+  readonly crest: UiSymbolName;
+  readonly title: string;
+  readonly onSelect: () => void;
+}): ReactNode {
+  return (
+    <button
+      type="button"
+      onClick={props.onSelect}
+      className="group/quest w3-sel-journal block h-[91.2px] w-[573.75px] text-left [--w3-sel-h:88.82px] [--w3-sel-inset:1.4px_auto_auto_12.6px] [--w3-sel-w:565.19px]"
+    >
+      <GameSymbol name="questRowGradient" className="absolute top-[6.3px] left-[17.2px]" />
+      <GameSymbol
+        name="questRowGradient"
+        className="invisible absolute top-[6.3px] left-[17.2px] group-hover/quest:visible"
+      />
+      <GameSymbol name={QUEST_BARS[props.type]} className="absolute top-[8px] left-[15.85px]" />
+      <GameSymbol name={props.crest} className="absolute top-[17.05px] left-[28.2px]" />
+      <span
+        className={`absolute top-[13.65px] left-[124.65px] w-[447.55px] truncate text-[24px]/[1.15] ${TITLE_COLOURS[props.expansion]}`}
+      >
+        {props.title}
+      </span>
+    </button>
+  );
+}
+
+export function QuestDetailHeader(props: {
+  readonly type: QuestType;
+  readonly crest: UiSymbolName;
+  readonly title: string;
+}): ReactNode {
+  return (
+    <div className="relative min-h-[109.96px] w-[563.05px] pt-[9.7px] pr-[4.05px] pl-[87.95px]">
+      <GameSymbol name={DETAIL_BANDS[props.type]} className="absolute top-0 left-0" />
+      <GameSymbol name={props.crest} className="absolute top-[27.15px] left-[13.2px]" />
+      <h2 className="relative text-[25px]/[1.1] text-wrap break-words text-w3-title">
+        {props.title}
+      </h2>
+    </div>
+  );
+}
+
+export function QuestObjectiveRow(props: {
+  readonly text: string;
+  readonly labels?: ReadonlyArray<string>;
+  readonly onFocusObjective?: (() => void) | undefined;
+}): ReactNode {
+  const { t } = useTranslation();
+  const content = (
+    <>
+      <GameSymbol name="objectiveCheck" className="absolute top-[0.45px] left-[7.1px]" />
+      <span className="relative block w-[470.1px] break-words">{props.text}</span>
+    </>
+  );
+  const row =
+    "relative block min-h-[31.4px] w-[549.8px] pt-[1.4px] pl-[52.6px] text-left text-[24px]/[1.1] text-w3-quiet";
+  return (
+    <li className="w-[549.8px]">
+      {props.onFocusObjective === undefined ? (
+        <>
+          <div className={row}>{content}</div>
+          <p className="pl-[52.6px] text-[20px]/[1.1] text-w3-quiet">{t("quests.noPosition")}</p>
+        </>
+      ) : (
+        <button
+          type="button"
+          onClick={props.onFocusObjective}
+          className={`${row} group/objective w3-sel-objective [--w3-sel-h:42.71px] [--w3-sel-inset:-6.75px_auto_auto_0.95px] [--w3-sel-w:525.57px] focus-visible:text-w3-title`}
+        >
+          <GameSymbol
+            name="objectiveOver"
+            className="invisible absolute top-[-3.4px] left-[-3.8px] group-hover/objective:visible"
+          />
+          {content}
+        </button>
+      )}
+      {props.labels?.map((label) => (
+        <p key={label} className="pl-[52.6px] text-[20px]/[1.1] text-w3-quiet">
+          {label}
+        </p>
+      ))}
+    </li>
+  );
+}
+
+export interface QuestPanelProps {
+  readonly quests: QuestIndex;
+  readonly strings: StringsFile | undefined;
+  readonly interiors: ReadonlyArray<FloorOwner>;
+  readonly selected: QuestId | undefined;
+  readonly onSelect: (quest: QuestId | undefined) => void;
+  readonly onFocus: (focus: Focus) => void;
+}
+
+export function QuestPanel(props: QuestPanelProps): ReactNode {
+  const { t } = useTranslation();
+  const filters = useAtomValue(filtersAtom);
+  const [spoilers, setSpoilers] = useAtom(spoilersAtom);
+  const [closed, setClosed] = useState<ReadonlyArray<QuestType>>([]);
+  const crest = CRESTS[props.quests.region] ?? "crestAny";
+  const quest = props.quests.quests.find(({ id }) => id === props.selected);
+  const revealed = quest !== undefined && spoilers.includes(quest.id);
+  const hidden = quest === undefined ? 0 : hiddenCount(quest, revealed);
+  const groups = QuestType.literals
+    .filter((type) => !(filters.hiddenQuestTypes ?? []).includes(type))
+    .map((type) => ({
+      type,
+      rows: props.quests.quests
+        .flatMap((entry) => {
+          if (entry.type !== type) return [];
+          const title = textOf(props.strings, entry.titleStringId);
+          return title === undefined ? [] : [{ entry, title }];
+        })
+        .sort((left, right) => (left.title < right.title ? -1 : Number(left.title > right.title))),
+    }))
+    .filter(({ rows }) => rows.length > 0);
+
+  return (
+    <section
+      key={props.selected}
+      aria-label={t("quests.heading")}
+      className={`${PANEL} pointer-events-auto w-[593.75px] max-w-full overflow-auto p-[10px] [scrollbar-color:var(--w3-scroll-thumb-inner)_rgb(56_75_94/0.12)] [scrollbar-width:thin] max-lg:w-full max-lg:max-h-[max(200px,calc(100dvh-240px))] lg:overflow-x-hidden`}
+    >
+      {props.selected === undefined ? (
+        groups.length === 0 ? (
+          <p className="text-w3-body w3-type-body">{t("quests.none")}</p>
+        ) : (
+          groups.map(({ type, rows }) => {
+            const open = !closed.includes(type);
+            return (
+              <div key={type} className="w-[573.75px]">
+                <div className="pl-[11.35px]">
+                  <QuestGroupHeader
+                    type={type}
+                    open={open}
+                    onToggle={() => setClosed((previous) => toggled(previous, type))}
+                  />
+                </div>
+                {open ? (
+                  <ul className="space-y-[-3px]">
+                    {rows.map(({ entry, title }) => (
+                      <li key={entry.id}>
+                        <QuestRow
+                          type={type}
+                          crest={crest}
+                          title={title}
+                          expansion={entry.expansion}
+                          onSelect={() => props.onSelect(entry.id)}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            );
+          })
+        )
+      ) : (
+        <div className="flex flex-col items-start gap-[10px]">
+          {quest === undefined ? (
+            <p className="text-w3-body w3-type-body">{t("quests.unknown")}</p>
+          ) : (
+            <QuestDetailHeader
+              type={quest.type}
+              crest={crest}
+              title={textOf(props.strings, quest.titleStringId) ?? quest.id}
+            />
+          )}
+          <Button className={TEXT_BUTTON} onClick={() => props.onSelect(undefined)}>
+            {t("quests.back")}
+          </Button>
+          {quest === undefined ? null : (
+            <>
+              <ol className="space-y-[6.6px]">
+                {visibleObjectives(quest, revealed).map((objective) => {
+                  const focus = focusOf(objective, quest.id, props.interiors);
+                  const markers = markersOf(quest.id, objective.id, objective.locations);
+                  const labels = [
+                    markers.some(({ kind }) => kind === "area") ? t("quests.kind.area") : undefined,
+                    markers.some(({ kind }) => kind === "mobile")
+                      ? t("quests.kind.mobile")
+                      : undefined,
+                    markers.some(({ conditional }) => conditional)
+                      ? t("quests.kind.conditional")
+                      : undefined,
+                  ].filter((label) => label !== undefined);
+                  return (
+                    <QuestObjectiveRow
+                      key={objective.id}
+                      text={textOf(props.strings, objective.textStringId) ?? objective.id}
+                      labels={labels}
+                      onFocusObjective={
+                        focus === undefined ? undefined : () => props.onFocus(focus)
+                      }
+                    />
+                  );
+                })}
+              </ol>
+              {hidden === 0 ? null : (
+                <>
+                  <p className="text-w3-body w3-type-body">
+                    {t("quests.hidden", { count: hidden })}
+                  </p>
+                  <Button
+                    className={TEXT_BUTTON}
+                    onClick={() => setSpoilers([...spoilers, quest.id])}
+                  >
+                    {t("quests.reveal")}
+                  </Button>
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

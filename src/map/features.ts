@@ -15,7 +15,7 @@ import { isVisible } from "./filters.ts";
 import { PIN_LAYER_Z } from "./layer-order.ts";
 import type { PinArt } from "./pin-symbols.ts";
 import { PinStyles } from "./symbols.ts";
-import { readMapTokens } from "./tokens.ts";
+import { readMapTokens, refreshWhenMapTokensReady } from "./tokens.ts";
 
 /** The value of the pin layer's `overlay` property: other code finds the layer by it. */
 export const PIN_OVERLAY = "pins";
@@ -178,7 +178,7 @@ export function createFeatureLayer(
   });
   states.set(layer, state);
   // A badge, count or label drawn before the atlas font loaded is drawn again once it has.
-  void document.fonts.ready.then(() => refreshLayerTokens(layer));
+  refreshWhenMapTokensReady(() => refreshLayerTokens(layer));
   return layer;
 }
 

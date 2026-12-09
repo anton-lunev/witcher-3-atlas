@@ -520,8 +520,8 @@
   .w3-sel-header::after {
     --_src: var(--w3-frame-header-focus);
     --_slice: var(--w3-frame-header-focus-slice);
-    --_pulse: none;
-    --_period: 0s;
+    --_pulse: w3-pulse-journal;
+    --_period: var(--w3-pulse-journal);
   }
   .w3-sel-check::after {
     --_src: var(--w3-frame-check-row);

@@ -2,7 +2,14 @@ import { BrowserKeyValueStore } from "@effect/platform-browser";
 import { Schema } from "effect";
 import { Atom } from "effect/reactivity";
 import { DEFAULT_LOCALE } from "../data/atlas-data.ts";
-import { Expansion, LayerKind, LocaleTag, QuestId, type RegionId } from "../data/schema.ts";
+import {
+  Expansion,
+  LayerKind,
+  LocaleTag,
+  QuestId,
+  QuestType,
+  type RegionId,
+} from "../data/schema.ts";
 
 /**
  * What the legend hides. `hiddenCategories` holds plain strings, not category
@@ -11,6 +18,7 @@ import { Expansion, LayerKind, LocaleTag, QuestId, type RegionId } from "../data
 export const Filters = Schema.Struct({
   hiddenCategories: Schema.Array(Schema.String),
   hiddenExpansions: Schema.Array(Expansion),
+  hiddenQuestTypes: Schema.optionalKey(Schema.Array(QuestType)),
 });
 export type Filters = typeof Filters.Type;
 
