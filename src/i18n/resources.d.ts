@@ -124,6 +124,8 @@ export default interface Resources {
       "label": "Search places",
       "noResults": "No places found",
       "placeholder": "Search…",
+      "resultCount_one": "{{count}} place found",
+      "resultCount_other": "{{count}} places found",
       "results": "Search results"
     },
     "shortcuts": {

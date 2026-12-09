@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { Button } from "@ui-sdk/react/button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -21,7 +22,7 @@ export function Home(): ReactNode {
   const loadedStrings = successOf(strings);
   const failed = isSettledFailure(entry);
   return (
-    <div className={`${PAGE_GUTTER} flex flex-col items-start gap-[20px]`}>
+    <div className={`${PAGE_GUTTER} flex flex-col items-start gap-5`}>
       <p className={QUIET_TEXT}>{t("home.intro")}</p>
       {failed ? (
         <MessagePanel>
@@ -31,12 +32,15 @@ export function Home(): ReactNode {
       {regions === undefined ? null : (
         <>
           <h2 className={PAGE_HEADING}>{t("home.regions")}</h2>
-          <ul className="flex flex-col items-start gap-[10px]">
+          <ul className="flex flex-col items-start gap-2.5">
             {regions.map((region) => (
               <li key={region.id}>
-                <Link to="/$region" params={{ region: region.id }} className={TEXT_BUTTON}>
+                <Button
+                  render={<Link to="/$region" params={{ region: region.id }} />}
+                  className={TEXT_BUTTON}
+                >
                   {regionName(region, loadedStrings)}
-                </Link>
+                </Button>
               </li>
             ))}
           </ul>

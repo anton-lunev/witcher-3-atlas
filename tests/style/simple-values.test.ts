@@ -34,6 +34,15 @@ const CHECKED_FILES: readonly string[] = [
   "src/ui/GameCheckbox.tsx",
   "src/ui/GameDialog.tsx",
   "src/ui/MapFilters.tsx",
+  "src/ui/SearchBox.tsx",
+  "src/search/index.ts",
+  "src/search/normalize.ts",
+  "src/ui/TopBar.tsx",
+  "src/routes/Home.tsx",
+  "src/routes/Root.tsx",
+  "src/routes/About.tsx",
+  "src/ui/RegionName.tsx",
+  "src/ui/MessagePanel.tsx",
 ];
 
 const ALLOWLIST: readonly AllowEntry[] = [

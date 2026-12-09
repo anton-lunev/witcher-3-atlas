@@ -146,6 +146,10 @@
   --text-w3-hint-size: 22px;
   --text-w3-check-size: 23px;
   /* end lane R */
+  /* lane S */
+  /* Section 6.4: the search field's text keeps the game's 28 px on every screen. */
+  --text-w3-field: 28px;
+  /* end lane S */
 }
 
 /* Not inline so :root exposes --font-w3 to script (the map canvas reads it). */

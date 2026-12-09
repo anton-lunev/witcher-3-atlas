@@ -86,6 +86,8 @@
     "label": "Search places",
     "placeholder": "Search…",
     "noResults": "No places found",
+    "resultCount_one": "{{count}} place found",
+    "resultCount_other": "{{count}} places found",
     "results": "Search results"
   },
   "about": {
