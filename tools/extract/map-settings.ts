@@ -126,7 +126,7 @@ export function parseMapSettingsTable(
     }
     return index;
   };
-  const columnIndex = Record.map(TABLE_COLUMNS, (column) => indexOf(column));
+  const columnIndex = Record.map(TABLE_COLUMNS, indexOf);
   const areaIndex = indexOf(AREA_COLUMN);
 
   const table = new Map<string, MapSettings>();

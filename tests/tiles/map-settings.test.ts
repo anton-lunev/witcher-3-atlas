@@ -41,29 +41,23 @@ test("columns are found by name, not by position", () => {
   expect(parseMapSettingsTable(swapped, "t.csv").get("AN_FixtureLand")?.worldSize).toBe(512);
 });
 
+const ROW = TABLE.indexOf("fixture_land");
+const refused = (table: string): unknown =>
+  corruptInput(() => parseMapSettingsTable(table, "t.csv"));
+
 test("a missing column or a cell that is not a number names the file and the column", () => {
   // `CorruptInput` carries its text in `reason`, not in `message`, so the reason is matched.
-  const missing = corruptInput(() =>
-    parseMapSettingsTable(TABLE.replace("tile number", "tiles"), "t.csv"),
-  );
-  expect(missing).toMatchObject({
+  expect(refused(TABLE.replace("tile number", "tiles"))).toMatchObject({
     file: "t.csv",
     offset: 0,
     reason: expect.stringContaining("tile number"),
   });
-  const text = corruptInput(() =>
-    parseMapSettingsTable(TABLE.replace("512.0;2.0", "wide;2.0"), "t.csv"),
-  );
-  expect(text).toMatchObject({
+  expect(refused(TABLE.replace("512.0;2.0", "wide;2.0"))).toMatchObject({
     file: "t.csv",
-    offset: TABLE.indexOf("fixture_land"),
+    offset: ROW,
     reason: expect.stringContaining("world size"),
   });
 });
-
-const ROW = TABLE.indexOf("fixture_land");
-const refused = (table: string): unknown =>
-  corruptInput(() => parseMapSettingsTable(table, "t.csv"));
 
 test("a missing column is refused before any row is read, and in a table without rows", () => {
   const missing = { file: "t.csv", offset: 0, reason: "the column tile number is missing" };
