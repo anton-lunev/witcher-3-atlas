@@ -29,7 +29,7 @@
 - Browser tests build their manifests inline and stub `fetch`. Unit tests that need extractor output build the fixture game with `fixtureGame()` and call `runExtract` into `emptyDir()`; every temporary folder is made with `tempDir`, `emptyDir` or `fixtureGame`, never with `mkdtempSync`. No unit or browser test reads `public/`.
 - A browser test that opens the region page clears `localStorage` first, and no test asserts that a storage key is absent: an atom made with `Atom.kvs` writes its default the first time it is read.
 - Decode a statically typed value with `Schema.decodeSync` and an `unknown` or deliberately invalid one with `Schema.decodeUnknownSync`, whatever a code block here shows (ledger ruling; effect-tsgo exits 1 otherwise). A branded value is produced by decoding, never by a cast.
-- Plan 02's `tests/extraction/helpers.ts` holds `readJson`, `fixtureGame`, `emptyDir`, `tempDir`, `filesOf`, `contentsOf`, `loadAtlas`, `caught`, `corruptInput`, `save`, `text`, `hex` and `toHex`; a test file imports them and never defines its own copy, whatever a code block here shows. `gameWith` of `tests/extraction/layers.ts` moves there as well if a second file needs it.
+- Plan 02's `tests/extraction/helpers.ts` holds `readJson`, `fixtureGame`, `emptyDir`, `tempDir`, `filesOf`, `contentsOf`, `loadAtlas`, `caught`, `corruptInput`, `save`, `text`, `hex`, `toHex`, `withStageContext`, `sourceRow`, `tileFile` and `decodeWebp`; a test file imports them and never defines its own copy, whatever a code block here shows. `gameWith` of `tests/extraction/layers.ts` moves there as well if a second file needs it.
 - The files under `src/components/ui/` are written by the shadcn CLI. They are formatted with oxfmt and otherwise not edited. The atlas's own components live in `src/ui/`, `src/map/`, `src/interiors/` and `src/shortcuts/` and import them with a relative path.
 - A module in `src/` that a file in `tools/` imports (`src/map/categories.ts`, `src/interiors/model.ts`) imports nothing from the browser, React or OpenLayers. The task that creates it adds its path to the `files` of the `.oxlintrc.json` override that already forbids every `ol` import in `src/map/tile-path.ts` and `src/map/layer-pixel.ts` (Plan 03), so lint keeps it that way.
 - The entrance thresholds and the floor chosen where volumes overlap are the atlas's own choices, not game data. Each is a named constant, and the interior index says in `evidence` how a relation was resolved.
@@ -41,7 +41,7 @@
 - A new search param is one entry in `SEARCH_FIELDS` plus one line in `parseRegionSearch` (`src/state/url.ts`). `useRegionSearch()` returns `{ search, setSearch }`. `AtlasMap` applies a camera from the URL unless it is the echo of its own write, and already depends on the camera's three numbers (Plan 03). Children of `AtlasMap` reach the map through `useMap()`; the page, which is not a child, keeps the map `onMapReady` gives it. `viewExtent(manifest)` is the one rule for what the view may show, and `layerExtent(manifest)`, beside it in `src/map/region.ts`, the one rule for where the base layers draw (the region's bounds, or `viewExtent` when the bounds have no area). A new layer uses them; it does not compute its own.
 - A data atom is made with Plan 03's `dataAtom` in `src/data/atlas-data.ts`, inside an `Atom.family` when it takes a key. Pages read a data atom through `useDataAtom<A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>): AsyncResult.AsyncResult<A, E>` from the same file (Plan 03's fix wave), never `useAtomValue`, so a page that mounts while the atom holds a failure asks again; `successOf` and `failureOf` read a result. JSON is decoded with `Schema.decodeEffect(Schema.fromJsonString(schema))`.
 - Unstable Effect modules are allowed through `allowedUnstableApis` in `tsconfig.json`; no `@effect-diagnostics unstableApiUsage` directive anywhere.
-- Browser tests import `PIXEL`, `LEVELS`, `layerOf`, `NO_ARTWORK`, `manifestOf`, `POINT_BOUNDS`, `quiet`, `serve`, `urlOf` and `recordImages` from `tests/browser.ts`, and `openApp`, `saveUrl` and `restoreUrl` from `tests/open-app.ts`, whatever a code block here shows; they never paste their own copy. A fixture that differs from the shared one (other levels, an image stub that lets floor pictures through) keeps its own builder under its own name.
+- Browser tests import `PIXEL`, `LEVELS`, `layerOf`, `NO_ARTWORK`, `manifestOf`, `POINT_BOUNDS`, `quiet`, `serve`, `requestedUrls`, `urlOf` and `recordImages` from `tests/browser.ts`, and `openApp`, `saveUrl` and `restoreUrl` from `tests/open-app.ts`, whatever a code block here shows; they never paste their own copy. A fixture that differs from the shared one (other levels, an image stub that lets floor pictures through) keeps its own builder under its own name.
 - Commands are `pnpm exec <binary>` or `pnpm run <script>`; the extractor runs as `node tools/extract/cli.ts …`. An end-to-end assertion on a file's status accepts 200 or 304, because `vite preview` answers a revalidated file with 304 (see `arrived` in `e2e/smoke.spec.ts`). Review images of real game artwork go to the git-ignored `reference/review/`; a review script that photographs places imports `layerShots` from `tools/review/layer-shots.ts` and passes its own places, and never edits or copies that file.
 - From Task 16 on, a commit that changes how a pin or an element is drawn runs `pnpm run fidelity` again and updates `docs/ui.md` section 11.6 in the same commit.
 - Keyboard shortcuts (Task 15) are entries of `src/shortcuts/registry.ts`, registered once by the region page's one `<MapShortcuts>`. No other component registers a hotkey or listens for `keydown` on the document or the window for a page command; Task 10's Escape for the preview is the one document listener, and Task 15 removes Task 12's `/` listener. A focused element keeps its own keys: the search field its arrows, Enter and Escape, a dialog its Escape, the map its Enter, arrows, `+` and `-`. None of those map keys is registered.
@@ -118,7 +118,7 @@ What this task builds, from `docs/ui.md`:
 - The shared treatments of sections 4, 5, 8 and 10: the frame classes, the selection pulse, the glow, the focus outline, the dialog backdrop, forced colours and reduced motion.
 - The atlas's own elements of section 12 that Plan 03's pages use: the text button, the region box, the layer switch and the fan-work notice.
 - The restyle of Plan 03's shell, home region list, region page, layer switch and map frame (sections 6.3, 6.6, 6.7, 6.15 and 9).
-- A components page at `/design` that shows every element and state, and that Tasks 7 to 15 extend.
+- A components page at `/design` that shows every element and state, and that Tasks 8 to 15 extend.
 
 What this task does not build, and which task does:
 
@@ -149,17 +149,17 @@ Prototype: the stylesheet of section 2.3 and the shadcn commands below ran in a 
   ```
 
   A component passes them as `className` to its own element or to a generated component (section 6.2). No file under `src/components/ui/` is edited.
-- Produces, from `src/ui/TopBar.tsx`: `export function TopBar(): React.ReactNode`, the tab row of section 6.3. It holds one tab, Map (`nav.map`), a link to `/` with `aria-current="page"` on the home and region pages. The change-menu arrows of section 6.3 are drawn on both sides and are `aria-hidden`, because there is no second tab to change to. The tab icon and the selected bands are Task 8's bitmaps; the label is `w3-type-tab` in `text-w3-tab`, `#000000` on the selected tab. Below 64 rem the row is 110 px tall (section 9.4).
+- Produces, from `src/ui/TopBar.tsx`: `export function TopBar(): React.ReactNode`, the tab row of section 6.3, a `<nav>` of links (section 6.1). It holds one tab, Map (`nav.map`), a link to `/` with `aria-current="page"` on the home and region pages. The change-menu arrows of section 6.3 are drawn on both sides and are `aria-hidden`, because there is no second tab to change to. The tab icon, the selected bands and the arrows are Task 8's symbols `tabIconMap`, `tabSelectedBand` and `changeArrow`, which Task 8 draws here through its `GameSymbol`; until then each is an empty box of its size. The label is upper case in `text-w3-tab`, 16.01 px with letter spacing 0.552 px (sections 3.3 and 6.3; the stylesheet's `w3-type-tab` is 18 px, so size and spacing are arbitrary-value classes with a comment naming section 3.3), `#000000` on the selected tab. Below 64 rem the row is 110 px tall (section 9.4).
 - Produces, from `src/ui/RegionName.tsx`: `export function RegionName(props: { readonly name: string }): React.ReactNode`, the region box of section 6.7: an `h2` in `PANEL`, 48.14 px tall, the name in `w3-type-header text-w3-muted`, its width the text's width plus 20 px.
-- Produces, from `src/ui/MessagePanel.tsx`: `export function MessagePanel(props: { readonly children: React.ReactNode }): React.ReactNode`, the message dialog's body without backdrop, title and message of section 6.15, in `--w3-tooltip` with `frameDialog`. The not-found, failed and no-data states of Plans 01 and 03 render inside it.
+- Produces, from `src/ui/MessagePanel.tsx`: `export function MessagePanel(props: { readonly children: React.ReactNode }): React.ReactNode`, the message dialog's body without backdrop, title and message of section 6.15, on the dialog body's fill, `#0e0d0c` at 0.949 (sections 4.1 and 6.10; section 2.2 has no token for it, so the class is `bg-[rgb(14_13_12/0.949)]` with a comment naming section 6.10), with `frameDialog` (`w3-frame-dialog`). The not-found, failed and no-data states of Plans 01 and 03 render inside it.
 - Modifies `src/map/LayerSwitch.tsx` (Plan 03) to the switch of section 6.6. The props stay `{ manifest, value, onChange }`:
   - A `<fieldset>` whose `<legend>` holds `map.layerSwitch` and is visually hidden (`sr-only`), so the group keeps its name.
   - In it, in this order: a `<button>` named `map.layerPrevious`, an `<output>` holding the label of `value` (`map.layer.regional` or `map.layer.outdoor`), and a `<button>` named `map.layerNext`.
   - Each arrow calls `onChange` with the previous or the next available layer in manifest order, wrapping round. An unavailable layer is skipped. With fewer than two available layers, both arrows are disabled.
   - Each unavailable layer of the manifest has a visually hidden paragraph with `t("map.layer.unavailable", { name })`, `name` being the layer's label, and the fieldset names those paragraphs in `aria-describedby`.
-  - The look: `PANEL` at 348.42 × 47.15 px; the arrows 35.35 × 33.25 px, drawn with Task 8's `mapCategoryArrowLeft` and `mapCategoryArrowRight` symbols; the value in `w3-type-select` and the colour `#ebe3d9`, centred. Keyboard focus shows `w3-sel-map` and the outline. Section 2.2 has no token for `#ebe3d9`; the class is `text-[#ebe3d9]` with a comment naming section 6.6.
+  - The look: `PANEL` at 348.42 × 47.15 px; the arrows 35.35 × 33.25 px, drawn with Task 8's `mapCategoryArrowLeft` and `mapCategoryArrowRight` symbols, which Task 8 adds through its `GameSymbol` (until then each arrow is an empty button of that size with its accessible name); the value in `w3-type-select` and the colour `#ebe3d9`, centred. Keyboard focus shows `w3-sel-map` and the outline. Section 2.2 has no token for `#ebe3d9`; the class is `text-[#ebe3d9]` with a comment naming section 6.6.
   - The shape changes from radio buttons to arrows; the tests of Plan 03 that assert radios change in Step 9.
-- Modifies `src/routes/Root.tsx`: `<header>` holds `<TopBar>` and the `h1` with `app.title`, which is visually hidden, because the game's build 5.0 has no screen title (section 6.3). `<main>` holds the outlet. `<footer>` is the notice of section 12 in `NOTICE`: `about.notice` and, after it, the link `nav.about`. The `nav.home` link of the header is gone; the Map tab is the way home. `Pending` and `NotFound` render a `QUIET_TEXT` paragraph and a `MessagePanel`.
+- Modifies `src/routes/Root.tsx`: `<header>` holds `<TopBar>` and the `h1` with `app.title`, which is visually hidden, because the game's build 5.0 has no screen title (section 6.3). `<main>` holds the outlet. `<footer>` is the notice of section 12 in `NOTICE`: `about.notice` and, after it, the link `nav.about`. The `nav.home` link of the header is gone; the Map tab is the way home. `Pending` renders a `QUIET_TEXT` paragraph; `NotFound` renders `notFound.message` and the home link (`nav.home`, a `TEXT_BUTTON`) in a `MessagePanel` (section 6.15, "No route").
 - Modifies `src/routes/Home.tsx`: the intro is `QUIET_TEXT`; the heading `home.regions` is `w3-type-title text-w3-title`; each region link is a `TEXT_BUTTON`, one per line, in the list. `home.noData` renders in a `MessagePanel`, and only for a failure that is not being retried: `AsyncResult.isFailure(entry) && !entry.waiting`. While `useDataAtom` asks again (a failure with `waiting` set), the page shows what it shows during the first load, the intro alone, not the old failure text.
 - Modifies `src/routes/Region.tsx` and `src/map/atlas-map.css`, the map frame of sections 9.1 and 9.2:
   - From 64 rem (Tailwind's `lg`, 1024 px): the region page is the game's map screen. The map area runs from 110 px below the top to 110 px above the bottom of the viewport, full width (`mcVisibleArea`, 0, 110 to 1920, 970). The parts are placed at the positions of section 9.2, in CSS pixels from the corner they are anchored to: a part anchored to the top left is at `left: x; top: y`, one anchored to the bottom left at `left: x; bottom: 1080 − y − height`. The region box is at (59.2, 116.7) and the layer switch at (47.84, 914). Tasks 11 to 13 place the search field, the legend and the card the same way.
@@ -167,9 +167,9 @@ Prototype: the stylesheet of section 2.3 and the shadcn commands below ran in a 
   - The vignette of section 9.2 (`w3-vignette`, Task 8's bitmap) covers the map's left part, from x −524, 2930.5 × 1053.5 px, with `pointer-events: none`.
   - `.atlas-map` becomes `width: 100%; height: 100%;` inside its positioned container.
   - The map element keeps `role="application"` and its accessible name `t("map.label")`. Plan 03's review script `tools/review/layer-shots.ts` and the end-to-end tests find the map by that role and name, so the restyle changes neither.
-  - The loading, not-found and failed states are those of section 6.15: `region.loading` as a `QUIET_TEXT` paragraph centred in the map area, the other two in a `MessagePanel`, with the home link as a `TEXT_BUTTON`.
+  - The loading, not-found and failed states are those of section 6.15: `region.loading` as a paragraph in `w3-type-body text-w3-body` (23 px `#b8aa98`) centred in the map area, the other two in a `MessagePanel`, with the home link as a `TEXT_BUTTON`.
   - A failure that is being retried is a load in progress. When the page mounts with a failed data atom, `useDataAtom` asks again, and while that retry is in flight the result is a failure with `waiting` set. The page shows `region.loading` then, not the old failure text: the loading branch becomes `if (!AsyncResult.isFailure(result) || result.waiting)`. The not-found and failed branches are unchanged, so a failure without a typed error still shows `region.loadFailed` once the retry has answered. Today `Region.tsx` and `Home.tsx` show the old failure until the retry answers (review note N1 of Plan 03).
-- Produces, from `src/routes/Design.tsx`: `export function Design(): React.ReactNode`, the components page, loaded with `lazyRouteComponent` on the path `/design` like the region page. It is not linked from the app. Every element and every state the atlas draws is on it, each in its own box with `data-fidelity="<group>/<element>/<state>"`, the name Task 16 compares it under. Groups are `shell`, `button`, `layer`, `legend`, `search`, `card`, `preview`, `dialog`, `keys`, `pins` and `frames`. A state the game draws on a timeline (the selection pulse) is pinned with `data-pulse-frame="first"` or `"lowest"`, the hooks section 2.3 already has. This task puts these on it:
+- Produces, from `src/routes/Design.tsx`: `export function Design(): React.ReactNode`, the components page, loaded with `lazyRouteComponent` on the path `/design` like the region page. It is not linked from the app. Every element and every state the atlas draws is on it, each in its own box with `data-fidelity="<group>/<element>/<state>"`, the name Task 16 compares it under. Groups are `shell`, `button`, `layer`, `legend`, `search`, `card`, `preview`, `dialog`, `keys`, `pins`, `frames` and, from Task 8, `symbols`. A state the game draws on a timeline (the selection pulse) is pinned with `data-pulse-frame="first"` or `"lowest"`, the hooks section 2.3 already has. This task puts these on it:
   - `shell/tab/selected`, `shell/notice/rest`, `shell/region-name/rest`
   - `button/text/rest`, `button/text/hover`, `button/text/pressed`, `button/text/disabled`, `button/text/focus`
   - `layer/switch/regional`, `layer/switch/outdoor`, `layer/switch/one-available`, `layer/switch/focus`
@@ -333,7 +333,7 @@ Every expected value below is a value of `docs/ui.md`, in the form `getComputedS
 ```tsx
 /// <reference types="@vitest/browser-playwright" />
 import { useState } from "react"
-import { afterEach, expect, test } from "vitest"
+import { afterEach, beforeEach, expect, test } from "vitest"
 import { cdp, page, userEvent } from "vitest/browser"
 import { render } from "vitest-browser-react"
 import "../../src/index.css"
@@ -343,6 +343,10 @@ import { TEXT_BUTTON } from "../../src/ui/classes.ts"
 
 const LABEL = "label"
 const root = () => getComputedStyle(document.documentElement)
+// The values are 1080p values, which hold from 48 rem; Vitest's default viewport is 414 px wide.
+beforeEach(async () => {
+  await page.viewport(1280, 800)
+})
 afterEach(async () => {
   await cdp().send("Emulation.setEmulatedMedia", { features: [] })
   await page.viewport(414, 896)
@@ -521,11 +525,13 @@ Expected: 7 tests pass in the first file; in the second, the five retry tests pa
 |---|---|
 | `tests/map/layer-switch.browser.test.tsx`, "two switches on one page are two radio groups" | Renamed "two switches on one page are two groups, each with its own value". Each switch is found as `page.getByRole("group", { name: en.map.layerSwitch }).nth(i)`; the first group's `status` has the text `en.map.layer.regional`, the second's `en.map.layer.outdoor` |
 | Same file, new test "the arrows step to the other available layer and are disabled when there is none" | With both layers available, a click on `map.layerNext` and one on `map.layerPrevious` each call `onChange` with `"outdoor"` when the value is `"regional"`. With the manifest's outdoor layer `Unavailable`, both arrows are disabled and the group's accessible description is `fill(en.map.layer.unavailable, { name: en.map.layer.outdoor })` |
-| Same file, new test "the value is 21 px #ebe3d9 in upper case (section 6.6)" | The `status`'s computed `fontSize`, `color` and `textTransform` are `"21px"`, `"rgb(235, 227, 217)"` and `"uppercase"`; the file imports `src/index.css` |
+| Same file, new test "the value is 21 px #ebe3d9 in upper case (section 6.6)" | At a viewport of 1280 × 800 (`page.viewport(1280, 800)` at the start of the test, `page.viewport(414, 896)` in an `afterEach`; below 48 rem the type scale is 0.8), the `status`'s computed `fontSize`, `color` and `textTransform` are `"21px"`, `"rgb(235, 227, 217)"` and `"uppercase"`; the file imports `src/index.css` |
 | `tests/routes/region.browser.test.tsx`, the helper `radio` | Replaced by `layerValue = () => page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status")` and `nextLayer = () => page.getByRole("button", { name: en.map.layerNext })` |
 | Same file, every `expect.element(radio(<label>)).toBeChecked()` | `expect.element(layerValue()).toHaveTextContent(<label>)` |
 | Same file, every `radio(<label>).click()` | `nextLayer().click()`; in these tests the next layer is the one the old line clicked |
 | Same file, `toBeDisabled()` and `toHaveAccessibleDescription(en.map.layer.unavailable)` on the unavailable regional layer | `expect.element(nextLayer()).toBeDisabled()` and `expect.element(page.getByRole("group", { name: en.map.layerSwitch })).toHaveAccessibleDescription(fill(en.map.layer.unavailable, { name: en.map.layer.regional }))`, with a local `fill` as in the other tests of this plan |
+| Same file, the helper `nav` and its two calls `nav(en.nav.home)` | `nav(en.nav.map)`: the header's `nav.home` link is gone and the Map tab, in the tab row's `nav`, is the way home |
+| Same file, the call `nav(en.nav.about)` | `page.getByRole("contentinfo").getByRole("link", { name: en.nav.about })`: the About link is in the footer |
 | `e2e/smoke.spec.ts`, the two `getByRole("radio", { name: "Outdoor minimap" })` lines | `expect(page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status")).toHaveText(en.map.layer.outdoor)`, importing `en` from `./catalog.ts` once Task 13 has created it; until then the literal `"Outdoor minimap"` stays as the expected text |
 
 No other assertion changes. `tests/app/shell.browser.test.tsx` passes unchanged: the `h1` is visually hidden but in the page, the footer still holds `about.notice`, and the About link is in it.
@@ -551,7 +557,7 @@ Expected: 4 tests pass.
 
 The region page and the components page are lazy. Nothing the entry chunk imports may import `ol` as a value. The files this task adds to the entry (`src/ui/*`, `src/fonts.ts`) and the shell routes import nothing from `ol` and no module of `src/map/`.
 
-Run: `git grep -l -e 'from "ol' -e 'map/' -- src/ui src/fonts.ts src/routes/Root.tsx src/routes/Home.tsx src/routes/About.tsx src/main.tsx src/App.tsx`
+Run: `git grep --untracked -l -e 'from "ol' -e 'map/' -- src/ui src/fonts.ts src/routes/Root.tsx src/routes/Home.tsx src/routes/About.tsx src/main.tsx src/App.tsx`
 Expected: no output, exit code 1.
 
 Run: `pnpm run build`
@@ -2179,6 +2185,8 @@ Expected: the tests in this table fail, and only they. Change exactly these line
 | `tests/extraction/run.test.ts`, "the strings file holds only the strings a manifest refers to" | Rename it "the strings file holds only the strings a manifest or the legend refers to". The expected `strings` gain `"9000200": "Entrance"`, `"9000201": "Signpost"`, `"9000210": "General"`, `"9000211": "Exploration"`, `"9000212": "Buffs"` |
 | `tests/extraction/run.test.ts`, "the coverage report counts every family" | `strings` is found 7, emitted 7 |
 
+The type check also needs one change no test run shows: in `tests/routes/region.browser.test.tsx`, Task 1's `DYING` service gains `legend: Effect.die("boom")` and `interiors: () => Effect.die("boom")`, because `AtlasData.of` takes every member of the service.
+
 Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check`
 Expected: 3 + 3 new tests pass with the rest; every command exits 0.
 
@@ -3259,7 +3267,8 @@ Prototype: the scratch build of 2026-12-08 (`game-ui/build.mjs` in the fidelity 
 **Files:**
 - Create: `tools/extract/ui-elements.ts`, `tools/fixtures/ui-elements.ts`, `src/ui/gameUi.tsx`
 - Modify: `src/data/schema.ts`, `src/data/atlas-data.ts`, `tools/extract/swf.ts`, `tools/extract/pin-symbols.ts`, `tools/extract/run.ts`, `src/routes/Root.tsx`, `src/routes/Design.tsx`
-- Modify, tests of earlier tasks: `tests/extraction/helpers.ts`, `tests/extraction/swf.test.ts`, `tests/extraction/run.test.ts`, `tests/extraction/real-game.test.ts`, `tests/data/atlas-data.browser.test.tsx`, `tests/ui/design-page.browser.test.tsx`
+- Modify, components of Task 1: `src/map/LayerSwitch.tsx`, `src/ui/TopBar.tsx`
+- Modify, tests of earlier tasks: `tests/extraction/helpers.ts`, `tests/extraction/swf.test.ts`, `tests/extraction/run.test.ts`, `tests/extraction/real-game.test.ts`, `tests/data/atlas-data.browser.test.tsx`, `tests/ui/design-page.browser.test.tsx`, `tests/routes/region.browser.test.tsx`
 - Test: `tests/extraction/ui-elements.test.ts`, `tests/ui/game-ui.browser.test.tsx`
 
 **Interfaces:**
@@ -3562,7 +3571,9 @@ Expected: FAIL, `src/ui/gameUi.tsx` cannot be found.
 
 - [ ] **Step 6: Write `src/ui/gameUi.tsx`, the atom, and wire the provider**
 
-Write the module, add `uiElements` and `uiElementsAtom` to `src/data/atlas-data.ts`, wrap the outlet of `Root.tsx` in `GameUiProvider`, and add the symbol boxes to `Design.tsx`.
+Write the module, add `uiElements` and `uiElementsAtom` to `src/data/atlas-data.ts`, wrap the outlet of `Root.tsx` in `GameUiProvider`, and add the symbol boxes to `Design.tsx`. Draw the symbols Task 1's components name through `GameSymbol`: `mapCategoryArrowLeft` and `mapCategoryArrowRight` in the arrows of `LayerSwitch.tsx`, and `changeArrow`, `tabSelectedBand` and `tabIconMap` in `TopBar.tsx`. Task 1 left those places as empty boxes of their size, because `GameSymbol` did not exist yet.
+
+`tests/routes/region.browser.test.tsx`: Task 1's `DYING` service gains `uiElements: Effect.die("boom")`, because `AtlasData.of` takes every member of the service.
 
 `tests/data/atlas-data.browser.test.tsx` gains one test: an entry without `uiElements` resolves `uiElements` to `undefined` with no request; one with it requests `<base>data/ui-elements.<hash>.json` once. `tests/ui/design-page.browser.test.tsx`'s list of `data-fidelity` names gains `symbols/<name>/rest` for each symbol of `UI_ELEMENTS`.
 
@@ -3613,7 +3624,7 @@ Expected: passes.
 - [ ] **Step 9: Commit**
 
 ```bash
-git add src/data/schema.ts src/data/atlas-data.ts src/ui/gameUi.tsx src/routes/Root.tsx src/routes/Design.tsx tools/extract/swf.ts tools/extract/pin-symbols.ts tools/extract/ui-elements.ts tools/extract/run.ts tools/fixtures/ui-elements.ts tests/extraction tests/ui tests/data
+git add src/data/schema.ts src/data/atlas-data.ts src/ui/gameUi.tsx src/ui/TopBar.tsx src/map/LayerSwitch.tsx src/routes/Root.tsx src/routes/Design.tsx tools/extract/swf.ts tools/extract/pin-symbols.ts tools/extract/ui-elements.ts tools/extract/run.ts tools/fixtures/ui-elements.ts tests/extraction tests/ui tests/data tests/routes/region.browser.test.tsx
 git commit -m "feat: extract the interface frames and symbols from the menu movies and install them"
 ```
 
@@ -3627,8 +3638,8 @@ Prototype: the clustering test below ran on 2026-12-08 against a throwaway imple
 
 **Files:**
 - Create: `src/map/tokens.ts`, `src/map/pin-symbols.ts`, `src/map/symbols.ts`, `src/map/filters.ts`, `src/map/features.ts`, `src/map/pin-art.ts`
-- Modify: `src/data/atlas-data.ts`, `src/routes/Design.tsx`
-- Modify, tests of earlier tasks: `tests/data/atlas-data.browser.test.tsx`, `tests/ui/design-page.browser.test.tsx`
+- Modify: `src/data/atlas-data.ts`, `src/routes/Design.tsx`, `src/i18n/locales/en/ui.json`, `src/i18n/resources.d.ts`
+- Modify, tests of earlier tasks: `tests/data/atlas-data.browser.test.tsx`, `tests/ui/design-page.browser.test.tsx`, `tests/routes/region.browser.test.tsx`
 - Test: `tests/map/filters.test.ts`, `tests/map/pin-symbols.browser.test.ts`, `tests/map/features.browser.test.ts`
 
 **Interfaces:**
@@ -4032,7 +4043,7 @@ Expected: FAIL, cannot find `../../src/map/filters.ts`, `../../src/map/pin-symbo
 
 - [ ] **Step 5: Write `src/map/tokens.ts`, `src/map/pin-symbols.ts`, `src/map/symbols.ts`, `src/map/filters.ts`, `src/map/features.ts` and `src/map/pin-art.ts`, and the atom**
 
-Add `pinSymbols` and `pinSymbolsAtom` to `src/data/atlas-data.ts`, and the pin boxes to `src/routes/Design.tsx`. `tests/data/atlas-data.browser.test.tsx` gains one test: an entry without `pinSymbols` resolves to `undefined` with no request; one with it requests `<base>data/pin-symbols.<hash>.json` once. The list of names in `tests/ui/design-page.browser.test.tsx` gains `pins/badge/rest`, `pins/cluster-one-type/rest` and `pins/label/rest`, and one more check: under the fixture app the `pins/badge/rest` box holds a canvas whose centre pixel is `[0, 0, 0, 191]`. The words "Novigrad" and the count come through `t(…)`: the label is `t("design.sampleLabel")`, a new catalog key.
+Add `pinSymbols` and `pinSymbolsAtom` to `src/data/atlas-data.ts`, and the pin boxes to `src/routes/Design.tsx`. In `tests/routes/region.browser.test.tsx`, Task 1's `DYING` service gains `pinSymbols: Effect.die("boom")`, because `AtlasData.of` takes every member of the service. `tests/data/atlas-data.browser.test.tsx` gains one test: an entry without `pinSymbols` resolves to `undefined` with no request; one with it requests `<base>data/pin-symbols.<hash>.json` once. The list of names in `tests/ui/design-page.browser.test.tsx` gains `pins/badge/rest`, `pins/cluster-one-type/rest` and `pins/label/rest`, and one more check: under the fixture app the `pins/badge/rest` box holds a canvas whose centre pixel is `[0, 0, 0, 191]`. The words "Novigrad" and the count come through `t(…)`: the label is `t("design.sampleLabel")`, a new catalog key.
 
 - [ ] **Step 6: Run the tests to verify they pass**
 
@@ -4045,7 +4056,7 @@ Run: `pnpm check`
 Expected: passes.
 
 ```bash
-git add src/map/tokens.ts src/map/pin-symbols.ts src/map/symbols.ts src/map/filters.ts src/map/features.ts src/map/pin-art.ts src/data/atlas-data.ts src/routes/Design.tsx src/i18n/locales/en/ui.json src/i18n/resources.d.ts tests/map tests/data/atlas-data.browser.test.tsx tests/ui/design-page.browser.test.tsx
+git add src/map/tokens.ts src/map/pin-symbols.ts src/map/symbols.ts src/map/filters.ts src/map/features.ts src/map/pin-art.ts src/data/atlas-data.ts src/routes/Design.tsx src/i18n/locales/en/ui.json src/i18n/resources.d.ts tests/map tests/data/atlas-data.browser.test.tsx tests/ui/design-page.browser.test.tsx tests/routes/region.browser.test.tsx
 git commit -m "feat: draw the game's pin symbols, filtered, then clustered"
 ```
 
@@ -4871,7 +4882,7 @@ Expected: all pass. `i18n:check` reports no unused key: each of the eighteen is 
 - [ ] **Step 12: Commit**
 
 ```bash
-git add src tests/ui/filters.browser.test.tsx tests/routes tests/state/url.test.ts
+git add src tests/ui/filters.browser.test.tsx tests/ui/design-page.browser.test.tsx tests/routes tests/state/url.test.ts
 git commit -m "feat: show filterable pins on the region page with the selection in the URL"
 ```
 
@@ -5254,7 +5265,7 @@ Expected: all pass.
 - [ ] **Step 14: Commit**
 
 ```bash
-git add package.json pnpm-lock.yaml src tests/search tests/ui/search.browser.test.tsx tests/routes/region-pins.browser.test.tsx
+git add package.json pnpm-lock.yaml src tests/search tests/ui/search.browser.test.tsx tests/ui/design-page.browser.test.tsx tests/routes/region-pins.browser.test.tsx
 git commit -m "feat: find a place by name"
 ```
 
@@ -5279,7 +5290,7 @@ The look: [`docs/ui.md`](../../ui.md), sections 6.9 (the floor preview), 6.10 (t
 - Test: `tests/interiors/footprints.browser.test.ts`, `tests/interiors/dialog.browser.test.tsx`, `tests/routes/region-interiors.browser.test.tsx`
 
 **Interfaces:**
-- Consumes: `InteriorIndex`, `Interior`, `InteriorFloor`, `FloorId` from the schema; `findFloor`, `entranceFloors`, `isMapped`, `worldToFloor` from Task 3; `interiorsAtom` from Task 5; `FOOTPRINT_OVERLAY`, `PreviewTarget` from Task 10; `FeatureCard`, `MapInteractions` from Task 11; `featureLabel`; `Button`, `Dialog`, `DialogContent`, `DialogTitle`, `DialogDescription` from Task 1.
+- Consumes: `InteriorIndex`, `Interior`, `InteriorFloor`, `FloorId` from the schema; `findFloor`, `entranceFloors`, `isMapped`, `worldToFloor` from Task 3; `interiorsAtom` from Task 5; `FOOTPRINT_OVERLAY`, `PreviewTarget` from Task 10; `FeatureCard`, `MapInteractions` from Task 11; `GameSymbol` from Task 8; `featureLabel`; `Button`, `Dialog`, `DialogContent`, `DialogTitle`, `DialogDescription` from Task 1.
 - Produces, from `src/interiors/footprints.ts`:
 
   ```ts
@@ -5306,7 +5317,7 @@ The look: [`docs/ui.md`](../../ui.md), sections 6.9 (the floor preview), 6.10 (t
   ```
 
   - `InteriorDialog` always renders `<Dialog open={props.open !== undefined} onOpenChange={(next) => { if (!next) props.onClose() }}>`, and inside it, only while open, `<DialogContent showCloseButton={false}>` at most 720 px wide. The root stays mounted so that the dialog can return focus when it closes.
-  - The look is the game's message dialog of section 6.10, through the overrides of section 6.2: body `#0e0d0c` at 0.949 in `w3-frame-dialog`, Task 8's `dialogHeader` bitmap, the title 24 px `#888478` centred and upper case, the description 24 px `#eddec1` centred, the buttons in `w3-frame-input-area`; floor buttons are the atlas's text buttons with `aria-pressed`. The backdrop is Task 1's (black at 0.898, no blur, no animation).
+  - The look is the game's message dialog of section 6.10, through the overrides of section 6.2: body `#0e0d0c` at 0.949 in `w3-frame-dialog`, the header of section 6.10 (Task 8's `dialogHeader` symbol, through `GameSymbol`), the title 24 px `#888478` centred and upper case with letter spacing 1 px (section 3.3), the description 24 px `#eddec1` centred, the buttons in `w3-frame-input-area`; floor buttons are the atlas's text buttons with `aria-pressed`. The backdrop is Task 1's (black at 0.898, no blur, no animation).
   - In the content: `<DialogTitle>` with `props.name ?? t("interior.title")`; `<DialogDescription>` with `interior.description`; when the interior has more than one floor, a `<div role="group">` named `interior.floors` with one `Button` for each floor in stored order, labelled `interior.floor` with its number, with `aria-pressed` true on the open floor, calling `onFloorChange` with the floor's ID; then `<FloorPicture>`; then a `Button` with `interior.close` that calls `onClose`.
   - `FloorPicture` of a floor without an image is a paragraph with `interior.missing`. Otherwise it is a `relative` box holding `<img src={baseUrl + image.path} width={image.width} height={image.height} alt={t("interior.imageAlt", { number })} />` and one marker for each entrance of the interior whose `floorId` is this floor and whose pixel, from `worldToFloor(floor, entrance.position)`, lies inside the picture. A marker is a `<span role="img">` named `interior.entrance`, positioned with `left` and `top` in percent of the picture's size, carrying the pixel rounded to one decimal in `data-u` and `data-v`. An entrance linked as `nearest` usually lies outside the picture and is not drawn.
 
@@ -5937,7 +5948,7 @@ Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check 
 Expected: all pass.
 
 ```bash
-git add src e2e/catalog.ts e2e/interiors.spec.ts tests/interiors tests/routes/region-interiors.browser.test.tsx
+git add src e2e/catalog.ts e2e/interiors.spec.ts tests/interiors tests/routes/region-interiors.browser.test.tsx tests/ui/design-page.browser.test.tsx
 git commit -m "feat: preview and open the floor plan of a cave or building"
 ```
 
@@ -6075,7 +6086,7 @@ The package is a beta with no breaking-change policy. If `node_modules/@tanstack
 - Test: `tests/shortcuts/shortcuts.browser.test.tsx`
 
 **Interfaces:**
-- Consumes: `useHotkeys`, `HotkeysProvider`, `useFormatForDisplay`, `useFormatForAria`, `HotkeyChord` from `@tanstack/react-hotkeys`; `SearchBox` from Task 12; `LayerSwitch`, `availableLayers`, `effectiveLayer` from Plan 03; `findFloor` from Task 3; the preferences of Task 6; `Button`, `Checkbox`, `Dialog`, `DialogContent`, `DialogTitle`, `DialogDescription` from Task 1.
+- Consumes: `useHotkeys`, `HotkeysProvider`, `useFormatForDisplay`, `useFormatForAria`, `HotkeyChord` from `@tanstack/react-hotkeys`; `SearchBox` from Task 12; `LayerSwitch`, `availableLayers`, `effectiveLayer` from Plan 03; `findFloor` from Task 3; the preferences of Task 6; `GameSymbol` from Task 8; `Button`, `Checkbox`, `Dialog`, `DialogContent`, `DialogTitle`, `DialogDescription` from Task 1.
 - Produces, exactly as Plan 05 expects it:
 
   ```ts
@@ -6145,7 +6156,7 @@ The package is a beta with no breaking-change policy. If `node_modules/@tanstack
     | `floorDown`, `floorUp` | `setSearch({ floor }, { replace: true })` with the ID of `open.interior.floors[open.number - 2]` or `[open.number]`, where `open` is the `findFloor` result the dialog shows | no floor is open, or there is no floor below or above |
     | `help` | `() => setHelpOpen(true)` | never |
 
-  - Each Escape therefore closes one thing: an open dialog or result list handles it before any shortcut, then the preview, the card, the filter panel and the selection, in that order. Escape in the search field with its list closed empties the field (Task 12) and also runs `close`; this is deliberate, and the fourth test of Step 3 pins it. From 768 px the filter panel is always shown, so `F` changes nothing visible there.
+  - Each Escape therefore closes one thing: an open dialog or result list handles it before any shortcut, then the preview, the card, the filter panel and the selection, in that order. Escape in the search field with its list closed empties the field (Task 12) and also runs `close`; this is deliberate, and the fourth test of Step 3 pins it. From 64 rem (1024 px, `lg:`, Task 11) the filter panel is always shown, so `F` changes nothing visible there.
 - Catalog keys added: `shortcuts.heading` "Keyboard shortcuts", `shortcuts.open` "Show keyboard shortcuts", `shortcuts.description` "Single-key shortcuts do nothing while you type in a field.", `shortcuts.closeDialog` "Close", `shortcuts.singleKeys` "Single-key shortcuts", `shortcuts.search` "Go to the search field", `shortcuts.searchPalette` "Go to the search field, even from another field", `shortcuts.close` "Close the card or the filter panel, or clear the selection", `shortcuts.layer` "Switch to the next map layer", `shortcuts.filters` "Open or close the filter panel", `shortcuts.floorDown` "Floor below", `shortcuts.floorUp` "Floor above", `shortcuts.help` "Show this list".
 
 - [ ] **Step 1: Install TanStack Hotkeys**
@@ -6421,6 +6432,7 @@ export function ShortcutHelp(props: { readonly open: boolean; readonly onClose: 
 }
 ```
 
+- The code is the behaviour that ran in the prototype. The look of the Interfaces (the game's message dialog, `<kbd className="w3-key">`, the check box row with `checkOff` or `checkOn`) is added to it; the tests above read roles, names and text, so the look changes none of them.
 - The `Checkbox` reports `boolean | "indeterminate"`, hence `checked === true`.
 - The dialog's root stays mounted and its content renders only while open, as in `InteriorDialog`, so that it returns focus when it closes.
 - Add `singleKeyShortcutsAtom` to `src/state/preferences.ts` as given in the Interfaces.
@@ -6446,7 +6458,7 @@ test("the slash key is an ordinary character in the field", async () => {
 Then change `src/ui/SearchBox.tsx` and `src/map/LayerSwitch.tsx` as the Interfaces say.
 
 Run: `pnpm test --project browser tests/ui/search.browser.test.tsx tests/shortcuts`
-Expected: 7 tests pass in each file.
+Expected: 8 tests pass in `search.browser.test.tsx` and 7 in `shortcuts.browser.test.tsx`.
 
 - [ ] **Step 8: Add the failing region tests to `tests/routes/region-interiors.browser.test.tsx`**
 
@@ -6620,7 +6632,7 @@ Write `src/shortcuts/ShortcutsProvider.tsx` as the Interfaces show it, with `use
 - [ ] **Step 10: Run the browser tests**
 
 Run: `pnpm test --project browser tests/routes tests/interiors tests/ui tests/shortcuts`
-Expected: 16 tests pass in `region-interiors.browser.test.tsx`, 11 in `region-pins.browser.test.tsx` and 21 in `region.browser.test.tsx`; 2 and 9 in `tests/interiors`; 7 in `search.browser.test.tsx`; 7 in `shortcuts.browser.test.tsx`; the other files in `tests/ui` as before. Run `region-interiors.browser.test.tsx` three times in a row; all three runs must pass.
+Expected: 16 tests pass in `region-interiors.browser.test.tsx`, 11 in `region-pins.browser.test.tsx` and 21 in `region.browser.test.tsx`; 2 and 9 in `tests/interiors`; 8 in `search.browser.test.tsx`; 7 in `shortcuts.browser.test.tsx`; the other files in `tests/ui` as before. Run `region-interiors.browser.test.tsx` three times in a row; all three runs must pass.
 
 - [ ] **Step 11: Add the end-to-end test**
 
@@ -6650,7 +6662,7 @@ Run: `pnpm check`
 Expected: exits 0.
 
 ```bash
-git add package.json pnpm-lock.yaml src tests/shortcuts tests/ui/search.browser.test.tsx tests/routes/region-interiors.browser.test.tsx e2e/interiors.spec.ts
+git add package.json pnpm-lock.yaml src tests/shortcuts tests/ui/search.browser.test.tsx tests/ui/design-page.browser.test.tsx tests/routes/region-interiors.browser.test.tsx e2e/interiors.spec.ts
 git commit -m "feat: add keyboard shortcuts with a help list and a switch for single keys"
 ```
 
@@ -6849,17 +6861,13 @@ test("a calibrated entry may be 2 points of share and 0.005 of SSIM worse than i
 The PNGs are synthetic, written by the test into a temporary folder; no game artwork.
 
 ```ts
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import sharp from "sharp"
-import { afterEach, expect, test } from "vitest"
+import { expect, test } from "vitest"
 import { loadManifest } from "../../tools/fidelity/manifest.ts"
+import { tempDir } from "../extraction/helpers.ts"
 
-const folders: Array<string> = []
-afterEach(() => {
-  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true })
-})
 const png = () => sharp({ create: { width: 2, height: 2, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer()
 const ENTRY = {
   id: "pins/Whetstone/map",
@@ -6872,8 +6880,8 @@ const ENTRY = {
   judgement: { _tag: "Calibrated", pixel: 24, calibration: { "1": { share: 0.05, ssim: 0.9 }, "2": { share: 0.04, ssim: 0.92 } } },
 }
 const folderWith = async (entries: ReadonlyArray<unknown>, files: ReadonlyArray<string>): Promise<string> => {
-  const folder = mkdtempSync(join(tmpdir(), "fidelity-"))
-  folders.push(folder)
+  // removed when the test file ends (Global Constraints: never mkdtempSync)
+  const folder = tempDir("fidelity-")
   writeFileSync(join(folder, "manifest.json"), JSON.stringify({ version: 1, entries }))
   for (const file of files) {
     const path = join(folder, file)
