@@ -52,7 +52,14 @@ const collected = (files: Readonly<Record<string, Uint8Array>>) => {
 };
 const TEMPLATE = "fixtures/buildings/shed_interior.w2ent";
 const SHED = "levels/fixture_land/town/shed.w2l";
-const shedLayer = writeLayer([{ className: "CEntity", guid: HUT_A, template: TEMPLATE }]);
+const shedLayer = writeLayer([
+  {
+    className: "CEntity",
+    guid: HUT_A,
+    template: TEMPLATE,
+    transform: { position: { x: 1, y: 2, z: 3 } },
+  },
+]);
 
 const run = async (detailRegions: ReadonlyArray<string>) => {
   const out = emptyDir();

@@ -189,13 +189,14 @@ const group = writeJournal({
   properties: [guid("A0000000-00000000-00000000-000000FF")],
 });
 
-/** A layer of `CGameplayEntity` entities, each with one tag and a position. */
-const taggedLayer = (entities: ReadonlyArray<readonly [string, Triple]>): Uint8Array =>
+const taggedLayer = (entities: ReadonlyArray<readonly [string, Triple?]>): Uint8Array =>
   writeLayer(
-    entities.map(([tag, [x, y, z]]) => ({
+    entities.map(([tag, position]) => ({
       className: "CGameplayEntity",
       tags: [tag],
-      transform: { position: { x, y, z } },
+      ...(position === undefined
+        ? {}
+        : { transform: { position: { x: position[0], y: position[1], z: position[2] } } }),
     })),
   );
 
@@ -442,6 +443,7 @@ export const questsPart: FixturePart = {
         ["fq_door", [180, -160, 5]],
         ["fq_ferry", [75, -185, 2]],
         ["fq_ferry", [70, -180, 2]],
+        ["fq_nowhere"],
       ]),
     ),
     resource("levels/other_land/quests/far.w2l", taggedLayer([["fq_nowhere", [1, 1, 1]]])),

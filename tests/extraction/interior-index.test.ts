@@ -7,7 +7,7 @@ import {
   buildInteriorIndex,
   textureNames,
 } from "../../tools/extract/interiors.ts";
-import type { LayerEntity, Transform } from "../../tools/extract/layers.ts";
+import type { LayerEntity } from "../../tools/extract/layers.ts";
 import { feature } from "../builders.ts";
 import { caught, corruptInput, round } from "./helpers.ts";
 
@@ -29,8 +29,13 @@ const CAVES = "levels/fixture_land/caves/cave.w2l";
 type Triple = readonly [number, number, number];
 const xyz = ([x, y, z]: Triple) => ({ x, y, z });
 const vector = ([x, y, z]: Triple) => ({ X: x, Y: y, Z: z, W: 1 });
-const transform = (position: Triple, yaw = 0, scale: Triple = [1, 1, 1]): Transform => ({
+const transform = (
+  position: Triple,
+  yaw = 0,
+  scale: Triple = [1, 1, 1],
+): LayerEntity["transform"] => ({
   position: xyz(position),
+  positionStored: true,
   rotation: { roll: 0, pitch: 0, yaw },
   scale: xyz(scale),
 });
@@ -310,6 +315,18 @@ test("an entity-kind cave is centred on its entity and drawn along the world axe
     footprint: "stored",
     entrances: "position",
   });
+});
+
+test("an interior without a stored entity position gets no floor at the origin", () => {
+  const unplaced = {
+    ...cave,
+    entity: {
+      ...cave.entity,
+      transform: { ...transform([0, 0, 0]), positionStored: false },
+    },
+  };
+  const { index } = build([unplaced]);
+  expect(index.interiors).toEqual([]);
 });
 
 test("entrance pins are linked by position: inside, else the nearest within 15 m, else not at all", () => {

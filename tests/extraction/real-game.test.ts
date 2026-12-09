@@ -12,6 +12,7 @@ import {
   UiElementsFile,
 } from "../../src/data/schema.ts";
 import { isMapped, worldToFloor } from "../../src/interiors/model.ts";
+import { markersOf } from "../../src/quests/model.ts";
 import { RawValue } from "../../tools/extract/cr2w-values.ts";
 import { parseResource } from "../../tools/extract/cr2w.ts";
 import { pinFeature, pinNameKey } from "../../tools/extract/features.ts";
@@ -715,7 +716,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         "quest-pin",
         "quest-start",
       ].map((kind) => unresolvedKinds.filter((each) => each === kind).length),
-    ).toEqual([1, 1, 26, 114, 64]);
+    ).toEqual([1, 1, 26, 114, 104]);
 
     const velen = entry.regions.find((region) => region.id === "velen-novigrad")!;
     const regionDir = dirname(join(first, velen.manifest));
@@ -833,7 +834,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     const places = createTagIndex();
     scanLayers(game, region.worldDirs, [places.visitor]);
     const english = readStringTable(game.stringTable("en"));
-    const { index, rows } = resolveQuests(
+    const { index, rows, unresolved } = resolveQuests(
       region,
       { sources, places, features: [], interiors: undefined },
       english,
@@ -883,6 +884,18 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       SearchArea: 467,
       Unresolved: 217,
     });
+    expect(unresolved.filter(({ kind }) => kind === "quest-start")).toHaveLength(40);
+    const positions = index.quests.flatMap((quest) => [
+      ...markersOf(
+        quest.id,
+        "start",
+        quest.starts.map(({ location }) => location),
+      ),
+      ...quest.objectives.flatMap(({ id, locations }) => markersOf(quest.id, id, locations)),
+    ]);
+    expect(positions.filter(({ position: { x, y, z } }) => x === 0 && y === 0 && z === 0)).toEqual(
+      [],
+    );
     expect(
       index.quests.filter((quest) => quest.objectives.some((entry) => entry.branch !== undefined)),
     ).toHaveLength(0);

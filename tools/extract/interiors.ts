@@ -297,7 +297,8 @@ function linksOf(
  * outline or height cannot be read.
  */
 export function buildInteriorIndex(input: InteriorBuildInput): InteriorBuildResult {
-  const sources = numbered(input.sources.toSorted(bySourcePlace), ({ entity }) => entity.guid);
+  const placed = input.sources.filter(({ entity }) => entity.transform.positionStored);
+  const sources = numbered(placed.toSorted(bySourcePlace), ({ entity }) => entity.guid);
   const unmapped: Array<InteriorBuildResult["unmapped"][number]> = [];
 
   const interiors = sources.map(([source, id]): InteriorJson => {
@@ -439,6 +440,7 @@ export function createInteriorCollector(game: Game): InteriorCollector {
     visitor: (entities, layer) => {
       let layerHash: string | undefined;
       for (const entity of entities) {
+        if (!entity.transform.positionStored) continue;
         const own = entity.components.filter(isArea);
         const fromTemplate = own.length === 0;
         const areas = !fromTemplate
