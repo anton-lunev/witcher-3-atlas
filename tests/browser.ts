@@ -25,6 +25,10 @@ export const serve = (
     return new Response("no", { status: 404 });
   });
 
+/** The URLs `fetch` was called with, in call order. */
+export const requestedUrls = (spy: ReturnType<typeof serve>): Array<string> =>
+  spy.mock.calls.map(([input]) => urlOf(input));
+
 /** Records every image the page asks for and answers each with `answer`, a transparent pixel by default. */
 export const recordImages = (answer = PIXEL): Array<string> => {
   const requested: Array<string> = [];
