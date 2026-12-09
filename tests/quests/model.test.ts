@@ -71,7 +71,7 @@ test("with no quest chosen the map holds only starts, of the types that are not 
   ]);
 });
 
-test("a quest gives one start marker per exact position", () => {
+test("a quest collapses identical starts and keeps distinct positions", () => {
   const start = errand!.starts[0]!;
   const { location } = start;
   if (location._tag !== "Point") throw new Error("Expected a point start");
@@ -87,6 +87,39 @@ test("a quest gives one start marker per exact position", () => {
   expect(
     mapMarkers([{ ...errand!, starts }], undefined, [], []).map((marker) => marker.position),
   ).toEqual(expected);
+});
+
+test("a point and a search area at the same position both remain on the map", () => {
+  const objective = errand!.objectives[0]!;
+  const point = objective.locations[0]!;
+  const area = errand!.objectives[1]!.locations[0]!;
+  if (point._tag !== "Point" || area._tag !== "SearchArea") {
+    throw new Error("Expected a point and a search area");
+  }
+  const markers = markersOf(q1, objective.id, [point, { ...area, centre: point.position }]);
+  expect(markers.map(({ kind, radius, position }) => ({ kind, radius, position }))).toEqual([
+    { kind: "point", radius: 0, position: point.position },
+    { kind: "area", radius: area.radius, position: point.position },
+  ]);
+});
+
+test("identical markers collapse and retain the full original marker", () => {
+  const point = errand!.starts[0]!.location;
+  if (point._tag !== "Point") throw new Error("Expected a point start");
+  const original = { ...point, floorId: vaultFloor };
+  const duplicate = { ...original, position: { ...original.position } };
+  expect(markersOf(q1, "start", [original, duplicate])).toEqual([
+    {
+      quest: q1,
+      source: "start",
+      kind: "point",
+      position: original.position,
+      radius: 0,
+      conditional: false,
+      floorId: vaultFloor,
+      featureId: original.featureId,
+    },
+  ]);
 });
 
 test("a chosen quest shows its start and its visible objectives, and later stages only once revealed", () => {

@@ -1,3 +1,4 @@
+import { Array as Arr } from "effect";
 import { textOf } from "../data/names.ts";
 import type {
   FeatureId,
@@ -59,6 +60,21 @@ export function hiddenCount(quest: Quest, revealed: boolean): number {
   return quest.objectives.length - visibleObjectives(quest, revealed).length;
 }
 
+function sameMarker(left: Marker, right: Marker): boolean {
+  return (
+    left.quest === right.quest &&
+    left.source === right.source &&
+    left.kind === right.kind &&
+    left.position.x === right.position.x &&
+    left.position.y === right.position.y &&
+    left.position.z === right.position.z &&
+    left.radius === right.radius &&
+    left.conditional === right.conditional &&
+    left.floorId === right.floorId &&
+    left.featureId === right.featureId
+  );
+}
+
 export function markersOf(
   quest: QuestId,
   source: ObjectiveId | "start",
@@ -72,48 +88,40 @@ export function markersOf(
     floorId: undefined,
     featureId: undefined,
   };
-  const positions = new Set<string>();
-  return locations
-    .flatMap((location): ReadonlyArray<Marker> => {
-      switch (location._tag) {
-        case "Point":
-          return [
-            {
-              ...base,
-              kind: "point",
-              position: location.position,
-              floorId: location.floorId,
-              featureId: location.featureId,
-            },
-          ];
-        case "SearchArea":
-          return [
-            {
-              ...base,
-              kind: "area",
-              position: location.centre,
-              radius: location.radius,
-              floorId: location.floorId,
-            },
-          ];
-        case "MobileTarget":
-          return location.knownPositions.map((position) => ({ ...base, kind: "mobile", position }));
-        case "Unresolved":
-          return [];
-        case "ConditionalTarget":
-          return markersOf(quest, source, [location.target]).map((marker) => ({
-            ...marker,
-            conditional: true,
-          }));
-      }
-    })
-    .filter(({ position: { x, y, z } }) => {
-      // Keep the first marker at each stored position for this quest and source.
-      const position = `${x},${y},${z}`;
-      if (positions.has(position)) return false;
-      positions.add(position);
-      return true;
-    });
+  const markers = locations.flatMap((location): ReadonlyArray<Marker> => {
+    switch (location._tag) {
+      case "Point":
+        return [
+          {
+            ...base,
+            kind: "point",
+            position: location.position,
+            floorId: location.floorId,
+            featureId: location.featureId,
+          },
+        ];
+      case "SearchArea":
+        return [
+          {
+            ...base,
+            kind: "area",
+            position: location.centre,
+            radius: location.radius,
+            floorId: location.floorId,
+          },
+        ];
+      case "MobileTarget":
+        return location.knownPositions.map((position) => ({ ...base, kind: "mobile", position }));
+      case "Unresolved":
+        return [];
+      case "ConditionalTarget":
+        return markersOf(quest, source, [location.target]).map((marker) => ({
+          ...marker,
+          conditional: true,
+        }));
+    }
+  });
+  return Arr.dedupeWith(markers, sameMarker);
 }
 
 function startMarkers(quest: Quest): ReadonlyArray<Marker> {
