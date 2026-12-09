@@ -482,6 +482,12 @@ test("areas from a template of an entity that names no template are refused, wit
   expect(corruptInput(() => build([orphan], []))).toMatchObject({ file: HUTS, offset: 0 });
 });
 
+test("an entity that names no template but has no areas from one is accepted by both functions", () => {
+  const empty = source(entity({ guid: HUT_A, layer: HUTS, chunk: 4 }), [], true);
+  expect(textureNames([empty])).toEqual([]);
+  expect(build([empty], []).index.interiors.map((interior) => interior.floors)).toEqual([[]]);
+});
+
 test("an area without a stored GUID gets an empty one, numbered when an interior has two", () => {
   const unnamed = (chunk: number, z: number) =>
     area(chunk, "", { guid: undefined, ...stored(rectAt(-70, -70, -60, -60, z), z, z + 4) });

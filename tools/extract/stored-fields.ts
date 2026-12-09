@@ -46,8 +46,7 @@ export function isRecord(value: unknown): value is Readonly<Record<string, unkno
   return prototype === Object.prototype || prototype === null;
 }
 
-const isFiniteNumber = (value: unknown): value is number =>
-  Predicate.isNumber(value) && Number.isFinite(value);
+const isFiniteNumber = (value: unknown): value is number => Number.isFinite(value);
 
 const isStrings = (value: unknown): value is ReadonlyArray<string> =>
   Array.isArray(value) && value.every(Predicate.isString);
@@ -144,7 +143,7 @@ export function storedFields(file: string, where: string, value: unknown): Store
 }
 
 /** The fields of `chunk`, a chunk of `resource`, named in errors as "chunk <index>". */
-export function chunkFields(resource: Resource, chunk: Cr2wChunk): StoredFields {
+export function chunkFields(resource: Pick<Resource, "file">, chunk: Cr2wChunk): StoredFields {
   return storedFields(resource.file, `chunk ${chunk.index}`, chunk.properties);
 }
 

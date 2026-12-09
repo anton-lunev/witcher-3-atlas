@@ -17,7 +17,7 @@ import { CorruptInput } from "./errors.ts";
 import { byKey } from "./json.ts";
 import type { LayerEntity } from "./layers.ts";
 import { expansionOf } from "./regions.ts";
-import { type StoredFields, storedFields } from "./stored-fields.ts";
+import { type StoredFields, chunkFields, storedFields } from "./stored-fields.ts";
 import {
   type Transform,
   type Vec3,
@@ -164,7 +164,7 @@ function volumeOf(
 function areaDraft(source: InteriorSource, area: Cr2wChunk): AreaDraft {
   const { entity } = source;
   const file = areaFile(source);
-  const fields = storedFields(file, `chunk ${area.index}`, area.properties);
+  const fields = chunkFields({ file }, area);
   const areaTransform = transformOf(area.properties["transform"], file);
   const place = isEntityKind(source)
     ? { centre: entity.transform.position, yaw: 0 }
@@ -224,12 +224,12 @@ const byFeatureThenFloor = Order.Struct({ featureId: Order.String, floorId: Orde
 /** The distinct non-empty picture names of all areas, sorted by code unit. */
 export function textureNames(sources: ReadonlyArray<InteriorSource>): ReadonlyArray<string> {
   const names = new Set(
-    sources.flatMap((source) => {
-      const file = areaFile(source);
-      return source.areas.map((area) =>
-        pictureName(source, storedFields(file, `chunk ${area.index}`, area.properties)),
-      );
-    }),
+    // The area's file is asked for per area, so a source without areas is never refused, as in `buildInteriorIndex`.
+    sources.flatMap((source) =>
+      source.areas.map((area) =>
+        pictureName(source, chunkFields({ file: areaFile(source) }, area)),
+      ),
+    ),
   );
   names.delete("");
   return [...names].toSorted(Order.String);
