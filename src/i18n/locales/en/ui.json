@@ -88,7 +88,19 @@
     "entrance": "Entrance",
     "close": "Exit plan",
     "preview": "Level preview",
-    "openPreview": "View this level"
+    "openPreview": "View this level",
+    "joined_one": "The whole map, joined from {{count}} part",
+    "joined_other": "The whole map, joined from {{count}} parts",
+    "planView": "Whole plan",
+    "planViewRole": "draggable plan",
+    "entranceAt": "Entrance {{number}}: show it on the map",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomFit": "Show the whole plan",
+    "onMap": "Indoor maps",
+    "levels": "Indoor levels",
+    "level": "Indoor level {{number}}",
+    "levelShort": "{{number}}"
   },
   "search": {
     "label": "Search places",

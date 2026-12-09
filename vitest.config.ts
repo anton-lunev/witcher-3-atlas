@@ -34,6 +34,7 @@ export default defineConfig({
             "ol/geom/Circle",
             "ol/style/Circle",
             "ol/style/Fill",
+            "ol/style/Icon",
             "ol/style/Stroke",
             "react-dom/client",
           ],

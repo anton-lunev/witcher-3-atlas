@@ -111,6 +111,19 @@ export const interior = (
   evidence: { placement: "component-position", footprint: "stored", entrances: "position" },
 });
 
+/** An entity-kind interior: one separately triggered piece of a cave, in the layer `layer`. */
+export const cavePiece = (
+  id: string,
+  piece: typeof InteriorFloor.Encoded,
+  entrances: ReadonlyArray<typeof InteriorEntrance.Encoded> = [],
+  layer = "levels/fixture_land/caves.w2l",
+): typeof Interior.Encoded => ({
+  ...interior(id, [piece], entrances),
+  kind: "entity",
+  source: { ...interior(id, []).source, depotPath: layer },
+  evidence: { placement: "entity-position", footprint: "stored", entrances: "position" },
+});
+
 /** The fixture region's interior index, decoded. */
 export const index = (interiors: ReadonlyArray<typeof Interior.Encoded>): InteriorIndex =>
   Schema.decodeSync(InteriorIndex)({ region: "fixture-land", interiors });

@@ -1,0 +1,324 @@
+import type {
+  FeatureId,
+  FloorId,
+  Interior,
+  InteriorFloor,
+  InteriorIndex,
+  WorldPosition,
+} from "../data/schema.ts";
+import {
+  ENTRANCE_NEAREST_METRES,
+  RADIANS_PER_DEGREE,
+  distanceToPolygon,
+  isMapped,
+  pointInPolygon,
+  type MappedFloor,
+  type PlanePoint,
+} from "./model.ts";
+
+// The whole plan of a place: the game cuts a cave into separately triggered pieces, one picture
+// each, and draws only the piece the player stands in. Without the browser: tests load it in Node.
+
+export interface PlanEntrance {
+  readonly featureId: FeatureId;
+  readonly position: WorldPosition;
+  // Index into `levels` of the nearest piece.
+  readonly level: number;
+}
+
+export interface Plan {
+  readonly interiors: ReadonlyArray<Interior>;
+  // Lowest first; inside a level, lowest first, so a higher piece is drawn over a lower one.
+  readonly levels: ReadonlyArray<ReadonlyArray<MappedFloor>>;
+  readonly floors: ReadonlyArray<InteriorFloor>;
+  readonly entrances: ReadonlyArray<PlanEntrance>;
+}
+
+// Research on the real caves, .superpowers/sdd/2026-12-09-followups/caves-research.md.
+export const GROUP_GAP_METRES = 10;
+export const STACKED_SHARE = 0.5;
+export const STACKED_AREA_RATIO = 3;
+const SAMPLES = 16;
+
+const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byHeight = (a: InteriorFloor, b: InteriorFloor): number =>
+  a.minZ - b.minZ || a.maxZ - b.maxZ || compareStrings(a.id, b.id);
+
+export function pictureStem(name: string): string {
+  return name.toLowerCase().replace(/_?\d+$/, "");
+}
+
+interface Box {
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+}
+
+function boxOf(points: ReadonlyArray<PlanePoint>): Box {
+  const xs = points.map(({ x }) => x);
+  const ys = points.map(({ y }) => y);
+  return {
+    minX: Math.min(...xs),
+    minY: Math.min(...ys),
+    maxX: Math.max(...xs),
+    maxY: Math.max(...ys),
+  };
+}
+
+export function pictureCorners(floor: MappedFloor): ReadonlyArray<PlanePoint> {
+  const yaw = floor.yaw * RADIANS_PER_DEGREE;
+  const halfW = (floor.image.width * floor.metresPerPixel) / 2;
+  const halfH = (floor.image.height * floor.metresPerPixel) / 2;
+  return [
+    [-halfW, -halfH],
+    [halfW, -halfH],
+    [halfW, halfH],
+    [-halfW, halfH],
+  ].map(([a = 0, b = 0]) => ({
+    x: floor.centre.x + a * Math.cos(yaw) - b * Math.sin(yaw),
+    y: floor.centre.y + a * Math.sin(yaw) + b * Math.cos(yaw),
+  }));
+}
+
+const near = (a: Box, b: Box): boolean =>
+  a.minX - GROUP_GAP_METRES <= b.maxX &&
+  b.minX - GROUP_GAP_METRES <= a.maxX &&
+  a.minY - GROUP_GAP_METRES <= b.maxY &&
+  b.minY - GROUP_GAP_METRES <= a.maxY;
+
+function polygonArea(polygon: ReadonlyArray<PlanePoint>): number {
+  let twice = 0;
+  polygon.forEach((corner, index) => {
+    const previous = polygon.at(index - 1) ?? corner;
+    twice += (previous.x + corner.x) * (previous.y - corner.y);
+  });
+  return Math.abs(twice / 2);
+}
+
+// The share of `inner` that lies inside `outer`, sampled on a grid.
+function shareInside(inner: ReadonlyArray<PlanePoint>, outer: ReadonlyArray<PlanePoint>): number {
+  const box = boxOf(inner);
+  let total = 0;
+  let inside = 0;
+  for (let i = 0; i < SAMPLES; i += 1) {
+    for (let j = 0; j < SAMPLES; j += 1) {
+      const point = {
+        x: box.minX + ((i + 0.5) * (box.maxX - box.minX)) / SAMPLES,
+        y: box.minY + ((j + 0.5) * (box.maxY - box.minY)) / SAMPLES,
+      };
+      if (!pointInPolygon(inner, point)) continue;
+      total += 1;
+      if (pointInPolygon(outer, point)) inside += 1;
+    }
+  }
+  return total === 0 ? 0 : inside / total;
+}
+
+// Two pieces of similar size that mostly cover each other in plan are floors above one another.
+// A small piece inside a cave piece's loose trigger box is not.
+export function stacked(a: InteriorFloor, b: InteriorFloor): boolean {
+  const [small, large] = polygonArea(a.footprint) <= polygonArea(b.footprint) ? [a, b] : [b, a];
+  const smallArea = polygonArea(small.footprint);
+  return (
+    smallArea > 0 &&
+    polygonArea(large.footprint) / smallArea <= STACKED_AREA_RATIO &&
+    shareInside(small.footprint, large.footprint) >= STACKED_SHARE
+  );
+}
+
+export function levelsOf(
+  floors: ReadonlyArray<MappedFloor>,
+): ReadonlyArray<ReadonlyArray<MappedFloor>> {
+  const levels: Array<Array<MappedFloor>> = [];
+  for (const floor of floors.toSorted(byHeight)) {
+    const level = levels.find((members) => members.every((member) => !stacked(member, floor)));
+    if (level === undefined) levels.push([floor]);
+    else level.push(floor);
+  }
+  return levels;
+}
+
+function distanceToFloor(floor: InteriorFloor, position: WorldPosition): number {
+  const dz = Math.max(floor.minZ - position.z, position.z - floor.maxZ, 0);
+  return Math.hypot(distanceToPolygon(floor.footprint, position), dz);
+}
+
+const groupable = (interior: Interior): boolean =>
+  interior.kind === "entity" &&
+  interior.floors.some((floor) => isMapped(floor) && floor.name !== "");
+
+// Entity-kind pieces of one cave share their layer and picture name stem and touch in plan.
+// A component-kind interior is a building whose floors are already together.
+function groupInteriors(index: InteriorIndex): ReadonlyArray<ReadonlyArray<Interior>> {
+  const parent = index.interiors.map((_, at) => at);
+  const root = (at: number): number => {
+    let current = at;
+    while (parent[current] !== current) current = parent[current] ?? current;
+    return current;
+  };
+  const keyed = new Map<string, Array<{ readonly at: number; readonly box: Box }>>();
+  index.interiors.forEach((interior, at) => {
+    if (!groupable(interior)) return;
+    const mapped = interior.floors.filter(isMapped);
+    const key = `${interior.source.depotPath}\n${pictureStem(mapped[0]?.name ?? "")}`;
+    const box = boxOf(mapped.flatMap(pictureCorners));
+    const members = keyed.get(key) ?? [];
+    for (const other of members) {
+      if (near(box, other.box)) parent[root(at)] = root(other.at);
+    }
+    members.push({ at, box });
+    keyed.set(key, members);
+  });
+  const groups = new Map<number, Array<Interior>>();
+  index.interiors.forEach((interior, at) => {
+    const group = groups.get(root(at)) ?? [];
+    group.push(interior);
+    groups.set(root(at), group);
+  });
+  return [...groups.values()];
+}
+
+function planOf(index: InteriorIndex, interiors: ReadonlyArray<Interior>): Plan {
+  const floors = interiors.flatMap((interior) => interior.floors).toSorted(byHeight);
+  const levels = levelsOf(floors.filter(isMapped));
+  const pins = new Map<FeatureId, WorldPosition>();
+  for (const entrance of index.interiors.flatMap((interior) => interior.entrances)) {
+    pins.set(entrance.featureId, entrance.position);
+  }
+  const entrances = [...pins]
+    .flatMap(([featureId, position]): ReadonlyArray<PlanEntrance> => {
+      const nearest = floors
+        .map((floor) => ({ floor, distance: distanceToFloor(floor, position) }))
+        .toSorted((a, b) => a.distance - b.distance)
+        .at(0);
+      if (nearest === undefined || nearest.distance > ENTRANCE_NEAREST_METRES) return [];
+      const level = Math.max(
+        0,
+        levels.findIndex((members) => members.some((member) => member.id === nearest.floor.id)),
+      );
+      return [{ featureId, position, level }];
+    })
+    .toSorted((a, b) => compareStrings(a.featureId, b.featureId));
+  return { interiors, levels, floors, entrances };
+}
+
+const plans = new WeakMap<InteriorIndex, Map<FloorId, Plan>>();
+
+function plansByFloor(index: InteriorIndex): Map<FloorId, Plan> {
+  const known = plans.get(index);
+  if (known !== undefined) return known;
+  const byFloor = new Map<FloorId, Plan>();
+  for (const group of groupInteriors(index)) {
+    const plan = planOf(index, group);
+    for (const floor of plan.floors) byFloor.set(floor.id, plan);
+  }
+  plans.set(index, byFloor);
+  return byFloor;
+}
+
+export function findPlan(index: InteriorIndex, floor: FloorId): Plan | undefined {
+  return plansByFloor(index).get(floor);
+}
+
+const lists = new WeakMap<InteriorIndex, ReadonlyArray<Plan>>();
+
+export function plansOf(index: InteriorIndex): ReadonlyArray<Plan> {
+  const known = lists.get(index);
+  if (known !== undefined) return known;
+  const list = [...new Set(plansByFloor(index).values())];
+  lists.set(index, list);
+  return list;
+}
+
+// Picture extent in world metres, all levels together; undefined for a plan without a picture.
+const extents = new WeakMap<Plan, readonly [number, number, number, number] | undefined>();
+
+export function planExtent(plan: Plan): readonly [number, number, number, number] | undefined {
+  if (extents.has(plan)) return extents.get(plan);
+  const pieces = plan.levels.flat();
+  const box = pieces.length === 0 ? undefined : boxOf(pieces.flatMap(pictureCorners));
+  const extent =
+    box === undefined ? undefined : ([box.minX, box.minY, box.maxX, box.maxY] as const);
+  extents.set(plan, extent);
+  return extent;
+}
+
+export const isBuilding = (plan: Plan): boolean =>
+  plan.interiors.some((interior) => interior.kind === "component");
+
+// The plan in focus is the one under the view's centre, the smallest when several overlap, so a
+// house inside a cave's box wins; `visible` says which plans the current zoom draws.
+export function planAt(
+  plans: ReadonlyArray<Plan>,
+  point: PlanePoint,
+  visible: (plan: Plan) => boolean,
+): Plan | undefined {
+  let best: { readonly plan: Plan; readonly area: number } | undefined;
+  for (const plan of plans) {
+    const extent = planExtent(plan);
+    if (extent === undefined || !visible(plan)) continue;
+    const [minX, minY, maxX, maxY] = extent;
+    if (point.x < minX || point.x > maxX || point.y < minY || point.y > maxY) continue;
+    const area = (maxX - minX) * (maxY - minY);
+    if (best === undefined || area < best.area) best = { plan, area };
+  }
+  return best?.plan;
+}
+
+export function levelOfFloor(plan: Plan, floor: FloorId): number {
+  return Math.max(
+    0,
+    plan.levels.findIndex((members) => members.some((member) => member.id === floor)),
+  );
+}
+
+export interface PlacedPiece {
+  readonly floor: MappedFloor;
+  // Picture pixels in the plan's frame, the piece's top left corner before its rotation.
+  readonly left: number;
+  readonly top: number;
+  // Degrees clockwise on screen.
+  readonly rotate: number;
+}
+
+export interface PlanLayout {
+  readonly width: number;
+  readonly height: number;
+  readonly pieces: ReadonlyArray<PlacedPiece>;
+  readonly toPixel: (point: PlanePoint) => { readonly u: number; readonly v: number };
+}
+
+// The frame turns with the first piece, so a building's pictures stay upright as in the game;
+// a cave's pieces all have yaw 0 and the frame is north up.
+export function layoutPlan(pieces: ReadonlyArray<MappedFloor>): PlanLayout | undefined {
+  const first = pieces[0];
+  if (first === undefined) return undefined;
+  const yaw = first.yaw * RADIANS_PER_DEGREE;
+  const mpp = first.metresPerPixel;
+  const frame = ({ x, y }: PlanePoint) => ({
+    u: (x * Math.cos(yaw) + y * Math.sin(yaw)) / mpp,
+    v: -(-x * Math.sin(yaw) + y * Math.cos(yaw)) / mpp,
+  });
+  const corners = pieces.flatMap(pictureCorners).map(frame);
+  const minU = Math.min(...corners.map(({ u }) => u));
+  const minV = Math.min(...corners.map(({ v }) => v));
+  const toPixel = (point: PlanePoint) => {
+    const { u, v } = frame(point);
+    return { u: u - minU, v: v - minV };
+  };
+  return {
+    width: Math.ceil(Math.max(...corners.map(({ u }) => u)) - minU),
+    height: Math.ceil(Math.max(...corners.map(({ v }) => v)) - minV),
+    pieces: pieces.map((floor) => {
+      const { u, v } = toPixel(floor.centre);
+      return {
+        floor,
+        left: u - floor.image.width / 2,
+        top: v - floor.image.height / 2,
+        rotate: first.yaw - floor.yaw,
+      };
+    }),
+    toPixel,
+  };
+}

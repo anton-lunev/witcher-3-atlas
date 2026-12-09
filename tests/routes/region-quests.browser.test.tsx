@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { layerOf, manifestOf, NO_ARTWORK, recordImages, serve } from "../browser.ts";
+import { fill, layerOf, manifestOf, NO_ARTWORK, recordImages, serve } from "../browser.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
 import {
@@ -350,7 +350,14 @@ test("the interior shows revealed markers inside the current floor's picture", a
   await panel().getByRole("button", { name: en.quests.reveal }).click();
   router.history.push(`/fixture-land?quest=${Q1}&floor=${vaultFloor}`);
   const strongbox = dialog().getByRole("img", { name: "Find the strongbox in the vault." });
-  await expect.element(strongbox).toHaveStyle({ left: "50%", top: "50%" });
+  // The strongbox stands in the middle of its floor, so its dot sits on the picture's centre.
+  await expect.element(strongbox).toBeInTheDocument();
+  const stage = dialog().getByRole("img", { name: fill(en.interior.imageAlt, { number: 1 }) });
+  const centre = (element: Element) => {
+    const box = element.getBoundingClientRect();
+    return [Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2)];
+  };
+  await expect.poll(() => centre(strongbox.element())).toEqual(centre(stage.element()));
   await expect
     .element(dialog().getByRole("img", { name: "Open the sealed door." }))
     .not.toBeInTheDocument();

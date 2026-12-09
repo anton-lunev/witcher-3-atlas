@@ -59,6 +59,7 @@ test("every component an agent sees has a name, and the page's controls are list
     en.shortcuts.open,
     en.feature.open,
     en.feature.close,
+    en.interior.onMap,
   ]) {
     expect(labels, `${label} is missing from the snapshot`).toContain(label);
   }
@@ -120,6 +121,49 @@ test("an agent opens a place's floor plan, changes the floor and closes the plan
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await expect.poll(() => param("floor")).toBeNull();
   expect(param("sel")).toBe(DOOR);
+});
+
+test("an agent zooms the whole plan and follows its entrance back to the map", async () => {
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
+  await expect.element(dialog("Entrance")).toBeVisible();
+  const stage = page.getByRole("img", { name: fill(en.interior.imageAlt, { number: 1 }) });
+  const scale = () => stage.element().getAttribute("style") ?? "";
+  const fitted = scale();
+
+  await act({ ref: en.interior.zoomIn, action: "press" });
+  await expect.poll(scale).not.toBe(fitted);
+  await act(
+    { ref: en.interior.zoomOut, action: "press" },
+    { ref: en.interior.zoomFit, action: "press" },
+  );
+  await expect.poll(scale).toBe(fitted);
+
+  await act({ ref: fill(en.interior.entranceAt, { number: 1 }), action: "press" });
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.poll(() => param("floor")).toBeNull();
+  expect(param("sel")).toBe(DOOR);
+});
+
+test("an agent turns indoor maps on, picks a level and turns them off", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  const levels = () => page.getByRole("group", { name: en.interior.levels });
+
+  await act({ ref: en.interior.onMap, action: "setChecked", args: [true] });
+  await expect.element(levels()).toBeVisible();
+  expect(localStorage.getItem("atlas.interiorsOnMap")).toBe("true");
+  expect(duplicates()).toEqual([]);
+
+  await act({ ref: fill(en.interior.level, { number: 2 }), action: "toggle" });
+  await expect.poll(() => param("floor")).toBe("house.2");
+  await expect
+    .element(levels().getByRole("button", { name: fill(en.interior.level, { number: 2 }) }))
+    .toHaveAttribute("aria-pressed", "true");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await act({ ref: fill(en.interior.level, { number: 1 }), action: "toggle" });
+  await expect.poll(() => param("floor")).toBe("house.1");
+
+  await act({ ref: en.interior.onMap, action: "setChecked", args: [false] });
+  await expect.element(levels()).not.toBeInTheDocument();
 });
 
 const option = (name: string, number: number) => fill(en.filters.option, { name, number });

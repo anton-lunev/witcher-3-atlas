@@ -34,6 +34,8 @@ import {
 import { FloorPreview } from "../interiors/FloorPreview.tsx";
 import { FootprintLayer } from "../interiors/FootprintLayer.tsx";
 import { InteriorDialog } from "../interiors/InteriorDialog.tsx";
+import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
+import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
 import { entranceFloors, findFloor } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
@@ -52,7 +54,12 @@ import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
 import { ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
-import { filtersAtom, lastViewAtom, spoilersAtom } from "../state/preferences.ts";
+import {
+  filtersAtom,
+  interiorsOnMapAtom,
+  lastViewAtom,
+  spoilersAtom,
+} from "../state/preferences.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
 import { TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
@@ -117,6 +124,7 @@ function RegionPage(): ReactNode {
   const legend = successOf(useDataAtom(legendAtom));
   const art = usePinArt(id, usePixelRatio());
   const filters = useAtomValue(filtersAtom);
+  const indoorMaps = useAtomValue(interiorsOnMapAtom);
   const spoilers = useAtomValue(spoilersAtom);
   const [lastView, setLastView] = useAtom(lastViewAtom(id));
   const [map, setMap] = useState<OlMap>();
@@ -209,8 +217,11 @@ function RegionPage(): ReactNode {
     );
   const floors = index === undefined ? new Map<FeatureId, FloorId>() : entranceFloors(index);
   const selectedFloor = selected === undefined ? undefined : floors.get(selected.id);
+  // With indoor maps the floor in the URL is the level drawn on the map, not a dialog.
   const open =
-    index === undefined || search.floor === undefined ? undefined : findFloor(index, search.floor);
+    indoorMaps || index === undefined || search.floor === undefined
+      ? undefined
+      : findFloor(index, search.floor);
   // Back and Forward bypass the map's preview handlers.
   if (open !== undefined && preview !== undefined) setPreview(undefined);
   const previewFloor =
@@ -416,6 +427,7 @@ function RegionPage(): ReactNode {
           {index === undefined ? null : (
             <FootprintLayer index={index} hovered={previewFloor?.floor.id} />
           )}
+          {index === undefined ? null : <IndoorMaps index={index} baseUrl={region.baseUrl} />}
           {features === undefined ? null : (
             <FeatureLayer
               features={features}
@@ -497,6 +509,7 @@ function RegionPage(): ReactNode {
               </DialogTrigger>
             }
           />
+          <InteriorsToggle />
           <LayerSwitch
             manifest={region.manifest}
             value={layer}
@@ -543,6 +556,12 @@ function RegionPage(): ReactNode {
         baseUrl={region.baseUrl}
         name={interiorName}
         markers={quest === undefined ? undefined : floorMarkers(quest, revealed, strings)}
+        index={index}
+        entranceSymbol={art?.symbols.get("Entrance")}
+        onEntrance={({ featureId, position }) => {
+          setSearch({ sel: featureId, floor: undefined }, { replace: true });
+          if (map !== undefined) moveTo(map.getView(), [position.x, position.y]);
+        }}
         onFloorChange={(floor) => setSearch({ floor }, { replace: true })}
         onClose={closeFloor}
         finalFocus={() => {

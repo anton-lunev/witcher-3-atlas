@@ -14,7 +14,12 @@ import {
   InteriorIndex,
   type RegionId,
 } from "../../src/data/schema.ts";
-import { type PlanePoint, distanceToPolygon, pointInPolygon } from "../../src/interiors/model.ts";
+import {
+  ENTRANCE_NEAREST_METRES,
+  type PlanePoint,
+  distanceToPolygon,
+  pointInPolygon,
+} from "../../src/interiors/model.ts";
 import { encodesInFlight, forEachLimited } from "../concurrency.ts";
 import { contentHash, publishHashedDir, writeHashed } from "../hash.ts";
 import { type Cr2wChunk, parseResource } from "./cr2w.ts";
@@ -36,8 +41,7 @@ import {
   transformOf,
 } from "./transform.ts";
 
-/** How far an entrance pin outside every volume may be from the nearest one and still be linked: the atlas's own choice, not game data. */
-export const ENTRANCE_NEAREST_METRES = 15;
+export { ENTRANCE_NEAREST_METRES };
 /** The `height` of an interior area that does not store one. */
 export const DEFAULT_AREA_HEIGHT = 2;
 
