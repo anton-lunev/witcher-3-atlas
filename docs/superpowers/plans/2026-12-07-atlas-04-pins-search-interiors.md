@@ -235,7 +235,7 @@ Run `pnpm run lint` and `pnpm run typecheck` right after the CLI writes its file
 | `@ui-sdk/core`, `@ui-sdk/react` | 0.1.0-beta.24 | The UI SDK primitives the generated components wrap. A beta, from `vercel-labs/ui`, Apache-2.0 |
 | `class-variance-authority` | 0.7.1 | Variant classes in `button.tsx` |
 | `cn` | 0.5.2 | Class merging; `src/lib/utils.ts` re-exports it |
-| `lucide-react` | 1.89.0 | Icons of the generated components |
+| `lucide-react` | 1.88.0 | Icons of the generated components |
 | `shadcn` | 4.24.1 | Provides `shadcn/tailwind.css` |
 | `tw-animate-css` | 1.4.0 | Imported by the stylesheet; section 6.2 removes the dialog's animation |
 | `@fontsource-variable/sofia-sans-condensed` | 5.3.1 | The atlas family, OFL-1.1 |
@@ -246,7 +246,7 @@ Run `pnpm run lint` and `pnpm run typecheck` right after the CLI writes its file
 | `@fontsource-variable/noto-sans-sc` | 5.3.2 | `zh-Hans`, OFL-1.1 |
 | `@fontsource-variable/noto-sans-tc` | 5.3.2 | `zh-Hant`, OFL-1.1 |
 
-Run: `pnpm remove @fontsource-variable/geist && pnpm add --save-exact @ui-sdk/core@0.1.0-beta.24 @ui-sdk/react@0.1.0-beta.24 class-variance-authority@0.7.1 cn@0.5.2 lucide-react@1.89.0 shadcn@4.24.1 tw-animate-css@1.4.0 @fontsource-variable/sofia-sans-condensed@5.3.1 @fontsource/barlow-condensed@5.3.1 @fontsource-variable/noto-sans-arabic@5.3.1 @fontsource-variable/noto-serif-jp@5.3.2 @fontsource/nanum-myeongjo@5.3.1 @fontsource-variable/noto-sans-sc@5.3.2 @fontsource-variable/noto-sans-tc@5.3.2`
+Run: `pnpm remove @fontsource-variable/geist && pnpm add --save-exact @ui-sdk/core@0.1.0-beta.24 @ui-sdk/react@0.1.0-beta.24 class-variance-authority@0.7.1 cn@0.5.2 lucide-react@1.88.0 shadcn@4.24.1 tw-animate-css@1.4.0 @fontsource-variable/sofia-sans-condensed@5.3.1 @fontsource/barlow-condensed@5.3.1 @fontsource-variable/noto-sans-arabic@5.3.1 @fontsource-variable/noto-serif-jp@5.3.2 @fontsource/nanum-myeongjo@5.3.1 @fontsource-variable/noto-sans-sc@5.3.2 @fontsource-variable/noto-sans-tc@5.3.2`
 Expected: exits 0; `git diff package.json` shows the packages without a range. The same rules for a refused version and for `Packages awaiting approval` apply as in Step 1.
 
 - [ ] **Step 4: Write the stylesheet and `src/fonts.ts`**
