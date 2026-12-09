@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import { Order, Schema } from "effect";
 import { describe, expect, test } from "vitest";
+import { pinTypeName, textOf } from "../../src/data/names.ts";
 import {
   InteriorIndex,
   LegendFile,
@@ -434,10 +435,6 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(
       legend.pinTypes.filter((row) => row.nameStringId === undefined).map((row) => row.pinType),
     ).toEqual(["Teleport"]);
-    const typeName = (pinType: string): string | undefined => {
-      const id = legend.pinTypes.find((row) => row.pinType === pinType)?.nameStringId;
-      return id === undefined ? undefined : strings.strings[id];
-    };
     expect(
       [
         "RoadSign",
@@ -447,7 +444,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         "DungeonCrawl",
         "PlayerStashDiscoverable",
         "Entrance",
-      ].map(typeName),
+      ].map((type) => pinTypeName(type, strings, legend)),
     ).toEqual([
       "Signpost",
       "Grindstone",
@@ -457,12 +454,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "Stash",
       "Entrance",
     ]);
-    expect(
-      legend.categories.map((row) => [
-        row.id,
-        row.nameStringId === undefined ? undefined : strings.strings[row.nameStringId],
-      ]),
-    ).toEqual([
+    expect(legend.categories.map((row) => [row.id, textOf(strings, row.nameStringId)])).toEqual([
       ["general", "General"],
       ["exploration", "Exploration"],
       ["buffs", "Buffs"],

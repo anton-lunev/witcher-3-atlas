@@ -411,7 +411,7 @@ export const UiElementsFile = Schema.Struct({
 });
 export type UiElementsFile = typeof UiElementsFile.Type;
 
-// The game's names of the pin types and the categories that occur in this build.
+// The game's names of the pin types that occur in this build and of the five filter categories.
 // A type or category whose key the English table lacks has no `nameStringId`.
 export const LegendFile = Schema.Struct({
   pinTypes: Schema.Array(
