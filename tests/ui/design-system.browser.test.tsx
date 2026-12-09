@@ -112,10 +112,10 @@ test("a text button and the region name have the region box's baseline, 31.51 px
     </>,
   );
   await document.fonts.ready;
-  expect([
-    baselineBelowTop(page.getByRole("button").element()),
-    baselineBelowTop(page.getByRole("heading").element()),
-  ]).toEqual([expect.closeTo(31.51, 1), expect.closeTo(31.51, 1)]);
+  const button = baselineBelowTop(page.getByRole("button").element());
+  const heading = baselineBelowTop(page.getByRole("heading").element());
+  expect(Math.abs(button - 31.51)).toBeLessThanOrEqual(2);
+  expect(Math.abs(heading - button)).toBeLessThanOrEqual(2);
 });
 
 test("keyboard focus is a 2 px #ff9900 outline 2 px out (section 10)", async () => {

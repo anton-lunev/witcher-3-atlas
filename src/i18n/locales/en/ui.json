@@ -19,7 +19,7 @@
   },
   "map": {
     "label": "Map",
-    "layerSwitch": "Artwork",
+    "layerSwitch": "Terrain style",
     "layerPrevious": "Previous artwork",
     "layerNext": "Next artwork",
     "layer": {
@@ -52,13 +52,13 @@
   "feature": {
     "card": "Selected place",
     "open": "Open floor plan",
-    "close": "Close"
+    "close": "Deselect place"
   },
   "shortcuts": {
     "heading": "Keyboard shortcuts",
-    "open": "Shortcuts",
+    "open": "Key guide",
     "description": "Single-key shortcuts do nothing while you type in a field.",
-    "closeDialog": "Close",
+    "closeDialog": "Dismiss guide",
     "singleKeys": "Single-key shortcuts",
     "search": "Go to the search field",
     "searchPalette": "Go to the search field, even from another field",
@@ -71,15 +71,16 @@
     "quests": "Open or close the quest panel"
   },
   "interior": {
-    "title": "Floor plan",
+    "title": "Interior layout",
     "description": "Floor {{number}} of {{total}}",
     "floors": "Floors",
     "floor": "Floor {{number}}",
     "imageAlt": "Plan of floor {{number}}",
     "missing": "The game has no plan of this floor.",
     "entrance": "Entrance",
-    "close": "Close",
-    "preview": "Floor plan preview"
+    "close": "Exit plan",
+    "preview": "Level preview",
+    "openPreview": "View this level"
   },
   "search": {
     "label": "Search places",

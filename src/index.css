@@ -116,6 +116,23 @@
 
   /* The bare `border` class, in generated components too, draws one hairline. */
   --default-border-width: var(--w3-line);
+
+  /* lane R */
+  --color-w3-select: var(--w3-text-select);
+  --color-w3-dialog-fill: var(--w3-dialog-fill);
+  --spacing-w3-map-bar: 110px;
+  --spacing-w3-legend: 349px;
+  --spacing-w3-legend-viewport: 210px;
+  --spacing-w3-left-clearance: 424px;
+  --spacing-w3-card-anchor: 318px;
+  --spacing-w3-card-bottom: 106px;
+  --container-w3-dialog: 45rem;
+  --radius-w3-keycap: 5px;
+  --tracking-w3-dialog: 1px;
+  --text-w3-keycap-size: 21px;
+  --text-w3-hint-size: 22px;
+  --text-w3-check-size: 23px;
+  /* end lane R */
 }
 
 /* Type tokens. Not inline, so the variables exist on :root for script (the map reads --font-w3).
@@ -282,6 +299,11 @@
   --sidebar-accent-foreground: var(--w3-text-bright);
   --sidebar-border: var(--w3-frame);
   --sidebar-ring: var(--w3-accent);
+
+  /* lane R */
+  --w3-text-select: #ebe3d9;
+  --w3-dialog-fill: rgb(14 13 12 / 0.95);
+  /* end lane R */
 }
 
 @media (width < 48rem) {

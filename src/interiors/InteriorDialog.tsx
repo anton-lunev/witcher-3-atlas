@@ -1,7 +1,14 @@
-import type { ReactNode } from "react";
+import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
+import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog.tsx";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "../components/ui/dialog.tsx";
 import type { FloorId, WorldPosition } from "../data/schema.ts";
 import type { FloorMarker } from "../quests/model.ts";
 import { DIALOG_MESSAGE, DIALOG_TITLE, TEXT_BUTTON } from "../ui/classes.ts";
@@ -52,8 +59,19 @@ export function FloorPicture(props: {
       {interior.entrances.map((entrance) =>
         drawMark(entrance.featureId, entrance, t("interior.entrance"), "bg-w3-accent"),
       )}
-      {props.markers?.map((marker, index) =>
-        drawMark(`quest-${index}`, marker, marker.label, "bg-w3-quest"),
+      {props.markers?.map((marker) =>
+        drawMark(
+          JSON.stringify([
+            marker.floorId,
+            marker.position.x,
+            marker.position.y,
+            marker.position.z,
+            marker.label,
+          ]),
+          marker,
+          marker.label,
+          "bg-w3-quest",
+        ),
       )}
     </div>
   );
@@ -68,7 +86,6 @@ interface InteriorPanelProps {
   readonly onClose: () => void;
 }
 
-/** The message dialog's panel, also shown inline as a static sample on the components page. */
 export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boolean }): ReactNode {
   const { t } = useTranslation();
   const { floor, interior, number } = props.open;
@@ -76,30 +93,29 @@ export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boo
   const Description = props.modal ? DialogDescription : "p";
   return (
     <GameDialogPanel
-      className="w-full max-w-[720px]"
+      className="w-full max-w-w3-dialog"
       title={<Title className={DIALOG_TITLE}>{props.name ?? t("interior.title")}</Title>}
     >
-      <div className="space-y-[10px] px-[10px] pb-[10px]">
+      <div className="space-y-2.5 px-2.5 pb-2.5">
         <Description className={DIALOG_MESSAGE}>
           {t("interior.description", { number, total: interior.floors.length })}
         </Description>
         {interior.floors.length > 1 ? (
-          <div
-            role="group"
+          <ToggleGroup<FloorId>
             aria-label={t("interior.floors")}
             className="w3-frame-input-area flex flex-wrap justify-center gap-2 p-2"
+            value={[floor.id]}
+            deselectable={false}
+            onValueChange={([id]) => {
+              if (id !== undefined) props.onFloorChange(id);
+            }}
           >
             {interior.floors.map((choice, position) => (
-              <Button
-                key={choice.id}
-                className={TEXT_BUTTON}
-                aria-pressed={choice.id === floor.id}
-                onClick={() => props.onFloorChange(choice.id)}
-              >
+              <Toggle key={choice.id} value={choice.id} render={<Button className={TEXT_BUTTON} />}>
                 {t("interior.floor", { number: position + 1 })}
-              </Button>
+              </Toggle>
             ))}
-          </div>
+          </ToggleGroup>
         ) : null}
         <FloorPicture
           open={props.open}
@@ -108,9 +124,15 @@ export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boo
           markers={props.markers}
         />
         <div className="w3-frame-input-area flex justify-center p-2">
-          <Button className={TEXT_BUTTON} onClick={props.onClose}>
-            {t("interior.close")}
-          </Button>
+          {props.modal ? (
+            <DialogClose render={<Button className={TEXT_BUTTON} />}>
+              {t("interior.close")}
+            </DialogClose>
+          ) : (
+            <Button className={TEXT_BUTTON} onClick={props.onClose}>
+              {t("interior.close")}
+            </Button>
+          )}
         </div>
       </div>
     </GameDialogPanel>
@@ -120,6 +142,7 @@ export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boo
 export function InteriorDialog(
   props: Omit<InteriorPanelProps, "open"> & {
     readonly open: OpenFloor | undefined;
+    readonly finalFocus?: ComponentProps<typeof DialogContent>["finalFocus"];
   },
 ): ReactNode {
   return (
@@ -131,10 +154,10 @@ export function InteriorDialog(
     >
       {props.open === undefined ? null : (
         <DialogContent
-          className="z-50 max-h-[calc(100dvh-20px)] w-[calc(100%-20px)] max-w-[720px] gap-0 overflow-auto rounded-none bg-transparent p-0 ring-0 duration-0 sm:max-w-[720px] data-closed:animate-none data-open:animate-none"
+          className="z-50 max-h-[calc(100dvh-1.25rem)] w-[calc(100%-1.25rem)] max-w-w3-dialog gap-0 overflow-auto rounded-none bg-transparent p-0 ring-0 duration-0 sm:max-w-w3-dialog data-closed:animate-none data-open:animate-none"
           showCloseButton={false}
-          // Focus starts on the current floor's button, which is pressed; with one floor, on Close.
           initialFocus={props.open.interior.floors.length > 1 ? '[aria-pressed="true"]' : "auto"}
+          {...(props.finalFocus === undefined ? {} : { finalFocus: props.finalFocus })}
         >
           <InteriorPanel {...props} open={props.open} modal />
         </DialogContent>

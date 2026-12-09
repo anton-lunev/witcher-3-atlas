@@ -156,6 +156,11 @@ test("a URL with a floor opens the dialog on that floor, and another floor repla
     .element(picture(1))
     .toHaveAttribute("src", "/data/regions/fixture-land/floors-0/fixture_house_1.webp");
   expect(history.length).toBe(entries);
+  const close = page.getByRole("button", { name: en.interior.close });
+  expect(close.element().hasAttribute("aria-disabled")).toBe(false);
+  expect(close.element().hasAttribute("aria-pressed")).toBe(false);
+  await close.click();
+  await expect.element(map()).toHaveFocus();
 });
 
 test("Escape closes the dialog and leaves the view and the selection, and the card opens it again", async () => {
@@ -172,10 +177,15 @@ test("Escape closes the dialog and leaves the view and the selection, and the ca
     DOOR,
   ]);
   expect(history.length).toBe(entries);
-  await card().getByRole("button", { name: en.feature.open }).click();
+  const opener = page.getByRole("button", { name: en.feature.open });
+  expect(opener.element().hasAttribute("aria-disabled")).toBe(false);
+  expect(opener.element().hasAttribute("aria-pressed")).toBe(false);
+  await opener.click();
   await expect.element(dialog("Entrance")).toBeVisible();
   expect(param("floor")).toBe("house.1");
   expect(history.length).toBe(entries + 1);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(opener).toHaveFocus();
 });
 
 test("a click on an entrance selects it and opens its floor; Escape puts focus back on the map and Enter opens it again", async () => {
@@ -201,7 +211,9 @@ test("hovering a footprint shows the preview, and leaving the map hides it", asy
   await expect
     .element(picture(1))
     .toHaveAttribute("src", "/data/regions/fixture-land/floors-0/fixture_cave.webp");
-  await expect.element(page.getByRole("button", { name: en.feature.open })).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: en.interior.openPreview }))
+    .not.toBeInTheDocument();
   await field().hover();
   await expect.element(page.getByRole("figure")).not.toBeInTheDocument();
   expect(param("floor")).toBeNull();
@@ -235,17 +247,22 @@ test("Forward opens the floor and closing it does not restore the hover preview"
 test("a touch tap on a footprint pins a preview whose Open button opens the floor", async () => {
   await open("/fixture-land?x=-80&y=-100&res=0.5");
   await repeatUntil(tapMap, () => figure().elements().length > 0);
-  await figure().getByRole("button", { name: en.feature.open }).click();
+  const opener = page.getByRole("button", { name: en.interior.openPreview });
+  expect(opener.element().hasAttribute("aria-disabled")).toBe(false);
+  expect(opener.element().hasAttribute("aria-pressed")).toBe(false);
+  await opener.click();
   await expect.element(dialog()).toBeVisible();
   expect(param("floor")).toBe("cave.t");
   await expect.element(page.getByRole("figure")).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(map()).toHaveFocus();
 });
 
 test("Escape dismisses a focused pinned preview before clearing the selected place", async () => {
   await open(`/fixture-land?x=-80&y=-100&res=0.5&sel=${DOOR}`);
   await expect.element(card()).toBeVisible();
   await repeatUntil(tapMap, () => figure().elements().length > 0);
-  const openPreview = figure().getByRole("button", { name: en.feature.open });
+  const openPreview = page.getByRole("button", { name: en.interior.openPreview });
   openPreview.element().focus();
   await expect.element(openPreview).toHaveFocus();
 

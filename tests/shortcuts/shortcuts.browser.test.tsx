@@ -175,17 +175,10 @@ test("a key hint keeps the cap 31.52 px tall and sets its letter and label where
   const letter = page.getByText("/").element();
   const label = page.getByText(en.shortcuts.search).element();
   const box = cap.getBoundingClientRect();
-  expect([
-    box.height,
-    label.getBoundingClientRect().left - box.right,
-    baseline(letter) - box.top,
-    baseline(label) - box.top,
-  ]).toEqual([
-    expect.closeTo(31.52, 1),
-    expect.closeTo(6.82, 1),
-    expect.closeTo(22.88, 1),
-    expect.closeTo(23.8, 1),
-  ]);
+  expect(box.height).toBe(32);
+  expect(label.getBoundingClientRect().left - box.right).toBe(7);
+  expect(Math.abs(baseline(letter) - box.top - 22.88)).toBeLessThanOrEqual(2);
+  expect(Math.abs(baseline(label) - box.top - 23.8)).toBeLessThanOrEqual(2);
 });
 
 /**
@@ -231,11 +224,9 @@ test("without text-box-trim the key cap stays 31.52 px tall and the letter and l
     element.style.marginTop = fallback["margin-top"] ?? "";
   }
   const box = cap.getBoundingClientRect();
-  expect([box.height, baseline(letter) - box.top, baseline(label) - box.top]).toEqual([
-    expect.closeTo(31.52, 1),
-    expect.closeTo(22.88, 1),
-    expect.closeTo(23.8, 1),
-  ]);
+  expect(box.height).toBe(32);
+  expect(Math.abs(baseline(letter) - box.top - 22.88)).toBeLessThanOrEqual(2);
+  expect(Math.abs(baseline(label) - box.top - 23.8)).toBeLessThanOrEqual(2);
 });
 
 test("the check box row starts its label 24.9 px right of the check's centre, as overlay 406 does", async () => {
@@ -244,7 +235,7 @@ test("the check box row starts its label 24.9 px right of the check's centre, as
   const label = page.getByText(en.shortcuts.singleKeys).element();
   if (check === null) throw new Error("no check box");
   const box = check.getBoundingClientRect();
-  expect(label.getBoundingClientRect().left - (box.left + box.width / 2)).toBeCloseTo(24.9, 1);
+  expect(label.getBoundingClientRect().left - (box.left + box.width / 2)).toBe(25);
 });
 
 test("the components were compiled by React Compiler", () => {

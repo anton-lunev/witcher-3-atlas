@@ -36,8 +36,7 @@ export function FloorPreview(props: {
   }, [pinned, position]);
   const left = "var(--floor-preview-left)";
   const top = "var(--floor-preview-top)";
-  // The desktop lower bar is 110 px (1080 − 970, docs/ui.md section 9.2).
-  // Shift inward at the viewport edges so the preview and its Open button stay reachable.
+  // Shift inward at the viewport edges so the preview and its button stay reachable.
   return (
     <div ref={placement} className="contents">
       <PreviewPanel
@@ -45,18 +44,17 @@ export function FloorPreview(props: {
         baseUrl={baseUrl}
         pinned={pinned}
         onOpen={onOpen}
-        className="fixed z-30 w-max max-w-[min(260px,calc(100vw-20px))] [--preview-bottom-gutter:10px] lg:[--preview-bottom-gutter:110px]"
+        className="fixed z-30 w-max max-w-[min(16.25rem,calc(100vw-1.25rem))] [--preview-bottom-gutter:0.625rem] lg:[--preview-bottom-gutter:var(--spacing-w3-map-bar)]"
         style={{
           left,
           top,
-          translate: `min(0px, calc(100vw - ${left} - 10px - 100%)) min(0px, calc(100dvh - var(--preview-bottom-gutter) - ${top} - 100%))`,
+          translate: `min(0%, calc(100vw - ${left} - 0.625rem - 100%)) min(0%, calc(100dvh - var(--preview-bottom-gutter) - ${top} - 100%))`,
         }}
       />
     </div>
   );
 }
 
-/** The preview panel can also be shown inline on the components page. */
 export function PreviewPanel(props: {
   readonly found: OpenFloor;
   readonly baseUrl: string;
@@ -69,7 +67,7 @@ export function PreviewPanel(props: {
   return (
     <figure
       aria-label={t("interior.preview")}
-      className={`${PANEL} grid justify-items-center gap-2 p-[10px] ${props.pinned ? "pointer-events-auto" : "pointer-events-none"} ${props.className ?? ""}`}
+      className={`${PANEL} grid justify-items-center gap-2 p-2.5 ${props.pinned ? "pointer-events-auto" : "pointer-events-none"} ${props.className ?? ""}`}
       style={props.style}
     >
       <FloorPicture open={props.found} baseUrl={props.baseUrl} missingClassName={PREVIEW_TEXT} />
@@ -80,8 +78,8 @@ export function PreviewPanel(props: {
         })}
       </figcaption>
       {props.pinned ? (
-        <Button className={TEXT_BUTTON} onClick={props.onOpen}>
-          {t("feature.open")}
+        <Button className={TEXT_BUTTON} aria-haspopup="dialog" onClick={props.onOpen}>
+          {t("interior.openPreview")}
         </Button>
       ) : null}
     </figure>

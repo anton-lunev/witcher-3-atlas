@@ -1,4 +1,5 @@
 import { useAtom } from "@effect/atom-react";
+import { Button } from "@ui-sdk/react/button";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { categoryName } from "../data/names.ts";
@@ -12,10 +13,9 @@ import { filtersAtom } from "../state/preferences.ts";
 import { FILTER_GROUP, FilterHeader, FilterRow, LegendIcon, toggled } from "./FilterRow.tsx";
 import { GameSymbol } from "./gameUi.tsx";
 
-/** Section 6.5: rows are 35 px apart. */
+// See docs/ui.md §6.5 for the legend's row pitch.
 const ROW_HEIGHT = 35;
 
-/** The symbol of the first pin type of the legend in `category` that has one in `art`. */
 function categorySymbol(
   category: CategoryId,
   legend: LegendFile | undefined,
@@ -28,11 +28,6 @@ function categorySymbol(
   return undefined;
 }
 
-/**
- * The legend of docs/ui.md section 6.5: the categories, then the expansions, in one list whose
- * first row is at the bottom. A row shows its category or expansion while it is not in the
- * stored hidden list; a press hides or shows it.
- */
 export function MapFilters(props: {
   readonly legend: LegendFile | undefined;
   readonly strings: StringsFile | undefined;
@@ -59,7 +54,6 @@ export function MapFilters(props: {
   const { counts } = props;
   return (
     <div className="relative">
-      {/* The game's legend has no summary; it is read, not drawn. */}
       <p className="sr-only">
         {t("filters.showing", {
           visible: formatNumber(counts.visible, i18n.language),
@@ -115,17 +109,8 @@ export function MapFilters(props: {
   );
 }
 
-/**
- * The legend's list: six rows at a time, the first at the bottom, the others reached by scrolling,
- * by Tab and by the up and down arrows, each shown only while there is something to scroll to.
- * Section 6.5 places the arrows: the up arrow's top 22.3 px above row 6 (its y is item 6's, 64.75
- * px below its design place), the down arrow 0.65 px under row 1, both 2.6 px left of the rows.
- * Each arrow's button is its symbol's box, 38.95 x 24, larger than the arrow drawn in it (section
- * 10's target sizes).
- */
 export function FilterList(props: {
   readonly children: ReactNode;
-  /** Rows scrolled up from the start when the list mounts; none by default. */
   readonly initialScrollRows?: number;
 }): ReactNode {
   const { t } = useTranslation();
@@ -133,14 +118,12 @@ export function FilterList(props: {
   const content = useRef<HTMLDivElement>(null);
   const [above, setAbove] = useState(false);
   const [below, setBelow] = useState(false);
-  // With `column-reverse`, the list starts at the bottom: `scrollTop` is 0 there and negative above.
+  // Scroll Area treats negative scrollTop in this reversed list as the start edge.
   const measure = (box: HTMLElement): void => {
     setAbove(box.scrollHeight - box.clientHeight + box.scrollTop >= 1);
     setBelow(box.scrollTop <= -1);
   };
   const initialScrollRows = props.initialScrollRows ?? 0;
-  // The list's box changes when the phone's panel opens, and its content when a group gains or
-  // loses rows; an observer on each reports the first size too.
   useEffect(() => {
     const box = list.current;
     const rows = content.current;
@@ -152,40 +135,37 @@ export function FilterList(props: {
     return () => observer.disconnect();
   }, [initialScrollRows]);
   const scrollBy = (rows: number): void => list.current?.scrollBy({ top: rows * ROW_HEIGHT });
-  // The list scrolls, so it clips: 4 px of room on each side keep a row's focus outline (2 px
-  // out, 2 px wide, section 10) in sight. Above and below, room would show the next rows' edges.
+  // Inline padding keeps focus outlines visible without exposing adjacent rows.
   return (
-    <div className="relative w-[349px]">
+    <div className="relative w-w3-legend">
       <div
         ref={list}
         onScroll={(event) => measure(event.currentTarget)}
-        className="-mx-[4px] flex h-[210px] flex-col-reverse overflow-y-auto px-[4px] [scrollbar-width:none]"
+        className="-mx-1 flex h-w3-legend-viewport flex-col-reverse overflow-y-auto px-1 [scrollbar-width:none]"
       >
         <div ref={content} className="flex shrink-0 flex-col-reverse">
           {props.children}
         </div>
       </div>
       {above ? (
-        <button
-          type="button"
+        <Button
           tabIndex={-1}
           aria-label={t("filters.scrollUp")}
           onClick={() => scrollBy(-1)}
-          className="absolute top-[-22.3px] left-[-2.6px] h-[24px] w-[38.95px]"
+          className="absolute -top-5.5 -left-1 h-6 w-10"
         >
           <GameSymbol name="mapLegendArrowUp" />
-        </button>
+        </Button>
       ) : null}
       {below ? (
-        <button
-          type="button"
+        <Button
           tabIndex={-1}
           aria-label={t("filters.scrollDown")}
           onClick={() => scrollBy(1)}
-          className="absolute top-[210.65px] left-[-2.55px] h-[24px] w-[38.95px]"
+          className="absolute top-w3-legend-viewport -left-1 h-6 w-10"
         >
           <GameSymbol name="mapLegendArrowDown" />
-        </button>
+        </Button>
       ) : null}
     </div>
   );

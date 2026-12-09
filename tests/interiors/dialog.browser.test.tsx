@@ -198,7 +198,9 @@ test("a hover preview shows the floor beside the pointer and lets the pointer th
     .poll(() => figure.element().getBoundingClientRect().right)
     .toBeCloseTo(innerWidth - 10);
   expect(figure.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(innerHeight - 10);
-  await expect.element(page.getByRole("button", { name: en.feature.open })).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: en.interior.openPreview }))
+    .not.toBeInTheDocument();
 });
 
 test("a pinned preview has an Open button, and a floor without a picture says so", async () => {
@@ -214,7 +216,7 @@ test("a pinned preview has an Open button, and a floor without a picture says so
   document.dispatchEvent(new PointerEvent("pointermove", { clientX: 125, clientY: 75 }));
   await quiet();
   expect([style.left, style.top]).toEqual(["112px", "72px"]);
-  await page.getByRole("button", { name: en.feature.open }).click();
+  await page.getByRole("button", { name: en.interior.openPreview }).click();
   expect(log).toEqual(["open"]);
 });
 

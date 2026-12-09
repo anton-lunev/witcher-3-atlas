@@ -149,6 +149,9 @@ test("on a phone F opens and closes the filter panel, and Escape closes the card
   await expect.element(button).toHaveAttribute("aria-keyshortcuts", "F");
   await userEvent.keyboard("f");
   await expect.element(button).toHaveAttribute("aria-expanded", "true");
+  expect(button.element().getAttribute("aria-controls")).toBe(
+    page.getByRole("region", { name: en.filters.heading }).element().id,
+  );
   await userEvent.keyboard("f");
   await expect.element(button).toHaveAttribute("aria-expanded", "false");
   await userEvent.keyboard("f");
@@ -224,15 +227,18 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
 test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls name only those", async () => {
   await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
   const helpButton = page.getByRole("button", { name: en.shortcuts.open });
+  expect(helpButton.element().hasAttribute("aria-disabled")).toBe(false);
+  expect(helpButton.element().hasAttribute("aria-pressed")).toBe(false);
   await helpButton.click();
   const box = page.getByRole("checkbox", { name: en.shortcuts.singleKeys });
-  await box.click();
+  box.element().focus();
+  await userEvent.keyboard(" ");
   await expect.element(box).not.toBeChecked();
   expect(localStorage.getItem("atlas.singleKeyShortcuts")).toBe("false");
-  await page
-    .getByRole("dialog", { name: en.shortcuts.heading })
-    .getByRole("button", { name: en.shortcuts.closeDialog })
-    .click();
+  const close = page.getByRole("button", { name: en.shortcuts.closeDialog });
+  expect(close.element().hasAttribute("aria-disabled")).toBe(false);
+  expect(close.element().hasAttribute("aria-pressed")).toBe(false);
+  await close.click();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await expect.element(helpButton).toHaveFocus();
   await expect.element(field()).toHaveAttribute("aria-keyshortcuts", "Control+K");
