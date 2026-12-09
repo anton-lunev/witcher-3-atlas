@@ -221,3 +221,18 @@ test("a hover card closes when the map moves", async () => {
   await userEvent.keyboard("{ArrowRight}");
   await expect.element(cluster(10)).not.toBeInTheDocument();
 });
+
+test("with a card open, Escape in the search field goes to the field first", async () => {
+  await open(2);
+  const shown = cluster(2);
+  await userEvent.click(map(), at(200, 200, 2));
+  await expect.element(shown).toBeVisible();
+  const search = page.getByRole("combobox", { name: en.search.label });
+  await search.fill("fixture");
+  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect
+    .element(page.getByRole("option", { name: "Fixture Crossing" }))
+    .not.toBeInTheDocument();
+  await expect.element(shown).toBeVisible();
+});

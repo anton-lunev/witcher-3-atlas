@@ -100,13 +100,19 @@ export function MapInteractions(props: MapHandlers): ReactNode {
     };
   }, [map]);
 
-  // While a card shows, Escape closes only the card: the page's own Escape and the map's never see it.
+  // While a card shows, Escape closes only the card, out of reach of the page's and the map's own
+  // Escape; a dialog or a text field still takes its Escape first.
   const closeOnEscape = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
     const path = event.composedPath();
-    if (path.some((node) => node instanceof Element && node.matches('dialog, [role="dialog"]'))) {
-      return;
-    }
+    const owner = path.some(
+      (node) =>
+        node instanceof Element &&
+        node.matches(
+          'dialog, [role="dialog"], [role="alertdialog"], input, textarea, select, [contenteditable]',
+        ),
+    );
+    if (owner) return;
     event.preventDefault();
     event.stopPropagation();
     if (path.some((node) => node instanceof Element && node.hasAttribute("data-cluster-card"))) {

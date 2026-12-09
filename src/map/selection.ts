@@ -14,6 +14,7 @@ import {
   clusterFeatures,
   clusterMembers,
   isStackResolution,
+  nameShown,
   setLayerHover,
   withinRestingSprite,
 } from "./features.ts";
@@ -216,7 +217,11 @@ export function attachMapInteractions(
     over = hit;
     if (hit !== undefined) setLayerHover(hit.layer, hit.pin);
     element.toggleAttribute("data-over-pin", hit !== undefined);
-    const single = hit !== undefined && clusterMembers(hit.pin).length === 1 ? hit.pin : undefined;
+    // A name already on the map is not shown twice (docs/ui.md section 12).
+    const single =
+      hit !== undefined && clusterMembers(hit.pin).length === 1 && !nameShown(hit.layer, hit.pin)
+        ? hit.pin
+        : undefined;
     if (single !== overPin) {
       overPin = single;
       clusters.onPinHover(single === undefined ? undefined : clusterTarget(map, single));

@@ -135,10 +135,14 @@ export function zoomOutLimit(manifest: RegionManifest, size: ReadonlyArray<numbe
   return Math.min(maxResolution, coverResolution(viewExtent(manifest), size));
 }
 
-// The view's zoom levels, coarsest first: twice apart up from the finest view, the first at the limit.
+// The view's zoom levels, coarsest first: twice apart up from the finest view, the first at the
+// limit, and the first step at least √2, so a wheel notch from the default view zooms in earnest
+// (docs/ui.md section 9.5).
 export function zoomLevels(minResolution: number, limit: number): Array<number> {
   const levels: Array<number> = [];
   for (let level = minResolution; level < limit / ZOOM_ROUNDING; level *= 2) levels.unshift(level);
+  const [next] = levels;
+  if (levels.length > 1 && next !== undefined && limit / next < Math.SQRT2) levels.shift();
   return [Math.max(limit, minResolution), ...(levels.length === 0 ? [minResolution] : levels)];
 }
 

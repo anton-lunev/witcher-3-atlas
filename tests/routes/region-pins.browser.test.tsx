@@ -441,8 +441,10 @@ test("a region page draws no canvas outside the map: the game's pictures are ima
   ).toEqual([]);
 });
 
-test("hovering a pin shows its name at once, its type's name when it has none, and leaving hides it", async () => {
-  await open("/fixture-land?x=0&y=0&res=2");
+test("hovering a pin without a label shows its name at once, and a labelled or selected pin shows none", async () => {
+  await open(
+    `/fixture-land?x=0&y=0&res=2&sel=${encodeURIComponent("fixture-land/Harbor/old_quay")}`,
+  );
   await expect.element(showing(5, 6)).toBeVisible();
   await quiet();
   const { width, height } = map().element().getBoundingClientRect();
@@ -451,13 +453,19 @@ test("hovering a pin shows its name at once, its type's name when it has none, a
     position: { x: Math.round(width / 2 + x / 2), y: Math.round(height / 2 - y / 2) },
   });
   const tooltip = page.getByRole("tooltip");
-  await userEvent.hover(map(), at(100, 50));
-  await expect.element(tooltip).toHaveTextContent("Fixture Crossing");
+  // the mill has no name of its own: its type's name
   await userEvent.hover(map(), at(-100, 150));
   await expect.element(tooltip).toHaveTextContent("Signpost");
   await userEvent.hover(map(), at(0, 100));
   await expect.element(tooltip).not.toBeInTheDocument();
-  expect(sel()).toBeNull();
+  // the crossing's label is drawn under it, and the selected quay's name heads its card
+  await userEvent.hover(map(), at(100, 50));
+  await expect.poll(() => map().element().hasAttribute("data-over-pin")).toBe(true);
+  await userEvent.hover(map(), at(200, 150));
+  await expect.poll(() => map().element().hasAttribute("data-over-pin")).toBe(true);
+  await wait(100);
+  expect(tooltip.elements()).toHaveLength(0);
+  expect(sel()).toBe("fixture-land/Harbor/old_quay");
 });
 
 test("a place at the edge of a region that covers the map comes to the middle of the map when chosen in search", async () => {

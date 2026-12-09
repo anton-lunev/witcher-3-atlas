@@ -353,6 +353,40 @@ test("a camera in the URL wins over the cover, within the cover's limit", async 
   expect(zoomedOut.map.getView().getResolution()).toBeCloseTo(4096 / height!, 9);
 });
 
+test("one wheel notch from the default view zooms in by a sixth of a doubling at least", async () => {
+  recordImages();
+  await page.viewport(1280, 1000);
+  try {
+    // 2940 m in the 700 px map: cover is 4.2 m per pixel, just above the 4 of the coarser artwork
+    const region = regionOf([layerOf("regional"), layerOf("outdoor")], {
+      minX: -4096,
+      minY: -1470,
+      maxX: 4096,
+      maxY: 1470,
+    });
+    const { map } = await mount({ region });
+    const view = map.getView();
+    const [, height] = map.getSize()!;
+    const cover = 2940 / height!;
+    expect(view.getResolution()).toBeCloseTo(cover, 9);
+    const viewport = map.getViewport()!;
+    const box = viewport.getBoundingClientRect();
+    // Chrome's notch is 100 px; OpenLayers zooms one level per 300 px, and a level is at least √2
+    viewport.dispatchEvent(
+      new WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left + box.width / 2,
+        clientY: box.top + box.height / 2,
+        deltaY: -100,
+      }),
+    );
+    await expect.poll(() => view.getResolution()!).toBeLessThan(cover / Math.SQRT2 ** (1 / 3));
+  } finally {
+    await page.viewport(414, 896);
+  }
+});
+
 test("a region too small to cover without enlarging its finest artwork past its pixels shows whole", async () => {
   recordImages();
   // 512 m in 512 px needs 1 m per pixel; the finest artwork is 4, so the view contains the region

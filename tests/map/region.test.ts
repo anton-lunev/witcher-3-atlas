@@ -227,10 +227,23 @@ test("the zoom-out limit is cover where the region covers, capped at the coarses
   expect(zoomOutLimit(MANIFEST, [16_300, 16_300])).toBe(maxResolution);
 });
 
-test("zoom levels are twice apart up from the finest, the coarsest at the limit", () => {
-  expect(zoomLevels(1, 5)).toEqual([5, 4, 2, 1]);
-  expect(zoomLevels(1, 4)).toEqual([4, 2, 1]);
-  expect(zoomLevels(1, 4 * (1 + 1e-12))).toEqual([4 * (1 + 1e-12), 2, 1]);
+test("zoom levels run from the limit to the finest view, every step at least √2", () => {
+  // White Orchard, Velen, Skellige and Kaer Morhen at 1920 × 860, then a sweep of limits
+  const limits = [0.9787 / 0.244140625, 1.056 * 4, 1.067 * 8, 1.146 * 2];
+  for (let limit = 2; limit < 64; limit *= 1.037) limits.push(limit);
+  for (const limit of limits) {
+    const levels = zoomLevels(1, limit);
+    expect(levels[0]).toBe(limit);
+    expect(levels.at(-1)).toBe(1);
+    for (let at = 1; at < levels.length; at += 1) {
+      expect(
+        levels[at - 1]! / levels[at]!,
+        `step ${at} of ${levels.join(", ")}`,
+      ).toBeGreaterThanOrEqual(Math.SQRT2);
+    }
+  }
+  // past the first step the levels are the powers of two over the finest view
+  expect(zoomLevels(1, 5)).toEqual([5, 2, 1]);
+  expect(zoomLevels(1, 6)).toEqual([6, 4, 2, 1]);
   expect(zoomLevels(2, 8)).toEqual([8, 4, 2]);
-  expect(zoomLevels(1, 1)).toEqual([1, 1]);
 });

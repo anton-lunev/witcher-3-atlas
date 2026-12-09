@@ -251,6 +251,13 @@ export function isStackResolution(layer: BaseLayer, resolution: number): boolean
   return resolution <= stateOf(layer).split * SPLIT_TOLERANCE;
 }
 
+// The map already shows this pin's name, as its label or as the selection's card.
+export function nameShown(layer: BaseLayer, cluster: FeatureLike): boolean {
+  const state = stateOf(layer);
+  const [only] = factsOf(cluster).members;
+  return only !== undefined && (only.id === state.selected || state.labels.has(only.id));
+}
+
 // Restyles without clustering again, which would replace the hovered cluster.
 export function setLayerHover(layer: BaseLayer, cluster: FeatureLike | undefined): void {
   const state = stateOf(layer);
