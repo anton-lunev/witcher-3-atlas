@@ -3,7 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
-import { Console, Effect, Schema } from "effect";
+import { Console, Effect, Option, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import { type AtlasEntry, CoverageReport } from "../../src/data/schema.ts";
 import {
@@ -141,15 +141,21 @@ export const extract = Command.make(
     ),
     detailRegions: Flag.String("detail-regions").pipe(
       Flag.withDescription(
-        "Comma-separated IDs of the regions that get tiles, interiors and quests",
+        "Comma-separated IDs of the regions that get tiles, interiors and quests (defaults to every region in the game)",
       ),
-      Flag.withDefault("velen-novigrad"),
-      Flag.map(names),
+      Flag.optional,
+      Flag.map(Option.map(names)),
     ),
   },
   Effect.fn(function* ({ gameRoot, out, detailRegions }) {
+    const selected = Option.getOrUndefined(detailRegions);
     yield* Effect.tryPromise({
-      try: () => runExtract({ gameRoot, out, detailRegions }),
+      try: () =>
+        runExtract({
+          gameRoot,
+          out,
+          ...(selected === undefined ? {} : { detailRegions: selected }),
+        }),
       // A failed system call is reported in one line; any other untyped error is a defect with its stack.
       catch: (cause) => {
         if (isExtractFailure(cause) || isSystemError(cause)) return cause;

@@ -15,7 +15,9 @@ import {
   UnsupportedVersion,
 } from "../../tools/extract/errors.ts";
 import { gamePaths } from "../../tools/extract/game.ts";
-import { caught, emptyDir, fixtureGame } from "./helpers.ts";
+import { FIXTURE_PARTS } from "../../tools/fixtures/build.ts";
+import { WORLD_CLASS, emptyResource, worldDescription } from "../../tools/fixtures/regions.ts";
+import { caught, emptyDir, fixtureGame, loadAtlas } from "./helpers.ts";
 
 const cli = (args: ReadonlyArray<string>) =>
   spawnSync(process.execPath, ["tools/extract/cli.ts", ...args], { encoding: "utf8" });
@@ -150,14 +152,94 @@ test("a typed failure prints one line and exits with 1", { timeout: 30_000 }, ()
   expect(refused.status).toBe(1);
   expect(refused.stderr).toContain("so nothing was deleted");
   expect(readFileSync(join(foreign, "atlas.json"), "utf8")).toBe("mine");
-  // --detail-regions defaults to velen-novigrad, which the fixture game does not have.
-  const wrongRegion = cli(["--game-root", fixtureGame(), "--out", out]);
+  const wrongRegion = cli([
+    "--game-root",
+    fixtureGame(),
+    "--out",
+    out,
+    "--detail-regions",
+    "velen-novigrad",
+  ]);
   expect(wrongRegion.status).toBe(1);
   expect(wrongRegion.stderr).toContain(
     "extract failed: no region named velen-novigrad; the game has: fixture-land",
   );
   expect(existsSync(join(out, "atlas.json"))).toBe(false);
 });
+
+test(
+  "omitting --detail-regions extracts every discovered region in detail, and a subset flag narrows it",
+  { timeout: 60_000 },
+  () => {
+    const twoRegions = fixtureGame(undefined, [
+      ...FIXTURE_PARTS,
+      {
+        resources: [
+          {
+            bundle: "second.bundle",
+            path: "dlc/second/activation_second.reddlc",
+            compression: 0,
+            bytes: worldDescription(
+              "AN_Second",
+              "dlc\\second\\levels\\second_land\\second_land.w2w",
+              "map_location_second",
+            ),
+          },
+          {
+            bundle: "second.bundle",
+            path: "dlc/second/levels/second_land/second_land.w2w",
+            compression: 0,
+            bytes: emptyResource(WORLD_CLASS),
+          },
+        ],
+        textures: [],
+        strings: [],
+      },
+    ]);
+
+    const allOut = emptyDir();
+    const allRun = cli(["--game-root", twoRegions, "--out", allOut]);
+    expect(allRun.status, allRun.stderr).toBe(0);
+    expect(allRun.stdout).toContain(`atlas.json written to ${allOut} (build 0.0.0.1, regions: 2)`);
+    const allFixture = loadAtlas(allOut, "fixture-land");
+    expect(allFixture.atlas.regions.map((region) => region.id)).toEqual([
+      "fixture-land",
+      "second-land",
+    ]);
+    expect(allFixture.manifest.layers.map((layer) => layer._tag)).toEqual([
+      "Available",
+      "Available",
+    ]);
+    expect(allFixture.manifest.files.interiors).toBeDefined();
+    expect(allFixture.manifest.files.quests).toBeDefined();
+    expect(loadAtlas(allOut, "second-land").manifest.files.quests).toBeDefined();
+
+    const subsetOut = emptyDir();
+    const subsetRun = cli([
+      "--game-root",
+      twoRegions,
+      "--out",
+      subsetOut,
+      "--detail-regions",
+      "fixture-land",
+    ]);
+    expect(subsetRun.status, subsetRun.stderr).toBe(0);
+    expect(loadAtlas(subsetOut, "fixture-land").manifest.files.quests).toBeDefined();
+    expect(loadAtlas(subsetOut, "second-land").manifest.files.quests).toBeUndefined();
+
+    const noneOut = emptyDir();
+    const noneRun = cli(["--game-root", twoRegions, "--out", noneOut, "--detail-regions", ""]);
+    expect(noneRun.status, noneRun.stderr).toBe(0);
+    const bareFixture = loadAtlas(noneOut, "fixture-land");
+    expect(bareFixture.manifest.layers).toEqual([
+      { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
+      { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
+    ]);
+    expect(bareFixture.manifest.files.interiors).toBeUndefined();
+    expect(bareFixture.manifest.files.quests).toBeUndefined();
+    expect(loadAtlas(noneOut, "second-land").manifest.files.quests).toBeUndefined();
+  },
+);
 
 test("a missing --game-root is a usage error", { timeout: 30_000 }, () => {
   const result = cli(["--out", emptyDir()]);
