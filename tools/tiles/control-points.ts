@@ -1,6 +1,7 @@
 import { Option, Record, Schema } from "effect";
 import { ControlPoint, type Feature } from "../../src/data/schema.ts";
-import { type LayerPlan, layerPixel } from "./calibration.ts";
+import { layerPixel } from "../../src/map/layer-pixel.ts";
+import type { LayerPlan } from "./calibration.ts";
 
 /** The pin type of a signpost, the only kind of feature a control point is placed on. */
 const SIGNPOST = "RoadSign";

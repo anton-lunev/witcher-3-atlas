@@ -2,7 +2,11 @@ import { Option, Schema } from "effect";
 import { LayerKind } from "../data/schema.ts";
 import type { Camera } from "../map/camera.ts";
 
-/** The search params of a region's page, each decoded on its own. */
+/**
+ * The search params of a region's page, each decoded on its own. A new param
+ * is one entry here plus one line in `parseRegionSearch`; the type check fails
+ * until that line exists.
+ */
 export const SEARCH_FIELDS = {
   x: Schema.Finite,
   y: Schema.Finite,

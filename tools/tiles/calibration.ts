@@ -206,12 +206,3 @@ export function boundsOf(settings: MapSettings): {
   const { minX, minY, maxX, maxY } = settings.visible;
   return { minX: metres(minX), minY: metres(minY), maxX: metres(maxX), maxY: metres(maxY) };
 }
-
-/** The pixel of a layer's finest level at the world point `world`, measured from the origin, `x` east and `y` south. */
-export function layerPixel(
-  plan: Pick<LayerPlan, "origin" | "resolutions">,
-  world: { readonly x: number; readonly y: number },
-): { readonly x: number; readonly y: number } {
-  const finest = Arr.lastNonEmpty(plan.resolutions);
-  return { x: (world.x - plan.origin.x) / finest, y: (plan.origin.y - world.y) / finest };
-}

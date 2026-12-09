@@ -2,12 +2,14 @@ import { Array as Arr, Schema } from "effect";
 import { Projection } from "ol/proj";
 import TileGrid from "ol/tilegrid/TileGrid";
 import {
-  LayerPixels,
+  ControlPoint,
   TileLayer,
   WorldPoint,
   type LayerKind,
+  type LayerPixels,
   type RegionManifest,
 } from "../data/schema.ts";
+import { layerPixel, worldAtPixel } from "./layer-pixel.ts";
 
 export type AvailableLayer = Extract<TileLayer, { readonly _tag: "Available" }>;
 
@@ -24,16 +26,15 @@ function resolutionRange(layer: AvailableLayer): {
   };
 }
 
+const decodePixel = Schema.decodeSync(ControlPoint.fields.pixel);
+const decodeWorld = Schema.decodeSync(WorldPoint);
+
 /** The pixel of the layer's finest level at `point`, measured from the origin, `x` east and `y` south. */
 export function worldToPixel(
   layer: AvailableLayer,
   point: WorldPoint,
 ): { readonly x: LayerPixels; readonly y: LayerPixels } {
-  const { finest } = resolutionRange(layer);
-  return {
-    x: Schema.decodeSync(LayerPixels)((point.x - layer.origin.x) / finest),
-    y: Schema.decodeSync(LayerPixels)((layer.origin.y - point.y) / finest),
-  };
+  return decodePixel(layerPixel(layer, point));
 }
 
 /** The world point at a pixel of the layer's finest level: the inverse of {@link worldToPixel}. */
@@ -41,11 +42,7 @@ export function pixelToWorld(
   layer: AvailableLayer,
   pixel: { readonly x: LayerPixels; readonly y: LayerPixels },
 ): WorldPoint {
-  const { finest } = resolutionRange(layer);
-  return Schema.decodeSync(WorldPoint)({
-    x: layer.origin.x + pixel.x * finest,
-    y: layer.origin.y - pixel.y * finest,
-  });
+  return decodeWorld(worldAtPixel(layer, pixel));
 }
 
 /** The layer's grid. It has no extent: {@link tileUrl} decides which tiles exist. */

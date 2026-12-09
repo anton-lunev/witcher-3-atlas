@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
+import { layerPixel } from "../../src/map/layer-pixel.ts";
 import type { MapSettings } from "../../tools/extract/map-settings.ts";
 import {
   boundsOf,
   type GameTile,
-  layerPixel,
   parseTilePath,
   planOutdoor,
   planRegional,
