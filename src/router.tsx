@@ -2,11 +2,11 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   type SearchSchemaInput,
 } from "@tanstack/react-router";
 import { About } from "./routes/About.tsx";
 import { Home } from "./routes/Home.tsx";
-import { Region } from "./routes/Region.tsx";
 import { NotFound, Pending, Root } from "./routes/Root.tsx";
 import { parseRegionSearch, type RegionSearch } from "./state/url.ts";
 
@@ -25,7 +25,8 @@ export const regionRoute = createRoute({
   path: "$region",
   validateSearch: (input: Partial<RegionSearch> & SearchSchemaInput): RegionSearch =>
     parseRegionSearch(input),
-  component: Region,
+  // On demand: the region page brings OpenLayers, which the home page does not need.
+  component: lazyRouteComponent(() => import("./routes/Region.tsx"), "Region"),
 });
 
 export const routeTree = rootRoute.addChildren([homeRoute, aboutRoute, regionRoute]);
