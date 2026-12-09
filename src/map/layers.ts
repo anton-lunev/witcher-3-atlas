@@ -13,6 +13,7 @@ import {
   tileUrl,
   type AvailableLayer,
 } from "./region.ts";
+import { isListedTile } from "./tile-path.ts";
 
 // The layer property that marks a base layer and names its kind.
 const KIND = "kind";
@@ -30,10 +31,9 @@ const KIND = "kind";
  * `ol` moves.
  */
 class ListedTiles extends ImageTile {
-  readonly #urlAt: (z: number, x: number, y: number) => string | undefined;
+  readonly #layer: AvailableLayer;
 
   constructor(layer: AvailableLayer, baseUrl: string, projection: Projection) {
-    const urlAt = (z: number, x: number, y: number) => tileUrl(layer, baseUrl, z, x, y);
     super({
       projection,
       tileGrid: tileGridFor(layer),
@@ -42,19 +42,19 @@ class ListedTiles extends ImageTile {
       // Its own `Image`, without `crossOrigin`: the `url` option would set it to
       // "anonymous", and the tiles are same-origin.
       loader: (z, x, y) => {
-        const url = urlAt(z, x, y);
+        const url = tileUrl(layer, baseUrl, z, x, y);
         return url === undefined
           ? Promise.reject(new Error(`The manifest lists no tile ${z}/${x}/${y}`))
           : load(new Image(), url);
       },
     });
-    this.#urlAt = urlAt;
+    this.#layer = layer;
   }
 
   override getTile(...args: Parameters<ImageTile["getTile"]>): ReturnType<ImageTile["getTile"]> {
     const tile = super.getTile(...args);
     const [z, x, y] = args;
-    if (tile !== null && this.#urlAt(z, x, y) === undefined) tile.setState(TileState.LOADED);
+    if (tile !== null && !isListedTile(this.#layer, z, x, y)) tile.setState(TileState.LOADED);
     return tile;
   }
 }
