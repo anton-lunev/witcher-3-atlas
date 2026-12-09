@@ -94,7 +94,8 @@ const panel = () => page.getByRole("region", { name: en.quests.heading });
 const toggle = () => page.getByRole("button", { name: en.quests.heading });
 const bounds = (element: Element) => element.getBoundingClientRect();
 
-const LONG_OBJECTIVE = "Use the Axii Sign to make the cursed pigs follow you.";
+const LONG_OBJECTIVE =
+  "Use the Axii Sign to make the cursed pigs follow you along the road to the distant hog hut.";
 const LONG_TITLE = "The Long Road to the Abandoned Crossing Beyond the Forest";
 
 function serveLongQuest(): void {
@@ -125,16 +126,28 @@ function serveLongQuest(): void {
   });
 }
 
-const questScrollArea = () =>
-  panel().element().querySelector("[data-part=quest-scroll]") ?? panel().element();
+const questScrollArea = () => {
+  const area = panel().element().querySelector("[data-part=quest-scroll]");
+  if (area === null) throw new Error("Expected the quest scroll area");
+  return area;
+};
 
-test("selecting the last objective scrolls the list inside the stationary journal frame", async () => {
-  await page.viewport(1920, 1080);
+test.each([
+  [1920, 1080],
+  [390, 844],
+])("the journal frame stays above the scrolling rows at %i × %i", async (width, height) => {
+  await page.viewport(width, height);
   serveLongQuest();
   await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
+  if (width < 1024) await toggle().click();
   const last = panel().getByRole("button", { name: "Read notice 29." });
   await expect.element(last).toBeInTheDocument();
   const frame = panel().element();
+  if (!(frame instanceof HTMLElement)) throw new Error("Expected the journal frame");
+  // Supply the frame tokens locally because the browser fixture has no extracted frame art.
+  frame.style.setProperty("--w3-frame-map", "linear-gradient(gold, gold)");
+  frame.style.setProperty("--w3-frame-map-slice", "1");
+  frame.scrollIntoView({ block: "center" });
   const before = bounds(frame).toJSON();
   const scrollArea = questScrollArea();
   expect(scrollArea.scrollTop).toBe(0);
@@ -144,15 +157,23 @@ test("selecting the last objective scrolls the list inside the stationary journa
   await expect.poll(() => param("x")).toBe("60");
   expect(scrollArea.scrollTop).toBeGreaterThan(0);
   expect(bounds(frame).toJSON()).toEqual(before);
-  // The decorative ::before frame moves with its host's scroll offset.
   expect(frame.scrollTop).toBe(0);
+  const decoration = getComputedStyle(frame, "::before");
+  expect(decoration.borderImageSource).not.toBe("none");
+  expect(getComputedStyle(scrollArea, "::before").content).toBe("none");
+  expect(decoration.pointerEvents).toBe("none");
+  expect(decoration.zIndex).toBe("1");
 });
 
-test("on a phone long objective text wraps inside the journal without horizontal scrolling", async () => {
-  await page.viewport(390, 844);
+test.each([
+  [390, 844],
+  [1024, 768],
+  [1048, 768],
+])("objectives wrap without horizontal scrolling at %i × %i", async (width, height) => {
+  await page.viewport(width, height);
   serveLongQuest();
   await open(`/fixture-land?quest=${Q1}`);
-  await toggle().click();
+  if (width < 1024) await toggle().click();
   const objective = panel().getByText(LONG_OBJECTIVE, { exact: true });
   await expect.element(objective).toBeVisible();
 
@@ -359,8 +380,8 @@ test("on a phone the journal starts closed and selecting a search result opens i
 const feature = featureJson("fixture_card", "RoadSign", 60, -60, { nameStringId: "9000000" });
 
 test.each([
-  [1280, 800, 406.26, 618.28],
-  [1024, 768, 406.26, 607.74],
+  [1280, 800, 423.05, 618.28],
+  [1024, 768, 423.05, 590.95],
   [1920, 1080, 642.27, 618.28],
 ])(
   "the feature card clears the left controls at %i × %i",
@@ -370,9 +391,10 @@ test.each([
     await open(`/fixture-land?sel=${feature.id}`);
     const layerSwitch = page.getByRole("group", { name: en.map.layerSwitch });
     const opener = page.getByRole("button", { name: en.shortcuts.open });
+    const legend = page.getByRole("region", { name: en.filters.heading });
     await expect.element(card()).toBeVisible();
     const cardBox = bounds(card().element());
-    for (const control of [layerSwitch.element(), opener.element()]) {
+    for (const control of [layerSwitch.element(), opener.element(), legend.element()]) {
       expect.soft(cardBox.left).toBeGreaterThanOrEqual(bounds(control).right + 9.98);
     }
     expect.soft(Math.abs(cardBox.left - left)).toBeLessThan(0.5);
@@ -421,6 +443,6 @@ test("a long desktop journal leaves room for the feature card and the legend", a
     await expect
       .poll(() => bounds(panel().element()).left)
       .toBeGreaterThan(bounds(legend.element()).right);
-    expect(questScrollArea().scrollWidth).toBeGreaterThan(questScrollArea().clientWidth);
+    expect.soft(questScrollArea().scrollWidth).toBeLessThanOrEqual(questScrollArea().clientWidth);
   }
 });

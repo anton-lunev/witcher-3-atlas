@@ -80,9 +80,10 @@ function revealOnPhone(card: HTMLElement | null): void {
   });
 }
 
-// The legend starts at 60.05 px and the list is 349 px wide, plus 4 px of focus room. Leave a
-// 10 px gap between it and the journal or tracker, whose right inset is 45.7 px.
-const JOURNAL_WIDTH = "lg:max-w-[calc(100%-423.05px-45.7px)]";
+// The legend starts at 60.05 px and is 349 px wide. Allow 4 px for its focus outline and a
+// 10 px gap to the card and journal column.
+const LEFT_COLUMN_CLEARANCE = "lg:[--left-column-clearance:423.05px]";
+const JOURNAL_WIDTH = "lg:max-w-[calc(100%-var(--left-column-clearance)-45.7px)]";
 const TRACKER_GRID = [
   "lg:col-span-2 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:grid lg:grid-cols-subgrid lg:grid-rows-subgrid",
   "lg:[&>[data-part=tracker-body]]:contents",
@@ -234,7 +235,7 @@ export function Region(): ReactNode {
   // Two stage layers around the map. The heading, search, quests, legend, map, layer switch and card
   // follow section 6.12's Tab order, which is also the column's order below 64 rem.
   return (
-    <div className={`${MAP_SCREEN} flex flex-col gap-[10px] lg:block`}>
+    <div className={`${MAP_SCREEN} ${LEFT_COLUMN_CLEARANCE} flex flex-col gap-[10px] lg:block`}>
       <MapShortcuts
         handlers={{
           search: focusSearch,
@@ -458,15 +459,15 @@ export function Region(): ReactNode {
             className="max-w-full"
           />
         </div>
-        {/* Section 6.8: shift the stage anchor right when needed to clear the layer switch
-            (47.84 + 348.42 px) by 10 px. Keep 10 px at the right edge as the card narrows. */}
+        {/* Section 6.8: shift the stage anchor right to clear the left column, including
+            the legend's focus outline. Keep 10 px at the right edge as the card narrows. */}
         {/* Keyed by the selection, so that each new selection, or one restored from the URL,
             calls revealOnPhone again. */}
         {selectedLabel === undefined ? null : (
           <div
             key={search.sel}
             ref={cardBox}
-            className={`${PART} lg:bottom-[calc(1080px-974.22px)] lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-10px)] lg:[--card-left:max(calc(50%-317.73px),calc(47.84px+348.42px+10px))]`}
+            className={`${PART} lg:bottom-[calc(1080px-974.22px)] lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-10px)] lg:[--card-left:max(calc(50%-317.73px),var(--left-column-clearance))]`}
           >
             <FeatureCard
               ref={revealOnPhone}

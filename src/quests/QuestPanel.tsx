@@ -64,31 +64,25 @@ export function QuestGroupHeader(props: {
       type="button"
       aria-expanded={props.open}
       onClick={props.onToggle}
-      className="group/header w3-sel-header block h-[65.45px] w-[564.65px] text-left [--w3-sel-h:65.5px] [--w3-sel-inset:0.5px_auto_auto_-5.1px] [--w3-sel-w:573px] max-lg:max-w-full max-lg:[--w3-sel-w:calc(100%+5.1px)]"
+      className="group/header w3-sel-header block h-[65.45px] w-[564.65px] max-w-full text-left [--w3-sel-h:65.5px] [--w3-sel-inset:0.5px_auto_auto_-5.1px] [--w3-sel-w:min(573px,calc(100%+8.35px))]"
     >
       <span
         data-part="band"
         className="absolute top-[4.65px] left-0 h-[57px] w-full bg-w3-panel-solid group-hover/header:bg-w3-row-hover group-active/header:bg-w3-row-pressed group-aria-expanded/header:bg-w3-row-pressed"
       />
-      <span className="w3-frame-header absolute top-[4.25px] left-0 h-[57.9px] w-[565.75px] group-active/header:invisible group-aria-expanded/header:invisible max-lg:max-w-full" />
-      <span className="w3-frame-header-down invisible absolute top-[4.25px] left-0 h-[57.9px] w-[565.75px] group-active/header:visible group-aria-expanded/header:visible max-lg:max-w-full" />
+      <span className="w3-frame-header absolute top-[4.25px] left-0 h-[57.9px] w-[565.75px] max-w-[calc(100%+1.1px)] group-active/header:invisible group-aria-expanded/header:invisible" />
+      <span className="w3-frame-header-down invisible absolute top-[4.25px] left-0 h-[57.9px] w-[565.75px] max-w-[calc(100%+1.1px)] group-active/header:visible group-aria-expanded/header:visible" />
       <GameSymbol
         name={QUEST_BARS[props.type]}
         className="absolute top-[4.3px] left-0 h-[57.67px] w-[8px]"
       />
-      <span className="absolute top-[21.35px] left-[26.15px] text-[24px]/[1.1] text-w3-muted uppercase group-aria-expanded/header:text-w3-header-open max-lg:right-[45px] max-lg:truncate">
+      <span className="absolute top-[21.35px] right-[45px] left-[26.15px] truncate text-[24px]/[1.1] text-w3-muted uppercase group-aria-expanded/header:text-w3-header-open">
         {t(TYPE_KEYS[props.type])}
       </span>
       {props.open ? (
-        <GameSymbol
-          name="groupArrowOpen"
-          className="absolute top-[23.55px] left-[527.75px] max-lg:right-[18.9px] max-lg:left-auto"
-        />
+        <GameSymbol name="groupArrowOpen" className="absolute top-[23.55px] right-[18.9px]" />
       ) : (
-        <GameSymbol
-          name="groupArrowClosed"
-          className="absolute top-[25.2px] left-[527.75px] max-lg:right-[18.9px] max-lg:left-auto"
-        />
+        <GameSymbol name="groupArrowClosed" className="absolute top-[25.2px] right-[18.9px]" />
       )}
     </button>
   );
@@ -105,7 +99,7 @@ export function QuestRow(props: {
     <button
       type="button"
       onClick={props.onSelect}
-      className="group/quest w3-sel-journal block h-[91.2px] w-[573.75px] text-left [--w3-sel-h:88.82px] [--w3-sel-inset:1.4px_auto_auto_12.6px] [--w3-sel-w:565.19px] max-lg:max-w-full max-lg:[--w3-sel-w:calc(100%-12.6px)]"
+      className="group/quest w3-sel-journal block h-[91.2px] w-[573.75px] max-w-full text-left [--w3-sel-h:88.82px] [--w3-sel-inset:1.4px_auto_auto_12.6px] [--w3-sel-w:min(565.19px,calc(100%-8.56px))]"
     >
       <GameSymbol name="questRowGradient" className="absolute top-[6.3px] left-[17.2px]" />
       <GameSymbol
@@ -115,7 +109,7 @@ export function QuestRow(props: {
       <GameSymbol name={QUEST_BARS[props.type]} className="absolute top-[8px] left-[15.85px]" />
       <GameSymbol name={props.crest} className="absolute top-[17.05px] left-[28.2px]" />
       <span
-        className={`absolute top-[13.65px] left-[124.65px] w-[447.55px] truncate text-[24px]/[1.15] max-lg:right-[1.55px] max-lg:w-auto ${TITLE_COLOURS[props.expansion]}`}
+        className={`absolute top-[13.65px] right-[1.55px] left-[124.65px] truncate text-[24px]/[1.15] ${TITLE_COLOURS[props.expansion]}`}
       >
         {props.title}
       </span>
@@ -129,11 +123,8 @@ export function QuestDetailHeader(props: {
   readonly title: string;
 }): ReactNode {
   return (
-    <div className="relative min-h-[109.96px] w-[563.05px] pt-[9.7px] pr-[4.05px] pl-[87.95px] max-lg:max-w-full">
-      <GameSymbol
-        name={DETAIL_BANDS[props.type]}
-        className="absolute top-0 left-0 max-lg:max-w-full"
-      />
+    <div className="relative min-h-[109.96px] w-[563.05px] max-w-full pt-[9.7px] pr-[4.05px] pl-[87.95px]">
+      <GameSymbol name={DETAIL_BANDS[props.type]} className="absolute top-0 left-0 max-w-full" />
       <GameSymbol name={props.crest} className="absolute top-[27.15px] left-[13.2px]" />
       <h2 className="relative text-[25px]/[1.1] text-wrap break-words text-w3-title">
         {props.title}
@@ -151,13 +142,13 @@ export function QuestObjectiveRow(props: {
   const content = (
     <>
       <GameSymbol name="objectiveCheck" className="absolute top-[0.45px] left-[7.1px]" />
-      <span className="relative block w-[470.1px] max-lg:max-w-full break-words">{props.text}</span>
+      <span className="relative block w-[470.1px] max-w-full break-words">{props.text}</span>
     </>
   );
   const row =
-    "relative block min-h-[31.4px] w-[549.8px] pt-[1.4px] pl-[52.6px] text-left text-[24px]/[1.1] text-w3-quiet max-lg:max-w-full";
+    "relative block min-h-[31.4px] w-[549.8px] max-w-full pt-[1.4px] pl-[52.6px] text-left text-[24px]/[1.1] text-w3-quiet";
   return (
-    <li className="w-[549.8px] max-lg:max-w-full">
+    <li className="w-[549.8px] max-w-full">
       {props.onFocusObjective === undefined ? (
         <>
           <div className={row}>{content}</div>
@@ -167,7 +158,7 @@ export function QuestObjectiveRow(props: {
         <button
           type="button"
           onClick={props.onFocusObjective}
-          className={`${row} group/objective w3-sel-objective [--w3-sel-h:42.71px] [--w3-sel-inset:-6.75px_auto_auto_0.95px] [--w3-sel-w:525.57px] focus-visible:text-w3-title max-lg:[--w3-sel-h:auto] max-lg:[--w3-sel-inset:-6.75px_auto_-4.56px_0.95px] max-lg:[--w3-sel-w:min(525.57px,calc(100%-0.95px))]`}
+          className={`${row} group/objective w3-sel-objective [--w3-sel-inset:-6.75px_auto_-4.56px_0.95px] [--w3-sel-w:min(525.57px,calc(100%-0.95px))] focus-visible:text-w3-title`}
         >
           <GameSymbol
             name="objectiveOver"
@@ -223,7 +214,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
         groups.map(({ type, rows }) => {
           const open = !closed.includes(type);
           return (
-            <div key={type} className="w-[573.75px] max-lg:max-w-full">
+            <div key={type} className="w-[573.75px] max-w-full">
               <div className="pl-[11.35px]">
                 <QuestGroupHeader
                   type={type}
@@ -272,12 +263,12 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     <section
       key={props.selected}
       aria-label={t("quests.heading")}
-      className={`${PANEL} pointer-events-auto flex min-h-0 w-[593.75px] max-w-full max-lg:max-h-[max(200px,calc(100dvh-240px))] max-lg:w-full`}
+      className={`${PANEL} pointer-events-auto flex min-h-0 w-[593.75px] max-w-full before:z-[1] max-lg:max-h-[max(200px,calc(100dvh-240px))] max-lg:w-full`}
     >
-      {/* The map frame is drawn on the section's ::before, outside the scroller. */}
+      {/* The map frame is drawn on the section's ::before, above the scrolling rows. */}
       <div
         data-part="quest-scroll"
-        className="min-w-0 flex-1 overflow-auto [scrollbar-color:var(--w3-scroll-thumb-inner)_rgb(56_75_94/0.12)] [scrollbar-width:thin] max-lg:overflow-x-hidden min-[1063px]:overflow-x-hidden"
+        className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-color:var(--w3-scroll-thumb-inner)_rgb(56_75_94/0.12)] [scrollbar-width:thin]"
       >
         <div className="p-[10px]">{content}</div>
       </div>
@@ -311,7 +302,7 @@ function QuestDetail({
       <Button className={TEXT_BUTTON} onClick={onBack}>
         {t("quests.back")}
       </Button>
-      <ol className="space-y-[6.6px] max-lg:w-full">
+      <ol className="w-full space-y-[6.6px]">
         {visibleObjectives(quest, revealed).map((objective) => {
           const focus = focusOf(objective, quest.id, interiors);
           const markers = markersOf(quest.id, objective.id, objective.locations);

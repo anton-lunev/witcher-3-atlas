@@ -1231,7 +1231,7 @@ The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968
 - The tracked tag above the top left: frame 595 154.55 × 29.58 at y −29.65, the track indicator at x 5.25, the label 24 px `#b0834e` at x 30, in the catalogue's case.
 - Actions (atlas): `feature.open` and `feature.close` as the atlas's buttons under the description, centred; the card is 64 px taller than the game's tooltip.
 - Desktop: the panel's bottom at y 974.22 (the model's), its left edge at x 642.27. Phone: full width less 10 px each side, under the map.
-- When the desktop anchor would put the card less than 10 px from the layer switch, the card moves to 10 px past the switch's right edge. The card narrows as needed to leave 10 px at the window's right edge.
+- When the desktop anchor would put the card within 10 px of the left column, the card moves to x 423.05, clearing the legend and its focus outline as well as the layer switch and Shortcuts. The card narrows as needed to leave 10 px at the window's right edge.
 
 ### 6.9 Floor preview
 
@@ -1281,6 +1281,8 @@ Plan 05's quest panel takes the journal's elements and the tracker's, read from 
 - The panel itself: the map panel frame and fill (`frameMap`), 593.75 px wide, its rows 10 px inside; its top at y 231.05 and right edge at x 1874.3; atlas placement. The journal's own columns (edge bitmaps at x 84.4, 656.85, 690.5, 1252.45, 1265.5 and 1827.45, the top line 568 px from x 88.9 at y 160.25) belong to the game's full-screen journal, which the atlas does not have.
 - Tracker over the map (worldmap 648), relative to the quest box's anchor (1874.1, 175.9): the title box is the map panel frame (616) 46.01 px tall, its top right corner at (+0.2, −0.6), as wide as the text plus 75; the title 24 px `#ffffff` right-aligned, ending 51.2 px left of the box's right edge, 10.55 px below its top; the quest pin icon (28 × 34.6, `#ffa900`) 38.2 px left of the right edge, 5.75 px down. The objective rows (644) 36 px apart, the first band's top right corner at (+0.15, +55.15): the band `#000000` at 0.749, 665.85 × 34; the text 23 px right-aligned, ending 50.9 px left of the band's right edge, 5.25 px down; the others at alpha 0.5 with `#dfdede` text and the objective pin (30 × 30) 33.65 px left of the right edge; the highlighted row with `#f0be38` text, the generic pin (27.4 × 27.4) 32.45 px left of the right edge and the track indicator (23.45 at 1.169, 27.41 × 27.41) 6.45 px right of the band's left edge. The track indicator is four `#ff9900` arcs, the same drawing as the journal's "tracked" marker. No track indicator on the quest box. The selected row shows the tracker's white selection (638), the band's size, with the map pulse.
 - `quests.hidden` and `quests.reveal` use the atlas's text and buttons.
+
+The journal caps fixed game widths at the available width, including below 64 rem, so objective rows wrap whenever the panel is narrower than 593.75 px. The group header's arrow and label use right-side insets, the objective selection frame grows with the text, and below 64 rem the tracker body takes the column's width.
 
 ### 6.14 Quest type filter
 
