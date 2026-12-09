@@ -8,6 +8,8 @@ import { Button } from "../components/ui/button.tsx";
 import { RegionManifest, type LayerKind } from "../data/schema.ts";
 import { LayerSwitch } from "../map/LayerSwitch.tsx";
 import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import { GameSymbol } from "../ui/gameUi.tsx";
+import { UI_SYMBOL_NAMES } from "../ui/ui-element-names.ts";
 import { RegionName } from "../ui/RegionName.tsx";
 import { MapTab } from "../ui/TopBar.tsx";
 
@@ -51,7 +53,7 @@ const FRAMES = [
   { name: "frameMap", className: `${PANEL} h-[58.15px] w-[283.2px]` },
   { name: "frameInput", className: "w3-frame-input h-[50px] w-[299.99px]" },
   { name: "frameInputArea", className: "w3-frame-input-area h-[49.45px] w-[340.75px]" },
-  { name: "frameDialog", className: "w3-frame-dialog h-[252.65px] w-[513.55px]" },
+  { name: "frameDialog", className: "w3-frame-dialog h-[252.74px] w-[513.55px]" },
   { name: "frameKey", className: "w3-key relative h-[31.52px] w-[37.58px]" },
   { name: "frameCheckRow", className: "w3-sel-check h-[42.3px] w-[759.83px]", selected: true },
   { name: "frameSelectMap", className: "w3-sel-map h-[35.84px] w-[348.3px]", selected: true },
@@ -147,6 +149,15 @@ export function Design(): ReactNode {
               className={frame.className}
               data-selected={"selected" in frame ? true : undefined}
             />
+          </Box>
+        ))}
+      </section>
+
+      {/* Each symbol of the game's interface at its size; empty until the elements load. */}
+      <section className="flex flex-wrap items-start gap-[16px]">
+        {UI_SYMBOL_NAMES.map((name) => (
+          <Box key={name} name={`symbols/${name}/rest`}>
+            <GameSymbol name={name} className="block" />
           </Box>
         ))}
       </section>

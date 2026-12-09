@@ -8,6 +8,7 @@ import {
   LocaleTag,
   RegionManifest,
   StringsFile,
+  UiElementsFile,
   type RegionId,
 } from "./schema.ts";
 
@@ -84,6 +85,8 @@ export class AtlasData extends Context.Service<
     region(id: RegionId): Effect.Effect<LoadedRegion, ManifestError>;
     features(id: RegionId): Effect.Effect<FeaturesFile, ManifestError>;
     strings(locale: LocaleTag): Effect.Effect<StringsFile, ManifestError>;
+    /** The interface elements file; `undefined`, with no request, when the entry names none. */
+    readonly uiElements: Effect.Effect<UiElementsFile | undefined, ManifestError>;
   }
 >()("atlas/data/AtlasData") {
   static readonly layer: Layer.Layer<AtlasData> = Layer.effect(
@@ -127,7 +130,17 @@ export class AtlasData extends Context.Service<
         return yield* fetchJson(`${base}${listed.strings}`, StringsFile);
       });
 
-      return AtlasData.of({ entry, region, features, strings });
+      const uiElements = yield* Effect.cachedWithTTL(
+        Effect.gen(function* () {
+          const file = (yield* entry).uiElements;
+          return file === undefined
+            ? undefined
+            : yield* fetchJson(`${base}${file}`, UiElementsFile);
+        }).pipe(Effect.withSpan("AtlasData.uiElements")),
+        keepLoaded,
+      );
+
+      return AtlasData.of({ entry, region, features, strings, uiElements });
     }),
   );
 }
@@ -149,6 +162,7 @@ export const featuresAtom = Atom.family((id: RegionId) => dataAtom((data) => dat
 export const stringsAtom = Atom.family((locale: LocaleTag) =>
   dataAtom((data) => data.strings(locale)),
 );
+export const uiElementsAtom = dataAtom((data) => data.uiElements);
 
 /**
  * Reads a data atom like `useAtomValue`, and asks again when the component

@@ -7,7 +7,12 @@ import { chunkFields } from "./stored-fields.ts";
 import { BitReader, type SwfShape, readGlyphShape, readShape } from "./swf-shapes.ts";
 
 export const SWF_SIGNATURE = "CFX";
-export const SWF_VERSIONS: ReadonlyArray<number> = [12];
+/**
+ * The world map movie is SWF 12; the font movie and the interface movies are
+ * SWF 15, with the same tags and layouts. The reader checks that every tag it
+ * decodes ends at its length, in both versions.
+ */
+export const SWF_VERSIONS: ReadonlyArray<number> = [12, 15];
 
 /**
  * The tag codes of `docs/data-sources.md`, section Flash movies and map pin
@@ -212,6 +217,8 @@ export interface SwfMovie {
   readonly classes: ReadonlyMap<string, number>;
   /** DefineExternalImage2 by its u32 id. */
   readonly externalImages: ReadonlyMap<number, SwfExternalImage>;
+  /** The movie's own timeline, by the display list rules of a sprite's frames. */
+  readonly root: ReadonlyArray<SwfFrame>;
 }
 export interface SwfTexture {
   readonly linkageName: string;
@@ -232,7 +239,6 @@ const latin1 = new TextDecoder("latin1");
 export function readSwfTail(
   tail: Uint8Array,
   file: string,
-  versions: ReadonlyArray<number> = SWF_VERSIONS,
 ): { readonly version: number; readonly body: Uint8Array } {
   const reader = new ByteReader(tail, file);
   const size = reader.u32();
@@ -246,11 +252,11 @@ export function readSwfTail(
       supported: `signature ${SWF_SIGNATURE}`,
     });
   }
-  if (!versions.includes(version)) {
+  if (!SWF_VERSIONS.includes(version)) {
     throw new UnsupportedVersion({
       file,
       found: `SWF ${version}`,
-      supported: `SWF ${versions.join(", ")}`,
+      supported: `SWF ${SWF_VERSIONS.join(", ")}`,
     });
   }
   if (4 + size > tail.length) {
@@ -434,17 +440,19 @@ function readPlace(reader: BitReader, code: number): PlaceChange {
 
 export const IDENTITY: SwfMatrix = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
 
-/** The frames of a DefineSprite whose tag list is `[start, end)`, by the display list rules of the data sources section. */
-function readSpriteFrames(
+/**
+ * The frames of one timeline, a sprite's or the movie's own, built from its
+ * control tags by the display list rules of the data sources section:
+ * `control` applies a tag and returns false for a tag that is not a control tag.
+ */
+function timeline(
   body: Uint8Array,
   file: string,
-  start: number,
-  end: number,
-): { readonly frames: ReadonlyArray<SwfFrame>; readonly end: number } {
+): { readonly frames: ReadonlyArray<SwfFrame>; readonly control: (tag: Tag) => boolean } {
   const display = new Map<number, SwfPlacement>();
   const frames: Array<SwfFrame> = [];
   let label: string | undefined;
-  const listEnd = forEachTag(body, file, start, end, (tag) => {
+  const control = (tag: Tag): boolean => {
     const reader = tagReader(body, file, tag);
     switch (tag.code) {
       case TAG.placeObject2:
@@ -490,9 +498,24 @@ function readSpriteFrames(
         });
         label = undefined;
         break;
+      default:
+        return false;
     }
-  });
-  return { frames, end: listEnd };
+    return true;
+  };
+  return { frames, control };
+}
+
+/** The frames of a DefineSprite whose tag list is `[start, end)`. */
+function readSpriteFrames(
+  body: Uint8Array,
+  file: string,
+  start: number,
+  end: number,
+): { readonly frames: ReadonlyArray<SwfFrame>; readonly end: number } {
+  const sprite = timeline(body, file);
+  const listEnd = forEachTag(body, file, start, end, sprite.control);
+  return { frames: sprite.frames, end: listEnd };
 }
 
 /** DefineEditText as a `text` character. */
@@ -585,7 +608,7 @@ function readFont(body: Uint8Array, file: string, tag: Tag, reader: BitReader, i
  * Reads the header and the tags of a SWF body, by `docs/data-sources.md`,
  * section Flash movies and map pin symbols, and the SWF File Format
  * Specification v19 for DefineEditText and DefineFont3. Every offset counts
- * from the start of `body`. The movie's own display list is not built.
+ * from the start of `body`.
  */
 export function parseMovie(body: Uint8Array, version: number, file: string): SwfMovie {
   const header = new BitReader(body, file, 0, body.length);
@@ -595,6 +618,7 @@ export function parseMovie(body: Uint8Array, version: number, file: string): Swf
   const characters = new Map<number, SwfCharacter>();
   const classes = new Map<string, number>();
   const externalImages = new Map<number, SwfExternalImage>();
+  const root = timeline(body, file);
   const define = (character: SwfCharacter, at: number): void => {
     if (characters.has(character.id)) {
       throw new CorruptInput({ file, offset: at, reason: `character ${character.id} again` });
@@ -674,9 +698,21 @@ export function parseMovie(body: Uint8Array, version: number, file: string): Swf
         externalImages.set(id, { id, fileName, width, height });
         break;
       }
+      default:
+        root.control(tag);
     }
   });
-  return { file, version, frame, frameRate, frameCount, characters, classes, externalImages };
+  return {
+    file,
+    version,
+    frame,
+    frameRate,
+    frameCount,
+    characters,
+    classes,
+    externalImages,
+    root: root.frames,
+  };
 }
 
 /** The chunk of class `CSwfResource` of `resource`; a missing resource named `file` when it has none. */
@@ -689,21 +725,14 @@ export function swfChunk(resource: Resource, file: string): Cr2wChunk {
 }
 
 /** The movie of a parsed `.redswf` resource named `file`: the tail of its `CSwfResource` chunk, read with `readSwfTail` and `parseMovie`. */
-export function swfMovieOf(
-  resource: Resource,
-  file: string,
-  versions: ReadonlyArray<number> = SWF_VERSIONS,
-): SwfMovie {
-  const { version, body } = readSwfTail(swfChunk(resource, file).tail, file, versions);
+export function swfMovieOf(resource: Resource, file: string): SwfMovie {
+  const { version, body } = readSwfTail(swfChunk(resource, file).tail, file);
   return parseMovie(body, version, `${file}:movie`);
 }
 
 /** `swfMovieOf` the `.redswf` resource in `bytes`. */
-export const readSwfResource = (
-  bytes: Uint8Array,
-  file: string,
-  versions: ReadonlyArray<number> = SWF_VERSIONS,
-): SwfMovie => swfMovieOf(parseResource(bytes, file), file, versions);
+export const readSwfResource = (bytes: Uint8Array, file: string): SwfMovie =>
+  swfMovieOf(parseResource(bytes, file), file);
 
 const DECODERS: ReadonlyMap<
   string,

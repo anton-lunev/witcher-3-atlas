@@ -122,14 +122,15 @@ export const emptyDir = (): string => tempDir("atlas-out-");
 /**
  * `run` with the context a stage gets for a new fixture game: its texture
  * cache and English table, `<new empty folder>/data`, an empty collector and
- * string lookups that find nothing, each replaced by `overrides`. The game and
- * the cache are closed afterwards.
+ * string lookups that find nothing, each replaced by `overrides`. The game is
+ * built from `parts`. The game and the cache are closed afterwards.
  */
 export const withStageContext = async <T>(
   overrides: Partial<Pick<ExtractContext, "english" | "useString">>,
   run: (context: ExtractContext) => T | Promise<T>,
+  parts: ReadonlyArray<FixturePart> = FIXTURE_PARTS,
 ): Promise<T> => {
-  const game = openGame(fixtureGame());
+  const game = openGame(fixtureGame(undefined, parts));
   try {
     const textures = openTextureCache(game.textureCache);
     try {

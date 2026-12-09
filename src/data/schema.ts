@@ -229,6 +229,8 @@ const HexColour = Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/));
 export const PinPaint = Schema.Struct({
   colour: HexColour,
   role: Schema.optionalKey(PinPaintRole),
+  // Only below 1: the colour's alpha over 255, to 4 decimals. A pin symbol never has it.
+  alpha: Schema.optionalKey(Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }))),
 });
 export type PinPaint = typeof PinPaint.Type;
 
@@ -245,7 +247,7 @@ export const PinPaintLayer = Schema.TaggedUnion({ Fill: fill, Stroke: stroke });
 export type PinPaintLayer = typeof PinPaintLayer.Type;
 
 const image = {
-  href: Schema.String.check(Schema.isPattern(/^data\/pin-bitmap\.[0-9a-f]{16}\.png$/)),
+  href: Schema.String.check(Schema.isPattern(/^data\/(?:pin|ui)-bitmap\.[0-9a-f]{16}\.png$/)),
   width: Schema.Int.check(Schema.isGreaterThan(0)),
   height: Schema.Int.check(Schema.isGreaterThan(0)),
   matrix: Schema.Tuple([
@@ -306,6 +308,49 @@ export const PinSymbolsFile = Schema.Struct({
 });
 export type PinSymbolsFile = typeof PinSymbolsFile.Type;
 
+// The interface elements of the game's menu movies, in the layer model of the
+// pin symbols. A frame is drawn as a nine-slice image, a symbol at its size, a
+// bitmap from CSS.
+export const UiElementName = Schema.String.check(Schema.isPattern(/^[a-z][A-Za-z0-9]*$/)).pipe(
+  Schema.brand("UiElementName"),
+);
+export type UiElementName = typeof UiElementName.Type;
+
+export const UiFrame = Schema.Struct({
+  name: UiElementName,
+  viewBox: PinSymbol.fields.viewBox,
+  // Stage pixels from each edge.
+  slice: Schema.Finite.check(Schema.isGreaterThan(0)),
+  // The centre slice is drawn too.
+  fill: Schema.Boolean,
+  layers: Schema.NonEmptyArray(PinLayer),
+});
+export type UiFrame = typeof UiFrame.Type;
+
+export const UiSymbol = Schema.Struct({
+  name: UiElementName,
+  viewBox: PinSymbol.fields.viewBox,
+  layers: Schema.NonEmptyArray(PinLayer),
+});
+export type UiSymbol = typeof UiSymbol.Type;
+
+export const UiBitmap = Schema.Struct({
+  name: UiElementName,
+  href: Schema.String.check(Schema.isPattern(/^data\/ui-bitmap\.[0-9a-f]{16}\.png$/)),
+  width: Schema.Int.check(Schema.isGreaterThan(0)),
+  height: Schema.Int.check(Schema.isGreaterThan(0)),
+});
+export type UiBitmap = typeof UiBitmap.Type;
+
+export const UiElementsFile = Schema.Struct({
+  // One per movie read: worldmap, overlay, common.
+  sources: Schema.Array(SourceRef),
+  frames: Schema.Array(UiFrame),
+  symbols: Schema.Array(UiSymbol),
+  bitmaps: Schema.Array(UiBitmap),
+});
+export type UiElementsFile = typeof UiElementsFile.Type;
+
 export const AtlasEntry = Schema.Struct({
   schemaVersion: Schema.Literal(1),
   gameBuild: Schema.String,
@@ -326,5 +371,7 @@ export const AtlasEntry = Schema.Struct({
   coverage: Schema.String,
   // The pin symbols file relative to atlas.json; absent when the game has no usable movie.
   pinSymbols: Schema.optionalKey(Schema.String),
+  // The interface elements file relative to atlas.json; absent when the game has none of the menu movies.
+  uiElements: Schema.optionalKey(Schema.String),
 });
 export type AtlasEntry = typeof AtlasEntry.Type;

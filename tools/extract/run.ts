@@ -29,6 +29,7 @@ import { buildPinSymbols } from "./pin-symbols.ts";
 import { discoverRegions, readAreas } from "./regions.ts";
 import { type CoverageCollector, createCoverage } from "./report.ts";
 import { type TextureCache, openTextureCache } from "./textures.ts";
+import { buildUiElements } from "./ui-elements.ts";
 
 /** What to extract: the installed game, the folder to write into, and the regions later plans give their detailed stages. */
 export interface ExtractOptions {
@@ -264,6 +265,7 @@ async function extractOpened(
   }
   coverage.source({ family: "pin-types", found: pinTypes.size, emitted: pinTypes.size });
   const pinSymbols = buildPinSymbols(context, [...pinTypes]);
+  const uiElements = buildUiElements(context);
 
   const strings = Record.fromEntries(marked);
   const locale = Schema.decodeSync(LocaleTag)(ENGLISH);
@@ -294,6 +296,7 @@ async function extractOpened(
     locales: [{ tag: locale, table: ENGLISH, strings: `${DATA}/strings/${stringsFile}` }],
     coverage: `${DATA}/${coverageFile}`,
     ...(pinSymbols === undefined ? {} : { pinSymbols: `${DATA}/${pinSymbols}` }),
+    ...(uiElements === undefined ? {} : { uiElements: `${DATA}/${uiElements}` }),
   };
   writeFileSync(join(out, ATLAS_FILE), stableJson(encodeAtlas(atlas)));
   return atlas;

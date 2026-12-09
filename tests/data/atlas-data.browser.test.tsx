@@ -217,6 +217,25 @@ test("a locale the entry does not list fails without a request of its own", asyn
   expect(urls(spy)).toEqual(["/atlas.json"]);
 });
 
+test("the interface elements are undefined, with no request, when the entry names none", async () => {
+  const spy = serve(ALL);
+  expect(await withData((data) => data.uiElements)).toBeUndefined();
+  expect(urls(spy)).toEqual(["/atlas.json"]);
+});
+
+test("the interface elements the entry names are requested once", async () => {
+  const UI_PATH = "data/ui-elements.eeeeeeeeeeeeeeee.json";
+  const named = serve({
+    ...ALL,
+    "/atlas.json": { ...ENTRY, uiElements: UI_PATH },
+    [`/${UI_PATH}`]: { sources: [], frames: [], symbols: [], bitmaps: [] },
+  });
+  const [first, second] = await withData((data) => Effect.all([data.uiElements, data.uiElements]));
+  expect(first).toEqual({ sources: [], frames: [], symbols: [], bitmaps: [] });
+  expect(second).toBe(first);
+  expect(urls(named)).toEqual(["/atlas.json", `/${UI_PATH}`]);
+});
+
 test("a manifest read twice in sequence is requested once", async () => {
   const spy = serve(ALL);
   await withData((data) =>

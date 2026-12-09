@@ -23,6 +23,7 @@ import {
   type SwfCharacter,
   type SwfColourTransform,
   type SwfFilter,
+  type SwfFrame,
   type SwfMatrix,
   type SwfMovie,
   type SwfPlacement,
@@ -49,13 +50,6 @@ export const PIN_MOVIE = "gameplay/gui_new/swf/worldmap/panel_worldmap.redswf";
 export const PIN_SPRITE_CLASS = "panel_worldmap_fla.PinIcon_122";
 export const FONTS_XML = "gameplay/gui_new/fonts.xml";
 export const FONT_LANGUAGE = "EN";
-/**
- * The SWF versions read for the font movie. The game's `fonts_en.redswf` is
- * SWF 15, where the pin movie is SWF 12. The reader checks that every tag it
- * decodes there, DefineFont3 with its kerning table included, ends at its
- * length; the three fonts of the installed game's movie do.
- */
-export const FONT_SWF_VERSIONS: ReadonlyArray<number> = [12, 15];
 
 /** The colours of this build that belong to a group of the theme, by `#rrggbb`. */
 export const PAINT_ROLES: ReadonlyMap<string, PinPaintRole> = new Map<string, PinPaintRole>([
@@ -146,6 +140,8 @@ const TWIPS_PER_PIXEL = 20;
 const POINT = /(-?\d+(?:\.\d)?) (-?\d+(?:\.\d)?)/g;
 
 const BITMAP_STEM = "pin-bitmap";
+/** A pin frame: every placement, no translucent paint, text drawn from the font, nested sprites at frame 0. */
+const PIN_WALK: FrameWalkOptions = { allowAlpha: false, dropText: false, bitmapStem: BITMAP_STEM };
 
 const channels = (value: (channel: 0 | 1 | 2 | 3) => number): SwfRgba => [
   value(0),
@@ -181,7 +177,8 @@ const tintChannel = (tint: SwfColourTransform, at: 0 | 1 | 2 | 3, value: number)
 const tinted = (tint: SwfColourTransform, rgba: SwfRgba): SwfRgba =>
   channels((at) => tintChannel(tint, at, rgba[at]));
 
-const hex = (rgba: SwfRgba): string =>
+/** `#rrggbb` of `rgba`. */
+export const hex = (rgba: SwfRgba): string =>
   `#${rgba
     .slice(0, 3)
     .map((value) => value.toString(16).padStart(2, "0"))
@@ -239,37 +236,117 @@ function pathBounds(d: string): SwfRect | undefined {
 const drawn = (layers: ReadonlyArray<Layer>, bounds: SwfRect | undefined): Drawn =>
   layers.length === 0 ? NOTHING : { layers, bounds };
 
-/** The resolution of one labelled frame: the reasons found on the way, and the bitmaps its Image layers name. */
+/** How `walkFrame` draws a display list. */
+export interface FrameWalkOptions {
+  /** Keeps a placement and everything under it when it returns true for its path from the walk's start; all when absent. */
+  readonly keep?: (path: ReadonlyArray<string>) => boolean;
+  /** A paint below alpha 255 becomes a paint with `alpha` instead of skipping the frame. */
+  readonly allowAlpha: boolean;
+  /** A text field is left out instead of being drawn from the font or skipping the frame. */
+  readonly dropText: boolean;
+  /** Leaves out a fill or line whose colour, after the colour transform, it returns false for. */
+  readonly paint?: (rgba: SwfRgba, kind: "fill" | "line") => boolean;
+  /** The frame a placed sprite at `path` is drawn at; frame 0 when absent or undefined. */
+  readonly spriteFrame?: (
+    frames: ReadonlyArray<SwfFrame>,
+    path: ReadonlyArray<string>,
+  ) => SwfFrame | undefined;
+  /** Starts the hashed name of each PNG. */
+  readonly bitmapStem: string;
+}
+
+/** A path segment: the placement's instance name, or `#<depth>` when it has none. */
+const segment = (placement: SwfPlacement): string => placement.name ?? `#${placement.depth}`;
+
+/** The box of a layer's own path data, a stroke grown by half its width. */
+function layerBounds(layer: Layer): SwfRect | undefined {
+  switch (layer._tag) {
+    case "Fill":
+      return pathBounds(layer.d);
+    case "Stroke": {
+      const bounds = pathBounds(layer.d);
+      const half = layer.width / 2;
+      return bounds === undefined
+        ? undefined
+        : {
+            xMin: bounds.xMin - half,
+            yMin: bounds.yMin - half,
+            xMax: bounds.xMax + half,
+            yMax: bounds.yMax + half,
+          };
+    }
+    case "Image": {
+      // What is drawn: the bitmap inside its clip, not the clip's area outside the bitmap.
+      const [a, b, c, d, tx, ty] = layer.matrix;
+      const drawnBitmap = transformRect(
+        { a, b, c, d, tx, ty },
+        { xMin: 0, yMin: 0, xMax: layer.width, yMax: layer.height },
+      );
+      return intersect(pathBounds(layer.clip), drawnBitmap);
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** The resolution of one frame: the reasons found on the way, and the bitmaps its Image layers name. */
 class FrameResolver {
   readonly reasons = new Set<SkipReason>();
   readonly bitmaps = new Map<string, Uint8Array>();
   readonly #movie: SwfMovie;
   readonly #sources: PinSources;
-  readonly #stem: string;
+  readonly #options: FrameWalkOptions;
 
-  /** `stem` starts the hashed name of each PNG. */
-  constructor(movie: SwfMovie, sources: PinSources, stem: string) {
+  constructor(movie: SwfMovie, sources: PinSources, options: FrameWalkOptions) {
     this.#movie = movie;
     this.#sources = sources;
-    this.#stem = stem;
+    this.#options = options;
   }
 
-  paint(rgba: SwfRgba, tint: SwfColourTransform): PaintLayer["paint"] {
+  /** The paint of `rgba` through `tint`; `undefined` when the paint option leaves it out. */
+  paint(
+    rgba: SwfRgba,
+    tint: SwfColourTransform,
+    kind: "fill" | "line",
+  ): PaintLayer["paint"] | undefined {
     const colour = tinted(tint, rgba);
-    if (colour[3] < 255) {
+    if (this.#options.paint?.(colour, kind) === false) {
+      return undefined;
+    }
+    const translucent = colour[3] < 255;
+    if (translucent && !this.#options.allowAlpha) {
       this.reasons.add("translucent paint");
     }
     const value = hex(colour);
     const role = PAINT_ROLES.get(value);
-    return role === undefined ? { colour: value } : { colour: value, role };
+    return {
+      colour: value,
+      ...(role === undefined ? {} : { role }),
+      ...(translucent && this.#options.allowAlpha ? { alpha: rounded(colour[3] / 255, 4) } : {}),
+    };
+  }
+
+  /** The frame `sprite` is drawn at when it is placed at `path`. */
+  frameOf(
+    sprite: Extract<SwfCharacter, { readonly kind: "sprite" }>,
+    path: ReadonlyArray<string>,
+  ): SwfFrame | undefined {
+    return this.#options.spriteFrame?.(sprite.frames, path) ?? sprite.frames[0];
   }
 
   /**
    * The display list in depth order with `matrix` and `tint` applied after
    * each placement's own. A placement with a clip depth masks the depths above
-   * it up to that depth; the masked layers become Clip layers.
+   * it up to that depth; the masked layers become Clip layers. `path` is the
+   * path of the display list's owner, and `kept` whether the owner is kept.
    */
-  walk(display: ReadonlyArray<SwfPlacement>, matrix: SwfMatrix, tint: SwfColourTransform): Drawn {
+  walk(
+    display: ReadonlyArray<SwfPlacement>,
+    matrix: SwfMatrix,
+    tint: SwfColourTransform,
+    path: ReadonlyArray<string> = [],
+    kept = this.#options.keep === undefined,
+  ): Drawn {
     interface Group {
       readonly until: number;
       readonly clip: string | undefined;
@@ -309,9 +386,20 @@ class FrameResolver {
         });
         continue;
       }
-      const content = this.character(placement.characterId, placed, placedTint);
+      const placementPath = [...path, segment(placement)];
+      const placementKept = kept || this.#options.keep?.(placementPath) === true;
+      const content = this.character(
+        placement.characterId,
+        placed,
+        placedTint,
+        placementPath,
+        placementKept,
+      );
+      // A filter on what draws nothing draws nothing, whatever the filter is.
       const result =
-        placement.filters === undefined || placement.filters.length === 0
+        placement.filters === undefined ||
+        placement.filters.length === 0 ||
+        content.layers.length === 0
           ? content
           : this.filtered(placement.filters, content);
       const group = top();
@@ -385,23 +473,41 @@ class FrameResolver {
     return { d, bounds: transformRect(matrix, character.edgeBounds) };
   }
 
-  /** What placing `id` draws: a shape, frame 0 of a sprite, or a text field. */
-  character(id: number, matrix: SwfMatrix, tint: SwfColourTransform): Drawn {
+  /**
+   * What placing `id` at `path` draws: a shape, a sprite at the frame
+   * `frameOf` picks, or a text field. A shape or text field that is not
+   * `kept` draws nothing; a sprite that is not is searched for kept placements.
+   */
+  character(
+    id: number,
+    matrix: SwfMatrix,
+    tint: SwfColourTransform,
+    path: ReadonlyArray<string>,
+    kept: boolean,
+  ): Drawn {
     const character = this.#movie.characters.get(id);
+    if (character?.kind === "sprite") {
+      return this.walk(this.frameOf(character, path)?.display ?? [], matrix, tint, path, kept);
+    }
+    if (!kept) {
+      return NOTHING;
+    }
     switch (character?.kind) {
       case "shape":
         return this.shape(character, matrix, tint);
-      case "sprite":
-        return this.walk(character.frames[0]?.display ?? [], matrix, tint);
       case "text":
-        return this.text(character, matrix, tint);
+        return this.#options.dropText ? NOTHING : this.text(character, matrix, tint);
       default:
         this.reasons.add("other character");
         return NOTHING;
     }
   }
 
-  /** Per style set, one layer per fill style with a contour, then one per line style with a run. */
+  /**
+   * Per style set, one layer per fill style with a contour, then one per line
+   * style with a run. The bounds are the shape's own, except where the paint
+   * option left a layer out: then they are those of the layers drawn.
+   */
   shape(
     character: Extract<SwfCharacter, { readonly kind: "shape" }>,
     matrix: SwfMatrix,
@@ -410,6 +516,7 @@ class FrameResolver {
     const { shape } = character;
     const layers: Array<Layer> = [];
     let bounds: SwfRect | undefined;
+    let leftOut = false;
     const shapeBounds = transformRect(matrix, character.bounds);
     const scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c));
     for (const [setIndex, set] of shape.styleSets.entries()) {
@@ -424,15 +531,16 @@ class FrameResolver {
           const image = this.image(style, pathData(contours, matrix, true), matrix, tint);
           if (image !== undefined) {
             layers.push(image);
-            bounds = union(bounds, pathBounds(image.clip));
+            bounds = union(bounds, layerBounds(image));
           }
           continue;
         }
-        layers.push({
-          _tag: "Fill",
-          d: pathData(contours, matrix, true),
-          paint: this.paint(style.rgba, tint),
-        });
+        const paint = this.paint(style.rgba, tint, "fill");
+        if (paint === undefined) {
+          leftOut = true;
+          continue;
+        }
+        layers.push({ _tag: "Fill", d: pathData(contours, matrix, true), paint });
         bounds = union(bounds, shapeBounds);
       }
       for (const [index, style] of set.lines.entries()) {
@@ -442,10 +550,15 @@ class FrameResolver {
           this.reasons.add("line with a fill");
           continue;
         }
+        const paint = this.paint(style.rgba, tint, "line");
+        if (paint === undefined) {
+          leftOut = true;
+          continue;
+        }
         layers.push({
           _tag: "Stroke",
           d: pathData(runs, matrix, false),
-          paint: this.paint(style.rgba, tint),
+          paint,
           width: Math.max(1, Math.round(style.noScale ? style.width : style.width * scale)),
           cap: style.cap,
           join: style.join,
@@ -453,6 +566,9 @@ class FrameResolver {
         });
         bounds = union(bounds, shapeBounds);
       }
+    }
+    if (leftOut) {
+      bounds = layers.map(layerBounds).reduce(union, undefined);
     }
     return drawn(layers, bounds);
   }
@@ -488,7 +604,8 @@ class FrameResolver {
       return undefined;
     }
     // The multiplier alone: 255 through any multiplier below 1 (256/256) is below 255.
-    if (tint.multiply[3] < 1) {
+    // With alpha allowed, the alpha is in the pixels.
+    if (tint.multiply[3] < 1 && !this.#options.allowAlpha) {
       this.reasons.add("translucent paint");
     }
     const width = bitmap.x2 - bitmap.x1;
@@ -505,7 +622,7 @@ class FrameResolver {
       }
     }
     const png = encodePng(pixels, width, height);
-    const href = `data/${hashedName(this.#stem, "png", png)}`;
+    const href = `data/${hashedName(this.#options.bitmapStem, "png", png)}`;
     this.bitmaps.set(href, png);
     const fill = multiply(matrix, style.matrix);
     return {
@@ -567,7 +684,10 @@ class FrameResolver {
       this.reasons.add("text field");
       return NOTHING;
     }
-    const paint = this.paint(field.rgba ?? [0, 0, 0, 255], tint);
+    const paint = this.paint(field.rgba ?? [0, 0, 0, 255], tint, "fill");
+    if (paint === undefined) {
+      return NOTHING;
+    }
     const k = field.height / GLYPH_EM;
     let x = field.bounds.xMin + TEXT_GUTTER + field.leftMargin + field.indent;
     const y = field.bounds.yMin + TEXT_GUTTER + font.ascent * k;
@@ -648,8 +768,98 @@ const glyphPath = (
 
 const byId = Order.mapInput(Order.String, (symbol: PinSymbol) => symbol.id);
 const byHref = Order.mapInput(Order.String, (bitmap: PinBitmap) => bitmap.href);
+
+/** `bitmaps` with one per href, sorted by href. */
+export const distinctBitmaps = (bitmaps: Iterable<PinBitmap>): ReadonlyArray<PinBitmap> =>
+  [...new Map([...bitmaps].map(({ href, png }) => [href, png]))]
+    .map(([href, png]) => ({ href, png }))
+    .toSorted(byHref);
 const decodeSymbol = Schema.decodeSync(PinSymbol);
 const isSymbolId = Schema.is(PinSymbolId);
+
+/**
+ * The layers a frame draws, their bounds in twips, the view box of whole twips
+ * around them, and the PNGs their Image layers name, distinct and sorted by href.
+ */
+export interface WalkedFrame {
+  readonly layers: Arr.NonEmptyReadonlyArray<Layer>;
+  readonly bounds: SwfRect;
+  readonly viewBox: readonly [number, number, number, number];
+  readonly bitmaps: ReadonlyArray<PinBitmap>;
+}
+
+/**
+ * The display list `display` drawn by the rules of the plan task "Pin symbols
+ * from the world map movie" and `options`, or the first reason in
+ * `SKIP_REASONS` order that skips it. A display list that draws nothing is
+ * skipped as `other character`; one whose view box rounds to no width or
+ * height as `empty viewBox`.
+ */
+export function walkFrame(
+  movie: SwfMovie,
+  display: ReadonlyArray<SwfPlacement>,
+  sources: PinSources,
+  options: FrameWalkOptions,
+): WalkedFrame | { readonly skipped: SkipReason } {
+  const resolver = new FrameResolver(movie, sources, options);
+  const { layers, bounds } = resolver.walk(display, IDENTITY, NO_TINT);
+  const reason = SKIP_REASONS.find((each) => resolver.reasons.has(each));
+  if (reason !== undefined || bounds === undefined || !Arr.isReadonlyArrayNonEmpty(layers)) {
+    return { skipped: reason ?? "other character" };
+  }
+  const [x, y] = [Math.floor(bounds.xMin), Math.floor(bounds.yMin)];
+  const [width, height] = [Math.ceil(bounds.xMax) - x, Math.ceil(bounds.yMax) - y];
+  if (width <= 0 || height <= 0) {
+    return { skipped: "empty viewBox" };
+  }
+  return {
+    layers,
+    bounds,
+    viewBox: [x, y, width, height],
+    bitmaps: distinctBitmaps([...resolver.bitmaps].map(([href, png]) => ({ href, png }))),
+  };
+}
+
+/**
+ * The first placement of `display` in depth order, searched depth first
+ * through placed sprites at the frames `spriteFrame` picks (frame 0 when it
+ * returns undefined), for which `test` returns true for its path and itself;
+ * returned with the matrices and colour transforms above it applied, as a
+ * placement on the display list's owner.
+ */
+export function findPlacement(
+  movie: SwfMovie,
+  display: ReadonlyArray<SwfPlacement>,
+  test: (path: ReadonlyArray<string>, placement: SwfPlacement) => boolean,
+  spriteFrame: NonNullable<FrameWalkOptions["spriteFrame"]>,
+  path: ReadonlyArray<string> = [],
+  matrix: SwfMatrix = IDENTITY,
+  tint: SwfColourTransform = NO_TINT,
+): SwfPlacement | undefined {
+  for (const placement of display) {
+    const placementPath = [...path, segment(placement)];
+    const placed = {
+      ...placement,
+      matrix: multiply(matrix, placement.matrix),
+      colourTransform: compose(tint, placement.colourTransform),
+    };
+    if (test(placementPath, placement)) return placed;
+    const character = movie.characters.get(placement.characterId);
+    if (character?.kind !== "sprite") continue;
+    const frame = spriteFrame(character.frames, placementPath) ?? character.frames[0];
+    const inner = findPlacement(
+      movie,
+      frame?.display ?? [],
+      test,
+      spriteFrame,
+      placementPath,
+      placed.matrix,
+      placed.colourTransform,
+    );
+    if (inner !== undefined) return inner;
+  }
+  return undefined;
+}
 
 /**
  * The symbols of the labelled frames of the sprite of class `className`, each
@@ -666,7 +876,7 @@ export function pinSymbols(movie: SwfMovie, className: string, sources: PinSourc
   }
   const symbols: Array<PinSymbol> = [];
   const skipped: Array<SkippedFrame> = [];
-  const bitmaps = new Map<string, Uint8Array>();
+  const bitmaps: Array<PinBitmap> = [];
   for (const frame of sprite.frames) {
     const { label } = frame;
     if (label === undefined) continue;
@@ -677,29 +887,25 @@ export function pinSymbols(movie: SwfMovie, className: string, sources: PinSourc
       skip("label not a symbol id");
       continue;
     }
-    const resolver = new FrameResolver(movie, sources, BITMAP_STEM);
-    const { layers, bounds } = resolver.walk(frame.display, IDENTITY, NO_TINT);
-    const reason = SKIP_REASONS.find((each) => resolver.reasons.has(each));
-    // A frame that draws nothing is skipped as `other character`.
-    if (reason !== undefined || bounds === undefined || !Arr.isReadonlyArrayNonEmpty(layers)) {
-      skip(reason ?? "other character");
+    const walked = walkFrame(movie, frame.display, sources, PIN_WALK);
+    if ("skipped" in walked) {
+      skip(walked.skipped);
       continue;
     }
-    const [x, y] = [Math.floor(bounds.xMin), Math.floor(bounds.yMin)];
-    const [width, height] = [Math.ceil(bounds.xMax) - x, Math.ceil(bounds.yMax) - y];
-    if (width <= 0 || height <= 0) {
-      skip("empty viewBox");
-      continue;
-    }
-    for (const [href, png] of resolver.bitmaps) bitmaps.set(href, png);
+    bitmaps.push(...walked.bitmaps);
     symbols.push(
-      decodeSymbol({ id: label, frame: frame.index, viewBox: [x, y, width, height], layers }),
+      decodeSymbol({
+        id: label,
+        frame: frame.index,
+        viewBox: walked.viewBox,
+        layers: walked.layers,
+      }),
     );
   }
   return {
     symbols: symbols.toSorted(byId),
     skipped,
-    bitmaps: [...bitmaps].map(([href, png]) => ({ href, png })).toSorted(byHref),
+    bitmaps: distinctBitmaps(bitmaps),
   };
 }
 
@@ -744,7 +950,21 @@ function readFonts(game: Game): PinSources["fonts"] {
       });
     }
   }
-  return { movie: readSwfResource(game.read(fontlib), fontlib, FONT_SWF_VERSIONS), classes };
+  return { movie: readSwfResource(game.read(fontlib), fontlib), classes };
+}
+
+/** Writes each PNG to `dataDir` with `writeHashed` and `stem`; a name that differs from its `href` is an `Error`. */
+export function writeBitmaps(
+  dataDir: string,
+  stem: string,
+  bitmaps: ReadonlyArray<PinBitmap>,
+): void {
+  for (const { href, png } of bitmaps) {
+    const name = writeHashed(dataDir, stem, "png", png);
+    if (`data/${name}` !== href) {
+      throw new Error(`the bitmap ${href} was written as ${name}`);
+    }
+  }
 }
 
 const encodeFile = Schema.encodeSync(PinSymbolsFile);
@@ -812,12 +1032,7 @@ export function buildPinSymbols(
     });
   }
 
-  for (const { href, png } of set.bitmaps) {
-    const name = writeHashed(context.dataDir, BITMAP_STEM, "png", png);
-    if (`data/${name}` !== href) {
-      throw new Error(`pin symbols: the bitmap ${href} was written as ${name}`);
-    }
-  }
+  writeBitmaps(context.dataDir, BITMAP_STEM, set.bitmaps);
   const source: SourceRef = {
     bundle,
     depotPath: PIN_MOVIE,

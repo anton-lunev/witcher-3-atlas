@@ -6,6 +6,7 @@ import { openBundle } from "../../tools/extract/bundles.ts";
 import { gamePaths, openGame } from "../../tools/extract/game.ts";
 import { AREAS_FILE } from "../../tools/extract/regions.ts";
 import { EXPORT_MARKER, runExtract } from "../../tools/extract/run.ts";
+import { UI_MOVIES } from "../../tools/extract/ui-elements.ts";
 import { WORLD_CLASS, areaFile, areaRecord, emptyResource } from "../../tools/fixtures/regions.ts";
 import { contentHash } from "../../tools/hash.ts";
 import {
@@ -161,6 +162,36 @@ test("a tag with a space and capitals is escaped in the ID and exact in sourceTa
       reference: `${BASE_PINS}#2`,
       reason: "string 2147483700 is not in the English table",
     },
+    {
+      kind: "ui-elements",
+      reference: UI_MOVIES.common,
+      reason: "not in any bundle; its elements are not drawn",
+    },
+    {
+      kind: "ui-elements",
+      reference: UI_MOVIES.overlay,
+      reason: "not in any bundle; its elements are not drawn",
+    },
+    {
+      kind: "ui-elements",
+      reference: UI_MOVIES.worldmap,
+      reason: [
+        "missing frameKey: no class InputFeedbackButtonRef",
+        String.raw`frameMap: no child matches /^mcWorldMapButton\/mcBackground$/`,
+        "frameSelectMap: no class HubMapPinCategoryListRendererRef",
+        "legendArrowLeft: no class HubMapPinCategoryListRendererRef",
+        "legendArrowRight: no class HubMapPinCategoryListRendererRef",
+        "legendDisabled: no class HubMapPinCategoryListRendererRef",
+        String.raw`mapCategoryArrowLeft: no child matches /^mcHubMapPinPanel\/mcHubMapPinCategoryButton\/mcArrowLeft$/`,
+        String.raw`mapCategoryArrowRight: no child matches /^mcHubMapPinPanel\/mcHubMapPinCategoryButton\/mcArrowRight$/`,
+        String.raw`mapLegendArrowDown: no child matches /^mcHubMapPinPanel\/mcHubMapPinArrowDown$/`,
+        String.raw`mapLegendArrowUp: no child matches /^mcHubMapPinPanel\/mcHubMapPinArrowUp$/`,
+        "pinGlow: no class PinGlow",
+        "tooltipDelimiter: no class TooltipMap",
+        "vignette: no child matches /^#182$/",
+        "not drawn",
+      ].join("; "),
+    },
   ]);
 });
 
@@ -173,7 +204,14 @@ test("the strings file holds only the strings a manifest refers to", () => {
 
 test("the coverage report counts every family", () => {
   expect(data.coverage.gameBuild).toBe("0.0.0.1");
-  const families: ReadonlyArray<string> = ["areas", "pin-symbols", "pin-types", "pins", "strings"];
+  const families: ReadonlyArray<string> = [
+    "areas",
+    "pin-symbols",
+    "pin-types",
+    "pins",
+    "strings",
+    "ui-elements",
+  ];
   expect(data.coverage.sources.filter((source) => families.includes(source.family))).toEqual([
     { family: "areas", found: 1, emitted: 1, skipped: [] },
     { family: "pin-symbols", found: 5, emitted: 5, skipped: [] },
@@ -181,6 +219,8 @@ test("the coverage report counts every family", () => {
     { family: "pins", found: 4, emitted: 4, skipped: [] },
     { family: "pins", region: "fixture-land", found: 4, emitted: 4, skipped: [] },
     { family: "strings", found: 2, emitted: 2, skipped: [] },
+    // The 13 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
+    { family: "ui-elements", found: 13, emitted: 0, skipped: [] },
   ]);
 });
 

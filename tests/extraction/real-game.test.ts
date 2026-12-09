@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { Order, Schema } from "effect";
 import { describe, expect, test } from "vitest";
-import { PinSymbolsFile, StringId } from "../../src/data/schema.ts";
+import { PinSymbolsFile, StringId, UiElementsFile } from "../../src/data/schema.ts";
 import { RawValue } from "../../tools/extract/cr2w-values.ts";
 import { parseResource } from "../../tools/extract/cr2w.ts";
 import { pinFeature, pinNameKey } from "../../tools/extract/features.ts";
@@ -14,6 +14,7 @@ import { readPinFile } from "../../tools/extract/pins.ts";
 import { type RegionSource, discoverRegions, readAreas } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
+import { UI_ELEMENTS, UI_MOVIES } from "../../tools/extract/ui-elements.ts";
 import { contentsOf, emptyDir, loadAtlas, readJson } from "./helpers.ts";
 
 const root = process.env["ATLAS_GAME_ROOT"];
@@ -581,5 +582,30 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       same("QuestBelgard", "QuestVermentino"),
       same("Entrance", "RoadSign"),
     ]).toEqual([true, true, true, true, false]);
+
+    // Every element of the table was found in build 5.0.0.1145604; the stage checks each size.
+    expect(coverage.sources.filter((row) => row.family === "ui-elements")).toEqual([
+      {
+        family: "ui-elements",
+        found: UI_ELEMENTS.length,
+        emitted: UI_ELEMENTS.length,
+        skipped: [],
+      },
+    ]);
+    expect(coverage.unresolved.filter((row) => row.kind === "ui-elements")).toEqual([]);
+    const ui = Schema.decodeUnknownSync(UiElementsFile)(readJson(join(first, entry.uiElements!)));
+    expect(ui.sources.map((source) => [source.bundle, source.depotPath])).toEqual([
+      ["r4gui.bundle", UI_MOVIES.worldmap],
+      ["r4gui.bundle", UI_MOVIES.overlay],
+      ["r4gui.bundle", UI_MOVIES.common],
+    ]);
+    expect(ui.frames.map((frame) => [frame.name, frame.slice, frame.fill])).toEqual(
+      UI_ELEMENTS.filter((each) => each.kind === "frame")
+        .map((each) => [each.name, each.slice, each.fill ?? false])
+        .toSorted(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+    );
+    expect(ui.bitmaps.map((bitmap) => [bitmap.name, bitmap.width, bitmap.height])).toEqual([
+      ["vignette", 512, 256],
+    ]);
   });
 });

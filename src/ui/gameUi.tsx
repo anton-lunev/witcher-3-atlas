@@ -1,0 +1,246 @@
+import { Effect } from "effect";
+import { createContext, use, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { atlasRuntime, successOf, uiElementsAtom, useDataAtom } from "../data/atlas-data.ts";
+import type {
+  PinFilter,
+  PinLayer,
+  PinPaint,
+  PinSymbol,
+  UiElementsFile,
+  UiFrame,
+  UiSymbol,
+} from "../data/schema.ts";
+
+export interface GameUi {
+  readonly frames: ReadonlyMap<string, UiFrame>;
+  readonly symbols: ReadonlyMap<string, UiSymbol>;
+  /** Each PNG the file names, as a data URL, so that an SVG used as an image can show it. */
+  readonly images: ReadonlyMap<string, string>;
+  /** Each bitmap's PNG, by the bitmap's name, as a key of `images`. */
+  readonly bitmaps: ReadonlyMap<string, string>;
+}
+
+const TWIPS_PER_PIXEL = 20;
+
+const blobUrl = (blob: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    // `readAsDataURL` leaves a string.
+    reader.addEventListener("load", () =>
+      typeof reader.result === "string" ? resolve(reader.result) : reject(reader.error),
+    );
+    reader.addEventListener("error", () => reject(reader.error));
+    reader.readAsDataURL(blob);
+  });
+
+const imageHrefs = (layers: ReadonlyArray<PinLayer>): ReadonlyArray<string> =>
+  layers.flatMap((layer) => {
+    switch (layer._tag) {
+      case "Image":
+        return [layer.href];
+      case "Filter":
+        return layer.layers.flatMap((inner) => (inner._tag === "Image" ? [inner.href] : []));
+      default:
+        return [];
+    }
+  });
+
+/** The elements of `file`, with each PNG it names fetched from `base` + its href through `fetchImage`. */
+export async function loadGameUi(
+  file: UiElementsFile,
+  base: string,
+  fetchImage: (url: string) => Promise<Blob>,
+): Promise<GameUi> {
+  const hrefs = new Set([
+    ...[...file.frames, ...file.symbols].flatMap((element) => imageHrefs(element.layers)),
+    ...file.bitmaps.map((bitmap) => bitmap.href),
+  ]);
+  const images = await Promise.all(
+    [...hrefs].map(
+      async (href) => [href, await blobUrl(await fetchImage(`${base}${href}`))] as const,
+    ),
+  );
+  return {
+    frames: new Map(file.frames.map((frame) => [frame.name, frame])),
+    symbols: new Map(file.symbols.map((symbol) => [symbol.name, symbol])),
+    images: new Map(images),
+    bitmaps: new Map(file.bitmaps.map((bitmap) => [bitmap.name, bitmap.href])),
+  };
+}
+
+const opacity = (attribute: string, paint: PinPaint): string =>
+  paint.alpha === undefined ? "" : ` ${attribute}-opacity="${paint.alpha}"`;
+
+/** The Gaussian σ of Flash's blur, in stage pixels: `passes` box blurs of width `blur` (docs/ui.md section 4.5). */
+const sigma = (blur: number, passes: number): number =>
+  Math.sqrt((passes * Math.max(blur * blur - 1, 0)) / 12);
+
+/**
+ * Each filter in turn: a glow, or a drop shadow moved by its distance at its angle, in its colour
+ * at its alpha times its strength, under its source or, knocked out, instead of it. In twips.
+ */
+function filterSvg(id: string, filters: ReadonlyArray<PinFilter>): string {
+  const steps = filters.map((filter, index) => {
+    const source = index === 0 ? "SourceGraphic" : `f${index - 1}`;
+    const deviation = [filter.blurX, filter.blurY]
+      .map((blur) => sigma(blur, filter.passes) * TWIPS_PER_PIXEL)
+      .join(" ");
+    const distance = filter.type === "dropShadow" ? filter.distance * TWIPS_PER_PIXEL : 0;
+    return [
+      `<feGaussianBlur in="${source}" stdDeviation="${deviation}"/>`,
+      `<feOffset dx="${distance * Math.cos(filter.angle)}" dy="${distance * Math.sin(filter.angle)}"/>`,
+      `<feComponentTransfer result="b${index}"><feFuncA type="linear" slope="${filter.strength}"/></feComponentTransfer>`,
+      `<feFlood flood-color="${filter.colour}" flood-opacity="${filter.alpha}"/>`,
+      `<feComposite in2="b${index}" operator="in"/>`,
+      filter.knockout
+        ? `<feComposite in2="${source}" operator="out" result="f${index}"/>`
+        : `<feMerge result="f${index}"><feMergeNode/><feMergeNode in="${source}"/></feMerge>`,
+    ].join("");
+  });
+  return `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">${steps.join("")}</filter>`;
+}
+
+/**
+ * One SVG document of `layers` in stage pixels: the view box over 20, the paths in twips under a
+ * scale of 1/20. A stroke is at least `hairline` stage pixels wide; no colour is changed.
+ */
+export function layersSvg(
+  layers: ReadonlyArray<PinLayer>,
+  viewBox: PinSymbol["viewBox"],
+  images: GameUi["images"],
+  hairline: number,
+): string {
+  const defs: Array<string> = [];
+  const nextId = (): string => `l${defs.length}`;
+  const clipped = (clips: ReadonlyArray<string>, content: string): string =>
+    clips.reduceRight((inner, d) => {
+      const id = nextId();
+      defs.push(`<clipPath id="${id}"><path d="${d}" clip-rule="evenodd"/></clipPath>`);
+      return `<g clip-path="url(#${id})">${inner}</g>`;
+    }, content);
+  const draw = (layer: PinLayer): string => {
+    switch (layer._tag) {
+      case "Fill":
+        return `<path d="${layer.d}" fill-rule="evenodd" fill="${layer.paint.colour}"${opacity("fill", layer.paint)}/>`;
+      case "Stroke":
+        return `<path d="${layer.d}" fill="none" stroke="${layer.paint.colour}"${opacity("stroke", layer.paint)} stroke-width="${Math.max(layer.width, hairline * TWIPS_PER_PIXEL)}" stroke-linecap="${layer.cap}" stroke-linejoin="${layer.join}"${layer.miterLimit === undefined ? "" : ` stroke-miterlimit="${layer.miterLimit}"`}/>`;
+      case "Image":
+        // The clip is in the shape's twips, outside the image's own matrix.
+        return clipped(
+          [layer.clip],
+          `<image href="${images.get(layer.href) ?? ""}" width="${layer.width}" height="${layer.height}" preserveAspectRatio="none" transform="matrix(${layer.matrix.join(" ")})"${layer.smooth ? "" : ' image-rendering="pixelated"'}/>`,
+        );
+      case "Clip":
+        return clipped(layer.clips, layer.layers.map(draw).join(""));
+      case "Filter": {
+        const id = nextId();
+        defs.push(filterSvg(id, layer.filters));
+        return `<g filter="url(#${id})">${layer.layers.map(draw).join("")}</g>`;
+      }
+    }
+  };
+  const body = layers.map(draw).join("");
+  const [x, y, width, height] = viewBox.map((twips) => twips / TWIPS_PER_PIXEL);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${width} ${height}" width="${width}" height="${height}"><defs>${defs.join("")}</defs><g transform="scale(${1 / TWIPS_PER_PIXEL})">${body}</g></svg>`;
+}
+
+const kebab = (name: string): string =>
+  name.replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+
+/** The custom property of the frame `name`: `frameSelectMap` is `--w3-frame-select-map`. */
+export const frameProperty = (name: string): string =>
+  `--w3-frame${kebab(name.replace(/^frame/, ""))}`;
+
+const svgUrl = (svg: string): string => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+
+/**
+ * Sets on `root.style` each frame's image and slice and each bitmap's image. A line thinner than
+ * one device pixel is drawn one device pixel wide, as Flash draws it (docs/ui.md section 4.1).
+ */
+export function installGameUi(ui: GameUi, root: HTMLElement, pixelRatio: number): void {
+  for (const frame of ui.frames.values()) {
+    const property = frameProperty(frame.name);
+    const svg = layersSvg(frame.layers, frame.viewBox, ui.images, 1 / pixelRatio);
+    root.style.setProperty(property, `url("${svgUrl(svg)}")`);
+    root.style.setProperty(`${property}-slice`, String(frame.slice));
+  }
+  for (const [name, href] of ui.bitmaps) {
+    const url = ui.images.get(href);
+    if (url !== undefined) root.style.setProperty(`--w3-bitmap-${kebab(name)}`, `url("${url}")`);
+  }
+}
+
+/** The loaded elements, and a device pixel in stage pixels; `undefined` while they load or after a failure. */
+export const GameUiContext = createContext<
+  { readonly ui: GameUi; readonly hairline: number } | undefined
+>(undefined);
+
+/** A symbol of the game's interface at its size times `scale`; nothing while it loads or when the file lacks it. */
+export function GameSymbol(props: {
+  readonly name: string;
+  readonly scale?: number;
+  readonly className?: string;
+}): ReactNode {
+  const loaded = use(GameUiContext);
+  const symbol = loaded?.ui.symbols.get(props.name);
+  if (loaded === undefined || symbol === undefined) return null;
+  const scale = (props.scale ?? 1) / TWIPS_PER_PIXEL;
+  const [, , width, height] = symbol.viewBox;
+  return (
+    <img
+      alt=""
+      aria-hidden="true"
+      src={svgUrl(layersSvg(symbol.layers, symbol.viewBox, loaded.ui.images, loaded.hairline))}
+      width={width * scale}
+      height={height * scale}
+      className={props.className}
+    />
+  );
+}
+
+const fetchImage = async (url: string): Promise<Blob> => {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  return response.blob();
+};
+
+// The elements file and its PNGs; a failure is logged once, and every property stays unset.
+const gameUiAtom = atlasRuntime.atom((get) =>
+  Effect.gen(function* () {
+    const file = yield* get.result(uiElementsAtom);
+    if (file === undefined) return undefined;
+    return yield* Effect.tryPromise(() => loadGameUi(file, import.meta.env.BASE_URL, fetchImage));
+  }).pipe(Effect.tapCause((cause) => Effect.logError("the interface elements", cause))),
+);
+
+/** Calls `onChange` when the device pixel ratio changes, from a query on the current one. */
+function subscribePixelRatio(onChange: () => void): () => void {
+  let query: MediaQueryList | undefined;
+  const listen = (): void => {
+    query?.removeEventListener("change", changed);
+    query = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    query.addEventListener("change", changed);
+  };
+  const changed = (): void => {
+    listen();
+    onChange();
+  };
+  listen();
+  return () => query?.removeEventListener("change", changed);
+}
+
+const pixelRatio = (): number => window.devicePixelRatio;
+
+/** Loads the game's interface elements, installs the frames and bitmaps on the page, and gives the symbols to `GameSymbol`. */
+export function GameUiProvider(props: { readonly children: ReactNode }): ReactNode {
+  const ui = successOf(useDataAtom(gameUiAtom));
+  const ratio = useSyncExternalStore(subscribePixelRatio, pixelRatio);
+  useEffect(() => {
+    if (ui !== undefined) installGameUi(ui, document.documentElement, ratio);
+  }, [ui, ratio]);
+  return (
+    <GameUiContext value={ui === undefined ? undefined : { ui, hairline: 1 / ratio }}>
+      {props.children}
+    </GameUiContext>
+  );
+}

@@ -1,7 +1,7 @@
 import { deflateSync, inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 import { MissingResource, UnsupportedVersion } from "../../tools/extract/errors.ts";
-import { FONT_SWF_VERSIONS, type PinSources, pinSymbols } from "../../tools/extract/pin-symbols.ts";
+import { type PinSources, pinSymbols } from "../../tools/extract/pin-symbols.ts";
 import { parseMovie, readSwfTail } from "../../tools/extract/swf.ts";
 import {
   FIXTURE_FONT_MOVIE,
@@ -15,7 +15,7 @@ const FILE = "fixture.redswf";
 const CLASS = "panel_worldmap_fla.PinIcon_122";
 const body = writeMovie(FIXTURE_MOVIE);
 const fontTail = writeSwfTail(writeMovie(FIXTURE_FONT_MOVIE), { version: 15 });
-const font = readSwfTail(fontTail, "fonts.redswf", FONT_SWF_VERSIONS);
+const font = readSwfTail(fontTail, "fonts.redswf");
 const SOURCES: PinSources = {
   textures: new Map([[FIXTURE_TEXTURE.linkageName, FIXTURE_TEXTURE]]),
   fonts: {
@@ -426,16 +426,50 @@ test("a declared length below the 8 bytes of the header is corrupt input", () =>
   });
 });
 
-test("the font movie is read as SWF 15 only where the font versions allow it", () => {
+test("the font movie is read as SWF 15, as the interface movies are", () => {
   expect(font.version).toBe(15);
-  expect(caught(() => readSwfTail(fontTail, "fonts.redswf"))).toEqual(
-    new UnsupportedVersion({ file: "fonts.redswf", found: "SWF 15", supported: "SWF 12" }),
+  expect(Buffer.compare(font.body, writeMovie(FIXTURE_FONT_MOVIE))).toBe(0);
+});
+
+test("the root timeline is built by the rules of a sprite's frames", () => {
+  const movie = parseMovie(
+    writeMovie({
+      ...FIXTURE_MOVIE,
+      root: [
+        { kind: "label", name: "start" },
+        { kind: "place", depth: 2, charId: 1, name: "mcSecond" },
+        { kind: "place", depth: 1, charId: 10, name: "mcFirst", matrix: { scale: 0.5 } },
+      ],
+    }),
+    12,
+    FILE,
   );
+  expect(movie.root).toEqual([
+    {
+      index: 0,
+      label: "start",
+      display: [
+        {
+          depth: 1,
+          characterId: 10,
+          matrix: { a: 0.5, b: 0, c: 0, d: 0.5, tx: 0, ty: 0 },
+          name: "mcFirst",
+        },
+        {
+          depth: 2,
+          characterId: 1,
+          matrix: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 },
+          name: "mcSecond",
+        },
+      ],
+    },
+  ]);
+  expect(parseMovie(body, 12, FILE).root).toEqual([{ index: 0, display: [] }]);
 });
 
 test("an unknown signature or SWF version is reported, not guessed at", () => {
   expect(caught(() => readSwfTail(writeSwfTail(body, { version: 13 }), FILE))).toEqual(
-    new UnsupportedVersion({ file: FILE, found: "SWF 13", supported: "SWF 12" }),
+    new UnsupportedVersion({ file: FILE, found: "SWF 13", supported: "SWF 12, 15" }),
   );
   expect(caught(() => readSwfTail(writeSwfTail(body, { signature: "CWS" }), FILE))).toEqual(
     new UnsupportedVersion({ file: FILE, found: "signature CWS", supported: "signature CFX" }),

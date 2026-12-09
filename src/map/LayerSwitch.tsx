@@ -2,6 +2,7 @@ import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { LayerKind, RegionManifest } from "../data/schema.ts";
 import { PANEL } from "../ui/classes.ts";
+import { GameSymbol } from "../ui/gameUi.tsx";
 
 /**
  * The layer switch of docs/ui.md section 6.6, the game's pin category button: the current layer
@@ -36,9 +37,8 @@ export function LayerSwitch(props: {
     if (next !== undefined) props.onChange(next);
   };
   const stuck = available.length < 2;
-  // Section 6.6: the arrows are 35.35 x 33.25. Task 8 draws its symbols `mapCategoryArrowLeft` and
-  // `mapCategoryArrowRight` in them through its `GameSymbol`; until then each is an empty button of
-  // that size with its accessible name.
+  // Section 6.6: the arrows are 35.35 x 33.25, the size of the game's symbols drawn in them; the
+  // button keeps that size while they load.
   const arrow = "h-[33.25px] w-[35.35px] shrink-0";
   return (
     <fieldset
@@ -56,7 +56,9 @@ export function LayerSwitch(props: {
         disabled={stuck}
         onClick={() => step(-1)}
         className={arrow}
-      />
+      >
+        <GameSymbol name="mapCategoryArrowLeft" className="block" />
+      </button>
       {/* Section 6.6: #ebe3d9, a colour section 2.2 has no token for. */}
       <output className="flex-1 truncate text-center text-[#ebe3d9] w3-type-select">
         {props.value === undefined ? null : labelOf(props.value)}
@@ -67,7 +69,9 @@ export function LayerSwitch(props: {
         disabled={stuck}
         onClick={() => step(1)}
         className={arrow}
-      />
+      >
+        <GameSymbol name="mapCategoryArrowRight" className="block" />
+      </button>
       {unavailable.map((layer) => (
         <p key={layer.kind} id={noteOf(layer.kind)} className="sr-only">
           {t("map.layer.unavailable", { name: labelOf(layer.kind) })}

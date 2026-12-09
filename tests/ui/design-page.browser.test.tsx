@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { UI_SYMBOL_NAMES } from "../../src/ui/ui-element-names.ts";
 import { serve } from "../browser.ts";
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
 
@@ -28,6 +29,7 @@ const NAMES = [
     "frameCheckRow",
     "frameSelectMap",
   ].map((frame) => `frames/${frame}/rest`),
+  ...UI_SYMBOL_NAMES.map((name) => `symbols/${name}/rest`),
 ];
 const box = (name: string) => document.querySelectorAll(`[data-fidelity="${name}"]`);
 const heading = () => page.getByRole("heading", { level: 2, name: en.design.title });

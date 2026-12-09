@@ -138,6 +138,8 @@ export interface MovieFixture {
   readonly frameRate: number;
   readonly characters: ReadonlyArray<FixtureCharacter>;
   readonly symbols: ReadonlyArray<readonly [id: number, name: string]>;
+  /** The root timeline's first frame, before its ShowFrame: placements and a label, no `show`. */
+  readonly root?: ReadonlyArray<FixtureControl>;
 }
 export interface TailOptions {
   /** 12 */
@@ -529,8 +531,9 @@ function characterTag(character: FixtureCharacter): Uint8Array {
 
 /**
  * A SWF body: the frame RECT, the frame rate as 8.8, a frame count of 1, one
- * tag per character in the given order, then SymbolClass, ShowFrame and End,
- * by the writer rules of the plan task "Pin symbols from the world map movie".
+ * tag per character in the given order, then SymbolClass, the root controls,
+ * ShowFrame and End, by the writer rules of the plan task "Pin symbols from
+ * the world map movie".
  */
 export function writeMovie(movie: MovieFixture): Uint8Array {
   const header = new BitWriter();
@@ -547,6 +550,7 @@ export function writeMovie(movie: MovieFixture): Uint8Array {
     header.bytes(),
     ...movie.characters.map(characterTag),
     tag(TAG.symbolClass, classes.bytes()),
+    ...(movie.root ?? []).map(controlTag),
     tag(TAG.showFrame, new Uint8Array(0)),
     tag(TAG.end, new Uint8Array(0)),
   ]);
