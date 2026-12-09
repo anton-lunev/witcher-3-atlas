@@ -38,11 +38,11 @@ import { type CoverageCollector, createCoverage } from "./report.ts";
 import { type TextureCache, openTextureCache } from "./textures.ts";
 import { buildUiElements } from "./ui-elements.ts";
 
-/** What to extract: the installed game, the folder to write into, and the regions later plans give their detailed stages. */
+/** What to extract: the installed game, the folder to write into, and the regions given detailed stages (all discovered regions when omitted). */
 export interface ExtractOptions {
   readonly gameRoot: string;
   readonly out: string;
-  readonly detailRegions: ReadonlyArray<string>;
+  readonly detailRegions?: ReadonlyArray<string>;
 }
 
 /** What every stage of one run shares. */
@@ -96,7 +96,8 @@ function isForeign(out: string): boolean {
  * Extracts the atlas from the game at `gameRoot` into `out`: one features file
  * and one manifest per region under `<out>/data/regions/<id>`, with the tiles,
  * the interiors, the floor pictures and the quests of each region in
- * `detailRegions`; the legend of the pin types; the English strings the
+ * `detailRegions` (every region of the game when omitted); the legend of the
+ * pin types; the English strings the
  * manifests and the legend refer to; the coverage report; and
  * `<out>/atlas.json` last. The game and the texture cache are closed whether
  * the run succeeds or not.
@@ -148,7 +149,7 @@ async function extractOpened(
   game: Game,
   textures: TextureCache,
   out: string,
-  detailRegions: ReadonlyArray<string>,
+  detailRegions: ReadonlyArray<string> | undefined,
 ): Promise<AtlasEntry> {
   const english = readStringTable(game.stringTable(ENGLISH));
   const coverage = createCoverage();
@@ -183,7 +184,8 @@ async function extractOpened(
 
   const regions = discoverRegions(game);
   const known: ReadonlyArray<string> = regions.map((region) => region.id);
-  const unknown = detailRegions.find((name) => !known.includes(name));
+  const detail = detailRegions ?? known;
+  const unknown = detail.find((name) => !known.includes(name));
   if (unknown !== undefined) {
     throw new UnknownRegion({ region: unknown, known });
   }
@@ -218,11 +220,11 @@ async function extractOpened(
       region,
       regionDir,
       features,
-      detailRegions.includes(region.id),
+      detail.includes(region.id),
     );
     let interiors: RegionInteriors | undefined;
     let quests: string | undefined;
-    if (detailRegions.includes(region.id)) {
+    if (detail.includes(region.id)) {
       const collector = createInteriorCollector(game);
       const places = createTagIndex();
       scanLayers(game, region.worldDirs, [collector.visitor, places.visitor]);
@@ -273,7 +275,7 @@ async function extractOpened(
     });
   }
   reportQuestsWithoutRegion(context, questSources);
-  if (detailRegions.length > 0) {
+  if (detail.length > 0) {
     const interiorPictures = interiorTextures(textures).size;
     coverage.source({
       family: "interior-textures",
