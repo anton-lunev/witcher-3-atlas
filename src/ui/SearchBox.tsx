@@ -114,10 +114,12 @@ export function SearchBox({
           {typed ? t("search.noResults") : null}
         </AutocompleteEmpty>
       </div>
+      {/* Below 64 rem the list lies over the column's buttons: the page's fill keeps them from
+          showing through the translucent rows. */}
       <AutocompleteContent
         sideOffset={0}
         collisionPadding={0}
-        className="w-(--anchor-width) overflow-visible bg-transparent [--list-height:var(--available-height)] lg:[--list-height:min(var(--available-height),var(--search-results-max-height,100dvh))]"
+        className="w-(--anchor-width) overflow-visible bg-w3-screen lg:bg-transparent [--list-height:var(--available-height)] lg:[--list-height:min(var(--available-height),var(--search-results-max-height,100dvh))]"
       >
         <AutocompleteList
           aria-label={t("search.results")}

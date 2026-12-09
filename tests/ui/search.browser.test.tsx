@@ -323,3 +323,20 @@ test("the component announces no count of its own, which would be in English", a
   );
   expect(announced.filter((text) => text !== "")).toEqual([]);
 });
+
+test("below 64 rem the list has the page's fill under its rows, and from 64 rem none", async () => {
+  for (const [width, fill] of [
+    [390, "rgb(4, 4, 4)"],
+    [1280, "rgba(0, 0, 0, 0)"],
+  ] as const) {
+    await page.viewport(width, 800);
+    const screen = await mount();
+    await field().fill("fixture");
+    const list = page.getByRole("listbox", { name: en.search.results });
+    await expect.element(list).toBeVisible();
+    const content = list.element().parentElement;
+    expect(content === null ? null : getComputedStyle(content).backgroundColor).toBe(fill);
+    await screen.unmount();
+  }
+  await page.viewport(414, 896);
+});
