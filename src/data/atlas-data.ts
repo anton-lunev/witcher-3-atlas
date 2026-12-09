@@ -8,6 +8,7 @@ import {
   InteriorIndex,
   LegendFile,
   LocaleTag,
+  PinSymbolsFile,
   RegionManifest,
   StringsFile,
   UiElementsFile,
@@ -92,6 +93,8 @@ export class AtlasData extends Context.Service<
     interiors(id: RegionId): Effect.Effect<InteriorIndex, ManifestError>;
     /** The interface elements file; `undefined`, with no request, when the entry names none. */
     readonly uiElements: Effect.Effect<UiElementsFile | undefined, ManifestError>;
+    /** The pin symbols file; `undefined`, with no request, when the entry names none. */
+    readonly pinSymbols: Effect.Effect<PinSymbolsFile | undefined, ManifestError>;
   }
 >()("atlas/data/AtlasData") {
   static readonly layer: Layer.Layer<AtlasData> = Layer.effect(
@@ -153,7 +156,21 @@ export class AtlasData extends Context.Service<
         return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, UiElementsFile);
       }).pipe(Effect.withSpan("AtlasData.uiElements"));
 
-      return AtlasData.of({ entry, region, features, strings, legend, interiors, uiElements });
+      const pinSymbols = Effect.gen(function* () {
+        const file = (yield* entry).pinSymbols;
+        return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, PinSymbolsFile);
+      }).pipe(Effect.withSpan("AtlasData.pinSymbols"));
+
+      return AtlasData.of({
+        entry,
+        region,
+        features,
+        strings,
+        legend,
+        interiors,
+        uiElements,
+        pinSymbols,
+      });
     }),
   );
 }
@@ -178,6 +195,7 @@ export const stringsAtom = Atom.family((locale: LocaleTag) =>
 export const legendAtom = dataAtom((data) => data.legend);
 export const interiorsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.interiors(id)));
 export const uiElementsAtom = dataAtom((data) => data.uiElements);
+export const pinSymbolsAtom = dataAtom((data) => data.pinSymbols);
 
 /**
  * Reads a data atom like `useAtomValue`, and asks again when the component

@@ -15,6 +15,7 @@ export default interface Resources {
         "sofia": "Sofia Sans Condensed"
       },
       "sample": "The quick brown fox jumps over the lazy dog",
+      "sampleLabel": "Novigrad",
       "title": "Components"
     },
     "home": {

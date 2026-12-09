@@ -42,7 +42,8 @@ const dataUrlOf = (blob: Blob): Promise<string> =>
     reader.readAsDataURL(blob);
   });
 
-const imageHrefs = (layers: ReadonlyArray<PinLayer>): ReadonlyArray<string> =>
+/** Each PNG the layers name, an Image layer's own or one inside a Filter. */
+export const imageHrefs = (layers: ReadonlyArray<PinLayer>): ReadonlyArray<string> =>
   layers.flatMap((layer) => {
     switch (layer._tag) {
       case "Image":

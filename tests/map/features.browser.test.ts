@@ -1,0 +1,180 @@
+import { Schema } from "effect";
+import OlMap from "ol/Map";
+import View from "ol/View";
+import type VectorLayer from "ol/layer/Vector";
+import { Projection } from "ol/proj";
+import type Cluster from "ol/source/Cluster";
+import { afterEach, expect, test } from "vitest";
+import { FeatureId, PinSymbol, UiSymbol } from "../../src/data/schema.ts";
+import {
+  CLUSTER_DISTANCE,
+  PIN_OVERLAY,
+  clusterExtent,
+  clusterMembers,
+  createFeatureLayer,
+  refreshLayerTokens,
+  setLayerFilters,
+  setLayerSelection,
+} from "../../src/map/features.ts";
+import type { PinArt } from "../../src/map/pin-symbols.ts";
+import type { Filters } from "../../src/state/preferences.ts";
+import "../../src/index.css";
+import { feature } from "../builders.ts";
+
+const FEATURES = [
+  feature("a", "RoadSign", 0, 0),
+  feature("b", "RoadSign", 30, 0),
+  feature("c", "Whetstone", 100, 100),
+  feature("d", "RoadSign", 102, 100),
+  feature("e", "Rift", -100, 100),
+  feature("f", "Entrance", -100, -100, { expansion: "hearts-of-stone" }),
+];
+const ring = (id: string) =>
+  Schema.decodeSync(PinSymbol)({
+    id,
+    frame: 0,
+    viewBox: [-100, -100, 200, 200],
+    layers: [
+      {
+        _tag: "Fill",
+        d: "M-100 -100L100 -100L100 100L-100 100L-100 -100ZM40 -40L-40 -40L-40 40L40 40L40 -40Z",
+        paint: { colour: "#ff9900", role: "quest" },
+      },
+    ],
+  });
+const GLOW = Schema.decodeSync(UiSymbol)({
+  name: "pinGlow",
+  viewBox: [-310, -300, 620, 600],
+  layers: [
+    {
+      _tag: "Fill",
+      d: "M-310 -300L310 -300L310 300L-310 300L-310 -300Z",
+      paint: { colour: "#123456" },
+    },
+  ],
+});
+// Entrance has no symbol here: it is drawn as a badge of one
+const ART: PinArt = {
+  symbols: new Map(["RoadSign", "Whetstone", "Rift"].map((id) => [id, ring(id)])),
+  images: new Map(),
+  glow: GLOW,
+};
+const DEFAULT: Filters = { hiddenCategories: ["hidden"], hiddenExpansions: [] };
+
+const mounted: Array<{ map: OlMap; target: HTMLElement }> = [];
+afterEach(() => {
+  for (const { map, target } of mounted.splice(0)) {
+    map.setTarget(undefined);
+    target.remove();
+  }
+  document.documentElement.style.removeProperty("--w3-accent");
+});
+const settled = (map: OlMap): Promise<void> =>
+  new Promise((resolve) => map.once("rendercomplete", () => resolve()));
+const mount = async (filters: Filters = DEFAULT) => {
+  const target = document.createElement("div");
+  target.style.cssText = "width:400px;height:400px;position:absolute;left:0;top:0";
+  document.body.append(target);
+  const layer = createFeatureLayer(FEATURES, filters, ART);
+  const view = new View({
+    projection: new Projection({ code: "atlas:test", units: "m", extent: [-256, -256, 256, 256] }),
+    center: [0, 0],
+    resolution: 1,
+  });
+  const map = new OlMap({ target, view, controls: [], layers: [layer] });
+  mounted.push({ map, target });
+  await settled(map);
+  const redraw = async (change: () => void): Promise<void> => {
+    change();
+    await settled(map);
+  };
+  /** The colour, with alpha, drawn `right` CSS pixels to the right of a world position. */
+  const colourAt = (x: number, y: number, right: number): Array<number> => {
+    const canvas = target.querySelector("canvas")!;
+    const ratio = canvas.width / 400;
+    const [px, py] = map.getPixelFromCoordinate([x, y]);
+    return [
+      ...canvas
+        .getContext("2d")!
+        .getImageData(Math.round((px! + right) * ratio), Math.round(py! * ratio), 1, 1).data,
+    ];
+  };
+  return { layer, redraw, colourAt };
+};
+/** The clusters as strings of their members' tags, such as "ab". */
+const groups = (layer: VectorLayer<Cluster>): Array<string> =>
+  layer
+    .getSource()!
+    .getFeatures()
+    .map((cluster) =>
+      clusterMembers(cluster)
+        .map((id) => id.split("/").at(-1))
+        .join(""),
+    )
+    .sort();
+const ORANGE = [255, 153, 0, 255];
+const BADGE = [0, 0, 0, 191];
+
+test("filters are applied before clustering", async () => {
+  const { layer, redraw } = await mount();
+  expect(groups(layer)).toEqual(["ab", "cd", "f"]);
+  await redraw(() =>
+    setLayerFilters(layer, { hiddenCategories: ["hidden", "general"], hiddenExpansions: [] }),
+  );
+  expect(groups(layer)).toEqual(["c", "f"]);
+  await redraw(() =>
+    setLayerFilters(layer, { hiddenCategories: ["hidden"], hiddenExpansions: ["hearts-of-stone"] }),
+  );
+  expect(groups(layer)).toEqual(["ab", "cd"]);
+  await redraw(() => setLayerFilters(layer, { hiddenCategories: [], hiddenExpansions: [] }));
+  expect(groups(layer)).toEqual(["ab", "cd", "e", "f"]);
+});
+
+test("a pin is its symbol at the map scale; a cluster of one type shows that symbol, a mixed cluster the badge", async () => {
+  const { layer, redraw, colourAt } = await mount({
+    hiddenCategories: ["hidden", "buffs"],
+    hiddenExpansions: [],
+  });
+  expect(groups(layer)).toEqual(["ab", "d", "f"]);
+  // the ring spans 40 to 100 twips from the centre: 3.97 to 9.92 CSS px at 1.984
+  expect([colourAt(102, 100, 0), colourAt(102, 100, 7)]).toEqual([[0, 0, 0, 0], ORANGE]);
+  expect(colourAt(15, 0, 7)).toEqual(ORANGE);
+  await redraw(() => setLayerFilters(layer, DEFAULT));
+  expect(colourAt(101, 100, 10)).toEqual(BADGE);
+});
+
+test("a pin type without a symbol is a badge of one", async () => {
+  const { colourAt } = await mount();
+  expect(colourAt(-100, -100, 10)).toEqual(BADGE);
+});
+
+test("the selected feature stays drawn when its category is hidden, over the game's glow", async () => {
+  const { layer, redraw, colourAt } = await mount();
+  expect(colourAt(-100, 100, 7)).toEqual([0, 0, 0, 0]);
+  await redraw(() => setLayerSelection(layer, Schema.decodeSync(FeatureId)("fixture-land/Rift/e")));
+  expect(groups(layer)).toEqual(["ab", "cd", "e", "f"]);
+  expect([colourAt(-100, 100, 7), colourAt(-100, 100, 0)]).toEqual([ORANGE, [18, 52, 86, 255]]);
+  await redraw(() => setLayerSelection(layer, undefined));
+  expect(groups(layer)).toEqual(["ab", "cd", "f"]);
+});
+
+test("after a token change the layer redraws with the new colour", async () => {
+  const { layer, redraw, colourAt } = await mount({
+    hiddenCategories: ["hidden", "buffs"],
+    hiddenExpansions: [],
+  });
+  document.documentElement.style.setProperty("--w3-accent", "#00ff00");
+  await redraw(() => refreshLayerTokens(layer));
+  expect(colourAt(102, 100, 7)).toEqual([0, 255, 0, 255]);
+});
+
+test("the layer is marked as the pin overlay and a cluster knows its members and their extent", async () => {
+  const { layer } = await mount();
+  expect([layer.get("overlay"), PIN_OVERLAY, CLUSTER_DISTANCE]).toEqual(["pins", "pins", 40]);
+  const pair = layer
+    .getSource()!
+    .getFeatures()
+    .find((cluster) => clusterMembers(cluster).some((id) => id.endsWith("/a")));
+  expect(clusterMembers(pair!)).toEqual(["fixture-land/RoadSign/a", "fixture-land/RoadSign/b"]);
+  expect(clusterExtent(pair!)).toEqual([0, 0, 30, 0]);
+});

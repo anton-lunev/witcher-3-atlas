@@ -2,11 +2,24 @@
 import "@fontsource/barlow-condensed/latin-400.css";
 import "@fontsource/barlow-condensed/latin-ext-400.css";
 import { Schema } from "effect";
+import type Style from "ol/style/Style";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
-import { RegionManifest, type LayerKind } from "../data/schema.ts";
+import { successOf, useDataAtom } from "../data/atlas-data.ts";
+import { RegionManifest, type LayerKind, type PinSymbol } from "../data/schema.ts";
 import { LayerSwitch } from "../map/LayerSwitch.tsx";
+import { pinArtAtom } from "../map/pin-art.ts";
+import {
+  glowRoom,
+  LEGEND_SCALE,
+  MAP_SCALE,
+  symbolSprite,
+  type PinArt,
+  type Sprite,
+} from "../map/pin-symbols.ts";
+import { PinStyles } from "../map/symbols.ts";
+import { readMapTokens, type MapTokens } from "../map/tokens.ts";
 import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { UI_SYMBOL_NAMES } from "../ui/ui-element-names.ts";
@@ -162,6 +175,8 @@ export function Design(): ReactNode {
         ))}
       </section>
 
+      <PinBoxes />
+
       <section className="flex flex-col gap-[8px]">
         {TYPE_ROLES.map((role) => (
           <p key={role} className={role}>
@@ -179,6 +194,144 @@ export function Design(): ReactNode {
         />
       </section>
     </div>
+  );
+}
+
+/** A part of a drawn canvas, in its pixels. */
+interface Picture {
+  readonly source: CanvasImageSource;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+type Paint = (pixelRatio: number, tokens: MapTokens) => Picture | undefined;
+
+/** A sprite with its glow room cut off: the symbol's view box. */
+const viewBoxOf = (sprite: Sprite, pixelRatio: number): Picture => {
+  const room = glowRoom(pixelRatio);
+  return {
+    source: sprite.canvas,
+    x: room,
+    y: room,
+    width: sprite.canvas.width - 2 * room,
+    height: sprite.canvas.height - 2 * room,
+  };
+};
+
+const wholeSprite = (sprite: Sprite): Picture => ({
+  source: sprite.canvas,
+  x: 0,
+  y: 0,
+  width: sprite.canvas.width,
+  height: sprite.canvas.height,
+});
+
+/** The image of a style of `PinStyles`, at the size it is drawn. */
+const styleImage = (style: Style): Picture | undefined => {
+  const image = style.getImage();
+  const [width, height] = image?.getImageSize() ?? [];
+  if (image === null || width === undefined || height === undefined) return undefined;
+  return { source: image.getImage(1), x: 0, y: 0, width, height };
+};
+
+/** Draws `paint`'s picture into `canvas`, one CSS pixel per device pixel ratio of canvas pixels. */
+function showPicture(canvas: HTMLCanvasElement, paint: Paint): void {
+  const ratio = window.devicePixelRatio;
+  const picture = paint(ratio, readMapTokens(document.documentElement));
+  const context = canvas.getContext("2d");
+  if (picture === undefined || context === null) return;
+  canvas.width = picture.width;
+  canvas.height = picture.height;
+  canvas.style.width = `${picture.width / ratio}px`;
+  canvas.style.height = `${picture.height / ratio}px`;
+  const { source, x, y, width, height } = picture;
+  context.drawImage(source, x, y, width, height, 0, 0, width, height);
+}
+
+/** A canvas drawn once the page's fonts are ready, so a count or label is set in the atlas family. */
+function PictureCanvas(props: { readonly paint: Paint }): ReactNode {
+  return (
+    <canvas
+      className="block"
+      ref={(canvas) => {
+        if (canvas !== null) void document.fonts.ready.then(() => showPicture(canvas, props.paint));
+      }}
+    />
+  );
+}
+
+/** Each pin symbol at the map and legend scales and selected (Task 16 compares them). */
+function SymbolBoxes(props: { readonly art: PinArt; readonly symbol: PinSymbol }): ReactNode {
+  const { art, symbol } = props;
+  return (
+    <>
+      <Box name={`pins/${symbol.id}/map`}>
+        <PictureCanvas
+          paint={(ratio, tokens) =>
+            viewBoxOf(symbolSprite(symbol, art, tokens, ratio, MAP_SCALE, false), ratio)
+          }
+        />
+      </Box>
+      <Box name={`pins/${symbol.id}/legend`}>
+        <PictureCanvas
+          paint={(ratio, tokens) =>
+            viewBoxOf(symbolSprite(symbol, art, tokens, ratio, LEGEND_SCALE, false), ratio)
+          }
+        />
+      </Box>
+      <Box name={`pins/${symbol.id}/selected`}>
+        <PictureCanvas
+          paint={(ratio, tokens) =>
+            wholeSprite(symbolSprite(symbol, art, tokens, ratio, MAP_SCALE, true))
+          }
+        />
+      </Box>
+    </>
+  );
+}
+
+/**
+ * The pins of the extraction and the atlas's own badge. Without an extraction only the badge is
+ * drawn; the one-type cluster and the label boxes stay empty.
+ */
+function PinBoxes(): ReactNode {
+  const { t } = useTranslation();
+  const art = successOf(useDataAtom(pinArtAtom));
+  const symbols = art === undefined ? [] : [...art.symbols.values()];
+  const [first] = symbols;
+  const label = t("design.sampleLabel");
+  return (
+    <section className="flex flex-wrap items-start gap-[16px]">
+      {art === undefined
+        ? null
+        : symbols.map((symbol) => <SymbolBoxes key={symbol.id} art={art} symbol={symbol} />)}
+      <Box name="pins/badge/rest">
+        <PictureCanvas
+          paint={(ratio, tokens) =>
+            styleImage(new PinStyles(art, tokens, ratio).cluster(12, undefined, false))
+          }
+        />
+      </Box>
+      <Box name="pins/cluster-one-type/rest">
+        {first === undefined ? null : (
+          <PictureCanvas
+            paint={(ratio, tokens) =>
+              styleImage(new PinStyles(art, tokens, ratio).cluster(3, first.id, false))
+            }
+          />
+        )}
+      </Box>
+      <Box name="pins/label/rest">
+        {first === undefined ? null : (
+          <PictureCanvas
+            paint={(ratio, tokens) =>
+              styleImage(new PinStyles(art, tokens, ratio).label(label, first.id, false))
+            }
+          />
+        )}
+      </Box>
+    </section>
   );
 }
 

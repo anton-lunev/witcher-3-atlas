@@ -30,6 +30,9 @@ const NAMES = [
     "frameSelectMap",
   ].map((frame) => `frames/${frame}/rest`),
   ...UI_SYMBOL_NAMES.map((name) => `symbols/${name}/rest`),
+  "pins/badge/rest",
+  "pins/cluster-one-type/rest",
+  "pins/label/rest",
 ];
 const box = (name: string) => document.querySelectorAll(`[data-fidelity="${name}"]`);
 const heading = () => page.getByRole("heading", { level: 2, name: en.design.title });
@@ -54,6 +57,19 @@ test("every element and state is on the page once, under its fidelity name", asy
   await openApp("/design");
   await expect.element(heading()).toBeVisible();
   expect(NAMES.filter((name) => box(name).length !== 1)).toEqual([]);
+});
+
+test("without an extraction the cluster badge is drawn: its centre is the row band", async () => {
+  await openApp("/design");
+  await expect.element(heading()).toBeVisible();
+  const centre = () => {
+    const canvas = box("pins/badge/rest")[0]?.querySelector("canvas");
+    if (canvas === null || canvas === undefined || canvas.width === 0) return [];
+    const x = Math.floor(canvas.width / 2);
+    const y = Math.floor(canvas.height / 2);
+    return [...canvas.getContext("2d")!.getImageData(x, y, 1, 1).data];
+  };
+  await expect.poll(centre).toEqual([0, 0, 0, 191]);
 });
 
 // Chromium's own accessibility tree, every frame of it. Vitest's role queries do not leave out an

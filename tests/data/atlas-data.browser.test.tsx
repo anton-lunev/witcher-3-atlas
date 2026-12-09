@@ -305,6 +305,33 @@ test("a body that is not an interface elements file is a decode error", async ()
   });
 });
 
+test("the pin symbols are undefined, with no request, when the entry names none", async () => {
+  const spy = serve(ALL);
+  expect(await withData((data) => data.pinSymbols)).toBeUndefined();
+  expect(urls(spy)).toEqual(["/atlas.json"]);
+});
+
+test("the pin symbols the entry names are requested once and decoded", async () => {
+  const PIN_SYMBOLS_PATH = "data/pin-symbols.0123456789abcdef.json";
+  const PIN_SYMBOLS = {
+    source: {
+      bundle: "content0.bundle",
+      depotPath: "gameplay/gui_new/swf/worldmap.redswf",
+      recordIndex: 0,
+      contentHash: "0123456789abcdef",
+    },
+    spriteClass: "MapPin",
+    symbols: [],
+  };
+  const spy = serve({
+    ...ALL,
+    "/atlas.json": { ...ENTRY, pinSymbols: PIN_SYMBOLS_PATH },
+    [`/${PIN_SYMBOLS_PATH}`]: PIN_SYMBOLS,
+  });
+  expect(await withData((data) => data.pinSymbols)).toEqual(PIN_SYMBOLS);
+  expect(urls(spy)).toEqual(["/atlas.json", `/${PIN_SYMBOLS_PATH}`]);
+});
+
 test("a manifest read twice in sequence is requested once", async () => {
   const spy = serve(ALL);
   await withData((data) =>

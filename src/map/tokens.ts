@@ -1,0 +1,92 @@
+/** Colours and the font the canvas needs, read from the same CSS custom properties the DOM uses (docs/ui.md section 7.3). */
+export interface MapTokens {
+  readonly glyph: string;
+  readonly outline: string;
+  readonly detail: string;
+  readonly ground: string;
+  readonly travel: string;
+  readonly accent: string;
+  readonly quest: string;
+  readonly hos: string;
+  readonly baw: string;
+  readonly disabled: string;
+  readonly label: string;
+  readonly shadow: string;
+  readonly badgeFill: string;
+  readonly badgeText: string;
+  readonly badgeEdge: string;
+  readonly font: string;
+}
+
+type GameColourToken = Exclude<
+  keyof MapTokens,
+  "font" | "badgeFill" | "badgeText" | "badgeEdge" | "label" | "shadow"
+>;
+
+/** Each pin token's game value (docs/ui.md section 2.2). */
+export const GAME_COLOURS: Readonly<Record<GameColourToken, string>> = {
+  glyph: "#ffffff",
+  outline: "#373535",
+  detail: "#343433",
+  ground: "#1d1d1b",
+  travel: "#89d889",
+  accent: "#ff9900",
+  quest: "#ffcc00",
+  hos: "#55aae3",
+  baw: "#fb712f",
+  disabled: "#999999",
+};
+
+const TOKEN_OF_GAME_COLOUR: ReadonlyMap<string, GameColourToken> = new Map(
+  Object.entries(GAME_COLOURS).flatMap(([token, colour]) =>
+    isGameColourToken(token) ? [[colour, token] as const] : [],
+  ),
+);
+
+function isGameColourToken(token: string): token is GameColourToken {
+  return Object.hasOwn(GAME_COLOURS, token);
+}
+
+/** A custom property's computed value is its text, so a colour is resolved through a probe's `color`. */
+function resolveColour(probe: HTMLElement, name: string): string {
+  probe.style.color = `var(${name})`;
+  return getComputedStyle(probe).color;
+}
+
+export function readMapTokens(root: HTMLElement): MapTokens {
+  const probe = document.createElement("span");
+  probe.style.display = "none";
+  root.append(probe);
+  try {
+    return {
+      glyph: resolveColour(probe, "--w3-pin-glyph"),
+      outline: resolveColour(probe, "--w3-pin-outline"),
+      detail: resolveColour(probe, "--w3-pin-detail"),
+      ground: resolveColour(probe, "--w3-pin-ground"),
+      travel: resolveColour(probe, "--w3-pin-travel"),
+      accent: resolveColour(probe, "--w3-accent"),
+      quest: resolveColour(probe, "--w3-quest"),
+      hos: resolveColour(probe, "--w3-hos"),
+      baw: resolveColour(probe, "--w3-baw"),
+      disabled: resolveColour(probe, "--w3-pin-disabled"),
+      label: resolveColour(probe, "--w3-pin-label"),
+      shadow: resolveColour(probe, "--w3-pin-shadow"),
+      // The cluster badge has no original: the legend row's band, its counter's colour and the panel frame's line.
+      badgeFill: resolveColour(probe, "--w3-row"),
+      badgeText: resolveColour(probe, "--w3-text-title"),
+      badgeEdge: resolveColour(probe, "--w3-frame"),
+      font: getComputedStyle(root).getPropertyValue("--font-w3").trim(),
+    };
+  } finally {
+    probe.remove();
+  }
+}
+
+/**
+ * The colour to paint for a model colour: the token's current value when `colour` is that token's
+ * game value, `colour` itself otherwise. The default theme so draws every colour as the file has it.
+ */
+export function paintColour(colour: string, tokens: MapTokens): string {
+  const token = TOKEN_OF_GAME_COLOUR.get(colour.toLowerCase());
+  return token === undefined ? colour : tokens[token];
+}
