@@ -27,6 +27,7 @@ Decided 2026-12-07, except where a section gives another date. Versions are the 
 | Type-aware lint | `oxlint --type-aware` | `oxlint-tsgolint` 7.0.2009 |
 | Styling and UI components | Tailwind CSS 4 with shadcn, UI SDK base, pointer cursors | `tailwindcss` 4.3.5, `@tailwindcss/vite` 4.3.5, `shadcn` CLI 4.24.1 |
 | Image encoding | Sharp | `sharp` 0.35.6 |
+| Fidelity check | `ssim.js` 5.0.1 with Sharp and Playwright | `ssim.js` 5.0.1 |
 | Hosting and deployment | Cloudflare Workers Static Assets through Wrangler | `wrangler` 4.171.1 |
 
 Use Node 26; `engines.node` with pnpm's `engineStrict` enforces it at install (see Package manager). Vite 8, Vitest 5 and Wrangler require Node 22.12 or newer, and `@effect/platform-node` 4.2.1 requires 22.19 or newer. Running the tools' `.ts` files directly with `node`, with `.ts` import specifiers, was checked on 26.14.0 only.
@@ -318,6 +319,14 @@ The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React
 - Measured on Velen's tiles on 2026-12-08, quality 90 against the decoded source: 36.7 to 39.4 dB over a whole tile and 35.6 to 38.5 dB on 256-pixel crops at a road fork, a town and a coastline; about 325 kB per 1,024-pixel painted tile and 86 kB per 512-pixel minimap tile. Lossless is 3.6 times larger (1.19 MB and 0.29 MB). Every Velen, Skellige and Toussaint map and minimap tile is fully opaque.
 - Alternatives looked up and not prototyped: `@napi-rs/image` 1.16.1 (2022), `jimp` 2.3.0 (2014, JavaScript only) and `@jsquash/webp` 1.5.0 (WebAssembly, no release since 2025-08).
 - Not verified: output on Linux, and whether a different Sharp version produces the same bytes. The content hashes depend on it, so Sharp is upgraded deliberately.
+
+## Fidelity check
+
+- `pnpm run fidelity` (`tools/fidelity/run.ts`) compares the built app's pins and interface elements with reference renders of the game's originals by the method of `docs/ui.md` section 11. Playwright captures each box of `/design` with its own alpha at device pixel ratios 1, 2 and 3; Sharp decodes the captures and the references and draws the triptychs and contact sheets.
+- `ssim.js` 5.0.1: MIT, no dependencies, ships its types, published 2026-12-05. It gave the SSIM numbers of the fidelity prototype, which are section 11's.
+- SSIM options: `{ ssim: "gaussian", downsample: false, windowSize: Math.min(11, width, height), bitDepth: 8, k1: 0.01, k2: 0.03, rgb2grayVersion: "integer" }`, the mean (`mssim`) over the compared window with both images put over the background colour; 1 when the window is narrower than 3 px.
+- The reference folder (`ATLAS_FIDELITY_REFERENCE`) is made outside the repository from the game and stays outside it, like everything the check writes (`reference/fidelity` by default, git-ignored). Without `ATLAS_GAME_ROOT` and `ATLAS_FIDELITY_REFERENCE` the check says it was skipped and exits 0, so CI never runs it; the metric code is tested in CI with synthetic images.
+- `pixelmatch` is not used: section 11's rule counts premultiplied channel differences, alpha included, above a threshold, which `tools/fidelity/metrics.ts` does itself.
 
 ## Hosting
 

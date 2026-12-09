@@ -17,6 +17,7 @@
     "test": "vitest run",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check && pnpm test",
     "extract": "node tools/extract/cli.ts",
+    "fidelity": "node tools/fidelity/run.ts",
     "data:fixtures": "node tools/fixtures/build.ts --out .fixture-game && node tools/extract/cli.ts --game-root .fixture-game --detail-regions fixture-land"
   },
   "dependencies": {
@@ -64,6 +65,7 @@
     "oxlint-tsgolint": "7.0.2009",
     "playwright": "1.65.2",
     "sharp": "0.35.6",
+    "ssim.js": "5.0.1",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "vite": "8.4.1",
