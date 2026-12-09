@@ -1,9 +1,8 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { Option, Schema } from "effect";
-import { Atom, type AsyncResult } from "effect/reactivity";
 import type OlMap from "ol/Map";
-import { useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import {
@@ -20,16 +19,9 @@ import {
   successOf,
   useDataAtom,
 } from "../data/atlas-data.ts";
-import { featureLabel, regionName, textOf } from "../data/names.ts";
-import {
-  QuestId,
-  type FeatureId,
-  type FeaturesFile,
-  type FloorId,
-  type LayerKind,
-  type RegionId,
-  type StringsFile,
-} from "../data/schema.ts";
+import { featureLabel, regionName } from "../data/names.ts";
+import { regionNamesAtom } from "../data/region-names.ts";
+import { QuestId, type FeatureId, type FloorId, type LayerKind } from "../data/schema.ts";
 import { FloorPreview } from "../interiors/FloorPreview.tsx";
 import { FootprintLayer } from "../interiors/FootprintLayer.tsx";
 import { InteriorDialog } from "../interiors/InteriorDialog.tsx";
@@ -43,11 +35,10 @@ import { moveTo, prefersReducedMotion } from "../map/motion.ts";
 import { pinArtAtom } from "../map/pin-art.ts";
 import { availableLayers, effectiveLayer, stepLayer } from "../map/region.ts";
 import type { PreviewTarget } from "../map/selection.ts";
-import { floorMarkers, mapMarkers, questEntries, type Focus } from "../quests/model.ts";
+import { floorMarkers, mapMarkers, type Focus } from "../quests/model.ts";
 import { ObjectiveLayer } from "../quests/ObjectiveLayer.tsx";
 import { QuestPanel } from "../quests/QuestPanel.tsx";
 import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
-import type { SearchEntry } from "../search/index.ts";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
 import { ShortcutHelp } from "../shortcuts/ShortcutHelp.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
@@ -89,41 +80,16 @@ function revealOnPhone(card: HTMLElement | null): void {
   });
 }
 
-/** Only pins with a name of their own get a label (docs/ui.md section 7.2). */
-function labelsOf(
-  stringsResult: AsyncResult.AsyncResult<StringsFile, unknown>,
-  featuresResult: AsyncResult.AsyncResult<FeaturesFile, unknown>,
-): ReadonlyMap<FeatureId, string> {
-  if (stringsResult._tag !== "Success" || featuresResult._tag !== "Success") return new Map();
-  const strings = stringsResult.value;
-  return new Map(
-    featuresResult.value.features.flatMap((feature) => {
-      const text = textOf(strings, feature.nameStringId);
-      return text === undefined ? [] : [[feature.id, text] as const];
-    }),
-  );
-}
-
-// Titles and pin labels depend on the loaded data. Keep their references across camera writes.
-const regionNamesAtom = Atom.family((id: RegionId) =>
-  Atom.make((get) => {
-    const stringsResult = get(stringsAtom(DEFAULT_LOCALE));
-    const labels = labelsOf(stringsResult, get(featuresAtom(id)));
-    const entries = Array.from(labels, ([id, text]): SearchEntry => ({
-      id,
-      text,
-      kind: "feature",
-    }));
-    const quests = successOf(get(questsAtom(id)));
-    return {
-      labels,
-      searchEntries:
-        quests === undefined
-          ? entries
-          : entries.concat(questEntries(quests, successOf(stringsResult))),
-    };
-  }),
-);
+// The legend starts at 60.05 px and the list is 349 px wide, plus 4 px of focus room. Leave a
+// 10 px gap between it and the journal, whose right inset is 45.7 px.
+const JOURNAL_WIDTH = "lg:max-w-[calc(100%-423.05px-45.7px)]";
+const TRACKER_GRID = [
+  "lg:col-span-2 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:grid lg:grid-cols-subgrid lg:grid-rows-subgrid",
+  "lg:[&>[data-part=tracker-body]]:contents",
+  "lg:[&_[data-part=tracker-title]]:col-start-2 lg:[&_[data-part=tracker-title]]:row-start-1 lg:[&_[data-part=tracker-title]]:justify-self-end",
+  "lg:[&_[data-part=tracker-objectives]]:col-span-2 lg:[&_[data-part=tracker-objectives]]:col-start-1 lg:[&_[data-part=tracker-objectives]]:row-start-2 lg:[&_[data-part=tracker-objectives]]:mr-[0.05px]",
+  "lg:[&_[data-part=tracker-objectives]]:min-h-0 lg:[&_[data-part=tracker-objectives]]:overflow-x-hidden lg:[&_[data-part=tracker-objectives]]:overflow-y-auto",
+].join(" ");
 
 export function Region(): ReactNode {
   const { t } = useTranslation();
@@ -153,7 +119,17 @@ export function Region(): ReactNode {
   const [helpOpen, setHelpOpen] = useState(false);
   // Below 64 rem the legend is closed until the Filters button opens it (section 9.4).
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [questsOpen, setQuestsOpen] = useState(true);
+  const [questsOpen, setQuestsOpen] = useState(() => matchMedia("(min-width: 64rem)").matches);
+  const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
+  const [cardHeight, setCardHeight] = useState(0);
+  useLayoutEffect(() => {
+    if (cardBox === null) return;
+    const measure = () => setCardHeight(cardBox.getBoundingClientRect().height);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(cardBox);
+    return () => observer.disconnect();
+  }, [cardBox]);
   const { search, setSearch } = useRegionSearch();
   const { labels, searchEntries } = useAtomValue(regionNamesAtom(id));
   const strings = successOf(stringsResult);
@@ -206,6 +182,12 @@ export function Region(): ReactNode {
   const selected = features?.find((feature) => feature.id === search.sel);
   const selectedLabel =
     selected === undefined ? undefined : featureLabel(selected, strings, legend);
+  // Below the stage width where the journal crosses the card's envelope, end the journal 10 px
+  // above the measured card. Its height can change when the title wraps or the buttons change.
+  const journalClearance: (CSSProperties & { "--w3-quest-card-height": string }) | undefined =
+    questsOpen && selectedLabel !== undefined
+      ? { "--w3-quest-card-height": `${cardHeight}px` }
+      : undefined;
   const floors = index === undefined ? new Map<FeatureId, FloorId>() : entranceFloors(index);
   const selectedFloor = selected === undefined ? undefined : floors.get(selected.id);
   const open =
@@ -301,7 +283,8 @@ export function Region(): ReactNode {
         {/* The panel and tracker rows start at stage y 231.05. While tracking, the tracker title
             keeps the original top-right anchor and the toggle sits immediately before it. */}
         <div
-          className={`${PART} flex min-w-0 flex-col gap-[10px] lg:pointer-events-none lg:top-[175.3px] lg:right-[45.7px] lg:bottom-[120px] lg:items-end lg:gap-[9.74px] ${tracking ? "lg:grid lg:w-[665.85px] lg:grid-cols-[1fr_auto] lg:grid-rows-[46.01px_minmax(0,1fr)] lg:gap-x-[10px]" : ""}`}
+          className={`${PART} flex min-w-0 flex-col gap-[10px] lg:pointer-events-none lg:top-[175.3px] lg:right-[45.7px] lg:bottom-[120px] lg:items-end lg:gap-[9.74px] ${tracking ? "lg:grid lg:w-[665.85px] lg:grid-cols-[1fr_auto] lg:grid-rows-[46.01px_minmax(0,1fr)] lg:gap-x-[10px]" : JOURNAL_WIDTH} ${journalClearance === undefined ? "" : "lg:max-[1914px]:bottom-[max(120px,calc(105.78px+var(--w3-quest-card-height)+10px))]"}`}
+          style={journalClearance}
         >
           <div className="pointer-events-auto lg:z-[1] lg:col-start-1 lg:row-start-1 lg:justify-self-end">
             <TrackerTitle
@@ -328,6 +311,7 @@ export function Region(): ReactNode {
               interiors={interiors}
               revealed={revealed}
               onFocus={focusObjective}
+              className={TRACKER_GRID}
             />
           ) : null}
           {questLoadFailed ? (
@@ -473,7 +457,10 @@ export function Region(): ReactNode {
         {selectedLabel === undefined ? null : (
           <div
             key={search.sel}
-            ref={revealOnPhone}
+            ref={(card) => {
+              revealOnPhone(card);
+              setCardBox(card);
+            }}
             className={`${PART} lg:bottom-[calc(1080px-974.22px)] lg:left-[calc(50%-317.73px)]`}
           >
             <FeatureCard

@@ -3,10 +3,19 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { layerOf, manifestOf, recordImages, serve } from "../browser.ts";
+import { layerOf, manifestOf, NO_ARTWORK, recordImages, serve } from "../browser.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
-import { floor, interior, rect } from "../builders.ts";
-import { dialog, field, floorButton, openApp, restoreUrl, saveUrl } from "../open-app.ts";
+import { featureJson, floor, interior, rect } from "../builders.ts";
+import {
+  card,
+  dialog,
+  field,
+  floorButton,
+  map,
+  openApp,
+  restoreUrl,
+  saveUrl,
+} from "../open-app.ts";
 import { Q1, index, strings, vaultFloor } from "../quests/data.ts";
 
 const MANIFEST = manifestOf("fixture-land", [layerOf("regional"), layerOf("outdoor")]);
@@ -24,6 +33,17 @@ const VAULT = interior("vault", [
   ),
 ]);
 const param = (key: string) => new URLSearchParams(location.search).get(key);
+const QUEST_FILE = "/data/regions/fixture-land/quests.0123456789abcdef.json";
+const FEATURE_FILE = "/data/regions/fixture-land/features.0000000000000000.json";
+const MANIFEST_FILE = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
+const QUEST_MANIFEST = {
+  ...MANIFEST,
+  files: {
+    ...MANIFEST.files,
+    quests: "quests.0123456789abcdef.json",
+    interiors: "interiors.0123456789abcdef.json",
+  },
+};
 const FILES: Readonly<Record<string, unknown>> = {
   "/atlas.json": {
     schemaVersion: 1,
@@ -39,19 +59,12 @@ const FILES: Readonly<Record<string, unknown>> = {
     coverage: "data/coverage.dddddddddddddddd.json",
     legend: "data/legend.eeeeeeeeeeeeeeee.json",
   },
-  "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": {
-    ...MANIFEST,
-    files: {
-      ...MANIFEST.files,
-      quests: "quests.0123456789abcdef.json",
-      interiors: "interiors.0123456789abcdef.json",
-    },
-  },
-  "/data/regions/fixture-land/features.0000000000000000.json": {
+  [MANIFEST_FILE]: QUEST_MANIFEST,
+  [FEATURE_FILE]: {
     region: "fixture-land",
     features: [],
   },
-  "/data/regions/fixture-land/quests.0123456789abcdef.json": Schema.encodeSync(QuestIndex)(index),
+  [QUEST_FILE]: Schema.encodeSync(QuestIndex)(index),
   "/data/regions/fixture-land/interiors.0123456789abcdef.json": {
     region: "fixture-land",
     interiors: [VAULT],
@@ -157,4 +170,116 @@ test("the interior shows revealed markers inside the current floor's picture", a
     .not.toBeInTheDocument();
   await floorButton(2).click();
   await expect.element(strongbox).not.toBeInTheDocument();
+});
+
+test("a tracker click focuses the map and shows the selection frame on only the current row", async () => {
+  await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
+  await toggle().click();
+  const tracker = page.getByRole("region", { name: en.quests.tracker });
+  const notice = tracker.getByRole("button", { name: "Read the notice at the crossing." });
+  const orchard = tracker.getByRole("button", { name: "Search the old orchard." });
+  const frame = (element: Element) => getComputedStyle(element, "::after").visibility;
+  await orchard.click();
+  await expect.poll(() => [param("x"), param("y")]).toEqual(["120", "-80"]);
+  await expect.element(orchard).toHaveAttribute("aria-current", "true");
+  expect(frame(orchard.element())).toBe("visible");
+  await expect.element(notice).not.toHaveAttribute("aria-current");
+  expect(frame(notice.element())).toBe("hidden");
+  await notice.click();
+  await expect.poll(() => [param("x"), param("y")]).toEqual(["60", "-60"]);
+  await expect.element(notice).toHaveAttribute("aria-current", "true");
+  await expect.element(orchard).not.toHaveAttribute("aria-current");
+});
+
+test("a failed quest load shows the region message and leaves the map available", async () => {
+  serve(FILES, { [QUEST_FILE]: 500 });
+  await open("/fixture-land");
+  await expect.element(page.getByText(en.region.loadFailed)).toBeVisible();
+  await expect.element(map()).toBeVisible();
+  await expect.element(panel()).not.toBeInTheDocument();
+  await expect.element(toggle()).not.toHaveAttribute("aria-keyshortcuts");
+});
+
+test("the map draws the quest dot and the translucent search area", async () => {
+  // With no artwork, the canvas's area pixel carries the objective fill without tile compositing.
+  serve({ ...FILES, [MANIFEST_FILE]: { ...QUEST_MANIFEST, layers: NO_ARTWORK } });
+  await open(`/fixture-land?quest=${Q1}&x=60&y=-60&res=4`);
+  await expect.element(map()).toBeVisible();
+  const pixels = () => {
+    const element = map().element();
+    const { width, height } = element.getBoundingClientRect();
+    const scale = window.devicePixelRatio;
+    const resolution = Number(param("res"));
+    return Array.from(element.querySelectorAll("canvas"), (canvas) => {
+      const context = canvas.getContext("2d");
+      const sample = (x: number, y: number) => {
+        // Compare premultiplied channels to account for canvas readback rounding at low alpha.
+        const [red = 0, green = 0, blue = 0, alpha = 0] =
+          context?.getImageData(x, y, 1, 1).data ?? [];
+        return [red, green, blue]
+          .map((channel) => Math.round((channel * alpha) / 255))
+          .concat(alpha);
+      };
+      return [
+        sample(Math.floor((width / 2) * scale), Math.floor((height / 2) * scale)),
+        sample(
+          Math.floor((width / 2 + 60 / resolution) * scale),
+          Math.floor((height / 2 + 20 / resolution) * scale),
+        ),
+      ];
+    });
+  };
+  await expect.poll(pixels).toContainEqual([
+    [255, 204, 0, 255],
+    [76, 61, 0, 76],
+  ]);
+});
+
+test("on a phone the journal starts closed and selecting a search result opens it", async () => {
+  await page.viewport(390, 844);
+  await open("/fixture-land");
+  await expect.element(toggle()).toHaveAttribute("aria-keyshortcuts", "Q");
+  await expect.element(toggle()).toHaveAttribute("aria-expanded", "false");
+  await expect.element(panel()).not.toBeInTheDocument();
+  await field().fill("Fixture Errand");
+  await page.getByRole("option", { name: "The Fixture Errand" }).click();
+  await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+});
+
+test("a long desktop journal leaves room for the feature card and the legend", async () => {
+  const feature = featureJson("fixture_card", "RoadSign", 60, -60, { nameStringId: "9000000" });
+  const sample = Schema.encodeSync(QuestIndex)(index);
+  const quests = Array.from({ length: 12 }, (_, i) => ({
+    ...sample.quests[0]!,
+    id: `A0000000-00000000-00000001-${String(i).padStart(8, "0")}`,
+  }));
+  serve({
+    ...FILES,
+    [FEATURE_FILE]: { region: "fixture-land", features: [feature] },
+    [QUEST_FILE]: { ...sample, quests },
+  });
+  const bounds = (element: Element) => element.getBoundingClientRect();
+  const legend = page.getByRole("region", { name: en.filters.heading });
+  await page.viewport(1280, 720);
+  await open(`/fixture-land?sel=${feature.id}`);
+  await expect.element(card()).toBeVisible();
+  await expect.element(panel()).toBeVisible();
+  expect(panel().element().scrollHeight).toBeGreaterThan(panel().element().clientHeight);
+  await expect
+    .poll(() => bounds(panel().element()).bottom)
+    .toBeLessThan(bounds(card().element()).top);
+  await page.viewport(1280, 360);
+  await expect.poll(() => bounds(panel().element()).height).toBe(0);
+  await expect.element(toggle()).toBeVisible();
+  await page.viewport(1280, 720);
+  await page.getByRole("button", { name: en.feature.close }).click();
+  await expect.element(card()).not.toBeInTheDocument();
+  await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(600, 0);
+  for (const width of [1024, 1048]) {
+    await page.viewport(width, 720);
+    await expect
+      .poll(() => bounds(panel().element()).left)
+      .toBeGreaterThan(bounds(legend.element()).right);
+    expect(panel().element().scrollWidth).toBeGreaterThan(panel().element().clientWidth);
+  }
 });

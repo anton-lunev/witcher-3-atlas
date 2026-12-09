@@ -196,6 +196,37 @@ test("floor markers exist only for visible indoor objectives and carry the objec
   expect(floorMarkers(contract!, true, strings)).toEqual([]);
 });
 
+test("floor markers merge by floor, text and all three coordinates across objectives", () => {
+  const [strongbox, door] = [errand!.objectives[2]!, errand!.objectives[5]!];
+  const point = strongbox.locations[0]!;
+  if (point._tag !== "Point") throw new Error("Expected an indoor point");
+  const upstairs = Schema.decodeSync(FloorId)("upstairs");
+  const above = Schema.decodeSync(WorldPosition)({ ...point.position, z: point.position.z + 1 });
+  const quest = {
+    ...errand!,
+    objectives: [
+      strongbox,
+      {
+        ...door,
+        textStringId: strongbox.textStringId,
+        locations: [
+          { ...point, position: { ...point.position } },
+          { ...point, floorId: upstairs },
+          { ...point, position: above },
+        ],
+      },
+      { ...errand!.objectives[3]!, locations: [point] },
+    ],
+  };
+  const label = "Find the strongbox in the vault.";
+  expect(floorMarkers(quest, true, strings)).toEqual([
+    { floorId: vaultFloor, label, position: point.position },
+    { floorId: upstairs, label, position: point.position },
+    { floorId: vaultFloor, label, position: above },
+    { floorId: vaultFloor, label: "Wait until dusk.", position: point.position },
+  ]);
+});
+
 test("the search entries are quest titles and nothing else", () => {
   expect(questEntries(index, strings)).toEqual([
     { id: Q1, text: "The Fixture Errand", kind: "quest" },

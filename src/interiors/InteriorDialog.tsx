@@ -41,16 +41,6 @@ export function FloorPicture(props: {
       />
     );
   };
-  const questMarks = new Map(
-    props.markers?.map((marker) => {
-      const {
-        floorId,
-        label,
-        position: { x, y, z },
-      } = marker;
-      return [JSON.stringify([floorId, label, x, y, z]), marker] as const;
-    }),
-  );
   return (
     <div className="relative mx-auto w-fit max-w-full">
       <img
@@ -63,7 +53,9 @@ export function FloorPicture(props: {
       {interior.entrances.map((entrance) =>
         drawMark(entrance.featureId, entrance, t("interior.entrance"), "bg-w3-accent"),
       )}
-      {Array.from(questMarks, ([id, marker]) => drawMark(id, marker, marker.label, "bg-w3-quest"))}
+      {props.markers?.map((marker, index) =>
+        drawMark(`quest-${index}`, marker, marker.label, "bg-w3-quest"),
+      )}
     </div>
   );
 }

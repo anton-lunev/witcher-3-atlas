@@ -479,12 +479,7 @@ function QuestBoxes(): ReactNode {
           <TrackerRow text={text} highlighted={false} onFocusObjective={ignore} />
         </ol>
       </Box>
-      <Box
-        name="quests/tracker/highlighted"
-        inert
-        pulse="first"
-        className="[&_button]:after:visible"
-      >
+      <Box name="quests/tracker/highlighted" inert pulse="first">
         <ol>
           <TrackerRow text={text} highlighted onFocusObjective={ignore} />
         </ol>

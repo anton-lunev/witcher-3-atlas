@@ -65,14 +65,16 @@ function sameMarker(left: Marker, right: Marker): boolean {
     left.quest === right.quest &&
     left.source === right.source &&
     left.kind === right.kind &&
-    left.position.x === right.position.x &&
-    left.position.y === right.position.y &&
-    left.position.z === right.position.z &&
+    samePosition(left.position, right.position) &&
     left.radius === right.radius &&
     left.conditional === right.conditional &&
     left.floorId === right.floorId &&
     left.featureId === right.featureId
   );
+}
+
+function samePosition(left: WorldPosition, right: WorldPosition): boolean {
+  return left.x === right.x && left.y === right.y && left.z === right.z;
 }
 
 export function markersOf(
@@ -179,12 +181,19 @@ export function floorMarkers(
   revealed: boolean,
   strings: StringsFile | undefined,
 ): ReadonlyArray<FloorMarker> {
-  return visibleObjectives(quest, revealed).flatMap((objective) => {
+  const markers = visibleObjectives(quest, revealed).flatMap((objective) => {
     const label = textOf(strings, objective.textStringId) ?? objective.id;
     return markersOf(quest.id, objective.id, objective.locations).flatMap(({ floorId, position }) =>
       floorId === undefined ? [] : [{ floorId, position, label }],
     );
   });
+  return Arr.dedupeWith(
+    markers,
+    (left, right) =>
+      left.floorId === right.floorId &&
+      left.label === right.label &&
+      samePosition(left.position, right.position),
+  );
 }
 
 export function questEntries(

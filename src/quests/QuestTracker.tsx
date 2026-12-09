@@ -62,7 +62,12 @@ export function TrackerRow(props: {
       {props.onFocusObjective === undefined ? (
         <p className={row}>{content}</p>
       ) : (
-        <button type="button" className={row} onClick={props.onFocusObjective}>
+        <button
+          type="button"
+          className={row}
+          aria-current={props.highlighted ? "true" : undefined}
+          onClick={props.onFocusObjective}
+        >
           {content}
         </button>
       )}
@@ -76,6 +81,7 @@ export function QuestTracker(props: {
   readonly interiors: ReadonlyArray<FloorOwner>;
   readonly revealed: boolean;
   readonly onFocus: (focus: Focus) => void;
+  readonly className?: string;
 }): ReactNode {
   const { t } = useTranslation();
   const [highlighted, setHighlighted] = useState<ObjectiveId>();
@@ -83,14 +89,23 @@ export function QuestTracker(props: {
   return (
     <section
       aria-label={t("quests.tracker")}
-      className="min-h-0 w-full max-lg:overflow-auto max-lg:[direction:rtl] [scrollbar-width:thin] lg:col-span-2 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:grid lg:grid-cols-subgrid lg:grid-rows-subgrid"
+      className={`min-h-0 w-full max-lg:overflow-auto max-lg:[direction:rtl] [scrollbar-width:thin] ${props.className ?? ""}`}
     >
       {/* On a phone the scroll box starts at the right-aligned text edge. */}
-      <div className="flex w-[665.85px] flex-col items-end gap-[9.74px] [direction:ltr] lg:contents">
-        <div className="pointer-events-auto max-w-full min-w-0 lg:col-start-2 lg:row-start-1 lg:justify-self-end [&>p]:max-w-full [&>p]:truncate">
+      <div
+        data-part="tracker-body"
+        className="flex w-[665.85px] flex-col items-end gap-[9.74px] [direction:ltr]"
+      >
+        <div
+          data-part="tracker-title"
+          className="pointer-events-auto max-w-full min-w-0 [&>p]:max-w-full [&>p]:truncate"
+        >
           <TrackerTitle title={textOf(strings, quest.titleStringId) ?? quest.id} />
         </div>
-        <ol className="pointer-events-auto space-y-[2px] lg:col-span-2 lg:col-start-1 lg:row-start-2 lg:mr-[0.05px] lg:min-h-0 lg:overflow-x-hidden lg:overflow-y-auto [scrollbar-width:none]">
+        <ol
+          data-part="tracker-objectives"
+          className="pointer-events-auto space-y-[2px] [scrollbar-width:none]"
+        >
           {visibleObjectives(quest, revealed).map((objective) => {
             const text = textOf(strings, objective.textStringId);
             if (text === undefined) return null;

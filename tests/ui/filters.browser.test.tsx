@@ -124,6 +124,25 @@ test("the choice survives a remount with a new registry", async () => {
   await expect.element(showing(4, 6)).toBeVisible();
 });
 
+test("a stored filter without quest types loads and a hidden type survives a remount", async () => {
+  const original = { hiddenCategories: ["buffs"], hiddenExpansions: ["hearts-of-stone"] };
+  localStorage.setItem("atlas.filters", JSON.stringify(original));
+  const contract = page
+    .getByRole("group", { name: en.quests.typeFilter })
+    .getByRole("button", { name: en.quests.type.contract });
+  const first = await mount();
+  await expect.element(row("Workshops", 1)).toHaveAttribute(...HIDDEN);
+  await expect.element(row(en.filters.expansion.heartsOfStone, 1)).toHaveAttribute(...HIDDEN);
+  await expect.element(contract).toHaveAttribute(...SHOWN);
+  await contract.click();
+  await expect.poll(stored).toEqual({ ...original, hiddenQuestTypes: ["contract"] });
+  await first.unmount();
+  await mount();
+  await expect.element(contract).toHaveAttribute(...HIDDEN);
+  await expect.element(row("Workshops", 1)).toHaveAttribute(...HIDDEN);
+  await expect.element(row(en.filters.expansion.heartsOfStone, 1)).toHaveAttribute(...HIDDEN);
+});
+
 test("without the legend the catalog's names are used, and a click on the label toggles the row", async () => {
   await mount(false);
   await expect.element(row(en.filters.category.general, 3)).toHaveAttribute(...SHOWN);

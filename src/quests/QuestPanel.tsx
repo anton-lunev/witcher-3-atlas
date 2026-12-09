@@ -1,4 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
+import { Order } from "effect";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
@@ -6,6 +7,7 @@ import { textOf } from "../data/names.ts";
 import {
   QuestType,
   type Expansion,
+  type Quest,
   type QuestId,
   type QuestIndex,
   type StringsFile,
@@ -184,12 +186,10 @@ export interface QuestPanelProps {
 export function QuestPanel(props: QuestPanelProps): ReactNode {
   const { t } = useTranslation();
   const filters = useAtomValue(filtersAtom);
-  const [spoilers, setSpoilers] = useAtom(spoilersAtom);
   const [closed, setClosed] = useState<ReadonlyArray<QuestType>>([]);
   const crest = CRESTS[props.quests.region] ?? "crestAny";
   const quest = props.quests.quests.find(({ id }) => id === props.selected);
-  const revealed = quest !== undefined && spoilers.includes(quest.id);
-  const hidden = quest === undefined ? 0 : hiddenCount(quest, revealed);
+  const onBack = () => props.onSelect(undefined);
   const groups = QuestType.literals
     .filter((type) => !(filters.hiddenQuestTypes ?? []).includes(type))
     .map((type) => ({
@@ -200,108 +200,129 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
           const title = textOf(props.strings, entry.titleStringId);
           return title === undefined ? [] : [{ entry, title }];
         })
-        .sort((left, right) => (left.title < right.title ? -1 : Number(left.title > right.title))),
+        .sort(Order.mapInput(Order.String, ({ title }: { readonly title: string }) => title)),
     }))
     .filter(({ rows }) => rows.length > 0);
+
+  const content =
+    props.selected === undefined ? (
+      groups.length === 0 ? (
+        <p className="text-w3-body w3-type-body">{t("quests.none")}</p>
+      ) : (
+        groups.map(({ type, rows }) => {
+          const open = !closed.includes(type);
+          return (
+            <div key={type} className="w-[573.75px]">
+              <div className="pl-[11.35px]">
+                <QuestGroupHeader
+                  type={type}
+                  open={open}
+                  onToggle={() => setClosed((previous) => toggled(previous, type))}
+                />
+              </div>
+              {open ? (
+                <ul className="space-y-[-3px]">
+                  {rows.map(({ entry, title }) => (
+                    <li key={entry.id}>
+                      <QuestRow
+                        type={type}
+                        crest={crest}
+                        title={title}
+                        expansion={entry.expansion}
+                        onSelect={() => props.onSelect(entry.id)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          );
+        })
+      )
+    ) : quest === undefined ? (
+      <div className="flex flex-col items-start gap-[10px]">
+        <p className="text-w3-body w3-type-body">{t("quests.unknown")}</p>
+        <Button className={TEXT_BUTTON} onClick={onBack}>
+          {t("quests.back")}
+        </Button>
+      </div>
+    ) : (
+      <QuestDetail
+        quest={quest}
+        crest={crest}
+        strings={props.strings}
+        interiors={props.interiors}
+        onFocus={props.onFocus}
+        onBack={onBack}
+      />
+    );
 
   return (
     <section
       key={props.selected}
       aria-label={t("quests.heading")}
-      className={`${PANEL} pointer-events-auto w-[593.75px] max-w-full overflow-auto p-[10px] [scrollbar-color:var(--w3-scroll-thumb-inner)_rgb(56_75_94/0.12)] [scrollbar-width:thin] max-lg:w-full max-lg:max-h-[max(200px,calc(100dvh-240px))] lg:overflow-x-hidden`}
+      className={`${PANEL} pointer-events-auto w-[593.75px] max-w-full min-h-0 overflow-auto [scrollbar-color:var(--w3-scroll-thumb-inner)_rgb(56_75_94/0.12)] [scrollbar-width:thin] max-lg:w-full max-lg:max-h-[max(200px,calc(100dvh-240px))] min-[1063px]:overflow-x-hidden`}
     >
-      {props.selected === undefined ? (
-        groups.length === 0 ? (
-          <p className="text-w3-body w3-type-body">{t("quests.none")}</p>
-        ) : (
-          groups.map(({ type, rows }) => {
-            const open = !closed.includes(type);
-            return (
-              <div key={type} className="w-[573.75px]">
-                <div className="pl-[11.35px]">
-                  <QuestGroupHeader
-                    type={type}
-                    open={open}
-                    onToggle={() => setClosed((previous) => toggled(previous, type))}
-                  />
-                </div>
-                {open ? (
-                  <ul className="space-y-[-3px]">
-                    {rows.map(({ entry, title }) => (
-                      <li key={entry.id}>
-                        <QuestRow
-                          type={type}
-                          crest={crest}
-                          title={title}
-                          expansion={entry.expansion}
-                          onSelect={() => props.onSelect(entry.id)}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-            );
-          })
-        )
-      ) : (
-        <div className="flex flex-col items-start gap-[10px]">
-          {quest === undefined ? (
-            <p className="text-w3-body w3-type-body">{t("quests.unknown")}</p>
-          ) : (
-            <QuestDetailHeader
-              type={quest.type}
-              crest={crest}
-              title={textOf(props.strings, quest.titleStringId) ?? quest.id}
-            />
-          )}
-          <Button className={TEXT_BUTTON} onClick={() => props.onSelect(undefined)}>
-            {t("quests.back")}
-          </Button>
-          {quest === undefined ? null : (
-            <>
-              <ol className="space-y-[6.6px]">
-                {visibleObjectives(quest, revealed).map((objective) => {
-                  const focus = focusOf(objective, quest.id, props.interiors);
-                  const markers = markersOf(quest.id, objective.id, objective.locations);
-                  const labels = [
-                    markers.some(({ kind }) => kind === "area") ? t("quests.kind.area") : undefined,
-                    markers.some(({ kind }) => kind === "mobile")
-                      ? t("quests.kind.mobile")
-                      : undefined,
-                    markers.some(({ conditional }) => conditional)
-                      ? t("quests.kind.conditional")
-                      : undefined,
-                  ].filter((label) => label !== undefined);
-                  return (
-                    <QuestObjectiveRow
-                      key={objective.id}
-                      text={textOf(props.strings, objective.textStringId) ?? objective.id}
-                      labels={labels}
-                      onFocusObjective={
-                        focus === undefined ? undefined : () => props.onFocus(focus)
-                      }
-                    />
-                  );
-                })}
-              </ol>
-              {hidden === 0 ? null : (
-                <>
-                  <p className="text-w3-body w3-type-body">
-                    {t("quests.hidden", { count: hidden })}
-                  </p>
-                  <Button
-                    className={TEXT_BUTTON}
-                    onClick={() => setSpoilers([...spoilers, quest.id])}
-                  >
-                    {t("quests.reveal")}
-                  </Button>
-                </>
-              )}
-            </>
-          )}
-        </div>
-      )}
+      <div className="p-[10px]">{content}</div>
     </section>
+  );
+}
+
+function QuestDetail({
+  quest,
+  crest,
+  strings,
+  interiors,
+  onFocus,
+  onBack,
+}: Pick<QuestPanelProps, "strings" | "interiors" | "onFocus"> & {
+  readonly quest: Quest;
+  readonly crest: UiSymbolName;
+  readonly onBack: () => void;
+}): ReactNode {
+  const { t } = useTranslation();
+  const [spoilers, setSpoilers] = useAtom(spoilersAtom);
+  const revealed = spoilers.includes(quest.id);
+  const hidden = hiddenCount(quest, revealed);
+  return (
+    <div className="flex flex-col items-start gap-[10px]">
+      <QuestDetailHeader
+        type={quest.type}
+        crest={crest}
+        title={textOf(strings, quest.titleStringId) ?? quest.id}
+      />
+      <Button className={TEXT_BUTTON} onClick={onBack}>
+        {t("quests.back")}
+      </Button>
+      <ol className="space-y-[6.6px]">
+        {visibleObjectives(quest, revealed).map((objective) => {
+          const focus = focusOf(objective, quest.id, interiors);
+          const markers = markersOf(quest.id, objective.id, objective.locations);
+          const labels = [
+            markers.some(({ kind }) => kind === "area") ? t("quests.kind.area") : undefined,
+            markers.some(({ kind }) => kind === "mobile") ? t("quests.kind.mobile") : undefined,
+            markers.some(({ conditional }) => conditional)
+              ? t("quests.kind.conditional")
+              : undefined,
+          ].filter((label) => label !== undefined);
+          return (
+            <QuestObjectiveRow
+              key={objective.id}
+              text={textOf(strings, objective.textStringId) ?? objective.id}
+              labels={labels}
+              onFocusObjective={focus === undefined ? undefined : () => onFocus(focus)}
+            />
+          );
+        })}
+      </ol>
+      {hidden === 0 ? null : (
+        <>
+          <p className="text-w3-body w3-type-body">{t("quests.hidden", { count: hidden })}</p>
+          <Button className={TEXT_BUTTON} onClick={() => setSpoilers([...spoilers, quest.id])}>
+            {t("quests.reveal")}
+          </Button>
+        </>
+      )}
+    </div>
   );
 }
