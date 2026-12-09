@@ -3,6 +3,7 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { Console, Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
@@ -164,6 +165,8 @@ export const extract = Command.make(
 ).pipe(Command.withDescription("Read an installed game and write the atlas data"));
 
 if (import.meta.main) {
+  // sharp encodes on libuv's thread pool, which is 4 threads unless this is set before its first use.
+  process.env.UV_THREADPOOL_SIZE ??= String(availableParallelism());
   extract.pipe(
     Command.run({ version: "0.0.0" }),
     Effect.provide(NodeServices.layer),

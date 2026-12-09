@@ -1,7 +1,6 @@
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
-import { Order, Schema } from "effect";
+import { Schema } from "effect";
 import sharp from "sharp";
 import { TileLayer, type TileLevel } from "../../src/data/schema.ts";
 import { CorruptInput } from "../extract/errors.ts";
@@ -40,23 +39,27 @@ interface Cell {
   readonly y: number;
 }
 
-const byCell: Order.Order<Cell> = Order.combineAll([
-  Order.mapInput(Order.Number, (cell: Cell) => cell.x),
-  Order.mapInput(Order.Number, (cell: Cell) => cell.y),
-]);
-
 const keyOf = (x: number, y: number): string => `${x},${y}`;
 
-/** How many tiles are decoded and encoded at a time. */
-const CONCURRENCY = availableParallelism();
+/**
+ * How many tiles are in flight at a time: the size of libuv's thread pool,
+ * `UV_THREADPOOL_SIZE` or its default of 4. sharp encodes on that pool, so a
+ * larger number would only keep more decoded tiles waiting for a thread. Read
+ * when a layer is built, because the command sets the variable in its body.
+ */
+function tilesInFlight(): number {
+  const size = Number(process.env.UV_THREADPOOL_SIZE);
+  return Number.isInteger(size) && size > 0 ? size : 4;
+}
 
 /**
- * Runs `run` on each of `items`, `CONCURRENCY` at a time. After a failure no
- * new item starts; the first failure is thrown once the running ones end, so
+ * Runs `run` on each of `items`, `limit` at a time. After a failure no new
+ * item starts; the first failure is thrown once the running ones end, so
  * nothing is still writing when the caller sees it.
  */
 async function forEachLimited<T>(
   items: ReadonlyArray<T>,
+  limit: number,
   run: (item: T) => Promise<void>,
 ): Promise<void> {
   let next = 0;
@@ -72,7 +75,7 @@ async function forEachLimited<T>(
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   if (failure !== undefined) {
     throw failure.error;
   }
@@ -126,6 +129,8 @@ export async function buildTileLayer(
   const size = plan.tileSize;
   const lossless = options?.lossless === true;
   const setting = lossless ? "webp lossless" : `webp q${TILE_QUALITY}`;
+  const webp = lossless ? { lossless: true } : { quality: TILE_QUALITY };
+  const limit = tilesInFlight();
   const tilesDir = join(regionDir, "tiles");
   const temporary = join(tilesDir, `${plan.kind}.tmp`);
   // Left by an earlier run that failed.
@@ -141,15 +146,20 @@ export async function buildTileLayer(
   let transparentTiles = 0;
   let overviewTiles = 0;
   let bytes = 0;
+  // The tiles of one column share a directory, so each is made once.
+  const madeDirs = new Set<string>();
 
   const encode = async (z: number, cell: Cell, rgba: Uint8Array): Promise<void> => {
-    const image = sharp(rgba, { raw: { width: size, height: size, channels: 4 } });
-    const encoded = await (
-      lossless ? image.webp({ lossless: true }) : image.webp({ quality: TILE_QUALITY })
-    ).toBuffer();
+    const encoded = await sharp(rgba, { raw: { width: size, height: size, channels: 4 } })
+      .webp(webp)
+      .toBuffer();
     const path = `${z}/${cell.x}/${cell.y}.webp`;
     const file = join(temporary, path);
-    mkdirSync(dirname(file), { recursive: true });
+    const dir = dirname(file);
+    if (!madeDirs.has(dir)) {
+      mkdirSync(dir, { recursive: true });
+      madeDirs.add(dir);
+    }
     writeFileSync(file, encoded);
     members.push({ path, hash: contentHash(encoded) });
     written[z]!.push({ x: cell.x, y: cell.y });
@@ -170,7 +180,7 @@ export async function buildTileLayer(
     };
     const tiles = planned[z]!;
     if (tiles.length > 0) {
-      await forEachLimited(tiles, async (tile) => {
+      await forEachLimited(tiles, limit, async (tile) => {
         const { width, height, rgba } = source.decode(tile.path);
         if (width !== size || height !== size) {
           throw new CorruptInput({
@@ -191,7 +201,7 @@ export async function buildTileLayer(
       for (const { x, y } of written[z + 1]!) {
         parents.set(keyOf(x >> 1, y >> 1), { x: x >> 1, y: y >> 1 });
       }
-      await forEachLimited([...parents.values()].toSorted(byCell), async ({ x, y }) => {
+      await forEachLimited([...parents.values()], limit, async ({ x, y }) => {
         // Each quarter is used once, so it is released here.
         const take = (childX: number, childY: number): Uint8Array | undefined => {
           const key = keyOf(childX, childY);
@@ -208,6 +218,7 @@ export async function buildTileLayer(
           ],
           size,
         );
+        // Transparent even when a quarter is not: four alphas that add up to 1 reduce to 0.
         if (rgba === undefined || isTransparent(rgba)) {
           return;
         }
