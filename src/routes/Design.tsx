@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { RegionManifest, type LayerKind } from "../data/schema.ts";
 import { LayerSwitch } from "../map/LayerSwitch.tsx";
-import { NOTICE, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { RegionName } from "../ui/RegionName.tsx";
 import { MapTab } from "../ui/TopBar.tsx";
 
@@ -41,11 +41,10 @@ const ignore = (): void => {};
 
 // Keyboard focus held still for the picture: the outline of the stylesheet's :focus-visible rule
 // (docs/ui.md section 10) and the selection frame, which the stylesheet shows for data-selected.
-const HELD_FOCUS =
-  "outline-solid outline-[length:var(--w3-focus-width)] outline-ring outline-offset-[length:var(--w3-focus-offset)]";
+// Important, because the generated Button's outline-none comes later in Tailwind's output.
+const HELD_FOCUS = "w3-focus-held!";
 // The same on the layer switch: its selection frame and the outline of its first arrow.
-const HELD_LAYER_FOCUS =
-  "[&_fieldset]:after:visible [&_legend+button]:outline-solid [&_legend+button]:outline-[length:var(--w3-focus-width)] [&_legend+button]:outline-ring [&_legend+button]:outline-offset-[length:var(--w3-focus-offset)]";
+const HELD_LAYER_FOCUS = "[&_fieldset]:after:visible [&_legend+button]:w3-focus-held";
 
 // Each frame of section 4.1 that Plan 04 uses, at the size of the game element it comes from.
 const FRAMES = [
@@ -82,8 +81,8 @@ export function Design(): ReactNode {
   const { t } = useTranslation();
   const sample = t("design.sample");
   return (
-    <div className="flex flex-col gap-[24px] p-[10px] lg:px-[59.2px]">
-      <h2 className="text-w3-title w3-type-title">{t("design.title")}</h2>
+    <div className={`${PAGE_GUTTER} flex flex-col gap-[24px]`}>
+      <h2 className={PAGE_HEADING}>{t("design.title")}</h2>
 
       <section className="flex flex-wrap items-start gap-[16px]">
         {/* Inert: a second current-page Map link would be announced and focusable in the page. */}
@@ -161,19 +160,26 @@ export function Design(): ReactNode {
       </section>
 
       <section className="grid gap-[24px] md:grid-cols-2">
-        <div className="flex flex-col gap-[8px] font-w3">
-          <p className="text-w3-muted w3-type-header">{t("design.family.sofia")}</p>
-          <p className="w3-type-title">{sample}</p>
-          <p className="w3-type-body">{sample}</p>
-          <p className="w3-type-row">{sample}</p>
-        </div>
-        <div className="flex flex-col gap-[8px] font-['Barlow_Condensed','Arial_Narrow',sans-serif]">
-          <p className="text-w3-muted w3-type-header">{t("design.family.barlow")}</p>
-          <p className="w3-type-title">{sample}</p>
-          <p className="w3-type-body">{sample}</p>
-          <p className="w3-type-row">{sample}</p>
-        </div>
+        <FamilySample label={t("design.family.sofia")} className="font-w3" />
+        <FamilySample
+          label={t("design.family.barlow")}
+          className="font-['Barlow_Condensed','Arial_Narrow',sans-serif]"
+        />
       </section>
+    </div>
+  );
+}
+
+/** One font family, named, in the title, body and row roles. */
+function FamilySample(props: { readonly label: string; readonly className: string }): ReactNode {
+  const { t } = useTranslation();
+  const sample = t("design.sample");
+  return (
+    <div className={`flex flex-col gap-[8px] ${props.className}`}>
+      <p className="text-w3-muted w3-type-header">{props.label}</p>
+      <p className="w3-type-title">{sample}</p>
+      <p className="w3-type-body">{sample}</p>
+      <p className="w3-type-row">{sample}</p>
     </div>
   );
 }

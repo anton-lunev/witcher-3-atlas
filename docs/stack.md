@@ -302,7 +302,7 @@ The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React
   The CLI also added `@fontsource-variable/geist`, which the fonts replace and which was removed. `lucide-react` 1.89.0 (published 2026-12-08) was younger than `minimumReleaseAge`, so 1.88.0, the version the CLI installed, is pinned. `@ui-sdk/core` ships agent skills, which pnpm reported as awaiting approval; they are denied with a `skills: false` entry, as the Package manager section rules.
 - The generated `Button` and `Dialog` work compiled by React Compiler in Browser Mode (`tests/ui/shadcn.browser.test.tsx`): a real click, Escape closing the dialog, and focus returning to the opener.
 - `dialog.tsx` contains the literal word `Close`; `i18next-cli lint` honours the extract ignore list, so `i18next.config.ts` has `ignore: ["src/components/ui/**"]` under `extract`.
-- The stylesheet is the one of `docs/ui.md` section 2.3, in `src/index.css`. A generated component's own utilities come later in the output than the stylesheet's `@utility` type roles, so a role passed as `className` over a generated `text-sm` needs the important modifier (`w3-type-header!` in `TEXT_BUTTON`).
+- The stylesheet is the one of `docs/ui.md` section 2.3, in `src/index.css`. A generated component's own utilities come later in the output than the stylesheet's own `@utility` classes, and `cn` does not know that the two conflict, so such a class passed as `className` over a generated one needs the important modifier: `w3-type-header!` over `text-sm` in `TEXT_BUTTON`, and `w3-focus-held!` over `outline-none` on the components page.
 
 ## Sharp
 

@@ -39,7 +39,6 @@ test("the page has the screen colour, the text colour and the atlas family (sect
 });
 
 test("the type roles have the game's sizes and case, and shrink by 0.8 below 48 rem (sections 2.3, 3.4)", async () => {
-  await page.viewport(1280, 800);
   await render(
     <>
       <span data-testid="select" className="w3-type-select">

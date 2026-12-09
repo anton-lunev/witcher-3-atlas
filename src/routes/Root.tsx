@@ -1,7 +1,7 @@
 import { Link, Outlet } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { NOTICE, QUIET_TEXT, TEXT_BUTTON } from "../ui/classes.ts";
+import { NOTICE, PAGE_GUTTER, QUIET_TEXT, TEXT_BUTTON } from "../ui/classes.ts";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { TopBar } from "../ui/TopBar.tsx";
 
@@ -19,7 +19,7 @@ export function Root(): ReactNode {
       </main>
       {/* Section 12, the fan-work notice; from 64 rem its text starts at (59.2, 1011.75). */}
       <footer
-        className={`${NOTICE} flex flex-wrap gap-x-[0.5em] p-[10px] lg:h-[68.25px] lg:px-[59.2px] lg:py-0`}
+        className={`${NOTICE} ${PAGE_GUTTER} flex flex-wrap gap-x-[0.5em] lg:h-[68.25px] lg:py-0`}
       >
         <span>{t("about.notice")}</span>
         <Link to="/about" className="underline hover:text-w3-bright">

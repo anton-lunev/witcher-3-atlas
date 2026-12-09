@@ -82,6 +82,21 @@ test("the selected-tab sample is out of reach: the only Map link reached by role
   expect(links.map((link) => roles(link).includes("banner"))).toEqual([true]);
 });
 
+test("the held focus draws the focus outline over the generated outline-none (section 10)", async () => {
+  await openApp("/design");
+  await expect.element(heading()).toBeVisible();
+  const outline = (element: Element) => {
+    const style = getComputedStyle(element);
+    return [style.outlineStyle, style.outlineWidth, style.outlineOffset];
+  };
+  const button = box("button/text/focus")[0]!.querySelector("button")!;
+  const arrow = box("layer/switch/focus")[0]!.querySelector("legend + button")!;
+  expect([outline(button), outline(arrow)]).toEqual([
+    ["solid", "2px", "2px"],
+    ["solid", "2px", "2px"],
+  ]);
+});
+
 test("the disabled states are disabled", async () => {
   await openApp("/design");
   await expect.element(heading()).toBeVisible();

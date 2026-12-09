@@ -190,24 +190,24 @@ test("a region the entry lists whose manifest answers 404 is a failed load, not 
   expect(page.getByRole("heading", { level: 2, name: en.region.notFound }).query()).toBeNull();
 });
 
+const MANIFEST = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
 const requestsFor = (spy: ReturnType<typeof serve>, url: string): number =>
   requestedUrls(spy).filter((requested) => requested === url).length;
 const nav = (name: string) => page.getByRole("navigation").getByRole("link", { name });
 
 test("a region that failed to load is requested again when its page is opened again", async () => {
-  const manifest = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
-  const spy = serve(FILES, { [manifest]: 500 });
+  const spy = serve(FILES, { [MANIFEST]: 500 });
   await openApp("/fixture-land");
   await expect
     .element(page.getByRole("heading", { level: 2, name: en.region.loadFailed }))
     .toBeVisible();
   // the request and its one retry
-  expect(requestsFor(spy, manifest)).toBe(2);
+  expect(requestsFor(spy, MANIFEST)).toBe(2);
   serve(FILES);
   await nav(en.nav.map).click();
   await page.getByRole("link", { name: "Fixture Land" }).click();
   await expect.element(page.getByRole("heading", { level: 2, name: "Fixture Land" })).toBeVisible();
-  expect(requestsFor(spy, manifest)).toBe(3);
+  expect(requestsFor(spy, MANIFEST)).toBe(3);
 });
 
 test("an entry manifest that failed to load is requested again when the home page is opened again", async () => {
@@ -238,7 +238,6 @@ test("a layer switch keeps the same map", async () => {
 });
 
 const FIXTURE_LAND = Schema.decodeSync(RegionId)("fixture-land");
-const MANIFEST = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
 // A defect carries no typed error.
 const DEFECT = Cause.die("boom");
 // A data service whose every read dies, so a retry also fails without a typed error.
@@ -279,7 +278,7 @@ test("a retry that fails shows the failed load", async () => {
   await openApp("/fixture-land", failedBefore(DEFECT));
   await expect.element(failedHeading()).toBeVisible();
   // the retry's request and the data service's own retry of it
-  expect(requestedUrls(spy).filter((url) => url === MANIFEST)).toHaveLength(2);
+  expect(requestsFor(spy, MANIFEST)).toBe(2);
 });
 
 test("a retry that fails without a typed error shows the failed load, not the loading state forever", async () => {

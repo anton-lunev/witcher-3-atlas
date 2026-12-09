@@ -957,3 +957,9 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Keyboard focus held still, for a picture of the focused state: the outline of the focus rule. */
+@utility w3-focus-held {
+  outline: var(--w3-focus-width) solid var(--ring);
+  outline-offset: var(--w3-focus-offset);
+}

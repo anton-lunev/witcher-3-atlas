@@ -1,16 +1,16 @@
 import { Link } from "@tanstack/react-router";
-import { AsyncResult } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   DEFAULT_LOCALE,
   entryAtom,
+  isSettledFailure,
   stringsAtom,
   successOf,
   useDataAtom,
 } from "../data/atlas-data.ts";
 import { regionName } from "../data/names.ts";
-import { QUIET_TEXT, TEXT_BUTTON } from "../ui/classes.ts";
+import { PAGE_GUTTER, PAGE_HEADING, QUIET_TEXT, TEXT_BUTTON } from "../ui/classes.ts";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 
 export function Home(): ReactNode {
@@ -19,10 +19,9 @@ export function Home(): ReactNode {
   const strings = useDataAtom(stringsAtom(DEFAULT_LOCALE));
   const regions = successOf(entry)?.regions;
   const loadedStrings = successOf(strings);
-  // A failure that is being asked for again is a load in progress, not a failure to show.
-  const failed = AsyncResult.isFailure(entry) && !entry.waiting;
+  const failed = isSettledFailure(entry);
   return (
-    <div className="flex flex-col items-start gap-[20px] p-[10px] lg:px-[59.2px]">
+    <div className={`${PAGE_GUTTER} flex flex-col items-start gap-[20px]`}>
       <p className={QUIET_TEXT}>{t("home.intro")}</p>
       {failed ? (
         <MessagePanel>
@@ -31,7 +30,7 @@ export function Home(): ReactNode {
       ) : null}
       {regions === undefined ? null : (
         <>
-          <h2 className="text-w3-title w3-type-title">{t("home.regions")}</h2>
+          <h2 className={PAGE_HEADING}>{t("home.regions")}</h2>
           <ul className="flex flex-col items-start gap-[10px]">
             {regions.map((region) => (
               <li key={region.id}>

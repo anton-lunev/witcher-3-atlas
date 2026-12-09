@@ -916,6 +916,12 @@ This is `src/index.css`. It replaces the file `shadcn init` writes. Sections 4, 
     scroll-behavior: auto !important;
   }
 }
+
+/* Keyboard focus held still, for a picture of the focused state: the outline of the focus rule. */
+@utility w3-focus-held {
+  outline: var(--w3-focus-width) solid var(--ring);
+  outline-offset: var(--w3-focus-offset);
+}
 ```
 
 Packages this needs beyond Plan 04 Task 1's list: `@fontsource-variable/sofia-sans-condensed` 5.3.1 in place of `@fontsource-variable/geist`, and the five locale packages of section 3.2. All are SIL Open Font License 1.1 (each package's `license` field). Install them with `pnpm add --save-exact`.

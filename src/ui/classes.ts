@@ -26,3 +26,9 @@ export const NOTICE = "text-[16px] text-w3-tab";
 
 /** The atlas's own secondary text (section 2.2, --w3-text-sub). */
 export const QUIET_TEXT = "w3-type-body text-w3-sub";
+
+/** Section 9.2: the game's left margin. */
+export const PAGE_GUTTER = "p-[10px] lg:px-[59.2px]";
+
+/** A page's heading: the title role in the title colour. */
+export const PAGE_HEADING = "text-w3-title w3-type-title";

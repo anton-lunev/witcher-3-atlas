@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { AsyncResult } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   DEFAULT_LOCALE,
   entryAtom,
   failureOf,
+  isSettledFailure,
   regionAtom,
   stringsAtom,
   successOf,
@@ -48,7 +48,7 @@ export function Region(): ReactNode {
   const region = successOf(result);
   if (region === undefined) {
     // A failure that is being asked for again is a load in progress.
-    if (!AsyncResult.isFailure(result) || result.waiting) {
+    if (!isSettledFailure(result)) {
       return (
         <div className={STATE}>
           {/* Section 6.15: 23 px #b8aa98. */}

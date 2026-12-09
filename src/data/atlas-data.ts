@@ -170,9 +170,17 @@ export function useDataAtom<A, E>(
   const result = useAtomValue(atom);
   useEffect(() => {
     const now = registry.get(atom);
-    if (AsyncResult.isFailure(now) && !now.waiting) registry.refresh(atom);
+    if (isSettledFailure(now)) registry.refresh(atom);
   }, [registry, atom]);
   return result;
+}
+
+/**
+ * A failure that is not being asked for again. Only this is a failure a page shows; a failure
+ * that is being asked for again is a load in progress.
+ */
+export function isSettledFailure(result: AsyncResult.AsyncResult<unknown, unknown>): boolean {
+  return AsyncResult.isFailure(result) && !result.waiting;
 }
 
 export function failureOf<E>(result: AsyncResult.AsyncResult<unknown, E>): E | undefined {
