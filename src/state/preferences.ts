@@ -25,9 +25,9 @@ export const StoredView = Schema.Struct({
 });
 export type StoredView = typeof StoredView.Type;
 
-// A stored value that is not JSON, or does not decode, reads as the atom's default.
 const runtime = Atom.runtime(BrowserKeyValueStore.layerLocalStorage);
 
+// Each atom below reads a stored value that is not JSON, or does not decode, as its default.
 export const filtersAtom = Atom.kvs({
   runtime,
   key: "atlas.filters",
