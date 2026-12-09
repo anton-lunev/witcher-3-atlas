@@ -1171,9 +1171,9 @@ Plan 04 Task 1's inventory stands, with the rows later plans add. The look of ea
 
 | Part | Built from | Game element (or "atlas", section 12) | File |
 |---|---|---|---|
-| Top bar | `nav` of links | the tab row (common 554, tabs 90, change-menu arrows 397) | new component |
+| Top bar | `nav` with the tab as a UI SDK `Button` rendering the router's link | the tab row (common 554, tabs 90, change-menu arrows 397) | `src/ui/TopBar.tsx` |
 | Region name | `h2` | the region box (worldmap 792, frame 790) | new component |
-| Search field with result list | shadcn `Input` as a combobox, a `ul` list box | atlas, derived from the text input (overlay 34) | `src/ui/SearchBox.tsx` |
+| Search field with result list | UI SDK `Autocomplete` fed MiniSearch's results | atlas, derived from the text input (overlay 34) | `src/ui/SearchBox.tsx` |
 | Filter panel | buttons with `aria-pressed` | the legend (worldmap 623 with rows 612, arrows) | `src/ui/MapFilters.tsx` |
 | Layer switch (Plan 03) | `fieldset` with two arrow buttons and an `output` | atlas, derived from the pin category button (worldmap 620) | `src/map/LayerSwitch.tsx` |
 | Feature card | `section` | the map tooltip (worldmap 656 with frame 650, tracked tag 595 and track indicator 637), plus the atlas's buttons | `src/ui/FeatureCard.tsx` |
@@ -1200,13 +1200,17 @@ Plan 04 Task 1's inventory stands, with the rows later plans add. The look of ea
 
 - The game's build 5.0 has no screen title. The top bar is the tab row: one tab per page (Map, Quests), centred, 110.42 px apart, between the two change-menu arrows. Each tab is the game's tab icon (46.92 px) over its 16.01 px upper-case label in `#9a8a72`; the current page's tab shows the selected bands, the selected icon (`mcTestElem` at `selected_up`: another bitmap, 46.93 px, drawn black by colour multiply 0, centred on the same point) and a `#000000` label and has `aria-current="page"`.
 - Bar origin y 16 (TopNavigationBar at 960, 16); tab icon top y 6.75 (`mcTestElem`'s centre at y 30.25, less half the icon); the change-menu arrows' top y 34.
+- The change-menu arrows (`btnChangeMenu`, 29 × 26 at scale 1) sit 27.25 px below the tab icon's top, the right one from 143.75 px right of the bar's centre, the left one turned by 180° and ending 152.75 px left of it. They are decorative: there is no other tab to change to. The selected bands (121.03 × 76.19) start 4.2 px left of the tab and 4.95 px above its icon. The atlas rounds these places to whole px (arrows at 144 and −182 from the centre, the bands at −4 and −5, the tab 110 wide, its icon box 47).
+- Each tab is a UI SDK `Button` that renders the router's link, so it stays a link and an agent can press it.
 - The large "WORLD MAP" heading with neighbouring titles of the first version is removed: that was the 2019 build's look.
 - Hint bar: key hints right-aligned at the game's position (ending at x 1788.25, y 1006), 15 px from one label's end to the next key (`ModuleInputFeedback` BUTTONS_PADDING 15). Only shortcuts that exist (section 6.12). Hidden below 64 rem.
 - The fan-work notice sits at the bottom left (x 59.2, y 1011.75), section 12.
 
 ### 6.4 Search field and results
 
-Atlas element, section 12. The field is the game's text input: `frameInput` at the field's width and 50 px high, `#ffffff` at 0.098 inside, 28 px text in `#cba084`, the placeholder at 0.4. The text is set where overlay 34 sets the input's field (`textField` at (7, 7), 286 × 37.3, no margins): the pen 9 px from each side (the field's 7 plus the 2 px gutter) and the baseline at 9 + 18100 / 20480 × 28 = 33.75 px. Chromium centres an input's line in its content box, so 0.5 px of bottom padding lays the baseline out at 33.75. The atlas's first choice, a `10px` inset inside the input's 1 px border, set the pen 2 px further in and the baseline 0.25 px lower (Plan 04 Task 16). Keyboard focus shows the map's white selection frame, pulsing, and the accent outline. The result list is not prototyped; it uses the legend row's look (row band, 22 px `#dfdede`, the selection frame on the active option).
+Atlas element, section 12. The field is the game's text input: `frameInput` at the field's width and 50 px high, `#ffffff` at 0.098 inside, 28 px text in `#cba084` (the `--text-w3-field` token, the same on every screen), the placeholder at 0.4. The text is set where overlay 34 sets the input's field (`textField` at (7, 7), 286 × 37.3, no margins): the pen 9 px from each side (the field's 7 plus the 2 px gutter) and the baseline at 9 + 18100 / 20480 × 28 = 33.75 px. Chromium centres an input's line in its content box; without padding below it lays the baseline out at 34, 0.25 px under the game's, as whole px allow. The atlas's first choice, a `10px` inset inside the input's 1 px border, set the pen 2 px further in and the baseline 0.25 px lower (Plan 04 Task 16). Keyboard focus shows the map's white selection frame, pulsing, and the accent outline. The result list is not prototyped; it uses the legend row's look (row band, 22 px `#dfdede`, the selection frame on the highlighted option, from `data-highlighted`).
+
+The field is a UI SDK `Autocomplete`: MiniSearch ranks the results (`filter={false}`), the first is highlighted (`autoHighlight`), and the arrow keys stop at either end (`loop={false}`). A person's choice arrives with its item; an agent's `setValue` with a result's name arrives as the entry's id, which the box looks up. The list is the component's popup in the top layer, right under the field and as wide as it, at every width: below 64 rem it lies over the column instead of pushing it down. It scrolls inside the room below the field, and from 64 rem inside `--search-results-max-height` when the page sets it. "No places found" is the component's empty status. It sits outside the popup, so it is in the page before its message, and while nothing matches the list stays closed and Escape reaches the page. Escape clears the field; while results show it stops there, otherwise it goes on to the page.
 
 ### 6.5 Filter rows
 
@@ -1222,7 +1226,7 @@ Atlas element, section 12: the pin category button (worldmap 620) as a switch. F
 
 ### 6.7 Region name
 
-The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968` upper case, centred, its baseline 31.51 px below the box's top (the field at y 895.25 in a box from 886.95, then the 2 px gutter and 18100 / 20480 × 24; the first version had it 0.65 px higher). Its width is textWidth + 20 (`MapMenu.MAPNAME_SAFE_PADDING` 10 each side), growing to the right from x 59.2 (the background's registration point is its centre and the clip moves by half the change). Desktop: at (59.2, 116.7), an atlas placement (section 9.2). Plan 04 Task 11's heading keeps its role.
+The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968` upper case, centred, its baseline 31.51 px below the box's top (the field at y 895.25 in a box from 886.95, then the 2 px gutter and 18100 / 20480 × 24; the first version had it 0.65 px higher). The atlas draws the box 48 px tall. Its width is textWidth + 20 (`MapMenu.MAPNAME_SAFE_PADDING` 10 each side), growing to the right from x 59.2 (the background's registration point is its centre and the clip moves by half the change). Desktop: at (59.2, 116.7), an atlas placement (section 9.2). Plan 04 Task 11's heading keeps its role.
 
 ### 6.8 Feature card
 
