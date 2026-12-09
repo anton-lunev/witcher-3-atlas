@@ -1455,14 +1455,14 @@ git commit -m "feat: derive visible objectives, markers and search entries from 
 ### Task 5: The quest panel, objective markers, the quest-type filter, quests in search and the quest shortcut
 
 **Files:**
-- Create: `src/quests/objective-layer.ts`, `src/quests/ObjectiveLayer.tsx`, `src/quests/QuestPanel.tsx`, `src/quests/QuestTypeFilter.tsx`
-- Modify: `src/state/url.ts`, `src/state/preferences.ts`, `src/data/atlas-data.ts`, `src/ui/MapFilters.tsx`, `src/ui/ui-element-names.ts`, `tools/extract/ui-elements.ts`, `tools/fixtures/ui-elements.ts`, `tests/extraction/ui-elements.test.ts`, `src/interiors/InteriorDialog.tsx`, `src/routes/Region.tsx`, `src/shortcuts/registry.ts`, `src/shortcuts/ShortcutHelp.tsx` (its `labels` record is typed by `ShortcutId`), `src/i18n/locales/en/ui.json`, `src/routes/Design.tsx`, `tests/ui/design-page.browser.test.tsx`
+- Create: `src/quests/objective-layer.ts`, `src/quests/ObjectiveLayer.tsx`, `src/quests/QuestPanel.tsx`, `src/quests/QuestTracker.tsx`, `src/quests/QuestTypeFilter.tsx`
+- Modify: `src/state/url.ts`, `src/state/preferences.ts`, `src/data/atlas-data.ts`, `src/ui/MapFilters.tsx`, `src/ui/ui-element-names.ts`, `src/index.css` (the group header's focus frame pulses, Step 6), `tools/extract/ui-elements.ts`, `tests/extraction/ui-elements.test.ts`, `tests/extraction/run.test.ts`, `tests/extraction/real-game.test.ts`, `docs/ui.md` (section 11.6, Step 9), `src/interiors/InteriorDialog.tsx`, `src/routes/Region.tsx`, `src/shortcuts/registry.ts`, `src/shortcuts/ShortcutHelp.tsx` (its `labels` record is typed by `ShortcutId`), `src/i18n/locales/en/ui.json`, `src/routes/Design.tsx`, `tests/ui/design-page.browser.test.tsx`
 - Generated, committed: `src/i18n/i18next.d.ts`, `src/i18n/resources.d.ts`
 - Test: `tests/quests/quest-param.test.ts`, `tests/quests/objective-layer.test.ts`, `tests/quests/QuestPanel.browser.test.tsx`, `tests/routes/region-quests.browser.test.tsx`
 - Modify, tests of earlier plans: `tests/data/atlas-data.browser.test.tsx`; `tests/routes/region.browser.test.tsx` (the `DYING` service of Plan 04, Task 1, gains `quests`); `tests/state/url.test.ts` (the key list becomes `["floor", "layer", "quest", "res", "sel", "x", "y"]` and `EMPTY` gains `quest: undefined`); `tests/ui/filters.browser.test.tsx` (the row count becomes `toHaveLength(12)`); `tests/shortcuts/shortcuts.browser.test.tsx` and `tests/routes/region-interiors.browser.test.tsx` (Plan 04, Task 15), where they list every registry entry (see Step 8)
 
 **Interfaces:**
-- Consumes: Task 4's functions and `tests/quests/data.ts`; `SEARCH_FIELDS`, `parseRegionSearch`, `useRegionSearch`, `useRegionParam` from `src/state/url.ts`; `Filters`, `filtersAtom`, `spoilersAtom` from `src/state/preferences.ts`; `AtlasData`, `dataAtom`, `useDataAtom`, `featuresAtom`, `stringsAtom`, `regionAtom`, `ManifestError` from `src/data/atlas-data.ts`; `interiorsAtom`; `PinArt` and `uiElementsAtom` (Plan 04, Tasks 8 and 9); `textOf` from `src/data/names.ts`; `SearchBox`, `SearchEntry`; `MapFilters`; `InteriorDialog`, `FloorPicture`; `useMap` from `src/map/MapContext.ts`; `i18nReady` from `src/i18n/i18n.ts`; from Plan 04's last task, `shortcuts` and `ShortcutId` from `src/shortcuts/registry.ts`, `MapShortcuts` from `src/shortcuts/MapShortcuts.tsx`, `useShortcutAria` from `src/shortcuts/useShortcutAria.ts`, the `?` help dialog `ShortcutHelp` and the catalog key `shortcuts.heading`; `App` from `src/App.tsx` and `createAppRouter` from `src/router.tsx`, and `openApp` from `tests/open-app.ts`, as in Plan 04's `tests/routes/region-pins.browser.test.tsx`.
+- Consumes: Task 4's functions and `tests/quests/data.ts`; `SEARCH_FIELDS`, `parseRegionSearch`, `useRegionSearch`, `useRegionParam` from `src/state/url.ts`; `Filters`, `filtersAtom`, `spoilersAtom` from `src/state/preferences.ts`; `AtlasData`, `dataAtom`, `useDataAtom`, `featuresAtom`, `stringsAtom`, `regionAtom`, `ManifestError` from `src/data/atlas-data.ts`; `interiorsAtom`; `PinArt` and `uiElementsAtom` (Plan 04, Tasks 8 and 9); `GameSymbol` from `src/ui/gameUi.tsx` and the frame classes of `src/index.css` that read `--w3-frame-*` (Plan 04, Tasks 1 and 8); `textOf` from `src/data/names.ts`; `SearchBox`, `SearchEntry`; `MapFilters`; `InteriorDialog`, `FloorPicture`; `useMap` from `src/map/MapContext.ts`; `i18nReady` from `src/i18n/i18n.ts`; from Plan 04's last task, `shortcuts` and `ShortcutId` from `src/shortcuts/registry.ts`, `MapShortcuts` from `src/shortcuts/MapShortcuts.tsx`, `useShortcutAria` from `src/shortcuts/useShortcutAria.ts`, the `?` help dialog `ShortcutHelp` and the catalog key `shortcuts.heading`; `App` from `src/App.tsx` and `createAppRouter` from `src/router.tsx`, and `openApp` from `tests/open-app.ts`, as in Plan 04's `tests/routes/region-pins.browser.test.tsx`.
 - Produces:
 
   ```ts
@@ -1500,6 +1500,15 @@ git commit -m "feat: derive visible objectives, markers and search entries from 
     readonly onFocus: (focus: Focus) => void
   }
   export function QuestPanel(props: QuestPanelProps): React.ReactNode
+
+  // src/quests/QuestTracker.tsx
+  export function QuestTracker(props: {
+    readonly quest: Quest
+    readonly strings: StringsFile | undefined
+    readonly interiors: ReadonlyArray<FloorOwner>
+    readonly revealed: boolean
+    readonly onFocus: (focus: Focus) => void
+  }): React.ReactNode
   ```
 
   - `hiddenQuestTypes` is an optional key so that filters stored before this plan still decode; a required key would reset every user's filters.
@@ -1507,13 +1516,60 @@ git commit -m "feat: derive visible objectives, markers and search entries from 
   - `createObjectiveLayer`: one OpenLayers feature per marker with the properties `kind`, `source`, `quest` and `conditional`. An `area` marker is an `ol/geom/Circle` with centre `[x, y]` and the marker's radius; map units are metres, so the radius needs no conversion. Every other marker is an `ol/geom/Point`. The style function draws an area as a stroked, translucent circle, a point as a filled dot, a mobile marker as a hollow dot, and anything `conditional` with a dashed stroke (`lineDash`). Colours come from the tokens in `docs/ui.md`. The layer's `zIndex` is one above Plan 04's feature layer. `setObjectiveMarkers` clears the source and adds the new features.
   - `ObjectiveLayer` creates the layer once, adds it to `useMap()` in an effect and removes it on cleanup; a second effect calls `setObjectiveMarkers` when `markers` changes. It renders nothing.
   - `QuestTypeFilter`: the third group of the legend, after Plan 04's categories and expansions, in the same list (`docs/ui.md` sections 6.5 and 6.14). It is a `<div role="group">` whose header row `<p id>` holds `quests.typeFilter` (`aria-labelledby`), followed by one row per quest type in the order `main`, `secondary`, `contract`, `treasure-hunt`. A row is Plan 04's legend row: a `<button type="button" aria-pressed={shown} aria-label={name}>`, `name` being `quests.type.main`, `quests.type.secondary`, `quests.type.contract` or `quests.type.treasureHunt`, and `shown` true when the type is not in `hiddenQuestTypes`. Inside it, in the places of section 6.5: the icon, the decorative arrows, and the label `<span data-part="label">`; a hidden row's label is `#bf1f1f` with Plan 04 Task 8's `legendDisabled` over the icon, as in Plan 04. The counter stays empty and the name carries no number: nothing in this plan counts quests per type for the filter. A click writes `filtersAtom` as `{ ...filters, hiddenQuestTypes }`, keeping the other keys.
-  - The icon of a quest-type row is the type's accent bar of the journal's group header (section 6.13, journal 136). These bars are not in Plan 04's `UI_ELEMENTS`. Step 6 adds four bitmap rows to that table, `questBarMain`, `questBarSecondary`, `questBarContract` and `questBarTreasureHunt`, and their names to `UI_BITMAP_NAMES` in `src/ui/ui-element-names.ts`, which types the table's bitmap rows. That is the way Plan 04's Task 8 says a later plan does ("adds a row and its test, and changes nothing else"); the row draws the bitmap from `uiElementsAtom` and leaves the icon box empty while the file is loading or names no such bitmap.
+  - The icon of a quest-type row is the type's accent bar (`questBarMain`, `questBarSecondary`, `questBarContract`, `questBarTreasureHunt`, the journal elements below), drawn with `GameSymbol` at the uniform scale that makes it 29.75 px tall (`scale={29.75 / 77}`), centred in the 29.75 px icon box; the box stays empty while the elements file is loading or lacks the name. The bars are symbols, not bitmaps: each is the frame of the class that holds the bar, as the table below reads it.
   - `QuestPanel` is a `section` labelled `quests.heading` and reads `spoilersAtom` and `filtersAtom` itself.
-    - With no `selected` quest: one `button` per quest whose type is not hidden and whose title resolves, named by the title, sorted by title; a click calls `onSelect(id)`. With none to show: the text `quests.none`.
-    - With a `selected` quest that is in `quests`: an `h2` with the title; a `button` `quests.back` that calls `onSelect(undefined)`; an `ol` of `visibleObjectives(quest, revealed)`. An objective for which `focusOf` gives a focus is a `button` named by exactly the objective's text; a click calls `onFocus(focus)`. An objective without one is plain text followed by `quests.noPosition`. Next to the objective, outside the button, one short label per distinct marker kind other than `point`: `quests.kind.area`, `quests.kind.mobile`, and `quests.kind.conditional` when a marker is conditional. When `hiddenCount` is above 0: the text `quests.hidden` with `count`, and a `button` `quests.reveal` that adds the quest's ID to `spoilersAtom`.
+    - With no `selected` quest: the journal's list. One group per quest type that has a quest to show, in the order `main`, `secondary`, `contract`, `treasure-hunt`: a group header, a `button` with `aria-expanded` named by the type's catalog key (`quests.type.main` and so on, the same keys as the filter rows), then, while the group is open, one `button` per quest of that type whose type is not hidden and whose title resolves, named by the title, sorted by title; a click calls `onSelect(id)`. Every group starts open; a header click closes or opens it (component state, not stored). With none to show: the text `quests.none`.
+    - With a `selected` quest that is in `quests`: the detail header with an `h2` holding the title; a `button` `quests.back` that calls `onSelect(undefined)`; an `ol` of `visibleObjectives(quest, revealed)`. An objective for which `focusOf` gives a focus is a `button` named by exactly the objective's text; a click calls `onFocus(focus)`. An objective without one is plain text followed by `quests.noPosition`. Next to the objective, outside the button, one short label per distinct marker kind other than `point`: `quests.kind.area`, `quests.kind.mobile`, and `quests.kind.conditional` when a marker is conditional. When `hiddenCount` is above 0: the text `quests.hidden` with `count`, and a `button` `quests.reveal` that adds the quest's ID to `spoilersAtom`.
     - With a `selected` quest that is not in `quests`: the text `quests.unknown` and the `quests.back` button.
     - The objective's text, the `quests.noPosition` note, the `quests.hidden` sentence and each kind label are each the whole text of an element of their own, because a text locator matches an element's whole text.
-  - Catalog keys under `quests`: `heading` "Quests", `none` "No quests match the filters.", `back` "All quests", `unknown` "This quest is not in this region's data.", `reveal` "Reveal later stages", `hidden_one` "{{count}} later objective is hidden.", `hidden_other` "{{count}} later objectives are hidden.", `noPosition` "No stored position", `kind.area` "Search area", `kind.mobile` "Moves", `kind.conditional` "Appears later", `typeFilter` "Quest types", `type.main` "Main quests", `type.secondary` "Secondary quests", `type.contract` "Contracts", `type.treasureHunt` "Treasure hunts". This is the one place a plural is wanted, so the value is called `count`, as an exception to Plan 04's rule.
+  - Catalog keys under `quests`: `heading` "Quests", `tracker` "Tracked quest", `none` "No quests match the filters.", `back` "All quests", `unknown` "This quest is not in this region's data.", `reveal` "Reveal later stages", `hidden_one` "{{count}} later objective is hidden.", `hidden_other` "{{count}} later objectives are hidden.", `noPosition` "No stored position", `kind.area` "Search area", `kind.mobile` "Moves", `kind.conditional` "Appears later", `typeFilter` "Quest types", `type.main` "Main quests", `type.secondary` "Secondary quests", `type.contract` "Contracts", `type.treasureHunt` "Treasure hunts". This is the one place a plural is wanted, so the value is called `count`, as an exception to Plan 04's rule.
+  - `QuestTracker` is a `section` labelled `quests.tracker`: the quest's title in a `p`, then an `ol` of `visibleObjectives(quest, revealed)` whose text resolves, each objective a `button` named by exactly its text when `focusOf` gives a focus (a click calls `onFocus(focus)` and makes it the highlighted row), and plain text otherwise. The highlighted row is component state, none at first. It renders nothing else: no reveal button, no hidden count (the panel has them).
+
+  The look, from the game's journal and tracker elements (`docs/ui.md` section 6.13 as corrected on 2026-12-08; positions in the 1920 × 1080 stage pixels of section 9.2, each part a box placed by these numbers, the frames through the classes of `src/index.css`, the symbols through Plan 04's `GameSymbol`; every symbol `aria-hidden`, as `GameSymbol` makes it):
+  - The panel: a `w3-frame` box (the map panel frame and fill) 593.75 px wide, its contents 10 px inside, scrolling vertically when taller than the room under it (`overflow-y: auto`, `scrollbar-width: thin`, `scrollbar-color: #4c3e35 rgb(56 75 94 / 0.12)`: the colours of the journal's scroll thumb and track, with the browser's own bar).
+  - A group header: a box 564.65 × 65.45, 11.35 px right of the rows' left edge. In it, from its top left: the band 564.65 × 57 at (0, 4.65) (`#0e0d0c`; `#211f1d` on hover; `#000000` while pressed or open); the frame `w3-frame-header` 565.75 × 57.9 at (0, 4.25), `w3-frame-header-down` while pressed or open; the type's accent bar at (0, 4.3), drawn 8 × 57.67 (`GameSymbol` with `className="h-[57.67px] w-[8px]"`: the game draws it at height 0.749); the label 24 px at (26.15, 21.35), `#a08968`, `#ede0ce` while open, in the case section 3.3 rules (whether the game's code upper-cases this field is not verified); `groupArrowClosed` at (527.75, 25.2), `groupArrowOpen` at (527.75, 23.55) while open. Keyboard focus shows `w3-sel-header` (`frameHeaderFocus`, 573 × 65.5 at (−5.1, 0.5) through `--w3-sel-inset`, `--w3-sel-w` and `--w3-sel-h`).
+  - A quest row: a box 573.75 × 91.2; the next row starts 88.2 px lower, the first directly under its header. In it: `questRowGradient` at (17.2, 6.3), drawn a second time over the first on hover (the game's over state); the type's accent bar at (15.85, 8), 8 × 77; the crest of the region (below) at (28.2, 17.05); the title 24 px at (124.65, 13.65), coloured by the rule of section 2.2, in a 447.55 px field, one line; the second line 22 px `#7f7f7f` at (124.65, 57.4), empty in the atlas. Keyboard focus shows `w3-sel-journal` (`frameSelectJournal`, 565.19 × 88.82 at (12.6, 1.4)), pulsing.
+  - The detail header: `questDetailMain`, `questDetailSecondary`, `questDetailContract` or `questDetailTreasureHunt` by the quest's type, 563.05 × 109.96, at the panel's top. In its box: the crest at (13.2, 27.15), the `h2` 25 px `#ffffff` at (87.95, 9.7) in a 471.05 px field; the game's location and difficulty fields stay empty (no such data). The `quests.back` button follows it as the atlas's text button.
+  - An objective row: a box 549.8 × 31.4; rows 38 px apart. In it: `objectiveCheck` at (7.1, 0.45); the text 24 px `#a9a598` at (52.6, 1.4) in a 470.1 px field, wrapping, the box growing with it; `objectiveOver` at (−3.8, −3.4) on hover; keyboard focus shows `w3-sel-objective` (`frameSelectObjective`, 525.57 × 42.71 at (0.95, −6.75)), pulsing, and the text turns `#ffffff`. The kind labels and `quests.noPosition` follow the text as 20 px `#a9a598` lines.
+  - The crest: the page's region by this table, `crestAny` for any other: `velen-novigrad` `crestNoMansLand`, `skellige` `crestSkellige`, `kaer-morhen` `crestKaerMorhen`, `white-orchard` `crestWhiteOrchard`, `vizima` `crestVizima`, `island-of-mist` `crestIsleOfMists`, `spiral` `crestSpiral`, `toussaint` `crestToussaint`. The table is the atlas's (section 13); `crestVelen` is extracted with the others and unused until the game's rule for it is read.
+  - The tracker, relative to the quest box's anchor B = (1874.1, 175.9): the title box is `w3-frame` (the map panel frame; the game's 616) 46.01 px tall with its top right corner at B + (0.2, −0.6), as wide as the text plus 75 px; the text 24 px `#ffffff` right-aligned, its right end 51.2 px left of the box's right edge, its top 10.55 px below the box's top; `trackerPinQuest` with its top left 38.2 px left of the box's right edge and 5.75 px below its top. Objective row `i` (from 0): the row band (`#000000` at 0.749) 665.85 × 34 with its top right corner at B + (0.15, 55.15 + 36 × i); its text 23 px right-aligned, its right end 50.9 px left of the band's right edge, its top 5.25 px below the band's top; `trackerPinObjective` 33.65 px left of the right edge and 1.95 px down, the whole row at alpha 0.5, text `#dfdede`. The highlighted row instead: alpha 1, text `#f0be38`, `trackerPinGeneric` 32.45 px left of the right edge and 3.15 px down, and `trackIndicator` 6.45 px right of the band's left edge and 3.8 px down. Keyboard focus on a row shows `w3-sel-tracker` (`frameSelectTracker`, the band's size), pulsing.
+  - Below 64 rem the same parts keep their sizes and stack in the column of section 9.4; the panel and the tracker are full width less 10 px each side and scroll horizontally inside their own box when narrower than a row.
+
+  The journal and tracker elements. Plan 04's Task 8 built `UI_ELEMENTS` for the map screen only; this task adds the quest panel's rows, read from the installed game (build 5.0.0.1145604) with the as-built `uiElements` on 2026-12-08: all 33 were found, each at the size given, with no missing row. `UI_MOVIES` gains `journal: "gameplay/gui_new/swf/journal/panel_journal_quests.redswf"` as its last key (the movie is SWF 15 in `r4gui.bundle`; `SWF_VERSIONS` already takes 15), so its type becomes `Record<"worldmap" | "overlay" | "common" | "journal", string>`. `named` is the helper above `UI_ELEMENTS`; `BAR` is `"panel_journal_quests_fla.mc_list_type_header_38"`, `CREST` `"panel_journal_quests_fla.mc_crests_8"`, `ARROWS` `"panel_journal_quests_fla.DropDownArrows_39"`. The rows go after `vignette`, in this order:
+
+  | Name | Kind | Movie | Source | Keep, colour | Size | Slice |
+  |---|---|---|---|---|---|---|
+  | `frameHeader` | frame | journal | `{ className: "QuestDropDownListItem", label: "up" }` | `[named("#3")]` | 565.75 × 57.9 | 9 |
+  | `frameHeaderDown` | frame | journal | `{ className: "QuestDropDownListItem", label: "down" }` | `[named("#3")]`, `onlyColour: "#352a23"` (the shape also holds the `#000000` band) | 565.75 × 57.9 | 9 |
+  | `frameHeaderFocus` | frame | journal | `{ className: "QuestDropDownListItem", label: "down", child: /^mcSelectionHighlight$/ }` (the journal selection sprite as the header places it, unscaled) | — | 573 × 65.5 | 9 |
+  | `frameSelectJournal` | frame | journal | `{ className: "QuestListItem", label: "selected_up", child: /^mcSelectionHighlight$/ }` (as the quest row places it) | — | 565.19 × 88.82 | 9 |
+  | `frameSelectObjective` | frame | journal | `{ className: "SubListItem", label: "selected_up" }` | `[named("mcSelectionGlow")]` | 525.57 × 42.71 | 9 |
+  | `frameSelectTracker` | frame | worldmap | `{ className: "MC_HubMapQuestTracker_ObjSelector" }` | `[named("mcSelection")]` | 665.85 × 34 | 9 |
+  | `questBarMain`, `questBarSecondary`, `questBarContract`, `questBarTreasureHunt` | symbol | journal | `{ className: BAR, label: "main" }`, `"secondary"`, `"contract"`, `"treasurehunt"` | — | 8 × 77 each | — |
+  | `groupArrowClosed`, `groupArrowOpen` | symbol | journal | `{ className: ARROWS, label: "closed" }`, `"opened"` | — | 18 × 14 each | — |
+  | `questRowGradient` | symbol | journal | `{ className: "QuestListItem", label: "up" }` | `[named("#4")]` | 187 × 80 | — |
+  | `crestAny` | symbol | journal | `{ className: CREST, label: "panel_journal_filters_area_any" }` | — | 61 × 63 | — |
+  | `crestNoMansLand` | symbol | journal | label `panel_journal_filters_area_no_mans_land` | — | 59 × 62 | — |
+  | `crestSkellige` | symbol | journal | label `panel_journal_filters_area_skellige` | — | 59 × 62 | — |
+  | `crestKaerMorhen` | symbol | journal | label `panel_journal_filters_area_kaer_morhen` | — | 61 × 63 | — |
+  | `crestWhiteOrchard` | symbol | journal | label `panel_journal_filters_area_prolgue_village` (the game's spelling) | — | 61 × 63 | — |
+  | `crestVizima` | symbol | journal | label `panel_journal_filters_area_wyzima` | — | 58 × 61 | — |
+  | `crestIsleOfMists` | symbol | journal | label `panel_journal_filters_area_island_of_myst` | — | 61 × 63 | — |
+  | `crestSpiral` | symbol | journal | label `panel_journal_filters_area_spiral` | — | 61 × 63 | — |
+  | `crestVelen` | symbol | journal | label `panel_journal_filters_area_velen` | — | 58 × 60 | — |
+  | `crestToussaint` | symbol | journal | label `panel_journal_filters_area_bob` | — | 58 × 60 | — |
+  | `objectiveCheck` | symbol | journal | `{ className: "SubListItem", label: "up" }` | `[named("mcCheckboxFrame")]` | 29 × 29 | — |
+  | `objectiveOver` | symbol | journal | `{ className: "SubListItem", label: "over" }` | `[named("mcOverBackground")]` | 187 × 36.05 | — |
+  | `questDetailMain`, `questDetailSecondary`, `questDetailContract`, `questDetailTreasureHunt` | symbol | journal | `{ className: "MC_MODULE_TextAreaLegend", child: /^headerColor$/, childLabel: "main" }`, `"secondary"`, `"contract"`, `"treasurehunt"` (as placed: alpha 0.59) | — | 563.05 × 109.96 each | — |
+  | `trackIndicator` | symbol | worldmap | `{ className: "HubMapQuestTrackerRendererItemRef", child: /^mcTrackIndicator$/ }` | — | 27.41 × 27.41 | — |
+  | `trackerPinQuest` | symbol | worldmap | `{ className: "HubMapQuestTrackerRef", child: /^mcHubMapQuestTrackerQuest\/mcPinIcon$/, childLabel: "Quest" }` | — | 28 × 34.6 | — |
+  | `trackerPinGeneric` | symbol | worldmap | `{ className: "HubMapQuestTrackerRendererItemRef", child: /^mcPinIcon$/, childLabel: "GenericPin" }` | — | 27.4 × 27.4 | — |
+  | `trackerPinObjective` | symbol | worldmap | `{ className: "HubMapQuestTrackerRendererItemRef", child: /^mcPinIcon$/, childLabel: "QuestObjective" }` | — | 30 × 30 | — |
+
+  - 33 rows: 6 frames and 27 symbols; 28 read the journal movie and 5 the world map movie. `UI_ELEMENTS` then has 57 rows: 13 frames, 43 symbols, 1 bitmap; 18 read the world map movie.
+  - `UI_SYMBOL_NAMES` gains the 27 symbol names in the table's order, after `tabIconMapSelected`; `UI_BITMAP_NAMES` is unchanged. The stylesheet already reads the six frames: `w3-frame-header`, `w3-frame-header-down`, `w3-sel-header`, `w3-sel-journal`, `w3-sel-objective` and `w3-sel-tracker` (Plan 04 Task 1). `.w3-sel-header::after` gets the journal pulse (`--_pulse: w3-pulse-journal; --_period: var(--w3-pulse-journal)`): its frame is the journal selection sprite, which pulses.
+  - The tracker's title box and the panel use Task 8's `frameMap`; the group header's and the tracker row's bands are the fills of section 4.2; the scroll bar is the browser's. None of these is a row.
+  - Not extracted, and why: the journal's panel edges and top line are four bitmaps of one shape of the movie's root (with the screen's background picture), which no row form can split; the quest row's status markers and tracked background, and the objective's done and failed markers, show the player's progress, which the atlas does not have.
   - The quest shortcut. The registry gains `{ id: "quests", hotkey: "Q" }`, so `ShortcutId` gains `"quests"` and the help dialog lists it. Catalog key `shortcuts.quests` "Open or close the quest panel". The region page owns whether the panel is open (Step 8); `Q` and the panel's toggle button both flip it. `Q` is a single character key, so it does not fire while focus is in the search field and it is suspended with Plan 04's other single-key shortcuts when the user turns them off.
 
 Forms run on 2026-12-08. In Node with OpenLayers 10.11.0: `new Circle([120, -80], 25)` with `getRadius()` and `getCenter()`; `new VectorLayer({ source: new VectorSource({ features }), style, zIndex })`; `source.clear()` and `source.addFeatures(...)`; `new Stroke({ color, width, lineDash: [6, 4] })`. In Browser Mode with `@effect/atom-react` 4.2.1: `useAtomValue` and `useAtomSet` on an `Atom.kvs` atom whose schema has a `Schema.optionalKey`; `const screen = await render(...)`, `await screen.unmount()`, a second `render` under a new `AtomRegistry.make()` reading the stored value, and a second test starting from `localStorage.clear()` with nothing carried over; `expect.element(locator).not.toBeInTheDocument()`; `page.getByRole("button", { name })` with `toHaveAttribute("aria-pressed", …)`. `getFeatures()` of a vector source does not promise insertion order, so the tests sort.
@@ -1637,17 +1693,32 @@ const show = (selected: QuestId | undefined, onSelect = vi.fn(), onFocus = vi.fn
     </RegistryContext.Provider>,
   )
 const reveal = (): Promise<void> => page.getByRole("button", { name: en.quests.reveal }).click()
+// A filter row and a group header carry the same type name; each is found inside its own container.
+const typeRow = (name: string) => page.getByRole("group", { name: en.quests.typeFilter }).getByRole("button", { name })
+const header = (name: string) => page.getByRole("region", { name: en.quests.heading }).getByRole("button", { name })
 
 test("the list shows quest titles, and hiding a type removes its quests", async () => {
   await show(undefined)
   await expect.element(page.getByRole("button", { name: "The Fixture Errand" })).toBeVisible()
   await expect.element(page.getByRole("button", { name: "The Fixture Contract" })).toBeVisible()
   await expect.element(page.getByText("Read the notice at the crossing.")).not.toBeInTheDocument()
-  await expect.element(page.getByRole("button", { name: en.quests.type.contract })).toHaveAttribute("aria-pressed", "true")
-  await page.getByRole("button", { name: en.quests.type.contract }).click()
-  await expect.element(page.getByRole("button", { name: en.quests.type.contract })).toHaveAttribute("aria-pressed", "false")
+  await expect.element(typeRow(en.quests.type.contract)).toHaveAttribute("aria-pressed", "true")
+  await typeRow(en.quests.type.contract).click()
+  await expect.element(typeRow(en.quests.type.contract)).toHaveAttribute("aria-pressed", "false")
+  await expect.element(page.getByRole("button", { name: "The Fixture Contract" })).not.toBeInTheDocument()
+  await expect.element(header(en.quests.type.contract)).not.toBeInTheDocument()
+  await expect.element(page.getByRole("button", { name: "The Fixture Errand" })).toBeVisible()
+})
+
+test("quests are grouped under a header per type, which closes and opens its group", async () => {
+  await show(undefined)
+  await expect.element(header(en.quests.type.contract)).toHaveAttribute("aria-expanded", "true")
+  await header(en.quests.type.contract).click()
+  await expect.element(header(en.quests.type.contract)).toHaveAttribute("aria-expanded", "false")
   await expect.element(page.getByRole("button", { name: "The Fixture Contract" })).not.toBeInTheDocument()
   await expect.element(page.getByRole("button", { name: "The Fixture Errand" })).toBeVisible()
+  await header(en.quests.type.contract).click()
+  await expect.element(page.getByRole("button", { name: "The Fixture Contract" })).toBeVisible()
 })
 
 test("choosing a quest reports its ID", async () => {
@@ -1713,7 +1784,7 @@ test("a quest that is not in the data says so", async () => {
 })
 ```
 
-Each `show` gets a fresh atom registry, as in Plan 03's `tests/data/atlas-data.browser.test.tsx`, so one test's filters and reveals cannot reach the next, and the remount test proves the value came back from storage and not from memory.
+The quest types of the two fixture quests are read from `tests/quests/data.ts`: "The Fixture Contract" is the contract and "The Fixture Errand" is not, as the first test already assumes. Each `show` gets a fresh atom registry, as in Plan 03's `tests/data/atlas-data.browser.test.tsx`, so one test's filters and reveals cannot reach the next, and the remount test proves the value came back from storage and not from memory.
 
 - [ ] **Step 5: Run the test to verify it fails**
 
@@ -1738,10 +1809,22 @@ Expected: FAIL, cannot find `../../src/quests/QuestPanel.tsx`. The first Browser
 - Render `<QuestTypeFilter />` inside `MapFilters`, after its last group. `MapFilters` takes no new prop.
 - Both `MapFilters` and `QuestTypeFilter` write `{ ...filters, <their list> }`, so each keeps the other's keys; check that `MapFilters` already does.
 - In `tests/ui/filters.browser.test.tsx` (Plan 04), `expect(document.querySelectorAll("button[aria-pressed]")).toHaveLength(8)` becomes `toHaveLength(12)`: the four quest-type rows join the eight rows of `MapFilters`.
-- Add the four names to `UI_BITMAP_NAMES` in `src/ui/ui-element-names.ts` (Plan 04, Task 8), and the four accent bars to `UI_ELEMENTS` in `tools/extract/ui-elements.ts` as bitmap rows; the table's test asserts that the two agree. Read each row's movie, placement path and frame from the installed game the way Task 8's rows were, and add a fixture row in `tools/fixtures/ui-elements.ts` and a line in Task 8's `tests/extraction/ui-elements.test.ts` that finds each name in the fixture's output. Add a `legend/quest-type/<type>` box per type to `src/routes/Design.tsx` and to the name list of `tests/ui/design-page.browser.test.tsx`, so Task 16 of Plan 04 compares them. The placement paths of the journal movie were not prototyped: without `ATLAS_GAME_ROOT` set, write the fixture rows and the test, leave the real rows and their four names in `UI_BITMAP_NAMES` out (the table's test keeps the two equal), and report BLOCKED for them to the controller; do not guess a path.
+- The journal and tracker elements of the Interfaces block: add `journal` to `UI_MOVIES`, the 33 rows to `UI_ELEMENTS` and the 27 symbol names to `UI_SYMBOL_NAMES`, exactly as the table gives them, and the journal pulse to `.w3-sel-header::after` in `src/index.css`. The fixture movie stays as it is. The tests of Plan 04 that list the movies or their rows change, and only by the new movie and rows:
 
-Run: `pnpm test --project browser tests/quests/QuestPanel.browser.test.tsx && pnpm run i18n:check`
-Expected: 8 tests pass; `i18n:check` exits 0.
+  | Test | Change |
+  |---|---|
+  | `tests/extraction/ui-elements.test.ts`, "the table names only the three movies, and its symbols and bitmaps are the browser's lists" | Renamed "the table names only the four movies, …"; the set gains `"journal"` |
+  | Same file, "a game without the interface movies gets a row per movie and no file" | `report.unresolved` gains the row `{ kind: "ui-elements", reference: UI_MOVIES.journal, reason: "not in any bundle; its elements are not drawn" }` in the report's order |
+  | Same file, a new test "a row of the journal movie is read from UI_MOVIES.journal" | `uiElements` with a map from `UI_MOVIES.journal` to the overlay fixture movie and one symbol row of `movie: "journal"` that keeps the fixture's `mcBorder` (size 5 × 5) finds it and reports nothing missing |
+  | `tests/extraction/run.test.ts`, "a tag with a space and capitals is escaped in the ID and exact in sourceTag" | The `ui-elements` rows gain `UI_MOVIES.journal`'s "not in any bundle" row in the report's order, and the world map row's reason gains the five new world map rows' reasons in its alphabetical order (`frameSelectTracker`, `trackIndicator`, `trackerPinGeneric`, `trackerPinObjective`, `trackerPinQuest`; each "no class …" of its source) |
+  | Same file, the sources test whose `ui-elements` row says "The 13 world map rows" | `found: 18`, and its comment says 18 |
+  | `tests/extraction/real-game.test.ts` | `ui.sources` gains `["r4gui.bundle", UI_MOVIES.journal]` after `UI_MOVIES.common`; the other `ui-elements` assertions follow `UI_ELEMENTS` and change by themselves |
+
+  Run the real-game test once with `ATLAS_GAME_ROOT` set: every new row must be found at its size. Without the variable the test is skipped; the rows are still written as the table gives them, and the run on the machine with the game is reported as owed.
+- `src/routes/Design.tsx`: the six frames join `FRAMES` with their classes and the sizes of the table (`w3-frame-header`, `w3-frame-header-down`; `w3-sel-header`, `w3-sel-journal`, `w3-sel-objective` and `w3-sel-tracker` with `selected: true`); the 27 symbols get their `symbols/<name>/rest` boxes from `UI_SYMBOL_NAMES` already. A new group `quests` gets the boxes `quests/header/rest`, `quests/header/over` (the over band held), `quests/header/open`, `quests/header/focus`, `quests/row/rest`, `quests/row/focus`, `quests/detail/main`, `quests/objective/rest`, `quests/objective/focus`, `quests/tracker/box`, `quests/tracker/row` and `quests/tracker/highlighted`, each with fixture titles from the catalog's samples; and the `legend` group gets `legend/quest-type/<type>` for the four types. `tests/ui/design-page.browser.test.tsx`'s list of names gains them all. A `…/focus` or held state uses a descendant variant on the box, as Plan 04's boxes do, never an `!` modifier.
+
+Run: `pnpm test --project browser tests/quests/QuestPanel.browser.test.tsx && pnpm test tests/extraction/ui-elements.test.ts tests/extraction/run.test.ts && pnpm run i18n:check`
+Expected: 9 tests pass in the panel test; the extraction tests pass with the changes above; `i18n:check` exits 0.
 
 - [ ] **Step 7: Load the quests and show a floor's objectives**
 
@@ -1859,6 +1942,18 @@ test("Q typed in the search field is text, and the panel stays open", async () =
   await expect.element(toggle()).toHaveAttribute("aria-expanded", "true")
 })
 
+test("with the panel closed, the chosen quest is tracked over the map without its hidden stages", async () => {
+  await open("/fixture-land?quest=A0000000-00000000-00000000-00000001")
+  await expect.element(panel()).toBeVisible()
+  await expect.element(page.getByRole("region", { name: en.quests.tracker })).not.toBeInTheDocument()
+  await userEvent.keyboard("q")
+  const tracker = page.getByRole("region", { name: en.quests.tracker })
+  await expect.element(tracker.getByRole("button", { name: "Read the notice at the crossing." })).toBeVisible()
+  await expect.element(tracker.getByText("Find the strongbox in the vault.")).not.toBeInTheDocument()
+  await userEvent.keyboard("q")
+  await expect.element(tracker).not.toBeInTheDocument()
+})
+
 test("the shortcut list shows the quest shortcut", async () => {
   await open("/fixture-land")
   await expect.element(panel()).toBeVisible()
@@ -1872,7 +1967,7 @@ test("the shortcut list shows the quest shortcut", async () => {
 The harness is that of Plan 04's `region-pins.browser.test.tsx` (Task 11, Step 7), on the shared helpers of `tests/browser.ts` and `tests/open-app.ts`, cut to one feature-less region, with the first line of `afterEach` that Plan 04's Task 15 gives `region-interiors.browser.test.tsx` (Step 8), `resetHotkeys` from `tests/hotkeys.tsx`: it runs `cleanup` before the two resets, because vitest-browser-react unmounts only at the start of the next test, too late for a reset of the singletons. The letter forms are those of the prototype recorded in `docs/stack.md`, section Keyboard shortcuts: `userEvent.keyboard("l")` fires the shortcut `"L"`, `userEvent.keyboard("?")` fires `"?"`, typing `l/` in a text field fires neither, and `useFormatForAria` gave `"L"` for `"L"` on every platform; `"Q"` is the same kind of key. Vitest 5.1.2's locators match a name or text exactly by default (`browser.locators.exact`, read in `@vitest/browser`'s `context.d.ts`), so the toggle named "Quests" and the "All quests" button do not collide. Plan 04's help dialog is named by `shortcuts.heading` and shows each label in a `<dt>` and each key in a `<kbd>`, as its test "the help lists every shortcut with its key, and its checkbox stores the choice" reads them.
 
 Run: `pnpm test --project browser tests/routes/region-quests.browser.test.tsx`
-Expected: FAIL: the toggle is not found, and the help dialog has no quest row.
+Expected: FAIL: the toggle is not found, the tracker is not found, and the help dialog has no quest row.
 
 Then, in `src/shortcuts/registry.ts`, add `{ id: "quests", hotkey: "Q" }` after the `help` entry, and in `src/shortcuts/ShortcutHelp.tsx` add `quests: t("shortcuts.quests")` after `help` in `labels`, a literal call so that `i18n:check` finds the key used. `pnpm run typecheck` then reports every `Record<ShortcutId, …>` literal that lacks `quests`: `labels`, the region page's `handlers`, and `ALL` in `tests/shortcuts/shortcuts.browser.test.tsx`.
 
@@ -1894,8 +1989,9 @@ In `src/routes/Region.tsx`, with `const { search, setSearch } = useRegionSearch(
 - Read `questsAtom(region)` with `useDataAtom`, and `spoilersAtom` and `filtersAtom` with `useAtomValue` for the markers. While the quests are loading or have failed, the quest panel is not rendered and the rest of the page works; a failure shows the region page's existing error line with `failureOf`.
 - Search: the entries are the feature entries followed by `questEntries(index, strings)`. In `onChoose`, an entry of kind `quest` is decoded with `Schema.decodeOption(QuestId)` and, when valid, `setSearch({ quest, sel: undefined, floor: undefined })` and the quest panel is opened. Feature entries behave as before.
 - Open state: `const [questsOpen, setQuestsOpen] = useState(true)`. The panel starts open, so a quest chosen from search is shown at once.
-- Toggle: after the search field and before the legend section in the reading order, always visible at every width. The toggle and the panel are one `PART` of the first stage layer in `src/routes/Region.tsx` (Plan 04, Task 1 as built: two stage layers share `STAGE`; parts carry `pointer-events-auto` and are placed by section 9.2's numbers as written), after the search field. From 64 rem the toggle and the panel are anchored to the top right, at the tracker's place of `docs/ui.md` section 9.2 (the quest box at 1874.1, 175.9, right-aligned), because the game shows its quest over the map there; below 64 rem they follow the search field in the column of section 9.4. The toggle is a `Button` labelled `quests.heading` with `aria-expanded={questsOpen}` and `aria-keyshortcuts={ariaKeys(["quests"])}`, where `ariaKeys` is the page's `useShortcutAria()` function that Plan 04's controls already use, so the key comes from the registry and not from a second literal. A click calls `setQuestsOpen((open) => !open)`. `ariaKeys` gives `undefined` until the shortcut is registered and enabled, and while single-key shortcuts are off, so the test above waits for the attribute.
-- Panel: right after the toggle in the reading order, rendered only while `questsOpen`: `<QuestPanel quests={index} strings={strings} interiors={interiors} selected={search.quest} onSelect={(quest) => setSearch({ quest, sel: undefined, floor: undefined })} onFocus={(focus) => setSearch({ x: focus.x, y: focus.y, sel: focus.sel, floor: undefined })} />`, where `interiors` is the loaded `InteriorIndex`'s `interiors`, or `[]`. It is not inside the legend section, which Plan 04 hides on a phone until its button opens it.
+- Toggle: after the search field and before the Filters button and the legend section in the reading order, always visible at every width: the Tab order of `docs/ui.md` section 6.12 (search field, quest toggle and panel, Filters button, legend rows, map, card). The toggle, the panel and the tracker are one `PART` of the first stage layer in `src/routes/Region.tsx`, before the map in the DOM (Plan 04, Task 1 as built: two stage layers share `STAGE`; parts carry `pointer-events-auto` and are placed by section 9.2's numbers as written), after the search field and before Plan 04's Filters button. From 64 rem the part is anchored to the top right, at the tracker's place of `docs/ui.md` section 9.2 (the quest box's anchor at 1874.1, 175.9), because the game shows its quest over the map there; below 64 rem it follows the search field in the column of section 9.4. The toggle is drawn as the tracker's title box of the look above, with the text `quests.heading` and `trackerPinQuest`. It is a `Button` labelled `quests.heading` with `aria-expanded={questsOpen}` and `aria-keyshortcuts={ariaKeys(["quests"])}`, where `ariaKeys` is the page's `useShortcutAria()` function that Plan 04's controls already use, so the key comes from the registry and not from a second literal. A click calls `setQuestsOpen((open) => !open)`. `ariaKeys` gives `undefined` until the shortcut is registered and enabled, and while single-key shortcuts are off, so the test above waits for the attribute.
+- Panel: right after the toggle in the reading order, its top at y 231.05 (the first tracker row's place) and its right edge at x 1874.3 from 64 rem, its bottom at most 10 px above the map area's bottom; rendered only while `questsOpen`: `<QuestPanel quests={index} strings={strings} interiors={interiors} selected={search.quest} onSelect={(quest) => setSearch({ quest, sel: undefined, floor: undefined })} onFocus={(focus) => setSearch({ x: focus.x, y: focus.y, sel: focus.sel, floor: undefined })} />`, where `interiors` is the loaded `InteriorIndex`'s `interiors`, or `[]`. It is not inside the legend section, which Plan 04 hides on a phone until its button opens it.
+- Tracker: in the same place, while the panel is closed and a quest that is in the index is selected: `<QuestTracker quest={quest} strings={strings} interiors={interiors} revealed={spoilers.includes(quest.id)} onFocus={…} />` with the panel's `onFocus`. Its rows start at the first tracker row's place of the look above.
 - Shortcut: where the page renders `<MapShortcuts handlers={…}>`, the record gains `quests: () => setQuestsOpen((open) => !open)` while the quest index is loaded, and `quests: undefined` (registered disabled) while it is loading or has failed. Add no `keydown` listener.
 - Map: inside `AtlasMap`, `<ObjectiveLayer markers={mapMarkers(index.quests, search.quest, spoilers, filters.hiddenQuestTypes ?? [])} />`.
 - Dialog: pass `markers={floorMarkers(quest, revealed, strings)}` for the selected quest, or leave the prop out when none is selected.
@@ -1904,18 +2000,29 @@ In `src/routes/Region.tsx`, with `const { search, setSearch } = useRegionSearch(
 `docs/ui.md` section 6.12 already has the `Q` row ("Anywhere but a text field", open or close the quest panel); this task does not edit it. Check that the registry, the help list and the Tab order agree with that table, the toggle and the panel after the search field; a difference is a finding to report to the controller, not a change to `docs/ui.md`.
 
 Run: `pnpm test --project browser tests/routes/region-quests.browser.test.tsx tests/routes/region-interiors.browser.test.tsx tests/shortcuts`
-Expected: 3 tests pass in `region-quests.browser.test.tsx`, 16 in `region-interiors.browser.test.tsx` and 7 in `shortcuts.browser.test.tsx`, the last two with the changes above.
+Expected: 4 tests pass in `region-quests.browser.test.tsx`, 16 in `region-interiors.browser.test.tsx` and 7 in `shortcuts.browser.test.tsx`, the last two with the changes above.
 
 Run: `pnpm run dev`, open `/fixture-land` after `pnpm run data:fixtures`, and check by hand that the quest list appears, that choosing "The Fixture Errand" puts `quest=A0000000-00000000-00000000-00000001` in the address, and that a start marker is at the notice board. Task 6 automates this.
 
-- [ ] **Step 9: Run the checks and commit**
+- [ ] **Step 9: Compare the new elements with the game**
+
+This task adds frames and symbols, so it runs Plan 04 Task 16's check itself, by that task's method and with its tool, rather than waiting for a later pass: Task 16 is built before this plan, and its coverage rule fails any `frames/…` or `symbols/…` box on `/design` that has no reference entry, so the new boxes cannot merge unchecked, and Plan 04's Global Constraints already ask every commit that changes how an element is drawn to run the check and update `docs/ui.md` section 11.6.
+
+On the machine with the game and the reference folder (`ATLAS_FIDELITY_REFERENCE`, `reference/fidelity-reference/`), add one reference entry per new box and ratio, made the way Task 16's entries were (the extraction's renderer validated against JPEXS 26.6.0, `Calibrated` with section 11's numbers for the element family), in the group `app ui parts vs JPEXS`; the `quests/…` composites go to `app composites vs model render`. Then extract, build and preview as Task 16 Step 7 does, and:
+
+Run: `pnpm run fidelity -- --base-url http://localhost:4173`
+Expected: no box listed as "not compared", every new entry within its thresholds, exit 0. An entry outside its thresholds is a fault in this task's drawing, fixed here, never by a wider threshold.
+
+Write the run's numbers into section 11.6 of `docs/ui.md` (its tables gain the new entries; the date of the run) in this task's commit. Show the owner the contact sheets of the new groups in `reference/fidelity/sheets/`, as Task 16 Step 9 does. If `ATLAS_GAME_ROOT` or `ATLAS_FIDELITY_REFERENCE` cannot be set, the task is not done: stop and report it to the controller.
+
+- [ ] **Step 10: Run the checks and commit**
 
 Run: `pnpm test && pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check`
 Expected: all pass.
 
 ```bash
-git add src tools/extract/ui-elements.ts tools/fixtures/ui-elements.ts tests/extraction/ui-elements.test.ts tests/quests tests/data/atlas-data.browser.test.tsx tests/state/url.test.ts tests/ui/filters.browser.test.tsx tests/ui/design-page.browser.test.tsx tests/routes/region-quests.browser.test.tsx tests/routes/region-interiors.browser.test.tsx tests/routes/region.browser.test.tsx tests/shortcuts/shortcuts.browser.test.tsx
-git commit -m "feat: show quests, their objectives and markers, find quests by title, and toggle the panel with Q"
+git add src tools/extract/ui-elements.ts tests/extraction/ui-elements.test.ts tests/extraction/run.test.ts tests/extraction/real-game.test.ts docs/ui.md tests/quests tests/data/atlas-data.browser.test.tsx tests/state/url.test.ts tests/ui/filters.browser.test.tsx tests/ui/design-page.browser.test.tsx tests/routes/region-quests.browser.test.tsx tests/routes/region-interiors.browser.test.tsx tests/routes/region.browser.test.tsx tests/shortcuts/shortcuts.browser.test.tsx
+git commit -m "feat: show quests in the game's journal and tracker elements, their objectives and markers, find quests by title, and toggle the panel with Q"
 ```
 
 ---

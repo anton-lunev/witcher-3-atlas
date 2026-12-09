@@ -1040,7 +1040,7 @@ Both are the game's vector frames, read from the model and drawn as SVG nine-sli
 | Type | Game elements | Anatomy (game files) | Atlas names |
 |---|---|---|---|
 | Map panel frame | worldmap 616, 595, 790, the tooltip background 650; the text input; the tracker's quest selector | `#45362d` outer line 0.9 px on the box edge, an inner line 0.9 px inset 2 px, the inner line turned into a 5 × 5 px square notch at each corner. Fill `#0e0d0c` at 0.898 | `frameMap` (class `w3-frame`), `frameInput`, `frameInputArea` |
-| Double selection frame | map selection pulse 611, journal selection sprite 112, the group header's frame, the detail header, the close X | Two rings 1.15 px wide, 1.4 px apart, the inner ring notched at the corners like the panel frame. The selection is `#ffffff`; the group header's rings are `#1f1916` (up, over) and `#352a23` (down, selected, open) | `frameSelectMap`, `frameSelectJournal`, `frameSelectObjective`, `frameSelectTracker`, `frameHeader`, `frameHeaderDown`, `frameHeaderFocus`, `frameCheckRow` |
+| Double selection frame | map selection pulse 611, journal selection sprite 112, the objective row's selection glow, the tracker's objective selection 638, the group header's frame, the detail header, the close X | Two rings 1.15 px wide, 1.4 px apart, the inner ring notched at the corners like the panel frame. The selection is `#ffffff`; the group header's rings are `#1f1916` (up, over) and `#352a23` (down, selected, open; the down shape also holds the `#000000` band). The group header has no focus frame of its own: its down and selected states place sprite 112, unscaled (573 × 65.5), and `frameHeaderFocus` is that placement | `frameSelectMap`, `frameSelectJournal`, `frameSelectObjective`, `frameSelectTracker`, `frameHeader`, `frameHeaderDown`, `frameHeaderFocus`, `frameCheckRow` |
 
 The dialog has its own frame (`frameDialog`: `#423831` under a `#0e0d0c` fill at 0.949, overlay 400) and the key cap its own rounded shape (`frameKey`, section 4.4).
 
@@ -1060,11 +1060,11 @@ The dialog has its own frame (`frameDialog`: `#423831` under a `#0e0d0c` fill at
 
 Bitmaps are drawn at the game's size from the texture atlases the extractor reads (`panel-worldmap`, `panel-journal-quests`, `panel-common`, `panel-overlay`). Names only:
 
-- Quest crests, eight areas plus "any" (journal `mc_crests_8`), 61 × 63 px.
-- Group header accent bar, per quest type (main, secondary, contract, treasure hunt): 8 px wide, drawn 8 × 57.7. Its columns: a 1 px highlight at 58 % alpha (main `#ff9200`), a 1 px almost transparent column, then 6 px of colour (main `#de7900` then `#ad5d00` / `#a55900`; secondary `#524d00` / `#423d00`; contract `#007c00` / `#006500`; treasure `#602900` / `#4a2000`).
-- Quest row gradient and tracked background; objective row hover background; the quest row's status markers (new, succeeded, failed); the objective check frame.
-- Detail header band per quest type, inside a double frame of 1.15 / 1.4 / 1.15 px in main `#ff9f30`, secondary `#a68206`, contract `#069702`, treasure `#823700`.
-- Journal panel edges (8 px) and the top line; the journal's root background.
+- Quest crests, nine areas plus "any" (journal `mc_crests_8`, ten frame labels), 58–61 × 60–63 px by area (any, Kaer Morhen, White Orchard, Isle of Mists, Spiral 61 × 63; No Man's Land, Skellige 59 × 62; Vizima 58 × 61; Velen, Toussaint 58 × 60).
+- Group header accent bar, per quest type (main, secondary, contract, treasure hunt): 8 × 77, drawn 8 × 57.67 in the group header (height 0.749) and 8 × 77 in the quest row. Its columns: a 1 px highlight at 58 % alpha (main `#ff9200`), a 1 px almost transparent column, then 6 px of colour (main `#de7900` then `#ad5d00` / `#a55900`; secondary `#524d00` / `#423d00`; contract `#007c00` / `#006500`; treasure `#602900` / `#4a2000`).
+- Quest row gradient (187 × 80 at the row's left, not the row's width) and tracked background (335 × 80); objective row hover background (187 × 80 drawn 187 × 36.05); the quest row's status markers (succeeded, failed 18 × 22; the "new" frame holds another character); the objective check frame (29 × 29).
+- Detail header band per quest type (559 × 109), inside a double frame of 1.15 / 1.4 / 1.15 px in main `#ff9f30`, secondary `#a68206`, contract `#069702`, treasure `#823700`; 563.05 × 109.96 as placed, drawn at alpha 0.59 (the placement's colour transform).
+- Journal panel edges (8 × 310, the right one mirrored) and the top line (8 × 3 stretched to 568 px from x 88.9); with the screen's background picture they are one shape of the movie's root, so the extractor cannot take them apart; the journal's root background.
 - Tab icons (46.92 px), the selected tab's bands, the change-menu arrows; the group header's open and closed arrows.
 - The legend's disabled-category overlay.
 - Mouse icons (40 × 40) for hints with a mouse button.
@@ -1091,7 +1091,7 @@ worldmap 68 at scale 0.75: a rounded rectangle 37.58 × 31.52 px, ring and face 
 | Journal (112): quest row, objective row | 35 at 30 | 1.16667 s | 1 → 0.398 (frame 17) → 1, linear |
 | Check box row (406) | 35 at 24 | 1.45833 s | 1 → 0.41 → 1 |
 
-- The group header's focus frame does not pulse.
+- The group header's focus frame is the journal selection sprite 112 and pulses with it.
 - Keyboard focus shows the selection frame of the focused row, and every focusable element also gets the 2 px accent outline (section 10).
 - Selection uses only `aria-selected="true"`, `aria-current="true"`, `aria-pressed="true"`, `data-selected`, or a checked child input. Never a class, so the state is the accessible state.
 
@@ -1174,7 +1174,7 @@ Plan 04 Task 1's inventory stands, with the rows later plans add. The look of ea
 | Feature card | `section` | the map tooltip (worldmap 656 with frame 650, tracked tag 595 and track indicator 637), plus the atlas's buttons | `src/ui/FeatureCard.tsx` |
 | Key hints | `kbd` and label | the button hint (InputFeedbackButton 214 with key 68) | new component |
 | Tracker (Plan 05) | `section` | the quest tracker (worldmap 648: quest box 647, objective rows 644, pin icon 635) | new component |
-| Quest panel and journal (Plan 05) | `section`, list boxes | the journal: group header 136, quest row 119, objective row 185, detail header 215, scroll bar 173, panel edges | `src/quests/QuestPanel.tsx` |
+| Quest panel and journal (Plan 05) | `section`, list boxes | the journal: group header 136, quest row 119, objective row 185, detail header 215, scroll bar 173; the map panel frame round it | `src/quests/QuestPanel.tsx` |
 | Interior dialog, shortcut list | shadcn `Dialog` | the message dialog (overlay 400) with check box rows (406) and key hints | `src/interiors/InteriorDialog.tsx`, `src/shortcuts/ShortcutHelp.tsx` |
 | Pins, clusters, footprints | OpenLayers canvas styles | pin sprite; clusters are atlas (section 12) | `src/map/features.ts` |
 
@@ -1265,20 +1265,20 @@ The list of shortcuts has a switch for the single-key shortcuts (`/`, `L`, `F`, 
 
 ### 6.13 Quest panel and journal
 
-Plan 05's quest panel takes the journal's elements:
+Plan 05's quest panel takes the journal's elements and the tracker's, read from the game (`gameplay/gui_new/swf/journal/panel_journal_quests.redswf`, the world map movie for the tracker; Plan 05 Task 5 lists every element with its source and size). The atlas has one screen, so the panel is one journal column over the map at the top right, from 64 rem: the toggle is the tracker's title box, the panel opens under it, and with the panel closed the chosen quest is shown in the tracker's rows. Positions inside a part are from that part's top left.
 
-- Group headers (journal 136): 565.75 × 65.45; band, frame, accent bar per type, label, the open and closed arrows; states of section 5.1. Each is a `button` with `aria-expanded`.
-- Quest rows (journal 119): 574 × 91, 88.2 px apart; the row gradient, the type bar, the area crest, the level field (the game shows `data.area`, empty in the game's capture), the title coloured by the rule of section 2.2, the second line, the status marker. The selected row has `aria-selected="true"`, the journal pulse.
-- Objectives (journal 185): the check frame, the text (height from textHeight as the game's code sets it), the tracked ring and the done and failed markers.
-- Detail header (journal 215): the band bitmap per type in its double frame, the crest, the title, difficulty and location.
-- Description: 24 px `#a9a598`, leading 0. Scroll bar (journal 173): track 1.9 px at 12 %, thumb ring `#392f28`, body `#4c3e35`.
-- Columns: the journal's 8 px panel edge bitmaps at x 84.4, 656.85, 690.5, 1252.45, 1265.5 and 1827.45, and the top line stretched to 554 px at y 160.25.
-- Tracker over the map (worldmap 648): the tracked quest's box (647) at the right, its band 70 + textWidth + 5, the title 24 px `#ffffff` right-aligned and the quest pin icon; under it the objective rows (644) 36 px apart: the highlighted row with the track indicator, `#f0be38` text and the generic pin; the others at alpha 0.5 with the objective pin. No track indicator on the quest box.
+- Group headers (journal 136): a box 564.65 × 65.45. The band 564.65 × 57 at (0, 4.65); the frame 565.75 × 57.9 at (0, 4.25); the accent bar 8 × 57.67 at (0, 4.3); the label 24 px `#a08968` at (26.15, 21.35); the closed arrow (18 × 14) at (527.75, 25.2), the open one at (527.75, 23.55); states of section 5.1; focus shows sprite 112 (573 × 65.5 at (−5.1, 0.5)). Each is a `button` with `aria-expanded`. A header's box is 11.35 px right of its rows'.
+- Quest rows (journal 119): a box 573.75 × 91.2, 88.2 px apart, the first directly under its header. The row gradient (187 × 80) at (17.2, 6.3), drawn twice on hover; the type bar 8 × 77 at (15.85, 8); the area crest at (28.2, 17.05); the title 24 px at (124.65, 13.65) in a 447.55 px field, coloured by the rule of section 2.2; the second line 22 px `#7f7f7f` at (124.65, 57.4); the level field (the game shows `data.area`, empty in the game's capture). Focus and selection show the journal pulse, sprite 112 as the row places it (565.19 × 88.82 at (12.6, 1.4)). The status markers and the tracked background show progress, which the atlas does not have.
+- Objectives (journal 185): a box 549.8 × 31.4, 38 px apart. The check frame (29 × 29) at (7.1, 0.45); the text 24 px `#a9a598` at (52.6, 1.4) in a 470.1 px field (height from textHeight as the game's code sets it); the hover background (187 × 36.05) at (−3.8, −3.4); the selection, a white double frame 525.57 × 42.71 at (0.95, −6.75), pulsing, the text `#ffffff`. The done and failed markers show progress and are not drawn.
+- Detail header (journal 215, as `MC_MODULE_TextAreaLegend` places it): 563.05 × 109.96 at alpha 0.59; the crest at (13.2, 27.15); the title 25 px `#ffffff` at (87.95, 9.7) in a 471.05 px field; the location and difficulty fields stay empty.
+- Description: 24 px `#a9a598`, leading 0. Scroll bar (journal 173): track `#384b5e`, 1.9 px, at 12 % (0.4 in the shape, 0.301 in the placement), thumb 24.1 × 50.35, ring `#392f28`, body `#4c3e35`. The panel uses the browser's thin scroll bar in those two colours.
+- The panel itself: the map panel frame and fill (`frameMap`), 593.75 px wide, its rows 10 px inside; its top at y 231.05 and right edge at x 1874.3; atlas placement. The journal's own columns (edge bitmaps at x 84.4, 656.85, 690.5, 1252.45, 1265.5 and 1827.45, the top line 568 px from x 88.9 at y 160.25) belong to the game's full-screen journal, which the atlas does not have.
+- Tracker over the map (worldmap 648), relative to the quest box's anchor (1874.1, 175.9): the title box is the map panel frame (616) 46.01 px tall, its top right corner at (+0.2, −0.6), as wide as the text plus 75; the title 24 px `#ffffff` right-aligned, ending 51.2 px left of the box's right edge, 10.55 px below its top; the quest pin icon (28 × 34.6, `#ffa900`) 38.2 px left of the right edge, 5.75 px down. The objective rows (644) 36 px apart, the first band's top right corner at (+0.15, +55.15): the band `#000000` at 0.749, 665.85 × 34; the text 23 px right-aligned, ending 50.9 px left of the band's right edge, 5.25 px down; the others at alpha 0.5 with `#dfdede` text and the objective pin (30 × 30) 33.65 px left of the right edge; the highlighted row with `#f0be38` text, the generic pin (27.4 × 27.4) 32.45 px left of the right edge and the track indicator (23.45 at 1.169, 27.41 × 27.41) 6.45 px right of the band's left edge. The track indicator is four `#ff9900` arcs, the same drawing as the journal's "tracked" marker. No track indicator on the quest box. The selected row shows the tracker's white selection (638), the band's size, with the map pulse.
 - `quests.hidden` and `quests.reveal` use the atlas's text and buttons.
 
 ### 6.14 Quest type filter
 
-Rows of the legend (section 6.5), one per quest type, with the type's accent bar bitmap as the icon.
+Rows of the legend (section 6.5), one per quest type, with the type's accent bar (8 × 77) as the icon, at the uniform scale that makes it 29.75 px tall, centred in the icon box (atlas).
 
 ### 6.15 Pending, not-found and failure states
 
@@ -1420,6 +1420,7 @@ Positions are the game's stage coordinates (x, y), at their run-time places wher
 | Layer switch | 47.84, 914 | bottom left | game files (the pin category button) |
 | Fan-work notice | 59.2, 1011.75 | bottom left | atlas |
 | Tracker | quest box at 1874.1, 175.9 | top right | game files (648) |
+| Quest panel (Plan 05) | top y 231.05, right edge x 1874.3, 593.75 wide, under the tracker's title box | top right | atlas (section 6.13) |
 | Feature card | panel bottom at 974.22, left edge 642.27 | bottom centre | game files (656) |
 | Hint bar | right end at 1788.25, y 1006 | bottom right | game files (hint bar 137.65 to 1788.25) |
 
@@ -1750,6 +1751,7 @@ Not verified, and what would settle it:
 - The legend band's start: the build 5.0 code keeps the band at the movie's x 0.25; a reading of the 2019 screenshot put it at x 28.91. With the code's value, the legend rows' comparison against that screenshot improved from a median share of 10.73 % to 4.63 %, so the reading is doubtful. A capture of the current game would settle it.
 - The localized case of strings the code does not upper-case (the "tracked" tag: the model's design text says TRACKED, the 2019 capture says Tracked). A capture of the current game.
 - The quest row's level field: the code writes `data.area`, which the game script fills; the capture shows it empty. The game's journal script would settle it.
+- Which crest the game shows for a quest of the Velen and Novigrad world (`no_mans_land` or `velen`; the atlas takes `no_mans_land`), and whether the group header's label is upper-cased by the code. The game's journal script would settle both.
 - QuestReturn's drop shadow (section 7.5). Its glyph matches JPEXS's render of the frame, but the shadow differs from it by 10–31 % of pixels (section 11.2). JPEXS draws the same filter differently under a text field than under the same glyph as a shape (it differs from itself by the same amount; without the filter, by 3 %), and its blur reaches further right and down than left and up (measured on a test square). Neither JPEXS's blur nor the canvas's is known to be Scaleform's. A capture of the running game would settle it.
 - The pin glow's scale (drawn at the pin's 1.5) and the BaW glow's scale against the game.
 - Scaleform's filters (blur passes, quality) are approximated: in the DOM with CSS shadows; on the canvas, every `Filter` layer of the symbols file, QuestReturn's drop shadow and QuestAvailableBaW's glow alike, with the app's own box blur from the file's numbers (Plan 04 Task 9), never canvas `blur()`. Scaleform's text anti-aliasing is not reproduced.
