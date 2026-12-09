@@ -37,6 +37,7 @@
     "hideAll": "Hide all",
     "reset": "Reset",
     "hideCounts": "Hide counts",
+    "showCounts": "Show counts",
     "categoryToggle": "{{name}} pin category ({{id}})",
     "pinToggle": "{{name}} pin filter ({{id}})",
     "pinCount_one": "{{number}} pin",

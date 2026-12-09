@@ -120,8 +120,11 @@
   --text-w3-tracker-objective: 23px;
   --text-w3-quest-detail: 25px;
   --spacing-w3-legend: 349px;
-  --spacing-w3-legend-desktop: clamp(--spacing(26.25), 50svh, 100svh - --spacing(78.25));
-  --spacing-w3-left-clearance: 424px;
+  --spacing-w3-legend-wide: 28rem;
+  --spacing-w3-legend-desktop: max(--spacing(0), 100svh - --spacing(78.25));
+  --spacing-w3-left-clearance: calc(
+    --spacing(15) + var(--spacing-w3-legend-wide) + --spacing(1) + var(--spacing-w3-edge-gutter)
+  );
   --spacing-w3-card-anchor: 318px;
   --spacing-w3-card-bottom: --spacing(16.5);
   --spacing-w3-edge-gutter: 10px;
@@ -139,10 +142,7 @@
   --spacing-w3-journal-right: 46px;
   --spacing-w3-journal-bottom: --spacing(20);
   --spacing-w3-search-rows: 105px;
-  --spacing-w3-search-results: max(
-    var(--spacing-w3-search-rows),
-    100svh - --spacing(78.25) - var(--spacing-w3-legend-desktop)
-  );
+  --spacing-w3-search-results: max(var(--spacing-w3-search-rows), 100dvh - --spacing(134.25));
   --container-w3-dialog: 45rem;
   --container-w3-floor-preview: 16.25rem;
   --leading-w3-card: 1.16;

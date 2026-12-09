@@ -47,6 +47,7 @@ export default interface Resources {
       "pinToggle": "{{name}} pin filter ({{id}})",
       "reset": "Reset",
       "showAll": "Show all",
+      "showCounts": "Show counts",
       "showing": "{{visible}} of {{total}} shown"
     },
     "home": {

@@ -100,6 +100,64 @@ const FILES: Readonly<Record<string, unknown>> = {
   },
 };
 
+const LEGEND_TYPES = [
+  ["RoadSign", "Signpost"],
+  ["NoticeBoard", "Notice board"],
+  ["Harbor", "Harbor"],
+  ["PlayerStash", "Stash"],
+  ["PlayerStashDiscoverable", "Hidden Stash"],
+  ["TreasureHuntMappin", "Scavenger Hunt"],
+  ["Entrance", "Entrance"],
+  ["BossAndTreasure", "Guarded Treasure"],
+  ["Contraband", "Smugglers’ Cache"],
+  ["BanditCampfire", "Bandit Camp"],
+  ["MonsterNest", "Monster Nest"],
+  ["RescuingTown", "Abandoned Site"],
+  ["DungeonCrawl", "Hidden Treasure"],
+  ["BanditCamp", "Person(s) in Distress"],
+  ["SpoilsOfWar", "Spoils of War"],
+  ["KnightErrant", "Knight Errant in Distress"],
+  ["Plegmund", "The Prophet Lebioda’s Footsteps"],
+  ["Whetstone", "Grindstone"],
+  ["ArmorRepairTable", "Armorer’s Table"],
+  ["PlaceOfPower", "Place of Power"],
+  ["AlchemyTable", "Alchemy Table"],
+  ["Bookshelf", "Bookshelf"],
+  ["MagicLamp", "Place of Haunting"],
+  ["WitcherHouse", "Corvo Bianco"],
+  ["Rift", "Portal"],
+  ["Teleport", "Teleport"],
+] as const;
+
+const legendStringId = (index: number) => String(9000400 + index);
+const placeStringId = (index: number) => String(9000500 + index);
+const LARGE_LEGEND_FILES: Readonly<Record<string, unknown>> = {
+  ...FILES,
+  "/data/regions/fixture-land/features.0000000000000000.json": {
+    region: "fixture-land",
+    features: LEGEND_TYPES.map(([type], index) =>
+      pin(`fixture_pin_${index}`, type, index * 10, 0, { nameStringId: placeStringId(index) }),
+    ),
+  },
+  "/data/legend.eeeeeeeeeeeeeeee.json": {
+    pinTypes: LEGEND_TYPES.map(([pinType], index) => ({
+      pinType,
+      nameStringId: legendStringId(index),
+    })),
+    categories: ["general", "exploration", "buffs", "other", "hidden"].map((id) => ({ id })),
+  },
+  "/data/strings/en.cccccccccccccccc.json": {
+    locale: "en",
+    strings: Object.fromEntries([
+      ["9000000", "Fixture Land"],
+      ...LEGEND_TYPES.flatMap(([, name], index) => [
+        [legendStringId(index), name],
+        [placeStringId(index), `Fixture ${name}`],
+      ]),
+    ]),
+  },
+};
+
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
@@ -128,10 +186,54 @@ test("the filter panel shows game names and regional counts for individual pin t
   await expect.element(pinFilter("Signpost", "RoadSign")).toHaveAccessibleDescription("2 pins");
   await expect.element(pinFilter("Entrance", "Entrance")).toHaveAccessibleDescription("1 pin");
   await expect.element(pinFilter("Rift", "Rift")).toHaveAttribute(...HIDDEN);
-  await expect.element(row(en.filters.expansion.base, 4)).toHaveAttribute(...SHOWN);
+  await expect.element(row(en.filters.expansion.base, 5)).toHaveAttribute(...SHOWN);
   await expect
     .element(page.getByRole("button", { name: en.filters.heading }))
     .not.toBeInTheDocument();
+});
+
+test("a 26-type legend fits at 1920 × 1080 with single-line labels", async () => {
+  await page.viewport(1920, 1080);
+  serve(LARGE_LEGEND_FILES);
+  await open("/fixture-land?x=100&y=50&res=2");
+  const legend = page.getByRole("region", { name: en.filters.heading });
+  const last = pinFilter("Teleport", "Teleport");
+  await expect.element(last).toBeVisible();
+  await document.fonts.ready;
+  const panel = legend.element().querySelector<HTMLElement>(".overflow-y-auto")!;
+  expect.soft(legend.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(416);
+  expect.soft(panel.scrollHeight).toBe(panel.clientHeight);
+  for (const [type, name] of LEGEND_TYPES) {
+    const label = pinFilter(name, type).element().querySelector("[data-part=label]")!;
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const lines = new Set(Array.from(range.getClientRects(), (rect) => rect.top));
+    expect.soft(lines.size, name).toBe(1);
+  }
+  const long = pinFilter("The Prophet Lebioda’s Footsteps", "Plegmund");
+  await long.hover();
+  await expect.element(long).toHaveAttribute("title", "The Prophet Lebioda’s Footsteps");
+  const short = pinFilter("Stash", "PlayerStash");
+  await short.hover();
+  await expect.element(short).not.toHaveAttribute("title");
+});
+
+test("desktop search at 1366 × 768 can overlay the legend and Escape restores its actions", async () => {
+  await page.viewport(1366, 768);
+  serve(LARGE_LEGEND_FILES);
+  await open("/fixture-land?x=100&y=50&res=2");
+  const hideAll = page.getByRole("button", { name: en.filters.hideAll, exact: true });
+  await expect.element(hideAll).toBeVisible();
+  await searchField().fill("fixture");
+  const results = page.getByRole("listbox", { name: en.search.results });
+  await expect.element(results).toBeVisible();
+  const box = results.element().getBoundingClientRect();
+  expect.soft(box.height).toBeGreaterThanOrEqual(231);
+  expect.soft(box.bottom).toBeGreaterThan(hideAll.element().getBoundingClientRect().bottom);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(results).not.toBeInTheDocument();
+  await hideAll.click();
+  await expect.element(showing(0, 26)).toBeVisible();
 });
 
 test("a click on a pin puts it in the URL without a new history entry and shows its card, and Close clears it", async () => {
@@ -371,19 +473,15 @@ test("on a phone the result list pushes the Filters button down instead of lying
   expect(top).toBeGreaterThanOrEqual(list.element().getBoundingClientRect().bottom);
 });
 
-test("from 64 rem the result list ends above the legend and scrolls", async () => {
+test("at 1920 × 1080 the search popup has its own 543 px scroll budget", async () => {
   await page.viewport(1920, 1080);
   await open("/fixture-land?x=0&y=0&res=2");
   await searchField().fill("crossing");
   const list = page.getByRole("listbox", { name: en.search.results });
   await expect.element(list).toBeVisible();
-  const legend = page.getByRole("region", { name: en.filters.heading }).element();
-  const box = list.element().getBoundingClientRect();
   const style = getComputedStyle(list.element());
   expect(style.overflowY).toBe("auto");
-  expect(box.top + Number.parseFloat(style.maxHeight)).toBeLessThanOrEqual(
-    legend.getBoundingClientRect().top - 10,
-  );
+  expect(style.maxHeight).toBe("543px");
 });
 
 test("in a short window from 64 rem the result list still shows a whole row", async () => {

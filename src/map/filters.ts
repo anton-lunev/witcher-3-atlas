@@ -24,7 +24,7 @@ export function isVisible(feature: Feature, filters: Filters): boolean {
   return pinTypeShown(feature.pinType, filters) && expansionShown(feature, filters);
 }
 
-// Regional pin counts stay fixed so hiding an expansion never removes its pin types from the legend.
+// Regional counts stay fixed so applying a filter never removes its controls.
 export function countFeatures(features: ReadonlyArray<Feature>, filters: Filters): FeatureCounts {
   const pinTypes = new Map<string, number>();
   const expansions: Record<Expansion, number> = {
@@ -36,10 +36,8 @@ export function countFeatures(features: ReadonlyArray<Feature>, filters: Filters
   for (const feature of features) {
     const { pinType, expansion } = feature;
     pinTypes.set(pinType, (pinTypes.get(pinType) ?? 0) + 1);
-    if (pinTypeShown(pinType, filters)) {
-      expansions[expansion] += 1;
-      if (expansionShown(feature, filters)) visible += 1;
-    }
+    expansions[expansion] += 1;
+    if (isVisible(feature, filters)) visible += 1;
   }
   return { total: features.length, visible, pinTypes, expansions };
 }

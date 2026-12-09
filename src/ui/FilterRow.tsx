@@ -8,17 +8,17 @@ import { artFile, usePixelRatio } from "./gameUi.tsx";
 export const toggled = <A extends string>(hidden: ReadonlyArray<A>, id: A): ReadonlyArray<A> =>
   hidden.includes(id) ? hidden.filter((other) => other !== id) : [...hidden, id];
 
-export const FILTER_GRID = "grid grid-cols-1 gap-1 lg:grid-cols-2";
+export const FILTER_GRID = "grid grid-cols-1 gap-1 lg:grid-cols-2 lg:gap-y-0.25";
+
+export const FILTER_HEADING =
+  "border-b border-w3-frame px-2 text-w3-muted w3-type-counter lg:text-lg/5";
 
 export const FILTER_CONTROL =
   "cursor-pointer bg-w3-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright focus-visible:after:visible";
 
 export function FilterHeader(props: { readonly id: string; readonly name: string }): ReactNode {
   return (
-    <p
-      id={props.id}
-      className="mb-1 border-b border-w3-frame px-2 pb-1 text-w3-muted w3-type-counter"
-    >
+    <p id={props.id} className={`${FILTER_HEADING} mb-1 pb-1 lg:mb-0.5 lg:pb-0`}>
       {props.name}
     </p>
   );
@@ -49,19 +49,26 @@ export function FilterRow(props: {
           : t("filters.pinCount", { count, number })
       }
       onPressedChange={props.onToggle}
-      className={`${FILTER_CONTROL} group/filter w3-sel-map relative flex min-h-8.75 min-w-0 w-full items-center gap-1 pe-1.5 text-start text-w3-text`}
+      onPointerEnter={({ currentTarget }) => {
+        const label = currentTarget.querySelector("[data-part=label]");
+        if (label !== null && label.scrollWidth > label.clientWidth) {
+          currentTarget.title = props.name;
+        }
+      }}
+      onPointerLeave={({ currentTarget }) => currentTarget.removeAttribute("title")}
+      className={`${FILTER_CONTROL} group/filter w3-sel-map relative flex min-h-8.75 min-w-0 w-full items-center gap-1 pe-1.5 text-start text-w3-text lg:min-h-7.5 lg:gap-0.5 lg:pe-1`}
     >
       {props.icon === undefined ? null : (
         <span
           aria-hidden="true"
-          className="relative grid h-8.75 w-9 shrink-0 place-items-center opacity-50 group-aria-pressed/filter:opacity-100"
+          className="relative grid h-8.75 w-9 shrink-0 place-items-center opacity-50 group-aria-pressed/filter:opacity-100 lg:h-7.5 lg:w-8"
         >
           {props.icon}
         </span>
       )}
       <span
         data-part="label"
-        className={`min-w-0 grow wrap-anywhere py-1 text-w3-sub w3-type-counter group-aria-pressed/filter:text-inherit ${props.icon === undefined ? "ps-2" : ""}`}
+        className={`min-w-0 grow truncate py-1 text-w3-sub w3-type-counter group-aria-pressed/filter:text-inherit lg:py-0 ${props.icon === undefined ? "ps-2" : ""}`}
       >
         {props.name}
       </span>

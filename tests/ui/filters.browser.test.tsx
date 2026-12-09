@@ -1,4 +1,4 @@
-﻿import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Schema } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { Suspense } from "react";
@@ -95,10 +95,16 @@ test("regional pin rows show localized names and counts, even when a type is hid
   await expect.element(rift()).toHaveAccessibleDescription("1 pin");
   await expect.element(pinFilter("Notice Board", "NoticeBoard")).not.toBeInTheDocument();
   await expect.element(categoryFilter(en.filters.category.other, "other")).not.toBeInTheDocument();
-  await expect.element(row(en.filters.expansion.base, 4)).toHaveAttribute(...SHOWN);
+  await expect.element(row(en.filters.expansion.base, 5)).toHaveAttribute(...SHOWN);
   await expect.element(row(en.filters.expansion.heartsOfStone, 1)).toHaveAttribute(...SHOWN);
-  await expect.element(row(en.filters.expansion.bloodAndWine, 0)).toHaveAttribute(...SHOWN);
-  expect(document.querySelectorAll("button[aria-pressed]")).toHaveLength(17);
+  await expect.element(row(en.filters.expansion.bloodAndWine, 0)).not.toBeInTheDocument();
+  expect(document.querySelectorAll("button[aria-pressed]")).toHaveLength(16);
+  expect([...document.querySelectorAll("h3")].map((header) => header.textContent)).toEqual([
+    "Common places",
+    en.filters.category.exploration,
+    "Workshops",
+    en.filters.category.hidden,
+  ]);
 
   const label = (element: Element) =>
     getComputedStyle(element.querySelector("[data-part=label]")!).color;
@@ -123,7 +129,7 @@ test("a pin toggle preserves its siblings and a mixed category click shows the w
   await expect.element(signpost()).toHaveAttribute(...HIDDEN);
   await expect.element(harbor()).toHaveAttribute(...HIDDEN);
   await expect.element(showing(2, 6)).toBeVisible();
-  await expect.element(row(en.filters.expansion.base, 1)).toHaveAttribute(...SHOWN);
+  await expect.element(row(en.filters.expansion.base, 5)).toHaveAttribute(...SHOWN);
 });
 
 test("hiding an expansion keeps its pin type in the list", async () => {
@@ -175,15 +181,16 @@ test("the bulk pin actions allow individual recovery and Reset restores the defa
 
 test("Hide counts removes badges and survives a new registry until Reset", async () => {
   const counts = action(en.filters.hideCounts);
+  const showCounts = action(en.filters.showCounts);
   const first = await mount();
   await counts.click();
-  await expect.element(counts).toHaveAttribute(...SHOWN);
+  await expect.element(showCounts).toHaveAttribute(...SHOWN);
   await expect.element(signpost()).not.toHaveAttribute("aria-description");
   expect(signpost().element().textContent).toBe("Signpost");
   await expect.element(action(en.filters.expansion.base)).toBeVisible();
   await first.unmount();
   await mount();
-  await expect.element(counts).toHaveAttribute(...SHOWN);
+  await expect.element(showCounts).toHaveAttribute(...SHOWN);
   await action(en.filters.reset).click();
   await expect.element(counts).toHaveAttribute(...HIDDEN);
   await expect.element(signpost()).toHaveAccessibleDescription("2 pins");

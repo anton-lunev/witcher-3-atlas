@@ -1,4 +1,4 @@
-﻿import { useAtom } from "@effect/atom-react";
+import { useAtom } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Toggle } from "@ui-sdk/react/toggle";
 import { useId, type ReactNode } from "react";
@@ -14,13 +14,13 @@ import { DEFAULT_FILTERS, filtersAtom, hideLegendCountsAtom } from "../state/pre
 import {
   FILTER_CONTROL,
   FILTER_GRID,
+  FILTER_HEADING,
   FilterHeader,
   FilterRow,
   LegendIcon,
   toggled,
 } from "./FilterRow.tsx";
 
-const CATEGORIES_IN_LEGEND = CATEGORIES.toReversed();
 const ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 rounded-sm border border-w3-frame px-1.5 text-w3-text w3-type-counter`;
 
 export function MapFilters(props: {
@@ -47,6 +47,7 @@ export function MapFilters(props: {
     "blood-and-wine": t("filters.expansion.bloodAndWine"),
   };
   const { counts } = props;
+  const expansions = Expansion.literals.filter((id) => counts.expansions[id] > 0);
   const legendNames = new Map(
     props.legend?.pinTypes.map(({ pinType, nameStringId }) => [
       pinType,
@@ -62,14 +63,14 @@ export function MapFilters(props: {
     }));
 
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-3 lg:gap-1">
       <p className="sr-only">
         {t("filters.showing", {
           visible: formatNumber(counts.visible, i18n.language),
           total: formatNumber(counts.total, i18n.language),
         })}
       </p>
-      <div className="grid gap-1 border-b border-w3-frame pb-2">
+      <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
         {/* Keep the Group nearby pins preference with these legend settings. */}
         <div className="flex flex-wrap gap-1">
           <Button className={ACTION} onClick={() => setAllPins(true)}>
@@ -92,11 +93,11 @@ export function MapFilters(props: {
             pressed={hideCounts}
             onPressedChange={setHideCounts}
           >
-            {t("filters.hideCounts")}
+            {hideCounts ? t("filters.showCounts") : t("filters.hideCounts")}
           </Toggle>
         </div>
       </div>
-      {CATEGORIES_IN_LEGEND.map(({ id }) => {
+      {CATEGORIES.map(({ id }) => {
         const rows = [...pinTypes].flatMap((pinType) => {
           const number = counts.pinTypes.get(pinType) ?? 0;
           return number > 0 && categoryOf(pinType) === id
@@ -110,11 +111,11 @@ export function MapFilters(props: {
         const someShown = rows.some(({ shown }) => shown);
         return (
           <div key={id} role="group" aria-labelledby={headerId}>
-            <h3 id={headerId} aria-label={name} className="mb-1">
+            <h3 id={headerId} aria-label={name} className="mb-1 lg:mb-0.5">
               <Button
                 aria-label={t("filters.categoryToggle", { name, id })}
                 aria-pressed={allShown || (someShown ? "mixed" : false)}
-                className={`${FILTER_CONTROL} w3-sel-map relative block min-h-6 w-full border-b border-w3-frame px-2 py-1 text-start text-w3-muted w3-type-counter`}
+                className={`${FILTER_CONTROL} ${FILTER_HEADING} w3-sel-map relative block min-h-6 w-full py-1 text-start lg:min-h-0 lg:py-0`}
                 onClick={() =>
                   setFilters((current) => {
                     const hide = rows.every(({ pinType }) => pinTypeShown(pinType, current));
@@ -163,26 +164,28 @@ export function MapFilters(props: {
           </div>
         );
       })}
-      <div role="group" aria-labelledby={expansionsId}>
-        <FilterHeader id={expansionsId} name={t("filters.expansions")} />
-        <div className={FILTER_GRID}>
-          {Expansion.literals.map((id) => (
-            <FilterRow
-              key={id}
-              name={expansionName[id]}
-              number={counts.expansions[id]}
-              hideCount={hideCounts}
-              shown={!filters.hiddenExpansions.includes(id)}
-              onToggle={() =>
-                setFilters((current) => ({
-                  ...current,
-                  hiddenExpansions: toggled(current.hiddenExpansions, id),
-                }))
-              }
-            />
-          ))}
+      {expansions.length > 0 ? (
+        <div role="group" aria-labelledby={expansionsId}>
+          <FilterHeader id={expansionsId} name={t("filters.expansions")} />
+          <div className={FILTER_GRID}>
+            {expansions.map((id) => (
+              <FilterRow
+                key={id}
+                name={expansionName[id]}
+                number={counts.expansions[id]}
+                hideCount={hideCounts}
+                shown={!filters.hiddenExpansions.includes(id)}
+                onToggle={() =>
+                  setFilters((current) => ({
+                    ...current,
+                    hiddenExpansions: toggled(current.hiddenExpansions, id),
+                  }))
+                }
+              />
+            ))}
+          </div>
         </div>
-      </div>
+      ) : null}
       <QuestTypeFilter />
     </div>
   );

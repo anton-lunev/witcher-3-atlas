@@ -1,4 +1,4 @@
-﻿import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
@@ -130,8 +130,6 @@ const LEGEND_ROWS = [
   pinFilterName("Signpost", "RoadSign"),
   pinFilterName("Entrance", "Entrance"),
   option(en.filters.expansion.base, 3),
-  option(en.filters.expansion.heartsOfStone, 0),
-  option(en.filters.expansion.bloodAndWine, 0),
   en.quests.legendType.main,
   en.quests.legendType.secondary,
   en.quests.legendType.contract,
@@ -265,6 +263,9 @@ test("an agent can hide all pins, show them again, hide counts and reset", async
   await expect.element(showing(3, 3)).toBeVisible();
   await act({ ref: en.filters.hideCounts, action: "setPressed", args: [true] });
   await expect.element(entrance).not.toHaveAttribute("aria-description");
+  await act({ ref: en.filters.showCounts, action: "setPressed", args: [false] });
+  await expect.element(entrance).toHaveAccessibleDescription("2 pins");
+  await act({ ref: en.filters.hideCounts, action: "setPressed", args: [true] });
   await act({ ref: en.filters.reset, action: "press" });
   await expect.element(entrance).toHaveAccessibleDescription("2 pins");
 });

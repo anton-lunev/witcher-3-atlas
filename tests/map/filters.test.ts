@@ -1,4 +1,4 @@
-﻿import { expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { countFeatures, isVisible } from "../../src/map/filters.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import { feature } from "../builders.ts";
@@ -57,11 +57,11 @@ test("with default filters hidden pins count toward the region total", () => {
     total: 6,
     visible: 5,
     pinTypes: REGIONAL_COUNTS,
-    expansions: { base: 4, "hearts-of-stone": 1, "blood-and-wine": 0 },
+    expansions: { base: 5, "hearts-of-stone": 1, "blood-and-wine": 0 },
   });
 });
 
-test("hiding an expansion leaves regional counts and hiding a category changes expansion counts", () => {
+test("hiding an expansion or category leaves regional counts intact", () => {
   expect(
     countFeatures(FEATURES, {
       hiddenCategories: ["hidden"],
@@ -71,7 +71,7 @@ test("hiding an expansion leaves regional counts and hiding a category changes e
     total: 6,
     visible: 4,
     pinTypes: REGIONAL_COUNTS,
-    expansions: { base: 4, "hearts-of-stone": 1, "blood-and-wine": 0 },
+    expansions: { base: 5, "hearts-of-stone": 1, "blood-and-wine": 0 },
   });
   expect(
     countFeatures(FEATURES, { hiddenCategories: ["hidden", "general"], hiddenExpansions: [] }),
@@ -79,7 +79,7 @@ test("hiding an expansion leaves regional counts and hiding a category changes e
     total: 6,
     visible: 2,
     pinTypes: REGIONAL_COUNTS,
-    expansions: { base: 1, "hearts-of-stone": 1, "blood-and-wine": 0 },
+    expansions: { base: 5, "hearts-of-stone": 1, "blood-and-wine": 0 },
   });
 });
 

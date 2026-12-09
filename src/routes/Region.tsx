@@ -281,9 +281,8 @@ function RegionPage(): ReactNode {
         <div className={`${PART} lg:top-1.75 lg:left-15`}>
           <RegionName name={name} />
         </div>
-        {/* Three result rows still fit on short screens by stacking over the legend (docs/ui.md §9.2). */}
         <div
-          className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-82.5 lg:[--search-results-max-height:var(--spacing-w3-search-results)]`}
+          className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-82.5 lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
         >
           <SearchBox
             ref={searchField}
@@ -381,7 +380,7 @@ function RegionPage(): ReactNode {
           >
             <div
               ref={filtersOpen ? revealOnPhone : undefined}
-              className={`${PANEL} relative mx-auto max-h-72 w-full max-w-w3-legend overflow-hidden phone-map:max-h-w3-phone-panel lg:max-h-w3-legend-desktop lg:w-w3-legend`}
+              className={`${PANEL} relative mx-auto max-h-72 w-full max-w-w3-legend overflow-hidden phone-map:max-h-w3-phone-panel lg:max-h-w3-legend-desktop lg:w-w3-legend-wide lg:max-w-none`}
             >
               <div className="max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 [scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]">
                 <MapFilters
