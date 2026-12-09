@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "../../src/components/ui/dialog.tsx";
 import { TEXT_BUTTON } from "../../src/ui/classes.ts";
+import { RegionName } from "../../src/ui/RegionName.tsx";
 
 const LABEL = "label";
 const root = () => getComputedStyle(document.documentElement);
@@ -89,6 +90,32 @@ test("a text button: panel fill, 24 px #a08968 in upper case, square; #ede0ce un
   expect(getComputedStyle(disabled!).color).toBe("rgb(99, 95, 94)");
   await userEvent.hover(active!);
   await expect.poll(() => getComputedStyle(active!).color).toBe("rgb(237, 224, 206)");
+});
+
+/** Where a text's baseline is, from its element's top: an empty inline block put on its line. */
+function baselineBelowTop(element: Element): number {
+  const text = [...element.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
+  if (text === undefined) throw new Error("no text");
+  const line = document.createElement("span");
+  const mark = document.createElement("span");
+  mark.style.display = "inline-block";
+  text.replaceWith(line);
+  line.append(text, mark);
+  return mark.getBoundingClientRect().top - element.getBoundingClientRect().top;
+}
+
+test("a text button and the region name have the region box's baseline, 31.51 px down (sections 6.7, 12)", async () => {
+  await render(
+    <>
+      <Button className={TEXT_BUTTON}>{LABEL}</Button>
+      <RegionName name="Velen" />
+    </>,
+  );
+  await document.fonts.ready;
+  expect([
+    baselineBelowTop(page.getByRole("button").element()),
+    baselineBelowTop(page.getByRole("heading").element()),
+  ]).toEqual([expect.closeTo(31.51, 1), expect.closeTo(31.51, 1)]);
 });
 
 test("keyboard focus is a 2 px #ff9900 outline 2 px out (section 10)", async () => {

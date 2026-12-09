@@ -30,11 +30,13 @@ export const HINT_LABEL = "text-[22px] text-w3-hint w3-glow";
  * Works on a generated `Button` and on a link; on a `Button` it also replaces the generated
  * colours, size, weight, press offset, fade and transition, which the game does not have. The type
  * role is important because the generated `text-sm` comes later in the stylesheet and would win.
+ * The label's baseline is the region box's, 31.51 px below the top (the field at y 895.25 in a box
+ * from 886.95, then the 2 px gutter and 18100 / 20480 × 24): centred, then 1.3 px lower.
  */
 export const TEXT_BUTTON = [
   PANEL,
   "w3-sel-map w3-type-header! text-w3-muted",
-  "inline-flex h-auto min-h-[48.14px] items-center justify-center whitespace-nowrap px-[10px] font-normal",
+  "inline-flex h-auto min-h-[48.14px] items-center justify-center whitespace-nowrap px-[10px] pt-[1.3px] pb-0 font-normal",
   "transition-none hover:bg-w3-panel hover:text-w3-bright focus-visible:border-transparent",
   "active:after:visible active:not-aria-[haspopup]:translate-y-0 aria-pressed:after:visible",
   "disabled:text-w3-disabled disabled:opacity-100",
