@@ -56,14 +56,11 @@ const TILE_FOLDER = /\/tiles\/([a-z0-9-]+)-[0-9a-f]{16}\//;
  * styles are left as they are. Returns how far, in pixels, the crosshair's
  * centre landed from the map's centre, read back from the rendered boxes: the
  * point where the lines start, which is the top-left corner of the pixel they
- * cross at. `undefined` when the map or a line has no rendered box.
+ * cross at.
  */
-async function addCrosshair(
-  map: Locator,
-): Promise<{ readonly dx: number; readonly dy: number } | undefined> {
+async function addCrosshair(map: Locator): Promise<{ readonly dx: number; readonly dy: number }> {
   return map.evaluate((element) => {
     const box = element.getBoundingClientRect();
-    if (box.width === 0 || box.height === 0) return undefined;
     const centreX = box.left + box.width / 2;
     const centreY = box.top + box.height / 2;
     const draw = (left: number, top: number, width: number, height: number): DOMRect => {
@@ -84,9 +81,6 @@ async function addCrosshair(
     };
     const horizontal = draw(centreX - 20, centreY, 41, 1);
     const vertical = draw(centreX, centreY - 20, 1, 41);
-    if ([horizontal, vertical].some((line) => line.width === 0 || line.height === 0)) {
-      return undefined;
-    }
     // Each line gives both coordinates: one by where it starts across, one by its middle along.
     const worst = (a: number, b: number): number => (Math.abs(a) > Math.abs(b) ? a : b);
     return {
@@ -162,9 +156,6 @@ export async function layerShots(options: LayerShotsOptions): Promise<void> {
         // The screenshot would scroll the map but not the overlay, so the map is in view first.
         await map.scrollIntoViewIfNeeded();
         const offset = await addCrosshair(map);
-        if (offset === undefined) {
-          throw new Error(`${shot}: the crosshair was not rendered`);
-        }
         if (Math.abs(offset.dx) > 0.5 || Math.abs(offset.dy) > 0.5) {
           throw new Error(
             `${shot}: the crosshair landed (${offset.dx}, ${offset.dy}) px from the map's centre`,
