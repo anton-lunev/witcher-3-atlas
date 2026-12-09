@@ -7,9 +7,13 @@ import { parseResource } from "../../tools/extract/cr2w.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import { PIN_MOVIE, buildPinSymbols } from "../../tools/extract/pin-symbols.ts";
 import { runExtract } from "../../tools/extract/run.ts";
-import { readSwfTextures } from "../../tools/extract/swf.ts";
+import { swfTexturesOf } from "../../tools/extract/swf.ts";
 import { contentHash } from "../../tools/hash.ts";
-import { FIXTURE_MOVIE, pinMovieResource } from "../../tools/fixtures/pin-symbols.ts";
+import {
+  FIXTURE_MOVIE,
+  FIXTURE_TEXTURE,
+  pinMovieResource,
+} from "../../tools/fixtures/pin-symbols.ts";
 import {
   emptyDir,
   filesOf,
@@ -38,7 +42,7 @@ test("the movie is the first chunk's tail, and the texture chunk decodes", () =>
       "CSwfTexture",
     ]);
     expect([...resource.chunks[0]!.tail.subarray(4, 8)]).toEqual([0x43, 0x46, 0x58, 12]);
-    const texture = readSwfTextures(bytes, PIN_MOVIE).get("panel-worldmap{fixture}_i1.dds");
+    const texture = swfTexturesOf(resource, PIN_MOVIE).get(FIXTURE_TEXTURE.linkageName);
     expect([
       texture?.width,
       texture?.height,

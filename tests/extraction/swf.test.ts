@@ -15,24 +15,11 @@ const FILE = "fixture.redswf";
 const CLASS = "panel_worldmap_fla.PinIcon_122";
 const body = writeMovie(FIXTURE_MOVIE);
 const fontTail = writeSwfTail(writeMovie(FIXTURE_FONT_MOVIE), { version: 15 });
+const font = readSwfTail(fontTail, "fonts.redswf", FONT_SWF_VERSIONS);
 const SOURCES: PinSources = {
-  textures: new Map([
-    [
-      "panel-worldmap{fixture}_i1.dds",
-      {
-        linkageName: "panel-worldmap{fixture}_i1.dds",
-        width: 8,
-        height: 8,
-        rgba: FIXTURE_TEXTURE.rgba,
-      },
-    ],
-  ]),
+  textures: new Map([[FIXTURE_TEXTURE.linkageName, FIXTURE_TEXTURE]]),
   fonts: {
-    movie: parseMovie(
-      readSwfTail(fontTail, "fonts.redswf", FONT_SWF_VERSIONS).body,
-      15,
-      "fonts.redswf",
-    ),
+    movie: parseMovie(font.body, font.version, "fonts.redswf"),
     classes: new Map([["NormalFont", { name: "Fixture Sans", bold: false, italic: false }]]),
   },
 };
@@ -374,6 +361,18 @@ test("a frame whose viewBox rounds to no width or height is a skipped frame", ()
   ]);
 });
 
+test("a frame label without its NUL is refused at the string's first byte", () => {
+  const bytes = writeMovie(oneFrame("Dot", [-10, -10, 10, 10]));
+  const at = Buffer.from(bytes).indexOf("Dot ");
+  // The label now runs to the end of its tag.
+  bytes[at + 3] = 0x78;
+  expect(failure(() => parseMovie(bytes, 12, FILE))).toEqual({
+    file: FILE,
+    offset: at,
+    reason: "string has no terminating NUL",
+  });
+});
+
 test("truncation at each level names the file and the offset", () => {
   const tail = writeSwfTail(body);
   const padded = new Uint8Array(4096).fill(0x5a);
@@ -428,7 +427,7 @@ test("a declared length below the 8 bytes of the header is corrupt input", () =>
 });
 
 test("the font movie is read as SWF 15 only where the font versions allow it", () => {
-  expect(readSwfTail(fontTail, "fonts.redswf", FONT_SWF_VERSIONS).version).toBe(15);
+  expect(font.version).toBe(15);
   expect(caught(() => readSwfTail(fontTail, "fonts.redswf"))).toEqual(
     new UnsupportedVersion({ file: "fonts.redswf", found: "SWF 15", supported: "SWF 12" }),
   );

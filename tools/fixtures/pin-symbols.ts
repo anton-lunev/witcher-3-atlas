@@ -1,4 +1,5 @@
 import { FONTS_XML, PIN_MOVIE, PIN_SPRITE_CLASS } from "../extract/pin-symbols.ts";
+import type { SwfTexture } from "../extract/swf.ts";
 import type { FixturePart } from "./build.ts";
 import { u32 } from "./encode.ts";
 import { encodeSolidBlocks } from "./write-texture-cache.ts";
@@ -227,23 +228,26 @@ export const FIXTURE_FONT_MOVIE: MovieFixture = {
 };
 
 /** The fixture texture: 8 × 8 pixels, the top-left 4 × 4 white, the rest black, all opaque. */
-export const FIXTURE_TEXTURE = {
+export const FIXTURE_TEXTURE: SwfTexture = {
+  linkageName: TEXTURE,
   width: 8,
   height: 8,
   rgba: new Uint8Array(8 * 8 * 4).map((_, index) =>
     index % 4 === 3 || (Math.floor(index / 32) < 4 && index % 32 < 16) ? 255 : 0,
   ),
-} as const;
+};
+
+const blocks = encodeSolidBlocks({ path: TEXTURE, ...FIXTURE_TEXTURE });
 
 /**
- * The texture chunk's tail: an unread u32, one mip of 8 × 8 pixels (width,
- * height, pitch, size and one more u32), then its four DXT5 blocks in row order.
+ * The texture chunk's tail: an unread u32, one mip (width, height, pitch,
+ * size and one more u32), then its DXT5 blocks in row order.
  */
 const textureTail = Uint8Array.from([
   ...u32(0),
   ...u32(1),
-  ...[8, 8, 32, 64, 0].flatMap(u32),
-  ...encodeSolidBlocks({ path: TEXTURE, ...FIXTURE_TEXTURE }),
+  ...[FIXTURE_TEXTURE.width, FIXTURE_TEXTURE.height, 32, blocks.length, 0].flatMap(u32),
+  ...blocks,
 ]);
 
 /** The world map movie resource of `movie`: its `CSwfResource` chunk, then the texture's chunk unless `texture` is false. */
@@ -261,8 +265,8 @@ export const pinMovieResource = (movie = FIXTURE_MOVIE, texture = true): Uint8Ar
               className: "CSwfTexture",
               properties: [
                 prop("linkageName", "String", TEXTURE),
-                prop("width", "Uint32", 8),
-                prop("height", "Uint32", 8),
+                prop("width", "Uint32", FIXTURE_TEXTURE.width),
+                prop("height", "Uint32", FIXTURE_TEXTURE.height),
                 prop("compression", "ETextureCompression", "TCM_DXTAlpha"),
               ],
               tail: textureTail,

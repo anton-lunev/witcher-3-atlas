@@ -780,7 +780,3 @@ export function swfTexturesOf(resource: Resource, file: string): ReadonlyMap<str
   }
   return textures;
 }
-
-/** `swfTexturesOf` the `.redswf` resource in `bytes`. */
-export const readSwfTextures = (bytes: Uint8Array, file: string): ReadonlyMap<string, SwfTexture> =>
-  swfTexturesOf(parseResource(bytes, file), file);
