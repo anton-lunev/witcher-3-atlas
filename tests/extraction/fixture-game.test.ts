@@ -132,12 +132,19 @@ test("parts that share a depot path, a texture path or a string ID are a plain e
 const build = (...args: ReadonlyArray<string>) =>
   spawnSync(process.execPath, ["tools/fixtures/build.ts", ...args], { encoding: "utf8" });
 
-test("the build command writes the fixture to --out, and without it prints its usage", () => {
-  const out = join(tempDir("atlas-build-"), "game");
-  const built = build("--out", out);
-  expect([built.status, built.stderr]).toEqual([0, ""]);
-  expect(contentsOf(out)).toEqual(contentsOf(root));
-  const usage = build();
-  expect(usage.status).toBe(1);
-  expect(usage.stderr).toMatch(/^usage: node tools\/fixtures\/build\.ts --out <dir>\r?\n$/);
-});
+// Two Node processes: about 0.5 s each alone, up to 3 s each under the full suite's load (measured).
+test(
+  "the build command writes the fixture to --out, and without it prints its usage",
+  {
+    timeout: 30_000,
+  },
+  () => {
+    const out = join(tempDir("atlas-build-"), "game");
+    const built = build("--out", out);
+    expect([built.status, built.stderr]).toEqual([0, ""]);
+    expect(contentsOf(out)).toEqual(contentsOf(root));
+    const usage = build();
+    expect(usage.status).toBe(1);
+    expect(usage.stderr).toMatch(/^usage: node tools\/fixtures\/build\.ts --out <dir>\r?\n$/);
+  },
+);

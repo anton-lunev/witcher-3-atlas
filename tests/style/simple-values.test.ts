@@ -123,6 +123,18 @@ const ALLOWLIST: readonly AllowEntry[] = [
     value: "[minmax(0,1fr)_auto]",
     reason: "Allow shortcut descriptions to wrap beside keycaps of varying widths.",
   },
+  {
+    file: "src/index.css",
+    value: "calc(1px * sqrt(0.5))",
+    reason:
+      "The map label's shadow offset, 1 px at 45 degrees as the canvas draws it; a token, so the scan exempts it, listed because it is a fraction of a pixel.",
+  },
+  {
+    file: "src/index.css",
+    value: "calc(2px * sqrt(0.75))",
+    reason:
+      "The map label's shadow blur, 2σ of the game's three 2 px box blurs (docs/ui.md section 4.5); a token, listed for the same reason.",
+  },
 ];
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -460,9 +472,10 @@ function scanFile(file: string, source: string, allowlist: readonly AllowEntry[]
 }
 
 describe("simple CSS values", () => {
-  test("every allowlist entry names a checked file and carries a reason", () => {
+  test("every allowlist entry names a checked file that holds its value, and carries a reason", () => {
     for (const entry of ALLOWLIST) {
       expect(CHECKED_FILES).toContain(entry.file);
+      expect(fs.readFileSync(path.join(ROOT, entry.file), "utf8")).toContain(entry.value);
       expect(entry.value.trim().length).toBeGreaterThan(0);
       expect(entry.reason.trim().length).toBeGreaterThan(0);
     }

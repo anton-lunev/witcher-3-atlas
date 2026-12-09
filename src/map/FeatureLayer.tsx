@@ -3,6 +3,7 @@ import type { Feature, FeatureId } from "../data/schema.ts";
 import type { Filters } from "../state/preferences.ts";
 import {
   createFeatureLayer,
+  refreshLayerTokens,
   setLayerArt,
   setLayerFilters,
   setLayerLabels,
@@ -10,6 +11,7 @@ import {
 } from "./features.ts";
 import { useMap } from "./MapContext.ts";
 import type { PinArtSet } from "./pin-art.ts";
+import { refreshWhenMapTokensReady } from "./tokens.ts";
 
 // The layer keeps the features it was made with, so key this by the region id.
 // Every other prop is applied to the layer as it changes.
@@ -24,7 +26,10 @@ export function FeatureLayer(props: {
   const [layer] = useState(() => createFeatureLayer(props.features, props.filters, props.art));
   useEffect(() => {
     map.addLayer(layer);
+    // A badge, count or label drawn before the atlas font loaded is drawn again once it has.
+    const cancelRefresh = refreshWhenMapTokensReady(() => refreshLayerTokens(layer));
     return () => {
+      cancelRefresh();
       map.removeLayer(layer);
     };
   }, [map, layer]);

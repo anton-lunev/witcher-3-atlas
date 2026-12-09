@@ -127,13 +127,13 @@ test("a square with a hole: the hole's edges carry the fill on their other side 
       {
         _tag: "Fill",
         d: "M-100 -100L100 -100L100 100L-100 100L-100 -100ZM40 -40L-40 -40L-40 40L40 40L40 -40Z",
-        paint: { colour: "#ffffff", role: "glyph" },
+        paint: { colour: "#ffffff" },
       },
     ],
   });
 });
 
-test("two fills share an edge, and a colour without a role keeps only its literal value", () => {
+test("two fills share an edge, and each keeps its literal colour", () => {
   expect(symbol("Whetstone")).toEqual({
     id: "Whetstone",
     frame: 2,
@@ -142,7 +142,7 @@ test("two fills share an edge, and a colour without a role keeps only its litera
       {
         _tag: "Fill",
         d: "M10 -50L10 10L-50 10L-50 -50L10 -50Z",
-        paint: { colour: "#ff9900", role: "quest" },
+        paint: { colour: "#ff9900" },
       },
       { _tag: "Fill", d: "M10 10L10 -50L70 -50L70 10L10 10Z", paint: { colour: "#123456" } },
     ],
@@ -162,12 +162,12 @@ test("a curved edge in a nested sprite, clipped by a mask, under a shape above t
           {
             _tag: "Fill",
             d: "M70 -10L10 -10Q40 -70 70 -10Z",
-            paint: { colour: "#89d889", role: "travel" },
+            paint: { colour: "#89d889" },
           },
           {
             _tag: "Stroke",
             d: "M70 -10Q40 -70 10 -10",
-            paint: { colour: "#343433", role: "dark" },
+            paint: { colour: "#343433" },
             width: 6,
             cap: "butt",
             join: "miter",
@@ -178,7 +178,7 @@ test("a curved edge in a nested sprite, clipped by a mask, under a shape above t
       {
         _tag: "Fill",
         d: "M-25 -25L25 -25L25 25L-25 25L-25 -25ZM10 -10L-10 -10L-10 10L10 10L10 -10Z",
-        paint: { colour: "#ffffff", role: "glyph" },
+        paint: { colour: "#ffffff" },
       },
     ],
   });
@@ -299,7 +299,7 @@ test("a fill drawn on the side the convention does not expect still gives its ar
         {
           _tag: "Fill",
           d: "M-50 -50L-50 50L50 50L50 -50L-50 -50Z",
-          paint: { colour: "#ffffff", role: "glyph" },
+          paint: { colour: "#ffffff" },
         },
       ],
     },

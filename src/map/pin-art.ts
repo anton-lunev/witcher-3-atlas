@@ -4,15 +4,17 @@ import { Atom } from "effect/reactivity";
 import {
   atlasRuntime,
   entryAtom,
+  featuresAtom,
   MANIFEST_IDLE,
   pinSymbolsAtom,
   uiElementsAtom,
 } from "../data/atlas-data.ts";
-import type { PinArt, PinPicture } from "../data/schema.ts";
+import type { PinArt, PinPicture, RegionId } from "../data/schema.ts";
 import { artFile } from "../ui/gameUi.tsx";
 
 export interface PinArtSet {
   readonly symbols: ReadonlyMap<string, PinArt>;
+  // Only the pictures of the region's pin types.
   readonly images: ReadonlyMap<string, HTMLImageElement>;
   readonly glow: { readonly picture: PinPicture; readonly image: HTMLImageElement } | undefined;
 }
@@ -24,44 +26,64 @@ const decodedImage = async (url: string): Promise<HTMLImageElement> => {
   return image;
 };
 
-// The page that reads the entry shows its failure, so only these files' failures are logged.
-export const pinArtAtom = atlasRuntime
-  .atom((get) =>
-    Effect.gen(function* () {
-      yield* get.result(entryAtom);
-      return yield* Effect.gen(function* () {
-        const file = yield* get.result(pinSymbolsAtom);
-        if (file === undefined) return undefined;
-        // Only the selection glow needs the interface elements: without them the pins keep their pictures.
-        const ui = yield* get
-          .result(uiElementsAtom)
-          .pipe(
-            Effect.catch((error) =>
-              Effect.logError(
-                "the interface elements; pins drawn without the selection glow",
-                error,
-              ).pipe(Effect.as(undefined)),
-            ),
+const pinArt = (id: RegionId, ratio: number) =>
+  atlasRuntime
+    .atom((get) =>
+      Effect.gen(function* () {
+        // The page that reads the entry and the features shows their failure, so only the
+        // pin files' failures are logged.
+        yield* get.result(entryAtom);
+        const { features } = yield* get.result(featuresAtom(id));
+        return yield* Effect.gen(function* () {
+          const file = yield* get.result(pinSymbolsAtom);
+          if (file === undefined) return undefined;
+          // Read before any picture loads: a dependency that settles later runs this atom again.
+          const ui = yield* get
+            .result(uiElementsAtom)
+            .pipe(
+              Effect.catch((error) =>
+                Effect.logError(
+                  "the interface elements; pins drawn without the selection glow",
+                  error,
+                ).pipe(Effect.as(undefined)),
+              ),
+            );
+          const load = (picture: PinPicture) =>
+            Effect.tryPromise(() =>
+              decodedImage(`${import.meta.env.BASE_URL}${artFile(picture.files, ratio)}`),
+            );
+          const used = new Set(features.map((feature) => feature.pinType));
+          const images = yield* Effect.forEach(
+            file.symbols.filter((symbol) => used.has(symbol.id)),
+            (symbol) => load(symbol.map).pipe(Effect.map((image) => [symbol.id, image] as const)),
+            { concurrency: "unbounded" },
           );
-        const ratio = window.devicePixelRatio;
-        const load = (picture: PinPicture) =>
-          Effect.tryPromise(() =>
-            decodedImage(`${import.meta.env.BASE_URL}${artFile(picture.files, ratio)}`),
-          );
-        const images = yield* Effect.forEach(
-          file.symbols,
-          (symbol) => load(symbol.map).pipe(Effect.map((image) => [symbol.id, image] as const)),
-          { concurrency: "unbounded" },
-        );
-        const glow =
-          ui?.glow === undefined ? undefined : { picture: ui.glow, image: yield* load(ui.glow) };
-        const art: PinArtSet = {
-          symbols: new Map(file.symbols.map((symbol) => [symbol.id, symbol])),
-          images: new Map(images),
-          glow,
-        };
-        return art;
-      }).pipe(Effect.tapCause((cause) => Effect.logError("the pin symbols", cause)));
-    }),
-  )
-  .pipe(Atom.setIdleTTL(MANIFEST_IDLE));
+          const glowPicture = ui?.glow;
+          const glow =
+            glowPicture === undefined
+              ? undefined
+              : yield* load(glowPicture).pipe(
+                  Effect.map((image) => ({ picture: glowPicture, image })),
+                  Effect.catch((error) =>
+                    Effect.logError("the selection glow; pins drawn without it", error).pipe(
+                      Effect.as(undefined),
+                    ),
+                  ),
+                );
+          const art: PinArtSet = {
+            symbols: new Map(file.symbols.map((symbol) => [symbol.id, symbol])),
+            images: new Map(images),
+            glow,
+          };
+          return art;
+        }).pipe(Effect.tapCause((cause) => Effect.logError("the pin symbols", cause)));
+      }),
+    )
+    .pipe(Atom.setIdleTTL(MANIFEST_IDLE));
+
+const pinArtFamily = Atom.family((id: RegionId) =>
+  Atom.family((ratio: number) => pinArt(id, ratio)),
+);
+
+// Keyed by the device pixel ratio too, so a map made after a zoom change draws that ratio's files.
+export const pinArtAtom = (id: RegionId, ratio: number) => pinArtFamily(id)(ratio);

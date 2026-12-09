@@ -15,6 +15,7 @@ import {
   type QuestStart,
   type QuestType,
   type RegionId,
+  type RegionManifest,
   StringId,
   WorldMetres,
   WorldPosition,
@@ -295,11 +296,11 @@ function readJournal(resource: Resource, bundle: string): JournalQuest | undefin
     const fields = chunkFields(resource, objectiveChunk);
     const world = fields.finite("world");
     const count = fields.finite("count");
-    if (count !== undefined && !Number.isInteger(count)) {
+    if (count !== undefined && !(Number.isInteger(count) && count >= 0)) {
       throw new CorruptInput({
         file: resource.file,
         offset: 0,
-        reason: `chunk ${objectiveChunk.index}: count ${count} is not an integer`,
+        reason: `chunk ${objectiveChunk.index}: count ${count} is not a whole number`,
       });
     }
     return {
@@ -796,9 +797,51 @@ export function resolveQuests(
 }
 
 /**
+ * One `quest-outside-map` row per start or objective location with a stored
+ * position outside `bounds`, the region's map. The location stays in the
+ * index; the row makes the off-map marker visible in the coverage report.
+ */
+export function outsideMap(
+  index: QuestIndex,
+  bounds: RegionManifest["bounds"],
+): ReadonlyArray<UnresolvedRow> {
+  const outside = ({ x, y }: WorldPosition): boolean =>
+    x < bounds.minX || x > bounds.maxX || y < bounds.minY || y > bounds.maxY;
+  const placed = (location: QuestLocation): { tag: string; positions: Array<WorldPosition> } => {
+    switch (location._tag) {
+      case "Point":
+        return { tag: location.tag, positions: [location.position] };
+      case "SearchArea":
+        return { tag: location.tag, positions: [location.centre] };
+      case "MobileTarget":
+        return { tag: location.entityTag, positions: [...location.knownPositions] };
+      case "Unresolved":
+        return { tag: location.tag ?? "", positions: [] };
+      case "ConditionalTarget":
+        return placed(location.target);
+    }
+  };
+  const rows = (owner: string, locations: ReadonlyArray<QuestLocation>) =>
+    locations.flatMap((location): ReadonlyArray<UnresolvedRow> => {
+      const { tag, positions } = placed(location);
+      return positions.some(outside)
+        ? [{ kind: "quest-outside-map", reference: `${owner}#${tag}`, reason: "outside-bounds" }]
+        : [];
+    });
+  return index.quests.flatMap((quest) => [
+    ...rows(
+      quest.id,
+      quest.starts.map(({ location }) => location),
+    ),
+    ...quest.objectives.flatMap((objective) => rows(objective.id, objective.locations)),
+  ]);
+}
+
+/**
  * The quest stage of a detail region: `resolveQuests` with the run's English
  * table, the titles and objective texts marked for the strings file, the rows
- * and unresolved references added to the coverage, and the index written as
+ * and unresolved references added to the coverage, the locations outside
+ * `bounds` reported by `outsideMap`, and the index written as
  * `quests.<hash>.json` into `regionDir`. Returns the file name.
  */
 export function buildQuests(
@@ -806,6 +849,7 @@ export function buildQuests(
   region: RegionSource,
   regionDir: string,
   input: QuestStageInput,
+  bounds: RegionManifest["bounds"],
 ): string {
   const { index, rows, unresolved } = resolveQuests(region, input, context.english);
   for (const quest of index.quests) {
@@ -817,7 +861,7 @@ export function buildQuests(
   for (const row of rows) {
     context.coverage.source(row);
   }
-  for (const row of unresolved) {
+  for (const row of [...unresolved, ...outsideMap(index, bounds)]) {
     context.coverage.unresolved(row);
   }
   return writeHashed(regionDir, "quests", "json", stableJson(encodeQuestIndex(index)));

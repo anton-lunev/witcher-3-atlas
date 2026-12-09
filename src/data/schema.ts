@@ -203,7 +203,7 @@ export const InteriorId = Schema.String.pipe(Schema.brand("InteriorId"));
 export type InteriorId = typeof InteriorId.Type;
 
 export const FloorImage = Schema.Struct({
-  // Relative to the interiors file.
+  // Relative to the region manifest's folder, as the app and validate-dist resolve it.
   path: Schema.String,
   width: Schema.Int.check(Schema.isGreaterThan(0)),
   height: Schema.Int.check(Schema.isGreaterThan(0)),
@@ -266,7 +266,7 @@ export const QuestEvidence = Schema.Struct({
   join: Schema.Literals(["layer-entity", "cooked-quest-pin", "community"]),
   bundle: Schema.String,
   depotPath: Schema.String,
-  index: Schema.Int,
+  index: Schema.Natural,
 });
 export type QuestEvidence = typeof QuestEvidence.Type;
 
@@ -337,11 +337,11 @@ export type QuestStart = typeof QuestStart.Type;
 
 export const QuestObjective = Schema.Struct({
   id: ObjectiveId,
-  order: Schema.Int,
-  stage: Schema.Int,
+  order: Schema.Natural,
+  stage: Schema.Natural,
   branch: Schema.optionalKey(Schema.Int),
   textStringId: StringId,
-  count: Schema.optionalKey(Schema.Int),
+  count: Schema.optionalKey(Schema.Natural),
   locations: Schema.Array(QuestLocation),
 });
 export type QuestObjective = typeof QuestObjective.Type;
@@ -363,111 +363,19 @@ export const QuestIndex = Schema.Struct({
 });
 export type QuestIndex = typeof QuestIndex.Type;
 
-// The extractor's model of the game's vector art, from which it writes the art files
-// (tools/extract/art.ts); no file the app reads holds it. Pin symbols are in twips of the
-// game's 1920 × 1080 stage (20 per pixel), with the pin's anchor at (0, 0). Path data holds only
-// absolute M, L, Q and Z, and a number has at most one decimal.
-const PATH_NUMBER = String.raw`-?\d+(?:\.\d)?`;
-const POINT = `${PATH_NUMBER} ${PATH_NUMBER}`;
-export const PinPath = Schema.String.check(
-  Schema.isPattern(new RegExp(`^(?:M${POINT}(?:L${POINT}|Q${POINT} ${POINT}|M${POINT}|Z)*)+$`)),
-).pipe(Schema.brand("PinPath"));
-export type PinPath = typeof PinPath.Type;
+// An element's box in twips of the game's 1920 × 1080 stage (20 per pixel): x, y, width, height.
+export const ViewBox = Schema.Tuple([
+  Schema.Int,
+  Schema.Int,
+  Schema.Int.check(Schema.isGreaterThan(0)),
+  Schema.Int.check(Schema.isGreaterThan(0)),
+]);
+export type ViewBox = typeof ViewBox.Type;
 
 export const PinSymbolId = Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_]*$/)).pipe(
   Schema.brand("PinSymbolId"),
 );
 export type PinSymbolId = typeof PinSymbolId.Type;
-
-export const PinPaintRole = Schema.Literals([
-  "glyph",
-  "dark",
-  "disabled",
-  "quest",
-  "questAvailable",
-  "travel",
-  "heartsOfStone",
-  "bloodAndWine",
-]);
-export type PinPaintRole = typeof PinPaintRole.Type;
-
-const HexColour = Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/));
-
-export const PinPaint = Schema.Struct({
-  colour: HexColour,
-  role: Schema.optionalKey(PinPaintRole),
-  // Only below 1: the colour's alpha over 255, to 4 decimals. A pin symbol never has it.
-  alpha: Schema.optionalKey(Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }))),
-});
-export type PinPaint = typeof PinPaint.Type;
-
-const fill = { d: PinPath, paint: PinPaint };
-const stroke = {
-  d: PinPath,
-  paint: PinPaint,
-  width: Schema.Int.check(Schema.isGreaterThan(0)),
-  cap: Schema.Literals(["round", "butt", "square"]),
-  join: Schema.Literals(["round", "bevel", "miter"]),
-  miterLimit: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThan(0))),
-};
-export const PinPaintLayer = Schema.TaggedUnion({ Fill: fill, Stroke: stroke });
-export type PinPaintLayer = typeof PinPaintLayer.Type;
-
-const image = {
-  // The `contentHash` of the bitmap's size and pixels, which the extractor keeps beside the layers.
-  bitmap: Schema.String.check(Schema.isPattern(/^[0-9a-f]{16}$/)),
-  width: Schema.Int.check(Schema.isGreaterThan(0)),
-  height: Schema.Int.check(Schema.isGreaterThan(0)),
-  matrix: Schema.Tuple([
-    Schema.Finite,
-    Schema.Finite,
-    Schema.Finite,
-    Schema.Finite,
-    Schema.Finite,
-    Schema.Finite,
-  ]),
-  clip: PinPath,
-  smooth: Schema.Boolean,
-};
-export const PinFilter = Schema.Struct({
-  type: Schema.Literals(["dropShadow", "glow"]),
-  colour: HexColour,
-  alpha: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
-  blurX: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
-  blurY: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
-  passes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 31 })),
-  strength: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
-  angle: Schema.Finite,
-  distance: Schema.Finite,
-  knockout: Schema.Boolean,
-});
-export type PinFilter = typeof PinFilter.Type;
-export const PinFilteredLayer = Schema.TaggedUnion({ Fill: fill, Stroke: stroke, Image: image });
-export type PinFilteredLayer = typeof PinFilteredLayer.Type;
-export const PinLayer = Schema.TaggedUnion({
-  Fill: fill,
-  Stroke: stroke,
-  Image: image,
-  Clip: { clips: Schema.NonEmptyArray(PinPath), layers: Schema.NonEmptyArray(PinPaintLayer) },
-  Filter: {
-    filters: Schema.NonEmptyArray(PinFilter),
-    layers: Schema.NonEmptyArray(PinFilteredLayer),
-  },
-});
-export type PinLayer = typeof PinLayer.Type;
-
-export const PinSymbol = Schema.Struct({
-  id: PinSymbolId,
-  frame: Schema.Natural,
-  viewBox: Schema.Tuple([
-    Schema.Int,
-    Schema.Int,
-    Schema.Int.check(Schema.isGreaterThan(0)),
-    Schema.Int.check(Schema.isGreaterThan(0)),
-  ]),
-  layers: Schema.NonEmptyArray(PinLayer),
-});
-export type PinSymbol = typeof PinSymbol.Type;
 
 // The art files the extractor writes from the model (docs/data-sources.md, Art files), relative to
 // atlas.json: an SVG document, or a lossless WebP or PNG for an element that is one bitmap.
@@ -494,7 +402,7 @@ export type PinPicture = typeof PinPicture.Type;
 
 export const PinArt = Schema.Struct({
   id: PinSymbolId,
-  viewBox: PinSymbol.fields.viewBox,
+  viewBox: ViewBox,
   map: PinPicture,
   legend: PinPicture,
 });
@@ -507,29 +415,11 @@ export const PinSymbolsFile = Schema.Struct({
 });
 export type PinSymbolsFile = typeof PinSymbolsFile.Type;
 
-// The interface elements of the game's menu movies, in the layer model of the
-// pin symbols. A frame is drawn as a nine-slice image, a symbol at its size, a
-// bitmap from CSS.
+// The interface elements of the game's menu movies.
 export const UiElementName = Schema.String.check(Schema.isPattern(/^[a-z][A-Za-z0-9]*$/)).pipe(
   Schema.brand("UiElementName"),
 );
 export type UiElementName = typeof UiElementName.Type;
-
-export const UiSymbol = Schema.Struct({
-  name: UiElementName,
-  viewBox: PinSymbol.fields.viewBox,
-  layers: Schema.NonEmptyArray(PinLayer),
-});
-export type UiSymbol = typeof UiSymbol.Type;
-
-export const UiFrame = Schema.Struct({
-  ...UiSymbol.fields,
-  // Stage pixels from each edge.
-  slice: Schema.Finite.check(Schema.isGreaterThan(0)),
-  // The centre slice is drawn too.
-  fill: Schema.Boolean,
-});
-export type UiFrame = typeof UiFrame.Type;
 
 // The files of the interface elements. A symbol is drawn at its size, a frame as a nine-slice
 // image with its slice in CSS px, a bitmap from CSS.

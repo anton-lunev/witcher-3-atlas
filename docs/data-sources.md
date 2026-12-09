@@ -785,7 +785,7 @@ What it stores, per label:
 
 - The bounds as an integer viewBox in twips.
 - Fill, Stroke and Clip layers with absolute SVG path data (`M`, `L`, `Q`, `Z`) in twips, with at most one decimal, and the matrices applied.
-- For each paint, its literal colour and, where the colour has a theme role, that role.
+- For each paint, its literal colour and, where the colour has a theme role, that role. The extractor's model no longer stores the role, since the pins are files in the game's colours and nothing read it.
 
 Size and accuracy:
 

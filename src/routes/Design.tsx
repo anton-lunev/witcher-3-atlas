@@ -18,7 +18,7 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { PreviewPanel } from "../interiors/FloorPreview.tsx";
 import { InteriorPanel } from "../interiors/InteriorDialog.tsx";
 import { LayerSwitch } from "../map/LayerSwitch.tsx";
-import { MAP_SCALE, TWIPS_PER_PIXEL } from "../map/pin-symbols.ts";
+import { COUNT_BOX_OFFSET, countBoxAbove } from "../map/pin-symbols.ts";
 import {
   QuestDetailHeader,
   QuestGroupHeader,
@@ -493,18 +493,19 @@ function SymbolBoxes(props: {
   );
 }
 
-// docs/ui.md section 12: the count box is placed as on the map.
-const GLOW_ROOM = 8;
-
+// docs/ui.md section 12: the count box is placed as on the map, at ratio 1.
 function CountedPin(props: { readonly symbol: PinArt; readonly count: string }): ReactNode {
   const { map, viewBox } = props.symbol;
-  const above = Math.ceil((-viewBox[1] * MAP_SCALE) / TWIPS_PER_PIXEL) + GLOW_ROOM;
+  const above = countBoxAbove(viewBox[1], 1);
   return (
     <div className="relative">
       <PinImage picture={map} />
       <span
         className="absolute flex h-6 -translate-y-1/2 items-center border border-w3-frame bg-w3-row px-1 text-w3-title tabular-nums w3-type-counter"
-        style={{ left: Math.round(map.anchor[0]) + 5, top: Math.round(map.anchor[1]) - above }}
+        style={{
+          left: Math.round(map.anchor[0]) + COUNT_BOX_OFFSET,
+          top: Math.round(map.anchor[1]) - above,
+        }}
       >
         {props.count}
       </span>

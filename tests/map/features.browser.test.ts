@@ -19,6 +19,7 @@ import {
   setLayerSelection,
 } from "../../src/map/features.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
+import { refreshWhenMapTokensReady } from "../../src/map/tokens.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
 import { pinArtSet } from "../browser.ts";
@@ -211,8 +212,12 @@ test("the layer is marked as the pin overlay and a cluster knows its members and
 });
 
 // The browser cannot hold a real font pending without a server that never answers, so the test
-// holds `document.fonts.ready` itself: the layer is made while a font is still loading.
-test("a layer made while a font loads draws its styles again once the fonts are ready", async () => {
+// holds `document.fonts.ready` itself: the layer is made while a font is still loading. The
+// refresh is FeatureLayer's, which cancels it when the layer leaves the map.
+test.each([
+  ["draws its styles again once the fonts are ready", false],
+  ["keeps its styles after the refresh is cancelled", true],
+])("a layer made while a font loads %s", async (_, cancelled) => {
   let fontsLoaded = (): void => undefined;
   const pending = new Promise<FontFaceSet>((resolve) => {
     fontsLoaded = () => resolve(document.fonts);
@@ -220,6 +225,7 @@ test("a layer made while a font loads draws its styles again once the fonts are 
   const ready = vi.spyOn(document.fonts, "ready", "get").mockReturnValue(pending);
   try {
     const { layer } = await mount();
+    const cancel = refreshWhenMapTokensReady(() => refreshLayerTokens(layer));
     const pair = layer
       .getSource()!
       .getFeatures()
@@ -228,10 +234,11 @@ test("a layer made while a font loads draws its styles again once the fonts are 
     const before = style();
     await Promise.resolve();
     expect(style()).toBe(before);
+    if (cancelled) cancel();
     fontsLoaded();
     await pending;
     await Promise.resolve();
-    expect(style()).not.toBe(before);
+    expect(style() === before).toBe(cancelled);
   } finally {
     ready.mockRestore();
   }

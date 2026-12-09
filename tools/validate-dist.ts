@@ -4,9 +4,13 @@ import { parseArgs } from "node:util";
 import { Predicate, Schema } from "effect";
 import {
   AtlasEntry,
+  FeaturesFile,
   InteriorIndex,
+  LegendFile,
   PinSymbolsFile,
+  QuestIndex,
   RegionManifest,
+  StringsFile,
   type TileLayer,
   UiElementsFile,
 } from "../src/data/schema.ts";
@@ -37,6 +41,10 @@ const GAME_FILE_EXTENSIONS = new Set([
 const decodeAtlas = Schema.decodeUnknownSync(AtlasEntry);
 const decodeRegion = Schema.decodeUnknownSync(RegionManifest);
 const decodeInteriors = Schema.decodeUnknownSync(InteriorIndex);
+const decodeFeatures = Schema.decodeUnknownSync(FeaturesFile);
+const decodeQuests = Schema.decodeUnknownSync(QuestIndex);
+const decodeStrings = Schema.decodeUnknownSync(StringsFile);
+const decodeLegend = Schema.decodeUnknownSync(LegendFile);
 const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
 const decodeUiElements = Schema.decodeUnknownSync(UiElementsFile);
 
@@ -135,9 +143,9 @@ export function validateDist(
     }
   };
   requireFile(atlas.coverage);
-  requireFile(atlas.legend);
+  readManifest(atlas.legend, decodeLegend);
   requireFile("_headers");
-  for (const locale of atlas.locales) requireFile(locale.strings);
+  for (const locale of atlas.locales) readManifest(locale.strings, decodeStrings);
   if (atlas.pinSymbols !== undefined) {
     const pins = readManifest(atlas.pinSymbols, decodePinSymbols);
     for (const symbol of pins?.symbols ?? []) {
@@ -162,18 +170,14 @@ export function validateDist(
     const manifest = readManifest(region.manifest, decodeRegion);
     if (manifest === undefined) continue;
     const manifestDir = posix.dirname(region.manifest);
-    for (const [kind, file] of Object.entries(manifest.files)) {
-      if (file === undefined) continue;
-      const path = posix.join(manifestDir, file);
-      if (kind !== "interiors") {
-        requireFile(path);
-        continue;
-      }
-      const interiors = readManifest(path, decodeInteriors);
-      for (const interior of interiors?.interiors ?? []) {
+    const { features, interiors, quests } = manifest.files;
+    readManifest(posix.join(manifestDir, features), decodeFeatures);
+    if (quests !== undefined) readManifest(posix.join(manifestDir, quests), decodeQuests);
+    if (interiors !== undefined) {
+      const index = readManifest(posix.join(manifestDir, interiors), decodeInteriors);
+      for (const interior of index?.interiors ?? []) {
         for (const floor of interior.floors) {
-          if (floor.image !== undefined)
-            requireFile(posix.join(posix.dirname(path), floor.image.path));
+          if (floor.image !== undefined) requireFile(posix.join(manifestDir, floor.image.path));
         }
       }
     }

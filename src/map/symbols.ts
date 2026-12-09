@@ -5,7 +5,13 @@ import Style from "ol/style/Style";
 import type { PinPicture } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import type { PinArtSet } from "./pin-art.ts";
-import { MAP_SCALE, TWIPS_PER_PIXEL } from "./pin-symbols.ts";
+import {
+  COUNT_BOX_OFFSET,
+  countBoxAbove,
+  GLOW_ROOM,
+  MAP_SCALE,
+  TWIPS_PER_PIXEL,
+} from "./pin-symbols.ts";
 import type { MapTokens } from "./tokens.ts";
 
 interface Sprite {
@@ -26,9 +32,6 @@ const canvasOf = (width: number, height: number): HTMLCanvasElement => {
   return canvas;
 };
 
-// docs/ui.md section 7.1: the selection glow's room.
-const GLOW_ROOM = 8;
-
 // docs/ui.md section 12.
 const BADGE_DIAMETER = 30;
 const BADGE_TEXT = 20;
@@ -41,7 +44,6 @@ const LABEL_BASELINE = 34.68;
 // docs/ui.md section 12.
 const COUNT_BOX_HEIGHT = 24;
 const COUNT_BOX_INSET = 4;
-const COUNT_BOX_OFFSET = 5;
 // docs/ui.md section 4.5: a canvas shadow's blur is 2σ of the game's three box blurs.
 const LABEL_SHADOW_BLUR = 2 * Math.sqrt((3 * (2 ** 2 - 1)) / 12);
 const LABEL_SHADOW_DISTANCE = 1;
@@ -213,10 +215,7 @@ export class PinStyles {
       if (symbol === undefined || base === undefined) {
         return this.style(this.badge(count), selected);
       }
-      // The box is centred where the symbol's resting box begins over its view box.
-      const above =
-        Math.ceil((-symbol.viewBox[1] * MAP_SCALE * this.pixelRatio) / TWIPS_PER_PIXEL) +
-        Math.ceil(GLOW_ROOM * this.pixelRatio);
+      const above = countBoxAbove(symbol.viewBox[1], this.pixelRatio);
       const text = formatNumber(count, this.language());
       return [
         ...base,

@@ -141,13 +141,12 @@ const ART_FILE = /\/data\/(?:pins|ui)\//;
 // React's last write of an image's src goes through the property, so the setter is the one spied.
 const IMAGE_SRC = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
 export const answerArtImages = (): void => {
-  const descriptor = IMAGE_SRC;
   vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (
     this: HTMLImageElement,
     value: string,
   ) {
     if (ART_FILE.test(value)) this.setAttribute("data-art-file", value);
-    descriptor.set!.call(this, value.startsWith("data:") ? value : PIXEL);
+    IMAGE_SRC.set!.call(this, value.startsWith("data:") ? value : PIXEL);
   });
 };
 
@@ -183,13 +182,12 @@ export const requestedUrls = (spy: ReturnType<typeof serve>): Array<string> =>
 /** Records every image the page asks for and answers each with `answer`, a transparent pixel by default. */
 export const recordImages = (answer = PIXEL): Array<string> => {
   const requested: Array<string> = [];
-  const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
   vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (
     this: HTMLImageElement,
     value: string,
   ) {
     if (!value.startsWith("data:")) requested.push(value);
-    descriptor.set!.call(this, answer);
+    IMAGE_SRC.set!.call(this, answer);
   });
   return requested;
 };

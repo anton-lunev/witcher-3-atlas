@@ -1,13 +1,7 @@
 // The game's elements as SVG documents (docs/ui.md sections 4.1, 4.3 and 7.1): the layer model of
 // the extractor, in twips, written as one self-contained document per element and device pixel
 // ratio, after the simplification pass of `simplifyLayers`.
-import type {
-  PinFilter,
-  PinFilteredLayer,
-  PinLayer,
-  PinPaint,
-  PinPaintLayer,
-} from "../../src/data/schema.ts";
+import type { PinFilter, PinFilteredLayer, PinLayer, PinPaint, PinPaintLayer } from "./model.ts";
 
 /** Twips per stage pixel. */
 export const TWIPS_PER_PIXEL = 20;

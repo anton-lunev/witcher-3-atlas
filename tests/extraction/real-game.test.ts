@@ -594,21 +594,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(
       Math.max(...layers.map((layer) => (layer._tag === "Clip" ? layer.clips.length : 0))),
     ).toBe(2);
-    const roles = new Map<string, number>();
-    for (const layer of painted) {
-      roles.set(layer.paint.role ?? "literal", (roles.get(layer.paint.role ?? "literal") ?? 0) + 1);
-    }
-    expect(Object.fromEntries(roles)).toEqual({
-      bloodAndWine: 1,
-      dark: 319,
-      disabled: 28,
-      glyph: 394,
-      heartsOfStone: 1,
-      literal: 117,
-      quest: 9,
-      questAvailable: 9,
-      travel: 4,
-    });
+    expect(painted).toHaveLength(882);
     const strokes = painted.flatMap((layer) =>
       layer._tag === "Stroke" ? [`${layer.cap}/${layer.join}/${layer.miterLimit ?? ""}`] : [],
     );
@@ -728,6 +714,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "interior-texture",
       "pin-custom-name",
       "quest",
+      "quest-outside-map",
       "quest-pin",
       "quest-start",
     ]);
@@ -736,10 +723,11 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         "interior-duplicate-guid",
         "interior-scale",
         "interior-texture",
+        "quest-outside-map",
         "quest-pin",
         "quest-start",
       ].map((kind) => unresolvedKinds.filter((each) => each === kind).length),
-    ).toEqual([1, 1, 26, 114, 104]);
+    ).toEqual([1, 1, 26, 15, 114, 104]);
 
     const velen = entry.regions.find((region) => region.id === "velen-novigrad")!;
     const regionDir = dirname(join(first, velen.manifest));

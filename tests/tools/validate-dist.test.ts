@@ -211,7 +211,22 @@ test("a region manifest that does not decode is reported", () => {
   expect(validateDist(dist)).toEqual([`bad manifest: ${path}`]);
 });
 
-test("a missing floor picture is reported relative to the interiors file", () => {
+test("a features, quests, strings or legend file that does not decode is reported", () => {
+  const dist = goodDist();
+  const entry = entryOf(dist);
+  const manifestPath = entry.regions[0]!.manifest;
+  const { features, quests } = manifestOf(join(dist, manifestPath)).files;
+  const paths = [
+    posix.join(posix.dirname(manifestPath), features),
+    posix.join(posix.dirname(manifestPath), quests!),
+    entry.locales[0]!.strings,
+    entry.legend,
+  ];
+  for (const path of paths) writeFileSync(join(dist, path), "{}");
+  expect(validateDist(dist)).toEqual(paths.map((path) => `bad manifest: ${path}`).toSorted());
+});
+
+test("a missing floor picture is reported relative to the region manifest's folder", () => {
   const dist = goodDist();
   const manifestPath = entryOf(dist).regions[0]!.manifest;
   const interiorsPath = posix.join(
@@ -222,7 +237,7 @@ test("a missing floor picture is reported relative to the interiors file", () =>
   const image = index.interiors
     .flatMap(({ floors }) => floors)
     .find((floor) => floor.image !== undefined)!.image!;
-  const path = posix.join(posix.dirname(interiorsPath), image.path);
+  const path = posix.join(posix.dirname(manifestPath), image.path);
   rmSync(join(dist, path));
   expect(validateDist(dist)).toEqual([`missing file: ${path}`]);
 });

@@ -205,3 +205,18 @@ test("locations are matched exhaustively", () => {
     "unresolved no-map-pin",
   ]);
 });
+
+test.each([
+  ["order", -1],
+  ["stage", 0.5],
+  ["count", -2],
+])("an objective %s of %d fails: it is a whole number", (field, value) => {
+  const [objective] = quest.objectives;
+  const bad = { ...quest, objectives: [{ ...objective, [field]: value }] };
+  expect(() => Schema.decodeUnknownSync(Quest)(bad)).toThrow(new RegExp(field));
+});
+
+test("an evidence chunk index is a whole number, as a graph's is", () => {
+  const point = { ...quest.starts[0]!.location, evidence: { ...layer, index: -1 } };
+  expect(() => Schema.decodeUnknownSync(QuestLocation)(point)).toThrow(/index/);
+});

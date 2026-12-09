@@ -6,12 +6,14 @@ import {
   QuestIndex,
   type QuestLocation,
   RegionId,
+  RegionManifest,
   WorldPosition,
 } from "../../src/data/schema.ts";
 import {
   type CookedQuestPin,
   type JournalQuest,
   createTagIndex,
+  outsideMap,
   readQuestSources,
   resolveQuests,
 } from "../../tools/extract/quests.ts";
@@ -570,7 +572,8 @@ test("an unresolved start names its quest and tag in coverage", () => {
 });
 
 test.each([
-  ["count", 1.5, "count 1.5 is not an integer"],
+  ["count", 1.5, "count 1.5 is not a whole number"],
+  ["count", -1, "count -1 is not a whole number"],
   ["count", Infinity, "count is not a finite number"],
   ["world", NaN, "world is not a finite number"],
 ])("a malformed objective %s (%s) names the journal", (field, value, reason) => {
@@ -638,4 +641,67 @@ test("a children reference above the chunk count is corrupt input that names the
 test("a second run writes the same quest file", { timeout: 120_000 }, async () => {
   expect((await extract()).questsFile).toBe(data.questsFile);
   expect(data.questsFile).toMatch(/^quests\.[0-9a-f]{16}\.json$/);
+});
+
+test("a stored position outside the region's bounds stays in the index and is reported once per location", () => {
+  const evidence = { join: "layer-entity", bundle: "b.bundle", depotPath: "l.w2l", index: 0 };
+  const at = (x: number, y: number) => ({ x, y, z: 0 });
+  const quest = "A0000000-00000000-00000000-00000001";
+  const objective = `${quest}/B0000000-00000000-00000000-00000002`;
+  const index = Schema.decodeUnknownSync(QuestIndex)({
+    region: "fixture-land",
+    quests: [
+      {
+        id: quest,
+        type: "secondary",
+        titleStringId: "1",
+        expansion: "base",
+        journal: { bundle: "b.bundle", depotPath: "q.journal" },
+        starts: [
+          {
+            marker: "notice-board",
+            graph: { bundle: "b.bundle", depotPath: "q.w2phase", index: 0 },
+            location: { _tag: "Point", tag: "board", position: at(0, 120), evidence },
+          },
+        ],
+        objectives: [
+          {
+            id: objective,
+            order: 0,
+            stage: 0,
+            textStringId: "2",
+            locations: [
+              { _tag: "Point", tag: "inside", position: at(100, 100), evidence },
+              {
+                _tag: "ConditionalTarget",
+                condition: "disabled-at-start",
+                target: { _tag: "SearchArea", tag: "west", centre: at(-1, 0), radius: 5, evidence },
+              },
+              {
+                _tag: "MobileTarget",
+                entityTag: "walker",
+                knownPositions: [at(0, 0), at(0, -5), at(200, 0)],
+                evidence: [evidence],
+              },
+              { _tag: "Unresolved", tag: "nowhere", reason: "not-found" },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const bounds = Schema.decodeSync(RegionManifest.fields.bounds)({
+    minX: 0,
+    minY: 0,
+    maxX: 100,
+    maxY: 100,
+  });
+  const rows = outsideMap(index, bounds);
+  expect(rows).toEqual(
+    [`${quest}#board`, `${objective}#west`, `${objective}#walker`].map((reference) => ({
+      kind: "quest-outside-map",
+      reference,
+      reason: "outside-bounds",
+    })),
+  );
 });

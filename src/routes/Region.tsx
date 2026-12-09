@@ -56,6 +56,7 @@ import { filtersAtom, lastViewAtom, spoilersAtom } from "../state/preferences.ts
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
 import { TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
+import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { RegionName } from "../ui/RegionName.tsx";
@@ -108,7 +109,7 @@ function RegionPage(): ReactNode {
   const questsResult = useDataAtom(questsAtom(id));
   const quests = successOf(questsResult);
   const legend = successOf(useDataAtom(legendAtom));
-  const art = successOf(useDataAtom(pinArtAtom));
+  const art = successOf(useDataAtom(pinArtAtom(id, usePixelRatio())));
   const filters = useAtomValue(filtersAtom);
   const spoilers = useAtomValue(spoilersAtom);
   const [lastView, setLastView] = useAtom(lastViewAtom(id));
