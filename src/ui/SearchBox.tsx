@@ -165,12 +165,13 @@ export function SearchBox({
           {typed ? t("search.noResults") : null}
         </AutocompleteEmpty>
       </div>
-      {/* Below 64 rem the list lies over the column's buttons and stops at the fixed map: the
-          page's fill keeps the buttons from showing through the translucent rows. */}
+      {/* Below 64 rem the list lies over the column's buttons on the page's fill, so they do not
+          show through the translucent rows. Above a fixed map it stops at the map, but keeps three
+          rows while the on-screen keyboard shrinks the visual viewport the room is measured in. */}
       <AutocompleteContent
         sideOffset={0}
         collisionPadding={0}
-        className="w-(--anchor-width) overflow-visible bg-w3-screen lg:bg-transparent [--list-height:calc(var(--available-height)-var(--spacing-w3-mobile-map))] lg:[--list-height:min(var(--available-height),var(--search-results-max-height,100dvh))]"
+        className="w-(--anchor-width) overflow-visible bg-w3-screen lg:bg-transparent [--list-height:var(--available-height)] phone-map:[--list-height:max(min(var(--available-height),var(--spacing-w3-search-rows)),calc(var(--available-height)-var(--spacing-w3-phone-map)))] lg:[--list-height:min(var(--available-height),var(--search-results-max-height,100dvh))]"
       >
         <AutocompleteList
           aria-label={t("search.results")}

@@ -146,6 +146,9 @@ describe.each([
     const panel = filtersPanel().element();
     await expect.poll(() => aboveMap(panel)).toBe(true);
     expect(aboveMap(filtersButton().element())).toBe(true);
+    // The legend scrolls in an inner box, so the outer one clips sideways rather than scrolling.
+    const wrapper = panel.firstElementChild;
+    expect(wrapper !== null && getComputedStyle(wrapper).overflowX).toBe("clip");
     expectMapKept();
     expectScrollsInside(panel);
   });
@@ -212,4 +215,114 @@ describe.each([
     expect(after.top).toBe(before.top);
     expect(after.left).toBe(before.left);
   });
+});
+
+/** Whether the centre of `element` is on screen and not covered, as a tap there would find it. */
+const tappable = (element: Element): boolean => {
+  const box = bounds(element);
+  const x = (box.left + box.right) / 2;
+  const y = (box.top + box.bottom) / 2;
+  if (y < 0 || y > innerHeight) return false;
+  const top = document.elementFromPoint(x, y);
+  return top !== null && element.contains(top);
+};
+
+/** The number of result rows wholly visible in the list's box. */
+const visibleRows = (): number => {
+  const list = bounds(results().element());
+  return [...results().element().querySelectorAll('[role="option"]')].filter((option) => {
+    const row = bounds(option);
+    return row.top >= list.top - 1 && row.bottom <= Math.min(list.bottom, innerHeight) + 1;
+  }).length;
+};
+
+test("with the on-screen keyboard up the result list keeps three rows", async () => {
+  await page.viewport(390, 844);
+  await openApp("/fixture-land?x=0&y=0&res=0.5");
+  await expect.element(map()).toBeVisible();
+  // The keyboard shrinks the visual viewport, which the list's room is measured in; svh stays.
+  vi.spyOn(VisualViewport.prototype, "height", "get").mockReturnValue(innerHeight - 340);
+  await field().fill("fixture post");
+  await expect.element(results()).toBeVisible();
+  await expect.poll(visibleRows).toBeGreaterThanOrEqual(3);
+});
+
+describe.each([
+  [360, 640],
+  [375, 553],
+])("at %i × %i, a phone with browser toolbars", (width, height) => {
+  test("Filters and the journal's title show without scrolling", async () => {
+    await page.viewport(width, height);
+    await openApp("/fixture-land?x=0&y=0&res=0.5");
+    await expect.element(map()).toBeVisible();
+    expect(scrollY).toBe(0);
+    expect(tappable(filtersButton().element())).toBe(true);
+    expect(tappable(journalToggle().element())).toBe(true);
+  });
+});
+
+describe("at 844 × 390, a phone held sideways", () => {
+  beforeEach(async () => {
+    await page.viewport(844, 390);
+  });
+
+  test("the result list shows three rows", async () => {
+    await openApp("/fixture-land?x=0&y=0&res=0.5");
+    await expect.element(map()).toBeVisible();
+    await field().fill("fixture post");
+    await expect.element(results()).toBeVisible();
+    await expect.poll(visibleRows).toBeGreaterThanOrEqual(3);
+  });
+
+  test("the open filter panel shows the whole legend, which scrolls inside", async () => {
+    await openApp("/fixture-land?x=0&y=0&res=0.5");
+    await expect.element(map()).toBeVisible();
+    await filtersButton().click();
+    await expect.element(showing(23, 23)).toBeVisible();
+    const panel = filtersPanel().element();
+    await expect.poll(() => bounds(panel).bottom <= innerHeight + 1).toBe(true);
+    expect(bounds(panel).top).toBeGreaterThanOrEqual(-1);
+    // One scroller, the legend's own: the panel around it does not cut it short.
+    const scrollers = [...panel.querySelectorAll("*")].filter(
+      (element) =>
+        /auto|scroll/.test(getComputedStyle(element).overflowY) &&
+        element.scrollHeight > element.clientHeight + 1,
+    );
+    expect(scrollers).toHaveLength(1);
+    expectScrollsInside(panel);
+  });
+
+  test("the open journal is at least 200 px tall, in view, and scrolls inside", async () => {
+    await openApp("/fixture-land?x=0&y=0&res=0.5");
+    await expect.element(map()).toBeVisible();
+    await journalToggle().click();
+    await expect.element(journal()).toBeVisible();
+    const panel = journal().element();
+    expect(bounds(panel).height).toBeGreaterThanOrEqual(200);
+    await expect.poll(() => bounds(panel).bottom <= innerHeight + 1).toBe(true);
+    expect(bounds(panel).top).toBeGreaterThanOrEqual(-1);
+    expectScrollsInside(panel);
+  });
+});
+
+test("the fixed map is sized in svh, so a collapsing browser toolbar does not resize it", async () => {
+  await page.viewport(390, 844);
+  await openApp("/fixture-land?x=0&y=0&res=0.5");
+  await expect.element(map()).toBeVisible();
+  const box = map().element().parentElement;
+  expect(box !== null && getComputedStyle(box).position).toBe("fixed");
+  const rules = [...document.styleSheets].flatMap((sheet) => {
+    const flat = (rule: CSSRule): CSSRule[] =>
+      rule instanceof CSSGroupingRule ? [...rule.cssRules].flatMap(flat) : [rule];
+    return [...sheet.cssRules].flatMap(flat);
+  });
+  const height = rules.find(
+    (rule): rule is CSSStyleRule =>
+      rule instanceof CSSStyleRule && rule.selectorText.includes("phone-map\\:h-w3-phone-map"),
+  )?.style.height;
+  const value = height?.startsWith("var(")
+    ? getComputedStyle(document.documentElement).getPropertyValue("--spacing-w3-phone-map")
+    : height;
+  expect(value).toContain("svh");
+  expect(value).not.toContain("dvh");
 });

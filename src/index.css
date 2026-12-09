@@ -9,6 +9,8 @@
 
 /* Dark only: generated dark: classes always apply without a class on <html>. */
 @custom-variant dark (&);
+/* Phones tall enough to keep the region controls above a fixed map (docs/ui.md section 9.4). */
+@custom-variant phone-map (@media (width < 64rem) and (height >= 39rem));
 
 @theme inline {
   --font-heading: var(--font-w3);
@@ -126,16 +128,21 @@
   --spacing-w3-card-anchor: 318px;
   --spacing-w3-card-bottom: 106px;
   --spacing-w3-edge-gutter: 10px;
-  --spacing-w3-mobile-map: 55dvh;
+  --spacing-w3-mobile-map: 62svh;
+  /* Section 9.4: the tab row and the four control rows with their gaps. */
+  --spacing-w3-phone-controls: calc(var(--spacing-w3-map-bar) + 232px);
+  --spacing-w3-phone-map: min(55svh, 100svh - var(--spacing-w3-phone-controls));
+  --spacing-w3-phone-trigger: 48px;
   --spacing-w3-phone-panel: calc(
-    100dvh - var(--spacing-w3-mobile-map) - var(--spacing-w3-tracker-title) - 2 *
+    100svh - var(--spacing-w3-phone-map) - var(--spacing-w3-phone-trigger) - 2 *
       var(--spacing-w3-edge-gutter)
   );
   --spacing-w3-viewport-inner: calc(100vw - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-dialog-height: calc(100dvh - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-journal-right: 46px;
   --spacing-w3-journal-bottom: 120px;
-  --spacing-w3-search-results: max(105px, calc(100dvh - 698px));
+  --spacing-w3-search-rows: 105px;
+  --spacing-w3-search-results: max(var(--spacing-w3-search-rows), calc(100dvh - 698px));
   --container-w3-dialog: 45rem;
   --container-w3-floor-preview: 16.25rem;
   --leading-w3-card: 1.16;
@@ -297,9 +304,9 @@
 }
 
 /* Phones: the map is fixed under the page, so a part scrolled into view stops above it (section 9.4). */
-@media (width < 64rem) {
+@media (width < 64rem) and (height >= 39rem) {
   :root:has(.atlas-map) {
-    scroll-padding-bottom: var(--spacing-w3-mobile-map);
+    scroll-padding-bottom: var(--spacing-w3-phone-map);
   }
 }
 

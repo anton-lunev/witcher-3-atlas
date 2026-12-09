@@ -63,9 +63,10 @@ import { RegionName } from "../ui/RegionName.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
 
 const MAP_SCREEN = "lg:fixed lg:inset-x-0 lg:inset-y-w3-map-bar";
-// Phones keep the map fixed under the page: an opened panel or a scroll cannot move it away (docs/ui.md §9.4).
+// Tall phones keep the map fixed under the page, so an opened panel or a scroll cannot move it
+// away; short and landscape ones keep it in the scrolling column (docs/ui.md §9.4).
 const MAP_BOX =
-  "fixed inset-x-0 bottom-0 z-25 h-w3-mobile-map overflow-hidden border-t bg-w3-screen lg:absolute lg:inset-0 lg:z-auto lg:h-auto lg:border-t-0 lg:bg-transparent";
+  "relative h-w3-mobile-map overflow-hidden phone-map:fixed phone-map:inset-x-0 phone-map:bottom-0 phone-map:z-25 phone-map:h-w3-phone-map phone-map:border-t phone-map:bg-w3-screen lg:absolute lg:inset-0 lg:h-auto";
 // The desktop stage extends over both bars (docs/ui.md §9.2).
 const STAGE =
   "max-lg:contents lg:pointer-events-none lg:absolute lg:inset-x-0 lg:-inset-y-w3-map-bar lg:overflow-hidden";
@@ -380,16 +381,20 @@ function RegionPage(): ReactNode {
             render={<section aria-label={t("filters.heading")} />}
             className={`${PART} lg:bottom-59 lg:left-15`}
           >
+            {/* The inner box scrolls, so the outer one's clip stays a clip rather than turning into
+                a sideways scroller on 320 px phones. */}
             <div
               ref={filtersOpen ? revealOnPhone : undefined}
-              className="max-lg:-mx-2.5 max-lg:flex max-lg:max-h-w3-phone-panel max-lg:justify-center max-lg:overflow-x-clip max-lg:overflow-y-auto max-lg:bg-w3-panel max-lg:py-6.5"
+              className="max-lg:-mx-2.5 max-lg:flex max-lg:justify-center max-lg:overflow-x-clip max-lg:bg-w3-panel"
             >
-              <MapFilters
-                legend={legend}
-                strings={strings}
-                counts={countFeatures(features ?? [], filters)}
-                art={art}
-              />
+              <div className="max-lg:py-6.5 phone-map:max-h-w3-phone-panel phone-map:overflow-y-auto">
+                <MapFilters
+                  legend={legend}
+                  strings={strings}
+                  counts={countFeatures(features ?? [], filters)}
+                  art={art}
+                />
+              </div>
             </div>
           </CollapsiblePanel>
         </Collapsible>
