@@ -436,14 +436,11 @@ const deviceScale = (matrix: Matrix, perTwip: number): number => {
 /** Device pixels per twip of `view`. */
 const devicePerTwip = (view: SvgView): number => (view.width / view.box[2]) * view.ratio;
 
-/** How far, in CSS px, a native bitmap's quad may lie from its view's edges: the box is the quad's whole px. */
+// CSS px a native bitmap's quad may lie from its view's edges: the view is the quad's whole px.
 const NATIVE_TOLERANCE = 1;
 
-/**
- * The bitmap of `layer` at its own pixels, mirrored as its matrix mirrors it, when `view` enlarges it
- * and its quad, unrotated, fills the view to within `NATIVE_TOLERANCE`: the browser then draws it at
- * the view's whole px, one file for every ratio (docs/data-sources.md, Art files).
- */
+// The bitmap at its own pixels, mirrored as drawn, where the view enlarges it and its unrotated quad
+// fills the view; the browser scales it bilinearly, so a nearest-neighbour bitmap is left out.
 export function nativeBitmap(
   layer: Extract<PinLayer, { readonly _tag: "Image" }>,
   view: SvgView,
@@ -453,7 +450,12 @@ export function nativeBitmap(
   if (bitmap === undefined) throw new Error(`no pixels for the bitmap ${layer.bitmap}`);
   const [a, b, c, d] = layer.matrix;
   const perTwip = devicePerTwip(view);
-  if (Math.abs(b) > 1e-9 || Math.abs(c) > 1e-9 || deviceScale(layer.matrix, perTwip) <= 1 + 1e-9) {
+  if (
+    !layer.smooth ||
+    Math.abs(b) > 1e-9 ||
+    Math.abs(c) > 1e-9 ||
+    deviceScale(layer.matrix, perTwip) <= 1 + 1e-9
+  ) {
     return undefined;
   }
   const perCss = view.width / view.box[2];
@@ -666,7 +668,7 @@ export function wholeView(
   };
 }
 
-/** A frame's size in CSS px: its view box rounded to whole px. */
+// A frame's size in CSS px: its view box rounded to whole px.
 export const frameSize = (
   viewBox: readonly [number, number, number, number],
 ): { readonly width: number; readonly height: number } => ({

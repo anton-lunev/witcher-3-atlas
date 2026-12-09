@@ -222,10 +222,42 @@ test("an enlarged bitmap that fills its view is its own pixels, mirrored as draw
   expect([native?.width, native?.height, native?.rgba[0]]).toEqual([4, 4, 180]);
   // One to one is not enlarged: the device-sampled raster is the same pixels.
   expect(nativeBitmap(image, view(1), pixels)).toBeUndefined();
-  // Rotated, or a quad that leaves more than 1 px of its view empty.
+  // Rotated, or a quad that leaves more than 1 px of its view empty on any edge.
   const rotated = imageLayer({ ...image, matrix: [14.142, 14.142, -14.142, 14.142, 40, 0] });
   expect(nativeBitmap(rotated, view(2), pixels)).toBeUndefined();
-  expect(nativeBitmap(image, wholeView([0, 0, 120, 80], 1, 2), pixels)).toBeUndefined();
+  const partial = [
+    [0, 0, 120, 80],
+    [0, 0, 80, 120],
+    [-40, 0, 120, 80],
+    [0, -40, 80, 120],
+  ] as const;
+  expect(partial.map((box) => nativeBitmap(image, wholeView(box, 1, 2), pixels))).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  // The browser would scale a nearest-neighbour bitmap bilinearly.
+  expect(nativeBitmap(imageLayer({ ...image, smooth: false }), view(2), pixels)).toBeUndefined();
+});
+
+test("a vertically mirrored bitmap is mirrored in its own pixels; one shrunk on an axis has none", () => {
+  // Row y is red y * 60, so a vertical mirror shows in the first pixel.
+  const rows = (height: number) => bitmapOf(4, height, (_, y) => [y * 60, 0, 0, 255]);
+  const image = imageLayer({
+    _tag: "Image",
+    bitmap: "0123456789abcdef",
+    width: 4,
+    height: 4,
+    matrix: [20, 0, 0, -20, 0, 80],
+    clip: "M0 0L80 0L80 80L0 80Z",
+    smooth: true,
+  });
+  const view = wholeView([0, 0, 80, 80], 1, 2);
+  expect(nativeBitmap(image, view, new Map([[image.bitmap, rows(4)]]))?.rgba[0]).toBe(180);
+  // 4 px across drawn on 8 device px, 16 px down on 8: enlarged across, shrunk down.
+  const squashed = imageLayer({ ...image, height: 16, matrix: [20, 0, 0, 5, 0, 0] });
+  expect(nativeBitmap(squashed, view, new Map([[image.bitmap, rows(16)]]))).toBeUndefined();
 });
 
 test("a frame is nine-sliced to whole px with its slice, each cell showing its part unscaled at the corners", () => {

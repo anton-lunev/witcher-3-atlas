@@ -5,6 +5,7 @@
 import { join } from "node:path";
 import sharp from "sharp";
 import type { ArtFile, ArtFiles, PinLayer, PinPicture } from "../../src/data/schema.ts";
+import { UI_SYMBOL_NAMES, type UiSymbolName } from "../../src/ui/ui-element-names.ts";
 import { writeHashed } from "../hash.ts";
 import { encodePng } from "./png.ts";
 import {
@@ -82,11 +83,14 @@ export function pinView(
 }
 
 // Drawn from their own pixels these fall outside fidelity at ratios 2 or 3 (docs/data-sources.md, Art files).
-const SAMPLED_ONLY: ReadonlySet<string> = new Set([
+export const SAMPLED_ONLY: ReadonlySet<UiSymbolName> = new Set<UiSymbolName>([
   "dialogHeader",
   "legendDisabled",
   "changeArrow",
 ]);
+
+const sampledOnly = (stem: string): boolean =>
+  UI_SYMBOL_NAMES.some((name) => name === stem && SAMPLED_ONLY.has(name));
 
 /** Writes the art files of the extraction to `dataDir`; each file's path is relative to atlas.json. */
 export class ArtWriter {
@@ -128,7 +132,7 @@ export class ArtWriter {
           : this.raster(
               folder,
               stem,
-              (SAMPLED_ONLY.has(stem) ? undefined : nativeBitmap(bitmap, view(ratio), bitmaps)) ??
+              (sampledOnly(stem) ? undefined : nativeBitmap(bitmap, view(ratio), bitmaps)) ??
                 rasterPicture(bitmap, view(ratio), bitmaps),
             ),
       ),

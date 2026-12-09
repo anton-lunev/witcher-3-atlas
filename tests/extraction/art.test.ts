@@ -5,7 +5,13 @@ import sharp from "sharp";
 import { expect, test } from "vitest";
 import { PinLayer } from "../../src/data/schema.ts";
 import { MAP_SCALE } from "../../src/map/pin-symbols.ts";
-import { ArtWriter, pinAnchor, pinView, smallestRaster } from "../../tools/extract/art.ts";
+import {
+  ArtWriter,
+  pinAnchor,
+  pinView,
+  SAMPLED_ONLY,
+  smallestRaster,
+} from "../../tools/extract/art.ts";
 import { encodePng } from "../../tools/extract/png.ts";
 import { contentHash } from "../../tools/hash.ts";
 import { emptyDir, filesOf } from "./helpers.ts";
@@ -104,18 +110,20 @@ test("a bitmap element is one raster: its own pixels where enlarged, sampled whe
   ]);
   expect(new Set(files).size).toBe(1);
   // The elements fidelity keeps on device-sampled files at every ratio.
-  const header = await writer.picture(
-    "ui",
-    "dialogHeader",
-    [image],
-    (ratio) => ({ box: [0, 0, 80, 80], width: 4, height: 4, ratio }),
-    new Map([[image.bitmap, red(4, 4)]]),
-  );
-  expect(await sizes(header)).toEqual([
-    ["webp", 4, 4],
-    ["webp", 8, 8],
-    ["webp", 12, 12],
-  ]);
+  for (const stem of SAMPLED_ONLY) {
+    const sampled = await writer.picture(
+      "ui",
+      stem,
+      [image],
+      (ratio) => ({ box: [0, 0, 80, 80], width: 4, height: 4, ratio }),
+      new Map([[image.bitmap, red(4, 4)]]),
+    );
+    expect(await sizes(sampled)).toEqual([
+      ["webp", 4, 4],
+      ["webp", 8, 8],
+      ["webp", 12, 12],
+    ]);
+  }
   const [composed] = await writer.picture(
     "ui",
     "composed",
