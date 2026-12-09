@@ -1,6 +1,6 @@
-﻿import { Schema } from "effect";
+import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { Quest, QuestIndex, QuestLocation } from "../../src/data/schema.ts";
+import { Quest, QuestIndex, QuestLocation, QuestStart } from "../../src/data/schema.ts";
 
 const layer = {
   join: "layer-entity",
@@ -109,10 +109,27 @@ test("a quest index round-trips with all five location variants", () => {
 
 test("optional keys stay absent", () => {
   const decoded = Schema.decodeUnknownSync(Quest)(quest);
-  expect("branch" in decoded.objectives[0]!).toBe(false);
-  expect("count" in decoded.objectives[1]!).toBe(false);
-  const area = decoded.objectives[0]!.locations[0]!;
-  expect(area._tag === "SearchArea" && "floorId" in area).toBe(false);
+  const first = decoded.objectives[0]!;
+  const second = decoded.objectives[1]!;
+  const area = first.locations[0]!;
+  const conditional = second.locations[0]!;
+  const unresolved = second.locations[3]!;
+  expect(first).not.toHaveProperty("branch");
+  expect(second).not.toHaveProperty("count");
+  expect(decoded.starts[0]!.location).not.toHaveProperty("floorId");
+  expect(area).not.toHaveProperty("floorId");
+  expect(conditional).not.toHaveProperty("target.featureId");
+  expect(unresolved).not.toHaveProperty("tag");
+});
+
+test.each([1.5, -1])("a quest start rejects graph index %s", (graphIndex) => {
+  const start = quest.starts[0]!;
+  expect(() =>
+    Schema.decodeUnknownSync(QuestStart)({
+      ...start,
+      graph: { ...start.graph, index: graphIndex },
+    }),
+  ).toThrow(/index/);
 });
 
 test("a conditional target cannot wrap another conditional target", () => {

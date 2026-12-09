@@ -329,7 +329,7 @@ export const QuestStart = Schema.Struct({
   graph: Schema.Struct({
     bundle: Schema.String,
     depotPath: Schema.String,
-    index: Schema.Finite,
+    index: Schema.Natural,
   }),
   location: QuestLocation,
 });
