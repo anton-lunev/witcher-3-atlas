@@ -1,0 +1,124 @@
+import {
+  type FixtureChunk,
+  type FixtureImport,
+  type FixtureProperty,
+  type FixtureTransform,
+  prop,
+  vector,
+  writeResource,
+} from "./write-resource.ts";
+
+/** x, y, z. */
+export type Triple = readonly [number, number, number];
+
+/** A `CR4InteriorAreaComponent`. */
+export interface FixtureArea {
+  readonly name: string;
+  readonly guid: string;
+  readonly transform?: FixtureTransform;
+  readonly localPoints: ReadonlyArray<Triple>;
+  readonly worldPoints: ReadonlyArray<Triple>;
+  readonly boundingBox: { readonly min: Triple; readonly max: Triple };
+  readonly texture?: string;
+  readonly height?: number;
+}
+
+/** An entity placed in a layer, with its interior areas. */
+export interface FixtureEntity {
+  readonly className: string;
+  readonly guid?: string;
+  readonly tags?: ReadonlyArray<string>;
+  readonly transform?: FixtureTransform;
+  /** The depot path of a `.w2ent`. */
+  readonly template?: string;
+  readonly texture?: string;
+  readonly areas?: ReadonlyArray<FixtureArea>;
+}
+
+const AREA_CLASS = "CR4InteriorAreaComponent";
+const TEMPLATE_CLASS = "CEntityTemplate";
+
+const point = ([x, y, z]: Triple) => vector(x, y, z);
+const points = (name: string, list: ReadonlyArray<Triple>): FixtureProperty =>
+  prop(name, "array:2,0,Vector", list.map(point));
+
+/** Each stored property of `area`, typed as the game stores it. */
+function areaProperties(area: FixtureArea): ReadonlyArray<FixtureProperty> {
+  return [
+    prop("name", "String", area.name),
+    prop("guid", "CGUID", area.guid),
+    ...(area.transform === undefined
+      ? []
+      : [prop("transform", "EngineTransform", { transform: area.transform })]),
+    points("localPoints", area.localPoints),
+    points("worldPoints", area.worldPoints),
+    prop("boundingBox", "Box", {
+      struct: [
+        prop("Min", "Vector", point(area.boundingBox.min)),
+        prop("Max", "Vector", point(area.boundingBox.max)),
+      ],
+    }),
+    ...(area.texture === undefined ? [] : [prop("texture", "String", area.texture)]),
+    ...(area.height === undefined ? [] : [prop("height", "Float", area.height)]),
+  ];
+}
+
+/** The areas as chunks whose parent is chunk `parent`. */
+const areaChunks = (
+  areas: ReadonlyArray<FixtureArea> | undefined,
+  parent: number,
+): ReadonlyArray<FixtureChunk> =>
+  (areas ?? []).map((area) => ({
+    className: AREA_CLASS,
+    parent,
+    properties: areaProperties(area),
+  }));
+
+/**
+ * A layer: chunk 0 is the `CLayer`, then each entity as a child of chunk 0,
+ * each followed at once by its areas as its children. A template is a handle
+ * to an import, one import per distinct path in order of first use.
+ */
+export function writeLayer(entities: ReadonlyArray<FixtureEntity>): Uint8Array {
+  const imports: Array<FixtureImport> = [];
+  const importOf = (path: string): number => {
+    const found = imports.findIndex((entry) => entry.path === path);
+    if (found !== -1) {
+      return found;
+    }
+    imports.push({ path, className: TEMPLATE_CLASS, flags: 0 });
+    return imports.length - 1;
+  };
+  const chunks: Array<FixtureChunk> = [{ className: "CLayer", properties: [] }];
+  for (const entity of entities) {
+    const index = chunks.length;
+    chunks.push({
+      className: entity.className,
+      parent: 0,
+      properties: [
+        ...(entity.transform === undefined
+          ? []
+          : [prop("transform", "EngineTransform", { transform: entity.transform })]),
+        ...(entity.guid === undefined ? [] : [prop("guid", "CGUID", entity.guid)]),
+        ...(entity.tags === undefined ? [] : [prop("tags", "TagList", entity.tags)]),
+        ...(entity.template === undefined
+          ? []
+          : [prop("template", "handle:CEntityTemplate", { import: importOf(entity.template) })]),
+        ...(entity.texture === undefined ? [] : [prop("texture", "String", entity.texture)]),
+      ],
+    });
+    chunks.push(...areaChunks(entity.areas, index));
+  }
+  return writeResource({ chunks, imports });
+}
+
+/** An entity template: chunk 0 is the `CEntityTemplate`, chunk 1 its `CEntity`, then the areas as children of chunk 1. */
+export function writeTemplate(areas: ReadonlyArray<FixtureArea>): Uint8Array {
+  return writeResource({
+    chunks: [
+      { className: TEMPLATE_CLASS, properties: [] },
+      { className: "CEntity", parent: 0, properties: [] },
+      ...areaChunks(areas, 1),
+    ],
+  });
+}

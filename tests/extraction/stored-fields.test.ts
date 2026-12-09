@@ -50,6 +50,24 @@ test("importPath reads the depot path of a reference to an import", () => {
   }
 });
 
+test("importPathOrNone reads a reference to an import and passes over one to a chunk", () => {
+  const fields = storedFields("levels/fixture_land/a.w2l", "chunk 2", {
+    template: { import: "fixtures/buildings/hut_interior.w2ent", className: "CEntityTemplate" },
+    none: null,
+    local: { chunk: 3 },
+    raw: new RawValue("handle:CEntityTemplate", Uint8Array.of(1), "cut short"),
+  });
+  expect(fields.importPathOrNone("template")).toBe("fixtures/buildings/hut_interior.w2ent");
+  expect(fields.importPathOrNone("none")).toBeUndefined();
+  expect(fields.importPathOrNone("local")).toBeUndefined();
+  expect(fields.importPathOrNone("missing")).toBeUndefined();
+  expect(caught(() => fields.importPathOrNone("raw"))).toMatchObject({
+    _tag: "CorruptInput",
+    file: "levels/fixture_land/a.w2l",
+    reason: "chunk 2: raw is not a reference to an import",
+  });
+});
+
 test("chunkFields names the resource's file and the chunk's index in errors", () => {
   const chunk: Cr2wChunk = {
     index: 14,

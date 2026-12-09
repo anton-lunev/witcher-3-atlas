@@ -23,6 +23,8 @@ export interface StoredFields {
   readonly struct: (field: string) => StoredFields | undefined;
   /** The depot path of a `soft:` or handle reference to an import; a null reference counts as not stored. */
   readonly importPath: (field: string) => string | undefined;
+  /** The depot path of a reference to an import; a reference that is null or names a chunk of the same file counts as not stored. */
+  readonly importPathOrNone: (field: string) => string | undefined;
   /** An array of structs, each named "<where>, record <index> of <field>" in errors; one that is not stored is empty. */
   readonly records: (field: string) => ReadonlyArray<StoredFields>;
   /** What `read` returns for `field`, which must be stored. */
@@ -73,6 +75,23 @@ export function storedFields(file: string, where: string, value: unknown): Store
       }
       return stored;
     };
+  // A handle to a chunk of the same file, `{ chunk }`, counts as not stored when `chunkIsNone`.
+  const importPathOf = (field: string, chunkIsNone: boolean): string | undefined => {
+    const stored = value[field];
+    if (stored === undefined || stored === null) {
+      return undefined;
+    }
+    if (isRecord(stored)) {
+      const path = stored["import"];
+      if (Predicate.isString(path)) {
+        return path;
+      }
+      if (chunkIsNone && Predicate.isNumber(stored["chunk"])) {
+        return undefined;
+      }
+    }
+    throw corrupt(`${where}: ${field} is not a reference to an import`);
+  };
   const fields: StoredFields = {
     string: typed(Predicate.isString, "a string"),
     number: typed(Predicate.isNumber, "a number"),
@@ -92,17 +111,8 @@ export function storedFields(file: string, where: string, value: unknown): Store
       const stored = value[field];
       return stored === undefined ? undefined : storedFields(file, `${where}, ${field}`, stored);
     },
-    importPath: (field) => {
-      const stored = value[field];
-      if (stored === undefined || stored === null) {
-        return undefined;
-      }
-      const path = isRecord(stored) ? stored["import"] : undefined;
-      if (!Predicate.isString(path)) {
-        throw corrupt(`${where}: ${field} is not a reference to an import`);
-      }
-      return path;
-    },
+    importPath: (field) => importPathOf(field, false),
+    importPathOrNone: (field) => importPathOf(field, true),
     records: (field) => {
       const stored = value[field];
       if (stored === undefined) {
