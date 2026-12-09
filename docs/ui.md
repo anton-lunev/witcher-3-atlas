@@ -1300,7 +1300,7 @@ Not prototyped; composed from prototyped elements.
 - Each symbol is the game's pin sprite frame, a list of fills, strokes, clips, bitmaps and filtered groups in the game's stage units, read by the extractor. The canvas draws each symbol once per symbol, state and pixel ratio with `Path2D` into a small canvas, and OpenLayers shows it as an `Icon` with `scale: 1 / pixelRatio`. Every stroke is at least one device pixel wide, as Flash draws it.
 - Scale on the map: 1.5 × 1.3227 = 1.984. The pin sprite's placement inside MapPinIco is 86,686 / 65,536 = 1.3227 (game files, a 16.16 fixed-point matrix value), and `StaticMapPinDescribed.configUI` sets the icon to `UNSELECTED_PIN_SCALE` 1.5 (ActionScript). A road sign (stage bounds 13.1 × 16.3) is therefore 26 × 32.3 px; the 2019 screenshots measure road signs 28–31 px tall.
 - Scale in the legend: 117,964 / 65,536 = 1.8 (game files: the filter list renderer's placement of the pin sprite).
-- 8 px of room round each sprite for the selection glow. A symbol's own filters need none: their reach is inside the symbol's view box.
+- 8 px of room round each sprite for the selection glow. A selected sprite grows on each side until the whole glow fits: the glow is centred on the anchor at the pin's scale, 33.85 stage px × 1.984 = 67 px across, wider than most view boxes plus 8 px. A symbol's own filters need none: their reach is inside the symbol's view box.
 
 ### 7.2 Look
 
@@ -1744,6 +1744,7 @@ Open choices for the owner:
 | Game artwork in a public deployment | the extractor's output of the game's symbols and bitmaps, as now | The owner's question to CD PROJEKT RED (`docs/distribution.md`) |
 | Game colours that fail WCAG 2.2 | keep (fidelity) or raise (failed title, hidden category, done objective, second line) | Section 5.3 |
 | Font family | Sofia Sans Condensed (current) or Barlow Condensed | One token and one import either way |
+| A one-type cluster's count box | at the symbol's top right (current) or at inline-end | It sits at inline-end only once a right-to-left locale ships; today it is always on the right |
 
 Not verified, and what would settle it:
 
@@ -1753,8 +1754,7 @@ Not verified, and what would settle it:
 - The quest row's level field: the code writes `data.area`, which the game script fills; the capture shows it empty. The game's journal script would settle it.
 - Which crest the game shows for a quest of the Velen and Novigrad world (`no_mans_land` or `velen`; the atlas takes `no_mans_land`), and whether the group header's label is upper-cased by the code. The game's journal script would settle both.
 - QuestReturn's drop shadow (section 7.5). Its glyph matches JPEXS's render of the frame, but the shadow differs from it by 10–31 % of pixels (section 11.2). JPEXS draws the same filter differently under a text field than under the same glyph as a shape (it differs from itself by the same amount; without the filter, by 3 %), and its blur reaches further right and down than left and up (measured on a test square). Neither JPEXS's blur nor the canvas's is known to be Scaleform's. A capture of the running game would settle it.
-- The pin glow's scale (drawn at the pin's 1.5) and the BaW glow's scale against the game.
-- Scaleform's filters (blur passes, quality) are approximated: in the DOM with CSS shadows; on the canvas, every `Filter` layer of the symbols file, QuestReturn's drop shadow and QuestAvailableBaW's glow alike, with the app's own box blur from the file's numbers (Plan 04 Task 9), never canvas `blur()`. Scaleform's text anti-aliasing is not reproduced.
+- The pin glow's scale (drawn at the pin's map scale 1.984; `UNSELECTED_PIN_SCALE` 1.5 alone, without the sprite's 1.3227 placement, is the other reading) and the BaW glow's scale against the game.- Scaleform's filters (blur passes, quality) are approximated: in the DOM with CSS shadows; on the canvas, every `Filter` layer of the symbols file, QuestReturn's drop shadow and QuestAvailableBaW's glow alike, with the app's own box blur from the file's numbers (Plan 04 Task 9), never canvas `blur()`. Scaleform's text anti-aliasing is not reproduced.
 - Bitmap and gradient fills under nine-slice stretch are scaled uniformly instead of per slice.
 - The easing curves of code tweens; the atlas has none of those transitions.
 - Fractional device pixel ratios (1.25, 1.5). Elements were compared at 1, 2 and 3 only.

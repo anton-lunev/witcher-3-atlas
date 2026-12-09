@@ -3,7 +3,16 @@
 import Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
 import type { PinSymbol } from "../data/schema.ts";
-import { MAP_SCALE, symbolSprite, type PinArt, type Sprite } from "./pin-symbols.ts";
+import {
+  canvasOf,
+  context2d,
+  glowRoom,
+  MAP_SCALE,
+  symbolSprite,
+  TWIPS_PER_PIXEL,
+  type PinArt,
+  type Sprite,
+} from "./pin-symbols.ts";
 import type { MapTokens } from "./tokens.ts";
 
 /** The cluster badge, which has no original (section 12): a disc of the legend row's band. */
@@ -24,29 +33,18 @@ const COUNT_BOX_OFFSET = 5;
 const LABEL_SHADOW_BLUR = 2;
 const LABEL_SHADOW_DISTANCE = 1;
 const LABEL_ROOM = 4;
-const TWIPS_PER_PIXEL = 20;
 // The selected pin is drawn above the others (section 7.2).
 const SELECTED_Z = 1;
 
-const context2d = (canvas: HTMLCanvasElement): CanvasRenderingContext2D => {
-  const context = canvas.getContext("2d");
-  if (context === null) throw new Error("a canvas without a 2d context");
-  return context;
-};
-
-const canvasOf = (width: number, height: number): HTMLCanvasElement => {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  return canvas;
-};
-
 const fontOf = (size: number, tokens: MapTokens): string => `400 ${size}px ${tokens.font}`;
 
-const textWidth = (text: string, font: string): number => {
-  const context = context2d(canvasOf(1, 1));
-  context.font = font;
-  return context.measureText(text).width;
+let measuring: CanvasRenderingContext2D | undefined;
+
+/** The metrics of `text` in `font`, from one measuring context. */
+const measureText = (text: string, font: string): TextMetrics => {
+  measuring ??= context2d(canvasOf(1, 1));
+  measuring.font = font;
+  return measuring.measureText(text);
 };
 
 /** The badge's line in device pixels: at least one. */
@@ -69,7 +67,7 @@ function drawCount(
 }
 
 /** Section 12's badge: a disc in the row band with the frame's line, the count centred. */
-function badgeSprite(count: number, tokens: MapTokens, pixelRatio: number): Sprite {
+function badgeSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprite {
   const radius = (BADGE_DIAMETER / 2) * pixelRatio;
   const line = badgeLine(pixelRatio);
   const size = Math.ceil(2 * radius + 2 * line);
@@ -83,41 +81,50 @@ function badgeSprite(count: number, tokens: MapTokens, pixelRatio: number): Spri
   context.lineWidth = line;
   context.strokeStyle = tokens.badgeEdge;
   context.stroke();
-  drawCount(context, String(count), centre, centre, tokens, pixelRatio);
+  drawCount(context, text, centre, centre, tokens, pixelRatio);
   return { canvas, anchor: [centre, centre] };
 }
 
-/** A symbol with the count in a box of the badge's look at its top inline-end corner. */
-function countedSprite(base: Sprite, count: number, tokens: MapTokens, pixelRatio: number): Sprite {
-  const text = String(count);
+/**
+ * A symbol with the count in a box of the badge's look at its top inline-end corner: the box is
+ * centred `above` device px over the anchor, and starts 5 px right of it.
+ */
+function countedSprite(
+  base: Sprite,
+  above: number,
+  text: string,
+  tokens: MapTokens,
+  pixelRatio: number,
+): Sprite {
   const line = badgeLine(pixelRatio);
   const boxWidth = Math.ceil(
-    textWidth(text, fontOf(BADGE_TEXT * pixelRatio, tokens)) + 2 * COUNT_BOX_INSET * pixelRatio,
+    measureText(text, fontOf(BADGE_TEXT * pixelRatio, tokens)).width +
+      2 * COUNT_BOX_INSET * pixelRatio,
   );
   const boxHeight = Math.ceil(COUNT_BOX_HEIGHT * pixelRatio);
   const boxLeft = base.anchor[0] + Math.round(COUNT_BOX_OFFSET * pixelRatio);
-  const below = Math.ceil(boxHeight / 2);
+  // The rows the box needs above the base sprite's canvas.
+  const raise = Math.max(0, Math.ceil(above + boxHeight / 2 - base.anchor[1]));
+  const boxTop = base.anchor[1] + raise - above - boxHeight / 2;
   const canvas = canvasOf(
     Math.max(base.canvas.width, boxLeft + boxWidth),
-    base.canvas.height + below,
+    Math.max(base.canvas.height + raise, Math.ceil(boxTop + boxHeight)),
   );
   const context = context2d(canvas);
-  context.drawImage(base.canvas, 0, below);
+  context.drawImage(base.canvas, 0, raise);
   context.fillStyle = tokens.badgeFill;
-  context.fillRect(boxLeft, 0, boxWidth, boxHeight);
+  context.fillRect(boxLeft, boxTop, boxWidth, boxHeight);
   context.lineWidth = line;
   context.strokeStyle = tokens.badgeEdge;
-  context.strokeRect(boxLeft + line / 2, line / 2, boxWidth - line, boxHeight - line);
-  drawCount(context, text, boxLeft + boxWidth / 2, boxHeight / 2, tokens, pixelRatio);
-  return { canvas, anchor: [base.anchor[0], base.anchor[1] + below] };
+  context.strokeRect(boxLeft + line / 2, boxTop + line / 2, boxWidth - line, boxHeight - line);
+  drawCount(context, text, boxLeft + boxWidth / 2, boxTop + boxHeight / 2, tokens, pixelRatio);
+  return { canvas, anchor: [base.anchor[0], base.anchor[1] + raise] };
 }
 
 /** The label: white text with the game's shadow drawn twice; its anchor is the middle of its top. */
 function labelSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprite {
   const font = fontOf(LABEL_SIZE * pixelRatio, tokens);
-  const measure = context2d(canvasOf(1, 1));
-  measure.font = font;
-  const metrics = measure.measureText(text);
+  const metrics = measureText(text, font);
   const room = Math.ceil(LABEL_ROOM * pixelRatio);
   const ascent = metrics.fontBoundingBoxAscent;
   const canvas = canvasOf(
@@ -138,11 +145,12 @@ function labelSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprit
   return { canvas, anchor: [canvas.width / 2, room] };
 }
 
-const iconOf = (sprite: Sprite, pixelRatio: number, down = 0): Icon =>
+/** The sprite as an Icon; `right` and `down` CSS px move it off the feature's point. */
+const iconOf = (sprite: Sprite, pixelRatio: number, right = 0, down = 0): Icon =>
   new Icon({
     img: sprite.canvas,
     size: [sprite.canvas.width, sprite.canvas.height],
-    anchor: [sprite.anchor[0], sprite.anchor[1] - down * pixelRatio],
+    anchor: [sprite.anchor[0] - right * pixelRatio, sprite.anchor[1] - down * pixelRatio],
     anchorXUnits: "pixels",
     anchorYUnits: "pixels",
     scale: 1 / pixelRatio,
@@ -151,18 +159,27 @@ const iconOf = (sprite: Sprite, pixelRatio: number, down = 0): Icon =>
 /**
  * The styles of the pin layer, each made once for its arguments and kept until `setArt` or
  * `setTokens` clears them. A pin whose type has no symbol, or any pin while `art` is undefined,
- * is the badge with the count 1.
+ * is the badge with the count 1. Counts are formatted for `language()`, the current language,
+ * which is part of every cache key.
  */
 export class PinStyles {
   private readonly cache = new Map<string, Style>();
+  private readonly formats = new Map<string, Intl.NumberFormat>();
   private art: PinArt | undefined;
   private tokens: MapTokens;
   private readonly pixelRatio: number;
+  private readonly language: () => string | undefined;
 
-  constructor(art: PinArt | undefined, tokens: MapTokens, pixelRatio: number) {
+  constructor(
+    art: PinArt | undefined,
+    tokens: MapTokens,
+    pixelRatio: number,
+    language: () => string | undefined,
+  ) {
     this.art = art;
     this.tokens = tokens;
     this.pixelRatio = pixelRatio;
+    this.language = language;
   }
 
   setArt(art: PinArt | undefined): void {
@@ -184,37 +201,54 @@ export class PinStyles {
 
   cluster(count: number, pinType: string | undefined, selected: boolean): Style {
     return this.cached(`cluster|${count}|${pinType ?? ""}|${selected}`, () => {
+      const symbol = pinType === undefined ? undefined : this.symbol(pinType);
       const base = pinType === undefined ? undefined : this.symbolSprite(pinType, selected);
-      const sprite =
-        base === undefined
-          ? this.badge(count)
-          : countedSprite(base, count, this.tokens, this.pixelRatio);
-      return this.style(sprite, selected);
+      if (symbol === undefined || base === undefined) {
+        return this.style(this.badge(count), selected);
+      }
+      // The box is centred where the unselected sprite's glow room begins over the view box.
+      const above =
+        Math.ceil((-symbol.viewBox[1] * MAP_SCALE * this.pixelRatio) / TWIPS_PER_PIXEL) +
+        glowRoom(this.pixelRatio);
+      const text = this.countText(count);
+      return this.style(countedSprite(base, above, text, this.tokens, this.pixelRatio), selected);
     });
   }
 
   label(text: string, pinType: string, selected: boolean): Style {
     return this.cached(`label|${text}|${pinType}|${selected}`, () => {
       const symbol = this.symbol(pinType);
-      // Under the symbol's view box, or under the badge that stands for it, 1 px down.
-      const bottom =
-        symbol === undefined
-          ? BADGE_DIAMETER / 2
-          : ((symbol.viewBox[1] + symbol.viewBox[3]) / TWIPS_PER_PIXEL) * MAP_SCALE;
+      // Centred under the symbol's view box, or under the badge that stands for it, 1 px down.
+      const toCss = (twips: number): number => (twips / TWIPS_PER_PIXEL) * MAP_SCALE;
+      const [x, y, width, height] = symbol?.viewBox ?? [0, 0, 0, 0];
+      const centre = symbol === undefined ? 0 : toCss(x + width / 2);
+      const bottom = symbol === undefined ? BADGE_DIAMETER / 2 : toCss(y + height);
       const sprite = labelSprite(text, this.tokens, this.pixelRatio);
       return new Style({
-        image: iconOf(sprite, this.pixelRatio, bottom + 1),
+        image: iconOf(sprite, this.pixelRatio, centre, bottom + 1),
         zIndex: selected ? SELECTED_Z : 0,
       });
     });
   }
 
   private cached(key: string, make: () => Style): Style {
-    const known = this.cache.get(key);
+    const keyed = `${this.language() ?? ""}|${key}`;
+    const known = this.cache.get(keyed);
     if (known !== undefined) return known;
     const style = make();
-    this.cache.set(key, style);
+    this.cache.set(keyed, style);
     return style;
+  }
+
+  /** The count in the current language's digits. */
+  private countText(count: number): string {
+    const language = this.language() ?? "";
+    let format = this.formats.get(language);
+    if (format === undefined) {
+      format = new Intl.NumberFormat(language === "" ? undefined : language);
+      this.formats.set(language, format);
+    }
+    return format.format(count);
   }
 
   private symbol(pinType: string): PinSymbol | undefined {
@@ -228,7 +262,7 @@ export class PinStyles {
   }
 
   private badge(count: number): Sprite {
-    return badgeSprite(count, this.tokens, this.pixelRatio);
+    return badgeSprite(this.countText(count), this.tokens, this.pixelRatio);
   }
 
   private style(sprite: Sprite, selected: boolean): Style {

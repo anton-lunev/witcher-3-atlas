@@ -17,7 +17,8 @@ export const LEGEND_SCALE = 117964 / 65536;
 /** CSS px round each sprite for the selection glow (Task 8's `pinGlow`), section 7.1. */
 export const GLOW_ROOM = 8;
 
-const TWIPS_PER_PIXEL = 20;
+/** Twips per stage pixel. */
+export const TWIPS_PER_PIXEL = 20;
 
 export interface PinArt {
   readonly symbols: ReadonlyMap<string, PinSymbol>;
@@ -33,7 +34,8 @@ export interface Sprite {
   readonly anchor: readonly [number, number];
 }
 
-const context2d = (
+/** The canvas's 2d context; a canvas always has one unless another kind was asked for first. */
+export const context2d = (
   canvas: HTMLCanvasElement,
   options?: CanvasRenderingContext2DSettings,
 ): CanvasRenderingContext2D => {
@@ -42,7 +44,8 @@ const context2d = (
   return context;
 };
 
-const canvasOf = (width: number, height: number): HTMLCanvasElement => {
+/** A new canvas of `width` × `height` pixels. */
+export const canvasOf = (width: number, height: number): HTMLCanvasElement => {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -124,7 +127,7 @@ function drawLayer(
       const image = art.images.get(layer.href);
       if (image === undefined) return;
       context.save();
-      context.clip(new Path2D(layer.clip));
+      context.clip(new Path2D(layer.clip), "evenodd");
       context.transform(...layer.matrix);
       context.imageSmoothingEnabled = layer.smooth;
       // The game's texture has one mip level, sampled bilinearly without mipmaps: Chromium's "low".
@@ -281,8 +284,8 @@ export const glowRoom = (pixelRatio: number): number => Math.ceil(GLOW_ROOM * pi
 /**
  * `symbol` drawn into a canvas of its view box times `scale × pixelRatio`, with the glow room on
  * each side and its anchor on a whole pixel. A selected symbol is drawn over `art.glow`, centred
- * on the anchor at the pin's scale. Filters are in stage pixels, which only the pixel ratio scales
- * (section 4.5).
+ * on the anchor at the pin's scale, and its canvas grows on each side until the whole glow fits
+ * (section 7.1). Filters are in stage pixels, which only the pixel ratio scales (section 4.5).
  */
 export function symbolSprite(
   symbol: PinSymbol,
@@ -295,19 +298,26 @@ export function symbolSprite(
   const devicePerStage = scale * pixelRatio;
   const room = glowRoom(pixelRatio);
   const perTwip = devicePerStage / TWIPS_PER_PIXEL;
+  // Divided last, so that a whole number of device pixels stays whole.
   const toDevice = (twips: number): number => Math.ceil((twips * devicePerStage) / TWIPS_PER_PIXEL);
   const [x, y, width, height] = symbol.viewBox;
-  const anchor = [room + toDevice(-x), room + toDevice(-y)] as const;
-  const canvas = canvasOf(
-    anchor[0] + toDevice(x + width) + room,
-    anchor[1] + toDevice(y + height) + room,
-  );
+  const glow = selected ? art.glow : undefined;
+  // The glow is centred on the anchor: it reaches half its view box on each side.
+  const [glowX, glowY] =
+    glow === undefined ? [0, 0] : [toDevice(glow.viewBox[2] / 2), toDevice(glow.viewBox[3] / 2)];
+  // Whole device pixels from the anchor to each edge of the canvas.
+  const left = Math.max(room + toDevice(-x), glowX);
+  const top = Math.max(room + toDevice(-y), glowY);
+  const right = Math.max(toDevice(x + width) + room, glowX);
+  const bottom = Math.max(toDevice(y + height) + room, glowY);
+  const anchor = [left, top] as const;
+  const canvas = canvasOf(left + right, top + bottom);
   const context = context2d(canvas);
-  if (selected && art.glow !== undefined) {
-    const [gx, gy, gw, gh] = art.glow.viewBox;
+  if (glow !== undefined) {
+    const [gx, gy, gw, gh] = glow.viewBox;
     context.setTransform(perTwip, 0, 0, perTwip, anchor[0], anchor[1]);
     context.translate(-(gx + gw / 2), -(gy + gh / 2));
-    drawPinSymbol(context, art.glow.layers, pixelRatio, art, tokens);
+    drawPinSymbol(context, glow.layers, pixelRatio, art, tokens);
   }
   context.setTransform(perTwip, 0, 0, perTwip, anchor[0], anchor[1]);
   drawPinSymbol(context, symbol.layers, pixelRatio, art, tokens);

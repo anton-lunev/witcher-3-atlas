@@ -24,7 +24,8 @@ const decodeImage = async (url: string): Promise<ImageBitmap> => {
 /**
  * The pin art once the symbols file, the interface elements and every PNG they name are loaded;
  * `undefined` when the entry names no symbols file. A failure of the entry is shown by the page
- * that reads it, so only a failure of these files or a PNG is logged.
+ * that reads it, so only a failure of these files or a PNG is logged. A failed interface elements
+ * file leaves only the glow out (`glow: undefined`).
  */
 export const pinArtAtom = atlasRuntime
   .atom((get) =>
@@ -33,9 +34,18 @@ export const pinArtAtom = atlasRuntime
       return yield* Effect.gen(function* () {
         const file = yield* get.result(pinSymbolsAtom);
         if (file === undefined) return undefined;
-        const glow = (yield* get.result(uiElementsAtom))?.symbols.find(
-          (symbol) => symbol.name === GLOW_NAME,
-        );
+        // Only the selection glow needs the interface elements: without them the pins keep their symbols.
+        const ui = yield* get
+          .result(uiElementsAtom)
+          .pipe(
+            Effect.catch((error) =>
+              Effect.logError(
+                "the interface elements; pins drawn without the selection glow",
+                error,
+              ).pipe(Effect.as(undefined)),
+            ),
+          );
+        const glow = ui?.symbols.find((symbol) => symbol.name === GLOW_NAME);
         const hrefs = new Set(
           [...file.symbols, ...(glow === undefined ? [] : [glow])].flatMap((symbol) =>
             imageHrefs(symbol.layers),

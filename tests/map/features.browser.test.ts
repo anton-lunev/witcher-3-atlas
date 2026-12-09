@@ -1,6 +1,8 @@
 import { Schema } from "effect";
+import Feature from "ol/Feature";
 import OlMap from "ol/Map";
 import View from "ol/View";
+import Point from "ol/geom/Point";
 import type VectorLayer from "ol/layer/Vector";
 import { Projection } from "ol/proj";
 import type Cluster from "ol/source/Cluster";
@@ -177,4 +179,15 @@ test("the layer is marked as the pin overlay and a cluster knows its members and
     .find((cluster) => clusterMembers(cluster).some((id) => id.endsWith("/a")));
   expect(clusterMembers(pair!)).toEqual(["fixture-land/RoadSign/a", "fixture-land/RoadSign/b"]);
   expect(clusterExtent(pair!)).toEqual([0, 0, 30, 0]);
+});
+
+test("once the fonts are ready the layer draws its styles again, in the loaded font", async () => {
+  const layer = createFeatureLayer(FEATURES, DEFAULT, ART);
+  const [pin] = layer.getSource()!.getSource()!.getFeatures();
+  const single = new Feature({ geometry: new Point([0, 0]), features: [pin] });
+  const style = () => layer.getStyleFunction()!(single, 1);
+  const before = style();
+  expect(style()).toBe(before);
+  await document.fonts.ready;
+  expect(style()).not.toBe(before);
 });

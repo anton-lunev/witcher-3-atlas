@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { afterEach, expect, test } from "vitest";
-import { PinSymbol } from "../../src/data/schema.ts";
+import { PinSymbol, UiSymbol } from "../../src/data/schema.ts";
 import {
   LEGEND_SCALE,
   MAP_SCALE,
@@ -125,4 +125,68 @@ test("a box blur spreads a column over its width and keeps the sum", () => {
   expect([...blurred].map((value) => Math.round(value * 1000) / 1000)).toEqual([
     0, 0, 0, 0.333, 0.333, 0.333, 0, 0, 0,
   ]);
+});
+
+// A synthetic glow 100 px across at scale 1: wider than the ring's view box plus the 8 px room.
+const WIDE_GLOW = Schema.decodeSync(UiSymbol)({
+  name: "pinGlow",
+  viewBox: [-1000, -1000, 2000, 2000],
+  layers: [
+    {
+      _tag: "Fill",
+      d: "M-1000 -1000L1000 -1000L1000 1000L-1000 1000L-1000 -1000Z",
+      paint: { colour: "#123456" },
+    },
+  ],
+});
+
+test("a selected sprite grows until the whole glow fits, its anchor on a whole pixel", () => {
+  const art: PinArt = { ...ART, glow: WIDE_GLOW };
+  const tokens = readMapTokens(document.documentElement);
+  const rest = symbolSprite(RING, art, tokens, 1, 1, false);
+  const selected = symbolSprite(RING, art, tokens, 1, 1, true);
+  // the ring alone: 10 px plus 8 px each side; the glow reaches 50 px from the anchor each way
+  expect([rest.canvas.width, rest.canvas.height]).toEqual([26, 26]);
+  expect([selected.canvas.width, selected.canvas.height, ...selected.anchor]).toEqual([
+    100, 100, 50, 50,
+  ]);
+  expect([pixel(selected.canvas, 1, 50), pixel(selected.canvas, 98, 50)]).toEqual([
+    [18, 52, 86, 255],
+    [18, 52, 86, 255],
+  ]);
+});
+
+test("at scale 2 a filter's reach is in stage pixels, which only the pixel ratio scales", () => {
+  const glowing = symbol({
+    id: "QuestAvailableBaW",
+    frame: 0,
+    viewBox: [-200, -200, 600, 600],
+    layers: [
+      {
+        _tag: "Filter",
+        filters: [
+          {
+            type: "glow",
+            colour: "#00ff00",
+            alpha: 1,
+            blurX: 4,
+            blurY: 4,
+            passes: 1,
+            strength: 100,
+            angle: 0,
+            distance: 0,
+            knockout: false,
+          },
+        ],
+        layers: [
+          { _tag: "Fill", d: "M0 0L200 0L200 200L0 200L0 0Z", paint: { colour: "#ffffff" } },
+        ],
+      },
+    ],
+  });
+  const sprite = symbolSprite(glowing, ART, readMapTokens(document.documentElement), 1, 2, false);
+  // the square covers 28 to 47; a 4 px box reaches 2 px past it, a box scaled by 2 would reach 4
+  expect(sprite.anchor).toEqual([28, 28]);
+  expect(pixel(sprite.canvas, 49, 38)).toEqual([0, 255, 0, 255]);
+  expect(pixel(sprite.canvas, 51, 38)[3]).toBe(0);
 });

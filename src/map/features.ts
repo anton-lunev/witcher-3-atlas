@@ -1,6 +1,7 @@
 // The pin layer: filter, then cluster, then draw the game's symbols. OpenLayers does all three; the
 // current filters, selection and labels live in one object the layer holds, not in React state.
 import { Schema } from "effect";
+import i18next from "i18next";
 import Feature, { type FeatureLike } from "ol/Feature";
 import { boundingExtent, type Extent } from "ol/extent";
 import Point from "ol/geom/Point";
@@ -87,7 +88,12 @@ export function createFeatureLayer(
     selected: undefined,
     labels: new Map(),
     // The map's pixel ratio is fixed when it is made (section 7.3).
-    styles: new PinStyles(art, readMapTokens(document.documentElement), window.devicePixelRatio),
+    styles: new PinStyles(
+      art,
+      readMapTokens(document.documentElement),
+      window.devicePixelRatio,
+      () => i18next.language,
+    ),
     features: new WeakMap(),
   };
   const pins = features.map((feature, order) => {
@@ -123,6 +129,8 @@ export function createFeatureLayer(
     style: (feature) => styleOf(state, feature),
   });
   states.set(layer, state);
+  // A badge, count or label drawn before the atlas font loaded is drawn again once it has.
+  void document.fonts.ready.then(() => refreshLayerTokens(layer));
   return layer;
 }
 

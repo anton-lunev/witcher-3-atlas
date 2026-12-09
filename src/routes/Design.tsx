@@ -296,8 +296,11 @@ function SymbolBoxes(props: { readonly art: PinArt; readonly symbol: PinSymbol }
  * drawn; the one-type cluster and the label boxes stay empty.
  */
 function PinBoxes(): ReactNode {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const language = i18n.language;
   const art = successOf(useDataAtom(pinArtAtom));
+  const stylesOf = (ratio: number, tokens: MapTokens): PinStyles =>
+    new PinStyles(art, tokens, ratio, () => language);
   const symbols = art === undefined ? [] : [...art.symbols.values()];
   const [first] = symbols;
   const label = t("design.sampleLabel");
@@ -309,7 +312,7 @@ function PinBoxes(): ReactNode {
       <Box name="pins/badge/rest">
         <PictureCanvas
           paint={(ratio, tokens) =>
-            styleImage(new PinStyles(art, tokens, ratio).cluster(12, undefined, false))
+            styleImage(stylesOf(ratio, tokens).cluster(12, undefined, false))
           }
         />
       </Box>
@@ -317,7 +320,7 @@ function PinBoxes(): ReactNode {
         {first === undefined ? null : (
           <PictureCanvas
             paint={(ratio, tokens) =>
-              styleImage(new PinStyles(art, tokens, ratio).cluster(3, first.id, false))
+              styleImage(stylesOf(ratio, tokens).cluster(3, first.id, false))
             }
           />
         )}
@@ -326,7 +329,7 @@ function PinBoxes(): ReactNode {
         {first === undefined ? null : (
           <PictureCanvas
             paint={(ratio, tokens) =>
-              styleImage(new PinStyles(art, tokens, ratio).label(label, first.id, false))
+              styleImage(stylesOf(ratio, tokens).label(label, first.id, false))
             }
           />
         )}
