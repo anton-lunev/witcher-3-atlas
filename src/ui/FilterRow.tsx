@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { PinSymbol } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { glowRoom, LEGEND_SCALE, symbolSprite, type PinArt } from "../map/pin-symbols.ts";
+import { LEGEND_SCALE, symbolAt, TWIPS_PER_PIXEL, type PinArt } from "../map/pin-symbols.ts";
 import { tokensOnceFontsReady } from "../map/tokens.ts";
 import { GameSymbol, usePixelRatio } from "./gameUi.tsx";
 
@@ -36,15 +36,16 @@ export function FilterHeader(props: { readonly id: string; readonly name: string
 }
 
 /**
- * One row of the legend (section 6.5, worldmap 612): the band with the label at x 126.6, the icon
- * in its 29.75 px box at (5, 3.5), and the counter between the two arrows. The arrows do nothing
+ * One row of the legend (section 6.5, worldmap 612): the band with the label at x 126.6, the icon,
+ * and the counter between the two arrows. The icon places itself in the row: a pin symbol with
+ * `LegendIcon`, a quest-type bar in `LEGEND_ICON_BOX`. The arrows do nothing
  * in the atlas. A hidden row's label is #bf1f1f and its icon carries the game's disabled overlay.
  */
 export function FilterRow(props: {
   readonly name: string;
   readonly number?: number;
   readonly shown: boolean;
-  /** The symbol drawn in the icon box; none leaves the box empty. */
+  /** The icon, placed in the row by itself; none leaves the place empty. */
   readonly icon?: ReactNode;
   readonly onToggle: () => void;
 }): ReactNode {
@@ -68,9 +69,7 @@ export function FilterRow(props: {
           {props.name}
         </span>
       </span>
-      <span className="absolute top-[3.5px] left-[5px] grid size-[29.75px] place-items-center">
-        {props.icon}
-      </span>
+      {props.icon}
       {props.shown ? null : (
         <GameSymbol name="legendDisabled" className="absolute top-[9.85px] left-[11.35px]" />
       )}
@@ -84,15 +83,37 @@ export function FilterRow(props: {
 }
 
 /**
- * The symbol at the legend's scale, its view box without the glow room (section 7.1). It draws
- * again when the pixel ratio changes, so that it stays sharp after a zoom or on another screen.
+ * The 29.75 px box at (5, 3.5) that the prototype gave a row's icon (section 6.14): the quest-type
+ * bars, which have no place of their own in the game's row, are centred in it.
+ */
+export const LEGEND_ICON_BOX =
+  "absolute top-[3.5px] left-[5px] grid size-[29.75px] place-items-center";
+
+/**
+ * Where the game puts a row's symbol origin: worldmap 612 places `mcIconContainer` at (397, 367)
+ * twips, and the symbol at ×1.8 on the container's origin (section 6.5).
+ */
+const LEGEND_ORIGIN = [19.85, 18.35] as const;
+
+/**
+ * The symbol at the legend's scale with its origin at `LEGEND_ORIGIN` of the row, on a canvas of the
+ * whole CSS px round its view box (section 7.1), the origin drawn between pixels where it falls. It
+ * draws again when the pixel ratio changes, so that it stays sharp after a zoom or on another screen.
  */
 export function LegendIcon(props: { readonly symbol: PinSymbol; readonly art: PinArt }): ReactNode {
   const ratio = usePixelRatio();
+  const [x, y, width, height] = props.symbol.viewBox;
+  const perTwip = LEGEND_SCALE / TWIPS_PER_PIXEL;
+  const [originX, originY] = LEGEND_ORIGIN;
+  const left = Math.floor(originX + x * perTwip);
+  const top = Math.floor(originY + y * perTwip);
+  const boxWidth = Math.ceil(originX + (x + width) * perTwip) - left;
+  const boxHeight = Math.ceil(originY + (y + height) * perTwip) - top;
   return (
     <canvas
       aria-hidden="true"
-      className="block"
+      className="absolute block"
+      style={{ left, top, width: boxWidth, height: boxHeight }}
       ref={(canvas) => {
         if (canvas === null) return;
         // The icons of one commit share one read of the tokens. A read that settles after the
@@ -100,13 +121,21 @@ export function LegendIcon(props: { readonly symbol: PinSymbol; readonly art: Pi
         let cancelled = false;
         void tokensOnceFontsReady().then((tokens) => {
           if (cancelled) return;
-          const sprite = symbolSprite(props.symbol, props.art, tokens, ratio, LEGEND_SCALE, false);
-          const room = glowRoom(ratio);
-          canvas.width = sprite.canvas.width - 2 * room;
-          canvas.height = sprite.canvas.height - 2 * room;
-          canvas.style.width = `${canvas.width / ratio}px`;
-          canvas.style.height = `${canvas.height / ratio}px`;
-          canvas.getContext("2d")?.drawImage(sprite.canvas, -room, -room);
+          const size = [Math.round(boxWidth * ratio), Math.round(boxHeight * ratio)] as const;
+          const origin = [(originX - left) * ratio, (originY - top) * ratio] as const;
+          const drawn = symbolAt(
+            props.symbol,
+            props.art,
+            tokens,
+            ratio,
+            LEGEND_SCALE,
+            false,
+            origin,
+            size,
+          );
+          canvas.width = size[0];
+          canvas.height = size[1];
+          canvas.getContext("2d")?.drawImage(drawn, 0, 0);
         });
         // React 19 calls this on unmount and before the ref callback runs again.
         return () => {

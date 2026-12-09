@@ -3,7 +3,13 @@ import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { QuestType } from "../data/schema.ts";
 import { filtersAtom } from "../state/preferences.ts";
-import { FILTER_GROUP, FilterHeader, FilterRow, toggled } from "../ui/FilterRow.tsx";
+import {
+  FILTER_GROUP,
+  FilterHeader,
+  FilterRow,
+  LEGEND_ICON_BOX,
+  toggled,
+} from "../ui/FilterRow.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
 
@@ -31,7 +37,11 @@ export function QuestTypeRow(props: {
     <FilterRow
       name={t(TYPE_KEYS[props.type])}
       shown={props.shown}
-      icon={<GameSymbol name={QUEST_BARS[props.type]} scale={29.75 / 77} />}
+      icon={
+        <span className={LEGEND_ICON_BOX}>
+          <GameSymbol name={QUEST_BARS[props.type]} scale={29.75 / 77} />
+        </span>
+      }
       onToggle={props.onToggle}
     />
   );
