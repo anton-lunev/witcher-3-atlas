@@ -22,10 +22,18 @@ import { RegionName } from "../ui/RegionName.tsx";
 
 // docs/ui.md sections 9.1 and 9.2. From 64 rem the page is the game's map screen: the map area
 // runs from 110 px below the top to 110 px above the bottom, full width (`mcVisibleArea`), and the
-// parts sit at their 1080p places in it. Below 64 rem it is one column (section 9.4).
+// parts sit at their 1080p places on the screen. Below 64 rem it is one column (section 9.4).
 const MAP_SCREEN = "lg:fixed lg:inset-x-0 lg:top-[110px] lg:bottom-[110px]";
 // The map's own box: 62dvh tall in the column, the whole map area from 64 rem.
 const MAP_BOX = "relative h-[62dvh] overflow-hidden lg:absolute lg:inset-0 lg:h-auto";
+// From 64 rem, the whole screen (the 1920 x 1080 stage at that size) laid over the map area, so
+// that each part is placed by section 9.2's stage numbers as written. Section 9.2 names nothing that clips the vignette, so the
+// screen's own box does. The map takes the pointer wherever no part is. Below 64 rem it adds no box,
+// and its parts are items of the column.
+const STAGE =
+  "max-lg:contents lg:pointer-events-none lg:absolute lg:inset-x-0 lg:-top-[110px] lg:-bottom-[110px] lg:overflow-hidden";
+// One part of the screen: in the column with 10 px each side, at its stage place from 64 rem.
+const PART = "pointer-events-auto z-10 px-[10px] lg:absolute lg:px-0";
 // A state with no map: its text centred where the map would be (section 6.15).
 const STATE = `${MAP_SCREEN} flex h-[62dvh] items-center justify-center p-[10px] lg:h-auto`;
 
@@ -69,14 +77,10 @@ export function Region(): ReactNode {
   const name = listed === undefined ? id : regionName(listed, successOf(strings));
   const layer = effectiveLayer(region.manifest, search.layer);
 
-  // Section 9.2 places a part by its 1080p stage position; inside the map area, which starts at
-  // y 110 and ends 110 px above the bottom, a top-left part is at y - 110 and a bottom-left part at
-  // 1080 - y - height - 110 from the bottom.
+  // The map comes first, so the keyboard reaches it before the layer switch, as the column shows
+  // them; the region box is moved above it in the column.
   return (
     <div className={`${MAP_SCREEN} flex flex-col gap-[10px] lg:block`}>
-      <div className="z-10 px-[10px] lg:absolute lg:top-[calc(116.7px-110px)] lg:left-[59.2px] lg:px-0">
-        <RegionName name={name} />
-      </div>
       <div className={MAP_BOX}>
         <AtlasMap
           region={region}
@@ -84,19 +88,25 @@ export function Region(): ReactNode {
           layer={layer}
           onCameraChange={(camera) => setSearch(camera, { replace: true })}
         />
+      </div>
+      <div className={STAGE}>
         {/* Section 9.2: the game's vignette over the map's left part (worldmap 786, Task 8's bitmap),
             from x -524 of the centred 1920 px stage and from the top of the screen. */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-[-110px] left-[calc(50%-1484px)] h-[1053.5px] w-[2930.5px] w3-vignette max-lg:hidden"
+          className="pointer-events-none absolute top-0 left-[calc(50%-1484px)] h-[1053.5px] w-[2930.5px] w3-vignette max-lg:hidden"
         />
-      </div>
-      <div className="z-10 px-[10px] lg:absolute lg:bottom-[calc(1080px-914px-47.15px-110px)] lg:left-[47.84px] lg:px-0">
-        <LayerSwitch
-          manifest={region.manifest}
-          value={layer}
-          onChange={(kind) => setSearch({ layer: kind }, { replace: true })}
-        />
+        <div className={`${PART} max-lg:-order-1 lg:top-[116.7px] lg:left-[59.2px]`}>
+          <RegionName name={name} />
+        </div>
+        {/* Anchored bottom left: 1080 - y - height from the screen's bottom. */}
+        <div className={`${PART} lg:bottom-[calc(1080px-914px-47.15px)] lg:left-[47.84px]`}>
+          <LayerSwitch
+            manifest={region.manifest}
+            value={layer}
+            onChange={(kind) => setSearch({ layer: kind }, { replace: true })}
+          />
+        </div>
       </div>
     </div>
   );
