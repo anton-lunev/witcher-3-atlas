@@ -1,0 +1,43 @@
+import Feature from "ol/Feature";
+import Polygon from "ol/geom/Polygon";
+import VectorLayer from "ol/layer/Vector";
+import VectorSource from "ol/source/Vector";
+import { Fill, Stroke, Style } from "ol/style";
+import type { FloorId, InteriorIndex } from "../data/schema.ts";
+import { FOOTPRINT_OVERLAY } from "../map/selection.ts";
+import { readMapTokens } from "../map/tokens.ts";
+
+type FootprintVectorLayer = VectorLayer<VectorSource<Feature<Polygon>>>;
+const HOVERED_FLOOR = "hoveredFloor";
+
+/** The footprint of every floor, below the pins (docs/ui.md section 7.2). */
+export function createFootprintLayer(index: InteriorIndex): FootprintVectorLayer {
+  const features = index.interiors.flatMap((interior) =>
+    interior.floors.map((floor) => {
+      const ring = floor.footprint.map(({ x, y }) => [x, y]);
+      const first = ring[0];
+      if (first !== undefined) ring.push(first);
+      const feature = new Feature(new Polygon([ring]));
+      feature.setId(floor.id);
+      feature.set("minZ", floor.minZ);
+      return feature;
+    }),
+  );
+  const { outline, accent } = readMapTokens(document.documentElement);
+  // A fill lets OpenLayers hit-test the whole footprint, including its centre.
+  const fill = new Fill({ color: "rgba(0,0,0,0.01)" });
+  const rest = new Style({ fill, stroke: new Stroke({ color: outline, width: 1 }) });
+  const hover = new Style({ fill, stroke: new Stroke({ color: accent, width: 2 }) });
+  const layer: FootprintVectorLayer = new VectorLayer({
+    source: new VectorSource({ features }),
+    zIndex: 10,
+    properties: { overlay: FOOTPRINT_OVERLAY },
+    style: (feature) => (feature.getId() === layer.get(HOVERED_FLOOR) ? hover : rest),
+  });
+  return layer;
+}
+
+export function setFootprintHover(layer: FootprintVectorLayer, floor: FloorId | undefined): void {
+  layer.set(HOVERED_FLOOR, floor, true);
+  layer.changed();
+}

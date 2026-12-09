@@ -1,4 +1,4 @@
-/// <reference types="@vitest/browser-playwright" />
+﻿/// <reference types="@vitest/browser-playwright" />
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import "../../src/index.css";
@@ -7,8 +7,11 @@ import { SearchBox } from "../../src/ui/SearchBox.tsx";
 import { layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts";
 import { featureJson as pin } from "../builders.ts";
 import {
+  card,
+  clickMapUntil,
   field as searchField,
   HIDDEN,
+  map,
   openApp,
   restoreUrl,
   row,
@@ -97,20 +100,10 @@ afterEach(async () => {
   await cdp().send("Emulation.setEmulatedMedia", { features: [] });
 });
 const open = async (url: string) => (await openApp(url)).screen;
-const map = () => page.getByRole("application", { name: en.map.label });
 const sel = (): string | null => new URLSearchParams(location.search).get("sel");
 const layerValue = () => page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status");
-const card = () => page.getByRole("region", { name: en.feature.card });
 const storedView = (): unknown =>
   JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null");
-/** Clicks the middle of the map until `done` holds. The pins are drawn a frame after they arrive, and the map reports a click 250 ms after it happens. */
-const clickMapUntil = async (done: () => boolean): Promise<void> => {
-  for (let attempt = 0; attempt < 5 && !done(); attempt++) {
-    await map().click();
-    await wait(500);
-  }
-  expect(done()).toBe(true);
-};
 
 test("the filter panel shows the game's category names and the counts of the region's pins", async () => {
   await open("/fixture-land?x=100&y=50&res=2");

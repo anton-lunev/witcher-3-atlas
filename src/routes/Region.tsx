@@ -19,8 +19,11 @@ import {
   useDataAtom,
 } from "../data/atlas-data.ts";
 import { featureLabel, regionName, textOf } from "../data/names.ts";
-import type { FeatureId, FeaturesFile, LayerKind, StringsFile } from "../data/schema.ts";
-import { findFloor } from "../interiors/model.ts";
+import type { FeatureId, FeaturesFile, FloorId, LayerKind, StringsFile } from "../data/schema.ts";
+import { FloorPreview } from "../interiors/FloorPreview.tsx";
+import { FootprintLayer } from "../interiors/FootprintLayer.tsx";
+import { InteriorDialog } from "../interiors/InteriorDialog.tsx";
+import { entranceFloors, findFloor } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
 import { countFeatures } from "../map/filters.ts";
@@ -84,7 +87,7 @@ export function Region(): ReactNode {
   // Loading or failed counts as none: the map and the layer switch work without them, and the
   // pins are badges until the art arrives.
   const featuresResult = useDataAtom(featuresAtom(id));
-  const interiorIndex = successOf(useDataAtom(interiorsAtom(id)));
+  const index = successOf(useDataAtom(interiorsAtom(id)));
   const legend = successOf(useDataAtom(legendAtom));
   const art = successOf(useDataAtom(pinArtAtom));
   const filters = useAtomValue(filtersAtom);
@@ -144,6 +147,21 @@ export function Region(): ReactNode {
   }));
   // A selection that names no loaded feature shows no card and stays in the URL.
   const selected = features?.find((feature) => feature.id === search.sel);
+  const selectedLabel =
+    selected === undefined ? undefined : featureLabel(selected, strings, legend);
+  const floors = index === undefined ? new Map<FeatureId, FloorId>() : entranceFloors(index);
+  const selectedFloor = selected === undefined ? undefined : floors.get(selected.id);
+  const open =
+    index === undefined || search.floor === undefined ? undefined : findFloor(index, search.floor);
+  const previewFloor =
+    index === undefined || preview === undefined ? undefined : findFloor(index, preview.floor);
+  const interiorName = open?.interior.entrances.some(({ featureId }) => featureId === selected?.id)
+    ? selectedLabel
+    : undefined;
+  const openFloor = (floor: FloorId, feature?: FeatureId): void => {
+    setPreview(undefined);
+    setSearch(feature === undefined ? { floor } : { sel: feature, floor });
+  };
 
   const focusSearch = () => searchField.current?.focus();
   const toggleFilters = () => setFiltersOpen((open) => !open);
@@ -155,16 +173,9 @@ export function Region(): ReactNode {
   };
   const nextLayer =
     availableLayers(region.manifest).length < 2 ? undefined : stepLayer(region.manifest, layer, 1);
-  const open =
-    interiorIndex === undefined || search.floor === undefined
-      ? undefined
-      : findFloor(interiorIndex, search.floor);
   const floorDown = open?.interior.floors[open.number - 2]?.id;
   const floorUp = open?.interior.floors[open.number]?.id;
-  const previewShown =
-    preview !== undefined &&
-    interiorIndex !== undefined &&
-    findFloor(interiorIndex, preview.floor) !== undefined;
+  const previewShown = previewFloor !== undefined;
   let close: (() => void) | undefined;
   // The preview listens for Escape on the document, and a dialog or result list handles its own.
   if (!previewShown) {
@@ -258,6 +269,13 @@ export function Region(): ReactNode {
             setLastView(layer === undefined ? next : { ...next, layer });
           }}
         >
+          {index === undefined ? null : (
+            <FootprintLayer
+              key={`footprints:${id}`}
+              index={index}
+              hovered={previewFloor?.floor.id}
+            />
+          )}
           {features === undefined ? null : (
             <FeatureLayer
               key={id}
@@ -268,14 +286,17 @@ export function Region(): ReactNode {
               labels={labels}
             />
           )}
-          {/* Task 13 connects the interior actions and renders the preview. */}
-          <MapInteractions
-            floorOf={() => undefined}
-            onSelect={(feature) => setSearch({ sel: feature }, { replace: true })}
-            onOpen={() => {}}
-            onPreview={setPreview}
-            onEnter={() => {}}
-          />
+          {open === undefined ? (
+            <MapInteractions
+              floorOf={(feature) => floors.get(feature)}
+              onSelect={(feature) => setSearch({ sel: feature }, { replace: true })}
+              onOpen={openFloor}
+              onPreview={setPreview}
+              onEnter={() => {
+                if (selectedFloor !== undefined) openFloor(selectedFloor);
+              }}
+            />
+          ) : null}
         </AtlasMap>
       </div>
       <div className={STAGE}>
@@ -309,17 +330,34 @@ export function Region(): ReactNode {
         </div>
         {/* Section 6.8: the panel's bottom at y 974.22 and its left edge at x 642.27, anchored
             bottom centre; below 64 rem, full width less 10 px each side, under the map. */}
-        {selected === undefined ? null : (
+        {selectedLabel === undefined ? null : (
           <div className={`${PART} lg:bottom-[calc(1080px-974.22px)] lg:left-[calc(50%-317.73px)]`}>
             <FeatureCard
-              title={featureLabel(selected, strings, legend)}
-              onOpen={undefined}
+              title={selectedLabel}
+              onOpen={selectedFloor === undefined ? undefined : () => openFloor(selectedFloor)}
               onClose={clearSelection}
             />
           </div>
         )}
+        {open === undefined && preview !== undefined && previewFloor !== undefined ? (
+          <FloorPreview
+            found={previewFloor}
+            baseUrl={region.baseUrl}
+            clientX={preview.clientX}
+            clientY={preview.clientY}
+            pinned={preview.pinned}
+            onOpen={() => openFloor(preview.floor)}
+          />
+        ) : null}
       </div>
       <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <InteriorDialog
+        open={open}
+        baseUrl={region.baseUrl}
+        name={interiorName}
+        onFloorChange={(floor) => setSearch({ floor }, { replace: true })}
+        onClose={() => setSearch({ floor: undefined }, { replace: true })}
+      />
     </div>
   );
 }

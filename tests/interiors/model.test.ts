@@ -1,12 +1,6 @@
-import { Schema } from "effect";
+﻿import { Schema } from "effect";
 import { expect, test } from "vitest";
-import {
-  FloorId,
-  Interior,
-  InteriorEntrance,
-  InteriorFloor,
-  InteriorIndex,
-} from "../../src/data/schema.ts";
+import { FloorId, InteriorFloor } from "../../src/data/schema.ts";
 import {
   distanceToPolygon,
   entranceFloors,
@@ -18,12 +12,8 @@ import {
   worldToFloor,
 } from "../../src/interiors/model.ts";
 
-const rect = (minX: number, minY: number, maxX: number, maxY: number) => [
-  { x: minX, y: minY },
-  { x: maxX, y: minY },
-  { x: maxX, y: maxY },
-  { x: minX, y: maxY },
-];
+import { entrance, index, interior, rect } from "../builders.ts";
+
 const CAVE = {
   id: "cave.t",
   name: "fixture_cave",
@@ -84,40 +74,6 @@ const LOST = {
   maxZ: 4,
 };
 
-const entrance = (
-  tag: string,
-  floorId: string,
-  link: "inside" | "nearest",
-  distance: number,
-): typeof InteriorEntrance.Encoded => ({
-  featureId: `fixture-land/Entrance/${tag}`,
-  floorId,
-  position: { x: 0, y: 0, z: 0 },
-  link,
-  distance,
-});
-const interior = (
-  id: string,
-  floors: ReadonlyArray<typeof InteriorFloor.Encoded>,
-  entrances: ReadonlyArray<typeof InteriorEntrance.Encoded> = [],
-): typeof Interior.Encoded => ({
-  id,
-  kind: "component",
-  tags: [],
-  position: { x: 0, y: 0, z: 0 },
-  expansion: "base",
-  floors,
-  entrances,
-  source: {
-    bundle: "startup.bundle",
-    depotPath: "levels/fixture_land/a.w2l",
-    recordIndex: 1,
-    contentHash: "0123456789abcdef",
-  },
-  evidence: { placement: "component-position", footprint: "stored", entrances: "position" },
-});
-const index = (interiors: ReadonlyArray<typeof Interior.Encoded>): InteriorIndex =>
-  Schema.decodeSync(InteriorIndex)({ region: "fixture-land", interiors });
 const INDEX = index([
   interior(
     "cave",

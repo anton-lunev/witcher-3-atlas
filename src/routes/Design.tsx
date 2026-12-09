@@ -7,7 +7,9 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { successOf, useDataAtom } from "../data/atlas-data.ts";
-import { RegionManifest, type LayerKind, type PinSymbol } from "../data/schema.ts";
+import { Interior, RegionManifest, type LayerKind, type PinSymbol } from "../data/schema.ts";
+import { PreviewPanel } from "../interiors/FloorPreview.tsx";
+import { InteriorPanel } from "../interiors/InteriorDialog.tsx";
 import { LayerSwitch } from "../map/LayerSwitch.tsx";
 import { pinArtAtom } from "../map/pin-art.ts";
 import {
@@ -65,6 +67,49 @@ const OUTDOOR_ONLY = manifestWith([
   availableLayer("outdoor"),
 ]);
 const ignore = (): void => {};
+const SAMPLE_FLOOR = {
+  id: "design.1",
+  name: "design",
+  centre: { x: 0, y: 0 },
+  yaw: 0,
+  metresPerPixel: 0.125,
+  footprint: [],
+  minZ: 0,
+  maxZ: 0,
+};
+
+function sampleInterior() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const context = canvas.getContext("2d");
+  if (context !== null) {
+    context.fillStyle = "gray";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  return Schema.decodeSync(Interior)({
+    id: "design",
+    kind: "component",
+    tags: [],
+    position: { x: 0, y: 0, z: 0 },
+    expansion: "base",
+    floors: [
+      {
+        ...SAMPLE_FLOOR,
+        image: { path: canvas.toDataURL(), width: canvas.width, height: canvas.height },
+      },
+      { ...SAMPLE_FLOOR, id: "design.2" },
+    ],
+    entrances: [],
+    source: {
+      bundle: "design",
+      depotPath: "design",
+      recordIndex: 0,
+      contentHash: "0000000000000000",
+    },
+    evidence: { placement: "component-position", footprint: "stored", entrances: "position" },
+  });
+}
 
 // Keyboard focus held still for the picture: the outline of the stylesheet's :focus-visible rule
 // (docs/ui.md section 10), set from the box as a descendant variant (`[&_button]:w3-focus-held`),
@@ -196,6 +241,10 @@ export function Design(): ReactNode {
       </section>
 
       <section className="flex flex-wrap items-start gap-[16px]">
+        <InteriorBoxes />
+      </section>
+
+      <section className="flex flex-wrap items-start gap-[16px]">
         {FRAMES.map((frame) => (
           <Box
             key={frame.name}
@@ -267,6 +316,30 @@ export function Design(): ReactNode {
         />
       </section>
     </div>
+  );
+}
+
+function InteriorBoxes(): ReactNode {
+  const interior = sampleInterior();
+  const [mapped, missing] = interior.floors;
+  if (mapped === undefined || missing === undefined) return null;
+  const found = { interior, floor: mapped, number: 1 };
+  const panel = { baseUrl: "", name: undefined, onFloorChange: ignore, onClose: ignore };
+  return (
+    <>
+      <Box name="preview/floor/rest" inert>
+        <PreviewPanel found={found} baseUrl="" pinned={false} onOpen={ignore} />
+      </Box>
+      <Box name="preview/floor/pinned" inert>
+        <PreviewPanel found={found} baseUrl="" pinned onOpen={ignore} />
+      </Box>
+      <Box name="dialog/interior/rest" inert>
+        <InteriorPanel {...panel} open={found} />
+      </Box>
+      <Box name="dialog/interior/missing" inert>
+        <InteriorPanel {...panel} open={{ interior, floor: missing, number: 2 }} />
+      </Box>
+    </>
   );
 }
 

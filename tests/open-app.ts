@@ -1,13 +1,14 @@
-// Opens the whole app in the browser tests, and keeps their URL changes from leaking.
+﻿// Opens the whole app in the browser tests, and keeps their URL changes from leaking.
 import { AtomRegistry } from "effect/reactivity";
 import { createElement } from "react";
+import { expect } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { App } from "../src/App.tsx";
 import en from "../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../src/index.css";
 import { createAppRouter } from "../src/router.tsx";
-import { fill } from "./browser.ts";
+import { fill, wait } from "./browser.ts";
 
 let savedUrl = "";
 /** Remembers the page's URL; call from `beforeEach`. */
@@ -40,3 +41,22 @@ export const showing = (visible: number, total: number) =>
 
 /** The region search combobox. */
 export const field = () => page.getByRole("combobox", { name: en.search.label });
+
+export const map = () => page.getByRole("application", { name: en.map.label });
+export const dialog = (name: string = en.interior.title) => page.getByRole("dialog", { name });
+export const floorButton = (number: number) =>
+  page.getByRole("button", { name: fill(en.interior.floor, { number }) });
+export const picture = (number: number) =>
+  page.getByRole("img", { name: fill(en.interior.imageAlt, { number }) });
+export const card = () => page.getByRole("region", { name: en.feature.card });
+
+/** Retries an action after allowing tiles, overlays and OpenLayers singleclick to settle. */
+export const repeatUntil = async (act: () => Promise<void> | void, done: () => boolean) => {
+  for (let attempt = 0; attempt < 5 && !done(); attempt++) {
+    await act();
+    await wait(500);
+  }
+  expect(done()).toBe(true);
+};
+
+export const clickMapUntil = (done: () => boolean) => repeatUntil(() => map().click(), done);

@@ -49,6 +49,17 @@ export default interface Resources {
       "noData": "No map data was found. Run the extractor first.",
       "regions": "Regions"
     },
+    "interior": {
+      "close": "Close",
+      "description": "Floor {{number}} of {{total}}",
+      "entrance": "Entrance",
+      "floor": "Floor {{number}}",
+      "floors": "Floors",
+      "imageAlt": "Plan of floor {{number}}",
+      "missing": "The game has no plan of this floor.",
+      "preview": "Floor plan preview",
+      "title": "Floor plan"
+    },
     "loading": "Loading…",
     "map": {
       "label": "Map",

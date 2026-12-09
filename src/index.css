@@ -961,6 +961,7 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   animation: none;
+  z-index: 40;
 }
 
 /* Reduced motion: nothing moves, and the selection frame stays at full strength. */

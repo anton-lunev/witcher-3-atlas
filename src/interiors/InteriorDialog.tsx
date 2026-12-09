@@ -1,0 +1,131 @@
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "../components/ui/button.tsx";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog.tsx";
+import type { FloorId } from "../data/schema.ts";
+import { TEXT_BUTTON } from "../ui/classes.ts";
+import { GameSymbol } from "../ui/gameUi.tsx";
+import { isMapped, worldToFloor, type findFloor } from "./model.ts";
+
+export type OpenFloor = NonNullable<ReturnType<typeof findFloor>>;
+
+export function FloorPicture(props: {
+  readonly open: OpenFloor;
+  readonly baseUrl: string;
+}): ReactNode {
+  const { t } = useTranslation();
+  const { floor, interior, number } = props.open;
+  if (!isMapped(floor)) return <p className="text-center">{t("interior.missing")}</p>;
+
+  const { image } = floor;
+  const marks = interior.entrances.flatMap((entrance) => {
+    if (entrance.floorId !== floor.id) return [];
+    const { u, v } = worldToFloor(floor, entrance.position);
+    if (u < 0 || v < 0 || u >= image.width || v >= image.height) return [];
+    return (
+      <span
+        key={entrance.featureId}
+        role="img"
+        aria-label={t("interior.entrance")}
+        className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--w3-pin-outline)] bg-w3-accent"
+        data-u={Math.round(u * 10) / 10}
+        data-v={Math.round(v * 10) / 10}
+        style={{ left: `${(u / image.width) * 100}%`, top: `${(v / image.height) * 100}%` }}
+      />
+    );
+  });
+  return (
+    <div className="relative mx-auto w-fit max-w-full">
+      <img
+        src={props.baseUrl + image.path}
+        width={image.width}
+        height={image.height}
+        alt={t("interior.imageAlt", { number })}
+        className="block h-auto max-w-full"
+      />
+      {marks}
+    </div>
+  );
+}
+
+interface InteriorPanelProps {
+  readonly open: OpenFloor;
+  readonly baseUrl: string;
+  readonly name: string | undefined;
+  readonly onFloorChange: (floor: FloorId) => void;
+  readonly onClose: () => void;
+}
+
+/** The message dialog's panel, also shown inline as a static sample on the components page. */
+export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boolean }): ReactNode {
+  const { t } = useTranslation();
+  const { floor, interior, number } = props.open;
+  const Title = props.modal ? DialogTitle : "h3";
+  const Description = props.modal ? DialogDescription : "p";
+  return (
+    <div className="w3-frame-dialog w-full max-w-[720px] bg-w3-panel-solid/[0.949] text-w3-dialog-text">
+      <div className="relative grid min-h-16 place-items-center px-[10px]">
+        <GameSymbol
+          name="dialogHeader"
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        />
+        <Title className="relative text-center w3-type-header! font-normal tracking-[1px] text-w3-dialog-title uppercase">
+          {props.name ?? t("interior.title")}
+        </Title>
+      </div>
+      <div className="space-y-[10px] px-[10px] pb-[10px]">
+        <Description className="text-center w3-type-item! text-w3-dialog-text">
+          {t("interior.description", { number, total: interior.floors.length })}
+        </Description>
+        {interior.floors.length > 1 ? (
+          <div
+            role="group"
+            aria-label={t("interior.floors")}
+            className="w3-frame-input-area flex flex-wrap justify-center gap-2 p-2"
+          >
+            {interior.floors.map((choice, position) => (
+              <Button
+                key={choice.id}
+                className={TEXT_BUTTON}
+                aria-pressed={choice.id === floor.id}
+                onClick={() => props.onFloorChange(choice.id)}
+              >
+                {t("interior.floor", { number: position + 1 })}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+        <FloorPicture open={props.open} baseUrl={props.baseUrl} />
+        <div className="w3-frame-input-area flex justify-center p-2">
+          <Button className={TEXT_BUTTON} onClick={props.onClose}>
+            {t("interior.close")}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function InteriorDialog(
+  props: Omit<InteriorPanelProps, "open"> & {
+    readonly open: OpenFloor | undefined;
+  },
+): ReactNode {
+  return (
+    <Dialog
+      open={props.open !== undefined}
+      onOpenChange={(next) => {
+        if (!next) props.onClose();
+      }}
+    >
+      {props.open === undefined ? null : (
+        <DialogContent
+          className="z-50 max-h-[calc(100dvh-20px)] w-[calc(100%-20px)] max-w-[720px] gap-0 overflow-auto rounded-none bg-transparent p-0 ring-0 duration-0 sm:max-w-[720px] data-closed:animate-none data-open:animate-none"
+          showCloseButton={false}
+        >
+          <InteriorPanel {...props} open={props.open} modal />
+        </DialogContent>
+      )}
+    </Dialog>
+  );
+}

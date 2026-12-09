@@ -34,6 +34,10 @@ const NAMES = [
   "dialog/checkRow/off",
   "dialog/checkRow/on",
   "dialog/checkRow/focus",
+  "preview/floor/rest",
+  "preview/floor/pinned",
+  "dialog/interior/rest",
+  "dialog/interior/missing",
   ...[
     "frameMap",
     "frameInput",

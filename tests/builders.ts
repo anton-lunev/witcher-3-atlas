@@ -1,7 +1,15 @@
-// Data builders shared by the unit and browser tests. No `node:` imports and no browser globals;
+﻿// Data builders shared by the unit and browser tests. No `node:` imports and no browser globals;
 // app-free: it imports nothing but `effect` and the schemas.
 import { Schema } from "effect";
-import { Feature, PinSymbol, UiSymbol } from "../src/data/schema.ts";
+import {
+  Feature,
+  Interior,
+  InteriorEntrance,
+  InteriorFloor,
+  InteriorIndex,
+  PinSymbol,
+  UiSymbol,
+} from "../src/data/schema.ts";
 
 interface PinOptions {
   readonly z?: number;
@@ -64,3 +72,76 @@ export const glowSymbol = (halfWidth: number, halfHeight = halfWidth): UiSymbol 
       },
     ],
   });
+
+/** A footprint: the rectangle's four corners, counter-clockwise from the south-west. */
+export const rect = (minX: number, minY: number, maxX: number, maxY: number) => [
+  { x: minX, y: minY },
+  { x: maxX, y: minY },
+  { x: maxX, y: maxY },
+  { x: minX, y: maxY },
+];
+
+/** A floor as the interior index holds it; with `size`, it has a picture of that size named after `name`. */
+export const floor = (
+  id: string,
+  name: string,
+  centre: { readonly x: number; readonly y: number },
+  yaw: number,
+  footprint: (typeof InteriorFloor.Encoded)["footprint"],
+  minZ: number,
+  maxZ: number,
+  size?: readonly [number, number],
+): typeof InteriorFloor.Encoded => ({
+  id,
+  name,
+  centre,
+  yaw,
+  metresPerPixel: 0.125,
+  footprint,
+  minZ,
+  maxZ,
+  ...(size === undefined
+    ? {}
+    : { image: { path: `floors-0/${name}.webp`, width: size[0], height: size[1] } }),
+});
+
+/** An entrance link of the entrance pin `tag`, at the origin unless `position` is given. */
+export const entrance = (
+  tag: string,
+  floorId: string,
+  link: "inside" | "nearest",
+  distance: number,
+  position = { x: 0, y: 0, z: 0 },
+): typeof InteriorEntrance.Encoded => ({
+  featureId: `fixture-land/Entrance/${tag}`,
+  floorId,
+  position,
+  link,
+  distance,
+});
+
+/** A component-kind interior of the fixture region. */
+export const interior = (
+  id: string,
+  floors: ReadonlyArray<typeof InteriorFloor.Encoded>,
+  entrances: ReadonlyArray<typeof InteriorEntrance.Encoded> = [],
+): typeof Interior.Encoded => ({
+  id,
+  kind: "component",
+  tags: [],
+  position: { x: 0, y: 0, z: 0 },
+  expansion: "base",
+  floors,
+  entrances,
+  source: {
+    bundle: "startup.bundle",
+    depotPath: "levels/fixture_land/a.w2l",
+    recordIndex: 1,
+    contentHash: "0123456789abcdef",
+  },
+  evidence: { placement: "component-position", footprint: "stored", entrances: "position" },
+});
+
+/** The fixture region's interior index, decoded. */
+export const index = (interiors: ReadonlyArray<typeof Interior.Encoded>): InteriorIndex =>
+  Schema.decodeSync(InteriorIndex)({ region: "fixture-land", interiors });

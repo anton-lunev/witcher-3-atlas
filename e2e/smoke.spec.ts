@@ -1,26 +1,25 @@
 import { expect, test } from "@playwright/test";
 import { Schema } from "effect";
 import { AtlasEntry, RegionManifest } from "../src/data/schema.ts";
+import { en } from "./catalog.ts";
 
 test("the built app opens on the home page", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "The Witcher 3 Atlas" })).toBeVisible();
-  await expect(page).toHaveTitle("The Witcher 3 Atlas");
+  await expect(page.getByRole("heading", { level: 1, name: en.app.title })).toBeVisible();
+  await expect(page).toHaveTitle(en.app.title);
 });
 
 test("a deep link to /about survives a reload and Back returns home", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "About" }).click();
+  await page.getByRole("link", { name: en.nav.about }).click();
   await expect(page).toHaveURL(/\/about$/);
   await page.reload();
-  const aboutHeading = page.getByRole("heading", { level: 2, name: "About this atlas" });
+  const aboutHeading = page.getByRole("heading", { level: 2, name: en.about.heading });
   await expect(aboutHeading).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/$/);
   await expect(aboutHeading).toBeHidden();
-  await expect(
-    page.getByText("An interactive map of the world of The Witcher 3: Wild Hunt."),
-  ).toBeVisible();
+  await expect(page.getByText(en.home.intro)).toBeVisible();
 });
 
 test("no console errors on load", async ({ page }) => {
@@ -56,7 +55,7 @@ test("the fixture region loads real tiles and a deep link keeps its view", async
   });
   await page.goto("/");
   await page.getByRole("link", { name: "Fixture Land" }).click();
-  await expect(page.getByRole("application", { name: "Map" })).toBeVisible();
+  await expect(page.getByRole("application", { name: en.map.label })).toBeVisible();
   await expect.poll(() => tiles.length).toBeGreaterThan(0);
   expect(tiles.every(arrived)).toBe(true);
   expect(
@@ -68,11 +67,11 @@ test("the fixture region loads real tiles and a deep link keeps its view", async
   ).toBe(true);
 
   // The layer switch's value: the layer on show.
-  const layerValue = page.getByRole("group", { name: "Artwork" }).getByRole("status");
+  const layerValue = page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status");
   await page.goto("/fixture-land?x=100&y=50&res=2&layer=outdoor");
-  await expect(layerValue).toHaveText("Outdoor minimap");
+  await expect(layerValue).toHaveText(en.map.layer.outdoor);
   await page.reload();
-  await expect(layerValue).toHaveText("Outdoor minimap");
+  await expect(layerValue).toHaveText(en.map.layer.outdoor);
   expect(new URL(page.url()).search).toBe("?x=100&y=50&res=2&layer=outdoor");
   await expect.poll(() => tiles.some((tile) => tile.url.includes("/tiles/outdoor-"))).toBe(true);
   expect(tiles.every(arrived)).toBe(true);
