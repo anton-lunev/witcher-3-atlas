@@ -1,7 +1,8 @@
+import { QUEST_PINS_CLASS } from "../extract/quests.ts";
 import type { FixturePart } from "./build.ts";
 import { flatPicture, roomEntity } from "./interiors.ts";
 import { pinRecord } from "./pins.ts";
-import { QUEST_PINS_CLASS, pinFile, pinsMounter } from "./regions.ts";
+import { pinFile, pinsMounter } from "./regions.ts";
 import { type Triple, writeLayer } from "./write-layer.ts";
 import {
   type FixtureChunk,

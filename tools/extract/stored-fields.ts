@@ -28,6 +28,8 @@ export interface StoredFields {
   readonly chunks: (field: string) => ReadonlyArray<number>;
   /** A `Vector` whose components are finite. */
   readonly vector: (field: string) => Vector3 | undefined;
+  /** Each `Vector` of an array, a component that is not stored as 0 and one that is not finite refused; an array that is not stored is empty. */
+  readonly vectors: (field: string) => ReadonlyArray<Vector3>;
   readonly struct: (field: string) => StoredFields | undefined;
   /** The depot path of a `soft:` or handle reference to an import; a null reference counts as not stored. */
   readonly importPath: (field: string) => string | undefined;
@@ -145,6 +147,12 @@ export function storedFields(file: string, where: string, value: unknown): Store
       }
       return vector;
     },
+    vectors: (field) =>
+      fields.records(field).map((point) => ({
+        x: point.finite("X") ?? 0,
+        y: point.finite("Y") ?? 0,
+        z: point.finite("Z") ?? 0,
+      })),
     struct: (field) => {
       const stored = value[field];
       return stored === undefined ? undefined : storedFields(file, `${where}, ${field}`, stored);

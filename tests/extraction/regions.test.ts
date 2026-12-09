@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Game } from "../../tools/extract/game.ts";
 import { PINS_CLASS } from "../../tools/extract/pins.ts";
+import { QUEST_PINS_CLASS } from "../../tools/extract/quests.ts";
 import {
   AREAS_FILE,
   discoverRegions,
@@ -9,7 +10,6 @@ import {
   regionIdFor,
 } from "../../tools/extract/regions.ts";
 import {
-  QUEST_PINS_CLASS,
   WORLD_CLASS,
   areaFile,
   areaRecord,

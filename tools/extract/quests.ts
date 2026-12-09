@@ -23,7 +23,7 @@ import { writeHashed } from "../hash.ts";
 import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
-import { stableJson } from "./json.ts";
+import { byKey, stableJson } from "./json.ts";
 import type { LayerVisitor } from "./layers.ts";
 import type { StringTable } from "./locales.ts";
 import { AREAS_FILE, type RegionSource, readAreas } from "./regions.ts";
@@ -129,6 +129,9 @@ export interface ResolvedQuests {
   readonly unresolved: ReadonlyArray<UnresolvedRow>;
 }
 
+/** The class of chunk 0 of a `.w2qm` file. */
+export const QUEST_PINS_CLASS = "CQuestMapPinsResource";
+
 const QUEST_TYPES: ReadonlyMap<string, QuestType> = new Map([
   ["Story", "main"],
   ["Chapter", "main"],
@@ -224,23 +227,25 @@ function storedPosition(vector: StoredFields | undefined): WorldPosition | undef
     : decodePosition({ x, y: vector.finite("Y") ?? 0, z: vector.finite("Z") ?? 0 });
 }
 
-/** The chunks of `resource` that `fields`' `children` point at whose class is `className`, in array order. */
+/** The chunks of `resource` that `parent`'s `children` point at whose class is `className`, in array order. */
 function childrenOf(
   resource: Resource,
-  fields: StoredFields,
+  parent: Cr2wChunk,
   className: string,
 ): ReadonlyArray<Cr2wChunk> {
-  return fields.chunks("children").flatMap((index) => {
-    const chunk = resource.chunks[index];
-    if (chunk === undefined) {
-      throw new CorruptInput({
-        file: resource.file,
-        offset: 0,
-        reason: `children points at chunk ${index}, which the file does not have`,
-      });
-    }
-    return chunk.className === className ? [chunk] : [];
-  });
+  return chunkFields(resource, parent)
+    .chunks("children")
+    .flatMap((index) => {
+      const chunk = resource.chunks[index];
+      if (chunk === undefined) {
+        throw new CorruptInput({
+          file: resource.file,
+          offset: 0,
+          reason: `chunk ${parent.index}: children points at chunk ${index}, which the file does not have`,
+        });
+      }
+      return chunk.className === className ? [chunk] : [];
+    });
 }
 
 /** `fields`' `title.stringId`. */
@@ -292,14 +297,16 @@ function readJournal(resource: Resource, bundle: string): JournalQuest | undefin
       count: fields.number("count"),
       mutuallyExclusive: fields.boolean("mutuallyExclusive") ?? false,
       area: world === undefined ? undefined : world - 1,
-      pins: childrenOf(resource, fields, "CJournalQuestMapPin").map((pinChunk): JournalPin => {
-        const pin = chunkFields(resource, pinChunk);
-        return {
-          tag: pin.string("mapPinID"),
-          radius: pin.finite("radius") ?? 0,
-          enabledAtStartup: pin.boolean("enabledAtStartup") ?? true,
-        };
-      }),
+      pins: childrenOf(resource, objectiveChunk, "CJournalQuestMapPin").map(
+        (pinChunk): JournalPin => {
+          const pin = chunkFields(resource, pinChunk);
+          return {
+            tag: pin.string("mapPinID"),
+            radius: pin.finite("radius") ?? 0,
+            enabledAtStartup: pin.boolean("enabledAtStartup") ?? true,
+          };
+        },
+      ),
     };
   };
   return {
@@ -310,8 +317,8 @@ function readJournal(resource: Resource, bundle: string): JournalQuest | undefin
     type: lookup(resource, chunk, quest, "type", QUEST_TYPES, "main"),
     expansion: lookup(resource, chunk, quest, "contentType", EXPANSIONS, "base"),
     area: quest.number("world"),
-    phases: childrenOf(resource, quest, "CJournalQuestPhase").map((phase) =>
-      childrenOf(resource, chunkFields(resource, phase), "CJournalQuestObjective").map(objective),
+    phases: childrenOf(resource, chunk, "CJournalQuestPhase").map((phase) =>
+      childrenOf(resource, phase, "CJournalQuestObjective").map(objective),
     ),
   };
 }
@@ -410,20 +417,14 @@ function readQuestPins(
   return new Map(
     [...files].map((path) => {
       const { bundle, bytes } = game.load(path);
-      const records = rootFields(parseResource(bytes, path), "CQuestMapPinsResource")
+      const records = rootFields(parseResource(bytes, path), QUEST_PINS_CLASS)
         .records("mappinsInfo")
         .map((record, index): CookedQuestPin => ({
           tag: record.required("tag", record.string),
           bundle,
           depotPath: path,
           index,
-          positions: record.records("positions").map((vector) =>
-            decodePosition({
-              x: vector.finite("X") ?? 0,
-              y: vector.finite("Y") ?? 0,
-              z: vector.finite("Z") ?? 0,
-            }),
-          ),
+          positions: record.vectors("positions").map((point) => decodePosition(point)),
         }));
       return [path, records] as const;
     }),
@@ -469,9 +470,7 @@ class Tally {
       ...(region === undefined ? {} : { region }),
       found: this.found,
       emitted: this.emitted,
-      skipped: [...this.#skipped]
-        .toSorted(Order.mapInput(Order.String, ([reason]) => reason))
-        .map(([reason, count]) => ({ reason, count })),
+      skipped: [...this.#skipped].toSorted(byKey).map(([reason, count]) => ({ reason, count })),
     };
   }
 }
@@ -534,7 +533,12 @@ export function resolveQuests(
   const listed = (id: number | undefined): id is number =>
     id !== undefined && english.strings.has(id);
 
-  const regionPins = region.questPinFiles.flatMap((file) => sources.questPins.get(file) ?? []);
+  const regionPins = new Map<string, Array<CookedQuestPin>>();
+  for (const file of region.questPinFiles) {
+    for (const record of sources.questPins.get(file) ?? []) {
+      addTo(regionPins, record.tag, record);
+    }
+  }
   const featureAt = (position: WorldPosition) => {
     const near = features.filter(
       (feature) =>
@@ -604,17 +608,19 @@ export function resolveQuests(
         skip: undefined,
       };
     }
-    const record = regionPins.find((candidate) => candidate.tag === tag);
-    if (record !== undefined && record.positions.length > 0) {
-      const evidence: QuestEvidence = {
-        join: "cooked-quest-pin",
-        bundle: record.bundle,
-        depotPath: record.depotPath,
-        index: record.index,
-      };
+    const cooked = (regionPins.get(tag) ?? []).flatMap((record) =>
+      record.positions.map((position) => ({ position, record })),
+    );
+    if (cooked.length > 0) {
       return {
-        locations: distinctPositions(record.positions, (position) => position).map(([position]) =>
-          placed(tag, radius, position, evidence),
+        locations: distinctPositions(cooked, (entry) => entry.position).map(
+          ([position, { record }]) =>
+            placed(tag, radius, position, {
+              join: "cooked-quest-pin",
+              bundle: record.bundle,
+              depotPath: record.depotPath,
+              index: record.index,
+            }),
         ),
         skip: undefined,
       };

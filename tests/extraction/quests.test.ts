@@ -1,17 +1,26 @@
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { Schema } from "effect";
 import { beforeAll, expect, test } from "vitest";
 import {
-  type AtlasEntry,
-  CoverageReport,
   InteriorIndex,
   QuestIndex,
   type QuestLocation,
-  RegionManifest,
-  StringsFile,
+  RegionId,
+  WorldPosition,
 } from "../../src/data/schema.ts";
+import {
+  type CookedQuestPin,
+  type JournalQuest,
+  createTagIndex,
+  readQuestSources,
+  resolveQuests,
+} from "../../tools/extract/quests.ts";
+import type { RegionSource } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
-import { emptyDir, fixtureGame, readJson } from "./helpers.ts";
+import { prop, writeResource } from "../../tools/fixtures/write-resource.ts";
+import { corruptInput, emptyDir, fixtureGame, gameWith, loadAtlas, readJson } from "./helpers.ts";
+
+const gameRoot = fixtureGame();
 
 const Q1 = "A0000000-00000000-00000000-00000001";
 const Q2 = "A0000000-00000000-00000000-00000002";
@@ -25,34 +34,21 @@ const layer = (index: number) => ({
   index,
 });
 
-interface Extracted {
-  readonly entry: AtlasEntry;
-  readonly quests: QuestIndex;
-  readonly interiors: InteriorIndex;
-  readonly coverage: CoverageReport;
-  readonly strings: StringsFile;
-  readonly questsFile: string;
-}
-const extract = async (): Promise<Extracted> => {
+const extract = async () => {
   const out = emptyDir();
-  const entry = await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
-  const manifestPath = join(
-    out,
-    entry.regions.find((region) => region.id === "fixture-land")!.manifest,
-  );
-  const manifest = Schema.decodeUnknownSync(RegionManifest)(readJson(manifestPath));
-  const file = (name: string | undefined): unknown => readJson(join(dirname(manifestPath), name!));
+  await runExtract({ gameRoot, out, detailRegions: ["fixture-land"] });
+  const { manifest, regionDir, coverage, strings } = loadAtlas(out, "fixture-land");
+  const file = (name: string | undefined): unknown => readJson(join(regionDir, name!));
   return {
-    entry,
     quests: Schema.decodeUnknownSync(QuestIndex)(file(manifest.files.quests)),
     interiors: Schema.decodeUnknownSync(InteriorIndex)(file(manifest.files.interiors)),
-    coverage: Schema.decodeUnknownSync(CoverageReport)(readJson(join(out, entry.coverage))),
-    strings: Schema.decodeUnknownSync(StringsFile)(readJson(join(out, entry.locales[0]!.strings))),
+    coverage,
+    strings,
     questsFile: manifest.files.quests!,
   };
 };
 
-let data: Extracted;
+let data: Awaited<ReturnType<typeof extract>>;
 beforeAll(async () => {
   data = await extract();
 }, 120_000);
@@ -440,6 +436,109 @@ test("listed text is shipped and text that is not listed is not", () => {
   });
   expect("9000415" in data.strings.strings).toBe(false);
   expect("9000416" in data.strings.strings).toBe(false);
+});
+
+test("a tag with several cooked records gives one location per distinct position, each naming its record", () => {
+  const at = (x: number) => Schema.decodeSync(WorldPosition)({ x, y: 0, z: 0 });
+  const record = (index: number, positions: ReadonlyArray<WorldPosition>): CookedQuestPin => ({
+    tag: "fq_locker",
+    bundle: "startup.bundle",
+    depotPath: "lockers.w2qm",
+    index,
+    positions,
+  });
+  const region: RegionSource = {
+    id: Schema.decodeSync(RegionId)("fixture-land"),
+    gameWorld: "fixture_land",
+    worldDirs: ["fixture_land"],
+    areaNames: [],
+    nameKeys: [],
+    pinFiles: [],
+    questPinFiles: ["lockers.w2qm"],
+  };
+  const journal: JournalQuest = {
+    guid: Q1,
+    bundle: "startup.bundle",
+    depotPath: "lockers.journal",
+    titleStringId: 1,
+    type: "main",
+    expansion: "base",
+    area: 1,
+    phases: [
+      [
+        {
+          guid: "B0000000-00000000-00000000-00000001",
+          titleStringId: 2,
+          count: undefined,
+          mutuallyExclusive: false,
+          area: undefined,
+          pins: [{ tag: "fq_locker", radius: 0, enabledAtStartup: true }],
+        },
+      ],
+    ],
+  };
+  const { index } = resolveQuests(
+    region,
+    {
+      sources: {
+        journals: [journal],
+        areas: new Map([[1, region.id]]),
+        spawns: new Map(),
+        questPins: new Map([["lockers.w2qm", [record(0, [at(5)]), record(1, [at(1), at(5)])]]]),
+      },
+      places: createTagIndex(),
+      features: [],
+      interiors: undefined,
+    },
+    {
+      version: 164,
+      languageKey: 0,
+      strings: new Map([
+        [1, "Lockers"],
+        [2, "Open them."],
+      ]),
+      keys: new Map(),
+    },
+  );
+  const cooked = (recordIndex: number) => ({
+    join: "cooked-quest-pin",
+    bundle: "startup.bundle",
+    depotPath: "lockers.w2qm",
+    index: recordIndex,
+  });
+  expect(index.quests[0]?.objectives[0]?.locations).toEqual([
+    { _tag: "Point", tag: "fq_locker", position: at(1), evidence: cooked(1) },
+    { _tag: "Point", tag: "fq_locker", position: at(5), evidence: cooked(0) },
+  ]);
+});
+
+test("a child that is not a chunk of the file is corrupt input naming the chunk that points at it", () => {
+  const journal = writeResource({
+    chunks: [
+      {
+        className: "CJournalResource",
+        properties: [prop("entry", "handle:CJournalBase", { chunk: 1 })],
+      },
+      {
+        className: "CJournalQuest",
+        parent: 0,
+        properties: [
+          prop("guid", "CGUID", Q1),
+          prop("children", "array:2,0,ptr:CJournalContainerEntry", [
+            // A handle stores its chunk index plus one; the writer refuses a chunk the file lacks.
+            { raw: Uint8Array.of(8, 0, 0, 0) },
+          ]),
+        ],
+      },
+    ],
+  });
+  const error = corruptInput(() =>
+    readQuestSources(gameWith({ "gameplay/journal/quests/broken.journal": journal }), []),
+  );
+  expect(error.file).toBe("gameplay/journal/quests/broken.journal");
+  // The CR2W reader already refuses a reference above the chunk count, so the
+  // reason is the stored-fields one; `childrenOf`'s own check is a backstop.
+  expect(error.reason).toMatch(/^chunk 1: children /);
 });
 
 test("a second run writes the same quest file", { timeout: 120_000 }, async () => {

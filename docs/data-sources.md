@@ -1384,6 +1384,17 @@ The join rules, in order:
 4. **Community, spawned.** The tag is in `communityTable[].entities[].entitySpawnTags` of a `CCommunity`. Each of its `storyPhases` may store `cachedMapPinPosition`; 2,839 of 11,685 phases do. Failing that, the entity named by `spawnPointTags`. Failing that, the action points named by the phase's timetable; this last step is a derivation of the research and not a stored pin value. Where a phase has both a cached position and matched action points, only 19 agree and 310 are more than 50 m apart, so an action point is not a reliable position for a pin.
 5. **Encounter, spawned.** The tag is on a `CEncounterCreatureDefinition`; the position is the `CEncounter` entity.
 
+**The worlds a community names.** A `cachedMapPinPosition` stores no world. The atlas therefore takes the worlds of a community file from the layer names of its timetable actions, `storyPhaseTimetable[].actionCategies[].actions[].layerName.layerName`. A cached position is used only when every world the file names is a world of the region. This build has these forms of layer name:
+
+| Form | Example | Worlds |
+|---|---|---|
+| `<layer>;levels\<folder>\<world>` | `…;levels\novigrad\novigrad` | `novigrad` |
+| `<layer>;dlc\bob\data\levels\bob\bob` (Toussaint) | `…;dlc\bob\data\levels\bob\bob` | `bob` |
+| `<layer>;qa\dennis\test_level\test_level` (2 actions) | | `test_level` |
+| No `;` (442 actions) | | none |
+
+The rule: a name without `;` names no world. Otherwise the world folder is the second-to-last segment of the path after the `;`. `discoverRegions` takes a region's `worldDirs` from a world file's path the same way, so Toussaint's folder is `bob` in both. A reading that only matches `;levels\<folder>\` misses the Toussaint and `qa` names. 410 community files then lose a world: 408 lose `bob` and 2 lose `test_level`. That reading would draw Toussaint positions on the Velen map. In `dlc\bob\data\quests\secondary_npcs\community_files\palmerin.w2comm`, phases 0 to 5 are cached in Velen and phases 7 to 12 at the Toussaint tournament, for example (−629.968, −1308.2108, 82.47). Under the rule, Velen and Novigrad have 126 `mobile-other-world` pins. The first research count, 121, used the narrower reading and missed Palmerin's 3 pins and Milton's 2 of `q701ahook`.
+
 Result per pin, by the quest's expansion:
 
 | Class | Pins | Base | Hearts of Stone | Blood and Wine |

@@ -1,10 +1,10 @@
 import { PINS_CLASS } from "../extract/pins.ts";
+import { QUEST_PINS_CLASS } from "../extract/quests.ts";
 import { AREAS_CLASS, PINS_MOUNTER_CLASS, WORLD_DESCRIPTION_CLASS } from "../extract/regions.ts";
 import { type FixtureValue, optionalProp, prop, writeResource } from "./write-resource.ts";
 
 /** Classes no reader checks; the fixtures write them as the game stores them. */
 export const WORLD_CLASS = "CGameWorld";
-export const QUEST_PINS_CLASS = "CQuestMapPinsResource";
 const DLC_DEFINITION_CLASS = "CDLCDefinition";
 
 /** A resource of one chunk of class `className` with no properties, such as a world file that only has to exist. */

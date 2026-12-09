@@ -95,10 +95,7 @@ function areaRecord(game: Game, source: string, record: StoredFields): AreaRecor
   };
 }
 
-const byAreaType = Order.mapInput(
-  Order.Number,
-  (record: StoredFields) => record.number("areaType") ?? 0,
-);
+const byAreaType = Order.mapInput(Order.Number, (record: AreaRecord) => record.areaType);
 
 /**
  * Every area record of the game data: the `mappinsInfo` records of
@@ -111,8 +108,8 @@ export function readAreas(game: Game): ReadonlyArray<AreaRecord> {
   // `toSorted` is stable, so records of one area type stay in record order.
   const base = rootFields(resource, AREAS_CLASS)
     .records("mappinsInfo")
-    .toSorted(byAreaType)
-    .map((record) => areaRecord(game, AREAS_FILE, record));
+    .map((record) => areaRecord(game, AREAS_FILE, record))
+    .toSorted(byAreaType);
   const expansions = dlcChunks(game, WORLD_DESCRIPTION_CLASS).map(({ file, fields }) =>
     areaRecord(game, file, fields.required("mapPinInfo", fields.struct)),
   );

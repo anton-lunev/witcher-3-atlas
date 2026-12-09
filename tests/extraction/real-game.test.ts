@@ -851,10 +851,13 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         family: "quest-pins",
         region: "velen-novigrad",
         found: 2108,
-        emitted: 1604,
+        // The research measured 1604 and 121, but its regex dropped the
+        // `…;dlc\bob\data\levels\bob\bob` layer names: Palmerin (3 pins) and Milton (2)
+        // of q701ahook come from communities that also name Toussaint.
+        emitted: 1599,
         skipped: [
           { reason: "mobile-no-position", count: 247 },
-          { reason: "mobile-other-world", count: 121 },
+          { reason: "mobile-other-world", count: 126 },
           { reason: "no-tag", count: 2 },
           { reason: "not-found", count: 96 },
           { reason: "objective-not-listed", count: 22 },

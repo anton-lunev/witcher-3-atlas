@@ -63,7 +63,7 @@ Each departure follows from what the Quests research found, or from the ledger o
 | Resolve "from journal, to graph and phase, to objective tag, to world instance" | The graph is read only for start markers (Task 3) | The journal already names the tag. Using the graph's Activate blocks as a filter would hide real objectives: three objectives of the demonstration quest have none |
 | `stage` | The position of the objective's phase among the quest's phases that have at least one listed objective, from 0 | The journal's own grouping; nothing finer is stored |
 | Join rules 3 and 5 of the research (template or component tag, encounter) | Not searched; such a pin is `Unresolved` with `not-found` | 0, 0 and 6 pins of the Velen slice. Roadmap Task 5 can add them |
-| A character's cached position | Used only when the community file names no world outside the region | The stored position has no world. 121 pins of the Velen slice have cached positions only in files that also name another world; they are counted as `mobile-other-world` and get no position |
+| A character's cached position | Used only when the community file names no world outside the region | The stored position has no world. 126 pins of the Velen slice have cached positions only in files that also name another world; they are counted as `mobile-other-world` and get no position. (The research measured 121: its regex read only `…;levels\<folder>\<world>` layer names and dropped Toussaint's `…;dlc\bob\data\levels\bob\bob`, so it missed Palmerin's 3 pins and Milton's 2 of q701ahook. Corrected in the Task 2 review.) |
 | An objective in another region than its quest | `Unresolved` with `other-region` | Cross-region objectives (16 pins in the Velen slice) need every region's layers, which arrive with roadmap Task 5 |
 | A quest in every region's list | A quest belongs to the region of its stored `world`; the 26 quests that store none are in no region and are listed in the coverage report | The journal is the only source of a quest's region |
 | "Inside an interior" | Tested against every floor of Plan 04's `InteriorIndex` | The research tested entity-kind areas only; its count of 793 indoor pins is a lower bound and is not used as an expected value |
@@ -318,11 +318,20 @@ Layout and join rules: [data sources](../../data-sources.md), section Quests, su
     readonly worlds: ReadonlyArray<string>            // world folders the file names, sorted
     readonly positions: ReadonlyArray<WorldPosition>  // stored cachedMapPinPosition values, in phase order
   }
+  export interface CookedQuestPin {                   // one SQuestMapPinInfo record of a .w2qm file
+    readonly tag: string
+    readonly bundle: string
+    readonly depotPath: string
+    readonly index: number                            // index in mappinsInfo
+    readonly positions: ReadonlyArray<WorldPosition>
+  }
   export interface QuestSources {
     readonly journals: ReadonlyArray<JournalQuest>                              // sorted by guid
     readonly areas: ReadonlyMap<number, RegionId>                               // area number to region
     readonly spawns: ReadonlyMap<string, ReadonlyArray<CommunitySpawn>>         // spawn tag to entries, sorted by depotPath, then entry
+    readonly questPins: ReadonlyMap<string, ReadonlyArray<CookedQuestPin>>      // the records of each region's questPinFiles, by the file's depot path, in record order
   }
+  export const QUEST_PINS_CLASS = "CQuestMapPinsResource"  // chunk 0 of a .w2qm; tools/fixtures/regions.ts imports it
   export interface QuestStageInput {
     readonly sources: QuestSources
     readonly places: TagIndex
@@ -344,7 +353,7 @@ Layout and join rules: [data sources](../../data-sources.md), section Quests, su
   ```
 
 - Produces, from `tools/fixtures/quests.ts`: `export const questsPart: FixturePart`, added as one more entry of `FIXTURE_PARTS`.
-- Produces, in `StoredFields` of `tools/extract/stored-fields.ts`, three accessors in the style of the others:
+- Produces, in `StoredFields` of `tools/extract/stored-fields.ts`, four accessors in the style of the others (`vectors` was added in the review fixes; `tools/extract/interiors.ts` uses it in place of its own `pointsOf`):
 
   ```ts
   readonly boolean: (field: string) => boolean | undefined
@@ -352,6 +361,8 @@ Layout and join rules: [data sources](../../data-sources.md), section Quests, su
   readonly chunk: (field: string) => number | undefined
   /** The chunk indexes of an array of handles; one that is not stored is empty. */
   readonly chunks: (field: string) => ReadonlyArray<number>
+  /** Each `Vector` of an array, a component that is not stored as 0 and one that is not finite refused; an array that is not stored is empty. */
+  readonly vectors: (field: string) => ReadonlyArray<Vector3>
   ```
 
   - `boolean` throws `CorruptInput` with the reason `<where>: <field> is not a boolean` for a value of another type.
@@ -802,10 +813,13 @@ test("quests of Velen and Novigrad", { timeout: 900_000 }, () => {
       family: "quest-pins",
       region: "velen-novigrad",
       found: 2108,
-      emitted: 1604,
+      // The research measured 1604 and 121, but its regex dropped the
+      // `…;dlc\bob\data\levels\bob\bob` layer names: Palmerin (3 pins) and Milton (2)
+      // of q701ahook come from communities that also name Toussaint.
+      emitted: 1599,
       skipped: [
         { reason: "mobile-no-position", count: 247 },
-        { reason: "mobile-other-world", count: 121 },
+        { reason: "mobile-other-world", count: 126 },
         { reason: "no-tag", count: 2 },
         { reason: "not-found", count: 96 },
         { reason: "objective-not-listed", count: 22 },
@@ -929,7 +943,7 @@ Rules: [data sources](../../data-sources.md), section Quests, subsections Quest 
 - Test: `tests/extraction/quest-starts.test.ts`, `tests/extraction/real-game.test.ts`
 
 **Interfaces:**
-- Consumes: Task 2's `QuestSources`, `resolveQuests`, `reportQuestsWithoutRegion`; `parseResource`, which returns a stored `CVariant` as `null` or `{ variantType: string; value: unknown }`; `chunkFields` and `StoredFields` from `tools/extract/stored-fields.ts`, with Task 2's `boolean`, `chunk` and `chunks`; `Game`; `FixtureValue`, `prop`, `writeResource` from `tools/fixtures/write-resource.ts`; `fixtureGame`, `emptyDir`, `readJson` from `tests/extraction/helpers.ts`.
+- Consumes: Task 2's `QuestSources` (with its `questPins` field, the cooked `.w2qm` records `resolveQuests` falls back to; a `QuestSources` literal names it), `resolveQuests`, `reportQuestsWithoutRegion`; `parseResource`, which returns a stored `CVariant` as `null` or `{ variantType: string; value: unknown }`; `chunkFields` and `StoredFields` from `tools/extract/stored-fields.ts`, with Task 2's `boolean`, `chunk` and `chunks`; `Game`; `FixtureValue`, `prop`, `writeResource` from `tools/fixtures/write-resource.ts`; `fixtureGame`, `emptyDir`, `readJson` from `tests/extraction/helpers.ts`.
 - Produces, from `tools/extract/quest-starts.ts`:
 
   ```ts

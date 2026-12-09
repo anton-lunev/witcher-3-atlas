@@ -29,7 +29,6 @@ import { type StoredFields, chunkFields, storedFields } from "./stored-fields.ts
 import type { TextureCache, TextureEntry } from "./textures.ts";
 import {
   type Transform,
-  type Vec3,
   applyTransform,
   headingOf,
   multiply,
@@ -121,14 +120,6 @@ function areaFile(source: InteriorSource): string {
 const pictureName = (source: InteriorSource, fields: StoredFields): string =>
   (isEntityKind(source) ? entityFields(source) : fields).string("texture") ?? "";
 
-/** X, Y and Z of each record of `field`, a component that is not stored counting as 0. */
-const pointsOf = (fields: StoredFields, field: string): ReadonlyArray<Vec3> =>
-  fields.records(field).map((point) => ({
-    x: point.finite("X") ?? 0,
-    y: point.finite("Y") ?? 0,
-    z: point.finite("Z") ?? 0,
-  }));
-
 /** The footprint and height range of an area: stored for an inline area, computed from the local outline for an area from a template. */
 function volumeOf(
   source: InteriorSource,
@@ -141,7 +132,7 @@ function volumeOf(
   const corrupt = (reason: string): CorruptInput =>
     new CorruptInput({ file, offset: 0, reason: `chunk ${chunk}: ${reason}` });
   if (source.fromTemplate) {
-    const local = pointsOf(fields, "localPoints");
+    const local = fields.vectors("localPoints");
     if (local.length < 3) {
       throw corrupt(`localPoints has ${local.length} points, fewer than three`);
     }
@@ -156,7 +147,7 @@ function volumeOf(
       maxZ: Math.max(...heights) + height * areaTransform.scale.z * entity.transform.scale.z,
     };
   }
-  const outline = pointsOf(fields, "worldPoints");
+  const outline = fields.vectors("worldPoints");
   if (outline.length < 3) {
     throw corrupt(`worldPoints has ${outline.length} points, fewer than three`);
   }
