@@ -1,0 +1,1741 @@
+# UI specification
+
+Revised 2026-12-08 (fidelity phase 3: the six pin symbols that are not vector shapes). This document replaces the provisional specification of Plan 04 Task 1 and the first version of this file. It keeps that task's component inventory, key bindings and plan decisions, and replaces the look: every element is now the game's own shape or bitmap, or is built from values measured in the game's interface movies. Every CSS block below is copied from a scratch prototype that ran with this repository's versions (Vite 8.4.1, React 19.3.1, Tailwind CSS 4.3.5, shadcn CLI 4.24.1 with the UI SDK base and the `nova` preset, OpenLayers 10.11.0). In that prototype, 30 Vitest Browser Mode tests and the type check passed, and an image-difference harness compared every element and state with the game's originals (section 11). Re-measure before relying on a number.
+
+## 1. Principles and sources
+
+- The atlas looks like the game's world-map menu and quest journal of build 5.0.
+- The atlas draws the game's own interface symbols, frames and bitmaps. Like the map tiles, they are read from the user's installed game at build time by the extractor and written to the build output, which is never committed. The repository holds no game artwork: tests use synthetic fixtures in the model's form.
+- Whether a public deployment may contain these shapes and bitmaps is the owner's open question to CD PROJEKT RED (`docs/distribution.md`). It is noted here once and does not change anything below.
+- Shapes the game draws as vectors (frames, bands, key caps, selection frames, arrows, the track indicator, check boxes, the scroll bar) are drawn as SVG from the game's model. Elements that are bitmaps in the game (quest crests, the group header's accent bar, the row gradients, the tab icons and bands, the journal's panel edges, mouse icons, the pin glow, the map vignette) are drawn from the game's texture atlases. Nothing is redrawn by hand.
+- Flat fills (panel fills, row bands, backdrops) are CSS colours with the game's values.
+- One condensed sans family for all text, in Regular weight (section 3). The game's font is not redistributable, so text is compared by measured properties, not by glyph images.
+- Dark only. There is no light theme.
+- Where the game files and the screenshots disagree, the game files win, because they are exact for build 5.0 and the screenshots are of the 2019–2020 build. Where the game's ActionScript changes a value at run time, the run-time value wins over the value stored in the movie.
+
+Every value carries one of these sources:
+
+| Source | What it is |
+|---|---|
+| game files | The interface movies (`.redswf`) of the installed game, build 5.0.0.1145604, read on 2026-12-08: the element model (shapes, colours, text fields, scaling grids, timelines), the GFx texture atlases in `texture.cache`, and `fonts.xml`. The movie stage is 1920×1080, so its pixel values are 1080p values. |
+| ActionScript | The movies' ActionScript 3, decompiled with JPEXS Free Flash Decompiler 26.6.0: the run-time rules (upper case, sizes computed from text, colours set by code, visible rows). Read, not executed. |
+| screenshot | Eleven 3840×2160 PC screenshots of the 2019–2020 game, from the Interface In Game collection, and the 4K map capture `iig-map.jpg`. Halved for 1080p. JPEG compression shifts colours by a few steps. |
+| atlas | A choice made here, with its reason. Used only for the atlas's own elements (section 12) and for accessibility. |
+| Plan 0N | A settled decision of that plan, kept unchanged. |
+
+Nothing was compared against the running 5.0 game. Section 13 lists what that leaves open.
+
+## 2. Tokens
+
+### 2.1 Naming
+
+- Atlas tokens are CSS custom properties on `:root` named `--w3-*`. Colours are hex or `rgb()`.
+- Tailwind utilities for them come from `@theme inline` as `--color-w3-*`: `bg-w3-panel`, `text-w3-muted`, `fill-w3-row-hover`.
+- Text tokens are `--w3-text-*`; their utilities drop the `text-` part: `--w3-text-muted` is `text-w3-muted`. Quest title colours are `--w3-title-*`.
+- shadcn's own variables (`--background`, `--primary`, …) point at atlas tokens, so the generated components take the palette without being edited.
+- The game's frames and bitmaps are not tokens. They are custom properties the app sets on `:root` at start from the build output (`--w3-frame-*` and `--w3-frame-*-slice` for the nine-slice frames, `--w3-bitmap-*` for bitmaps used from CSS); section 4.
+
+### 2.2 The complete list
+
+Surfaces:
+
+| Token | Value | Source | Used for |
+|---|---|---|---|
+| `--w3-screen` | `#040404` | game files (frame.background fill; the game adds a fog bitmap over it) | Page background, top bar, hint bar |
+| `--w3-panel` | `rgb(14 13 12 / 0.898)` | game files (map frames 616, 595, 790, 650: #0e0d0c at 0xe5) | Panel fill of every map panel, tooltip, buttons |
+| `--w3-panel-solid` | `#0e0d0c` | game files (same colour; group header band, up) | Closed group header, popover |
+| `--w3-row` | `rgb(0 0 0 / 0.749)` | game files (legend row band and tracker objective rows, #000000 at 0xbf) | Legend band, tracker rows, cluster badge |
+| `--w3-row-hover` | `#211f1d` | game files (group header band, over) | Group header under the pointer; shadcn `secondary`, `muted`, `accent` |
+| `--w3-row-pressed` | `#000000` | game files (group header band, down, selected and open) | Pressed and open group header |
+| `--w3-tooltip` | `rgb(14 13 12 / 0.898)` | game files (tooltip background 650) | Feature card body |
+| `--w3-tooltip-title` | `rgb(69 54 45 / 0.659)` | game files (tooltip delimiterLine, #45362d at 0xa8) | The title band's outline |
+| `--w3-keycap` | `#191919` | game files (key cap ring and face, worldmap 68 `mcKeyboardIcon/mcBackground`) | Key caps |
+| `--w3-tracker-band` | `rgb(0 0 0 / 0.749)` | game files (tracker objective rows) | Tracker rows |
+| `--w3-icon-bg` | `rgb(102 51 0 / 0.2)` | game files (quest row icon backing) | Under the quest row's status marker |
+
+Lines:
+
+| Token | Value | Source | Used for |
+|---|---|---|---|
+| `--w3-frame` | `#45362d` | game files (map panel frame lines and dividers) | shadcn `border`, the cluster badge's ring |
+| `--w3-edge` | `#5a483b` | game files (check box ring, overlay 403) | shadcn `input`, check boxes |
+| `--w3-selection` | `#ffffff` | game files (selection frames 611, 112, 406) | Selection frames (pulsing) |
+| `--w3-arrow` | `#929292` | game files (legend row arrows) | Legend arrows |
+| `--w3-arrow-tab` | `#9a8a72` | game files (tab label colour) | Not drawn separately; the change-menu arrows are bitmaps |
+| `--w3-dialog-line` | `#423831` | game files (dialog frame, overlay 400) | Dialog frame |
+| `--w3-scroll-track` | `rgb(56 75 94 / 0.122)` | game files (#384b5e at 0x66 times the placement's alpha 0.3) | Journal scroll track |
+| `--w3-scroll-thumb` | `#392f28` | game files (journal thumb ring) | Journal scroll thumb |
+| `--w3-scroll-thumb-inner` | `#4c3e35` | game files (journal thumb body) | Journal scroll thumb |
+| `--w3-scroll-thumb-map` | `#5e4f32` | game files (map thumb, up) | Map scroll thumb |
+| `--w3-scroll-thumb-map-over` | `#927a4e` | game files (map thumb, over) | Map scroll thumb under the pointer |
+| `--w3-scroll-arrow` | `#bfbfbf` | game files (scroll arrows) | Scroll arrows |
+
+Text (stored in the movie unless ActionScript sets another value; then the code's value):
+
+| Token | Value | Source | Used for |
+|---|---|---|---|
+| `--w3-text-title` | `#ffffff` | game files (titles, tooltip title, tracker quest) | Titles, selected rows, counters |
+| `--w3-text` | `#dfdede` | ActionScript (`setColoredText`: legend label; tracker objective not tracked) | Default text, shadcn `foreground` |
+| `--w3-text-bright` | `#ede0ce` | game files (group header label in the selected and open states) | Open group header, button hover |
+| `--w3-text-header-open` | `#ede0ce` | same | Open group header label |
+| `--w3-text-label` | `#f3e7d6` | game files (hub labels) | Labels on the world overview |
+| `--w3-text-muted` | `#a08968` | game files (map name, group header up) | Region name, closed group header, the atlas's buttons |
+| `--w3-text-body` | `#b8aa98` | game files (tooltip description) | Card body |
+| `--w3-text-quiet` | `#a9a598` | game files (journal objective, description column) | Journal objectives and description |
+| `--w3-text-second-line` | `#7f7f7f` | game files (quest row second line) | Quest row second line |
+| `--w3-text-sub` | `#9d9b99` | atlas (a readable grey for the atlas's own secondary text) | Atlas-only secondary text |
+| `--w3-text-disabled` | `#635f5e` | game files (disabled dropdown and legend text) | Disabled controls |
+| `--w3-text-tracked` | `#b0834e` | game files (tooltip "tracked" tag) | Tracked tag |
+| `--w3-text-hint` | `#c68e5b` | game files (button hint label) | Key hint labels |
+| `--w3-text-key` | `#cabb9f` | game files (bracketed key label `tfKeyLabel`) | Key names written as text |
+| `--w3-text-active` | `#f0be38` | ActionScript (tracker objective when tracked, 0xf0be38) | Active objective |
+| `--w3-text-location` | `#cccccc` | game files (detail header location) | Detail header location |
+| `--w3-text-tab` | `#9a8a72` | game files (top tab label `txtLabel`) | Tab labels, fan-work notice |
+| `--w3-text-dialog-title` | `#888478` | game files (dialog title) | Dialog title |
+| `--w3-text-dialog` | `#eddec1` | game files (dialog message) | Dialog message |
+| `--w3-text-check` | `#d9c3c3` | game files (check box row label) | Check box rows |
+| `--w3-text-filter-off` | `#bf1f1f` | ActionScript (`setColoredText` when a category is filtered out) | Legend label of a hidden category |
+
+Quest title colours, set by `QuestItemRenderer.updateText` in this order (the movie stores #a09d9a, which the code always replaces):
+
+| Token | Value | When |
+|---|---|---|
+| `--w3-title-tracked` | `#ffffff` | The tracked quest |
+| `--w3-title-done` | `#209226` | Succeeded (status 2) |
+| `--w3-title-failed` | `#9c1509` | Failed (status 3) |
+| `--w3-title-main` | `#b0a99f` | Base game (expansion index 0) |
+| `--w3-title-hos` | `#3e9ddf` | Hearts of Stone (index 1) |
+| `--w3-title-baw` | `#e18168` | Blood and Wine (index 2) |
+| `--w3-title-up` | `#a09d9a` | The stored colour; never shown at run time, kept for the harness |
+
+Accents and states:
+
+| Token | Value | Source | Used for |
+|---|---|---|---|
+| `--w3-accent` | `#ff9900` | game files (track indicator, quest pin ring, pin glow) | Focus outline; shadcn `primary`, `ring` |
+| `--w3-quest` | `#ffcc00` | game files (quest available, pin radius) | Quest areas |
+| `--w3-done` | `#209226` | ActionScript (succeeded title) | Done state |
+| `--w3-check` | `#b0aaa4` | game files (check mark, overlay 403) | Check mark |
+| `--w3-hos` | `#55aae3` | game files (Hearts of Stone pin colour) | Pin colour role; expansion sample |
+| `--w3-baw` | `#fb712f` | game files (Blood and Wine pin colour) | Pin colour role; expansion sample |
+
+Map symbols (read by the canvas, section 7): `--w3-pin-glyph` #ffffff, `--w3-pin-outline` #373535, `--w3-pin-detail` #343433, `--w3-pin-ground` #1d1d1b, `--w3-pin-travel` #89d889, `--w3-pin-disabled` #999999, `--w3-pin-label` #ffffff, `--w3-pin-shadow` #000000, all game files.
+
+Geometry, in CSS pixels at 1080p (game files unless stated):
+
+| Token | Value | Source |
+|---|---|---|
+| `--w3-line` | `1px` | the hairline of the atlas's own dividers; the game's frame lines are drawn by the frames themselves (0.9 and 1.15 px, at least one device pixel) |
+| `--w3-focus-width` | `2px` | atlas (WCAG 2.2 focus appearance) |
+| `--w3-focus-offset` | `2px` | atlas |
+
+The tokens `--w3-gap`, `--w3-selection-gap`, `--w3-step` and `--w3-bar` of the first version are gone with the gradient frame: the frames are the game's shapes and carry their own geometry (section 4).
+
+Type and motion:
+
+| Token | Value | Source |
+|---|---|---|
+| `--font-w3` | `"Sofia Sans Condensed Variable", "Arial Narrow", sans-serif` | atlas (section 3) |
+| `--w3-cap` | `0.707` | screenshot (cap height of the game face divided by its size) |
+| `--w3-type-scale` | `1`; `0.8` below 48 rem | atlas: the atlas's own text on phones (section 3.4) |
+| `--w3-tracking` | `0em` | game files (letter spacing 0 in most fields) |
+| `--w3-pulse-map` | `1.25s` | game files (selection pulse 611: 30 frames at 24 fps) |
+| `--w3-pulse-journal` | `1.16667s` | game files (journal selection 112: 35 frames at 30 fps) |
+| `--w3-pulse-check` | `1.45833s` | game files (check box row 406: 35 frames at 24 fps) |
+
+shadcn variables:
+
+| Variable | Points at |
+|---|---|
+| `--background` | `--w3-screen` |
+| `--foreground`, `--card-foreground`, `--popover-foreground` | `--w3-text` |
+| `--card` | `--w3-panel` |
+| `--popover` | `--w3-panel-solid` |
+| `--primary` | `--w3-accent` |
+| `--primary-foreground` | `--w3-panel-solid` |
+| `--secondary`, `--muted`, `--accent` | `--w3-row-hover` |
+| `--secondary-foreground`, `--accent-foreground` | `--w3-text-bright` |
+| `--muted-foreground` | `--w3-text-muted` |
+| `--destructive` | `#cc0000` (atlas; no atlas component uses it) |
+| `--border` | `--w3-frame` |
+| `--input` | `--w3-edge` |
+| `--ring` | `--w3-accent` |
+| `--radius` | `0rem` (game files: the panels are square; the key cap and check box carry their own rounded shapes) |
+| `--chart-1` … `--chart-5` | accent, quest, hos, baw, done |
+| `--sidebar-*` | panel-solid, text, accent, panel-solid, row-hover, text-bright, frame, accent |
+
+### 2.3 The stylesheet
+
+This is `src/index.css`. It replaces the file `shadcn init` writes. Sections 4, 5 and 8 explain the parts. The prototype's stand-in map background utility (`proto-mapbg`) is left out; the app draws tiles.
+
+```css
+@layer ui-sdk;
+
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+/* Sofia Sans Condensed: one variable face per subset; unicode-range means a page downloads only the
+   subsets its text uses (Latin for English, Cyrillic for Russian and Ukrainian). */
+@import "@fontsource-variable/sofia-sans-condensed";
+/* Barlow Condensed: imported only for the font comparison; the app imports the one chosen family. */
+@import "@fontsource/barlow-condensed/latin-400.css";
+@import "@fontsource/barlow-condensed/latin-ext-400.css";
+
+/* Dark only: the generated components' dark: classes always apply, with no class on <html>. */
+@custom-variant dark (&);
+
+/* shadcn's contract, as `shadcn init` wrote it, with the fonts pointed at the atlas family. */
+@theme inline {
+  --font-heading: var(--font-w3);
+  --font-sans: var(--font-w3);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Atlas colours as utilities: bg-w3-panel, text-w3-muted, border-w3-frame, ... */
+  --color-w3-screen: var(--w3-screen);
+  --color-w3-panel: var(--w3-panel);
+  --color-w3-panel-solid: var(--w3-panel-solid);
+  --color-w3-row: var(--w3-row);
+  --color-w3-row-hover: var(--w3-row-hover);
+  --color-w3-row-pressed: var(--w3-row-pressed);
+  --color-w3-tooltip: var(--w3-tooltip);
+  --color-w3-tooltip-title: var(--w3-tooltip-title);
+  --color-w3-keycap: var(--w3-keycap);
+  --color-w3-tracker-band: var(--w3-tracker-band);
+  --color-w3-arrow: var(--w3-arrow);
+  --color-w3-arrow-tab: var(--w3-arrow-tab);
+  --color-w3-frame: var(--w3-frame);
+  --color-w3-edge: var(--w3-edge);
+  --color-w3-selection: var(--w3-selection);
+  --color-w3-title: var(--w3-text-title);
+  --color-w3-text: var(--w3-text);
+  --color-w3-bright: var(--w3-text-bright);
+  --color-w3-label: var(--w3-text-label);
+  --color-w3-muted: var(--w3-text-muted);
+  --color-w3-body: var(--w3-text-body);
+  --color-w3-quiet: var(--w3-text-quiet);
+  --color-w3-sub: var(--w3-text-sub);
+  --color-w3-disabled: var(--w3-text-disabled);
+  --color-w3-tracked: var(--w3-text-tracked);
+  --color-w3-hint: var(--w3-text-hint);
+  --color-w3-key: var(--w3-text-key);
+  --color-w3-active: var(--w3-text-active);
+  --color-w3-location: var(--w3-text-location);
+  --color-w3-accent: var(--w3-accent);
+  --color-w3-quest: var(--w3-quest);
+  --color-w3-done: var(--w3-done);
+  --color-w3-check: var(--w3-check);
+  --color-w3-icon-bg: var(--w3-icon-bg);
+  --color-w3-tab: var(--w3-text-tab);
+  --color-w3-header-open: var(--w3-text-header-open);
+  --color-w3-second-line: var(--w3-text-second-line);
+  --color-w3-dialog-title: var(--w3-text-dialog-title);
+  --color-w3-dialog-text: var(--w3-text-dialog);
+  --color-w3-check-text: var(--w3-text-check);
+  --color-w3-filter-off: var(--w3-text-filter-off);
+  --color-w3-title-tracked: var(--w3-title-tracked);
+  --color-w3-title-main: var(--w3-title-main);
+  --color-w3-title-hos: var(--w3-title-hos);
+  --color-w3-title-baw: var(--w3-title-baw);
+  --color-w3-title-done: var(--w3-title-done);
+  --color-w3-title-failed: var(--w3-title-failed);
+  --color-w3-title-up: var(--w3-title-up);
+  --color-w3-scroll-track: var(--w3-scroll-track);
+  --color-w3-scroll-thumb: var(--w3-scroll-thumb);
+  --color-w3-scroll-thumb-inner: var(--w3-scroll-thumb-inner);
+  --color-w3-hos: var(--w3-hos);
+  --color-w3-baw: var(--w3-baw);
+
+  /* The bare `border` class, in generated components too, draws one hairline. */
+  --default-border-width: var(--w3-line);
+}
+
+/* Type tokens. Not inline, so the variables exist on :root for script (the map reads --font-w3).
+   To try Barlow Condensed, change --font-w3 to "Barlow Condensed", "Arial Narrow", sans-serif. */
+@theme {
+  --font-w3: "Sofia Sans Condensed Variable", "Arial Narrow", sans-serif;
+}
+
+/* Animated by w3-pulse; registered so that the browser can interpolate it. */
+@property --w3-pulse {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+/* The frame's per-element switches do not inherit, so a framed child of a selected or tracked row
+   draws its own frame, not the row's selection or glow. */
+@property --w3-frame-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --w3-frame-gap {
+  syntax: "*";
+  inherits: false;
+}
+@property --w3-under {
+  syntax: "*";
+  inherits: false;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  /* Surfaces (game values: worldmap 616 fill #0e0d0ce5, row bands #000000bf, journal header bands) */
+  --w3-screen: #040404;
+  --w3-panel: rgb(14 13 12 / 0.898);
+  --w3-panel-solid: #0e0d0c;
+  --w3-row: rgb(0 0 0 / 0.749);
+  --w3-row-hover: #211f1d;
+  --w3-row-pressed: #000000;
+  --w3-tooltip: rgb(14 13 12 / 0.898);
+  --w3-tooltip-title: rgb(69 54 45 / 0.659);
+  /* The key cap's ring and face (worldmap 68, mcKeyboardIcon/mcBackground). The #292623 box of the same button
+     is mcClickRect, which InputFeedbackButton shows only when it writes the key as a bracketed label instead. */
+  --w3-keycap: #191919;
+  --w3-tracker-band: rgb(0 0 0 / 0.749);
+  --w3-icon-bg: rgb(102 51 0 / 0.2);
+
+  /* Lines */
+  --w3-frame: #45362d;
+  --w3-edge: #5a483b;
+  --w3-selection: #ffffff;
+  --w3-arrow: #929292;
+  --w3-arrow-tab: #9a8a72;
+  --w3-dialog-line: #423831;
+  --w3-scroll-track: rgb(56 75 94 / 0.122);
+  --w3-scroll-thumb: #392f28;
+  --w3-scroll-thumb-inner: #4c3e35;
+  --w3-scroll-thumb-map: #5e4f32;
+  --w3-scroll-thumb-map-over: #927a4e;
+  --w3-scroll-arrow: #bfbfbf;
+
+  /* Text */
+  --w3-text-title: #ffffff;
+  --w3-text: #dfdede;
+  --w3-text-bright: #ede0ce;
+  --w3-text-label: #f3e7d6;
+  --w3-text-muted: #a08968;
+  --w3-text-body: #b8aa98;
+  --w3-text-quiet: #a9a598;
+  --w3-text-sub: #9d9b99;
+  --w3-text-disabled: #635f5e;
+  --w3-text-tracked: #b0834e;
+  --w3-text-hint: #c68e5b;
+  --w3-text-key: #cabb9f;
+  --w3-text-active: #f0be38;
+  --w3-text-location: #cccccc;
+  --w3-text-tab: #9a8a72;
+  --w3-text-header-open: #ede0ce;
+  --w3-text-second-line: #7f7f7f;
+  --w3-text-dialog-title: #888478;
+  --w3-text-dialog: #eddec1;
+  --w3-text-check: #d9c3c3;
+  --w3-text-filter-off: #bf1f1f;
+
+  /* Quest titles, coloured by code (journal quest list) */
+  --w3-title-tracked: #ffffff;
+  --w3-title-main: #b0a99f;
+  --w3-title-hos: #3e9ddf;
+  --w3-title-baw: #e18168;
+  --w3-title-done: #209226;
+  --w3-title-failed: #9c1509;
+  --w3-title-up: #a09d9a;
+
+  /* Accents and states */
+  --w3-accent: #ff9900;
+  --w3-quest: #ffcc00;
+  --w3-done: #209226;
+  --w3-check: #b0aaa4;
+  /* The expansions' pin colours (worldmap pin sprite: Hearts of Stone and Blood and Wine quest pins); the
+     canvas maps the pin model's colours through them. Their quest titles are --w3-title-hos and -baw. */
+  --w3-hos: #55aae3;
+  --w3-baw: #fb712f;
+
+  /* Map symbols: read by src/map/tokens.ts through a probe element. */
+  --w3-pin-glyph: #ffffff;
+  --w3-pin-outline: #373535;
+  --w3-pin-detail: #343433;
+  --w3-pin-ground: #1d1d1b;
+  --w3-pin-travel: #89d889;
+  --w3-pin-disabled: #999999;
+  --w3-pin-label: #ffffff;
+  --w3-pin-shadow: #000000;
+
+  /* Geometry, in CSS pixels at the game's 1080p stage. */
+  --w3-line: 1px;
+  --w3-gap: 1px;
+  --w3-selection-gap: 2px;
+  --w3-step: 4px;
+  --w3-bar: 7px;
+  --w3-focus-width: 2px;
+  --w3-focus-offset: 2px;
+
+  /* Type: sizes are the game's at 1920 x 1080; --w3-type-scale shrinks them on phones. --w3-cap is
+     the cap height of the game's face as a fraction of its size, measured on the 4K screenshots. */
+  --w3-cap: 0.707;
+  --w3-type-scale: 1;
+  --w3-tracking: 0em;
+
+  /* Motion: the selection pulse periods (frames / fps) */
+  --w3-pulse-map: 1.25s;
+  --w3-pulse-journal: 1.16667s;
+  --w3-pulse-check: 1.45833s;
+
+  /* shadcn tokens, mapped onto the palette. */
+  --background: var(--w3-screen);
+  --foreground: var(--w3-text);
+  --card: var(--w3-panel);
+  --card-foreground: var(--w3-text);
+  --popover: var(--w3-panel-solid);
+  --popover-foreground: var(--w3-text);
+  --primary: var(--w3-accent);
+  --primary-foreground: var(--w3-panel-solid);
+  --secondary: var(--w3-row-hover);
+  --secondary-foreground: var(--w3-text-bright);
+  --muted: var(--w3-row-hover);
+  --muted-foreground: var(--w3-text-muted);
+  --accent: var(--w3-row-hover);
+  --accent-foreground: var(--w3-text-bright);
+  --destructive: #cc0000;
+  --border: var(--w3-frame);
+  --input: var(--w3-edge);
+  --ring: var(--w3-accent);
+  --radius: 0rem;
+  --chart-1: var(--w3-accent);
+  --chart-2: var(--w3-quest);
+  --chart-3: var(--w3-hos);
+  --chart-4: var(--w3-baw);
+  --chart-5: var(--w3-done);
+  --sidebar: var(--w3-panel-solid);
+  --sidebar-foreground: var(--w3-text);
+  --sidebar-primary: var(--w3-accent);
+  --sidebar-primary-foreground: var(--w3-panel-solid);
+  --sidebar-accent: var(--w3-row-hover);
+  --sidebar-accent-foreground: var(--w3-text-bright);
+  --sidebar-border: var(--w3-frame);
+  --sidebar-ring: var(--w3-accent);
+}
+
+@media (width < 48rem) {
+  :root {
+    --w3-type-scale: 0.8;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+  html {
+    @apply font-sans;
+    font-size-adjust: cap-height var(--w3-cap);
+    letter-spacing: var(--w3-tracking);
+  }
+  /* Scripts the condensed family lacks: the game's own choice of face per locale, as an open
+     substitute (fonts.xml of the game). Their CSS is loaded by src/fonts.ts for that locale only. */
+  :lang(ar) {
+    --font-w3: "Noto Sans Arabic Variable", Arial, sans-serif;
+  }
+  :lang(ja) {
+    --font-w3: "Noto Serif JP Variable", serif;
+  }
+  :lang(ko) {
+    --font-w3: "Nanum Myeongjo", serif;
+  }
+  :lang(zh-Hans),
+  :lang(zh-CN) {
+    --font-w3: "Noto Sans SC Variable", sans-serif;
+  }
+  :lang(zh-Hant),
+  :lang(zh-TW) {
+    --font-w3: "Noto Sans TC Variable", sans-serif;
+  }
+  :lang(ar),
+  :lang(ja),
+  :lang(ko),
+  :lang(zh) {
+    font-size-adjust: none;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-variant-numeric: lining-nums;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* ---- Type roles. Size, case and line height; colour is a separate text-w3-* class. ---------- */
+@utility w3-type-screen {
+  font-size: calc(40px * var(--w3-type-scale));
+  line-height: 1;
+  text-transform: uppercase;
+}
+@utility w3-type-title {
+  font-size: calc(25px * var(--w3-type-scale));
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+@utility w3-type-heading {
+  font-size: calc(25px * var(--w3-type-scale));
+  line-height: 1.1;
+}
+@utility w3-type-select {
+  font-size: calc(21px * var(--w3-type-scale));
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+@utility w3-type-header {
+  font-size: calc(24px * var(--w3-type-scale));
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+@utility w3-type-item {
+  font-size: calc(24px * var(--w3-type-scale));
+  line-height: 1.15;
+}
+@utility w3-type-body {
+  font-size: calc(23px * var(--w3-type-scale));
+  line-height: 1.15;
+}
+@utility w3-type-row {
+  font-size: calc(22px * var(--w3-type-scale));
+  line-height: 1.15;
+}
+@utility w3-type-sub {
+  font-size: calc(22px * var(--w3-type-scale));
+  line-height: 1.15;
+}
+@utility w3-type-counter {
+  font-size: calc(20px * var(--w3-type-scale));
+  line-height: 1.15;
+}
+@utility w3-type-tab {
+  font-size: calc(18px * var(--w3-type-scale));
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+
+/* ---- Frames: the game's own nine-slice shapes as border images. ----------------------------
+   Each frame is an SVG drawn from the game's model at run time (src/ui/gameUi.tsx puts it on :root
+   as --w3-frame-*). It is painted by a pseudo-element over the host's box, so layout, focus and
+   children are untouched. The corners are drawn at their own size and the edges stretch, which is
+   the game's nine-slice behaviour. Two types:
+   - map panels (worldmap 616, 595, 790, 650): #45362d lines 0.9 px wide, an inner line 2 px in and a
+     corner notch; the panel fill is the host's background (--w3-panel).
+   - selection and journal frames (worldmap 611 and 638, journal 112, group header 136): two rings
+     1.15 px wide; the selection is white and pulses with the game's alpha per frame. */
+@layer components {
+  .w3-frame,
+  .w3-frame-header,
+  .w3-frame-header-down,
+  .w3-frame-dialog,
+  .w3-frame-input,
+  .w3-frame-input-area,
+  .w3-sel-map,
+  .w3-sel-journal,
+  .w3-sel-objective,
+  .w3-sel-tracker,
+  .w3-sel-header,
+  .w3-sel-check {
+    position: relative;
+  }
+  .w3-frame::before,
+  .w3-frame-header::before,
+  .w3-frame-header-down::before,
+  .w3-frame-dialog::before,
+  .w3-frame-input::before,
+  .w3-frame-input-area::before {
+    content: "";
+    position: absolute;
+    inset: var(--w3-frame-inset, 0);
+    pointer-events: none;
+    border: 1px solid transparent;
+    border-image-source: var(--_src);
+    border-image-slice: var(--_slice);
+    border-image-width: calc(var(--_slice) * 1px);
+    border-image-repeat: stretch;
+  }
+  .w3-frame::before {
+    --_src: var(--w3-frame-map);
+    --_slice: var(--w3-frame-map-slice);
+  }
+  .w3-frame-header::before {
+    --_src: var(--w3-frame-header);
+    --_slice: var(--w3-frame-header-slice);
+  }
+  .w3-frame-header-down::before {
+    --_src: var(--w3-frame-header-down);
+    --_slice: var(--w3-frame-header-down-slice);
+  }
+  .w3-frame-dialog::before {
+    --_src: var(--w3-frame-dialog);
+    --_slice: var(--w3-frame-dialog-slice);
+  }
+  .w3-frame-input::before {
+    --_src: var(--w3-frame-input);
+    --_slice: var(--w3-frame-input-slice);
+  }
+  .w3-frame-input-area::before {
+    --_src: var(--w3-frame-input-area);
+    --_slice: var(--w3-frame-input-area-slice);
+  }
+
+  /* The keyboard key (worldmap 68): ring and face, the face is the stretched centre slice. */
+  .w3-key::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border: 1px solid transparent;
+    border-image-source: var(--w3-frame-key);
+    border-image-slice: var(--w3-frame-key-slice) fill;
+    border-image-width: calc(var(--w3-frame-key-slice) * 1px);
+    border-image-repeat: stretch;
+  }
+  /* Hint labels: the game's glow (#00000099, blur 3, strength 1.6, 3 passes; sigma 1.41 px) as two
+     stacked text shadows of radius 2 sigma, which reach the strength's alpha within 4 % at the edge. */
+  .w3-glow {
+    text-shadow:
+      0 0 2.83px rgb(0 0 0 / 0.6),
+      0 0 2.83px rgb(0 0 0 / 0.6);
+  }
+
+  /* The selection: a white frame on ::after, shown on the selected, current or keyboard-focused row and
+     pulsing while shown. --w3-sel-inset moves it where the game puts it relative to the row. */
+  .w3-sel-map::after,
+  .w3-sel-journal::after,
+  .w3-sel-objective::after,
+  .w3-sel-tracker::after,
+  .w3-sel-header::after,
+  .w3-sel-check::after {
+    content: "";
+    position: absolute;
+    inset: var(--w3-sel-inset, 0);
+    width: var(--w3-sel-w, auto);
+    height: var(--w3-sel-h, auto);
+    pointer-events: none;
+    border: 1px solid transparent;
+    border-image-source: var(--_src);
+    border-image-slice: var(--_slice);
+    border-image-width: calc(var(--_slice) * 1px);
+    border-image-repeat: stretch;
+    visibility: hidden;
+    animation: var(--_pulse) var(--_period) infinite step-end;
+  }
+  .w3-sel-map::after {
+    --_src: var(--w3-frame-select-map);
+    --_slice: var(--w3-frame-select-map-slice);
+    --_pulse: w3-pulse-map;
+    --_period: var(--w3-pulse-map);
+  }
+  .w3-sel-tracker::after {
+    --_src: var(--w3-frame-select-tracker);
+    --_slice: var(--w3-frame-select-tracker-slice);
+    --_pulse: w3-pulse-map;
+    --_period: var(--w3-pulse-map);
+  }
+  .w3-sel-journal::after {
+    --_src: var(--w3-frame-select-journal);
+    --_slice: var(--w3-frame-select-journal-slice);
+    --_pulse: w3-pulse-journal;
+    --_period: var(--w3-pulse-journal);
+  }
+  .w3-sel-objective::after {
+    --_src: var(--w3-frame-select-objective);
+    --_slice: var(--w3-frame-select-objective-slice);
+    --_pulse: w3-pulse-journal;
+    --_period: var(--w3-pulse-journal);
+  }
+  .w3-sel-header::after {
+    --_src: var(--w3-frame-header-focus);
+    --_slice: var(--w3-frame-header-focus-slice);
+    --_pulse: none;
+    --_period: 0s;
+  }
+  .w3-sel-check::after {
+    --_src: var(--w3-frame-check-row);
+    --_slice: var(--w3-frame-check-row-slice);
+    --_pulse: w3-pulse-check;
+    --_period: var(--w3-pulse-check);
+  }
+  :is(.w3-sel-map, .w3-sel-journal, .w3-sel-objective, .w3-sel-tracker, .w3-sel-header, .w3-sel-check):is(
+      [aria-selected="true"],
+      [aria-current="true"],
+      [data-selected],
+      :focus-visible,
+      :has(> input:checked),
+      :has(> input:focus-visible)
+    )::after {
+    visibility: visible;
+  }
+  /* The selections drawn as inline SVG (src/ui/game.tsx, Selection) pulse the same way. */
+  .w3-pulse-map {
+    animation: w3-pulse-map var(--w3-pulse-map) infinite step-end;
+  }
+  .w3-pulse-journal {
+    animation: w3-pulse-journal var(--w3-pulse-journal) infinite step-end;
+  }
+  .w3-pulse-check {
+    animation: w3-pulse-check var(--w3-pulse-check) infinite step-end;
+  }
+  /* The harness pins the pulse to one of its frames: data-pulse-frame="first" or "lowest", on the
+     selection's host or on an element around it. */
+  :is([data-pulse-frame="first"], [data-pulse-frame="first"] *)::after,
+  [data-pulse-frame="first"] :is(.w3-pulse-map, .w3-pulse-journal, .w3-pulse-check) {
+    animation: none;
+    opacity: 1;
+  }
+  :is([data-pulse-frame="lowest"], [data-pulse-frame="lowest"] *)::after,
+  [data-pulse-frame="lowest"] :is(.w3-pulse-map, .w3-pulse-journal) {
+    animation: none;
+    opacity: 0.398;
+  }
+  [data-pulse-frame="lowest"] .w3-pulse-check {
+    animation: none;
+    opacity: 0.41;
+  }
+}
+
+/* A single hairline divider in the frame colour. */
+@utility w3-rule {
+  border: 0;
+  height: var(--w3-line);
+  background-color: var(--w3-frame);
+}
+
+/* Rows that change colour under the pointer: the journal's group header (band #0e0d0c, #211f1d under
+   the pointer, #000000 pressed or open). Map rows have no pointer state in the game. */
+@utility w3-row {
+  &:hover {
+    background-color: var(--w3-row-hover);
+  }
+  &:active {
+    background-color: var(--w3-row-pressed);
+  }
+  &:has(> input:disabled) {
+    color: var(--w3-text-disabled);
+    background-color: transparent;
+    cursor: not-allowed;
+  }
+}
+
+/* The map's left edge: the game's vignette bitmap (worldmap 786), stretched over the map's left part. */
+@utility w3-vignette {
+  background-image: var(--w3-bitmap-vignette);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* The selection pulse: the game's alpha per frame, held for one frame each (worldmap 611: 30 frames
+   at 24 fps; journal 112: 35 frames at 30 fps; overlay 406: 35 frames at 24 fps). */
+@keyframes w3-pulse-map {
+  0% { opacity: 1; }
+  3.3333% { opacity: 0.949; }
+  6.6667% { opacity: 0.91; }
+  10% { opacity: 0.871; }
+  13.3333% { opacity: 0.82; }
+  16.6667% { opacity: 0.781; }
+  20% { opacity: 0.738; }
+  23.3333% { opacity: 0.699; }
+  26.6667% { opacity: 0.648; }
+  30% { opacity: 0.609; }
+  33.3333% { opacity: 0.57; }
+  36.6667% { opacity: 0.52; }
+  40% { opacity: 0.48; }
+  43.3333% { opacity: 0.441; }
+  46.6667% { opacity: 0.398; }
+  50% { opacity: 0.441; }
+  53.3333% { opacity: 0.48; }
+  56.6667% { opacity: 0.52; }
+  60% { opacity: 0.559; }
+  63.3333% { opacity: 0.602; }
+  66.6667% { opacity: 0.641; }
+  70% { opacity: 0.68; }
+  73.3333% { opacity: 0.719; }
+  76.6667% { opacity: 0.762; }
+  80% { opacity: 0.801; }
+  83.3333% { opacity: 0.84; }
+  86.6667% { opacity: 0.879; }
+  90% { opacity: 0.922; }
+  93.3333% { opacity: 0.961; }
+  96.6667% { opacity: 1; }
+}
+@keyframes w3-pulse-journal {
+  0% { opacity: 1; }
+  2.8571% { opacity: 0.961; }
+  5.7143% { opacity: 0.922; }
+  8.5714% { opacity: 0.879; }
+  11.4286% { opacity: 0.852; }
+  14.2857% { opacity: 0.809; }
+  17.1429% { opacity: 0.77; }
+  20% { opacity: 0.73; }
+  22.8571% { opacity: 0.699; }
+  25.7143% { opacity: 0.66; }
+  28.5714% { opacity: 0.621; }
+  31.4286% { opacity: 0.578; }
+  34.2857% { opacity: 0.551; }
+  37.1429% { opacity: 0.512; }
+  40% { opacity: 0.469; }
+  42.8571% { opacity: 0.43; }
+  45.7143% { opacity: 0.398; }
+  48.5714% { opacity: 0.43; }
+  51.4286% { opacity: 0.461; }
+  54.2857% { opacity: 0.5; }
+  57.1429% { opacity: 0.531; }
+  60% { opacity: 0.559; }
+  62.8571% { opacity: 0.602; }
+  65.7143% { opacity: 0.629; }
+  68.5714% { opacity: 0.66; }
+  71.4286% { opacity: 0.699; }
+  74.2857% { opacity: 0.73; }
+  77.1429% { opacity: 0.762; }
+  80% { opacity: 0.801; }
+  82.8571% { opacity: 0.828; }
+  85.7143% { opacity: 0.859; }
+  88.5714% { opacity: 0.898; }
+  91.4286% { opacity: 0.93; }
+  94.2857% { opacity: 0.961; }
+  97.1429% { opacity: 1; }
+}
+@keyframes w3-pulse-check {
+  0% { opacity: 1; }
+  2.8571% { opacity: 0.961; }
+  5.7143% { opacity: 0.922; }
+  8.5714% { opacity: 0.879; }
+  11.4286% { opacity: 0.852; }
+  14.2857% { opacity: 0.809; }
+  17.1429% { opacity: 0.77; }
+  20% { opacity: 0.738; }
+  22.8571% { opacity: 0.699; }
+  25.7143% { opacity: 0.66; }
+  28.5714% { opacity: 0.629; }
+  31.4286% { opacity: 0.59; }
+  34.2857% { opacity: 0.551; }
+  37.1429% { opacity: 0.52; }
+  40% { opacity: 0.48; }
+  42.8571% { opacity: 0.441; }
+  45.7143% { opacity: 0.41; }
+  48.5714% { opacity: 0.441; }
+  51.4286% { opacity: 0.469; }
+  54.2857% { opacity: 0.5; }
+  57.1429% { opacity: 0.539; }
+  60% { opacity: 0.57; }
+  62.8571% { opacity: 0.602; }
+  65.7143% { opacity: 0.629; }
+  68.5714% { opacity: 0.672; }
+  71.4286% { opacity: 0.699; }
+  74.2857% { opacity: 0.73; }
+  77.1429% { opacity: 0.77; }
+  80% { opacity: 0.801; }
+  82.8571% { opacity: 0.828; }
+  85.7143% { opacity: 0.859; }
+  88.5714% { opacity: 0.898; }
+  91.4286% { opacity: 0.93; }
+  94.2857% { opacity: 0.961; }
+  97.1429% { opacity: 1; }
+}
+
+/* Forced colours remove gradient images (Chromium computes background-image: none), so the frame
+   becomes one system-coloured hairline inside the box and the selection a 2 px Highlight line.
+   Unlayered, to win over the generated outline-none; :where keeps it below the focus rule. */
+@media (forced-colors: active) {
+  .w3-frame {
+    outline: var(--w3-line) solid CanvasText;
+    outline-offset: calc(-1 * var(--w3-line));
+  }
+  .w3-row:where([aria-selected="true"], [aria-current="true"], [aria-pressed="true"], [data-selected], :has(> input:checked)) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* Keyboard focus. Unlayered, so it wins over the generated components' `outline-none` and their
+   3 px ring at 50 % opacity. An outline survives forced-colours mode, where box-shadow is removed. */
+:focus-visible {
+  outline: var(--w3-focus-width) solid var(--ring);
+  outline-offset: var(--w3-focus-offset);
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* The generated DialogContent renders its own backdrop with no className hook; UI SDK marks it
+   data-slot="dialog-backdrop". Unlayered, so it wins over the generated bg-black/10 and blur. The value is
+   the game's popup backdrop: overlay movie OverlayPanel.background, #000000 at 0xe5 (0.898). */
+[data-slot="dialog-backdrop"] {
+  background-color: rgb(0 0 0 / 0.898);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Reduced motion: nothing moves, and the selection frame stays at full strength. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+```
+
+Packages this needs beyond Plan 04 Task 1's list: `@fontsource-variable/sofia-sans-condensed` 5.3.1 in place of `@fontsource-variable/geist`, and the five locale packages of section 3.2. All are SIL Open Font License 1.1 (each package's `license` field). Install them with `pnpm add --save-exact`.
+
+## 3. Typography
+
+### 3.1 The family
+
+- The game uses PF Din Text Cond Pro, a commercial face, for English, Russian, Ukrainian, Polish, German, French, Italian, Spanish, Brazilian Portuguese, Czech, Hungarian and Turkish (game files, `fonts.xml`). The atlas cannot ship it.
+- The atlas uses Sofia Sans Condensed through `--font-w3`. It covers Latin, Latin Extended, Cyrillic, Cyrillic Extended and Greek (the package's `metadata.json`), so it serves all twelve of those languages.
+- Barlow Condensed has closer letterforms (flat terminals, DIN-like a, G, R, t) but covers only Latin, Latin Extended and Vietnamese (its `metadata.json`). Swapping is one token and one import. The choice is open (section 13).
+- Weight: Regular (400) everywhere (game files: the regular face through `$NormalFont`).
+
+### 3.2 Per-language stacks
+
+| Language | Family | Package | Game's face (game files, `fonts.xml`) |
+|---|---|---|---|
+| Latin and Cyrillic languages | Sofia Sans Condensed Variable | `@fontsource-variable/sofia-sans-condensed` 5.3.1 | PF Din Text Cond Pro |
+| `ar` | Noto Sans Arabic Variable | `@fontsource-variable/noto-sans-arabic` 5.3.1 | Arial |
+| `ja` | Noto Serif JP Variable | `@fontsource-variable/noto-serif-jp` 5.3.2 | DF Mincho W5 (serif) |
+| `ko` | Nanum Myeongjo | `@fontsource/nanum-myeongjo` 5.3.1 | Nanum Myeongjo |
+| `zh-Hans`, `zh-CN` | Noto Sans SC Variable | `@fontsource-variable/noto-sans-sc` 5.3.2 | a UD Hei (sans) face |
+| `zh-Hant`, `zh-TW` | Noto Sans TC Variable | `@fontsource-variable/noto-sans-tc` 5.3.2 | Noto Sans TC |
+
+- The `:lang()` rules in the stylesheet switch `--font-w3`. Cap-height matching is off for these scripts (`font-size-adjust: none`), because 0.707 is a Latin measurement.
+- The locale CSS loads only for that locale, through `src/fonts.ts`:
+
+```ts
+/**
+ * The extra face for a locale whose script the condensed Latin family does not cover. Each loader is a
+ * dynamic import, so Vite splits that CSS into its own file: a page in another locale never fetches
+ * the CSS, and the font files load only when text in that script is drawn.
+ */
+const LOADERS: Readonly<Record<string, () => Promise<unknown>>> = {
+  ar: () => import("@fontsource-variable/noto-sans-arabic"),
+  ja: () => import("@fontsource-variable/noto-serif-jp"),
+  ko: () => import("@fontsource/nanum-myeongjo/400.css"),
+  "zh-Hans": () => import("@fontsource-variable/noto-sans-sc"),
+  "zh-Hant": () => import("@fontsource-variable/noto-sans-tc"),
+}
+
+/** Load the face for a BCP 47 tag such as "ja" or "zh-Hant"; resolves at once for Latin and Cyrillic locales. */
+export async function loadLocaleFont(lang: string): Promise<void> {
+  const load = LOADERS[lang] ?? LOADERS[lang.split("-")[0] ?? ""]
+  if (load !== undefined) await load()
+}
+```
+
+### 3.3 Text set like the game's text fields
+
+The game's text is in Flash text fields. The atlas places each text where the game's field is and sets it by the same rules, so position and size match even though the glyphs differ:
+
+- A field has a 2 px gutter on every side. The first baseline sits at gutter + ascent × size / 20480 (ascent 18100 of 20480 units in the game face). Lines are (18100 + 4240) / 20480 × size + the field's leading apart.
+- `font-size-adjust: cap-height 0.707` sizes the atlas face so that its capitals are as tall as the game face's at the same pixel size.
+- Letter spacing is the field's value times the field's horizontal stage scale (the tab label: 1 px at scale 0.552 = 0.552 px).
+- Upper case is CSS `text-transform: uppercase` on sentence-case catalogue text, applied exactly where the game's ActionScript upper-cases at run time: the tab labels (`MenuHubTabListItem`), the group header (`W3DropdownMenuListItem`), the region name (`MapMenu.setMapName`), the tooltip title (`TooltipMap`), the dialog title (`ConfirmationPopup`), the legend's category value (`HubMapPinPanel`, used by the layer switch). Nowhere else; in particular the tooltip's "tracked" tag is not upper-cased by code.
+- Sizes computed from text, as the game's code computes them: a field's height is its textHeight + 7 (`CommonConstants.SAFE_TEXT_PADDING`); the tooltip is (title textHeight + 7) + (description textHeight + 7) + 35 tall; the region box is textWidth + 20 wide; the tracker's quest band is 70 + textWidth + 5 and an objective band 70 + textWidth (+ 45 for the highlighted one); a quest row's title sits at y 14 over a second line at y 45, at y 6 and 55 when the title takes two lines, and at y 18 alone (`IconItemRenderer`).
+
+Sizes at 1920×1080 (game files; "upper" marks run-time upper case):
+
+| Text | Size | Colour | Align | Notes |
+|---|---|---|---|---|
+| Tab label | 16.01 px (29 at scale 0.552) | `#9a8a72`; `#000000` on the selected tab and on a disabled tab | centre | upper; letter spacing 0.552 px; leading −2.76 |
+| Region name | 24 px | `#a08968` | centre | upper |
+| Legend label | 22 px | `#dfdede`; `#bf1f1f` when the category is hidden | left | |
+| Legend counter | 20 px | `#dfdede` at run time (the movie stores #ffffff) | centre | |
+| Selector value (layer switch) | 21 px | `#ebe3d9` | centre | upper |
+| Tooltip title | 24.96 px | `#ffffff` | centre | upper, wraps |
+| Tooltip description | 23 px | `#b8aa98` | centre | wraps, leading 1 |
+| Tracked tag | 24 px | `#b0834e` | left | |
+| Tracker quest | 24 px | `#ffffff` | right | |
+| Tracker objective | 23 px | `#f0be38` highlighted, `#dfdede` at alpha 0.5 otherwise | right | |
+| Quest row title | 24 px | section 2.2 | left | wraps, leading −2 |
+| Quest row second line | 22 px | `#7f7f7f` | left | |
+| Group header | 24 px | `#ede0ce` open or selected, `#a08968` otherwise | left | upper |
+| Objective | 24 px | `#ffffff` highlighted, `#a9a598`; done `#6b6a69`, failed `#be190b` | left | wraps |
+| Detail title | 25 px | `#ffffff` | left | wraps |
+| Detail difficulty, location | 20 px | `#c9c9c9`, `#cccccc` | left | |
+| Description | 24 px | `#a9a598` | left | wraps, leading 0 |
+| Key hint label | 22 px | `#c68e5b` | left | glow, section 4.5 |
+| Key letter | 21 px (28 at 0.75) | `#c0ae8c` | centre | |
+| Hold prefix | 22 px | `#ffffff` | left | glow |
+| Dialog title | 24 px | `#888478` | centre | upper, letter spacing 1 |
+| Dialog message | 24 px | `#eddec1` | centre | wraps |
+| Check box row | 23 px | `#d9c3c3` | left | wraps |
+| Text input | 28 px | `#cba084`; placeholder at alpha 0.4 | left | |
+
+### 3.4 Small screens
+
+- The game's elements keep their 1080p sizes in CSS pixels on every screen: a phone shows them at the same CSS size and lays them out in one column (section 9.4). Below 48 rem the atlas's own text that uses the `w3-type-*` roles shrinks by `--w3-type-scale` 0.8.
+- Control heights do not shrink: buttons, the search field and the legend rows stay at least 34 px tall.
+
+### 3.5 Numerals
+
+- Body text uses `font-variant-numeric: lining-nums`.
+
+## 4. Frames, bands, bitmaps and selection
+
+### 4.1 Two frame types
+
+Both are the game's vector frames, read from the model and drawn as SVG nine-slice images (corners at their own size, edges stretched) through CSS `border-image` on a pseudo-element, or as an inline SVG where an element draws several frames. Line widths are the game's; a line thinner than one device pixel is drawn one device pixel wide, as Flash draws it.
+
+| Type | Game elements | Anatomy (game files) | Atlas names |
+|---|---|---|---|
+| Map panel frame | worldmap 616, 595, 790, the tooltip background 650; the text input; the tracker's quest selector | `#45362d` outer line 0.9 px on the box edge, an inner line 0.9 px inset 2 px, the inner line turned into a 5 × 5 px square notch at each corner. Fill `#0e0d0c` at 0.898 | `frameMap` (class `w3-frame`), `frameInput`, `frameInputArea` |
+| Double selection frame | map selection pulse 611, journal selection sprite 112, the group header's frame, the detail header, the close X | Two rings 1.15 px wide, 1.4 px apart, the inner ring notched at the corners like the panel frame. The selection is `#ffffff`; the group header's rings are `#1f1916` (up, over) and `#352a23` (down, selected, open) | `frameSelectMap`, `frameSelectJournal`, `frameSelectObjective`, `frameSelectTracker`, `frameHeader`, `frameHeaderDown`, `frameHeaderFocus`, `frameCheckRow` |
+
+The dialog has its own frame (`frameDialog`: `#423831` under a `#0e0d0c` fill at 0.949, overlay 400) and the key cap its own rounded shape (`frameKey`, section 4.4).
+
+### 4.2 Bands and fills
+
+| Band | Value | Where |
+|---|---|---|
+| Panel fill | `#0e0d0c` at 0.898 | Every map panel, the tooltip, the region box, the atlas's buttons |
+| Row band | `#000000` at 0.749 | Legend rows (from x 0.25 to 10 px past the label's text width, run time), tracker objective rows |
+| Legend counter backing | `#000000` at 0.4 in the movie, alpha 0 at run time | Not drawn |
+| Group header band | `#0e0d0c` up, `#211f1d` over, `#000000` down, selected or open | Journal group headers |
+| Tooltip title band | `#45362d` at 0.659, an outline | The card's title |
+| Backdrop | `#000000` at 0.898 over the whole screen, shown at once | Dialogs (overlay `OverlayPanel.background`) |
+| Text input | `#ffffff` at 0.098 inside `frameInput` | The search field |
+
+### 4.3 Bitmaps
+
+Bitmaps are drawn at the game's size from the texture atlases the extractor reads (`panel-worldmap`, `panel-journal-quests`, `panel-common`, `panel-overlay`). Names only:
+
+- Quest crests, eight areas plus "any" (journal `mc_crests_8`), 61 × 63 px.
+- Group header accent bar, per quest type (main, secondary, contract, treasure hunt): 8 px wide, drawn 8 × 57.7. Its columns: a 1 px highlight at 58 % alpha (main `#ff9200`), a 1 px almost transparent column, then 6 px of colour (main `#de7900` then `#ad5d00` / `#a55900`; secondary `#524d00` / `#423d00`; contract `#007c00` / `#006500`; treasure `#602900` / `#4a2000`).
+- Quest row gradient and tracked background; objective row hover background; the quest row's status markers (new, succeeded, failed); the objective check frame.
+- Detail header band per quest type, inside a double frame of 1.15 / 1.4 / 1.15 px in main `#ff9f30`, secondary `#a68206`, contract `#069702`, treasure `#823700`.
+- Journal panel edges (8 px) and the top line; the journal's root background.
+- Tab icons (46.92 px), the selected tab's bands, the change-menu arrows; the group header's open and closed arrows.
+- The legend's disabled-category overlay.
+- Mouse icons (40 × 40) for hints with a mouse button.
+- The pin glow (map.pinGlow) and the map vignette (worldmap 786, 2930.5 × 1053.5 from x −524).
+
+### 4.4 Key cap
+
+worldmap 68 at scale 0.75: a rounded rectangle 37.58 × 31.52 px, ring and face `#191919`, the face the stretched centre slice; the key letter 21 px `#c0ae8c`. Longer key names widen the cap. The `#292623` box of the same button (`mcClickRect`, character 63) is shown by `InputFeedbackButton` only when it writes the key as a bracketed text label; the hint bar does not use it.
+
+### 4.5 Glow and shadow
+
+- Hint labels and hold prefixes: the game's glow `#000000` at 0x99, blur 3 × 3, strength 1.6, 3 passes. A quality-n box blur of width b has a variance of n(b² − 1)/12, so σ = 1.41 px; drawn as two stacked text shadows of radius 2σ = 2.83 px at 0.6 alpha (`w3-glow`).
+- Pin labels: drop shadow `#000000`, blur 2, distance 1 at 45°, strength 2 (section 7).
+- QuestAvailableBaW: glow `#fe864b`, blur 7 × 7, strength 2.48, quality 2 → σ = 2.83 stage px, in stage pixels, drawn as two full passes and one at 0.48 (section 7).
+- QuestReturn: drop shadow `#333333`, blur 2 × 2, strength 20, distance 0, angle 45°, 1 pass, on the group that holds the "?" (section 7.5). In stage pixels like every filter: at the map scale the shadow still reaches 1 stage pixel, not 1.98. The canvas draws it with a box blur of its own on the alpha channel, because Chromium's canvas `filter: blur()` leaves an image unchanged for σ up to 0.6 and draws σ 0.8 and σ 1 alike (measured), and this blur is σ = √((2² − 1)/12) = 0.5 stage px.
+
+### 4.6 Selection
+
+- A selected row shows the game's white double frame, pulsing with the game's alpha per frame, held one frame each (`step-end`):
+
+| Pulse | Frames at fps | Period | Alpha |
+|---|---|---|---|
+| Map (611): legend row, tracker, the atlas's search field and layer switch | 30 at 24 | 1.25 s | 1 → 0.398 (frame 15) → 1, linear |
+| Journal (112): quest row, objective row | 35 at 30 | 1.16667 s | 1 → 0.398 (frame 17) → 1, linear |
+| Check box row (406) | 35 at 24 | 1.45833 s | 1 → 0.41 → 1 |
+
+- The group header's focus frame does not pulse.
+- Keyboard focus shows the selection frame of the focused row, and every focusable element also gets the 2 px accent outline (section 10).
+- Selection uses only `aria-selected="true"`, `aria-current="true"`, `aria-pressed="true"`, `data-selected`, or a checked child input. Never a class, so the state is the accessible state.
+
+## 5. States
+
+### 5.1 State table
+
+The states are the game's timeline states of each element; "run time" marks a state the game's code sets.
+
+| Element | Rest | Pointer over | Pressed | Selected or open | Disabled | Other |
+|---|---|---|---|---|---|---|
+| Tab | label `#9a8a72`, icon | as rest | as rest | selected bands bitmap, label `#000000` | disabled icon, label `#000000` | new mark |
+| Legend row | band, icon, counter, label | as rest (the game has no pointer state) | as rest | white frame, map pulse | — | hidden category: the disabled overlay on the icon, label `#bf1f1f` (run time) |
+| Legend arrows | shown while rows lie above or below the six shown (run time) | no look of their own (one frame) | — | — | — | — |
+| Group header | band `#0e0d0c`, frame `#1f1916`, label `#a08968` | band `#211f1d` | band `#000000`, frame `#352a23`, label `#a08968` | band `#000000`, frame `#352a23`, label `#ede0ce`, arrow up | — | focused: the focus frame |
+| Quest row | gradient, crest, title by colour rule | gradient drawn twice | selection frame | journal pulse | — | tracked: tracked background and the track indicator; succeeded, failed markers; new marker never shown on a quest row (run time: `QuestItemRenderer.UpdateIcons` does not call the base method) |
+| Objective row | check frame, text `#a9a598` | hover background | — | white frame, journal pulse, text `#ffffff` | — | tracked ring, done and failed markers |
+| Tracker objective | band, `#dfdede`, whole row at alpha 0.5 | — | — | highlighted: track indicator, `#f0be38`, alpha 1 | — | — |
+| Check box | ring `#5a483b` | — | — | check `#b0aaa4` | — | row selection: check box pulse |
+| Key cap | ring and face `#191919` | — | — | — | the game's DISABLED_ALPHA 0.4 | — |
+| Dialog | frame, header bitmap, title, message, input area | — | — | — | — | backdrop 0.898 |
+
+### 5.2 Contrast
+
+WCAG 2.2 ratios, computed for this revision. Translucent surfaces are composited over the darkest background they sit on (`--w3-screen` #040404) and over the lightest large area of the painted map, parchment #c9b48a. Text needs 4.5:1, or 3:1 at 24 px and above; control edges, focus indicators and meaningful symbols need 3:1.
+
+| Foreground | Lowest pair | Ratio |
+|---|---|---|
+| `#ffffff` titles | row band over light map | 13.64 |
+| `#dfdede` legend label | row band over light map | 10.16 |
+| `#ede0ce` open header | on `#000000` | 16.15 |
+| `#a08968` region name, closed header | panel over light map; hover `#211f1d` | 4.96; 4.91 |
+| `#b8aa98` tooltip body | panel over light map | 7.31 |
+| `#a9a598` objectives | panel over light map | 6.74 |
+| `#7f7f7f` second line | panel over light map | 4.15 (22 px: fails 4.5:1) |
+| `#b0834e` tracked tag | panel over light map | 4.90 |
+| `#c68e5b` hint label | over `#040404` (the hint bar) | 7.25 |
+| `#c0ae8c` key letter | key cap `#191919` | 8.10 |
+| `#f0be38` active objective | row band over light map | 7.88 |
+| `#dfdede` at alpha 0.5, other objectives | row band over light map | not computed per pixel; the row is drawn at 0.5 as the game does |
+| `#9a8a72` tab label | `#040404` | 6.10 |
+| `#b0a99f` main title | solid panel | 8.34 |
+| `#3e9ddf` Hearts of Stone title | solid panel | 6.56 |
+| `#e18168` Blood and Wine title | solid panel | 6.97 |
+| `#209226` completed title | solid panel | 4.81 |
+| `#9c1509` failed title | solid panel | 2.33 (fails) |
+| `#6b6a69` done objective | solid panel | 3.60 (fails 4.5:1) |
+| `#bf1f1f` hidden category label | row band over light map | 2.23 (fails) |
+| `#635f5e` disabled | solid panel | 3.08 (exempt) |
+| `#ff9900` focus outline | panel over light map | 7.75 |
+| `#45362d` frame line | panel over screen | 1.69 (decorative) |
+
+### 5.3 Where the game's colours fail
+
+The atlas draws the game's colours. These fail WCAG 2.2 where they appear:
+
+| Game value | Where | Ratio | What the atlas does today |
+|---|---|---|---|
+| Failed quest title `#9c1509` | Journal list | 2.33 | Drawn as the game; the failed state is also the failed marker and hidden text for screen readers |
+| Hidden category label `#bf1f1f` | Legend over the map | 2.23–3.43 | Drawn as the game; the state is also `aria-pressed="false"` and the disabled overlay on the icon |
+| Done objective `#6b6a69` | Journal objectives | 3.60 | Drawn as the game; the done marker and hidden text carry the state |
+| Second line `#7f7f7f` | Quest rows | 4.15 over the light map, 4.85 on the solid panel | Drawn as the game; the journal's rows sit on dark panels, not over the map |
+| Selection pulse low point 0.398 | Every selection | decorative | The focus indicator is the accent outline, not the pulse |
+
+Raising these colours would break the match with the game. Whether to keep the game's values or raise them for WCAG is the owner's decision (section 13).
+
+## 6. Components
+
+### 6.1 Inventory
+
+Plan 04 Task 1's inventory stands, with the rows later plans add. The look of each part is the game element named:
+
+| Part | Built from | Game element (or "atlas", section 12) | File |
+|---|---|---|---|
+| Top bar | `nav` of links | the tab row (common 554, tabs 90, change-menu arrows 397) | new component |
+| Region name | `h2` | the region box (worldmap 792, frame 790) | new component |
+| Search field with result list | shadcn `Input` as a combobox, a `ul` list box | atlas, derived from the text input (overlay 34) | `src/ui/SearchBox.tsx` |
+| Filter panel | buttons with `aria-pressed` | the legend (worldmap 623 with rows 612, arrows) | `src/ui/MapFilters.tsx` |
+| Layer switch (Plan 03) | `fieldset` with two arrow buttons and an `output` | atlas, derived from the pin category button (worldmap 620) | `src/map/LayerSwitch.tsx` |
+| Feature card | `section` | the map tooltip (worldmap 656 with frame 650, tracked tag 595 and track indicator 637), plus the atlas's buttons | `src/ui/FeatureCard.tsx` |
+| Key hints | `kbd` and label | the button hint (InputFeedbackButton 214 with key 68) | new component |
+| Tracker (Plan 05) | `section` | the quest tracker (worldmap 648: quest box 647, objective rows 644, pin icon 635) | new component |
+| Quest panel and journal (Plan 05) | `section`, list boxes | the journal: group header 136, quest row 119, objective row 185, detail header 215, scroll bar 173, panel edges | `src/quests/QuestPanel.tsx` |
+| Interior dialog, shortcut list | shadcn `Dialog` | the message dialog (overlay 400) with check box rows (406) and key hints | `src/interiors/InteriorDialog.tsx`, `src/shortcuts/ShortcutHelp.tsx` |
+| Pins, clusters, footprints | OpenLayers canvas styles | pin sprite; clusters are atlas (section 12) | `src/map/features.ts` |
+
+### 6.2 Skinning the generated components
+
+`src/components/ui/` is never edited. What tokens cannot reach is overridden by class lists passed as `className` or by the unlayered rules of the stylesheet:
+
+| Generated class (component) | Why it must be overridden | Override |
+|---|---|---|
+| `bg-black/10 supports-backdrop-filter:backdrop-blur-xs` (dialog backdrop) | The game's backdrop is `#000000` at 0.898 with no blur | The unlayered `[data-slot="dialog-backdrop"]` rule: 0.898 black, no blur |
+| `rounded-xl bg-popover p-4 gap-4 ring-1 ring-foreground/10 sm:max-w-sm` (DialogContent) | The dialog is the game's message dialog | `w-auto max-w-none gap-0 rounded-none bg-transparent p-0 ring-0 sm:max-w-none`, the game dialog inside |
+| The zoom and fade of DialogContent (`data-open:animate-in`, `zoom-in-95`) | The game shows popups at once | Removed |
+| `outline-none focus-visible:ring-3 focus-visible:ring-ring/50` (all) | About 2.7:1, and box-shadow disappears in forced colours | The unlayered `:focus-visible` rule |
+| `text-sm`, `font-medium`, `rounded-*` | One size per game field, one weight, square panels | Text is placed by the game's fields (section 3.3); `--radius: 0rem` |
+| The built-in close button (DialogContent) | Its label is the literal word `Close` | `showCloseButton={false}` always (Plan 04) |
+
+### 6.3 Top bar
+
+- The game's build 5.0 has no screen title. The top bar is the tab row: one tab per page (Map, Quests), centred, 110.42 px apart, between the two change-menu arrows. Each tab is the game's tab icon (46.92 px) over its 16.01 px upper-case label in `#9a8a72`; the current page's tab shows the selected bands and a `#000000` label and has `aria-current="page"`.
+- The large "WORLD MAP" heading with neighbouring titles of the first version is removed: that was the 2019 build's look.
+- Hint bar: key hints right-aligned at the game's position (ending at x 1788.25, y 1006), 15 px from one label's end to the next key (`ModuleInputFeedback` BUTTONS_PADDING 15). Only shortcuts that exist (section 6.12). Hidden below 64 rem.
+- The fan-work notice sits at the bottom left (x 59.2, y 1011.75), section 12.
+
+### 6.4 Search field and results
+
+Atlas element, section 12. The field is the game's text input: `frameInput` at the field's width and 50 px high, `#ffffff` at 0.098 inside, 28 px text in `#cba084`, the placeholder at 0.4. Keyboard focus shows the map's white selection frame, pulsing, and the accent outline. The result list is not prototyped; it uses the legend row's look (row band, 22 px `#dfdede`, the selection frame on the active option).
+
+### 6.5 Filter rows
+
+- The legend: rows 349 × 35, 35 px apart, the list's first row at the bottom (row 1 at x 60.05, y 856.6). Six rows show at a time (`HubMapPinPanel.SHORT_LIST_COUNT`); 18 in the long list.
+- A row: the category's map symbol at ×1.8 in a 29.75 px box at x 5; the counter between the left and right arrows (`#929292`, 20 px counter in a 65.35 px field at x 48.3); the label 22 px from x 126.6. The row band keeps the movie's x 0.25 and is 126.6 − 0.25 + textWidth + 10 px wide, and the selection frame takes the same width (run time, `HubMapPinCategoryItemRenderer.setData`; the movie stores 348.5 px). The 2019 screenshot shows the band from x 28.91 to about 12 px past the label's ink; the game files win (section 1).
+- Arrows: the up arrow shows while rows lie above the six (its y is item 6's, 64.75 px below its design place); the down arrow while the list is scrolled. They have no hover look.
+- A hidden category: the label turns `#bf1f1f` and the icon shows the game's disabled overlay. Each row is a `button` with `aria-pressed`.
+- Plan 04 Task 9's two `fieldset` groups (categories, then expansions) and Plan 05's quest type group are listed in this one legend, in that order; their names are rows of the list.
+
+### 6.6 Layer switch
+
+Atlas element, section 12: the pin category button (worldmap 620) as a switch. Frame 616 at 348.42 × 47.15, the arrows 35.35 × 33.25, the value 21 px `#ebe3d9` centred and upper case. The arrows step to the previous or next layer; an unavailable layer is skipped and its option is announced as `map.layer.unavailable`. Keyboard focus shows the button's selection frame (map pulse) and the outline.
+
+### 6.7 Region name
+
+The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968` upper case, centred. Its width is textWidth + 20 (`MapMenu.MAPNAME_SAFE_PADDING` 10 each side), growing to the right from x 59.2 (the background's registration point is its centre and the clip moves by half the change). Desktop: at (59.2, 116.7), an atlas placement (section 9.2). Plan 04 Task 9's heading keeps its role.
+
+### 6.8 Feature card
+
+- The game's tooltip (worldmap 656). Panel 618.28 px wide, `frameMap` with the panel fill; the title band's outline `#45362d` at 0.659, 615.25 × 42.9 at y 4.45; the title 24.96 px `#ffffff` centred, upper case, wrapping in a 593 px field; the description 23 px `#b8aa98` centred, wrapping, leading 1.
+- Height as `TooltipMap` computes it: (title textHeight + 7) + (description textHeight + 7) + 35; the delimiter 4 px under the title's text and the description 4 px under the delimiter.
+- The tracked tag above the top left: frame 595 154.55 × 29.58 at y −29.65, the track indicator at x 5.25, the label 24 px `#b0834e` at x 30, in the catalogue's case.
+- Actions (atlas): `feature.open` and `feature.close` as the atlas's buttons under the description, centred; the card is 64 px taller than the game's tooltip.
+- Desktop: the panel's bottom at y 974.22 (the model's), its left edge at x 642.27. Phone: full width less 10 px each side, under the map.
+
+### 6.9 Floor preview
+
+Not prototyped. Built from the panel frame and fill, the picture inside at its own aspect ratio, the caption 20 px `#cccccc`.
+
+### 6.10 Interior dialog
+
+The game's message dialog (overlay 400): body `#0e0d0c` at 0.949 in `frameDialog`, the header bitmap (512 × 64), the title 24 px `#888478` centred and upper case (`ConfirmationPopup`), the message 24 px `#eddec1` centred; the input area (`frameInputArea`) holds the buttons. The height is the message's y + textHeight + 10 (`HEIGHT_PADDING`). At most 720 px wide (Plan 04). Floor buttons are the atlas's buttons with `aria-pressed`. Backdrop `#000000` at 0.898, no blur, no animation. Escape closes it and returns focus to the opener (tested).
+
+### 6.11 Shortcut list
+
+The same dialog. Each shortcut is a key hint (key cap and label); the single-key switch is a check box row (overlay 406) with the check box pulse.
+
+### 6.12 Key bindings
+
+Plan 04 Task 1's table, with Task 13's changes and Plan 05's `Q` row:
+
+| Key | Where | Effect |
+|---|---|---|
+| Tab | Anywhere | Reaches the search field, the quest panel's toggle and the panel, the Filters button, every legend row, the map, the card's buttons, and inside the dialog its floor buttons and Close |
+| Arrow keys | Map focused | Pan |
+| `+`, `-` | Map focused | Zoom in, zoom out |
+| `/`, Ctrl+K (⌘ K on macOS) | Anywhere but a text field; Ctrl+K in a text field too | Focus the search field |
+| Up, Down | Search field | Move through the results |
+| Enter | Search field | Choose the active result |
+| Escape | Search field | Close the list when it is open; otherwise empty the field, and Escape also acts as in the row below |
+| Escape | No dialog open and no result list open | Close the preview, else the feature card, else the filter panel, else clear the selection |
+| Enter | Map focused, a feature with an interior selected | Open its floor plan |
+| Escape | Dialog open | Close it and return focus to where it was |
+| `L` | Anywhere but a text field | Switch to the next map layer |
+| `F` | Anywhere but a text field | Open or close the filter panel (on phones; wider, the legend is always shown) |
+| `[`, `]` | A floor plan open | The floor below, the floor above |
+| `?` | Anywhere but a text field | Show the list of shortcuts |
+| `Q` | Anywhere but a text field | Open or close the quest panel |
+
+The list of shortcuts has a switch for the single-key shortcuts (`/`, `L`, `F`, `[`, `]`, `?`, `Q`), on by default. Turned off, Ctrl+K and Escape still work (WCAG 2.1.4). The game has no zoom indicator and the atlas adds none; the map zooms with the wheel, a pinch, and `+` and `-`.
+
+### 6.13 Quest panel and journal
+
+Plan 05's quest panel takes the journal's elements:
+
+- Group headers (journal 136): 565.75 × 65.45; band, frame, accent bar per type, label, the open and closed arrows; states of section 5.1. Each is a `button` with `aria-expanded`.
+- Quest rows (journal 119): 574 × 91, 88.2 px apart; the row gradient, the type bar, the area crest, the level field (the game shows `data.area`, empty in the game's capture), the title coloured by the rule of section 2.2, the second line, the status marker. The selected row has `aria-selected="true"`, the journal pulse.
+- Objectives (journal 185): the check frame, the text (height from textHeight as the game's code sets it), the tracked ring and the done and failed markers.
+- Detail header (journal 215): the band bitmap per type in its double frame, the crest, the title, difficulty and location.
+- Description: 24 px `#a9a598`, leading 0. Scroll bar (journal 173): track 1.9 px at 12 %, thumb ring `#392f28`, body `#4c3e35`.
+- Columns: the journal's 8 px panel edge bitmaps at x 84.4, 656.85, 690.5, 1252.45, 1265.5 and 1827.45, and the top line stretched to 554 px at y 160.25.
+- Tracker over the map (worldmap 648): the tracked quest's box (647) at the right, its band 70 + textWidth + 5, the title 24 px `#ffffff` right-aligned and the quest pin icon; under it the objective rows (644) 36 px apart: the highlighted row with the track indicator, `#f0be38` text and the generic pin; the others at alpha 0.5 with the objective pin. No track indicator on the quest box.
+- `quests.hidden` and `quests.reveal` use the atlas's text and buttons.
+
+### 6.14 Quest type filter
+
+Rows of the legend (section 6.5), one per quest type, with the type's accent bar bitmap as the icon.
+
+### 6.15 Pending, not-found and failure states
+
+| State | Plan | Look |
+|---|---|---|
+| Region loading (`region.loading`) | Plan 03 | A paragraph 23 px `#b8aa98`, centred in the map area on `--w3-screen`. No spinner |
+| Region not found (`region.notFound`) | Plan 03 | The message dialog's body without backdrop, title and message; the home link (`nav.home`) as the atlas's button |
+| Region failed to load (`region.loadFailed`) | Plan 03 | The same without the link |
+| No route (`notFound.message`) | Plan 01 | The same, with the home link |
+| No map data (`home.noData`) | Plan 03 | The same |
+| An unavailable layer | Plan 03 | Section 6.6 |
+
+Not prototyped; composed from prototyped elements.
+
+## 7. Map symbols
+
+### 7.1 Sprites and scale
+
+- Each symbol is the game's pin sprite frame, a list of fills, strokes, clips, bitmaps and filtered groups in the game's stage units, read by the extractor. The canvas draws each symbol once per symbol, state and pixel ratio with `Path2D` into a small canvas, and OpenLayers shows it as an `Icon` with `scale: 1 / pixelRatio`. Every stroke is at least one device pixel wide, as Flash draws it.
+- Scale on the map: 1.5 × 1.3227 = 1.984. The pin sprite's placement inside MapPinIco is 86,686 / 65,536 = 1.3227 (game files, a 16.16 fixed-point matrix value), and `StaticMapPinDescribed.configUI` sets the icon to `UNSELECTED_PIN_SCALE` 1.5 (ActionScript). A road sign (stage bounds 13.1 × 16.3) is therefore 26 × 32.3 px; the 2019 screenshots measure road signs 28–31 px tall.
+- Scale in the legend: 117,964 / 65,536 = 1.8 (game files: the filter list renderer's placement of the pin sprite).
+- 8 px of room round each sprite for the selection glow.
+
+### 7.2 Look
+
+| Element | Look | Source |
+|---|---|---|
+| Symbol | The game's shape and colours; the colours pass through the `--w3-pin-*` tokens by role (section 7.3) | game files |
+| Selected | The game's pin glow bitmap (map.pinGlow, 31 × 30 drawn at 0.8516, centred on the pin) under the symbol, at the pin's scale; drawn above other pins | game files; the glow's scale against the game is not verified |
+| Dimmed | Every colour × 0.6, so white becomes `#999999` | game files (disabled pins `#999999`) |
+| QuestAvailableBaW | The symbol's glow of section 4.5 | game files |
+| Label | 22 px, `#ffffff`, under the symbol, centred | game files |
+| Label shadow | `#000000`, blur 2 px, offset 1 px at 45°, drawn twice (strength 2) | game files |
+| Clusters | Atlas, section 12 | atlas |
+
+- Footprints (Plan 04) are a 1 px `--w3-pin-outline` line, 2 px `--w3-accent` while hovered. Not prototyped.
+- Objective markers (Plan 05) use the game's QuestObjective pin frames where the extractor can draw them (section 13) and the pin radius circle `#ffcc00` at 0.298 with a 0.3 px line. Not prototyped on the map.
+
+### 7.3 How colours reach the canvas
+
+The canvas cannot use CSS variables. `src/map/tokens.ts` resolves each token through a hidden probe element's computed `color`. Each colour role of the pin model maps to a token, and a model colour equal to the token's game value takes the token's value, so the default theme draws every colour exactly as the file has it:
+
+```ts
+/** Colours and the font the canvas needs, read from the same CSS custom properties the DOM uses. */
+export interface MapTokens {
+  readonly glyph: string
+  readonly outline: string
+  readonly detail: string
+  readonly ground: string
+  readonly travel: string
+  readonly accent: string
+  readonly quest: string
+  readonly hos: string
+  readonly baw: string
+  readonly disabled: string
+  readonly label: string
+  readonly shadow: string
+  readonly badgeFill: string
+  readonly badgeText: string
+  readonly badgeEdge: string
+  readonly font: string
+}
+```
+
+- The canvas does not follow a token change by itself. After one: read the tokens again, clear the style cache, call `layer.changed()`. A test checks the accent pixel changes after this.
+- The map's pixel ratio is fixed when the map is created.
+
+### 7.4 One source of shapes
+
+The extractor reads the pin sprite's frames from the world-map movie of the installed game at build time and writes them into the build output, which is never committed. There is no fallback symbol set: the first version's repository-drawn symbols are removed. Tests draw synthetic symbols in the model's form.
+
+### 7.5 The game's pin labels
+
+The pin sprite has 136 frame labels (game files). Grouped by the game's filter groups; names only:
+
+| Group | Labels |
+|---|---|
+| General | RoadSign, Harbor, NoticeBoardFull, NoticeBoard, PlayerStash, PlayerStashDiscoverable, Horse |
+| Quests | StoryQuest, ChapterQuest, SideQuest, MonsterQuest, TreasureQuest, QuestReturn, HorseRace, NonQuestHorseRace, BoatRace, QuestBelgard, QuestCoronata, QuestVermentino, QuestAvailable, QuestAvailableHoS, QuestAvailableBaW, QuestObjective, QuestObjectiveOther |
+| Exploration | Entrance; NotDiscoveredPOI and _1 to _3; MonsterNest and _1 to _3, Disabled; TreasureHuntMappin and _1 to _3, Disabled; SpoilsOfWar, Disabled; BanditCamp and _1 to _3, Disabled; BanditCampfire, Disabled; BossAndTreasure and _1 to _3, Disabled; Contraband, Disabled; ContrabandShip, Disabled; RescuingTown and _1 to _3, Disabled; DungeonCrawl, Disabled; Hideout, Disabled; InfestedVineyard and _1 to _3, Disabled; Plegmund, Disabled; WineContract, Disabled; KnightErrant, Disabled; SignalingStake, Disabled; Boat |
+| NPCs | Shopkeeper, Archmaster, Blacksmith, Armorer, Hairdresser, Alchemic, Herbalist, Innkeeper, Enchanter, Prostitute, Torch, WineMerchant, DyeMerchant, Cammerlengo |
+| Buffs | PlaceOfPower, PlaceOfPowerDisabled, Whetstone, GrindStone, ArmorRepairTable, AlchemyTable, MutagenDismantle, Bookshelf |
+| Named in the filter lists, with no group definition | Rift, Teleport, MagicLamp, Bed, WitcherHouse |
+| Others | Quest, BoatBuilder, Container, MonsterHunt, Enemy, EnemyDead, Player, racetrack, MonsterClue, Camp, DwarvenFurnace, PlaceOfPowerStrong, FistFight, GenericFocus, Companion, QuestGiverStory, QuestGiverChapter, QuestGiverSide, HorseRacingNPC, User1 to User7, Herb, Cave, Stables |
+
+"Disabled" names the label with that suffix, such as MonsterNestDisabled. 130 labels are vector shapes. The other six are drawn from the same frames (game files: the world map movie's pin sprite 565, and for QuestReturn the font of `gameplay/gui_new/fonts.xml`):
+
+| Label | What the frame holds | How the canvas draws it |
+|---|---|---|
+| Enemy | DefineSubImage 395, the 32 × 32 px rectangle at (976, 454) of the movie's texture `panel-worldmap{aba26261}_i1.dds` (1024 × 1016, DXT5, one mip), as a clipped smoothed bitmap fill of a 16 × 16 px square (−7.75 to 8.25) at bitmap scale 0.5; colour transform ×0.3086 (79/256) on red, green and blue, +176 on red | The crop with the colour transform applied to its unpremultiplied pixels, as an image clipped to the square; bilinear, no mipmaps |
+| EnemyDead | Enemy's frame, with a cross under it: two strokes 1 px wide, `#000000`, round caps and joins, 10 × 10 px | The same image over the strokes |
+| HorseRacingNPC | The same sub-image in a 14.16 px square at bitmap scale 0.4426; +176 on blue instead of red | As Enemy |
+| QuestObjective | DefineSubImage 560, the 128 × 128 px rectangle at (0, 258), through the matrix (0.0585, −0.0585, 0.0585, 0.0585): turned 45°, inside a diamond 15 × 15 px | The crop as an image through that matrix, clipped to the diamond |
+| QuestObjectiveOther | DefineSubImage 562, the rectangle at (130, 258), the same way | As QuestObjective |
+| QuestReturn | A text field (DefineEditText 436) with the text "?", font class `$NormalFont`, which `fonts.xml` maps for English to "PF Din Text Cond Pro" in `fonts_en.redswf` (DefineFont3 1, glyph 31, ascent 18,100 of 20,480 per em); size 36 px, `#d9b495`, left aligned, scaled 0.5796 × 0.5167 in its group, with the drop shadow of section 4.5 on the group | The glyph's outline from that embedded font, placed as Flash lays out a field (a 2 px gutter, then the margin and indent; the first baseline at the gutter plus the ascent), filled, under the shadow |
+
+The map draws QuestReturn as this font character, not as the HUD minimap's vector question mark: the world map movie's own frame holds the text field, and nothing in the world map refers to the HUD movie.
+
+## 8. Motion
+
+| What | Duration | Source | Reduced motion |
+|---|---|---|---|
+| Selection pulse, map | 1.25 s, 30 steps, 1 → 0.398 → 1, endless | game files (611) | Off; the frame stays at full strength |
+| Selection pulse, journal | 1.16667 s, 35 steps, 1 → 0.398 → 1 | game files (112) | Off |
+| Selection pulse, check box row | 1.45833 s, 35 steps, 1 → 0.41 → 1 | game files (406) | Off |
+| Pan or zoom the atlas starts | 250 ms (`MOVE_DURATION_MS`) | Plan 04 | Instant |
+| Hover before the floor preview | 350 ms (`HOVER_DELAY_MS`) | Plan 04 | Unchanged; a delay, not motion |
+| Dialog open and close | Instant | game files (the overlay shows at once) | Instant |
+
+- The reduced-motion block in the stylesheet sets every animation and transition to 0 s and one iteration. A test confirms the pulse stops under it.
+- The game's other timings (MapMenu ANIM_TIME 0.22 s, the tab highlight 47 frames at 30 fps) belong to transitions the atlas does not have.
+
+## 9. Layout
+
+### 9.1 Breakpoints
+
+| Width | Layout | Source |
+|---|---|---|
+| From 64 rem (1024 px) | The game's screen: parts at their 1080p positions, each anchored to the screen edge or corner the game anchors it to | atlas, from the game's stage |
+| Below 64 rem | One column: tab row, search and Filters button, map, card, notice | Plan 04 |
+| Below 48 rem | The atlas's own text at type scale 0.8 | atlas |
+
+Plan 04's 48 rem aside breakpoint moves to 64 rem: the game's legend and tooltip need 1024 px.
+
+### 9.2 Map screen at 1920×1080
+
+Positions are the game's stage coordinates (x, y), at their run-time places where code moves them:
+
+| Part | Position | Anchored to | Source |
+|---|---|---|---|
+| Tab row | centred, y 16 | top centre | game files (TopNavigationBar at 960, 16) |
+| Map area | 0, 110 to 1920, 970 | — | game files (`mcVisibleArea`) |
+| Vignette | from x −524, 2930.5 × 1053.5 | top centre | game files (786) |
+| Region box | 59.2, 116.7 | top left | atlas: the model's timeline keeps the box off screen (y −770.25) and no code read sets its y; the 2019 build showed it under the legend |
+| Search field | 59.2, 178, 329.2 × 50 | top left | atlas |
+| Legend | row 1 at 60.05, 856.6; rows 35 px apart upwards | bottom left | game files (623) |
+| Layer switch | 47.84, 914 | bottom left | game files (the pin category button) |
+| Fan-work notice | 59.2, 1011.75 | bottom left | atlas |
+| Tracker | quest box at 1874.1, 175.9 | top right | game files (648) |
+| Feature card | panel bottom at 974.22, left edge 642.27 | bottom centre | game files (656) |
+| Hint bar | right end at 1788.25, y 1006 | bottom right | game files (hint bar 137.65 to 1788.25) |
+
+### 9.3 Journal at 1920×1080
+
+| Column | Edge bitmaps at x | Source |
+|---|---|---|
+| Quest list | 84.4 and 656.85 | game files (panel edges); the screenshot agrees to 0.5 px |
+| Objectives | 690.5 and 1252.45 | same |
+| Description | 1265.5 and 1827.45 | same |
+
+The group header at (91.2, 164.7), the first quest row's box at (79.85, 230.21), rows 88.2 px apart; the detail header at (690.45, 165.05).
+
+### 9.4 Phone at 390×844
+
+| Part | Size | Notes |
+|---|---|---|
+| Tab row | 110 px | The same tabs, centred |
+| Bar | search field and Filters button, 10 px padding and gap | The Filters button is the atlas's button with `aria-expanded` |
+| Map | 62 dvh | Plan 04 |
+| Filter panel | over the map's top, the panel fill, the layer switch then the legend | Closed at first (Plan 04) |
+| Feature card | under the map, full width less 10 px each side | The page scrolls |
+| Notice | under the card | |
+
+## 10. Accessibility
+
+- Contrast: section 5.2. Where the game's colours fail, section 5.3.
+- Focus: a 2 px solid `--w3-accent` outline at 2 px offset on every focusable element, unlayered so that the generated `outline-none` cannot remove it: 9.12:1 on a panel over the screen, 7.75:1 over the light map. Rows add their pulsing selection frame. In forced colours the outline stays.
+- Forced colours: the game's frames are images and disappear; the frame becomes one `CanvasText` hairline and selected rows a 2 px `Highlight` line. Checked in Chromium's emulation only.
+- Upper case: always CSS `text-transform` on sentence-case text, only where the game's code upper-cases (section 3.3). `lang` on `html` must be the active locale.
+- Screen readers: decorative symbols and bitmaps are `aria-hidden`. Done, failed and hidden states have text, not only a colour. Not tested with a screen reader.
+- Target sizes (WCAG 2.5.8, 24 × 24 px minimum): legend rows 349 × 35, arrows 24.75 px squares, layer-switch arrows 35.35 × 33.25, quest rows 91 px, buttons and the search field 47–50 px.
+- Right-to-left: the game mirrors text alignment in `isArabicAligmentMode`; a full right-to-left page was not prototyped.
+
+## 11. Fidelity
+
+The prototype's harness (`pnpm run fidelity`) renders every element and state the atlas uses at device pixel ratios 1, 2 and 3 and compares it with the game's original. References, by group: renders of the game's model by the extraction's renderer, validated against JPEXS 26.6.0 renders of the same elements; JPEXS renders directly where JPEXS draws the element; crops of the game's screenshots where one exists. Thresholds: a pixel differs above 24/255; a group is within thresholds against its calibration at most 2 points of differing share worse and 0.005 SSIM lower; screenshot groups SSIM at least 0.80 and differing share at most 20 % at threshold 48. Text is compared by measured properties (size, colour, letter spacing, case, baseline, aligned edge); glyph differences are a font difference, expected, and are not counted.
+
+### 11.1 Results by group
+
+Within thresholds of compared, at each device pixel ratio.
+
+| Group | What it compares | @1 | @2 | @3 |
+|---|---|---|---|---|
+| calibration map | the harness's own error: the extraction's renderer against JPEXS at the map scale | 130/130 | 130/130 | 130/130 |
+| pins map | pin symbols on the map (×1.984) against JPEXS renders | 130/130 | 130/130 | 130/130 |
+| calibration legend | the same calibration at the legend scale | 130/130 | 130/130 | 130/130 |
+| pins legend | pin symbols in the legend (×1.8) against JPEXS renders | 130/130 | 130/130 | 130/130 |
+| calibration z20 | calibration at zoom 20 | 130/130 | — | — |
+| geometry z20 | pin geometry at zoom 20 against JPEXS | 130/130 | — | — |
+| model fault z20 | the model alone against JPEXS (share at most 3 %, SSIM at least 0.995) | 129/130 | — | — |
+| model fault map | the same at the map scale, ratio 2 | — | 129/130 | — |
+| screenshot map pins | pins on the map against the 2019 4K capture | — | 9/9 | — |
+| screenshot legend icons | legend icons against the 2019 capture | — | 5/5 | — |
+| screenshot legend rows (DOM) | the legend rows' icon area on the map screen against the 2019 capture | — | 5/5 | — |
+| calibration bitmap and text pins map | the six bitmap and text symbols: the canvas against JPEXS's render of the same model, map scale | 6/6 | 6/6 | 6/6 |
+| bitmap and text pins map | the six against JPEXS renders of the game's frames (×1.984) | 5/6 | 5/6 | 6/6 |
+| model fault bitmap and text pins | the six's model alone against JPEXS, every scale and ratio (share at most 3 %, SSIM at least 0.995) | 30/36 | — | — |
+| calibration bitmap and text pins legend | the same calibration at the legend scale | 6/6 | 6/6 | 6/6 |
+| bitmap and text pins legend | the six in the legend (×1.8) against JPEXS renders | 5/6 | 6/6 | 5/6 |
+| calibration ui parts | the extraction's renderer against JPEXS for interface parts | 57/63 | 57/63 | 50/63 |
+| ui parts vs JPEXS | the prototype's interface parts against JPEXS renders | 42/49 | 47/49 | 47/49 |
+| render validation vs JPEXS | the model renders used as references, against JPEXS | 35/47 | 37/47 | 42/47 |
+| calibration composites | the model render against itself through the harness | 92/92 | 92/92 | 92/92 |
+| composites vs model render | every element and state of the prototype against the model render | 89/92 | 89/92 | 91/92 |
+| screenshot ui elements | design-time elements against the 2019 screenshots | — | 2/9 | — |
+
+### 11.2 Map symbols
+
+| Symbols | Reference | @1 | @2 | @3 | Numbers (median share, lowest SSIM, over the ratios) |
+|---|---|---|---|---|---|
+| 130 vector symbols, map ×1.984 | JPEXS render | 130/130 | 130/130 | 130/130 | 7.86 %, 0.8687 |
+| 130 vector symbols, legend ×1.8 | JPEXS render | 130/130 | 130/130 | 130/130 | 9.43 %, 0.7852 |
+
+The model alone against JPEXS (model fault) is within for 129 of 130 symbols; QuestAvailableBaW is outside because the model has no filters and the game draws that symbol with a glow (section 4.5), which the canvas adds.
+
+The six symbols that are not vector shapes (section 7.5), against JPEXS renders of the game's frames, each judged against its own calibration (the canvas against JPEXS's render of the same model). Numbers are share / SSIM at ratios 1, 2 and 3.
+
+| Symbol | Scale | @1 | @2 | @3 | Model alone | Cause when outside |
+|---|---|---|---|---|---|---|
+| Enemy | map ×1.984 | within, 0.00 % / 0.9865 | within, 0.00 % / 0.9913 | within, 0.00 % / 0.9894 | within (worst 0.00 %) |  |
+| Enemy | legend ×1.8 | within, 0.00 % / 0.9898 | within, 0.00 % / 0.9889 | within, 0.00 % / 0.9883 | within (worst 0.00 %) |  |
+| EnemyDead | map ×1.984 | within, 4.51 % / 0.9899 | within, 2.63 % / 0.9916 | within, 1.36 % / 0.9894 | within (worst 0.00 %) |  |
+| EnemyDead | legend ×1.8 | within, 4.33 % / 0.9901 | within, 4.03 % / 0.9797 | within, 1.70 % / 0.9889 | within (worst 0.00 %) |  |
+| HorseRacingNPC | map ×1.984 | within, 0.00 % / 0.9871 | within, 0.00 % / 0.9876 | within, 0.00 % / 0.9882 | within (worst 0.00 %) |  |
+| HorseRacingNPC | legend ×1.8 | within, 0.00 % / 0.9854 | within, 0.00 % / 0.9869 | within, 0.00 % / 0.9863 | within (worst 0.00 %) |  |
+| QuestObjective | map ×1.984 | within, 18.02 % / 0.9529 | within, 9.62 % / 0.9551 | within, 9.21 % / 0.9655 | within (worst 0.00 %) |  |
+| QuestObjective | legend ×1.8 | within, 22.59 % / 0.9516 | within, 13.41 % / 0.9435 | within, 10.93 % / 0.9781 | within (worst 0.00 %) |  |
+| QuestObjectiveOther | map ×1.984 | within, 18.02 % / 0.9634 | within, 9.62 % / 0.9595 | within, 9.21 % / 0.9667 | within (worst 0.00 %) |  |
+| QuestObjectiveOther | legend ×1.8 | within, 22.59 % / 0.9577 | within, 13.41 % / 0.9500 | within, 10.93 % / 0.9784 | within (worst 0.00 %) |  |
+| QuestReturn | map ×1.984 | **outside**, 47.37 % / 0.7763 | **outside**, 31.76 % / 0.9324 | within, 21.70 % / 0.9540 | **outside**, 9.90 %–30.88 % | The drop shadow. JPEXS draws the same filter differently under the game's text field than under the same glyph as a shape: the two JPEXS renders differ by 9.90–30.89 % of pixels with the filter and by 3.11 % (map @1) and 3.23 % (map @2) without it, so the glyph and its layout match and the shadow does not. JPEXS's blur also reaches further right and down than left and up (a test square at the QuestReturn values: 1 px on the left and top, 3–4 px on the right and bottom at the map zoom), while the canvas centres it, as a distance of 0 asks. Neither is known to be Scaleform's; a capture of the running game would settle it. Within at map @3 and legend @2. |
+| QuestReturn | legend ×1.8 | **outside**, 46.07 % / 0.7708 | within, 24.68 % / 0.9309 | **outside**, 24.51 % / 0.9534 | **outside**, 12.43 %–30.89 % | The drop shadow. JPEXS draws the same filter differently under the game's text field than under the same glyph as a shape: the two JPEXS renders differ by 9.90–30.89 % of pixels with the filter and by 3.11 % (map @1) and 3.23 % (map @2) without it, so the glyph and its layout match and the shadow does not. JPEXS's blur also reaches further right and down than left and up (a test square at the QuestReturn values: 1 px on the left and top, 3–4 px on the right and bottom at the map zoom), while the canvas centres it, as a distance of 0 asks. Neither is known to be Scaleform's; a capture of the running game would settle it. Within at map @3 and legend @2. |
+
+### 11.3 Elements and states
+
+Numbers are the worst over the ratios compared: the share of pixels differing by more than 24/255 (48/255 against screenshots) and the lowest SSIM. A cause is given for every element outside its thresholds.
+
+| Element | State | Reference | Result @1 / @2 / @3 | Numbers | Cause when outside |
+|---|---|---|---|---|---|
+| frame.changeMenuArrow | over | model render | within / within / within | share 0.00 %, SSIM 0.9990 |  |
+| frame.changeMenuArrow | over | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9974 |  |
+| frame.changeMenuArrow | up | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| frame.changeMenuArrow | up | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9982 |  |
+| frame.closeX | down | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| frame.closeX | down | JPEXS render | within / within / within | share 1.72 %, SSIM 0.9953 |  |
+| frame.closeX | over | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| frame.closeX | over | JPEXS render | within / within / within | share 2.30 %, SSIM 0.9949 |  |
+| frame.closeX | up | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| frame.closeX | up | JPEXS render | within / within / within | share 1.72 %, SSIM 0.9953 |  |
+| frame.topTab | disabled | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| frame.topTab | selected_up | model render | within / within / within | share 0.70 %, SSIM 0.9998 |  |
+| frame.topTab | up | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| icons.mouse | left | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| icons.mouse | left | JPEXS render | within / within / within | share 2.69 %, SSIM 0.9971 |  |
+| icons.mouse | middle | model render | within / within / within | share 0.00 %, SSIM 0.9982 |  |
+| icons.mouse | middle | JPEXS render | within / within / within | share 2.76 %, SSIM 0.9969 |  |
+| icons.mouse | pan | model render | within / within / within | share 1.48 %, SSIM 0.9906 |  |
+| icons.mouse | pan | JPEXS render | **outside** / **outside** / **outside** | share 17.45 %, SSIM 0.9550 | The movie embeds its own bitmap for this icon; the prototype draws the texture atlas's bitmap (`texture.cache`), whose pixels differ (red channel MAE 19.7 at ratio 1) |
+| icons.mouse | right | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| icons.mouse | right | JPEXS render | within / within / within | share 2.72 %, SSIM 0.9970 |  |
+| icons.mouse | scroll | model render | within / within / within | share 0.96 %, SSIM 0.9930 |  |
+| icons.mouse | scroll | JPEXS render | **outside** / **outside** / **outside** | share 89.84 %, SSIM 0.0937 | The movie's frame 6 holds a placeholder (a white disc and a red marker, visible in the JPEXS render); the game puts the scroll icon from the texture atlas there at run time, as the prototype does. The reference is not the run-time look |
+| journal selection (112) | frame 1, alpha 1 | JPEXS render | **outside** / within / within | share 34.18 %, SSIM 0.9987 | Ratio 1 only: the 1.15 px rings are 1.15 device px wide at ratio 1, and the two renderers spread each ring's anti-aliasing over two rows differently (share 34.18 % against a calibration of 28.64 %); within at ratios 2 and 3 and at the pulse's low frame |
+| journal selection (112) | frame 17, alpha 0.398 | JPEXS render | within / within / within | share 0.36 %, SSIM 0.9990 |  |
+| journal.titleStroke | main (crop journal-detail-header) | 2019 screenshot | — / **outside** / — | share 26.88 %, SSIM 0.5245 | The 2019 capture shows a different quest type band behind the header; not settled without a capture of build 5.0 |
+| journal.groupHeader | up (crop journal-header-closed) | 2019 screenshot | — / within / — | share 2.80 %, SSIM 0.9741 |  |
+| journal.groupHeader | open_main (crop journal-header-open) | 2019 screenshot | — / within / — | share 0.11 %, SSIM 0.9687 |  |
+| journal.questRow | selected_tracked_new (crop journal-quest-row) | 2019 screenshot | — / **outside** / — | share 34.46 %, SSIM 0.8500 | A different crest in the 2019 capture, the row gradient and second line 8–11 levels brighter there, and the run-time list layout against the design-time state |
+| journal.crests | panel_journal_filters_area_any | model render | within / within / within | share 0.00 %, SSIM 0.9994 |  |
+| journal.crests | panel_journal_filters_area_any | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9978 |  |
+| journal.crests | panel_journal_filters_area_bob | model render | within / within / within | share 0.00 %, SSIM 0.9972 |  |
+| journal.crests | panel_journal_filters_area_bob | JPEXS render | within / within / within | share 0.80 %, SSIM 0.9976 |  |
+| journal.crests | panel_journal_filters_area_kaer_morhen | model render | within / within / within | share 0.00 %, SSIM 0.9995 |  |
+| journal.crests | panel_journal_filters_area_kaer_morhen | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9978 |  |
+| journal.crests | panel_journal_filters_area_no_mans_land | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| journal.crests | panel_journal_filters_area_no_mans_land | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9981 |  |
+| journal.crests | panel_journal_filters_area_prolgue_village | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| journal.crests | panel_journal_filters_area_prolgue_village | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9983 |  |
+| journal.crests | panel_journal_filters_area_skellige | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| journal.crests | panel_journal_filters_area_skellige | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9978 |  |
+| journal.crests | panel_journal_filters_area_velen | model render | within / within / within | share 0.00 %, SSIM 0.9994 |  |
+| journal.crests | panel_journal_filters_area_velen | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9976 |  |
+| journal.crests | panel_journal_filters_area_wyzima | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| journal.crests | panel_journal_filters_area_wyzima | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9978 |  |
+| journal.dropDownArrows | closed | model render | within / within / within | share 0.00 %, SSIM 0.9990 |  |
+| journal.dropDownArrows | closed | JPEXS render | within / within / within | share 4.22 %, SSIM 0.9838 |  |
+| journal.dropDownArrows | opened | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| journal.dropDownArrows | opened | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9979 |  |
+| journal.groupHeader | contract | model render | within / within / within | share 0.00 %, SSIM 0.9999 |  |
+| journal.groupHeader | down | model render | within / within / within | share 0.05 %, SSIM 0.9999 |  |
+| journal.groupHeader | focused | model render | within / within / within | share 0.30 %, SSIM 0.9997 |  |
+| journal.groupHeader | open_main | model render | within / within / within | share 0.08 %, SSIM 0.9998 |  |
+| journal.groupHeader | over | model render | within / within / within | share 0.05 %, SSIM 0.9999 |  |
+| journal.groupHeader | secondary | model render | within / within / within | share 0.00 %, SSIM 0.9999 |  |
+| journal.groupHeader | selected_up | model render | within / within / within | share 0.08 %, SSIM 0.9999 |  |
+| journal.groupHeader | treasurehunt | model render | within / within / within | share 0.00 %, SSIM 0.9999 |  |
+| journal.groupHeader | up | model render | within / within / within | share 0.05 %, SSIM 0.9999 |  |
+| journal.listTypeHeader | contract | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| journal.listTypeHeader | contract | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9983 |  |
+| journal.listTypeHeader | main | model render | within / within / within | share 0.00 %, SSIM 0.9982 |  |
+| journal.listTypeHeader | main | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9964 |  |
+| journal.listTypeHeader | secondary | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| journal.listTypeHeader | secondary | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9975 |  |
+| journal.listTypeHeader | treasurehunt | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| journal.listTypeHeader | treasurehunt | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9958 |  |
+| journal.objectiveRow | done | model render | within / within / within | share 3.82 %, SSIM 0.9949 |  |
+| journal.objectiveRow | failed | model render | within / within / within | share 4.81 %, SSIM 0.9916 |  |
+| journal.objectiveRow | over | model render | within / within / within | share 0.00 %, SSIM 0.9982 |  |
+| journal.objectiveRow | selected_up | model render | within / within / within | share 0.00 %, SSIM 0.9999 |  |
+| journal.objectiveRow | tracked | model render | within / within / within | share 25.54 %, SSIM 0.8713 |  |
+| journal.objectiveRow | up | model render | within / within / within | share 0.00 %, SSIM 0.9999 |  |
+| journal.questRow | completed | model render | within / within / within | share 1.62 %, SSIM 0.9989 |  |
+| journal.questRow | contract | model render | within / within / within | share 0.73 %, SSIM 0.9990 |  |
+| journal.questRow | down | model render | within / within / within | share 0.42 %, SSIM 0.9998 |  |
+| journal.questRow | failed | model render | within / within / within | share 0.48 %, SSIM 0.9995 |  |
+| journal.questRow | new | model render | within / within / within | share 0.60 %, SSIM 0.9994 |  |
+| journal.questRow | over | model render | within / within / within | share 0.75 %, SSIM 0.9983 |  |
+| journal.questRow | secondary | model render | within / within / within | share 0.75 %, SSIM 0.9990 |  |
+| journal.questRow | selected_tracked_new | model render | within / within / within | share 1.92 %, SSIM 0.9986 |  |
+| journal.questRow | tracked | model render | within / within / within | share 3.25 %, SSIM 0.9966 |  |
+| journal.questRow | treasurehunt | model render | within / within / within | share 0.75 %, SSIM 0.9990 |  |
+| journal.questRow | up | model render | within / within / within | share 0.76 %, SSIM 0.9994 |  |
+| journal.scrollArrow | up | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| journal.scrollArrow | up | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9992 |  |
+| journal.scrollBar | f0 | model render | within / within / within | share 0.06 %, SSIM 0.9999 |  |
+| journal.scrollThumb | up | JPEXS render | within / within / within | share 4.48 %, SSIM 0.9981 |  |
+| journal.titleStroke | contract | model render | within / within / within | share 0.43 %, SSIM 0.9995 |  |
+| journal.titleStroke | contract | JPEXS render | **outside** / within / within | share 0.98 %, SSIM 0.9878 | As main: ratio 1 only, share 0.94 % |
+| journal.titleStroke | main | model render | within / within / within | share 0.43 %, SSIM 0.9998 |  |
+| journal.titleStroke | main | JPEXS render | **outside** / within / within | share 2.48 %, SSIM 0.9789 | Ratio 1 only (within at 2 and 3), share 2.48 %: attributed to the band bitmap being resampled once at the stretched size, where JPEXS resamples per nine-slice cell |
+| journal.titleStroke | secondary | model render | within / within / within | share 0.43 %, SSIM 0.9998 |  |
+| journal.titleStroke | secondary | JPEXS render | **outside** / within / within | share 0.98 %, SSIM 0.9847 | As main: ratio 1 only, share 0.95 % |
+| journal.titleStroke | treasurehunt | model render | within / within / within | share 0.43 %, SSIM 0.9993 |  |
+| journal.titleStroke | treasurehunt | JPEXS render | **outside** / within / within | share 0.98 %, SSIM 0.9868 | As main: ratio 1 only, share 0.94 % |
+| frame.closeX | up (crop map-close-x) | 2019 screenshot | — / **outside** / — | share 17.06 %, SSIM 0.4490 | The 2019 top bar differs from build 5.0's (the screenshot predates the tab row) |
+| map.filterRow | up (crop map-legend-row) | 2019 screenshot | — / **outside** / — | share 64.12 %, SSIM 0.8522 | The comparison uses the design-time band (348.5 px); the game sizes the band to the label at run time, and the band is translucent over a map that differs |
+| map.tooltip | f0 (crop map-tooltip) | 2019 screenshot | — / **outside** / — | share 28.87 %, SSIM 0.8811 | Translucent panel over a different map; the design-time height 280.92 px against the run-time height computed from the text |
+| map.questTrackerItem | f0 (crop map-tracker-objective) | 2019 screenshot | — / **outside** / — | share 46.76 %, SSIM 0.9280 | Design-time band width against the run-time width (70 + textWidth); translucent band over a different map |
+| map.worldMapButton | f0 (crop map-world-button) | 2019 screenshot | — / **outside** / — | share 18.95 %, SSIM 0.6344 | The game's code shrinks the button's frame at run time; the 2019 frame's left edge is 63 px further right |
+| map.filterRow | disabled_icon | model render | within / within / within | share 0.16 %, SSIM 0.9999 |  |
+| map.filterRow | selected_up | model render | within / within / within | share 0.28 %, SSIM 0.9999 |  |
+| map.filterRow | up | model render | within / within / within | share 0.82 %, SSIM 0.9994 |  |
+| map.frame595 (595) | native | JPEXS render | within / within / within | share 1.69 %, SSIM 0.9993 |  |
+| map.frame595 | f0 | model render | within / within / within | share 1.32 %, SSIM 0.9998 |  |
+| map.frame790 (790) | native | JPEXS render | within / within / within | share 1.69 %, SSIM 0.9993 |  |
+| map.frame790 | f0 | model render | within / within / within | share 1.18 %, SSIM 0.9996 |  |
+| map.nameBanner | f0 | model render | within / within / within | share 1.43 %, SSIM 1.0000 |  |
+| map.objSelector | f0 | model render | within / within / within | share 5.73 %, SSIM 0.9931 |  |
+| map.objSelector | selected | model render | **outside** / within / within | share 8.15 %, SSIM 0.9947 | As questSelector/selected: the track indicator's sub-pixel strokes (ratio 1 only) |
+| map.panelFrame (616) | native | JPEXS render | within / within / within | share 1.69 %, SSIM 0.9993 |  |
+| map.panelFrame | f0 | model render | within / within / within | share 1.69 %, SSIM 0.9996 |  |
+| map.pinGlow | f0 | model render | within / within / within | share 2.47 %, SSIM 0.9957 |  |
+| map.pinGlow | f0 | JPEXS render | within / within / within | share 9.83 %, SSIM 0.9844 |  |
+| map.pinGlow | f8 | model render | within / within / within | share 2.57 %, SSIM 0.9943 |  |
+| map.pinGlow | f8 | JPEXS render | within / within / within | share 9.71 %, SSIM 0.9883 |  |
+| map.questSelector | f0 | model render | within / within / within | share 1.89 %, SSIM 0.9941 |  |
+| map.questSelector | selected | model render | **outside** / **outside** / within | share 9.27 %, SSIM 0.9947 | The only differing region is the track indicator (sheet): its strokes are thinner than one device pixel and are drawn at least one device pixel wide, as Flash draws them; the frame and band match |
+| map.questTrackerItem | f0 | model render | within / within / within | share 5.73 %, SSIM 0.9931 |  |
+| map.scrollThumb | over | model render | within / within / within | share 0.00 %, SSIM 0.9999 |  |
+| map.scrollThumb | over | JPEXS render | within / within / within | share 2.05 %, SSIM 0.9999 |  |
+| map.scrollThumb | up | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| map.scrollThumb | up | JPEXS render | within / within / within | share 2.05 %, SSIM 0.9994 |  |
+| map.selectionPulse (611) | frame 1, alpha 1 | JPEXS render | within / within / within | share 29.76 %, SSIM 0.9988 |  |
+| map.selectionPulse (611) | frame 15, alpha 0.398 | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9991 |  |
+| map.selectionPulse | f0 | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| map.tooltip | f0 | model render | within / **outside** / within | share 2.40 %, SSIM 0.9990 | Ratio 2 only, share 2.40 % against 0.27 % + 2: the tracked tag's track indicator (sub-pixel strokes); the untracked state, without it, is within |
+| map.tooltip | untracked | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| map.trackIndicator | f0 | model render | within / within / within | share 76.24 %, SSIM 0.8774 |  |
+| map.trackIndicator | f0 | JPEXS render | within / within / within | share 32.08 %, SSIM 0.9894 |  |
+| map.worldMapButton | f0 | model render | **outside** / **outside** / **outside** | share 3.42 %, SSIM 0.9985 | One differing region, a single device-pixel row at the bottom of the key cap (sheet), share 2.04–3.42 %, SSIM at least 0.9985: the key cap's bottom line lands on a different device row |
+| shared.buttonEx | over | model render | within / within / within | share 0.00 %, SSIM 0.9990 |  |
+| shared.buttonEx | over | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9975 |  |
+| shared.buttonEx | up | model render | within / within / within | share 0.00 %, SSIM 0.9990 |  |
+| shared.buttonEx | up | JPEXS render | within / within / within | share 0.00 %, SSIM 0.9975 |  |
+| shared.checkbox | off | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| shared.checkbox | off | JPEXS render | within / within / within | share 14.13 %, SSIM 0.9982 |  |
+| shared.checkbox | on | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| shared.checkbox | on | JPEXS render | within / within / within | share 9.91 %, SSIM 0.9977 |  |
+| shared.checkboxRow | selected_up | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| shared.checkboxRow | up | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| shared.dialog | f0 | model render | within / within / within | share 0.26 %, SSIM 0.9990 |  |
+| shared.keyboardButton | f0 | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| shared.keyCap | over | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| shared.keyCap | over | JPEXS render | within / within / within | share 9.56 %, SSIM 0.9978 |  |
+| shared.keyCap | release | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+| shared.keyCap | release | JPEXS render | within / within / within | share 9.56 %, SSIM 0.9976 |  |
+| shared.keyCap | up | model render | within / within / within | share 0.06 %, SSIM 0.9999 |  |
+| shared.keyCap | up | JPEXS render | within / within / within | share 9.56 %, SSIM 0.9973 |  |
+| shared.textInput | f0 | model render | within / within / within | share 0.00 %, SSIM 1.0000 |  |
+
+### 11.4 Text
+
+66 text fields of the model. Properties (size, colour, letter spacing, case): 66 of 66 match. Positions (the largest deviation over ratios 1, 2 and 3), against a tolerance derived from the measuring method on the reference alone (cap top 1.50 px, baseline 0.67 px, aligned edge 0.67 px): 52 of 65 measurable fields within. Glyph shapes and ink widths differ: a font difference, expected, not counted.
+
+| Field | Outside by | Cause |
+|---|---|---|
+| map.filterRow/up mcArrowsContainer/tfCounter | aligned edge +1.00 px | Centred digits 7 % wider in the atlas face: the ink's centre moves by 1 device px at ratio 1 and 0.5 px at ratios 2 and 3 (font difference) |
+| map.filterRow/disabled_icon mcArrowsContainer/tfCounter | aligned edge +1.00 px | Centred digits 7 % wider in the atlas face: the ink's centre moves by 1 device px at ratio 1 and 0.5 px at ratios 2 and 3 (font difference) |
+| map.tooltip/f0 txtDescription | baseline -1.00 px | Ratio 1 only (1 device px, the measuring step at ratio 1); 0.5 px or less at ratios 2 and 3 |
+| map.tooltip/f0 txtTracked | aligned edge +1.00 px | Left edge 1 device px at ratio 1, 0.5 and 0.33 px at 2 and 3: the left side bearing of the first capital in the two faces (font difference) |
+| journal.questRow/down tfSecondLine | baseline +1.00 px | Not isolated. The field's place is the same as in the up state in the model and in the prototype, and the up state is within; the pressed state adds the selection under the field, which changes which pixels pass the ink threshold |
+| journal.questRow/down textField | baseline +1.00 px | As tfSecondLine: 1 device px at ratio 1, 0.5 and 0.33 px at 2 and 3; not isolated |
+| journal.groupHeader/over textField | baseline +1.00 px | Ratio 1 only (1 device px); within at 2 and 3. The hover band is brighter under the label |
+| journal.objectiveRow/over textField | baseline +1.00 px | Baseline 1 device px at ratio 1 only; cap top −1 px at all ratios: the dense-band rule measures a cap height of 15–15.5 px in the reference and 16.3–17 px in the prototype (the faces spread ink differently) |
+| shared.keyboardButton/f0 textField | baseline +1.00 px | The key letter sits 0.5–0.67 px lower at ratios 2 and 3 (1 device px at ratio 1). Not isolated |
+| shared.checkboxRow/up textField | cap top -6.00 px | The dense-band rule finds the x-height in the reference and the cap top in the prototype (measured cap height 12 against 16–18 px) because the faces spread ink differently over "Missing Ingredients", which has two capitals; the baseline matches (0.00 px) |
+| shared.checkboxRow/selected_up textField | cap top -6.00 px | As up: the dense-band rule picks the x-height in one face and the cap top in the other; baseline −0.33 px |
+| frame.topTab/up txtLabel | cap top -3.00 px | Ratio 1 only: at 16 px the dense-band rule measures a cap height of 9 px in the reference and 12 px in the prototype; at ratios 2 and 3 the deviation is 0.67 px or less |
+| frame.topTab/disabled txtLabel | baseline +1.00 px, aligned edge -1.00 px | A #000000 label on the dark tab: the ink threshold catches only part of each anti-aliased edge; 1 device px at ratio 1 and at most 1 px at ratio 2 |
+
+### 11.5 Whole screens
+
+The map and journal screens at 1920 × 1080, ratios 1 and 2, against the model's screens; regions judged with the screenshot thresholds: 18 of 18 within.
+
+| Screen | Ratio | Region | Share | SSIM | Result |
+|---|---|---|---|---|---|
+| map | 1 | pin category button: frame and arrows | 0.00 % | 1.0000 | within |
+| map | 1 | legend rows 1-6: right arrows | 0.00 % | 0.9996 | within |
+| map | 1 | top band | 0.52 % | 0.9937 | within |
+| map | 1 | bottom band | 0.00 % | 1.0000 | within |
+| map | 2 | pin category button: frame and arrows | 0.00 % | 1.0000 | within |
+| map | 2 | legend rows 1-6: right arrows | 0.00 % | 0.9991 | within |
+| map | 2 | top band | 0.52 % | 0.9914 | within |
+| map | 2 | bottom band | 0.00 % | 1.0000 | within |
+| journal | 1 | left column frame | 0.46 % | 0.9426 | within |
+| journal | 1 | middle column frame | 1.44 % | 0.9655 | within |
+| journal | 1 | right column frame | 0.00 % | 0.9993 | within |
+| journal | 1 | parchment and seal (journalRootBg) | 0.07 % | 0.9983 | within |
+| journal | 1 | top band | 0.00 % | 0.9998 | within |
+| journal | 2 | left column frame | 0.42 % | 0.9473 | within |
+| journal | 2 | middle column frame | 1.15 % | 0.9737 | within |
+| journal | 2 | right column frame | 0.00 % | 0.9994 | within |
+| journal | 2 | parchment and seal (journalRootBg) | 0.08 % | 0.9983 | within |
+| journal | 2 | top band | 0.00 % | 0.9998 | within |
+
+## 12. The atlas's own elements
+
+These have no original in the game. Each is built from the game's tokens and the nearest original element, and none is counted as a match.
+
+| Element | Derived from | What is taken |
+|---|---|---|
+| Search field | the text input (overlay 34, `shared.textInput`) | `frameInput`, the white fill at 0.098, 28 px `#cba084`, the placeholder at 0.4; the map selection frame on focus |
+| Filter list on phones | the legend (worldmap 623) | the same rows in the panel fill, under the layer switch |
+| Layer switch | the pin category button (worldmap 620) | frame 616, the two arrows, 21 px `#ebe3d9` upper case, the map selection frame on focus |
+| Region switch | the region box (worldmap 792) | the box as a button when the atlas offers another region; not prototyped |
+| Shortcut dialog | the message dialog (overlay 400) | the dialog with key hints (214) and a check box row (406) |
+| Fan-work notice | the tab label (common 90 `txtLabel`) | 16 px `#9a8a72` |
+| Text buttons | the region box (worldmap 792) | frame 616 with the panel fill, 24 px `#a08968` upper case centred; hover label `#ede0ce` (the open group header's colour); pressed: the map's white selection frame; disabled `#635f5e` |
+| Cluster badge | the legend counter (worldmap 612) and the panel frame | a disc 30 px across of `#000000` at 0.749 with a 0.9 px `#45362d` ring, the count 20 px `#ffffff`; a single-category cluster shows its symbol with the count in a box of the same look |
+| Focus outline | the accent (`#ff9900`, the track indicator) | 2 px solid outline, 2 px out (WCAG 2.2) |
+| Card buttons | as text buttons | under the tooltip's description |
+
+## 13. Not verified, and open choices
+
+Open choices for the owner:
+
+| Choice | Options | Notes |
+|---|---|---|
+| Game artwork in a public deployment | the extractor's output of the game's symbols and bitmaps, as now | The owner's question to CD PROJEKT RED (`docs/distribution.md`) |
+| Game colours that fail WCAG 2.2 | keep (fidelity) or raise (failed title, hidden category, done objective, second line) | Section 5.3 |
+| Font family | Sofia Sans Condensed (current) or Barlow Condensed | One token and one import either way |
+
+Not verified, and what would settle it:
+
+- The running 5.0 game. Every run-time rule here is read from the decompiled ActionScript, not executed. A capture of the current game at 1920 × 1080 would settle positions, sizes and the colours that the 2019 screenshots show 8–11 levels brighter (quest row gradient, second line).
+- The legend band's start: the build 5.0 code keeps the band at the movie's x 0.25; a reading of the 2019 screenshot put it at x 28.91. With the code's value, the legend rows' comparison against that screenshot improved from a median share of 10.73 % to 4.63 %, so the reading is doubtful. A capture of the current game would settle it.
+- The localized case of strings the code does not upper-case (the "tracked" tag: the model's design text says TRACKED, the 2019 capture says Tracked). A capture of the current game.
+- The quest row's level field: the code writes `data.area`, which the game script fills; the capture shows it empty. The game's journal script would settle it.
+- QuestReturn's drop shadow (section 7.5). Its glyph matches JPEXS's render of the frame, but the shadow differs from it by 10–31 % of pixels (section 11.2). JPEXS draws the same filter differently under a text field than under the same glyph as a shape (it differs from itself by the same amount; without the filter, by 3 %), and its blur reaches further right and down than left and up (measured on a test square). Neither JPEXS's blur nor the canvas's is known to be Scaleform's. A capture of the running game would settle it.
+- The pin glow's scale (drawn at the pin's 1.5) and the BaW glow's scale against the game.
+- Scaleform's filters (blur passes, quality) are approximated with canvas and CSS shadows, and QuestReturn's with a box blur of the canvas's own; Scaleform's text anti-aliasing is not reproduced.
+- Bitmap and gradient fills under nine-slice stretch are scaled uniformly instead of per slice.
+- The easing curves of code tweens; the atlas has none of those transitions.
+- Fractional device pixel ratios (1.25, 1.5). Elements were compared at 1, 2 and 3 only.
+- `font-size-adjust: cap-height` in Firefox and WebKit; forced colours outside Chromium's emulation.
+- The map viewport's focus ring on the real map.
+- Not prototyped: the search result list, the floor preview, objective markers and footprints on the map, the region switch, the pending and not-found states.
+- shadcn components beyond Dialog are not used for the game's elements.
