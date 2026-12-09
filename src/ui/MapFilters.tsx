@@ -199,8 +199,11 @@ function LegendIcon(props: { readonly symbol: PinSymbol; readonly art: PinArt })
       className="block"
       ref={(canvas) => {
         if (canvas === null) return;
-        // The icons of one commit share one read of the tokens.
+        // The icons of one commit share one read of the tokens. A read that settles after the
+        // canvas is gone, or after a newer draw has begun, draws nothing.
+        let cancelled = false;
         void tokensOnceFontsReady().then((tokens) => {
+          if (cancelled) return;
           const sprite = symbolSprite(props.symbol, props.art, tokens, ratio, LEGEND_SCALE, false);
           const room = glowRoom(ratio);
           canvas.width = sprite.canvas.width - 2 * room;
@@ -209,6 +212,10 @@ function LegendIcon(props: { readonly symbol: PinSymbol; readonly art: PinArt })
           canvas.style.height = `${canvas.height / ratio}px`;
           canvas.getContext("2d")?.drawImage(sprite.canvas, -room, -room);
         });
+        // React 19 calls this on unmount and before the ref callback runs again.
+        return () => {
+          cancelled = true;
+        };
       }}
     />
   );
