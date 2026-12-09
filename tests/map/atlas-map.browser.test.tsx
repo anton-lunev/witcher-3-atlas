@@ -1,0 +1,188 @@
+import { Schema } from "effect";
+import type OlMap from "ol/Map";
+import { Suspense } from "react";
+import { afterEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { render } from "vitest-browser-react";
+import type { LoadedRegion } from "../../src/data/atlas-data.ts";
+import { RegionManifest } from "../../src/data/schema.ts";
+import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { AtlasMap, type AtlasMapProps } from "../../src/map/AtlasMap.tsx";
+import type { Camera } from "../../src/map/camera.ts";
+import { useMap } from "../../src/map/MapContext.ts";
+import { recordImages } from "../browser.ts";
+import "../../src/i18n/i18n.ts";
+
+const LEVELS = [
+  { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] },
+  { z: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [{ x: 1, y: 0 }] },
+];
+const layerOf = (kind: string) => ({
+  _tag: "Available",
+  kind,
+  urlTemplate: `tiles/${kind}-0000000000000000/{z}/{x}/{y}.webp`,
+  tileSize: 64,
+  origin: { x: -256, y: 256 },
+  resolutions: [8, 4],
+  levels: LEVELS,
+});
+const regionOf = (
+  layers: ReadonlyArray<unknown>,
+  bounds = { minX: -256, minY: -256, maxX: 256, maxY: 256 },
+): LoadedRegion => ({
+  baseUrl: "/data/regions/fixture-land/",
+  manifest: Schema.decodeUnknownSync(RegionManifest)({
+    id: "fixture-land",
+    gameWorld: "fixture_land",
+    bounds,
+    layers,
+    controlPoints: [],
+    files: { features: "features.0000000000000000.json" },
+  }),
+});
+const UNAVAILABLE = [
+  { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
+  { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
+];
+const BOTH = regionOf([layerOf("regional"), layerOf("outdoor")]);
+const NONE = regionOf(UNAVAILABLE);
+// A settings row with an empty visible rectangle: the bounds are a point.
+const POINT = regionOf(UNAVAILABLE, { minX: 100, minY: 50, maxX: 100, maxY: 50 });
+
+const settled = (map: OlMap): Promise<void> =>
+  new Promise((resolve) => map.once("rendercomplete", () => resolve()));
+const visibleKinds = (map: OlMap): Array<unknown> =>
+  map
+    .getLayers()
+    .getArray()
+    .filter((layer) => layer.getVisible())
+    .map((layer) => layer.get("kind"));
+function Child() {
+  return <output>{`layers ${useMap().getLayers().getLength()}`}</output>;
+}
+const frame = (props: AtlasMapProps) => (
+  <Suspense fallback={null}>
+    <div style={{ width: "512px" }}>
+      <AtlasMap {...props}>
+        <Child />
+      </AtlasMap>
+    </div>
+  </Suspense>
+);
+const mount = async (props: Partial<AtlasMapProps> = {}) => {
+  let map: OlMap | undefined;
+  const moves: Array<Camera> = [];
+  const base: AtlasMapProps = {
+    region: BOTH,
+    camera: undefined,
+    layer: "regional",
+    onCameraChange: (camera) => moves.push(camera),
+    onMapReady: (ready) => (map = ready),
+    ...props,
+  };
+  const screen = await render(frame(base));
+  await expect.poll(() => map).toBeDefined();
+  await settled(map!);
+  return { map: map!, moves, screen, base };
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+test("without a camera the map fits the bounds, and children get the map", async () => {
+  recordImages();
+  const { map, moves } = await mount();
+  await expect.element(page.getByRole("application", { name: en.map.label })).toBeVisible();
+  await expect.element(page.getByText("layers 2")).toBeVisible();
+  expect(map.getView().getCenter()).toEqual([0, 0]);
+  // 512 m in a 512 px wide element would be 1 m per pixel; the limit is half the finest resolution, 2
+  expect(map.getView().getResolution()).toBe(2);
+  expect(map.getView().getProjection().getCode()).toBe("atlas:fixture-land");
+  expect(visibleKinds(map)).toEqual(["regional"]);
+  expect(moves.at(-1)).toEqual({ x: 0, y: 0, res: 2 });
+});
+
+test("only tiles the manifest lists are requested", async () => {
+  const requested = recordImages();
+  await mount({ camera: { x: 0, y: 0, res: 4 } });
+  expect([...new Set(requested)].sort()).toEqual([
+    "/data/regions/fixture-land/tiles/regional-0000000000000000/1/0/0.webp",
+    "/data/regions/fixture-land/tiles/regional-0000000000000000/1/0/1.webp",
+    "/data/regions/fixture-land/tiles/regional-0000000000000000/1/1/1.webp",
+  ]);
+});
+
+test("ten layer switches leave the centre, the resolution and a point's screen position unchanged", async () => {
+  recordImages();
+  const { map, screen, base } = await mount({ camera: { x: 100, y: 50, res: 4 } });
+  const view = map.getView();
+  expect(view.getCenter()).toEqual([100, 50]);
+  view.setCenter([-20.04, 30.26]);
+  view.setResolution(3.3333);
+  await settled(map);
+  const before = map.getPixelFromCoordinate([100, 50]);
+  for (let i = 0; i < 10; i++) {
+    const kind = i % 2 === 0 ? "outdoor" : "regional";
+    // the camera the URL would hold after the move: the rounded one
+    await screen.rerender(frame({ ...base, camera: { x: -20, y: 30.3, res: 3.33 }, layer: kind }));
+    await expect.poll(() => visibleKinds(map)).toEqual([kind]);
+    expect(view.getCenter()).toEqual([-20.04, 30.26]);
+    expect(view.getResolution()).toBe(3.3333);
+    const now = map.getPixelFromCoordinate([100, 50]);
+    expect(Math.abs(now[0]! - before[0]!)).toBeLessThan(1);
+    expect(Math.abs(now[1]! - before[1]!)).toBeLessThan(1);
+  }
+});
+
+test("a region without layers still shows a map of its bounds", async () => {
+  recordImages();
+  let map: OlMap | undefined;
+  await render(
+    frame({
+      region: NONE,
+      camera: undefined,
+      layer: undefined,
+      onCameraChange: () => {},
+      onMapReady: (ready) => (map = ready),
+    }),
+  );
+  await expect.poll(() => map?.getLayers().getLength()).toBe(0);
+  await expect.element(page.getByText("layers 0")).toBeVisible();
+  expect(map!.getView().getMaxResolution()).toBe(1);
+  expect(map!.getView().getMinResolution()).toBe(0.015625);
+});
+
+test("a region whose bounds have no area and that has no layer opens on a finite view that can be dragged", async () => {
+  const requested = recordImages();
+  let map: OlMap | undefined;
+  const moves: Array<Camera> = [];
+  await render(
+    frame({
+      region: POINT,
+      camera: undefined,
+      layer: undefined,
+      onCameraChange: (camera) => moves.push(camera),
+      onMapReady: (ready) => (map = ready),
+    }),
+  );
+  await expect.poll(() => moves.length).toBeGreaterThan(0);
+  await expect.element(page.getByText("layers 0")).toBeVisible();
+  const view = map!.getView();
+  // the bounds grow to 512 m around their centre, which fit the 512 px wide element at 1 m per pixel
+  expect(view.getCenter()).toEqual([100, 50]);
+  expect(view.getResolution()).toBe(1);
+  expect(view.getMaxResolution()).toBe(1);
+  expect(view.getMinResolution()).toBe(0.015625);
+  expect(moves.at(-1)).toEqual({ x: 100, y: 50, res: 1 });
+  expect(view.getProjection().getExtent()).toEqual([-156, -206, 356, 306]);
+  expect(view.calculateExtent().every(Number.isFinite)).toBe(true);
+  // the centre may move within the grown extent and no further
+  view.setCenter([1000, 1000]);
+  expect(view.getCenter()).toEqual([356, 306]);
+  expect(requested).toEqual([]);
+});
+
+test("the map component was compiled by React Compiler", () => {
+  expect(AtlasMap.toString()).toContain("$[");
+});

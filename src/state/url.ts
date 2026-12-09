@@ -1,6 +1,11 @@
+import { getRouteApi } from "@tanstack/react-router";
 import { Option, Schema } from "effect";
-import { LayerKind } from "../data/schema.ts";
+import { LayerKind, RegionId } from "../data/schema.ts";
 import type { Camera } from "../map/camera.ts";
+
+// By ID, not the route object: this file does not import the router, so no cycle forms.
+const regionApi = getRouteApi("/$region");
+const decodeRegionId = Schema.decodeSync(RegionId);
 
 /**
  * The search params of a region's page, each decoded on its own. A new param
@@ -41,4 +46,35 @@ export function parseRegionSearch(input: Record<string, unknown>): RegionSearch 
 export function cameraOf(search: RegionSearch): Camera | undefined {
   const { x, y, res } = search;
   return x === undefined || y === undefined || res === undefined ? undefined : { x, y, res };
+}
+
+/** The region of the page; the router types the param as a plain string. */
+export function useRegionParam(): RegionId {
+  return decodeRegionId(regionApi.useParams().region);
+}
+
+/**
+ * The region page's search and a function that lays a patch over it. A key set
+ * to `undefined` leaves the URL. A new history entry unless `replace` is set.
+ */
+export function useRegionSearch(): {
+  readonly search: RegionSearch;
+  readonly setSearch: (
+    patch: Partial<RegionSearch>,
+    options?: { readonly replace?: boolean },
+  ) => void;
+} {
+  const search = regionApi.useSearch();
+  const navigate = regionApi.useNavigate();
+  return {
+    search,
+    setSearch: (patch, options) => {
+      void navigate({
+        // `prev` holds only the keys the URL has, in its order; parsing the merge
+        // writes every key in the order of SEARCH_FIELDS, however the URL got here.
+        search: (prev) => parseRegionSearch({ ...prev, ...patch }),
+        replace: options?.replace ?? false,
+      });
+    },
+  };
 }

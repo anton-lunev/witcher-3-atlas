@@ -7,7 +7,23 @@
     "about": "About"
   },
   "home": {
-    "intro": "An interactive map of the world of The Witcher 3: Wild Hunt."
+    "intro": "An interactive map of the world of The Witcher 3: Wild Hunt.",
+    "regions": "Regions",
+    "noData": "No map data was found. Run the extractor first."
+  },
+  "region": {
+    "loading": "Loading the region…",
+    "notFound": "There is no such region.",
+    "loadFailed": "The region could not be loaded."
+  },
+  "map": {
+    "label": "Map",
+    "layerSwitch": "Artwork",
+    "layer": {
+      "regional": "Regional map",
+      "outdoor": "Outdoor minimap",
+      "unavailable": "not available"
+    }
   },
   "about": {
     "heading": "About this atlas",

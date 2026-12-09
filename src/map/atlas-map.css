@@ -1,0 +1,5 @@
+/* Until Plan 04 lays out the page: OpenLayers needs an element with a size. */
+.atlas-map {
+  width: 100%;
+  height: 70vh;
+}

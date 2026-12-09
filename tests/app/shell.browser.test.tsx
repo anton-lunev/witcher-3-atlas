@@ -1,17 +1,21 @@
 import { AtomRegistry } from "effect/reactivity";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { App } from "../../src/App.tsx";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { createAppRouter } from "../../src/router.tsx";
 import { About } from "../../src/routes/About.tsx";
+import { serve } from "../browser.ts";
 
 let start = "";
 beforeEach(() => {
   start = location.href;
+  // Every file answers 404, so the home page's request for the entry stays off the network.
+  serve({});
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   history.replaceState(null, "", start);
 });
 

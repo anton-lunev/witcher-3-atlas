@@ -43,14 +43,31 @@ export function tileGridFor(layer: AvailableLayer): TileGrid {
   });
 }
 
-/** A projection in world metres, X east and Y north, whose extent is the region's bounds. */
-export function projectionFor(manifest: RegionManifest): Projection {
+// Without artwork the view fits the region into this many pixels at its
+// coarsest. Each side of the view's extent is at least as many metres, so that
+// coarsest resolution is at least 1 m per pixel and never 0.
+const FIT_PIXELS = 512;
+
+/**
+ * The part of the world the view may show, `[minX, minY, maxX, maxY]`: the
+ * region's bounds, each side grown around its centre to at least 512 m. The
+ * bounds may have zero width or height (a settings row with an empty visible
+ * rectangle); the view, its fit, the projection and the layers need an area.
+ */
+export function viewExtent(manifest: RegionManifest): [number, number, number, number] {
   const { minX, minY, maxX, maxY } = manifest.bounds;
-  return new Projection({
-    code: `atlas:${manifest.id}`,
-    units: "m",
-    extent: [minX, minY, maxX, maxY],
-  });
+  const grow = (min: number, max: number): readonly [number, number] => {
+    const extra = Math.max(FIT_PIXELS - (max - min), 0) / 2;
+    return [min - extra, max + extra];
+  };
+  const [west, east] = grow(minX, maxX);
+  const [south, north] = grow(minY, maxY);
+  return [west, south, east, north];
+}
+
+/** A projection in world metres, X east and Y north, whose extent is {@link viewExtent}. */
+export function projectionFor(manifest: RegionManifest): Projection {
+  return new Projection({ code: `atlas:${manifest.id}`, units: "m", extent: viewExtent(manifest) });
 }
 
 /**
@@ -108,8 +125,8 @@ export function viewLimits(manifest: RegionManifest): {
 } {
   const layers = availableLayers(manifest);
   if (layers.length === 0) {
-    const { minX, minY, maxX, maxY } = manifest.bounds;
-    const maxResolution = Math.max(maxX - minX, maxY - minY) / 512;
+    const [minX, minY, maxX, maxY] = viewExtent(manifest);
+    const maxResolution = Math.max(maxX - minX, maxY - minY) / FIT_PIXELS;
     return { minResolution: maxResolution / 64, maxResolution };
   }
   // The finest artwork can be enlarged twice.

@@ -10,15 +10,31 @@ export default interface Resources {
       "title": "The Witcher 3 Atlas"
     },
     "home": {
-      "intro": "An interactive map of the world of The Witcher 3: Wild Hunt."
+      "intro": "An interactive map of the world of The Witcher 3: Wild Hunt.",
+      "noData": "No map data was found. Run the extractor first.",
+      "regions": "Regions"
     },
     "loading": "Loading…",
+    "map": {
+      "label": "Map",
+      "layer": {
+        "outdoor": "Outdoor minimap",
+        "regional": "Regional map",
+        "unavailable": "not available"
+      },
+      "layerSwitch": "Artwork"
+    },
     "nav": {
       "about": "About",
       "home": "Home"
     },
     "notFound": {
       "message": "There is no page at this address."
+    },
+    "region": {
+      "loadFailed": "The region could not be loaded.",
+      "loading": "Loading the region…",
+      "notFound": "There is no such region."
     }
   }
 }

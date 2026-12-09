@@ -8,6 +8,7 @@ import {
   projectionFor,
   tileGridFor,
   tileUrl,
+  viewExtent,
   viewLimits,
   worldToPixel,
 } from "../../src/map/region.ts";
@@ -123,4 +124,33 @@ test("the projection, the layer fallback and the zoom limits come from the manif
   expect(effectiveLayer(none, "outdoor")).toBeUndefined();
   expect(viewLimits(MANIFEST)).toEqual({ minResolution: 0.18310546875, maxResolution: 23.4375 });
   expect(viewLimits(none)).toEqual({ minResolution: 0.015625, maxResolution: 1 });
+});
+
+test("the view's extent is the bounds, each side grown to at least 512 m around their centre", () => {
+  const NO_ARTWORK = [
+    { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
+    { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
+  ];
+  expect(viewExtent(MANIFEST)).toEqual([
+    -2105.712890625, -2147.8271484375, 3832.3974609375, 3305.96923828125,
+  ]);
+  // a point: zero width and zero height
+  const point = manifestOf(NO_ARTWORK, { minX: 100, minY: 50, maxX: 100, maxY: 50 });
+  expect(viewExtent(point)).toEqual([-156, -206, 356, 306]);
+  // zero height only, and a narrow strip: only the short side grows
+  expect(viewExtent(manifestOf(NO_ARTWORK, { minX: -1000, minY: 7, maxX: 1000, maxY: 7 }))).toEqual(
+    [-1000, -249, 1000, 263],
+  );
+  expect(viewExtent(manifestOf(NO_ARTWORK, { minX: 0, minY: 0, maxX: 100, maxY: 2000 }))).toEqual([
+    -206, 0, 306, 2000,
+  ]);
+  // the projection, the fallback limits and a region with artwork use the same extent
+  expect(projectionFor(point).getExtent()).toEqual([-156, -206, 356, 306]);
+  expect(viewLimits(point)).toEqual({ minResolution: 0.015625, maxResolution: 1 });
+  const pointWithArtwork = manifestOf([PAINTED], { minX: 100, minY: 50, maxX: 100, maxY: 50 });
+  expect(viewExtent(pointWithArtwork)).toEqual([-156, -206, 356, 306]);
+  expect(viewLimits(pointWithArtwork)).toEqual({
+    minResolution: 0.263214111328125,
+    maxResolution: 8.4228515625,
+  });
 });
