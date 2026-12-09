@@ -7,8 +7,6 @@ import {
   InteriorEntrance,
   InteriorFloor,
   InteriorIndex,
-  PinSymbol,
-  UiSymbol,
 } from "../src/data/schema.ts";
 
 interface PinOptions {
@@ -43,35 +41,6 @@ export const featureJson = (
 /** The same pin, decoded. */
 export const feature = (...args: Parameters<typeof featureJson>): Feature =>
   Schema.decodeSync(Feature)(featureJson(...args));
-
-/** A synthetic pin symbol: an orange ring from 40 to 100 twips round its origin. */
-export const ringSymbol = (id: string): PinSymbol =>
-  Schema.decodeSync(PinSymbol)({
-    id,
-    frame: 0,
-    viewBox: [-100, -100, 200, 200],
-    layers: [
-      {
-        _tag: "Fill",
-        d: "M-100 -100L100 -100L100 100L-100 100L-100 -100ZM40 -40L-40 -40L-40 40L40 40L40 -40Z",
-        paint: { colour: "#ff9900", role: "quest" },
-      },
-    ],
-  });
-
-/** A synthetic selection glow: an opaque rectangle centred on the origin, in twips. */
-export const glowSymbol = (halfWidth: number, halfHeight = halfWidth): UiSymbol =>
-  Schema.decodeSync(UiSymbol)({
-    name: "pinGlow",
-    viewBox: [-halfWidth, -halfHeight, 2 * halfWidth, 2 * halfHeight],
-    layers: [
-      {
-        _tag: "Fill",
-        d: `M${-halfWidth} ${-halfHeight}L${halfWidth} ${-halfHeight}L${halfWidth} ${halfHeight}L${-halfWidth} ${halfHeight}L${-halfWidth} ${-halfHeight}Z`,
-        paint: { colour: "#123456" },
-      },
-    ],
-  });
 
 /** A footprint: the rectangle's four corners, counter-clockwise from the south-west. */
 export const rect = (minX: number, minY: number, maxX: number, maxY: number) => [

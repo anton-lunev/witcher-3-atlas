@@ -363,9 +363,10 @@ export const QuestIndex = Schema.Struct({
 });
 export type QuestIndex = typeof QuestIndex.Type;
 
-// Pin symbols, in twips of the game's 1920 × 1080 stage (20 per pixel), with
-// the pin's anchor at (0, 0). Path data holds only absolute M, L, Q and Z, and
-// a number has at most one decimal.
+// The extractor's model of the game's vector art, from which it writes the art files
+// (tools/extract/art.ts); no file the app reads holds it. Pin symbols are in twips of the
+// game's 1920 × 1080 stage (20 per pixel), with the pin's anchor at (0, 0). Path data holds only
+// absolute M, L, Q and Z, and a number has at most one decimal.
 const PATH_NUMBER = String.raw`-?\d+(?:\.\d)?`;
 const POINT = `${PATH_NUMBER} ${PATH_NUMBER}`;
 export const PinPath = Schema.String.check(
@@ -413,7 +414,8 @@ export const PinPaintLayer = Schema.TaggedUnion({ Fill: fill, Stroke: stroke });
 export type PinPaintLayer = typeof PinPaintLayer.Type;
 
 const image = {
-  href: Schema.String.check(Schema.isPattern(/^data\/(?:pin|ui)-bitmap\.[0-9a-f]{16}\.png$/)),
+  // The `contentHash` of the bitmap's size and pixels, which the extractor keeps beside the layers.
+  bitmap: Schema.String.check(Schema.isPattern(/^[0-9a-f]{16}$/)),
   width: Schema.Int.check(Schema.isGreaterThan(0)),
   height: Schema.Int.check(Schema.isGreaterThan(0)),
   matrix: Schema.Tuple([
@@ -467,10 +469,41 @@ export const PinSymbol = Schema.Struct({
 });
 export type PinSymbol = typeof PinSymbol.Type;
 
+// The art files the extractor writes from the model (docs/data-sources.md, Art files), relative to
+// atlas.json: an SVG document, or a lossless WebP or PNG for an element that is one bitmap.
+export const ArtFile = Schema.String.check(
+  Schema.isPattern(/^data\/(?:pins|ui)\/[A-Za-z][A-Za-z0-9_-]*\.[0-9a-f]{16}\.(?:svg|webp|png)$/),
+);
+export type ArtFile = typeof ArtFile.Type;
+
+// One file per device pixel ratio 1, 2 and 3: no line is thinner than one device pixel, and a
+// bitmap drawn smaller than its pixels is sampled on the device pixels. Equal files share one name.
+export const ArtFiles = Schema.Tuple([ArtFile, ArtFile, ArtFile]);
+export type ArtFiles = typeof ArtFiles.Type;
+
+const CssPixels = Schema.Int.check(Schema.isGreaterThan(0));
+
+// A pin's picture at one scale: its size in CSS px, and where the pin's anchor lies in it.
+export const PinPicture = Schema.Struct({
+  files: ArtFiles,
+  width: CssPixels,
+  height: CssPixels,
+  anchor: Schema.Tuple([Schema.Finite, Schema.Finite]),
+});
+export type PinPicture = typeof PinPicture.Type;
+
+export const PinArt = Schema.Struct({
+  id: PinSymbolId,
+  viewBox: PinSymbol.fields.viewBox,
+  map: PinPicture,
+  legend: PinPicture,
+});
+export type PinArt = typeof PinArt.Type;
+
 export const PinSymbolsFile = Schema.Struct({
   source: SourceRef,
   spriteClass: Schema.String,
-  symbols: Schema.Array(PinSymbol),
+  symbols: Schema.Array(PinArt),
 });
 export type PinSymbolsFile = typeof PinSymbolsFile.Type;
 
@@ -498,20 +531,40 @@ export const UiFrame = Schema.Struct({
 });
 export type UiFrame = typeof UiFrame.Type;
 
-export const UiBitmap = Schema.Struct({
+// The files of the interface elements. A symbol is drawn at its size, a frame as a nine-slice
+// image with its slice in CSS px, a bitmap from CSS.
+export const UiSymbolArt = Schema.Struct({
   name: UiElementName,
-  href: Schema.String.check(Schema.isPattern(/^data\/ui-bitmap\.[0-9a-f]{16}\.png$/)),
-  width: Schema.Int.check(Schema.isGreaterThan(0)),
-  height: Schema.Int.check(Schema.isGreaterThan(0)),
+  files: ArtFiles,
+  width: CssPixels,
+  height: CssPixels,
 });
-export type UiBitmap = typeof UiBitmap.Type;
+export type UiSymbolArt = typeof UiSymbolArt.Type;
+
+export const UiFrameArt = Schema.Struct({
+  ...UiSymbolArt.fields,
+  slice: CssPixels,
+  // The centre slice is drawn too.
+  fill: Schema.Boolean,
+});
+export type UiFrameArt = typeof UiFrameArt.Type;
+
+export const UiBitmapArt = Schema.Struct({
+  name: UiElementName,
+  file: ArtFile,
+  width: CssPixels,
+  height: CssPixels,
+});
+export type UiBitmapArt = typeof UiBitmapArt.Type;
 
 export const UiElementsFile = Schema.Struct({
-  // One per movie read: worldmap, overlay, common.
+  // One per movie read: worldmap, overlay, common, journal.
   sources: Schema.Array(SourceRef),
-  frames: Schema.Array(UiFrame),
-  symbols: Schema.Array(UiSymbol),
-  bitmaps: Schema.Array(UiBitmap),
+  frames: Schema.Array(UiFrameArt),
+  symbols: Schema.Array(UiSymbolArt),
+  bitmaps: Schema.Array(UiBitmapArt),
+  // The selected pin's glow (`pinGlow`) at the map's scale, centred on the pin's anchor.
+  glow: Schema.optionalKey(PinPicture),
 });
 export type UiElementsFile = typeof UiElementsFile.Type;
 
@@ -547,9 +600,9 @@ export const AtlasEntry = Schema.Struct({
   coverage: Schema.String,
   // The legend file relative to atlas.json.
   legend: Schema.String,
-  // The pin symbols file relative to atlas.json; absent when the game has no usable movie.
+  // The pin art index relative to atlas.json; absent when the game has no usable movie.
   pinSymbols: Schema.optionalKey(Schema.String),
-  // The interface elements file relative to atlas.json; absent when the game has none of the menu movies.
+  // The interface elements index relative to atlas.json; absent when the game has none of the menu movies.
   uiElements: Schema.optionalKey(Schema.String),
 });
 export type AtlasEntry = typeof AtlasEntry.Type;

@@ -63,28 +63,49 @@ test("the run writes the pin symbols and names them in atlas.json", () => {
     recordIndex: 0,
   });
   expect(file.spriteClass).toBe("panel_worldmap_fla.PinIcon_122");
-  expect(file.symbols.map((symbol) => [symbol.id, symbol.frame, symbol.viewBox])).toEqual([
-    ["ArmorRepairTable", 3, [-25, -43, 75, 68]],
-    ["Entrance", 4, [-20, -20, 40, 40]],
-    ["QuestReturn", 5, [16, 16, 184, 328]],
-    ["RoadSign", 0, [-100, -100, 200, 200]],
-    ["Whetstone", 2, [-50, -50, 120, 60]],
+  expect(file.symbols.map((symbol) => [symbol.id, symbol.viewBox])).toEqual([
+    ["ArmorRepairTable", [-25, -43, 75, 68]],
+    ["Entrance", [-20, -20, 40, 40]],
+    ["QuestReturn", [16, 16, 184, 328]],
+    ["RoadSign", [-100, -100, 200, 200]],
+    ["Whetstone", [-50, -50, 120, 60]],
   ]);
   // No whitespace between the tokens; path data holds spaces inside its strings.
   const text = readFileSync(join(out, atlas.pinSymbols!), "utf8");
   expect(text).toBe(JSON.stringify(JSON.parse(text)));
 });
 
-test("the run writes each Image's PNG under the name the symbols file gives it", () => {
-  const images = symbolsFile().symbols.flatMap((symbol) =>
-    symbol.layers.flatMap((layer) => (layer._tag === "Image" ? [layer.href] : [])),
+test("each pin's pictures are content-hashed files, one per pixel ratio, written once", () => {
+  const symbols = symbolsFile().symbols;
+  const named = symbols.flatMap((symbol) => [...symbol.map.files, ...symbol.legend.files]);
+  for (const file of named) {
+    const match = /^data\/pins\/[A-Za-z]+-(?:map|legend)\.([0-9a-f]{16})\.(?:svg|webp)$/.exec(file);
+    expect(match, file).not.toBeNull();
+    expect(contentHash(readFileSync(join(out, file)))).toBe(match?.[1]);
+  }
+  // Identical pictures at two ratios share one file, and nothing else lands in the folder.
+  expect(filesOf(join(out, "data/pins"))).toEqual(
+    [...new Set(named)].map((file) => file.slice("data/pins/".length)).toSorted(),
   );
-  expect(images).toEqual([expect.stringMatching(/^data\/pin-bitmap\.[0-9a-f]{16}\.png$/)]);
-  const png = readFileSync(join(out, images[0]!));
-  expect(images[0]).toBe(`data/pin-bitmap.${contentHash(png)}.png`);
-  expect(filesOf(join(out, "data")).filter((name) => name.startsWith("pin-bitmap."))).toEqual([
-    images[0]!.slice("data/".length),
+  expect(filesOf(join(out, "data")).some((name) => name.startsWith("pin-bitmap."))).toBe(false);
+});
+
+test("a pin that is one bitmap is a lossless WebP where it is not enlarged, an SVG where it is", () => {
+  const entrance = symbolsFile().symbols.find((symbol) => symbol.id === "Entrance");
+  expect(entrance?.map.files.map((file) => file.split(".").at(-1))).toEqual(["webp", "svg", "svg"]);
+  // The SVG embeds the bitmap, since an SVG drawn as an image loads nothing else.
+  const svg = readFileSync(join(out, entrance?.map.files[1] ?? ""), "utf8");
+  expect(svg).toMatch(/<image href="data:image\/(?:webp|png);base64,/);
+  expect(svg).not.toMatch(/href="(?!data:)/);
+});
+
+test("the pictures sit in JPEXS's pin box with the anchor where the old canvas drew it", () => {
+  const roadSign = symbolsFile().symbols.find((symbol) => symbol.id === "RoadSign");
+  expect(roadSign?.map).toMatchObject({ width: 83, height: 92 });
+  expect(roadSign?.map.anchor.map((value) => Math.round(value * 1000) / 1000)).toEqual([
+    39.797, 41.781,
   ]);
+  expect(roadSign?.legend).toMatchObject({ width: 76, height: 84 });
 });
 
 test("the coverage report counts the frames and names the pin type without a symbol", () => {
@@ -104,9 +125,9 @@ test("the coverage report counts the frames and names the pin type without a sym
 });
 
 test("a game without the movie gets a coverage row and no file", async () => {
-  await withStageContext({}, (context) => {
+  await withStageContext({}, async (context) => {
     expect(
-      buildPinSymbols({ ...context, game: { ...context.game, find: () => undefined } }, [
+      await buildPinSymbols({ ...context, game: { ...context.game, find: () => undefined } }, [
         "RoadSign",
       ]),
     ).toBeUndefined();
@@ -140,7 +161,7 @@ test("the skipped frames reach the coverage report merged and sorted by reason",
         : character,
     ),
   };
-  await withStageContext({}, (context) => {
+  await withStageContext({}, async (context) => {
     const game = {
       ...context.game,
       load: (depotPath: string) =>
@@ -148,7 +169,7 @@ test("the skipped frames reach the coverage report merged and sorted by reason",
           ? { bundle: "startup.bundle", bytes: pinMovieResource(movie, false) }
           : context.game.load(depotPath),
     };
-    buildPinSymbols({ ...context, game }, []);
+    await buildPinSymbols({ ...context, game }, []);
     expect(sourceRow(context.coverage.build("0.0.0.1"), "pin-symbols", undefined)).toEqual({
       family: "pin-symbols",
       found: 5,

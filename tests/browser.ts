@@ -1,10 +1,96 @@
 // Shared pieces of the browser tests. Runs in the browser: no `node:` imports.
 // App-free: the app's own helpers are in `open-app.ts`.
+import { Schema } from "effect";
 import { vi } from "vitest";
+import { PinArt, PinPicture, UiSymbolArt } from "../src/data/schema.ts";
+import type { PinArtSet } from "../src/map/pin-art.ts";
+import { LEGEND_SCALE, MAP_SCALE, TWIPS_PER_PIXEL } from "../src/map/pin-symbols.ts";
 
 /** A 1 x 1 transparent PNG. */
 export const PIXEL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+/**
+ * The interface symbols `GameSymbol` reads, each at its size in CSS px, at pixel ratio 1; the files
+ * are not served, so the images stay empty and only their boxes are laid out.
+ */
+export const gameSymbols = (
+  sizes: Readonly<Record<string, readonly [number, number]>>,
+): { readonly symbols: ReadonlyMap<string, UiSymbolArt>; readonly pixelRatio: number } => ({
+  pixelRatio: 1,
+  symbols: new Map(
+    Object.entries(sizes).map(([name, [width, height]]) => {
+      const file = `data/ui/${name}.0000000000000000.svg`;
+      return [
+        name,
+        Schema.decodeSync(UiSymbolArt)({ name, files: [file, file, file], width, height }),
+      ];
+    }),
+  ),
+});
+
+/** A picture's size and anchor at `scale` in JPEXS's pin box, as the extractor's `pinView` makes it. */
+const pinBox = (scale: number) => {
+  const perTwip = scale / TWIPS_PER_PIXEL;
+  return {
+    width: Math.ceil(791 * perTwip + 4),
+    height: Math.ceil(878 * perTwip + 4),
+    anchor: [381 * perTwip + 2, 401 * perTwip + 2] as const,
+  };
+};
+
+/** An SVG of `d` (twips, even-odd, filled with `colour`) in the pin box at the map's scale, decoded. */
+const pinImage = async (d: string, colour: string): Promise<HTMLImageElement> => {
+  const { width, height, anchor } = pinBox(MAP_SCALE);
+  const perTwip = MAP_SCALE / TWIPS_PER_PIXEL;
+  const viewBox = [-anchor[0] / perTwip, -anchor[1] / perTwip, width / perTwip, height / perTwip];
+  const image = new Image();
+  image.src = `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${viewBox.join(" ")}"><path fill-rule="evenodd" fill="${colour}" d="${d}"/></svg>`,
+  )}`;
+  await image.decode();
+  return image;
+};
+
+/** A square of `half` × `halfHeight` twips round the origin, as path data. */
+const square = (half: number, halfHeight = half): string =>
+  `M${-half} ${-halfHeight}L${half} ${-halfHeight}L${half} ${halfHeight}L${-half} ${halfHeight}Z`;
+
+/**
+ * Pin art for the map tests: each of `ids` an orange ring from 40 to 100 twips round its anchor,
+ * and, with `glow`, an opaque selection glow `glow` twips across each way from the anchor.
+ */
+export const pinArtSet = async (
+  ids: ReadonlyArray<string>,
+  glow?: readonly [number, number],
+): Promise<PinArtSet> => {
+  const picture = (id: string, scale: number) => {
+    const file = `data/pins/${id}.0000000000000000.svg`;
+    return Schema.decodeSync(PinPicture)({ files: [file, file, file], ...pinBox(scale) });
+  };
+  const ring = await pinImage(`${square(100)}${square(40)}`, "#ff9900");
+  return {
+    symbols: new Map(
+      ids.map((id) => [
+        id,
+        Schema.decodeSync(PinArt)({
+          id,
+          viewBox: [-100, -100, 200, 200],
+          map: picture(id, MAP_SCALE),
+          legend: picture(id, LEGEND_SCALE),
+        }),
+      ]),
+    ),
+    images: new Map(ids.map((id) => [id, ring])),
+    glow:
+      glow === undefined
+        ? undefined
+        : {
+            picture: picture("pinGlow", MAP_SCALE),
+            image: await pinImage(square(glow[0], glow[1]), "#123456"),
+          },
+  };
+};
 
 /** The URL a `fetch` input names; the input may be a `Request`. */
 export const urlOf = (input: RequestInfo | URL): string =>

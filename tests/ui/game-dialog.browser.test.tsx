@@ -5,10 +5,9 @@ import "../../src/index.css";
 import { DIALOG_MESSAGE, DIALOG_TITLE } from "../../src/ui/classes.ts";
 import { GameDialogPanel } from "../../src/ui/GameDialog.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
+import { gameSymbols } from "../browser.ts";
 
-const HEADER = new Map([
-  ["dialogHeader", { src: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", width: 512, height: 64 }],
-]);
+const HEADER = gameSymbols({ dialogHeader: [512, 64] });
 
 /** Where an element's last line has its baseline: an empty inline block sits on it. */
 function baseline(element: Element): number {

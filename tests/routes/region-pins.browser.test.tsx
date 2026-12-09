@@ -400,3 +400,13 @@ test("search sits at its stage position from 64 rem and follows the region name 
   expect(phone.top).toBeGreaterThan(heading.getBoundingClientRect().bottom);
   expect(phone.bottom).toBeLessThan(filters.element().getBoundingClientRect().top);
 });
+
+test("a region page draws no canvas outside the map: the game's pictures are images, its parts CSS", async () => {
+  await open("/fixture-land?x=0&y=0&res=2");
+  await expect.element(showing(5, 6)).toBeVisible();
+  const map = page.getByRole("application", { name: en.map.label, exact: true }).element();
+  await expect.poll(() => map.querySelector("canvas")).not.toBeNull();
+  expect(
+    [...document.querySelectorAll("canvas")].filter((canvas) => !map.contains(canvas)),
+  ).toEqual([]);
+});

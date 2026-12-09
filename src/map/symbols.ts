@@ -1,20 +1,38 @@
-// The OpenLayers styles of the pin layer: a pin, a cluster and a label, each drawn once per
-// argument set into a canvas shown as an Icon at 1 / pixel ratio (docs/ui.md sections 7 and 12).
+// The OpenLayers styles of the pin layer (docs/ui.md sections 7 and 12): a pin is its picture, the
+// extractor's file for the map's pixel ratio, drawn over the selection glow's picture when selected;
+// the atlas's own badge, a one-type cluster's count box and a label are drawn once per argument set
+// into a canvas shown as an Icon at 1 / pixel ratio. Canvas is used only here, inside the map.
 import Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
-import type { PinSymbol } from "../data/schema.ts";
+import type { PinPicture } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import {
-  canvasOf,
-  context2d,
-  glowRoom,
-  MAP_SCALE,
-  symbolSprite,
-  TWIPS_PER_PIXEL,
-  type PinArt,
-  type Sprite,
-} from "./pin-symbols.ts";
+import type { PinArtSet } from "./pin-art.ts";
+import { MAP_SCALE, TWIPS_PER_PIXEL } from "./pin-symbols.ts";
 import type { MapTokens } from "./tokens.ts";
+
+interface Sprite {
+  readonly canvas: HTMLCanvasElement;
+  /** The point the sprite is placed by, in canvas pixels. */
+  readonly anchor: readonly [number, number];
+}
+
+/** The canvas's 2d context; a canvas always has one unless another kind was asked for first. */
+const context2d = (canvas: HTMLCanvasElement): CanvasRenderingContext2D => {
+  const context = canvas.getContext("2d");
+  if (context === null) throw new Error("a canvas without a 2d context");
+  return context;
+};
+
+/** A new canvas of `width` × `height` pixels. */
+const canvasOf = (width: number, height: number): HTMLCanvasElement => {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+};
+
+/** CSS px round a pin's symbol that its resting box holds, as the selection glow's room, section 7.1. */
+const GLOW_ROOM = 8;
 
 /** The cluster badge, which has no original (section 12): a disc of the legend row's band. */
 const BADGE_DIAMETER = 30;
@@ -96,39 +114,28 @@ function badgeSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprit
 }
 
 /**
- * A symbol with the count in a box of the badge's look at its top inline-end corner: the box is
- * centred `above` device px over the anchor, and starts 5 px right of it.
+ * The count in a box of the badge's look, as a sprite whose anchor is the pin's anchor: the box
+ * is centred `above` device px over it and starts 5 px right of it.
  */
-function countedSprite(
-  base: Sprite,
-  above: number,
-  text: string,
-  tokens: MapTokens,
-  pixelRatio: number,
-): Sprite {
+function countSprite(above: number, text: string, tokens: MapTokens, pixelRatio: number): Sprite {
   const line = badgeLine(pixelRatio);
   const boxWidth = Math.ceil(
     measureText(text, fontOf(BADGE_TEXT * pixelRatio, tokens)).width +
       2 * COUNT_BOX_INSET * pixelRatio,
   );
   const boxHeight = Math.ceil(COUNT_BOX_HEIGHT * pixelRatio);
-  const boxLeft = base.anchor[0] + Math.round(COUNT_BOX_OFFSET * pixelRatio);
-  // The rows the box needs above the base sprite's canvas.
-  const raise = Math.max(0, Math.ceil(above + boxHeight / 2 - base.anchor[1]));
-  const boxTop = base.anchor[1] + raise - above - boxHeight / 2;
-  const canvas = canvasOf(
-    Math.max(base.canvas.width, boxLeft + boxWidth),
-    Math.max(base.canvas.height + raise, Math.ceil(boxTop + boxHeight)),
-  );
+  const canvas = canvasOf(boxWidth, boxHeight);
   const context = context2d(canvas);
-  context.drawImage(base.canvas, 0, raise);
   context.fillStyle = tokens.badgeFill;
-  context.fillRect(boxLeft, boxTop, boxWidth, boxHeight);
+  context.fillRect(0, 0, boxWidth, boxHeight);
   context.lineWidth = line;
   context.strokeStyle = tokens.badgeEdge;
-  context.strokeRect(boxLeft + line / 2, boxTop + line / 2, boxWidth - line, boxHeight - line);
-  drawCount(context, text, boxLeft + boxWidth / 2, boxTop + boxHeight / 2, tokens, pixelRatio);
-  return { canvas, anchor: [base.anchor[0], base.anchor[1] + raise] };
+  context.strokeRect(line / 2, line / 2, boxWidth - line, boxHeight - line);
+  drawCount(context, text, boxWidth / 2, boxHeight / 2, tokens, pixelRatio);
+  return {
+    canvas,
+    anchor: [-Math.round(COUNT_BOX_OFFSET * pixelRatio), Math.round(above + boxHeight / 2)],
+  };
 }
 
 /** The label: white text with the game's shadow drawn twice; its anchor is the middle of its baseline. */
@@ -167,22 +174,44 @@ const iconOf = (sprite: Sprite, pixelRatio: number, right = 0, down = 0): Icon =
   });
 
 /**
+ * A picture's file as an Icon at its CSS size, anchored at the pin's anchor. The file for the pixel
+ * ratio is drawn whole: an SVG at its CSS size, which the canvas draws at the device resolution, a
+ * raster at its device size scaled down by the ratio. OpenLayers draws it at a whole device pixel,
+ * so its pixels fall one to one on the screen's (measured against the same file in an `img`).
+ */
+const pictureIcon = (image: HTMLImageElement, picture: PinPicture): Icon => {
+  const perCss = image.naturalWidth / picture.width;
+  return new Icon({
+    img: image,
+    size: [image.naturalWidth, image.naturalHeight],
+    anchor: [picture.anchor[0] * perCss, picture.anchor[1] * perCss],
+    anchorXUnits: "pixels",
+    anchorYUnits: "pixels",
+    scale: 1 / perCss,
+  });
+};
+
+/** A box round the anchor in CSS px: left, top, right, bottom. */
+export type RestingBox = readonly [number, number, number, number];
+
+/**
  * The styles of the pin layer, each made once for its arguments and kept until `setArt` or
- * `setTokens` clears them. A pin whose type has no symbol, or any pin while `art` is undefined,
+ * `setTokens` clears them. A pin whose type has no picture, or any pin while `art` is undefined,
  * is the badge with the count 1. Counts are formatted for `language()`, the current language,
  * which is part of every cache key.
  */
 export class PinStyles {
-  private readonly cache = new Map<string, Style>();
-  /** The drawn symbol sprites by `${pinType}|${selected}`, cleared with the styles. */
-  private readonly sprites = new Map<string, Sprite>();
-  private art: PinArt | undefined;
+  private readonly cache = new Map<string, Style | Array<Style>>();
+  private readonly labels = new Map<string, Style>();
+  /** The box a pin's style takes for hits at rest: its symbol and the glow's room round it. */
+  private readonly boxes = new WeakMap<Style, RestingBox>();
+  private art: PinArtSet | undefined;
   private tokens: MapTokens;
   private readonly pixelRatio: number;
   private readonly language: () => string | undefined;
 
   constructor(
-    art: PinArt | undefined,
+    art: PinArtSet | undefined,
     tokens: MapTokens,
     pixelRatio: number,
     language: () => string | undefined,
@@ -193,7 +222,7 @@ export class PinStyles {
     this.language = language;
   }
 
-  setArt(art: PinArt | undefined): void {
+  setArt(art: PinArtSet | undefined): void {
     this.art = art;
     this.clear();
   }
@@ -203,31 +232,35 @@ export class PinStyles {
     this.clear();
   }
 
-  pin(pinType: string, selected: boolean): Style {
-    return this.cached(`pin|${pinType}|${selected}`, () => {
-      const sprite = this.symbolSprite(pinType, selected) ?? this.badge(1);
-      return this.style(sprite, selected);
-    });
+  pin(pinType: string, selected: boolean): Style | Array<Style> {
+    return this.cached(
+      this.cache,
+      `pin|${pinType}|${selected}`,
+      () => this.symbolStyles(pinType, selected) ?? this.style(this.badge(1), selected),
+    );
   }
 
-  cluster(count: number, pinType: string | undefined, selected: boolean): Style {
-    return this.cached(`cluster|${count}|${pinType ?? ""}|${selected}`, () => {
-      const symbol = pinType === undefined ? undefined : this.symbol(pinType);
-      const base = pinType === undefined ? undefined : this.symbolSprite(pinType, selected);
+  cluster(count: number, pinType: string | undefined, selected: boolean): Style | Array<Style> {
+    return this.cached(this.cache, `cluster|${count}|${pinType ?? ""}|${selected}`, () => {
+      const symbol = pinType === undefined ? undefined : this.art?.symbols.get(pinType);
+      const base = pinType === undefined ? undefined : this.symbolStyles(pinType, selected);
       if (symbol === undefined || base === undefined) {
         return this.style(this.badge(count), selected);
       }
-      // The box is centred where the unselected sprite's glow room begins over the view box.
+      // The box is centred where the symbol's resting box begins over its view box.
       const above =
         Math.ceil((-symbol.viewBox[1] * MAP_SCALE * this.pixelRatio) / TWIPS_PER_PIXEL) +
-        glowRoom(this.pixelRatio);
-      const text = this.countText(count);
-      return this.style(countedSprite(base, above, text, this.tokens, this.pixelRatio), selected);
+        Math.ceil(GLOW_ROOM * this.pixelRatio);
+      const text = formatNumber(count, this.language());
+      return [
+        ...base,
+        this.style(countSprite(above, text, this.tokens, this.pixelRatio), selected),
+      ];
     });
   }
 
   label(text: string, selected: boolean): Style {
-    return this.cached(`label|${text}|${selected}`, () =>
+    return this.cached(this.labels, `${text}|${selected}`, () =>
       this.style(
         labelSprite(text, this.tokens, this.pixelRatio),
         selected,
@@ -237,50 +270,51 @@ export class PinStyles {
     );
   }
 
-  private clear(): void {
-    this.cache.clear();
-    this.sprites.clear();
+  /** The box `style` takes for hits at rest, when it is a pin's picture; undefined otherwise. */
+  restingBox(style: Style): RestingBox | undefined {
+    return this.boxes.get(style);
   }
 
-  private cached(key: string, make: () => Style): Style {
+  private clear(): void {
+    this.cache.clear();
+    this.labels.clear();
+  }
+
+  private cached<V>(cache: Map<string, V>, key: string, make: () => V): V {
     const keyed = `${this.language() ?? ""}|${key}`;
-    const known = this.cache.get(keyed);
+    const known = cache.get(keyed);
     if (known !== undefined) return known;
     const style = make();
-    this.cache.set(keyed, style);
+    cache.set(keyed, style);
     return style;
   }
 
-  /** The count in the current language's digits. */
-  private countText(count: number): string {
-    return formatNumber(count, this.language());
-  }
-
-  private symbol(pinType: string): PinSymbol | undefined {
-    return this.art?.symbols.get(pinType);
-  }
-
-  /** The type's symbol at the map scale, drawn once and shared by its pin and its clusters. */
-  private symbolSprite(pinType: string, selected: boolean): Sprite | undefined {
-    const symbol = this.symbol(pinType);
-    if (symbol === undefined || this.art === undefined) return undefined;
-    const key = `${pinType}|${selected}`;
-    const known = this.sprites.get(key);
-    if (known !== undefined) return known;
-    const sprite = symbolSprite(
-      symbol,
-      this.art,
-      this.tokens,
-      this.pixelRatio,
-      MAP_SCALE,
-      selected,
-    );
-    this.sprites.set(key, sprite);
-    return sprite;
+  /**
+   * The type's picture at the map's scale, over the glow's picture when selected; undefined when
+   * the type has no picture. The selected pin is drawn above the others (section 7.2).
+   */
+  private symbolStyles(pinType: string, selected: boolean): Array<Style> | undefined {
+    const symbol = this.art?.symbols.get(pinType);
+    const image = this.art?.images.get(pinType);
+    if (symbol === undefined || image === undefined) return undefined;
+    const zIndex = selected ? SELECTED_Z : 0;
+    const pin = new Style({ image: pictureIcon(image, symbol.map), zIndex });
+    const [x, y, width, height] = symbol.viewBox;
+    const perTwip = MAP_SCALE / TWIPS_PER_PIXEL;
+    this.boxes.set(pin, [
+      x * perTwip - GLOW_ROOM,
+      y * perTwip - GLOW_ROOM,
+      (x + width) * perTwip + GLOW_ROOM,
+      (y + height) * perTwip + GLOW_ROOM,
+    ]);
+    const glow = selected ? this.art?.glow : undefined;
+    return glow === undefined
+      ? [pin]
+      : [new Style({ image: pictureIcon(glow.image, glow.picture), zIndex }), pin];
   }
 
   private badge(count: number): Sprite {
-    return badgeSprite(this.countText(count), this.tokens, this.pixelRatio);
+    return badgeSprite(formatNumber(count, this.language()), this.tokens, this.pixelRatio);
   }
 
   /** The sprite's style, `right` and `down` CSS px off the point; the selected one drawn above. */

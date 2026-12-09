@@ -2,32 +2,23 @@
 import "@fontsource/barlow-condensed/latin-400.css";
 import "@fontsource/barlow-condensed/latin-ext-400.css";
 import { Schema } from "effect";
-import type Style from "ol/style/Style";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
-import { successOf, useDataAtom } from "../data/atlas-data.ts";
+import { pinSymbolsAtom, successOf, uiElementsAtom, useDataAtom } from "../data/atlas-data.ts";
 import {
   Interior,
   QuestType,
   RegionManifest,
   type LayerKind,
-  type PinSymbol,
+  type PinArt,
+  type PinPicture,
 } from "../data/schema.ts";
+import { formatNumber } from "../i18n/numbers.ts";
 import { PreviewPanel } from "../interiors/FloorPreview.tsx";
 import { InteriorPanel } from "../interiors/InteriorDialog.tsx";
 import { LayerSwitch } from "../map/LayerSwitch.tsx";
-import { pinArtAtom } from "../map/pin-art.ts";
-import {
-  cssPixels,
-  LEGEND_SCALE,
-  MAP_SCALE,
-  symbolAt,
-  TWIPS_PER_PIXEL,
-  type PinArt,
-} from "../map/pin-symbols.ts";
-import { PinStyles } from "../map/symbols.ts";
-import { tokensOnceFontsReady, type MapTokens } from "../map/tokens.ts";
+import { MAP_SCALE, TWIPS_PER_PIXEL } from "../map/pin-symbols.ts";
 import {
   QuestDetailHeader,
   QuestGroupHeader,
@@ -40,7 +31,7 @@ import { shortcuts } from "../shortcuts/registry.ts";
 import { KeyHint, ShortcutCheckRow, ShortcutHelpPanel } from "../shortcuts/ShortcutHelp.tsx";
 import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
-import { GameSymbol } from "../ui/gameUi.tsx";
+import { artFile, GameSymbol, usePixelRatio } from "../ui/gameUi.tsx";
 import { FilterRow, LegendIcon } from "../ui/FilterRow.tsx";
 import { FilterList } from "../ui/MapFilters.tsx";
 import { UI_SYMBOL_NAMES } from "../ui/ui-element-names.ts";
@@ -86,15 +77,12 @@ const SAMPLE_FLOOR = {
   maxZ: 0,
 };
 
+// A grey floor picture for the sample interior, 128 px square.
+const SAMPLE_PICTURE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="gray"/></svg>',
+)}`;
+
 function sampleInterior() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
-  const context = canvas.getContext("2d");
-  if (context !== null) {
-    context.fillStyle = "gray";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-  }
   return Schema.decodeSync(Interior)({
     id: "design",
     kind: "component",
@@ -104,7 +92,7 @@ function sampleInterior() {
     floors: [
       {
         ...SAMPLE_FLOOR,
-        image: { path: canvas.toDataURL(), width: canvas.width, height: canvas.height },
+        image: { path: SAMPLE_PICTURE, width: 128, height: 128 },
       },
       { ...SAMPLE_FLOOR, id: "design.2" },
     ],
@@ -376,10 +364,10 @@ const HELD_ROW_FOCUS = "[&_[data-part=band]]:after:visible [&_button]:w3-focus-h
  */
 function LegendBoxes(): ReactNode {
   const { t } = useTranslation();
-  const art = successOf(useDataAtom(pinArtAtom));
-  const roadSign = art?.symbols.get("RoadSign");
-  const icon =
-    roadSign === undefined || art === undefined ? null : <LegendIcon symbol={roadSign} art={art} />;
+  const roadSign = successOf(useDataAtom(pinSymbolsAtom))?.symbols.find(
+    (symbol) => symbol.id === "RoadSign",
+  );
+  const icon = roadSign === undefined ? null : <LegendIcon symbol={roadSign} />;
   const general = t("filters.category.general");
   const rows = [
     general,
@@ -482,153 +470,113 @@ function QuestBoxes(): ReactNode {
   );
 }
 
-/** A drawn image and its size in pixels. */
-interface Picture {
-  readonly source: CanvasImageSource;
-  readonly width: number;
-  readonly height: number;
-}
-type Paint = (pixelRatio: number, tokens: MapTokens) => Picture | undefined;
-
-/**
- * Where JPEXS 26.6.0, the reference renderer of docs/ui.md section 11, puts a frame of the pin
- * sprite when it exports one: a canvas of the sprite's bounds, 791 × 878 twips, with the origin
- * 381 and 401 twips from its top left, at a zoom of the scale times the pixel ratio. The six
- * bitmap and text frames are exported 2 stage px × the pixel ratio wider on each side, for their
- * drop shadow; every pin box has that margin, so one placement fits all.
- */
-const JPEXS_PIN_FRAME = { origin: [381, 401], size: [791, 878], margin: 2 } as const;
-
-/**
- * A pin drawn with its origin where JPEXS has it, between pixels, so that the fidelity check
- * compares JPEXS's render unresampled (section 11.6); the map draws the same symbol on a whole
- * pixel (`symbolSprite`).
- */
-function pinPicture(
-  symbol: PinSymbol,
-  art: PinArt,
-  tokens: MapTokens,
-  ratio: number,
-  scale: number,
-  selected: boolean,
-): Picture {
-  const perTwip = (scale * ratio) / TWIPS_PER_PIXEL;
-  const margin = JPEXS_PIN_FRAME.margin * ratio;
-  const [x, y] = JPEXS_PIN_FRAME.origin;
-  const [width, height] = JPEXS_PIN_FRAME.size;
-  const source = symbolAt(
-    symbol,
-    art,
-    tokens,
-    ratio,
-    scale,
-    selected,
-    [x * perTwip + margin, y * perTwip + margin],
-    [Math.ceil(width * perTwip) + 2 * margin, Math.ceil(height * perTwip) + 2 * margin],
-  );
-  return { source, width: source.width, height: source.height };
-}
-
-/** The image of a style of `PinStyles`, at the size it is drawn. */
-const styleImage = (style: Style): Picture | undefined => {
-  const image = style.getImage();
-  const [width, height] = image?.getImageSize() ?? [];
-  if (image === null || width === undefined || height === undefined) return undefined;
-  return { source: image.getImage(1), width, height };
-};
-
-/** Draws `paint`'s picture into `canvas`, one CSS pixel per device pixel ratio of canvas pixels. */
-function showPicture(canvas: HTMLCanvasElement, paint: Paint, tokens: MapTokens): void {
-  const ratio = window.devicePixelRatio;
-  const picture = paint(ratio, tokens);
-  const context = canvas.getContext("2d");
-  if (picture === undefined || context === null) return;
-  // Padded to whole CSS px, so Chromium shows the picture one canvas pixel to one device pixel.
-  const width = cssPixels(picture.width, ratio);
-  const height = cssPixels(picture.height, ratio);
-  canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(height * ratio);
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
-  context.drawImage(picture.source, 0, 0);
-}
-
-/** A canvas drawn once the page's fonts are ready, so a count or label is set in the atlas family. */
-function PictureCanvas(props: { readonly paint: Paint }): ReactNode {
+/** A pin picture's file for the device pixel ratio, at its own size. */
+function PinImage(props: { readonly picture: PinPicture; readonly className?: string }): ReactNode {
+  const ratio = usePixelRatio();
+  const { picture } = props;
   return (
-    <canvas
-      className="block"
-      ref={(canvas) => {
-        if (canvas !== null)
-          void tokensOnceFontsReady().then((tokens) => showPicture(canvas, props.paint, tokens));
-      }}
+    <img
+      alt=""
+      src={`${import.meta.env.BASE_URL}${artFile(picture.files, ratio)}`}
+      width={picture.width}
+      height={picture.height}
+      className={`block max-w-none ${props.className ?? ""}`}
     />
   );
 }
 
+/**
+ * A pin at the map's scale over the selection glow: both pictures have JPEXS's box at the map's
+ * scale with the pin's anchor at the same place, so they are laid over each other (section 7.1).
+ */
+function SelectedPin(props: {
+  readonly picture: PinPicture;
+  readonly glow: PinPicture | undefined;
+}): ReactNode {
+  return (
+    <div className="relative">
+      {props.glow === undefined ? null : (
+        <PinImage picture={props.glow} className="absolute top-0 left-0" />
+      )}
+      <PinImage picture={props.picture} className="relative" />
+    </div>
+  );
+}
+
 /** Each pin symbol at the map and legend scales and selected, placed as JPEXS places it (Task 16 compares them). */
-function SymbolBoxes(props: { readonly art: PinArt; readonly symbol: PinSymbol }): ReactNode {
-  const { art, symbol } = props;
+function SymbolBoxes(props: {
+  readonly symbol: PinArt;
+  readonly glow: PinPicture | undefined;
+}): ReactNode {
+  const { symbol, glow } = props;
   return (
     <>
       <Box name={`pins/${symbol.id}/map`}>
-        <PictureCanvas
-          paint={(ratio, tokens) => pinPicture(symbol, art, tokens, ratio, MAP_SCALE, false)}
-        />
+        <PinImage picture={symbol.map} />
       </Box>
       <Box name={`pins/${symbol.id}/legend`}>
-        <PictureCanvas
-          paint={(ratio, tokens) => pinPicture(symbol, art, tokens, ratio, LEGEND_SCALE, false)}
-        />
+        <PinImage picture={symbol.legend} />
       </Box>
       <Box name={`pins/${symbol.id}/selected`}>
-        <PictureCanvas
-          paint={(ratio, tokens) => pinPicture(symbol, art, tokens, ratio, MAP_SCALE, true)}
-        />
+        <SelectedPin picture={symbol.map} glow={glow} />
       </Box>
     </>
   );
 }
 
+/** CSS px round a pin's symbol that its resting box holds, as the map's count box is placed (section 12). */
+const GLOW_ROOM = 8;
+
 /**
- * The pins of the extraction and the atlas's own badge. Without an extraction only the badge is
- * drawn; the one-type cluster and the label boxes stay empty.
+ * A one-type cluster as the map draws it (section 12): the type's picture and the count in a box of
+ * the badge's look, centred over the symbol's resting box and starting 5 px right of the anchor.
+ */
+function CountedPin(props: { readonly symbol: PinArt; readonly count: string }): ReactNode {
+  const { map, viewBox } = props.symbol;
+  const above = Math.ceil((-viewBox[1] * MAP_SCALE) / TWIPS_PER_PIXEL) + GLOW_ROOM;
+  return (
+    <div className="relative">
+      <PinImage picture={map} />
+      <span
+        className="absolute flex h-6 -translate-y-1/2 items-center border border-w3-frame bg-w3-row px-1 text-w3-title tabular-nums w3-type-counter"
+        style={{ left: Math.round(map.anchor[0]) + 5, top: Math.round(map.anchor[1]) - above }}
+      >
+        {props.count}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The pins of the extraction and the atlas's own badge, a one-type cluster and a label. The map
+ * draws the badge, the count box and the label on its canvas; these are their CSS samples. Without
+ * an extraction only the badge is shown; the one-type cluster and the label boxes stay empty.
  */
 function PinBoxes(): ReactNode {
   const { t, i18n } = useTranslation();
-  const language = i18n.language;
-  const art = successOf(useDataAtom(pinArtAtom));
-  const stylesOf = (ratio: number, tokens: MapTokens): PinStyles =>
-    new PinStyles(art, tokens, ratio, () => language);
-  const symbols = art === undefined ? [] : [...art.symbols.values()];
+  const symbols = successOf(useDataAtom(pinSymbolsAtom))?.symbols ?? [];
+  const glow = successOf(useDataAtom(uiElementsAtom))?.glow;
   const [first] = symbols;
-  const label = t("design.sampleLabel");
   return (
     <section className="flex flex-wrap items-start gap-[16px]">
-      {art === undefined
-        ? null
-        : symbols.map((symbol) => <SymbolBoxes key={symbol.id} art={art} symbol={symbol} />)}
+      {symbols.map((symbol) => (
+        <SymbolBoxes key={symbol.id} symbol={symbol} glow={glow} />
+      ))}
       <Box name="pins/badge/rest">
-        <PictureCanvas
-          paint={(ratio, tokens) =>
-            styleImage(stylesOf(ratio, tokens).cluster(12, undefined, false))
-          }
-        />
+        <span className="grid size-7.5 place-items-center rounded-full border border-w3-frame bg-w3-row text-w3-title tabular-nums w3-type-counter">
+          {formatNumber(12, i18n.language)}
+        </span>
       </Box>
       <Box name="pins/cluster-one-type/rest">
         {first === undefined ? null : (
-          <PictureCanvas
-            paint={(ratio, tokens) =>
-              styleImage(stylesOf(ratio, tokens).cluster(3, first.id, false))
-            }
-          />
+          <CountedPin symbol={first} count={formatNumber(3, i18n.language)} />
         )}
       </Box>
       <Box name="pins/label/rest">
         {first === undefined ? null : (
-          <PictureCanvas
-            paint={(ratio, tokens) => styleImage(stylesOf(ratio, tokens).label(label, false))}
-          />
+          <span className="block text-w3-pin-label text-shadow-xs text-shadow-w3-pin-shadow w3-type-body">
+            {t("design.sampleLabel")}
+          </span>
         )}
       </Box>
     </section>

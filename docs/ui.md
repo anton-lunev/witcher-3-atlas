@@ -1040,7 +1040,7 @@ Sizes at 1920×1080 (game files; "upper" marks run-time upper case):
 
 ### 4.1 Two frame types
 
-Both are the game's vector frames, read from the model and drawn as SVG nine-slice images (corners at their own size, edges stretched) through CSS `border-image` on a pseudo-element, or as an inline SVG where an element draws several frames. Line widths are the game's; a line thinner than one device pixel is drawn one device pixel wide, as Flash draws it. The SVG is itself nine-sliced to whole pixels (`frameSvg`): each of its nine cells is the frame's drawing cut at the frame's slice and scaled into a cell of whole pixels, so the border image is never an image of a fractional size, which Chromium resamples, moving and thinning its lines. Where the game places a frame's sprite scaled under a scaling grid (DefineScalingGrid, tag 78), the extractor draws it as Flash does, the corners at their own size and the edges stretched, with the grid's cells measured from the points of the whole sprite (Plan 04 Task 16).
+Both are the game's vector frames, read from the model and written by the extractor as SVG files, one per device pixel ratio (docs/data-sources.md, Art files), drawn as nine-slice images (corners at their own size, edges stretched) through CSS `border-image: url(<file>)` on a pseudo-element, or as an image where an element draws several frames. Line widths are the game's; a line thinner than one device pixel is drawn one device pixel wide, as Flash draws it: Chromium ignores media queries inside an SVG drawn as an image, so the width is written into each ratio's file. The SVG is itself nine-sliced to whole pixels (`frameDocument`): each of its nine cells is the frame's drawing cut at the frame's slice and scaled into a cell of whole pixels, so the border image is never an image of a fractional size, which Chromium resamples, moving and thinning its lines. Where the game places a frame's sprite scaled under a scaling grid (DefineScalingGrid, tag 78), the extractor draws it as Flash does, the corners at their own size and the edges stretched, with the grid's cells measured from the points of the whole sprite (Plan 04 Task 16).
 
 | Type | Game elements | Anatomy (game files) | Atlas names |
 |---|---|---|---|
@@ -1063,7 +1063,7 @@ The dialog has its own frame (`frameDialog`: `#423831` under a `#0e0d0c` fill at
 
 ### 4.3 Bitmaps
 
-Bitmaps are drawn at the game's size from the texture atlases the extractor reads (`panel-worldmap`, `panel-journal-quests`, `panel-common`, `panel-overlay`). Each symbol of the interface (`GameSymbol`) is drawn by the pins' canvas code (section 7.1) into a PNG of the whole CSS pixels round its view box, at the device pixel ratio: a bitmap in it is sampled bilinearly without mipmaps, as Scaleform samples it, where Chromium draws an SVG `<image>` inside an `<img>` mipmapped (Plan 04 Task 16). Names only:
+Bitmaps are drawn at the game's size from the texture atlases the extractor reads (`panel-worldmap`, `panel-journal-quests`, `panel-common`, `panel-overlay`). Each symbol of the interface (`GameSymbol`) is an `<img>` of the extractor's file for the device pixel ratio (floor of `devicePixelRatio`, 1 to 3), at the file's own size: the whole CSS pixels round its view box. The file is an SVG, or a lossless WebP where the symbol is one bitmap drawn no larger than its pixels (docs/data-sources.md, Art files). A bitmap the SVG draws smaller than its pixels is sampled by the extractor on the ratio's device pixels, bilinearly without mipmaps, as Scaleform samples it, because Chromium draws an SVG `<image>` inside an `<img>` mipmapped (Plan 04 Task 16; QuestObjective's legend picture differed in 48.58 % of pixels before). Its edge and its clip are each covered by area, the two multiplied, as the canvas that drew these symbols until Plan 04 Task SVG did. An SVG symbol also gets `will-change: transform`: Chromium rasterizes an SVG image in tiles, and at a tile seam it moved pixels of mapLegendArrowDown at ratio 1 (2.63 % of pixels differing, 0 % with it; measured on the build). Names only:
 
 - Quest crests, nine areas plus "any" (journal `mc_crests_8`, ten frame labels), 58–61 × 60–63 px by area (any, Kaer Morhen, White Orchard, Isle of Mists, Spiral 61 × 63; No Man's Land, Skellige 59 × 62; Vizima 58 × 61; Velen, Toussaint 58 × 60).
 - Group header accent bar, per quest type (main, secondary, contract, treasure hunt): 8 × 77, drawn 8 × 57.67 in the group header (height 0.749) and 8 × 77 in the quest row. Its columns: a 1 px highlight at 58 % alpha (main `#ff9200`), a 1 px almost transparent column, then 6 px of colour (main `#de7900` then `#ad5d00` / `#a55900`; secondary `#524d00` / `#423d00`; contract `#007c00` / `#006500`; treasure `#602900` / `#4a2000`).
@@ -1083,8 +1083,8 @@ worldmap 68 at scale 0.75: a rounded rectangle 37.58 × 31.52 px, ring and face 
 
 - Hint labels and hold prefixes: the game's glow `#000000` at 0x99, blur 3 × 3, strength 1.6, 3 passes. A quality-n box blur of width b has a variance of n(b² − 1)/12, so σ = 1.41 px; drawn as two stacked text shadows of radius 2σ = 2.83 px at 0.6 alpha (`w3-glow`).
 - Pin labels: drop shadow `#000000`, blur 2 × 2 in 3 passes, distance 1 at 45°, strength 2.0078 (`tfLabel` of worldmap 567). Three passes of a box blur 2 px wide have σ = √(3 × (2² − 1) / 12) = 0.866 px, a canvas shadow blur of 1.73 px; the canvas draws the text twice for the strength (section 7).
-- QuestAvailableBaW: glow `#fe864b`, blur 7 × 7, strength 2.48 (634/256 = 2.4765625 exactly, the movie's 8.8 fixed point), quality 2 → σ = 2.83 stage px, in stage pixels, drawn as two full passes and one at 0.48 (section 7). That drawing is the prototype's; the app draws the glow from the symbols file, where the extractor writes it as a `Filter` layer (Plan 04 Tasks 7 and 9).
-- QuestReturn: drop shadow `#333333`, blur 2 × 2, strength 20, distance 0, angle 45°, 1 pass, on the group that holds the "?" (section 7.5). In stage pixels like every filter: at the map scale the shadow still reaches 1 stage pixel, not 1.98. The canvas draws it with a box blur of its own on the alpha channel, because Chromium's canvas `filter: blur()` leaves an image unchanged for σ up to 0.6 and draws σ 0.8 and σ 1 alike (measured), and this blur is σ = √((2² − 1)/12) = 0.5 stage px.
+- QuestAvailableBaW: glow `#fe864b`, blur 7 × 7, strength 2.48 (634/256 = 2.4765625 exactly, the movie's 8.8 fixed point), quality 2 → σ = 2.83 stage px, in stage pixels. The extractor writes it into the pin's SVG as `feGaussianBlur` with that σ in the file's units, then `feComponentTransfer` with an alpha slope of strength × alpha, and the colour under the source (Plan 04 Task SVG; the canvas drew two full passes and one at 0.48 before).
+- QuestReturn: drop shadow `#333333`, blur 2 × 2, strength 20, distance 0, angle 45°, 1 pass, on the group that holds the "?" (section 7.5). In stage pixels like every filter: at the map scale the shadow still reaches 1 stage pixel, not 1.98. Its σ = √((2² − 1)/12) = 0.5 stage px. The extractor writes it as an SVG drop shadow of that σ (Plan 04 Task SVG). The canvas drew it with a box blur of its own on the alpha channel, because Chromium's canvas `filter: blur()` leaves an image unchanged for σ up to 0.6 (measured); `feGaussianBlur` has no such floor, and the pin stays open in section 11.6 as before.
 
 ### 4.6 Selection
 
@@ -1305,20 +1305,20 @@ Not prototyped; composed from prototyped elements.
 
 ### 7.1 Sprites and scale
 
-- Each symbol is the game's pin sprite frame, a list of fills, strokes, clips, bitmaps and filtered groups in the game's stage units, read by the extractor. The canvas draws each symbol once per symbol, state and pixel ratio with `Path2D` into a small canvas, and OpenLayers shows it as an `Icon` with `scale: 1 / pixelRatio`. Every stroke is at least one device pixel wide, as Flash draws it.
+- Each symbol is the game's pin sprite frame, a list of fills, strokes, clips, bitmaps and filtered groups in the game's stage units, read by the extractor, which writes each as picture files, one per device pixel ratio 1 to 3 and per scale (map and legend): an SVG, or a lossless WebP where the frame is one bitmap drawn no larger than its pixels (docs/data-sources.md, Art files). Every stroke is at least one device pixel wide, as Flash draws it. OpenLayers shows the map's picture for the map's pixel ratio as an `Icon` of the image's natural size with `scale` = CSS width ÷ natural width and the anchor in the image's pixels: an `Icon` sized in CSS pixels crops a raster at ratio 2 or 3 to its top-left quarter or ninth (QuestObjective at ratio 2: 15.40 % of pixels differing; 0.00 % at ratios 1 to 3 for Alchemic, MonsterNest, QuestObjective, RoadSign and QuestReturn drawn by OpenLayers against the same file in an `img`, Plan 04 Task SVG). The legend shows its picture as an `<img>`.
 - Scale on the map: 1.5 × 1.3227 = 1.984. The pin sprite's placement inside MapPinIco is 86,686 / 65,536 = 1.3227 (game files, a 16.16 fixed-point matrix value), and `StaticMapPinDescribed.configUI` sets the icon to `UNSELECTED_PIN_SCALE` 1.5 (ActionScript). A road sign (stage bounds 13.1 × 16.3) is therefore 26 × 32.3 px; the 2019 screenshots measure road signs 28–31 px tall.
 - Scale in the legend: 117,964 / 65,536 = 1.8 (game files: the filter list renderer's placement of the pin sprite).
-- On `/design` each pin box puts the symbol's origin where JPEXS 26.6.0, the reference renderer, puts it in its export of the frame (381 and 401 twips into a canvas of 791 × 878 twips, with 2 stage px more on each side), between pixels, and draws on a canvas of whole CSS px (`cssPixels`), so the check compares JPEXS's render unresampled (section 11.6). The map draws the same symbol on a whole pixel.
+- Each picture puts the symbol's origin where JPEXS 26.6.0, the reference renderer, puts it in its export of the frame (381 and 401 twips into a canvas of 791 × 878 twips, with 2 stage px more on each side), between pixels, in a picture of whole CSS px: 83 × 92 with the anchor at (39.797, 41.781) on the map, 76 × 84 with the anchor at (36.29, 38.09) in the legend. So the check compares JPEXS's render unresampled (section 11.6). The map draws the picture on a whole device pixel; the legend row places its `<img>` at whole CSS px, the anchor rounded: 0.44 px right of and 0.26 px above the exact place, where the canvas drew it between pixels before.
 - 8 px of room round each sprite for the selection glow. A selected sprite grows on each side until the whole glow fits: the glow is centred on the anchor at the pin's scale, 33.85 stage px × 1.984 = 67 px across, wider than most view boxes plus 8 px. A symbol's own filters need none: their reach is inside the symbol's view box.
 
 ### 7.2 Look
 
 | Element | Look | Source |
 |---|---|---|
-| Symbol | The game's shape and colours; the colours pass through the `--w3-pin-*` tokens by role (section 7.3) | game files |
-| Selected | The game's pin glow (worldmap class `PinGlow`, frame 0, extracted as the symbol `pinGlow`, 33.85 × 33.85): the glow bitmap, 31 × 30 placed at 0.8516 inside the symbol, and four `#ff9900` arcs; centred on the pin under the symbol, at the pin's scale and no other factor; drawn above other pins | game files; the glow's scale against the game is not verified |
+| Symbol | The game's shape and colours, in the extractor's picture files (section 7.3) | game files |
+| Selected | The game's pin glow (worldmap class `PinGlow`, frame 0, extracted as the symbol `pinGlow`, 33.85 × 33.85, written as picture files like a pin): the glow bitmap, 31 × 30 placed at 0.8516 inside the symbol, and four `#ff9900` arcs; centred on the pin under the symbol, at the pin's scale and no other factor; drawn above other pins | game files; the glow's scale against the game is not verified |
 | Dimmed | Every colour × 0.6, so white becomes `#999999` | game files (disabled pins `#999999`) |
-| QuestAvailableBaW | The symbol's glow of section 4.5, a `Filter` layer of the symbols file | game files |
+| QuestAvailableBaW | The symbol's glow of section 4.5, an SVG filter in its picture | game files |
 | Label | `tfLabel` of StaticMapPinBase (worldmap 567): 23 px, `#ffffff`, centred on x −2 from the pin's point (the field from −241, 478 wide), its baseline 34.68 px below it (the field at y 12.35, then the 2 px gutter and 18100 / 20480 × 23), whatever the symbol; the field is not scaled with the icon. The canvas sets it at 23 × `fontScale` (section 7.3), so its capitals are as tall as the DOM's | game files |
 | Label shadow | Section 4.5: `#000000`, σ 0.866 px, offset 1 px at 45°, drawn twice (strength 2) | game files |
 | Clusters | Atlas, section 12 | atlas |
@@ -1328,7 +1328,7 @@ Not prototyped; composed from prototyped elements.
 
 ### 7.3 How colours reach the canvas
 
-The canvas cannot use CSS variables. `src/map/tokens.ts` resolves each token through a hidden probe element's computed `color`. Each colour role of the pin model maps to a token, and a model colour equal to the token's game value takes the token's value, so the default theme draws every colour exactly as the file has it:
+The pins are the extractor's picture files and keep the game's colours whatever the theme: an SVG drawn as an image cannot read the page's custom properties, and recolouring each picture per theme would mean one file per theme (Plan 04 Task SVG; until then the canvas mapped each colour role of the pin model to a `--w3-pin-*` token). The canvas draws the atlas's own marks: the badge, a cluster's count box and the label. It cannot use CSS variables, so `src/map/tokens.ts` resolves each token through a hidden probe element's computed `color`:
 
 ```ts
 /** Colours and the font the canvas needs, read from the same CSS custom properties the DOM uses. */
@@ -1354,12 +1354,12 @@ export interface MapTokens {
 ```
 
 - `fontScale` stands in for `font-size-adjust`, which the canvas lacks: `--w3-cap` over the face's own cap height per em, measured on a 1000 px "H" (1.077 for the atlas face). Every canvas text size is multiplied by it, so the label's and the badge's capitals are as tall as the DOM's (section 3.3). It applies `--w3-cap` in every locale, while the DOM sets `font-size-adjust: none` for `:lang(ar|ja|ko|zh)`; in those locales the canvas's label and badge text is therefore set larger or smaller than the DOM's by the face's cap ratio (roadmap Task 6). The tokens are read again once the fonts are ready (`refreshWhenMapTokensReady`, `readMapTokens`), which measures `fontScale` on the loaded face, not a fallback.
-- The canvas does not follow a token change by itself. After one: read the tokens again, clear the style cache, call `layer.changed()`. A test checks the accent pixel changes after this.
+- The canvas does not follow a token change by itself. After one: read the tokens again, clear the style cache, call `layer.changed()`. A test checks that the badge's pixel follows `--w3-row` after this and the pin's ring does not change.
 - The map's pixel ratio is fixed when the map is created.
 
 ### 7.4 One source of shapes
 
-The extractor reads the pin sprite's frames from the world-map movie of the installed game at build time and writes them into the build output, which is never committed. There is no fallback symbol set: the first version's repository-drawn symbols are removed. Tests draw synthetic symbols in the model's form.
+The extractor reads the pin sprite's frames from the world-map movie of the installed game at build time and writes them as picture files into the build output, which is never committed. There is no fallback symbol set: the first version's repository-drawn symbols are removed. The extractor's tests build synthetic symbols in the model's form; the app's tests load synthetic pictures, SVG data URLs in the pin box (`pinArtSet` in `tests/browser.ts`).
 
 ### 7.5 The game's pin labels
 
@@ -1517,7 +1517,7 @@ Within thresholds of compared, at each device pixel ratio.
 
 The model alone against JPEXS (model fault) is within for 129 of 130 symbols; QuestAvailableBaW is outside because the model has no filters and the game draws that symbol with a glow (section 4.5), which the canvas adds.
 
-Since Plan 04 Task 7 the extractor reads both of the movie's filters, QuestAvailableBaW's glow and QuestReturn's drop shadow, into the symbols file as `Filter` layers, and the app draws them from the file. The prototype's model above had no filters, so the phase 1 and 2 numbers for QuestAvailableBaW were measured with the glow the canvas added. Plan 04 Task 16 measures the file's glow.
+Since Plan 04 Task 7 the extractor reads both of the movie's filters, QuestAvailableBaW's glow and QuestReturn's drop shadow, into the model as `Filter` layers; the extractor writes them into the pins' pictures (Plan 04 Task SVG). The prototype's model above had no filters, so the phase 1 and 2 numbers for QuestAvailableBaW were measured with the glow the canvas added. Plan 04 Task 16 measures the file's glow.
 
 The six symbols that are not vector shapes (section 7.5), against JPEXS renders of the game's frames, each judged against its own calibration (the canvas against JPEXS's render of the same model). Numbers are share / SSIM at ratios 1, 2 and 3.
 
@@ -1766,7 +1766,7 @@ An entry judged against a screenshot (fixed thresholds) is compared as opaque; e
 
 Scope: fidelity is per element. Every game element on `/design` is compared on its own: the pins (map, legend and selected), the frames, the interface symbols, and the interface parts JPEXS exported. The composite boxes and the screens are the atlas's own layout, built from game elements; they are not fidelity targets, because the atlas adds features the game does not have. The composites left out are `legend/row/*`, `legend/arrows/rest`, `keys/hint/rest`, `dialog/checkRow/*`, `dialog/shortcuts/rest`, `dialog/interior/*`, `shell/tab/selected`, `shell/region-name/rest`, `card/feature/rest`, and the other composite boxes of `/design` (buttons, layer switch, search, floor preview, quest panel). Their geometry is tested against the game's fields instead (the drawing fixes below). The groups `app screens` and `app screenshot map pins` are not built for the same reason; the pins are compared per element against JPEXS renders.
 
-The check ran on 2026-12-09 against this branch's build with the real game's extraction, with 476 entries built from `reference/ui-reference/`, at ratios 1, 2 and 3. Within of compared, and open:
+The check ran on 2026-12-09 against this branch's build with the real game's extraction, with 476 entries built from `reference/ui-reference/`, at ratios 1, 2 and 3, last after Plan 04 Task SVG moved every game element from the app's canvas to the extractor's SVG and WebP files (sections 4.3 and 7.1, docs/data-sources.md Art files). Within of compared, and open:
 
 | Group | @1 | @2 | @3 |
 |---|---|---|---|
@@ -1777,13 +1777,13 @@ The check ran on 2026-12-09 against this branch's build with the real game's ext
 | app composites vs model render | 185/186, open 1 | 185/186, open 1 | 185/186, open 1 |
 | app ui parts vs JPEXS | 18/18 | 18/18 | 18/18 |
 
-1,419 of 1,428 comparisons are within; none is outside; 9 are open, all QuestReturn's. Its entries carry the open cause: "QuestReturn's drop shadow: JPEXS draws this filter differently under a text field than under a shape, and neither JPEXS's blur nor the canvas's is known to be Scaleform's; a capture of the running game would settle it." Share / SSIM, and the thresholds an entry passes beyond when it does:
+1,419 of 1,428 comparisons are within; none is outside; 9 are open, all QuestReturn's: the same counts as the canvas's run before Task SVG. Its entries carry the open cause: "QuestReturn's drop shadow: JPEXS draws this filter differently under a text field than under a shape, and neither JPEXS's blur nor the canvas's is known to be Scaleform's; a capture of the running game would settle it." (The cause is the manifest's, written while the canvas drew the pins; the blur is now the SVG filter's.) Share / SSIM, and the thresholds an entry passes beyond when it does:
 
 | Entry | @1 | @2 | @3 |
 |---|---|---|---|
-| pins/QuestReturn/map | 47.04 % / 0.7762 (share above 30.19 %, SSIM below 0.8088) | 31.67 % / 0.9321 (share above 29.13 %, SSIM below 0.9364) | 21.64 % / 0.9533 (SSIM below 0.9537) |
-| pins/QuestReturn/legend | 46.07 % / 0.7713 (SSIM below 0.8144) | 25.03 % / 0.9282 (within) | 24.74 % / 0.9535 (share above 20.90 %) |
-| pins/QuestReturn/selected | 4.50 % / 0.9534 (within) | 2.62 % / 0.9884 (within) | 1.71 % / 0.9929 (within) |
+| pins/QuestReturn/map | 48.68 % / 0.7814 (share above 30.19 %, SSIM below 0.8088) | 30.58 % / 0.9404 (share above 29.13 %) | 21.04 % / 0.9575 (within) |
+| pins/QuestReturn/legend | 45.45 % / 0.7722 (SSIM below 0.8144) | 26.77 % / 0.9299 (within) | 25.23 % / 0.9560 (share above 20.90 %) |
+| pins/QuestReturn/selected | 4.01 % / 0.9384 (within) | 2.57 % / 0.9897 (within) | 1.86 % / 0.9929 (within) |
 
 Exempt and not compared: `pins/badge/rest` and `pins/cluster-one-type/rest` (section 12) and `pins/label/rest` (section 11.4, whose table holds the label's measured properties). Not compared yet: Plan 05 Task 5B's quest frames `frames/frameHeader/rest`, `frames/frameHeaderDown/rest`, `frames/frameHeaderFocus/rest`, `frames/frameSelectJournal/rest`, `frames/frameSelectObjective/rest` and `frames/frameSelectTracker/rest`, which Plan 05 Task 5 Step 9 measures and adds; the run lists them as not compared and fails on them until then.
 
@@ -1791,13 +1791,13 @@ Exempt and not compared: `pins/badge/rest` and `pins/cluster-one-type/rest` (sec
 
 | Box | @1 | @2 | @3 |
 |---|---|---|---|
-| `symbols/pinGlow/rest` | 9.78 % / 0.9841 | 2.81 % / 0.9902 | 3.30 % / 0.9936 |
-| `symbols/groupArrowOpen/rest` | 0.00 % / 0.9985 | 0.00 % / 0.9969 | 0.00 % / 0.9980 |
-| `symbols/questBar*/rest` (4) | 0.00 % / 1.0000 | 0.00 % / 0.9979 or more | 0.00 % / 0.9976 or more |
+| `symbols/pinGlow/rest` | 9.90 % / 0.9845 | 2.81 % / 0.9901 | 3.32 % / 0.9936 |
+| `symbols/groupArrowOpen/rest` | 0.00 % / 0.9999 | 0.00 % / 0.9967 | 0.00 % / 0.9970 |
+| `symbols/questBar*/rest` (4) | 0.00 % / 0.9996 or more | 0.00 % / 0.9973 or more | 0.00 % / 0.9974 or more |
 | `symbols/checkOff/rest` | 14.13 % / 0.9982 | 12.96 % / 0.9984 | 8.70 % / 0.9986 |
 | `symbols/checkOn/rest` | 9.91 % / 0.9980 | 6.73 % / 0.9977 | 4.55 % / 0.9979 |
-| `symbols/changeArrow/rest` | 0.00 % / 1.0000 | 0.00 % / 0.9984 | 0.00 % / 0.9981 |
-| `symbols/crest*/rest` (7) | 0.00 % / 1.0000 | 0.00 % / 0.9990 or more | 0.00 % / 0.9981 or more |
+| `symbols/changeArrow/rest` | 0.00 % / 0.9994 | 0.00 % / 0.9983 | 0.00 % / 0.9977 |
+| `symbols/crest*/rest` (7) | 0.00 % / 1.0000 | 0.00 % / 0.9974 or more | 0.00 % / 0.9973 or more |
 | `frames/frameMap/rest`, top left corner (616) | 0.00 % / 0.9993 | 0.00 % / 0.9999 | 0.00 % / 0.9998 |
 | `frames/frameSelectMap/rest`, top left corner (611, frame 1) | 20.31 % / 0.9943 | 7.53 % / 0.9983 | 5.29 % / 0.9981 |
 
@@ -1805,11 +1805,13 @@ A frame is compared by its top left corner, which Flash never scales, because th
 
 How the check measures, where it differs from the prototype's harness:
 
-- A box is cut out of its element screenshot at its position rounded to whole CSS px (`boxInCapture`), because Chromium paints a canvas there while Playwright clips to the whole CSS px round the box's rectangle.
+- A box is cut out of its element screenshot at its position rounded to whole CSS px (`boxInCapture`), because Chromium paints an image there while Playwright clips to the whole CSS px round the box's rectangle.
 - The references draw a line thinner than one device pixel one device pixel wide, as Flash and the app do; they are rendered by an exact copy of the model library (no rounding to 0.01 px), and the specs of the tab icon, the tracker's pins and the map selection are resolved from their game placements. A selected pin's calibration is the looser of its two parts' (the pin's map calibration and the glow's composite calibration): the larger share and the lower SSIM, which loosens its limit against either part's alone.
 - The model is fitted to the extractor's element where the two differ: `build/ui.ts` `placed()` scales the model by the view boxes when they differ by more than 1 %, and positions it by the two bounds when neither the element's own coordinates nor its placement fits. In this run only the tab's icon took a scale, 0.5530 (`tabIconMap`, `tabIconMapSelected`: the model's 85 px icon against the 47 px placed one), and no element took a position from the bounds. The frame references are nine-sliced to the app's whole-px box with the app's slice (`css9`), so the frame comparison is close to self-consistent (under 1 px of stretch); their corners are checked against JPEXS above.
 
-Drawing fixes this check made (each with tests): the pin boxes at JPEXS's placement on whole-px canvases (section 7.1); the extractor's nine-slice by the scaling grid (section 4.1); the interface symbols drawn by the canvas at whole px, bilinear without mipmaps, and the feature card's band box at its image's size (section 4.3); the frames nine-sliced to whole px, and `/design`'s frame boxes at whole px (section 4.1); the tracked objective's pin and the layer switch's arrows keeping their drawing's place in the whole-px images (sections 6.6 and 6.13); the legend icon's origin (section 6.5). Geometry fixed against the game's fields: the search field's text (section 6.4), the dialog's header, title and message (section 6.10), the key hint and the check box row (sections 4.4 and 6.11), the text buttons' and the region name's baseline (sections 6.7 and 12), and the pin label (sections 7.2 and 11.4).
+Drawing fixes this check made (each with tests): the pin boxes at JPEXS's placement in whole-px pictures (section 7.1); the extractor's nine-slice by the scaling grid (section 4.1); the interface symbols as images of whole px, their bitmaps sampled bilinearly without mipmaps, and the feature card's band box at its image's size (section 4.3); the frames nine-sliced to whole px, and `/design`'s frame boxes at whole px (section 4.1); the tracked objective's pin and the layer switch's arrows keeping their drawing's place in the whole-px images (sections 6.6 and 6.13); the legend icon's origin (section 6.5). Geometry fixed against the game's fields: the search field's text (section 6.4), the dialog's header, title and message (section 6.10), the key hint and the check box row (sections 4.4 and 6.11), the text buttons' and the region name's baseline (sections 6.7 and 12), and the pin label (sections 7.2 and 11.4).
+
+Plan 04 Task SVG redrew every compared element from the extractor's files and ran the check before and after on the same references. Median share before → after, at ratios 1, 2 and 3: app pins map 7.77 / 4.78 / 3.63 % → 7.77 / 4.75 / 3.63 %; app pins legend 9.26 / 5.27 / 3.39 % → 9.25 / 5.25 / 3.36 %; app composites 0.82 / 0.49 / 0.33 % → 0.85 / 0.59 / 0.47 %; app ui parts 0.00 % → 0.00 %. 794 of the 1,428 comparisons have the same share. The largest increases are QuestAvailableBaW, whose glow is now an SVG filter (map @1 32.68 → 38.07 %, within), and `symbols/trackIndicator/rest` at ratio 3 (2.96 → 20.03 %, within). The least room left under a threshold: `pins/QuestObjective/legend` at ratio 2 and `symbols/tabSelectedBand/rest` at ratio 1, 0.0007 and 0.0009 above their SSIM limits (0.0051 before), and `pins/QuestObjective/map` at ratio 1, 0.88 points under its share limit (2.00 before). Drawing fixes of that task (each with tests): a bitmap drawn smaller than its pixels sampled on the device pixels by the extractor, its edge and its clip covered by area and the two multiplied (section 4.3; the clip alone took QuestObjective's map picture at ratio 1 to SSIM 0.9421, below its 0.9479, and the anti-aliased clip of an `OffscreenCanvas` put `symbols/trackerPinObjective/rest` outside, where the area model gives 0.00 % at every ratio); a stroke of at least one device pixel written into each ratio's file (section 4.1); `will-change: transform` on an SVG symbol (section 4.3); the map's `Icon` at the image's natural size (section 7.1).
 
 ## 12. The atlas's own elements
 
@@ -1847,9 +1849,9 @@ Not verified, and what would settle it:
 - The localized case of strings the code does not upper-case (the "tracked" tag: the model's design text says TRACKED, the 2019 capture says Tracked). A capture of the current game.
 - The quest row's level field: the code writes `data.area`, which the game script fills; the capture shows it empty. The game's journal script would settle it.
 - Which crest the game shows for a quest of the Velen and Novigrad world (`no_mans_land` or `velen`; the atlas takes `no_mans_land`), and whether the group header's label is upper-cased by the code. The game's journal script would settle both.
-- QuestReturn's drop shadow (section 7.5). Its glyph matches JPEXS's render of the frame, but the shadow differs from it by 10–31 % of pixels (section 11.2). The app's check (section 11.6), share / SSIM at ratios 1, 2 and 3: map 47.04 % / 0.7762, 31.67 % / 0.9321, 21.64 % / 0.9533; legend 46.07 % / 0.7713, 25.03 % / 0.9282, 24.74 % / 0.9535; selected 4.50 % / 0.9534, 2.62 % / 0.9884, 1.71 % / 0.9929. The entry stays open. JPEXS draws the same filter differently under a text field than under the same glyph as a shape (it differs from itself by the same amount; without the filter, by 3 %), and its blur reaches further right and down than left and up (measured on a test square). Neither JPEXS's blur nor the canvas's is known to be Scaleform's. A capture of the running game would settle it.
+- QuestReturn's drop shadow (section 7.5). Its glyph matches JPEXS's render of the frame, but the shadow differs from it by 10–31 % of pixels (section 11.2). The app's check (section 11.6), share / SSIM at ratios 1, 2 and 3: map 48.68 % / 0.7814, 30.58 % / 0.9404, 21.04 % / 0.9575; legend 45.45 % / 0.7722, 26.77 % / 0.9299, 25.23 % / 0.9560; selected 4.01 % / 0.9384, 2.57 % / 0.9897, 1.86 % / 0.9929. The entry stays open. JPEXS draws the same filter differently under a text field than under the same glyph as a shape (it differs from itself by the same amount; without the filter, by 3 %), and its blur reaches further right and down than left and up (measured on a test square). Neither JPEXS's blur nor the SVG filter's is known to be Scaleform's. A capture of the running game would settle it.
 - The pin glow's scale (drawn at the pin's map scale 1.984; `UNSELECTED_PIN_SCALE` 1.5 alone, without the sprite's 1.3227 placement, is the other reading) and the BaW glow's scale against the game.
-- Scaleform's filters (blur passes, quality) are approximated: in the DOM with CSS shadows; on the canvas, every `Filter` layer of the symbols file, QuestReturn's drop shadow and QuestAvailableBaW's glow alike, with the app's own box blur from the file's numbers (Plan 04 Task 9), never canvas `blur()`. Scaleform's text anti-aliasing is not reproduced.
+- Scaleform's filters (blur passes, quality) are approximated: in the DOM with CSS shadows; in the extractor's pictures, every `Filter` layer of the model, QuestReturn's drop shadow and QuestAvailableBaW's glow alike, as an SVG `feGaussianBlur` of the box blurs' σ (Plan 04 Task SVG; the canvas's own box blur before). Scaleform's text anti-aliasing is not reproduced.
 - Bitmap and gradient fills under nine-slice stretch are scaled uniformly instead of per slice.
 - The easing curves of code tweens; the atlas has none of those transitions.
 - Fractional device pixel ratios (1.25, 1.5). Elements were compared at 1, 2 and 3 only.

@@ -142,17 +142,25 @@ test("the highlighted tracker sample draws its selection frame from aria-current
   }
 });
 
-test("without an extraction the cluster badge is drawn: its centre is the row band", async () => {
+test("without an extraction the cluster badge is drawn in CSS: a disc in the row band", async () => {
   await openApp("/design");
   await expect.element(heading()).toBeVisible();
-  const centre = () => {
-    const canvas = box("pins/badge/rest")[0]?.querySelector("canvas");
-    if (canvas === null || canvas === undefined || canvas.width === 0) return [];
-    const x = Math.floor(canvas.width / 2);
-    const y = Math.floor(canvas.height / 2);
-    return [...canvas.getContext("2d")!.getImageData(x, y, 1, 1).data];
-  };
-  await expect.poll(centre).toEqual([0, 0, 0, 191]);
+  const badge = box("pins/badge/rest")[0]?.firstElementChild;
+  if (!(badge instanceof HTMLElement)) throw new Error("no badge");
+  const style = getComputedStyle(badge);
+  const { width, height } = badge.getBoundingClientRect();
+  expect([
+    width,
+    height,
+    style.backgroundColor,
+    Number.parseFloat(style.borderTopLeftRadius) > 15,
+  ]).toEqual([30, 30, "rgba(0, 0, 0, 0.75)", true]);
+});
+
+test("the components page draws no canvas: the game's pictures are images, its parts CSS", async () => {
+  await openApp("/design");
+  await expect.element(heading()).toBeVisible();
+  expect(document.querySelectorAll("canvas")).toHaveLength(0);
 });
 
 // Chromium's own accessibility tree, every frame of it. Vitest's role queries do not leave out an

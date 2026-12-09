@@ -283,8 +283,8 @@ async function extractOpened(
   }
   coverage.source({ family: "pin-types", found: pinTypes.size, emitted: pinTypes.size });
   const legend = buildLegend(context, [...pinTypes]);
-  const pinSymbols = buildPinSymbols(context, [...pinTypes]);
-  const uiElements = buildUiElements(context);
+  const pinSymbols = await buildPinSymbols(context, [...pinTypes]);
+  const uiElements = await buildUiElements(context);
 
   const strings = Record.fromEntries(marked);
   const locale = Schema.decodeSync(LocaleTag)(ENGLISH);

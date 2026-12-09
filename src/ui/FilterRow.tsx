@@ -1,16 +1,8 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { PinSymbol } from "../data/schema.ts";
+import type { PinArt } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import {
-  context2d,
-  drawSymbolAt,
-  LEGEND_SCALE,
-  TWIPS_PER_PIXEL,
-  type PinArt,
-} from "../map/pin-symbols.ts";
-import { tokensOnceFontsReady } from "../map/tokens.ts";
-import { GameSymbol, usePixelRatio } from "./gameUi.tsx";
+import { artFile, GameSymbol, usePixelRatio } from "./gameUi.tsx";
 
 /** `id` added to `hidden` when it is not there, removed when it is. */
 export const toggled = <A extends string>(hidden: ReadonlyArray<A>, id: A): ReadonlyArray<A> =>
@@ -102,51 +94,25 @@ export const LEGEND_ICON_BOX =
 const LEGEND_ORIGIN = [19.85, 18.35] as const;
 
 /**
- * The symbol at the legend's scale with its origin at `LEGEND_ORIGIN` of the row, on a canvas of the
- * whole CSS px round its view box (section 7.1), the origin drawn between pixels where it falls. It
- * draws again when the pixel ratio changes, so that it stays sharp after a zoom or on another screen.
+ * The symbol's picture at the legend's scale, its file for the device pixel ratio, with the pin's
+ * anchor at `LEGEND_ORIGIN` of the row, rounded to the nearest whole CSS px so that the picture is
+ * not resampled (section 7.1). The picture's empty margin takes no pointer events.
  */
-export function LegendIcon(props: { readonly symbol: PinSymbol; readonly art: PinArt }): ReactNode {
+export function LegendIcon(props: { readonly symbol: PinArt }): ReactNode {
   const ratio = usePixelRatio();
-  const [x, y, width, height] = props.symbol.viewBox;
-  const perTwip = LEGEND_SCALE / TWIPS_PER_PIXEL;
+  const { legend } = props.symbol;
   const [originX, originY] = LEGEND_ORIGIN;
-  const left = Math.floor(originX + x * perTwip);
-  const top = Math.floor(originY + y * perTwip);
-  const boxWidth = Math.ceil(originX + (x + width) * perTwip) - left;
-  const boxHeight = Math.ceil(originY + (y + height) * perTwip) - top;
   return (
-    <canvas
+    <img
+      alt=""
       aria-hidden="true"
-      className="absolute block"
-      style={{ left, top, width: boxWidth, height: boxHeight }}
-      ref={(canvas) => {
-        if (canvas === null) return;
-        // The icons of one commit share one read of the tokens. A read that settles after the
-        // canvas is gone, or after a newer draw has begun, draws nothing.
-        let cancelled = false;
-        void tokensOnceFontsReady().then((tokens) => {
-          if (cancelled) return;
-          const size = [Math.round(boxWidth * ratio), Math.round(boxHeight * ratio)] as const;
-          const origin = [(originX - left) * ratio, (originY - top) * ratio] as const;
-          // Setting the size clears the canvas and resets its transform.
-          canvas.width = size[0];
-          canvas.height = size[1];
-          drawSymbolAt(
-            context2d(canvas),
-            props.symbol,
-            props.art,
-            tokens,
-            ratio,
-            LEGEND_SCALE,
-            false,
-            origin,
-          );
-        });
-        // React 19 calls this on unmount and before the ref callback runs again.
-        return () => {
-          cancelled = true;
-        };
+      src={`${import.meta.env.BASE_URL}${artFile(legend.files, ratio)}`}
+      width={legend.width}
+      height={legend.height}
+      className="pointer-events-none absolute block max-w-none"
+      style={{
+        left: Math.round(originX - legend.anchor[0]),
+        top: Math.round(originY - legend.anchor[1]),
       }}
     />
   );

@@ -23,6 +23,13 @@ import { readMapSettings } from "../../tools/extract/map-settings.ts";
 import { readPinFile } from "../../tools/extract/pins.ts";
 import { createTagIndex, readQuestSources, resolveQuests } from "../../tools/extract/quests.ts";
 import { type RegionSource, discoverRegions, readAreas } from "../../tools/extract/regions.ts";
+import {
+  PIN_MOVIE,
+  PIN_SPRITE_CLASS,
+  loadMovie,
+  pinSymbols,
+  readFonts,
+} from "../../tools/extract/pin-symbols.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
 import { UI_ELEMENTS, UI_MOVIES, type UiElementEntry } from "../../tools/extract/ui-elements.ts";
@@ -478,7 +485,23 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     });
     const ids = pins.symbols.map((symbol) => symbol.id);
     expect(ids.length).toBe(136);
-    const layers = pins.symbols.flatMap((symbol) => symbol.layers);
+    // Each symbol's pictures at the map's and the legend's scale, one file per pixel ratio.
+    for (const symbol of pins.symbols) {
+      for (const file of [...symbol.map.files, ...symbol.legend.files]) {
+        expect(file).toMatch(new RegExp(`^data/pins/${symbol.id}-(?:map|legend)\\.`));
+      }
+    }
+    // The layers the pictures are drawn from: the extractor's model of the movie.
+    const game = openGame(root!);
+    const movie = loadMovie(game, PIN_MOVIE);
+    const fonts = readFonts(game);
+    const { symbols } = pinSymbols(movie.movie, PIN_SPRITE_CLASS, {
+      textures: movie.textures,
+      ...(fonts === undefined ? {} : { fonts }),
+    });
+    game.close();
+    expect(symbols.map((symbol) => symbol.id)).toEqual(ids);
+    const layers = symbols.flatMap((symbol) => symbol.layers);
     const drawn = layers.flatMap((layer) =>
       layer._tag === "Clip" || layer._tag === "Filter" ? layer.layers : [layer],
     );
@@ -489,7 +512,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       layers.filter((layer) => layer._tag === "Clip").length,
     ]).toEqual([805, 77, 37]);
     const kinds = (id: string) =>
-      pins.symbols
+      symbols
         .find((symbol) => symbol.id === id)!
         .layers.map((layer) =>
           layer._tag === "Filter"
@@ -516,7 +539,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "Filter(Fill)",
       "Filter(Fill) Fill",
     ]);
-    const filtered = pins.symbols.filter((symbol) =>
+    const filtered = symbols.filter((symbol) =>
       symbol.layers.some((layer) => layer._tag === "Filter"),
     );
     expect(filtered.map((symbol) => symbol.id)).toEqual(["QuestAvailableBaW", "QuestReturn"]);
@@ -538,7 +561,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       },
     ]);
     const images = drawn.flatMap((layer) => (layer._tag === "Image" ? [layer] : []));
-    expect([images.length, new Set(images.map((image) => image.href)).size]).toEqual([5, 4]);
+    expect([images.length, new Set(images.map((image) => image.bitmap)).size]).toEqual([5, 4]);
     expect(images.map((image) => [image.width, image.height])).toEqual([
       [32, 32],
       [32, 32],
@@ -546,7 +569,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       [128, 128],
       [128, 128],
     ]);
-    const questReturn = pins.symbols.find((symbol) => symbol.id === "QuestReturn")!;
+    const questReturn = symbols.find((symbol) => symbol.id === "QuestReturn")!;
     expect(questReturn.viewBox).toEqual([-97, -149, 194, 301]);
     expect(questReturn.layers[0]).toMatchObject({
       _tag: "Filter",
@@ -565,7 +588,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       ],
     });
     expect(
-      pins.symbols.filter((symbol) => symbol.layers.some((layer) => layer._tag === "Clip")).length,
+      symbols.filter((symbol) => symbol.layers.some((layer) => layer._tag === "Clip")).length,
     ).toBe(20);
     expect(
       Math.max(...layers.map((layer) => (layer._tag === "Clip" ? layer.clips.length : 0))),
@@ -593,32 +616,32 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       strokes.filter((key) => key === "butt/miter/10").length,
     ]).toEqual([58, 19]);
     expect(
-      pins.symbols.every(
+      symbols.every(
         ({ viewBox: [x, y, width, height] }) =>
           x <= 0 && y <= 0 && x + width >= 0 && y + height >= 0,
       ),
     ).toBe(true);
     // The symbol of the largest `viewBox[side]` among `symbols`, and that value.
-    const largest = (symbols: typeof pins.symbols, side: 2 | 3) => {
-      const top = symbols.reduce((a, b) => (b.viewBox[side] > a.viewBox[side] ? b : a));
+    const largest = (among: typeof symbols, side: 2 | 3) => {
+      const top = among.reduce((a, b) => (b.viewBox[side] > a.viewBox[side] ? b : a));
       return [top.id, top.viewBox[side]];
     };
     expect([
-      Math.min(...pins.symbols.map((symbol) => symbol.viewBox[2])),
-      Math.min(...pins.symbols.map((symbol) => symbol.viewBox[3])),
+      Math.min(...symbols.map((symbol) => symbol.viewBox[2])),
+      Math.min(...symbols.map((symbol) => symbol.viewBox[3])),
     ]).toEqual([72, 111]);
-    expect(largest(pins.symbols, 2)).toEqual(["Enchanter", 473]);
+    expect(largest(symbols, 2)).toEqual(["Enchanter", 473]);
     // With its glow's reach; the tallest outline, which docs/data-sources.md measures, is 459.
-    expect(largest(pins.symbols, 3)).toEqual(["QuestAvailableBaW", 587]);
+    expect(largest(symbols, 3)).toEqual(["QuestAvailableBaW", 587]);
     expect(
       largest(
-        pins.symbols.filter((symbol) => !filtered.includes(symbol)),
+        symbols.filter((symbol) => !filtered.includes(symbol)),
         3,
       ),
     ).toEqual(["Player", 459]);
     const same = (a: string, b: string) =>
-      JSON.stringify(pins.symbols.find((s) => s.id === a)!.layers) ===
-      JSON.stringify(pins.symbols.find((s) => s.id === b)!.layers);
+      JSON.stringify(symbols.find((s) => s.id === a)!.layers) ===
+      JSON.stringify(symbols.find((s) => s.id === b)!.layers);
     expect([
       same("SideQuest", "StoryQuest"),
       same("HorseRace", "NonQuestHorseRace"),

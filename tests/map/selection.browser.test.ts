@@ -24,15 +24,15 @@ import {
 } from "../../src/map/features.ts";
 import { featureLabel } from "../../src/data/names.ts";
 import { MOVE_DURATION_MS, moveTo } from "../../src/map/motion.ts";
-import type { PinArt } from "../../src/map/pin-symbols.ts";
+import type { PinArtSet } from "../../src/map/pin-art.ts";
 import {
   CLUSTER_FIT_PADDING,
   FOOTPRINT_OVERLAY,
   HOVER_DELAY_MS,
   attachMapInteractions,
 } from "../../src/map/selection.ts";
-import { wait } from "../browser.ts";
-import { feature, glowSymbol, ringSymbol } from "../builders.ts";
+import { pinArtSet, wait } from "../browser.ts";
+import { feature } from "../builders.ts";
 
 const FEATURES = [
   feature("a", "RoadSign", 0, 0),
@@ -45,11 +45,7 @@ const SIGN = "fixture-land/RoadSign/sign";
 const CAVE = Schema.decodeSync(FloorId)("cave.t");
 // An opaque square glow 720 twips across, 71 CSS px at the map scale (the game's is about 67): it
 // reaches over a pin 42 px away, the nearest a pin can be without joining the selected one's cluster
-const ART: PinArt = {
-  symbols: new Map([["RoadSign", ringSymbol("RoadSign")]]),
-  images: new Map(),
-  glow: glowSymbol(360),
-};
+const ART: PinArtSet = await pinArtSet(["RoadSign"], [360, 360]);
 const olFootprint = (
   id: string,
   minX: number,
@@ -83,7 +79,7 @@ afterEach(async () => {
 const mount = async ({
   features = FEATURES,
   art,
-}: { features?: ReadonlyArray<AtlasFeature>; art?: PinArt } = {}) => {
+}: { features?: ReadonlyArray<AtlasFeature>; art?: PinArtSet } = {}) => {
   const target = document.createElement("div");
   target.style.cssText = "width:400px;height:400px;position:absolute;left:0;top:0";
   target.tabIndex = 0;

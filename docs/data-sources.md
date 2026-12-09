@@ -543,7 +543,7 @@ Read on 2026-12-08 from build `5.0.0.1145604`. Method:
 - A strict reader written from the public SWF specification decoded every tag of the movie. Every decoded tag consumed exactly its stated length, and the tag list ends at the declared length.
 - The container rules were checked on all 125 distinct `.redswf` paths in the bundles.
 - The pin sprite was resolved frame by frame into drawing layers.
-- Each layer was drawn with `Path2D` in Chromium (Playwright 1.65.2) next to an SVG of the same frame from an earlier, independent reader, and the pixels were compared.
+- Each layer was drawn with `Path2D` in Chromium (Playwright 1.65.2) next to an SVG of the same frame from an earlier, independent reader, and the pixels were compared. The atlas now writes each frame as SVG files (Art files, below).
 
 No shape data from the movie is in this repository. Only names and counts are quoted here.
 
@@ -712,7 +712,7 @@ What a labelled frame contains:
 - Nesting: at most 3 sprites below the pin sprite. The labelled frames use 80 nested sprites, 78 of them in the vector frames, and every one has a single frame.
 - Colour transforms: only in Enemy and EnemyDead (multiply 0.30859375, add 176 to red) and in HorseRacingNPC (add 176 to blue). All three are bitmap frames.
 - Masks: clip depths occur in 20 frames: AlchemyTable, BanditCamp_1 to 3, BossAndTreasure_1 to 3, Cammerlengo, DyeMerchant, MonsterNest_1 to 3, NotDiscoveredPOI_1 to 3, RescuingTown_2 and 3, TreasureHuntMappin_1 to 3. The mask is always shape 4: one fill and no lines, placed 43 times. Masks are nested at most two deep.
-- Ignored fields: ratio is set in 39 placements and does nothing for shapes. Filters appear in 2 placements: a glow on QuestAvailableBaW (sprite 406; colour `#fe864b`, blur 7 × 7, strength 634/256, 2 passes, outer, no knockout) and a drop shadow on QuestReturn. The outline measures in this section do not use them; the symbols file carries each as a Filter layer that holds one Fill.
+- Ignored fields: ratio is set in 39 placements and does nothing for shapes. Filters appear in 2 placements: a glow on QuestAvailableBaW (sprite 406; colour `#fe864b`, blur 7 × 7, strength 634/256, 2 passes, outer, no knockout) and a drop shadow on QuestReturn. The outline measures in this section do not use them; the extractor's model carries each as a Filter layer that holds one Fill.
 
 130 labels are pure vector. Six are not:
 
@@ -733,7 +733,7 @@ The 130 vector labels draw 138 distinct shapes: 39 DefineShape, 65 DefineShape2 
 Units and bounds:
 
 - The sprite's origin is the pin's anchor. It lies inside the bounds of every symbol.
-- Bounds in the sprite's own units: 72 to 473 twips wide (3.6 to 23.65 px) and 111 to 459 twips high (5.55 to 22.95 px). These are outline bounds: they exclude a filter's reach. In the symbols file the viewBox includes it, so QuestAvailableBaW is 587 twips high with its glow (the tallest outline is Player's, 459) and QuestReturn is 301 high with its drop shadow.
+- Bounds in the sprite's own units: 72 to 473 twips wide (3.6 to 23.65 px) and 111 to 459 twips high (5.55 to 22.95 px). These are outline bounds: they exclude a filter's reach. In the extractor's model the viewBox includes it, so QuestAvailableBaW is 587 twips high with its glow (the tallest outline is Player's, 459) and QuestReturn is 301 high with its drop shadow.
 - On the map the game scales them by 1.3227. At 1080p a symbol is therefore about 4.8 to 31.3 px wide on screen. That is before any scaling by code at run time, which was not checked.
 
 Paint:
@@ -796,6 +796,30 @@ Size and accuracy:
 | Accuracy at 16× | Largest difference 161. 0.108 % of inked pixels differ by more than 64, 0.80 % by more than 32 |
 
 The differences are anti-aliasing seams one pixel wide where two fills meet. Their share falls about threefold from 8× to 16×. Rounding to whole twips was tried and rejected: 0.38 % of pixels differed by more than 64 at 16×, with a largest difference of 205. Two runs gave byte-identical files.
+
+That form is the extractor's model. Since Plan 04 Task SVG it is not published: the extractor writes each element as art files (below), and `pin-symbols.<hash>.json` and `ui-elements.<hash>.json` only index them.
+
+### Art files
+
+Each pin picture and each interface element is written at build time into the git-ignored `public/data/`, under `data/pins/` or `data/ui/`, as one file per device pixel ratio 1, 2 and 3, named `<element>.<content hash>.<extension>` (`tools/extract/art.ts`, `tools/extract/svg.ts`). The indexes name the three files and the size in whole CSS px; a pin's entry also names its anchor. A file whose content is the same at two ratios is written once.
+
+- **SVG** for every element that is not one bitmap. Chromium ignores `@media (resolution)` inside an SVG drawn as an image (measured), so each ratio has its own document, in which a stroke is at least one device pixel wide. The miter limit is written as 10, the canvas's: SVG's default is 4. A bitmap inside an element is embedded as a data URL, lossless WebP or PNG, whichever is smaller: an SVG drawn as an image loads nothing else. Where the bitmap is drawn smaller than its pixels, it is sampled on the ratio's device pixels first (bilinear, premultiplied, without mipmaps, `deviceSampled`), because Chromium mipmaps a bitmap inside an SVG image.
+- **Lossless WebP or PNG**, whichever is smaller, for an element that is one bitmap clipped to its own quad (`pureBitmap`, corners within 0.5 twips), at each ratio where none of its pixels is enlarged: it is sampled on that ratio's device pixels, the clip and the quad's edge each anti-aliased by area and the two coverages multiplied, as the canvas that drew these elements before did (measured against that canvas: trackerPinObjective within 8 levels in every pixel; the clip alone, or the quad alone, puts a pin's edge outside its fidelity thresholds). Where the bitmap is enlarged, the element stays an SVG embedding the bitmap, which the browser enlarges at the bitmap's own size. The map vignette (worldmap 786) is a bitmap the game enlarges to 2930.5 × 1053.5 px; it stays one lossless WebP or PNG at its own pixels, which the page enlarges.
+- **Text** of a pin is already glyph outlines in the model (DefineFont3), so it is written as paths.
+
+The simplification pass runs on every document: layers that draw nothing (an invisible paint, empty path data, an image clipped to nothing, a clip or filter left without layers) are dropped; path coordinates keep the model's tenth of a twip, other numbers at most 3 decimals (4 for opacities, 5 for matrices and placements); path data takes, per command, the shorter of the absolute and the relative form, without repeated letters or needless separators; colours take the three-digit form where they can; a run of fills or strokes of one paint shares one `<g>` that carries the paint. Paths are not joined into one path of several contours: Chromium anti-aliases such a path by another method, which took MagicLamp's map picture at ratio 1 from 10.94 % of pixels differing to 13.73 %, outside its threshold. SVGO 4.1.0 was not used: it installs 17 packages, 9.8 MB (svgo alone 1,494,938 bytes unpacked), to do what the pass does on the model, where the geometry is known, in about 150 lines.
+
+Sizes, from build 5.0.0.1145604 (gzip level 9 per file):
+
+| Files | Count | Bytes | Gzip |
+|---|---|---|---|
+| Before: the two JSON files of layers and 34 PNGs | 36 | 587,425 | 335,471 |
+| After: all art files and the two indexes | 423 | 1,069,597 | 635,577 |
+| After, what a page at ratio 1 loads at most | 332 | 751,857 | 408,237 |
+| After, at ratio 2 | 332 | 797,398 | 425,224 |
+| After, at ratio 3 | 332 | 797,104 | 424,231 |
+
+Most of the growth is the embedded bitmaps of the large interface elements (the selected tab's band, the quest detail headers, the dialog header), which base64 and gzip do not shrink.
 
 ### References and what was not verified
 

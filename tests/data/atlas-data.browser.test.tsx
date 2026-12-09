@@ -298,7 +298,7 @@ test("the interface elements the entry names are requested and decoded", async (
     frames: [],
     symbols: [],
     bitmaps: [
-      { name: "vignette", href: "data/ui-bitmap.fedcba9876543210.png", width: 512, height: 256 },
+      { name: "vignette", file: "data/ui/vignette.fedcba9876543210.webp", width: 512, height: 256 },
     ],
   };
   const spy = serveUi(UI_FILE);
