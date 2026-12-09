@@ -5,7 +5,7 @@ import type { Projection } from "ol/proj";
 import ImageTile from "ol/source/ImageTile";
 import TileState from "ol/TileState";
 import type { LoadedRegion } from "../data/atlas-data.ts";
-import type { LayerKind } from "../data/schema.ts";
+import type { LayerKind, RegionManifest } from "../data/schema.ts";
 import {
   availableLayers,
   tileGridFor,
@@ -60,15 +60,25 @@ class ListedTiles extends ImageTile {
 }
 
 /**
+ * Where a base layer is drawn: the region's bounds, the game's visible
+ * rectangle, which also hides the artwork's border. Bounds without area have
+ * nothing to clip to, so the layer takes the view's extent.
+ */
+function layerExtent(manifest: RegionManifest): [number, number, number, number] {
+  const { minX, minY, maxX, maxY } = manifest.bounds;
+  return minX < maxX && minY < maxY ? [minX, minY, maxX, maxY] : viewExtent(manifest);
+}
+
+/**
  * One hidden layer per available manifest layer, in manifest order, with
- * {@link ListedTiles}. The extent clips drawing and tile requests to the part
- * of the world the view may show.
+ * {@link ListedTiles}. The extent ({@link layerExtent}) clips drawing and tile
+ * requests to the region's bounds.
  */
 export function createBaseLayers(
   region: LoadedRegion,
   projection: Projection,
 ): ReadonlyArray<TileLayer<ImageTile>> {
-  const extent = viewExtent(region.manifest);
+  const extent = layerExtent(region.manifest);
   return availableLayers(region.manifest).map(
     (layer) =>
       new TileLayer({

@@ -217,6 +217,34 @@ test("a region whose bounds have no area and that has no layer opens on a finite
   expect(requested).toEqual([]);
 });
 
+test("the base layers are clipped to the region's bounds while the view keeps the grown extent", async () => {
+  recordImages();
+  const extentsOf = (map: OlMap) =>
+    map
+      .getLayers()
+      .getArray()
+      .map((layer) => layer.getExtent());
+  // 400 × 200 m: both sides shorter than 512 m, so the view's extent grows
+  const narrow = await mount({
+    region: regionOf([layerOf("regional"), layerOf("outdoor")], {
+      minX: -200,
+      minY: -100,
+      maxX: 200,
+      maxY: 100,
+    }),
+  });
+  expect(extentsOf(narrow.map)).toEqual([
+    [-200, -100, 200, 100],
+    [-200, -100, 200, 100],
+  ]);
+  expect(narrow.map.getView().getProjection().getExtent()).toEqual([-256, -256, 256, 256]);
+  await narrow.screen.unmount();
+  // bounds without area have nothing to clip to: the layers take the view's extent
+  const point = await mount({ region: regionOf([layerOf("regional")], POINT_BOUNDS) });
+  expect(extentsOf(point.map)).toEqual([[-156, -206, 356, 306]]);
+  expect(point.map.getView().getProjection().getExtent()).toEqual([-156, -206, 356, 306]);
+});
+
 test("the map is created once, whatever new callbacks and equal cameras a parent passes", async () => {
   recordImages();
   const ready: Array<OlMap> = [];
