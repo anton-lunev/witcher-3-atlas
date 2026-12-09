@@ -96,7 +96,7 @@ test("an agent opens a place's floor plan, changes the floor and closes the plan
   expect(param("floor")).toBe("house.1");
   expectEveryoneNamed();
 
-  await act({ ref: fill(en.interior.floor, { number: 2 }), action: "press" });
+  await act({ ref: fill(en.interior.floor, { number: 2 }), action: "toggle" });
   await expect.poll(() => param("floor")).toBe("house.2");
   await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true");
 

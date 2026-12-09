@@ -10,16 +10,13 @@ import type {
 
 // Without the browser, React or OpenLayers: the extractor loads this module in Node.
 
-/** A floor with a picture. */
 export type MappedFloor = InteriorFloor & { readonly image: FloorImage };
 
-/** A point of the ground plane in world metres. */
 export interface PlanePoint {
   readonly x: number;
   readonly y: number;
 }
 
-/** A pixel of a floor picture: `u` to the right and `v` down, from the picture's top-left corner. */
 export interface FloorPixel {
   readonly u: number;
   readonly v: number;
@@ -27,14 +24,12 @@ export interface FloorPixel {
 
 const RADIANS_PER_DEGREE = Math.PI / 180;
 
-/** Strings by code unit. */
 const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export function isMapped(floor: InteriorFloor): floor is MappedFloor {
   return floor.image !== undefined;
 }
 
-/** Whether `point` lies inside the closed outline `polygon`, by ray casting. */
 export function pointInPolygon(polygon: ReadonlyArray<PlanePoint>, point: PlanePoint): boolean {
   let inside = false;
   polygon.forEach((corner, index) => {
@@ -50,7 +45,6 @@ export function pointInPolygon(polygon: ReadonlyArray<PlanePoint>, point: PlaneP
   return inside;
 }
 
-/** The distance from `point` to the segment from `a` to `b`. */
 function distanceToSegment(a: PlanePoint, b: PlanePoint, point: PlanePoint): number {
   const ex = b.x - a.x;
   const ey = b.y - a.y;
@@ -62,7 +56,6 @@ function distanceToSegment(a: PlanePoint, b: PlanePoint, point: PlanePoint): num
   return Math.hypot(point.x - (a.x + along * ex), point.y - (a.y + along * ey));
 }
 
-/** 0 inside the closed outline `polygon`; otherwise the distance to its nearest edge. */
 export function distanceToPolygon(polygon: ReadonlyArray<PlanePoint>, point: PlanePoint): number {
   if (pointInPolygon(polygon, point)) {
     return 0;
@@ -74,7 +67,7 @@ export function distanceToPolygon(polygon: ReadonlyArray<PlanePoint>, point: Pla
   );
 }
 
-/** The picture pixel at a world point: the rule of `docs/data-sources.md`, section Interiors, part From world position to picture pixel. */
+// The extractor uses the same world-to-picture transform (docs/data-sources.md, Interiors).
 export function worldToFloor(floor: MappedFloor, point: PlanePoint): FloorPixel {
   const { centre, metresPerPixel, image } = floor;
   const yaw = floor.yaw * RADIANS_PER_DEGREE;
@@ -85,7 +78,6 @@ export function worldToFloor(floor: MappedFloor, point: PlanePoint): FloorPixel 
   return { u: image.width / 2 + a / metresPerPixel, v: image.height / 2 - b / metresPerPixel };
 }
 
-/** The world point at a picture pixel: the inverse of {@link worldToFloor}. */
 export function floorToWorld(floor: MappedFloor, pixel: FloorPixel): PlanePoint {
   const { centre, metresPerPixel, image } = floor;
   const yaw = floor.yaw * RADIANS_PER_DEGREE;
@@ -97,11 +89,7 @@ export function floorToWorld(floor: MappedFloor, pixel: FloorPixel): PlanePoint 
   };
 }
 
-/**
- * The floor whose footprint contains the point and whose `minZ` to `maxZ`,
- * both ends included, contains `z`. Where volumes overlap, the atlas's own
- * choice: the floor with the smallest height range, then the smallest ID.
- */
+// Prefer the narrowest height range where floor volumes overlap.
 export function locateFloor(
   index: InteriorIndex,
   position: { readonly x: number; readonly y: number; readonly z: number },
@@ -119,7 +107,6 @@ export function locateFloor(
     .at(0);
 }
 
-/** The floor with the ID `floor`, its interior, and its number: 1 for the first floor of the interior, in stored order. */
 export function findFloor(
   index: InteriorIndex,
   floor: FloorId,
@@ -136,13 +123,11 @@ export function findFloor(
   return undefined;
 }
 
-/** An `inside` link before a `nearest` one, then the smaller distance, then the smaller floor ID. */
 const compareLinks = (a: InteriorEntrance, b: InteriorEntrance): number =>
   Number(a.link !== "inside") - Number(b.link !== "inside") ||
   a.distance - b.distance ||
   compareStrings(a.floorId, b.floorId);
 
-/** One floor for each linked entrance pin, the best of its links by {@link compareLinks}; sorted by feature ID. */
 export function entranceFloors(index: InteriorIndex): ReadonlyMap<FeatureId, FloorId> {
   const best = new Map<FeatureId, InteriorEntrance>();
   for (const entrance of index.interiors.flatMap((interior) => interior.entrances)) {

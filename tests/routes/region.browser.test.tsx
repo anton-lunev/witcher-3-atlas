@@ -179,9 +179,11 @@ test("an unknown region shows the not-found state and a way home", async () => {
   await expect
     .element(page.getByRole("heading", { level: 2, name: en.region.notFound }))
     .toBeVisible();
-  await expect
-    .element(page.getByRole("main").getByRole("link", { name: en.nav.home }))
-    .toBeVisible();
+  const home = page.getByRole("main").getByRole("link", { name: en.nav.home });
+  await expect.element(home).toHaveAttribute("href", "/");
+  await expect.element(home).toHaveAttribute("data-slot", "button");
+  expect(home.element().hasAttribute("aria-disabled")).toBe(false);
+  expect(home.element().hasAttribute("aria-pressed")).toBe(false);
 });
 
 test("a region the entry lists whose manifest answers 404 is a failed load, not an unknown region", async () => {

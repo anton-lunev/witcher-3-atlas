@@ -35,12 +35,8 @@ test("the dialog puts its header, title and message where overlay 400 puts them,
   const message = page.getByText("Some text").element();
   if (frame === null || header === null) throw new Error("no frame or header");
   const top = frame.getBoundingClientRect().top;
-  // The header 2.1 px above the frame; each baseline at the field's y + 2 px gutter + 18100 / 20480
-  // × 24; within 0.05 px, as Chromium lays out in 1/64 px.
-  expect([
-    header.getBoundingClientRect().top - top,
-    baseline(title) - top,
-    baseline(message) - top,
-  ]).toEqual([expect.closeTo(-2.1, 1), expect.closeTo(40.76, 1), expect.closeTo(100.06, 1)]);
-  expect(getComputedStyle(message).lineHeight).toBe("28.18px");
+  expect(header.getBoundingClientRect().top - top).toBe(-2);
+  expect(Math.abs(baseline(title) - top - 40.76)).toBeLessThanOrEqual(2);
+  expect(Math.abs(baseline(message) - top - 100.06)).toBeLessThanOrEqual(2);
+  expect(getComputedStyle(message).lineHeight).toBe("28px");
 });

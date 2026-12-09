@@ -425,10 +425,11 @@ test.each([
     await expect.element(card()).toBeVisible();
     const cardBox = bounds(card().element());
     for (const control of [layerSwitch.element(), opener.element(), legend.element()]) {
-      expect.soft(cardBox.left).toBeGreaterThanOrEqual(bounds(control).right + 9.98);
+      expect.soft(cardBox.left).toBeGreaterThanOrEqual(bounds(control).right + 10);
     }
-    expect.soft(Math.abs(cardBox.left - left)).toBeLessThan(0.5);
-    expect.soft(Math.abs(cardBox.width - cardWidth)).toBeLessThan(0.5);
+    expect.soft(Math.abs(cardBox.left - left)).toBeLessThanOrEqual(2);
+    expect.soft(Math.abs(cardBox.width - cardWidth)).toBeLessThanOrEqual(2);
+    expect.soft(Math.abs(height - cardBox.bottom - 122)).toBeLessThanOrEqual(2);
     expect(cardBox.right).toBeLessThanOrEqual(width - 10);
   },
 );

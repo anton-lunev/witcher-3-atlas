@@ -17,9 +17,101 @@ const CHECKED_FILES: readonly string[] = [
   "src/quests/QuestPanel.tsx",
   "src/quests/QuestTracker.tsx",
   "src/quests/QuestTypeFilter.tsx",
+  "src/interiors/FloorPreview.tsx",
+  "src/interiors/FootprintLayer.tsx",
+  "src/interiors/InteriorDialog.tsx",
+  "src/interiors/footprints.ts",
+  "src/interiors/model.ts",
+  "src/map/LayerSwitch.tsx",
+  "src/routes/Region.tsx",
+  "src/shortcuts/MapShortcuts.tsx",
+  "src/shortcuts/ShortcutHelp.tsx",
+  "src/shortcuts/ShortcutsProvider.tsx",
+  "src/shortcuts/registry.ts",
+  "src/shortcuts/useShortcutAria.ts",
+  "src/ui/classes.ts",
+  "src/ui/FeatureCard.tsx",
+  "src/ui/GameCheckbox.tsx",
+  "src/ui/GameDialog.tsx",
+  "src/ui/MapFilters.tsx",
 ];
 
-const ALLOWLIST: readonly AllowEntry[] = [];
+const ALLOWLIST: readonly AllowEntry[] = [
+  {
+    file: "src/interiors/FloorPreview.tsx",
+    value:
+      "min(0px, calc(100vw - ${left} - var(--spacing-w3-edge-gutter) - 100%)) min(0px, calc(100dvh - var(--preview-bottom-gutter) - ${top} - 100%))",
+    reason: "Shift the preview back on screen; a math function mixing lengths needs 0px, not 0.",
+  },
+  {
+    file: "src/routes/Region.tsx",
+    value:
+      "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]",
+    reason: "Below this stage width the journal must clear the card vertically.",
+  },
+  {
+    file: "src/interiors/FloorPreview.tsx",
+    value: "[min(var(--container-w3-floor-preview),var(--spacing-w3-viewport-inner))]",
+    reason: "Limit the preview to its nominal width or the viewport gutters, whichever fits.",
+  },
+  {
+    file: "src/interiors/FloorPreview.tsx",
+    value: "[--preview-bottom-gutter:var(--spacing-w3-edge-gutter)]",
+    reason: "Use the page gutter when shifting the preview inward on phones.",
+  },
+  {
+    file: "src/interiors/FloorPreview.tsx",
+    value: "[--preview-bottom-gutter:var(--spacing-w3-map-bar)]",
+    reason: "Keep the preview above the desktop map bar.",
+  },
+  {
+    file: "src/routes/Region.tsx",
+    value: "[calc(100%-var(--spacing-w3-left-clearance)-var(--spacing-w3-journal-right))]",
+    reason: "Fit the journal between the legend's focus clearance and the right inset.",
+  },
+  {
+    file: "src/routes/Region.tsx",
+    value: "[--search-results-max-height:var(--spacing-w3-search-results)]",
+    reason: "Keep three 35 px rows and end just above the legend arrow when the stage has room.",
+  },
+  {
+    file: "src/routes/Region.tsx",
+    value: "[1fr_auto]",
+    reason: "Let the tracker share its title row with the journal toggle.",
+  },
+  {
+    file: "src/routes/Region.tsx",
+    value: "[var(--spacing-w3-tracker-title)_minmax(0,1fr)]",
+    reason: "Reserve the title row and give the scrolling tracker objectives the remaining height.",
+  },
+  {
+    file: "src/routes/Region.tsx",
+    value: "[1914px]",
+    reason: "Below this stage width the card and journal need vertical clearance.",
+  },
+  {
+    file: "src/routes/Region.tsx",
+    value:
+      "[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]",
+    reason: "Keep the journal above the card as its measured height changes with reflow.",
+  },
+  {
+    file: "src/routes/Region.tsx",
+    value: "[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))]",
+    reason: "Narrow the card when the legend pushes it close to the viewport's right edge.",
+  },
+  {
+    file: "src/routes/Region.tsx",
+    value:
+      "[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]",
+    reason: "Anchor the card near the stage centre while clearing the legend's focus outline.",
+  },
+  {
+    file: "src/shortcuts/ShortcutHelp.tsx",
+    value: "[minmax(0,1fr)_auto]",
+    reason: "Allow shortcut descriptions to wrap beside keycaps of varying widths.",
+  },
+];
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const FRACTIONAL_PX = /(?:\d+\.\d+|\.\d+)px\b/g;
