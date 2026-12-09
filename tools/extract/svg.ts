@@ -2,7 +2,6 @@
 // the extractor, in twips, written as one self-contained document per element and device pixel
 // ratio, after the simplification pass of `simplifyLayers`.
 import type { PinFilter, PinFilteredLayer, PinLayer, PinPaint, PinPaintLayer } from "./model.ts";
-import { encodePng } from "./png.ts";
 
 /** Twips per stage pixel. */
 export const TWIPS_PER_PIXEL = 20;
@@ -196,10 +195,6 @@ export function padded(bitmap: SvgBitmap): SvgBitmap {
 
 /** The `href` of a bitmap an SVG document embeds; an SVG used as an image loads nothing else. */
 export type ImageHref = (bitmap: SvgBitmap) => string;
-
-/** A bitmap as a PNG data URL. */
-export const pngHref: ImageHref = (bitmap) =>
-  `data:image/png;base64,${Buffer.from(encodePng(bitmap.rgba, bitmap.width, bitmap.height)).toString("base64")}`;
 
 /** Where a document's device pixels lie: its view box's top left is device pixel (0, 0). */
 export interface DeviceGrid {
@@ -435,6 +430,52 @@ const deviceScale = (matrix: Matrix, perTwip: number): number => {
 /** Device pixels per twip of `view`. */
 const devicePerTwip = (view: SvgView): number => (view.width / view.box[2]) * view.ratio;
 
+// CSS px a native bitmap's quad may lie from its view's edges: the view is the quad's whole px.
+const NATIVE_TOLERANCE = 1;
+
+// The bitmap at its own pixels, mirrored as drawn, where the view enlarges it and its unrotated quad
+// fills the view; the browser scales it bilinearly, so a nearest-neighbour bitmap is left out.
+export function nativeBitmap(
+  layer: Extract<PinLayer, { readonly _tag: "Image" }>,
+  view: SvgView,
+  bitmaps: ReadonlyMap<string, SvgBitmap>,
+): SvgBitmap | undefined {
+  const bitmap = bitmaps.get(layer.bitmap);
+  if (bitmap === undefined) throw new Error(`no pixels for the bitmap ${layer.bitmap}`);
+  const [a, b, c, d] = layer.matrix;
+  const perTwip = devicePerTwip(view);
+  if (
+    !layer.smooth ||
+    Math.abs(b) > 1e-9 ||
+    Math.abs(c) > 1e-9 ||
+    deviceScale(layer.matrix, perTwip) <= 1 + 1e-9
+  ) {
+    return undefined;
+  }
+  const perCss = view.width / view.box[2];
+  const xs = quadOf(layer).map(([x]) => (x - view.box[0]) * perCss);
+  const ys = quadOf(layer).map(([, y]) => (y - view.box[1]) * perCss);
+  const fills =
+    Math.abs(Math.min(...xs)) <= NATIVE_TOLERANCE &&
+    Math.abs(Math.min(...ys)) <= NATIVE_TOLERANCE &&
+    Math.abs(Math.max(...xs) - view.width) <= NATIVE_TOLERANCE &&
+    Math.abs(Math.max(...ys) - view.height) <= NATIVE_TOLERANCE;
+  if (!fills) return undefined;
+  const { width, height, rgba } = bitmap;
+  const out = new Uint8Array(rgba.length);
+  for (let y = 0; y < height; y += 1) {
+    const fromY = d < 0 ? height - 1 - y : y;
+    for (let x = 0; x < width; x += 1) {
+      const fromX = a < 0 ? width - 1 - x : x;
+      out.set(
+        rgba.subarray((fromY * width + fromX) * 4, (fromY * width + fromX) * 4 + 4),
+        (y * width + x) * 4,
+      );
+    }
+  }
+  return { rgba: out, width, height };
+}
+
 /** The Gaussian σ of Flash's blur in stage pixels: `passes` boxes of width `blur` (docs/ui.md section 4.5). */
 const sigma = (blur: number, passes: number): number =>
   Math.sqrt((passes * Math.max(blur * blur - 1, 0)) / 12);
@@ -589,7 +630,7 @@ export function svgDocument(
   layers: ReadonlyArray<PinLayer>,
   view: SvgView,
   bitmaps: ReadonlyMap<string, SvgBitmap>,
-  href: ImageHref = pngHref,
+  href: ImageHref,
 ): string {
   const cssPerTwip = view.width / view.box[2];
   const { defs, body } = svgBody(simplifyLayers(layers), {
@@ -621,6 +662,14 @@ export function wholeView(
   };
 }
 
+// A frame's size in CSS px: its view box rounded to whole px.
+export const frameSize = (
+  viewBox: readonly [number, number, number, number],
+): { readonly width: number; readonly height: number } => ({
+  width: Math.round(viewBox[2] / TWIPS_PER_PIXEL),
+  height: Math.round(viewBox[3] / TWIPS_PER_PIXEL),
+});
+
 /**
  * A frame's document nine-sliced to its size rounded to whole pixels, with its own slice: Chromium
  * resamples a border image of a fractional size, which moves and thins its lines, and CSS
@@ -635,7 +684,7 @@ export function frameDocument(
   },
   ratio: number,
   bitmaps: ReadonlyMap<string, SvgBitmap>,
-  href: ImageHref = pngHref,
+  href: ImageHref,
 ): { readonly svg: string; readonly width: number; readonly height: number } {
   const { defs, body } = svgBody(simplifyLayers(frame.layers), {
     hairline: TWIPS_PER_PIXEL / ratio,
@@ -646,8 +695,7 @@ export function frameDocument(
   const [x, y, width, height] = frame.viewBox;
   const { slice } = frame;
   const stage = (twips: number): number => twips / TWIPS_PER_PIXEL;
-  const wholeWidth = Math.round(stage(width));
-  const wholeHeight = Math.round(stage(height));
+  const { width: wholeWidth, height: wholeHeight } = frameSize(frame.viewBox);
   const cells = (start: number, size: number, whole: number) => [
     { from: start, at: 0, length: slice, scale: 1 },
     {

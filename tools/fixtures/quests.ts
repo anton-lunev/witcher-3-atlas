@@ -423,7 +423,7 @@ const resource = (path: string, bytes: Uint8Array, bundle = STARTUP, compression
  * with start markers, one given to quest 1, one shared by quests 1 and 2 and
  * one that refers to no quest. Quest 3 names no
  * world, quest 4 and objectives C and D have titles the tables lack, and
- * `fq_nowhere` is placed only in a world that is no region.
+ * `fq_nowhere` has no stored position in Fixture Land. Its placed entity is in another world.
  */
 export const questsPart: FixturePart = {
   resources: [

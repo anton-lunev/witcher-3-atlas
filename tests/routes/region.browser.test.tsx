@@ -100,6 +100,24 @@ test("the home page lists the regions by name and a link opens one", async () =>
   expect(location.pathname).toBe("/fixture-land");
 });
 
+test("switching regions in place closes the phone filter panel", async () => {
+  await page.viewport(390, 844);
+  try {
+    const { router } = await openApp("/fixture-land?x=100&y=50&res=4");
+    const filters = page.getByRole("button", { name: en.filters.heading });
+    await filters.click();
+    await expect.element(filters).toHaveAttribute("aria-expanded", "true");
+
+    await router.navigate({ to: "/$region", params: { region: "outdoor-only" } });
+    await expect
+      .element(page.getByRole("heading", { level: 2, name: "outdoor-only" }))
+      .toBeVisible();
+    await expect.element(filters).toHaveAttribute("aria-expanded", "false");
+  } finally {
+    await page.viewport(414, 896);
+  }
+});
+
 test("a URL with a view and a layer opens at that view", async () => {
   await openApp("/fixture-land?x=100&y=50&res=4&layer=outdoor");
   await expect.element(layerValue()).toHaveTextContent(en.map.layer.outdoor);
