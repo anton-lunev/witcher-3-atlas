@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { type Game, openGame } from "../../tools/extract/game.ts";
 import {
   MAP_SETTINGS_TABLE,
+  type MapSettings,
   parseMapSettingsTable,
   readMapSettings,
   settingsFromWorldDescription,
@@ -303,10 +304,7 @@ test("a game without the table is not an error", () => {
  * One world description of Fixture Land, of the given world size and visible rectangle. The game stores the four
  * visible values as `Int32`. Here they are floats so that they can be infinite or NaN, as in a damaged or modded file.
  */
-const describedAs = (
-  worldSize: number,
-  visible: { minX: number; maxX: number; minY: number; maxY: number },
-): FixturePart =>
+const describedAs = (worldSize: number, visible: MapSettings["visible"]): FixturePart =>
   descriptionFile([
     prop("worldName", "String", "fixture_land"),
     prop("worldMiniMapSize", "Float", worldSize),
