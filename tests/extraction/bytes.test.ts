@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
-import { ByteReader } from "../../tools/extract/bytes.ts";
+import { ByteReader, utf8Text } from "../../tools/extract/bytes.ts";
 import { CorruptInput, MissingResource, UnsupportedVersion } from "../../tools/extract/errors.ts";
 import { encodeVarInt } from "../../tools/fixtures/encode.ts";
-import { caught } from "./helpers.ts";
+import { caught, corruptInput } from "./helpers.ts";
 
 // u8 01 | u16 0302 | pad 04 | u64 2^32+1 | "AB\0" in a 4-byte field | f32 1.0 | i32 -1 | u64 too large
 const sample = Uint8Array.from([
@@ -150,6 +150,18 @@ test("invalid UTF-8 is corrupt input", () => {
     _tag: "CorruptInput",
     file: "bad.bin",
     offset: 0,
+  });
+});
+
+test("text that is not UTF-8 is corrupt input for the file at the given offset", () => {
+  expect(utf8Text(Uint8Array.of(0x41, 0x42), "table.csv")).toBe("AB");
+  expect(corruptInput(() => utf8Text(Uint8Array.of(0xc3, 0x28), "table.csv"))).toMatchObject({
+    file: "table.csv",
+    offset: 0,
+    reason: "invalid UTF-8",
+  });
+  expect(corruptInput(() => utf8Text(Uint8Array.of(0xff), "table.csv", 7))).toMatchObject({
+    offset: 7,
   });
 });
 

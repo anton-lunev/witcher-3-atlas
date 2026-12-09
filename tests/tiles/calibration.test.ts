@@ -108,6 +108,15 @@ test("the painted map keeps only the levels the game has and counts rows from th
   expect(planRegional(VELEN, [outdoor(18, 15)])).toBeUndefined();
 });
 
+test("a level in the LOD range whose tiles are all outside its grid is not published, and they count as outside the grid", () => {
+  expect(planRegional(VELEN, [regional(0, 0, 0), regional(3, 8, 0)])).toMatchObject({
+    resolutions: [8.4228515625],
+    tiles: [{ z: 0, x: 0, y: 0, path: "level0/tile0x0.jpg" }],
+    outsideGrid: 1,
+    outsideLods: 0,
+  });
+});
+
 test("the minimap is one level, with coarser levels up to the one tile that holds every tile", () => {
   const plan = planOutdoor(VELEN, [
     outdoor(43, 41),

@@ -30,9 +30,15 @@ export interface LayerPlan {
   readonly resolutions: ReadonlyArray<number>;
   /** Sorted by z, then x, then y. */
   readonly tiles: ReadonlyArray<PlannedTile>;
-  /** Tiles of a published level that lie outside its grid. */
+  /**
+   * Tiles of a level the layer may publish whose cell is outside that level's
+   * grid, counted also when the level is left out for having no tile inside.
+   */
   readonly outsideGrid: number;
-  /** Tiles of a level that is not published. */
+  /**
+   * Tiles of a level the layer never publishes: on the painted map a level
+   * other than 0 outside `minLod` to `maxLod`, on the minimap any level but 0.
+   */
   readonly outsideLods: number;
 }
 
@@ -81,6 +87,40 @@ function inGrid(tile: GameTile, size: number): boolean {
 }
 
 /**
+ * The tiles of `kind` in three groups. `gridSize` gives the cells per edge of
+ * a level the layer may publish and `undefined` for any other level, whose
+ * tiles count in `outsideLods`. A tile whose cell is outside its level's grid
+ * counts in `outsideGrid`. The others are kept, with `y` counted from the north.
+ */
+function partitionTiles(
+  tiles: ReadonlyArray<GameTile>,
+  kind: LayerKind,
+  gridSize: (level: number) => number | undefined,
+): {
+  readonly inside: ReadonlyArray<Omit<GameTile, "kind">>;
+  readonly outsideGrid: number;
+  readonly outsideLods: number;
+} {
+  const inside: Array<Omit<GameTile, "kind">> = [];
+  let outsideGrid = 0;
+  let outsideLods = 0;
+  for (const tile of tiles) {
+    if (tile.kind !== kind) {
+      continue;
+    }
+    const size = gridSize(tile.level);
+    if (size === undefined) {
+      outsideLods++;
+    } else if (!inGrid(tile, size)) {
+      outsideGrid++;
+    } else {
+      inside.push({ level: tile.level, x: tile.x, y: size - 1 - tile.y, path: tile.path });
+    }
+  }
+  return { inside, outsideGrid, outsideLods };
+}
+
+/**
  * The painted map: level 0 and the levels from `minLod` to `maxLod` that have
  * a tile inside their grid, in ascending order, `z` being the index in that
  * list. Level `L` is `2^L` × `2^L` tiles of `mapTextureSize` pixels over the
@@ -91,31 +131,10 @@ export function planRegional(
   settings: MapSettings,
   tiles: ReadonlyArray<GameTile>,
 ): LayerPlan | undefined {
-  const wanted = new Set([0]);
-  for (let level = settings.minLod; level <= settings.maxLod; level++) {
-    wanted.add(level);
-  }
-  const byLevel = new Map<number, Array<GameTile>>();
-  let outsideGrid = 0;
-  let outsideLods = 0;
-  for (const tile of tiles) {
-    if (tile.kind !== "regional") {
-      continue;
-    }
-    if (!wanted.has(tile.level)) {
-      outsideLods++;
-    } else if (!inGrid(tile, 2 ** tile.level)) {
-      outsideGrid++;
-    } else {
-      const sameLevel = byLevel.get(tile.level);
-      if (sameLevel === undefined) {
-        byLevel.set(tile.level, [tile]);
-      } else {
-        sameLevel.push(tile);
-      }
-    }
-  }
-  const levels = [...byLevel.keys()].toSorted(Order.Number);
+  const { inside, outsideGrid, outsideLods } = partitionTiles(tiles, "regional", (level) =>
+    level === 0 || (level >= settings.minLod && level <= settings.maxLod) ? 2 ** level : undefined,
+  );
+  const levels = [...new Set(inside.map((tile) => tile.level))].toSorted(Order.Number);
   if (levels.length === 0) {
     return undefined;
   }
@@ -124,15 +143,8 @@ export function planRegional(
     tileSize: settings.mapTextureSize,
     origin: originOf(settings),
     resolutions: levels.map((level) => settings.worldSize / (settings.mapTextureSize * 2 ** level)),
-    tiles: levels
-      .flatMap((level, z) =>
-        (byLevel.get(level) ?? []).map((tile) => ({
-          z,
-          x: tile.x,
-          y: 2 ** level - 1 - tile.y,
-          path: tile.path,
-        })),
-      )
+    tiles: inside
+      .map(({ level, x, y, path }) => ({ z: levels.indexOf(level), x, y, path }))
       .toSorted(byCell),
     outsideGrid,
     outsideLods,
@@ -144,37 +156,25 @@ export function planRegional(
  * over the world square, all at the last level `K`, the smallest number for
  * which every tile has the same `(x >> K, y >> K)`. Each of the `K` coarser
  * levels has twice the metres per pixel of the next; their tiles are built
- * later and are not in `tiles`. Tiles of the regional layer are ignored, and a tile of a
- * level other than 0 counts in `outsideLods`. `undefined` when no tile is
- * inside the grid.
+ * later and are not in `tiles`. Tiles of the regional layer are ignored, and a
+ * tile of a level other than 0 counts in `outsideLods`. `undefined` when no
+ * tile is inside the grid.
  */
 export function planOutdoor(
   settings: MapSettings,
   tiles: ReadonlyArray<GameTile>,
 ): LayerPlan | undefined {
   const count = settings.tileCount;
-  const planned: Array<PlannedTile> = [];
-  let outsideGrid = 0;
-  let outsideLods = 0;
-  for (const tile of tiles) {
-    if (tile.kind !== "outdoor") {
-      continue;
-    }
-    if (tile.level !== 0) {
-      outsideLods++;
-    } else if (!inGrid(tile, count)) {
-      outsideGrid++;
-    } else {
-      planned.push({ z: 0, x: tile.x, y: count - 1 - tile.y, path: tile.path });
-    }
-  }
-  const [first] = planned;
+  const { inside, outsideGrid, outsideLods } = partitionTiles(tiles, "outdoor", (level) =>
+    level === 0 ? count : undefined,
+  );
+  const [first] = inside;
   if (first === undefined) {
     return undefined;
   }
   let last = 0;
   while (
-    planned.some((tile) => tile.x >> last !== first.x >> last || tile.y >> last !== first.y >> last)
+    inside.some((tile) => tile.x >> last !== first.x >> last || tile.y >> last !== first.y >> last)
   ) {
     last++;
   }
@@ -184,7 +184,7 @@ export function planOutdoor(
     tileSize: settings.minimapTextureSize,
     origin: originOf(settings),
     resolutions: Array.from({ length: last + 1 }, (_, z) => finest * 2 ** (last - z)),
-    tiles: planned.map((tile) => ({ ...tile, z: last })).toSorted(byCell),
+    tiles: inside.map(({ x, y, path }) => ({ z: last, x, y, path })).toSorted(byCell),
     outsideGrid,
     outsideLods,
   };

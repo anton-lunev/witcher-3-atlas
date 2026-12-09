@@ -61,6 +61,66 @@ test("a missing column or a cell that is not a number names the file and the col
   });
 });
 
+const ROW = TABLE.indexOf("fixture_land");
+const refused = (table: string): unknown =>
+  corruptInput(() => parseMapSettingsTable(table, "t.csv"));
+
+test("a missing column is refused before any row is read, and in a table without rows", () => {
+  const missing = { file: "t.csv", offset: 0, reason: "the column tile number is missing" };
+  expect(refused(HEADER.replace("tile number", "tiles"))).toMatchObject(missing);
+  expect(
+    refused(TABLE.replace("tile number", "tiles").replace("512.0;2.0", "wide;2.0")),
+  ).toMatchObject(missing);
+});
+
+test("a row with fewer or more cells than the header is refused at its line", () => {
+  expect(refused(TABLE.replace(";0.5;1;AN_FixtureLand;", ";1;AN_FixtureLand;"))).toMatchObject({
+    file: "t.csv",
+    offset: ROW,
+    reason: "the row has 27 cells, the header 28",
+  });
+  expect(
+    refused(TABLE.replace(";-1024;1024;-1024;1024;-1024;", ";-1024;1;1024;-1024;1024;-1024;")),
+  ).toMatchObject({
+    file: "t.csv",
+    offset: ROW,
+    reason: "the row has 29 cells, the header 28",
+  });
+});
+
+test("a map area that is repeated is refused at its second row", () => {
+  const row = TABLE.slice(ROW, TABLE.indexOf("\r\n", ROW));
+  const twice = `${TABLE}${row}\r\n`;
+  expect(refused(twice)).toMatchObject({
+    file: "t.csv",
+    offset: TABLE.length,
+    reason: "the map area AN_FixtureLand is repeated",
+  });
+});
+
+test("an empty map area, an empty number cell and a padded number cell are refused at their line", () => {
+  expect(refused(TABLE.replace(";AN_FixtureLand;", ";;"))).toMatchObject({
+    file: "t.csv",
+    offset: ROW,
+    reason: "the row has no map area",
+  });
+  expect(refused(TABLE.replace("512.0;2.0", ";2.0"))).toMatchObject({
+    file: "t.csv",
+    offset: ROW,
+    reason: 'the world size of AN_FixtureLand is not a finite number: ""',
+  });
+  expect(refused(TABLE.replace("512.0;2.0", " 512.0;2.0"))).toMatchObject({
+    file: "t.csv",
+    offset: ROW,
+    reason: 'the world size of AN_FixtureLand is not a finite number: " 512.0"',
+  });
+});
+
+test("a blank line between rows is skipped", () => {
+  const spaced = TABLE.replace("\r\nfixture_land", "\r\n\r\n  \r\nfixture_land");
+  expect(parseMapSettingsTable(spaced, "t.csv")).toEqual(parseMapSettingsTable(TABLE, "t.csv"));
+});
+
 test("a world description gives the same settings, with an absent number as 0 and a number of another type refused", () => {
   const properties = storedFields("bob.reddlc", "chunk 1", {
     worldName: "bob",

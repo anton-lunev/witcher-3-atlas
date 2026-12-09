@@ -4,6 +4,15 @@ const utf8 = new TextDecoder("utf-8", { fatal: true });
 // Decodes any byte, so a magic of arbitrary bytes compares unequal instead of failing to decode.
 const latin1 = new TextDecoder("latin1");
 
+/** `bytes` as UTF-8 text; text that is not UTF-8 is corrupt input for `file` at `offset`. */
+export function utf8Text(bytes: Uint8Array, file: string, offset = 0): string {
+  try {
+    return utf8.decode(bytes);
+  } catch {
+    throw new CorruptInput({ file, offset, reason: "invalid UTF-8" });
+  }
+}
+
 /** What a reader made by `part` shares with the reader it was taken from; not exported, only `part` passes one. */
 interface Part {
   readonly view: DataView;
@@ -182,11 +191,7 @@ export class ByteReader {
     const start = this.#offset;
     const field = this.bytes(length);
     const end = field.indexOf(0);
-    try {
-      return utf8.decode(end === -1 ? field : field.subarray(0, end));
-    } catch {
-      return this.fail("invalid UTF-8", start);
-    }
+    return utf8Text(end === -1 ? field : field.subarray(0, end), this.#file, this.#base + start);
   }
 
   /** Consumes the ASCII magic `expected`, or throws at its start that the file is not `what`. */

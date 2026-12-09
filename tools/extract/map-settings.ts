@@ -1,4 +1,5 @@
-import { Option, Schema, SchemaTransformation } from "effect";
+import { Option, Record, Schema, SchemaTransformation } from "effect";
+import { utf8Text } from "./bytes.ts";
 import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { type RegionSource, WORLD_DESCRIPTION_CLASS, dlcChunks } from "./regions.ts";
@@ -35,7 +36,7 @@ const AREA_COLUMN = "map area";
 type NumberField = Exclude<keyof MapSettings, "visible"> | keyof MapSettings["visible"];
 
 /** The table's column for each number of the settings. */
-const TABLE_COLUMNS: Readonly<Record<NumberField, string>> = {
+const TABLE_COLUMNS: Record.ReadonlyRecord<NumberField, string> = {
   worldSize: "world size",
   tileCount: "tile number",
   minimapTextureSize: "minimap texture size",
@@ -50,7 +51,7 @@ const TABLE_COLUMNS: Readonly<Record<NumberField, string>> = {
 };
 
 /** The world description's property for each number of the settings. */
-const DESCRIPTION_PROPERTIES: Readonly<Record<NumberField, string>> = {
+const DESCRIPTION_PROPERTIES: Record.ReadonlyRecord<NumberField, string> = {
   worldSize: "worldMiniMapSize",
   tileCount: "worldMiniMapTileCount",
   minimapTextureSize: "worldMiniMapExteriorTextureSize",
@@ -69,8 +70,6 @@ const NumberCell = Schema.String.check(Schema.isNonEmpty(), Schema.isTrimmed()).
   Schema.decodeTo(Schema.Finite, SchemaTransformation.numberFromString),
 );
 const decodeNumberCell = Schema.decodeOption(NumberCell);
-
-const utf8 = new TextDecoder("utf-8", { fatal: true });
 
 function settingsOf(value: (field: NumberField) => number): MapSettings {
   return {
@@ -91,14 +90,14 @@ interface Line {
   readonly cells: ReadonlyArray<string>;
 }
 
-/** The lines of `text` that are not blank, split at `;`; the `;` that ends a line does not start a cell. */
+/** The lines of `text` that are not blank, split at `;`. */
 function linesOf(text: string): ReadonlyArray<Line> {
   const lines: Array<Line> = [];
   let offset = 0;
   for (const raw of text.split("\n")) {
     const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
     if (line.trim() !== "") {
-      lines.push({ offset, cells: (line.endsWith(";") ? line.slice(0, -1) : line).split(";") });
+      lines.push({ offset, cells: line.split(";") });
     }
     offset += raw.length + 1;
   }
@@ -108,41 +107,49 @@ function linesOf(text: string): ReadonlyArray<Line> {
 /**
  * The rows of the `;`-separated settings table in `text`, keyed by the column
  * `map area`, in row order. Columns are found by their header name. A missing
- * column is corrupt input at offset 0; a cell that is not a finite number, or a
- * row without a `map area`, is corrupt input at the offset of its line, counted
- * in UTF-16 code units of `text`. Blank lines are skipped.
+ * column is corrupt input at offset 0, found before any row is read. A row with
+ * another number of cells than the header, without a `map area`, with a `map
+ * area` an earlier row has, or with a cell that is not a finite number, is
+ * corrupt input at the offset of its line, counted in UTF-16 code units of
+ * `text`. Blank lines are skipped.
  */
 export function parseMapSettingsTable(
   text: string,
   file: string,
 ): ReadonlyMap<string, MapSettings> {
   const [header, ...rows] = linesOf(text);
+  const headerCells = header?.cells ?? [];
   const indexOf = (column: string): number => {
-    const index = header?.cells.indexOf(column) ?? -1;
+    const index = headerCells.indexOf(column);
     if (index === -1) {
       throw new CorruptInput({ file, offset: 0, reason: `the column ${column} is missing` });
     }
     return index;
   };
-  // Every column is checked before the first row, so a table without rows is refused too.
-  for (const column of [...Object.values(TABLE_COLUMNS), AREA_COLUMN]) {
-    indexOf(column);
-  }
+  const columnIndex = Record.map(TABLE_COLUMNS, (column) => indexOf(column));
+  const areaIndex = indexOf(AREA_COLUMN);
 
   const table = new Map<string, MapSettings>();
   for (const { offset, cells } of rows) {
     const corrupt = (reason: string): CorruptInput => new CorruptInput({ file, offset, reason });
-    const area = cells[indexOf(AREA_COLUMN)];
+    if (cells.length !== headerCells.length) {
+      throw corrupt(`the row has ${cells.length} cells, the header ${headerCells.length}`);
+    }
+    const area = cells[areaIndex];
     if (area === undefined || area === "") {
       throw corrupt(`the row has no ${AREA_COLUMN}`);
+    }
+    if (table.has(area)) {
+      throw corrupt(`the ${AREA_COLUMN} ${area} is repeated`);
     }
     table.set(
       area,
       settingsOf((field) => {
-        const column = TABLE_COLUMNS[field];
-        const cell = cells[indexOf(column)] ?? "";
+        const cell = cells[columnIndex[field]] ?? "";
         return Option.getOrThrowWith(decodeNumberCell(cell), () =>
-          corrupt(`the ${column} of ${area} is not a finite number: ${JSON.stringify(cell)}`),
+          corrupt(
+            `the ${TABLE_COLUMNS[field]} of ${area} is not a finite number: ${JSON.stringify(cell)}`,
+          ),
         );
       }),
     );
@@ -160,19 +167,6 @@ export function settingsFromWorldDescription(fields: StoredFields): MapSettings 
   return settings.worldSize > 0 && settings.tileCount > 0 ? settings : undefined;
 }
 
-/** The text of the settings table, decoded as UTF-8; text that is not UTF-8 is corrupt input. */
-function tableText(bytes: Uint8Array): string {
-  try {
-    return utf8.decode(bytes);
-  } catch {
-    throw new CorruptInput({
-      file: SETTINGS_TABLE,
-      offset: 0,
-      reason: "the table is not valid UTF-8",
-    });
-  }
-}
-
 /**
  * The settings of `region`: the row of `gameplay/globals/minimap_settings.csv`
  * for the first of its area names whose row has a positive world size;
@@ -182,7 +176,10 @@ function tableText(bytes: Uint8Array): string {
  */
 export function readMapSettings(game: Game, region: RegionSource): MapSettings | undefined {
   if (game.find(SETTINGS_TABLE) !== undefined) {
-    const table = parseMapSettingsTable(tableText(game.read(SETTINGS_TABLE)), SETTINGS_TABLE);
+    const table = parseMapSettingsTable(
+      utf8Text(game.read(SETTINGS_TABLE), SETTINGS_TABLE),
+      SETTINGS_TABLE,
+    );
     for (const area of region.areaNames) {
       const settings = table.get(area);
       if (settings !== undefined && settings.worldSize > 0) {
