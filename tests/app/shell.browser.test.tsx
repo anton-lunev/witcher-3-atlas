@@ -32,7 +32,7 @@ const ENTRY: Readonly<Record<string, unknown>> = {
     strings: { "9000000": "Fixture Land" },
   },
 };
-/** The links of the page as they are in its markup: name, slot and the state attributes set. */
+// The links of the page as they are in its markup: name, slot and the state attributes set.
 const links = () =>
   [...document.querySelectorAll("a")].map((link) => [
     link.textContent,
@@ -40,7 +40,7 @@ const links = () =>
     link.getAttribute("aria-disabled"),
     link.getAttribute("aria-pressed"),
   ]);
-/** The labels of the agent bridge's buttons, which it can press. */
+// The labels of the agent bridge's buttons, which it can press.
 const pressable = () =>
   agent
     .snapshot()

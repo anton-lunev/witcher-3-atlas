@@ -7,8 +7,7 @@ import "../../src/index.css";
 import "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import type { SearchEntry } from "../../src/search/index.ts";
-import { SearchBox } from "../../src/ui/SearchBox.tsx";
-import { wait } from "../browser.ts";
+import { SearchBox, SearchOption } from "../../src/ui/SearchBox.tsx";
 import { field } from "../open-app.ts";
 
 const ENTRIES: ReadonlyArray<SearchEntry> = [
@@ -105,7 +104,9 @@ test("a misspelt and a half-typed name still find the place", async () => {
 test("no match says so, Enter then chooses nothing, and Escape clears the field", async () => {
   // The component also puts an announcer of its own in the page, outside the box.
   const screen = await mount();
-  const status = screen.getByRole("status");
+  const empty = screen.container.querySelector('[role="status"]');
+  if (empty === null) throw new Error("the box has no status");
+  const status = page.elementLocator(empty);
   await expect.element(status).toBeEmptyDOMElement();
   const statusElement = status.element();
   expect(statusElement.getBoundingClientRect().height).toBe(0);
@@ -159,10 +160,8 @@ test("the field is the game's text input: 50 px high, 28 px text in #cba084 (sec
   ]);
 });
 
-/**
- * Where an input's first baseline is laid out: Chromium centres the line box in the content box, and
- * the baseline sits as far into the line box as in a block of the same font and line height.
- */
+// Where an input's first baseline is laid out: Chromium centres the line box in the content box, and
+// the baseline sits as far into the line box as in a block of the same font and line height.
 function layoutBaseline(input: HTMLElement): number {
   const style = getComputedStyle(input);
   const probe = document.createElement("div");
@@ -313,15 +312,20 @@ test("an agent finds the field by its name, searches, and chooses a result by it
   await expect.element(field()).toHaveValue("Fixture Crossing");
 });
 
-test("the component announces no count of its own, which would be in English", async () => {
+test("the result count is announced in the page's language once typing pauses", async () => {
   await mount();
+  const announced = () =>
+    [...document.querySelectorAll("[data-ui-sdk-announcer]")]
+      .map((announcer) => announcer.textContent)
+      .filter((text) => text !== "");
   await field().fill("fixture");
-  await expect.element(page.getByRole("listbox", { name: en.search.results })).toBeVisible();
-  await wait(700);
-  const announced = [...document.querySelectorAll("[data-ui-sdk-announcer]")].map(
-    (announcer) => announcer.textContent,
-  );
-  expect(announced.filter((text) => text !== "")).toEqual([]);
+  await expect
+    .poll(announced, { timeout: 2000 })
+    .toEqual([en.search.resultCount_other.replace("{{count}}", "2")]);
+  await field().fill("quay");
+  await expect
+    .poll(announced, { timeout: 2000 })
+    .toEqual([en.search.resultCount_one.replace("{{count}}", "1")]);
 });
 
 test("below 64 rem the list has the page's fill under its rows, and from 64 rem none", async () => {
@@ -339,4 +343,91 @@ test("below 64 rem the list has the page's fill under its rows, and from 64 rem 
     await screen.unmount();
   }
   await page.viewport(414, 896);
+});
+
+test("an agent chooses one of two places with the same name by its id", async () => {
+  const camps: ReadonlyArray<SearchEntry> = [
+    { id: "fixture-land/Bandits/camp_north", text: "Bandit Camp", kind: "feature" },
+    { id: "fixture-land/Bandits/camp_south", text: "Bandit Camp", kind: "feature" },
+  ];
+  await render(
+    <Suspense fallback={null}>
+      <SearchBox entries={camps} onChoose={(entry) => chosen.push(entry.id)} />
+    </Suspense>,
+  );
+  const typed = await agent.act({
+    steps: [{ ref: en.search.label, action: "setValue", args: ["bandit"] }],
+  });
+  expect(typed.ok, typed.error?.message).toBe(true);
+  const picked = await agent.act({
+    steps: [
+      { ref: en.search.label, action: "setValue", args: ["fixture-land/Bandits/camp_south"] },
+    ],
+  });
+  expect(picked.ok, picked.error?.message).toBe(true);
+  expect(chosen).toEqual(["fixture-land/Bandits/camp_south"]);
+  await expect.element(field()).toHaveValue("Bandit Camp");
+});
+
+test("a person who types or pastes a place's id chooses nothing", async () => {
+  await mount();
+  await field().click();
+  await userEvent.keyboard("fixture-land/Harbor/old_quay");
+  await expect.element(field()).toHaveValue("fixture-land/Harbor/old_quay");
+  await field().fill("");
+  await field().fill("fixture-land/RoadSign/fixture_mill");
+  await expect.element(field()).toHaveValue("fixture-land/RoadSign/fixture_mill");
+  expect(chosen).toEqual([]);
+});
+
+test("Escape that ends an input method's composition leaves the field alone", async () => {
+  await mount();
+  await field().fill("fixture");
+  await expect.element(page.getByRole("listbox")).toBeVisible();
+  field()
+    .element()
+    .dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true }),
+    );
+  await expect.element(field()).toHaveValue("fixture");
+});
+
+const frame = (element: Element): string => getComputedStyle(element, "::after").visibility;
+
+test("typed with real keys, the query keeps its caret, and only the highlighted row has the frame", async () => {
+  await mount();
+  await field().click();
+  await userEvent.keyboard("fixture mll");
+  await userEvent.keyboard("{ArrowLeft}{ArrowLeft}i");
+  const input = field().element();
+  if (!(input instanceof HTMLInputElement)) throw new Error("the field is not an input");
+  await expect.element(field()).toHaveValue("fixture mill");
+  expect([input.selectionStart, input.selectionEnd]).toEqual([10, 10]);
+  await expect.element(option("Fixture Mill")).toHaveAttribute("data-highlighted");
+  expect(frame(option("Fixture Mill").element())).toBe("visible");
+  await field().fill("fixture");
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(option("Fixture Crossing")).toHaveAttribute("data-highlighted");
+  expect(
+    [option("Fixture Mill"), option("Fixture Crossing")].map((row) => frame(row.element())),
+  ).toEqual(["hidden", "visible"]);
+  await option("Fixture Mill").hover();
+  await expect.element(option("Fixture Mill")).toHaveAttribute("data-highlighted");
+  expect(
+    [option("Fixture Mill"), option("Fixture Crossing")].map((row) => frame(row.element())),
+  ).toEqual(["visible", "hidden"]);
+});
+
+test("a sample row takes its frame from data-highlighted alone", async () => {
+  const screen = await render(
+    <ul>
+      <SearchOption selected>Fixture Mill</SearchOption>
+      <SearchOption selected={false}>Fixture Crossing</SearchOption>
+    </ul>,
+  );
+  const rows = screen.container.querySelectorAll("li");
+  expect([...rows].map((row) => [row.getAttribute("aria-selected"), frame(row)])).toEqual([
+    [null, "visible"],
+    [null, "hidden"],
+  ]);
 });

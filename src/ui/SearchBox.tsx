@@ -82,11 +82,15 @@ export function SearchBox({
       filter={false}
       autoHighlight
       loop={false}
-      // Its own announcement is English; the empty status already says when nothing matches.
-      announcement={() => null}
+      // The empty status already says when nothing matches.
+      announcement={(change) =>
+        change.type === "results" && change.count > 0
+          ? t("search.resultCount", { count: change.count })
+          : null
+      }
       onValueChange={(text, details) => {
-        // An agent's choice arrives as the entry's id, with no item.
-        const id = details.item?.value ?? text;
+        // An agent's choice arrives as the entry's id, with no item; typed text never chooses.
+        const id = details.item?.value ?? (details.source === "agent" ? text : undefined);
         const entry = entries.find((candidate) => candidate.id === id);
         if (entry === undefined) setQuery(text);
         else choose(entry);
@@ -98,7 +102,7 @@ export function SearchBox({
           ref={ref}
           aria-keyshortcuts={keyShortcuts}
           onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
+            if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
             // The list's own Escape keeps the text and reaches the page, whose Escape clears the
             // map's selection. Here Escape clears the field, and while results show it stops there.
             if (shown) event.stopPropagation();
