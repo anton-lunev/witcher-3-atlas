@@ -153,6 +153,20 @@ test("boolean, chunk and chunks read flags and pointers to chunks of the same fi
   });
 });
 
+test("vectors reads an array of Vectors, a missing component as 0 and a missing array as empty", () => {
+  const fields = storedFields("pins.w2qm", "record 3", {
+    positions: [
+      { X: 1, Y: 2, Z: 3, W: 1 },
+      { X: -4.5, Z: 7 },
+    ],
+  });
+  expect(fields.vectors("positions")).toEqual([
+    { x: 1, y: 2, z: 3 },
+    { x: -4.5, y: 0, z: 7 },
+  ]);
+  expect(fields.vectors("missing")).toEqual([]);
+});
+
 test("required takes any accessor and names the missing field", () => {
   const fields = storedFields("pins.w2em", "chunk 0", { name: "a", count: 2 });
   expect(fields.required("name", fields.string)).toBe("a");

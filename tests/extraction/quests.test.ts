@@ -512,7 +512,7 @@ test("a tag with several cooked records gives one location per distinct position
   ]);
 });
 
-test("a child that is not a chunk of the file is corrupt input naming the chunk that points at it", () => {
+test("a children reference above the chunk count is corrupt input that names the journal and the quest chunk", () => {
   const journal = writeResource({
     chunks: [
       {
@@ -536,8 +536,11 @@ test("a child that is not a chunk of the file is corrupt input naming the chunk 
     readQuestSources(gameWith({ "gameplay/journal/quests/broken.journal": journal }), []),
   );
   expect(error.file).toBe("gameplay/journal/quests/broken.journal");
-  // The CR2W reader already refuses a reference above the chunk count, so the
-  // reason is the stored-fields one; `childrenOf`'s own check is a backstop.
+  // This pins the stored-fields prefix `chunk 1: children `, which held before
+  // `childrenOf` named its parent too. The CR2W reader refuses a reference above
+  // the chunk count, so `chunks("children")` throws first. `childrenOf`'s own
+  // "points at chunk N" text is a backstop that real input cannot reach, and no
+  // test reaches it.
   expect(error.reason).toMatch(/^chunk 1: children /);
 });
 

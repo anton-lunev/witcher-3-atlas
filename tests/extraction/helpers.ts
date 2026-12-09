@@ -55,9 +55,13 @@ export const toHex = (bytes: Uint8Array): string => Buffer.from(bytes).toString(
 export const text = (value: string): Uint8Array => new TextEncoder().encode(value);
 
 const madeDirs: Array<string> = [];
+const openedGames: Array<Game> = [];
 
 // Vitest evaluates this module once per test file, so the hook belongs to the file that imports it.
 afterAll(() => {
+  for (const game of openedGames.splice(0)) {
+    game.close();
+  }
   for (const dir of madeDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
   }
@@ -104,9 +108,12 @@ export const fixtureGame = (
   return root;
 };
 
-/** A game that holds exactly `resources`, with no textures or strings. */
-export const gameOf = (resources: FixturePart["resources"]): Game =>
-  openGame(fixtureGame(undefined, [{ resources, textures: [], strings: [] }]));
+/** A game that holds exactly `resources`, with no textures or strings; closed when the test file ends. */
+export const gameOf = (resources: FixturePart["resources"]): Game => {
+  const game = openGame(fixtureGame(undefined, [{ resources, textures: [], strings: [] }]));
+  openedGames.push(game);
+  return game;
+};
 
 /** A game that holds exactly these depot files, in one bundle, `world.bundle`. */
 export const gameWith = (files: Readonly<Record<string, Uint8Array>>): Game =>
