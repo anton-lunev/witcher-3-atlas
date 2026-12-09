@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { UiElementsFile } from "../../src/data/schema.ts";
 import { UI_BITMAP_NAMES, UI_SYMBOL_NAMES } from "../../src/ui/ui-element-names.ts";
+import { sliceAxis } from "../../tools/extract/pin-symbols.ts";
 import { parseMovie } from "../../tools/extract/swf.ts";
 import {
   UI_ELEMENTS,
@@ -69,6 +70,51 @@ test("a root child is found by its path and drawn with the matrices above it", (
   expect(result.symbols.map((symbol) => [symbol.name, symbol.viewBox])).toEqual([
     ["rootBorder", [-50, -50, 100, 100]],
   ]);
+});
+
+const SLICED_RING =
+  "M-210 -100L210 -100L210 100L-210 100L-210 -100ZM150 -40L-150 -40L-150 40L150 40L150 -40Z";
+
+test("a sprite with a scaling grid placed wider keeps its corners, and the grid takes the scale", () => {
+  // The sprite draws 220 twips across (the square under the ring) with a grid of 80 round the
+  // ring's hole; placed at twice the width, the 70 twips outside the grid stay 70 and the hole
+  // grows from 80 to 300. The cells come from the points the whole sprite draws: not from the
+  // ring's declared bounds, 20 twips wider, nor from the kept ring alone.
+  const result = uiElements(movies, [
+    entry("sliced", {
+      source: { child: /^mcSliced$/ },
+      keep: [/^mcSliced\/mcRing/],
+      size: [23, 12],
+    }),
+  ]);
+  expect(result.missing).toEqual([]);
+  expect(result.symbols).toEqual([
+    {
+      name: "sliced",
+      viewBox: [-230, -120, 460, 240],
+      layers: [{ _tag: "Fill", d: SLICED_RING, paint: { colour: "#ffffff", role: "glyph" } }],
+    },
+  ]);
+});
+
+test("a sprite with a scaling grid measures its cells from the paints a colour leaves out too", () => {
+  const result = uiElements(movies, [
+    entry("sliced", { source: { child: /^mcSliced$/ }, onlyColour: "#ffffff", size: [23, 12] }),
+  ]);
+  expect(result.missing).toEqual([]);
+  expect(result.symbols.map((symbol) => [symbol.viewBox, symbol.layers])).toEqual([
+    [
+      [-230, -120, 460, 240],
+      [{ _tag: "Fill", d: SLICED_RING, paint: { colour: "#ffffff", role: "glyph" } }],
+    ],
+  ]);
+});
+
+test("a nine-slice axis keeps the cells outside the grid and scales the grid", () => {
+  const axis = sliceAxis(-100, 100, -40, 40, 2, 1000);
+  expect([-100, -40, 0, 40, 100].map(axis)).toEqual([800, 860, 1000, 1140, 1200]);
+  // a grid wider than the drawing is cut to it; at scale 1 nothing moves
+  expect([-100, 0, 100].map(sliceAxis(-100, 100, -300, 300, 1, 0))).toEqual([-100, 0, 100]);
 });
 
 test("an absent class, a wrong size and an empty path are missing, each with its reason", () => {

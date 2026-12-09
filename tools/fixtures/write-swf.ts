@@ -17,6 +17,8 @@ export type FixtureRect = readonly [xMin: number, yMin: number, xMax: number, yM
 export type FixtureRgba = readonly [number, number, number, number];
 export interface FixtureMatrix {
   readonly scale?: number;
+  /** The vertical scale when it differs from `scale`. */
+  readonly scaleY?: number;
   readonly tx?: number;
   readonly ty?: number;
 }
@@ -138,6 +140,8 @@ export interface MovieFixture {
   readonly frameRate: number;
   readonly characters: ReadonlyArray<FixtureCharacter>;
   readonly symbols: ReadonlyArray<readonly [id: number, name: string]>;
+  /** DefineScalingGrid tags, written after the characters: a sprite's nine-slice grid in its twips. */
+  readonly scalingGrids?: ReadonlyArray<readonly [id: number, grid: FixtureRect]>;
   /** The root timeline's first frame, before its ShowFrame: placements and a label, no `show`. */
   readonly root?: ReadonlyArray<FixtureControl>;
 }
@@ -244,18 +248,19 @@ function writeRect(writer: BitWriter, [xMin, yMin, xMax, yMax]: FixtureRect): vo
   writer.align();
 }
 
-/** A MATRIX with no rotation: no scale for scale 1, a translation width of 0 for no translation. */
+/** A MATRIX with no rotation: no scale for scale 1 on both axes, a translation width of 0 for no translation. */
 function writeMatrix(writer: BitWriter, matrix: FixtureMatrix = {}): void {
   writer.align();
   const scale = Math.round((matrix.scale ?? 1) * 65536);
-  if (scale === 65536) {
+  const scaleY = Math.round((matrix.scaleY ?? matrix.scale ?? 1) * 65536);
+  if (scale === 65536 && scaleY === 65536) {
     writer.ub(1, 0);
   } else {
-    const bits = signedBits(scale);
+    const bits = signedBits(scale, scaleY);
     writer.ub(1, 1);
     writer.ub(5, bits);
     writer.sb(bits, scale);
-    writer.sb(bits, scale);
+    writer.sb(bits, scaleY);
   }
   writer.ub(1, 0);
   const { tx = 0, ty = 0 } = matrix;
@@ -531,7 +536,7 @@ function characterTag(character: FixtureCharacter): Uint8Array {
 
 /**
  * A SWF body: the frame RECT, the frame rate as 8.8, a frame count of 1, one
- * tag per character in the given order, then SymbolClass, the root controls,
+ * tag per character in the given order, then the DefineScalingGrid tags, SymbolClass, the root controls,
  * ShowFrame and End, by the writer rules of the plan task "Pin symbols from
  * the world map movie".
  */
@@ -549,6 +554,12 @@ export function writeMovie(movie: MovieFixture): Uint8Array {
   return Buffer.concat([
     header.bytes(),
     ...movie.characters.map(characterTag),
+    ...(movie.scalingGrids ?? []).map(([id, grid]) => {
+      const writer = new BitWriter();
+      writer.u16(id);
+      writeRect(writer, grid);
+      return tag(TAG.defineScalingGrid, writer.bytes());
+    }),
     tag(TAG.symbolClass, classes.bytes()),
     ...(movie.root ?? []).map(controlTag),
     tag(TAG.showFrame, new Uint8Array(0)),

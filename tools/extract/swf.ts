@@ -32,6 +32,7 @@ export const TAG = {
   placeObject3: 70,
   defineFont3: 75,
   symbolClass: 76,
+  defineScalingGrid: 78,
   defineShape4: 83,
   defineSubImage: 1008,
   defineExternalImage2: 1009,
@@ -217,6 +218,8 @@ export interface SwfMovie {
   readonly classes: ReadonlyMap<string, number>;
   /** DefineExternalImage2 by its u32 id. */
   readonly externalImages: ReadonlyMap<number, SwfExternalImage>;
+  /** DefineScalingGrid: a sprite's nine-slice grid, in its own twips, by the sprite's id. */
+  readonly scalingGrids: ReadonlyMap<number, SwfRect>;
   /** The movie's own timeline, by the display list rules of a sprite's frames. */
   readonly root: ReadonlyArray<SwfFrame>;
 }
@@ -615,6 +618,7 @@ export function parseMovie(body: Uint8Array, version: number, file: string): Swf
   const characters = new Map<number, SwfCharacter>();
   const classes = new Map<string, number>();
   const externalImages = new Map<number, SwfExternalImage>();
+  const scalingGrids = new Map<number, SwfRect>();
   const root = timeline(body, file);
   const define = (character: SwfCharacter, at: number): void => {
     if (characters.has(character.id)) {
@@ -684,6 +688,12 @@ export function parseMovie(body: Uint8Array, version: number, file: string): Swf
         );
         break;
       }
+      case TAG.defineScalingGrid: {
+        const id = reader.u16();
+        scalingGrids.set(id, reader.rect());
+        decodedExactly(reader, tag);
+        break;
+      }
       case TAG.defineExternalImage2: {
         const id = reader.u32();
         reader.u16(); // bitmap format
@@ -708,6 +718,7 @@ export function parseMovie(body: Uint8Array, version: number, file: string): Swf
     characters,
     classes,
     externalImages,
+    scalingGrids,
     root: root.frames,
   };
 }

@@ -132,9 +132,10 @@ export const UI_ELEMENTS: ReadonlyArray<UiElementRow> = [
     source: { className: "ConfirmationPopupRef" },
     keep: [named("mcBackground")],
     onlyColour: "#423831",
-    // The prototype says 252.65. Once `onlyColour` leaves a paint out, the bounds come from the
-    // kept layers' path data, and a stroke adds half its width.
-    size: [513.55, 252.74],
+    // Once `onlyColour` leaves a paint out, the bounds come from the kept layers' path data, and a
+    // stroke adds half its width (the prototype says 252.65); the scaling grid's cells come from
+    // the whole sprite, whose dark fill reaches 0.25 px further down than the frame.
+    size: [513.55, 252.7],
     slice: 12,
   },
   {

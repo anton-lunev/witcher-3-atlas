@@ -467,6 +467,16 @@ test("the root timeline is built by the rules of a sprite's frames", () => {
   expect(parseMovie(body, 12, FILE).root).toEqual([{ index: 0, display: [] }]);
 });
 
+test("a DefineScalingGrid gives its sprite's grid, in twips; a movie without one has none", () => {
+  const movie = parseMovie(
+    writeMovie({ ...FIXTURE_MOVIE, scalingGrids: [[10, [-40, -30, 40, 30]]] }),
+    12,
+    FILE,
+  );
+  expect([...movie.scalingGrids]).toEqual([[10, { xMin: -40, yMin: -30, xMax: 40, yMax: 30 }]]);
+  expect(parseMovie(body, 12, FILE).scalingGrids.size).toBe(0);
+});
+
 test("an unknown signature or SWF version is reported, not guessed at", () => {
   expect(caught(() => readSwfTail(writeSwfTail(body, { version: 13 }), FILE))).toEqual(
     new UnsupportedVersion({ file: FILE, found: "SWF 13", supported: "SWF 12, 15" }),

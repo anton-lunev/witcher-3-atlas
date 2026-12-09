@@ -39,6 +39,7 @@ import {
   type SwfShape,
   applyMatrix,
   fillContours,
+  formatTwips,
   lineRuns,
   mirrors,
   pathData,
@@ -232,6 +233,101 @@ function pathBounds(d: string): SwfRect | undefined {
   return bounds;
 }
 
+/**
+ * One axis of a sprite with a scaling grid placed at `scale` (DefineScalingGrid, the nine-slice
+ * rule): from the drawn `min` to the grid's start and from the grid's end to `max` keep their
+ * size, and the grid absorbs the rest of the scale. Coordinates are the sprite's twips; the result
+ * is placed at `min · scale + offset`, as a plain scale would place the drawn edge.
+ */
+export function sliceAxis(
+  min: number,
+  max: number,
+  gridMin: number,
+  gridMax: number,
+  scale: number,
+  offset: number,
+): (value: number) => number {
+  const start = Math.min(Math.max(gridMin, min), max);
+  const end = Math.min(Math.max(gridMax, start), max);
+  const total = (max - min) * scale;
+  const middle = end > start ? Math.max(0, total - (start - min) - (max - end)) / (end - start) : 0;
+  const origin = min * scale + offset;
+  return (value) =>
+    value <= start
+      ? origin + (value - min)
+      : value >= end
+        ? origin + total - (max - value)
+        : origin + (start - min) + (value - start) * middle;
+}
+
+/** A nine-slice placement: each axis, and the scale of the grid's middle cell for a bitmap's matrix. */
+interface Warp {
+  readonly x: (value: number) => number;
+  readonly y: (value: number) => number;
+  readonly middle: readonly [number, number];
+}
+
+const warpPath = (d: string, warp: Warp): string =>
+  d.replaceAll(
+    POINT,
+    (_, x: string, y: string) =>
+      `${formatTwips(warp.x(Number(x)))} ${formatTwips(warp.y(Number(y)))}`,
+  );
+
+const warpPaint = (layer: PaintLayer, warp: Warp): PaintLayer => ({
+  ...layer,
+  d: warpPath(layer.d, warp),
+});
+
+/** A bitmap moves with its origin and takes the middle cell's scale, as the prototype's model draws it. */
+function warpImage(layer: ImageLayer, warp: Warp): ImageLayer {
+  const [a, b, c, d, tx, ty] = layer.matrix;
+  const [kx, ky] = warp.middle;
+  return {
+    ...layer,
+    matrix: [
+      rounded(a * kx, 5),
+      rounded(b * ky, 5),
+      rounded(c * kx, 5),
+      rounded(d * ky, 5),
+      rounded(warp.x(tx), 1),
+      rounded(warp.y(ty), 1),
+    ],
+    clip: warpPath(layer.clip, warp),
+  };
+}
+
+function warpLayer(layer: Layer, warp: Warp): Layer {
+  switch (layer._tag) {
+    case "Fill":
+    case "Stroke":
+      return warpPaint(layer, warp);
+    case "Image":
+      return warpImage(layer, warp);
+    case "Clip":
+      return {
+        ...layer,
+        clips: Arr.map(layer.clips, (clip) => warpPath(clip, warp)),
+        layers: Arr.map(layer.layers, (inner) => warpPaint(inner, warp)),
+      };
+    case "Filter":
+      return {
+        ...layer,
+        layers: Arr.map(layer.layers, (inner) =>
+          inner._tag === "Image" ? warpImage(inner, warp) : warpPaint(inner, warp),
+        ),
+      };
+  }
+}
+
+/** True for a placement that scales without rotating or mirroring, and not by 1 on both axes. */
+const plainScale = (matrix: SwfMatrix): boolean =>
+  matrix.b === 0 &&
+  matrix.c === 0 &&
+  matrix.a > 0 &&
+  matrix.d > 0 &&
+  (Math.abs(matrix.a - 1) > 1e-9 || Math.abs(matrix.d - 1) > 1e-9);
+
 /** `layers` and the union of their bounds, or nothing when there are no layers. */
 const drawn = (layers: ReadonlyArray<Layer>, bounds: SwfRect | undefined): Drawn =>
   layers.length === 0 ? NOTHING : { layers, bounds };
@@ -287,6 +383,26 @@ function layerBounds(layer: Layer): SwfRect | undefined {
     default:
       return undefined;
   }
+}
+
+/** The box around the points the layers draw, a stroke not grown by its width. */
+function pointBounds(layers: ReadonlyArray<Layer>): SwfRect | undefined {
+  let bounds: SwfRect | undefined;
+  for (const layer of layers) {
+    switch (layer._tag) {
+      case "Fill":
+      case "Stroke":
+        bounds = union(bounds, pathBounds(layer.d));
+        break;
+      case "Clip":
+      case "Filter":
+        bounds = union(bounds, pointBounds(layer.layers));
+        break;
+      default:
+        bounds = union(bounds, layerBounds(layer));
+    }
+  }
+  return bounds;
 }
 
 /** The resolution of one frame: the reasons found on the way, and the bitmaps its Image layers name. */
@@ -487,7 +603,11 @@ class FrameResolver {
   ): Drawn {
     const character = this.#movie.characters.get(id);
     if (character?.kind === "sprite") {
-      return this.walk(this.frameOf(character, path)?.display ?? [], matrix, tint, path, kept);
+      const display = this.frameOf(character, path)?.display ?? [];
+      const grid = this.#movie.scalingGrids.get(id);
+      return grid !== undefined && plainScale(matrix)
+        ? this.nineSlice(display, grid, matrix, tint, path, kept)
+        : this.walk(display, matrix, tint, path, kept);
     }
     if (!kept) {
       return NOTHING;
@@ -501,6 +621,56 @@ class FrameResolver {
         this.reasons.add("other character");
         return NOTHING;
     }
+  }
+
+  /**
+   * A sprite with a scaling grid under a scale: drawn unscaled, then each point mapped by
+   * `sliceAxis` on both axes, so the corners keep their size and the grid absorbs the scale, as
+   * Flash draws it. The cells are measured from the points the whole sprite draws, whatever
+   * `keep` and `paint` leave out, as the prototype's model (lib/model.mjs `slice`), whose renders
+   * are the references of section 11. Line widths stay unscaled.
+   */
+  nineSlice(
+    display: ReadonlyArray<SwfPlacement>,
+    grid: SwfRect,
+    matrix: SwfMatrix,
+    tint: SwfColourTransform,
+    path: ReadonlyArray<string>,
+    kept: boolean,
+  ): Drawn {
+    const local = this.walk(display, IDENTITY, tint, path, kept);
+    const { bounds } = local;
+    const { allowAlpha, dropText, spriteFrame, bitmapStem } = this.#options;
+    const everything = new FrameResolver(this.#movie, this.#sources, {
+      allowAlpha,
+      dropText,
+      bitmapStem,
+      ...(spriteFrame === undefined ? {} : { spriteFrame }),
+    });
+    const points = pointBounds(everything.walk(display, IDENTITY, tint, path, true).layers);
+    if (bounds === undefined || points === undefined) return local;
+    const x = sliceAxis(points.xMin, points.xMax, grid.xMin, grid.xMax, matrix.a, matrix.tx);
+    const y = sliceAxis(points.yMin, points.yMax, grid.yMin, grid.yMax, matrix.d, matrix.ty);
+    const cell = (
+      axis: (value: number) => number,
+      from: number,
+      to: number,
+      scale: number,
+    ): number => (to > from ? (axis(to) - axis(from)) / (to - from) : scale);
+    const warp: Warp = {
+      x,
+      y,
+      middle: [cell(x, grid.xMin, grid.xMax, matrix.a), cell(y, grid.yMin, grid.yMax, matrix.d)],
+    };
+    return {
+      layers: local.layers.map((layer) => warpLayer(layer, warp)),
+      bounds: {
+        xMin: x(bounds.xMin),
+        yMin: y(bounds.yMin),
+        xMax: x(bounds.xMax),
+        yMax: y(bounds.yMax),
+      },
+    };
   }
 
   /**
