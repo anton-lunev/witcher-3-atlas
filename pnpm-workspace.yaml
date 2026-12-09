@@ -13,3 +13,5 @@ permissions:
     build: false
   "@tanstack/react-router":
     skills: false
+  "@ui-sdk/core":
+    skills: false
