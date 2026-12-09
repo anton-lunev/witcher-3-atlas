@@ -1,10 +1,6 @@
 // Shared pieces of the browser tests. Runs in the browser: no `node:` imports.
-import { AtomRegistry } from "effect/reactivity";
-import { createElement } from "react";
+// App-free: the app's own helpers are in `open-app.ts`.
 import { vi } from "vitest";
-import { render } from "vitest-browser-react";
-import { App } from "../src/App.tsx";
-import { createAppRouter } from "../src/router.tsx";
 
 /** A 1 x 1 transparent PNG. */
 export const PIXEL =
@@ -68,6 +64,9 @@ export const NO_ARTWORK = [
   { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
 ];
 
+/** A settings row with an empty visible rectangle: the bounds are a point. */
+export const POINT_BOUNDS = { minX: 100, minY: 50, maxX: 100, maxY: 50 };
+
 /** A region manifest, encoded as the file holds it. */
 export const manifestOf = (
   id: string,
@@ -81,21 +80,3 @@ export const manifestOf = (
   controlPoints: [],
   files: { features: "features.0000000000000000.json" },
 });
-
-let savedUrl = "";
-/** Remembers the page's URL; call from `beforeEach`. */
-export const saveUrl = (): void => {
-  savedUrl = location.href;
-};
-/** Puts back the URL {@link saveUrl} remembered; call from `afterEach`. */
-export const restoreUrl = (): void => {
-  history.replaceState(null, "", savedUrl);
-};
-
-/** Opens the whole app at `url` with a new router; a new atom registry unless one is given. */
-export const openApp = async (url: string, registry = AtomRegistry.make()) => {
-  history.replaceState(null, "", url);
-  const router = createAppRouter();
-  const screen = await render(createElement(App, { router, registry }));
-  return { router, screen };
-};

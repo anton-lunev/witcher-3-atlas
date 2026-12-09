@@ -13,11 +13,9 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { AtlasMap, type AtlasMapProps } from "../../src/map/AtlasMap.tsx";
 import type { Camera } from "../../src/map/camera.ts";
 import { useMap } from "../../src/map/MapContext.ts";
-import { layerOf, manifestOf, NO_ARTWORK, recordImages } from "../browser.ts";
+import { layerOf, manifestOf, NO_ARTWORK, POINT_BOUNDS, recordImages } from "../browser.ts";
 import "../../src/i18n/i18n.ts";
 
-// A settings row with an empty visible rectangle: the bounds are a point.
-const POINT_BOUNDS = { minX: 100, minY: 50, maxX: 100, maxY: 50 };
 const regionOf = (layers: ReadonlyArray<unknown>, bounds?: typeof POINT_BOUNDS): LoadedRegion => ({
   baseUrl: "/data/regions/fixture-land/",
   manifest: Schema.decodeUnknownSync(RegionManifest)(manifestOf("fixture-land", layers, bounds)),

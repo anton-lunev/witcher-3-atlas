@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { About } from "../../src/routes/About.tsx";
-import { openApp, restoreUrl, saveUrl, serve } from "../browser.ts";
+import { serve } from "../browser.ts";
+import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
 
 beforeEach(() => {
   saveUrl();

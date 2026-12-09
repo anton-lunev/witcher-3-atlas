@@ -5,16 +5,8 @@ import { page } from "vitest/browser";
 import { regionAtom } from "../../src/data/atlas-data.ts";
 import { RegionId } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import {
-  layerOf,
-  manifestOf,
-  NO_ARTWORK,
-  openApp,
-  recordImages,
-  restoreUrl,
-  saveUrl,
-  serve,
-} from "../browser.ts";
+import { layerOf, manifestOf, NO_ARTWORK, POINT_BOUNDS, recordImages, serve } from "../browser.ts";
+import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
 
 const FILES: Readonly<Record<string, unknown>> = {
   "/atlas.json": {
@@ -48,13 +40,11 @@ const FILES: Readonly<Record<string, unknown>> = {
     { _tag: "Unavailable", kind: "regional", reason: "not-in-build" },
     layerOf("outdoor"),
   ]),
-  // A settings row with an empty visible rectangle and no artwork.
-  "/data/regions/point-land/manifest.eeeeeeeeeeeeeeee.json": manifestOf("point-land", NO_ARTWORK, {
-    minX: 100,
-    minY: 50,
-    maxX: 100,
-    maxY: 50,
-  }),
+  "/data/regions/point-land/manifest.eeeeeeeeeeeeeeee.json": manifestOf(
+    "point-land",
+    NO_ARTWORK,
+    POINT_BOUNDS,
+  ),
   "/data/strings/en.cccccccccccccccc.json": {
     locale: "en",
     strings: { "9000000": "Fixture Land" },
