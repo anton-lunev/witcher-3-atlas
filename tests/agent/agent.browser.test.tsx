@@ -108,13 +108,13 @@ test("an agent opens a place's floor plan, changes the floor and closes the plan
 
 // The steps below wait for the controls the other lanes are turning into UI SDK parts.
 test.todo(
-  'the snapshot lists every legend row and the layer switch: expect labels to contain "General (1)", "Exploration (2)", "Buffs (0)", "Other (0)", "Not on the game\'s map (0)", "Base game (3)", "Hearts of Stone (0)", "Blood and Wine (0)", the four quest-type rows (en.quests.type.*) and en.map.layerSwitch',
+  'the snapshot lists every legend row and the layer switch: expect labels to contain "General (1)", "Exploration (2)", "Buffs (0)", "Other (0)", "Not on the game\'s map (0)", "Base game (3)", "Hearts of Stone (0)", "Blood and Wine (0)", the quest-type rows en.quests.type.main, en.quests.type.secondary, en.quests.type.contract and en.quests.type.treasureHunt ("Main quests", "Secondary quests", "Contracts", "Treasure hunts" today), and en.map.layerSwitch',
 );
 test.todo(
-  'an agent searches for a place and chooses it: act [{ ref: en.search.label, action: "setValue", args: ["Fixture Crossing"] }], then expect param("sel") to be CROSSING and the card titled "Fixture Crossing"',
+  'an agent searches for a place and chooses it: act [{ ref: en.search.label, action: "setValue", args: ["Fixture Crossing"] }, { ref: en.search.label, action: "press", args: ["Fixture Crossing"] }] (setValue only filters; the press chooses the suggestion; confirm the action name in the Autocomplete\'s snapshot entry), then expect param("sel") to be CROSSING and the card titled "Fixture Crossing"',
 );
 test.todo(
-  'an agent searches for a quest and chooses it: act [{ ref: en.search.label, action: "setValue", args: ["The Fixture Errand"] }], then expect param("quest") to be Q1 and the quest panel open on it',
+  'an agent searches for a quest and chooses it: act [{ ref: en.search.label, action: "setValue", args: ["The Fixture Errand"] }, { ref: en.search.label, action: "press", args: ["The Fixture Errand"] }] (as above), then expect param("quest") to be Q1 and the quest panel open on it',
 );
 test.todo(
   'an agent hides a category: act [{ ref: "Exploration (2)", action: "press" }], then expect row("Exploration", 2) to have aria-pressed "false" and showing(1, 3); press again to show it',

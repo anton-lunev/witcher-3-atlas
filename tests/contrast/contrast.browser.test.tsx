@@ -36,6 +36,7 @@ const KNOWN: Readonly<Record<string, number>> = {
   "search text": 1.26,
   "tracker objective, greyed": 2.94,
   "checkbox edge, not checked": 2.24,
+  "focus outline over the map": 1.06,
 };
 
 beforeEach(prepare);
@@ -130,6 +131,19 @@ test("a text button at rest, under the pointer, focused and pressed", async () =
   await userEvent.keyboard("{/Space}");
 });
 
+test("the shortcut opener's focus outline, which lies on the map", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  const opener = page.getByRole("button", { name: en.shortcuts.open }).element();
+  await userEvent.keyboard("{Shift}");
+  if (opener instanceof HTMLElement) opener.focus();
+  expect(opener.matches(":focus-visible")).toBe(true);
+  expect(getComputedStyle(opener).outlineStyle).toBe("solid");
+  expectEdge("focus outline over the map", opener, getComputedStyle(opener).outlineColor, {
+    outline: true,
+    against: "around",
+  });
+});
+
 test("a pressed text button in a dialog", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
   await expect.element(floorButton(1)).toHaveAttribute("aria-pressed", "true");
@@ -180,12 +194,14 @@ test("the tracker's rows, the greyed and the highlighted objective", async () =>
   expectText("tracker objective, highlighted", textElement(tracker.element(), objective));
 });
 
-test("the checkbox's edge, checked and not, and the dialog's title", async () => {
+// The title is painted over the game's header bitmap, which computed styles cannot see and the
+// fixture does not have: docs/ui.md section 5.3 lists it as not measurable from CSS.
+test.todo("the dialog title against the header bitmap under it");
+
+test("the checkbox's edge, checked and not", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   await page.getByRole("button", { name: en.shortcuts.open }).click();
-  const dialog = page.getByRole("dialog", { name: en.shortcuts.heading });
-  await expect.element(dialog).toBeVisible();
-  expectText("dialog title", textElement(dialog.element(), en.shortcuts.heading));
+  await expect.element(page.getByRole("dialog", { name: en.shortcuts.heading })).toBeVisible();
 
   const box = page.getByRole("checkbox", { name: en.shortcuts.singleKeys });
   await expect.element(box).toBeChecked();
