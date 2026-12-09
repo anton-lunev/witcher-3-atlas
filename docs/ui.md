@@ -1307,7 +1307,7 @@ Not prototyped; composed from prototyped elements.
 | Element | Look | Source |
 |---|---|---|
 | Symbol | The game's shape and colours; the colours pass through the `--w3-pin-*` tokens by role (section 7.3) | game files |
-| Selected | The game's pin glow bitmap (map.pinGlow, 31 × 30 drawn at 0.8516, centred on the pin) under the symbol, at the pin's scale; drawn above other pins | game files; the glow's scale against the game is not verified |
+| Selected | The game's pin glow (worldmap class `PinGlow`, frame 0, extracted as the symbol `pinGlow`, 33.85 × 33.85): the glow bitmap, 31 × 30 placed at 0.8516 inside the symbol, and four `#ff9900` arcs; centred on the pin under the symbol, at the pin's scale and no other factor; drawn above other pins | game files; the glow's scale against the game is not verified |
 | Dimmed | Every colour × 0.6, so white becomes `#999999` | game files (disabled pins `#999999`) |
 | QuestAvailableBaW | The symbol's glow of section 4.5, a `Filter` layer of the symbols file | game files |
 | Label | 22 px, `#ffffff`, under the symbol, centred | game files |
@@ -1752,7 +1752,7 @@ Not verified, and what would settle it:
 - The quest row's level field: the code writes `data.area`, which the game script fills; the capture shows it empty. The game's journal script would settle it.
 - QuestReturn's drop shadow (section 7.5). Its glyph matches JPEXS's render of the frame, but the shadow differs from it by 10–31 % of pixels (section 11.2). JPEXS draws the same filter differently under a text field than under the same glyph as a shape (it differs from itself by the same amount; without the filter, by 3 %), and its blur reaches further right and down than left and up (measured on a test square). Neither JPEXS's blur nor the canvas's is known to be Scaleform's. A capture of the running game would settle it.
 - The pin glow's scale (drawn at the pin's 1.5) and the BaW glow's scale against the game.
-- Scaleform's filters (blur passes, quality) are approximated with canvas and CSS shadows, and QuestReturn's with a box blur of the canvas's own; Scaleform's text anti-aliasing is not reproduced.
+- Scaleform's filters (blur passes, quality) are approximated: in the DOM with CSS shadows; on the canvas, every `Filter` layer of the symbols file, QuestReturn's drop shadow and QuestAvailableBaW's glow alike, with the app's own box blur from the file's numbers (Plan 04 Task 9), never canvas `blur()`. Scaleform's text anti-aliasing is not reproduced.
 - Bitmap and gradient fills under nine-slice stretch are scaled uniformly instead of per slice.
 - The easing curves of code tweens; the atlas has none of those transitions.
 - Fractional device pixel ratios (1.25, 1.5). Elements were compared at 1, 2 and 3 only.
