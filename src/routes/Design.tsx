@@ -535,9 +535,7 @@ function PinBoxes(): ReactNode {
       </Box>
       <Box name="pins/label/rest">
         {first === undefined ? null : (
-          <span className="block text-w3-pin-label text-shadow-xs text-shadow-w3-pin-shadow w3-type-body">
-            {t("design.sampleLabel")}
-          </span>
+          <span className="block w3-pin-label">{t("design.sampleLabel")}</span>
         )}
       </Box>
     </section>

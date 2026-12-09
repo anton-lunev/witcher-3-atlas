@@ -157,7 +157,7 @@ test("without an extraction the cluster badge is drawn in CSS: a disc in the row
   ]).toEqual([30, 30, "rgba(0, 0, 0, 0.75)", true]);
 });
 
-test("the components page draws no canvas: the game's pictures are images, its parts CSS", async () => {
+const serveArt = () => {
   const { entry, ...indexes } = artIndexFiles(
     ["RoadSign"],
     ["legendArrowLeft", "legendArrowRight", "legendDisabled", "checkOn"],
@@ -175,6 +175,10 @@ test("the components page draws no canvas: the game's pictures are images, its p
     ...indexes,
   });
   answerArtImages();
+};
+
+test("the components page draws no canvas: the game's pictures are images, its parts CSS", async () => {
+  serveArt();
   await openApp("/design");
   await expect.element(heading()).toBeVisible();
   const files = () => artImages().map((image) => image.dataset["artFile"]);
@@ -190,6 +194,27 @@ test("the components page draws no canvas: the game's pictures are images, its p
     .toEqual(expect.arrayContaining(["/data/ui/legendArrowLeft.0000000000000000.svg"]));
   await expect.poll(() => allLoaded(artImages())).toBe(true);
   expect(document.querySelectorAll("canvas")).toHaveLength(0);
+});
+
+test("the pin label sample has the map label's size and shadow (docs/ui.md section 11.4)", async () => {
+  serveArt();
+  await openApp("/design");
+  const label = page
+    .elementLocator(box("pins/label/rest")[0] ?? document.body)
+    .getByText(en.design.sampleLabel);
+  await expect.element(label).toBeVisible();
+  const style = getComputedStyle(label.element());
+  // src/map/symbols.ts: 23 px under the cap height scale, a shadow of blur 2σ = 1.73 px at 1 px and 45°, twice.
+  expect([style.fontSize, style.fontSizeAdjust]).toEqual(["23px", "cap-height 0.707"]);
+  const shadows = style.textShadow.split(/,(?![^(]*\))/).map((shadow) => shadow.trim());
+  expect(shadows).toHaveLength(2);
+  for (const shadow of shadows) {
+    expect(shadow.startsWith("rgb(0, 0, 0)")).toBe(true);
+    const [x, y, blur] = [...shadow.matchAll(/(-?[\d.]+)px/g)].map((match) => Number(match[1]));
+    expect(x).toBeCloseTo(Math.SQRT1_2, 4);
+    expect(y).toBeCloseTo(Math.SQRT1_2, 4);
+    expect(blur).toBeCloseTo(2 * Math.sqrt(0.75), 4);
+  }
 });
 
 // Chromium's own accessibility tree, every frame of it. Vitest's role queries do not leave out an
