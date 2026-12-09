@@ -11,10 +11,7 @@ import {
   type RegionId,
 } from "../data/schema.ts";
 
-/**
- * What the legend hides. `hiddenCategories` holds plain strings, not category
- * ids, so a value stored by a later version with more categories still decodes.
- */
+// `hiddenCategories` is plain strings, so a later version's extra categories still decode.
 export const Filters = Schema.Struct({
   hiddenCategories: Schema.Array(Schema.String),
   hiddenExpansions: Schema.Array(Expansion),
@@ -24,7 +21,6 @@ export type Filters = typeof Filters.Type;
 
 export const DEFAULT_FILTERS: Filters = { hiddenCategories: ["hidden"], hiddenExpansions: [] };
 
-/** A region's camera and the layer that was shown; `layer` is absent for a region without artwork. */
 export const StoredView = Schema.Struct({
   x: Schema.Finite,
   y: Schema.Finite,

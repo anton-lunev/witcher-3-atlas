@@ -1,7 +1,4 @@
-// The stacking order of the map's vector layers, kept apart from the layers so that one can be
-// placed relative to another without loading its module.
-
-/** The pin layer. */
+// Pins sit at z 20, leaving room underneath; objective markers sit one above them.
+// Kept apart from the layers so one can sit relative to another without importing it.
 export const PIN_LAYER_Z = 20;
-/** The quest objective markers, drawn over the pins. */
 export const OBJECTIVE_LAYER_Z = PIN_LAYER_Z + 1;

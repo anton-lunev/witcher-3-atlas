@@ -1331,6 +1331,7 @@ Not prototyped; composed from prototyped elements.
 
 - Footprints (Plan 04) are a 1 px `--w3-pin-outline` line, 2 px `--w3-accent` while hovered. Not prototyped.
 - Objective markers (Plan 05) use the game's QuestObjective pin frames where the extractor can draw them (section 13) and the pin radius circle `#ffcc00` at 0.298 with a 0.3 px line. Not prototyped on the map.
+- A map label is the pin's own name only. A pin without one is not labelled; the type name is not drawn on the map.
 
 ### 7.3 How colours reach the canvas
 
@@ -1834,6 +1835,8 @@ These have no original in the game. Each is built from the game's tokens and the
 | Focus outline | the accent (`#ff9900`, the track indicator) | 2 px solid outline, 2 px out (WCAG 2.2) |
 | Card buttons | as text buttons | under the tooltip's description |
 | Floor plan entrance mark | atlas, no game original | A 10 px accent disc with a 1 px pin-outline ring, centred on the entrance's position in the picture |
+
+Clustering and hits are the atlas's, not the game's. Pins within 40 CSS px (`CLUSTER_DISTANCE`) form one cluster. A click on a cluster whose pins are not on one point fits their extent with 80 CSS px of padding on each side (`CLUSTER_FIT_PADDING`). A pointer hits a pin only within 4 CSS px of the sprite it has when it is not selected (`HIT_TOLERANCE`); the selected sprite's glow is not a target (section 7.2).
 
 ## 13. Not verified, and open choices
 

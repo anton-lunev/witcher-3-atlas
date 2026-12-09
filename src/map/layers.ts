@@ -18,18 +18,8 @@ import { isListedTile } from "./tile-path.ts";
 // The layer property that marks a base layer and names its kind.
 const KIND = "kind";
 
-/**
- * A layer's tiles, of which only the ones the manifest lists are ever loaded.
- *
- * Any other cell gets a tile that is loaded and empty from the start: never
- * queued (`ol/renderer/canvas/TileLayer.js` 624 in ol 10.11.0), never
- * requested, never an error, and drawn as nothing (1092-1097). Being loaded, it
- * needs no stand-in (846-852) and keeps the coarser tile that stands in for its
- * loading neighbours out of its cell (961-1004). Returning `null` would leave
- * the cell to that stand-in until the neighbours load. `getTile` is an
- * `@override` in OpenLayers, not `@api`; `setState` is `@api`. Check both when
- * `ol` moves.
- */
+// An unlisted cell is a loaded, empty tile: OpenLayers never queues or requests it and draws nothing.
+// Returning null would show the coarser stand-in tile there. `getTile` is an override, not @api: recheck on an ol upgrade past 10.11.0.
 class ListedTiles extends ImageTile {
   readonly #layer: AvailableLayer;
 
@@ -59,11 +49,6 @@ class ListedTiles extends ImageTile {
   }
 }
 
-/**
- * One hidden layer per available manifest layer, in manifest order, with
- * {@link ListedTiles}. The extent ({@link layerExtent}) clips drawing and tile
- * requests to the region's bounds.
- */
 export function createBaseLayers(
   region: LoadedRegion,
   projection: Projection,
@@ -80,7 +65,6 @@ export function createBaseLayers(
   );
 }
 
-/** Shows the base layer of `kind` and hides the other base layers; other layers are left alone. */
 export function showBaseLayer(map: OlMap, kind: LayerKind | undefined): void {
   for (const layer of map.getLayers().getArray()) {
     const layerKind: unknown = layer.get(KIND);
