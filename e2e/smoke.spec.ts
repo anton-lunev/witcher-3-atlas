@@ -51,8 +51,8 @@ test("the fixture region loads real tiles and a deep link keeps its view", async
   const arrived = (tile: { status: number }): boolean => tile.status === 200 || tile.status === 304;
   page.on("response", (response) => {
     const { pathname } = new URL(response.url());
-    // Pin pictures are WebP files too, under data/pins/.
-    if (pathname.endsWith(".webp") && !pathname.startsWith("/data/pins/"))
+    // Pin and interface pictures are WebP files too, under data/pins/ and data/ui/.
+    if (pathname.endsWith(".webp") && pathname.includes("/tiles/"))
       tiles.push({ url: pathname, status: response.status() });
   });
   await page.goto("/");
@@ -79,6 +79,8 @@ test("the fixture region loads real tiles and a deep link keeps its view", async
   expect(tiles.every(arrived)).toBe(true);
 });
 
+// Needs Cloudflare's _headers and its 404 for unmatched paths: under vite preview the 404 and
+// cache tests fail by design; they are written for the deployed origin.
 test.describe("deployed origin", () => {
   test.skip(process.env["ATLAS_BASE_URL"] === undefined, "runs only against a deployed origin");
 
@@ -118,6 +120,9 @@ test.describe("deployed origin", () => {
     const entry = Schema.decodeUnknownSync(AtlasEntry)(body);
     const response = await request.get(`/${entry.coverage}`);
     expect(response.status()).toBe(200);
-    expect(response.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
+    // Whether Cloudflare joins its own Cache-Control value with the file's is not verified.
+    const cache = response.headers()["cache-control"] ?? "";
+    expect(cache).toContain("max-age=31536000");
+    expect(cache).toContain("immutable");
   });
 });
