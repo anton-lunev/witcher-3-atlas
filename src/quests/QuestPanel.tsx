@@ -1,8 +1,16 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
+import {
+  Accordion,
+  AccordionHeader,
+  AccordionItem,
+  AccordionPanel,
+  AccordionTrigger,
+} from "@ui-sdk/react/accordion";
+import { Button } from "@ui-sdk/react/button";
 import { Order } from "effect";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "../components/ui/button.tsx";
+import { Button as TextButton } from "../components/ui/button.tsx";
 import { textOf } from "../data/names.ts";
 import {
   QuestType,
@@ -14,7 +22,6 @@ import {
 } from "../data/schema.ts";
 import { filtersAtom, spoilersAtom } from "../state/preferences.ts";
 import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
-import { toggled } from "../ui/FilterRow.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
 import {
@@ -25,7 +32,7 @@ import {
   type FloorOwner,
   type Focus,
 } from "./model.ts";
-import { QUEST_BARS, TYPE_KEYS } from "./QuestTypeFilter.tsx";
+import { QUEST_BARS } from "./QuestTypeFilter.tsx";
 
 const CRESTS: Readonly<Partial<Record<string, UiSymbolName>>> = {
   "velen-novigrad": "crestNoMansLand",
@@ -45,6 +52,13 @@ const DETAIL_BANDS = {
   "treasure-hunt": "questDetailTreasureHunt",
 } as const satisfies Record<QuestType, UiSymbolName>;
 
+const JOURNAL_TYPE_KEYS = {
+  main: "quests.journalType.main",
+  secondary: "quests.journalType.secondary",
+  contract: "quests.journalType.contract",
+  "treasure-hunt": "quests.journalType.treasureHunt",
+} as const satisfies Record<QuestType, string>;
+
 const TITLE_COLOURS: Readonly<Record<Expansion, string>> = {
   base: "text-w3-title-main",
   "hearts-of-stone": "text-w3-title-hos",
@@ -58,33 +72,41 @@ export function QuestGroupHeader(props: {
   readonly open: boolean;
   readonly onToggle: () => void;
 }): ReactNode {
+  return (
+    <Accordion value={props.open ? [props.type] : []} onValueChange={props.onToggle}>
+      <AccordionItem value={props.type}>
+        <QuestGroupTrigger type={props.type} />
+        <AccordionPanel />
+      </AccordionItem>
+    </Accordion>
+  );
+}
+
+function QuestGroupTrigger({ type }: { readonly type: QuestType }): ReactNode {
   const { t } = useTranslation();
   return (
-    <button
-      type="button"
-      aria-expanded={props.open}
-      onClick={props.onToggle}
-      className="group/header w3-sel-header block h-[65.45px] w-[564.65px] max-w-[calc(100%+2.25px)] text-left [--w3-sel-h:65.5px] [--w3-sel-inset:0.5px_auto_auto_-5.1px] [--w3-sel-w:min(573px,calc(100%+8.35px))]"
-    >
-      <span
-        data-part="band"
-        className="absolute top-[4.65px] left-0 h-[57px] w-full bg-w3-panel-solid group-hover/header:bg-w3-row-hover group-active/header:bg-w3-row-pressed group-aria-expanded/header:bg-w3-row-pressed"
-      />
-      <span className="w3-frame-header absolute top-[4.25px] left-0 h-[57.9px] w-[565.75px] max-w-[calc(100%+1.1px)] group-active/header:invisible group-aria-expanded/header:invisible" />
-      <span className="w3-frame-header-down invisible absolute top-[4.25px] left-0 h-[57.9px] w-[565.75px] max-w-[calc(100%+1.1px)] group-active/header:visible group-aria-expanded/header:visible" />
-      <GameSymbol
-        name={QUEST_BARS[props.type]}
-        className="absolute top-[4.3px] left-0 h-[57.67px] w-[8px]"
-      />
-      <span className="absolute top-[21.35px] right-[45px] left-[26.15px] truncate text-[24px]/[1.1] text-w3-muted uppercase group-aria-expanded/header:text-w3-header-open">
-        {t(TYPE_KEYS[props.type])}
-      </span>
-      {props.open ? (
-        <GameSymbol name="groupArrowOpen" className="absolute top-[23.55px] right-[18.9px]" />
-      ) : (
-        <GameSymbol name="groupArrowClosed" className="absolute top-[25.2px] right-[18.9px]" />
-      )}
-    </button>
+    <AccordionHeader render={<h2 />}>
+      <AccordionTrigger className="group/header w3-sel-header block h-16.5 w-141 max-w-[calc(100%+--spacing(0.5))] text-left [--w3-sel-h:--spacing(16.5)] [--w3-sel-inset:0_auto_auto_--spacing(-1.25)] [--w3-sel-w:min(--spacing(143.25),calc(100%+--spacing(2)))]">
+        <span
+          data-part="band"
+          className="absolute top-1 left-0 h-14.25 w-full bg-w3-panel-solid group-hover/header:bg-w3-row-hover group-active/header:bg-w3-row-pressed group-data-open/header:bg-w3-row-pressed"
+        />
+        <span className="w3-frame-header absolute top-1 left-0 h-14.5 w-141.5 max-w-[calc(100%+--spacing(0.25))] group-active/header:invisible group-data-open/header:invisible" />
+        <span className="w3-frame-header-down invisible absolute top-1 left-0 h-14.5 w-141.5 max-w-[calc(100%+--spacing(0.25))] group-active/header:visible group-data-open/header:visible" />
+        <GameSymbol name={QUEST_BARS[type]} className="absolute top-1 left-0 h-14.5 w-2" />
+        <span className="absolute top-5.5 right-11 left-6.5 truncate text-2xl/[1.1] text-w3-muted uppercase group-data-open/header:text-w3-header-open">
+          {t(JOURNAL_TYPE_KEYS[type])}
+        </span>
+        <GameSymbol
+          name="groupArrowOpen"
+          className="absolute top-6 right-5 hidden group-data-open/header:block"
+        />
+        <GameSymbol
+          name="groupArrowClosed"
+          className="absolute top-6.5 right-5 group-data-open/header:hidden"
+        />
+      </AccordionTrigger>
+    </AccordionHeader>
   );
 }
 
@@ -96,24 +118,23 @@ export function QuestRow(props: {
   readonly onSelect: () => void;
 }): ReactNode {
   return (
-    <button
-      type="button"
+    <Button
       onClick={props.onSelect}
-      className="group/quest w3-sel-journal block h-[91.2px] w-[573.75px] max-w-full text-left [--w3-sel-h:88.82px] [--w3-sel-inset:1.4px_auto_auto_12.6px] [--w3-sel-w:min(565.19px,calc(100%-8.56px))]"
+      className="group/quest w3-sel-journal block h-23 w-143.5 max-w-full text-left [--w3-sel-h:--spacing(22.25)] [--w3-sel-inset:--spacing(0.5)_auto_auto_--spacing(3)] [--w3-sel-w:min(--spacing(141.25),calc(100%_-_--spacing(2)))]"
     >
-      <GameSymbol name="questRowGradient" className="absolute top-[6.3px] left-[17.2px]" />
+      <GameSymbol name="questRowGradient" className="absolute top-1.5 left-4.5" />
       <GameSymbol
         name="questRowGradient"
-        className="invisible absolute top-[6.3px] left-[17.2px] group-hover/quest:visible"
+        className="invisible absolute top-1.5 left-4.5 group-hover/quest:visible"
       />
-      <GameSymbol name={QUEST_BARS[props.type]} className="absolute top-[8px] left-[15.85px]" />
-      <GameSymbol name={props.crest} className="absolute top-[17.05px] left-[28.2px]" />
+      <GameSymbol name={QUEST_BARS[props.type]} className="absolute top-2 left-4" />
+      <GameSymbol name={props.crest} className="absolute top-4.5 left-7" />
       <span
-        className={`absolute top-[13.65px] right-[1.55px] left-[124.65px] truncate text-[24px]/[1.15] ${TITLE_COLOURS[props.expansion]}`}
+        className={`absolute top-3.5 right-0.5 left-31 truncate text-2xl/[1.15] ${TITLE_COLOURS[props.expansion]}`}
       >
         {props.title}
       </span>
-    </button>
+    </Button>
   );
 }
 
@@ -123,12 +144,10 @@ export function QuestDetailHeader(props: {
   readonly title: string;
 }): ReactNode {
   return (
-    <div className="relative min-h-[109.96px] w-[563.05px] max-w-full pt-[9.7px] pr-[4.05px] pl-[87.95px]">
+    <div className="relative min-h-27.5 w-141 max-w-full pt-2.5 pr-1 pl-22">
       <GameSymbol name={DETAIL_BANDS[props.type]} className="absolute top-0 left-0 max-w-full" />
-      <GameSymbol name={props.crest} className="absolute top-[27.15px] left-[13.2px]" />
-      <h2 className="relative text-[25px]/[1.1] text-wrap break-words text-w3-title">
-        {props.title}
-      </h2>
+      <GameSymbol name={props.crest} className="absolute top-7 left-3.5" />
+      <h2 className="relative text-2xl/[1.1] text-wrap break-words text-w3-title">{props.title}</h2>
     </div>
   );
 }
@@ -141,34 +160,32 @@ export function QuestObjectiveRow(props: {
   const { t } = useTranslation();
   const content = (
     <>
-      <GameSymbol name="objectiveCheck" className="absolute top-[0.45px] left-[7.1px]" />
-      <span className="relative block w-[470.1px] max-w-full break-words">{props.text}</span>
+      <GameSymbol name="objectiveCheck" className="absolute top-0 left-2" />
+      <span className="relative block w-117.5 max-w-full break-words">{props.text}</span>
     </>
   );
-  const row =
-    "relative block min-h-[31.4px] w-[549.8px] max-w-full pt-[1.4px] pl-[52.6px] text-left text-[24px]/[1.1] text-w3-quiet";
+  const row = "relative block min-h-8 w-full pt-0.5 pl-13 text-left text-2xl/[1.1] text-w3-quiet";
   return (
-    <li className="w-[549.8px] max-w-full">
+    <li className="w-137.5 max-w-full">
       {props.onFocusObjective === undefined ? (
         <>
           <div className={row}>{content}</div>
-          <p className="pl-[52.6px] text-[20px]/[1.1] text-w3-quiet">{t("quests.noPosition")}</p>
+          <p className="pl-13 text-xl/[1.1] text-w3-quiet">{t("quests.noPosition")}</p>
         </>
       ) : (
-        <button
-          type="button"
+        <Button
           onClick={props.onFocusObjective}
-          className={`${row} group/objective w3-sel-objective [--w3-sel-inset:-6.75px_auto_-4.56px_0.95px] [--w3-sel-w:min(525.57px,calc(100%-0.95px))] focus-visible:text-w3-title`}
+          className={`${row} group/objective w3-sel-objective [--w3-sel-inset:--spacing(-1.75)_auto_--spacing(-1)_--spacing(0.25)] [--w3-sel-w:min(--spacing(131.5),calc(100%_-_--spacing(0.25)))] focus-visible:text-w3-title`}
         >
           <GameSymbol
             name="objectiveOver"
-            className="invisible absolute top-[-3.4px] left-[-3.8px] group-hover/objective:visible"
+            className="invisible absolute -top-1 -left-1 group-hover/objective:visible"
           />
           {content}
-        </button>
+        </Button>
       )}
       {props.labels?.map((label) => (
-        <p key={label} className="pl-[52.6px] text-[20px]/[1.1] text-w3-quiet">
+        <p key={label} className="pl-13 text-xl/[1.1] text-w3-quiet">
           {label}
         </p>
       ))}
@@ -188,7 +205,7 @@ export interface QuestPanelProps {
 export function QuestPanel(props: QuestPanelProps): ReactNode {
   const { t } = useTranslation();
   const filters = useAtomValue(filtersAtom);
-  const [closed, setClosed] = useState<ReadonlyArray<QuestType>>([]);
+  const [openGroups, setOpenGroups] = useState<QuestType[]>(() => [...QuestType.literals]);
   const crest = CRESTS[props.quests.region] ?? "crestAny";
   const quest = props.quests.quests.find(({ id }) => id === props.selected);
   const onBack = () => props.onSelect(undefined);
@@ -211,19 +228,19 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
       groups.length === 0 ? (
         <p className="text-w3-body w3-type-body">{t("quests.none")}</p>
       ) : (
-        groups.map(({ type, rows }) => {
-          const open = !closed.includes(type);
-          return (
-            <div key={type} className="w-[573.75px] max-w-full">
-              <div className="pl-[11.35px]">
-                <QuestGroupHeader
-                  type={type}
-                  open={open}
-                  onToggle={() => setClosed((previous) => toggled(previous, type))}
-                />
+        <Accordion
+          multiple
+          aria-label={t("quests.typeFilter")}
+          value={openGroups}
+          onValueChange={setOpenGroups}
+        >
+          {groups.map(({ type, rows }) => (
+            <AccordionItem key={type} value={type} className="w-143.5 max-w-full">
+              <div className="pl-3">
+                <QuestGroupTrigger type={type} />
               </div>
-              {open ? (
-                <ul className="space-y-[-3px]">
+              <AccordionPanel>
+                <ul className="-space-y-1">
                   {rows.map(({ entry, title }) => (
                     <li key={entry.id}>
                       <QuestRow
@@ -236,17 +253,17 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
                     </li>
                   ))}
                 </ul>
-              ) : null}
-            </div>
-          );
-        })
+              </AccordionPanel>
+            </AccordionItem>
+          ))}
+        </Accordion>
       )
     ) : quest === undefined ? (
-      <div className="flex flex-col items-start gap-[10px]">
+      <div className="flex flex-col items-start gap-2.5">
         <p className="text-w3-body w3-type-body">{t("quests.unknown")}</p>
-        <Button className={TEXT_BUTTON} onClick={onBack}>
+        <TextButton className={TEXT_BUTTON} onClick={onBack}>
           {t("quests.back")}
-        </Button>
+        </TextButton>
       </div>
     ) : (
       <QuestDetail
@@ -263,14 +280,13 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     <section
       key={props.selected}
       aria-label={t("quests.heading")}
-      className={`${PANEL} pointer-events-auto flex min-h-0 w-[593.75px] max-w-full before:z-[1] max-lg:max-h-[max(200px,calc(100dvh-240px))] max-lg:w-full`}
+      className={`${PANEL} pointer-events-auto flex min-h-0 w-w3-quest-panel max-w-full before:z-1 max-lg:max-h-[max(--spacing(50),calc(100dvh_-_--spacing(60)))] max-lg:w-full`}
     >
-      {/* The map frame is drawn on the section's ::before, above the scrolling rows. */}
       <div
         data-part="quest-scroll"
-        className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-color:var(--w3-scroll-thumb-inner)_rgb(56_75_94/0.12)] [scrollbar-width:thin]"
+        className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]"
       >
-        <div className="p-[10px]">{content}</div>
+        <div className="p-2.5">{content}</div>
       </div>
     </section>
   );
@@ -293,16 +309,16 @@ function QuestDetail({
   const revealed = spoilers.includes(quest.id);
   const hidden = hiddenCount(quest, revealed);
   return (
-    <div className="flex flex-col items-start gap-[10px]">
+    <div className="flex flex-col items-start gap-2.5">
       <QuestDetailHeader
         type={quest.type}
         crest={crest}
         title={textOf(strings, quest.titleStringId) ?? quest.id}
       />
-      <Button className={TEXT_BUTTON} onClick={onBack}>
+      <TextButton className={TEXT_BUTTON} onClick={onBack}>
         {t("quests.back")}
-      </Button>
-      <ol className="w-full space-y-[6.6px]">
+      </TextButton>
+      <ol className="w-full space-y-1.5">
         {visibleObjectives(quest, revealed).map((objective) => {
           const focus = focusOf(objective, quest.id, interiors);
           const markers = markersOf(quest.id, objective.id, objective.locations);
@@ -326,9 +342,9 @@ function QuestDetail({
       {hidden === 0 ? null : (
         <>
           <p className="text-w3-body w3-type-body">{t("quests.hidden", { count: hidden })}</p>
-          <Button className={TEXT_BUTTON} onClick={() => setSpoilers([...spoilers, quest.id])}>
+          <TextButton className={TEXT_BUTTON} onClick={() => setSpoilers([...spoilers, quest.id])}>
             {t("quests.reveal")}
-          </Button>
+          </TextButton>
         </>
       )}
     </div>

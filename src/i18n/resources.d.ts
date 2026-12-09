@@ -82,9 +82,15 @@ export default interface Resources {
     },
     "quests": {
       "back": "All quests",
-      "heading": "Quests",
+      "heading": "Quest journal",
       "hidden_one": "{{count}} later objective is hidden.",
       "hidden_other": "{{count}} later objectives are hidden.",
+      "journalType": {
+        "contract": "Contracts",
+        "main": "Main quests",
+        "secondary": "Secondary quests",
+        "treasureHunt": "Treasure hunts"
+      },
       "kind": {
         "area": "Search area",
         "conditional": "Appears later",
@@ -99,10 +105,10 @@ export default interface Resources {
       },
       "tracker": "Tracked quest",
       "type": {
-        "contract": "Contracts",
-        "main": "Main quests",
-        "secondary": "Secondary quests",
-        "treasureHunt": "Treasure hunts"
+        "contract": "Monster bounties",
+        "main": "Story missions",
+        "secondary": "Side missions",
+        "treasureHunt": "Scavenger hunts"
       },
       "typeFilter": "Quest types",
       "unknown": "This quest is not in this region's data."

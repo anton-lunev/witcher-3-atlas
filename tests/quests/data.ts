@@ -163,6 +163,18 @@ export const index = Schema.decodeSync(QuestIndex)({
       starts: [],
       objectives: [],
     },
+    {
+      id: "A0000000-00000000-00000000-0000000A",
+      type: "treasure-hunt",
+      titleStringId: "9000600",
+      expansion: "base",
+      journal: {
+        bundle: "startup.bundle",
+        depotPath: "gameplay/journal/quests/untitled-hunt.journal",
+      },
+      starts: [],
+      objectives: [],
+    },
   ],
 });
 export const strings = Schema.decodeSync(StringsFile)({

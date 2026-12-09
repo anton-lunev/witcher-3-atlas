@@ -106,7 +106,7 @@
   },
   "loading": "Loading…",
   "quests": {
-    "heading": "Quests",
+    "heading": "Quest journal",
     "tracker": "Tracked quest",
     "none": "No quests match the filters.",
     "back": "All quests",
@@ -122,6 +122,12 @@
     },
     "typeFilter": "Quest types",
     "type": {
+      "main": "Story missions",
+      "secondary": "Side missions",
+      "contract": "Monster bounties",
+      "treasureHunt": "Scavenger hunts"
+    },
+    "journalType": {
       "main": "Main quests",
       "secondary": "Secondary quests",
       "contract": "Contracts",

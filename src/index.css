@@ -116,6 +116,12 @@
 
   /* The bare `border` class, in generated components too, draws one hairline. */
   --default-border-width: var(--w3-line);
+
+  /* lane Q */
+  --spacing-w3-quest-panel: 594px;
+  --spacing-w3-tracker: 666px;
+  --spacing-w3-tracker-title: 46px;
+  /* end lane Q */
 }
 
 /* Type tokens. Not inline, so the variables exist on :root for script (the map reads --font-w3).

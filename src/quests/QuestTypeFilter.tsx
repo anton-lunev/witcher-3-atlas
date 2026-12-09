@@ -13,7 +13,7 @@ import {
 import { GameSymbol } from "../ui/gameUi.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
 
-export const TYPE_KEYS = {
+const TYPE_KEYS = {
   main: "quests.type.main",
   secondary: "quests.type.secondary",
   contract: "quests.type.contract",
@@ -39,7 +39,7 @@ export function QuestTypeRow(props: {
       shown={props.shown}
       icon={
         <span className={LEGEND_ICON_BOX}>
-          <GameSymbol name={QUEST_BARS[props.type]} scale={29.75 / 77} />
+          <GameSymbol name={QUEST_BARS[props.type]} scale={30 / 77} />
         </span>
       }
       onToggle={props.onToggle}
