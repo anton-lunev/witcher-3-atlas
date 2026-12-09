@@ -107,6 +107,26 @@ test("an entrance outside the picture is not drawn, and a single floor has no fl
     .not.toBeInTheDocument();
 });
 
+test("the header row grows to fit a long title on a phone", async () => {
+  await page.viewport(390, 844);
+  try {
+    const name =
+      "A narrow stairway descends through the ancient crypt beneath the battlements and then turns towards the old cellars, where the passage continues past the ruined stores to another door under the keep";
+    await render(<Harness first="cave.t" name={name} />);
+    const title = dialog(name).getByRole("heading", { name });
+    await expect.element(title).toBeVisible();
+    await document.fonts.ready;
+    const heading = title.element();
+    const row = heading.parentElement!;
+    expect(heading.getBoundingClientRect().height).toBeGreaterThan(64);
+    expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(
+      heading.getBoundingClientRect().height,
+    );
+  } finally {
+    await page.viewport(414, 896);
+  }
+});
+
 test("a floor without a picture shows the missing state", async () => {
   await render(<Harness first="lost.t" />);
   await expect.element(dialog()).toBeVisible();

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog.tsx";
 import type { FloorId } from "../data/schema.ts";
-import { TEXT_BUTTON } from "../ui/classes.ts";
+import { DIALOG_FILL, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { isMapped, worldToFloor, type findFloor } from "./model.ts";
 
@@ -63,12 +63,14 @@ export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boo
   const Title = props.modal ? DialogTitle : "h3";
   const Description = props.modal ? DialogDescription : "p";
   return (
-    <div className="w3-frame-dialog w-full max-w-[720px] bg-w3-panel-solid/[0.949] text-w3-dialog-text">
-      <div className="relative grid h-[64px] place-items-center overflow-hidden px-[10px]">
-        <GameSymbol
-          name="dialogHeader"
-          className="pointer-events-none absolute top-0 left-1/2 h-[64px] w-[512px] -translate-x-1/2"
-        />
+    <div className={`w3-frame-dialog w-full max-w-[720px] ${DIALOG_FILL} text-w3-dialog-text`}>
+      <div className="relative grid min-h-[64px] place-items-center px-[10px]">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[64px] overflow-hidden">
+          <GameSymbol
+            name="dialogHeader"
+            className="absolute top-0 left-1/2 h-[64px] w-[512px] -translate-x-1/2"
+          />
+        </div>
         <Title className="relative text-center w3-type-header! font-normal tracking-[1px] text-w3-dialog-title uppercase">
           {props.name ?? t("interior.title")}
         </Title>

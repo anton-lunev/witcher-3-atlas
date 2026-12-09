@@ -239,6 +239,24 @@ test("a touch tap on a footprint pins a preview whose Open button opens the floo
   await expect.element(page.getByRole("figure")).not.toBeInTheDocument();
 });
 
+test("Escape dismisses a focused pinned preview before clearing the selected place", async () => {
+  await open(`/fixture-land?x=-80&y=-100&res=0.5&sel=${DOOR}`);
+  await expect.element(card()).toBeVisible();
+  await repeatUntil(tapMap, () => figure().elements().length > 0);
+  const openPreview = figure().getByRole("button", { name: en.feature.open });
+  openPreview.element().focus();
+  await expect.element(openPreview).toHaveFocus();
+
+  await userEvent.keyboard("{Escape}");
+  await expect.element(figure()).not.toBeInTheDocument();
+  expect(param("sel")).toBe(DOOR);
+  await expect.element(card()).toBeVisible();
+
+  await userEvent.keyboard("{Escape}");
+  await expect.element(card()).not.toBeInTheDocument();
+  await expect.poll(() => param("sel")).toBeNull();
+});
+
 test("a floor without a picture shows the missing state", async () => {
   await open("/fixture-land?x=-180&y=-180&res=0.5&floor=lost.t");
   await expect.element(dialog()).toBeVisible();

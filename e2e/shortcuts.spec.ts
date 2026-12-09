@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import en from "../src/i18n/locales/en/ui.json" with { type: "json" };
+import { en } from "./catalog.ts";
 
 test("the slash key focuses the search field once the page has loaded", async ({ page }) => {
   await page.goto("/fixture-land");

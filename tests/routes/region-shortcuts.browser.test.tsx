@@ -4,13 +4,21 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { App } from "../../src/App.tsx";
-import type { InteriorIndex } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { createAppRouter } from "../../src/router.tsx";
 import { layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
-import { featureJson } from "../builders.ts";
+import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
 import { Registrations, resetHotkeys } from "../hotkeys.tsx";
-import { field, restoreUrl, saveUrl, showing } from "../open-app.ts";
+import {
+  card,
+  dialog,
+  field,
+  floorButton,
+  map,
+  restoreUrl,
+  saveUrl,
+  showing,
+} from "../open-app.ts";
 
 const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
 const DOOR = "fixture-land/Entrance/fixture_house_door";
@@ -18,45 +26,6 @@ const manifest = manifestOf("fixture-land", [
   { ...layerOf("regional"), resolutions: [1, 0.5] },
   { ...layerOf("outdoor"), resolutions: [1, 0.5] },
 ]);
-// Only the floor order matters here. Tests for the pictures and footprint geometry live with interiors.
-const house: typeof InteriorIndex.Encoded = {
-  region: "fixture-land",
-  interiors: [
-    {
-      id: "house",
-      kind: "component",
-      tags: [],
-      position: { x: -100, y: -150, z: 21 },
-      expansion: "base",
-      floors: [1, 2].map((number) => ({
-        id: `house.${number}`,
-        name: `fixture_house_${number}`,
-        centre: { x: -100, y: -150 },
-        yaw: 90,
-        metresPerPixel: 0.125,
-        footprint: [],
-        minZ: 20 + number,
-        maxZ: 21 + number,
-      })),
-      entrances: [
-        {
-          featureId: DOOR,
-          floorId: "house.1",
-          position: { x: -100, y: -152, z: 21 },
-          link: "inside",
-          distance: 0,
-        },
-      ],
-      source: {
-        bundle: "startup.bundle",
-        depotPath: "levels/fixture_land/a.w2l",
-        recordIndex: 1,
-        contentHash: "0123456789abcdef",
-      },
-      evidence: { placement: "component-position", footprint: "stored", entrances: "position" },
-    },
-  ],
-};
 const FILES: Readonly<Record<string, unknown>> = {
   "/atlas.json": {
     schemaVersion: 1,
@@ -84,7 +53,10 @@ const FILES: Readonly<Record<string, unknown>> = {
       featureJson("fixture_house_door", "Entrance", -100, -152, { z: 21 }),
     ],
   },
-  "/data/regions/fixture-land/interiors.9999999999999999.json": house,
+  "/data/regions/fixture-land/interiors.9999999999999999.json": {
+    region: "fixture-land",
+    interiors: FIXTURE_INTERIORS,
+  },
   "/data/legend.eeeeeeeeeeeeeeee.json": {
     pinTypes: [{ pinType: "Entrance", nameStringId: "9000200" }, { pinType: "RoadSign" }],
     categories: [
@@ -116,7 +88,6 @@ afterEach(async () => {
 });
 
 const param = (name: string): string | null => new URLSearchParams(location.search).get(name);
-const card = () => page.getByRole("region", { name: en.feature.card });
 
 const mount = (url: string) => {
   history.replaceState(null, "", url);
@@ -191,14 +162,20 @@ test("on a phone F opens and closes the filter panel, and Escape closes the card
   await expect.element(registrations()).toHaveTextContent(registered(UNLESS_FLOORS));
 });
 
-test("[ and ] change the floor in the URL and stop at the ends", async () => {
+test("[ and ] switch floors inside the dialog and Escape leaves the selected place", async () => {
   await open(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
+  await expect.element(dialog("Entrance")).toBeVisible();
+  await expect.element(floorButton(1)).toHaveAttribute("aria-pressed", "true");
+  floorButton(1).element().focus();
+  await expect.element(floorButton(1)).toHaveFocus();
   await expect
     .element(registrations())
     .toHaveTextContent(registered(["close", "floorUp", ...UNLESS_FLOORS]));
   const entries = history.length;
   await userEvent.keyboard("]");
   await expect.poll(() => param("floor")).toBe("house.2");
+  await expect.element(floorButton(1)).toHaveAttribute("aria-pressed", "false");
+  await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true");
   await expect
     .element(registrations())
     .toHaveTextContent(registered(["close", "floorDown", ...UNLESS_FLOORS]));
@@ -206,16 +183,24 @@ test("[ and ] change the floor in the URL and stop at the ends", async () => {
   expect(param("floor")).toBe("house.2");
   await userEvent.keyboard("[[");
   await expect.poll(() => param("floor")).toBe("house.1");
+  await expect.element(floorButton(1)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "false");
   await userEvent.keyboard("[[");
   expect(param("floor")).toBe("house.1");
   expect(history.length).toBe(entries);
   expect(param("sel")).toBe(DOOR);
+
+  await expect.element(floorButton(1)).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog("Entrance")).not.toBeInTheDocument();
+  await expect.poll(() => param("floor")).toBeNull();
+  expect(param("sel")).toBe(DOOR);
+  await expect.element(card()).toBeVisible();
 });
 
 test("? lists every shortcut, and Escape closes only the list", async () => {
   await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
-  const map = page.getByRole("application", { name: en.map.label });
-  map.element().focus();
+  map().element().focus();
   await userEvent.keyboard("?");
   const help = page.getByRole("dialog", { name: en.shortcuts.heading });
   await expect.element(help).toBeVisible();
@@ -231,7 +216,7 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
   ]);
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  await expect.element(map).toHaveFocus();
+  await expect.element(map()).toHaveFocus();
   expect(param("sel")).toBe(MOUTH);
 });
 
