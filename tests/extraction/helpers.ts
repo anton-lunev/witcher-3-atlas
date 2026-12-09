@@ -101,21 +101,19 @@ export const fixtureGame = (
   return root;
 };
 
+/** A game that holds exactly `resources`, with no textures or strings. */
+export const gameOf = (resources: FixturePart["resources"]): Game =>
+  openGame(fixtureGame(undefined, [{ resources, textures: [], strings: [] }]));
+
 /** A game that holds exactly these depot files, in one bundle, `world.bundle`. */
 export const gameWith = (files: Readonly<Record<string, Uint8Array>>): Game =>
-  openGame(
-    fixtureGame(undefined, [
-      {
-        resources: Object.entries(files).map(([path, bytes]) => ({
-          bundle: "world.bundle",
-          path,
-          bytes,
-          compression: 1 as const,
-        })),
-        textures: [],
-        strings: [],
-      },
-    ]),
+  gameOf(
+    Object.entries(files).map(([path, bytes]) => ({
+      bundle: "world.bundle",
+      path,
+      bytes,
+      compression: 1 as const,
+    })),
   );
 
 /** A new, empty temporary folder, removed when the test file ends. */

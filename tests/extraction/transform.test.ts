@@ -97,7 +97,6 @@ test("transformOf refuses a value of another shape and names the file", () => {
     new Map([["position", { x: 1, y: 2, z: 3 }]]),
   ])
     expect(corruptInput(() => transformOf(value, "levels/fixture_land/a.w2l"))).toMatchObject({
-      _tag: "CorruptInput",
       file: "levels/fixture_land/a.w2l",
       offset: 0,
       reason: "not an EngineTransform",

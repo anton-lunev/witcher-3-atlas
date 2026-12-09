@@ -188,7 +188,6 @@ test("a template that is null or a handle to a chunk is no template", () => {
 test("a truncated layer stops the scan with the layer named", () => {
   const game = gameWith({ "levels/fixture_land/broken.w2l": LAYER.subarray(0, 40) });
   expect(corruptInput(() => scanLayers(game, ["fixture_land"], []))).toMatchObject({
-    _tag: "CorruptInput",
     file: "levels/fixture_land/broken.w2l",
     offset: 0,
     reason: "40 bytes is shorter than the 160-byte header and table headers",

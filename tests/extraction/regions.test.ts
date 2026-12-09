@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { type Game, openGame } from "../../tools/extract/game.ts";
+import type { Game } from "../../tools/extract/game.ts";
 import { PINS_CLASS } from "../../tools/extract/pins.ts";
 import {
   AREAS_FILE,
@@ -18,7 +18,7 @@ import {
   worldDescription,
 } from "../../tools/fixtures/regions.ts";
 import { prop } from "../../tools/fixtures/write-resource.ts";
-import { caught, fixtureGame } from "./helpers.ts";
+import { caught, gameOf } from "./helpers.ts";
 
 interface Stored {
   readonly bundle: string;
@@ -26,15 +26,7 @@ interface Stored {
   readonly bytes: Uint8Array;
 }
 const makeGame = (resources: ReadonlyArray<Stored>): Game =>
-  openGame(
-    fixtureGame(undefined, [
-      {
-        resources: resources.map((resource) => ({ ...resource, compression: 0 as const })),
-        textures: [],
-        strings: [],
-      },
-    ]),
-  );
+  gameOf(resources.map((resource) => ({ ...resource, compression: 0 as const })));
 
 // Two worlds. alpha has three areas in two folders, base pins and Hearts of Stone pins. beta exists only as an
 // expansion, like Toussaint. AN_Ghost points at a world file that is not in the game, like the game's own test level.
