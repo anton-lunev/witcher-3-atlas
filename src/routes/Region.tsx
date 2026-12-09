@@ -41,7 +41,7 @@ import { countFeatures } from "../map/filters.ts";
 import { LayerSwitch } from "../map/LayerSwitch.tsx";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { moveTo, prefersReducedMotion } from "../map/motion.ts";
-import { pinArtAtom } from "../map/pin-art.ts";
+import { usePinArt } from "../map/pin-art.ts";
 import { availableLayers, effectiveLayer, stepLayer } from "../map/region.ts";
 import type { PreviewTarget } from "../map/selection.ts";
 import { floorMarkers, mapMarkers, type Focus } from "../quests/model.ts";
@@ -109,7 +109,7 @@ function RegionPage(): ReactNode {
   const questsResult = useDataAtom(questsAtom(id));
   const quests = successOf(questsResult);
   const legend = successOf(useDataAtom(legendAtom));
-  const art = successOf(useDataAtom(pinArtAtom(id, usePixelRatio())));
+  const art = usePinArt(id, usePixelRatio());
   const filters = useAtomValue(filtersAtom);
   const spoilers = useAtomValue(spoilersAtom);
   const [lastView, setLastView] = useAtom(lastViewAtom(id));

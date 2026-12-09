@@ -1,16 +1,19 @@
 // Decoded up front because OpenLayers styles are synchronous. Kept out of the entry chunk.
 import { Effect } from "effect";
 import { Atom } from "effect/reactivity";
+import { useState } from "react";
 import {
   atlasRuntime,
   entryAtom,
   featuresAtom,
   MANIFEST_IDLE,
   pinSymbolsAtom,
+  successOf,
   uiElementsAtom,
+  useDataAtom,
 } from "../data/atlas-data.ts";
 import type { PinArt, PinPicture, RegionId } from "../data/schema.ts";
-import { artFile } from "../ui/gameUi.tsx";
+import { artFile, artScale } from "../ui/gameUi.tsx";
 
 export interface PinArtSet {
   readonly symbols: ReadonlyMap<string, PinArt>;
@@ -26,7 +29,7 @@ const decodedImage = async (url: string): Promise<HTMLImageElement> => {
   return image;
 };
 
-const pinArt = (id: RegionId, ratio: number) =>
+const pinArt = (id: RegionId, scale: number) =>
   atlasRuntime
     .atom((get) =>
       Effect.gen(function* () {
@@ -50,7 +53,7 @@ const pinArt = (id: RegionId, ratio: number) =>
             );
           const load = (picture: PinPicture) =>
             Effect.tryPromise(() =>
-              decodedImage(`${import.meta.env.BASE_URL}${artFile(picture.files, ratio)}`),
+              decodedImage(`${import.meta.env.BASE_URL}${artFile(picture.files, scale)}`),
             );
           const used = new Set(features.map((feature) => feature.pinType));
           const images = yield* Effect.forEach(
@@ -82,8 +85,16 @@ const pinArt = (id: RegionId, ratio: number) =>
     .pipe(Atom.setIdleTTL(MANIFEST_IDLE));
 
 const pinArtFamily = Atom.family((id: RegionId) =>
-  Atom.family((ratio: number) => pinArt(id, ratio)),
+  Atom.family((scale: number) => pinArt(id, scale)),
 );
 
-// Keyed by the device pixel ratio too, so a map made after a zoom change draws that ratio's files.
-export const pinArtAtom = (id: RegionId, ratio: number) => pinArtFamily(id)(ratio);
+// Keyed by the files the device pixel ratio picks, so a zoom step that keeps them loads nothing.
+export const pinArtAtom = (id: RegionId, ratio: number) => pinArtFamily(id)(artScale(ratio));
+
+// While a zoom step's new files load, the pins keep the old ones instead of turning into badges.
+export function usePinArt(id: RegionId, ratio: number): PinArtSet | undefined {
+  const current = successOf(useDataAtom(pinArtAtom(id, ratio)));
+  const [kept, setKept] = useState<{ readonly id: RegionId; readonly art: PinArtSet }>();
+  if (current !== undefined && current !== kept?.art) setKept({ id, art: current });
+  return current ?? (kept?.id === id ? kept.art : undefined);
+}

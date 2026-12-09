@@ -12,8 +12,11 @@ import { cn } from "../lib/utils.ts";
 import type { UiSymbolName } from "./ui-element-names.ts";
 
 // A ratio between two takes the lower file, whose lines are still one device pixel (docs/ui.md section 4.1).
+export const artScale = (pixelRatio: number): number =>
+  Math.min(Math.max(Math.floor(pixelRatio), 1), 3);
+
 export const artFile = (files: ArtFiles, pixelRatio: number): string =>
-  files[Math.min(Math.max(Math.floor(pixelRatio), 1), files.length) - 1] ?? files[0];
+  files[artScale(pixelRatio) - 1] ?? files[0];
 
 const kebab = (name: string): string =>
   name.replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
