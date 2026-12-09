@@ -9,7 +9,12 @@
       "rules": { "react/jsx-no-literals": "off", "atlas/no-literal-user-text": "off" }
     },
     {
-      "files": ["src/map/tile-path.ts", "src/map/layer-pixel.ts", "src/ui/ui-element-names.ts"],
+      "files": [
+        "src/map/tile-path.ts",
+        "src/map/layer-pixel.ts",
+        "src/ui/ui-element-names.ts",
+        "src/interiors/model.ts"
+      ],
       "rules": {
         "no-restricted-imports": [
           "error",
