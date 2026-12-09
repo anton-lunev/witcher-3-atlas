@@ -1,0 +1,58 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+export const RESERVED_PAGES: ReadonlySet<string> = new Set([
+  "index",
+  "about",
+  "all",
+  "coverage",
+  "atlas",
+  "data",
+  "assets",
+  "404",
+]);
+
+export function writeRoutePages(distDir: string): ReadonlyArray<string> {
+  const atlasJson = readFileSync(join(distDir, "atlas.json"), "utf8");
+  let entry: unknown;
+  try {
+    entry = JSON.parse(atlasJson);
+  } catch (cause) {
+    throw new Error("atlas.json is not valid JSON", { cause });
+  }
+
+  const invalidRegions = "atlas.json must contain a regions array of objects with string IDs";
+  if (
+    typeof entry !== "object" ||
+    entry === null ||
+    !("regions" in entry) ||
+    !Array.isArray(entry.regions)
+  ) {
+    throw new Error(invalidRegions);
+  }
+
+  const regionPages = entry.regions.map((region: unknown) => {
+    if (
+      typeof region !== "object" ||
+      region === null ||
+      !("id" in region) ||
+      typeof region.id !== "string"
+    ) {
+      throw new Error(invalidRegions);
+    }
+    const { id } = region;
+    if (RESERVED_PAGES.has(id) || id.length === 0 || /[^a-z0-9-]/.test(id)) {
+      throw new Error(`Invalid route page for region ID "${id}"`);
+    }
+    return `${id}.html`;
+  });
+
+  const index = readFileSync(join(distDir, "index.html"));
+  const pages = ["about.html", ...regionPages].sort();
+  for (const page of pages) writeFileSync(join(distDir, page), index);
+  return pages;
+}
+
+if (import.meta.main) {
+  for (const page of writeRoutePages(process.argv[2] ?? "dist")) console.log(page);
+}
