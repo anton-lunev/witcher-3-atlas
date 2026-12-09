@@ -114,9 +114,9 @@ const pictureName = (source: InteriorSource, fields: StoredFields): string =>
 /** X, Y and Z of each record of `field`, a component that is not stored counting as 0. */
 const pointsOf = (fields: StoredFields, field: string): ReadonlyArray<Vec3> =>
   fields.records(field).map((point) => ({
-    x: point.number("X") ?? 0,
-    y: point.number("Y") ?? 0,
-    z: point.number("Z") ?? 0,
+    x: point.finite("X") ?? 0,
+    y: point.finite("Y") ?? 0,
+    z: point.finite("Z") ?? 0,
   }));
 
 /** The footprint and height range of an area: stored for an inline area, computed from the local outline for an area from a template. */
@@ -139,7 +139,7 @@ function volumeOf(
       applyTransform(entity.transform, applyTransform(areaTransform, point)),
     );
     const heights = world.map((point) => point.z);
-    const height = fields.number("height") ?? DEFAULT_AREA_HEIGHT;
+    const height = fields.finite("height") ?? DEFAULT_AREA_HEIGHT;
     return {
       footprint: world.map(({ x, y }) => ({ x, y })),
       minZ: Math.min(...heights),

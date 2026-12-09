@@ -455,6 +455,18 @@ test("an inline area with an outline but no bounding box is refused, with the la
   });
 });
 
+test("an outline point that is not a finite number is refused, with the layer named", () => {
+  const points = [...rectAt(-190, -190, -170, -170, 0).map(vector), { X: Number.NaN, Y: 0, Z: 0 }];
+  const broken = source(entity({ guid: LOST, layer: CAVES, chunk: 3 }), [
+    area(4, TRIGGER, { ...stored(rectAt(-190, -190, -170, -170, 0), 0, 4), worldPoints: points }),
+  ]);
+  expect(corruptInput(() => build([broken], []))).toMatchObject({
+    file: CAVES,
+    offset: 0,
+    reason: "chunk 4, record 4 of worldPoints: X is not a finite number",
+  });
+});
+
 test("a template area with fewer than three local points is refused, with the template named", () => {
   const thin = area(2, HUT_FLOOR, { localPoints: UNIT_SQUARE.slice(0, 2) });
   const placed = source(entity({ guid: HUT_A, layer: HUTS, template: TEMPLATE }), [thin], true);

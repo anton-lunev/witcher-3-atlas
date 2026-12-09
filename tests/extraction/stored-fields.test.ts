@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { RawValue } from "../../tools/extract/cr2w-values.ts";
 import type { Cr2wChunk, Resource } from "../../tools/extract/cr2w.ts";
 import { chunkFields, storedFields, vectorOf } from "../../tools/extract/stored-fields.ts";
-import { caught } from "./helpers.ts";
+import { caught, corruptInput } from "./helpers.ts";
 
 test("vectorOf reads a stored Vector", () => {
   expect(vectorOf({ X: 1, Y: 2, Z: 3, W: 1 })).toEqual({ x: 1, y: 2, z: 3 });
@@ -103,6 +103,25 @@ test("a record of an array is named inside the struct that holds the array", () 
   expect(caught(() => nested.struct("outer")?.records("inner"))).toMatchObject({
     reason: "chunk 0, outer, record 0 of inner is not a struct",
   });
+});
+
+test("finite reads a finite number and refuses NaN and the infinities, which number passes", () => {
+  const fields = storedFields("levels/fixture_land/a.w2l", "chunk 4", {
+    height: 2.5,
+    nan: Number.NaN,
+    up: Number.POSITIVE_INFINITY,
+    down: Number.NEGATIVE_INFINITY,
+  });
+  expect(fields.finite("height")).toBe(2.5);
+  expect(fields.finite("missing")).toBeUndefined();
+  for (const field of ["nan", "up", "down"]) {
+    expect(fields.number(field)).not.toBeUndefined();
+    expect(corruptInput(() => fields.finite(field))).toMatchObject({
+      file: "levels/fixture_land/a.w2l",
+      offset: 0,
+      reason: `chunk 4: ${field} is not a finite number`,
+    });
+  }
 });
 
 test("required takes any accessor and names the missing field", () => {

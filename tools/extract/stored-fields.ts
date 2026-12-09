@@ -16,7 +16,10 @@ export interface Vector3 {
  */
 export interface StoredFields {
   readonly string: (field: string) => string | undefined;
+  /** Any stored number, NaN and the infinities included. */
   readonly number: (field: string) => number | undefined;
+  /** A stored number that is finite; NaN or an infinity is refused. */
+  readonly finite: (field: string) => number | undefined;
   readonly strings: (field: string) => ReadonlyArray<string> | undefined;
   /** A `Vector` whose components are finite. */
   readonly vector: (field: string) => Vector3 | undefined;
@@ -42,6 +45,9 @@ export function isRecord(value: unknown): value is Readonly<Record<string, unkno
   const prototype: unknown = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
+
+const isFiniteNumber = (value: unknown): value is number =>
+  Predicate.isNumber(value) && Number.isFinite(value);
 
 const isStrings = (value: unknown): value is ReadonlyArray<string> =>
   Array.isArray(value) && value.every(Predicate.isString);
@@ -95,6 +101,7 @@ export function storedFields(file: string, where: string, value: unknown): Store
   const fields: StoredFields = {
     string: typed(Predicate.isString, "a string"),
     number: typed(Predicate.isNumber, "a number"),
+    finite: typed(isFiniteNumber, "a finite number"),
     strings: typed(isStrings, "a list of strings"),
     vector: (field) => {
       const stored = value[field];
@@ -102,7 +109,7 @@ export function storedFields(file: string, where: string, value: unknown): Store
         return undefined;
       }
       const vector = vectorOf(stored);
-      if (vector === undefined || ![vector.x, vector.y, vector.z].every(Number.isFinite)) {
+      if (vector === undefined || ![vector.x, vector.y, vector.z].every(isFiniteNumber)) {
         throw corrupt(`${where}: ${field} is not a vector of finite numbers`);
       }
       return vector;
