@@ -160,8 +160,13 @@ test.each([
   // Supply the frame tokens locally because the browser fixture has no extracted frame art.
   frame.style.setProperty("--w3-frame-map", "linear-gradient(gold, gold)");
   frame.style.setProperty("--w3-frame-map-slice", "1");
-  frame.scrollIntoView({ block: "center" });
-  const before = bounds(frame).toJSON();
+  frame.scrollIntoView({ block: "nearest" });
+  // In page coordinates: on a phone the click may scroll the page to clear the fixed map.
+  const onPage = () => {
+    const { x, y, width, height } = bounds(frame);
+    return { x, y: y + scrollY, width, height };
+  };
+  const before = onPage();
   const scrollArea = questScrollArea();
   expect(scrollArea.scrollTop).toBe(0);
 
@@ -169,7 +174,7 @@ test.each([
 
   await expect.poll(() => param("x")).toBe("60");
   expect(scrollArea.scrollTop).toBeGreaterThan(0);
-  expect(bounds(frame).toJSON()).toEqual(before);
+  expect(onPage()).toEqual(before);
   expect(frame.scrollTop).toBe(0);
   const decoration = getComputedStyle(frame, "::before");
   expect(decoration.borderImageSource).not.toBe("none");

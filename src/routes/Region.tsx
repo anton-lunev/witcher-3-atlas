@@ -63,7 +63,10 @@ import { RegionName } from "../ui/RegionName.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
 
 const MAP_SCREEN = "lg:fixed lg:inset-x-0 lg:inset-y-w3-map-bar";
-const MAP_BOX = "relative h-w3-mobile-map overflow-hidden lg:absolute lg:inset-0 lg:h-auto";
+// Tall phones keep the map fixed under the page, so an opened panel or a scroll cannot move it
+// away; short and landscape ones keep it in the scrolling column (docs/ui.md §9.4).
+const MAP_BOX =
+  "relative h-w3-mobile-map overflow-hidden phone-map:fixed phone-map:inset-x-0 phone-map:bottom-0 phone-map:z-25 phone-map:h-w3-phone-map phone-map:border-t phone-map:bg-w3-screen lg:absolute lg:inset-0 lg:h-auto";
 // The desktop stage extends over both bars (docs/ui.md §9.2).
 const STAGE =
   "max-lg:contents lg:pointer-events-none lg:absolute lg:inset-x-0 lg:-inset-y-w3-map-bar lg:overflow-hidden";
@@ -85,6 +88,9 @@ function revealOnPhone(card: HTMLElement | null): void {
     behavior: prefersReducedMotion() ? "instant" : "smooth",
   });
 }
+
+const revealParentOnPhone = (child: HTMLElement | null) =>
+  revealOnPhone(child?.parentElement ?? null);
 
 // Shared with the card to clear the legend's focus outline (docs/ui.md §6.8).
 const JOURNAL_WIDTH =
@@ -308,7 +314,11 @@ function RegionPage(): ReactNode {
           onOpenChange={setQuestsOpen}
           className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-43.75 lg:right-w3-journal-right lg:bottom-w3-journal-bottom lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
         >
-          <div className="pointer-events-auto lg:z-1 lg:col-start-1 lg:row-start-1 lg:justify-self-end">
+          {/* A ref that changes on opening runs once per opening, after the panel is laid out. */}
+          <div
+            ref={questsOpen ? revealParentOnPhone : undefined}
+            className="pointer-events-auto lg:z-1 lg:col-start-1 lg:row-start-1 lg:justify-self-end"
+          >
             <TrackerTitle title={t("quests.heading")} toggle={{ keys: ariaKeys(["quests"]) }} />
           </div>
           {/* The outgoing panel must leave the tracker grid while UI SDK finishes closing. */}
@@ -366,19 +376,26 @@ function RegionPage(): ReactNode {
               {t("filters.heading")}
             </CollapsibleTrigger>
           </div>
-          {/* The zero-height phone panel overlaps the map while keeping its place in the Tab order. */}
           <CollapsiblePanel
             keepMounted
             render={<section aria-label={t("filters.heading")} />}
-            className={`${PART} max-lg:-mb-2.5 max-lg:h-0 lg:bottom-59 lg:left-15`}
+            className={`${PART} lg:bottom-59 lg:left-15`}
           >
-            <div className="max-lg:-mx-2.5 max-lg:flex max-lg:justify-center max-lg:overflow-x-clip max-lg:bg-w3-panel max-lg:py-6.5">
-              <MapFilters
-                legend={legend}
-                strings={strings}
-                counts={countFeatures(features ?? [], filters)}
-                art={art}
-              />
+            {/* The inner box scrolls, so the outer one's clip stays a clip rather than turning into
+                a sideways scroller on 320 px phones. Its padding holds the legend's 4 px overhang,
+                where the rows' focus outlines are drawn. */}
+            <div
+              ref={filtersOpen ? revealOnPhone : undefined}
+              className="max-lg:-mx-2.5 max-lg:flex max-lg:justify-center max-lg:overflow-x-clip max-lg:bg-w3-panel"
+            >
+              <div className="max-lg:py-6.5 phone-map:max-h-w3-phone-panel phone-map:shrink-0 phone-map:overflow-x-hidden phone-map:overflow-y-auto phone-map:px-1">
+                <MapFilters
+                  legend={legend}
+                  strings={strings}
+                  counts={countFeatures(features ?? [], filters)}
+                  art={art}
+                />
+              </div>
             </div>
           </CollapsiblePanel>
         </Collapsible>

@@ -11,7 +11,7 @@ export function Root(): ReactNode {
   const { t } = useTranslation();
   return (
     <GameUiProvider>
-      <div className="flex min-h-dvh flex-col">
+      <div className="flex min-h-dvh flex-col phone-map:has-[.atlas-map]:pb-w3-phone-map">
         {/* Above the region page's full-screen stage layers (section 9.2). */}
         <header className="relative z-20">
           <TopBar />

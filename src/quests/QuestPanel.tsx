@@ -283,7 +283,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     <section
       key={props.selected}
       aria-label={t("quests.heading")}
-      className={`${PANEL} pointer-events-auto flex min-h-0 w-w3-quest-panel max-w-full before:z-1 max-lg:max-h-[max(--spacing(50),calc(100dvh_-_--spacing(60)))] max-lg:w-full`}
+      className={`${PANEL} pointer-events-auto flex min-h-0 w-w3-quest-panel max-w-full before:z-1 max-lg:max-h-[max(--spacing(50),calc(100svh_-_--spacing(60)))] phone-map:max-h-w3-phone-panel max-lg:w-full`}
     >
       <div
         data-part="quest-scroll"

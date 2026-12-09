@@ -190,10 +190,10 @@ test("on a phone the filter panel is closed until the Filters button is pressed"
   await button.click();
   await expect.element(button).toHaveAttribute("aria-expanded", "true");
   await expect.element(row("Common places", 3)).toHaveAttribute(...SHOWN);
-  // The open panel lies over the map's top, where the crossing is (section 9.4); closed, it does not.
-  const panelTop = page.getByRole("region", { name: en.filters.heading }).element();
-  const top = (element: Element): number => element.getBoundingClientRect().top;
-  expect(top(panelTop)).toBeCloseTo(top(map().element()), 0);
+  // The open panel sits in the page above the fixed map, not over it (section 9.4).
+  const panel = page.getByRole("region", { name: en.filters.heading }).element();
+  const mapTop = map().element().getBoundingClientRect().top;
+  await expect.poll(() => panel.getBoundingClientRect().bottom <= mapTop).toBe(true);
   await button.click();
   await expect.element(button).toHaveAttribute("aria-expanded", "false");
   await clickMapUntil(() => sel() === CROSSING);
@@ -255,10 +255,13 @@ test("with reduced motion the map also ends on the chosen place", async () => {
   await expect.poll(() => location.search.startsWith("?x=100&y=50&res=2&sel=")).toBe(true);
 });
 
-/** Whether the whole of `element` lies within the viewport, to the pixel: the page scrolls by whole pixels. */
+/**
+ * Whether the whole of `element` lies within the viewport above the phone's fixed map, to the pixel:
+ * the page scrolls by whole pixels.
+ */
 const inView = (element: Element): boolean => {
   const { top, bottom } = element.getBoundingClientRect();
-  return top > -1 && bottom < innerHeight + 1;
+  return top > -1 && bottom < map().element().getBoundingClientRect().top + 1;
 };
 
 test("on a phone the card of a selection from the URL and then of a search choice scrolls into view", async () => {
