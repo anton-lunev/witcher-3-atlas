@@ -6,7 +6,6 @@ import { openBundle } from "../../tools/extract/bundles.ts";
 import { gamePaths, openGame } from "../../tools/extract/game.ts";
 import { AREAS_FILE } from "../../tools/extract/regions.ts";
 import { EXPORT_MARKER, runExtract } from "../../tools/extract/run.ts";
-import { buildFixtureGame } from "../../tools/fixtures/build.ts";
 import { WORLD_CLASS, areaFile, areaRecord, emptyResource } from "../../tools/fixtures/regions.ts";
 import { contentHash } from "../../tools/hash.ts";
 import {
@@ -354,8 +353,7 @@ test("a detail region the game does not have is named", async () => {
 
 test("a region without features or map settings has bounds of a metre around the origin", async () => {
   const world = "levels/empty_land/empty_land.w2w";
-  const root = join(tempDir("atlas-empty-"), "game");
-  buildFixtureGame(root, [
+  const root = fixtureGame(undefined, [
     {
       resources: [
         {

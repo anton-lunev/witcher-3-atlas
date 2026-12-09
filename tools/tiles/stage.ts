@@ -6,9 +6,9 @@ import {
   RegionManifest,
   type TileLayer,
 } from "../../src/data/schema.ts";
-import { MissingResource } from "../extract/errors.ts";
 import { type MapSettings, readMapSettings } from "../extract/map-settings.ts";
 import type { RegionSource } from "../extract/regions.ts";
+import type { SourceCount } from "../extract/report.ts";
 import type { ExtractContext } from "../extract/run.ts";
 import { buildTileLayer } from "./build.ts";
 import {
@@ -65,9 +65,16 @@ function featureBounds(features: ReadonlyArray<Feature>): RegionManifest["bounds
  * region that is not `detail` is unavailable as not extracted, and nothing is
  * decoded. Bounds come from the settings' visibility rectangle; a region
  * without settings is reported as unresolved and gets a box around its
- * features. Adds a source row per layer kind, the overview tiles of a written
- * outdoor layer, an encoding row per written layer and an unresolved row per
- * control point tag without its signpost.
+ * features.
+ *
+ * Adds a source row per layer kind, whose skipped tile files are the planner's
+ * `outside-grid` and `outside-lod-range`, then `transparent` for a written
+ * layer or `not-extracted` for the planned tiles of a region that is not
+ * `detail`. Without a plan every tile file is skipped: as `no-map-settings`
+ * when the region has no settings, otherwise as `no-tile-in-grid`, because no
+ * file is inside the grid of a level the layer publishes. Also adds the
+ * overview tiles of a written outdoor layer, an encoding row per written
+ * layer and an unresolved row per control point tag without its signpost.
  *
  * Throws what the readers and `buildTileLayer` throw.
  */
@@ -90,52 +97,37 @@ export async function buildRegionTiles(
       reason: "no settings row and no world description",
     });
   }
-  const builtPlans: Array<LayerPlan> = [];
 
-  const layerOf = async (kind: LayerKind): Promise<TileLayer> => {
+  /** The layer of `kind`, and its plan when the layer was written. */
+  const layerOf = async (
+    kind: LayerKind,
+  ): Promise<{ readonly layer: TileLayer; readonly plan?: LayerPlan }> => {
     const family = FAMILY[kind];
     const found = tiles.filter((tile) => tile.kind === kind).length;
+    const report = (emitted: number, skipped: SourceCount["skipped"] = []): void => {
+      coverage.source({ family, region: region.id, found, emitted, skipped });
+    };
     const plan = settings === undefined ? undefined : PLANNERS[kind](settings, tiles);
     if (plan === undefined) {
-      coverage.source({ family, region: region.id, found, emitted: 0 });
-      return { _tag: "Unavailable", kind, reason: "not-in-build" };
+      const reason = settings === undefined ? "no-map-settings" : "no-tile-in-grid";
+      report(0, [{ reason, count: found }]);
+      return { layer: { _tag: "Unavailable", kind, reason: "not-in-build" } };
     }
     const outside = [
       { reason: "outside-grid", count: plan.outsideGrid },
       { reason: "outside-lod-range", count: plan.outsideLods },
     ];
     if (!detail) {
-      coverage.source({
-        family,
-        region: region.id,
-        found,
-        emitted: 0,
-        skipped: [...outside, { reason: "not-extracted", count: plan.tiles.length }],
-      });
-      return { _tag: "Unavailable", kind, reason: "not-extracted" };
+      report(0, [...outside, { reason: "not-extracted", count: plan.tiles.length }]);
+      return { layer: { _tag: "Unavailable", kind, reason: "not-extracted" } };
     }
-    const built = await buildTileLayer(
-      {
-        plan,
-        decode: (path) => {
-          const entry = textures.find(path);
-          if (entry === undefined) {
-            throw new MissingResource({ depotPath: path });
-          }
-          return textures.decode(entry);
-        },
-      },
-      regionDir,
-    );
-    coverage.source({
-      family,
-      region: region.id,
-      found,
-      emitted: built.sourceTiles,
-      skipped: [...outside, { reason: "transparent", count: built.transparentTiles }],
-    });
+    const built = await buildTileLayer({ plan, decode: (path) => textures.read(path) }, regionDir);
+    report(built.sourceTiles, [
+      ...outside,
+      { reason: "transparent", count: built.transparentTiles },
+    ]);
     if (built.layer === undefined) {
-      return { _tag: "Unavailable", kind, reason: "not-in-build" };
+      return { layer: { _tag: "Unavailable", kind, reason: "not-in-build" } };
     }
     if (kind === "outdoor") {
       coverage.source({
@@ -151,14 +143,13 @@ export async function buildRegionTiles(
       setting: built.setting,
       bytes: built.bytes,
     });
-    builtPlans.push(plan);
-    return built.layer;
+    return { layer: built.layer, plan };
   };
 
   // One layer after the other, so the tiles of only one are decoded at a time.
-  const regional = await layerOf("regional");
-  const outdoor = await layerOf("outdoor");
-  const controlPoints = controlPointsFor(region.gameWorld, features, builtPlans, (tag) => {
+  const results = [await layerOf("regional"), await layerOf("outdoor")];
+  const plans = results.flatMap((result) => result.plan ?? []);
+  const controlPoints = controlPointsFor(region.gameWorld, features, plans, (tag) => {
     coverage.unresolved({
       kind: "control-point",
       reference: `${region.gameWorld}/${tag}`,
@@ -167,7 +158,7 @@ export async function buildRegionTiles(
   });
   return {
     bounds: settings === undefined ? featureBounds(features) : decodeBounds(boundsOf(settings)),
-    layers: [regional, outdoor],
+    layers: results.map((result) => result.layer),
     controlPoints,
   };
 }

@@ -2,23 +2,12 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { expect, test } from "vitest";
+import { CLEAR, CYAN, type Colour, MAGENTA, YELLOW, image } from "../../tools/fixtures/tiles.ts";
 import { buildTileLayer, type TileSource } from "../../tools/tiles/build.ts";
 import type { LayerPlan } from "../../tools/tiles/calibration.ts";
 import { contentsOf, filesOf, tempDir } from "../extraction/helpers.ts";
 
 const SIZE = 64;
-type Colour = readonly [number, number, number, number];
-const YELLOW: Colour = [255, 255, 0, 255];
-const CYAN: Colour = [0, 255, 255, 255];
-const MAGENTA: Colour = [255, 0, 255, 255];
-const CLEAR: Colour = [0, 0, 0, 0];
-/** A square image: `left` on the west half, `right` on the east half. */
-const image = (left: Colour, right: Colour = left, size = SIZE): Uint8Array => {
-  const out = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) out.set(x < size / 2 ? left : right, (y * size + x) * 4);
-  return out;
-};
 const PLAN: LayerPlan = {
   kind: "outdoor",
   tileSize: SIZE,

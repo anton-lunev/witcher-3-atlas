@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Option, Record, Schema } from "effect";
 import { ControlPoint, type Feature } from "../../src/data/schema.ts";
 import { type LayerPlan, layerPixel } from "./calibration.ts";
 
@@ -45,7 +45,9 @@ export function controlPointsFor(
   plans: ReadonlyArray<LayerPlan>,
   report: (missingTag: string) => void,
 ): ReadonlyArray<ControlPoint> {
-  return (CONTROL_POINT_TAGS[gameWorld] ?? []).flatMap(({ sourceTag, heldOut }) => {
+  // An own key only: a world named like an `Object` property has no tags.
+  const tags = Option.getOrElse(Record.get(CONTROL_POINT_TAGS, gameWorld), () => []);
+  return tags.flatMap(({ sourceTag, heldOut }) => {
     // Another kind of pin can share the tag, such as a harbour named like a signpost.
     const feature = features.find(
       (candidate) => candidate.sourceTag === sourceTag && candidate.pinType === SIGNPOST,

@@ -28,8 +28,8 @@ export interface MapSettings {
   };
 }
 
-/** The depot path of the base game's settings table. */
-const SETTINGS_TABLE = "gameplay/globals/minimap_settings.csv";
+/** The depot path of the base game's settings table; the fixture writer uses it too. */
+export const MAP_SETTINGS_TABLE = "gameplay/globals/minimap_settings.csv";
 /** The column whose value keys the table's rows. */
 const AREA_COLUMN = "map area";
 
@@ -175,10 +175,10 @@ export function settingsFromWorldDescription(fields: StoredFields): MapSettings 
  * table is not an error.
  */
 export function readMapSettings(game: Game, region: RegionSource): MapSettings | undefined {
-  if (game.find(SETTINGS_TABLE) !== undefined) {
+  if (game.find(MAP_SETTINGS_TABLE) !== undefined) {
     const table = parseMapSettingsTable(
-      utf8Text(game.read(SETTINGS_TABLE), SETTINGS_TABLE),
-      SETTINGS_TABLE,
+      utf8Text(game.read(MAP_SETTINGS_TABLE), MAP_SETTINGS_TABLE),
+      MAP_SETTINGS_TABLE,
     );
     for (const area of region.areaNames) {
       const settings = table.get(area);

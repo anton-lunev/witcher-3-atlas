@@ -1,7 +1,7 @@
 import { inflateSync } from "node:zlib";
 import { ByteReader } from "./bytes.ts";
 import { decodeDxt5, dxt5Size } from "./dxt.ts";
-import { CorruptInput, UnsupportedVersion } from "./errors.ts";
+import { CorruptInput, MissingResource, UnsupportedVersion } from "./errors.ts";
 import { type OpenFile, openFile } from "./files.ts";
 
 /** One entry of the texture cache, with its path in forward slashes. */
@@ -30,6 +30,8 @@ export interface TextureCache {
   readonly entries: ReadonlyArray<TextureEntry>;
   find(path: string): TextureEntry | undefined;
   decode(entry: TextureEntry): DecodedTexture;
+  /** `decode` of the entry `find` gives for `path`; a missing resource when there is none. */
+  read(path: string): DecodedTexture;
   close(): void;
 }
 
@@ -85,6 +87,13 @@ export function openTextureCache(file: string): TextureCache {
       entries,
       find: (path) => byPath.get(path),
       decode: (entry) => decodeEntry(source, entry, tablesAt),
+      read: (path) => {
+        const entry = byPath.get(path);
+        if (entry === undefined) {
+          throw new MissingResource({ depotPath: path });
+        }
+        return decodeEntry(source, entry, tablesAt);
+      },
       close: source.close,
     };
   } catch (error) {

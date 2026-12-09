@@ -4,14 +4,10 @@ import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { StringId } from "../../src/data/schema.ts";
 import { buildFeatures, pinFeature, pinNameKey } from "../../tools/extract/features.ts";
-import { openGame } from "../../tools/extract/game.ts";
 import type { StringTable } from "../../tools/extract/locales.ts";
 import type { RawPin } from "../../tools/extract/pins.ts";
 import { discoverRegions } from "../../tools/extract/regions.ts";
-import { createCoverage } from "../../tools/extract/report.ts";
-import type { ExtractContext } from "../../tools/extract/run.ts";
-import { openTextureCache } from "../../tools/extract/textures.ts";
-import { emptyDir, fixtureGame } from "./helpers.ts";
+import { withStageContext } from "./helpers.ts";
 
 const source = {
   bundle: "startup.bundle",
@@ -67,10 +63,7 @@ test("a pin becomes a feature that keeps its tag, both positions and its source"
   ]);
 });
 
-test("the stage uses a custom name that the English table has", () => {
-  const regionDir = join(emptyDir(), "data", "regions", "fixture-land");
-  const game = openGame(fixtureGame());
-  const textures = openTextureCache(game.textureCache);
+test("the stage uses a custom name that the English table has", async () => {
   const english: StringTable = {
     version: 164,
     languageKey: 0,
@@ -78,35 +71,28 @@ test("the stage uses a custom name that the English table has", () => {
     keys: new Map(),
   };
   const asked: Array<number> = [];
-  const context: ExtractContext = {
-    game,
-    textures,
-    english,
-    dataDir: join(regionDir, "..", ".."),
-    coverage: createCoverage(),
-    useString: (id) => {
-      asked.push(id);
-      return english.strings.has(id) ? Schema.decodeSync(StringId)(String(id)) : undefined;
-    },
-    useKey: () => undefined,
+  const useString = (id: number) => {
+    asked.push(id);
+    return english.strings.has(id) ? Schema.decodeSync(StringId)(String(id)) : undefined;
   };
-  const [region] = discoverRegions(game);
-  const result = buildFeatures(context, region!, regionDir);
-  expect(result.file).toMatch(/^features\.[0-9a-f]{16}\.json$/);
-  expect(existsSync(join(regionDir, result.file))).toBe(true);
-  expect(result.features.map((feature) => [feature.sourceTag, feature.nameStringId])).toEqual([
-    ["Repair Table", "2147483700"],
-    ["fixture_crossing", undefined],
-    ["Whetstone", undefined],
-    ["Whetstone", undefined],
-  ]);
-  expect(asked).toEqual([2147483700]);
-  const report = context.coverage.build("0.0.0.1");
-  expect(report.unresolved).toEqual([]);
-  expect(report.sources).toEqual([
-    { family: "pins", found: 4, emitted: 4, skipped: [] },
-    { family: "pins", region: "fixture-land", found: 4, emitted: 4, skipped: [] },
-  ]);
-  textures.close();
-  game.close();
+  await withStageContext({ english, useString }, (context) => {
+    const regionDir = join(context.dataDir, "regions", "fixture-land");
+    const [region] = discoverRegions(context.game);
+    const result = buildFeatures(context, region!, regionDir);
+    expect(result.file).toMatch(/^features\.[0-9a-f]{16}\.json$/);
+    expect(existsSync(join(regionDir, result.file))).toBe(true);
+    expect(result.features.map((feature) => [feature.sourceTag, feature.nameStringId])).toEqual([
+      ["Repair Table", "2147483700"],
+      ["fixture_crossing", undefined],
+      ["Whetstone", undefined],
+      ["Whetstone", undefined],
+    ]);
+    expect(asked).toEqual([2147483700]);
+    const report = context.coverage.build("0.0.0.1");
+    expect(report.unresolved).toEqual([]);
+    expect(report.sources).toEqual([
+      { family: "pins", found: 4, emitted: 4, skipped: [] },
+      { family: "pins", region: "fixture-land", found: 4, emitted: 4, skipped: [] },
+    ]);
+  });
 });

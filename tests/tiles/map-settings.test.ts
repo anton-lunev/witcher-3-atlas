@@ -1,7 +1,7 @@
-import { join } from "node:path";
 import { expect, test } from "vitest";
 import { type Game, openGame } from "../../tools/extract/game.ts";
 import {
+  MAP_SETTINGS_TABLE,
   parseMapSettingsTable,
   readMapSettings,
   settingsFromWorldDescription,
@@ -12,33 +12,30 @@ import {
   discoverRegions,
 } from "../../tools/extract/regions.ts";
 import { storedFields } from "../../tools/extract/stored-fields.ts";
-import { FIXTURE_PARTS, type FixturePart, buildFixtureGame } from "../../tools/fixtures/build.ts";
-import { tilesPart } from "../../tools/fixtures/tiles.ts";
+import { FIXTURE_PARTS, type FixturePart } from "../../tools/fixtures/build.ts";
+import { MAP_SETTINGS_TEXT, tilesPart } from "../../tools/fixtures/tiles.ts";
 import { prop, writeResource } from "../../tools/fixtures/write-resource.ts";
-import { corruptInput, tempDir } from "../extraction/helpers.ts";
+import { corruptInput, fixtureGame, text } from "../extraction/helpers.ts";
 
-const HEADER =
-  "map name;world size;tile number;minimap texture size;interior texture size;world map texture size;worldmap min lod;worldmap max lod;minimap texture extension;interior texture extension;world map extension (UNUSED!);vminx;vmaxx;vminy;vmaxy;sminx;smaxx;sminy;smaxy;minzoom;maxzoom;zoom12;zoom23;zoom34;gradient scale;preview_available;map area;";
-const TABLE = [
-  HEADER,
-  "none;0.0;0.0;0.0;0.0;0.0;0;0;<whatever>;<whatever>;<whatever>;0;0;0;0;0;0;0;0;0;0;-1;-1;-1;1;0;AN_Undefined;",
-  "fixture_land;512.0;2.0;64.0;2048.0;64.0;0;1;<jpg>;<png>;<png>;-1024;1024;-1024;1024;-1024;1024;-1024;1024;1;8;1;2;4;0.5;1;AN_FixtureLand;",
-  "",
-].join("\r\n");
+const TABLE = MAP_SETTINGS_TEXT;
+const HEADER = TABLE.slice(0, TABLE.indexOf("\r\n"));
+
+/** Fixture Land's row of the fixture's settings table. */
+const FIXTURE_ROW = {
+  worldSize: 512,
+  tileCount: 2,
+  minimapTextureSize: 64,
+  interiorTextureSize: 2048,
+  mapTextureSize: 64,
+  minLod: 0,
+  maxLod: 1,
+  visible: { minX: -1024, maxX: 1024, minY: -1024, maxY: 1024 },
+};
 
 test("the settings table is read by column name and keyed by map area", () => {
   const table = parseMapSettingsTable(TABLE, "minimap_settings.csv");
   expect([...table.keys()]).toEqual(["AN_Undefined", "AN_FixtureLand"]);
-  expect(table.get("AN_FixtureLand")).toEqual({
-    worldSize: 512,
-    tileCount: 2,
-    minimapTextureSize: 64,
-    interiorTextureSize: 2048,
-    mapTextureSize: 64,
-    minLod: 0,
-    maxLod: 1,
-    visible: { minX: -1024, maxX: 1024, minY: -1024, maxY: 1024 },
-  });
+  expect(table.get("AN_FixtureLand")).toEqual(FIXTURE_ROW);
   expect(
     parseMapSettingsTable(TABLE.replaceAll("\r\n", "\n"), "t.csv").get("AN_FixtureLand")?.tileCount,
   ).toBe(2);
@@ -164,20 +161,6 @@ test("a world description gives the same settings, with an absent number as 0 an
   });
 });
 
-const [settingsTable] = tilesPart.resources;
-const tablePath = settingsTable!.path;
-
-/** Fixture Land's row of the fixture's settings table. */
-const FIXTURE_ROW = {
-  worldSize: 512,
-  tileCount: 2,
-  minimapTextureSize: 64,
-  interiorTextureSize: 2048,
-  mapTextureSize: 64,
-  minLod: 0,
-  maxLod: 1,
-  visible: { minX: -1024, maxX: 1024, minY: -1024, maxY: 1024 },
-};
 /** The settings of Fixture Land's first world description below. */
 const DESCRIBED = {
   worldSize: 1024,
@@ -238,9 +221,7 @@ const worldDescriptions: FixturePart = {
 
 /** `read` of the game built from `parts`, which is closed afterwards. */
 const withGame = <T>(parts: ReadonlyArray<FixturePart>, read: (game: Game) => T): T => {
-  const root = join(tempDir("atlas-settings-"), "game");
-  buildFixtureGame(root, parts);
-  const game = openGame(root);
+  const game = openGame(fixtureGame(undefined, parts));
   try {
     return read(game);
   } finally {
@@ -280,7 +261,7 @@ test("a game without the table is not an error", () => {
     part === tilesPart ? { ...part, resources: [] } : part,
   );
   withGame([...withoutTable, worldDescriptions], (game) => {
-    expect(game.find(tablePath)).toBeUndefined();
+    expect(game.find(MAP_SETTINGS_TABLE)).toBeUndefined();
     expect(readMapSettings(game, fixtureLand)).toEqual(DESCRIBED);
   });
   withGame(withoutTable, (game) => {
@@ -289,15 +270,15 @@ test("a game without the table is not an error", () => {
 });
 
 test("a damaged table in the game is corrupt input that names the table", () => {
-  const text = new TextDecoder().decode(settingsTable!.bytes).replace("tile number", "tiles");
+  const bytes = text(TABLE.replace("tile number", "tiles"));
   const damaged = FIXTURE_PARTS.map((part) =>
     part === tilesPart
-      ? { ...part, resources: [{ ...settingsTable!, bytes: new TextEncoder().encode(text) }] }
+      ? { ...part, resources: part.resources.map((resource) => ({ ...resource, bytes })) }
       : part,
   );
   withGame(damaged, (game) => {
     expect(corruptInput(() => readMapSettings(game, fixtureLand))).toMatchObject({
-      file: tablePath,
+      file: MAP_SETTINGS_TABLE,
       offset: 0,
       reason: "the column tile number is missing",
     });

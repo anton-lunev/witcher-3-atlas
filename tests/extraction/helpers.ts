@@ -12,7 +12,12 @@ import {
   StringsFile,
 } from "../../src/data/schema.ts";
 import { CorruptInput } from "../../tools/extract/errors.ts";
-import { buildFixtureGame } from "../../tools/fixtures/build.ts";
+import { openGame } from "../../tools/extract/game.ts";
+import { readStringTable } from "../../tools/extract/locales.ts";
+import { createCoverage } from "../../tools/extract/report.ts";
+import type { ExtractContext } from "../../tools/extract/run.ts";
+import { openTextureCache } from "../../tools/extract/textures.ts";
+import { FIXTURE_PARTS, type FixturePart, buildFixtureGame } from "../../tools/fixtures/build.ts";
 import { contentHash } from "../../tools/hash.ts";
 
 /** What `run` throws, or `undefined` when it returns. */
@@ -81,15 +86,53 @@ export const contentsOf = (dir: string): ReadonlyArray<readonly [string, string]
 /** The parsed JSON of `file`, to be decoded with a schema. */
 export const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
-/** Builds the fixture game root in `<parent>/game`, a new temporary folder by default, and returns its path. */
-export const fixtureGame = (parent = tempDir("atlas-fixture-")): string => {
+/**
+ * Builds the fixture game root of `parts` in `<parent>/game`, a new temporary
+ * folder by default, and returns its path.
+ */
+export const fixtureGame = (
+  parent = tempDir("atlas-fixture-"),
+  parts: ReadonlyArray<FixturePart> = FIXTURE_PARTS,
+): string => {
   const root = join(parent, "game");
-  buildFixtureGame(root);
+  buildFixtureGame(root, parts);
   return root;
 };
 
 /** A new, empty temporary folder, removed when the test file ends. */
 export const emptyDir = (): string => tempDir("atlas-out-");
+
+/**
+ * `run` with the context a stage gets for a new fixture game: its texture
+ * cache and English table, `<new empty folder>/data`, an empty collector and
+ * string lookups that find nothing, each replaced by `overrides`. The game and
+ * the cache are closed afterwards.
+ */
+export const withStageContext = async <T>(
+  overrides: Partial<Pick<ExtractContext, "english" | "useString">>,
+  run: (context: ExtractContext) => T | Promise<T>,
+): Promise<T> => {
+  const game = openGame(fixtureGame());
+  try {
+    const textures = openTextureCache(game.textureCache);
+    try {
+      return await run({
+        game,
+        textures,
+        english: readStringTable(game.stringTable("en")),
+        dataDir: join(emptyDir(), "data"),
+        coverage: createCoverage(),
+        useString: () => undefined,
+        useKey: () => undefined,
+        ...overrides,
+      });
+    } finally {
+      textures.close();
+    }
+  } finally {
+    game.close();
+  }
+};
 
 /**
  * The decoded files of the extraction in `out`: the entry manifest, the first

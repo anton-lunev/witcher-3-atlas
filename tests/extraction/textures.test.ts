@@ -68,6 +68,17 @@ test("the reader returns what the writer was given", () => {
   cache.close();
 });
 
+test("read decodes the texture at a path, and a path the cache lacks is a missing resource", () => {
+  const cache = openTextureCache(save(writeTextureCache(textures)));
+  const path = "gameplay/gui_new/maps/fixture_land/level0/tile0x0.jpg";
+  expect(cache.read(path)).toEqual(cache.decode(cache.find(path)!));
+  expect(caught(() => cache.read("no/such.png"))).toMatchObject({
+    _tag: "MissingResource",
+    depotPath: "no/such.png",
+  });
+  cache.close();
+});
+
 test("the writer produces the documented layout", () => {
   const bytes = writeTextureCache(textures);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
