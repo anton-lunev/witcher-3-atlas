@@ -1,7 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { cn } from "cn";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { buttonVariants } from "../components/ui/button.tsx";
 import { textOf } from "../data/names.ts";
@@ -80,12 +80,14 @@ export function QuestTracker(props: {
   readonly strings: StringsFile | undefined;
   readonly interiors: ReadonlyArray<FloorOwner>;
   readonly revealed: boolean;
-  readonly onFocus: (focus: Focus) => void;
+  readonly highlighted: ObjectiveId | undefined;
+  readonly onFocus: (focus: Focus, objective: ObjectiveId) => void;
   readonly className?: string;
 }): ReactNode {
   const { t } = useTranslation();
-  const [highlighted, setHighlighted] = useState<ObjectiveId>();
-  const { quest, strings, interiors, revealed, onFocus } = props;
+  const { quest, strings, interiors, revealed, highlighted, onFocus } = props;
+  const title = textOf(strings, quest.titleStringId);
+  if (title === undefined) return null;
   return (
     <section
       aria-label={t("quests.tracker")}
@@ -99,7 +101,7 @@ export function QuestTracker(props: {
           data-part="tracker-title"
           className="pointer-events-auto max-w-full min-w-0 [&>p]:max-w-full [&>p]:truncate"
         >
-          <TrackerTitle title={textOf(strings, quest.titleStringId) ?? quest.id} />
+          <TrackerTitle title={title} />
         </div>
         <ol
           data-part="tracker-objectives"
@@ -115,12 +117,7 @@ export function QuestTracker(props: {
                 text={text}
                 highlighted={highlighted === objective.id}
                 onFocusObjective={
-                  focus === undefined
-                    ? undefined
-                    : () => {
-                        onFocus(focus);
-                        setHighlighted(objective.id);
-                      }
+                  focus === undefined ? undefined : () => onFocus(focus, objective.id)
                 }
               />
             );

@@ -24,7 +24,13 @@ import {
 } from "../data/atlas-data.ts";
 import { featureLabel, regionName } from "../data/names.ts";
 import { regionNamesAtom } from "../data/region-names.ts";
-import { QuestId, type FeatureId, type FloorId, type LayerKind } from "../data/schema.ts";
+import {
+  QuestId,
+  type FeatureId,
+  type FloorId,
+  type LayerKind,
+  type ObjectiveId,
+} from "../data/schema.ts";
 import { FloorPreview } from "../interiors/FloorPreview.tsx";
 import { FootprintLayer } from "../interiors/FootprintLayer.tsx";
 import { InteriorDialog } from "../interiors/InteriorDialog.tsx";
@@ -120,8 +126,9 @@ export function Region(): ReactNode {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useState(isDesktop);
   const journalBox = useRef<HTMLDivElement>(null);
+  const journalPanel = useRef<HTMLDivElement>(null);
   const cardBox = useRef<HTMLDivElement>(null);
-  const { search, setSearch } = useRegionSearch();
+  const { search, setSearch, historyState, back } = useRegionSearch();
   const { labels, searchEntries } = useAtomValue(regionNamesAtom(id));
   const strings = successOf(stringsResult);
 
@@ -183,9 +190,15 @@ export function Region(): ReactNode {
   const questLoadFailed = isSettledFailure(questsResult);
   const interiors = index?.interiors ?? [];
   const selectQuest = (quest: QuestId | undefined) =>
-    setSearch({ quest, sel: undefined, floor: undefined });
-  const focusObjective = ({ x, y, sel }: Focus) =>
-    setSearch({ x, y, res: camera?.res ?? map?.getView().getResolution(), sel, floor: undefined });
+    setSearch(
+      { quest, sel: undefined, floor: undefined },
+      { state: { focusedObjective: undefined } },
+    );
+  const focusObjective = ({ x, y, sel }: Focus, focusedObjective?: ObjectiveId) =>
+    setSearch(
+      { x, y, res: camera?.res ?? map?.getView().getResolution(), sel, floor: undefined },
+      { state: { focusedObjective } },
+    );
   const floors = index === undefined ? new Map<FeatureId, FloorId>() : entranceFloors(index);
   const selectedFloor = selected === undefined ? undefined : floors.get(selected.id);
   const open =
@@ -198,12 +211,21 @@ export function Region(): ReactNode {
     ? selectedLabel
     : undefined;
   const openFloor = (floor: FloorId, feature?: FeatureId): void => {
-    setSearch(feature === undefined ? { floor } : { sel: feature, floor });
+    setSearch(feature === undefined ? { floor } : { sel: feature, floor }, {
+      state: { floorOpened: true },
+    });
   };
 
   const focusSearch = () => searchField.current?.focus();
   const toggleFilters = () => setFiltersOpen((open) => !open);
-  const toggleQuests = () => setQuestsOpen((open) => !open);
+  const toggleQuests = () => {
+    if (questsOpen && journalPanel.current?.contains(document.activeElement)) {
+      journalBox.current
+        ?.querySelector<HTMLElement>('[data-slot="collapsible-trigger"]')
+        ?.focus({ preventScroll: true });
+    }
+    setQuestsOpen(!questsOpen);
+  };
   const showHelp = () => {
     const focused = document.activeElement;
     setHelpReturnFocus(
@@ -211,7 +233,11 @@ export function Region(): ReactNode {
     );
     setHelpOpen(true);
   };
-  const clearSelection = () => setSearch({ sel: undefined }, { replace: true });
+  const clearSelection = () => {
+    if (cardBox.current?.contains(document.activeElement))
+      map?.getTargetElement()?.focus({ preventScroll: true });
+    setSearch({ sel: undefined }, { replace: true });
+  };
   const changeLayer = (kind: LayerKind) => {
     setSearch({ layer: kind }, { replace: true });
     if (camera !== undefined) setLastView({ ...camera, layer: kind });
@@ -221,11 +247,12 @@ export function Region(): ReactNode {
   const floorDown = open?.interior.floors[open.number - 2]?.id;
   const floorUp = open?.interior.floors[open.number]?.id;
   const previewShown = previewFloor !== undefined;
+  const dialogOpen = open !== undefined || helpOpen;
   let close: (() => void) | undefined;
   // Leave Escape to the preview's document listener while it is shown.
-  if (!previewShown) {
+  if (!dialogOpen && !previewShown) {
     if (selected !== undefined) close = clearSelection;
-    else if (filtersOpen) close = () => setFiltersOpen(false);
+    else if (!desktop && filtersOpen) close = () => setFiltersOpen(false);
     else if (search.sel !== undefined) close = clearSelection;
   }
 
@@ -233,11 +260,11 @@ export function Region(): ReactNode {
     <div className={`${MAP_SCREEN} flex flex-col gap-2.5 lg:block`}>
       <MapShortcuts
         handlers={{
-          search: focusSearch,
-          searchPalette: focusSearch,
+          search: dialogOpen ? undefined : focusSearch,
+          searchPalette: dialogOpen ? undefined : focusSearch,
           close,
-          layer: nextLayer === undefined ? undefined : () => changeLayer(nextLayer),
-          filters: toggleFilters,
+          layer: dialogOpen || nextLayer === undefined ? undefined : () => changeLayer(nextLayer),
+          filters: dialogOpen || desktop ? undefined : toggleFilters,
           floorDown:
             floorDown === undefined
               ? undefined
@@ -246,8 +273,8 @@ export function Region(): ReactNode {
             floorUp === undefined
               ? undefined
               : () => setSearch({ floor: floorUp }, { replace: true }),
-          help: showHelp,
-          quests: quests === undefined ? undefined : toggleQuests,
+          help: dialogOpen ? undefined : showHelp,
+          quests: dialogOpen || quests === undefined ? undefined : toggleQuests,
         }}
       />
       <div className={STAGE}>
@@ -259,7 +286,6 @@ export function Region(): ReactNode {
           className={`${PART} z-11 lg:top-44.5 lg:left-15 lg:w-82.5 lg:[--search-results-max-height:var(--spacing-w3-search-results)]`}
         >
           <SearchBox
-            key={id}
             ref={searchField}
             keyShortcuts={ariaKeys(["search", "searchPalette"])}
             entries={searchEntries}
@@ -291,9 +317,12 @@ export function Region(): ReactNode {
           </div>
           {/* The outgoing panel must leave the tracker grid while UI SDK finishes closing. */}
           {quests !== undefined ? (
-            <CollapsiblePanel className="contents data-closed:hidden">
+            <CollapsiblePanel
+              ref={journalPanel}
+              keepMounted
+              className="contents data-closed:hidden"
+            >
               <QuestPanel
-                key={id}
                 quests={quests}
                 strings={strings}
                 interiors={interiors}
@@ -305,11 +334,11 @@ export function Region(): ReactNode {
           ) : null}
           {tracking ? (
             <QuestTracker
-              key={quest.id}
               quest={quest}
               strings={strings}
               interiors={interiors}
               revealed={revealed}
+              highlighted={historyState?.focusedObjective}
               onFocus={focusObjective}
               className={TRACKER_GRID}
             />
@@ -347,7 +376,7 @@ export function Region(): ReactNode {
             render={<section aria-label={t("filters.heading")} />}
             className={`${PART} max-lg:-mb-2.5 max-lg:h-0 lg:bottom-59 lg:left-15`}
           >
-            <div className="max-lg:flex max-lg:justify-center max-lg:bg-w3-panel max-lg:py-6.5">
+            <div className="max-lg:-mx-2.5 max-lg:flex max-lg:justify-center max-lg:overflow-x-clip max-lg:bg-w3-panel max-lg:py-6.5">
               <MapFilters
                 legend={legend}
                 strings={strings}
@@ -372,15 +401,10 @@ export function Region(): ReactNode {
           }}
         >
           {index === undefined ? null : (
-            <FootprintLayer
-              key={`footprints:${id}`}
-              index={index}
-              hovered={previewFloor?.floor.id}
-            />
+            <FootprintLayer index={index} hovered={previewFloor?.floor.id} />
           )}
           {features === undefined ? null : (
             <FeatureLayer
-              key={id}
               features={features}
               filters={filters}
               selected={search.sel}
@@ -506,7 +530,10 @@ export function Region(): ReactNode {
         name={interiorName}
         markers={quest === undefined ? undefined : floorMarkers(quest, revealed, strings)}
         onFloorChange={(floor) => setSearch({ floor }, { replace: true })}
-        onClose={() => setSearch({ floor: undefined }, { replace: true })}
+        onClose={() => {
+          if (historyState?.floorOpened) back();
+          else setSearch({ floor: undefined }, { replace: true });
+        }}
         finalFocus={() => {
           const opener = floorReturnFocus.current;
           floorReturnFocus.current = null;

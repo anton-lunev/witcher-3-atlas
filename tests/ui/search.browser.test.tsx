@@ -82,6 +82,19 @@ test("a click on a result chooses it", async () => {
   await expect.element(field()).toHaveFocus();
 });
 
+test.each(["click", "Enter"])(
+  "%s chooses a result that exactly matches the field",
+  async (action) => {
+    await mount();
+    await field().fill("Old Quay");
+    await expect.element(option("Old Quay")).toHaveAttribute("aria-selected", "true");
+    if (action === "click") await option("Old Quay").click();
+    else await userEvent.keyboard("{Enter}");
+    expect(chosen).toEqual(["fixture-land/Harbor/old_quay"]);
+    await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+  },
+);
+
 test("the result list closes when the field loses focus", async () => {
   await mount();
   await field().fill("fixture");
@@ -321,11 +334,11 @@ test("the result count is announced in the page's language once typing pauses", 
   await field().fill("fixture");
   await expect
     .poll(announced, { timeout: 2000 })
-    .toEqual([en.search.resultCount_other.replace("{{count}}", "2")]);
+    .toEqual([en.search.resultCount_other.replace("{{formatted}}", "2")]);
   await field().fill("quay");
   await expect
     .poll(announced, { timeout: 2000 })
-    .toEqual([en.search.resultCount_one.replace("{{count}}", "1")]);
+    .toEqual([en.search.resultCount_one.replace("{{formatted}}", "1")]);
 });
 
 test("below 64 rem the list has the page's fill under its rows, and from 64 rem none", async () => {

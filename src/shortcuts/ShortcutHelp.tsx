@@ -135,6 +135,7 @@ export function ShortcutHelp(props: {
       {props.open ? (
         <DialogContent
           showCloseButton={false}
+          initialFocus="content"
           {...(props.returnFocus === undefined ? {} : { finalFocus: props.returnFocus })}
           className="z-50 w-auto max-w-none gap-0 rounded-none bg-transparent p-0 ring-0 sm:max-w-none data-open:animate-none data-closed:animate-none"
         >

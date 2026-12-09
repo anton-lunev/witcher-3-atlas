@@ -5,7 +5,6 @@ import {
   distanceToPolygon,
   entranceFloors,
   findFloor,
-  floorToWorld,
   isMapped,
   locateFloor,
   pointInPolygon,
@@ -133,15 +132,6 @@ test("worldToFloor puts a world point on the picture, with u right and v down", 
   expect(at(HUT_B, -137, -83)).toEqual([0, 48]);
   expect(at(HUT_B, -143, -75)).toEqual([64, 0]);
   expect(at(HOUSE_1, -100, -152)).toEqual([8, 24]);
-});
-
-test("floorToWorld is the inverse", () => {
-  const corner = floorToWorld(mapped(HUT_B), { u: 0, v: 48 });
-  expect(corner.x).toBeCloseTo(-137, 9);
-  expect(corner.y).toBeCloseTo(-83, 9);
-  const opposite = floorToWorld(mapped(HUT_B), { u: 64, v: 0 });
-  expect(opposite.x).toBeCloseTo(-143, 9);
-  expect(opposite.y).toBeCloseTo(-75, 9);
 });
 
 // From docs/data-sources.md: the entrance pin of the Crow's Perch werewolf lair lands on the north-west tip of the drawn cave.

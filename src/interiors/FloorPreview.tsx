@@ -5,7 +5,7 @@ import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import type { PreviewTarget } from "../map/selection.ts";
 import { FloorPicture, type OpenFloor } from "./InteriorDialog.tsx";
 
-export const PREVIEW_OFFSET = 12;
+const PREVIEW_OFFSET = 12;
 type PreviewPosition = Pick<PreviewTarget, "clientX" | "clientY">;
 const PREVIEW_TEXT = "text-center w3-type-counter text-w3-location";
 

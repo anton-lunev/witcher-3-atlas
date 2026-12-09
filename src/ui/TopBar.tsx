@@ -12,7 +12,7 @@ export function TopBar(): ReactNode {
   // Decorative: there is no other tab to change to (docs/ui.md section 6.3).
   const arrow = "absolute top-8.5 left-1/2";
   return (
-    <nav className="relative flex h-27.5 items-start justify-center pt-1.75">
+    <nav className="relative flex h-27.5 items-start justify-center overflow-x-clip pt-1.75">
       <span aria-hidden="true" className={`${arrow} -ml-45.5 rotate-180`}>
         <GameSymbol name="changeArrow" />
       </span>

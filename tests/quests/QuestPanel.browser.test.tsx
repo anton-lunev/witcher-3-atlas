@@ -29,6 +29,7 @@ const show = (
   onSelect = vi.fn(),
   onFocus = vi.fn(),
   questStrings = strings,
+  quests = index,
 ) =>
   render(
     <RegistryContext.Provider value={AtomRegistry.make()}>
@@ -38,7 +39,7 @@ const show = (
           <QuestTypeFilter />
           <CollapsiblePanel>
             <QuestPanel
-              quests={index}
+              quests={quests}
               strings={questStrings}
               interiors={interiors}
               selected={selected}
@@ -125,6 +126,12 @@ test("quests are grouped under a header per type, which closes and opens its gro
   await expect.element(page.getByRole("button", { name: "The Fixture Errand" })).toBeVisible();
   await trigger.click();
   await expect.element(page.getByRole("button", { name: "The Fixture Contract" })).toBeVisible();
+});
+
+test("a region with no quests explains why the journal is empty", async () => {
+  await show(undefined, vi.fn(), vi.fn(), strings, { ...index, quests: [] });
+  await expect.element(page.getByText(en.quests.empty)).toBeVisible();
+  await expect.element(page.getByText(en.quests.none)).not.toBeInTheDocument();
 });
 
 test("choosing a quest reports its ID", async () => {

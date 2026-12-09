@@ -1,6 +1,8 @@
+import { Schema } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../../src/index.css";
+import { FeatureId } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { PIXEL, manifestOf, quiet, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
@@ -188,20 +190,32 @@ test("Escape closes the dialog and leaves the view and the selection, and the ca
   await expect.element(opener).toHaveFocus();
 });
 
-test("a click on an entrance selects it and opens its floor; Escape puts focus back on the map and Enter opens it again", async () => {
+test("closing an entrance opened directly from the map restores the preceding map entry", async () => {
   await open("/fixture-land?x=-108&y=-100&res=0.5");
-  const entries = history.length;
   await clickMapUntil(() => param("floor") === "cave.t");
   expect(param("sel")).toBe(MOUTH);
-  expect(history.length).toBe(entries + 1);
   await expect.element(dialog("Entrance")).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await expect.element(map()).toHaveFocus();
-  expect(param("sel")).toBe(MOUTH);
-  await userEvent.keyboard("{Enter}");
+  expect(param("sel")).toBeNull();
+});
+
+test("Back after Open and Close moves to the entry before the selected place", async () => {
+  const { router } = await openApp("/");
+  await router.navigate({
+    to: "/$region",
+    params: { region: "fixture-land" },
+    search: { x: -100, y: -150, res: 0.5, sel: Schema.decodeSync(FeatureId)(DOOR) },
+  });
+  await card().getByRole("button", { name: en.feature.open }).click();
   await expect.element(dialog("Entrance")).toBeVisible();
-  expect(param("floor")).toBe("cave.t");
+  await page.getByRole("button", { name: en.interior.close }).click();
+  await expect.element(dialog("Entrance")).not.toBeInTheDocument();
+  await expect.element(card()).toBeVisible();
+  history.back();
+  await expect.poll(() => location.pathname).toBe("/");
+  await expect.element(card()).not.toBeInTheDocument();
 });
 
 test("hovering a footprint shows the preview, and leaving the map hides it", async () => {

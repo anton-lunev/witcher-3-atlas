@@ -6,8 +6,9 @@ import {
   AutocompleteItem,
   AutocompleteList,
 } from "@ui-sdk/react/autocomplete";
-import { type ComponentProps, type ReactNode, type Ref, useState } from "react";
+import { type ComponentProps, type ReactNode, type Ref, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n/numbers.ts";
 import { buildIndex, search, type SearchEntry } from "../search/index.ts";
 
 const RESULT_ROW = "bg-w3-row w3-type-row px-2.5 py-1 text-w3-text";
@@ -61,9 +62,11 @@ export function SearchBox({
   readonly ref?: Ref<HTMLInputElement> | undefined;
   readonly keyShortcuts?: string | undefined;
 }): ReactNode {
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const highlighted = useRef<string | null>(null);
+  const selectedItem = useRef<string>(undefined);
   const typed = query.trim() !== "";
   const results = typed ? search(buildIndex(entries), query) : [];
   const shown = open && results.length > 0;
@@ -85,17 +88,34 @@ export function SearchBox({
       // The empty status already says when nothing matches.
       announcement={(change) =>
         change.type === "results" && change.count > 0
-          ? t("search.resultCount", { count: change.count })
+          ? t("search.resultCount", {
+              count: change.count,
+              formatted: formatNumber(change.count, i18n.resolvedLanguage),
+            })
           : null
       }
       onValueChange={(text, details) => {
-        // An agent's choice arrives as the entry's id, with no item; typed text never chooses.
-        const id = details.item?.value ?? (details.source === "agent" ? text : undefined);
-        const entry = entries.find((candidate) => candidate.id === id);
-        if (entry === undefined) setQuery(text);
-        else choose(entry);
+        selectedItem.current = details.item?.value;
+        const entry =
+          details.source === "agent" ? entries.find(({ id }) => id === text) : undefined;
+        if (entry !== undefined) choose(entry);
+        else setQuery(text);
       }}
-      onOpenChange={setOpen}
+      onHighlight={(id) => {
+        highlighted.current = id;
+      }}
+      onOpenChange={(next, details) => {
+        setOpen(next);
+        if (details.reason !== "item-press") return;
+        // UI SDK only emits a value change when the suggestion changes the field's text.
+        const target = details.event?.target;
+        const clicked = target instanceof Element ? target.closest("[data-result-id]") : null;
+        const id =
+          selectedItem.current ?? clicked?.getAttribute("data-result-id") ?? highlighted.current;
+        selectedItem.current = undefined;
+        const entry = results.find((entry) => entry.id === id);
+        if (entry !== undefined) choose(entry);
+      }}
     >
       <div className="relative">
         <SearchInput
@@ -133,6 +153,7 @@ export function SearchBox({
             <AutocompleteItem
               key={entry.id}
               value={entry.id}
+              data-result-id={entry.id}
               label={entry.text}
               className={RESULT_OPTION}
             >

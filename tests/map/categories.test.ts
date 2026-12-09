@@ -2,7 +2,6 @@ import { expect, test } from "vitest";
 import {
   CATEGORIES,
   type CategoryId,
-  KNOWN_PIN_TYPES,
   categoryOf,
   isKnownPinType,
   pinTypeLabelKey,
@@ -44,8 +43,9 @@ test("each of the game's 32 pin types has its category", () => {
   for (const [category, types] of Object.entries(GROUPS)) {
     for (const type of types) expect([type, categoryOf(type)]).toEqual([type, category]);
   }
-  expect([...KNOWN_PIN_TYPES].toSorted()).toEqual(Object.values(GROUPS).flat().toSorted());
-  expect(KNOWN_PIN_TYPES).toHaveLength(32);
+  const types = Object.values(GROUPS).flat();
+  expect(new Set(types).size).toBe(32);
+  expect(types.every(isKnownPinType)).toBe(true);
 });
 
 test("an unknown type is drawn under other and is not known", () => {
