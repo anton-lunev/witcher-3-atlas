@@ -105,13 +105,25 @@ function linesOf(text: string): ReadonlyArray<Line> {
   return lines;
 }
 
+/** The settings that count tiles, pixels or levels: the grid needs each as a non-negative integer. */
+const COUNT_FIELDS = [
+  "tileCount",
+  "minimapTextureSize",
+  "interiorTextureSize",
+  "mapTextureSize",
+  "minLod",
+  "maxLod",
+] as const;
+
 /**
- * Why `boundsOf(settings)` would not be a rectangle with finite, ordered
- * sides, as a reason about `subject` that names the values by `names`;
- * `undefined` when it would be. A world size that is not positive gives no
- * region settings and is not checked.
+ * Why the grid could not use `settings`, as a reason about `subject` that
+ * names the values by `names`; `undefined` when it could. Refused are a world
+ * size that is not finite, a tile number, texture size or level of detail that
+ * is not a non-negative integer, and a visible rectangle that `boundsOf` would
+ * not make into one with finite, ordered sides. A world size that is not
+ * positive gives no region settings and is not checked.
  */
-function boundsProblem(
+function settingsProblem(
   settings: MapSettings,
   subject: string,
   names: Record.ReadonlyRecord<NumberField, string>,
@@ -122,6 +134,12 @@ function boundsProblem(
   }
   if (!Number.isFinite(worldSize)) {
     return `${subject} has ${names.worldSize} ${worldSize}, which is not a finite number`;
+  }
+  const notCount = COUNT_FIELDS.find(
+    (field) => !(Number.isInteger(settings[field]) && settings[field] >= 0),
+  );
+  if (notCount !== undefined) {
+    return `${subject} has ${names[notCount]} ${settings[notCount]}, which is not a non-negative integer`;
   }
   const bounds = boundsOf(settings);
   const nan = (["minX", "maxX", "minY", "maxY"] as const).find((field) =>
@@ -147,7 +165,7 @@ function boundsProblem(
  * column is corrupt input at offset 0, found before any row is read. A row with
  * another number of cells than the header, without a `map area`, with a `map
  * area` an earlier row has, with a cell that is not a finite number, or whose
- * visible rectangle `boundsProblem` refuses, is corrupt input at the offset of
+ * settings `settingsProblem` refuses, is corrupt input at the offset of
  * its line, counted in UTF-16 code units of `text`. Blank lines are skipped.
  */
 export function parseMapSettingsTable(
@@ -187,7 +205,7 @@ export function parseMapSettingsTable(
         ),
       );
     });
-    const problem = boundsProblem(settings, area, TABLE_COLUMNS);
+    const problem = settingsProblem(settings, area, TABLE_COLUMNS);
     if (problem !== undefined) {
       throw corrupt(problem);
     }
@@ -211,8 +229,8 @@ export function settingsFromWorldDescription(fields: StoredFields): MapSettings 
  * for the first of its area names whose row has a positive world size;
  * otherwise those of the first world description of the `.reddlc` files whose
  * `worldName` is the region's world; otherwise `undefined`. A game without the
- * table is not an error. Settings from a world description whose bounds
- * `boundsProblem` refuses are corrupt input for its `.reddlc` at offset 0.
+ * table is not an error. Settings from a world description that
+ * `settingsProblem` refuses are corrupt input for its `.reddlc` at offset 0.
  */
 export function readMapSettings(game: Game, region: RegionSource): MapSettings | undefined {
   if (game.find(MAP_SETTINGS_TABLE) !== undefined) {
@@ -237,7 +255,7 @@ export function readMapSettings(game: Game, region: RegionSource): MapSettings |
   if (settings === undefined) {
     return undefined;
   }
-  const problem = boundsProblem(
+  const problem = settingsProblem(
     settings,
     `the world description of ${region.gameWorld}`,
     DESCRIPTION_PROPERTIES,

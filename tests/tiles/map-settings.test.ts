@@ -150,6 +150,34 @@ test("a visible rectangle of zero width or height is accepted, and so is one tha
   expect(visibleOf(withVisible(1500, 1200, -1024, 1024))).toMatchObject({ minX: 1500, maxX: 1200 });
 });
 
+test("a row whose tile number, texture size or level of detail is not a non-negative integer is refused at its line", () => {
+  // tile number, then the three texture sizes, then the two levels of detail
+  const withGrid = (cells: string): string =>
+    TABLE.replace("512.0;2.0;64.0;2048.0;64.0;0;1;", `512.0;${cells};`);
+  expect(refused(withGrid("2.5;64.0;2048.0;64.0;0;1"))).toMatchObject({
+    file: "t.csv",
+    offset: ROW,
+    reason: "AN_FixtureLand has tile number 2.5, which is not a non-negative integer",
+  });
+  expect(refused(withGrid("2.0;64.0;2048.0;64.5;0;1"))).toMatchObject({
+    file: "t.csv",
+    offset: ROW,
+    reason: "AN_FixtureLand has world map texture size 64.5, which is not a non-negative integer",
+  });
+  expect(refused(withGrid("2.0;64.0;2048.0;64.0;-1;1"))).toMatchObject({
+    file: "t.csv",
+    offset: ROW,
+    reason: "AN_FixtureLand has worldmap min lod -1, which is not a non-negative integer",
+  });
+  // a row without a positive world size gives no settings and is not checked
+  expect(
+    parseMapSettingsTable(
+      TABLE.replace("0.0;0.0;0.0;0.0;0.0;0;0;", "0.0;0.5;0.0;0.0;0.0;-1;0;"),
+      "t.csv",
+    ).get("AN_Undefined")?.tileCount,
+  ).toBe(0.5);
+});
+
 test("a blank line between rows is skipped", () => {
   const spaced = TABLE.replace("\r\nfixture_land", "\r\n\r\n  \r\nfixture_land");
   expect(parseMapSettingsTable(spaced, "t.csv")).toEqual(parseMapSettingsTable(TABLE, "t.csv"));
@@ -340,6 +368,46 @@ test("a world description whose visible rectangle is inverted, or whose world si
     offset: 0,
     reason:
       "the world description of fixture_land has worldMiniMapVminX NaN, which is not a finite number",
+  });
+});
+
+test("a world description whose tile number, texture size or level of detail is not a non-negative integer is refused by world", () => {
+  const read = (...properties: ReadonlyArray<FixtureProperty>): unknown =>
+    withGame(
+      [
+        ...FIXTURE_PARTS,
+        descriptionFile([
+          prop("worldName", "String", "fixture_land"),
+          prop("worldMiniMapSize", "Float", 1024),
+          ...properties,
+        ]),
+      ],
+      (game) => corruptInput(() => readMapSettings(game, withAreas("AN_Nowhere"))),
+    );
+  expect(read(prop("worldMiniMapTileCount", "Float", 2.5))).toMatchObject({
+    file: DESCRIPTION_FILE,
+    offset: 0,
+    reason:
+      "the world description of fixture_land has worldMiniMapTileCount 2.5, which is not a non-negative integer",
+  });
+  expect(
+    read(
+      prop("worldMiniMapTileCount", "Int32", 4),
+      prop("worldMiniMapExteriorTextureSize", "Float", 127.5),
+    ),
+  ).toMatchObject({
+    file: DESCRIPTION_FILE,
+    offset: 0,
+    reason:
+      "the world description of fixture_land has worldMiniMapExteriorTextureSize 127.5, which is not a non-negative integer",
+  });
+  expect(
+    read(prop("worldMiniMapTileCount", "Int32", 4), prop("worldMiniMapMaxLod", "Int32", -2)),
+  ).toMatchObject({
+    file: DESCRIPTION_FILE,
+    offset: 0,
+    reason:
+      "the world description of fixture_land has worldMiniMapMaxLod -2, which is not a non-negative integer",
   });
 });
 
