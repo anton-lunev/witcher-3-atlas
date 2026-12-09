@@ -9,6 +9,7 @@ import {
   LegendFile,
   LocaleTag,
   PinSymbolsFile,
+  QuestIndex,
   RegionManifest,
   StringsFile,
   UiElementsFile,
@@ -91,6 +92,8 @@ export class AtlasData extends Context.Service<
     readonly legend: Effect.Effect<LegendFile, ManifestError>;
     /** The region's interiors; an empty index, with no request, when its manifest names no file. */
     interiors(id: RegionId): Effect.Effect<InteriorIndex, ManifestError>;
+    /** The region's quests; an empty index, with no request, when its manifest names no file. */
+    quests(id: RegionId): Effect.Effect<QuestIndex, ManifestError>;
     /** The interface elements file; `undefined`, with no request, when the entry names none. */
     readonly uiElements: Effect.Effect<UiElementsFile | undefined, ManifestError>;
     /** The pin symbols file; `undefined`, with no request, when the entry names none. */
@@ -151,6 +154,15 @@ export class AtlasData extends Context.Service<
         return yield* fetchJson(`${baseUrl}${file}`, InteriorIndex);
       });
 
+      const quests = Effect.fn("AtlasData.quests")(function* (
+        id: RegionId,
+      ): Effect.fn.Return<QuestIndex, ManifestError> {
+        const { manifest, baseUrl } = yield* region(id);
+        const file = manifest.files.quests;
+        if (file === undefined) return { region: id, quests: [] };
+        return yield* fetchJson(`${baseUrl}${file}`, QuestIndex);
+      });
+
       const uiElements = Effect.gen(function* () {
         const file = (yield* entry).uiElements;
         return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, UiElementsFile);
@@ -168,6 +180,7 @@ export class AtlasData extends Context.Service<
         strings,
         legend,
         interiors,
+        quests,
         uiElements,
         pinSymbols,
       });
@@ -194,6 +207,7 @@ export const stringsAtom = Atom.family((locale: LocaleTag) =>
 );
 export const legendAtom = dataAtom((data) => data.legend);
 export const interiorsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.interiors(id)));
+export const questsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.quests(id)));
 export const uiElementsAtom = dataAtom((data) => data.uiElements);
 export const pinSymbolsAtom = dataAtom((data) => data.pinSymbols);
 

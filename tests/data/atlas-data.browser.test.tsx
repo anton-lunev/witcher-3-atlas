@@ -11,6 +11,7 @@ import {
   featuresAtom,
   interiorsAtom,
   legendAtom,
+  questsAtom,
   regionAtom,
   stringsAtom,
   useDataAtom,
@@ -154,6 +155,14 @@ function Interiors({ id }: { id: RegionId }) {
   const text = AsyncResult.isSuccess(result)
     ? `interiors: ${result.value.interiors.length} in ${result.value.region}`
     : "interiors: waiting";
+  return <p>{text}</p>;
+}
+
+function Quests({ id }: { id: RegionId }) {
+  const result = useDataAtom(questsAtom(id));
+  const text = AsyncResult.isSuccess(result)
+    ? `quests: ${result.value.region} ${result.value.quests.length}`
+    : "quests: waiting";
   return <p>{text}</p>;
 }
 
@@ -365,4 +374,35 @@ test("a region without an interiors file has an empty index and causes no reques
   await show(<Interiors id={region("fixture-land")} />);
   await expect.element(page.getByText("interiors: 0 in fixture-land")).toBeVisible();
   expect(urls(spy)).toEqual(["/atlas.json", MANIFEST_URL]);
+});
+
+test("a region with a quest file loads it from beside its manifest", async () => {
+  const spy = serve({
+    ...ALL,
+    [MANIFEST_URL]: {
+      ...MANIFEST,
+      files: { ...MANIFEST.files, quests: "quests.0123456789abcdef.json" },
+    },
+    "/data/regions/fixture-land/quests.0123456789abcdef.json": {
+      region: "fixture-land",
+      quests: [],
+    },
+  });
+  await show(<Quests id={region("fixture-land")} />);
+  await expect.element(page.getByText("quests: fixture-land 0")).toBeVisible();
+  expect(urls(spy)).toEqual([
+    "/atlas.json",
+    "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
+    "/data/regions/fixture-land/quests.0123456789abcdef.json",
+  ]);
+});
+
+test("a region without a quest file has no quests and asks for nothing more", async () => {
+  const spy = serve(ALL);
+  await show(<Quests id={region("fixture-land")} />);
+  await expect.element(page.getByText("quests: fixture-land 0")).toBeVisible();
+  expect(urls(spy)).toEqual([
+    "/atlas.json",
+    "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
+  ]);
 });

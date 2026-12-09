@@ -264,6 +264,7 @@ const DYING = Layer.succeed(
     strings: () => Effect.die("boom"),
     legend: Effect.die("boom"),
     interiors: () => Effect.die("boom"),
+    quests: () => Effect.die("boom"),
     uiElements: Effect.die("boom"),
     pinSymbols: Effect.die("boom"),
   }),

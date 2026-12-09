@@ -27,10 +27,11 @@ import type { SwfFrame, SwfMovie } from "./swf.ts";
 import { rounded } from "./swf-shapes.ts";
 
 /** The menu movies the interface elements are read from, by the name `UI_ELEMENTS` uses. */
-export const UI_MOVIES: Readonly<Record<"worldmap" | "overlay" | "common", string>> = {
+export const UI_MOVIES: Readonly<Record<"worldmap" | "overlay" | "common" | "journal", string>> = {
   worldmap: PIN_MOVIE,
   overlay: "gameplay/gui_new/swf/overlay/panel_overlay.redswf",
   common: "gameplay/gui_new/swf/common/panel_common.redswf",
+  journal: "gameplay/gui_new/swf/journal/panel_journal_quests.redswf",
 };
 
 export interface UiElementSource {
@@ -82,8 +83,14 @@ export type UiElementRow = UiElementEntry &
 /** The placements named `name`, with everything under them. */
 const named = (name: string): RegExp => new RegExp(`^${name}(/|$)`);
 
+/** The journal's sprites of the quest types' accent bars, the region crests and the group arrows. */
+const BAR = "panel_journal_quests_fla.mc_list_type_header_38";
+const CREST = "panel_journal_quests_fla.mc_crests_8";
+const ARROWS = "panel_journal_quests_fla.DropDownArrows_39";
+
 /**
- * The elements Plan 04 uses. Sizes are stage pixels of the 1920 × 1080 stage,
+ * The elements Plan 04 uses, then the journal and tracker elements of Plan 05's
+ * quest panel. Sizes are stage pixels of the 1920 × 1080 stage,
  * as the extractor reads them from build 5.0.0.1145604. The sources of
  * `frameKey`, `legendDisabled`, `changeArrow`, `tabSelectedBand` and
  * `tabIconMap`, and the sizes of `frameDialog`, `mapLegendArrow*` and
@@ -292,6 +299,280 @@ export const UI_ELEMENTS: ReadonlyArray<UiElementRow> = [
     movie: "worldmap",
     source: { child: /^#182$/ },
     size: [2930.5, 1053.5],
+  },
+  {
+    name: "frameHeader",
+    kind: "frame",
+    movie: "journal",
+    source: { className: "QuestDropDownListItem", label: "up" },
+    keep: [named("#3")],
+    size: [565.75, 57.9],
+    slice: 9,
+  },
+  {
+    name: "frameHeaderDown",
+    kind: "frame",
+    movie: "journal",
+    source: { className: "QuestDropDownListItem", label: "down" },
+    keep: [named("#3")],
+    // The shape also holds the #000000 band.
+    onlyColour: "#352a23",
+    size: [565.75, 57.9],
+    slice: 9,
+  },
+  {
+    name: "frameHeaderFocus",
+    kind: "frame",
+    movie: "journal",
+    // The journal selection sprite as the header places it, unscaled.
+    source: { className: "QuestDropDownListItem", label: "down", child: /^mcSelectionHighlight$/ },
+    size: [573, 65.5],
+    slice: 9,
+  },
+  {
+    name: "frameSelectJournal",
+    kind: "frame",
+    movie: "journal",
+    // As the quest row places it.
+    source: { className: "QuestListItem", label: "selected_up", child: /^mcSelectionHighlight$/ },
+    size: [565.19, 88.82],
+    slice: 9,
+  },
+  {
+    name: "frameSelectObjective",
+    kind: "frame",
+    movie: "journal",
+    source: { className: "SubListItem", label: "selected_up" },
+    keep: [named("mcSelectionGlow")],
+    size: [525.57, 42.71],
+    slice: 9,
+  },
+  {
+    name: "frameSelectTracker",
+    kind: "frame",
+    movie: "worldmap",
+    source: { className: "MC_HubMapQuestTracker_ObjSelector" },
+    keep: [named("mcSelection")],
+    size: [665.85, 34],
+    slice: 9,
+  },
+  {
+    name: "questBarMain",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: BAR, label: "main" },
+    size: [8, 77],
+  },
+  {
+    name: "questBarSecondary",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: BAR, label: "secondary" },
+    size: [8, 77],
+  },
+  {
+    name: "questBarContract",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: BAR, label: "contract" },
+    size: [8, 77],
+  },
+  {
+    name: "questBarTreasureHunt",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: BAR, label: "treasurehunt" },
+    size: [8, 77],
+  },
+  {
+    name: "groupArrowClosed",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: ARROWS, label: "closed" },
+    size: [18, 14],
+  },
+  {
+    name: "groupArrowOpen",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: ARROWS, label: "opened" },
+    size: [18, 14],
+  },
+  {
+    name: "questRowGradient",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: "QuestListItem", label: "up" },
+    keep: [named("#4")],
+    size: [187, 80],
+  },
+  {
+    name: "crestAny",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: CREST, label: "panel_journal_filters_area_any" },
+    size: [61, 63],
+  },
+  {
+    name: "crestNoMansLand",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: CREST, label: "panel_journal_filters_area_no_mans_land" },
+    size: [59, 62],
+  },
+  {
+    name: "crestSkellige",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: CREST, label: "panel_journal_filters_area_skellige" },
+    size: [59, 62],
+  },
+  {
+    name: "crestKaerMorhen",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: CREST, label: "panel_journal_filters_area_kaer_morhen" },
+    size: [61, 63],
+  },
+  {
+    name: "crestWhiteOrchard",
+    kind: "symbol",
+    movie: "journal",
+    // The game's spelling.
+    source: { className: CREST, label: "panel_journal_filters_area_prolgue_village" },
+    size: [61, 63],
+  },
+  {
+    name: "crestVizima",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: CREST, label: "panel_journal_filters_area_wyzima" },
+    size: [58, 61],
+  },
+  {
+    name: "crestIsleOfMists",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: CREST, label: "panel_journal_filters_area_island_of_myst" },
+    size: [61, 63],
+  },
+  {
+    name: "crestSpiral",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: CREST, label: "panel_journal_filters_area_spiral" },
+    size: [61, 63],
+  },
+  {
+    name: "crestVelen",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: CREST, label: "panel_journal_filters_area_velen" },
+    size: [58, 60],
+  },
+  {
+    name: "crestToussaint",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: CREST, label: "panel_journal_filters_area_bob" },
+    size: [58, 60],
+  },
+  {
+    name: "objectiveCheck",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: "SubListItem", label: "up" },
+    keep: [named("mcCheckboxFrame")],
+    size: [29, 29],
+  },
+  {
+    name: "objectiveOver",
+    kind: "symbol",
+    movie: "journal",
+    source: { className: "SubListItem", label: "over" },
+    keep: [named("mcOverBackground")],
+    size: [187, 36.05],
+  },
+  {
+    name: "questDetailMain",
+    kind: "symbol",
+    movie: "journal",
+    // As placed: alpha 0.59.
+    source: { className: "MC_MODULE_TextAreaLegend", child: /^headerColor$/, childLabel: "main" },
+    size: [563.05, 109.96],
+  },
+  {
+    name: "questDetailSecondary",
+    kind: "symbol",
+    movie: "journal",
+    source: {
+      className: "MC_MODULE_TextAreaLegend",
+      child: /^headerColor$/,
+      childLabel: "secondary",
+    },
+    size: [563.05, 109.96],
+  },
+  {
+    name: "questDetailContract",
+    kind: "symbol",
+    movie: "journal",
+    source: {
+      className: "MC_MODULE_TextAreaLegend",
+      child: /^headerColor$/,
+      childLabel: "contract",
+    },
+    size: [563.05, 109.96],
+  },
+  {
+    name: "questDetailTreasureHunt",
+    kind: "symbol",
+    movie: "journal",
+    source: {
+      className: "MC_MODULE_TextAreaLegend",
+      child: /^headerColor$/,
+      childLabel: "treasurehunt",
+    },
+    size: [563.05, 109.96],
+  },
+  {
+    name: "trackIndicator",
+    kind: "symbol",
+    movie: "worldmap",
+    source: { className: "HubMapQuestTrackerRendererItemRef", child: /^mcTrackIndicator$/ },
+    size: [27.41, 27.41],
+  },
+  {
+    name: "trackerPinQuest",
+    kind: "symbol",
+    movie: "worldmap",
+    source: {
+      className: "HubMapQuestTrackerRef",
+      child: /^mcHubMapQuestTrackerQuest\/mcPinIcon$/,
+      childLabel: "Quest",
+    },
+    size: [28, 34.6],
+  },
+  {
+    name: "trackerPinGeneric",
+    kind: "symbol",
+    movie: "worldmap",
+    source: {
+      className: "HubMapQuestTrackerRendererItemRef",
+      child: /^mcPinIcon$/,
+      childLabel: "GenericPin",
+    },
+    size: [27.4, 27.4],
+  },
+  {
+    name: "trackerPinObjective",
+    kind: "symbol",
+    movie: "worldmap",
+    source: {
+      className: "HubMapQuestTrackerRendererItemRef",
+      child: /^mcPinIcon$/,
+      childLabel: "QuestObjective",
+    },
+    size: [30, 30],
   },
 ];
 

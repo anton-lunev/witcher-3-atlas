@@ -1,6 +1,6 @@
 import { getRouteApi } from "@tanstack/react-router";
 import { Option, Schema } from "effect";
-import { FeatureId, FloorId, LayerKind, RegionId } from "../data/schema.ts";
+import { FeatureId, FloorId, LayerKind, QuestId, RegionId } from "../data/schema.ts";
 import type { Camera } from "../map/camera.ts";
 
 // By ID, not the route object: this file does not import the router, so no cycle forms.
@@ -19,6 +19,7 @@ export const SEARCH_FIELDS = {
   layer: LayerKind,
   sel: FeatureId,
   floor: FloorId,
+  quest: QuestId,
 } as const;
 
 export type RegionSearch = {
@@ -43,6 +44,7 @@ export function parseRegionSearch(input: Record<string, unknown>): RegionSearch 
     layer: pick(SEARCH_FIELDS.layer, input["layer"]),
     sel: pick(SEARCH_FIELDS.sel, input["sel"]),
     floor: pick(SEARCH_FIELDS.floor, input["floor"]),
+    quest: pick(SEARCH_FIELDS.quest, input["quest"]),
   };
 }
 

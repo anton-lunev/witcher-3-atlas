@@ -8,6 +8,7 @@ const EMPTY = {
   layer: undefined,
   sel: undefined,
   floor: undefined,
+  quest: undefined,
 };
 
 test("valid fields are kept and every key is always present", () => {
@@ -21,6 +22,7 @@ test("valid fields are kept and every key is always present", () => {
   expect(Object.keys(parseRegionSearch({})).sort()).toEqual([
     "floor",
     "layer",
+    "quest",
     "res",
     "sel",
     "x",

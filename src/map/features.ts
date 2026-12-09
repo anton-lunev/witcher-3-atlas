@@ -21,7 +21,8 @@ export const PIN_OVERLAY = "pins";
 /** CSS px within which pins fall into one cluster. */
 export const CLUSTER_DISTANCE = 40;
 
-const PIN_LAYER_Z = 20;
+/** The pin layer's place in the stack; the quest objective layer is drawn one above it. */
+export const PIN_LAYER_Z = 20;
 
 type PinFeature = Feature<Point>;
 

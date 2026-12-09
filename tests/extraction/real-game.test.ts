@@ -644,6 +644,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       ["r4gui.bundle", UI_MOVIES.worldmap],
       ["r4gui.bundle", UI_MOVIES.overlay],
       ["r4gui.bundle", UI_MOVIES.common],
+      ["r4gui.bundle", UI_MOVIES.journal],
     ]);
     expect(ui.frames.map((frame) => [frame.name, frame.slice, frame.fill])).toEqual(
       UI_ELEMENTS.filter((each) => each.kind === "frame")

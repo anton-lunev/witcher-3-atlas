@@ -97,6 +97,11 @@ test("a game without the interface movies gets a row per movie and no file", asy
       },
       {
         kind: "ui-elements",
+        reference: UI_MOVIES.journal,
+        reason: "not in any bundle; its elements are not drawn",
+      },
+      {
+        kind: "ui-elements",
         reference: UI_MOVIES.overlay,
         reason: "not in any bundle; its elements are not drawn",
       },
@@ -135,9 +140,22 @@ test("the stage writes the file of the elements it found", async () => {
   );
 });
 
-test("the table names only the three movies, and its symbols and bitmaps are the browser's lists", () => {
+test("a row of the journal movie is read from UI_MOVIES.journal", () => {
+  const journal = new Map([[UI_MOVIES.journal, { movie, sources: { textures: new Map() } }]]);
+  const result = uiElements(journal, [
+    entry("journalBorder", {
+      movie: "journal",
+      source: { child: /^mcInput\/mcBorder$/ },
+      size: [5, 5],
+    }),
+  ]);
+  expect(result.symbols.map((symbol) => symbol.name)).toEqual(["journalBorder"]);
+  expect(result.missing).toEqual([]);
+});
+
+test("the table names only the four movies, and its symbols and bitmaps are the browser's lists", () => {
   expect(new Set(UI_ELEMENTS.map((each) => each.movie))).toEqual(
-    new Set(["worldmap", "overlay", "common"]),
+    new Set(["worldmap", "overlay", "common", "journal"]),
   );
   expect(UI_ELEMENTS.map((each) => each.name)).toEqual([
     ...new Set(UI_ELEMENTS.map((each) => each.name)),

@@ -190,6 +190,11 @@ test("a tag with a space and capitals is escaped in the ID and exact in sourceTa
     },
     {
       kind: "ui-elements",
+      reference: UI_MOVIES.journal,
+      reason: "not in any bundle; its elements are not drawn",
+    },
+    {
+      kind: "ui-elements",
       reference: UI_MOVIES.overlay,
       reason: "not in any bundle; its elements are not drawn",
     },
@@ -200,6 +205,7 @@ test("a tag with a space and capitals is escaped in the ID and exact in sourceTa
         "missing frameKey: no class InputFeedbackButtonRef",
         String.raw`frameMap: no child matches /^mcWorldMapButton\/mcBackground$/`,
         "frameSelectMap: no class HubMapPinCategoryListRendererRef",
+        "frameSelectTracker: no class MC_HubMapQuestTracker_ObjSelector",
         "legendArrowLeft: no class HubMapPinCategoryListRendererRef",
         "legendArrowRight: no class HubMapPinCategoryListRendererRef",
         "legendDisabled: no class HubMapPinCategoryListRendererRef",
@@ -209,6 +215,10 @@ test("a tag with a space and capitals is escaped in the ID and exact in sourceTa
         String.raw`mapLegendArrowUp: no child matches /^mcHubMapPinPanel\/mcHubMapPinArrowUp$/`,
         "pinGlow: no class PinGlow",
         "tooltipDelimiter: no class TooltipMap",
+        "trackIndicator: no class HubMapQuestTrackerRendererItemRef",
+        "trackerPinGeneric: no class HubMapQuestTrackerRendererItemRef",
+        "trackerPinObjective: no class HubMapQuestTrackerRendererItemRef",
+        "trackerPinQuest: no class HubMapQuestTrackerRef",
         "vignette: no child matches /^#182$/",
         "not drawn",
       ].join("; "),
@@ -262,8 +272,8 @@ test("the coverage report counts every family", () => {
     { family: "pins", found: 10, emitted: 10, skipped: [] },
     { family: "pins", region: "fixture-land", found: 10, emitted: 10, skipped: [] },
     { family: "strings", found: 21, emitted: 21, skipped: [] },
-    // The 13 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
-    { family: "ui-elements", found: 13, emitted: 0, skipped: [] },
+    // The 18 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
+    { family: "ui-elements", found: 18, emitted: 0, skipped: [] },
   ]);
 });
 
