@@ -84,6 +84,11 @@ test("no tokens and no match both return nothing", () => {
   expect(texts("zzzz")).toEqual([]);
 });
 
+test("an index is reused for the same entries array", () => {
+  expect(buildIndex(entries)).toBe(index);
+  expect(buildIndex([...entries])).not.toBe(index);
+});
+
 test("results are capped and carry the entry", () => {
   const many = buildIndex(
     Array.from({ length: 40 }, (_, n): SearchEntry => ({

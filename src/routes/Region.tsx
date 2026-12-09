@@ -1,5 +1,6 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
+import type OlMap from "ol/Map";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
@@ -22,8 +23,10 @@ import { FeatureLayer } from "../map/FeatureLayer.tsx";
 import { countFeatures } from "../map/filters.ts";
 import { LayerSwitch } from "../map/LayerSwitch.tsx";
 import { MapInteractions } from "../map/MapInteractions.tsx";
+import { moveTo } from "../map/motion.ts";
 import { pinArtAtom } from "../map/pin-art.ts";
 import { effectiveLayer } from "../map/region.ts";
+import type { SearchEntry } from "../search/index.ts";
 import { filtersAtom, lastViewAtom } from "../state/preferences.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
 import { TEXT_BUTTON } from "../ui/classes.ts";
@@ -31,6 +34,7 @@ import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { RegionName } from "../ui/RegionName.tsx";
+import { SearchBox } from "../ui/SearchBox.tsx";
 
 // docs/ui.md sections 9.1 and 9.2. From 64 rem the page is the game's map screen: the map area
 // runs from 110 px below the top to 110 px above the bottom, full width (`mcVisibleArea`), and the
@@ -54,14 +58,15 @@ export function Region(): ReactNode {
   const id = useRegionParam();
   const result = useDataAtom(regionAtom(id));
   const entry = useDataAtom(entryAtom);
-  const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
+  const stringsResult = useDataAtom(stringsAtom(DEFAULT_LOCALE));
   // Loading or failed counts as none: the map and the layer switch work without them, and the
   // pins are badges until the art arrives.
-  const features = successOf(useDataAtom(featuresAtom(id)))?.features;
+  const featuresResult = useDataAtom(featuresAtom(id));
   const legend = successOf(useDataAtom(legendAtom));
   const art = successOf(useDataAtom(pinArtAtom));
   const filters = useAtomValue(filtersAtom);
   const [lastView, setLastView] = useAtom(lastViewAtom(id));
+  const [map, setMap] = useState<OlMap>();
   // Below 64 rem the legend is closed until the Filters button opens it (section 9.4).
   const [filtersOpen, setFiltersOpen] = useState(false);
   const { search, setSearch } = useRegionSearch();
@@ -93,6 +98,8 @@ export function Region(): ReactNode {
     );
   }
 
+  const strings = successOf(stringsResult);
+  const features = successOf(featuresResult)?.features;
   const listed = successOf(entry)?.regions.find((candidate) => candidate.id === id);
   const name = listed === undefined ? id : regionName(listed, strings);
   const camera = cameraOf(search);
@@ -100,25 +107,47 @@ export function Region(): ReactNode {
   // shows what it says.
   const restored = camera === undefined && search.layer === undefined ? lastView : undefined;
   const layer = effectiveLayer(region.manifest, search.layer ?? restored?.layer);
-  // The pins with a name of their own, the signposts and harbours, are labelled (section 7.2).
-  const labels = new Map<FeatureId, string>(
-    (features ?? []).flatMap((feature) => {
-      const text = textOf(strings, feature.nameStringId);
-      return text === undefined ? [] : [[feature.id, text] as const];
-    }),
-  );
+  // The compiler caches the shared names by their atom results, so camera and selection updates
+  // reuse the same search entries. Only the pins with a name of their own get a label (section 7.2).
+  const labels = (() => {
+    const names = successOf(stringsResult);
+    return new Map<FeatureId, string>(
+      (successOf(featuresResult)?.features ?? []).flatMap((feature) => {
+        const text = textOf(names, feature.nameStringId);
+        return text === undefined ? [] : [[feature.id, text] as const];
+      }),
+    );
+  })();
+  const searchEntries = Array.from(labels, ([id, text]): SearchEntry => ({
+    id,
+    text,
+    kind: "feature",
+  }));
   // A selection that names no loaded feature shows no card and stays in the URL.
   const selected = features?.find((feature) => feature.id === search.sel);
 
-  // Two stage layers around the map, so that the page reads heading, legend, map, layer switch,
-  // card: section 6.12's Tab order, which is also the column's order below 64 rem.
+  // Two stage layers around the map. The heading, search, legend, map, layer switch and card
+  // follow section 6.12's Tab order, which is also the column's order below 64 rem.
   return (
     <div className={`${MAP_SCREEN} flex flex-col gap-[10px] lg:block`}>
       <div className={STAGE}>
         <div className={`${PART} lg:top-[116.7px] lg:left-[59.2px]`}>
           <RegionName name={name} />
         </div>
-        {/* Task 12's search field goes here, before the Filters button and the legend. */}
+        {/* Section 9.2. The results can overlap the legend on shorter screens. */}
+        <div className={`${PART} z-[11] lg:top-[178px] lg:left-[59.2px] lg:w-[329.2px]`}>
+          <SearchBox
+            key={id}
+            entries={searchEntries}
+            onChoose={(entry) => {
+              const feature = features?.find((candidate) => candidate.id === entry.id);
+              if (feature === undefined) return;
+              setSearch({ sel: feature.id }, { replace: true });
+              if (map !== undefined)
+                moveTo(map.getView(), [feature.position.x, feature.position.y]);
+            }}
+          />
+        </div>
         <div className={`${PART} lg:hidden`}>
           <Button
             className={TEXT_BUTTON}
@@ -152,6 +181,7 @@ export function Region(): ReactNode {
           region={region}
           camera={camera ?? restored}
           layer={layer}
+          onMapReady={setMap}
           onCameraChange={(next) => {
             setSearch(restored?.layer === undefined ? next : { ...next, layer: restored.layer }, {
               replace: true,

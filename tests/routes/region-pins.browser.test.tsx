@@ -1,5 +1,6 @@
+/// <reference types="@vitest/browser-playwright" />
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts";
@@ -81,12 +82,14 @@ afterEach(async () => {
   vi.restoreAllMocks();
   restoreUrl();
   await page.viewport(414, 896);
+  await cdp().send("Emulation.setEmulatedMedia", { features: [] });
 });
 const open = async (url: string) => (await openApp(url)).screen;
 const map = () => page.getByRole("application", { name: en.map.label });
 const sel = (): string | null => new URLSearchParams(location.search).get("sel");
 const layerValue = () => page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status");
 const card = () => page.getByRole("region", { name: en.feature.card });
+const searchField = () => page.getByRole("combobox", { name: en.search.label });
 const storedView = (): unknown =>
   JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null");
 /** Clicks the middle of the map until `done` holds. The pins are drawn a frame after they arrive, and the map reports a click 250 ms after it happens. */
@@ -205,4 +208,64 @@ test("a link that names a view or a layer is not replaced by the stored view", a
   );
   await open("/fixture-land?layer=regional");
   await expect.poll(() => location.search).toBe("?x=0&y=0&res=2&layer=regional");
+});
+
+const chooseCrossing = async (): Promise<void> => {
+  await expect.element(showing(5, 6)).toBeVisible();
+  await searchField().fill("crossing");
+  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+};
+
+test("choosing a search result with the keyboard selects the place and centres the map on it", async () => {
+  await open("/fixture-land?x=-100&y=-100&res=2");
+  const entries = history.length;
+  await chooseCrossing();
+  await expect.poll(sel).toBe(CROSSING);
+  await expect.poll(() => location.search.startsWith("?x=100&y=50&res=2&sel=")).toBe(true);
+  await expect
+    .element(card().getByRole("heading", { level: 3, name: "Fixture Crossing" }))
+    .toBeVisible();
+  expect(history.length).toBe(entries);
+});
+
+test("with reduced motion the map also ends on the chosen place", async () => {
+  await cdp().send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
+  await open("/fixture-land?x=-100&y=-100&res=2");
+  await chooseCrossing();
+  await expect.poll(sel).toBe(CROSSING);
+  await expect.poll(() => location.search.startsWith("?x=100&y=50&res=2&sel=")).toBe(true);
+});
+
+test("a pin without a name of its own is not in the search", async () => {
+  await open("/fixture-land?x=0&y=0&res=2");
+  await expect.element(showing(5, 6)).toBeVisible();
+  await searchField().fill("signpost");
+  await expect.element(page.getByText(en.search.noResults)).toBeVisible();
+});
+
+test("search sits at its stage position from 64 rem and follows the region name on a phone", async () => {
+  await page.viewport(1024, 800);
+  await open("/fixture-land?x=0&y=0&res=2");
+  await expect.element(searchField()).toBeVisible();
+  const field = searchField().element();
+  const heading = page.getByRole("heading", { level: 2, name: "Fixture Land" }).element();
+  const legend = page.getByRole("region", { name: en.filters.heading }).element();
+  expect(heading.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(field.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const desktop = field.getBoundingClientRect();
+  expect(desktop.x).toBeCloseTo(59.2, 1);
+  expect(desktop.y).toBe(178);
+  expect(desktop.width).toBeCloseTo(329.2, 1);
+  expect(desktop.height).toBe(50);
+
+  await page.viewport(390, 844);
+  const filters = page.getByRole("button", { name: en.filters.heading });
+  await expect.element(filters).toBeVisible();
+  const phone = field.getBoundingClientRect();
+  expect(phone.x).toBe(10);
+  expect(phone.top).toBeGreaterThan(heading.getBoundingClientRect().bottom);
+  expect(phone.bottom).toBeLessThan(filters.element().getBoundingClientRect().top);
 });

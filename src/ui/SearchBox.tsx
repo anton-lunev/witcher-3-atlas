@@ -9,19 +9,9 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Input } from "../components/ui/input.tsx";
-import { buildIndex, search, type SearchEntry, type SearchIndex } from "../search/index.ts";
+import { buildIndex, search, type SearchEntry } from "../search/index.ts";
 
-// The compiler caches the query and conditional index lookup together. Keep the index lazy
-// and reuse it across queries for the same immutable entries array.
-const indexes = new WeakMap<ReadonlyArray<SearchEntry>, SearchIndex>();
-
-function indexFor(entries: ReadonlyArray<SearchEntry>): SearchIndex {
-  const existing = indexes.get(entries);
-  if (existing !== undefined) return existing;
-  const index = buildIndex(entries);
-  indexes.set(entries, index);
-  return index;
-}
+const RESULT_ROW = "bg-w3-row w3-type-row px-[10px] py-[4px] text-w3-text";
 
 /** The text input and its frame, shared with the components page. */
 export function SearchField(
@@ -69,7 +59,7 @@ export function SearchOption(props: {
       id={props.id}
       role="option"
       aria-selected={props.selected}
-      className="w3-sel-map bg-w3-row w3-type-row min-h-[35px] cursor-pointer wrap-anywhere px-[10px] py-[4px] text-w3-text"
+      className={`w3-sel-map ${RESULT_ROW} min-h-[35px] cursor-pointer wrap-anywhere`}
       onMouseDown={(event) => event.preventDefault()}
       onClick={props.onChoose}
     >
@@ -88,7 +78,7 @@ export function SearchBox(props: {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [open, setOpen] = useState(false);
-  const results = open ? search(indexFor(props.entries), query) : [];
+  const results = open ? search(buildIndex(props.entries), query) : [];
   const activeIndex = Math.min(active, results.length - 1);
   const activeResult = results[activeIndex];
   const optionId = (entry: SearchEntry): string => `${listId}-${entry.id}`;
@@ -174,10 +164,7 @@ export function SearchBox(props: {
           ))}
         </ul>
       ) : null}
-      <p
-        role="status"
-        className="bg-w3-row w3-type-row absolute top-full z-10 w-full px-[10px] py-[4px] text-w3-text empty:p-0"
-      >
+      <p role="status" className={`${RESULT_ROW} absolute top-full z-10 w-full empty:p-0`}>
         {open && activeResult === undefined && query.trim() !== "" ? t("search.noResults") : ""}
       </p>
     </div>
