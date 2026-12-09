@@ -54,6 +54,12 @@
     "open": "Open floor plan",
     "close": "Close"
   },
+  "search": {
+    "label": "Search places",
+    "placeholder": "Search…",
+    "noResults": "No places found",
+    "results": "Search results"
+  },
   "about": {
     "heading": "About this atlas",
     "notice": "This is an unofficial fan work and is not approved/endorsed by CD PROJEKT RED.",

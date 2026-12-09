@@ -26,6 +26,7 @@ import { GameSymbol } from "../ui/gameUi.tsx";
 import { FilterList, FilterRow } from "../ui/MapFilters.tsx";
 import { UI_SYMBOL_NAMES } from "../ui/ui-element-names.ts";
 import { RegionName } from "../ui/RegionName.tsx";
+import { SearchField, SearchOption } from "../ui/SearchBox.tsx";
 import { MapTab } from "../ui/TopBar.tsx";
 
 const decodeManifest = Schema.decodeSync(RegionManifest);
@@ -62,6 +63,8 @@ const ignore = (): void => {};
 // which the stylesheet shows for data-selected. On the layer switch: its selection frame and the
 // outline of its first arrow.
 const HELD_LAYER_FOCUS = "[&_fieldset]:after:visible [&_legend+button]:w3-focus-held";
+const SEARCH_SAMPLE = "[&>*]:w-[329.2px]";
+const HELD_SEARCH_FOCUS = "[&_.w3-sel-map]:after:visible [&_input]:w3-focus-held";
 
 // Each frame of section 4.1 that Plan 04 uses, at the size of the game element it comes from.
 const FRAMES = [
@@ -158,6 +161,28 @@ export function Design(): ReactNode {
       <section className="flex flex-wrap items-start gap-[16px]">
         <Box name="card/feature/rest">
           <FeatureCard title={t("design.sampleLabel")} onOpen={ignore} onClose={ignore} />
+        </Box>
+      </section>
+
+      <section className="flex flex-wrap items-start gap-[16px]">
+        <Box name="search/field/rest" inert className={SEARCH_SAMPLE}>
+          <SearchField value={t("design.sampleLabel")} readOnly />
+        </Box>
+        <Box
+          name="search/field/focus"
+          pulse="first"
+          inert
+          className={`${SEARCH_SAMPLE} ${HELD_SEARCH_FOCUS}`}
+        >
+          <SearchField value={t("design.sampleLabel")} readOnly />
+        </Box>
+        <Box name="search/field/placeholder" inert className={SEARCH_SAMPLE}>
+          <SearchField value="" readOnly />
+        </Box>
+        <Box name="search/list/active" pulse="first" inert className={SEARCH_SAMPLE}>
+          <ul role="listbox" aria-label={t("search.results")}>
+            <SearchOption selected>{t("design.sampleLabel")}</SearchOption>
+          </ul>
         </Box>
       </section>
 

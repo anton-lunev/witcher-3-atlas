@@ -73,6 +73,12 @@ export default interface Resources {
       "loadFailed": "The region could not be loaded.",
       "loading": "Loading the region…",
       "notFound": "There is no such region."
+    },
+    "search": {
+      "label": "Search places",
+      "noResults": "No places found",
+      "placeholder": "Search…",
+      "results": "Search results"
     }
   }
 }

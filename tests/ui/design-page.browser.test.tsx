@@ -25,6 +25,10 @@ const NAMES = [
   "legend/row/focus",
   "legend/arrows/rest",
   "card/feature/rest",
+  "search/field/rest",
+  "search/field/focus",
+  "search/field/placeholder",
+  "search/list/active",
   ...[
     "frameMap",
     "frameInput",
@@ -114,7 +118,9 @@ test("the held focus draws the focus outline over the generated outline-none (se
   };
   const button = box("button/text/focus")[0]!.querySelector("button")!;
   const arrow = box("layer/switch/focus")[0]!.querySelector("legend + button")!;
-  expect([outline(button), outline(arrow)]).toEqual([
+  const search = box("search/field/focus")[0]!.querySelector("input")!;
+  expect([outline(button), outline(arrow), outline(search)]).toEqual([
+    ["solid", "2px", "2px"],
     ["solid", "2px", "2px"],
     ["solid", "2px", "2px"],
   ]);
