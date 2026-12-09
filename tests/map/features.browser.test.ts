@@ -5,7 +5,7 @@ import type VectorLayer from "ol/layer/Vector";
 import { Projection } from "ol/proj";
 import type Cluster from "ol/source/Cluster";
 import { afterEach, expect, test, vi } from "vitest";
-import { FeatureId, UiSymbol } from "../../src/data/schema.ts";
+import { FeatureId } from "../../src/data/schema.ts";
 import {
   CLUSTER_DISTANCE,
   PIN_OVERLAY,
@@ -13,13 +13,15 @@ import {
   clusterMembers,
   createFeatureLayer,
   refreshLayerTokens,
+  setLayerArt,
   setLayerFilters,
+  setLayerLabels,
   setLayerSelection,
 } from "../../src/map/features.ts";
 import type { PinArt } from "../../src/map/pin-symbols.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
-import { feature, ringSymbol } from "../builders.ts";
+import { feature, glowSymbol, ringSymbol } from "../builders.ts";
 
 const FEATURES = [
   feature("a", "RoadSign", 0, 0),
@@ -29,22 +31,12 @@ const FEATURES = [
   feature("e", "Rift", -100, 100),
   feature("f", "Entrance", -100, -100, { expansion: "hearts-of-stone" }),
 ];
-const GLOW = Schema.decodeSync(UiSymbol)({
-  name: "pinGlow",
-  viewBox: [-310, -300, 620, 600],
-  layers: [
-    {
-      _tag: "Fill",
-      d: "M-310 -300L310 -300L310 300L-310 300L-310 -300Z",
-      paint: { colour: "#123456" },
-    },
-  ],
-});
+
 // Entrance has no symbol here: it is drawn as a badge of one
 const ART: PinArt = {
   symbols: new Map(["RoadSign", "Whetstone", "Rift"].map((id) => [id, ringSymbol(id)])),
   images: new Map(),
-  glow: GLOW,
+  glow: glowSymbol(310, 300),
 };
 const DEFAULT: Filters = { hiddenCategories: ["hidden"], hiddenExpansions: [] };
 
@@ -86,7 +78,29 @@ const mount = async (filters: Filters = DEFAULT) => {
         .getImageData(Math.round((px! + right) * ratio), Math.round(py! * ratio), 1, 1).data,
     ];
   };
-  return { layer, redraw, colourAt };
+  /** The drawn pixels in a box of CSS px relative to a world position. */
+  const inkIn = (
+    x: number,
+    y: number,
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+  ) => {
+    const canvas = target.querySelector("canvas")!;
+    const ratio = canvas.width / 400;
+    const [px, py] = map.getPixelFromCoordinate([x, y]);
+    const { data } = canvas
+      .getContext("2d")!
+      .getImageData(
+        Math.round((px! + left) * ratio),
+        Math.round((py! + top) * ratio),
+        Math.round((right - left) * ratio),
+        Math.round((bottom - top) * ratio),
+      );
+    return data.filter((_, index) => index % 4 === 3 && data[index]! > 0).length;
+  };
+  return { layer, redraw, colourAt, inkIn };
 };
 /** The clusters as strings of their members' tags, such as "ab". */
 const groups = (layer: VectorLayer<Cluster>): Array<string> =>
@@ -153,6 +167,22 @@ test("after a token change the layer redraws with the new colour", async () => {
   document.documentElement.style.setProperty("--w3-accent", "#00ff00");
   await redraw(() => refreshLayerTokens(layer));
   expect(colourAt(102, 100, 7)).toEqual([0, 255, 0, 255]);
+});
+
+test("a label set on the layer is drawn under its pin, and stays drawn when the art changes", async () => {
+  const { layer, redraw, inkIn } = await mount();
+  // f is a badge of one, 15 px round; its label starts 16 px below the pin
+  const labelInk = () => inkIn(-100, -100, -40, 18, 40, 44);
+  expect(labelInk()).toBe(0);
+  await redraw(() =>
+    setLayerLabels(
+      layer,
+      new Map([[Schema.decodeSync(FeatureId)("fixture-land/Entrance/f"), "Novigrad"]]),
+    ),
+  );
+  expect(labelInk()).toBeGreaterThan(0);
+  await redraw(() => setLayerArt(layer, undefined));
+  expect(labelInk()).toBeGreaterThan(0);
 });
 
 test("the layer is marked as the pin overlay and a cluster knows its members and their extent", async () => {

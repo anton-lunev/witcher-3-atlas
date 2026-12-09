@@ -14,13 +14,11 @@ import {
   FeatureId,
   FloorId,
   StringsFile,
-  UiSymbol,
   type Feature as AtlasFeature,
 } from "../../src/data/schema.ts";
 import {
   clusterMembers,
   createFeatureLayer,
-  setLayerArt,
   setLayerLabels,
   setLayerSelection,
 } from "../../src/map/features.ts";
@@ -33,7 +31,7 @@ import {
   HOVER_DELAY_MS,
   attachMapInteractions,
 } from "../../src/map/selection.ts";
-import { feature, ringSymbol } from "../builders.ts";
+import { feature, glowSymbol, ringSymbol } from "../builders.ts";
 
 const FEATURES = [
   feature("a", "RoadSign", 0, 0),
@@ -46,21 +44,10 @@ const SIGN = "fixture-land/RoadSign/sign";
 const CAVE = Schema.decodeSync(FloorId)("cave.t");
 // An opaque square glow 720 twips across, 71 CSS px at the map scale (the game's is about 67): it
 // reaches over a pin 42 px away, the nearest a pin can be without joining the selected one's cluster
-const OVERLAPPING_GLOW = Schema.decodeSync(UiSymbol)({
-  name: "pinGlow",
-  viewBox: [-360, -360, 720, 720],
-  layers: [
-    {
-      _tag: "Fill",
-      d: "M-360 -360L360 -360L360 360L-360 360L-360 -360Z",
-      paint: { colour: "#123456" },
-    },
-  ],
-});
 const ART: PinArt = {
   symbols: new Map([["RoadSign", ringSymbol("RoadSign")]]),
   images: new Map(),
-  glow: OVERLAPPING_GLOW,
+  glow: glowSymbol(360),
 };
 const olFootprint = (
   id: string,
@@ -184,28 +171,6 @@ const mount = async ({
           .join(""),
       )
       .sort();
-  /** The drawn pixels, on every canvas of the map, in a box of CSS px relative to a world position. */
-  const inkNear = (
-    x: number,
-    y: number,
-    left: number,
-    top: number,
-    right: number,
-    bottom: number,
-  ) => {
-    const [px, py] = map.getPixelFromCoordinate([x, y]);
-    let ink = 0;
-    for (const canvas of target.querySelectorAll("canvas")) {
-      const ratio = canvas.width / 400;
-      const sx = Math.round((px! + left) * ratio);
-      const sy = Math.round((py! + top) * ratio);
-      const width = Math.round((right - left) * ratio);
-      const height = Math.round((bottom - top) * ratio);
-      const { data } = canvas.getContext("2d")!.getImageData(sx, sy, width, height);
-      for (let index = 3; index < data.length; index += 4) if (data[index]! > 0) ink++;
-    }
-    return ink;
-  };
   return {
     target,
     outside,
@@ -219,7 +184,6 @@ const mount = async ({
     detach,
     pins,
     settled,
-    inkNear,
   };
 };
 
@@ -278,10 +242,13 @@ test("without reduced motion a move is animated and ends at the target", async (
 
 test("hovering a footprint shows its preview after the delay and not before", async () => {
   const { target, log, moves, previews, at } = await mount();
+  const before = moves.length;
   await userEvent.hover(target, at(-175, 75));
   await expect.poll(() => log).toEqual(["preview:cave.t:hover"]);
-  // measured, not slept on: the preview came no sooner than the delay after the last move
-  expect(previews[0]! - moves.at(-1)!).toBeGreaterThanOrEqual(HOVER_DELAY_MS);
+  // measured, not slept on: the timer starts at the first move onto the floor, and the preview
+  // came no sooner than the delay after it
+  expect(moves.length).toBeGreaterThan(before);
+  expect(previews[0]! - moves[before]!).toBeGreaterThanOrEqual(HOVER_DELAY_MS);
   await userEvent.hover(target, at(-175, 150));
   await expect.poll(() => log).toEqual(["preview:cave.t:hover", "preview:none"]);
 });
@@ -392,21 +359,15 @@ test("hovering a footprint inside the selected pin's glow previews it", async ()
   await expect.poll(() => log).toEqual(["preview:cave.t:hover"]);
 });
 
-test("a labelled pin is drawn with its label under it, and a click on the pin still selects it", async () => {
+test("a click on a labelled pin still selects it", async () => {
   const named = feature("named", "RoadSign", 100, 100, { nameStringId: "1053361" });
   const strings = Schema.decodeSync(StringsFile)({
     locale: "en",
     strings: { "1053361": "Novigrad" },
   });
-  const { target, log, at, pins, settled, inkNear } = await mount({ features: [named] });
-  // the label sits below the ring, which reaches 10 px from the centre
-  const labelInk = () => inkNear(100, 100, -40, 14, 40, 40);
-  setLayerArt(pins, ART);
-  await settled();
-  expect(labelInk()).toBe(0);
+  const { target, log, at, pins, settled } = await mount({ features: [named], art: ART });
   setLayerLabels(pins, new Map([[named.id, featureLabel(named, strings, undefined)]]));
   await settled();
-  expect(labelInk()).toBeGreaterThan(0);
   // on the ring's ink, 7 px right of its centre, not in its hollow middle
   await userEvent.click(target, at(107, 100));
   await expect.poll(() => log).toEqual([`select:${named.id}`]);
@@ -453,7 +414,7 @@ test("Enter on a control inside the map is not reported and not prevented", asyn
   expect(prevented).toEqual([false]);
 });
 
-test("a press cancels a pending preview, and its release opens the floor", async () => {
+test("a press cancels a pending preview, a move while pressed starts none, and the release opens the floor", async () => {
   const { target, log, at } = await mount();
   const { position } = at(-175, 75);
   await userEvent.hover(target, { position });
@@ -467,9 +428,10 @@ test("a press cancels a pending preview, and its release opens the floor", async
     isPrimary: true,
     button: 0,
   };
-  target
-    .querySelector(".ol-viewport")!
-    .dispatchEvent(new PointerEvent("pointerdown", { ...init, buttons: 1 }));
+  const viewport = target.querySelector(".ol-viewport")!;
+  viewport.dispatchEvent(new PointerEvent("pointerdown", { ...init, buttons: 1 }));
+  // a move within the drag tolerance, with the button down: not a drag, yet no hover
+  viewport.dispatchEvent(new PointerEvent("pointermove", { ...init, buttons: 1 }));
   await wait(HOVER_DELAY_MS + 150);
   expect(log).toEqual([]);
   document.dispatchEvent(new PointerEvent("pointerup", { ...init, buttons: 0 }));

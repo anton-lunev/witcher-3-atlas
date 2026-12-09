@@ -1,7 +1,7 @@
 // Data builders shared by the unit and browser tests. No `node:` imports and no browser globals;
 // app-free: it imports nothing but `effect` and the schemas.
 import { Schema } from "effect";
-import { Feature, PinSymbol } from "../src/data/schema.ts";
+import { Feature, PinSymbol, UiSymbol } from "../src/data/schema.ts";
 
 interface PinOptions {
   readonly z?: number;
@@ -47,6 +47,20 @@ export const ringSymbol = (id: string): PinSymbol =>
         _tag: "Fill",
         d: "M-100 -100L100 -100L100 100L-100 100L-100 -100ZM40 -40L-40 -40L-40 40L40 40L40 -40Z",
         paint: { colour: "#ff9900", role: "quest" },
+      },
+    ],
+  });
+
+/** A synthetic selection glow: an opaque rectangle centred on the origin, in twips. */
+export const glowSymbol = (halfWidth: number, halfHeight = halfWidth): UiSymbol =>
+  Schema.decodeSync(UiSymbol)({
+    name: "pinGlow",
+    viewBox: [-halfWidth, -halfHeight, 2 * halfWidth, 2 * halfHeight],
+    layers: [
+      {
+        _tag: "Fill",
+        d: `M${-halfWidth} ${-halfHeight}L${halfWidth} ${-halfHeight}L${halfWidth} ${halfHeight}L${-halfWidth} ${halfHeight}L${-halfWidth} ${-halfHeight}Z`,
+        paint: { colour: "#123456" },
       },
     ],
   });

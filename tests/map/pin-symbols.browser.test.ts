@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { afterEach, expect, test } from "vitest";
-import { PinSymbol, UiSymbol } from "../../src/data/schema.ts";
+import { PinSymbol } from "../../src/data/schema.ts";
 import {
   LEGEND_SCALE,
   MAP_SCALE,
@@ -11,6 +11,7 @@ import {
 } from "../../src/map/pin-symbols.ts";
 import { readMapTokens } from "../../src/map/tokens.ts";
 import "../../src/index.css";
+import { glowSymbol } from "../builders.ts";
 
 const symbol = (value: unknown) => Schema.decodeUnknownSync(PinSymbol)(value);
 const RING = symbol({
@@ -127,21 +128,9 @@ test("a box blur spreads a column over its width and keeps the sum", () => {
   ]);
 });
 
-// A synthetic glow 100 px across at scale 1: wider than the ring's view box plus the 8 px room.
-const WIDE_GLOW = Schema.decodeSync(UiSymbol)({
-  name: "pinGlow",
-  viewBox: [-1000, -1000, 2000, 2000],
-  layers: [
-    {
-      _tag: "Fill",
-      d: "M-1000 -1000L1000 -1000L1000 1000L-1000 1000L-1000 -1000Z",
-      paint: { colour: "#123456" },
-    },
-  ],
-});
-
 test("a selected sprite grows until the whole glow fits, its anchor on a whole pixel", () => {
-  const art: PinArt = { ...ART, glow: WIDE_GLOW };
+  // a glow 100 px across at scale 1: wider than the ring's view box plus the 8 px room
+  const art: PinArt = { ...ART, glow: glowSymbol(1000) };
   const tokens = readMapTokens(document.documentElement);
   const rest = symbolSprite(RING, art, tokens, 1, 1, false);
   const selected = symbolSprite(RING, art, tokens, 1, 1, true);

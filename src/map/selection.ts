@@ -97,7 +97,8 @@ function offsetOf(
  * first OpenLayers reports.
  */
 function pinAt(map: OlMap, pixel: Pixel): FeatureLike | undefined {
-  let nearest: { readonly pin: FeatureLike; readonly distanceSq: number } | undefined;
+  let nearest: FeatureLike | undefined;
+  let nearestDistanceSq = Number.POSITIVE_INFINITY;
   map.forEachFeatureAtPixel(
     pixel,
     (pin, layer) => {
@@ -106,11 +107,14 @@ function pinAt(map: OlMap, pixel: Pixel): FeatureLike | undefined {
       const [dx, dy] = offset;
       if (!withinRestingSprite(layer, pin, dx, dy, HIT_TOLERANCE)) return;
       const distanceSq = dx * dx + dy * dy;
-      if (nearest === undefined || distanceSq < nearest.distanceSq) nearest = { pin, distanceSq };
+      if (distanceSq < nearestDistanceSq) {
+        nearest = pin;
+        nearestDistanceSq = distanceSq;
+      }
     },
     { hitTolerance: HIT_TOLERANCE, layerFilter: isPinLayer },
   );
-  return nearest?.pin;
+  return nearest;
 }
 
 /** Of the footprints under `pixel`, the floor with the lowest `minZ`, and of equal ones the smaller ID. */
@@ -170,8 +174,9 @@ export function attachMapInteractions(map: OlMap, handlers: MapHandlers): () => 
   };
 
   const onPointerMove = (event: MapBrowserEvent): void => {
+    if (event.dragging || shown === "pinned") return;
     const pointer = pointerOf(viewport, event);
-    if (pointer.touch || pointer.pressed || event.dragging || shown === "pinned") return;
+    if (pointer.touch || pointer.pressed) return;
     last = pointer;
     const target = hoverTarget(event.pixel);
     if (target === hovered) return;
