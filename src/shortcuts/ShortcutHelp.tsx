@@ -51,17 +51,17 @@ export function ShortcutHintBar(): ReactNode {
   const { t } = useTranslation();
   const available = useFormatForAria();
   return (
-    // Inset from the desktop stage edges to the rounded baseline and right edge (docs/ui.md §6.3).
+    // The bottom inset clears the footer and the height guard clears search results (docs/ui.md §6.3).
     <div
       aria-hidden="true"
       data-testid="shortcut-hints"
-      className="pointer-events-none absolute inset-x-33 bottom-16.5 hidden flex-nowrap justify-end gap-x-3.75 whitespace-nowrap lg:[@media(min-height:27rem)]:flex rtl:justify-start"
+      className="pointer-events-none absolute inset-x-33 bottom-18 hidden flex-nowrap justify-end gap-x-3.75 whitespace-nowrap lg:[@media(min-height:27.5rem)]:flex rtl:justify-start"
     >
-      {shortcuts
-        .filter(({ hotkey }) => available(hotkey) !== undefined)
-        .map(({ id, hotkey, hint }) => (
-          <KeyHint key={id} hotkey={hotkey} label={hint(t)} />
-        ))}
+      {shortcuts.map((shortcut) =>
+        "hint" in shortcut && available(shortcut.hotkey) !== undefined ? (
+          <KeyHint key={shortcut.id} hotkey={shortcut.hotkey} label={shortcut.hint(t)} />
+        ) : null,
+      )}
     </div>
   );
 }

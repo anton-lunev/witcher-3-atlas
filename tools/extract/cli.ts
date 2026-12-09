@@ -154,6 +154,7 @@ export const extract = Command.make(
         runExtract({
           gameRoot,
           out,
+          // exactOptionalPropertyTypes requires omitting detailRegions when no flag is passed.
           ...(selected === undefined ? {} : { detailRegions: selected }),
         }),
       // A failed system call is reported in one line; any other untyped error is a defect with its stack.
