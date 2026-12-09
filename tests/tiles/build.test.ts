@@ -2,7 +2,6 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { expect, test } from "vitest";
-import { CorruptInput } from "../../tools/extract/errors.ts";
 import { buildTileLayer, type TileSource } from "../../tools/tiles/build.ts";
 import type { LayerPlan } from "../../tools/tiles/calibration.ts";
 import { contentsOf, filesOf, tempDir } from "../extraction/helpers.ts";
@@ -214,19 +213,21 @@ test("a tile of the wrong size stops the build and names the texture", async () 
         : source().decode(path),
   });
   const dir = tempDir();
-  await expect(buildTileLayer(sized(32, 32), dir)).rejects.toThrow(CorruptInput);
   await expect(buildTileLayer(sized(32, 32), dir)).rejects.toMatchObject({
+    _tag: "CorruptInput",
     file: "yellow",
     offset: 0,
     reason: "the tile is 32 × 32 pixels where the layer's tiles are 64 × 64",
   });
   // the right width with the wrong height, and the other way round
   await expect(buildTileLayer(sized(64, 32), dir)).rejects.toMatchObject({
+    _tag: "CorruptInput",
     file: "yellow",
     offset: 0,
     reason: "the tile is 64 × 32 pixels where the layer's tiles are 64 × 64",
   });
   await expect(buildTileLayer(sized(32, 64), dir)).rejects.toMatchObject({
+    _tag: "CorruptInput",
     file: "yellow",
     offset: 0,
     reason: "the tile is 32 × 64 pixels where the layer's tiles are 64 × 64",

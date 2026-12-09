@@ -39,6 +39,17 @@ interface Cell {
   readonly y: number;
 }
 
+/** A tile of a level built by halving: its cell and the reduced tiles below it, north-west, north-east, south-west, south-east. */
+interface Parent {
+  readonly cell: Cell;
+  readonly quarters: [
+    Uint8Array | undefined,
+    Uint8Array | undefined,
+    Uint8Array | undefined,
+    Uint8Array | undefined,
+  ];
+}
+
 const keyOf = (x: number, y: number): string => `${x},${y}`;
 
 /**
@@ -166,15 +177,22 @@ export async function buildTileLayer(
     bytes += encoded.length;
   };
 
-  // The reduced tiles of the level below the one being written, by cell.
-  let reduced = new Map<string, Uint8Array>();
+  // The reduced tiles of the level below the one being written, grouped by the
+  // cell of their parent, in the order `assemble` takes them.
+  let reduced = new Map<string, Parent>();
   for (let z = plan.resolutions.length - 1; z >= 0; z--) {
     const below = reduced;
-    const above = new Map<string, Uint8Array>();
+    const above = new Map<string, Parent>();
     const aboveIsBuilt = z > 0 && planned[z - 1]!.length === 0;
     const write = async (cell: Cell, rgba: Uint8Array): Promise<void> => {
       if (aboveIsBuilt) {
-        above.set(keyOf(cell.x, cell.y), reduce(rgba, size));
+        const key = keyOf(cell.x >> 1, cell.y >> 1);
+        const parent = above.get(key) ?? {
+          cell: { x: cell.x >> 1, y: cell.y >> 1 },
+          quarters: [undefined, undefined, undefined, undefined],
+        };
+        parent.quarters[(cell.x & 1) + 2 * (cell.y & 1)] = reduce(rgba, size);
+        above.set(key, parent);
       }
       await encode(z, cell, rgba);
     };
@@ -196,33 +214,18 @@ export async function buildTileLayer(
         await write(tile, rgba);
         sourceTiles++;
       });
-    } else if (z + 1 < plan.resolutions.length) {
-      const parents = new Map<string, Cell>();
-      for (const { x, y } of written[z + 1]!) {
-        parents.set(keyOf(x >> 1, y >> 1), { x: x >> 1, y: y >> 1 });
-      }
-      await forEachLimited([...parents.values()], limit, async ({ x, y }) => {
-        // Each quarter is used once, so it is released here.
-        const take = (childX: number, childY: number): Uint8Array | undefined => {
-          const key = keyOf(childX, childY);
-          const quarter = below.get(key);
-          below.delete(key);
-          return quarter;
-        };
-        const rgba = assemble(
-          [
-            take(2 * x, 2 * y),
-            take(2 * x + 1, 2 * y),
-            take(2 * x, 2 * y + 1),
-            take(2 * x + 1, 2 * y + 1),
-          ],
-          size,
-        );
+    } else {
+      // At the finest level `below` is empty, so nothing is built.
+      await forEachLimited([...below.keys()], limit, async (key) => {
+        const { cell, quarters } = below.get(key)!;
+        // Each parent is assembled once, so its quarters are released here.
+        below.delete(key);
+        const rgba = assemble(quarters, size);
         // Transparent even when a quarter is not: four alphas that add up to 1 reduce to 0.
         if (rgba === undefined || isTransparent(rgba)) {
           return;
         }
-        await write({ x, y }, rgba);
+        await write(cell, rgba);
         overviewTiles++;
       });
     }
