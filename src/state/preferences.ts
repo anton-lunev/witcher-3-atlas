@@ -1,0 +1,59 @@
+import { BrowserKeyValueStore } from "@effect/platform-browser";
+import { Schema } from "effect";
+import { Atom } from "effect/reactivity";
+import { DEFAULT_LOCALE } from "../data/atlas-data.ts";
+import { Expansion, LayerKind, LocaleTag, QuestId, type RegionId } from "../data/schema.ts";
+
+/**
+ * What the legend hides. `hiddenCategories` holds plain strings, not category
+ * ids, so a value stored by a later version with more categories still decodes.
+ */
+export const Filters = Schema.Struct({
+  hiddenCategories: Schema.Array(Schema.String),
+  hiddenExpansions: Schema.Array(Expansion),
+});
+export type Filters = typeof Filters.Type;
+
+export const DEFAULT_FILTERS: Filters = { hiddenCategories: ["hidden"], hiddenExpansions: [] };
+
+/** A region's camera and the layer that was shown; `layer` is absent for a region without artwork. */
+export const StoredView = Schema.Struct({
+  x: Schema.Finite,
+  y: Schema.Finite,
+  res: Schema.Finite.check(Schema.isGreaterThan(0)),
+  layer: Schema.optionalKey(LayerKind),
+});
+export type StoredView = typeof StoredView.Type;
+
+// A stored value that is not JSON, or does not decode, reads as the atom's default.
+const runtime = Atom.runtime(BrowserKeyValueStore.layerLocalStorage);
+
+export const filtersAtom = Atom.kvs({
+  runtime,
+  key: "atlas.filters",
+  schema: Filters,
+  defaultValue: () => DEFAULT_FILTERS,
+});
+
+export const localeAtom = Atom.kvs({
+  runtime,
+  key: "atlas.locale",
+  schema: LocaleTag,
+  defaultValue: () => DEFAULT_LOCALE,
+});
+
+export const lastViewAtom = Atom.family((region: RegionId) =>
+  Atom.kvs({
+    runtime,
+    key: `atlas.view.${region}`,
+    schema: Schema.UndefinedOr(StoredView),
+    defaultValue: () => undefined,
+  }),
+);
+
+export const spoilersAtom = Atom.kvs({
+  runtime,
+  key: "atlas.spoilers",
+  schema: Schema.Array(QuestId),
+  defaultValue: (): ReadonlyArray<QuestId> => [],
+});
