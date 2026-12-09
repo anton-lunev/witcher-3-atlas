@@ -944,6 +944,12 @@ This is `src/index.css`. It replaces the file `shadcn init` writes. Sections 4, 
 
 Packages this needs beyond Plan 04 Task 1's list: `@fontsource-variable/sofia-sans-condensed` 5.3.1 in place of `@fontsource-variable/geist`, and the five locale packages of section 3.2. All are SIL Open Font License 1.1 (each package's `license` field). Install them with `pnpm add --save-exact`.
 
+### 2.4 CSS conventions
+
+Styling uses Tailwind's scale and the `@theme` / `:root` tokens in `src/index.css` first. When a design value repeats, give it a named token in `src/index.css` instead of repeating literals. Arbitrary `px` values and `calc(…px)` expressions are reserved for rare corner cases; each one must appear in `ALLOWLIST` in `tests/style/simple-values.test.ts` with a short reason, and CSS rules outside `@theme` and `:root` token definitions follow the same check. Do not write fractional `px` values anywhere, and keep opacity to one or two decimals (the two `0.898` surfaces remain for the exact `0xe5` assertions in `tests/ui/design-system.browser.test.tsx`). Animations use a few keyframes with `ease-in-out` rather than per-frame tables, and honour `prefers-reduced-motion`.
+
+When parallel lanes add tokens to `src/index.css`, check for an existing token first, then place new tokens only at the end of `@theme inline` (and of `:root` for custom properties) wrapped in `/* lane <X> */ … /* end lane <X> */`; the coordinator merges the lane blocks. Foundation tokens added in `src/index.css`: `--w3-dialog-fill` (`--color-w3-dialog-fill`), `--w3-text-select` (`--color-w3-select`), `--w3-backdrop`, `--w3-glow-blur`, and `--w3-size-screen`, `--w3-size-title`, `--w3-size-header`, `--w3-size-body`, `--w3-size-row`, `--w3-size-select`, `--w3-size-counter`, `--w3-size-tab`.
+
 ## 3. Typography
 
 ### 3.1 The family
