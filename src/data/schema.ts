@@ -378,23 +378,21 @@ export const UiElementName = Schema.String.check(Schema.isPattern(/^[a-z][A-Za-z
 );
 export type UiElementName = typeof UiElementName.Type;
 
-export const UiFrame = Schema.Struct({
-  name: UiElementName,
-  viewBox: PinSymbol.fields.viewBox,
-  // Stage pixels from each edge.
-  slice: Schema.Finite.check(Schema.isGreaterThan(0)),
-  // The centre slice is drawn too.
-  fill: Schema.Boolean,
-  layers: Schema.NonEmptyArray(PinLayer),
-});
-export type UiFrame = typeof UiFrame.Type;
-
 export const UiSymbol = Schema.Struct({
   name: UiElementName,
   viewBox: PinSymbol.fields.viewBox,
   layers: Schema.NonEmptyArray(PinLayer),
 });
 export type UiSymbol = typeof UiSymbol.Type;
+
+export const UiFrame = Schema.Struct({
+  ...UiSymbol.fields,
+  // Stage pixels from each edge.
+  slice: Schema.Finite.check(Schema.isGreaterThan(0)),
+  // The centre slice is drawn too.
+  fill: Schema.Boolean,
+});
+export type UiFrame = typeof UiFrame.Type;
 
 export const UiBitmap = Schema.Struct({
   name: UiElementName,
