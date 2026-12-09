@@ -19,6 +19,8 @@
     "data:fixtures": "node tools/fixtures/build.ts --out .fixture-game && node tools/extract/cli.ts --game-root .fixture-game --detail-regions fixture-land"
   },
   "dependencies": {
+    "@effect/atom-react": "4.2.1",
+    "@effect/platform-browser": "4.2.1",
     "@tanstack/react-router": "1.171.0",
     "effect": "4.2.1",
     "i18next": "27.2.11",

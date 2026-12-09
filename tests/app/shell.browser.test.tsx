@@ -1,3 +1,6 @@
+// `effect/reactivity` is marked unstable by Effect.
+// @effect-diagnostics unstableApiUsage:off
+import { AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -16,7 +19,7 @@ afterEach(() => {
 
 async function renderAt(path: string) {
   history.replaceState(null, "", path);
-  await render(<App router={createAppRouter()} />);
+  await render(<App router={createAppRouter()} registry={AtomRegistry.make()} />);
 }
 
 test("the home route shows the translated title and the fan-work notice", async () => {
