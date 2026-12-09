@@ -1,8 +1,8 @@
-import { Order, Predicate } from "effect";
+import { Order } from "effect";
 import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
-import { type StoredFields, chunkFields, isRecord } from "./stored-fields.ts";
+import { type StoredFields, chunkFields, chunkOf } from "./stored-fields.ts";
 
 /** A script block that marks where a quest starts, and the quest it belongs to. */
 export interface StartMarker {
@@ -51,26 +51,22 @@ const REFERENCE_FIELDS = [
 /** How many `CJournalPath` links of a chain are read. */
 const MAX_PATH_LINKS = 16;
 
-const byBlock = Order.Struct({ depotPath: Order.String, chunk: Order.Number });
+/** Orders records by their depot path, then their chunk. */
+export const byFileChunk = Order.Struct({ depotPath: Order.String, chunk: Order.Number });
 
 /**
  * The stored parameters of a script block, by `name`, each its variant's
  * fields; the first of two with one name wins. A parameter whose value is an
  * empty variant (`null`) counts as not stored.
  */
-function parametersOf(resource: Resource, block: Cr2wChunk): ReadonlyMap<string, StoredFields> {
-  const records = chunkFields(resource, block).records("parameters");
-  // `records` has checked that the stored value is an array of structs.
-  const stored = block.properties["parameters"];
+function parametersOf(block: StoredFields): ReadonlyMap<string, StoredFields> {
   const parameters = new Map<string, StoredFields>();
-  for (const [index, record] of records.entries()) {
-    const element: unknown = Array.isArray(stored) ? stored[index] : undefined;
+  for (const record of block.records("parameters")) {
     const name = record.string("name");
-    const empty = isRecord(element) && element["value"] === null;
-    if (name === undefined || empty || parameters.has(name)) {
+    if (name === undefined || parameters.has(name)) {
       continue;
     }
-    const variant = record.struct("value");
+    const variant = record.variant("value");
     if (variant !== undefined) {
       parameters.set(name, variant);
     }
@@ -83,9 +79,10 @@ function markerOf(
   resource: Resource,
   block: Cr2wChunk,
 ): { readonly marker: StartMarker["marker"]; readonly tag: string } | undefined {
-  const functionName = chunkFields(resource, block).string("functionName");
+  const fields = chunkFields(resource, block);
+  const functionName = fields.string("functionName");
   if (functionName === "EnableDynamicMappin") {
-    const parameters = parametersOf(resource, block);
+    const parameters = parametersOf(fields);
     const type = parameters.get("type")?.string("value");
     const tag = parameters.get("tag")?.string("value");
     return parameters.get("enable")?.boolean("value") === true &&
@@ -95,7 +92,7 @@ function markerOf(
       : undefined;
   }
   if (functionName === "AddErrandsToTheNoticeBoard") {
-    const parameters = parametersOf(resource, block);
+    const parameters = parametersOf(fields);
     const tag = parameters.get("boardTag")?.string("value");
     const startsQuest = (parameters.get("errandDetails")?.records("value") ?? []).some(
       (errand) =>
@@ -108,50 +105,46 @@ function markerOf(
 
 /** The `CJournalPath` chunk a stored value points at; any other value is no reference. */
 function journalPathAt(resource: Resource, value: unknown): Cr2wChunk | undefined {
-  if (!isRecord(value) || !Predicate.isNumber(value["chunk"])) {
-    return undefined;
-  }
-  const target = resource.chunks[value["chunk"]];
+  const index = chunkOf(value);
+  const target = index === undefined ? undefined : resource.chunks[index];
   return target?.className === JOURNAL_PATH ? target : undefined;
 }
 
-/** The GUIDs of `questGuids` that the chain starting at `path` contains, `guid` then `child`, up to 16 links. */
-function questsOfPath(
+/** Adds to `quests` the GUIDs of `questGuids` that the chain starting at `path` contains, `guid` then `child`, up to 16 links. */
+function addQuestsOfPath(
   resource: Resource,
   path: Cr2wChunk,
   questGuids: ReadonlySet<string>,
-): ReadonlyArray<string> {
-  const quests: Array<string> = [];
+  quests: Set<string>,
+): void {
   let link: Cr2wChunk | undefined = path;
   for (let count = 0; link !== undefined && count < MAX_PATH_LINKS; count++) {
     const fields = chunkFields(resource, link);
     const guid = fields.string("guid");
     if (guid !== undefined && questGuids.has(guid)) {
-      quests.push(guid);
+      quests.add(guid);
     }
     const child = fields.chunk("child");
     const next = child === undefined ? undefined : resource.chunks[child];
     link = next?.className === JOURNAL_PATH ? next : undefined;
   }
-  return quests;
 }
 
-/** The quests of `questGuids` that `chunk` refers to through one of the reference properties. */
+/** The quests of `questGuids` that `chunk` refers to through one of the reference properties; `undefined` for none. */
 function questsOf(
   resource: Resource,
   chunk: Cr2wChunk,
   questGuids: ReadonlySet<string>,
-): ReadonlySet<string> {
-  const quests = new Set<string>();
+): ReadonlySet<string> | undefined {
+  let quests: Set<string> | undefined;
   for (const field of REFERENCE_FIELDS) {
     const path = journalPathAt(resource, chunk.properties[field]);
     if (path !== undefined) {
-      for (const quest of questsOfPath(resource, path, questGuids)) {
-        quests.add(quest);
-      }
+      quests ??= new Set();
+      addQuestsOfPath(resource, path, questGuids, quests);
     }
   }
-  return quests;
+  return quests !== undefined && quests.size > 0 ? quests : undefined;
 }
 
 /** The `CQuestGraph` ancestors of `chunk`, innermost first, by `parent`; a loop of parents is corrupt input. */
@@ -181,13 +174,22 @@ function scanFile(
   bundle: string,
   questGuids: ReadonlySet<string>,
 ): { readonly markers: Array<StartMarker>; readonly unattributed: Array<UnattributedMarker> } {
-  const references = resource.chunks.flatMap((chunk) => {
-    if (chunk.className === JOURNAL_PATH) {
-      return [];
+  // Each graph to the quests its referring chunks name.
+  const questsByGraph = new Map<number, Set<string>>();
+  for (const chunk of resource.chunks) {
+    const quests =
+      chunk.className === JOURNAL_PATH ? undefined : questsOf(resource, chunk, questGuids);
+    if (quests === undefined) {
+      continue;
     }
-    const quests = questsOf(resource, chunk, questGuids);
-    return quests.size === 0 ? [] : [{ scope: scopeOf(resource, chunk), quests }];
-  });
+    for (const graph of scopeOf(resource, chunk)) {
+      const named = questsByGraph.get(graph) ?? new Set<string>();
+      questsByGraph.set(graph, named);
+      for (const quest of quests) {
+        named.add(quest);
+      }
+    }
+  }
   const markers: Array<StartMarker> = [];
   const unattributed: Array<UnattributedMarker> = [];
   for (const block of resource.chunks) {
@@ -195,25 +197,16 @@ function scanFile(
     if (found === undefined) {
       continue;
     }
+    const graph = scopeOf(resource, block).find((index) => questsByGraph.has(index));
+    const quests = graph === undefined ? undefined : questsByGraph.get(graph);
+    const [quest] = quests ?? [];
     const at = { depotPath: resource.file, chunk: block.index, tag: found.tag };
-    const named = scopeOf(resource, block)
-      .map((graph) => references.filter((reference) => reference.scope.includes(graph)))
-      .find((referring) => referring.length > 0);
-    const quests = new Set(named?.flatMap((reference) => [...reference.quests]));
-    const [quest] = quests;
-    if (quests.size === 1 && quest !== undefined) {
-      markers.push({
-        quest,
-        marker: found.marker,
-        tag: found.tag,
-        bundle,
-        depotPath: at.depotPath,
-        chunk: at.chunk,
-      });
+    if (quests?.size === 1 && quest !== undefined) {
+      markers.push({ quest, marker: found.marker, bundle, ...at });
     } else {
       unattributed.push({
         ...at,
-        reason: named === undefined ? "no-journal-reference" : "ambiguous",
+        reason: quests === undefined ? "no-journal-reference" : "ambiguous",
       });
     }
   }
@@ -235,5 +228,8 @@ export function readStartMarkers(game: Game, questGuids: ReadonlySet<string>): S
     markers.push(...scanned.markers);
     unattributed.push(...scanned.unattributed);
   }
-  return { markers: markers.toSorted(byBlock), unattributed: unattributed.toSorted(byBlock) };
+  return {
+    markers: markers.toSorted(byFileChunk),
+    unattributed: unattributed.toSorted(byFileChunk),
+  };
 }

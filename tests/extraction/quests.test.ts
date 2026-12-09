@@ -15,6 +15,7 @@ import {
   readQuestSources,
   resolveQuests,
 } from "../../tools/extract/quests.ts";
+import type { StartMarker } from "../../tools/extract/quest-starts.ts";
 import type { RegionSource } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { prop, writeResource } from "../../tools/fixtures/write-resource.ts";
@@ -438,15 +439,11 @@ test("listed text is shipped and text that is not listed is not", () => {
   expect("9000416" in data.strings.strings).toBe(false);
 });
 
-test("a tag with several cooked records gives one location per distinct position, each naming its record", () => {
-  const at = (x: number) => Schema.decodeSync(WorldPosition)({ x, y: 0, z: 0 });
-  const record = (index: number, positions: ReadonlyArray<WorldPosition>): CookedQuestPin => ({
-    tag: "fq_locker",
-    bundle: "startup.bundle",
-    depotPath: "lockers.w2qm",
-    index,
-    positions,
-  });
+/** One quest of one objective with one pin, `fq_locker`, whose cooked records are `records`; resolved with `markers`. */
+const resolveLockers = (
+  records: ReadonlyArray<CookedQuestPin>,
+  markers: ReadonlyArray<StartMarker> = [],
+) => {
   const region: RegionSource = {
     id: Schema.decodeSync(RegionId)("fixture-land"),
     gameWorld: "fixture_land",
@@ -484,8 +481,8 @@ test("a tag with several cooked records gives one location per distinct position
         journals: [journal],
         areas: new Map([[1, region.id]]),
         spawns: new Map(),
-        questPins: new Map([["lockers.w2qm", [record(0, [at(5)]), record(1, [at(1), at(5)])]]]),
-        starts: { markers: [], unattributed: [] },
+        questPins: new Map([["lockers.w2qm", records]]),
+        starts: { markers, unattributed: [] },
       },
       places: createTagIndex(),
       features: [],
@@ -501,15 +498,54 @@ test("a tag with several cooked records gives one location per distinct position
       keys: new Map(),
     },
   );
-  const cooked = (recordIndex: number) => ({
-    join: "cooked-quest-pin",
-    bundle: "startup.bundle",
-    depotPath: "lockers.w2qm",
-    index: recordIndex,
-  });
-  expect(index.quests[0]?.objectives[0]?.locations).toEqual([
+  return index.quests[0];
+};
+const at = (x: number) => Schema.decodeSync(WorldPosition)({ x, y: 0, z: 0 });
+const locker = (index: number, positions: ReadonlyArray<WorldPosition>): CookedQuestPin => ({
+  tag: "fq_locker",
+  bundle: "startup.bundle",
+  depotPath: "lockers.w2qm",
+  index,
+  positions,
+});
+const cooked = (recordIndex: number) => ({
+  join: "cooked-quest-pin",
+  bundle: "startup.bundle",
+  depotPath: "lockers.w2qm",
+  index: recordIndex,
+});
+
+test("a tag with several cooked records gives one location per distinct position, each naming its record", () => {
+  const quest = resolveLockers([locker(0, [at(5)]), locker(1, [at(1), at(5)])]);
+  expect(quest?.objectives[0]?.locations).toEqual([
     { _tag: "Point", tag: "fq_locker", position: at(1), evidence: cooked(1) },
     { _tag: "Point", tag: "fq_locker", position: at(5), evidence: cooked(0) },
+  ]);
+});
+
+test("a start whose tag lies at two positions gives two starts of one marker, in pin order", () => {
+  // The game posts an errand on every notice board that carries the board tag.
+  const marker: StartMarker = {
+    quest: Q1,
+    marker: "notice-board",
+    tag: "fq_locker",
+    bundle: "startup.bundle",
+    depotPath: "lockers.w2phase",
+    chunk: 7,
+  };
+  const quest = resolveLockers([locker(0, [at(5), at(1)])], [marker]);
+  const graph = { bundle: "startup.bundle", depotPath: "lockers.w2phase", index: 7 };
+  expect(quest?.starts).toEqual([
+    {
+      marker: "notice-board",
+      graph,
+      location: { _tag: "Point", tag: "fq_locker", position: at(1), evidence: cooked(0) },
+    },
+    {
+      marker: "notice-board",
+      graph,
+      location: { _tag: "Point", tag: "fq_locker", position: at(5), evidence: cooked(0) },
+    },
   ]);
 });
 

@@ -292,11 +292,11 @@ const Q1 = "A0000000-00000000-00000000-00000001";
 const Q2 = "A0000000-00000000-00000000-00000002";
 
 /** One `QuestScriptParam`: its `name` and its value, a variant of `type`. */
-const param = (name: string, type: string, value: FixtureValue): FixtureValue => ({
+export const param = (name: string, type: string, value: FixtureValue): FixtureValue => ({
   struct: [prop("name", "CName", name), prop("value", "CVariant", { variant: { type, value } })],
 });
 
-const scriptBlock = (
+export const scriptBlock = (
   parent: number,
   functionName: string,
   parameters: ReadonlyArray<FixtureValue>,
@@ -310,7 +310,12 @@ const scriptBlock = (
 });
 
 /** `EnableDynamicMappin(tag, enable, type)`. */
-const dynamicMappin = (parent: number, tag: string, enable: boolean, type: string): FixtureChunk =>
+export const dynamicMappin = (
+  parent: number,
+  tag: string,
+  enable: boolean,
+  type: string,
+): FixtureChunk =>
   scriptBlock(parent, "EnableDynamicMappin", [
     param("tag", "CName", tag),
     param("enable", "Bool", enable),

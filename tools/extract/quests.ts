@@ -27,7 +27,7 @@ import type { Game } from "./game.ts";
 import { byKey, stableJson } from "./json.ts";
 import type { LayerVisitor } from "./layers.ts";
 import type { StringTable } from "./locales.ts";
-import { type StartMarker, type StartScan, readStartMarkers } from "./quest-starts.ts";
+import { type StartMarker, type StartScan, byFileChunk, readStartMarkers } from "./quest-starts.ts";
 import { AREAS_FILE, type RegionSource, readAreas } from "./regions.ts";
 import type { SourceCount, UnresolvedRow } from "./report.ts";
 import type { ExtractContext } from "./run.ts";
@@ -163,7 +163,6 @@ const encodeQuestIndex = Schema.encodeSync(QuestIndex);
 
 const byPosition = Order.Struct({ x: Order.Number, y: Order.Number, z: Order.Number });
 const byGuid = Order.mapInput(Order.String, (quest: JournalQuest) => quest.guid);
-const byPlace = Order.Struct({ depotPath: Order.String, chunk: Order.Number });
 const bySpawn = Order.Struct({ depotPath: Order.String, entry: Order.Number });
 
 const samePosition = (a: WorldPosition, b: WorldPosition): boolean =>
@@ -219,7 +218,7 @@ export function createTagIndex(): TagIndex {
         }
       }
     },
-    find: (tag) => (places.get(tag) ?? []).toSorted(byPlace),
+    find: (tag) => (places.get(tag) ?? []).toSorted(byFileChunk),
   };
 }
 

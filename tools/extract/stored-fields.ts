@@ -31,6 +31,8 @@ export interface StoredFields {
   /** Each `Vector` of an array, a component that is not stored as 0 and one that is not finite refused; an array that is not stored is empty. */
   readonly vectors: (field: string) => ReadonlyArray<Vector3>;
   readonly struct: (field: string) => StoredFields | undefined;
+  /** The `{ variantType, value }` of a `CVariant`; an empty variant (`null`) counts as not stored. */
+  readonly variant: (field: string) => StoredFields | undefined;
   /** The depot path of a `soft:` or handle reference to an import; a null reference counts as not stored. */
   readonly importPath: (field: string) => string | undefined;
   /** The depot path of a reference to an import; a reference that is null or names a chunk of the same file counts as not stored. */
@@ -59,7 +61,7 @@ const isStrings = (value: unknown): value is ReadonlyArray<string> =>
   Array.isArray(value) && value.every(Predicate.isString);
 
 /** The index a decoded handle `{ chunk }` points at; `undefined` for any other value. */
-const chunkOf = (value: unknown): number | undefined =>
+export const chunkOf = (value: unknown): number | undefined =>
   isRecord(value) && Predicate.isNumber(value["chunk"]) ? value["chunk"] : undefined;
 
 /** A stored `Vector` in lower case, with a component that is not stored as 0. */
@@ -156,6 +158,12 @@ export function storedFields(file: string, where: string, value: unknown): Store
     struct: (field) => {
       const stored = value[field];
       return stored === undefined ? undefined : storedFields(file, `${where}, ${field}`, stored);
+    },
+    variant: (field) => {
+      const stored = value[field];
+      return stored === undefined || stored === null
+        ? undefined
+        : storedFields(file, `${where}, ${field}`, stored);
     },
     importPath: (field) => importPathOf(field, false),
     importPathOrNone: (field) => importPathOf(field, true),
