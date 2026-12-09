@@ -584,8 +584,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     ]).toEqual([true, true, true, true, false]);
 
     // Every element of the table was found in build 5.0.0.1145604; the stage checks each size.
-    // Five sources and the sizes of frameDialog, mapLegendArrow* and pinGlow were measured in
-    // that build and differ from the prototype's table; see the comment above UI_ELEMENTS.
+    // Where the sources and sizes differ from the prototype's table, see the comment above UI_ELEMENTS.
     expect(coverage.sources.filter((row) => row.family === "ui-elements")).toEqual([
       {
         family: "ui-elements",
