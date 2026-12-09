@@ -13,7 +13,7 @@ export interface Place {
 }
 
 /** World points of the Map calibration section, each a feature both layers draw. */
-export const CALIBRATION_PLACES: ReadonlyArray<Place> = [
+const CALIBRATION_PLACES: ReadonlyArray<Place> = [
   { name: "downwarren", x: 1446.26, y: -328.7 },
   { name: "novigrad_garrison", x: 2414.37, y: -976.57 },
   { name: "reef_fort", x: -283.57, y: 926.2 },
@@ -37,13 +37,29 @@ export interface LayerShotsOptions {
 }
 
 /**
+ * A status that means the file arrived: 200, or 304 when the browser
+ * revalidated its cached copy (`vite preview` serves with an ETag and
+ * `Cache-Control: no-cache`).
+ */
+const arrived = (status: number | string): boolean => status === 200 || status === 304;
+
+/** The layer kind of a tile path in the published folder form `/tiles/<kind>-<16 hex digits>/`. */
+const TILE_FOLDER = /\/tiles\/([a-z][a-z-]*)-[0-9a-f]{16}\//;
+
+/** The attribute that marks the crosshair's lines. */
+const CROSSHAIR = "data-layer-shots-crosshair";
+
+/**
  * Lays a crosshair over the centre of `map`: two 1-pixel lines, 41 pixels long,
  * that invert what is under them so they show on light and dark artwork. They
  * are placed from the element's box in the document, so the map's markup and
- * styles are left as they are.
+ * styles are left as they are. Returns how far, in pixels, the crosshair's
+ * centre landed from the map's centre, read back from the rendered boxes: the
+ * point where the lines start, which is the top-left corner of the pixel they
+ * cross at.
  */
-async function addCrosshair(map: Locator): Promise<void> {
-  await map.evaluate((element) => {
+async function addCrosshair(map: Locator): Promise<{ readonly dx: number; readonly dy: number }> {
+  await map.evaluate((element, attribute) => {
     const box = element.getBoundingClientRect();
     const centreX = box.left + window.scrollX + box.width / 2;
     const centreY = box.top + window.scrollY + box.height / 2;
@@ -64,9 +80,27 @@ async function addCrosshair(map: Locator): Promise<void> {
         pointerEvents: "none",
         zIndex: "2147483647",
       });
+      div.setAttribute(attribute, "");
       document.body.append(div);
     }
-  });
+  }, CROSSHAIR);
+  const page = map.page();
+  const [mapBox, horizontal, vertical] = await Promise.all([
+    map.boundingBox(),
+    page.locator(`[${CROSSHAIR}]`).nth(0).boundingBox(),
+    page.locator(`[${CROSSHAIR}]`).nth(1).boundingBox(),
+  ]);
+  if (mapBox === null || horizontal === null || vertical === null) {
+    return { dx: Number.POSITIVE_INFINITY, dy: Number.POSITIVE_INFINITY };
+  }
+  const centreX = mapBox.x + mapBox.width / 2;
+  const centreY = mapBox.y + mapBox.height / 2;
+  // Each line gives both coordinates: one by where it starts across, one by its middle along.
+  const worst = (a: number, b: number): number => (Math.abs(a) > Math.abs(b) ? a : b);
+  return {
+    dx: worst(vertical.x - centreX, horizontal.x + (horizontal.width - 1) / 2 - centreX),
+    dy: worst(horizontal.y - centreY, vertical.y + (vertical.height - 1) / 2 - centreY),
+  };
 }
 
 /**
@@ -77,7 +111,9 @@ async function addCrosshair(map: Locator): Promise<void> {
  * Rejects at the first shot that fails, with an `Error` whose message starts
  * with `<place>-<kind>`: the page did not load, the map did not appear, no
  * tile of that kind loaded (the app shows another layer when the region lacks
- * the one asked for), or a tile failed. No image is written for a failed shot.
+ * the one asked for), a tile answered other than 200 or 304, or the crosshair
+ * landed more than half a pixel from the map's centre. No image is written
+ * for a failed shot.
  */
 export async function layerShots(options: LayerShotsOptions): Promise<void> {
   const {
@@ -94,17 +130,13 @@ export async function layerShots(options: LayerShotsOptions): Promise<void> {
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     let tiles: Array<{ readonly path: string; readonly status: number | string }> = [];
-    page.on("response", (response) => {
-      if (response.url().endsWith(".webp"))
-        tiles.push({ path: new URL(response.url()).pathname, status: response.status() });
-    });
-    page.on("requestfailed", (request) => {
-      if (request.url().endsWith(".webp"))
-        tiles.push({
-          path: new URL(request.url()).pathname,
-          status: request.failure()?.errorText ?? "failed",
-        });
-    });
+    const record = (url: string, status: number | string): void => {
+      if (url.endsWith(".webp")) tiles.push({ path: new URL(url).pathname, status });
+    };
+    page.on("response", (response) => record(response.url(), response.status()));
+    page.on("requestfailed", (request) =>
+      record(request.url(), request.failure()?.errorText ?? "failed"),
+    );
     const map = page.getByRole("application", { name: mapName, exact: true });
     for (const place of places) {
       for (const kind of kinds) {
@@ -119,22 +151,28 @@ export async function layerShots(options: LayerShotsOptions): Promise<void> {
           const reason = cause instanceof Error ? cause.message.split("\n")[0] : String(cause);
           throw new Error(`${shot}: ${url} did not load: ${reason}`, { cause });
         });
-        if (response !== null && !response.ok()) {
+        // A 304 is the browser revalidating its cached copy of the page.
+        if (response !== null && !response.ok() && response.status() !== 304) {
           throw new Error(`${shot}: ${url} answered ${response.status()}`);
         }
         await page.waitForLoadState("networkidle");
         if (!(await map.isVisible())) {
           throw new Error(`${shot}: no map (role application, name "${mapName}") at ${url}`);
         }
-        const failed = tiles.filter((tile) => tile.status !== 200);
+        const failed = tiles.filter((tile) => !arrived(tile.status));
         if (failed.length > 0) {
           const list = failed.map((tile) => `${tile.path} (${tile.status})`).join(", ");
           throw new Error(`${shot}: tiles failed: ${list}`);
         }
-        if (!tiles.some((tile) => tile.path.includes(`/tiles/${kind}-`))) {
+        if (!tiles.some((tile) => TILE_FOLDER.exec(tile.path)?.[1] === kind)) {
           throw new Error(`${shot}: no ${kind} tile loaded; the region may not have that layer`);
         }
-        await addCrosshair(map);
+        const offset = await addCrosshair(map);
+        if (Math.abs(offset.dx) > 0.5 || Math.abs(offset.dy) > 0.5) {
+          throw new Error(
+            `${shot}: the crosshair landed (${offset.dx}, ${offset.dy}) px from the map's centre`,
+          );
+        }
         await map.screenshot({ path: join(out, `${shot}.png`) });
       }
     }

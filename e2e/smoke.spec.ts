@@ -48,6 +48,8 @@ test("the built app serves an atlas whose first region manifest loads", async ({
 
 test("the fixture region loads real tiles and a deep link keeps its view", async ({ page }) => {
   const tiles: Array<{ url: string; status: number }> = [];
+  // 304: after the reload, the browser revalidates the tiles it already has.
+  const arrived = (tile: { status: number }): boolean => tile.status === 200 || tile.status === 304;
   page.on("response", (response) => {
     if (response.url().endsWith(".webp"))
       tiles.push({ url: new URL(response.url()).pathname, status: response.status() });
@@ -56,7 +58,7 @@ test("the fixture region loads real tiles and a deep link keeps its view", async
   await page.getByRole("link", { name: "Fixture Land" }).click();
   await expect(page.getByRole("application", { name: "Map" })).toBeVisible();
   await expect.poll(() => tiles.length).toBeGreaterThan(0);
-  expect(tiles.every((tile) => tile.status === 200)).toBe(true);
+  expect(tiles.every(arrived)).toBe(true);
   expect(
     tiles.every((tile) =>
       /^\/data\/regions\/fixture-land\/tiles\/regional-[0-9a-f]{16}\/\d\/\d\/\d\.webp$/.test(
@@ -71,5 +73,5 @@ test("the fixture region loads real tiles and a deep link keeps its view", async
   await expect(page.getByRole("radio", { name: "Outdoor minimap" })).toBeChecked();
   expect(new URL(page.url()).search).toBe("?x=100&y=50&res=2&layer=outdoor");
   await expect.poll(() => tiles.some((tile) => tile.url.includes("/tiles/outdoor-"))).toBe(true);
-  expect(tiles.every((tile) => tile.status === 200)).toBe(true);
+  expect(tiles.every(arrived)).toBe(true);
 });
