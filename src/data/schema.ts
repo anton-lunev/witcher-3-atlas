@@ -259,6 +259,110 @@ export const InteriorIndex = Schema.Struct({
 });
 export type InteriorIndex = typeof InteriorIndex.Type;
 
+export const QuestType = Schema.Literals(["main", "secondary", "contract", "treasure-hunt"]);
+export type QuestType = typeof QuestType.Type;
+
+export const QuestEvidence = Schema.Struct({
+  join: Schema.Literals(["layer-entity", "cooked-quest-pin", "community"]),
+  bundle: Schema.String,
+  depotPath: Schema.String,
+  index: Schema.Int,
+});
+export type QuestEvidence = typeof QuestEvidence.Type;
+
+export const QuestPoint = Schema.TaggedStruct("Point", {
+  tag: Schema.String,
+  position: WorldPosition,
+  featureId: Schema.optionalKey(FeatureId),
+  floorId: Schema.optionalKey(FloorId),
+  evidence: QuestEvidence,
+});
+export type QuestPoint = typeof QuestPoint.Type;
+
+export const QuestSearchArea = Schema.TaggedStruct("SearchArea", {
+  tag: Schema.String,
+  centre: WorldPosition,
+  radius: WorldMetres,
+  floorId: Schema.optionalKey(FloorId),
+  evidence: QuestEvidence,
+});
+export type QuestSearchArea = typeof QuestSearchArea.Type;
+
+export const QuestMobileTarget = Schema.TaggedStruct("MobileTarget", {
+  entityTag: Schema.String,
+  knownPositions: Schema.Array(WorldPosition),
+  evidence: Schema.Array(QuestEvidence),
+});
+export type QuestMobileTarget = typeof QuestMobileTarget.Type;
+
+export const QuestUnresolved = Schema.TaggedStruct("Unresolved", {
+  tag: Schema.optionalKey(Schema.String),
+  reason: Schema.Literals(["no-map-pin", "no-tag", "other-region", "not-found"]),
+});
+export type QuestUnresolved = typeof QuestUnresolved.Type;
+
+export const DirectLocation = Schema.Union([
+  QuestPoint,
+  QuestSearchArea,
+  QuestMobileTarget,
+  QuestUnresolved,
+]);
+export type DirectLocation = typeof DirectLocation.Type;
+
+export const QuestConditionalTarget = Schema.TaggedStruct("ConditionalTarget", {
+  condition: Schema.Literal("disabled-at-start"),
+  target: DirectLocation,
+});
+export type QuestConditionalTarget = typeof QuestConditionalTarget.Type;
+
+export const QuestLocation = Schema.Union([
+  QuestPoint,
+  QuestSearchArea,
+  QuestMobileTarget,
+  QuestUnresolved,
+  QuestConditionalTarget,
+]);
+export type QuestLocation = typeof QuestLocation.Type;
+
+export const QuestStart = Schema.Struct({
+  marker: Schema.Literals(["notice-board", "quest-available"]),
+  graph: Schema.Struct({
+    bundle: Schema.String,
+    depotPath: Schema.String,
+    index: Schema.Finite,
+  }),
+  location: QuestLocation,
+});
+export type QuestStart = typeof QuestStart.Type;
+
+export const QuestObjective = Schema.Struct({
+  id: ObjectiveId,
+  order: Schema.Int,
+  stage: Schema.Int,
+  branch: Schema.optionalKey(Schema.Int),
+  textStringId: StringId,
+  count: Schema.optionalKey(Schema.Int),
+  locations: Schema.Array(QuestLocation),
+});
+export type QuestObjective = typeof QuestObjective.Type;
+
+export const Quest = Schema.Struct({
+  id: QuestId,
+  type: QuestType,
+  titleStringId: StringId,
+  expansion: Expansion,
+  journal: Schema.Struct({ bundle: Schema.String, depotPath: Schema.String }),
+  starts: Schema.Array(QuestStart),
+  objectives: Schema.Array(QuestObjective),
+});
+export type Quest = typeof Quest.Type;
+
+export const QuestIndex = Schema.Struct({
+  region: RegionId,
+  quests: Schema.Array(Quest),
+});
+export type QuestIndex = typeof QuestIndex.Type;
+
 // Pin symbols, in twips of the game's 1920 × 1080 stage (20 per pixel), with
 // the pin's anchor at (0, 0). Path data holds only absolute M, L, Q and Z, and
 // a number has at most one decimal.
