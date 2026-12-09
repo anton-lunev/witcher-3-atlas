@@ -704,12 +704,17 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "pin-custom-name",
       "quest",
       "quest-pin",
+      "quest-start",
     ]);
     expect(
-      ["interior-duplicate-guid", "interior-scale", "interior-texture", "quest-pin"].map(
-        (kind) => unresolvedKinds.filter((each) => each === kind).length,
-      ),
-    ).toEqual([1, 1, 26, 114]);
+      [
+        "interior-duplicate-guid",
+        "interior-scale",
+        "interior-texture",
+        "quest-pin",
+        "quest-start",
+      ].map((kind) => unresolvedKinds.filter((each) => each === kind).length),
+    ).toEqual([1, 1, 26, 114, 64]);
 
     const velen = entry.regions.find((region) => region.id === "velen-novigrad")!;
     const regionDir = dirname(join(first, velen.manifest));
@@ -993,6 +998,52 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       1464.0315,
       -87.595,
       7.6641,
+    );
+
+    // The research's counts: 330 marker blocks, 266 attributed, 20 ambiguous, 44 with no
+    // journal reference; 67 quests of this region have a marker, 38 one with a stored position.
+    expect(sources.starts.markers).toHaveLength(266);
+    expect(
+      sources.starts.unattributed.filter((marker) => marker.reason === "ambiguous"),
+    ).toHaveLength(20);
+    expect(
+      sources.starts.unattributed.filter((marker) => marker.reason === "no-journal-reference"),
+    ).toHaveLength(44);
+    expect(index.quests.filter((candidate) => candidate.starts.length > 0)).toHaveLength(67);
+    const placed = (location: QuestLocation): boolean =>
+      location._tag === "Point" ||
+      location._tag === "SearchArea" ||
+      (location._tag === "MobileTarget" && location.knownPositions.length > 0);
+    expect(
+      index.quests.filter((candidate) => candidate.starts.some((start) => placed(start.location))),
+    ).toHaveLength(38);
+
+    expect(quest.starts).toMatchObject([
+      {
+        marker: "quest-available",
+        graph: { depotPath: "dlc/dlc7/data/sq107_pigs.w2phase", index: 402 },
+        location: { _tag: "MobileTarget", entityTag: "sq107_roaster", knownPositions: [] },
+      },
+    ]);
+    const envoys = index.quests.find(
+      (candidate) => candidate.id === "629E3452-444A67F6-70C1C197-BF6E22EF",
+    )!;
+    const board = envoys.starts.find(
+      (start) =>
+        start.marker === "notice-board" &&
+        start.location._tag === "Point" &&
+        start.location.tag === "poppystone_notice_board",
+    );
+    expect(board?.location._tag === "Point" && board.location.evidence).toMatchObject({
+      join: "layer-entity",
+      depotPath: "levels/novigrad/gameplay/villages/poppystone/noticeboard.w2l",
+      index: 1,
+    });
+    near(
+      board?.location._tag === "Point" ? board.location.position : undefined,
+      929.9149,
+      590.3373,
+      29.7326,
     );
     game.close();
   });

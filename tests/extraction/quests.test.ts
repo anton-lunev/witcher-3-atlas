@@ -485,6 +485,7 @@ test("a tag with several cooked records gives one location per distinct position
         areas: new Map([[1, region.id]]),
         spawns: new Map(),
         questPins: new Map([["lockers.w2qm", [record(0, [at(5)]), record(1, [at(1), at(5)])]]]),
+        starts: { markers: [], unattributed: [] },
       },
       places: createTagIndex(),
       features: [],

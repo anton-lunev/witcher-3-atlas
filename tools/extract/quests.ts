@@ -12,6 +12,7 @@ import {
   QuestIndex,
   type QuestLocation,
   type QuestObjective,
+  type QuestStart,
   type QuestType,
   type RegionId,
   StringId,
@@ -26,6 +27,7 @@ import type { Game } from "./game.ts";
 import { byKey, stableJson } from "./json.ts";
 import type { LayerVisitor } from "./layers.ts";
 import type { StringTable } from "./locales.ts";
+import { type StartMarker, type StartScan, readStartMarkers } from "./quest-starts.ts";
 import { AREAS_FILE, type RegionSource, readAreas } from "./regions.ts";
 import type { SourceCount, UnresolvedRow } from "./report.ts";
 import type { ExtractContext } from "./run.ts";
@@ -112,6 +114,8 @@ export interface QuestSources {
   readonly spawns: ReadonlyMap<string, ReadonlyArray<CommunitySpawn>>;
   /** The records of each region's `questPinFiles`, by the file's depot path, in record order. */
   readonly questPins: ReadonlyMap<string, ReadonlyArray<CookedQuestPin>>;
+  /** The start markers of the quest graphs. */
+  readonly starts: StartScan;
 }
 
 /** What the quest stage of one detail region joins the journals with. */
@@ -432,11 +436,11 @@ function readQuestPins(
 }
 
 /**
- * The quest journals, area numbers, community spawns and cooked quest pins of
- * `game`, read once for every region of `regions`. A journal file that holds
- * no `CJournalQuest` is passed over; a value of the wrong type, a quest type
- * or content type outside the known ones and a child that is not a chunk of
- * the file are corrupt input for that file.
+ * The quest journals, area numbers, community spawns, cooked quest pins and
+ * start markers of `game`, read once for every region of `regions`. A journal
+ * file that holds no `CJournalQuest` is passed over; a value of the wrong
+ * type, a quest type or content type outside the known ones and a child that
+ * is not a chunk of the file are corrupt input for that file.
  */
 export function readQuestSources(game: Game, regions: ReadonlyArray<RegionSource>): QuestSources {
   const journals = game.list(".journal").flatMap(({ bundle, entry }) => {
@@ -448,6 +452,7 @@ export function readQuestSources(game: Game, regions: ReadonlyArray<RegionSource
     areas: readQuestAreas(game, regions),
     spawns: readSpawns(game),
     questPins: readQuestPins(game, regions),
+    starts: readStartMarkers(game, new Set(journals.map((journal) => journal.guid))),
   };
 }
 
@@ -515,11 +520,17 @@ type PinSkip =
   | "mobile-no-position"
   | undefined;
 
+/** The locations of a pin and why it counts as skipped, if it does. */
+interface Located {
+  readonly locations: ReadonlyArray<DirectLocation>;
+  readonly skip: PinSkip;
+}
+
 /**
  * The quest index of `region`: its quests, each with its listed objectives and
  * their locations, joined by the rules of `docs/data-sources.md`, section
- * Quests, part The join to the world; with the three coverage rows of the
- * region and the references left unresolved.
+ * Quests, part The join to the world, and the starts its start markers give;
+ * with the three coverage rows of the region and the references left unresolved.
  */
 export function resolveQuests(
   region: RegionSource,
@@ -579,21 +590,8 @@ export function resolveQuests(
     };
   };
 
-  /** The locations of `pin` and why it counts as skipped, if it does. */
-  const locate = (
-    pin: JournalPin,
-    objective: JournalObjective,
-  ): { readonly locations: ReadonlyArray<DirectLocation>; readonly skip: PinSkip } => {
-    const { tag, radius } = pin;
-    if (tag === undefined) {
-      return { locations: [{ _tag: "Unresolved", reason: "no-tag" }], skip: "no-tag" };
-    }
-    if (objective.area !== undefined && sources.areas.get(objective.area) !== region.id) {
-      return {
-        locations: [{ _tag: "Unresolved", tag, reason: "other-region" }],
-        skip: "other-region",
-      };
-    }
+  /** The pin table from its third row on: the locations of `tag` in the world, and why it counts as skipped, if it does. */
+  const locateTag = (tag: string, radius: number): Located => {
     const found = places.find(tag);
     if (found.length > 0) {
       return {
@@ -656,6 +654,47 @@ export function resolveQuests(
       };
     }
     return { locations: [{ _tag: "Unresolved", tag, reason: "not-found" }], skip: "not-found" };
+  };
+
+  /** The locations of `pin` and why it counts as skipped, if it does. */
+  const locate = (pin: JournalPin, objective: JournalObjective): Located => {
+    const { tag, radius } = pin;
+    if (tag === undefined) {
+      return { locations: [{ _tag: "Unresolved", reason: "no-tag" }], skip: "no-tag" };
+    }
+    if (objective.area !== undefined && sources.areas.get(objective.area) !== region.id) {
+      return {
+        locations: [{ _tag: "Unresolved", tag, reason: "other-region" }],
+        skip: "other-region",
+      };
+    }
+    return locateTag(tag, radius);
+  };
+
+  const markersOf = new Map<string, Array<StartMarker>>();
+  for (const marker of sources.starts.markers) {
+    addTo(markersOf, marker.quest, marker);
+  }
+  /**
+   * The starts of the quest `guid`: its markers in order, the first of each
+   * marker kind and tag, each located as a point pin enabled at startup; a
+   * marker gives one start per location.
+   */
+  const startsOf = (guid: string): ReadonlyArray<QuestStart> => {
+    const seen = new Set<string>();
+    return (markersOf.get(guid) ?? []).flatMap((marker) => {
+      const key = `${marker.marker}:${marker.tag}`;
+      if (seen.has(key)) {
+        return [];
+      }
+      seen.add(key);
+      const graph = { bundle: marker.bundle, depotPath: marker.depotPath, index: marker.chunk };
+      return locateTag(marker.tag, 0).locations.map((location): QuestStart => ({
+        marker: marker.marker,
+        graph,
+        location,
+      }));
+    });
   };
 
   const listedQuests: Array<Quest> = [];
@@ -733,7 +772,7 @@ export function resolveQuests(
       titleStringId: decodeStringId(String(journal.titleStringId)),
       expansion: journal.expansion,
       journal: { bundle: journal.bundle, depotPath: journal.depotPath },
-      starts: [],
+      starts: startsOf(journal.guid),
       objectives: questObjectives,
     });
   }
@@ -793,9 +832,22 @@ export function skipQuests(
 /**
  * The quest rows, without a region, of the quests no region takes: those that
  * store no world (`no-world`) and those whose area no region lists
- * (`unknown-area`), with one unresolved reference per quest.
+ * (`unknown-area`), with one unresolved reference per quest; and the row of
+ * the start markers, with one unresolved reference per marker given no quest.
  */
 export function reportQuestsWithoutRegion(context: ExtractContext, sources: QuestSources): void {
+  const starts = new Tally();
+  starts.found = sources.starts.markers.length + sources.starts.unattributed.length;
+  starts.emitted = sources.starts.markers.length;
+  for (const marker of sources.starts.unattributed) {
+    starts.skip(marker.reason);
+    context.coverage.unresolved({
+      kind: "quest-start",
+      reference: `${marker.depotPath}#${marker.chunk}`,
+      reason: marker.reason,
+    });
+  }
+  context.coverage.source(starts.row("quest-starts", undefined));
   const tallies = new QuestTallies();
   for (const quest of sources.journals) {
     const reason =

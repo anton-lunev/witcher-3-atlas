@@ -288,6 +288,121 @@ const cookedQuestPins = writeResource({
   ],
 });
 
+const Q1 = "A0000000-00000000-00000000-00000001";
+const Q2 = "A0000000-00000000-00000000-00000002";
+
+/** One `QuestScriptParam`: its `name` and its value, a variant of `type`. */
+const param = (name: string, type: string, value: FixtureValue): FixtureValue => ({
+  struct: [prop("name", "CName", name), prop("value", "CVariant", { variant: { type, value } })],
+});
+
+const scriptBlock = (
+  parent: number,
+  functionName: string,
+  parameters: ReadonlyArray<FixtureValue>,
+): FixtureChunk => ({
+  className: "CQuestScriptBlock",
+  parent,
+  properties: [
+    prop("functionName", "CName", functionName),
+    prop("parameters", "array:2,0,QuestScriptParam", parameters),
+  ],
+});
+
+/** `EnableDynamicMappin(tag, enable, type)`. */
+const dynamicMappin = (parent: number, tag: string, enable: boolean, type: string): FixtureChunk =>
+  scriptBlock(parent, "EnableDynamicMappin", [
+    param("tag", "CName", tag),
+    param("enable", "Bool", enable),
+    param("type", "EDM_MappinType", type),
+  ]);
+
+/** `AddErrandsToTheNoticeBoard('fq_board', errands)` with one errand of `errand`'s stored fields. */
+const boardErrand = (
+  parent: number,
+  errand: { readonly key?: string; readonly fact?: string; readonly fluff?: boolean },
+): FixtureChunk =>
+  scriptBlock(parent, "AddErrandsToTheNoticeBoard", [
+    param("boardTag", "CName", "fq_board"),
+    param("errandDetails", "array:2,0,ErrandDetailsList", [
+      {
+        struct: [
+          ...optionalProp("errandStringKey", "String", errand.key),
+          ...optionalProp("newQuestFact", "String", errand.fact),
+          ...optionalProp("displayAsFluff", "Bool", errand.fluff),
+        ],
+      },
+    ]),
+  ]);
+
+const graphBlocks = (blocks: ReadonlyArray<number>): FixtureProperty =>
+  prop(
+    "graphBlocks",
+    "array:2,0,ptr:CGraphBlock",
+    blocks.map((chunk) => ({ chunk })),
+  );
+
+/** A `CJournalPath` with `guid`, and `child` when given. */
+const journalPath = (parent: number, value: string, child?: number): FixtureChunk => ({
+  className: "CJournalPath",
+  parent,
+  properties: [
+    guid(value),
+    ...optionalProp(
+      "child",
+      "ptr:CJournalPath",
+      child === undefined ? undefined : { chunk: child },
+    ),
+  ],
+});
+
+const journalBlock = (parent: number, path: number): FixtureChunk => ({
+  className: "CJournalQuestBlock",
+  parent,
+  properties: [prop("questEntry", "ptr:CJournalPath", { chunk: path })],
+});
+
+/** Quest 1's errand board, two fluff and disabled blocks, and a phase whose own graph holds more markers. */
+const errandGraph = writeResource({
+  chunks: [
+    { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
+    { className: "CQuestGraph", parent: 0, properties: [graphBlocks([2, 5, 6, 7, 8])] },
+    journalBlock(1, 3),
+    journalPath(2, Q1, 4),
+    journalPath(3, "B0000000-00000000-00000000-00000001"),
+    boardErrand(1, { key: "fixture_errand", fact: "fixture_errand_taken" }),
+    boardErrand(1, { key: "fixture_gossip", fluff: true }),
+    dynamicMappin(1, "fq_miller", false, "EDM_QuestAvailable"),
+    { className: "CQuestPhaseBlock", parent: 1, properties: [] },
+    { className: "CQuestGraph", parent: 8, properties: [graphBlocks([10, 11, 12])] },
+    dynamicMappin(9, "fq_roaster", true, "EDM_QuestAvailable"),
+    dynamicMappin(9, "fq_baker", true, "EDM_FixtureOther"),
+    boardErrand(9, { fact: "fixture_errand_again" }),
+  ],
+});
+
+/** A graph that refers to quests 1 and 2, with one marker. */
+const sharedGraph = writeResource({
+  chunks: [
+    { className: "CQuestPhase", properties: [] },
+    { className: "CQuestGraph", parent: 0, properties: [] },
+    journalBlock(1, 3),
+    journalPath(2, Q1),
+    journalBlock(1, 5),
+    journalPath(4, Q2),
+    dynamicMappin(1, "fq_orchard", true, "EDM_EP1QuestAvailable"),
+  ],
+});
+
+/** A graph that refers to no quest, with one marker. */
+const looseGraph = writeResource({
+  chunks: [
+    { className: "CQuest", properties: [] },
+    { className: "CQuestGraph", parent: 0, properties: [] },
+    dynamicMappin(1, "fq_miller", true, "EDM_QuestAvailable"),
+  ],
+});
+
 const resource = (path: string, bytes: Uint8Array, bundle = STARTUP, compression: 0 | 1 = 1) => ({
   bundle,
   path,
@@ -298,7 +413,9 @@ const resource = (path: string, bytes: Uint8Array, bundle = STARTUP, compression
 /**
  * The quests of Fixture Land: four quest journals and a group journal; the
  * layers, cooked quest pins and communities their map pins join to; a notice
- * board pin and a vault interior with its entrance pin. Quest 3 names no
+ * board pin and a vault interior with its entrance pin; three quest graphs
+ * with start markers, one given to quest 1, one shared by quests 1 and 2 and
+ * one that refers to no quest. Quest 3 names no
  * world, quest 4 and objectives C and D have titles the tables lack, and
  * `fq_nowhere` is placed only in a world that is no region.
  */
@@ -381,6 +498,9 @@ export const questsPart: FixturePart = {
       ),
     ),
     resource("game/hub_pins/fixture_land.w2qm", cookedQuestPins),
+    resource("gameplay/quests/fixture_errand.w2phase", errandGraph),
+    resource("gameplay/quests/fixture_shared.w2phase", sharedGraph),
+    resource("gameplay/quests/fixture_loose.w2quest", looseGraph),
   ],
   textures: [flatPicture(VAULT, 320, 320, [255, 255, 0])],
   strings: [
