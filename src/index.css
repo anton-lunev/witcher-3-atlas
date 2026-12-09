@@ -126,7 +126,11 @@
   --spacing-w3-card-anchor: 318px;
   --spacing-w3-card-bottom: 106px;
   --spacing-w3-edge-gutter: 10px;
-  --spacing-w3-mobile-map: 62dvh;
+  --spacing-w3-mobile-map: 55dvh;
+  --spacing-w3-phone-panel: calc(
+    100dvh - var(--spacing-w3-mobile-map) - var(--spacing-w3-tracker-title) - 2 *
+      var(--spacing-w3-edge-gutter)
+  );
   --spacing-w3-viewport-inner: calc(100vw - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-dialog-height: calc(100dvh - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-journal-right: 46px;
@@ -289,6 +293,13 @@
 @media (width < 48rem) {
   :root {
     --w3-type-scale: 0.8;
+  }
+}
+
+/* Phones: the map is fixed under the page, so a part scrolled into view stops above it (section 9.4). */
+@media (width < 64rem) {
+  :root:has(.atlas-map) {
+    scroll-padding-bottom: var(--spacing-w3-mobile-map);
   }
 }
 

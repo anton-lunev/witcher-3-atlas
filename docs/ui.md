@@ -470,7 +470,7 @@ Plan 04 Task 1's inventory stands, with the rows later plans add. The look of ea
 
 Atlas element, section 12. The field is the game's text input: `frameInput` at the field's width and 50 px high, `#ffffff` at 0.098 inside, 28 px text in `#cba084` (the `--text-w3-field` token, the same on every screen), the placeholder at 0.4. The text is set where overlay 34 sets the input's field (`textField` at (7, 7), 286 × 37.3, no margins): the pen 9 px from each side (the field's 7 plus the 2 px gutter) and the baseline at 9 + 18100 / 20480 × 28 = 33.75 px. Chromium centres an input's line in its content box; without padding below it lays the baseline out at 34, 0.25 px under the game's, as whole px allow. The atlas's first choice, a `10px` inset inside the input's 1 px border, set the pen 2 px further in and the baseline 0.25 px lower (Plan 04 Task 16). Keyboard focus shows the map's white selection frame, pulsing, and the accent outline. The result list is not prototyped; it uses the legend row's look (row band, 22 px `#dfdede`, the selection frame on the highlighted option, from `data-highlighted`).
 
-The field is a UI SDK `Autocomplete`: MiniSearch ranks the results (`filter={false}`), the first is highlighted (`autoHighlight`), and the arrow keys stop at either end (`loop={false}`). A person's choice arrives with its item; an agent's `setValue` with a result's name or id arrives as the entry's id, which the box looks up only for an agent, so typed text never chooses. Once typing pauses, the result count is announced through `search.resultCount`. The list is the component's popup in the top layer, right under the field and as wide as it, at every width: below 64 rem it lies over the column instead of pushing it down, on the page's fill (`--w3-screen`), so the buttons under it do not show through the translucent rows. It scrolls inside the room below the field, and from 64 rem inside `--search-results-max-height` when the page sets it. "No places found" is the component's empty status. It sits outside the popup, so it is in the page before its message, and while nothing matches the list stays closed and Escape reaches the page. Escape clears the field, except while an input method composes; while results show it stops there, otherwise it goes on to the page.
+The field is a UI SDK `Autocomplete`: MiniSearch ranks the results (`filter={false}`), the first is highlighted (`autoHighlight`), and the arrow keys stop at either end (`loop={false}`). A person's choice arrives with its item; an agent's `setValue` with a result's name or id arrives as the entry's id, which the box looks up only for an agent, so typed text never chooses. Once typing pauses, the result count is announced through `search.resultCount`. The list is the component's popup in the top layer, right under the field and as wide as it, at every width: below 64 rem it lies over the column instead of pushing it down, on the page's fill (`--w3-screen`), so the buttons under it do not show through the translucent rows. It scrolls inside the room below the field, which below 64 rem ends at the fixed map's top (section 9.4), and from 64 rem inside `--search-results-max-height` when the page sets it. "No places found" is the component's empty status. It sits outside the popup, so it is in the page before its message, and while nothing matches the list stays closed and Escape reaches the page. Escape clears the field, except while an input method composes; while results show it stops there, otherwise it goes on to the page.
 
 ### 6.5 Filter rows
 
@@ -672,7 +672,7 @@ The map draws QuestReturn as this font character, not as the HUD minimap's vecto
 | Width | Layout | Source |
 |---|---|---|
 | From 64 rem (1024 px) | The game's screen: parts at their 1080p positions, each anchored to the screen edge or corner the game anchors it to | atlas, from the game's stage |
-| Below 64 rem | One column: tab row, search and Filters button, map, Shortcuts, layer switch, card, notice | Plan 04 |
+| Below 64 rem | One column: tab row, search and Filters button, Shortcuts, layer switch, card, notice; the map fixed under it (section 9.4) | Plan 04, atlas |
 | Below 48 rem | The atlas's own text at type scale 0.8 | atlas |
 
 Plan 04's 48 rem aside breakpoint moves to 64 rem: the game's legend and tooltip need 1024 px.
@@ -717,12 +717,19 @@ The group header at (91.2, 164.7), the first quest row's box at (79.85, 230.21),
 |---|---|---|
 | Tab row | 110 px | The same tabs, centred |
 | Bar | search field and Filters button, 10 px padding and gap | The Filters button is the atlas's button with `aria-expanded` |
-| Map | 62 dvh | Plan 04 |
-| Filter panel | over the map's top, the panel fill with the legend | Closed at first (Plan 04); before the map in the Tab order |
-| Shortcut list opener | under the map, 136 px wide, 10 px from the left | Sits 10 px above the layer switch. |
+| Map | 55 dvh, fixed to the bottom of the screen | Over the page, with a 1 px top line in `--w3-frame` and the page's fill where no tile is drawn |
+| Filter panel | under the Filters button, the panel fill with the legend | Closed at first (Plan 04); before the map in the Tab order |
+| Journal | under its title, at most `--spacing-w3-phone-panel` tall, scrolling inside | Closed at first |
+| Shortcut list opener | under the filter panel, 136 px wide, 10 px from the left | Sits 10 px above the layer switch. |
 | Layer switch | below Shortcuts, 10 px from the left | Keeps its width up to the available space. |
-| Feature card | below the layer switch, full width less 10 px each side | The page scrolls |
+| Feature card | below the layer switch, full width less 10 px each side | |
 | Notice | under the card | |
+
+The page scrolls above the fixed map; its bottom padding is the map's height, so its end scrolls clear of the map. The map never moves: an opened panel, a scroll or a card leaves it in place, and a pinned floor preview stays on the point it was opened from. The alternative was a bottom sheet over the map, but at 360 × 740 the tab row, the region controls and a panel of useful height left the map under half the screen, and the page could still scroll it away.
+
+- A panel that opens (the filter panel, the journal) and a new feature card scroll into view above the map: the root's `scroll-padding-bottom` is the map's height. A panel is at most the room above the map less its 46 px trigger and two 10 px gaps (`--spacing-w3-phone-panel`), so its trigger stays in view with it.
+- The search results end at the map's top: the list's height is the component's available height less the map's.
+- At 390 × 844 the map is 464 px, the room above it 380 px; at 360 × 740, 407 px and 333 px, which still shows the region name, the search field, the journal's title and the Filters button before any scroll.
 
 ## 10. Accessibility
 
@@ -1089,7 +1096,7 @@ These have no original in the game. Each is built from the game's tokens and the
 | Element | Derived from | What is taken |
 |---|---|---|
 | Search field | the text input (overlay 34, `shared.textInput`) | `frameInput`, the white fill at 0.098, 28 px `#cba084`, the placeholder at 0.4; the map selection frame on focus |
-| Filter list on phones | the legend (worldmap 623) | the same rows in the panel fill, over the map's top; the layer switch stays under the map (section 9.4) |
+| Filter list on phones | the legend (worldmap 623) | the same rows in the panel fill, under the Filters button and above the fixed map (section 9.4) |
 | Layer switch | the pin category button (worldmap 620) | frame 616, the two arrows, 21 px `#ebe3d9` upper case, the map selection frame on focus |
 | Region switch | the region box (worldmap 792) | the box as a button when the atlas offers another region; not prototyped |
 | Shortcut dialog | the message dialog (overlay 400) | the dialog with key hints (214) and a check box row (406) |
