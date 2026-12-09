@@ -197,6 +197,68 @@ export const CoverageReport = Schema.Struct({
 });
 export type CoverageReport = typeof CoverageReport.Type;
 
+// Building interiors: each placed interior, its floors with their pictures and
+// where each picture lies in the world, and the entrance pins linked to them.
+export const InteriorId = Schema.String.pipe(Schema.brand("InteriorId"));
+export type InteriorId = typeof InteriorId.Type;
+
+export const FloorImage = Schema.Struct({
+  // Relative to the interiors file.
+  path: Schema.String,
+  width: Schema.Int.check(Schema.isGreaterThan(0)),
+  height: Schema.Int.check(Schema.isGreaterThan(0)),
+});
+export type FloorImage = typeof FloorImage.Type;
+
+export const InteriorFloor = Schema.Struct({
+  id: FloorId,
+  // The game's picture name, "" when the area has none.
+  name: Schema.String,
+  // Absent for an unmapped floor.
+  image: Schema.optionalKey(FloorImage),
+  centre: WorldPoint,
+  // Degrees.
+  yaw: Schema.Finite,
+  metresPerPixel: Schema.Finite,
+  footprint: Schema.Array(WorldPoint),
+  minZ: WorldMetres,
+  maxZ: WorldMetres,
+});
+export type InteriorFloor = typeof InteriorFloor.Type;
+
+export const InteriorEntrance = Schema.Struct({
+  featureId: FeatureId,
+  floorId: FloorId,
+  position: WorldPosition,
+  link: Schema.Literals(["inside", "nearest"]),
+  // Metres; 0 for an `inside` link.
+  distance: Schema.Finite,
+});
+export type InteriorEntrance = typeof InteriorEntrance.Type;
+
+export const Interior = Schema.Struct({
+  id: InteriorId,
+  kind: Schema.Literals(["entity", "component"]),
+  tags: Schema.Array(Schema.String),
+  position: WorldPosition,
+  expansion: Expansion,
+  floors: Schema.Array(InteriorFloor),
+  entrances: Schema.Array(InteriorEntrance),
+  source: SourceRef,
+  evidence: Schema.Struct({
+    placement: Schema.Literals(["entity-position", "component-position"]),
+    footprint: Schema.Literals(["stored", "computed"]),
+    entrances: Schema.Literal("position"),
+  }),
+});
+export type Interior = typeof Interior.Type;
+
+export const InteriorIndex = Schema.Struct({
+  region: RegionId,
+  interiors: Schema.Array(Interior),
+});
+export type InteriorIndex = typeof InteriorIndex.Type;
+
 // Pin symbols, in twips of the game's 1920 × 1080 stage (20 per pixel), with
 // the pin's anchor at (0, 0). Path data holds only absolute M, L, Q and Z, and
 // a number has at most one decimal.
