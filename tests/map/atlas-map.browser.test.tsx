@@ -286,6 +286,142 @@ test("a move away and back before the page commits is not pulled back when both 
   expect(view.getCenter()).toEqual([-60, 10]);
 });
 
+// 8192 × 4096 m: in the 512 px wide element, covering needs about 6.5 m per pixel, coarser than the
+// 4 m of the finest artwork, so the region covers the map (docs/ui.md section 9.5).
+const WIDE = regionOf([layerOf("regional"), layerOf("outdoor")], {
+  minX: -4096,
+  minY: -2048,
+  maxX: 4096,
+  maxY: 2048,
+});
+const inside = (inner: Array<number>, outer: Array<number>): boolean =>
+  inner[0]! >= outer[0]! - 1e-6 &&
+  inner[1]! >= outer[1]! - 1e-6 &&
+  inner[2]! <= outer[2]! + 1e-6 &&
+  inner[3]! <= outer[3]! + 1e-6;
+
+test("without a camera a large region covers the map, centred, and cannot zoom out past it", async () => {
+  recordImages();
+  const { map, moves } = await mount({ region: WIDE });
+  const view = map.getView();
+  const [, height] = map.getSize()!;
+  const cover = 4096 / height!;
+  expect(view.getCenter()).toEqual([0, 0]);
+  expect(view.getResolution()).toBeCloseTo(cover, 9);
+  // the visible area spans the region's full height and lies inside it: no empty band
+  const extent = viewExtent(WIDE.manifest);
+  const visible = view.calculateExtent();
+  expect(inside(visible, extent)).toBe(true);
+  expect(visible[3]! - visible[1]!).toBeCloseTo(4096, 6);
+  expect(moves.at(-1)?.x).toBe(0);
+  // zooming out stops at cover; a pan may bring the region's edge to the middle, so a place under a
+  // panel can always be dragged into view
+  view.setResolution(8);
+  expect(view.getResolution()).toBeCloseTo(cover, 9);
+  view.setCenter([5000, -3000]);
+  expect(view.getCenter()).toEqual([4096, -2048]);
+});
+
+test("the cover limit follows the map's size", async () => {
+  recordImages();
+  const { map } = await mount({ region: WIDE });
+  const view = map.getView();
+  const element = map.getTargetElement()!;
+  const [width, tall] = map.getSize()!;
+  // half as tall: cover is set by the height, so the limit doubles
+  element.style.height = `${Math.round(element.clientHeight / 2)}px`;
+  map.updateSize();
+  const [, height] = map.getSize()!;
+  expect(height).toBe(Math.round(tall! / 2));
+  const cover = Math.min(8192 / width!, 4096 / height!);
+  view.setResolution(8);
+  expect(view.getResolution()).toBeCloseTo(Math.min(cover, 8), 9);
+  // and back
+  element.style.height = "";
+  map.updateSize();
+  view.setResolution(8);
+  expect(view.getResolution()).toBeCloseTo(4096 / map.getSize()![1]!, 9);
+});
+
+test("a camera in the URL wins over the cover, within the cover's limit", async () => {
+  recordImages();
+  const { map } = await mount({ region: WIDE, camera: { x: 1000, y: 500, res: 4 } });
+  const view = map.getView();
+  expect([view.getCenter(), view.getResolution()]).toEqual([[1000, 500], 4]);
+  const zoomedOut = await mount({ region: WIDE, camera: { x: 1000, y: 500, res: 8 } });
+  const [, height] = zoomedOut.map.getSize()!;
+  expect(zoomedOut.map.getView().getResolution()).toBeCloseTo(4096 / height!, 9);
+});
+
+test("one wheel notch from the default view zooms in by a sixth of a doubling at least", async () => {
+  recordImages();
+  await page.viewport(1280, 1000);
+  try {
+    // 2940 m in the 700 px map: cover is 4.2 m per pixel, just above the 4 of the coarser artwork
+    const region = regionOf([layerOf("regional"), layerOf("outdoor")], {
+      minX: -4096,
+      minY: -1470,
+      maxX: 4096,
+      maxY: 1470,
+    });
+    const { map } = await mount({ region });
+    const view = map.getView();
+    const [, height] = map.getSize()!;
+    const cover = 2940 / height!;
+    expect(view.getResolution()).toBeCloseTo(cover, 9);
+    const viewport = map.getViewport()!;
+    const box = viewport.getBoundingClientRect();
+    // Chrome's notch is 100 px; OpenLayers zooms one level per 300 px, and a level is at least √2
+    viewport.dispatchEvent(
+      new WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left + box.width / 2,
+        clientY: box.top + box.height / 2,
+        deltaY: -100,
+      }),
+    );
+    await expect.poll(() => view.getResolution()!).toBeLessThan(cover / Math.SQRT2 ** (1 / 3));
+  } finally {
+    await page.viewport(414, 896);
+  }
+});
+
+test("a region too small to cover without enlarging its finest artwork past its pixels shows whole", async () => {
+  recordImages();
+  // 512 m in 512 px needs 1 m per pixel; the finest artwork is 4, so the view contains the region
+  const { map } = await mount();
+  const view = map.getView();
+  view.setResolution(8);
+  expect(view.getResolution()).toBe(8);
+});
+
+// OpenLayers' default map interactions zoom with the wheel only while a target with a tabindex has focus.
+test("the wheel over the map zooms while another control has focus", async () => {
+  recordImages();
+  const { map } = await mount({ camera: { x: 0, y: 0, res: 8 } });
+  const outside = document.createElement("button");
+  document.body.append(outside);
+  try {
+    outside.focus();
+    expect(document.activeElement).toBe(outside);
+    const viewport = map.getViewport()!;
+    const box = viewport.getBoundingClientRect();
+    const wheel = new WheelEvent("wheel", {
+      bubbles: true,
+      cancelable: true,
+      clientX: box.left + box.width / 2,
+      clientY: box.top + box.height / 2,
+      deltaY: -300,
+    });
+    viewport.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(true);
+    await expect.poll(() => map.getView().getResolution()).toBeLessThan(8);
+  } finally {
+    outside.remove();
+  }
+});
+
 test("the map component was compiled by React Compiler", () => {
   expect(AtlasMap.toString()).toContain("$[");
 });

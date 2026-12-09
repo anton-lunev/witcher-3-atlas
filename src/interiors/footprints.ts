@@ -32,6 +32,8 @@ export function createFootprintLayer(index: InteriorIndex): FootprintVectorLayer
     source: new VectorSource({ features }),
     zIndex: FOOTPRINT_LAYER_Z,
     properties: { overlay: FOOTPRINT_OVERLAY },
+    updateWhileInteracting: true,
+    updateWhileAnimating: true,
     style: (feature) => (feature.getId() === layer.get(HOVERED_FLOOR) ? hover : rest),
   });
   return layer;

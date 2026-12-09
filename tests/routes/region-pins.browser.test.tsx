@@ -374,13 +374,13 @@ test("from 64 rem the result list ends above the legend and scrolls", async () =
   await searchField().fill("crossing");
   const list = page.getByRole("listbox", { name: en.search.results });
   await expect.element(list).toBeVisible();
-  const legend = page.getByRole("region", { name: en.filters.heading }).element();
+  const up = page.getByRole("button", { name: en.filters.scrollUp }).element();
   const box = list.element().getBoundingClientRect();
   const style = getComputedStyle(list.element());
   expect(style.overflowY).toBe("auto");
-  // The legend's up arrow is 22.3 px above its rows.
+  // The legend's up arrow starts 22 px above its rows; the list ends 0.3 px above that.
   expect(box.top + Number.parseFloat(style.maxHeight)).toBeLessThanOrEqual(
-    legend.getBoundingClientRect().top - 22.3,
+    up.getBoundingClientRect().top - 0.3,
   );
 });
 
@@ -445,4 +445,60 @@ test("a region page draws no canvas outside the map: the game's pictures are ima
   expect(
     [...document.querySelectorAll("canvas")].filter((canvas) => !map.contains(canvas)),
   ).toEqual([]);
+});
+
+test("hovering a pin without a label shows its name at once, and a labelled or selected pin shows none", async () => {
+  await open(
+    `/fixture-land?x=0&y=0&res=2&sel=${encodeURIComponent("fixture-land/Harbor/old_quay")}`,
+  );
+  await expect.element(showing(5, 6)).toBeVisible();
+  await quiet();
+  const { width, height } = map().element().getBoundingClientRect();
+  // the view is centred on (0, 0) at 2 m per pixel
+  const at = (x: number, y: number) => ({
+    position: { x: Math.round(width / 2 + x / 2), y: Math.round(height / 2 - y / 2) },
+  });
+  const tooltip = page.getByRole("tooltip");
+  // the mill has no name of its own: its type's name
+  await userEvent.hover(map(), at(-100, 150));
+  await expect.element(tooltip).toHaveTextContent("Signpost");
+  await userEvent.hover(map(), at(0, 100));
+  await expect.element(tooltip).not.toBeInTheDocument();
+  // the crossing's label is drawn under it, and the selected quay's name heads its card
+  await userEvent.hover(map(), at(100, 50));
+  await expect.poll(() => map().element().hasAttribute("data-over-pin")).toBe(true);
+  await userEvent.hover(map(), at(200, 150));
+  await expect.poll(() => map().element().hasAttribute("data-over-pin")).toBe(true);
+  await wait(100);
+  expect(tooltip.elements()).toHaveLength(0);
+  expect(sel()).toBe("fixture-land/Harbor/old_quay");
+});
+
+test("a place at the edge of a region that covers the map comes to the middle of the map when chosen in search", async () => {
+  // 16 km by 8 km: the view covers the map at the coarsest artwork, and the crossing lies 92 m inside
+  // the east edge, under the journal at the default view
+  serve({
+    ...FILES,
+    "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": manifestOf(
+      "fixture-land",
+      [layerOf("regional"), layerOf("outdoor")],
+      { minX: -8192, minY: -4096, maxX: 8192, maxY: 4096 },
+    ),
+    "/data/regions/fixture-land/features.0000000000000000.json": {
+      region: "fixture-land",
+      features: FEATURES.map((feature) =>
+        feature.id === CROSSING
+          ? { ...feature, position: { ...feature.position, x: 8100, y: 0 } }
+          : feature,
+      ),
+    },
+  });
+  await open("/fixture-land");
+  await chooseCrossing();
+  await expect.poll(sel).toBe(CROSSING);
+  await expect.poll(() => location.search.startsWith("?x=8100&y=0&")).toBe(true);
+  // the middle of the map is not under a panel
+  const box = map().element().getBoundingClientRect();
+  const middle = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  expect(map().element().contains(middle)).toBe(true);
 });

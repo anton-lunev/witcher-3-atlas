@@ -12,6 +12,7 @@ import { QuestTypeFilter } from "../quests/QuestTypeFilter.tsx";
 import { filtersAtom } from "../state/preferences.ts";
 import { FILTER_GROUP, FilterHeader, FilterRow, LegendIcon, toggled } from "./FilterRow.tsx";
 import { GameSymbol } from "./gameUi.tsx";
+import { GroupPinsSetting } from "./GroupPinsSetting.tsx";
 
 // See docs/ui.md §6.5 for the legend's row pitch.
 const ROW_HEIGHT = 35;
@@ -60,6 +61,10 @@ export function MapFilters(props: {
           total: formatNumber(counts.total, i18n.language),
         })}
       </p>
+      {/* Room above the list for its up arrow (docs/ui.md section 6.5). */}
+      <div className="mb-6">
+        <GroupPinsSetting />
+      </div>
       <FilterList>
         <div role="group" aria-labelledby={categoriesId} className={FILTER_GROUP}>
           <FilterHeader id={categoriesId} name={t("filters.categories")} />

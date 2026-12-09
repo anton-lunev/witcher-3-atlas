@@ -1,13 +1,17 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useEffect, useState } from "react";
 import type { Feature, FeatureId } from "../data/schema.ts";
-import type { Filters } from "../state/preferences.ts";
+import { groupPinsAtom, type Filters } from "../state/preferences.ts";
 import {
   createFeatureLayer,
   refreshLayerTokens,
   setLayerArt,
   setLayerFilters,
+  setLayerGrouping,
   setLayerLabels,
   setLayerSelection,
+  setLayerSplitResolution,
+  splitResolution,
 } from "./features.ts";
 import { useMap } from "./MapContext.ts";
 import type { PinArtSet } from "./pin-art.ts";
@@ -23,6 +27,7 @@ export function FeatureLayer(props: {
   readonly labels: ReadonlyMap<FeatureId, string>;
 }): null {
   const map = useMap();
+  const grouped = useAtomValue(groupPinsAtom);
   const [layer] = useState(() => createFeatureLayer(props.features, props.filters, props.art));
   useEffect(() => {
     map.addLayer(layer);
@@ -33,6 +38,12 @@ export function FeatureLayer(props: {
       map.removeLayer(layer);
     };
   }, [map, layer]);
+  useEffect(() => {
+    setLayerSplitResolution(layer, splitResolution(map.getView().getMinResolution()));
+  }, [map, layer]);
+  useEffect(() => {
+    setLayerGrouping(layer, grouped);
+  }, [layer, grouped]);
   useEffect(() => {
     setLayerFilters(layer, props.filters);
   }, [layer, props.filters]);

@@ -1,0 +1,17 @@
+import { useAtom } from "@effect/atom-react";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { groupPinsAtom } from "../state/preferences.ts";
+import { GameCheckbox } from "./GameCheckbox.tsx";
+
+// The check box row (overlay 406) on the legend's row band (docs/ui.md section 6.5).
+export function GroupPinsSetting(): ReactNode {
+  const { t } = useTranslation();
+  const [grouped, setGrouped] = useAtom(groupPinsAtom);
+  return (
+    <label className="w3-sel-check flex min-h-8.75 w-fit cursor-pointer items-center gap-2.75 bg-w3-row pr-2.5 pl-1 text-w3-text w3-type-row has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible">
+      <GameCheckbox checked={grouped} onChange={setGrouped} />
+      <span>{t("filters.groupPins")}</span>
+    </label>
+  );
+}
