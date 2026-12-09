@@ -1,5 +1,5 @@
 import { useAtom } from "@effect/atom-react";
-import { useFormatForDisplay, type HotkeyChord } from "@tanstack/react-hotkeys";
+import { useFormatForAria, useFormatForDisplay, type HotkeyChord } from "@tanstack/react-hotkeys";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
@@ -14,7 +14,7 @@ import { singleKeyShortcutsAtom } from "../state/preferences.ts";
 import { DIALOG_MESSAGE, DIALOG_TITLE, HINT_LABEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { GameDialogPanel } from "../ui/GameDialog.tsx";
-import { shortcuts, type ShortcutId } from "./registry.ts";
+import { shortcuts } from "./registry.ts";
 
 export function ShortcutKey(props: { readonly hotkey: HotkeyChord }): ReactNode {
   const formatForDisplay = useFormatForDisplay();
@@ -47,6 +47,25 @@ export function KeyHint(props: {
   );
 }
 
+export function ShortcutHintBar(): ReactNode {
+  const { t } = useTranslation();
+  const available = useFormatForAria();
+  return (
+    // Inset from the desktop stage edges to the rounded baseline and right edge (docs/ui.md §6.3).
+    <div
+      aria-hidden="true"
+      data-testid="shortcut-hints"
+      className="pointer-events-none absolute inset-x-33 bottom-16.5 hidden flex-wrap justify-end gap-x-3.75 gap-y-2 lg:flex rtl:justify-start"
+    >
+      {shortcuts
+        .filter(({ hotkey }) => available(hotkey) !== undefined)
+        .map(({ id, hotkey, label }) => (
+          <KeyHint key={id} hotkey={hotkey} label={label(t)} />
+        ))}
+    </div>
+  );
+}
+
 export function ShortcutCheckRow(props: {
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
@@ -69,17 +88,6 @@ export function ShortcutHelpPanel(props: {
   const { t } = useTranslation();
   const Heading = props.modal ? DialogTitle : "h2";
   const Description = props.modal ? DialogDescription : "p";
-  const labels: Readonly<Record<ShortcutId, string>> = {
-    search: t("shortcuts.search"),
-    searchPalette: t("shortcuts.searchPalette"),
-    close: t("shortcuts.close"),
-    layer: t("shortcuts.layer"),
-    filters: t("shortcuts.filters"),
-    floorDown: t("shortcuts.floorDown"),
-    floorUp: t("shortcuts.floorUp"),
-    help: t("shortcuts.help"),
-    quests: t("shortcuts.quests"),
-  };
   return (
     <GameDialogPanel
       className="max-h-w3-dialog-height w-w3-viewport-inner max-w-w3-dialog overflow-y-auto"
@@ -90,7 +98,7 @@ export function ShortcutHelpPanel(props: {
         <dl className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 leading-tight">
           {shortcuts.map((shortcut) => (
             <div key={shortcut.id} className="contents">
-              <dt className={HINT_LABEL}>{labels[shortcut.id]}</dt>
+              <dt className={HINT_LABEL}>{shortcut.label(t)}</dt>
               <dd className="justify-self-end">
                 <ShortcutKey hotkey={shortcut.hotkey} />
               </dd>

@@ -49,7 +49,7 @@ import { ObjectiveLayer } from "../quests/ObjectiveLayer.tsx";
 import { QuestPanel } from "../quests/QuestPanel.tsx";
 import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
-import { ShortcutHelp } from "../shortcuts/ShortcutHelp.tsx";
+import { ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
 import { filtersAtom, lastViewAtom, spoilersAtom } from "../state/preferences.ts";
@@ -449,6 +449,7 @@ function RegionPage(): ReactNode {
           aria-hidden="true"
           className="absolute top-24 right-0.5 bottom-26 -left-0.5 w3-vignette max-lg:hidden"
         />
+        {dialogOpen ? null : <ShortcutHintBar />}
         <div
           className={`${PART} flex flex-col items-start gap-2.5 lg:bottom-29.75 lg:left-12 lg:gap-1.25`}
         >

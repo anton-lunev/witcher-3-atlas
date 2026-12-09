@@ -323,7 +323,7 @@ Bitmaps are drawn at the game's size from the texture atlases the extractor read
 
 ### 4.4 Key cap
 
-worldmap 68 at scale 0.75: a rounded rectangle 37.58 × 31.52 px, ring and face `#191919`, the face the stretched centre slice; the key letter 21 px `#c0ae8c`. Longer key names widen the cap. The letter's baseline is 22.88 px below the cap's top (the field at y 6.26 against the cap's 3.44, then the 2 px gutter and 18100 / 20480 × 28, × 0.75). In the game's key hint (InputFeedbackButton, worldmap 214) the label's field starts 5 px after the cap's width (`TEXT_PADDING_KEYBOARD`), so its text starts 6.82 px right of the cap, and its baseline is 23.8 px below the cap's top. The atlas's `KeyHint` has that layout (Plan 04 Task 16; the first version put the label 15 px away), but only `/design` shows it: the hint bar of section 6.3 is not built, and the shortcut list (section 6.11) sets its labels and caps in a grid of its own. The `#292623` box of the same button (`mcClickRect`, character 63) is shown by `InputFeedbackButton` only when it writes the key as a bracketed text label; the game's hint bar does not use it.
+worldmap 68 at scale 0.75: a rounded rectangle 37.58 × 31.52 px, ring and face `#191919`, the face the stretched centre slice. The key letter is 21 px `#c0ae8c`. Longer key names widen the cap. The letter's baseline is 22.88 px below the cap's top (the field at y 6.26 against the cap's 3.44, then the 2 px gutter and 18100 / 20480 × 28, × 0.75). In the game's key hint (InputFeedbackButton, worldmap 214) the label's field starts 5 px after the cap's width (`TEXT_PADDING_KEYBOARD`), so its text starts 6.82 px right of the cap, and its baseline is 23.8 px below the cap's top. The region hint bar and `/design` use `KeyHint`, with a 7 px gap between the cap and label. Both use the game's extracted `frameKey` SVG, which the fidelity check measures as `frames/frameKey/rest` (section 11.6). The shortcut list (section 6.11) sets the same caps and labels in a grid. The `#292623` box (`mcClickRect`, character 63) belongs to the bracketed text variant of `InputFeedbackButton`.
 
 ### 4.5 Glow and shadow
 
@@ -463,7 +463,7 @@ Plan 04 Task 1's inventory stands, with the rows later plans add. The look of ea
 - The change-menu arrows (`btnChangeMenu`, 29 × 26 at scale 1) sit 27.25 px below the tab icon's top, the right one from 143.75 px right of the bar's centre, the left one turned by 180° and ending 152.75 px left of it. They are decorative: there is no other tab to change to. The selected bands (121.03 × 76.19) start 4.2 px left of the tab and 4.95 px above its icon. The atlas rounds these places to whole px (arrows at 144 and −182 from the centre, the bands at −4 and −5, the tab 110 wide, its icon box 47).
 - Each tab is a UI SDK `Button` that renders the router's link, so it stays a link and an agent can press it.
 - The large "WORLD MAP" heading with neighbouring titles of the first version is removed: that was the 2019 build's look.
-- Hint bar: not built, and no plan task builds it (section 4.4); the shortcut list (section 6.11) shows the keys instead. The game's place, kept for a later choice: key hints right-aligned ending at x 1788.25, y 1006, 15 px from one label's end to the next key (`ModuleInputFeedback` BUTTONS_PADDING 15), only shortcuts that exist (section 6.12), hidden below 64 rem.
+- Hint bar. The region page right-aligns `KeyHint` pairs (section 4.4) 132 px from the stage's right edge, rounding the game's x 1788.25 to 1788 at 1920 × 1080. The label baseline is at y 1006, 74 px from the stage bottom. The gap from one label's end to the next key is 15 px (`ModuleInputFeedback` `BUTTONS_PADDING`). The bar shows the active region shortcuts from the Key guide's registry and follows the single-key setting (sections 6.11 and 6.12). Pairs wrap when space runs out. The bar is hidden below 64 rem, while a dialog is open, and from the accessibility tree.
 - The fan-work notice sits at the bottom left (x 59.2, y 1011.75), section 12.
 
 ### 6.4 Search field and results
@@ -697,7 +697,7 @@ Positions are the game's stage coordinates (x, y), at their run-time places wher
 | Tracker | quest box at 1874, 175 | top right | game files (648) |
 | Quest panel (Plan 05) | top y 231, right edge x 1874, 594 px wide, under the tracker's title box | top right | atlas (section 6.13) |
 | Feature card | anchor bottom at y 974, left edge x 642 | bottom centre | game files (656) |
-| Hint bar (not built, section 6.3) | right end at 1788.25, y 1006 | bottom right | game files (hint bar 137.65 to 1788.25) |
+| Hint bar (section 6.3) | right end at 1788, label baseline at y 1006 | bottom right | game files (hint bar 137.65 to 1788.25), rounded by the atlas |
 
 The desktop search list keeps at least three 35 px rows. At full stage height it stops before the legend's up arrow. Below roughly 803 px tall the list can overlap the legend and stacks above it.
 
