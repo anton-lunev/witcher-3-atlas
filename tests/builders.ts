@@ -1,4 +1,4 @@
-﻿// Data builders shared by the unit and browser tests. No `node:` imports and no browser globals;
+// Data builders shared by the unit and browser tests. No `node:` imports and no browser globals;
 // app-free: it imports nothing but `effect` and the schemas.
 import { Schema } from "effect";
 import {
@@ -145,3 +145,66 @@ export const interior = (
 /** The fixture region's interior index, decoded. */
 export const index = (interiors: ReadonlyArray<typeof Interior.Encoded>): InteriorIndex =>
   Schema.decodeSync(InteriorIndex)({ region: "fixture-land", interiors });
+
+export const FIXTURE_INTERIORS = [
+  interior(
+    "cave",
+    [
+      floor(
+        "cave.t",
+        "fixture_cave",
+        { x: -80, y: -100 },
+        0,
+        rect(-110, -120, -50, -80),
+        -5,
+        5,
+        [480, 320],
+      ),
+    ],
+    [
+      entrance("fixture_cave_back", "cave.t", "nearest", 10, { x: -80, y: -74, z: 13 }),
+      entrance("fixture_cave_mouth", "cave.t", "inside", 0, { x: -108, y: -100, z: 0 }),
+    ],
+  ),
+  interior(
+    "house",
+    [
+      floor(
+        "house.1",
+        "fixture_house_1",
+        { x: -100, y: -150 },
+        90,
+        rect(-103, -153, -97, -147),
+        20,
+        22.75,
+        [48, 48],
+      ),
+      floor(
+        "house.2",
+        "fixture_house_2",
+        { x: -100, y: -150 },
+        90,
+        rect(-104, -154, -96, -146),
+        23,
+        26,
+        [64, 64],
+      ),
+    ],
+    [entrance("fixture_house_door", "house.1", "inside", 0, { x: -100, y: -152, z: 21 })],
+  ),
+  interior(
+    "lost",
+    [
+      floor(
+        "lost.t",
+        "fixture_missing",
+        { x: -180, y: -180 },
+        0,
+        rect(-190, -190, -170, -170),
+        0,
+        4,
+      ),
+    ],
+    [],
+  ),
+];

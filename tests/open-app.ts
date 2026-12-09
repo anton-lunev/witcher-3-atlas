@@ -1,4 +1,4 @@
-﻿// Opens the whole app in the browser tests, and keeps their URL changes from leaking.
+// Opens the whole app in the browser tests, and keeps their URL changes from leaking.
 import { AtomRegistry } from "effect/reactivity";
 import { createElement } from "react";
 import { expect } from "vitest";

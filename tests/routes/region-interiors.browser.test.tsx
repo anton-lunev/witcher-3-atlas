@@ -1,11 +1,12 @@
-﻿import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { PIXEL, manifestOf, quiet, serve } from "../browser.ts";
-import { featureJson, floor, interior, rect } from "../builders.ts";
+import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
 import {
   card,
+  clickMapUntil,
   dialog,
   field,
   floorButton,
@@ -66,81 +67,7 @@ const FILES: Readonly<Record<string, unknown>> = {
   },
   "/data/regions/fixture-land/interiors.9999999999999999.json": {
     region: "fixture-land",
-    interiors: [
-      interior(
-        "cave",
-        [
-          floor(
-            "cave.t",
-            "fixture_cave",
-            { x: -80, y: -100 },
-            0,
-            rect(-110, -120, -50, -80),
-            -5,
-            5,
-            [480, 320],
-          ),
-        ],
-        [
-          {
-            featureId: MOUTH,
-            floorId: "cave.t",
-            position: { x: -108, y: -100, z: 0 },
-            link: "inside",
-            distance: 0,
-          },
-        ],
-      ),
-      interior(
-        "house",
-        [
-          floor(
-            "house.1",
-            "fixture_house_1",
-            { x: -100, y: -150 },
-            90,
-            rect(-103, -153, -97, -147),
-            20,
-            22.75,
-            [48, 48],
-          ),
-          floor(
-            "house.2",
-            "fixture_house_2",
-            { x: -100, y: -150 },
-            90,
-            rect(-104, -154, -96, -146),
-            23,
-            26,
-            [64, 64],
-          ),
-        ],
-        [
-          {
-            featureId: DOOR,
-            floorId: "house.1",
-            position: { x: -100, y: -152, z: 21 },
-            link: "inside",
-            distance: 0,
-          },
-        ],
-      ),
-      interior(
-        "lost",
-        [
-          floor(
-            "lost.t",
-            "fixture_missing",
-            { x: -180, y: -180 },
-            0,
-            rect(-190, -190, -170, -170),
-            0,
-            4,
-          ),
-        ],
-        [],
-      ),
-    ],
+    interiors: FIXTURE_INTERIORS,
   },
   "/data/legend.eeeeeeeeeeeeeeee.json": {
     pinTypes: [
@@ -252,10 +179,7 @@ test("Escape closes the dialog and leaves the view and the selection, and the ca
 test("a click on an entrance selects it and opens its floor; Escape puts focus back on the map and Enter opens it again", async () => {
   await open("/fixture-land?x=-108&y=-100&res=0.5");
   const entries = history.length;
-  await repeatUntil(
-    () => map().click(),
-    () => param("floor") === "cave.t",
-  );
+  await clickMapUntil(() => param("floor") === "cave.t");
   expect(param("sel")).toBe(MOUTH);
   expect(history.length).toBe(entries + 1);
   await expect.element(dialog("Entrance")).toBeVisible();
@@ -283,12 +207,27 @@ test("hovering a footprint shows the preview, and leaving the map hides it", asy
 
 test("a click on a footprint opens its floor without selecting anything", async () => {
   await open("/fixture-land?x=-80&y=-100&res=0.5");
-  await repeatUntil(
-    () => map().click(),
-    () => param("floor") === "cave.t",
-  );
+  await clickMapUntil(() => param("floor") === "cave.t");
   await expect.element(dialog()).toBeVisible();
   expect(param("sel")).toBeNull();
+});
+
+test("Forward opens the floor and closing it does not restore the hover preview", async () => {
+  await open("/fixture-land?x=-80&y=-100&res=0.5");
+  await clickMapUntil(() => param("floor") === "cave.t");
+  await expect.element(dialog()).toBeVisible();
+  history.back();
+  await expect.element(dialog()).not.toBeInTheDocument();
+  await expect.poll(() => param("floor")).toBeNull();
+
+  await map().hover();
+  await expect.element(figure()).toBeVisible();
+  history.forward();
+  await expect.element(dialog()).toBeVisible();
+
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog()).not.toBeInTheDocument();
+  await expect.element(figure()).not.toBeInTheDocument();
 });
 
 test("a touch tap on a footprint pins a preview whose Open button opens the floor", async () => {

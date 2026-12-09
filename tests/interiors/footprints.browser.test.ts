@@ -1,4 +1,4 @@
-﻿import { Schema } from "effect";
+import { Schema } from "effect";
 import { Style } from "ol/style";
 import { expect, test } from "vitest";
 import "../../src/index.css";

@@ -138,7 +138,7 @@ function floorAt(map: OlMap, pixel: Pixel): FloorId | undefined {
 /**
  * Listens to the map for clicks, taps, hover and Enter, and reports what they mean through
  * `handlers`. Layers are looked up at each event by their `overlay` property. The returned
- * function removes every listener and cancels a pending preview.
+ * function removes every listener and dismisses the preview.
  */
 export function attachMapInteractions(map: OlMap, handlers: MapHandlers): () => void {
   const viewport = map.getViewport();
@@ -271,6 +271,6 @@ export function attachMapInteractions(map: OlMap, handlers: MapHandlers): () => 
     viewport.removeEventListener("pointerleave", onPointerLeave);
     document.removeEventListener("keydown", onDocumentKey);
     element.removeEventListener("keydown", onTargetKey);
-    cancelPending();
+    dismiss();
   };
 }

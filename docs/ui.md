@@ -1742,6 +1742,7 @@ These have no original in the game. Each is built from the game's tokens and the
 | Cluster badge | the legend counter (worldmap 612) and the panel frame | a disc 30 px across of `#000000` at 0.749 with a 0.9 px `#45362d` ring, the count 20 px `#ffffff`; a single-category cluster shows its symbol with the count in a box of the same look |
 | Focus outline | the accent (`#ff9900`, the track indicator) | 2 px solid outline, 2 px out (WCAG 2.2) |
 | Card buttons | as text buttons | under the tooltip's description |
+| Floor plan entrance mark | atlas, no game original | A 10 px accent disc with a 1 px pin-outline ring, centred on the entrance's position in the picture |
 
 ## 13. Not verified, and open choices
 

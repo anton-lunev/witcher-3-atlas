@@ -1,4 +1,4 @@
-﻿import { Schema } from "effect";
+import { Schema } from "effect";
 import { Suspense, useState } from "react";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -10,72 +10,11 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { FloorPreview } from "../../src/interiors/FloorPreview.tsx";
 import { InteriorDialog } from "../../src/interiors/InteriorDialog.tsx";
 import { findFloor } from "../../src/interiors/model.ts";
-import { fill } from "../browser.ts";
-import { entrance, floor, index, interior, rect } from "../builders.ts";
+import { fill, quiet } from "../browser.ts";
+import { FIXTURE_INTERIORS, index } from "../builders.ts";
 import { dialog, floorButton, picture } from "../open-app.ts";
 
-const INDEX = index([
-  interior(
-    "cave",
-    [
-      floor(
-        "cave.t",
-        "fixture_cave",
-        { x: -80, y: -100 },
-        0,
-        rect(-110, -120, -50, -80),
-        -5,
-        5,
-        [480, 320],
-      ),
-    ],
-    [
-      entrance("fixture_cave_back", "cave.t", "nearest", 10, { x: -80, y: -74, z: 13 }),
-      entrance("fixture_cave_mouth", "cave.t", "inside", 0, { x: -108, y: -100, z: 0 }),
-    ],
-  ),
-  interior(
-    "house",
-    [
-      floor(
-        "house.1",
-        "fixture_house_1",
-        { x: -100, y: -150 },
-        90,
-        rect(-103, -153, -97, -147),
-        20,
-        22.75,
-        [48, 48],
-      ),
-      floor(
-        "house.2",
-        "fixture_house_2",
-        { x: -100, y: -150 },
-        90,
-        rect(-104, -154, -96, -146),
-        23,
-        26,
-        [64, 64],
-      ),
-    ],
-    [entrance("fixture_house_door", "house.1", "inside", 0, { x: -100, y: -152, z: 21 })],
-  ),
-  interior(
-    "lost",
-    [
-      floor(
-        "lost.t",
-        "fixture_missing",
-        { x: -180, y: -180 },
-        0,
-        rect(-190, -190, -170, -170),
-        0,
-        4,
-      ),
-    ],
-    [],
-  ),
-]);
+const INDEX = index(FIXTURE_INTERIORS);
 const BASE = "/data/regions/fixture-land/";
 const id = (text: string): FloorId => Schema.decodeSync(FloorId)(text);
 const log: Array<string> = [];
@@ -109,18 +48,20 @@ const preview = (floorId: string, pinned: boolean) => (
     <FloorPreview
       found={findFloor(INDEX, id(floorId))!}
       baseUrl={BASE}
-      clientX={100}
-      clientY={60}
+      position={{ current: { clientX: 100, clientY: 60 } }}
       pinned={pinned}
       onOpen={() => log.push("open")}
     />
   </Suspense>
 );
-const marks = (): Array<Array<string | null>> =>
+const marks = (): Array<Array<number>> =>
   page
     .getByRole("img", { name: en.interior.entrance })
     .elements()
-    .map((mark) => [mark.getAttribute("data-u"), mark.getAttribute("data-v")]);
+    .map((mark) => {
+      if (!(mark instanceof HTMLElement)) throw new Error("Expected an HTML entrance mark");
+      return [Number.parseFloat(mark.style.left), Number.parseFloat(mark.style.top)];
+    });
 
 test("closed, no dialog is rendered", async () => {
   await render(<Harness first={undefined} />);
@@ -153,14 +94,14 @@ test("choosing another floor reports it and shows that floor with its entrance",
     .toHaveAttribute("src", "/data/regions/fixture-land/floors-0/fixture_house_1.webp");
   await expect.element(floorButton(1)).toHaveAttribute("aria-pressed", "true");
   await expect.element(picture(2)).not.toBeInTheDocument();
-  expect(marks()).toEqual([["8", "24"]]);
+  expect(marks()).toEqual([[expect.closeTo((8 / 48) * 100), 50]]);
 });
 
 test("an entrance outside the picture is not drawn, and a single floor has no floor buttons", async () => {
   await render(<Harness first="cave.t" name="Fixture Cave" />);
   await expect.element(dialog("Fixture Cave")).toBeVisible();
   await expect.element(picture(1)).toHaveAttribute("height", "320");
-  expect(marks()).toEqual([["16", "160"]]);
+  expect(marks()).toEqual([[expect.closeTo((16 / 480) * 100), 50]]);
   await expect
     .element(page.getByRole("group", { name: en.interior.floors }))
     .not.toBeInTheDocument();
@@ -169,7 +110,12 @@ test("an entrance outside the picture is not drawn, and a single floor has no fl
 test("a floor without a picture shows the missing state", async () => {
   await render(<Harness first="lost.t" />);
   await expect.element(dialog()).toBeVisible();
-  await expect.element(page.getByText(en.interior.missing)).toBeVisible();
+  const missing = page.getByText(en.interior.missing);
+  await expect.element(missing).toBeVisible();
+  const description = page.getByText(fill(en.interior.description, { number: 1, total: 1 }));
+  const style = getComputedStyle(missing.element());
+  expect(style.fontSize).toBe(getComputedStyle(description.element()).fontSize);
+  expect(style.color).toBe("rgb(237, 222, 193)");
   await expect.element(picture(1)).not.toBeInTheDocument();
 });
 
@@ -206,13 +152,31 @@ test("a hover preview shows the floor beside the pointer and lets the pointer th
     "72px",
     "none",
   ]);
+  document.dispatchEvent(new PointerEvent("pointermove", { clientX: 125, clientY: 75 }));
+  await expect.poll(() => [style.left, style.top]).toEqual(["137px", "87px"]);
+  document.dispatchEvent(
+    new PointerEvent("pointermove", { clientX: innerWidth - 1, clientY: innerHeight - 1 }),
+  );
+  await expect
+    .poll(() => figure.element().getBoundingClientRect().right)
+    .toBeCloseTo(innerWidth - 10);
+  expect(figure.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(innerHeight - 10);
   await expect.element(page.getByRole("button", { name: en.feature.open })).not.toBeInTheDocument();
 });
 
 test("a pinned preview has an Open button, and a floor without a picture says so", async () => {
   await render(preview("lost.t", true));
   await expect.element(page.getByRole("figure", { name: en.interior.preview })).toBeVisible();
-  await expect.element(page.getByText(en.interior.missing)).toBeVisible();
+  const missing = page.getByText(en.interior.missing);
+  await expect.element(missing).toBeVisible();
+  const caption = page.getByText(fill(en.interior.description, { number: 1, total: 1 }));
+  const missingStyle = getComputedStyle(missing.element());
+  expect(missingStyle.fontSize).toBe(getComputedStyle(caption.element()).fontSize);
+  expect(missingStyle.color).toBe("rgb(204, 204, 204)");
+  const style = getComputedStyle(page.getByRole("figure", { name: en.interior.preview }).element());
+  document.dispatchEvent(new PointerEvent("pointermove", { clientX: 125, clientY: 75 }));
+  await quiet();
+  expect([style.left, style.top]).toEqual(["112px", "72px"]);
   await page.getByRole("button", { name: en.feature.open }).click();
   expect(log).toEqual(["open"]);
 });

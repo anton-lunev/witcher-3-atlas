@@ -8,14 +8,16 @@ import { GameSymbol } from "../ui/gameUi.tsx";
 import { isMapped, worldToFloor, type findFloor } from "./model.ts";
 
 export type OpenFloor = NonNullable<ReturnType<typeof findFloor>>;
+const DIALOG_MESSAGE = "text-center w3-type-item! text-w3-dialog-text";
 
 export function FloorPicture(props: {
   readonly open: OpenFloor;
   readonly baseUrl: string;
+  readonly missingClassName: string;
 }): ReactNode {
   const { t } = useTranslation();
   const { floor, interior, number } = props.open;
-  if (!isMapped(floor)) return <p className="text-center">{t("interior.missing")}</p>;
+  if (!isMapped(floor)) return <p className={props.missingClassName}>{t("interior.missing")}</p>;
 
   const { image } = floor;
   const marks = interior.entrances.flatMap((entrance) => {
@@ -27,9 +29,7 @@ export function FloorPicture(props: {
         key={entrance.featureId}
         role="img"
         aria-label={t("interior.entrance")}
-        className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--w3-pin-outline)] bg-w3-accent"
-        data-u={Math.round(u * 10) / 10}
-        data-v={Math.round(v * 10) / 10}
+        className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-w3-pin-outline bg-w3-accent"
         style={{ left: `${(u / image.width) * 100}%`, top: `${(v / image.height) * 100}%` }}
       />
     );
@@ -64,17 +64,17 @@ export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boo
   const Description = props.modal ? DialogDescription : "p";
   return (
     <div className="w3-frame-dialog w-full max-w-[720px] bg-w3-panel-solid/[0.949] text-w3-dialog-text">
-      <div className="relative grid min-h-16 place-items-center px-[10px]">
+      <div className="relative grid h-[64px] place-items-center overflow-hidden px-[10px]">
         <GameSymbol
           name="dialogHeader"
-          className="pointer-events-none absolute inset-0 h-full w-full"
+          className="pointer-events-none absolute top-0 left-1/2 h-[64px] w-[512px] -translate-x-1/2"
         />
         <Title className="relative text-center w3-type-header! font-normal tracking-[1px] text-w3-dialog-title uppercase">
           {props.name ?? t("interior.title")}
         </Title>
       </div>
       <div className="space-y-[10px] px-[10px] pb-[10px]">
-        <Description className="text-center w3-type-item! text-w3-dialog-text">
+        <Description className={DIALOG_MESSAGE}>
           {t("interior.description", { number, total: interior.floors.length })}
         </Description>
         {interior.floors.length > 1 ? (
@@ -95,7 +95,7 @@ export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boo
             ))}
           </div>
         ) : null}
-        <FloorPicture open={props.open} baseUrl={props.baseUrl} />
+        <FloorPicture open={props.open} baseUrl={props.baseUrl} missingClassName={DIALOG_MESSAGE} />
         <div className="w3-frame-input-area flex justify-center p-2">
           <Button className={TEXT_BUTTON} onClick={props.onClose}>
             {t("interior.close")}

@@ -1,4 +1,4 @@
-﻿import { expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { en } from "./catalog.ts";
 
 const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
@@ -23,10 +23,12 @@ test("an entrance's floor plan opens from its card with a real picture, and Back
   await card.getByRole("button", { name: en.feature.open }).click();
   const dialog = page.getByRole("dialog", { name: "Entrance" });
   await expect(dialog).toBeVisible();
-  await expect(
-    dialog.getByRole("img", { name: en.interior.imageAlt.replace("{{number}}", "1") }),
-  ).toBeVisible();
-  await expect.poll(() => pictures.some((status) => status === 200 || status === 304)).toBe(true);
+  const picture = dialog.getByRole("img", {
+    name: en.interior.imageAlt.replace("{{number}}", "1"),
+  });
+  await expect(picture).toBeVisible();
+  await expect.poll(() => pictures.length).toBeGreaterThan(0);
+  expect(pictures.every((status) => status === 200 || status === 304)).toBe(true);
   expect(param(page.url(), "floor")).toBe(CAVE_FLOOR);
 
   await page.goBack();
@@ -37,6 +39,10 @@ test("an entrance's floor plan opens from its card with a real picture, and Back
 
   await page.reload();
   await expect(dialog).toBeVisible();
+  await expect
+    .poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  expect(pictures.every((status) => status === 200 || status === 304)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   expect(param(page.url(), "floor")).toBeNull();

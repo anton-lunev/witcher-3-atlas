@@ -1,4 +1,4 @@
-﻿/// <reference types="@vitest/browser-playwright" />
+/// <reference types="@vitest/browser-playwright" />
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import "../../src/index.css";

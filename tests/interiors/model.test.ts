@@ -1,4 +1,4 @@
-﻿import { Schema } from "effect";
+import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { FloorId, InteriorFloor } from "../../src/data/schema.ts";
 import {

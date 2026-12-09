@@ -93,7 +93,11 @@ export function Region(): ReactNode {
   const filters = useAtomValue(filtersAtom);
   const [lastView, setLastView] = useAtom(lastViewAtom(id));
   const [map, setMap] = useState<OlMap>();
-  const [preview, setPreview] = useState<PreviewTarget>();
+  const [preview, setPreview] = useState<Pick<PreviewTarget, "floor" | "pinned">>();
+  const previewPosition = useRef<Pick<PreviewTarget, "clientX" | "clientY">>({
+    clientX: 0,
+    clientY: 0,
+  });
   const searchField = useRef<HTMLInputElement>(null);
   const ariaKeys = useShortcutAria();
   const [helpOpen, setHelpOpen] = useState(false);
@@ -153,13 +157,14 @@ export function Region(): ReactNode {
   const selectedFloor = selected === undefined ? undefined : floors.get(selected.id);
   const open =
     index === undefined || search.floor === undefined ? undefined : findFloor(index, search.floor);
+  // A URL or Forward can open the dialog without going through a map event.
+  if (open !== undefined && preview !== undefined) setPreview(undefined);
   const previewFloor =
     index === undefined || preview === undefined ? undefined : findFloor(index, preview.floor);
   const interiorName = open?.interior.entrances.some(({ featureId }) => featureId === selected?.id)
     ? selectedLabel
     : undefined;
   const openFloor = (floor: FloorId, feature?: FeatureId): void => {
-    setPreview(undefined);
     setSearch(feature === undefined ? { floor } : { sel: feature, floor });
   };
 
@@ -291,7 +296,19 @@ export function Region(): ReactNode {
               floorOf={(feature) => floors.get(feature)}
               onSelect={(feature) => setSearch({ sel: feature }, { replace: true })}
               onOpen={openFloor}
-              onPreview={setPreview}
+              onPreview={(target) => {
+                if (target === undefined) {
+                  setPreview(undefined);
+                  return;
+                }
+                const { floor, pinned, clientX, clientY } = target;
+                previewPosition.current = { clientX, clientY };
+                setPreview((current) =>
+                  current?.floor === floor && current.pinned === pinned
+                    ? current
+                    : { floor, pinned },
+                );
+              }}
               onEnter={() => {
                 if (selectedFloor !== undefined) openFloor(selectedFloor);
               }}
@@ -341,10 +358,10 @@ export function Region(): ReactNode {
         )}
         {open === undefined && preview !== undefined && previewFloor !== undefined ? (
           <FloorPreview
+            key={preview.floor}
             found={previewFloor}
             baseUrl={region.baseUrl}
-            clientX={preview.clientX}
-            clientY={preview.clientY}
+            position={previewPosition}
             pinned={preview.pinned}
             onOpen={() => openFloor(preview.floor)}
           />

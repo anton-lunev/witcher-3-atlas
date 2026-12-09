@@ -323,19 +323,22 @@ test("a click on the empty map clears the selection", async () => {
   await expect.poll(() => log).toEqual(["select:none"]);
 });
 
-test("Enter on the focused map is reported, and nothing is reported after detaching", async () => {
-  const { target, log, at, detach } = await mount();
+test("detaching dismisses the preview and stops reporting map events", async () => {
+  const { target, log, at, detach, tap } = await mount();
   const prevented: Array<boolean> = [];
   target.addEventListener("keydown", (event) => prevented.push(event.defaultPrevented));
   target.focus();
   await userEvent.keyboard("{Enter}");
   expect(log).toEqual(["enter"]);
   expect(prevented).toEqual([true]);
+  tap(-175, 75);
+  await expect.poll(() => log).toEqual(["enter", "preview:cave.t:pinned"]);
   detach();
+  expect(log).toEqual(["enter", "preview:cave.t:pinned", "preview:none"]);
   await userEvent.keyboard("{Enter}");
   await userEvent.click(target, at(100, 100));
   await wait(400);
-  expect(log).toEqual(["enter"]);
+  expect(log).toEqual(["enter", "preview:cave.t:pinned", "preview:none"]);
   expect(prevented).toEqual([true, false]);
 });
 
