@@ -382,12 +382,13 @@ function RegionPage(): ReactNode {
             className={`${PART} lg:bottom-59 lg:left-15`}
           >
             {/* The inner box scrolls, so the outer one's clip stays a clip rather than turning into
-                a sideways scroller on 320 px phones. */}
+                a sideways scroller on 320 px phones. Its padding holds the legend's 4 px overhang,
+                where the rows' focus outlines are drawn. */}
             <div
               ref={filtersOpen ? revealOnPhone : undefined}
               className="max-lg:-mx-2.5 max-lg:flex max-lg:justify-center max-lg:overflow-x-clip max-lg:bg-w3-panel"
             >
-              <div className="max-lg:py-6.5 phone-map:max-h-w3-phone-panel phone-map:overflow-y-auto">
+              <div className="max-lg:py-6.5 phone-map:max-h-w3-phone-panel phone-map:shrink-0 phone-map:overflow-x-hidden phone-map:overflow-y-auto phone-map:px-1">
                 <MapFilters
                   legend={legend}
                   strings={strings}

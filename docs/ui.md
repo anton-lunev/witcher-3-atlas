@@ -749,7 +749,7 @@ The map takes 55 % of the screen where that leaves this room. Otherwise it takes
 In the fixed layout:
 - A panel that opens (the filter panel or the journal) scrolls into view above the map, and so does a new feature card: the root's `scroll-padding-bottom` is the map's height.
 - A panel is at most `--spacing-w3-phone-panel` tall: the room above the map less its trigger (48 px, the taller of the Filters button and the journal's 46 px title) and two 10 px gaps. Its trigger stays in view with it, and the cap is never below 274 px.
-- The legend scrolls in a box inside the panel fill, so the fill clips sideways rather than scrolling.
+- The legend scrolls in a box inside the panel fill, so the fill clips sideways rather than scrolling. The box keeps the legend's width plus 4 px each side, for the rows' focus outlines (section 6.5), and never scrolls sideways. Below 357 px wide the fill crops the centred legend on both sides.
 - The search results end at the map's top. They keep three rows (`--spacing-w3-search-rows`, 105 px) even when that room is smaller. The on-screen keyboard shrinks the visual viewport, which the list's room is measured in, while `svh` does not change. While the keyboard is up, the list may lie over the map.
 
 ## 10. Accessibility

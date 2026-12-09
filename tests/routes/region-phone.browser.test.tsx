@@ -2,7 +2,7 @@
 // Below 64 rem the map stays in view whatever panel is open (docs/ui.md section 9.4).
 import { Schema } from "effect";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cdp, page } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import { QuestIndex } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { FILES } from "../agent/fixture.ts";
@@ -325,4 +325,30 @@ test("the fixed map is sized in svh, so a collapsing browser toolbar does not re
     : height;
   expect(value).toContain("svh");
   expect(value).not.toContain("dvh");
+});
+
+describe.each([320, 360, 390])("at %i px wide over a fixed map", (width) => {
+  test("the legend's scroller never scrolls sideways and shows a focused row's whole outline", async () => {
+    await page.viewport(width, 844);
+    await openApp("/fixture-land?x=0&y=0&res=0.5");
+    await expect.element(map()).toBeVisible();
+    filtersButton().element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(showing(23, 23)).toBeVisible();
+    const scroller = filtersPanel().element().firstElementChild?.firstElementChild;
+    if (!(scroller instanceof HTMLElement)) throw new Error("Expected the legend's scroller");
+    expect(scroller.scrollWidth).toBe(scroller.clientWidth);
+    await userEvent.keyboard("{Tab}");
+    const row = document.activeElement;
+    if (!(row instanceof HTMLElement) || !scroller.contains(row)) throw new Error("Expected a row");
+    expect(row.matches(":focus-visible")).toBe(true);
+    const style = getComputedStyle(row);
+    const reach = Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset);
+    expect(reach).toBeGreaterThan(0);
+    const outline = bounds(row);
+    const box = bounds(scroller);
+    expect(outline.left - reach).toBeGreaterThanOrEqual(box.left);
+    expect(outline.right + reach).toBeLessThanOrEqual(box.right);
+    expect(scroller.scrollLeft).toBe(0);
+  });
 });

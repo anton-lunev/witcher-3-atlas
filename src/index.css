@@ -304,8 +304,8 @@
 }
 
 /* Phones: the map is fixed under the page, so a part scrolled into view stops above it (section 9.4). */
-@media (width < 64rem) and (height >= 39rem) {
-  :root:has(.atlas-map) {
+:root:has(.atlas-map) {
+  @variant phone-map {
     scroll-padding-bottom: var(--spacing-w3-phone-map);
   }
 }
