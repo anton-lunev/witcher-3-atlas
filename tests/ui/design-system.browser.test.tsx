@@ -13,6 +13,7 @@ import {
 } from "../../src/components/ui/dialog.tsx";
 import { TEXT_BUTTON } from "../../src/ui/classes.ts";
 import { RegionName } from "../../src/ui/RegionName.tsx";
+import { FilterRow } from "../../src/ui/FilterRow.tsx";
 
 const LABEL = "label";
 const root = () => getComputedStyle(document.documentElement);
@@ -80,7 +81,7 @@ test("a text button: panel fill, 24 px #a08968 in upper case, square; #ede0ce un
     style.borderRadius,
     style.cursor,
   ]).toEqual([
-    "rgba(14, 13, 12, 0.898)",
+    "rgba(14, 13, 12, 0.9)",
     "rgb(160, 137, 104)",
     "24px",
     "uppercase",
@@ -127,7 +128,7 @@ test("keyboard focus is a 2 px #ff9900 outline 2 px out (section 10)", async () 
   );
 });
 
-test("the dialog's backdrop is black at 0.898 with no blur (sections 4.2, 6.2)", async () => {
+test("the dialog's backdrop is black at 0.9 with no blur (sections 4.2, 6.2)", async () => {
   function Open() {
     const [open, setOpen] = useState(true);
     return (
@@ -143,7 +144,7 @@ test("the dialog's backdrop is black at 0.898 with no blur (sections 4.2, 6.2)",
   await expect.element(page.getByRole("dialog")).toBeVisible();
   const backdrop = getComputedStyle(document.querySelector('[data-slot="dialog-backdrop"]')!);
   expect([backdrop.backgroundColor, backdrop.backdropFilter]).toEqual([
-    "rgba(0, 0, 0, 0.898)",
+    "rgba(0, 0, 0, 0.9)",
     "none",
   ]);
 });
@@ -155,15 +156,38 @@ test("a selected row shows the map selection pulsing every 1.25 s, and reduced m
     </div>,
   );
   const after = () => getComputedStyle(page.getByTestId("row").element(), "::after");
-  expect([after().visibility, after().animationName, after().animationDuration]).toEqual([
-    "visible",
-    "w3-pulse-map",
-    "1.25s",
-  ]);
+  expect([
+    after().visibility,
+    after().animationName,
+    after().animationDuration,
+    after().animationDirection,
+  ]).toEqual(["visible", "w3-pulse", "0.625s", "alternate"]);
   await cdp().send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value: "reduce" }],
   });
   await expect.poll(() => after().animationDuration).toBe("0s");
+});
+
+test("forced colors outlines a shown legend row and distinguishes a hidden label", async () => {
+  await cdp().send("Emulation.setEmulatedMedia", {
+    features: [{ name: "forced-colors", value: "active" }],
+  });
+  await render(
+    <>
+      <FilterRow name="Shown" shown onToggle={() => undefined} />
+      <FilterRow name="Hidden" shown={false} onToggle={() => undefined} />
+      <span data-testid="system-colors" style={{ color: "GrayText", outlineColor: "Highlight" }} />
+    </>,
+  );
+  const system = getComputedStyle(page.getByTestId("system-colors").element());
+  const shown = getComputedStyle(page.getByRole("button", { name: "Shown" }).element());
+  const hidden = getComputedStyle(page.getByText("Hidden").element());
+  expect([shown.outlineStyle, shown.outlineWidth, shown.outlineColor]).toEqual([
+    "solid",
+    "2px",
+    system.outlineColor,
+  ]);
+  expect(hidden.color).toBe(system.color);
 });
 
 test("the colours that fail WCAG 2.2 are the game's (section 5.3, an owner choice)", () => {

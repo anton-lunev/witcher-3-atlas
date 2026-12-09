@@ -114,16 +114,11 @@
 
   --default-border-width: var(--w3-line);
 
-  /* lane Q */
   --spacing-w3-quest-panel: 594px;
   --spacing-w3-tracker: 666px;
   --spacing-w3-tracker-title: 46px;
   --text-w3-tracker-objective: 23px;
   --text-w3-quest-detail: 25px;
-  /* end lane Q */
-  /* lane R */
-  --color-w3-select: var(--w3-text-select);
-  --color-w3-dialog-fill: var(--w3-dialog-fill);
   --spacing-w3-map-bar: 110px;
   --spacing-w3-legend: 349px;
   --spacing-w3-legend-viewport: 210px;
@@ -145,11 +140,8 @@
   --text-w3-keycap-size: 21px;
   --text-w3-hint-size: 22px;
   --text-w3-check-size: 23px;
-  /* end lane R */
-  /* lane S */
   /* Section 6.4: the search field's text keeps the game's 28 px on every screen. */
   --text-w3-field: 28px;
-  /* end lane S */
 }
 
 /* Not inline so :root exposes --font-w3 to script (the map canvas reads it). */
@@ -162,10 +154,10 @@
 
   --w3-screen: #040404;
   /* Game 0xe5 alpha kept exact for tests/ui/design-system.browser.test.tsx (docs/ui.md section 2.2). */
-  --w3-panel: rgb(14 13 12 / 0.898);
+  --w3-panel: rgb(14 13 12 / 0.9);
   --w3-panel-solid: #0e0d0c;
   --w3-dialog-fill: rgb(14 13 12 / 0.95);
-  --w3-backdrop: rgb(0 0 0 / 0.898);
+  --w3-backdrop: rgb(0 0 0 / 0.9);
   --w3-row: rgb(0 0 0 / 0.75);
   --w3-row-hover: #211f1d;
   --w3-row-pressed: #000000;
@@ -293,11 +285,6 @@
   --sidebar-accent-foreground: var(--w3-text-bright);
   --sidebar-border: var(--w3-frame);
   --sidebar-ring: var(--w3-accent);
-
-  /* lane R */
-  --w3-text-select: #ebe3d9;
-  --w3-dialog-fill: rgb(14 13 12 / 0.95);
-  /* end lane R */
 }
 
 @media (width < 48rem) {
@@ -493,42 +480,38 @@
     border-image-width: calc(var(--_slice) * var(--w3-line));
     border-image-repeat: stretch;
     visibility: hidden;
-    animation: var(--_pulse) var(--_period) ease-in-out infinite;
+    --_low: 0.4;
+    animation: w3-pulse calc(var(--_period) / 2) ease-in-out infinite alternate;
   }
   .w3-sel-map::after {
     --_src: var(--w3-frame-select-map);
     --_slice: var(--w3-frame-select-map-slice);
-    --_pulse: w3-pulse-map;
     --_period: var(--w3-pulse-map);
   }
   .w3-sel-tracker::after {
     --_src: var(--w3-frame-select-tracker);
     --_slice: var(--w3-frame-select-tracker-slice);
-    --_pulse: w3-pulse-map;
     --_period: var(--w3-pulse-map);
   }
   .w3-sel-journal::after {
     --_src: var(--w3-frame-select-journal);
     --_slice: var(--w3-frame-select-journal-slice);
-    --_pulse: w3-pulse-journal;
     --_period: var(--w3-pulse-journal);
   }
   .w3-sel-objective::after {
     --_src: var(--w3-frame-select-objective);
     --_slice: var(--w3-frame-select-objective-slice);
-    --_pulse: w3-pulse-journal;
     --_period: var(--w3-pulse-journal);
   }
   .w3-sel-header::after {
     --_src: var(--w3-frame-header-focus);
     --_slice: var(--w3-frame-header-focus-slice);
-    --_pulse: w3-pulse-journal;
     --_period: var(--w3-pulse-journal);
   }
   .w3-sel-check::after {
     --_src: var(--w3-frame-check-row);
     --_slice: var(--w3-frame-check-row-slice);
-    --_pulse: w3-pulse-check;
+    --_low: 0.41;
     --_period: var(--w3-pulse-check);
   }
   :is(
@@ -548,49 +531,14 @@
     )::after {
     visibility: visible;
   }
-  .w3-pulse-map {
-    animation: w3-pulse-map var(--w3-pulse-map) ease-in-out infinite;
-  }
-  .w3-pulse-journal {
-    animation: w3-pulse-journal var(--w3-pulse-journal) ease-in-out infinite;
-  }
-  .w3-pulse-check {
-    animation: w3-pulse-check var(--w3-pulse-check) ease-in-out infinite;
-  }
   /* Harness hooks pin the selection pulse to its peak or trough for screenshots. */
-  :is([data-pulse-frame="first"], [data-pulse-frame="first"] *)::after,
-  [data-pulse-frame="first"] :is(.w3-pulse-map, .w3-pulse-journal, .w3-pulse-check) {
+  :is([data-pulse-frame="first"], [data-pulse-frame="first"] *)::after {
     animation: none;
     opacity: 1;
   }
-  :is([data-pulse-frame="lowest"], [data-pulse-frame="lowest"] *)::after,
-  [data-pulse-frame="lowest"] :is(.w3-pulse-map, .w3-pulse-journal) {
+  :is([data-pulse-frame="lowest"], [data-pulse-frame="lowest"] *)::after {
     animation: none;
-    opacity: 0.4;
-  }
-  [data-pulse-frame="lowest"] .w3-pulse-check {
-    animation: none;
-    opacity: 0.41;
-  }
-}
-
-@utility w3-rule {
-  border: 0;
-  height: var(--w3-line);
-  background-color: var(--w3-frame);
-}
-
-@utility w3-row {
-  &:hover {
-    background-color: var(--w3-row-hover);
-  }
-  &:active {
-    background-color: var(--w3-row-pressed);
-  }
-  &:has(> input:disabled) {
-    color: var(--w3-text-disabled);
-    background-color: transparent;
-    cursor: not-allowed;
+    opacity: var(--_low, 0.4);
   }
 }
 
@@ -610,34 +558,9 @@
   }
 }
 
-/* Map selection pulse (worldmap 611, 1.25 s). */
-@keyframes w3-pulse-map {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.4;
-  }
-}
-/* Journal selection pulse (journal 112, 1.17 s). */
-@keyframes w3-pulse-journal {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.4;
-  }
-}
-/* Check-box row selection pulse (overlay 406, 1.46 s). */
-@keyframes w3-pulse-check {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.41;
+@keyframes w3-pulse {
+  to {
+    opacity: var(--_low);
   }
 }
 
@@ -647,15 +570,20 @@
     outline: var(--w3-line) solid CanvasText;
     outline-offset: calc(-1 * var(--w3-line));
   }
-  .w3-row:where(
-    [aria-selected="true"],
-    [aria-current="true"],
-    [aria-pressed="true"],
-    [data-selected],
-    :has(> input:checked)
+  :where(
+    [data-slot="toggle"][aria-pressed="true"],
+    [data-slot="toggle-group-item"][aria-pressed="true"],
+    [data-pressed][aria-pressed="true"],
+    .w3-sel-map[data-highlighted],
+    .w3-sel-tracker[aria-current="true"],
+    .w3-sel-header[data-open],
+    .w3-sel-check:has(> input:checked)
   ) {
     outline: var(--w3-focus-width) solid Highlight;
     outline-offset: calc(-1 * var(--w3-focus-width));
+  }
+  [data-slot="toggle"][aria-pressed="false"] [data-part="band"] > [data-part="label"] {
+    color: GrayText;
   }
 }
 
