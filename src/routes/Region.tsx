@@ -25,10 +25,12 @@ export function Region(): ReactNode {
   const strings = useAtomValue(stringsAtom(DEFAULT_LOCALE));
   const { search, setSearch } = useRegionSearch();
 
-  if (!AsyncResult.isSuccess(result)) {
+  const region = successOf(result);
+  if (region === undefined) {
+    if (!AsyncResult.isFailure(result)) return <p>{t("region.loading")}</p>;
+    // A defect or an interruption carries no typed error: it is a failed load too.
     const error = failureOf(result);
-    if (error === undefined) return <p>{t("region.loading")}</p>;
-    if (error._tag === "ManifestRequestError" && error.status === 404) {
+    if (error?._tag === "ManifestRequestError" && error.status === 404) {
       return (
         <>
           <h2>{t("region.notFound")}</h2>
@@ -39,7 +41,6 @@ export function Region(): ReactNode {
     return <h2>{t("region.loadFailed")}</h2>;
   }
 
-  const region = result.value;
   const listed = successOf(entry)?.regions.find((candidate) => candidate.id === id);
   const name = listed === undefined ? id : regionName(listed, successOf(strings));
   const layer = effectiveLayer(region.manifest, search.layer);

@@ -1,5 +1,9 @@
+import { Cause, Schema } from "effect";
+import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
+import { regionAtom } from "../../src/data/atlas-data.ts";
+import { RegionId } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import {
   layerOf,
@@ -156,6 +160,35 @@ test("an unknown region shows the not-found state and a way home", async () => {
     .toBeVisible();
   await expect
     .element(page.getByRole("main").getByRole("link", { name: en.nav.home }))
+    .toBeVisible();
+});
+
+test("a layer switch keeps the same map", async () => {
+  await openApp("/fixture-land?x=100&y=50&res=4");
+  await expect.element(radio(en.map.layer.regional)).toBeChecked();
+  await expect.poll(() => document.querySelector(".atlas-map .ol-viewport")).not.toBeNull();
+  const viewport = document.querySelector(".atlas-map .ol-viewport");
+  await radio(en.map.layer.outdoor).click();
+  await expect.poll(() => location.search).toBe("?x=100&y=50&res=4&layer=outdoor");
+  await quiet();
+  expect(document.querySelector(".atlas-map .ol-viewport")).toBe(viewport);
+  expect(document.querySelectorAll(".ol-viewport")).toHaveLength(1);
+});
+
+test("a load that fails without a typed error says so instead of loading forever", async () => {
+  // A defect, which carries no typed error.
+  const registry = AtomRegistry.make({
+    initialValues: [
+      [
+        regionAtom(Schema.decodeSync(RegionId)("fixture-land")),
+        AsyncResult.failure(Cause.die("boom")),
+        { skipInitialRun: true },
+      ],
+    ],
+  });
+  await openApp("/fixture-land", registry);
+  await expect
+    .element(page.getByRole("heading", { level: 2, name: en.region.loadFailed }))
     .toBeVisible();
 });
 

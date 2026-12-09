@@ -9,6 +9,7 @@ export function LayerSwitch(props: {
   readonly onChange: (kind: LayerKind) => void;
 }): ReactNode {
   const { t } = useTranslation();
+  // The radio group's name, and the prefix of the notes' IDs: unique per switch.
   const id = useId();
   // A literal key per kind, so the catalog checks see both keys in use.
   const labelOf = (kind: LayerKind): string => {
@@ -31,7 +32,7 @@ export function LayerSwitch(props: {
             <label>
               <input
                 type="radio"
-                name="layer"
+                name={id}
                 value={layer.kind}
                 checked={props.value === layer.kind}
                 disabled={unavailable}

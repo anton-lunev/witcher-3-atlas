@@ -25,15 +25,16 @@ export function readCamera(view: View): Camera {
   };
 }
 
+export function sameCamera(a: Camera, b: Camera): boolean {
+  return a.x === b.x && a.y === b.y && a.res === b.res;
+}
+
 /**
  * Moves the view to `camera`, unless the view already reads as `camera`: the
  * URL echoes every move with rounded values, which must not snap the view.
  */
 export function applyCamera(view: View, camera: Camera): void {
-  const current = readCamera(view);
-  if (current.x === camera.x && current.y === camera.y && current.res === camera.res) {
-    return;
-  }
+  if (sameCamera(readCamera(view), camera)) return;
   view.setCenter([camera.x, camera.y]);
   view.setResolution(camera.res);
 }

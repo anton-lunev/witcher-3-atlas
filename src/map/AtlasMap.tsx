@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import type { LayerKind } from "../data/schema.ts";
 import "./atlas-map.css";
-import { applyCamera, readCamera, type Camera } from "./camera.ts";
+import { applyCamera, readCamera, sameCamera, type Camera } from "./camera.ts";
 import { createBaseLayers, showBaseLayer } from "./layers.ts";
 import { MapContext } from "./MapContext.ts";
 import { projectionFor, viewExtent, viewLimits } from "./region.ts";
@@ -27,8 +27,18 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
   const { t } = useTranslation();
   const target = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<OlMap | null>(null);
+  // The cameras this map has written whose echo has not come back as `props.camera`
+  // yet, oldest first. The echo arrives after the router commits; by then a new
+  // gesture may have moved the view, and applying the echo would pull it back.
+  const echoes = useRef<Array<Camera>>([]);
   // Not dependencies of the map: a parent passes new functions on every render.
-  const cameraChanged = useEffectEvent((camera: Camera) => props.onCameraChange(camera));
+  const cameraChanged = useEffectEvent((camera: Camera) => {
+    // A camera the page already holds changes nothing, so no echo comes back for it.
+    if (props.camera === undefined || !sameCamera(camera, props.camera)) {
+      echoes.current.push(camera);
+    }
+    props.onCameraChange(camera);
+  });
   const mapReady = useEffectEvent((ready: OlMap) => props.onMapReady?.(ready));
   // The camera when the map is created; later cameras arrive through the effect below.
   const initialCamera = useEffectEvent(() => props.camera);
@@ -55,6 +65,7 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
     // After the target is set: the fit needs the element's size.
     view.fit(extent, { size: created.getSize() });
     // Before the first frame, so the first `moveend` reports the URL's camera, not the fit.
+    echoes.current = [];
     const camera = initialCamera();
     if (camera !== undefined) applyCamera(view, camera);
     created.on("moveend", () => cameraChanged(readCamera(view)));
@@ -76,7 +87,16 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
   const res = props.camera?.res;
   useEffect(() => {
     if (map === null || x === undefined || y === undefined || res === undefined) return;
-    applyCamera(map.getView(), { x, y, res });
+    const camera = { x, y, res };
+    const echo = echoes.current.findIndex((written) => sameCamera(written, camera));
+    if (echo !== -1) {
+      // The map's own write, or a later one that overtook the earlier echoes.
+      echoes.current.splice(0, echo + 1);
+      return;
+    }
+    // From elsewhere: a link, a typed URL, Back.
+    echoes.current = [];
+    applyCamera(map.getView(), camera);
   }, [map, x, y, res]);
 
   useEffect(() => {
