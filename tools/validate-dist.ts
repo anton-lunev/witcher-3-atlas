@@ -174,12 +174,10 @@ export function validateDist(
     readManifest(posix.join(manifestDir, features), decodeFeatures);
     if (quests !== undefined) readManifest(posix.join(manifestDir, quests), decodeQuests);
     if (interiors !== undefined) {
-      const path = posix.join(manifestDir, interiors);
-      const index = readManifest(path, decodeInteriors);
+      const index = readManifest(posix.join(manifestDir, interiors), decodeInteriors);
       for (const interior of index?.interiors ?? []) {
         for (const floor of interior.floors) {
-          if (floor.image !== undefined)
-            requireFile(posix.join(posix.dirname(path), floor.image.path));
+          if (floor.image !== undefined) requireFile(posix.join(manifestDir, floor.image.path));
         }
       }
     }

@@ -203,7 +203,7 @@ export const InteriorId = Schema.String.pipe(Schema.brand("InteriorId"));
 export type InteriorId = typeof InteriorId.Type;
 
 export const FloorImage = Schema.Struct({
-  // Relative to the interiors file.
+  // Relative to the region manifest's folder, as the app and validate-dist resolve it.
   path: Schema.String,
   width: Schema.Int.check(Schema.isGreaterThan(0)),
   height: Schema.Int.check(Schema.isGreaterThan(0)),

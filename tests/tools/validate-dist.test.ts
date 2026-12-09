@@ -226,7 +226,7 @@ test("a features, quests, strings or legend file that does not decode is reporte
   expect(validateDist(dist)).toEqual(paths.map((path) => `bad manifest: ${path}`).toSorted());
 });
 
-test("a missing floor picture is reported relative to the interiors file", () => {
+test("a missing floor picture is reported relative to the region manifest's folder", () => {
   const dist = goodDist();
   const manifestPath = entryOf(dist).regions[0]!.manifest;
   const interiorsPath = posix.join(
@@ -237,7 +237,7 @@ test("a missing floor picture is reported relative to the interiors file", () =>
   const image = index.interiors
     .flatMap(({ floors }) => floors)
     .find((floor) => floor.image !== undefined)!.image!;
-  const path = posix.join(posix.dirname(interiorsPath), image.path);
+  const path = posix.join(posix.dirname(manifestPath), image.path);
   rmSync(join(dist, path));
   expect(validateDist(dist)).toEqual([`missing file: ${path}`]);
 });
