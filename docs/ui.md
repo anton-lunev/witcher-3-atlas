@@ -463,7 +463,7 @@ Plan 04 Task 1's inventory stands, with the rows later plans add. The look of ea
 - The change-menu arrows (`btnChangeMenu`, 29 × 26 at scale 1) sit 27.25 px below the tab icon's top, the right one from 143.75 px right of the bar's centre, the left one turned by 180° and ending 152.75 px left of it. They are decorative: there is no other tab to change to. The selected bands (121.03 × 76.19) start 4.2 px left of the tab and 4.95 px above its icon. The atlas rounds these places to whole px (arrows at 144 and −182 from the centre, the bands at −4 and −5, the tab 110 wide, its icon box 47).
 - Each tab is a UI SDK `Button` that renders the router's link, so it stays a link and an agent can press it.
 - The large "WORLD MAP" heading with neighbouring titles of the first version is removed: that was the 2019 build's look.
-- Hint bar: key hints right-aligned at the game's position (ending at x 1788.25, y 1006), 15 px from one label's end to the next key (`ModuleInputFeedback` BUTTONS_PADDING 15). Only shortcuts that exist (section 6.12). Hidden below 64 rem.
+- Hint bar: not built, and no plan task builds it (section 4.4); the shortcut list (section 6.11) shows the keys instead. The game's place, kept for a later choice: key hints right-aligned ending at x 1788.25, y 1006, 15 px from one label's end to the next key (`ModuleInputFeedback` BUTTONS_PADDING 15), only shortcuts that exist (section 6.12), hidden below 64 rem.
 - The fan-work notice sits at the bottom left (x 59.2, y 1011.75), section 12.
 
 ### 6.4 Search field and results
@@ -525,7 +525,7 @@ Plan 04 Task 1's table, with Task 15's changes and Plan 05's `Q` row:
 | `/`, Ctrl+K (⌘ K on macOS) | Anywhere but a text field; Ctrl+K in a text field too | Focus the search field |
 | Up, Down | Search field | Move through the results |
 | Enter | Search field | Choose the active result |
-| Escape | Search field | Close the list when it is open; otherwise empty the field, and Escape also acts as in the row below |
+| Escape | Search field | Empty the field and close the list; while results show, stop there, otherwise also act as in the row below (not while an input method composes) |
 | Escape | No dialog open and no result list open | Close the preview, else the feature card, else the filter panel, else clear the selection |
 | Enter | Map focused, a feature with an interior selected | Open its floor plan |
 | Escape | Dialog open | Close it and return focus to where it was |
@@ -697,7 +697,7 @@ Positions are the game's stage coordinates (x, y), at their run-time places wher
 | Tracker | quest box at 1874, 175 | top right | game files (648) |
 | Quest panel (Plan 05) | top y 231, right edge x 1874, 594 px wide, under the tracker's title box | top right | atlas (section 6.13) |
 | Feature card | anchor bottom at y 974, left edge x 642 | bottom centre | game files (656) |
-| Hint bar | right end at 1788.25, y 1006 | bottom right | game files (hint bar 137.65 to 1788.25) |
+| Hint bar (not built, section 6.3) | right end at 1788.25, y 1006 | bottom right | game files (hint bar 137.65 to 1788.25) |
 
 The desktop search list keeps at least three 35 px rows. At full stage height it stops before the legend's up arrow. Below roughly 803 px tall the list can overlap the legend and stacks above it.
 
