@@ -51,30 +51,26 @@ const membersOf = (cluster: FeatureLike): ReadonlyArray<Feature> => {
   return Array.isArray(members) ? members.filter((member) => member instanceof Feature) : [];
 };
 
-const pinTypeOf = (member: Feature): string => {
-  const pinType: unknown = member.get(PIN_TYPE);
-  return typeof pinType === "string" ? pinType : "";
-};
+/** The atlas features of a cluster's members. */
+const atlasMembers = (state: PinLayerState, cluster: FeatureLike): ReadonlyArray<AtlasFeature> =>
+  membersOf(cluster).flatMap((member) => {
+    const entry = state.features.get(member);
+    return entry === undefined ? [] : [entry.feature];
+  });
 
-/** The members' one pin type, or undefined when they differ. */
-const sharedPinType = (members: ReadonlyArray<Feature>): string | undefined => {
-  const types = new Set(members.map(pinTypeOf));
-  return types.size === 1 ? [...types][0] : undefined;
-};
-
+/** A pin is its symbol, with its label if it has one; a cluster is its one type's symbol or the badge. */
 function styleOf(state: PinLayerState, cluster: FeatureLike): Style | Array<Style> {
-  const members = membersOf(cluster);
-  const ids = clusterMembers(cluster);
-  const selected = state.selected !== undefined && ids.includes(state.selected);
-  const [first] = members;
-  const [id] = ids;
-  if (members.length === 1 && first !== undefined && id !== undefined) {
-    const pinType = pinTypeOf(first);
-    const pin = state.styles.pin(pinType, selected);
-    const text = state.labels.get(id);
-    return text === undefined ? pin : [pin, state.styles.label(text, pinType, selected)];
+  const members = atlasMembers(state, cluster);
+  const selected = members.some((member) => member.id === state.selected);
+  const [only] = members;
+  if (members.length === 1 && only !== undefined) {
+    const pin = state.styles.pin(only.pinType, selected);
+    const text = state.labels.get(only.id);
+    return text === undefined ? pin : [pin, state.styles.label(text, only.pinType, selected)];
   }
-  return state.styles.cluster(members.length, sharedPinType(members), selected);
+  const types = new Set(members.map((member) => member.pinType));
+  const shared = types.size === 1 ? [...types][0] : undefined;
+  return state.styles.cluster(members.length, shared, selected);
 }
 
 /**
