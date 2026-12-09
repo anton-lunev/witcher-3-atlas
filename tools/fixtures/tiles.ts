@@ -19,10 +19,10 @@ export const MAP_SETTINGS_TEXT = TABLE_LINES.map((line) => `${line}\r\n`).join("
 
 /** R, G, B, A, each 0 or 255 as the texture writer requires. */
 export type Colour = readonly [number, number, number, number];
-export const WHITE: Colour = [255, 255, 255, 255];
-export const RED: Colour = [255, 0, 0, 255];
-export const GREEN: Colour = [0, 255, 0, 255];
-export const BLUE: Colour = [0, 0, 255, 255];
+const WHITE: Colour = [255, 255, 255, 255];
+const RED: Colour = [255, 0, 0, 255];
+const GREEN: Colour = [0, 255, 0, 255];
+const BLUE: Colour = [0, 0, 255, 255];
 export const YELLOW: Colour = [255, 255, 0, 255];
 export const MAGENTA: Colour = [255, 0, 255, 255];
 export const CYAN: Colour = [0, 255, 255, 255];
@@ -40,7 +40,7 @@ export function image(west: Colour, east: Colour = west, size = SIZE): Uint8Arra
 }
 
 /** A 64 × 64 texture at `path` of `image(west, east)`. */
-const texture = (path: string, west: Colour, east: Colour = west): TextureFixture => ({
+export const texture = (path: string, west: Colour, east: Colour = west): TextureFixture => ({
   path,
   width: SIZE,
   height: SIZE,

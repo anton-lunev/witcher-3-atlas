@@ -4,9 +4,8 @@ import { beforeAll, expect, test } from "vitest";
 import type { CoverageReport } from "../../src/data/schema.ts";
 import { discoverRegions } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
-import { TEXTURE_FORMAT_DXT5 } from "../../tools/extract/textures.ts";
 import { pinsPart } from "../../tools/fixtures/pins.ts";
-import { YELLOW, image, tilesPart } from "../../tools/fixtures/tiles.ts";
+import { YELLOW, texture, tilesPart } from "../../tools/fixtures/tiles.ts";
 import { buildRegionTiles } from "../../tools/tiles/stage.ts";
 import { emptyDir, fixtureGame, loadAtlas, withStageContext } from "../extraction/helpers.ts";
 
@@ -147,15 +146,6 @@ test("a control point tag without its signpost is reported and yields no control
   });
 });
 
-/** A 64 × 64 yellow texture at `path`. */
-const yellowTile = (path: string) => ({
-  path,
-  width: 64,
-  height: 64,
-  format: TEXTURE_FORMAT_DXT5,
-  rgba: image(YELLOW),
-});
-
 test("tile files that give no plan are skipped as outside every grid", async () => {
   const root = fixtureGame(undefined, [
     pinsPart,
@@ -163,9 +153,9 @@ test("tile files that give no plan are skipped as outside every grid", async () 
       ...tilesPart,
       textures: [
         // Level 3 is above the table's maximum level 1; cell 2 is outside a grid of 2 × 2.
-        yellowTile("gameplay/gui_new/maps/fixture_land/level3/tile0x0.jpg"),
-        yellowTile("gameplay/gui_new/maps/fixture_land/level1/tile2x0.jpg"),
-        yellowTile("gameplay/gui_new/minimaps/fixture_land/tile2x0.jpg"),
+        texture("gameplay/gui_new/maps/fixture_land/level3/tile0x0.jpg", YELLOW),
+        texture("gameplay/gui_new/maps/fixture_land/level1/tile2x0.jpg", YELLOW),
+        texture("gameplay/gui_new/minimaps/fixture_land/tile2x0.jpg", YELLOW),
       ],
     },
   ]);
