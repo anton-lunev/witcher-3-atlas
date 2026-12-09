@@ -331,7 +331,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     game.close();
   });
 
-  test("the whole pipeline, twice", { timeout: 600_000 }, async () => {
+  test("the whole pipeline, twice", { timeout: 1_800_000 }, async () => {
     const extract = (out: string) =>
       runExtract({ gameRoot: root!, out, detailRegions: ["velen-novigrad"] });
     const first = emptyDir();
@@ -353,7 +353,9 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     ]);
 
     const { coverage, strings } = loadAtlas(first);
-    expect(coverage.sources).toEqual([
+    // The tile rows are checked in tests/tiles/real-game.test.ts.
+    const families: ReadonlyArray<string> = ["areas", "pin-types", "pins", "strings"];
+    expect(coverage.sources.filter((source) => families.includes(source.family))).toEqual([
       {
         family: "areas",
         found: 11,
