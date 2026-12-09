@@ -400,10 +400,6 @@ This is `src/index.css`. It replaces the file `shadcn init` writes. Sections 4, 
 
   /* Geometry, in CSS pixels at the game's 1080p stage. */
   --w3-line: 1px;
-  --w3-gap: 1px;
-  --w3-selection-gap: 2px;
-  --w3-step: 4px;
-  --w3-bar: 7px;
   --w3-focus-width: 2px;
   --w3-focus-offset: 2px;
 
