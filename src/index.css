@@ -10,7 +10,7 @@
 /* Dark only: generated dark: classes always apply without a class on <html>. */
 @custom-variant dark (&);
 /* Phones tall enough to keep the region controls above a fixed map (docs/ui.md section 9.4). */
-@custom-variant phone-map (@media (width < 64rem) and (height >= 39rem));
+@custom-variant phone-map (@media (width < 64rem) and (height >= 32rem));
 
 @theme inline {
   --font-heading: var(--font-w3);
@@ -94,7 +94,6 @@
   --color-w3-done: var(--w3-done);
   --color-w3-check: var(--w3-check);
   --color-w3-icon-bg: var(--w3-icon-bg);
-  --color-w3-tab: var(--w3-text-tab);
   --color-w3-header-open: var(--w3-text-header-open);
   --color-w3-second-line: var(--w3-text-second-line);
   --color-w3-dialog-title: var(--w3-text-dialog-title);
@@ -121,16 +120,15 @@
   --spacing-w3-tracker-title: 46px;
   --text-w3-tracker-objective: 23px;
   --text-w3-quest-detail: 25px;
-  --spacing-w3-map-bar: 110px;
   --spacing-w3-legend: 349px;
   --spacing-w3-legend-viewport: 210px;
   --spacing-w3-left-clearance: 424px;
   --spacing-w3-card-anchor: 318px;
-  --spacing-w3-card-bottom: 106px;
+  --spacing-w3-card-bottom: --spacing(16.5);
   --spacing-w3-edge-gutter: 10px;
   --spacing-w3-mobile-map: 62svh;
-  /* Section 9.4: the tab row and the four control rows with their gaps. */
-  --spacing-w3-phone-controls: calc(var(--spacing-w3-map-bar) + 232px);
+  /* Section 9.4: four control rows, three gaps and the top gutter. */
+  --spacing-w3-phone-controls: --spacing(58);
   --spacing-w3-phone-map: min(55svh, 100svh - var(--spacing-w3-phone-controls));
   --spacing-w3-phone-trigger: 48px;
   --spacing-w3-phone-panel: calc(
@@ -140,9 +138,9 @@
   --spacing-w3-viewport-inner: calc(100vw - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-dialog-height: calc(100dvh - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-journal-right: 46px;
-  --spacing-w3-journal-bottom: 120px;
+  --spacing-w3-journal-bottom: --spacing(20);
   --spacing-w3-search-rows: 105px;
-  --spacing-w3-search-results: max(var(--spacing-w3-search-rows), calc(100dvh - 698px));
+  --spacing-w3-search-results: max(var(--spacing-w3-search-rows), calc(100dvh - --spacing(134.25)));
   --container-w3-dialog: 45rem;
   --container-w3-floor-preview: 16.25rem;
   --leading-w3-card: 1.16;
@@ -209,7 +207,6 @@
   --w3-text-key-letter: #c0ae8c;
   --w3-text-active: #f0be38;
   --w3-text-location: #cccccc;
-  --w3-text-tab: #9a8a72;
   --w3-text-header-open: #ede0ce;
   --w3-text-second-line: #7f7f7f;
   --w3-text-dialog-title: #888478;
@@ -303,8 +300,9 @@
   }
 }
 
-/* Phones: the map is fixed under the page, so a part scrolled into view stops above it (section 9.4). */
+/* A part scrolled into view stops above the attribution or the fixed map (docs/ui.md section 9.4). */
 :root:has(.atlas-map) {
+  scroll-padding-bottom: --spacing(8);
   @variant phone-map {
     scroll-padding-bottom: var(--spacing-w3-phone-map);
   }
@@ -412,6 +410,21 @@
 
 /* Nine-slice game frames painted on pseudo-elements so host layout and focus stay untouched (docs/ui.md section 4.1). */
 @layer components {
+  fieldset.w3-sel-map > [data-slot="button"]:enabled {
+    cursor: pointer;
+    transition:
+      background-color 150ms ease-out,
+      filter 150ms ease-out;
+  }
+  @media (hover: hover) {
+    fieldset.w3-sel-map > [data-slot="button"]:enabled:hover {
+      background-color: var(--w3-row-hover);
+      filter: brightness(1.2);
+    }
+    fieldset.w3-sel-map:has(> [data-slot="button"]:enabled:hover)::after {
+      visibility: visible;
+    }
+  }
   .w3-frame,
   .w3-frame-header,
   .w3-frame-header-down,

@@ -6,7 +6,7 @@ import { render } from "vitest-browser-react";
 import { App } from "../../src/App.tsx";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { createAppRouter } from "../../src/router.tsx";
-import { layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
+import { expectHover, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
 import { Registrations, resetHotkeys } from "../hotkeys.tsx";
 import {
@@ -119,7 +119,7 @@ const PAGE_KEYS = ["help", "layer", "quests", "search", "searchPalette"];
 const hints = () => page.getByTestId("shortcut-hints");
 const hintKeys = () => [...hints().element().querySelectorAll("kbd")].map((key) => key.textContent);
 
-test("desktop map hints show the available shortcuts at the game's right edge and baseline", async () => {
+test("desktop map hints show the available shortcuts at the right edge and above the attribution", async () => {
   await page.viewport(1920, 1080);
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(hints()).toBeVisible();
@@ -152,7 +152,7 @@ test("desktop map hints show the available shortcuts at the game's right edge an
     label.append(mark);
     const baseline = mark.getBoundingClientRect().top;
     mark.remove();
-    expect(Math.abs(baseline - 1000)).toBeLessThanOrEqual(1);
+    expect(Math.abs(baseline - 1040)).toBeLessThanOrEqual(1);
   }
   expect(Math.abs((previousRight ?? 0) - 1788)).toBeLessThanOrEqual(1);
 });
@@ -173,14 +173,16 @@ test.each([
       .toBeVisible();
 
     const bar = hints().element().getBoundingClientRect();
-    const footer = page.getByRole("contentinfo");
-    await expect.element(footer.getByText(en.about.notice)).toBeVisible();
-    expect(footer.element().getBoundingClientRect().top - bar.bottom).toBeGreaterThanOrEqual(4);
-    for (const pair of hints().element().children) {
+    const notice = page.getByRole("contentinfo");
+    await expect.element(notice.getByText(en.about.notice)).toBeVisible();
+    expect(notice.element().getBoundingClientRect().top - bar.bottom).toBeGreaterThanOrEqual(4);
+    for (const cap of hints().element().querySelectorAll("kbd")) {
+      const pair = cap.parentElement;
+      if (pair === null) throw new Error("Expected each key cap to have a hint pair");
       const rect = pair.getBoundingClientRect();
       expect(rect.top).toBe(bar.top);
       expect(rect.height).toBe(32);
-      expect(rect.left - bar.left, "room for wider hint labels").toBeGreaterThanOrEqual(32);
+      expect(rect.left - bar.left - 8, "room for wider hint labels").toBeGreaterThanOrEqual(32);
       expect(rect.right).toBeLessThanOrEqual(bar.right);
     }
     for (const panel of [
@@ -208,7 +210,7 @@ test("map hints disappear below 64 rem", async () => {
 });
 
 test("map hints leave the search results room on short desktop viewports", async () => {
-  await page.viewport(1024, 440);
+  await page.viewport(1024, 320);
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await field().fill("Fixture");
   const results = page.getByRole("listbox", { name: en.search.results });
@@ -217,7 +219,7 @@ test("map hints leave the search results room on short desktop viewports", async
   expect(hints().element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
     results.element().getBoundingClientRect().bottom,
   );
-  await page.viewport(1024, 439);
+  await page.viewport(1024, 319);
   await expect.element(hints()).not.toBeVisible();
 });
 
@@ -252,6 +254,7 @@ test("on a phone F opens and closes the filter panel, and Escape closes the card
   await expect.element(card()).toBeVisible();
   const button = page.getByRole("button", { name: en.filters.heading });
   await expect.element(button).toHaveAttribute("aria-keyshortcuts", "F");
+  await expectHover(button);
   await userEvent.keyboard("f");
   await expect.element(button).toHaveAttribute("aria-expanded", "true");
   expect(button.element().getAttribute("aria-controls")).toBe(
@@ -341,8 +344,10 @@ test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls
   const helpButton = page.getByRole("button", { name: en.shortcuts.open });
   expect(helpButton.element().hasAttribute("aria-disabled")).toBe(false);
   expect(helpButton.element().hasAttribute("aria-pressed")).toBe(false);
+  await expectHover(helpButton);
   await helpButton.click();
   const box = page.getByRole("checkbox", { name: en.shortcuts.singleKeys });
+  await expectHover(box);
   box.element().focus();
   await userEvent.keyboard(" ");
   await expect.element(box).not.toBeChecked();
@@ -350,6 +355,7 @@ test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls
   const close = page.getByRole("button", { name: en.shortcuts.closeDialog });
   expect(close.element().hasAttribute("aria-disabled")).toBe(false);
   expect(close.element().hasAttribute("aria-pressed")).toBe(false);
+  await expectHover(close);
   await close.click();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await expect.element(helpButton).toHaveFocus();
@@ -435,6 +441,7 @@ test("deselecting a place with the keyboard returns focus to the map", async () 
   await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
   const deselect = card().getByRole("button", { name: en.feature.close });
   await expect.element(deselect).toBeVisible();
+  await expectHover(deselect);
   deselect.element().focus();
   await userEvent.keyboard("{Enter}");
   await expect.element(card()).not.toBeInTheDocument();

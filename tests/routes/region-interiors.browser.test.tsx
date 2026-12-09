@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import { FeatureId } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { PIXEL, fill, manifestOf, quiet, serve } from "../browser.ts";
+import { expectHover, PIXEL, fill, manifestOf, quiet, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
 import {
   card,
@@ -157,6 +157,7 @@ test("a URL with a floor opens the dialog on that floor, and another floor repla
     .toEqual(["/data/regions/fixture-land/floors-0/fixture_house_2.webp"]);
   expect(param("sel")).toBeNull();
   const entries = history.length;
+  await expectHover(floorButton(1));
   await floorButton(1).click();
   await expect.poll(() => param("floor")).toBe("house.1");
   await expect
@@ -164,6 +165,7 @@ test("a URL with a floor opens the dialog on that floor, and another floor repla
     .toEqual(["/data/regions/fixture-land/floors-0/fixture_house_1.webp"]);
   expect(history.length).toBe(entries);
   const close = page.getByRole("button", { name: en.interior.close });
+  await expectHover(close);
   expect(close.element().hasAttribute("aria-disabled")).toBe(false);
   expect(close.element().hasAttribute("aria-pressed")).toBe(false);
   await close.click();
@@ -185,6 +187,7 @@ test("Escape closes the dialog and leaves the view and the selection, and the ca
   ]);
   expect(history.length).toBe(entries);
   const opener = page.getByRole("button", { name: en.feature.open });
+  await expectHover(opener);
   expect(opener.element().hasAttribute("aria-disabled")).toBe(false);
   expect(opener.element().hasAttribute("aria-pressed")).toBe(false);
   await opener.click();
@@ -303,6 +306,7 @@ test("a touch tap on a footprint pins a preview whose Open button opens the floo
   await open("/fixture-land?x=-80&y=-100&res=0.5");
   await repeatUntil(tapMap, () => figure().elements().length > 0);
   const opener = page.getByRole("button", { name: en.interior.openPreview });
+  await expectHover(opener);
   expect(opener.element().hasAttribute("aria-disabled")).toBe(false);
   expect(opener.element().hasAttribute("aria-pressed")).toBe(false);
   await opener.click();
@@ -363,12 +367,10 @@ test("on a phone a step to another page starts at the top, and Back puts the reg
   await quiet();
   const scrolled = scrollY;
 
-  // The home page fits a phone's screen, so room below it lets the window stay scrolled if the
-  // router left it. A DOM click: the locator's would first scroll the link, at the top, into view.
+  // Room below About lets the window stay scrolled if the router leaves it there.
   document.body.style.paddingBottom = "1000px";
-  const home = page.getByRole("link", { name: en.nav.map }).element();
-  if (home instanceof HTMLElement) home.click();
-  await expect.poll(() => location.pathname).toBe("/");
+  await page.getByRole("link", { name: en.nav.about }).click();
+  await expect.poll(() => location.pathname).toBe("/about");
   await quiet();
   expect(scrollY).toBe(0);
 

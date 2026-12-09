@@ -69,14 +69,12 @@ import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { RegionName } from "../ui/RegionName.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
 
-const MAP_SCREEN = "lg:fixed lg:inset-x-0 lg:inset-y-w3-map-bar";
+const MAP_SCREEN = "lg:fixed lg:inset-0";
 // Tall phones keep the map fixed under the page, so an opened panel or a scroll cannot move it
 // away; short and landscape ones keep it in the scrolling column (docs/ui.md §9.4).
 const MAP_BOX =
   "relative h-w3-mobile-map overflow-hidden phone-map:fixed phone-map:inset-x-0 phone-map:bottom-0 phone-map:z-25 phone-map:h-w3-phone-map phone-map:border-t phone-map:bg-w3-screen lg:absolute lg:inset-0 lg:h-auto";
-// The desktop stage extends over both bars (docs/ui.md §9.2).
-const STAGE =
-  "max-lg:contents lg:pointer-events-none lg:absolute lg:inset-x-0 lg:-inset-y-w3-map-bar lg:overflow-hidden";
+const STAGE = "max-lg:contents lg:pointer-events-none lg:absolute lg:inset-0 lg:overflow-hidden";
 const PART = "pointer-events-auto z-10 px-2.5 lg:absolute lg:px-0";
 const STATE = `${MAP_SCREEN} flex h-w3-mobile-map items-center justify-center p-2.5 lg:h-auto`;
 const DESKTOP = "(min-width: 64rem)";
@@ -270,7 +268,7 @@ function RegionPage(): ReactNode {
   }
 
   return (
-    <div className={`${MAP_SCREEN} flex flex-col gap-2.5 lg:block`}>
+    <div className={`${MAP_SCREEN} flex flex-col gap-2.5 max-lg:pt-2.5 lg:block`}>
       <MapShortcuts
         handlers={{
           search: dialogOpen ? undefined : focusSearch,
@@ -291,12 +289,12 @@ function RegionPage(): ReactNode {
         }}
       />
       <div className={STAGE}>
-        <div className={`${PART} lg:top-29.25 lg:left-15`}>
+        <div className={`${PART} lg:top-1.75 lg:left-15`}>
           <RegionName name={name} />
         </div>
         {/* Three result rows still fit on short screens by stacking over the legend (docs/ui.md §9.2). */}
         <div
-          className={`${PART} z-11 lg:top-44.5 lg:left-15 lg:w-82.5 lg:[--search-results-max-height:var(--spacing-w3-search-results)]`}
+          className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-82.5 lg:[--search-results-max-height:var(--spacing-w3-search-results)]`}
         >
           <SearchBox
             ref={searchField}
@@ -323,7 +321,7 @@ function RegionPage(): ReactNode {
           ref={journalBox}
           open={questsOpen}
           onOpenChange={setQuestsOpen}
-          className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-43.75 lg:right-w3-journal-right lg:bottom-w3-journal-bottom lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
+          className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-16.25 lg:right-w3-journal-right lg:bottom-w3-journal-bottom lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
         >
           {/* A ref that changes on opening runs once per opening, after the panel is laid out. */}
           <div
@@ -390,7 +388,7 @@ function RegionPage(): ReactNode {
           <CollapsiblePanel
             keepMounted
             render={<section aria-label={t("filters.heading")} />}
-            className={`${PART} lg:bottom-59 lg:left-15`}
+            className={`${PART} lg:bottom-46.25 lg:left-15`}
           >
             {/* The inner box scrolls, so the outer one's clip stays a clip rather than turning into
                 a sideways scroller on 320 px phones. Its padding holds the legend's 4 px overhang,
@@ -473,14 +471,10 @@ function RegionPage(): ReactNode {
         </AtlasMap>
       </div>
       <div className={STAGE}>
-        {/* The mask extends into the stage margins (docs/ui.md §9.2). */}
-        <div
-          aria-hidden="true"
-          className="absolute top-24 right-0.5 bottom-26 -left-0.5 w3-vignette max-lg:hidden"
-        />
+        <div aria-hidden="true" className="absolute inset-0 w3-vignette max-lg:hidden" />
         {dialogOpen ? null : <ShortcutHintBar />}
         <div
-          className={`${PART} flex flex-col items-start gap-2.5 lg:bottom-29.75 lg:left-12 lg:gap-1.25`}
+          className={`${PART} flex flex-col items-start gap-2.5 lg:bottom-17 lg:left-12 lg:gap-1.25`}
         >
           <ShortcutHelp
             open={helpOpen}
@@ -498,7 +492,7 @@ function RegionPage(): ReactNode {
                     className={cn(
                       buttonVariants({
                         variant: "outline",
-                        className: `${TEXT_BUTTON} w-34 max-w-full lg:min-h-8.5`,
+                        className: `${TEXT_BUTTON} w-34 max-w-full dark:bg-w3-panel lg:min-h-8.5`,
                       }),
                     )}
                   />

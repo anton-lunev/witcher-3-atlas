@@ -24,7 +24,7 @@ export function TrackerTitle(props: {
     </>
   );
   if (props.toggle === undefined) return <p className={titleClass}>{content}</p>;
-  const className = `${titleClass} flex items-start justify-end border-0 bg-clip-border transition-none hover:bg-w3-panel hover:text-w3-title dark:hover:bg-w3-panel active:not-aria-[haspopup]:translate-y-0 max-lg:w-full`;
+  const className = `${titleClass} flex cursor-pointer items-start justify-end border-0 bg-clip-border transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright aria-expanded:bg-w3-panel aria-expanded:text-w3-title aria-expanded:hover:bg-w3-row-hover aria-expanded:hover:text-w3-bright active:not-aria-[haspopup]:translate-y-0 dark:hover:bg-w3-row-hover max-lg:w-full`;
   // Composing two UI SDK parts would register the disclosure twice with the agent bridge.
   return (
     <CollapsibleTrigger
@@ -64,7 +64,7 @@ export function TrackerRow(props: {
         <p className={row}>{content}</p>
       ) : (
         <Button
-          className={row}
+          className={`${row} cursor-pointer transition-colors ease-out hover:bg-w3-row-hover`}
           aria-current={props.highlighted ? "true" : undefined}
           onClick={props.onFocusObjective}
         >

@@ -8,6 +8,7 @@ import "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import type { SearchEntry } from "../../src/search/index.ts";
 import { SearchBox, SearchListSample } from "../../src/ui/SearchBox.tsx";
+import { expectHover } from "../browser.ts";
 import { field } from "../open-app.ts";
 
 const ENTRIES: ReadonlyArray<SearchEntry> = [
@@ -414,6 +415,7 @@ const frame = (element: Element): string => getComputedStyle(element, "::after")
 
 test("typed with real keys, the query keeps its caret, and only the highlighted row has the frame", async () => {
   await mount();
+  await expectHover(field(), { cursor: "text" });
   await field().click();
   await userEvent.keyboard("fixture mll");
   await userEvent.keyboard("{ArrowLeft}{ArrowLeft}i");
@@ -429,7 +431,7 @@ test("typed with real keys, the query keeps its caret, and only the highlighted 
   expect(
     [option("Fixture Mill"), option("Fixture Crossing")].map((row) => frame(row.element())),
   ).toEqual(["hidden", "visible"]);
-  await option("Fixture Mill").hover();
+  await expectHover(option("Fixture Mill"));
   await expect.element(option("Fixture Mill")).toHaveAttribute("data-highlighted");
   expect(
     [option("Fixture Mill"), option("Fixture Crossing")].map((row) => frame(row.element())),

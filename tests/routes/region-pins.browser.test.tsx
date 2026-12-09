@@ -297,16 +297,19 @@ test("on a phone the card of a selection from the URL and then of a search choic
 
 test("on a phone a camera change written to the URL keeps the page where it is scrolled", async () => {
   await page.viewport(390, 844);
-  await open("/fixture-land?x=0&y=0&res=2");
-  await expect.element(map()).toBeVisible();
+  await open(`/fixture-land?x=0&y=0&res=2&sel=${MILL}`);
+  await expect.element(card()).toBeVisible();
+  await quiet();
   // OpenLayers hands keys to its interactions only once the first frame is drawn, and draws its canvas then.
   await expect.poll(() => map().element().querySelector("canvas")).not.toBeNull();
   map().element().focus({ preventScroll: true });
   scrollTo({ top: 100, behavior: "instant" });
+  const scrolled = scrollY;
+  expect(scrolled).toBeGreaterThan(0);
   await userEvent.keyboard("{ArrowRight}");
   await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBe("0");
   await quiet();
-  expect(scrollY).toBe(100);
+  expect(scrollY).toBe(scrolled);
 });
 
 test("on a phone without reduced motion the card scrolls into view smoothly", async () => {
@@ -406,7 +409,7 @@ test("search sits at its stage position from 64 rem and follows the region name 
   expect(field.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const desktop = field.getBoundingClientRect();
   expect(Math.abs(desktop.x - 59.2)).toBeLessThanOrEqual(2);
-  expect(desktop.y).toBe(178);
+  expect(desktop.y).toBe(68);
   expect(Math.abs(desktop.width - 329.2)).toBeLessThanOrEqual(2);
   expect(desktop.height).toBe(50);
 

@@ -25,6 +25,7 @@ import {
 
 // docs/ui.md section 5.2: what lies under the map's translucent panels, darkest and lightest.
 const BASES = [hex("#040404"), hex("#c9b48a")] as const;
+const HINT_BASES = [hex("#000000"), hex("#ffffff")] as const;
 const NOTHING: Colour = { r: 0, g: 0, b: 0, a: 0 };
 
 // Pairs that miss their requirement and are recorded instead, as the lower of the two ratios:
@@ -32,8 +33,6 @@ const NOTHING: Colour = { r: 0, g: 0, b: 0, a: 0 };
 const KNOWN: Readonly<Record<string, number>> = {
   "text button label, disabled": 2.63,
   "legend label, hidden row": 2.23,
-  "search placeholder": 1.1,
-  "search text": 1.26,
   "tracker objective, greyed": 2.94,
   "checkbox edge, not checked": 2.24,
   "focus outline over the map": 1.06,
@@ -58,20 +57,31 @@ const expectPair = (
   pair: string,
   required: number,
   paint: (base: Colour) => readonly [Colour, Colour],
+  bases: ReadonlyArray<Colour> = BASES,
 ): void => {
-  const lowest = Math.min(...BASES.map((base) => ratio(...paint(base))));
+  const lowest = Math.min(...bases.map((base) => ratio(...paint(base))));
   const known = KNOWN[pair];
   if (known === undefined) expect.soft(lowest, pair).toBeGreaterThanOrEqual(required);
   else expect.soft(Math.abs(lowest - known), `${pair}: ${lowest}`).toBeLessThanOrEqual(0.05);
 };
 
-const expectText = (pair: string, element: Element, colour = getComputedStyle(element).color) => {
+const expectText = (
+  pair: string,
+  element: Element,
+  colour = getComputedStyle(element).color,
+  bases: ReadonlyArray<Colour> = BASES,
+) => {
   const layers = layersOf(element);
   const below = belowOf(element);
-  expectPair(pair, textRequirement(element), (base) => [
-    composite(layers, parse(colour), base, below),
-    composite(layers, NOTHING, base, below),
-  ]);
+  expectPair(
+    pair,
+    textRequirement(element),
+    (base) => [
+      composite(layers, parse(colour), base, below),
+      composite(layers, NOTHING, base, below),
+    ],
+    bases,
+  );
 };
 
 // A border, or an outline outside the element, against the element's fill or the surface around it.
@@ -159,7 +169,16 @@ test("a disabled text button", async () => {
   );
   const button = page.getByRole("button", { name: en.feature.close });
   await expect.element(button).toBeDisabled();
-  expectText("text button label, disabled", button.element());
+  const element = button.element();
+  expectText("text button label, disabled", element);
+  const fill = () => getComputedStyle(element).backgroundColor;
+  const rest = fill();
+  // Let the pointer reach the disabled button to exercise its own :hover rule.
+  element.style.pointerEvents = "auto";
+  await button.hover();
+  expect(element.matches(":hover")).toBe(true);
+  await transitionsDone(element);
+  expect(fill()).toBe(rest);
 });
 
 test("a shown and a hidden legend row", async () => {
@@ -178,6 +197,17 @@ test("the search text and its placeholder", async () => {
   expectText("search placeholder", input, getComputedStyle(input, "::placeholder").color);
   await field().fill("zzz");
   expectText("search text", input);
+});
+
+test("the map hint labels stay readable over black and white tiles", async () => {
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
+  const hints = page.getByTestId("shortcut-hints");
+  await expect.element(hints).toBeVisible();
+  const { search, close, layer, help, quests } = en.shortcuts.hints;
+  for (const label of [search, close, layer, help, quests]) {
+    const text = hints.getByText(label, { exact: true }).element();
+    expectText(`map hint: ${label}`, text, undefined, HINT_BASES);
+  }
 });
 
 test("the tracker's rows, the greyed and the highlighted objective", async () => {

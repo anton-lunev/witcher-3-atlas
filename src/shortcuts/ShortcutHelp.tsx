@@ -51,17 +51,19 @@ export function ShortcutHintBar(): ReactNode {
   const { t } = useTranslation();
   const available = useFormatForAria();
   return (
-    // The bottom inset clears the footer and the height guard clears search results (docs/ui.md §6.3).
+    // The bottom inset clears the attribution and the height guard clears search results (docs/ui.md §6.3).
     <div
       aria-hidden="true"
       data-testid="shortcut-hints"
-      className="pointer-events-none absolute inset-x-33 bottom-18 hidden flex-nowrap justify-end gap-x-3.75 whitespace-nowrap lg:[@media(min-height:27.5rem)]:flex rtl:justify-start"
+      className="pointer-events-none absolute inset-x-31 bottom-8 hidden justify-end lg:[@media(min-height:20rem)]:flex rtl:justify-start"
     >
-      {shortcuts.map((shortcut) =>
-        "hint" in shortcut && available(shortcut.hotkey) !== undefined ? (
-          <KeyHint key={shortcut.id} hotkey={shortcut.hotkey} label={shortcut.hint(t)} />
-        ) : null,
-      )}
+      <div className="flex flex-nowrap gap-x-3.75 bg-w3-panel-solid px-2 whitespace-nowrap">
+        {shortcuts.map((shortcut) =>
+          "hint" in shortcut && available(shortcut.hotkey) !== undefined ? (
+            <KeyHint key={shortcut.id} hotkey={shortcut.hotkey} label={shortcut.hint(t)} />
+          ) : null,
+        )}
+      </div>
     </div>
   );
 }
@@ -72,7 +74,7 @@ export function ShortcutCheckRow(props: {
 }): ReactNode {
   const { t } = useTranslation();
   return (
-    <label className="w3-sel-check flex min-h-10.5 cursor-pointer items-center gap-2.75 px-2 text-w3-check-size text-w3-check-text has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible">
+    <label className="group/shortcut-check w3-sel-check flex min-h-10.5 cursor-pointer items-center gap-2.75 px-2 text-w3-check-size text-w3-check-text transition-colors ease-out hover:text-w3-bright has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible">
       <GameCheckbox checked={props.checked} onChange={props.onChange} />
       <span>{t("shortcuts.singleKeys")}</span>
     </label>

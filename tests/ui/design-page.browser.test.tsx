@@ -1,9 +1,17 @@
 /// <reference types="@vitest/browser-playwright" />
+import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { UI_SYMBOL_NAMES } from "../../src/ui/ui-element-names.ts";
-import { allLoaded, answerArtImages, artImages, artIndexFiles, serve } from "../browser.ts";
+import {
+  allLoaded,
+  answerArtImages,
+  artImages,
+  artIndexFiles,
+  expectHover,
+  serve,
+} from "../browser.ts";
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
 
 // The names the fidelity check compares the boxes under (Plan 04, Task 1).
@@ -76,7 +84,6 @@ const NAMES = [
 ];
 const box = (name: string) => document.querySelectorAll(`[data-fidelity="${name}"]`);
 const heading = () => page.getByRole("heading", { level: 2, name: en.design.title });
-const mapTab = () => page.getByRole("banner").getByRole("link", { name: en.nav.map });
 
 beforeEach(() => {
   saveUrl();
@@ -231,18 +238,16 @@ const frameIds = (tree: FrameTree): string[] => [
 const accessibilityTree = async (): Promise<AXNode[]> =>
   (await Promise.all(frameIds(await frameTree()).map(treeOf))).flat();
 
-test("the selected-tab sample is out of reach: the only Map link reached by role is the banner's", async () => {
+test("the selected-tab sample is outside the accessibility tree", async () => {
   await openApp("/design");
   await expect.element(heading()).toBeVisible();
   const nodes = await accessibilityTree();
-  const byId = new Map(nodes.map((node) => [node.nodeId, node]));
-  const roles = (node: AXNode | undefined): unknown[] =>
-    node === undefined ? [] : [node.role?.value, ...roles(byId.get(node.parentId ?? ""))];
-  // Chromium names the tab as drawn, in upper case; Vitest's role queries ignore case too.
-  const named = (node: AXNode) =>
-    String(node.name?.value).toLowerCase() === en.nav.map.toLowerCase();
-  const links = nodes.filter((node) => !node.ignored && node.role?.value === "link" && named(node));
-  expect(links.map((link) => roles(link).includes("banner"))).toEqual([true]);
+  expect(
+    nodes.some(
+      (node) =>
+        !node.ignored && String(node.name?.value).toLowerCase() === en.nav.map.toLowerCase(),
+    ),
+  ).toBe(false);
 });
 
 test("the held focus draws the focus outline over the generated outline-none (section 10)", async () => {
@@ -271,23 +276,18 @@ test("the disabled states are disabled", async () => {
   expect(arrows.map((arrow) => arrow.disabled)).toEqual([true, true]);
 });
 
-test("the title is in the page, and the Map tab is the current page only at home and on a region", async () => {
-  const { router } = await openApp("/design");
+test("the title stays in the page and the design page has a way home", async () => {
+  await openApp("/design");
   await expect.element(heading()).toBeVisible();
   await expect
     .element(page.getByRole("heading", { level: 1, name: en.app.title }))
     .toBeInTheDocument();
-  await expect.element(mapTab()).not.toHaveAttribute("aria-current");
-  await page.getByRole("link", { name: en.nav.about }).click();
-  await expect
-    .element(page.getByRole("heading", { level: 2, name: en.about.heading }))
-    .toBeVisible();
-  await expect.element(mapTab()).not.toHaveAttribute("aria-current");
-  await mapTab().click();
+  const home = page.getByRole("main").getByRole("link", { name: en.nav.home });
+  await expect.element(home).toHaveAttribute("data-slot", "button");
+  await expectHover(home);
+  const result = await createAgent({ allow: () => true }).act({
+    steps: [{ ref: en.nav.home, action: "press" }],
+  });
+  expect(result.ok, result.error?.message).toBe(true);
   await expect.element(page.getByText(en.home.intro)).toBeVisible();
-  await expect.element(mapTab()).toHaveAttribute("aria-current", "page");
-  // The entry answers 404 here, so the region page shows its failed load: still a region page.
-  await router.navigate({ to: "/$region", params: { region: "atlantis" } });
-  await expect.element(page.getByText(en.region.loadFailed)).toBeVisible();
-  await expect.element(mapTab()).toHaveAttribute("aria-current", "page");
 });
