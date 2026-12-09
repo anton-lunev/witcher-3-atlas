@@ -3758,15 +3758,12 @@ Prototype: the clustering test below ran on 2026-12-08 against a throwaway imple
 - Produces, from `src/map/tokens.ts`, the interface of `docs/ui.md` section 7.3:
 
   ```ts
-  export interface MapTokens { /* glyph, outline, detail, ground, travel, accent, quest, hos, baw, disabled, label, shadow, badgeFill, badgeText, badgeEdge, font: each a string */ }
-  export const GAME_COLOURS: Readonly<Record<Exclude<keyof MapTokens, "font" | "badgeFill" | "badgeText" | "badgeEdge" | "label" | "shadow">, string>>
+  export interface MapTokens { /* outline, accent, quest, label, shadow, badgeFill, badgeText, badgeEdge, font: each a string; fontScale: number */ }
   export function readMapTokens(root: HTMLElement): MapTokens
-  export function paintColour(colour: string, tokens: MapTokens): string
   ```
 
-  - `readMapTokens` resolves each colour through a hidden probe element's computed `color`, with `var(<name>)` from: `glyph` `--w3-pin-glyph`, `outline` `--w3-pin-outline`, `detail` `--w3-pin-detail`, `ground` `--w3-pin-ground`, `travel` `--w3-pin-travel`, `accent` `--w3-accent`, `quest` `--w3-quest`, `hos` `--w3-hos`, `baw` `--w3-baw`, `disabled` `--w3-pin-disabled`, `label` `--w3-pin-label`, `shadow` `--w3-pin-shadow`, `badgeFill` `--w3-row`, `badgeText` `--w3-text-title`, `badgeEdge` `--w3-frame`. `font` is the trimmed value of `--font-w3` on `root`.
-  - `GAME_COLOURS` is each token's game value from section 2.2: glyph `#ffffff`, outline `#373535`, detail `#343433`, ground `#1d1d1b`, travel `#89d889`, accent `#ff9900`, quest `#ffcc00`, hos `#55aae3`, baw `#fb712f`, disabled `#999999`.
-  - `paintColour` returns the token's current value when `colour` equals that token's game value, and `colour` otherwise. So the default theme draws every colour exactly as the file has it, and a changed token changes the pins that use its game colour (section 7.3). The file's `role` is not used.
+  - `readMapTokens` resolves each colour through a hidden probe element's computed `color`, with `var(<name>)` from: `outline` `--w3-pin-outline`, `accent` `--w3-accent`, `quest` `--w3-quest`, `label` `--w3-pin-label`, `shadow` `--w3-pin-shadow`, `badgeFill` `--w3-row`, `badgeText` `--w3-text-title`, `badgeEdge` `--w3-frame`. `font` is the trimmed value of `--font-w3` on `root`; `fontScale` is section 7.3's cap-height factor.
+  - Revised by Task SVG: the pins are the extractor's files in the game's colours (section 7.3), so the tokens `--w3-pin-glyph`, `--w3-pin-detail`, `--w3-pin-ground`, `--w3-pin-travel` and `--w3-pin-disabled`, the fields `glyph`, `detail`, `ground`, `travel`, `hos`, `baw` and `disabled`, `GAME_COLOURS` and `paintColour` are gone.
 - Produces, from `src/map/pin-symbols.ts`:
 
   ```ts
