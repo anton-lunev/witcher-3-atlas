@@ -286,6 +286,32 @@ test("a move away and back before the page commits is not pulled back when both 
   expect(view.getCenter()).toEqual([-60, 10]);
 });
 
+// OpenLayers' default map interactions zoom with the wheel only while a target with a tabindex has focus.
+test("the wheel over the map zooms while another control has focus", async () => {
+  recordImages();
+  const { map } = await mount({ camera: { x: 0, y: 0, res: 8 } });
+  const outside = document.createElement("button");
+  document.body.append(outside);
+  try {
+    outside.focus();
+    expect(document.activeElement).toBe(outside);
+    const viewport = map.getViewport()!;
+    const box = viewport.getBoundingClientRect();
+    const wheel = new WheelEvent("wheel", {
+      bubbles: true,
+      cancelable: true,
+      clientX: box.left + box.width / 2,
+      clientY: box.top + box.height / 2,
+      deltaY: -300,
+    });
+    viewport.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(true);
+    await expect.poll(() => map.getView().getResolution()).toBeLessThan(8);
+  } finally {
+    outside.remove();
+  }
+});
+
 test("the map component was compiled by React Compiler", () => {
   expect(AtlasMap.toString()).toContain("$[");
 });

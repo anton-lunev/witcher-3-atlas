@@ -1,5 +1,6 @@
 import OlMap from "ol/Map";
 import View from "ol/View";
+import { defaults as defaultInteractions } from "ol/interaction/defaults";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { LoadedRegion } from "../data/atlas-data.ts";
@@ -55,6 +56,8 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
       target: element,
       view,
       controls: [],
+      // The map's own default wheel zoom and drag act only while its focusable target has focus.
+      interactions: defaultInteractions(),
       layers: [...createBaseLayers(props.region, projection)],
     });
     // After the target is set: the fit needs the element's size.
