@@ -9,7 +9,8 @@ export function Root(): ReactNode {
   const { t } = useTranslation();
   return (
     <div className="flex min-h-dvh flex-col">
-      <header>
+      {/* Header and footer sit above the region page's full-screen stage layers (section 9.2). */}
+      <header className="relative z-20">
         <TopBar />
         {/* The game's build 5.0 has no screen title (docs/ui.md section 6.3). */}
         <h1 className="sr-only">{t("app.title")}</h1>
@@ -19,7 +20,7 @@ export function Root(): ReactNode {
       </main>
       {/* Section 12, the fan-work notice; from 64 rem its text starts at (59.2, 1011.75). */}
       <footer
-        className={`${NOTICE} ${PAGE_GUTTER} flex flex-wrap gap-x-[0.5em] lg:h-[68.25px] lg:py-0`}
+        className={`${NOTICE} ${PAGE_GUTTER} relative z-20 flex flex-wrap gap-x-[0.5em] lg:h-[68.25px] lg:py-0`}
       >
         <span>{t("about.notice")}</span>
         <Link to="/about" className="underline hover:text-w3-bright">

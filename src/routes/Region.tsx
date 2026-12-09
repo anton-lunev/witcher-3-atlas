@@ -27,9 +27,10 @@ const MAP_SCREEN = "lg:fixed lg:inset-x-0 lg:top-[110px] lg:bottom-[110px]";
 // The map's own box: 62dvh tall in the column, the whole map area from 64 rem.
 const MAP_BOX = "relative h-[62dvh] overflow-hidden lg:absolute lg:inset-0 lg:h-auto";
 // From 64 rem, the whole screen (the 1920 x 1080 stage at that size) laid over the map area, so
-// that each part is placed by section 9.2's stage numbers as written. Section 9.2 names nothing that clips the vignette, so the
-// screen's own box does. The map takes the pointer wherever no part is. Below 64 rem it adds no box,
-// and its parts are items of the column.
+// that each part is placed by section 9.2's stage numbers as written. Section 9.2 names nothing
+// that clips the vignette, so the screen's own box does. The map takes the pointer wherever no part
+// is. Below 64 rem a stage layer adds no box, and its parts are items of the column. The page's
+// header and footer sit above it (Root).
 const STAGE =
   "max-lg:contents lg:pointer-events-none lg:absolute lg:inset-x-0 lg:-top-[110px] lg:-bottom-[110px] lg:overflow-hidden";
 // One part of the screen: in the column with 10 px each side, at its stage place from 64 rem.
@@ -77,10 +78,15 @@ export function Region(): ReactNode {
   const name = listed === undefined ? id : regionName(listed, successOf(strings));
   const layer = effectiveLayer(region.manifest, search.layer);
 
-  // The map comes first, so the keyboard reaches it before the layer switch, as the column shows
-  // them; the region box is moved above it in the column.
+  // Two stage layers around the map, so that the page reads heading, map, layer switch, which is
+  // also the column's order below 64 rem and the keyboard's order.
   return (
     <div className={`${MAP_SCREEN} flex flex-col gap-[10px] lg:block`}>
+      <div className={STAGE}>
+        <div className={`${PART} lg:top-[116.7px] lg:left-[59.2px]`}>
+          <RegionName name={name} />
+        </div>
+      </div>
       <div className={MAP_BOX}>
         <AtlasMap
           region={region}
@@ -96,9 +102,6 @@ export function Region(): ReactNode {
           aria-hidden="true"
           className="pointer-events-none absolute top-0 left-[calc(50%-1484px)] h-[1053.5px] w-[2930.5px] w3-vignette max-lg:hidden"
         />
-        <div className={`${PART} max-lg:-order-1 lg:top-[116.7px] lg:left-[59.2px]`}>
-          <RegionName name={name} />
-        </div>
         {/* Anchored bottom left: 1080 - y - height from the screen's bottom. */}
         <div className={`${PART} lg:bottom-[calc(1080px-914px-47.15px)] lg:left-[47.84px]`}>
           <LayerSwitch

@@ -237,6 +237,18 @@ test("a layer switch keeps the same map", async () => {
   expect(document.querySelectorAll(".ol-viewport")).toHaveLength(1);
 });
 
+test("the page reads region heading, map, layer switch", async () => {
+  await openApp("/fixture-land");
+  const heading = page.getByRole("heading", { level: 2, name: "Fixture Land" });
+  await expect.element(heading).toBeVisible();
+  const map = document.querySelector(".atlas-map")!;
+  const layerSwitch = page.getByRole("group", { name: en.map.layerSwitch }).element();
+  expect([
+    heading.element().compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING,
+    map.compareDocumentPosition(layerSwitch) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ]).toEqual([Node.DOCUMENT_POSITION_FOLLOWING, Node.DOCUMENT_POSITION_FOLLOWING]);
+});
+
 const FIXTURE_LAND = Schema.decodeSync(RegionId)("fixture-land");
 // A defect carries no typed error.
 const DEFECT = Cause.die("boom");
