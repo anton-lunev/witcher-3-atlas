@@ -67,6 +67,9 @@ export const NO_ARTWORK = [
 /** A settings row with an empty visible rectangle: the bounds are a point. */
 export const POINT_BOUNDS = { minX: 100, minY: 50, maxX: 100, maxY: 50 };
 
+/** Waits long enough for a late frame, request or navigation to show up. */
+export const quiet = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 300));
+
 /** A region manifest, encoded as the file holds it. */
 export const manifestOf = (
   id: string,

@@ -13,7 +13,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { AtlasMap, type AtlasMapProps } from "../../src/map/AtlasMap.tsx";
 import type { Camera } from "../../src/map/camera.ts";
 import { useMap } from "../../src/map/MapContext.ts";
-import { layerOf, manifestOf, NO_ARTWORK, POINT_BOUNDS, recordImages } from "../browser.ts";
+import { layerOf, manifestOf, NO_ARTWORK, POINT_BOUNDS, quiet, recordImages } from "../browser.ts";
 import "../../src/i18n/i18n.ts";
 
 const regionOf = (layers: ReadonlyArray<unknown>, bounds?: typeof POINT_BOUNDS): LoadedRegion => ({
@@ -26,6 +26,12 @@ const POINT = regionOf(NO_ARTWORK, POINT_BOUNDS);
 
 const settled = (map: OlMap): Promise<void> =>
   new Promise((resolve) => map.once("rendercomplete", () => resolve()));
+/** Centres the view on `center` and waits until the map reports the move. */
+const moveTo = (map: OlMap, center: Array<number>): Promise<void> => {
+  const moved = new Promise<void>((resolve) => map.once("moveend", () => resolve()));
+  map.getView().setCenter(center);
+  return moved;
+};
 const visibleKinds = (map: OlMap): Array<unknown> =>
   map
     .getLayers()
@@ -133,6 +139,12 @@ test("a cell the manifest does not list stays empty in every frame: no request, 
   // listed cell 1/0/0, then absent cell 1/1/0
   expect(alphaAt(map, [-128, 128])).toBe(255);
   expect(alphaAt(map, [128, 128])).toBe(0);
+  // a tile marked loaded by hand must not keep the map asking for frames
+  let later = 0;
+  const count = map.on("postrender", () => later++);
+  await quiet();
+  unByKey(count);
+  expect(later).toBe(0);
 });
 
 test("ten layer switches leave the centre, the resolution and a point's screen position unchanged", async () => {
@@ -227,9 +239,7 @@ test("the echo of the map's own write does not pull back a newer move, and a cam
   recordImages();
   const { map, moves, screen, base } = await mount({ camera: { x: 0, y: 0, res: 4 } });
   const view = map.getView();
-  const moved = new Promise((resolve) => map.once("moveend", resolve));
-  view.setCenter([50, 20]);
-  await moved;
+  await moveTo(map, [50, 20]);
   expect(moves.at(-1)).toEqual({ x: 50, y: 20, res: 4 });
   // a new gesture moves the view before the page's update for the first move arrives
   view.setCenter([-60, 10]);
@@ -240,18 +250,13 @@ test("the echo of the map's own write does not pull back a newer move, and a cam
   expect(view.getCenter()).toEqual([10, -10]);
 });
 
-test("a move away and back before the page commits either is not pulled back when both echoes arrive", async () => {
+test("a move away and back before the page commits is not pulled back when both echoes arrive", async () => {
   recordImages();
   const { map, moves, screen, base } = await mount({ camera: { x: 0, y: 0, res: 4 } });
   const view = map.getView();
-  const moveTo = (center: Array<number>) => {
-    const moved = new Promise((resolve) => map.once("moveend", resolve));
-    view.setCenter(center);
-    return moved;
-  };
   // A to B and back to exactly A, while the page still holds A
-  await moveTo([50, 20]);
-  await moveTo([0, 0]);
+  await moveTo(map, [50, 20]);
+  await moveTo(map, [0, 0]);
   expect(moves.slice(-2)).toEqual([
     { x: 50, y: 20, res: 4 },
     { x: 0, y: 0, res: 4 },

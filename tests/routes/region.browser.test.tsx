@@ -5,7 +5,15 @@ import { page } from "vitest/browser";
 import { regionAtom } from "../../src/data/atlas-data.ts";
 import { RegionId } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { layerOf, manifestOf, NO_ARTWORK, POINT_BOUNDS, recordImages, serve } from "../browser.ts";
+import {
+  layerOf,
+  manifestOf,
+  NO_ARTWORK,
+  POINT_BOUNDS,
+  quiet,
+  recordImages,
+  serve,
+} from "../browser.ts";
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
 
 const FILES: Readonly<Record<string, unknown>> = {
@@ -62,7 +70,6 @@ afterEach(() => {
 });
 const radio = (name: string) => page.getByRole("radio", { name });
 // Longer than a `moveend` takes to arrive.
-const quiet = () => new Promise((resolve) => setTimeout(resolve, 300));
 
 test("the home page lists the regions by name and a link opens one", async () => {
   await openApp("/");
