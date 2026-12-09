@@ -14,6 +14,7 @@ import {
 // `hiddenCategories` is plain strings, so a later version's extra categories still decode.
 export const Filters = Schema.Struct({
   hiddenCategories: Schema.Array(Schema.String),
+  pinTypeOverrides: Schema.optionalKey(Schema.Record(Schema.String, Schema.Boolean)),
   hiddenExpansions: Schema.Array(Expansion),
   hiddenQuestTypes: Schema.optionalKey(Schema.Array(QuestType)),
 });
@@ -44,6 +45,13 @@ export const filtersAtom = Atom.kvs({
   key: "atlas.filters",
   schema: Filters,
   defaultValue: () => DEFAULT_FILTERS,
+});
+
+export const hideLegendCountsAtom = Atom.kvs({
+  runtime,
+  key: "atlas.hideLegendCounts",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
 });
 
 export const localeAtom = Atom.kvs({

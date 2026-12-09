@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+﻿import { expect, test } from "vitest";
 import { countFeatures, isVisible } from "../../src/map/filters.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import { feature } from "../builders.ts";
@@ -12,6 +12,28 @@ const FEATURES = [
   feature("f", "Entrance", 0, 0, { expansion: "hearts-of-stone" }),
 ];
 const DEFAULT: Filters = { hiddenCategories: ["hidden"], hiddenExpansions: [] };
+
+const REGIONAL_COUNTS = new Map([
+  ["RoadSign", 2],
+  ["Harbor", 1],
+  ["Whetstone", 1],
+  ["Rift", 1],
+  ["Entrance", 1],
+]);
+
+test("pin type overrides take priority over saved category choices and do not erase regional counts", () => {
+  const filters = {
+    ...DEFAULT,
+    hiddenExpansions: ["hearts-of-stone"],
+    pinTypeOverrides: { RoadSign: false, Rift: true },
+  } satisfies Filters;
+  expect(FEATURES.filter((pin) => isVisible(pin, filters)).map((pin) => pin.pinType)).toEqual([
+    "Harbor",
+    "Whetstone",
+    "Rift",
+  ]);
+  expect(countFeatures(FEATURES, filters).pinTypes).toEqual(REGIONAL_COUNTS);
+});
 
 test("a feature is visible unless its category or its expansion is hidden", () => {
   const [a, , , , e, f] = FEATURES;
@@ -30,16 +52,16 @@ test("a feature is visible unless its category or its expansion is hidden", () =
   ).toBe(true);
 });
 
-test("with the default filters the hidden category is counted but not visible", () => {
+test("with default filters hidden pins count toward the region total", () => {
   expect(countFeatures(FEATURES, DEFAULT)).toEqual({
     total: 6,
     visible: 5,
-    categories: { general: 3, exploration: 1, buffs: 1, other: 0, hidden: 1 },
+    pinTypes: REGIONAL_COUNTS,
     expansions: { base: 4, "hearts-of-stone": 1, "blood-and-wine": 0 },
   });
 });
 
-test("hiding an expansion changes the category counts, and hiding a category the expansion counts", () => {
+test("hiding an expansion leaves regional counts and hiding a category changes expansion counts", () => {
   expect(
     countFeatures(FEATURES, {
       hiddenCategories: ["hidden"],
@@ -48,7 +70,7 @@ test("hiding an expansion changes the category counts, and hiding a category the
   ).toEqual({
     total: 6,
     visible: 4,
-    categories: { general: 3, exploration: 0, buffs: 1, other: 0, hidden: 1 },
+    pinTypes: REGIONAL_COUNTS,
     expansions: { base: 4, "hearts-of-stone": 1, "blood-and-wine": 0 },
   });
   expect(
@@ -56,18 +78,18 @@ test("hiding an expansion changes the category counts, and hiding a category the
   ).toEqual({
     total: 6,
     visible: 2,
-    categories: { general: 3, exploration: 1, buffs: 1, other: 0, hidden: 1 },
+    pinTypes: REGIONAL_COUNTS,
     expansions: { base: 1, "hearts-of-stone": 1, "blood-and-wine": 0 },
   });
 });
 
-test("an unknown pin type counts as other, and no features give zeros", () => {
+test("an unknown pin type is counted and no features give zeros", () => {
   expect(
     countFeatures([feature("z", "Zeppelin", 0, 0, { expansion: "blood-and-wine" })], DEFAULT),
   ).toEqual({
     total: 1,
     visible: 1,
-    categories: { general: 0, exploration: 0, buffs: 0, other: 1, hidden: 0 },
+    pinTypes: new Map([["Zeppelin", 1]]),
     expansions: { base: 0, "hearts-of-stone": 0, "blood-and-wine": 1 },
   });
   expect(countFeatures([], DEFAULT).visible).toBe(0);

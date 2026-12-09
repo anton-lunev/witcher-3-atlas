@@ -19,11 +19,13 @@ import {
 import { featureJson as pin } from "../builders.ts";
 import {
   card,
+  categoryFilter,
   clickMapUntil,
   field as searchField,
   HIDDEN,
   map,
   openApp,
+  pinFilter,
   restoreUrl,
   row,
   saveUrl,
@@ -117,14 +119,15 @@ const layerValue = () => page.getByRole("group", { name: en.map.layerSwitch }).g
 const storedView = (): unknown =>
   JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null");
 
-test("the filter panel shows the game's category names and the counts of the region's pins", async () => {
+test("the filter panel shows game names and regional counts for individual pin types", async () => {
   await open("/fixture-land?x=100&y=50&res=2");
   await expect.element(page.getByRole("region", { name: en.filters.heading })).toBeVisible();
   await expect.element(showing(5, 6)).toBeVisible();
-  await expect.element(row("Common places", 3)).toHaveAttribute(...SHOWN);
-  await expect.element(row("Exploration", 1)).toHaveAttribute(...SHOWN);
-  await expect.element(row("Workshops", 1)).toHaveAttribute(...SHOWN);
-  await expect.element(row(en.filters.category.hidden, 1)).toHaveAttribute(...HIDDEN);
+  await expect.element(categoryFilter("Common places", "general")).toHaveAttribute(...SHOWN);
+  await expect.element(categoryFilter("Workshops", "buffs")).toHaveAttribute(...SHOWN);
+  await expect.element(pinFilter("Signpost", "RoadSign")).toHaveAccessibleDescription("2 pins");
+  await expect.element(pinFilter("Entrance", "Entrance")).toHaveAccessibleDescription("1 pin");
+  await expect.element(pinFilter("Rift", "Rift")).toHaveAttribute(...HIDDEN);
   await expect.element(row(en.filters.expansion.base, 4)).toHaveAttribute(...SHOWN);
   await expect
     .element(page.getByRole("button", { name: en.filters.heading }))
@@ -163,18 +166,18 @@ test("a click on the empty map clears the selection", async () => {
   await expect.element(card()).not.toBeInTheDocument();
 });
 
-test("a pin of a hidden category cannot be clicked, and can again once the category is shown", async () => {
+test("a pin of a hidden type cannot be clicked, and can again once its type is shown", async () => {
   await open("/fixture-land?x=100&y=50&res=2");
   await clickMapUntil(() => sel() === CROSSING);
   await card().getByRole("button", { name: en.feature.close }).click();
   await expect.poll(sel).toBeNull();
-  await row("Common places", 3).click();
-  await expect.element(showing(2, 6)).toBeVisible();
+  await pinFilter("Signpost", "RoadSign").click();
+  await expect.element(showing(3, 6)).toBeVisible();
   await quiet();
   await map().click();
   await wait(500);
   expect(sel()).toBeNull();
-  await row("Common places", 3).click();
+  await pinFilter("Signpost", "RoadSign").click();
   await clickMapUntil(() => sel() === CROSSING);
 });
 
@@ -189,7 +192,7 @@ test("on a phone the filter panel is closed until the Filters button is pressed"
   await expect.element(map()).toBeVisible();
   await button.click();
   await expect.element(button).toHaveAttribute("aria-expanded", "true");
-  await expect.element(row("Common places", 3)).toHaveAttribute(...SHOWN);
+  await expect.element(pinFilter("Signpost", "RoadSign")).toHaveAttribute(...SHOWN);
   // The open panel sits in the page above the fixed map, not over it (section 9.4).
   const panel = page.getByRole("region", { name: en.filters.heading }).element();
   const mapTop = map().element().getBoundingClientRect().top;
@@ -378,9 +381,8 @@ test("from 64 rem the result list ends above the legend and scrolls", async () =
   const box = list.element().getBoundingClientRect();
   const style = getComputedStyle(list.element());
   expect(style.overflowY).toBe("auto");
-  // The legend's up arrow is 22.3 px above its rows.
   expect(box.top + Number.parseFloat(style.maxHeight)).toBeLessThanOrEqual(
-    legend.getBoundingClientRect().top - 22.3,
+    legend.getBoundingClientRect().top - 10,
   );
 });
 
@@ -423,22 +425,21 @@ test("search sits at its stage position from 64 rem and follows the region name 
 });
 
 test("a region page draws no canvas outside the map: the game's pictures are images, its parts CSS", async () => {
-  const { entry, ...indexes } = artIndexFiles(
-    ["RoadSign", "Harbor", "Entrance"],
-    ["legendArrowLeft", "legendArrowRight", "legendDisabled", "mapLegendArrowDown"],
-  );
+  const { entry, ...indexes } = artIndexFiles(["RoadSign", "Harbor", "Entrance"], []);
   serve({ ...FILES, ...indexes, "/atlas.json": { ...ATLAS, ...entry } });
   answerArtImages();
   await open("/fixture-land?x=0&y=0&res=2");
   await expect.element(showing(5, 6)).toBeVisible();
   const files = () => artImages().map((image) => image.dataset["artFile"]);
-  // The legend rows' pin icons (each category's first pin type with a picture) and its symbols.
   await expect
     .poll(files)
-    .toEqual(expect.arrayContaining(["/data/pins/Harbor.0000000000000000.svg"]));
-  await expect
-    .poll(files)
-    .toEqual(expect.arrayContaining(["/data/ui/legendArrowLeft.0000000000000000.svg"]));
+    .toEqual(
+      expect.arrayContaining([
+        "/data/pins/Harbor.0000000000000000.svg",
+        "/data/pins/RoadSign.0000000000000000.svg",
+        "/data/pins/Entrance.0000000000000000.svg",
+      ]),
+    );
   await expect.poll(() => allLoaded(artImages())).toBe(true);
   const map = page.getByRole("application", { name: en.map.label, exact: true }).element();
   await expect.poll(() => map.querySelector("canvas")).not.toBeNull();

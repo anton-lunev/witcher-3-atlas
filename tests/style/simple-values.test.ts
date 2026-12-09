@@ -74,7 +74,7 @@ const ALLOWLIST: readonly AllowEntry[] = [
   {
     file: "src/routes/Region.tsx",
     value: "[--search-results-max-height:var(--spacing-w3-search-results)]",
-    reason: "Keep three 35 px rows and end just above the legend arrow when the stage has room.",
+    reason: "Keep three 35 px rows and end just above the legend when the stage has room.",
   },
   {
     file: "src/routes/Region.tsx",
