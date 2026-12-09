@@ -279,26 +279,28 @@ export function Region(): ReactNode {
             }}
           />
         </div>
-        <div
+        <Collapsible
           ref={journalBox}
+          open={questsOpen}
+          onOpenChange={setQuestsOpen}
           className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-43.75 lg:right-w3-journal-right lg:bottom-w3-journal-bottom lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
         >
           <div className="pointer-events-auto lg:z-1 lg:col-start-1 lg:row-start-1 lg:justify-self-end">
-            <TrackerTitle
-              title={t("quests.heading")}
-              toggle={{ open: questsOpen, keys: ariaKeys(["quests"]), onToggle: toggleQuests }}
-            />
+            <TrackerTitle title={t("quests.heading")} toggle={{ keys: ariaKeys(["quests"]) }} />
           </div>
-          {questsOpen && quests !== undefined ? (
-            <QuestPanel
-              key={id}
-              quests={quests}
-              strings={strings}
-              interiors={interiors}
-              selected={search.quest}
-              onSelect={selectQuest}
-              onFocus={focusObjective}
-            />
+          {/* The outgoing panel must leave the tracker grid while UI SDK finishes closing. */}
+          {quests !== undefined ? (
+            <CollapsiblePanel className="contents data-closed:hidden">
+              <QuestPanel
+                key={id}
+                quests={quests}
+                strings={strings}
+                interiors={interiors}
+                selected={search.quest}
+                onSelect={selectQuest}
+                onFocus={focusObjective}
+              />
+            </CollapsiblePanel>
           ) : null}
           {tracking ? (
             <QuestTracker
@@ -322,7 +324,7 @@ export function Region(): ReactNode {
               </MessagePanel>
             </div>
           ) : null}
-        </div>
+        </Collapsible>
         <Collapsible
           open={desktop || filtersOpen}
           onOpenChange={setFiltersOpen}

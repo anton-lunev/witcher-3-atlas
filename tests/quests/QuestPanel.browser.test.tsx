@@ -1,4 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
+import { Collapsible, CollapsiblePanel } from "@ui-sdk/react/collapsible";
 import { Schema } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { Suspense } from "react";
@@ -32,19 +33,20 @@ const show = (
   render(
     <RegistryContext.Provider value={AtomRegistry.make()}>
       <Suspense fallback={null}>
-        <TrackerTitle
-          title={en.quests.heading}
-          toggle={{ open: true, keys: "Q", onToggle: vi.fn() }}
-        />
-        <QuestTypeFilter />
-        <QuestPanel
-          quests={index}
-          strings={questStrings}
-          interiors={interiors}
-          selected={selected}
-          onSelect={onSelect}
-          onFocus={onFocus}
-        />
+        <Collapsible defaultOpen>
+          <TrackerTitle title={en.quests.heading} toggle={{ keys: "Q" }} />
+          <QuestTypeFilter />
+          <CollapsiblePanel>
+            <QuestPanel
+              quests={index}
+              strings={questStrings}
+              interiors={interiors}
+              selected={selected}
+              onSelect={onSelect}
+              onFocus={onFocus}
+            />
+          </CollapsiblePanel>
+        </Collapsible>
       </Suspense>
     </RegistryContext.Provider>,
   );
