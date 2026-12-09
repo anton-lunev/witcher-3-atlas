@@ -85,6 +85,7 @@
   --color-w3-tracked: var(--w3-text-tracked);
   --color-w3-hint: var(--w3-text-hint);
   --color-w3-key: var(--w3-text-key);
+  --color-w3-key-letter: var(--w3-text-key-letter);
   --color-w3-active: var(--w3-text-active);
   --color-w3-location: var(--w3-text-location);
   --color-w3-accent: var(--w3-accent);
@@ -191,6 +192,7 @@
   --w3-text-tracked: #b0834e;
   --w3-text-hint: #c68e5b;
   --w3-text-key: #cabb9f;
+  --w3-text-key-letter: #c0ae8c;
   --w3-text-active: #f0be38;
   --w3-text-location: #cccccc;
   --w3-text-tab: #9a8a72;

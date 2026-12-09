@@ -7,6 +7,7 @@ import {
   layerExtent,
   pixelToWorld,
   projectionFor,
+  stepLayer,
   tileGridFor,
   tileUrl,
   viewExtent,
@@ -60,6 +61,14 @@ const minimap = availableLayers(MANIFEST)[1]!;
 const world = (x: number, y: number): WorldPoint => Schema.decodeSync(WorldPoint)({ x, y });
 const DOWNWARREN = world(1446.2646484375, -328.7046813964844);
 const BASE = "/data/regions/velen-novigrad/";
+
+test("layer stepping wraps in both directions and starts at the first layer when no layer is set", () => {
+  expect(stepLayer(MANIFEST, "outdoor", 1)).toBe("regional");
+  expect(stepLayer(MANIFEST, "regional", -1)).toBe("outdoor");
+  expect(stepLayer(MANIFEST, undefined, 1)).toBe("outdoor");
+  expect(stepLayer(MANIFEST, undefined, 0)).toBe("regional");
+  expect(stepLayer(manifestOf([]), undefined, 1)).toBeUndefined();
+});
 
 test("world to pixel and back, on both layers", () => {
   expect(worldToPixel(painted, DOWNWARREN).x).toBeCloseTo(10939.316, 3);

@@ -28,7 +28,7 @@ import { LayerSwitch } from "../map/LayerSwitch.tsx";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { moveTo } from "../map/motion.ts";
 import { pinArtAtom } from "../map/pin-art.ts";
-import { availableLayers, effectiveLayer } from "../map/region.ts";
+import { availableLayers, effectiveLayer, stepLayer } from "../map/region.ts";
 import type { PreviewTarget } from "../map/selection.ts";
 import type { SearchEntry } from "../search/index.ts";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
@@ -153,12 +153,8 @@ export function Region(): ReactNode {
     setSearch({ layer: kind }, { replace: true });
     if (camera !== undefined) setLastView({ ...camera, layer: kind });
   };
-  const layers = availableLayers(region.manifest);
   const nextLayer =
-    layers.length < 2
-      ? undefined
-      : layers[(layers.findIndex((candidate) => candidate.kind === layer) + 1) % layers.length]
-          ?.kind;
+    availableLayers(region.manifest).length < 2 ? undefined : stepLayer(region.manifest, layer, 1);
   const open =
     interiorIndex === undefined || search.floor === undefined
       ? undefined
@@ -289,19 +285,20 @@ export function Region(): ReactNode {
           aria-hidden="true"
           className="absolute top-[95.75px] right-[2.25px] bottom-[104.25px] left-[-2.25px] w3-vignette max-lg:hidden"
         />
-        {/* Anchored bottom left: 1080 - y - height from the screen's bottom. */}
-        <div className={`${PART} lg:bottom-[calc(1080px-914px-47.15px)] lg:left-[47.84px]`}>
+        {/* Section 9.2: the help opener shares the layer switch's bottom edge on desktop. */}
+        <div
+          className={`${PART} flex flex-wrap items-center gap-[10px] lg:bottom-[calc(1080px-914px-47.15px)] lg:left-[47.84px] lg:items-end`}
+        >
           <LayerSwitch
             manifest={region.manifest}
             value={layer}
             keyShortcuts={ariaKeys(["layer"])}
             onChange={changeLayer}
+            className="max-lg:w-auto max-lg:min-w-[180px] max-lg:max-w-[348.42px] max-lg:flex-1"
           />
-        </div>
-        <div className={`${PART} lg:top-[178px] lg:left-[398.4px]`}>
           <Button
             variant="outline"
-            className={TEXT_BUTTON}
+            className={`${TEXT_BUTTON} max-w-[226px] wrap-anywhere whitespace-normal max-lg:w-[42%]`}
             aria-haspopup="dialog"
             aria-keyshortcuts={ariaKeys(["help"])}
             onClick={showHelp}
@@ -309,10 +306,12 @@ export function Region(): ReactNode {
             {t("shortcuts.open")}
           </Button>
         </div>
-        {/* Section 6.8: the panel's bottom at y 974.22 and its left edge at x 642.27, anchored
-            bottom centre; below 64 rem, full width less 10 px each side, under the map. */}
+        {/* Section 9.2: keep the card at least 10 px past the toolbar's reserved width. The card
+            shrinks to fit the right margin on narrow desktops. */}
         {selected === undefined ? null : (
-          <div className={`${PART} lg:bottom-[calc(1080px-974.22px)] lg:left-[calc(50%-317.73px)]`}>
+          <div
+            className={`${PART} lg:bottom-[calc(1080px-974.22px)] lg:left-[max(642.27px,calc(50%-317.73px))] lg:w-[min(618.28px,calc(100%-652.27px))] lg:[&>section]:max-w-full`}
+          >
             <FeatureCard
               title={featureLabel(selected, strings, legend)}
               onOpen={undefined}

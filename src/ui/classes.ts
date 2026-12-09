@@ -5,6 +5,9 @@
 /** Section 4.2: the panel fill inside the map panel frame (frame 616). */
 export const PANEL = "w3-frame bg-w3-panel";
 
+/** The message dialog body fill (section 6.10), which section 2.2 has no token for. */
+export const DIALOG_FILL = "bg-[rgb(14_13_12/0.949)]";
+
 /**
  * Section 12, text buttons: frame 616 with the panel fill, the region box's 24 px #a08968 in upper
  * case, #ede0ce under the pointer, the map's white selection frame while pressed, #635f5e disabled.

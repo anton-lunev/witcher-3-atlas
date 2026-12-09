@@ -102,6 +102,17 @@ export function availableLayers(manifest: RegionManifest): ReadonlyArray<Availab
   return manifest.layers.filter(isAvailable);
 }
 
+/** Step through the available layers in manifest order, starting at the first if unset. */
+export function stepLayer(
+  manifest: RegionManifest,
+  from: LayerKind | undefined,
+  by: number,
+): LayerKind | undefined {
+  const kinds = availableLayers(manifest).map((layer) => layer.kind);
+  const at = from === undefined ? 0 : kinds.indexOf(from);
+  return kinds[(at + by + kinds.length) % kinds.length];
+}
+
 /**
  * The layer to show: the requested one when it is available, otherwise the
  * regional one, otherwise the first available one; `undefined` when none is.

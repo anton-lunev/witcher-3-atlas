@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { LayerKind, RegionManifest } from "../data/schema.ts";
 import { PANEL } from "../ui/classes.ts";
 import { GameSymbol } from "../ui/gameUi.tsx";
+import { availableLayers, stepLayer } from "./region.ts";
 
 /**
  * The layer switch of docs/ui.md section 6.6, the game's pin category button: the current layer
@@ -14,6 +15,7 @@ export function LayerSwitch(props: {
   readonly value: LayerKind | undefined;
   readonly onChange: (kind: LayerKind) => void;
   readonly keyShortcuts?: string | undefined;
+  readonly className?: string;
 }): ReactNode {
   const { t } = useTranslation();
   // The prefix of the notes' IDs: unique per switch.
@@ -27,17 +29,13 @@ export function LayerSwitch(props: {
         return t("map.layer.outdoor");
     }
   };
-  const available = props.manifest.layers
-    .filter((layer) => layer._tag === "Available")
-    .map((layer) => layer.kind);
   const unavailable = props.manifest.layers.filter((layer) => layer._tag === "Unavailable");
   const noteOf = (kind: LayerKind): string => `${id}-${kind}-note`;
   const step = (by: number): void => {
-    const at = props.value === undefined ? 0 : available.indexOf(props.value);
-    const next = available[(at + by + available.length) % available.length];
+    const next = stepLayer(props.manifest, props.value, by);
     if (next !== undefined) props.onChange(next);
   };
-  const stuck = available.length < 2;
+  const stuck = availableLayers(props.manifest).length < 2;
   // Section 6.6: the arrows are 35.35 x 33.25, the size of the game's symbols drawn in them; the
   // button keeps that size while they load.
   const arrow = "h-[33.25px] w-[35.35px] shrink-0";
@@ -49,7 +47,7 @@ export function LayerSwitch(props: {
           ? undefined
           : unavailable.map((layer) => noteOf(layer.kind)).join(" ")
       }
-      className={`${PANEL} w3-sel-map flex h-[47.15px] w-[348.42px] items-center has-focus-visible:after:visible`}
+      className={`${PANEL} w3-sel-map flex h-[47.15px] w-[348.42px] items-center has-focus-visible:after:visible ${props.className ?? ""}`}
     >
       <legend className="sr-only">{t("map.layerSwitch")}</legend>
       <button

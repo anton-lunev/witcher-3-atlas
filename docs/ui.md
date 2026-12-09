@@ -90,6 +90,7 @@ Text (stored in the movie unless ActionScript sets another value; then the code'
 | `--w3-text-tracked` | `#b0834e` | game files (tooltip "tracked" tag) | Tracked tag |
 | `--w3-text-hint` | `#c68e5b` | game files (button hint label) | Key hint labels |
 | `--w3-text-key` | `#cabb9f` | game files (bracketed key label `tfKeyLabel`) | Key names written as text |
+| `--w3-text-key-letter` | `#c0ae8c` | game files (key letter in sections 3.3 and 4.4) | Key caps |
 | `--w3-text-active` | `#f0be38` | ActionScript (tracker objective when tracked, 0xf0be38) | Active objective |
 | `--w3-text-location` | `#cccccc` | game files (detail header location) | Detail header location |
 | `--w3-text-tab` | `#9a8a72` | game files (top tab label `txtLabel`) | Tab labels, fan-work notice |
@@ -257,6 +258,7 @@ This is `src/index.css`. It replaces the file `shadcn init` writes. Sections 4, 
   --color-w3-tracked: var(--w3-text-tracked);
   --color-w3-hint: var(--w3-text-hint);
   --color-w3-key: var(--w3-text-key);
+  --color-w3-key-letter: var(--w3-text-key-letter);
   --color-w3-active: var(--w3-text-active);
   --color-w3-location: var(--w3-text-location);
   --color-w3-accent: var(--w3-accent);
@@ -361,6 +363,7 @@ This is `src/index.css`. It replaces the file `shadcn init` writes. Sections 4, 
   --w3-text-tracked: #b0834e;
   --w3-text-hint: #c68e5b;
   --w3-text-key: #cabb9f;
+  --w3-text-key-letter: #c0ae8c;
   --w3-text-active: #f0be38;
   --w3-text-location: #cccccc;
   --w3-text-tab: #9a8a72;
@@ -1247,7 +1250,7 @@ Plan 04 Task 1's table, with Task 15's changes and Plan 05's `Q` row:
 
 | Key | Where | Effect |
 |---|---|---|
-| Tab | Anywhere | Reaches the search field, the quest panel's toggle and the panel, the Filters button, every legend row, the map, the card's buttons, and inside the dialog its floor buttons and Close |
+| Tab | Anywhere | Reaches the search field, the quest panel's toggle and the panel, the Filters button, every legend row, the map, the layer switch arrows, the shortcut list opener and the card's buttons. Inside the floor dialog it reaches the floor buttons and Close. Inside the shortcut list it reaches the single-key switch and Close. |
 | Arrow keys | Map focused | Pan |
 | `+`, `-` | Map focused | Zoom in, zoom out |
 | `/`, Ctrl+K (⌘ K on macOS) | Anywhere but a text field; Ctrl+K in a text field too | Focus the search field |
@@ -1405,7 +1408,7 @@ The map draws QuestReturn as this font character, not as the HUD minimap's vecto
 
 Plan 04's 48 rem aside breakpoint moves to 64 rem: the game's legend and tooltip need 1024 px.
 
-From 64 rem every part keeps its 1080p size; the map area stretches between the bars, and the vignette is the one overlay that stretches with it, fitted to the map area on any screen size (section 9.2).
+From 64 rem the map area stretches between the bars, and the vignette stretches with it. The map controls keep their 1080p sizes and the feature card can narrow beside the layer controls (section 9.2).
 
 ### 9.2 Map screen at 1920×1080
 
@@ -1420,11 +1423,14 @@ Positions are the game's stage coordinates (x, y), at their run-time places wher
 | Search field | 59.2, 178, 329.2 × 50 | top left | atlas |
 | Legend | row 1 at 60.05, 856.6; rows 35 px apart upwards | bottom left | game files (623) |
 | Layer switch | 47.84, 914 | bottom left | game files (the pin category button) |
+| Shortcut list opener | x 406.26, bottom aligned with the layer switch, at most 226 px wide | bottom left | atlas, 10 px after the layer switch |
 | Fan-work notice | 59.2, 1011.75 | bottom left | atlas |
 | Tracker | quest box at 1874.1, 175.9 | top right | game files (648) |
 | Quest panel (Plan 05) | top y 231.05, right edge x 1874.3, 593.75 wide, under the tracker's title box | top right | atlas (section 6.13) |
 | Feature card | panel bottom at 974.22, left edge 642.27 | bottom centre | game files (656) |
 | Hint bar | right end at 1788.25, y 1006 | bottom right | game files (hint bar 137.65 to 1788.25) |
+
+On narrower desktops the feature card stays at least 10 px to the right of the shortcut opener's reserved width. It shrinks against a 10 px right margin when needed.
 
 ### 9.3 Journal at 1920×1080
 
@@ -1444,7 +1450,7 @@ The group header at (91.2, 164.7), the first quest row's box at (79.85, 230.21),
 | Bar | search field and Filters button, 10 px padding and gap | The Filters button is the atlas's button with `aria-expanded` |
 | Map | 62 dvh | Plan 04 |
 | Filter panel | over the map's top, the panel fill with the legend | Closed at first (Plan 04); before the map in the Tab order |
-| Layer switch | under the map, 10 px from the left | Not in the filter panel: always reachable, the game has no phone layout to match (Plan 04 Task 11) |
+| Layer switch and shortcut list opener | under the map, 10 px from the left, 10 px apart | The switch flexes to fit beside the opener. On narrower phones the opener wraps below the switch. |
 | Feature card | under the map, full width less 10 px each side | The page scrolls |
 | Notice | under the card | |
 

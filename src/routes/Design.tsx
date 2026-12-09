@@ -205,9 +205,9 @@ export function Design(): ReactNode {
 
       <section className="flex flex-wrap items-start gap-[16px]">
         <Box name="keys/hint/rest">
-          <span className="flex items-center gap-[15px] text-w3-key">
+          <span className="flex items-center gap-[15px]">
             <ShortcutKey hotkey={shortcuts[0].hotkey} />
-            {t("shortcuts.search")}
+            <span className="text-[22px] text-w3-hint w3-glow">{t("shortcuts.search")}</span>
           </span>
         </Box>
       </section>
