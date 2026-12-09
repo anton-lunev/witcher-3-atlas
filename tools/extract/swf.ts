@@ -234,7 +234,7 @@ const latin1 = new TextDecoder("latin1");
  * `docs/data-sources.md`, section Flash movies, part Container: the size, the
  * signature, the version and the declared length, then one zlib stream whose
  * first `declared length − 8` bytes are the body. Offsets count from the start
- * of the tail. `versions` are the SWF versions accepted.
+ * of the tail. The accepted versions are `SWF_VERSIONS`.
  */
 export function readSwfTail(
   tail: Uint8Array,
@@ -443,16 +443,16 @@ export const IDENTITY: SwfMatrix = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
 /**
  * The frames of one timeline, a sprite's or the movie's own, built from its
  * control tags by the display list rules of the data sources section:
- * `control` applies a tag and returns false for a tag that is not a control tag.
+ * `control` applies a tag; it ignores a tag that is not a control tag.
  */
 function timeline(
   body: Uint8Array,
   file: string,
-): { readonly frames: ReadonlyArray<SwfFrame>; readonly control: (tag: Tag) => boolean } {
+): { readonly frames: ReadonlyArray<SwfFrame>; readonly control: (tag: Tag) => void } {
   const display = new Map<number, SwfPlacement>();
   const frames: Array<SwfFrame> = [];
   let label: string | undefined;
-  const control = (tag: Tag): boolean => {
+  const control = (tag: Tag): void => {
     const reader = tagReader(body, file, tag);
     switch (tag.code) {
       case TAG.placeObject2:
@@ -498,10 +498,7 @@ function timeline(
         });
         label = undefined;
         break;
-      default:
-        return false;
     }
-    return true;
   };
   return { frames, control };
 }

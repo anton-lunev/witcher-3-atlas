@@ -18,6 +18,7 @@ export const UI_SYMBOL_NAMES = [
   "changeArrow",
   "tabSelectedBand",
   "tabIconMap",
+  "tabIconMapSelected",
 ] as const;
 export type UiSymbolName = (typeof UI_SYMBOL_NAMES)[number];
 

@@ -14,7 +14,7 @@ import { readPinFile } from "../../tools/extract/pins.ts";
 import { type RegionSource, discoverRegions, readAreas } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
-import { UI_ELEMENTS, UI_MOVIES } from "../../tools/extract/ui-elements.ts";
+import { UI_ELEMENTS, UI_MOVIES, type UiElementEntry } from "../../tools/extract/ui-elements.ts";
 import { contentsOf, emptyDir, loadAtlas, readJson } from "./helpers.ts";
 
 const root = process.env["ATLAS_GAME_ROOT"];
@@ -584,6 +584,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     ]).toEqual([true, true, true, true, false]);
 
     // Every element of the table was found in build 5.0.0.1145604; the stage checks each size.
+    // Five sources and the sizes of frameDialog, mapLegendArrow* and pinGlow were measured in
+    // that build and differ from the prototype's table; see the comment above UI_ELEMENTS.
     expect(coverage.sources.filter((row) => row.family === "ui-elements")).toEqual([
       {
         family: "ui-elements",
@@ -601,8 +603,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     ]);
     expect(ui.frames.map((frame) => [frame.name, frame.slice, frame.fill])).toEqual(
       UI_ELEMENTS.filter((each) => each.kind === "frame")
-        .map((each) => [each.name, each.slice, each.fill ?? false])
-        .toSorted(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+        .toSorted(Order.mapInput(Order.String, (each: UiElementEntry) => each.name))
+        .map((each) => [each.name, each.slice, each.fill ?? false]),
     );
     expect(ui.bitmaps.map((bitmap) => [bitmap.name, bitmap.width, bitmap.height])).toEqual([
       ["vignette", 512, 256],

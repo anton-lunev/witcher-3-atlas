@@ -136,7 +136,7 @@ const NO_TINT: SwfColourTransform = { multiply: [1, 1, 1, 1], add: [0, 0, 0, 0] 
 const GLYPH_EM = 20480;
 /** The gutter of a Flash text field: 2 px. */
 const TEXT_GUTTER = 40;
-const TWIPS_PER_PIXEL = 20;
+export const TWIPS_PER_PIXEL = 20;
 const POINT = /(-?\d+(?:\.\d)?) (-?\d+(?:\.\d)?)/g;
 
 const BITMAP_STEM = "pin-bitmap";
@@ -779,7 +779,7 @@ const isSymbolId = Schema.is(PinSymbolId);
 
 /**
  * The layers a frame draws, their bounds in twips, the view box of whole twips
- * around them, and the PNGs their Image layers name, distinct and sorted by href.
+ * around them, and the PNGs their Image layers name, one per href.
  */
 export interface WalkedFrame {
   readonly layers: Arr.NonEmptyReadonlyArray<Layer>;
@@ -816,7 +816,7 @@ export function walkFrame(
     layers,
     bounds,
     viewBox: [x, y, width, height],
-    bitmaps: distinctBitmaps([...resolver.bitmaps].map(([href, png]) => ({ href, png }))),
+    bitmaps: [...resolver.bitmaps].map(([href, png]) => ({ href, png })),
   };
 }
 
@@ -953,6 +953,22 @@ function readFonts(game: Game): PinSources["fonts"] {
   return { movie: readSwfResource(game.read(fontlib), fontlib), classes };
 }
 
+/** The world map or menu movie `file`: its movie, its textures and its source row. */
+export function loadMovie(game: Game, file: string) {
+  const { bundle, bytes } = game.load(file);
+  const resource = parseResource(bytes, file);
+  return {
+    movie: swfMovieOf(resource, file),
+    textures: swfTexturesOf(resource, file),
+    source: {
+      bundle,
+      depotPath: file,
+      recordIndex: swfChunk(resource, file).index,
+      contentHash: contentHash(bytes),
+    } satisfies SourceRef,
+  };
+}
+
 /** Writes each PNG to `dataDir` with `writeHashed` and `stem`; a name that differs from its `href` is an `Error`. */
 export function writeBitmaps(
   dataDir: string,
@@ -990,10 +1006,7 @@ export function buildPinSymbols(
     });
     return undefined;
   }
-  const { bundle, bytes } = game.load(PIN_MOVIE);
-  const resource = parseResource(bytes, PIN_MOVIE);
-  const movie = swfMovieOf(resource, PIN_MOVIE);
-  const textures = swfTexturesOf(resource, PIN_MOVIE);
+  const { movie, textures, source } = loadMovie(game, PIN_MOVIE);
   const fonts = readFonts(game);
   let set: PinSymbolSet;
   try {
@@ -1033,12 +1046,6 @@ export function buildPinSymbols(
   }
 
   writeBitmaps(context.dataDir, BITMAP_STEM, set.bitmaps);
-  const source: SourceRef = {
-    bundle,
-    depotPath: PIN_MOVIE,
-    recordIndex: swfChunk(resource, PIN_MOVIE).index,
-    contentHash: contentHash(bytes),
-  };
   return writeHashed(
     context.dataDir,
     "pin-symbols",

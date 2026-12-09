@@ -7,22 +7,23 @@ import {
   UiSymbol,
 } from "../../src/data/schema.ts";
 import type { UiBitmapName, UiSymbolName } from "../../src/ui/ui-element-names.ts";
-import { contentHash, writeHashed } from "../hash.ts";
-import { parseResource } from "./cr2w.ts";
+import { writeHashed } from "../hash.ts";
 import { stableJson } from "./json.ts";
 import {
   type FrameWalkOptions,
   PIN_MOVIE,
   type PinBitmap,
   type PinSources,
+  TWIPS_PER_PIXEL,
   distinctBitmaps,
   findPlacement,
   hex,
+  loadMovie,
   walkFrame,
   writeBitmaps,
 } from "./pin-symbols.ts";
 import type { ExtractContext } from "./run.ts";
-import { type SwfFrame, type SwfMovie, swfChunk, swfMovieOf, swfTexturesOf } from "./swf.ts";
+import type { SwfFrame, SwfMovie } from "./swf.ts";
 import { rounded } from "./swf-shapes.ts";
 
 /** The menu movies the interface elements are read from, by the name `UI_ELEMENTS` uses. */
@@ -41,6 +42,11 @@ export interface UiElementSource {
   readonly child?: RegExp;
   /** That placement's sprite, at the frame with this label; a placement whose sprite has no such frame does not match. */
   readonly childLabel?: string;
+  /**
+   * The search for `child` passes through a sprite whose path matches one of these at the frame
+   * with its label, and through any other sprite at its frame labelled `up`.
+   */
+  readonly frames?: ReadonlyArray<readonly [RegExp, string]>;
 }
 
 export interface UiElementEntry {
@@ -63,13 +69,14 @@ export interface UiElementEntry {
 /**
  * A row of `UI_ELEMENTS`. A symbol row's name is a `UiSymbolName` and a bitmap
  * row's a `UiBitmapName`, so a name the browser draws cannot be misspelled in
- * the table; `uiElements` and the tests take any `UiElementEntry`.
+ * the table, and a frame row has a slice; `uiElements` and the tests take any
+ * `UiElementEntry`.
  */
 export type UiElementRow = UiElementEntry &
   (
     | { readonly kind: "symbol"; readonly name: UiSymbolName }
     | { readonly kind: "bitmap"; readonly name: UiBitmapName }
-    | { readonly kind: "frame" }
+    | { readonly kind: "frame"; readonly slice: number }
   );
 
 /** The placements named `name`, with everything under them. */
@@ -77,7 +84,11 @@ const named = (name: string): RegExp => new RegExp(`^${name}(/|$)`);
 
 /**
  * The elements Plan 04 uses. Sizes are stage pixels of the 1920 × 1080 stage,
- * as the extractor reads them from build 5.0.0.1145604.
+ * as the extractor reads them from build 5.0.0.1145604. The sources of
+ * `frameKey`, `legendDisabled`, `changeArrow`, `tabSelectedBand` and
+ * `tabIconMap`, and the sizes of `frameDialog`, `mapLegendArrow*` and
+ * `pinGlow`, were checked against that build and differ from the prototype's
+ * table.
  */
 export const UI_ELEMENTS: ReadonlyArray<UiElementRow> = [
   {
@@ -261,6 +272,19 @@ export const UI_ELEMENTS: ReadonlyArray<UiElementRow> = [
     size: [46.93, 46.93],
   },
   {
+    name: "tabIconMapSelected",
+    kind: "symbol",
+    movie: "common",
+    // The selected tab's icon: another sprite, whose 78 px bitmap at scale 1.0897 and colour
+    // multiply 0 draws black at the at-rest icon's size.
+    source: {
+      child: /^mcPlayerDetails\/mcTopBar\/mcTestElem\/mcIcon$/,
+      childLabel: "MapMenu",
+      frames: [[/^mcPlayerDetails\/mcTopBar\/mcTestElem$/, "selected_up"]],
+    },
+    size: [46.93, 46.93],
+  },
+  {
     name: "vignette",
     kind: "bitmap",
     movie: "worldmap",
@@ -278,8 +302,8 @@ export interface UiMovie {
 export interface UiElementSet {
   readonly frames: ReadonlyArray<UiFrame>;
   readonly symbols: ReadonlyArray<UiSymbol>;
-  readonly bitmaps: ReadonlyArray<UiBitmap & { readonly png: Uint8Array }>;
-  /** The PNGs of the frames' and symbols' Image layers, distinct and sorted by href. */
+  readonly bitmaps: ReadonlyArray<UiBitmap>;
+  /** The PNGs of every element's Image layers, distinct and sorted by href. */
   readonly imageFiles: ReadonlyArray<PinBitmap>;
   readonly missing: ReadonlyArray<{
     readonly movie: string;
@@ -291,7 +315,6 @@ export interface UiElementSet {
 const BITMAP_STEM = "ui-bitmap";
 /** How close a view box must come to the table's size, in stage pixels. */
 const SIZE_TOLERANCE = 0.05;
-const TWIPS_PER_PIXEL = 20;
 
 const byName = Order.mapInput(Order.String, (element: { readonly name: string }) => element.name);
 const decodeFrame = Schema.decodeSync(UiFrame);
@@ -309,7 +332,7 @@ function walkEntry(
   { movie, sources }: UiMovie,
   entry: UiElementEntry,
 ): ReturnType<typeof walkFrame> | { readonly reason: string } {
-  const { className, label, child, childLabel } = entry.source;
+  const { className, label, child, childLabel, frames: searchFrames = [] } = entry.source;
   const id = className === undefined ? undefined : movie.classes.get(className);
   const character = id === undefined ? undefined : movie.characters.get(id);
   if (className !== undefined && character?.kind !== "sprite") {
@@ -331,7 +354,11 @@ function walkEntry(
         const placed = movie.characters.get(placement.characterId);
         return placed?.kind === "sprite" && labelled(placed.frames, childLabel) !== undefined;
       },
-      atRest,
+      (spriteFrames, path) => {
+        const joined = path.join("/");
+        const searched = searchFrames.find(([pattern]) => pattern.test(joined));
+        return labelled(spriteFrames, searched?.[1] ?? "up");
+      },
     );
     if (found === undefined) {
       return {
@@ -392,7 +419,7 @@ export function uiElements(
 ): UiElementSet {
   const frames: Array<UiFrame> = [];
   const symbols: Array<UiSymbol> = [];
-  const bitmaps: Array<UiBitmap & { readonly png: Uint8Array }> = [];
+  const bitmaps: Array<UiBitmap> = [];
   const imageFiles: Array<PinBitmap> = [];
   const missing: Array<UiElementSet["missing"][number]> = [];
   for (const entry of entries) {
@@ -411,7 +438,8 @@ export function uiElements(
       fail(`skipped: ${walked.skipped}`);
       continue;
     }
-    // The bounds, not the view box: rounding to whole twips can add up to 0.1 px.
+    // The size is the exact bounds of the kept layers; the view box is those bounds rounded out
+    // to whole twips, up to 0.1 px larger, and is what the browser draws.
     const { layers, bounds, viewBox } = walked;
     const [width, height] = [
       rounded((bounds.xMax - bounds.xMin) / TWIPS_PER_PIXEL, 2),
@@ -445,16 +473,15 @@ export function uiElements(
       case "bitmap": {
         const images = layers.flatMap((layer) => (layer._tag === "Image" ? [layer] : []));
         const [image] = images;
-        const png = walked.bitmaps.find((bitmap) => bitmap.href === image?.href)?.png;
-        if (images.length !== 1 || image === undefined || png === undefined) {
+        if (images.length !== 1 || image === undefined) {
           fail(`${images.length} Image layers, expected 1`);
           break;
         }
         const { href, width: imageWidth, height: imageHeight } = image;
-        bitmaps.push({
-          ...decodeBitmap({ name: entry.name, href, width: imageWidth, height: imageHeight }),
-          png,
-        });
+        bitmaps.push(
+          decodeBitmap({ name: entry.name, href, width: imageWidth, height: imageHeight }),
+        );
+        imageFiles.push(...walked.bitmaps);
         break;
       }
     }
@@ -483,7 +510,7 @@ export function buildUiElements(
   const { game, coverage } = context;
   const movies = new Map<string, UiMovie>();
   const sources: Array<SourceRef> = [];
-  for (const file of [UI_MOVIES.worldmap, UI_MOVIES.overlay, UI_MOVIES.common]) {
+  for (const file of Object.values(UI_MOVIES)) {
     if (game.find(file) === undefined) {
       coverage.unresolved({
         kind: "ui-elements",
@@ -492,18 +519,9 @@ export function buildUiElements(
       });
       continue;
     }
-    const { bundle, bytes } = game.load(file);
-    const resource = parseResource(bytes, file);
-    movies.set(file, {
-      movie: swfMovieOf(resource, file),
-      sources: { textures: swfTexturesOf(resource, file) },
-    });
-    sources.push({
-      bundle,
-      depotPath: file,
-      recordIndex: swfChunk(resource, file).index,
-      contentHash: contentHash(bytes),
-    });
+    const { movie, textures, source } = loadMovie(game, file);
+    movies.set(file, { movie, sources: { textures } });
+    sources.push(source);
   }
 
   const found = entries.filter((entry) => movies.has(UI_MOVIES[entry.movie]));
@@ -523,23 +541,12 @@ export function buildUiElements(
     return undefined;
   }
 
-  writeBitmaps(context.dataDir, BITMAP_STEM, [...set.imageFiles, ...set.bitmaps]);
+  writeBitmaps(context.dataDir, BITMAP_STEM, set.imageFiles);
+  const { frames, symbols, bitmaps } = set;
   return writeHashed(
     context.dataDir,
     "ui-elements",
     "json",
-    stableJson(
-      encodeFile({
-        sources,
-        frames: set.frames,
-        symbols: set.symbols,
-        bitmaps: set.bitmaps.map(({ name, href, width, height }) => ({
-          name,
-          href,
-          width,
-          height,
-        })),
-      }),
-    ),
+    stableJson(encodeFile({ sources, frames, symbols, bitmaps })),
   );
 }

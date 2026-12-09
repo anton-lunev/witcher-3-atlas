@@ -28,11 +28,15 @@ const entry = (name: string, rest: Partial<UiElementEntry>): UiElementEntry => (
   size: [10, 10],
   ...rest,
 });
+const frameInput = entry("frameInput", {
+  kind: "frame",
+  keep: [/^mcBorder/],
+  slice: 8,
+  fill: false,
+});
 
 test("a frame keeps the placements under its path, and a text field is left out", () => {
-  const result = uiElements(movies, [
-    entry("frameInput", { kind: "frame", keep: [/^mcBorder/], slice: 8, fill: false }),
-  ]);
+  const result = uiElements(movies, [frameInput]);
   expect(result.frames).toEqual([
     {
       name: "frameInput",
@@ -79,13 +83,6 @@ test("an absent class, a wrong size and an empty path are missing, each with its
     { movie: UI_MOVIES.overlay, name: "noPath", reason: "nothing matches /^mcNothing/" },
     { movie: UI_MOVIES.overlay, name: "wrongSize", reason: "size 5 × 5, expected 6 × 5" },
   ]);
-});
-
-const frameInput = entry("frameInput", {
-  kind: "frame",
-  keep: [/^mcBorder/],
-  slice: 8,
-  fill: false,
 });
 
 test("a game without the interface movies gets a row per movie and no file", async () => {
@@ -138,13 +135,10 @@ test("the stage writes the file of the elements it found", async () => {
   );
 });
 
-test("the table names only the three movies, every frame has a slice, and its symbols and bitmaps are the browser's lists", () => {
+test("the table names only the three movies, and its symbols and bitmaps are the browser's lists", () => {
   expect(new Set(UI_ELEMENTS.map((each) => each.movie))).toEqual(
     new Set(["worldmap", "overlay", "common"]),
   );
-  expect(
-    UI_ELEMENTS.filter((each) => each.kind === "frame").every((each) => each.slice !== undefined),
-  ).toBe(true);
   expect(UI_ELEMENTS.map((each) => each.name)).toEqual([
     ...new Set(UI_ELEMENTS.map((each) => each.name)),
   ]);
