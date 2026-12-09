@@ -10,7 +10,15 @@ import "./atlas-map.css";
 import { applyCamera, readCamera, sameCamera, type Camera } from "./camera.ts";
 import { createBaseLayers, showBaseLayer } from "./layers.ts";
 import { MapContext } from "./MapContext.ts";
-import { coverResolution, fitFor, projectionFor, viewExtent, viewLimits } from "./region.ts";
+import {
+  coverResolution,
+  fitFor,
+  projectionFor,
+  viewExtent,
+  viewLimits,
+  zoomLevels,
+  zoomOutLimit,
+} from "./region.ts";
 
 export interface AtlasMapProps {
   readonly region: LoadedRegion;
@@ -47,14 +55,15 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
     const projection = projectionFor(manifest);
     const extent = viewExtent(manifest);
     const size = [element.clientWidth, element.clientHeight];
-    // A covering view stays inside the extent and never zooms out past cover (docs/ui.md section 9.5).
     const contain = fitFor(manifest, size) === "contain";
+    const { minResolution } = viewLimits(manifest);
+    // The centre may reach the extent's edge, and the view never zooms out past cover (docs/ui.md
+    // section 9.5).
     const view = new View({
       projection,
       extent,
-      ...viewLimits(manifest),
-      constrainOnlyCenter: contain,
-      showFullExtent: contain,
+      constrainOnlyCenter: true,
+      resolutions: zoomLevels(minResolution, zoomOutLimit(manifest, size)),
     });
     const created = new OlMap({
       target: element,
@@ -76,6 +85,14 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
     const camera = initialCamera();
     if (camera !== undefined) applyCamera(view, camera);
     created.on("moveend", () => cameraChanged(readCamera(view)));
+    // OpenLayers rebuilds its limits from the stored options when a zoom limit is set.
+    created.on("change:size", () => {
+      const levels = zoomLevels(minResolution, zoomOutLimit(manifest, created.getSize() ?? size));
+      if (levels[0] === view.getMaxResolution()) return;
+      view.set("resolutions", levels, true);
+      view.setMinZoom(0);
+      view.resolveConstraints(0);
+    });
     // OpenLayers sends the first `moveend` from the second frame. A map with no
     // tiles to load renders only one, so the default view would never be reported.
     created.once("postrender", () => created.render());

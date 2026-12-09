@@ -459,3 +459,32 @@ test("hovering a pin shows its name at once, its type's name when it has none, a
   await expect.element(tooltip).not.toBeInTheDocument();
   expect(sel()).toBeNull();
 });
+
+test("a place at the edge of a region that covers the map comes to the middle of the map when chosen in search", async () => {
+  // 16 km by 8 km: the view covers the map at the coarsest artwork, and the crossing lies 92 m inside
+  // the east edge, under the journal at the default view
+  serve({
+    ...FILES,
+    "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": manifestOf(
+      "fixture-land",
+      [layerOf("regional"), layerOf("outdoor")],
+      { minX: -8192, minY: -4096, maxX: 8192, maxY: 4096 },
+    ),
+    "/data/regions/fixture-land/features.0000000000000000.json": {
+      region: "fixture-land",
+      features: FEATURES.map((feature) =>
+        feature.id === CROSSING
+          ? { ...feature, position: { ...feature.position, x: 8100, y: 0 } }
+          : feature,
+      ),
+    },
+  });
+  await open("/fixture-land");
+  await chooseCrossing();
+  await expect.poll(sel).toBe(CROSSING);
+  await expect.poll(() => location.search.startsWith("?x=8100&y=0&")).toBe(true);
+  // the middle of the map is not under a panel
+  const box = map().element().getBoundingClientRect();
+  const middle = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  expect(map().element().contains(middle)).toBe(true);
+});

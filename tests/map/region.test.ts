@@ -15,6 +15,8 @@ import {
   viewExtent,
   viewLimits,
   worldToPixel,
+  zoomLevels,
+  zoomOutLimit,
 } from "../../src/map/region.ts";
 
 const PAINTED = {
@@ -214,4 +216,21 @@ test("a region covers the map unless that enlarges its finest artwork past its o
     { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
   ]);
   expect(fitFor(none, [1920, 860])).toBe("contain");
+});
+
+test("the zoom-out limit is cover where the region covers, capped at the coarsest artwork", () => {
+  const { maxResolution } = viewLimits(MANIFEST);
+  const extent = viewExtent(MANIFEST);
+  expect(zoomOutLimit(MANIFEST, [1920, 860])).toBe(coverResolution(extent, [1920, 860]));
+  // a phone's cover is coarser than the coarsest artwork
+  expect(zoomOutLimit(MANIFEST, [100, 100])).toBe(maxResolution);
+  expect(zoomOutLimit(MANIFEST, [16_300, 16_300])).toBe(maxResolution);
+});
+
+test("zoom levels are twice apart up from the finest, the coarsest at the limit", () => {
+  expect(zoomLevels(1, 5)).toEqual([5, 4, 2, 1]);
+  expect(zoomLevels(1, 4)).toEqual([4, 2, 1]);
+  expect(zoomLevels(1, 4 * (1 + 1e-12))).toEqual([4 * (1 + 1e-12), 2, 1]);
+  expect(zoomLevels(2, 8)).toEqual([8, 4, 2]);
+  expect(zoomLevels(1, 1)).toEqual([1, 1]);
 });

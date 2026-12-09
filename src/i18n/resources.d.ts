@@ -69,7 +69,8 @@ export default interface Resources {
         "label_other": "{{formatted}} places here",
         "more_one": "+{{formatted}} more",
         "more_other": "+{{formatted}} more",
-        "numbered": "{{name}} {{number}}"
+        "numbered": "{{name}} {{number}}",
+        "row": "{{name}} (map pin)"
       },
       "label": "Region view",
       "layer": {

@@ -25,6 +25,7 @@ import {
   createFeatureLayer,
   setLayerLabels,
   setLayerSelection,
+  setLayerSplitResolution,
 } from "../../src/map/features.ts";
 import { featureLabel } from "../../src/data/names.ts";
 import { MOVE_DURATION_MS, moveTo } from "../../src/map/motion.ts";
@@ -434,6 +435,17 @@ test("a click on pins at one position pins their card instead of zooming or sele
   await wait(300);
   await userEvent.click(target, at(150, -150));
   await expect.poll(() => cards.at(-1)).toBe("pin:none");
+});
+
+test("at the split zoom a click on two pins 5 cm apart opens their card", async () => {
+  const near = [feature("one", "RoadSign", 50, 50), feature("two", "Harbor", 50.05, 50)];
+  const { target, cards, log, at, pins, settled } = await mount({ features: near });
+  setLayerSplitResolution(pins, 1);
+  await settled();
+  cards.length = 0;
+  await userEvent.click(target, at(50, 50));
+  await expect.poll(() => cards).toContain("pin:onetwo");
+  expect(log).toEqual([]);
 });
 
 test("a pinned card closes when the map moves and on Escape", async () => {

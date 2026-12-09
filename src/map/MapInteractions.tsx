@@ -100,6 +100,28 @@ export function MapInteractions(props: MapHandlers): ReactNode {
     };
   }, [map]);
 
+  // While a card shows, Escape closes only the card: the page's own Escape and the map's never see it.
+  const closeOnEscape = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const path = event.composedPath();
+    if (path.some((node) => node instanceof Element && node.matches('dialog, [role="dialog"]'))) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (path.some((node) => node instanceof Element && node.hasAttribute("data-cluster-card"))) {
+      map.getTargetElement()?.focus({ preventScroll: true });
+    }
+    hide();
+  });
+  const cardShown = card !== undefined;
+  useEffect(() => {
+    if (!cardShown) return;
+    const listener = (event: KeyboardEvent): void => closeOnEscape(event);
+    document.addEventListener("keydown", listener, { capture: true });
+    return () => document.removeEventListener("keydown", listener, { capture: true });
+  }, [cardShown]);
+
   // The same path as a click on the pin.
   const choose = (feature: FeatureId): void => {
     hide();
@@ -120,7 +142,6 @@ export function MapInteractions(props: MapHandlers): ReactNode {
           x={card.target.x}
           y={card.target.y}
           onChoose={choose}
-          onClose={hide}
           onPointerEnter={() => {
             overCard.current = true;
             keep();

@@ -379,9 +379,10 @@ test("an agent chooses a place from the card of pins at one spot, and no two nam
     () => map().click(),
     () => stack.elements().length > 0,
   );
-  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining(["Fixture Crossing", "Signpost"]));
+  const rows = ["Fixture Crossing", "Signpost"].map((name) => fill(en.map.cluster.row, { name }));
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining(rows));
   expect(duplicates()).toEqual([]);
-  await act({ ref: "Signpost", action: "press" });
+  await act({ ref: fill(en.map.cluster.row, { name: "Signpost" }), action: "press" });
   await expect.poll(() => param("sel")).toBe(TWIN);
   await expect.element(stack).not.toBeInTheDocument();
 });

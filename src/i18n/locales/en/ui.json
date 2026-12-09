@@ -31,6 +31,7 @@
       "label_one": "{{formatted}} place here",
       "label_other": "{{formatted}} places here",
       "numbered": "{{name}} {{number}}",
+      "row": "{{name}} (map pin)",
       "more_one": "+{{formatted}} more",
       "more_other": "+{{formatted}} more"
     }

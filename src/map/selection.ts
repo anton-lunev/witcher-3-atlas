@@ -13,6 +13,7 @@ import {
   clusterExtent,
   clusterFeatures,
   clusterMembers,
+  isStackResolution,
   setLayerHover,
   withinRestingSprite,
 } from "./features.ts";
@@ -183,7 +184,8 @@ export function attachMapInteractions(
   let over: PinHit | undefined;
   let overCluster: FeatureLike | undefined;
   let overPin: FeatureLike | undefined;
-  let cardPinned = false;
+  // A card was asked for since the last close: it may still show, pinned, hovered or in its grace.
+  let cardAsked = false;
 
   const cancelPending = (): void => {
     clearTimeout(pending);
@@ -197,13 +199,13 @@ export function attachMapInteractions(
     handlers.onPreview(undefined);
   };
   const pinCard = (cluster: FeatureLike): void => {
-    cardPinned = true;
+    cardAsked = true;
     clusters.onClusterPin(clusterTarget(map, cluster));
   };
   // Hover asks for a card again after this, even over the same cluster.
   const closeCard = (): void => {
-    if (!cardPinned && overCluster === undefined) return;
-    cardPinned = false;
+    if (!cardAsked && overCluster === undefined) return;
+    cardAsked = false;
     overCluster = undefined;
     clusters.onClusterPin(undefined);
   };
@@ -222,6 +224,7 @@ export function attachMapInteractions(
     const cluster = hit !== undefined && clusterMembers(hit.pin).length > 1 ? hit.pin : undefined;
     if (cluster === overCluster) return;
     overCluster = cluster;
+    if (cluster !== undefined) cardAsked = true;
     clusters.onClusterHover(cluster === undefined ? undefined : clusterTarget(map, cluster));
   };
 
@@ -260,14 +263,19 @@ export function attachMapInteractions(
   const onSingleClick = (event: MapBrowserEvent): void => {
     dismiss();
     const pointer = pointerOf(viewport, event);
-    const pin = pinAt(map, event.pixel)?.pin;
+    const hit = pinAt(map, event.pixel);
+    const pin = hit?.pin;
     const members = pin === undefined ? [] : clusterMembers(pin);
     const [only] = members;
-    if (pin !== undefined && members.length > 1) {
+    if (hit !== undefined && pin !== undefined && members.length > 1) {
       const extent = clusterExtent(pin);
-      // Pins at one position never separate, and at the split zoom only those cluster: the card
-      // lists them (docs/ui.md section 12).
-      if (getWidth(extent) === 0 && getHeight(extent) === 0) {
+      // Pins at one position never separate, and at the split zoom only pins at about one spot
+      // cluster: the card lists them (docs/ui.md section 12).
+      const resolution = map.getView().getResolution() ?? Number.POSITIVE_INFINITY;
+      if (
+        (getWidth(extent) === 0 && getHeight(extent) === 0) ||
+        isStackResolution(hit.layer, resolution)
+      ) {
         pinCard(pin);
       } else {
         closeCard();

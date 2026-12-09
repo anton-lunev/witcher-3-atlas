@@ -233,7 +233,7 @@ export class PinStyles {
         const text = formatNumber(count, this.language());
         return [
           ...base,
-          this.style(countSprite(above, text, this.tokens, this.pixelRatio), selected),
+          this.style(countSprite(above, text, this.tokens, this.pixelRatio), selected || hovered),
         ];
       },
     );

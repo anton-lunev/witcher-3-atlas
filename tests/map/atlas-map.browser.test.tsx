@@ -300,7 +300,7 @@ const inside = (inner: Array<number>, outer: Array<number>): boolean =>
   inner[2]! <= outer[2]! + 1e-6 &&
   inner[3]! <= outer[3]! + 1e-6;
 
-test("without a camera a large region covers the map, centred, and cannot zoom out or pan past it", async () => {
+test("without a camera a large region covers the map, centred, and cannot zoom out past it", async () => {
   recordImages();
   const { map, moves } = await mount({ region: WIDE });
   const view = map.getView();
@@ -314,12 +314,33 @@ test("without a camera a large region covers the map, centred, and cannot zoom o
   expect(inside(visible, extent)).toBe(true);
   expect(visible[3]! - visible[1]!).toBeCloseTo(4096, 6);
   expect(moves.at(-1)?.x).toBe(0);
-  // zooming out stops at cover; panning stops where the edge of the map meets the region's
+  // zooming out stops at cover; a pan may bring the region's edge to the middle, so a place under a
+  // panel can always be dragged into view
   view.setResolution(8);
   expect(view.getResolution()).toBeCloseTo(cover, 9);
-  view.setCenter([5000, 0]);
-  expect(inside(view.calculateExtent(), extent)).toBe(true);
-  expect(view.calculateExtent()[2]).toBeCloseTo(4096, 6);
+  view.setCenter([5000, -3000]);
+  expect(view.getCenter()).toEqual([4096, -2048]);
+});
+
+test("the cover limit follows the map's size", async () => {
+  recordImages();
+  const { map } = await mount({ region: WIDE });
+  const view = map.getView();
+  const element = map.getTargetElement()!;
+  const [width, tall] = map.getSize()!;
+  // half as tall: cover is set by the height, so the limit doubles
+  element.style.height = `${Math.round(element.clientHeight / 2)}px`;
+  map.updateSize();
+  const [, height] = map.getSize()!;
+  expect(height).toBe(Math.round(tall! / 2));
+  const cover = Math.min(8192 / width!, 4096 / height!);
+  view.setResolution(8);
+  expect(view.getResolution()).toBeCloseTo(Math.min(cover, 8), 9);
+  // and back
+  element.style.height = "";
+  map.updateSize();
+  view.setResolution(8);
+  expect(view.getResolution()).toBeCloseTo(4096 / map.getSize()![1]!, 9);
 });
 
 test("a camera in the URL wins over the cover, within the cover's limit", async () => {

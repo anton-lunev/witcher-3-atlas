@@ -67,7 +67,6 @@ export function ClusterCard(props: {
   readonly x: number;
   readonly y: number;
   readonly onChoose: (feature: FeatureId) => void;
-  readonly onClose: () => void;
   readonly onPointerEnter: () => void;
   readonly onPointerLeave: () => void;
 }): ReactNode {
@@ -108,14 +107,9 @@ export function ClusterCard(props: {
         formatted: formatNumber(rows.length, i18n.language),
       })}
       className={`${PANEL} absolute z-20 flex w-max max-w-80 min-w-60 flex-col p-1.5`}
+      data-cluster-card=""
       onPointerEnter={props.onPointerEnter}
       onPointerLeave={props.onPointerLeave}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        backToMap();
-        props.onClose();
-      }}
     >
       <ul className="flex flex-col">
         {shown.map((row) => {
@@ -124,7 +118,7 @@ export function ClusterCard(props: {
             <li key={row.id} className="flex">
               <Button
                 className={ROW}
-                aria-label={row.label}
+                aria-label={t("map.cluster.row", { name: row.label })}
                 onClick={() => {
                   backToMap();
                   props.onChoose(row.id);

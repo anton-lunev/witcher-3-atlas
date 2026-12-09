@@ -12,11 +12,12 @@ import { card, map, openApp, restoreUrl, saveUrl, showing } from "../open-app.ts
 
 // The artwork's 8 and 4 m per pixel let the view range from 8 down to 2; clusters split from 4
 // (twice the finest view), so they form only between 4 and 8, where 40 px span 160 to 320 m.
-// Ten pins 2 m apart at (-200, -200) form one cluster; at (200, 200) two pins share one spot.
+// Ten pins 20 m apart from (-200, -200) form one cluster, and 10 px apart at 2 m per pixel no stack;
+// at (200, 200) two pins share one spot.
 const ROW = ["RoadSign", "Harbor", "NoticeBoard"] as const;
 const FEATURES = [
   ...Array.from({ length: 10 }, (_, index) =>
-    pin(`west_${index}`, ROW[index % 3]!, -200 + 2 * index, -200),
+    pin(`west_${index}`, ROW[index % 3]!, -200 + 20 * index, -200),
   ),
   pin("fixture_crossing", "RoadSign", 200, 200, { nameStringId: "9000001" }),
   pin("crossing_board", "NoticeBoard", 200, 200),
@@ -87,6 +88,7 @@ afterEach(async () => {
 const sel = (): string | null => new URLSearchParams(location.search).get("sel");
 const cluster = (count: number) =>
   page.getByRole("region", { name: fill(en.map.cluster.label_other, { formatted: count }) });
+const row = (name: string) => fill(en.map.cluster.row, { name });
 const groupPins = () => page.getByRole("checkbox", { name: en.filters.groupPins });
 
 /** Opens the region centred on (0, 0) at `res` and waits for the pins. */
@@ -103,7 +105,7 @@ const at = (x: number, y: number, res: number) => {
 
 test("hovering a cluster shows a card of its pins by type, capped, and choosing one selects it", async () => {
   await open(8);
-  await userEvent.hover(map(), at(-191, -200, 8));
+  await userEvent.hover(map(), at(-110, -200, 8));
   const shown = cluster(10);
   await expect.element(shown).toBeVisible();
   const names = shown
@@ -126,9 +128,9 @@ test("hovering a cluster shows a card of its pins by type, capped, and choosing 
     .element(shown.getByText(fill(en.map.cluster.more_other, { formatted: 2 })))
     .toBeVisible();
   // the pointer moves onto the card, which stays, and a row selects its pin
-  await userEvent.hover(shown.getByRole("button", { name: "Harbour 1" }));
+  await userEvent.hover(shown.getByRole("button", { name: row("Harbour 1") }));
   await wait(CLUSTER_CARD_GRACE_MS + 100);
-  await shown.getByRole("button", { name: "Harbour 1" }).click();
+  await shown.getByRole("button", { name: row("Harbour 1") }).click();
   await expect.poll(sel).toBe("fixture-land/Harbor/west_1");
   await expect.element(shown).not.toBeInTheDocument();
   await expect.element(card().getByRole("heading", { name: "Harbour" })).toBeVisible();
@@ -136,7 +138,7 @@ test("hovering a cluster shows a card of its pins by type, capped, and choosing 
 
 test("the card waits for the hover delay and leaves after the grace once the pointer goes", async () => {
   await open(8);
-  await userEvent.hover(map(), at(-191, -200, 8));
+  await userEvent.hover(map(), at(-110, -200, 8));
   await wait(HOVER_DELAY_MS / 2);
   expect(cluster(10).elements()).toHaveLength(0);
   await expect.element(cluster(10)).toBeVisible();
@@ -154,14 +156,14 @@ test("a click on pins at one spot opens their card at the deepest zoom, and it s
   await wait(CLUSTER_CARD_GRACE_MS + 100);
   await expect.element(shown).toBeVisible();
   expect(sel()).toBeNull();
-  await shown.getByRole("button", { name: "Notice board" }).click();
+  await shown.getByRole("button", { name: row("Notice board") }).click();
   await expect.poll(sel).toBe(BOARD);
   expect(new URLSearchParams(location.search).get("res")).toBe("2");
 });
 
 test("at the deepest zoom pins near each other are drawn alone: hovering one shows no card", async () => {
   await open(2);
-  await userEvent.hover(map(), at(-191, -200, 2));
+  await userEvent.hover(map(), at(-180, -200, 2));
   await wait(HOVER_DELAY_MS + 150);
   expect(page.getByRole("region", { name: /places here/ }).elements()).toHaveLength(0);
 });
@@ -173,7 +175,7 @@ test("Group nearby pins, on by default, turns grouping off and is remembered", a
   await expect.element(groupPins()).not.toBeChecked();
   expect(localStorage.getItem("atlas.groupPins")).toBe("false");
   // the ten pins are drawn alone, and the two at one spot too: a click selects one of them
-  await userEvent.hover(map(), at(-191, -200, 8));
+  await userEvent.hover(map(), at(-110, -200, 8));
   await wait(HOVER_DELAY_MS + 150);
   expect(page.getByRole("region", { name: /places here/ }).elements()).toHaveLength(0);
   await userEvent.click(map(), at(200, 200, 8));
@@ -181,4 +183,41 @@ test("Group nearby pins, on by default, turns grouping off and is remembered", a
   await groupPins().click();
   await expect.element(groupPins()).toBeChecked();
   expect(localStorage.getItem("atlas.groupPins")).toBe("true");
+});
+
+test("Escape closes only the card, with the focus on the map or in the card", async () => {
+  const west = "fixture-land/RoadSign/west_0";
+  await openApp(`/fixture-land?x=0&y=0&res=2&sel=${west}`);
+  await expect.element(showing(12, 12)).toBeVisible();
+  await quiet();
+  const shown = cluster(2);
+  await userEvent.click(map(), at(200, 200, 2));
+  await expect.element(shown).toBeVisible();
+  expect(document.activeElement).toBe(map().element());
+  await userEvent.keyboard("{Escape}");
+  await expect.element(shown).not.toBeInTheDocument();
+  expect(sel()).toBe(west);
+  await userEvent.click(map(), at(200, 200, 2));
+  await expect.element(shown).toBeVisible();
+  shown
+    .getByRole("button", { name: row("Notice board") })
+    .element()
+    .focus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(shown).not.toBeInTheDocument();
+  expect(sel()).toBe(west);
+  expect(document.activeElement).toBe(map().element());
+  // with no card open, Escape clears the selection as before
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(sel).toBeNull();
+});
+
+test("a hover card closes when the map moves", async () => {
+  await open(8);
+  await userEvent.hover(map(), at(-110, -200, 8));
+  await expect.element(cluster(10)).toBeVisible();
+  await userEvent.hover(cluster(10).getByRole("button", { name: row("Harbour 1") }));
+  map().element().focus();
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(cluster(10)).not.toBeInTheDocument();
 });

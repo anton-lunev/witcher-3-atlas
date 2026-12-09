@@ -22,6 +22,8 @@ export const CLUSTER_DISTANCE = 40;
 export const SPLIT_LEVELS = 1;
 
 export const splitResolution = (minResolution: number): number => minResolution * 2 ** SPLIT_LEVELS;
+// docs/ui.md section 7.2: pins this close at the split zoom stack, since no zoom tells them apart.
+export const STACK_DISTANCE = 8;
 
 // docs/ui.md section 7.2: half the game's 478 px label field, so a pin past the edge draws its name.
 export const PIN_RENDER_BUFFER = 250;
@@ -78,7 +80,7 @@ function styleOf(
     const pin = state.styles.pin(only.pinType, selected, hovered);
     const text = state.labels.get(only.id);
     if (text === undefined) return pin;
-    return [...(Array.isArray(pin) ? pin : [pin]), state.styles.label(text, selected)];
+    return [...(Array.isArray(pin) ? pin : [pin]), state.styles.label(text, selected || hovered)];
   }
   return state.styles.cluster(members.length, shared, selected, hovered);
 }
@@ -116,9 +118,9 @@ class PinCluster extends Cluster<PinFeature> {
         if (geometry !== null) this.features.push(this.makeCluster(geometry.clone(), [pin]));
       }
     } else {
-      // At the split zoom a distance of 0 keeps only pins at one spot together (docs/ui.md section 7.2).
+      // At the split zoom only pins at about one spot stay together (docs/ui.md section 7.2).
       const distance = this.distance;
-      if (this.resolution <= split * SPLIT_TOLERANCE) this.distance = 0;
+      if (this.resolution <= split * SPLIT_TOLERANCE) this.distance = STACK_DISTANCE;
       super.cluster();
       this.distance = distance;
     }
@@ -242,6 +244,11 @@ export function setLayerGrouping(layer: VectorLayer<Cluster>, grouped: boolean):
 export function setLayerSplitResolution(layer: VectorLayer<Cluster>, resolution: number): void {
   stateOf(layer).split = resolution;
   recluster(layer);
+}
+
+// At and past the split zoom a cluster is a stack: no zoom separates it, so its card lists it.
+export function isStackResolution(layer: BaseLayer, resolution: number): boolean {
+  return resolution <= stateOf(layer).split * SPLIT_TOLERANCE;
 }
 
 // Restyles without clustering again, which would replace the hovered cluster.

@@ -1,8 +1,10 @@
 import { Schema } from "effect";
+import type { FeatureLike } from "ol/Feature";
 import OlMap from "ol/Map";
 import View from "ol/View";
 import type VectorLayer from "ol/layer/Vector";
 import { Projection } from "ol/proj";
+import { Style } from "ol/style";
 import type Cluster from "ol/source/Cluster";
 import { afterEach, expect, test } from "vitest";
 import { FeatureId } from "../../src/data/schema.ts";
@@ -16,10 +18,12 @@ import {
   setLayerArt,
   setLayerFilters,
   setLayerGrouping,
+  setLayerHover,
   setLayerLabels,
   setLayerSelection,
   setLayerSplitResolution,
   SPLIT_LEVELS,
+  STACK_DISTANCE,
   splitResolution,
 } from "../../src/map/features.ts";
 import type { Feature as AtlasFeature } from "../../src/data/schema.ts";
@@ -221,14 +225,16 @@ test("the layer is marked as the pin overlay and a cluster knows its members and
 // g lies on a: the two are at one spot.
 const WITH_STACK = [...FEATURES, feature("g", "RoadSign", 0, 0)];
 
-test("from the split resolution down, clusters split and only pins at one spot stay together", async () => {
+test("from the split resolution down, clusters split and only pins at about one spot stay together", async () => {
   const { layer, redraw } = await mount(DEFAULT, WITH_STACK);
   expect(groups(layer)).toEqual(["abg", "cd", "f"]);
   // the view is at 1 m per pixel: above a split at 0.5 nothing changes
   await redraw(() => setLayerSplitResolution(layer, 0.5));
   expect(groups(layer)).toEqual(["abg", "cd", "f"]);
   await redraw(() => setLayerSplitResolution(layer, 1));
-  expect(groups(layer)).toEqual(["ag", "b", "c", "d", "f"]);
+  // c and d, 2 px apart, within STACK_DISTANCE
+  expect(groups(layer)).toEqual(["ag", "b", "cd", "f"]);
+  expect(STACK_DISTANCE).toBeGreaterThan(2);
   // the last zoom level: twice the view's finest resolution
   expect([SPLIT_LEVELS, splitResolution(0.25)]).toEqual([1, 0.5]);
 });
@@ -244,4 +250,31 @@ test("with grouping off every pin is drawn alone at every zoom, even at one spot
   expect(groups(layer)).toEqual(["a", "b", "c", "d", "f", "g"]);
   await redraw(() => setLayerGrouping(layer, true));
   expect(groups(layer)).toEqual(["a", "bg", "cd", "f"]);
+});
+
+test("a hovered cluster of one type draws its count, and a hovered pin its label, above other pins", async () => {
+  const { layer } = await mount();
+  const zIndices = (cluster: FeatureLike): Array<number | undefined> =>
+    [layer.getStyleFunction()!(cluster, 1)]
+      .flat()
+      .filter((style) => style instanceof Style)
+      .map((style) => style.getZIndex());
+  const clusterOf = (id: string) =>
+    layer
+      .getSource()!
+      .getFeatures()
+      .find((cluster) => clusterMembers(cluster).some((member) => member.endsWith(`/${id}`)))!;
+  const ab = clusterOf("a");
+  expect(clusterMembers(ab)).toHaveLength(2);
+  setLayerHover(layer, ab);
+  // glow, symbol and count box together
+  expect(zIndices(ab)).toEqual([1, 1, 1]);
+  setLayerLabels(
+    layer,
+    new Map([[Schema.decodeSync(FeatureId)("fixture-land/Entrance/f"), "Cave"]]),
+  );
+  const f = clusterOf("f");
+  setLayerHover(layer, f);
+  expect(zIndices(f).length).toBeGreaterThan(1);
+  expect(zIndices(f).every((z) => z === 1)).toBe(true);
 });
