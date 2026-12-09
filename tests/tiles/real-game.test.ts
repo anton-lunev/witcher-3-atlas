@@ -1,18 +1,15 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { Schema } from "effect";
-import sharp from "sharp";
 import { beforeAll, describe, expect, test } from "vitest";
-import {
+import type {
+  ControlPoint,
   CoverageReport,
-  type LayerKind,
+  LayerKind,
   RegionManifest,
-  type TileLayer,
+  TileLayer,
 } from "../../src/data/schema.ts";
-import { openGame } from "../../tools/extract/game.ts";
+import { gamePaths } from "../../tools/extract/game.ts";
 import { runExtract } from "../../tools/extract/run.ts";
-import { openTextureCache } from "../../tools/extract/textures.ts";
-import { emptyDir, readJson } from "../extraction/helpers.ts";
+import { type TextureCache, openTextureCache } from "../../tools/extract/textures.ts";
+import { decodeWebp, emptyDir, loadAtlas, sourceRow, tileFile } from "../extraction/helpers.ts";
 
 const root = process.env["ATLAS_GAME_ROOT"];
 const REGION = "velen-novigrad";
@@ -49,16 +46,14 @@ const CONTROL: ReadonlyArray<readonly [string, boolean, number, number, number, 
 const CROP = 256;
 
 describe.skipIf(root === undefined)("Velen's tiles from the installed game", () => {
-  let manifestFile = "";
+  let regionDir = "";
   let manifest: RegionManifest;
   let report: CoverageReport;
 
   beforeAll(async () => {
     const out = emptyDir();
-    const entry = await runExtract({ gameRoot: root!, out, detailRegions: [REGION] });
-    manifestFile = join(out, entry.regions.find((region) => region.id === REGION)!.manifest);
-    manifest = Schema.decodeUnknownSync(RegionManifest)(readJson(manifestFile));
-    report = Schema.decodeUnknownSync(CoverageReport)(readJson(join(out, entry.coverage)));
+    await runExtract({ gameRoot: root!, out, detailRegions: [REGION] });
+    ({ regionDir, manifest, coverage: report } = loadAtlas(out, REGION));
   }, 900_000);
 
   const layer = (kind: LayerKind): AvailableLayer => {
@@ -69,72 +64,59 @@ describe.skipIf(root === undefined)("Velen's tiles from the installed game", () 
     return found;
   };
 
-  const tileFile = (tiles: AvailableLayer, z: number, x: number, y: number): string =>
-    join(
-      dirname(manifestFile),
-      tiles.urlTemplate
-        .replace("{z}", String(z))
-        .replace("{x}", String(x))
-        .replace("{y}", String(y)),
+  const controlPoint = (name: string, kind: LayerKind): ControlPoint => {
+    const found = manifest.controlPoints.find(
+      (candidate) => candidate.name === name && candidate.layer === kind,
     );
-
-  const decodeWebp = async (file: string): Promise<{ width: number; rgba: Uint8Array }> => {
-    const { data, info } = await sharp(readFileSync(file))
-      .ensureAlpha()
-      .raw()
-      .toBuffer({ resolveWithObject: true });
-    expect(info.channels).toBe(4);
-    return { width: info.width, rgba: data };
+    if (found === undefined) {
+      throw new Error(`no control point ${name} on the ${kind} layer`);
+    }
+    return found;
   };
 
-  const row = (family: string) =>
-    report.sources.find((source) => source.family === family && source.region === REGION);
+  const row = (family: string) => sourceRow(report, family, REGION);
 
   /**
    * The peak signal-to-noise ratio, in dB over R, G and B, between the
-   * published tile and the game's own texture, on the square of `CROP` pixels
-   * around the control point `name`, moved inside the tile at its edges.
+   * published tile and the game's own texture in `textures`, on the square of
+   * `CROP` pixels around the control point `name`, moved inside the tile at
+   * its edges.
    */
-  const cropPsnr = async (name: string, kind: LayerKind): Promise<number> => {
+  const cropPsnr = async (
+    textures: TextureCache,
+    name: string,
+    kind: LayerKind,
+  ): Promise<number> => {
     const tiles = layer(kind);
-    const point = manifest.controlPoints.find(
-      (candidate) => candidate.name === name && candidate.layer === kind,
-    )!;
+    const point = controlPoint(name, kind);
     const size = tiles.tileSize;
     const z = tiles.resolutions.length - 1;
     const x = Math.floor(point.pixel.x / size);
     const y = Math.floor(point.pixel.y / size);
-    const published = await decodeWebp(tileFile(tiles, z, x, y));
+    const published = await decodeWebp(tileFile(regionDir, tiles, z, x, y));
     expect(published.width).toBe(size);
     // The game's files count Y from the south: 16 rows of painted level 4, 46 minimap rows.
-    const gamePath =
+    const original = textures.read(
       kind === "regional"
         ? `gameplay/gui_new/maps/novigrad/level4/tile${x}x${15 - y}.jpg`
-        : `gameplay/gui_new/minimaps/novigrad/tile${x}x${45 - y}.jpg`;
-    const game = openGame(root!);
-    const textures = openTextureCache(game.textureCache);
-    try {
-      const original = textures.decode(textures.find(gamePath)!);
-      expect(original.width).toBe(size);
-      const start = (pixel: number, tile: number): number =>
-        Math.min(Math.max(Math.floor(pixel - tile * size) - CROP / 2, 0), size - CROP);
-      const left = start(point.pixel.x, x);
-      const top = start(point.pixel.y, y);
-      let squaredError = 0;
-      for (let line = top; line < top + CROP; line++) {
-        for (let column = left; column < left + CROP; column++) {
-          const at = (line * size + column) * 4;
-          for (let channel = 0; channel < 3; channel++) {
-            const difference = published.rgba[at + channel]! - original.rgba[at + channel]!;
-            squaredError += difference * difference;
-          }
+        : `gameplay/gui_new/minimaps/novigrad/tile${x}x${45 - y}.jpg`,
+    );
+    expect(original.width).toBe(size);
+    const start = (pixel: number, tile: number): number =>
+      Math.min(Math.max(Math.floor(pixel - tile * size) - CROP / 2, 0), size - CROP);
+    const left = start(point.pixel.x, x);
+    const top = start(point.pixel.y, y);
+    let squaredError = 0;
+    for (let line = top; line < top + CROP; line++) {
+      for (let column = left; column < left + CROP; column++) {
+        const at = (line * size + column) * 4;
+        for (let channel = 0; channel < 3; channel++) {
+          const difference = published.rgba[at + channel]! - original.rgba[at + channel]!;
+          squaredError += difference * difference;
         }
       }
-      return 10 * Math.log10(255 ** 2 / (squaredError / (CROP * CROP * 3)));
-    } finally {
-      textures.close();
-      game.close();
     }
+    return 10 * Math.log10(255 ** 2 / (squaredError / (CROP * CROP * 3)));
   };
 
   test("the painted map has the game's four levels", () => {
@@ -191,16 +173,14 @@ describe.skipIf(root === undefined)("Velen's tiles from the installed game", () 
       ["regional", "webp q90"],
     ]);
     // every region reports its tile files, so the totals are the texture cache's counts
-    expect(
-      report.sources.find(
-        (source) => source.family === "regional-tiles" && source.region === undefined,
-      ),
-    ).toMatchObject({ found: 838, expected: 838 });
-    expect(
-      report.sources.find(
-        (source) => source.family === "outdoor-tiles" && source.region === undefined,
-      ),
-    ).toMatchObject({ found: 1610, expected: 1610 });
+    expect(sourceRow(report, "regional-tiles", undefined)).toMatchObject({
+      found: 838,
+      expected: 838,
+    });
+    expect(sourceRow(report, "outdoor-tiles", undefined)).toMatchObject({
+      found: 1610,
+      expected: 1610,
+    });
     expect(
       report.unresolved.filter(
         (entry) => entry.kind === "map-settings" || entry.kind === "control-point",
@@ -211,14 +191,12 @@ describe.skipIf(root === undefined)("Velen's tiles from the installed game", () 
   test("the 14 control points are where the calibration section says", () => {
     expect(manifest.controlPoints).toHaveLength(28);
     for (const [name, heldOut, paintedX, paintedY, minimapX, minimapY] of CONTROL) {
-      const painted = manifest.controlPoints.find(
-        (point) => point.name === name && point.layer === "regional",
-      )!;
-      const minimap = manifest.controlPoints.find(
-        (point) => point.name === name && point.layer === "outdoor",
-      )!;
-      expect(painted.heldOut).toBe(heldOut);
-      expect(painted.featureId).toBe(`${REGION}/RoadSign/${name}`);
+      const painted = controlPoint(name, "regional");
+      const minimap = controlPoint(name, "outdoor");
+      for (const point of [painted, minimap]) {
+        expect(point.heldOut, `${name} ${point.layer}`).toBe(heldOut);
+        expect(point.featureId, `${name} ${point.layer}`).toBe(`${REGION}/RoadSign/${name}`);
+      }
       expect(Math.abs(painted.pixel.x - paintedX)).toBeLessThan(0.05);
       expect(Math.abs(painted.pixel.y - paintedY)).toBeLessThan(0.05);
       expect(Math.abs(minimap.pixel.x - minimapX)).toBeLessThan(0.05);
@@ -227,17 +205,22 @@ describe.skipIf(root === undefined)("Velen's tiles from the installed game", () 
   });
 
   test("a published tile is the game's tile, unmoved, at quality 90", async () => {
-    // crossroads_inn (a road fork), oxenfurt_west (a town), reef_fort (a coastline)
-    for (const [name, kind] of [
-      ["crossroads_inn", "regional"],
-      ["crossroads_inn", "outdoor"],
-      ["oxenfurt_west", "regional"],
-      ["oxenfurt_west", "outdoor"],
-      ["reef_fort", "regional"],
-      ["reef_fort", "outdoor"],
-    ] as const) {
-      const psnr = await cropPsnr(name, kind);
-      expect(psnr, `${name} ${kind}`).toBeGreaterThan(34);
+    const textures = openTextureCache(gamePaths(root!).textureCache);
+    try {
+      // crossroads_inn (a road fork), oxenfurt_west (a town), reef_fort (a coastline)
+      for (const [name, kind] of [
+        ["crossroads_inn", "regional"],
+        ["crossroads_inn", "outdoor"],
+        ["oxenfurt_west", "regional"],
+        ["oxenfurt_west", "outdoor"],
+        ["reef_fort", "regional"],
+        ["reef_fort", "outdoor"],
+      ] as const) {
+        const psnr = await cropPsnr(textures, name, kind);
+        expect(psnr, `${name} ${kind}`).toBeGreaterThan(34);
+      }
+    } finally {
+      textures.close();
     }
   });
 });

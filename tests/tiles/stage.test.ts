@@ -1,13 +1,19 @@
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { beforeAll, expect, test } from "vitest";
-import type { CoverageReport } from "../../src/data/schema.ts";
 import { discoverRegions } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { pinsPart } from "../../tools/fixtures/pins.ts";
 import { YELLOW, texture, tilesPart } from "../../tools/fixtures/tiles.ts";
 import { buildRegionTiles } from "../../tools/tiles/stage.ts";
-import { emptyDir, fixtureGame, loadAtlas, withStageContext } from "../extraction/helpers.ts";
+import {
+  emptyDir,
+  fixtureGame,
+  loadAtlas,
+  sourceRow,
+  tileFile,
+  withStageContext,
+} from "../extraction/helpers.ts";
 
 const gameRoot = fixtureGame();
 const out = emptyDir();
@@ -17,10 +23,6 @@ beforeAll(async () => {
   await runExtract({ gameRoot, out, detailRegions: ["fixture-land"] });
   data = loadAtlas(out);
 }, 60_000);
-
-/** The source row of `family` in Fixture Land. */
-const rowOf = (report: CoverageReport, family: string) =>
-  report.sources.find((source) => source.family === family && source.region === "fixture-land");
 
 test("the fixture region has both layers on one grid", () => {
   const { manifest } = data;
@@ -43,17 +45,10 @@ test("the fixture region has both layers on one grid", () => {
 });
 
 test("every listed tile is a file next to the manifest and no absent tile is", () => {
-  const regionDir = dirname(join(out, data.atlas.regions[0]!.manifest));
   for (const layer of data.manifest.layers) {
     if (layer._tag !== "Available") continue;
     const file = (z: number, x: number, y: number): string =>
-      join(
-        regionDir,
-        layer.urlTemplate
-          .replace("{z}", String(z))
-          .replace("{x}", String(x))
-          .replace("{y}", String(y)),
-      );
+      tileFile(data.regionDir, layer, z, x, y);
     expect(existsSync(file(0, 0, 0))).toBe(true);
     expect(existsSync(file(1, 0, 0))).toBe(true);
     expect(existsSync(file(1, 0, 1))).toBe(true);
@@ -85,13 +80,20 @@ test("the signpost is a control point at the same world position on both layers"
 
 test("the coverage report counts the tiles and records the encoding", () => {
   const report = data.coverage;
-  expect(rowOf(report, "regional-tiles")).toMatchObject({ found: 4, emitted: 4, skipped: [] });
-  expect(rowOf(report, "outdoor-tiles")).toMatchObject({
+  expect(sourceRow(report, "regional-tiles", "fixture-land")).toMatchObject({
+    found: 4,
+    emitted: 4,
+    skipped: [],
+  });
+  expect(sourceRow(report, "outdoor-tiles", "fixture-land")).toMatchObject({
     found: 4,
     emitted: 3,
     skipped: [{ reason: "transparent", count: 1 }],
   });
-  expect(rowOf(report, "outdoor-overview-tiles")).toMatchObject({ found: 1, emitted: 1 });
+  expect(sourceRow(report, "outdoor-overview-tiles", "fixture-land")).toMatchObject({
+    found: 1,
+    emitted: 1,
+  });
   // the report sorts encodings by region, then layer
   expect(
     report.encodings.map((encoding) => [encoding.region, encoding.layer, encoding.setting]),
@@ -105,15 +107,15 @@ test("the coverage report counts the tiles and records the encoding", () => {
 test("a region outside the detail list gets its bounds but no tiles", async () => {
   const bare = emptyDir();
   await runExtract({ gameRoot, out: bare, detailRegions: [] });
-  const { atlas, manifest, coverage } = loadAtlas(bare);
+  const { manifest, regionDir, coverage } = loadAtlas(bare);
   expect(manifest.bounds).toEqual({ minX: -256, minY: -256, maxX: 256, maxY: 256 });
   expect(manifest.layers).toEqual([
     { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
     { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
   ]);
   expect(manifest.controlPoints).toEqual([]);
-  expect(existsSync(join(dirname(join(bare, atlas.regions[0]!.manifest)), "tiles"))).toBe(false);
-  expect(rowOf(coverage, "outdoor-tiles")).toMatchObject({
+  expect(existsSync(join(regionDir, "tiles"))).toBe(false);
+  expect(sourceRow(coverage, "outdoor-tiles", "fixture-land")).toMatchObject({
     found: 4,
     emitted: 0,
     skipped: [{ reason: "not-extracted", count: 4 }],
@@ -166,14 +168,14 @@ test("tile files that give no plan are skipped as outside every grid", async () 
     { _tag: "Unavailable", kind: "regional", reason: "not-in-build" },
     { _tag: "Unavailable", kind: "outdoor", reason: "not-in-build" },
   ]);
-  expect(rowOf(coverage, "regional-tiles")).toEqual({
+  expect(sourceRow(coverage, "regional-tiles", "fixture-land")).toEqual({
     family: "regional-tiles",
     region: "fixture-land",
     found: 2,
     emitted: 0,
     skipped: [{ reason: "no-tile-in-grid", count: 2 }],
   });
-  expect(rowOf(coverage, "outdoor-tiles")).toEqual({
+  expect(sourceRow(coverage, "outdoor-tiles", "fixture-land")).toEqual({
     family: "outdoor-tiles",
     region: "fixture-land",
     found: 1,
@@ -195,7 +197,7 @@ test("a region without map settings skips its tile files and gets a box around i
   ]);
   expect(manifest.controlPoints).toEqual([]);
   for (const family of ["regional-tiles", "outdoor-tiles"]) {
-    expect(rowOf(coverage, family)).toMatchObject({
+    expect(sourceRow(coverage, family, "fixture-land")).toMatchObject({
       found: 4,
       emitted: 0,
       skipped: [{ reason: "no-map-settings", count: 4 }],

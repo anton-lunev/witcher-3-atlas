@@ -1,11 +1,10 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import sharp from "sharp";
 import { expect, test } from "vitest";
 import { CLEAR, CYAN, type Colour, MAGENTA, YELLOW, image } from "../../tools/fixtures/tiles.ts";
 import { buildTileLayer, type TileSource } from "../../tools/tiles/build.ts";
 import type { LayerPlan } from "../../tools/tiles/calibration.ts";
-import { contentsOf, filesOf, tempDir } from "../extraction/helpers.ts";
+import { contentsOf, decodeWebp, filesOf, tempDir } from "../extraction/helpers.ts";
 
 const SIZE = 64;
 const PLAN: LayerPlan = {
@@ -36,12 +35,9 @@ const source = (plan: LayerPlan = PLAN): TileSource => ({
 });
 
 const pixelAt = async (file: string, x: number, y: number): Promise<Array<number>> => {
-  const { data, info } = await sharp(readFileSync(file))
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-  expect([info.width, info.height, info.channels]).toEqual([SIZE, SIZE, 4]);
-  return [...data.subarray((y * SIZE + x) * 4, (y * SIZE + x) * 4 + 4)];
+  const { width, height, rgba } = await decodeWebp(file);
+  expect([width, height]).toEqual([SIZE, SIZE]);
+  return [...rgba.subarray((y * SIZE + x) * 4, (y * SIZE + x) * 4 + 4)];
 };
 const near = (actual: ReadonlyArray<number>, expected: Colour): void => {
   expect(actual[3]).toBe(expected[3]);
@@ -185,12 +181,7 @@ test("lossless returns every pixel and is recorded in the setting and the direct
 
   // The half tile has a colour edge and an alpha edge: lossless returns every byte, lossy does not.
   const halfTile = async (dir: string, urlTemplate: string): Promise<Uint8Array> =>
-    Uint8Array.from(
-      await sharp(readFileSync(join(rootOf(dir, urlTemplate), "1/1/1.webp")))
-        .ensureAlpha()
-        .raw()
-        .toBuffer(),
-    );
+    Uint8Array.from((await decodeWebp(join(rootOf(dir, urlTemplate), "1/1/1.webp"))).rgba);
   expect(await halfTile(losslessDir, lossless.layer!.urlTemplate)).toEqual(PIXELS.half);
   expect(await halfTile(lossyDir, lossy.layer!.urlTemplate)).not.toEqual(PIXELS.half);
 });

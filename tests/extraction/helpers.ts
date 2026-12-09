@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { inspect } from "node:util";
 import { Schema } from "effect";
-import { afterAll } from "vitest";
+import sharp from "sharp";
+import { afterAll, expect } from "vitest";
 import {
   AtlasEntry,
   CoverageReport,
@@ -135,19 +136,56 @@ export const withStageContext = async <T>(
 };
 
 /**
- * The decoded files of the extraction in `out`: the entry manifest, the first
- * region's manifest and features, the English strings and the coverage report.
+ * The decoded files of the extraction in `out`: the entry manifest, the
+ * manifest and features of the region `regionId` (the first region when it is
+ * omitted) and the folder they are in, the English strings and the coverage
+ * report. A named region that the entry manifest lacks is an `Error`.
  */
-export const loadAtlas = (out: string) => {
+export const loadAtlas = (out: string, regionId?: string) => {
   const atlas = Schema.decodeUnknownSync(AtlasEntry)(readJson(join(out, "atlas.json")));
-  const manifestFile = join(out, atlas.regions[0]!.manifest);
+  const region =
+    regionId === undefined ? atlas.regions[0] : atlas.regions.find(({ id }) => id === regionId);
+  if (region === undefined) {
+    throw new Error(`the extraction in ${out} has no region ${regionId ?? "at all"}`);
+  }
+  const manifestFile = join(out, region.manifest);
+  const regionDir = dirname(manifestFile);
   const manifest = Schema.decodeUnknownSync(RegionManifest)(readJson(manifestFile));
   const features = Schema.decodeUnknownSync(FeaturesFile)(
-    readJson(join(dirname(manifestFile), manifest.files.features)),
+    readJson(join(regionDir, manifest.files.features)),
   );
   const strings = Schema.decodeUnknownSync(StringsFile)(
     readJson(join(out, atlas.locales[0]!.strings)),
   );
   const coverage = Schema.decodeUnknownSync(CoverageReport)(readJson(join(out, atlas.coverage)));
-  return { atlas, manifest, features, strings, coverage };
+  return { atlas, manifest, regionDir, features, strings, coverage };
+};
+
+/** The source row of `family` for `region`, or the family's total row when `region` is `undefined`. */
+export const sourceRow = (report: CoverageReport, family: string, region: string | undefined) =>
+  report.sources.find((source) => source.family === family && source.region === region);
+
+/** The file of tile (`z`, `x`, `y`) of `layer`, whose URL template is relative to `regionDir`. */
+export const tileFile = (
+  regionDir: string,
+  layer: { readonly urlTemplate: string },
+  z: number,
+  x: number,
+  y: number,
+): string =>
+  join(
+    regionDir,
+    layer.urlTemplate.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y)),
+  );
+
+/** The RGBA pixels of the WebP `file`. */
+export const decodeWebp = async (
+  file: string,
+): Promise<{ readonly width: number; readonly height: number; readonly rgba: Uint8Array }> => {
+  const { data, info } = await sharp(readFileSync(file))
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  expect(info.channels).toBe(4);
+  return { width: info.width, height: info.height, rgba: data };
 };
