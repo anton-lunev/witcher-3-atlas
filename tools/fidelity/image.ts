@@ -25,7 +25,8 @@ export function blank(
   return { width, height, data };
 }
 
-async function decode(input: string | Uint8Array): Promise<Rgba> {
+/** The pixels of a PNG file or of PNG bytes (a Playwright screenshot), with alpha added when absent. */
+export async function decodePng(input: string | Uint8Array): Promise<Rgba> {
   const { data, info } = await sharp(input)
     .ensureAlpha()
     .raw()
@@ -37,12 +38,6 @@ async function decode(input: string | Uint8Array): Promise<Rgba> {
     data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
   };
 }
-
-/** The PNG file's pixels, with an alpha channel added when it has none. */
-export const readPng = (file: string): Promise<Rgba> => decode(file);
-
-/** The pixels of PNG bytes, such as a Playwright screenshot. */
-export const decodePng = (bytes: Uint8Array): Promise<Rgba> => decode(bytes);
 
 export async function writePng(file: string, image: Rgba): Promise<void> {
   await sharp(image.data, { raw: { width: image.width, height: image.height, channels: 4 } })
@@ -64,6 +59,38 @@ export function crop(image: Rgba, box: Box): Rgba {
     }
   }
   return out;
+}
+
+/** The image with these boxes made transparent; parts outside the image are ignored. */
+export function blankOut(image: Rgba, boxes: ReadonlyArray<Box>): Rgba {
+  if (boxes.length === 0) return image;
+  const data = new Uint8Array(image.data);
+  for (const box of boxes) {
+    for (let y = Math.max(0, box.y); y < Math.min(image.height, box.y + box.height); y++) {
+      const row = y * image.width;
+      const from = Math.max(0, box.x);
+      const to = Math.min(image.width, box.x + box.width);
+      if (to > from) data.fill(0, (row + from) * 4, (row + to) * 4);
+    }
+  }
+  return { width: image.width, height: image.height, data };
+}
+
+/**
+ * A box in CSS px as device pixels at `ratio`: the edges scaled and rounded outward, so the box
+ * covers every device pixel the CSS box touches.
+ */
+export function toDevicePixels(box: Box, ratio: number): Box {
+  // Rounded to a millionth first, so 0.7 × 3 is the edge 2.1 and not 2.0999999999999996.
+  const scaled = (css: number): number => Math.round(css * ratio * 1e6) / 1e6;
+  const x = Math.floor(scaled(box.x));
+  const y = Math.floor(scaled(box.y));
+  return {
+    x,
+    y,
+    width: Math.ceil(scaled(box.x + box.width)) - x,
+    height: Math.ceil(scaled(box.y + box.height)) - y,
+  };
 }
 
 /** The image at the top left of a transparent canvas of this size. */

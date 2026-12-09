@@ -28,10 +28,12 @@ const ENTRY = {
 const folderWith = async (
   entries: ReadonlyArray<unknown>,
   files: ReadonlyArray<string>,
+  exemptions?: ReadonlyArray<unknown>,
 ): Promise<string> => {
   // removed when the test file ends (Global Constraints: never mkdtempSync)
   const folder = tempDir("fidelity-");
-  writeFileSync(join(folder, "manifest.json"), JSON.stringify({ version: 1, entries }));
+  const manifest = { version: 1, entries, ...(exemptions === undefined ? {} : { exemptions }) };
+  writeFileSync(join(folder, "manifest.json"), JSON.stringify(manifest));
   for (const file of files) {
     const path = join(folder, file);
     mkdirSync(dirname(path), { recursive: true });
@@ -60,4 +62,40 @@ test("two entries with one ID, a missing calibration and a missing file are refu
   await expect(loadManifest(await folderWith([ENTRY], BOTH.slice(0, 1)))).rejects.toThrow(
     "pins/Whetstone/map",
   );
+});
+
+const BADGE = { box: "pins/badge/rest", section: "12", reason: "the atlas's own cluster badge" };
+
+test("an entry's exclusions, background and crop of the app's side, and the exemptions, load", async () => {
+  const entry = {
+    ...ENTRY,
+    exclude: [{ x: 10, y: 4, width: 30, height: 12 }],
+    background: [0, 0, 0],
+    targetCrop: { x: 12, y: 12, width: 40, height: 40 },
+  };
+  const manifest = await loadManifest(await folderWith([entry], BOTH, [BADGE]));
+  expect(manifest.entries[0]).toMatchObject({
+    exclude: [{ x: 10, y: 4, width: 30, height: 12 }],
+    background: [0, 0, 0],
+    targetCrop: { x: 12, y: 12, width: 40, height: 40 },
+  });
+  expect(manifest.exemptions).toEqual([BADGE]);
+  const outOfRange = { ...entry, background: [0, 0, 256] };
+  await expect(loadManifest(await folderWith([outOfRange], BOTH))).rejects.toThrow("background");
+});
+
+test("a ratio listed twice, a box exempted twice and an exempt box with an entry are refused by name", async () => {
+  await expect(
+    loadManifest(await folderWith([{ ...ENTRY, ratios: [1, 1, 2] }], BOTH)),
+  ).rejects.toThrow("pins/Whetstone/map: a ratio is listed twice");
+  await expect(loadManifest(await folderWith([ENTRY], BOTH, [BADGE, BADGE]))).rejects.toThrow(
+    "pins/badge/rest: a second exemption",
+  );
+  const exemptAndCompared = { box: "pins/Whetstone/map", section: "12", reason: "none" };
+  await expect(loadManifest(await folderWith([ENTRY], BOTH, [exemptAndCompared]))).rejects.toThrow(
+    "pins/Whetstone/map: exempt, but an entry compares it",
+  );
+  await expect(
+    loadManifest(await folderWith([ENTRY], BOTH, [{ ...BADGE, section: "the badge" }])),
+  ).rejects.toThrow("section");
 });

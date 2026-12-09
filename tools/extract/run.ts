@@ -1,14 +1,5 @@
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { lstatSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { Record, Schema } from "effect";
 import {
   AtlasEntry,
@@ -19,6 +10,7 @@ import {
   StringsFile,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
+import { overlaps } from "../paths.ts";
 import { buildRegionTiles } from "../tiles/stage.ts";
 import { ForeignOutput, GameNotFound, UnknownRegion, UnsafeOutput } from "./errors.ts";
 import { buildFeatures } from "./features.ts";
@@ -86,37 +78,6 @@ const encodeStrings = Schema.encodeSync(StringsFile);
 const encodeCoverage = Schema.encodeSync(CoverageReport);
 const encodeAtlas = Schema.encodeSync(AtlasEntry);
 
-/** True when `path` is `parent` or inside it; a path on another drive is not. */
-function within(parent: string, path: string): boolean {
-  const rest = relative(parent, path);
-  return rest === "" || (rest !== ".." && !rest.startsWith(`..${sep}`) && !isAbsolute(rest));
-}
-
-/**
- * The absolute `path` with links and junctions resolved: the real path of its
- * nearest existing ancestor, then the segments below that ancestor.
- */
-function realPath(path: string): string {
-  const below: Array<string> = [];
-  let existing = path;
-  while (!existsSync(existing)) {
-    const parent = dirname(existing);
-    if (parent === existing) {
-      return path;
-    }
-    below.unshift(basename(existing));
-    existing = parent;
-  }
-  return join(realpathSync.native(existing), ...below);
-}
-
-/** True when the game root and `out` overlap, as written or where their links lead. */
-function overlaps(gameRoot: string, out: string): boolean {
-  const unsafe = (game: string, output: string): boolean =>
-    within(game, output) || within(join(output, DATA), game);
-  return unsafe(gameRoot, out) || unsafe(realPath(gameRoot), realPath(out));
-}
-
 /**
  * True when `out` holds output the extractor did not write: an `atlas.json`,
  * or a `data` that is not an empty folder, while `data` has no marker.
@@ -159,7 +120,7 @@ function isForeign(out: string): boolean {
 export async function runExtract(options: ExtractOptions): Promise<AtlasEntry> {
   const gameRoot = resolve(options.gameRoot);
   const out = resolve(options.out);
-  if (overlaps(gameRoot, out)) {
+  if (overlaps(gameRoot, out, join(out, DATA))) {
     throw new UnsafeOutput({ out, gameRoot });
   }
   if (statSync(gamePaths(gameRoot).bundles, { throwIfNoEntry: false })?.isDirectory() !== true) {

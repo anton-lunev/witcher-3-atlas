@@ -5,34 +5,45 @@
 //
 // Run: pnpm run fidelity -- --base-url <origin> [--out <folder>] [--group <regular expression>]
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type Browser, type BrowserContext, chromium, type Page } from "@playwright/test";
 import { Schema } from "effect";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { borderMedian, decodePng, readPng, type Rgba } from "./image.ts";
+import { overlaps, realPath, within } from "../paths.ts";
+import { blankOut, borderMedian, crop, decodePng, type Rgba, toDevicePixels } from "./image.ts";
 import {
   type FidelityEntry,
+  type FidelityExemption,
   type FidelityManifest,
   type FidelityRatio,
   FidelityRatio as FidelityRatioSchema,
   loadManifest,
   referenceFile,
 } from "./manifest.ts";
-import { compare, type Comparison, judge, type Judgement, type Metrics } from "./metrics.ts";
+import {
+  compare,
+  type CompareOptions,
+  judge,
+  type Judgement,
+  type Metrics,
+  percent,
+} from "./metrics.ts";
 import { contactSheet, triptych } from "./sheets.ts";
 
 const SKIPPED = "fidelity skipped: set ATLAS_GAME_ROOT and ATLAS_FIDELITY_REFERENCE";
 const USAGE =
   "usage: node tools/fidelity/run.ts --base-url <origin> [--out <folder>] [--group <regular expression>]";
 const DEFAULT_OUT = "reference/fidelity";
+/** The repository this file is in. */
+const REPOSITORY = resolve(import.meta.dirname, "../..");
 const RATIOS = FidelityRatioSchema.literals;
 const VIEWPORT = { width: 1920, height: 1080 } as const;
 /** The region page photographed for the owner at its start camera, when the atlas lists it. */
 const PREFERRED_REGION = "velen-novigrad";
 /** The part of `atlas.json` the run reads. */
 const AtlasRegions = Schema.Struct({ regions: Schema.Array(Schema.Struct({ id: Schema.String })) });
-/** The boxes that must each have an entry for every ratio. */
+/** The boxes that must each have an entry for every ratio, or an exemption. */
 const COVERED = /^(pins|frames|symbols)\//;
 /**
  * The colour a transparent reference and the app's element are put over for SSIM: the map's base
@@ -41,10 +52,12 @@ const COVERED = /^(pins|frames|symbols)\//;
 const PARCHMENT = [138, 115, 80] as const;
 /** How long the components page may take to draw its canvases, ms. */
 const DRAW_TIMEOUT = 15_000;
+/** A box whose canvas still has its default size and no style: its picture was never drawn. */
+const UNDRAWN = "[data-fidelity]:has(canvas:not([style*=width]))";
 
 type Status = "within" | "outside" | "open" | "failed";
 
-interface Result {
+export interface Result {
   readonly id: string;
   readonly group: string;
   readonly ratio: FidelityRatio;
@@ -56,32 +69,54 @@ interface Result {
   readonly open?: string;
 }
 
-interface Uncovered {
+export interface Uncovered {
   readonly name: string;
   readonly ratio: FidelityRatio;
 }
 
-/** True when `path` is `parent` or inside it; a path on another drive is not. */
-function within(parent: string, path: string): boolean {
-  const rest = relative(parent, path);
-  return rest === "" || (rest !== ".." && !rest.startsWith(`..${sep}`) && !isAbsolute(rest));
+/** The command line's options; a leading `--`, which `pnpm run fidelity -- …` passes on, is dropped. */
+export function optionsOf(argv: ReadonlyArray<string>) {
+  const args = argv[0] === "--" ? argv.slice(1) : [...argv];
+  return parseArgs({
+    args,
+    options: {
+      "base-url": { type: "string" },
+      out: { type: "string" },
+      group: { type: "string" },
+    },
+  }).values;
 }
 
 /**
- * Why the run must not empty `out`, or undefined when it may: `out` holds the working folder, or
- * overlaps the game root or the reference folder.
+ * Why the run must not empty `out`, or undefined when it may. `out` must not hold the working
+ * folder, must lie outside the repository or inside its git-ignored `reference/` folder (not that
+ * folder itself), and must not overlap a `kept` folder (the reference folder, the game root); as
+ * written or where links and junctions lead. All paths are absolute.
  */
-function unsafeOut(out: string, protectedFolders: ReadonlyArray<string>): string | undefined {
-  if (within(out, process.cwd())) return `--out ${out} holds the working folder`;
-  const overlapping = protectedFolders.find((folder) => within(out, folder) || within(folder, out));
+export function unsafeOut(
+  out: string,
+  folders: {
+    readonly repository: string;
+    readonly cwd: string;
+    readonly kept: ReadonlyArray<string>;
+  },
+): string | undefined {
+  const real = realPath(out);
+  if (within(out, folders.cwd) || within(real, realPath(folders.cwd))) {
+    return `--out ${out} holds the working folder`;
+  }
+  const repository = realPath(folders.repository);
+  const ignored = join(repository, "reference");
+  if (within(repository, real) && (!within(ignored, real) || relative(ignored, real) === "")) {
+    return `--out ${out} is in the repository but not inside its git-ignored reference/ folder`;
+  }
+  const overlapping = folders.kept.find((folder) => overlaps(folder, out));
   return overlapping === undefined ? undefined : `--out ${out} overlaps ${overlapping}`;
 }
 
 /** A name safe as one path segment. */
 const slug = (text: string): string =>
   text.replaceAll(/[^A-Za-z0-9_.-]+/g, "-").replaceAll(/^-|-$/g, "");
-
-const percent = (value: number): string => `${(value * 100).toFixed(2)} %`;
 
 const judgementAt = (entry: FidelityEntry, ratio: FidelityRatio): Judgement | undefined => {
   const { judgement } = entry;
@@ -91,6 +126,38 @@ const judgementAt = (entry: FidelityEntry, ratio: FidelityRatio): Judgement | un
     ? undefined
     : { _tag: "Calibrated", pixel: judgement.pixel, calibration };
 };
+
+/**
+ * The two images and the options one entry is compared with at one ratio: the app's capture cut to
+ * `targetCrop`, the `exclude` rectangles blanked (in the app's image only against an opaque
+ * reference), and the background. A screenshot reference (a `Fixed` judgement) is opaque: the
+ * app's image is put over the colour round the element, and only its footprint is compared.
+ */
+export function comparisonInputs(
+  entry: FidelityEntry,
+  ratio: FidelityRatio,
+  judgement: Judgement,
+  reference: Rgba,
+  capture: Rgba,
+): { readonly reference: Rgba; readonly app: Rgba; readonly options: CompareOptions } {
+  const opaque = judgement._tag === "Fixed";
+  const excluded = (entry.exclude ?? []).map((box) => toDevicePixels(box, ratio));
+  const app =
+    entry.targetCrop === undefined
+      ? capture
+      : crop(capture, toDevicePixels(entry.targetCrop, ratio));
+  return {
+    reference: opaque ? reference : blankOut(reference, excluded),
+    app: blankOut(app, excluded),
+    options: {
+      pixel: judgement.pixel,
+      align: entry.align,
+      radius: entry.radius,
+      background: entry.background ?? (opaque ? borderMedian(reference) : PARCHMENT),
+      opaque,
+    },
+  };
+}
 
 /** The region page to photograph: Velen and Novigrad, or the atlas's first region without it. */
 async function regionToShow(baseUrl: string): Promise<string> {
@@ -112,34 +179,37 @@ async function settle(page: Page): Promise<void> {
   });
 }
 
+const boxNames = (page: Page, selector: string): Promise<ReadonlyArray<string>> =>
+  page
+    .locator(selector)
+    .evaluateAll((boxes) => boxes.map((box) => box.getAttribute("data-fidelity") ?? ""));
+
+interface DesignPage {
+  readonly page: Page;
+  /** Every box name on the page. */
+  readonly names: ReadonlyArray<string>;
+  /** The boxes whose canvas was not drawn within `DRAW_TIMEOUT`; their capture fails. */
+  readonly undrawn: ReadonlySet<string>;
+}
+
 /**
  * Opens `/design` and waits until it is drawn: the network idle, the fonts ready, every image
- * decoded and every canvas in a box sized by its picture. Returns the page and the box names.
+ * decoded and every canvas in a box sized by its picture, for at most `DRAW_TIMEOUT`.
  */
-async function openDesign(
-  context: BrowserContext,
-  baseUrl: string,
-): Promise<{ readonly page: Page; readonly names: ReadonlyArray<string> }> {
+async function openDesign(context: BrowserContext, baseUrl: string): Promise<DesignPage> {
   const page = await context.newPage();
   await page.goto(new URL("/design", baseUrl).href);
   await settle(page);
-  // A canvas keeps its default size and no style until its picture is drawn into it.
-  await page
-    .waitForFunction(
-      () => document.querySelectorAll("[data-fidelity] canvas:not([style*=width])").length === 0,
-      undefined,
-      { timeout: DRAW_TIMEOUT },
-    )
-    .catch(async () => {
-      const waiting = await page
-        .locator("[data-fidelity]:has(canvas:not([style*=width]))")
-        .evaluateAll((boxes) => boxes.map((box) => box.getAttribute("data-fidelity")));
-      console.warn(`not drawn after ${DRAW_TIMEOUT} ms: ${waiting.join(", ")}`);
-    });
-  const names = await page
-    .locator("[data-fidelity]")
-    .evaluateAll((boxes) => boxes.map((box) => box.getAttribute("data-fidelity") ?? ""));
-  return { page, names };
+  const drawn = await page
+    .waitForFunction((selector) => document.querySelector(selector) === null, UNDRAWN, {
+      timeout: DRAW_TIMEOUT,
+    })
+    .then(
+      () => true,
+      () => false,
+    );
+  const undrawn = new Set(drawn ? [] : await boxNames(page, UNDRAWN));
+  return { page, names: await boxNames(page, "[data-fidelity]"), undrawn };
 }
 
 /** Opens an app page and waits until its map is visible, the network idle and the fonts ready. */
@@ -152,7 +222,7 @@ async function openMapPage(context: BrowserContext, baseUrl: string, path: strin
 }
 
 interface RatioPages {
-  readonly design: Page;
+  readonly design: DesignPage;
   /** The pages of `Screen` targets, by path, opened when first needed. */
   readonly screens: Map<string, Page>;
 }
@@ -166,7 +236,10 @@ async function capture(
 ): Promise<Rgba> {
   const { target } = entry;
   if (target._tag === "Box") {
-    const box = pages.design.locator(`[data-fidelity=${JSON.stringify(target.name)}]`);
+    if (pages.design.undrawn.has(target.name)) {
+      throw new Error(`the box ${target.name} was not drawn within ${DRAW_TIMEOUT / 1000} s`);
+    }
+    const box = pages.design.page.locator(`[data-fidelity=${JSON.stringify(target.name)}]`);
     const found = await box.count();
     if (found !== 1) throw new Error(`the box ${target.name} is on /design ${found} times`);
     return decodePng(await box.screenshot({ omitBackground: true, animations: "disabled" }));
@@ -194,20 +267,17 @@ async function measure(
     ...(entry.open === undefined ? {} : { open: entry.open }),
   };
   const judgement = judgementAt(entry, ratio);
-  let comparison: Comparison;
+  let comparison: ReturnType<typeof compare>;
   try {
     if (judgement === undefined) throw new Error(`no calibration for ratio ${ratio}`);
-    const reference = await readPng(join(options.reference, referenceFile(entry, ratio)));
-    // A screenshot reference (a fixed judgement) is opaque: the app's image is put over the colour
-    // round the element, and only its footprint is compared.
-    const opaque = judgement._tag === "Fixed";
-    comparison = compare(reference, await capture(pages, context, options.baseUrl, entry), {
-      pixel: judgement.pixel,
-      align: entry.align,
-      radius: entry.radius,
-      background: opaque ? borderMedian(reference) : PARCHMENT,
-      opaque,
-    });
+    const inputs = comparisonInputs(
+      entry,
+      ratio,
+      judgement,
+      await decodePng(join(options.reference, referenceFile(entry, ratio))),
+      await capture(pages, context, options.baseUrl, entry),
+    );
+    comparison = compare(inputs.reference, inputs.app, inputs.options);
   } catch (error) {
     const reason = error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error);
     return { result: { ...base, status: "failed", failures: [reason] } };
@@ -227,62 +297,78 @@ async function measure(
   return { result: { ...base, status, metrics, failures }, picture };
 }
 
-/** The boxes on `/design` that need an entry at this ratio and have none. */
-function uncovered(
+/** The boxes on `/design` that need an entry at this ratio and have neither one nor an exemption. */
+export function uncovered(
   manifest: FidelityManifest,
   names: ReadonlyArray<string>,
   ratio: FidelityRatio,
 ): ReadonlyArray<Uncovered> {
-  const compared = new Set(
-    manifest.entries
+  const covered = new Set([
+    ...manifest.entries
       .filter((entry) => entry.ratios.includes(ratio))
       .flatMap((entry) => (entry.target._tag === "Box" ? [entry.target.name] : [])),
-  );
+    ...(manifest.exemptions ?? []).map((exemption) => exemption.box),
+  ]);
   return names
-    .filter((name) => COVERED.test(name) && !compared.has(name))
+    .filter((name) => COVERED.test(name) && !covered.has(name))
     .map((name) => ({ name, ratio }));
 }
 
-const counts = (results: ReadonlyArray<Result>) => ({
-  within: results.filter((result) => result.status === "within").length,
-  open: results.filter((result) => result.status === "open").length,
-  compared: results.length,
-});
+/** The groups of the results, in the order they first appear. */
+export const groupsOf = (results: ReadonlyArray<Result>): ReadonlyArray<string> => [
+  ...new Set(results.map((result) => result.group)),
+];
+
+/** The counts of one group at one ratio, or undefined when it has no result there. */
+export function cellOf(
+  results: ReadonlyArray<Result>,
+  group: string,
+  ratio: FidelityRatio,
+): { readonly within: number; readonly open: number; readonly compared: number } | undefined {
+  const these = results.filter((result) => result.group === group && result.ratio === ratio);
+  if (these.length === 0) return undefined;
+  return {
+    within: these.filter((result) => result.status === "within").length,
+    open: these.filter((result) => result.status === "open").length,
+    compared: these.length,
+  };
+}
 
 /** `<group> @<ratio>: within <n> of <m>, open <k>`, one per group and ratio with an entry. */
-function summaryLines(results: ReadonlyArray<Result>): ReadonlyArray<string> {
-  const groups = [...new Set(results.map((result) => result.group))];
-  return groups.flatMap((group) =>
+export function summaryLines(results: ReadonlyArray<Result>): ReadonlyArray<string> {
+  return groupsOf(results).flatMap((group) =>
     RATIOS.flatMap((ratio) => {
-      const these = results.filter((result) => result.group === group && result.ratio === ratio);
-      if (these.length === 0) return [];
-      const { within, open, compared } = counts(these);
-      return [`${group} @${ratio}: within ${within} of ${compared}, open ${open}`];
+      const cell = cellOf(results, group, ratio);
+      return cell === undefined
+        ? []
+        : [`${group} @${ratio}: within ${cell.within} of ${cell.compared}, open ${cell.open}`];
     }),
   );
 }
 
 const escapeCell = (text: string): string => text.replaceAll("|", "\\|").replaceAll("\n", " ");
 
-/** The tables of docs/ui.md section 11.6. */
-function resultsMarkdown(
-  results: ReadonlyArray<Result>,
-  notCompared: ReadonlyArray<Uncovered>,
-  date: string,
-): string {
+/** The tables of docs/ui.md section 11.6, the exemptions and the boxes not compared. */
+export function resultsMarkdown(report: {
+  readonly date: string;
+  readonly results: ReadonlyArray<Result>;
+  readonly exemptions: ReadonlyArray<FidelityExemption>;
+  readonly notCompared: ReadonlyArray<Uncovered>;
+  readonly unknownExemptions: ReadonlyArray<string>;
+}): string {
+  const { results } = report;
   const lines = [
-    `# Fidelity check, ${date}`,
+    `# Fidelity check, ${report.date}`,
     "",
     "Within of compared at each ratio, and open.",
     "",
   ];
   lines.push("| Group | @1 | @2 | @3 |", "|---|---|---|---|");
-  for (const group of new Set(results.map((result) => result.group))) {
+  for (const group of groupsOf(results)) {
     const cells = RATIOS.map((ratio) => {
-      const these = results.filter((result) => result.group === group && result.ratio === ratio);
-      if (these.length === 0) return "—";
-      const { within, open, compared } = counts(these);
-      return `${within}/${compared}${open > 0 ? `, open ${open}` : ""}`;
+      const cell = cellOf(results, group, ratio);
+      if (cell === undefined) return "—";
+      return `${cell.within}/${cell.compared}${cell.open > 0 ? `, open ${cell.open}` : ""}`;
     });
     lines.push(`| ${escapeCell(group)} | ${cells.join(" | ")} |`);
   }
@@ -290,7 +376,7 @@ function resultsMarkdown(
   if (notWithin.length > 0) {
     lines.push(
       "",
-      "Entries outside their thresholds, open or not measured.",
+      "## Outside, open or not measured",
       "",
       "| Entry | Ratio | Result | Share | SSIM | Offset | Cause |",
       "|---|---|---|---|---|---|---|",
@@ -307,9 +393,19 @@ function resultsMarkdown(
       );
     }
   }
-  if (notCompared.length > 0) {
-    lines.push("", "Boxes on `/design` without an entry (not compared).", "");
-    for (const { name, ratio } of notCompared) lines.push(`- ${name} @${ratio}`);
+  if (report.exemptions.length > 0) {
+    lines.push("", "## Exempt, not compared", "", "| Box | Section | Reason |", "|---|---|---|");
+    for (const { box, section, reason } of report.exemptions) {
+      lines.push(`| ${escapeCell(box)} | ${escapeCell(section)} | ${escapeCell(reason)} |`);
+    }
+  }
+  if (report.unknownExemptions.length > 0) {
+    lines.push("", "## Exemptions for boxes not on `/design`", "");
+    for (const box of report.unknownExemptions) lines.push(`- ${box}`);
+  }
+  if (report.notCompared.length > 0) {
+    lines.push("", "## Not compared: boxes on `/design` without an entry", "");
+    for (const { name, ratio } of report.notCompared) lines.push(`- ${name} @${ratio}`);
   }
   return `${lines.join("\n")}\n`;
 }
@@ -321,23 +417,28 @@ interface RunOptions {
   readonly group: RegExp;
 }
 
-/** Runs the check; resolves to true when every entry is within or open and every box compared. */
+/**
+ * Runs the check; resolves to true when every entry is within or open, every box compared or
+ * exempt, and every exemption names a box on `/design`.
+ */
 async function runFidelity(options: RunOptions): Promise<boolean> {
   const manifest = await loadManifest(options.reference);
+  const exemptions = manifest.exemptions ?? [];
   const entries = manifest.entries.filter((entry) => options.group.test(entry.group));
   rmSync(options.out, { recursive: true, force: true });
   const screens = join(options.out, "screens");
   mkdirSync(screens, { recursive: true });
   const results: Array<Result> = [];
   const notCompared: Array<Uncovered> = [];
+  const unknownExemptions = new Set<string>();
   const regionId = await regionToShow(options.baseUrl);
   const browser: Browser = await chromium.launch();
   try {
     for (const ratio of RATIOS) {
       const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: ratio });
       try {
-        const { page: design, names } = await openDesign(context, options.baseUrl);
-        await design.screenshot({
+        const design = await openDesign(context, options.baseUrl);
+        await design.page.screenshot({
           path: join(screens, `design@${ratio}.png`),
           fullPage: true,
           animations: "disabled",
@@ -349,10 +450,13 @@ async function runFidelity(options: RunOptions): Promise<boolean> {
         });
         await region.close();
         // Each box is captured with its own alpha.
-        await design.addStyleTag({
+        await design.page.addStyleTag({
           content: "html, body, main { background: transparent !important; }",
         });
-        notCompared.push(...uncovered(manifest, names, ratio));
+        notCompared.push(...uncovered(manifest, design.names, ratio));
+        for (const { box } of exemptions) {
+          if (!design.names.includes(box)) unknownExemptions.add(box);
+        }
         const pages: RatioPages = { design, screens: new Map() };
         const pictures = new Map<string, Array<Uint8Array>>();
         for (const entry of entries.filter((candidate) => candidate.ratios.includes(ratio))) {
@@ -376,12 +480,21 @@ async function runFidelity(options: RunOptions): Promise<boolean> {
   }
 
   const date = new Date().toISOString().slice(0, 10);
-  writeFileSync(
-    join(options.out, "results.json"),
-    `${JSON.stringify({ date, baseUrl: options.baseUrl, results, notCompared }, null, 2)}\n`,
-  );
-  writeFileSync(join(options.out, "results.md"), resultsMarkdown(results, notCompared, date));
+  const report = {
+    date,
+    baseUrl: options.baseUrl,
+    results,
+    exemptions,
+    notCompared,
+    unknownExemptions: [...unknownExemptions],
+  };
+  writeFileSync(join(options.out, "results.json"), `${JSON.stringify(report, null, 2)}\n`);
+  writeFileSync(join(options.out, "results.md"), resultsMarkdown(report));
   for (const line of summaryLines(results)) console.log(line);
+  console.log(
+    `exempt: ${exemptions.length} boxes, not compared (listed with their reasons in results.md)`,
+  );
+  for (const box of unknownExemptions) console.log(`exemption for a box not on /design: ${box}`);
   for (const { name, ratio } of notCompared) console.log(`not compared: ${name} @${ratio}`);
   const failing = results.filter(
     (result) => result.status === "outside" || result.status === "failed",
@@ -389,20 +502,7 @@ async function runFidelity(options: RunOptions): Promise<boolean> {
   for (const result of failing) {
     console.log(`${result.status}: ${result.id} @${result.ratio}: ${result.failures.join("; ")}`);
   }
-  return failing.length === 0 && notCompared.length === 0;
-}
-
-/** The command line's options; a leading `--`, which `pnpm run fidelity -- …` passes on, is dropped. */
-function optionsOf(argv: ReadonlyArray<string>) {
-  const args = argv[0] === "--" ? argv.slice(1) : [...argv];
-  return parseArgs({
-    args,
-    options: {
-      "base-url": { type: "string" },
-      out: { type: "string" },
-      group: { type: "string" },
-    },
-  }).values;
+  return failing.length === 0 && notCompared.length === 0 && unknownExemptions.size === 0;
 }
 
 async function main(): Promise<number> {
@@ -425,7 +525,11 @@ async function main(): Promise<number> {
     return 1;
   }
   const out = resolve(values.out ?? DEFAULT_OUT);
-  const unsafe = unsafeOut(out, [resolve(reference), resolve(gameRoot)]);
+  const unsafe = unsafeOut(out, {
+    repository: REPOSITORY,
+    cwd: process.cwd(),
+    kept: [resolve(reference), resolve(gameRoot)],
+  });
   if (unsafe !== undefined) {
     console.error(`fidelity: ${unsafe}; choose another --out`);
     return 1;

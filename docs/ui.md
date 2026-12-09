@@ -1726,6 +1726,18 @@ The map and journal screens at 1920 × 1080, ratios 1 and 2, against the model's
 | journal | 2 | parchment and seal (journalRootBg) | 0.08 % | 0.9983 | within |
 | journal | 2 | top band | 0.00 % | 0.9998 | within |
 
+### 11.6 The app
+
+`pnpm run fidelity` (`tools/fidelity/run.ts`, Plan 04 Task 16) compares the built app's boxes on `/design` with the same references by the method above: the same pixel threshold, registration, footprint, window and SSIM options (`tools/fidelity/metrics.ts`), and the same thresholds. The references and their calibration numbers are in a folder outside the repository, named by `ATLAS_FIDELITY_REFERENCE`, whose `manifest.json` has the form of `tools/fidelity/manifest.ts`. Where that form differs from the form in the plan's Task 16 brief:
+
+- An entry's calibration numbers are keyed by ratio, and each key is optional. A record with the keys 1, 2 and 3 would otherwise need all three. The check refuses an entry that lacks the numbers of one of its own ratios, and an entry that lists a ratio twice.
+- `exclude`: rectangles made transparent before comparing, in CSS px of the compared images, scaled by the ratio and rounded outward to whole device pixels. They are blanked in both images, or only in the app's against an opaque reference. They hold the text and run-time content that the prototype blanked, because glyph differences are not counted (above; text is compared by its properties, section 11.4).
+- `background`: the colour put behind both images. Without it the background is the prototype's: the map's base colour `#8a7350` for a transparent reference, and the median of the outer 2 px ring of an opaque one.
+- `targetCrop`: the part of the app's capture that is compared, in CSS px scaled by the ratio. It removes the 12 px padding round a `/design` box, so the reference keeps its own canvas.
+- `exemptions`: boxes that are not compared, each named with the section that says why. The coverage rule counts them as covered. `results.md` lists each with its reason under its own heading, the console counts them, and an exemption for a box that is not on `/design` fails the run. They are the cluster badge (`pins/badge/rest`) and the single-category cluster's count box (`pins/cluster-one-type/rest`), which have no original (section 12), and the pin label (`pins/label/rest`), which is text (sections 7.2 and 11.4).
+
+An entry judged against a screenshot (fixed thresholds) is compared as opaque; every other entry is judged against its calibration.
+
 ## 12. The atlas's own elements
 
 These have no original in the game. Each is built from the game's tokens and the nearest original element, and none is counted as a match.

@@ -336,7 +336,8 @@ export function compare(reference: Rgba, app: Rgba, options: CompareOptions): Co
   };
 }
 
-const percent = (value: number): string => `${(value * 100).toFixed(2)} %`;
+/** A share as a percentage with two decimals, as section 11 writes it. */
+export const percent = (value: number): string => `${(value * 100).toFixed(2)} %`;
 
 /** The ways the numbers fall outside the judgement's thresholds, empty when within. */
 export function judge(
