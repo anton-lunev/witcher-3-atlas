@@ -17,7 +17,7 @@ import { openGame } from "../../tools/extract/game.ts";
 import { readStringTable } from "../../tools/extract/locales.ts";
 import { createCoverage } from "../../tools/extract/report.ts";
 import type { ExtractContext } from "../../tools/extract/run.ts";
-import { openTextureCache } from "../../tools/extract/textures.ts";
+import { type DecodedTexture, openTextureCache } from "../../tools/extract/textures.ts";
 import { FIXTURE_PARTS, type FixturePart, buildFixtureGame } from "../../tools/fixtures/build.ts";
 import { contentHash } from "../../tools/hash.ts";
 
@@ -179,9 +179,7 @@ export const tileFile = (
   );
 
 /** The RGBA pixels of the WebP `file`, as a plain `Uint8Array`: `toEqual` never equates a `Buffer` with one. */
-export const decodeWebp = async (
-  file: string,
-): Promise<{ readonly width: number; readonly height: number; readonly rgba: Uint8Array }> => {
+export const decodeWebp = async (file: string): Promise<DecodedTexture> => {
   const { data, info } = await sharp(readFileSync(file))
     .ensureAlpha()
     .raw()
