@@ -9,7 +9,18 @@ import { createInteriorCollector, interiorTextures } from "../../tools/extract/i
 import { scanLayers } from "../../tools/extract/layers.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
-import { decodeWebp, emptyDir, fixtureGame, loadAtlas, readJson } from "./helpers.ts";
+import { writeLayer } from "../../tools/fixtures/write-layer.ts";
+import {
+  corruptInput,
+  decodeWebp,
+  emptyDir,
+  fixtureGame,
+  gameWith,
+  loadAtlas,
+  readJson,
+  round,
+  text,
+} from "./helpers.ts";
 
 const HUT_A = "A0000000-00000000-00000000-00000001";
 const HUT_B = "A0000000-00000000-00000000-00000002";
@@ -24,8 +35,22 @@ const HUTS = "levels/fixture_land/town/huts.w2l";
 const HOUSES = "levels/fixture_land/town/house.w2l";
 const CAVES = "levels/fixture_land/caves/cave.w2l";
 
-const round = (value: number): number => Math.round(value * 1e6) / 1e6 + 0;
 const gameRoot = fixtureGame();
+
+/** The sources the collector finds in a game of `files`, in the world folder `fixture_land`. */
+const collected = (files: Readonly<Record<string, Uint8Array>>) => {
+  const game = gameWith(files);
+  try {
+    const collector = createInteriorCollector(game);
+    scanLayers(game, ["fixture_land"], [collector.visitor]);
+    return collector.sources();
+  } finally {
+    game.close();
+  }
+};
+const TEMPLATE = "fixtures/buildings/shed_interior.w2ent";
+const SHED = "levels/fixture_land/town/shed.w2l";
+const shedLayer = writeLayer([{ className: "CEntity", guid: HUT_A, template: TEMPLATE }]);
 
 const run = async (detailRegions: ReadonlyArray<string>) => {
   const out = emptyDir();
@@ -50,7 +75,7 @@ const pixelsOf = async (path: string) => {
   const at = (x: number, y: number): Array<number> => [
     ...rgba.subarray((y * width + x) * 4, (y * width + x) * 4 + 4),
   ];
-  return { size: [width, height, 4], at };
+  return { size: [width, height], at };
 };
 
 test("the collector finds the five interiors, two of them through one template that is read once", () => {
@@ -85,6 +110,21 @@ test("the collector finds the five interiors, two of them through one template t
   ]);
   textures.close();
   game.close();
+});
+
+test("a template the game does not have gives no source", () => {
+  expect(collected({ [SHED]: shedLayer })).toEqual([]);
+});
+
+test("a template is parsed only when its bytes contain the area class name", () => {
+  // Neither is a resource, so a parse would throw.
+  expect(
+    collected({ [SHED]: shedLayer, [TEMPLATE]: text("a template without interiors") }),
+  ).toEqual([]);
+  const error = corruptInput(() =>
+    collected({ [SHED]: shedLayer, [TEMPLATE]: text("CR4InteriorAreaComponent, but no resource") }),
+  );
+  expect(error.file).toBe(TEMPLATE);
 });
 
 test("the run writes the fixture's interiors with their floors and entrances", () => {
@@ -157,7 +197,7 @@ test("floor pictures are lossless WebP files in one hashed folder, one per pictu
   expect(floor(`${HUT_A}.${HUT_FLOOR}`).image.path).toBe(`${folders[0]}/fixture_hut.webp`);
   expect(floor(`${HUT_B}.${HUT_FLOOR}`).image.path).toBe(`${folders[0]}/fixture_hut.webp`);
   const cave = await pixelsOf(floor(`${CAVE}.${TRIGGER}`).image.path);
-  expect(cave.size).toEqual([480, 320, 4]);
+  expect(cave.size).toEqual([480, 320]);
   expect([cave.at(0, 0), cave.at(3, 3), cave.at(4, 4), cave.at(240, 160)]).toEqual([
     [0, 0, 0, 0],
     [0, 0, 0, 0],
@@ -166,7 +206,7 @@ test("floor pictures are lossless WebP files in one hashed folder, one per pictu
   ]);
   const hut = await pixelsOf(floor(`${HUT_A}.${HUT_FLOOR}`).image.path);
   expect([hut.size, hut.at(32, 24)]).toEqual([
-    [64, 48, 4],
+    [64, 48],
     [255, 0, 0, 255],
   ]);
 });

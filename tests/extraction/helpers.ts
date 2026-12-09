@@ -41,6 +41,9 @@ export const corruptInput = (run: () => unknown): CorruptInput => {
   throw new Error(`expected CorruptInput, got ${inspect(error)}`);
 };
 
+/** `value` rounded to six decimals, `-0` as `0`, so a computed coordinate compares exactly. */
+export const round = (value: number): number => Math.round(value * 1e6) / 1e6 + 0;
+
 /** The bytes written in hex in `text`, which may hold whitespace anywhere. */
 export const hex = (text: string): Uint8Array =>
   Uint8Array.from(Buffer.from(text.replaceAll(/\s/g, ""), "hex"));

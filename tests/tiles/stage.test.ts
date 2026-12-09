@@ -208,6 +208,13 @@ test("a region without map settings skips its tile files and gets a box around i
     reference: "fixture_land",
     reason: "no settings row and no world description",
   });
+  // Without settings the interior stage has no scale, so it writes nothing.
+  expect(coverage.unresolved).toContainEqual({
+    kind: "interior-scale",
+    reference: "fixture_land",
+    reason: "no map settings; interiors not extracted",
+  });
+  expect("interiors" in manifest.files).toBe(false);
 });
 
 test("two runs give the same manifest name", async () => {

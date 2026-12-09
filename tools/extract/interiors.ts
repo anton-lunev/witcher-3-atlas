@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { Order, Schema } from "effect";
 import sharp from "sharp";
@@ -15,7 +15,8 @@ import {
   type RegionId,
 } from "../../src/data/schema.ts";
 import { type PlanePoint, distanceToPolygon, pointInPolygon } from "../../src/interiors/model.ts";
-import { contentHash, directoryHash, writeHashed } from "../hash.ts";
+import { encodesInFlight, forEachLimited } from "../concurrency.ts";
+import { contentHash, publishHashedDir, writeHashed } from "../hash.ts";
 import { type Cr2wChunk, parseResource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
@@ -410,7 +411,10 @@ export interface InteriorCollector {
 
 const isArea = (chunk: Cr2wChunk): boolean => chunk.className === AREA_CLASS;
 
-/** The `CR4InteriorAreaComponent` chunks of the template `bytes`; none, unparsed, when the bytes do not contain the class name. */
+/**
+ * The `CR4InteriorAreaComponent` chunks of the template `bytes`; none, and
+ * the bytes unparsed, when they do not contain the class name.
+ */
 function templateAreasOf(bytes: Uint8Array, path: string): ReadonlyArray<Cr2wChunk> {
   // Most placed templates hold no interior, and a text search is far cheaper than a parse.
   if (!Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(AREA_CLASS)) {
@@ -506,29 +510,25 @@ async function writeFloorPictures(
     string,
     { readonly width: number; readonly height: number; readonly hash: string }
   >();
-  for (const stored of names) {
-    const name = stored.toLowerCase();
+  const wanted = [...new Set(names.map((name) => name.toLowerCase()))].flatMap((name) => {
     const entry = known.get(name);
-    if (entry === undefined || written.has(name) || !PICTURE_NAME.test(name)) {
-      continue;
-    }
+    return entry !== undefined && PICTURE_NAME.test(name) ? [{ name, entry }] : [];
+  });
+  // In any order: `directoryHash` sorts its members, and the result is looked up by name.
+  await forEachLimited(wanted, encodesInFlight(), async ({ name, entry }) => {
     const { width, height, rgba } = textures.decode(entry);
     const bytes = await sharp(rgba, { raw: { width, height, channels: 4 } })
       .webp({ lossless: true })
       .toBuffer();
     writeFileSync(join(temporary, `${name}.webp`), bytes);
     written.set(name, { width, height, hash: contentHash(bytes) });
-  }
+  });
   if (written.size === 0) {
     rmSync(temporary, { recursive: true, force: true });
     return new Map();
   }
   const members = [...written].map(([name, { hash }]) => ({ path: `${name}.webp`, hash }));
-  const folder = `floors-${directoryHash(members)}`;
-  const target = join(regionDir, folder);
-  // A folder of the same name holds the same files, from an earlier run.
-  rmSync(target, { recursive: true, force: true });
-  renameSync(temporary, target);
+  const folder = publishHashedDir(temporary, regionDir, "floors", members);
   return new Map(
     [...written].map(([name, { width, height }]) => [
       name,
@@ -548,7 +548,10 @@ export interface RegionInteriors {
 
 const encodeIndex = Schema.encodeSync(InteriorIndex);
 
-/** Adds the coverage rows of the interior index `result` of `region`, whose features are `features`. */
+/**
+ * Adds the coverage rows of the interior index `result` of `region`, whose
+ * features are `features`.
+ */
 function reportInteriors(
   context: ExtractContext,
   region: RegionSource,

@@ -9,7 +9,7 @@ import {
 } from "../../tools/extract/interiors.ts";
 import type { LayerEntity, Transform } from "../../tools/extract/layers.ts";
 import { feature } from "../builders.ts";
-import { caught, corruptInput } from "./helpers.ts";
+import { caught, corruptInput, round } from "./helpers.ts";
 
 const REGION = Schema.decodeSync(RegionId)("fixture-land");
 const HUT_A = "A0000000-00000000-00000000-00000001";
@@ -205,7 +205,6 @@ const byId = (id: string) => {
   if (found === undefined) throw new Error(`no interior ${id}`);
   return found;
 };
-const round = (value: number): number => Math.round(value * 1e6) / 1e6 + 0;
 const points = (list: ReadonlyArray<{ readonly x: number; readonly y: number }>) =>
   list.map((point) => [round(point.x), round(point.y)]);
 

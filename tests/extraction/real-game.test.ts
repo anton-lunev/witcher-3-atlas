@@ -591,7 +591,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     ]).toEqual([true, true, true, true, false]);
 
     // Every element of the table was found in build 5.0.0.1145604; the stage checks each size.
-    // Where the sources and sizes differ from the prototype's table, see the comment above UI_ELEMENTS.
+    // Where the sources and sizes differ from the prototype's table, see the comment
+    // above UI_ELEMENTS.
     expect(coverage.sources.filter((row) => row.family === "ui-elements")).toEqual([
       {
         family: "ui-elements",
@@ -658,6 +659,13 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       },
     ]);
     const unresolvedKinds = coverage.unresolved.map((row) => row.kind);
+    // The kinds are checked one at a time; this catches a kind no check expects.
+    expect([...new Set(unresolvedKinds)].toSorted()).toEqual([
+      "interior-duplicate-guid",
+      "interior-scale",
+      "interior-texture",
+      "pin-custom-name",
+    ]);
     expect(
       ["interior-duplicate-guid", "interior-scale", "interior-texture"].map(
         (kind) => unresolvedKinds.filter((each) => each === kind).length,
@@ -682,7 +690,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       allFloors.filter(isMapped).length,
       new Set(allFloors.filter(isMapped).map((floor) => floor.image.path)).size,
     ]).toEqual([1036, 926, 413]);
-    // Every area stores a guid, as docs/data-sources.md says of all 2,077 components, so no floor ID ends in ".".
+    // Every area stores a guid, as docs/data-sources.md says of all 2,077 components,
+    // so no floor ID ends in ".".
     expect(allFloors.filter((floor) => floor.id.endsWith(".")).map((floor) => floor.id)).toEqual(
       [],
     );

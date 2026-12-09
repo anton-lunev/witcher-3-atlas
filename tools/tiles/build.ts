@@ -1,11 +1,12 @@
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Schema } from "effect";
 import sharp from "sharp";
 import { TileLayer, type TileLevel } from "../../src/data/schema.ts";
 import { CorruptInput } from "../extract/errors.ts";
 import type { DecodedTexture } from "../extract/textures.ts";
-import { contentHash, directoryHash } from "../hash.ts";
+import { encodesInFlight, forEachLimited } from "../concurrency.ts";
+import { contentHash, publishHashedDir } from "../hash.ts";
 import type { LayerPlan, PlannedTile } from "./calibration.ts";
 import { assemble, isTransparent, reduce } from "./downsample.ts";
 
@@ -51,46 +52,6 @@ interface Parent {
 }
 
 const keyOf = (x: number, y: number): string => `${x},${y}`;
-
-/**
- * How many tiles are in flight at a time: the size of libuv's thread pool,
- * `UV_THREADPOOL_SIZE` or its default of 4. sharp encodes on that pool, so a
- * larger number would only keep more decoded tiles waiting for a thread. Read
- * when a layer is built, because the command sets the variable in its body.
- */
-function tilesInFlight(): number {
-  const size = Number(process.env.UV_THREADPOOL_SIZE);
-  return Number.isInteger(size) && size > 0 ? size : 4;
-}
-
-/**
- * Runs `run` on each of `items`, `limit` at a time. After a failure no new
- * item starts; the first failure is thrown once the running ones end, so
- * nothing is still writing when the caller sees it.
- */
-async function forEachLimited<T>(
-  items: ReadonlyArray<T>,
-  limit: number,
-  run: (item: T) => Promise<void>,
-): Promise<void> {
-  let next = 0;
-  let failure: { readonly error: unknown } | undefined;
-  const worker = async (): Promise<void> => {
-    while (failure === undefined && next < items.length) {
-      const item = items[next]!;
-      next++;
-      try {
-        await run(item);
-      } catch (error) {
-        failure ??= { error };
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  if (failure !== undefined) {
-    throw failure.error;
-  }
-}
 
 /**
  * The range of a level: the bounding box of its written tiles and the cells
@@ -141,7 +102,7 @@ export async function buildTileLayer(
   const lossless = options?.lossless === true;
   const setting = lossless ? "webp lossless" : `webp q${TILE_QUALITY}`;
   const webp = lossless ? { lossless: true } : { quality: TILE_QUALITY };
-  const limit = tilesInFlight();
+  const limit = encodesInFlight();
   const tilesDir = join(regionDir, "tiles");
   const temporary = join(tilesDir, `${plan.kind}.tmp`);
   // Left by an earlier run that failed.
@@ -236,11 +197,7 @@ export async function buildTileLayer(
   if (members.length === 0) {
     return { layer: undefined, ...counts };
   }
-  const name = `${plan.kind}-${directoryHash(members)}`;
-  const target = join(tilesDir, name);
-  // A directory of the same name holds the same files, from an earlier run.
-  rmSync(target, { recursive: true, force: true });
-  renameSync(temporary, target);
+  const name = publishHashedDir(temporary, tilesDir, plan.kind, members);
   const layer = Schema.decodeSync(TileLayer.cases.Available)({
     _tag: "Available",
     kind: plan.kind,

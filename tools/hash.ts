@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Order } from "effect";
 
@@ -26,6 +26,24 @@ export function directoryHash(
     .map((member) => `${member.path}\t${member.hash}\n`)
     .join("");
   return contentHash(new TextEncoder().encode(lines));
+}
+
+/**
+ * Renames the folder `temporary` to `<parent>/<prefix>-<hash>`, `<hash>` being
+ * the `directoryHash` of `members`, and returns the new folder's name. A folder
+ * of that name is replaced: it holds the same files, from an earlier run.
+ */
+export function publishHashedDir(
+  temporary: string,
+  parent: string,
+  prefix: string,
+  members: ReadonlyArray<{ readonly path: string; readonly hash: string }>,
+): string {
+  const name = `${prefix}-${directoryHash(members)}`;
+  const target = join(parent, name);
+  rmSync(target, { recursive: true, force: true });
+  renameSync(temporary, target);
+  return name;
 }
 
 /** The file name `<name>.<hash>.<extension>` of `bytes`, with their `contentHash`. */
