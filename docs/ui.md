@@ -1231,6 +1231,7 @@ The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968
 - The tracked tag above the top left: frame 595 154.55 × 29.58 at y −29.65, the track indicator at x 5.25, the label 24 px `#b0834e` at x 30, in the catalogue's case.
 - Actions (atlas): `feature.open` and `feature.close` as the atlas's buttons under the description, centred; the card is 64 px taller than the game's tooltip.
 - Desktop: the panel's bottom at y 974.22 (the model's), its left edge at x 642.27. Phone: full width less 10 px each side, under the map.
+- When the desktop anchor would put the card less than 10 px from the layer switch, the card moves to 10 px past the switch's right edge. The card narrows as needed to leave 10 px at the window's right edge.
 
 ### 6.9 Floor preview
 
@@ -1408,7 +1409,7 @@ The map draws QuestReturn as this font character, not as the HUD minimap's vecto
 
 Plan 04's 48 rem aside breakpoint moves to 64 rem: the game's legend and tooltip need 1024 px.
 
-From 64 rem the map area stretches between the bars, and the vignette stretches with it. The feature card keeps its 1080p width and bottom-centre anchor, and Shortcuts sits above the layer switch (section 9.2).
+From 64 rem the map area stretches between the bars, and the vignette stretches with it. The feature card follows the desktop placement in section 6.8, and Shortcuts sits above the layer switch (section 9.2).
 
 ### 9.2 Map screen at 1920×1080
 

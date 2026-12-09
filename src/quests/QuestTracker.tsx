@@ -41,7 +41,7 @@ export function TrackerRow(props: {
   readonly highlighted: boolean;
   readonly onFocusObjective?: (() => void) | undefined;
 }): ReactNode {
-  const row = "w3-sel-tracker block w-[665.85px] text-right text-[23px]/[1.1]";
+  const row = "w3-sel-tracker block w-[665.85px] text-right text-[23px]/[1.1] max-lg:max-w-full";
   const content = (
     <span
       className={`relative block min-h-[34px] bg-w3-row pt-[5.25px] pr-[50.9px] pb-[3.45px] pl-[35px] ${props.highlighted ? "text-w3-active" : "text-w3-text opacity-50"}`}
@@ -89,12 +89,11 @@ export function QuestTracker(props: {
   return (
     <section
       aria-label={t("quests.tracker")}
-      className={`min-h-0 w-full max-lg:overflow-auto max-lg:[direction:rtl] [scrollbar-width:thin] ${props.className ?? ""}`}
+      className={`min-h-0 w-full max-lg:overflow-auto [scrollbar-width:thin] ${props.className ?? ""}`}
     >
-      {/* On a phone the scroll box starts at the right-aligned text edge. */}
       <div
         data-part="tracker-body"
-        className="flex w-[665.85px] flex-col items-end gap-[9.74px] [direction:ltr]"
+        className="flex w-[665.85px] flex-col items-end gap-[9.74px] max-lg:w-full"
       >
         <div
           data-part="tracker-title"
@@ -104,7 +103,7 @@ export function QuestTracker(props: {
         </div>
         <ol
           data-part="tracker-objectives"
-          className="pointer-events-auto space-y-[2px] [scrollbar-width:none]"
+          className="pointer-events-auto space-y-[2px] [scrollbar-width:none] max-lg:w-full"
         >
           {visibleObjectives(quest, revealed).map((objective) => {
             const text = textOf(strings, objective.textStringId);

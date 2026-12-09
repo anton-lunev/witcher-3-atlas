@@ -458,15 +458,15 @@ export function Region(): ReactNode {
             className="max-w-full"
           />
         </div>
-        {/* Section 6.8: the panel's bottom at y 974.22 and its left edge at x 642.27, anchored
-            bottom centre; below 64 rem, full width less 10 px each side, under the map. */}
+        {/* Section 6.8: shift the stage anchor right when needed to clear the layer switch
+            (47.84 + 348.42 px) by 10 px. Keep 10 px at the right edge as the card narrows. */}
         {/* Keyed by the selection, so that each new selection, or one restored from the URL,
             calls revealOnPhone again. */}
         {selectedLabel === undefined ? null : (
           <div
             key={search.sel}
             ref={cardBox}
-            className={`${PART} lg:bottom-[calc(1080px-974.22px)] lg:left-[calc(50%-317.73px)]`}
+            className={`${PART} lg:bottom-[calc(1080px-974.22px)] lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-10px)] lg:[--card-left:max(calc(50%-317.73px),calc(47.84px+348.42px+10px))]`}
           >
             <FeatureCard
               ref={revealOnPhone}

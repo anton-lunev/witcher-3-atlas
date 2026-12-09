@@ -36,6 +36,7 @@ const param = (key: string) => new URLSearchParams(location.search).get(key);
 const QUEST_FILE = "/data/regions/fixture-land/quests.0123456789abcdef.json";
 const FEATURE_FILE = "/data/regions/fixture-land/features.0000000000000000.json";
 const MANIFEST_FILE = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
+const STRINGS_FILE = "/data/strings/en.cccccccccccccccc.json";
 const QUEST_MANIFEST = {
   ...MANIFEST,
   files: {
@@ -69,7 +70,7 @@ const FILES: Readonly<Record<string, unknown>> = {
     region: "fixture-land",
     interiors: [VAULT],
   },
-  "/data/strings/en.cccccccccccccccc.json": {
+  [STRINGS_FILE]: {
     locale: "en",
     strings: { "9000000": "Fixture Land", ...Schema.encodeSync(StringsFile)(strings).strings },
   },
@@ -91,6 +92,99 @@ afterEach(async () => {
 const open = async (url: string) => (await openApp(url)).screen;
 const panel = () => page.getByRole("region", { name: en.quests.heading });
 const toggle = () => page.getByRole("button", { name: en.quests.heading });
+const bounds = (element: Element) => element.getBoundingClientRect();
+
+const LONG_OBJECTIVE = "Use the Axii Sign to make the cursed pigs follow you.";
+const LONG_TITLE = "The Long Road to the Abandoned Crossing Beyond the Forest";
+
+function serveLongQuest(): void {
+  const sample = Schema.encodeSync(QuestIndex)(index);
+  const quest = sample.quests[0]!;
+  const objectives = Array.from({ length: 30 }, (_, order) => ({
+    ...quest.objectives[0]!,
+    id: `${Q1}/B0000000-00000000-00000000-${String(order).padStart(8, "0")}`,
+    order,
+    textStringId: String(9100000 + order),
+  }));
+  serve({
+    ...FILES,
+    [QUEST_FILE]: { ...sample, quests: [{ ...quest, objectives }] },
+    [STRINGS_FILE]: {
+      locale: "en",
+      strings: {
+        "9000000": "Fixture Land",
+        [quest.titleStringId]: LONG_TITLE,
+        ...Object.fromEntries(
+          objectives.map(({ textStringId, order }) => [
+            textStringId,
+            order === 0 ? LONG_OBJECTIVE : `Read notice ${order}.`,
+          ]),
+        ),
+      },
+    },
+  });
+}
+
+const questScrollArea = () =>
+  panel().element().querySelector("[data-part=quest-scroll]") ?? panel().element();
+
+test("selecting the last objective scrolls the list inside the stationary journal frame", async () => {
+  await page.viewport(1920, 1080);
+  serveLongQuest();
+  await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
+  const last = panel().getByRole("button", { name: "Read notice 29." });
+  await expect.element(last).toBeInTheDocument();
+  const frame = panel().element();
+  const before = bounds(frame).toJSON();
+  const scrollArea = questScrollArea();
+  expect(scrollArea.scrollTop).toBe(0);
+
+  await last.click();
+
+  await expect.poll(() => param("x")).toBe("60");
+  expect(scrollArea.scrollTop).toBeGreaterThan(0);
+  expect(bounds(frame).toJSON()).toEqual(before);
+  // The decorative ::before frame moves with its host's scroll offset.
+  expect(frame.scrollTop).toBe(0);
+});
+
+test("on a phone long objective text wraps inside the journal without horizontal scrolling", async () => {
+  await page.viewport(390, 844);
+  serveLongQuest();
+  await open(`/fixture-land?quest=${Q1}`);
+  await toggle().click();
+  const objective = panel().getByText(LONG_OBJECTIVE, { exact: true });
+  await expect.element(objective).toBeVisible();
+
+  const frame = panel().element();
+  const scrollArea = questScrollArea();
+  expect.soft(frame.scrollWidth).toBeLessThanOrEqual(frame.clientWidth);
+  expect.soft(scrollArea.scrollWidth).toBeLessThanOrEqual(scrollArea.clientWidth);
+  const text = bounds(objective.element());
+  expect.soft(text.left).toBeGreaterThanOrEqual(bounds(frame).left);
+  expect.soft(text.right).toBeLessThanOrEqual(bounds(frame).right);
+  const range = document.createRange();
+  range.selectNodeContents(objective.element());
+  expect(range.getClientRects().length).toBeGreaterThan(1);
+});
+
+test("on a phone the tracker title and journal fit within the 10 px gutters", async () => {
+  await page.viewport(390, 844);
+  serveLongQuest();
+  await open(`/fixture-land?quest=${Q1}`);
+  const tracker = page.getByRole("region", { name: en.quests.tracker });
+  const title = tracker.getByText(LONG_TITLE);
+  await expect.element(title).toBeVisible();
+  for (const element of [tracker.element(), title.element()]) {
+    expect.soft(bounds(element).left).toBeGreaterThanOrEqual(10);
+    expect.soft(bounds(element).right).toBeLessThanOrEqual(380);
+  }
+
+  await toggle().click();
+  await expect.element(panel()).toBeVisible();
+  expect.soft(bounds(panel().element()).left).toBeGreaterThanOrEqual(10);
+  expect(bounds(panel().element()).right).toBeLessThanOrEqual(380);
+});
 
 test("Q closes and opens the quest panel, like its toggle, which names the key", async () => {
   await open("/fixture-land");
@@ -262,8 +356,32 @@ test("on a phone the journal starts closed and selecting a search result opens i
   await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
 });
 
+const feature = featureJson("fixture_card", "RoadSign", 60, -60, { nameStringId: "9000000" });
+
+test.each([
+  [1280, 800, 406.26, 618.28],
+  [1024, 768, 406.26, 607.74],
+  [1920, 1080, 642.27, 618.28],
+])(
+  "the feature card clears the left controls at %i × %i",
+  async (width, height, left, cardWidth) => {
+    await page.viewport(width, height);
+    serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });
+    await open(`/fixture-land?sel=${feature.id}`);
+    const layerSwitch = page.getByRole("group", { name: en.map.layerSwitch });
+    const opener = page.getByRole("button", { name: en.shortcuts.open });
+    await expect.element(card()).toBeVisible();
+    const cardBox = bounds(card().element());
+    for (const control of [layerSwitch.element(), opener.element()]) {
+      expect.soft(cardBox.left).toBeGreaterThanOrEqual(bounds(control).right + 9.98);
+    }
+    expect.soft(Math.abs(cardBox.left - left)).toBeLessThan(0.5);
+    expect.soft(Math.abs(cardBox.width - cardWidth)).toBeLessThan(0.5);
+    expect(cardBox.right).toBeLessThanOrEqual(width - 10);
+  },
+);
+
 test("a long desktop journal leaves room for the feature card and the legend", async () => {
-  const feature = featureJson("fixture_card", "RoadSign", 60, -60, { nameStringId: "9000000" });
   const sample = Schema.encodeSync(QuestIndex)(index);
   const quests = Array.from({ length: 12 }, (_, i) => ({
     ...sample.quests[0]!,
@@ -274,13 +392,12 @@ test("a long desktop journal leaves room for the feature card and the legend", a
     [FEATURE_FILE]: { region: "fixture-land", features: [feature] },
     [QUEST_FILE]: { ...sample, quests },
   });
-  const bounds = (element: Element) => element.getBoundingClientRect();
   const legend = page.getByRole("region", { name: en.filters.heading });
   await page.viewport(1280, 720);
   await open(`/fixture-land?sel=${feature.id}`);
   await expect.element(card()).toBeVisible();
   await expect.element(panel()).toBeVisible();
-  expect(panel().element().scrollHeight).toBeGreaterThan(panel().element().clientHeight);
+  expect(questScrollArea().scrollHeight).toBeGreaterThan(questScrollArea().clientHeight);
   await expect
     .poll(() => bounds(panel().element()).bottom)
     .toBeLessThan(bounds(card().element()).top);
@@ -304,6 +421,6 @@ test("a long desktop journal leaves room for the feature card and the legend", a
     await expect
       .poll(() => bounds(panel().element()).left)
       .toBeGreaterThan(bounds(legend.element()).right);
-    expect(panel().element().scrollWidth).toBeGreaterThan(panel().element().clientWidth);
+    expect(questScrollArea().scrollWidth).toBeGreaterThan(questScrollArea().clientWidth);
   }
 });

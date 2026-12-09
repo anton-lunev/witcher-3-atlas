@@ -6,7 +6,7 @@ import { GameSymbol } from "./gameUi.tsx";
 
 /**
  * The feature card of docs/ui.md section 6.8: the game's map tooltip (worldmap 656) with the
- * atlas's buttons under it. The panel is 618.28 px wide from 64 rem and the parent's width below.
+ * atlas's buttons under it. The panel is up to 618.28 px wide from 64 rem and the parent's width below.
  * `TooltipMap` sizes the panel from its texts: (title textHeight + 7) + (description textHeight
  * + 7) + 35, and the atlas adds 64 for the buttons. The card has no description yet, so it is the
  * title's lines (29.23 px each, the game face's line of 24.96 px plus the field's leading of 2,
@@ -24,12 +24,16 @@ export function FeatureCard({
 }): ReactNode {
   const { t } = useTranslation();
   return (
-    <section ref={ref} aria-label={t("feature.card")} className={`${PANEL} w-full lg:w-[618.28px]`}>
+    <section
+      ref={ref}
+      aria-label={t("feature.card")}
+      className={`${PANEL} w-full max-w-full lg:w-[618.28px]`}
+    >
       <div className="relative">
         {/* The title band (`delimiterLine`, Task 8's tooltipDelimiter): 615.25 x 42.9 at (1.98,
             4.45) of the panel under a one-line title, and pushed down by each further line, so
             it keeps its place under the title's last line. It keeps the 1.98 and 1.05 px margins,
-            so below 64 rem, in a narrower panel, it stretches along its length. */}
+            so in a narrower panel it stretches along its length. */}
         <GameSymbol
           name="tooltipDelimiter"
           className="pointer-events-none absolute -bottom-[9.22px] left-[1.98px] h-[42.9px] w-[calc(100%-3.03px)]"
