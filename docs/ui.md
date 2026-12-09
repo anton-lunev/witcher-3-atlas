@@ -1835,6 +1835,7 @@ Not verified, and what would settle it:
 - The easing curves of code tweens; the atlas has none of those transitions.
 - Fractional device pixel ratios (1.25, 1.5). Elements were compared at 1, 2 and 3 only.
 - `font-size-adjust: cap-height` in Firefox and WebKit; forced colours outside Chromium's emulation.
+- Browsers without `text-box-trim` (Firefox today). The key cap's letter and the key hint's label have a line as tall as their cap height (14.85 px and 15.55 px), so the cap keeps its 31.52 px, and an `@supports not (text-box: …)` margin moves each to the trimmed position: untrimmed, measured in Chromium with the trim turned off, the letter's cap top lies 1.84 px and the label's 1.55 px above their line's top, so their margins are 9.87 px and 9.8 px instead of 8.03 px and 8.25 px (`tests/shortcuts/shortcuts.browser.test.tsx`). The dialog's title and message (`DIALOG_TITLE`, `DIALOG_MESSAGE`) keep their trim without a fallback: untrimmed, their first line starts lower by the line's half-leading and the ascent above the cap. Not checked in Firefox itself.
 - The map viewport's focus ring on the real map.
 - Not prototyped: the search result list, the floor preview, objective markers and footprints on the map, the region switch, the pending and not-found states.
 - shadcn components beyond Dialog are not used for the game's elements.

@@ -15,6 +15,9 @@ import { shortcuts, type ShortcutId } from "./registry.ts";
  * The key cap of docs/ui.md section 4.4, with the platform's key label. The letter's cap top is
  * where worldmap 68 puts it at scale 0.75: the field at y 6.26 of the cap's top 3.44, then the 2 px
  * gutter and (18100 / 20480 − 0.707) × 28, all × 0.75, 8.03 px down; its baseline 22.88 px down.
+ * The letter's line is its cap height, 0.707 × 21 px, so that the cap keeps its height where
+ * `text-box-trim` is missing; there the letter's cap top lies 1.84 px above the line's top, and
+ * the margin grows by that (section 13).
  */
 export function ShortcutKey(props: { readonly hotkey: HotkeyChord }): ReactNode {
   const formatForDisplay = useFormatForDisplay();
@@ -23,7 +26,7 @@ export function ShortcutKey(props: { readonly hotkey: HotkeyChord }): ReactNode 
       className="w3-key relative inline-flex min-h-[31.52px] min-w-[37.58px] items-start justify-center rounded-[5px] bg-w3-keycap px-2 font-w3 text-[21px] whitespace-nowrap text-w3-key-letter"
       dir="ltr"
     >
-      <span className="relative mt-[8.03px] [text-box:trim-both_cap_alphabetic]">
+      <span className="relative mt-[8.03px] leading-[14.85px] [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:mt-[9.87px]">
         {formatForDisplay(props.hotkey)}
       </span>
     </kbd>
@@ -35,6 +38,8 @@ export function ShortcutKey(props: { readonly hotkey: HotkeyChord }): ReactNode 
  * key cap's width (`TEXT_PADDING_KEYBOARD`), so its text starts 6.82 px right of the cap, which
  * stands at x 0.18; the label's baseline 23.8 px below the cap's top (the field at y −13.7 against
  * the cap's −16.06, then the 2 px gutter and 18100 / 20480 × 22), so its cap top 8.25 px down.
+ * The label's line is its cap height, 0.707 × 22 px; where `text-box-trim` is missing, its cap top
+ * lies 1.55 px above the line's top, and the margin grows by that (section 13).
  */
 export function KeyHint(props: {
   readonly hotkey: HotkeyChord;
@@ -43,7 +48,9 @@ export function KeyHint(props: {
   return (
     <span className="flex items-start gap-[6.82px]">
       <ShortcutKey hotkey={props.hotkey} />
-      <span className={`${HINT_LABEL} mt-[8.25px] [text-box:trim-start_cap_alphabetic]`}>
+      <span
+        className={`${HINT_LABEL} mt-[8.25px] leading-[15.55px] [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:mt-[9.8px]`}
+      >
         {props.label}
       </span>
     </span>

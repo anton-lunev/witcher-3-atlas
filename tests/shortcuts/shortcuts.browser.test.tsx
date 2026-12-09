@@ -188,6 +188,56 @@ test("a key hint keeps the cap 31.52 px tall and sets its letter and label where
   ]);
 });
 
+/**
+ * The declarations the stylesheet gives `element` under `@supports not (…)`: what a browser
+ * without the condition's feature applies. Tailwind nests the condition inside the class's rule.
+ */
+function unsupportedStyle(element: Element): Record<string, string> {
+  const found: Record<string, string> = {};
+  const walk = (rules: CSSRuleList, selector: string | undefined, negated: boolean): void => {
+    for (const rule of rules) {
+      if (rule instanceof CSSStyleRule) {
+        if (negated && selector === undefined && element.matches(rule.selectorText)) {
+          for (const name of rule.style) found[name] = rule.style.getPropertyValue(name);
+        }
+        walk(rule.cssRules, rule.selectorText, negated);
+      } else if (rule instanceof CSSSupportsRule) {
+        walk(rule.cssRules, selector, negated || rule.conditionText.trim().startsWith("not"));
+      } else if (rule instanceof CSSNestedDeclarations) {
+        if (negated && selector !== undefined && element.matches(selector)) {
+          for (const name of rule.style) found[name] = rule.style.getPropertyValue(name);
+        }
+      } else if (rule instanceof CSSGroupingRule) {
+        walk(rule.cssRules, selector, negated);
+      }
+    }
+  };
+  for (const sheet of document.styleSheets) walk(sheet.cssRules, undefined, false);
+  return found;
+}
+
+test("without text-box-trim the key cap stays 31.52 px tall and the letter and label keep their baselines (section 13)", async () => {
+  await withKeys(<KeyHint hotkey="/" label={en.shortcuts.search} />);
+  await document.fonts.ready;
+  const cap = document.querySelector("kbd");
+  if (cap === null) throw new Error("no key cap");
+  const letter = page.getByText("/").element();
+  const label = page.getByText(en.shortcuts.search).element();
+  for (const element of [letter, label]) {
+    if (!(element instanceof HTMLElement)) throw new Error("not an element");
+    const fallback = unsupportedStyle(element);
+    expect(Object.keys(fallback)).toEqual(["margin-top"]);
+    element.style.setProperty("text-box", "normal");
+    element.style.marginTop = fallback["margin-top"] ?? "";
+  }
+  const box = cap.getBoundingClientRect();
+  expect([box.height, baseline(letter) - box.top, baseline(label) - box.top]).toEqual([
+    expect.closeTo(31.52, 1),
+    expect.closeTo(22.88, 1),
+    expect.closeTo(23.8, 1),
+  ]);
+});
+
 test("the check box row starts its label 24.9 px right of the check's centre, as overlay 406 does", async () => {
   await withKeys(<ShortcutCheckRow checked onChange={() => {}} />);
   const check = page.getByRole("checkbox").element().parentElement;
