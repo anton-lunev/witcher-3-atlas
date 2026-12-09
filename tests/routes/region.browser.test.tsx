@@ -136,10 +136,12 @@ test("a camera zoomed in beyond the limit is clamped", async () => {
 });
 
 test("a clamped camera is written to the URL once and then left alone", async () => {
-  const { router } = await openApp("/fixture-land?x=99999&y=10&res=1000");
-  // The region page loads its manifest after this, so no write is missed.
   const writes: Array<string> = [];
-  router.history.subscribe(({ location: written }) => writes.push(written.search));
+  // Subscribe before paint. The one clamped write can land while `openApp` is still
+  // awaiting render, and a subscription after it returns then sees nothing.
+  await openApp("/fixture-land?x=99999&y=10&res=1000", AtomRegistry.make(), (router) => {
+    router.history.subscribe(({ location: written }) => writes.push(written.search));
+  });
   await expect.poll(() => location.search).toBe("?x=256&y=10&res=8");
   await quiet();
   expect(writes).toEqual(["?x=256&y=10&res=8"]);
