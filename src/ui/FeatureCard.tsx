@@ -12,7 +12,10 @@ import { GameSymbol } from "./gameUi.tsx";
  * title's lines (29.23 px each, the game face's line of 24.96 px plus the field's leading of 2,
  * less 2 once) + 111.
  */
-export function FeatureCard(props: {
+export function FeatureCard({
+  ref,
+  ...props
+}: {
   readonly title: string;
   /** `undefined`: the feature has no floor plan. */
   readonly onOpen: (() => void) | undefined;
@@ -21,11 +24,7 @@ export function FeatureCard(props: {
 }): ReactNode {
   const { t } = useTranslation();
   return (
-    <section
-      ref={props.ref}
-      aria-label={t("feature.card")}
-      className={`${PANEL} w-full lg:w-[618.28px]`}
-    >
+    <section ref={ref} aria-label={t("feature.card")} className={`${PANEL} w-full lg:w-[618.28px]`}>
       <div className="relative">
         {/* The title band (`delimiterLine`, Task 8's tooltipDelimiter): 615.25 x 42.9 at (1.98,
             4.45) of the panel under a one-line title, and pushed down by each further line, so
