@@ -28,6 +28,13 @@ export type StoredView = typeof StoredView.Type;
 const runtime = Atom.runtime(BrowserKeyValueStore.layerLocalStorage);
 
 // Each atom below reads a stored value that is not JSON, or does not decode, as its default.
+export const singleKeyShortcutsAtom = Atom.kvs({
+  runtime,
+  key: "atlas.singleKeyShortcuts",
+  schema: Schema.Boolean,
+  defaultValue: () => true,
+});
+
 export const filtersAtom = Atom.kvs({
   runtime,
   key: "atlas.filters",

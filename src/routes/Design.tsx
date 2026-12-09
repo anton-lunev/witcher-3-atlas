@@ -20,6 +20,8 @@ import {
 } from "../map/pin-symbols.ts";
 import { PinStyles } from "../map/symbols.ts";
 import { tokensOnceFontsReady, type MapTokens } from "../map/tokens.ts";
+import { shortcuts } from "../shortcuts/registry.ts";
+import { ShortcutCheckRow, ShortcutHelpPanel, ShortcutKey } from "../shortcuts/ShortcutHelp.tsx";
 import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
@@ -199,6 +201,35 @@ export function Design(): ReactNode {
             />
           </Box>
         ))}
+      </section>
+
+      <section className="flex flex-wrap items-start gap-[16px]">
+        <Box name="keys/hint/rest">
+          <span className="flex items-center gap-[15px] text-w3-key">
+            <ShortcutKey hotkey={shortcuts[0].hotkey} />
+            {t("shortcuts.search")}
+          </span>
+        </Box>
+      </section>
+
+      <section className="flex flex-wrap items-start gap-[16px]">
+        <Box name="dialog/shortcuts/rest" inert>
+          <ShortcutHelpPanel singleKeys onSingleKeysChange={ignore} onClose={ignore} />
+        </Box>
+        <Box name="dialog/checkRow/off" inert>
+          <ShortcutCheckRow checked={false} onChange={ignore} />
+        </Box>
+        <Box name="dialog/checkRow/on" inert>
+          <ShortcutCheckRow checked onChange={ignore} />
+        </Box>
+        <Box
+          name="dialog/checkRow/focus"
+          pulse="first"
+          inert
+          className="[&_label]:after:visible [&_button]:w3-focus-held"
+        >
+          <ShortcutCheckRow checked={false} onChange={ignore} />
+        </Box>
       </section>
 
       {/* Each symbol of the game's interface at its size; empty until the elements load. */}

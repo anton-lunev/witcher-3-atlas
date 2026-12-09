@@ -54,6 +54,21 @@
     "open": "Open floor plan",
     "close": "Close"
   },
+  "shortcuts": {
+    "heading": "Keyboard shortcuts",
+    "open": "Show keyboard shortcuts",
+    "description": "Single-key shortcuts do nothing while you type in a field.",
+    "closeDialog": "Close",
+    "singleKeys": "Single-key shortcuts",
+    "search": "Go to the search field",
+    "searchPalette": "Go to the search field, even from another field",
+    "close": "Close the card or the filter panel, or clear the selection",
+    "layer": "Switch to the next map layer",
+    "filters": "Open or close the filter panel",
+    "floorDown": "Floor below",
+    "floorUp": "Floor above",
+    "help": "Show this list"
+  },
   "search": {
     "label": "Search places",
     "placeholder": "Search…",

@@ -6,7 +6,16 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { SearchBox } from "../../src/ui/SearchBox.tsx";
 import { layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts";
 import { featureJson as pin } from "../builders.ts";
-import { HIDDEN, openApp, restoreUrl, row, saveUrl, SHOWN, showing } from "../open-app.ts";
+import {
+  field as searchField,
+  HIDDEN,
+  openApp,
+  restoreUrl,
+  row,
+  saveUrl,
+  SHOWN,
+  showing,
+} from "../open-app.ts";
 
 vi.mock(import("../../src/ui/SearchBox.tsx"), { spy: true });
 
@@ -92,7 +101,6 @@ const map = () => page.getByRole("application", { name: en.map.label });
 const sel = (): string | null => new URLSearchParams(location.search).get("sel");
 const layerValue = () => page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status");
 const card = () => page.getByRole("region", { name: en.feature.card });
-const searchField = () => page.getByRole("combobox", { name: en.search.label });
 const storedView = (): unknown =>
   JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null");
 /** Clicks the middle of the map until `done` holds. The pins are drawn a frame after they arrive, and the map reports a click 250 ms after it happens. */

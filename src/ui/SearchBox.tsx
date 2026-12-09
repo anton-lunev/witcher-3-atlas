@@ -2,9 +2,8 @@ import {
   type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
-  useEffect,
+  type Ref,
   useId,
-  useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,6 +22,7 @@ export function SearchField(
     | "onBlur"
     | "onChange"
     | "onKeyDown"
+    | "aria-keyshortcuts"
     | "aria-expanded"
     | "aria-controls"
     | "aria-activedescendant"
@@ -68,41 +68,31 @@ export function SearchOption(props: {
   );
 }
 
-export function SearchBox(props: {
+export function SearchBox({
+  entries,
+  onChoose,
+  ref,
+  keyShortcuts,
+}: {
   readonly entries: ReadonlyArray<SearchEntry>;
   readonly onChoose: (entry: SearchEntry) => void;
+  readonly ref?: Ref<HTMLInputElement> | undefined;
+  readonly keyShortcuts?: string | undefined;
 }): ReactNode {
   const { t } = useTranslation();
-  const field = useRef<HTMLInputElement>(null);
   const listId = useId();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [open, setOpen] = useState(false);
-  const results = open ? search(buildIndex(props.entries), query) : [];
+  const results = open ? search(buildIndex(entries), query) : [];
   const activeIndex = Math.min(active, results.length - 1);
   const activeResult = results[activeIndex];
   const optionId = (entry: SearchEntry): string => `${listId}-${entry.id}`;
 
-  useEffect(() => {
-    const focusSearch = (event: globalThis.KeyboardEvent): void => {
-      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        (target.matches("input, textarea") || target.isContentEditable)
-      )
-        return;
-      event.preventDefault();
-      field.current?.focus();
-    };
-    document.addEventListener("keydown", focusSearch);
-    return () => document.removeEventListener("keydown", focusSearch);
-  }, []);
-
   function choose(entry: SearchEntry): void {
     setQuery(entry.text);
     setOpen(false);
-    props.onChoose(entry);
+    onChoose(entry);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
@@ -121,8 +111,10 @@ export function SearchBox(props: {
         break;
       case "Escape":
         if (query === "") break;
-        event.preventDefault();
-        event.stopPropagation();
+        if (activeResult !== undefined) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
         setQuery("");
         setOpen(false);
         break;
@@ -132,8 +124,9 @@ export function SearchBox(props: {
   return (
     <div className="relative">
       <SearchField
-        ref={field}
+        ref={ref}
         value={query}
+        aria-keyshortcuts={keyShortcuts}
         aria-expanded={activeResult !== undefined}
         aria-controls={listId}
         aria-activedescendant={activeResult === undefined ? undefined : optionId(activeResult)}

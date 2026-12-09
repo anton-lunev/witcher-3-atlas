@@ -299,6 +299,24 @@ test("a touch tap on a footprint pins a preview, and Escape closes it", async ()
   expect(log).toEqual(["preview:cave.t:pinned", "preview:none"]);
 });
 
+test("Escape closes a dialog before clearing a pinned preview", async () => {
+  const { log, tap } = await mount();
+  tap(-175, 75);
+  await expect.poll(() => log).toEqual(["preview:cave.t:pinned"]);
+  const dialog = document.createElement("dialog");
+  document.body.append(dialog);
+  try {
+    dialog.showModal();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => dialog.open).toBe(false);
+    expect(log).toEqual(["preview:cave.t:pinned"]);
+    await userEvent.keyboard("{Escape}");
+    expect(log).toEqual(["preview:cave.t:pinned", "preview:none"]);
+  } finally {
+    dialog.remove();
+  }
+});
+
 test("a click on the empty map clears the selection", async () => {
   const { target, log, at } = await mount();
   await userEvent.click(target, at(150, -150));

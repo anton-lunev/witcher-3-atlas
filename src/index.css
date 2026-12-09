@@ -958,6 +958,7 @@
   background-color: rgb(0 0 0 / 0.898);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  animation: none;
 }
 
 /* Reduced motion: nothing moves, and the selection frame stays at full strength. */

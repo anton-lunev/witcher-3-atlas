@@ -2,7 +2,7 @@ import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import type { AsyncResult } from "effect/reactivity";
 import type OlMap from "ol/Map";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import {
@@ -10,6 +10,7 @@ import {
   entryAtom,
   failureOf,
   featuresAtom,
+  interiorsAtom,
   isSettledFailure,
   legendAtom,
   regionAtom,
@@ -18,7 +19,8 @@ import {
   useDataAtom,
 } from "../data/atlas-data.ts";
 import { featureLabel, regionName, textOf } from "../data/names.ts";
-import type { FeatureId, FeaturesFile, StringsFile } from "../data/schema.ts";
+import type { FeatureId, FeaturesFile, LayerKind, StringsFile } from "../data/schema.ts";
+import { findFloor } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
 import { countFeatures } from "../map/filters.ts";
@@ -26,8 +28,12 @@ import { LayerSwitch } from "../map/LayerSwitch.tsx";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { moveTo } from "../map/motion.ts";
 import { pinArtAtom } from "../map/pin-art.ts";
-import { effectiveLayer } from "../map/region.ts";
+import { availableLayers, effectiveLayer } from "../map/region.ts";
+import type { PreviewTarget } from "../map/selection.ts";
 import type { SearchEntry } from "../search/index.ts";
+import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
+import { ShortcutHelp } from "../shortcuts/ShortcutHelp.tsx";
+import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
 import { filtersAtom, lastViewAtom } from "../state/preferences.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
 import { TEXT_BUTTON } from "../ui/classes.ts";
@@ -78,11 +84,16 @@ export function Region(): ReactNode {
   // Loading or failed counts as none: the map and the layer switch work without them, and the
   // pins are badges until the art arrives.
   const featuresResult = useDataAtom(featuresAtom(id));
+  const interiorIndex = successOf(useDataAtom(interiorsAtom(id)));
   const legend = successOf(useDataAtom(legendAtom));
   const art = successOf(useDataAtom(pinArtAtom));
   const filters = useAtomValue(filtersAtom);
   const [lastView, setLastView] = useAtom(lastViewAtom(id));
   const [map, setMap] = useState<OlMap>();
+  const [preview, setPreview] = useState<PreviewTarget>();
+  const searchField = useRef<HTMLInputElement>(null);
+  const ariaKeys = useShortcutAria();
+  const [helpOpen, setHelpOpen] = useState(false);
   // Below 64 rem the legend is closed until the Filters button opens it (section 9.4).
   const [filtersOpen, setFiltersOpen] = useState(false);
   const { search, setSearch } = useRegionSearch();
@@ -134,10 +145,60 @@ export function Region(): ReactNode {
   // A selection that names no loaded feature shows no card and stays in the URL.
   const selected = features?.find((feature) => feature.id === search.sel);
 
+  const focusSearch = () => searchField.current?.focus();
+  const toggleFilters = () => setFiltersOpen((open) => !open);
+  const showHelp = () => setHelpOpen(true);
+  const clearSelection = () => setSearch({ sel: undefined }, { replace: true });
+  const changeLayer = (kind: LayerKind) => {
+    setSearch({ layer: kind }, { replace: true });
+    if (camera !== undefined) setLastView({ ...camera, layer: kind });
+  };
+  const layers = availableLayers(region.manifest);
+  const nextLayer =
+    layers.length < 2
+      ? undefined
+      : layers[(layers.findIndex((candidate) => candidate.kind === layer) + 1) % layers.length]
+          ?.kind;
+  const open =
+    interiorIndex === undefined || search.floor === undefined
+      ? undefined
+      : findFloor(interiorIndex, search.floor);
+  const floorDown = open?.interior.floors[open.number - 2]?.id;
+  const floorUp = open?.interior.floors[open.number]?.id;
+  const previewShown =
+    preview !== undefined &&
+    interiorIndex !== undefined &&
+    findFloor(interiorIndex, preview.floor) !== undefined;
+  let close: (() => void) | undefined;
+  // The preview listens for Escape on the document, and a dialog or result list handles its own.
+  if (!previewShown) {
+    if (selected !== undefined) close = clearSelection;
+    else if (filtersOpen) close = () => setFiltersOpen(false);
+    else if (search.sel !== undefined) close = clearSelection;
+  }
+
   // Two stage layers around the map. The heading, search, legend, map, layer switch and card
   // follow section 6.12's Tab order, which is also the column's order below 64 rem.
   return (
     <div className={`${MAP_SCREEN} flex flex-col gap-[10px] lg:block`}>
+      <MapShortcuts
+        handlers={{
+          search: focusSearch,
+          searchPalette: focusSearch,
+          close,
+          layer: nextLayer === undefined ? undefined : () => changeLayer(nextLayer),
+          filters: toggleFilters,
+          floorDown:
+            floorDown === undefined
+              ? undefined
+              : () => setSearch({ floor: floorDown }, { replace: true }),
+          floorUp:
+            floorUp === undefined
+              ? undefined
+              : () => setSearch({ floor: floorUp }, { replace: true }),
+          help: showHelp,
+        }}
+      />
       <div className={STAGE}>
         <div className={`${PART} lg:top-[116.7px] lg:left-[59.2px]`}>
           <RegionName name={name} />
@@ -146,6 +207,8 @@ export function Region(): ReactNode {
         <div className={`${PART} z-[11] lg:top-[178px] lg:left-[59.2px] lg:w-[329.2px]`}>
           <SearchBox
             key={id}
+            ref={searchField}
+            keyShortcuts={ariaKeys(["search", "searchPalette"])}
             entries={searchEntries}
             onChoose={(entry) => {
               const feature = features?.find((candidate) => candidate.id === entry.id);
@@ -160,7 +223,8 @@ export function Region(): ReactNode {
           <Button
             className={TEXT_BUTTON}
             aria-expanded={filtersOpen}
-            onClick={() => setFiltersOpen(!filtersOpen)}
+            aria-keyshortcuts={ariaKeys(["filters"])}
+            onClick={toggleFilters}
           >
             {t("filters.heading")}
           </Button>
@@ -207,12 +271,12 @@ export function Region(): ReactNode {
               labels={labels}
             />
           )}
-          {/* Task 13 replaces the four placeholders. */}
+          {/* Task 13 connects the interior actions and renders the preview. */}
           <MapInteractions
             floorOf={() => undefined}
             onSelect={(feature) => setSearch({ sel: feature }, { replace: true })}
             onOpen={() => {}}
-            onPreview={() => {}}
+            onPreview={setPreview}
             onEnter={() => {}}
           />
         </AtlasMap>
@@ -230,11 +294,20 @@ export function Region(): ReactNode {
           <LayerSwitch
             manifest={region.manifest}
             value={layer}
-            onChange={(kind) => {
-              setSearch({ layer: kind }, { replace: true });
-              if (camera !== undefined) setLastView({ ...camera, layer: kind });
-            }}
+            keyShortcuts={ariaKeys(["layer"])}
+            onChange={changeLayer}
           />
+        </div>
+        <div className={`${PART} lg:top-[178px] lg:left-[398.4px]`}>
+          <Button
+            variant="outline"
+            className={TEXT_BUTTON}
+            aria-haspopup="dialog"
+            aria-keyshortcuts={ariaKeys(["help"])}
+            onClick={showHelp}
+          >
+            {t("shortcuts.open")}
+          </Button>
         </div>
         {/* Section 6.8: the panel's bottom at y 974.22 and its left edge at x 642.27, anchored
             bottom centre; below 64 rem, full width less 10 px each side, under the map. */}
@@ -243,11 +316,12 @@ export function Region(): ReactNode {
             <FeatureCard
               title={featureLabel(selected, strings, legend)}
               onOpen={undefined}
-              onClose={() => setSearch({ sel: undefined }, { replace: true })}
+              onClose={clearSelection}
             />
           </div>
         )}
       </div>
+      <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   );
 }

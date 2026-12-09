@@ -79,6 +79,21 @@ export default interface Resources {
       "noResults": "No places found",
       "placeholder": "Search…",
       "results": "Search results"
+    },
+    "shortcuts": {
+      "close": "Close the card or the filter panel, or clear the selection",
+      "closeDialog": "Close",
+      "description": "Single-key shortcuts do nothing while you type in a field.",
+      "filters": "Open or close the filter panel",
+      "floorDown": "Floor below",
+      "floorUp": "Floor above",
+      "heading": "Keyboard shortcuts",
+      "help": "Show this list",
+      "layer": "Switch to the next map layer",
+      "open": "Show keyboard shortcuts",
+      "search": "Go to the search field",
+      "searchPalette": "Go to the search field, even from another field",
+      "singleKeys": "Single-key shortcuts"
     }
   }
 }

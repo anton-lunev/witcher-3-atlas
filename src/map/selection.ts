@@ -238,7 +238,15 @@ export function attachMapInteractions(map: OlMap, handlers: MapHandlers): () => 
     if (shown !== "pinned") dismiss();
   };
   const onDocumentKey = (event: KeyboardEvent): void => {
-    if (event.key === "Escape") dismiss();
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    // The dialog may close during the keydown before the event reaches this listener.
+    const fromDialog = event
+      .composedPath()
+      .some(
+        (node) =>
+          node instanceof Element && node.matches('dialog, [role="dialog"], [role="alertdialog"]'),
+      );
+    if (!fromDialog) dismiss();
   };
   const onTargetKey = (event: KeyboardEvent): void => {
     if (event.key !== "Enter" || event.target !== element) return;

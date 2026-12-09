@@ -4,6 +4,7 @@ import type { AtomRegistry } from "effect/reactivity";
 import { Suspense } from "react";
 import "./i18n/i18n.ts";
 import type { createAppRouter } from "./router.tsx";
+import { ShortcutsProvider } from "./shortcuts/ShortcutsProvider.tsx";
 
 export function App({
   router,
@@ -14,9 +15,11 @@ export function App({
 }) {
   return (
     <RegistryContext.Provider value={registry}>
-      <Suspense fallback={null}>
-        <RouterProvider router={router} />
-      </Suspense>
+      <ShortcutsProvider>
+        <Suspense fallback={null}>
+          <RouterProvider router={router} />
+        </Suspense>
+      </ShortcutsProvider>
     </RegistryContext.Provider>
   );
 }

@@ -7,6 +7,7 @@ import "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import type { SearchEntry } from "../../src/search/index.ts";
 import { SearchBox } from "../../src/ui/SearchBox.tsx";
+import { field } from "../open-app.ts";
 
 const ENTRIES: ReadonlyArray<SearchEntry> = [
   { id: "fixture-land/RoadSign/fixture_crossing", text: "Fixture Crossing", kind: "feature" },
@@ -20,11 +21,9 @@ afterEach(() => {
 const mount = () =>
   render(
     <Suspense fallback={null}>
-      <button>elsewhere</button>
       <SearchBox entries={ENTRIES} onChoose={(entry) => chosen.push(entry.id)} />
     </Suspense>,
   );
-const field = () => page.getByRole("combobox", { name: en.search.label });
 const options = (): Array<string | null> =>
   page
     .getByRole("option")
@@ -86,7 +85,7 @@ test("the result list closes when the field loses focus", async () => {
   await field().fill("fixture");
   const list = page.getByRole("listbox");
   await expect.element(list).toBeVisible();
-  await page.getByRole("button", { name: "elsewhere" }).click();
+  field().element().blur();
   await expect.element(list).not.toBeInTheDocument();
   await expect.element(field()).toHaveAttribute("aria-expanded", "false");
 });
@@ -139,12 +138,9 @@ test("Escape reaches the page after the field has been cleared", async () => {
   }
 });
 
-test("the slash key focuses the field from elsewhere and is an ordinary character inside it", async () => {
+test("the slash key is an ordinary character in the field", async () => {
   await mount();
-  await page.getByRole("button", { name: "elsewhere" }).click();
-  await userEvent.keyboard("/");
-  await expect.element(field()).toHaveFocus();
-  await expect.element(field()).toHaveValue("");
+  await field().click();
   await userEvent.keyboard("a/b");
   await expect.element(field()).toHaveValue("a/b");
 });

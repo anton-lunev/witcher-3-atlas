@@ -37,3 +37,6 @@ export const HIDDEN = ["aria-pressed", "false"] as const;
 /** The legend's summary of how many pins are shown. */
 export const showing = (visible: number, total: number) =>
   page.getByText(fill(en.filters.showing, { visible, total }));
+
+/** The region search combobox. */
+export const field = () => page.getByRole("combobox", { name: en.search.label });

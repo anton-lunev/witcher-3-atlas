@@ -13,6 +13,7 @@ export function LayerSwitch(props: {
   readonly manifest: RegionManifest;
   readonly value: LayerKind | undefined;
   readonly onChange: (kind: LayerKind) => void;
+  readonly keyShortcuts?: string | undefined;
 }): ReactNode {
   const { t } = useTranslation();
   // The prefix of the notes' IDs: unique per switch.
@@ -42,6 +43,7 @@ export function LayerSwitch(props: {
   const arrow = "h-[33.25px] w-[35.35px] shrink-0";
   return (
     <fieldset
+      aria-keyshortcuts={props.keyShortcuts}
       aria-describedby={
         unavailable.length === 0
           ? undefined

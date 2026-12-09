@@ -13,6 +13,8 @@ permissions:
     build: false
   workerd:
     build: false
+  "@tanstack/react-hotkeys":
+    skills: false
   "@tanstack/react-router":
     skills: false
   "@ui-sdk/core":

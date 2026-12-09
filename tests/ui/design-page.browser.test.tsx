@@ -29,6 +29,11 @@ const NAMES = [
   "search/field/focus",
   "search/field/placeholder",
   "search/list/active",
+  "keys/hint/rest",
+  "dialog/shortcuts/rest",
+  "dialog/checkRow/off",
+  "dialog/checkRow/on",
+  "dialog/checkRow/focus",
   ...[
     "frameMap",
     "frameInput",
