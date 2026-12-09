@@ -35,7 +35,7 @@ export interface StoredFields {
  * True for a plain object, the form of a decoded struct or class value. A
  * `RawValue`, an array and a typed array are not.
  */
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   if (typeof value !== "object" || value === null) {
     return false;
   }

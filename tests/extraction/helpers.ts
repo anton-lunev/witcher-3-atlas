@@ -14,7 +14,7 @@ import {
 } from "../../src/data/schema.ts";
 import { tilePath } from "../../src/map/tile-path.ts";
 import { CorruptInput } from "../../tools/extract/errors.ts";
-import { openGame } from "../../tools/extract/game.ts";
+import { type Game, openGame } from "../../tools/extract/game.ts";
 import { readStringTable } from "../../tools/extract/locales.ts";
 import { createCoverage } from "../../tools/extract/report.ts";
 import type { ExtractContext } from "../../tools/extract/run.ts";
@@ -100,6 +100,23 @@ export const fixtureGame = (
   buildFixtureGame(root, parts);
   return root;
 };
+
+/** A game that holds exactly these depot files, in one bundle, `world.bundle`. */
+export const gameWith = (files: Readonly<Record<string, Uint8Array>>): Game =>
+  openGame(
+    fixtureGame(undefined, [
+      {
+        resources: Object.entries(files).map(([path, bytes]) => ({
+          bundle: "world.bundle",
+          path,
+          bytes,
+          compression: 1 as const,
+        })),
+        textures: [],
+        strings: [],
+      },
+    ]),
+  );
 
 /** A new, empty temporary folder, removed when the test file ends. */
 export const emptyDir = (): string => tempDir("atlas-out-");

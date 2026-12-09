@@ -1,16 +1,9 @@
 import { type Cr2wChunk, parseResource } from "./cr2w.ts";
 import type { Game, GameResource } from "./game.ts";
 import { chunkFields } from "./stored-fields.ts";
-import { transformOf } from "./transform.ts";
+import { type Transform, transformOf } from "./transform.ts";
 
-/** Where an entity or a component is placed, with the parts a file does not store filled in. */
-export interface Transform {
-  readonly position: { readonly x: number; readonly y: number; readonly z: number };
-  /** Degrees; 0 when not stored. */
-  readonly rotation: { readonly roll: number; readonly pitch: number; readonly yaw: number };
-  /** 1 when not stored. */
-  readonly scale: { readonly x: number; readonly y: number; readonly z: number };
-}
+export type { Transform } from "./transform.ts";
 
 /** An entity placed in a world layer: a chunk whose parent chunk is the layer's `CLayer`. */
 export interface LayerEntity {

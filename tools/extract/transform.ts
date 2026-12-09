@@ -1,11 +1,16 @@
 import { Schema } from "effect";
 import { CorruptInput } from "./errors.ts";
-import type { Transform } from "./layers.ts";
+import { type Vector3, isRecord } from "./stored-fields.ts";
 
-export interface Vec3 {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
+export type Vec3 = Vector3;
+
+/** Where an entity or a component is placed, with the parts a file does not store filled in. */
+export interface Transform {
+  readonly position: Vec3;
+  /** Degrees; 0 when not stored. */
+  readonly rotation: { readonly roll: number; readonly pitch: number; readonly yaw: number };
+  /** 1 when not stored. */
+  readonly scale: Vec3;
 }
 
 /** Rows of a 3 × 3 matrix that multiplies a column vector. */
@@ -30,11 +35,12 @@ const isStoredTransform = Schema.is(StoredTransform);
 /**
  * A decoded `EngineTransform` with the parts a file does not store filled in:
  * position 0, rotation 0 and scale 1. `undefined`, a transform that is not
- * stored at all, is the identity.
+ * stored at all, is the identity. Anything but a plain record of those parts,
+ * such as the `RawValue` of a transform that did not decode, is corrupt input.
  */
 export function transformOf(value: unknown, file: string): Transform {
-  const stored = value ?? {};
-  if (!isStoredTransform(stored)) {
+  const stored = value === undefined ? {} : value;
+  if (!isRecord(stored) || !isStoredTransform(stored)) {
     throw new CorruptInput({ file, offset: 0, reason: "not an EngineTransform" });
   }
   return {

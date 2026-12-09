@@ -1,7 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "vitest";
-import { type Game, gamePaths, openGame } from "../../tools/extract/game.ts";
+import { type Game, openGame } from "../../tools/extract/game.ts";
 import { PINS_CLASS } from "../../tools/extract/pins.ts";
 import {
   AREAS_FILE,
@@ -19,28 +17,24 @@ import {
   pinsMounter,
   worldDescription,
 } from "../../tools/fixtures/regions.ts";
-import { writeBundle } from "../../tools/fixtures/write-bundle.ts";
 import { prop } from "../../tools/fixtures/write-resource.ts";
-import { caught, tempDir } from "./helpers.ts";
+import { caught, fixtureGame } from "./helpers.ts";
 
 interface Stored {
   readonly bundle: string;
   readonly path: string;
   readonly bytes: Uint8Array;
 }
-const makeGame = (resources: ReadonlyArray<Stored>): Game => {
-  const root = tempDir("atlas-regions-");
-  const { bundles } = gamePaths(root);
-  mkdirSync(bundles, { recursive: true });
-  for (const bundle of new Set(resources.map((resource) => resource.bundle))) {
-    const entries = resources.filter((resource) => resource.bundle === bundle);
-    writeFileSync(
-      join(bundles, bundle),
-      writeBundle(entries.map(({ path, bytes }) => ({ path, bytes, compression: 0 }))),
-    );
-  }
-  return openGame(root);
-};
+const makeGame = (resources: ReadonlyArray<Stored>): Game =>
+  openGame(
+    fixtureGame(undefined, [
+      {
+        resources: resources.map((resource) => ({ ...resource, compression: 0 as const })),
+        textures: [],
+        strings: [],
+      },
+    ]),
+  );
 
 // Two worlds. alpha has three areas in two folders, base pins and Hearts of Stone pins. beta exists only as an
 // expansion, like Toussaint. AN_Ghost points at a world file that is not in the game, like the game's own test level.

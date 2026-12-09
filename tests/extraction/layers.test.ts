@@ -1,7 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "vitest";
-import { type Game, gamePaths, openGame } from "../../tools/extract/game.ts";
 import {
   type LayerEntity,
   readLayer,
@@ -9,9 +6,8 @@ import {
   worldLayers,
 } from "../../tools/extract/layers.ts";
 import { vectorOf } from "../../tools/extract/stored-fields.ts";
-import { writeBundle } from "../../tools/fixtures/write-bundle.ts";
 import { type Triple, writeLayer } from "../../tools/fixtures/write-layer.ts";
-import { caught, tempDir } from "./helpers.ts";
+import { corruptInput, gameWith } from "./helpers.ts";
 
 const CAVE = "C0000000-00000000-00000000-00000001";
 const HUT = "A0000000-00000000-00000000-00000001";
@@ -63,19 +59,6 @@ const LAYER = writeLayer([
   { className: "CGameplayEntity", tags: { raw: Uint8Array.of(0x80) } },
 ]);
 const EMPTY = writeLayer([]);
-
-function gameWith(files: Readonly<Record<string, Uint8Array>>): Game {
-  const root = tempDir("atlas-layers-");
-  const bundles = gamePaths(root).bundles;
-  mkdirSync(bundles, { recursive: true });
-  writeFileSync(
-    join(bundles, "world.bundle"),
-    writeBundle(
-      Object.entries(files).map(([path, bytes]) => ({ path, bytes, compression: 1 as const })),
-    ),
-  );
-  return openGame(root);
-}
 
 test("worldLayers takes the layers under levels/<dir>/, wherever that segment is", () => {
   const game = gameWith({
@@ -180,11 +163,35 @@ test("scanLayers reads each layer once and hands it to every visitor in path ord
   game.close();
 });
 
+test("a template that is null or a handle to a chunk is no template", () => {
+  const game = gameWith({
+    "levels/fixture_land/templates.w2l": writeLayer([
+      { className: "CEntity", template: null },
+      { className: "CEntity", template: { chunk: 0 } },
+      { className: "CEntity", template: "fixtures/buildings/hut_interior.w2ent" },
+    ]),
+  });
+  const [layer] = worldLayers(game, ["fixture_land"]);
+  expect(
+    readLayer(game, layer!).map((entity) => [entity.properties["template"], entity.template]),
+  ).toEqual([
+    [null, undefined],
+    [{ chunk: 0 }, undefined],
+    [
+      { import: "fixtures/buildings/hut_interior.w2ent", className: "CEntityTemplate" },
+      "fixtures/buildings/hut_interior.w2ent",
+    ],
+  ]);
+  game.close();
+});
+
 test("a truncated layer stops the scan with the layer named", () => {
   const game = gameWith({ "levels/fixture_land/broken.w2l": LAYER.subarray(0, 40) });
-  expect(caught(() => scanLayers(game, ["fixture_land"], []))).toMatchObject({
+  expect(corruptInput(() => scanLayers(game, ["fixture_land"], []))).toMatchObject({
     _tag: "CorruptInput",
     file: "levels/fixture_land/broken.w2l",
+    offset: 0,
+    reason: "40 bytes is shorter than the 160-byte header and table headers",
   });
   game.close();
 });

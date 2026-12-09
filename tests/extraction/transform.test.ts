@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { RawValue } from "../../tools/extract/cr2w-values.ts";
 import type { Transform } from "../../tools/extract/layers.ts";
 import {
   type Vec3,
@@ -8,7 +9,7 @@ import {
   rotationMatrix,
   transformOf,
 } from "../../tools/extract/transform.ts";
-import { caught } from "./helpers.ts";
+import { corruptInput } from "./helpers.ts";
 
 const IDENTITY: Transform = {
   position: { x: 0, y: 0, z: 0 },
@@ -85,9 +86,20 @@ test("transformOf fills in what a file does not store", () => {
 });
 
 test("transformOf refuses a value of another shape and names the file", () => {
-  for (const value of ["transform", 7, { position: { x: "1", y: 2, z: 3 } }])
-    expect(caught(() => transformOf(value, "levels/fixture_land/a.w2l"))).toMatchObject({
+  for (const value of [
+    "transform",
+    7,
+    { position: { x: "1", y: 2, z: 3 } },
+    // What the reader keeps of a transform that did not decode, and other objects that are no record.
+    new RawValue("EngineTransform", Uint8Array.of(9, 1, 2), "cut short"),
+    null,
+    new Uint8Array(3),
+    new Map([["position", { x: 1, y: 2, z: 3 }]]),
+  ])
+    expect(corruptInput(() => transformOf(value, "levels/fixture_land/a.w2l"))).toMatchObject({
       _tag: "CorruptInput",
       file: "levels/fixture_land/a.w2l",
+      offset: 0,
+      reason: "not an EngineTransform",
     });
 });

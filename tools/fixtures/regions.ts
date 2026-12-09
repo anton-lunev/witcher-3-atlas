@@ -1,6 +1,6 @@
 import { PINS_CLASS } from "../extract/pins.ts";
 import { AREAS_CLASS, PINS_MOUNTER_CLASS, WORLD_DESCRIPTION_CLASS } from "../extract/regions.ts";
-import { type FixtureValue, prop, writeResource } from "./write-resource.ts";
+import { type FixtureValue, optionalProp, prop, writeResource } from "./write-resource.ts";
 
 /** Classes no reader checks; the fixtures write them as the game stores them. */
 export const WORLD_CLASS = "CGameWorld";
@@ -22,7 +22,7 @@ export const areaRecord = (
     prop("areaType", "Int32", areaType),
     prop("areaName", "CName", areaName),
     prop("worldPath", "String", worldPath),
-    ...(key === undefined ? [] : [prop("localisationName", "CName", key)]),
+    ...optionalProp("localisationName", "CName", key),
   ],
 });
 
@@ -69,9 +69,11 @@ export const pinsMounter = (world: string, pins: string, questPins?: string): Ui
         properties: [
           prop("worldFilePath", "soft:CWorld", { import: 0 }),
           prop("mappinsFilePath", `soft:${PINS_CLASS}`, { import: 1 }),
-          ...(questPins === undefined
-            ? []
-            : [prop("questMappinsFilePath", `soft:${QUEST_PINS_CLASS}`, { import: 2 })]),
+          ...optionalProp(
+            "questMappinsFilePath",
+            `soft:${QUEST_PINS_CLASS}`,
+            questPins === undefined ? undefined : { import: 2 },
+          ),
         ],
       },
     ],

@@ -3,6 +3,7 @@ import {
   type FixtureImport,
   type FixtureProperty,
   type FixtureTransform,
+  optionalProp,
   prop,
   vector,
   writeResource,
@@ -30,8 +31,11 @@ export interface FixtureEntity {
   /** The tags, or the stored bytes of the `TagList` as they are. */
   readonly tags?: ReadonlyArray<string> | { readonly raw: Uint8Array };
   readonly transform?: FixtureTransform;
-  /** The depot path of a `.w2ent`. */
-  readonly template?: string;
+  /**
+   * The depot path of a `.w2ent`, stored as a handle to an import; or the
+   * handle stored as null, or as a handle to chunk `chunk` of the same layer.
+   */
+  readonly template?: string | null | { readonly chunk: number };
   readonly texture?: string;
   readonly areas?: ReadonlyArray<FixtureArea>;
 }
@@ -42,15 +46,15 @@ const TEMPLATE_CLASS = "CEntityTemplate";
 const point = ([x, y, z]: Triple) => vector(x, y, z);
 const points = (name: string, list: ReadonlyArray<Triple>): FixtureProperty =>
   prop(name, "array:2,0,Vector", list.map(point));
+const transformProp = (transform: FixtureTransform | undefined): ReadonlyArray<FixtureProperty> =>
+  optionalProp("transform", "EngineTransform", transform && { transform });
 
 /** Each stored property of `area`, typed as the game stores it. */
 function areaProperties(area: FixtureArea): ReadonlyArray<FixtureProperty> {
   return [
     prop("name", "String", area.name),
     prop("guid", "CGUID", area.guid),
-    ...(area.transform === undefined
-      ? []
-      : [prop("transform", "EngineTransform", { transform: area.transform })]),
+    ...transformProp(area.transform),
     points("localPoints", area.localPoints),
     points("worldPoints", area.worldPoints),
     prop("boundingBox", "Box", {
@@ -59,8 +63,8 @@ function areaProperties(area: FixtureArea): ReadonlyArray<FixtureProperty> {
         prop("Max", "Vector", point(area.boundingBox.max)),
       ],
     }),
-    ...(area.texture === undefined ? [] : [prop("texture", "String", area.texture)]),
-    ...(area.height === undefined ? [] : [prop("height", "Float", area.height)]),
+    ...optionalProp("texture", "String", area.texture),
+    ...optionalProp("height", "Float", area.height),
   ];
 }
 
@@ -77,8 +81,8 @@ const areaChunks = (
 
 /**
  * A layer: chunk 0 is the `CLayer`, then each entity as a child of chunk 0,
- * each followed at once by its areas as its children. A template is a handle
- * to an import, one import per distinct path in order of first use.
+ * each followed at once by its areas as its children. A template path is a
+ * handle to an import, one import per distinct path in order of first use.
  */
 export function writeLayer(entities: ReadonlyArray<FixtureEntity>): Uint8Array {
   const imports: Array<FixtureImport> = [];
@@ -93,19 +97,20 @@ export function writeLayer(entities: ReadonlyArray<FixtureEntity>): Uint8Array {
   const chunks: Array<FixtureChunk> = [{ className: "CLayer", properties: [] }];
   for (const entity of entities) {
     const index = chunks.length;
+    const { template } = entity;
     chunks.push({
       className: entity.className,
       parent: 0,
       properties: [
-        ...(entity.transform === undefined
-          ? []
-          : [prop("transform", "EngineTransform", { transform: entity.transform })]),
-        ...(entity.guid === undefined ? [] : [prop("guid", "CGUID", entity.guid)]),
-        ...(entity.tags === undefined ? [] : [prop("tags", "TagList", entity.tags)]),
-        ...(entity.template === undefined
-          ? []
-          : [prop("template", "handle:CEntityTemplate", { import: importOf(entity.template) })]),
-        ...(entity.texture === undefined ? [] : [prop("texture", "String", entity.texture)]),
+        ...transformProp(entity.transform),
+        ...optionalProp("guid", "CGUID", entity.guid),
+        ...optionalProp("tags", "TagList", entity.tags),
+        ...optionalProp(
+          "template",
+          "handle:CEntityTemplate",
+          typeof template === "string" ? { import: importOf(template) } : template,
+        ),
+        ...optionalProp("texture", "String", entity.texture),
       ],
     });
     chunks.push(...areaChunks(entity.areas, index));

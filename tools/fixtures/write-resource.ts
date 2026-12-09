@@ -73,6 +73,15 @@ export function prop(name: string, type: string, value: FixtureValue): FixturePr
   return { name, type, value };
 }
 
+/** The property as a list of one, or no property when `value` is `undefined`: spread into a property list. */
+export function optionalProp(
+  name: string,
+  type: string,
+  value: FixtureValue | undefined,
+): ReadonlyArray<FixtureProperty> {
+  return value === undefined ? [] : [prop(name, type, value)];
+}
+
 /** A `Vector` struct with all four components stored. */
 export function vector(x: number, y: number, z: number, w = 1): FixtureValue {
   return {
