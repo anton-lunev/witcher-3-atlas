@@ -253,7 +253,7 @@ export function Design(): ReactNode {
 
       <section className="flex flex-wrap items-start gap-4">
         <Box name="keys/hint/rest">
-          <KeyHint hotkey={shortcuts[0].hotkey} label={t("shortcuts.search")} />
+          <KeyHint hotkey={shortcuts[0].hotkey} label={shortcuts[0].label(t)} />
         </Box>
       </section>
 
