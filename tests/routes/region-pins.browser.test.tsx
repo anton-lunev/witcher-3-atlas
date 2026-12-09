@@ -1,0 +1,202 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import "../../src/index.css";
+import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts";
+import { featureJson as pin } from "../builders.ts";
+import { HIDDEN, openApp, restoreUrl, row, saveUrl, SHOWN, showing } from "../open-app.ts";
+
+// At 2 m per pixel a cluster spans 80 m. No two of these pins are within 80 m of each other on both axes, so none cluster.
+const FEATURES = [
+  pin("fixture_crossing", "RoadSign", 100, 50, { nameStringId: "9000001" }),
+  pin("fixture_mill", "RoadSign", -100, 150),
+  pin("old_quay", "Harbor", 200, 150),
+  pin("Whetstone", "Whetstone", 150, -100, { expansion: "hearts-of-stone" }),
+  pin("rift_1", "Rift", 0, -200),
+  pin("fixture_cave_mouth", "Entrance", -108, -100),
+];
+const CROSSING = "fixture-land/RoadSign/fixture_crossing";
+const MILL = "fixture-land/RoadSign/fixture_mill";
+const FILES: Readonly<Record<string, unknown>> = {
+  "/atlas.json": {
+    schemaVersion: 1,
+    gameBuild: "0.0.0.1",
+    regions: [
+      {
+        id: "fixture-land",
+        manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
+        nameStringIds: ["9000000"],
+      },
+    ],
+    locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
+    coverage: "data/coverage.dddddddddddddddd.json",
+    legend: "data/legend.eeeeeeeeeeeeeeee.json",
+  },
+  "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": manifestOf("fixture-land", [
+    layerOf("regional"),
+    layerOf("outdoor"),
+  ]),
+  "/data/regions/fixture-land/features.0000000000000000.json": {
+    region: "fixture-land",
+    features: FEATURES,
+  },
+  "/data/legend.eeeeeeeeeeeeeeee.json": {
+    pinTypes: [
+      { pinType: "Entrance", nameStringId: "9000200" },
+      { pinType: "Harbor" },
+      { pinType: "Rift" },
+      { pinType: "RoadSign", nameStringId: "9000201" },
+      { pinType: "Whetstone" },
+    ],
+    categories: [
+      { id: "general", nameStringId: "9000210" },
+      { id: "exploration", nameStringId: "9000211" },
+      { id: "buffs", nameStringId: "9000212" },
+      { id: "other" },
+      { id: "hidden" },
+    ],
+  },
+  "/data/strings/en.cccccccccccccccc.json": {
+    locale: "en",
+    strings: {
+      "9000000": "Fixture Land",
+      "9000001": "Fixture Crossing",
+      "9000200": "Entrance",
+      "9000201": "Signpost",
+      "9000210": "Common places",
+      "9000211": "Exploration",
+      "9000212": "Workshops",
+    },
+  },
+};
+
+beforeEach(async () => {
+  saveUrl();
+  localStorage.clear();
+  await page.viewport(1280, 800);
+  serve(FILES);
+  recordImages();
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  restoreUrl();
+  await page.viewport(414, 896);
+});
+const open = async (url: string) => (await openApp(url)).screen;
+const map = () => page.getByRole("application", { name: en.map.label });
+const sel = (): string | null => new URLSearchParams(location.search).get("sel");
+const layerValue = () => page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status");
+const card = () => page.getByRole("region", { name: en.feature.card });
+const storedView = (): unknown =>
+  JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null");
+/** Clicks the middle of the map until `done` holds. The pins are drawn a frame after they arrive, and the map reports a click 250 ms after it happens. */
+const clickMapUntil = async (done: () => boolean): Promise<void> => {
+  for (let attempt = 0; attempt < 5 && !done(); attempt++) {
+    await map().click();
+    await wait(500);
+  }
+  expect(done()).toBe(true);
+};
+
+test("the filter panel shows the game's category names and the counts of the region's pins", async () => {
+  await open("/fixture-land?x=100&y=50&res=2");
+  await expect.element(page.getByRole("region", { name: en.filters.heading })).toBeVisible();
+  await expect.element(showing(5, 6)).toBeVisible();
+  await expect.element(row("Common places", 3)).toHaveAttribute(...SHOWN);
+  await expect.element(row("Exploration", 1)).toHaveAttribute(...SHOWN);
+  await expect.element(row("Workshops", 1)).toHaveAttribute(...SHOWN);
+  await expect.element(row(en.filters.category.hidden, 1)).toHaveAttribute(...HIDDEN);
+  await expect.element(row(en.filters.expansion.base, 4)).toHaveAttribute(...SHOWN);
+  await expect
+    .element(page.getByRole("button", { name: en.filters.heading }))
+    .not.toBeInTheDocument();
+});
+
+test("a click on a pin puts it in the URL without a new history entry and shows its card, and Close clears it", async () => {
+  await open("/fixture-land?x=100&y=50&res=2");
+  await expect.element(showing(5, 6)).toBeVisible();
+  const entries = history.length;
+  await clickMapUntil(() => sel() === CROSSING);
+  await expect
+    .element(card().getByRole("heading", { level: 3, name: "Fixture Crossing" }))
+    .toBeVisible();
+  await expect
+    .element(card().getByRole("button", { name: en.feature.open }))
+    .not.toBeInTheDocument();
+  expect(history.length).toBe(entries);
+  expect(new URLSearchParams(location.search).get("x")).toBe("100");
+  await card().getByRole("button", { name: en.feature.close }).click();
+  await expect.poll(sel).toBeNull();
+  await expect.element(card()).not.toBeInTheDocument();
+});
+
+test("a selection in the URL shows the card, with the type's name for a pin without a name of its own", async () => {
+  await open(`/fixture-land?x=0&y=0&res=2&sel=${MILL}`);
+  await expect.element(card().getByRole("heading", { level: 3, name: "Signpost" })).toBeVisible();
+  expect(sel()).toBe(MILL);
+});
+
+test("a click on the empty map clears the selection", async () => {
+  // Not at (0, 0): the label of Fixture Crossing, 50 px right and 25 px up of it, reaches there.
+  await open(`/fixture-land?x=0&y=-100&res=2&sel=${MILL}`);
+  await expect.element(card()).toBeVisible();
+  await clickMapUntil(() => sel() === null);
+  await expect.element(card()).not.toBeInTheDocument();
+});
+
+test("a pin of a hidden category cannot be clicked, and can again once the category is shown", async () => {
+  await open("/fixture-land?x=100&y=50&res=2");
+  await clickMapUntil(() => sel() === CROSSING);
+  await card().getByRole("button", { name: en.feature.close }).click();
+  await expect.poll(sel).toBeNull();
+  await row("Common places", 3).click();
+  await expect.element(showing(2, 6)).toBeVisible();
+  await quiet();
+  await map().click();
+  await wait(500);
+  expect(sel()).toBeNull();
+  await row("Common places", 3).click();
+  await clickMapUntil(() => sel() === CROSSING);
+});
+
+test("on a phone the filter panel is closed until the Filters button is pressed", async () => {
+  await page.viewport(390, 844);
+  await open("/fixture-land?x=100&y=50&res=2");
+  const button = page.getByRole("button", { name: en.filters.heading });
+  await expect.element(button).toHaveAttribute("aria-expanded", "false");
+  await expect
+    .element(page.getByRole("region", { name: en.filters.heading }))
+    .not.toBeInTheDocument();
+  await expect.element(map()).toBeVisible();
+  await button.click();
+  await expect.element(button).toHaveAttribute("aria-expanded", "true");
+  await expect.element(row("Common places", 3)).toHaveAttribute(...SHOWN);
+  await clickMapUntil(() => sel() === CROSSING);
+});
+
+test("a move stores the view with its layer, and a later visit without a view returns to it", async () => {
+  const first = await open("/fixture-land?x=100&y=50&res=4&layer=outdoor");
+  await expect.poll(storedView).toEqual({ x: 100, y: 50, res: 4, layer: "outdoor" });
+  await first.unmount();
+  await open("/fixture-land");
+  await expect.poll(() => location.search).toBe("?x=100&y=50&res=4&layer=outdoor");
+  await expect.element(layerValue()).toHaveTextContent(en.map.layer.outdoor);
+});
+
+test("a link that names a view or a layer is not replaced by the stored view", async () => {
+  localStorage.setItem(
+    "atlas.view.fixture-land",
+    JSON.stringify({ x: 100, y: 50, res: 4, layer: "outdoor" }),
+  );
+  const first = await open("/fixture-land?x=-50&y=20&res=8");
+  await expect.element(layerValue()).toHaveTextContent(en.map.layer.regional);
+  await expect.poll(storedView).toEqual({ x: -50, y: 20, res: 8, layer: "regional" });
+  expect(location.search).toBe("?x=-50&y=20&res=8");
+  await first.unmount();
+  localStorage.setItem(
+    "atlas.view.fixture-land",
+    JSON.stringify({ x: 100, y: 50, res: 4, layer: "outdoor" }),
+  );
+  await open("/fixture-land?layer=regional");
+  await expect.poll(() => location.search).toBe("?x=0&y=0&res=2&layer=regional");
+});

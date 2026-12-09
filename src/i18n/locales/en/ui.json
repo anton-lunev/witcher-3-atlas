@@ -28,6 +28,32 @@
       "unavailable": "{{name}} is not available"
     }
   },
+  "filters": {
+    "heading": "Filters",
+    "categories": "Categories",
+    "expansions": "Expansions",
+    "option": "{{name}} ({{number}})",
+    "showing": "{{visible}} of {{total}} shown",
+    "scrollUp": "Earlier rows",
+    "scrollDown": "Later rows",
+    "category": {
+      "general": "General",
+      "exploration": "Exploration",
+      "buffs": "Buffs",
+      "other": "Other",
+      "hidden": "Not on the game's map"
+    },
+    "expansion": {
+      "base": "Base game",
+      "heartsOfStone": "Hearts of Stone",
+      "bloodAndWine": "Blood and Wine"
+    }
+  },
+  "feature": {
+    "card": "Selected place",
+    "open": "Open floor plan",
+    "close": "Close"
+  },
   "about": {
     "heading": "About this atlas",
     "notice": "This is an unofficial fan work and is not approved/endorsed by CD PROJEKT RED.",

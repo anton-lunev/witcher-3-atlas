@@ -20,6 +20,11 @@ const NAMES = [
   "layer/switch/outdoor",
   "layer/switch/one-available",
   "layer/switch/focus",
+  "legend/row/shown",
+  "legend/row/hidden",
+  "legend/row/focus",
+  "legend/arrows/rest",
+  "card/feature/rest",
   ...[
     "frameMap",
     "frameInput",

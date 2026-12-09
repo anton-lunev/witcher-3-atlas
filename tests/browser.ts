@@ -78,6 +78,10 @@ export const fill = (text: string, values: Readonly<Record<string, string | numb
 /** Waits long enough for a late frame, request or navigation to show up. */
 export const quiet = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 300));
 
+/** Waits `ms` milliseconds: for a reaction that comes after a known delay. */
+export const wait = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
 /** A region manifest, encoded as the file holds it. */
 export const manifestOf = (
   id: string,

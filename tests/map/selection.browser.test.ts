@@ -31,6 +31,7 @@ import {
   HOVER_DELAY_MS,
   attachMapInteractions,
 } from "../../src/map/selection.ts";
+import { wait } from "../browser.ts";
 import { feature, glowSymbol, ringSymbol } from "../builders.ts";
 
 const FEATURES = [
@@ -69,7 +70,6 @@ const olFootprint = (
   footprint.set("minZ", minZ);
   return footprint;
 };
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 const mounted: Array<{ readonly outside: HTMLElement; readonly undo: () => void }> = [];
 afterEach(async () => {

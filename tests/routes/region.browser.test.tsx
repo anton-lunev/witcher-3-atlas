@@ -76,6 +76,7 @@ const FILES: Readonly<Record<string, unknown>> = {
 };
 
 beforeEach(() => {
+  localStorage.clear();
   saveUrl();
   serve(FILES);
   recordImages();

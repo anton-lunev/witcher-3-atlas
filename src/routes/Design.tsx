@@ -21,7 +21,9 @@ import {
 import { PinStyles } from "../map/symbols.ts";
 import { readMapTokens, type MapTokens } from "../map/tokens.ts";
 import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
+import { FilterList, FilterRow } from "../ui/MapFilters.tsx";
 import { UI_SYMBOL_NAMES } from "../ui/ui-element-names.ts";
 import { RegionName } from "../ui/RegionName.tsx";
 import { MapTab } from "../ui/TopBar.tsx";
@@ -151,6 +153,14 @@ export function Design(): ReactNode {
         </Box>
       </section>
 
+      <LegendBoxes />
+
+      <section className="flex flex-wrap items-start gap-[16px]">
+        <Box name="card/feature/rest">
+          <FeatureCard title={t("design.sampleLabel")} onOpen={ignore} onClose={ignore} />
+        </Box>
+      </section>
+
       <section className="flex flex-wrap items-start gap-[16px]">
         {FRAMES.map((frame) => (
           <Box
@@ -194,6 +204,74 @@ export function Design(): ReactNode {
         />
       </section>
     </div>
+  );
+}
+
+// The legend row's focus held still: the outline of its button and the selection frame of its band.
+const HELD_ROW_FOCUS = "[&_[data-part=band]]:after:visible [&_button]:w3-focus-held";
+
+/**
+ * The legend's rows and its arrows (docs/ui.md section 6.5), with the catalog's names. The rows
+ * show the road sign's symbol once an extraction is loaded.
+ */
+function LegendBoxes(): ReactNode {
+  const { t } = useTranslation();
+  const art = successOf(useDataAtom(pinArtAtom));
+  const icon = art?.symbols.get("RoadSign");
+  const general = t("filters.category.general");
+  const rows = [
+    general,
+    t("filters.category.exploration"),
+    t("filters.category.buffs"),
+    t("filters.category.other"),
+    t("filters.category.hidden"),
+    t("filters.expansion.base"),
+    t("filters.expansion.heartsOfStone"),
+    t("filters.expansion.bloodAndWine"),
+  ];
+  return (
+    <section className="flex flex-wrap items-start gap-[16px]">
+      <Box name="legend/row/shown">
+        <FilterRow name={general} number={12} shown icon={icon} art={art} onToggle={ignore} />
+      </Box>
+      <Box name="legend/row/hidden">
+        <FilterRow
+          name={general}
+          number={12}
+          shown={false}
+          icon={icon}
+          art={art}
+          onToggle={ignore}
+        />
+      </Box>
+      <Box name="legend/row/focus" pulse="first" className={HELD_ROW_FOCUS}>
+        <FilterRow name={general} number={12} shown icon={icon} art={art} onToggle={ignore} />
+      </Box>
+      {/* Eight rows, one scrolled under the list's bottom, so that both arrows show. The list
+          starts at its bottom, where `scrollTop` is 0; a row above is -35. */}
+      <Box name="legend/arrows/rest" className="pt-[36px] pb-[38px]">
+        <div
+          ref={(box) => {
+            const list = box?.querySelector("[data-part=list]");
+            if (list !== null && list !== undefined) list.scrollTop = -35;
+          }}
+        >
+          <FilterList>
+            {rows.map((name, index) => (
+              <FilterRow
+                key={name}
+                name={name}
+                number={index}
+                shown
+                icon={undefined}
+                art={undefined}
+                onToggle={ignore}
+              />
+            ))}
+          </FilterList>
+        </div>
+      </Box>
+    </section>
   );
 }
 

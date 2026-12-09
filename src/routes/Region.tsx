@@ -1,22 +1,34 @@
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "../components/ui/button.tsx";
 import {
   DEFAULT_LOCALE,
   entryAtom,
   failureOf,
+  featuresAtom,
   isSettledFailure,
+  legendAtom,
   regionAtom,
   stringsAtom,
   successOf,
   useDataAtom,
 } from "../data/atlas-data.ts";
-import { regionName } from "../data/names.ts";
+import { featureLabel, regionName, textOf } from "../data/names.ts";
+import type { FeatureId } from "../data/schema.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
+import { FeatureLayer } from "../map/FeatureLayer.tsx";
+import { countFeatures } from "../map/filters.ts";
 import { LayerSwitch } from "../map/LayerSwitch.tsx";
+import { MapInteractions } from "../map/MapInteractions.tsx";
+import { pinArtAtom } from "../map/pin-art.ts";
 import { effectiveLayer } from "../map/region.ts";
+import { filtersAtom, lastViewAtom } from "../state/preferences.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
 import { TEXT_BUTTON } from "../ui/classes.ts";
+import { FeatureCard } from "../ui/FeatureCard.tsx";
+import { MapFilters } from "../ui/MapFilters.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { RegionName } from "../ui/RegionName.tsx";
 
@@ -42,7 +54,16 @@ export function Region(): ReactNode {
   const id = useRegionParam();
   const result = useDataAtom(regionAtom(id));
   const entry = useDataAtom(entryAtom);
-  const strings = useDataAtom(stringsAtom(DEFAULT_LOCALE));
+  const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
+  // Loading or failed counts as none: the map and the layer switch work without them, and the
+  // pins are badges until the art arrives.
+  const features = successOf(useDataAtom(featuresAtom(id)))?.features;
+  const legend = successOf(useDataAtom(legendAtom));
+  const art = successOf(useDataAtom(pinArtAtom));
+  const filters = useAtomValue(filtersAtom);
+  const [lastView, setLastView] = useAtom(lastViewAtom(id));
+  // Below 64 rem the legend is closed until the Filters button opens it (section 9.4).
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const { search, setSearch } = useRegionSearch();
 
   const region = successOf(result);
@@ -73,25 +94,88 @@ export function Region(): ReactNode {
   }
 
   const listed = successOf(entry)?.regions.find((candidate) => candidate.id === id);
-  const name = listed === undefined ? id : regionName(listed, successOf(strings));
-  const layer = effectiveLayer(region.manifest, search.layer);
+  const name = listed === undefined ? id : regionName(listed, strings);
+  const camera = cameraOf(search);
+  // The stored view counts only when the URL names neither a view nor a layer: a link always
+  // shows what it says.
+  const restored = camera === undefined && search.layer === undefined ? lastView : undefined;
+  const layer = effectiveLayer(region.manifest, search.layer ?? restored?.layer);
+  // The pins with a name of their own, the signposts and harbours, are labelled (section 7.2).
+  const labels = new Map<FeatureId, string>(
+    (features ?? []).flatMap((feature) => {
+      const text = textOf(strings, feature.nameStringId);
+      return text === undefined ? [] : [[feature.id, text] as const];
+    }),
+  );
+  // A selection that names no loaded feature shows no card and stays in the URL.
+  const selected = features?.find((feature) => feature.id === search.sel);
 
-  // Two stage layers around the map, so that the page reads heading, map, layer switch, which is
-  // also the column's order below 64 rem and the keyboard's order.
+  // Two stage layers around the map, so that the page reads heading, legend, map, layer switch,
+  // card: section 6.12's Tab order, which is also the column's order below 64 rem.
   return (
     <div className={`${MAP_SCREEN} flex flex-col gap-[10px] lg:block`}>
       <div className={STAGE}>
         <div className={`${PART} lg:top-[116.7px] lg:left-[59.2px]`}>
           <RegionName name={name} />
         </div>
+        {/* Task 12's search field goes here, before the Filters button and the legend. */}
+        <div className={`${PART} lg:hidden`}>
+          <Button
+            className={TEXT_BUTTON}
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            {t("filters.heading")}
+          </Button>
+        </div>
+        {/* Section 9.2: the legend's row 1 at (60.05, 856.6), anchored bottom left. Below 64 rem,
+            section 12's filter list on phones: the same rows in the panel fill, with room for
+            the arrows above and below the six rows. */}
+        <section
+          aria-label={t("filters.heading")}
+          className={`${PART} ${filtersOpen ? "" : "hidden"} lg:bottom-[calc(1080px-856.6px-35px)] lg:left-[60.05px] lg:block`}
+        >
+          <div className="max-lg:flex max-lg:justify-center max-lg:bg-w3-panel max-lg:py-[26px]">
+            <MapFilters
+              legend={legend}
+              strings={strings}
+              counts={countFeatures(features ?? [], filters)}
+              art={art}
+            />
+          </div>
+        </section>
       </div>
       <div className={MAP_BOX}>
         <AtlasMap
           region={region}
-          camera={cameraOf(search)}
+          camera={camera ?? restored}
           layer={layer}
-          onCameraChange={(camera) => setSearch(camera, { replace: true })}
-        />
+          onCameraChange={(next) => {
+            setSearch(restored?.layer === undefined ? next : { ...next, layer: restored.layer }, {
+              replace: true,
+            });
+            setLastView(layer === undefined ? next : { ...next, layer });
+          }}
+        >
+          {features === undefined ? null : (
+            <FeatureLayer
+              key={id}
+              features={features}
+              filters={filters}
+              selected={search.sel}
+              art={art}
+              labels={labels}
+            />
+          )}
+          {/* Task 13 replaces the four placeholders. */}
+          <MapInteractions
+            floorOf={() => undefined}
+            onSelect={(feature) => setSearch({ sel: feature }, { replace: true })}
+            onOpen={() => {}}
+            onPreview={() => {}}
+            onEnter={() => {}}
+          />
+        </AtlasMap>
       </div>
       <div className={STAGE}>
         {/* Section 9.2: the game's vignette (worldmap 786, Task 8's bitmap) in the game's mask,
@@ -106,9 +190,23 @@ export function Region(): ReactNode {
           <LayerSwitch
             manifest={region.manifest}
             value={layer}
-            onChange={(kind) => setSearch({ layer: kind }, { replace: true })}
+            onChange={(kind) => {
+              setSearch({ layer: kind }, { replace: true });
+              if (camera !== undefined) setLastView({ ...camera, layer: kind });
+            }}
           />
         </div>
+        {/* Section 6.8: the panel's bottom at y 974.22 and its left edge at x 642.27, anchored
+            bottom centre; below 64 rem, full width less 10 px each side, under the map. */}
+        {selected === undefined ? null : (
+          <div className={`${PART} lg:bottom-[calc(1080px-974.22px)] lg:left-[calc(50%-317.73px)]`}>
+            <FeatureCard
+              title={featureLabel(selected, strings, legend)}
+              onOpen={undefined}
+              onClose={() => setSearch({ sel: undefined }, { replace: true })}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

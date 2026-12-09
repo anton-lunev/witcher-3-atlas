@@ -18,6 +18,32 @@ export default interface Resources {
       "sampleLabel": "Novigrad",
       "title": "Components"
     },
+    "feature": {
+      "card": "Selected place",
+      "close": "Close",
+      "open": "Open floor plan"
+    },
+    "filters": {
+      "categories": "Categories",
+      "category": {
+        "buffs": "Buffs",
+        "exploration": "Exploration",
+        "general": "General",
+        "hidden": "Not on the game's map",
+        "other": "Other"
+      },
+      "expansion": {
+        "base": "Base game",
+        "bloodAndWine": "Blood and Wine",
+        "heartsOfStone": "Hearts of Stone"
+      },
+      "expansions": "Expansions",
+      "heading": "Filters",
+      "option": "{{name}} ({{number}})",
+      "scrollDown": "Later rows",
+      "scrollUp": "Earlier rows",
+      "showing": "{{visible}} of {{total}} shown"
+    },
     "home": {
       "intro": "An interactive map of the world of The Witcher 3: Wild Hunt.",
       "noData": "No map data was found. Run the extractor first.",

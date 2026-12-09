@@ -1,7 +1,14 @@
 import { expect, test } from "vitest";
 import { cameraOf, parseRegionSearch } from "../../src/state/url.ts";
 
-const EMPTY = { x: undefined, y: undefined, res: undefined, layer: undefined };
+const EMPTY = {
+  x: undefined,
+  y: undefined,
+  res: undefined,
+  layer: undefined,
+  sel: undefined,
+  floor: undefined,
+};
 
 test("valid fields are kept and every key is always present", () => {
   expect(parseRegionSearch({ x: 100, y: -50.5, res: 0.5, layer: "outdoor" })).toEqual({
@@ -11,7 +18,14 @@ test("valid fields are kept and every key is always present", () => {
     layer: "outdoor",
   });
   expect(parseRegionSearch({})).toEqual(EMPTY);
-  expect(Object.keys(parseRegionSearch({})).sort()).toEqual(["layer", "res", "x", "y"]);
+  expect(Object.keys(parseRegionSearch({})).sort()).toEqual([
+    "floor",
+    "layer",
+    "res",
+    "sel",
+    "x",
+    "y",
+  ]);
 });
 
 test("each invalid field is dropped on its own", () => {
@@ -34,7 +48,21 @@ test("each invalid field is dropped on its own", () => {
 });
 
 test("a camera needs all three numbers", () => {
-  expect(cameraOf({ x: 1, y: 2, res: 3, layer: undefined })).toEqual({ x: 1, y: 2, res: 3 });
-  expect(cameraOf({ x: 1, y: 2, res: undefined, layer: "outdoor" })).toBeUndefined();
+  expect(cameraOf({ ...EMPTY, x: 1, y: 2, res: 3 })).toEqual({ x: 1, y: 2, res: 3 });
+  expect(cameraOf({ ...EMPTY, x: 1, y: 2, layer: "outdoor" })).toBeUndefined();
   expect(cameraOf(EMPTY)).toBeUndefined();
+});
+
+test("a selection and a floor are kept when they are strings", () => {
+  expect(
+    parseRegionSearch({ sel: "fixture-land/RoadSign/fixture_crossing", floor: "cave.t" }),
+  ).toEqual({ ...EMPTY, sel: "fixture-land/RoadSign/fixture_crossing", floor: "cave.t" });
+  expect(parseRegionSearch({ sel: 5, floor: ["cave.t"] })).toEqual(EMPTY);
+  expect(parseRegionSearch({ x: 1, y: 2, res: 3, floor: "cave.t" })).toEqual({
+    ...EMPTY,
+    x: 1,
+    y: 2,
+    res: 3,
+    floor: "cave.t",
+  });
 });
