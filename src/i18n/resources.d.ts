@@ -138,6 +138,14 @@ export default interface Resources {
       "floorUp": "Floor above",
       "heading": "Keyboard shortcuts",
       "help": "Show this list",
+      "hints": {
+        "close": "Close",
+        "filters": "Filters",
+        "help": "Key guide",
+        "layer": "Map layer",
+        "quests": "Quests",
+        "search": "Search"
+      },
       "layer": "Switch to the next map layer",
       "open": "Key guide",
       "quests": "Open or close the quest panel",

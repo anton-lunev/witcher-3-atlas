@@ -68,7 +68,15 @@
     "floorDown": "Floor below",
     "floorUp": "Floor above",
     "help": "Show this list",
-    "quests": "Open or close the quest panel"
+    "quests": "Open or close the quest panel",
+    "hints": {
+      "search": "Search",
+      "close": "Close",
+      "layer": "Map layer",
+      "filters": "Filters",
+      "help": "Key guide",
+      "quests": "Quests"
+    }
   },
   "interior": {
     "title": "Interior layout",
