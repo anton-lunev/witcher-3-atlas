@@ -86,8 +86,8 @@
     "label": "Search places",
     "placeholder": "Search…",
     "noResults": "No places found",
-    "resultCount_one": "{{count}} place found",
-    "resultCount_other": "{{count}} places found",
+    "resultCount_one": "{{formatted}} place found",
+    "resultCount_other": "{{formatted}} places found",
     "results": "Search results"
   },
   "about": {
@@ -112,6 +112,7 @@
     "heading": "Quest journal",
     "tracker": "Tracked quest",
     "none": "No quests match the filters.",
+    "empty": "This region has no quests.",
     "back": "All quests",
     "unknown": "This quest is not in this region's data.",
     "reveal": "Reveal later stages",

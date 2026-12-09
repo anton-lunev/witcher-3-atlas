@@ -474,7 +474,7 @@ const resolveLockers = (
       ],
     ],
   };
-  const { index } = resolveQuests(
+  return resolveQuests(
     region,
     {
       sources: {
@@ -498,7 +498,6 @@ const resolveLockers = (
       keys: new Map(),
     },
   );
-  return index.quests[0];
 };
 const at = (x: number) => Schema.decodeSync(WorldPosition)({ x, y: 0, z: 0 });
 const locker = (index: number, positions: ReadonlyArray<WorldPosition>): CookedQuestPin => ({
@@ -516,7 +515,8 @@ const cooked = (recordIndex: number) => ({
 });
 
 test("a tag with several cooked records gives one location per distinct position, each naming its record", () => {
-  const quest = resolveLockers([locker(0, [at(5)]), locker(1, [at(1), at(5)])]);
+  const { index } = resolveLockers([locker(0, [at(5)]), locker(1, [at(1), at(5)])]);
+  const quest = index.quests[0];
   expect(quest?.objectives[0]?.locations).toEqual([
     { _tag: "Point", tag: "fq_locker", position: at(1), evidence: cooked(1) },
     { _tag: "Point", tag: "fq_locker", position: at(5), evidence: cooked(0) },
@@ -533,7 +533,8 @@ test("a start whose tag lies at two positions gives two starts of one marker, in
     depotPath: "lockers.w2phase",
     chunk: 7,
   };
-  const quest = resolveLockers([locker(0, [at(5), at(1)])], [marker]);
+  const { index } = resolveLockers([locker(0, [at(5), at(1)])], [marker]);
+  const quest = index.quests[0];
   const graph = { bundle: "startup.bundle", depotPath: "lockers.w2phase", index: 7 };
   expect(quest?.starts).toEqual([
     {
@@ -547,6 +548,59 @@ test("a start whose tag lies at two positions gives two starts of one marker, in
       location: { _tag: "Point", tag: "fq_locker", position: at(5), evidence: cooked(0) },
     },
   ]);
+});
+
+test("an unresolved start names its quest and tag in coverage", () => {
+  const { unresolved } = resolveLockers(
+    [locker(0, [at(1)])],
+    [
+      {
+        quest: Q1,
+        marker: "notice-board",
+        tag: "missing_board",
+        bundle: "startup.bundle",
+        depotPath: "lockers.w2phase",
+        chunk: 7,
+      },
+    ],
+  );
+  expect(unresolved).toEqual([
+    { kind: "quest-start", reference: `${Q1}#missing_board`, reason: "not-found" },
+  ]);
+});
+
+test.each([
+  ["count", 1.5, "count 1.5 is not an integer"],
+  ["count", Infinity, "count is not a finite number"],
+  ["world", NaN, "world is not a finite number"],
+])("a malformed objective %s (%s) names the journal", (field, value, reason) => {
+  const journal = writeResource({
+    chunks: [
+      {
+        className: "CJournalResource",
+        properties: [prop("entry", "handle:CJournalBase", { chunk: 1 })],
+      },
+      {
+        className: "CJournalQuest",
+        parent: 0,
+        properties: [
+          prop("guid", "CGUID", Q1),
+          prop("children", "array:2,0,ptr:CJournalContainerEntry", [{ chunk: 2 }]),
+        ],
+      },
+      {
+        className: "CJournalQuestPhase",
+        parent: 1,
+        properties: [prop("children", "array:2,0,ptr:CJournalContainerEntry", [{ chunk: 3 }])],
+      },
+      { className: "CJournalQuestObjective", parent: 2, properties: [prop(field, "Float", value)] },
+    ],
+  });
+  const file = "gameplay/journal/quests/broken.journal";
+  expect(corruptInput(() => readQuestSources(gameWith({ [file]: journal }), []))).toMatchObject({
+    file,
+    reason: `chunk 3: ${reason}`,
+  });
 });
 
 test("a children reference above the chunk count is corrupt input that names the journal and the quest chunk", () => {

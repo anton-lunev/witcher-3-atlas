@@ -38,13 +38,17 @@ const isStoredTransform = Schema.is(StoredTransform);
  * stored at all, is the identity. Anything but a plain record of those parts,
  * such as the `RawValue` of a transform that did not decode, is corrupt input.
  */
-export function transformOf(value: unknown, file: string): Transform {
+export function transformOf(
+  value: unknown,
+  file: string,
+): Transform & { readonly positionStored: boolean } {
   const stored = value === undefined ? {} : value;
   if (!isRecord(stored) || !isStoredTransform(stored)) {
     throw new CorruptInput({ file, offset: 0, reason: "not an EngineTransform" });
   }
   return {
     position: stored.position ?? { x: 0, y: 0, z: 0 },
+    positionStored: stored.position !== undefined,
     rotation: stored.rotation ?? { roll: 0, pitch: 0, yaw: 0 },
     scale: stored.scale ?? { x: 1, y: 1, z: 1 },
   };

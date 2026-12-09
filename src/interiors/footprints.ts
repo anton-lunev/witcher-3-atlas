@@ -2,6 +2,7 @@ import Feature from "ol/Feature";
 import Polygon from "ol/geom/Polygon";
 import VectorLayer from "ol/layer/Vector";
 import VectorSource from "ol/source/Vector";
+import { FOOTPRINT_LAYER_Z } from "../map/layer-order.ts";
 import { Fill, Stroke, Style } from "ol/style";
 import type { FloorId, InteriorIndex } from "../data/schema.ts";
 import { FOOTPRINT_OVERLAY } from "../map/selection.ts";
@@ -29,7 +30,7 @@ export function createFootprintLayer(index: InteriorIndex): FootprintVectorLayer
   const hover = new Style({ fill, stroke: new Stroke({ color: accent, width: 2 }) });
   const layer: FootprintVectorLayer = new VectorLayer({
     source: new VectorSource({ features }),
-    zIndex: 10,
+    zIndex: FOOTPRINT_LAYER_Z,
     properties: { overlay: FOOTPRINT_OVERLAY },
     style: (feature) => (feature.getId() === layer.get(HOVERED_FLOOR) ? hover : rest),
   });

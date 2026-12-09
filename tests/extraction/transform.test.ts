@@ -71,8 +71,9 @@ test("headingOf is the direction of local +X, from 0 up to 360", () => {
 });
 
 test("transformOf fills in what a file does not store", () => {
-  expect(transformOf(undefined, "a.w2l")).toEqual(IDENTITY);
-  expect(transformOf({}, "a.w2l")).toEqual(IDENTITY);
+  expect(transformOf(undefined, "a.w2l")).toEqual({ ...IDENTITY, positionStored: false });
+  expect(transformOf({}, "a.w2l")).toEqual({ ...IDENTITY, positionStored: false });
+  expect(transformOf({ position: IDENTITY.position }, "a.w2l").positionStored).toBe(true);
   expect(
     transformOf(
       { position: { x: 1, y: 2, z: 3 }, rotation: { roll: 0, pitch: 0, yaw: 45 } },
@@ -80,6 +81,7 @@ test("transformOf fills in what a file does not store", () => {
     ),
   ).toEqual({
     position: { x: 1, y: 2, z: 3 },
+    positionStored: true,
     rotation: { roll: 0, pitch: 0, yaw: 45 },
     scale: { x: 1, y: 1, z: 1 },
   });

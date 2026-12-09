@@ -105,7 +105,7 @@ OpenLayers has 129 modules in the lazy `Region` chunk and 51 in `SearchBox`, a c
 - The Rust and Babel compilers skipped the same four of ten deliberately wrong components and compiled the same six. Both honour `"use no memo"`.
 - Vitest runs components uncompiled in the `node` environment, because the plugin skips server-consumer environments (plugin issue #1535, open). In Browser Mode the component under test was the compiled one. Component tests run there; see Testing.
 - Components that call a library the compiler knows it cannot memoize safely are skipped and reported. `useVirtualizer` from TanStack Virtual is one, in both compilers.
-- Not verified: behaviour in a real browser, OpenLayers wrapper components, source-map accuracy, and why npm has no release after 0.158.0 while the OXC repository is at 0.162.0.
+- Compiled components run in Chromium in Vitest Browser Mode. Other browsers and source-map accuracy remain unverified.
 
 ## Effect 4
 
@@ -338,6 +338,12 @@ The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React
 - The generated `Button` and `Dialog` work compiled by React Compiler in Browser Mode (`tests/ui/shadcn.browser.test.tsx`): a real click, Escape closing the dialog, and focus returning to the opener.
 - `dialog.tsx` contains the literal word `Close`; `i18next-cli lint` honours the extract ignore list, so `i18next.config.ts` has `ignore: ["src/components/ui/**"]` under `extract`.
 - The stylesheet is the one of `docs/ui.md` section 2.3, in `src/index.css`. A generated component's own utilities come later in the output than the stylesheet's own `@utility` classes, and `cn` does not know that the two conflict, so such a class passed as `className` over a generated one needs the important modifier: `w3-type-header!` over `text-sm` in `TEXT_BUTTON`.
+
+### Agent bridge
+
+`@ui-sdk/react/agent` 0.1.0-beta.24 exposes named UI SDK controls through WebMCP. The bridge registers `snapshot`, `query` and `act` after the first render, and its registry includes controls already mounted at that point. The tests verify late registration, the WebMCP tools, and named controls and actions across the region, phone and dialog views.
+
+Vitest Browser Mode loads `tests/setup/ui-sdk-strict.ts` to turn UI SDK accessibility diagnostics into test failures. Tests use the same React components and keyboard, focus and dialog behavior as the app.
 
 ## Sharp
 

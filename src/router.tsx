@@ -31,6 +31,7 @@ const designRoute = createRoute({
 export const regionRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "$region",
+  remountDeps: ({ params }) => params.region,
   validateSearch: (input: Partial<RegionSearch> & SearchSchemaInput): RegionSearch =>
     parseRegionSearch(input),
   // On demand: the region page brings OpenLayers, which the home page does not need.

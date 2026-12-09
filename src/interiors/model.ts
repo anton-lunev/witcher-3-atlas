@@ -78,17 +78,6 @@ export function worldToFloor(floor: MappedFloor, point: PlanePoint): FloorPixel 
   return { u: image.width / 2 + a / metresPerPixel, v: image.height / 2 - b / metresPerPixel };
 }
 
-export function floorToWorld(floor: MappedFloor, pixel: FloorPixel): PlanePoint {
-  const { centre, metresPerPixel, image } = floor;
-  const yaw = floor.yaw * RADIANS_PER_DEGREE;
-  const a = (pixel.u - image.width / 2) * metresPerPixel;
-  const b = -(pixel.v - image.height / 2) * metresPerPixel;
-  return {
-    x: centre.x + a * Math.cos(yaw) - b * Math.sin(yaw),
-    y: centre.y + a * Math.sin(yaw) + b * Math.cos(yaw),
-  };
-}
-
 // Prefer the narrowest height range where floor volumes overlap.
 export function locateFloor(
   index: InteriorIndex,

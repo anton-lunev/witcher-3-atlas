@@ -132,6 +132,7 @@ test("the coverage report counts markers and lists the ones left out", () => {
     },
   ]);
   expect(coverage.unresolved.filter((entry) => entry.kind === "quest-start")).toEqual([
+    { kind: "quest-start", reference: `${Q1}#fq_roaster`, reason: "mobile-no-position" },
     {
       kind: "quest-start",
       reference: "gameplay/quests/fixture_loose.w2quest#2",

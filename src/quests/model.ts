@@ -182,7 +182,8 @@ export function floorMarkers(
   strings: StringsFile | undefined,
 ): ReadonlyArray<FloorMarker> {
   const markers = visibleObjectives(quest, revealed).flatMap((objective) => {
-    const label = textOf(strings, objective.textStringId) ?? objective.id;
+    const label = textOf(strings, objective.textStringId);
+    if (label === undefined) return [];
     return markersOf(quest.id, objective.id, objective.locations).flatMap(({ floorId, position }) =>
       floorId === undefined ? [] : [{ floorId, position, label }],
     );

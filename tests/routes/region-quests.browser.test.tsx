@@ -243,11 +243,19 @@ test("Q closes and opens the quest panel, like its toggle, which names the key",
   await expect.element(panel()).toBeVisible();
   await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
   await expect.element(toggle()).toHaveAttribute("aria-keyshortcuts", "Q");
+  const contracts = panel().getByRole("button", { name: en.quests.journalType.contract });
+  await contracts.click();
+  await expect.element(contracts).toHaveAttribute("aria-expanded", "false");
+  const quest = panel().getByRole("button", { name: "The Fixture Errand" });
+  quest.element().focus();
+  await expect.element(quest).toHaveFocus();
   await userEvent.keyboard("q");
   await expect.element(panel()).not.toBeInTheDocument();
+  await expect.element(toggle()).toHaveFocus();
   await expect.element(toggle()).toHaveAttribute("aria-expanded", "false");
   await userEvent.keyboard("q");
   await expect.element(panel()).toBeVisible();
+  await expect.element(contracts).toHaveAttribute("aria-expanded", "false");
   await toggle().click();
   await expect.element(panel()).not.toBeInTheDocument();
 });
@@ -362,6 +370,12 @@ test("a tracker click focuses the map and shows the selection frame on only the 
   await expect.poll(() => [param("x"), param("y")]).toEqual(["60", "-60"]);
   await expect.element(notice).toHaveAttribute("aria-current", "true");
   await expect.element(orchard).not.toHaveAttribute("aria-current");
+  history.back();
+  await expect.element(orchard).toHaveAttribute("aria-current", "true");
+  history.back();
+  await expect.poll(() => [param("x"), param("y")]).toEqual(["0", "0"]);
+  await expect.element(orchard).not.toHaveAttribute("aria-current");
+  await expect.element(notice).not.toHaveAttribute("aria-current");
 });
 
 test("the desktop tracker keeps its right anchor and leaves the legend's focus room clear", async () => {

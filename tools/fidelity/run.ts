@@ -198,9 +198,15 @@ export function boxInCapture(rect: Box, ratio: number): Box {
   };
 }
 
+function atlasUrl(baseUrl: string, path: string): URL {
+  const base = new URL(baseUrl);
+  if (!base.pathname.endsWith("/")) base.pathname += "/";
+  return new URL(path.replace(/^\//, ""), base);
+}
+
 /** The region page to photograph: Velen and Novigrad, or the atlas's first region without it. */
 async function regionToShow(baseUrl: string): Promise<string> {
-  const response = await fetch(new URL("/atlas.json", baseUrl));
+  const response = await fetch(atlasUrl(baseUrl, "atlas.json"));
   if (!response.ok) throw new Error(`/atlas.json answered ${response.status}`);
   const { regions } = Schema.decodeUnknownSync(AtlasRegions)(await response.json());
   const ids = regions.map((region) => region.id);
@@ -237,7 +243,7 @@ interface DesignPage {
  */
 async function openDesign(context: BrowserContext, baseUrl: string): Promise<DesignPage> {
   const page = await context.newPage();
-  await page.goto(new URL("/design", baseUrl).href);
+  await page.goto(atlasUrl(baseUrl, "design").href);
   await settle(page);
   const drawn = await page
     .waitForFunction((selector) => document.querySelector(selector) === null, UNDRAWN, {
@@ -254,7 +260,7 @@ async function openDesign(context: BrowserContext, baseUrl: string): Promise<Des
 /** Opens an app page and waits until its map is visible, the network idle and the fonts ready. */
 async function openMapPage(context: BrowserContext, baseUrl: string, path: string): Promise<Page> {
   const page = await context.newPage();
-  await page.goto(new URL(path, baseUrl).href);
+  await page.goto(atlasUrl(baseUrl, path).href);
   await page.getByRole("application", { name: en.map.label, exact: true }).waitFor();
   await settle(page);
   return page;

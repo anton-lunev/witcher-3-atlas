@@ -83,6 +83,7 @@ export default interface Resources {
     },
     "quests": {
       "back": "All quests",
+      "empty": "This region has no quests.",
       "heading": "Quest journal",
       "hidden_one": "{{count}} later objective is hidden.",
       "hidden_other": "{{count}} later objectives are hidden.",
@@ -124,8 +125,8 @@ export default interface Resources {
       "label": "Search places",
       "noResults": "No places found",
       "placeholder": "Search…",
-      "resultCount_one": "{{count}} place found",
-      "resultCount_other": "{{count}} places found",
+      "resultCount_one": "{{formatted}} place found",
+      "resultCount_other": "{{formatted}} places found",
       "results": "Search results"
     },
     "shortcuts": {

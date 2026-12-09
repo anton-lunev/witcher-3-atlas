@@ -15,6 +15,7 @@ import {
   field,
   floorButton,
   map,
+  openApp,
   restoreUrl,
   saveUrl,
   showing,
@@ -114,7 +115,7 @@ const registered = (on: ReadonlyArray<string>): string =>
   ["close", "filters", "floorDown", "floorUp", "help", "layer", "quests", "search", "searchPalette"]
     .map((id) => `${id}:${on.includes(id) ? "on" : "off"}`)
     .join(",");
-const UNLESS_FLOORS = ["filters", "help", "layer", "quests", "search", "searchPalette"];
+const PAGE_KEYS = ["help", "layer", "quests", "search", "searchPalette"];
 
 test("/ and Ctrl+K go to the search field, and keys typed there stay text", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
@@ -162,7 +163,7 @@ test("on a phone F opens and closes the filter panel, and Escape closes the card
   await expect.element(button).toHaveAttribute("aria-expanded", "true");
   await userEvent.keyboard("{Escape}");
   await expect.element(button).toHaveAttribute("aria-expanded", "false");
-  await expect.element(registrations()).toHaveTextContent(registered(UNLESS_FLOORS));
+  await expect.element(registrations()).toHaveTextContent(registered(["filters", ...PAGE_KEYS]));
 });
 
 test("[ and ] switch floors inside the dialog and Escape leaves the selected place", async () => {
@@ -171,17 +172,13 @@ test("[ and ] switch floors inside the dialog and Escape leaves the selected pla
   await expect.element(floorButton(1)).toHaveAttribute("aria-pressed", "true");
   floorButton(1).element().focus();
   await expect.element(floorButton(1)).toHaveFocus();
-  await expect
-    .element(registrations())
-    .toHaveTextContent(registered(["close", "floorUp", ...UNLESS_FLOORS]));
+  await expect.element(registrations()).toHaveTextContent(registered(["floorUp"]));
   const entries = history.length;
   await userEvent.keyboard("]");
   await expect.poll(() => param("floor")).toBe("house.2");
   await expect.element(floorButton(1)).toHaveAttribute("aria-pressed", "false");
   await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true");
-  await expect
-    .element(registrations())
-    .toHaveTextContent(registered(["close", "floorDown", ...UNLESS_FLOORS]));
+  await expect.element(registrations()).toHaveTextContent(registered(["floorDown"]));
   await userEvent.keyboard("]");
   expect(param("floor")).toBe("house.2");
   await userEvent.keyboard("[[");
@@ -207,6 +204,12 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
   await userEvent.keyboard("?");
   const help = page.getByRole("dialog", { name: en.shortcuts.heading });
   await expect.element(help).toBeVisible();
+  await expect.element(help).toHaveFocus();
+  await expect.element(registrations()).toHaveTextContent(registered([]));
+  const url = location.search;
+  await userEvent.keyboard("lqf/?{Control>}k{/Control}");
+  await expect.element(help).toHaveFocus();
+  expect(location.search).toBe(url);
   expect([...help.element().querySelectorAll("kbd")].map((key) => key.textContent)).toEqual([
     "/",
     "Ctrl+K",
@@ -264,10 +267,65 @@ test("a stored choice of off is read when the page opens", async () => {
 
 test("each shortcut is registered once, and the controls name their keys", async () => {
   await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
-  await expect.element(registrations()).toHaveTextContent(registered(["close", ...UNLESS_FLOORS]));
+  await expect.element(registrations()).toHaveTextContent(registered(["close", ...PAGE_KEYS]));
   await expect.element(field()).toHaveAttribute("aria-keyshortcuts", "/ Control+K");
   await expect
     .element(page.getByRole("button", { name: en.shortcuts.open }))
     .toHaveAttribute("aria-keyshortcuts", "?");
   await expect.element(layerSwitch()).toHaveAttribute("aria-keyshortcuts", "L");
+});
+
+test("page shortcuts leave the layer, journal, and phone filters alone inside a floor plan", async () => {
+  await page.viewport(390, 844);
+  await mount(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
+  await expect.element(dialog("Entrance")).toBeVisible();
+  const url = location.search;
+  await userEvent.keyboard("lqf/?{Control>}k{/Control}");
+  await expect.element(dialog("Entrance")).toBeVisible();
+  await expect
+    .element(page.getByRole("dialog", { name: en.shortcuts.heading }))
+    .not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog("Entrance")).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: en.filters.heading }))
+    .toHaveAttribute("aria-expanded", "false");
+  await expect
+    .element(page.getByRole("button", { name: en.quests.heading, exact: true }))
+    .toHaveAttribute("aria-expanded", "false");
+  expect(param("layer")).toBe(new URLSearchParams(url).get("layer"));
+  await expect.element(field()).not.toHaveFocus();
+});
+
+test("desktop F leaves the phone filters closed when the viewport narrows", async () => {
+  await open("/fixture-land?x=-100&y=-150&res=0.5");
+  await expect.element(registrations()).toHaveTextContent(registered(PAGE_KEYS));
+  await userEvent.keyboard("f");
+  await page.viewport(390, 844);
+  await expect
+    .element(page.getByRole("button", { name: en.filters.heading }))
+    .toHaveAttribute("aria-expanded", "false");
+});
+
+test.each([320, 360])(
+  "the open phone legend fits a %s px viewport without sideways scroll",
+  async (width) => {
+    await page.viewport(width, 844);
+    await openApp("/fixture-land?x=-100&y=-150&res=0.5");
+    await expect.element(map()).toBeVisible();
+    expect(document.documentElement.scrollWidth).toBe(width);
+    await page.getByRole("button", { name: en.filters.heading }).click();
+    await expect.element(showing(3, 3)).toBeVisible();
+    expect(document.documentElement.scrollWidth).toBe(width);
+  },
+);
+
+test("deselecting a place with the keyboard returns focus to the map", async () => {
+  await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
+  const deselect = card().getByRole("button", { name: en.feature.close });
+  await expect.element(deselect).toBeVisible();
+  deselect.element().focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(card()).not.toBeInTheDocument();
+  await expect.element(map()).toHaveFocus();
 });

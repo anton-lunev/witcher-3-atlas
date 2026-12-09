@@ -198,13 +198,13 @@ export function floorAt(interiors: InteriorIndex, position: WorldPosition): Floo
   return locateFloor(interiors, position)?.id;
 }
 
-/** An empty tag index; its visitor records every tag of every entity it is handed. */
+/** An empty tag index; its visitor records tags with a stored position. */
 export function createTagIndex(): TagIndex {
   const places = new Map<string, Array<TaggedPlace>>();
   return {
     visitor: (entities) => {
       for (const entity of entities) {
-        if (entity.tags.length === 0) {
+        if (entity.tags.length === 0 || !entity.transform.positionStored) {
           continue;
         }
         const place: TaggedPlace = {
@@ -293,11 +293,19 @@ function readJournal(resource: Resource, bundle: string): JournalQuest | undefin
   const quest = chunkFields(resource, chunk);
   const objective = (objectiveChunk: Cr2wChunk): JournalObjective => {
     const fields = chunkFields(resource, objectiveChunk);
-    const world = fields.number("world");
+    const world = fields.finite("world");
+    const count = fields.finite("count");
+    if (count !== undefined && !Number.isInteger(count)) {
+      throw new CorruptInput({
+        file: resource.file,
+        offset: 0,
+        reason: `chunk ${objectiveChunk.index}: count ${count} is not an integer`,
+      });
+    }
     return {
       guid: fields.required("guid", fields.string),
       titleStringId: titleOf(fields),
-      count: fields.number("count"),
+      count,
       mutuallyExclusive: fields.boolean("mutuallyExclusive") ?? false,
       area: world === undefined ? undefined : world - 1,
       pins: childrenOf(resource, objectiveChunk, "CJournalQuestMapPin").map(
@@ -319,7 +327,7 @@ function readJournal(resource: Resource, bundle: string): JournalQuest | undefin
     titleStringId: titleOf(quest),
     type: lookup(resource, chunk, quest, "type", QUEST_TYPES, "main"),
     expansion: lookup(resource, chunk, quest, "contentType", EXPANSIONS, "base"),
-    area: quest.number("world"),
+    area: quest.finite("world"),
     phases: childrenOf(resource, chunk, "CJournalQuestPhase").map((phase) =>
       childrenOf(resource, phase, "CJournalQuestObjective").map(objective),
     ),
@@ -688,7 +696,11 @@ export function resolveQuests(
       }
       seen.add(key);
       const graph = { bundle: marker.bundle, depotPath: marker.depotPath, index: marker.chunk };
-      return locateTag(marker.tag, 0).locations.map((location): QuestStart => ({
+      const { locations, skip } = locateTag(marker.tag, 0);
+      if (skip !== undefined) {
+        unresolved.push({ kind: "quest-start", reference: `${guid}#${marker.tag}`, reason: skip });
+      }
+      return locations.map((location): QuestStart => ({
         marker: marker.marker,
         graph,
         location,

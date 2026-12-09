@@ -49,8 +49,6 @@ const CATEGORY_OF: ReadonlyMap<string, CategoryId> = new Map<string, CategoryId>
   ["Teleport", "hidden"],
 ]);
 
-export const KNOWN_PIN_TYPES: ReadonlyArray<string> = [...CATEGORY_OF.keys()];
-
 // Names that do not follow `map_location_<type in lower case>`. PlayerStash and
 // NoticeBoard do follow it (`map_location_playerstash`, `map_location_noticeboard`).
 const LABEL_KEY_EXCEPTIONS: ReadonlyMap<string, string> = new Map([

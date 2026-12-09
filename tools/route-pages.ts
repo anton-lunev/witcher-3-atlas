@@ -5,6 +5,7 @@ import { Order } from "effect";
 export const RESERVED_PAGES: ReadonlySet<string> = new Set([
   "index",
   "about",
+  "design",
   "all",
   "coverage",
   "atlas",
@@ -14,7 +15,9 @@ export const RESERVED_PAGES: ReadonlySet<string> = new Set([
 ]);
 
 export function routePages(regionIds: ReadonlyArray<string>): ReadonlyArray<string> {
-  return ["about.html", ...regionIds.map((id) => `${id}.html`)].toSorted(Order.String);
+  return ["about.html", "design.html", ...regionIds.map((id) => `${id}.html`)].toSorted(
+    Order.String,
+  );
 }
 
 export function writeRoutePages(distDir: string): ReadonlyArray<string> {

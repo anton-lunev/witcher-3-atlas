@@ -1,6 +1,13 @@
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
 import { Option, Schema } from "effect";
-import { FeatureId, FloorId, LayerKind, QuestId, RegionId } from "../data/schema.ts";
+import {
+  FeatureId,
+  FloorId,
+  LayerKind,
+  QuestId,
+  RegionId,
+  type ObjectiveId,
+} from "../data/schema.ts";
 import type { Camera } from "../map/camera.ts";
 
 // By ID, not the route object: this file does not import the router, so no cycle forms.
@@ -21,6 +28,17 @@ export const SEARCH_FIELDS = {
 export type RegionSearch = {
   readonly [K in keyof typeof SEARCH_FIELDS]: (typeof SEARCH_FIELDS)[K]["Type"] | undefined;
 };
+
+interface RegionHistory {
+  readonly floorOpened?: boolean | undefined;
+  readonly focusedObjective?: ObjectiveId | undefined;
+}
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    readonly atlasRegion?: RegionHistory;
+  }
+}
 
 const pick = <S extends Schema.ConstraintDecoder<unknown>>(
   schema: S,
@@ -52,21 +70,28 @@ export function useRegionParam(): RegionId {
 // A key set to `undefined` leaves the URL. A new history entry unless `replace` is set.
 export function useRegionSearch(): {
   readonly search: RegionSearch;
+  readonly historyState: RegionHistory | undefined;
+  readonly back: () => void;
   readonly setSearch: (
     patch: Partial<RegionSearch>,
-    options?: { readonly replace?: boolean },
+    options?: { readonly replace?: boolean; readonly state?: RegionHistory },
   ) => void;
 } {
   const search = regionApi.useSearch();
   const navigate = regionApi.useNavigate();
+  const router = useRouter();
+  const historyState = useRouterState({ select: ({ location }) => location.state.atlasRegion });
   return {
     search,
+    historyState,
+    back: () => router.history.back(),
     setSearch: (patch, options) => {
       void navigate({
         // `prev` has only the URL's keys, in its order. Parsing the merge writes every
         // key in SEARCH_FIELDS order, however the URL got here.
         search: (prev) => parseRegionSearch({ ...prev, ...patch }),
         replace: options?.replace ?? false,
+        state: (prev) => ({ atlasRegion: { ...prev.atlasRegion, ...options?.state } }),
       });
     },
   };

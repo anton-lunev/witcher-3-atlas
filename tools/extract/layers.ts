@@ -1,7 +1,7 @@
 import { type Cr2wChunk, parseResource } from "./cr2w.ts";
 import type { Game, GameResource } from "./game.ts";
 import { chunkFields } from "./stored-fields.ts";
-import { type Transform, transformOf } from "./transform.ts";
+import { transformOf } from "./transform.ts";
 
 export type { Transform } from "./transform.ts";
 
@@ -15,7 +15,7 @@ export interface LayerEntity {
   /** "" when not stored. */
   readonly guid: string;
   readonly tags: ReadonlyArray<string>;
-  readonly transform: Transform;
+  readonly transform: ReturnType<typeof transformOf>;
   /** The depot path of the `.w2ent` the entity is created from. */
   readonly template: string | undefined;
   readonly properties: Readonly<Record<string, unknown>>;

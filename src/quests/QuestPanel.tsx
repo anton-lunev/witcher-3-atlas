@@ -205,6 +205,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
   const groupName = (type: QuestType) => t(QUEST_TYPE_KEYS[type]);
   const crest = CRESTS[props.quests.region] ?? "crestAny";
   const quest = props.quests.quests.find(({ id }) => id === props.selected);
+  const title = textOf(props.strings, quest?.titleStringId);
   const onBack = () => props.onSelect(undefined);
   const groups = QuestType.literals
     .filter((type) => !(filters.hiddenQuestTypes ?? []).includes(type))
@@ -223,7 +224,9 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
   const content =
     props.selected === undefined ? (
       groups.length === 0 ? (
-        <p className="text-w3-body w3-type-body">{t("quests.none")}</p>
+        <p className="text-w3-body w3-type-body">
+          {props.quests.quests.length === 0 ? t("quests.empty") : t("quests.none")}
+        </p>
       ) : (
         <Accordion
           multiple
@@ -257,7 +260,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
           ))}
         </Accordion>
       )
-    ) : quest === undefined ? (
+    ) : quest === undefined || title === undefined ? (
       <div className="flex flex-col items-start gap-2.5">
         <p className="text-w3-body w3-type-body">{t("quests.unknown")}</p>
         <TextButton className={TEXT_BUTTON} onClick={onBack}>
@@ -267,6 +270,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     ) : (
       <QuestDetail
         quest={quest}
+        title={title}
         crest={crest}
         strings={props.strings}
         interiors={props.interiors}
@@ -293,6 +297,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
 
 function QuestDetail({
   quest,
+  title,
   crest,
   strings,
   interiors,
@@ -300,6 +305,7 @@ function QuestDetail({
   onBack,
 }: Pick<QuestPanelProps, "strings" | "interiors" | "onFocus"> & {
   readonly quest: Quest;
+  readonly title: string;
   readonly crest: UiSymbolName;
   readonly onBack: () => void;
 }): ReactNode {
@@ -309,16 +315,14 @@ function QuestDetail({
   const hidden = hiddenCount(quest, revealed);
   return (
     <div className="flex flex-col items-start gap-2.5">
-      <QuestDetailHeader
-        type={quest.type}
-        crest={crest}
-        title={textOf(strings, quest.titleStringId) ?? quest.id}
-      />
+      <QuestDetailHeader type={quest.type} crest={crest} title={title} />
       <TextButton className={TEXT_BUTTON} onClick={onBack}>
         {t("quests.back")}
       </TextButton>
       <ol className="w-full space-y-1.5">
         {visibleObjectives(quest, revealed).map((objective) => {
+          const text = textOf(strings, objective.textStringId);
+          if (text === undefined) return null;
           const focus = focusOf(objective, quest.id, interiors);
           const markers = markersOf(quest.id, objective.id, objective.locations);
           const labels = [
@@ -331,7 +335,7 @@ function QuestDetail({
           return (
             <QuestObjectiveRow
               key={objective.id}
-              text={textOf(strings, objective.textStringId) ?? objective.id}
+              text={text}
               labels={labels}
               onFocusObjective={focus === undefined ? undefined : () => onFocus(focus)}
             />
