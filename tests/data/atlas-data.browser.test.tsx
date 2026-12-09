@@ -52,6 +52,7 @@ const ALL = {
   "/data/regions/fixture-land/features.dddddddddddddddd.json": FEATURES,
   "/data/strings/en.bbbbbbbbbbbbbbbb.json": STRINGS,
 };
+const urls = (spy: ReturnType<typeof serve>): Array<string> => requestedUrls(spy).toSorted();
 const withData = <A, E>(read: (data: AtlasData["Service"]) => Effect.Effect<A, E>) =>
   Effect.runPromise(
     Effect.gen(function* () {
@@ -118,7 +119,7 @@ test("two readers of one region cause one request for each file", async () => {
     .toBeVisible();
   await expect.element(page.getByText("features: 0")).toBeVisible();
   await expect.element(page.getByText("string: Fixture Land")).toBeVisible();
-  expect(requestedUrls(spy).toSorted()).toEqual(Object.keys(ALL).sort());
+  expect(urls(spy)).toEqual(Object.keys(ALL).sort());
 });
 
 test("a wrong field type is a decode error and is not retried", async () => {
@@ -130,7 +131,7 @@ test("a wrong field type is a decode error and is not retried", async () => {
   await expect
     .element(page.getByText(`bad: ManifestDecodeError ${MANIFEST_URL} decode`))
     .toBeVisible();
-  expect(requestedUrls(spy).toSorted()).toEqual(["/atlas.json", MANIFEST_URL]);
+  expect(urls(spy)).toEqual(["/atlas.json", MANIFEST_URL]);
 });
 
 test("a body that is not JSON is a decode error and is not retried", async () => {
@@ -141,7 +142,7 @@ test("a body that is not JSON is a decode error and is not retried", async () =>
   await expect
     .element(page.getByText("html: ManifestDecodeError /atlas.json decode"))
     .toBeVisible();
-  expect(requestedUrls(spy).toSorted()).toEqual(["/atlas.json"]);
+  expect(urls(spy)).toEqual(["/atlas.json"]);
 });
 
 test("an HTTP 404 is a request error after one retry", async () => {
@@ -150,7 +151,7 @@ test("an HTTP 404 is a request error after one retry", async () => {
   await expect
     .element(page.getByText(`gone: ManifestRequestError ${MANIFEST_URL} 404`))
     .toBeVisible();
-  expect(requestedUrls(spy).toSorted()).toEqual(["/atlas.json", MANIFEST_URL, MANIFEST_URL]);
+  expect(urls(spy)).toEqual(["/atlas.json", MANIFEST_URL, MANIFEST_URL]);
 });
 
 test("a region the entry does not list fails without a request of its own", async () => {
@@ -159,7 +160,7 @@ test("a region the entry does not list fails without a request of its own", asyn
   await expect
     .element(page.getByText("unknown: ManifestNotListedError /atlas.json atlantis"))
     .toBeVisible();
-  expect(requestedUrls(spy).toSorted()).toEqual(["/atlas.json"]);
+  expect(urls(spy)).toEqual(["/atlas.json"]);
 });
 
 test("a network failure has status 0", async () => {
@@ -205,7 +206,7 @@ test.each<FailedThenServed>([
     );
     expect(failed).toMatchObject({ _tag: "ManifestRequestError", url, status: 500 });
     expect(loaded).toBe(value);
-    expect(requestedUrls(spy).toSorted()).toEqual(requests);
+    expect(urls(spy)).toEqual(requests);
   },
 );
 
@@ -213,7 +214,7 @@ test("a locale the entry does not list fails without a request of its own", asyn
   const spy = serve(ALL);
   const error = await withData((data) => Effect.flip(data.strings(locale("xx"))));
   expect(error).toMatchObject({ _tag: "ManifestNotListedError", url: "/atlas.json", id: "xx" });
-  expect(requestedUrls(spy).toSorted()).toEqual(["/atlas.json"]);
+  expect(urls(spy)).toEqual(["/atlas.json"]);
 });
 
 test("a manifest read twice in sequence is requested once", async () => {
@@ -221,5 +222,5 @@ test("a manifest read twice in sequence is requested once", async () => {
   await withData((data) =>
     Effect.andThen(data.region(region("fixture-land")), data.region(region("fixture-land"))),
   );
-  expect(requestedUrls(spy).toSorted()).toEqual(["/atlas.json", MANIFEST_URL]);
+  expect(urls(spy)).toEqual(["/atlas.json", MANIFEST_URL]);
 });

@@ -182,6 +182,8 @@ test("a region the entry lists whose manifest answers 404 is a failed load, not 
   expect(page.getByRole("heading", { level: 2, name: en.region.notFound }).query()).toBeNull();
 });
 
+const requestsFor = (spy: ReturnType<typeof serve>, url: string): number =>
+  requestedUrls(spy).filter((requested) => requested === url).length;
 const nav = (name: string) => page.getByRole("navigation").getByRole("link", { name });
 
 test("a region that failed to load is requested again when its page is opened again", async () => {
@@ -192,19 +194,19 @@ test("a region that failed to load is requested again when its page is opened ag
     .element(page.getByRole("heading", { level: 2, name: en.region.loadFailed }))
     .toBeVisible();
   // the request and its one retry
-  expect(requestedUrls(spy).filter((url) => url === manifest)).toHaveLength(2);
+  expect(requestsFor(spy, manifest)).toBe(2);
   serve(FILES);
   await nav(en.nav.home).click();
   await page.getByRole("link", { name: "Fixture Land" }).click();
   await expect.element(page.getByRole("heading", { level: 2, name: "Fixture Land" })).toBeVisible();
-  expect(requestedUrls(spy).filter((url) => url === manifest)).toHaveLength(3);
+  expect(requestsFor(spy, manifest)).toBe(3);
 });
 
 test("an entry manifest that failed to load is requested again when the home page is opened again", async () => {
   const spy = serve(FILES, { "/atlas.json": 500 });
   await openApp("/");
   await expect.element(page.getByText(en.home.noData)).toBeVisible();
-  expect(requestedUrls(spy).filter((url) => url === "/atlas.json")).toHaveLength(2);
+  expect(requestsFor(spy, "/atlas.json")).toBe(2);
   serve(FILES);
   await nav(en.nav.about).click();
   await expect.element(page.getByRole("heading", { name: en.about.heading })).toBeVisible();
@@ -212,7 +214,7 @@ test("an entry manifest that failed to load is requested again when the home pag
   await expect.element(page.getByRole("link", { name: "Fixture Land" })).toBeVisible();
   expect(page.getByText(en.home.noData).query()).toBeNull();
   // the entry and the strings atoms both read it again, and share the one request
-  expect(requestedUrls(spy).filter((url) => url === "/atlas.json")).toHaveLength(3);
+  expect(requestsFor(spy, "/atlas.json")).toBe(3);
 });
 
 test("a layer switch keeps the same map", async () => {
