@@ -24,7 +24,7 @@ type GameColourToken = Exclude<
 >;
 
 /** Each pin token's game value (docs/ui.md section 2.2). */
-export const GAME_COLOURS: Readonly<Record<GameColourToken, string>> = {
+const GAME_COLOURS: Readonly<Record<GameColourToken, string>> = {
   glyph: "#ffffff",
   outline: "#373535",
   detail: "#343433",

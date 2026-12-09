@@ -15,7 +15,7 @@ export const MAP_SCALE = (1.5 * 86686) / 65536;
 /** The filter list renderer's placement of the pin sprite, section 7.1. */
 export const LEGEND_SCALE = 117964 / 65536;
 /** CSS px round each sprite for the selection glow (Task 8's `pinGlow`), section 7.1. */
-export const GLOW_ROOM = 8;
+const GLOW_ROOM = 8;
 
 /** Twips per stage pixel. */
 export const TWIPS_PER_PIXEL = 20;
@@ -261,7 +261,7 @@ function boxPass(
 /**
  * Flash's blur: `passes` times a horizontal then a vertical box of `boxX` and `boxY` device
  * pixels, centred, each end pixel weighted by its overlap. A width of 1 or less leaves the
- * channel as it is.
+ * channel as it is; when nothing is blurred, `alpha` itself comes back.
  */
 export function boxBlurAlpha(
   alpha: Float32Array,
@@ -275,7 +275,7 @@ export function boxBlurAlpha(
   for (let pass = 0; pass < passes; pass++) {
     result = boxPass(boxPass(result, width, height, boxX, true), width, height, boxY, false);
   }
-  return result === alpha ? alpha.slice() : result;
+  return result;
 }
 
 /** The canvas pixels round a sprite for the selection glow at `pixelRatio`. */

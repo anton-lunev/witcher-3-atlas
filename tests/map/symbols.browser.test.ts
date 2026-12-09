@@ -63,3 +63,21 @@ test("the same arguments give the same Style, until the tokens, the art or the l
     false,
   ]);
 });
+
+test("a symbol is drawn once for its pin and its clusters, and again after the tokens or the art change", () => {
+  const tokens = readMapTokens(document.documentElement);
+  let language = "en";
+  const styles = new PinStyles(ART, tokens, 1, () => language);
+  const drawn = () => styles.pin("RoadSign", false).getImage()?.getImage(1);
+  const first = drawn();
+  styles.cluster(3, "RoadSign", false);
+  styles.cluster(4, "RoadSign", false);
+  // A new language makes new styles, but the symbol is the same drawing.
+  language = "de";
+  expect(drawn()).toBe(first);
+  styles.setTokens(tokens);
+  const afterTokens = drawn();
+  expect(afterTokens).not.toBe(first);
+  styles.setArt(ART);
+  expect(drawn()).not.toBe(afterTokens);
+});

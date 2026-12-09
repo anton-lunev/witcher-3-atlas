@@ -1,6 +1,5 @@
 // The pin layer: filter, then cluster, then draw the game's symbols. OpenLayers does all three; the
 // current filters, selection and labels live in one object the layer holds, not in React state.
-import { Schema } from "effect";
 import i18next from "i18next";
 import Feature, { type FeatureLike } from "ol/Feature";
 import { boundingExtent, type Extent } from "ol/extent";
@@ -9,7 +8,7 @@ import VectorLayer from "ol/layer/Vector";
 import Cluster from "ol/source/Cluster";
 import VectorSource from "ol/source/Vector";
 import type Style from "ol/style/Style";
-import { FeatureId, type Feature as AtlasFeature } from "../data/schema.ts";
+import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
 import type { Filters } from "../state/preferences.ts";
 import { isVisible } from "./filters.ts";
 import type { PinArt } from "./pin-symbols.ts";
@@ -22,7 +21,6 @@ export const PIN_OVERLAY = "pins";
 export const CLUSTER_DISTANCE = 40;
 
 const PIN_LAYER_Z = 20;
-const PIN_TYPE = "pinType";
 
 type PinFeature = Feature<Point>;
 
@@ -46,14 +44,9 @@ const stateOf = (layer: VectorLayer<Cluster>): PinLayerState => {
   return state;
 };
 
-/** The pins of a cluster feature; none for anything else. */
-const membersOf = (cluster: FeatureLike): ReadonlyArray<Feature> => {
-  const members: unknown = cluster.get("features");
-  return Array.isArray(members) ? members.filter((member) => member instanceof Feature) : [];
-};
-
-/** What the style needs of a cluster, recorded once when OpenLayers makes it. */
+/** What the layer needs of a cluster, recorded once when OpenLayers makes it. */
 interface ClusterFacts {
+  /** The members' atlas features in source order. */
   readonly members: ReadonlyArray<AtlasFeature>;
   /** The members' pin type when they all share one. */
   readonly shared: string | undefined;
@@ -63,9 +56,12 @@ const clusterFacts = new WeakMap<FeatureLike, ClusterFacts>();
 
 const NO_FACTS: ClusterFacts = { members: [], shared: undefined };
 
+/** A cluster's recorded facts; no members for anything that is not a cluster of this layer. */
+const factsOf = (cluster: FeatureLike): ClusterFacts => clusterFacts.get(cluster) ?? NO_FACTS;
+
 /** A pin is its symbol, with its label if it has one; a cluster is its one type's symbol or the badge. */
 function styleOf(state: PinLayerState, cluster: FeatureLike): Style | Array<Style> {
-  const { members, shared } = clusterFacts.get(cluster) ?? NO_FACTS;
+  const { members, shared } = factsOf(cluster);
   const selected = members.some((member) => member.id === state.selected);
   const [only] = members;
   if (members.length === 1 && only !== undefined) {
@@ -99,10 +95,7 @@ export function createFeatureLayer(
     features: new WeakMap(),
   };
   const pins = features.map((feature, order) => {
-    const pin: PinFeature = new Feature({
-      geometry: new Point([feature.position.x, feature.position.y]),
-      [PIN_TYPE]: feature.pinType,
-    });
+    const pin: PinFeature = new Feature(new Point([feature.position.x, feature.position.y]));
     pin.setId(feature.id);
     state.features.set(pin, { feature, order });
     return pin;
@@ -180,19 +173,12 @@ export function refreshLayerTokens(layer: VectorLayer<Cluster>): void {
   layer.changed();
 }
 
-const decodeFeatureId = Schema.decodeUnknownSync(FeatureId);
-
 /** The IDs of a cluster's members in source order; none for anything that is not a cluster. */
 export function clusterMembers(cluster: FeatureLike): ReadonlyArray<FeatureId> {
-  return membersOf(cluster).map((member) => decodeFeatureId(member.getId()));
+  return factsOf(cluster).members.map((member) => member.id);
 }
 
 /** The extent of a cluster's members' positions. */
 export function clusterExtent(cluster: FeatureLike): Extent {
-  return boundingExtent(
-    membersOf(cluster).flatMap((member) => {
-      const geometry = member.getGeometry();
-      return geometry instanceof Point ? [geometry.getCoordinates()] : [];
-    }),
-  );
+  return boundingExtent(factsOf(cluster).members.map(({ position }) => [position.x, position.y]));
 }

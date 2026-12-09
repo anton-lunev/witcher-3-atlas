@@ -16,13 +16,13 @@ import {
 import type { MapTokens } from "./tokens.ts";
 
 /** The cluster badge, which has no original (section 12): a disc of the legend row's band. */
-export const BADGE_DIAMETER = 30;
+const BADGE_DIAMETER = 30;
 /** The legend counter's size. */
-export const BADGE_TEXT = 20;
+const BADGE_TEXT = 20;
 /** The panel frame's line, drawn at least one device pixel wide. */
-export const BADGE_LINE = 0.9;
+const BADGE_LINE = 0.9;
 /** The game's pin label (section 7.2). */
-export const LABEL_SIZE = 22;
+const LABEL_SIZE = 22;
 
 // The count box of a one-type cluster: its height and the room on each side of the count.
 const COUNT_BOX_HEIGHT = 24;
@@ -158,12 +158,14 @@ const iconOf = (sprite: Sprite, pixelRatio: number, right = 0, down = 0): Icon =
 
 /**
  * The styles of the pin layer, each made once for its arguments and kept until `setArt` or
- * `setTokens` clears them. A pin whose type has no symbol, or any pin while `art` is undefined,
+ * `setTokens` clears them; a type's symbol is drawn once for its pin and all its clusters. A pin whose type has no symbol, or any pin while `art` is undefined,
  * is the badge with the count 1. Counts are formatted for `language()`, the current language,
  * which is part of every cache key.
  */
 export class PinStyles {
   private readonly cache = new Map<string, Style>();
+  /** The drawn symbol sprites by `${pinType}|${selected}`, cleared with the styles. */
+  private readonly sprites = new Map<string, Sprite>();
   private readonly formats = new Map<string, Intl.NumberFormat>();
   private art: PinArt | undefined;
   private tokens: MapTokens;
@@ -184,12 +186,12 @@ export class PinStyles {
 
   setArt(art: PinArt | undefined): void {
     this.art = art;
-    this.cache.clear();
+    this.clear();
   }
 
   setTokens(tokens: MapTokens): void {
     this.tokens = tokens;
-    this.cache.clear();
+    this.clear();
   }
 
   pin(pinType: string, selected: boolean): Style {
@@ -232,6 +234,11 @@ export class PinStyles {
     });
   }
 
+  private clear(): void {
+    this.cache.clear();
+    this.sprites.clear();
+  }
+
   private cached(key: string, make: () => Style): Style {
     const keyed = `${this.language() ?? ""}|${key}`;
     const known = this.cache.get(keyed);
@@ -256,10 +263,23 @@ export class PinStyles {
     return this.art?.symbols.get(pinType);
   }
 
+  /** The type's symbol at the map scale, drawn once and shared by its pin and its clusters. */
   private symbolSprite(pinType: string, selected: boolean): Sprite | undefined {
     const symbol = this.symbol(pinType);
     if (symbol === undefined || this.art === undefined) return undefined;
-    return symbolSprite(symbol, this.art, this.tokens, this.pixelRatio, MAP_SCALE, selected);
+    const key = `${pinType}|${selected}`;
+    const known = this.sprites.get(key);
+    if (known !== undefined) return known;
+    const sprite = symbolSprite(
+      symbol,
+      this.art,
+      this.tokens,
+      this.pixelRatio,
+      MAP_SCALE,
+      selected,
+    );
+    this.sprites.set(key, sprite);
+    return sprite;
   }
 
   private badge(count: number): Sprite {
