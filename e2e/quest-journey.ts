@@ -23,7 +23,8 @@ export interface JourneyValues {
   readonly entrance?: { readonly id: string; readonly x: number; readonly y: number };
 }
 
-const param = (page: Page, name: string): string | null =>
+/** The value of a search parameter of the page's current URL. */
+export const param = (page: Page, name: string): string | null =>
   new URL(page.url()).searchParams.get(name);
 
 /**
@@ -99,10 +100,11 @@ export async function questJourney(
   expect(param(page, "sel")).toBe(selected);
   expect(param(page, "floor")).toBe(floor);
   expect(param(page, "layer")).toBe(target);
-  // Below 64 rem the quest panel starts closed on every page load, and the tracker shows the
-  // quest instead.
+  // From 64 rem the quest panel starts open on every page load; below it, it starts closed and
+  // the tracker shows the quest instead.
+  const panelOpen = await page.evaluate(() => matchMedia("(min-width: 64rem)").matches);
   const panelToggle = page.getByRole("button", { name: en.quests.heading, exact: true });
-  const panelOpen = (await panelToggle.getAttribute("aria-expanded")) === "true";
+  await expect(panelToggle).toHaveAttribute("aria-expanded", String(panelOpen));
   await expect(
     panelOpen
       ? page.getByRole("heading", { level: 2, name: title })
