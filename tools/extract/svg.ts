@@ -441,10 +441,6 @@ const deviceScale = (matrix: Matrix, perTwip: number): number => {
 /** Device pixels per twip of `view`. */
 const devicePerTwip = (view: SvgView): number => (view.width / view.box[2]) * view.ratio;
 
-/** Whether `view` draws the bitmap of `layer` at most one to one: none of its pixels is enlarged. */
-export const notEnlarged = (layer: { readonly matrix: Matrix }, view: SvgView): boolean =>
-  deviceScale(layer.matrix, devicePerTwip(view)) <= 1 + 1e-9;
-
 /** The Gaussian σ of Flash's blur in stage pixels: `passes` boxes of width `blur` (docs/ui.md section 4.5). */
 const sigma = (blur: number, passes: number): number =>
   Math.sqrt((passes * Math.max(blur * blur - 1, 0)) / 12);

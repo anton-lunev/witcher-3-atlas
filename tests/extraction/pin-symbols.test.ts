@@ -90,13 +90,13 @@ test("each pin's pictures are content-hashed files, one per pixel ratio, written
   expect(filesOf(join(out, "data")).some((name) => name.startsWith("pin-bitmap."))).toBe(false);
 });
 
-test("a pin that is one bitmap is a lossless WebP where it is not enlarged, an SVG where it is", () => {
+test("a pin that is one bitmap is a lossless raster at every ratio, enlarged or not", () => {
   const entrance = symbolsFile().symbols.find((symbol) => symbol.id === "Entrance");
-  expect(entrance?.map.files.map((file) => file.split(".").at(-1))).toEqual(["webp", "svg", "svg"]);
-  // The SVG embeds the bitmap, since an SVG drawn as an image loads nothing else.
-  const svg = readFileSync(join(out, entrance?.map.files[1] ?? ""), "utf8");
-  expect(svg).toMatch(/<image href="data:image\/(?:webp|png);base64,/);
-  expect(svg).not.toMatch(/href="(?!data:)/);
+  expect(entrance?.map.files.map((file) => file.split(".").at(-1))).toEqual([
+    expect.stringMatching(/^(?:webp|png)$/),
+    expect.stringMatching(/^(?:webp|png)$/),
+    expect.stringMatching(/^(?:webp|png)$/),
+  ]);
 });
 
 test("the pictures sit in JPEXS's pin box with the anchor where the old canvas drew it", () => {

@@ -804,7 +804,7 @@ That form is the extractor's model. Since Plan 04 Task SVG it is not published: 
 Each pin picture and each interface element is written at build time into the git-ignored `public/data/`, under `data/pins/` or `data/ui/`, as one file per device pixel ratio 1, 2 and 3, named `<element>.<content hash>.<extension>` (`tools/extract/art.ts`, `tools/extract/svg.ts`). The indexes name the three files and the size in whole CSS px; a pin's entry also names its anchor. A file whose content is the same at two ratios is written once.
 
 - **SVG** for every element that is not one bitmap. Chromium ignores `@media (resolution)` inside an SVG drawn as an image (measured), so each ratio has its own document, in which a stroke is at least one device pixel wide. The miter limit is written as 10, the canvas's: SVG's default is 4. A bitmap inside an element is embedded as a data URL, lossless WebP or PNG, whichever is smaller: an SVG drawn as an image loads nothing else. Where the bitmap is drawn smaller than its pixels, it is sampled on the ratio's device pixels first (bilinear, premultiplied, without mipmaps, `deviceSampled`), because Chromium mipmaps a bitmap inside an SVG image.
-- **Lossless WebP or PNG**, whichever is smaller, for an element that is one bitmap clipped to its own quad (`pureBitmap`, corners within 0.5 twips), at each ratio where none of its pixels is enlarged: it is sampled on that ratio's device pixels, the clip and the quad's edge each anti-aliased by area and the two coverages multiplied, as the canvas that drew these elements before did (measured against that canvas: trackerPinObjective within 8 levels in every pixel; the clip alone, or the quad alone, puts a pin's edge outside its fidelity thresholds). Where the bitmap is enlarged, the element stays an SVG embedding the bitmap, which the browser enlarges at the bitmap's own size. The map vignette (worldmap 786) is a bitmap the game enlarges to 2930.5 × 1053.5 px; it stays one lossless WebP or PNG at its own pixels, which the page enlarges.
+- **Lossless WebP or PNG**, whichever is smaller, for an element that is one bitmap clipped to its own quad (`pureBitmap`, corners within 0.5 twips), at every ratio: it is sampled on that ratio's device pixels, the clip and the quad's edge each anti-aliased by area and the two coverages multiplied, as the canvas that drew these elements before did (measured against that canvas: trackerPinObjective within 8 levels in every pixel; the clip alone, or the quad alone, puts a pin's edge outside its fidelity thresholds). An enlarged bitmap is sampled the same way, bilinearly, so the file is at the whole CSS px of the element's view box times the ratio and the page draws it at that box. Until Plan 04 Task SVG's fix round 1 an enlarged one stayed an SVG embedding the bitmap; the fidelity counts did not change (`docs/ui.md` section 11.6). A file at the bitmap's own pixels was not used: the page would have to draw it at the quad's size, which is fractional (the detail header band's 563.05 × 109.96, for one), and the indexes give each file only the whole-px box. The map vignette (worldmap 786) is a bitmap the game enlarges to 2930.5 × 1053.5 px; it stays one lossless WebP or PNG at its own pixels, which the page enlarges, because its box stretches with the map area.
 - **Text** of a pin is already glyph outlines in the model (DefineFont3), so it is written as paths.
 
 The simplification pass runs on every document: layers that draw nothing (an invisible paint, empty path data, an image clipped to nothing, a clip or filter left without layers) are dropped; path coordinates keep the model's tenth of a twip, other numbers at most 3 decimals (4 for opacities, 5 for matrices and placements); path data takes, per command, the shorter of the absolute and the relative form, without repeated letters or needless separators; colours take the three-digit form where they can; a run of fills or strokes of one paint shares one `<g>` that carries the paint. Paths are not joined into one path of several contours: Chromium anti-aliases such a path by another method, which took MagicLamp's map picture at ratio 1 from 10.94 % of pixels differing to 13.73 %, outside its threshold. SVGO 4.1.0 was not used: it installs 17 packages, 9.8 MB (svgo alone 1,494,938 bytes unpacked), to do what the pass does on the model, where the geometry is known, in about 150 lines.
@@ -814,12 +814,31 @@ Sizes, from build 5.0.0.1145604 (gzip level 9 per file):
 | Files | Count | Bytes | Gzip |
 |---|---|---|---|
 | Before: the two JSON files of layers and 34 PNGs | 36 | 587,425 | 335,471 |
-| After: all art files and the two indexes | 423 | 1,069,597 | 635,577 |
-| After, what a page at ratio 1 loads at most | 332 | 751,857 | 408,237 |
-| After, at ratio 2 | 332 | 797,398 | 425,224 |
-| After, at ratio 3 | 332 | 797,104 | 424,231 |
+| After: all art files and the two indexes | 450 | 1,578,806 | 1,168,918 |
+| After, what a page at ratio 1 loads at most | 332 | 751,912 | 405,103 |
+| After, at ratio 2 | 332 | 922,881 | 574,431 |
+| After, at ratio 3 | 332 | 1,068,003 | 719,853 |
 
-Most of the growth is the embedded bitmaps of the large interface elements (the selected tab's band, the quest detail headers, the dialog header), which base64 and gzip do not shrink.
+"At most" is every file of that ratio: the region page loads its region's pin types, `/design` all of them. Per ratio, without the two indexes (330 files; bytes / gzip):
+
+| Ratio | Vector parts of the SVGs | Embedded bitmaps, as base64 | WebP and PNG files |
+|---|---|---|---|
+| 1 | 449,442 / 209,485 | 133,126 / 101,233 (10) | 82,414 / 83,201 |
+| 2 | 449,121 / 209,422 | 139,814 / 106,488 (10) | 247,016 / 247,337 |
+| 3 | 449,133 / 209,424 | 139,814 / 106,488 (10) | 392,126 / 392,757 |
+
+The WebP files grew with fix round 1, which samples the enlarged bitmaps on the device pixels: from 425,224 to 574,431 bytes of gzip at ratio 2 and from 424,231 to 719,853 at ratio 3. Most of it is the dialog header (89,520 bytes at ratio 3) and the ten crests (19,496 to 27,080 bytes each at ratio 3; any, Isle of Mists and Spiral are one file). Base64 is not what makes the SVGs large: gzip takes it back to about the binary's size.
+
+The true bitmaps still embedded, each one quad among vector layers, at every ratio:
+
+| Element | Bitmaps | Vector shapes in the file, clip paths included |
+|---|---|---|
+| `EnemyDead` map and legend pictures | 1 | 2 |
+| `pinGlow` (symbol) and the selection glow (`pinGlow-selected`) | 1 | 5 |
+| `questDetailMain`, `questDetailSecondary`, `questDetailContract`, `questDetailTreasureHunt` | 1 each | 2 |
+| `tabSelectedBand` | 2 | 2 |
+
+Identical bitmaps embedded more than once within one ratio: none at ratio 1; two at ratios 2 and 3, each in two files. `EnemyDead`'s map and legend pictures embed the same 480-byte WebP, and `pinGlow` and the selection glow the same 1,262-byte one. A shared WebP is not possible as long as each stays one picture: an SVG drawn as an image loads no other file, and an OpenLayers `Icon` draws one image. Sharing would split each into a WebP and an SVG drawn over it, two `Icon`s on the map and two layers on the page, to save 1,742 bytes per ratio.
 
 ### References and what was not verified
 

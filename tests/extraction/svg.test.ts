@@ -5,7 +5,6 @@ import {
   deviceSampled,
   frameDocument,
   minifyPath,
-  notEnlarged,
   padded,
   pureBitmap,
   rasterPicture,
@@ -187,11 +186,6 @@ test("an element that is one bitmap clipped to its own quad is a raster, the sam
   expect(pureBitmap([image])).toBe(image);
   expect(pureBitmap([image, fill(SQUARE)])).toBeUndefined();
   expect(pureBitmap([imageLayer({ ...image, clip: "M0 0L40 0L40 80L0 80Z" })])).toBeUndefined();
-  const view = wholeView([0, 0, 80, 80], 1, 2);
-  expect([notEnlarged(image, wholeView([0, 0, 80, 80], 1, 1)), notEnlarged(image, view)]).toEqual([
-    true,
-    false,
-  ]);
   const raster = rasterPicture(
     image,
     wholeView([0, 0, 80, 80], 1, 1),

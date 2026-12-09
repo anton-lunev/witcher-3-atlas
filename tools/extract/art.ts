@@ -1,7 +1,7 @@
 // The art files (docs/data-sources.md, Art files): each element of the extractor's model written
 // as one file per device pixel ratio under `data/pins/` or `data/ui/`, named by its content hash.
 // An element that is one bitmap is written as a lossless WebP or PNG, whichever is smaller; every
-// other element as an SVG document (`svg.ts`).
+// other element as an SVG document (`svg.ts`), a bitmap inside it embedded.
 import { join } from "node:path";
 import sharp from "sharp";
 import type { ArtFile, ArtFiles, PinLayer, PinPicture } from "../../src/data/schema.ts";
@@ -10,7 +10,6 @@ import { encodePng } from "./png.ts";
 import {
   frameDocument,
   type ImageHref,
-  notEnlarged,
   pureBitmap,
   rasterPicture,
   RATIOS,
@@ -101,9 +100,8 @@ export class ArtWriter {
 
   /**
    * `layers` in `view` at each ratio of `RATIOS`: an element that is one bitmap (`pureBitmap`) as
-   * a raster sampled on the ratio's device pixels where none of its pixels is enlarged, any other
-   * as an SVG document. An enlarged bitmap stays inside an SVG document, which the browser
-   * enlarges as Flash does, at the size of the bitmap instead of the picture's.
+   * a raster sampled on the ratio's device pixels, enlarged or not, as Scaleform samples it; any
+   * other as an SVG document.
    */
   async picture(
     folder: ArtFolder,
@@ -115,7 +113,7 @@ export class ArtWriter {
     const bitmap = pureBitmap(layers);
     const [one, two, three] = await Promise.all(
       RATIOS.map((ratio) =>
-        bitmap === undefined || !notEnlarged(bitmap, view(ratio))
+        bitmap === undefined
           ? this.#svg(folder, stem, (href) => svgDocument(layers, view(ratio), bitmaps, href))
           : this.raster(folder, stem, rasterPicture(bitmap, view(ratio), bitmaps)),
       ),

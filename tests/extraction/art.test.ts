@@ -12,6 +12,12 @@ import { emptyDir, filesOf } from "./helpers.ts";
 
 const layer = Schema.decodeSync(PinLayer);
 const imageLayer = Schema.decodeSync(PinLayer.cases.Image);
+const fillLayer = Schema.decodeSync(PinLayer.cases.Fill);
+const square = fillLayer({
+  _tag: "Fill",
+  d: "M0 0L40 0L40 40L0 40L0 0Z",
+  paint: { colour: "#ffffff" },
+});
 const RING = "M-100 -100L100 -100L100 100L-100 100L-100 -100ZM40 -40L-40 -40L-40 40L40 40L40 -40Z";
 const red = (width: number, height: number) => ({
   width,
@@ -62,7 +68,7 @@ test("a picture is one content-hashed file per ratio, an identical ratio's writt
   expect(filesOf(join(dataDir, "pins"))).toHaveLength(1);
 });
 
-test("a bitmap element is a raster where it is not enlarged and an SVG embedding it where it is", async () => {
+test("a bitmap element is a raster at every ratio, of the ratio's device pixels; a bitmap in vector art is embedded", async () => {
   const dataDir = join(emptyDir(), "data");
   const writer = new ArtWriter(dataDir);
   const image = imageLayer({
@@ -81,12 +87,27 @@ test("a bitmap element is a raster where it is not enlarged and an SVG embedding
     (ratio) => ({ box: [0, 0, 80, 80], width: 4, height: 4, ratio }),
     new Map([[image.bitmap, red(4, 4)]]),
   );
-  expect(files.map((file) => file.split(".").at(-1))).toEqual([
-    expect.stringMatching(/^(?:webp|png)$/),
-    "svg",
-    "svg",
+  const sizes = await Promise.all(
+    files.map(async (file) => {
+      // From a buffer: sharp given a path keeps the file open on Windows, and the cleanup fails.
+      const bytes = readFileSync(join(dataDir, "..", file));
+      const { width, height, format } = await sharp(bytes).metadata();
+      return [format, width, height];
+    }),
+  );
+  expect(sizes).toEqual([
+    ["webp", 4, 4],
+    ["webp", 8, 8],
+    ["webp", 12, 12],
   ]);
-  const svg = readFileSync(join(dataDir, "..", files[1]), "utf8");
-  // An SVG drawn as an image loads nothing, so the bitmap is embedded.
+  const [composed] = await writer.picture(
+    "ui",
+    "composed",
+    [image, square],
+    (ratio) => ({ box: [0, 0, 80, 80], width: 4, height: 4, ratio }),
+    new Map([[image.bitmap, red(4, 4)]]),
+  );
+  // An SVG drawn as an image loads nothing, so a bitmap among other layers is embedded.
+  const svg = readFileSync(join(dataDir, "..", composed), "utf8");
   expect(svg).toMatch(/<image href="data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+"/);
 });
