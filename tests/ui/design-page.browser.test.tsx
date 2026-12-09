@@ -99,6 +99,34 @@ test("every element and state is on the page once, under its fidelity name", asy
   expect(NAMES.filter((name) => box(name).length !== 1)).toEqual([]);
 });
 
+test("Task 8's frames are sampled at their size rounded to whole px, as the references are drawn (section 11.6)", async () => {
+  await openApp("/design");
+  await expect.element(heading()).toBeVisible();
+  const sizes = Object.fromEntries(
+    [
+      "frameMap",
+      "frameInput",
+      "frameInputArea",
+      "frameDialog",
+      "frameKey",
+      "frameCheckRow",
+      "frameSelectMap",
+    ].map((name) => {
+      const sample = box(`frames/${name}/rest`)[0]?.firstElementChild?.getBoundingClientRect();
+      return [name, [sample?.width, sample?.height]];
+    }),
+  );
+  expect(sizes).toEqual({
+    frameMap: [283, 58],
+    frameInput: [300, 50],
+    frameInputArea: [341, 49],
+    frameDialog: [514, 253],
+    frameKey: [38, 32],
+    frameCheckRow: [760, 42],
+    frameSelectMap: [348, 36],
+  });
+});
+
 test("the highlighted tracker sample draws its selection frame from aria-current", async () => {
   await openApp("/design");
   await expect.element(heading()).toBeVisible();
