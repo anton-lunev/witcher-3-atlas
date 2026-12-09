@@ -655,7 +655,7 @@ Control tags:
 | Tag | Layout |
 |---|---|
 | PlaceObject2 (26) | u8 flags, from bit 7 down: has clip actions, has clip depth, has name, has ratio, has colour transform, has matrix, has character, move. Then u16 depth, and when flagged in this order: u16 character id, MATRIX, CXFORMWITHALPHA, u16 ratio, NUL-terminated name, u16 clip depth. Clip actions follow; none occur in this movie |
-| PlaceObject3 (70) | Two flag bytes. The first is as in PlaceObject2. The second, from bit 6 down: opaque background, visible, has image, has class name, cache as bitmap, has blend mode, has filter list. Then u16 depth; a NUL-terminated class name when has class name is set, or when has image and has character are both set; then the PlaceObject2 fields in the same order. Filters, blend mode, cache flag, visible and background colour follow. A pin reader can stop after the clip depth, because none of the later fields changes the outline |
+| PlaceObject3 (70) | Two flag bytes. The first is as in PlaceObject2. The second, from bit 6 down: opaque background, visible, has image, has class name, cache as bitmap, has blend mode, has filter list. Then u16 depth; a NUL-terminated class name only when has class name is set; then the PlaceObject2 fields in the same order. Filters, blend mode, cache flag, visible and background colour follow. The world map movie has PlaceObject3 tags with has image and has character set and no class name: their bytes fit only when the class name is read on its own flag. A pin reader reads up to the filter list and skips the rest by the tag length |
 | RemoveObject2 (28) | u16 depth |
 | ShowFrame (1) | Empty. Ends the current frame |
 | FrameLabel (43) | NUL-terminated name. An optional anchor byte may follow; it occurs nowhere in this movie |
@@ -711,7 +711,7 @@ What a labelled frame contains:
 - Nesting: at most 3 sprites below the pin sprite. The labelled frames use 80 nested sprites, 78 of them in the vector frames, and every one has a single frame.
 - Colour transforms: only in Enemy and EnemyDead (multiply 0.30859375, add 176 to red) and in HorseRacingNPC (add 176 to blue). All three are bitmap frames.
 - Masks: clip depths occur in 20 frames: AlchemyTable, BanditCamp_1 to 3, BossAndTreasure_1 to 3, Cammerlengo, DyeMerchant, MonsterNest_1 to 3, NotDiscoveredPOI_1 to 3, RescuingTown_2 and 3, TreasureHuntMappin_1 to 3. The mask is always shape 4: one fill and no lines, placed 43 times. Masks are nested at most two deep.
-- Ignored fields: ratio is set in 39 placements and does nothing for shapes. Filters appear in 2 placements (QuestAvailableBaW and QuestReturn), and the outline does not use them.
+- Ignored fields: ratio is set in 39 placements and does nothing for shapes. Filters appear in 2 placements: a glow on QuestAvailableBaW (sprite 406; colour `#fe864b`, blur 7 × 7, strength 634/256, 2 passes, outer, no knockout) and a drop shadow on QuestReturn. The outline measures in this section do not use them; the symbols file carries each as a Filter layer that holds one Fill.
 
 130 labels are pure vector. Six are not:
 
@@ -732,7 +732,7 @@ The 130 vector labels draw 138 distinct shapes: 39 DefineShape, 65 DefineShape2 
 Units and bounds:
 
 - The sprite's origin is the pin's anchor. It lies inside the bounds of every symbol.
-- Bounds in the sprite's own units: 72 to 473 twips wide (3.6 to 23.65 px) and 111 to 459 twips high (5.55 to 22.95 px).
+- Bounds in the sprite's own units: 72 to 473 twips wide (3.6 to 23.65 px) and 111 to 459 twips high (5.55 to 22.95 px). These are outline bounds: they exclude a filter's reach. In the symbols file the viewBox includes it, so QuestAvailableBaW is 587 twips high with its glow (the tallest outline is Player's, 459) and QuestReturn is 301 high with its drop shadow.
 - On the map the game scales them by 1.3227. At 1080p a symbol is therefore about 4.8 to 31.3 px wide on screen. That is before any scaling by code at run time, which was not checked.
 
 Paint:
@@ -805,7 +805,7 @@ Not verified:
 
 - Which ActionScript code moves the pin sprite to a frame, and whether it uses the type string unchanged. Settled by decompiling the methods of the pin classes that reference `gotoAndStop`.
 - What `alternateVersion` means, and whether the game ever sends a type with a postfix that has no label (for example `SpoilsOfWar_1`). Settled by the code above, together with the native code that sets `alternateVersion`.
-- Other game builds, and movies of SWF version 15, 17 and 43. Only the container was checked on those, not their tags.
+- Other game builds, and movies of SWF version 17 and 43. Only the container was checked on those, not their tags. The pin movie is SWF 12. The English font movie, `fonts_en.redswf`, is SWF 15; its tags are read, and its three DefineFont3 fonts of 383 glyphs each end exactly at their lengths, kerning tables included.
 - The internals of the Scaleform tags 1000, 1008 and 1009. They are skipped by length.
 - Whether Flash would ignore a stroke inside a mask. This does not matter here, because the only mask shape has no lines.
 - How thin a stroke the game really draws. Strokes of 0.1 px are kept as stored.
