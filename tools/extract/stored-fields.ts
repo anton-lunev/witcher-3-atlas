@@ -159,12 +159,7 @@ export function storedFields(file: string, where: string, value: unknown): Store
       const stored = value[field];
       return stored === undefined ? undefined : storedFields(file, `${where}, ${field}`, stored);
     },
-    variant: (field) => {
-      const stored = value[field];
-      return stored === undefined || stored === null
-        ? undefined
-        : storedFields(file, `${where}, ${field}`, stored);
-    },
+    variant: (field) => (value[field] === null ? undefined : fields.struct(field)),
     importPath: (field) => importPathOf(field, false),
     importPathOrNone: (field) => importPathOf(field, true),
     records: (field) => {
