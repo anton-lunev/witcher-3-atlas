@@ -65,6 +65,7 @@
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
     "playwright": "1.65.2",
+    "rollup-plugin-visualizer": "7.3.0",
     "sharp": "0.35.6",
     "ssim.js": "5.0.1",
     "tailwindcss": "4.3.5",
