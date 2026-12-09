@@ -1,4 +1,5 @@
 import { Option, Record, Schema, SchemaTransformation } from "effect";
+import { boundsOf } from "../tiles/calibration.ts";
 import { utf8Text } from "./bytes.ts";
 import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
@@ -104,17 +105,10 @@ function linesOf(text: string): ReadonlyArray<Line> {
   return lines;
 }
 
-/** Half the world square's edge in map units, where the region's bounds are clamped. */
-const HALF_EDGE_UNITS = 1024;
-
 /**
- * Why the region bounds made from `settings` would not be a rectangle with
- * finite, ordered sides, as a reason about `subject` that names the values by
- * `names`; `undefined` when they would be. The bounds are the visible rectangle
- * times `worldSize / 2048`, clamped to the world square. For a positive world
- * size that keeps an ordered pair ordered and orders an inverted pair only when
- * both values are at or beyond the same edge, so each pair is compared after
- * the same clamp in map units. A world size that is not positive gives no
+ * Why `boundsOf(settings)` would not be a rectangle with finite, ordered
+ * sides, as a reason about `subject` that names the values by `names`;
+ * `undefined` when it would be. A world size that is not positive gives no
  * region settings and is not checked.
  */
 function boundsProblem(
@@ -126,21 +120,21 @@ function boundsProblem(
   if (!(worldSize > 0)) {
     return undefined;
   }
-  const valueOf = (field: "worldSize" | keyof MapSettings["visible"]): number =>
-    field === "worldSize" ? worldSize : visible[field];
-  const infinite = (["worldSize", "minX", "maxX", "minY", "maxY"] as const).find(
-    (field) => !Number.isFinite(valueOf(field)),
-  );
-  if (infinite !== undefined) {
-    return `${subject} has ${names[infinite]} ${valueOf(infinite)}, which is not a finite number`;
+  if (!Number.isFinite(worldSize)) {
+    return `${subject} has ${names.worldSize} ${worldSize}, which is not a finite number`;
   }
-  const clamp = (units: number): number =>
-    Math.min(HALF_EDGE_UNITS, Math.max(-HALF_EDGE_UNITS, units));
+  const bounds = boundsOf(settings);
+  const nan = (["minX", "maxX", "minY", "maxY"] as const).find((field) =>
+    Number.isNaN(bounds[field]),
+  );
+  if (nan !== undefined) {
+    return `${subject} has ${names[nan]} ${visible[nan]}, which is not a finite number`;
+  }
   for (const [min, max] of [
     ["minX", "maxX"],
     ["minY", "maxY"],
   ] as const) {
-    if (clamp(visible[min]) > clamp(visible[max])) {
+    if (bounds[min] > bounds[max]) {
       return `the visible rectangle of ${subject} is inverted: ${names[min]} ${visible[min]} is above ${names[max]} ${visible[max]}`;
     }
   }
@@ -240,14 +234,14 @@ export function readMapSettings(game: Game, region: RegionSource): MapSettings |
     return undefined;
   }
   const settings = settingsFromWorldDescription(description.fields);
-  const problem =
-    settings === undefined
-      ? undefined
-      : boundsProblem(
-          settings,
-          `the world description of ${region.gameWorld}`,
-          DESCRIPTION_PROPERTIES,
-        );
+  if (settings === undefined) {
+    return undefined;
+  }
+  const problem = boundsProblem(
+    settings,
+    `the world description of ${region.gameWorld}`,
+    DESCRIPTION_PROPERTIES,
+  );
   if (problem !== undefined) {
     // The properties are already decoded, so the offset is 0, as for every stored field.
     throw new CorruptInput({ file: description.file, offset: 0, reason: problem });

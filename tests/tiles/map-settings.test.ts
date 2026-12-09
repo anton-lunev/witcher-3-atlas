@@ -300,7 +300,7 @@ test("a game without the table is not an error", () => {
   });
 });
 
-/** A `.reddlc` with one world description of Fixture Land, of the given world size and visible rectangle. */
+/** A `.reddlc` with one world description of Fixture Land, of the given world size and visible rectangle, stored as floats so that they can be infinite or NaN. */
 const describedAs = (
   worldSize: number,
   visible: { minX: number; maxX: number; minY: number; maxY: number },
@@ -318,10 +318,10 @@ const describedAs = (
               prop("worldName", "String", "fixture_land"),
               prop("worldMiniMapSize", "Float", worldSize),
               prop("worldMiniMapTileCount", "Int32", 4),
-              prop("worldMiniMapVminX", "Int32", visible.minX),
-              prop("worldMiniMapVmaxX", "Int32", visible.maxX),
-              prop("worldMiniMapVminY", "Int32", visible.minY),
-              prop("worldMiniMapVmaxY", "Int32", visible.maxY),
+              prop("worldMiniMapVminX", "Float", visible.minX),
+              prop("worldMiniMapVmaxX", "Float", visible.maxX),
+              prop("worldMiniMapVminY", "Float", visible.minY),
+              prop("worldMiniMapVmaxY", "Float", visible.maxY),
             ],
           },
         ],
@@ -332,7 +332,7 @@ const describedAs = (
   strings: [],
 });
 
-test("a world description whose visible rectangle is inverted, or whose world size is not finite, is refused by world", () => {
+test("a world description whose visible rectangle is inverted, or whose world size or a visible value is not a number boundsOf can use, is refused by world", () => {
   const read = (part: FixturePart): unknown =>
     withGame([...FIXTURE_PARTS, part], (game) =>
       corruptInput(() => readMapSettings(game, withAreas("AN_Nowhere"))),
@@ -348,6 +348,19 @@ test("a world description whose visible rectangle is inverted, or whose world si
     offset: 0,
     reason:
       "the world description of fixture_land has worldMiniMapSize Infinity, which is not a finite number",
+  });
+  expect(read(describedAs(1024, { ...DESCRIBED.visible, minX: NaN }))).toMatchObject({
+    file: "dlc/bob/activation_bob.reddlc",
+    offset: 0,
+    reason:
+      "the world description of fixture_land has worldMiniMapVminX NaN, which is not a finite number",
+  });
+});
+
+test("an infinite visible value of a world description is accepted, because the bounds clamp it to the world edge", () => {
+  const visible = { ...DESCRIBED.visible, maxX: Infinity, minY: -Infinity };
+  withGame([...FIXTURE_PARTS, describedAs(1024, visible)], (game) => {
+    expect(readMapSettings(game, withAreas("AN_Nowhere"))?.visible).toEqual(visible);
   });
 });
 
