@@ -281,6 +281,8 @@ test("on a phone a camera change written to the URL keeps the page where it is s
   await page.viewport(390, 844);
   await open("/fixture-land?x=0&y=0&res=2");
   await expect.element(map()).toBeVisible();
+  // OpenLayers hands keys to its interactions only once the first frame is drawn, and draws its canvas then.
+  await expect.poll(() => map().element().querySelector("canvas")).not.toBeNull();
   map().element().focus({ preventScroll: true });
   scrollTo({ top: 100, behavior: "instant" });
   await userEvent.keyboard("{ArrowRight}");
