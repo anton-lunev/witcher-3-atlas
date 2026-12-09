@@ -1065,7 +1065,7 @@ worldmap 68 at scale 0.75: a rounded rectangle 37.58 × 31.52 px, ring and face 
 
 - Hint labels and hold prefixes: the game's glow `#000000` at 0x99, blur 3 × 3, strength 1.6, 3 passes. A quality-n box blur of width b has a variance of n(b² − 1)/12, so σ = 1.41 px; drawn as two stacked text shadows of radius 2σ = 2.83 px at 0.6 alpha (`w3-glow`).
 - Pin labels: drop shadow `#000000`, blur 2, distance 1 at 45°, strength 2 (section 7).
-- QuestAvailableBaW: glow `#fe864b`, blur 7 × 7, strength 2.48, quality 2 → σ = 2.83 stage px, in stage pixels, drawn as two full passes and one at 0.48 (section 7).
+- QuestAvailableBaW: glow `#fe864b`, blur 7 × 7, strength 2.48 (634/256 = 2.4765625 exactly, the movie's 8.8 fixed point), quality 2 → σ = 2.83 stage px, in stage pixels, drawn as two full passes and one at 0.48 (section 7). That drawing is the prototype's; the app draws the glow from the symbols file, where the extractor writes it as a `Filter` layer (Plan 04 Tasks 7 and 9).
 - QuestReturn: drop shadow `#333333`, blur 2 × 2, strength 20, distance 0, angle 45°, 1 pass, on the group that holds the "?" (section 7.5). In stage pixels like every filter: at the map scale the shadow still reaches 1 stage pixel, not 1.98. The canvas draws it with a box blur of its own on the alpha channel, because Chromium's canvas `filter: blur()` leaves an image unchanged for σ up to 0.6 and draws σ 0.8 and σ 1 alike (measured), and this blur is σ = √((2² − 1)/12) = 0.5 stage px.
 
 ### 4.6 Selection
@@ -1286,7 +1286,7 @@ Not prototyped; composed from prototyped elements.
 - Each symbol is the game's pin sprite frame, a list of fills, strokes, clips, bitmaps and filtered groups in the game's stage units, read by the extractor. The canvas draws each symbol once per symbol, state and pixel ratio with `Path2D` into a small canvas, and OpenLayers shows it as an `Icon` with `scale: 1 / pixelRatio`. Every stroke is at least one device pixel wide, as Flash draws it.
 - Scale on the map: 1.5 × 1.3227 = 1.984. The pin sprite's placement inside MapPinIco is 86,686 / 65,536 = 1.3227 (game files, a 16.16 fixed-point matrix value), and `StaticMapPinDescribed.configUI` sets the icon to `UNSELECTED_PIN_SCALE` 1.5 (ActionScript). A road sign (stage bounds 13.1 × 16.3) is therefore 26 × 32.3 px; the 2019 screenshots measure road signs 28–31 px tall.
 - Scale in the legend: 117,964 / 65,536 = 1.8 (game files: the filter list renderer's placement of the pin sprite).
-- 8 px of room round each sprite for the selection glow.
+- 8 px of room round each sprite for the selection glow. A symbol's own filters need none: their reach is inside the symbol's view box.
 
 ### 7.2 Look
 
@@ -1295,7 +1295,7 @@ Not prototyped; composed from prototyped elements.
 | Symbol | The game's shape and colours; the colours pass through the `--w3-pin-*` tokens by role (section 7.3) | game files |
 | Selected | The game's pin glow bitmap (map.pinGlow, 31 × 30 drawn at 0.8516, centred on the pin) under the symbol, at the pin's scale; drawn above other pins | game files; the glow's scale against the game is not verified |
 | Dimmed | Every colour × 0.6, so white becomes `#999999` | game files (disabled pins `#999999`) |
-| QuestAvailableBaW | The symbol's glow of section 4.5 | game files |
+| QuestAvailableBaW | The symbol's glow of section 4.5, a `Filter` layer of the symbols file | game files |
 | Label | 22 px, `#ffffff`, under the symbol, centred | game files |
 | Label shadow | `#000000`, blur 2 px, offset 1 px at 45°, drawn twice (strength 2) | game files |
 | Clusters | Atlas, section 12 | atlas |
@@ -1350,7 +1350,7 @@ The pin sprite has 136 frame labels (game files). Grouped by the game's filter g
 | Named in the filter lists, with no group definition | Rift, Teleport, MagicLamp, Bed, WitcherHouse |
 | Others | Quest, BoatBuilder, Container, MonsterHunt, Enemy, EnemyDead, Player, racetrack, MonsterClue, Camp, DwarvenFurnace, PlaceOfPowerStrong, FistFight, GenericFocus, Companion, QuestGiverStory, QuestGiverChapter, QuestGiverSide, HorseRacingNPC, User1 to User7, Herb, Cave, Stables |
 
-"Disabled" names the label with that suffix, such as MonsterNestDisabled. 130 labels are vector shapes. The other six are drawn from the same frames (game files: the world map movie's pin sprite 565, and for QuestReturn the font of `gameplay/gui_new/fonts.xml`):
+"Disabled" names the label with that suffix, such as MonsterNestDisabled. 130 labels are vector shapes. Two frames carry a filter, and the extractor writes each as a `Filter` layer: QuestAvailableBaW's glow (section 4.5) on its first placement, a vector frame counted among the 130, and QuestReturn's drop shadow (below). The other six are drawn from the same frames (game files: the world map movie's pin sprite 565, and for QuestReturn the font of `gameplay/gui_new/fonts.xml`):
 
 | Label | What the frame holds | How the canvas draws it |
 |---|---|---|
@@ -1479,6 +1479,8 @@ Within thresholds of compared, at each device pixel ratio.
 | 130 vector symbols, legend ×1.8 | JPEXS render | 130/130 | 130/130 | 130/130 | 9.43 %, 0.7852 |
 
 The model alone against JPEXS (model fault) is within for 129 of 130 symbols; QuestAvailableBaW is outside because the model has no filters and the game draws that symbol with a glow (section 4.5), which the canvas adds.
+
+Since Plan 04 Task 7 the extractor reads both of the movie's filters, QuestAvailableBaW's glow and QuestReturn's drop shadow, into the symbols file as `Filter` layers, and the app draws them from the file. The prototype's model above had no filters, so the phase 1 and 2 numbers for QuestAvailableBaW were measured with the glow the canvas added. Plan 04 Task 16 measures the file's glow.
 
 The six symbols that are not vector shapes (section 7.5), against JPEXS renders of the game's frames, each judged against its own calibration (the canvas against JPEXS's render of the same model). Numbers are share / SSIM at ratios 1, 2 and 3.
 
