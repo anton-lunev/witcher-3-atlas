@@ -11,7 +11,15 @@ import { type Browser, type BrowserContext, chromium, type Page } from "@playwri
 import { Schema } from "effect";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { overlaps, realPath, within } from "../paths.ts";
-import { blankOut, borderMedian, crop, decodePng, type Rgba, toDevicePixels } from "./image.ts";
+import {
+  blankOut,
+  borderMedian,
+  type Box,
+  crop,
+  decodePng,
+  type Rgba,
+  toDevicePixels,
+} from "./image.ts";
 import {
   type FidelityEntry,
   type FidelityExemption,
@@ -170,6 +178,26 @@ export function comparisonInputs(
   };
 }
 
+/**
+ * Where a box lies in its element screenshot, in device pixels, from its rectangle in CSS px of the
+ * document. Playwright clips an element screenshot to the whole CSS pixels round that rectangle,
+ * while Chromium paints a canvas at its position rounded to whole CSS px, times the ratio (measured
+ * with Playwright 1.65.2's Chromium at ratios 1 to 3); so a box at a fractional CSS position lies up to one CSS px
+ * inside its capture, and is cut out here.
+ */
+export function boxInCapture(rect: Box, ratio: number): Box {
+  const clipX = Math.floor(rect.x + 1e-3);
+  const clipY = Math.floor(rect.y + 1e-3);
+  const x = Math.round(rect.x);
+  const y = Math.round(rect.y);
+  return {
+    x: (x - clipX) * ratio,
+    y: (y - clipY) * ratio,
+    width: (Math.round(rect.x + rect.width) - x) * ratio,
+    height: (Math.round(rect.y + rect.height) - y) * ratio,
+  };
+}
+
 /** The region page to photograph: Velen and Novigrad, or the atlas's first region without it. */
 async function regionToShow(baseUrl: string): Promise<string> {
   const response = await fetch(new URL("/atlas.json", baseUrl));
@@ -238,12 +266,13 @@ interface RatioPages {
   readonly screens: Map<string, Page>;
 }
 
-/** The app's image of an entry's target at the ratio of the pages. */
+/** The app's image of an entry's target at `ratio`, the ratio of the pages. */
 async function capture(
   pages: RatioPages,
   context: BrowserContext,
   baseUrl: string,
   entry: FidelityEntry,
+  ratio: FidelityRatio,
 ): Promise<Rgba> {
   const { target } = entry;
   if (target._tag === "Box") {
@@ -253,7 +282,14 @@ async function capture(
     const box = pages.design.page.locator(`[data-fidelity=${JSON.stringify(target.name)}]`);
     const found = await box.count();
     if (found !== 1) throw new Error(`the box ${target.name} is on /design ${found} times`);
-    return decodePng(await box.screenshot({ omitBackground: true, animations: "disabled" }));
+    const shot = await decodePng(
+      await box.screenshot({ omitBackground: true, animations: "disabled" }),
+    );
+    const rect = await box.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x: x + window.scrollX, y: y + window.scrollY, width, height };
+    });
+    return crop(shot, boxInCapture(rect, ratio));
   }
   let page = pages.screens.get(target.path);
   if (page === undefined) {
@@ -286,7 +322,7 @@ async function measure(
       ratio,
       judgement,
       await decodePng(join(options.reference, referenceFile(entry, ratio))),
-      await capture(pages, context, options.baseUrl, entry),
+      await capture(pages, context, options.baseUrl, entry, ratio),
     );
     comparison = compare(inputs.reference, inputs.app, inputs.options);
   } catch (error) {

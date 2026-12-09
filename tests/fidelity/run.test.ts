@@ -6,6 +6,7 @@ import { blank, type Rgba } from "../../tools/fidelity/image.ts";
 import { FidelityEntry, FidelityManifest } from "../../tools/fidelity/manifest.ts";
 import { compare } from "../../tools/fidelity/metrics.ts";
 import {
+  boxInCapture,
   comparisonInputs,
   optionsOf,
   type Result,
@@ -136,6 +137,22 @@ test("targetCrop cuts the app's capture in CSS px scaled by the ratio", () => {
     20,
     [255, 0, 0, 255],
   ]);
+});
+
+test("a box at a fractional CSS position is cut from its capture where Chromium paints it", () => {
+  // Playwright clips to whole CSS px (419, 5893); Chromium paints the box's canvas from CSS px 420 and 5894
+  const rect = { x: 419.6875, y: 5893.796875, width: 106.5, height: 115.5 };
+  expect(boxInCapture(rect, 2)).toEqual({ x: 2, y: 2, width: 212, height: 230 });
+  expect(boxInCapture(rect, 1)).toEqual({ x: 1, y: 1, width: 106, height: 115 });
+  // measured on /design: the pin's canvas lies 36 device px inside the capture at ratio 3, not 35
+  const pin = { x: 421.1875, y: 6168.296875, width: 107, height: 116 };
+  expect(boxInCapture(pin, 3)).toEqual({ x: 0, y: 0, width: 321, height: 348 });
+  expect(boxInCapture({ x: 59, y: 30, width: 10, height: 10 }, 3)).toEqual({
+    x: 0,
+    y: 0,
+    width: 30,
+    height: 30,
+  });
 });
 
 const result = (id: string, group: string, ratio: 1 | 2 | 3, status: Result["status"]): Result => ({

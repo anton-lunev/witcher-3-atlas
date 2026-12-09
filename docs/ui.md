@@ -1040,7 +1040,7 @@ Sizes at 1920×1080 (game files; "upper" marks run-time upper case):
 
 ### 4.1 Two frame types
 
-Both are the game's vector frames, read from the model and drawn as SVG nine-slice images (corners at their own size, edges stretched) through CSS `border-image` on a pseudo-element, or as an inline SVG where an element draws several frames. Line widths are the game's; a line thinner than one device pixel is drawn one device pixel wide, as Flash draws it.
+Both are the game's vector frames, read from the model and drawn as SVG nine-slice images (corners at their own size, edges stretched) through CSS `border-image` on a pseudo-element, or as an inline SVG where an element draws several frames. Line widths are the game's; a line thinner than one device pixel is drawn one device pixel wide, as Flash draws it. The SVG is itself nine-sliced to whole pixels (`frameSvg`): each of its nine cells is the frame's drawing cut at the frame's slice and scaled into a cell of whole pixels, so the border image is never an image of a fractional size, which Chromium resamples, moving and thinning its lines. Where the game places a frame's sprite scaled under a scaling grid (DefineScalingGrid, tag 78), the extractor draws it as Flash does, the corners at their own size and the edges stretched, with the grid's cells measured from the points of the whole sprite (Plan 04 Task 16).
 
 | Type | Game elements | Anatomy (game files) | Atlas names |
 |---|---|---|---|
@@ -1063,7 +1063,7 @@ The dialog has its own frame (`frameDialog`: `#423831` under a `#0e0d0c` fill at
 
 ### 4.3 Bitmaps
 
-Bitmaps are drawn at the game's size from the texture atlases the extractor reads (`panel-worldmap`, `panel-journal-quests`, `panel-common`, `panel-overlay`). Names only:
+Bitmaps are drawn at the game's size from the texture atlases the extractor reads (`panel-worldmap`, `panel-journal-quests`, `panel-common`, `panel-overlay`). Each symbol of the interface (`GameSymbol`) is drawn by the pins' canvas code (section 7.1) into a PNG of the whole CSS pixels round its view box, at the device pixel ratio: a bitmap in it is sampled bilinearly without mipmaps, as Scaleform samples it, where Chromium draws an SVG `<image>` inside an `<img>` mipmapped (Plan 04 Task 16). Names only:
 
 - Quest crests, nine areas plus "any" (journal `mc_crests_8`, ten frame labels), 58–61 × 60–63 px by area (any, Kaer Morhen, White Orchard, Isle of Mists, Spiral 61 × 63; No Man's Land, Skellige 59 × 62; Vizima 58 × 61; Velen, Toussaint 58 × 60).
 - Group header accent bar, per quest type (main, secondary, contract, treasure hunt): 8 × 77, drawn 8 × 57.67 in the group header (height 0.749) and 8 × 77 in the quest row. Its columns: a 1 px highlight at 58 % alpha (main `#ff9200`), a 1 px almost transparent column, then 6 px of colour (main `#de7900` then `#ad5d00` / `#a55900`; secondary `#524d00` / `#423d00`; contract `#007c00` / `#006500`; treasure `#602900` / `#4a2000`).
@@ -1077,12 +1077,12 @@ Bitmaps are drawn at the game's size from the texture atlases the extractor read
 
 ### 4.4 Key cap
 
-worldmap 68 at scale 0.75: a rounded rectangle 37.58 × 31.52 px, ring and face `#191919`, the face the stretched centre slice; the key letter 21 px `#c0ae8c`. Longer key names widen the cap. The `#292623` box of the same button (`mcClickRect`, character 63) is shown by `InputFeedbackButton` only when it writes the key as a bracketed text label; the hint bar does not use it.
+worldmap 68 at scale 0.75: a rounded rectangle 37.58 × 31.52 px, ring and face `#191919`, the face the stretched centre slice; the key letter 21 px `#c0ae8c`. Longer key names widen the cap. The letter's baseline is 22.88 px below the cap's top (the field at y 6.26 against the cap's 3.44, then the 2 px gutter and 18100 / 20480 × 28, × 0.75). In a key hint (InputFeedbackButton, worldmap 214) the label's field starts 5 px after the cap's width (`TEXT_PADDING_KEYBOARD`), so its text starts 6.82 px right of the cap, and its baseline is 23.8 px below the cap's top (Plan 04 Task 16; the first version put the label 15 px away). The `#292623` box of the same button (`mcClickRect`, character 63) is shown by `InputFeedbackButton` only when it writes the key as a bracketed text label; the hint bar does not use it.
 
 ### 4.5 Glow and shadow
 
 - Hint labels and hold prefixes: the game's glow `#000000` at 0x99, blur 3 × 3, strength 1.6, 3 passes. A quality-n box blur of width b has a variance of n(b² − 1)/12, so σ = 1.41 px; drawn as two stacked text shadows of radius 2σ = 2.83 px at 0.6 alpha (`w3-glow`).
-- Pin labels: drop shadow `#000000`, blur 2, distance 1 at 45°, strength 2 (section 7).
+- Pin labels: drop shadow `#000000`, blur 2 × 2 in 3 passes, distance 1 at 45°, strength 2.0078 (`tfLabel` of worldmap 567). Three passes of a box blur 2 px wide have σ = √(3 × (2² − 1) / 12) = 0.866 px, a canvas shadow blur of 1.73 px; the canvas draws the text twice for the strength (section 7).
 - QuestAvailableBaW: glow `#fe864b`, blur 7 × 7, strength 2.48 (634/256 = 2.4765625 exactly, the movie's 8.8 fixed point), quality 2 → σ = 2.83 stage px, in stage pixels, drawn as two full passes and one at 0.48 (section 7). That drawing is the prototype's; the app draws the glow from the symbols file, where the extractor writes it as a `Filter` layer (Plan 04 Tasks 7 and 9).
 - QuestReturn: drop shadow `#333333`, blur 2 × 2, strength 20, distance 0, angle 45°, 1 pass, on the group that holds the "?" (section 7.5). In stage pixels like every filter: at the map scale the shadow still reaches 1 stage pixel, not 1.98. The canvas draws it with a box blur of its own on the alpha channel, because Chromium's canvas `filter: blur()` leaves an image unchanged for σ up to 0.6 and draws σ 0.8 and σ 1 alike (measured), and this blur is σ = √((2² − 1)/12) = 0.5 stage px.
 
@@ -1206,12 +1206,12 @@ Plan 04 Task 1's inventory stands, with the rows later plans add. The look of ea
 
 ### 6.4 Search field and results
 
-Atlas element, section 12. The field is the game's text input: `frameInput` at the field's width and 50 px high, `#ffffff` at 0.098 inside, 28 px text in `#cba084`, the placeholder at 0.4. The atlas uses a `10px` horizontal text inset. Keyboard focus shows the map's white selection frame, pulsing, and the accent outline. The result list is not prototyped; it uses the legend row's look (row band, 22 px `#dfdede`, the selection frame on the active option).
+Atlas element, section 12. The field is the game's text input: `frameInput` at the field's width and 50 px high, `#ffffff` at 0.098 inside, 28 px text in `#cba084`, the placeholder at 0.4. The text is set where overlay 34 sets the input's field (`textField` at (7, 7), 286 × 37.3, no margins): the pen 9 px from each side (the field's 7 plus the 2 px gutter) and the baseline at 9 + 18100 / 20480 × 28 = 33.75 px. Chromium centres an input's line in its content box, so 0.5 px of bottom padding lays the baseline out at 33.75. The atlas's first choice, a `10px` inset inside the input's 1 px border, set the pen 2 px further in and the baseline 0.25 px lower (Plan 04 Task 16). Keyboard focus shows the map's white selection frame, pulsing, and the accent outline. The result list is not prototyped; it uses the legend row's look (row band, 22 px `#dfdede`, the selection frame on the active option).
 
 ### 6.5 Filter rows
 
 - The legend: rows 349 × 35, 35 px apart, the list's first row at the bottom (row 1 at x 60.05, y 856.6). Six rows show at a time (`HubMapPinPanel.SHORT_LIST_COUNT`); 18 in the long list.
-- A row: the category's map symbol at ×1.8 in a 29.75 px box at x 5; the counter between the left and right arrows (`#929292`, 20 px counter in a 65.35 px field at x 48.3); the label 22 px from x 126.6. The row band keeps the movie's x 0.25 and is 126.6 − 0.25 + textWidth + 10 px wide, and the selection frame takes the same width (run time, `HubMapPinCategoryItemRenderer.setData`; the movie stores 348.5 px). The 2019 screenshot shows the band from x 28.91 to about 12 px past the label's ink; the game files win (section 1).
+- A row: the category's map symbol at ×1.8 with its origin at (19.85, 18.35) px, where worldmap 612 places `mcIconContainer` (397, 367 twips) and the symbol sits on the container's origin; the canvas covers the whole CSS px round the symbol's view box, so the origin keeps its fraction. The prototype centred the view box in a 29.75 px box at x 5, which put 92 of the 136 symbols more than 0.5 px and up to 4 px off the game's place (Plan 04 Task 16); the counter between the left and right arrows (`#929292`, 20 px counter in a 65.35 px field at x 48.3); the label 22 px from x 126.6. The row band keeps the movie's x 0.25 and is 126.6 − 0.25 + textWidth + 10 px wide, and the selection frame takes the same width (run time, `HubMapPinCategoryItemRenderer.setData`; the movie stores 348.5 px). The 2019 screenshot shows the band from x 28.91 to about 12 px past the label's ink; the game files win (section 1).
 - Arrows: the up arrow shows while rows lie above the six (its y is item 6's, 64.75 px below its design place); the down arrow while the list is scrolled. They have no hover look.
 - A hidden category: the label turns `#bf1f1f` and the icon shows the game's disabled overlay. Each row is a `button` with `aria-pressed`.
 - Plan 04 Task 11's two `fieldset` groups (categories, then expansions) and Plan 05's quest type group are listed in this one legend, in that order; their names are rows of the list.
@@ -1222,7 +1222,7 @@ Atlas element, section 12: the pin category button (worldmap 620) as a switch. F
 
 ### 6.7 Region name
 
-The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968` upper case, centred. Its width is textWidth + 20 (`MapMenu.MAPNAME_SAFE_PADDING` 10 each side), growing to the right from x 59.2 (the background's registration point is its centre and the clip moves by half the change). Desktop: at (59.2, 116.7), an atlas placement (section 9.2). Plan 04 Task 11's heading keeps its role.
+The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968` upper case, centred, its baseline 31.51 px below the box's top (the field at y 895.25 in a box from 886.95, then the 2 px gutter and 18100 / 20480 × 24; the first version had it 0.65 px higher). Its width is textWidth + 20 (`MapMenu.MAPNAME_SAFE_PADDING` 10 each side), growing to the right from x 59.2 (the background's registration point is its centre and the clip moves by half the change). Desktop: at (59.2, 116.7), an atlas placement (section 9.2). Plan 04 Task 11's heading keeps its role.
 
 ### 6.8 Feature card
 
@@ -1239,11 +1239,11 @@ Not prototyped. Built from the panel frame and fill, the picture inside at its o
 
 ### 6.10 Interior dialog
 
-The game's message dialog (overlay 400): body `#0e0d0c` at 0.949 in `frameDialog`, the header bitmap (512 × 64), the title 24 px `#888478` centred and upper case (`ConfirmationPopup`), the message 24 px `#eddec1` centred; the input area (`frameInputArea`) holds the buttons. The height is the message's y + textHeight + 10 (`HEIGHT_PADDING`). At most 720 px wide (Plan 04). Floor buttons are the atlas's buttons with `aria-pressed`. Backdrop `#000000` at 0.898, no blur, no animation. Escape closes it and returns focus to the opener (tested).
+The game's message dialog (overlay 400): body `#0e0d0c` at 0.949 in `frameDialog`, the header bitmap (512 × 64), the title 24 px `#888478` centred and upper case (`ConfirmationPopup`), the message 24 px `#eddec1` centred; the input area (`frameInputArea`) holds the buttons. The height is the message's y + textHeight + 10 (`HEIGHT_PADDING`). At most 720 px wide (Plan 04). Measured from the top of the frame (`mcBackground`, y −1.35 in the movie): the header bitmap 512 × 64 at y −2.1, 2.1 px of it above the frame and drawn over it, centred (the game's x 1.1 in a 513.55 px frame); the title's baseline at 40.76 px and the message's first baseline at 100.06 px (the fields at y 17.55 and 76.85, then the 2 px gutter and 18100 / 20480 × 24), lines 28.18 px apart (leading 2). The text keeps the game's 24 px on every screen (section 3.4), and each block starts at its first line's cap top (`text-box: trim-start cap alphabetic`), so its baseline does not depend on the face's ascent. The first version put the header 2.1 px low, the title 1.9 px high and the message 14.5 px high (Plan 04 Task 16). Floor buttons are the atlas's buttons with `aria-pressed`, the label's baseline the region box's (section 12). Backdrop `#000000` at 0.898, no blur, no animation. Escape closes it and returns focus to the opener (tested).
 
 ### 6.11 Shortcut list
 
-The same dialog. Each shortcut is a key hint (key cap and label); the single-key switch is a check box row (overlay 406) with the check box pulse.
+The same dialog. Each shortcut is a key hint (key cap and label, section 4.4); the single-key switch is a check box row (overlay 406) with the check box pulse, its label's text 24.9 px right of the check's centre (the row's field at x 22.9, then the 2 px gutter; the first version had 22 px).
 
 ### 6.12 Key bindings
 
@@ -1286,7 +1286,7 @@ From 64 rem, the journal preserves the stage dimensions above wherever the full 
 
 ### 6.14 Quest type filter
 
-Rows of the legend (section 6.5), one per quest type, with the type's accent bar (8 × 77) as the icon, at the uniform scale that makes it 29.75 px tall, centred in the icon box (atlas).
+Rows of the legend (section 6.5), one per quest type, with the type's accent bar (8 × 77) as the icon, at the uniform scale that makes it 29.75 px tall, centred in the 29.75 px box at (5, 3.5) that the prototype gave the icon (atlas).
 
 ### 6.15 Pending, not-found and failure states
 
@@ -1308,6 +1308,7 @@ Not prototyped; composed from prototyped elements.
 - Each symbol is the game's pin sprite frame, a list of fills, strokes, clips, bitmaps and filtered groups in the game's stage units, read by the extractor. The canvas draws each symbol once per symbol, state and pixel ratio with `Path2D` into a small canvas, and OpenLayers shows it as an `Icon` with `scale: 1 / pixelRatio`. Every stroke is at least one device pixel wide, as Flash draws it.
 - Scale on the map: 1.5 × 1.3227 = 1.984. The pin sprite's placement inside MapPinIco is 86,686 / 65,536 = 1.3227 (game files, a 16.16 fixed-point matrix value), and `StaticMapPinDescribed.configUI` sets the icon to `UNSELECTED_PIN_SCALE` 1.5 (ActionScript). A road sign (stage bounds 13.1 × 16.3) is therefore 26 × 32.3 px; the 2019 screenshots measure road signs 28–31 px tall.
 - Scale in the legend: 117,964 / 65,536 = 1.8 (game files: the filter list renderer's placement of the pin sprite).
+- On `/design` each pin box puts the symbol's origin where JPEXS 26.6.0, the reference renderer, puts it in its export of the frame (381 and 401 twips into a canvas of 791 × 878 twips, with 2 stage px more on each side), between pixels, and draws on a canvas of whole CSS px (`cssPixels`), so the check compares JPEXS's render unresampled (section 11.6). The map draws the same symbol on a whole pixel.
 - 8 px of room round each sprite for the selection glow. A selected sprite grows on each side until the whole glow fits: the glow is centred on the anchor at the pin's scale, 33.85 stage px × 1.984 = 67 px across, wider than most view boxes plus 8 px. A symbol's own filters need none: their reach is inside the symbol's view box.
 
 ### 7.2 Look
@@ -1318,8 +1319,8 @@ Not prototyped; composed from prototyped elements.
 | Selected | The game's pin glow (worldmap class `PinGlow`, frame 0, extracted as the symbol `pinGlow`, 33.85 × 33.85): the glow bitmap, 31 × 30 placed at 0.8516 inside the symbol, and four `#ff9900` arcs; centred on the pin under the symbol, at the pin's scale and no other factor; drawn above other pins | game files; the glow's scale against the game is not verified |
 | Dimmed | Every colour × 0.6, so white becomes `#999999` | game files (disabled pins `#999999`) |
 | QuestAvailableBaW | The symbol's glow of section 4.5, a `Filter` layer of the symbols file | game files |
-| Label | 22 px, `#ffffff`, under the symbol, centred | game files |
-| Label shadow | `#000000`, blur 2 px, offset 1 px at 45°, drawn twice (strength 2) | game files |
+| Label | `tfLabel` of StaticMapPinBase (worldmap 567): 23 px, `#ffffff`, centred on x −2 from the pin's point (the field from −241, 478 wide), its baseline 34.68 px below it (the field at y 12.35, then the 2 px gutter and 18100 / 20480 × 23), whatever the symbol; the field is not scaled with the icon. The canvas sets it at 23 × `fontScale` (section 7.3), so its capitals are as tall as the DOM's | game files |
+| Label shadow | Section 4.5: `#000000`, σ 0.866 px, offset 1 px at 45°, drawn twice (strength 2) | game files |
 | Clusters | Atlas, section 12 | atlas |
 
 - Footprints (Plan 04) are a 1 px `--w3-pin-outline` line, 2 px `--w3-accent` while hovered. Not prototyped.
@@ -1348,9 +1349,11 @@ export interface MapTokens {
   readonly badgeText: string
   readonly badgeEdge: string
   readonly font: string
+  readonly fontScale: number
 }
 ```
 
+- `fontScale` stands in for `font-size-adjust`, which the canvas lacks: `--w3-cap` over the face's own cap height per em, measured on a 1000 px "H" (1.077 for the atlas face). Every canvas text size is multiplied by it, so the label's and the badge's capitals are as tall as the DOM's (section 3.3).
 - The canvas does not follow a token change by itself. After one: read the tokens again, clear the style cache, call `layer.changed()`. A test checks the accent pixel changes after this.
 - The map's pixel ratio is fixed when the map is created.
 
@@ -1468,7 +1471,7 @@ The group header at (91.2, 164.7), the first quest row's box at (79.85, 230.21),
 
 ## 11. Fidelity
 
-The prototype's harness (`pnpm run fidelity`) renders every element and state the atlas uses at device pixel ratios 1, 2 and 3 and compares it with the game's original. References, by group: renders of the game's model by the extraction's renderer, validated against JPEXS 26.6.0 renders of the same elements; JPEXS renders directly where JPEXS draws the element; crops of the game's screenshots where one exists. Thresholds: a pixel differs above 24/255; a group is within thresholds against its calibration at most 2 points of differing share worse and 0.005 SSIM lower; screenshot groups SSIM at least 0.80 and differing share at most 20 % at threshold 48. Text is compared by measured properties (size, colour, letter spacing, case, baseline, aligned edge); glyph differences are a font difference, expected, and are not counted.
+The prototype's harness (`pnpm run fidelity`) renders every element and state the atlas uses at device pixel ratios 1, 2 and 3 and compares it with the game's original. References, by group: renders of the game's model by the extraction's renderer, validated against JPEXS 26.6.0 renders of the same elements; JPEXS renders directly where JPEXS draws the element; crops of the game's screenshots where one exists. Thresholds: a pixel differs above 24/255; a group is within thresholds against its calibration at most 2 points of differing share worse and 0.005 SSIM lower; screenshot groups SSIM at least 0.80 and differing share at most 20 % at threshold 48. Text is compared by measured properties (size, colour, letter spacing, case, baseline, aligned edge); glyph differences are a font difference, expected, and are not counted. The app's own check compares the built app with the same references; its results are in section 11.6.
 
 ### 11.1 Results by group
 
@@ -1498,6 +1501,11 @@ Within thresholds of compared, at each device pixel ratio.
 | calibration composites | the model render against itself through the harness | 92/92 | 92/92 | 92/92 |
 | composites vs model render | every element and state of the prototype against the model render | 89/92 | 89/92 | 91/92 |
 | screenshot ui elements | design-time elements against the 2019 screenshots | — | 2/9 | — |
+| app pins map | the app's 130 vector symbols on `/design` at the map scale against JPEXS renders (section 11.6) | 130/130 | 130/130 | 130/130 |
+| app pins legend | the same at the legend scale | 130/130 | 130/130 | 130/130 |
+| app bitmap and text pins map | the app's six bitmap and text symbols at the map scale against JPEXS renders | 5/6, open 1 | 5/6, open 1 | 5/6, open 1 |
+| app bitmap and text pins legend | the same at the legend scale | 5/6, open 1 | 5/6, open 1 | 5/6, open 1 |
+| app composites vs model render | the app's frames, interface symbols and selected pins against the model render | 185/186, open 1 | 185/186, open 1 | 185/186, open 1 |
 
 ### 11.2 Map symbols
 
@@ -1704,6 +1712,20 @@ Numbers are the worst over the ratios compared: the share of pixels differing by
 | frame.topTab/up txtLabel | cap top -3.00 px | Ratio 1 only: at 16 px the dense-band rule measures a cap height of 9 px in the reference and 12 px in the prototype; at ratios 2 and 3 the deviation is 0.67 px or less |
 | frame.topTab/disabled txtLabel | baseline +1.00 px, aligned edge -1.00 px | A #000000 label on the dark tab: the ink threshold catches only part of each anti-aliased edge; 1 device px at ratio 1 and at most 1 px at ratio 2 |
 
+The app's pin label (`pins/label/rest`, exempt from the pixel comparison, section 11.6) against the game's field, `tfLabel` of StaticMapPinBase (worldmap 567), measured on the canvas at ratio 4 (Plan 04 Task 16):
+
+| Property | Game | App | Result |
+|---|---|---|---|
+| Size | 23 px | 23 px × `fontScale` 1.077 (section 7.3): capitals 16.25 px tall, the game face's 0.707 × 23 = 16.26 | match |
+| Colour | `#ffffff` | `#ffffff` (`--w3-pin-label`) | match |
+| Letter spacing | 0 | 0 | match |
+| Case | as written (`htmlText`) | as written | match |
+| Alignment | centred on x −2 from the pin's point | ink centred 2.13 px left of the point (the face's side bearings) | match |
+| Baseline | 34.68 px below the pin's point | 34.68 px | match |
+| Shadow | drop shadow `#000000`, blur 2 × 2 in 3 passes, distance 1 at 45°, strength 2.0078 | σ 0.866 px, offset 1 px at 45°, drawn twice | approximated (section 13) |
+
+The first version set the label 22 px, at the face's own cap height, centred under the symbol's view box and 1 px below it, with a shadow of σ 1 px.
+
 ### 11.5 Whole screens
 
 The map and journal screens at 1920 × 1080, ratios 1 and 2, against the model's screens; regions judged with the screenshot thresholds: 18 of 18 within.
@@ -1741,6 +1763,35 @@ The map and journal screens at 1920 × 1080, ratios 1 and 2, against the model's
 
 An entry judged against a screenshot (fixed thresholds) is compared as opaque; every other entry is judged against its calibration.
 
+The check ran on 2026-12-09 against this branch's build with the real game's extraction, with 458 entries built from `reference/ui-reference/`, at ratios 1, 2 and 3. Within of compared, and open:
+
+| Group | @1 | @2 | @3 |
+|---|---|---|---|
+| app pins map | 130/130 | 130/130 | 130/130 |
+| app bitmap and text pins map | 5/6, open 1 | 5/6, open 1 | 5/6, open 1 |
+| app pins legend | 130/130 | 130/130 | 130/130 |
+| app bitmap and text pins legend | 5/6, open 1 | 5/6, open 1 | 5/6, open 1 |
+| app composites vs model render | 185/186, open 1 | 185/186, open 1 | 185/186, open 1 |
+
+1,365 of 1,374 comparisons are within; none is outside; 9 are open, all QuestReturn's. Its entries carry the open cause: "QuestReturn's drop shadow: JPEXS draws this filter differently under a text field than under a shape, and neither JPEXS's blur nor the canvas's is known to be Scaleform's; a capture of the running game would settle it." Share / SSIM, and the thresholds an entry passes beyond when it does:
+
+| Entry | @1 | @2 | @3 |
+|---|---|---|---|
+| pins/QuestReturn/map | 47.04 % / 0.7762 (share above 30.19 %, SSIM below 0.8088) | 31.67 % / 0.9321 (share above 29.13 %, SSIM below 0.9364) | 21.64 % / 0.9533 (SSIM below 0.9537) |
+| pins/QuestReturn/legend | 46.07 % / 0.7713 (SSIM below 0.8144) | 25.03 % / 0.9282 (within) | 24.74 % / 0.9535 (share above 20.90 %) |
+| pins/QuestReturn/selected | 4.50 % / 0.9534 (within) | 2.62 % / 0.9884 (within) | 1.71 % / 0.9929 (within) |
+
+Exempt and not compared: `pins/badge/rest` and `pins/cluster-one-type/rest` (section 12) and `pins/label/rest` (section 11.4, whose table holds the label's measured properties).
+
+Not built in this run: the groups that compare the app with JPEXS renders of interface parts, with the 2019 screenshots and whole screens. Every box of `/design` that has an original is covered by the groups above.
+
+How the check measures, where it differs from the prototype's harness:
+
+- A box is cut out of its element screenshot at its position rounded to whole CSS px (`boxInCapture`), because Chromium paints a canvas there while Playwright clips to the whole CSS px round the box's rectangle.
+- The references draw a line thinner than one device pixel one device pixel wide, as Flash and the app do; they are rendered by an exact copy of the model library (no rounding to 0.01 px), and the specs of the tab icon, the tracker's pins and the map selection are resolved from their game placements. A selected pin's calibration is the worse of its two parts' (the pin's map calibration and the glow's composite calibration).
+
+Drawing fixes this check made (each with tests): the pin boxes at JPEXS's placement on whole-px canvases (section 7.1); the extractor's nine-slice by the scaling grid (section 4.1); the interface symbols drawn by the canvas at whole px, bilinear without mipmaps, and the feature card's band box at its image's size (section 4.3); the frames nine-sliced to whole px, and `/design`'s frame boxes at whole px (section 4.1); the legend icon's origin (section 6.5). Geometry fixed against the game's fields: the search field's text (section 6.4), the dialog's header, title and message (section 6.10), the key hint and the check box row (sections 4.4 and 6.11), the text buttons' and the region name's baseline (sections 6.7 and 12), and the pin label (sections 7.2 and 11.4).
+
 ## 12. The atlas's own elements
 
 These have no original in the game. Each is built from the game's tokens and the nearest original element, and none is counted as a match.
@@ -1753,7 +1804,7 @@ These have no original in the game. Each is built from the game's tokens and the
 | Region switch | the region box (worldmap 792) | the box as a button when the atlas offers another region; not prototyped |
 | Shortcut dialog | the message dialog (overlay 400) | the dialog with key hints (214) and a check box row (406) |
 | Fan-work notice | the tab label (common 90 `txtLabel`) | 16 px `#9a8a72` |
-| Text buttons | the region box (worldmap 792) | frame 616 with the panel fill, 24 px `#a08968` upper case centred; hover label `#ede0ce` (the open group header's colour); pressed: the map's white selection frame; disabled `#635f5e` |
+| Text buttons | the region box (worldmap 792) | frame 616 with the panel fill, 24 px `#a08968` upper case centred, the baseline 31.51 px below the top as in the region box (section 6.7); hover label `#ede0ce` (the open group header's colour); pressed: the map's white selection frame; disabled `#635f5e` |
 | Cluster badge | the legend counter (worldmap 612) and the panel frame | a disc 30 px across of `#000000` at 0.749 with a 0.9 px `#45362d` ring, the count 20 px `#ffffff`; a single-category cluster shows its symbol with the count in a box of the same look |
 | Focus outline | the accent (`#ff9900`, the track indicator) | 2 px solid outline, 2 px out (WCAG 2.2) |
 | Card buttons | as text buttons | under the tooltip's description |
@@ -1777,7 +1828,7 @@ Not verified, and what would settle it:
 - The localized case of strings the code does not upper-case (the "tracked" tag: the model's design text says TRACKED, the 2019 capture says Tracked). A capture of the current game.
 - The quest row's level field: the code writes `data.area`, which the game script fills; the capture shows it empty. The game's journal script would settle it.
 - Which crest the game shows for a quest of the Velen and Novigrad world (`no_mans_land` or `velen`; the atlas takes `no_mans_land`), and whether the group header's label is upper-cased by the code. The game's journal script would settle both.
-- QuestReturn's drop shadow (section 7.5). Its glyph matches JPEXS's render of the frame, but the shadow differs from it by 10–31 % of pixels (section 11.2). JPEXS draws the same filter differently under a text field than under the same glyph as a shape (it differs from itself by the same amount; without the filter, by 3 %), and its blur reaches further right and down than left and up (measured on a test square). Neither JPEXS's blur nor the canvas's is known to be Scaleform's. A capture of the running game would settle it.
+- QuestReturn's drop shadow (section 7.5). Its glyph matches JPEXS's render of the frame, but the shadow differs from it by 10–31 % of pixels (section 11.2). The app's check (section 11.6), share / SSIM at ratios 1, 2 and 3: map 47.04 % / 0.7762, 31.67 % / 0.9321, 21.64 % / 0.9533; legend 46.07 % / 0.7713, 25.03 % / 0.9282, 24.74 % / 0.9535; selected 4.50 % / 0.9534, 2.62 % / 0.9884, 1.71 % / 0.9929. The entry stays open. JPEXS draws the same filter differently under a text field than under the same glyph as a shape (it differs from itself by the same amount; without the filter, by 3 %), and its blur reaches further right and down than left and up (measured on a test square). Neither JPEXS's blur nor the canvas's is known to be Scaleform's. A capture of the running game would settle it.
 - The pin glow's scale (drawn at the pin's map scale 1.984; `UNSELECTED_PIN_SCALE` 1.5 alone, without the sprite's 1.3227 placement, is the other reading) and the BaW glow's scale against the game.
 - Scaleform's filters (blur passes, quality) are approximated: in the DOM with CSS shadows; on the canvas, every `Filter` layer of the symbols file, QuestReturn's drop shadow and QuestAvailableBaW's glow alike, with the app's own box blur from the file's numbers (Plan 04 Task 9), never canvas `blur()`. Scaleform's text anti-aliasing is not reproduced.
 - Bitmap and gradient fills under nine-slice stretch are scaled uniformly instead of per slice.

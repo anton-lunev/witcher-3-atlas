@@ -649,6 +649,7 @@ Character tags:
 | DefineShape4 (83) | u16 id, RECT bounds, RECT edge bounds, UB5 reserved, UB1 uses fill winding rule, UB1 uses non-scaling strokes, UB1 uses scaling strokes, SHAPEWITHSTYLE. In the 39 DefineShape4 the pin sprite uses, the winding flag is 0 and scaling strokes is 1 |
 | DefineSprite (39) | u16 id, u16 frame count, then its own tag list up to its own End. Inside a sprite only control tags occur: PlaceObject2, PlaceObject3, RemoveObject2, ShowFrame, FrameLabel, End |
 | SymbolClass (76) | u16 count, then per entry u16 character id and a NUL-terminated name |
+| DefineScalingGrid (78) | u16 character id, RECT splitter: the scaling grid's centre cell, in the character's twips. The interface extractor reads it (Plan 04 Task 16) to nine-slice a sprite that has one; the cells are measured from the points of the whole sprite, strokes not widened, as Flash measures them. The pin reader skips it |
 
 Control tags:
 
