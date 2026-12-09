@@ -50,6 +50,7 @@ import { QuestPanel } from "../quests/QuestPanel.tsx";
 import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
 import { ShortcutHelp } from "../shortcuts/ShortcutHelp.tsx";
+import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
 import { filtersAtom, lastViewAtom, spoilersAtom } from "../state/preferences.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
@@ -96,7 +97,7 @@ const TRACKER_GRID = [
   "lg:[&_[data-part=tracker-objectives]>li>*]:max-w-full",
 ].join(" ");
 
-export function Region(): ReactNode {
+function RegionPage(): ReactNode {
   const { t } = useTranslation();
   const id = useRegionParam();
   const result = useDataAtom(regionAtom(id));
@@ -541,5 +542,14 @@ export function Region(): ReactNode {
         }}
       />
     </div>
+  );
+}
+
+// Hotkeys load with this route. The home page has none, so the library stays out of the entry.
+export function Region(): ReactNode {
+  return (
+    <ShortcutsProvider>
+      <RegionPage />
+    </ShortcutsProvider>
   );
 }
