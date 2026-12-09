@@ -9,7 +9,7 @@ import {
 } from "../../tools/extract/interiors.ts";
 import type { LayerEntity, Transform } from "../../tools/extract/layers.ts";
 import { feature } from "../builders.ts";
-import { caught } from "./helpers.ts";
+import { caught, corruptInput } from "./helpers.ts";
 
 const REGION = Schema.decodeSync(RegionId)("fixture-land");
 const HUT_A = "A0000000-00000000-00000000-00000001";
@@ -442,6 +442,71 @@ test("an inline area without a stored outline is refused, with the layer named",
     area(4, TRIGGER, { texture: "fixture_cave" }),
   ]);
   expect(caught(() => build([broken], []))).toMatchObject({ _tag: "CorruptInput", file: CAVES });
+});
+
+test("an inline area with an outline but no bounding box is refused, with the layer named", () => {
+  const boxless = source(entity({ guid: LOST, layer: CAVES, chunk: 3 }), [
+    area(4, TRIGGER, { worldPoints: rectAt(-190, -190, -170, -170, 0).map(vector) }),
+  ]);
+  expect(corruptInput(() => build([boxless], []))).toMatchObject({
+    file: CAVES,
+    offset: 0,
+    reason: "chunk 4: boundingBox is missing",
+  });
+});
+
+test("a template area with fewer than three local points is refused, with the template named", () => {
+  const thin = area(2, HUT_FLOOR, { localPoints: UNIT_SQUARE.slice(0, 2) });
+  const placed = source(entity({ guid: HUT_A, layer: HUTS, template: TEMPLATE }), [thin], true);
+  expect(corruptInput(() => build([placed], []))).toMatchObject({
+    file: TEMPLATE,
+    offset: 0,
+    reason: "chunk 2: localPoints has 2 points, fewer than three",
+  });
+});
+
+test("areas from a template of an entity that names no template are refused, with the layer named", () => {
+  const orphan = source(entity({ guid: HUT_A, layer: HUTS, chunk: 4 }), [HUT_AREA], true);
+  expect(corruptInput(() => build([orphan], []))).toMatchObject({ file: HUTS, offset: 0 });
+});
+
+test("an area without a stored GUID gets an empty one, numbered when an interior has two", () => {
+  const unnamed = (chunk: number, z: number) =>
+    area(chunk, "", { guid: undefined, ...stored(rectAt(-70, -70, -60, -60, z), z, z + 4) });
+  const one = source(entity({ guid: HOUSE, layer: HOUSES }), [unnamed(2, 0)]);
+  const two = source(entity({ guid: CAVE, layer: CAVES }), [unnamed(3, 4), unnamed(2, 0)]);
+  expect(
+    build([one, two], []).index.interiors.map((interior) =>
+      interior.floors.map((floor) => floor.id),
+    ),
+  ).toEqual([[`${HOUSE}.`], [`${CAVE}.~1`, `${CAVE}.~2`]]);
+});
+
+// A box 10 m wide from `minX`, 0 to 10 in Y and 0 to 4 in Z.
+const room = (guid: string, layer: string, minX: number) =>
+  source(entity({ guid, layer }), [
+    area(2, HUT_FLOOR, { ...stored(rectAt(minX, 0, minX + 10, 10, 0), 0, 4) }),
+  ]);
+const linksIn = (built: ReturnType<typeof build>) =>
+  built.index.interiors.map((interior) =>
+    interior.entrances.map((entry) => [entry.floorId, entry.link, entry.distance]),
+  );
+
+test("a pin equally near two floors is linked to the one with the smaller floor ID", () => {
+  // The cave's layer sorts first, so its floor is measured first; the house's floor ID is smaller.
+  const between = feature("fixture_between", "Entrance", 15, 5);
+  expect(linksIn(build([room(CAVE, CAVES, 0), room(HOUSE, HOUSES, 20)], [between]))).toEqual([
+    [[`${HOUSE}.${HUT_FLOOR}`, "nearest", 5]],
+    [],
+  ]);
+});
+
+test("a pin exactly ENTRANCE_NEAREST_METRES from a floor is linked, one just beyond is not", () => {
+  const at = feature("fixture_at_limit", "Entrance", 25, 5);
+  const beyond = feature("fixture_beyond_limit", "Entrance", 25.001, 5);
+  const built = build([room(HOUSE, HOUSES, 0)], [at, beyond]);
+  expect(linksIn(built)).toEqual([[[`${HOUSE}.${HUT_FLOOR}`, "nearest", 15]]]);
+  expect(built.unlinkedEntrances).toEqual(["fixture-land/Entrance/fixture_beyond_limit"]);
 });
 
 test("the index is sorted by ID and survives its own schema", () => {

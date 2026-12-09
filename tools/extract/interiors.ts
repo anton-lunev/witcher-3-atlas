@@ -11,9 +11,10 @@ import {
   InteriorIndex,
   type RegionId,
 } from "../../src/data/schema.ts";
-import { distanceToPolygon, pointInPolygon } from "../../src/interiors/model.ts";
+import { type PlanePoint, distanceToPolygon, pointInPolygon } from "../../src/interiors/model.ts";
 import type { Cr2wChunk } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
+import { byKey } from "./json.ts";
 import type { LayerEntity } from "./layers.ts";
 import { expansionOf } from "./regions.ts";
 import { type StoredFields, storedFields } from "./stored-fields.ts";
@@ -77,9 +78,9 @@ interface AreaDraft {
   readonly chunk: number;
   readonly guid: string;
   readonly name: string;
-  readonly centre: { readonly x: number; readonly y: number };
+  readonly centre: PlanePoint;
   readonly yaw: number;
-  readonly footprint: ReadonlyArray<{ readonly x: number; readonly y: number }>;
+  readonly footprint: ReadonlyArray<PlanePoint>;
   readonly minZ: number;
   readonly maxZ: number;
 }
@@ -106,12 +107,9 @@ function areaFile(source: InteriorSource): string {
   return entity.template;
 }
 
-const areaFields = (source: InteriorSource, area: Cr2wChunk): StoredFields =>
-  storedFields(areaFile(source), `chunk ${area.index}`, area.properties);
-
-/** The game's picture name of an area: the entity's `texture` for the entity kind, the area's own for the component kind; "" when not stored. */
-const pictureName = (source: InteriorSource, area: Cr2wChunk): string =>
-  (isEntityKind(source) ? entityFields(source) : areaFields(source, area)).string("texture") ?? "";
+/** The game's picture name of an area whose fields are `fields`: the entity's `texture` for the entity kind, the area's own for the component kind; "" when not stored. */
+const pictureName = (source: InteriorSource, fields: StoredFields): string =>
+  (isEntityKind(source) ? entityFields(source) : fields).string("texture") ?? "";
 
 /** X, Y and Z of each record of `field`, a component that is not stored counting as 0. */
 const pointsOf = (fields: StoredFields, field: string): ReadonlyArray<Vec3> =>
@@ -124,14 +122,14 @@ const pointsOf = (fields: StoredFields, field: string): ReadonlyArray<Vec3> =>
 /** The footprint and height range of an area: stored for an inline area, computed from the local outline for an area from a template. */
 function volumeOf(
   source: InteriorSource,
-  area: Cr2wChunk,
+  fields: StoredFields,
+  file: string,
+  chunk: number,
   areaTransform: Transform,
 ): Pick<AreaDraft, "footprint" | "minZ" | "maxZ"> {
   const { entity } = source;
-  const fields = areaFields(source, area);
-  const file = areaFile(source);
   const corrupt = (reason: string): CorruptInput =>
-    new CorruptInput({ file, offset: 0, reason: `chunk ${area.index}: ${reason}` });
+    new CorruptInput({ file, offset: 0, reason: `chunk ${chunk}: ${reason}` });
   if (source.fromTemplate) {
     const local = pointsOf(fields, "localPoints");
     if (local.length < 3) {
@@ -165,7 +163,9 @@ function volumeOf(
 
 function areaDraft(source: InteriorSource, area: Cr2wChunk): AreaDraft {
   const { entity } = source;
-  const areaTransform = transformOf(area.properties["transform"], areaFile(source));
+  const file = areaFile(source);
+  const fields = storedFields(file, `chunk ${area.index}`, area.properties);
+  const areaTransform = transformOf(area.properties["transform"], file);
   const place = isEntityKind(source)
     ? { centre: entity.transform.position, yaw: 0 }
     : {
@@ -179,11 +179,11 @@ function areaDraft(source: InteriorSource, area: Cr2wChunk): AreaDraft {
       };
   return {
     chunk: area.index,
-    guid: areaFields(source, area).string("guid") ?? "",
-    name: pictureName(source, area),
+    guid: fields.string("guid") ?? "",
+    name: pictureName(source, fields),
     centre: { x: place.centre.x, y: place.centre.y },
     yaw: place.yaw,
-    ...volumeOf(source, area, areaTransform),
+    ...volumeOf(source, fields, file, area.index, areaTransform),
   };
 }
 
@@ -224,7 +224,12 @@ const byFeatureThenFloor = Order.Struct({ featureId: Order.String, floorId: Orde
 /** The distinct non-empty picture names of all areas, sorted by code unit. */
 export function textureNames(sources: ReadonlyArray<InteriorSource>): ReadonlyArray<string> {
   const names = new Set(
-    sources.flatMap((source) => source.areas.map((area) => pictureName(source, area))),
+    sources.flatMap((source) => {
+      const file = areaFile(source);
+      return source.areas.map((area) =>
+        pictureName(source, storedFields(file, `chunk ${area.index}`, area.properties)),
+      );
+    }),
   );
   names.delete("");
   return [...names].toSorted(Order.String);
@@ -378,12 +383,10 @@ export function buildInteriorIndex(input: InteriorBuildInput): InteriorBuildResu
 
   return {
     index,
-    duplicates: [...groups]
-      .toSorted(Order.mapInput(Order.String, ([guid]: readonly [string, unknown]) => guid))
-      .map(([guid, members]) => ({
-        guid,
-        ids: members.map((member) => Schema.decodeSync(InteriorId)(member)),
-      })),
+    duplicates: [...groups].toSorted(byKey).map(([guid, members]) => ({
+      guid,
+      ids: members.map((member) => Schema.decodeSync(InteriorId)(member)),
+    })),
     unmapped: unmapped.toSorted(Order.mapInput(Order.String, (entry) => entry.floor)),
     unlinkedEntrances: unlinkedEntrances.toSorted(Order.String),
   };
