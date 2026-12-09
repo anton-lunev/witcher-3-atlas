@@ -40,7 +40,7 @@ export function SearchField(
         autoComplete="off"
         name="search"
         placeholder={t("search.placeholder")}
-        className="h-[50px] rounded-none border-transparent px-[10px] py-0 text-[28px] text-w3-input transition-none placeholder:text-w3-input/40 focus-visible:border-transparent md:text-[28px] dark:bg-transparent"
+        className="h-[50px] rounded-none border-transparent px-[8px] pt-0 pb-[0.5px] text-[28px] text-w3-input transition-none placeholder:text-w3-input/40 focus-visible:border-transparent md:text-[28px] dark:bg-transparent"
         {...props}
       />
     </div>

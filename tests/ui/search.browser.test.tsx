@@ -155,6 +155,56 @@ test("the field is the game's text input: 50 px high, 28 px text in #cba084 (sec
   ]);
 });
 
+/**
+ * Where an input's first baseline is laid out: Chromium centres the line box in the content box, and
+ * the baseline sits as far into the line box as in a block of the same font and line height.
+ */
+function layoutBaseline(input: HTMLElement): number {
+  const style = getComputedStyle(input);
+  const probe = document.createElement("div");
+  probe.style.cssText = "position: absolute; top: 0";
+  for (const property of [
+    "fontFamily",
+    "fontSize",
+    "fontSizeAdjust",
+    "fontWeight",
+    "lineHeight",
+  ] as const) {
+    probe.style[property] = style[property];
+  }
+  probe.append(
+    "H",
+    Object.assign(document.createElement("span"), { style: "display: inline-block" }),
+  );
+  document.body.append(probe);
+  const line = probe.getBoundingClientRect().height;
+  const baseline = probe.lastElementChild?.getBoundingClientRect().top ?? Number.NaN;
+  probe.remove();
+  const px = (value: string): number => Number.parseFloat(value);
+  const content =
+    px(style.height) -
+    px(style.borderTopWidth) -
+    px(style.borderBottomWidth) -
+    px(style.paddingTop) -
+    px(style.paddingBottom);
+  return px(style.borderTopWidth) + px(style.paddingTop) + (content - line) / 2 + baseline;
+}
+
+test("the text sits where overlay 34 sets its field: the pen 9 px from each side, the baseline 33.75 px down (section 6.4)", async () => {
+  await mount();
+  await document.fonts.ready;
+  const input = field().element();
+  if (!(input instanceof HTMLElement)) throw new Error("the field is not an element");
+  const style = getComputedStyle(input);
+  const sum = (...values: ReadonlyArray<string>): number =>
+    values.reduce((total, value) => total + Number.parseFloat(value), 0);
+  expect([
+    sum(style.borderLeftWidth, style.paddingLeft),
+    sum(style.borderRightWidth, style.paddingRight),
+    layoutBaseline(input),
+  ]).toEqual([9, 9, 33.75]);
+});
+
 test("the search box was compiled by React Compiler", () => {
   expect(SearchBox.toString()).toContain("$[");
 });
