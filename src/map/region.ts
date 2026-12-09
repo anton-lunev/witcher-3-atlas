@@ -10,6 +10,7 @@ import {
   type RegionManifest,
 } from "../data/schema.ts";
 import { layerPixel, worldAtPixel } from "./layer-pixel.ts";
+import { isListedTile, tilePath } from "./tile-path.ts";
 
 export type AvailableLayer = Extract<TileLayer, { readonly _tag: "Available" }>;
 
@@ -81,22 +82,9 @@ export function tileUrl(
   x: number,
   y: number,
 ): string | undefined {
-  const level = layer.levels.find((candidate) => candidate.z === z);
-  if (
-    level === undefined ||
-    x < level.minX ||
-    x > level.maxX ||
-    y < level.minY ||
-    y > level.maxY ||
-    level.absent.some((tile) => tile.x === x && tile.y === y)
-  ) {
-    return undefined;
-  }
-  const path = layer.urlTemplate
-    .replace("{z}", `${z}`)
-    .replace("{x}", `${x}`)
-    .replace("{y}", `${y}`);
-  return `${baseUrl}${path}`;
+  return isListedTile(layer, z, x, y)
+    ? `${baseUrl}${tilePath(layer.urlTemplate, z, x, y)}`
+    : undefined;
 }
 
 export function availableLayers(manifest: RegionManifest): ReadonlyArray<AvailableLayer> {

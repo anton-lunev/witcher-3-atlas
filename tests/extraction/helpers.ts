@@ -12,6 +12,7 @@ import {
   RegionManifest,
   StringsFile,
 } from "../../src/data/schema.ts";
+import { tilePath } from "../../src/map/tile-path.ts";
 import { CorruptInput } from "../../tools/extract/errors.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import { readStringTable } from "../../tools/extract/locales.ts";
@@ -172,11 +173,7 @@ export const tileFile = (
   z: number,
   x: number,
   y: number,
-): string =>
-  join(
-    regionDir,
-    layer.urlTemplate.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y)),
-  );
+): string => join(regionDir, tilePath(layer.urlTemplate, z, x, y));
 
 /** The RGBA pixels of the WebP `file`, as a plain `Uint8Array`: `toEqual` never equates a `Buffer` with one. */
 export const decodeWebp = async (file: string): Promise<DecodedTexture> => {
