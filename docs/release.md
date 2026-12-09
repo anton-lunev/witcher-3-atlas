@@ -34,6 +34,8 @@ Only the owner signs in and deploys. CI and agents never deploy.
 | Date | Game build | Origin | Commit deployed |
 |---|---|---|---|
 
+Roadmap Task 7 uses this origin for its by-hand folder check.
+
 ## If a check fails
 
 1. If a deep link loses its parameters or a tile path returns the app, stop and record the response from the deployed origin.

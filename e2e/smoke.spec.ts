@@ -78,9 +78,6 @@ test("the fixture region loads real tiles and a deep link keeps its view", async
   expect(tiles.every(arrived)).toBe(true);
 });
 
-const Regions = Schema.Struct({ regions: Schema.Array(Schema.Struct({ id: Schema.String })) });
-const Coverage = Schema.Struct({ coverage: Schema.String });
-
 test.describe("deployed origin", () => {
   test.skip(process.env["ATLAS_BASE_URL"] === undefined, "runs only against a deployed origin");
 
@@ -89,7 +86,7 @@ test.describe("deployed origin", () => {
     request,
   }) => {
     const body: unknown = await (await request.get("/atlas.json")).json();
-    const entry = Schema.decodeUnknownSync(Regions)(body);
+    const entry = Schema.decodeUnknownSync(AtlasEntry)(body);
     const region =
       entry.regions.find((candidate) => candidate.id === "velen-novigrad")?.id ??
       entry.regions[0]!.id;
@@ -117,7 +114,7 @@ test.describe("deployed origin", () => {
     expect(atlas.status()).toBe(200);
     expect(atlas.headers()["cache-control"] ?? "").not.toContain("immutable");
     const body: unknown = await atlas.json();
-    const entry = Schema.decodeUnknownSync(Coverage)(body);
+    const entry = Schema.decodeUnknownSync(AtlasEntry)(body);
     const response = await request.get(`/${entry.coverage}`);
     expect(response.status()).toBe(200);
     expect(response.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
