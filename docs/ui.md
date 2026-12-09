@@ -169,7 +169,7 @@ shadcn variables:
 
 ### 2.3 The stylesheet
 
-The stylesheet is `src/index.css`; read the values there. It replaces the file `shadcn init` writes, and this section no longer copies it, because a copy drifts from the code. Sections 4, 5 and 8 explain the parts. In order, it holds:
+The stylesheet is `src/index.css`; read the values there. It replaces the file `shadcn init` writes, and this section no longer copies it, because a copy drifts from the code. Sections 4, 5 and 8 explain the parts. It holds:
 
 - the imports (Tailwind CSS, `tw-animate-css`, shadcn's Tailwind layer and the Sofia Sans Condensed variable face) and a `dark` variant that always applies, since the atlas is dark only;
 - `@theme inline`: shadcn's contract with the fonts pointed at the atlas family, the `--color-w3-*` colour utilities of section 2.1, and the atlas's spacing, size and type tokens;

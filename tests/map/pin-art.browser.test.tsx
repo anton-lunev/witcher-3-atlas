@@ -1,8 +1,11 @@
+import { RegistryContext } from "@effect/atom-react";
 import { Schema } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
+import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
+import { renderHook } from "vitest-browser-react";
 import { RegionId } from "../../src/data/schema.ts";
-import { pinArtAtom, type PinArtSet } from "../../src/map/pin-art.ts";
+import { pinArtAtom, usePinArt, type PinArtSet } from "../../src/map/pin-art.ts";
 import { MAP_SCALE } from "../../src/map/pin-symbols.ts";
 import { PIXEL, manifestOf, serve } from "../browser.ts";
 import { featureJson as pin } from "../builders.ts";
@@ -96,15 +99,42 @@ test("only the pictures of the region's pin types are decoded, at the ratio aske
   expect(art?.glow?.image.complete).toBe(true);
 });
 
-test("a ratio change gives a set of that ratio's files", async () => {
+test("a ratio change gives a set of that ratio's files, and one that picks the same files loads nothing", async () => {
   serve(FILES);
   const requested = answerImages(() => false);
-  await loaded(1);
+  const first = await loaded(1);
+  expect(await loaded(1.1)).toBe(first);
   await loaded(3);
   expect(requested.filter((url) => url.includes("RoadSign"))).toEqual([
     "/data/pins/RoadSign-map-1.0000000000000000.svg",
     "/data/pins/RoadSign-map-3.0000000000000000.svg",
   ]);
+});
+
+test("while a ratio change's new files load, the pins keep the old set", async () => {
+  serve(FILES);
+  let release = (): void => undefined;
+  const until = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const requested = answerImages(() => false);
+  const wrapper = (props: { readonly children?: ReactNode }) => (
+    <RegistryContext.Provider value={registry}>{props.children}</RegistryContext.Provider>
+  );
+  const { result, rerender } = await renderHook((ratio?: number) => usePinArt(REGION, ratio ?? 1), {
+    initialProps: 1,
+    wrapper,
+  });
+  await expect.poll(() => result.current).toBeDefined();
+  const first = result.current;
+  // From here on, every picture finishes decoding only once released.
+  vi.spyOn(HTMLImageElement.prototype, "decode").mockReturnValue(until);
+  await rerender(2);
+  await expect.poll(() => requested).toContain("/data/pins/RoadSign-map-2.0000000000000000.svg");
+  expect(result.current).toBe(first);
+  release();
+  await expect.poll(() => result.current).not.toBe(first);
+  expect(result.current?.images.get("RoadSign")).not.toBe(first?.images.get("RoadSign"));
 });
 
 test("a glow picture that fails to load leaves out the glow and keeps the pins' pictures", async () => {

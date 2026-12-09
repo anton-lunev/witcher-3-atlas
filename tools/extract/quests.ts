@@ -796,11 +796,7 @@ export function resolveQuests(
   };
 }
 
-/**
- * One `quest-outside-map` row per start or objective location with a stored
- * position outside `bounds`, the region's map. The location stays in the
- * index; the row makes the off-map marker visible in the coverage report.
- */
+// An off-map location stays in the index; its coverage row makes it visible in the report.
 export function outsideMap(
   index: QuestIndex,
   bounds: RegionManifest["bounds"],
