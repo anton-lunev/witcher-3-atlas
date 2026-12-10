@@ -89,6 +89,8 @@ export interface InteriorBuildInput {
   /** The region's features; only pin type Entrance is used. */
   readonly entrances: ReadonlyArray<Feature>;
   readonly imageOf: (textureName: string) => FloorImage | undefined;
+  /** Floor IDs to leave out, as `variantTwins` finds them; an interior left without floors goes too. */
+  readonly skipFloors?: ReadonlySet<string>;
 }
 
 export interface InteriorBuildResult {
@@ -328,10 +330,15 @@ export function buildInteriorIndex(input: InteriorBuildInput): InteriorBuildResu
   const sources = numbered(placed.toSorted(bySourcePlace), ({ entity }) => entity.guid);
   const unmapped: Array<InteriorBuildResult["unmapped"][number]> = [];
 
-  const interiors = sources.map(([source, id]): InteriorJson => {
+  const skip = input.skipFloors ?? new Set<string>();
+  const interiors = sources.flatMap(([source, id]): ReadonlyArray<InteriorJson> => {
     const { entity } = source;
     const areas = source.areas.map((area) => areaDraft(source, area)).toSorted(byHeight);
-    const floors = numbered(areas, (area) => area.guid).map(([area, areaId]): FloorJson => {
+    const kept = numbered(areas, (area) => area.guid).filter(
+      ([, areaId]) => !skip.has(`${id}.${areaId}`),
+    );
+    if (kept.length === 0 && areas.length > 0) return [];
+    const floors = kept.map(([area, areaId]): FloorJson => {
       const floorId = `${id}.${areaId}`;
       const image = area.name === "" ? undefined : input.imageOf(area.name);
       if (image === undefined) {
@@ -353,26 +360,28 @@ export function buildInteriorIndex(input: InteriorBuildInput): InteriorBuildResu
         maxZ: area.maxZ,
       };
     });
-    return {
-      id,
-      kind: isEntityKind(source) ? "entity" : "component",
-      tags: entity.tags,
-      position: entity.transform.position,
-      expansion: expansionOf(entity.layer),
-      floors,
-      entrances: [],
-      source: {
-        bundle: entity.bundle,
-        depotPath: entity.layer,
-        recordIndex: entity.chunk,
-        contentHash: source.layerHash,
+    return [
+      {
+        id,
+        kind: isEntityKind(source) ? "entity" : "component",
+        tags: entity.tags,
+        position: entity.transform.position,
+        expansion: expansionOf(entity.layer),
+        floors,
+        entrances: [],
+        source: {
+          bundle: entity.bundle,
+          depotPath: entity.layer,
+          recordIndex: entity.chunk,
+          contentHash: source.layerHash,
+        },
+        evidence: {
+          placement: isEntityKind(source) ? "entity-position" : "component-position",
+          footprint: source.fromTemplate ? "computed" : "stored",
+          entrances: "position",
+        },
       },
-      evidence: {
-        placement: isEntityKind(source) ? "entity-position" : "component-position",
-        footprint: source.fromTemplate ? "computed" : "stored",
-        entrances: "position",
-      },
-    };
+    ];
   });
 
   const floors = interiors.flatMap((interior, at) =>
@@ -983,7 +992,7 @@ export function applyPictureFixes(
  * pins of `features`, as `interiors.<hash>.json` in `regionDir`, at the
  * region's scale of world size ÷ tile count ÷ interior texture size metres per
  * pixel, each picture of the component kind corrected by `fixes` from
- * `fitAllPictures`. Adds the stage's coverage rows. Without
+ * `fitAllPictures`, without the floors of `skipFloors`. Adds the stage's coverage rows. Without
  * map settings, or with an interior texture size of 0, it writes nothing, adds
  * an unresolved row and returns `undefined`.
  *
@@ -996,6 +1005,7 @@ export async function buildInteriors(
   sources: ReadonlyArray<InteriorSource>,
   features: ReadonlyArray<Feature>,
   fixes: ReadonlyMap<string, PictureFix>,
+  skipFloors: ReadonlySet<string> = new Set(),
 ): Promise<RegionInteriors | undefined> {
   const settings = readMapSettings(context.game, region);
   if (settings === undefined || settings.interiorTextureSize === 0) {
@@ -1013,6 +1023,7 @@ export async function buildInteriors(
     sources,
     entrances: features,
     imageOf: (name) => pictures.get(name.toLowerCase()),
+    skipFloors,
   });
   const fitted = applyPictureFixes(result.index, fixes);
   const plans = await readPlans(context.textures, fitted, features, regionDir);
