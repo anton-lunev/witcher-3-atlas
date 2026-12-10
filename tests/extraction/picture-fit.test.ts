@@ -167,8 +167,12 @@ test("a floor too small for the minimap to resolve is not judged by its roofs, a
       [half, half],
       [-half, half],
     ].map(([a = 0, b = 0]) => ({ x: CENTRE.x + a, y: CENTRE.y + b }));
+  const trigger = Schema.decodeSync(InteriorFloor)(
+    floor("t.f", "fixture_tower", CENTRE, 0, square(1.25), 0, 4, [96, 64]),
+  );
+  if (!isMapped(trigger)) throw new Error("Expected a mapped floor");
   const tower = (roof: number): PictureInstance => ({
-    floor: { centre: CENTRE, yaw: 0, footprint: square(1.25) },
+    floor: trigger,
     scale: 0.25,
     siblings: [],
     roofs: ({ x, y }) => (Math.abs(x - CENTRE.x) <= roof && Math.abs(y - CENTRE.y) <= roof ? 1 : 0),
