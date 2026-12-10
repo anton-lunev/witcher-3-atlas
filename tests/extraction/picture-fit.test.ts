@@ -42,9 +42,9 @@ const FOOTPRINT = [
   y: CENTRE.y + a * Math.sin(30 * RADIANS_PER_DEGREE) + b * Math.cos(30 * RADIANS_PER_DEGREE),
 }));
 
-const placed = (yaw: number, metresPerPixel = 0.125): MappedFloor => {
+const placed = (yaw: number, metresPerPixel = 0.125, centre = CENTRE): MappedFloor => {
   const decoded = Schema.decodeSync(InteriorFloor)({
-    ...floor("b.f", "fixture_building", CENTRE, yaw, FOOTPRINT, 0, 4, [96, 64]),
+    ...floor("b.f", "fixture_building", centre, yaw, FOOTPRINT, 0, 4, [96, 64]),
     metresPerPixel,
   });
   if (!isMapped(decoded)) throw new Error("Expected a mapped floor");
@@ -70,10 +70,10 @@ test("a picture's corners turn with its yaw about its centre and span its pixels
 test("the drawn area laid on its own footprint overlaps it wholly, and half a building off it a third", () => {
   const samples = drawnSamples(building(0));
   expect(overlapOf(samples, placed(30), 0, 0.125)).toBeCloseTo(1, 2);
-  const shifted = {
-    ...placed(30),
-    centre: { x: CENTRE.x + 4 * Math.cos(30 * RADIANS_PER_DEGREE), y: CENTRE.y + 2 },
-  };
+  const shifted = placed(30, 0.125, {
+    x: CENTRE.x + 4 * Math.cos(30 * RADIANS_PER_DEGREE),
+    y: CENTRE.y + 4 * Math.sin(30 * RADIANS_PER_DEGREE),
+  });
   expect(overlapOf(samples, shifted, 0, 0.125)).toBeCloseTo(1 / 3, 1);
 });
 
