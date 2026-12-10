@@ -124,6 +124,11 @@ test("the coverage report counts the frames and names the pin type without a sym
       reference: "NoticeBoard",
       reason: "no frame with this label; drawn as a badge",
     },
+    {
+      kind: "pin-symbol",
+      reference: "TreasureHuntMappin",
+      reason: "no frame with this label; drawn as a badge",
+    },
   ]);
 });
 

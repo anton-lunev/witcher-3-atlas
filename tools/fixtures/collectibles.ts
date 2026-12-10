@@ -1,7 +1,7 @@
 import { HONEYCOMB_ICON } from "../extract/collectible-symbols.ts";
 import { TEXTURE_FORMAT_DXT5 } from "../extract/textures.ts";
 import type { FixturePart } from "./build.ts";
-import { TREE_LOOT_TABLE, lootTemplate } from "./loot.ts";
+import { HIVE_LOOT_TABLE, TREE_LOOT_TABLE, lootTemplate } from "./loot.ts";
 import { type FixtureEntity, writeLayer } from "./write-layer.ts";
 import { writeResource } from "./write-resource.ts";
 import type { TextureFixture } from "./write-texture-cache.ts";
@@ -13,6 +13,8 @@ const TREE_MESH = "gameplay/containers/_container_definitions/_mesh_entities/con
 const TREE_BASE = "fixtures/containers/tree_cont_base.w2ent";
 const TREE_WITH_GOLD = "fixtures/containers/tree_cont_with_gold.w2ent";
 const CHEST = "fixtures/containers/chest.w2ent";
+const HANGING_HIVE = "fixtures/containers/beehive_hanging.w2ent";
+const STANDING_HIVE = "fixtures/containers/beehive_standing.w2ent";
 const LOOT_LAYER = "levels/fixture_land/gameplay/loot/collectibles.w2l";
 const WINTER_LAYER = "levels/fixture_land/gameplay/loot/collectibles_winter.w2l";
 const HIDDEN_LAYER = "levels/fixture_land/quest_states/fixture_after/hives.w2l";
@@ -37,6 +39,7 @@ const hangingHive: FixtureEntity = {
   className: "CBeehiveEntity",
   guid: guid("2"),
   transform: at(-30, 60, 4),
+  template: HANGING_HIVE,
 };
 
 /** A 64 × 64 icon of the atlas's own drawing: a yellow square inside a transparent margin of one block. */
@@ -54,7 +57,7 @@ function honeycombIcon(): TextureFixture {
 /**
  * The collectibles of Fixture Land: a hollow tree, whose template includes the tree mesh
  * and its loot through another template, and a chest beside it that is no hollow tree; a hanging and a
- * standing beehive; a winter layer that repeats the hanging hive by its GUID and the
+ * standing beehive, each with the honeycomb table; a winter layer that repeats the hanging hive by its GUID and the
  * standing one with a new GUID 0.1 m from it; a hive in a
  * layer group that `fixture_land_lg.csv` hides at start; the honeycomb icon; and the texts
  * of the beehive's name, the container's description and the signpost's descriptions.
@@ -74,6 +77,18 @@ export const collectiblesPart: FixturePart = {
     { bundle: BUNDLE, path: CHEST, compression: 1, bytes: template([]) },
     {
       bundle: BUNDLE,
+      path: HANGING_HIVE,
+      compression: 1,
+      bytes: lootTemplate("CBeehiveEntity", [{ name: "hive", tables: [HIVE_LOOT_TABLE] }]),
+    },
+    {
+      bundle: BUNDLE,
+      path: STANDING_HIVE,
+      compression: 1,
+      bytes: lootTemplate("W3BeehiveStandingEntity", [{ name: "hive", tables: [HIVE_LOOT_TABLE] }]),
+    },
+    {
+      bundle: BUNDLE,
       path: LOOT_LAYER,
       compression: 1,
       bytes: writeLayer([
@@ -89,6 +104,7 @@ export const collectiblesPart: FixturePart = {
           className: "W3BeehiveStandingEntity",
           guid: guid("4"),
           transform: at(-36, 66, 0),
+          template: STANDING_HIVE,
         },
       ]),
     },
@@ -98,7 +114,12 @@ export const collectiblesPart: FixturePart = {
       compression: 1,
       bytes: writeLayer([
         { ...hangingHive, transform: at(-30, 60, 5) },
-        { className: "W3BeehiveStandingEntity", guid: guid("6"), transform: at(-36, 66.1, 0) },
+        {
+          className: "W3BeehiveStandingEntity",
+          guid: guid("6"),
+          transform: at(-36, 66.1, 0),
+          template: STANDING_HIVE,
+        },
       ]),
     },
     {
@@ -106,7 +127,12 @@ export const collectiblesPart: FixturePart = {
       path: HIDDEN_LAYER,
       compression: 1,
       bytes: writeLayer([
-        { className: "CBeehiveEntity", guid: guid("5"), transform: at(-60, 90, 2) },
+        {
+          className: "CBeehiveEntity",
+          guid: guid("5"),
+          transform: at(-60, 90, 2),
+          template: HANGING_HIVE,
+        },
       ]),
     },
     {

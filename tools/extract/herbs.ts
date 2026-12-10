@@ -13,7 +13,7 @@ import type { LootIndex } from "./loot.ts";
 import type { RegionSource } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
 
-/** Two herbs of one kind closer than this in each axis are one, metres: alternative layers repeat herbs. */
+/** Two herbs of one kind within this distance are one, metres: alternative layers repeat herbs. */
 export const HERB_REPEAT_METRES = 0.1;
 
 const PER_METRE = 100;

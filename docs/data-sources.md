@@ -1401,7 +1401,7 @@ Every loot table and item the game defines is read from XML files in the bundles
 | Measure | Build 5.0.0.1145604 |
 |---|---|
 | Tables read; written | 1,977; 1,963 |
-| Entries: `Guaranteed`, `Pool`, `Stated` | 1,514; 7,492; 5,432 (14,438 in all) |
+| Entries: `Guaranteed`, `Pool`, `Stated`, `Unstated` | 1,638; 6,780; 5,432; 588 (14,438 in all) |
 | Entries with a level gate | 3,710 |
 | Items read; written (named by a table) | 4,944; 2,615 (1,166 with a quality, 392 quest items) |
 | Items with a name in the strings file (every region extracted) | 2,269 |
@@ -1425,18 +1425,18 @@ A container is a placed entity whose template has a loot parameter (`tools/extra
 
 ### Rules
 
-- **Repeats (C2).** In layer path and chunk order, a container with the class and GUID of one before it is left out, and so is one with the template of one kept before it within 0.1 m (`REPEAT_METRES`). White Orchard's winter world repeats most of the summer world's containers (153 by GUID, 184 by place).
+- **Repeats (C2).** Containers visible from the start come first, then each group in layer path and chunk order, so a visible copy is kept before a hidden one. A container with the class and GUID of one before it is left out, and so is one with the template of one kept before it within 0.1 m (`REPEAT_METRES`). A hollow tree or beehive instead follows the Collectibles rule: less than 0.2 m from one of its kind (`REPEAT_DISTANCE`), so each such pin keeps exactly its own container. White Orchard's winter world repeats most of the summer world's containers (153 by GUID, 178 by template, 6 hives by the Collectibles rule).
 - **Unknown tables.** A container all of whose tables are in no loot file is left out (`unknown-loot-name`); one with some known tables keeps those.
 - **Kind.** A beehive or hollow tree by the rules of Collectibles; otherwise from the template's file name, then its folder: `corpse|remains|body|dead`, `barrel`, `chest|trunk`, `sack|bag`, `crate|box`, else `other`. `other` holds market bundles, cupboards, bookshelves, shelves and baskets.
 - **Flags.** `quest-layer` for a layer under a `quest/` or `quests/` folder (C1: many are props of one quest phase; the extractor has no layer-activation model). `hidden-at-start` for a layer group hidden at start (Collectibles). `locked` from the placement's `lockedByKey`, else its template's; `key` the item that opens it. `looting-disabled` from `disableLooting`. `factOnOpen` from `factOnContainerOpened`.
 - **Floor.** The floor of an interior whose footprint holds the container and whose height range, widened by 0.5 m each way, holds its height; of several, the nearest in height, then the lowest floor ID.
-- **Pins.** A hollow tree or beehive links the Collectibles pin of its type with its GUID as tag, so its loot attaches to that pin and no second pin is made. A treasure pin (`BossAndTreasure`, `TreasureHuntMappin`, `Contraband`, `SpoilsOfWar`, `PlayerStash`) owns the nearest container within 15 m in X and Y that is no hollow tree or beehive (`PIN_OWNERSHIP_METRES`); a container whose layer path holds the pin tag's quest or place code (such as `gf200` in `gf200_mp_nml`) is preferred; a tie goes to the lower ID.
+- **Pins.** A hollow tree or beehive links the Collectibles pin of its type with its GUID as tag, so its loot attaches to that pin and no second pin is made. The extraction stops if such a pin links no container or several. A treasure pin (`BossAndTreasure`, `TreasureHuntMappin`, `Contraband`, `SpoilsOfWar`, `PlayerStash`) owns the nearest container within 15 m in X and Y that is no hollow tree or beehive (`PIN_OWNERSHIP_METRES`). A container whose layer path holds the pin tag's quest or place code (such as `gf200` in `gf200_mp_nml`) is preferred over a nearer one, where the research note used the code only to break ties: of the 261 owned pins, 13 get another container than the nearest, each time the `th100x` gear chest rather than a sack, corpse or barrel beside it. A tie goes to the lower ID.
 
 ### Notable
 
 The game's own test for an important item is the tag `Quest` or quality 4 and above (Items, above). A container is notable when one of these holds, each kept with its evidence:
 
-- **N1, `GuaranteedTreasure`:** it always holds a quest item or one of quality 4 or more. "Always" means: the parameter is always present or the pick takes every parameter; the parameter takes every one of its tables; the table carries no chance below 100; and the entry's odds are `Guaranteed`. The entries are listed. Not for hollow trees and beehives, and in a quest layer only when N2 or N3 also holds (C1).
+- **N1, `GuaranteedTreasure`:** it always holds a quest item or one of quality 4 or more. "Always" means: the parameter is always present or the pick takes every parameter; the parameter takes every one of its tables; the table carries no chance below 100; and the entry's odds are `Guaranteed`. The entries are listed. Not for hollow trees and beehives. In a quest layer (C1), N1 holds when a guaranteed item has quality 4 or more and no `Quest` tag, or when N2 or N3 also holds: a quest prop whose only treasure is a quest item (letters, keys, `q308` sermons) is the journal's business, while Blood and Wine places its Grandmaster and Manticore schematic chests in `quests/minor_quests/th700_red_wolf/**` and `th701_archmaster_gear/**` as plain containers.
 - **N2, `TreasureHunt`:** the class `W3treasureHuntContainer`, the game's class for diagram and treasure-hunt chests.
 - **N3, `PinnedByGame`:** a treasure pin owns it; the pin's ID and distance are kept.
 
@@ -1448,8 +1448,11 @@ The featured file holds the notable containers and those with a pin, with its ow
 
 The roll is native code (`CInventoryComponent.UpdateLoot()`, `components/inventoryComponent.ws` lines 1417 and 1420). The data supports exact statements only for a guaranteed entry and a uniform pool, so each entry's odds are a tagged union, and no percentage is computed (owner's ruling):
 
-- **`Pool`:** no chance, or a negative one (−1). The table's `rolls` draw from these: "N of these".
-- **`Guaranteed`:** a chance of 100 or more in a table that rolls at least once per entry and carries no table chance below 100.
+A table **draws every entry** when it rolls at least once per entry and carries no table chance below 100.
+
+- **`Guaranteed`:** a chance of 100 or more in a table that draws every entry; or no chance (or −1) in a table that draws every entry and whose entries are all unstated or 100 or more. A unique weapon's table has one entry without a chance and one roll (`_unique_silversword_aerondight`, `_unique_steelsword_daystar`, `_unique_weapons_sword_harvall`), so it always gives its item.
+- **`Pool`:** no chance (or −1) in a table whose every entry is unstated and that does not draw every entry, such as `_treasure gold_everywhere`, one roll over three currencies. The table's `rolls` draw from these: "N of these", which holds only because the whole table is a pool.
+- **`Unstated`:** no chance (or −1) beside entries with stated chances in a table that does not draw every entry (126 tables mix them). The rolls draw over all entries, so the interface shows "may contain" without a value.
 - **`Stated { value }`:** any other chance, the game's number as written, never a percentage. The data contradicts the simple readings (shop tables roll 250 times over fewer than 20 entries; `poi_bar_a_11_loot` rolls 9 times over 9 entries of chance 1; only 59 of 522 tables of stated values add up to 100).
 
 Level gates are kept per entry and table as `minLevel`/`maxLevel` (a bound of 0 or less is left out), with no New Game+ variant (owner's ruling). Item level and stats scale with the player when a container is opened (`container.ws` lines 337–355); that changes stats, not which item drops. Corpses of killed enemies (`W3ActorRemains`, `def_loot_monsters.xml`) are spawned at run time and are out of scope (C7); placed corpse props are containers.
@@ -1460,22 +1463,22 @@ Build 5.0.0.1145604, every region a detail region (`containers` rows of the cove
 
 | Region | Containers | Chest, barrel, sack, crate, corpse, other | Hollow trees, beehives | Notable (N1, N2, N3) | Badges quest, relic | With a pin | Inside | Skipped |
 |---|---|---|---|---|---|---|---|---|
-| Velen and Novigrad | 10,104 | 1,316; 1,223; 1,821; 2,560; 598; 2,244 | 217; 125 | 140 (90, 34, 81) | 149; 57 | 419 | 4,463 | no loot 200, GUID 1, place 375, unknown 18 |
-| Skellige | 3,528 | 526; 534; 551; 948; 256; 566 | 127; 20 | 157 (52, 29, 127) | 65; 33 | 273 | 1,519 | no loot 48, GUID 5, place 17, unknown 14 |
-| Toussaint | 2,902 | 369; 372; 281; 454; 197; 1,187 | 0; 42 | 46 (25, 0, 33) | 61; 21 | 75 | 1,532 | no loot 189, GUID 17, place 3, unknown 3 |
-| White Orchard | 904 | 116; 74; 203; 145; 119; 168 | 25; 54 | 17 (9, 0, 11) | 19; 4 | 90 | 180 | no loot 10, GUID 153, place 184 |
-| Kaer Morhen | 400 | 83; 109; 29; 88; 15; 76 | 0; 0 | 18 (11, 11, 9) | 11; 11 | 9 | 266 | no loot 24 |
+| Velen and Novigrad | 10,104 | 1,316; 1,223; 1,821; 2,560; 598; 2,244 | 217; 125 | 159 (110, 34, 81) | 149; 73 | 419 | 4,463 | no loot 200, GUID 1, place 375, unknown 18 |
+| Skellige | 3,528 | 526; 534; 551; 948; 256; 566 | 127; 20 | 166 (61, 29, 127) | 65; 41 | 273 | 1,519 | no loot 48, GUID 5, place 16 + 1 tree, unknown 14 |
+| Toussaint | 2,902 | 369; 372; 281; 454; 197; 1,187 | 0; 42 | 63 (42, 0, 33) | 61; 22 | 75 | 1,532 | no loot 189, GUID 17, place 3, unknown 3 |
+| White Orchard | 904 | 116; 74; 203; 145; 119; 168 | 25; 54 | 17 (9, 0, 11) | 19; 4 | 90 | 180 | no loot 10, GUID 153, place 178 + 6 hives |
+| Kaer Morhen | 400 | 83; 109; 29; 88; 15; 76 | 0; 0 | 19 (12, 11, 9) | 11; 11 | 9 | 266 | no loot 24 |
 | Vizima | 90 | 21; 0; 10; 11; 0; 48 | 0; 0 | 0 | 0; 0 | 0 | 90 | no loot 2 |
 | Isle of Mists | 69 | 37; 0; 1; 10; 5; 6 | 10; 0 | 0 | 0; 0 | 10 | 15 | |
 | The Spiral | 68 | 1; 9; 12; 10; 0; 30 | 6; 0 | 0 | 0; 0 | 6 | 35 | place 1 |
-| Total | 18,065 | | 385; 241 | 378 | | 882 | | |
+| Total | 18,065 | | 385; 241 | 424 | | 882 | | |
 
-In Velen-Novigrad every hollow tree pin (215) and beehive pin (123) links its container; the two more of each are in layer groups hidden at start, which Collectibles skips and this file keeps with the flag. The treasure pins own 81 containers (33 `BossAndTreasure`, 39 `TreasureHuntMappin`, 4 `Contraband`, 3 `SpoilsOfWar`, 2 `PlayerStash`). The research note's 235 notable counted N1 in quest layers; 91 of those were in a `quests/` layer.
+In Velen-Novigrad every hollow tree pin (215) and beehive pin (123) links its container; the two more of each are in layer groups hidden at start, which Collectibles skips and this file keeps with the flag. The treasure pins own 81 containers (33 `BossAndTreasure`, 39 `TreasureHuntMappin`, 4 `Contraband`, 3 `SpoilsOfWar`, 2 `PlayerStash`). The research note's 235 notable counted every N1 in quest layers, mostly quest props whose only treasure is a quest item; the rule above keeps those out and the relics in.
 
 | File, Velen-Novigrad | Raw | Gzip |
 |---|---|---|
 | `containers.<hash>.json` | 3.42 MB | 769 KB |
-| `containers-featured.<hash>.json` | 248 KB | 45 KB |
+| `containers-featured.<hash>.json` | 265 KB | 49 KB |
 
 ### What was not verified
 
@@ -1488,7 +1491,7 @@ A herb is a placed entity of class `W3Herb` (`gameplay/containers/herb.ws`) whos
 Each detail region gets `herbs.<hash>.json` (`HerbsFile`, `tools/extract/herbs.ts`):
 
 - **Kinds:** each item with its name, its tables, its templates and its row count, sorted by item. Three `jug_large_*` templates give an existing herb and join its kind.
-- **Points:** `x`, `y` and `z` columns in whole centimetres, grouped by kind in kind order, sorted by x, y and z within a kind. A herb's ID is its place, `<region>/W3Herb/<item>/<x>/<y>/<z>` (centimetres), not its GUID: the GUID column was 631 KB of the 1.04 MB Velen file.
+- **Points:** `x`, `y` and `z` columns in metres rounded to the centimetre, grouped by kind in kind order, sorted by x, y and z within a kind. A herb's ID is its place, `<region>/W3Herb/<item>/<x>/<y>/<z>` (those metres, such as `-434.36`), not its GUID: the GUID column was 631 KB of the 1.04 MB Velen file.
 - **Inside:** pairs of row and floor index, by the floor rule of Container loot.
 - **Left out:** a herb in a layer group hidden at start (as Collectibles does), one whose table no file defines (`herb-loot-table`) or is empty, one with the GUID of one before it, and one of the same kind within 0.1 m of one kept before it (`HERB_REPEAT_METRES`).
 

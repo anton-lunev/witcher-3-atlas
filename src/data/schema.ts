@@ -416,12 +416,13 @@ export const SourceFile = Schema.Struct({
 });
 export type SourceFile = typeof SourceFile.Type;
 
-// What the data says about an entry being drawn. The roll itself is native code, so a
-// `Stated` value is the game's raw number, never a percentage.
+// What the data says about an entry being drawn (docs/data-sources.md, Container loot,
+// Randomness). The roll is native code, so `Stated` is the game's raw number, never a percentage.
 export const LootOdds = Schema.TaggedUnion({
   Guaranteed: {},
   Pool: {},
   Stated: { value: Schema.Finite },
+  Unstated: {},
 });
 export type LootOdds = typeof LootOdds.Type;
 
@@ -496,9 +497,8 @@ export const HerbKind = Schema.Struct({
 });
 export type HerbKind = typeof HerbKind.Type;
 
-// One column per coordinate, one row per herb, in centimetres. The rows are grouped by kind
-// and sorted by x, y and z within a kind, so a kind is one slice. A herb's ID is
-// `<region>/W3Herb/<item, tag-encoded>/<x>/<y>/<z>` (docs/data-sources.md, Herbs).
+// Metres rounded to the centimetre, one row per herb, grouped by kind and sorted by x, y, z
+// within it; the ID is `<region>/W3Herb/<item>/<x>/<y>/<z>` (docs/data-sources.md, Herbs).
 export const HerbPoints = Schema.Struct({
   x: Schema.Array(WorldMetres),
   y: Schema.Array(WorldMetres),
@@ -579,7 +579,7 @@ export type ContainerFlag = typeof ContainerFlag.Type;
 
 export const Container = Schema.Struct({
   id: ContainerId,
-  // The persistent `idTag` GUID, for a later join with saves. The position is in centimetres.
+  // The persistent `idTag` GUID, for a later join with saves. The position is rounded to the centimetre.
   sourceTag: Schema.optionalKey(Schema.String),
   className: Schema.String,
   kind: ContainerKind,

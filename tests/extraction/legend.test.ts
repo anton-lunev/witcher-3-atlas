@@ -96,6 +96,7 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
       { pinType: "HollowTree", descriptionStringId: "9000601" },
       { pinType: "NoticeBoard" },
       { pinType: "RoadSign", nameStringId: "9000201", descriptionStringId: "9000603" },
+      { pinType: "TreasureHuntMappin" },
       { pinType: "Whetstone" },
     ],
     categories: CATEGORY_ROWS,

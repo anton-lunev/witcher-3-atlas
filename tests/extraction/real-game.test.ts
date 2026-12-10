@@ -611,11 +611,30 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(
       count(containers.containers.flatMap((row) => row.notable?.map((rule) => rule._tag) ?? [])),
     ).toEqual({
-      GuaranteedTreasure: 90,
+      GuaranteedTreasure: 110,
       PinnedByGame: 81,
       TreasureHunt: 34,
     });
-    expect(containers.containers.filter((row) => row.notable !== undefined)).toHaveLength(140);
+    expect(containers.containers.filter((row) => row.notable !== undefined)).toHaveLength(159);
+    // One-entry unique tables without a chance always give their item (Container loot, Randomness).
+    const holding = (item: string) =>
+      containers.containers.filter((row) =>
+        row.notable?.some(
+          (rule) =>
+            rule._tag === "GuaranteedTreasure" && rule.entries.some((entry) => entry.item === item),
+        ),
+      );
+    expect(
+      ["Moonblade", "Harvall", "Aerondight"].map((item) => [
+        item,
+        holding(item).length,
+        holding(item).every((row) => row.badges?.includes("relic") === true),
+      ]),
+    ).toEqual([
+      ["Moonblade", 2, true],
+      ["Harvall", 4, true],
+      ["Aerondight", 2, true],
+    ]);
     // Every hollow tree and beehive pin gets the loot of its container, and no container makes a second pin.
     const pinned = containers.containers.flatMap((row) => row.pins ?? []);
     expect(new Set(pinned).size).toBe(pinned.length);
@@ -635,9 +654,10 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(
       count(loot.tables.flatMap((table) => table.entries.map((entry) => entry.odds._tag))),
     ).toEqual({
-      Guaranteed: 1514,
-      Pool: 7492,
+      Guaranteed: 1638,
+      Pool: 6780,
       Stated: 5432,
+      Unstated: 588,
     });
     expect(
       [

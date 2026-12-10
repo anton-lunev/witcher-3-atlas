@@ -158,6 +158,7 @@ test("the two same-named pins become ~1 and ~2 with different sources and one co
     "fixture-land/HollowTree/C0000000-00000000-00000000-00000001",
     "fixture-land/NoticeBoard/fixture_quest_board",
     "fixture-land/RoadSign/fixture_crossing",
+    "fixture-land/TreasureHuntMappin/fixture_treasure",
     "fixture-land/Whetstone/Whetstone~1",
     "fixture-land/Whetstone/Whetstone~2",
   ]);
@@ -329,19 +330,28 @@ test("the coverage report counts every family", () => {
   ];
   expect(data.coverage.sources.filter((source) => families.includes(source.family))).toEqual([
     { family: "areas", found: 1, emitted: 1, skipped: [] },
-    // The chest beside the hollow tree and the five beehives carry no loot parameter.
+    // The chest beside the hollow tree carries no loot parameter; the winter layer repeats the
+    // hanging hive by its GUID and the standing one 0.1 m away.
     {
       family: "containers",
-      found: 12,
-      emitted: 6,
-      skipped: [{ reason: "no-loot-param", count: 6 }],
+      found: 14,
+      emitted: 11,
+      skipped: [
+        { reason: "less than 0.2 m from a hollow tree or beehive of its kind", count: 1 },
+        { reason: "no-loot-param", count: 1 },
+        { reason: "repeats a container of the same class and GUID", count: 1 },
+      ],
     },
     {
       family: "containers",
       region: "fixture-land",
-      found: 12,
-      emitted: 6,
-      skipped: [{ reason: "no-loot-param", count: 6 }],
+      found: 14,
+      emitted: 11,
+      skipped: [
+        { reason: "less than 0.2 m from a hollow tree or beehive of its kind", count: 1 },
+        { reason: "no-loot-param", count: 1 },
+        { reason: "repeats a container of the same class and GUID", count: 1 },
+      ],
     },
     {
       family: "herbs",
@@ -356,12 +366,12 @@ test("the coverage report counts every family", () => {
       emitted: 3,
       skipped: [{ reason: "repeats a herb of its kind within 0.1 m", count: 1 }],
     },
-    { family: "items", found: 9, emitted: 9, skipped: [] },
-    { family: "loot-tables", found: 8, emitted: 8, skipped: [] },
+    { family: "items", found: 10, emitted: 10, skipped: [] },
+    { family: "loot-tables", found: 11, emitted: 11, skipped: [] },
     { family: "pin-symbols", found: 6, emitted: 6, skipped: [] },
-    { family: "pin-types", found: 7, emitted: 7, skipped: [] },
-    { family: "pins", found: 10, emitted: 10, skipped: [] },
-    { family: "pins", region: "fixture-land", found: 10, emitted: 10, skipped: [] },
+    { family: "pin-types", found: 8, emitted: 8, skipped: [] },
+    { family: "pins", found: 11, emitted: 11, skipped: [] },
+    { family: "pins", region: "fixture-land", found: 11, emitted: 11, skipped: [] },
     { family: "strings", found: 38, emitted: 38, skipped: [] },
     // The 18 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
     { family: "ui-elements", found: 18, emitted: 0, skipped: [] },

@@ -247,20 +247,32 @@ export function readLootIndex(game: Game): LootIndex {
   return { files, tables, items: withQuality, tablesRead, itemsRead, plusDifferences };
 }
 
+const unstated = (entry: LootEntryDraft): boolean => entry.chance === undefined || entry.chance < 0;
+const certain = (entry: LootEntryDraft): boolean =>
+  entry.chance !== undefined && entry.chance >= CERTAIN_CHANCE;
+
 /**
- * The odds of `entry` in `table` (Container loot, Randomness): `Pool` for an entry without a
- * chance or with a negative one; `Guaranteed` for a chance of `CERTAIN_CHANCE` or more in a
- * table that rolls at least once per entry and has no table chance below `CERTAIN_CHANCE`;
- * otherwise the game's number as `Stated`.
+ * The odds of `entry` in `table` (Container loot, Randomness). A table covers every entry when
+ * it rolls at least once per entry and has no table chance below `CERTAIN_CHANCE`. An entry of
+ * `CERTAIN_CHANCE` or more is `Guaranteed` in such a table and `Stated` otherwise. An entry
+ * without a chance, or with a negative one, is `Guaranteed` in such a table whose every entry
+ * is unstated or certain; `Pool` when every entry of the table is unstated; otherwise
+ * `Unstated`. Any other chance is the game's number as `Stated`.
  */
 export function oddsOf(entry: LootEntryDraft, table: LootTableDraft): LootOdds {
+  const coversAll =
+    (table.chance === undefined || table.chance >= CERTAIN_CHANCE) &&
+    table.rolls.min >= table.entries.length;
   const { chance } = entry;
-  if (chance === undefined || chance < 0) return { _tag: "Pool" };
-  const tableCertain = table.chance === undefined || table.chance >= CERTAIN_CHANCE;
-  if (chance >= CERTAIN_CHANCE && tableCertain && table.rolls.min >= table.entries.length) {
+  if (chance !== undefined && chance >= 0) {
+    return coversAll && chance >= CERTAIN_CHANCE
+      ? { _tag: "Guaranteed" }
+      : { _tag: "Stated", value: chance };
+  }
+  if (coversAll && table.entries.every((other) => unstated(other) || certain(other))) {
     return { _tag: "Guaranteed" };
   }
-  return { _tag: "Stated", value: chance };
+  return table.entries.every(unstated) ? { _tag: "Pool" } : { _tag: "Unstated" };
 }
 
 /** The items of `table` whose odds are `Guaranteed`, in entry order. */

@@ -10,7 +10,13 @@ import {
   type NotableRule,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
-import { BEEHIVE, BEEHIVE_CLASSES, CONTAINER_CLASSES, HOLLOW_TREE } from "./collectibles.ts";
+import {
+  BEEHIVE,
+  BEEHIVE_CLASSES,
+  CONTAINER_CLASSES,
+  HOLLOW_TREE,
+  REPEAT_DISTANCE,
+} from "./collectibles.ts";
 import { centimetres } from "./herbs.ts";
 import { encodeTag } from "./ids.ts";
 import { stableJson } from "./json.ts";
@@ -40,7 +46,7 @@ export const TREASURE_PIN_TYPES: ReadonlySet<string> = new Set([
 ]);
 /** How far from a treasure pin its container may be, metres in X and Y: the atlas's own choice, from the measured distances. */
 export const PIN_OWNERSHIP_METRES = 15;
-/** A placement repeats another of the same template closer than this in each axis, metres (C2). */
+/** A placement repeats another of the same template within this distance, metres (C2). Hollow trees and beehives use `REPEAT_DISTANCE` of Collectibles. */
 export const REPEAT_METRES = 0.1;
 /** A layer under a quest folder holds props that may exist for one quest phase only (C1). */
 export const QUEST_LAYER = /(^|\/)quests?\//;
@@ -61,9 +67,13 @@ type NotableJson = typeof NotableRule.Encoded;
 
 const encodeContainers = Schema.encodeSync(ContainersFile);
 const decodeContainers = Schema.decodeSync(ContainersFile);
-const byPlace = Order.combine(
-  Order.mapInput(Order.String, (placement: LootPlacement) => placement.layer),
-  Order.mapInput(Order.Number, (placement: LootPlacement) => placement.chunk),
+// A placement visible from the start comes before a hidden copy of it, so the visible one is kept.
+const byVisibilityAndPlace = Order.combine(
+  Order.mapInput(Order.Boolean, (placement: LootPlacement) => placement.hiddenAtStart),
+  Order.combine(
+    Order.mapInput(Order.String, (placement: LootPlacement) => placement.layer),
+    Order.mapInput(Order.Number, (placement: LootPlacement) => placement.chunk),
+  ),
 );
 const byText = Order.String;
 
@@ -200,14 +210,16 @@ export interface RegionContainers {
 
 /**
  * The container stage of a region, the rules of `docs/data-sources.md`, section Container
- * loot. Of `containers`, in layer path and chunk order, a container with the class and GUID of
- * one before it, or with the template of one before it at the same place (`REPEAT_METRES`),
- * is left out, as is one whose tables are all in no loot file. Each other container gets its
+ * loot. Of `containers`, those visible from the start first, then in layer path and chunk
+ * order, a container with the class and GUID of one before it, with the template of one before
+ * it within `REPEAT_METRES`, or a hollow tree or beehive less than `REPEAT_DISTANCE` from one of
+ * its kind, is left out, as is one whose tables are all in no loot file. Each other container gets its
  * kind, flags, floor of `interiors`, notable rules N1 to N3, badges and pins: a hollow tree or
  * beehive the feature of its type with its GUID as tag, a treasure pin of `features` the
  * container it owns. Writes every container to `containers.<hash>.json` and the notable or
  * pinned ones to `containers-featured.<hash>.json` in `regionDir`, adds the region's
  * `containers` coverage row and the unresolved loot table names, and returns the file names.
+ * Throws when a hollow tree or beehive pin of `features` links no container or several.
  */
 export function buildContainers(
   context: ExtractContext,
@@ -221,12 +233,14 @@ export function buildContainers(
   layerHashes: ReadonlyMap<string, string>,
 ): RegionContainers {
   const { coverage } = context;
-  const skipped = { unknown: 0, guid: 0, place: 0 };
+  const skipped = { unknown: 0, guid: 0, place: 0, collectiblePlace: 0 };
   const unknownNames = new Map<string, number>();
   const guids = new Set<string>();
   const places = createNearIndex(REPEAT_METRES);
+  // The Collectibles rule, so each hollow tree and beehive pin keeps exactly its own container.
+  const collectiblePlaces = createNearIndex(REPEAT_DISTANCE, { strict: true });
   const drafts: Array<ContainerDraft> = [];
-  for (const placement of containers.toSorted(byPlace)) {
+  for (const placement of containers.toSorted(byVisibilityAndPlace)) {
     const { template } = placement;
     const names = template.params.flatMap((param) => param.tables.map(({ table }) => table));
     const known = names.filter((name) => loot.tables.has(name));
@@ -243,11 +257,20 @@ export function buildContainers(
       continue;
     }
     guids.add(guidKey);
-    if (places.near(template.path, placement.position)) {
-      skipped.place++;
-      continue;
+    const kind = kindOf(placement);
+    if (isCollectible(kind)) {
+      if (collectiblePlaces.near(kind, placement.position)) {
+        skipped.collectiblePlace++;
+        continue;
+      }
+      collectiblePlaces.add(kind, placement.position);
+    } else {
+      if (places.near(template.path, placement.position)) {
+        skipped.place++;
+        continue;
+      }
+      places.add(template.path, placement.position);
     }
-    places.add(template.path, placement.position);
     const locked = placement.lockedByKey ?? template.lockedByKey;
     const flags: Array<ContainerFlag> = [
       ...(QUEST_LAYER.test(placement.layer.toLowerCase()) ? ["quest-layer" as const] : []),
@@ -257,7 +280,7 @@ export function buildContainers(
     ];
     drafts.push({
       placement,
-      kind: kindOf(placement),
+      kind,
       template,
       flags,
       guaranteed: guaranteedEntries(template, placement.pick ?? template.pick, loot),
@@ -324,13 +347,19 @@ export function buildContainers(
     const owned = (owners.get(at) ?? []).toSorted(
       Order.mapInput(byText, (entry: { readonly featureId: string }) => entry.featureId),
     );
-    const treasureHunt = !isCollectible(kind) && placement.className === TREASURE_HUNT_CLASS;
+    const collectible = isCollectible(kind);
+    const treasureHunt = !collectible && placement.className === TREASURE_HUNT_CLASS;
     const questLayer = draft.flags.includes("quest-layer");
+    // A quest prop whose only treasure is a quest item is the journal's business, not a find.
+    const keepsRelic = treasure.some(({ item }) => {
+      const known = loot.items.get(item);
+      return known !== undefined && !known.quest && (known.quality ?? 0) >= RELIC_QUALITY;
+    });
     const [firstTreasure, ...moreTreasure] = treasure;
     const guaranteedTreasure =
-      !isCollectible(kind) &&
+      !collectible &&
       firstTreasure !== undefined &&
-      (!questLayer || treasureHunt || owned.length > 0);
+      (!questLayer || treasureHunt || owned.length > 0 || keepsRelic);
     const notable: Array<NotableJson> = [
       ...(guaranteedTreasure && firstTreasure !== undefined
         ? [
@@ -351,10 +380,9 @@ export function buildContainers(
         ? ["relic" as const]
         : []),
     ];
-    const collectiblePin =
-      kind === "hollow-tree" || kind === "beehive"
-        ? collectiblePins.get(`${kind === "hollow-tree" ? HOLLOW_TREE : BEEHIVE}/${placement.guid}`)
-        : undefined;
+    const collectiblePin = collectible
+      ? collectiblePins.get(`${kind === "hollow-tree" ? HOLLOW_TREE : BEEHIVE}/${placement.guid}`)
+      : undefined;
     const pins = [
       ...(collectiblePin === undefined ? [] : [collectiblePin]),
       ...owned.map((entry) => entry.featureId),
@@ -389,6 +417,18 @@ export function buildContainers(
     };
   });
 
+  const links = new Map<string, number>();
+  for (const { json } of rows) {
+    for (const pin of json.pins ?? []) links.set(pin, (links.get(pin) ?? 0) + 1);
+  }
+  for (const featureId of collectiblePins.values()) {
+    const count = links.get(featureId) ?? 0;
+    if (count !== 1) {
+      throw new Error(
+        `${featureId} links ${count} containers; a hollow tree or beehive pin links exactly one (Container loot, Rules, Pins)`,
+      );
+    }
+  }
   const all = fileOf(region, rows, layerHashes, loot);
   const featured = fileOf(
     region,
@@ -408,6 +448,10 @@ export function buildContainers(
       { reason: "unknown-loot-name", count: skipped.unknown },
       { reason: "repeats a container of the same class and GUID", count: skipped.guid },
       { reason: `repeats its template within ${REPEAT_METRES} m`, count: skipped.place },
+      {
+        reason: `less than ${REPEAT_DISTANCE} m from a hollow tree or beehive of its kind`,
+        count: skipped.collectiblePlace,
+      },
     ],
   });
   const tables = new Set(

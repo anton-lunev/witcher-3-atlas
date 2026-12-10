@@ -125,24 +125,51 @@ const table = (
   })),
 });
 
-test("odds: no chance or a negative one is Pool; 100 in a table that rolls once per entry and is certain is Guaranteed; any other number is Stated", () => {
-  const pool = table([undefined, -1], 1);
-  expect(pool.entries.map((entry) => oddsOf(entry, pool))).toEqual([
-    { _tag: "Pool" },
-    { _tag: "Pool" },
-  ]);
+const oddsIn = (shape: LootTableDraft) => shape.entries.map((entry) => oddsOf(entry, shape));
+
+test("odds: an entry of 100 in a table that draws every entry is Guaranteed; elsewhere it is Stated", () => {
   const certain = table([100, 100, 0.5], 3);
-  expect(certain.entries.map((entry) => oddsOf(entry, certain))).toEqual([
+  expect(oddsIn(certain)).toEqual([
     { _tag: "Guaranteed" },
     { _tag: "Guaranteed" },
     { _tag: "Stated", value: 0.5 },
   ]);
   expect(guaranteedItems(certain)).toEqual(["item0", "item1"]);
   // Too few rolls for every entry, or a table chance below 100: the 100 is only stated.
-  const fewRolls = table([100, 100], 1);
-  expect(oddsOf(fewRolls.entries[0]!, fewRolls)).toEqual({ _tag: "Stated", value: 100 });
-  const unsure = table([100], 1, 50);
-  expect(oddsOf(unsure.entries[0]!, unsure)).toEqual({ _tag: "Stated", value: 100 });
+  expect(oddsIn(table([100, 100], 1))).toEqual([
+    { _tag: "Stated", value: 100 },
+    { _tag: "Stated", value: 100 },
+  ]);
+  expect(oddsIn(table([100], 1, 50))).toEqual([{ _tag: "Stated", value: 100 }]);
+});
+
+test("odds: entries without a chance are Guaranteed when the table draws every entry, as a unique weapon's one-entry table does", () => {
+  expect(oddsIn(table([undefined], 1))).toEqual([{ _tag: "Guaranteed" }]);
+  expect(oddsIn(table([-1, undefined, -1], 3))).toEqual([
+    { _tag: "Guaranteed" },
+    { _tag: "Guaranteed" },
+    { _tag: "Guaranteed" },
+  ]);
+  // Unstated and certain entries together, drawn in full.
+  expect(oddsIn(table([undefined, 100], 2))).toEqual([
+    { _tag: "Guaranteed" },
+    { _tag: "Guaranteed" },
+  ]);
+});
+
+test("odds: an all-unstated table with fewer rolls than entries is a Pool; an unstated entry beside stated ones is Unstated", () => {
+  expect(oddsIn(table([undefined, -1], 1))).toEqual([{ _tag: "Pool" }, { _tag: "Pool" }]);
+  // A table chance below 100 leaves even a full draw a pool.
+  expect(oddsIn(table([undefined], 1, 50))).toEqual([{ _tag: "Pool" }]);
+  expect(oddsIn(table([undefined, 1, 0.5], 3))).toEqual([
+    { _tag: "Unstated" },
+    { _tag: "Stated", value: 1 },
+    { _tag: "Stated", value: 0.5 },
+  ]);
+  expect(oddsIn(table([undefined, 100], 1))).toEqual([
+    { _tag: "Unstated" },
+    { _tag: "Stated", value: 100 },
+  ]);
 });
 
 test("the loot file holds every table and every named item, and names only the items of used tables", async () => {

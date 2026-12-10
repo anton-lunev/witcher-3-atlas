@@ -321,14 +321,19 @@ export function kindByName(
   return byFile === "other" ? test(posix.dirname(path)) : byFile;
 }
 
-/** Remembers placements by a key and answers whether one of the same key was within `metres` of a position. */
+/** Remembers placements by a key and answers whether one of the same key was near a position. */
 export interface NearIndex {
   readonly near: (key: string, position: WorldPosition) => boolean;
   readonly add: (key: string, position: WorldPosition) => void;
 }
 
-/** A `NearIndex` on a grid of `metres`, which looks at the 27 cells around a position. */
-export function createNearIndex(metres: number): NearIndex {
+/** A `NearIndex` on a grid of `metres`, which looks at the 27 cells around a position; `strict` excludes `metres` itself. */
+export function createNearIndex(
+  metres: number,
+  options: { readonly strict?: boolean } = {},
+): NearIndex {
+  const within = (distance: number): boolean =>
+    options.strict === true ? distance < metres : distance <= metres;
   const cells = new Map<string, Array<WorldPosition>>();
   const cell = (key: string, x: number, y: number, z: number): string => `${key}|${x}|${y}|${z}`;
   const index = (value: number): number => Math.floor(value / metres);
@@ -340,10 +345,10 @@ export function createNearIndex(metres: number): NearIndex {
           for (let dz = -1; dz <= 1; dz++) {
             const others = cells.get(cell(key, cx + dx, cy + dy, cz + dz)) ?? [];
             if (
-              others.some(
-                (other) =>
-                  Math.hypot(other.x - position.x, other.y - position.y, other.z - position.z) <=
-                  metres,
+              others.some((other) =>
+                within(
+                  Math.hypot(other.x - position.x, other.y - position.y, other.z - position.z),
+                ),
               )
             ) {
               return true;

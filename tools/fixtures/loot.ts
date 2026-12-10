@@ -9,6 +9,8 @@ const LOOT_PARAM_CLASS = "CR4LootParam";
 
 /** The table of the hollow tree's included template in `collectibles.ts`. */
 export const TREE_LOOT_TABLE = "fixture_tree_gold";
+/** The table of the beehives' templates in `collectibles.ts`. */
+export const HIVE_LOOT_TABLE = "fixture_beehive";
 
 const HERB_ROOT = "fixtures/containers/herbs/fixture_root.w2ent";
 const HERB_MOSS = "fixtures/containers/herbs/fixture_moss.w2ent";
@@ -16,6 +18,8 @@ const TREASURE_CHEST = "fixtures/containers/treasure_chest.w2ent";
 const SUPPLY_SACK = "fixtures/containers/supply_sack.w2ent";
 const DIAGRAM_CHEST = "fixtures/containers/diagram_chest.w2ent";
 const CAVE_BARREL = "fixtures/containers/cave_barrel.w2ent";
+const RELIC_CHEST = "fixtures/containers/relic_chest.w2ent";
+const QUEST_BAG = "fixtures/containers/quest_bag.w2ent";
 const LOOT_LAYER = "levels/fixture_land/gameplay/loot/loot_fixture.w2l";
 const QUEST_LAYER = "levels/fixture_land/quests/fixture_errand/props.w2l";
 
@@ -129,6 +133,17 @@ const LOOT_XML = xml([
   entry("Fixture Wine", 0.5),
   entry("Fixture Bolt", 100, ' player_level_min="10" player_level_max="0"'),
   "\t\t\t</loot>",
+  // One entry without a chance and one roll: always drawn, as the game's unique weapons are.
+  '\t\t\t<loot name="fixture_relic" quantity_min="1" quantity_max="1">',
+  entry("Fixture Sword", undefined),
+  "\t\t\t</loot>",
+  '\t\t\t<loot name="fixture_mixed" quantity_min="1" quantity_max="1">',
+  entry("Fixture Coin", undefined),
+  entry("Fixture Bread", 5),
+  "\t\t\t</loot>",
+  `\t\t\t<loot name="${HIVE_LOOT_TABLE}" quantity_min="1" quantity_max="1">`,
+  '\t\t\t\t<loot_entry name="Honeycomb" quantity_min="2" quantity_max="4" />',
+  "\t\t\t</loot>",
   `\t\t\t<loot name="${TREE_LOOT_TABLE}" quantity_min="1" quantity_max="1">`,
   '\t\t\t\t<loot_entry name="Fixture Coin" quantity_min="1" quantity_max="15" chance="100" />',
   "\t\t\t</loot>",
@@ -176,6 +191,7 @@ const ITEMS_XML = xml([
   ...item("Fixture Wine", "item_name_fixture_wine"),
   ...item("Fixture Bolt", "item_name_fixture_bolt"),
   ...item("Fixture Lute", "item_name_fixture_lute"),
+  ...item("Honeycomb", "item_name_honeycomb"),
   "\t\t</items>",
   "\t</definitions>",
   "</redxml>",
@@ -202,14 +218,16 @@ const treasureChest: FixtureEntity = {
 };
 
 /**
- * The loot of Fixture Land: a loot file with one table per kind of odds (`Guaranteed`,
- * `Pool`, `Stated`), a level-gated entry and the game's doubled level attributes; a shop
- * file; an item file with a relic by its ability's quality and a quest item by its tag; two
- * herb kinds, one herb repeating another's place and one inside the cave; a notable chest
- * (a relic and a quest item always inside), a plain sack, a diagram chest of the treasure
- * hunt class, a barrel in the cave whose template picks one of two parameters, and a copy of
- * the notable chest in a quest layer, which is not notable there. The hollow tree of
- * `collectibles.ts` gets its loot through its included template.
+ * The loot of Fixture Land: a loot file with every kind of odds (`Guaranteed` by chance and
+ * by a table that draws every entry, `Pool`, `Stated`, `Unstated` in a mixed table), a
+ * level-gated entry and the game's doubled level attributes; a shop file; an item file with a
+ * relic by its ability's quality and a quest item by its tag; two herb kinds, one herb
+ * repeating another's place and one inside the cave; a notable chest (a relic and a quest item
+ * always inside) that the fixture treasure pin owns, a plain sack, a diagram chest of the
+ * treasure hunt class, a barrel in the cave whose template picks one of two parameters, a
+ * chest with a relic from a one-entry table; in a quest layer a copy of the notable chest,
+ * notable there for its relic, and a bag holding only a quest item, which is not. The hollow
+ * tree and the beehives of `collectibles.ts` get their loot through their templates.
  */
 export const lootPart: FixturePart = {
   resources: [
@@ -275,11 +293,25 @@ export const lootPart: FixturePart = {
       bytes: lootTemplate(
         "W3AnimatedContainer",
         [
-          { name: "coins", tables: ["fixture_coins"], alwaysPresent: true },
+          { name: "coins", tables: ["fixture_coins", "fixture_mixed"], alwaysPresent: true },
           { name: "odds", tables: ["fixture_odds", "fixture_treasure"], use: [1, 1] },
         ],
         { pick: [1, 1] },
       ),
+    },
+    {
+      bundle: BUNDLE,
+      path: RELIC_CHEST,
+      compression: 1,
+      bytes: lootTemplate("W3AnimatedContainer", [{ name: "relic", tables: ["fixture_relic"] }]),
+    },
+    {
+      bundle: BUNDLE,
+      path: QUEST_BAG,
+      compression: 1,
+      bytes: lootTemplate("W3AnimatedContainer", [
+        { name: "letter", tables: ["fixture_quest_reward"] },
+      ]),
     },
     {
       bundle: BUNDLE,
@@ -309,6 +341,12 @@ export const lootPart: FixturePart = {
           transform: at(-70, -100, -4),
           template: CAVE_BARREL,
         },
+        {
+          className: "W3AnimatedContainer",
+          guid: guid("15"),
+          transform: at(90, -20, 1),
+          template: RELIC_CHEST,
+        },
       ]),
     },
     {
@@ -321,6 +359,12 @@ export const lootPart: FixturePart = {
           guid: guid("14"),
           transform: at(150, -60, 3),
           template: TREASURE_CHEST,
+        },
+        {
+          className: "W3AnimatedContainer",
+          guid: guid("16"),
+          transform: at(154, -60, 3),
+          template: QUEST_BAG,
         },
       ]),
     },

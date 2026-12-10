@@ -89,7 +89,7 @@ test("a template's loot comes from its own parameters and those of its includes,
     ["odds", false, { min: 1, max: 1 }],
   ]);
   expect(collector.tally).toEqual({
-    noLootParam: 6,
+    noLootParam: 1,
     missingTemplate: 0,
     noPosition: 0,
     herbNoPosition: 0,
@@ -115,14 +115,14 @@ test("a container always holds the guaranteed entries of the parameters and tabl
   ]);
 });
 
-test("the notable chest has N1 with its relic and quest item, both badges, its key, its fact and its ID tag", () => {
+test("the notable chest has N1 with its relic and quest item, N3 from the treasure pin, both badges, its key, its fact and its ID tag", () => {
   expect(row("D1000000-00000000-00000000-00000010")).toEqual({
     id: "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000010",
     sourceTag: "D2000000-00000000-00000000-00000010",
     className: "W3AnimatedContainer",
     kind: "chest",
     position: { x: 60, y: -40, z: 2 },
-    template: 3,
+    template: 7,
     notable: [
       {
         _tag: "GuaranteedTreasure",
@@ -131,17 +131,23 @@ test("the notable chest has N1 with its relic and quest item, both badges, its k
           { table: "fixture_treasure", item: "Fixture Map" },
         ],
       },
+      {
+        _tag: "PinnedByGame",
+        featureId: "fixture-land/TreasureHuntMappin/fixture_treasure",
+        distance: 1.414,
+      },
     ],
     badges: ["quest", "relic"],
     flags: ["locked"],
     key: "Fixture Key",
     factOnOpen: "fixture_chest_opened",
+    pins: ["fixture-land/TreasureHuntMappin/fixture_treasure"],
     source: { layer: 1, chunk: 5 },
   });
-  expect(containers.templates[3]?.path).toBe("fixtures/containers/treasure_chest.w2ent");
+  expect(containers.templates[7]?.path).toBe("fixtures/containers/treasure_chest.w2ent");
 });
 
-test("the sack is not notable, the diagram chest has N1 and N2, and the same chest in a quest layer has only its mark (C1)", () => {
+test("the sack is not notable, the diagram chest has N1 and N2, and in a quest layer a relic counts but a quest item alone does not (C1)", () => {
   const sack = row("11");
   expect(sack.kind).toBe("sack");
   expect(sack.notable).toBeUndefined();
@@ -152,8 +158,40 @@ test("the sack is not notable, the diagram chest has N1 and N2, and the same che
   ]);
   const questCopy = row("14");
   expect(questCopy.flags).toEqual(["quest-layer"]);
-  expect(questCopy.notable).toBeUndefined();
+  expect(questCopy.notable?.map((rule) => rule._tag)).toEqual(["GuaranteedTreasure"]);
   expect(questCopy.badges).toEqual(["quest", "relic"]);
+  const questBag = row("16");
+  expect(questBag.flags).toEqual(["quest-layer"]);
+  expect(questBag.notable).toBeUndefined();
+  expect(questBag.badges).toEqual(["quest"]);
+  // A one-entry table without a chance always gives its item, so the relic chest is notable.
+  expect(row("15")).toMatchObject({
+    notable: [
+      { _tag: "GuaranteedTreasure", entries: [{ table: "fixture_relic", item: "Fixture Sword" }] },
+    ],
+    badges: ["relic"],
+  });
+});
+
+test("each beehive pin links its own container, and the hidden hive and the winter repeats link none", () => {
+  const hives = containers.containers.filter((entry) => entry.kind === "beehive");
+  expect(hives.map((entry) => [entry.id, entry.pins, entry.flags])).toEqual([
+    [
+      "fixture-land/CBeehiveEntity/C0000000-00000000-00000000-00000002",
+      ["fixture-land/Beehive/C0000000-00000000-00000000-00000002"],
+      undefined,
+    ],
+    [
+      "fixture-land/CBeehiveEntity/C0000000-00000000-00000000-00000005",
+      undefined,
+      ["hidden-at-start"],
+    ],
+    [
+      "fixture-land/W3BeehiveStandingEntity/C0000000-00000000-00000000-00000004",
+      ["fixture-land/Beehive/C0000000-00000000-00000000-00000004"],
+      undefined,
+    ],
+  ]);
 });
 
 test("the barrel in the cave is on the cave's floor, and the hollow tree links its pin without a second pin", () => {
@@ -175,7 +213,11 @@ test("the barrel in the cave is on the cave's floor, and the hollow tree links i
 
 test("the featured file holds exactly the notable and pinned containers, with its own indexes (C6)", () => {
   expect(featured.containers.map((entry) => entry.id)).toEqual([
+    "fixture-land/CBeehiveEntity/C0000000-00000000-00000000-00000002",
     "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000010",
+    "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000014",
+    "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000015",
+    "fixture-land/W3BeehiveStandingEntity/C0000000-00000000-00000000-00000004",
     "fixture-land/W3Container/C0000000-00000000-00000000-00000001",
     "fixture-land/W3treasureHuntContainer/D1000000-00000000-00000000-00000012",
   ]);
