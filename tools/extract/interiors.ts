@@ -21,6 +21,7 @@ import {
   type MappedFloor,
   type PlanePoint,
   distanceToPolygon,
+  isMapped,
   pointInPolygon,
 } from "../../src/interiors/model.ts";
 import { isBuilding, plansOf } from "../../src/interiors/plans.ts";
@@ -31,7 +32,8 @@ import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { byKey, stableJson } from "./json.ts";
 import type { LayerEntity, LayerVisitor } from "./layers.ts";
-import { readMapSettings } from "./map-settings.ts";
+import { type MapSettings, readMapSettings } from "./map-settings.ts";
+import { type PictureFix, fitPicture } from "./picture-fit.ts";
 import { type RegionSource, expansionOf } from "./regions.ts";
 import {
   type PlacedPicture,
@@ -763,6 +765,7 @@ function reportInteriors(
   region: RegionSource,
   result: InteriorBuildResult,
   features: ReadonlyArray<Feature>,
+  fixes: ReadonlyMap<string, PictureFix>,
 ): void {
   const { coverage } = context;
   const { interiors } = result.index;
@@ -816,9 +819,69 @@ function reportInteriors(
     coverage.unresolved({
       kind: "interior-scale",
       reference: region.gameWorld,
-      reason: `${plain} floors of plain entities are placed at this world's scale; a picture drawn for another scale does not fit its footprint`,
+      reason: `${plain} floors of plain entities are placed at this world's scale unless their footprints fit another scale or a turn; pictures fitted: ${fixes.size}`,
     });
   }
+}
+
+/** The interior scale of `settings`, metres per picture pixel. */
+export const interiorScaleOf = (settings: MapSettings): number =>
+  settings.worldSize / settings.tileCount / settings.interiorTextureSize;
+
+const byFloorId: Order.Order<MappedFloor> = Order.mapInput(Order.String, (floor) => floor.id);
+
+/**
+ * `index` with every picture of the component kind that `fitPicture` corrects
+ * against its floors' footprints given the region scales `scales`: each floor
+ * drawing it turned by the fix and drawn at its scale. The entity kind keeps
+ * its world-aligned pictures.
+ */
+export function fitPictures(
+  textures: TextureCache,
+  index: InteriorIndex,
+  scales: ReadonlyArray<number>,
+): { readonly index: InteriorIndex; readonly fixes: ReadonlyMap<string, PictureFix> } {
+  const known = interiorTextures(textures);
+  const byName = new Map<string, Array<MappedFloor>>();
+  for (const interior of index.interiors) {
+    if (interior.kind !== "component") continue;
+    for (const floor of interior.floors) {
+      if (!isMapped(floor)) continue;
+      const name = floor.name.toLowerCase();
+      byName.set(name, [...(byName.get(name) ?? []), floor]);
+    }
+  }
+  const fixes = new Map<string, PictureFix>();
+  for (const [name, floors] of [...byName].toSorted(byKey)) {
+    const entry = known.get(name);
+    if (entry === undefined) continue;
+    const fix = fitPicture(textures.decode(entry), floors.toSorted(byFloorId), scales);
+    if (fix !== undefined) fixes.set(name, fix);
+  }
+  if (fixes.size === 0) return { index, fixes };
+  const encoded = encodeIndex(index);
+  const fixed = Schema.decodeSync(InteriorIndex)({
+    ...encoded,
+    interiors: encoded.interiors.map((interior) =>
+      interior.kind !== "component"
+        ? interior
+        : {
+            ...interior,
+            floors: interior.floors.map((floor) => {
+              const fix =
+                floor.image === undefined ? undefined : fixes.get(floor.name.toLowerCase());
+              return fix === undefined
+                ? floor
+                : {
+                    ...floor,
+                    yaw: (((floor.yaw + fix.turn) % 360) + 360) % 360,
+                    metresPerPixel: fix.metresPerPixel,
+                  };
+            }),
+          },
+    ),
+  });
+  return { index: fixed, fixes };
 }
 
 /**
@@ -826,9 +889,10 @@ function reportInteriors(
  * `<regionDir>/floors-<hash>`, and the interior index, linked to the entrance
  * pins of `features`, as `interiors.<hash>.json` in `regionDir`, at the
  * region's scale of world size ÷ tile count ÷ interior texture size metres per
- * pixel. Adds the stage's coverage rows. Without map settings, or with an
- * interior texture size of 0, it writes nothing, adds an unresolved row and
- * returns `undefined`.
+ * pixel, each picture of the component kind corrected by `fitPictures` against
+ * the scales of all regions, `scales`. Adds the stage's coverage rows. Without
+ * map settings, or with an interior texture size of 0, it writes nothing, adds
+ * an unresolved row and returns `undefined`.
  *
  * Throws what `buildInteriorIndex`, the readers and sharp throw.
  */
@@ -838,6 +902,7 @@ export async function buildInteriors(
   regionDir: string,
   sources: ReadonlyArray<InteriorSource>,
   features: ReadonlyArray<Feature>,
+  scales: ReadonlyArray<number>,
 ): Promise<RegionInteriors | undefined> {
   const settings = readMapSettings(context.game, region);
   if (settings === undefined || settings.interiorTextureSize === 0) {
@@ -851,15 +916,16 @@ export async function buildInteriors(
   const pictures = await writeFloorPictures(context.textures, textureNames(sources), regionDir);
   const result = buildInteriorIndex({
     region: region.id,
-    metresPerPixel: settings.worldSize / settings.tileCount / settings.interiorTextureSize,
+    metresPerPixel: interiorScaleOf(settings),
     sources,
     entrances: features,
     imageOf: (name) => pictures.get(name.toLowerCase()),
   });
-  const plans = await readPlans(context.textures, result.index, features, regionDir);
-  const index = withPlans(result.index, plans);
+  const fitted = fitPictures(context.textures, result.index, scales);
+  const plans = await readPlans(context.textures, fitted.index, features, regionDir);
+  const index = withPlans(fitted.index, plans);
   const file = writeHashed(regionDir, "interiors", "json", stableJson(encodeIndex(index)));
-  reportInteriors(context, region, result, features);
+  reportInteriors(context, region, result, features, fitted.fixes);
   reportPlans(context, region, plans);
   return {
     file,

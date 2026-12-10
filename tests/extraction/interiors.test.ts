@@ -323,7 +323,7 @@ test("the coverage report counts floors, entrances and pictures, and names what 
       kind: "interior-scale",
       reference: "fixture_land",
       reason:
-        "4 floors of plain entities are placed at this world's scale; a picture drawn for another scale does not fit its footprint",
+        "4 floors of plain entities are placed at this world's scale unless their footprints fit another scale or a turn; pictures fitted: 0",
     },
     {
       kind: "interior-texture",

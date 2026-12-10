@@ -39,10 +39,12 @@ import {
   type RegionInteriors,
   buildInteriors,
   createInteriorCollector,
+  interiorScaleOf,
   interiorTextures,
 } from "./interiors.ts";
 import { type RegionHerbs, buildHerbs } from "./herbs.ts";
 import { scanLayers } from "./layers.ts";
+import { readMapSettings } from "./map-settings.ts";
 import { buildLegend, sharedDisplayNames } from "./legend.ts";
 import { createLootPlacementCollector } from "./loot-placements.ts";
 import { buildItemDetails, craftedItems } from "./item-details.ts";
@@ -260,6 +262,13 @@ async function extractOpened(
   const regions = discoverRegions(game);
   const known: ReadonlyArray<string> = regions.map((region) => region.id);
   const detail = detailRegions ?? known;
+  // Every region's interior scale: a picture can be drawn at another region's.
+  const interiorScales = regions.flatMap((region) => {
+    const settings = readMapSettings(game, region);
+    return settings === undefined || settings.interiorTextureSize === 0
+      ? []
+      : [interiorScaleOf(settings)];
+  });
   const unknown = detail.find((name) => !known.includes(name));
   if (unknown !== undefined) {
     throw new UnknownRegion({ region: unknown, known });
@@ -341,7 +350,14 @@ async function extractOpened(
     let containers: RegionContainers | undefined;
     let players: ReadonlyArray<Feature> = [];
     if (detailed) {
-      interiors = await buildInteriors(context, region, regionDir, collector.sources(), features);
+      interiors = await buildInteriors(
+        context,
+        region,
+        regionDir,
+        collector.sources(),
+        features,
+        interiorScales,
+      );
       for (const name of interiors?.textures ?? []) {
         floorPictures.add(name);
       }
