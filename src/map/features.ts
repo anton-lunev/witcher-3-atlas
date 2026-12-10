@@ -16,7 +16,6 @@ import type { Filters } from "../state/preferences.ts";
 import { EMPTY_ALIASES, progressKeyOf, type ProgressAliases } from "../state/feature-progress.ts";
 import { EMPTY_PROGRESS, found, type Progress } from "../state/progress-model.ts";
 import { PIN_ZOOM } from "./camera.ts";
-import { isKnownPinType } from "./categories.ts";
 import { isVisible } from "./filters.ts";
 import { PIN_LAYER_Z } from "./layer-order.ts";
 import type { PinArtSet } from "./pin-art.ts";
@@ -80,6 +79,7 @@ const indoorShown = (indoor: IndoorPins, feature: AtlasFeature) =>
 // Filters, selection and labels live on the layer, not in React state, so a change restyles without a re-render.
 interface PinLayerState {
   inventory: ReadonlyArray<AtlasFeature>;
+  regionPins: ReadonlyArray<AtlasFeature> | undefined;
   filters: Filters;
   selected: FeatureId | undefined;
   labels: ReadonlyMap<FeatureId, string>;
@@ -356,6 +356,7 @@ export function createFeatureLayer(
 ): VectorLayer<Cluster> {
   const state: PinLayerState = {
     inventory: features,
+    regionPins: undefined,
     filters,
     selected: undefined,
     labels: new Map(),
@@ -673,16 +674,25 @@ export interface PlaceRanks {
 
 const ranks = new WeakMap<ReadonlyArray<AtlasFeature>, PlaceRanks>();
 
-// Counted from the game's own pins, not the catalogue's, so a catalogue filter changes no rank.
+// The region's pin file ranks the places, not the pins the map holds, so neither a filter nor
+// the merchant list changes a rank; a merchant's Gwent player is its one pin there.
+export function setLayerRegionPins(
+  layer: VectorLayer<Cluster>,
+  pins: ReadonlyArray<AtlasFeature>,
+): void {
+  const state = stateOf(layer);
+  if (state.regionPins === pins) return;
+  state.regionPins = pins;
+  layer.changed();
+}
+
 export function placeRanks(layer: BaseLayer): PlaceRanks {
-  const { inventory } = stateOf(layer);
-  const known = ranks.get(inventory);
+  const { inventory, regionPins = inventory } = stateOf(layer);
+  const known = ranks.get(regionPins);
   if (known !== undefined) return known;
-  const counted = inventory.filter(
-    ({ pinType }) => isKnownPinType(pinType) && !LOW_VALUE.has(pinType),
-  );
+  const counted = regionPins.filter(({ pinType }) => !LOW_VALUE.has(pinType));
   const scores = new Map(
-    inventory
+    regionPins
       .filter(({ pinType }) => isFastTravel(pinType))
       .map((place) => [
         place.id,
@@ -698,7 +708,7 @@ export function placeRanks(layer: BaseLayer): PlaceRanks {
   const ranked = [...scores].filter(([, score]) => score > 0).sort(([, a], [, b]) => b - a);
   const top = new Set(ranked.slice(0, Math.ceil(scores.size / HUB_SHARE)).map(([id]) => id));
   const result = { scores, top };
-  ranks.set(inventory, result);
+  ranks.set(regionPins, result);
   return result;
 }
 

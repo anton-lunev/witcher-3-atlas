@@ -1271,6 +1271,7 @@ function RegionPage(): ReactNode {
           {features === undefined ? null : (
             <FeatureLayer
               features={mapPins}
+              regionPins={features}
               filters={filters}
               selected={mapSelection(search.sel, mapPins, gwent)}
               art={art}

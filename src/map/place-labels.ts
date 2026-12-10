@@ -18,6 +18,7 @@ import {
   placeLabelStyle,
   placeOf,
   placeRanks,
+  type PlaceRanks,
   yieldsToName,
   clusterFeatures,
 } from "./features.ts";
@@ -162,6 +163,7 @@ interface Plan {
   readonly sourceRevision: number;
   readonly version: number;
   readonly cover: Cover;
+  readonly ranks: PlaceRanks;
   readonly suppressed: ReadonlySet<FeatureId>;
   // The side of each fast-travel name drawn; one missing from it would cover a name drawn before.
   readonly sides: ReadonlyMap<FeatureId, LabelSide>;
@@ -243,11 +245,11 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     resolution: number,
     panels: ReadonlyArray<RestingBox>,
     suppressed: ReadonlySet<FeatureId>,
+    { scores, top }: PlaceRanks,
   ): Plan["sides"] => {
     const sides = new Map<FeatureId, LabelSide>();
     const inks = new Map<FeatureLike, RestingBox>();
     const placed: Array<RestingBox> = [];
-    const { scores, top } = placeRanks(pins);
     const ranked = rankOrder(scores);
     for (const { pin, place } of travel) {
       const { boxes, obstacles } = sidesOf(pin, place, resolution, inks);
@@ -264,29 +266,33 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         !placed.some((other) => overlaps(textOf(box), other)) &&
         !panels.some((panel) => overlaps(textOf(box), panel)) &&
         !obstacles.some(({ pin: near, ink }) => blocks(near) && !twin(near) && overlaps(box, ink));
-      // A navigation hub matters more than a lesser signpost's or harbour's icon.
-      const lesser = (near: FeatureLike) => {
+      // A navigation hub matters more than a lesser signpost's or harbour's icon; of those, a
+      // lesser hub's pin is covered last.
+      const lesser = (hubs: boolean) => (near: FeatureLike) => {
         const [only, ...more] = clusterFeatures(near);
         return (
           only !== undefined &&
           more.length === 0 &&
           isFastTravel(only.pinType) &&
-          ranked(place.feature, only) < 0
+          ranked(place.feature, only) < 0 &&
+          (hubs || !top.has(only.id))
         );
       };
       // Pins come first: with no side clear of them, other names and the panels, the name waits,
       // unless it is a hub, which may cover a group's badge or a low-value pin, and as a last
       // resort a lesser signpost.
-      const hub = top.has(place.feature.id);
-      const clear = boxes.findIndex((box) => free(box, () => true));
-      const yielding =
-        clear === -1 && hub
-          ? boxes.findIndex((box) => free(box, (near) => !yieldsToName(near)))
-          : clear;
+      const tiers: ReadonlyArray<(near: FeatureLike) => boolean> = top.has(place.feature.id)
+        ? [
+            () => true,
+            (near) => !yieldsToName(near),
+            (near) => !yieldsToName(near) && !lesser(false)(near),
+            (near) => !yieldsToName(near) && !lesser(true)(near),
+          ]
+        : [() => true];
       const index =
-        yielding === -1 && hub
-          ? boxes.findIndex((box) => free(box, (near) => !yieldsToName(near) && !lesser(near)))
-          : yielding;
+        tiers
+          .map((blocks) => boxes.findIndex((box) => free(box, blocks)))
+          .find((at) => at !== -1) ?? -1;
       const box = boxes[index];
       const side = SIDES[index];
       if (box === undefined || side === undefined) continue;
@@ -321,12 +327,14 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   const planFor = (resolution: number): Plan => {
     const close = resolution <= MAX_RESOLUTION;
     const sourceRevision = source.getRevision();
+    const ranks = placeRanks(pins);
     if (
       plan?.resolution === resolution &&
       plan.rotation === rotation &&
       plan.sourceRevision === sourceRevision &&
       plan.version === version &&
-      plan.cover === cover
+      plan.cover === cover &&
+      plan.ranks === ranks
     )
       return plan;
     const candidates = source.getFeatures().flatMap((pin) => {
@@ -339,7 +347,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         ? plan.suppressed
         : duplicateNames(candidates.map(({ place }) => place));
     // Hubs first within a priority, so the places players navigate by claim their sides.
-    const ranked = rankOrder(placeRanks(pins).scores);
+    const ranked = rankOrder(ranks.scores);
     const travel = candidates
       .filter(
         ({ place }) => isFastTravel(place.feature.pinType) && !suppressed.has(place.feature.id),
@@ -361,8 +369,9 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       sourceRevision,
       version,
       cover,
+      ranks,
       suppressed,
-      sides: placeTravelNames(travel, resolution, panels, suppressed),
+      sides: placeTravelNames(travel, resolution, panels, suppressed, ranks),
       underSides: placeOtherNames(others, resolution, panels),
     };
     return plan;

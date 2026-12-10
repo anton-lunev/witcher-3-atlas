@@ -18,6 +18,7 @@ import {
   PIN_OVERLAY,
   clusterMembers,
   createFeatureLayer,
+  placeRanks,
   refreshLayerTokens,
   setLayerArt,
   setLayerFeatures,
@@ -27,6 +28,7 @@ import {
   setLayerIndoor,
   setLayerLabels,
   setLayerProgress,
+  setLayerRegionPins,
   setLayerSelection,
   setLayerSplitResolution,
   SPLIT_LEVELS,
@@ -385,6 +387,25 @@ test("a signpost with more pins within 250 m places its name before a quieter on
   expect(hubDown).toBeGreaterThan(20);
 });
 
+test("a place's rank is the same before and after the merchant list loads, and with a merchant type hidden", async () => {
+  const sign = feature("sign", "RoadSign", 0, 0);
+  const board = feature("board", "NoticeBoard", 0, 50);
+  const player = feature("player", "GwentPlayer", 50, 0);
+  const merchant = feature("merchant", "Shopkeeper", 50, 0);
+  const region = [sign, board, player];
+  const { layer } = await mount(DEFAULT, region, true);
+  setLayerRegionPins(layer, region);
+  const before = placeRanks(layer).scores.get(sign.id);
+  // Loaded, the merchant's pin stands in for its Gwent player's.
+  setLayerFeatures(layer, [sign, board, merchant]);
+  const loaded = placeRanks(layer).scores.get(sign.id);
+  // With the merchant's type hidden, the Gwent player's pin is back beside it.
+  setLayerFeatures(layer, [sign, board, player, merchant]);
+  setLayerFilters(layer, { ...DEFAULT, pinTypeOverrides: { Shopkeeper: false } });
+  const hidden = placeRanks(layer).scores.get(sign.id);
+  expect([before, loaded, hidden]).toEqual([2, 2, 2]);
+});
+
 test("a top-ranked signpost name may cover low-value pins, never a pin a player clicks", async () => {
   const hub = feature("hub", "RoadSign", 0, 0);
   // Pins within 250 m that rank the hub first, far from its name.
@@ -474,6 +495,33 @@ test("a top-ranked name covers a lower-ranked signpost's pin, but never a higher
     new Map([[lesser.id, "Fixture Crossing"]]),
   );
   expect(await lesserName.drawn()).toEqual([]);
+});
+
+test("a hub's name covers a lesser signpost's pin before a lesser hub's", async () => {
+  // Of eight signposts the top quarter is the hub and the second; boards rank them, the minor third.
+  const hub = feature("hub", "RoadSign", 0, 0);
+  const second = feature("second", "RoadSign", 0, -40);
+  const minor = feature("minor", "RoadSign", 90, 0);
+  const far = [
+    [600, 600],
+    [-600, 600],
+    [600, -600],
+    [-600, -600],
+    [0, 600],
+  ].map(([x = 0, y = 0], step) => feature(`far${step}`, "RoadSign", x, y));
+  const blocking = [feature("left", "NoticeBoard", -90, 0), feature("above", "NoticeBoard", 0, 40)];
+  const hubOnly = [0, 1, 2].map((step) => feature(`hub${step}`, "NoticeBoard", -180 + step, 170));
+  const secondOnly = feature("secondOnly", "NoticeBoard", 0, -285);
+  const { map, layer } = await mount(
+    DEFAULT,
+    [hub, second, minor, ...far, ...blocking, ...hubOnly, secondOnly],
+    true,
+  );
+  const { placed } = drawPlaceNames(map, layer, new Map([[hub.id, "Fixture Market"]]));
+  // Below lies the second hub's pin, to the right the minor signpost's: the name goes right.
+  const [right = 0, down = 0] = (await placed()).get("hub") ?? [];
+  expect(right).toBeGreaterThan(40);
+  expect(Math.abs(down)).toBeLessThan(4);
 });
 
 test("a top-ranked signpost name may cover a group's badge", async () => {

@@ -14,6 +14,7 @@ import {
   setLayerIndoor,
   setLayerLabels,
   setLayerProgress,
+  setLayerRegionPins,
   setLayerSelection,
   setLayerSplitResolution,
   setPlaceNames,
@@ -34,6 +35,7 @@ export function FeatureLayer(props: {
   readonly forceGrouping?: boolean;
   readonly placeNames?: boolean;
   readonly indoor: IndoorPins;
+  readonly regionPins?: ReadonlyArray<Feature>;
 }): null {
   const map = useMap();
   const grouped = useAtomValue(groupPinsAtom);
@@ -82,6 +84,9 @@ export function FeatureLayer(props: {
   useEffect(() => {
     setLayerGrouping(layer, props.forceGrouping === true || grouped);
   }, [layer, grouped, props.forceGrouping]);
+  useEffect(() => {
+    if (props.regionPins !== undefined) setLayerRegionPins(layer, props.regionPins);
+  }, [layer, props.regionPins]);
   useEffect(() => {
     setLayerFeatures(layer, props.features);
   }, [layer, props.features]);
