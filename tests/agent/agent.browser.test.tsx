@@ -164,6 +164,12 @@ test("an agent pans with the overview and changes map display preferences", asyn
   await expect.poll(() => localStorage.getItem("atlas.placeNames")).toBe("false");
 });
 
+test("an agent presses Skip to map, which puts the focus on the map", async () => {
+  await openRegion("/fixture-land?x=100&y=50&res=0.5");
+  await act({ ref: en.region.skipToMap, action: "press" });
+  await expect.element(map()).toHaveFocus();
+});
+
 test("an agent cycles through visible pins of a type and sees the filtered total", async () => {
   localStorage.setItem("atlas.interiorsOnMap", "true");
   await openRegion("/fixture-land?x=100&y=50&res=0.5");
@@ -534,7 +540,8 @@ test("the bridge lists every legend control, the journal sections and the indoor
   const labels = expectEveryoneNamed();
   for (const label of [
     ...LEGEND_ROWS,
-    ...CATEGORY_HEADERS.map(([name, id]) => categoryFilterName(name, id)),
+    // A category's header button is a part of its group's toolbar, pressed by its name.
+    ...CATEGORY_HEADERS.map(([name]) => name),
     en.filters.showAll,
     en.filters.hideAll,
     en.filters.reset,

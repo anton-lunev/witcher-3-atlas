@@ -1,13 +1,14 @@
 import Feature, { type FeatureLike } from "ol/Feature";
 import type MapBrowserEvent from "ol/MapBrowserEvent";
 import type OlMap from "ol/Map";
-import { buffer } from "ol/extent";
+import { buffer, containsXY, type Extent } from "ol/extent";
 import type { Coordinate } from "ol/coordinate";
 import Circle from "ol/geom/Circle";
 import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
 import { inView } from "ol/layer/Layer";
 import VectorLayer from "ol/layer/Vector";
+import Cluster from "ol/source/Cluster";
 import type VectorSource from "ol/source/Vector";
 import { unByKey } from "ol/Observable";
 import { getUid } from "ol/util";
@@ -516,4 +517,22 @@ export function separatingResolution(
     }
   }
   return Number.isFinite(least) ? least / CLUSTER_DISTANCE : undefined;
+}
+
+// The pins the map draws inside `extent`, each once, whether alone or in a group.
+export function pinsInExtent(map: OlMap, extent: Extent): ReadonlyArray<AtlasFeature> {
+  const viewState = map.getView().getState();
+  const pins = new Map<FeatureId, AtlasFeature>();
+  for (const state of map.getLayerGroup().getLayerStatesArray()) {
+    if (!inView(state, viewState) || !isPinLayer(state.layer)) continue;
+    const { layer } = state;
+    const source = layer instanceof VectorLayer ? layer.getSource() : null;
+    if (!(source instanceof Cluster)) continue;
+    for (const cluster of source.getFeaturesInExtent(extent)) {
+      for (const member of clusterFeatures(cluster)) {
+        if (containsXY(extent, member.position.x, member.position.y)) pins.set(member.id, member);
+      }
+    }
+  }
+  return [...pins.values()];
 }

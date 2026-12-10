@@ -32,6 +32,8 @@ const ALL: Readonly<Record<ShortcutId, (() => void) | undefined>> = {
   filters: record("filters"),
   zoomIn: record("zoomIn"),
   zoomOut: record("zoomOut"),
+  nextPin: record("nextPin"),
+  previousPin: record("previousPin"),
   floorDown: record("floorDown"),
   floorUp: record("floorUp"),
   help: record("help"),
@@ -60,7 +62,7 @@ test("MapShortcuts registers each entry once, and an entry without a handler as 
   await expect
     .element(page.getByTestId("registrations"))
     .toHaveTextContent(
-      "close:on,filters:on,floorDown:off,floorUp:off,help:on,markFound:on,quests:on,search:on,searchPalette:on,zoomIn:on,zoomOut:on",
+      "close:on,filters:on,floorDown:off,floorUp:off,help:on,markFound:on,nextPin:on,previousPin:on,quests:on,search:on,searchPalette:on,zoomIn:on,zoomOut:on",
     );
   await userEvent.keyboard("[[]");
   expect(calls).toEqual([]);
@@ -68,7 +70,7 @@ test("MapShortcuts registers each entry once, and an entry without a handler as 
 
 test("each key calls its handler", async () => {
   await withKeys(<MapShortcuts handlers={ALL} />);
-  await userEvent.keyboard("/{Control>}k{/Control}{Escape}lf+-[[]?m");
+  await userEvent.keyboard("/{Control>}k{/Control}{Escape}lf+-n{Shift>}n{/Shift}[[]?m");
   // L no longer has a shortcut: the one base map has no layer to switch (docs/ui.md section 6.6)
   expect(calls).toEqual([
     "search",
@@ -77,6 +79,8 @@ test("each key calls its handler", async () => {
     "filters",
     "zoomIn",
     "zoomOut",
+    "nextPin",
+    "previousPin",
     "floorDown",
     "floorUp",
     "help",
@@ -125,8 +129,8 @@ test("in the search field a single key is text, Mod+K and Escape still fire, and
     </>,
   );
   await field().click();
-  await userEvent.keyboard("l/f?[[]+-");
-  await expect.element(field()).toHaveValue("l/f?[]+-");
+  await userEvent.keyboard("l/f?[[]+-n");
+  await expect.element(field()).toHaveValue("l/f?[]+-n");
   expect(calls).toEqual([]);
   await userEvent.keyboard("{Control>}k{/Control}");
   expect(calls).toEqual(["searchPalette"]);
@@ -155,6 +159,8 @@ test("the help lists every shortcut with its key, and its checkbox stores the ch
     [en.shortcuts.filters, "F"],
     [en.shortcuts.zoomIn, "+"],
     [en.shortcuts.zoomOut, "-"],
+    [en.shortcuts.nextPin, "N"],
+    [en.shortcuts.previousPin, "Shift+N"],
     [en.shortcuts.floorDown, "["],
     [en.shortcuts.floorUp, "]"],
     [en.shortcuts.help, "?"],

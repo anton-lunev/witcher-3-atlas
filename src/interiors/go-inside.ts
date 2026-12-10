@@ -48,6 +48,35 @@ function coveredRoom(map: OlMap): ReadonlyArray<number> {
   return room;
 }
 
+// The boxes of the panels over the map, as left, top, right and bottom in the map's pixels.
+export function coveredBoxes(map: OlMap): ReadonlyArray<readonly [number, number, number, number]> {
+  const target = map.getTargetElement();
+  if (!(target instanceof HTMLElement)) return [];
+  const box = target.getBoundingClientRect();
+  return [...document.querySelectorAll("[data-map-cover]")].flatMap((cover) => {
+    const rect = cover.getBoundingClientRect();
+    const { position } = getComputedStyle(cover);
+    const over =
+      (position === "absolute" || position === "fixed") &&
+      rect.width > 0 &&
+      rect.height > 0 &&
+      rect.right > box.left &&
+      rect.left < box.right &&
+      rect.bottom > box.top &&
+      rect.top < box.bottom;
+    return over
+      ? [
+          [
+            rect.left - box.left,
+            rect.top - box.top,
+            rect.right - box.left,
+            rect.bottom - box.top,
+          ] as const,
+        ]
+      : [];
+  });
+}
+
 function coveredPadding(map: OlMap, width: number, height: number): Padding {
   const [top = 0, right = 0, bottom = 0, left = 0] = coveredRoom(map).map((room) =>
     Math.max(EDGE_PADDING, room === 0 ? 0 : room + PANEL_GUTTER),

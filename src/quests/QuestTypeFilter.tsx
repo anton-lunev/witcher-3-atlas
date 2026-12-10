@@ -5,7 +5,7 @@ import { QuestType, type QuestIndex } from "../data/schema.ts";
 import { filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { found, questProgressKey } from "../state/progress-model.ts";
-import { FILTER_GRID, FilterHeader, FilterRow, toggled } from "../ui/FilterRow.tsx";
+import { FILTER_GRID, FilterGroup, FilterHeader, FilterRow, toggled } from "../ui/FilterRow.tsx";
 import { StartCycler } from "../ui/PinCycler.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
@@ -72,7 +72,7 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
   const id = useId();
   const hidden = filters.hiddenQuestTypes ?? [];
   return (
-    <div role="group" aria-labelledby={id}>
+    <FilterGroup labelledBy={id}>
       <FilterHeader id={id} name={t("quests.typeFilter")} />
       <div className={FILTER_GRID}>
         {QuestType.literals.map((type) => {
@@ -99,6 +99,6 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
           );
         })}
       </div>
-    </div>
+    </FilterGroup>
   );
 }

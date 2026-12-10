@@ -62,7 +62,7 @@ test("the agent resolves every quest legend row and journal header from the regi
   });
   recordImages();
   await openApp("/fixture-land");
-  const legend = page.getByRole("group", { name: en.quests.typeFilter });
+  const legend = page.getByRole("toolbar", { name: en.quests.typeFilter });
   await expect.element(legend).toBeInTheDocument();
   legend.element().scrollIntoView({ block: "nearest" });
   const journal = page.getByRole("region", { name: en.quests.heading });

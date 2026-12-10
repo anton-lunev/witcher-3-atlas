@@ -37,6 +37,16 @@ export const shortcuts = [
     label: (t) => t("shortcuts.zoomOut"),
   },
   {
+    id: "nextPin",
+    hotkey: "N",
+    label: (t) => t("shortcuts.nextPin"),
+  },
+  {
+    id: "previousPin",
+    hotkey: "Shift+N",
+    label: (t) => t("shortcuts.previousPin"),
+  },
+  {
     id: "floorDown",
     hotkey: "[",
     label: (t) => t("shortcuts.floorDown"),

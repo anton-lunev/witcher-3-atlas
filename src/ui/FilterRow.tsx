@@ -1,4 +1,5 @@
 import { Toggle } from "@ui-sdk/react/toggle";
+import { Toolbar } from "@ui-sdk/react/toolbar";
 import type { CSSProperties, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { PinArt } from "../data/schema.ts";
@@ -16,6 +17,20 @@ export const FILTER_HEADING =
 
 export const FILTER_CONTROL =
   "cursor-pointer bg-w3-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright focus-visible:after:visible";
+
+// One Tab stop per legend group, the arrow keys moving inside it (docs/ui.md section 6.5).
+export function FilterGroup(
+  props: { readonly children: ReactNode } & (
+    | { readonly labelledBy: string; readonly label?: never }
+    | { readonly label: string; readonly labelledBy?: never }
+  ),
+): ReactNode {
+  return (
+    <Toolbar orientation="vertical" aria-labelledby={props.labelledBy} aria-label={props.label}>
+      {props.children}
+    </Toolbar>
+  );
+}
 
 export function FilterHeader(props: { readonly id: string; readonly name: string }): ReactNode {
   return (

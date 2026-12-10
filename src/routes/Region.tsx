@@ -67,10 +67,12 @@ import {
   settlementCaves,
 } from "../interiors/plans.ts";
 import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
-import { fitOpen, levelAtLeast, showOpen } from "../interiors/go-inside.ts";
+import { coveredBoxes, fitOpen, levelAtLeast, showOpen } from "../interiors/go-inside.ts";
 import { entranceFloors } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { PIN_ZOOM } from "../map/camera.ts";
+import { pinsInExtent } from "../map/selection.ts";
+import { formatNumber } from "../i18n/numbers.ts";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
 import { countFeatures, ownSwitchFilters } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
@@ -143,6 +145,14 @@ const indoorLevels = memoize(
   (index: InteriorIndex) => (feature: Feature) => indoorAt(index, feature.floorId),
 );
 const noIndoorLevel = () => undefined;
+function subscribeFocus(change: () => void): () => void {
+  document.addEventListener("focusin", change);
+  document.addEventListener("focusout", change);
+  return () => {
+    document.removeEventListener("focusin", change);
+    document.removeEventListener("focusout", change);
+  };
+}
 function subscribeDesktop(change: () => void): () => void {
   const media = matchMedia(DESKTOP);
   media.addEventListener("change", change);
@@ -213,6 +223,11 @@ function RegionPage(): ReactNode {
   const [progressOpen, setProgressOpen] = useState(false);
   const [helpReturnFocus, setHelpReturnFocus] = useState<HTMLElement>();
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop);
+  const mapFocused = useSyncExternalStore(
+    subscribeFocus,
+    () => map !== undefined && document.activeElement === map.getTargetElement(),
+  );
+  const [pinStatus, setPinStatus] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useAtom(questJournalAtom);
   const [legendOpen, setLegendOpen] = useAtom(legendOpenAtom);
@@ -563,6 +578,43 @@ function RegionPage(): ReactNode {
       { replace: true, state: { focusedObjective: undefined } },
     );
   };
+  // N and Shift+N on the focused map step through the pins no panel covers, top to bottom, so a
+  // card that hides some keeps the others' order (docs/ui.md section 6.12).
+  const stepPin = (direction: 1 | -1) => {
+    if (map === undefined) return;
+    const boxes = coveredBoxes(map);
+    const open = (pin: Feature) => {
+      const [x = 0, y = 0] = map.getPixelFromCoordinate([pin.position.x, pin.position.y]) ?? [];
+      return !boxes.some(
+        ([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom,
+      );
+    };
+    const pins = pinsInExtent(map, map.getView().calculateExtent(map.getSize()))
+      .filter(open)
+      .toSorted(
+        (one, other) =>
+          other.position.y - one.position.y ||
+          one.position.x - other.position.x ||
+          one.id.localeCompare(other.id),
+      );
+    const at = pins.findIndex(({ id }) => id === search.sel);
+    const index =
+      at === -1
+        ? direction === 1
+          ? 0
+          : pins.length - 1
+        : (at + direction + pins.length) % pins.length;
+    const pin = pins[index];
+    if (pin === undefined) return;
+    selectPin(pin, false);
+    setPinStatus(
+      t("map.pinStatus", {
+        name: featureLabel(pin, strings, legend),
+        current: formatNumber(index + 1, i18n.language),
+        total: formatNumber(pins.length, i18n.language),
+      }),
+    );
+  };
   const dialogOpen = helpOpen || progressOpen;
   let close: (() => void) | undefined;
   if (!dialogOpen) {
@@ -575,6 +627,15 @@ function RegionPage(): ReactNode {
     <div
       className={`${MAP_SCREEN} flex flex-col gap-2.5 max-lg:pt-2.5 lg:block lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-overview-viewport]]:[--spacing-w3-journal-bottom:--spacing(79)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
     >
+      <Button
+        className={`${TEXT_BUTTON} sr-only focus:not-sr-only focus:fixed focus:top-2.5 focus:left-2.5 focus:z-50`}
+        onClick={() => map?.getTargetElement()?.focus()}
+      >
+        {t("region.skipToMap")}
+      </Button>
+      <span role="status" className="sr-only">
+        {pinStatus}
+      </span>
       <MapShortcuts
         handlers={{
           search: dialogOpen ? undefined : focusSearch,
@@ -584,6 +645,8 @@ function RegionPage(): ReactNode {
           filters: dialogOpen || desktop ? undefined : toggleFilters,
           zoomIn: dialogOpen ? undefined : () => zoomFromKeys(1),
           zoomOut: dialogOpen ? undefined : () => zoomFromKeys(-1),
+          nextPin: dialogOpen || !mapFocused ? undefined : () => stepPin(1),
+          previousPin: dialogOpen || !mapFocused ? undefined : () => stepPin(-1),
           floorDown: dialogOpen ? undefined : indoor.floorDown,
           floorUp: dialogOpen ? undefined : indoor.floorUp,
           help: dialogOpen ? undefined : showHelp,

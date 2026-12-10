@@ -26,7 +26,7 @@ import {
   regionContainerPrefix,
 } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
-import { FILTER_GRID, FilterHeader, FilterRow, LegendIcon } from "./FilterRow.tsx";
+import { FILTER_GRID, FilterGroup, FilterHeader, FilterRow, LegendIcon } from "./FilterRow.tsx";
 import { CATALOG_ACTION } from "./CatalogDetails.tsx";
 import { PinCycler } from "./PinCycler.tsx";
 
@@ -157,7 +157,7 @@ export function CatalogFilters(props: {
             hideCount={hideCounts}
           />
           {catalog.allContainers ? (
-            <div role="group" aria-labelledby={kindsId}>
+            <FilterGroup labelledBy={kindsId}>
               <FilterHeader id={kindsId} name={t("catalog.containerKinds")} />
               <div className={FILTER_GRID}>
                 {containerFilters.map((kind) => {
@@ -177,36 +177,40 @@ export function CatalogFilters(props: {
                   );
                 })}
               </div>
-            </div>
+            </FilterGroup>
           ) : null}
         </div>
       ) : null}
       {catalog.herbs === undefined || catalog.herbs.length === 0 ? null : (
         <Collapsible>
           <CollapsibleTrigger className={CATALOG_ACTION}>{t("catalog.herbs")}</CollapsibleTrigger>
-          <CollapsiblePanel className={`${FILTER_GRID} mt-1`}>
-            {catalog.herbs.map((kind) => {
-              const name = herbName(kind, strings);
-              const marked = herbs.get(kind.item);
-              return (
-                <FilterRow
-                  key={kind.item}
-                  name={name}
-                  ariaLabel={t("catalog.herbFilter", { name })}
-                  number={kind.count}
-                  found={marked}
-                  hideCount={hideCounts}
-                  icon={iconOf("Herb")}
-                  shown={catalog.pickedHerbs.includes(kind.item)}
-                  onToggle={() => catalog.toggleHerb(kind.item)}
-                />
-              );
-            })}
+          <CollapsiblePanel className="mt-1">
+            <FilterGroup label={t("catalog.herbKinds")}>
+              <div className={FILTER_GRID}>
+                {catalog.herbs.map((kind) => {
+                  const name = herbName(kind, strings);
+                  const marked = herbs.get(kind.item);
+                  return (
+                    <FilterRow
+                      key={kind.item}
+                      name={name}
+                      ariaLabel={t("catalog.herbFilter", { name })}
+                      number={kind.count}
+                      found={marked}
+                      hideCount={hideCounts}
+                      icon={iconOf("Herb")}
+                      shown={catalog.pickedHerbs.includes(kind.item)}
+                      onToggle={() => catalog.toggleHerb(kind.item)}
+                    />
+                  );
+                })}
+              </div>
+            </FilterGroup>
           </CollapsiblePanel>
         </Collapsible>
       )}
       {counts.size === 0 ? null : (
-        <div role="group" aria-labelledby={merchantsId}>
+        <FilterGroup labelledBy={merchantsId}>
           <FilterHeader id={merchantsId} name={t("catalog.merchants")} />
           <div className={FILTER_GRID}>
             {Array.from(counts, ([id, count]) => {
@@ -232,7 +236,7 @@ export function CatalogFilters(props: {
               );
             })}
           </div>
-        </div>
+        </FilterGroup>
       )}
     </>
   );

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { Button } from "@ui-sdk/react/button";
+import { ToolbarButton } from "@ui-sdk/react/toolbar";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { createContext, use, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -149,14 +149,15 @@ function Cycler<T extends Stop>(props: {
   };
   return (
     <div className="flex min-h-8.75 shrink-0 items-stretch gap-0.25 lg:min-h-7.5">
-      <Button
+      <ToolbarButton
         className={ARROW}
         disabled={props.disabled}
+        focusableWhenDisabled={false}
         aria-label={props.previous}
         onClick={() => step(-1)}
       >
         <ChevronLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
-      </Button>
+      </ToolbarButton>
       <output
         aria-live="off"
         aria-label={props.status(current)}
@@ -164,14 +165,15 @@ function Cycler<T extends Stop>(props: {
       >
         {props.count(current)}
       </output>
-      <Button
+      <ToolbarButton
         className={ARROW}
         disabled={props.disabled}
+        focusableWhenDisabled={false}
         aria-label={props.next}
         onClick={() => step(1)}
       >
         <ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" />
-      </Button>
+      </ToolbarButton>
     </div>
   );
 }

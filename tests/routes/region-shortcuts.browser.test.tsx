@@ -129,6 +129,8 @@ const registered = (on: ReadonlyArray<string>): string =>
     "floorUp",
     "help",
     "markFound",
+    "nextPin",
+    "previousPin",
     "quests",
     "search",
     "searchPalette",
@@ -357,6 +359,8 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
     "F",
     "+",
     "-",
+    "N",
+    "Shift+N",
     "[",
     "]",
     "?",
@@ -665,4 +669,40 @@ test("+ and - zoom one level from anywhere but a text field, once on the focused
   await expect.poll(() => param("res")).toBe("1");
   await zoomIn.click();
   await expect.poll(() => param("res")).toBe("0.5");
+});
+
+test("N and Shift+N on the focused map step through the pins in its open part, top to bottom", async () => {
+  // Between the legend and the open journal at 1920 px all three pins lie open at 1 m per px.
+  await page.viewport(1920, 1080);
+  await open("/fixture-land?x=50&y=-50&res=1");
+  const crossing = "fixture-land/RoadSign/fixture_crossing";
+  const door = "fixture-land/Entrance/fixture_house_door";
+  blur();
+  await userEvent.keyboard("n");
+  expect(param("sel")).toBeNull();
+  map().element().focus();
+  await expect.poll(() => registrations().element().textContent).toContain("nextPin:on");
+  await userEvent.keyboard("n");
+  await expect.poll(() => param("sel")).toBe(crossing);
+  await userEvent.keyboard("n");
+  await expect.poll(() => param("sel")).toBe(MOUTH);
+  await expect
+    .element(page.getByRole("status").filter({ hasText: /in view$/ }))
+    .toHaveTextContent("Entrance: pin 2 of 3 in view");
+  await userEvent.keyboard("{Shift>}n{/Shift}{Shift>}n{/Shift}");
+  await expect.poll(() => param("sel")).toBe(door);
+  await expect.element(map()).toHaveFocus();
+  expect(param("x")).toBe("50");
+});
+
+test("Skip to map is the page's first Tab stop, shows when focused, and moves the focus to the map", async () => {
+  await page.viewport(1280, 800);
+  await open("/fixture-land?x=0&y=0&res=1");
+  blur();
+  await userEvent.keyboard("{Tab}");
+  const skip = page.getByRole("button", { name: en.region.skipToMap });
+  await expect.element(skip).toHaveFocus();
+  expect(skip.element().getBoundingClientRect().width).toBeGreaterThan(40);
+  await userEvent.keyboard("{Enter}");
+  await expect.element(map()).toHaveFocus();
 });

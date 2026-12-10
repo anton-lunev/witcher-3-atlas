@@ -347,7 +347,7 @@ describe.each([320, 360, 390])("at %i px wide over a fixed map", (width) => {
     if (!(scroller instanceof HTMLElement)) throw new Error("Expected the legend's scroller");
     expect(scroller.scrollWidth).toBe(scroller.clientWidth);
     categoryFilter(en.filters.category.exploration, "exploration").element().focus();
-    await userEvent.keyboard("{Tab}");
+    await userEvent.keyboard("{ArrowDown}");
     const row = document.activeElement;
     if (!(row instanceof HTMLElement) || !scroller.contains(row)) throw new Error("Expected a row");
     await expect.element(pinFilter("Entrance", "Entrance")).toHaveFocus();

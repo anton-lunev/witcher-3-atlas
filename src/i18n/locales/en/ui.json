@@ -29,10 +29,12 @@
     "loading": "Loading the region…",
     "notFound": "There is no such region.",
     "loadFailed": "The region could not be loaded.",
-    "switch": "{{name}}, choose another region"
+    "switch": "{{name}}, choose another region",
+    "skipToMap": "Skip to map"
   },
   "map": {
     "label": "Region view",
+    "pinStatus": "{{name}}: pin {{current}} of {{total}} in view",
     "cluster": {
       "label_one": "{{formatted}} place here",
       "label_other": "{{formatted}} places here",
@@ -164,6 +166,8 @@
     "filters": "Open or close the filter panel",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
+    "nextPin": "Next pin in view, while the map has focus",
+    "previousPin": "Previous pin in view, while the map has focus",
     "floorDown": "Floor below",
     "floorUp": "Floor above",
     "help": "Show this list",
@@ -303,6 +307,7 @@
     "containerKinds": "Container kinds",
     "containerFilter": "Filter containers by {{name}}",
     "herbs": "Herbs",
+    "herbKinds": "Herb kinds",
     "herbFilter": "{{name}} herb filter",
     "merchants": "Merchants",
     "merchantFilter": "{{name}} merchant filter ({{id}})",

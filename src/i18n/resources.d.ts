@@ -50,6 +50,7 @@ export default interface Resources {
       },
       "funds": "Funds",
       "herbFilter": "{{name}} herb filter",
+      "herbKinds": "Herb kinds",
       "herbs": "Herbs",
       "ingredients": "Ingredients",
       "itemDetails": "Item details",
@@ -214,7 +215,8 @@ export default interface Resources {
         "numbered": "{{name}} {{number}}",
         "row": "{{name}} (map pin)"
       },
-      "label": "Region view"
+      "label": "Region view",
+      "pinStatus": "{{name}}: pin {{current}} of {{total}} in view"
     },
     "nav": {
       "about": "About",
@@ -336,6 +338,7 @@ export default interface Resources {
       "loadFailed": "The region could not be loaded.",
       "loading": "Loading the region…",
       "notFound": "There is no such region.",
+      "skipToMap": "Skip to map",
       "switch": "{{name}}, choose another region"
     },
     "search": {
@@ -366,7 +369,9 @@ export default interface Resources {
       "keys": {
         "space": "Space"
       },
+      "nextPin": "Next pin in view, while the map has focus",
       "open": "Key guide",
+      "previousPin": "Previous pin in view, while the map has focus",
       "quests": "Open or close the quest panel",
       "search": "Go to the search field",
       "searchPalette": "Go to the search field, even from another field",
