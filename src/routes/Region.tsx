@@ -33,7 +33,7 @@ import {
   merchantName,
   merchantPosition,
 } from "../data/catalog.ts";
-import { phaseId, useCatalog } from "../data/useCatalog.ts";
+import { phaseId, useCatalog, withCatalogSearch } from "../data/useCatalog.ts";
 import { regionNamesAtom } from "../data/region-names.ts";
 import {
   QuestId,
@@ -263,21 +263,9 @@ function RegionPage(): ReactNode {
         catalog.extraContainers.find((pin) => pin.id === id) ??
         catalog.herbPins.find((pin) => pin.id === id) ??
         catalog.selectionPins.find((pin) => pin.id === id));
-  const searchItems = new Map(searchEntries.map((entry) => [entry.id, entry]));
-  for (const container of catalog.searchContainers) {
-    const existing = searchItems.get(container.id);
-    searchItems.set(
-      container.id,
-      existing === undefined ? container : { ...existing, aliases: container.text },
-    );
-  }
-  const catalogSearch =
-    catalog.searchContainers.length +
-      catalog.searchMerchants.length +
-      catalog.searchHerbs.length ===
-    0
-      ? searchEntries
-      : [...searchItems.values(), ...catalog.searchMerchants, ...catalog.searchHerbs];
+  const catalogSearch = withCatalogSearch(searchEntries)(catalog.searchContainers)(
+    catalog.searchMerchants,
+  )(catalog.searchHerbs);
   const journalClearance = questsOpen && selectedLabel !== undefined;
   // Reflowing card titles and actions change the journal's clearance.
   useLayoutEffect(() => {
@@ -510,7 +498,8 @@ function RegionPage(): ReactNode {
                 return;
               }
               const feature =
-                pinById(entry.id) ?? pinById(pairedMerchantOf(gwent, featureId(entry.id)));
+                pinById(entry.id) ??
+                pinById(pairedMerchantOf(gwent, catalog.merchants, filters, featureId(entry.id)));
               if (feature !== undefined) selectPin(feature);
               else {
                 const id = catalog.searchMerchants.find((merchant) => merchant.id === entry.id)?.id;
