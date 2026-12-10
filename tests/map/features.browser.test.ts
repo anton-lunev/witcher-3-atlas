@@ -135,19 +135,14 @@ const groups = (layer: VectorLayer<Cluster>): Array<string> =>
 const ORANGE = [255, 153, 0, 255];
 const BADGE = [0, 0, 0, 191];
 
-test("place names declutter by priority and keep the hovered name at coarse zoom", async () => {
-  const travel = feature("west", "RoadSign", -18, 0);
-  const town = feature("east", "RescuingTown", 18, 0);
-  const { map, layer } = await mount(DEFAULT, [town, travel], true);
+function drawPlaceNames(
+  map: OlMap,
+  layer: VectorLayer<Cluster>,
+  labels: ReadonlyMap<FeatureId, string>,
+) {
   setLayerArt(layer, undefined);
   setLayerGrouping(layer, false);
-  setLayerLabels(
-    layer,
-    new Map([
-      [travel.id, "Fixture Crossing"],
-      [town.id, "Fixture Market"],
-    ]),
-  );
+  setLayerLabels(layer, labels);
   const names = createPlaceLabels(
     layer.getSource()!,
     (pin) => placeOf(layer, pin),
@@ -165,16 +160,77 @@ test("place names declutter by priority and keep the hovered name at coarse zoom
       map.render();
     });
   map.addLayer(names);
+  return { drawn, names };
+}
+
+test("fast-travel names reach the farthest zoom and active places can show beyond the close tier", async () => {
+  const travel = feature("west", "RoadSign", -18, 0);
+  const town = feature("east", "RescuingTown", 18, 0);
+  const { map, layer } = await mount(DEFAULT, [town, travel], true);
+  const { drawn, names } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [travel.id, "Fixture Crossing"],
+      [town.id, "Fixture Market"],
+    ]),
+  );
   expect(await drawn()).toEqual([travel.id]);
-  map.getView().setResolution(4);
+  const far = map.getView().getMaxResolution();
+  map.getView().setResolution(far);
   expect(await drawn()).toEqual([travel.id]);
   setLayerFilters(layer, { ...DEFAULT, hiddenCategories: ["general"] });
+  map.getView().setResolution(1.01);
+  expect(await drawn()).toEqual([]);
   map.getView().setResolution(1);
   expect(await drawn()).toEqual([town.id]);
-  map.getView().setResolution(4);
+  map.getView().setResolution(far);
   expect(await drawn()).toEqual([]);
+  setLayerSelection(layer, town.id);
+  names.changed();
+  expect(await drawn()).toEqual([town.id]);
+  setLayerSelection(layer, undefined);
   setLayerHover(layer, layer.getSource()?.getFeatures()[0]);
   names.changed();
+  expect(await drawn()).toEqual([town.id]);
+});
+
+test("nearby duplicate spellings keep the signpost and leave a distant namesake visible", async () => {
+  const travel = feature("sign", "RoadSign", 0, 36);
+  const nearby = feature("nearby", "NoticeBoard", 0, -12);
+  const distant = feature("distant", "NoticeBoard", 72, -38);
+  const { map, layer } = await mount(DEFAULT, [nearby, distant, travel], true);
+  map.getView().setResolution(0.5);
+  const { drawn, names } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [nearby.id, "The INN at Alder Crossing!"],
+      [travel.id, "Inn at Alder Crossing"],
+      [distant.id, "Inn at Alder Crossing"],
+    ]),
+  );
+  expect([...(await drawn())].sort()).toEqual([travel.id, distant.id].sort());
+  setLayerSelection(layer, nearby.id);
+  names.changed();
+  expect([...(await drawn())].sort()).toEqual([travel.id, distant.id].sort());
+  setLayerFilters(layer, { ...DEFAULT, pinTypeOverrides: { RoadSign: false } });
+  expect([...(await drawn())].sort()).toEqual([nearby.id, distant.id].sort());
+});
+
+test("a settlement wins a duplicate name shared with another point of interest", async () => {
+  const town = feature("town", "RescuingTown", 0, 32);
+  const poi = feature("poi", "Entrance", 0, -26);
+  const { map, layer } = await mount(DEFAULT, [poi, town], true);
+  map.getView().setResolution(0.5);
+  const { drawn } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [poi.id, "The Alder — Market"],
+      [town.id, "Alder Market"],
+    ]),
+  );
   expect(await drawn()).toEqual([town.id]);
 });
 

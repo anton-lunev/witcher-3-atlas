@@ -206,7 +206,7 @@ function RegionPage(): ReactNode {
   const [questsOpen, setQuestsOpen] = useState(isDesktop);
   const journalBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
-  const cardBox = useRef<HTMLDivElement>(null);
+  const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
   const { search, setSearch, historyState, openFloor, closeFloor } = useRegionSearch();
   const { labels, searchEntries } = useAtomValue(regionNamesAtom(id));
   const strings = successOf(stringsResult);
@@ -287,7 +287,7 @@ function RegionPage(): ReactNode {
   // Reflowing card titles and actions change the journal's clearance.
   useLayoutEffect(() => {
     const journal = journalBox.current;
-    const card = cardBox.current;
+    const card = cardBox;
     if (!journalClearance || journal === null || card === null) return;
     const property = "--w3-quest-card-height";
     const measure = () =>
@@ -299,7 +299,7 @@ function RegionPage(): ReactNode {
       observer.disconnect();
       journal.style.removeProperty(property);
     };
-  }, [journalClearance, region, search.sel]);
+  }, [journalClearance, cardBox]);
 
   if (region === undefined) {
     if (!isSettledFailure(result)) {
@@ -449,7 +449,7 @@ function RegionPage(): ReactNode {
     setHelpOpen(true);
   };
   const clearSelection = () => {
-    if (cardBox.current?.contains(document.activeElement))
+    if (cardBox?.contains(document.activeElement))
       map?.getTargetElement()?.focus({ preventScroll: true });
     setSearch({ sel: undefined }, { replace: true, state: { focusedObjective: undefined } });
   };
@@ -499,8 +499,17 @@ function RegionPage(): ReactNode {
         <ProgressNotice
           className={`${PART} bg-w3-panel-solid py-1 text-center lg:top-2 lg:left-1/2 lg:max-w-w3-legend-wide lg:-translate-x-1/2 lg:px-2`}
         />
-        <div className={`${PART} lg:top-1.75 lg:left-15`}>
-          <RegionName name={name} />
+        <div className="flex flex-wrap items-start justify-between gap-y-2.5 lg:contents">
+          <div className={`${PART} lg:top-1.75 lg:left-15`}>
+            <RegionName name={name} />
+          </div>
+          <div className={`${PART} lg:top-1.75 lg:right-14`}>
+            <WorldViewLink
+              hotkey={ariaKeys(["worldMap"]) === undefined ? undefined : WORLD_MAP_KEY}
+              keyShortcuts={desktop ? ariaKeys(["worldMap"]) : undefined}
+              className="h-12"
+            />
+          </div>
         </div>
         <div
           className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-(--spacing-w3-legend-wide) lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
@@ -770,17 +779,7 @@ function RegionPage(): ReactNode {
               }}
             />
           ) : null}
-          <RegionOverview
-            region={region}
-            cardOpen={selectedLabel !== undefined}
-            worldLink={
-              <WorldViewLink
-                hotkey={ariaKeys(["worldMap"]) === undefined ? undefined : WORLD_MAP_KEY}
-                keyShortcuts={desktop ? ariaKeys(["worldMap"]) : undefined}
-                className="h-9 px-3 lg:h-12 lg:px-5"
-              />
-            }
-          />
+          <RegionOverview region={region} card={cardBox} />
         </AtlasMap>
       </div>
       <div className={STAGE}>
@@ -831,7 +830,7 @@ function RegionPage(): ReactNode {
         {selectedLabel === undefined ? null : (
           <div
             key={vendor?.id ?? search.sel}
-            ref={cardBox}
+            ref={setCardBox}
             className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--spacing-w3-edge-gutter))] lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:overflow-y-auto lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
           >
             <FeatureCard

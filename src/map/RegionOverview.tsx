@@ -8,7 +8,9 @@ import OlMap from "ol/Map";
 import View from "ol/View";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type CSSProperties,
   type PointerEvent,
@@ -23,46 +25,79 @@ import { useMap } from "./MapContext.ts";
 import { layerExtent } from "./region.ts";
 
 const WIDE = "(min-width: 48rem)";
-const COMPACT_DESKTOP = "(64rem <= width < 100rem)";
 const wide = () => matchMedia(WIDE).matches;
-const compactDesktop = () => matchMedia(COMPACT_DESKTOP).matches;
 function subscribe(change: () => void): () => void {
-  const media = [matchMedia(WIDE), matchMedia(COMPACT_DESKTOP)];
-  for (const query of media) query.addEventListener("change", change);
-  return () => {
-    for (const query of media) query.removeEventListener("change", change);
-  };
+  const media = matchMedia(WIDE);
+  media.addEventListener("change", change);
+  return () => media.removeEventListener("change", change);
 }
 
 export function RegionOverview(props: {
   readonly region: LoadedRegion;
-  readonly worldLink: ReactNode;
-  readonly cardOpen: boolean;
+  readonly card: HTMLElement | null;
 }): ReactNode {
   const { t } = useTranslation();
   const [choice, setChoice] = useAtom(overviewAtom);
   const wideScreen = useSyncExternalStore(subscribe, wide);
-  const compact = useSyncExternalStore(subscribe, compactDesktop);
-  const yieldToCard = compact && props.cardOpen;
-  const shown = !yieldToCard && (choice ?? wideScreen);
+  const requested = choice ?? wideScreen;
+  const frame = useRef<HTMLDivElement>(null);
+  const [overlapsCard, setOverlapsCard] = useState(false);
+  const card = props.card;
+  useLayoutEffect(() => {
+    const element = frame.current;
+    if (!requested || element === null || card === null) {
+      setOverlapsCard(false);
+      return;
+    }
+    const measure = () => {
+      const frameBox = element.getBoundingClientRect();
+      const cardBox = card.getBoundingClientRect();
+      setOverlapsCard(
+        frameBox.left < cardBox.right &&
+          cardBox.left < frameBox.right &&
+          frameBox.top < cardBox.bottom &&
+          cardBox.top < frameBox.bottom,
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    observer.observe(card);
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure);
+    };
+  }, [card, requested]);
+  const extent = layerExtent(props.region.manifest);
+  const aspect = getWidth(extent) / getHeight(extent);
   return (
-    <div
-      className={`pointer-events-none absolute right-2.5 z-12 flex flex-col items-end gap-1 lg:right-w3-journal-right ${yieldToCard ? "top-1.75" : "bottom-2.5 phone-map:max-lg:bottom-12 lg:bottom-17"}`}
-    >
-      {shown ? <Overview region={props.region} /> : null}
-      <div className="pointer-events-auto flex items-stretch gap-1">
-        <Toggle
-          pressed={shown}
-          disabled={yieldToCard}
-          onPressedChange={setChoice}
-          aria-label={t("overview.show")}
-          title={t("overview.show")}
-          className={`${PANEL} w3-sel-map relative grid min-w-9 cursor-pointer place-items-center text-w3-muted hover:bg-w3-row-hover aria-pressed:text-w3-bright`}
+    <div className="pointer-events-none absolute right-2.5 bottom-2.5 z-12 flex flex-col items-end gap-1 phone-map:max-lg:bottom-12 lg:right-w3-journal-right lg:bottom-17">
+      {requested ? (
+        <div
+          ref={frame}
+          className={`${PANEL} pointer-events-auto p-1 ${overlapsCard ? "invisible" : ""}`}
         >
-          <MapIcon aria-hidden="true" className="size-4" />
-        </Toggle>
-        {props.worldLink}
-      </div>
+          <div
+            style={{ "--w3-overview-aspect": aspect } as CSSProperties}
+            className="relative aspect-(--w3-overview-aspect) w-[min(--spacing(42),calc(--spacing(24)*var(--w3-overview-aspect)))] overflow-hidden bg-w3-screen md:w-[min(--spacing(50),calc(--spacing(32)*var(--w3-overview-aspect)))]"
+          >
+            {overlapsCard ? null : <Overview region={props.region} />}
+          </div>
+        </div>
+      ) : null}
+      <Toggle
+        pressed={requested && !overlapsCard}
+        disabled={overlapsCard}
+        onPressedChange={setChoice}
+        aria-label={t("overview.show")}
+        title={t("overview.show")}
+        className={`${PANEL} pointer-events-auto w3-sel-map relative grid size-9 cursor-pointer place-items-center text-w3-muted hover:bg-w3-row-hover aria-pressed:text-w3-bright lg:h-12`}
+      >
+        <MapIcon aria-hidden="true" className="size-4" />
+      </Toggle>
     </div>
   );
 }
@@ -141,7 +176,6 @@ function Overview({ region }: { readonly region: LoadedRegion }): ReactNode {
 
   const view = main.getView();
   const extent = layerExtent(region.manifest);
-  const aspect = getWidth(extent) / getHeight(extent);
   const at = (event: PointerEvent<HTMLButtonElement>): Coordinate | undefined => {
     const { left, top } = event.currentTarget.getBoundingClientRect();
     return inset.current?.getCoordinateFromPixel([event.clientX - left, event.clientY - top]);
@@ -157,64 +191,59 @@ function Overview({ region }: { readonly region: LoadedRegion }): ReactNode {
     }
   };
   return (
-    <div className={`${PANEL} pointer-events-auto p-1`}>
-      <div
-        style={{ "--w3-overview-aspect": aspect } as CSSProperties}
-        className="relative aspect-(--w3-overview-aspect) w-[min(--spacing(42),calc(--spacing(24)*var(--w3-overview-aspect)))] overflow-hidden bg-w3-screen md:w-[min(--spacing(50),calc(--spacing(32)*var(--w3-overview-aspect)))]"
-      >
-        <div ref={target} aria-hidden="true" data-overview-art="" className="absolute inset-0" />
-        <span
-          ref={box}
-          aria-hidden="true"
-          data-overview-viewport=""
-          className="pointer-events-none absolute top-0 left-0 border border-w3-bright shadow-sm shadow-black"
-        />
-        <Button
-          aria-label={t("overview.centre")}
-          className="absolute inset-0 touch-none cursor-crosshair active:cursor-grabbing focus-visible:-outline-offset-4"
-          onClick={(event) => {
-            if (event.detail === 0) view.setCenter(getCenter(extent));
-          }}
-          onPointerDown={(event) => {
-            if (event.button !== 0 || drag.current !== null) return;
-            const point = at(event);
-            if (point === undefined) return;
-            const [x = 0, y = 0] = point;
-            const [cx = x, cy = y] = view.getCenter() ?? [];
-            const inside = containsCoordinate(view.calculateExtent(main.getSize()), point);
-            view.cancelAnimations();
-            drag.current = {
-              pointer: event.pointerId,
-              startX: event.clientX,
-              startY: event.clientY,
-              offset: inside ? [cx - x, cy - y] : [0, 0],
-              moved: false,
-            };
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-          onPointerMove={(event) => {
-            const active = drag.current;
-            if (active?.pointer !== event.pointerId) return;
-            const point = at(event);
-            if (point === undefined) return;
-            if (!active.moved) {
-              if (
-                Math.hypot(event.clientX - active.startX, event.clientY - active.startY) <
-                DRAG_DISTANCE
-              )
-                return;
-              active.moved = true;
-              view.beginInteraction();
-            }
-            const [x = 0, y = 0] = point;
-            const [dx = 0, dy = 0] = active.offset;
-            view.setCenter([x + dx, y + dy]);
-          }}
-          onPointerUp={(event) => finish(event, false)}
-          onPointerCancel={(event) => finish(event, true)}
-          onLostPointerCapture={(event) => finish(event, true)}
-        />
-      </div>
-    </div>
+    <>
+      <div ref={target} aria-hidden="true" data-overview-art="" className="absolute inset-0" />
+      <span
+        ref={box}
+        aria-hidden="true"
+        data-overview-viewport=""
+        className="pointer-events-none absolute top-0 left-0 border border-w3-bright shadow-sm shadow-black"
+      />
+      <Button
+        aria-label={t("overview.centre")}
+        className="absolute inset-0 touch-none cursor-crosshair active:cursor-grabbing focus-visible:-outline-offset-4"
+        onClick={(event) => {
+          if (event.detail === 0) view.setCenter(getCenter(extent));
+        }}
+        onPointerDown={(event) => {
+          if (event.button !== 0 || drag.current !== null) return;
+          const point = at(event);
+          if (point === undefined) return;
+          const [x = 0, y = 0] = point;
+          const [cx = x, cy = y] = view.getCenter() ?? [];
+          const inside = containsCoordinate(view.calculateExtent(main.getSize()), point);
+          view.cancelAnimations();
+          drag.current = {
+            pointer: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            offset: inside ? [cx - x, cy - y] : [0, 0],
+            moved: false,
+          };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          const active = drag.current;
+          if (active?.pointer !== event.pointerId) return;
+          const point = at(event);
+          if (point === undefined) return;
+          if (!active.moved) {
+            if (
+              Math.hypot(event.clientX - active.startX, event.clientY - active.startY) <
+              DRAG_DISTANCE
+            )
+              return;
+            active.moved = true;
+            view.beginInteraction();
+          }
+          const [x = 0, y = 0] = point;
+          const [dx = 0, dy = 0] = active.offset;
+          view.setCenter([x + dx, y + dy]);
+        }}
+        onPointerUp={(event) => finish(event, false)}
+        onPointerCancel={(event) => finish(event, true)}
+        onLostPointerCapture={(event) => finish(event, true)}
+      />
+    </>
   );
 }

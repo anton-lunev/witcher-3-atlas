@@ -557,47 +557,51 @@ test("with indoor maps a link to a level flies to its plan and shows that level"
 });
 
 test.each([
-  [1920, 1080],
-  [1536, 864],
-  [1024, 768],
+  [1280, 800, true],
+  [1440, 900, false],
+  [1536, 864, false],
 ])(
-  "at %s × %s World Map clears the panels and hints when a card is selected",
-  async (width, height) => {
+  "at %s × %s the controls stay put and the inset yields only to an overlapping card",
+  async (width, height, hides) => {
     await page.viewport(width, height);
-    await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
-    await expect.element(card()).toBeVisible();
-    const journal = page.getByRole("region", { name: en.quests.heading });
-    await expect.element(journal).toBeVisible();
+    await open("/fixture-land?x=100&y=50&res=0.5");
     const back = page.getByRole("link", { name: en.nav.worldMap, exact: true });
-    await expect.element(back).toBeVisible();
-    const box = back.element().getBoundingClientRect();
+    const toggle = page.getByRole("button", { name: en.overview.show });
     const inset = page.getByRole("button", { name: en.overview.centre });
-    if (width >= 1600) {
-      expect([width - box.right, height - box.bottom, box.height]).toEqual([46, 68, 48]);
-      expect(inset.element().getBoundingClientRect().bottom).toBeLessThan(box.top);
-    } else {
-      expect([width - box.right, box.top, box.height]).toEqual([46, 7, 48]);
+    await expect.element(inset).toBeVisible();
+    const backPosition = back.element().getBoundingClientRect().toJSON();
+    const togglePosition = toggle.element().getBoundingClientRect().toJSON();
+    const initialInset = inset.element().getBoundingClientRect();
+    expect([width - backPosition.right, backPosition.top, backPosition.height]).toEqual([
+      56, 7, 48,
+    ]);
+
+    await field().fill("Fixture Crossing");
+    await page.getByRole("option", { name: "Fixture Crossing" }).click();
+    await expect.element(card()).toBeVisible();
+    const box = card().element().getBoundingClientRect();
+    expect(
+      box.left < initialInset.right &&
+        initialInset.left < box.right &&
+        box.top < initialInset.bottom &&
+        initialInset.top < box.bottom,
+    ).toBe(hides);
+    if (hides) await expect.element(inset).not.toBeInTheDocument();
+    else await expect.element(inset).toBeVisible();
+    expect(back.element().getBoundingClientRect().toJSON()).toEqual(backPosition);
+    expect(toggle.element().getBoundingClientRect().toJSON()).toEqual(togglePosition);
+
+    if (hides) {
+      await page.viewport(1440, height);
+      await expect.element(inset).toBeVisible();
+      await expect.element(card()).toBeVisible();
+      await page.viewport(width, height);
       await expect.element(inset).not.toBeInTheDocument();
     }
-    const overlaps = (other: DOMRect) =>
-      other.left < box.right &&
-      box.left < other.right &&
-      other.top < box.bottom &&
-      box.top < other.bottom;
-    for (const panel of [
-      card(),
-      indoorToggle(),
-      hints(),
-      journal,
-      page.getByRole("button", { name: en.quests.heading, exact: true }),
-      page.getByRole("region", { name: en.filters.heading }),
-      page.getByRole("heading", { level: 2, name: "Fixture Land" }),
-      field(),
-    ]) {
-      expect(overlaps(panel.element().getBoundingClientRect()), panel.element().textContent).toBe(
-        false,
-      );
-    }
+    await page.getByRole("button", { name: en.feature.close }).click();
+    await expect.element(inset).toBeVisible();
+    expect(back.element().getBoundingClientRect().toJSON()).toEqual(backPosition);
+    expect(toggle.element().getBoundingClientRect().toJSON()).toEqual(togglePosition);
   },
 );
 

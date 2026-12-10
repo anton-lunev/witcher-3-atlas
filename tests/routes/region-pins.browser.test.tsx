@@ -203,7 +203,7 @@ test("the filter panel shows game names and regional counts for individual pin t
     .not.toBeInTheDocument();
 });
 
-test("a 26-type legend fits at 1920 × 1080 and only clips the two longest labels", async () => {
+test("a 26-type legend shows every label at 1920 × 1080", async () => {
   await page.viewport(1920, 1080);
   serve(LARGE_LEGEND_FILES);
   answerArtImages();
@@ -220,18 +220,49 @@ test("a 26-type legend fits at 1920 × 1080 and only clips the two longest label
     const label = pinFilter(name, type).element().querySelector("[data-part=label]")!;
     return label.scrollWidth > label.clientWidth;
   });
-  expect(clipped.map(([, name]) => name)).toEqual([
-    "Knight Errant in Distress",
-    "The Prophet Lebioda’s Footsteps",
-  ]);
-  for (const [type, name] of clipped) {
-    const row = pinFilter(name, type);
-    await row.hover();
-    await expect.element(row).toHaveAttribute("title", name);
+  expect(clipped).toEqual([]);
+});
+
+test("at 1024 px the legend wraps Guarded Treasure at its space and keeps the badge on line one", async () => {
+  await page.viewport(1024, 768);
+  serve(LARGE_LEGEND_FILES);
+  answerArtImages();
+  await open("/fixture-land?x=100&y=50&res=2");
+  const filter = pinFilter("Guarded Treasure", "BossAndTreasure");
+  await expect.element(filter).toBeVisible();
+  await document.fonts.ready;
+  const row = filter.element();
+  const label = row.querySelector<HTMLElement>("[data-part=label]")!;
+  const wordBox = (start: number, end: number) => {
+    const range = document.createRange();
+    range.setStart(label.firstChild!, start);
+    range.setEnd(label.firstChild!, end);
+    const boxes = range.getClientRects();
+    expect(boxes.length).toBe(1);
+    return boxes[0]!;
+  };
+  const first = wordBox(0, 7);
+  const second = wordBox(8, 16);
+  expect(second.top).toBeGreaterThan(first.top);
+  for (const [type, name] of LEGEND_TYPES) {
+    const text = pinFilter(name, type).element().querySelector("[data-part=label]")!;
+    expect(text.scrollWidth, name).toBe(text.clientWidth);
   }
-  const short = pinFilter("Stash", "PlayerStash");
-  await short.hover();
-  await expect.element(short).not.toHaveAttribute("title");
+  for (const word of [first, second]) {
+    expect(word.right).toBeLessThanOrEqual(label.getBoundingClientRect().right + 1);
+    expect(word.bottom).toBeLessThanOrEqual(label.getBoundingClientRect().bottom + 1);
+  }
+  const badge = row.lastElementChild!.getBoundingClientRect();
+  const middle = (rect: DOMRect) => (rect.top + rect.bottom) / 2;
+  expect(Math.abs(middle(badge) - middle(first))).toBeLessThan(
+    Math.abs(middle(badge) - middle(second)),
+  );
+  const wholeRow = row.parentElement!;
+  const rowBox = wholeRow.getBoundingClientRect();
+  const peer = [...wholeRow.parentElement!.children].find(
+    (child) => child !== wholeRow && child.getBoundingClientRect().top === rowBox.top,
+  );
+  expect(peer?.getBoundingClientRect().height).toBe(rowBox.height);
 });
 
 test("desktop pin symbols stay readable and centred inside the row on padded canvases", async () => {

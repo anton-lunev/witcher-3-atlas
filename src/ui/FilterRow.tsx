@@ -62,33 +62,26 @@ export function FilterRow(props: {
               : t("filters.pinCount", { count, number })
       }
       onPressedChange={props.onToggle}
-      onPointerEnter={({ currentTarget }) => {
-        const label = currentTarget.querySelector("[data-part=label]");
-        if (label !== null && label.scrollWidth > label.clientWidth) {
-          currentTarget.title = props.name;
-        }
-      }}
-      onPointerLeave={({ currentTarget }) => currentTarget.removeAttribute("title")}
-      className={`${FILTER_CONTROL} group/filter w3-sel-map relative flex min-h-8.75 min-w-0 w-full items-center gap-1 pe-1.5 text-start text-w3-text lg:min-h-7.5 lg:gap-0.5 lg:pe-1`}
+      className={`${FILTER_CONTROL} group/filter w3-sel-map relative flex min-h-8.75 min-w-0 max-w-full items-start gap-1 pe-1.5 text-start text-w3-text lg:min-h-7.5 lg:gap-0.5 lg:pe-1 ${props.cycle === undefined ? "w-full" : "grow basis-[min-content]"}`}
     >
       {props.icon === undefined ? null : (
         <span
           aria-hidden="true"
-          className="relative grid h-8.75 w-9 shrink-0 place-items-center opacity-50 group-aria-pressed/filter:opacity-100 lg:h-7.5 lg:w-8"
+          className="relative grid h-8.75 w-9 shrink-0 place-items-center self-center opacity-50 group-aria-pressed/filter:opacity-100 lg:h-7.5 lg:w-8"
         >
           {props.icon}
         </span>
       )}
       <span
         data-part="label"
-        className={`min-w-0 grow truncate py-1 text-w3-sub w3-type-counter group-aria-pressed/filter:text-inherit lg:py-0 ${props.cycle === undefined ? "" : "lg:max-2xl:text-base/4"} ${props.icon === undefined ? "ps-2" : ""}`}
+        className={`min-w-0 grow overflow-x-auto py-1.5 whitespace-normal text-w3-sub w3-type-counter group-aria-pressed/filter:text-inherit lg:py-0.75 lg:leading-4.5 ${props.cycle === undefined ? "" : "lg:max-2xl:py-1.75 lg:max-2xl:text-base/4"} ${props.icon === undefined ? "ps-2" : ""}`}
       >
         {props.name}
       </span>
       {number === undefined ? null : (
         <span
           aria-hidden="true"
-          className="min-w-5 shrink-0 rounded-sm border border-w3-frame bg-w3-panel px-1 text-center text-base leading-5 text-w3-sub tabular-nums group-aria-pressed/filter:text-w3-body"
+          className="mt-1.5 min-w-5 shrink-0 rounded-sm border border-w3-frame bg-w3-panel px-1 text-center text-base leading-5 text-w3-sub tabular-nums group-aria-pressed/filter:text-w3-body lg:mt-1"
         >
           {found === undefined ? number : t("progress.foundCount", { found, total: number })}
         </span>
@@ -98,7 +91,7 @@ export function FilterRow(props: {
   return props.cycle === undefined ? (
     control
   ) : (
-    <div className="flex min-w-0 items-stretch gap-0.5">
+    <div className="flex min-w-0 flex-wrap items-stretch gap-0.5">
       {control}
       {props.cycle}
     </div>
