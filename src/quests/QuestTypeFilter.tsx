@@ -2,12 +2,11 @@ import { useAtom, useAtomValue } from "@effect/atom-react";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { QuestType, type QuestIndex } from "../data/schema.ts";
-import { startMarkers } from "./model.ts";
 import { filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { found, questProgressKey } from "../state/progress-model.ts";
 import { FILTER_GRID, FilterHeader, FilterRow, toggled } from "../ui/FilterRow.tsx";
-import { StartCycler, type StartStop } from "../ui/PinCycler.tsx";
+import { StartCycler } from "../ui/PinCycler.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
 
@@ -82,21 +81,12 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
             found(progress, questProgressKey(quest.id));
           const marked = quests.filter(done).length;
           const shown = !hidden.includes(type);
-          // One stop per quest, at its first start, as Hide found leaves the map.
-          const stops = !shown
-            ? []
-            : quests.flatMap((quest): Array<StartStop> => {
-                const [first] = startMarkers(quest);
-                return first === undefined || (filters.hideFound === true && done(quest))
-                  ? []
-                  : [{ id: quest.id, position: first.position }];
-              });
           return (
             <QuestTypeRow
               key={type}
               type={type}
               shown={shown}
-              cycle={<StartCycler name={t(START_TYPE_KEYS[type])} stops={stops} />}
+              cycle={<StartCycler name={t(START_TYPE_KEYS[type])} type={type} />}
               {...(marked === 0 ? {} : { found: marked, total: quests.length })}
               hideCount={hideCounts}
               onToggle={() =>

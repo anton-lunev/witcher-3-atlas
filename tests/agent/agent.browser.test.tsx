@@ -405,14 +405,46 @@ test("the open quest's own start shows no second card, and no two names clash", 
     .element(page.getByRole("region", { name: en.quests.startCard }))
     .not.toBeInTheDocument();
   expect(duplicates()).toEqual([]);
-  // Its type's cycler brings the journal's detail forward instead of a second card.
-  const next = fill(en.cycler.nextStart, { name: en.quests.startType.secondary });
-  await act({ ref: next, action: "press" });
-  await expect.poll(() => param("start")).toBeNull();
-  await expect.poll(() => document.activeElement?.textContent).toBe("The Fixture Errand");
+});
+
+test("with a quest open the start cyclers stop at the starts the map draws, from the keyboard and the bridge", async () => {
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&quest=${Q1}`);
+  const secondary = { name: en.quests.startType.secondary };
+  const contract = { name: en.quests.startType.contract };
+  const button = (key: string, name: { readonly name: string }) =>
+    page.getByRole("button", { name: fill(key, name), exact: true });
+  // The map draws the open quest's start alone: it is the current stop, and no other is left.
+  await expect
+    .element(
+      page.getByRole("status", {
+        name: fill(en.cycler.startStatus, { ...secondary, current: 1, total: 1 }),
+      }),
+    )
+    .toBeInTheDocument();
+  for (const [key, name] of [
+    [en.cycler.nextStart, secondary],
+    [en.cycler.previousStart, secondary],
+    [en.cycler.nextStart, contract],
+  ] as const) {
+    await expect.element(button(key, name)).toBeDisabled();
+    const pressed = await agent.act({ steps: [{ ref: fill(key, name), action: "press" }] });
+    expect(pressed.ok, fill(key, name)).toBe(false);
+  }
+  expect(param("start")).toBeNull();
   await expect
     .element(page.getByRole("region", { name: en.quests.startCard }))
     .not.toBeInTheDocument();
+  expect(duplicates()).toEqual([]);
+
+  // Back in the list, every start is drawn again and the keyboard reaches the contract's.
+  await act({ ref: en.quests.back, action: "press" });
+  await expect.poll(() => param("quest")).toBeNull();
+  const next = button(en.cycler.nextStart, contract);
+  await expect.element(next).toBeEnabled();
+  next.element().focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => param("start")).toBe(Q2);
+  await expect.element(page.getByRole("region", { name: en.quests.startCard })).toBeVisible();
   expect(duplicates()).toEqual([]);
 });
 

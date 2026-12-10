@@ -109,7 +109,7 @@ import { mapSelection, pairedMerchantOf, withoutPairedPlayers } from "../gwent/p
 import { CatalogFilters } from "../ui/CatalogFilters.tsx";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
-import { PinCycles } from "../ui/PinCycler.tsx";
+import { PinCycles, type StartStop } from "../ui/PinCycler.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
@@ -353,6 +353,32 @@ function RegionPage(): ReactNode {
     focusedObjective !== undefined || (selectedKey === undefined && shortcutKey !== undefined);
   const revealed = quest !== undefined && spoilers.includes(quest.id);
   const tracking = !questsOpen && quest !== undefined;
+  const drawnMarkers =
+    quests === undefined
+      ? []
+      : markersOnLevels(
+          mapMarkers(quests.quests, search.quest, spoilers, filters.hiddenQuestTypes ?? []),
+          (floor) => indoorAt(index, floor),
+          shownLevels,
+          search.quest,
+        ).flatMap((marker) => {
+          const key =
+            marker.source === "start"
+              ? questProgressKey(marker.quest)
+              : objectiveProgressKey(marker.source);
+          const marked = found(progress, key);
+          return marked && filters.hideFound === true && marker.source !== focusedObjective?.id
+            ? []
+            : [{ ...marker, found: marked }];
+        });
+  // The quest-type cyclers stop at the starts the map draws, one per quest (docs/ui.md §6.20).
+  const startTypes = new Map(quests?.quests.map(({ id, type }) => [id, type]));
+  const drawnStarts = new Map<QuestId, StartStop>();
+  for (const marker of drawnMarkers) {
+    const type = startTypes.get(marker.quest);
+    if (marker.source !== "start" || type === undefined || drawnStarts.has(marker.quest)) continue;
+    drawnStarts.set(marker.quest, { id: marker.quest, type, position: marker.position });
+  }
   const questLoadFailed = isSettledFailure(questsResult);
   const interiors = index?.interiors ?? [];
   const selectQuest = (quest: QuestId | undefined) =>
@@ -674,7 +700,8 @@ function RegionPage(): ReactNode {
                   regional={features ?? EMPTY_PINS}
                   merchant={catalog.pins}
                   selected={search.sel}
-                  start={startQuest?.id}
+                  start={startQuest?.id ?? search.quest}
+                  starts={[...drawnStarts.values()]}
                   centre={() => map?.getView().getCenter() ?? [camera?.x ?? 0, camera?.y ?? 0]}
                   jump={jumpToPin}
                   jumpStart={(stop) => {
@@ -769,26 +796,7 @@ function RegionPage(): ReactNode {
             />
           )}
           {quests === undefined ? null : (
-            <ObjectiveLayer
-              markers={markersOnLevels(
-                mapMarkers(quests.quests, search.quest, spoilers, filters.hiddenQuestTypes ?? []),
-                (floor) => indoorAt(index, floor),
-                shownLevels,
-                search.quest,
-              ).flatMap((marker) => {
-                const key =
-                  marker.source === "start"
-                    ? questProgressKey(marker.quest)
-                    : objectiveProgressKey(marker.source);
-                const marked = found(progress, key);
-                return marked &&
-                  filters.hideFound === true &&
-                  marker.source !== focusedObjective?.id
-                  ? []
-                  : [{ ...marker, found: marked }];
-              })}
-              chosen={startQuest?.id}
-            />
+            <ObjectiveLayer markers={drawnMarkers} chosen={startQuest?.id} />
           )}
           <MapInteractions
             floorOf={(feature) => floors.get(feature)}
