@@ -511,7 +511,7 @@ export function buildLoot(
       }
       const shown = usedItems.has(item.name);
       const icon = shown ? extras?.icons.get(item.name) : undefined;
-      const quest = shown && item.quest ? extras?.quests.get(item.name) : undefined;
+      const quest = shown ? extras?.quests.get(item.name) : undefined;
       if (quest !== undefined) shownQuests.add(quest);
       return {
         id: item.name,

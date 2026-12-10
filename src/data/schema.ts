@@ -571,6 +571,22 @@ export const ItemStat = Schema.Struct({
 });
 export type ItemStat = typeof ItemStat.Type;
 
+// A set bonus: the pieces it needs and the game's text, whose `$S$` marks take `params` in order.
+export const ItemSetBonus = Schema.Struct({
+  pieces: Schema.Int,
+  textStringId: StringId,
+  params: Schema.Array(Schema.Finite),
+});
+export type ItemSetBonus = typeof ItemSetBonus.Type;
+
+// The bonuses of the set a piece of witcher gear belongs to; `lockedStringId` when the piece is not
+// upgraded far enough to count (docs/data-sources.md, Item tooltip).
+export const ItemSet = Schema.Struct({
+  bonuses: Schema.Array(ItemSetBonus),
+  lockedStringId: Schema.optionalKey(StringId),
+});
+export type ItemSet = typeof ItemSet.Type;
+
 // What an item tooltip says about one item, from its definition and base abilities.
 export const ItemFacts = Schema.Struct({
   typeStringId: Schema.optionalKey(StringId),
@@ -579,6 +595,7 @@ export const ItemFacts = Schema.Struct({
   weight: Schema.optionalKey(Schema.Finite),
   price: Schema.optionalKey(Schema.Int),
   stats: Schema.Array(ItemStat),
+  set: Schema.optionalKey(ItemSet),
 });
 export type ItemFacts = typeof ItemFacts.Type;
 

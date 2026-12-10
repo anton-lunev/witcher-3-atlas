@@ -195,6 +195,12 @@ export function ItemLine(props: {
   );
 }
 
+// The game fills each `$S$` of a set bonus text with the next value (`GetLocStringByKeyExtWithParams`).
+const withParams = (text: string, params: ReadonlyArray<string>): string => {
+  let next = 0;
+  return text.replaceAll("$S$", () => params[next++] ?? "");
+};
+
 function useStatText(): (stat: ItemFacts["stats"][number]) => string {
   const { t, i18n } = useTranslation();
   const number = (value: number) => formatNumber(value, i18n.language);
@@ -256,6 +262,32 @@ function Facts(props: {
       )}
       {facts.descriptionStringId === undefined ? null : (
         <p>{label(facts.descriptionStringId, "")}</p>
+      )}
+      {facts.set === undefined ? null : (
+        <div className="grid gap-1">
+          <h5 className={HEADING}>{t("catalog.setBonuses")}</h5>
+          {facts.set.lockedStringId === undefined ? null : (
+            <p className={SUB}>{label(facts.set.lockedStringId, "")}</p>
+          )}
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3">
+            {facts.set.bonuses.map((bonus) => (
+              <div key={bonus.pieces} className="contents">
+                <dt className={`${SUB} tabular-nums`}>
+                  {t("catalog.setPieces", {
+                    count: bonus.pieces,
+                    number: formatNumber(bonus.pieces, i18n.language),
+                  })}
+                </dt>
+                <dd>
+                  {withParams(
+                    label(bonus.textStringId, ""),
+                    bonus.params.map((param) => formatNumber(param, i18n.language)),
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       )}
     </>
   );

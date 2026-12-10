@@ -10,7 +10,7 @@ import { CARD_PICTURE_FOLDER, type GwentCatalogue } from "./gwent.ts";
 import type { ExtractContext } from "./run.ts";
 
 export const GWENT_ART_FOLDER = "gwent";
-/** The list picture's width in pixels: twice the 36 px it is shown at (docs/ui.md, Gwent cards). */
+/** The list picture's width in pixels: twice the 36 px it is shown at (docs/ui.md section 12, Gwent cards). */
 export const SMALL_CARD_WIDTH = 72;
 const SMALL_QUALITY = 85;
 const LARGE_QUALITY = 80;

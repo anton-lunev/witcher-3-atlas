@@ -4,6 +4,8 @@ import { expect, test } from "vitest";
 import { ITEM_DETAIL_SHARDS, itemShard } from "../../src/data/item-details.ts";
 import { ItemDetailsFile, LootFile } from "../../src/data/schema.ts";
 import { addOnIcons, iconEntry } from "../../tools/extract/item-icons.ts";
+import type { ItemDraft } from "../../tools/extract/loot.ts";
+import { mayBelongToQuest } from "../../tools/extract/quest-items.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
 import { drawRects } from "../../tools/fixtures/draw.ts";
@@ -97,6 +99,7 @@ test("a weapon's tooltip sums its base abilities into stats the string table nam
         percent: true,
       },
     ],
+    set: detail("Fixture Sword")?.set,
   });
   expect(detail("Fixture Bread")).toEqual({
     id: "Fixture Bread",
@@ -108,6 +111,17 @@ test("a weapon's tooltip sums its base abilities into stats the string table nam
     requiredLevel: "9000714",
     weight: "9000713",
     rarity: [{ quality: 4, nameStringId: "9000717" }],
+  });
+});
+
+test("a bear set piece names both bonuses with the values of the ability files, and that it is not upgraded", () => {
+  // 5 % per piece and none worn; the major bonus is quen_dmg_boost's 2.0 as 200 %.
+  expect(detail("Fixture Sword")?.set).toEqual({
+    bonuses: [
+      { pieces: 3, textStringId: "9000719", params: [5, 0] },
+      { pieces: 6, textStringId: "9000720", params: [200] },
+    ],
+    lockedStringId: "9000721",
   });
 });
 
@@ -126,6 +140,7 @@ test("a diagram's tooltip names what it crafts, with its facts and icon, and the
         weight: 3.5,
         price: 120,
         stats: detail("Fixture Sword")?.stats,
+        set: detail("Fixture Sword")?.set,
       },
     },
     ingredients: [
@@ -151,4 +166,30 @@ test("a quest item gets the one quest that checks it; one two quests check gets 
   expect(loot.quests).toEqual([
     { id: "A0000000-00000000-00000000-00000001", titleStringId: "9000400" },
   ]);
+});
+
+test("an item may belong to a quest by its Quest tag, or by a quest code in its name or a tag", () => {
+  const draft = (name: string, quest: boolean, tags: ReadonlyArray<string> = []): ItemDraft => ({
+    name,
+    category: "misc",
+    nameKey: undefined,
+    quality: undefined,
+    quest,
+    definition: {
+      icon: undefined,
+      folder: "",
+      descriptionKey: undefined,
+      price: undefined,
+      tags,
+      abilities: [],
+    },
+  });
+  expect(
+    [
+      draft("Fixture Seal", true),
+      draft("th1010_pants_note", false),
+      draft("Fixture Note", false, ["ReadableItem", "q103_letter"]),
+      draft("Fixture Sword", false, ["Weapon"]),
+    ].map(mayBelongToQuest),
+  ).toEqual([true, true, true, false]);
 });

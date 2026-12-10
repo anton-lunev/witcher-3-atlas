@@ -15,6 +15,7 @@ import {
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
 import { ITEM_ICON_FOLDER } from "./item-icons.ts";
+import { type SetAbilities, itemSet, readSetAbilities } from "./item-sets.ts";
 import { stableJson } from "./json.ts";
 import type { ItemDraft, LootIndex } from "./loot.ts";
 import type { ExtractContext } from "./run.ts";
@@ -67,11 +68,12 @@ const isPercent = (name: string, min: number, max: number): boolean =>
   [min, max].every((value) => Math.abs(value) < 1 && !Number.isInteger(value));
 const rounded = (value: number): number => Math.round(value * 1000) / 1000;
 
-/** The stat lines, level and weight of `item` from the attributes of its base abilities. */
+/** The stat lines, level, weight and set bonuses of `item` from its definition and base abilities. */
 export function itemFacts(
   context: ExtractContext,
   index: LootIndex,
   item: ItemDraft,
+  sets: SetAbilities = new Map(),
 ): ItemFacts | undefined {
   const definition = item.definition;
   if (definition === undefined) return undefined;
@@ -112,6 +114,7 @@ export function itemFacts(
   const typeStringId = context.useKey(
     `item_category_${category.toLowerCase().replaceAll(" ", "_")}`,
   );
+  const set = itemSet(definition.tags, sets, (key) => context.useKey(key));
   const descriptionStringId =
     definition.descriptionKey === undefined || NO_DESCRIPTION.has(category)
       ? undefined
@@ -125,6 +128,7 @@ export function itemFacts(
       ? {}
       : { price: Math.round(definition.price) }),
     stats,
+    ...(set === undefined ? {} : { set }),
   };
 }
 
@@ -174,16 +178,18 @@ export function buildItemDetails(
     { length: ITEM_DETAIL_SHARDS },
     () => [],
   );
+  const sets = readSetAbilities(context.game);
   for (const name of [...shown].toSorted(Order.String)) {
     const item = index.items.get(name);
     if (item === undefined) continue;
-    const facts = itemFacts(context, index, item);
+    const facts = itemFacts(context, index, item, sets);
     if (facts === undefined) continue;
     const draft = index.crafts?.get(name);
     let craft: ItemCraft | undefined;
     if (draft !== undefined) {
       const crafted = index.items.get(draft.crafted);
-      const craftedFacts = crafted === undefined ? undefined : itemFacts(context, index, crafted);
+      const craftedFacts =
+        crafted === undefined ? undefined : itemFacts(context, index, crafted, sets);
       craft = {
         kind: draft.kind,
         crafted: {

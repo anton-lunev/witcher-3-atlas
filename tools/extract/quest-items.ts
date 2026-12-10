@@ -38,6 +38,14 @@ export interface QuestItems {
 }
 
 /**
+ * Whether an item may belong to a quest: it carries the `Quest` tag, or its name or a tag starts
+ * with a quest code, as `th1010_pants_note`, an Ofieri letter the game does not tag, does.
+ */
+export const mayBelongToQuest = (item: ItemDraft): boolean =>
+  item.quest ||
+  [item.name, ...(item.definition?.tags ?? [])].some((name) => questCode(name) !== undefined);
+
+/**
  * The quest of each item of `items`: the one quest of `journals` that the graphs holding an
  * item condition or an item script block naming the item belong to (`ownQuestAttribution`);
  * failing that, the one quest whose code the item's name or one of its tags starts with.

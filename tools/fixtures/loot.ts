@@ -167,6 +167,19 @@ const LOOT_XML = xml([
   "</redxml>",
 ]);
 
+// The bear set's bonus abilities, which the set bonus texts read (docs/data-sources.md, Item tooltip).
+const ABILITIES_XML = xml([
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  "<redxml>",
+  "\t<definitions>",
+  "\t\t<abilities>",
+  '\t\t\t<ability name="setBonusAbilityBear_1"><quen_reapply_chance type="mult" min="0.05" /></ability>',
+  '\t\t\t<ability name="setBonusAbilityBear_2"><quen_dmg_boost type="mult" min="2.0" /></ability>',
+  "\t\t</abilities>",
+  "\t</definitions>",
+  "</redxml>",
+]);
+
 const SHOP_XML = xml([
   '<?xml version="1.0" encoding="UTF-8"?>',
   "<redxml><definitions><loot_definitions>",
@@ -249,7 +262,7 @@ const ITEMS_XML = xml([
     "Fixture Sword",
     "item_name_fixture_sword",
     [
-      "\t\t\t<tags>Weapon, mod_legendary</tags>",
+      "\t\t\t<tags>Weapon, mod_legendary, BearSet</tags>",
       "\t\t\t<base_abilities><a>fixture_sword_stats</a></base_abilities>",
     ],
     ' price="120" icon_path="icons\\inventory\\weapons\\fixture_sword_64x128.png"',
@@ -346,6 +359,12 @@ export const lootPart: FixturePart = {
       path: "gameplay/items/def_item_fixture.xml",
       compression: 1,
       bytes: ITEMS_XML,
+    },
+    {
+      bundle: BUNDLE,
+      path: "dlc/bob/data/gameplay/abilities/fixture_skills.xml",
+      compression: 1,
+      bytes: ABILITIES_XML,
     },
     {
       bundle: BUNDLE,
@@ -491,6 +510,17 @@ export const lootPart: FixturePart = {
   textures: ITEM_ICONS,
   strings: [
     { id: 9000718, text: "Fixture Seal", key: "item_name_fixture_seal" },
+    {
+      id: 9000719,
+      text: "A new shield may form by $S$% for each piece. Current chance is: $S$%.",
+      key: "skill_desc_bear_set_ability1",
+    },
+    { id: 9000720, text: "Shield damage rises by $S$%.", key: "skill_desc_bear_set_ability2" },
+    {
+      id: 9000721,
+      text: "Upgrade the piece to unlock its bonuses.",
+      key: "tooltip_set_bonus_not_avilable_yet",
+    },
     { id: 9000709, text: "Diagram: Fixture Sword", key: "item_name_fixture_sword_schematic" },
     { id: 9000710, text: "A loaf for the road.", key: "item_desc_fixture_bread" },
     { id: 9000711, text: "Slashing damage", key: "attribute_name_slashingdamage" },

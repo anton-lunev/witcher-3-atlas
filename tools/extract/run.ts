@@ -47,7 +47,7 @@ import { buildItemDetails, craftedItems } from "./item-details.ts";
 import { writeItemIcons } from "./item-icons.ts";
 import { writeGwentPictures } from "./gwent-art.ts";
 import { type ItemDraft, type LootIndex, buildLoot, readLootIndex, usedItemsOf } from "./loot.ts";
-import { readQuestItems } from "./quest-items.ts";
+import { mayBelongToQuest, readQuestItems } from "./quest-items.ts";
 import { type StringTable, keyHash, readStringTable } from "./locales.ts";
 import { stableJson } from "./json.ts";
 import {
@@ -196,7 +196,7 @@ async function buildItems(
     drafts(new Set([...shown, ...craftedItems(loot, shown)])),
   );
   const details = buildItemDetails(context, loot, shown, icons);
-  const questItems = drafts(shown).filter((item) => item.quest);
+  const questItems = drafts(shown).filter(mayBelongToQuest);
   const quests = readQuestItems(context.game, questItems, journals);
   context.coverage.source({
     family: "quest-items",

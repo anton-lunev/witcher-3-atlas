@@ -64,6 +64,13 @@ const swordFacts = {
       percent: true,
     },
   ],
+  set: {
+    bonuses: [
+      { pieces: 3, textStringId: "9000719", params: [5, 0] },
+      { pieces: 6, textStringId: "9000720", params: [200] },
+    ],
+    lockedStringId: "9000721",
+  },
 };
 const detailsOf = (id: string) =>
   ({
@@ -102,6 +109,9 @@ const strings = Schema.decodeSync(StringsFile)({
     "9000716": "Crafting Diagram",
     "9000717": "Relic",
     "9000718": "Fixture Seal",
+    "9000719": "A new shield may form by $S$% for each piece. Current chance is: $S$%.",
+    "9000720": "Shield damage rises by $S$%.",
+    "9000721": "Upgrade the piece to unlock its bonuses.",
   },
 });
 const shardValues = new Map<string, Array<string>>();
@@ -187,6 +197,14 @@ test("hovering a line opens its tooltip beside the list with the item's stats; E
   await expect.element(tip.getByText("Required Level")).toBeVisible();
   await expect.element(tip.getByText("3.5")).toBeVisible();
   await expect.element(tip.getByText(en.catalog.price)).toBeVisible();
+  // The set bonuses, each `$S$` filled in order.
+  await expect.element(tip.getByText(en.catalog.setBonuses)).toBeVisible();
+  await expect.element(tip.getByText("Upgrade the piece to unlock its bonuses.")).toBeVisible();
+  await expect.element(tip.getByText("3 pieces")).toBeVisible();
+  await expect
+    .element(tip.getByText("A new shield may form by 5% for each piece. Current chance is: 0%."))
+    .toBeVisible();
+  await expect.element(tip.getByText("Shield damage rises by 200%.")).toBeVisible();
   // The tooltip never covers its line: it starts right of the list.
   const line = trigger("Fixture Sword").element().closest("li")!.getBoundingClientRect();
   const box = tip.element().getBoundingClientRect();

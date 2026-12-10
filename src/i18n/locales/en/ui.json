@@ -336,6 +336,9 @@
     "price": "Price",
     "crafts": "Crafts",
     "ingredients": "Ingredients",
+    "setBonuses": "Set bonuses",
+    "setPieces_one": "{{number}} piece",
+    "setPieces_other": "{{number}} pieces",
     "questLink": "Quest: {{name}}"
   }
 }
