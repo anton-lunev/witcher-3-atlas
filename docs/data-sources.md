@@ -1367,7 +1367,7 @@ Build 5.0.0.1145604, every region a detail region (`collectibles-HollowTree` and
 | Vizima | 0 | 0 | |
 | Total | 383 | 239 | |
 
-The two types join the 32 of the pin files, so the coverage report expects 34 `pin-types` for this build.
+The two types join the 32 of the pin files, and Gwent adds `GwentPlayer` (Gwent, Players on the map), so the coverage report expects 35 `pin-types` for this build.
 
 Velen is the part of the `novigrad` world outside Novigrad, which is x ≤ 970 and y ≥ 1,600. Of its hollow trees, 185 are in `levels/novigrad/gameplay/loot/gold_containers.w2l`, a gameplay layer visible from the start. Blood and Wine places no container with the tree meshes.
 
@@ -1410,9 +1410,9 @@ The exporter writes `loot-names.<hash>.json` with its own content hash and lists
 | Tables read; written | 1,977; 1,963 |
 | Entries: `Guaranteed`, `Pool`, `Stated`, `Unstated` | 1,638; 6,780; 5,432; 588 (14,438 in all) |
 | Entries with a level gate | 3,710 |
-| Items read; written (named by a table) | 4,944; 2,615 (1,166 with a quality, 392 quest items) |
+| Items read; written (named by a table) | 4,944; 2,615 (1,166 with a quality, 392 quest items), and 5 card items added by Gwent: the `items` row counts 4,949; 2,620 |
 | Items with a name in the strings file (every region extracted) | 2,258 |
-| Unresolved: items in no file; used items without a name | 18 (gwent cards, `mq7023_*`, `th700_*`, `poi_car_a_01_*`, `q702_dog_token`); 39 (mostly `Guard Lvl1/2` and `Knight Geralt` armour whose keys the table lacks) |
+| Unresolved: items in no file; used items without a name | 13 (`mq7023_*`, `th700_*`, `poi_car_a_01_*`, `q702_dog_token`; the 5 card items are added by Gwent, Cards and decks); 39 (mostly `Guard Lvl1/2` and `Knight Geralt` armour whose keys the table lacks) |
 | `loot.<hash>.json` | 1.72 MB, 128 KB gzip |
 
 ## Container loot
@@ -1437,7 +1437,7 @@ A container is a placed entity whose template has a loot parameter (`tools/extra
 - **Kind.** A beehive or hollow tree by the rules of Collectibles; otherwise from the template's file name, then its folder: `corpse|remains|body|dead`, `barrel`, `chest|trunk`, `sack|bag`, `crate|box`, else `other`. `other` holds market bundles, cupboards, bookshelves, shelves and baskets.
 - **Flags.** `quest-layer` for a layer under a `quest/` or `quests/` folder (C1: many are props of one quest phase; the extractor has no layer-activation model). `hidden-at-start` for a layer group hidden at start (Collectibles). `locked` from the placement's `lockedByKey`, else its template's; `key` the item that opens it. `looting-disabled` from `disableLooting`. `factOnOpen` from `factOnContainerOpened`.
 - **Floor.** The floor by the indoor pins' rule (`locateOnPicture`, Indoor pins above), so a container, a herb, a pin and a quest marker at one spot share a floor.
-- **Pins.** A hollow tree or beehive links the Collectibles pin of its type with its GUID as tag, so its loot attaches to that pin and no second pin is made. The extraction stops if such a pin links no container or several. A treasure pin (`BossAndTreasure`, `TreasureHuntMappin`, `Contraband`, `SpoilsOfWar`, `PlayerStash`) owns the nearest container within 15 m in X and Y that is no hollow tree or beehive (`PIN_OWNERSHIP_METRES`). A container whose layer path holds the pin tag's quest or place code (such as `gf200` in `gf200_mp_nml`) is preferred over a nearer one, where the research note used the code only to break ties: of the 261 owned pins, 13 get another container than the nearest, each time the `th100x` gear chest rather than a sack, corpse or barrel beside it. A tie goes to the lower ID.
+- **Pins.** A hollow tree or beehive links the Collectibles pin of its type with its GUID as tag, so its loot attaches to that pin and no second pin is made. The extraction stops if such a pin links no container or several. A treasure pin (`BossAndTreasure`, `BanditCampfire`, `TreasureHuntMappin`, `Contraband`, `SpoilsOfWar`, `PlayerStash`) owns the nearest container within 15 m in X and Y that is no hollow tree or beehive (`PIN_OWNERSHIP_METRES`). A container whose layer path holds the pin tag's quest or place code (such as `gf200` in `gf200_mp_nml`) is preferred over a nearer one, where the research note used the code only to break ties: of the 241 owned pins that are not camp pins, 12 get another container than the nearest: seven times a witcher gear chest, four times the quest's own note, poster or corpse, once a treasure chest, each rather than a sack, crate, corpse or barrel beside it. A tie goes to the lower ID. The Bandit Camp pin (`BanditCampfire`, "A group of dangerous bandits has made camp here.") counts as a treasure pin because it stands on the camp's chest: on build `5.0.0.1145604`, 49 of its 53 pins have a container within 1 m, nearly all from treasure templates (`lw_campfire_chest_*`, `*__treasure__*`). Without it the map drew that chest a second time on top of the camp pin. A camp pin stands among the camp's clutter, so it ranks its candidates by treasure evidence before distance: a container holding a quest item or relic, a treasure hunt's, or one whose template is named for treasure (`__treasure__`, `lw_campfire_chest`, `militarycamp_bandits`, `*_cont`; `TREASURE_TEMPLATE`). That moves 5 of the 53 camp pins off a nearer junk container: `nml_mp_bm2` to the `militarycamp_bandits` chest instead of a sack at 0.8 m, `nml_mp_de2` to the `__treasure__` chest at 8.1 m instead of a junk sack at 2.6 m, `poi_gor_d_07_mp_b` to the note with the Knight armour schematics instead of a junk barrel 0.01 m nearer, and both `ep1_poi09` pins to the visible chest with its schematic instead of the hidden `_bugfix` copy at the same place. Other treasure pins keep the nearest: a stash pin would otherwise take a quest book beside the stash.
 
 ### Notable
 
@@ -1464,7 +1464,7 @@ A table **draws every entry** when it rolls at least once per entry and carries 
 - **`Unstated`:** no chance (or −1) beside entries with stated chances in a table that does not draw every entry (126 tables mix them). The rolls draw over all entries, so the interface shows "may contain" without a value.
 - **`Stated { value }`:** any other chance, the game's number as written, never a percentage. The data contradicts the simple readings (shop tables roll 250 times over fewer than 20 entries; `poi_bar_a_11_loot` rolls 9 times over 9 entries of chance 1; only 59 of 522 tables of stated values add up to 100).
 
-Level gates are kept per entry and table as `minLevel`/`maxLevel` (a bound of 0 or less is left out), with no New Game+ variant (owner's ruling). Item level and stats scale with the player when a container is opened (`container.ws` lines 337–355); that changes stats, not which item drops. Corpses of killed enemies (`W3ActorRemains`, `def_loot_monsters.xml`) are spawned at run time and are out of scope (C7); placed corpse props are containers.
+Level gates are kept per entry and table as `minLevel`/`maxLevel`. A bound of 0 or less is left out, and so is an upper bound of 100 or more: 100 is the player's highest level (`GetMaxLevel`, `gameplay/leveling/levelManager.ws` line 340, `MAX_PLAYER_LEVEL`), so neither limits. On build `5.0.0.1145604` an upper bound of 100 stands on 821 tables and 1,182 entries; without this rule each of them would show "through level 100". The gates have no New Game+ variant (owner's ruling). Item level and stats scale with the player when a container is opened (`container.ws` lines 337–355); that changes stats, not which item drops. Corpses of killed enemies (`W3ActorRemains`, `def_loot_monsters.xml`) are spawned at run time and are out of scope (C7); placed corpse props are containers.
 
 ### Counts
 
@@ -1472,17 +1472,17 @@ Build 5.0.0.1145604, every region a detail region (`containers` rows of the cove
 
 | Region | Containers | Chest, barrel, sack, crate, corpse, other | Hollow trees, beehives | Notable (N1, N2, N3) | Badges quest, relic | With a pin | Inside | Skipped |
 |---|---|---|---|---|---|---|---|---|
-| Velen and Novigrad | 10,104 | 1,316; 1,223; 1,821; 2,560; 598; 2,244 | 217; 125 | 159 (110, 34, 81) | 149; 73 | 419 | 4,463 | no loot 200, GUID 1, place 375, unknown 18 |
-| Skellige | 3,528 | 526; 534; 551; 948; 256; 566 | 127; 20 | 166 (61, 29, 127) | 65; 41 | 273 | 1,519 | no loot 48, GUID 5, place 16 + 1 tree, unknown 14 |
-| Toussaint | 2,902 | 369; 372; 281; 454; 197; 1,187 | 0; 42 | 63 (42, 0, 33) | 61; 22 | 75 | 1,532 | no loot 189, GUID 17, place 3, unknown 3 |
-| White Orchard | 904 | 116; 74; 203; 145; 119; 168 | 25; 54 | 17 (9, 0, 11) | 19; 4 | 90 | 180 | no loot 10, GUID 153, place 178 + 6 hives |
+| Velen and Novigrad | 10,104 | 1,316; 1,223; 1,821; 2,560; 598; 2,244 | 217; 125 | 178 (110, 34, 112) | 149; 73 | 450 | 4,463 | no loot 200, GUID 1, place 375, unknown 18 |
+| Skellige | 3,528 | 526; 534; 551; 948; 256; 566 | 127; 20 | 172 (61, 29, 132) | 65; 41 | 279 | 1,519 | no loot 48, GUID 5, place 16 + 1 tree, unknown 14 |
+| Toussaint | 2,902 | 369; 372; 281; 454; 197; 1,187 | 0; 42 | 70 (42, 0, 41) | 61; 22 | 83 | 1,532 | no loot 189, GUID 17, place 3, unknown 3 |
+| White Orchard | 904 | 116; 74; 203; 145; 119; 168 | 25; 54 | 22 (9, 0, 17) | 19; 4 | 96 | 180 | no loot 10, GUID 153, place 178 + 6 hives |
 | Kaer Morhen | 400 | 83; 109; 29; 88; 15; 76 | 0; 0 | 19 (12, 11, 9) | 11; 11 | 9 | 266 | no loot 24 |
 | Vizima | 90 | 21; 0; 10; 11; 0; 48 | 0; 0 | 0 | 0; 0 | 0 | 90 | no loot 2 |
 | Isle of Mists | 69 | 37; 0; 1; 10; 5; 6 | 10; 0 | 0 | 0; 0 | 10 | 15 | |
 | The Spiral | 68 | 1; 9; 12; 10; 0; 30 | 6; 0 | 0 | 0; 0 | 6 | 35 | place 1 |
-| Total | 18,065 | | 385; 241 | 424 | | 882 | | |
+| Total | 18,065 | | 385; 241 | 461 | | 933 | | |
 
-In Velen-Novigrad every hollow tree pin (215) and beehive pin (123) links its container; the two more of each are in layer groups hidden at start, which Collectibles skips and this file keeps with the flag. The treasure pins own 81 containers (33 `BossAndTreasure`, 39 `TreasureHuntMappin`, 4 `Contraband`, 3 `SpoilsOfWar`, 2 `PlayerStash`). The research note's 235 notable counted every N1 in quest layers, mostly quest props whose only treasure is a quest item; the rule above keeps those out and the relics in.
+In Velen-Novigrad every hollow tree pin (215) and beehive pin (123) links its container; the two more of each are in layer groups hidden at start, which Collectibles skips and this file keeps with the flag. 114 treasure pins own 112 containers (39 `TreasureHuntMappin`, 33 `BossAndTreasure`, 33 `BanditCampfire`, 4 `Contraband`, 3 `SpoilsOfWar`, 2 `PlayerStash`): the camp pins `ep1_poi09_mp` and `ep1_poi09_mp_bugfix` share one chest. The research note's 235 notable counted every N1 in quest layers, mostly quest props whose only treasure is a quest item; the rule above keeps those out and the relics in.
 
 | File, Velen-Novigrad | Raw | Gzip |
 |---|---|---|
@@ -2000,3 +2000,97 @@ game.close();
 
 - Game scripts: `scripts\game\components\merchantComponent.ws`, `craftsmanComponent.ws`, `inventoryComponent.ws` and `scripts\game\gui\menus\mapMenu.ws` lines 1308–1334 and 1388–1399.
 - Not verified: how the game picks among action points with one tag, and the community's spawn points; which story phase is active when (story phases are never `new-game`); that the first quest phase of an encounter is active at the start, which is plausible but inferred (`first` records the order, not a claim); whether creature group conditions hold; the default-phase order after availability (names, fewest conditions, base before add-on), which is presentation, not a game rule; the add-on twin match by file name; the shared action point join (one NPC per action point); `CSpawnConditionFact` with no stored `compare` is read as equal, which is native and inferred; whether the cached position is the one the game shows. When an encounter and the tree it includes both define a name, the encounter's own definition is taken to win (native, unverified); one case in the build is the Kaer Trolde armorer. Quest bonus stock (`ActivateQuestBonus`) and restocking are not read, and the stock is the tables, not what a shop rolls.
+
+## Gwent
+
+Every Gwent card, the decks the game deals, the characters who play and where each card comes from. Read on 2026-12-09 from build `5.0.0.1145604` by `tools/extract/gwent.ts` and written once for the whole atlas to `data/gwent.<hash>.json` (`GwentFile`). The players' pins are features of pin type `GwentPlayer` in each region's features file, so the filters, search and feature card treat them like any other pin.
+
+### Cards and decks
+
+- **Which files.** `gameplay/items/def_gwint_*.xml` and each add-on's twin (`GWENT_FILES`), the base game's first; a name defined again takes the later definition. Three files on this build hold definitions: `def_gwint_cards_final.xml`, `def_gwint_battle_king_cards.xml` (the leaders) and `def_gwint_decks.xml`.
+- **A card** is a `<card>` with an `index`: `name`, `index`, `title` (the name key, through `useKey`), `faction_index` (`F_NEUTRAL`, `F_NORTHERN_KINGDOM`, `F_NILFGAARD`, `F_SCOIATAEL`, `F_NO_MANS_LAND` shipped as `Monsters`, `F_SKELLIGE`), `power` and `<type_flags>` (`TYPE_*`; `TYPE_KING` is `Leader`). A card with no name, a number that is not whole, an unknown faction or an unknown flag is a `gwent-card` row and not shipped (none on this build).
+- **Card item.** The `item` attribute, or `gwint_card_<name>` when it is empty or absent, which is how `def_item_gwint.xml` names them. `card.item` is shipped when an item file defines it or a loot table names it; 200 of 228 cards have one.
+- **Loot items.** A card item that a loot table names but no item file defines is added to the loot file as category `gwint`, named by the card's title. This resolves 5 `loot-item` rows (`dun_banner_medic`, `poor_infantry2`, `poor_infantry3`, `siegfried`, `stennis`).
+- **A deck** is a `<deck_collection name>`: the first `leaderCard` its decks name, and the cards they list (a `gwint_card_` prefix is dropped). Its faction is the leader's, or else the faction most of its cards share. A game that deals a name no collection defines is a `gwent-deck` row: `Nml_Medium` on this build. `validate-dist` checks every game's deck against the shipped decks and allows only that one (`UNDEFINED_DECKS`).
+- **Faction names** are the keys `gwint_faction_name_*` (`gwintCardDefinitions.ws`).
+- **Origins.** `gameplay/globals/card_sources.csv` is the almanac's table, `CardName;OriginArea`, one row per copy (`FindCardSources` in `inventoryComponent.ws`). It names the card item and an area code. The almanac script also reads `Source` and `OriginQuest` columns, which this build's file does not have, so only `origins` (area and copies) is shipped. 169 cards have a row.
+
+### Games
+
+A game is a `CGwintMinigame` in a `CQuestGraphMinigameBlock` of a `.w2quest` or `.w2phase` graph: `deckName`, `difficulty` (`EGDM_*`) and `forceFaction` (`GwintFaction_*`; `Neutral` means none, as in `deckBuilderMenu.ws`). A graph is read only when its bytes contain `CGwintMinigame` or one of the reward functions.
+
+- **Opponent (the atlas's inference).** The game block stores no opponent. The extractor walks back from the block through the graph's connections, up to 8 steps, and stops at each block that plays a scene (`scene` or `targetScene`). If none is met, it takes the scenes before the enclosing phase block, then every scene of the same graph. Each `CStorySceneActor` of those scenes names a voicetag and a template. Geralt is left out (`player.w2ent`, `geralt_player.w2ent` or the voicetag `GERALT`), and so are props, whose template is under `items/`. The opponent is the voicetag in the most scenes, then the one with the most dialogue lines in them (`CStorySceneLine`, by its `voicetag`), then the first voicetag by name. All templates with that voicetag are the opponent's. A game where several voicetags tie on scenes gets `opponentInferred: true`, and its card calls the opponent likely. 52 games are inferred, all from a single scene, 30 of them the butler's tournament games in Toussaint.
+- **The inferred picks checked by hand.** q704's ScoiaTrader game goes to the match girl (17 lines; Syanna has 9). Of the cg700 tournament games, ScoiaTournament2 goes to the herald (4 lines), NilfTournament2 and NMLTournament2 to the Ofieri player (7 and 4) and SkelTournament2 to the noble (4). q602's Halflings game goes to `q602_halfling_gwent_3` (11 lines; before, Shani won on actor order). q603's Gambler game goes to `q603_gambler` (20 lines; Vimme Vivaldi has 17). sq701 goes to Le Papillon (10) and q001's academic game to the Novigrad nobleman (30). Lines show who talks, not who deals, so these remain guesses.
+- **Rewards.** From each output socket whose name matches `success` or `won`, the walk goes forward, up to 8 steps. It passes a `CQuestPhaseOutputBlock` to the matching output of its phase block and stops at another game block. Each `CQuestScriptBlock` it meets that calls `AddItemQuest`, `AddItemQuestExt` or `GiveSpecificGwentCardViaMerchantQuest` gives every card whose item one of its parameters names. `GiveMerchantRandomGwintCardToPlayerQuest` sets `randomReward`: a random card from the opponent's merchant list.
+- **Only cards for the player.** `AddItemQuest` and `AddItemQuestExt` give to their `targetTag`; `GiveSpecificGwentCardViaMerchantQuest` always gives to the player. A block whose `targetTag` is not `PLAYER` gives no card a source, after a win or anywhere else. Each is a `gwent-reward` row naming the cards and the target.
+- **Quest.** A journal reference belongs to the innermost graph that holds it and to no graph around it (`ownQuestAttribution`). A game takes the quests of the innermost graph around its block that names a quest itself, so a quest that a sibling phase names does not reach it. It is shipped only when exactly one quest claims it. The earlier rule let a reference claim every graph around it: 17 games took a quest they do not belong to, 14 merchants of `nml_shops_and_craftsmen` with SQ108, Olgierd's and Shani's default games with mq6002, and one Q001 officer.
+- **Quest names.** `quests` lists every quest a game or card source names with its journal title, as some, the card-game quests `CG: Innkeepers` ("Gwent: Playing Innkeeps") and `CG: Old Friends` ("Gwent: Old Pals"), have no region. A quest without a title would show "A quest without a journal title"; none on this build.
+- **Players.** Games whose opponents share a template are one player's. The player's ID is the first template's file name (with `~n` when two players share it), and the name is the first template's `displayName` that is in the English table.
+- **Loose games.** A game with no actor in any of those scenes keeps its rewards in `games`. Since nothing says who deals it, it gives no card a source. Two on this build, the `cg700_card_game` test quests.
+
+### Where a card comes from
+
+`sources` is a tagged union, sorted by kind and then by key:
+
+- `Won { player, deck }`: a player's game rewards the card.
+- `Stock { table, merchants }`: a stock table of a shipped merchant names the card's item, with the merchants that stock it.
+- `Container { table }`: a shipped container's loot table names it.
+- `Quest { quest?, graph }`: a reward block of a quest graph that no win reaches gives it to the player.
+
+Cards no source names are the starter decks, the leaders and the cards only a random reward gives.
+
+### Players on the map
+
+The players' templates go through the merchants resolver (`resolveMerchants`), as `GwentPlayer` templates with the spawn trees (`spawnTreesFor`) and communities that spawn them. The rules of From a phase to a place apply unchanged. A pin stands at the default phase's `ActionPoint` or `Cached` position or `EncounterArea` centre; an `Unresolved` phase is a `gwent-player` row. A template that no region places is a `gwent-player` row for the whole atlas, written only when every region is a detail region. Feature IDs are the resolver's, `<region>/GwentPlayer/<template name>`; each `~n` is listed as a collision of kind `GwentPlayer`. The pin is the dialogue's Gwent icon (`docs/ui.md` section 7.4).
+
+- **One pin per character.** A pin and a shipped merchant of the same template whose default position is less than 1 m away horizontally are one character at one point (`pairMerchants`); the pair is in the player's `merchants`. The app hides that Gwent pin while the merchant's pin type is shown, and the merchant's card shows the Gwent games; with the merchant's layer off the Gwent pin shows, and its card adds the cards that merchant sells and the kind of trade (`src/gwent/pairing.ts`).
+
+### Counts
+
+Build 5.0.0.1145604, every region a detail region:
+
+| Measure | Count |
+|---|---|
+| Cards (`gwent-cards`) | 228 read, 228 shipped |
+| Decks (`gwent-decks`) | 56 |
+| Games (`gwent-games`) | 188 found, 186 shipped; 2 have no deck name (`mq1028`, `sq310`) |
+| Opponents (`gwent-opponents`) | 184 of 186 games; 2 loose |
+| Inferred opponents (`gwent-opponents-inferred`) | 52 of 184 |
+| Players | 139, with 148 pins; 154 sources found, 4 without a position, 2 sharing an action point |
+| Pins per region | Velen and Novigrad 76, Skellige 33, Toussaint 30, Kaer Morhen 5, White Orchard 3, Vizima 1, Isle of Mists 0, The Spiral 0 |
+| Pins at a merchant of their template | 108 pins of 101 players; 40 pins stand alone |
+| Quest reward blocks (`gwent-quest-rewards`) | 12; 7 give the card to the player |
+| Quests named (`quests`) | 24, each with a title |
+| Cards with a source (`gwent-card-sources`) | 124 of 228 |
+| Cards by source kind | Won 42, Stock 75, Container 8, Quest 7 |
+| Loot tables that name a card (`gwent-card-tables`) | 31; 28 drawn from by a shipped merchant or container |
+
+- **Players placed in no region:** `dimun_trader_01`, `kaer_trolde_castle_armorer_01`, `kaer_trolde_general_store_01`, `rannvaig_fish_trader_01`, `roches_camp_quartermaster_01`, `toderas_village_trader_01`.
+- **Players with an unplaced default phase:** `skellige/GwentPlayer/dimun_trader_01`, `skellige/GwentPlayer/ferlund_trader_01~1`, `velen-novigrad/GwentPlayer/nml_boat_maker~2` (a night tag) and `velen-novigrad/GwentPlayer/toderas_village_trader_01`.
+- **Rewards handed to someone else** (`gwent-reward`): `zoltan` to `q001_academic_book_container` (`bugfixing_phase`), `fringilla`, `natalis` and `isengrim` to `q310_wh_officer` (`q310_pregeels_new`), and `isengrim` to `sq310_zeds_mobster_1` (`sq310_dangerous_game`). `isengrim` and `zoltan` lose their only source; `fringilla` keeps a container and `natalis` another quest reward.
+- **One template's `displayName`** (string 163363) is not in the English table. The player takes the name of its next template, and only names the table has are marked, so the string is not reported.
+
+### Reproduce
+
+```sh
+pnpm run extract --game-root "<game root>"
+node --input-type=module -e '
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+const atlas = read("public/atlas.json");
+const gwent = read(join("public", atlas.gwent));
+const tally = (values) => Object.fromEntries([...values.reduce((m, v) => m.set(v, (m.get(v) ?? 0) + 1), new Map())]);
+console.log(gwent.cards.length, gwent.decks.length, gwent.players.length, gwent.games.length);
+console.log(tally(gwent.cards.flatMap((card) => [...new Set(card.sources.map((source) => source._tag))])));
+console.log(tally(gwent.players.flatMap((player) => player.features.map((id) => id.split("/")[0]))));
+const coverage = read(join("public", atlas.coverage));
+console.log(coverage.sources.filter((row) => row.family.startsWith("gwent")));
+console.log(coverage.unresolved.filter((row) => row.kind.startsWith("gwent")));
+'
+```
+
+### References and what was not verified
+
+- Game scripts: `scripts\game\gameplay\gwint\gwintManager.ws`, `gwintCardDefinitions.ws`, `scripts\game\gui\menus\deckBuilderMenu.ws` and `scripts\game\components\inventoryComponent.ws` (`FindCardSources`), and the quest functions `GiveMerchantRandomGwintCardToPlayerQuest` and `GiveSpecificGwentCardViaMerchantQuest`.
+- Not verified: the opponent rule, which is the atlas's inference from the scenes around a game; the tie-break; whether a win socket name always means a win; that a reward block no win reaches is given by the quest; and which card a random reward gives, which depends on the merchant's list at the time.

@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { pinTypeName, textOf } from "../../src/data/names.ts";
 import {
   ContainersFile,
+  GwentFile,
   HerbsFile,
   InteriorIndex,
   LegendFile,
@@ -433,7 +434,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         emitted: 10,
         skipped: [{ reason: "world file not in the build", count: 1 }],
       },
-      { family: "pin-types", found: 34, emitted: 34, expected: 34, skipped: [] },
+      { family: "pin-types", found: 35, emitted: 35, expected: 35, skipped: [] },
       { family: "pins", found: 1060, emitted: 1060, expected: 1060, skipped: [] },
       { family: "pins", region: "island-of-mist", found: 0, emitted: 0, skipped: [] },
       { family: "pins", region: "kaer-morhen", found: 58, emitted: 58, skipped: [] },
@@ -443,10 +444,11 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       { family: "pins", region: "velen-novigrad", found: 419, emitted: 419, skipped: [] },
       { family: "pins", region: "vizima", found: 1, emitted: 1, skipped: [] },
       { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
-      { family: "strings", found: 4280, emitted: 4280, skipped: [] },
+      { family: "strings", found: 4495, emitted: 4495, skipped: [] },
     ]);
-    expect(coverage.collisions).toHaveLength(7);
-    expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(19);
+    // 7 of pins and 7 of Gwent players, whose `~n` the merchants resolver numbers.
+    expect(coverage.collisions).toHaveLength(14);
+    expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(32);
     expect(coverage.unresolved.filter((row) => row.kind === "pin-custom-name")).toEqual([
       {
         kind: "pin-custom-name",
@@ -466,7 +468,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     ]);
 
     // 4 are the titles of quests that only another quest's `after` names.
-    expect(Object.keys(strings.strings)).toHaveLength(4280);
+    expect(Object.keys(strings.strings)).toHaveLength(4495);
     expect(strings.strings).toMatchObject({
       "1079710": "Downwarren",
       "1079778": "Velen - No Man's Land",
@@ -580,8 +582,111 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       },
     ]);
 
+    // Only Velen and Novigrad's layers are scanned here, so only its players have pins.
+    const gwent = Schema.decodeUnknownSync(GwentFile)(readJson(join(first, entry.gwent!)));
+    expect([
+      gwent.cards.length,
+      gwent.decks.length,
+      gwent.players.length,
+      gwent.games.length,
+    ]).toEqual([228, 56, 139, 2]);
+    expect(gwent.players.filter((player) => player.features.length > 0)).toHaveLength(70);
+    const sourceTags = gwent.cards.flatMap((card) => card.sources.map((source) => source._tag));
+    expect(
+      ["Won", "Stock", "Container", "Quest"].map(
+        (tag) => sourceTags.filter((each) => each === tag).length,
+      ),
+    ).toEqual([47, 72, 5, 7]);
+    const prodigy = gwent.players.find((player) => player.id === "cg100_01_card_prodigy");
+    expect(prodigy?.features).toEqual(["velen-novigrad/GwentPlayer/cg100_01_card_prodigy"]);
+    expect(prodigy?.games.map((game) => [game.deck, game.rewards])).toEqual([
+      ["CardProdigy", ["vernon"]],
+    ]);
+    expect(coverage.unresolved.filter((row) => row.kind.startsWith("gwent-"))).toEqual([
+      {
+        kind: "gwent-deck",
+        reference: "Nml_Medium",
+        reason: "a game deals it; no deck_collection has the name",
+      },
+      {
+        kind: "gwent-game",
+        reference:
+          "dlc/bob/data/quests/minor_quests/quest_files/cg700_card_game/cg700_card_game.w2quest#11",
+        reason: "no scene before the game names a character",
+      },
+      {
+        kind: "gwent-game",
+        reference:
+          "dlc/bob/data/quests/minor_quests/quest_files/cg700_card_game/cg700_card_game_tournament.w2quest#53",
+        reason: "no scene before the game names a character",
+      },
+      {
+        kind: "gwent-game",
+        reference: "quests/minor_quests/no_mans_land/mq1028_courier.w2phase#164",
+        reason: "no deck name",
+      },
+      {
+        kind: "gwent-game",
+        reference: "quests/sidequests/novigrad/sq310_dangerous_game.w2phase#535",
+        reason: "no deck name",
+      },
+      {
+        kind: "gwent-player",
+        reference: "velen-novigrad/GwentPlayer/nml_boat_maker~2",
+        reason: "tag-not-placed: nml_rudnik_boatmaker_night",
+      },
+      {
+        kind: "gwent-player",
+        reference: "velen-novigrad/GwentPlayer/toderas_village_trader_01",
+        reason: "tag-not-placed: toderas_village_trader_01",
+      },
+      // Reward blocks that hand a card to a character or container are no source.
+      ...[
+        ["quests/bugfixing_phase.w2phase#1420", "zoltan", "q001_academic_book_container"],
+        ["quests/part_3/q310_pregeels_new.w2phase#2518", "fringilla", "q310_wh_officer"],
+        ["quests/part_3/q310_pregeels_new.w2phase#2521", "natalis", "q310_wh_officer"],
+        ["quests/part_3/q310_pregeels_new.w2phase#2524", "isengrim", "q310_wh_officer"],
+        [
+          "quests/sidequests/novigrad/sq310_dangerous_game.w2phase#876",
+          "isengrim",
+          "sq310_zeds_mobster_1",
+        ],
+      ].map(([reference, card, target]) => ({
+        kind: "gwent-reward",
+        reference,
+        reason: `the quest gives ${card} to ${target}, not the player`,
+      })),
+    ]);
+    const playerOf = (id: string) => gwent.players.find((player) => player.id === id);
+    // A merchant's game in nml_shops_and_craftsmen takes no quest a sibling phase names.
+    expect(playerOf("barons_keep_armorer_01")?.games.map((game) => game.quest)).toEqual([
+      undefined,
+    ]);
+    // The innkeeper trades at the pin's point; the card-game quest keeps its journal title.
+    const barkeep = playerOf("crossroads_barkeep");
+    expect(barkeep?.merchants).toEqual([
+      {
+        feature: "velen-novigrad/GwentPlayer/crossroads_barkeep",
+        merchant: "velen-novigrad/Innkeeper/crossroads_barkeep",
+      },
+    ]);
+    const innkeeps = gwent.quests?.find((quest) => quest.id === barkeep?.games[0]?.quest);
+    expect(textOf(strings, innkeeps?.titleStringId)).toBe("Gwent: Playing Innkeeps");
+    // Lines decide a tie on scenes: q602's halfling, not Shani, who shares the scene.
+    expect(playerOf("q602_halfling_gwent_3")?.games.map((game) => game.opponentInferred)).toEqual([
+      true,
+    ]);
+    expect(
+      gwent.players.flatMap((player) => player.games).filter((game) => game.opponentInferred),
+    ).toHaveLength(52);
+    expect(
+      ["isengrim", "zoltan"].map((id) => gwent.cards.find((c) => c.id === id)?.sources),
+    ).toEqual([[], []]);
+    // A Gwent player's first template names a string the English table lacks; only the name used is marked.
+    expect(coverage.unresolved.filter((row) => row.kind === "string")).toEqual([]);
+
     const legend = Schema.decodeUnknownSync(LegendFile)(readJson(join(first, entry.legend)));
-    expect(legend.pinTypes).toHaveLength(34);
+    expect(legend.pinTypes).toHaveLength(35);
     expect(
       legend.pinTypes.filter((row) => row.nameStringId === undefined).map((row) => row.pinType),
     ).toEqual(["HollowTree", "Teleport"]);
@@ -589,7 +694,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       legend.pinTypes
         .filter((row) => row.descriptionStringId === undefined)
         .map((row) => row.pinType),
-    ).toEqual(["Beehive", "Teleport"]);
+    ).toEqual(["Beehive", "GwentPlayer", "Teleport"]);
     const row = (type: string) => legend.pinTypes.find((each) => each.pinType === type);
     expect([
       textOf(strings, row("Beehive")?.nameStringId),
@@ -689,8 +794,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       },
       {
         family: "items",
-        found: 4944,
-        emitted: 2615,
+        found: 4949,
+        emitted: 2620,
         skipped: [
           { reason: "defined again in a later file", count: 16 },
           { reason: "in no loot table", count: 2313 },
@@ -725,11 +830,13 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       count(containers.containers.flatMap((row) => row.notable?.map((rule) => rule._tag) ?? [])),
     ).toEqual({
       GuaranteedTreasure: 110,
-      PinnedByGame: 81,
+      PinnedByGame: 114,
       TreasureHunt: 34,
     });
-    expect(containers.containers.filter((row) => row.notable !== undefined)).toHaveLength(159);
+    expect(containers.containers.filter((row) => row.notable !== undefined)).toHaveLength(178);
     // One-entry unique tables without a chance always give their item (Container loot, Randomness).
+    // The item ID Aerondight is named Maugrim (`item_name_maugrim`): two Velen chests hold it here and
+    // a third in Skellige. Blood and Wine's sword, `Aerondight EP2`, is in no loot table.
     const holding = (item: string) =>
       containers.containers.filter((row) =>
         row.notable?.some(
@@ -748,10 +855,28 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       ["Harvall", 4, true],
       ["Aerondight", 2, true],
     ]);
+    // A camp pin takes the camp's chest over nearer junk, and the visible chest over its hidden copy.
+    const campChest = (tag: string) => {
+      const owner = containers.containers.find((row) =>
+        row.pins?.some((pin) => pin === `velen-novigrad/BanditCampfire/${tag}`),
+      );
+      return owner === undefined
+        ? undefined
+        : containers.templates[owner.template]?.path.split("/").pop();
+    };
+    expect(
+      ["nml_mp_bm2", "nml_mp_de2", "ep1_poi09_mp", "ep1_poi09_mp_bugfix"].map(campChest),
+    ).toEqual([
+      "old_chest_muddy_container__militarycamp_bandits__everywhere.w2ent",
+      "chest_wooden_container__treasure__q3__novigrad.w2ent",
+      "ep1_poi_09_cont.w2ent",
+      "ep1_poi_09_cont.w2ent",
+    ]);
     // Every hollow tree and beehive pin gets the loot of its container, and no container makes a second pin.
     const pinned = containers.containers.flatMap((row) => row.pins ?? []);
     expect(new Set(pinned).size).toBe(pinned.length);
     expect(count(pinned.map((id) => id.split("/")[1] ?? ""))).toEqual({
+      BanditCampfire: 33,
       Beehive: 123,
       BossAndTreasure: 33,
       Contraband: 4,
@@ -763,7 +888,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect([herbs.kinds.length, herbs.points.x.length, herbs.inside.length]).toEqual([
       31, 16606, 661,
     ]);
-    expect([loot.tables.length, loot.items.length]).toEqual([1963, 2615]);
+    expect([loot.tables.length, loot.items.length]).toEqual([1963, 2620]);
     expect(
       count(loot.tables.flatMap((table) => table.entries.map((entry) => entry.odds._tag))),
     ).toEqual({
@@ -812,8 +937,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       recordIndex: 0,
     });
     const ids = pins.symbols.map((symbol) => symbol.id);
-    // The movie's 136 frames, and the two collectibles drawn from other art.
-    expect(ids.length).toBe(138);
+    // The movie's 136 frames, the two collectibles drawn from other art, and the dialogue's Gwent icon.
+    expect(ids.length).toBe(139);
     // Each symbol's pictures at the map's and the legend's scale, one file per pixel ratio.
     for (const symbol of pins.symbols) {
       for (const file of [...symbol.map.files, ...symbol.legend.files]) {
@@ -829,9 +954,9 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       ...(fonts === undefined ? {} : { fonts }),
     });
     game.close();
-    expect([...symbols.map((symbol) => symbol.id), "Beehive", "HollowTree"].toSorted()).toEqual(
-      ids,
-    );
+    expect(
+      [...symbols.map((symbol) => symbol.id), "Beehive", "GwentPlayer", "HollowTree"].toSorted(),
+    ).toEqual(ids);
     const layers = symbols.flatMap((symbol) => symbol.layers);
     const drawn = layers.flatMap((layer) =>
       layer._tag === "Clip" || layer._tag === "Filter" ? layer.layers : [layer],
@@ -1040,6 +1165,10 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     // The kinds are checked one at a time; this catches a kind no check expects.
     expect([...new Set(unresolvedKinds)].toSorted()).toEqual([
       "container-loot-table",
+      "gwent-deck",
+      "gwent-game",
+      "gwent-player",
+      "gwent-reward",
       "interior-duplicate-guid",
       "interior-scale",
       "interior-texture",
@@ -1067,7 +1196,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       ["container-loot-table", "item-name", "items-plus", "loot-item"].map(
         (kind) => unresolvedKinds.filter((each) => each === kind).length,
       ),
-    ).toEqual([6, 4, 45, 18]);
+    ).toEqual([6, 4, 45, 13]);
 
     const velen = entry.regions.find((region) => region.id === "velen-novigrad")!;
     const regionDir = dirname(join(first, velen.manifest));

@@ -8,6 +8,7 @@ import {
   guaranteedEntries,
   kindOf,
   pinCodes,
+  TREASURE_TEMPLATE,
 } from "../../tools/extract/containers.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import { herbId } from "../../tools/extract/herbs.ts";
@@ -340,6 +341,69 @@ test("a treasure pin owns the nearest container within 15 m (N3), repeats are dr
       reason: "in no loot file; containers: 1",
     },
   ]);
+});
+
+test("a Bandit Camp pin owns the camp's chest it stands on, so the chest is not drawn a second time", async () => {
+  const file = await withStageContext({}, (context) => {
+    const written = buildContainers(
+      context,
+      region,
+      join(context.dataDir, "regions", "fixture-land"),
+      [placement("10")],
+      { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
+      [feature("BanditCampfire", "fixture_camp", 60.2, -40)],
+      undefined,
+      lootIndex,
+      collector.layerHashes,
+    );
+    return Schema.decodeUnknownSync(ContainersFile)(
+      readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
+    );
+  });
+  const [chest] = file.containers;
+  expect(chest?.pins).toEqual(["fixture-land/BanditCampfire/fixture_camp"]);
+  expect(chest?.notable).toContainEqual({
+    _tag: "PinnedByGame",
+    featureId: "fixture-land/BanditCampfire/fixture_camp",
+    distance: 0.2,
+  });
+});
+
+test("a treasure pin owns the container with treasure evidence before a nearer junk one", async () => {
+  // The camp pin stands 1 m from the supply sack and 3 m from the relic chest.
+  const file = await withStageContext({}, (context) => {
+    const written = buildContainers(
+      context,
+      region,
+      join(context.dataDir, "regions", "fixture-land"),
+      [placement("10"), placement("11")],
+      { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
+      [feature("BanditCampfire", "fixture_camp", 63, -40)],
+      undefined,
+      lootIndex,
+      collector.layerHashes,
+    );
+    return Schema.decodeUnknownSync(ContainersFile)(
+      readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
+    );
+  });
+  const pinsOf = (guid: string) => file.containers.find((entry) => entry.id.endsWith(guid))?.pins;
+  expect(pinsOf("10")).toEqual(["fixture-land/BanditCampfire/fixture_camp"]);
+  expect(pinsOf("11")).toBeUndefined();
+});
+
+test("a treasure template is named for the game's treasure, camp chests or point-of-interest loot", () => {
+  expect(
+    [
+      "gameplay/containers/_container_definitions/chest_wooden_container__treasure__q3__novigrad.w2ent",
+      "living_world/containers/lw_campfire_chest_q2.w2ent",
+      "dlc/bob/data/living_world/containers/poi_bar_a_08_cont.w2ent",
+      "gameplay/containers/old_chest_muddy_container__militarycamp_bandits__everywhere.w2ent",
+      "gameplay/containers/sack_carry__mine__nml.w2ent",
+      "gameplay/containers/windmill_sack_junk.w2ent",
+      "dlc/bob/data/gameplay/containers/ep2_loot_junk_poor__barrel_closed_metal_a.w2ent",
+    ].map((path) => TREASURE_TEMPLATE.test(path)),
+  ).toEqual([true, true, true, true, false, false, false]);
 });
 
 test("pin codes are the quest and place codes of a tag, without expansion prefixes; kinds follow the template's name", () => {

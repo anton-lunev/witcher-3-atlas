@@ -10,7 +10,7 @@ import { byKey } from "./json.ts";
 export const EXPECTED: { readonly [build: string]: { readonly [family: string]: number } } = {
   "5.0.0.1145604": {
     pins: 1060,
-    "pin-types": 34,
+    "pin-types": 35,
     "regional-tiles": 838,
     "outdoor-tiles": 1610,
     "interior-textures": 1025,

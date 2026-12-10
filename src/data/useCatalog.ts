@@ -32,6 +32,7 @@ import {
   containerId,
   containerName,
   containerPin,
+  CONTAINER_PIN,
   containerSymbol,
   featureId,
   filterKind,
@@ -42,6 +43,7 @@ import {
   merchantKindName,
   merchantName,
   merchantPosition,
+  merchantsOnFloors,
   type ContainerFilter,
   type ContainerDetails,
 } from "./catalog.ts";
@@ -90,6 +92,11 @@ const featuredPins = memoize((file: ContainersFile) =>
       ? []
       : [containerPin({ container, file })],
   ),
+);
+// Hidden-layer hollow trees and beehives have no pin either, but their own legend rows.
+const notableCount = memoize(
+  (file: ContainersFile) =>
+    featuredPins(file).filter(({ pinType }) => pinType === CONTAINER_PIN).length,
 );
 const extraPins = memoize((file: ContainersFile) =>
   memoize((hidden: ReadonlyArray<ContainerFilter>) =>
@@ -284,26 +291,19 @@ export function useCatalog(
             catalogFeature(point.id, "Herb", herbName(point.kind, strings), point.position, floor),
           ) ?? [],
     );
-    const vendors: Array<Feature> = [];
-    const listed = new Set<string>();
-    for (const [id, { merchant, phase }] of merchantPhases) {
-      const floor = phase.interior?.floorId;
-      if (merchants === undefined || floor === undefined || !chosen.has(floor)) continue;
-      const at = merchantPosition(phase.location);
-      const key = `${merchant.id}/${floor}`;
-      if (at === undefined || listed.has(key)) continue;
-      listed.add(key);
-      vendors.push(
-        catalogFeature(
-          id,
-          merchant.pinType,
-          merchantName(merchant, merchants, strings),
-          at,
-          floor,
-          merchant.expansion,
-        ),
-      );
-    }
+    const vendors =
+      merchants === undefined
+        ? []
+        : merchantsOnFloors(merchantPhases, chosen).map(({ id, merchant, at, floor }) =>
+            catalogFeature(
+              id,
+              merchant.pinType,
+              merchantName(merchant, merchants, strings),
+              at,
+              floor,
+              merchant.expansion,
+            ),
+          );
     return containers.concat(plants, vendors);
   }
 
@@ -326,6 +326,7 @@ export function useCatalog(
       setPickedHerbs([]);
     },
     hasContainers: featured !== undefined,
+    notableContainers: featured === undefined ? 0 : notableCount(featured),
     herbs: herbs?.kinds,
     herbRows: rows,
     containers: full ?? featured,

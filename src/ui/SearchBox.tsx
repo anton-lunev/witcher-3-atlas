@@ -14,7 +14,12 @@ import { buildIndex, search, type SearchEntry } from "../search/index.ts";
 const RESULT_ROW = "bg-w3-row w3-type-row px-2.5 py-1 text-w3-text";
 const RESULT_OPTION = `w3-sel-map ${RESULT_ROW} min-h-8.75 cursor-pointer wrap-anywhere transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:after:visible`;
 
-function SearchInput(props: ComponentProps<typeof AutocompleteInput>): ReactNode {
+function SearchInput({
+  className,
+  ...props
+}: Omit<ComponentProps<typeof AutocompleteInput>, "className"> & {
+  readonly className?: string;
+}): ReactNode {
   const { t } = useTranslation();
   return (
     <div className="w3-frame-input w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover">
@@ -22,7 +27,7 @@ function SearchInput(props: ComponentProps<typeof AutocompleteInput>): ReactNode
         aria-label={t("search.label")}
         name="search"
         placeholder={t("search.placeholder")}
-        className="block h-12.5 w-full min-w-0 cursor-text px-2.25 text-w3-field text-w3-input transition-colors ease-out hover:text-w3-bright placeholder:text-w3-input/40 hover:placeholder:text-w3-bright/70"
+        className={`block h-12.5 w-full min-w-0 cursor-text px-2.25 text-w3-field text-w3-input transition-colors ease-out hover:text-w3-bright placeholder:text-w3-input/40 hover:placeholder:text-w3-bright/70 ${className ?? ""}`}
         {...props}
       />
     </div>
@@ -112,6 +117,7 @@ export function SearchBox({
     return { entry, value: unique ? entry.text : entry.id, label };
   });
   const shown = open && results.length > 0;
+  const nothing = typed && results.length === 0;
 
   function choose(entry: SearchEntry): void {
     setQuery(entry.text);
@@ -169,6 +175,7 @@ export function SearchBox({
         <SearchInput
           ref={ref}
           aria-keyshortcuts={keyShortcuts}
+          {...(nothing ? { className: "lg:pe-44" } : {})}
           onKeyDown={(event) => {
             if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
             // The list's own Escape keeps the text and reaches the page, whose Escape clears the
@@ -179,9 +186,9 @@ export function SearchBox({
           }}
         />
         {/* Outside the popup, so the status is in the page before its message, and the list stays
-            closed while nothing matches. */}
+            closed while nothing matches. From 64 rem it sits at the field's end, clear of the legend. */}
         <AutocompleteEmpty
-          className={`${RESULT_ROW} z-10 w-full empty:p-0 lg:absolute lg:top-full`}
+          className={`${RESULT_ROW} z-10 w-full empty:p-0 lg:pointer-events-none lg:absolute lg:end-3 lg:top-1/2 lg:w-auto lg:-translate-y-1/2 lg:bg-transparent lg:p-0 lg:text-w3-sub`}
         >
           {typed ? t("search.noResults") : null}
         </AutocompleteEmpty>

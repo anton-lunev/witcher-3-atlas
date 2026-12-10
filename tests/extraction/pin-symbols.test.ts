@@ -70,6 +70,8 @@ test("the run writes the pin symbols and names them in atlas.json", () => {
     ["Blacksmith", [72, 72, 288, 576]],
     ["Container", [-50, -50, 100, 100]],
     ["Entrance", [-20, -20, 40, 40]],
+    // The dialogue movie's CardGame frame without its backdrop, 320 twips tall.
+    ["GwentPlayer", [-80, -160, 160, 320]],
     ["Herb", [-66, -66, 132, 72]],
     ["Herbalist", [-66, -66, 132, 72]],
     ["HollowTree", [-50, -50, 100, 100]],

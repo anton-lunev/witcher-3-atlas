@@ -365,6 +365,36 @@ export function readMerchantSources(game: Game): MerchantSources {
   };
 }
 
+/** The `.spawntree` files whose definitions, or those of a tree they include, spawn one of
+ * `templates`: `MerchantSources.trees` for any set of templates (the Gwent players reuse it). */
+export function spawnTreesFor(game: Game, templates: ReadonlySet<string>): ReadonlySet<string> {
+  const includes = new Map<string, ReadonlyArray<string>>();
+  const trees = new Set<string>();
+  for (const { entry } of game.list(SPAWN_TREE_SUFFIX)) {
+    const resource = parseResource(game.read(entry.path), entry.path);
+    const definitions = definitionsOf(resource, resource.chunks, entry.path);
+    if ([...definitions.values()].some((definition) => templates.has(definition.template))) {
+      trees.add(entry.path);
+    }
+    includes.set(
+      entry.path,
+      resource.chunks
+        .filter((chunk) => chunk.className === "CSpawnTreeIncludeTreeNode")
+        .flatMap((chunk) => chunkFields(resource, chunk).importPath("spawnTree") ?? []),
+    );
+  }
+  for (let grown = true; grown;) {
+    grown = false;
+    for (const [tree, included] of includes) {
+      if (!trees.has(tree) && included.some((path) => trees.has(path))) {
+        trees.add(tree);
+        grown = true;
+      }
+    }
+  }
+  return trees;
+}
+
 const pathsIn = (game: Game, path: string, pattern: RegExp): ReadonlyArray<string> =>
   [...asBuffer(game.read(path)).toString("latin1").matchAll(pattern)].map((match) =>
     match[0].replaceAll("\\", "/").trim().toLowerCase(),
