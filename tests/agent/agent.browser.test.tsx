@@ -749,7 +749,8 @@ test("no two components share a name in a merchant's stock and Gwent section wit
     .element(card().getByRole("heading", { name: "Fixture Smith, Fixture Crossing" }))
     .toBeVisible();
   // The stock is grouped by kind, each group closed until pressed (docs/ui.md §6.8).
-  const other = fill(en.catalog.stockGroupCount, { name: en.catalog.stockGroup.other, number: 3 });
+  // The group's name stays while the filter changes its count, which is the description.
+  const other = en.catalog.stockGroup.other;
   const coin = (number: number) =>
     fill(en.catalog.itemInNumbered, {
       name: "Fixture Coin",
@@ -767,6 +768,9 @@ test("no two components share a name in a merchant's stock and Gwent section wit
   await expect.element(card().getByText(en.catalog.stockNone)).toBeVisible();
   await act({ ref: en.catalog.stockFilter, action: "setValue", args: ["coin"] });
   await expect.element(page.getByRole("button", { name: coin(1) })).toBeVisible();
+  await expect
+    .element(card().getByRole("button", { name: other, exact: true }))
+    .toHaveAccessibleDescription(fill(en.catalog.stockGroupItems_other, { number: 2 }));
   // The Gwent game's quest and the card's quest each name what links them, apart from the journal's row.
   const gwentQuest = fill(en.catalog.questLinkOf, {
     label: "The Fixture Errand",

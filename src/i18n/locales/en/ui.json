@@ -414,11 +414,12 @@
       "horse": "Horse gear",
       "other": "Other"
     },
-    "stockGroupCount": "{{name}} ({{number}})",
+    "stockGroupNumber": "({{number}})",
+    "stockGroupItems_one": "{{number}} item",
+    "stockGroupItems_other": "{{number}} items",
     "stockFilter": "Filter stock",
     "stockFilterPlaceholder": "Filter stock…",
     "stockNone": "Nothing in stock matches.",
-    "basePrice": "Base price {{price}}",
     "when": {
       "dayFromStart": "Here by day, from the start of the game.",
       "nightFromStart": "Here at night, from the start of the game.",

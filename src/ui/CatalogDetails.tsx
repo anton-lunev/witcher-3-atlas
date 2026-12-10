@@ -4,15 +4,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Input } from "@ui-sdk/react/input";
-import {
-  isSettledFailure,
-  lootAtom,
-  successOf,
-  useDataAtom,
-  useOptionalDataAtom,
-} from "../data/atlas-data.ts";
-import { itemShard } from "../data/item-details.ts";
-import { itemDetailsAtom } from "../data/item-details-data.ts";
+import { isSettledFailure, lootAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
 import { fold } from "../search/normalize.ts";
 import type { ContainerDetails } from "../data/catalog.ts";
 import { merchantPosition } from "../data/catalog.ts";
@@ -452,12 +444,21 @@ function MerchantStock(props: {
         {groups.map(({ group, ids, section }, index) => (
           // A filter opens every group it finds something in; otherwise the groups start closed.
           <Collapsible key={`${group}/${wanted === "" ? "" : "found"}`} defaultOpen={wanted !== ""}>
-            <CollapsibleTrigger className={CATALOG_ACTION}>
-              <span>
-                {t("catalog.stockGroupCount", {
-                  name: section,
-                  number: formatNumber(ids.length, i18n.language),
-                })}
+            {/* The name stays the group's while a filter changes the count (docs/ui.md §6.8). */}
+            <CollapsibleTrigger
+              className={CATALOG_ACTION}
+              aria-description={t("catalog.stockGroupItems", {
+                count: ids.length,
+                number: formatNumber(ids.length, i18n.language),
+              })}
+            >
+              <span className="flex gap-1">
+                <span>{section}</span>
+                <span aria-hidden="true">
+                  {t("catalog.stockGroupNumber", {
+                    number: formatNumber(ids.length, i18n.language),
+                  })}
+                </span>
               </span>
               <ExpanderArrow />
             </CollapsibleTrigger>
@@ -472,9 +473,7 @@ function MerchantStock(props: {
                     strings={props.strings}
                     section={section}
                     context={contexts[index]?.[row]}
-                  >
-                    <StockPrice id={item} shards={loot.details} />
-                  </ItemLine>
+                  />
                 ))}
               </ul>
             </CollapsiblePanel>
@@ -482,23 +481,5 @@ function MerchantStock(props: {
         ))}
       </div>
     </ItemTipsProvider>
-  );
-}
-
-// The item's base price, from its tooltip shard, loaded once its group opens.
-function StockPrice(props: {
-  readonly id: ItemId;
-  readonly shards: ReadonlyArray<string> | undefined;
-}): ReactNode {
-  const { t, i18n } = useTranslation();
-  const shards = props.shards ?? [];
-  const path = shards.length === 0 ? undefined : shards[itemShard(props.id, shards.length)];
-  const details = successOf(useOptionalDataAtom(path !== undefined, itemDetailsAtom(path ?? "")));
-  const price = details?.items.find((each) => each.id === props.id)?.price;
-  if (price === undefined) return null;
-  return (
-    <span className="ms-auto text-w3-sub tabular-nums">
-      {t("catalog.basePrice", { price: formatNumber(price, i18n.language) })}
-    </span>
   );
 }

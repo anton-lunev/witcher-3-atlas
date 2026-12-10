@@ -33,7 +33,6 @@ export default interface Resources {
       "allContainers": "All containers",
       "alternatives": "Places later in the story",
       "always": "Always",
-      "basePrice": "Base price {{price}}",
       "containerFilter": "Filter containers by {{name}}",
       "containerKinds": "Container kinds",
       "contents": "Contents",
@@ -132,7 +131,9 @@ export default interface Resources {
         "upgrades": "Runestones and glyphs",
         "weapons": "Weapons"
       },
-      "stockGroupCount": "{{name}} ({{number}})",
+      "stockGroupItems_one": "{{number}} item",
+      "stockGroupItems_other": "{{number}} items",
+      "stockGroupNumber": "({{number}})",
       "stockNone": "Nothing in stock matches.",
       "unavailable": "Contents could not be loaded.",
       "unplaced": "Position unknown",

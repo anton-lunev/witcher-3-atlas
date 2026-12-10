@@ -960,7 +960,7 @@ function RegionPage(): ReactNode {
                   vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
                     <div
                       data-details
-                      className="mt-4 grid max-h-56 gap-2 overflow-y-auto overscroll-y-contain px-3.5 text-w3-body w3-type-counter phone-map:max-h-64 lg:max-h-72"
+                      className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter"
                     >
                       {vendor === undefined ? null : (
                         <MerchantDetails
