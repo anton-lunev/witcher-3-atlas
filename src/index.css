@@ -72,6 +72,11 @@
   --color-w3-edge: var(--w3-edge);
   --color-w3-selection: var(--w3-selection);
   --color-w3-title: var(--w3-text-title);
+  --color-w3-quality-common: var(--w3-quality-common);
+  --color-w3-quality-master: var(--w3-quality-master);
+  --color-w3-quality-magic: var(--w3-quality-magic);
+  --color-w3-quality-relic: var(--w3-quality-relic);
+  --color-w3-quality-set: var(--w3-quality-set);
   --color-w3-text: var(--w3-text);
   --color-w3-select: var(--w3-text-select);
   --color-w3-input: var(--w3-text-input);
@@ -193,6 +198,11 @@
   --w3-scroll-arrow: #bfbfbf;
 
   --w3-text-title: #ffffff;
+  --w3-quality-common: #a2a2a2;
+  --w3-quality-master: #2b7bff;
+  --w3-quality-magic: #e1d401;
+  --w3-quality-relic: #ca610c;
+  --w3-quality-set: #01b701;
   --w3-text: #dfdede;
   --w3-text-select: #ebe3d9;
   --w3-text-input: #cba084;

@@ -410,6 +410,14 @@ export interface IndoorAt {
   readonly number: number;
 }
 
+export function indoorAt(
+  index: InteriorIndex | undefined,
+  floor: FloorId | undefined,
+): IndoorAt | undefined {
+  const at = index === undefined || floor === undefined ? undefined : indoorLevel(index, floor);
+  return at === undefined ? undefined : { plan: at.plan.id, level: at.level, number: at.number };
+}
+
 // Level hiding for anything with a floor, pins or not: on a drawn plan it shows only on the level
 // drawn; on a plan not drawn, or a floor the map never draws, it shows with its level's number.
 export function levelShown(

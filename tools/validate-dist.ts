@@ -6,11 +6,13 @@ import {
   AtlasEntry,
   ContainersFile,
   FeaturesFile,
+  FloorContainers,
   GwentFile,
   HerbsFile,
   InteriorIndex,
   LegendFile,
   LootFile,
+  LootNames,
   MerchantsFile,
   PinSymbolsFile,
   QuestIndex,
@@ -181,6 +183,9 @@ export function validateDist(
   }
 
   const loot = atlas.loot === undefined ? undefined : readManifest(atlas.loot, decodeLoot);
+  if (atlas.lootNames !== undefined)
+    readManifest(atlas.lootNames, Schema.decodeUnknownSync(LootNames));
+  else if (atlas.loot !== undefined) problems.add("loot requires a lootNames file");
   const tableIds = new Set<string>(loot?.tables.map((table) => table.id) ?? []);
   const requireTable = (file: string, table: string): void => {
     if (loot === undefined) problems.add(`no loot file for ${file}`);
@@ -198,12 +203,28 @@ export function validateDist(
       continue;
     }
     const manifestDir = posix.dirname(region.manifest);
-    const { features, interiors, quests, merchants, herbs, containers, featuredContainers } =
-      manifest.files;
+    const {
+      features,
+      interiors,
+      quests,
+      merchants,
+      herbs,
+      containers,
+      featuredContainers,
+      containerFloors,
+    } = manifest.files;
     const featuresFile = readManifest(posix.join(manifestDir, features), decodeFeatures);
     if (featuresFile === undefined) regionsRead = false;
     for (const feature of featuresFile?.features ?? []) {
       if (feature.pinType === GWENT_PLAYER) playerPins.add(feature.id);
+    }
+    if (containerFloors !== undefined) {
+      readManifest(
+        posix.join(manifestDir, containerFloors),
+        Schema.decodeUnknownSync(FloorContainers),
+      );
+    } else if (containers !== undefined) {
+      problems.add(`containers require a containerFloors file in ${region.manifest}`);
     }
     if (herbs !== undefined) {
       const name = posix.join(manifestDir, herbs);

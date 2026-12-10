@@ -10,6 +10,7 @@ export const Filters = Schema.Struct({
   pinTypeOverrides: Schema.optionalKey(Schema.Record(Schema.String, Schema.Boolean)),
   hiddenExpansions: Schema.Array(Expansion),
   hiddenQuestTypes: Schema.optionalKey(Schema.Array(QuestType)),
+  hideFound: Schema.optionalKey(Schema.Boolean),
 });
 export type Filters = typeof Filters.Type;
 
@@ -81,4 +82,14 @@ export const groupPinsAtom = Atom.kvs({
   key: "atlas.groupPins",
   schema: Schema.Boolean,
   defaultValue: () => true,
+});
+
+export const GuideSite = Schema.Literals(["fandom", "fextralife"]);
+export type GuideSite = typeof GuideSite.Type;
+
+export const guideSitesAtom = Atom.kvs({
+  runtime,
+  key: "atlas.guideSites",
+  schema: Schema.Array(GuideSite),
+  defaultValue: (): ReadonlyArray<GuideSite> => ["fandom"],
 });

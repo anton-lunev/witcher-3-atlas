@@ -6,7 +6,10 @@ import { cn } from "../lib/utils.ts";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
 
 export function GameCheckbox(props: {
+  readonly label?: string;
   readonly checked: boolean;
+  readonly disabled?: boolean | undefined;
+  readonly keyShortcut?: string | undefined;
   readonly onChange: (checked: boolean) => void;
 }): ReactNode {
   const symbols = use(GameUiContext)?.symbols;
@@ -14,10 +17,13 @@ export function GameCheckbox(props: {
   return (
     <span className="relative inline-grid size-7 shrink-0 place-items-center">
       <Checkbox
+        aria-label={props.label}
+        aria-keyshortcuts={props.keyShortcut}
         checked={props.checked}
+        disabled={props.disabled === true}
         onCheckedChange={(checked) => props.onChange(checked === true)}
         className={cn(
-          "cursor-pointer transition-[filter] ease-out group-hover/shortcut-check:brightness-125",
+          "cursor-pointer transition-[filter] ease-out group-hover/shortcut-check:brightness-125 disabled:cursor-default",
           hasArt &&
             "group/game-check border-transparent! bg-transparent! focus-visible:ring-0! focus-visible:outline-none! forced-colors:focus-visible:outline-solid!",
         )}

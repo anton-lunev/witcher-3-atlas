@@ -219,6 +219,7 @@ test("the Gwent file lists each card with where it comes from", () => {
       { area: "Novigrad", copies: 1 },
     ],
     sources: [
+      { _tag: "Container", table: "fixture_quality" },
       {
         _tag: "Stock",
         table: "_store__fixture_trader",
@@ -306,7 +307,7 @@ test("the coverage report counts cards, sources, games and players", () => {
     ["won", "stock", "container", "quest"].map(
       (tag) => sourceRow(coverage, `gwent-cards-${tag}`, undefined)?.emitted,
     ),
-  ).toEqual([1, 2, 1, 1]);
+  ).toEqual([1, 2, 2, 1]);
   expect(sourceRow(coverage, "gwent-games", undefined)).toEqual({
     family: "gwent-games",
     found: 3,

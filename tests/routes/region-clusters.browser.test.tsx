@@ -109,7 +109,7 @@ test("hovering a cluster shows a card of its pins by type, capped, and choosing 
   const shown = cluster(10);
   await expect.element(shown).toBeVisible();
   const names = shown
-    .getByRole("button")
+    .getByRole("button", { name: /\(map pin\)$/ })
     .elements()
     .map((button) => button.textContent);
   // Harbour, then Notice board, then Signpost; repeated names are numbered

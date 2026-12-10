@@ -109,6 +109,16 @@ Quest title colours, set by `QuestItemRenderer.updateText` in this order (the mo
 | `--w3-title-baw` | `#e18168` | Blood and Wine (index 2) |
 | `--w3-title-up` | `#a09d9a` | The stored colour; never shown at run time, kept for the harness |
 
+Item quality colours come from the tooltip's item-name field (docs/data-sources.md, Items).
+
+| Quality | Token | Value |
+|---|---|---|
+| 1 Common, including quality 0 | `--w3-quality-common` | `#a2a2a2` |
+| 2 Master | `--w3-quality-master` | `#2b7bff` |
+| 3 Magic | `--w3-quality-magic` | `#e1d401` |
+| 4 Relic | `--w3-quality-relic` | `#ca610c` |
+| 5 Set | `--w3-quality-set` | `#01b701` |
+
 Accents and states:
 
 | Token | Value | Source | Used for |
@@ -472,6 +482,8 @@ The field is a UI SDK `Autocomplete`: MiniSearch ranks the results (`filter={fal
 
 Hover. The field lightens and its placeholder becomes clearer. Results brighten on the legend hover fill, with the map selection pulse on the highlighted option.
 
+Search includes type names for unnamed pins, merchant kind aliases, notable item aliases and herb kinds. Choosing a herb kind enables it and selects a point. Options use their text as their value when unique and their stable ID when the name repeats. Duplicate labels are numbered in result order. An agent can use `setValue` with a result's value or ID.
+
 ### 6.5 Filter legend
 
 On 2026-12-09 the owner ruled that web usability takes priority when the game's layout gets in the way. The atlas keeps the game's typeface, row fill, pin art and map selection frame. It lays out every pin type present in the region under its existing category, in two columns from 64 rem and one below. General starts the list and the hidden-by-default category comes last. A type's badge shows its regional total, and rows with a zero total are left out. The legend and game strings supply the labels. If a type has no translated label, the atlas spaces the words in its type ID.
@@ -480,11 +492,14 @@ Each row is a UI SDK toggle with `aria-pressed`. A hidden row uses the muted sub
 
 Show all and Hide all update pin types across categories. Expansions and quest types have their own sections in the same scroll area. Expansion badges use regional totals and zero-count expansions are omitted. The counts action reads Hide counts while badges show and Show counts while they are hidden. It stores the choice in `atlas.hideLegendCounts`. Reset restores the default filters and shows counts. Saved category choices still apply where there is no individual pin-type override.
 
+Hide found is a saved legend filter. It removes marked places from the map before clustering and marked quests from the journal list. The selected pin stays visible until deselected, and a focused quest objective stays visible while tracking. Where a row has found entries, its badge reads found / total and its accessible description names both numbers. The totals use the region's inventory, including items on other levels and rows hidden by filters. Hide counts removes the row badges and their descriptions. The screen-reader summary of how many regional pins are visible remains available. Progress settings opens from the legend's actions.
+
 - The desktop panel is 28 rem wide (448 px at the default scale). An 8 px inner gutter on each side leaves room for the 2 px focus outline and its 2 px offset. The two columns each have up to `(448 − 2 × 8 − 4) / 2 = 214` px before the native scrollbar. A 32 px icon column, two 2 px gaps, 4 px trailing padding and a 20 px minimum badge leave up to 154 px for a label with a count. The label stays on one line and uses an ellipsis and a native title on hover if clipped.
 - Desktop rows, including Group nearby pins, are at least 30 px high, enough for the 30 px quest bar and the 23 px line box at the game's 20 px counter size. A 1 px vertical grid gap gives a 31 px pitch. Section headings use a 20 px line box and the sections have 4 px gaps. Phones keep the game's 35 px minimum and 4 px grid gap, giving a 39 px pitch. The count badge uses a 20 px line box with a 1 px frame on each edge.
 - On 2026-12-09 the owner designated the full-list legend an atlas element. On desktop the atlas converts the symbol's view box from stage twips to legend pixels with the ×1.8 scale of section 7.1, then locates it in the picture using the picture's anchor. It centres the symbol's bounds in the 32 px column and scales the picture uniformly down when the bounds exceed 28 × 28 px. On phones the 36 px column keeps the pin symbol at ×1.8 with its origin at (19.85, 18.35) px, from the (397, 367) twip placement of `mcIconContainer` in worldmap 612. The atlas rounds the phone picture's top-left position to whole CSS pixels (section 7.1).
 - Rows, category buttons and actions use the legend hover fill and a pointer cursor. Keyboard focus has the map selection frame and the accent outline. The panel scrolls vertically within the desktop and phone height budgets (sections 9.2 and 9.4).
-- Above the actions, Group nearby pins uses the check box row of overlay 406 on the legend row band. The `GroupPinsSetting` component stores it as `atlas.groupPins`. It is on by default. Turning it off draws each pin alone at every zoom (section 7.2).
+- Above the actions, Group nearby pins uses the check box row of overlay 406 on the legend row band. The `GroupPinsSetting` component stores it as `atlas.groupPins`. It is on by default. Turning it off draws ordinary pins individually at every zoom (section 7.2).
+- The catalogue adds an All containers row with six kind toggles, a multi-select herb picker, and merchant kind toggles. The first two start with no extra pins. Guide links opens the wiki preferences alongside Group nearby pins. Witcher Wiki is on initially. Fextralife can be enabled independently.
 
 ### 6.6 Base map
 
@@ -523,6 +538,8 @@ The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968
 
 Hover. Open floor plan and Deselect place lighten the panel fill and brighten their labels.
 
+Catalogue details scroll within the card. Containers show their Quest and Relic or better badges and the hidden-at-start note above guaranteed items. The possible contents section groups uniform pools by draw count and shows the remaining rows under May contain. Quantities and level bounds stay beside the item name. Merchants show their default placement, conditions, stock and any other story positions. A story position can recenter the map. Cards and quest details link to the enabled wikis using English titles.
+
 ### 6.9 Floor preview
 
 Built from the panel frame and fill, the picture inside at its own aspect ratio, the caption 20 px `#cccccc`. The panel shifts inward at the viewport edges so its action remains reachable.
@@ -544,6 +561,8 @@ Hover. Floor choices and Close lighten the panel fill and brighten their labels.
 **Entrances and places.** Each entrance pin of the plan is a button at its place, named after the pin and its level, such as "Entrance, level 1: show it on the map"; two of one name on one level are numbered. An entrance on another level is at half opacity. Under the view, the plan lists the pins standing inside it, level by level, in rows like the search results (35 px, two columns from 40 rem), each with its map symbol at its own size, cropped to 36 px because the game's symbols carry a wide clear margin, and its name; the list of a level not shown is at 0.6 opacity. A click on an entrance or a listed place closes the dialog, selects that pin and moves the map to it at the current zoom.
 
 Hover. The zoom buttons light the panel fill and brighten the icon, as the atlas's other icon buttons do. An entrance brightens (1.5). A listed place's row lightens and brightens its name, as a search result does.
+
+Found here lists the catalogue resources on the current level, including floors without an image. Selecting a row closes the plan and opens the resource card at its map position.
 
 ### 6.11 Shortcut list
 
@@ -664,6 +683,18 @@ Hover. The level buttons and "Open plan" are the atlas's text buttons. The check
 
 Not prototyped; composed from prototyped elements.
 
+### 6.18 Manual progress
+
+The feature card, each cluster member, and each quest and objective row use the same game checkbox as Hide found. The quest detail repeats its quest's checkbox. **M** toggles the focused objective, the selected place, or the selected quest, in that order. The keyboard guide and desktop hint bar list the shortcut.
+
+`atlas.progress` is stored through the progress atom and the browser key-value store. Version 1 stores a sparse `entries` record keyed by `feature:<FeatureId>`, `container:<ContainerId>`, `quest:<QuestId>` or `objective:<ObjectiveId>`. Herb points and merchants use the feature namespace. Herb IDs depend on the extractor's rounded coordinates, so a placement or rounding change can change their IDs. A merchant's phases share its base ID. A container and its linked map pins use the container ID. Quest objectives use the journal/entry ID pair and keep progress independently of their quest. Missing entries have no evidence.
+
+Each record can hold a `manual` observation with `source: "manual"` and state `found`, plus a `save` observation with `source: "save"` and state `known`, `discovered`, `disabled`, `active` or `completed`. On 2026-12-09 the owner ruled that unmarking removes the manual observation, exposes any save observation, and drops an entry with no evidence left. Legacy `not-found` marks are discarded when read. Of the save states, discovered and completed count as found. The atlas stores both observations independently so future save-folder support can update its own evidence.
+
+Current-version data is decoded entry by entry. Unreadable entries stay in storage through edits and import. A newer version is read-only and can be exported as stored. Its compatible entries still show on the map. When the stored record is damaged, Export downloads the original data and the notice offers Reset progress to start over. An origin-wide Web Lock serialises each read and edit, and storage events refresh the other open tabs. Browsers that lack the lock expose progress read-only.
+
+The settings dialog exports the version and entries. Its `atlasBuild` joins the game build to the sorted content-hashed region manifest names. Import accepts JSON up to 4 MiB and checks IDs against the current atlas across regions, including the full catalogue. It reports a different build and gives the number of skipped IDs with up to ten examples. Merge takes incoming observations for the sources present in the file and preserves the rest. Replace keeps the validated imported entries. Confirming Reset replaces the stored record with an empty current-version record, including entries the atlas could not read.
+
 ## 7. Map symbols
 
 ### 7.1 Sprites and scale
@@ -677,12 +708,17 @@ Not prototyped; composed from prototyped elements.
 
 ### 7.2 Look
 
+Catalogue pins use the Container, Herb and merchant frames. The dense herb and All containers layers keep nearby points grouped even if general grouping is off. They group by world-space cells sized from the existing 40 CSS px cluster distance and the 8 CSS px stack distance at the split zoom. Half-octave zoom steps keep the groups stable through animation while the layers continue to draw during drags and zooms. Selecting a clustered pin changes its own cluster and restores the previous one. A selection on a hidden level uses a standalone marker.
+
+Six pans with alternating wheel zoom took 16.8 ms at the 95th percentile in each of two headless Chromium runs with 10,000 fixture containers at 1920 × 1080. The comparison run with All containers off also measured 16.8 ms.
+
 | Element | Look | Source |
 |---|---|---|
 | Symbol | The game's shape and colours, in the extractor's picture files (section 7.3) | game files |
 | Selected | The game's pin glow (worldmap class `PinGlow`, frame 0, extracted as the symbol `pinGlow`, 33.85 × 33.85, written as picture files like a pin): the glow bitmap, 31 × 30 placed at 0.8516 inside the symbol, and four `#ff9900` arcs; centred on the pin under the symbol, at the pin's scale and no other factor; drawn above other pins | game files; the glow's scale against the game is not verified |
 | Hovered | The selection glow at 0.5 (`HOVER_GLOW_OPACITY`) under the pin or cluster, drawn above other pins; the pointer turns to a hand over it | atlas |
 | Dimmed | Every colour × 0.6, so white becomes `#999999` | game files (disabled pins `#999999`) |
+| Found | The pin type's `Disabled` frame where one is present, including numbered variants that share their type's disabled frame. Other pins, objective marks and fully found neutral clusters use 0.45 opacity. A mixed-progress cluster keeps its ordinary style as long as it has an unmarked member | game frames and atlas fallback |
 | QuestAvailableBaW | The symbol's glow of section 4.5, an SVG filter in its picture | game files |
 | Label | `tfLabel` of StaticMapPinBase (worldmap 567): 23 px, `#ffffff`, centred on x −2 from the pin's point (the field from −241, 478 wide), its baseline 34.68 px below it (the field at y 12.35, then the 2 px gutter and 18100 / 20480 × 23), whatever the symbol; the field is not scaled with the icon. The canvas sets it at 23 × `fontScale` (section 7.3), so its capitals are as tall as the DOM's | game files |
 | Label shadow | Section 4.5: `#000000`, σ 0.866 px, offset 1 px at 45°, drawn twice (strength 2) | game files |
@@ -1242,6 +1278,13 @@ These have no original in the game. Each is built from the game's tokens and the
 | Pin name tooltip | the map panel frame and the pin label | the panel frame with the panel fill, the pin's name as the feature card titles it (the type's name when it has none) in the map label's type (`w3-pin-label`), one line; 20 px right of the pin's point (`TIP_OFFSET`), centred on it, flipped left or held inside the map at the edges; not a target for the pointer. Single pins only: a cluster shows its card. Not for a pin whose name the map already shows, as its label or as the selected pin's card, so a name never shows twice |
 | Other regions on the world view | the text buttons | the regions the world view has no hub for, at the top left (section 6.16) |
 | Floor plan entrance mark | atlas, no game original | A 10 px accent disc with a 1 px pin-outline ring, centred on the entrance's position in the picture |
+| Catalogue filters | the legend row and its sprite column | Container and herb icons, merchant kind symbols, the counter and the pressed and hover states from section 6.5 |
+| Catalogue card details | the tooltip and the legend row band | Thin frame dividers, a scroll area, and the item-quality colours for common, master, magic, relic and Witcher gear |
+| Found here | the dialog input frame and search rows | A level-specific list with selectable rows, the legend hover fill and the map focus outline |
+| Guide links and preferences | the legend row and framed text buttons | Compact provider toggles in the legend and outward links with hover and focus states in cards and quest details |
+| Found toggles | the legend row, map focus frame and game check box | The same checked and unchecked states as the legend, with a compact checkbox beside each cluster member |
+| Progress badges and Hide found | the legend counter and check box row | Found and total counts in one badge and an independent filter before clustering |
+| Progress settings | the message dialog, panel frame and text buttons | JSON export, import with merge and replace, skipped ID report, and confirmed reset |
 
 Clustering and hits are the atlas's, not the game's. Pins within 40 CSS px (`CLUSTER_DISTANCE`) form one cluster. A click on a cluster whose pins are not on one point fits their extent with 80 CSS px of padding on each side (`CLUSTER_FIT_PADDING`); a click on a stack of pins at one spot, or on any cluster at or past the split zoom (section 7.2), opens its card instead, and that card stays until a row is chosen, the map moves, Escape is pressed or the map is clicked elsewhere. Hovering a cluster shows the same card after the hover delay (section 8); a hovered card also closes when the map moves. While a card shows, Escape closes only the card, from the map or from the card: it does not reach the page's Escape, which clears the selection. A dialog or a text field, such as the search, takes its own Escape first. A card row's accessible name is the pin's name with "(map pin)" after it (`map.cluster.row`), so it never repeats the name of a quest or a search result. The pointer turns to a hand over any pin or cluster. A pointer hits a pin only within 4 CSS px of the sprite it has when it is not selected (`HIT_TOLERANCE`); the selected sprite's glow is not a target (section 7.2).
 

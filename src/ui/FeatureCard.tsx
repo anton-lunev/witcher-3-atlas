@@ -20,7 +20,9 @@ import {
 import { RegionId, type Feature } from "../data/schema.ts";
 import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
 import { PANEL, TEXT_BUTTON } from "./classes.ts";
+import { FoundToggle } from "./FoundToggle.tsx";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
+import { GuideLinks } from "./GuideLinks.tsx";
 
 export function FeatureCard({
   ref,
@@ -28,6 +30,10 @@ export function FeatureCard({
 }: {
   readonly title: string;
   readonly feature?: Feature | undefined;
+  readonly details?: ReactNode;
+  readonly guideTitle?: string;
+  readonly progressKey?: string | undefined;
+  readonly progressShortcut?: string | undefined;
   readonly onOpen: MouseEventHandler<HTMLElement> | undefined;
   readonly onClose: () => void;
   readonly ref?: Ref<HTMLElement>;
@@ -55,6 +61,7 @@ export function FeatureCard({
         </h3>
       </div>
       {props.feature === undefined ? null : <FeatureDetails feature={props.feature} />}
+      {props.details}
       {props.feature?.pinType === "GwentPlayer" ? (
         <GwentPlayerSection feature={props.feature} />
       ) : null}
@@ -67,6 +74,15 @@ export function FeatureCard({
         <Button className={TEXT_BUTTON} onClick={props.onClose}>
           {t("feature.close")}
         </Button>
+        {props.progressKey === undefined ? null : (
+          <FoundToggle
+            progressKey={props.progressKey}
+            label={t("progress.markFeature", { name: props.title })}
+            keyShortcut={props.progressShortcut}
+            className="min-h-12"
+          />
+        )}
+        {props.guideTitle === undefined ? null : <GuideLinks title={props.guideTitle} />}
       </div>
     </section>
   );

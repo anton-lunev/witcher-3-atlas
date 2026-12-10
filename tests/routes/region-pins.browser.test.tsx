@@ -495,11 +495,11 @@ test("from 64 rem a selection does not scroll the page", async () => {
   expect(scroll).not.toHaveBeenCalled();
 });
 
-test("a pin without a name of its own is not in the search", async () => {
+test("a pin without a name of its own is searchable by its type", async () => {
   await open("/fixture-land?x=0&y=0&res=2");
   await expect.element(showing(5, 6)).toBeVisible();
   await searchField().fill("signpost");
-  await expect.element(page.getByText(en.search.noResults)).toBeVisible();
+  await expect.element(page.getByRole("option", { name: "Signpost" })).toBeVisible();
 });
 
 test("the search entries keep their identity when the camera moves", async () => {
@@ -508,9 +508,11 @@ test("the search entries keep their identity when the camera moves", async () =>
   await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
   const searchBox = vi.mocked(SearchBox);
   const before = searchBox.mock.lastCall;
-  expect(before?.[0].entries).toEqual([
-    { id: CROSSING, text: "Fixture Crossing", kind: "feature" },
-  ]);
+  expect(before?.[0].entries).toContainEqual({
+    id: CROSSING,
+    text: "Fixture Crossing",
+    kind: "feature",
+  });
 
   await router.navigate({
     to: "/$region",

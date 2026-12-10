@@ -64,13 +64,20 @@ test("the run writes the pin symbols and names them in atlas.json", () => {
   });
   expect(file.spriteClass).toBe("panel_worldmap_fla.PinIcon_122");
   expect(file.symbols.map((symbol) => [symbol.id, symbol.viewBox])).toEqual([
+    ["Archmaster", [-60, -30, 120, 60]],
     ["ArmorRepairTable", [-25, -43, 75, 68]],
     ["Beehive", [-160, -160, 320, 320]],
+    ["Blacksmith", [72, 72, 288, 576]],
     ["Container", [-50, -50, 100, 100]],
     ["Entrance", [-20, -20, 40, 40]],
+    ["GwentPlayer", [-66, -66, 132, 72]],
+    ["Herb", [-66, -66, 132, 72]],
+    ["Herbalist", [-66, -66, 132, 72]],
     ["HollowTree", [-50, -50, 100, 100]],
+    ["Innkeeper", [-66, -66, 132, 72]],
     ["QuestReturn", [16, 16, 184, 328]],
     ["RoadSign", [-100, -100, 200, 200]],
+    ["Shopkeeper", [-20, -20, 40, 40]],
     ["Whetstone", [-50, -50, 120, 60]],
   ]);
   // No whitespace between the tokens; path data holds spaces inside its strings.
@@ -114,17 +121,11 @@ test("the pictures sit in JPEXS's pin box with the anchor where the old canvas d
 test("the coverage report counts the frames and names the pin type without a symbol", () => {
   expect(sourceRow(coverage, "pin-symbols", undefined)).toEqual({
     family: "pin-symbols",
-    found: 6,
-    emitted: 6,
+    found: 12,
+    emitted: 12,
     skipped: [],
   });
-  // The fixture sprite has no Innkeeper frame for the Gwent player's alias.
   expect(coverage.unresolved.filter((row) => row.kind.startsWith("pin-symbol"))).toEqual([
-    {
-      kind: "pin-symbol",
-      reference: "GwentPlayer",
-      reason: "no frame with this label; drawn as a badge",
-    },
     {
       kind: "pin-symbol",
       reference: "NoticeBoard",

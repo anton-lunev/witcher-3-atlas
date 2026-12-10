@@ -1,5 +1,5 @@
 // No browser import: the unit tests run this module in Node.
-import type { Expansion, Feature } from "../data/schema.ts";
+import type { Expansion, Feature, FeatureId } from "../data/schema.ts";
 import type { Filters } from "../state/preferences.ts";
 import { categoryOf } from "./categories.ts";
 
@@ -8,6 +8,10 @@ export interface FeatureCounts {
   readonly visible: number;
   readonly pinTypes: ReadonlyMap<string, number>;
   readonly expansions: Readonly<Record<Expansion, number>>;
+  readonly found?: {
+    readonly pinTypes: ReadonlyMap<string, number>;
+    readonly expansions: ReadonlyMap<Expansion, number>;
+  };
 }
 
 export function pinTypeShown(pinType: string, filters: Filters): boolean {
@@ -25,8 +29,14 @@ export function isVisible(feature: Feature, filters: Filters): boolean {
 }
 
 // Regional counts stay fixed so applying a filter never removes its controls.
-export function countFeatures(features: ReadonlyArray<Feature>, filters: Filters): FeatureCounts {
+export function countFeatures(
+  features: ReadonlyArray<Feature>,
+  filters: Filters,
+  found?: (id: FeatureId) => boolean,
+): FeatureCounts {
   const pinTypes = new Map<string, number>();
+  const foundTypes = new Map<string, number>();
+  const foundExpansions = new Map<Expansion, number>();
   const expansions: Record<Expansion, number> = {
     base: 0,
     "hearts-of-stone": 0,
@@ -34,10 +44,23 @@ export function countFeatures(features: ReadonlyArray<Feature>, filters: Filters
   };
   let visible = 0;
   for (const feature of features) {
-    const { pinType, expansion } = feature;
+    const { id, pinType, expansion } = feature;
     pinTypes.set(pinType, (pinTypes.get(pinType) ?? 0) + 1);
     expansions[expansion] += 1;
-    if (isVisible(feature, filters)) visible += 1;
+    const marked = found?.(id) === true;
+    if (marked) {
+      foundTypes.set(pinType, (foundTypes.get(pinType) ?? 0) + 1);
+      foundExpansions.set(expansion, (foundExpansions.get(expansion) ?? 0) + 1);
+    }
+    if ((!marked || filters.hideFound !== true) && isVisible(feature, filters)) visible += 1;
   }
-  return { total: features.length, visible, pinTypes, expansions };
+  return {
+    total: features.length,
+    visible,
+    pinTypes,
+    expansions,
+    ...(foundTypes.size === 0
+      ? {}
+      : { found: { pinTypes: foundTypes, expansions: foundExpansions } }),
+  };
 }

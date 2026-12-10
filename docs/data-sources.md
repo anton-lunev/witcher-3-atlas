@@ -1382,6 +1382,8 @@ Other maps, which are collected by hand: MapGenie lists 54 hollow trees and 25 b
 
 Every loot table and item the game defines is read from XML files in the bundles (`tools/extract/xml.ts`, `tools/extract/loot.ts`) and written once for the whole atlas to `data/loot.<hash>.json` (`LootFile`). Containers, herbs and merchants name their tables there.
 
+The exporter writes `loot-names.<hash>.json` with its own content hash and lists it as `lootNames` in the entry manifest. Search can resolve a notable item's name before loading its table.
+
 ### The XML files
 
 - **Which files.** `gameplay/items/*.xml` and each add-on's `dlc/<add-on>/data/gameplay/items/*.xml` (`ITEMS_FOLDER`): 163 files on build `5.0.0.1145604`. The base game's files are read first, then the add-ons', each group in path order. A table or item name defined again in a later file takes the later definition: 14 table names and 16 item names are defined twice. A file that defines neither tables nor items (only abilities) is read but not listed as a source.
@@ -1391,6 +1393,10 @@ Every loot table and item the game defines is read from XML files in the bundles
 - **C3, `items` against `items_plus`.** `gameplay/items_plus/` is probably the New Game+ set: 192 extra items all named `NGP …`, and 261 name keys changed to `item_name_newgame_*`. The atlas reads `items/` only. Each `items_plus` file whose tables or items differ from its `items` twin, or that has no twin, is an `items-plus` row of the coverage report's unresolved list, with the counts of changed, added and removed definitions: 45 files on this build. Not verified: one item's name in a New Game+ save.
 
 ### Items
+
+| Tooltip detail | Source |
+|---|---|
+| Item-name colour by quality and the common fallback | `guiTooltipComponent.ws`, `GetItemRarityDescription` lines 1604–1616 and the tooltip `ItemName` assignment at line 644. `inventoryComponent.ws` lines 5101–5103 turns quality 0 into quality 1. See [UI quality colours](ui.md#22-the-complete-list). |
 
 - **Quality** is the highest `<quality min>` of the item's base abilities, from any of the files; only a whole number from 1 to 5 is kept. The game treats quality 4 and above as relic or better (`components/inventoryComponent.ws` lines 801–804 and 5089–5106 request an autosave when such an item or a `Quest` item is picked up).
 - **Quest item:** the tag `Quest` in `<tags>`.
@@ -1444,6 +1450,8 @@ The game's own test for an important item is the tag `Quest` or quality 4 and ab
 Badges on any container: `quest` when it always holds a quest item, `relic` when it always holds one of quality 4 or more.
 
 The featured file holds the notable containers and those with a pin, with its own template, layer and floor lists, so the map can show them without loading the full file (C6). It is a file of its own rather than part of the features file because `Feature` is a pin with a symbol and a legend row; a container is not, and keeping the features file unchanged keeps the pin pipeline and its tests unchanged.
+
+`container-floors.<hash>.json` projects indoor positions, floor IDs, container kinds and pin links. The region manifest lists its independently hashed path as `containerFloors`. The floor dialog can list those positions before requesting container contents.
 
 ### Randomness
 
