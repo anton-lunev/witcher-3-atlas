@@ -261,7 +261,11 @@ test("a Gwent card source or player pin that the other files do not ship is repo
   const path = entryOf(dist).gwent!;
   const file = readJson(join(dist, path)) as {
     cards: Array<{ sources: Array<Record<string, unknown>> }>;
-    players: Array<{ features: Array<string>; games: Array<{ rewards: Array<string> }> }>;
+    players: Array<{
+      features: Array<string>;
+      games: Array<{ rewards: Array<string>; deck: string }>;
+    }>;
+    games: Array<{ deck: string }>;
   };
   file.cards[0]!.sources = [
     {
@@ -274,11 +278,15 @@ test("a Gwent card source or player pin that the other files do not ship is repo
   // The innkeeper's pin and merchant pair now name a pin the player no longer has.
   file.players[0]!.features = ["fixture-land/GwentPlayer/nobody"];
   file.players[0]!.games[0]!.rewards = ["fixture_nothing"];
+  // A deck no file ships is reported, except the one the game itself lacks.
+  file.players[0]!.games[0]!.deck = "FixtureMissing";
+  file.games[0]!.deck = "Nml_Medium";
   writeFileSync(join(dist, path), JSON.stringify(file));
   expect(validateDist(dist)).toEqual([
     `Gwent merchant pair on a pin of another player: fixture-land/GwentPlayer/fixture_innkeeper in ${path}`,
     "Gwent player pin without a player: fixture-land/GwentPlayer/fixture_innkeeper",
     `unknown Gwent card: fixture_nothing in ${path}`,
+    `unknown Gwent deck: FixtureMissing in ${path}`,
     `unknown Gwent player pin: fixture-land/GwentPlayer/nobody in ${path}`,
     `unknown Gwent player: nobody in ${path}`,
     `unknown loot table: fixture_unknown_table in ${path}`,

@@ -75,7 +75,7 @@ const LEADERS_XML = xml([
   "</gwint_battle_king_card_definitions></definitions></redxml>",
 ]);
 
-// The game deals FixtureDeck; FixtureCopper names no defined card, so it has no faction.
+// The games deal FixtureDeck; FixtureCopper names no defined card, so it has no faction and is not shipped.
 const DECKS_XML = xml([
   '<?xml version="1.0" encoding="UTF-8"?>',
   "<redxml><definitions><gwint_decks>",
@@ -244,7 +244,7 @@ const phase = writeResource({
     /* 13 */ {
       className: "CGwintMinigame",
       parent: 12,
-      properties: [prop("deckName", "CName", "FixtureCopper")],
+      properties: [prop("deckName", "CName", "FixtureDeck")],
     },
     /* 14 */ { className: "CQuestGraphMinigameBlock", parent: 1, properties: [] },
     /* 15 */ { className: "CGwintMinigame", parent: 14, properties: [] },

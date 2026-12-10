@@ -104,7 +104,7 @@ test("a game's opponent is the scene's character, its rewards the cards after it
         source: { bundle: "startup.bundle", depotPath: GWENT_PHASE, chunk: 4 },
       },
       {
-        deck: "FixtureCopper",
+        deck: "FixtureDeck",
         difficulty: undefined,
         playerFaction: undefined,
         opponent: [],
@@ -313,7 +313,7 @@ test("the player stands where the merchants resolver places its template, as a f
     },
   ]);
   expect(gwent.games.map((game) => [game.deck, game.quest])).toEqual([
-    ["FixtureCopper", GWENT_QUEST],
+    ["FixtureDeck", GWENT_QUEST],
     ["FixtureDeck", GWENT_SHOP_QUEST],
     ["FixtureDeck", undefined],
   ]);

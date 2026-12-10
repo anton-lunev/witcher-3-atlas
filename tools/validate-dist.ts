@@ -57,6 +57,8 @@ const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
 const decodeUiElements = Schema.decodeUnknownSync(UiElementsFile);
 // Stock names the game's own merchants name but no loot definition defines (docs/data-sources.md, Merchants).
 export const UNDEFINED_STOCK: ReadonlySet<string> = new Set(["_store__LW_DLC_Enchanter"]);
+// A deck a game deals that no deck_collection defines (docs/data-sources.md, Gwent).
+export const UNDEFINED_DECKS: ReadonlySet<string> = new Set(["Nml_Medium"]);
 const decodeLoot = Schema.decodeUnknownSync(LootFile);
 const decodeHerbs = Schema.decodeUnknownSync(HerbsFile);
 const decodeContainers = Schema.decodeUnknownSync(ContainersFile);
@@ -287,6 +289,7 @@ export function validateDist(
       }
     }
     const cards = new Set<string>(gwent.cards.map((card) => card.id));
+    const decks = new Set<string>(gwent.decks.map((deck) => deck.id));
     const owned = new Set<string>();
     for (const player of gwent.players) {
       for (const id of player.features) {
@@ -304,6 +307,8 @@ export function validateDist(
       }
     }
     for (const game of [...gwent.players.flatMap((player) => player.games), ...gwent.games]) {
+      if (!decks.has(game.deck) && !UNDEFINED_DECKS.has(game.deck))
+        problems.add(`unknown Gwent deck: ${game.deck} in ${atlas.gwent}`);
       for (const card of game.rewards) {
         if (!cards.has(card)) problems.add(`unknown Gwent card: ${card} in ${atlas.gwent}`);
       }

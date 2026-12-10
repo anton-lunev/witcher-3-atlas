@@ -35,6 +35,15 @@ export function merchantsAt(player: GwentPlayer, feature: FeatureId): ReadonlyAr
   );
 }
 
+// Where a choice of a Gwent pin goes while that pin is hidden: the merchant it trades as.
+export function pairedMerchantOf(
+  gwent: GwentFile | undefined,
+  feature: FeatureId,
+): MerchantId | undefined {
+  const player = playerOfFeature(gwent, feature);
+  return player === undefined ? undefined : merchantsAt(player, feature)[0];
+}
+
 export function merchantsOf(player: GwentPlayer): ReadonlyArray<MerchantId> {
   return [...new Set((player.merchants ?? []).map((pair) => pair.merchant))];
 }

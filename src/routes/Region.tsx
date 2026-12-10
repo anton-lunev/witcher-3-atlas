@@ -88,7 +88,7 @@ import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
-import { withoutPairedPlayers } from "../gwent/pairing.ts";
+import { pairedMerchantOf, withoutPairedPlayers } from "../gwent/pairing.ts";
 import { CatalogFilters } from "../ui/CatalogFilters.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
 import { usePixelRatio } from "../ui/gameUi.tsx";
@@ -501,7 +501,8 @@ function RegionPage(): ReactNode {
                 }
                 return;
               }
-              const feature = pinById(entry.id);
+              const feature =
+                pinById(entry.id) ?? pinById(pairedMerchantOf(gwent, featureId(entry.id)));
               if (feature !== undefined) selectPin(feature);
               else {
                 const id = catalog.searchMerchants.find((merchant) => merchant.id === entry.id)?.id;
