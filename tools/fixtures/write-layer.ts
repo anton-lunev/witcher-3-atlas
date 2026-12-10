@@ -38,6 +38,8 @@ export interface FixtureEntity {
   readonly template?: string | null | { readonly chunk: number };
   readonly texture?: string;
   readonly areas?: ReadonlyArray<FixtureArea>;
+  /** More stored properties, written after the others. */
+  readonly properties?: ReadonlyArray<FixtureProperty>;
 }
 
 const AREA_CLASS = "CR4InteriorAreaComponent";
@@ -111,6 +113,7 @@ export function writeLayer(entities: ReadonlyArray<FixtureEntity>): Uint8Array {
           typeof template === "string" ? { import: importOf(template) } : template,
         ),
         ...optionalProp("texture", "String", entity.texture),
+        ...(entity.properties ?? []),
       ],
     });
     chunks.push(...areaChunks(entity.areas, index));

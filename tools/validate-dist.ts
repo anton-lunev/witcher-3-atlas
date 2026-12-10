@@ -4,9 +4,12 @@ import { parseArgs } from "node:util";
 import { Predicate, Schema } from "effect";
 import {
   AtlasEntry,
+  ContainersFile,
   FeaturesFile,
+  HerbsFile,
   InteriorIndex,
   LegendFile,
+  LootFile,
   MerchantsFile,
   PinSymbolsFile,
   QuestIndex,
@@ -49,16 +52,11 @@ const decodeStrings = Schema.decodeUnknownSync(StringsFile);
 const decodeLegend = Schema.decodeUnknownSync(LegendFile);
 const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
 const decodeUiElements = Schema.decodeUnknownSync(UiElementsFile);
-// Only the table names of the loot lane's file; its full schema arrives with that lane.
-const decodeLootTables = Schema.decodeUnknownSync(
-  Schema.Struct({ tables: Schema.Array(Schema.Struct({ id: Schema.String })) }),
-);
-const decodeLootPath = Schema.decodeUnknownSync(
-  Schema.Struct({ loot: Schema.optionalKey(Schema.String) }),
-);
-
 // Stock names the game's own merchants name but no loot definition defines (docs/data-sources.md, Merchants).
 export const UNDEFINED_STOCK: ReadonlySet<string> = new Set(["_store__LW_DLC_Enchanter"]);
+const decodeLoot = Schema.decodeUnknownSync(LootFile);
+const decodeHerbs = Schema.decodeUnknownSync(HerbsFile);
+const decodeContainers = Schema.decodeUnknownSync(ContainersFile);
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 
@@ -112,15 +110,12 @@ export function validateDist(
   }
 
   let atlas: AtlasEntry;
-  let lootPath: string | undefined;
   try {
     const path = join(distDir, "atlas.json");
     if (lstatSync(path, { throwIfNoEntry: false })?.isFile() !== true) {
       return ["atlas.json: missing file"];
     }
-    const json = readJson(path);
-    atlas = decodeAtlas(json);
-    lootPath = decodeLootPath(json).loot;
+    atlas = decodeAtlas(readJson(path));
   } catch (cause) {
     if (cause instanceof SyntaxError)
       return [`atlas.json: ${cause.message.replace(/\r?\n/g, " ")}`];
@@ -181,18 +176,42 @@ export function validateDist(
     }
   }
 
-  const stock: Array<{ readonly table: string; readonly file: string }> = [];
+  const loot = atlas.loot === undefined ? undefined : readManifest(atlas.loot, decodeLoot);
+  const tableIds = new Set<string>(loot?.tables.map((table) => table.id) ?? []);
+  const requireTable = (file: string, table: string): void => {
+    if (loot === undefined) problems.add(`no loot file for ${file}`);
+    else if (!tableIds.has(table)) problems.add(`unknown loot table: ${table} in ${file}`);
+  };
+
   for (const region of atlas.regions) {
     const manifest = readManifest(region.manifest, decodeRegion);
     if (manifest === undefined) continue;
     const manifestDir = posix.dirname(region.manifest);
-    const { features, interiors, quests, merchants } = manifest.files;
+    const { features, interiors, quests, merchants, herbs, containers, featuredContainers } =
+      manifest.files;
     readManifest(posix.join(manifestDir, features), decodeFeatures);
+    if (herbs !== undefined) {
+      const name = posix.join(manifestDir, herbs);
+      for (const kind of readManifest(name, decodeHerbs)?.kinds ?? []) {
+        for (const table of kind.tables) requireTable(name, table);
+      }
+    }
+    for (const file of [containers, featuredContainers]) {
+      if (file === undefined) continue;
+      const name = posix.join(manifestDir, file);
+      for (const template of readManifest(name, decodeContainers)?.templates ?? []) {
+        for (const { table } of template.params.flatMap((param) => param.tables)) {
+          requireTable(name, table);
+        }
+      }
+    }
     if (quests !== undefined) readManifest(posix.join(manifestDir, quests), decodeQuests);
     if (merchants !== undefined) {
       const file = posix.join(manifestDir, merchants);
       for (const merchant of readManifest(file, decodeMerchants)?.merchants ?? []) {
-        for (const table of merchant.stock) stock.push({ table, file });
+        for (const table of merchant.stock) {
+          if (!UNDEFINED_STOCK.has(table)) requireTable(file, table);
+        }
       }
     }
     if (interiors !== undefined) {
@@ -205,16 +224,6 @@ export function validateDist(
     }
     for (const layer of manifest.layers) {
       if (layer._tag === "Available") checkTiles(files, problems, manifestDir, layer);
-    }
-  }
-
-  if (lootPath !== undefined) {
-    const loot = readManifest(lootPath, decodeLootTables);
-    const tables = new Set(loot?.tables.map(({ id }) => id) ?? []);
-    for (const { table, file } of stock) {
-      if (loot !== undefined && !tables.has(table) && !UNDEFINED_STOCK.has(table)) {
-        problems.add(`unknown loot table: ${table} in ${file}`);
-      }
     }
   }
 

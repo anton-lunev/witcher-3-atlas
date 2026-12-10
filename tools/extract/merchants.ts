@@ -890,6 +890,8 @@ export interface RegionMerchants {
   readonly found: number;
   /** Sources joined to another source at the same action point. */
   readonly joined: number;
+  /** Community sources that nothing places and that only their file's worlds tie to the region. */
+  readonly unplaced: ReadonlyArray<MerchantSource>;
   readonly phases: {
     readonly found: number;
     readonly elsewhere: number;
@@ -1036,6 +1038,7 @@ export function resolveMerchants(
     sources.push({ template, phases, elsewhere: 0 });
   }
 
+  const unplaced: Array<MerchantSource> = [];
   const families = new Map<string, Array<CommunityMerchant>>();
   for (const community of input.sources.communities) {
     const key = `${community.template}\u0000${communityFamily(community.source.depotPath)}`;
@@ -1045,6 +1048,7 @@ export function resolveMerchants(
     const template = input.sources.templates.get(family[0]!.template);
     if (template === undefined) continue;
     let elsewhere = 0;
+    let fromFile = true;
     const phases = family.flatMap((community) =>
       community.phases.flatMap((phase): ReadonlyArray<SourcedPhase> => {
         const own = [...new Set(phase.slots.flatMap((slot) => slot.worlds))];
@@ -1080,6 +1084,7 @@ export function resolveMerchants(
           elsewhere++;
           return [];
         }
+        if (own.length > 0) fromFile = false;
         return [
           {
             location: resolved.location,
@@ -1089,7 +1094,14 @@ export function resolveMerchants(
         ];
       }),
     );
-    if (phases.length > 0) sources.push({ template, phases, elsewhere });
+    const spansRegions = family.some((community) => !community.worlds.every(here));
+    // Nothing places it and only its file's worlds, which reach past the region, tie it here:
+    // `run.ts` counts it once for the whole atlas instead of shipping it from each region.
+    if (fromFile && spansRegions && phases.every((phase) => phase.location._tag === "Unresolved")) {
+      if (phases.length > 0) unplaced.push(family[0]!.source);
+    } else if (phases.length > 0) {
+      sources.push({ template, phases, elsewhere });
+    }
   }
 
   const phaseCounts = { found: 0, elsewhere: 0, unresolved: 0, repeated: 0 };
@@ -1212,6 +1224,7 @@ export function resolveMerchants(
     file: { region: region.id, pinTypes, merchants },
     found: sources.length,
     joined: sources.length - joined.size,
+    unplaced,
     phases: phaseCounts,
   };
 }
@@ -1244,7 +1257,11 @@ export function buildMerchants(
   region: Pick<RegionSource, "id" | "worldDirs">,
   regionDir: string,
   input: MerchantStageInput,
-): { readonly file: string; readonly merchants: ReadonlyArray<Merchant> } {
+): {
+  readonly file: string;
+  readonly merchants: ReadonlyArray<Merchant>;
+  readonly unplaced: ReadonlyArray<MerchantSource>;
+} {
   const resolved = resolveMerchants(region, input, context);
   const { merchants } = resolved.file;
   context.coverage.source({
@@ -1284,7 +1301,7 @@ export function buildMerchants(
     "json",
     stableJson(encodeMerchants(resolved.file)),
   );
-  return { file, merchants };
+  return { file, merchants, unplaced: resolved.unplaced };
 }
 
 /** The `merchant-templates` row; the reasons need every region scanned (`complete`), or are folded into one. */
@@ -1294,7 +1311,20 @@ export function reportMerchantTemplates(
   encounters: ReadonlyArray<EncounterMerchant>,
   emitted: ReadonlySet<string>,
   complete: boolean,
+  unplaced: ReadonlyArray<MerchantSource>,
 ): void {
+  const references = new Set(
+    unplaced.map((source) =>
+      source._tag === "Community" ? `${source.depotPath}#${source.entry}` : source.depotPath,
+    ),
+  );
+  for (const reference of [...references].toSorted(Order.String)) {
+    context.coverage.unresolved({
+      kind: "merchant",
+      reference,
+      reason: "no-position: no phase is placed, and its file names worlds of several regions",
+    });
+  }
   const spawned = new Set([
     ...sources.communities.map((community) => community.template),
     ...encounters.map((encounter) => encounter.template),

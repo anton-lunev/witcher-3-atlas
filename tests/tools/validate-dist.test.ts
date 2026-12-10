@@ -228,27 +228,20 @@ test("a features, quests, merchants, strings or legend file that does not decode
   expect(validateDist(dist)).toEqual(paths.map((path) => `bad manifest: ${path}`).toSorted());
 });
 
-test("a merchant stock name that the loot file does not define is reported", () => {
+test("a merchant stock name that the loot file does not define is reported, except the known one", () => {
   const dist = goodDist();
-  const entryPath = join(dist, "atlas.json");
-  writeFileSync(
-    entryPath,
-    stableJson({ ...(readJson(entryPath) as object), loot: "data/loot.json" }),
-  );
-  // Lane n's fixture loot tables, without `fixture_coins`, plus the one known undefined name.
-  const ids = ["_store__fixture_trader", "fixture_odds", "fixture_treasure"];
-  const herbs = ["_herb__Fixture moss", "_herb__Fixture root"];
-  writeFileSync(
-    join(dist, "data", "loot.json"),
-    JSON.stringify({ tables: [...ids, ...herbs].map((id) => ({ id })) }),
-  );
   const manifestPath = entryOf(dist).regions[0]!.manifest;
   const merchants = posix.join(
     posix.dirname(manifestPath),
     manifestOf(join(dist, manifestPath)).files.merchants!,
   );
-  expect(validateDist(dist)).toEqual([`unknown loot table: fixture_coins in ${merchants}`]);
+  const file = readJson(join(dist, merchants)) as {
+    merchants: Array<{ stock: Array<string> }>;
+  };
+  file.merchants[0]!.stock = ["_store__LW_DLC_Enchanter", "fixture_unknown_table"];
+  writeFileSync(join(dist, merchants), JSON.stringify(file));
   expect(UNDEFINED_STOCK).toEqual(new Set(["_store__LW_DLC_Enchanter"]));
+  expect(validateDist(dist)).toEqual([`unknown loot table: fixture_unknown_table in ${merchants}`]);
 });
 
 test("a missing floor picture is reported relative to the region manifest's folder", () => {

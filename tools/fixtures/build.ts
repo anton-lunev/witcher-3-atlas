@@ -8,6 +8,7 @@ import { byPath } from "../hash.ts";
 import { collectiblesPart } from "./collectibles.ts";
 import { interiorsPart } from "./interiors.ts";
 import { merchantsPart } from "./merchants.ts";
+import { lootPart } from "./loot.ts";
 import { pinSymbolsPart } from "./pin-symbols.ts";
 import { pinsPart } from "./pins.ts";
 import { questsPart } from "./quests.ts";
@@ -43,6 +44,7 @@ export const FIXTURE_PARTS: ReadonlyArray<FixturePart> = [
   questsPart,
   collectiblesPart,
   merchantsPart,
+  lootPart,
 ];
 
 /** The empty file that marks a folder as one `buildFixtureGame` may replace. */

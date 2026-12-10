@@ -3,8 +3,11 @@ import { Order, Schema } from "effect";
 import { describe, expect, test } from "vitest";
 import { pinTypeName, textOf } from "../../src/data/names.ts";
 import {
+  ContainersFile,
+  HerbsFile,
   InteriorIndex,
   LegendFile,
+  LootFile,
   MerchantsFile,
   PinSymbolsFile,
   type QuestLocation,
@@ -437,7 +440,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       { family: "pins", region: "velen-novigrad", found: 419, emitted: 419, skipped: [] },
       { family: "pins", region: "vizima", found: 1, emitted: 1, skipped: [] },
       { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
-      { family: "strings", found: 2909, emitted: 2909, skipped: [] },
+      { family: "strings", found: 4276, emitted: 4276, skipped: [] },
     ]);
     expect(coverage.collisions).toHaveLength(7);
     expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(19);
@@ -459,7 +462,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       },
     ]);
 
-    expect(Object.keys(strings.strings)).toHaveLength(2909);
+    expect(Object.keys(strings.strings)).toHaveLength(4276);
     expect(strings.strings).toMatchObject({
       "1079710": "Downwarren",
       "1079778": "Velen - No Man's Land",
@@ -481,23 +484,23 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       Innkeeper: 12,
       Blacksmith: 9,
       Armorer: 7,
-      Alchemic: 6,
+      Alchemic: 5,
       Hairdresser: 5,
       Enchanter: 4,
     });
     expect(tally(merchants.map((merchant) => merchant.location._tag))).toEqual({
       ActionPoint: 115,
       EncounterArea: 8,
-      Unresolved: 3,
+      Unresolved: 2,
       Cached: 2,
     });
     expect(tally(merchants.map((merchant) => merchant.availability))).toEqual({
-      story: 73,
+      story: 72,
       "new-game": 55,
     });
     expect(merchants.filter((merchant) => merchant.interior !== undefined)).toHaveLength(36);
     expect(merchants.flatMap((merchant) => merchant.alternatives)).toHaveLength(168);
-    expect(merchants.filter((merchant) => merchant.nameStringId !== undefined)).toHaveLength(128);
+    expect(merchants.filter((merchant) => merchant.nameStringId !== undefined)).toHaveLength(127);
     // One community entry is one merchant: Keira's Velen phases are alternatives of one record,
     // and a quest-named phase such as `sq101_sex` never leads while a neutral one exists.
     const keira = merchants.filter((merchant) =>
@@ -516,50 +519,50 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(coverage.sources.filter((row) => row.family.startsWith("merchant"))).toEqual([
       {
         family: "merchant-phases",
-        found: 343,
-        emitted: 296,
+        found: 341,
+        emitted: 295,
         skipped: [
-          { reason: "alternative phase without a place", count: 39 },
+          { reason: "alternative phase without a place", count: 38 },
           { reason: "placed in another region", count: 8 },
         ],
       },
       {
         family: "merchant-phases",
         region: "velen-novigrad",
-        found: 343,
-        emitted: 296,
+        found: 341,
+        emitted: 295,
         skipped: [
-          { reason: "alternative phase without a place", count: 39 },
+          { reason: "alternative phase without a place", count: 38 },
           { reason: "placed in another region", count: 8 },
         ],
       },
       {
         family: "merchant-templates",
         found: 200,
-        emitted: 89,
+        emitted: 88,
         // Only Velen and Novigrad's layers are scanned here, so the other templates are not sorted
         // into reasons.
-        skipped: [{ reason: "not shipped, and not every region was scanned", count: 111 }],
+        skipped: [{ reason: "not shipped, and not every region was scanned", count: 112 }],
       },
       {
         family: "merchants",
-        found: 132,
-        emitted: 128,
+        found: 131,
+        emitted: 127,
         skipped: [{ reason: "shares an action point with another source", count: 4 }],
       },
       {
         family: "merchants",
         region: "velen-novigrad",
-        found: 132,
-        emitted: 128,
+        found: 131,
+        emitted: 127,
         skipped: [{ reason: "shares an action point with another source", count: 4 }],
       },
     ]);
     expect(coverage.unresolved.filter((row) => row.kind === "merchant")).toEqual([
       {
         kind: "merchant",
-        reference: "velen-novigrad/Alchemic/q109_keira",
-        reason: "no-position",
+        reference: "quests/secondary_npcs/community_files/keira_metz.w2comm#4",
+        reason: "no-position: no phase is placed, and its file names worlds of several regions",
       },
       {
         kind: "merchant",
@@ -629,6 +632,142 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         [{ reason: "layer group hidden at start", count: 2 }],
       ],
     ]);
+
+    // The counts of docs/data-sources.md, sections Loot definitions, Container loot and Herbs.
+    expect(
+      coverage.sources.filter((row) =>
+        ["loot-tables", "items", "herbs", "containers"].includes(row.family),
+      ),
+    ).toEqual([
+      {
+        family: "containers",
+        found: 10698,
+        emitted: 10104,
+        skipped: [
+          { reason: "no-loot-param", count: 200 },
+          { reason: "repeats a container of the same class and GUID", count: 1 },
+          { reason: "repeats its template within 0.1 m", count: 375 },
+          { reason: "unknown-loot-name", count: 18 },
+        ],
+      },
+      {
+        family: "containers",
+        region: "velen-novigrad",
+        found: 10698,
+        emitted: 10104,
+        skipped: [
+          { reason: "no-loot-param", count: 200 },
+          { reason: "repeats a container of the same class and GUID", count: 1 },
+          { reason: "repeats its template within 0.1 m", count: 375 },
+          { reason: "unknown-loot-name", count: 18 },
+        ],
+      },
+      {
+        family: "herbs",
+        found: 16764,
+        emitted: 16606,
+        skipped: [
+          { reason: "layer group hidden at start", count: 46 },
+          { reason: "no-position", count: 3 },
+          { reason: "repeats a herb of its kind within 0.1 m", count: 109 },
+        ],
+      },
+      {
+        family: "herbs",
+        region: "velen-novigrad",
+        found: 16764,
+        emitted: 16606,
+        skipped: [
+          { reason: "layer group hidden at start", count: 46 },
+          { reason: "no-position", count: 3 },
+          { reason: "repeats a herb of its kind within 0.1 m", count: 109 },
+        ],
+      },
+      {
+        family: "items",
+        found: 4944,
+        emitted: 2615,
+        skipped: [
+          { reason: "defined again in a later file", count: 16 },
+          { reason: "in no loot table", count: 2313 },
+        ],
+      },
+      {
+        family: "loot-tables",
+        found: 1977,
+        emitted: 1963,
+        skipped: [{ reason: "defined again in a later file", count: 14 }],
+      },
+    ]);
+    const velenEntry = entry.regions.find((region) => region.id === "velen-novigrad")!;
+    const velenManifest = Schema.decodeUnknownSync(RegionManifest)(
+      readJson(join(first, velenEntry.manifest)),
+    );
+    const velenDir = dirname(join(first, velenEntry.manifest));
+    const containers = Schema.decodeUnknownSync(ContainersFile)(
+      readJson(join(velenDir, velenManifest.files.containers ?? "")),
+    );
+    const herbs = Schema.decodeUnknownSync(HerbsFile)(
+      readJson(join(velenDir, velenManifest.files.herbs ?? "")),
+    );
+    const loot = Schema.decodeUnknownSync(LootFile)(readJson(join(first, entry.loot ?? "")));
+    const count = (values: ReadonlyArray<string>) =>
+      Object.fromEntries(
+        [...new Set(values)]
+          .toSorted()
+          .map((value) => [value, values.filter((v) => v === value).length]),
+      );
+    expect(
+      count(containers.containers.flatMap((row) => row.notable?.map((rule) => rule._tag) ?? [])),
+    ).toEqual({
+      GuaranteedTreasure: 110,
+      PinnedByGame: 81,
+      TreasureHunt: 34,
+    });
+    expect(containers.containers.filter((row) => row.notable !== undefined)).toHaveLength(159);
+    // One-entry unique tables without a chance always give their item (Container loot, Randomness).
+    const holding = (item: string) =>
+      containers.containers.filter((row) =>
+        row.notable?.some(
+          (rule) =>
+            rule._tag === "GuaranteedTreasure" && rule.entries.some((entry) => entry.item === item),
+        ),
+      );
+    expect(
+      ["Moonblade", "Harvall", "Aerondight"].map((item) => [
+        item,
+        holding(item).length,
+        holding(item).every((row) => row.badges?.includes("relic") === true),
+      ]),
+    ).toEqual([
+      ["Moonblade", 2, true],
+      ["Harvall", 4, true],
+      ["Aerondight", 2, true],
+    ]);
+    // Every hollow tree and beehive pin gets the loot of its container, and no container makes a second pin.
+    const pinned = containers.containers.flatMap((row) => row.pins ?? []);
+    expect(new Set(pinned).size).toBe(pinned.length);
+    expect(count(pinned.map((id) => id.split("/")[1] ?? ""))).toEqual({
+      Beehive: 123,
+      BossAndTreasure: 33,
+      Contraband: 4,
+      HollowTree: 215,
+      PlayerStash: 2,
+      SpoilsOfWar: 3,
+      TreasureHuntMappin: 39,
+    });
+    expect([herbs.kinds.length, herbs.points.x.length, herbs.inside.length]).toEqual([
+      31, 16606, 685,
+    ]);
+    expect([loot.tables.length, loot.items.length]).toEqual([1963, 2615]);
+    expect(
+      count(loot.tables.flatMap((table) => table.entries.map((entry) => entry.odds._tag))),
+    ).toEqual({
+      Guaranteed: 1638,
+      Pool: 6780,
+      Stated: 5432,
+      Unstated: 588,
+    });
     expect(
       [
         "RoadSign",
@@ -896,9 +1035,13 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     const unresolvedKinds = coverage.unresolved.map((row) => row.kind);
     // The kinds are checked one at a time; this catches a kind no check expects.
     expect([...new Set(unresolvedKinds)].toSorted()).toEqual([
+      "container-loot-table",
       "interior-duplicate-guid",
       "interior-scale",
       "interior-texture",
+      "item-name",
+      "items-plus",
+      "loot-item",
       "merchant",
       "pin-custom-name",
       "quest",
@@ -916,6 +1059,11 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         "quest-start",
       ].map((kind) => unresolvedKinds.filter((each) => each === kind).length),
     ).toEqual([1, 1, 26, 15, 114, 104]);
+    expect(
+      ["container-loot-table", "item-name", "items-plus", "loot-item"].map(
+        (kind) => unresolvedKinds.filter((each) => each === kind).length,
+      ),
+    ).toEqual([6, 4, 45, 18]);
 
     const velen = entry.regions.find((region) => region.id === "velen-novigrad")!;
     const regionDir = dirname(join(first, velen.manifest));

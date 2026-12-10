@@ -7,6 +7,7 @@ import {
   type FeatureId,
   type FloorId,
   LocaleTag,
+  type MerchantSource,
   RegionManifest,
   StringId,
   StringsFile,
@@ -15,6 +16,7 @@ import { writeHashed } from "../hash.ts";
 import { overlaps } from "../paths.ts";
 import { buildRegionTiles } from "../tiles/stage.ts";
 import { createCollectibleCollector, hiddenLayerGroups } from "./collectibles.ts";
+import { type RegionContainers, buildContainers } from "./containers.ts";
 import { ForeignOutput, GameNotFound, UnknownRegion, UnsafeOutput } from "./errors.ts";
 import { buildFeatures, writeFeatures } from "./features.ts";
 import { type Game, gamePaths, openGame } from "./game.ts";
@@ -24,8 +26,11 @@ import {
   createInteriorCollector,
   interiorTextures,
 } from "./interiors.ts";
+import { type RegionHerbs, buildHerbs } from "./herbs.ts";
 import { scanLayers } from "./layers.ts";
 import { buildLegend } from "./legend.ts";
+import { createLootPlacementCollector } from "./loot-placements.ts";
+import { buildLoot, readLootIndex } from "./loot.ts";
 import { type StringTable, keyHash, readStringTable } from "./locales.ts";
 import { stableJson } from "./json.ts";
 import {
@@ -221,6 +226,10 @@ async function extractOpened(
   const merchantSources = readMerchantSources(game);
   const merchantEncounters: Array<EncounterMerchant> = [];
   const merchantTemplates = new Set<string>();
+  const unplacedMerchants: Array<MerchantSource> = [];
+  const loot = readLootIndex(game);
+  // The tables a shipped container, herb or merchant draws from; only their items' names ship.
+  const usedTables = new Set<string>();
   const pinTypes = new Set<string>();
   const floorPictures = new Set<string>();
   const entries: Array<AtlasEntry["regions"][number]> = [];
@@ -231,12 +240,14 @@ async function extractOpened(
     const places = createTagIndex();
     const collectibles = createCollectibleCollector(game, hiddenGroups);
     const merchantCollector = createMerchantCollector(game, merchantSources, hiddenGroups);
+    const placements = createLootPlacementCollector(game, hiddenGroups);
     if (detailed) {
       scanLayers(game, region.worldDirs, [
         collector.visitor,
         places.visitor,
         collectibles.visitor,
         merchantCollector.visitor,
+        placements.visitor,
       ]);
       collectibles.report(coverage, region.id);
     }
@@ -248,6 +259,8 @@ async function extractOpened(
     let interiors: RegionInteriors | undefined;
     let quests: string | undefined;
     let merchants: string | undefined;
+    let herbs: RegionHerbs | undefined;
+    let containers: RegionContainers | undefined;
     if (detailed) {
       interiors = await buildInteriors(context, region, regionDir, collector.sources(), features);
       for (const name of interiors?.textures ?? []) {
@@ -274,8 +287,33 @@ async function extractOpened(
         hidden: hiddenGroups,
       });
       merchants = regionMerchants.file;
+      unplacedMerchants.push(...regionMerchants.unplaced);
       merchantEncounters.push(...merchantCollector.merchants());
-      for (const merchant of regionMerchants.merchants) merchantTemplates.add(merchant.template);
+      for (const merchant of regionMerchants.merchants) {
+        merchantTemplates.add(merchant.template);
+        for (const table of merchant.stock) usedTables.add(table);
+      }
+      herbs = buildHerbs(
+        context,
+        region,
+        regionDir,
+        placements.herbs(),
+        placements.tally.herbNoPosition,
+        interiors?.index,
+        loot,
+      );
+      containers = buildContainers(
+        context,
+        region,
+        regionDir,
+        placements.containers(),
+        placements.tally,
+        features,
+        interiors?.index,
+        loot,
+        placements.layerHashes,
+      );
+      for (const table of [...herbs.tables, ...containers.tables]) usedTables.add(table);
     } else {
       skipQuests(context, region, questSources);
     }
@@ -299,6 +337,10 @@ async function extractOpened(
         ...(interiors === undefined ? {} : { interiors: interiors.file }),
         ...(quests === undefined ? {} : { quests }),
         ...(merchants === undefined ? {} : { merchants }),
+        ...(herbs === undefined ? {} : { herbs: herbs.file }),
+        ...(containers === undefined
+          ? {}
+          : { containers: containers.file, featuredContainers: containers.featured }),
       },
     };
     const manifestFile = writeHashed(
@@ -323,6 +365,7 @@ async function extractOpened(
     merchantEncounters,
     merchantTemplates,
     known.every((id) => detail.includes(id)),
+    unplacedMerchants,
   );
   if (detail.length > 0) {
     const interiorPictures = interiorTextures(textures).size;
@@ -342,6 +385,7 @@ async function extractOpened(
   const legend = buildLegend(context, [...pinTypes]);
   const pinSymbols = await buildPinSymbols(context, [...pinTypes]);
   const uiElements = await buildUiElements(context);
+  const lootFile = loot.tables.size === 0 ? undefined : buildLoot(context, loot, usedTables);
   const worldView = await buildWorldView(context, areas, regions);
 
   const strings = Record.fromEntries(marked);
@@ -375,6 +419,7 @@ async function extractOpened(
     legend: `${DATA}/${legend}`,
     ...(pinSymbols === undefined ? {} : { pinSymbols: `${DATA}/${pinSymbols}` }),
     ...(uiElements === undefined ? {} : { uiElements: `${DATA}/${uiElements}` }),
+    ...(lootFile === undefined ? {} : { loot: `${DATA}/${lootFile}` }),
     ...(worldView === undefined ? {} : { worldView: `${DATA}/${worldView}` }),
   };
   writeFileSync(join(out, ATLAS_FILE), stableJson(encodeAtlas(atlas)));
