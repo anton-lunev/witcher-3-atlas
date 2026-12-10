@@ -286,9 +286,8 @@ export type InteriorIndex = typeof InteriorIndex.Type;
 export const QuestType = Schema.Literals(["main", "secondary", "contract", "treasure-hunt"]);
 export type QuestType = typeof QuestType.Type;
 
-// "community-phase" is a quest giver placed by the merchants resolver from its community story phase
-// (`depotPath` the `.w2comm`, `index` the entry); "container" a placed container that always holds a
-// readable (`index` its chunk in the layer).
+// "community-phase": a quest giver placed from its community story phase (`index` the community
+// entry); "container": a placed container that always holds a readable (`index` its layer chunk).
 export const QuestEvidence = Schema.Struct({
   join: Schema.Literals([
     "layer-entity",
@@ -363,6 +362,14 @@ const GraphBlockRef = Schema.Struct({
   index: Schema.Natural,
 });
 
+// The map pin a quest-available marker names (docs/data-sources.md, Where a quest starts).
+export const QuestStartPin = Schema.Literals([
+  "QuestAvailable",
+  "QuestAvailableHoS",
+  "QuestAvailableBaW",
+]);
+export type QuestStartPin = typeof QuestStartPin.Type;
+
 // docs/data-sources.md, Where a quest starts. A marker is a script block; "readable",
 // "trigger-area" and "conversation" are the nearest blocks before the quest's first activation.
 export const QuestStart = Schema.Struct({
@@ -375,6 +382,8 @@ export const QuestStart = Schema.Struct({
   ]),
   graph: GraphBlockRef,
   location: QuestLocation,
+  // The pin the game draws for a quest-available marker; other starts take the quest's expansion's.
+  pin: Schema.optionalKey(QuestStartPin),
   // How a marker its own graph gives no single quest was attributed.
   attribution: Schema.optionalKey(Schema.Literals(["playing-graph", "quest-code"])),
   // The quest giver's community story phase that placed `location`: the one the graph activates

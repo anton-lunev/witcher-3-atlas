@@ -2,6 +2,7 @@ import { posix } from "node:path";
 import { Order } from "effect";
 import type { Cr2wChunk, Resource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
+import type { QuestStartPin } from "../../src/data/schema.ts";
 import type { Game } from "./game.ts";
 import { type QuestGraphs, blockKey, readQuestGraphs } from "./quest-graph.ts";
 import { type StoredFields, chunkFields, chunkOf } from "./stored-fields.ts";
@@ -16,6 +17,8 @@ export interface StartMarker {
   readonly depotPath: string;
   /** The script block. */
   readonly chunk: number;
+  /** The map pin a quest-available marker's type names; absent for one the atlas has no pin for. */
+  readonly pin?: QuestStartPin;
   /** How a marker its own graph gives no single quest was attributed; absent when its graph does. */
   readonly attribution?: "playing-graph" | "quest-code";
 }
@@ -78,11 +81,34 @@ function parametersOf(block: StoredFields): ReadonlyMap<string, StoredFields> {
   return parameters;
 }
 
-/** The marker kind and tag of a script block, or `undefined` when it is no marker. */
+// The pin `EnableDynamicMappin` shows for each type (`quest_function.ws` lines 6129–6189); a type
+// not stored is the enum's first, `EDM_QuestAvailable`. Blood and Wine's `EP3` pin has no symbol.
+const PIN_OF_TYPE: ReadonlyMap<string | undefined, QuestStartPin> = new Map([
+  [undefined, "QuestAvailable"],
+  ["EDM_QuestAvailable", "QuestAvailable"],
+  ["EDM_QuestAvailableFromNonActor", "QuestAvailable"],
+  ["EDM_EP1QuestAvailable", "QuestAvailableHoS"],
+  ["EDM_EP1QuestAvailableFromNonActor", "QuestAvailableHoS"],
+  ["EDM_EP2QuestAvailable", "QuestAvailableBaW"],
+  ["EDM_EP2QuestAvailableFromNonActor", "QuestAvailableBaW"],
+]);
+
+const pinOf = (type: string | undefined): { readonly pin?: QuestStartPin } => {
+  const pin = PIN_OF_TYPE.get(type);
+  return pin === undefined ? {} : { pin };
+};
+
+/** The marker kind, tag and pin of a script block, or `undefined` when it is no marker. */
 function markerOf(
   resource: Resource,
   block: Cr2wChunk,
-): { readonly marker: StartMarker["marker"]; readonly tag: string } | undefined {
+):
+  | {
+      readonly marker: StartMarker["marker"];
+      readonly tag: string;
+      readonly pin?: QuestStartPin;
+    }
+  | undefined {
   const fields = chunkFields(resource, block);
   const functionName = fields.string("functionName");
   if (functionName === "EnableDynamicMappin") {
@@ -92,7 +118,7 @@ function markerOf(
     return parameters.get("enable")?.boolean("value") === true &&
       (type === undefined || type.includes("QuestAvailable")) &&
       tag !== undefined
-      ? { marker: "quest-available", tag }
+      ? { marker: "quest-available", tag, ...pinOf(type) }
       : undefined;
   }
   if (functionName === "AddErrandsToTheNoticeBoard") {
@@ -266,7 +292,12 @@ export function readStartMarkers(
       if (found === undefined) continue;
       const quests = scopeQuests(resource, block, scope);
       const [quest] = quests ?? [];
-      const at = { depotPath: path, chunk: block.index, tag: found.tag };
+      const at = {
+        depotPath: path,
+        chunk: block.index,
+        tag: found.tag,
+        ...(found.pin === undefined ? {} : { pin: found.pin }),
+      };
       if (quests?.size === 1 && quest !== undefined) {
         markers.push({ quest, marker: found.marker, bundle, ...at });
         continue;
@@ -293,7 +324,9 @@ export function readStartMarkers(
         });
       } else {
         unattributed.push({
-          ...at,
+          depotPath: path,
+          chunk: block.index,
+          tag: found.tag,
           reason: quests === undefined ? "no-journal-reference" : "ambiguous",
         });
       }
@@ -422,12 +455,24 @@ function cluesOf(resource: Resource, block: Cr2wChunk, ref: GraphRef): ReadonlyA
     } else if (chunk.className === "CQuestActorCondition" && fields.string("actorTag") === PLAYER) {
       const check = fields.chunk("checkType");
       const has = check === undefined ? undefined : resource.chunks[check];
-      const item =
-        has?.className === "CQCHasItem" ? chunkFields(resource, has).string("item") : undefined;
-      if (item !== undefined && item !== "") clues.push({ kind: "readable", item, block: ref });
+      const hasFields = has?.className === "CQCHasItem" ? chunkFields(resource, has) : undefined;
+      const item = hasFields?.string("item");
+      // "Fewer than" or "at most" holds with none of the item, so it asks for no item.
+      const lacks = ["CF_Less", "CF_LessEqual"].includes(hasFields?.string("compareFunc") ?? "");
+      if (item !== undefined && item !== "" && !lacks) {
+        clues.push({ kind: "readable", item, block: ref });
+      }
     } else if (TRIGGER_CONDITIONS.includes(chunk.className)) {
       const tag = fields.string("triggerTag");
-      if (tag !== undefined && tag !== "") clues.push({ kind: "trigger-area", tag, block: ref });
+      // Only the player entering or being inside the area starts a quest there.
+      const subject = fields.string("tag");
+      const player =
+        fields.boolean("isInside") !== false &&
+        fields.boolean("onAreaEntry") !== false &&
+        (subject === undefined || subject === "" || subject === PLAYER);
+      if (tag !== undefined && tag !== "" && player) {
+        clues.push({ kind: "trigger-area", tag, block: ref });
+      }
     }
   }
   return clues;

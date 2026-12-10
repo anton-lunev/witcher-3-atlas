@@ -577,7 +577,11 @@ const contractGraph = writeResource({
       parent: 1,
       properties: [
         connections([[9, "Activate"]]),
-        prop("conditions", "array:2,0,ptr:IQuestCondition", [{ chunk: 6 }, { chunk: 7 }]),
+        prop(
+          "conditions",
+          "array:2,0,ptr:IQuestCondition",
+          [6, 7, 11, 12, 13, 14].map((chunk) => ({ chunk })),
+        ),
       ],
     },
     {
@@ -597,6 +601,39 @@ const contractGraph = writeResource({
     },
     journalBlock(1, 10),
     journalPath(9, Q2),
+    // No start: the player outside an area, leaving one, another character inside one, and
+    // the player holding fewer than one letter.
+    {
+      className: "CQuestInsideTriggerCondition",
+      parent: 5,
+      properties: [prop("triggerTag", "CName", "fq_outside"), prop("isInside", "Bool", false)],
+    },
+    {
+      className: "CQuestEnterTriggerCondition",
+      parent: 5,
+      properties: [prop("triggerTag", "CName", "fq_leave"), prop("onAreaEntry", "Bool", false)],
+    },
+    {
+      className: "CQuestInsideTriggerCondition",
+      parent: 5,
+      properties: [prop("triggerTag", "CName", "fq_paddock"), prop("tag", "CName", "fq_horse")],
+    },
+    {
+      className: "CQuestActorCondition",
+      parent: 5,
+      properties: [
+        prop("actorTag", "CName", "PLAYER"),
+        prop("checkType", "ptr:IActorConditionType", { chunk: 15 }),
+      ],
+    },
+    {
+      className: "CQCHasItem",
+      parent: 14,
+      properties: [
+        prop("item", "CName", "Fixture Letter"),
+        prop("compareFunc", "ECompareFunc", "CF_Less"),
+      ],
+    },
   ],
 });
 
@@ -681,6 +718,9 @@ export const questsPart: FixturePart = {
         ["fq_roaster_home_ap", [100, -90, 3]],
         ["fq_roaster_mill_ap", [95, -125, 4]],
         ["fq_gate", [140, -120, 4]],
+        ["fq_outside", [150, -130, 4]],
+        ["fq_leave", [155, -135, 4]],
+        ["fq_paddock", [160, -140, 4]],
       ]),
     ),
     resource("levels/other_land/quests/far.w2l", taggedLayer([["fq_nowhere", [1, 1, 1]]])),

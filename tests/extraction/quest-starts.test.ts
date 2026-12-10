@@ -56,6 +56,7 @@ test("a marker belongs to the quest its nearest graph refers to, looking outward
       quest: Q1,
       marker: "quest-available",
       tag: "fq_roaster",
+      pin: "QuestAvailable",
       bundle: "startup.bundle",
       depotPath: GRAPH,
       chunk: 10,
@@ -72,6 +73,7 @@ test("a marker belongs to the quest its nearest graph refers to, looking outward
       quest: Q1,
       marker: "quest-available",
       tag: "fq_ferry",
+      pin: "QuestAvailable",
       bundle: "startup.bundle",
       depotPath: "gameplay/quests/fixture_played.w2phase",
       chunk: 2,
@@ -123,6 +125,7 @@ test("a quest's starts are resolved like pins, once per marker and tag", () => {
     },
     {
       marker: "quest-available",
+      pin: "QuestAvailable",
       graph: { bundle: "startup.bundle", depotPath: GRAPH, index: 10 },
       location: {
         _tag: "Point",
@@ -143,6 +146,7 @@ test("a quest's starts are resolved like pins, once per marker and tag", () => {
     },
     ...[8, 7].map((index) => ({
       marker: "quest-available",
+      pin: "QuestAvailable",
       attribution: "playing-graph",
       graph: {
         bundle: "startup.bundle",
@@ -161,6 +165,17 @@ test("a quest's starts are resolved like pins, once per marker and tag", () => {
         },
       },
     })),
+  ]);
+});
+
+test("a trigger area starts a quest only when the player enters or is inside it, and a note only when held", () => {
+  const game = openGame(fixtureGame());
+  const walks = readStartWalks(readQuestGraphs(game), new Set([Q1, Q2]));
+  game.close();
+  expect(walks.get(Q2)?.clues.map((clue) => [clue.kind, clue.block.chunk])).toEqual([
+    ["readable", 5],
+    ["trigger-area", 5],
+    ["conversation", 8],
   ]);
 });
 
@@ -320,6 +335,7 @@ test("a marker no graph names goes to the one quest whose code its tag starts wi
         quest: Q2,
         marker: "quest-available",
         tag: "mq1000_board",
+        pin: "QuestAvailable",
         bundle: "world.bundle",
         depotPath: "gameplay/quests/probe.w2phase",
         chunk: 3,

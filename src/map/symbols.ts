@@ -188,7 +188,7 @@ const iconOf = (sprite: Sprite, pixelRatio: number, right = 0, down = 0): Icon =
 
 // An Icon sized in CSS px crops a raster of ratio 2 or 3, so it takes the natural size and scales
 // down (docs/ui.md section 7.1).
-const pictureIcon = (image: HTMLImageElement, picture: PinPicture, opacity = 1): Icon => {
+export const pictureIcon = (image: HTMLImageElement, picture: PinPicture, opacity = 1): Icon => {
   const perCss = image.naturalWidth / picture.width;
   return new Icon({
     img: image,

@@ -739,3 +739,90 @@ test("a stored position outside the region's bounds stays in the index and is re
     })),
   );
 });
+
+test("a quest that is not a main quest leaves out a predecessor of more than three quests", () => {
+  const region: RegionSource = {
+    id: Schema.decodeSync(RegionId)("fixture-land"),
+    gameWorld: "fixture_land",
+    worldDirs: ["fixture_land"],
+    areaNames: [],
+    nameKeys: [],
+    pinFiles: [],
+    questPinFiles: [],
+  };
+  const guid = (n: number) => `C0000000-00000000-00000000-0000000${n}`;
+  const journal = (n: number, type: JournalQuest["type"]): JournalQuest => ({
+    guid: guid(n),
+    bundle: "startup.bundle",
+    depotPath: `q${n}.journal`,
+    baseName: `q${n}`,
+    titleStringId: n,
+    descriptionStringIds: [],
+    type,
+    expansion: "base",
+    area: 1,
+    phases: [],
+  });
+  // Quest 1 is the gate before quests 3 to 6; quest 2 comes before quest 4 alone.
+  const block = { bundle: "startup.bundle", depotPath: "gate.w2phase", chunk: 1 };
+  const walk = (...before: ReadonlyArray<number>) => ({
+    clues: [],
+    after: before.map((n) => ({ quest: guid(n), block })),
+  });
+  const { index } = resolveQuests(
+    region,
+    {
+      sources: {
+        journals: [
+          journal(1, "main"),
+          journal(2, "secondary"),
+          journal(3, "main"),
+          journal(4, "secondary"),
+          journal(5, "contract"),
+          journal(6, "treasure-hunt"),
+        ],
+        areas: new Map([[1, region.id]]),
+        spawns: new Map(),
+        questPins: new Map(),
+        starts: { markers: [], unattributed: [] },
+        levels: new Map(),
+        walks: new Map([
+          [guid(3), walk(1)],
+          [guid(4), walk(1, 2)],
+          [guid(5), walk(1)],
+          [guid(6), walk(1)],
+        ]),
+        phases: new Map(),
+        givers: {
+          templates: new Map(),
+          trees: new Set(),
+          communities: [],
+          inScenes: new Set(),
+          inQuestGraphs: new Set(),
+        },
+      },
+      places: createTagIndex(),
+      features: [],
+      floorAt: undefined,
+    },
+    {
+      version: 164,
+      languageKey: 0,
+      strings: new Map([1, 2, 3, 4, 5, 6].map((n) => [n, `Quest ${n}`])),
+      keys: new Map(),
+    },
+  );
+  expect(
+    index.quests.map((quest) => [
+      quest.titleStringId,
+      quest.after?.map((each) => each.titleStringId),
+    ]),
+  ).toEqual([
+    ["1", undefined],
+    ["2", undefined],
+    ["3", ["1"]],
+    ["4", ["2"]],
+    ["5", undefined],
+    ["6", undefined],
+  ]);
+});

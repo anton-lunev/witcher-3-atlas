@@ -204,6 +204,8 @@ const EXPANSIONS: ReadonlyMap<string, Expansion> = new Map([
 
 /** Toussaint is not in `game/world.w2am`; `commonMapManager.ws` lines 619–652 give it area 11. */
 const BOB_AREA = 11;
+// docs/data-sources.md, Where a quest starts: a predecessor of more quests than this is a content gate.
+const MAX_FOLLOWERS = 3;
 const BOB_AREA_NAME = "AN_Bob";
 
 const decodePosition = Schema.decodeSync(WorldPosition);
@@ -961,12 +963,14 @@ export function resolveQuests(
       }
       seen.add(key);
       const graph = graphOfRef(marker);
-      const attribution =
-        marker.attribution === undefined ? {} : { attribution: marker.attribution };
+      const marked = {
+        ...(marker.pin === undefined ? {} : { pin: marker.pin }),
+        ...(marker.attribution === undefined ? {} : { attribution: marker.attribution }),
+      };
       const giver =
         marker.marker === "quest-available" ? placeGiver(marker.tag, marker) : undefined;
       if (giver !== undefined) {
-        return [{ marker: marker.marker, graph, ...giver, ...attribution }];
+        return [{ marker: marker.marker, graph, ...giver, ...marked }];
       }
       const { locations, skip } = locateTag(marker.tag, 0);
       if (skip !== undefined) {
@@ -976,7 +980,7 @@ export function resolveQuests(
         marker: marker.marker,
         graph,
         location,
-        ...attribution,
+        ...marked,
       }));
     });
   };
@@ -1052,11 +1056,20 @@ export function resolveQuests(
   };
 
   const journalsByGuid = new Map(sources.journals.map((journal) => [journal.guid, journal]));
-  /** The quests whose success the graph shows before this one, with a title the tables have. */
-  const afterOf = (guid: string) =>
-    (sources.walks.get(guid)?.after ?? []).flatMap(({ quest }) => {
+  const followers = new Map<string, number>();
+  for (const walk of sources.walks.values()) {
+    for (const { quest } of walk.after) followers.set(quest, (followers.get(quest) ?? 0) + 1);
+  }
+  /**
+   * The quests whose success the graph shows before this one, with a title
+   * the tables have; a quest that is not a main quest leaves out a content
+   * gate, a predecessor of more than `MAX_FOLLOWERS` quests.
+   */
+  const afterOf = (journal: JournalQuest) =>
+    (sources.walks.get(journal.guid)?.after ?? []).flatMap(({ quest }) => {
       const title = journalsByGuid.get(quest)?.titleStringId;
-      return listed(title) && english.strings.get(title)?.trim() !== ""
+      const gate = journal.type !== "main" && (followers.get(quest) ?? 0) > MAX_FOLLOWERS;
+      return !gate && listed(title) && english.strings.get(title)?.trim() !== ""
         ? [{ quest: decodeQuestId(quest), titleStringId: decodeStringId(String(title)) }]
         : [];
     });
@@ -1132,7 +1145,7 @@ export function resolveQuests(
     }
     const markerStarts = startsOf(journal.guid);
     const starts = [...markerStarts, ...clueStartsOf(journal, markerStarts)];
-    const after = afterOf(journal.guid);
+    const after = afterOf(journal);
     const [firstAfter, ...moreAfter] = after;
     const level = sources.levels.get(journal.baseName);
     const [firstDescription, ...moreDescriptions] = journal.descriptionStringIds
