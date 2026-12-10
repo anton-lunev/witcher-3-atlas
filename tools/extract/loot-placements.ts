@@ -1,0 +1,366 @@
+import { posix } from "node:path";
+import { Schema } from "effect";
+import { type InteriorIndex, WorldPosition } from "../../src/data/schema.ts";
+import { pointInPolygon } from "../../src/interiors/model.ts";
+import { contentHash } from "../hash.ts";
+import { HOLLOW_TREE_MESHES, hiddenAtStart } from "./collectibles.ts";
+import { type Cr2wChunk, parseResource } from "./cr2w.ts";
+import type { Game, GameResource } from "./game.ts";
+import type { LayerEntity, LayerVisitor } from "./layers.ts";
+import type { Bounds } from "./loot.ts";
+import { type StoredFields, chunkFields, storedFields } from "./stored-fields.ts";
+
+/** The class of a herb (`gameplay/containers/herb.ws`). */
+export const HERB_CLASS = "W3Herb";
+/** The game's class for diagram and treasure-hunt chests. */
+export const TREASURE_HUNT_CLASS = "W3treasureHuntContainer";
+/** The class that holds one loot parameter of a template. */
+export const LOOT_PARAM_CLASS = "CR4LootParam";
+/** A class whose entity without loot is counted as a container without loot, such as a clue stash. */
+export const CONTAINER_LIKE = /Container|Stash|Corpse|Beehive/;
+/** The `-1` of `minLootParamNumber` and `maxLootParamNumber`: the default, every parameter (`gameplayEntity.ws` lines 65–66). */
+export const DEFAULT_PICK = -1;
+/** How far above or below a floor's height range a placement still counts as on it, metres: the atlas's own choice. */
+export const FLOOR_SLACK_METRES = 0.5;
+
+const TEMPLATE_SUFFIX = ".w2ent";
+const decodePosition = Schema.decodeSync(WorldPosition);
+const ROOT_CLASS = "CEntityTemplate";
+
+/** One table a loot parameter names. */
+export interface ParamTable {
+  readonly table: string;
+  readonly chance: number | undefined;
+}
+
+/** One `CR4LootParam`. */
+export interface LootParamDraft {
+  readonly name: string;
+  readonly tables: ReadonlyArray<ParamTable>;
+  /** `usedContainersMin` and `usedContainersMax`; `undefined` when neither is stored. */
+  readonly use: Bounds | undefined;
+  readonly alwaysPresent: boolean;
+}
+
+/** What a template says about the loot of what is placed from it. */
+export interface TemplateLoot {
+  readonly path: string;
+  /** Its own `CR4LootParam`s, then those of its includes that it lacks by name. */
+  readonly params: ReadonlyArray<LootParamDraft>;
+  /** The entity object's `minLootParamNumber` and `maxLootParamNumber`, `undefined` when both are the default. */
+  readonly pick: Bounds | undefined;
+  readonly lockedByKey: boolean;
+  readonly keyItemName: string | undefined;
+  /** It includes a mesh of `HOLLOW_TREE_MESHES`, directly or through another template. */
+  readonly hollowTree: boolean;
+}
+
+/** An entity placed from a template with loot. */
+export interface LootPlacement {
+  readonly layer: string;
+  readonly bundle: string;
+  readonly chunk: number;
+  readonly className: string;
+  readonly guid: string;
+  /** The `idTag` GUID, "" when not stored. */
+  readonly idTag: string;
+  readonly position: WorldPosition;
+  readonly template: TemplateLoot;
+  /** The placement's own pick, `undefined` when it stores neither number. */
+  readonly pick: Bounds | undefined;
+  readonly lockedByKey: boolean | undefined;
+  readonly keyItemName: string | undefined;
+  readonly factOnOpen: string | undefined;
+  readonly lootingDisabled: boolean;
+  readonly hiddenAtStart: boolean;
+}
+
+/** The counts of what a collector passed over. */
+export interface PlacementTally {
+  /** Container-like entities whose template has no loot parameter, or no template. */
+  noLootParam: number;
+  /** Container-like entities whose template is not in the game. */
+  missingTemplate: number;
+  /** Containers with loot but no stored position. */
+  noPosition: number;
+  /** Herbs without a stored position. */
+  herbNoPosition: number;
+}
+
+/** The herbs and containers of the layers its visitor is handed. */
+export interface LootPlacementCollector {
+  readonly visitor: LayerVisitor;
+  readonly herbs: () => ReadonlyArray<LootPlacement>;
+  readonly containers: () => ReadonlyArray<LootPlacement>;
+  readonly tally: Readonly<PlacementTally>;
+  /** `contentHash` of each layer that holds a placement, by depot path. */
+  readonly layerHashes: ReadonlyMap<string, string>;
+}
+
+/** The `min` and `max` of two stored numbers, `undefined` when both are `undefined` or both are the default. */
+function pickOf(min: number | undefined, max: number | undefined): Bounds | undefined {
+  if ((min ?? DEFAULT_PICK) === DEFAULT_PICK && (max ?? DEFAULT_PICK) === DEFAULT_PICK) {
+    return undefined;
+  }
+  return { min: min ?? DEFAULT_PICK, max: max ?? DEFAULT_PICK };
+}
+
+function paramOf(fields: StoredFields): LootParamDraft {
+  const min = fields.number("usedContainersMin");
+  const max = fields.number("usedContainersMax");
+  return {
+    name: fields.string("name") ?? "",
+    tables: fields.records("containers").map((entry) => ({
+      table: entry.string("name") ?? "",
+      chance: entry.number("chance"),
+    })),
+    use:
+      min === undefined && max === undefined ? undefined : { min: min ?? 0, max: max ?? min ?? 0 },
+    alwaysPresent: fields.boolean("alwaysPresent") ?? false,
+  };
+}
+
+const paramKey = (param: LootParamDraft): string =>
+  param.name === "" ? `tables:${param.tables.map((entry) => entry.table).join("|")}` : param.name;
+
+/**
+ * A reader of the loot of each template of `game`, the rule of `docs/data-sources.md`,
+ * section Container loot, part The chain: the template's own `CR4LootParam` chunks, then
+ * the parameters of its includes, recursively, that it has no parameter of the same name
+ * for. Each template is read at most once; a template the game lacks is `undefined`.
+ */
+export function createTemplateLootReader(game: Game): (path: string) => TemplateLoot | undefined {
+  const known = new Map<string, TemplateLoot | undefined>();
+  const reading = new Set<string>();
+  const read = (path: string): TemplateLoot | undefined => {
+    if (known.has(path)) return known.get(path);
+    if (game.find(path) === undefined) {
+      known.set(path, undefined);
+      return undefined;
+    }
+    // A template that includes itself through a cycle reads as including nothing more.
+    if (reading.has(path)) return undefined;
+    reading.add(path);
+    const resource = parseResource(game.read(path), path);
+    const root = resource.chunks[0];
+    const rootFields = root?.className === ROOT_CLASS ? chunkFields(resource, root) : undefined;
+    const objectChunk = rootFields?.chunk("entityObject");
+    const object: Cr2wChunk | undefined =
+      objectChunk === undefined ? undefined : resource.chunks[objectChunk];
+    const objectFields = object === undefined ? undefined : chunkFields(resource, object);
+    const own = resource.chunks
+      .filter((chunk) => chunk.className === LOOT_PARAM_CLASS)
+      .map((chunk) => paramOf(chunkFields(resource, chunk)));
+    const includes = resource.imports
+      .map((entry) => entry.path)
+      .filter((include) => include.endsWith(TEMPLATE_SUFFIX));
+    const params: Array<LootParamDraft> = [...own];
+    const names = new Set(params.map(paramKey));
+    let hollowTree = includes.some((include) => HOLLOW_TREE_MESHES.has(include));
+    for (const include of includes) {
+      const deeper = read(include);
+      if (deeper === undefined) continue;
+      hollowTree ||= deeper.hollowTree;
+      for (const param of deeper.params) {
+        if (!names.has(paramKey(param))) {
+          names.add(paramKey(param));
+          params.push(param);
+        }
+      }
+    }
+    const loot: TemplateLoot = {
+      path,
+      params,
+      pick: pickOf(
+        objectFields?.number("minLootParamNumber"),
+        objectFields?.number("maxLootParamNumber"),
+      ),
+      lockedByKey: objectFields?.boolean("lockedByKey") ?? false,
+      keyItemName: objectFields?.string("keyItemName"),
+      hollowTree,
+    };
+    reading.delete(path);
+    known.set(path, loot);
+    return loot;
+  };
+  return read;
+}
+
+/**
+ * A collector of the herbs and containers in the layers of `game`: each entity with a stored
+ * position whose template has a loot parameter (`createTemplateLootReader`). An entity of
+ * `HERB_CLASS` is a herb, any other a container. A layer in a group of `hidden` marks its
+ * placements `hiddenAtStart`. Container-like entities (`CONTAINER_LIKE`) without loot, and
+ * entities whose template the game lacks, are counted in `tally`.
+ */
+export function createLootPlacementCollector(
+  game: Game,
+  hidden: ReadonlyArray<string>,
+): LootPlacementCollector {
+  const templateLoot = createTemplateLootReader(game);
+  const herbs: Array<LootPlacement> = [];
+  const containers: Array<LootPlacement> = [];
+  const tally: PlacementTally = {
+    noLootParam: 0,
+    missingTemplate: 0,
+    noPosition: 0,
+    herbNoPosition: 0,
+  };
+  const layerHashes = new Map<string, string>();
+  const visitor: LayerVisitor = (entities: ReadonlyArray<LayerEntity>, layer: GameResource) => {
+    const isHidden = hiddenAtStart(layer.entry.path, hidden);
+    for (const entity of entities) {
+      if (entity.template !== undefined && game.find(entity.template) === undefined) {
+        if (CONTAINER_LIKE.test(entity.className)) tally.missingTemplate++;
+        continue;
+      }
+      const loot = entity.template === undefined ? undefined : templateLoot(entity.template);
+      if (loot === undefined || loot.params.length === 0) {
+        if (CONTAINER_LIKE.test(entity.className)) tally.noLootParam++;
+        continue;
+      }
+      if (!entity.transform.positionStored) {
+        if (entity.className === HERB_CLASS) {
+          tally.herbNoPosition++;
+        } else {
+          tally.noPosition++;
+        }
+        continue;
+      }
+      const fields = storedFields(entity.layer, `chunk ${entity.chunk}`, entity.properties);
+      if (!layerHashes.has(entity.layer)) {
+        layerHashes.set(entity.layer, contentHash(game.read(entity.layer)));
+      }
+      const placement: LootPlacement = {
+        layer: entity.layer,
+        bundle: entity.bundle,
+        chunk: entity.chunk,
+        className: entity.className,
+        guid: entity.guid,
+        idTag: fields.struct("idTag")?.string("guid") ?? "",
+        position: decodePosition(entity.transform.position),
+        template: loot,
+        pick: pickOf(fields.number("minLootParamNumber"), fields.number("maxLootParamNumber")),
+        lockedByKey: fields.boolean("lockedByKey"),
+        keyItemName: fields.string("keyItemName"),
+        factOnOpen: fields.string("factOnContainerOpened"),
+        lootingDisabled: fields.boolean("disableLooting") ?? false,
+        hiddenAtStart: isHidden,
+      };
+      (entity.className === HERB_CLASS ? herbs : containers).push(placement);
+    }
+  };
+  return {
+    visitor,
+    herbs: () => [...herbs],
+    containers: () => [...containers],
+    tally,
+    layerHashes,
+  };
+}
+
+/** Each item's `key`, followed by `~1`, `~2` and so on, in the given order, for a key that occurs more than once. */
+export function numberedTags<A>(
+  items: ReadonlyArray<A>,
+  key: (item: A) => string,
+): ReadonlyArray<string> {
+  const total = new Map<string, number>();
+  for (const item of items) total.set(key(item), (total.get(key(item)) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return items.map((item) => {
+    const plain = key(item);
+    if (total.get(plain) === 1) return plain;
+    const number = (seen.get(plain) ?? 0) + 1;
+    seen.set(plain, number);
+    return `${plain}~${number}`;
+  });
+}
+
+/**
+ * The floor of `index` a placement at `position` is on: one whose footprint holds it and
+ * whose height range, widened by `FLOOR_SLACK_METRES` each way, holds its height; of several,
+ * the one nearest in height, then the lowest floor ID. `undefined` when none holds it.
+ */
+export function floorOf(
+  index: InteriorIndex | undefined,
+  position: WorldPosition,
+): { readonly interior: string; readonly floor: string } | undefined {
+  let best: { interior: string; floor: string; dz: number } | undefined;
+  for (const interior of index?.interiors ?? []) {
+    for (const floor of interior.floors) {
+      if (position.z < floor.minZ - FLOOR_SLACK_METRES) continue;
+      if (position.z > floor.maxZ + FLOOR_SLACK_METRES) continue;
+      if (!pointInPolygon(floor.footprint, position)) continue;
+      const dz = Math.max(floor.minZ - position.z, position.z - floor.maxZ, 0);
+      if (best === undefined || dz < best.dz || (dz === best.dz && floor.id < best.floor)) {
+        best = { interior: interior.id, floor: floor.id, dz };
+      }
+    }
+  }
+  return best === undefined ? undefined : { interior: best.interior, floor: best.floor };
+}
+
+/** The kind of container a template's file name suggests (Container loot, Kinds). */
+export function kindByName(
+  templatePath: string,
+): "chest" | "barrel" | "sack" | "crate" | "corpse" | "other" {
+  const test = (text: string) =>
+    /corpse|remains|body|dead/.test(text)
+      ? "corpse"
+      : /barrel/.test(text)
+        ? "barrel"
+        : /chest|trunk/.test(text)
+          ? "chest"
+          : /sack|bag/.test(text)
+            ? "sack"
+            : /crate|box/.test(text)
+              ? "crate"
+              : "other";
+  const path = templatePath.toLowerCase();
+  const byFile = test(posix.basename(path));
+  return byFile === "other" ? test(posix.dirname(path)) : byFile;
+}
+
+/** Remembers placements by a key and answers whether one of the same key was near a position. */
+export interface NearIndex {
+  readonly near: (key: string, position: WorldPosition) => boolean;
+  readonly add: (key: string, position: WorldPosition) => void;
+}
+
+/** A `NearIndex` on a grid of `metres`, which looks at the 27 cells around a position; `strict` excludes `metres` itself. */
+export function createNearIndex(
+  metres: number,
+  options: { readonly strict?: boolean } = {},
+): NearIndex {
+  const within = (distance: number): boolean =>
+    options.strict === true ? distance < metres : distance <= metres;
+  const cells = new Map<string, Array<WorldPosition>>();
+  const cell = (key: string, x: number, y: number, z: number): string => `${key}|${x}|${y}|${z}`;
+  const index = (value: number): number => Math.floor(value / metres);
+  return {
+    near: (key, position) => {
+      const [cx, cy, cz] = [index(position.x), index(position.y), index(position.z)];
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            const others = cells.get(cell(key, cx + dx, cy + dy, cz + dz)) ?? [];
+            if (
+              others.some((other) =>
+                within(
+                  Math.hypot(other.x - position.x, other.y - position.y, other.z - position.z),
+                ),
+              )
+            ) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    },
+    add: (key, position) => {
+      const at = cell(key, index(position.x), index(position.y), index(position.z));
+      cells.set(at, [...(cells.get(at) ?? []), position]);
+    },
+  };
+}

@@ -94,11 +94,20 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9000601, "Something may be stored inside."],
     [9000602, "Two fixture roads meet here.<br><font color='#ffffff'>Travel</font> starts here."],
     [9000603, "A place to travel from."],
+    [9000700, "Fixture Root"],
+    [9000701, "Fixture Moss"],
+    [9000702, "Fixture Sword"],
+    [9000703, "Fixture Map"],
+    [9000704, "Fixture Coin"],
+    [9000705, "Fixture Bread"],
+    [9000706, "Fixture Wine"],
+    [9000707, "Fixture Bolt"],
+    [9000708, "Fixture Lute"],
   ]);
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
   expect(en.keys.get(keyHash("map_location_fixture_crossing"))).toBe(9000001);
-  expect(en.keys.size).toBe(12);
+  expect(en.keys.size).toBe(21);
   game.close();
 });
 
