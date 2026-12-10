@@ -1,6 +1,7 @@
 import { memoize } from "effect/Function";
 import { useState } from "react";
 import type {
+  Container,
   Feature,
   FeatureId,
   FloorId,
@@ -32,8 +33,8 @@ import {
   catalogFeature,
   containerDetails,
   containerId,
-  containerName,
   containerPin,
+  containerTitle,
   containerSymbol,
   featureId,
   filterKind,
@@ -87,22 +88,37 @@ const aliasesByFiles = memoize((containers: ReadonlyMap<FeatureId, ContainerDeta
   }),
 );
 
+// `memoize` for an argument that may be missing: the missing case is computed once.
+function memoizeOptional<A extends object, O extends {} | null>(
+  f: (a: A | undefined) => O,
+): (a: A | undefined) => O {
+  let missing: O | undefined;
+  const present = memoize((a: A) => f(a));
+  return (a) => (a === undefined ? (missing ??= f(undefined)) : present(a));
+}
+
+const isFeatured = (container: Container): boolean =>
+  container.notable !== undefined && container.pins === undefined;
 const featuredPins = memoize((file: ContainersFile) =>
-  file.containers.flatMap((container) =>
-    container.notable === undefined || container.pins !== undefined
-      ? []
-      : [containerPin({ container, file })],
+  memoizeOptional((strings: StringsFile | undefined) =>
+    file.containers.flatMap((container) =>
+      isFeatured(container) ? [containerPin({ container, file }, strings)] : [],
+    ),
   ),
 );
-const notableCount = memoize((file: ContainersFile) => featuredPins(file).length);
+const notableCount = memoize(
+  (file: ContainersFile) => file.containers.filter((container) => isFeatured(container)).length,
+);
 const extraPins = memoize((file: ContainersFile) =>
-  memoize((hidden: ReadonlyArray<ContainerFilter>) =>
-    file.containers.flatMap((container) =>
-      container.notable !== undefined ||
-      container.pins !== undefined ||
-      hidden.includes(filterKind(container.kind))
-        ? []
-        : [containerPin({ container, file })],
+  memoizeOptional((strings: StringsFile | undefined) =>
+    memoize((hidden: ReadonlyArray<ContainerFilter>) =>
+      file.containers.flatMap((container) =>
+        container.notable !== undefined ||
+        container.pins !== undefined ||
+        hidden.includes(filterKind(container.kind))
+          ? []
+          : [containerPin({ container, file }, strings)],
+      ),
     ),
   ),
 );
@@ -137,15 +153,6 @@ const merchantPins = memoize((file: MerchantsFile) => {
   return (strings: StringsFile | undefined) =>
     strings === undefined ? withoutStrings : withStrings(strings);
 });
-
-// `memoize` for an argument that may be missing: the missing case is computed once.
-function memoizeOptional<A extends object, O extends {} | null>(
-  f: (a: A | undefined) => O,
-): (a: A | undefined) => O {
-  let missing: O | undefined;
-  const present = memoize((a: A) => f(a));
-  return (a) => (a === undefined ? (missing ??= f(undefined)) : present(a));
-}
 
 const EMPTY_SEARCH: ReadonlyArray<SearchEntry> = [];
 
@@ -249,7 +256,6 @@ export function useCatalog(
   selected: FeatureId | undefined,
   strings: StringsFile | undefined,
   floorOpen: boolean,
-  countContainers = false,
 ) {
   const [allContainers, setAllContainers] = useState(false);
   const [hiddenKinds, setHiddenKinds] = useState<ReadonlyArray<ContainerFilter>>([]);
@@ -262,10 +268,7 @@ export function useCatalog(
   const featuredById = containerDetails(featured);
   const wantsContainer =
     selected !== undefined && (isContainerId(region, selected) || featuredById.has(selected));
-  const fullResult = useOptionalDataAtom(
-    allContainers || wantsContainer || countContainers,
-    containersAtom(region),
-  );
+  const fullResult = useOptionalDataAtom(allContainers || wantsContainer, containersAtom(region));
   const full = successOf(fullResult);
   const fullById = containerDetails(full);
   const container =
@@ -280,8 +283,8 @@ export function useCatalog(
   const lootResult = useOptionalDataAtom(allContainers || wantsContainer, lootAtom);
   const loot = successOf(lootResult);
   const extraContainers =
-    !allContainers || full === undefined ? EMPTY_PINS : extraPins(full)(hiddenKinds);
-  const pins = combinedPins(featured === undefined ? EMPTY_PINS : featuredPins(featured))(
+    !allContainers || full === undefined ? EMPTY_PINS : extraPins(full)(strings)(hiddenKinds);
+  const pins = combinedPins(featured === undefined ? EMPTY_PINS : featuredPins(featured)(strings))(
     merchants === undefined ? EMPTY_PINS : merchantPins(merchants)(strings),
   );
   const herbPins = herbFeatures(rows, pickedHerbs, strings);
@@ -307,7 +310,7 @@ export function useCatalog(
     container.container.notable === undefined &&
     (!allContainers || hiddenKinds.includes(filterKind(container.container.kind)))
   ) {
-    selectionPin = containerPin(container);
+    selectionPin = containerPin(container, strings);
   }
   const selectionPins = pinsForSelection(selectionPin);
   const searchContainers = containerSearch(featured)(strings)(names);
@@ -323,7 +326,7 @@ export function useCatalog(
             catalogFeature(
               row.pins?.[0] ?? containerId(region, row.id),
               containerSymbol(row.kind),
-              containerName(row.kind),
+              containerTitle(row.kind, row.nameStringId, strings),
               row.position,
               row.floorId,
             ),
@@ -378,6 +381,7 @@ export function useCatalog(
     herbRows: rows,
     containers: full ?? featured,
     allContainersLoaded: full !== undefined,
+    containerTotal: full?.containers.length ?? featured?.total,
     progressAliases,
     merchants,
     pins,

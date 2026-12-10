@@ -163,7 +163,13 @@ export function validateDist(
   requireFile(atlas.coverage);
   readManifest(atlas.legend, decodeLegend);
   requireFile("_headers");
-  for (const locale of atlas.locales) readManifest(locale.strings, decodeStrings);
+  // Undefined when the English strings file does not decode, which is reported once.
+  let englishIds: ReadonlySet<string> | undefined;
+  for (const locale of atlas.locales) {
+    const table = readManifest(locale.strings, decodeStrings);
+    if (locale.tag === "en" && table !== undefined)
+      englishIds = new Set(Object.keys(table.strings));
+  }
   if (atlas.pinSymbols !== undefined) {
     const pins = readManifest(atlas.pinSymbols, decodePinSymbols);
     for (const symbol of pins?.symbols ?? []) {
@@ -234,14 +240,31 @@ export function validateDist(
         for (const table of kind.tables) requireTable(name, table);
       }
     }
+    const containerCounts: Array<number | undefined> = [];
     for (const file of [containers, featuredContainers]) {
       if (file === undefined) continue;
       const name = posix.join(manifestDir, file);
-      for (const template of readManifest(name, decodeContainers)?.templates ?? []) {
+      const read = readManifest(name, decodeContainers);
+      containerCounts.push(file === featuredContainers ? read?.total : read?.containers.length);
+      for (const template of read?.templates ?? []) {
         for (const { table } of template.params.flatMap((param) => param.tables)) {
           requireTable(name, table);
         }
+        const nameId = template.nameStringId;
+        if (nameId !== undefined && englishIds !== undefined && !englishIds.has(nameId)) {
+          problems.add(`unknown string: ${nameId} in ${name}`);
+        }
       }
+    }
+    const [fullCount, featuredTotal] = containerCounts;
+    if (
+      featuredContainers !== undefined &&
+      containers !== undefined &&
+      fullCount !== featuredTotal
+    ) {
+      problems.add(
+        `the featured containers' total is not the full file's count in ${region.manifest}`,
+      );
     }
     if (quests !== undefined) readManifest(posix.join(manifestDir, quests), decodeQuests);
     if (merchants !== undefined) {

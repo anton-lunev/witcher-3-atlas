@@ -487,3 +487,40 @@ test("a hollow tree or beehive pin that links no container or several stops the 
     `fixture-land/Beehive/${HIVE} links 2 containers`,
   );
 });
+
+test("a template names its containers by its displayName when the text table has it, and a dead name is left out", () => {
+  const chest = row("D1000000-00000000-00000000-00000010");
+  expect(containers.templates[chest.template]?.nameStringId).toBe("9000709");
+  const sack = row("11");
+  expect(containers.templates[sack.template]?.path).toBe("fixtures/containers/supply_sack.w2ent");
+  expect(containers.templates[sack.template]?.nameStringId).toBeUndefined();
+  expect(atlas.coverage).toBeDefined();
+  const coverage = readJson(join(out, atlas.coverage)) as {
+    readonly unresolved: ReadonlyArray<{ readonly reference: string }>;
+  };
+  expect(coverage.unresolved.map(({ reference }) => reference)).not.toContain("9000799");
+});
+
+test("the featured file counts the full file's containers, and a container in an add-on's layer keeps its expansion", async () => {
+  expect(featured.total).toBe(containers.containers.length);
+  expect(containers.total).toBeUndefined();
+  expect(containers.containers.every((entry) => entry.expansion === undefined)).toBe(true);
+  const sack = placement("11");
+  const { file } = await buildWith(
+    [{ ...sack, layer: "dlc/bob/data/levels/bob/fixture/loot.w2l" }],
+    [],
+  );
+  expect(file.containers.map((entry) => entry.expansion)).toEqual(["blood-and-wine"]);
+});
+
+test("an Abandoned Site or Hanse Base pin owns only a container with treasure evidence, never the junk beside it", async () => {
+  // Each pin stands 1 m from the supply sack; the relic chest is 3 m away.
+  const site = feature("RescuingTown", "fixture_site", 63, -40);
+  const { file } = await buildWith([placement("10"), placement("11")], [site]);
+  const pinsOf = (guid: string) => file.containers.find((entry) => entry.id.endsWith(guid))?.pins;
+  expect(pinsOf("10")).toEqual(["fixture-land/RescuingTown/fixture_site"]);
+  expect(pinsOf("11")).toBeUndefined();
+  const base = feature("Hideout", "fixture_base", 63, -40);
+  const { file: junkOnly } = await buildWith([placement("11")], [base]);
+  expect(junkOnly.containers.map((entry) => entry.pins)).toEqual([undefined]);
+});

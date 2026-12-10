@@ -444,7 +444,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       { family: "pins", region: "velen-novigrad", found: 419, emitted: 419, skipped: [] },
       { family: "pins", region: "vizima", found: 1, emitted: 1, skipped: [] },
       { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
-      { family: "strings", found: 4495, emitted: 4495, skipped: [] },
+      { family: "strings", found: 4501, emitted: 4501, skipped: [] },
     ]);
     // 7 of pins and 7 of Gwent players, whose `~n` the merchants resolver numbers.
     expect(coverage.collisions).toHaveLength(14);
@@ -468,7 +468,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     ]);
 
     // 4 are the titles of quests that only another quest's `after` names.
-    expect(Object.keys(strings.strings)).toHaveLength(4495);
+    expect(Object.keys(strings.strings)).toHaveLength(4501);
     expect(strings.strings).toMatchObject({
       "1079710": "Downwarren",
       "1079778": "Velen - No Man's Land",
