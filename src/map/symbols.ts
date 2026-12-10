@@ -1,7 +1,7 @@
 // docs/ui.md sections 7 and 12. Pins are the extractor's pictures; only the atlas's own badge, count
 // box and label are drawn on a canvas, the one place outside OpenLayers that uses one.
 import type Icon from "ol/style/Icon";
-import Style from "ol/style/Style";
+import Style, { type DeclutterMode } from "ol/style/Style";
 import type { PinPicture } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import type { PinArtSet } from "./pin-art.ts";
@@ -55,7 +55,8 @@ const LEVEL_BOX_INSET = 3;
 // docs/ui.md section 4.5: a canvas shadow's blur is 2σ of the game's three box blurs.
 const LABEL_SHADOW_BLUR = 2 * Math.sqrt((3 * (2 ** 2 - 1)) / 12);
 const LABEL_SHADOW_DISTANCE = 1;
-const LABEL_ROOM = 4;
+// The shadow's room round a label's text, in CSS px.
+export const LABEL_ROOM = 4;
 const SELECTED_Z = 1;
 // docs/ui.md section 7.2: a hovered pin shows the selection glow at this strength.
 export const HOVER_GLOW_OPACITY = 0.5;
@@ -177,7 +178,13 @@ function labelSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprit
   return { canvas, anchor: [canvas.width / 2, room + ascent] };
 }
 
-const iconOf = (sprite: Sprite, pixelRatio: number, right = 0, down = 0): Icon =>
+const iconOf = (
+  sprite: Sprite,
+  pixelRatio: number,
+  right = 0,
+  down = 0,
+  declutterMode: DeclutterMode = "declutter",
+): Icon =>
   new SameOriginIcon({
     img: sprite.canvas,
     size: [sprite.canvas.width, sprite.canvas.height],
@@ -185,6 +192,7 @@ const iconOf = (sprite: Sprite, pixelRatio: number, right = 0, down = 0): Icon =
     anchorXUnits: "pixels",
     anchorYUnits: "pixels",
     scale: 1 / pixelRatio,
+    declutterMode,
   });
 
 // An Icon sized in CSS px crops a raster of ratio 2 or 3, so it takes the natural size and scales
@@ -205,7 +213,10 @@ export const pictureIcon = (image: HTMLImageElement, picture: PinPicture, opacit
 // Left, top, right, bottom in CSS px round the anchor.
 export type RestingBox = readonly [number, number, number, number];
 
-const imageBox = (style: Style): RestingBox | undefined => {
+// Where a place name sits against its pin's box (docs/ui.md section 7.6).
+export type LabelSide = "below" | "right" | "left" | "above";
+
+export const imageBox = (style: Style): RestingBox | undefined => {
   const image = style.getImage();
   const anchor = image?.getAnchor();
   const size = image?.getSize();
@@ -226,6 +237,7 @@ export class PinStyles {
   private readonly cache = new Map<string, Style | Array<Style>>();
   private readonly labels = new Map<string, Style>();
   private readonly boxes = new WeakMap<Style, RestingBox>();
+  private readonly inks = new WeakMap<Style, RestingBox>();
   private extent: RestingBox = [0, 0, 0, 0];
   private art: PinArtSet | undefined;
   private tokens: MapTokens;
@@ -315,20 +327,58 @@ export class PinStyles {
     );
   }
 
-  label(text: string, selected: boolean): Style {
-    return this.cached(this.labels, `${text}|${selected}`, () =>
-      this.style(
-        labelSprite(text, this.tokens, this.pixelRatio),
-        selected,
-        LABEL_CENTRE,
-        LABEL_BASELINE,
-      ),
-    );
+  label(text: string, selected: boolean, minimumTop?: number): Style {
+    return this.cached(this.labels, `${text}|${selected}|${minimumTop ?? ""}`, () => {
+      const sprite = labelSprite(text, this.tokens, this.pixelRatio);
+      const baseline =
+        minimumTop === undefined
+          ? LABEL_BASELINE
+          : Math.max(LABEL_BASELINE, minimumTop + sprite.anchor[1] / this.pixelRatio);
+      return this.style(sprite, selected, LABEL_CENTRE, baseline);
+    });
+  }
+
+  // A place name beside `around`, a pin's ink box; below keeps the pin label's baseline, which clears
+  // the glow room too. `placed`: drawn where its layer put it, never decluttered (docs/ui.md 7.6).
+  placeLabel(
+    text: string,
+    around: RestingBox,
+    glowBottom: number,
+    side: LabelSide,
+    placed: boolean,
+  ): Style {
+    const key = `${text}|${around.join(",")}|${glowBottom}|${side}|${placed}`;
+    return this.cached(this.labels, key, () => {
+      const sprite = labelSprite(text, this.tokens, this.pixelRatio);
+      const width = sprite.canvas.width / this.pixelRatio;
+      const height = sprite.canvas.height / this.pixelRatio;
+      const baseline = sprite.anchor[1] / this.pixelRatio;
+      const [left, top, right, bottom] = around;
+      const middle = Math.round((top + bottom - height) / 2 + baseline);
+      const [x, y] =
+        side === "below"
+          ? [LABEL_CENTRE, Math.max(LABEL_BASELINE, glowBottom + baseline)]
+          : side === "above"
+            ? [LABEL_CENTRE, Math.floor(top - height + baseline)]
+            : side === "right"
+              ? [Math.ceil(right + width / 2), middle]
+              : [Math.floor(left - width / 2), middle];
+      return this.made(
+        new Style({
+          image: iconOf(sprite, this.pixelRatio, x, y, placed ? "obstacle" : "declutter"),
+        }),
+      );
+    });
   }
 
   // A symbol's view box with its glow room, or else the image's box.
   restingBox(style: Style): RestingBox | undefined {
     return this.boxes.get(style) ?? imageBox(style);
+  }
+
+  // A symbol's view box, or else the image's box: what covers a name drawn under it.
+  inkBox(style: Style): RestingBox | undefined {
+    return this.inks.get(style) ?? imageBox(style);
   }
 
   // How far every box made so far reaches round its anchor.
@@ -385,6 +435,7 @@ export class PinStyles {
       (y + height) * perTwip + GLOW_ROOM,
     ];
     this.boxes.set(pin, box);
+    this.inks.set(pin, [x * perTwip, y * perTwip, (x + width) * perTwip, (y + height) * perTwip]);
     this.widen(box);
     const glow = this.glowStyle(selected, hovered, zIndex);
     return glow === undefined ? [pin] : [glow, pin];

@@ -9,6 +9,7 @@ import type Projection from "ol/proj/Projection";
 import Cluster, { type Options as ClusterOptions } from "ol/source/Cluster";
 import VectorSource from "ol/source/Vector";
 import type Style from "ol/style/Style";
+import { plainGameText } from "../data/names.ts";
 import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
 import { type IndoorAt, levelShown } from "../interiors/plans.ts";
 import type { Filters } from "../state/preferences.ts";
@@ -17,7 +18,7 @@ import { EMPTY_PROGRESS, found, type Progress } from "../state/progress-model.ts
 import { isVisible } from "./filters.ts";
 import { PIN_LAYER_Z } from "./layer-order.ts";
 import type { PinArtSet } from "./pin-art.ts";
-import { PinStyles } from "./symbols.ts";
+import { type LabelSide, PinStyles, type RestingBox } from "./symbols.ts";
 import { readMapTokens } from "./tokens.ts";
 
 export const PIN_OVERLAY = "pins";
@@ -32,6 +33,10 @@ export const STACK_DISTANCE = 8;
 
 // docs/ui.md section 7.2: half the game's 478 px label field, so a pin past the edge draws its name.
 export const PIN_RENDER_BUFFER = 250;
+
+// Fast travel: signposts and harbours, never grouped and named at every zoom (docs/ui.md 7.2, 7.6).
+export const isFastTravel = (pinType: string): boolean =>
+  pinType === "RoadSign" || pinType === "Harbor";
 
 // Zoom steps leave a resolution a rounding error away from the limit it was meant to reach.
 const SPLIT_TOLERANCE = 1 + 1e-9;
@@ -58,6 +63,8 @@ interface PinLayerState {
   filters: Filters;
   selected: FeatureId | undefined;
   labels: ReadonlyMap<FeatureId, string>;
+  separateLabels: boolean;
+  placeNames: boolean;
   grouped: boolean;
   split: number;
   hovered: FeatureLike | undefined;
@@ -114,7 +121,7 @@ function styleOf(
   if (members.length === 1 && only !== undefined) {
     const { badge } = indoorShown(state.indoor, only);
     const pin = state.styles.pin(only.pinType, selected, hovered, badge, isFound(state, only.id));
-    const text = state.labels.get(only.id);
+    const text = state.separateLabels ? undefined : state.labels.get(only.id);
     if (text === undefined) return pin;
     return [...(Array.isArray(pin) ? pin : [pin]), state.styles.label(text, selected || hovered)];
   }
@@ -139,6 +146,7 @@ class PinCluster extends Cluster<PinFeature> {
   private readonly makeCluster: (point: Point, members: Array<PinFeature>) => Feature;
   private readonly mode: () => ClusterMode;
   private readonly dense: boolean;
+  private readonly alone: (pin: FeatureLike) => boolean;
   private readonly normal = new Map<string | number, Feature>();
   private selection:
     | {
@@ -154,12 +162,14 @@ class PinCluster extends Cluster<PinFeature> {
     makeCluster: (point: Point, members: Array<PinFeature>) => Feature,
     mode: () => ClusterMode,
     dense: boolean,
+    alone: (pin: FeatureLike) => boolean,
   ) {
     super(options);
     this.selectedPin = selectedPin;
     this.makeCluster = makeCluster;
     this.mode = mode;
     this.dense = dense;
+    this.alone = alone;
   }
 
   // Clusters are reused across the frames of a zoom, in half-octave steps (docs/ui.md section 7.2).
@@ -255,9 +265,20 @@ class PinCluster extends Cluster<PinFeature> {
     } else {
       // At the split zoom only pins at about one spot stay together (docs/ui.md section 7.2).
       const distance = this.distance;
+      const geometryOf = this.geometryFunction;
+      // A null geometry keeps a pin out of every group; it is added alone below.
+      this.geometryFunction = (pin) => (this.alone(pin) ? null : geometryOf(pin));
       if (this.resolution <= split * SPLIT_TOLERANCE) this.distance = STACK_DISTANCE;
-      super.cluster();
-      this.distance = distance;
+      try {
+        super.cluster();
+      } finally {
+        this.geometryFunction = geometryOf;
+        this.distance = distance;
+      }
+      for (const pin of this.source?.getFeatures() ?? []) {
+        const geometry = this.alone(pin) ? geometryOf(pin) : null;
+        if (geometry !== null) this.features.push(this.makeCluster(geometry.clone(), [pin]));
+      }
     }
     this.normal.clear();
     for (const cluster of this.features) {
@@ -280,12 +301,15 @@ export function createFeatureLayer(
   filters: Filters,
   art: PinArtSet | undefined,
   dense = false,
+  separateLabels = false,
 ): VectorLayer<Cluster> {
   const state: PinLayerState = {
     inventory: features,
     filters,
     selected: undefined,
     labels: new Map(),
+    separateLabels,
+    placeNames: true,
     grouped: true,
     split: 0,
     hovered: undefined,
@@ -342,6 +366,10 @@ export function createFeatureLayer(
     makeCluster,
     () => state,
     dense,
+    (pin) => {
+      const entry = state.features.get(pin);
+      return entry !== undefined && isFastTravel(entry.feature.pinType);
+    },
   );
   const layer = new VectorLayer({
     source: cluster,
@@ -462,6 +490,72 @@ export function setLayerLabels(
   layer.changed();
 }
 
+export function setPlaceNames(layer: BaseLayer, shown: boolean): void {
+  stateOf(layer).placeNames = shown;
+  layer.changed();
+}
+
+export function placeOf(layer: BaseLayer, pin: FeatureLike) {
+  const state = stateOf(layer);
+  const { members } = factsOf(pin);
+  const [feature] = members;
+  if (
+    !state.placeNames ||
+    members.length !== 1 ||
+    feature === undefined ||
+    !isVisible(feature, state.filters)
+  )
+    return undefined;
+  const text = state.labels.get(feature.id);
+  return text === undefined
+    ? undefined
+    : { feature, text, active: feature.id === state.selected || pin === state.hovered };
+}
+
+const restingStyles = (state: PinLayerState, pin: FeatureLike): Array<Style> => {
+  const styles = styleOf(state, pin, true);
+  return Array.isArray(styles) ? styles : [styles];
+};
+
+// The pin's ink at rest, in CSS px round its anchor: what covers a name drawn under it.
+export function pinInkBox(layer: BaseLayer, pin: FeatureLike): RestingBox {
+  const state = stateOf(layer);
+  return restingStyles(state, pin).reduce<RestingBox>(
+    (box, style) => {
+      const ink = state.styles.inkBox(style);
+      if (ink === undefined) return box;
+      return [
+        Math.min(box[0], ink[0]),
+        Math.min(box[1], ink[1]),
+        Math.max(box[2], ink[2]),
+        Math.max(box[3], ink[3]),
+      ];
+    },
+    [0, 0, 0, 0],
+  );
+}
+
+export function placeLabelStyle(
+  layer: BaseLayer,
+  pin: FeatureLike,
+  name: string,
+  side: LabelSide = "below",
+  placed = false,
+): Style {
+  const state = stateOf(layer);
+  const glowBottom = restingStyles(state, pin).reduce(
+    (bottom, style) => Math.max(bottom, state.styles.restingBox(style)?.[3] ?? 0),
+    0,
+  );
+  return state.styles.placeLabel(
+    plainGameText(name).replaceAll(/\s+/gu, " ").trim(),
+    pinInkBox(layer, pin),
+    Math.ceil(glowBottom),
+    side,
+    placed,
+  );
+}
+
 export function setLayerGrouping(layer: VectorLayer<Cluster>, grouped: boolean): void {
   stateOf(layer).grouped = grouped;
   recluster(layer);
@@ -495,7 +589,11 @@ export function isStackResolution(layer: BaseLayer, resolution: number): boolean
 export function nameShown(layer: BaseLayer, cluster: FeatureLike): boolean {
   const state = stateOf(layer);
   const [only] = factsOf(cluster).members;
-  return only !== undefined && (only.id === state.selected || state.labels.has(only.id));
+  return (
+    only !== undefined &&
+    (only.id === state.selected ||
+      (state.separateLabels ? placeOf(layer, cluster) !== undefined : state.labels.has(only.id)))
+  );
 }
 
 // Restyles without clustering again, which would replace the hovered cluster.

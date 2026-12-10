@@ -88,16 +88,10 @@ export async function questJourney(
   expect(param(page, "quest")).toBe(quest);
   expect(param(page, "sel")).toBe(selected);
   expect(param(page, "floor")).toBe(floor);
-  // From 64 rem the quest panel starts open on every page load; below it, it starts closed and
-  // the tracker shows the quest instead.
-  const panelOpen = await page.evaluate(() => matchMedia("(min-width: 64rem)").matches);
+  // Choosing the quest from search opened the journal, and the journal remembers that.
   const panelToggle = page.getByRole("button", { name: en.quests.heading, exact: true });
-  await expect(panelToggle).toHaveAttribute("aria-expanded", String(panelOpen));
-  await expect(
-    panelOpen
-      ? page.getByRole("heading", { level: 2, name: title })
-      : page.getByRole("region", { name: en.quests.tracker }).getByText(title, { exact: true }),
-  ).toBeVisible();
+  await expect(panelToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
   await after("6-reload");
 
   // Back: one choice at a time.
@@ -106,8 +100,6 @@ export async function questJourney(
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(param(page, "sel")).toBe(selected);
   expect(param(page, "quest")).toBe(quest);
-  // With the dialog closed, open a closed panel, so that the last step finds the quest list.
-  if (!panelOpen) await panelToggle.click();
 
   await page.goBack();
   await expect.poll(() => param(page, "sel")).toBeNull();

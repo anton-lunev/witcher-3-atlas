@@ -1,0 +1,80 @@
+import { Link } from "@tanstack/react-router";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { successOf, useDataAtom, worldViewAtom } from "../data/atlas-data.ts";
+import type { AtlasEntry, RegionId, StringsFile } from "../data/schema.ts";
+import { HEADER_LINE, PANEL } from "./classes.ts";
+import { artFile, usePixelRatio } from "./gameUi.tsx";
+import { worldPlaces } from "./WorldView.tsx";
+
+type Region = AtlasEntry["regions"][number];
+
+export function RegionSwitcher(props: {
+  readonly current: RegionId;
+  readonly name: string;
+  readonly regions: ReadonlyArray<Region>;
+  readonly strings: StringsFile | undefined;
+}): ReactNode {
+  const { t } = useTranslation();
+  const ratio = usePixelRatio();
+  const world = successOf(useDataAtom(worldViewAtom));
+  // As the world view lists them: Velen's two hubs are two entries, each with its own camera.
+  const places = worldPlaces(world?.hubs ?? [], props.regions, props.strings);
+  return (
+    <div className="min-w-0">
+      <h2 className="sr-only">{props.name}</h2>
+      <Menu>
+        <MenuTrigger
+          aria-label={t("region.switch", { name: props.name })}
+          className={`${PANEL} ${HEADER_LINE} w3-sel-map h-12 max-w-full cursor-pointer gap-2.5 text-w3-muted transition-colors ease-out w3-type-header hover:bg-w3-row-hover hover:text-w3-bright aria-expanded:after:visible`}
+        >
+          <span className="truncate">{props.name}</span>
+          <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
+        </MenuTrigger>
+        <MenuContent
+          aria-label={t("home.regions")}
+          align="start"
+          sideOffset={4}
+          className={`w3-frame z-30 bg-w3-panel-solid max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain p-1`}
+        >
+          {places.map(({ key, region, hub, name }) => {
+            const current = region === props.current;
+            return (
+              <MenuItem
+                key={key}
+                value={key}
+                render={
+                  <Link
+                    to="/$region"
+                    params={{ region }}
+                    search={hub?.camera ?? {}}
+                    aria-current={current ? "page" : undefined}
+                  />
+                }
+                className="w3-sel-map flex min-h-12 cursor-pointer items-center gap-2.5 bg-w3-row px-2.5 py-1 text-w3-text transition-colors ease-out w3-type-row hover:bg-w3-row-hover hover:text-w3-bright aria-[current=page]:text-w3-bright data-[highlighted]:after:visible"
+              >
+                {hub === undefined ? (
+                  <span aria-hidden="true" className="h-10 w-11 shrink-0" />
+                ) : (
+                  <img
+                    alt=""
+                    aria-hidden="true"
+                    src={`${import.meta.env.BASE_URL}${artFile(hub.rest.files, ratio)}`}
+                    className="h-10 w-11 shrink-0 object-contain"
+                  />
+                )}
+                <span className="min-w-0 flex-1">{name}</span>
+                <CheckIcon
+                  aria-hidden="true"
+                  className={`size-4 shrink-0 ${current ? "" : "invisible"}`}
+                />
+              </MenuItem>
+            );
+          })}
+        </MenuContent>
+      </Menu>
+    </div>
+  );
+}

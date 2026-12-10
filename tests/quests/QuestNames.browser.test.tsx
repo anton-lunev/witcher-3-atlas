@@ -12,6 +12,8 @@ import { index, strings } from "./data.ts";
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
+  // These tests start from the open journal; a first visit opens it closed (docs/ui.md 6.13).
+  localStorage.setItem("atlas.questJournal", "true");
   await page.viewport(1920, 1080);
 });
 

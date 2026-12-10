@@ -14,15 +14,15 @@ import { card, map, openApp, restoreUrl, saveUrl, showing } from "../open-app.ts
 // (twice the finest view), so they form only between 4 and 8, where 40 px span 160 to 320 m.
 // Ten pins 20 m apart from (-200, -200) form one cluster, and 10 px apart at 2 m per pixel no stack;
 // at (200, 200) two pins share one spot.
-const ROW = ["RoadSign", "Harbor", "NoticeBoard"] as const;
+const ROW = ["PlayerStash", "Whetstone", "NoticeBoard"] as const;
 const FEATURES = [
   ...Array.from({ length: 10 }, (_, index) =>
     pin(`west_${index}`, ROW[index % 3]!, -200 + 20 * index, -200),
   ),
-  pin("fixture_crossing", "RoadSign", 200, 200, { nameStringId: "9000001" }),
+  pin("fixture_crossing", "PlayerStash", 200, 200, { nameStringId: "9000001" }),
   pin("crossing_board", "NoticeBoard", 200, 200),
 ];
-const CROSSING = "fixture-land/RoadSign/fixture_crossing";
+const CROSSING = "fixture-land/PlayerStash/fixture_crossing";
 const BOARD = "fixture-land/NoticeBoard/crossing_board";
 const FILES: Readonly<Record<string, unknown>> = {
   "/atlas.json": {
@@ -49,9 +49,9 @@ const FILES: Readonly<Record<string, unknown>> = {
   },
   "/data/legend.eeeeeeeeeeeeeeee.json": {
     pinTypes: [
-      { pinType: "Harbor", nameStringId: "9000202" },
+      { pinType: "Whetstone", nameStringId: "9000202" },
       { pinType: "NoticeBoard", nameStringId: "9000203" },
-      { pinType: "RoadSign", nameStringId: "9000201" },
+      { pinType: "PlayerStash", nameStringId: "9000201" },
     ],
     categories: [
       { id: "general" },
@@ -66,8 +66,8 @@ const FILES: Readonly<Record<string, unknown>> = {
     strings: {
       "9000000": "Fixture Land",
       "9000001": "Fixture Crossing",
-      "9000201": "Signpost",
-      "9000202": "Harbour",
+      "9000201": "Stash",
+      "9000202": "Grindstone",
       "9000203": "Notice board",
     },
   },
@@ -112,28 +112,28 @@ test("hovering a cluster shows a card of its pins by type, capped, and choosing 
     .getByRole("button", { name: /\(map pin\)$/ })
     .elements()
     .map((button) => button.textContent);
-  // Harbour, then Notice board, then Signpost; repeated names are numbered
+  // Grindstone, then Notice board, then Stash; repeated names are numbered
   expect(names).toEqual([
-    "Harbour 1",
-    "Harbour 2",
-    "Harbour 3",
+    "Grindstone 1",
+    "Grindstone 2",
+    "Grindstone 3",
     "Notice board 1",
     "Notice board 2",
     "Notice board 3",
-    "Signpost 1",
-    "Signpost 2",
+    "Stash 1",
+    "Stash 2",
   ]);
   expect(names).toHaveLength(CLUSTER_CARD_ROWS);
   await expect
     .element(shown.getByText(fill(en.map.cluster.more_other, { formatted: 2 })))
     .toBeVisible();
   // the pointer moves onto the card, which stays, and a row selects its pin
-  await userEvent.hover(shown.getByRole("button", { name: row("Harbour 1") }));
+  await userEvent.hover(shown.getByRole("button", { name: row("Grindstone 1") }));
   await wait(CLUSTER_CARD_GRACE_MS + 100);
-  await shown.getByRole("button", { name: row("Harbour 1") }).click();
-  await expect.poll(sel).toBe("fixture-land/Harbor/west_1");
+  await shown.getByRole("button", { name: row("Grindstone 1") }).click();
+  await expect.poll(sel).toBe("fixture-land/Whetstone/west_1");
   await expect.element(shown).not.toBeInTheDocument();
-  await expect.element(card().getByRole("heading", { name: "Harbour" })).toBeVisible();
+  await expect.element(card().getByRole("heading", { name: "Grindstone" })).toBeVisible();
 });
 
 test("the card waits for the hover delay and leaves after the grace once the pointer goes", async () => {
@@ -186,7 +186,7 @@ test("Group nearby pins, on by default, turns grouping off and is remembered", a
 });
 
 test("Escape closes only the card, with the focus on the map or in the card", async () => {
-  const west = "fixture-land/RoadSign/west_0";
+  const west = "fixture-land/PlayerStash/west_0";
   await openApp(`/fixture-land?x=0&y=0&res=2&sel=${west}`);
   await expect.element(showing(12, 12)).toBeVisible();
   await quiet();
@@ -216,7 +216,7 @@ test("a hover card closes when the map moves", async () => {
   await open(8);
   await userEvent.hover(map(), at(-110, -200, 8));
   await expect.element(cluster(10)).toBeVisible();
-  await userEvent.hover(cluster(10).getByRole("button", { name: row("Harbour 1") }));
+  await userEvent.hover(cluster(10).getByRole("button", { name: row("Grindstone 1") }));
   map().element().focus();
   await userEvent.keyboard("{ArrowRight}");
   await expect.element(cluster(10)).not.toBeInTheDocument();
@@ -265,7 +265,7 @@ test("a hover card that holds the focus stays when the pointer leaves, until Esc
   const shown = cluster(10);
   await expect.element(shown).toBeVisible();
   shown
-    .getByRole("button", { name: row("Harbour 1") })
+    .getByRole("button", { name: row("Grindstone 1") })
     .element()
     .focus();
   await userEvent.hover(map(), at(0, 1800, 8));

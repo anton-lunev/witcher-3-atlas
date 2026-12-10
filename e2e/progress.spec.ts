@@ -16,6 +16,11 @@ const settings = async (page: Page) => {
   return page.getByRole("dialog", { name: "Atlas progress" });
 };
 
+// The quest checkboxes live in the journal, which starts closed on a first visit.
+test.beforeEach(({ context }) =>
+  context.addInitScript(() => localStorage.setItem("atlas.questJournal", "true")),
+);
+
 test("ordinary edits preserve unreadable entries until a confirmed reset", async ({ page }) => {
   await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [
     KEY,

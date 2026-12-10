@@ -33,10 +33,10 @@ export function pixelToWorld(
 }
 
 // No extent: `tileUrl` decides which tiles exist.
-export function tileGridFor(layer: AvailableLayer): TileGrid {
+export function tileGridFor(layer: AvailableLayer, overview = false): TileGrid {
   return new TileGrid({
     origin: [layer.origin.x, layer.origin.y],
-    resolutions: [...layer.resolutions],
+    resolutions: overview ? [layer.resolutions[0]] : [...layer.resolutions],
     tileSize: layer.tileSize,
   });
 }
