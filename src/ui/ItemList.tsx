@@ -20,7 +20,6 @@ import type {
   ItemRef,
   LootFile,
   LootItem,
-  QuestId,
   StringId,
   StringsFile,
 } from "../data/schema.ts";
@@ -166,11 +165,11 @@ function ItemPopover(props: {
   );
 }
 
-// What sets lines apart whose names would read the same: their place among them. Only the first
-// line of a quest links it, so no two links share a name.
+// What sets lines apart whose names would read the same: their place among the lines of their name
+// in their section, and whether their name is shared anywhere in the card.
 export interface LineContext {
   readonly ordinal: readonly [number, number] | undefined;
-  readonly linksQuest: boolean;
+  readonly nameShared: boolean;
 }
 
 export function lineContexts(
@@ -178,24 +177,27 @@ export function lineContexts(
   items: ReadonlyMap<ItemId, LootItem>,
   strings: StringsFile | undefined,
 ): ReadonlyArray<ReadonlyArray<LineContext>> {
-  const keyOf = (id: ItemId, section: string) =>
-    `${itemName(strings, items.get(id)?.nameStringId, id)}\u0000${section}`;
+  const nameOf = (id: ItemId) => itemName(strings, items.get(id)?.nameStringId, id);
+  const keyOf = (id: ItemId, section: string) => `${nameOf(id)}\u0000${section}`;
   const totals = new Map<string, number>();
+  const names = new Map<string, number>();
   for (const { section, ids } of groups) {
-    for (const id of ids) totals.set(keyOf(id, section), (totals.get(keyOf(id, section)) ?? 0) + 1);
+    for (const id of ids) {
+      totals.set(keyOf(id, section), (totals.get(keyOf(id, section)) ?? 0) + 1);
+      names.set(nameOf(id), (names.get(nameOf(id)) ?? 0) + 1);
+    }
   }
   const seen = new Map<string, number>();
-  const quests = new Set<QuestId>();
   return groups.map(({ section, ids }) =>
     ids.map((id) => {
       const key = keyOf(id, section);
       const total = totals.get(key) ?? 1;
       const number = (seen.get(key) ?? 0) + 1;
       seen.set(key, number);
-      const quest = items.get(id)?.questId;
-      const linksQuest = quest !== undefined && !quests.has(quest);
-      if (quest !== undefined) quests.add(quest);
-      return { ordinal: total > 1 ? ([number, total] as const) : undefined, linksQuest };
+      return {
+        ordinal: total > 1 ? ([number, total] as const) : undefined,
+        nameShared: (names.get(nameOf(id)) ?? 0) > 1,
+      };
     }),
   );
 }
@@ -214,8 +216,17 @@ export function ItemLine(props: {
   const tips = use(ItemTips);
   const { item, strings } = props;
   const name = itemName(strings, item?.nameStringId, props.id);
-  const quest = props.context?.linksQuest === false ? undefined : item?.questId;
+  const quest = item?.questId;
   const ordinal = props.context?.ordinal;
+  const label =
+    ordinal === undefined
+      ? t("catalog.itemIn", { name, section: props.section })
+      : t("catalog.itemInNumbered", {
+          name,
+          section: props.section,
+          number: formatNumber(ordinal[0], i18n.language),
+          total: formatNumber(ordinal[1], i18n.language),
+        });
   const content = (
     <>
       <ItemIcon icon={item?.icon} />
@@ -227,20 +238,7 @@ export function ItemLine(props: {
       {tips === undefined ? (
         <span className="flex items-center gap-2">{content}</span>
       ) : (
-        <ItemPopover
-          id={props.id}
-          tips={tips}
-          label={
-            ordinal === undefined
-              ? t("catalog.itemIn", { name, section: props.section })
-              : t("catalog.itemInNumbered", {
-                  name,
-                  section: props.section,
-                  number: formatNumber(ordinal[0], i18n.language),
-                  total: formatNumber(ordinal[1], i18n.language),
-                })
-          }
-        >
+        <ItemPopover id={props.id} tips={tips} label={label}>
           {content}
         </ItemPopover>
       )}
@@ -248,6 +246,8 @@ export function ItemLine(props: {
       {quest === undefined ? null : (
         <QuestLink
           quest={quest}
+          // Named after its item, so two items of one quest in a card each keep a link of their own.
+          owner={props.context?.nameShared === true ? label : name}
           title={textOf(
             strings,
             props.loot?.quests?.find((each) => each.id === quest)?.titleStringId,

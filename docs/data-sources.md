@@ -1457,8 +1457,8 @@ What the game's inventory tooltip shows of an item that its definition holds (`t
 | An opened armour tooltip (the Order of the Flaming Rose armor) | one file, 42,842 B, 6,572 B gzip |
 | An opened diagram tooltip (its diagram) | one file, 29,197 B, 5,375 B gzip, and the icons of what it crafts and of its ingredients |
 | Shown weapons and armour | 359 |
-| Main stat and required level as a range | 111 (the Order of the Flaming Rose armor: armour 204–209, level 35–36; its B variant 200–205, 35–36) |
-| As one value | 49 (the Tesham Mutna steel sword, a relic: 356, level 39; the Viper venomous silver sword, witcher gear: 514, level 39; the Ofieri crossbow: level 21) |
+| Required level as a range | 107 (the Order of the Flaming Rose armor: armour 204–209, level 35–36; its B variant 200–205, 35–36) |
+| Required level as one value | 53 (the Tesham Mutna steel sword, a relic: 356, level 39; the Viper venomous silver sword, witcher gear: 514, level 39; the Ofieri crossbow: level 21), 4 of them rusty swords whose rolled damage, 4–20, all stands for level 1 |
 | "Scales with level" | 199 (the Superior Dol Blathanna sword, Arbitrator) |
 | "Scales with level" in merchant stock | 301, the 199 and 102 with a level range |
 

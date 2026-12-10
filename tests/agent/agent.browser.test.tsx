@@ -563,10 +563,21 @@ test("an agent finds a notable item and opens the collapsed loot groups on deman
   expect(duplicates()).toEqual([]);
   await act({ ref: "Fixture Sword", action: "setOpen", args: [false] });
   await expect.element(tip).not.toBeInTheDocument();
-  // Two items of one quest: only the first line links it, so the link's name stays unique.
-  const questLink = fill(en.catalog.questLink, { name: "The Fixture Errand" });
-  await expect.element(card().getByText("Fixture Seal")).toBeVisible();
-  expect(card().getByRole("button", { name: questLink, exact: true }).all()).toHaveLength(1);
+  // Two items of one quest: each links it, named after its item.
+  const questLink = (owner: string) =>
+    fill(en.catalog.questLinkOf, {
+      label: fill(en.catalog.questLink, { name: "The Fixture Errand" }),
+      owner,
+    });
+  await expect
+    .element(card().getByRole("button", { name: questLink("Fixture Letter"), exact: true }))
+    .toBeVisible();
+  await expect
+    .element(card().getByRole("button", { name: questLink("Fixture Seal"), exact: true }))
+    .toBeVisible();
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([questLink("Fixture Letter"), questLink("Fixture Seal")]),
+  );
   expect(duplicates()).toEqual([]);
   // "Chest" is the atlas's word for the kind, so no guide gets a link for it.
   await expect.element(card().getByRole("link")).not.toBeInTheDocument();

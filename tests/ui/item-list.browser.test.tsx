@@ -331,10 +331,11 @@ test("a quest item's line opens its quest in the journal", async () => {
   const opened: Array<QuestId> = [];
   const view = await render(lines((quest) => () => opened.push(quest)));
   // By keyboard: the pointer the last test left on a line may open a popover over the others.
-  page
-    .getByRole("button", { name: en.catalog.questLink.replace("{{name}}", "The Fixture Errand") })
-    .element()
-    .focus();
+  // The link names its item, so two items of one quest each keep a link of their own.
+  const link = en.catalog.questLinkOf
+    .replace("{{label}}", en.catalog.questLink.replace("{{name}}", "The Fixture Errand"))
+    .replace("{{owner}}", "Fixture Seal");
+  page.getByRole("button", { name: link }).element().focus();
   await userEvent.keyboard("{Enter}");
   expect(opened).toEqual([Q1]);
   await view.unmount();
@@ -343,10 +344,6 @@ test("a quest item's line opens its quest in the journal", async () => {
   await expect
     .element(page.getByText(en.catalog.questLink.replace("{{name}}", "The Fixture Errand")))
     .toBeVisible();
-  expect(
-    page
-      .getByRole("button", { name: en.catalog.questLink.replace("{{name}}", "The Fixture Errand") })
-      .query(),
-  ).toBeNull();
+  expect(page.getByRole("button", { name: link }).query()).toBeNull();
   await plain.unmount();
 });
