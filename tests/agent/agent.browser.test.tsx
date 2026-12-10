@@ -483,6 +483,19 @@ test("each legend row can be toggled through the bridge", async () => {
   }
 });
 
+test("an agent collapses the desktop legend with its Filters toggle and opens it again", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  const toggle = page.getByRole("button", { name: en.filters.heading });
+  const legend = page.getByRole("region", { name: en.filters.heading });
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+  await act({ ref: en.filters.heading, action: "press" });
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect.element(legend).not.toBeInTheDocument();
+  expect(localStorage.getItem("atlas.legendOpen")).toBe("false");
+  await act({ ref: en.filters.heading, action: "press" });
+  await expect.element(legend).toBeVisible();
+});
+
 const duplicates = (): Array<string> => {
   const labels = onPage().map((entry) => entry.label ?? "");
   return [...new Set(labels.filter((label, at) => labels.indexOf(label) !== at))];
