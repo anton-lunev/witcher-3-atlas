@@ -17,6 +17,8 @@ import {
   pinsNear,
   placeLabelStyle,
   placeOf,
+  placeRanks,
+  yieldsToName,
 } from "./features.ts";
 import { imageBox, LABEL_ROOM, type LabelSide, type RestingBox } from "./symbols.ts";
 
@@ -222,7 +224,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         ink = moved(pinInkBox(pins, near), nearX, nearY);
         inks.set(near, ink);
       }
-      return ink;
+      return { pin: near, ink };
     });
     return { boxes, obstacles };
   };
@@ -231,20 +233,34 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     travel: ReadonlyArray<{ readonly pin: FeatureLike; readonly place: Place }>,
     resolution: number,
     panels: ReadonlyArray<RestingBox>,
+    suppressed: ReadonlySet<FeatureId>,
   ): Plan["sides"] => {
     const sides = new Map<FeatureId, LabelSide>();
     const inks = new Map<FeatureLike, RestingBox>();
     const placed: Array<RestingBox> = [];
+    const { top } = placeRanks(pins);
     for (const { pin, place } of travel) {
       const { boxes, obstacles } = sidesOf(pin, place, resolution, inks);
-      // Pins come first: with no side clear of them, other names and the panels, the name waits.
-      const index = boxes.findIndex(
-        (box) =>
-          box !== undefined &&
-          !placed.some((other) => overlaps(textOf(box), other)) &&
-          !panels.some((panel) => overlaps(textOf(box), panel)) &&
-          !obstacles.some((ink) => overlaps(box, ink)),
-      );
+      // A harbour and its signpost are one destination with one name: the other's pin is its own.
+      const key = nameKey(place.text);
+      const twin = (near: FeatureLike) => {
+        const other = placeOf(pins, near);
+        return (
+          other !== undefined && suppressed.has(other.feature.id) && nameKey(other.text) === key
+        );
+      };
+      const free = (box: RestingBox | undefined, blocks: (pin: FeatureLike) => boolean) =>
+        box !== undefined &&
+        !placed.some((other) => overlaps(textOf(box), other)) &&
+        !panels.some((panel) => overlaps(textOf(box), panel)) &&
+        !obstacles.some(({ pin: near, ink }) => blocks(near) && !twin(near) && overlaps(box, ink));
+      // Pins come first: with no side clear of them, other names and the panels, the name waits,
+      // unless it is a hub, which may cover a group's badge or a low-value pin.
+      const clear = boxes.findIndex((box) => free(box, () => true));
+      const index =
+        clear === -1 && top.has(place.feature.id)
+          ? boxes.findIndex((box) => free(box, (near) => !yieldsToName(near)))
+          : clear;
       const box = boxes[index];
       const side = SIDES[index];
       if (box === undefined || side === undefined) continue;
@@ -267,7 +283,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       const index = boxes.findIndex(
         (box) =>
           box !== undefined &&
-          !obstacles.some((ink) => overlaps(textOf(box), ink)) &&
+          !obstacles.some(({ ink }) => overlaps(textOf(box), ink)) &&
           !panels.some((panel) => overlaps(textOf(box), panel)),
       );
       const side = SIDES[index];
@@ -296,6 +312,9 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       plan?.close === close && plan.sourceRevision === sourceRevision && plan.version === version
         ? plan.suppressed
         : duplicateNames(candidates.map(({ place }) => place));
+    // Hubs first within a priority, so the places players navigate by claim their sides.
+    const { scores } = placeRanks(pins);
+    const score = ({ feature }: Place) => scores.get(feature.id) ?? 0;
     const travel = candidates
       .filter(
         ({ place }) => isFastTravel(place.feature.pinType) && !suppressed.has(place.feature.id),
@@ -303,6 +322,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       .sort(
         (a, b) =>
           priority(a.place) - priority(b.place) ||
+          score(b.place) - score(a.place) ||
           a.place.feature.id.localeCompare(b.place.feature.id),
       );
     const others = close
@@ -322,7 +342,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       version,
       cover,
       suppressed,
-      sides: placeTravelNames(travel, resolution, panels),
+      sides: placeTravelNames(travel, resolution, panels, suppressed),
       underSides: placeOtherNames(others, resolution, panels),
     };
     return plan;

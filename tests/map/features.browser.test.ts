@@ -365,6 +365,98 @@ test("a fast-travel name takes the first side clear of pins, and waits for a clo
   expect(await drawn()).toEqual([travel.id]);
 });
 
+test("a signpost with more pins within 250 m places its name before a quieter one beside it", async () => {
+  // z sorts after a by id, but three boards lie within 250 m of z and just beyond it from a.
+  const quiet = feature("a", "RoadSign", 0, 0);
+  const hub = feature("z", "RoadSign", 8, 0);
+  const boards = [0, 1, 2].map((step) => feature(`board${step}`, "NoticeBoard", 181 - step, 173));
+  const { map, layer } = await mount(DEFAULT, [quiet, hub, ...boards], true);
+  map.getView().setResolution(2);
+  const { placed } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [quiet.id, "Fixture Crossing"],
+      [hub.id, "Fixture Market"],
+    ]),
+  );
+  // The hub claims the default side below; the quiet name takes another or waits.
+  const [, hubDown = 0] = (await placed()).get("z") ?? [];
+  expect(hubDown).toBeGreaterThan(20);
+});
+
+test("a top-ranked signpost name may cover low-value pins, never a pin a player clicks", async () => {
+  const hub = feature("hub", "RoadSign", 0, 0);
+  // Pins within 250 m that rank the hub first, far from its name.
+  const boards = [0, 1, 2].map((step) => feature(`board${step}`, "NoticeBoard", 150 - step, 150));
+  const quiet = feature("quiet", "RoadSign", -200, -150);
+  const around = (tag: string, kind: string, x: number, y: number) => [
+    feature(`${tag}below`, kind, x, y - 40),
+    feature(`${tag}right`, kind, x + 60, y),
+    feature(`${tag}left`, kind, x - 60, y),
+    feature(`${tag}above`, kind, x, y + 40),
+  ];
+  const trees = [...around("h", "HollowTree", 0, 0), ...around("q", "HollowTree", -200, -150)];
+  const { map, layer } = await mount(DEFAULT, [hub, quiet, ...boards, ...trees], true);
+  const { placed, drawn } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [hub.id, "Fixture Market"],
+      [quiet.id, "Fixture Crossing"],
+    ]),
+  );
+  // The hub takes its first side over a hollow tree; the quiet name, not top-ranked, waits.
+  const sides = await placed();
+  const [, hubDown = 0] = sides.get("hub") ?? [];
+  expect(hubDown).toBeGreaterThan(20);
+  expect(sides.has("quiet")).toBe(false);
+  // Notice boards on every side: the hub waits too.
+  setLayerFeatures(layer, [hub, quiet, ...boards, ...around("h", "NoticeBoard", 0, 0)]);
+  expect(await drawn()).not.toContain(hub.id);
+});
+
+test("a signpost's name may cover its own harbour's pin, which draws no name of its own", async () => {
+  const sign = feature("sign", "RoadSign", 0, 0);
+  const harbour = feature("harbour", "Harbor", 0, -40);
+  const { map, layer } = await mount(DEFAULT, [sign, harbour], true);
+  const { placed } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [sign.id, "Fixture Harbour"],
+      [harbour.id, "Fixture Harbour"],
+    ]),
+  );
+  // One destination, one name: the signpost's, on its default side below, over the harbour's pin.
+  const sides = await placed();
+  expect([...sides.keys()]).toEqual(["sign"]);
+  const [, down = 0] = sides.get("sign") ?? [];
+  expect(down).toBeGreaterThan(20);
+});
+
+test("a top-ranked signpost name may cover a group's badge", async () => {
+  const hub = feature("hub", "RoadSign", 0, 0);
+  const boards = [0, 1, 2].map((step) => feature(`board${step}`, "NoticeBoard", 150 - step, 150));
+  // Two boards a pixel apart on each side: grouped, each pair is one badge.
+  const pairs = [
+    [0, -80],
+    [120, 0],
+    [-120, 0],
+    [0, 80],
+  ].flatMap(([x = 0, y = 0], step) => [
+    feature(`pair${step}a`, "NoticeBoard", x, y),
+    feature(`pair${step}b`, "NoticeBoard", x + 2, y),
+  ]);
+  const { map, layer } = await mount(DEFAULT, [hub, ...boards, ...pairs], true);
+  map.getView().setResolution(2);
+  const { placed, names } = drawPlaceNames(map, layer, new Map([[hub.id, "Fixture Market"]]));
+  setLayerGrouping(layer, true);
+  names.restyle();
+  expect(groups(layer)).toContain("pair0apair0b");
+  expect((await placed()).has("hub")).toBe(true);
+});
+
 test("in a pile of signposts only the names with a side clear of the pins and names show", async () => {
   // 1 px apart, farther out than the place-name zoom, where pins at about one spot do not fan out.
   const signs = ["a", "b", "c", "d", "e"].map((tag, step) => feature(tag, "RoadSign", 2 * step, 0));

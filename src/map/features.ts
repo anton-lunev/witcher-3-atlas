@@ -16,6 +16,7 @@ import type { Filters } from "../state/preferences.ts";
 import { EMPTY_ALIASES, progressKeyOf, type ProgressAliases } from "../state/feature-progress.ts";
 import { EMPTY_PROGRESS, found, type Progress } from "../state/progress-model.ts";
 import { PIN_ZOOM } from "./camera.ts";
+import { isKnownPinType } from "./categories.ts";
 import { isVisible } from "./filters.ts";
 import { PIN_LAYER_Z } from "./layer-order.ts";
 import type { PinArtSet } from "./pin-art.ts";
@@ -43,6 +44,19 @@ export const PIN_RENDER_BUFFER = 250;
 // Fast travel: signposts and harbours, never grouped and named at every zoom (docs/ui.md 7.2, 7.6).
 export const isFastTravel = (pinType: string): boolean =>
   pinType === "RoadSign" || pinType === "Harbor";
+
+// docs/ui.md section 7.6, Hubs: the pins a top-ranked name may cover when no side is clear, the
+// catalogue finds and the kinds the game's map menu lists last; and the reach that ranks a hub.
+const LOW_VALUE: ReadonlySet<string> = new Set([
+  "Container",
+  "HollowTree",
+  "Beehive",
+  "Herb",
+  "Bed",
+  "MagicLamp",
+]);
+const HUB_METRES = 250;
+const HUB_SHARE = 4;
 
 // The URL keeps a resolution to three digits, up to 0.5% off the split it was at; zoom steps are √2.
 const SPLIT_TOLERANCE = 1.005;
@@ -641,6 +655,51 @@ export function refreshLayerTokens(layer: VectorLayer<Cluster>): void {
   styles.setTokens(readMapTokens(document.documentElement));
   layer.getSource()?.setDistance(CLUSTER_DISTANCE * styles.groupScale());
   layer.changed();
+}
+
+// A group's badge, or a pin worth less than a top-ranked place's name.
+export function yieldsToName(cluster: FeatureLike): boolean {
+  const { members } = factsOf(cluster);
+  const [only] = members;
+  return members.length > 1 || (only !== undefined && LOW_VALUE.has(only.pinType));
+}
+
+export interface PlaceRanks {
+  // How many of the region's pins lie within HUB_METRES of each signpost and harbour.
+  readonly scores: ReadonlyMap<FeatureId, number>;
+  // The top quarter of them by that count, those with any.
+  readonly top: ReadonlySet<FeatureId>;
+}
+
+const ranks = new WeakMap<ReadonlyArray<AtlasFeature>, PlaceRanks>();
+
+// Counted from the game's own pins, not the catalogue's, so a catalogue filter changes no rank.
+export function placeRanks(layer: BaseLayer): PlaceRanks {
+  const { inventory } = stateOf(layer);
+  const known = ranks.get(inventory);
+  if (known !== undefined) return known;
+  const counted = inventory.filter(
+    ({ pinType }) => isKnownPinType(pinType) && !LOW_VALUE.has(pinType),
+  );
+  const scores = new Map(
+    inventory
+      .filter(({ pinType }) => isFastTravel(pinType))
+      .map((place) => [
+        place.id,
+        counted.filter(
+          (other) =>
+            other !== place &&
+            (other.position.x - place.position.x) ** 2 +
+              (other.position.y - place.position.y) ** 2 <=
+              HUB_METRES ** 2,
+        ).length,
+      ]),
+  );
+  const ranked = [...scores].filter(([, score]) => score > 0).sort(([, a], [, b]) => b - a);
+  const top = new Set(ranked.slice(0, Math.ceil(scores.size / HUB_SHARE)).map(([id]) => id));
+  const result = { scores, top };
+  ranks.set(inventory, result);
+  return result;
 }
 
 export function clusterMembers(cluster: FeatureLike): ReadonlyArray<FeatureId> {
