@@ -1,7 +1,7 @@
 import { useAtom } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Toggle } from "@ui-sdk/react/toggle";
-import { MapIcon } from "lucide-react";
+import { MapIcon, MinusIcon, PlusIcon } from "lucide-react";
 import type { Coordinate } from "ol/coordinate";
 import { containsCoordinate, getCenter, getHeight, getWidth } from "ol/extent";
 import OlMap from "ol/Map";
@@ -22,6 +22,7 @@ import { overviewAtom } from "../state/preferences.ts";
 import { PANEL } from "../ui/classes.ts";
 import { createOverviewLayer } from "./layers.ts";
 import { useMap } from "./MapContext.ts";
+import { zoomBy } from "./motion.ts";
 import { layerExtent } from "./region.ts";
 
 const WIDE = "(min-width: 48rem)";
@@ -38,9 +39,13 @@ const overlaps = (one: DOMRect, other: DOMRect): boolean =>
   one.top < other.bottom &&
   other.top < one.bottom;
 
+const CORNER_BUTTON =
+  "w3-sel-map relative grid size-9 cursor-pointer place-items-center text-w3-muted transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright lg:h-12";
+
 export function RegionOverview(props: {
   readonly region: LoadedRegion;
   readonly card: HTMLElement | null;
+  readonly zoomKeys?: { readonly in: string | undefined; readonly out: string | undefined };
 }): ReactNode {
   const { t } = useTranslation();
   const [choice, setChoice] = useAtom(overviewAtom);
@@ -48,26 +53,32 @@ export function RegionOverview(props: {
   const requested = choice ?? wideScreen;
   const frame = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const zoom = useRef<HTMLDivElement>(null);
   const [overlapsCard, setOverlapsCard] = useState(false);
   const [toggleOverlapsCard, setToggleOverlapsCard] = useState(false);
+  const [zoomOverlapsCard, setZoomOverlapsCard] = useState(false);
   const card = props.card;
   useLayoutEffect(() => {
     const element = frame.current;
     const button = toggle.current;
-    if (card === null || button === null) {
+    const zoomButtons = zoom.current;
+    if (card === null || button === null || zoomButtons === null) {
       setOverlapsCard(false);
       setToggleOverlapsCard(false);
+      setZoomOverlapsCard(false);
       return;
     }
     const measure = () => {
       const cardBox = card.getBoundingClientRect();
       setOverlapsCard(element !== null && overlaps(element.getBoundingClientRect(), cardBox));
       setToggleOverlapsCard(overlaps(button.getBoundingClientRect(), cardBox));
+      setZoomOverlapsCard(overlaps(zoomButtons.getBoundingClientRect(), cardBox));
     };
     measure();
     const observer = new ResizeObserver(measure);
     if (element !== null) observer.observe(element);
     observer.observe(button);
+    observer.observe(zoomButtons);
     observer.observe(card);
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, { passive: true });
@@ -98,6 +109,9 @@ export function RegionOverview(props: {
           </div>
         </div>
       ) : null}
+      <div ref={zoom} className={`pointer-events-auto ${zoomOverlapsCard ? "invisible" : ""}`}>
+        <ZoomButtons keys={props.zoomKeys} />
+      </div>
       <Toggle
         ref={toggle}
         pressed={requested && !overlapsCard}
@@ -105,10 +119,50 @@ export function RegionOverview(props: {
         onPressedChange={setChoice}
         aria-label={t("overview.show")}
         title={t("overview.show")}
-        className={`${PANEL} pointer-events-auto w3-sel-map relative grid size-9 cursor-pointer ${toggleOverlapsCard ? "invisible" : ""} place-items-center text-w3-muted hover:bg-w3-row-hover aria-pressed:text-w3-bright lg:h-12`}
+        className={`${PANEL} pointer-events-auto ${CORNER_BUTTON} ${toggleOverlapsCard ? "invisible" : ""} aria-pressed:text-w3-bright`}
       >
         <MapIcon aria-hidden="true" className="size-4" />
       </Toggle>
+    </div>
+  );
+}
+
+function ZoomButtons(props: {
+  readonly keys: { readonly in: string | undefined; readonly out: string | undefined } | undefined;
+}): ReactNode {
+  const { t } = useTranslation();
+  const map = useMap();
+  const view = map.getView();
+  const zoom = useSyncExternalStore(
+    (changed) => {
+      map.on("moveend", changed);
+      return () => map.un("moveend", changed);
+    },
+    () => view.getZoom(),
+  );
+  const button = `${CORNER_BUTTON} disabled:cursor-default disabled:text-w3-disabled disabled:hover:bg-transparent`;
+  return (
+    <div className={`${PANEL} flex`}>
+      <Button
+        aria-label={t("overview.zoomOut")}
+        title={t("overview.zoomOut")}
+        aria-keyshortcuts={props.keys?.out}
+        disabled={zoom !== undefined && zoom <= view.getMinZoom()}
+        className={button}
+        onClick={() => zoomBy(view, -1)}
+      >
+        <MinusIcon aria-hidden="true" className="size-4" />
+      </Button>
+      <Button
+        aria-label={t("overview.zoomIn")}
+        title={t("overview.zoomIn")}
+        aria-keyshortcuts={props.keys?.in}
+        disabled={zoom !== undefined && zoom >= view.getMaxZoom()}
+        className={button}
+        onClick={() => zoomBy(view, 1)}
+      >
+        <PlusIcon aria-hidden="true" className="size-4" />
+      </Button>
     </div>
   );
 }

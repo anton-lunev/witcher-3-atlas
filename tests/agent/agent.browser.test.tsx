@@ -151,6 +151,10 @@ test("an agent pans with the overview and changes map display preferences", asyn
   expect(layers).not.toHaveBeenCalled();
   expect(placeLabels.map((layer) => layer.getRevision())).toEqual(revisions);
 
+  await act({ ref: en.overview.zoomOut, action: "press" });
+  await expect.poll(() => param("res")).toBe("1");
+  await act({ ref: en.overview.zoomIn, action: "press" });
+  await expect.poll(() => param("res")).toBe("0.5");
   await act({ ref: en.overview.show, action: "setPressed", args: [false] });
   await expect.element(overview).not.toBeInTheDocument();
   await expect.poll(() => localStorage.getItem("atlas.overview")).toBe("false");

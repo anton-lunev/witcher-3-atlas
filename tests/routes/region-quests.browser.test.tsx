@@ -634,7 +634,7 @@ test("a long desktop journal leaves room for the feature card and the legend", a
   await page.viewport(1280, 720);
   await page.getByRole("button", { name: en.feature.close }).click();
   await expect.element(card()).not.toBeInTheDocument();
-  await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(456, 0);
+  await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(404, 0);
   await page.getByRole("button", { name: en.overview.show }).click();
   await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(640, 0);
   for (const width of [1024, 1048]) {

@@ -70,7 +70,7 @@ import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
 import { countFeatures, ownSwitchFilters } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
-import { moveTo, prefersReducedMotion } from "../map/motion.ts";
+import { moveTo, prefersReducedMotion, zoomBy } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
 import { RegionOverview } from "../map/RegionOverview.tsx";
 import { mapMarkers, markersOnLevels, type Focus } from "../quests/model.ts";
@@ -496,6 +496,11 @@ function RegionPage(): ReactNode {
       indoor.goInside(floor, feature.id);
     }
   };
+  // The focused map zooms with its own keys.
+  const zoomFromKeys = (delta: 1 | -1) => {
+    if (map !== undefined && document.activeElement !== map.getTargetElement())
+      zoomBy(map.getView(), delta);
+  };
   const focusSearch = () => searchField.current?.focus();
   const toggleFilters = () => setFiltersOpen((open) => !open);
   const toggleQuests = () => {
@@ -531,7 +536,7 @@ function RegionPage(): ReactNode {
 
   const screen = (
     <div
-      className={`${MAP_SCREEN} flex flex-col gap-2.5 max-lg:pt-2.5 lg:block lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-overview-viewport]]:[--spacing-w3-journal-bottom:--spacing(66)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
+      className={`${MAP_SCREEN} flex flex-col gap-2.5 max-lg:pt-2.5 lg:block lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-overview-viewport]]:[--spacing-w3-journal-bottom:--spacing(79)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
     >
       <MapShortcuts
         handlers={{
@@ -540,6 +545,8 @@ function RegionPage(): ReactNode {
           close,
           // The desktop legend has its own toggle; F stays a phone key, so the hint bar keeps its room.
           filters: dialogOpen || desktop ? undefined : toggleFilters,
+          zoomIn: dialogOpen ? undefined : () => zoomFromKeys(1),
+          zoomOut: dialogOpen ? undefined : () => zoomFromKeys(-1),
           floorDown: dialogOpen ? undefined : indoor.floorDown,
           floorUp: dialogOpen ? undefined : indoor.floorUp,
           help: dialogOpen ? undefined : showHelp,
@@ -827,7 +834,11 @@ function RegionPage(): ReactNode {
             }}
           />
           {/* Below the desktop layout the card sits in the page, not over the map. */}
-          <RegionOverview region={region} card={desktop ? cardBox : null} />
+          <RegionOverview
+            region={region}
+            card={desktop ? cardBox : null}
+            zoomKeys={{ in: ariaKeys(["zoomIn"]), out: ariaKeys(["zoomOut"]) }}
+          />
         </AtlasMap>
       </div>
       <div className={STAGE}>

@@ -27,6 +27,16 @@ export const shortcuts = [
     hint: (t) => t("shortcuts.hints.filters"),
   },
   {
+    id: "zoomIn",
+    hotkey: "+",
+    label: (t) => t("shortcuts.zoomIn"),
+  },
+  {
+    id: "zoomOut",
+    hotkey: "-",
+    label: (t) => t("shortcuts.zoomOut"),
+  },
+  {
     id: "floorDown",
     hotkey: "[",
     label: (t) => t("shortcuts.floorDown"),

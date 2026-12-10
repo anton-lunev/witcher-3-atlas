@@ -20,3 +20,14 @@ export function fitTo(view: View, extent: Extent, padding: number): void {
     duration: prefersReducedMotion() ? 0 : MOVE_DURATION_MS,
   });
 }
+
+// One zoom level in or out about the centre, as the wheel steps; nothing past either limit.
+export function zoomBy(view: View, delta: 1 | -1): void {
+  const current = view.getZoom();
+  if (current === undefined) return;
+  const zoom = view.getConstrainedZoom(current + delta, delta);
+  if (zoom === undefined || zoom === current) return;
+  view.cancelAnimations();
+  if (prefersReducedMotion()) view.setZoom(zoom);
+  else view.animate({ zoom, duration: MOVE_DURATION_MS });
+}

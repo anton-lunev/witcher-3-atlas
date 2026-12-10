@@ -227,7 +227,9 @@ export default interface Resources {
     },
     "overview": {
       "centre": "Centre map on region",
-      "show": "Show overview"
+      "show": "Show overview",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
     },
     "pin": {
       "hollowTree": "Hollow tree",
@@ -368,7 +370,9 @@ export default interface Resources {
       "quests": "Open or close the quest panel",
       "search": "Go to the search field",
       "searchPalette": "Go to the search field, even from another field",
-      "singleKeys": "Single-key shortcuts"
+      "singleKeys": "Single-key shortcuts",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
     }
   }
 }

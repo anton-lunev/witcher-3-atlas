@@ -73,7 +73,9 @@
   },
   "overview": {
     "show": "Show overview",
-    "centre": "Centre map on region"
+    "centre": "Centre map on region",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out"
   },
   "cycler": {
     "previous": "Previous {{name}} pin ({{id}})",
@@ -160,6 +162,8 @@
     "searchPalette": "Go to the search field, even from another field",
     "close": "Close the card or the filter panel, or clear the selection",
     "filters": "Open or close the filter panel",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
     "floorDown": "Floor below",
     "floorUp": "Floor above",
     "help": "Show this list",

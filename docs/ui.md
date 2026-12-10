@@ -575,7 +575,7 @@ Plan 04 Task 1's table, with Task 15's changes and Plan 05's `Q` row:
 |---|---|---|
 | Tab | Anywhere | Reaches the search field, the quest panel's toggle and the panel, the Filters button, every legend row, the map, the shortcut list opener, the Indoor maps check box, the level picker, and the card's buttons. Inside the shortcut list it reaches the single-key switch and Close. |
 | Arrow keys | Map focused | Pan |
-| `+`, `-` | Map focused | Zoom in, zoom out |
+| `+`, `-` | Anywhere but a text field | Zoom in, zoom out, one zoom level about the centre; the focused map takes them through OpenLayers' own keyboard zoom, so a key zooms once |
 | `/`, Ctrl+K (⌘ K on macOS) | Anywhere but a text field; Ctrl+K in a text field too | Focus the search field |
 | Up, Down | Search field | Move through the results |
 | Enter | Search field | Choose the active result |
@@ -590,7 +590,7 @@ Plan 04 Task 1's table, with Task 15's changes and Plan 05's `Q` row:
 
 The map has no key for the world view: the owner found Space odd for it (2026-12-09). The back control is the first control in the page's tab order. Choosing a pin, a cluster member, a quest start or a quest, on the map, in search, from a cycler or a card, adds a history entry, so the browser's Back (Alt+Left) undoes the choice and returns the camera it moved; choosing the place already selected, pans, zooms, floors and clearing the selection replace the current entry, so Back never steps through camera moves (the Fable critique's D11, 2026-12-10).
 
-The list of shortcuts has a switch for the single-key shortcuts (`/`, `F`, `[`, `]`, `?`, `Q`), on by default. Turned off, Ctrl+K and Escape still work (WCAG 2.1.4). The game has no zoom indicator and the atlas adds none; the map zooms with the wheel, a pinch, and `+` and `-`.
+The list of shortcuts has a switch for the single-key shortcuts (`/`, `F`, `+`, `-`, `[`, `]`, `?`, `Q`), on by default. Turned off, Ctrl+K and Escape still work (WCAG 2.1.4), and the focused map still zooms with `+` and `-`. The game has no zoom indicator and the atlas adds none; the map zooms with the wheel, a pinch, `+` and `-`, and the zoom buttons by the overview (section 6.19), so a pointer without a wheel or a switch can zoom too.
 
 ### 6.13 Quest panel and journal
 
@@ -705,7 +705,9 @@ The inset and its toggle share the bottom-right map corner. The overview uses th
 
 A click centres the main view at the clicked point and preserves its zoom. A drag of 4 CSS px or more pans, retaining the grab point when the drag starts inside the rectangle. Touch uses the same interaction. Activating the inset with the keyboard or the UI SDK bridge centres on the region. The Show overview toggle saves an explicit preference in `atlas.overview`. With no preference, the inset shows from `md` (48 rem) and hides below it. Its frame follows the region's aspect ratio and fits within 13 × 8.5 rem on desktop, above the key hints. While it is visible, the journal gives it vertical clearance. The tall phone layout clears the fixed attribution.
 
-The inset hides temporarily when its frame intersects the measured feature card. The unused frame keeps its dimensions for collision checks while hidden. The card keeps its base width and the toggle stays anchored in the lower right. The toggle makes the same rectangle check on its own box and hides while it intersects the card, which happens from 1024 to 1223 px wide, where the card reaches the toggle's column. Resizing, scrolling, or closing the card can bring the inset and toggle back without changing the stored preference. Below 64 rem the card sits in the page above the map, not over it, so it hides neither.
+Between the inset and its toggle sit Zoom out and Zoom in (`overview.zoomOut`, `overview.zoomIn`), two buttons in one map panel frame, each as large as the toggle (36 px wide, 48 px tall from 64 rem, 36 px below), with lucide's minus and plus in the muted text colour, the row hover fill and the map selection frame on focus. Each steps one zoom level about the centre, eased over 250 ms (section 8), and disables at its end of the zoom range. They name `+` and `-` in `aria-keyshortcuts`. Side by side above the toggle rather than beside it: at 1280 px a row of three would reach under the feature card, while the pair ends left of the card from 1256 px. The 52 px they add to the column raise the journal's clearance above the overview from 264 to 316 px.
+
+The inset hides temporarily when its frame intersects the measured feature card. The unused frame keeps its dimensions for collision checks while hidden. The card keeps its base width and the toggle stays anchored in the lower right. The toggle and the zoom buttons each make the same rectangle check on their own box and hide while it intersects the card: the toggle from 1024 to 1223 px wide, where the card reaches the toggle's column, the zoom buttons from 1024 to 1255 px. Resizing, scrolling, or closing the card can bring the inset and toggle back without changing the stored preference. Below 64 rem the card sits in the page above the map, not over it, so it hides neither.
 
 ### 6.20 Pin-type navigation
 
@@ -878,7 +880,7 @@ On 2026-12-09 the owner dropped both navigation bars. The map and vignette fill 
 | Indoor maps | 60, 970, 42 px tall | Bottom left | The check box row (overlay 406, section 6.17) |
 | Fan-work attribution | 4 px from the left and bottom edges | Bottom left | Atlas (section 6.3) |
 | Quest journal toggle | right edge x 1874, top y 10, 48 px tall | Top right, on the region box's row | The game's quest box at (1874, 175), worldmap 648 |
-| Quest panel | top y 68, right edge x 1874, 594 px wide; bottom inset 264 px with the overview and at least 80 px otherwise | Top right, under the toggle | Atlas (sections 6.13 and 6.19) |
+| Quest panel | top y 68, right edge x 1874, 594 px wide; bottom inset 316 px with the overview and at least 80 px otherwise | Top right, under the toggle | Atlas (sections 6.13 and 6.19) |
 | Back control and region menu | back 60, 10, 48 × 48; menu from x 112 | Top left | Atlas header (sections 6.7 and 6.16) |
 | Overview and toggle | right edge x 1874, bottom y 1012 | Bottom right | Atlas overview (section 6.19) |
 | Feature card | anchor bottom at y 1014, left edge x 702 | Bottom centre | Worldmap 656, where the anchor bottom was y 974 |

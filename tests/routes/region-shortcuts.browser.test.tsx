@@ -132,10 +132,12 @@ const registered = (on: ReadonlyArray<string>): string =>
     "quests",
     "search",
     "searchPalette",
+    "zoomIn",
+    "zoomOut",
   ]
     .map((id) => `${id}:${on.includes(id) ? "on" : "off"}`)
     .join(",");
-const PAGE_KEYS = ["help", "quests", "search", "searchPalette"];
+const PAGE_KEYS = ["help", "quests", "search", "searchPalette", "zoomIn", "zoomOut"];
 const hints = () => page.getByTestId("shortcut-hints");
 const hintKeys = () => [...hints().element().querySelectorAll("kbd")].map((key) => key.textContent);
 
@@ -353,6 +355,8 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
     "Ctrl+K",
     "Esc",
     "F",
+    "+",
+    "-",
     "[",
     "]",
     "?",
@@ -636,4 +640,29 @@ test("the back control goes home, first in the header, with no key of its own", 
   expect(location.pathname).toBe("/fixture-land");
   await back.click();
   await expect.poll(() => location.pathname).toBe("/");
+});
+
+test("+ and - zoom one level from anywhere but a text field, once on the focused map, and so do the buttons", async () => {
+  await open("/fixture-land?x=0&y=0&res=1");
+  blur();
+  await userEvent.keyboard("+");
+  await expect.poll(() => param("res")).toBe("0.5");
+  await userEvent.keyboard("-");
+  await expect.poll(() => param("res")).toBe("1");
+  map().element().focus();
+  await userEvent.keyboard("+");
+  await expect.poll(() => param("res")).toBe("0.5");
+  await quiet();
+  expect(param("res")).toBe("0.5");
+  await field().click();
+  await userEvent.keyboard("-");
+  await quiet();
+  expect(param("res")).toBe("0.5");
+  const zoomOut = page.getByRole("button", { name: en.overview.zoomOut });
+  const zoomIn = page.getByRole("button", { name: en.overview.zoomIn });
+  await expect.element(zoomOut).toHaveAttribute("aria-keyshortcuts", "-");
+  await zoomOut.click();
+  await expect.poll(() => param("res")).toBe("1");
+  await zoomIn.click();
+  await expect.poll(() => param("res")).toBe("0.5");
 });
