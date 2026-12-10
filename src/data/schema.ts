@@ -147,6 +147,7 @@ export const RegionManifest = Schema.Struct({
     features: Schema.String,
     interiors: Schema.optionalKey(Schema.String),
     quests: Schema.optionalKey(Schema.String),
+    merchants: Schema.optionalKey(Schema.String),
     // The herb points, every container, and the small part of the containers shown by default.
     herbs: Schema.optionalKey(Schema.String),
     containers: Schema.optionalKey(Schema.String),
@@ -457,7 +458,7 @@ export const ItemQuality = Schema.Int.check(Schema.isBetween({ minimum: 1, maxim
 
 export const LootItem = Schema.Struct({
   id: ItemId,
-  // Present for an item a shipped container, herb or shop table can give.
+  // Present for an item a shipped container, herb or merchant stock table can give.
   nameStringId: Schema.optionalKey(StringId),
   category: Schema.String,
   // 4 is relic, 5 witcher gear.
@@ -627,6 +628,152 @@ export const ContainersFile = Schema.Struct({
   }),
 );
 export type ContainersFile = typeof ContainersFile.Type;
+
+// Merchants and craftsmen: where the game spawns each vendor, what kind it is and what it sells
+// (docs/data-sources.md, Merchants).
+export const MerchantId = Schema.String.pipe(Schema.brand("MerchantId"));
+export type MerchantId = typeof MerchantId.Type;
+
+// "day" when the time slot holds 12:00.
+export const MerchantSchedule = Schema.Literals(["day", "night"]);
+export type MerchantSchedule = typeof MerchantSchedule.Type;
+
+// An action point's `layer` is the depot path of the layer that places it; `tag` is absent when
+// the community action names that layer but no tags.
+export const MerchantLocation = Schema.TaggedUnion({
+  ActionPoint: {
+    position: WorldPosition,
+    tag: Schema.optionalKey(Schema.String),
+    layer: Schema.String,
+    schedule: MerchantSchedule,
+  },
+  Cached: { position: WorldPosition, phase: Schema.String },
+  EncounterArea: { centre: WorldPosition },
+  Unresolved: {
+    reason: Schema.Literals(["tag-not-placed", "no-position"]),
+    tag: Schema.optionalKey(Schema.String),
+  },
+});
+export type MerchantLocation = typeof MerchantLocation.Type;
+
+// What must hold for the phase, as the game stores it. `first` marks an encounter's first quest
+// phase; a quest node with a single unnamed phase adds no condition.
+export const MerchantCondition = Schema.TaggedUnion({
+  Fact: {
+    fact: Schema.String,
+    operator: Schema.Literals(["=", "!=", "<", "<=", ">", ">="]),
+    value: Schema.Int,
+  },
+  EncounterPhase: { phase: Schema.optionalKey(Schema.String), first: Schema.Boolean },
+  StoryPhase: { phase: Schema.String },
+  CreatureGroup: { group: Schema.String },
+  HiddenLayer: { layer: Schema.String },
+  DisabledEncounter: {},
+  Other: { className: Schema.String },
+});
+export type MerchantCondition = typeof MerchantCondition.Type;
+
+export const MerchantInterior = Schema.Struct({ instanceId: InteriorId, floorId: FloorId });
+export type MerchantInterior = typeof MerchantInterior.Type;
+
+export const MerchantSource = Schema.TaggedUnion({
+  // `spawnTree` is the included tree that defines the creature, absent for the encounter's own.
+  Encounter: {
+    bundle: Schema.String,
+    depotPath: Schema.String,
+    chunk: Schema.Natural,
+    definition: Schema.String,
+    spawnTree: Schema.optionalKey(Schema.String),
+  },
+  Community: {
+    bundle: Schema.String,
+    depotPath: Schema.String,
+    entry: Schema.Natural,
+    entity: Schema.Natural,
+  },
+});
+export type MerchantSource = typeof MerchantSource.Type;
+
+// "new-game" when game data proves the phase holds in a new game: every condition is a fact
+// that holds at 0. Any other condition makes it "story" (docs/data-sources.md, Merchants).
+export const MerchantAvailability = Schema.Literals(["new-game", "story"]);
+export type MerchantAvailability = typeof MerchantAvailability.Type;
+
+export const MerchantPhase = Schema.Struct({
+  location: MerchantLocation,
+  conditions: Schema.Array(MerchantCondition),
+  availability: MerchantAvailability,
+  interior: Schema.optionalKey(MerchantInterior),
+  source: MerchantSource,
+});
+export type MerchantPhase = typeof MerchantPhase.Type;
+
+export const CraftsmanType = Schema.Literals([
+  "Undefined",
+  "Smith",
+  "Armorer",
+  "Crafter",
+  "Enchanter",
+]);
+export type CraftsmanType = typeof CraftsmanType.Type;
+
+export const CraftsmanLevel = Schema.Literals([
+  "Undefined",
+  "Journeyman",
+  "Master",
+  "GrandMaster",
+  "ArchMaster",
+]);
+export type CraftsmanLevel = typeof CraftsmanLevel.Type;
+
+// `EInventoryFundsType` without its prefix; "Avg" is the script's default.
+export const MerchantFunds = Schema.Literals([
+  "Unlimited",
+  "Rich",
+  "Avg",
+  "Poor",
+  "RichQuickStart",
+  "Broke",
+]);
+export type MerchantFunds = typeof MerchantFunds.Type;
+
+// The default phase's location, conditions, availability, interior and source, then the other
+// phases as alternatives. One merchant per NPC source: an encounter definition, or one template
+// in a community file and its add-on twin.
+export const Merchant = Schema.Struct({
+  id: MerchantId,
+  template: Schema.String,
+  pinType: Schema.String,
+  pinTypes: Schema.NonEmptyArray(Schema.String),
+  // The template's `displayName`.
+  nameStringId: Schema.optionalKey(StringId),
+  craftsman: Schema.Array(Schema.Struct({ type: CraftsmanType, level: CraftsmanLevel })),
+  stock: Schema.Array(LootTableId),
+  funds: MerchantFunds,
+  expansion: Expansion,
+  location: MerchantLocation,
+  conditions: Schema.Array(MerchantCondition),
+  availability: MerchantAvailability,
+  interior: Schema.optionalKey(MerchantInterior),
+  alternatives: Schema.Array(MerchantPhase),
+  source: MerchantSource,
+});
+export type Merchant = typeof Merchant.Type;
+
+// The game's name and description of each pin type the file's merchants use (`map_location_<type>`).
+export const MerchantPinType = Schema.Struct({
+  pinType: Schema.String,
+  nameStringId: Schema.optionalKey(StringId),
+  descriptionStringId: Schema.optionalKey(StringId),
+});
+export type MerchantPinType = typeof MerchantPinType.Type;
+
+export const MerchantsFile = Schema.Struct({
+  region: RegionId,
+  pinTypes: Schema.Array(MerchantPinType),
+  merchants: Schema.Array(Merchant),
+});
+export type MerchantsFile = typeof MerchantsFile.Type;
 
 // An element's box in twips of the game's 1920 × 1080 stage (20 per pixel): x, y, width, height.
 export const ViewBox = Schema.Tuple([

@@ -9,7 +9,6 @@ import {
   guaranteedItems,
   oddsOf,
   readLootIndex,
-  shopTables,
 } from "../../tools/extract/loot.ts";
 import { gameWith, readJson, text, withStageContext } from "./helpers.ts";
 
@@ -87,7 +86,6 @@ test("an add-on's definition of a table replaces the base game's, and a file hol
   expect(replaced?.entries).toEqual([
     { item: "Map", quantity: { min: 1, max: 1 }, level: { min: 12, max: 0 }, chance: 100 },
   ]);
-  expect(shopTables(index)).toEqual(["_store__smith"]);
 });
 
 test("an item's quality is the highest minimum of its base abilities, and the Quest tag marks a quest item", () => {

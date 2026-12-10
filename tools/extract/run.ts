@@ -7,6 +7,7 @@ import {
   type FeatureId,
   type FloorId,
   LocaleTag,
+  type MerchantSource,
   RegionManifest,
   StringId,
   StringsFile,
@@ -29,9 +30,16 @@ import { type RegionHerbs, buildHerbs } from "./herbs.ts";
 import { scanLayers } from "./layers.ts";
 import { buildLegend } from "./legend.ts";
 import { createLootPlacementCollector } from "./loot-placements.ts";
-import { buildLoot, readLootIndex, shopTables } from "./loot.ts";
+import { buildLoot, readLootIndex } from "./loot.ts";
 import { type StringTable, keyHash, readStringTable } from "./locales.ts";
 import { stableJson } from "./json.ts";
+import {
+  type EncounterMerchant,
+  buildMerchants,
+  createMerchantCollector,
+  readMerchantSources,
+  reportMerchantTemplates,
+} from "./merchants.ts";
 import { buildPinSymbols } from "./pin-symbols.ts";
 import {
   buildQuests,
@@ -215,8 +223,13 @@ async function extractOpened(
 
   const questSources = readQuestSources(game, regions);
   const hiddenGroups = hiddenLayerGroups(game);
+  const merchantSources = readMerchantSources(game);
+  const merchantEncounters: Array<EncounterMerchant> = [];
+  const merchantTemplates = new Set<string>();
+  const unplacedMerchants: Array<MerchantSource> = [];
   const loot = readLootIndex(game);
-  const usedTables = new Set(shopTables(loot));
+  // The tables a shipped container, herb or merchant draws from; only their items' names ship.
+  const usedTables = new Set<string>();
   const pinTypes = new Set<string>();
   const floorPictures = new Set<string>();
   const entries: Array<AtlasEntry["regions"][number]> = [];
@@ -226,12 +239,14 @@ async function extractOpened(
     const collector = createInteriorCollector(game);
     const places = createTagIndex();
     const collectibles = createCollectibleCollector(game, hiddenGroups);
+    const merchantCollector = createMerchantCollector(game, merchantSources, hiddenGroups);
     const placements = createLootPlacementCollector(game, hiddenGroups);
     if (detailed) {
       scanLayers(game, region.worldDirs, [
         collector.visitor,
         places.visitor,
         collectibles.visitor,
+        merchantCollector.visitor,
         placements.visitor,
       ]);
       collectibles.report(coverage, region.id);
@@ -243,6 +258,7 @@ async function extractOpened(
     const tiles = await buildRegionTiles(context, region, regionDir, features, detailed);
     let interiors: RegionInteriors | undefined;
     let quests: string | undefined;
+    let merchants: string | undefined;
     let herbs: RegionHerbs | undefined;
     let containers: RegionContainers | undefined;
     if (detailed) {
@@ -262,6 +278,21 @@ async function extractOpened(
         },
         tiles.bounds,
       );
+      const regionMerchants = buildMerchants(context, region, regionDir, {
+        sources: merchantSources,
+        encounters: merchantCollector.merchants(),
+        layerPoints: merchantCollector.actionPoints(),
+        places,
+        interiors: interiors?.index,
+        hidden: hiddenGroups,
+      });
+      merchants = regionMerchants.file;
+      unplacedMerchants.push(...regionMerchants.unplaced);
+      merchantEncounters.push(...merchantCollector.merchants());
+      for (const merchant of regionMerchants.merchants) {
+        merchantTemplates.add(merchant.template);
+        for (const table of merchant.stock) usedTables.add(table);
+      }
       herbs = buildHerbs(
         context,
         region,
@@ -305,6 +336,7 @@ async function extractOpened(
         features: file,
         ...(interiors === undefined ? {} : { interiors: interiors.file }),
         ...(quests === undefined ? {} : { quests }),
+        ...(merchants === undefined ? {} : { merchants }),
         ...(herbs === undefined ? {} : { herbs: herbs.file }),
         ...(containers === undefined
           ? {}
@@ -327,6 +359,14 @@ async function extractOpened(
     });
   }
   reportQuestsWithoutRegion(context, questSources);
+  reportMerchantTemplates(
+    context,
+    merchantSources,
+    merchantEncounters,
+    merchantTemplates,
+    known.every((id) => detail.includes(id)),
+    unplacedMerchants,
+  );
   if (detail.length > 0) {
     const interiorPictures = interiorTextures(textures).size;
     coverage.source({

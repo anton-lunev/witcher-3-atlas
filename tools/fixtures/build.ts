@@ -7,6 +7,7 @@ import { ENGLISH_LANGUAGE_KEY, PLAIN_LANGUAGE_KEY, keyHash } from "../extract/lo
 import { byPath } from "../hash.ts";
 import { collectiblesPart } from "./collectibles.ts";
 import { interiorsPart } from "./interiors.ts";
+import { merchantsPart } from "./merchants.ts";
 import { lootPart } from "./loot.ts";
 import { pinSymbolsPart } from "./pin-symbols.ts";
 import { pinsPart } from "./pins.ts";
@@ -42,6 +43,7 @@ export const FIXTURE_PARTS: ReadonlyArray<FixturePart> = [
   interiorsPart,
   questsPart,
   collectiblesPart,
+  merchantsPart,
   lootPart,
 ];
 

@@ -105,6 +105,7 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
     readJson(join(out, atlas.locales[0]!.strings)),
   );
   expect(strings.strings).toEqual({
+    "175619": "Innkeeper",
     "9000000": "Fixture Land",
     "9000001": "Fixture Crossing",
     "9000200": "Entrance",
@@ -143,5 +144,15 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
     "9000706": "Fixture Wine",
     "9000707": "Fixture Bolt",
     "9000708": "Fixture Lute",
+    "9000800": "Fixture Smith",
+    "9000801": "Fixture Armorer",
+    "9000802": "Fixture Herbalist",
+    "9000803": "Fixture Innkeeper",
+    "9000810": "Shopkeeper",
+    "9000811": "Buys and sells goods.",
+    "9000812": "Blacksmith",
+    "9000813": "Archmaster",
+    "9000814": "Herbalist",
+    "9000815": "Sells herbs and potions.",
   });
 });

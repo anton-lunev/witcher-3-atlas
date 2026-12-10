@@ -10,6 +10,7 @@ import {
   InteriorIndex,
   LegendFile,
   LootFile,
+  MerchantsFile,
   PinSymbolsFile,
   QuestIndex,
   RegionManifest,
@@ -46,10 +47,13 @@ const decodeRegion = Schema.decodeUnknownSync(RegionManifest);
 const decodeInteriors = Schema.decodeUnknownSync(InteriorIndex);
 const decodeFeatures = Schema.decodeUnknownSync(FeaturesFile);
 const decodeQuests = Schema.decodeUnknownSync(QuestIndex);
+const decodeMerchants = Schema.decodeUnknownSync(MerchantsFile);
 const decodeStrings = Schema.decodeUnknownSync(StringsFile);
 const decodeLegend = Schema.decodeUnknownSync(LegendFile);
 const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
 const decodeUiElements = Schema.decodeUnknownSync(UiElementsFile);
+// Stock names the game's own merchants name but no loot definition defines (docs/data-sources.md, Merchants).
+export const UNDEFINED_STOCK: ReadonlySet<string> = new Set(["_store__LW_DLC_Enchanter"]);
 const decodeLoot = Schema.decodeUnknownSync(LootFile);
 const decodeHerbs = Schema.decodeUnknownSync(HerbsFile);
 const decodeContainers = Schema.decodeUnknownSync(ContainersFile);
@@ -183,7 +187,8 @@ export function validateDist(
     const manifest = readManifest(region.manifest, decodeRegion);
     if (manifest === undefined) continue;
     const manifestDir = posix.dirname(region.manifest);
-    const { features, interiors, quests, herbs, containers, featuredContainers } = manifest.files;
+    const { features, interiors, quests, merchants, herbs, containers, featuredContainers } =
+      manifest.files;
     readManifest(posix.join(manifestDir, features), decodeFeatures);
     if (herbs !== undefined) {
       const name = posix.join(manifestDir, herbs);
@@ -201,6 +206,14 @@ export function validateDist(
       }
     }
     if (quests !== undefined) readManifest(posix.join(manifestDir, quests), decodeQuests);
+    if (merchants !== undefined) {
+      const file = posix.join(manifestDir, merchants);
+      for (const merchant of readManifest(file, decodeMerchants)?.merchants ?? []) {
+        for (const table of merchant.stock) {
+          if (!UNDEFINED_STOCK.has(table)) requireTable(file, table);
+        }
+      }
+    }
     if (interiors !== undefined) {
       const index = readManifest(posix.join(manifestDir, interiors), decodeInteriors);
       for (const interior of index?.interiors ?? []) {

@@ -18,8 +18,6 @@ import { type XmlElement, elementsUnder, parseXml } from "./xml.ts";
 export const ITEMS_FOLDER = /^(?:dlc\/[^/]+\/data\/)?gameplay\/items\/[^/]+\.xml$/;
 /** The New Game+ folders, compared with `ITEMS_FOLDER` for the coverage report only. */
 export const ITEMS_PLUS_FOLDER = /^(?:dlc\/[^/]+\/data\/)?gameplay\/items_plus\/[^/]+\.xml$/;
-/** A loot file of shop stock: its tables are the ones merchants point to. */
-export const SHOP_FILE = /shop[^/]*\.xml$/;
 /** The tag of a quest item (`IsItemQuest`, `inventoryComponent.ws`). */
 export const QUEST_TAG = "Quest";
 /** The quality from which the game autosaves on pick-up: relic and above (`inventoryComponent.ws` lines 5089–5106). */
@@ -319,7 +317,7 @@ const byName = Order.String;
 /**
  * The loot stage: writes `loot.<hash>.json` into the context's data folder with every table
  * of `index` and every item a table names, sorted by ID. An item that a table of `used` (the
- * tables a shipped container, herb or shop can draw from) can give carries its name, marked
+ * tables a shipped container, herb or merchant draws from) can give carries its name, marked
  * for the strings file. Adds the `loot-tables` and `items` coverage rows, an unresolved row
  * per item a table names that no file defines, per used item without a name, and per
  * `items_plus` file that differs. Returns the file name, relative to the data folder.
@@ -401,11 +399,4 @@ export function buildLoot(
   });
   const file = decodeLoot({ files: index.files, items, tables });
   return writeHashed(context.dataDir, "loot", "json", stableJson(encodeLoot(file)));
-}
-
-/** The tables of `index` that shop files define, which merchants draw their stock from. */
-export function shopTables(index: LootIndex): ReadonlyArray<string> {
-  return [...index.tables.values()]
-    .filter((table) => SHOP_FILE.test(index.files[table.file]?.depotPath ?? ""))
-    .map((table) => table.name);
 }

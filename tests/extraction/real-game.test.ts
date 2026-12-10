@@ -8,6 +8,7 @@ import {
   InteriorIndex,
   LegendFile,
   LootFile,
+  MerchantsFile,
   PinSymbolsFile,
   type QuestLocation,
   RegionManifest,
@@ -439,7 +440,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       { family: "pins", region: "velen-novigrad", found: 419, emitted: 419, skipped: [] },
       { family: "pins", region: "vizima", found: 1, emitted: 1, skipped: [] },
       { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
-      { family: "strings", found: 4464, emitted: 4464, skipped: [] },
+      { family: "strings", found: 4276, emitted: 4276, skipped: [] },
     ]);
     expect(coverage.collisions).toHaveLength(7);
     expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(19);
@@ -461,11 +462,119 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       },
     ]);
 
-    expect(Object.keys(strings.strings)).toHaveLength(4464);
+    expect(Object.keys(strings.strings)).toHaveLength(4276);
     expect(strings.strings).toMatchObject({
       "1079710": "Downwarren",
       "1079778": "Velen - No Man's Land",
     });
+
+    // docs/data-sources.md, section Merchants, part Counts.
+    const velenAtlas = loadAtlas(first, "velen-novigrad");
+    const merchants = Schema.decodeUnknownSync(MerchantsFile)(
+      readJson(join(velenAtlas.regionDir, velenAtlas.manifest.files.merchants!)),
+    ).merchants;
+    const tally = (values: ReadonlyArray<string>): Record<string, number> => {
+      const counts: Record<string, number> = {};
+      for (const value of values) counts[value] = (counts[value] ?? 0) + 1;
+      return counts;
+    };
+    expect(tally(merchants.map((merchant) => merchant.pinType))).toEqual({
+      Shopkeeper: 73,
+      Herbalist: 12,
+      Innkeeper: 12,
+      Blacksmith: 9,
+      Armorer: 7,
+      Alchemic: 5,
+      Hairdresser: 5,
+      Enchanter: 4,
+    });
+    expect(tally(merchants.map((merchant) => merchant.location._tag))).toEqual({
+      ActionPoint: 115,
+      EncounterArea: 8,
+      Unresolved: 2,
+      Cached: 2,
+    });
+    expect(tally(merchants.map((merchant) => merchant.availability))).toEqual({
+      story: 72,
+      "new-game": 55,
+    });
+    expect(merchants.filter((merchant) => merchant.interior !== undefined)).toHaveLength(36);
+    expect(merchants.flatMap((merchant) => merchant.alternatives)).toHaveLength(168);
+    expect(merchants.filter((merchant) => merchant.nameStringId !== undefined)).toHaveLength(127);
+    // One community entry is one merchant: Keira's Velen phases are alternatives of one record,
+    // and a quest-named phase such as `sq101_sex` never leads while a neutral one exists.
+    const keira = merchants.filter((merchant) =>
+      merchant.template.endsWith("secondary_npcs/keira_metz.w2ent"),
+    );
+    expect(keira.map((merchant) => [merchant.id, merchant.conditions])).toEqual([
+      ["velen-novigrad/Alchemic/keira_metz", [{ _tag: "StoryPhase", phase: "keira_metz_default" }]],
+    ]);
+    expect(
+      keira[0]!.alternatives.some((phase) =>
+        phase.conditions.some(
+          (condition) => condition._tag === "StoryPhase" && condition.phase === "sq101_sex",
+        ),
+      ),
+    ).toBe(true);
+    expect(coverage.sources.filter((row) => row.family.startsWith("merchant"))).toEqual([
+      {
+        family: "merchant-phases",
+        found: 341,
+        emitted: 295,
+        skipped: [
+          { reason: "alternative phase without a place", count: 38 },
+          { reason: "placed in another region", count: 8 },
+        ],
+      },
+      {
+        family: "merchant-phases",
+        region: "velen-novigrad",
+        found: 341,
+        emitted: 295,
+        skipped: [
+          { reason: "alternative phase without a place", count: 38 },
+          { reason: "placed in another region", count: 8 },
+        ],
+      },
+      {
+        family: "merchant-templates",
+        found: 200,
+        emitted: 88,
+        // Only Velen and Novigrad's layers are scanned here, so the other templates are not sorted
+        // into reasons.
+        skipped: [{ reason: "not shipped, and not every region was scanned", count: 112 }],
+      },
+      {
+        family: "merchants",
+        found: 131,
+        emitted: 127,
+        skipped: [{ reason: "shares an action point with another source", count: 4 }],
+      },
+      {
+        family: "merchants",
+        region: "velen-novigrad",
+        found: 131,
+        emitted: 127,
+        skipped: [{ reason: "shares an action point with another source", count: 4 }],
+      },
+    ]);
+    expect(coverage.unresolved.filter((row) => row.kind === "merchant")).toEqual([
+      {
+        kind: "merchant",
+        reference: "quests/secondary_npcs/community_files/keira_metz.w2comm#4",
+        reason: "no-position: no phase is placed, and its file names worlds of several regions",
+      },
+      {
+        kind: "merchant",
+        reference: "velen-novigrad/Shopkeeper/q309_olivier_no_shop",
+        reason: "no-position",
+      },
+      {
+        kind: "merchant",
+        reference: "velen-novigrad/Shopkeeper/toderas_village_trader_01",
+        reason: "tag-not-placed: toderas_village_trader_01",
+      },
+    ]);
 
     const legend = Schema.decodeUnknownSync(LegendFile)(readJson(join(first, entry.legend)));
     expect(legend.pinTypes).toHaveLength(34);
@@ -933,6 +1042,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "item-name",
       "items-plus",
       "loot-item",
+      "merchant",
       "pin-custom-name",
       "quest",
       "quest-outside-map",
@@ -953,7 +1063,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       ["container-loot-table", "item-name", "items-plus", "loot-item"].map(
         (kind) => unresolvedKinds.filter((each) => each === kind).length,
       ),
-    ).toEqual([6, 28, 45, 18]);
+    ).toEqual([6, 4, 45, 18]);
 
     const velen = entry.regions.find((region) => region.id === "velen-novigrad")!;
     const regionDir = dirname(join(first, velen.manifest));

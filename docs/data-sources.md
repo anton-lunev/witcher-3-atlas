@@ -1394,7 +1394,7 @@ Every loot table and item the game defines is read from XML files in the bundles
 - **Quality** is the highest `<quality min>` of the item's base abilities, from any of the files; only a whole number from 1 to 5 is kept. The game treats quality 4 and above as relic or better (`components/inventoryComponent.ws` lines 801–804 and 5089–5106 request an autosave when such an item or a `Quest` item is picked up).
 - **Quest item:** the tag `Quest` in `<tags>`.
 - **Name:** `localisation_key_name` through the text table's key hash (`useKey`). An empty key counts as none.
-- The loot file holds every item a table names, defined or not. Only items of a table that a shipped container, herb or shop can draw from carry a `nameStringId`, so only their names go into the strings files. An item without a key, or whose key is not in the English table, is an `item-name` row; an item a table names that no file defines is a `loot-item` row.
+- The loot file holds every item a table names, defined or not. Only items of a table that a shipped container, herb or merchant (its `stock`) can draw from carry a `nameStringId`, so only their names go into the strings files. An item without a key, or whose key is not in the English table, is an `item-name` row; an item a table names that no file defines is a `loot-item` row.
 
 ### Counts
 
@@ -1404,7 +1404,7 @@ Every loot table and item the game defines is read from XML files in the bundles
 | Entries: `Guaranteed`, `Pool`, `Stated`, `Unstated` | 1,638; 6,780; 5,432; 588 (14,438 in all) |
 | Entries with a level gate | 3,710 |
 | Items read; written (named by a table) | 4,944; 2,615 (1,166 with a quality, 392 quest items) |
-| Items with a name in the strings file (every region extracted) | 2,269 |
+| Items with a name in the strings file (every region extracted) | 2,258 |
 | Unresolved: items in no file; used items without a name | 18 (gwent cards, `mq7023_*`, `th700_*`, `poi_car_a_01_*`, `q702_dog_token`); 39 (mostly `Guard Lvl1/2` and `Knight Geralt` armour whose keys the table lacks) |
 | `loot.<hash>.json` | 1.72 MB, 128 KB gzip |
 
@@ -1810,3 +1810,157 @@ Not verified:
 - Why 33 cache tags and 159 journal pins have no entity anywhere.
 - Whether an interior area's polygon equals the walkable cave or building. It is the minimap's trigger region. Component-kind interiors were not part of the inside test.
 - Save files, and references to quests by GUID inside them.
+
+## Merchants
+
+Where each vendor and craftsman stands, what kind they are and which stock tables they sell from. Read on 2026-12-09 from build `5.0.0.1145604` by `tools/extract/merchants.ts`, in every detail region. Merchants are never placed in layers: no layer entity has a merchant template as its `template`. Each is spawned, by an encounter's spawn tree or by a community, at action points the world places.
+
+### The templates
+
+A merchant is a `.w2ent` with a `W3MerchantComponent` or a `W3CraftsmanComponent` (which extends it). The extractor finds them by a byte search for the two class names over every `.w2ent` (about 6 s), then parses each hit. 200 templates in this build:
+
+| Kind | Templates |
+|---|---|
+| `Shopkeeper` | 73 |
+| `Innkeeper` | 29 |
+| `Blacksmith` | 26 |
+| `Armorer` | 21 |
+| `Herbalist` | 16 |
+| `Alchemic` | 12 |
+| `Hairdresser` | 9 |
+| `WineMerchant` | 6 |
+| `Enchanter` | 4 |
+| `DyeMerchant` | 2 |
+| `Cammerlengo` | 1 |
+| `Archmaster` | 1 |
+
+- **Pin type.** `mapPinType` (`EMerchantMapPinType`), default `EMMPT_Shopkeeper` when not stored, maps to the names of `GetMapPinType` (`scripts\game\components\merchantComponent.ws` lines 27–58): `EMMPT_Alchemist` is `Alchemic`, `EMMPT_DyeTrader` `DyeMerchant`, `EMMPT_WineTrader` `WineMerchant`, the others their own name. A craftsman with any `craftsmanData` entry at `ECL_Arch_Master` is `Archmaster` (`craftsmanComponent.ws` lines 17–29). The atlas keeps one pin type per template; `pinTypes` lists it as an array so a later reading can add more.
+- **Craftsman.** `craftsmanData[] { type: ECT_*, level: ECL_* }`, as `{ type, level }` with the prefix dropped and `Arch_Master`/`Grand_Master` written `ArchMaster`/`GrandMaster`.
+- **Stock.** The `containers[].name` of the template's own `CR4LootParam` chunks, distinct and sorted, empty names left out. These are loot table names (`<loot name>` in `def_loot_shops.xml` and the add-ons' shop tables), the `LootTableId` of the loot file; the extractor does not read the loot XML. Two templates (`q109_keira`, `zoltan_chivay`) name more tables in templates they include than in their own compiled parameters; the compiled ones are what the game loads, so only those are kept. 8 templates have no loot parameter.
+- **Funds.** `CInventoryComponent.fundsType`, default `EInventoryFunds_Avg` (`inventoryComponent.ws` lines 102–125).
+- **Name (M5).** 199 of the 200 templates store a `displayName` on their entity object (`W3MerchantNPC` 196, `CNewNPC` 4). It is worth showing: next to generic names ("Merchant", "Innkeep", "Herbalist") it holds personal ones ("Keira Metz", "Zoltan Chivay", "Hattori", "Fergus Graem", "Marquise Serenity"). The atlas ships it as the optional `nameStringId`. The game's own map pin shows only the type.
+
+### Pin type labels
+
+The map names a merchant pin by its type (`scripts\game\gui\menus\mapMenu.ws` lines 1308–1334), and the merchants file lists the label and description string of each type it uses (`pinTypes`):
+
+| Type | Label | Description |
+|---|---|---|
+| `Shopkeeper`, `Blacksmith`, `Armorer`, `Hairdresser`, `Alchemic` | key `map_location_<type>` | key `map_description_<type>` |
+| `Herbalist` | key `herbalist` | key `map_description_alchemic` |
+| `Innkeeper` | string 175619 ("Innkeep") | key `map_description_shopkeeper` |
+| `Enchanter` | key `panel_map_enchanter_pin_name` ("Runewright") | key `panel_map_enchanter_pin_description` |
+| Any other (`Archmaster`, `WineMerchant`, `DyeMerchant`, `Cammerlengo`, `BoatBuilder`) | the `default` branch, lines 1388–1399: key `map_location_<type>` | key `map_description_<type>` |
+
+All of them resolve in the English table; `Archmaster` is "Grandmaster Smith".
+
+### Encounters
+
+A layer entity `CEncounter` holds `creatureDefinition[]` (`CEncounterCreatureDefinition { definitionName, entityTemplate }`) and a `spawnTree`. The extractor walks the tree from its root by handle, since condition and AI chunks have no parent and are reached only through handles:
+
+- `CSpawnTreeQuestNode.spawnPhases[]` are the encounter's quest phases, `CSpawnTreeQuestPhase { nodeName }`. The first is active when a game starts.
+- `CSpawnTreeConditionNode.conditions[]` gate their children: `W3FactCondition { fact, factValue, operator EO_* }`, `CSpawnConditionFact { fact, value, compare CF_* }` and `W3CreaturesGroupEnabledCondition { groupName }`; any other class is kept by its name.
+- `CSpawnTreeTimetableEntry { begin, end }` (game seconds) gives the time slot of its entries.
+- `CCreatureEntry` and `CSpawnTreeEntrySubDefinition` name a `creatureDefinition`; a `CCreaturePartyEntry`'s initializers apply to its members.
+- `CSpawnTreeIncludeTreeNode.spawnTree` imports a `.spawntree`, whose `CSpawnTree` root has its own `rootNode` and `creatureDefinition[]`. When both define a name, the encounter's own definition wins (84 encounter definitions in Velen and Novigrad are the encounter's own, 9 come from an included tree). 81 `.spawntree` files define a merchant creature, directly or through a tree they include.
+- The action point tags of an entry are those of every chunk reachable from it: `CSpawnTreeInitializerActionpointSpawner.spawner.tags` and `apTags` (`CSimpleActionPointSelector`, under `CSpawnTreeInitializerSmartWorkAI` → `CAINpcWorkIdle`).
+
+An encounter in a layer of a group hidden at start (Collectibles, Hidden at start) adds the condition `HiddenLayer`; one stored with `enabled` false adds `DisabledEncounter`.
+
+### Communities
+
+A `.w2comm` (51 files, 81 merchant entries) lists `communityTable[].entities[].entityTemplate` and `storyPhases[] { storyPhaseName.tags, timetableName, cachedMapPinPosition }`. The timetable `storyPhaseTimetable[] { name, actionCategies[] { time, actions[] { layerName, actionCategories[] { apTags } } } }` names action point tags; `layerName` is `<layer>;<world folder>\<world>`. Each slot runs from its `time` to the next slot's. Spawn point tags are not read.
+
+A phase belongs to the worlds its own actions' `layerName`s name; a phase whose actions name no world falls back to the worlds of its whole file. One file often mixes regions: `keira_metz.w2comm` holds Velen (q104, sq101) and Kaer Morhen (q403) phases in one entry, and `zoltan_chivay.w2comm` adds the winter White Orchard of the epilogue (q504). Each region ships the phases placed in it.
+
+### From a phase to a place
+
+Each place where a tree or timetable puts the merchant to work is a phase, with the conditions on the way to it.
+
+- **Day and night.** The day slot is the one that holds 12:00; an entry outside any timetable counts as day. The atlas uses the day's place, and the night's only when no day slot names a place: a community day slot with no tag and no layer places nobody, while an encounter's falls back to the encounter area.
+- **Action point by tag.** The tags are looked up in the region's tag index (the one quests use). Places in the layer a community action names are preferred. When a tag is placed more than once, the position is the place with the smallest summed distance to the others (the medoid; in Velen the median spread is 0 m). The result is `ActionPoint { position, tag, layer, schedule }`, where `layer` is the depot path of the layer that places it, so the world shows (`levels/prolog_village_winter/...` is the epilogue's winter White Orchard).
+- **Action point by layer.** A community action that names a layer and no tags places the merchant at the `CActionPoint` entities of that layer, the medoid when there are several: `ActionPoint { position, layer, schedule }` with no `tag`.
+- **Cached.** A community phase with `cachedMapPinPosition` is `Cached { position, phase }` when its worlds (its own, or its file's) all lie in the region.
+- **Encounter area.** An encounter entry with no action point tag at all is `EncounterArea { centre }`, the encounter's position.
+- **Unplaced across regions.** A community source that no phase places, and that only its file's worlds tie to the region while that file also names other regions' worlds, is not shipped. It is one `merchant` row of the unresolved list for the whole atlas, referenced as `<file>#<entry>` (in this build `keira_metz.w2comm#4`, `q109_keira`, whose two phases have only a cached position and no timetable).
+- **Unresolved.** Tags named but placed nowhere in the region are `Unresolved { reason: "tag-not-placed", tag }`; a phase that names layers but nothing in them places it, or names neither, is `Unresolved { reason: "no-position" }`. An unresolved phase whose worlds are all outside the region is counted as placed in another region, not shipped.
+- **Same merchant (I4).** One NPC source is one merchant: an encounter's creature definition, or one template's entries in one community file together with its add-on twin. Each phase keeps its own `source`. Two rules here are the atlas's inference, not the game's:
+  - **Add-on twin.** `x_ep1.w2comm` is taken as the twin of `x.w2comm` by file name alone. In this build the one pair, `whitebridge_herbalist_01`, has the same entry, template and phase name, with places about 4 m apart; it ships once.
+  - **Shared action point.** Sources of one template whose default phases stand at the same action point (same layer, tag and position) are joined, on the reading that one NPC at a time works an action point; `actionPointManager.ws` shows no occupancy query, so this is native and unverified. The coverage counts them as "shares an action point with another source".
+
+  Different encounters of one template at different action points stay separate, even a few metres apart.
+- **Availability (I5).** A phase is `new-game` only when game data proves its conditions hold in a new game: every condition is a fact that holds at 0 (facts start at 0, `FactsQuerySum` in `encounterConditions.ws`). A phase with no conditions at all counts as `new-game` too. Every other phase is `story`: story phases, encounter quest phases (`EncounterPhase { phase, first }`, where `first` marks the phase listed first), hidden-at-start layers, disabled encounters, creature groups and other conditions. The conditions are always kept, so the interface can say what the merchant waits for.
+- **Default phase (M2).** Phases are ranked: placed before unresolved; then `new-game` before `story`; then by name: the encounter's first quest phase, or a story phase named `default` or `<name>_default`, before other names, and names that begin with a quest code (`q`, `sq`, `mq`, `cg`, `th` or `e` and digits, such as `sq101_sex`) last; then the fewest conditions; then a base-game file before an add-on's; then source order. Only the first two steps rest on game data; the rest is the atlas's choice of which phase to show first. The first is the merchant's location, `conditions` and `availability`; the other placed phases, without repeats, are `alternatives`, each with its own. Unresolved alternatives are dropped and counted. The name order only picks which phase leads; it never makes a phase `new-game`.
+- **Indoors.** An `ActionPoint` or `Cached` position inside an interior floor, as the app picks the floor (`locateFloor`), gets `interior { instanceId, floorId }`.
+- **Quest graphs and scenes (M3).** Templates that no encounter or community in an extracted region spawns are counted, not shipped: those a `.w2quest` or `.w2phase` names, directly or through a `.w2scene` it plays, then those only a scene names (import tables, matched by a text search for `.w2ent` and `.w2scene` paths). Quest graphs name these vendors through scenes, not templates; how a quest spawns them is not read. These are quest vendors with no fixed place.
+
+IDs are `<region>/<pinType>/<template basename>`, with `~n` in source order when one region has two merchants of one template.
+
+### Counts
+
+Build 5.0.0.1145604, every region a detail region (the `merchants` rows of the coverage report and the merchants files):
+
+| Region | Merchants | By kind | By location | New game | Indoors | Alternatives |
+|---|---|---|---|---|---|---|
+| Velen and Novigrad | 127 | Shopkeeper 73, Herbalist 12, Innkeeper 12, Blacksmith 9, Armorer 7, Alchemic 5, Hairdresser 5, Enchanter 4 | ActionPoint 115 (112 day, 3 night), EncounterArea 8, Cached 2, Unresolved 2 | 55 | 36 | 168 |
+| Toussaint | 63 | Shopkeeper 17, Innkeeper 10, Armorer 9, Blacksmith 6, Herbalist 6, WineMerchant 6, Hairdresser 3, Alchemic 2, Archmaster 2, Cammerlengo 1, DyeMerchant 1 | ActionPoint 61, EncounterArea 2 | 5 | 23 | 28 |
+| Skellige | 50 | Shopkeeper 19, Blacksmith 11, Herbalist 6, Innkeeper 6, Alchemic 3, Armorer 3, Hairdresser 2 | ActionPoint 46, EncounterArea 2, Unresolved 2 | 29 | 12 | 21 |
+| White Orchard | 12 | Herbalist 3, Shopkeeper 3, Armorer 2, Blacksmith 2, Innkeeper 2 | ActionPoint 11, EncounterArea 1 | 1 | 4 | 4 |
+| Kaer Morhen | 2 | Alchemic 1, Armorer 1 | ActionPoint 2 | 0 | 1 | 8 |
+| Isle of Mists, The Spiral, Vizima | 0 | | | | | |
+| Total | 254 | Shopkeeper 112, Innkeeper 30, Blacksmith 28, Herbalist 27, Armorer 22, Alchemic 11, Hairdresser 10, WineMerchant 6, Enchanter 4, Archmaster 2, Cammerlengo 1, DyeMerchant 1 | ActionPoint 235 (232 day, 3 night), EncounterArea 13, Unresolved 4, Cached 2 | 90 | 76 | 229 |
+
+- **NPC sources** (`merchants`). 260 found, 254 emitted: 6 share an action point with another source of the same template (Velen 4, White Orchard 2), such as `crossroads_barkeep` and `prologue_smith`, each spawned both by an encounter and by a community at one point.
+- **Phases** (`merchant-phases`). 688 found, 483 shipped as defaults or alternatives; 130 placed in another region (Kaer Morhen 95, White Orchard 25, Velen 8, Skellige 2), 75 alternatives without a place (Velen 38, White Orchard 21, Kaer Morhen 10, Skellige 5, Toussaint 1). 14 shipped phases are placed by layer (2 defaults, 12 alternatives).
+- **Availability.** 90 defaults and 2 alternatives are `new-game`; 164 defaults and 227 alternatives depend on the story. 74 defaults carry a fact condition.
+- **Unresolved defaults** (4). Tag not placed: `dimun_trader_01` (`dimun_trader_01_ap`) and `ferlund_trader_01~1` (`brokvar_innkeeper_01`) in Skellige, `toderas_village_trader_01` in Velen. No position: `q309_olivier_no_shop` in Velen, whose action names a Novigrad layer that places no action point. One more `merchant` row has no region: `keira_metz.w2comm#4` (`q109_keira`), unplaced across regions as above; its template counts as "spawned, no phase placed in an extracted region".
+- **Templates** (`merchant-templates`). 187 of 200 shipped; 1 spawned with no phase placed in an extracted region (`q109_keira`), 5 named by a quest graph (through a scene the graph plays, such as `roches_camp_quartermaster_01` in `novigrad_shops_and_craftsmen.w2phase`), 1 only in scenes, 6 in no encounter, community, quest graph or scene. These reasons are written only when every region is a detail region; otherwise the row has one reason, "not shipped, and not every region was scanned".
+- **Conditions** on shipped phases: 230 story phases, 165 facts, 161 hidden layers, 77 encounter phases, 25 disabled encounters, 5 creature groups. An encounter with one unnamed quest phase adds no condition.
+- **Stock.** 150 distinct loot tables; 6 merchants have none. One name, `_store__LW_DLC_Enchanter`, has no `<loot>` definition in the game's loot files; `validate-dist` reports every other stock name that the loot file does not define, when the build has one (`UNDEFINED_STOCK`).
+
+### Reproduce
+
+Extract every region, then count from the output:
+
+```sh
+pnpm run extract --game-root "<game root>"
+node --input-type=module -e '
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+const atlas = read("public/atlas.json");
+const tally = (values) => Object.fromEntries([...values.reduce((m, v) => m.set(v, (m.get(v) ?? 0) + 1), new Map())]);
+for (const region of atlas.regions) {
+  const manifestFile = join("public", region.manifest);
+  const { files } = read(manifestFile);
+  if (files.merchants === undefined) continue;
+  const { merchants } = read(join(dirname(manifestFile), files.merchants));
+  console.log(region.id, merchants.length, tally(merchants.map((m) => m.pinType)), tally(merchants.map((m) => m.location._tag)),
+    "indoors", merchants.filter((m) => m.interior).length, "alternatives", merchants.reduce((n, m) => n + m.alternatives.length, 0));
+}
+const coverage = read(join("public", atlas.coverage));
+console.log(coverage.sources.filter((row) => row.family.startsWith("merchant") && row.region === undefined));
+console.log(coverage.unresolved.filter((row) => row.kind === "merchant"));
+'
+```
+
+The template census, from the repository root:
+
+```sh
+node --input-type=module -e '
+import { openGame } from "./tools/extract/game.ts";
+import { readMerchantSources } from "./tools/extract/merchants.ts";
+const game = openGame(process.argv[1]);
+const { templates, trees, communities, inScenes, inQuestGraphs } = readMerchantSources(game);
+const kinds = new Map();
+for (const t of templates.values()) kinds.set(t.pinType, (kinds.get(t.pinType) ?? 0) + 1);
+console.log(templates.size, kinds, [...templates.values()].filter((t) => t.displayName !== undefined).length,
+  trees.size, communities.length, new Set(communities.map((c) => c.source.depotPath)).size, inScenes.size, inQuestGraphs.size);
+game.close();
+' "<game root>"
+```
+
+### References and what was not verified
+
+- Game scripts: `scripts\game\components\merchantComponent.ws`, `craftsmanComponent.ws`, `inventoryComponent.ws` and `scripts\game\gui\menus\mapMenu.ws` lines 1308–1334 and 1388–1399.
+- Not verified: how the game picks among action points with one tag, and the community's spawn points; which story phase is active when (story phases are never `new-game`); that the first quest phase of an encounter is active at the start, which is plausible but inferred (`first` records the order, not a claim); whether creature group conditions hold; the default-phase order after availability (names, fewest conditions, base before add-on), which is presentation, not a game rule; the add-on twin match by file name; the shared action point join (one NPC per action point); `CSpawnConditionFact` with no stored `compare` is read as equal, which is native and inferred; whether the cached position is the one the game shows. When an encounter and the tree it includes both define a name, the encounter's own definition is taken to win (native, unverified); one case in the build is the Kaer Trolde armorer. Quest bonus stock (`ActivateQuestBonus`) and restocking are not read, and the stock is the tables, not what a shop rolls.

@@ -12,6 +12,7 @@ import { uiElementsPart } from "../../tools/fixtures/ui-elements.ts";
 import { writeRoutePages } from "../../tools/route-pages.ts";
 import {
   HOSTING_LIMITS,
+  UNDEFINED_STOCK,
   checkWorkerConfig,
   checkWorkerName,
   validateDist,
@@ -211,19 +212,36 @@ test("a region manifest that does not decode is reported", () => {
   expect(validateDist(dist)).toEqual([`bad manifest: ${path}`]);
 });
 
-test("a features, quests, strings or legend file that does not decode is reported", () => {
+test("a features, quests, merchants, strings or legend file that does not decode is reported", () => {
   const dist = goodDist();
   const entry = entryOf(dist);
   const manifestPath = entry.regions[0]!.manifest;
-  const { features, quests } = manifestOf(join(dist, manifestPath)).files;
+  const { features, quests, merchants } = manifestOf(join(dist, manifestPath)).files;
   const paths = [
     posix.join(posix.dirname(manifestPath), features),
     posix.join(posix.dirname(manifestPath), quests!),
+    posix.join(posix.dirname(manifestPath), merchants!),
     entry.locales[0]!.strings,
     entry.legend,
   ];
   for (const path of paths) writeFileSync(join(dist, path), "{}");
   expect(validateDist(dist)).toEqual(paths.map((path) => `bad manifest: ${path}`).toSorted());
+});
+
+test("a merchant stock name that the loot file does not define is reported, except the known one", () => {
+  const dist = goodDist();
+  const manifestPath = entryOf(dist).regions[0]!.manifest;
+  const merchants = posix.join(
+    posix.dirname(manifestPath),
+    manifestOf(join(dist, manifestPath)).files.merchants!,
+  );
+  const file = readJson(join(dist, merchants)) as {
+    merchants: Array<{ stock: Array<string> }>;
+  };
+  file.merchants[0]!.stock = ["_store__LW_DLC_Enchanter", "fixture_unknown_table"];
+  writeFileSync(join(dist, merchants), JSON.stringify(file));
+  expect(UNDEFINED_STOCK).toEqual(new Set(["_store__LW_DLC_Enchanter"]));
+  expect(validateDist(dist)).toEqual([`unknown loot table: fixture_unknown_table in ${merchants}`]);
 });
 
 test("a missing floor picture is reported relative to the region manifest's folder", () => {

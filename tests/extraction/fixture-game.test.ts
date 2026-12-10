@@ -62,6 +62,7 @@ test("the fixture has an obfuscated English table and a plain second table", () 
   const ar = readStringTable(game.stringTable("ar"));
   expect([en.languageKey, ar.languageKey]).toEqual([ENGLISH_LANGUAGE_KEY, PLAIN_LANGUAGE_KEY]);
   expect([...en.strings]).toEqual([
+    [175619, "Innkeeper"],
     [9000000, "Fixture Land"],
     [9000001, "Fixture Crossing"],
     [9000002, "Unused Text"],
@@ -103,11 +104,21 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9000706, "Fixture Wine"],
     [9000707, "Fixture Bolt"],
     [9000708, "Fixture Lute"],
+    [9000800, "Fixture Smith"],
+    [9000801, "Fixture Armorer"],
+    [9000802, "Fixture Herbalist"],
+    [9000803, "Fixture Innkeeper"],
+    [9000810, "Shopkeeper"],
+    [9000811, "Buys and sells goods."],
+    [9000812, "Blacksmith"],
+    [9000813, "Archmaster"],
+    [9000814, "Herbalist"],
+    [9000815, "Sells herbs and potions."],
   ]);
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
   expect(en.keys.get(keyHash("map_location_fixture_crossing"))).toBe(9000001);
-  expect(en.keys.size).toBe(21);
+  expect(en.keys.size).toBe(27);
   game.close();
 });
 
