@@ -6,7 +6,7 @@ State of the atlas work at the end of the 2026-12-09 follow-up rounds, for the n
 
 | What | Where |
 |---|---|
-| main | `E:/Projects/witcher-3-atlas`, at `4a7e06b`. Not pushed. |
+| main | `E:/Projects/witcher-3-atlas`, at the same commit as the working branch. Not pushed. |
 | Working branch | `anton-lunev/Witcher-Map` in `C:/Users/2hamm/orca/workspaces/witcher-3-atlas/Witcher-Map`, same commit as main |
 | Ledger (git-ignored) | `.superpowers/sdd/2026-12-09-followups/progress.md`: every merge, ruling and dispatch in order |
 | Parked Minors (git-ignored) | `.superpowers/sdd/2026-12-09-followups/final-wave-minors.md` |
@@ -31,25 +31,23 @@ Every lane below is merged into the branch and into main. Commits are the merge 
 | `ee3164e` lane ae | Map interaction: place names keep clear of pins, panels, quest marks and screen edges; hubs ranked by pins from the region file (filter-independent); hub names may sit under quest marks as a last tier, drawn below them; one Tab stop per group; Back steps through selections |
 | `575b7ff` | Real-data quest journey follows one-level plans and waits for the phone panels after a reload |
 | `4a7e06b` lane ai | Variant twins: of two decorations defining one room, the floor whose picture draws it less is dropped (12 duplicate floors on the Toussaint corner houses) |
+| `2672289` lane aj | White vector pins for the honeycomb, hollow tree and Gwent player; the game's dead-enemy cross for corpses (see below) |
 
 Earlier rounds (world view, legend, caves, loot, merchants, Gwent, found marks, quest starts, item icons, overview minimap) are on the same line; `git log --first-parent` lists them.
 
-Last verification on `575b7ff`/`4a7e06b`: cold-cache `pnpm check` passed (1436 tests); real-data quest journey 3 of 3 on desktop and phone; fixture e2e 13 passed (the 2 "deployed origin" smoke tests fail under a local preview by design).
+Last verification: cold-cache `pnpm check` passed on `2672289` (1438 tests); real-data quest journey 3 of 3 on desktop and phone; fixture e2e 13 passed (the 2 "deployed origin" smoke tests fail under a local preview by design).
 
-## In progress: lane aj (icons)
+## Lane aj (icons), merged as `2672289`
 
 - Ask: "fix icons, additionally honeycomb icons should be vector white in the same style as others".
-- Worktree `C:/Users/2hamm/orca/workspaces/witcher-3-atlas/atlas-lane-aj`, branch `anton-lunev/atlas-lane-aj` from `575b7ff`, preview port 4241. Report goes to `.superpowers/sdd/2026-12-09-followups/aj-report.md` (main worktree).
-- At handoff it had uncommitted changes in `src/map/pin-art.ts`, `src/map/categories.ts`, `src/map/features.ts`, `src/data/catalog.ts`, `src/data/names.ts`, their tests, `docs/ui.md` and `docs/data-sources.md`, and no commits yet.
-- Rulings it works under:
-  - corpse: the game's world-map dead-enemy X as build-time SVG, with a fidelity diff;
-  - hollow tree: a drawn white vector tree;
-  - Gwent: a white vector fanned deck from the `cg700_base_deck` silhouette;
-  - honeycomb: a white vector in the pins' style;
-  - icons with no game original get a recorded exemption in `docs/ui.md`.
-- To finish: one short review, merge into the branch (`git merge --no-ff`), `rm -rf node_modules/.vite`, `pnpm check`, fast-forward main, real-data e2e once, screenshots for the owner.
-
-If the agent is gone, the uncommitted work is still in the worktree. Commit it there, run `pnpm check` and review it before merging.
+- Honeycomb, hollow tree and Gwent player are now white vector pins drawn at extract time, in the Container pin's outline style. Their exemptions are recorded in `docs/ui.md` 7.4 and 11.6.
+- Corpse containers get a new `Corpse` symbol: the game's world-map `EnemyDead` cross, rebuilt at extract time as a white line over a dark line. The legend's "Container kinds" rows show each kind's icon.
+- Left open:
+  - the Gwent fan is drawn by eye, not traced from `cg700_base_deck`;
+  - the corpse's selected state is exempted from the fidelity diff, not compared;
+  - no fixture region has a corpse container, so no browser test draws a corpse pin;
+  - a missing `EnemyDead` frame raises an unresolved row even when a region has no corpses;
+  - the fidelity run exits 1 on unrelated `frames/frameHeader*` and `frames/frameSelect*` boxes that have no manifest entry.
 
 ## Left to do
 
@@ -95,11 +93,11 @@ Nothing below is decided. Ask the owner.
 - Search (lane ag): "Show all" for a one-letter query renders 5,255 options; fuzzy noise.
 - Legend (lane y): the open legend covers a third of the map at 1920×1080.
 
-Of the 14 owner design questions in that file, 13 were ruled by the controller and recorded in `final-wave-rulings.md`; the honeycomb one is now lane aj's.
+All 14 owner design questions in that file are settled: 13 by the controller's rulings in `final-wave-rulings.md`, and the honeycomb one by lane aj.
 
 ### Worktrees to clean
 
-`atlas-lane-d` to `atlas-lane-z`, `atlas-lane-h` and `scratch-check` remain; every branch except h is in main. Archive a lane's `.superpowers/` into `.superpowers/sdd/lane-archive/<lane>/` before removing its worktree. The empty `atlas-lane-b` and `atlas-lane-c` folders are locked by another process and can be deleted once it lets go.
+`atlas-lane-d` to `atlas-lane-z`, `atlas-lane-h`, `atlas-lane-aj` and `scratch-check` remain; every branch except h is in main. Archive a lane's `.superpowers/` into `.superpowers/sdd/lane-archive/<lane>/` before removing its worktree. The empty `atlas-lane-b` and `atlas-lane-c` folders are locked by another process and can be deleted once it lets go.
 
 ## How to run things
 
@@ -107,6 +105,7 @@ Of the 14 owner design questions in that file, 13 were ruled by the controller a
 - **Preview**: build, copy the extract into `public/`, then `pnpm exec vite preview --port 4173 --strictPort`.
 - **Real-data e2e**: `ATLAS_REAL_DATA=1 ATLAS_BASE_URL=http://localhost:4173 pnpm exec playwright test e2e/quest-journey.real.spec.ts`. The fixture specs open `/fixture-land` and fail against real data by design.
 - **Demo screenshots**: `node <scratchpad>/demo/shots.mjs <repo> <baseUrl> <outDir>` takes 12 shots (world view, region zooms, laptop, phone, sideways, search, quest, merchant card, cross-region); `ONLY=<regex>` runs a subset. The last demo page is `round6-demo-5b8.html` in the Orca chat scratch folder. Both live outside the repo and may be gone.
+- Last real-data run: extract `extract-2672289` (scratchpad), real quest journey 2 of 2 on desktop and phone, 12 demo shots in `final-2672289`.
 - **Merge a lane**:
   1. `git merge-tree --write-tree --name-only HEAD <lane>`
   2. `git merge --no-ff`
