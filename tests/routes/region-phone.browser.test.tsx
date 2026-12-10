@@ -17,6 +17,7 @@ import {
   map,
   openApp,
   pinFilter,
+  repeatUntil,
   restoreUrl,
   saveUrl,
   showing,
@@ -31,6 +32,7 @@ const base = FILES[FEATURE_FILE] as { readonly features: ReadonlyArray<unknown> 
 const strings = FILES[STRINGS_FILE] as { readonly strings: Readonly<Record<string, string>> };
 const sample = Schema.encodeSync(QuestIndex)(index);
 const POST = "fixture-land/RoadSign/fixture_post_3";
+const CROSSING = "fixture-land/RoadSign/fixture_crossing";
 // Enough places and quests that the result list and the journal overflow their room.
 const PHONE_FILES: Readonly<Record<string, unknown>> = {
   ...FILES,
@@ -243,6 +245,71 @@ describe.each([
     await openSearch().click();
     await closeSearch().click();
     await expect.element(openSearch()).toHaveFocus();
+  });
+
+  test("with focus inside the sheet Escape closes the card first, then lowers the sheet", async () => {
+    await openApp(`/fixture-land?x=0&y=0&res=0.5&sel=${POST}`);
+    const deselect = card().getByRole("button", { name: en.feature.close });
+    await expect.element(deselect).toBeVisible();
+    deselect.element().focus();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(card()).not.toBeInTheDocument();
+    await expect.poll(() => new URLSearchParams(location.search).get("sel")).toBeNull();
+    await filtersTab().click();
+    await expect.poll(snapOf).toBe("0.5");
+    filtersTab().element().focus();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(snapOf).toBe(PEEK);
+    // Nothing left to close: the sheet stays at its peek.
+    await userEvent.keyboard("{Escape}");
+    expect(snapOf()).toBe(PEEK);
+  });
+
+  test("Tab from the tabs into a resting sheet raises it, so the focused control is on screen", async () => {
+    await openApp("/fixture-land?x=0&y=0&res=0.5");
+    await expect.element(filtersTab()).toBeVisible();
+    expect(snapOf()).toBe(PEEK);
+    filtersTab().element().focus();
+    await userEvent.keyboard("{Tab}");
+    await expect.poll(snapOf).toBe("0.5");
+    const focused = document.activeElement;
+    expect(filtersPanel().element().contains(focused)).toBe(true);
+    await expect.poll(() => focused !== null && bounds(focused).bottom <= innerHeight).toBe(true);
+  });
+
+  test("a place clicked under where the card rises comes above the sheet; one panned away stays away", async () => {
+    // The crossing at (100, 50) shows 250 px below the middle, open while the sheet rests at its peek.
+    const { router } = await openApp("/fixture-land?x=100&y=175&res=0.5");
+    await expect.element(map()).toBeVisible();
+    await quiet();
+    const box = bounds(map().element());
+    await repeatUntil(
+      () => userEvent.click(map(), { position: { x: box.width / 2, y: box.height / 2 + 250 } }),
+      () => new URLSearchParams(location.search).get("sel") === CROSSING,
+    );
+    await expect.element(card()).toBeVisible();
+    await expect.poll(snapOf).toBe("0.5");
+    await expect.poll(() => inOpenMap(100, 50)).toBe(true);
+
+    await router.navigate({
+      to: "/$region",
+      params: { region: "fixture-land" },
+      search: (prev) => ({ ...prev, x: 2100 }),
+      replace: true,
+    });
+    // The view stops where its centre meets the region's edge, with the crossing off the map.
+    await expect
+      .poll(() => Number(new URLSearchParams(location.search).get("x")))
+      .toBeGreaterThan(200);
+    await quiet();
+    const panned = location.search;
+    expect(inOpenMap(100, 50)).toBe(false);
+    await filtersTab().click();
+    await handle().click();
+    await expect.poll(snapOf).toBe("1");
+    await placeTab().click();
+    await quiet();
+    expect(location.search).toBe(panned);
   });
 
   test("F and Q raise their tab and lower it again; Escape closes the card first, then lowers the sheet", async () => {

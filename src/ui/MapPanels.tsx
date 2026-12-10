@@ -82,6 +82,8 @@ export function PanelTabs(props: {
   readonly value: PanelTab;
   // Also on a press of the tab already chosen, which raises a resting sheet.
   readonly onValueChange: (tab: PanelTab) => void;
+  // Focus entering a tab's content, which a resting sheet hides below the screen.
+  readonly onPanelFocus?: () => void;
   readonly questKeys?: string | undefined;
   readonly filterKeys?: string | undefined;
   readonly card: ReactNode;
@@ -124,18 +126,19 @@ export function PanelTabs(props: {
         </TabsTab>
       </TabsList>
       {props.card === undefined ? null : (
-        <TabsPanel value="card" keepMounted className={scroll}>
+        <TabsPanel value="card" keepMounted className={scroll} onFocus={props.onPanelFocus}>
           {props.card}
         </TabsPanel>
       )}
       <TabsPanel
         value="quests"
         keepMounted
+        onFocus={props.onPanelFocus}
         className="flex min-h-0 flex-1 flex-col not-[[data-selected]]:hidden"
       >
         {props.quests}
       </TabsPanel>
-      <TabsPanel value="filters" keepMounted className={scroll}>
+      <TabsPanel value="filters" keepMounted className={scroll} onFocus={props.onPanelFocus}>
         {props.filters}
       </TabsPanel>
     </Tabs>
@@ -145,6 +148,8 @@ export function PanelTabs(props: {
 export function PanelSheet(props: {
   readonly snap: SnapPoint;
   readonly onSnapChange: (snap: SnapPoint) => void;
+  // The page's Escape: the drawer takes every Escape inside it, even when it is not dismissible.
+  readonly onEscape: (() => void) | undefined;
   readonly children: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
@@ -162,6 +167,19 @@ export function PanelSheet(props: {
     >
       <DrawerContent
         initialFocus="none"
+        onKeyDownCapture={(event) => {
+          const own = event.target instanceof Element && event.target.closest('[role="dialog"]');
+          if (
+            event.key !== "Escape" ||
+            event.nativeEvent.isComposing ||
+            props.onEscape === undefined ||
+            own !== event.currentTarget
+          )
+            return;
+          event.preventDefault();
+          event.stopPropagation();
+          props.onEscape();
+        }}
         className="flex h-[calc(100dvh-var(--spacing-w3-top-row))] w-full flex-col gap-2.5 w3-frame bg-w3-panel-solid px-2.5 pb-2.5"
       >
         <DrawerTitle className="sr-only">{t("layout.panels")}</DrawerTitle>

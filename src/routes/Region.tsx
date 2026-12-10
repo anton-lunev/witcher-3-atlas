@@ -57,7 +57,7 @@ import {
   nearestLevel,
   settlementCaves,
 } from "../interiors/plans.ts";
-import { showInOpen } from "../interiors/go-inside.ts";
+import { openPlace, showInOpen } from "../interiors/go-inside.ts";
 import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { entranceFloors } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
@@ -322,8 +322,9 @@ function RegionPage(): ReactNode {
     };
   }, [journalClearance, cardBox]);
 
-  // A panel that opens or a card that comes up keeps the selected place in the map's open part.
-  // A link to a floor flies to its plan instead, so its first view is left to that fly.
+  // The selected place stays in the map's open part (docs/ui.md section 9.5). A link puts it there
+  // unless it names a floor, whose fly places the view; a new selection, when a card covers it; a
+  // panel change, only when it covers a place that lay open, never one the user panned away.
   const kept = pinById(search.sel)?.position;
   const keptX = kept?.x;
   const keptY = kept?.y;
@@ -333,19 +334,37 @@ function RegionPage(): ReactNode {
   const panelState = [panelKey, cardKey, quests, features, strings]
     .map((part) => (typeof part === "string" ? part : part === undefined ? "-" : "+"))
     .join(" ");
-  const keptSeen = useRef<string>(undefined);
+  const keptSeen = useRef<{ readonly cause: string; readonly sel: string | undefined }>(undefined);
+  const keptOpen = useRef(false);
   const floorLink = search.floor !== undefined;
   useEffect(() => {
     if (map === undefined || keptX === undefined || keptY === undefined) return;
-    if (keptSeen.current === keptCause) return;
-    const first = keptSeen.current === undefined;
-    keptSeen.current = keptCause;
-    if (first && floorLink) return;
-    // A move under way, such as Go inside or a choice's own centring, already puts the place.
+    const track = () => {
+      keptOpen.current = openPlace(map, [keptX, keptY]) === "open";
+    };
+    map.on("moveend", track);
+    return () => map.un("moveend", track);
+  }, [map, keptX, keptY]);
+  useEffect(() => {
+    if (map === undefined || keptX === undefined || keptY === undefined) return;
+    const seen = keptSeen.current;
+    if (seen?.cause === keptCause) return;
+    keptSeen.current = { cause: keptCause, sel: search.sel };
+    if (seen === undefined && floorLink) return;
     afterLayout(() => {
-      if (!map.getView().getAnimating()) showInOpen(map, [keptX, keptY], false);
+      // A move under way, such as Go inside or a choice's own centring, already puts the place.
+      if (map.getView().getAnimating()) return;
+      const place = openPlace(map, [keptX, keptY]);
+      const move =
+        seen === undefined
+          ? place !== "open"
+          : seen.sel !== search.sel
+            ? place === "covered"
+            : place === "covered" && keptOpen.current;
+      if (move) showInOpen(map, [keptX, keptY]);
+      else keptOpen.current = place === "open";
     });
-  }, [map, keptX, keptY, keptCause, floorLink]);
+  }, [map, keptX, keptY, keptCause, floorLink, search.sel]);
 
   if (region === undefined) {
     if (!isSettledFailure(result)) {
@@ -430,11 +449,14 @@ function RegionPage(): ReactNode {
   };
   const questOpener = (id: QuestId) =>
     quests?.quests.some((each) => each.id === id) === true ? () => openQuest(id) : undefined;
-  const focusObjective = ({ x, y, sel }: Focus, focusedObjective?: ObjectiveId) =>
+  // Like a chosen place, the objective comes to the map's open part once its card is laid out.
+  const focusObjective = ({ x, y, sel }: Focus, focusedObjective?: ObjectiveId) => {
     setSearch(
       { x, y, res: camera?.res ?? map?.getView().getResolution(), sel, floor: undefined },
       { state: { focusedObjective } },
     );
+    if (map !== undefined) afterLayout(() => showInOpen(map, [x, y]));
+  };
   const floors = index === undefined ? new Map<FeatureId, FloorId>() : entranceFloors(index);
   const containerFloor = catalog.container?.container.floor;
   const selectedFloor =
@@ -489,7 +511,7 @@ function RegionPage(): ReactNode {
     );
     if (move && map !== undefined) {
       const { x, y } = feature.position;
-      afterLayout(() => showInOpen(map, [x, y], true));
+      afterLayout(() => showInOpen(map, [x, y]));
     }
   };
   const selectMerchant = (position: number) => {
@@ -653,7 +675,7 @@ function RegionPage(): ReactNode {
       jumpStart={(stop) => {
         selectStart(stop.id);
         const { x, y } = stop.position;
-        if (map !== undefined) afterLayout(() => showInOpen(map, [x, y], true));
+        if (map !== undefined) afterLayout(() => showInOpen(map, [x, y]));
       }}
     >
       <MapFilters
@@ -917,6 +939,9 @@ function RegionPage(): ReactNode {
   const panels = (
     <PanelTabs
       value={shownTab}
+      onPanelFocus={() => {
+        if (layout === "sheet" && snap === PEEK) moveSheet(HALF);
+      }}
       questKeys={quests === undefined ? undefined : ariaKeys(["quests"])}
       filterKeys={ariaKeys(["filters"])}
       onValueChange={(tab) => {
@@ -986,7 +1011,7 @@ function RegionPage(): ReactNode {
             data-map-cover="bottom"
             className={`pointer-events-none absolute inset-x-0 bottom-0 ${snap === PEEK ? "h-w3-sheet-peek" : snap === HALF ? "h-[50dvh]" : "h-[calc(100dvh-var(--spacing-w3-top-row))]"}`}
           />
-          <PanelSheet snap={snap} onSnapChange={moveSheet}>
+          <PanelSheet snap={snap} onSnapChange={moveSheet} onEscape={close}>
             {panels}
           </PanelSheet>
         </>
