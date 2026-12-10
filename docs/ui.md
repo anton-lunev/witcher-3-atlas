@@ -800,7 +800,7 @@ The map draws QuestReturn as this font character, not as the HUD minimap's vecto
 | Hover before the floor preview | 350 ms (`HOVER_DELAY_MS`) | Plan 04 | Unchanged; a delay, not motion |
 | A pin's name on hover | At once, on the pointermove whose hit test finds the pin; gone when the pointer leaves it or the map starts to move | atlas | Unchanged |
 | Hover before a cluster's card | 350 ms (`HOVER_DELAY_MS`); at once while another card shows | atlas | Unchanged; a delay, not motion |
-| A cluster's card after the pointer leaves | 300 ms (`CLUSTER_CARD_GRACE_MS`), time to reach the card; it stays while the pointer is on it | atlas | Unchanged; a delay, not motion |
+| A cluster's card after the pointer leaves | 300 ms (`CLUSTER_CARD_GRACE_MS`), time to reach the card; it stays while the pointer is on it or the focus is in it | atlas | Unchanged; a delay, not motion |
 | Dialog open and close | Instant | game files (the overlay shows at once) | Instant |
 
 - The durations and steps above are the game's; the atlas eases one pulse per period, rounded as section 2.4 says.
@@ -1281,7 +1281,7 @@ These have no original in the game. Each is built from the game's tokens and the
 | Cluster badge | the legend counter (worldmap 612) and the panel frame | a disc 30 px across of `#000000` at 0.749 with a 0.9 px `#45362d` ring, the count 20 px `#ffffff`; a single-category cluster shows its symbol with the count in a box of the same look |
 | Focus outline | the accent (`#ff9900`, the track indicator) | 2 px solid outline, 2 px out (WCAG 2.2) |
 | Card buttons | as text buttons | under the tooltip's description |
-| Cluster card | the legend (worldmap 623) in the panel frame | a panel beside the cluster, 20 px from its point (`CARD_OFFSET`, past the badge's 15 px radius), flipped or held inside the map; a row per pin as a legend row: its type's symbol and its name (the type's name when it has none, numbered when names repeat), sorted by type name, then name; at most 8 rows (`CLUSTER_CARD_ROWS`), then "+N more" in the row text. Each row is a button that selects its pin as a click on the pin does |
+| Cluster card | the legend (worldmap 623) in the panel frame | a panel beside the cluster, 20 px from its point (`CARD_OFFSET`, past the badge's 15 px radius), flipped or held inside the map, placed again when its size changes; a row per pin as a legend row: its type's symbol and its name (the type's name when it has none, numbered when names repeat), sorted by type name, then name; at most 8 rows (`CLUSTER_CARD_ROWS`), then "+N more" in the row text. Each row is a button that selects its pin as a click on the pin does |
 | Pin name tooltip | the map panel frame and the pin label | the panel frame with the panel fill, the pin's name as the feature card titles it (the type's name when it has none) in the map label's type (`w3-pin-label`), one line; 20 px right of the pin's point (`TIP_OFFSET`), centred on it, flipped left or held inside the map at the edges; not a target for the pointer. Single pins only: a cluster shows its card. Not for a pin whose name the map already shows, as its label or as the selected pin's card, so a name never shows twice |
 | Other regions on the world view | the text buttons | the regions the world view has no hub for, at the top left (section 6.16) |
 | Floor plan entrance mark | atlas, no game original | A 10 px accent disc with a 1 px pin-outline ring, centred on the entrance's position in the picture |
