@@ -1,4 +1,5 @@
 // No browser import: the unit tests run this module in Node.
+import { memoize } from "effect/Function";
 import type { Expansion, Feature, FeatureId } from "../data/schema.ts";
 import type { Filters } from "../state/preferences.ts";
 import { categoryOf } from "./categories.ts";
@@ -21,9 +22,15 @@ export function pinTypeShown(pinType: string, filters: Filters): boolean {
     : !filters.hiddenCategories.includes(categoryOf(pinType));
 }
 
-// A layer with its own switch, such as All containers, answers only that switch: the legend's
-// rows belong to its pins, and a container carries no expansion. One object, so it never reclusters.
-export const OWN_SWITCH_FILTERS: Filters = { hiddenCategories: [], hiddenExpansions: [] };
+// A layer with its own switch, such as All containers, answers that switch and the expansion rows:
+// the legend's category rows belong to other pins. One object per expansion choice, so it never
+// reclusters on its own.
+export const ownSwitchFilters = memoize(
+  (hiddenExpansions: Filters["hiddenExpansions"]): Filters => ({
+    hiddenCategories: [],
+    hiddenExpansions,
+  }),
+);
 
 const expansionShown = (feature: Feature, filters: Filters): boolean =>
   !filters.hiddenExpansions.includes(feature.expansion);

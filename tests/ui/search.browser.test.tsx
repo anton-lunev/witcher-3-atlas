@@ -349,7 +349,7 @@ test("the result count is announced in the page's language once typing pauses", 
 
 test("below 64 rem the list has the page's fill under its rows, and from 64 rem none", async () => {
   for (const [width, fill] of [
-    [390, "rgb(4, 4, 4)"],
+    [390, "rgb(0, 0, 0)"],
     [1280, "rgba(0, 0, 0, 0)"],
   ] as const) {
     await page.viewport(width, 800);

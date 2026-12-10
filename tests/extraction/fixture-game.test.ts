@@ -117,6 +117,7 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9000719, "A new shield may form by $S$% for each piece. Current chance is: $S$%."],
     [9000720, "Shield damage rises by $S$%."],
     [9000721, "Upgrade the piece to unlock its bonuses."],
+    [9000722, "Fixture Treasure Chest"],
     [9000800, "Fixture Smith"],
     [9000801, "Fixture Armorer"],
     [9000802, "Fixture Herbalist"],
@@ -148,7 +149,7 @@ test("the fixture has an obfuscated English table and a plain second table", () 
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
   expect(en.keys.get(keyHash("map_location_fixture_crossing"))).toBe(9000001);
-  expect(en.keys.size).toBe(57);
+  expect(en.keys.size).toBe(58);
   game.close();
 });
 

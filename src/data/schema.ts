@@ -698,6 +698,8 @@ export const ContainerTemplate = Schema.Struct({
   params: Schema.Array(LootParam),
   // How many of `params` are used; absent when the template keeps the game's default.
   pick: Schema.optionalKey(CountRange),
+  // The template's `displayName` where the English table has its text (Container loot, Names).
+  nameStringId: Schema.optionalKey(StringId),
 });
 export type ContainerTemplate = typeof ContainerTemplate.Type;
 
@@ -741,6 +743,8 @@ export const Container = Schema.Struct({
   floor: Schema.optionalKey(Schema.Natural),
   // The pins that show this container: its hollow tree or beehive, or the treasure pins that own it.
   pins: Schema.optionalKey(Schema.NonEmptyArray(FeatureId)),
+  // The expansion whose folder holds its layer; absent for the base game.
+  expansion: Schema.optionalKey(Expansion),
   // `layer` is an index in the file's `layers`, `chunk` the entity's chunk in it.
   source: Schema.Struct({ layer: Schema.Natural, chunk: Schema.Natural }),
 });
@@ -752,6 +756,8 @@ export const ContainersFile = Schema.Struct({
   templates: Schema.Array(ContainerTemplate),
   floors: Schema.Array(FloorRef),
   containers: Schema.Array(Container),
+  // In the featured file only: how many containers the full file holds, so a count needs no download.
+  total: Schema.optionalKey(Schema.Natural),
 }).check(
   Schema.makeFilter(({ layers, templates, floors, containers }) => {
     const layer = indexesIn("layer", layers.length);
@@ -780,6 +786,7 @@ export const FloorContainers = Schema.Array(
     position: Container.fields.position,
     pins: Container.fields.pins,
     floorId: FloorId,
+    nameStringId: ContainerTemplate.fields.nameStringId,
   }),
 );
 export type FloorContainers = typeof FloorContainers.Type;

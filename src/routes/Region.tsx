@@ -26,14 +26,14 @@ import {
 import { featureLabel, regionName } from "../data/names.ts";
 import {
   CONTAINER_PIN,
-  containerName,
+  containerDetailsTitle,
   featureId,
   herbName,
   merchantKindName,
   merchantName,
   merchantPosition,
 } from "../data/catalog.ts";
-import { phaseId, useCatalog } from "../data/useCatalog.ts";
+import { phaseId, useCatalog, withCatalogSearch } from "../data/useCatalog.ts";
 import { regionNamesAtom } from "../data/region-names.ts";
 import {
   QuestId,
@@ -54,7 +54,7 @@ import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { entranceFloors, findFloor } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
-import { countFeatures, OWN_SWITCH_FILTERS } from "../map/filters.ts";
+import { countFeatures, ownSwitchFilters } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { moveTo, prefersReducedMotion } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
@@ -81,7 +81,6 @@ import {
   objectiveProgressKey,
   questProgressKey,
   toggleFound,
-  type Progress,
 } from "../state/progress-model.ts";
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
@@ -123,18 +122,6 @@ const indoorLevels = memoize(
   (index: InteriorIndex) => (feature: Feature) => indoorAt(index, feature.floorId),
 );
 const noIndoorLevel = () => undefined;
-const regionsWithContainerProgress = memoize(
-  (progress: Progress) =>
-    new Set(
-      Object.keys(progress.entries).flatMap((key) => {
-        const slash = key.indexOf("/");
-        return key.startsWith("container:") && slash !== -1
-          ? [key.slice("container:".length, slash)]
-          : [];
-      }),
-    ),
-);
-
 function subscribeDesktop(change: () => void): () => void {
   const media = matchMedia(DESKTOP);
   media.addEventListener("change", change);
@@ -217,17 +204,10 @@ function RegionPage(): ReactNode {
     labelOf: (feature) => featureLabel(feature, strings, legend),
     artOf: (pinType) => art?.symbols.get(pinType),
   });
-  const catalog = useCatalog(
-    id,
-    search.sel,
-    strings,
-    indoor.open !== undefined,
-    regionsWithContainerProgress(progress).has(id),
-  );
+  const catalog = useCatalog(id, search.sel, strings, indoor.open !== undefined);
   const vendor = catalog.vendor?.merchant;
   const gwent = successOf(useDataAtom(gwentAtom));
   const plant = catalog.herb;
-  const kind = catalog.container?.container.kind;
   const selectedLabel =
     selected !== undefined
       ? featureLabel(selected, strings, legend)
@@ -235,12 +215,12 @@ function RegionPage(): ReactNode {
         ? merchantName(vendor, catalog.merchants, strings)
         : plant !== undefined
           ? herbName(plant.kind, strings)
-          : kind !== undefined
-            ? containerName(kind)
+          : catalog.container !== undefined
+            ? containerDetailsTitle(catalog.container, strings)
             : catalog.wantsContainer
               ? t("catalog.kind.other")
               : undefined;
-  // A container kind is the atlas's own word, not a name a guide has a page for.
+  // A container's title is a kind word or a template's generic name, not a page a guide has.
   const guideTitle =
     selected !== undefined || vendor !== undefined || plant !== undefined
       ? selectedLabel
@@ -264,21 +244,9 @@ function RegionPage(): ReactNode {
         catalog.extraContainers.find((pin) => pin.id === id) ??
         catalog.herbPins.find((pin) => pin.id === id) ??
         catalog.selectionPins.find((pin) => pin.id === id));
-  const searchItems = new Map(searchEntries.map((entry) => [entry.id, entry]));
-  for (const container of catalog.searchContainers) {
-    const existing = searchItems.get(container.id);
-    searchItems.set(
-      container.id,
-      existing === undefined ? container : { ...existing, aliases: container.text },
-    );
-  }
-  const catalogSearch =
-    catalog.searchContainers.length +
-      catalog.searchMerchants.length +
-      catalog.searchHerbs.length ===
-    0
-      ? searchEntries
-      : [...searchItems.values(), ...catalog.searchMerchants, ...catalog.searchHerbs];
+  const catalogSearch = withCatalogSearch(searchEntries)(catalog.searchContainers)(
+    catalog.searchMerchants,
+  )(catalog.searchHerbs);
   const journalClearance = questsOpen && selectedLabel !== undefined;
   // Reflowing card titles and actions change the journal's clearance.
   useLayoutEffect(() => {
@@ -514,7 +482,8 @@ function RegionPage(): ReactNode {
                 return;
               }
               const feature =
-                pinById(entry.id) ?? pinById(pairedMerchantOf(gwent, featureId(entry.id)));
+                pinById(entry.id) ??
+                pinById(pairedMerchantOf(gwent, catalog.merchants, filters, featureId(entry.id)));
               if (feature !== undefined) selectPin(feature);
               else {
                 const id = catalog.searchMerchants.find((merchant) => merchant.id === entry.id)?.id;
@@ -679,7 +648,7 @@ function RegionPage(): ReactNode {
           {catalog.extraContainers.length === 0 ? null : (
             <FeatureLayer
               features={catalog.extraContainers}
-              filters={OWN_SWITCH_FILTERS}
+              filters={ownSwitchFilters(filters.hiddenExpansions)}
               selected={search.sel}
               art={art}
               labels={catalog.herbLabels}

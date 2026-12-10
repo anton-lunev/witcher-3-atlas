@@ -158,6 +158,7 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
     "9000719": "A new shield may form by $S$% for each piece. Current chance is: $S$%.",
     "9000720": "Shield damage rises by $S$%.",
     "9000721": "Upgrade the piece to unlock its bonuses.",
+    "9000722": "Fixture Treasure Chest",
     "9000800": "Fixture Smith",
     "9000801": "Fixture Armorer",
     "9000802": "Fixture Herbalist",

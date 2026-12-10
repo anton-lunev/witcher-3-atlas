@@ -444,7 +444,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       { family: "pins", region: "velen-novigrad", found: 419, emitted: 419, skipped: [] },
       { family: "pins", region: "vizima", found: 1, emitted: 1, skipped: [] },
       { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
-      { family: "strings", found: 5262, emitted: 5262, skipped: [] },
+      { family: "strings", found: 5268, emitted: 5268, skipped: [] },
     ]);
     const art = ["gwent-art", "item-icons", "quest-items"];
     // With Velen and Novigrad in detail; every picture a card or a shown item names decodes.
@@ -481,7 +481,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
 
     // 4 are the titles of quests that only another quest's `after` names; 757 are the item
     // tooltips' and the Gwent cards' words.
-    expect(Object.keys(strings.strings)).toHaveLength(5262);
+    expect(Object.keys(strings.strings)).toHaveLength(5268);
     expect(strings.strings).toMatchObject({
       "1079710": "Downwarren",
       "1079778": "Velen - No Man's Land",
@@ -843,10 +843,10 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       count(containers.containers.flatMap((row) => row.notable?.map((rule) => rule._tag) ?? [])),
     ).toEqual({
       GuaranteedTreasure: 110,
-      PinnedByGame: 114,
+      PinnedByGame: 117,
       TreasureHunt: 34,
     });
-    expect(containers.containers.filter((row) => row.notable !== undefined)).toHaveLength(178);
+    expect(containers.containers.filter((row) => row.notable !== undefined)).toHaveLength(181);
     // One-entry unique tables without a chance always give their item (Container loot, Randomness).
     // The item ID Aerondight is named Maugrim (`item_name_maugrim`): two Velen chests hold it here and
     // a third in Skellige. Blood and Wine's sword, `Aerondight EP2`, is in no loot table.
@@ -895,6 +895,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       Contraband: 4,
       HollowTree: 215,
       PlayerStash: 2,
+      RescuingTown: 3,
       SpoilsOfWar: 3,
       TreasureHuntMappin: 39,
     });
@@ -1204,7 +1205,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         "quest-pin",
         "quest-start",
       ].map((kind) => unresolvedKinds.filter((each) => each === kind).length),
-    ).toEqual([1, 1, 26, 15, 114, 58]);
+    ).toEqual([1, 1, 26, 15, 114, 59]);
     expect(
       ["container-loot-table", "item-name", "items-plus", "loot-item"].map(
         (kind) => unresolvedKinds.filter((each) => each === kind).length,
@@ -1380,8 +1381,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         found: 185,
         emitted: 110,
         skipped: [
-          { reason: "main, no earlier quest found", count: 11 },
-          { reason: "main, starts after another quest", count: 30 },
+          { reason: "main, no earlier quest found", count: 10 },
+          { reason: "main, starts after another quest", count: 31 },
           { reason: "no start found", count: 34 },
         ],
       },
@@ -1539,17 +1540,18 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     );
 
     // The research's counts: 330 marker blocks, 266 attributed, 20 ambiguous, 44 with no
-    // journal reference. The playing-graph and quest-code rules attribute 10 more.
-    expect(sources.starts.markers).toHaveLength(276);
+    // journal reference. Test and review graphs hold 4 of the attributed; the playing-graph
+    // and quest-code rules attribute 9 more, now that a journal without an area is no candidate.
+    expect(sources.starts.markers).toHaveLength(271);
     expect(
       sources.starts.markers.filter((marker) => marker.attribution !== undefined),
-    ).toHaveLength(10);
+    ).toHaveLength(9);
     expect(
       sources.starts.unattributed.filter((marker) => marker.reason === "ambiguous"),
     ).toHaveLength(18);
     expect(
       sources.starts.unattributed.filter((marker) => marker.reason === "no-journal-reference"),
-    ).toHaveLength(36);
+    ).toHaveLength(37);
     // Before spawned givers, readables, trigger areas and conversations: 67 and 38.
     expect(index.quests.filter((candidate) => candidate.starts.length > 0)).toHaveLength(111);
     const placed = (location: QuestLocation): boolean =>
@@ -1559,7 +1561,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(
       index.quests.filter((candidate) => candidate.starts.some((start) => placed(start.location))),
     ).toHaveLength(110);
-    expect(index.quests.filter((candidate) => candidate.after !== undefined)).toHaveLength(39);
+    expect(index.quests.filter((candidate) => candidate.after !== undefined)).toHaveLength(40);
     // The phase blocks of the story's structure lead on only through the graphs they play.
     const titled = (title: string) =>
       index.quests.find(

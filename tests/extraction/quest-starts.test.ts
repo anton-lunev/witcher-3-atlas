@@ -5,6 +5,7 @@ import { type CoverageReport, QuestIndex } from "../../src/data/schema.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import { readQuestGraphs } from "../../tools/extract/quest-graph.ts";
 import {
+  preferBooks,
   questCode,
   readStartMarkers,
   readStartWalks,
@@ -218,10 +219,12 @@ test("a quest with no marker starts where the walk back from its first entry fin
     {
       marker: "trigger-area",
       graph: contract,
+      // The circle round the gate's trigger area, not the entity's own point.
       location: {
-        _tag: "Point",
+        _tag: "SearchArea",
         tag: "fq_gate",
-        position: { x: 140, y: -120, z: 4 },
+        centre: { x: 141, y: -120, z: 4 },
+        radius: 5,
         evidence: {
           join: "layer-entity",
           bundle: "startup.bundle",
@@ -556,5 +559,128 @@ test("a loop of parents is corrupt input that names the file and the chunk", () 
   expect([error.file, error.reason]).toEqual([
     "gameplay/quests/probe.w2phase",
     "chunk 3: the parents of the chunk loop at chunk 1",
+  ]);
+});
+
+test("a book read and an item held at the same distance are both clues; the book wins where it is placed", () => {
+  // Two waits lead to quest 2's activation: one for a note read, one for a key held.
+  const waitFor = (condition: number): FixtureChunk => ({
+    className: "CQuestPauseConditionBlock",
+    parent: 1,
+    properties: [
+      connections([[7, "Activate"]]),
+      prop("conditions", "array:2,0,ptr:IQuestCondition", [{ chunk: condition }]),
+    ],
+  });
+  const game = gameWith({
+    "gameplay/quests/probe.w2phase": writeResource({
+      chunks: [
+        { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
+        { className: "CQuestGraph", parent: 0, properties: [] },
+        waitFor(3),
+        {
+          className: "W3QuestCond_BookHasBeenRead",
+          parent: 2,
+          properties: [prop("bookName", "CName", "fq_note")],
+        },
+        waitFor(5),
+        {
+          className: "CQuestActorCondition",
+          parent: 4,
+          properties: [
+            prop("actorTag", "CName", "PLAYER"),
+            prop("checkType", "ptr:IActorConditionType", { chunk: 6 }),
+          ],
+        },
+        { className: "CQCHasItem", parent: 5, properties: [prop("item", "CName", "fq_key")] },
+        journalBlock(1, 8),
+        journalPath(7, Q2),
+      ],
+    }),
+  });
+  const clues = readStartWalks(readQuestGraphs(game), new Set([Q2])).get(Q2)?.clues ?? [];
+  const readables = (placed: (item: string) => boolean) =>
+    preferBooks(clues, placed).flatMap((clue) =>
+      clue.kind === "readable" ? [`${clue.from}:${clue.item}`] : [],
+    );
+  expect(readables(() => true)).toEqual(["book:fq_note"]);
+  // No container holds the note, so the key's chests stay the start.
+  expect(readables((item) => item === "fq_key")).toEqual(["book:fq_note", "item:fq_key"]);
+});
+
+/**
+ * A game where `player` plays `gameplay/quests/played.w2phase`, which holds a quest-available
+ * marker and names no quest, and `player` names quest 1 at its top.
+ */
+const playedGame = (player: string) =>
+  gameWith({
+    [player]: writeResource({
+      imports: [{ path: "gameplay/quests/played.w2phase", className: "CQuestPhase", flags: 0 }],
+      chunks: [
+        ...questOneGraph([
+          {
+            className: "CQuestPhaseBlock",
+            parent: 1,
+            properties: [prop("phase", "soft:CQuestPhase", { import: 0 })],
+          },
+        ]),
+      ],
+    }),
+    "gameplay/quests/played.w2phase": writeResource({
+      chunks: [
+        { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
+        { className: "CQuestGraph", parent: 0, properties: [] },
+        dynamicMappin(1, "fq_giver", true, "EDM_QuestAvailable"),
+      ],
+    }),
+  });
+
+test("a marker goes to the quest of the graph that plays its file only when that quest has an area", () => {
+  const game = playedGame("gameplay/quests/chapter.w2quest");
+  const attributed = (located: ReadonlySet<string>) =>
+    readStartMarkers(game, new Set([Q1]), undefined, undefined, located).markers.map(
+      ({ quest, attribution }) => [quest, attribution],
+    );
+  expect(attributed(new Set([Q1]))).toEqual([[Q1, "playing-graph"]]);
+  // A chapter's umbrella journal stores no area.
+  expect(attributed(new Set())).toEqual([]);
+});
+
+test("a test or review graph plays no file and gives no marker, unless a kept graph plays it", () => {
+  for (const player of [
+    "gameplay/quests/test/chapter.w2quest",
+    "gameplay/quests/chapter_test.w2quest",
+    "game/hub_definitions/chapter_review.w2quest",
+  ]) {
+    const game = playedGame(player);
+    expect(readStartMarkers(game, new Set([Q1])).markers).toEqual([]);
+    expect([...readQuestGraphs(game).files.keys()]).toEqual(["gameplay/quests/played.w2phase"]);
+  }
+  // A real chapter plays its chicken test phase, so both are kept.
+  const chicken = gameWith({
+    "gameplay/quests/chapter.w2phase": writeResource({
+      imports: [
+        { path: "gameplay/quests/chicken_test.w2phase", className: "CQuestPhase", flags: 0 },
+      ],
+      chunks: [
+        ...questOneGraph([
+          {
+            className: "CQuestPhaseBlock",
+            parent: 1,
+            properties: [prop("phase", "soft:CQuestPhase", { import: 0 })],
+          },
+        ]),
+      ],
+    }),
+    "gameplay/quests/chicken_test.w2phase": writeResource({
+      chunks: [
+        { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
+        { className: "CQuestGraph", parent: 0, properties: [] },
+      ],
+    }),
+  });
+  expect([...readQuestGraphs(chicken).files.keys()].toSorted()).toEqual([
+    "gameplay/quests/chapter.w2phase",
+    "gameplay/quests/chicken_test.w2phase",
   ]);
 });

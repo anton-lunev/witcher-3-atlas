@@ -1,6 +1,6 @@
 // docs/ui.md sections 7 and 12. Pins are the extractor's pictures; only the atlas's own badge, count
 // box and label are drawn on a canvas, the one place outside OpenLayers that uses one.
-import Icon from "ol/style/Icon";
+import type Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
 import type { PinPicture } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
@@ -14,6 +14,7 @@ import {
   MAP_SCALE,
   TWIPS_PER_PIXEL,
 } from "./pin-symbols.ts";
+import { SameOriginIcon } from "./same-origin-icon.ts";
 import type { MapTokens } from "./tokens.ts";
 
 interface Sprite {
@@ -177,7 +178,7 @@ function labelSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprit
 }
 
 const iconOf = (sprite: Sprite, pixelRatio: number, right = 0, down = 0): Icon =>
-  new Icon({
+  new SameOriginIcon({
     img: sprite.canvas,
     size: [sprite.canvas.width, sprite.canvas.height],
     anchor: [sprite.anchor[0] - right * pixelRatio, sprite.anchor[1] - down * pixelRatio],
@@ -190,7 +191,7 @@ const iconOf = (sprite: Sprite, pixelRatio: number, right = 0, down = 0): Icon =
 // down (docs/ui.md section 7.1).
 export const pictureIcon = (image: HTMLImageElement, picture: PinPicture, opacity = 1): Icon => {
   const perCss = image.naturalWidth / picture.width;
-  return new Icon({
+  return new SameOriginIcon({
     img: image,
     size: [image.naturalWidth, image.naturalHeight],
     anchor: [picture.anchor[0] * perCss, picture.anchor[1] * perCss],
@@ -204,11 +205,28 @@ export const pictureIcon = (image: HTMLImageElement, picture: PinPicture, opacit
 // Left, top, right, bottom in CSS px round the anchor.
 export type RestingBox = readonly [number, number, number, number];
 
+const imageBox = (style: Style): RestingBox | undefined => {
+  const image = style.getImage();
+  const anchor = image?.getAnchor();
+  const size = image?.getSize();
+  if (image === null || image === undefined || !anchor || !size) return undefined;
+  const [scaleX = 1, scaleY = 1] = image.getScaleArray();
+  const [anchorX = 0, anchorY = 0] = anchor;
+  const [width = 0, height = 0] = size;
+  return [
+    -anchorX * scaleX,
+    -anchorY * scaleY,
+    (width - anchorX) * scaleX,
+    (height - anchorY) * scaleY,
+  ];
+};
+
 // The language is part of every cache key because counts are formatted for it.
 export class PinStyles {
   private readonly cache = new Map<string, Style | Array<Style>>();
   private readonly labels = new Map<string, Style>();
   private readonly boxes = new WeakMap<Style, RestingBox>();
+  private extent: RestingBox = [0, 0, 0, 0];
   private art: PinArtSet | undefined;
   private tokens: MapTokens;
   private readonly pixelRatio: number;
@@ -308,8 +326,26 @@ export class PinStyles {
     );
   }
 
+  // A symbol's view box with its glow room, or else the image's box.
   restingBox(style: Style): RestingBox | undefined {
-    return this.boxes.get(style);
+    return this.boxes.get(style) ?? imageBox(style);
+  }
+
+  // How far every box made so far reaches round its anchor.
+  reach(): RestingBox {
+    return this.extent;
+  }
+
+  private widen(box: RestingBox | undefined): void {
+    if (box === undefined) return;
+    const [left, top, right, bottom] = box;
+    const [l, t, r, b] = this.extent;
+    this.extent = [Math.min(l, left), Math.min(t, top), Math.max(r, right), Math.max(b, bottom)];
+  }
+
+  private made(style: Style): Style {
+    this.widen(imageBox(style));
+    return style;
   }
 
   private clear(): void {
@@ -339,15 +375,17 @@ export class PinStyles {
     if (symbol === undefined || image === undefined) return undefined;
     const zIndex = selected || hovered ? SELECTED_Z : 0;
     const opacity = found && rendered === pinType ? FOUND_OPACITY : 1;
-    const pin = new Style({ image: pictureIcon(image, symbol.map, opacity), zIndex });
+    const pin = this.made(new Style({ image: pictureIcon(image, symbol.map, opacity), zIndex }));
     const [x, y, width, height] = symbol.viewBox;
     const perTwip = MAP_SCALE / TWIPS_PER_PIXEL;
-    this.boxes.set(pin, [
+    const box: RestingBox = [
       x * perTwip - GLOW_ROOM,
       y * perTwip - GLOW_ROOM,
       (x + width) * perTwip + GLOW_ROOM,
       (y + height) * perTwip + GLOW_ROOM,
-    ]);
+    ];
+    this.boxes.set(pin, box);
+    this.widen(box);
     const glow = this.glowStyle(selected, hovered, zIndex);
     return glow === undefined ? [pin] : [glow, pin];
   }
@@ -356,7 +394,7 @@ export class PinStyles {
     const glow = selected || hovered ? this.art?.glow : undefined;
     if (glow === undefined) return undefined;
     const opacity = selected ? 1 : HOVER_GLOW_OPACITY;
-    return new Style({ image: pictureIcon(glow.image, glow.picture, opacity), zIndex });
+    return this.made(new Style({ image: pictureIcon(glow.image, glow.picture, opacity), zIndex }));
   }
 
   // A badge has no selected look of its own; hovered, it takes the pins' hover glow.
@@ -377,9 +415,11 @@ export class PinStyles {
   }
 
   private style(sprite: Sprite, selected: boolean, right = 0, down = 0): Style {
-    return new Style({
-      image: iconOf(sprite, this.pixelRatio, right, down),
-      zIndex: selected ? SELECTED_Z : 0,
-    });
+    return this.made(
+      new Style({
+        image: iconOf(sprite, this.pixelRatio, right, down),
+        zIndex: selected ? SELECTED_Z : 0,
+      }),
+    );
   }
 }

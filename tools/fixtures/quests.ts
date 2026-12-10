@@ -218,14 +218,17 @@ const group = writeJournal({
   properties: [guid("A0000000-00000000-00000000-000000FF")],
 });
 
-const taggedLayer = (entities: ReadonlyArray<readonly [string, Triple?]>): Uint8Array =>
+const taggedLayer = (
+  entities: ReadonlyArray<readonly [string, Triple?, ReadonlyArray<Triple>?]>,
+): Uint8Array =>
   writeLayer(
-    entities.map(([tag, position]) => ({
+    entities.map(([tag, position, triggerArea]) => ({
       className: "CGameplayEntity",
       tags: [tag],
       ...(position === undefined
         ? {}
         : { transform: { position: { x: position[0], y: position[1], z: position[2] } } }),
+      ...(triggerArea === undefined ? {} : { triggerArea }),
     })),
   );
 
@@ -719,7 +722,17 @@ export const questsPart: FixturePart = {
         ["fq_nowhere"],
         ["fq_roaster_home_ap", [100, -90, 3]],
         ["fq_roaster_mill_ap", [95, -125, 4]],
-        ["fq_gate", [140, -120, 4]],
+        // The gate's trigger area: 6 m by 8 m round (141, -120), so a 5 m circle.
+        [
+          "fq_gate",
+          [140, -120, 4],
+          [
+            [138, -124, 4],
+            [144, -124, 4],
+            [144, -116, 4],
+            [138, -116, 4],
+          ],
+        ],
         ["fq_outside", [150, -130, 4]],
         ["fq_leave", [155, -135, 4]],
         ["fq_paddock", [160, -140, 4]],

@@ -23,6 +23,7 @@ import {
   featureProgressKey,
   found,
   type Progress,
+  regionContainerPrefix,
 } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { FILTER_GRID, FilterHeader, FilterRow, LegendIcon } from "./FilterRow.tsx";
@@ -43,6 +44,16 @@ const merchantCounts = memoize((file: MerchantsFile) =>
     for (const merchant of file.merchants)
       tally(counts, merchant.pinType, found(progress, featureProgressKey(merchant.id)));
     return counts;
+  }),
+);
+
+// Marked containers of a region, counted from the stored marks so the count needs no full file.
+const regionContainerMarks = memoize((progress: Progress) =>
+  memoize((file: ContainersFile) => {
+    const prefix = regionContainerPrefix(file.region);
+    return Object.keys(progress.entries).filter(
+      (key) => key.startsWith(prefix) && found(progress, key),
+    ).length;
   }),
 );
 
@@ -91,7 +102,12 @@ export function CatalogFilters(props: {
     catalog.merchants === undefined ? noCounts : merchantCounts(catalog.merchants)(progress);
   const containers =
     catalog.containers === undefined ? undefined : containerProgress(catalog.containers)(progress);
-  const containersFound = containers?.markedTotal ?? 0;
+  const containersFound =
+    catalog.containers === undefined
+      ? 0
+      : catalog.allContainersLoaded
+        ? (containers?.markedTotal ?? 0)
+        : regionContainerMarks(progress)(catalog.containers);
   const herbs = herbCounts(catalog.herbRows)(progress);
 
   return (
@@ -119,8 +135,8 @@ export function CatalogFilters(props: {
             shown={catalog.allContainers}
             onToggle={catalog.setAllContainers}
             icon={iconOf(CONTAINER_PIN)}
-            {...(catalog.allContainersLoaded && containersFound > 0
-              ? { number: catalog.containers?.containers.length ?? 0, found: containersFound }
+            {...(catalog.containerTotal !== undefined && containersFound > 0
+              ? { number: catalog.containerTotal, found: containersFound }
               : {})}
             hideCount={hideCounts}
           />

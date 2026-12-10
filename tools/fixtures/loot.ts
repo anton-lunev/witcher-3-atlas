@@ -13,6 +13,8 @@ const LOOT_PARAM_CLASS = "CR4LootParam";
 export const TREE_LOOT_TABLE = "fixture_tree_gold";
 /** The table of the beehives' templates in `collectibles.ts`. */
 export const HIVE_LOOT_TABLE = "fixture_beehive";
+/** The treasure chest template's `displayName`. */
+export const FIXTURE_CHEST_NAME = 9000722;
 
 const HERB_ROOT = "fixtures/containers/herbs/fixture_root.w2ent";
 const HERB_MOSS = "fixtures/containers/herbs/fixture_moss.w2ent";
@@ -67,6 +69,7 @@ export function lootTemplate(
   options: {
     readonly includes?: ReadonlyArray<string>;
     readonly pick?: readonly [number, number];
+    readonly displayName?: number;
   } = {},
 ): Uint8Array {
   const includes = options.includes ?? [];
@@ -83,6 +86,11 @@ export function lootTemplate(
         properties: [
           ...optionalProp("minLootParamNumber", "Int32", options.pick?.[0]),
           ...optionalProp("maxLootParamNumber", "Int32", options.pick?.[1]),
+          ...optionalProp(
+            "displayName",
+            "LocalizedString",
+            options.displayName === undefined ? undefined : { stringId: options.displayName },
+          ),
         ],
       },
       ...params.map((param) => ({
@@ -382,15 +390,20 @@ export const lootPart: FixturePart = {
       bundle: BUNDLE,
       path: TREASURE_CHEST,
       compression: 1,
-      bytes: lootTemplate("W3AnimatedContainer", [
-        { name: "treasure", tables: ["fixture_treasure", "fixture_coins"] },
-      ]),
+      bytes: lootTemplate(
+        "W3AnimatedContainer",
+        [{ name: "treasure", tables: ["fixture_treasure", "fixture_coins"] }],
+        { displayName: FIXTURE_CHEST_NAME },
+      ),
     },
     {
       bundle: BUNDLE,
       path: SUPPLY_SACK,
       compression: 1,
-      bytes: lootTemplate("W3AnimatedContainer", [{ name: "supplies", tables: ["fixture_odds"] }]),
+      // A name whose ID the text table lacks, as most of the game's container names.
+      bytes: lootTemplate("W3AnimatedContainer", [{ name: "supplies", tables: ["fixture_odds"] }], {
+        displayName: 9000799,
+      }),
     },
     {
       bundle: BUNDLE,
@@ -426,9 +439,12 @@ export const lootPart: FixturePart = {
       bundle: BUNDLE,
       path: QUEST_BAG,
       compression: 1,
-      bytes: lootTemplate("W3AnimatedContainer", [
-        { name: "letter", tables: ["fixture_quest_reward"] },
-      ]),
+      // A chest's name on a bag, as the game's "Treasure Chest" on some corpses and sacks.
+      bytes: lootTemplate(
+        "W3AnimatedContainer",
+        [{ name: "letter", tables: ["fixture_quest_reward"] }],
+        { displayName: FIXTURE_CHEST_NAME },
+      ),
     },
     {
       bundle: BUNDLE,
@@ -539,5 +555,6 @@ export const lootPart: FixturePart = {
     { id: 9000706, text: "Fixture Wine", key: "item_name_fixture_wine" },
     { id: 9000707, text: "Fixture Bolt", key: "item_name_fixture_bolt" },
     { id: 9000708, text: "Fixture Lute", key: "item_name_fixture_lute" },
+    { id: FIXTURE_CHEST_NAME, text: "Fixture Treasure Chest", key: "fixture_treasure_chest" },
   ],
 };
