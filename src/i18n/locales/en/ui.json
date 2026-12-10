@@ -88,7 +88,8 @@
     "quests": "Quests that start here"
   },
   "pin": {
-    "hollowTree": "Hollow tree"
+    "hollowTree": "Hollow tree",
+    "teleport": "Teleport"
   },
   "progress": {
     "mark": "Mark as found",

@@ -225,7 +225,8 @@ export default interface Resources {
       "show": "Show overview"
     },
     "pin": {
-      "hollowTree": "Hollow tree"
+      "hollowTree": "Hollow tree",
+      "teleport": "Teleport"
     },
     "progress": {
       "chooseFile": "Choose progress file",

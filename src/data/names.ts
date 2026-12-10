@@ -30,9 +30,10 @@ export function regionName(
   return names.length === 0 ? region.id : names.join(" · ");
 }
 
-// The game has no text that names a hollow tree (docs/data-sources.md, Collectibles).
+// The game has no text that names a hollow tree (docs/data-sources.md, Collectibles) or a teleport.
 const CATALOGUE_PIN_NAMES = new Map<string, () => string>([
   ["HollowTree", () => i18next.t("pin.hollowTree")],
+  ["Teleport", () => i18next.t("pin.teleport")],
   ["Beehive", () => i18next.t("catalog.kind.beehive")],
 ]);
 
