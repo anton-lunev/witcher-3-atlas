@@ -1069,7 +1069,12 @@ export function resolveQuests(
     (sources.walks.get(journal.guid)?.after ?? []).flatMap(({ quest }) => {
       const title = journalsByGuid.get(quest)?.titleStringId;
       const gate = journal.type !== "main" && (followers.get(quest) ?? 0) > MAX_FOLLOWERS;
-      return !gate && listed(title) && english.strings.get(title)?.trim() !== ""
+      const text = listed(title) ? english.strings.get(title)?.trim() : undefined;
+      // Two journals of one title, such as "Wine Wars: Belgaard", are one quest to the reader.
+      const own = listed(journal.titleStringId)
+        ? english.strings.get(journal.titleStringId)?.trim()
+        : undefined;
+      return !gate && listed(title) && text !== "" && text !== own
         ? [{ quest: decodeQuestId(quest), titleStringId: decodeStringId(String(title)) }]
         : [];
     });

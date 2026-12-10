@@ -511,10 +511,12 @@ function nearestBack<T>(
  * starts): walking back over the connections from every block that activates
  * one of its entries, never through a block of its own, the first distance
  * where a block reads a book, holds an item, waits for a trigger area, starts
- * a conversation or succeeds another quest; a block from which a walk back
- * meets the quest's own blocks again is mid-quest and does not count. A clue
- * whose tag or item starts with the code of another quest and not one of this
- * quest's (`codes`) belongs to that quest and is dropped.
+ * a conversation or succeeds another quest gives the clues; a second walk
+ * finds the predecessors, the first distance where a block succeeds another
+ * quest. A block from which a walk back meets the quest's own blocks again is
+ * mid-quest and does not count. A clue whose tag or item starts with the code
+ * of another quest and not one of this quest's (`codes`) belongs to that quest
+ * and is dropped.
  */
 export function readStartWalks(
   graphs: QuestGraphs,
@@ -605,14 +607,23 @@ export function readStartWalks(
       },
       (key) => !blocks.has(key),
     );
+    const clues = hits.flatMap((hit) => (hit.kind === "after" ? [] : [hit]));
+    // Its own walk: a clue nearer than the predecessor would otherwise hide it.
+    const succeeded = nearestBack(
+      graphs,
+      activations.get(quest) ?? [],
+      (key) => {
+        const other = succeeds.get(key);
+        const ref = refOf(graphs, key);
+        return other === undefined || other === quest || ref === undefined || downstream(key)
+          ? []
+          : [{ quest: other, block: ref }];
+      },
+      (key) => !blocks.has(key),
+    );
     const after = new Map<string, GraphRef>();
-    const clues: Array<StartClue> = [];
-    for (const hit of hits) {
-      if (hit.kind === "after") {
-        if (!after.has(hit.quest)) after.set(hit.quest, hit.block);
-      } else {
-        clues.push(hit);
-      }
+    for (const hit of succeeded) {
+      if (!after.has(hit.quest)) after.set(hit.quest, hit.block);
     }
     if (clues.length > 0 || after.size > 0) {
       walks.set(quest, {

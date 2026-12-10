@@ -1741,7 +1741,7 @@ That leaves 18 ambiguous and 36 with no journal reference. Most of the 36 belong
 | `trigger-area` | `CQuestEnterTriggerCondition` or `CQuestInsideTriggerCondition` (`triggerTag`), for the player entering or inside the area only: a condition with `isInside` false (outside), `onAreaEntry` false (leaving) or a `tag` other than `PLAYER` (another character) is left out | The placed entity carrying the tag, join `layer-entity`; the area's shape is not read |
 | `conversation` | `CQuestInteractionDialogBlock` (`actorTags`) | The spawned character as above, else the placed entity carrying the tag |
 
-**Starts after another quest** (inferred). The same walk also stops at a `CJournalQuestBlock` whose incoming socket is `Success` and whose entry is another quest's root: the quest shown in the game's journal as succeeded just before. Every predecessor found at that distance with an English title is recorded in the quest's `after`, which the quest card shows as "Starts after X". Main quests get no clue start, only `after`, since they start from the quest before them; other quests get both. A quest that is not a main quest leaves out a predecessor that comes before more than 3 quests (inferred): such a quest is a content gate, as "Envoys, Wineboys" is for every Blood and Wine side quest, contract and treasure hunt, not the story before this one. Main quests keep every predecessor.
+**Starts after another quest** (inferred). A second walk from the same blocks, by the same rules, stops at a `CJournalQuestBlock` whose incoming socket is `Success` and whose entry is another quest's root: the quest shown in the game's journal as succeeded just before. It passes clues by, so a clue nearer than the quest before does not hide it: "The Sunstone" starts after "Final Preparations". Every predecessor found at that distance with an English title other than the quest's own is recorded in the quest's `after` (two journals are titled "Wine Wars: Belgaard", and to the reader they are one quest), which the quest card shows as "Starts after X". Main quests get no clue start, only `after`, since they start from the quest before them; other quests get both. A quest that is not a main quest leaves out a predecessor that comes before more than 3 quests (inferred): such a quest is a content gate, as "Envoys, Wineboys" is for every Blood and Wine side quest, contract and treasure hunt, not the story before this one. Main quests keep every predecessor.
 
 **Phase blocks in the walk.** A `CQuestPhaseBlock` that plays a graph also lists its successors in its own `cachedConnections`. Followed as they stand, those links let a walk back jump over the whole played graph: "Brothers In Arms" then started after the prologue's "Kaer Morhen". So a link into a phase block leads to the played graph's input block of its socket (the block's `socketID`, by default `In`; a `Cut` link reaches none), each output block (by default `Out`) leads to what the phase block's socket of that name leads to, and the phase block's own links to its successors are dropped. "Pyres of Novigrad" then starts after "Imperial Audience" and "Brothers In Arms" after "Ugly Baby".
 
@@ -1750,17 +1750,17 @@ Over the 389 quests of the detail regions, before and after these rules:
 | Result | Before | After |
 |---|---|---|
 | Quests with a placed start | 75 | 229 |
-| Quests with no placed start that start after another quest | 0 | 56 |
-| Quests with neither | 314 | 104 |
+| Quests with no placed start that start after another quest | 0 | 83 |
+| Quests with neither | 314 | 77 |
 | By category, placed | | Main 4, secondary 133, treasure hunt 58, contract 34 |
-| Quests starting after another quest | | Main 45 of 87, secondary 16 |
+| Quests starting after another quest | | Main 70 of 87, secondary 23 |
 | Quests with a readable start | | 63 (128 containers) |
 | Quests with a trigger-area start | | 23 |
 | Quests with a placed spawned quest giver | 0 (94 had one with no position) | 99 |
 | Quests with a conversation start | | 8 |
 | Quests with a notice board | 54 | 57 |
 
-By region, placed before and after: Velen and Novigrad 38 and 110, Skellige 19 and 54, Toussaint 15 and 51, Kaer Morhen 1 and 7, White Orchard 2 and 7, Vizima 0 and 0. Seven starts name a tag that no entity carries, such as `q308_last_victim_tag`. Only 1 of the 37 placed notice boards stores its notes in its layer, so errands cannot be read from layers.
+By region, placed before and after: Velen and Novigrad 38 and 110, Skellige 19 and 54, Toussaint 15 and 51, Kaer Morhen 1 and 7, White Orchard 2 and 7, Vizima 0 and 0. Starting after another quest: Velen and Novigrad 39, Skellige 17, Toussaint 24, Kaer Morhen 7, White Orchard 5, Vizima 1. Seven starts name a tag that no entity carries, such as `q308_last_victim_tag`. Only 1 of the 37 placed notice boards stores its notes in its layer, so errands cannot be read from layers.
 
 ### Worked example: `sq107`, "Fools' Gold"
 

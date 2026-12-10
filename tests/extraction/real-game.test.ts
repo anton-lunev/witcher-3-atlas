@@ -443,7 +443,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       { family: "pins", region: "velen-novigrad", found: 419, emitted: 419, skipped: [] },
       { family: "pins", region: "vizima", found: 1, emitted: 1, skipped: [] },
       { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
-      { family: "strings", found: 4279, emitted: 4279, skipped: [] },
+      { family: "strings", found: 4280, emitted: 4280, skipped: [] },
     ]);
     expect(coverage.collisions).toHaveLength(7);
     expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(19);
@@ -465,8 +465,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       },
     ]);
 
-    // 3 are the titles of quests that only another quest's `after` names.
-    expect(Object.keys(strings.strings)).toHaveLength(4279);
+    // 4 are the titles of quests that only another quest's `after` names.
+    expect(Object.keys(strings.strings)).toHaveLength(4280);
     expect(strings.strings).toMatchObject({
       "1079710": "Downwarren",
       "1079778": "Velen - No Man's Land",
@@ -1238,8 +1238,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         found: 185,
         emitted: 110,
         skipped: [
-          { reason: "main, no earlier quest found", count: 25 },
-          { reason: "main, starts after another quest", count: 16 },
+          { reason: "main, no earlier quest found", count: 11 },
+          { reason: "main, starts after another quest", count: 30 },
           { reason: "no start found", count: 34 },
         ],
       },
@@ -1417,17 +1417,31 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(
       index.quests.filter((candidate) => candidate.starts.some((start) => placed(start.location))),
     ).toHaveLength(110);
-    expect(index.quests.filter((candidate) => candidate.after !== undefined)).toHaveLength(24);
+    expect(index.quests.filter((candidate) => candidate.after !== undefined)).toHaveLength(39);
     // The phase blocks of the story's structure lead on only through the graphs they play.
     const titled = (title: string) =>
       index.quests.find(
         (candidate) => english.strings.get(Number(candidate.titleStringId)) === title,
       )!;
     expect(
-      ["Pyres of Novigrad", "Brothers In Arms: Velen", "Bald Mountain"].map((title) =>
+      [
+        "Pyres of Novigrad",
+        "Brothers In Arms: Velen",
+        "Bald Mountain",
+        "Bloody Baron",
+        "A Towerful of Mice",
+      ].map((title) =>
         titled(title).after?.map((each) => english.strings.get(Number(each.titleStringId))),
       ),
-    ).toEqual([["Imperial Audience"], ["Ugly Baby"], ["Blood on the Battlefield"]]);
+    ).toEqual([
+      ["Imperial Audience"],
+      ["Ugly Baby"],
+      ["Blood on the Battlefield"],
+      ["The Nilfgaardian Connection"],
+      ["An Invitation from Keira Metz"],
+    ]);
+    // A Towerful of Mice has a start clue too; it no longer hides the quest before it.
+    expect(titled("A Towerful of Mice").starts).toHaveLength(1);
     expect(titled("High Stakes").after).toBeUndefined();
 
     // The roaster's community gives no phase for his marker's graph, so he stands where

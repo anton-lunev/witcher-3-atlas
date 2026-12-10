@@ -443,6 +443,48 @@ test("a link into a phase block reaches only the played graph's input of that so
   ).toEqual([Q3]);
 });
 
+test("a clue between a quest and the quest before it hides neither", () => {
+  // Quest 3's success leads to a wait for the player at a gate, which activates quest 2.
+  const game = gameWith({
+    "gameplay/quests/probe.w2phase": writeResource({
+      chunks: [
+        { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
+        { className: "CQuestGraph", parent: 0, properties: [] },
+        {
+          className: "CQuestFactsDBChangingBlock",
+          parent: 1,
+          properties: [connections([[3, "Success"]])],
+        },
+        {
+          ...journalBlock(1, 4),
+          properties: [...journalBlock(1, 4).properties, connections([[5, "In"]])],
+        },
+        journalPath(3, Q3),
+        {
+          className: "CQuestPauseConditionBlock",
+          parent: 1,
+          properties: [
+            connections([[7, "Activate"]]),
+            prop("conditions", "array:2,0,ptr:IQuestCondition", [{ chunk: 6 }]),
+          ],
+        },
+        {
+          className: "CQuestEnterTriggerCondition",
+          parent: 5,
+          properties: [prop("triggerTag", "CName", "fq_gate")],
+        },
+        journalBlock(1, 8),
+        journalPath(7, Q2),
+      ],
+    }),
+  });
+  const walk = readStartWalks(readQuestGraphs(game), new Set([Q2, Q3])).get(Q2);
+  expect([walk?.clues.map((clue) => clue.kind), walk?.after.map(({ quest }) => quest)]).toEqual([
+    ["trigger-area"],
+    [Q3],
+  ]);
+});
+
 // A type index of 0 and a size of 4: the empty variant, which the writer has no kind for.
 const EMPTY_VARIANT = { raw: Uint8Array.of(0, 0, 4, 0, 0, 0) };
 
