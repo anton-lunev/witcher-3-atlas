@@ -25,7 +25,7 @@ import {
 } from "../src/data/schema.ts";
 import { isListedTile, tilePath } from "../src/map/tile-path.ts";
 import { contentHash } from "./hash.ts";
-import { routePages } from "./route-pages.ts";
+import { type PageOptions, routePages } from "./route-pages.ts";
 
 export interface DistLimits {
   readonly maxFiles: number;
@@ -115,6 +115,7 @@ function checkTiles(
 export function validateDist(
   distDir: string,
   limits: DistLimits = HOSTING_LIMITS,
+  pages: PageOptions = { design: true },
 ): ReadonlyArray<string> {
   const directoryProblem = `build directory: could not read ${distDir.replaceAll(sep, "/")}`;
   try {
@@ -413,9 +414,16 @@ export function validateDist(
     if (ART_FOLDERS.some((folder) => name.startsWith(folder)) && !named.has(name))
       problems.add(`file no data file names: ${name}`);
   }
-  for (const name of ["index.html", ...routePages(atlas.regions.map(({ id }) => id))]) {
+  for (const name of [
+    "index.html",
+    ...routePages(
+      atlas.regions.map(({ id }) => id),
+      pages,
+    ),
+  ]) {
     if (!files.has(name)) problems.add(`missing page: ${name}`);
   }
+  if (!pages.design && files.has("design.html")) problems.add("design page in a deployed build");
   for (const [name, size] of files) {
     if (size > limits.maxFileBytes) problems.add(`too large: ${name} (${size} bytes)`);
     const extension = posix.extname(name).toLowerCase();
@@ -457,7 +465,9 @@ if (import.meta.main) {
     options: { deploy: { type: "boolean", default: false } },
     allowPositionals: true,
   });
-  const problems = [...validateDist(positionals[0] ?? "dist")];
+  const problems = [
+    ...validateDist(positionals[0] ?? "dist", HOSTING_LIMITS, { design: !values.deploy }),
+  ];
   const workerProblem = values.deploy ? checkWorkerConfig("wrangler.json") : undefined;
   if (workerProblem !== undefined) problems.push(workerProblem);
   for (const problem of problems) console.error(problem);

@@ -9,11 +9,10 @@
     "about": "About"
   },
   "home": {
-    "intro": "An interactive map of the world of The Witcher 3: Wild Hunt.",
+    "intro": "An interactive map of The Witcher 3, read from the game's own files. Choose a region to open its map.",
     "regions": "Regions",
     "otherRegions": "Other regions",
     "allRegions": "All regions",
-    "hint": "Choose a region to open its map",
     "card": {
       "label": "{{name}} summary",
       "shared": "Shares its map with {{names}}",
@@ -21,7 +20,8 @@
       "quests": "Quests",
       "announcement": "{{name}}: places {{places}}, quests {{quests}}"
     },
-    "noData": "No map data was found. Run the extractor first."
+    "noData": "No map data was found. Run the extractor first.",
+    "otherRegionsNote": "Not on the world map: the game reaches them only through the story."
   },
   "region": {
     "loading": "Loading the region…",
@@ -78,7 +78,7 @@
     "next": "Next {{name}} pin ({{id}})",
     "previousMerchant": "Previous {{name}} merchant pin ({{id}})",
     "nextMerchant": "Next {{name}} merchant pin ({{id}})",
-    "count": "{{current}}/{{total}}",
+    "count": "{{current}} of {{total}}",
     "status": "{{name}} ({{id}}): pin {{current}} of {{total}}",
     "previousStart": "Previous {{name}} start",
     "nextStart": "Next {{name}} start",
@@ -87,8 +87,14 @@
   "feature": {
     "card": "Selected place",
     "goInside": "Go inside",
-    "close": "Deselect place",
-    "quests": "Quests that start here"
+    "close": "Close",
+    "quests": "Quests that start here",
+    "titleAt": "{{name}}, {{place}}",
+    "leadsIntoBuilding": "Leads into a building.",
+    "leadsIntoCave": "Leads into a cave.",
+    "inside": "Inside: {{places}}.",
+    "partOf_one": "Part of this quest",
+    "partOf_other": "Part of these quests"
   },
   "pin": {
     "hollowTree": "Hollow tree",
@@ -134,7 +140,12 @@
     "keep": "Keep progress",
     "clear": "Clear all progress",
     "resetDone": "Atlas progress cleared.",
-    "close": "Close progress settings"
+    "close": "Close",
+    "found": "Found",
+    "done": "Done",
+    "unmark": "Unmark",
+    "closeLabel": "Close progress settings",
+    "chooseFirst": "Choose a progress file first to merge or replace."
   },
   "gwent": {
     "section": "Gwent games",
@@ -145,14 +156,15 @@
     "quest": "Quest",
     "unnamedQuest": "A quest without a journal title",
     "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
-    "alsoMerchant": "Also trades here as {{kind}}.",
-    "cardIn": "{{name}}, {{section}}"
+    "alsoMerchant": "Also trades here as <merchant>{{kind}}</merchant>.",
+    "cardIn": "{{name}}, {{section}}",
+    "player": "Gwent player"
   },
   "shortcuts": {
     "heading": "Keyboard shortcuts",
-    "open": "Key guide",
+    "open": "Shortcuts",
     "description": "Single-key shortcuts do nothing while you type in a field.",
-    "closeDialog": "Dismiss guide",
+    "closeDialog": "Close",
     "singleKeys": "Single-key shortcuts",
     "search": "Go to the search field",
     "searchPalette": "Go to the search field, even from another field",
@@ -166,12 +178,18 @@
       "search": "Search",
       "close": "Close",
       "filters": "Filters",
-      "help": "Key guide",
+      "help": "Shortcuts",
       "quests": "Quests"
     },
     "keys": {
-      "space": "Space"
-    }
+      "space": "Space",
+      "enter": "Enter"
+    },
+    "closeLabel": "Close shortcuts",
+    "pan": "Move the map (map focused)",
+    "zoom": "Zoom in, zoom out (map focused)",
+    "goInside": "Go inside the selected place (map focused)",
+    "results": "Move through and choose search results"
   },
   "interior": {
     "onMap": "Indoor maps",
@@ -196,7 +214,27 @@
   "about": {
     "heading": "About this atlas",
     "notice": "This is an unofficial fan work and is not approved/endorsed by CD PROJEKT RED.",
-    "credits": "The Witcher 3: Wild Hunt and its content belong to CD PROJEKT S.A. The game is set in the universe created by Andrzej Sapkowski."
+    "credits": "The Witcher 3: Wild Hunt and its content belong to CD PROJEKT S.A. The game is set in the universe created by Andrzej Sapkowski.",
+    "data": {
+      "heading": "Where the data comes from",
+      "source": "Every pin, quest, merchant, item and indoor plan here is read from The Witcher 3: Wild Hunt's own game files by the atlas's extractor, not copied from other maps or guides.",
+      "build": "This atlas was read from game version {{build}}."
+    },
+    "filters": {
+      "heading": "Special filters",
+      "notable": "Containers worth a detour: they always hold a quest item or an item of relic quality or better, they are the game's own treasure-hunt chests, or a treasure pin of the game marks them. All containers shows every other chest, barrel, sack and corpse too.",
+      "hidden": "Places the game puts in the world but never draws on its own map, such as portals and teleports."
+    },
+    "progress": {
+      "heading": "Your progress",
+      "stored": "The places you mark as found and the quests you mark as done are saved only in this browser, on this device. Nothing is sent anywhere, and clearing this site's data removes them.",
+      "export": "To keep a copy or move it to another browser, open Filters on a region map, choose Progress settings, then Export progress. Choose progress file there reads a copy back."
+    },
+    "shortcuts": {
+      "heading": "Keyboard shortcuts",
+      "intro": "On a region map, Shortcuts or the ? key lists these keys too, with a switch for the single-key ones."
+    },
+    "creditsHeading": "Credits"
   },
   "notFound": {
     "message": "There is no page at this address."
@@ -258,7 +296,6 @@
     },
     "startCard": "Quest start",
     "openInJournal": "Open in journal",
-    "deselect": "Deselect quest",
     "numbered": "{{name}} ({{number}})",
     "part": "Part {{number}}",
     "samples": {
@@ -319,14 +356,11 @@
     "craftsmanLevel": "Craftsman level",
     "craftsmanEntry": "{{type}}: {{level}}",
     "funds": "Funds",
-    "availability": "Available at a new game",
-    "defaultPosition": "Default position",
-    "alternatives": "Other story positions",
-    "phase": "Position {{number}}",
+    "defaultPosition": "Usual place",
+    "alternatives": "Places later in the story",
+    "phase": "Place {{number}}",
     "onMap": "Show {{name}} on the map",
     "unplaced": "Position unknown",
-    "day": "Day",
-    "night": "Night",
     "craftsman": {
       "Undefined": "Unspecified",
       "Journeyman": "Journeyman",
@@ -364,6 +398,46 @@
     "setPieces_one": "{{number}} piece",
     "setPieces_other": "{{number}} pieces",
     "questLink": "Quest: {{name}}",
-    "questLinkOf": "{{label}} ({{owner}})"
+    "questLinkOf": "{{label}} ({{owner}})",
+    "stockGroup": {
+      "diagrams": "Diagrams",
+      "formulae": "Formulae",
+      "weapons": "Weapons",
+      "armour": "Armour",
+      "upgrades": "Runestones and glyphs",
+      "components": "Crafting components",
+      "alchemy": "Alchemy ingredients",
+      "potions": "Potions",
+      "food": "Food and drink",
+      "books": "Books",
+      "gwent": "Gwent cards",
+      "horse": "Horse gear",
+      "other": "Other"
+    },
+    "stockGroupNumber": "({{number}})",
+    "stockGroupItems_one": "{{number}} item",
+    "stockGroupItems_other": "{{number}} items",
+    "stockFilter": "Filter stock",
+    "stockFilterPlaceholder": "Filter stock…",
+    "stockNone": "Nothing in stock matches.",
+    "when": {
+      "dayFromStart": "Here by day, from the start of the game.",
+      "nightFromStart": "Here at night, from the start of the game.",
+      "fromStart": "Here from the start of the game.",
+      "dayLater": "Here by day, once the story has moved them here.",
+      "nightLater": "Here at night, once the story has moved them here.",
+      "later": "Here once the story has moved them here."
+    }
+  },
+  "mapKey": {
+    "heading": "Map key",
+    "startBase": "Quest start, base game",
+    "startHoS": "Quest start, Hearts of Stone",
+    "startBaW": "Quest start, Blood and Wine",
+    "objective": "Objective of the open quest",
+    "area": "Search area: the objective is somewhere inside",
+    "below": "Pin on floor 1, below the floor drawn",
+    "above": "Pin on floor 2, above the floor drawn",
+    "group": "Nearby pins grouped: hover to list them, or zoom in"
   }
 }

@@ -14,15 +14,29 @@ import {
   featureDescription,
   plainGameText,
   questLevelText,
+  questsLeadingTo,
   questsStartedAt,
   textOf,
 } from "../data/names.ts";
-import type { Feature, MerchantId, RegionId } from "../data/schema.ts";
+import type {
+  Feature,
+  FeatureId,
+  MerchantId,
+  Quest,
+  QuestIndex,
+  RegionId,
+} from "../data/schema.ts";
 import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
+import { formatList } from "../i18n/numbers.ts";
 import { CARD_ACTIONS, CARD_PANEL, TEXT_BUTTON } from "./classes.ts";
 import { FoundToggle } from "./FoundToggle.tsx";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
 import { GuideLinks } from "./GuideLinks.tsx";
+
+interface Entrance {
+  readonly building: boolean;
+  readonly inside: ReadonlyArray<string>;
+}
 
 export function FeatureCard({
   ref,
@@ -38,6 +52,10 @@ export function FeatureCard({
   readonly details?: ReactNode;
   // The merchant the card shows, whose Gwent games the card then adds.
   readonly merchant?: MerchantId | undefined;
+  // What an entrance leads into: a building or a cave, and the places inside it.
+  readonly entrance?: Entrance | undefined;
+  // Selects another place, as the merchant a Gwent player also trades as.
+  readonly onSelectPlace?: (id: FeatureId) => void;
   readonly guideTitle?: string | undefined;
   readonly progressKey?: string | undefined;
   readonly progressShortcut?: string | undefined;
@@ -77,11 +95,11 @@ export function FeatureCard({
         <p className="px-3.5 text-center text-w3-sub w3-type-counter">{props.levelNote}</p>
       )}
       {props.feature === undefined ? null : (
-        <FeatureDetails {...props.feature} owner={props.title} />
+        <FeatureDetails {...props.feature} owner={props.title} entrance={props.entrance} />
       )}
       {props.details}
       {props.feature?.pin.pinType === "GwentPlayer" ? (
-        <GwentPlayerSection feature={props.feature.pin.id} />
+        <GwentPlayerSection feature={props.feature.pin.id} onSelectPlace={props.onSelectPlace} />
       ) : props.merchant === undefined ? null : (
         <GwentPlayerSection merchant={props.merchant} />
       )}
@@ -111,25 +129,56 @@ function FeatureDetails({
   pin: feature,
   region,
   owner,
+  entrance,
 }: {
   readonly pin: Feature;
   readonly region: RegionId;
   // The card's title, which tells its quest links from the journal's rows.
   readonly owner: string;
+  readonly entrance: Entrance | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
   const legend = successOf(useDataAtom(legendAtom));
   const quests = successOf(useDataAtom(questsAtom(region)));
   const description = featureDescription(feature, strings, legend);
-  const started = (quests === undefined ? [] : questsStartedAt(quests.quests, feature.id)).flatMap(
-    (quest) => {
-      const title = textOf(strings, quest.titleStringId);
-      if (title === undefined || quests === undefined) return [];
-      return [{ quest, title, level: questLevelText(quest, quests, strings, i18n.language) }];
-    },
+  const starting = quests === undefined ? [] : questsStartedAt(quests.quests, feature.id);
+  const started = questItems(starting, quests);
+  // A treasure the journal's objectives lead to, linked by the quest's own data (docs/ui.md §6.8).
+  const leading = questItems(
+    quests === undefined
+      ? []
+      : questsLeadingTo(quests.quests, feature).filter((quest) => !starting.includes(quest)),
+    quests,
   );
-  if (description === undefined && started.length === 0) return null;
+  if (
+    description === undefined &&
+    started.length === 0 &&
+    leading.length === 0 &&
+    entrance === undefined
+  )
+    return null;
+  function questItems(list: ReadonlyArray<Quest>, index: QuestIndex | undefined) {
+    return list.flatMap((quest) => {
+      const title = textOf(strings, quest.titleStringId);
+      if (title === undefined || index === undefined) return [];
+      return [{ quest, title, level: questLevelText(quest, index, strings, i18n.language) }];
+    });
+  }
+  const questList = (items: typeof started, label: string) => (
+    <ul aria-label={label} className="flex flex-col items-center gap-1">
+      {items.map(({ quest, title, level }) => (
+        <li key={quest.id} className="flex flex-col items-center">
+          <span className="text-w3-body w3-type-body">
+            <QuestLink bare quest={quest.id} title={title} owner={owner} />
+          </span>
+          {level === undefined ? null : (
+            <span className="text-w3-title w3-type-counter">{level}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
   // The description sits 4 px under the delimiter (docs/ui.md §6.8).
   return (
     <div data-details className="mt-3.25 flex flex-col items-center gap-2 px-3.5 text-center">
@@ -138,19 +187,22 @@ function FeatureDetails({
           {plainGameText(description)}
         </p>
       )}
-      {started.length === 0 ? null : (
-        <ul aria-label={t("feature.quests")} className="flex flex-col items-center gap-1">
-          {started.map(({ quest, title, level }) => (
-            <li key={quest.id} className="flex flex-col items-center">
-              <span className="text-w3-body w3-type-body">
-                <QuestLink bare quest={quest.id} title={title} owner={owner} />
-              </span>
-              {level === undefined ? null : (
-                <span className="text-w3-title w3-type-counter">{level}</span>
-              )}
-            </li>
-          ))}
-        </ul>
+      {entrance === undefined ? null : (
+        <p className="text-w3-body w3-type-body">
+          {entrance.building ? t("feature.leadsIntoBuilding") : t("feature.leadsIntoCave")}
+          {entrance.inside.length === 0
+            ? null
+            : ` ${t("feature.inside", { places: formatList(entrance.inside, i18n.language) })}`}
+        </p>
+      )}
+      {started.length === 0 ? null : questList(started, t("feature.quests"))}
+      {leading.length === 0 ? null : (
+        <>
+          <p className="text-w3-sub w3-type-counter">
+            {t("feature.partOf", { count: leading.length })}
+          </p>
+          {questList(leading, t("feature.partOf", { count: leading.length }))}
+        </>
       )}
     </div>
   );

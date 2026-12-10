@@ -195,10 +195,14 @@ test("the filter panel shows game names and regional counts for individual pin t
   await expect.element(showing(5, 6)).toBeVisible();
   await expect.element(categoryFilter("Common places", "general")).toHaveAttribute(...SHOWN);
   await expect.element(categoryFilter("Workshops", "buffs")).toHaveAttribute(...SHOWN);
-  await expect.element(pinFilter("Signpost", "RoadSign")).toHaveAccessibleDescription("2 pins");
-  await expect.element(pinFilter("Entrance", "Entrance")).toHaveAccessibleDescription("1 pin");
+  await expect
+    .element(pinFilter("Signpost", "RoadSign"))
+    .toHaveAccessibleDescription("0 of 2 found");
+  await expect
+    .element(pinFilter("Entrance", "Entrance"))
+    .toHaveAccessibleDescription("0 of 1 found");
   await expect.element(pinFilter("Rift", "Rift")).toHaveAttribute(...HIDDEN);
-  await expect.element(row(en.filters.expansion.base, 5)).toHaveAttribute(...SHOWN);
+  await expect.element(row(en.filters.expansion.base)).toHaveAttribute(...SHOWN);
   // On a desktop the legend folds away under its own toggle, and stays as it was left.
   const toggle = page.getByRole("button", { name: en.filters.heading });
   await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
@@ -212,7 +216,7 @@ test("the filter panel shows game names and regional counts for individual pin t
   await expect.element(page.getByRole("region", { name: en.filters.heading })).toBeVisible();
 });
 
-test("a 26-type legend shows every label at 1920 × 1080 and scrolls clear of the Key guide", async () => {
+test("a 26-type legend shows every label at 1920 × 1080 and scrolls clear of the Shortcuts button", async () => {
   await page.viewport(1920, 1080);
   serve(LARGE_LEGEND_FILES);
   answerArtImages();
