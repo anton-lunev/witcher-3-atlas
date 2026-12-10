@@ -246,11 +246,14 @@ test("a quest that starts after others names them in one sentence", async () => 
   });
   const questStrings = Schema.decodeSync(StringsFile)({
     locale: "en",
-    strings: { ...Schema.encodeSync(StringsFile)(strings).strings, "9000421": "Fools' Gold" },
+    strings: {
+      ...Schema.encodeSync(StringsFile)(strings).strings,
+      "9000421": "The Fixture Hunt's End",
+    },
   });
   await show(q2, vi.fn(), vi.fn(), questStrings, after);
   await expect
-    .element(page.getByText("Starts after The Fixture Errand and Fools' Gold"))
+    .element(page.getByText("Starts after The Fixture Errand and The Fixture Hunt's End"))
     .toBeVisible();
 });
 
