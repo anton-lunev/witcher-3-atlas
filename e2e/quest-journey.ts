@@ -123,7 +123,12 @@ export async function questJourney(
     .getByRole("button", { name: en.feature.goInside, exact: true })
     .click();
   await expect.poll(() => param(page, "floor")).not.toBeNull();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // No floor dialog opens; on a phone the panels' bottom sheet is a dialog of its own.
+  await expect(
+    page
+      .getByRole("dialog")
+      .filter({ hasNot: page.getByRole("button", { name: en.layout.handle }) }),
+  ).toHaveCount(0);
   await after("5-floor");
   const floor = param(page, "floor");
   const levels = page.getByRole("group", { name: en.interior.levels });

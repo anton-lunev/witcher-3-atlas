@@ -16,6 +16,8 @@ import {
   type LayerPlan,
   boundsOf,
   parseTilePath,
+  artworkOffsetOf,
+  onWorld,
   planOutdoor,
   planRegional,
 } from "./calibration.ts";
@@ -107,7 +109,9 @@ export async function buildRegionTiles(
     const report = (emitted: number, skipped: SourceCount["skipped"] = []): void => {
       coverage.source({ family, region: region.id, found, emitted, skipped });
     };
-    const plan = settings === undefined ? undefined : PLANNERS[kind](settings, tiles);
+    const planned = settings === undefined ? undefined : PLANNERS[kind](settings, tiles);
+    const plan =
+      planned === undefined ? undefined : onWorld(planned, artworkOffsetOf(region.id, kind));
     if (plan === undefined) {
       const reason = settings === undefined ? "no-map-settings" : "no-tile-in-grid";
       report(0, [{ reason, count: found }]);

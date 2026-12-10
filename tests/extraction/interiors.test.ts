@@ -296,6 +296,12 @@ test("the coverage report counts floors, entrances and pictures, and names what 
       emitted: 4,
       skipped: [{ reason: "farther-than-15-m", count: 1 }],
     },
+    {
+      family: "interior-picture-fits",
+      found: 3,
+      emitted: 0,
+      skipped: [{ reason: "fits", count: 3 }],
+    },
     { family: "interior-textures", found: 7, emitted: 7, skipped: [] },
     {
       family: "interiors",
@@ -323,7 +329,7 @@ test("the coverage report counts floors, entrances and pictures, and names what 
       kind: "interior-scale",
       reference: "fixture_land",
       reason:
-        "4 floors of plain entities are placed at this world's scale; a picture drawn for another scale does not fit its footprint",
+        "4 floors of plain entities are placed at this world's scale unless their footprints fit another scale or a turn; pictures fitted: 0",
     },
     {
       kind: "interior-texture",

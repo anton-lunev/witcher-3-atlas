@@ -986,11 +986,11 @@ Every painted tile is 1024 × 1024 and every tile name ends in `.jpg`.
 
 ### What the atlas publishes for Velen and Novigrad
 
-Computed on 2026-12-08 from the formulas and the tile list. The published grid has its origin at the top-left corner of the world square, (−4312.5, 4312.5), with tile x equal to the game's X and tile y counted from the top.
+Computed on 2026-12-08 from the formulas and the tile list. The game's grid has its origin at the top-left corner of the world square, (−4312.5, 4312.5), with tile x equal to the game's X and tile y counted from the top. The atlas publishes that grid moved against the artwork offset (Artwork against buildings, below): the minimap origin is (−4310.62, 4310.72) and the painted map's (−4310.59, 4311.24).
 
 - Painted map: the game's levels 0, 2, 3 and 4 become z 0 to 3, at 8.4228515625, 2.105712890625, 1.0528564453125 and 0.52642822265625 m/px, with 1 + 9 + 36 + 121 = 167 tiles. Level 1 does not exist and is not synthesised.
 - Minimap: the game has one scale, 0.3662109375 m/px with 585 tiles. Coarser levels are built by halving, aligned to the grid origin, until one tile holds the region. That gives 7 levels with 1, 2, 4, 14, 44, 160 and 585 tiles, 810 in all, from 23.4375 m/px down to 0.3662109375 m/px.
-- In full-grid pixels at the finest level, the Downwarren signpost is at (10939.316, 8816.406) on the painted map and at (15725.267, 12673.583) on the minimap. Subtracting the mosaic's first tile gives the mosaic pixels in the control-point table below.
+- In full-grid pixels at the finest level of the game's grid, the Downwarren signpost is at (10939.316, 8816.406) on the painted map and at (15725.267, 12673.583) on the minimap. Subtracting the mosaic's first tile gives the mosaic pixels in the control-point table below. Those pixels are of the artwork as the game stores it. The published control points move against the offset: east ÷ resolution in x and −north ÷ resolution in y, which is −3.63, −2.39 px on the painted map and −5.13, −4.86 px on the minimap (`tests/tiles/real-game.test.ts`).
 
 ### Tile counts read from this build
 
@@ -1030,6 +1030,7 @@ Level 0 always covers the full `W × W` square, so a region painted over a small
 
 ### Control points on Velen and Novigrad
 
+- The pixels below are of the artwork as the game stores it, before the artwork offset that the atlas applies (Artwork against buildings). The residuals were judged by eye on that artwork. Several minimap bounds (1.1 to 1.5 m) are smaller than the 2.59 m the roofs measure, so those by-eye bounds were too tight.
 - World coordinates are the fast-travel signpost pins of the pin resources.
 - A crop of each layer was viewed for every point. The residual is an upper bound, estimated by eye on a 4× crop, of the distance from the predicted pixel to the named feature. Signposts are not drawn in either layer, so the bound includes the signpost's own offset from the feature.
 - The formula has no fitted coefficient, so nothing was fitted on the other points. "Held out" (H) only means that the point was designated before its crop was viewed. No number was changed after any crop was viewed.
@@ -1098,7 +1099,7 @@ Painted map against minimap over a whole region. The value is the painted artwor
 - The coarser levels of `skellige`, `bob`, `kaer_morhen` and `island_of_mist` agree with their minimaps within 0.06 m. The one exception is `bob` L0 (0.56 m west, 0.39 m north), which is 0.07 of a level-0 pixel.
 - `spiral` cannot be measured this way.
 
-Artwork against terrain. The water outline in the artwork was compared with the water outline from the terrain height data in the `.w2w` (`cookedMipStackHeight`). This check uses no pins. Values are artwork relative to terrain, east then north, in metres.
+Artwork against terrain. The water outline in the artwork was compared with the water outline from the terrain height data in the `.w2w` (`cookedMipStackHeight`). This check uses no pins. The values describe the artwork as stored, before the artwork offset; after it, the Novigrad minimap's north-coast residual is +0.85, −1.85, still inside the 11.72 m height cell. Values are artwork relative to terrain, east then north, in metres.
 
 | Region | Height cell (m) | Minimap | Painted map |
 |---|---|---|---|
@@ -1112,6 +1113,23 @@ Artwork against terrain. The water outline in the artwork was compared with the 
 - Both layers agree with the terrain within about 1.2 m everywhere except the `prolog_village` minimap artwork, which sits about 2 m (8 pixels) north of both the terrain and the painted map. The game applies the same tile formula to that minimap, so the offset is in the artwork, not in the formula.
 - The height cells are much larger than these differences, so differences near 1 m are not treated as significant.
 - `island_of_mist` gave no usable match (correlation 0.17).
+
+Artwork against buildings. Read on 2026-12-10 with `tools/plan-alignment/run.ts` on an extract made before the artwork offset. It is finer than the terrain test because a building's floor plan is placed from its entity's world transform, which matches the stored trigger outline to within 0.3 m (median). For each building plan, the tool fitted the plan's outline to the red roofs of the finest minimap level by shift, turn and scale, scoring the roof share inside the walls less the roof share on a ring 0.6 m outside them. A fit is confident when more than half the trigger lies on roofs, it beats the unshifted plan by 0.3 of roof share and it does not stop at a search limit (`roofConfident` in `tools/plan-alignment/summary.ts`). Values are roofs relative to plans, east then north, in metres, as quartiles.
+
+| World | Confident fits | East | North |
+|---|---|---|---|
+| `novigrad` | 271 | −2.50, **−1.88**, −1.16 | 1.19, **1.78**, 2.34 |
+| `prolog_village` | 34 | −0.63, **−0.38**, −0.09 | 1.75, **2.09**, 2.41 |
+| `skellige` | 51 | −0.88, −0.31, 0.72 | −0.19, 0.38, 0.88 |
+| `bob` | 19 | −1.13, −0.28, 1.06 | −0.94, −0.28, 0.38 |
+
+- In `novigrad` the shift is the same at every building height (0 to 25 m) and at every floor height (−10 to 80 m). A slanted render would move tall roofs further, so this is an offset of the artwork.
+- The `prolog_village` value repeats the minimap's 2 m north of the painted map and the terrain from the tables above.
+- A region gets an offset when it has at least 20 confident fits and its median shift is at least 0.6 m (`artworkOffsets`). The minimap moves by the medians. The painted map stands apart from the minimap (`PAINTED_AGAINST_MINIMAP`): 0.03 m west and 0.52 m south of it in `novigrad`, 0.24 m west and 1.95 m south in `prolog_village`; its offset is the medians plus that. `skellige` (0.49 m) and `bob` (19 fits, and 0.40 m) stay as they are, as their terrain values do.
+- `node tools/plan-alignment/report.ts --offsets-from <run out> --offsets tools/tiles/artwork-offsets.json` writes the offsets, and the tile stage reads that file (`artworkOffsetOf` in `tools/tiles/calibration.ts`). Pins, plans and quest markers then stand on the buildings the artwork draws.
+- `node tools/plan-alignment/report.ts --before <run out> --after <run out> --table <tsv>` compares two runs. A level's roof status is within (under 1 m, 1° and 2%), near (2 m, 5°, 10%), off, or unmeasured. The roof scale is taken over the region's median, as roofs include their eaves. The status uses only the roofs and the trigger outline, never the run before.
+- These roof numbers are partly circular. The tile offsets are fitted to the roofs and then graded against them, and the picture fit refuses a change the roofs score worse, so the roof grades improve partly by construction. The independent evidence is two checks the roofs do not feed. The grades against the trigger outlines improve on their own: building levels off by 2 m, 5° or 10% go from 869 to 619 of 1,191 (`novigrad` 537 to 334, `prolog_village` 38 to 17); those grades judge the picture fit, which chooses by the trigger, but never the roofs. And the White Orchard painted-map offset derived here (−0.62, +0.14) matches the earlier terrain measurement in the table above (−0.68, +0.09) without having been fitted to it. The Novigrad offset points the same way as its terrain values.
+- After the offsets and the picture fit, the median roof offset of measured building levels is 1.13 m in `novigrad` (2.84 m before) and 0.40 m in `prolog_village` (2.19 m); the confident medians are within 0.16 m of zero. Levels under 1 m: `novigrad` 2% to 44%, `prolog_village` 0% to 81%. `skellige` and `bob` are unchanged (0.83 m and 1.8 m): in `bob` the dense roofs of Beauclair leave the ring roofed, so the roofs barely tell a fit apart (mean best score 0.35 against 0.68 in `prolog_village`), and the turns they find are scattered with no relation to the building's yaw.
 
 References: none from the web. Every statement comes from files of this installation: the settings table, the `.reddlc`, the `.w2w` files, the three scripts named in the first table, and the disassembled ActionScript of `panel_worldmap.redswf` and `hud_minimap2.redswf`.
 
@@ -1139,7 +1157,7 @@ How a placed interior leads to its floor picture and to where that picture lies 
 Two things do not exist in the data, and the rest of this section works around them:
 
 - **No explicit entrance link.** Nothing ties an entrance pin or a door to an interior. They can be attached by position only.
-- **No per-picture scale.** The game draws every interior picture at one scale per world. Some pictures were drawn for another world's scale and do not fit their building there.
+- **No per-picture scale.** The game draws every interior picture at one scale per world. Some pictures were drawn for another world's scale and do not fit their building there; the extractor fits them to their trigger outlines (Picture fit, below).
 
 ### What marks an interior
 
@@ -1234,6 +1252,24 @@ Metres per pixel is world size ÷ tile count ÷ interior texture size. World siz
 | `bob` | 8000 ÷ 32 | 0.1220703125 |
 
 **Scale caveat.** Each picture was drawn at one scale, and the game applies the current world's scale to it. A component-kind picture reused in another world does not match the geometry there: `nml_thatched_house_medium_interior_empty` (228 px) fits its 14.2 × 6.2 m box at the White Orchard scale, and in Novigrad the drawn floor is 1.5 times larger than the trigger box. 389 component-kind instances, using 94 pictures, have less than 80% of the drawn floor inside the outline at their world's scale; 190 of them are Novigrad instances that fit the White Orchard scale, and 17 are Skellige instances that do. A per-picture scale that would correct this is a measurement of the research, not stored data.
+
+### Picture fit
+
+The extractor corrects such pictures with two facts it has: the trigger outlines and the roofs painted on the minimap. Before any region is built, `picturePass` (`tools/extract/picture-pass.ts`) gathers every mapped floor of every region, and `fitAllPictures` (`tools/extract/interiors.ts`) fits each component-kind picture once, over all its floors in all regions (`fitPicture` in `tools/extract/picture-fit.ts`):
+
+- **Scale.** Each world's scale from the table above is a candidate, next to every region keeping its own. A picture has one true scale in every region: `nml_thatched_house_small_interior_empty` fits at 0.11401 m per pixel, the Skellige scale, in Velen (×1.245), White Orchard (×1.868) and Toussaint (×0.934).
+- **Turn.** Some pictures draw their building turned inside the picture, by the same angle wherever they are used: `nml_thatched_house_small_interior_empty` by 26.7°, `merchant_ship_02` by 16.8°, `thatched_building_a_destroyed` by 43.6°. The angle is the grid on which the picture's outline edges lie (the mean of four times the Sobel angle of the alpha, weighted by magnitude); it counts when at least 0.4 of the edge weight lies on one grid and it is at least 1° off the picture's axes. Quarter turns and the half turn are candidates as well.
+- **Choice.** The score is the intersection over union of the drawn area (alpha 128 and up) and the outlines, pooled over all floors. Candidates within 0.02 of the best are tied. Of two tied turns half a turn apart the smaller is kept, since an outline cannot tell them apart. If other turns stay tied, the other floors of the same building decide: the turn under which the drawn area best covers them wins, by at least 0.05. Otherwise the picture is not turned. A correction is made when it gains at least 0.1 and reaches at least 0.6.
+- **Roof check.** A trigger can be smaller than its building: the Novigrad wall towers `city_wall_tower_b_*` and Chateaudun have triggers around one room, and the outline then asks for a smaller picture. Each placement is scored against the roofs of the finest outdoor tiles (`minimapRoofs` in `tools/extract/roofs.ts`): the roof share inside the drawn walls less the roof share in a ring 0.6 m outside them. Only floors with roofs under at least half the drawn area count. A correction whose mean roof score goes down is refused (`roofs-worse`), so is one that gains less than 0.015 (`roofs-flat`, `ROOF_GAIN`), and so is one with no roofed floor anywhere (`no-roofs`).
+- **One building, one decision.** When any picture of a building is refused by the roofs, no other picture of that building changes scale (`building-refused`), so the floors of a building keep one scale.
+- **Why a gain, not a size or a ring.** `novigrad_city_wall_tower_b_90_degrees` (3.1 m, the square root of its drawn area) sits inside the continuous roof of the wall walk. Its ring is all roof at every placement, the score is 0.000 before and after, and a correction that only had to not get worse shrank it off its tower. Measured on 2026-12-10 over the round-1 corrections, at the stored placement and at the corrected one:
+  - A size limit cannot separate it: the White Orchard `thatched_pigsty` (2.7 m) is smaller and its roofs judge it, ×1.5, with a mean gain of 0.057 over all its floors.
+  - Nor can the ring share: the tower's ring is 1.00, and the nine Velen and White Orchard pictures that an 8 m limit dropped have 0.80 to 1.00 at the stored placement and 0.47 to 1.00 corrected, as the plans drawn too small lie under their own eaves.
+  - The gain separates them. The tower gains 0.000, `nov_very_rich_maison_reims_interior_sq310_1` 0.005, and every other correction 0.023 or more (`nov_very_rich_maison_nantua_villa_interior_separated_1` 0.023, the nine 0.037 to 0.13). The cut lies in that gap.
+  - In dense Beauclair the same holds: where neighbouring roofs fill the ring, a correction gains little and is left as stored rather than chased.
+- **Roof resolution.** The roofs tell scales apart only to about twice the ring over the building's length, about 15% on an 8 m house. They judge whether a correction is worse, not which of two near scales is right. With the ring at 1.5 m the score plateaued and told neither scale nor turn apart.
+- The entity kind is left alone: its pictures are aligned to the world axes and drawn at their world's scale (Evidence, below).
+- The coverage row `interior-picture-fits` counts the pictures corrected and the reason for each one left alone; the `interior-scale` row of a region counts the corrected pictures it uses. In build `5.0.0.1145604`, over all regions, 58 of 259 pictures are corrected (55 in scale, 6 in turn). 86 already fit, 56 gain too little, 47 are refused because the roofs agree less, 2 because they agree no more (the tower above and `nov_very_rich_maison_reims_interior_sq310_1`), 6 have no roofed floor and 4 are refused with their building.
 
 ### Worked cases
 
