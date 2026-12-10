@@ -422,6 +422,9 @@ export const Quest = Schema.Struct({
   objectives: Schema.Array(QuestObjective),
   // The suggested level from the game's quest level tables; absent where they have none.
   level: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+  // For a quest without a level, the level its chain across every region gives it, which the
+  // journal sorts it by and never shows (docs/data-sources.md, Chain level).
+  chainLevel: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
   // The journal's description entries in the journal's order; the first opens the quest.
   descriptionStringIds: Schema.optionalKey(Schema.NonEmptyArray(StringId)),
   // The quests whose success the graph shows just before this quest's first activation.

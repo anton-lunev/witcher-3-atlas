@@ -646,13 +646,24 @@ const objectiveGuid = (n: string): string => `B0000000-00000000-00000000-0000000
 
 /**
  * Quest 1's play: from the graph's input the orchard comes before the notice, then the strongbox,
- * against the journal's order; the graph activates no other objective of quest 1.
+ * against the journal's order. The input also leads straight to the notice, and the strongbox back
+ * to the orchard, so only the longest path puts the orchard first; the graph activates no other
+ * objective of quest 1.
  */
 const errandPlayGraph = writeResource({
   chunks: [
     { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
     { className: "CQuestGraph", parent: 0, properties: [] },
-    { className: "CQuestPhaseInputBlock", parent: 1, properties: [connections([[3, "Activate"]])] },
+    {
+      className: "CQuestPhaseInputBlock",
+      parent: 1,
+      properties: [
+        connections([
+          [3, "Activate"],
+          [6, "Activate"],
+        ]),
+      ],
+    },
     {
       ...journalBlock(1, 4),
       properties: [...journalBlock(1, 4).properties, connections([[6, "Activate"]])],
@@ -665,7 +676,10 @@ const errandPlayGraph = writeResource({
     },
     journalPath(6, Q1, 8),
     journalPath(7, objectiveGuid("1")),
-    journalBlock(1, 10),
+    {
+      ...journalBlock(1, 10),
+      properties: [...journalBlock(1, 10).properties, connections([[3, "Activate"]])],
+    },
     journalPath(9, Q1, 11),
     journalPath(10, objectiveGuid("5")),
   ],

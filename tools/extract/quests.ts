@@ -27,6 +27,7 @@ import type { Game } from "./game.ts";
 import { byKey, stableJson } from "./json.ts";
 import type { LayerEntity, LayerVisitor } from "./layers.ts";
 import type { StringTable } from "./locales.ts";
+import { chainLevels } from "../../src/quests/chain-levels.ts";
 import { readQuestLevels } from "./quest-levels.ts";
 import { guaranteedEntries } from "./containers.ts";
 import type { LootIndex } from "./loot.ts";
@@ -711,21 +712,21 @@ class Tally {
 
 /**
  * Each objective's place in play order (docs/data-sources.md, Objective play order): by the
- * graph's steps, and an objective the graph never reaches after every reached one the journal
- * lists before it. `ranks` is undefined when the graph reaches none.
+ * graph's depths, and an objective the graph never reaches just before the next reached one the
+ * journal lists, else just after the last. `ranks` is undefined when the graph reaches none.
  */
 export function playOrderOf(
   steps: ReadonlyMap<string, number> | undefined,
   guids: ReadonlyArray<string>,
 ): { readonly reached: number; readonly ranks: ReadonlyArray<number> | undefined } {
-  let reached = 0;
-  let latest = -1;
-  const keys = guids.map((guid, order) => {
-    const step = steps?.get(guid);
-    if (step === undefined) return { key: latest, order };
-    reached++;
-    latest = Math.max(latest, step);
-    return { key: step, order };
+  const depths = guids.map((guid) => steps?.get(guid));
+  const reached = depths.filter((depth) => depth !== undefined).length;
+  // Doubled, so an unreached objective can sit between two depths.
+  const keys = depths.map((depth, order) => {
+    if (depth !== undefined) return { key: 2 * depth, order };
+    const next = depths.slice(order + 1).find((later) => later !== undefined);
+    const last = depths.slice(0, order).findLast((earlier) => earlier !== undefined);
+    return { key: next !== undefined ? 2 * next - 1 : 2 * (last ?? 0) + 1, order };
   });
   if (reached === 0) return { reached, ranks: undefined };
   const ranks = Array.from({ length: guids.length }, () => 0);
@@ -1187,6 +1188,18 @@ export function resolveQuests(
     );
   };
 
+  // The level a quest without one sorts by, through its chain in every region (docs/data-sources.md,
+  // Chain level).
+  const chained = chainLevels(
+    sources.journals
+      .filter((journal) => listed(journal.titleStringId))
+      .map((journal) => ({
+        id: journal.guid,
+        level: sources.levels.get(journal.baseName),
+        after: [...afterOf(journal).map(({ quest }) => String(quest)), ...earlierParts(journal)],
+      })),
+  );
+
   const listedQuests: Array<Quest> = [];
   for (const journal of sources.journals) {
     if (journal.area === undefined || sources.areas.get(journal.area) !== region.id) {
@@ -1280,6 +1293,7 @@ export function resolveQuests(
     const after = afterOf(journal);
     const [firstAfter, ...moreAfter] = after;
     const level = sources.levels.get(journal.baseName);
+    const chainLevel = level === undefined ? chained.get(journal.guid) : undefined;
     const [firstDescription, ...moreDescriptions] = journal.descriptionStringIds
       .filter(listed)
       .map((id) => decodeStringId(String(id)));
@@ -1293,6 +1307,7 @@ export function resolveQuests(
       objectives: orderedObjectives,
       ...(firstAfter === undefined ? {} : { after: [firstAfter, ...moreAfter] }),
       ...(level === undefined ? {} : { level }),
+      ...(chainLevel === undefined ? {} : { chainLevel }),
       ...(firstDescription === undefined
         ? {}
         : { descriptionStringIds: [firstDescription, ...moreDescriptions] }),

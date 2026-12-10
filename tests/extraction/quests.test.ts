@@ -221,7 +221,8 @@ test("objectives keep the journal's order, and stage and branch come from the ph
 });
 
 test("objectives take their play order from the quest graph, and the journal's place where it is silent", () => {
-  // The fixture's play graph activates the orchard, then the notice, then the strongbox.
+  // The fixture's play graph activates the orchard, then the notice, then the strongbox; the input's
+  // shortcut to the notice and the strongbox's loop back to the orchard do not change that.
   expect(
     quest(Q1)
       .objectives.toSorted((a, b) => (a.playOrder ?? 0) - (b.playOrder ?? 0))
@@ -252,16 +253,16 @@ test("objectives take their play order from the quest graph, and the journal's p
   ]);
 });
 
-test("an objective the graph never reaches comes after every reached one the journal lists before it", () => {
+test("an objective the graph never reaches comes just before the next reached one the journal lists, else after the last", () => {
   const steps = new Map([
     ["c", 1],
     ["a", 5],
     ["e", 3],
   ]);
-  // Journal order a b c d e: b follows a (5), d follows the latest of a and c (5).
-  expect(playOrderOf(steps, ["a", "b", "c", "d", "e"])).toEqual({
+  // Journal order a b c d e f: b comes just before c, d just before e, f after e.
+  expect(playOrderOf(steps, ["a", "b", "c", "d", "e", "f"])).toEqual({
     reached: 3,
-    ranks: [2, 3, 0, 4, 1],
+    ranks: [5, 0, 1, 2, 3, 4],
   });
   expect(playOrderOf(undefined, ["a", "b"])).toEqual({ reached: 0, ranks: undefined });
 });

@@ -753,9 +753,10 @@ function guidsOf(resource: Resource, path: Cr2wChunk): ReadonlyArray<string> {
 }
 
 /**
- * For each quest of `questGuids`, the fewest connections from the top-level start or input blocks
- * of its home graph to each journal entry below the quest that a block activates, by the entry's
- * GUID (docs/data-sources.md, Objective play order). The home graph is the file that activates
+ * For each quest of `questGuids`, the depth in its home graph of each journal entry below the quest
+ * that a block activates, by the entry's GUID (docs/data-sources.md, Objective play order): the
+ * longest path from the top-level start or input blocks, over the connections left once a
+ * depth-first walk drops the ones that close a loop, to the deepest block that activates it. The home graph is the file that activates
  * most of the quest's entries; the walk stays in it and in the graphs it plays, so another quest's
  * graph never offers a shortcut. A chain that does not name its quest is the quest of the one
  * journal that holds the entry (`owners`).
@@ -829,22 +830,48 @@ export function readObjectiveSteps(
       )
       .map((chunk) => blockKey(home, chunk.index))
       .filter((key) => graphs.block(key) !== undefined);
-    const distance = new Map(seeds.map((key) => [key, 0]));
-    for (let step = 1, frontier = seeds; frontier.length > 0; step++) {
-      const next: Array<string> = [];
-      for (const key of frontier) {
-        for (const { to } of graphs.next(key)) {
-          if (distance.has(to) || !allowed.has(fileOf(to))) continue;
-          distance.set(to, step);
-          next.push(to);
+    const nextOf = (key: string): ReadonlyArray<string> =>
+      graphs
+        .next(key)
+        .map(({ to }) => to)
+        .filter((to) => allowed.has(fileOf(to)));
+    // Depth-first from the seeds: a connection to a block still on the walk closes a loop and is
+    // dropped; the finish order, reversed, is a topological order of the rest.
+    const state = new Map<string, "open" | "done">();
+    const forward = new Map<string, Array<string>>();
+    const finished: Array<string> = [];
+    for (const seed of seeds) {
+      if (state.has(seed)) continue;
+      state.set(seed, "open");
+      const stack: Array<{ key: string; next: ReadonlyArray<string>; at: number }> = [
+        { key: seed, next: nextOf(seed), at: 0 },
+      ];
+      for (let top = stack.at(-1); top !== undefined; top = stack.at(-1)) {
+        const to = top.next[top.at++];
+        if (to === undefined) {
+          state.set(top.key, "done");
+          finished.push(top.key);
+          stack.pop();
+          continue;
+        }
+        const seen = state.get(to);
+        if (seen === "open") continue;
+        forward.set(top.key, [...(forward.get(top.key) ?? []), to]);
+        if (seen === undefined) {
+          state.set(to, "open");
+          stack.push({ key: to, next: nextOf(to), at: 0 });
         }
       }
-      frontier = next;
+    }
+    const depth = new Map(seeds.map((key) => [key, 0]));
+    for (const key of finished.toReversed()) {
+      const at = depth.get(key) ?? 0;
+      for (const to of forward.get(key) ?? []) depth.set(to, Math.max(depth.get(to) ?? 0, at + 1));
     }
     const reached = new Map<string, number>();
     for (const [entry, blocks] of entries) {
-      const nearest = Math.min(...blocks.map((key) => distance.get(key) ?? Infinity));
-      if (Number.isFinite(nearest)) reached.set(entry, nearest);
+      const deepest = Math.max(-1, ...blocks.map((key) => depth.get(key) ?? -1));
+      if (deepest >= 0) reached.set(entry, deepest);
     }
     if (reached.size > 0) steps.set(quest, reached);
   }
