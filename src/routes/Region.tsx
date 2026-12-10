@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { cn } from "cn";
 import { Option, Schema } from "effect";
@@ -49,7 +49,8 @@ import { InteriorDialog } from "../interiors/InteriorDialog.tsx";
 import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
 import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
 import { shownLevelsAtom } from "../interiors/indoor-state.ts";
-import { findPlan, indoorAt, settlementCaves, stopOf } from "../interiors/plans.ts";
+import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION } from "../interiors/overlay.ts";
+import { findPlan, indoorAt, isBuilding, settlementCaves, stopOf } from "../interiors/plans.ts";
 import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { entranceFloors, findFloor } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
@@ -58,14 +59,14 @@ import { countFeatures, ownSwitchFilters } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { moveTo, prefersReducedMotion } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
+import { RegionOverview } from "../map/RegionOverview.tsx";
 import type { PreviewTarget } from "../map/selection.ts";
 import { floorMarkers, mapMarkers, type Focus } from "../quests/model.ts";
 import { ObjectiveLayer } from "../quests/ObjectiveLayer.tsx";
 import { QuestPanel } from "../quests/QuestPanel.tsx";
 import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
-import { shortcuts } from "../shortcuts/registry.ts";
-import { ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
+import { ShortcutCheckRow, ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
 import { FeatureProgressAliases, progressKeyOf } from "../state/feature-progress.ts";
@@ -74,6 +75,8 @@ import {
   filtersAtom,
   interiorsOnMapAtom,
   lastViewAtom,
+  placeNamesAtom,
+  questJournalAtom,
   spoilersAtom,
 } from "../state/preferences.ts";
 import {
@@ -94,10 +97,11 @@ import { CatalogFilters } from "../ui/CatalogFilters.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
+import { PinCycles } from "../ui/PinCycler.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
-import { RegionName } from "../ui/RegionName.tsx";
+import { RegionSwitcher } from "../ui/RegionSwitcher.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
 
@@ -111,7 +115,6 @@ const PART = "pointer-events-auto z-10 px-2.5 lg:absolute lg:px-0";
 const STATE = `${MAP_SCREEN} flex h-w3-mobile-map items-center justify-center p-2.5 lg:h-auto`;
 const DESKTOP = "(min-width: 64rem)";
 const isDesktop = () => matchMedia(DESKTOP).matches;
-const WORLD_MAP_KEY = shortcuts.find((shortcut) => shortcut.id === "worldMap")?.hotkey;
 const EMPTY_PINS: ReadonlyArray<Feature> = [];
 const NOTABLE_ROW = [CONTAINER_PIN];
 const NO_ROWS: ReadonlyArray<string> = [];
@@ -168,6 +171,7 @@ function RegionPage(): ReactNode {
   const progress = storage.progress;
   const editProgress = useAtomValue(editProgressAtom);
   const indoorMaps = useAtomValue(interiorsOnMapAtom);
+  const [placeNames, setPlaceNames] = useAtom(placeNamesAtom);
   const shownLevels = useAtomValue(shownLevelsAtom);
   const spoilers = useAtomValue(spoilersAtom);
   const [lastView, setLastView] = useAtom(lastViewAtom(id));
@@ -179,17 +183,16 @@ function RegionPage(): ReactNode {
   });
   const searchField = useRef<HTMLInputElement>(null);
   const ariaKeys = useShortcutAria();
-  const navigate = useNavigate();
   const [helpOpen, setHelpOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
   const [helpReturnFocus, setHelpReturnFocus] = useState<HTMLElement>();
   const floorReturnFocus = useRef<HTMLElement | null>(null);
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [questsOpen, setQuestsOpen] = useState(isDesktop);
+  const [questsOpen, setQuestsOpen] = useAtom(questJournalAtom);
   const journalBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
-  const cardBox = useRef<HTMLDivElement>(null);
+  const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
   const { search, setSearch, historyState, openFloor, closeFloor } = useRegionSearch();
   const { labels, searchEntries } = useAtomValue(regionNamesAtom(id));
   const strings = successOf(stringsResult);
@@ -251,7 +254,7 @@ function RegionPage(): ReactNode {
   // Reflowing card titles and actions change the journal's clearance.
   useLayoutEffect(() => {
     const journal = journalBox.current;
-    const card = cardBox.current;
+    const card = cardBox;
     if (!journalClearance || journal === null || card === null) return;
     const property = "--w3-quest-card-height";
     const measure = () =>
@@ -263,7 +266,7 @@ function RegionPage(): ReactNode {
       observer.disconnect();
       journal.style.removeProperty(property);
     };
-  }, [journalClearance, region, search.sel]);
+  }, [journalClearance, cardBox]);
 
   if (region === undefined) {
     if (!isSettledFailure(result)) {
@@ -372,6 +375,27 @@ function RegionPage(): ReactNode {
     const floor = phase?.interior?.floorId;
     selectPin({ id: merchantId, position: at, ...(floor === undefined ? {} : { floorId: floor }) });
   };
+  const jumpToPin = (feature: Feature) => {
+    const floor = feature.floorId ?? floors.get(feature.id);
+    const view = map?.getView();
+    view?.cancelAnimations();
+    if (floor === undefined) {
+      selectPin(feature);
+      return;
+    }
+    const plan = index === undefined ? undefined : findPlan(index, floor);
+    const limit =
+      plan !== undefined && isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION;
+    const pictured = plan?.levels.some((level) => level.some(({ id }) => id === floor)) === true;
+    if (indoorMaps && pictured && (view === undefined || view.getMinResolution() <= limit)) {
+      const resolution = view?.getResolution();
+      if (resolution !== undefined && resolution > limit) view?.setResolution(limit);
+      selectPin({ ...feature, floorId: floor });
+    } else {
+      if (view !== undefined) moveTo(view, [feature.position.x, feature.position.y]);
+      indoor.openFloor(floor, feature.id);
+    }
+  };
   const { open } = indoor;
   // Back and Forward bypass the map's preview handlers.
   if (open !== undefined && preview !== undefined) setPreview(undefined);
@@ -398,7 +422,7 @@ function RegionPage(): ReactNode {
     setHelpOpen(true);
   };
   const clearSelection = () => {
-    if (cardBox.current?.contains(document.activeElement))
+    if (cardBox?.contains(document.activeElement))
       map?.getTargetElement()?.focus({ preventScroll: true });
     setSearch({ sel: undefined }, { replace: true, state: { focusedObjective: undefined } });
   };
@@ -413,7 +437,9 @@ function RegionPage(): ReactNode {
   }
 
   const screen = (
-    <div className={`${MAP_SCREEN} flex flex-col gap-2.5 max-lg:pt-2.5 lg:block`}>
+    <div
+      className={`${MAP_SCREEN} flex flex-col gap-2.5 max-lg:pt-2.5 lg:block lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-overview-viewport]]:[--spacing-w3-journal-bottom:--spacing(66)] 2xl:[--spacing-w3-legend-wide:--spacing(157)]`}
+    >
       <MapShortcuts
         handlers={{
           search: dialogOpen ? undefined : focusSearch,
@@ -431,37 +457,25 @@ function RegionPage(): ReactNode {
             Object.hasOwn(storage.unreadable, shortcutKey)
               ? undefined
               : () => void editProgress?.((current) => toggleFound(current, shortcutKey)),
-          // Desktop only: below it the page scrolls with Space. The library leaves Space to a focused
-          // button or field; a focused link keeps it too.
-          worldMap:
-            dialogOpen || !desktop
-              ? undefined
-              : () => {
-                  if (document.activeElement?.closest("a[href]") === null)
-                    void navigate({ to: "/" });
-                },
         }}
       />
       <div className={STAGE}>
         <ProgressNotice
           className={`${PART} bg-w3-panel-solid py-1 text-center lg:top-2 lg:left-1/2 lg:max-w-w3-legend-wide lg:-translate-x-1/2 lg:px-2`}
         />
-        {/* One row on a phone, so the map keeps its height. */}
-        <div className="flex flex-wrap items-start justify-between gap-y-2.5 lg:contents">
-          <div className={`${PART} lg:top-1.75 lg:left-15`}>
-            <RegionName name={name} />
-          </div>
-          {/* The game's World Map button, at the top right at every desktop width (docs/ui.md §6.16). */}
-          <div className={`${PART} lg:top-1.75 lg:right-14`}>
-            <WorldViewLink
-              hotkey={ariaKeys(["worldMap"]) === undefined ? undefined : WORLD_MAP_KEY}
-              keyShortcuts={desktop ? ariaKeys(["worldMap"]) : undefined}
-              className="h-12"
-            />
-          </div>
+        <div
+          className={`${PART} flex min-w-0 items-start gap-1.25 lg:top-1.75 lg:left-15 lg:max-w-w3-legend-wide`}
+        >
+          <WorldViewLink />
+          <RegionSwitcher
+            current={id}
+            name={name}
+            regions={successOf(entry)?.regions ?? []}
+            strings={strings}
+          />
         </div>
         <div
-          className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-w3-legend-wide lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
+          className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-(--spacing-w3-legend-wide) lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
         >
           <SearchBox
             ref={searchField}
@@ -496,7 +510,7 @@ function RegionPage(): ReactNode {
           ref={journalBox}
           open={questsOpen}
           onOpenChange={setQuestsOpen}
-          className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-16.25 lg:right-w3-journal-right lg:bottom-w3-journal-bottom lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
+          className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-16.25 lg:right-w3-journal-right lg:bottom-(--spacing-w3-journal-bottom) lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
         >
           {/* A ref that changes on opening runs once per opening, after the panel is laid out. */}
           <div
@@ -569,7 +583,7 @@ function RegionPage(): ReactNode {
           >
             <div
               ref={filtersOpen ? revealOnPhone : undefined}
-              className={`${PANEL} relative mx-auto max-h-72 w-full max-w-w3-legend overflow-hidden phone-map:max-h-w3-phone-panel lg:max-h-w3-legend-desktop lg:w-w3-legend-wide lg:max-w-none`}
+              className={`${PANEL} relative mx-auto max-h-72 w-full max-w-w3-legend overflow-hidden phone-map:max-h-w3-phone-panel lg:max-h-w3-legend-desktop lg:w-(--spacing-w3-legend-wide) lg:max-w-none`}
             >
               <div
                 className={cn(
@@ -580,25 +594,33 @@ function RegionPage(): ReactNode {
                     "lg:pb-6",
                 )}
               >
-                <MapFilters
-                  legend={legend}
-                  strings={strings}
-                  counts={countFeatures(features ?? [], filters, (id) =>
-                    found(progress, featureKey(id)),
-                  )}
-                  art={art}
-                  quests={quests}
-                  settings={
-                    <ProgressSettings
-                      atlas={successOf(entry)}
-                      open={progressOpen}
-                      onOpenChange={setProgressOpen}
-                    />
-                  }
-                  catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
-                  catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
-                  onResetCatalog={catalog.reset}
-                />
+                <PinCycles
+                  regional={features ?? EMPTY_PINS}
+                  merchant={catalog.pins}
+                  selected={search.sel}
+                  centre={() => map?.getView().getCenter() ?? [camera?.x ?? 0, camera?.y ?? 0]}
+                  jump={jumpToPin}
+                >
+                  <MapFilters
+                    legend={legend}
+                    strings={strings}
+                    counts={countFeatures(features ?? [], filters, (id) =>
+                      found(progress, featureKey(id)),
+                    )}
+                    art={art}
+                    quests={quests}
+                    settings={
+                      <ProgressSettings
+                        atlas={successOf(entry)}
+                        open={progressOpen}
+                        onOpenChange={setProgressOpen}
+                      />
+                    }
+                    catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
+                    catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
+                    onResetCatalog={catalog.reset}
+                  />
+                </PinCycles>
               </div>
             </div>
           </CollapsiblePanel>
@@ -631,6 +653,7 @@ function RegionPage(): ReactNode {
               selected={search.sel}
               art={art}
               labels={labels}
+              placeNames={placeNames}
               indoor={indoorPins}
             />
           )}
@@ -717,6 +740,8 @@ function RegionPage(): ReactNode {
               }}
             />
           ) : null}
+          {/* Below the desktop layout the card sits in the page, not over the map. */}
+          <RegionOverview region={region} card={desktop ? cardBox : null} />
         </AtlasMap>
       </div>
       <div className={STAGE}>
@@ -752,14 +777,23 @@ function RegionPage(): ReactNode {
               </DialogTrigger>
             }
           />
-          <InteriorsToggle />
+          <div className="flex flex-wrap gap-1.25">
+            <InteriorsToggle />
+            <div className={PANEL}>
+              <ShortcutCheckRow
+                label={t("filters.placeNames")}
+                checked={placeNames}
+                onChange={setPlaceNames}
+              />
+            </div>
+          </div>
         </div>
         {/* Keying by selection reveals each new card on phones. */}
         {selectedLabel === undefined ? null : (
           <div
             key={vendor?.id ?? search.sel}
-            ref={cardBox}
-            className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
+            ref={setCardBox}
+            className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--spacing-w3-edge-gutter))] lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:overflow-y-auto lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
           >
             <OpenQuest value={questOpener}>
               <FeatureCard

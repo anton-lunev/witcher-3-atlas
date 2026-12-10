@@ -38,6 +38,7 @@ import {
 import { featureLabel } from "../../src/data/names.ts";
 import { MOVE_DURATION_MS, moveTo } from "../../src/map/motion.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
+import { createPlaceLabels } from "../../src/map/place-labels.ts";
 import {
   CLUSTER_FIT_PADDING,
   FOOTPRINT_OVERLAY,
@@ -51,17 +52,17 @@ import { pinArtSet, wait } from "../browser.ts";
 import { feature } from "../builders.ts";
 
 const FEATURES = [
-  feature("a", "RoadSign", 0, 0),
-  feature("b", "Harbor", 30, 0),
+  feature("a", "NoticeBoard", 0, 0),
+  feature("b", "PlayerStash", 30, 0),
   feature("door", "Entrance", -100, -100),
-  feature("sign", "RoadSign", 100, 100),
+  feature("sign", "NoticeBoard", 100, 100),
 ];
 const DOOR = "fixture-land/Entrance/door";
-const SIGN = "fixture-land/RoadSign/sign";
+const SIGN = "fixture-land/NoticeBoard/sign";
 const CAVE = Schema.decodeSync(FloorId)("cave.t");
 // An opaque square glow 720 twips across, 71 CSS px at the map scale (the game's is about 67): it
 // reaches over a pin 42 px away, the nearest a pin can be without joining the selected one's cluster
-const ART: PinArtSet = await pinArtSet(["RoadSign"], [360, 360]);
+const ART: PinArtSet = await pinArtSet(["NoticeBoard"], [360, 360]);
 const olFootprint = (
   id: string,
   minX: number,
@@ -102,14 +103,21 @@ afterEach(async () => {
 const mount = async ({
   features = FEATURES,
   art,
-}: { features?: ReadonlyArray<AtlasFeature>; art?: PinArtSet } = {}) => {
+  separateLabels = false,
+}: { features?: ReadonlyArray<AtlasFeature>; art?: PinArtSet; separateLabels?: boolean } = {}) => {
   const target = document.createElement("div");
   target.style.cssText = "width:400px;height:400px;position:absolute;left:0;top:0";
   target.tabIndex = 0;
   const outside = document.createElement("button");
   outside.style.cssText = "position:absolute;left:450px;top:10px;width:40px;height:40px";
   document.body.append(target, outside);
-  const pins = createFeatureLayer(features, { hiddenCategories: [], hiddenExpansions: [] }, art);
+  const pins = createFeatureLayer(
+    features,
+    { hiddenCategories: [], hiddenExpansions: [] },
+    art,
+    false,
+    separateLabels,
+  );
   const footprints = new VectorLayer({
     properties: { overlay: FOOTPRINT_OVERLAY },
     source: new VectorSource({
@@ -383,25 +391,28 @@ test("detaching dismisses the preview and stops reporting map events", async () 
 test("a click on a pin beside the selected one selects that pin, not the selected pin's glow", async () => {
   // 42 px apart at 1 m per pixel: two pins, not a cluster
   const { target, log, at, pins, settled } = await mount({
-    features: [feature("chosen", "RoadSign", 0, 0), feature("next", "RoadSign", 42, 0)],
+    features: [feature("chosen", "NoticeBoard", 0, 0), feature("next", "NoticeBoard", 42, 0)],
     art: ART,
   });
-  setLayerSelection(pins, Schema.decodeSync(FeatureId)("fixture-land/RoadSign/chosen"));
+  setLayerSelection(pins, Schema.decodeSync(FeatureId)("fixture-land/NoticeBoard/chosen"));
   await settled();
   // the glow, drawn above the other pin, reaches 35.7 px right of the selected pin, over the
   // other pin's ring, which spans 32 to 38 px; the click lands on both
   await userEvent.click(target, at(34, 0));
-  await expect.poll(() => log).toEqual(["select:fixture-land/RoadSign/next"]);
+  await expect.poll(() => log).toEqual(["select:fixture-land/NoticeBoard/next"]);
   await wait(300);
   // the resting ring's sprite reaches 18 px, so a click 25 px away, in the glow, is on empty map
   await userEvent.click(target, at(-25, 0));
-  await expect.poll(() => log).toEqual(["select:fixture-land/RoadSign/next", "select:none"]);
+  await expect.poll(() => log).toEqual(["select:fixture-land/NoticeBoard/next", "select:none"]);
 });
 
 /** A selected pin 10 px right of the cave's footprint, whose glow reaches over it. */
 const mountGlowOverCave = async () => {
-  const mounting = await mount({ features: [feature("chosen", "RoadSign", -140, 75)], art: ART });
-  setLayerSelection(mounting.pins, Schema.decodeSync(FeatureId)("fixture-land/RoadSign/chosen"));
+  const mounting = await mount({
+    features: [feature("chosen", "NoticeBoard", -140, 75)],
+    art: ART,
+  });
+  setLayerSelection(mounting.pins, Schema.decodeSync(FeatureId)("fixture-land/NoticeBoard/chosen"));
   await mounting.settled();
   return mounting;
 };
@@ -419,7 +430,7 @@ test("hovering a footprint inside the selected pin's glow previews it", async ()
 });
 
 test("a click on a labelled pin still selects it", async () => {
-  const named = feature("named", "RoadSign", 100, 100, { nameStringId: "1053361" });
+  const named = feature("named", "NoticeBoard", 100, 100, { nameStringId: "1053361" });
   const strings = Schema.decodeSync(StringsFile)({
     locale: "en",
     strings: { "1053361": "Novigrad" },
@@ -432,9 +443,30 @@ test("a click on a labelled pin still selects it", async () => {
   await expect.poll(() => log).toEqual([`select:${named.id}`]);
 });
 
+test("clicking a place name selects its pin without hitting the pin sprite", async () => {
+  const named = feature("named", "NoticeBoard", 100, 100);
+  const { map, target, log, at, pins, settled } = await mount({
+    features: [named],
+    separateLabels: true,
+  });
+  setLayerLabels(pins, new Map([[named.id, "Fixture Crossing"]]));
+  const names = createPlaceLabels(pins);
+  map.addLayer(names.group);
+  await settled();
+  const positions = Array.from({ length: 30 }, (_, offset) => at(100, 78 - offset).position);
+  const position = positions.find(({ x, y }) =>
+    map.hasFeatureAtPixel([x, y], {
+      layerFilter: (layer) => names.group.getLayers().getArray().includes(layer),
+    }),
+  );
+  if (position === undefined) throw new Error("No place-name pixels were drawn");
+  await userEvent.click(target, { position });
+  await expect.poll(() => log).toEqual([`select:${named.id}`]);
+});
+
 test("a click on pins at one position pins their card instead of zooming or selecting", async () => {
   const { target, view, log, cards, at, groups } = await mount({
-    features: [feature("one", "RoadSign", 100, 100), feature("two", "Harbor", 100, 100)],
+    features: [feature("one", "NoticeBoard", 100, 100), feature("two", "PlayerStash", 100, 100)],
   });
   expect(groups()).toEqual(["onetwo"]);
   await userEvent.click(target, at(100, 100));
@@ -448,7 +480,7 @@ test("a click on pins at one position pins their card instead of zooming or sele
 });
 
 test("at the split zoom a click on two pins 5 cm apart opens their card", async () => {
-  const near = [feature("one", "RoadSign", 50, 50), feature("two", "Harbor", 50.05, 50)];
+  const near = [feature("one", "NoticeBoard", 50, 50), feature("two", "PlayerStash", 50.05, 50)];
   const { target, cards, log, at, pins, settled } = await mount({ features: near });
   setLayerSplitResolution(pins, 1);
   await settled();
@@ -460,7 +492,7 @@ test("at the split zoom a click on two pins 5 cm apart opens their card", async 
 
 test("a pinned card closes when the map moves and on Escape", async () => {
   const { view, cards, tap } = await mount({
-    features: [feature("one", "RoadSign", 100, 100), feature("two", "Harbor", 100, 100)],
+    features: [feature("one", "NoticeBoard", 100, 100), feature("two", "PlayerStash", 100, 100)],
   });
   cards.length = 0;
   tap(100, 100);
@@ -525,7 +557,7 @@ test("a map that starts moving takes the pin's name back", async () => {
 
 test("pins are drawn in the area a drag reveals before the drag ends", async () => {
   // 800 px past the right edge at 1 m per pixel, beyond any buffer drawn ahead of the view
-  const far = feature("far", "RoadSign", 1000, 0);
+  const far = feature("far", "NoticeBoard", 1000, 0);
   const { target, map, pins } = await mount({ features: [...FEATURES, far] });
   target.focus();
   const frame = () => new Promise<void>((resolve) => map.once("postrender", () => resolve()));
@@ -654,31 +686,31 @@ const hitDifferences = (map: OlMap, tag: (hit: ReturnType<typeof pinAt>) => stri
 
 /** The parity scene, turned by `rotation`. */
 const compareHits = async (rotation = 0) => {
-  const named = feature("named", "RoadSign", 100, 100, { nameStringId: "1053361" });
+  const named = feature("named", "NoticeBoard", 100, 100, { nameStringId: "1053361" });
   const { map, pins, settled } = await mount({
     features: [
       // the selected pin's glow reaches over the next one, 42 px away
-      feature("chosen", "RoadSign", 0, 0),
-      feature("next", "RoadSign", 42, 0),
+      feature("chosen", "NoticeBoard", 0, 0),
+      feature("next", "NoticeBoard", 42, 0),
       // a cluster of one type with its count, hovered; a mixed cluster's badge; a badge of one
-      feature("one", "RoadSign", -100, 60),
-      feature("two", "RoadSign", -90, 60),
-      feature("mixed", "Harbor", 100, -100),
-      feature("other", "RoadSign", 105, -100),
-      feature("lone", "Harbor", -120, -120),
+      feature("one", "NoticeBoard", -100, 60),
+      feature("two", "NoticeBoard", -90, 60),
+      feature("mixed", "PlayerStash", 100, -100),
+      feature("other", "NoticeBoard", 105, -100),
+      feature("lone", "PlayerStash", -120, -120),
       named,
     ],
     art: ART,
   });
   // a second pin layer on top, one of its pins on the next pin's point
   const dense = createFeatureLayer(
-    [feature("herb", "RoadSign", 42, 0), feature("bush", "RoadSign", 60, -40)],
+    [feature("herb", "NoticeBoard", 42, 0), feature("bush", "NoticeBoard", 60, -40)],
     { hiddenCategories: [], hiddenExpansions: [] },
     ART,
     true,
   );
   map.addLayer(dense);
-  setLayerSelection(pins, Schema.decodeSync(FeatureId)("fixture-land/RoadSign/chosen"));
+  setLayerSelection(pins, Schema.decodeSync(FeatureId)("fixture-land/NoticeBoard/chosen"));
   // as long as the longest label of the build of 2026-12-09, whose end lies far from the pin
   setLayerLabels(pins, new Map([[named.id, "The Bloody Baron's Crow's Perch Keep"]]));
   await settled();
@@ -737,8 +769,8 @@ for (const [name, rotation] of [
 test("with grouping off, of pins at one spot the top one is hit, and a hovered one over the rest", async () => {
   const { map, pins, settled } = await mount({
     features: [-150, -50, 50, 150].flatMap((x, at) => [
-      feature(`r${at}`, "RoadSign", x, 0),
-      feature(`h${at}`, "Harbor", x, 0),
+      feature(`r${at}`, "NoticeBoard", x, 0),
+      feature(`h${at}`, "PlayerStash", x, 0),
     ]),
     art: ART,
   });
@@ -761,15 +793,15 @@ test("with grouping off, of pins at one spot the top one is hit, and a hovered o
 
 // 17 px right of the anchor: inside the image and the resting box, 7 px past the ring's ink
 const offRing = async (tag = "") => {
-  const lone = feature("lone", "RoadSign", 0, 0);
-  const art = await pinArtSet(["RoadSign"]);
+  const lone = feature("lone", "NoticeBoard", 0, 0);
+  const art = await pinArtSet(["NoticeBoard"]);
   // OpenLayers shares an icon by its image's URL, so a tagged copy gets a mask of its own.
   const image = new Image();
-  image.src = `${art.images.get("RoadSign")?.src}${encodeURIComponent(`<!--${tag}-->`)}`;
+  image.src = `${art.images.get("NoticeBoard")?.src}${encodeURIComponent(`<!--${tag}-->`)}`;
   await image.decode();
   const { map } = await mount({
     features: [lone],
-    art: { ...art, images: new Map([["RoadSign", image]]) },
+    art: { ...art, images: new Map([["NoticeBoard", image]]) },
   });
   const [x = 0, y = 0] = map.getPixelFromCoordinate([0, 0]);
   return () => pinAt(map, [x + 17, y])?.pin;
@@ -790,8 +822,8 @@ test("a pin image that cannot be read back counts its whole box, with one warnin
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
     expect([at(), at()].map((pin) => (pin === undefined ? [] : clusterMembers(pin)))).toEqual([
-      ["fixture-land/RoadSign/lone"],
-      ["fixture-land/RoadSign/lone"],
+      ["fixture-land/NoticeBoard/lone"],
+      ["fixture-land/NoticeBoard/lone"],
     ]);
     expect(warn).toHaveBeenCalledTimes(1);
   } finally {

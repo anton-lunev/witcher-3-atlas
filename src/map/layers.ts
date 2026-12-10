@@ -15,10 +15,10 @@ const KIND = "kind";
 class ListedTiles extends ImageTile {
   readonly #layer: AvailableLayer;
 
-  constructor(layer: AvailableLayer, baseUrl: string, projection: Projection) {
+  constructor(layer: AvailableLayer, baseUrl: string, projection: Projection, overview = false) {
     super({
       projection,
-      tileGrid: tileGridFor(layer),
+      tileGrid: tileGridFor(layer, overview),
       transition: 0,
       wrapX: false,
       // Its own `Image`, without `crossOrigin`: the `url` option would set it to
@@ -39,6 +39,18 @@ class ListedTiles extends ImageTile {
     if (tile !== null && !isListedTile(this.#layer, z, x, y)) tile.setState(TileState.LOADED);
     return tile;
   }
+}
+
+export function createOverviewLayer(
+  region: LoadedRegion,
+  projection: Projection,
+): TileLayer<ImageTile> | undefined {
+  const base = baseMap(region.manifest)?.base;
+  if (base === undefined) return undefined;
+  return new TileLayer({
+    extent: layerExtent(region.manifest),
+    source: new ListedTiles(base, region.baseUrl, projection, true),
+  });
 }
 
 // The regional art always, and the finer outdoor minimap over it from the crossover in, so the map

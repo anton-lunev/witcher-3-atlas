@@ -89,6 +89,45 @@ const isSmall = (): boolean => matchMedia(SMALL).matches;
 
 const stagePx = (value: number): string => `calc(${value} * var(--u))`;
 
+export interface WorldPlace {
+  readonly key: string;
+  readonly region: Region["id"];
+  readonly hub: WorldHub | undefined;
+  readonly name: string;
+}
+
+// The hubs top to bottom, so the tab order follows the map, then the regions without a hub.
+export function worldPlaces(
+  hubs: ReadonlyArray<WorldHub>,
+  regions: ReadonlyArray<Region>,
+  strings: StringsFile | undefined,
+): Array<WorldPlace> {
+  const shown = hubs
+    .flatMap((hub) => {
+      const region = regions.find((candidate) => candidate.id === hub.region);
+      return region === undefined
+        ? []
+        : [
+            {
+              key: hub.hub,
+              region: region.id,
+              hub,
+              name: textOf(strings, hub.nameStringId) ?? regionName(region, strings),
+            },
+          ];
+    })
+    .toSorted((a, b) => a.hub.rest.box[1] - b.hub.rest.box[1]);
+  const others = regions
+    .filter((region) => !shown.some((place) => place.region === region.id))
+    .map((region) => ({
+      key: region.id,
+      region: region.id,
+      hub: undefined,
+      name: regionName(region, strings),
+    }));
+  return [...shown, ...others];
+}
+
 // A box placed from `origin`, both in stage px.
 const placed = (box: Box, origin: readonly [number, number]): CSSProperties => ({
   left: stagePx(box[0] - origin[0]),
@@ -258,16 +297,11 @@ export function WorldView(props: {
     undefined,
   );
   const { file, regions, strings } = props;
-  // Top to bottom, so the tab order follows the map.
-  const shown = file.hubs
-    .flatMap((hub) => {
-      const region = regions.find((candidate) => candidate.id === hub.region);
-      return region === undefined
-        ? []
-        : [{ hub, name: textOf(strings, hub.nameStringId) ?? regionName(region, strings) }];
-    })
-    .toSorted((a, b) => a.hub.rest.box[1] - b.hub.rest.box[1]);
-  const others = regions.filter((region) => !shown.some(({ hub }) => hub.region === region.id));
+  const places = worldPlaces(file.hubs, regions, strings);
+  const shown = places.flatMap(({ hub, name }): Array<Shown> =>
+    hub === undefined ? [] : [{ hub, name }],
+  );
+  const others = places.filter(({ hub }) => hub === undefined);
   const hits = hitBoxes(shown);
   const stage = fit(shown, hits, file.backdrop.box, widths, !small);
   const src = (art: WorldArt): string => `${import.meta.env.BASE_URL}${artFile(art.files, ratio)}`;
@@ -287,12 +321,7 @@ export function WorldView(props: {
         <RegionList
           heading={t("home.otherRegions")}
           className="absolute top-2.5 left-2.5 z-20 lg:left-15"
-          items={others.map((region) => ({
-            key: region.id,
-            region: region.id,
-            camera: undefined,
-            name: regionName(region, strings),
-          }))}
+          items={others}
         />
       )}
       <p
@@ -378,24 +407,7 @@ export function WorldView(props: {
         </p>
       )}
       {small ? (
-        <RegionList
-          heading={t("home.allRegions")}
-          className="px-2.5 pt-5 pb-20"
-          items={[
-            ...shown.map(({ hub, name }) => ({
-              key: hub.hub,
-              region: hub.region,
-              camera: hub.camera,
-              name,
-            })),
-            ...others.map((region) => ({
-              key: region.id,
-              region: region.id,
-              camera: undefined,
-              name: regionName(region, strings),
-            })),
-          ]}
-        />
+        <RegionList heading={t("home.allRegions")} className="px-2.5 pt-5 pb-20" items={places} />
       ) : null}
     </nav>
   );
@@ -584,12 +596,7 @@ function RegionCard(props: {
 function RegionList(props: {
   readonly heading: string;
   readonly className: string;
-  readonly items: ReadonlyArray<{
-    readonly key: string;
-    readonly region: Region["id"];
-    readonly camera: WorldHub["camera"];
-    readonly name: string;
-  }>;
+  readonly items: ReadonlyArray<WorldPlace>;
 }): ReactNode {
   const heading = useId();
   return (
@@ -602,7 +609,11 @@ function RegionList(props: {
           <li key={item.key}>
             <Button
               render={
-                <Link to="/$region" params={{ region: item.region }} search={item.camera ?? {}} />
+                <Link
+                  to="/$region"
+                  params={{ region: item.region }}
+                  search={item.hub?.camera ?? {}}
+                />
               }
               className={TEXT_BUTTON}
             >
