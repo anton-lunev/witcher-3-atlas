@@ -69,6 +69,11 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/regions/fixture-land/manifest.<hash>.json",
     "data/regions/fixture-land/quests.<hash>.json",
     "data/strings/en.<hash>.json",
+    "data/ui/world-backdrop.<hash>.webp",
+    "data/ui/world-edge.<hash>.webp",
+    "data/ui/world-fixture_land-hover.<hash>.svg",
+    "data/ui/world-fixture_land-rest.<hash>.svg",
+    "data/world-view.<hash>.json",
   ]);
   expect(EXPORT_MARKER).toBe(".atlas-export");
   // One fixed line, so two runs write the same bytes.
@@ -102,6 +107,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     coverage: expect.stringMatching(/^data\/coverage\.[0-9a-f]{16}\.json$/),
     legend: expect.stringMatching(/^data\/legend\.[0-9a-f]{16}\.json$/),
     pinSymbols: expect.stringMatching(/^data\/pin-symbols\.[0-9a-f]{16}\.json$/),
+    worldView: expect.stringMatching(/^data\/world-view\.[0-9a-f]{16}\.json$/),
   });
 });
 

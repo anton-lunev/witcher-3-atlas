@@ -112,10 +112,21 @@ const blur = (): void => {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 };
 const registered = (on: ReadonlyArray<string>): string =>
-  ["close", "filters", "floorDown", "floorUp", "help", "layer", "quests", "search", "searchPalette"]
+  [
+    "close",
+    "filters",
+    "floorDown",
+    "floorUp",
+    "help",
+    "layer",
+    "quests",
+    "search",
+    "searchPalette",
+    "worldMap",
+  ]
     .map((id) => `${id}:${on.includes(id) ? "on" : "off"}`)
     .join(",");
-const PAGE_KEYS = ["help", "layer", "quests", "search", "searchPalette"];
+const PAGE_KEYS = ["help", "layer", "quests", "search", "searchPalette", "worldMap"];
 const hints = () => page.getByTestId("shortcut-hints");
 const hintKeys = () => [...hints().element().querySelectorAll("kbd")].map((key) => key.textContent);
 
@@ -270,7 +281,10 @@ test("on a phone F opens and closes the filter panel, and Escape closes the card
   await expect.element(button).toHaveAttribute("aria-expanded", "true");
   await userEvent.keyboard("{Escape}");
   await expect.element(button).toHaveAttribute("aria-expanded", "false");
-  await expect.element(registrations()).toHaveTextContent(registered(["filters", ...PAGE_KEYS]));
+  // The World Map key is the desktop layout's alone.
+  await expect
+    .element(registrations())
+    .toHaveTextContent(registered(["filters", ...PAGE_KEYS.filter((id) => id !== "worldMap")]));
 });
 
 test("[ and ] switch floors inside the dialog and Escape leaves the selected place", async () => {
@@ -317,9 +331,9 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
   await expect.element(help.getByText(en.shortcuts.help, { exact: true })).toBeVisible();
   await expect.element(registrations()).toHaveTextContent(registered([]));
   const url = location.search;
-  await userEvent.keyboard("lqf/?{Control>}k{/Control}");
+  await userEvent.keyboard("lqf/? {Control>}k{/Control}");
   await expect.element(help).toHaveFocus();
-  expect(location.search).toBe(url);
+  expect(location.pathname + location.search).toBe(`/fixture-land${url}`);
   expect([...help.element().querySelectorAll("kbd")].map((key) => key.textContent)).toEqual([
     "/",
     "Ctrl+K",
@@ -330,6 +344,7 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
     "]",
     "?",
     "Q",
+    en.shortcuts.keys.space,
   ]);
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
@@ -380,6 +395,9 @@ test("a stored choice of off is read when the page opens", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(field()).toHaveAttribute("aria-keyshortcuts", "Control+K");
   expect(layerSwitch().element().hasAttribute("aria-keyshortcuts")).toBe(false);
+  const back = page.getByRole("link", { name: en.nav.worldMap, exact: true }).element();
+  expect(back.hasAttribute("aria-keyshortcuts")).toBe(false);
+  expect(back.querySelector("kbd")).toBeNull();
 });
 
 test("each shortcut is registered once, and the controls name their keys", async () => {
@@ -446,4 +464,86 @@ test("deselecting a place with the keyboard returns focus to the map", async () 
   await userEvent.keyboard("{Enter}");
   await expect.element(card()).not.toBeInTheDocument();
   await expect.element(map()).toHaveFocus();
+});
+
+test.each([
+  [1920, 1080],
+  [1536, 864],
+  [1024, 768],
+])(
+  "at %s × %s the World Map button sits at the top right, clear of the panels and the hints",
+  async (width, height) => {
+    await page.viewport(width, height);
+    await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
+    await expect.element(card()).toBeVisible();
+    const journal = page.getByRole("region", { name: en.quests.heading });
+    await expect.element(journal).toBeVisible();
+    const back = page.getByRole("link", { name: en.nav.worldMap, exact: true });
+    await expect.element(back).toBeVisible();
+    const box = back.element().getBoundingClientRect();
+    // On the region name's header line, at the journal's right edge (docs/ui.md §6.16).
+    expect([width - box.right, box.top, box.height]).toEqual([56, 7, 48]);
+    const overlaps = (other: DOMRect) =>
+      other.left < box.right &&
+      box.left < other.right &&
+      other.top < box.bottom &&
+      box.top < other.bottom;
+    for (const panel of [
+      card(),
+      layerSwitch(),
+      hints(),
+      journal,
+      page.getByRole("button", { name: en.quests.heading, exact: true }),
+      page.getByRole("region", { name: en.filters.heading }),
+      page.getByRole("heading", { level: 2, name: "Fixture Land" }),
+      field(),
+    ]) {
+      expect(overlaps(panel.element().getBoundingClientRect()), panel.element().textContent).toBe(
+        false,
+      );
+    }
+  },
+);
+
+test("below the desktop layout Space scrolls the page and stays off the World Map button", async () => {
+  await page.viewport(900, 800);
+  await mount("/fixture-land?x=-100&y=-150&res=0.5");
+  await expect.element(map()).toBeVisible();
+  await quiet();
+  await expect.poll(() => registrations().element().textContent).toMatch(/worldMap:off$/);
+  const back = page.getByRole("link", { name: en.nav.worldMap, exact: true });
+  await expect.element(back).toBeVisible();
+  expect(back.element().hasAttribute("aria-keyshortcuts")).toBe(false);
+  blur();
+  await userEvent.keyboard(" ");
+  await quiet();
+  expect(location.pathname).toBe("/fixture-land");
+});
+
+test("the World Map button goes home by click or Space, named without its key cap", async () => {
+  await page.viewport(1280, 800);
+  await open("/fixture-land?x=-100&y=-150&res=0.5");
+  const back = page.getByRole("link", { name: en.nav.worldMap, exact: true });
+  await expect.element(back).toBeVisible();
+  await expect.element(back).toHaveAttribute("href", "/");
+  await expect.element(back).toHaveAttribute("aria-keyshortcuts", "Space");
+  await expect.element(back.getByText(en.shortcuts.keys.space, { exact: true })).toBeVisible();
+  await expectHover(back);
+  map().element().focus();
+  await userEvent.keyboard(" ");
+  await expect.poll(() => location.pathname).toBe("/");
+});
+
+test("Space stays a focused button's or link's own key", async () => {
+  await page.viewport(1280, 800);
+  await open("/fixture-land?x=-100&y=-150&res=0.5");
+  page.getByRole("button", { name: en.shortcuts.open }).element().focus();
+  await userEvent.keyboard(" ");
+  await expect.element(page.getByRole("dialog", { name: en.shortcuts.heading })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  const back = page.getByRole("link", { name: en.nav.worldMap, exact: true });
+  back.element().focus();
+  await userEvent.keyboard(" ");
+  await quiet();
+  expect(location.pathname).toBe("/fixture-land");
 });

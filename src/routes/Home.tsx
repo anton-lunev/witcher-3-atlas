@@ -9,18 +9,37 @@ import {
   stringsAtom,
   successOf,
   useDataAtom,
+  worldViewAtom,
 } from "../data/atlas-data.ts";
 import { regionName } from "../data/names.ts";
 import { PAGE_GUTTER, PAGE_HEADING, QUIET_TEXT, TEXT_BUTTON } from "../ui/classes.ts";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
+import { WorldView } from "../ui/WorldView.tsx";
 
 export function Home(): ReactNode {
   const { t } = useTranslation();
   const entry = useDataAtom(entryAtom);
   const strings = useDataAtom(stringsAtom(DEFAULT_LOCALE));
-  const regions = successOf(entry)?.regions;
+  const worldView = useDataAtom(worldViewAtom);
+  const loadedEntry = successOf(entry);
+  const regions = loadedEntry?.regions;
   const loadedStrings = successOf(strings);
+  const world = successOf(worldView);
   const failed = isSettledFailure(entry);
+  if (
+    regions !== undefined &&
+    world?.hubs.some((hub) => regions.some((region) => region.id === hub.region))
+  ) {
+    return <WorldView file={world} regions={regions} strings={loadedStrings} />;
+  }
+  // Nothing until the page knows which of its two forms it shows, so neither flashes.
+  if (
+    (loadedEntry === undefined && !failed) ||
+    (loadedEntry?.worldView !== undefined && world === undefined && !isSettledFailure(worldView))
+  ) {
+    return null;
+  }
+  // Without the game's world view the regions are a list.
   return (
     <div className={`${PAGE_GUTTER} flex flex-col items-start gap-5`}>
       <p className={QUIET_TEXT}>{t("home.intro")}</p>

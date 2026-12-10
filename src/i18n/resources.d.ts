@@ -52,9 +52,12 @@ export default interface Resources {
       "showing": "{{visible}} of {{total}} shown"
     },
     "home": {
+      "allRegions": "All regions",
       "intro": "An interactive map of the world of The Witcher 3: Wild Hunt.",
       "noData": "No map data was found. Run the extractor first.",
-      "regions": "Regions"
+      "otherRegions": "Other regions",
+      "regions": "Regions",
+      "scrollCue": "Scroll the map to see every region"
     },
     "interior": {
       "close": "Exit plan",
@@ -91,7 +94,8 @@ export default interface Resources {
     "nav": {
       "about": "About",
       "home": "Home",
-      "map": "Map"
+      "map": "Map",
+      "worldMap": "World Map"
     },
     "notFound": {
       "message": "There is no page at this address."
@@ -161,12 +165,16 @@ export default interface Resources {
         "quests": "Quests",
         "search": "Search"
       },
+      "keys": {
+        "space": "Space"
+      },
       "layer": "Switch to the next map layer",
       "open": "Key guide",
       "quests": "Open or close the quest panel",
       "search": "Go to the search field",
       "searchPalette": "Go to the search field, even from another field",
-      "singleKeys": "Single-key shortcuts"
+      "singleKeys": "Single-key shortcuts",
+      "worldMap": "Go back to the world map"
     }
   }
 }

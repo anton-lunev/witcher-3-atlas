@@ -19,7 +19,8 @@ test("a deep link to /about survives a reload and Back returns home", async ({ p
   await page.goBack();
   await expect(page).toHaveURL(/\/$/);
   await expect(aboutHeading).toBeHidden();
-  await expect(page.getByText(en.home.intro)).toBeVisible();
+  // The fixture build has a world view, so home is the world view's hubs.
+  await expect(page.getByRole("navigation", { name: en.home.regions })).toBeVisible();
 });
 
 test("no console errors on load", async ({ page }) => {

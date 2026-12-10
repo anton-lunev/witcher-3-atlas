@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { cn } from "cn";
 import { Option, Schema } from "effect";
@@ -49,6 +49,7 @@ import { ObjectiveLayer } from "../quests/ObjectiveLayer.tsx";
 import { QuestPanel } from "../quests/QuestPanel.tsx";
 import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
+import { shortcuts } from "../shortcuts/registry.ts";
 import { ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
@@ -61,6 +62,7 @@ import { MapFilters } from "../ui/MapFilters.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { RegionName } from "../ui/RegionName.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
+import { WorldViewLink } from "../ui/WorldViewLink.tsx";
 
 const MAP_SCREEN = "lg:fixed lg:inset-0";
 // Tall phones keep the map fixed under the page, so an opened panel or a scroll cannot move it
@@ -72,6 +74,7 @@ const PART = "pointer-events-auto z-10 px-2.5 lg:absolute lg:px-0";
 const STATE = `${MAP_SCREEN} flex h-w3-mobile-map items-center justify-center p-2.5 lg:h-auto`;
 const DESKTOP = "(min-width: 64rem)";
 const isDesktop = () => matchMedia(DESKTOP).matches;
+const WORLD_MAP_KEY = shortcuts.find((shortcut) => shortcut.id === "worldMap")?.hotkey;
 
 function subscribeDesktop(change: () => void): () => void {
   const media = matchMedia(DESKTOP);
@@ -125,6 +128,7 @@ function RegionPage(): ReactNode {
   });
   const searchField = useRef<HTMLInputElement>(null);
   const ariaKeys = useShortcutAria();
+  const navigate = useNavigate();
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpReturnFocus, setHelpReturnFocus] = useState<HTMLElement>();
   const floorReturnFocus = useRef<HTMLElement | null>(null);
@@ -275,11 +279,31 @@ function RegionPage(): ReactNode {
               : () => setSearch({ floor: floorUp }, { replace: true }),
           help: dialogOpen ? undefined : showHelp,
           quests: dialogOpen || quests === undefined ? undefined : toggleQuests,
+          // Desktop only: below it the page scrolls with Space. The library leaves Space to a focused
+          // button or field; a focused link keeps it too.
+          worldMap:
+            dialogOpen || !desktop
+              ? undefined
+              : () => {
+                  if (document.activeElement?.closest("a[href]") === null)
+                    void navigate({ to: "/" });
+                },
         }}
       />
       <div className={STAGE}>
-        <div className={`${PART} lg:top-1.75 lg:left-15`}>
-          <RegionName name={name} />
+        {/* One row on a phone, so the map keeps its height. */}
+        <div className="flex flex-wrap items-start justify-between gap-y-2.5 lg:contents">
+          <div className={`${PART} lg:top-1.75 lg:left-15`}>
+            <RegionName name={name} />
+          </div>
+          {/* The game's World Map button, at the top right at every desktop width (docs/ui.md §6.16). */}
+          <div className={`${PART} lg:top-1.75 lg:right-14`}>
+            <WorldViewLink
+              hotkey={ariaKeys(["worldMap"]) === undefined ? undefined : WORLD_MAP_KEY}
+              keyShortcuts={desktop ? ariaKeys(["worldMap"]) : undefined}
+              className="h-12"
+            />
+          </div>
         </div>
         <div
           className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-w3-legend-wide lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}

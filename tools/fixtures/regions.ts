@@ -17,11 +17,13 @@ export const areaRecord = (
   areaName: string,
   worldPath: string,
   key?: string,
+  flashAreaName?: string,
 ): FixtureValue => ({
   struct: [
     prop("areaType", "Int32", areaType),
     prop("areaName", "CName", areaName),
     prop("worldPath", "String", worldPath),
+    ...optionalProp("flashAreaName", "String", flashAreaName),
     ...optionalProp("localisationName", "CName", key),
   ],
 });
