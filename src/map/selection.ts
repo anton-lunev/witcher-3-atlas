@@ -418,20 +418,21 @@ export function attachMapInteractions(
 
   const onPointerMove = (event: MapBrowserEvent): void => {
     if (event.dragging || !hoverable(event)) return;
-    const start = startAt(map, event.pixel);
-    hoverStart(start);
-    hover(start === undefined ? pinAt(map, event.pixel) : undefined);
+    // A drawn pin wins: a start on a notice board is listed on the board's card.
+    const hit = pinAt(map, event.pixel);
+    hoverStart(hit === undefined ? startAt(map, event.pixel) : undefined);
+    hover(hit);
   };
 
   const onSingleClick = (event: MapBrowserEvent): void => {
-    const start = startAt(map, event.pixel);
+    const hit = pinAt(map, event.pixel);
+    const start = hit === undefined ? startAt(map, event.pixel) : undefined;
     const quest = start === undefined ? undefined : startTarget(map, start)?.quest;
     if (quest !== undefined) {
       closeCard();
       handlers.onSelectStart(quest);
       return;
     }
-    const hit = pinAt(map, event.pixel);
     const pin =
       hit?.pin ??
       map.forEachFeatureAtPixel(event.pixel, (name) => name, {

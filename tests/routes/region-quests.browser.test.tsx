@@ -389,6 +389,17 @@ test("a tracker click focuses the map and shows the selection frame on only the 
 
 const feature = featureJson("fixture_card", "RoadSign", 60, -60, { nameStringId: "9000000" });
 
+test("a notice board under a quest's start keeps its card, which links the quest to the journal", async () => {
+  const board = featureJson("fixture_quest_board", "NoticeBoard", 60, -60);
+  serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [board] } });
+  await open(`/fixture-land?sel=${board.id}`);
+  const link = card().getByRole("button", { name: /^The Fixture Errand \(/ });
+  await expect.element(link).toBeVisible();
+  await link.click();
+  await expect.poll(() => param("quest")).toBe(Q1);
+  await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+});
+
 test("on a phone Back and Forward within the region keep the page where it is scrolled", async () => {
   await page.viewport(390, 844);
   serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });

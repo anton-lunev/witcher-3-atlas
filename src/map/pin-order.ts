@@ -1,15 +1,19 @@
-import type { Feature } from "../data/schema.ts";
+// Anything with an id and a world position: a pin, or a quest's start.
+export interface Stop {
+  readonly id: string;
+  readonly position: { readonly x: number; readonly y: number };
+}
 
-export function nearestPinOrder(
-  pins: ReadonlyArray<Feature>,
+export function nearestPinOrder<T extends Stop>(
+  pins: ReadonlyArray<T>,
   [startX = 0, startY = 0]: ReadonlyArray<number>,
-): ReadonlyArray<Feature> {
+): ReadonlyArray<T> {
   const remaining = new Set(pins);
-  const order: Array<Feature> = [];
+  const order: Array<T> = [];
   let x = startX;
   let y = startY;
   while (remaining.size > 0) {
-    let nearest: Feature | undefined;
+    let nearest: T | undefined;
     let best = Infinity;
     for (const pin of remaining) {
       const distance = (pin.position.x - x) ** 2 + (pin.position.y - y) ** 2;

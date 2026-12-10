@@ -79,7 +79,10 @@
     "previousMerchant": "Previous {{name}} merchant pin ({{id}})",
     "nextMerchant": "Next {{name}} merchant pin ({{id}})",
     "count": "{{current}}/{{total}}",
-    "status": "{{name}} ({{id}}): pin {{current}} of {{total}}"
+    "status": "{{name}} ({{id}}): pin {{current}} of {{total}}",
+    "previousStart": "Previous {{name}} start",
+    "nextStart": "Next {{name}} start",
+    "startStatus": "{{name}} start {{current}} of {{total}}"
   },
   "feature": {
     "card": "Selected place",
@@ -234,6 +237,12 @@
       "secondary": "Secondary quest filter",
       "contract": "Contract filter",
       "treasureHunt": "Treasure hunt filter"
+    },
+    "startType": {
+      "main": "main quest",
+      "secondary": "secondary quest",
+      "contract": "contract",
+      "treasureHunt": "treasure hunt"
     },
     "journalType": {
       "main": "Main quests",

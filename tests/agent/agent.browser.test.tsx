@@ -383,6 +383,36 @@ test("an agent reads a quest start's card, marks the quest done and opens it in 
   await expect.element(questPanel()).toBeVisible();
 });
 
+test("an agent opens a quest's start card from its type's cycler, as a click on the start does", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  const next = fill(en.cycler.nextStart, { name: en.quests.startType.secondary });
+  await act({ ref: next, action: "press" });
+  await expect.poll(() => param("start")).toBe(Q1);
+  const startCard = page.getByRole("region", { name: en.quests.startCard });
+  await expect.element(startCard.getByText("The Fixture Errand")).toBeVisible();
+  expect(duplicates()).toEqual([]);
+});
+
+test("the open quest's own start shows no second card, and no two names clash", async () => {
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&quest=${Q1}&start=${Q1}`);
+  await expect
+    .element(questPanel().getByRole("heading", { name: "The Fixture Errand" }))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("region", { name: en.quests.startCard }))
+    .not.toBeInTheDocument();
+  expect(duplicates()).toEqual([]);
+  // Its type's cycler brings the journal's detail forward instead of a second card.
+  const next = fill(en.cycler.nextStart, { name: en.quests.startType.secondary });
+  await act({ ref: next, action: "press" });
+  await expect.poll(() => param("start")).toBeNull();
+  await expect.poll(() => document.activeElement?.textContent).toBe("The Fixture Errand");
+  await expect
+    .element(page.getByRole("region", { name: en.quests.startCard }))
+    .not.toBeInTheDocument();
+  expect(duplicates()).toEqual([]);
+});
+
 test("an agent closes and opens the quest panel", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(questPanel()).toBeVisible();

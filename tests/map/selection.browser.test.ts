@@ -227,25 +227,37 @@ test("a click on a pin selects it, and on an entrance with a floor goes inside w
   await expect.poll(() => log).toEqual([`select:${SIGN}`, `inside:cave.t:${DOOR}`]);
 });
 
-test("a quest start over a pin takes the click and the hover; an area start answers only on its pin", async () => {
+test("a pin under a quest start keeps the click and the hover; a start alone takes them, an area start only on its pin", async () => {
   const { target, log, tips, startTips, at, outside } = await mount({
-    starts: [startMarker("point", 100, 100), startMarker("area", -100, 100)],
+    starts: [
+      startMarker("point", 100, 100),
+      startMarker("point", 100, -100),
+      startMarker("area", -100, 100),
+    ],
   });
+  // The notice board under the first start answers as if the start were not there.
   await userEvent.hover(target, at(100, 100));
-  await expect.poll(() => startTips).toEqual([`start:${QUEST}`]);
-  expect(tips).toEqual([]);
-  expect(target.hasAttribute("data-over-pin")).toBe(true);
+  await expect.poll(() => tips.length).toBeGreaterThan(0);
+  expect(startTips).toEqual([]);
   await userEvent.click(target, at(100, 100));
-  await expect.poll(() => log).toEqual([`start:${QUEST}`]);
+  await expect.poll(() => log).toEqual([`select:${SIGN}`]);
+  await wait(300);
+  await userEvent.hover(target, at(100, -100));
+  await expect.poll(() => startTips).toEqual([`start:${QUEST}`]);
+  expect(target.hasAttribute("data-over-pin")).toBe(true);
+  await userEvent.click(target, at(100, -100));
+  await expect.poll(() => log).toEqual([`select:${SIGN}`, `start:${QUEST}`]);
   await userEvent.hover(outside);
   await expect.poll(() => startTips).toEqual([`start:${QUEST}`, "start:none"]);
   await wait(300);
   // Inside the circle but well off its pin: the empty map.
   await userEvent.click(target, at(-140, 100));
-  await expect.poll(() => log).toEqual([`start:${QUEST}`, "select:none"]);
+  await expect.poll(() => log).toEqual([`select:${SIGN}`, `start:${QUEST}`, "select:none"]);
   await wait(300);
   await userEvent.click(target, at(-100, 100));
-  await expect.poll(() => log).toEqual([`start:${QUEST}`, "select:none", `start:${QUEST}`]);
+  await expect
+    .poll(() => log)
+    .toEqual([`select:${SIGN}`, `start:${QUEST}`, "select:none", `start:${QUEST}`]);
 });
 
 test("a touch tap on an entrance goes inside as a click does", async () => {

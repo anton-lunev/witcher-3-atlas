@@ -158,7 +158,12 @@ export function QuestDetailHeader(props: {
     <div className="relative min-h-27.5 w-141 max-w-full pt-2.5 pr-1 pl-22">
       <GameSymbol name={DETAIL_BANDS[props.type]} className="absolute top-0 left-0 max-w-full" />
       <GameSymbol name={props.crest} className="absolute top-7 left-3.5" />
-      <h2 className="relative text-w3-quest-detail/[1.1] text-wrap break-words text-w3-title">
+      {/* Focus target when a click on the open quest's start brings the journal forward. */}
+      <h2
+        data-quest-title
+        tabIndex={-1}
+        className="relative text-w3-quest-detail/[1.1] text-wrap break-words text-w3-title"
+      >
         {props.title}
       </h2>
       {/* The difficulty field, white as the journal draws it without a player level. */}

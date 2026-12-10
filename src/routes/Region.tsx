@@ -266,8 +266,25 @@ function RegionPage(): ReactNode {
   const catalogSearch = withCatalogSearch(searchEntries)(catalog.searchContainers)(
     catalog.searchMerchants,
   )(catalog.searchHerbs);
+  // The open quest's own start shows no second card: the journal already holds it.
   const startQuest =
-    selectedLabel === undefined ? quests?.quests.find(({ id }) => id === search.start) : undefined;
+    selectedLabel === undefined && search.start !== search.quest
+      ? quests?.quests.find(({ id }) => id === search.start)
+      : undefined;
+  const selectStart = (start: QuestId) => {
+    if (start !== search.quest) {
+      setSearch({ start }, { replace: true, state: { focusedObjective: undefined } });
+      return;
+    }
+    setSearch({ sel: undefined, start: undefined }, { replace: true });
+    setQuestsOpen(true);
+    // After the journal has opened and laid out its detail.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        journalPanel.current?.querySelector<HTMLElement>("[data-quest-title]")?.focus(),
+      ),
+    );
+  };
   const journalClearance = questsOpen && (selectedLabel !== undefined || startQuest !== undefined);
   // Reflowing card titles and actions change the journal's clearance.
   useLayoutEffect(() => {
@@ -647,8 +664,14 @@ function RegionPage(): ReactNode {
                   regional={features ?? EMPTY_PINS}
                   merchant={catalog.pins}
                   selected={search.sel}
+                  start={startQuest?.id}
                   centre={() => map?.getView().getCenter() ?? [camera?.x ?? 0, camera?.y ?? 0]}
                   jump={jumpToPin}
+                  jumpStart={(stop) => {
+                    selectStart(stop.id);
+                    if (map !== undefined)
+                      moveTo(map.getView(), [stop.position.x, stop.position.y]);
+                  }}
                 >
                   <MapFilters
                     legend={legend}
@@ -765,9 +788,7 @@ function RegionPage(): ReactNode {
                 setSearch({ sel: id }, { replace: true, state: { focusedObjective: undefined } });
               else selectPin(feature, false);
             }}
-            onSelectStart={(start) =>
-              setSearch({ start }, { replace: true, state: { focusedObjective: undefined } })
-            }
+            onSelectStart={selectStart}
             onGoInside={indoor.goInside}
             onEnter={() => {
               if (selectedFloor !== undefined) indoor.goInside(selectedFloor);
