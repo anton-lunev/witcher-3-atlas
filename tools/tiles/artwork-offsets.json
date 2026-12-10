@@ -1,0 +1,22 @@
+{
+  "velen-novigrad": {
+    "outdoor": {
+      "east": -1.88,
+      "north": 1.78
+    },
+    "regional": {
+      "east": -1.91,
+      "north": 1.26
+    }
+  },
+  "white-orchard": {
+    "outdoor": {
+      "east": -0.38,
+      "north": 2.09
+    },
+    "regional": {
+      "east": -0.62,
+      "north": 0.14
+    }
+  }
+}

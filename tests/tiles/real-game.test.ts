@@ -9,6 +9,7 @@ import type {
 import { gamePaths } from "../../tools/extract/game.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { type TextureCache, openTextureCache } from "../../tools/extract/textures.ts";
+import { artworkOffsetOf } from "../../tools/tiles/calibration.ts";
 import { decodeWebp, emptyDir, loadAtlas, sourceRow, tileFile } from "../extraction/helpers.ts";
 
 const root = process.env["ATLAS_GAME_ROOT"];
@@ -41,6 +42,21 @@ const CONTROL: ReadonlyArray<readonly [string, boolean, number, number, number, 
   ["grassy_knoll_lighthouse", true, 8308.338, 5099.148, 11943.236, 7330.026],
   ["reef_fort", true, 7653.335, 6432.604, 11001.669, 9246.869],
 ];
+
+// The artwork offset the tile stage applies to Velen (tools/tiles/artwork-offsets.json).
+const offset = (kind: LayerKind) => artworkOffsetOf(REGION, kind) ?? { east: 0, north: 0 };
+const shifted = (kind: LayerKind) => ({
+  x: -4312.5 - offset(kind).east,
+  y: 4312.5 - offset(kind).north,
+});
+const FINEST: Readonly<Record<LayerKind, number>> = {
+  regional: 0.52642822265625,
+  outdoor: 0.3662109375,
+};
+const moved = (kind: LayerKind, x: number, y: number) => ({
+  x: x + offset(kind).east / FINEST[kind],
+  y: y - offset(kind).north / FINEST[kind],
+});
 
 /** The side of the square compared around a control point. */
 const CROP = 256;
@@ -123,7 +139,7 @@ describe.skipIf(root === undefined)("Velen's tiles from the installed game", () 
     expect(manifest.bounds).toEqual(VELEN_BOUNDS);
     expect(layer("regional")).toMatchObject({
       tileSize: 1024,
-      origin: { x: -4312.5, y: 4312.5 },
+      origin: shifted("regional"),
       resolutions: [8.4228515625, 2.105712890625, 1.0528564453125, 0.52642822265625],
       levels: [
         { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] },
@@ -136,7 +152,7 @@ describe.skipIf(root === undefined)("Velen's tiles from the installed game", () 
 
   test("the minimap has seven levels, the finest one the game's own", () => {
     const outdoor = layer("outdoor");
-    expect(outdoor).toMatchObject({ tileSize: 512, origin: { x: -4312.5, y: 4312.5 } });
+    expect(outdoor).toMatchObject({ tileSize: 512, origin: shifted("outdoor") });
     expect(outdoor.resolutions).toEqual([
       23.4375, 11.71875, 5.859375, 2.9296875, 1.46484375, 0.732421875, 0.3662109375,
     ]);
@@ -197,10 +213,15 @@ describe.skipIf(root === undefined)("Velen's tiles from the installed game", () 
         expect(point.heldOut, `${name} ${point.layer}`).toBe(heldOut);
         expect(point.featureId, `${name} ${point.layer}`).toBe(`${REGION}/RoadSign/${name}`);
       }
-      expect(Math.abs(painted.pixel.x - paintedX)).toBeLessThan(0.05);
-      expect(Math.abs(painted.pixel.y - paintedY)).toBeLessThan(0.05);
-      expect(Math.abs(minimap.pixel.x - minimapX)).toBeLessThan(0.05);
-      expect(Math.abs(minimap.pixel.y - minimapY)).toBeLessThan(0.05);
+      // The table is the artwork before its offset; the published pixels move against it.
+      expect(Math.abs(painted.pixel.x - moved("regional", paintedX, paintedY).x)).toBeLessThan(
+        0.05,
+      );
+      expect(Math.abs(painted.pixel.y - moved("regional", paintedX, paintedY).y)).toBeLessThan(
+        0.05,
+      );
+      expect(Math.abs(minimap.pixel.x - moved("outdoor", minimapX, minimapY).x)).toBeLessThan(0.05);
+      expect(Math.abs(minimap.pixel.y - moved("outdoor", minimapX, minimapY).y)).toBeLessThan(0.05);
     }
   });
 

@@ -1,7 +1,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, expect, test } from "vitest";
-import { discoverRegions } from "../../tools/extract/regions.ts";
+import { Schema } from "effect";
+import { RegionId } from "../../src/data/schema.ts";
+import { type RegionSource, discoverRegions } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { pinsPart } from "../../tools/fixtures/pins.ts";
 import { YELLOW, texture, tilesPart } from "../../tools/fixtures/tiles.ts";
@@ -221,4 +223,49 @@ test("two runs give the same manifest name", async () => {
   const again = emptyDir();
   const second = await runExtract({ gameRoot, out: again, detailRegions: ["fixture-land"] });
   expect(second.regions).toEqual(data.atlas.regions);
+});
+
+test.each([
+  {
+    id: "velen-novigrad",
+    outdoor: { east: 1.88, south: 1.78 },
+    regional: { east: 1.91, south: 1.26 },
+  },
+  {
+    id: "white-orchard",
+    outdoor: { east: 0.38, south: 2.09 },
+    regional: { east: 0.62, south: 0.14 },
+  },
+])("$id publishes its layers with the origin moved back by its artwork offset", async (row) => {
+  await withStageContext({}, async (context) => {
+    const [plain] = discoverRegions(context.game);
+    const build = (region: RegionSource) =>
+      buildRegionTiles(
+        context,
+        region,
+        join(context.dataDir, "regions", region.id),
+        data.features.features,
+        true,
+      );
+    const before = await build(plain!);
+    // The fixture's tiles under the id of a region whose artwork the roofs put west and north of its buildings.
+    const moved = await build({ ...plain!, id: Schema.decodeSync(RegionId)(row.id) });
+    const origin = (tiles: typeof before, kind: string) =>
+      tiles.layers.flatMap((layer) =>
+        layer._tag === "Available" && layer.kind === kind ? [layer.origin] : [],
+      )[0];
+    expect(origin(moved, "outdoor")).toEqual({
+      x: -256 + row.outdoor.east,
+      y: 256 - row.outdoor.south,
+    });
+    expect(origin(moved, "regional")).toEqual({
+      x: -256 + row.regional.east,
+      y: 256 - row.regional.south,
+    });
+    // The fixture's minimap has 4 m per pixel.
+    const pixel = (tiles: typeof before) =>
+      tiles.controlPoints.find((point) => point.layer === "outdoor")!.pixel;
+    expect(pixel(moved).x).toBeCloseTo(pixel(before).x - row.outdoor.east / 4, 6);
+    expect(pixel(moved).y).toBeCloseTo(pixel(before).y - row.outdoor.south / 4, 6);
+  });
 });

@@ -111,7 +111,7 @@ export async function buildRegionTiles(
     };
     const planned = settings === undefined ? undefined : PLANNERS[kind](settings, tiles);
     const plan =
-      planned === undefined ? undefined : onWorld(planned, artworkOffsetOf(region.gameWorld, kind));
+      planned === undefined ? undefined : onWorld(planned, artworkOffsetOf(region.id, kind));
     if (plan === undefined) {
       const reason = settings === undefined ? "no-map-settings" : "no-tile-in-grid";
       report(0, [{ reason, count: found }]);

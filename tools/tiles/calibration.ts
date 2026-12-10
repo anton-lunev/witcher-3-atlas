@@ -2,6 +2,7 @@ import { Array as Arr, Order } from "effect";
 import type { LayerKind } from "../../src/data/schema.ts";
 import type { LayerGrid } from "../../src/map/layer-pixel.ts";
 import type { MapSettings } from "../extract/map-settings.ts";
+import artworkOffsetsJson from "./artwork-offsets.json" with { type: "json" };
 
 /** A tile file of the game: its layer, its level and its grid cell with Y counted from the south. */
 export interface GameTile {
@@ -209,15 +210,15 @@ export interface ArtworkOffset {
   readonly north: number;
 }
 
-// Measured on the roofs of the buildings whose floor plans fit their footprints; docs/data-sources.md, Map calibration, Artwork against buildings.
-const ARTWORK_OFFSETS: Readonly<Record<string, Partial<Record<LayerKind, ArtworkOffset>>>> = {
-  novigrad: { outdoor: { east: -1.97, north: 1.81 }, regional: { east: -2, north: 1.29 } },
-  prolog_village: { outdoor: { east: -0.34, north: 2.16 } },
-};
+/** Per region, the offsets of its layers; the regions not named have none. */
+export type ArtworkOffsets = Readonly<Record<string, Partial<Record<LayerKind, ArtworkOffset>>>>;
 
-/** The offset of the artwork of the layer `kind` of the world `gameWorld`; none for most. */
-export const artworkOffsetOf = (gameWorld: string, kind: LayerKind): ArtworkOffset | undefined =>
-  ARTWORK_OFFSETS[gameWorld]?.[kind];
+// Written by `tools/plan-alignment/report.ts --offsets` from the roofs of the buildings; docs/data-sources.md, Map calibration, Artwork against buildings.
+const ARTWORK_OFFSETS: ArtworkOffsets = artworkOffsetsJson;
+
+/** The offset of the artwork of the layer `kind` of the region `region`; none for most. */
+export const artworkOffsetOf = (region: string, kind: LayerKind): ArtworkOffset | undefined =>
+  ARTWORK_OFFSETS[region]?.[kind];
 
 /** `plan` with its origin moved against `offset`, so that its artwork lands on the world. */
 export function onWorld(plan: LayerPlan, offset: ArtworkOffset | undefined): LayerPlan {
