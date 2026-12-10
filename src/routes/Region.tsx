@@ -279,12 +279,15 @@ function RegionPage(): ReactNode {
               : () => setSearch({ floor: floorUp }, { replace: true }),
           help: dialogOpen ? undefined : showHelp,
           quests: dialogOpen || quests === undefined ? undefined : toggleQuests,
-          // The library leaves Space to a focused button or field; a focused link keeps it too.
-          worldMap: dialogOpen
-            ? undefined
-            : () => {
-                if (document.activeElement?.closest("a[href]") == null) void navigate({ to: "/" });
-              },
+          // Desktop only: below it the page scrolls with Space. The library leaves Space to a focused
+          // button or field; a focused link keeps it too.
+          worldMap:
+            dialogOpen || !desktop
+              ? undefined
+              : () => {
+                  if (document.activeElement?.closest("a[href]") === null)
+                    void navigate({ to: "/" });
+                },
         }}
       />
       <div className={STAGE}>
@@ -293,13 +296,12 @@ function RegionPage(): ReactNode {
           <div className={`${PART} lg:top-1.75 lg:left-15`}>
             <RegionName name={name} />
           </div>
-          {/* The game's World Map button at the stage's bottom right; on a narrower stage the feature
-              card would cover it there, so it heads the journal's column (docs/ui.md §6.16). */}
-          <div className={`${PART} lg:top-1.75 lg:right-14 2xl:top-auto 2xl:bottom-26.25`}>
+          {/* The game's World Map button, at the top right at every desktop width (docs/ui.md §6.16). */}
+          <div className={`${PART} lg:top-1.75 lg:right-14`}>
             <WorldViewLink
               hotkey={ariaKeys(["worldMap"]) === undefined ? undefined : WORLD_MAP_KEY}
-              keyShortcuts={ariaKeys(["worldMap"])}
-              className="h-12 2xl:h-14.5"
+              keyShortcuts={desktop ? ariaKeys(["worldMap"]) : undefined}
+              className="h-12"
             />
           </div>
         </div>

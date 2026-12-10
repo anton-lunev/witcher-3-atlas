@@ -281,7 +281,10 @@ test("on a phone F opens and closes the filter panel, and Escape closes the card
   await expect.element(button).toHaveAttribute("aria-expanded", "true");
   await userEvent.keyboard("{Escape}");
   await expect.element(button).toHaveAttribute("aria-expanded", "false");
-  await expect.element(registrations()).toHaveTextContent(registered(["filters", ...PAGE_KEYS]));
+  // The World Map key is the desktop layout's alone.
+  await expect
+    .element(registrations())
+    .toHaveTextContent(registered(["filters", ...PAGE_KEYS.filter((id) => id !== "worldMap")]));
 });
 
 test("[ and ] switch floors inside the dialog and Escape leaves the selected place", async () => {
@@ -464,23 +467,22 @@ test("deselecting a place with the keyboard returns focus to the map", async () 
 });
 
 test.each([
-  [1920, 1080, "bottom"],
-  [1024, 768, "top"],
-] as const)(
-  "at %s × %s the World Map button sits at the %s right, clear of the panels and the hints",
-  async (width, height, edge) => {
+  [1920, 1080],
+  [1536, 864],
+  [1024, 768],
+])(
+  "at %s × %s the World Map button sits at the top right, clear of the panels and the hints",
+  async (width, height) => {
     await page.viewport(width, height);
     await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
     await expect.element(card()).toBeVisible();
+    const journal = page.getByRole("region", { name: en.quests.heading });
+    await expect.element(journal).toBeVisible();
     const back = page.getByRole("link", { name: en.nav.worldMap, exact: true });
     await expect.element(back).toBeVisible();
     const box = back.element().getBoundingClientRect();
-    // The game's place; on a narrower stage, the region name's header line on the right.
-    expect([
-      width - box.right,
-      edge === "bottom" ? height - box.bottom : box.top,
-      box.height,
-    ]).toEqual(edge === "bottom" ? [56, 105, 58] : [56, 7, 48]);
+    // On the region name's header line, at the journal's right edge (docs/ui.md §6.16).
+    expect([width - box.right, box.top, box.height]).toEqual([56, 7, 48]);
     const overlaps = (other: DOMRect) =>
       other.left < box.right &&
       box.left < other.right &&
@@ -490,7 +492,11 @@ test.each([
       card(),
       layerSwitch(),
       hints(),
-      page.getByRole("region", { name: en.quests.heading }),
+      journal,
+      page.getByRole("button", { name: en.quests.heading, exact: true }),
+      page.getByRole("region", { name: en.filters.heading }),
+      page.getByRole("heading", { level: 2, name: "Fixture Land" }),
+      field(),
     ]) {
       expect(overlaps(panel.element().getBoundingClientRect()), panel.element().textContent).toBe(
         false,
@@ -498,6 +504,21 @@ test.each([
     }
   },
 );
+
+test("below the desktop layout Space scrolls the page and stays off the World Map button", async () => {
+  await page.viewport(900, 800);
+  await mount("/fixture-land?x=-100&y=-150&res=0.5");
+  await expect.element(map()).toBeVisible();
+  await quiet();
+  await expect.poll(() => registrations().element().textContent).toMatch(/worldMap:off$/);
+  const back = page.getByRole("link", { name: en.nav.worldMap, exact: true });
+  await expect.element(back).toBeVisible();
+  expect(back.element().hasAttribute("aria-keyshortcuts")).toBe(false);
+  blur();
+  await userEvent.keyboard(" ");
+  await quiet();
+  expect(location.pathname).toBe("/fixture-land");
+});
 
 test("the World Map button goes home by click or Space, named without its key cap", async () => {
   await page.viewport(1280, 800);

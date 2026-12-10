@@ -140,7 +140,7 @@
   --spacing-w3-viewport-inner: calc(100vw - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-dialog-height: calc(100dvh - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-journal-right: 46px;
-  --spacing-w3-journal-bottom: var(--w3-journal-bottom);
+  --spacing-w3-journal-bottom: --spacing(20);
   --spacing-w3-search-rows: 105px;
   --spacing-w3-search-results: max(var(--spacing-w3-search-rows), 100dvh - --spacing(134.25));
   --container-w3-dialog: 45rem;
@@ -236,8 +236,6 @@
   --w3-pin-shadow: #000000;
   --w3-world-shadow: #161210;
 
-  --w3-journal-bottom: --spacing(20);
-
   --w3-line: 1px;
   --w3-focus-width: 2px;
   --w3-focus-offset: 2px;
@@ -301,13 +299,6 @@
 @media (width < 48rem) {
   :root {
     --w3-type-scale: 0.8;
-  }
-}
-
-/* Clears the World Map button: its 58 px above its 105 px inset, and 10 px (docs/ui.md section 6.16). */
-@media (width >= 96rem) {
-  :root {
-    --w3-journal-bottom: --spacing(43.25);
   }
 }
 
