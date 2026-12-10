@@ -1,4 +1,4 @@
-import { useAtom, useAtomSet } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,12 +13,16 @@ import {
 } from "../components/ui/dialog.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
 import type { AtlasEntry } from "../data/schema.ts";
-import { progressAtom } from "../state/preferences.ts";
 import { validateImportAtom } from "../state/progress-import.ts";
 import { decodeProgressFile, EMPTY_PROGRESS, mergeProgress } from "../state/progress-model.ts";
+import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { DIALOG_MESSAGE, DIALOG_TITLE, TEXT_BUTTON } from "./classes.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
 import { GameDialogPanel } from "./GameDialog.tsx";
+import { ProgressNotice } from "./ProgressNotice.tsx";
+
+const IMPORT_LIMIT_MIB = 4;
+const IMPORT_LIMIT = IMPORT_LIMIT_MIB * 1024 * 1024;
 
 export function ProgressSettings(props: {
   readonly atlas: AtlasEntry | undefined;
@@ -45,7 +49,7 @@ export function ProgressSettings(props: {
       }}
     >
       <DialogTrigger
-        className={`${FILTER_CONTROL} w3-sel-map relative min-h-8.75 w-fit rounded-sm border border-w3-frame px-2 text-w3-muted w3-type-counter lg:px-1 lg:text-lg/5`}
+        className={`${FILTER_CONTROL} w3-sel-map relative min-h-8.75 w-fit rounded-sm border border-w3-frame px-2 text-w3-text w3-type-counter lg:px-1 lg:text-lg/5`}
       >
         {t("progress.settings")}
       </DialogTrigger>
@@ -57,11 +61,13 @@ export function ProgressSettings(props: {
 }
 
 type ImportStatus =
-  | { readonly kind: "invalid" | "unavailable" | "reset" }
+  | { readonly kind: "invalid" | "unavailable" | "reset" | "tooLarge" }
   | {
       readonly kind: "imported";
       readonly imported: number;
       readonly skipped: ReadonlyArray<string>;
+      readonly skippedCount: number;
+      readonly differentBuild: boolean;
     };
 
 function ProgressDialog({
@@ -74,15 +80,19 @@ function ProgressDialog({
   readonly setPending: (pending: boolean) => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
-  const [progress, setProgress] = useAtom(progressAtom);
+  const storage = useAtomValue(progressStorageAtom);
+  const edit = useAtomValue(editProgressAtom);
+  const writable = edit !== undefined && storage.writable;
   const validate = useAtomSet(validateImportAtom, { mode: "promise" });
   const [files, setFiles] = useState<Array<File>>([]);
   const [status, setStatus] = useState<ImportStatus>();
   const [confirmReset, setConfirmReset] = useState(false);
   const [file] = files;
+  const exportRaw =
+    storage.status === "future" || storage.status === "invalid" ? storage.raw : undefined;
   const exportFile = (): void => {
-    if (atlasBuild === undefined) return;
-    const data = new Blob([JSON.stringify({ ...progress, atlasBuild })], {
+    if (atlasBuild === undefined && exportRaw === undefined) return;
+    const data = new Blob([exportRaw ?? JSON.stringify({ ...storage.progress, atlasBuild })], {
       type: "application/json",
     });
     const url = URL.createObjectURL(data);
@@ -94,7 +104,11 @@ function ProgressDialog({
     setTimeout(() => URL.revokeObjectURL(url), 0);
   };
   const importFile = async (replace: boolean): Promise<void> => {
-    if (!(file instanceof File) || pending) return;
+    if (!(file instanceof File) || pending || !writable) return;
+    if (file.size > IMPORT_LIMIT) {
+      setStatus({ kind: "tooLarge" });
+      return;
+    }
     setPending(true);
     setStatus(undefined);
     try {
@@ -104,16 +118,32 @@ function ProgressDialog({
         return;
       }
       const result = await validate(incoming);
-      setProgress((current) =>
+      const written = await edit((current) =>
         replace ? result.progress : mergeProgress(current, result.progress),
       );
+      if (!written) return;
       setFiles([]);
-      setStatus({ kind: "imported", imported: result.imported, skipped: result.skipped });
+      setStatus({
+        kind: "imported",
+        imported: result.imported,
+        skipped: result.skipped,
+        skippedCount: result.skippedCount,
+        differentBuild: atlasBuild !== undefined && incoming.atlasBuild !== atlasBuild,
+      });
     } catch {
       setStatus({ kind: "unavailable" });
     } finally {
       setPending(false);
     }
+  };
+  const clear = async (): Promise<void> => {
+    if (!writable || pending) return;
+    setPending(true);
+    setStatus(undefined);
+    const cleared = await edit(() => EMPTY_PROGRESS);
+    setPending(false);
+    setConfirmReset(false);
+    if (cleared) setStatus({ kind: "reset" });
   };
   const message =
     status?.kind === "imported"
@@ -121,15 +151,17 @@ function ProgressDialog({
           count: status.imported,
           number: formatNumber(status.imported, i18n.language),
         })
-      : status?.kind === "invalid"
-        ? t("progress.invalid")
-        : status?.kind === "unavailable"
-          ? t("progress.unavailable")
-          : status?.kind === "reset"
-            ? t("progress.resetDone")
-            : pending
-              ? t("progress.importing")
-              : undefined;
+      : status?.kind === "tooLarge"
+        ? t("progress.tooLarge", { size: formatNumber(IMPORT_LIMIT_MIB, i18n.language) })
+        : status?.kind === "invalid"
+          ? t("progress.invalid")
+          : status?.kind === "unavailable"
+            ? t("progress.unavailable")
+            : status?.kind === "reset"
+              ? t("progress.resetDone")
+              : pending && !confirmReset
+                ? t("progress.importing")
+                : undefined;
   return (
     <DialogContent
       initialFocus="content"
@@ -144,10 +176,15 @@ function ProgressDialog({
           <DialogDescription className={DIALOG_MESSAGE}>
             {t("progress.description")}
           </DialogDescription>
+          <ProgressNotice />
           <div className="flex flex-wrap gap-2">
             <Button
               className={TEXT_BUTTON}
-              disabled={atlasBuild === undefined}
+              disabled={
+                storage.status === "loading" ||
+                storage.status === "unavailable" ||
+                (atlasBuild === undefined && exportRaw === undefined)
+              }
               onClick={exportFile}
             >
               {t("progress.export")}
@@ -155,13 +192,21 @@ function ProgressDialog({
             <FileInput
               aria-label={t("progress.importFile")}
               accept=".json,application/json"
-              disabled={pending || confirmReset}
+              maxSize={IMPORT_LIMIT}
+              disabled={!writable || pending || confirmReset}
               value={files}
               onValueChange={(next) => {
                 setFiles(next);
                 setStatus(undefined);
               }}
-              onReject={() => setStatus({ kind: "invalid" })}
+              onReject={(files) => {
+                setFiles([]);
+                setStatus({
+                  kind: files.some(({ reasons }) => reasons.includes("file-too-large"))
+                    ? "tooLarge"
+                    : "invalid",
+                });
+              }}
             >
               <FileInputTrigger render={<Button className={TEXT_BUTTON} />}>
                 {t("progress.chooseFile")}
@@ -172,14 +217,15 @@ function ProgressDialog({
           <div className="flex flex-wrap gap-2">
             <Button
               className={TEXT_BUTTON}
-              disabled={file === undefined || pending || confirmReset}
+              disabled={!writable || file === undefined || pending || confirmReset}
               onClick={() => void importFile(false)}
             >
               {t("progress.merge")}
             </Button>
             <Button
               className={TEXT_BUTTON}
-              disabled={file === undefined || pending || confirmReset}
+              disabled={!writable || file === undefined || pending || confirmReset}
+              data-agent-confirm={t("progress.confirmReplace")}
               onClick={() => void importFile(true)}
             >
               {t("progress.replace")}
@@ -187,37 +233,41 @@ function ProgressDialog({
           </div>
           <div role="status" className="grid gap-1 w3-type-counter">
             {message === undefined ? null : <p>{message}</p>}
-            {status?.kind === "imported" && status.skipped.length > 0 ? (
-              <>
-                <p>
-                  {t("progress.skipped", {
-                    count: status.skipped.length,
-                    number: formatNumber(status.skipped.length, i18n.language),
-                  })}
-                </p>
-                <ul className="max-h-24 overflow-y-auto break-all">
-                  {status.skipped.map((id) => (
-                    <li key={id}>{id}</li>
-                  ))}
-                </ul>
-              </>
+            {status?.kind === "imported" && status.differentBuild ? (
+              <p>{t("progress.differentBuild")}</p>
+            ) : null}
+            {status?.kind === "imported" && status.skippedCount > 0 ? (
+              <p>
+                {t("progress.skipped", {
+                  count: status.skippedCount,
+                  number: formatNumber(status.skippedCount, i18n.language),
+                })}
+              </p>
             ) : null}
           </div>
+          {status?.kind === "imported" && status.skipped.length > 0 ? (
+            <ul className="max-h-24 overflow-y-auto break-all w3-type-counter">
+              {status.skipped.map((id) => (
+                <li key={id}>{id}</li>
+              ))}
+            </ul>
+          ) : null}
           <div className="w3-frame-input-area flex flex-wrap items-center justify-between gap-2 p-1">
             {confirmReset ? (
               <>
                 <p className="basis-full w3-type-counter">{t("progress.confirmReset")}</p>
-                <Button className={TEXT_BUTTON} onClick={() => setConfirmReset(false)}>
+                <Button
+                  className={TEXT_BUTTON}
+                  disabled={pending}
+                  onClick={() => setConfirmReset(false)}
+                >
                   {t("progress.keep")}
                 </Button>
                 <Button
                   className={TEXT_BUTTON}
                   data-agent-confirm={t("progress.confirmReset")}
-                  onClick={() => {
-                    setProgress(EMPTY_PROGRESS);
-                    setConfirmReset(false);
-                    setStatus({ kind: "reset" });
-                  }}
+                  disabled={!writable || pending}
+                  onClick={() => void clear()}
                 >
                   {t("progress.clear")}
                 </Button>
@@ -225,7 +275,7 @@ function ProgressDialog({
             ) : (
               <Button
                 className={TEXT_BUTTON}
-                disabled={pending}
+                disabled={!writable || pending}
                 onClick={() => setConfirmReset(true)}
               >
                 {t("progress.reset")}

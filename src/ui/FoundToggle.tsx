@@ -1,11 +1,10 @@
-import { useAtom } from "@effect/atom-react";
-import { Toggle } from "@ui-sdk/react/toggle";
-import { Check } from "lucide-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { progressAtom } from "../state/preferences.ts";
-import { found, toggleFound } from "../state/progress-model.ts";
+import { found, setFound } from "../state/progress-model.ts";
+import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
+import { GameCheckbox } from "./GameCheckbox.tsx";
 
 export function FoundToggle(props: {
   readonly progressKey: string;
@@ -15,30 +14,24 @@ export function FoundToggle(props: {
   readonly keyShortcut?: string | undefined;
 }): ReactNode {
   const { t } = useTranslation();
-  const [progress, setProgress] = useAtom(progressAtom);
-  const pressed = found(progress, props.progressKey);
+  const storage = useAtomValue(progressStorageAtom);
+  const edit = useAtomValue(editProgressAtom);
+  const checked = found(storage.progress, props.progressKey);
+  const disabled =
+    !storage.writable || edit === undefined || Object.hasOwn(storage.unreadable, props.progressKey);
   return (
-    <Toggle
-      aria-label={props.label}
-      aria-keyshortcuts={props.keyShortcut}
+    <label
       title={props.compact ? props.label : undefined}
-      pressed={pressed}
-      onPressedChange={(next) =>
-        setProgress((current) =>
-          found(current, props.progressKey) === next
-            ? current
-            : toggleFound(current, props.progressKey),
-        )
-      }
-      className={`${FILTER_CONTROL} w3-sel-map relative inline-flex min-h-8.75 shrink-0 items-center gap-1.5 border border-w3-frame px-2 text-w3-muted w3-type-counter aria-pressed:text-w3-bright ${props.className ?? ""}`}
+      className={`${FILTER_CONTROL} w3-sel-check relative inline-flex min-h-8.75 shrink-0 items-center gap-1 border border-w3-frame pe-2 ps-0.5 text-w3-muted w3-type-counter has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent has-disabled:cursor-default has-disabled:text-w3-disabled ${props.className ?? ""} ${checked && !disabled ? "text-w3-bright" : ""}`}
     >
-      <span
-        aria-hidden="true"
-        className="grid size-4 shrink-0 place-items-center border border-w3-frame"
-      >
-        {pressed ? <Check className="size-4 text-w3-accent" /> : null}
-      </span>
+      <GameCheckbox
+        label={props.label}
+        keyShortcut={disabled ? undefined : props.keyShortcut}
+        checked={checked}
+        disabled={disabled}
+        onChange={(next) => void edit?.((current) => setFound(current, props.progressKey, next))}
+      />
       {props.compact ? null : t("progress.mark")}
-    </Toggle>
+    </label>
   );
 }

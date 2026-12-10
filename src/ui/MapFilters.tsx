@@ -67,14 +67,12 @@ export function MapFilters(props: {
 
   return (
     <div className="grid gap-3 lg:gap-1">
-      {hideCounts ? null : (
-        <p className="sr-only">
-          {t("filters.showing", {
-            visible: formatNumber(counts.visible, i18n.language),
-            total: formatNumber(counts.total, i18n.language),
-          })}
-        </p>
-      )}
+      <p className="sr-only">
+        {t("filters.showing", {
+          visible: formatNumber(counts.visible, i18n.language),
+          total: formatNumber(counts.total, i18n.language),
+        })}
+      </p>
       <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
         <div className="grid items-start gap-1 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
           <GroupPinsSetting />

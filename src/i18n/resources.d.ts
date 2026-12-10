@@ -196,11 +196,15 @@ export default interface Resources {
       "chooseFile": "Choose progress file",
       "clear": "Clear all progress",
       "close": "Close progress settings",
+      "confirmReplace": "Replace the progress stored in this browser with this file?",
       "confirmReset": "Clear all progress stored in this browser?",
+      "damaged": "Stored progress could not be read. You can still export a copy.",
       "description": "Export or import your marked places and quests as a JSON file.",
+      "differentBuild": "This file is from another atlas build.",
       "export": "Export progress",
       "foundCount": "{{found}} / {{total}}",
       "foundDescription": "{{found}} of {{total}} found",
+      "future": "Progress is from a newer atlas version and is read-only.",
       "hideFound": "Hide found",
       "importFile": "Progress JSON file",
       "imported_one": "Imported {{number}} progress entry.",
@@ -222,8 +226,11 @@ export default interface Resources {
       "shortcut": "Toggle found on the selected item",
       "skipped_one": "Skipped {{number}} unknown ID.",
       "skipped_other": "Skipped {{number}} unknown IDs.",
+      "storageUnavailable": "Progress could not be saved in this browser.",
       "title": "Atlas progress",
-      "unavailable": "Could not check this file against the atlas. Try again."
+      "tooLarge": "Choose a progress file no larger than {{size}} MiB.",
+      "unavailable": "Could not check this file against the atlas. Try again.",
+      "unreadable": "Some progress entries could not be read and will be kept as stored."
     },
     "quests": {
       "back": "All quests",

@@ -1,7 +1,7 @@
 import { Option, Schema } from "effect";
 import type { ContainerId, FeatureId, MerchantId, ObjectiveId, QuestId } from "../data/schema.ts";
 
-const ProgressEntry = Schema.Struct({
+const StoredEntry = Schema.Struct({
   manual: Schema.optionalKey(
     Schema.Struct({
       source: Schema.Literal("manual"),
@@ -16,16 +16,72 @@ const ProgressEntry = Schema.Struct({
   ),
 });
 
-export const Progress = Schema.Struct({
-  version: Schema.Literal(1),
-  entries: Schema.Record(Schema.String, ProgressEntry),
-});
-export type Progress = typeof Progress.Type;
+const StoredEntries = Schema.Record(Schema.String, Schema.Unknown);
+const decodeEntries = Schema.decodeUnknownOption(StoredEntries);
+const decodeEntry = Schema.decodeUnknownOption(StoredEntry, { onExcessProperty: "error" });
+const decodeEnvelope = Schema.decodeOption(
+  Schema.fromJsonString(
+    Schema.Struct({ version: Schema.Natural, entries: Schema.optionalKey(Schema.Unknown) }),
+  ),
+);
 
-const ProgressFile = Schema.Struct({ ...Progress.fields, atlasBuild: Schema.String });
+const ProgressFile = Schema.Struct({
+  version: Schema.Literal(1),
+  entries: Schema.Record(Schema.String, StoredEntry),
+  atlasBuild: Schema.String,
+});
 const decodeFile = Schema.decodeOption(Schema.fromJsonString(ProgressFile));
 
+type ProgressEntry = {
+  readonly manual?: { readonly source: "manual"; readonly state: "found" };
+  readonly save?: NonNullable<typeof StoredEntry.Type.save>;
+};
+export interface Progress {
+  readonly version: 1;
+  readonly entries: Readonly<Record<string, ProgressEntry>>;
+}
+
 export const EMPTY_PROGRESS: Progress = { version: 1, entries: {} };
+export const PROGRESS_KEY = "atlas.progress";
+
+export interface ProgressSnapshot {
+  readonly status: "ready" | "future" | "invalid" | "unavailable" | "loading";
+  readonly raw?: string;
+  readonly progress: Progress;
+  readonly unreadable: Readonly<Record<string, unknown>>;
+}
+
+const normaliseEntry = ({ manual, save }: typeof StoredEntry.Type): ProgressEntry => ({
+  ...(manual?.state === "found" ? { manual: { source: "manual", state: "found" } } : {}),
+  ...(save === undefined ? {} : { save }),
+});
+
+export function readStoredProgress(raw: string | undefined): ProgressSnapshot {
+  if (raw === undefined) return { status: "ready", progress: EMPTY_PROGRESS, unreadable: {} };
+  const envelope = Option.getOrUndefined(decodeEnvelope(raw));
+  const entries = Option.getOrUndefined(decodeEntries(envelope?.entries));
+  const status =
+    envelope !== undefined && envelope.version > 1
+      ? "future"
+      : envelope?.version === 1 && entries !== undefined
+        ? "ready"
+        : "invalid";
+  const readable: Array<[string, ProgressEntry]> = [];
+  const unreadable: Array<[string, unknown]> = [];
+  for (const [key, value] of Object.entries(entries ?? {})) {
+    const entry = Option.getOrUndefined(decodeEntry(value));
+    if (entry === undefined) unreadable.push([key, value]);
+    else if (entry.manual?.state === "found" || entry.save !== undefined) {
+      readable.push([key, normaliseEntry(entry)]);
+    }
+  }
+  return {
+    status,
+    raw,
+    progress: { version: 1, entries: Object.fromEntries(readable) },
+    unreadable: Object.fromEntries(unreadable),
+  };
+}
 
 export const featureProgressKey = (id: FeatureId | MerchantId): string => `feature:${id}`;
 export const containerProgressKey = (id: ContainerId): string => `container:${id}`;
@@ -34,38 +90,57 @@ export const objectiveProgressKey = (id: ObjectiveId): string => `objective:${id
 
 export function found(progress: Progress, key: string): boolean {
   const entry = progress.entries[key];
-  if (entry?.manual !== undefined) return entry.manual.state === "found";
+  if (entry?.manual !== undefined) return true;
   return entry?.save?.state === "discovered" || entry?.save?.state === "completed";
 }
 
 export function toggleFound(progress: Progress, key: string): Progress {
-  return {
-    ...progress,
-    entries: {
-      ...progress.entries,
-      [key]: {
-        ...progress.entries[key],
-        manual: { source: "manual", state: found(progress, key) ? "not-found" : "found" },
-      },
-    },
-  };
+  return setFound(progress, key, !found(progress, key));
 }
 
-export function decodeProgressFile(text: string): typeof ProgressFile.Type | undefined {
-  return Option.getOrUndefined(decodeFile(text));
+export function setFound(progress: Progress, key: string, marked: boolean): Progress {
+  const entry = progress.entries[key];
+  if (marked === (entry?.manual !== undefined)) return progress;
+  const entries = { ...progress.entries };
+  if (marked) entries[key] = { ...entry, manual: { source: "manual", state: "found" } };
+  else if (entry?.save !== undefined) entries[key] = { save: entry.save };
+  else delete entries[key];
+  return { ...progress, entries };
 }
+
+export function decodeProgressFile(
+  text: string,
+): (Progress & { readonly atlasBuild: string }) | undefined {
+  const file = Option.getOrUndefined(decodeFile(text));
+  if (file === undefined) return undefined;
+  const entries = Object.fromEntries(
+    Object.entries(file.entries).flatMap(([id, entry]) =>
+      entry.manual?.state === "found" || entry.save !== undefined
+        ? [[id, normaliseEntry(entry)]]
+        : [],
+    ),
+  );
+  return { ...file, entries };
+}
+
+export const SKIPPED_ID_LIMIT = 10;
 
 export function importProgress(incoming: Progress, known: ReadonlySet<string>) {
-  const accepted: Array<[string, typeof ProgressEntry.Type]> = [];
+  const accepted: Array<[string, ProgressEntry]> = [];
   const skipped: Array<string> = [];
+  let skippedCount = 0;
   for (const [key, entry] of Object.entries(incoming.entries)) {
     if (known.has(key)) accepted.push([key, entry]);
-    else skipped.push(key);
+    else {
+      skippedCount += 1;
+      if (skipped.length < SKIPPED_ID_LIMIT) skipped.push(key);
+    }
   }
   return {
     progress: { version: incoming.version, entries: Object.fromEntries(accepted) },
     imported: accepted.length,
     skipped,
+    skippedCount,
   };
 }
 

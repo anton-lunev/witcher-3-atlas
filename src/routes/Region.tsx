@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { cn } from "cn";
 import { Option, Schema } from "effect";
+import { memoize } from "effect/Function";
 import type OlMap from "ol/Map";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -38,6 +39,7 @@ import {
   type Feature,
   type FeatureId,
   type FloorId,
+  type InteriorIndex,
   type ObjectiveId,
 } from "../data/schema.ts";
 import { FloorPreview } from "../interiors/FloorPreview.tsx";
@@ -65,22 +67,22 @@ import { shortcuts } from "../shortcuts/registry.ts";
 import { ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
-import { FeatureProgressAliases } from "../state/feature-progress.ts";
+import { FeatureProgressAliases, progressKeyOf } from "../state/feature-progress.ts";
 import {
   DEFAULT_FILTERS,
   filtersAtom,
   interiorsOnMapAtom,
   lastViewAtom,
-  progressAtom,
   spoilersAtom,
 } from "../state/preferences.ts";
 import {
-  featureProgressKey,
   found,
   objectiveProgressKey,
   questProgressKey,
   toggleFound,
+  type Progress,
 } from "../state/progress-model.ts";
+import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
 import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
@@ -90,6 +92,7 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
+import { ProgressNotice } from "../ui/ProgressNotice.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { RegionName } from "../ui/RegionName.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
@@ -106,6 +109,25 @@ const STATE = `${MAP_SCREEN} flex h-w3-mobile-map items-center justify-center p-
 const DESKTOP = "(min-width: 64rem)";
 const isDesktop = () => matchMedia(DESKTOP).matches;
 const WORLD_MAP_KEY = shortcuts.find((shortcut) => shortcut.id === "worldMap")?.hotkey;
+const EMPTY_PINS: ReadonlyArray<Feature> = [];
+const withCatalogPins = memoize((features: ReadonlyArray<Feature>) =>
+  memoize((pins: ReadonlyArray<Feature>) => features.concat(pins)),
+);
+const indoorLevels = memoize(
+  (index: InteriorIndex) => (feature: Feature) => indoorAt(index, feature.floorId),
+);
+const noIndoorLevel = () => undefined;
+const regionsWithContainerProgress = memoize(
+  (progress: Progress) =>
+    new Set(
+      Object.keys(progress.entries).flatMap((key) => {
+        const slash = key.indexOf("/");
+        return key.startsWith("container:") && slash !== -1
+          ? [key.slice("container:".length, slash)]
+          : [];
+      }),
+    ),
+);
 
 function subscribeDesktop(change: () => void): () => void {
   const media = matchMedia(DESKTOP);
@@ -149,7 +171,9 @@ function RegionPage(): ReactNode {
   const legend = successOf(useDataAtom(legendAtom));
   const art = usePinArt(id, usePixelRatio());
   const filters = useAtomValue(filtersAtom);
-  const [progress, setProgress] = useAtom(progressAtom);
+  const storage = useAtomValue(progressStorageAtom);
+  const progress = storage.progress;
+  const editProgress = useAtomValue(editProgressAtom);
   const indoorMaps = useAtomValue(interiorsOnMapAtom);
   const shownLevels = useAtomValue(shownLevelsAtom);
   const spoilers = useAtomValue(spoilersAtom);
@@ -192,7 +216,7 @@ function RegionPage(): ReactNode {
     search.sel,
     strings,
     indoor.open !== undefined,
-    Object.keys(progress.entries).some((key) => key.startsWith(`container:${id}/`)),
+    regionsWithContainerProgress(progress).has(id),
   );
   const vendor = catalog.vendor?.merchant;
   const plant = catalog.herb;
@@ -209,8 +233,8 @@ function RegionPage(): ReactNode {
             : catalog.wantsContainer
               ? t("catalog.kind.other")
               : undefined;
-  const mapPins = (features ?? []).concat(catalog.pins);
-  const featureKey = (id: FeatureId) => catalog.progressAliases.get(id) ?? featureProgressKey(id);
+  const mapPins = withCatalogPins(features ?? EMPTY_PINS)(catalog.pins);
+  const featureKey = (id: FeatureId) => progressKeyOf(catalog.progressAliases, id);
   const selectedKey =
     search.sel !== undefined &&
     (selected !== undefined ||
@@ -324,7 +348,7 @@ function RegionPage(): ReactNode {
       ? undefined
       : findFloor(index, selectedFloor);
   const indoorPins = {
-    levelOf: (feature: Feature) => indoorAt(index, feature.floorId),
+    levelOf: index === undefined ? noIndoorLevel : indoorLevels(index),
     shown: shownLevels,
   };
   // With indoor maps, choosing an indoor pin puts its floor in the URL, so the map draws its level;
@@ -413,9 +437,12 @@ function RegionPage(): ReactNode {
           help: dialogOpen ? undefined : showHelp,
           quests: dialogOpen || quests === undefined ? undefined : toggleQuests,
           markFound:
-            dialogOpen || shortcutKey === undefined
+            dialogOpen ||
+            shortcutKey === undefined ||
+            !storage.writable ||
+            Object.hasOwn(storage.unreadable, shortcutKey)
               ? undefined
-              : () => setProgress((current) => toggleFound(current, shortcutKey)),
+              : () => void editProgress?.((current) => toggleFound(current, shortcutKey)),
           // Desktop only: below it the page scrolls with Space. The library leaves Space to a focused
           // button or field; a focused link keeps it too.
           worldMap:
@@ -428,6 +455,9 @@ function RegionPage(): ReactNode {
         }}
       />
       <div className={STAGE}>
+        <ProgressNotice
+          className={`${PART} bg-w3-panel-solid py-1 text-center lg:top-2 lg:left-1/2 lg:max-w-w3-legend-wide lg:-translate-x-1/2 lg:px-2`}
+        />
         {/* One row on a phone, so the map keeps its height. */}
         <div className="flex flex-wrap items-start justify-between gap-y-2.5 lg:contents">
           <div className={`${PART} lg:top-1.75 lg:left-15`}>

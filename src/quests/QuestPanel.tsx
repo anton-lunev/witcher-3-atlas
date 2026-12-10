@@ -21,7 +21,8 @@ import {
   type QuestIndex,
   type StringsFile,
 } from "../data/schema.ts";
-import { filtersAtom, progressAtom, spoilersAtom } from "../state/preferences.ts";
+import { filtersAtom, spoilersAtom } from "../state/preferences.ts";
+import { progressAtom } from "../state/progress-storage.ts";
 import { found, objectiveProgressKey, questProgressKey } from "../state/progress-model.ts";
 import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
@@ -366,6 +367,7 @@ function QuestDetail({
   const hidden = hiddenCount(quest, revealed);
   const shown = visibleDescriptions(quest, revealed);
   const hiddenEntries = (quest.descriptionStringIds?.length ?? 0) - shown.length;
+  const questShortcut = focusedObjective === undefined ? progressShortcut : undefined;
   const descriptions = shown.flatMap((id) => {
     const text = textOf(strings, id);
     return text === undefined ? [] : [{ id, text: plainGameText(text) }];
@@ -381,11 +383,7 @@ function QuestDetail({
       <TextButton className={TEXT_BUTTON} onClick={onBack}>
         {t("quests.back")}
       </TextButton>
-      <FoundToggle
-        progressKey={questProgressKey(quest.id)}
-        label={markLabel}
-        keyShortcut={focusedObjective === undefined ? progressShortcut : undefined}
-      />
+      <QuestFoundAction id={quest.id} label={markLabel} shortcut={questShortcut} />
       <GuideLinks title={title} />
       {descriptions.map(({ id, text }) => (
         <p
@@ -445,5 +443,19 @@ function QuestDetail({
         </TextButton>
       )}
     </div>
+  );
+}
+
+function QuestFoundAction(props: {
+  readonly id: QuestId;
+  readonly label: string;
+  readonly shortcut: string | undefined;
+}): ReactNode {
+  return (
+    <FoundToggle
+      progressKey={questProgressKey(props.id)}
+      label={props.label}
+      keyShortcut={props.shortcut}
+    />
   );
 }

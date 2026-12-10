@@ -32,6 +32,8 @@ import {
 import type { Feature as AtlasFeature } from "../../src/data/schema.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import type { Filters } from "../../src/state/preferences.ts";
+import { EMPTY_ALIASES } from "../../src/state/feature-progress.ts";
+import { EMPTY_PROGRESS, featureProgressKey, setFound } from "../../src/state/progress-model.ts";
 import "../../src/index.css";
 import { pinArtSet } from "../browser.ts";
 import { feature, FIXTURE_INTERIORS, index } from "../builders.ts";
@@ -143,17 +145,23 @@ test("filters are applied before clustering", async () => {
   expect(groups(layer)).toEqual(["ab", "cd", "e", "f"]);
 });
 
-test("hide found removes members before clustering, including a selected pin", async () => {
+test("hide found removes members before clustering and keeps a selected pin until deselection", async () => {
   const { layer, redraw } = await mount();
   const selected = FEATURES[0]?.id;
   await redraw(() => setLayerSelection(layer, selected));
   expect(groups(layer)).toEqual(["a", "b", "cd", "f"]);
 
-  const found = (id: string) => id === selected || id === FEATURES[2]?.id;
-  await redraw(() => setLayerProgress(layer, found, true));
+  const progress = setFound(
+    setFound(EMPTY_PROGRESS, featureProgressKey(FEATURES[0]!.id), true),
+    featureProgressKey(FEATURES[2]!.id),
+    true,
+  );
+  await redraw(() => setLayerProgress(layer, progress, EMPTY_ALIASES, true));
+  expect(groups(layer)).toEqual(["a", "b", "d", "f"]);
+  await redraw(() => setLayerSelection(layer, undefined));
   expect(groups(layer)).toEqual(["b", "d", "f"]);
-  await redraw(() => setLayerProgress(layer, found, false));
-  expect(groups(layer)).toEqual(["a", "b", "cd", "f"]);
+  await redraw(() => setLayerProgress(layer, progress, EMPTY_ALIASES, false));
+  expect(groups(layer)).toEqual(["ab", "cd", "f"]);
 });
 
 test("a pin is its symbol at the map scale; a cluster of one type shows that symbol, a mixed cluster the badge", async () => {

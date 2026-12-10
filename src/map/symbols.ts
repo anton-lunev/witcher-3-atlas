@@ -9,6 +9,7 @@ import {
   COUNT_BOX_OFFSET,
   countBoxAbove,
   disabledPinType,
+  FOUND_OPACITY,
   GLOW_ROOM,
   MAP_SCALE,
   TWIPS_PER_PIXEL,
@@ -57,8 +58,6 @@ const LABEL_ROOM = 4;
 const SELECTED_Z = 1;
 // docs/ui.md section 7.2: a hovered pin shows the selection glow at this strength.
 export const HOVER_GLOW_OPACITY = 0.5;
-// docs/ui.md section 7.2.
-const FOUND_OPACITY = 0.45;
 
 const fontOf = (size: number, tokens: MapTokens): string =>
   `400 ${size * tokens.fontScale}px ${tokens.font}`;

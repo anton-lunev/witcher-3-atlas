@@ -10,13 +10,12 @@ import Fill from "ol/style/Fill";
 import Stroke from "ol/style/Stroke";
 import Style from "ol/style/Style";
 import { OBJECTIVE_LAYER_Z } from "../map/layer-order.ts";
+import { FOUND_OPACITY } from "../map/pin-symbols.ts";
 import { readMapTokens, type MapTokens } from "../map/tokens.ts";
 import type { Marker } from "./model.ts";
 
 // The map's radius-circle fill comes from the game art in docs/ui.md section 7.2.
 const AREA_ALPHA = 0.298;
-// docs/ui.md section 7.2.
-const FOUND_OPACITY = 0.45;
 const DOT_RADIUS = 6;
 const LINE_WIDTH = 2;
 const LINE_DASH = [6, 4];

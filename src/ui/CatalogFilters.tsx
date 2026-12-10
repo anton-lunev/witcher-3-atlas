@@ -1,5 +1,6 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { memoize } from "effect/Function";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -9,15 +10,65 @@ import {
   herbName,
   merchantKindName,
   type ContainerFilter,
+  type HerbRows,
 } from "../data/catalog.ts";
 import type { Catalog } from "../data/useCatalog.ts";
-import type { StringsFile } from "../data/schema.ts";
+import type { ContainersFile, MerchantsFile, ItemId, StringsFile } from "../data/schema.ts";
 import { pinTypeShown } from "../map/filters.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
-import { filtersAtom, hideLegendCountsAtom, progressAtom } from "../state/preferences.ts";
-import { containerProgressKey, featureProgressKey, found } from "../state/progress-model.ts";
+import { filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
+import {
+  containerProgressKey,
+  featureProgressKey,
+  found,
+  type Progress,
+} from "../state/progress-model.ts";
+import { progressAtom } from "../state/progress-storage.ts";
 import { FILTER_GRID, FilterHeader, FilterRow, LegendIcon } from "./FilterRow.tsx";
 import { CATALOG_ACTION } from "./CatalogDetails.tsx";
+
+type Count = { total: number; marked: number };
+const noCounts: ReadonlyMap<never, Count> = new Map<never, Count>();
+function tally<K>(counts: Map<K, Count>, kind: K, marked: boolean): void {
+  const count = counts.get(kind) ?? { total: 0, marked: 0 };
+  count.total += 1;
+  if (marked) count.marked += 1;
+  counts.set(kind, count);
+}
+
+const merchantCounts = memoize((file: MerchantsFile) =>
+  memoize((progress: Progress) => {
+    const counts = new Map<string, Count>();
+    for (const merchant of file.merchants)
+      tally(counts, merchant.pinType, found(progress, featureProgressKey(merchant.id)));
+    return counts;
+  }),
+);
+
+const containerProgress = memoize((file: ContainersFile) =>
+  memoize((progress: Progress) => {
+    const counts = new Map<ContainerFilter, Count>();
+    let markedTotal = 0;
+    for (const container of file.containers) {
+      const marked = found(progress, containerProgressKey(container.id));
+      tally(counts, filterKind(container.kind), marked);
+      if (marked) markedTotal += 1;
+    }
+    return { counts, markedTotal };
+  }),
+);
+
+const herbCounts = memoize((rows: HerbRows) =>
+  memoize((progress: Progress) => {
+    const counts = new Map<ItemId, number>();
+    for (const [kind, points] of rows.byKind) {
+      let marked = 0;
+      for (const { id } of points) if (found(progress, featureProgressKey(id))) marked += 1;
+      if (marked > 0) counts.set(kind, marked);
+    }
+    return counts;
+  }),
+);
 
 export function CatalogFilters(props: {
   readonly catalog: Catalog;
@@ -35,25 +86,12 @@ export function CatalogFilters(props: {
     const symbol = art?.symbols.get(id);
     return symbol === undefined ? undefined : <LegendIcon symbol={symbol} />;
   };
-  const counts = new Map<string, { total: number; marked: number }>();
-  for (const merchant of catalog.merchants?.merchants ?? []) {
-    const count = counts.get(merchant.pinType) ?? { total: 0, marked: 0 };
-    count.total += 1;
-    if (found(progress, featureProgressKey(merchant.id))) count.marked += 1;
-    counts.set(merchant.pinType, count);
-  }
-  const containerCounts = new Map<ContainerFilter, { total: number; marked: number }>();
-  let containersFound = 0;
-  for (const container of catalog.containers?.containers ?? []) {
-    const kind = filterKind(container.kind);
-    const count = containerCounts.get(kind) ?? { total: 0, marked: 0 };
-    count.total += 1;
-    if (found(progress, containerProgressKey(container.id))) {
-      count.marked += 1;
-      containersFound += 1;
-    }
-    containerCounts.set(kind, count);
-  }
+  const counts =
+    catalog.merchants === undefined ? noCounts : merchantCounts(catalog.merchants)(progress);
+  const containers =
+    catalog.containers === undefined ? undefined : containerProgress(catalog.containers)(progress);
+  const containersFound = containers?.markedTotal ?? 0;
+  const herbs = herbCounts(catalog.herbRows)(progress);
 
   return (
     <>
@@ -74,7 +112,7 @@ export function CatalogFilters(props: {
               <FilterHeader id={kindsId} name={t("catalog.containerKinds")} />
               <div className={FILTER_GRID}>
                 {containerFilters.map((kind) => {
-                  const count = containerCounts.get(kind);
+                  const count = containers?.counts.get(kind);
                   return (
                     <FilterRow
                       key={kind}
@@ -100,9 +138,7 @@ export function CatalogFilters(props: {
           <CollapsiblePanel className={`${FILTER_GRID} mt-1`}>
             {catalog.herbs.map((kind) => {
               const name = herbName(kind, strings);
-              const marked = catalog.herbRows.byKind
-                .get(kind.item)
-                ?.filter(({ id }) => found(progress, featureProgressKey(id))).length;
+              const marked = herbs.get(kind.item);
               return (
                 <FilterRow
                   key={kind.item}

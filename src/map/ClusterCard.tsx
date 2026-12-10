@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { use, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   DEFAULT_LOCALE,
@@ -13,8 +13,10 @@ import { featureLabel, pinTypeName } from "../data/names.ts";
 import type { Feature, FeatureId, LegendFile, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { useRegionParam } from "../state/url.ts";
-import { useFeatureFound, useFeatureProgressKey } from "../state/feature-progress.ts";
+import { FeatureProgressAliases, progressKeyOf } from "../state/feature-progress.ts";
 import { filtersAtom } from "../state/preferences.ts";
+import { found } from "../state/progress-model.ts";
+import { progressAtom } from "../state/progress-storage.ts";
 import { PANEL } from "../ui/classes.ts";
 import { LegendIcon } from "../ui/FilterRow.tsx";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
@@ -80,10 +82,12 @@ export function ClusterCard(props: {
   const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
   const legend = successOf(useDataAtom(legendAtom));
   const art = usePinArt(useRegionParam(), usePixelRatio());
-  const keyOf = useFeatureProgressKey();
-  const found = useFeatureFound();
+  const aliases = use(FeatureProgressAliases);
+  const progress = useAtomValue(progressAtom);
   const hideFound = useAtomValue(filtersAtom).hideFound === true;
-  const members = hideFound ? props.members.filter(({ id }) => !found(id)) : props.members;
+  const members = hideFound
+    ? props.members.filter(({ id }) => !found(progress, progressKeyOf(aliases, id)))
+    : props.members;
   const rows = rowsOf(members, strings, legend, (name, number) =>
     t("map.cluster.numbered", { name, number: formatNumber(number, i18n.language) }),
   );
@@ -138,7 +142,7 @@ export function ClusterCard(props: {
               </Button>
               <FoundToggle
                 compact
-                progressKey={keyOf(row.id)}
+                progressKey={progressKeyOf(aliases, row.id)}
                 label={t("progress.markCluster", { name: row.label })}
               />
             </li>

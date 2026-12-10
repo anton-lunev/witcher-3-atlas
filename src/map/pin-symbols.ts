@@ -10,6 +10,9 @@ export const GLOW_ROOM = 8;
 // docs/ui.md section 12: the single-type cluster's count box starts this far right of the anchor.
 export const COUNT_BOX_OFFSET = 5;
 
+// docs/ui.md section 7.2.
+export const FOUND_OPACITY = 0.45;
+
 export const disabledPinType = (pinType: string): string =>
   `${pinType.replace(/_[1-3]$/, "")}Disabled`;
 

@@ -1,3 +1,4 @@
+import { memoize } from "effect/Function";
 import { useState } from "react";
 import type {
   Feature,
@@ -6,6 +7,8 @@ import type {
   ItemId,
   Merchant,
   MerchantPhase,
+  MerchantsFile,
+  ContainersFile,
   RegionId,
   StringsFile,
 } from "./schema.ts";
@@ -40,6 +43,7 @@ import {
   merchantName,
   merchantPosition,
   type ContainerFilter,
+  type ContainerDetails,
 } from "./catalog.ts";
 import { textOf } from "./names.ts";
 import type { SearchEntry } from "../search/index.ts";
@@ -47,6 +51,7 @@ import { toggled } from "../ui/FilterRow.tsx";
 import { containerProgressKey, featureProgressKey } from "../state/progress-model.ts";
 
 const EMPTY_LABELS: ReadonlyMap<FeatureId, string> = new Map();
+const EMPTY_PINS: ReadonlyArray<Feature> = [];
 
 const phasesOf = (merchant: Merchant): ReadonlyArray<MerchantPhase> => [
   merchant,
@@ -55,6 +60,101 @@ const phasesOf = (merchant: Merchant): ReadonlyArray<MerchantPhase> => [
 
 export function phaseId(merchant: Merchant, position: number): FeatureId {
   return featureId(position === 0 ? merchant.id : `${merchant.id}/phase/${position}`);
+}
+
+const phasesByFile = memoize(
+  (file: MerchantsFile) =>
+    new Map(
+      file.merchants.flatMap((merchant) =>
+        phasesOf(merchant).map(
+          (phase, index) => [phaseId(merchant, index), { merchant, phase, index }] as const,
+        ),
+      ),
+    ),
+);
+const emptyPhases: ReturnType<typeof phasesByFile> = new Map();
+
+const aliasesByFiles = memoize((containers: ReadonlyMap<FeatureId, ContainerDetails>) =>
+  memoize((merchants: ReturnType<typeof phasesByFile>) => {
+    const aliases = new Map<FeatureId, string>();
+    for (const [id, { container }] of containers)
+      aliases.set(id, containerProgressKey(container.id));
+    for (const [id, { merchant }] of merchants) aliases.set(id, featureProgressKey(merchant.id));
+    return aliases;
+  }),
+);
+
+const featuredPins = memoize((file: ContainersFile) =>
+  file.containers.flatMap((container) =>
+    container.notable === undefined || container.pins !== undefined
+      ? []
+      : [containerPin({ container, file })],
+  ),
+);
+const extraPins = memoize((file: ContainersFile) =>
+  memoize((hidden: ReadonlyArray<ContainerFilter>) =>
+    file.containers.flatMap((container) =>
+      container.notable !== undefined ||
+      container.pins !== undefined ||
+      hidden.includes(filterKind(container.kind))
+        ? []
+        : [containerPin({ container, file })],
+    ),
+  ),
+);
+
+function merchantPin(
+  file: MerchantsFile,
+  strings: StringsFile | undefined,
+  id: FeatureId,
+  merchant: Merchant,
+  phase: MerchantPhase,
+): Feature | undefined {
+  const at = merchantPosition(phase.location);
+  return at === undefined
+    ? undefined
+    : catalogFeature(
+        id,
+        merchant.pinType,
+        merchantName(merchant, file, strings),
+        at,
+        phase.interior?.floorId,
+        merchant.expansion,
+      );
+}
+
+const merchantPins = memoize((file: MerchantsFile) => {
+  const pins = (strings?: StringsFile) =>
+    file.merchants.flatMap(
+      (merchant) => merchantPin(file, strings, phaseId(merchant, 0), merchant, merchant) ?? [],
+    );
+  const withoutStrings = pins();
+  const withStrings = memoize((strings: StringsFile) => pins(strings));
+  return (strings: StringsFile | undefined) =>
+    strings === undefined ? withoutStrings : withStrings(strings);
+});
+
+const combinedPins = memoize((containers: ReadonlyArray<Feature>) =>
+  memoize((merchants: ReadonlyArray<Feature>) => containers.concat(merchants)),
+);
+
+const selectionByPosition = new WeakMap<Feature["position"], readonly [Feature]>();
+function pinsForSelection(pin: Feature | undefined): ReadonlyArray<Feature> {
+  if (pin === undefined) return EMPTY_PINS;
+  const cached = selectionByPosition.get(pin.position);
+  const previous = cached?.[0];
+  if (
+    cached !== undefined &&
+    previous?.id === pin.id &&
+    previous.pinType === pin.pinType &&
+    previous.sourceTag === pin.sourceTag &&
+    previous.floorId === pin.floorId &&
+    previous.expansion === pin.expansion
+  )
+    return cached;
+  const next = [pin] as const;
+  selectionByPosition.set(pin.position, next);
+  return next;
 }
 
 export function useCatalog(
@@ -85,60 +185,27 @@ export function useCatalog(
     selected === undefined ? undefined : (fullById.get(selected) ?? featuredById.get(selected));
   const rows = herbRows(herbs);
   const herb = selected === undefined ? undefined : rows.byId.get(selected);
-  const merchantPhases = new Map(
-    merchants?.merchants.flatMap((merchant) =>
-      phasesOf(merchant).map(
-        (phase, index) => [phaseId(merchant, index), { merchant, phase, index }] as const,
-      ),
-    ),
-  );
+  const merchantPhases = merchants === undefined ? emptyPhases : phasesByFile(merchants);
   const vendor = selected === undefined ? undefined : merchantPhases.get(selected);
-  const progressAliases = new Map<FeatureId, string>();
-  for (const [id, { container }] of full === undefined ? featuredById : fullById) {
-    progressAliases.set(id, containerProgressKey(container.id));
-  }
-  for (const [id, { merchant }] of merchantPhases) {
-    progressAliases.set(id, featureProgressKey(merchant.id));
-  }
+  const progressAliases = aliasesByFiles(full === undefined ? featuredById : fullById)(
+    merchantPhases,
+  );
   const lootResult = useOptionalDataAtom(allContainers || wantsContainer, lootAtom);
   const loot = successOf(lootResult);
-  const containerPins =
-    featured?.containers.flatMap((container) =>
-      container.notable === undefined || container.pins !== undefined
-        ? []
-        : [containerPin({ container, file: featured })],
-    ) ?? [];
   const extraContainers =
-    !allContainers || full === undefined
-      ? []
-      : full.containers.flatMap((container) =>
-          container.notable !== undefined ||
-          container.pins !== undefined ||
-          hiddenKinds.includes(filterKind(container.kind))
-            ? []
-            : [containerPin({ container, file: full })],
-        );
-  const merchantPin = (
-    id: FeatureId,
-    merchant: Merchant,
-    phase: MerchantPhase,
-  ): Feature | undefined => {
-    if (merchants === undefined) return undefined;
-    const at = merchantPosition(phase.location);
-    const name = merchantName(merchant, merchants, strings);
-    return at === undefined
-      ? undefined
-      : catalogFeature(id, merchant.pinType, name, at, phase.interior?.floorId, merchant.expansion);
-  };
-  const merchantPins =
-    merchants?.merchants.flatMap(
-      (merchant) => merchantPin(phaseId(merchant, 0), merchant, merchant) ?? [],
-    ) ?? [];
-  const pins = containerPins.concat(merchantPins);
+    !allContainers || full === undefined ? EMPTY_PINS : extraPins(full)(hiddenKinds);
+  const pins = combinedPins(featured === undefined ? EMPTY_PINS : featuredPins(featured))(
+    merchants === undefined ? EMPTY_PINS : merchantPins(merchants)(strings),
+  );
   const herbPins = herbFeatures(rows, pickedHerbs, strings);
   let selectionPin: Feature | undefined;
-  if (vendor !== undefined && vendor.index > 0 && selected !== undefined) {
-    selectionPin = merchantPin(selected, vendor.merchant, vendor.phase);
+  if (
+    merchants !== undefined &&
+    vendor !== undefined &&
+    vendor.index > 0 &&
+    selected !== undefined
+  ) {
+    selectionPin = merchantPin(merchants, strings, selected, vendor.merchant, vendor.phase);
   } else if (herb !== undefined && !pickedHerbs.includes(herb.kind.item)) {
     selectionPin = catalogFeature(
       herb.id,
@@ -155,7 +222,7 @@ export function useCatalog(
   ) {
     selectionPin = containerPin(container);
   }
-  const selectionPins = selectionPin === undefined ? [] : [selectionPin];
+  const selectionPins = pinsForSelection(selectionPin);
   const searchContainers =
     featured?.containers.flatMap((container) => {
       const aliases = [

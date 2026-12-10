@@ -3,7 +3,6 @@ import { Schema } from "effect";
 import { Atom } from "effect/reactivity";
 import { DEFAULT_LOCALE } from "../data/atlas-data.ts";
 import { Expansion, LocaleTag, QuestId, QuestType, type RegionId } from "../data/schema.ts";
-import { EMPTY_PROGRESS, Progress } from "./progress-model.ts";
 
 // `hiddenCategories` is plain strings, so a later version's extra categories still decode.
 export const Filters = Schema.Struct({
@@ -25,13 +24,6 @@ export const StoredView = Schema.Struct({
 export type StoredView = typeof StoredView.Type;
 
 const runtime = Atom.runtime(BrowserKeyValueStore.layerLocalStorage);
-
-export const progressAtom = Atom.kvs({
-  runtime,
-  key: "atlas.progress",
-  schema: Progress,
-  defaultValue: () => EMPTY_PROGRESS,
-});
 
 // Each atom below reads a stored value that is not JSON, or does not decode, as its default.
 export const singleKeyShortcutsAtom = Atom.kvs({
