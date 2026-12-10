@@ -21,6 +21,7 @@ import {
   type PlacementTally,
   TREASURE_HUNT_CLASS,
   type TemplateLoot,
+  createNearIndex,
   floorOf,
   kindByName,
   numberedTags,
@@ -64,7 +65,6 @@ const byPlace = Order.combine(
   Order.mapInput(Order.String, (placement: LootPlacement) => placement.layer),
   Order.mapInput(Order.Number, (placement: LootPlacement) => placement.chunk),
 );
-const cell = (value: number): number => Math.round(value / REPEAT_METRES);
 const byText = Order.String;
 
 /** The kind of container `placement` is: a hollow tree or beehive by the rules of the Collectibles section, otherwise by its template's name. */
@@ -224,7 +224,7 @@ export function buildContainers(
   const skipped = { unknown: 0, guid: 0, place: 0 };
   const unknownNames = new Map<string, number>();
   const guids = new Set<string>();
-  const places = new Set<string>();
+  const places = createNearIndex(REPEAT_METRES);
   const drafts: Array<ContainerDraft> = [];
   for (const placement of containers.toSorted(byPlace)) {
     const { template } = placement;
@@ -243,13 +243,11 @@ export function buildContainers(
       continue;
     }
     guids.add(guidKey);
-    const { x, y, z } = placement.position;
-    const place = `${template.path}|${cell(x)}|${cell(y)}|${cell(z)}`;
-    if (places.has(place)) {
+    if (places.near(template.path, placement.position)) {
       skipped.place++;
       continue;
     }
-    places.add(place);
+    places.add(template.path, placement.position);
     const locked = placement.lockedByKey ?? template.lockedByKey;
     const flags: Array<ContainerFlag> = [
       ...(QUEST_LAYER.test(placement.layer.toLowerCase()) ? ["quest-layer" as const] : []),

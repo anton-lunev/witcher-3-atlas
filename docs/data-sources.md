@@ -1377,6 +1377,146 @@ Other maps, which are collected by hand: MapGenie lists 54 hollow trees and 25 b
 - Game scripts: `scripts/game/gameplay/beehive.ws` and `containers.ws` for the classes; `gameplay/items/def_item_edibles.xml` for the Honeycomb item and its icon; the loot tables `beehive`, `bee_hive` and the `_tree_cont_*` templates' loot.
 - Not verified: whether a hidden group's object ever appears in a playthrough, and whether the game respawns the loot. Whether the hive pairs 0.36–0.85 m apart are two hives in one tree or one hive placed twice; they are kept. A placed object's position is its layer transform; an object attached to another entity would sit elsewhere, and none was found.
 
+## Loot definitions
+
+Every loot table and item the game defines is read from XML files in the bundles (`tools/extract/xml.ts`, `tools/extract/loot.ts`) and written once for the whole atlas to `data/loot.<hash>.json` (`LootFile`). Containers, herbs and merchants name their tables there.
+
+### The XML files
+
+- **Which files.** `gameplay/items/*.xml` and each add-on's `dlc/<add-on>/data/gameplay/items/*.xml` (`ITEMS_FOLDER`): 163 files on build `5.0.0.1145604`. The base game's files are read first, then the add-ons', each group in path order. A table or item name defined again in a later file takes the later definition: 14 table names and 16 item names are defined twice. A file that defines neither tables nor items (only abilities) is read but not listed as a source.
+- **What is read.** `<loot name quantity_min quantity_max player_level_min player_level_max chance?>` under `<loot_definitions>`, each with `<loot_entry name quantity_min quantity_max player_level_min player_level_max chance?>`; `<item name category localisation_key_name>` under `<items>`, with `<tags>` and `<base_abilities><a>…</a></base_abilities>`; `<ability name>` under `<abilities>` with its `<quality min max>`. A missing quantity is 1 and a missing level 0. A number that does not parse stops the run as corrupt input.
+- **Format.** UTF-8 with a byte order mark, CRLF line ends, comments, one-element entries (`<loot_entry … />`), single or double quotes. The reader is hand-written, like the other formats (plan D10): elements, attributes, character data, CDATA, the five named entities and numeric references. A document type declaration, an unknown entity, a closing tag that does not match or anything after the root element is corrupt input.
+- **C4, an attribute written twice.** `items/def_loot_quests.xml` writes `player_level_min`/`player_level_max` twice in one element (`0`/`100`, then `0`/`0`). The first value wins. Evidence: CDPR's own reformatted copy, `items_plus/def_loot_quests.xml`, keeps the first pair (for example `arnvalds_chest`). Tested in `tests/extraction/xml.test.ts`.
+- **C3, `items` against `items_plus`.** `gameplay/items_plus/` is probably the New Game+ set: 192 extra items all named `NGP …`, and 261 name keys changed to `item_name_newgame_*`. The atlas reads `items/` only. Each `items_plus` file whose tables or items differ from its `items` twin, or that has no twin, is an `items-plus` row of the coverage report's unresolved list, with the counts of changed, added and removed definitions: 45 files on this build. Not verified: one item's name in a New Game+ save.
+
+### Items
+
+- **Quality** is the highest `<quality min>` of the item's base abilities, from any of the files; only a whole number from 1 to 5 is kept. The game treats quality 4 and above as relic or better (`components/inventoryComponent.ws` lines 801–804 and 5089–5106 request an autosave when such an item or a `Quest` item is picked up).
+- **Quest item:** the tag `Quest` in `<tags>`.
+- **Name:** `localisation_key_name` through the text table's key hash (`useKey`). An empty key counts as none.
+- The loot file holds every item a table names, defined or not. Only items of a table that a shipped container, herb or shop can draw from carry a `nameStringId`, so only their names go into the strings files. An item without a key, or whose key is not in the English table, is an `item-name` row; an item a table names that no file defines is a `loot-item` row.
+
+### Counts
+
+| Measure | Build 5.0.0.1145604 |
+|---|---|
+| Tables read; written | 1,977; 1,963 |
+| Entries: `Guaranteed`, `Pool`, `Stated` | 1,514; 7,492; 5,432 (14,438 in all) |
+| Entries with a level gate | 3,710 |
+| Items read; written (named by a table) | 4,944; 2,615 (1,166 with a quality, 392 quest items) |
+| Items with a name in the strings file (every region extracted) | 2,269 |
+| Unresolved: items in no file; used items without a name | 18 (gwent cards, `mq7023_*`, `th700_*`, `poi_car_a_01_*`, `q702_dog_token`); 39 (mostly `Guard Lvl1/2` and `Knight Geralt` armour whose keys the table lacks) |
+| `loot.<hash>.json` | 1.72 MB, 128 KB gzip |
+
+## Container loot
+
+A container is a placed entity whose template has a loot parameter (`tools/extract/loot-placements.ts`, `tools/extract/containers.ts`). Each detail region gets `containers.<hash>.json` with every container and `containers-featured.<hash>.json` with the notable ones and those a pin shows (`ContainersFile`).
+
+### The chain
+
+| Step | Where | What is read |
+|---|---|---|
+| Placed entity | The world's layers (the layer scan of Interiors) | `className`, `template`, `guid`, `transform`, and the entity's own `idTag` (its GUID is `sourceTag`, for a later save join), `minLootParamNumber`/`maxLootParamNumber`, `disableLooting`, `factOnContainerOpened`, `lockedByKey`, `keyItemName` |
+| Template | The `.w2ent` | The root `CEntityTemplate`'s `entityObject` chunk (`minLootParamNumber`, `maxLootParamNumber`, `lockedByKey`, `keyItemName`) and each `CR4LootParam` chunk: `name`, `containers[]` (each `name`, optional `chance`), `usedContainersMin`/`Max`, `alwaysPresent` |
+| Includes | The template's `.w2ent` imports | A template includes another by importing it. Its own parameters come first, then those of its includes, recursively, that it has no parameter of the same name for (by table list when the name is empty). Most included parameters are already compiled in with `wasIncluded`; 9 names in Velen-Novigrad exist only in an include |
+| Loot table | Loot definitions | By name; a name no file defines is reported (`container-loot-table`) and left out of the template |
+
+`minLootParamNumber` and `maxLootParamNumber` default to −1, every parameter (`gameplay/gameplayEntity.ws` lines 65–66). A placement's own numbers override its template's. Entities of a container-like class (`Container`, `Stash`, `Corpse` or `Beehive` in the name) without a loot parameter are counted as `no-loot-param`, such as clue stashes.
+
+### Rules
+
+- **Repeats (C2).** In layer path and chunk order, a container with the class and GUID of one before it is left out, and so is one with the template of one kept before it within 0.1 m (`REPEAT_METRES`). White Orchard's winter world repeats most of the summer world's containers (153 by GUID, 184 by place).
+- **Unknown tables.** A container all of whose tables are in no loot file is left out (`unknown-loot-name`); one with some known tables keeps those.
+- **Kind.** A beehive or hollow tree by the rules of Collectibles; otherwise from the template's file name, then its folder: `corpse|remains|body|dead`, `barrel`, `chest|trunk`, `sack|bag`, `crate|box`, else `other`. `other` holds market bundles, cupboards, bookshelves, shelves and baskets.
+- **Flags.** `quest-layer` for a layer under a `quest/` or `quests/` folder (C1: many are props of one quest phase; the extractor has no layer-activation model). `hidden-at-start` for a layer group hidden at start (Collectibles). `locked` from the placement's `lockedByKey`, else its template's; `key` the item that opens it. `looting-disabled` from `disableLooting`. `factOnOpen` from `factOnContainerOpened`.
+- **Floor.** The floor of an interior whose footprint holds the container and whose height range, widened by 0.5 m each way, holds its height; of several, the nearest in height, then the lowest floor ID.
+- **Pins.** A hollow tree or beehive links the Collectibles pin of its type with its GUID as tag, so its loot attaches to that pin and no second pin is made. A treasure pin (`BossAndTreasure`, `TreasureHuntMappin`, `Contraband`, `SpoilsOfWar`, `PlayerStash`) owns the nearest container within 15 m in X and Y that is no hollow tree or beehive (`PIN_OWNERSHIP_METRES`); a container whose layer path holds the pin tag's quest or place code (such as `gf200` in `gf200_mp_nml`) is preferred; a tie goes to the lower ID.
+
+### Notable
+
+The game's own test for an important item is the tag `Quest` or quality 4 and above (Items, above). A container is notable when one of these holds, each kept with its evidence:
+
+- **N1, `GuaranteedTreasure`:** it always holds a quest item or one of quality 4 or more. "Always" means: the parameter is always present or the pick takes every parameter; the parameter takes every one of its tables; the table carries no chance below 100; and the entry's odds are `Guaranteed`. The entries are listed. Not for hollow trees and beehives, and in a quest layer only when N2 or N3 also holds (C1).
+- **N2, `TreasureHunt`:** the class `W3treasureHuntContainer`, the game's class for diagram and treasure-hunt chests.
+- **N3, `PinnedByGame`:** a treasure pin owns it; the pin's ID and distance are kept.
+
+Badges on any container: `quest` when it always holds a quest item, `relic` when it always holds one of quality 4 or more.
+
+The featured file holds the notable containers and those with a pin, with its own template, layer and floor lists, so the map can show them without loading the full file (C6). It is a file of its own rather than part of the features file because `Feature` is a pin with a symbol and a legend row; a container is not, and keeping the features file unchanged keeps the pin pipeline and its tests unchanged.
+
+### Randomness
+
+The roll is native code (`CInventoryComponent.UpdateLoot()`, `components/inventoryComponent.ws` lines 1417 and 1420). The data supports exact statements only for a guaranteed entry and a uniform pool, so each entry's odds are a tagged union, and no percentage is computed (owner's ruling):
+
+- **`Pool`:** no chance, or a negative one (−1). The table's `rolls` draw from these: "N of these".
+- **`Guaranteed`:** a chance of 100 or more in a table that rolls at least once per entry and carries no table chance below 100.
+- **`Stated { value }`:** any other chance, the game's number as written, never a percentage. The data contradicts the simple readings (shop tables roll 250 times over fewer than 20 entries; `poi_bar_a_11_loot` rolls 9 times over 9 entries of chance 1; only 59 of 522 tables of stated values add up to 100).
+
+Level gates are kept per entry and table as `minLevel`/`maxLevel` (a bound of 0 or less is left out), with no New Game+ variant (owner's ruling). Item level and stats scale with the player when a container is opened (`container.ws` lines 337–355); that changes stats, not which item drops. Corpses of killed enemies (`W3ActorRemains`, `def_loot_monsters.xml`) are spawned at run time and are out of scope (C7); placed corpse props are containers.
+
+### Counts
+
+Build 5.0.0.1145604, every region a detail region (`containers` rows of the coverage report):
+
+| Region | Containers | Chest, barrel, sack, crate, corpse, other | Hollow trees, beehives | Notable (N1, N2, N3) | Badges quest, relic | With a pin | Inside | Skipped |
+|---|---|---|---|---|---|---|---|---|
+| Velen and Novigrad | 10,104 | 1,316; 1,223; 1,821; 2,560; 598; 2,244 | 217; 125 | 140 (90, 34, 81) | 149; 57 | 419 | 4,463 | no loot 200, GUID 1, place 375, unknown 18 |
+| Skellige | 3,528 | 526; 534; 551; 948; 256; 566 | 127; 20 | 157 (52, 29, 127) | 65; 33 | 273 | 1,519 | no loot 48, GUID 5, place 17, unknown 14 |
+| Toussaint | 2,902 | 369; 372; 281; 454; 197; 1,187 | 0; 42 | 46 (25, 0, 33) | 61; 21 | 75 | 1,532 | no loot 189, GUID 17, place 3, unknown 3 |
+| White Orchard | 904 | 116; 74; 203; 145; 119; 168 | 25; 54 | 17 (9, 0, 11) | 19; 4 | 90 | 180 | no loot 10, GUID 153, place 184 |
+| Kaer Morhen | 400 | 83; 109; 29; 88; 15; 76 | 0; 0 | 18 (11, 11, 9) | 11; 11 | 9 | 266 | no loot 24 |
+| Vizima | 90 | 21; 0; 10; 11; 0; 48 | 0; 0 | 0 | 0; 0 | 0 | 90 | no loot 2 |
+| Isle of Mists | 69 | 37; 0; 1; 10; 5; 6 | 10; 0 | 0 | 0; 0 | 10 | 15 | |
+| The Spiral | 68 | 1; 9; 12; 10; 0; 30 | 6; 0 | 0 | 0; 0 | 6 | 35 | place 1 |
+| Total | 18,065 | | 385; 241 | 378 | | 882 | | |
+
+In Velen-Novigrad every hollow tree pin (215) and beehive pin (123) links its container; the two more of each are in layer groups hidden at start, which Collectibles skips and this file keeps with the flag. The treasure pins own 81 containers (33 `BossAndTreasure`, 39 `TreasureHuntMappin`, 4 `Contraband`, 3 `SpoilsOfWar`, 2 `PlayerStash`). The research note's 235 notable counted N1 in quest layers; 91 of those were in a `quests/` layer.
+
+| File, Velen-Novigrad | Raw | Gzip |
+|---|---|---|
+| `containers.<hash>.json` | 3.42 MB | 769 KB |
+| `containers-featured.<hash>.json` | 248 KB | 45 KB |
+
+### What was not verified
+
+Whether a quest-layer or hidden container exists in a given playthrough; the meaning of a stated chance; whether a parameter marked `alwaysPresent` is exempt from the pick (assumed); the per-area caps of `def_loot_manager.xml`, which are not applied; whether the native loot-chance scale follows difficulty (no script reads `GetDifficultyMode` in the container code).
+
+## Herbs
+
+A herb is a placed entity of class `W3Herb` (`gameplay/containers/herb.ws`) whose template under `gameplay/containers/herbs/` has one loot parameter naming one table, `_herb__<Herb>` in `gameplay/items/def_loot_herbs.xml` (Toussaint adds `dlc/bob/data/gameplay/items/def_loot_herbs.xml`). Each table has one roll and one entry of chance 100 and quantity 1, so the herb is fully determined; only the player's `bonus_herb_chance` adds more (`refillableContainer.ws` lines 69–73). The game names a herb by its first item (`W3Herb.GetStaticMapPinTag`, `herb.ws` lines 12–37), and so does the atlas: a herb's kind is the first item of the first table its template names.
+
+Each detail region gets `herbs.<hash>.json` (`HerbsFile`, `tools/extract/herbs.ts`):
+
+- **Kinds:** each item with its name, its tables, its templates and its row count, sorted by item. Three `jug_large_*` templates give an existing herb and join its kind.
+- **Points:** `x`, `y` and `z` columns in whole centimetres, grouped by kind in kind order, sorted by x, y and z within a kind. A herb's ID is its place, `<region>/W3Herb/<item>/<x>/<y>/<z>` (centimetres), not its GUID: the GUID column was 631 KB of the 1.04 MB Velen file.
+- **Inside:** pairs of row and floor index, by the floor rule of Container loot.
+- **Left out:** a herb in a layer group hidden at start (as Collectibles does), one whose table no file defines (`herb-loot-table`) or is empty, one with the GUID of one before it, and one of the same kind within 0.1 m of one kept before it (`HERB_REPEAT_METRES`).
+
+Build 5.0.0.1145604 (`herbs` rows of the coverage report):
+
+| Region | Herbs | Kinds | Inside | Skipped | Raw | Gzip |
+|---|---|---|---|---|---|---|
+| Velen and Novigrad | 16,606 | 31 | 685 | hidden 46, no position 3, repeats 109 | 367 KB | 147 KB |
+| Skellige | 8,891 | 30 | 249 | hidden 4, repeats 7 | 196 KB | 79 KB |
+| Toussaint | 5,971 | 31 | 462 | hidden 57, repeats 8 | 155 KB | 60 KB |
+| White Orchard | 1,321 | 24 | 8 | hidden 14 | 29 KB | 12 KB |
+| Kaer Morhen | 1,058 | 30 | 42 | hidden 26, repeats 13 | 29 KB | 11 KB |
+| Isle of Mists | 173 | 16 | 8 | | 6 KB | 2 KB |
+| Vizima | 5 | 2 | 5 | | 0.6 KB | 0.4 KB |
+| The Spiral | 0 | 0 | 0 | | 0.1 KB | 0.1 KB |
+| Total | 34,025 | | | | | |
+
+The most common in Velen-Novigrad are White myrtle (1,527), Celandine (1,460) and Han (1,332); the rarest Mistletoe (6), Bryonia (63) and Longrube (75). Fourleaf clover grows only in Toussaint (49). Not verified: whether a cluster of foliage herbs (`CSwitchableFoliageComponent`) is one entity per plant.
+
+### Reproduce
+
+```sh
+node tools/extract/cli.ts --game-root "<game root>" --out <folder> --detail-regions island-of-mist,kaer-morhen,skellige,spiral,toussaint,velen-novigrad,vizima,white-orchard
+node tools/review/loot-counts.ts --out <folder>
+```
+
+The second command prints the loot, herb and container counts and file sizes of the tables above from the extraction in `<folder>`. The Velen-Novigrad counts are also asserted by `tests/extraction/real-game.test.ts` with `ATLAS_GAME_ROOT` set. The extraction adds about 2.5 s to a Velen-Novigrad run (22.6 s to 24.4 s, median of three).
+
 ## Quests
 
 How a quest in the journal leads to the places its objectives point at. Read on 2026-12-08 from build `5.0.0.1145604` with the container reader above: all 1,442 `.journal` files and all 1,041 quest graph files (168 `.w2quest`, 873 `.w2phase`) parse without error.

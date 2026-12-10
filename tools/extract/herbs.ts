@@ -8,7 +8,7 @@ import {
 import { writeHashed } from "../hash.ts";
 import { encodeTag } from "./ids.ts";
 import { stableJson } from "./json.ts";
-import { type LootPlacement, floorOf } from "./loot-placements.ts";
+import { type LootPlacement, createNearIndex, floorOf } from "./loot-placements.ts";
 import type { LootIndex } from "./loot.ts";
 import type { RegionSource } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
@@ -30,7 +30,6 @@ export const herbId = (
   z: number,
 ): string => `${region}/W3Herb/${encodeTag(item)}/${x}/${y}/${z}`;
 
-const cell = (value: number): number => Math.round(value / HERB_REPEAT_METRES);
 const byPlace = Order.combine(
   Order.mapInput(Order.String, (herb: LootPlacement) => herb.layer),
   Order.mapInput(Order.Number, (herb: LootPlacement) => herb.chunk),
@@ -69,7 +68,7 @@ export interface RegionHerbs {
  * of `herbs` is of the kind of the first item of the first table its template names. In layer
  * path and chunk order, a herb in a layer group hidden at start, a herb whose table no loot
  * file defines or is empty, a herb with the GUID of one before it, and a herb of the kind and
- * place of one before it (within `HERB_REPEAT_METRES`, or at the same centimetre) are left out.
+ * place of one before it (within `HERB_REPEAT_METRES`) are left out.
  * Writes `herbs.<hash>.json` into `regionDir` in the layout of `HerbsFile`, each herb's floor
  * of `interiors` (`floorOf`), adds the region's `herbs` coverage row and returns the file name.
  * `withoutPosition` herbs were passed over for having no stored position.
@@ -87,7 +86,7 @@ export function buildHerbs(
   const unknown = new Map<string, number>();
   const skipped = { hidden: 0, unknown: 0, empty: 0, guid: 0, place: 0 };
   const guids = new Set<string>();
-  const places = new Set<string>();
+  const places = createNearIndex(HERB_REPEAT_METRES);
   const kept: Array<Row> = [];
   for (const herb of herbs.toSorted(byPlace)) {
     if (herb.hiddenAtStart) {
@@ -115,14 +114,11 @@ export function buildHerbs(
     const x = centimetres(position.x);
     const y = centimetres(position.y);
     const z = centimetres(position.z);
-    const near = `${item}|${cell(position.x)}|${cell(position.y)}|${cell(position.z)}`;
-    const same = herbId(region.id, item, x, y, z);
-    if (places.has(near) || places.has(same)) {
+    if (places.near(item, position)) {
       skipped.place++;
       continue;
     }
-    places.add(near);
-    places.add(same);
+    places.add(item, position);
     kept.push({ herb, item, table: name, x, y, z });
   }
   for (const [name, count] of unknown) {
