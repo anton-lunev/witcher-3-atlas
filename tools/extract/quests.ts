@@ -712,8 +712,8 @@ class Tally {
 
 /**
  * Each objective's place in play order (docs/data-sources.md, Objective play order): by the
- * graph's depths, and an objective the graph never reaches just before the next reached one the
- * journal lists, else just after the last. `ranks` is undefined when the graph reaches none.
+ * graph's depths, then the objectives the graph never reaches in journal order: a guess placed
+ * late cannot pull a late step forward. `ranks` is undefined when the graph reaches none.
  */
 export function playOrderOf(
   steps: ReadonlyMap<string, number> | undefined,
@@ -721,13 +721,7 @@ export function playOrderOf(
 ): { readonly reached: number; readonly ranks: ReadonlyArray<number> | undefined } {
   const depths = guids.map((guid) => steps?.get(guid));
   const reached = depths.filter((depth) => depth !== undefined).length;
-  // Doubled, so an unreached objective can sit between two depths.
-  const keys = depths.map((depth, order) => {
-    if (depth !== undefined) return { key: 2 * depth, order };
-    const next = depths.slice(order + 1).find((later) => later !== undefined);
-    const last = depths.slice(0, order).findLast((earlier) => earlier !== undefined);
-    return { key: next !== undefined ? 2 * next - 1 : 2 * (last ?? 0) + 1, order };
-  });
+  const keys = depths.map((depth, order) => ({ key: depth ?? Infinity, order }));
   if (reached === 0) return { reached, ranks: undefined };
   const ranks = Array.from({ length: guids.length }, () => 0);
   keys
