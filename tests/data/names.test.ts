@@ -177,10 +177,21 @@ test("a card is titled by its kind or its own name and the nearest named place",
   const sign = feature("s", "RoadSign", 0, 0, { nameStringId: "9000001" });
   const far = feature("f", "RoadSign", 700, 0, { nameStringId: "9000201" });
   const point = (x: number, y: number) => Schema.decodeSync(WorldPoint)({ x, y });
-  const places = namedPlaces([sign, far], legendStrings);
+  const places = namedPlaces([sign, far], legendStrings, legend);
   expect(nearestPlace(places, point(100, 100))).toBe("Fixture Crossing");
   expect(nearestPlace(places, point(0, 650))).toBeUndefined();
   expect(nearestPlace(places, undefined)).toBeUndefined();
+  // A settlement named by its notice board wins over a nearer gate's signpost.
+  const town = Schema.decodeSync(StringsFile)({
+    locale: "en",
+    strings: { "1": "Oxenfurt Gate", "2": "Mulbrydale notice board", "3": "Notice Board" },
+  });
+  const boards = { ...legend, pinTypes: [{ pinType: "NoticeBoard", nameStringId: "3" }] };
+  const gate = feature("g", "RoadSign", 0, 0, { nameStringId: "1" });
+  const board = feature("b", "NoticeBoard", 200, 0, { nameStringId: "2" });
+  const townPlaces = namedPlaces([gate, board], town, Schema.decodeSync(LegendFile)(boards));
+  expect(nearestPlace(townPlaces, point(10, 0))).toBe("Mulbrydale");
+  expect(nearestPlace(townPlaces, point(-300, 0))).toBe("Oxenfurt Gate");
   const at = "Fixture Crossing";
   expect(
     cardTitle({ ...base, label: at, pinType: "RoadSign", kind: "Signpost", name: at, place: at }),
@@ -212,7 +223,7 @@ test("a card is titled by its kind or its own name and the nearest named place",
       kind: "Notice board",
       name: "Midcopse notice board",
     }),
-  ).toBe("Midcopse notice board");
+  ).toBe("Notice board, Midcopse");
   expect(
     cardTitle({
       ...base,

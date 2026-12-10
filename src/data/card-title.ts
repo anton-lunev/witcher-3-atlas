@@ -1,17 +1,37 @@
 // No browser import: the unit tests run this module in Node.
 import i18next from "i18next";
-import { plainGameText, textOf } from "./names.ts";
-import type { Feature, StringId, StringsFile, WorldPoint } from "./schema.ts";
+import { pinTypeName, plainGameText, textOf } from "./names.ts";
+import type { Feature, LegendFile, StringId, StringsFile, WorldPoint } from "./schema.ts";
 
-// The game's named places: its signposts and harbours, whose names the map writes (docs/ui.md §6.8).
+// The game's signposts and harbours, whose names the map writes (docs/ui.md §6.8).
 export const PLACE_PIN_TYPES: ReadonlySet<string> = new Set(["RoadSign", "Harbor"]);
-// Past this a place's name would mislead more than help (docs/ui.md §6.8).
-const NEAREST_PLACE_METRES = 600;
+// A settlement, named by its notice board, wins over a nearer signpost or harbour, so a merchant
+// by a town gate is in the town (docs/ui.md §6.8).
+const PLACE_RANKS = [
+  { pinTypes: new Set(["NoticeBoard"]), metres: 250 },
+  { pinTypes: PLACE_PIN_TYPES, metres: 600 },
+] as const;
 
 export interface NamedPlace {
   readonly x: number;
   readonly y: number;
   readonly name: string;
+  readonly rank: number;
+}
+
+// A board named "Mulbrydale notice board" names its village "Mulbrydale"; the kind comes from the
+// legend, so the rule holds in any language.
+export function boardVillage(
+  name: string | undefined,
+  kind: string | undefined,
+): string | undefined {
+  if (name === undefined || kind === undefined || kind === "") return name;
+  const at = name.toLocaleLowerCase().indexOf(kind.toLocaleLowerCase());
+  if (at === -1) return name;
+  const village = `${name.slice(0, at)} ${name.slice(at + kind.length)}`
+    .replace(/\s+/g, " ")
+    .replace(/^[\s.,]+|[\s.,]+$/g, "");
+  return village === "" ? undefined : village;
 }
 
 const placesByFeatures = new WeakMap<
@@ -22,6 +42,7 @@ const placesByFeatures = new WeakMap<
 export function namedPlaces(
   features: ReadonlyArray<Feature>,
   strings: StringsFile | undefined,
+  legend: LegendFile | undefined,
 ): ReadonlyArray<NamedPlace> {
   if (strings === undefined) return [];
   let byStrings = placesByFeatures.get(features);
@@ -31,13 +52,17 @@ export function namedPlaces(
   }
   const known = byStrings.get(strings);
   if (known !== undefined) return known;
+  const boardKind = pinTypeName("NoticeBoard", strings, legend);
   const places = features.flatMap((feature) => {
-    const text = PLACE_PIN_TYPES.has(feature.pinType)
-      ? textOf(strings, feature.nameStringId)
-      : undefined;
-    return text === undefined
-      ? []
-      : [{ x: feature.position.x, y: feature.position.y, name: plainGameText(text) }];
+    const rank = PLACE_RANKS.findIndex((row) => row.pinTypes.has(feature.pinType));
+    const text = rank === -1 ? undefined : textOf(strings, feature.nameStringId);
+    const name =
+      text === undefined
+        ? undefined
+        : feature.pinType === "NoticeBoard"
+          ? boardVillage(plainGameText(text), boardKind)
+          : plainGameText(text);
+    return name === undefined ? [] : [{ x: feature.position.x, y: feature.position.y, name, rank }];
   });
   byStrings.set(strings, places);
   return places;
@@ -48,16 +73,20 @@ export function nearestPlace(
   position: WorldPoint | undefined,
 ): string | undefined {
   if (position === undefined) return undefined;
-  let best: NamedPlace | undefined;
-  let distance = NEAREST_PLACE_METRES ** 2;
-  for (const place of places) {
-    const squared = (place.x - position.x) ** 2 + (place.y - position.y) ** 2;
-    if (squared <= distance) {
-      best = place;
-      distance = squared;
+  for (const [rank, { metres }] of PLACE_RANKS.entries()) {
+    let best: NamedPlace | undefined;
+    let distance = metres ** 2;
+    for (const place of places) {
+      if (place.rank !== rank) continue;
+      const squared = (place.x - position.x) ** 2 + (place.y - position.y) ** 2;
+      if (squared <= distance) {
+        best = place;
+        distance = squared;
+      }
     }
+    if (best !== undefined) return best.name;
   }
-  return best?.name;
+  return undefined;
 }
 
 // A character's own name where only one of the game's characters carries it, else its kind:
@@ -76,7 +105,8 @@ function ownName(
 }
 
 // A card's title: a place pin's own name; else its kind or own name and the nearest place, as
-// "Blacksmith, Lindenvale"; a notice board's own name is its village (docs/ui.md §6.8).
+// "Blacksmith, Lindenvale"; a notice board's own name is its village, "Notice board, Mulbrydale"
+// (docs/ui.md §6.8).
 export function cardTitle(props: {
   readonly label: string;
   readonly pinType: string | undefined;
@@ -90,9 +120,7 @@ export function cardTitle(props: {
   if (props.pinType !== undefined && PLACE_PIN_TYPES.has(props.pinType)) return props.label;
   if (kind === undefined) return place === undefined ? props.label : titleAt(props.label, place);
   if (props.pinType === "NoticeBoard") {
-    const village = props.name;
-    if (village?.toLocaleLowerCase().includes(kind.toLocaleLowerCase()) === true) return village;
-    const at = village ?? place;
+    const at = boardVillage(props.name, kind) ?? place;
     return at === undefined ? kind : titleAt(kind, at);
   }
   const name = ownName(props.name, props.nameStringId, kind, props.shared);

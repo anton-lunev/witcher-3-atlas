@@ -266,7 +266,7 @@ function RegionPage(): ReactNode {
           nameStringId,
           shared: legend?.sharedNameStringIds,
           place: nearestPlace(
-            namedPlaces(features ?? EMPTY_PINS, strings),
+            namedPlaces(features ?? EMPTY_PINS, strings, legend),
             selected?.position ??
               vendorAt ??
               plant?.position ??
