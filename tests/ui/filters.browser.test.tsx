@@ -2,8 +2,8 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Schema } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { Suspense } from "react";
-import { beforeEach, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import "../../src/index.css";
 import "../../src/i18n/i18n.ts";
@@ -13,9 +13,9 @@ import { countFeatures } from "../../src/map/filters.ts";
 import { filtersAtom } from "../../src/state/preferences.ts";
 import { FilterRow, LegendIcon } from "../../src/ui/FilterRow.tsx";
 import { MapFilters } from "../../src/ui/MapFilters.tsx";
-import { pinArtSet } from "../browser.ts";
+import { expectHover, pinArtSet } from "../browser.ts";
 import { feature } from "../builders.ts";
-import { HIDDEN, row, SHOWN, showing } from "../open-app.ts";
+import { categoryFilter, HIDDEN, pinFilter, row, SHOWN, showing } from "../open-app.ts";
 
 const FEATURES = [
   feature("a", "RoadSign"),
@@ -27,7 +27,13 @@ const FEATURES = [
 ];
 // the legend names three categories; the strings hold two of those names
 const LEGEND = Schema.decodeSync(LegendFile)({
-  pinTypes: [],
+  pinTypes: [
+    { pinType: "RoadSign", nameStringId: "9000201" },
+    { pinType: "Harbor" },
+    { pinType: "Whetstone" },
+    { pinType: "Entrance" },
+    { pinType: "NoticeBoard" },
+  ],
   categories: [
     { id: "general", nameStringId: "9000210" },
     { id: "exploration", nameStringId: "77" },
@@ -38,7 +44,7 @@ const LEGEND = Schema.decodeSync(LegendFile)({
 });
 const STRINGS = Schema.decodeSync(StringsFile)({
   locale: "en",
-  strings: { "9000210": "Common places", "9000212": "Workshops" },
+  strings: { "9000201": "Signpost", "9000210": "Common places", "9000212": "Workshops" },
 });
 
 function Harness({ named }: { named: boolean }) {
@@ -66,130 +72,171 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-test("each category and expansion has a row with its name and count, and the hidden category starts hidden", async () => {
+afterEach(async () => {
+  await page.viewport(414, 896);
+});
+
+const signpost = () => pinFilter("Signpost", "RoadSign");
+const harbor = () => pinFilter("Harbor", "Harbor");
+const rift = () => pinFilter("Rift", "Rift");
+const whetstone = () => pinFilter("Whetstone", "Whetstone");
+const general = () => categoryFilter("Common places", "general");
+const action = (name: string) => page.getByRole("button", { name, exact: true });
+const contract = () => action(en.quests.legendType.contract);
+
+test("regional pin rows show localized names and counts, even when a type is hidden", async () => {
   await mount();
   await expect.element(showing(5, 6)).toBeVisible();
-  await expect.element(page.getByRole("group", { name: en.filters.categories })).toBeVisible();
-  await expect
-    .element(page.getByRole("group", { name: en.filters.expansions }))
-    .toBeInTheDocument();
-  // the game's name where the legend and the strings have one, the catalog's otherwise
-  await expect.element(row("Common places", 3)).toHaveAttribute(...SHOWN);
-  await expect.element(row(en.filters.category.exploration, 1)).toHaveAttribute(...SHOWN);
-  await expect.element(row("Workshops", 1)).toHaveAttribute(...SHOWN);
-  await expect.element(row(en.filters.category.other, 0)).toHaveAttribute(...SHOWN);
-  await expect.element(row(en.filters.category.hidden, 1)).toHaveAttribute(...HIDDEN);
-  await expect.element(row(en.filters.expansion.base, 4)).toHaveAttribute(...SHOWN);
+  await expect.element(general()).toHaveAttribute(...SHOWN);
+  await expect.element(categoryFilter("Workshops", "buffs")).toHaveAttribute(...SHOWN);
+  await expect.element(signpost()).toHaveAccessibleDescription("2 pins");
+  await expect.element(harbor()).toHaveAccessibleDescription("1 pin");
+  await expect.element(rift()).toHaveAttribute(...HIDDEN);
+  await expect.element(rift()).toHaveAccessibleDescription("1 pin");
+  await expect.element(pinFilter("Notice Board", "NoticeBoard")).not.toBeInTheDocument();
+  await expect.element(categoryFilter(en.filters.category.other, "other")).not.toBeInTheDocument();
+  await expect.element(row(en.filters.expansion.base, 5)).toHaveAttribute(...SHOWN);
   await expect.element(row(en.filters.expansion.heartsOfStone, 1)).toHaveAttribute(...SHOWN);
-  await expect.element(row(en.filters.expansion.bloodAndWine, 0)).toHaveAttribute(...SHOWN);
-  expect(document.querySelectorAll("button[aria-pressed]")).toHaveLength(12);
+  await expect.element(row(en.filters.expansion.bloodAndWine, 0)).not.toBeInTheDocument();
+  expect(document.querySelectorAll("button[aria-pressed]")).toHaveLength(15);
+  expect([...document.querySelectorAll("h3")].map((header) => header.textContent)).toEqual([
+    "Common places",
+    en.filters.category.exploration,
+    "Workshops",
+    en.filters.category.hidden,
+  ]);
+
+  const label = (element: Element) =>
+    getComputedStyle(element.querySelector("[data-part=label]")!).color;
+  expect(label(rift().element())).not.toBe(label(signpost().element()));
 });
 
-test("a hidden row's label is #bf1f1f, a shown one's is not (section 6.5)", async () => {
+test("a pin toggle preserves its siblings and a mixed category click shows the whole group", async () => {
   await mount();
-  const label = (name: string, number: number) =>
-    getComputedStyle(row(name, number).element().querySelector("[data-part=label]")!).color;
-  await expect.element(row(en.filters.category.hidden, 1)).toBeInTheDocument();
-  expect(label(en.filters.category.hidden, 1)).toBe("rgb(191, 31, 31)");
-  expect(label("Common places", 3)).not.toBe("rgb(191, 31, 31)");
-});
-
-test("hiding a category is stored and changes the summary and the expansion counts", async () => {
-  await mount();
-  await row("Common places", 3).click();
-  await expect.element(row("Common places", 3)).toHaveAttribute(...HIDDEN);
-  await expect.element(showing(2, 6)).toBeVisible();
-  await expect.element(row(en.filters.expansion.base, 1)).toHaveAttribute(...SHOWN);
-  expect(stored()).toEqual({ hiddenCategories: ["hidden", "general"], hiddenExpansions: [] });
-  await row(en.filters.category.hidden, 1).click();
+  await signpost().click();
+  await expect.element(signpost()).toHaveAttribute(...HIDDEN);
+  await expect.element(harbor()).toHaveAttribute(...SHOWN);
   await expect.element(showing(3, 6)).toBeVisible();
-  await expect.element(row(en.filters.expansion.base, 2)).toHaveAttribute(...SHOWN);
-  expect(stored()).toEqual({ hiddenCategories: ["general"], hiddenExpansions: [] });
+  await expect.element(general()).toHaveAttribute("aria-pressed", "mixed");
+  expect(stored()).toEqual({
+    hiddenCategories: ["hidden"],
+    hiddenExpansions: [],
+    pinTypeOverrides: { RoadSign: false },
+  });
+  await general().click();
+  await expect.element(showing(5, 6)).toBeVisible();
+  await general().click();
+  await expect.element(signpost()).toHaveAttribute(...HIDDEN);
+  await expect.element(harbor()).toHaveAttribute(...HIDDEN);
+  await expect.element(showing(2, 6)).toBeVisible();
+  await expect.element(row(en.filters.expansion.base, 5)).toHaveAttribute(...SHOWN);
 });
 
-test("hiding an expansion is stored and changes the category counts", async () => {
+test("hiding an expansion keeps its pin type in the list", async () => {
   await mount();
-  await row(en.filters.expansion.heartsOfStone, 1).click();
-  await expect.element(row(en.filters.expansion.heartsOfStone, 1)).toHaveAttribute(...HIDDEN);
-  await expect.element(row(en.filters.category.exploration, 0)).toHaveAttribute(...SHOWN);
+  const expansion = row(en.filters.expansion.heartsOfStone, 1);
+  await expansion.click();
+  await expect.element(expansion).toHaveAttribute(...HIDDEN);
+  await expect.element(pinFilter("Entrance", "Entrance")).toHaveAccessibleDescription("1 pin");
   await expect.element(showing(4, 6)).toBeVisible();
   expect(stored()).toEqual({ hiddenCategories: ["hidden"], hiddenExpansions: ["hearts-of-stone"] });
 });
 
-test("the choice survives a remount with a new registry", async () => {
-  const first = await mount();
-  await row("Workshops", 1).click();
-  await expect.element(row("Workshops", 1)).toHaveAttribute(...HIDDEN);
-  await first.unmount();
-  await mount();
-  await expect.element(row("Workshops", 1)).toHaveAttribute(...HIDDEN);
-  await expect.element(showing(4, 6)).toBeVisible();
-});
-
-test("a stored filter without quest types loads and a hidden type survives a remount", async () => {
+test("an older stored filter loads and individual pin and quest choices survive a new registry", async () => {
   const original = { hiddenCategories: ["buffs"], hiddenExpansions: ["hearts-of-stone"] };
   localStorage.setItem("atlas.filters", JSON.stringify(original));
-  const contract = page
-    .getByRole("group", { name: en.quests.typeFilter })
-    .getByRole("button", { name: en.quests.legendType.contract });
   const first = await mount();
-  await expect.element(row("Workshops", 1)).toHaveAttribute(...HIDDEN);
+  await expect.element(whetstone()).toHaveAttribute(...HIDDEN);
   await expect.element(row(en.filters.expansion.heartsOfStone, 1)).toHaveAttribute(...HIDDEN);
-  await expect.element(contract).toHaveAttribute(...SHOWN);
-  await contract.click();
-  await expect.poll(stored).toEqual({ ...original, hiddenQuestTypes: ["contract"] });
+  await expect.element(contract()).toHaveAttribute(...SHOWN);
+  await contract().click();
+  await whetstone().click();
+  await expect.poll(stored).toEqual({
+    ...original,
+    hiddenQuestTypes: ["contract"],
+    pinTypeOverrides: { Whetstone: true },
+  });
   await first.unmount();
   await mount();
-  await expect.element(contract).toHaveAttribute(...HIDDEN);
-  await expect.element(row("Workshops", 1)).toHaveAttribute(...HIDDEN);
+  await expect.element(contract()).toHaveAttribute(...HIDDEN);
+  await expect.element(whetstone()).toHaveAttribute(...SHOWN);
   await expect.element(row(en.filters.expansion.heartsOfStone, 1)).toHaveAttribute(...HIDDEN);
 });
 
-test("without the legend the catalog's names are used, and a click on the label toggles the row", async () => {
+test("the bulk pin actions allow individual recovery and Reset restores the defaults", async () => {
+  await mount();
+  await contract().click();
+  await action(en.filters.hideAll).click();
+  await expect.element(showing(0, 6)).toBeVisible();
+  await signpost().click();
+  await expect.element(showing(2, 6)).toBeVisible();
+  await action(en.filters.showAll).click();
+  await expect.element(showing(6, 6)).toBeVisible();
+  await expect.element(contract()).toHaveAttribute(...HIDDEN);
+  await action(en.filters.reset).click();
+  await expect.element(showing(5, 6)).toBeVisible();
+  await expect.element(rift()).toHaveAttribute(...HIDDEN);
+  await expect.element(contract()).toHaveAttribute(...SHOWN);
+});
+
+test("Hide counts removes badges and survives a new registry until Reset", async () => {
+  const counts = action(en.filters.hideCounts);
+  const showCounts = action(en.filters.showCounts);
+  const first = await mount();
+  await counts.click();
+  await expect.element(showCounts).not.toHaveAttribute("aria-pressed");
+  await expect.element(signpost()).not.toHaveAttribute("aria-description");
+  expect(signpost().element().textContent).toBe("Signpost");
+  await expect.element(action(en.filters.expansion.base)).toBeVisible();
+  await first.unmount();
+  await mount();
+  await expect.element(showCounts).toBeVisible();
+  await action(en.filters.reset).click();
+  await expect.element(counts).not.toHaveAttribute("aria-pressed");
+  await expect.element(signpost()).toHaveAccessibleDescription("2 pins");
+});
+
+test("without a legend, the regional types and catalog category names still work", async () => {
   await mount(false);
-  await expect.element(row(en.filters.category.general, 3)).toHaveAttribute(...SHOWN);
-  await page.getByText(en.filters.category.buffs, { exact: true }).click();
-  await expect.element(row(en.filters.category.buffs, 1)).toHaveAttribute(...HIDDEN);
+  await expect.element(pinFilter("Road Sign", "RoadSign")).toHaveAccessibleDescription("2 pins");
+  await categoryFilter(en.filters.category.buffs, "buffs").click();
+  await expect.element(whetstone()).toHaveAttribute(...HIDDEN);
 });
 
-// Ten rows, six in view: the first (the categories' header) at the bottom, four above the view.
-test("the arrows show while there are rows to scroll to, and a click scrolls one row", async () => {
+test("the legend has two columns on desktop and a single column on phones", async () => {
+  await page.viewport(1280, 900);
   await mount();
-  const up = page.getByRole("button", { name: en.filters.scrollUp });
-  const down = page.getByRole("button", { name: en.filters.scrollDown });
-  await expect.element(up).toBeInTheDocument();
-  await expect.element(down).not.toBeInTheDocument();
-  const list = row("Common places", 3).element().closest(".overflow-y-auto")!;
-  await up.click();
-  await expect.poll(() => list.scrollTop).toBe(-35);
-  await expect.element(down).toBeInTheDocument();
-  await down.click();
-  await expect.poll(() => list.scrollTop).toBe(0);
-  await expect.element(down).not.toBeInTheDocument();
+  const x = (element: Element) => element.getBoundingClientRect().left;
+  expect(x(signpost().element())).toBeLessThan(x(harbor().element()));
+  await page.viewport(390, 844);
+  await expect.poll(() => x(signpost().element())).toBe(x(harbor().element()));
 });
 
-test("Tab to a row above the view scrolls it into view", async () => {
+test("all the legend controls visibly respond to hover", async () => {
+  await page.viewport(1280, 900);
   await mount();
-  const base = row(en.filters.expansion.base, 4);
-  const list = base.element().closest(".overflow-y-auto")!;
-  const inView = (element: Element): boolean => {
-    const box = element.getBoundingClientRect();
-    const view = list.getBoundingClientRect();
-    return box.top >= view.top - 0.5 && box.bottom <= view.bottom + 0.5;
-  };
-  expect(inView(base.element())).toBe(false);
-  row(en.filters.category.hidden, 1).element().focus();
-  await userEvent.tab();
-  await expect.element(base).toHaveFocus();
-  await expect.poll(() => inView(base.element())).toBe(true);
-  await expect
-    .element(page.getByRole("button", { name: en.filters.scrollDown }))
-    .toBeInTheDocument();
+  const groupPinsLabel = page.getByText(en.filters.groupPins, { exact: true }).element();
+  const groupPinsRow = page.elementLocator(groupPinsLabel.parentElement!);
+  await expectHover(groupPinsRow, { paint: "background" });
+  for (const control of [
+    ...[en.filters.showAll, en.filters.hideAll, en.filters.reset, en.filters.hideCounts].map(
+      action,
+    ),
+    general(),
+    rift(),
+    signpost(),
+    harbor(),
+    row(en.filters.expansion.heartsOfStone, 1),
+    contract(),
+  ]) {
+    await expectHover(control, { paint: "background" });
+  }
 });
 
 test("a row puts its symbol's anchor where the game puts its origin, to the whole pixel (section 6.5)", async () => {
-  // The legend picture is JPEXS's pin box at ×1.8, 76 × 84 px with the anchor at (36.29, 38.09);
+  // The legend picture is JPEXS's pin box at Ã—1.8, 76 Ã— 84 px with the anchor at (36.29, 38.09);
   // the game's origin is at (19.85, 18.35) in the row.
+  await page.viewport(414, 896);
   const art = await pinArtSet(["Bed"]);
   const symbol = art.symbols.get("Bed");
   if (symbol === undefined) throw new Error("no symbol");
@@ -202,13 +249,9 @@ test("a row puts its symbol's anchor where the game puts its origin, to the whol
       onToggle={() => undefined}
     />,
   );
-  const image = page.getByRole("button").element().querySelector("img");
-  expect([image?.style.left, image?.style.top, image?.width, image?.height]).toEqual([
-    "-16px",
-    "-20px",
-    76,
-    84,
-  ]);
+  const image = page.getByRole("button").element().querySelector("img")!;
+  const { left, top } = getComputedStyle(image);
+  expect([left, top, image.width, image.height]).toEqual(["-16px", "-20px", 76, 84]);
 });
 
 test("the panel was compiled by React Compiler", () => {

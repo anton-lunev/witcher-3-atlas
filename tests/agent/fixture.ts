@@ -16,6 +16,12 @@ const manifest = manifestOf("fixture-land", [
   { ...layerOf("outdoor"), resolutions: [1, 0.5] },
 ]);
 
+export const PLACES = [
+  featureJson("fixture_crossing", "RoadSign", 100, 50, { nameStringId: "9000001" }),
+  featureJson("fixture_cave_mouth", "Entrance", -108, -100),
+  featureJson("fixture_house_door", "Entrance", -100, -152, { z: 21 }),
+];
+
 const worldArt = (stem: string) =>
   [1, 2, 3].map((ratio) => `data/ui/${stem}.${String(ratio).repeat(16)}.svg`);
 
@@ -45,11 +51,7 @@ export const FILES: Readonly<Record<string, unknown>> = {
   },
   "/data/regions/fixture-land/features.0000000000000000.json": {
     region: "fixture-land",
-    features: [
-      featureJson("fixture_crossing", "RoadSign", 100, 50, { nameStringId: "9000001" }),
-      featureJson("fixture_cave_mouth", "Entrance", -108, -100),
-      featureJson("fixture_house_door", "Entrance", -100, -152, { z: 21 }),
-    ],
+    features: PLACES,
   },
   "/data/regions/fixture-land/interiors.9999999999999999.json": {
     region: "fixture-land",

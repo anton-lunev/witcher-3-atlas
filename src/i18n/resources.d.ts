@@ -24,7 +24,6 @@ export default interface Resources {
       "open": "Open floor plan"
     },
     "filters": {
-      "categories": "Categories",
       "category": {
         "buffs": "Buffs",
         "exploration": "Exploration",
@@ -32,16 +31,24 @@ export default interface Resources {
         "hidden": "Not shown in the game",
         "other": "Other"
       },
+      "categoryToggle": "{{name}} pin category ({{id}})",
       "expansion": {
         "base": "Base game",
         "bloodAndWine": "Blood and Wine",
         "heartsOfStone": "Hearts of Stone"
       },
       "expansions": "Expansions",
+      "groupPins": "Group nearby pins",
       "heading": "Filters",
+      "hideAll": "Hide all",
+      "hideCounts": "Hide counts",
       "option": "{{name}} ({{number}})",
-      "scrollDown": "Show rows below",
-      "scrollUp": "Show rows above",
+      "pinCount_one": "{{number}} pin",
+      "pinCount_other": "{{number}} pins",
+      "pinToggle": "{{name}} pin filter ({{id}})",
+      "reset": "Reset",
+      "showAll": "Show all",
+      "showCounts": "Show counts",
       "showing": "{{visible}} of {{total}} shown"
     },
     "home": {
@@ -66,6 +73,14 @@ export default interface Resources {
     },
     "loading": "Loading…",
     "map": {
+      "cluster": {
+        "label_one": "{{formatted}} place here",
+        "label_other": "{{formatted}} places here",
+        "more_one": "+{{formatted}} more",
+        "more_other": "+{{formatted}} more",
+        "numbered": "{{name}} {{number}}",
+        "row": "{{name}} (map pin)"
+      },
       "label": "Region view",
       "layer": {
         "outdoor": "Outdoor minimap",

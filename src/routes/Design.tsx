@@ -49,7 +49,6 @@ import {
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { artFile, GameSymbol, usePixelRatio } from "../ui/gameUi.tsx";
 import { FilterRow, LegendIcon } from "../ui/FilterRow.tsx";
-import { FilterList } from "../ui/MapFilters.tsx";
 import { UI_SYMBOL_NAMES } from "../ui/ui-element-names.ts";
 import { RegionName } from "../ui/RegionName.tsx";
 import { SearchField, SearchListSample } from "../ui/SearchBox.tsx";
@@ -359,7 +358,7 @@ function InteriorBoxes(): ReactNode {
 }
 
 // The legend row's focus held still: the outline of its button and the selection frame of its band.
-const HELD_ROW_FOCUS = "[&_[data-part=band]]:after:visible [&_button]:w3-focus-held";
+const HELD_ROW_FOCUS = "[&_button]:after:visible [&_button]:w3-focus-held";
 
 function LegendBoxes(): ReactNode {
   const { t } = useTranslation();
@@ -368,40 +367,22 @@ function LegendBoxes(): ReactNode {
   );
   const icon = roadSign === undefined ? null : <LegendIcon symbol={roadSign} />;
   const general = t("filters.category.general");
-  const rows = [
-    general,
-    t("filters.category.exploration"),
-    t("filters.category.buffs"),
-    t("filters.category.other"),
-    t("filters.category.hidden"),
-    t("filters.expansion.base"),
-    t("filters.expansion.heartsOfStone"),
-    t("filters.expansion.bloodAndWine"),
-  ];
   return (
     <section className="flex flex-wrap items-start gap-4">
-      <Box name="legend/row/shown">
+      <Box name="legend/row/shown" className="w-48">
         <FilterRow name={general} number={12} shown icon={icon} onToggle={ignore} />
       </Box>
-      <Box name="legend/row/hidden">
+      <Box name="legend/row/hidden" className="w-48">
         <FilterRow name={general} number={12} shown={false} icon={icon} onToggle={ignore} />
       </Box>
-      <Box name="legend/row/focus" pulse="first" className={HELD_ROW_FOCUS}>
+      <Box name="legend/row/focus" pulse="first" className={`w-48 ${HELD_ROW_FOCUS}`}>
         <FilterRow name={general} number={12} shown icon={icon} onToggle={ignore} />
       </Box>
       {QuestType.literals.map((type) => (
-        <Box key={type} name={`legend/quest-type/${type}`}>
+        <Box key={type} name={`legend/quest-type/${type}`} className="w-48">
           <QuestTypeRow type={type} shown onToggle={ignore} />
         </Box>
       ))}
-      {/* Eight rows, one scrolled under the list's bottom, so that both arrows show. */}
-      <Box name="legend/arrows/rest" className="pt-9 pb-9.5">
-        <FilterList initialScrollRows={1}>
-          {rows.map((name, index) => (
-            <FilterRow key={name} name={name} number={index} shown onToggle={ignore} />
-          ))}
-        </FilterList>
-      </Box>
     </section>
   );
 }
