@@ -206,6 +206,31 @@ export function questAttribution(
   };
 }
 
+/**
+ * The quests a chunk of `resource` belongs to when a reference counts only for the graph that
+ * holds it: those of the innermost graph enclosing `chunk` whose own chunks name a quest of
+ * `questGuids`. A quest a sibling phase names does not reach the chunk, unlike `questAttribution`.
+ */
+export function ownQuestAttribution(
+  resource: Resource,
+  questGuids: ReadonlySet<string>,
+): (chunk: Cr2wChunk) => ReadonlySet<string> | undefined {
+  const questsByGraph = new Map<number, Set<string>>();
+  for (const chunk of resource.chunks) {
+    const quests =
+      chunk.className === JOURNAL_PATH ? undefined : questsOf(resource, chunk, questGuids);
+    const [graph] = quests === undefined ? [] : scopeOf(resource, chunk);
+    if (quests === undefined || graph === undefined) continue;
+    const named = questsByGraph.get(graph) ?? new Set<string>();
+    questsByGraph.set(graph, named);
+    for (const quest of quests) named.add(quest);
+  }
+  return (chunk) => {
+    const graph = scopeOf(resource, chunk).find((index) => questsByGraph.has(index));
+    return graph === undefined ? undefined : questsByGraph.get(graph);
+  };
+}
+
 /** The markers of one graph file, attributed or not. */
 function scanFile(
   resource: Resource,

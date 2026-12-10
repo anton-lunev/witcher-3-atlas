@@ -286,15 +286,37 @@ export function validateDist(
         }
       }
     }
+    const cards = new Set<string>(gwent.cards.map((card) => card.id));
+    const owned = new Set<string>();
     for (const player of gwent.players) {
       for (const id of player.features) {
+        owned.add(id);
         if (regionsRead && !playerPins.has(id))
           problems.add(`unknown Gwent player pin: ${id} in ${atlas.gwent}`);
       }
+      for (const { feature, merchant } of player.merchants ?? []) {
+        if (!player.features.includes(feature))
+          problems.add(
+            `Gwent merchant pair on a pin of another player: ${feature} in ${atlas.gwent}`,
+          );
+        if (regionsRead && !merchantIds.has(merchant))
+          problems.add(`unknown merchant: ${merchant} in ${atlas.gwent}`);
+      }
+    }
+    for (const game of [...gwent.players.flatMap((player) => player.games), ...gwent.games]) {
+      for (const card of game.rewards) {
+        if (!cards.has(card)) problems.add(`unknown Gwent card: ${card} in ${atlas.gwent}`);
+      }
+    }
+    for (const id of playerPins) {
+      if (!owned.has(id)) problems.add(`Gwent player pin without a player: ${id}`);
     }
   };
 
-  if (atlas.gwent !== undefined) checkGwent(readManifest(atlas.gwent, decodeGwent));
+  const gwentFile = atlas.gwent === undefined ? undefined : readManifest(atlas.gwent, decodeGwent);
+  if (atlas.gwent === undefined && playerPins.size > 0)
+    problems.add("Gwent player pins without a Gwent file");
+  checkGwent(gwentFile);
 
   for (const name of ["index.html", ...routePages(atlas.regions.map(({ id }) => id))]) {
     if (!files.has(name)) problems.add(`missing page: ${name}`);

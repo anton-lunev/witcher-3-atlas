@@ -1992,9 +1992,12 @@ Every Gwent card, the decks the game deals, the characters who play and where ea
 
 A game is a `CGwintMinigame` in a `CQuestGraphMinigameBlock` of a `.w2quest` or `.w2phase` graph: `deckName`, `difficulty` (`EGDM_*`) and `forceFaction` (`GwintFaction_*`; `Neutral` means none, as in `deckBuilderMenu.ws`). A graph is read only when its bytes contain `CGwintMinigame` or one of the reward functions.
 
-- **Opponent (the atlas's inference).** The game block stores no opponent. The extractor walks back from the block through the graph's connections, up to 8 steps, and stops at each block that plays a scene (`scene` or `targetScene`). If none is met, it takes the scenes before the enclosing phase block, then every scene of the same graph. Each `CStorySceneActor` of those scenes names a voicetag and a template; `player.w2ent` is left out. The voicetag that appears in the most scenes is the opponent; on a tie, the first in scene order. All templates with that voicetag are the opponent's. 52 games were decided by the tie-break, 30 of them the butler's tournament games in Toussaint. Known weak cases are the cg700 and sq701 heralds, Syanna in q704 and the academic in q001.
+- **Opponent (the atlas's inference).** The game block stores no opponent. The extractor walks back from the block through the graph's connections, up to 8 steps, and stops at each block that plays a scene (`scene` or `targetScene`). If none is met, it takes the scenes before the enclosing phase block, then every scene of the same graph. Each `CStorySceneActor` of those scenes names a voicetag and a template. Geralt is left out (`player.w2ent`, `geralt_player.w2ent` or the voicetag `GERALT`), and so are props, whose template is under `items/`. The opponent is the voicetag in the most scenes, then the one with the most dialogue lines in them (`CStorySceneLine`, by its `voicetag`), then the first voicetag by name. All templates with that voicetag are the opponent's. A game where several voicetags tie on scenes gets `opponentInferred: true`, and its card calls the opponent likely. 52 games are inferred, all from a single scene, 30 of them the butler's tournament games in Toussaint.
+- **The inferred picks checked by hand.** q704's ScoiaTrader game goes to the match girl (17 lines; Syanna has 9). Of the cg700 tournament games, ScoiaTournament2 goes to the herald (4 lines), NilfTournament2 and NMLTournament2 to the Ofieri player (7 and 4) and SkelTournament2 to the noble (4). q602's Halflings game goes to `q602_halfling_gwent_3` (11 lines; before, Shani won on actor order). q603's Gambler game goes to `q603_gambler` (20 lines; Vimme Vivaldi has 17). sq701 goes to Le Papillon (10) and q001's academic game to the Novigrad nobleman (30). Lines show who talks, not who deals, so these remain guesses.
 - **Rewards.** From each output socket whose name matches `success` or `won`, the walk goes forward, up to 8 steps. It passes a `CQuestPhaseOutputBlock` to the matching output of its phase block and stops at another game block. Each `CQuestScriptBlock` it meets that calls `AddItemQuest`, `AddItemQuestExt` or `GiveSpecificGwentCardViaMerchantQuest` gives every card whose item one of its parameters names. `GiveMerchantRandomGwintCardToPlayerQuest` sets `randomReward`: a random card from the opponent's merchant list.
-- **Quest.** The quest a game belongs to is the innermost quest graph that holds it (`questAttribution`, the rule of Where a quest starts). It is shipped only when exactly one quest claims it.
+- **Only cards for the player.** `AddItemQuest` and `AddItemQuestExt` give to their `targetTag`; `GiveSpecificGwentCardViaMerchantQuest` always gives to the player. A block whose `targetTag` is not `PLAYER` gives no card a source, after a win or anywhere else. Each is a `gwent-reward` row naming the cards and the target.
+- **Quest.** A journal reference belongs to the innermost graph that holds it and to no graph around it (`ownQuestAttribution`). A game takes the quests of the innermost graph around its block that names a quest itself, so a quest that a sibling phase names does not reach it. It is shipped only when exactly one quest claims it. The earlier rule let a reference claim every graph around it: 17 games took a quest they do not belong to, 14 merchants of `nml_shops_and_craftsmen` with SQ108, Olgierd's and Shani's default games with mq6002, and one Q001 officer.
+- **Quest names.** `quests` lists every quest a game or card source names with its journal title, as some, the card-game quests `CG: Innkeepers` ("Gwent: Playing Innkeeps") and `CG: Old Friends` ("Gwent: Old Pals"), have no region. A quest without a title would show "A quest without a journal title"; none on this build.
 - **Players.** Games whose opponents share a template are one player's. The player's ID is the first template's file name (with `~n` when two players share it), and the name is the first template's `displayName` that is in the English table.
 - **Loose games.** A game with no actor in any of those scenes keeps its rewards in `games`. Since nothing says who deals it, it gives no card a source. Two on this build, the `cg700_card_game` test quests.
 
@@ -2005,13 +2008,15 @@ A game is a `CGwintMinigame` in a `CQuestGraphMinigameBlock` of a `.w2quest` or 
 - `Won { player, deck }`: a player's game rewards the card.
 - `Stock { table, merchants }`: a stock table of a shipped merchant names the card's item, with the merchants that stock it.
 - `Container { table }`: a shipped container's loot table names it.
-- `Quest { quest?, graph }`: a reward block of a quest graph that no win reaches gives it.
+- `Quest { quest?, graph }`: a reward block of a quest graph that no win reaches gives it to the player.
 
 Cards no source names are the starter decks, the leaders and the cards only a random reward gives.
 
 ### Players on the map
 
-The players' templates go through the merchants resolver (`resolveMerchants`), as `GwentPlayer` templates with the spawn trees (`spawnTreesFor`) and communities that spawn them. The rules of From a phase to a place apply unchanged. A pin stands at the default phase's `ActionPoint` or `Cached` position or `EncounterArea` centre; an `Unresolved` phase is a `gwent-player` row. A template that no region places is a `gwent-player` row for the whole atlas, written only when every region is a detail region. Feature IDs are the resolver's, `<region>/GwentPlayer/<template name>`. The pin borrows Innkeeper's symbol (`docs/ui.md` section 7.4).
+The players' templates go through the merchants resolver (`resolveMerchants`), as `GwentPlayer` templates with the spawn trees (`spawnTreesFor`) and communities that spawn them. The rules of From a phase to a place apply unchanged. A pin stands at the default phase's `ActionPoint` or `Cached` position or `EncounterArea` centre; an `Unresolved` phase is a `gwent-player` row. A template that no region places is a `gwent-player` row for the whole atlas, written only when every region is a detail region. Feature IDs are the resolver's, `<region>/GwentPlayer/<template name>`; each `~n` is listed as a collision of kind `GwentPlayer`. The pin is the dialogue's Gwent icon (`docs/ui.md` section 7.4).
+
+- **One pin per character.** A pin and a shipped merchant of the same template whose default position is less than 1 m away horizontally are one character at one point (`pairMerchants`); the pair is in the player's `merchants`. The app hides that Gwent pin while the merchant's pin type is shown, and the merchant's card shows the Gwent games; with the merchant's layer off the Gwent pin shows, and its card adds the cards that merchant sells and the kind of trade (`src/gwent/pairing.ts`).
 
 ### Counts
 
@@ -2023,15 +2028,20 @@ Build 5.0.0.1145604, every region a detail region:
 | Decks (`gwent-decks`) | 56 |
 | Games (`gwent-games`) | 188 found, 186 shipped; 2 have no deck name (`mq1028`, `sq310`) |
 | Opponents (`gwent-opponents`) | 184 of 186 games; 2 loose |
+| Inferred opponents (`gwent-opponents-inferred`) | 52 of 184 |
 | Players | 139, with 148 pins; 154 sources found, 4 without a position, 2 sharing an action point |
-| Pins per region | Velen and Novigrad 75, Skellige 33, Toussaint 31, Kaer Morhen 5, White Orchard 3, Vizima 1, Isle of Mists 0, The Spiral 0 |
-| Cards with a source (`gwent-card-sources`) | 126 of 228 |
-| Cards by source kind | Won 42, Stock 75, Container 8, Quest 10 |
+| Pins per region | Velen and Novigrad 76, Skellige 33, Toussaint 30, Kaer Morhen 5, White Orchard 3, Vizima 1, Isle of Mists 0, The Spiral 0 |
+| Pins at a merchant of their template | 108 pins of 101 players; 40 pins stand alone |
+| Quest reward blocks (`gwent-quest-rewards`) | 12; 7 give the card to the player |
+| Quests named (`quests`) | 24, each with a title |
+| Cards with a source (`gwent-card-sources`) | 124 of 228 |
+| Cards by source kind | Won 42, Stock 75, Container 8, Quest 7 |
 | Loot tables that name a card (`gwent-card-tables`) | 31; 28 drawn from by a shipped merchant or container |
 
 - **Players placed in no region:** `dimun_trader_01`, `kaer_trolde_castle_armorer_01`, `kaer_trolde_general_store_01`, `rannvaig_fish_trader_01`, `roches_camp_quartermaster_01`, `toderas_village_trader_01`.
 - **Players with an unplaced default phase:** `skellige/GwentPlayer/dimun_trader_01`, `skellige/GwentPlayer/ferlund_trader_01~1`, `velen-novigrad/GwentPlayer/nml_boat_maker~2` (a night tag) and `velen-novigrad/GwentPlayer/toderas_village_trader_01`.
-- **One template's `displayName`** (string 163363) is not in the English table. The player takes the name of its next template.
+- **Rewards handed to someone else** (`gwent-reward`): `zoltan` to `q001_academic_book_container` (`bugfixing_phase`), `fringilla`, `natalis` and `isengrim` to `q310_wh_officer` (`q310_pregeels_new`), and `isengrim` to `sq310_zeds_mobster_1` (`sq310_dangerous_game`). `isengrim` and `zoltan` lose their only source; `fringilla` keeps a container and `natalis` another quest reward.
+- **One template's `displayName`** (string 163363) is not in the English table. The player takes the name of its next template, and only names the table has are marked, so the string is not reported.
 
 ### Reproduce
 

@@ -26,6 +26,7 @@ import {
   GWENT_PLAYER,
   buildGwent,
   buildGwentPlayers,
+  pairMerchants,
   groupPlayers,
   readGwentCatalogue,
   readGwentGames,
@@ -248,6 +249,7 @@ async function extractOpened(
   const gwentPlayers = groupPlayers(gwentScan.games);
   const gwentSources = readPlayerSources(game, gwentPlayers);
   const gwentPins = new Map<FeatureId, string>();
+  const gwentMerchants = new Map<FeatureId, ReadonlyArray<MerchantId>>();
   const stockTables = new Map<string, Set<MerchantId>>();
   const containerTables = new Set<string>();
   // Card items some loot tables name that only a card definition defines.
@@ -333,6 +335,8 @@ async function extractOpened(
       });
       players = regionPlayers.features;
       for (const [feature, template] of regionPlayers.templates) gwentPins.set(feature, template);
+      const paired = pairMerchants(players, regionPlayers.templates, regionMerchants.merchants);
+      for (const [feature, ids] of paired) gwentMerchants.set(feature, ids);
       if (players.length > 0) pinTypes.add(GWENT_PLAYER);
       herbs = buildHerbs(
         context,
@@ -437,12 +441,26 @@ async function extractOpened(
   const gwentFile =
     gwentCatalogue.cards.size === 0
       ? undefined
-      : buildGwent(context, gwentCatalogue, gwentScan, gwentPlayers, loot, {
-          pins: gwentPins,
-          stock: stockTables,
-          containers: containerTables,
-          complete: known.every((id) => detail.includes(id)),
-        });
+      : buildGwent(
+          context,
+          gwentCatalogue,
+          gwentScan,
+          gwentPlayers,
+          loot,
+          {
+            pins: gwentPins,
+            merchants: gwentMerchants,
+            stock: stockTables,
+            containers: containerTables,
+            complete: known.every((id) => detail.includes(id)),
+          },
+          {
+            templates: gwentSources.templates,
+            quests: new Map(
+              questSources.journals.map((journal) => [journal.guid, journal.titleStringId]),
+            ),
+          },
+        );
   const lootFile = loot.tables.size === 0 ? undefined : buildLoot(context, loot, usedTables);
   const worldView = await buildWorldView(context, areas, regions);
 

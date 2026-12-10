@@ -880,7 +880,8 @@ export type GwentDeck = typeof GwentDeck.Type;
 
 // One `CGwintMinigame`: the deck it deals the player's opponent, the cards a win gives (`randomReward`
 // when a win gives a random card from the merchant's list) and the quest its graph belongs to.
-// `playerFaction` is the faction the game makes the player use.
+// `playerFaction` is the faction the game makes the player use. `opponentInferred`, only ever true,
+// marks a game whose scenes name several characters equally often, so dialogue lines picked one.
 export const GwentGame = Schema.Struct({
   deck: GwentDeckId,
   difficulty: Schema.optionalKey(GwentDifficulty),
@@ -888,17 +889,22 @@ export const GwentGame = Schema.Struct({
   rewards: Schema.Array(GwentCardId),
   randomReward: Schema.Boolean,
   quest: Schema.optionalKey(QuestId),
+  opponentInferred: Schema.optionalKey(Schema.Literal(true)),
   source: GraphBlockRef,
 });
 export type GwentGame = typeof GwentGame.Type;
 
 // A character the scene before a game names; `features` are its pins in the region features files.
+// `merchants` pairs a pin with the merchants of the same template standing at the same point.
 export const GwentPlayer = Schema.Struct({
   id: GwentPlayerId,
   nameStringId: Schema.optionalKey(StringId),
   templates: Schema.NonEmptyArray(Schema.String),
   games: Schema.NonEmptyArray(GwentGame),
   features: Schema.Array(FeatureId),
+  merchants: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ feature: FeatureId, merchant: MerchantId })),
+  ),
 });
 export type GwentPlayer = typeof GwentPlayer.Type;
 
@@ -912,6 +918,10 @@ export const GwentFile = Schema.Struct({
   players: Schema.Array(GwentPlayer),
   // Games whose opponent no scene names.
   games: Schema.Array(GwentGame),
+  // The journal title of every quest a game or a card source names, as some have no region.
+  quests: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ id: QuestId, titleStringId: Schema.optionalKey(StringId) })),
+  ),
 }).check(
   Schema.makeFilter(({ files, cards, decks }) => {
     const check = indexesIn("file", files.length);

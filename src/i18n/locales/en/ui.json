@@ -114,7 +114,11 @@
     "deck": "Deck",
     "won": "A win gives",
     "randomCard": "A random card from the merchant's collection",
-    "quest": "Quest"
+    "sold": "Gwent cards for sale",
+    "quest": "Quest",
+    "unnamedQuest": "A quest without a journal title",
+    "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
+    "alsoMerchant": "Also trades here as {{kind}}."
   },
   "shortcuts": {
     "heading": "Keyboard shortcuts",

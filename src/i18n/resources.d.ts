@@ -132,10 +132,14 @@ export default interface Resources {
       "toggle": "Show {{wiki}} guide links"
     },
     "gwent": {
+      "alsoMerchant": "Also trades here as {{kind}}.",
       "deck": "Deck",
+      "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
       "quest": "Quest",
       "randomCard": "A random card from the merchant's collection",
       "section": "Gwent games",
+      "sold": "Gwent cards for sale",
+      "unnamedQuest": "A quest without a journal title",
       "won": "A win gives"
     },
     "home": {

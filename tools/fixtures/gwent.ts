@@ -12,9 +12,14 @@ import {
 const BUNDLE = "startup.bundle";
 export const GWENT_SCENE = "fixtures/scenes/fixture_gwent.w2scene";
 export const GWENT_PHASE = "fixtures/quests/fixture_gwent.w2phase";
+export const GWENT_SHOP_PHASE = "fixtures/quests/fixture_gwent_shops.w2phase";
 const PLAYER = "characters/templates/witcher/player.w2ent";
-// Quest 1 of tools/fixtures/quests.ts.
+const GUARD = "fixtures/characters/fixture_guard.w2ent";
+const LUTE_PROP = "items/fixture_lute_prop.w2ent";
+export const GWENT_GUARD_TAG = "fixture_guard";
+// Quests 1 and 2 of tools/fixtures/quests.ts.
 export const GWENT_QUEST = "A0000000-00000000-00000000-00000001";
+export const GWENT_SHOP_QUEST = "A0000000-00000000-00000000-00000002";
 
 /** An XML file as the game stores it: a byte order mark, CRLF line ends. */
 const xml = (lines: ReadonlyArray<string>): Uint8Array =>
@@ -139,23 +144,39 @@ const actor = (voicetag: string, template: number): FixtureChunk => ({
   ],
 });
 
-/** The scene before the game: the player and the fixture innkeeper. */
+const line = (voicetag: string): FixtureChunk => ({
+  className: "CStorySceneLine",
+  parent: 0,
+  properties: [prop("voicetag", "CName", voicetag)],
+});
+
+/**
+ * The scene before the game: the player, a lute prop, the fixture innkeeper and a guard. Only the
+ * innkeeper and the guard can deal the game; the innkeeper's two lines beat the guard's one.
+ */
 const scene = writeResource({
   imports: [
     { path: PLAYER, className: "CEntityTemplate", flags: 0 },
     { path: INNKEEPER, className: "CEntityTemplate", flags: 0 },
+    { path: GUARD, className: "CEntityTemplate", flags: 0 },
+    { path: LUTE_PROP, className: "CEntityTemplate", flags: 0 },
   ],
   chunks: [
     { className: "CStoryScene", properties: [] },
     actor("GERALT", 0),
     actor("FIXTURE INNKEEPER", 1),
+    actor("FIXTURE GUARD", 2),
+    actor("A LUTE", 3),
+    ...["GERALT", "GERALT", "GERALT", "A LUTE", "A LUTE", "A LUTE"].map(line),
+    ...["FIXTURE INNKEEPER", "FIXTURE GUARD", "FIXTURE INNKEEPER"].map(line),
   ],
 });
 
 /**
  * A phase of quest 1: the scene, then a game whose win gives fixture_hero and a random card from
- * the merchant's list; a block no game leads to gives fixture_spy. A game in a phase with no
- * scene is kept without an opponent; a game without a deck name is passed over.
+ * the merchant's list; a block no game leads to gives fixture_spy, and one gives the guard
+ * fixture_bolt_card. A game in a phase with no scene is kept without an opponent; a game without
+ * a deck name is passed over.
  */
 const phase = writeResource({
   imports: [{ path: GWENT_SCENE, className: "CStoryScene", flags: 0 }],
@@ -227,6 +248,51 @@ const phase = writeResource({
     },
     /* 14 */ { className: "CQuestGraphMinigameBlock", parent: 1, properties: [] },
     /* 15 */ { className: "CGwintMinigame", parent: 14, properties: [] },
+    /* 16 */ scriptBlock(1, "AddItemQuest", [
+      param("targetTag", "CName", GWENT_GUARD_TAG),
+      param("itemName", "CName", "Fixture Bolt"),
+    ]),
+  ],
+});
+
+// A game block in graph `graph`, stored at chunk `at`, and its game.
+const looseGame = (graph: number, at: number): ReadonlyArray<FixtureChunk> => [
+  { className: "CQuestGraphMinigameBlock", parent: graph, properties: [] },
+  {
+    className: "CGwintMinigame",
+    parent: at,
+    properties: [prop("deckName", "CName", "FixtureDeck")],
+  },
+];
+
+/**
+ * A shops phase, as nml_shops_and_craftsmen: one inner phase names quest 2 and holds a game; the
+ * other inner phase's game shares only the outer graph, so quest 2 does not reach it.
+ */
+const shopPhase = writeResource({
+  imports: [],
+  chunks: [
+    /* 0 */ {
+      className: "CQuestPhase",
+      properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })],
+    },
+    /* 1 */ { className: "CQuestGraph", parent: 0, properties: [] },
+    /* 2 */ { className: "CQuestPhaseBlock", parent: 1, properties: [] },
+    /* 3 */ { className: "CQuestGraph", parent: 2, properties: [] },
+    /* 4 */ {
+      className: "CJournalQuestBlock",
+      parent: 3,
+      properties: [prop("questEntry", "ptr:CJournalPath", { chunk: 5 })],
+    },
+    /* 5 */ {
+      className: "CJournalPath",
+      parent: 4,
+      properties: [prop("guid", "CGUID", GWENT_SHOP_QUEST)],
+    },
+    /* 6, 7 */ ...looseGame(3, 6),
+    /* 8 */ { className: "CQuestPhaseBlock", parent: 1, properties: [] },
+    /* 9 */ { className: "CQuestGraph", parent: 8, properties: [] },
+    /* 10, 11 */ ...looseGame(9, 10),
   ],
 });
 
@@ -247,6 +313,7 @@ export const gwentPart: FixturePart = {
     resource("gameplay/globals/card_sources.csv", CARD_SOURCES_CSV),
     resource(GWENT_SCENE, scene),
     resource(GWENT_PHASE, phase),
+    resource(GWENT_SHOP_PHASE, shopPhase),
   ],
   textures: [],
   strings: [

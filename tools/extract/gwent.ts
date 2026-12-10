@@ -18,10 +18,11 @@ import {
   GwentPlayerId,
   ItemId,
   LootTableId,
+  type Merchant,
   type MerchantId,
   QuestId,
   type SourceFile,
-  type StringId,
+  type WorldPosition,
 } from "../../src/data/schema.ts";
 import { contentHash, writeHashed } from "../hash.ts";
 import { utf8Text } from "./bytes.ts";
@@ -38,13 +39,13 @@ import {
   resolveMerchants,
   spawnTreesFor,
 } from "./merchants.ts";
-import { questAttribution } from "./quest-starts.ts";
+import { ownQuestAttribution } from "./quest-starts.ts";
 import type { RegionSource } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
 import { type StoredFields, chunkFields, isRecord } from "./stored-fields.ts";
 import { type XmlElement, parseXml } from "./xml.ts";
 
-/** The pin type of a Gwent player's feature; the pin sprite has no Gwent frame (docs/data-sources.md, Gwent). */
+/** The pin type of a Gwent player's feature, drawn with the dialogue's Gwent icon (docs/ui.md, 7.4). */
 export const GWENT_PLAYER = "GwentPlayer";
 export const GWENT_PLAYER_KIND = "gwent-player";
 /** The definition files: cards, leader cards and decks (`gwintManager.ws` loads them by name). */
@@ -117,7 +118,12 @@ const PHASE_BLOCK = "CQuestPhaseBlock";
 const PHASE_OUTPUT = "CQuestPhaseOutputBlock";
 const SCRIPT_BLOCK = "CQuestScriptBlock";
 const ACTOR_CLASS = "CStorySceneActor";
-const PLAYER_TEMPLATE = "player.w2ent";
+const LINE_CLASS = "CStorySceneLine";
+// Geralt, under either template, and props: the scene's actors who never deal a game.
+const GERALT_TEMPLATES: ReadonlySet<string> = new Set(["player.w2ent", "geralt_player.w2ent"]);
+const GERALT_VOICETAG = "GERALT";
+const ITEM_TEMPLATE = /^(?:dlc\/[^/]+\/data\/)?items\//;
+const PLAYER_TAG = "PLAYER";
 // The quest blocks that play a scene, and their scene fields.
 const SCENE_FIELDS: ReadonlyArray<string> = ["scene", "targetScene"];
 const WIN_SOCKET = /success|won/i;
@@ -344,6 +350,12 @@ interface Actor {
   readonly template: string;
 }
 
+/** A scene's possible opponents and how many lines each voicetag speaks in it. */
+interface Cast {
+  readonly actors: ReadonlyArray<Actor>;
+  readonly lines: ReadonlyMap<string, number>;
+}
+
 /** One game before its opponent is grouped into a player. */
 export interface GameDraft {
   readonly deck: string;
@@ -351,11 +363,18 @@ export interface GameDraft {
   readonly playerFaction: GwentFaction | undefined;
   /** The opponent's templates; empty when no scene before the game names a character. */
   readonly opponent: ReadonlyArray<string>;
-  /** True when several voicetags tie and the first in scene order is taken. */
-  readonly tied: boolean;
+  /** True when several voicetags tie on scenes and their lines or names decide. */
+  readonly inferred: boolean;
   readonly rewards: ReadonlyArray<string>;
   readonly randomReward: boolean;
   readonly quest: string | undefined;
+  readonly source: GraphBlockRef;
+}
+
+/** Cards a quest block gives to someone other than the player: an NPC or a container. */
+export interface CarriedDraft {
+  readonly cards: ReadonlyArray<string>;
+  readonly target: string;
   readonly source: GraphBlockRef;
 }
 
@@ -369,6 +388,7 @@ export interface QuestRewardDraft {
 export interface GwentGames {
   readonly games: ReadonlyArray<GameDraft>;
   readonly rewards: ReadonlyArray<QuestRewardDraft>;
+  readonly carried: ReadonlyArray<CarriedDraft>;
   /** `CGwintMinigame` chunks found, and those passed over with why. */
   readonly found: number;
   readonly skipped: ReadonlyArray<GraphBlockRef & { readonly reason: string }>;
@@ -429,27 +449,45 @@ export function readGwentGames(
   questGuids: ReadonlySet<string>,
 ): GwentGames {
   const byItem = cardsByItem(catalogue);
-  const scenes = new Map<string, ReadonlyArray<Actor>>();
-  const actorsOf = (path: string): ReadonlyArray<Actor> => {
-    let actors = scenes.get(path);
-    if (actors === undefined) {
+  const scenes = new Map<string, Cast>();
+  const castOf = (path: string): Cast => {
+    let cast = scenes.get(path);
+    if (cast === undefined) {
       const resource =
         game.find(path) === undefined ? undefined : parseResource(game.read(path), path);
-      actors = (resource?.chunks ?? [])
+      const chunks = resource?.chunks ?? [];
+      const actors = chunks
         .filter((chunk) => chunk.className === ACTOR_CLASS)
         .flatMap((chunk) => {
           const fields = chunkFields(resource!, chunk);
           const template = fields.importPath("entityTemplate");
-          if (template === undefined || posix.basename(template) === PLAYER_TEMPLATE) return [];
-          return [{ voicetag: fields.string("id") ?? template, template }];
+          const voicetag = fields.string("id") ?? template;
+          if (
+            template === undefined ||
+            voicetag === undefined ||
+            voicetag === GERALT_VOICETAG ||
+            GERALT_TEMPLATES.has(posix.basename(template)) ||
+            ITEM_TEMPLATE.test(template)
+          ) {
+            return [];
+          }
+          return [{ voicetag, template }];
         });
-      scenes.set(path, actors);
+      const lines = new Map<string, number>();
+      for (const chunk of chunks) {
+        if (chunk.className !== LINE_CLASS) continue;
+        const voicetag = chunkFields(resource!, chunk).string("voicetag");
+        if (voicetag !== undefined) lines.set(voicetag, (lines.get(voicetag) ?? 0) + 1);
+      }
+      cast = { actors, lines };
+      scenes.set(path, cast);
     }
-    return actors;
+    return cast;
   };
   const needles = [GAME_CLASS, ...ITEM_FUNCTIONS].map((name) => Buffer.from(name));
   const games: Array<GameDraft> = [];
   const rewards: Array<QuestRewardDraft> = [];
+  const carried: Array<CarriedDraft> = [];
   const skipped: Array<GraphBlockRef & { readonly reason: string }> = [];
   let found = 0;
   for (const { bundle, entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
@@ -462,7 +500,7 @@ export function readGwentGames(
     for (const [from, list] of outs) {
       for (const { to } of list) incoming.set(to, [...(incoming.get(to) ?? []), from]);
     }
-    const questOf = questAttribution(resource, questGuids);
+    const questOf = ownQuestAttribution(resource, questGuids);
     const quest = (chunk: Cr2wChunk): string | undefined => {
       const quests = [...(questOf(chunk) ?? [])];
       return quests.length === 1 ? quests[0] : undefined;
@@ -482,6 +520,25 @@ export function readGwentGames(
             ),
           ]
         : [];
+    // `AddItemQuest` and `AddItemQuestExt` give to `targetTag`; the merchant card goes to the player.
+    const targetOf = (block: Cr2wChunk): string => {
+      if (fieldsOf(block).string("functionName") === "GiveSpecificGwentCardViaMerchantQuest") {
+        return PLAYER_TAG;
+      }
+      const parameters = block.properties["parameters"];
+      const target = Array.isArray(parameters)
+        ? parameters.find((each) => isRecord(each) && each["name"] === "targetTag")
+        : undefined;
+      const value = isRecord(target) ? target["value"] : undefined;
+      return isRecord(value) && typeof value["value"] === "string" ? value["value"] : "";
+    };
+    const carry = (block: Cr2wChunk, cards: ReadonlyArray<string>): void => {
+      carried.push({
+        cards: [...cards].toSorted(Order.String),
+        target: targetOf(block),
+        source: { bundle, depotPath: entry.path, chunk: block.index },
+      });
+    };
 
     // Scenes in the order a walk back from `start` meets them; it stops at each scene block.
     const scenesBefore = (start: number): Array<string> => {
@@ -535,25 +592,33 @@ export function readGwentGames(
       }
       const distinct = [...new Set(before)];
       const seenIn = new Map<string, number>();
+      const spoken = new Map<string, number>();
       for (const path of distinct) {
-        for (const voicetag of new Set(actorsOf(path).map((actor) => actor.voicetag))) {
+        const cast = castOf(path);
+        for (const voicetag of new Set(cast.actors.map((actor) => actor.voicetag))) {
           seenIn.set(voicetag, (seenIn.get(voicetag) ?? 0) + 1);
+          spoken.set(voicetag, (spoken.get(voicetag) ?? 0) + (cast.lines.get(voicetag) ?? 0));
         }
       }
-      const most = Math.max(0, ...seenIn.values());
-      const ordered = [
-        ...new Set(distinct.flatMap((path) => actorsOf(path).map((a) => a.voicetag))),
-      ];
-      const leaders = ordered.filter((voicetag) => seenIn.get(voicetag) === most);
-      const voicetag = leaders[0];
+      // Most scenes, then most lines, then the voicetag's name: the order never depends on files.
+      const ranked = [...seenIn.keys()].toSorted(
+        Order.combineAll([
+          Order.mapInput(Order.flip(Order.Number), (tag: string) => seenIn.get(tag) ?? 0),
+          Order.mapInput(Order.flip(Order.Number), (tag: string) => spoken.get(tag) ?? 0),
+          Order.String,
+        ]),
+      );
+      const voicetag = ranked[0];
+      const most = voicetag === undefined ? 0 : (seenIn.get(voicetag) ?? 0);
+      const inferred = ranked.filter((tag) => seenIn.get(tag) === most).length > 1;
       const opponent =
         voicetag === undefined
           ? []
           : [
               ...new Set(
                 distinct.flatMap((path) =>
-                  actorsOf(path)
-                    .filter((actor) => actor.voicetag === voicetag)
+                  castOf(path)
+                    .actors.filter((actor) => actor.voicetag === voicetag)
                     .map((actor) => actor.template),
                 ),
               ),
@@ -574,7 +639,8 @@ export function readGwentGames(
         if (at.className === SCRIPT_BLOCK) {
           const cards = cardsOf(at);
           if (cards.length > 0) claimed.add(index);
-          for (const card of cards) won.add(card);
+          if (cards.length > 0 && targetOf(at) !== PLAYER_TAG) carry(at, cards);
+          else for (const card of cards) won.add(card);
           if (fieldsOf(at).string("functionName") === RANDOM_CARD_FUNCTION) randomReward = true;
         }
         if (at.className === PHASE_OUTPUT) {
@@ -593,7 +659,7 @@ export function readGwentGames(
         difficulty: DIFFICULTIES.get(fields.string("difficulty") ?? ""),
         playerFaction: FORCED_FACTIONS.get(fields.string("forceFaction") ?? ""),
         opponent,
-        tied: leaders.length > 1,
+        inferred,
         rewards: [...won].toSorted(Order.String),
         randomReward,
         quest: quest(block),
@@ -604,6 +670,10 @@ export function readGwentGames(
       if (chunk.className !== SCRIPT_BLOCK || claimed.has(chunk.index)) continue;
       const cards = cardsOf(chunk);
       if (cards.length === 0) continue;
+      if (targetOf(chunk) !== PLAYER_TAG) {
+        carry(chunk, cards);
+        continue;
+      }
       rewards.push({
         cards: cards.toSorted(Order.String),
         quest: quest(chunk),
@@ -611,7 +681,7 @@ export function readGwentGames(
       });
     }
   }
-  return { games, rewards, found, skipped };
+  return { games, rewards, carried, found, skipped };
 }
 
 /** The games of one opponent: the union of the templates that games share. */
@@ -736,12 +806,7 @@ export function buildGwentPlayers(
   const templates = new Map<FeatureId, string>();
   for (const player of resolved.file.merchants) {
     const { location, source } = player;
-    const position =
-      location._tag === "ActionPoint" || location._tag === "Cached"
-        ? location.position
-        : location._tag === "EncounterArea"
-          ? location.centre
-          : undefined;
+    const position = defaultPosition(player);
     if (position === undefined) {
       context.coverage.unresolved({
         kind: "gwent-player",
@@ -772,6 +837,22 @@ export function buildGwentPlayers(
       ...(player.interior === undefined ? {} : { floorId: player.interior.floorId }),
     });
   }
+  // The resolver numbers a template's sources `~n`, as for merchants; the plan lists each `~n` feature.
+  const numbered = new Map<string, Array<Feature>>();
+  for (const feature of features) {
+    const tilde = feature.id.lastIndexOf("~");
+    if (tilde === -1) continue;
+    const base = feature.id.slice(0, tilde);
+    numbered.set(base, [...(numbered.get(base) ?? []), feature]);
+  }
+  for (const group of numbered.values()) {
+    context.coverage.collision({
+      region: region.id,
+      kind: GWENT_PLAYER,
+      sourceTag: group[0]!.sourceTag,
+      ids: group.map((feature) => feature.id).toSorted(Order.String),
+    });
+  }
   context.coverage.source({
     family: "gwent-players",
     region: region.id,
@@ -785,16 +866,64 @@ export function buildGwentPlayers(
   return { features, templates };
 }
 
+// A player pin and a merchant of its template closer than this, horizontally, are one character
+// at one point; the two resolvers place both from the same action point or area.
+const SAME_POINT_METRES = 1;
+
+const horizontalDistance = (a: WorldPosition, b: WorldPosition): number =>
+  Math.hypot(a.x - b.x, a.y - b.y);
+
+/** The merchants of each pin's template that stand at the pin's point, by pin. */
+export function pairMerchants(
+  players: ReadonlyArray<Feature>,
+  templates: ReadonlyMap<FeatureId, string>,
+  merchants: ReadonlyArray<Merchant>,
+): ReadonlyMap<FeatureId, ReadonlyArray<MerchantId>> {
+  const pairs = new Map<FeatureId, ReadonlyArray<MerchantId>>();
+  for (const player of players) {
+    const template = templates.get(player.id);
+    const at = merchants
+      .filter((merchant) => {
+        const position = defaultPosition(merchant);
+        return (
+          merchant.template === template &&
+          position !== undefined &&
+          horizontalDistance(position, player.position) < SAME_POINT_METRES
+        );
+      })
+      .map((merchant) => merchant.id)
+      .toSorted(Order.String);
+    if (at.length > 0) pairs.set(player.id, at);
+  }
+  return pairs;
+}
+
+function defaultPosition({ location }: Pick<Merchant, "location">): WorldPosition | undefined {
+  return location._tag === "ActionPoint" || location._tag === "Cached"
+    ? location.position
+    : location._tag === "EncounterArea"
+      ? location.centre
+      : undefined;
+}
+
 /** What the regions add to the Gwent file: the pins, and the merchants and containers per table. */
 export interface GwentRegionsInput {
   /** Every region's player pins, by feature, to the template each stands for. */
   readonly pins: ReadonlyMap<FeatureId, string>;
+  /** The merchants standing at a player pin's point, by pin. */
+  readonly merchants: ReadonlyMap<FeatureId, ReadonlyArray<MerchantId>>;
   /** Stock tables of shipped merchants, to the merchants that stock them. */
   readonly stock: ReadonlyMap<string, ReadonlySet<MerchantId>>;
   /** Tables of shipped containers. */
   readonly containers: ReadonlySet<string>;
   /** Every region was scanned. */
   readonly complete: boolean;
+}
+
+/** The game's names the Gwent file looks up: each template's `displayName` and each journal quest's title. */
+export interface GwentNames {
+  readonly templates: ReadonlyMap<string, Pick<MerchantTemplate, "displayName">>;
+  readonly quests: ReadonlyMap<string, number | undefined>;
 }
 
 const sourceKey = (source: GwentCardSource): string => JSON.stringify(source);
@@ -805,12 +934,13 @@ const byBlock = Order.Struct({ depotPath: Order.String, chunk: Order.Number });
  * players and the games without an opponent. Adds the Gwent coverage rows; returns the file name.
  */
 export function buildGwent(
-  context: Pick<ExtractContext, "game" | "dataDir" | "coverage" | "useString" | "useKey">,
+  context: Pick<ExtractContext, "english" | "dataDir" | "coverage" | "useString" | "useKey">,
   catalogue: GwentCatalogue,
   scan: GwentGames,
   players: ReadonlyArray<PlayerDraft>,
   loot: LootIndex,
   regions: GwentRegionsInput,
+  names: GwentNames,
 ): string {
   const { coverage } = context;
   const byItem = cardsByItem(catalogue);
@@ -831,6 +961,7 @@ export function buildGwent(
       .map((card) => decodeCardId(card)),
     randomReward: game.randomReward,
     ...(game.quest === undefined ? {} : { quest: decodeQuestId(game.quest) }),
+    ...(game.inferred && game.opponent.length > 0 ? { opponentInferred: true as const } : {}),
     source: game.source,
   });
 
@@ -844,20 +975,18 @@ export function buildGwent(
       for (const card of game.rewards)
         add(card, { _tag: "Won", player: id, deck: decodeDeckId(game.deck) });
     }
-    let nameStringId: StringId | undefined;
-    for (const template of draft.templates) {
-      const resource =
-        context.game.find(template) === undefined
-          ? undefined
-          : parseResource(context.game.read(template), template);
-      const name = resource === undefined ? undefined : displayNameOf(resource);
-      nameStringId = name === undefined ? undefined : context.useString(name);
-      if (nameStringId !== undefined) break;
-    }
+    // The first name the English table has; probing the others would report them as missing.
+    const name = draft.templates
+      .map((template) => names.templates.get(template)?.displayName)
+      .find((id) => id !== undefined && context.english.strings.has(id));
+    const nameStringId = name === undefined ? undefined : context.useString(name);
     const [first, ...rest] = draft.games.map(gameJson);
     const features = draft.templates
       .flatMap((template) => featuresOf.get(template) ?? [])
       .toSorted(Order.String);
+    const merchants = features.flatMap((feature) =>
+      (regions.merchants.get(feature) ?? []).map((merchant) => ({ feature, merchant })),
+    );
     if (features.length === 0 && regions.complete) {
       coverage.unresolved({
         kind: "gwent-player",
@@ -871,6 +1000,7 @@ export function buildGwent(
       templates: [draft.templates[0]!, ...draft.templates.slice(1)],
       games: [first!, ...rest],
       features,
+      ...(merchants.length === 0 ? {} : { merchants }),
     };
   });
 
@@ -891,6 +1021,13 @@ export function buildGwent(
         graph: reward.source,
       });
     }
+  }
+  for (const carried of scan.carried) {
+    coverage.unresolved({
+      kind: "gwent-reward",
+      reference: `${carried.source.depotPath}#${carried.source.chunk}`,
+      reason: `the quest gives ${carried.cards.join(", ")} to ${carried.target}, not the player`,
+    });
   }
   for (const skip of scan.skipped) {
     coverage.unresolved({
@@ -1048,6 +1185,30 @@ export function buildGwent(
     emitted: scan.games.length - loose.length,
     skipped: [{ reason: "no scene before the game names a character", count: loose.length }],
   });
+  coverage.source({
+    family: "gwent-opponents-inferred",
+    found: scan.games.length - loose.length,
+    emitted: scan.games.filter((game) => game.inferred && game.opponent.length > 0).length,
+  });
+  coverage.source({
+    family: "gwent-quest-rewards",
+    found: scan.rewards.length + scan.carried.length,
+    emitted: scan.rewards.length,
+    skipped: [{ reason: "given to a character or container", count: scan.carried.length }],
+  });
+
+  const questIds = new Set([
+    ...scan.games.flatMap((game) => game.quest ?? []),
+    ...scan.rewards.flatMap((reward) => reward.quest ?? []),
+  ]);
+  const quests = [...questIds].toSorted(Order.String).map((quest) => {
+    const title = names.quests.get(quest);
+    const titleStringId = title === undefined ? undefined : context.useString(title);
+    return {
+      id: decodeQuestId(quest),
+      ...(titleStringId === undefined ? {} : { titleStringId }),
+    };
+  });
 
   const file = decodeGwent({
     files: catalogue.files,
@@ -1059,6 +1220,7 @@ export function buildGwent(
     decks,
     players: playerJson.toSorted(Order.mapInput(Order.String, (player: GwentPlayer) => player.id)),
     games: loose.toSorted(Order.mapInput(byBlock, (game: GameDraft) => game.source)).map(gameJson),
+    ...(quests.length === 0 ? {} : { quests }),
   });
   return writeHashed(context.dataDir, "gwent", "json", stableJson(encodeGwent(file)));
 }

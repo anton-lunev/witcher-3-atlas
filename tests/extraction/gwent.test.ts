@@ -11,9 +11,14 @@ import {
   withCardItems,
 } from "../../tools/extract/gwent.ts";
 import { type LootIndex, readLootIndex } from "../../tools/extract/loot.ts";
-import { PIN_ALIASES } from "../../tools/extract/pin-symbols.ts";
 import { runExtract } from "../../tools/extract/run.ts";
-import { GWENT_PHASE, GWENT_QUEST } from "../../tools/fixtures/gwent.ts";
+import {
+  GWENT_GUARD_TAG,
+  GWENT_PHASE,
+  GWENT_QUEST,
+  GWENT_SHOP_PHASE,
+  GWENT_SHOP_QUEST,
+} from "../../tools/fixtures/gwent.ts";
 import { INNKEEPER } from "../../tools/fixtures/merchants.ts";
 import { emptyDir, fixtureGame, loadAtlas, readJson, sourceRow } from "./helpers.ts";
 
@@ -80,8 +85,8 @@ test("a game's opponent is the scene's character, its rewards the cards after it
   const game = openGame(gameRoot);
   try {
     const catalogue = readGwentCatalogue(game);
-    const scan = readGwentGames(game, catalogue, new Set([GWENT_QUEST]));
-    expect(scan.found).toBe(3);
+    const scan = readGwentGames(game, catalogue, new Set([GWENT_QUEST, GWENT_SHOP_QUEST]));
+    expect(scan.found).toBe(5);
     expect(scan.skipped).toEqual([
       { bundle: "startup.bundle", depotPath: GWENT_PHASE, chunk: 15, reason: "no deck name" },
     ]);
@@ -90,9 +95,9 @@ test("a game's opponent is the scene's character, its rewards the cards after it
         deck: "FixtureDeck",
         difficulty: "Hard",
         playerFaction: "Nilfgaard",
-        // The player's own actor is not an opponent.
+        // Neither the player's actor nor a prop is an opponent; the innkeeper's lines beat the guard's.
         opponent: [INNKEEPER],
-        tied: false,
+        inferred: true,
         rewards: ["fixture_hero"],
         randomReward: true,
         quest: GWENT_QUEST,
@@ -103,19 +108,41 @@ test("a game's opponent is the scene's character, its rewards the cards after it
         difficulty: undefined,
         playerFaction: undefined,
         opponent: [],
-        tied: false,
+        inferred: false,
         rewards: [],
         randomReward: false,
         quest: GWENT_QUEST,
         source: { bundle: "startup.bundle", depotPath: GWENT_PHASE, chunk: 13 },
       },
+      // Only the game in the inner phase that names quest 2 belongs to it.
+      ...[
+        [7, GWENT_SHOP_QUEST],
+        [11, undefined],
+      ].map(([chunk, quest]) => ({
+        deck: "FixtureDeck",
+        difficulty: undefined,
+        playerFaction: undefined,
+        opponent: [],
+        inferred: false,
+        rewards: [],
+        randomReward: false,
+        quest,
+        source: { bundle: "startup.bundle", depotPath: GWENT_SHOP_PHASE, chunk },
+      })),
     ]);
-    // A block no win leads to is a quest reward.
+    // A block no win leads to is a quest reward when it gives the card to the player.
     expect(scan.rewards).toEqual([
       {
         cards: ["fixture_spy"],
         quest: GWENT_QUEST,
         source: { bundle: "startup.bundle", depotPath: GWENT_PHASE, chunk: 7 },
+      },
+    ]);
+    expect(scan.carried).toEqual([
+      {
+        cards: ["fixture_bolt_card"],
+        target: GWENT_GUARD_TAG,
+        source: { bundle: "startup.bundle", depotPath: GWENT_PHASE, chunk: 16 },
       },
     ]);
     expect(groupPlayers(scan.games).map((player) => [player.id, player.templates])).toEqual([
@@ -132,7 +159,7 @@ test("games whose opponents share a template are one player's; a name two player
     difficulty: undefined,
     playerFaction: undefined,
     opponent,
-    tied: false,
+    inferred: false,
     rewards: [],
     randomReward: false,
     quest: undefined,
@@ -271,13 +298,30 @@ test("the player stands where the merchants resolver places its template, as a f
           rewards: ["fixture_hero"],
           randomReward: true,
           quest: GWENT_QUEST,
+          opponentInferred: true,
           source: { bundle: "startup.bundle", depotPath: GWENT_PHASE, chunk: 4 },
         },
       ],
       features: ["fixture-land/GwentPlayer/fixture_innkeeper"],
+      // The innkeeper's merchant pin stands at the same point.
+      merchants: [
+        {
+          feature: "fixture-land/GwentPlayer/fixture_innkeeper",
+          merchant: "fixture-land/Innkeeper/fixture_innkeeper",
+        },
+      ],
     },
   ]);
-  expect(gwent.games.map((game) => game.deck)).toEqual(["FixtureCopper"]);
+  expect(gwent.games.map((game) => [game.deck, game.quest])).toEqual([
+    ["FixtureCopper", GWENT_QUEST],
+    ["FixtureDeck", GWENT_SHOP_QUEST],
+    ["FixtureDeck", undefined],
+  ]);
+  // Every quest a game or source names keeps its journal title.
+  expect(gwent.quests).toEqual([
+    { id: GWENT_QUEST, titleStringId: expect.any(String) },
+    { id: GWENT_SHOP_QUEST, titleStringId: expect.any(String) },
+  ]);
   const pin = data.features.features.find((feature) => feature.pinType === "GwentPlayer");
   // The innkeeper's community phase with the most neutral name, at its cached position.
   expect(pin).toMatchObject({
@@ -310,8 +354,8 @@ test("the coverage report counts cards, sources, games and players", () => {
   ).toEqual([1, 2, 2, 1]);
   expect(sourceRow(coverage, "gwent-games", undefined)).toEqual({
     family: "gwent-games",
-    found: 3,
-    emitted: 2,
+    found: 5,
+    emitted: 4,
     skipped: [{ reason: "no deck name", count: 1 }],
   });
   expect(sourceRow(coverage, "gwent-players", "fixture-land")).toEqual({
@@ -334,9 +378,25 @@ test("the coverage report counts cards, sources, games and players", () => {
       reason: "no scene before the game names a character",
     },
     { kind: "gwent-game", reference: `${GWENT_PHASE}#15`, reason: "no deck name" },
+    ...[11, 7].map((chunk) => ({
+      kind: "gwent-game",
+      reference: `${GWENT_SHOP_PHASE}#${chunk}`,
+      reason: "no scene before the game names a character",
+    })),
+    {
+      kind: "gwent-reward",
+      reference: `${GWENT_PHASE}#16`,
+      reason: `the quest gives fixture_bolt_card to ${GWENT_GUARD_TAG}, not the player`,
+    },
   ]);
-});
-
-test("the Gwent player pin is drawn with the game's Innkeeper frame", () => {
-  expect([...PIN_ALIASES]).toEqual([["GwentPlayer", "Innkeeper"]]);
+  expect(sourceRow(coverage, "gwent-opponents-inferred", undefined)).toMatchObject({
+    found: 1,
+    emitted: 1,
+  });
+  expect(sourceRow(coverage, "gwent-quest-rewards", undefined)).toEqual({
+    family: "gwent-quest-rewards",
+    found: 2,
+    emitted: 1,
+    skipped: [{ reason: "given to a character or container", count: 1 }],
+  });
 });
