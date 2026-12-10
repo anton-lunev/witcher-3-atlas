@@ -86,9 +86,12 @@ test("every merchant template is read from its components, with the defaults whe
       [LOST_TRADER, 2],
       [INNKEEPER, 3],
     ]);
-    // The quest graph names no template itself; it plays a scene that does.
-    expect([...sources.inScenes].toSorted()).toEqual([QUEST_VENDOR, SCENE_VENDOR].toSorted());
-    expect([...sources.inQuestGraphs]).toEqual([QUEST_VENDOR]);
+    // The quest graphs name no template themselves; they play scenes that do (the Gwent part's
+    // scene names the innkeeper).
+    expect([...sources.inScenes].toSorted()).toEqual(
+      [INNKEEPER, QUEST_VENDOR, SCENE_VENDOR].toSorted(),
+    );
+    expect([...sources.inQuestGraphs].toSorted()).toEqual([INNKEEPER, QUEST_VENDOR].toSorted());
   } finally {
     game.close();
   }

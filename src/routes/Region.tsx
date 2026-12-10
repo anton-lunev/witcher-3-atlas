@@ -87,6 +87,8 @@ import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
 import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
+import { gwentAtom } from "../gwent/gwent-data.ts";
+import { pairedMerchantOf, withoutPairedPlayers } from "../gwent/pairing.ts";
 import { CatalogFilters } from "../ui/CatalogFilters.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
 import { usePixelRatio } from "../ui/gameUi.tsx";
@@ -219,6 +221,7 @@ function RegionPage(): ReactNode {
     regionsWithContainerProgress(progress).has(id),
   );
   const vendor = catalog.vendor?.merchant;
+  const gwent = successOf(useDataAtom(gwentAtom));
   const plant = catalog.herb;
   const kind = catalog.container?.container.kind;
   const selectedLabel =
@@ -233,7 +236,9 @@ function RegionPage(): ReactNode {
             : catalog.wantsContainer
               ? t("catalog.kind.other")
               : undefined;
-  const mapPins = withCatalogPins(features ?? EMPTY_PINS)(catalog.pins);
+  const mapPins = withCatalogPins(
+    withoutPairedPlayers(features ?? EMPTY_PINS, gwent, catalog.merchants, filters),
+  )(catalog.pins);
   const featureKey = (id: FeatureId) => progressKeyOf(catalog.progressAliases, id);
   const selectedKey =
     search.sel !== undefined &&
@@ -496,7 +501,8 @@ function RegionPage(): ReactNode {
                 }
                 return;
               }
-              const feature = pinById(entry.id);
+              const feature =
+                pinById(entry.id) ?? pinById(pairedMerchantOf(gwent, featureId(entry.id)));
               if (feature !== undefined) selectPin(feature);
               else {
                 const id = catalog.searchMerchants.find((merchant) => merchant.id === entry.id)?.id;
@@ -777,6 +783,7 @@ function RegionPage(): ReactNode {
               ref={revealOnPhone}
               title={selectedLabel}
               feature={selected}
+              merchant={vendor?.id}
               guideTitle={selectedLabel}
               progressKey={selectedKey}
               progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}

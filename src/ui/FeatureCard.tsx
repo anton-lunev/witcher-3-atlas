@@ -17,7 +17,8 @@ import {
   questsStartedAt,
   textOf,
 } from "../data/names.ts";
-import { RegionId, type Feature } from "../data/schema.ts";
+import { RegionId, type Feature, type MerchantId } from "../data/schema.ts";
+import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
 import { PANEL, TEXT_BUTTON } from "./classes.ts";
 import { FoundToggle } from "./FoundToggle.tsx";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
@@ -30,6 +31,8 @@ export function FeatureCard({
   readonly title: string;
   readonly feature?: Feature | undefined;
   readonly details?: ReactNode;
+  // The merchant the card shows, whose Gwent games the card then adds.
+  readonly merchant?: MerchantId | undefined;
   readonly guideTitle?: string;
   readonly progressKey?: string | undefined;
   readonly progressShortcut?: string | undefined;
@@ -61,6 +64,11 @@ export function FeatureCard({
       </div>
       {props.feature === undefined ? null : <FeatureDetails feature={props.feature} />}
       {props.details}
+      {props.feature?.pinType === "GwentPlayer" ? (
+        <GwentPlayerSection feature={props.feature.id} />
+      ) : props.merchant === undefined ? null : (
+        <GwentPlayerSection merchant={props.merchant} />
+      )}
       <div className="mt-9.5 mb-4 flex min-h-12 flex-wrap items-start justify-center gap-3 px-2.5 [[data-details]+&]:mt-4">
         {props.onOpen === undefined ? null : (
           <Button className={TEXT_BUTTON} aria-haspopup="dialog" onClick={props.onOpen}>

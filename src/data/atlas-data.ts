@@ -65,7 +65,7 @@ const CACHED_MANIFESTS = 16;
 const base = import.meta.env.BASE_URL;
 const entryUrl = `${base}atlas.json`;
 
-const fetchJson = <S extends Schema.ConstraintDecoder<unknown>>(
+export const fetchJson = <S extends Schema.ConstraintDecoder<unknown>>(
   url: string,
   schema: S,
 ): Effect.Effect<S["Type"], ManifestError> =>

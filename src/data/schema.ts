@@ -356,7 +356,7 @@ export const QuestLocation = Schema.Union([
 ]);
 export type QuestLocation = typeof QuestLocation.Type;
 
-const GraphBlockRef = Schema.Struct({
+const QuestBlockRef = Schema.Struct({
   bundle: Schema.String,
   depotPath: Schema.String,
   index: Schema.Natural,
@@ -380,7 +380,7 @@ export const QuestStart = Schema.Struct({
     "trigger-area",
     "conversation",
   ]),
-  graph: GraphBlockRef,
+  graph: QuestBlockRef,
   location: QuestLocation,
   // The pin the game draws for a quest-available marker; other starts take the quest's expansion's.
   pin: Schema.optionalKey(QuestStartPin),
@@ -392,7 +392,7 @@ export const QuestStart = Schema.Struct({
     Schema.Struct({
       name: Schema.String,
       rule: Schema.Literals(["graph-setter", "community-default"]),
-      setter: Schema.optionalKey(GraphBlockRef),
+      setter: Schema.optionalKey(QuestBlockRef),
     }),
   ),
 });
@@ -833,6 +833,146 @@ export const MerchantsFile = Schema.Struct({
 });
 export type MerchantsFile = typeof MerchantsFile.Type;
 
+// Gwent: the game's cards, the decks its players use, the characters who play and where each card
+// comes from (docs/data-sources.md, Gwent).
+// A card's `name` in def_gwint_cards_final.xml or def_gwint_battle_king_cards.xml, such as "geralt".
+export const GwentCardId = Schema.String.pipe(Schema.brand("GwentCardId"));
+export type GwentCardId = typeof GwentCardId.Type;
+
+// A `deck_collection` name in def_gwint_decks.xml, as a game's `deckName` names it.
+export const GwentDeckId = Schema.String.pipe(Schema.brand("GwentDeckId"));
+export type GwentDeckId = typeof GwentDeckId.Type;
+
+export const GwentPlayerId = Schema.String.pipe(Schema.brand("GwentPlayerId"));
+export type GwentPlayerId = typeof GwentPlayerId.Type;
+
+// `faction_index` without its prefix; F_NO_MANS_LAND is the game's Monsters.
+export const GwentFaction = Schema.Literals([
+  "Neutral",
+  "NorthernRealms",
+  "Nilfgaard",
+  "Scoiatael",
+  "Monsters",
+  "Skellige",
+]);
+export type GwentFaction = typeof GwentFaction.Type;
+
+// `type_flags` without the TYPE_ prefix; KING is a leader card.
+export const GwentCardType = Schema.Literals([
+  "Creature",
+  "Hero",
+  "Melee",
+  "Ranged",
+  "Siege",
+  "Spy",
+  "Weather",
+  "RowModifier",
+  "GlobalEffect",
+  "Spell",
+  "FriendlyEffect",
+  "Leader",
+]);
+export type GwentCardType = typeof GwentCardType.Type;
+
+export const GwentDifficulty = Schema.Literals(["Easy", "Medium", "Hard"]);
+export type GwentDifficulty = typeof GwentDifficulty.Type;
+
+// The quest graph block a game or reward is stored in.
+export const GraphBlockRef = Schema.Struct({
+  bundle: Schema.String,
+  depotPath: Schema.String,
+  chunk: Schema.Natural,
+});
+export type GraphBlockRef = typeof GraphBlockRef.Type;
+
+// Won: a win against the player gives the card. Stock and Container: a merchant's stock table or a
+// shipped container's table holds the card's item. Quest: a quest graph gives it outside a game.
+export const GwentCardSource = Schema.TaggedUnion({
+  Won: { player: GwentPlayerId, deck: GwentDeckId },
+  Stock: { table: LootTableId, merchants: Schema.Array(MerchantId) },
+  Container: { table: LootTableId },
+  Quest: { quest: Schema.optionalKey(QuestId), graph: GraphBlockRef },
+});
+export type GwentCardSource = typeof GwentCardSource.Type;
+
+export const GwentCard = Schema.Struct({
+  id: GwentCardId,
+  index: Schema.Int,
+  nameStringId: Schema.optionalKey(StringId),
+  // Absent when no item file defines the card's item and no loot table names it.
+  item: Schema.optionalKey(ItemId),
+  faction: GwentFaction,
+  power: Schema.Int,
+  types: Schema.Array(GwentCardType),
+  // card_sources.csv: the game's area code per copy of the card's item, such as "NML".
+  origins: Schema.Array(Schema.Struct({ area: Schema.String, copies: Schema.Int })),
+  sources: Schema.Array(GwentCardSource),
+  // An index in the file's `files`.
+  source: Schema.Natural,
+});
+export type GwentCard = typeof GwentCard.Type;
+
+// The faction of the deck's leader card.
+export const GwentDeck = Schema.Struct({
+  id: GwentDeckId,
+  faction: GwentFaction,
+  leader: Schema.optionalKey(GwentCardId),
+  source: Schema.Natural,
+});
+export type GwentDeck = typeof GwentDeck.Type;
+
+// One `CGwintMinigame`: the deck it deals the player's opponent, the cards a win gives (`randomReward`
+// when a win gives a random card from the merchant's list) and the quest its graph belongs to.
+// `playerFaction` is the faction the game makes the player use. `opponentInferred`, only ever true,
+// marks a game whose scenes name several characters equally often, so dialogue lines picked one.
+export const GwentGame = Schema.Struct({
+  deck: GwentDeckId,
+  difficulty: Schema.optionalKey(GwentDifficulty),
+  playerFaction: Schema.optionalKey(GwentFaction),
+  rewards: Schema.Array(GwentCardId),
+  randomReward: Schema.Boolean,
+  quest: Schema.optionalKey(QuestId),
+  opponentInferred: Schema.optionalKey(Schema.Literal(true)),
+  source: GraphBlockRef,
+});
+export type GwentGame = typeof GwentGame.Type;
+
+// A character the scene before a game names; `features` are its pins in the region features files.
+// `merchants` pairs a pin with the merchants of the same template standing at the same point.
+export const GwentPlayer = Schema.Struct({
+  id: GwentPlayerId,
+  nameStringId: Schema.optionalKey(StringId),
+  templates: Schema.NonEmptyArray(Schema.String),
+  games: Schema.NonEmptyArray(GwentGame),
+  features: Schema.Array(FeatureId),
+  merchants: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ feature: FeatureId, merchant: MerchantId })),
+  ),
+});
+export type GwentPlayer = typeof GwentPlayer.Type;
+
+export const GwentFile = Schema.Struct({
+  files: Schema.Array(SourceFile),
+  factions: Schema.Array(
+    Schema.Struct({ faction: GwentFaction, nameStringId: Schema.optionalKey(StringId) }),
+  ),
+  cards: Schema.Array(GwentCard),
+  decks: Schema.Array(GwentDeck),
+  players: Schema.Array(GwentPlayer),
+  // Games whose opponent no scene names.
+  games: Schema.Array(GwentGame),
+  // The journal title of every quest a game or a card source names, as some have no region.
+  quests: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ id: QuestId, titleStringId: Schema.optionalKey(StringId) })),
+  ),
+}).check(
+  Schema.makeFilter(({ files, cards, decks }) => {
+    const check = indexesIn("file", files.length);
+    return [...cards, ...decks].flatMap(({ source }) => check(source) ?? []).at(0);
+  }),
+);
+export type GwentFile = typeof GwentFile.Type;
+
 // An element's box in twips of the game's 1920 × 1080 stage (20 per pixel): x, y, width, height.
 export const ViewBox = Schema.Tuple([
   Schema.Int,
@@ -1020,5 +1160,7 @@ export const AtlasEntry = Schema.Struct({
   lootNames: Schema.optionalKey(Schema.String),
   // The world view relative to atlas.json; absent when the game has no universe map.
   worldView: Schema.optionalKey(Schema.String),
+  // The Gwent cards, decks and players relative to atlas.json; absent when the game defines no card.
+  gwent: Schema.optionalKey(Schema.String),
 });
 export type AtlasEntry = typeof AtlasEntry.Type;
