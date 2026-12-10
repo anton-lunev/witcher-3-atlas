@@ -14,8 +14,9 @@ export const FILTER_GRID = "grid grid-cols-1 gap-1 lg:grid-cols-2 lg:gap-y-0.25"
 export const FILTER_HEADING =
   "border-b border-w3-frame px-2 text-w3-muted w3-type-counter lg:text-lg/5";
 
+// 44 px tall on a touch screen, the touch target of docs/ui.md section 10.
 export const FILTER_CONTROL =
-  "cursor-pointer bg-w3-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright focus-visible:after:visible";
+  "cursor-pointer bg-w3-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright focus-visible:after:visible pointer-coarse:min-h-11";
 
 export function FilterHeader(props: { readonly id: string; readonly name: string }): ReactNode {
   return (

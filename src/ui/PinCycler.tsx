@@ -36,7 +36,7 @@ interface Cycles {
 }
 const CycleContext = createContext<Cycles | undefined>(undefined);
 const EMPTY: ReadonlyArray<Feature> = [];
-const ARROW = `${FILTER_CONTROL} w3-sel-map relative grid min-w-8 place-items-center text-w3-text disabled:cursor-default disabled:text-w3-disabled lg:min-w-6`;
+const ARROW = `${FILTER_CONTROL} w3-sel-map relative grid min-w-8 place-items-center text-w3-text disabled:cursor-default disabled:text-w3-disabled lg:min-w-6 pointer-coarse:min-w-11`;
 
 function pinGroups(
   features: ReadonlyArray<Feature>,
@@ -148,7 +148,7 @@ function Cycler<T extends Stop>(props: {
     }
   };
   return (
-    <div className="flex min-h-8.75 shrink-0 items-stretch gap-0.25 lg:min-h-7.5">
+    <div className="flex min-h-8.75 shrink-0 items-stretch gap-0.25 lg:min-h-7.5 pointer-coarse:min-h-11">
       <Button
         className={ARROW}
         disabled={props.disabled}
