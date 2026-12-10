@@ -1,6 +1,6 @@
 // docs/ui.md sections 7 and 12. Pins are the extractor's pictures; only the atlas's own badge, count
 // box and label are drawn on a canvas, the one place outside OpenLayers that uses one.
-import Icon from "ol/style/Icon";
+import type Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
 import type { PinPicture } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
@@ -14,6 +14,7 @@ import {
   MAP_SCALE,
   TWIPS_PER_PIXEL,
 } from "./pin-symbols.ts";
+import { SameOriginIcon } from "./same-origin-icon.ts";
 import type { MapTokens } from "./tokens.ts";
 
 interface Sprite {
@@ -177,7 +178,7 @@ function labelSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprit
 }
 
 const iconOf = (sprite: Sprite, pixelRatio: number, right = 0, down = 0): Icon =>
-  new Icon({
+  new SameOriginIcon({
     img: sprite.canvas,
     size: [sprite.canvas.width, sprite.canvas.height],
     anchor: [sprite.anchor[0] - right * pixelRatio, sprite.anchor[1] - down * pixelRatio],
@@ -190,7 +191,7 @@ const iconOf = (sprite: Sprite, pixelRatio: number, right = 0, down = 0): Icon =
 // down (docs/ui.md section 7.1).
 export const pictureIcon = (image: HTMLImageElement, picture: PinPicture, opacity = 1): Icon => {
   const perCss = image.naturalWidth / picture.width;
-  return new Icon({
+  return new SameOriginIcon({
     img: image,
     size: [image.naturalWidth, image.naturalHeight],
     anchor: [picture.anchor[0] * perCss, picture.anchor[1] * perCss],
