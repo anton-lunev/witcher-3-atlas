@@ -5,15 +5,18 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { fill, quiet, serve } from "../browser.ts";
 import {
   card,
+  categoryFilter,
+  categoryFilterName,
   dialog,
   field,
   floorButton,
   HIDDEN,
   map,
   openApp,
+  pinFilter,
+  pinFilterName,
   repeatUntil,
   restoreUrl,
-  row,
   SHOWN,
   showing,
 } from "../open-app.ts";
@@ -125,25 +128,30 @@ test("an agent opens a place's floor plan, changes the floor and closes the plan
 
 const option = (name: string, number: number) => fill(en.filters.option, { name, number });
 const LEGEND_ROWS = [
-  option(en.filters.category.general, 1),
-  option(en.filters.category.exploration, 2),
-  option(en.filters.category.buffs, 0),
-  option(en.filters.category.other, 0),
-  option(en.filters.category.hidden, 0),
+  pinFilterName("Signpost", "RoadSign"),
+  pinFilterName("Entrance", "Entrance"),
   option(en.filters.expansion.base, 3),
-  option(en.filters.expansion.heartsOfStone, 0),
-  option(en.filters.expansion.bloodAndWine, 0),
   en.quests.legendType.main,
   en.quests.legendType.secondary,
   en.quests.legendType.contract,
   en.quests.legendType.treasureHunt,
 ];
 
-test("the snapshot lists every legend row, the journal sections and the artwork arrows", async () => {
+const CATEGORY_HEADERS = [
+  [en.filters.category.general, "general"],
+  [en.filters.category.exploration, "exploration"],
+] as const;
+
+test("the bridge lists every legend control, the journal sections and the layer arrows", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   const labels = expectEveryoneNamed();
   for (const label of [
     ...LEGEND_ROWS,
+    ...CATEGORY_HEADERS.map(([name, id]) => categoryFilterName(name, id)),
+    en.filters.showAll,
+    en.filters.hideAll,
+    en.filters.reset,
+    en.filters.hideCounts,
     en.quests.journalGroups,
     en.map.layerPrevious,
     en.map.layerNext,
@@ -196,6 +204,7 @@ test("on a phone no two components share a name", async () => {
   const toggle = page.getByRole("button", { name: en.filters.heading });
   await act({ ref: en.filters.heading, action: "press" });
   await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(duplicates()).toEqual([]);
   await expect.element(showing(3, 3)).toBeVisible();
   await act({ ref: en.filters.heading, action: "press" });
   await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
@@ -230,31 +239,36 @@ test("an agent searches for a quest and chooses it", async () => {
   await expect.element(questPanel().getByRole("button", { name: en.quests.back })).toBeVisible();
 });
 
-test("an agent hides a category and shows it again", async () => {
+test("an agent can toggle every category header", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   const url = location.search;
-  const exploration = option(en.filters.category.exploration, 2);
+  for (const [name, id] of CATEGORY_HEADERS) {
+    const ref = categoryFilterName(name, id);
+    await act({ ref, action: "press" });
+    await expect.element(categoryFilter(name, id)).toHaveAttribute(...HIDDEN);
+    await expect.element(showing(id === "general" ? 2 : 1, 3)).toBeVisible();
 
-  await act({ ref: exploration, action: "setPressed", args: [false] });
-  await expect.element(row(en.filters.category.exploration, 2)).toHaveAttribute(...HIDDEN);
-  await expect.element(showing(1, 3)).toBeVisible();
-
-  await act({ ref: exploration, action: "setPressed", args: [true] });
-  await expect.element(row(en.filters.category.exploration, 2)).toHaveAttribute(...SHOWN);
-  await expect.element(showing(3, 3)).toBeVisible();
+    await act({ ref, action: "press" });
+    await expect.element(categoryFilter(name, id)).toHaveAttribute(...SHOWN);
+    await expect.element(showing(3, 3)).toBeVisible();
+  }
   expect(location.search).toBe(url);
 });
 
-test("an agent scrolls the legend up and back down", async () => {
+test("an agent can hide all pins, show them again, hide counts and reset", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
-  const up = page.getByRole("button", { name: en.filters.scrollUp });
-  const down = page.getByRole("button", { name: en.filters.scrollDown });
-  await expect.element(up).toBeVisible();
-  await expect.element(down).not.toBeInTheDocument();
-  await act({ ref: en.filters.scrollUp, action: "press" });
-  await expect.element(down).toBeVisible();
-  await act({ ref: en.filters.scrollDown, action: "press" });
-  await expect.element(down).not.toBeInTheDocument();
+  const entrance = pinFilter("Entrance", "Entrance");
+  await act({ ref: en.filters.hideAll, action: "press" });
+  await expect.element(showing(0, 3)).toBeVisible();
+  await act({ ref: en.filters.showAll, action: "press" });
+  await expect.element(showing(3, 3)).toBeVisible();
+  await act({ ref: en.filters.hideCounts, action: "press" });
+  await expect.element(entrance).not.toHaveAttribute("aria-description");
+  await act({ ref: en.filters.showCounts, action: "press" });
+  await expect.element(entrance).toHaveAccessibleDescription("2 pins");
+  await act({ ref: en.filters.hideCounts, action: "press" });
+  await act({ ref: en.filters.reset, action: "press" });
+  await expect.element(entrance).toHaveAccessibleDescription("2 pins");
 });
 
 test("an agent opens a pinned floor preview with View this level", async () => {

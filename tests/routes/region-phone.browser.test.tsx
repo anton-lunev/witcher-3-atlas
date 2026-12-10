@@ -8,7 +8,17 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { FILES } from "../agent/fixture.ts";
 import { quiet, recordImages, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
-import { field, map, openApp, repeatUntil, restoreUrl, saveUrl, showing } from "../open-app.ts";
+import {
+  categoryFilter,
+  field,
+  map,
+  openApp,
+  pinFilter,
+  repeatUntil,
+  restoreUrl,
+  saveUrl,
+  showing,
+} from "../open-app.ts";
 import { index } from "../quests/data.ts";
 
 const FEATURE_FILE = "/data/regions/fixture-land/features.0000000000000000.json";
@@ -120,8 +130,6 @@ const expectScrollsInside = (panel: Element): void => {
   const pageAt = scrollY;
   const before = scroller.scrollTop;
   scroller.scrollTop = before + 35;
-  // The legend's list runs bottom to top, so it scrolls the other way.
-  if (scroller.scrollTop === before) scroller.scrollTop = before - 35;
   expect(scroller.scrollTop).not.toBe(before);
   expect(scrollY).toBe(pageAt);
 };
@@ -146,9 +154,6 @@ describe.each([
     const panel = filtersPanel().element();
     await expect.poll(() => aboveMap(panel)).toBe(true);
     expect(aboveMap(filtersButton().element())).toBe(true);
-    // The legend scrolls in an inner box, so the outer one clips sideways rather than scrolling.
-    const wrapper = panel.firstElementChild;
-    expect(wrapper !== null && getComputedStyle(wrapper).overflowX).toBe("clip");
     expectMapKept();
     expectScrollsInside(panel);
   });
@@ -286,7 +291,7 @@ describe("at 844 × 390, a phone held sideways", () => {
     await expect.poll(visibleRows).toBeGreaterThanOrEqual(3);
   });
 
-  test("the open filter panel shows the whole legend, which scrolls inside", async () => {
+  test("the open filter panel fits in the viewport and scrolls inside", async () => {
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await expect.element(map()).toBeVisible();
     await filtersButton().click();
@@ -294,7 +299,6 @@ describe("at 844 × 390, a phone held sideways", () => {
     const panel = filtersPanel().element();
     await expect.poll(() => bounds(panel).bottom <= innerHeight + 1).toBe(true);
     expect(bounds(panel).top).toBeGreaterThanOrEqual(-1);
-    // One scroller, the legend's own: the panel around it does not cut it short.
     const scrollers = [...panel.querySelectorAll("*")].filter(
       (element) =>
         /auto|scroll/.test(getComputedStyle(element).overflowY) &&
@@ -350,9 +354,11 @@ describe.each([320, 360, 390])("at %i px wide over a fixed map", (width) => {
     const scroller = filtersPanel().element().firstElementChild?.firstElementChild;
     if (!(scroller instanceof HTMLElement)) throw new Error("Expected the legend's scroller");
     expect(scroller.scrollWidth).toBe(scroller.clientWidth);
+    categoryFilter(en.filters.category.exploration, "exploration").element().focus();
     await userEvent.keyboard("{Tab}");
     const row = document.activeElement;
     if (!(row instanceof HTMLElement) || !scroller.contains(row)) throw new Error("Expected a row");
+    await expect.element(pinFilter("Entrance", "Entrance")).toHaveFocus();
     expect(row.matches(":focus-visible")).toBe(true);
     const style = getComputedStyle(row);
     const reach = Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset);

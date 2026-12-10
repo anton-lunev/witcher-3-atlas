@@ -54,7 +54,7 @@ import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
 import { filtersAtom, lastViewAtom, spoilersAtom } from "../state/preferences.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
-import { TEXT_BUTTON } from "../ui/classes.ts";
+import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
@@ -281,9 +281,8 @@ function RegionPage(): ReactNode {
         <div className={`${PART} lg:top-1.75 lg:left-15`}>
           <RegionName name={name} />
         </div>
-        {/* Three result rows still fit on short screens by stacking over the legend (docs/ui.md §9.2). */}
         <div
-          className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-82.5 lg:[--search-results-max-height:var(--spacing-w3-search-results)]`}
+          className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-w3-legend-wide lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
         >
           <SearchBox
             ref={searchField}
@@ -379,14 +378,11 @@ function RegionPage(): ReactNode {
             render={<section aria-label={t("filters.heading")} />}
             className={`${PART} lg:bottom-46.25 lg:left-15`}
           >
-            {/* The inner box scrolls, so the outer one's clip stays a clip rather than turning into
-                a sideways scroller on 320 px phones. Its padding holds the legend's 4 px overhang,
-                where the rows' focus outlines are drawn. */}
             <div
               ref={filtersOpen ? revealOnPhone : undefined}
-              className="max-lg:-mx-2.5 max-lg:flex max-lg:justify-center max-lg:overflow-x-clip max-lg:bg-w3-panel"
+              className={`${PANEL} relative mx-auto max-h-72 w-full max-w-w3-legend overflow-hidden phone-map:max-h-w3-phone-panel lg:max-h-w3-legend-desktop lg:w-w3-legend-wide lg:max-w-none`}
             >
-              <div className="max-lg:py-6.5 phone-map:max-h-w3-phone-panel phone-map:shrink-0 phone-map:overflow-x-hidden phone-map:overflow-y-auto phone-map:px-1">
+              <div className="max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 [scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]">
                 <MapFilters
                   legend={legend}
                   strings={strings}

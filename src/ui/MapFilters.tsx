@@ -1,33 +1,27 @@
 import { useAtom } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { categoryName } from "../data/names.ts";
-import { Expansion, type LegendFile, type PinArt, type StringsFile } from "../data/schema.ts";
+import { categoryName, textOf } from "../data/names.ts";
+import { Expansion, type LegendFile, type StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { CATEGORIES, categoryOf, type CategoryId } from "../map/categories.ts";
-import type { FeatureCounts } from "../map/filters.ts";
+import { pinTypeShown, type FeatureCounts } from "../map/filters.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { QuestTypeFilter } from "../quests/QuestTypeFilter.tsx";
-import { filtersAtom } from "../state/preferences.ts";
-import { FILTER_GROUP, FilterHeader, FilterRow, LegendIcon, toggled } from "./FilterRow.tsx";
-import { GameSymbol } from "./gameUi.tsx";
+import { DEFAULT_FILTERS, filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
+import {
+  FILTER_CONTROL,
+  FILTER_GRID,
+  FILTER_HEADING,
+  FilterHeader,
+  FilterRow,
+  LegendIcon,
+  toggled,
+} from "./FilterRow.tsx";
 import { GroupPinsSetting } from "./GroupPinsSetting.tsx";
 
-// See docs/ui.md §6.5 for the legend's row pitch.
-const ROW_HEIGHT = 35;
-
-function categorySymbol(
-  category: CategoryId,
-  legend: LegendFile | undefined,
-  art: PinArtSet | undefined,
-): PinArt | undefined {
-  for (const { pinType } of legend?.pinTypes ?? []) {
-    const symbol = art?.symbols.get(pinType);
-    if (symbol !== undefined && categoryOf(pinType) === category) return symbol;
-  }
-  return undefined;
-}
+const ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 rounded-sm border border-w3-frame px-1.5 text-w3-text w3-type-counter`;
 
 export function MapFilters(props: {
   readonly legend: LegendFile | undefined;
@@ -37,9 +31,9 @@ export function MapFilters(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useAtom(filtersAtom);
-  const categoriesId = useId();
+  const [hideCounts, setHideCounts] = useAtom(hideLegendCountsAtom);
+  const categoryId = useId();
   const expansionsId = useId();
-  // A literal key per name, so the catalog checks see every key in use.
   const catalogCategory: Readonly<Record<CategoryId, string>> = {
     general: t("filters.category.general"),
     exploration: t("filters.category.exploration"),
@@ -53,121 +47,142 @@ export function MapFilters(props: {
     "blood-and-wine": t("filters.expansion.bloodAndWine"),
   };
   const { counts } = props;
+  const expansions = Expansion.literals.filter((id) => counts.expansions[id] > 0);
+  const legendNames = new Map(
+    props.legend?.pinTypes.map(({ pinType, nameStringId }) => [
+      pinType,
+      textOf(props.strings, nameStringId),
+    ]),
+  );
+  const pinTypes = new Set([...legendNames.keys(), ...counts.pinTypes.keys()]);
+  const setAllPins = (shown: boolean): void =>
+    setFilters((current) => ({
+      ...current,
+      hiddenCategories: shown ? [] : CATEGORIES.map(({ id }) => id),
+      pinTypeOverrides: {},
+    }));
+
   return (
-    <div className="relative">
+    <div className="grid gap-3 lg:gap-1">
       <p className="sr-only">
         {t("filters.showing", {
           visible: formatNumber(counts.visible, i18n.language),
           total: formatNumber(counts.total, i18n.language),
         })}
       </p>
-      {/* Room above the list for its up arrow (docs/ui.md section 6.5). */}
-      <div className="mb-6">
+      <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
         <GroupPinsSetting />
+        <div className="flex flex-wrap gap-1">
+          <Button className={ACTION} onClick={() => setAllPins(true)}>
+            {t("filters.showAll")}
+          </Button>
+          <Button className={ACTION} onClick={() => setAllPins(false)}>
+            {t("filters.hideAll")}
+          </Button>
+          <Button
+            className={ACTION}
+            onClick={() => {
+              setFilters(DEFAULT_FILTERS);
+              setHideCounts(false);
+            }}
+          >
+            {t("filters.reset")}
+          </Button>
+          <Button className={ACTION} onClick={() => setHideCounts((hidden) => !hidden)}>
+            {hideCounts ? t("filters.showCounts") : t("filters.hideCounts")}
+          </Button>
+        </div>
       </div>
-      <FilterList>
-        <div role="group" aria-labelledby={categoriesId} className={FILTER_GROUP}>
-          <FilterHeader id={categoriesId} name={t("filters.categories")} />
-          {CATEGORIES.map(({ id }) => {
-            const symbol = categorySymbol(id, props.legend, props.art);
-            return (
-              <FilterRow
-                key={id}
-                name={categoryName(id, props.strings, props.legend) ?? catalogCategory[id]}
-                number={counts.categories[id]}
-                shown={!filters.hiddenCategories.includes(id)}
-                icon={symbol === undefined ? null : <LegendIcon symbol={symbol} />}
-                onToggle={() =>
-                  setFilters({
-                    ...filters,
-                    hiddenCategories: toggled(filters.hiddenCategories, id),
+      {CATEGORIES.map(({ id }) => {
+        const rows = [...pinTypes].flatMap((pinType) => {
+          const number = counts.pinTypes.get(pinType) ?? 0;
+          return number > 0 && categoryOf(pinType) === id
+            ? [{ pinType, number, shown: pinTypeShown(pinType, filters) }]
+            : [];
+        });
+        if (rows.length === 0) return null;
+        const name = categoryName(id, props.strings, props.legend) ?? catalogCategory[id];
+        const headerId = `${categoryId}-${id}`;
+        const allShown = rows.every(({ shown }) => shown);
+        const someShown = rows.some(({ shown }) => shown);
+        return (
+          <div key={id} role="group" aria-labelledby={headerId}>
+            <h3 id={headerId} aria-label={name} className="mb-1 lg:mb-0.5">
+              <Button
+                aria-label={t("filters.categoryToggle", { name, id })}
+                aria-pressed={allShown || (someShown ? "mixed" : false)}
+                className={`${FILTER_CONTROL} ${FILTER_HEADING} w3-sel-map relative block min-h-6 w-full py-1 text-start lg:min-h-0 lg:py-0`}
+                onClick={() =>
+                  setFilters((current) => {
+                    const hide = rows.every(({ pinType }) => pinTypeShown(pinType, current));
+                    return {
+                      ...current,
+                      hiddenCategories: [
+                        ...current.hiddenCategories.filter((category) => category !== id),
+                        ...(hide ? [id] : []),
+                      ],
+                      pinTypeOverrides: Object.fromEntries(
+                        Object.entries(current.pinTypeOverrides ?? {}).filter(
+                          ([pinType]) => categoryOf(pinType) !== id,
+                        ),
+                      ),
+                    };
                   })
                 }
-              />
-            );
-          })}
-        </div>
-        <div role="group" aria-labelledby={expansionsId} className={FILTER_GROUP}>
+              >
+                {name}
+              </Button>
+            </h3>
+            <div className={FILTER_GRID}>
+              {rows.map(({ pinType, number, shown }) => {
+                const name =
+                  legendNames.get(pinType) ?? pinType.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+                const symbol = props.art?.symbols.get(pinType);
+                return (
+                  <FilterRow
+                    key={pinType}
+                    name={name}
+                    ariaLabel={t("filters.pinToggle", { name, id: pinType })}
+                    number={number}
+                    hideCount={hideCounts}
+                    shown={shown}
+                    icon={symbol === undefined ? null : <LegendIcon symbol={symbol} />}
+                    onToggle={(next) =>
+                      setFilters((current) => ({
+                        ...current,
+                        pinTypeOverrides: { ...current.pinTypeOverrides, [pinType]: next },
+                      }))
+                    }
+                  />
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+      {expansions.length > 0 ? (
+        <div role="group" aria-labelledby={expansionsId}>
           <FilterHeader id={expansionsId} name={t("filters.expansions")} />
-          {Expansion.literals.map((id) => (
-            <FilterRow
-              key={id}
-              name={expansionName[id]}
-              number={counts.expansions[id]}
-              shown={!filters.hiddenExpansions.includes(id)}
-              onToggle={() =>
-                setFilters({
-                  ...filters,
-                  hiddenExpansions: toggled(filters.hiddenExpansions, id),
-                })
-              }
-            />
-          ))}
+          <div className={FILTER_GRID}>
+            {expansions.map((id) => (
+              <FilterRow
+                key={id}
+                name={expansionName[id]}
+                number={counts.expansions[id]}
+                hideCount={hideCounts}
+                shown={!filters.hiddenExpansions.includes(id)}
+                onToggle={() =>
+                  setFilters((current) => ({
+                    ...current,
+                    hiddenExpansions: toggled(current.hiddenExpansions, id),
+                  }))
+                }
+              />
+            ))}
+          </div>
         </div>
-        <QuestTypeFilter />
-      </FilterList>
-    </div>
-  );
-}
-
-export function FilterList(props: {
-  readonly children: ReactNode;
-  readonly initialScrollRows?: number;
-}): ReactNode {
-  const { t } = useTranslation();
-  const list = useRef<HTMLDivElement>(null);
-  const content = useRef<HTMLDivElement>(null);
-  const [above, setAbove] = useState(false);
-  const [below, setBelow] = useState(false);
-  // Scroll Area treats negative scrollTop in this reversed list as the start edge.
-  const measure = (box: HTMLElement): void => {
-    setAbove(box.scrollHeight - box.clientHeight + box.scrollTop >= 1);
-    setBelow(box.scrollTop <= -1);
-  };
-  const initialScrollRows = props.initialScrollRows ?? 0;
-  useEffect(() => {
-    const box = list.current;
-    const rows = content.current;
-    if (box === null || rows === null) return;
-    box.scrollTop = -initialScrollRows * ROW_HEIGHT;
-    const observer = new ResizeObserver(() => measure(box));
-    observer.observe(box);
-    observer.observe(rows);
-    return () => observer.disconnect();
-  }, [initialScrollRows]);
-  const scrollBy = (rows: number): void => list.current?.scrollBy({ top: rows * ROW_HEIGHT });
-  // Inline padding keeps focus outlines visible without exposing adjacent rows.
-  return (
-    <div className="relative w-w3-legend">
-      <div
-        ref={list}
-        onScroll={(event) => measure(event.currentTarget)}
-        className="-mx-1 flex h-w3-legend-viewport flex-col-reverse overflow-y-auto px-1 [scrollbar-width:none]"
-      >
-        <div ref={content} className="flex shrink-0 flex-col-reverse">
-          {props.children}
-        </div>
-      </div>
-      {above ? (
-        <Button
-          tabIndex={-1}
-          aria-label={t("filters.scrollUp")}
-          onClick={() => scrollBy(-1)}
-          className="absolute -top-5.5 -left-1 h-6 w-10"
-        >
-          <GameSymbol name="mapLegendArrowUp" />
-        </Button>
       ) : null}
-      {below ? (
-        <Button
-          tabIndex={-1}
-          aria-label={t("filters.scrollDown")}
-          onClick={() => scrollBy(1)}
-          className="absolute top-w3-legend-viewport -left-1 h-6 w-10"
-        >
-          <GameSymbol name="mapLegendArrowDown" />
-        </Button>
-      ) : null}
+      <QuestTypeFilter />
     </div>
   );
 }

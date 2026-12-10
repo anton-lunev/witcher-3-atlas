@@ -96,7 +96,6 @@ Text (stored in the movie unless ActionScript sets another value; then the code'
 | `--w3-text-dialog-title` | `#888478` | game files (dialog title) | Dialog title |
 | `--w3-text-dialog` | `#eddec1` | game files (dialog message) | Dialog message |
 | `--w3-text-check` | `#d9c3c3` | game files (check box row label) | Check box rows |
-| `--w3-text-filter-off` | `#bf1f1f` | ActionScript (`setColoredText` when a category is filtered out) | Legend label of a hidden category |
 
 Quest title colours, set by `QuestItemRenderer.updateText` in this order (the movie stores #a09d9a, which the code always replaces):
 
@@ -316,7 +315,7 @@ Bitmaps are drawn at the game's size from the texture atlases the extractor read
 - Detail header band per quest type (559 × 109), inside a double frame of 1.15 / 1.4 / 1.15 px in main `#ff9f30`, secondary `#a68206`, contract `#069702`, treasure `#823700`; 563.05 × 109.96 as placed, drawn at alpha 0.59 (the placement's colour transform).
 - Journal panel edges (8 × 310, the right one mirrored) and the top line (8 × 3 stretched to 568 px from x 88.9); with the screen's background picture they are one shape of the movie's root, so the extractor cannot take them apart; the journal's root background.
 - Tab icons (46.92 px), the selected tab's bands, the change-menu arrows; the group header's open and closed arrows.
-- The legend's disabled-category overlay.
+- The game legend's scroll arrows, carousel arrows and disabled-category overlay appear in the design symbol gallery.
 - Mouse icons (40 × 40) for hints with a mouse button.
 - The pin glow (map.pinGlow) and the map vignette (worldmap 786, 2930.5 × 1053.5 from x −524).
 
@@ -354,8 +353,7 @@ The states are the game's timeline states of each element; "run time" marks a st
 | Element | Rest | Pointer over | Pressed | Selected or open | Disabled | Other |
 |---|---|---|---|---|---|---|
 | Tab | label `#9a8a72`, icon | as rest | as rest | selected bands bitmap, label `#000000` | disabled icon, label `#000000` | new mark |
-| Legend row | band, icon, counter, label | as rest (the game has no pointer state) | as rest | white frame, map pulse | — | hidden category: the disabled overlay on the icon, label `#bf1f1f` (run time) |
-| Legend arrows | shown while rows lie above or below the six shown (run time) | no look of their own (one frame) | — | — | — | — |
+| Legend row | band, icon, count badge, label | hover fill `#211f1d` | hover fill | white frame, map pulse and accent outline | — | hidden pin type: muted label and dimmed icon |
 | Group header | band `#0e0d0c`, frame `#1f1916`, label `#a08968` | band `#211f1d` | band `#000000`, frame `#352a23`, label `#a08968` | band `#000000`, frame `#352a23`, label `#ede0ce`, arrow up | — | focused: the focus frame |
 | Quest row | gradient, crest, title by colour rule | gradient drawn twice | selection frame | journal pulse | — | tracked: tracked background and the track indicator; succeeded, failed markers; new marker never shown on a quest row (run time: `QuestItemRenderer.UpdateIcons` does not call the base method) |
 | Objective row | check frame, text `#a9a598` | hover background | — | white frame, journal pulse, text `#ffffff` | — | tracked ring, done and failed markers |
@@ -389,7 +387,6 @@ WCAG 2.2 ratios, computed for this revision. Translucent surfaces are composited
 | `#209226` completed title | solid panel | 4.81 |
 | `#9c1509` failed title | solid panel | 2.33 (fails) |
 | `#6b6a69` done objective | solid panel | 3.60 (fails 4.5:1) |
-| `#bf1f1f` hidden category label | row band over light map | 2.23 (fails) |
 | `#635f5e` disabled | solid panel | 3.08 (exempt) |
 | `#ff9900` focus outline | panel over light map | 7.75 |
 | `#45362d` frame line | panel over screen | 1.69 (decorative) |
@@ -401,7 +398,6 @@ The atlas draws the game's colours. These fail WCAG 2.2 where they appear:
 | Game value | Where | Ratio | What the atlas does today |
 |---|---|---|---|
 | Failed quest title `#9c1509` | Journal list | 2.33 | Drawn as the game; the failed state is also the failed marker and hidden text for screen readers |
-| Hidden category label `#bf1f1f` | Legend over the map | 2.23–3.41 (measured) | Drawn as the game; the state is also `aria-pressed="false"` and the disabled overlay on the icon |
 | Done objective `#6b6a69` | Journal objectives | 3.60 | Drawn as the game; the done marker and hidden text carry the state |
 | Second line `#7f7f7f` | Quest rows | 4.15 over the light map, 4.85 on the solid panel | Drawn as the game; the journal's rows sit on dark panels, not over the map |
 | Selection pulse low point 0.398 | Every selection | decorative | The focus indicator is the accent outline, not the pulse |
@@ -431,7 +427,7 @@ Plan 04 Task 1's inventory stands, with the rows later plans add. The look of ea
 | Fan-work attribution | notice and UI SDK `Button` rendering the About link | atlas (section 12) | `src/routes/Root.tsx` |
 | Region name | `h2` | the region box (worldmap 792, frame 790) | new component |
 | Search field with result list | UI SDK `Autocomplete` fed MiniSearch's results | atlas, derived from the text input (overlay 34) | `src/ui/SearchBox.tsx` |
-| Filter panel | buttons with `aria-pressed` | the legend (worldmap 623 with rows 612, arrows) | `src/ui/MapFilters.tsx` |
+| Filter panel | buttons with `aria-pressed` and actions | the legend (worldmap 623 and rows 612) | `src/ui/MapFilters.tsx` |
 | Layer switch (Plan 03) | `fieldset` with two arrow buttons and an `output` | atlas, derived from the pin category button (worldmap 620) | `src/map/LayerSwitch.tsx` |
 | Feature card | `section` | the map tooltip (worldmap 656 with frame 650, tracked tag 595 and track indicator 637), plus the atlas's buttons | `src/ui/FeatureCard.tsx` |
 | Key hints | `kbd` and label | the button hint (InputFeedbackButton 214 with key 68) | new component |
@@ -473,15 +469,19 @@ The field is a UI SDK `Autocomplete`: MiniSearch ranks the results (`filter={fal
 
 Hover. The field lightens and its placeholder becomes clearer. Results brighten on the legend hover fill, with the map selection pulse on the highlighted option.
 
-### 6.5 Filter rows
+### 6.5 Filter legend
 
-- The legend: rows 349 × 35, 35 px apart, the list's first row at the bottom (row 1 at x 60.05, y 856.6). Six rows show at a time (`HubMapPinPanel.SHORT_LIST_COUNT`); 18 in the long list.
-- A row: the category's map symbol at ×1.8 with its origin at (19.85, 18.35) px, where worldmap 612 places `mcIconContainer` (397, 367 twips) and the symbol sits on the container's origin; the canvas covers the whole CSS px round the symbol's view box, so the origin keeps its fraction. The prototype centred the view box in a 29.75 px box at x 5, which put 92 of the 136 symbols more than 0.5 px and up to 4 px off the game's place (Plan 04 Task 16); the counter between the left and right arrows (`#929292`, 20 px counter in a 65.35 px field at x 48.3); the label 22 px from x 126.6. The row band keeps the movie's x 0.25 and is 126.6 − 0.25 + textWidth + 10 px wide, and the selection frame takes the same width (run time, `HubMapPinCategoryItemRenderer.setData`; the movie stores 348.5 px). The 2019 screenshot shows the band from x 28.91 to about 12 px past the label's ink; the game files win (section 1).
-- Arrows: the up arrow shows while rows lie above the six (its y is item 6's, 64.75 px below its design place); the down arrow while the list is scrolled. They have no hover look.
-- The atlas's arrow targets are 40 × 24 px, 4 px left of the rows, with the upper target starting 22 px above the viewport and the lower one immediately after it. Four pixels of inline padding preserve the row focus outlines without exposing the next rows.
-- A hidden category: the label turns `#bf1f1f` and the icon shows the game's disabled overlay. Each row is a `button` with `aria-pressed`.
-- Above the list, one check box row, "Group nearby pins" (the shortcut dialog's check box row of overlay 406, on the row band), with room under it for the up arrow. It is stored like the other preferences (`atlas.groupPins`) and is on by default; off draws every pin alone at every zoom (section 7.2). It is one self-contained component, so it can move when the legend changes.
-- Plan 04 Task 11's two `fieldset` groups (categories, then expansions) and Plan 05's quest type group are listed in this one legend, in that order; their names are rows of the list.
+On 2026-12-09 the owner ruled that web usability takes priority when the game's layout gets in the way. The atlas keeps the game's typeface, row fill, pin art and map selection frame. It lays out every pin type present in the region under its existing category, in two columns from 64 rem and one below. General starts the list and the hidden-by-default category comes last. A type's badge shows its regional total, and rows with a zero total are left out. The legend and game strings supply the labels. If a type has no translated label, the atlas spaces the words in its type ID.
+
+Each row is a UI SDK toggle with `aria-pressed`. A hidden row uses the muted subtext colour and its icon is drawn at half opacity. A category heading is a button that hides all its types when they are all shown and shows them when some or all are hidden. The UI SDK bridge uses each control's accessible name. Pin and category names therefore include their IDs to distinguish controls with similar names. Screen readers announce those IDs along with the localized names.
+
+Show all and Hide all update pin types across categories. Expansions and quest types have their own sections in the same scroll area. Expansion badges use regional totals and zero-count expansions are omitted. The counts action reads Hide counts while badges show and Show counts while they are hidden. It stores the choice in `atlas.hideLegendCounts`. Reset restores the default filters and shows counts. Saved category choices still apply where there is no individual pin-type override.
+
+- The desktop panel is 28 rem wide (448 px at the default scale). An 8 px inner gutter on each side leaves room for the 2 px focus outline and its 2 px offset. The two columns each have up to `(448 − 2 × 8 − 4) / 2 = 214` px before the native scrollbar. A 32 px icon column, two 2 px gaps, 4 px trailing padding and a 20 px minimum badge leave up to 154 px for a label with a count. The label stays on one line and uses an ellipsis and a native title on hover if clipped.
+- Desktop rows, including Group nearby pins, are at least 30 px high, enough for the 30 px quest bar and the 23 px line box at the game's 20 px counter size. A 1 px vertical grid gap gives a 31 px pitch. Section headings use a 20 px line box and the sections have 4 px gaps. Phones keep the game's 35 px minimum and 4 px grid gap, giving a 39 px pitch. The count badge uses a 20 px line box with a 1 px frame on each edge.
+- On 2026-12-09 the owner designated the full-list legend an atlas element. On desktop the atlas converts the symbol's view box from stage twips to legend pixels with the ×1.8 scale of section 7.1, then locates it in the picture using the picture's anchor. It centres the symbol's bounds in the 32 px column and scales the picture uniformly down when the bounds exceed 28 × 28 px. On phones the 36 px column keeps the pin symbol at ×1.8 with its origin at (19.85, 18.35) px, from the (397, 367) twip placement of `mcIconContainer` in worldmap 612. The atlas rounds the phone picture's top-left position to whole CSS pixels (section 7.1).
+- Rows, category buttons and actions use the legend hover fill and a pointer cursor. Keyboard focus has the map selection frame and the accent outline. The panel scrolls vertically within the desktop and phone height budgets (sections 9.2 and 9.4).
+- Above the actions, Group nearby pins uses the check box row of overlay 406 on the legend row band. The `GroupPinsSetting` component stores it as `atlas.groupPins`. It is on by default. Turning it off draws each pin alone at every zoom (section 7.2).
 
 ### 6.6 Layer switch
 
@@ -501,7 +501,7 @@ The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968
 - The tracked tag above the top left: frame 595 154.55 × 29.58 at y −29.65, the track indicator at x 5.25, the label 24 px `#b0834e` at x 30, in the catalogue's case.
 - Actions (atlas): `feature.open` and `feature.close` as the atlas's buttons under the description, centred; the card is 64 px taller than the game's tooltip.
 - Desktop: anchor the 620 px card 66 px above the window bottom and 318 px left of the centre line. The action row leaves 16 px of space at the bottom of that anchor box. Phone: full width less 10 px each side, under the map.
-- When that anchor falls inside the left column's clearance, the card starts at x 424. The legend starts at x 60, runs 349 px wide, and needs 4 px for its focus outline plus 10 px beside it. The card narrows as needed to leave 10 px at the window's right edge. The journal shares the left clearance and the card's bottom inset and leaves another 10 px above the measured card on narrower desktop screens.
+- When that anchor falls inside the left column's clearance, the card starts at x 522. The legend starts at x 60, runs 448 px wide, and needs 4 px for its focus outline plus 10 px beside it. The card narrows as needed to leave 10 px at the window's right edge. The journal shares the left clearance and the card's bottom inset and leaves another 10 px above the measured card on narrower desktop screens.
 
 Hover. Open floor plan and Deselect place lighten the panel fill and brighten their labels.
 
@@ -590,7 +590,7 @@ Not prototyped; composed from prototyped elements.
 - Each symbol is the game's pin sprite frame, a list of fills, strokes, clips, bitmaps and filtered groups in the game's stage units, read by the extractor, which writes each as picture files, one per device pixel ratio 1 to 3 and per scale (map and legend): an SVG, or a lossless WebP where the frame is one bitmap drawn no larger than its pixels (docs/data-sources.md, Art files). Every stroke is at least one device pixel wide, as Flash draws it. OpenLayers shows the map's picture for the map's pixel ratio as an `Icon` of the image's natural size with `scale` = CSS width ÷ natural width and the anchor in the image's pixels: an `Icon` sized in CSS pixels crops a raster at ratio 2 or 3 to its top-left quarter or ninth (QuestObjective at ratio 2: 15.40 % of pixels differing; 0.00 % at ratios 1 to 3 for Alchemic, MonsterNest, QuestObjective, RoadSign and QuestReturn drawn by OpenLayers against the same file in an `img`, Plan 04 Task SVG). The legend shows its picture as an `<img>`.
 - Scale on the map: 1.5 × 1.3227 = 1.984. The pin sprite's placement inside MapPinIco is 86,686 / 65,536 = 1.3227 (game files, a 16.16 fixed-point matrix value), and `StaticMapPinDescribed.configUI` sets the icon to `UNSELECTED_PIN_SCALE` 1.5 (ActionScript). A road sign (stage bounds 13.1 × 16.3) is therefore 26 × 32.3 px; the 2019 screenshots measure road signs 28–31 px tall.
 - Scale in the legend: 117,964 / 65,536 = 1.8 (game files: the filter list renderer's placement of the pin sprite).
-- Each picture puts the symbol's origin where JPEXS 26.6.0, the reference renderer, puts it in its export of the frame (381 and 401 twips into a canvas of 791 × 878 twips, with 2 stage px more on each side), between pixels, in a picture of whole CSS px: 83 × 92 with the anchor at (39.797, 41.781) on the map, 76 × 84 with the anchor at (36.29, 38.09) in the legend. So the check compares JPEXS's render unresampled (section 11.6). The map draws the picture on a whole device pixel; the legend row places its `<img>` at whole CSS px, the anchor rounded: 0.44 px right of and 0.26 px above the exact place, where the canvas drew it between pixels before.
+- Each picture puts the symbol's origin where JPEXS 26.6.0, the reference renderer, puts it in its export of the frame (381 and 401 twips into a canvas of 791 × 878 twips, with 2 stage px more on each side), between pixels, in a picture of whole CSS px: 83 × 92 with the anchor at (39.797, 41.781) on the map, 76 × 84 with the anchor at (36.29, 38.09) in the legend. So the check compares JPEXS's render unresampled (section 11.6). The map draws the picture on a whole device pixel. The phone legend row places its `<img>` at whole CSS px, the anchor rounded 0.44 px right of and 0.26 px above the exact place. The desktop legend centres the symbol within its row (section 6.5).
 - 8 px of room round each sprite for the selection glow. A selected sprite grows on each side until the whole glow fits: the glow is centred on the anchor at the pin's scale, 33.85 stage px × 1.984 = 67 px across, wider than most view boxes plus 8 px. A symbol's own filters need none: their reach is inside the symbol's view box.
 
 ### 7.2 Look
@@ -705,8 +705,8 @@ On 2026-12-09 the owner dropped both navigation bars. The map and vignette fill 
 | Map | 0, 0 to 1920, 1080 | All four edges | The game's `mcVisibleArea` (0, 110 to 1920, 970); extended to fill the window |
 | Vignette | Fitted to the map and clipped at its edges | All four edges | Worldmap 786; mask at root depth 2, `clipDepth` 184 |
 | Region box | 60, 7 | Top left | Atlas; the game's timeline keeps it offscreen at y −770.25, and the 2019 build showed it under the legend |
-| Search field | 60, 68, 330 × 50 | Top left | Atlas (section 6.4) |
-| Legend | bottom at y 895, x 60; rows 35 px apart upwards | Bottom left | Worldmap 623; the earlier atlas raised it 48 px to clear the shortcut opener and down-arrow target |
+| Search field | 60, 68, 448 × 50 | Top left, aligned with the legend | Atlas (section 6.4) |
+| Legend | bottom at y 895, x 60; rows flow from the top | Bottom left | The atlas keeps the inset above the Key guide and layer switch |
 | Key guide | 48, 925, 136 × 34 | Bottom left | Atlas, 5 px above the layer switch |
 | Layer switch | 48, 964 | Bottom left | The game's pin category button (worldmap 620) |
 | Fan-work attribution | 4 px from the left and bottom edges | Bottom left | Atlas (section 6.3) |
@@ -719,9 +719,9 @@ The vignette mask in the game starts 95.75 px from the top and −2.25 px from t
 
 - The 32 px caps end 32 px from the bottom, so the hints start 64 px from the bottom. The layer switch ends 4 px above them, giving its 68 px inset. The journal ends at least 16 px above the hints, giving its 80 px inset.
 - The card's bottom edge sits 18 px above the hints, or 82 px from the bottom. Its box leaves 16 px below it inside the anchor (section 6.8), so the anchor inset is 82 − 16 = 66 px.
-- The 48 px switch, 5 px gap, and 34 px Key guide add 87 px above the switch's inset. The legend adds a further 30 px for the down arrow, giving a bottom inset of 68 + 87 + 30 = 185 px.
+- The 48 px switch, 5 px gap, and 34 px Key guide add 87 px above the switch's inset. The legend keeps a further 30 px of clearance, giving a bottom inset of 68 + 87 + 30 = 185 px.
 
-The desktop search list keeps at least three 35 px rows. The height budget is the window less the 118 px through the bottom of the search field, the 185 px legend inset and 234 px for the legend and the upper arrow. Below 642 px tall the list can overlap the legend and stacks above it.
+The desktop legend scrolls only when it fills the room between its bottom inset and the search field. Its height budget is the window height less 313 px (185 px below the legend, 118 px through the bottom of the search field and a 10 px gap). The search popup stacks above the legend with an opaque fill and keeps its own scroll budget of the window height less 537 px, with a 105 px minimum for three 35 px rows. That gives 543 px at 1080p and 231 px at 768p.
 
 ### 9.3 Journal at 1920×1080
 
@@ -760,7 +760,7 @@ In the fixed layout:
 - The map's height uses `svh`, the viewport with browser toolbars visible. Collapsing a toolbar during a scroll leaves the map's size and the point under a pinned floor preview stable. The strip freed by the toolbar sits below the map.
 - The bottom-sheet alternative covered the same map it scrolled over. In the earlier layout at 360 × 740, the tab row, controls and a useful panel left the map under half the screen, and the page could still scroll the map away. The fixed map preserves a visible area while panels scroll above it. Below the height cutoff a fixed map of about half the screen would hide controls or leave little room for panels. In the scrolling layout the map can scroll out of view, and a pinned floor preview stays fixed while the map moves beneath it.
 - A panel takes at most the room above the map less its trigger (48 px) and two 10 px gaps. That leaves at least 164 px at the height cutoff. At 375 × 553 the 32 rem threshold now gives a fixed map and a panel cap of about 181 px.
-- The legend's fill clips its inner scroller sideways. The scroller includes 4 px for the row focus outlines on each side (section 6.5). Below 357 px wide the fill crops the centred legend on both sides.
+- The one-column legend fits between the 10 px side gutters, up to 349 px wide. Its internal scroller includes 8 px of padding for focus outlines. Below the fixed-map height cutoff the scroller is capped at 288 px, which leaves the 48 px trigger and two 10 px gaps visible on a 390 px tall screen.
 - Search results end at the map's top with a minimum of three 35 px rows. The on-screen keyboard shrinks the visual viewport while `svh` stays stable, so results can overlap the map.
 - At phone widths below 26 rem the attribution can wrap. A 16 px text line and a 24 px line with the About link, plus the 4 px bottom inset and a 4 px gap, give the floor preview a 48 px bottom gutter. Wider layouts use a 32 px gutter.
 
@@ -782,7 +782,7 @@ Atlas rule (2026-12-09), for usability on the web: the owner found the old defau
 - Forced colours: the game's frames are images and disappear; the frame becomes one `CanvasText` hairline and selected rows a 2 px `Highlight` line. Checked in Chromium's emulation only.
 - Upper case: always CSS `text-transform` on sentence-case text, only where the game's code upper-cases (section 3.3). `lang` on `html` must be the active locale.
 - Screen readers: decorative symbols and bitmaps are `aria-hidden`. Done, failed and hidden states have text, not only a colour. Not tested with a screen reader.
-- Target sizes (WCAG 2.5.8, 24 × 24 px minimum): legend rows 349 × 35, the legend's scroll arrows 38.95 × 24 (their symbols' boxes, larger than the arrows drawn in them), layer-switch arrows 35.35 × 33.25, quest rows 91 px, buttons and the search field 47–50 px.
+- WCAG 2.5.8 sets a 24 × 24 px target minimum. Desktop legend rows are 30 px and category buttons are 21 px tall. The category buttons meet the spacing exception with 2 px below and 4 px above. Legend actions are at least 35 px tall, layer-switch arrows are 35.35 × 33.25 px, quest rows are 91 px tall, and the main buttons and search field are 47–50 px tall.
 - Right-to-left: the game mirrors text alignment in `isArabicAligmentMode`; a full right-to-left page was not prototyped.
 
 ## 11. Fidelity
@@ -1080,7 +1080,7 @@ The map and journal screens at 1920 × 1080, ratios 1 and 2, against the model's
 
 An entry judged against a screenshot (fixed thresholds) is compared as opaque; every other entry is judged against its calibration.
 
-Scope: fidelity is per element. Every game element on `/design` is compared on its own: the pins (map, legend and selected), the frames, the interface symbols, and the interface parts JPEXS exported. The composite boxes and the screens are the atlas's own layout, built from game elements; they are not fidelity targets, because the atlas adds features the game does not have. The composites left out are `legend/row/*`, `legend/arrows/rest`, `keys/hint/rest`, `dialog/checkRow/*`, `dialog/shortcuts/rest`, `dialog/interior/*`, `shell/tab/selected`, `shell/region-name/rest`, `card/feature/rest`, and the other composite boxes of `/design` (buttons, layer switch, search, floor preview, quest panel). Their geometry is tested against the game's fields instead (the drawing fixes below). The groups `app screens` and `app screenshot map pins` are not built for the same reason; the pins are compared per element against JPEXS renders.
+Scope: fidelity is per element. Every game element on `/design` is compared on its own: the pins (map, legend and selected), the frames, the interface symbols, and the interface parts JPEXS exported. The composite boxes and the screens are the atlas's own layout, built from game elements; they are not fidelity targets, because the atlas adds features the game does not have. The composites left out are `legend/row/*`, `keys/hint/rest`, `dialog/checkRow/*`, `dialog/shortcuts/rest`, `dialog/interior/*`, `shell/tab/selected`, `shell/region-name/rest`, `card/feature/rest`, and the other composite boxes of `/design` (buttons, layer switch, search, floor preview, quest panel). Their geometry is tested against the game's fields instead (the drawing fixes below). The groups `app screens` and `app screenshot map pins` are not built for the same reason; the pins are compared per element against JPEXS renders.
 
 The check ran on 2026-12-09 against this branch's build with the real game's extraction, with 476 entries built from `reference/ui-reference/`, at ratios 1, 2 and 3, last after Plan 04 Task SVG moved every game element from the app's canvas to the extractor's SVG and WebP files (sections 4.3 and 7.1, docs/data-sources.md Art files). Within of compared, and open:
 
@@ -1162,7 +1162,7 @@ Open choices for the owner:
 | Choice | Options | Notes |
 |---|---|---|
 | Game artwork in a public deployment | the extractor's output of the game's symbols and bitmaps, as now | The owner's question to CD PROJEKT RED (`docs/distribution.md`) |
-| Game colours that fail WCAG 2.2 | keep (fidelity) or raise (failed title, hidden category, done objective, second line) | Section 5.3 |
+| Game colours that fail WCAG 2.2 | keep (fidelity) or raise (failed title, done objective, second line) | Section 5.3 |
 | Font family | Sofia Sans Condensed (current) or Barlow Condensed | One token and one import either way |
 | A one-type cluster's count box | at the symbol's top right (current) or at inline-end | It sits at inline-end only once a right-to-left locale ships; today it is always on the right |
 
