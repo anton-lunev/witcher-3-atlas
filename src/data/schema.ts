@@ -1158,13 +1158,15 @@ export const SearchQuest = Schema.Struct({
 });
 export type SearchQuest = typeof SearchQuest.Type;
 
-// `spots` index the file's `spots`: the merchants who sell the item, the notable containers
-// that always hold it and the herb kinds it is picked from.
+// How the item is had, as indexes in the file's `spots`: the merchants who sell it, the notable
+// containers or treasure pins that always hold it, and the herb kinds it is picked from.
 export const SearchItem = Schema.Struct({
   nameStringId: StringId,
   icon: Schema.optionalKey(ItemIconFile),
   quality: Schema.optionalKey(ItemQuality),
-  spots: Schema.NonEmptyArray(Schema.Natural),
+  sold: Schema.Array(Schema.Natural),
+  found: Schema.Array(Schema.Natural),
+  picked: Schema.Array(Schema.Natural),
 });
 export type SearchItem = typeof SearchItem.Type;
 
@@ -1191,13 +1193,29 @@ export const SearchFile = Schema.Struct({
 }).check(
   Schema.makeFilter(({ regions, spots, quests, items, cards }) => {
     const region = indexesIn("region", regions.length);
-    const spot = indexesIn("spot", spots.length);
     const quest = indexesIn("quest", quests.length);
+    // A place's verb comes from its list, so each list holds only spots of its kind.
+    const spot = (tags: ReadonlyArray<SearchSpot["_tag"]>, what: string) => (at: number) => {
+      const tag = spots[at]?._tag;
+      if (tag === undefined) return `spot ${at} is past the ${spots.length} listed`;
+      return tags.includes(tag) ? undefined : `${what} names a ${tag} spot, ${at}`;
+    };
+    const merchant = spot(["Merchant"], "a seller");
+    const holder = spot(["Container", "Pin"], "a container");
     return [
       ...[...spots, ...quests].flatMap((entry) => region(entry.region) ?? []),
-      ...items.flatMap((item) => item.spots.flatMap((at) => spot(at) ?? [])),
+      ...items.flatMap((item) => [
+        ...(item.sold.length + item.found.length + item.picked.length === 0
+          ? [`item ${item.nameStringId} has no place`]
+          : []),
+        ...item.sold.flatMap((at) => merchant(at) ?? []),
+        ...item.found.flatMap((at) => holder(at) ?? []),
+        ...item.picked.flatMap((at) => spot(["Herb"], "a herb")(at) ?? []),
+      ]),
       ...cards.flatMap((card) => [
-        ...[...card.won, ...card.sold, ...card.found].flatMap((at) => spot(at) ?? []),
+        ...card.won.flatMap((at) => spot(["Pin", "Merchant"], "a player")(at) ?? []),
+        ...card.sold.flatMap((at) => merchant(at) ?? []),
+        ...card.found.flatMap((at) => holder(at) ?? []),
         ...card.quests.flatMap((at) => quest(at) ?? []),
       ]),
     ].at(0);

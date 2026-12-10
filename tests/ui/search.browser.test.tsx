@@ -10,7 +10,16 @@ import { SearchBox, SearchListSample } from "../../src/ui/SearchBox.tsx";
 import { expectHover, fill, requestedUrls } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import { field } from "../open-app.ts";
-import { SEARCH, renderAtRegion, renderSearch, resultOption, serveSearch } from "../search-box.tsx";
+import { Schema } from "effect";
+import { SearchFile } from "../../src/data/schema.ts";
+import {
+  SEARCH,
+  renderAtRegion,
+  renderSearch,
+  resultOption,
+  serveSearch,
+  serveSearchFile,
+} from "../search-box.tsx";
 
 const PLACES = [
   featureJson("fixture_crossing", "RoadSign", 100, 50, { nameStringId: "9000001" }),
@@ -462,6 +471,110 @@ test("a group shows its first results and a Show all option, and an agent sees e
   expect(result.ok, result.error?.message).toBe(true);
   await expect.poll(names).toHaveLength(7);
   await expect.element(more).not.toBeInTheDocument();
+});
+
+// Wolfsbane: picked from a herb, found in a chest, sold by two merchants, at known places.
+const WOLFSBANE = Schema.decodeSync(SearchFile)({
+  regions: ["fixture-land"],
+  kinds: [],
+  spots: [
+    {
+      _tag: "Merchant",
+      region: 0,
+      sel: "fixture-land/Herbalist/a",
+      pinType: "Herbalist",
+      kinds: ["Herbalist"],
+      name: "9100101",
+      x: 0,
+      y: 0,
+    },
+    {
+      _tag: "Merchant",
+      region: 0,
+      sel: "fixture-land/Herbalist/b",
+      pinType: "Herbalist",
+      kinds: ["Herbalist"],
+      name: "9100102",
+      x: 100,
+      y: 100,
+    },
+    {
+      _tag: "Herb",
+      region: 0,
+      sel: "fixture-land/W3Herb/wolfsbane/500/500/0",
+      item: "wolfsbane",
+      count: 7,
+      x: 500,
+      y: 500,
+    },
+    {
+      _tag: "Container",
+      region: 0,
+      sel: "fixture-land/Container/chest",
+      kind: "chest",
+      x: 90,
+      y: 95,
+    },
+  ],
+  quests: [],
+  items: [
+    { nameStringId: "9100110", sold: [0, 1], found: [3], picked: [2] },
+    { nameStringId: "9100111", sold: [0], found: [], picked: [] },
+  ],
+  cards: [],
+});
+const WOLFSBANE_NAMES = {
+  "9100101": "Ada",
+  "9100102": "Bert",
+  "9100110": "Wolfsbane",
+  "9100111": "Wolf pelt",
+};
+
+test("an item is one row; choosing it lists its places, nearest the map's centre first, and Back returns", async () => {
+  serveSearchFile(WOLFSBANE, WOLFSBANE_NAMES);
+  await renderSearch(chosen, { x: 95, y: 95 });
+  await field().fill("wolf");
+  const item = option("Wolfsbane");
+  await expect
+    .element(item)
+    .toHaveAccessibleName("Wolfsbane, Picked at 7 spots · Sold by 2 merchants · Found in 1 place");
+  expect(names()).toEqual(["Wolf pelt", "Wolfsbane"]);
+  await item.click();
+  const where = page.getByRole("group", { name: fill(en.search.placesOf, { name: "Wolfsbane" }) });
+  await expect.element(where).toBeVisible();
+  await expect.element(field()).toHaveValue("wolf");
+  expect(picked()).toEqual([]);
+  // The herb's spots spread over the region, so they come first; then the nearest place.
+  expect(options()).toEqual([
+    null,
+    "Wolfsbane, Picked at 7 spots · Velen",
+    "Wolfsbane, Found in Chest · Velen",
+    "Wolfsbane, Sold by Bert · Velen",
+    "Wolfsbane, Sold by Ada · Velen",
+  ]);
+  await expect.element(page.getByRole("option").first()).toHaveAccessibleName(en.search.back);
+  await page.getByRole("option", { name: en.search.back }).click();
+  await expect.element(item).toBeVisible();
+  await expect.element(field()).toHaveValue("wolf");
+  await item.click();
+  await option("Wolfsbane").first().click();
+  expect(picked()).toEqual(["fixture-land/W3Herb/wolfsbane/500/500/0"]);
+});
+
+test("an agent opens an item's places by the item's option name and chooses one of them", async () => {
+  serveSearchFile(WOLFSBANE, WOLFSBANE_NAMES);
+  await renderSearch(chosen, { x: 0, y: 0 });
+  const step = async (value: string) => {
+    const result = await agent.act({
+      steps: [{ ref: en.search.label, action: "setValue", args: [value] }],
+    });
+    expect(result.ok, result.error?.message).toBe(true);
+  };
+  await step("wolf");
+  await step("Wolfsbane, Picked at 7 spots · Sold by 2 merchants · Found in 1 place");
+  await expect.element(page.getByRole("option", { name: en.search.back })).toBeVisible();
+  await step("Wolfsbane, Sold by Ada · Velen");
+  await expect.poll(picked).toEqual(["fixture-land/Herbalist/a"]);
 });
 
 test("the index is asked for when the field is first used, never with the page", async () => {

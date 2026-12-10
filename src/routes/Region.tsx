@@ -558,6 +558,10 @@ function RegionPage(): ReactNode {
         >
           <SearchBox
             region={id}
+            centre={() => {
+              const [x, y] = map?.getView().getCenter() ?? [];
+              return x === undefined || y === undefined ? undefined : { x, y };
+            }}
             ref={searchField}
             keyShortcuts={ariaKeys(["search", "searchPalette"])}
             onChoose={(target) => {

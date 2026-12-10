@@ -199,9 +199,15 @@
     "map": "Map",
     "soldBy": "Sold by {{name}}",
     "wonFrom": "Won from {{name}}",
-    "foundIn": "In: {{container}}",
-    "picked_one": "Picked at {{count}} spot",
-    "picked_other": "Picked at {{count}} spots",
+    "foundIn": "Found in {{container}}",
+    "picked_one": "Picked at {{formatted}} spot",
+    "picked_other": "Picked at {{formatted}} spots",
+    "soldByCount_one": "Sold by {{formatted}} merchant",
+    "soldByCount_other": "Sold by {{formatted}} merchants",
+    "foundInCount_one": "Found in {{formatted}} place",
+    "foundInCount_other": "Found in {{formatted}} places",
+    "placesOf": "Where to get {{name}}",
+    "back": "Back to all results",
     "reward": "Reward in {{quest}}",
     "groups": {
       "places": "Places",
@@ -214,7 +220,7 @@
       "places": "Show all {{formatted}} places",
       "quests": "Show all {{formatted}} quests",
       "people": "Show all {{formatted}} merchants and characters",
-      "items": "Show all {{formatted}} item results",
+      "items": "Show all {{formatted}} items",
       "cards": "Show all {{formatted}} Gwent card results"
     }
   },

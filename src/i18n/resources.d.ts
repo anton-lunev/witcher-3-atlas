@@ -332,8 +332,11 @@ export default interface Resources {
       "switch": "{{name}}, choose another region"
     },
     "search": {
+      "back": "Back to all results",
       "failed": "The search could not load. Try again later.",
-      "foundIn": "In: {{container}}",
+      "foundIn": "Found in {{container}}",
+      "foundInCount_one": "Found in {{formatted}} place",
+      "foundInCount_other": "Found in {{formatted}} places",
       "groups": {
         "cards": "Gwent cards",
         "items": "Items",
@@ -346,7 +349,7 @@ export default interface Resources {
       "map": "Map",
       "more": {
         "cards": "Show all {{formatted}} Gwent card results",
-        "items": "Show all {{formatted}} item results",
+        "items": "Show all {{formatted}} items",
         "people": "Show all {{formatted}} merchants and characters",
         "places": "Show all {{formatted}} places",
         "quests": "Show all {{formatted}} quests"
@@ -354,15 +357,18 @@ export default interface Resources {
       "near": "near {{place}}",
       "noResults": "Nothing found",
       "numbered": "{{name}} ({{number}})",
-      "picked_one": "Picked at {{count}} spot",
-      "picked_other": "Picked at {{count}} spots",
+      "picked_one": "Picked at {{formatted}} spot",
+      "picked_other": "Picked at {{formatted}} spots",
       "placeholder": "Search…",
+      "placesOf": "Where to get {{name}}",
       "resultCount_one": "{{formatted}} result found",
       "resultCount_other": "{{formatted}} results found",
       "results": "Search results",
       "reward": "Reward in {{quest}}",
       "rowLabel": "{{name}}, {{detail}}",
       "soldBy": "Sold by {{name}}",
+      "soldByCount_one": "Sold by {{formatted}} merchant",
+      "soldByCount_other": "Sold by {{formatted}} merchants",
       "wonFrom": "Won from {{name}}"
     },
     "shortcuts": {

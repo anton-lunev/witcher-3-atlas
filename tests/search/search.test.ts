@@ -24,6 +24,8 @@ const strings = Schema.decodeSync(StringsFile)({
     "32": "Griffin School Gear",
     "40": "Griffin silver sword",
     "41": "Griffin steel sword",
+    "14": "Hidden Treasure",
+    "42": "Celandine",
     "50": "Crach an Craite",
   },
 });
@@ -91,6 +93,24 @@ const file = Schema.decodeSync(SearchFile)({
       kinds: ["Blacksmith", "Armorer"],
       near: "11",
     },
+    {
+      _tag: "Herb",
+      region: 0,
+      sel: "velen/W3Herb/celandine/900/900/0",
+      item: "celandine",
+      count: 12,
+      x: 900,
+      y: 900,
+      near: "10",
+    },
+    {
+      _tag: "Pin",
+      region: 1,
+      sel: "skellige/TreasureHuntMappin/hoard",
+      pinType: "TreasureHuntMappin",
+      name: "14",
+      near: "11",
+    },
   ],
   quests: [
     {
@@ -119,11 +139,14 @@ const file = Schema.decodeSync(SearchFile)({
     },
   ],
   items: [
-    { nameStringId: "40", spots: [2, 5] },
-    { nameStringId: "41", spots: [5] },
+    { nameStringId: "40", sold: [2], found: [5, 9], picked: [] },
+    { nameStringId: "41", sold: [], found: [5], picked: [] },
+    { nameStringId: "42", sold: [2, 3], found: [], picked: [8] },
   ],
-  cards: [{ nameStringId: "50", won: [4], sold: [], found: [5], quests: [1] }],
+  cards: [{ nameStringId: "50", won: [4], sold: [], found: [5, 9], quests: [1] }],
 });
+
+const encoded = Schema.encodeSync(SearchFile)(file);
 
 let index: SearchIndex;
 beforeAll(async () => {
@@ -183,7 +206,8 @@ test("groups come in a fixed order, places and quests before the items in contai
       "cards",
       [
         "Crach an Craite, Won from Crach an Craite · near Kaer Trolde · Skellige",
-        "Crach an Craite, In: Chest · near Kaer Trolde · Skellige",
+        "Crach an Craite, Found in Chest · near Kaer Trolde · Skellige",
+        "Crach an Craite, Found in Hidden Treasure · near Kaer Trolde · Skellige",
         "Crach an Craite, Reward in Gwent: Skellige Style · near Kaer Trolde · Skellige",
       ],
     ],
@@ -207,15 +231,57 @@ test("every row says where it is: its region, its nearest named place, and what 
   );
 });
 
-test("an item is one row for each place that gives it, the current region's first", () => {
-  expect(index.search("silver sword").get("items")?.map(labelOf)).toEqual([
-    "Griffin silver sword, Sold by Blacksmith · near Crow's Perch · Velen",
-    "Griffin silver sword, In: Chest · near Kaer Trolde · Skellige",
+test("an item is one row that sums up where it is had", () => {
+  expect(index.search("sword").get("items")?.map(labelOf)).toEqual([
+    "Griffin steel sword, Found in 1 place",
+    "Griffin silver sword, Sold by 1 merchant · Found in 2 places",
   ]);
-  expect(index.search("silver sword", SKELLIGE).get("items")?.map(labelOf)).toEqual([
-    "Griffin silver sword, In: Chest · near Kaer Trolde · Skellige",
+  expect(index.search("celandine").get("items")?.map(labelOf)).toEqual([
+    "Celandine, Picked at 12 spots · Sold by 2 merchants",
+  ]);
+});
+
+test("an item's places say how each gives it: sold by a merchant, found in a container or a pin, picked from a herb", () => {
+  const sword = index.search("silver sword").get("items")?.[0] ?? fail();
+  expect(index.places(sword.key, SKELLIGE)?.map(labelOf)).toEqual([
+    "Griffin silver sword, Found in Chest · near Kaer Trolde · Skellige",
+    "Griffin silver sword, Found in Hidden Treasure · near Kaer Trolde · Skellige",
     "Griffin silver sword, Sold by Blacksmith · near Crow's Perch · Velen",
   ]);
+});
+
+test("an item's places start in the current region, nearest the view, and a herb's spots never come after its sellers for being a herb", () => {
+  const celandine = index.search("celandine").get("items")?.[0] ?? fail();
+  const picked = "Celandine, Picked at 12 spots · near Crow's Perch · Velen";
+  // A herb's spots spread over its region, so they are as near as any place in it.
+  expect(index.places(celandine.key, VELEN, { x: 400, y: 400 })?.map(labelOf)).toEqual([
+    picked,
+    "Celandine (1), Sold by Blacksmith · near Crow's Perch · Velen",
+    "Celandine (2), Sold by Blacksmith · near Crow's Perch · Velen",
+  ]);
+  expect(index.places(celandine.key, SKELLIGE)?.map(labelOf)[0]).toBe(picked);
+  expect(index.places("quest:0", VELEN)).toBeUndefined();
+});
+
+test("the file never names a non-merchant as a seller, nor a merchant as a container, nor a pin as a herb", () => {
+  const decode = Schema.decodeUnknownSync(SearchFile);
+  const withItem = (item: object) => ({ ...encoded, items: [item] });
+  expect(() =>
+    decode(withItem({ nameStringId: "40", sold: [9], found: [], picked: [] })),
+  ).toThrow();
+  expect(() =>
+    decode(withItem({ nameStringId: "40", sold: [], found: [2], picked: [] })),
+  ).toThrow();
+  expect(() =>
+    decode(withItem({ nameStringId: "40", sold: [], found: [], picked: [5] })),
+  ).toThrow();
+  expect(() => decode(withItem({ nameStringId: "40", sold: [], found: [], picked: [] }))).toThrow();
+  expect(() =>
+    decode({
+      ...encoded,
+      cards: [{ nameStringId: "50", won: [5], sold: [], found: [], quests: [] }],
+    }),
+  ).toThrow();
 });
 
 test("the current region's place comes first among equal matches", () => {
@@ -235,13 +301,19 @@ test("a row is found again by its key, also one the list would number", () => {
   });
   const sword = index.search("steel sword").get("items")?.[0] ?? fail();
   expect(index.row(sword.key)).toEqual(sword);
+  const chest = index.places(sword.key)?.[0] ?? fail();
+  expect(index.row(chest.key)).toEqual(chest);
   expect(index.row("item:99@0")).toBeUndefined();
   expect(index.row("nonsense")).toBeUndefined();
 });
 
 test("every key in a result is unique", () => {
-  for (const query of ["crach", "griffin", "blacksmith", "sword"]) {
-    const keys = [...index.search(query).values()].flat().map((row) => row.key);
+  for (const query of ["crach", "griffin", "blacksmith", "sword", "celandine"]) {
+    const rows = [...index.search(query).values()].flat();
+    const keys = [
+      ...rows.map((row) => row.key),
+      ...rows.flatMap((row) => index.places(row.key) ?? []).map((row) => row.key),
+    ];
     expect(new Set(keys).size).toBe(keys.length);
   }
 });
@@ -255,7 +327,7 @@ test("no tokens and no match both return nothing", () => {
 test("an index is reused for the same file and strings", () => {
   expect(buildIndex({ file, strings, legend: undefined, entry })).toBe(index);
   expect(buildIndex({ file, strings: undefined, legend: undefined, entry })).not.toBe(index);
-  expect(index.size).toBe(2 + 7 + 3 + 2 + 1);
+  expect(index.size).toBe(2 + 8 + 3 + 3 + 1);
 });
 
 function fail(): never {

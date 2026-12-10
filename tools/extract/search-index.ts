@@ -41,6 +41,15 @@ export interface SearchSources {
   readonly gwent?: GwentFile | undefined;
 }
 
+/** How an item is had: the merchants who sell it, what always holds it, the herbs it grows on. */
+interface Places {
+  readonly sold: Set<number>;
+  readonly found: Set<number>;
+  readonly picked: Set<number>;
+}
+const PLACE_KINDS = ["sold", "found", "picked"] as const satisfies ReadonlyArray<keyof Places>;
+const noPlaces = (): Places => ({ sold: new Set(), found: new Set(), picked: new Set() });
+
 /** Signposts and harbours: the game's named places, which every result is placed by. */
 const PLACE_PINS = new Set(["RoadSign", "Harbor"]);
 /** A harbour this close to a signpost of its name is the same destination (`docs/ui.md` section 7.6). */
@@ -111,7 +120,7 @@ export function searchIndex(sources: SearchSources): SearchFile {
   const questAt = new Map<string, number>();
   const pinAt = new Map<FeatureId, number>();
   const merchantAt = new Map<MerchantId, number>();
-  const itemSpots = new Map<string, Set<number>>();
+  const itemPlaces = new Map<string, Places>();
   const cardFound = new Map<string, Set<number>>();
   const kinds = new Map<string, StringId>();
   const paired = new Map<FeatureId, ReadonlyArray<MerchantId>>();
@@ -125,11 +134,12 @@ export function searchIndex(sources: SearchSources): SearchFile {
       card.sources.flatMap((source) => (source._tag === "Container" ? [source.table] : [])),
     ),
   );
-  const giveItem = (item: string, spot: number) => {
-    const known = itemSpots.get(item);
-    if (known === undefined) itemSpots.set(item, new Set([spot]));
-    else known.add(spot);
+  const giveItem = (item: string, how: keyof Places, spot: number) => {
+    const known = itemPlaces.get(item) ?? noPlaces();
+    itemPlaces.set(item, known);
+    known[how].add(spot);
   };
+  const tables = new Map(sources.loot?.tables.map((table) => [table.id, table]));
 
   sources.regions.forEach((region, regionIndex) => {
     const places = region.features.flatMap((feature): ReadonlyArray<Place> =>
@@ -177,7 +187,6 @@ export function searchIndex(sources: SearchSources): SearchFile {
         kinds.set(kind.pinType, kind.nameStringId);
       }
     }
-    const tables = new Map(sources.loot?.tables.map((table) => [table.id, table]));
     for (const merchant of merchants?.merchants ?? []) {
       const phases = [merchant, ...merchant.alternatives];
       const index = phases.findIndex(({ location }) => location._tag !== "Unresolved");
@@ -198,7 +207,7 @@ export function searchIndex(sources: SearchSources): SearchFile {
         ...placed(at, phase.interior?.floorId, merchant.nameStringId),
       });
       for (const table of merchant.stock) {
-        for (const entry of tables.get(table)?.entries ?? []) giveItem(entry.item, spot);
+        for (const entry of tables.get(table)?.entries ?? []) giveItem(entry.item, "sold", spot);
       }
     }
 
@@ -226,7 +235,7 @@ export function searchIndex(sources: SearchSources): SearchFile {
       );
       if (featured === undefined || items.length === 0) continue;
       const spot = containerSpot(featured, container);
-      for (const item of items) giveItem(item, spot);
+      for (const item of items) giveItem(item, "found", spot);
     }
     const full = region.containers;
     for (const container of full?.containers ?? []) {
@@ -255,7 +264,7 @@ export function searchIndex(sources: SearchSources): SearchFile {
       if (herbs === undefined || x === undefined || y === undefined || z === undefined) continue;
       const floorIndex = inside.get(first);
       const floor = floorIndex === undefined ? undefined : herbs.floors[floorIndex]?.floor;
-      giveItem(kind.item, spots.length);
+      giveItem(kind.item, "picked", spots.length);
       spots.push({
         _tag: "Herb",
         sel: `${herbs.region}/W3Herb/${kind.item}/${x}/${y}/${z}` as string as FeatureId,
@@ -283,33 +292,27 @@ export function searchIndex(sources: SearchSources): SearchFile {
   });
 
   const cardItems = new Set(sources.gwent?.cards.flatMap((card) => card.item ?? []));
-  const byName = new Map<StringId, { item: SearchItem; spots: Set<number> }>();
+  const ascending = (values: Iterable<number>) => [...new Set(values)].toSorted(Order.Number);
+  const byName = new Map<StringId, { first: LootFile["items"][number]; places: Places }>();
   for (const item of sources.loot?.items ?? []) {
-    const given = itemSpots.get(item.id);
+    const given = itemPlaces.get(item.id);
     if (item.nameStringId === undefined || given === undefined || cardItems.has(item.id)) continue;
     const known = byName.get(item.nameStringId);
-    if (known !== undefined) {
-      for (const spot of given) known.spots.add(spot);
+    if (known === undefined) {
+      byName.set(item.nameStringId, { first: item, places: given });
       continue;
     }
-    byName.set(item.nameStringId, {
-      item: {
-        nameStringId: item.nameStringId,
-        ...(item.icon === undefined ? {} : { icon: item.icon }),
-        ...(item.quality === undefined ? {} : { quality: item.quality }),
-        spots: [0],
-      },
-      spots: new Set(given),
-    });
+    for (const how of PLACE_KINDS) for (const spot of given[how]) known.places[how].add(spot);
   }
-  const items = [...byName.values()].flatMap(
-    ({ item, spots: given }): ReadonlyArray<SearchItem> => {
-      const [first, ...rest] = [...given].toSorted(Order.Number);
-      return first === undefined ? [] : [{ ...item, spots: [first, ...rest] }];
-    },
-  );
+  const items = [...byName].map(([nameStringId, { first, places }]): SearchItem => ({
+    nameStringId,
+    ...(first.icon === undefined ? {} : { icon: first.icon }),
+    ...(first.quality === undefined ? {} : { quality: first.quality }),
+    sold: ascending(places.sold),
+    found: ascending(places.found),
+    picked: ascending(places.picked),
+  }));
 
-  const ascending = (values: Iterable<number>) => [...new Set(values)].toSorted(Order.Number);
   const players = new Map(sources.gwent?.players.map((player) => [player.id, player]));
   const cards = (sources.gwent?.cards ?? []).flatMap((card): ReadonlyArray<SearchCard> => {
     if (card.nameStringId === undefined) return [];

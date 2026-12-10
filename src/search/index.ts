@@ -2,6 +2,7 @@ import i18next from "i18next";
 import MiniSearch from "minisearch";
 import { containerTitle } from "../data/catalog.ts";
 import { pinTypeLabel, plainGameText, regionName, textOf } from "../data/names.ts";
+import { formatNumber } from "../i18n/numbers.ts";
 import type {
   AtlasEntry,
   ItemIconFile,
@@ -28,6 +29,18 @@ export type SearchTarget =
   | { readonly kind: "quest"; readonly region: RegionId; readonly quest: SearchQuest }
   | { readonly kind: "spot"; readonly region: RegionId; readonly spot: SearchSpot };
 
+// An item row opens a list of the item's places rather than a place.
+export interface ItemTarget {
+  readonly kind: "item";
+  readonly item: number;
+}
+
+// The map's centre, in metres.
+export interface ViewCentre {
+  readonly x: number;
+  readonly y: number;
+}
+
 export type SearchIcon =
   | { readonly kind: "pin"; readonly pinType: string }
   | { readonly kind: "item"; readonly file: ItemIconFile | undefined; readonly quality?: number }
@@ -41,7 +54,7 @@ export interface SearchRow {
   // What the row is, where it is: "Sold by Hattori · near Hierarch Square · Novigrad".
   readonly detail: string;
   readonly icon: SearchIcon;
-  readonly target: SearchTarget;
+  readonly target: SearchTarget | ItemTarget;
 }
 
 export type SearchResults = ReadonlyMap<SearchGroup, ReadonlyArray<SearchRow>>;
@@ -51,6 +64,13 @@ export interface SearchIndex {
   search(query: string, current?: RegionId): SearchResults;
   // A row by its key, for an agent that names one the list does not show.
   row(key: string, current?: RegionId): SearchRow | undefined;
+  // An item row's places: the current region's first, nearest `centre` first; undefined for any
+  // other row.
+  places(
+    key: string,
+    current?: RegionId,
+    centre?: ViewCentre,
+  ): ReadonlyArray<SearchRow> | undefined;
   // A row an agent names by its pin id, its key, its option's name, or a name no other row has.
   find(text: string, current?: RegionId): SearchRow | undefined;
 }
@@ -62,6 +82,8 @@ interface SearchDocument {
   readonly length: number;
   readonly region?: number;
 }
+
+type Giving = "sold" | "won" | "found" | "picked";
 
 const QUEST_TYPES = {
   main: "quests.type.main",
@@ -252,28 +274,85 @@ class MiniSearchIndex implements SearchIndex {
     };
   }
 
-  // Where a giver is: the merchant's or player's name, a container's kind, a herb's spread.
-  #source(at: number, verb: "soldBy" | "wonFrom" | "foundIn"): string {
+  // How a place gives a thing, by the list that names it: the file holds only merchants in
+  // `sold`, containers and pins in `found`, herbs in `picked`.
+  #source(at: number, how: Giving): string {
     const spot = this.#data.file.spots[at];
     if (spot === undefined) return "";
-    if (spot._tag === "Herb") return i18next.t("search.picked", { count: spot.count });
-    if (spot._tag === "Container") {
-      return i18next.t("search.foundIn", { container: this.#spotName(spot) });
+    const name = this.#spotName(spot);
+    switch (how) {
+      case "picked":
+        return i18next.t("search.picked", {
+          count: spot._tag === "Herb" ? spot.count : 1,
+          formatted: formatNumber(spot._tag === "Herb" ? spot.count : 1, i18next.resolvedLanguage),
+        });
+      case "found":
+        return i18next.t("search.foundIn", { container: name });
+      case "won":
+        return i18next.t("search.wonFrom", { name });
+      case "sold":
+        return i18next.t("search.soldBy", { name });
     }
-    return i18next.t(verb === "wonFrom" ? "search.wonFrom" : "search.soldBy", {
-      name: this.#spotName(spot),
-    });
   }
 
-  // A row's region first when it is the current one, then the file's order.
-  #byRegion(spots: ReadonlyArray<number>, current: number): ReadonlyArray<number> {
-    const region = (at: number) => this.#data.file.spots[at]?.region ?? 0;
+  // The current region's places first, nearest `centre` first, then the other regions in the
+  // file's order. A herb's spots spread over its region, so they count as near as anything in it;
+  // the rest go by their nearest named place, never by their kind.
+  #nearest(
+    spots: ReadonlyArray<number>,
+    current: number,
+    centre: ViewCentre | undefined,
+  ): ReadonlyArray<number> {
+    const { spots: all } = this.#data.file;
+    const distance = (at: number) => {
+      const spot = all[at];
+      if (spot === undefined || spot._tag === "Herb") return 0;
+      if (spot.region !== current || centre === undefined) return 1;
+      return spot.x === undefined || spot.y === undefined
+        ? Infinity
+        : Math.hypot(spot.x - centre.x, spot.y - centre.y);
+    };
+    const near = (at: number) => game(this.#data.strings, all[at]?.near) ?? "";
+    const region = (at: number) => all[at]?.region ?? 0;
     return spots.toSorted(
       (a, b) =>
         Number(region(b) === current) - Number(region(a) === current) ||
         region(a) - region(b) ||
+        distance(a) - distance(b) ||
+        near(a).localeCompare(near(b), i18next.resolvedLanguage) ||
         a - b,
     );
+  }
+
+  // One row per place, the thing's own name before how and where the place gives it.
+  #givers(
+    id: string,
+    name: string | undefined,
+    icon: SearchIcon,
+    lists: ReadonlyArray<readonly [Giving, ReadonlyArray<number>]>,
+    current: number,
+    centre?: ViewCentre,
+  ): Array<SearchRow> {
+    const how = new Map(lists.flatMap(([giving, spots]) => spots.map((at) => [at, giving])));
+    return this.#nearest([...how.keys()], current, centre).flatMap((at) => {
+      const row = this.#spotRow(
+        `${id}@${at}`,
+        at,
+        name,
+        this.#source(at, how.get(at) ?? "found"),
+        icon,
+      );
+      return row === undefined ? [] : [row];
+    });
+  }
+
+  #itemIcon(at: number): SearchIcon {
+    const item = this.#data.file.items[at];
+    return {
+      kind: "item",
+      file: item?.icon,
+      ...(item?.quality === undefined ? {} : { quality: item.quality }),
+    };
   }
 
   #rows(id: string, current: number): ReadonlyArray<readonly [SearchGroup, SearchRow]> {
@@ -311,34 +390,48 @@ class MiniSearchIndex implements SearchIndex {
       }
       case "item": {
         const item = file.items[at];
-        if (item === undefined) return [];
-        const name = game(strings, item.nameStringId);
-        const icon: SearchIcon = {
-          kind: "item",
-          file: item.icon,
-          ...(item.quality === undefined ? {} : { quality: item.quality }),
+        const name = game(strings, item?.nameStringId);
+        if (item === undefined || name === undefined) return [];
+        const language = i18next.resolvedLanguage;
+        const count = (key: "search.soldByCount" | "search.foundInCount", total: number) =>
+          total === 0
+            ? undefined
+            : i18next.t(key, { count: total, formatted: formatNumber(total, language) });
+        const picked = item.picked.reduce(
+          (sum, spot) =>
+            sum + (file.spots[spot]?._tag === "Herb" ? (file.spots[spot]?.count ?? 0) : 0),
+          0,
+        );
+        const detail = [
+          picked === 0
+            ? undefined
+            : i18next.t("search.picked", {
+                count: picked,
+                formatted: formatNumber(picked, language),
+              }),
+          count("search.soldByCount", item.sold.length),
+          count("search.foundInCount", item.found.length),
+        ]
+          .filter((part) => part !== undefined)
+          .join(" · ");
+        const row: SearchRow = {
+          key: id,
+          name,
+          detail,
+          icon: this.#itemIcon(at),
+          target: { kind: "item", item: at },
         };
-        return this.#byRegion(item.spots, current).flatMap((spot) => {
-          const row = this.#spotRow(
-            `${id}@${spot}`,
-            spot,
-            name,
-            this.#source(spot, "soldBy"),
-            icon,
-          );
-          return row === undefined ? [] : [["items", row] as const];
-        });
+        return [["items", row]];
       }
       case "card": {
         const card = file.cards[at];
         if (card === undefined) return [];
         const name = game(strings, card.nameStringId);
         const icon: SearchIcon = { kind: "card", file: card.picture };
-        const given = (spots: ReadonlyArray<number>, verb: "soldBy" | "wonFrom" | "foundIn") =>
-          this.#byRegion(spots, current).flatMap((spot) => {
-            const row = this.#spotRow(`${id}@${spot}`, spot, name, this.#source(spot, verb), icon);
-            return row === undefined ? [] : [["cards", row] as const];
-          });
+        const given = (spots: ReadonlyArray<number>, how: Giving) =>
+          this.#givers(id, name, icon, [[how, spots]], current).map(
+            (row) => ["cards", row] as const,
+          );
         const quests = card.quests.flatMap((quest) => {
           const title = game(strings, file.quests[quest]?.titleStringId);
           const how =
@@ -347,9 +440,9 @@ class MiniSearchIndex implements SearchIndex {
           return row === undefined ? [] : [["cards", row] as const];
         });
         return [
-          ...given(card.won, "wonFrom"),
-          ...given(card.sold, "soldBy"),
-          ...given(card.found, "foundIn"),
+          ...given(card.won, "won"),
+          ...given(card.sold, "sold"),
+          ...given(card.found, "found"),
           ...quests,
         ];
       }
@@ -388,7 +481,32 @@ class MiniSearchIndex implements SearchIndex {
   row(key: string, current?: RegionId): SearchRow | undefined {
     const here = current === undefined ? -1 : this.#regionIds.indexOf(current);
     const [document = ""] = key.split("@");
-    return this.#rows(document, here).find(([, row]) => row.key === key)?.[1];
+    const rows = document.startsWith("item:")
+      ? [
+          ...this.#rows(document, here).map(([, row]) => row),
+          ...(this.places(document, current) ?? []),
+        ]
+      : this.#rows(document, here).map(([, row]) => row);
+    return rows.find((row) => row.key === key);
+  }
+
+  places(
+    key: string,
+    current?: RegionId,
+    centre?: ViewCentre,
+  ): ReadonlyArray<SearchRow> | undefined {
+    const [kind, rest = ""] = key.split(/:(.*)/su);
+    const at = Number(rest);
+    const item = kind === "item" ? this.#data.file.items[at] : undefined;
+    if (item === undefined) return undefined;
+    const here = current === undefined ? -1 : this.#regionIds.indexOf(current);
+    const lists = [
+      ["picked", item.picked],
+      ["found", item.found],
+      ["sold", item.sold],
+    ] as const;
+    const name = game(this.#data.strings, item.nameStringId);
+    return numbered(this.#givers(key, name, this.#itemIcon(at), lists, here, centre));
   }
 
   find(text: string, current?: RegionId): SearchRow | undefined {

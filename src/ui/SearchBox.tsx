@@ -39,6 +39,7 @@ import {
   type SearchRow,
   SEARCH_GROUPS,
   type SearchTarget,
+  type ViewCentre,
 } from "../search/index.ts";
 import { parseRegionSearch } from "../state/url.ts";
 import { pickedHerbsAtom, questJournalAtom } from "../state/preferences.ts";
@@ -48,6 +49,10 @@ import { QUALITY } from "./ItemList.tsx";
 const RESULT_ROW = "bg-w3-row w3-type-row px-2.5 py-1 text-w3-text";
 const RESULT_OPTION = `w3-sel-map ${RESULT_ROW} min-h-8.75 cursor-pointer wrap-anywhere transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:after:visible`;
 const MORE = "more:";
+const BACK = "back:";
+// The group of an item's places, which choosing the item opens in the list.
+const WHERE = "where";
+type ListGroup = SearchGroup | typeof WHERE;
 // docs/ui.md section 6.4: the zoom a result in another region opens at, in metres per CSS pixel.
 const RESULT_RESOLUTION = 0.5;
 
@@ -65,7 +70,8 @@ const MORE_LABELS = {
   people: "search.more.people",
   items: "search.more.items",
   cards: "search.more.cards",
-} as const satisfies Record<SearchGroup, string>;
+  where: "search.more.places",
+} as const satisfies Record<ListGroup, string>;
 
 function SearchInput({
   live = false,
@@ -195,12 +201,15 @@ export function SearchListSample(props: { readonly text: string }): ReactNode {
 
 export function SearchBox({
   region,
+  centre,
   onChoose,
   ref,
   keyShortcuts,
 }: {
   // The page's region: its results go to `onChoose`, the others open their region.
   readonly region?: RegionId | undefined;
+  // The map's centre: an item's places in the page's region come nearest it first.
+  readonly centre?: (() => ViewCentre | undefined) | undefined;
   readonly onChoose?: ((target: SearchTarget) => void) | undefined;
   readonly ref?: Ref<HTMLInputElement> | undefined;
   readonly keyShortcuts?: string | undefined;
@@ -211,7 +220,13 @@ export function SearchBox({
   const [, setPickedHerbs] = useAtom(pickedHerbsAtom);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const [expanded, setExpanded] = useState<ReadonlyArray<SearchGroup>>([]);
+  const [expanded, setExpanded] = useState<ReadonlyArray<ListGroup>>([]);
+  // The item whose places the list shows, the query that found it, and the centre they sort by.
+  const [opened, setOpened] = useState<{
+    readonly key: string;
+    readonly query: string;
+    readonly centre: ViewCentre | undefined;
+  }>();
   // The index loads on the field's first use, never with the page (docs/ui.md section 6.4).
   const [wanted, setWanted] = useState(false);
   const highlighted = useRef<string | null>(null);
@@ -224,26 +239,41 @@ export function SearchBox({
   const file = successOf(fileResult);
   const index = file === undefined ? undefined : buildIndex({ file, strings, legend, entry });
   const typed = query.trim() !== "";
-  const results = typed && index !== undefined ? index.search(query, region) : new Map();
-  const groups = [...results].map(([group, rows]: [SearchGroup, ReadonlyArray<SearchRow>]) => {
-    const all = expanded.includes(group) || rows.length <= GROUP_PREVIEW;
-    return { group, rows: all ? rows : rows.slice(0, GROUP_PREVIEW), total: rows.length, all };
-  });
-  const moreLabel = (group: SearchGroup, total: number) =>
+  const openedItem = opened === undefined ? undefined : index?.row(opened.key, region);
+  const places =
+    opened === undefined || openedItem === undefined
+      ? undefined
+      : index?.places(opened.key, region, opened.centre);
+  const results: ReadonlyArray<readonly [ListGroup, string, ReadonlyArray<SearchRow>]> =
+    openedItem !== undefined && places !== undefined
+      ? [[WHERE, t("search.placesOf", { name: openedItem.name }), places]]
+      : typed && index !== undefined
+        ? [...index.search(query, region)].map(
+            ([group, rows]: readonly [SearchGroup, ReadonlyArray<SearchRow>]) =>
+              [group, t(GROUP_NAMES[group]), rows] as const,
+          )
+        : [];
+  const moreLabel = (group: ListGroup, total: number) =>
     t(MORE_LABELS[group], { formatted: formatNumber(total, i18n.resolvedLanguage) });
-  const items: ListData = groups.map(({ group, rows, total, all }) => ({
+  const groups = results.map(([group, label, rows]) => {
+    const all = expanded.includes(group) || rows.length <= GROUP_PREVIEW;
+    const more = all
+      ? undefined
+      : { value: `${MORE}${group}`, label: moreLabel(group, rows.length) };
+    return { group, label, rows: all ? rows : rows.slice(0, GROUP_PREVIEW), more };
+  });
+  const backLabel = t("search.back");
+  const items: ListData = groups.map(({ group, label, rows, more }) => ({
     type: "group" as const,
-    label: t(GROUP_NAMES[group]),
+    label,
     items: [
+      ...(group === WHERE ? [{ value: BACK, label: backLabel }] : []),
       ...rows.map((row) => ({ value: row.key, label: labelOf(row) })),
-      ...(all ? [] : [{ value: `${MORE}${group}`, label: moreLabel(group, total) }]),
+      ...(more === undefined ? [] : [more]),
     ],
   }));
   const shownRows = groups.flatMap(({ rows }) => rows);
-  const count = [...results.values()].reduce(
-    (sum: number, rows: ReadonlyArray<SearchRow>) => sum + rows.length,
-    0,
-  );
+  const count = results.reduce((sum, [, , rows]) => sum + rows.length, 0);
   const shown = open && groups.length > 0;
   const status = !typed
     ? null
@@ -289,13 +319,31 @@ export function SearchBox({
     });
   }
 
-  function choose(row: SearchRow): void {
+  // An item opens its places in the list and keeps the typed text; anything else is chosen.
+  function choose(row: SearchRow, agent = false): void {
+    if (row.target.kind === "item") {
+      setOpened({ key: row.key, query: opened?.query ?? query, centre: centre?.() });
+      // An agent's value has to change to take; the item's option name says what is listed.
+      if (agent) setQuery(labelOf(row));
+      setExpanded(agent ? [WHERE] : []);
+      setOpen(true);
+      return;
+    }
     setQuery(row.name);
+    setOpened(undefined);
     setOpen(false);
     go(row.target);
   }
 
+  // Show all and Back change the list in place and keep it open.
   function expand(value: string): boolean {
+    if (value === BACK) {
+      setQuery(opened?.query ?? query);
+      setOpened(undefined);
+      setExpanded([]);
+      setOpen(true);
+      return true;
+    }
     if (!value.startsWith(MORE)) return false;
     const group = groups.find((each) => `${MORE}${each.group}` === value)?.group;
     if (group === undefined) return true;
@@ -330,12 +378,17 @@ export function SearchBox({
 
   // An agent's query lists every result: its list has no Show all to choose.
   function agentChoice(text: string, loaded: SearchIndex | undefined): void {
+    if (opened !== undefined && (text === backLabel || text === BACK)) {
+      expand(BACK);
+      return;
+    }
     const row = rowOf(text, loaded);
     if (row !== undefined) {
-      choose(row);
+      choose(row, true);
       return;
     }
     setQuery(text);
+    setOpened(undefined);
     setExpanded(SEARCH_GROUPS);
     setOpen(text.trim() !== "");
   }
@@ -377,6 +430,7 @@ export function SearchBox({
           return;
         }
         setQuery(text);
+        setOpened(undefined);
         setExpanded([]);
       }}
       onHighlight={(id) => {
@@ -399,8 +453,13 @@ export function SearchBox({
           details.cancel();
           return;
         }
-        setOpen(next);
         const row = shownRows.find(({ key }) => key === id);
+        if (row?.target.kind === "item") {
+          details.cancel();
+          choose(row);
+          return;
+        }
+        setOpen(next);
         if (row !== undefined) choose(row);
       }}
     >
@@ -416,6 +475,7 @@ export function SearchBox({
             // map's selection. Here Escape clears the field, and while results show it stops there.
             if (shown) event.stopPropagation();
             setQuery("");
+            setOpened(undefined);
             setExpanded([]);
             setOpen(false);
           }}
@@ -440,11 +500,21 @@ export function SearchBox({
           aria-label={t("search.results")}
           className="max-h-(--list-height) overflow-y-auto bg-w3-screen"
         >
-          {groups.map(({ group, rows, total, all }) => (
+          {groups.map(({ group, label, rows, more }) => (
             <AutocompleteGroup key={group}>
               <AutocompleteGroupLabel className="bg-w3-panel-solid px-2.5 pt-1.5 pb-0.5 w3-type-tab text-w3-sub">
-                {t(GROUP_NAMES[group])}
+                {label}
               </AutocompleteGroupLabel>
+              {group === WHERE ? (
+                <AutocompleteItem
+                  value={BACK}
+                  data-result-id={BACK}
+                  label={backLabel}
+                  className={`${RESULT_OPTION} text-w3-title`}
+                >
+                  {backLabel}
+                </AutocompleteItem>
+              ) : null}
               {rows.map((row) => (
                 <AutocompleteItem
                   key={row.key}
@@ -458,14 +528,14 @@ export function SearchBox({
                   <ResultRow row={row} />
                 </AutocompleteItem>
               ))}
-              {all ? null : (
+              {more === undefined ? null : (
                 <AutocompleteItem
-                  value={`${MORE}${group}`}
-                  data-result-id={`${MORE}${group}`}
-                  label={moreLabel(group, total)}
+                  value={more.value}
+                  data-result-id={more.value}
+                  label={more.label}
                   className={`${RESULT_OPTION} text-w3-title`}
                 >
-                  {moreLabel(group, total)}
+                  {more.label}
                 </AutocompleteItem>
               )}
             </AutocompleteGroup>

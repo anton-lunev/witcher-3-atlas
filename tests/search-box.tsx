@@ -15,7 +15,7 @@ import { type ReactNode, Suspense } from "react";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { AtlasEntry, FeaturesFile, RegionId, SearchFile, StringsFile } from "../src/data/schema.ts";
-import type { SearchTarget } from "../src/search/index.ts";
+import type { SearchTarget, ViewCentre } from "../src/search/index.ts";
 import { SearchBox } from "../src/ui/SearchBox.tsx";
 import { searchIndex } from "../tools/extract/search-index.ts";
 import { FILES } from "./agent/fixture.ts";
@@ -37,15 +37,20 @@ export const serveSearch = (
   names: Readonly<Record<string, string>> = {},
 ) => {
   const decoded = Schema.decodeSync(FeaturesFile)({ region: "fixture-land", features }).features;
-  return serve({
+  return serveSearchFile(
+    searchIndex({ regions: [{ id: FIXTURE_LAND, features: decoded }] }),
+    names,
+  );
+};
+
+/** Serves the fixture with `file` as its search index; the region is called Velen. */
+export const serveSearchFile = (file: SearchFile, names: Readonly<Record<string, string>> = {}) =>
+  serve({
     ...FILES,
     "/atlas.json": { ...Schema.encodeSync(AtlasEntry)(entry), search: SEARCH },
     [STRINGS]: { ...strings, strings: { ...strings.strings, "9000000": "Velen", ...names } },
-    [`/${SEARCH}`]: Schema.encodeSync(SearchFile)(
-      searchIndex({ regions: [{ id: FIXTURE_LAND, features: decoded }] }),
-    ),
+    [`/${SEARCH}`]: Schema.encodeSync(SearchFile)(file),
   });
-};
 
 /** A router at `/fixture-land` whose region route alone renders `children`. */
 export const regionRouter = (children: (region: RegionId) => ReactNode) => {
@@ -75,10 +80,17 @@ export const renderAtRegion = async (children: (region: RegionId) => ReactNode) 
   return { router, screen };
 };
 
-/** The search box at `/fixture-land`, its choices in the page's region pushed onto `chosen`. */
-export const renderSearch = (chosen: Array<SearchTarget> = []) =>
+/**
+ * The search box at `/fixture-land`, its choices in the page's region pushed onto `chosen`, the
+ * map's centre at `centre`.
+ */
+export const renderSearch = (chosen: Array<SearchTarget> = [], centre?: ViewCentre) =>
   renderAtRegion((region) => (
-    <SearchBox region={region} onChoose={(target) => chosen.push(target)} />
+    <SearchBox
+      region={region}
+      centre={centre === undefined ? undefined : () => centre}
+      onChoose={(target) => chosen.push(target)}
+    />
   ));
 
 /** The result whose name is `name`, before what and where it is: "Old Quay" finds "Old Quay, Harbor · …". */

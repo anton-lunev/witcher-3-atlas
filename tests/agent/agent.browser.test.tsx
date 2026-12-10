@@ -645,8 +645,10 @@ test("an agent finds a notable item and opens the collapsed loot groups on deman
   expect(requestedUrls(requests)).not.toContain(LOOT_REQUEST);
   expect(requestedUrls(requests)).not.toContain(FULL_REQUEST);
   await act({ ref: en.search.label, action: "setValue", args: ["Sword"] });
-  // The item's row says which container holds it.
-  await expect.element(page.getByRole("option", { name: /^Fixture Sword, In: / })).toBeVisible();
+  // The item's row sums up where it is had.
+  await expect
+    .element(page.getByRole("option", { name: /^Fixture Sword, (?:.* · )?Found in 1 place$/u }))
+    .toBeVisible();
   await act({ ref: en.search.label, action: "setValue", args: [CHEST] });
   await expect.poll(() => param("sel")).toBe(CHEST);
   await expect.element(card().getByText("Fixture Sword")).toBeVisible();
@@ -918,8 +920,17 @@ test("an agent goes inside, finds the merchant there, follows a phase and checks
   await expect.poll(() => param("sel")).toMatch(/fixture_herbalist$/u);
   await expect.element(card().getByText(en.catalog.availability)).not.toBeInTheDocument();
   await act({ ref: en.search.label, action: "setValue", args: ["Moss"] });
+  // The item's row opens its places, the herb among them.
+  const moss = resultOption("Fixture Moss");
+  await expect.element(moss).toBeVisible();
+  await act({
+    ref: en.search.label,
+    action: "setValue",
+    args: [moss.element().getAttribute("aria-label")],
+  });
+  await expect.element(page.getByRole("option", { name: en.search.back })).toBeVisible();
   const herb = page.getByRole("option", {
-    name: new RegExp(fill(en.search.picked_one, { count: 1 })),
+    name: new RegExp(`^Fixture Moss, ${fill(en.search.picked_one, { formatted: 1 })} · `, "u"),
   });
   await expect.element(herb).toBeVisible();
   await act({

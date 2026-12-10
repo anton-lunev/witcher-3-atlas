@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { Schema } from "effect";
+import { Order, Schema } from "effect";
 import { expect, test } from "vitest";
 import { ITEM_DETAIL_SHARDS } from "../../src/data/item-details.ts";
 import { type AtlasEntry, type Feature, SearchFile } from "../../src/data/schema.ts";
@@ -701,7 +701,17 @@ test("the search index places every spot by its nearest signpost and gives each 
     ["9000400", "9000001"],
     ["9000413", "9000001"],
   ]);
-  expect(search.items.every((item) => item.spots.length > 0)).toBe(true);
+  // An item's places say how each gives it, so a treasure pin never reads as a seller.
+  const tags = (spots: ReadonlyArray<number>) => [
+    ...new Set(spots.map((at) => search.spots[at]?._tag ?? "missing")),
+  ];
+  const sword = search.items.find((item) => item.nameStringId === "9000702");
+  expect(sword?.found).toContain(spot("fixture-land/TreasureHuntMappin/fixture_treasure"));
+  expect(sword && tags(sword.sold)).toEqual(["Merchant"]);
+  expect(sword && tags(sword.found).toSorted(Order.String)).toEqual(["Container", "Pin"]);
+  const moss = search.items.find((item) => item.nameStringId === "9000701");
+  expect(moss && tags(moss.picked)).toEqual(["Herb"]);
+  expect(moss && tags(moss.sold)).toEqual(["Merchant"]);
   expect(sourceRow(data.coverage, "search", undefined)).toEqual({
     family: "search",
     found: search.spots.length + search.quests.length + search.items.length + search.cards.length,
