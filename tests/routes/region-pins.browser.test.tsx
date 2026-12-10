@@ -1,8 +1,10 @@
 /// <reference types="@vitest/browser-playwright" />
+import OlMap from "ol/Map";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { clusterMembers } from "../../src/map/features.ts";
 import { LEGEND_SCALE, TWIPS_PER_PIXEL } from "../../src/map/pin-symbols.ts";
 import { SearchBox } from "../../src/ui/SearchBox.tsx";
 import {
@@ -189,6 +191,30 @@ const open = async (url: string) => (await openApp(url)).screen;
 const sel = (): string | null => new URLSearchParams(location.search).get("sel");
 const storedView = (): unknown =>
   JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null");
+
+test("collapsing the legend while the map rests brings back the names it covered", async () => {
+  const added = vi.spyOn(OlMap.prototype, "addLayer");
+  // The crossing lands about 330 px from the map's left edge, under the legend, with every side of its name.
+  await open("/fixture-land?x=270&y=50&res=0.5");
+  await expect.element(showing(5, 6)).toBeVisible();
+  await quiet();
+  const olMap: unknown = added.mock.contexts.at(-1);
+  if (!(olMap instanceof OlMap)) throw new Error(`no map in ${added.mock.contexts.length} calls`);
+  let named: ReadonlyArray<string> = [];
+  olMap.on("postrender", ({ frameState }) => {
+    named =
+      frameState?.declutter?.["place-names"]?.all().flatMap(({ value }) => clusterMembers(value)) ??
+      [];
+  });
+  olMap.render();
+  await quiet();
+  expect(named).not.toContain(CROSSING);
+  // No pan and no zoom: the map draws again only because a panel changed.
+  await page.getByRole("button", { name: en.filters.heading }).click();
+  await expect.poll(() => named).toContain(CROSSING);
+  await page.getByRole("button", { name: en.filters.heading }).click();
+  await expect.poll(() => named).not.toContain(CROSSING);
+});
 
 test("the filter panel shows game names and regional counts for individual pin types", async () => {
   await open("/fixture-land?x=100&y=50&res=2");

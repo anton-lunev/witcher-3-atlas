@@ -1,6 +1,8 @@
 import type { FeatureLike } from "ol/Feature";
 import Point from "ol/geom/Point";
 import LayerGroup from "ol/layer/Group";
+import type OlMap from "ol/Map";
+import { unByKey } from "ol/Observable";
 import VectorLayer from "ol/layer/Vector";
 import type Cluster from "ol/source/Cluster";
 import type Style from "ol/style/Style";
@@ -370,6 +372,44 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     under.changed();
     over.changed();
   };
+  // A panel that opens, closes or resizes while the map rests draws the map once, which reads it.
+  let watched: { readonly map: OlMap; readonly stop: () => void } | undefined;
+  const watch = (map: OlMap) => {
+    if (watched?.map === map) return;
+    watched?.stop();
+    const sizes = new ResizeObserver(() => map.render());
+    let covers: ReadonlyArray<Element> = [];
+    const observe = (): boolean => {
+      const now = [...document.querySelectorAll(COVERS)];
+      if (now.length === covers.length && now.every((cover, at) => cover === covers[at])) {
+        return false;
+      }
+      sizes.disconnect();
+      covers = now;
+      for (const cover of now) sizes.observe(cover);
+      return true;
+    };
+    observe();
+    const appeared = new MutationObserver(() => {
+      if (observe()) map.render();
+    });
+    appeared.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ["data-map-cover", "data-label-cover"],
+    });
+    const stop = () => {
+      sizes.disconnect();
+      appeared.disconnect();
+      unByKey(detached);
+      watched = undefined;
+    };
+    const detached = map.on("change:target", () => {
+      if (map.getTarget() === undefined) stop();
+    });
+    watched = { map, stop };
+  };
+
   // Style functions learn the resolution, not the rotation; a turn places the names again.
   over.on("prerender", ({ frameState }) => {
     const turned = frameState?.viewState.rotation ?? 0;
@@ -378,13 +418,17 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       restyle();
     }
     // The panels are read only at rest: during a drag a name may pass under one for a moment.
-    const target = over.getMapInternal()?.getTargetElement();
+    const map = over.getMapInternal();
+    if (map !== null) watch(map);
+    const target = map?.getTargetElement();
     const hints = frameState?.viewHints ?? [];
     if (!(target instanceof HTMLElement) || frameState === undefined) return;
     if ((hints[ViewHint.ANIMATING] ?? 0) > 0 || (hints[ViewHint.INTERACTING] ?? 0) > 0) return;
     const [x = 0, y = 0] = frameState.viewState.center;
     const [width = 0, height = 0] = frameState.size;
     const boxes = coverBoxes(target);
+    // With no panel before or now, the centre changes nothing.
+    if (boxes.length === 0 && cover.boxes.length === 0) return;
     const same =
       cover.centre[0] === x &&
       cover.centre[1] === y &&
