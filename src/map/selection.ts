@@ -9,6 +9,7 @@ import type BaseLayer from "ol/layer/Base";
 import { inView } from "ol/layer/Layer";
 import VectorLayer from "ol/layer/Vector";
 import { unByKey } from "ol/Observable";
+import { getUid } from "ol/util";
 import type { Pixel } from "ol/pixel";
 import { getPixelIndexArray } from "ol/render/canvas/ExecutorGroup";
 import type ImageStyle from "ol/style/Image";
@@ -144,6 +145,21 @@ interface Mask {
 }
 
 const masks = new WeakMap<HitImage, Map<string, Mask>>();
+let taintWarned = false;
+
+// A cross-origin image cannot be read back: its whole box counts, as OpenLayers treats it.
+function alphaOf(context: CanvasRenderingContext2D, canvas: HTMLCanvasElement): Uint8ClampedArray {
+  try {
+    return context
+      .getImageData(0, 0, canvas.width, canvas.height)
+      .data.filter((_, at) => at % 4 === 3);
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "SecurityError")) throw error;
+    if (!taintWarned) console.warn("a cross-origin pin image: hits use its whole box", error);
+    taintWarned = true;
+    return new Uint8ClampedArray(canvas.width * canvas.height).fill(255);
+  }
+}
 
 function maskOf(
   source: HitImage,
@@ -160,9 +176,8 @@ function maskOf(
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (context === null) throw new Error("a canvas without a 2d context");
   context.drawImage(source, originX, originY, width, height, 0, 0, width * scaleX, height * scaleY);
-  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
   const mask = {
-    alpha: data.filter((_, at) => at % 4 === 3),
+    alpha: alphaOf(context, canvas),
     width: canvas.width,
     height: canvas.height,
   };
@@ -240,7 +255,7 @@ export function pinAt(map: OlMap, pixel: Pixel): PinHit | undefined {
   const viewState = view.getState();
   const coordinate = map.getCoordinateFromPixel(pixel);
   if (coordinate === null) return undefined;
-  let nearest: (PinHit & { readonly zIndex: number }) | undefined;
+  let nearest: (PinHit & { readonly zIndex: number; readonly order: number }) | undefined;
   let nearestDistanceSq = Number.POSITIVE_INFINITY;
   // The top layer first, as OpenLayers draws and hit-tests them, so a tie goes to the top pin.
   const layers = map
@@ -252,7 +267,14 @@ export function pinAt(map: OlMap, pixel: Pixel): PinHit | undefined {
   for (const { layer } of layers) {
     if (!(layer instanceof VectorLayer)) continue;
     const style = layer.getStyleFunction();
-    for (const pin of pinsNear(layer, coordinate, viewState.resolution, HIT_TOLERANCE)) {
+    const near = pinsNear(
+      layer,
+      coordinate,
+      viewState.resolution,
+      viewState.rotation,
+      HIT_TOLERANCE,
+    );
+    for (const pin of near) {
       const offset = offsetOf(map, pixel, pin);
       if (offset === undefined) continue;
       const [dx, dy] = offset;
@@ -261,14 +283,17 @@ export function pinAt(map: OlMap, pixel: Pixel): PinHit | undefined {
       if (!withinRestingSprite(layer, pin, dx, dy, HIT_TOLERANCE)) continue;
       const styles = [style?.(pin, viewState.resolution) ?? []].flat();
       const zIndex = zIndexOf(styles);
-      // Within a layer the higher style is drawn, and hit-tested, first.
+      // OpenLayers draws by z-index, then in creation order; on a tie the pin drawn on top wins.
+      const order = Number(getUid(pin));
       if (
         distanceSq === nearestDistanceSq &&
-        (nearest?.layer !== layer || zIndex <= nearest.zIndex)
+        (nearest?.layer !== layer ||
+          zIndex < nearest.zIndex ||
+          (zIndex === nearest.zIndex && order < nearest.order))
       )
         continue;
       if (!drawnNear(styles, pin, coordinate, viewState.resolution, viewState.rotation)) continue;
-      nearest = { pin, layer, zIndex };
+      nearest = { pin, layer, zIndex, order };
       nearestDistanceSq = distanceSq;
     }
   }

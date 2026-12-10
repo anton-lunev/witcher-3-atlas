@@ -8,6 +8,7 @@ import Polygon from "ol/geom/Polygon";
 import type BaseLayer from "ol/layer/Base";
 import VectorLayer from "ol/layer/Vector";
 import type { Pixel } from "ol/pixel";
+import { getUid } from "ol/util";
 import { Projection } from "ol/proj";
 import VectorSource from "ol/source/Vector";
 import type { FeatureLike } from "ol/Feature";
@@ -15,7 +16,7 @@ import type Cluster from "ol/source/Cluster";
 import { Fill, Style } from "ol/style";
 import { HOVER_GLOW_OPACITY } from "../../src/map/symbols.ts";
 import "../../src/map/atlas-map.css";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import {
   FeatureId,
@@ -27,6 +28,7 @@ import {
   PIN_OVERLAY,
   clusterMembers,
   createFeatureLayer,
+  setLayerGrouping,
   setLayerHover,
   setLayerLabels,
   setLayerSelection,
@@ -635,8 +637,23 @@ const pixelHitAt = (map: OlMap, pixel: Pixel) => {
   return nearest;
 };
 
-/** Where the hit test and the pixel hit detection disagree, and how many pixels hit a pin. */
-const compareHits = async () => {
+/** Where the hit test and the pixel hit detection disagree, at every other pixel of the map. */
+const hitDifferences = (map: OlMap, tag: (hit: ReturnType<typeof pinAt>) => string) => {
+  const differ: Array<string> = [];
+  let hits = 0;
+  for (let y = 0; y < 400; y += 2) {
+    for (let x = 0; x < 400; x += 2) {
+      const ours = tag(pinAt(map, [x, y]));
+      const theirs = tag(pixelHitAt(map, [x, y]));
+      if (ours !== theirs) differ.push(`${x},${y}: ${ours} / ${theirs}`);
+      if (ours !== "none") hits += 1;
+    }
+  }
+  return { differ, hits };
+};
+
+/** The parity scene, turned by `rotation`. */
+const compareHits = async (rotation = 0) => {
   const named = feature("named", "RoadSign", 100, 100, { nameStringId: "1053361" });
   const { map, pins, settled } = await mount({
     features: [
@@ -662,7 +679,8 @@ const compareHits = async () => {
   );
   map.addLayer(dense);
   setLayerSelection(pins, Schema.decodeSync(FeatureId)("fixture-land/RoadSign/chosen"));
-  setLayerLabels(pins, new Map([[named.id, "Novigrad"]]));
+  // as long as the longest label of the build of 2026-12-09, whose end lies far from the pin
+  setLayerLabels(pins, new Map([[named.id, "The Bloody Baron's Crow's Perch Keep"]]));
   await settled();
   const hovered = pins
     .getSource()!
@@ -672,22 +690,13 @@ const compareHits = async () => {
         clusterMembers(cluster).length === 2 && clusterMembers(cluster)[0]?.endsWith("one"),
     );
   setLayerHover(pins, hovered);
+  map.getView().setRotation(rotation);
   await settled();
-  const tag = (hit: ReturnType<typeof pinAt>) =>
+  return hitDifferences(map, (hit) =>
     hit === undefined
       ? "none"
-      : `${hit.layer === dense ? "dense" : "pins"}:${clusterMembers(hit.pin).join(",")}`;
-  const differ: Array<string> = [];
-  let hits = 0;
-  for (let y = 0; y < 400; y += 2) {
-    for (let x = 0; x < 400; x += 2) {
-      const ours = tag(pinAt(map, [x, y]));
-      const theirs = tag(pixelHitAt(map, [x, y]));
-      if (ours !== theirs) differ.push(`${x},${y}: ${ours} / ${theirs}`);
-      if (ours !== "none") hits += 1;
-    }
-  }
-  return { differ, hits };
+      : `${hit.layer === dense ? "dense" : "pins"}:${clusterMembers(hit.pin).join(",")}`,
+  );
 };
 
 test("at every pixel the hit test takes the pin OpenLayers' pixel hit detection takes", async () => {
@@ -713,3 +722,80 @@ test("at a device pixel ratio of 2 the hit test still takes the pixel hit detect
     await cdp().send("Emulation.clearDeviceMetricsOverride", {});
   }
 }, 60_000);
+
+for (const [name, rotation] of [
+  ["45°", Math.PI / 4],
+  ["90°", Math.PI / 2],
+] as const) {
+  test(`on a map turned ${name} the hit test still takes the pixel hit detection's pin`, async () => {
+    const { differ, hits } = await compareHits(rotation);
+    expect(differ).toEqual([]);
+    expect(hits).toBeGreaterThan(1000);
+  }, 60_000);
+}
+
+test("with grouping off, of pins at one spot the top one is hit, and a hovered one over the rest", async () => {
+  const { map, pins, settled } = await mount({
+    features: [-150, -50, 50, 150].flatMap((x, at) => [
+      feature(`r${at}`, "RoadSign", x, 0),
+      feature(`h${at}`, "Harbor", x, 0),
+    ]),
+    art: ART,
+  });
+  setLayerGrouping(pins, false);
+  await settled();
+  // the lower of one pair: hovered, it is drawn over the other
+  const [lower] = pins
+    .getSource()!
+    .getFeatures()
+    .filter((pin) => clusterMembers(pin)[0]?.endsWith("1"))
+    .toSorted((one, other) => Number(getUid(one)) - Number(getUid(other)));
+  setLayerHover(pins, lower);
+  await settled();
+  const { differ, hits } = hitDifferences(map, (hit) =>
+    hit === undefined ? "none" : clusterMembers(hit.pin).join(","),
+  );
+  expect(differ).toEqual([]);
+  expect(hits).toBeGreaterThan(500);
+}, 60_000);
+
+// 17 px right of the anchor: inside the image and the resting box, 7 px past the ring's ink
+const offRing = async (tag = "") => {
+  const lone = feature("lone", "RoadSign", 0, 0);
+  const art = await pinArtSet(["RoadSign"]);
+  // OpenLayers shares an icon by its image's URL, so a tagged copy gets a mask of its own.
+  const image = new Image();
+  image.src = `${art.images.get("RoadSign")?.src}${encodeURIComponent(`<!--${tag}-->`)}`;
+  await image.decode();
+  const { map } = await mount({
+    features: [lone],
+    art: { ...art, images: new Map([["RoadSign", image]]) },
+  });
+  const [x = 0, y = 0] = map.getPixelFromCoordinate([0, 0]);
+  return () => pinAt(map, [x + 17, y])?.pin;
+};
+
+test("a point past a pin's ink but inside its box misses", async () => {
+  const at = await offRing();
+  expect(at()).toBeUndefined();
+});
+
+test("a pin image that cannot be read back counts its whole box, with one warning", async () => {
+  const at = await offRing("tainted");
+  const reads = vi
+    .spyOn(CanvasRenderingContext2D.prototype, "getImageData")
+    .mockImplementation(() => {
+      throw new DOMException("tainted", "SecurityError");
+    });
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    expect([at(), at()].map((pin) => (pin === undefined ? [] : clusterMembers(pin)))).toEqual([
+      ["fixture-land/RoadSign/lone"],
+      ["fixture-land/RoadSign/lone"],
+    ]);
+    expect(warn).toHaveBeenCalledTimes(1);
+  } finally {
+    reads.mockRestore();
+    warn.mockRestore();
+  }
+});

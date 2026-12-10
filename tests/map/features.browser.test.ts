@@ -427,3 +427,14 @@ test("the grouped layer keeps its clusters within a half-octave of a zoom level,
   expect(groups(layer)).toEqual(["pq", "rs"]);
   expect(CLUSTER_DISTANCE).toBe(40);
 });
+
+test("just above the split the grouped layer clusters by its distance, not the split's stack distance", async () => {
+  const { layer, redraw, map } = await mount(DEFAULT, [
+    feature("p", "RoadSign", 0, 0),
+    feature("q", "RoadSign", 20, 0),
+  ]);
+  await redraw(() => setLayerSplitResolution(layer, 0.6));
+  // 0.65 rounds to the split's step but is no stack zoom; 20 / 0.65 = 30.8 px, past the 8 px stacks
+  await redraw(() => map.getView().setResolution(0.65));
+  expect(groups(layer)).toEqual(["pq"]);
+});

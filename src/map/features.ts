@@ -172,8 +172,10 @@ class PinCluster extends Cluster<PinFeature> {
           ? split
           : Math.max(split * Math.SQRT2, 2 ** (Math.round(2 * Math.log2(resolution)) / 2));
     } else if (grouped && split > 0) {
-      // From the split, so every zoom level but the farthest clusters at its own resolution.
-      step = split * 2 ** (Math.round(2 * Math.log2(resolution / split)) / 2);
+      // From the split, so every zoom level but the farthest clusters at its own resolution; above
+      // the split never at the split itself, whose stacks only the split zoom shows.
+      const near = split * 2 ** (Math.round(2 * Math.log2(resolution / split)) / 2);
+      step = resolution <= split * SPLIT_TOLERANCE ? near : Math.max(split * Math.SQRT2, near);
     }
     super.loadFeatures(extent, step, projection);
   }
@@ -370,6 +372,8 @@ export function setLayerFeatures(
   if (state.inventory === features || !cluster || !source) return;
   state.inventory = features;
   state.hovered = undefined;
+  // Detached first, so a kept pin that moves does not recluster the layer.
+  cluster.setSource(null);
   // Pins whose ids stay are kept, so toggling one herb kind does not rebuild every herb pin.
   const gone = new Map(source.getFeatures().map((pin) => [pin.getId(), pin]));
   const added: Array<PinFeature> = [];
@@ -388,7 +392,6 @@ export function setLayerFeatures(
     if (oldX !== x || oldY !== y) kept.setGeometry(new Point([x, y]));
     return kept;
   });
-  cluster.setSource(null);
   // The spatial index removes one pin at a time, slower than loading the rest anew.
   if (gone.size > pins.length - added.length) {
     source.clear(true);
@@ -544,19 +547,24 @@ export function withinRestingSprite(
   });
 }
 
-// The clusters whose sprites may reach `coordinate` within `tolerance` CSS px, from the cluster
-// source's spatial index: OpenLayers' own hit detection reads the canvas once per pin within
-// the 250 px render buffer.
+// Candidates from the spatial index, not OpenLayers' canvas read per pin in the render buffer.
 export function pinsNear(
   layer: BaseLayer,
   coordinate: Coordinate,
   resolution: number,
+  rotation: number,
   tolerance: number,
 ): Array<FeatureLike> {
   const source = layer instanceof VectorLayer ? layer.getSource() : null;
   if (!(source instanceof Cluster)) return [];
   const [left, top, right, bottom] = stateOf(layer).styles.reach();
   const [x = 0, y = 0] = coordinate;
+  if (rotation !== 0) {
+    // Sprites stay upright on a turned map, so their box reaches its farthest corner any way.
+    const radius =
+      (Math.hypot(Math.max(-left, right), Math.max(-top, bottom)) + tolerance) * resolution;
+    return source.getFeaturesInExtent([x - radius, y - radius, x + radius, y + radius]);
+  }
   return source.getFeaturesInExtent([
     x - (right + tolerance) * resolution,
     y + (top - tolerance) * resolution,
