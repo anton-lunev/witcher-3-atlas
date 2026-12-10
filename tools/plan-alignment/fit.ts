@@ -2,6 +2,7 @@
 // score best, searched on a coarse grid and refined by a pattern search. Two references are used:
 // the roofs painted on the tiles, and the game's trigger outline.
 import type { PlanePoint } from "../../src/interiors/model.ts";
+import { RING_METRES } from "../extract/picture-fit.ts";
 
 // A point of a drawn outline with its outward normal, both in world metres.
 export interface OutlinePoint extends PlanePoint {
@@ -172,8 +173,8 @@ export function sampleField(field: Field, point: PlanePoint): number {
   );
 }
 
-// docs: how far outside the drawn walls the ring is sampled; past a roof's eaves.
-const RING_METRES = 1.5;
+// Shared with the picture fit's roof check: one ring just outside the walls, so the score peaks
+// where the drawn edge meets the roof edge instead of anywhere inside a wide band.
 
 // Roof agreement: the roof share under the drawn floor less the roof share on a ring just outside
 // its walls. A floor too small leaves roof on the ring; one too large or off covers ground.
