@@ -20,6 +20,7 @@ import {
   StringsFile,
   type TileLayer,
   UiElementsFile,
+  WorldViewFile,
 } from "../src/data/schema.ts";
 import { isListedTile, tilePath } from "../src/map/tile-path.ts";
 import { routePages } from "./route-pages.ts";
@@ -55,6 +56,7 @@ const decodeStrings = Schema.decodeUnknownSync(StringsFile);
 const decodeLegend = Schema.decodeUnknownSync(LegendFile);
 const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
 const decodeUiElements = Schema.decodeUnknownSync(UiElementsFile);
+const decodeWorldView = Schema.decodeUnknownSync(WorldViewFile);
 // Stock names the game's own merchants name but no loot definition defines (docs/data-sources.md, Merchants).
 export const UNDEFINED_STOCK: ReadonlySet<string> = new Set(["_store__LW_DLC_Enchanter"]);
 // A deck a game deals that no deck_collection defines (docs/data-sources.md, Gwent).
@@ -181,6 +183,20 @@ export function validateDist(
         for (const file of element.files) requireFile(file);
       }
       for (const bitmap of ui.bitmaps) requireFile(bitmap.file);
+    }
+  }
+
+  if (atlas.worldView !== undefined) {
+    const world = readManifest(atlas.worldView, decodeWorldView);
+    for (const art of [
+      ...(world === undefined ? [] : [world.backdrop, world.edge]),
+      ...(world?.hubs.map((hub) => hub.rest) ?? []),
+    ]) {
+      for (const file of art.files) requireFile(file);
+    }
+    // The page draws a hub's hover with CSS, so a second picture is dead weight (docs/ui.md section 6.16).
+    for (const hub of world?.hubs ?? []) {
+      if (hub.hover !== undefined) problems.add(`world view hover art: ${hub.hub}`);
     }
   }
 

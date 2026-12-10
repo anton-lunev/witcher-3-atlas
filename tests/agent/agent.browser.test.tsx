@@ -22,7 +22,7 @@ import {
   showing,
 } from "../open-app.ts";
 import { featureJson } from "../builders.ts";
-import { Q1, Q2 } from "../quests/data.ts";
+import { Q1, Q2, index } from "../quests/data.ts";
 import {
   CATALOG_FILES,
   CHEST,
@@ -87,12 +87,24 @@ test("every component an agent sees has a name, and the page's controls are list
   }
 });
 
-test("an agent opens a region from the world view, where each hub is named", async () => {
+test("an agent reads a hub's card and opens its region from the world view", async () => {
   await openApp("/");
   await expect
     .element(page.getByRole("navigation", { name: en.home.regions }).getByRole("link"))
     .toHaveTextContent("Fixture Land");
-  expect(expectEveryoneNamed()).toContain("Fixture Land");
+  const names = expectEveryoneNamed();
+  expect(names).toContain("Fixture Land");
+  expect(new Set(names).size).toBe(names.length);
+  await act({ ref: "Fixture Land", action: "setOpen", args: [true] });
+  await expect
+    .poll(() =>
+      onPage()
+        .find((entry) => entry.component === "hover-card")
+        ?.text?.join(" "),
+    )
+    .toBe(
+      `Fixture Land ${en.home.card.places} ${PLACES.length} ${en.home.card.quests} ${index.quests.length}`,
+    );
   await act({ ref: "Fixture Land", action: "press" });
   await expect.poll(() => location.pathname).toBe("/fixture-land");
   await expect.element(showing(3, 3)).toBeVisible();

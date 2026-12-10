@@ -36,8 +36,8 @@ export const UNIVERSE_CLASS = "UniverseMapContainer";
 export const BACKDROP_CLASS = "UniverseMapImageRef";
 /** The prefix of a hub sprite's class, such as `Hub_Novigrad`. */
 export const HUB_CLASS_PREFIX = "Hub_";
-/** The frames of a hub icon (`UniverseArea.as`): at rest, and under the pointer. */
-export const HUB_FRAMES = { rest: "inactive", hover: "active" } as const;
+/** A hub icon's frame at rest (`UniverseArea.as`); the page draws the `active` frame with CSS. */
+export const HUB_FRAMES = { rest: "inactive" } as const;
 
 // The hub names `MapMenu.as` gives the two instances whose name is not their hub's in snake case.
 const HUB_NAMES: ReadonlyMap<string, string> = new Map([
@@ -75,7 +75,6 @@ export interface WorldHubModel {
   readonly area: string;
   readonly nameKey: string | undefined;
   readonly rest: WorldPicture;
-  readonly hover: WorldPicture;
   readonly label: {
     readonly box: readonly [number, number, number, number];
     readonly align: "left" | "right";
@@ -129,7 +128,7 @@ export class WorldViewMissing extends Error {}
 
 /**
  * The world view of `movie` by the rules of docs/data-sources.md, World view: the backdrop's two
- * placements, and per hub sprite of the universe map its icon at both frames and its label, joined
+ * placements, and per hub sprite of the universe map its icon at rest and its label, joined
  * to the first area of `areas` with that `flashAreaName` whose world is in the build. Pictures are
  * in the universe map's twips. Throws `WorldViewMissing` with the reason when a part is not found.
  */
@@ -237,7 +236,6 @@ export function worldView(
       area: area.areaName,
       nameKey: area.nameKey,
       rest: picture(HUB_FRAMES.rest),
-      hover: picture(HUB_FRAMES.hover),
       label: {
         box: [px(left), px(top), px(right - left), px(bottom - top)],
         align: field.align === 1 ? "right" : "left",
@@ -350,7 +348,7 @@ async function writeWorldView(
   });
   const hubs = await Promise.all(
     model.hubs.map(async (each) => {
-      const { hub, region, nameKey, rest, hover, label } = each;
+      const { hub, region, nameKey, rest, label } = each;
       // The game's label is `map_location_<hub>` (UniverseArea.as); the area's name where the table lacks it.
       const nameStringId =
         context.useKey(`map_location_${hub}`) ??
@@ -361,7 +359,6 @@ async function writeWorldView(
         region,
         ...(nameStringId === undefined ? {} : { nameStringId }),
         rest: await art(`world-${hub}-rest`, rest),
-        hover: await art(`world-${hub}-hover`, hover),
         label,
         ...(camera === undefined ? {} : { camera }),
       };
