@@ -1,0 +1,354 @@
+import { join } from "node:path";
+import { Schema } from "effect";
+import { expect, test } from "vitest";
+import { ContainersFile, Feature, HerbsFile, LootFile, RegionId } from "../../src/data/schema.ts";
+import { hiddenLayerGroups } from "../../tools/extract/collectibles.ts";
+import {
+  buildContainers,
+  guaranteedEntries,
+  kindOf,
+  pinCodes,
+} from "../../tools/extract/containers.ts";
+import { openGame } from "../../tools/extract/game.ts";
+import { herbId } from "../../tools/extract/herbs.ts";
+import { scanLayers } from "../../tools/extract/layers.ts";
+import { createLootPlacementCollector, kindByName } from "../../tools/extract/loot-placements.ts";
+import { readLootIndex } from "../../tools/extract/loot.ts";
+import type { RegionSource } from "../../tools/extract/regions.ts";
+import { runExtract } from "../../tools/extract/run.ts";
+import {
+  emptyDir,
+  fixtureGame,
+  loadAtlas,
+  readJson,
+  sourceRow,
+  withStageContext,
+} from "./helpers.ts";
+
+const regionId = Schema.decodeSync(RegionId)("fixture-land");
+const region: RegionSource = {
+  id: regionId,
+  gameWorld: "fixture_land",
+  worldDirs: ["fixture_land"],
+  areaNames: [],
+  nameKeys: [],
+  pinFiles: [],
+  questPinFiles: [],
+};
+
+const gameRoot = fixtureGame();
+const out = emptyDir();
+const atlas = await runExtract({ gameRoot, out, detailRegions: ["fixture-land"] });
+const { manifest, regionDir } = loadAtlas(out);
+const containers = Schema.decodeUnknownSync(ContainersFile)(
+  readJson(join(regionDir, manifest.files.containers ?? "")),
+);
+const featured = Schema.decodeUnknownSync(ContainersFile)(
+  readJson(join(regionDir, manifest.files.featuredContainers ?? "")),
+);
+const herbs = Schema.decodeUnknownSync(HerbsFile)(
+  readJson(join(regionDir, manifest.files.herbs ?? "")),
+);
+const loot = Schema.decodeUnknownSync(LootFile)(readJson(join(out, atlas.loot ?? "")));
+
+const game = openGame(gameRoot);
+const collector = createLootPlacementCollector(game, hiddenLayerGroups(game));
+scanLayers(game, ["fixture_land"], [collector.visitor]);
+const lootIndex = readLootIndex(game);
+const placement = (guid: string) => {
+  const found = collector.containers().find((entry) => entry.guid.endsWith(guid));
+  if (found === undefined) throw new Error(`no fixture container ${guid}`);
+  return found;
+};
+
+const byId = new Map(containers.containers.map((row) => [row.id, row]));
+const row = (guid: string) => {
+  const found = containers.containers.find((entry) => entry.id.endsWith(guid));
+  if (found === undefined) throw new Error(`no container ${guid}`);
+  return found;
+};
+
+test("a template's loot comes from its own parameters and those of its includes, and a hollow tree's mesh through its includes", () => {
+  const tree = placement("C0000000-00000000-00000000-00000001");
+  expect(tree.template.hollowTree).toBe(true);
+  expect(tree.template.params).toEqual([
+    {
+      name: "tree",
+      tables: [{ table: "fixture_tree_gold", chance: undefined }],
+      use: undefined,
+      alwaysPresent: false,
+    },
+  ]);
+  expect(kindOf(tree)).toBe("hollow-tree");
+  const barrel = placement("13");
+  expect(barrel.template.pick).toEqual({ min: 1, max: 1 });
+  expect(
+    barrel.template.params.map((param) => [param.name, param.alwaysPresent, param.use]),
+  ).toEqual([
+    ["coins", true, undefined],
+    ["odds", false, { min: 1, max: 1 }],
+  ]);
+  expect(collector.tally).toEqual({
+    noLootParam: 1,
+    missingTemplate: 0,
+    noPosition: 0,
+    herbNoPosition: 0,
+  });
+});
+
+test("a container always holds the guaranteed entries of the parameters and tables it always takes", () => {
+  expect(guaranteedEntries(placement("10").template, undefined, lootIndex)).toEqual([
+    { table: "fixture_treasure", item: "Fixture Sword" },
+    { table: "fixture_treasure", item: "Fixture Map" },
+  ]);
+  // The level-gated bolt is still guaranteed once the level is reached.
+  expect(guaranteedEntries(placement("11").template, undefined, lootIndex)).toEqual([
+    { table: "fixture_odds", item: "Fixture Bolt" },
+  ]);
+  // The barrel picks one of two parameters, and its second parameter takes one of two tables:
+  // only the parameter that is always present counts, and its table guarantees nothing.
+  const barrel = placement("13").template;
+  expect(guaranteedEntries(barrel, barrel.pick, lootIndex)).toEqual([]);
+  // A table named with a chance below 100 guarantees nothing.
+  expect(guaranteedEntries(placement("12").template, undefined, lootIndex)).toEqual([
+    { table: "fixture_quest_reward", item: "Fixture Map" },
+  ]);
+});
+
+test("the notable chest has N1 with its relic and quest item, N3 from the treasure pin, both badges, its key, its fact and its ID tag", () => {
+  expect(row("D1000000-00000000-00000000-00000010")).toEqual({
+    id: "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000010",
+    sourceTag: "D2000000-00000000-00000000-00000010",
+    className: "W3AnimatedContainer",
+    kind: "chest",
+    position: { x: 60, y: -40, z: 2 },
+    template: 7,
+    notable: [
+      {
+        _tag: "GuaranteedTreasure",
+        entries: [
+          { table: "fixture_treasure", item: "Fixture Sword" },
+          { table: "fixture_treasure", item: "Fixture Map" },
+        ],
+      },
+      {
+        _tag: "PinnedByGame",
+        featureId: "fixture-land/TreasureHuntMappin/fixture_treasure",
+        distance: 1.414,
+      },
+    ],
+    badges: ["quest", "relic"],
+    flags: ["locked"],
+    key: "Fixture Key",
+    factOnOpen: "fixture_chest_opened",
+    pins: ["fixture-land/TreasureHuntMappin/fixture_treasure"],
+    source: { layer: 1, chunk: 5 },
+  });
+  expect(containers.templates[7]?.path).toBe("fixtures/containers/treasure_chest.w2ent");
+});
+
+test("the sack is not notable, the diagram chest has N1 and N2, and in a quest layer a relic counts but a quest item alone does not (C1)", () => {
+  const sack = row("11");
+  expect(sack.kind).toBe("sack");
+  expect(sack.notable).toBeUndefined();
+  expect(sack.badges).toBeUndefined();
+  expect(row("12").notable?.map((rule) => rule._tag)).toEqual([
+    "GuaranteedTreasure",
+    "TreasureHunt",
+  ]);
+  const questCopy = row("14");
+  expect(questCopy.flags).toEqual(["quest-layer"]);
+  expect(questCopy.notable?.map((rule) => rule._tag)).toEqual(["GuaranteedTreasure"]);
+  expect(questCopy.badges).toEqual(["quest", "relic"]);
+  const questBag = row("16");
+  expect(questBag.flags).toEqual(["quest-layer"]);
+  expect(questBag.notable).toBeUndefined();
+  expect(questBag.badges).toEqual(["quest"]);
+  // A one-entry table without a chance always gives its item, so the relic chest is notable.
+  expect(row("15")).toMatchObject({
+    notable: [
+      { _tag: "GuaranteedTreasure", entries: [{ table: "fixture_relic", item: "Fixture Sword" }] },
+    ],
+    badges: ["relic"],
+  });
+});
+
+test("each beehive pin links its own container, and the hidden hive and the winter repeats link none", () => {
+  const hives = containers.containers.filter((entry) => entry.kind === "beehive");
+  expect(hives.map((entry) => [entry.id, entry.pins, entry.flags])).toEqual([
+    [
+      "fixture-land/CBeehiveEntity/C0000000-00000000-00000000-00000002",
+      ["fixture-land/Beehive/C0000000-00000000-00000000-00000002"],
+      undefined,
+    ],
+    [
+      "fixture-land/CBeehiveEntity/C0000000-00000000-00000000-00000005",
+      undefined,
+      ["hidden-at-start"],
+    ],
+    [
+      "fixture-land/W3BeehiveStandingEntity/C0000000-00000000-00000000-00000004",
+      ["fixture-land/Beehive/C0000000-00000000-00000000-00000004"],
+      undefined,
+    ],
+  ]);
+});
+
+test("the barrel in the cave is on the cave's floor, and the hollow tree links its pin without a second pin", () => {
+  const barrel = row("13");
+  expect(barrel.kind).toBe("barrel");
+  expect(containers.floors[barrel.floor ?? -1]).toEqual({
+    interior: "C0000000-00000000-00000000-00000001",
+    floor: "C0000000-00000000-00000000-00000001.F0000000-00000000-00000000-000000FF",
+  });
+  const tree = row("W3Container/C0000000-00000000-00000000-00000001");
+  expect(tree.pins).toEqual(["fixture-land/HollowTree/C0000000-00000000-00000000-00000001"]);
+  expect(containers.templates[tree.template]?.params).toEqual([
+    { tables: [{ table: "fixture_tree_gold" }], alwaysPresent: false },
+  ]);
+  expect(loot.tables.find((table) => table.id === "fixture_tree_gold")?.entries).toEqual([
+    { item: "Fixture Coin", quantity: { min: 1, max: 15 }, odds: { _tag: "Guaranteed" } },
+  ]);
+});
+
+test("the featured file holds exactly the notable and pinned containers, with its own indexes (C6)", () => {
+  expect(featured.containers.map((entry) => entry.id)).toEqual([
+    "fixture-land/CBeehiveEntity/C0000000-00000000-00000000-00000002",
+    "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000010",
+    "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000014",
+    "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000015",
+    "fixture-land/W3BeehiveStandingEntity/C0000000-00000000-00000000-00000004",
+    "fixture-land/W3Container/C0000000-00000000-00000000-00000001",
+    "fixture-land/W3treasureHuntContainer/D1000000-00000000-00000000-00000012",
+  ]);
+  for (const entry of featured.containers) {
+    const full = byId.get(entry.id);
+    expect(featured.templates[entry.template]).toEqual(containers.templates[full?.template ?? -1]);
+    expect(featured.layers[entry.source.layer]).toEqual(
+      containers.layers[full?.source.layer ?? -1],
+    );
+  }
+});
+
+test("the herbs file holds one row per herb, grouped by kind, without the repeat, with the moss on the cave's floor", () => {
+  expect(herbs.kinds.map(({ item, count, nameStringId }) => [item, count, nameStringId])).toEqual([
+    ["Fixture moss", 1, "9000701"],
+    ["Fixture root", 2, "9000700"],
+  ]);
+  expect(herbs.points).toEqual({ x: [-90, 10, 12], y: [-110, 10, 10], z: [-3, 1, 1] });
+  expect(herbs.inside).toEqual([[0, 0]]);
+  expect(herbs.floors).toEqual([
+    {
+      interior: "C0000000-00000000-00000000-00000001",
+      floor: "C0000000-00000000-00000000-00000001.F0000000-00000000-00000000-000000FF",
+    },
+  ]);
+  expect(herbId(regionId, "Fixture root", 10, 10, 1)).toBe(
+    "fixture-land/W3Herb/Fixture%20root/10/10/1",
+  );
+});
+
+const feature = (pinType: string, sourceTag: string, x: number, y: number): Feature =>
+  Schema.decodeSync(Feature)({
+    id: `fixture-land/${pinType}/${sourceTag}`,
+    sourceTag,
+    kind: pinType,
+    pinType,
+    position: { x, y, z: 0 },
+    expansion: "base",
+    source: { bundle: "b", depotPath: "p", recordIndex: 0, contentHash: "" },
+  });
+
+test("a treasure pin owns the nearest container within 15 m (N3), repeats are dropped and unknown tables are reported", async () => {
+  const chest = placement("10");
+  const sack = placement("11");
+  const unknown = {
+    ...placement("12"),
+    guid: "E0000000-00000000-00000000-00000001",
+    template: {
+      ...placement("12").template,
+      params: [
+        {
+          name: "x",
+          tables: [{ table: "nowhere", chance: undefined }],
+          use: undefined,
+          alwaysPresent: false,
+        },
+      ],
+    },
+  };
+  const result = await withStageContext({}, (context) => {
+    const written = buildContainers(
+      context,
+      region,
+      join(context.dataDir, "regions", "fixture-land"),
+      [chest, chest, { ...sack, guid: "E0000000-00000000-00000000-00000002" }, sack, unknown],
+      { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
+      [
+        // 1 m from the chest and 3 m from the sack; the contraband pin is out of reach.
+        feature("TreasureHuntMappin", "fixture_loot_treasure", 61, -40),
+        feature("Contraband", "contraband_far", 200, 200),
+      ],
+      undefined,
+      lootIndex,
+      collector.layerHashes,
+    );
+    return {
+      file: Schema.decodeUnknownSync(ContainersFile)(
+        readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
+      ),
+      coverage: context.coverage.build("0.0.0.1"),
+    };
+  });
+  expect(result.file.containers.map((entry) => [entry.id.slice(-2), entry.notable])).toEqual([
+    [
+      "10",
+      [
+        {
+          _tag: "GuaranteedTreasure",
+          entries: [
+            { table: "fixture_treasure", item: "Fixture Sword" },
+            { table: "fixture_treasure", item: "Fixture Map" },
+          ],
+        },
+        {
+          _tag: "PinnedByGame",
+          featureId: "fixture-land/TreasureHuntMappin/fixture_loot_treasure",
+          distance: 1,
+        },
+      ],
+    ],
+    // The first of the two sacks at one place, in layer order, is kept.
+    ["02", undefined],
+  ]);
+  expect(sourceRow(result.coverage, "containers", "fixture-land")).toEqual({
+    family: "containers",
+    region: "fixture-land",
+    found: 5,
+    emitted: 2,
+    skipped: [
+      { reason: "repeats a container of the same class and GUID", count: 1 },
+      { reason: "repeats its template within 0.1 m", count: 1 },
+      { reason: "unknown-loot-name", count: 1 },
+    ],
+  });
+  expect(result.coverage.unresolved).toEqual([
+    {
+      kind: "container-loot-table",
+      reference: "fixture-land: nowhere",
+      reason: "in no loot file; containers: 1",
+    },
+  ]);
+});
+
+test("pin codes are the quest and place codes of a tag, without expansion prefixes; kinds follow the template's name", () => {
+  expect(pinCodes("gf200_mp_nml")).toEqual(["gf200"]);
+  expect(pinCodes("ep1_mq1104b_Treasure")).toEqual(["mq1104b"]);
+  expect(pinCodes("contraband")).toEqual([]);
+  expect(kindByName("gameplay/containers/_container_definitions/human_remains/x.w2ent")).toBe(
+    "corpse",
+  );
+  expect(kindByName("environment/barrels/big_barrel_loot.w2ent")).toBe("barrel");
+  expect(kindByName("dlc/bob/chests/wooden.w2ent")).toBe("chest");
+  expect(kindByName("props/thing.w2ent")).toBe("other");
+});

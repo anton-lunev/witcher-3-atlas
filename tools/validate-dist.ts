@@ -4,9 +4,12 @@ import { parseArgs } from "node:util";
 import { Predicate, Schema } from "effect";
 import {
   AtlasEntry,
+  ContainersFile,
   FeaturesFile,
+  HerbsFile,
   InteriorIndex,
   LegendFile,
+  LootFile,
   PinSymbolsFile,
   QuestIndex,
   RegionManifest,
@@ -47,6 +50,9 @@ const decodeStrings = Schema.decodeUnknownSync(StringsFile);
 const decodeLegend = Schema.decodeUnknownSync(LegendFile);
 const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
 const decodeUiElements = Schema.decodeUnknownSync(UiElementsFile);
+const decodeLoot = Schema.decodeUnknownSync(LootFile);
+const decodeHerbs = Schema.decodeUnknownSync(HerbsFile);
+const decodeContainers = Schema.decodeUnknownSync(ContainersFile);
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 
@@ -166,12 +172,34 @@ export function validateDist(
     }
   }
 
+  const loot = atlas.loot === undefined ? undefined : readManifest(atlas.loot, decodeLoot);
+  const tableIds = new Set<string>(loot?.tables.map((table) => table.id) ?? []);
+  const requireTable = (file: string, table: string): void => {
+    if (loot === undefined) problems.add(`no loot file for ${file}`);
+    else if (!tableIds.has(table)) problems.add(`unknown loot table: ${table} in ${file}`);
+  };
+
   for (const region of atlas.regions) {
     const manifest = readManifest(region.manifest, decodeRegion);
     if (manifest === undefined) continue;
     const manifestDir = posix.dirname(region.manifest);
-    const { features, interiors, quests } = manifest.files;
+    const { features, interiors, quests, herbs, containers, featuredContainers } = manifest.files;
     readManifest(posix.join(manifestDir, features), decodeFeatures);
+    if (herbs !== undefined) {
+      const name = posix.join(manifestDir, herbs);
+      for (const kind of readManifest(name, decodeHerbs)?.kinds ?? []) {
+        for (const table of kind.tables) requireTable(name, table);
+      }
+    }
+    for (const file of [containers, featuredContainers]) {
+      if (file === undefined) continue;
+      const name = posix.join(manifestDir, file);
+      for (const template of readManifest(name, decodeContainers)?.templates ?? []) {
+        for (const { table } of template.params.flatMap((param) => param.tables)) {
+          requireTable(name, table);
+        }
+      }
+    }
     if (quests !== undefined) readManifest(posix.join(manifestDir, quests), decodeQuests);
     if (interiors !== undefined) {
       const index = readManifest(posix.join(manifestDir, interiors), decodeInteriors);

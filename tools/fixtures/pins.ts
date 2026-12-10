@@ -61,6 +61,8 @@ const basePins = pinFile([
   entrance("fixture_cave_back", [-80, -74, 13]),
   entrance("fixture_house_door", [-100, -152, 21]),
   entrance("fixture_far_door", [-60, -190, 0]),
+  // Beside the notable chest of `lootPart`, which it owns (Container loot, Notable, N3).
+  pinRecord("fixture_treasure", "TreasureHuntMappin", ["mq9001_fixture_treasure"], [61, -41, 2]),
 ]);
 
 const expansionPins = pinFile([pinRecord("Whetstone", "Whetstone", ["Whetstone"], [60, -70, 3])]);
@@ -69,7 +71,7 @@ const expansionPins = pinFile([pinRecord("Whetstone", "Whetstone", ["Whetstone"]
  * The fixture set's one region, Fixture Land: its area, its world, a base pin
  * file with a signpost, a whetstone, a repair table whose custom name the
  * English table lacks and four entrances near the interiors of
- * `interiorsPart`, and a Hearts of Stone pin file with a second whetstone,
+ * `interiorsPart`, a treasure pin beside the notable chest of `lootPart`, and a Hearts of Stone pin file with a second whetstone,
  * so the two whetstones collide. Two strings name the region and the signpost;
  * a third is in the tables but no manifest refers to it. Five more name the
  * Entrance and RoadSign pin types and three categories for the legend; the
