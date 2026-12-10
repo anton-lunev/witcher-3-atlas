@@ -11,8 +11,10 @@ import {
   type MerchantId,
   type MerchantSource,
   RegionManifest,
+  type RegionId,
   StringId,
   StringsFile,
+  type WorldHub,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
 import { overlaps } from "../paths.ts";
@@ -259,6 +261,7 @@ async function extractOpened(
   const pinTypes = new Set<string>();
   const floorPictures = new Set<string>();
   const entries: Array<AtlasEntry["regions"][number]> = [];
+  const totals = new Map<RegionId, NonNullable<WorldHub["totals"]>>();
   for (const region of regions) {
     const regionDir = join(dataDir, "regions", region.id);
     const detailed = detail.includes(region.id);
@@ -288,6 +291,7 @@ async function extractOpened(
     const tiles = await buildRegionTiles(context, region, regionDir, features, detailed);
     let interiors: RegionInteriors | undefined;
     let quests: string | undefined;
+    let questCount: number | undefined;
     let merchants: string | undefined;
     let herbs: RegionHerbs | undefined;
     let containers: RegionContainers | undefined;
@@ -297,7 +301,7 @@ async function extractOpened(
       for (const name of interiors?.textures ?? []) {
         floorPictures.add(name);
       }
-      quests = buildQuests(
+      const builtQuests = buildQuests(
         context,
         region,
         regionDir,
@@ -311,6 +315,8 @@ async function extractOpened(
         },
         tiles.bounds,
       );
+      quests = builtQuests.file;
+      questCount = builtQuests.quests;
       const regionMerchants = buildMerchants(context, region, regionDir, {
         sources: merchantSources,
         encounters: merchantCollector.merchants(),
@@ -379,6 +385,10 @@ async function extractOpened(
         ...players,
       ].toSorted(Order.mapInput(Order.String, (feature: Feature) => feature.id)),
     );
+    totals.set(region.id, {
+      places: features.length + players.length,
+      ...(questCount === undefined ? {} : { quests: questCount }),
+    });
     const manifest: RegionManifest = {
       id: region.id,
       gameWorld: region.gameWorld,
@@ -466,7 +476,7 @@ async function extractOpened(
           },
         );
   const lootFile = loot.tables.size === 0 ? undefined : buildLoot(context, loot, usedTables);
-  const worldView = await buildWorldView(context, areas, regions);
+  const worldView = await buildWorldView(context, areas, regions, totals);
 
   const strings = Record.fromEntries(marked);
   const locale = Schema.decodeSync(LocaleTag)(ENGLISH);

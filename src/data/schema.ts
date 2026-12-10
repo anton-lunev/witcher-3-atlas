@@ -1094,6 +1094,11 @@ export const WorldHub = Schema.Struct({
     align: Schema.Literals(["left", "right"]),
     size: Schema.Finite.check(Schema.isGreaterThan(0)),
   }),
+  // The region's pins and quests as its page counts them, so the start page's card needs no region
+  // file; `quests` is absent for a region without quests. Absent in extracts before 2026-12-10.
+  totals: Schema.optionalKey(
+    Schema.Struct({ places: Schema.Natural, quests: Schema.optionalKey(Schema.Natural) }),
+  ),
   // Where the game opens the hub's map, as the region page's camera; absent where it opens the map's middle.
   camera: Schema.optionalKey(
     Schema.Struct({

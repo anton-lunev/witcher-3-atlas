@@ -186,16 +186,14 @@ export function validateDist(
     }
   }
 
-  if (atlas.worldView !== undefined) {
-    const world = readManifest(atlas.worldView, decodeWorldView);
-    for (const art of [
-      ...(world === undefined ? [] : [world.backdrop, world.edge]),
-      ...(world?.hubs.map((hub) => hub.rest) ?? []),
-    ]) {
+  const world =
+    atlas.worldView === undefined ? undefined : readManifest(atlas.worldView, decodeWorldView);
+  if (world !== undefined) {
+    for (const art of [world.backdrop, world.edge, ...world.hubs.map((hub) => hub.rest)]) {
       for (const file of art.files) requireFile(file);
     }
     // The page draws a hub's hover with CSS, so a second picture is dead weight (docs/ui.md section 6.16).
-    for (const hub of world?.hubs ?? []) {
+    for (const hub of world.hubs) {
       if (hub.hover !== undefined) problems.add(`world view hover art: ${hub.hub}`);
     }
   }
@@ -259,7 +257,20 @@ export function validateDist(
         }
       }
     }
-    if (quests !== undefined) readManifest(posix.join(manifestDir, quests), decodeQuests);
+    const questIndex =
+      quests === undefined
+        ? undefined
+        : readManifest(posix.join(manifestDir, quests), decodeQuests);
+    // The start page's card shows these totals in place of the region's files.
+    for (const hub of world?.hubs ?? []) {
+      if (hub.region !== region.id || hub.totals === undefined) continue;
+      if (featuresFile !== undefined && hub.totals.places !== featuresFile.features.length)
+        problems.add(`world view places total: ${hub.hub}`);
+      // A quest index that does not decode is reported already.
+      const questTotal =
+        quests === undefined ? undefined : (questIndex?.quests.length ?? hub.totals.quests);
+      if (hub.totals.quests !== questTotal) problems.add(`world view quests total: ${hub.hub}`);
+    }
     if (merchants !== undefined) {
       const file = posix.join(manifestDir, merchants);
       const merchantsFile = readManifest(file, decodeMerchants);

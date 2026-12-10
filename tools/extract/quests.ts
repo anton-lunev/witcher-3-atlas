@@ -1235,7 +1235,7 @@ export function outsideMap(
  * file, the level label when a quest has a level, the `quest-levels` row, the rows
  * and unresolved references added to the coverage, the locations outside
  * `bounds` reported by `outsideMap`, and the index written as
- * `quests.<hash>.json` into `regionDir`. Returns the file name.
+ * `quests.<hash>.json` into `regionDir`. Returns the file name and the number of quests.
  */
 export function buildQuests(
   context: ExtractContext,
@@ -1243,7 +1243,7 @@ export function buildQuests(
   regionDir: string,
   input: QuestStageInput,
   bounds: RegionManifest["bounds"],
-): string {
+): { readonly file: string; readonly quests: number } {
   const resolved = resolveQuests(region, input, context.english);
   const { rows, unresolved } = resolved;
   for (const quest of resolved.index.quests) {
@@ -1280,7 +1280,10 @@ export function buildQuests(
   for (const row of [...unresolved, ...outsideMap(index, bounds)]) {
     context.coverage.unresolved(row);
   }
-  return writeHashed(regionDir, "quests", "json", stableJson(encodeQuestIndex(index)));
+  return {
+    file: writeHashed(regionDir, "quests", "json", stableJson(encodeQuestIndex(index))),
+    quests: index.quests.length,
+  };
 }
 
 /** The quest rows of a region outside the detail regions: everything skipped as `region-not-extracted`. */

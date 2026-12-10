@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { QuestIndex } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { fill, manifestOf, NO_ARTWORK, recordImages, serve } from "../browser.ts";
+import { fill, manifestOf, NO_ARTWORK, recordImages, requestedUrls, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
 import { Q1, index } from "../quests/data.ts";
@@ -26,6 +26,7 @@ const hub = (
   label: { box: [x + 90, 20, 300, 40], align: "left", size: 26 },
   ...more,
 });
+const TOTALS = { totals: { places: 3, quests: index.quests.length } };
 const WORLD = {
   source: {
     bundle: "startup.bundle",
@@ -40,11 +41,15 @@ const WORLD = {
     // An extractor before 2026-12-09 wrote the active frame too; the page reads past it.
     hub("fixture_land", "fixture-land", "9000000", -200, {
       hover: { files: art("world-fixture_land-hover"), box: [-200, 0, 100, 80] },
+      ...TOTALS,
     }),
-    // The game opens this hub's map at a set place, and names it from its right.
-    hub("fixture_coast", "fixture-land", "9000001", -50, {
+    // The game opens this hub's map at a set place, and names it from its right. Its icon's box
+    // overlaps the one above, as Novigrad's and Velen's do.
+    hub("fixture_coast", "fixture-land", "9000001", -200, {
+      rest: { files: art("world-fixture_coast-rest"), box: [-200, 70, 100, 80] },
       camera: { x: 1263.4, y: -421.1, res: 0.49 },
-      label: { box: [-150, 85, 100, 30], align: "right", size: 26 },
+      label: { box: [-300, 105, 100, 30], align: "right", size: 26 },
+      ...TOTALS,
     }),
     // Its region is not in the build: the game hides such a hub.
     hub("bob", "toussaint", undefined, 100),
@@ -101,6 +106,23 @@ const linkOf = (name: string): Element => regions().getByRole("link", { name }).
 const cardOf = (name: string) => page.getByLabelText(fill(en.home.card.label, { name }));
 const intersects = (a: DOMRect, b: DOMRect): boolean =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+// Whether a tap at each edge, corner and the middle of a hub's link, and on its label, lands on
+// that link, with the link scrolled into the frame.
+const tapsLand = (link: Element): ReadonlyArray<boolean> => {
+  link.scrollIntoView({ block: "nearest" });
+  const box = link.getBoundingClientRect();
+  // 2 px in: two links that share an edge split the pixel on it.
+  const xs = [box.left + 2, box.left + box.width / 2, box.right - 2];
+  const ys = [box.top + 2, box.top + box.height / 2, box.bottom - 2];
+  const label = link.querySelector("[data-label]")?.getBoundingClientRect();
+  const points = [
+    ...xs.flatMap((x) => ys.map((y) => [x, y] as const)),
+    ...(label === undefined
+      ? []
+      : [[label.left + label.width / 2, label.top + label.height / 2] as const]),
+  ];
+  return points.map(([x, y]) => link.contains(document.elementFromPoint(x, y)));
+};
 const within = (box: DOMRect): boolean =>
   box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
 // What the page draws for a hub: its icon's filter and scale, and its label's colour.
@@ -218,12 +240,56 @@ test("pausing on a hub opens a card with its map's counts and found progress, be
   await expect
     .element(page.getByRole("status"))
     .toHaveTextContent(fill(en.home.card.announcement, { name: "Fixture Coast", places, quests }));
+  // Clear of its own hub and of the other, inside the window, and the pointer passes through it.
   const box = card.element().getBoundingClientRect();
-  const link = linkOf("Fixture Coast");
-  for (const part of [link, ...link.querySelectorAll("[data-label]")]) {
-    expect(intersects(box, part.getBoundingClientRect())).toBe(false);
+  for (const name of ["Fixture Coast", "Fixture Land"]) {
+    const link = linkOf(name);
+    for (const part of [link, ...link.querySelectorAll("img, [data-label]")]) {
+      expect(intersects(box, part.getBoundingClientRect()), name).toBe(false);
+    }
   }
   expect(within(box)).toBe(true);
+  const middle = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  expect(card.element().contains(middle)).toBe(false);
+});
+
+test("with nothing found the card shows the world view's totals and fetches no region file", async () => {
+  const spy = serve(FILES);
+  await openApp("/");
+  const land = regions().getByRole("link", { name: "Fixture Land" });
+  await expect.element(land).toBeVisible();
+  await userEvent.hover(land);
+  const card = cardOf("Fixture Land");
+  await expect.element(card).toBeVisible();
+  const places = `${en.home.card.places}${PLACES.length}`;
+  const quests = `${en.home.card.quests}${index.quests.length}`;
+  expect(card.element().textContent).toContain(places);
+  expect(card.element().textContent).toContain(quests);
+  await userEvent.hover(regions().getByRole("link", { name: "Fixture Coast" }));
+  await expect.element(cardOf("Fixture Coast")).toBeVisible();
+  // Opening the next hub's card closes the last one at once.
+  expect(cardOf("Fixture Land").query()).toBeNull();
+  expect(requestedUrls(spy).filter((url) => url.includes("/regions/"))).toEqual([]);
+});
+
+test("a world view without totals counts from the region's files", async () => {
+  serve({
+    ...FILES,
+    "/data/world-view.ffffffffffffffff.json": {
+      ...WORLD,
+      // An extract before 2026-12-10; JSON leaves the undefined field out.
+      hubs: WORLD.hubs.map((hub) => ({ ...hub, totals: undefined })),
+    },
+  });
+  await openApp("/");
+  const land = regions().getByRole("link", { name: "Fixture Land" });
+  await expect.element(land).toBeVisible();
+  await userEvent.hover(land);
+  const card = cardOf("Fixture Land");
+  await expect
+    .poll(() => card.element().textContent)
+    .toContain(`${en.home.card.places}${PLACES.length}`);
+  expect(card.element().textContent).toContain(`${en.home.card.quests}${index.quests.length}`);
 });
 
 test("keyboard focus opens the card too, and Escape closes it", async () => {
@@ -276,6 +342,9 @@ test("an agent opens a region from the world view by its hub's name, and reads i
 
 test.each([
   [360, 740],
+  [360, 640],
+  [740, 360],
+  [800, 360],
   [390, 844],
   [768, 1024],
   [1024, 768],
@@ -285,7 +354,7 @@ test.each([
   [1280, 600],
   [844, 390],
 ])(
-  "at %i × %i px nothing scrolls sideways and every hub and label is in the window",
+  "at %i × %i px nothing scrolls sideways, every hub and label is in the window, and each takes its own taps",
   async (width, height) => {
     await page.viewport(width, height);
     serve(FILES);
@@ -303,10 +372,22 @@ test.each([
     for (const label of document.querySelectorAll("[data-label]")) {
       expect(Number.parseFloat(getComputedStyle(label).fontSize)).toBeGreaterThanOrEqual(14);
     }
-    // A tap target of at least 44 px (WCAG 2.5.5).
+    // A tap target of at least 44 px (WCAG 2.5.5) that no other hub covers, at its edges too.
     for (const link of document.querySelectorAll("[data-hub]")) {
-      expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+      const box = link.getBoundingClientRect();
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(tapsLand(link), link.getAttribute("data-hub") ?? "").not.toContain(false);
     }
+    // The painting covers the frame.
+    const frame = document.querySelector(".w3-world")?.getBoundingClientRect();
+    // The backdrop is the stage's first picture.
+    const painting = document.querySelector(".w3-world img");
+    const drawn = painting?.getBoundingClientRect();
+    expect(drawn?.left).toBeLessThanOrEqual(frame?.left ?? 0);
+    expect(drawn?.right).toBeGreaterThanOrEqual(frame?.right ?? 0);
+    expect(drawn?.top).toBeLessThanOrEqual(frame?.top ?? 0);
+    expect(drawn?.bottom).toBeGreaterThanOrEqual(frame?.bottom ?? 0);
   },
 );
 

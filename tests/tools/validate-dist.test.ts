@@ -159,6 +159,27 @@ test("a missing world view picture is reported, and so is a hub that still ships
   );
 });
 
+test("a hub's totals must match its region's places and quests", () => {
+  const dist = goodDist();
+  const worldPath = join(dist, entryOf(dist).worldView!);
+  const world = readJson(worldPath) as {
+    hubs: Array<{ totals?: { places: number; quests?: number } }>;
+  };
+  expect(world.hubs[0]?.totals).toBeDefined();
+  expect(validateDist(dist)).toEqual([]);
+  writeFileSync(
+    worldPath,
+    JSON.stringify({
+      ...world,
+      hubs: world.hubs.map((hub) => ({ ...hub, totals: { places: 0 } })),
+    }),
+  );
+  expect(validateDist(dist)).toEqual([
+    "world view places total: fixture_land",
+    "world view quests total: fixture_land",
+  ]);
+});
+
 test("catalogue projections must be present and match their schemas", () => {
   const dist = goodDist();
   const atlas = entryOf(dist);

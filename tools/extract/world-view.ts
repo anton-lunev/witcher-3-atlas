@@ -7,6 +7,7 @@ import {
   type RegionId,
   type SourceRef,
   type WorldArt,
+  type WorldHub,
   WorldViewFile,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
@@ -269,12 +270,13 @@ const encodeFile = Schema.encodeSync(WorldViewFile);
  * The world view stage: reads the universe map of the world map movie, writes its pictures
  * (`ArtWriter.picture`) and its index to `context.dataDir`, adds the coverage rows, and returns the
  * index's name; `undefined`, with an unresolved row, when the game has no movie, the movie no
- * universe map, or no hub's world is in the build.
+ * universe map, or no hub's world is in the build. `totals` are each region's counts for its hubs.
  */
 export async function buildWorldView(
   context: ExtractContext,
   areas: ReadonlyArray<AreaRecord>,
   regions: ReadonlyArray<RegionSource>,
+  totals: ReadonlyMap<RegionId, NonNullable<WorldHub["totals"]>> = new Map(),
 ): Promise<string | undefined> {
   const { game, coverage } = context;
   const unresolved = (reason: string): undefined => {
@@ -305,7 +307,7 @@ export async function buildWorldView(
   if (model.hubs.length === 0) {
     return unresolved("no hub's world is in the build; the start page lists the regions");
   }
-  return writeWorldView(context, model, source, regions);
+  return writeWorldView(context, model, source, regions, totals);
 }
 
 /** The backdrop, one bitmap, as a painting (`ArtWriter.painting`) over its box. */
@@ -324,6 +326,7 @@ async function writeWorldView(
   model: WorldViewModel,
   source: SourceRef,
   regions: ReadonlyArray<RegionSource>,
+  totals: ReadonlyMap<RegionId, NonNullable<WorldHub["totals"]>>,
 ): Promise<string> {
   const cameraOf = (hub: WorldHubModel) => {
     const position = AREA_POSITIONS.get(hub.area);
@@ -354,12 +357,14 @@ async function writeWorldView(
         context.useKey(`map_location_${hub}`) ??
         (nameKey === undefined ? undefined : context.useKey(nameKey));
       const camera = cameraOf(each);
+      const counts = totals.get(region);
       return {
         hub,
         region,
         ...(nameStringId === undefined ? {} : { nameStringId }),
         rest: await art(`world-${hub}-rest`, rest),
         label,
+        ...(counts === undefined ? {} : { totals: counts }),
         ...(camera === undefined ? {} : { camera }),
       };
     }),
