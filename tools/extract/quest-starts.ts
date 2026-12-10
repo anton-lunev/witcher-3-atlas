@@ -82,7 +82,7 @@ function parametersOf(block: StoredFields): ReadonlyMap<string, StoredFields> {
 }
 
 // The pin `EnableDynamicMappin` shows for each type (`quest_function.ws` lines 6129–6189); a type
-// not stored is the enum's first, `EDM_QuestAvailable`. Blood and Wine's `EP3` pin has no symbol.
+// not stored is the enum's first, `EDM_QuestAvailable`. The `EP3` types name `QuestAvailableLy`, which has no symbol.
 const PIN_OF_TYPE: ReadonlyMap<string | undefined, QuestStartPin> = new Map([
   [undefined, "QuestAvailable"],
   ["EDM_QuestAvailable", "QuestAvailable"],

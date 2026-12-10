@@ -133,8 +133,8 @@ interface ClusterMode {
   readonly split: number;
 }
 
-// The selected pin is its own cluster, drawn over its glow, and the pins it would have
-// joined cluster without it (docs/ui.md section 7.2).
+// The selected pin is its own cluster, drawn over its glow; its former cluster mates stay
+// together as one cluster rather than reclustering (docs/ui.md section 7.2).
 class PinCluster extends Cluster<PinFeature> {
   private readonly selectedPin: () => PinFeature | undefined;
   private readonly makeCluster: (point: Point, members: Array<PinFeature>) => Feature;
