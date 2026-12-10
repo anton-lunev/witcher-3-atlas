@@ -149,7 +149,10 @@ test("an agent pans with the overview and changes map display preferences", asyn
   await expect.poll(() => param("x")).toBe("0");
   await quiet();
   expect(layers).not.toHaveBeenCalled();
-  expect(placeLabels.map((layer) => layer.getRevision())).toEqual(revisions);
+  // The names are placed again once, at rest, against the panels; never on every frame of the pan.
+  expect(placeLabels.map((layer) => layer.getRevision())).toEqual(
+    revisions.map((revision) => revision + 1),
+  );
 
   await act({ ref: en.overview.zoomOut, action: "press" });
   await expect.poll(() => param("res")).toBe("1");

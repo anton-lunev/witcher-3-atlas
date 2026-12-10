@@ -63,7 +63,10 @@ export function ShortcutHintBar(props: {
       data-testid="shortcut-hints"
       className="pointer-events-none absolute inset-x-31 bottom-8 hidden justify-end lg:[@media(min-height:20rem)]:flex rtl:justify-start"
     >
-      <div className="flex flex-nowrap gap-x-3.75 bg-w3-panel-solid px-2 whitespace-nowrap">
+      <div
+        data-label-cover=""
+        className="flex flex-nowrap gap-x-3.75 bg-w3-panel-solid px-2 whitespace-nowrap"
+      >
         {shortcuts.map((shortcut) =>
           "hint" in shortcut && available(shortcut.hotkey) !== undefined ? (
             <KeyHint

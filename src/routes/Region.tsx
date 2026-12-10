@@ -955,7 +955,10 @@ function RegionPage(): ReactNode {
         {dialogOpen ? null : (
           <ShortcutHintBar hints={questTarget ? { markFound: t("progress.markDone") } : {}} />
         )}
-        <div className={`${PART} flex flex-col items-start gap-1 lg:bottom-17 lg:left-15`}>
+        <div
+          data-label-cover=""
+          className={`${PART} flex flex-col items-start gap-1 lg:bottom-17 lg:left-15`}
+        >
           <ShortcutHelp
             open={helpOpen}
             onOpen={() => {

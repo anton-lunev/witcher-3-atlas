@@ -278,6 +278,54 @@ test("a settlement wins a duplicate name shared with another point of interest",
   expect(await drawn()).toEqual([town.id]);
 });
 
+test("an ordinary name takes the first side clear of every pin, and none when no side is", async () => {
+  const town = feature("town", "RescuingTown", 0, 0);
+  const below = feature("below", "NoticeBoard", 0, -40);
+  const { map, layer } = await mount(DEFAULT, [town, below], true);
+  const { drawn, placed } = drawPlaceNames(map, layer, new Map([[town.id, "Fixture Market"]]));
+  const [right = 0, down = 0] = (await placed()).get("town") ?? [];
+  expect(right).toBeGreaterThan(40);
+  expect(Math.abs(down)).toBeLessThan(4);
+  // Pins on every side: pins come first, so the name waits for a closer zoom.
+  setLayerFeatures(layer, [
+    town,
+    below,
+    feature("right", "NoticeBoard", 60, 0),
+    feature("left", "NoticeBoard", -60, 0),
+    feature("above", "NoticeBoard", 0, 40),
+  ]);
+  expect(await drawn()).toEqual([]);
+});
+
+test("no name runs under a panel over the map, a fast-travel name either", async () => {
+  const east = feature("east", "RoadSign", 60, 0);
+  const west = feature("west", "RoadSign", -100, 0);
+  const shop = feature("shop", "RescuingTown", 60, 100);
+  const { map, layer } = await mount(DEFAULT, [east, west, shop], true);
+  const { drawn } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [east.id, "Fixture Crossing"],
+      [west.id, "Fixture Ford"],
+      [shop.id, "Fixture Market"],
+    ]),
+  );
+  expect([...(await drawn())].sort()).toEqual([east.id, west.id, shop.id].sort());
+  // The right half of the 400 px map, as the open journal covers it.
+  const panel = document.createElement("div");
+  panel.dataset["mapCover"] = "right";
+  panel.style.cssText = "position:absolute;left:200px;top:0;width:200px;height:400px";
+  document.body.append(panel);
+  try {
+    // The first frame at rest reads the panels; the next draws by them.
+    await drawn();
+    expect(await drawn()).toEqual([west.id]);
+  } finally {
+    panel.remove();
+  }
+});
+
 test("a fast-travel name takes the first side clear of pins, and keeps its side when none is", async () => {
   const travel = feature("sign", "RoadSign", 0, 0);
   const below = feature("below", "NoticeBoard", 0, -40);

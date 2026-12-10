@@ -4,6 +4,7 @@ import LayerGroup from "ol/layer/Group";
 import VectorLayer from "ol/layer/Vector";
 import type Cluster from "ol/source/Cluster";
 import type Style from "ol/style/Style";
+import ViewHint from "ol/ViewHint";
 import { plainGameText } from "../data/names.ts";
 import type { Feature, FeatureId } from "../data/schema.ts";
 import { FAST_TRAVEL_LABEL_LAYER_Z, PLACE_LABEL_LAYER_Z } from "./layer-order.ts";
@@ -112,15 +113,47 @@ const textOf = ([left, top, right, bottom]: RestingBox): RestingBox => [
   bottom - LABEL_ROOM,
 ];
 
+// The panels over the map at the last frame at rest, in map px, and the view's centre then.
+interface Cover {
+  readonly centre: readonly [number, number];
+  readonly size: readonly [number, number];
+  readonly boxes: ReadonlyArray<RestingBox>;
+}
+
+const NO_COVER: Cover = { centre: [0, 0], size: [0, 0], boxes: [] };
+
+// The panels a camera fit keeps clear of, and the controls only names keep clear of.
+const COVERS = "[data-map-cover], [data-label-cover]";
+
+function coverBoxes(target: HTMLElement): ReadonlyArray<RestingBox> {
+  const box = target.getBoundingClientRect();
+  return [...document.querySelectorAll(COVERS)].flatMap((cover) => {
+    const rect = cover.getBoundingClientRect();
+    const over =
+      rect.width > 0 &&
+      rect.height > 0 &&
+      rect.right > box.left &&
+      rect.left < box.right &&
+      rect.bottom > box.top &&
+      rect.top < box.bottom;
+    return over
+      ? [[rect.left - box.left, rect.top - box.top, rect.right - box.left, rect.bottom - box.top]]
+      : [];
+  });
+}
+
 interface Plan {
   readonly close: boolean;
   readonly resolution: number;
   readonly rotation: number;
   readonly sourceRevision: number;
   readonly version: number;
+  readonly cover: Cover;
   readonly suppressed: ReadonlySet<FeatureId>;
   // The side of each fast-travel name drawn; one missing from it would cover a name drawn before.
   readonly sides: ReadonlyMap<FeatureId, LabelSide>;
+  // The side of each other name drawn; one missing from it would cover a pin or a panel.
+  readonly underSides: ReadonlyMap<FeatureId, LabelSide>;
 }
 
 export interface PlaceLabels {
@@ -135,6 +168,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   if (source === null) throw new Error("a pin layer without a source");
   let version = 0;
   let rotation = 0;
+  let cover = NO_COVER;
   let plan: Plan | undefined;
 
   // Screen px from the view's centre, up to a shift that a pan adds to every pin alike.
@@ -146,40 +180,66 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     return [(cos * x + sin * y) / resolution, (sin * x - cos * y) / resolution];
   };
 
+  // The panels in the frame of `pixelOf`: map px moved by the view's centre at rest.
+  const panelsAt = (resolution: number): ReadonlyArray<RestingBox> => {
+    const [width, height] = cover.size;
+    const [x, y] = cover.centre;
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+    const shiftX = (cos * x + sin * y) / resolution - width / 2;
+    const shiftY = (sin * x - cos * y) / resolution - height / 2;
+    return cover.boxes.map((box) => moved(box, shiftX, shiftY));
+  };
+
+  // Each side's name box round the pin, and the pins' inks it could reach.
+  const sidesOf = (
+    pin: FeatureLike,
+    place: Place,
+    resolution: number,
+    inks: Map<FeatureLike, RestingBox>,
+  ) => {
+    const [x, y] = pixelOf(pin, resolution);
+    const boxes = SIDES.map((side) => {
+      const box = imageBox(placeLabelStyle(pins, pin, place.text, side));
+      return box === undefined ? undefined : moved(box, x, y);
+    });
+    const reach = Math.max(
+      ...boxes.map((box) =>
+        box === undefined
+          ? 0
+          : Math.max(Math.abs(box[0] - x), Math.abs(box[2] - x)) +
+            Math.max(Math.abs(box[1] - y), Math.abs(box[3] - y)),
+      ),
+    );
+    const geometry = pin.getGeometry();
+    const coordinate = geometry instanceof Point ? geometry.getCoordinates() : [0, 0];
+    const obstacles = pinsNear(pins, coordinate, resolution, rotation, reach).map((near) => {
+      let ink = inks.get(near);
+      if (ink === undefined) {
+        const [nearX, nearY] = pixelOf(near, resolution);
+        ink = moved(pinInkBox(pins, near), nearX, nearY);
+        inks.set(near, ink);
+      }
+      return ink;
+    });
+    return { boxes, obstacles };
+  };
+
   const placeTravelNames = (
     travel: ReadonlyArray<{ readonly pin: FeatureLike; readonly place: Place }>,
     resolution: number,
+    panels: ReadonlyArray<RestingBox>,
   ): Plan["sides"] => {
     const sides = new Map<FeatureId, LabelSide>();
     const inks = new Map<FeatureLike, RestingBox>();
     const placed: Array<RestingBox> = [];
     for (const { pin, place } of travel) {
-      const [x, y] = pixelOf(pin, resolution);
-      const boxes = SIDES.map((side) => {
-        const box = imageBox(placeLabelStyle(pins, pin, place.text, side));
-        return box === undefined ? undefined : moved(box, x, y);
-      });
-      const reach = Math.max(
-        ...boxes.map((box) =>
-          box === undefined
-            ? 0
-            : Math.max(Math.abs(box[0] - x), Math.abs(box[2] - x)) +
-              Math.max(Math.abs(box[1] - y), Math.abs(box[3] - y)),
-        ),
-      );
-      const geometry = pin.getGeometry();
-      const coordinate = geometry instanceof Point ? geometry.getCoordinates() : [0, 0];
-      const obstacles = pinsNear(pins, coordinate, resolution, rotation, reach).map((near) => {
-        let ink = inks.get(near);
-        if (ink === undefined) {
-          const [nearX, nearY] = pixelOf(near, resolution);
-          ink = moved(pinInkBox(pins, near), nearX, nearY);
-          inks.set(near, ink);
-        }
-        return ink;
-      });
+      const { boxes, obstacles } = sidesOf(pin, place, resolution, inks);
+      // A name never runs under a panel; over the pins it may go, as it is drawn above them.
       const clearOfNames = (box: RestingBox | undefined): box is RestingBox =>
-        box !== undefined && !placed.some((other) => overlaps(textOf(box), other));
+        box !== undefined &&
+        !placed.some((other) => overlaps(textOf(box), other)) &&
+        !panels.some((panel) => overlaps(textOf(box), panel));
       const clear = boxes.findIndex(
         (box) => clearOfNames(box) && !obstacles.some((ink) => overlaps(box, ink)),
       );
@@ -193,6 +253,28 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     return sides;
   };
 
+  // Pins come first: a name under them takes the first side clear of every pin and panel, or none.
+  const placeOtherNames = (
+    others: ReadonlyArray<{ readonly pin: FeatureLike; readonly place: Place }>,
+    resolution: number,
+    panels: ReadonlyArray<RestingBox>,
+  ): Plan["underSides"] => {
+    const sides = new Map<FeatureId, LabelSide>();
+    const inks = new Map<FeatureLike, RestingBox>();
+    for (const { pin, place } of others) {
+      const { boxes, obstacles } = sidesOf(pin, place, resolution, inks);
+      const index = boxes.findIndex(
+        (box) =>
+          box !== undefined &&
+          !obstacles.some((ink) => overlaps(textOf(box), ink)) &&
+          !panels.some((panel) => overlaps(textOf(box), panel)),
+      );
+      const side = SIDES[index];
+      if (side !== undefined) sides.set(place.feature.id, side);
+    }
+    return sides;
+  };
+
   const planFor = (resolution: number): Plan => {
     const close = resolution <= MAX_RESOLUTION;
     const sourceRevision = source.getRevision();
@@ -200,7 +282,8 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       plan?.resolution === resolution &&
       plan.rotation === rotation &&
       plan.sourceRevision === sourceRevision &&
-      plan.version === version
+      plan.version === version &&
+      plan.cover === cover
     )
       return plan;
     const candidates = source.getFeatures().flatMap((pin) => {
@@ -221,14 +304,25 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
           priority(a.place) - priority(b.place) ||
           a.place.feature.id.localeCompare(b.place.feature.id),
       );
+    const others = close
+      ? candidates.filter(
+          ({ place }) =>
+            !isFastTravel(place.feature.pinType) &&
+            !place.active &&
+            !suppressed.has(place.feature.id),
+        )
+      : [];
+    const panels = panelsAt(resolution);
     plan = {
       close,
       resolution,
       rotation,
       sourceRevision,
       version,
+      cover,
       suppressed,
-      sides: placeTravelNames(travel, resolution),
+      sides: placeTravelNames(travel, resolution, panels),
+      underSides: placeOtherNames(others, resolution, panels),
     };
     return plan;
   };
@@ -257,9 +351,12 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         if (place === undefined || !eligible(place, resolution <= MAX_RESOLUTION)) return;
         // A hovered or selected name is drawn over the pins and over every other name.
         if ((isFastTravel(place.feature.pinType) || place.active) !== over) return;
-        const { suppressed, sides } = planFor(resolution);
+        const { suppressed, sides, underSides } = planFor(resolution);
         if (suppressed.has(place.feature.id)) return;
-        if (!over) return placeLabelStyle(pins, feature, place.text);
+        if (!over) {
+          const side = underSides.get(place.feature.id);
+          return side === undefined ? undefined : placeLabelStyle(pins, feature, place.text, side);
+        }
         const side = sides.get(place.feature.id);
         if (side !== undefined || place.active)
           return placeLabelStyle(pins, feature, place.text, side, true);
@@ -276,9 +373,29 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   // Style functions learn the resolution, not the rotation; a turn places the names again.
   over.on("prerender", ({ frameState }) => {
     const turned = frameState?.viewState.rotation ?? 0;
-    if (turned === rotation) return;
-    rotation = turned;
-    restyle();
+    if (turned !== rotation) {
+      rotation = turned;
+      restyle();
+    }
+    // The panels are read only at rest: during a drag a name may pass under one for a moment.
+    const target = over.getMapInternal()?.getTargetElement();
+    const hints = frameState?.viewHints ?? [];
+    if (!(target instanceof HTMLElement) || frameState === undefined) return;
+    if ((hints[ViewHint.ANIMATING] ?? 0) > 0 || (hints[ViewHint.INTERACTING] ?? 0) > 0) return;
+    const [x = 0, y = 0] = frameState.viewState.center;
+    const [width = 0, height = 0] = frameState.size;
+    const boxes = coverBoxes(target);
+    const same =
+      cover.centre[0] === x &&
+      cover.centre[1] === y &&
+      cover.size[0] === width &&
+      cover.size[1] === height &&
+      cover.boxes.length === boxes.length &&
+      cover.boxes.every((box, index) => box.every((edge, at) => edge === boxes[index]?.[at]));
+    if (same) return;
+    cover = { centre: [x, y], size: [width, height], boxes };
+    under.changed();
+    over.changed();
   });
   return { group: new LayerGroup({ layers: [under, over] }), restyle };
 }
