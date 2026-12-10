@@ -354,6 +354,17 @@ export const imageBox = (style: Style): RestingBox | undefined => {
   ];
 };
 
+// A pin picture's ink, without the room its picture keeps round it for the glow.
+export const symbolInkBox = ([
+  x = 0,
+  y = 0,
+  width = 0,
+  height = 0,
+]: ReadonlyArray<number>): RestingBox => {
+  const perTwip = MAP_SCALE / TWIPS_PER_PIXEL;
+  return [x * perTwip, y * perTwip, (x + width) * perTwip, (y + height) * perTwip];
+};
+
 // The language is part of every cache key because counts are formatted for it.
 export class PinStyles {
   private readonly cache = new Map<string, Style | Array<Style>>();
@@ -581,7 +592,7 @@ export class PinStyles {
       (y + height) * perTwip + GLOW_ROOM,
     ];
     this.boxes.set(pin, box);
-    this.inks.set(pin, [x * perTwip, y * perTwip, (x + width) * perTwip, (y + height) * perTwip]);
+    this.inks.set(pin, symbolInkBox(symbol.viewBox));
     this.widen(box);
     const glow = this.glowStyle(selected, hovered, zIndex);
     return glow === undefined ? [pin] : [glow, pin];

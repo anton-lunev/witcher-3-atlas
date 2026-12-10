@@ -9,7 +9,7 @@ import { Style } from "ol/style";
 import type Cluster from "ol/source/Cluster";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { FeatureId, FloorId } from "../../src/data/schema.ts";
+import { FeatureId, FloorId, QuestId, WorldPosition } from "../../src/data/schema.ts";
 import { indoorAt } from "../../src/interiors/plans.ts";
 import {
   CLUSTER_DISTANCE,
@@ -36,6 +36,8 @@ import {
   splitResolution,
 } from "../../src/map/features.ts";
 import { createPlaceLabels } from "../../src/map/place-labels.ts";
+import type { Marker } from "../../src/quests/model.ts";
+import { createObjectiveLayer } from "../../src/quests/objective-layer.ts";
 import type { Feature as AtlasFeature } from "../../src/data/schema.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import type { Filters } from "../../src/state/preferences.ts";
@@ -303,6 +305,49 @@ test("an ordinary name takes the first side clear of every pin, and none when no
     feature("above", "NoticeBoard", 0, 40),
   ]);
   expect(await drawn()).toEqual([]);
+});
+
+test("no name runs over a quest mark, an ordinary name either", async () => {
+  const sign = feature("sign", "RoadSign", 0, 0);
+  const town = feature("town", "RescuingTown", 0, 120);
+  const mark = (y: number): Marker => ({
+    quest: Schema.decodeSync(QuestId)("A0000000-00000000-00000000-00000001"),
+    source: "start",
+    kind: "point",
+    position: Schema.decodeSync(WorldPosition)({ x: 0, y, z: 0 }),
+    radius: 0,
+    conditional: false,
+    floorId: undefined,
+    featureId: undefined,
+  });
+  const { map, layer } = await mount(DEFAULT, [sign, town], true);
+  map.addLayer(createObjectiveLayer([mark(-40), mark(80)]));
+  const { placed } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [sign.id, "Fixture Crossing"],
+      [town.id, "Fixture Market"],
+    ]),
+  );
+  // A quest mark lies under each name's first side, below its pin: both take the next, right.
+  const sides = await placed();
+  for (const id of ["sign", "town"]) {
+    const [right = 0, down = 0] = sides.get(id) ?? [];
+    expect(right).toBeGreaterThan(40);
+    expect(Math.abs(down)).toBeLessThan(4);
+  }
+});
+
+test("a name takes a side inside the map's edges", async () => {
+  // 30 px from the right edge: below and right would run past it.
+  const sign = feature("sign", "RoadSign", 170, 0);
+  const { map, layer } = await mount(DEFAULT, [sign], true);
+  const { drawn, placed } = drawPlaceNames(map, layer, new Map([[sign.id, "Fixture Crossing"]]));
+  // The first frame at rest reads the edges; the next draws by them.
+  await drawn();
+  const [right = 0] = (await placed()).get("sign") ?? [];
+  expect(right).toBeLessThan(-40);
 });
 
 test("no name runs under a panel over the map, a fast-travel name either", async () => {

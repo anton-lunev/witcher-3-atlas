@@ -5,10 +5,12 @@ import type OlMap from "ol/Map";
 import { unByKey } from "ol/Observable";
 import VectorLayer from "ol/layer/Vector";
 import type Cluster from "ol/source/Cluster";
+import type VectorSource from "ol/source/Vector";
 import type Style from "ol/style/Style";
 import ViewHint from "ol/ViewHint";
 import { plainGameText } from "../data/names.ts";
 import type { Feature, FeatureId } from "../data/schema.ts";
+import { markRevision, OBJECTIVE_OVERLAY, restingMark } from "../quests/objective-layer.ts";
 import { FAST_TRAVEL_LABEL_LAYER_Z, PLACE_LABEL_LAYER_Z } from "./layer-order.ts";
 import {
   PIN_RENDER_BUFFER,
@@ -185,14 +187,23 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   let rotation = 0;
   let cover = NO_COVER;
   let plan: Plan | undefined;
+  let marksSeen: { readonly layer: unknown; readonly revision: number } = {
+    layer: undefined,
+    revision: -1,
+  };
 
   // Screen px from the view's centre, up to a shift that a pan adds to every pin alike.
-  const pixelOf = (pin: FeatureLike, resolution: number): readonly [number, number] => {
-    const geometry = pin.getGeometry();
-    const [x = 0, y = 0] = geometry instanceof Point ? geometry.getCoordinates() : [];
+  const pixelAt = (
+    [x = 0, y = 0]: ReadonlyArray<number>,
+    resolution: number,
+  ): readonly [number, number] => {
     const cos = Math.cos(rotation);
     const sin = Math.sin(rotation);
     return [(cos * x + sin * y) / resolution, (sin * x - cos * y) / resolution];
+  };
+  const pixelOf = (pin: FeatureLike, resolution: number): readonly [number, number] => {
+    const geometry = pin.getGeometry();
+    return pixelAt(geometry instanceof Point ? geometry.getCoordinates() : [], resolution);
   };
 
   // The panels in the frame of `pixelOf`: map px moved by the view's centre at rest.
@@ -203,7 +214,35 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     const sin = Math.sin(rotation);
     const shiftX = (cos * x + sin * y) / resolution - width / 2;
     const shiftY = (sin * x - cos * y) / resolution - height / 2;
-    return cover.boxes.map((box) => moved(box, shiftX, shiftY));
+    // The map's own edges too, so no name is cut off by them.
+    const edges: ReadonlyArray<RestingBox> =
+      width > 0 && height > 0
+        ? [
+            [-Infinity, -Infinity, 0, Infinity],
+            [width, -Infinity, Infinity, Infinity],
+            [-Infinity, -Infinity, Infinity, 0],
+            [-Infinity, height, Infinity, Infinity],
+          ]
+        : [];
+    return [...cover.boxes, ...edges].map((box) => moved(box, shiftX, shiftY));
+  };
+
+  // The quest marks drawn at rest, which no name covers, in the frame of `pixelOf`.
+  const objectivesOf = () =>
+    pins
+      .getMapInternal()
+      ?.getAllLayers()
+      .find((layer) => layer.get("overlay") === OBJECTIVE_OVERLAY);
+  const marksAt = (resolution: number): ReadonlyArray<RestingBox> => {
+    const layer = objectivesOf();
+    if (!(layer instanceof VectorLayer) || !layer.getVisible()) return [];
+    const marks: VectorSource | null = layer.getSource();
+    return (marks?.getFeatures() ?? []).flatMap((feature) => {
+      const mark = restingMark(layer, feature, resolution);
+      if (mark === undefined) return [];
+      const [x, y] = pixelAt(mark.at, resolution);
+      return [moved(mark.box, x, y)];
+    });
   };
 
   // Each side's name box round the pin, and the pins' inks it could reach.
@@ -244,6 +283,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     travel: ReadonlyArray<{ readonly pin: FeatureLike; readonly place: Place }>,
     resolution: number,
     panels: ReadonlyArray<RestingBox>,
+    marks: ReadonlyArray<RestingBox>,
     suppressed: ReadonlySet<FeatureId>,
     { scores, top }: PlaceRanks,
   ): Plan["sides"] => {
@@ -265,6 +305,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         box !== undefined &&
         !placed.some((other) => overlaps(textOf(box), other)) &&
         !panels.some((panel) => overlaps(textOf(box), panel)) &&
+        !marks.some((mark) => overlaps(box, mark)) &&
         !obstacles.some(({ pin: near, ink }) => blocks(near) && !twin(near) && overlaps(box, ink));
       // A navigation hub matters more than a lesser signpost's or harbour's icon; of those, a
       // lesser hub's pin is covered last.
@@ -307,6 +348,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     others: ReadonlyArray<{ readonly pin: FeatureLike; readonly place: Place }>,
     resolution: number,
     panels: ReadonlyArray<RestingBox>,
+    marks: ReadonlyArray<RestingBox>,
   ): Plan["underSides"] => {
     const sides = new Map<FeatureId, LabelSide>();
     const inks = new Map<FeatureLike, RestingBox>();
@@ -316,6 +358,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         (box) =>
           box !== undefined &&
           !obstacles.some(({ ink }) => overlaps(textOf(box), ink)) &&
+          !marks.some((mark) => overlaps(textOf(box), mark)) &&
           !panels.some((panel) => overlaps(textOf(box), panel)),
       );
       const side = SIDES[index];
@@ -362,6 +405,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         )
       : [];
     const panels = panelsAt(resolution);
+    const marks = marksAt(resolution);
     plan = {
       close,
       resolution,
@@ -371,8 +415,8 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       cover,
       ranks,
       suppressed,
-      sides: placeTravelNames(travel, resolution, panels, suppressed, ranks),
-      underSides: placeOtherNames(others, resolution, panels),
+      sides: placeTravelNames(travel, resolution, panels, marks, suppressed, ranks),
+      underSides: placeOtherNames(others, resolution, panels, marks),
     };
     return plan;
   };
@@ -461,8 +505,12 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   // Style functions learn the resolution, not the rotation; a turn places the names again.
   over.on("prerender", ({ frameState }) => {
     const turned = frameState?.viewState.rotation ?? 0;
-    if (turned !== rotation) {
+    // The quest marks change with the quest chosen and the floor drawn.
+    const objectives = objectivesOf();
+    const revision = objectives instanceof VectorLayer ? markRevision(objectives) : -1;
+    if (turned !== rotation || objectives !== marksSeen.layer || revision !== marksSeen.revision) {
       rotation = turned;
+      marksSeen = { layer: objectives, revision };
       restyle();
     }
     // The panels are read only at rest: during a drag a name may pass under one for a moment.
@@ -475,8 +523,6 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     const [x = 0, y = 0] = frameState.viewState.center;
     const [width = 0, height = 0] = frameState.size;
     const boxes = coverBoxes(target);
-    // With no panel before or now, the centre changes nothing.
-    if (boxes.length === 0 && cover.boxes.length === 0) return;
     const same =
       cover.centre[0] === x &&
       cover.centre[1] === y &&
