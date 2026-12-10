@@ -18,7 +18,7 @@ const EDGE_PADDING = 80;
 // phone the panels sit in the page's column above the map, so only the notice bar floats over it.
 const SIDES = ["top", "right", "bottom", "left"];
 
-function coveredRoom(map: OlMap): ReadonlyArray<number> {
+export function coveredRoom(map: OlMap): ReadonlyArray<number> {
   const room = [0, 0, 0, 0];
   const target = map.getTargetElement();
   if (!(target instanceof HTMLElement)) return room;

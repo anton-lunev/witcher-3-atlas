@@ -569,3 +569,27 @@ export function nearestLevel(plan: Plan, floor: FloorId): number {
 export function levelFloor(plan: Plan, level: number): FloorId | undefined {
   return plan.levels[level]?.[0]?.id;
 }
+
+// docs/ui.md, 6.17, Plan names: how far from a plan's middle the place it takes its name from may lie.
+export const PLAN_NAME_METRES = 150;
+
+// The place a plan belongs to: the nearest of `places` to the middle of its picture, within reach.
+export function nearestPlace<P extends { readonly position: PlanePoint }>(
+  plan: Plan,
+  places: ReadonlyArray<P>,
+): P | undefined {
+  const extent = planExtent(plan);
+  if (extent === undefined) return undefined;
+  const x = (extent[0] + extent[2]) / 2;
+  const y = (extent[1] + extent[3]) / 2;
+  let nearest: P | undefined;
+  let least = PLAN_NAME_METRES;
+  for (const place of places) {
+    const apart = Math.hypot(place.position.x - x, place.position.y - y);
+    if (apart <= least) {
+      least = apart;
+      nearest = place;
+    }
+  }
+  return nearest;
+}

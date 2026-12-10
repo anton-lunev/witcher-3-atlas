@@ -61,6 +61,7 @@ import { levelWords } from "../interiors/level-words.ts";
 import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION } from "../interiors/overlay.ts";
 import {
   findPlan,
+  nearestPlace,
   indoorAt,
   isBuilding,
   nearestLevel,
@@ -71,6 +72,7 @@ import { coveredBoxes, fitOpen, levelAtLeast, showOpen } from "../interiors/go-i
 import { entranceFloors } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { PIN_ZOOM } from "../map/camera.ts";
+import { isFastTravel } from "../map/features.ts";
 import { pinsInExtent } from "../map/selection.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
@@ -466,6 +468,10 @@ function RegionPage(): ReactNode {
       { state: { focusedObjective } },
     );
   const floors = index === undefined ? new Map<FeatureId, FloorId>() : entranceFloors(index);
+  // A plan takes the name of the signpost or harbour nearest it (docs/ui.md section 6.17).
+  const namedPlaces = (features ?? EMPTY_PINS).filter(
+    (feature) => isFastTravel(feature.pinType) && feature.nameStringId !== undefined,
+  );
   const containerFloor = catalog.container?.container.floor;
   const selectedFloor =
     (selected === undefined ? undefined : (floors.get(selected.id) ?? selected.floorId)) ??
@@ -867,6 +873,10 @@ function RegionPage(): ReactNode {
               index={index}
               baseUrl={region.baseUrl}
               selectedFloor={selected?.floorId ?? selectedFloor}
+              placeName={(plan) => {
+                const place = nearestPlace(plan, namedPlaces);
+                return place === undefined ? undefined : featureLabel(place, strings, legend);
+              }}
             />
           )}
           {features === undefined ? null : (

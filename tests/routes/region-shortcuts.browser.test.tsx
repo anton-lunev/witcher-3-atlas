@@ -287,11 +287,12 @@ test("on a phone F opens and closes the filter panel, and Escape closes the card
   await expect.element(registrations()).toHaveTextContent(registered(["filters", ...PAGE_KEYS]));
 });
 
-test("a floor without a picture shows its nearest pictured level, the picker's only choice", async () => {
+test("a floor without a picture shows its nearest pictured level and no picker", async () => {
   await open("/fixture-land?x=150&y=150&res=0.5&floor=attic.2");
-  // The map can draw only a level with a picture: the attic's top floor has none.
-  await expect.element(ground(1)).toHaveAttribute("aria-pressed", "true");
-  await expect.element(upstairs(2)).not.toBeInTheDocument();
+  // The map can draw only a level with a picture: the attic's top floor has none, so one level is left.
+  await expect
+    .element(page.getByRole("group", { name: en.interior.levels }))
+    .not.toBeInTheDocument();
   expect(param("floor")).toBe("attic.2");
   blur();
   await expect.element(registrations()).toHaveTextContent(registered(PAGE_KEYS));

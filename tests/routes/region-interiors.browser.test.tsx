@@ -159,7 +159,10 @@ test("a click on an entrance pin goes inside its cave and selects the entrance",
   await open("/fixture-land?x=-108&y=-100&res=0.5");
   await clickMapUntil(() => param("floor") === "cave.t");
   expect(param("sel")).toBe(MOUTH);
-  await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
+  // The cave has one level, so no picker.
+  await expect
+    .element(page.getByRole("group", { name: en.interior.levels }))
+    .not.toBeInTheDocument();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 
