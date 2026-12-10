@@ -53,7 +53,8 @@ const twoFrames = (page: Page): Promise<void> =>
  * Whether a stage's action makes the map ask for new pictures. Going inside (stage 5) zooms in and
  * draws the floor's picture; the reload (stage 6) loads its view again; Back (stage 7) loads the
  * tiles of its view in the document the reload made. Moving the camera to the entrance (stage 3)
- * keeps the zoom, and the whole region is already drawn, so it may load none.
+ * keeps the zoom, and the whole region is already drawn, so it may load none. On a phone the plan
+ * fits at about the zoom the objective chose, among tiles and a plan picture already loaded.
  */
 const NEW_PICTURES: Partial<Record<JourneyStage, "required" | "optional">> = {
   "3-entrance": "optional",
@@ -117,7 +118,8 @@ test.describe("the quest journey on Velen", () => {
               "true",
             );
           }
-          const expected = NEW_PICTURES[stage];
+          const expected =
+            viewport.name === "phone" && stage === "5-floor" ? "optional" : NEW_PICTURES[stage];
           await settle(page, pictures, mark, expected);
           await shot(page, viewport.name, stage);
           mark = pictures.started();
