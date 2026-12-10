@@ -268,7 +268,7 @@ async function extractOpened(
         regionDir,
         placements.herbs(),
         placements.tally.herbNoPosition,
-        interiors?.index,
+        interiors,
         loot,
       );
       containers = buildContainers(
@@ -278,7 +278,7 @@ async function extractOpened(
         placements.containers(),
         placements.tally,
         features,
-        interiors?.index,
+        interiors,
         loot,
         placements.layerHashes,
       );

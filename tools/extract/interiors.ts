@@ -53,6 +53,8 @@ export const DEFAULT_AREA_HEIGHT = 2;
 const ENTITY_KIND_CLASS = "CR4InteriorAreaEntity";
 const AREA_CLASS = "CR4InteriorAreaComponent";
 const ENTRANCE_PIN_TYPE = "Entrance";
+/** Pin types that are outdoors by the game's design, whatever floor box holds them. */
+const FAST_TRAVEL: ReadonlySet<string> = new Set(["RoadSign", "Harbor"]);
 
 /** A placed interior: an entity and its `CR4InteriorAreaComponent` chunks. */
 export interface InteriorSource {
@@ -553,6 +555,39 @@ export interface PlanPass {
 }
 
 /**
+ * The floor of each of `features` by `floorAt`, and how many stand inside any floor's
+ * footprint and height range. Entrances and fast-travel points get none: an entrance belongs
+ * to the map outside as much as to the plan, and a signpost or harbour is outdoors by design.
+ */
+export function floorsOfPins(
+  index: InteriorIndex,
+  features: ReadonlyArray<Feature>,
+  floorAt: (position: WorldPosition) => FloorId | undefined,
+): { readonly pinFloors: ReadonlyMap<FeatureId, FloorId>; readonly pinCandidates: number } {
+  const floors = index.interiors.flatMap((interior) => interior.floors);
+  const entrances = new Set(
+    index.interiors.flatMap((interior) => interior.entrances.map(({ featureId }) => featureId)),
+  );
+  const pinFloors = new Map<FeatureId, FloorId>();
+  let pinCandidates = 0;
+  for (const feature of features) {
+    if (entrances.has(feature.id) || FAST_TRAVEL.has(feature.pinType)) continue;
+    const { position } = feature;
+    const inside = floors.some(
+      (floor) =>
+        floor.minZ <= position.z &&
+        position.z <= floor.maxZ &&
+        pointInPolygon(floor.footprint, position),
+    );
+    if (!inside) continue;
+    pinCandidates += 1;
+    const floor = floorAt(position);
+    if (floor !== undefined) pinFloors.set(feature.id, floor);
+  }
+  return { pinFloors, pinCandidates };
+}
+
+/**
  * Reads the pictures of each plan of `index`, as `src/interiors/plans.ts`
  * groups them: the level of each mapped floor by `levelsByPicture`, each level
  * of two or more unturned pieces joined by `bakeLevel` and written as lossless
@@ -577,26 +612,7 @@ export async function readPlans(
     return placed;
   };
   const floorAt = (position: WorldPosition) => locateOnPicture(floors, pictureOf, position)?.id;
-  // An entrance stands on the threshold and belongs to the map outside as much as to the plan.
-  const entrances = new Set(
-    index.interiors.flatMap((interior) => interior.entrances.map(({ featureId }) => featureId)),
-  );
-  const pinFloors = new Map<FeatureId, FloorId>();
-  let pinCandidates = 0;
-  for (const feature of features) {
-    if (entrances.has(feature.id)) continue;
-    const { position } = feature;
-    const inside = floors.some(
-      (floor) =>
-        floor.minZ <= position.z &&
-        position.z <= floor.maxZ &&
-        pointInPolygon(floor.footprint, position),
-    );
-    if (!inside) continue;
-    pinCandidates += 1;
-    const floor = floorAt(position);
-    if (floor !== undefined) pinFloors.set(feature.id, floor);
-  }
+  const { pinFloors, pinCandidates } = floorsOfPins(index, features, floorAt);
 
   const temporary = join(regionDir, "plans.tmp");
   rmSync(temporary, { recursive: true, force: true });

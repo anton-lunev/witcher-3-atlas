@@ -8,18 +8,26 @@ import Style from "ol/style/Style";
 import type { InteriorId, InteriorIndex } from "../data/schema.ts";
 import { INDOOR_LAYER_Z } from "../map/layer-order.ts";
 import { RADIANS_PER_DEGREE, type PlanePoint } from "./model.ts";
-import { isBuilding, pictureCorners, plansOf, type Plan } from "./plans.ts";
+import { isBuilding, pictureCorners, plansOf, settlementCaves, type Plan } from "./plans.ts";
 
 // Metres per screen pixel at which plans appear (docs/ui.md, 6.17).
 export const CAVE_MAX_RESOLUTION = 1.5;
 export const BUILDING_MAX_RESOLUTION = 0.5;
-// A building's storey lets the street around it show faintly; a cave hides the land above it and
-// darkens a soft band round its passages (docs/ui.md, 6.17).
+// A building's storey lets the street around it show faintly; a cave hides the land above it, and
+// the cave in focus darkens a soft band round its passages (docs/ui.md, 6.17).
 const BUILDING_OPACITY = 0.85;
 const SHADE_OPACITY = 0.7;
-const SHADE_METRES = 6;
+const SHADE_METRES = 16;
+// Caves under buildings, and the plan in focus over both, so no house hides under an opaque cave.
+const SHADE_Z = 0;
+const CAVE_Z = 1;
+const BUILDING_Z = 2;
+const FOCUS_Z = 3;
 // The shade is drawn small and stretched: a blur needs no detail.
 const SHADE_MAX_PIXELS = 256;
+// A wide blur thins out round a narrow passage; each pass draws the shade over itself, which gains
+// its faint edge back while SHADE_OPACITY still caps the darkest point (docs/ui.md, 6.17).
+const SHADE_PASSES = 3;
 
 export const drawnAt = (plan: Plan, resolution: number): boolean =>
   resolution <= (isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION);
@@ -101,6 +109,7 @@ async function shadeOf(
   context.filter = `blur(${blur}px)`;
   context.drawImage(image, pad, pad, width, height);
   context.filter = "none";
+  for (let pass = 0; pass < SHADE_PASSES; pass += 1) context.drawImage(canvas, 0, 0);
   context.globalCompositeOperation = "source-in";
   context.fillStyle = "#000";
   context.fillRect(0, 0, canvas.width, canvas.height);
@@ -109,8 +118,9 @@ async function shadeOf(
 
 export interface IndoorOverlay {
   readonly layer: VectorLayer<VectorSource<Feature<Polygon>>>;
-  // The level drawn of each plan; a plan missing from the map is drawn at its lowest level.
-  readonly show: (levels: ReadonlyMap<InteriorId, number>) => void;
+  // The level drawn of each plan; a plan missing from the map is drawn at its lowest level, but a
+  // cave under a settlement only when the map names it.
+  readonly show: (levels: ReadonlyMap<InteriorId, number>, focus: InteriorId | undefined) => void;
 }
 
 export function createIndoorOverlay(
@@ -148,7 +158,7 @@ export function createIndoorOverlay(
       opacity: drawn.underground ? 1 : BUILDING_OPACITY,
     });
     const centre = new Point([drawn.centre.x, drawn.centre.y]);
-    const style = new Style({ image: icon, geometry: centre, zIndex: 1 });
+    const style = new Style({ image: icon, geometry: centre });
     feature.setId(String(at));
     drawnOf.set(String(at), { drawn, style, shade: undefined });
     return feature;
@@ -164,14 +174,16 @@ export function createIndoorOverlay(
           opacity: SHADE_OPACITY,
         });
         const geometry = new Point([entry.drawn.centre.x, entry.drawn.centre.y]);
-        entry.shade = { style: new Style({ image, geometry, zIndex: 0 }), perPixel };
+        entry.shade = { style: new Style({ image, geometry, zIndex: SHADE_Z }), perPixel };
         layer.changed();
       },
       // A picture that fails to load draws nothing, so it needs no shade either.
       () => {},
     );
   };
+  const settlements = settlementCaves(index);
   let shown: ReadonlyMap<InteriorId, number> = new Map();
+  let focus: InteriorId | undefined;
   const layer = new VectorLayer({
     source: new VectorSource({ features }),
     zIndex: INDOOR_LAYER_Z,
@@ -185,11 +197,13 @@ export function createIndoorOverlay(
       const entry = entryOf(feature);
       if (entry === undefined) return undefined;
       const { drawn, style } = entry;
-      if ((shown.get(drawn.plan.id) ?? 0) !== drawn.level || !drawnAt(drawn.plan, resolution)) {
-        return undefined;
-      }
+      const { id } = drawn.plan;
+      const level = shown.get(id) ?? (settlements.has(id) ? undefined : 0);
+      if (level !== drawn.level || !drawnAt(drawn.plan, resolution)) return undefined;
       style.getImage()?.setScale(drawn.metresPerPixel / resolution);
-      if (!drawn.underground) return style;
+      const inFocus = id === focus;
+      style.setZIndex(inFocus ? FOCUS_Z : drawn.underground ? CAVE_Z : BUILDING_Z);
+      if (!drawn.underground || !inFocus) return style;
       if (entry.shade === undefined) startShade(entry);
       if (entry.shade === undefined || entry.shade === "loading") return style;
       entry.shade.style.getImage()?.setScale(entry.shade.perPixel / resolution);
@@ -198,8 +212,9 @@ export function createIndoorOverlay(
   });
   return {
     layer,
-    show: (levels) => {
+    show: (levels, inFocus) => {
       shown = levels;
+      focus = inFocus;
       layer.changed();
     },
   };

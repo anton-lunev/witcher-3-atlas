@@ -648,7 +648,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       TreasureHuntMappin: 39,
     });
     expect([herbs.kinds.length, herbs.points.x.length, herbs.inside.length]).toEqual([
-      31, 16606, 685,
+      31, 16606, 649,
     ]);
     expect([loot.tables.length, loot.items.length]).toEqual([1963, 2615]);
     expect(

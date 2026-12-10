@@ -1,14 +1,10 @@
 import { Order, Schema } from "effect";
-import {
-  type HerbKind,
-  HerbsFile,
-  type InteriorIndex,
-  type RegionId,
-} from "../../src/data/schema.ts";
+import { type HerbKind, HerbsFile, type RegionId } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
 import { encodeTag } from "./ids.ts";
 import { stableJson } from "./json.ts";
-import { type LootPlacement, createNearIndex, floorOf } from "./loot-placements.ts";
+import type { RegionInteriors } from "./interiors.ts";
+import { type LootPlacement, createNearIndex, floorLocator } from "./loot-placements.ts";
 import type { LootIndex } from "./loot.ts";
 import type { RegionSource } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
@@ -70,7 +66,7 @@ export interface RegionHerbs {
  * file defines or is empty, a herb with the GUID of one before it, and a herb of the kind and
  * place of one before it (within `HERB_REPEAT_METRES`) are left out.
  * Writes `herbs.<hash>.json` into `regionDir` in the layout of `HerbsFile`, each herb's floor
- * of `interiors` (`floorOf`), adds the region's `herbs` coverage row and returns the file name.
+ * of `interiors` (`floorLocator`), adds the region's `herbs` coverage row and returns the file name.
  * `withoutPosition` herbs were passed over for having no stored position.
  */
 export function buildHerbs(
@@ -79,7 +75,7 @@ export function buildHerbs(
   regionDir: string,
   herbs: ReadonlyArray<LootPlacement>,
   withoutPosition: number,
-  interiors: InteriorIndex | undefined,
+  interiors: Pick<RegionInteriors, "index" | "floorAt"> | undefined,
   loot: LootIndex,
 ): RegionHerbs {
   const { coverage } = context;
@@ -150,7 +146,8 @@ export function buildHerbs(
     };
   });
 
-  const placed = rows.map((row) => floorOf(interiors, row.herb.position));
+  const floorOf = floorLocator(interiors);
+  const placed = rows.map((row) => floorOf(row.herb.position));
   const floorKeys = [
     ...new Set(placed.flatMap((at) => (at === undefined ? [] : [`${at.interior}\n${at.floor}`]))),
   ].toSorted(Order.String);

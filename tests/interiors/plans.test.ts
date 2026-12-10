@@ -17,6 +17,7 @@ import {
   pictureStem,
   planAt,
   plansOf,
+  settlementCaves,
   stacked,
   stopOf,
 } from "../../src/interiors/plans.ts";
@@ -306,4 +307,41 @@ test("floors without a picture are choices of their own, by height among the lev
     { floor: "vault.2", level: undefined },
     { floor: "vault.1", level: undefined },
   ]);
+});
+
+test("a cave lies under a settlement when its box holds three buildings, one per 20,000 m² at least", () => {
+  const house = (name: string, x: number) =>
+    interior(name, [
+      floor(
+        `${name}.1`,
+        `fixture_${name}`,
+        { x, y: 0 },
+        0,
+        rect(x - 2, -2, x + 2, 2),
+        5,
+        8,
+        [32, 32],
+      ),
+    ]);
+  // 2,000 px at 0.125 m per pixel: a 250 m square of 62,500 m².
+  const cave = (name: string, metres: number) =>
+    cavePiece(
+      name,
+      floor(`${name}.t`, `fixture_${name}`, { x: 0, y: 0 }, 0, rect(-10, -10, 10, 10), 0, 3, [
+        metres * 8,
+        metres * 8,
+      ]),
+    );
+  const town = (metres: number, houses: number) =>
+    settlementCaves(
+      index([
+        cave("sewer", metres),
+        ...[-6, 0, 6, 12].slice(0, houses).map((x, at) => house(`h${at}`, x)),
+      ]),
+    );
+  expect([...town(40, 3)]).toEqual(["sewer"]);
+  expect([...town(40, 2)]).toEqual([]);
+  // Four houses in 62,500 m² are one per 15,625 m²; three are one per 20,833 m², too sparse.
+  expect([...town(250, 4)]).toEqual(["sewer"]);
+  expect([...town(250, 3)]).toEqual([]);
 });

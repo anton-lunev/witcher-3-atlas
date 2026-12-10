@@ -309,20 +309,59 @@ export function planExtent(plan: Plan): readonly [number, number, number, number
 export const isBuilding = (plan: Plan): boolean =>
   plan.interiors.some((interior) => interior.kind === "component");
 
-// The plan in focus is the one under the view's centre, the smallest when several overlap, so a
-// house inside a cave's box wins; `visible` says which plans the current zoom draws.
+// docs/ui.md, 6.17: a cave whose picture box holds this many buildings, at least one per this many
+// square metres, lies under a settlement.
+const SETTLEMENT_BUILDINGS = 3;
+const SETTLEMENT_SQUARE_METRES = 20_000;
+
+const holds = (extent: readonly [number, number, number, number], point: PlanePoint): boolean =>
+  extent[0] <= point.x && point.x <= extent[2] && extent[1] <= point.y && point.y <= extent[3];
+
+const settlements = new WeakMap<InteriorIndex, ReadonlySet<InteriorId>>();
+
+// Caves under a town, such as Novigrad's sewers, are drawn only when chosen, so zooming in shows
+// the streets rather than the undercity.
+export function settlementCaves(index: InteriorIndex): ReadonlySet<InteriorId> {
+  const known = settlements.get(index);
+  if (known !== undefined) return known;
+  const all = plansOf(index);
+  const centres = all.flatMap((plan) => {
+    const extent = isBuilding(plan) ? planExtent(plan) : undefined;
+    return extent === undefined
+      ? []
+      : [{ x: (extent[0] + extent[2]) / 2, y: (extent[1] + extent[3]) / 2 }];
+  });
+  const found = new Set(
+    all.flatMap((plan) => {
+      const extent = isBuilding(plan) ? undefined : planExtent(plan);
+      if (extent === undefined) return [];
+      const inside = centres.filter((centre) => holds(extent, centre)).length;
+      const area = (extent[2] - extent[0]) * (extent[3] - extent[1]);
+      const dense = inside * SETTLEMENT_SQUARE_METRES >= area;
+      return inside >= SETTLEMENT_BUILDINGS && dense ? [plan.id] : [];
+    }),
+  );
+  settlements.set(index, found);
+  return found;
+}
+
+// The plan in focus is the one under the view's centre: `kept` when it is there, else the smallest,
+// so a house inside a cave's box wins; `visible` says which plans the current zoom draws.
 export function planAt(
   plans: ReadonlyArray<Plan>,
   point: PlanePoint,
   visible: (plan: Plan) => boolean,
+  kept?: Plan,
 ): Plan | undefined {
+  const keptExtent = kept === undefined ? undefined : planExtent(kept);
+  if (kept !== undefined && keptExtent !== undefined && visible(kept) && holds(keptExtent, point)) {
+    return kept;
+  }
   let best: { readonly plan: Plan; readonly area: number } | undefined;
   for (const plan of plans) {
     const extent = planExtent(plan);
-    if (extent === undefined || !visible(plan)) continue;
-    const [minX, minY, maxX, maxY] = extent;
-    if (point.x < minX || point.x > maxX || point.y < minY || point.y > maxY) continue;
-    const area = (maxX - minX) * (maxY - minY);
+    if (extent === undefined || !visible(plan) || !holds(extent, point)) continue;
+    const area = (extent[2] - extent[0]) * (extent[3] - extent[1]);
     if (best === undefined || area < best.area) best = { plan, area };
   }
   return best?.plan;

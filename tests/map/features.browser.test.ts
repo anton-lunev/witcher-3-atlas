@@ -305,4 +305,18 @@ test("an indoor pin shows only on its plan's drawn level, and with its level's n
   await redraw(() => setLayerIndoor(layer, { levelOf, shown: new Map([["house", 1]]) }));
   expect(groups(layer)).toEqual(["a", "u"]);
   expect(box(100, 100)).toBe(plain);
+
+  // The selected pin stays on another level, with its badge, so an open card never loses its pin.
+  await redraw(() => setLayerSelection(layer, indoorFeatures[2]!.id));
+  expect(groups(layer)).toEqual(["a", "l", "u"]);
+  const styles = () => {
+    const pin = layer
+      .getSource()!
+      .getFeatures()
+      .find((cluster) => clusterMembers(cluster).some((id) => id.endsWith("/l")))!;
+    return [layer.getStyleFunction()!(pin, 1)].flat().length;
+  };
+  const badged = styles();
+  await redraw(() => setLayerIndoor(layer, { levelOf, shown: new Map([["house", 0]]) }));
+  expect(badged).toBe(styles() + 1);
 });

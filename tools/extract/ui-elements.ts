@@ -187,20 +187,6 @@ export const UI_ELEMENTS: ReadonlyArray<UiElementRow> = [
     size: [17, 17],
   },
   {
-    name: "mapCategoryArrowLeft",
-    kind: "symbol",
-    movie: "worldmap",
-    source: { child: /^mcHubMapPinPanel\/mcHubMapPinCategoryButton\/mcArrowLeft$/ },
-    size: [35.35, 33.25],
-  },
-  {
-    name: "mapCategoryArrowRight",
-    kind: "symbol",
-    movie: "worldmap",
-    source: { child: /^mcHubMapPinPanel\/mcHubMapPinCategoryButton\/mcArrowRight$/ },
-    size: [35.35, 33.25],
-  },
-  {
     name: "mapLegendArrowUp",
     kind: "symbol",
     movie: "worldmap",

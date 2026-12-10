@@ -4,8 +4,6 @@ export const UI_SYMBOL_NAMES = [
   "legendArrowLeft",
   "legendArrowRight",
   "legendDisabled",
-  "mapCategoryArrowLeft",
-  "mapCategoryArrowRight",
   "mapLegendArrowUp",
   "mapLegendArrowDown",
   "tooltipDelimiter",

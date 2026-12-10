@@ -1,5 +1,7 @@
+import { Schema } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { FloorId } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { fill, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
 import {
@@ -58,6 +60,39 @@ const DEEP = [
       [160, 160],
     ),
   ),
+];
+
+// A sewer under three houses: a cave under a settlement, drawn only when chosen.
+const house = (name: string, x: number) =>
+  interior(name, [
+    floor(
+      `${name}.1`,
+      `fixture_${name}`,
+      { x, y: 300 },
+      0,
+      rect(x - 4, 296, x + 4, 304),
+      20,
+      25,
+      [64, 64],
+    ),
+  ]);
+const TOWN = [
+  cavePiece(
+    "sewer",
+    floor(
+      "sewer.t",
+      "fixture_sewer",
+      { x: 0, y: 300 },
+      0,
+      rect(-40, 260, 40, 340),
+      0,
+      5,
+      [640, 640],
+    ),
+  ),
+  house("house_a", -20),
+  house("house_b", 0),
+  house("house_c", 20),
 ];
 
 const files = (
@@ -219,4 +254,45 @@ test("the hover preview numbers a cave piece among its whole plan's levels, as t
   await expect
     .poll(() => ofTwo.includes(figure.element().querySelector("figcaption")?.textContent ?? ""))
     .toBe(true);
+});
+
+test("a cave under a settlement is drawn only when its floor is chosen", async () => {
+  const { router } = await open("/fixture-land?x=10&y=320&res=1", TOWN);
+  await expect.element(openPlan()).not.toBeInTheDocument();
+  const move = (search: {
+    readonly res?: number;
+    readonly floor?: FloorId;
+    readonly x?: number;
+    readonly y?: number;
+  }) =>
+    router.navigate({
+      to: "/$region",
+      params: { region: "fixture-land" },
+      search: (prev) => ({ ...prev, ...search }),
+      replace: true,
+    });
+  await move({ floor: Schema.decodeSync(FloorId)("sewer.t") });
+  await expect.element(openPlan()).toBeVisible();
+  // Zoomed in over a house the chosen sewer keeps the focus, so its floor stays.
+  await move({ x: 0, y: 300, res: 0.25 });
+  await quiet();
+  expect(param("floor")).toBe("sewer.t");
+});
+
+test("an indoor pin chosen while its building is not drawn keeps its level for when it is", async () => {
+  const { router } = await open("/fixture-land?x=0&y=-200&res=1", [...FIXTURE_INTERIORS, ...DEEP]);
+  await expect.element(openPlan()).toBeVisible();
+  await field().fill("upstairs");
+  await expect.element(page.getByRole("option", { name: "Upstairs Shrine" })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => param("sel")).toBe(UPSTAIRS);
+  await quiet();
+  expect(param("floor")).toBe("house.2");
+  await router.navigate({
+    to: "/$region",
+    params: { region: "fixture-land" },
+    search: (prev) => ({ ...prev, res: 0.5 }),
+    replace: true,
+  });
+  await expect.element(levelButton(2)).toHaveAttribute("aria-pressed", "true");
 });

@@ -1,7 +1,8 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { InteriorFloor } from "../../src/data/schema.ts";
+import { FloorId, InteriorFloor } from "../../src/data/schema.ts";
 import { isMapped, type MappedFloor } from "../../src/interiors/model.ts";
+import { floorsOfPins } from "../../tools/extract/interiors.ts";
 import {
   bakeLevel,
   isStacked,
@@ -11,7 +12,7 @@ import {
   onPicture,
   type PlacedPicture,
 } from "../../tools/extract/plan-levels.ts";
-import { floor, rect } from "../builders.ts";
+import { entrance, feature, floor, index, interior, rect } from "../builders.ts";
 
 type Colour = readonly [number, number, number, number];
 
@@ -142,4 +143,20 @@ test("a joined level paints each piece's floor over its neighbour's black outlin
   expect(at(142, 40)).toEqual([0, 0, 0, 255]);
   expect(bakeLevel([west])).toBeUndefined();
   expect(bakeLevel([west, piece("turned", 8, 0, 1, 4, solid(GREY), 90)])).toBeUndefined();
+});
+
+test("a pin in a floor's box gets that floor, but an entrance, a signpost or a harbour does not", () => {
+  const hall = floor("hall", "hall", { x: 0, y: 0 }, 0, rect(-5, -5, 5, 5), -1, 6);
+  const plans = index([interior("house", [hall], [entrance("door", "hall", "inside", 0)])]);
+  const pins = [
+    feature("chest", "Container"),
+    feature("door", "Entrance"),
+    feature("mire_brickmakers", "RoadSign"),
+    feature("pier", "Harbor"),
+    feature("field", "Container", 20, 20),
+  ];
+  const { pinFloors, pinCandidates } = floorsOfPins(plans, pins, () =>
+    Schema.decodeSync(FloorId)("hall"),
+  );
+  expect([[...pinFloors], pinCandidates]).toEqual([[["fixture-land/Container/chest", "hall"]], 1]);
 });

@@ -1,11 +1,11 @@
 import { posix } from "node:path";
 import { Schema } from "effect";
-import { type InteriorIndex, WorldPosition } from "../../src/data/schema.ts";
-import { pointInPolygon } from "../../src/interiors/model.ts";
+import { WorldPosition } from "../../src/data/schema.ts";
 import { contentHash } from "../hash.ts";
 import { HOLLOW_TREE_MESHES, hiddenAtStart } from "./collectibles.ts";
 import { type Cr2wChunk, parseResource } from "./cr2w.ts";
 import type { Game, GameResource } from "./game.ts";
+import type { RegionInteriors } from "./interiors.ts";
 import type { LayerEntity, LayerVisitor } from "./layers.ts";
 import type { Bounds } from "./loot.ts";
 import { type StoredFields, chunkFields, storedFields } from "./stored-fields.ts";
@@ -20,8 +20,6 @@ export const LOOT_PARAM_CLASS = "CR4LootParam";
 export const CONTAINER_LIKE = /Container|Stash|Corpse|Beehive/;
 /** The `-1` of `minLootParamNumber` and `maxLootParamNumber`: the default, every parameter (`gameplayEntity.ws` lines 65–66). */
 export const DEFAULT_PICK = -1;
-/** How far above or below a floor's height range a placement still counts as on it, metres: the atlas's own choice. */
-export const FLOOR_SLACK_METRES = 0.5;
 
 const TEMPLATE_SUFFIX = ".w2ent";
 const decodePosition = Schema.decodeSync(WorldPosition);
@@ -276,28 +274,29 @@ export function numberedTags<A>(
   });
 }
 
-/**
- * The floor of `index` a placement at `position` is on: one whose footprint holds it and
- * whose height range, widened by `FLOOR_SLACK_METRES` each way, holds its height; of several,
- * the one nearest in height, then the lowest floor ID. `undefined` when none holds it.
- */
-export function floorOf(
-  index: InteriorIndex | undefined,
+/** A placement's floor and its interior, or `undefined` when it stands on none. */
+export type FloorLocator = (
   position: WorldPosition,
-): { readonly interior: string; readonly floor: string } | undefined {
-  let best: { interior: string; floor: string; dz: number } | undefined;
-  for (const interior of index?.interiors ?? []) {
-    for (const floor of interior.floors) {
-      if (position.z < floor.minZ - FLOOR_SLACK_METRES) continue;
-      if (position.z > floor.maxZ + FLOOR_SLACK_METRES) continue;
-      if (!pointInPolygon(floor.footprint, position)) continue;
-      const dz = Math.max(floor.minZ - position.z, position.z - floor.maxZ, 0);
-      if (best === undefined || dz < best.dz || (dz === best.dz && floor.id < best.floor)) {
-        best = { interior: interior.id, floor: floor.id, dz };
-      }
-    }
-  }
-  return best === undefined ? undefined : { interior: best.interior, floor: best.floor };
+) => { readonly interior: string; readonly floor: string } | undefined;
+
+/**
+ * The floor of `interiors` at a position by the pins' rule (`RegionInteriors.floorAt`,
+ * `locateOnPicture`), so a container, a herb, a pin and a quest marker at one spot share a floor.
+ */
+export function floorLocator(
+  interiors: Pick<RegionInteriors, "index" | "floorAt"> | undefined,
+): FloorLocator {
+  if (interiors === undefined) return () => undefined;
+  const interiorOf = new Map(
+    interiors.index.interiors.flatMap((interior) =>
+      interior.floors.map((floor) => [floor.id, interior.id] as const),
+    ),
+  );
+  return (position) => {
+    const floor = interiors.floorAt(position);
+    const interior = floor === undefined ? undefined : interiorOf.get(floor);
+    return floor === undefined || interior === undefined ? undefined : { interior, floor };
+  };
 }
 
 /** The kind of container a template's file name suggests (Container loot, Kinds). */
