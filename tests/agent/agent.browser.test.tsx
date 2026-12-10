@@ -1,4 +1,5 @@
 import OlMap from "ol/Map";
+import LayerGroup from "ol/layer/Group";
 import Cluster from "ol/source/Cluster";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -122,16 +123,16 @@ test("an agent pans with the overview and changes map display preferences", asyn
   const overview = page.getByRole("button", { name: en.overview.centre });
   await expect.element(overview).toBeVisible();
   const placeLabels = layers.mock.calls
-    .map(([layer]) => layer)
-    .find((layer) => layer.get("overlay") === "place-labels");
-  expect(placeLabels).toBeDefined();
-  const revision = placeLabels?.getRevision();
+    .flatMap(([layer]) => (layer instanceof LayerGroup ? layer.getLayers().getArray() : [layer]))
+    .filter((layer) => layer.get("overlay") === "place-labels");
+  expect(placeLabels).toHaveLength(2);
+  const revisions = placeLabels.map((layer) => layer.getRevision());
   layers.mockClear();
   await act({ ref: en.overview.centre, action: "press" });
   await expect.poll(() => param("x")).toBe("0");
   await quiet();
   expect(layers).not.toHaveBeenCalled();
-  expect(placeLabels?.getRevision()).toBe(revision);
+  expect(placeLabels.map((layer) => layer.getRevision())).toEqual(revisions);
 
   await act({ ref: en.overview.show, action: "setPressed", args: [false] });
   await expect.element(overview).not.toBeInTheDocument();

@@ -28,8 +28,6 @@ import {
   PIN_OVERLAY,
   clusterMembers,
   createFeatureLayer,
-  placeLabelStyle,
-  placeOf,
   setLayerGrouping,
   setLayerHover,
   setLayerLabels,
@@ -452,17 +450,13 @@ test("clicking a place name selects its pin without hitting the pin sprite", asy
     separateLabels: true,
   });
   setLayerLabels(pins, new Map([[named.id, "Fixture Crossing"]]));
-  const names = createPlaceLabels(
-    pins.getSource()!,
-    (pin) => placeOf(pins, pin),
-    (pin, text) => placeLabelStyle(pins, pin, text),
-  );
-  map.addLayer(names);
+  const names = createPlaceLabels(pins);
+  map.addLayer(names.group);
   await settled();
   const positions = Array.from({ length: 30 }, (_, offset) => at(100, 78 - offset).position);
   const position = positions.find(({ x, y }) =>
     map.hasFeatureAtPixel([x, y], {
-      layerFilter: (layer) => layer === names,
+      layerFilter: (layer) => names.group.getLayers().getArray().includes(layer),
     }),
   );
   if (position === undefined) throw new Error("No place-name pixels were drawn");

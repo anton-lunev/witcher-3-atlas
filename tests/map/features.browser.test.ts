@@ -3,6 +3,7 @@ import type { FeatureLike } from "ol/Feature";
 import OlMap from "ol/Map";
 import View from "ol/View";
 import type VectorLayer from "ol/layer/Vector";
+import Point from "ol/geom/Point";
 import { Projection } from "ol/proj";
 import { Style } from "ol/style";
 import type Cluster from "ol/source/Cluster";
@@ -15,8 +16,6 @@ import {
   clusterExtent,
   clusterMembers,
   createFeatureLayer,
-  placeLabelStyle,
-  placeOf,
   refreshLayerTokens,
   setLayerArt,
   setLayerFeatures,
@@ -144,11 +143,32 @@ function drawPlaceNames(
   setLayerArt(layer, undefined);
   setLayerGrouping(layer, false);
   setLayerLabels(layer, labels);
-  const names = createPlaceLabels(
-    layer.getSource()!,
-    (pin) => placeOf(layer, pin),
-    (pin, text) => placeLabelStyle(layer, pin, text),
-  );
+  const names = createPlaceLabels(layer);
+  // Each drawn name's centre in CSS px from its pin.
+  const placed = () =>
+    new Promise<ReadonlyMap<string, readonly [number, number]>>((resolve) => {
+      map.once("postrender", ({ frameState }) => {
+        const ratio = frameState?.pixelRatio ?? 1;
+        const boxes = frameState?.declutter?.["place-names"]?.all() ?? [];
+        resolve(
+          new Map(
+            boxes.flatMap(({ minX, minY, maxX, maxY, value }) => {
+              const [id] = clusterMembers(value);
+              const geometry = value.getGeometry();
+              if (id === undefined || !(geometry instanceof Point)) return [];
+              const coordinate = geometry.getCoordinates();
+              const [x = 0, y = 0] = map.getPixelFromCoordinate(coordinate);
+              const centre = [
+                (minX + maxX) / 2 / ratio - x,
+                (minY + maxY) / 2 / ratio - y,
+              ] as const;
+              return [[id.split("/").at(-1) ?? id, centre] as const];
+            }),
+          ),
+        );
+      });
+      map.render();
+    });
   const drawn = () =>
     new Promise<ReadonlyArray<FeatureId>>((resolve) => {
       map.once("postrender", ({ frameState }) => {
@@ -160,8 +180,8 @@ function drawPlaceNames(
       });
       map.render();
     });
-  map.addLayer(names);
-  return { drawn, names };
+  map.addLayer(names.group);
+  return { drawn, placed, names };
 }
 
 test("fast-travel names reach the farthest zoom and active places can show beyond the close tier", async () => {
@@ -188,11 +208,11 @@ test("fast-travel names reach the farthest zoom and active places can show beyon
   map.getView().setResolution(far);
   expect(await drawn()).toEqual([]);
   setLayerSelection(layer, town.id);
-  names.changed();
+  names.restyle();
   expect(await drawn()).toEqual([town.id]);
   setLayerSelection(layer, undefined);
   setLayerHover(layer, layer.getSource()?.getFeatures()[0]);
-  names.changed();
+  names.restyle();
   expect(await drawn()).toEqual([town.id]);
 });
 
@@ -216,7 +236,7 @@ test("a signpost keeps a fast-travel name its harbour and notice board repeat wi
   );
   expect([...(await drawn())].sort()).toEqual([travel.id, west.id, east.id].sort());
   setLayerSelection(layer, board.id);
-  names.changed();
+  names.restyle();
   expect([...(await drawn())].sort()).toEqual([travel.id, west.id, east.id].sort());
   setLayerSelection(layer, undefined);
   setLayerFilters(layer, { ...DEFAULT, pinTypeOverrides: { RoadSign: false } });
@@ -255,6 +275,54 @@ test("a settlement wins a duplicate name shared with another point of interest",
     ]),
   );
   expect(await drawn()).toEqual([town.id]);
+});
+
+test("a fast-travel name takes the first side clear of pins, and keeps its side when none is", async () => {
+  const travel = feature("sign", "RoadSign", 0, 0);
+  const below = feature("below", "NoticeBoard", 0, -40);
+  const { map, layer } = await mount(DEFAULT, [travel, below], true);
+  const { placed } = drawPlaceNames(map, layer, new Map([[travel.id, "Fixture Crossing"]]));
+  const [right = 0, down = 0] = (await placed()).get("sign") ?? [];
+  expect(right).toBeGreaterThan(40);
+  expect(Math.abs(down)).toBeLessThan(4);
+  // Pins on every side: the name stays below, drawn over the pin there.
+  setLayerFeatures(layer, [
+    travel,
+    below,
+    feature("right", "NoticeBoard", 60, 0),
+    feature("left", "NoticeBoard", -60, 0),
+    feature("above", "NoticeBoard", 0, 40),
+  ]);
+  const [centre = 0, under = 0] = (await placed()).get("sign") ?? [];
+  expect(Math.abs(centre)).toBeLessThan(4);
+  expect(under).toBeGreaterThan(20);
+});
+
+test("a fast-travel name with every side on another such name waits for a closer zoom", async () => {
+  const signs = ["a", "b", "c", "d", "e"].map((tag, step) => feature(tag, "RoadSign", step, 0));
+  const { map, layer } = await mount(DEFAULT, signs, true);
+  const { placed, names } = drawPlaceNames(
+    map,
+    layer,
+    new Map(signs.map(({ id }, step) => [id, `Fixture Crossing ${"IVX"[step % 3]}${step}`])),
+  );
+  const sides = await placed();
+  // b's right and left touch the other pins, so it takes the side clear of them, above
+  const [, aDown = 0] = sides.get("a") ?? [];
+  const [, bDown = 0] = sides.get("b") ?? [];
+  const [cRight = 0] = sides.get("c") ?? [];
+  const [dRight = 0] = sides.get("d") ?? [];
+  expect([aDown > 20, bDown < -20, cRight > 40, dRight < -40]).toEqual([true, true, true, true]);
+  // Hovered, it shows anyway.
+  setLayerHover(
+    layer,
+    layer
+      .getSource()
+      ?.getFeatures()
+      .find((cluster) => clusterMembers(cluster)[0] === signs[4]?.id),
+  );
+  names.restyle();
+  expect((await placed()).has("e")).toBe(true);
 });
 
 test("signposts and harbours never join a group, and a hidden one stays hidden", async () => {

@@ -36,6 +36,7 @@ export default defineConfig({
             "minisearch",
             "ol/color",
             "ol/geom/Circle",
+            "ol/layer/Group",
             "ol/layer/Layer",
             "ol/render/canvas/ExecutorGroup",
             "ol/style/Circle",

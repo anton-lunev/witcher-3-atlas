@@ -18,7 +18,7 @@ import { EMPTY_PROGRESS, found, type Progress } from "../state/progress-model.ts
 import { isVisible } from "./filters.ts";
 import { PIN_LAYER_Z } from "./layer-order.ts";
 import type { PinArtSet } from "./pin-art.ts";
-import { PinStyles } from "./symbols.ts";
+import { type LabelSide, PinStyles, type RestingBox } from "./symbols.ts";
 import { readMapTokens } from "./tokens.ts";
 
 export const PIN_OVERLAY = "pins";
@@ -512,21 +512,47 @@ export function placeOf(layer: BaseLayer, pin: FeatureLike) {
     : { feature, text, active: feature.id === state.selected || pin === state.hovered };
 }
 
-export function placeLabelStyle(layer: BaseLayer, pin: FeatureLike, name: string): Style {
-  const state = stateOf(layer);
+const restingStyles = (state: PinLayerState, pin: FeatureLike): Array<Style> => {
   const styles = styleOf(state, pin, true);
-  const bottom = (Array.isArray(styles) ? styles : [styles]).reduce((bottom, style) => {
-    const edge = state.styles.restingBox(style)?.[3];
-    if (edge !== undefined) return Math.max(bottom, edge);
-    const image = style.getImage();
-    const [, height = 0] = image?.getSize() ?? [];
-    const [, anchor = 0] = image?.getAnchor() ?? [];
-    return Math.max(bottom, (height - anchor) * (image?.getScaleArray()[1] ?? 1));
-  }, 0);
-  return state.styles.label(
+  return Array.isArray(styles) ? styles : [styles];
+};
+
+// The pin's ink at rest, in CSS px round its anchor: what covers a name drawn under it.
+export function pinInkBox(layer: BaseLayer, pin: FeatureLike): RestingBox {
+  const state = stateOf(layer);
+  return restingStyles(state, pin).reduce<RestingBox>(
+    (box, style) => {
+      const ink = state.styles.inkBox(style);
+      if (ink === undefined) return box;
+      return [
+        Math.min(box[0], ink[0]),
+        Math.min(box[1], ink[1]),
+        Math.max(box[2], ink[2]),
+        Math.max(box[3], ink[3]),
+      ];
+    },
+    [0, 0, 0, 0],
+  );
+}
+
+export function placeLabelStyle(
+  layer: BaseLayer,
+  pin: FeatureLike,
+  name: string,
+  side: LabelSide = "below",
+  placed = false,
+): Style {
+  const state = stateOf(layer);
+  const glowBottom = restingStyles(state, pin).reduce(
+    (bottom, style) => Math.max(bottom, state.styles.restingBox(style)?.[3] ?? 0),
+    0,
+  );
+  return state.styles.placeLabel(
     plainGameText(name).replaceAll(/\s+/gu, " ").trim(),
-    false,
-    Math.ceil(bottom),
+    pinInkBox(layer, pin),
+    Math.ceil(glowBottom),
+    side,
+    placed,
   );
 }
 
