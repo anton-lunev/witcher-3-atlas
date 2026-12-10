@@ -122,6 +122,8 @@ export type FixtureCharacter =
       readonly rgba: FixtureRgba;
       readonly leading: number;
       readonly text: string;
+      /** DefineEditText's alignment; left by default. */
+      readonly align?: number;
     }
   | {
       readonly kind: "font";
@@ -521,7 +523,7 @@ function characterTag(character: FixtureCharacter): Uint8Array {
       writer.string(character.fontClass);
       writer.u16(character.height);
       writer.raw(character.rgba);
-      writer.u8(0); // align: left
+      writer.u8(character.align ?? 0);
       writer.u16(0); // left margin
       writer.u16(0); // right margin
       writer.u16(0); // indent
