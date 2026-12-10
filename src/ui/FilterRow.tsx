@@ -33,6 +33,7 @@ export function FilterRow(props: {
   readonly hideCount?: boolean;
   readonly shown: boolean;
   readonly icon?: ReactNode;
+  readonly cycle?: ReactNode;
   readonly onToggle: (shown: boolean) => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
@@ -42,7 +43,7 @@ export function FilterRow(props: {
     props.found === undefined || props.found === 0
       ? undefined
       : formatNumber(props.found, i18n.language);
-  return (
+  const control = (
     <Toggle
       pressed={props.shown}
       aria-label={
@@ -63,7 +64,13 @@ export function FilterRow(props: {
       onPressedChange={props.onToggle}
       onPointerEnter={({ currentTarget }) => {
         const label = currentTarget.querySelector("[data-part=label]");
-        if (label !== null && label.scrollWidth > label.clientWidth) {
+        // A descender can extend past the line box even when the line fits.
+        if (
+          label !== null &&
+          (label.scrollWidth > label.clientWidth ||
+            label.scrollHeight - label.clientHeight >
+              Number.parseFloat(getComputedStyle(label).lineHeight) / 2)
+        ) {
           currentTarget.title = props.name;
         }
       }}
@@ -80,7 +87,7 @@ export function FilterRow(props: {
       )}
       <span
         data-part="label"
-        className={`min-w-0 grow truncate py-1 text-w3-sub w3-type-counter group-aria-pressed/filter:text-inherit lg:py-0 ${props.icon === undefined ? "ps-2" : ""}`}
+        className={`min-w-0 grow py-1 text-w3-sub group-aria-pressed/filter:text-inherit lg:py-0 ${props.cycle === undefined ? "truncate w3-type-counter" : "line-clamp-2 text-base/4 wrap-anywhere"} ${props.icon === undefined ? "ps-2" : ""}`}
       >
         {props.name}
       </span>
@@ -93,6 +100,14 @@ export function FilterRow(props: {
         </span>
       )}
     </Toggle>
+  );
+  return props.cycle === undefined ? (
+    control
+  ) : (
+    <div className="flex min-w-0 items-stretch gap-0.5">
+      {control}
+      {props.cycle}
+    </div>
   );
 }
 

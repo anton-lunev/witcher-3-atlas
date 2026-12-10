@@ -15,6 +15,8 @@ import {
   clusterExtent,
   clusterMembers,
   createFeatureLayer,
+  labelPinBottom,
+  placeOf,
   refreshLayerTokens,
   setLayerArt,
   setLayerFilters,
@@ -29,6 +31,7 @@ import {
   STACK_DISTANCE,
   splitResolution,
 } from "../../src/map/features.ts";
+import { createPlaceLabels } from "../../src/map/place-labels.ts";
 import type { Feature as AtlasFeature } from "../../src/data/schema.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import type { Filters } from "../../src/state/preferences.ts";
@@ -64,15 +67,17 @@ const settled = (map: OlMap): Promise<void> =>
 const mount = async (
   filters: Filters = DEFAULT,
   features: ReadonlyArray<AtlasFeature> = FEATURES,
+  separateLabels = false,
 ) => {
   const target = document.createElement("div");
   target.style.cssText = "width:400px;height:400px;position:absolute;left:0;top:0";
   document.body.append(target);
-  const layer = createFeatureLayer(features, filters, ART);
+  const layer = createFeatureLayer(features, filters, ART, false, separateLabels);
   const view = new View({
     projection: new Projection({ code: "atlas:test", units: "m", extent: [-256, -256, 256, 256] }),
     center: [0, 0],
     resolution: 1,
+    ...(separateLabels ? { constrainOnlyCenter: true, maxResolution: 8 } : {}),
   });
   const map = new OlMap({ target, view, controls: [], layers: [layer] });
   mounted.push({ map, target });
@@ -114,7 +119,7 @@ const mount = async (
       );
     return data.filter((_, index) => index % 4 === 3 && data[index]! > 0).length;
   };
-  return { layer, redraw, colourAt, inkIn };
+  return { map, layer, redraw, colourAt, inkIn };
 };
 /** The clusters as strings of their members' tags, such as "ab". */
 const groups = (layer: VectorLayer<Cluster>): Array<string> =>
@@ -129,6 +134,46 @@ const groups = (layer: VectorLayer<Cluster>): Array<string> =>
     .sort();
 const ORANGE = [255, 153, 0, 255];
 const BADGE = [0, 0, 0, 191];
+
+test("place names declutter by priority and keep the hovered name at coarse zoom", async () => {
+  const travel = feature("west", "RoadSign", -18, 0);
+  const town = feature("east", "RescuingTown", 18, 0);
+  const { map, layer } = await mount(DEFAULT, [town, travel], true);
+  setLayerArt(layer, undefined);
+  setLayerGrouping(layer, false);
+  setLayerLabels(
+    layer,
+    new Map([
+      [travel.id, "Fixture Crossing"],
+      [town.id, "Fixture Market"],
+    ]),
+  );
+  const names = createPlaceLabels(
+    layer.getSource()!,
+    (pin) => placeOf(layer, pin),
+    (pin) => labelPinBottom(layer, pin),
+  );
+  const drawn = () =>
+    new Promise<ReadonlyArray<FeatureId>>((resolve) => {
+      map.once("postrender", ({ frameState }) => {
+        resolve(
+          frameState?.declutter?.["place-names"]
+            ?.all()
+            .flatMap(({ value }) => clusterMembers(value)) ?? [],
+        );
+      });
+      map.render();
+    });
+  map.addLayer(names.layer);
+  expect(await drawn()).toEqual([travel.id]);
+  setLayerFilters(layer, { ...DEFAULT, hiddenCategories: ["general"] });
+  expect(await drawn()).toEqual([town.id]);
+  map.getView().setResolution(4);
+  expect(await drawn()).toEqual([]);
+  setLayerHover(layer, layer.getSource()?.getFeatures()[0]);
+  names.layer.changed();
+  expect(await drawn()).toEqual([town.id]);
+});
 
 test("filters are applied before clustering", async () => {
   const { layer, redraw } = await mount();

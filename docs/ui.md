@@ -494,7 +494,7 @@ Show all and Hide all update pin types across categories. Expansions and quest t
 
 Hide found is a saved legend filter. It removes marked places from the map before clustering and marked quests from the journal list. The selected pin stays visible until deselected, and a focused quest objective stays visible while tracking. Where a row has found entries, its badge reads found / total and its accessible description names both numbers. The totals use the region's inventory, including items on other levels and rows hidden by filters. Hide counts removes the row badges and their descriptions. The screen-reader summary of how many regional pins are visible remains available. Progress settings opens from the legend's actions.
 
-- The desktop panel is 28 rem wide (448 px at the default scale). An 8 px inner gutter on each side leaves room for the 2 px focus outline and its 2 px offset. The two columns each have up to `(448 − 2 × 8 − 4) / 2 = 214` px before the native scrollbar. A 32 px icon column, two 2 px gaps, 4 px trailing padding and a 20 px minimum badge leave up to 154 px for a label with a count. The label stays on one line and uses an ellipsis and a native title on hover if clipped.
+- The desktop panel is 28 rem wide (448 px at the default scale). An 8 px inner gutter on each side leaves room for the 2 px focus outline and its 2 px offset. The two columns each have up to `(448 − 2 × 8 − 4) / 2 = 214` px before the native scrollbar. A 32 px icon column, two 2 px gaps, 4 px trailing padding and a 20 px minimum badge leave up to 154 px for a label with a count. Rows with a pin cycler give the label up to two lines at 1 rem. Clipped text has a native title on hover.
 - Desktop rows, including Group nearby pins, are at least 30 px high, enough for the 30 px quest bar and the 23 px line box at the game's 20 px counter size. A 1 px vertical grid gap gives a 31 px pitch. Section headings use a 20 px line box and the sections have 4 px gaps. Phones keep the game's 35 px minimum and 4 px grid gap, giving a 39 px pitch. The count badge uses a 20 px line box with a 1 px frame on each edge.
 - On 2026-12-09 the owner designated the full-list legend an atlas element. On desktop the atlas converts the symbol's view box from stage twips to legend pixels with the ×1.8 scale of section 7.1, then locates it in the picture using the picture's anchor. It centres the symbol's bounds in the 32 px column and scales the picture uniformly down when the bounds exceed 28 × 28 px. On phones the 36 px column keeps the pin symbol at ×1.8 with its origin at (19.85, 18.35) px, from the (397, 367) twip placement of `mcIconContainer` in worldmap 612. The atlas rounds the phone picture's top-left position to whole CSS pixels (section 7.1).
 - Rows, category buttons and actions use the legend hover fill and a pointer cursor. Keyboard focus has the map selection frame and the accent outline. The panel scrolls vertically within the desktop and phone height budgets (sections 9.2 and 9.4).
@@ -534,7 +534,7 @@ The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968
 - The tracked tag above the top left: frame 595 154.55 × 29.58 at y −29.65, the track indicator at x 5.25, the label 24 px `#b0834e` at x 30, in the catalogue's case.
 - Actions (atlas): `feature.open` and `feature.close` as the atlas's buttons under the description, centred; the card is 64 px taller than the game's tooltip.
 - Desktop: anchor the 620 px card 66 px above the window bottom and 318 px left of the centre line. The action row leaves 16 px of space at the bottom of that anchor box. Phone: full width less 10 px each side, under the map.
-- When that anchor falls inside the left column's clearance, the card starts at x 522. The legend starts at x 60, runs 448 px wide, and needs 4 px for its focus outline plus 10 px beside it. The card narrows as needed to leave 10 px at the window's right edge. The journal shares the left clearance and the card's bottom inset and leaves another 10 px above the measured card on narrower desktop screens.
+- When that anchor falls inside the left column's clearance, the card starts at x 522. The legend starts at x 60, runs 448 px wide, and needs 4 px for its focus outline plus 10 px beside it. The card narrows as needed to leave the overview column and a 10 px gap on its right (section 6.19). The journal shares the left clearance and the card's bottom inset and leaves at least 10 px above the measured card on narrower desktop screens.
 
 Hover. Open floor plan and Deselect place lighten the panel fill and brighten their labels.
 
@@ -642,7 +642,7 @@ The start page is the game's world view: the universe layer of the map menu (`pa
 - Hubs the build lacks. A hub whose world has no data is left out, as the game hides Toussaint without the expansion (`ShowToussaint(false)`). A region with no hub (Island of Mist, Spiral) and every region when the build has no world view are links of their own: the "Other regions" list of text buttons at the top left, 10 px in, 60 px from 64 rem, under its caption (`home.otherRegions`, a hint label), first in the tab order as it is first on the screen; without the world view the start page is the list of regions as before. The start page shows nothing until it knows which of the two it shows, so neither flashes.
 - No introduction. The world view leaves out the list page's introduction (`home.intro`): the attribution line names the atlas on every page, and the game's view has no text of its own. A ruling of the 2026-12-09 review.
 - Back control. `WorldViewLink` (`src/ui/WorldViewLink.tsx`) links to `/`. It is the map menu's World Map button (`mcWorldMapButton`, frame 616 with the panel fill, 58 px tall, the key hint and the label "World Map", 1070967, 20 px in), which the game places at the bottom right, its right edge at stage x 1864 and its bottom at y 975, and binds to Space. It shows the key hint only when given a bound shortcut (`hotkey`), and only from 64 rem as the hint bar; otherwise the label alone, 22 px as the hint label. The key cap is hidden from the link's name, which is "World Map"; `aria-keyshortcuts` names the key. Under the pointer the panel takes the row's hover fill and the label brightens, an eased colour change. On `/design` as `shell/world-link/rest`.
-- On the region page. The button sits at the top right at every desktop width, 48 px tall, on the region name's header line (7 px down), its right edge 56 px in, 10 px above the journal's toggle. A ruling of the 2026-12-09 review: one place to learn, no change to the journal, and clear of the 448 px legend, the hint bar, the Indoor maps check box and the feature card, which at the game's place (bottom right, 105 px up) would reach under it below about 1300 px. The game's place was used from 96 rem in the first round and is no longer. On a phone it shares the region name's row. Space goes to the world map from the map (the registry's `worldMap`) on the desktop layout only: below 64 rem the region page scrolls as a document, where Space scrolls it, and the key cap is hidden. The library leaves Space to a focused button or field, and the handler leaves it to a focused link, whose own key is Enter. The hint bar does not list it: the button shows its key as the game's does, and a sixth hint does not fit the bar at 1024 px (30 px short of the 32 px it keeps for longer translations). The Key guide lists it.
+- On the region page. World Map sits below the regional overview at the lower right (section 6.19). Space returns to the world view from the map on the desktop layout. Below 64 rem Space scrolls the document and the key cap is hidden. The library leaves Space to a focused button or field, and the handler leaves it to a focused link, whose activation key is Enter. The Key guide lists the shortcut.
 
 The tooltip (the area's description and suggested level), the player and quest markers, and the crosshair are left out: they are the game's run-time state.
 
@@ -695,6 +695,20 @@ Current-version data is decoded entry by entry. Unreadable entries stay in stora
 
 The settings dialog exports the version and entries. Its `atlasBuild` joins the game build to the sorted content-hashed region manifest names. Import accepts JSON up to 4 MiB and checks IDs against the current atlas across regions, including the full catalogue. It reports a different build and gives the number of skipped IDs with up to ten examples. Merge takes incoming observations for the sources present in the file and preserves the rest. Replace keeps the validated imported entries. Confirming Reset replaces the stored record with an empty current-version record, including entries the atlas could not read.
 
+### 6.19 Region overview
+
+The inset and the existing World Map control share the bottom-right map corner. The overview uses the map panel frame and the region layer's existing level-zero tiles. It contains the region bounds and keeps the same region art when a floor is drawn on the main map. The light rectangle marks the current camera's extent, clipped at the inset edges, and updates on each rendered pan or zoom frame.
+
+A click centres the main view at the clicked point and preserves its zoom. A drag of 4 CSS px or more pans, retaining the grab point when the drag starts inside the rectangle. Touch uses the same interaction. Activating the inset with the keyboard or the UI SDK bridge centres on the region. The Show overview toggle saves an explicit preference in `atlas.overview`. With no preference, the inset shows from `md` (48 rem) and hides below it. The desktop inset is 13 rem wide and sits above the key hints. Its frame sets the right clearance of the feature card, and its height sets the bottom clearance of the journal. The tall phone layout clears the fixed attribution.
+
+World Map sits underneath the inset even when the inset is hidden. The existing Space shortcut still applies from 64 rem and the button still shows its key cap there.
+
+### 6.20 Pin-type navigation
+
+Each regional pin-type row and each merchant type has previous and next buttons beside its filter toggle. The readout is the selected pin's index over the count of placed pins of this type after category, expansion and Hide found filters. A zero index means none of this type is selected. The buttons wrap at either end and disable when the filtered count is zero. Expansions and catalogue kind or item filters keep their own filter rows.
+
+The order is north to south in 128 m world-coordinate bands and west to east within each band. Within a band, equal eastings sort by northing and then stable ID. Next starts at the first pin and Previous at the last when the row has no selection. A jump uses the map's normal select-and-centre action and opens the feature card, as choosing a search result does. It retains outdoor zoom, writes the destination floor, and zooms in when needed to show an indoor plan. If Indoor maps is off or the floor has no drawable plan, the existing floor dialog opens.
+
 ## 7. Map symbols
 
 ### 7.1 Sprites and scale
@@ -730,7 +744,7 @@ Six pans with alternating wheel zoom took 16.8 ms at the 95th percentile in each
 - Footprints (Plan 04) are a 1 px `--w3-pin-outline` line, 2 px `--w3-accent` while hovered. Not prototyped.
 - Objective markers (Plan 05) use the game's QuestObjective pin frames where the extractor can draw them (section 13) and the pin radius circle `#ffcc00` at 0.298 with a 0.3 px line. Not prototyped on the map.
 - Quest starts at a place, or a moving character's known place, are drawn with the game's quest-available pin, QuestAvailable, QuestAvailableHoS or QuestAvailableBaW (`docs/data-sources.md`, Where a quest starts), through the same picture `Icon` as the pins (section 7.1); found, at the pins' found opacity. An area start keeps its circle. The three pictures are within at every ratio in the app's check (section 11.6), share / SSIM on the map at ratios 1, 2 and 3: QuestAvailable 29.96 % / 0.9570, 13.88 % / 0.9590, 10.05 % / 0.9671; QuestAvailableHoS 10.62 % / 0.9965, 3.72 % / 0.9974, 2.54 % / 0.9980; QuestAvailableBaW 38.07 % / 0.9460, 35.12 % / 0.9667, 36.41 % / 0.9744.
-- A map label is the pin's own name only. A pin without one is not labelled; the type name is not drawn on the map.
+- The live map draws place names according to section 7.6. The design reference above uses the game's original label treatment.
 
 ### 7.3 How colours reach the canvas
 
@@ -787,6 +801,14 @@ The pin sprite has 136 frame labels (game files). Grouped by the game's filter g
 
 The map draws QuestReturn as this font character, not as the HUD minimap's vector question mark: the world map movie's own frame holds the text field, and nothing in the world map refers to the HUD movie.
 
+### 7.6 Place names
+
+Show place names starts on and saves in `atlas.placeNames`. The label layer uses each individually drawn regional pin's own game string, including signposts, harbours, settlements and named points of interest. Unnamed pins remain eligible for the hover tooltip. Labels reuse the filtered pin layer's cluster source, so a multi-pin cluster reads as one symbol and only a selected pin extracted from a cluster can carry its name.
+
+Canvas text uses the theme's game typeface at the root font size (`1rem`), the cap-height adjustment in section 7.3, white `--w3-pin-label` fill and a two-pixel `--w3-pin-shadow` stroke. The text starts 4 CSS px below the resting sprite or level badge. OpenLayers declutters the padded text boxes and keeps the selected or hovered place first, then fast travel, then city, town and village types where the catalogue distinguishes them, then other named pins. Stable IDs resolve ties. The catalogue carries no settlement population or size field.
+
+Ordinary labels show from 2 m per CSS px inward. Farther out, a 100 m gap between places takes less than 50 CSS px, which is too narrow for many names. Selected and hovered places can show their label at any zoom when their category and expansion are shown. View changes keep both the label and overview layers in place.
+
 ## 8. Motion
 
 | What | Duration | Source | Reduced motion |
@@ -830,14 +852,14 @@ On 2026-12-09 the owner dropped both navigation bars. The map and vignette fill 
 | Indoor maps | 48, 970, 42 px tall | Bottom left | The check box row (overlay 406, section 6.17) |
 | Fan-work attribution | 4 px from the left and bottom edges | Bottom left | Atlas (section 6.3) |
 | Quest journal toggle | right edge x 1874, top y 65 | Top right | The game's quest box at (1874, 175), worldmap 648 |
-| Quest panel | top y 121, right edge x 1874, 594 px wide; bottom inset at least 80 px | Top right, under the toggle | Atlas (section 6.13) |
-| World Map button | top y 7, right edge x 1864, 48 px tall | Top right, above the toggle | Worldmap `mcWorldMapButton`, moved from the bottom right (section 6.16) |
+| Quest panel | top y 121, right edge x 1874, 594 px wide; bottom inset 264 px with the overview and at least 80 px otherwise | Top right, under the toggle | Atlas (sections 6.13 and 6.19) |
+| Overview and World Map button | right edge x 1874, bottom y 1012 | Bottom right | Worldmap `mcWorldMapButton` and atlas overview (section 6.19) |
 | Feature card | anchor bottom at y 1014, left edge x 642 | Bottom centre | Worldmap 656, where the anchor bottom was y 974 |
 | Key hints | last label ends at x 1788, label baseline y 1040 | Bottom right | The game's hint module spans x 137.65 to 1788.25, with labels at y 1006 |
 
 The vignette mask in the game starts 95.75 px from the top and −2.25 px from the left, and ends 104.25 px from the bottom and 2.25 px from the right. The picture is 2930.5 × 1053.5 px at (−524, 1) on the 1080p stage, with alpha 0.5 in the PNG. The atlas rounds the mask-relative offsets to (−522, −95) and the picture size to 2931 × 1054, then expresses both as fractions of the 1920 × 880 mask so the vignette stretches with the map.
 
-- The 32 px caps end 32 px from the bottom, so the hints start 64 px from the bottom. The Indoor maps row ends 4 px above them, giving its 68 px inset. The journal ends at least 16 px above the hints, giving its 80 px inset.
+- The 32 px caps end 32 px from the bottom, so the hints start 64 px from the bottom. The Indoor maps row ends 4 px above them, giving its 68 px inset. The journal ends at least 16 px above the hints, giving its 80 px inset when the overview is hidden. With the overview showing, the journal ends 8 px above its frame.
 - The card's bottom edge sits 18 px above the hints, or 82 px from the bottom. Its box leaves 16 px below it inside the anchor (section 6.8), so the anchor inset is 82 − 16 = 66 px.
 - The 42 px Indoor maps row, 5 px gap, and 34 px Key guide add 81 px above the row's inset. The legend keeps the 185 px bottom inset it had with the 48 px layer switch, now 36 px clear of the Key guide.
 

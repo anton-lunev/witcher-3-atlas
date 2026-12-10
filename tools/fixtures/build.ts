@@ -6,13 +6,14 @@ import { gamePaths } from "../extract/game.ts";
 import { ENGLISH_LANGUAGE_KEY, PLAIN_LANGUAGE_KEY, keyHash } from "../extract/locales.ts";
 import { byPath } from "../hash.ts";
 import { collectiblesPart } from "./collectibles.ts";
+import { denseLabelsPart } from "./dense-labels.ts";
 import { interiorsPart } from "./interiors.ts";
 import { merchantsPart } from "./merchants.ts";
 import { lootPart } from "./loot.ts";
 import { pinSymbolsPart } from "./pin-symbols.ts";
 import { pinsPart } from "./pins.ts";
 import { questsPart } from "./quests.ts";
-import { tilesPart } from "./tiles.ts";
+import { denseTilesPart, tilesPart } from "./tiles.ts";
 import { writeBundle } from "./write-bundle.ts";
 import { writeExecutable } from "./write-executable.ts";
 import { writeStringTable } from "./write-string-table.ts";
@@ -143,6 +144,13 @@ if (import.meta.main) {
     console.error("usage: node tools/fixtures/build.ts --out <dir>");
     process.exitCode = 1;
   } else {
-    buildFixtureGame(values.out);
+    const parts =
+      process.env["ATLAS_DENSE_LABEL_FIXTURE"] === "1"
+        ? [
+            ...FIXTURE_PARTS.map((part) => (part === tilesPart ? denseTilesPart() : part)),
+            denseLabelsPart,
+          ]
+        : FIXTURE_PARTS;
+    buildFixtureGame(values.out, parts);
   }
 }

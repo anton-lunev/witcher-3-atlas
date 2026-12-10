@@ -5,3 +5,4 @@ export const FOOTPRINT_LAYER_Z = 10;
 export const INDOOR_LAYER_Z = FOOTPRINT_LAYER_Z - 1;
 export const PIN_LAYER_Z = 20;
 export const OBJECTIVE_LAYER_Z = PIN_LAYER_Z + 1;
+export const PLACE_LABEL_LAYER_Z = PIN_LAYER_Z - 1;

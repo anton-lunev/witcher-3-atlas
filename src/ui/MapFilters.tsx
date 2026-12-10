@@ -9,7 +9,12 @@ import { CATEGORIES, categoryOf, type CategoryId } from "../map/categories.ts";
 import { pinTypeShown, type FeatureCounts } from "../map/filters.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { QuestTypeFilter } from "../quests/QuestTypeFilter.tsx";
-import { DEFAULT_FILTERS, filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
+import {
+  DEFAULT_FILTERS,
+  filtersAtom,
+  hideLegendCountsAtom,
+  placeNamesAtom,
+} from "../state/preferences.ts";
 import {
   FILTER_CONTROL,
   FILTER_GRID,
@@ -22,6 +27,7 @@ import {
 import { GameCheckbox } from "./GameCheckbox.tsx";
 import { GroupPinsSetting, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
+import { PinCycler } from "./PinCycler.tsx";
 
 const ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 rounded-sm border border-w3-frame px-1.5 text-w3-text w3-type-counter`;
 
@@ -38,6 +44,7 @@ export function MapFilters(props: {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useAtom(filtersAtom);
   const [hideCounts, setHideCounts] = useAtom(hideLegendCountsAtom);
+  const [placeNames, setPlaceNames] = useAtom(placeNamesAtom);
   const categoryId = useId();
   const expansionsId = useId();
   const catalogCategory: Readonly<Record<CategoryId, string>> = {
@@ -74,7 +81,7 @@ export function MapFilters(props: {
         })}
       </p>
       <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
-        <div className="grid items-start gap-1 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <div className="flex flex-wrap items-start gap-1">
           <GroupPinsSetting />
           <GuideLinksSetting />
           <label className={LEGEND_CHECK_ROW}>
@@ -83,6 +90,10 @@ export function MapFilters(props: {
               onChange={(hideFound) => setFilters((current) => ({ ...current, hideFound }))}
             />
             <span>{t("progress.hideFound")}</span>
+          </label>
+          <label className={LEGEND_CHECK_ROW}>
+            <GameCheckbox checked={placeNames} onChange={setPlaceNames} />
+            <span>{t("filters.placeNames")}</span>
           </label>
         </div>
         <div className="flex flex-wrap gap-1 lg:gap-x-0.5">
@@ -162,6 +173,7 @@ export function MapFilters(props: {
                     hideCount={hideCounts}
                     shown={shown}
                     icon={symbol === undefined ? null : <LegendIcon symbol={symbol} />}
+                    cycle={<PinCycler name={name} pinType={pinType} />}
                     onToggle={(next) =>
                       setFilters((current) => ({
                         ...current,

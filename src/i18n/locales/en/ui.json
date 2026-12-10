@@ -38,6 +38,7 @@
     "option": "{{name}} ({{number}})",
     "showing": "{{visible}} of {{total}} shown",
     "groupPins": "Group nearby pins",
+    "placeNames": "Show place names",
     "showAll": "Show all",
     "hideAll": "Hide all",
     "reset": "Reset",
@@ -59,6 +60,18 @@
       "heartsOfStone": "Hearts of Stone",
       "bloodAndWine": "Blood and Wine"
     }
+  },
+  "overview": {
+    "show": "Show overview",
+    "centre": "Centre map on region"
+  },
+  "cycler": {
+    "previous": "Previous {{name}} pin ({{id}})",
+    "next": "Next {{name}} pin ({{id}})",
+    "previousMerchant": "Previous {{name}} merchant pin ({{id}})",
+    "nextMerchant": "Next {{name}} merchant pin ({{id}})",
+    "count": "{{current}}/{{total}}",
+    "status": "{{name}} ({{id}}): pin {{current}} of {{total}}"
   },
   "feature": {
     "card": "Selected place",

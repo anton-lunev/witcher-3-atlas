@@ -39,6 +39,7 @@ export default defineConfig({
             "ol/style/Fill",
             "ol/style/Icon",
             "ol/style/Stroke",
+            "ol/style/Text",
             "react-dom/client",
           ],
         },

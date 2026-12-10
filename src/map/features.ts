@@ -57,6 +57,8 @@ interface PinLayerState {
   filters: Filters;
   selected: FeatureId | undefined;
   labels: ReadonlyMap<FeatureId, string>;
+  separateLabels: boolean;
+  placeNames: boolean;
   grouped: boolean;
   split: number;
   hovered: FeatureLike | undefined;
@@ -115,7 +117,7 @@ function styleOf(
   if (members.length === 1 && only !== undefined) {
     const { badge } = indoorShown(state.indoor, only);
     const pin = state.styles.pin(only.pinType, selected, hovered, badge, isFound(state, only.id));
-    const text = state.labels.get(only.id);
+    const text = state.separateLabels ? undefined : state.labels.get(only.id);
     if (text === undefined) return pin;
     return [...(Array.isArray(pin) ? pin : [pin]), state.styles.label(text, selected || hovered)];
   }
@@ -277,12 +279,15 @@ export function createFeatureLayer(
   filters: Filters,
   art: PinArtSet | undefined,
   dense = false,
+  separateLabels = false,
 ): VectorLayer<Cluster> {
   const state: PinLayerState = {
     inventory: features,
     filters,
     selected: undefined,
     labels: new Map(),
+    separateLabels,
+    placeNames: true,
     grouped: true,
     split: 0,
     hovered: undefined,
@@ -434,6 +439,41 @@ export function setLayerLabels(
   layer.changed();
 }
 
+export function setPlaceNames(layer: BaseLayer, shown: boolean): void {
+  stateOf(layer).placeNames = shown;
+  layer.changed();
+}
+
+export function placeOf(layer: BaseLayer, pin: FeatureLike) {
+  const state = stateOf(layer);
+  const { members } = factsOf(pin);
+  const [feature] = members;
+  if (
+    !state.placeNames ||
+    members.length !== 1 ||
+    feature === undefined ||
+    !isVisible(feature, state.filters)
+  )
+    return undefined;
+  const text = state.labels.get(feature.id);
+  return text === undefined
+    ? undefined
+    : { feature, text, active: feature.id === state.selected || pin === state.hovered };
+}
+
+export function labelPinBottom(layer: BaseLayer, pin: FeatureLike): number {
+  const state = stateOf(layer);
+  const styles = styleOf(state, pin, true);
+  return (Array.isArray(styles) ? styles : [styles]).reduce((bottom, style) => {
+    const edge = state.styles.restingBox(style)?.[3];
+    if (edge !== undefined) return Math.max(bottom, edge);
+    const image = style.getImage();
+    const [, height = 0] = image?.getSize() ?? [];
+    const [, anchor = 0] = image?.getAnchor() ?? [];
+    return Math.max(bottom, (height - anchor) * (image?.getScaleArray()[1] ?? 1));
+  }, 0);
+}
+
 export function setLayerGrouping(layer: VectorLayer<Cluster>, grouped: boolean): void {
   stateOf(layer).grouped = grouped;
   recluster(layer);
@@ -467,7 +507,11 @@ export function isStackResolution(layer: BaseLayer, resolution: number): boolean
 export function nameShown(layer: BaseLayer, cluster: FeatureLike): boolean {
   const state = stateOf(layer);
   const [only] = factsOf(cluster).members;
-  return only !== undefined && (only.id === state.selected || state.labels.has(only.id));
+  return (
+    only !== undefined &&
+    (only.id === state.selected ||
+      (state.separateLabels ? placeOf(layer, cluster) !== undefined : state.labels.has(only.id)))
+  );
 }
 
 // Restyles without clustering again, which would replace the hovered cluster.

@@ -26,6 +26,7 @@ import {
 import { progressAtom } from "../state/progress-storage.ts";
 import { FILTER_GRID, FilterHeader, FilterRow, LegendIcon } from "./FilterRow.tsx";
 import { CATALOG_ACTION } from "./CatalogDetails.tsx";
+import { PinCycler } from "./PinCycler.tsx";
 
 type Count = { total: number; marked: number };
 const noCounts: ReadonlyMap<never, Count> = new Map<never, Count>();
@@ -172,6 +173,7 @@ export function CatalogFilters(props: {
                   hideCount={hideCounts}
                   icon={iconOf(id)}
                   shown={pinTypeShown(id, filters)}
+                  cycle={<PinCycler name={name} pinType={id} scope="merchant" />}
                   onToggle={(shown) =>
                     setFilters((current) => ({
                       ...current,

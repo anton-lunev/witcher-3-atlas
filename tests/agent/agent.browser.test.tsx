@@ -1,3 +1,4 @@
+import OlMap from "ol/Map";
 import Cluster from "ol/source/Cluster";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -103,6 +104,55 @@ test("an agent goes back to the world view from a region page", async () => {
   expect(expectEveryoneNamed()).toContain(en.nav.worldMap);
   await act({ ref: en.nav.worldMap, action: "press" });
   await expect.poll(() => location.pathname).toBe("/");
+});
+
+test("an agent pans with the overview and changes map display preferences", async () => {
+  const layers = vi.spyOn(OlMap.prototype, "addLayer");
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  const overview = page.getByRole("button", { name: en.overview.centre });
+  await expect.element(overview).toBeVisible();
+  const placeLabels = layers.mock.calls
+    .map(([layer]) => layer)
+    .find((layer) => layer.get("overlay") === "place-labels");
+  expect(placeLabels).toBeDefined();
+  const revision = placeLabels?.getRevision();
+  layers.mockClear();
+  await act({ ref: en.overview.centre, action: "press" });
+  await expect.poll(() => param("x")).toBe("0");
+  await quiet();
+  expect(layers).not.toHaveBeenCalled();
+  expect(placeLabels?.getRevision()).toBe(revision);
+
+  await act({ ref: en.overview.show, action: "setPressed", args: [false] });
+  await expect.element(overview).not.toBeInTheDocument();
+  await expect.poll(() => localStorage.getItem("atlas.overview")).toBe("false");
+  await act({ ref: en.overview.show, action: "setPressed", args: [true] });
+  await expect.element(overview).toBeVisible();
+  await act({ ref: en.filters.placeNames, action: "setChecked", args: [false] });
+  await expect.poll(() => localStorage.getItem("atlas.placeNames")).toBe("false");
+});
+
+test("an agent cycles through visible pins of a type and sees the filtered total", async () => {
+  localStorage.setItem("atlas.interiorsOnMap", "true");
+  await openRegion("/fixture-land?x=100&y=50&res=0.5");
+  const label = { name: "Entrance", id: "Entrance" };
+  const next = fill(en.cycler.next, label);
+  const previous = fill(en.cycler.previous, label);
+  await act({ ref: next, action: "press" });
+  await expect.poll(() => param("x")).toBe("-108");
+  await act({ ref: next, action: "press" });
+  await expect.poll(() => param("x")).toBe("-100");
+  await expect.poll(() => param("floor")).toBe("house.1");
+  await expect.element(page.getByText("2/2", { exact: true })).toBeVisible();
+  await act({ ref: previous, action: "press" });
+  await expect.poll(() => param("x")).toBe("-108");
+  await act({ ref: pinFilterName("Entrance", "Entrance"), action: "setPressed", args: [false] });
+  await expect.element(page.getByRole("button", { name: next })).toBeDisabled();
+  const merchant = { name: "Herbalist", id: "Herbalist" };
+  await act({ ref: fill(en.cycler.nextMerchant, merchant), action: "press" });
+  await expect.poll(() => param("sel")).toBe("fixture-land/Herbalist/fixture_herbalist");
+  await act({ ref: fill(en.cycler.previousMerchant, merchant), action: "press" });
+  await expect.poll(() => param("floor")).toBe("house.1");
 });
 
 test("an agent opens the shortcut list, turns single-key shortcuts off and closes the list", async () => {

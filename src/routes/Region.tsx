@@ -48,7 +48,8 @@ import { InteriorDialog } from "../interiors/InteriorDialog.tsx";
 import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
 import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
 import { shownLevelsAtom } from "../interiors/indoor-state.ts";
-import { findPlan, indoorAt, settlementCaves, stopOf } from "../interiors/plans.ts";
+import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION } from "../interiors/overlay.ts";
+import { findPlan, indoorAt, isBuilding, settlementCaves, stopOf } from "../interiors/plans.ts";
 import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { entranceFloors, findFloor } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
@@ -57,6 +58,7 @@ import { countFeatures } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { moveTo, prefersReducedMotion } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
+import { RegionOverview } from "../map/RegionOverview.tsx";
 import type { PreviewTarget } from "../map/selection.ts";
 import { floorMarkers, mapMarkers, type Focus } from "../quests/model.ts";
 import { ObjectiveLayer } from "../quests/ObjectiveLayer.tsx";
@@ -73,6 +75,7 @@ import {
   filtersAtom,
   interiorsOnMapAtom,
   lastViewAtom,
+  placeNamesAtom,
   spoilersAtom,
 } from "../state/preferences.ts";
 import {
@@ -91,6 +94,7 @@ import { CatalogFilters } from "../ui/CatalogFilters.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
+import { PinCycles } from "../ui/PinCycler.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
@@ -175,6 +179,7 @@ function RegionPage(): ReactNode {
   const progress = storage.progress;
   const editProgress = useAtomValue(editProgressAtom);
   const indoorMaps = useAtomValue(interiorsOnMapAtom);
+  const placeNames = useAtomValue(placeNamesAtom);
   const shownLevels = useAtomValue(shownLevelsAtom);
   const spoilers = useAtomValue(spoilersAtom);
   const [lastView, setLastView] = useAtom(lastViewAtom(id));
@@ -384,6 +389,27 @@ function RegionPage(): ReactNode {
     const floor = phase?.interior?.floorId;
     selectPin({ id: merchantId, position: at, ...(floor === undefined ? {} : { floorId: floor }) });
   };
+  const jumpToPin = (feature: Feature) => {
+    const floor = feature.floorId ?? floors.get(feature.id);
+    const view = map?.getView();
+    view?.cancelAnimations();
+    if (floor === undefined) {
+      selectPin(feature);
+      return;
+    }
+    const plan = index === undefined ? undefined : findPlan(index, floor);
+    const limit =
+      plan !== undefined && isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION;
+    const pictured = plan?.levels.some((level) => level.some(({ id }) => id === floor)) === true;
+    if (indoorMaps && pictured && (view === undefined || view.getMinResolution() <= limit)) {
+      const resolution = view?.getResolution();
+      if (resolution !== undefined && resolution > limit) view?.setResolution(limit);
+      selectPin({ ...feature, floorId: floor });
+    } else {
+      if (view !== undefined) moveTo(view, [feature.position.x, feature.position.y]);
+      indoor.openFloor(floor, feature.id);
+    }
+  };
   const { open } = indoor;
   // Back and Forward bypass the map's preview handlers.
   if (open !== undefined && preview !== undefined) setPreview(undefined);
@@ -425,7 +451,9 @@ function RegionPage(): ReactNode {
   }
 
   const screen = (
-    <div className={`${MAP_SCREEN} flex flex-col gap-2.5 max-lg:pt-2.5 lg:block`}>
+    <div
+      className={`${MAP_SCREEN} flex flex-col gap-2.5 max-lg:pt-2.5 lg:block lg:has-[[data-overview-viewport]]:[--spacing-w3-journal-bottom:--spacing(66)]`}
+    >
       <MapShortcuts
         handlers={{
           search: dialogOpen ? undefined : focusSearch,
@@ -458,19 +486,8 @@ function RegionPage(): ReactNode {
         <ProgressNotice
           className={`${PART} bg-w3-panel-solid py-1 text-center lg:top-2 lg:left-1/2 lg:max-w-w3-legend-wide lg:-translate-x-1/2 lg:px-2`}
         />
-        {/* One row on a phone, so the map keeps its height. */}
-        <div className="flex flex-wrap items-start justify-between gap-y-2.5 lg:contents">
-          <div className={`${PART} lg:top-1.75 lg:left-15`}>
-            <RegionName name={name} />
-          </div>
-          {/* The game's World Map button, at the top right at every desktop width (docs/ui.md §6.16). */}
-          <div className={`${PART} lg:top-1.75 lg:right-14`}>
-            <WorldViewLink
-              hotkey={ariaKeys(["worldMap"]) === undefined ? undefined : WORLD_MAP_KEY}
-              keyShortcuts={desktop ? ariaKeys(["worldMap"]) : undefined}
-              className="h-12"
-            />
-          </div>
+        <div className={`${PART} lg:top-1.75 lg:left-15`}>
+          <RegionName name={name} />
         </div>
         <div
           className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-w3-legend-wide lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
@@ -509,7 +526,7 @@ function RegionPage(): ReactNode {
           ref={journalBox}
           open={questsOpen}
           onOpenChange={setQuestsOpen}
-          className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-16.25 lg:right-w3-journal-right lg:bottom-w3-journal-bottom lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
+          className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-16.25 lg:right-w3-journal-right lg:bottom-(--spacing-w3-journal-bottom) lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
         >
           {/* A ref that changes on opening runs once per opening, after the panel is laid out. */}
           <div
@@ -593,24 +610,31 @@ function RegionPage(): ReactNode {
                     "lg:pb-6",
                 )}
               >
-                <MapFilters
-                  legend={legend}
-                  strings={strings}
-                  counts={countFeatures(features ?? [], filters, (id) =>
-                    found(progress, featureKey(id)),
-                  )}
-                  art={art}
-                  quests={quests}
-                  settings={
-                    <ProgressSettings
-                      atlas={successOf(entry)}
-                      open={progressOpen}
-                      onOpenChange={setProgressOpen}
-                    />
-                  }
-                  catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
-                  onResetCatalog={catalog.reset}
-                />
+                <PinCycles
+                  regional={features ?? EMPTY_PINS}
+                  merchant={catalog.pins}
+                  selected={search.sel}
+                  jump={jumpToPin}
+                >
+                  <MapFilters
+                    legend={legend}
+                    strings={strings}
+                    counts={countFeatures(features ?? [], filters, (id) =>
+                      found(progress, featureKey(id)),
+                    )}
+                    art={art}
+                    quests={quests}
+                    settings={
+                      <ProgressSettings
+                        atlas={successOf(entry)}
+                        open={progressOpen}
+                        onOpenChange={setProgressOpen}
+                      />
+                    }
+                    catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
+                    onResetCatalog={catalog.reset}
+                  />
+                </PinCycles>
               </div>
             </div>
           </CollapsiblePanel>
@@ -643,6 +667,7 @@ function RegionPage(): ReactNode {
               selected={search.sel}
               art={art}
               labels={labels}
+              placeNames={placeNames}
               indoor={indoorPins}
             />
           )}
@@ -729,6 +754,16 @@ function RegionPage(): ReactNode {
               }}
             />
           ) : null}
+          <RegionOverview
+            region={region}
+            worldLink={
+              <WorldViewLink
+                hotkey={ariaKeys(["worldMap"]) === undefined ? undefined : WORLD_MAP_KEY}
+                keyShortcuts={desktop ? ariaKeys(["worldMap"]) : undefined}
+                className="h-9 px-3 lg:h-12 lg:px-5"
+              />
+            }
+          />
         </AtlasMap>
       </div>
       <div className={STAGE}>
@@ -771,7 +806,7 @@ function RegionPage(): ReactNode {
           <div
             key={vendor?.id ?? search.sel}
             ref={cardBox}
-            className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
+            className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-overview-clearance))] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
           >
             <FeatureCard
               ref={revealOnPhone}

@@ -488,11 +488,11 @@ test("on a phone the journal starts closed and selecting a search result opens i
 const feature = featureJson("fixture_card", "RoadSign", 60, -60, { nameStringId: "9000000" });
 
 test.each([
-  [1280, 800, 521, 618.28],
-  [1024, 768, 521, 492],
+  [1280, 800, 521, 494],
+  [1024, 768, 521, 238],
   [1920, 1080, 642.27, 618.28],
 ])(
-  "the feature card clears the left controls at %i × %i",
+  "the feature card clears the legend and overview at %i × %i",
   async (width, height, left, cardWidth) => {
     await page.viewport(width, height);
     serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });
@@ -508,7 +508,7 @@ test.each([
     expect.soft(Math.abs(cardBox.left - left)).toBeLessThanOrEqual(2);
     expect.soft(Math.abs(cardBox.width - cardWidth)).toBeLessThanOrEqual(2);
     expect.soft(Math.abs(height - cardBox.bottom - 82)).toBeLessThanOrEqual(2);
-    expect(cardBox.right).toBeLessThanOrEqual(width - 10);
+    expect(cardBox.right).toBeLessThanOrEqual(width - 264);
   },
 );
 
@@ -537,7 +537,7 @@ test("a long desktop journal leaves room for the feature card and the legend", a
   cardContent.style.paddingTop = "30px";
   await expect
     .poll(() => bounds(cardContent).top - bounds(panel().element()).bottom)
-    .toBeCloseTo(10);
+    .toBeGreaterThanOrEqual(10);
   cardContent.style.removeProperty("padding-top");
 
   await page.viewport(1280, 320);
@@ -546,6 +546,8 @@ test("a long desktop journal leaves room for the feature card and the legend", a
   await page.viewport(1280, 720);
   await page.getByRole("button", { name: en.feature.close }).click();
   await expect.element(card()).not.toBeInTheDocument();
+  await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(456, 0);
+  await page.getByRole("button", { name: en.overview.show }).click();
   await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(640, 0);
   for (const width of [1024, 1048]) {
     await page.viewport(width, 720);

@@ -40,6 +40,20 @@ export const interiorsOnMapAtom = Atom.kvs({
   defaultValue: () => true,
 });
 
+export const overviewAtom = Atom.kvs({
+  runtime,
+  key: "atlas.overview",
+  schema: Schema.UndefinedOr(Schema.Boolean),
+  defaultValue: () => undefined,
+});
+
+export const placeNamesAtom = Atom.kvs({
+  runtime,
+  key: "atlas.placeNames",
+  schema: Schema.Boolean,
+  defaultValue: () => true,
+});
+
 export const filtersAtom = Atom.kvs({
   runtime,
   key: "atlas.filters",

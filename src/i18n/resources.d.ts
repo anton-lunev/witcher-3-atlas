@@ -80,6 +80,14 @@ export default interface Resources {
       "unavailable": "Contents could not be loaded.",
       "unplaced": "Position unknown"
     },
+    "cycler": {
+      "count": "{{current}}/{{total}}",
+      "next": "Next {{name}} pin ({{id}})",
+      "nextMerchant": "Next {{name}} merchant pin ({{id}})",
+      "previous": "Previous {{name}} pin ({{id}})",
+      "previousMerchant": "Previous {{name}} merchant pin ({{id}})",
+      "status": "{{name}} ({{id}}): pin {{current}} of {{total}}"
+    },
     "design": {
       "family": {
         "barlow": "Barlow Condensed",
@@ -118,6 +126,7 @@ export default interface Resources {
       "pinCount_one": "{{number}} pin",
       "pinCount_other": "{{number}} pins",
       "pinToggle": "{{name}} pin filter ({{id}})",
+      "placeNames": "Show place names",
       "reset": "Reset",
       "showAll": "Show all",
       "showCounts": "Show counts",
@@ -188,6 +197,10 @@ export default interface Resources {
     },
     "notFound": {
       "message": "There is no page at this address."
+    },
+    "overview": {
+      "centre": "Centre map on region",
+      "show": "Show overview"
     },
     "pin": {
       "hollowTree": "Hollow tree"

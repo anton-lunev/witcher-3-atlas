@@ -1,0 +1,198 @@
+import { useAtom } from "@effect/atom-react";
+import { Button } from "@ui-sdk/react/button";
+import { Toggle } from "@ui-sdk/react/toggle";
+import { MapIcon } from "lucide-react";
+import type { Coordinate } from "ol/coordinate";
+import { containsCoordinate, getCenter, getHeight, getWidth } from "ol/extent";
+import OlMap from "ol/Map";
+import View from "ol/View";
+import { useEffect, useRef, useSyncExternalStore, type PointerEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import type { LoadedRegion } from "../data/atlas-data.ts";
+import { overviewAtom } from "../state/preferences.ts";
+import { PANEL } from "../ui/classes.ts";
+import { createOverviewLayer } from "./layers.ts";
+import { useMap } from "./MapContext.ts";
+import { layerExtent } from "./region.ts";
+
+const WIDE = "(min-width: 48rem)";
+const wide = () => matchMedia(WIDE).matches;
+function subscribe(change: () => void): () => void {
+  const media = matchMedia(WIDE);
+  media.addEventListener("change", change);
+  return () => media.removeEventListener("change", change);
+}
+
+export function RegionOverview(props: {
+  readonly region: LoadedRegion;
+  readonly worldLink: ReactNode;
+}): ReactNode {
+  const { t } = useTranslation();
+  const [choice, setChoice] = useAtom(overviewAtom);
+  const wideScreen = useSyncExternalStore(subscribe, wide);
+  const shown = choice ?? wideScreen;
+  return (
+    <div className="pointer-events-none absolute right-2.5 bottom-2.5 z-12 flex flex-col items-end gap-1 phone-map:max-lg:bottom-12 lg:right-w3-journal-right lg:bottom-17">
+      {shown ? <Overview region={props.region} /> : null}
+      <div className="pointer-events-auto flex items-stretch gap-1">
+        <Toggle
+          pressed={shown}
+          onPressedChange={setChoice}
+          aria-label={t("overview.show")}
+          title={t("overview.show")}
+          className={`${PANEL} w3-sel-map relative grid min-w-9 cursor-pointer place-items-center text-w3-muted hover:bg-w3-row-hover aria-pressed:text-w3-bright`}
+        >
+          <MapIcon aria-hidden="true" className="size-4" />
+        </Toggle>
+        {props.worldLink}
+      </div>
+    </div>
+  );
+}
+
+interface Drag {
+  readonly pointer: number;
+  readonly startX: number;
+  readonly startY: number;
+  readonly offset: Coordinate;
+  moved: boolean;
+}
+
+// docs/ui.md section 6.19.
+const DRAG_DISTANCE = 4;
+
+function Overview({ region }: { readonly region: LoadedRegion }): ReactNode {
+  const { t } = useTranslation();
+  const main = useMap();
+  const target = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLSpanElement>(null);
+  const inset = useRef<OlMap>(null);
+  const drag = useRef<Drag>(null);
+
+  useEffect(() => {
+    const element = target.current;
+    const rectangle = box.current;
+    if (element === null || rectangle === null) return;
+    const mainView = main.getView();
+    const projection = mainView.getProjection();
+    const extent = layerExtent(region.manifest);
+    const view = new View({
+      projection,
+      center: getCenter(extent),
+      resolution: 1,
+      maxResolution: Math.max(getWidth(extent), getHeight(extent)),
+    });
+    const overview = new OlMap({ target: element, view, controls: [], interactions: [] });
+    const layer = createOverviewLayer(region, projection);
+    if (layer !== undefined) overview.addLayer(layer);
+    inset.current = overview;
+    const fit = () => {
+      const size = overview.getSize();
+      if (size === undefined) return;
+      const [width = 0, height = 0] = size;
+      if (width > 0 && height > 0) {
+        view.setResolution(Math.max(getWidth(extent) / width, getHeight(extent) / height));
+      }
+    };
+    const update = () => {
+      const size = main.getSize();
+      const [width = 0, height = 0] = overview.getSize() ?? [];
+      if (size === undefined || width === 0 || height === 0) return;
+      const [west = 0, south = 0, east = 0, north = 0] = mainView.calculateExtent(size);
+      const [left, top] = overview.getPixelFromCoordinate([west, north]) ?? [];
+      const [right, bottom] = overview.getPixelFromCoordinate([east, south]) ?? [];
+      if (left === undefined || top === undefined || right === undefined || bottom === undefined)
+        return;
+      const x = Math.max(0, left);
+      const y = Math.max(0, top);
+      rectangle.style.translate = `${x}px ${y}px`;
+      rectangle.style.width = `${Math.max(0, Math.min(width, right) - x)}px`;
+      rectangle.style.height = `${Math.max(0, Math.min(height, bottom) - y)}px`;
+    };
+    fit();
+    overview.on("change:size", fit);
+    overview.on("postrender", update);
+    main.on("postrender", update);
+    return () => {
+      if (drag.current?.moved === true) mainView.endInteraction(0);
+      drag.current = null;
+      main.un("postrender", update);
+      inset.current = null;
+      overview.dispose();
+    };
+  }, [main, region]);
+
+  const view = main.getView();
+  const at = (event: PointerEvent<HTMLButtonElement>): Coordinate | undefined => {
+    const { left, top } = event.currentTarget.getBoundingClientRect();
+    return inset.current?.getCoordinateFromPixel([event.clientX - left, event.clientY - top]);
+  };
+  const finish = (event: PointerEvent<HTMLButtonElement>, cancelled: boolean) => {
+    const active = drag.current;
+    if (active?.pointer !== event.pointerId) return;
+    drag.current = null;
+    if (active.moved) view.endInteraction(0);
+    else if (!cancelled) {
+      const point = at(event);
+      if (point !== undefined) view.setCenter(point);
+    }
+  };
+  return (
+    <div className={`${PANEL} pointer-events-auto w-44 p-1 md:w-52`}>
+      <div className="relative h-24 overflow-hidden bg-w3-screen md:h-32">
+        <div ref={target} aria-hidden="true" data-overview-art="" className="absolute inset-0" />
+        <span
+          ref={box}
+          aria-hidden="true"
+          data-overview-viewport=""
+          className="pointer-events-none absolute top-0 left-0 border border-w3-bright shadow-sm shadow-black"
+        />
+        <Button
+          aria-label={t("overview.centre")}
+          className="absolute inset-0 touch-none cursor-crosshair active:cursor-grabbing focus-visible:outline-offset-[-0.25rem]"
+          onClick={(event) => {
+            if (event.detail === 0) view.setCenter(getCenter(layerExtent(region.manifest)));
+          }}
+          onPointerDown={(event) => {
+            if (event.button !== 0 || drag.current !== null) return;
+            const point = at(event);
+            if (point === undefined) return;
+            const [x = 0, y = 0] = point;
+            const [cx = x, cy = y] = view.getCenter() ?? [];
+            const inside = containsCoordinate(view.calculateExtent(main.getSize()), point);
+            view.cancelAnimations();
+            drag.current = {
+              pointer: event.pointerId,
+              startX: event.clientX,
+              startY: event.clientY,
+              offset: inside ? [cx - x, cy - y] : [0, 0],
+              moved: false,
+            };
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            const active = drag.current;
+            if (active?.pointer !== event.pointerId) return;
+            const point = at(event);
+            if (point === undefined) return;
+            if (!active.moved) {
+              if (
+                Math.hypot(event.clientX - active.startX, event.clientY - active.startY) <
+                DRAG_DISTANCE
+              )
+                return;
+              active.moved = true;
+              view.beginInteraction();
+            }
+            const [x = 0, y = 0] = point;
+            const [dx = 0, dy = 0] = active.offset;
+            view.setCenter([x + dx, y + dy]);
+          }}
+          onPointerUp={(event) => finish(event, false)}
+          onPointerCancel={(event) => finish(event, true)}
+          onLostPointerCapture={(event) => finish(event, true)}
+        />
+      </div>
+    </div>
+  );
+}

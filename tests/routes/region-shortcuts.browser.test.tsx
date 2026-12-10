@@ -561,7 +561,7 @@ test.each([
   [1536, 864],
   [1024, 768],
 ])(
-  "at %s × %s the World Map button sits at the top right, clear of the panels and the hints",
+  "at %s × %s World Map sits below the overview, clear of the panels and hints",
   async (width, height) => {
     await page.viewport(width, height);
     await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
@@ -571,8 +571,9 @@ test.each([
     const back = page.getByRole("link", { name: en.nav.worldMap, exact: true });
     await expect.element(back).toBeVisible();
     const box = back.element().getBoundingClientRect();
-    // On the region name's header line, at the journal's right edge (docs/ui.md §6.16).
-    expect([width - box.right, box.top, box.height]).toEqual([56, 7, 48]);
+    expect([width - box.right, height - box.bottom, box.height]).toEqual([46, 68, 48]);
+    const inset = page.getByRole("button", { name: en.overview.centre });
+    expect(inset.element().getBoundingClientRect().bottom).toBeLessThan(box.top);
     const overlaps = (other: DOMRect) =>
       other.left < box.right &&
       box.left < other.right &&
