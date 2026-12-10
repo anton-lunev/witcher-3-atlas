@@ -1667,3 +1667,149 @@ Not verified:
 - Why 33 cache tags and 159 journal pins have no entity anywhere.
 - Whether an interior area's polygon equals the walkable cave or building. It is the minimap's trigger region. Component-kind interiors were not part of the inside test.
 - Save files, and references to quests by GUID inside them.
+
+## Merchants
+
+Where each vendor and craftsman stands, what kind they are and which stock tables they sell from. Read on 2026-12-09 from build `5.0.0.1145604` by `tools/extract/merchants.ts`, in every detail region. Merchants are never placed in layers: no layer entity has a merchant template as its `template`. Each is spawned, by an encounter's spawn tree or by a community, at action points the world places.
+
+### The templates
+
+A merchant is a `.w2ent` with a `W3MerchantComponent` or a `W3CraftsmanComponent` (which extends it). The extractor finds them by a byte search for the two class names over every `.w2ent` (about 6 s), then parses each hit. 200 templates in this build:
+
+| Kind | Templates |
+|---|---|
+| `Shopkeeper` | 73 |
+| `Innkeeper` | 29 |
+| `Blacksmith` | 26 |
+| `Armorer` | 21 |
+| `Herbalist` | 16 |
+| `Alchemic` | 12 |
+| `Hairdresser` | 9 |
+| `WineMerchant` | 6 |
+| `Enchanter` | 4 |
+| `DyeMerchant` | 2 |
+| `Cammerlengo` | 1 |
+| `Archmaster` | 1 |
+
+- **Pin type.** `mapPinType` (`EMerchantMapPinType`), default `EMMPT_Shopkeeper` when not stored, maps to the names of `GetMapPinType` (`scripts\game\components\merchantComponent.ws` lines 27–58): `EMMPT_Alchemist` is `Alchemic`, `EMMPT_DyeTrader` `DyeMerchant`, `EMMPT_WineTrader` `WineMerchant`, the others their own name. A craftsman with any `craftsmanData` entry at `ECL_Arch_Master` is `Archmaster` (`craftsmanComponent.ws` lines 17–29). The atlas keeps one pin type per template; `pinTypes` lists it as an array so a later reading can add more.
+- **Craftsman.** `craftsmanData[] { type: ECT_*, level: ECL_* }`, as `{ type, level }` with the prefix dropped and `Arch_Master`/`Grand_Master` written `ArchMaster`/`GrandMaster`.
+- **Stock.** The `containers[].name` of the template's own `CR4LootParam` chunks, distinct and sorted, empty names left out. These are loot table names (`<loot name>` in `def_loot_shops.xml` and the add-ons' shop tables), the `LootTableId` of the loot file; the extractor does not read the loot XML. Two templates (`q109_keira`, `zoltan_chivay`) name more tables in templates they include than in their own compiled parameters; the compiled ones are what the game loads, so only those are kept. 8 templates have no loot parameter.
+- **Funds.** `CInventoryComponent.fundsType`, default `EInventoryFunds_Avg` (`inventoryComponent.ws` lines 102–125).
+- **Name (M5).** 199 of the 200 templates store a `displayName` on their entity object (`W3MerchantNPC` 196, `CNewNPC` 4). It is worth showing: next to generic names ("Merchant", "Innkeep", "Herbalist") it holds personal ones ("Keira Metz", "Zoltan Chivay", "Hattori", "Fergus Graem", "Marquise Serenity"). The atlas ships it as the optional `nameStringId`. The game's own map pin shows only the type.
+
+### Pin type labels
+
+The map names a merchant pin by its type (`scripts\game\gui\menus\mapMenu.ws` lines 1308–1334), and the merchants file lists the label and description string of each type it uses (`pinTypes`):
+
+| Type | Label | Description |
+|---|---|---|
+| `Shopkeeper`, `Blacksmith`, `Armorer`, `Hairdresser`, `Alchemic` | key `map_location_<type>` | key `map_description_<type>` |
+| `Herbalist` | key `herbalist` | key `map_description_alchemic` |
+| `Innkeeper` | string 175619 ("Innkeep") | key `map_description_shopkeeper` |
+| `Enchanter` | key `panel_map_enchanter_pin_name` ("Runewright") | key `panel_map_enchanter_pin_description` |
+| Any other (`Archmaster`, `WineMerchant`, `DyeMerchant`, `Cammerlengo`, `BoatBuilder`) | the `default` branch, lines 1388–1399: key `map_location_<type>` | key `map_description_<type>` |
+
+All of them resolve in the English table; `Archmaster` is "Grandmaster Smith".
+
+### Encounters
+
+A layer entity `CEncounter` holds `creatureDefinition[]` (`CEncounterCreatureDefinition { definitionName, entityTemplate }`) and a `spawnTree`. The extractor walks the tree from its root by handle, since condition and AI chunks have no parent and are reached only through handles:
+
+- `CSpawnTreeQuestNode.spawnPhases[]` are the encounter's quest phases, `CSpawnTreeQuestPhase { nodeName }`. The first is active when a game starts.
+- `CSpawnTreeConditionNode.conditions[]` gate their children: `W3FactCondition { fact, factValue, operator EO_* }`, `CSpawnConditionFact { fact, value, compare CF_* }` and `W3CreaturesGroupEnabledCondition { groupName }`; any other class is kept by its name.
+- `CSpawnTreeTimetableEntry { begin, end }` (game seconds) gives the time slot of its entries.
+- `CCreatureEntry` and `CSpawnTreeEntrySubDefinition` name a `creatureDefinition`; a `CCreaturePartyEntry`'s initializers apply to its members.
+- `CSpawnTreeIncludeTreeNode.spawnTree` imports a `.spawntree`, whose `CSpawnTree` root has its own `rootNode` and `creatureDefinition[]`. When both define a name, the encounter's own definition wins (84 encounter definitions in Velen and Novigrad are the encounter's own, 9 come from an included tree). 81 `.spawntree` files define a merchant creature, directly or through a tree they include.
+- The action point tags of an entry are those of every chunk reachable from it: `CSpawnTreeInitializerActionpointSpawner.spawner.tags` and `apTags` (`CSimpleActionPointSelector`, under `CSpawnTreeInitializerSmartWorkAI` → `CAINpcWorkIdle`).
+
+An encounter in a layer of a group hidden at start (Collectibles, Hidden at start) adds the condition `HiddenLayer`; one stored with `enabled` false adds `DisabledEncounter`.
+
+### Communities
+
+A `.w2comm` (51 files, 81 merchant entries) lists `communityTable[].entities[].entityTemplate` and `storyPhases[] { storyPhaseName.tags, timetableName, cachedMapPinPosition }`. The timetable `storyPhaseTimetable[] { name, actionCategies[] { time, actions[] { layerName, actionCategories[] { apTags } } } }` names action point tags; `layerName` is `<layer>;<world folder>\<world>`. Each slot runs from its `time` to the next slot's. Spawn point tags are not read.
+
+An entry belongs to a region when its file names one of the region's worlds, or, when it names none of them, when one of its phases is placed in the region.
+
+### From a phase to a place
+
+Each place where a tree or timetable puts the merchant to work is a phase, with the conditions on the way to it.
+
+- **Day and night.** The day slot is the one that holds 12:00; an entry outside any timetable counts as day. The atlas uses the day's action points, and the night's only when no day tag is placed.
+- **Action point.** The tags are looked up in the region's tag index (the one quests use). Places in the layer a community action names are preferred. When a tag is placed more than once, the position is the place with the smallest summed distance to the others (in Velen the median spread is 0 m). The result is `ActionPoint { position, tag, schedule }`.
+- **Cached.** A community phase with `cachedMapPinPosition` is `Cached { position, phase }`, used only when every world its file names is in the region.
+- **Encounter area.** An encounter entry with no action point tag at all is `EncounterArea { centre }`, the encounter's position.
+- **Unresolved.** Tags named but placed nowhere in the region are `Unresolved { reason: "tag-not-placed", tag }`; a community phase with no tag and no cached position is `Unresolved { reason: "no-position" }`.
+- **Same merchant.** Spawns of one template whose placed phases lie within 1 m of each other are one merchant; each phase keeps its own `source`.
+- **Default phase (M2).** Phases are ranked: placed before unresolved; then those whose conditions all hold when a new game starts (every fact 0, the first quest phase of an encounter, a story phase named `default` or `<name>_default`, group conditions held, hidden layers and disabled encounters not); then the fewest conditions; then source order. The first is the merchant's location and `conditions`; the other placed phases, without repeats, are `alternatives`, each with its conditions and source. Unresolved alternatives are dropped and counted.
+- **Indoors.** An `ActionPoint` or `Cached` position inside an interior floor, as the app picks the floor (`locateFloor`), gets `interior { instanceId, floorId }`.
+- **Scenes (M3).** Templates that no encounter or community in an extracted region spawns but a `.w2scene` names (its import table, matched by a text search for `.w2ent` paths) are quest vendors with no fixed place. They are counted, not shipped.
+
+IDs are `<region>/<pinType>/<template basename>`, with `~n` in source order when one region has two merchants of one template.
+
+### Counts
+
+Build 5.0.0.1145604, every region a detail region (the `merchants` rows of the coverage report and the merchants files):
+
+| Region | Merchants | By kind | By location | Indoors | Alternatives |
+|---|---|---|---|---|---|
+| Velen and Novigrad | 125 | Shopkeeper 69, Herbalist 13, Innkeeper 12, Alchemic 8, Blacksmith 8, Armorer 7, Enchanter 4, Hairdresser 4 | ActionPoint 119 (109 day, 10 night), Unresolved 4, Cached 2 | 38 | 158 |
+| Skellige | 49 | Shopkeeper 19, Blacksmith 11, Innkeeper 6, Herbalist 5, Alchemic 3, Armorer 3, Hairdresser 2 | ActionPoint 47 (45 day, 2 night), Unresolved 2 | 12 | 21 |
+| Toussaint | 60 | Shopkeeper 16, Innkeeper 10, Armorer 9, WineMerchant 6, Blacksmith 5, Herbalist 5, Hairdresser 3, Alchemic 2, Archmaster 2, Cammerlengo 1, DyeMerchant 1 | ActionPoint 59 (58 day, 1 night), EncounterArea 1 | 22 | 31 |
+| White Orchard | 12 | Herbalist 3, Shopkeeper 3, Armorer 2, Blacksmith 2, Innkeeper 2 | ActionPoint 12 (11 day, 1 night) | 4 | 4 |
+| Kaer Morhen | 2 | Alchemic 1, Armorer 1 | ActionPoint 2 | 1 | 8 |
+| Isle of Mists, The Spiral, Vizima | 0 | | | | |
+| Total | 248 | Shopkeeper 107, Innkeeper 30, Blacksmith 26, Herbalist 26, Armorer 22, Alchemic 14, Hairdresser 9, WineMerchant 6, Enchanter 4, Archmaster 2, Cammerlengo 1, DyeMerchant 1 | ActionPoint 239, Unresolved 6, Cached 2, EncounterArea 1 | 77 | 222 |
+
+- **Spawn sources.** 270 found, 248 emitted: 17 joined to another spawn of the same template within 1 m (Velen 11, Toussaint 3, White Orchard 2, Skellige 1), 5 with no phase placed in the region (Kaer Morhen 4, community entries whose files also name other worlds; Velen 1).
+- **Phases** (`merchant-phases`). 628 found, 470 shipped as defaults or alternatives; 157 alternatives without a place (Velen 57, Kaer Morhen 45, White Orchard 46, Skellige 8, Toussaint 1) and 1 repeat dropped.
+- **Unresolved defaults** (6). Tag not placed: `dimun_trader_01` (`dimun_trader_01_ap`) and `ferlund_trader_01~1` (`brokvar_innkeeper_01`) in Skellige, `toderas_village_trader_01` in Velen. No position: `q111_traveling_merchant`, `q309_olivier_no_shop` and `shop_generic_merchant_novigrad_bottles` in Velen.
+- **Templates** (`merchant-templates`). 187 of 200 spawned in an extracted region; 6 only in scenes, 6 in no encounter, community or scene, 1 only outside the extracted regions. These rows are exact only when every region is a detail region: a template spawned in a region that is not scanned counts as found in scenes or nowhere.
+- **Conditions** on shipped phases: 252 encounter phases, 218 story phases, 165 facts, 160 hidden layers, 25 disabled encounters, 5 creature groups. 68 defaults carry a fact condition.
+- **Stock.** 150 distinct loot tables; 6 merchants have none.
+
+### Reproduce
+
+Extract every region, then count from the output:
+
+```sh
+pnpm run extract --game-root "<game root>"
+node --input-type=module -e '
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+const atlas = read("public/atlas.json");
+const tally = (values) => Object.fromEntries([...values.reduce((m, v) => m.set(v, (m.get(v) ?? 0) + 1), new Map())]);
+for (const region of atlas.regions) {
+  const manifestFile = join("public", region.manifest);
+  const { files } = read(manifestFile);
+  if (files.merchants === undefined) continue;
+  const { merchants } = read(join(dirname(manifestFile), files.merchants));
+  console.log(region.id, merchants.length, tally(merchants.map((m) => m.pinType)), tally(merchants.map((m) => m.location._tag)),
+    "indoors", merchants.filter((m) => m.interior).length, "alternatives", merchants.reduce((n, m) => n + m.alternatives.length, 0));
+}
+const coverage = read(join("public", atlas.coverage));
+console.log(coverage.sources.filter((row) => row.family.startsWith("merchant") && row.region === undefined));
+console.log(coverage.unresolved.filter((row) => row.kind === "merchant"));
+'
+```
+
+The template census, from the repository root:
+
+```sh
+node --input-type=module -e '
+import { openGame } from "./tools/extract/game.ts";
+import { readMerchantSources } from "./tools/extract/merchants.ts";
+const game = openGame(process.argv[1]);
+const { templates, trees, communities, inScenes } = readMerchantSources(game);
+const kinds = new Map();
+for (const t of templates.values()) kinds.set(t.pinType, (kinds.get(t.pinType) ?? 0) + 1);
+console.log(templates.size, kinds, [...templates.values()].filter((t) => t.displayName !== undefined).length,
+  trees.size, communities.length, new Set(communities.map((c) => c.source.depotPath)).size, inScenes.size);
+game.close();
+' "<game root>"
+```
+
+### References and what was not verified
+
+- Game scripts: `scripts\game\components\merchantComponent.ws`, `craftsmanComponent.ws`, `inventoryComponent.ws` and `scripts\game\gui\menus\mapMenu.ws` lines 1308–1334 and 1388–1399.
+- Not verified: how the game picks among action points with one tag, and the community's spawn points; which story phase is active when, beyond the name rule above; `CSpawnConditionFact` with no stored `compare` is read as equal, which is native and inferred; whether the cached position is the one the game shows. Quest bonus stock (`ActivateQuestBonus`) and restocking are not read, and the stock is the tables, not what a shop rolls.
