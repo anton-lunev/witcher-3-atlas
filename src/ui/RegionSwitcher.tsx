@@ -4,10 +4,10 @@ import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { successOf, useDataAtom, worldViewAtom } from "../data/atlas-data.ts";
-import { regionName } from "../data/names.ts";
 import type { AtlasEntry, RegionId, StringsFile } from "../data/schema.ts";
 import { HEADER_LINE, PANEL } from "./classes.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
+import { worldPlaces } from "./WorldView.tsx";
 
 type Region = AtlasEntry["regions"][number];
 
@@ -20,6 +20,8 @@ export function RegionSwitcher(props: {
   const { t } = useTranslation();
   const ratio = usePixelRatio();
   const world = successOf(useDataAtom(worldViewAtom));
+  // As the world view lists them: Velen's two hubs are two entries, each with its own camera.
+  const places = worldPlaces(world?.hubs ?? [], props.regions, props.strings);
   return (
     <div className="min-w-0">
       <h2 className="sr-only">{props.name}</h2>
@@ -37,17 +39,16 @@ export function RegionSwitcher(props: {
           sideOffset={4}
           className={`w3-frame z-30 bg-w3-panel-solid max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain p-1`}
         >
-          {props.regions.map((region) => {
-            const hub = world?.hubs.find((candidate) => candidate.region === region.id);
-            const current = region.id === props.current;
+          {places.map(({ key, region, hub, name }) => {
+            const current = region === props.current;
             return (
               <MenuItem
-                key={region.id}
-                value={region.id}
+                key={key}
+                value={key}
                 render={
                   <Link
                     to="/$region"
-                    params={{ region: region.id }}
+                    params={{ region }}
                     search={hub?.camera ?? {}}
                     aria-current={current ? "page" : undefined}
                   />
@@ -64,7 +65,7 @@ export function RegionSwitcher(props: {
                     className="h-10 w-11 shrink-0 object-contain"
                   />
                 )}
-                <span className="min-w-0 flex-1">{regionName(region, props.strings)}</span>
+                <span className="min-w-0 flex-1">{name}</span>
                 <CheckIcon
                   aria-hidden="true"
                   className={`size-4 shrink-0 ${current ? "" : "invisible"}`}
