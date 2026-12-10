@@ -1,4 +1,5 @@
 import { Order, Schema } from "effect";
+import { floorContainerRows } from "../../src/data/catalog-files.ts";
 import {
   type Container,
   type ContainerFlag,
@@ -204,6 +205,7 @@ export interface RegionContainers {
   readonly file: string;
   /** `containers-featured.<hash>.json`: the notable containers and those a pin shows. */
   readonly featured: string;
+  readonly floors: string;
   /** The loot tables the containers draw from. */
   readonly tables: ReadonlySet<string>;
 }
@@ -464,6 +466,7 @@ export function buildContainers(
   );
   return {
     file: writeHashed(regionDir, "containers", "json", stableJson(encodeContainers(all))),
+    floors: writeHashed(regionDir, "container-floors", "json", stableJson(floorContainerRows(all))),
     featured: writeHashed(
       regionDir,
       "containers-featured",

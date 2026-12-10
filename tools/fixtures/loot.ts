@@ -20,6 +20,7 @@ const DIAGRAM_CHEST = "fixtures/containers/diagram_chest.w2ent";
 const CAVE_BARREL = "fixtures/containers/cave_barrel.w2ent";
 const RELIC_CHEST = "fixtures/containers/relic_chest.w2ent";
 const QUEST_BAG = "fixtures/containers/quest_bag.w2ent";
+const QUALITY_CHEST = "fixtures/containers/zz_quality_chest.w2ent";
 const LOOT_LAYER = "levels/fixture_land/gameplay/loot/loot_fixture.w2l";
 const QUEST_LAYER = "levels/fixture_land/quests/fixture_errand/props.w2l";
 
@@ -123,6 +124,13 @@ const LOOT_XML = xml([
   entry("Fixture Sword", 100),
   entry("Fixture Map", 100),
   "\t\t\t</loot>",
+  '\t\t\t<loot name="fixture_quality" quantity_min="5" quantity_max="5">',
+  entry("Fixture Map", 100),
+  entry("Fixture Bread", 100),
+  entry("Fixture Wine", 100),
+  entry("Fixture Sword", 100),
+  entry("Fixture Lute", 100),
+  "\t\t\t</loot>",
   '\t\t\t<loot name="fixture_coins" quantity_min="1" quantity_max="2">',
   entry("Fixture Coin", undefined),
   entry("Fixture Bread", -1),
@@ -177,6 +185,9 @@ const ITEMS_XML = xml([
   "\t<definitions>",
   "\t\t<abilities>",
   '\t\t\t<ability name="fixture_sword_stats"><quality type="add" min="4" max="4" /></ability>',
+  '\t\t\t<ability name="fixture_bread_stats"><quality type="add" min="2" max="2" /></ability>',
+  '\t\t\t<ability name="fixture_wine_stats"><quality type="add" min="3" max="3" /></ability>',
+  '\t\t\t<ability name="fixture_lute_stats"><quality type="add" min="5" max="5" /></ability>',
   "\t\t</abilities>",
   "\t\t<items>",
   ...item("Fixture root", "item_name_fixture_root"),
@@ -187,10 +198,16 @@ const ITEMS_XML = xml([
   ]),
   ...item("Fixture Map", "item_name_fixture_map", ["\t\t\t<tags>Quest, ReadableItem</tags>"]),
   ...item("Fixture Coin", "item_name_fixture_coin"),
-  ...item("Fixture Bread", "item_name_fixture_bread"),
-  ...item("Fixture Wine", "item_name_fixture_wine"),
+  ...item("Fixture Bread", "item_name_fixture_bread", [
+    "\t\t\t<base_abilities><a>fixture_bread_stats</a></base_abilities>",
+  ]),
+  ...item("Fixture Wine", "item_name_fixture_wine", [
+    "\t\t\t<base_abilities><a>fixture_wine_stats</a></base_abilities>",
+  ]),
   ...item("Fixture Bolt", "item_name_fixture_bolt"),
-  ...item("Fixture Lute", "item_name_fixture_lute"),
+  ...item("Fixture Lute", "item_name_fixture_lute", [
+    "\t\t\t<base_abilities><a>fixture_lute_stats</a></base_abilities>",
+  ]),
   ...item("Honeycomb", "item_name_honeycomb"),
   "\t\t</items>",
   "\t</definitions>",
@@ -315,6 +332,14 @@ export const lootPart: FixturePart = {
     },
     {
       bundle: BUNDLE,
+      path: QUALITY_CHEST,
+      compression: 1,
+      bytes: lootTemplate("W3AnimatedContainer", [
+        { name: "quality", tables: ["fixture_quality"] },
+      ]),
+    },
+    {
+      bundle: BUNDLE,
       path: LOOT_LAYER,
       compression: 1,
       bytes: writeLayer([
@@ -365,6 +390,19 @@ export const lootPart: FixturePart = {
           guid: guid("16"),
           transform: at(154, -60, 3),
           template: QUEST_BAG,
+        },
+      ]),
+    },
+    {
+      bundle: BUNDLE,
+      path: "levels/fixture_land/quest_states/fixture_after/relic.w2l",
+      compression: 1,
+      bytes: writeLayer([
+        {
+          className: "W3AnimatedContainer",
+          guid: guid("17"),
+          transform: at(-100, -149, 24),
+          template: QUALITY_CHEST,
         },
       ]),
     },

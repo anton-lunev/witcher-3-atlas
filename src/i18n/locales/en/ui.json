@@ -125,6 +125,7 @@
     "level": "Indoor level {{number}}"
   },
   "search": {
+    "numbered": "{{name}} ({{number}})",
     "label": "Search places",
     "placeholder": "Search…",
     "noResults": "No places found",
@@ -185,6 +186,85 @@
     "samples": {
       "title": "The Fixture Errand",
       "objective": "Read the notice at the crossing."
+    }
+  },
+  "guides": {
+    "settings": "Guide links",
+    "links": "External guides",
+    "fandom": "Witcher Wiki",
+    "fextralife": "Fextralife",
+    "toggle": "Show {{wiki}} guide links",
+    "open": "Open {{name}} on {{wiki}}"
+  },
+  "catalog": {
+    "kind": {
+      "chest": "Chest",
+      "barrel": "Barrel",
+      "sack": "Sack",
+      "crate": "Crate",
+      "corpse": "Corpse",
+      "other": "Other container",
+      "beehive": "Beehive"
+    },
+    "allContainers": "All containers",
+    "containerKinds": "Container kinds",
+    "containerFilter": "Filter containers by {{name}}",
+    "herbs": "Herbs",
+    "herbFilter": "{{name}} herb filter",
+    "merchants": "Merchants",
+    "merchantFilter": "{{name}} merchant filter ({{id}})",
+    "found": "Found here",
+    "foundRow": "{{name}}, floor {{number}}, place {{place}}",
+    "contents": "Contents",
+    "loading": "Loading contents…",
+    "unavailable": "Contents could not be loaded.",
+    "empty": "No items listed.",
+    "always": "Always",
+    "rolls": "{{number}} of these",
+    "may": "May contain",
+    "otherContents": "Possible contents",
+    "range": "{{min}}–{{max}}",
+    "quantity": "×{{number}}",
+    "minLevel": "from level {{level}}",
+    "maxLevel": "through level {{level}}",
+    "quest": "Quest",
+    "relic": "Relic or better",
+    "later": "Appears later in the story",
+    "floor": "{{name}}, floor {{number}}",
+    "stock": "Stock",
+    "craftsmanLevel": "Craftsman level",
+    "funds": "Funds",
+    "availability": "Available at a new game",
+    "defaultPosition": "Default position",
+    "alternatives": "Other story positions",
+    "phase": "Position {{number}}",
+    "onMap": "Show {{name}} on the map",
+    "position": "{{x}}, {{y}}",
+    "unplaced": "Position unknown",
+    "day": "Day",
+    "night": "Night",
+    "fact": "Story fact {{name}} {{operator}} {{value}}",
+    "story": "Story phase {{name}}",
+    "encounter": "Encounter phase {{name}}",
+    "encounterUnnamed": "Encounter phase",
+    "creatureGroup": "Creature group {{name}}",
+    "hiddenLayer": "Hidden layer {{name}}",
+    "disabledEncounter": "Encounter disabled",
+    "condition": "Condition {{name}}",
+    "craftsman": {
+      "Undefined": "Unspecified",
+      "Journeyman": "Journeyman",
+      "Master": "Master",
+      "GrandMaster": "Grandmaster",
+      "ArchMaster": "Archmaster"
+    },
+    "fundType": {
+      "Unlimited": "Unlimited",
+      "Rich": "Rich",
+      "Avg": "Average",
+      "Poor": "Poor",
+      "RichQuickStart": "Rich (quick start)",
+      "Broke": "Broke"
     }
   }
 }

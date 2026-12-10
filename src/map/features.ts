@@ -4,6 +4,7 @@ import { boundingExtent, type Extent } from "ol/extent";
 import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
 import VectorLayer from "ol/layer/Vector";
+import type Projection from "ol/proj/Projection";
 import Cluster, { type Options as ClusterOptions } from "ol/source/Cluster";
 import VectorSource from "ol/source/Vector";
 import type Style from "ol/style/Style";
@@ -50,6 +51,7 @@ const indoorShown = (indoor: IndoorPins, feature: AtlasFeature) =>
 
 // Filters, selection and labels live on the layer, not in React state, so a change restyles without a re-render.
 interface PinLayerState {
+  inventory: ReadonlyArray<AtlasFeature>;
   filters: Filters;
   selected: FeatureId | undefined;
   labels: ReadonlyMap<FeatureId, string>;
@@ -72,14 +74,24 @@ const stateOf = (layer: BaseLayer): PinLayerState => {
   return state;
 };
 
+function mapPins(state: PinLayerState, features: ReadonlyArray<AtlasFeature>): Array<PinFeature> {
+  return features.map((feature, order) => {
+    const pin: PinFeature = new Feature(new Point([feature.position.x, feature.position.y]));
+    pin.setId(feature.id);
+    state.features.set(pin, { feature, order });
+    return pin;
+  });
+}
+
 interface ClusterFacts {
   readonly members: ReadonlyArray<AtlasFeature>;
+  readonly pins: ReadonlyArray<PinFeature>;
   readonly shared: string | undefined;
 }
 
 const clusterFacts = new WeakMap<FeatureLike, ClusterFacts>();
 
-const NO_FACTS: ClusterFacts = { members: [], shared: undefined };
+const NO_FACTS: ClusterFacts = { members: [], pins: [], shared: undefined };
 
 const factsOf = (cluster: FeatureLike): ClusterFacts => clusterFacts.get(cluster) ?? NO_FACTS;
 
@@ -113,23 +125,112 @@ class PinCluster extends Cluster<PinFeature> {
   private readonly selectedPin: () => PinFeature | undefined;
   private readonly makeCluster: (point: Point, members: Array<PinFeature>) => Feature;
   private readonly mode: () => ClusterMode;
+  private readonly dense: boolean;
+  private readonly normal = new Map<string | number, Feature>();
+  private selection:
+    | {
+        readonly original: Feature | undefined;
+        readonly rest: Feature | undefined;
+        readonly selected: Feature;
+      }
+    | undefined;
 
   constructor(
     options: ClusterOptions<PinFeature>,
     selectedPin: () => PinFeature | undefined,
     makeCluster: (point: Point, members: Array<PinFeature>) => Feature,
     mode: () => ClusterMode,
+    dense: boolean,
   ) {
     super(options);
     this.selectedPin = selectedPin;
     this.makeCluster = makeCluster;
     this.mode = mode;
+    this.dense = dense;
   }
 
+  override loadFeatures(extent: Extent, resolution: number, projection: Projection): void {
+    if (!this.dense) {
+      super.loadFeatures(extent, resolution, projection);
+      return;
+    }
+    // Dense layers reuse clusters across the frames of a zoom (docs/ui.md section 7.2).
+    const { split } = this.mode();
+    const step =
+      resolution <= split * SPLIT_TOLERANCE
+        ? split
+        : Math.max(split * Math.SQRT2, 2 ** (Math.round(2 * Math.log2(resolution)) / 2));
+    super.loadFeatures(extent, step, projection);
+  }
+
+  private selectedParts() {
+    const pin = this.selectedPin();
+    const geometry = pin?.getGeometry();
+    if (pin === undefined || geometry === undefined) return undefined;
+    const id = pin.getId();
+    const original = id === undefined ? undefined : this.normal.get(id);
+    if (original !== undefined && factsOf(original).pins.length === 1) return undefined;
+    const members =
+      original === undefined ? [] : factsOf(original).pins.filter((member) => member !== pin);
+    const rest =
+      members.length === 0
+        ? undefined
+        : this.createCluster(
+            members,
+            boundingExtent(
+              members.flatMap((member) => {
+                const point = member.getGeometry();
+                return point === undefined ? [] : [point.getCoordinates()];
+              }),
+            ),
+          );
+    return { original, rest, selected: this.makeCluster(geometry.clone(), [pin]) };
+  }
+
+  select(): void {
+    if (this.resolution === undefined) return;
+    const old = this.selection;
+    if (old !== undefined) {
+      this.removeFeature(old.selected);
+      if (old.rest !== undefined) this.removeFeature(old.rest);
+      if (old.original !== undefined) this.addFeature(old.original);
+    }
+    const next = this.selectedParts();
+    this.selection = next;
+    if (next === undefined) return;
+    if (next.original !== undefined) this.removeFeature(next.original);
+    if (next.rest !== undefined) this.addFeature(next.rest);
+    this.addFeature(next.selected);
+  }
+
+  private clusterGrid(resolution: number, distance: number): void {
+    const width = resolution * distance;
+    const cells = new Map<string, { x: number; y: number; members: Array<PinFeature> }>();
+    for (const pin of this.source?.getFeatures() ?? []) {
+      const point = this.geometryFunction(pin);
+      if (point === null) continue;
+      const [x = 0, y = 0] = point.getCoordinates();
+      const key = `${Math.floor(x / width)},${Math.floor(y / width)}`;
+      const cell = cells.get(key);
+      if (cell === undefined) cells.set(key, { x, y, members: [pin] });
+      else {
+        cell.x += x;
+        cell.y += y;
+        cell.members.push(pin);
+      }
+    }
+    for (const { x, y, members } of cells.values()) {
+      const point = new Point([x / members.length, y / members.length]);
+      this.features.push(this.makeCluster(point, members));
+    }
+  }
   protected override cluster(): void {
     if (this.resolution === undefined) return;
     const { grouped, split } = this.mode();
-    if (!grouped) {
+    if (this.dense) {
+      const distance = this.resolution <= split * SPLIT_TOLERANCE ? STACK_DISTANCE : this.distance;
+      this.clusterGrid(this.resolution, distance);
+    } else if (!grouped) {
       for (const pin of this.source?.getFeatures() ?? []) {
         const geometry = this.geometryFunction(pin);
         if (geometry !== null) this.features.push(this.makeCluster(geometry.clone(), [pin]));
@@ -141,10 +242,19 @@ class PinCluster extends Cluster<PinFeature> {
       super.cluster();
       this.distance = distance;
     }
-    const pin = this.selectedPin();
-    const geometry = pin?.getGeometry();
-    if (pin === undefined || geometry === undefined) return;
-    this.features.push(this.makeCluster(new Point(geometry.getCoordinates()), [pin]));
+    this.normal.clear();
+    for (const cluster of this.features) {
+      for (const member of factsOf(cluster).members) this.normal.set(member.id, cluster);
+    }
+    const selection = this.selectedParts();
+    this.selection = selection;
+    if (selection === undefined) return;
+    if (selection.original !== undefined) {
+      const at = this.features.indexOf(selection.original);
+      this.features.splice(at, 1);
+    }
+    if (selection.rest !== undefined) this.features.push(selection.rest);
+    this.features.push(selection.selected);
   }
 }
 
@@ -152,8 +262,10 @@ export function createFeatureLayer(
   features: ReadonlyArray<AtlasFeature>,
   filters: Filters,
   art: PinArtSet | undefined,
+  dense = false,
 ): VectorLayer<Cluster> {
   const state: PinLayerState = {
+    inventory: features,
     filters,
     selected: undefined,
     labels: new Map(),
@@ -170,15 +282,10 @@ export function createFeatureLayer(
     ),
     features: new WeakMap(),
   };
-  const pins = features.map((feature, order) => {
-    const pin: PinFeature = new Feature(new Point([feature.position.x, feature.position.y]));
-    pin.setId(feature.id);
-    state.features.set(pin, { feature, order });
-    return pin;
-  });
+  const pins = mapPins(state, features);
   const orderOf = (member: FeatureLike): number => state.features.get(member)?.order ?? 0;
   // The members in source order; every change to membership makes new clusters.
-  const makeCluster = (point: Point, members: Array<FeatureLike>): Feature => {
+  const makeCluster = (point: Point, members: Array<PinFeature>): Feature => {
     const ordered = members.toSorted((one, other) => orderOf(one) - orderOf(other));
     const feature = new Feature({ geometry: point, features: ordered });
     const atlas = ordered.flatMap((member) => {
@@ -190,7 +297,7 @@ export function createFeatureLayer(
       first !== undefined && atlas.every((member) => member.pinType === first.pinType)
         ? first.pinType
         : undefined;
-    clusterFacts.set(feature, { members: atlas, shared });
+    clusterFacts.set(feature, { members: atlas, pins: ordered, shared });
     return feature;
   };
   const source = new VectorSource<PinFeature>({ features: pins });
@@ -200,7 +307,7 @@ export function createFeatureLayer(
       source,
       geometryFunction: (pin) => {
         const entry = state.features.get(pin);
-        if (entry === undefined || entry.feature.id === state.selected) return null;
+        if (entry === undefined) return null;
         // Before clustering, so a pin on a level not drawn neither counts nor answers a click.
         if (!isVisible(entry.feature, state.filters)) return null;
         return indoorShown(state.indoor, entry.feature).hidden ? null : (pin.getGeometry() ?? null);
@@ -213,6 +320,7 @@ export function createFeatureLayer(
         : (source.getFeatureById(state.selected) ?? undefined),
     makeCluster,
     () => state,
+    dense,
   );
   const layer = new VectorLayer({
     source: cluster,
@@ -228,7 +336,26 @@ export function createFeatureLayer(
   return layer;
 }
 
-const recluster = (layer: VectorLayer<Cluster>): void => layer.getSource()?.refresh();
+const recluster = (layer: VectorLayer<Cluster>): void => {
+  stateOf(layer).hovered = undefined;
+  layer.getSource()?.refresh();
+};
+
+export function setLayerFeatures(
+  layer: VectorLayer<Cluster>,
+  features: ReadonlyArray<AtlasFeature>,
+): void {
+  const state = stateOf(layer);
+  const cluster = layer.getSource();
+  const source = cluster?.getSource();
+  if (state.inventory === features || !cluster || !source) return;
+  state.inventory = features;
+  state.hovered = undefined;
+  cluster.setSource(null);
+  source.clear(true);
+  source.addFeatures(mapPins(state, features));
+  cluster.setSource(source);
+}
 
 export function setLayerFilters(layer: VectorLayer<Cluster>, filters: Filters): void {
   stateOf(layer).filters = filters;
@@ -239,8 +366,16 @@ export function setLayerSelection(
   layer: VectorLayer<Cluster>,
   selected: FeatureId | undefined,
 ): void {
-  stateOf(layer).selected = selected;
-  recluster(layer);
+  const state = stateOf(layer);
+  const source = layer.getSource()?.getSource();
+  const own =
+    selected !== undefined && source?.getFeatureById(selected) != null ? selected : undefined;
+  if (state.selected === own) return;
+  state.selected = own;
+  state.hovered = undefined;
+  const cluster = layer.getSource();
+  if (cluster instanceof PinCluster) cluster.select();
+  layer.changed();
 }
 
 export function setLayerArt(layer: VectorLayer<Cluster>, art: PinArtSet | undefined): void {
@@ -253,7 +388,7 @@ export function setLayerLabels(
   labels: ReadonlyMap<FeatureId, string>,
 ): void {
   stateOf(layer).labels = labels;
-  recluster(layer);
+  layer.changed();
 }
 
 export function setLayerGrouping(layer: VectorLayer<Cluster>, grouped: boolean): void {
@@ -262,7 +397,9 @@ export function setLayerGrouping(layer: VectorLayer<Cluster>, grouped: boolean):
 }
 
 export function setLayerIndoor(layer: VectorLayer<Cluster>, indoor: IndoorPins): void {
-  stateOf(layer).indoor = indoor;
+  const state = stateOf(layer);
+  if (state.indoor.levelOf === indoor.levelOf && state.indoor.shown === indoor.shown) return;
+  state.indoor = indoor;
   recluster(layer);
 }
 

@@ -10,7 +10,9 @@ import {
   DialogDescription,
   DialogTitle,
 } from "../components/ui/dialog.tsx";
-import type { FloorId, InteriorIndex, WorldPosition } from "../data/schema.ts";
+import type { Feature, FloorId, InteriorIndex, WorldPosition } from "../data/schema.ts";
+import { CATALOG_ACTION } from "../ui/CatalogDetails.tsx";
+import { formatNumber } from "../i18n/numbers.ts";
 import type { FloorMarker } from "../quests/model.ts";
 import { DIALOG_MESSAGE, DIALOG_TITLE, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameDialogPanel } from "../ui/GameDialog.tsx";
@@ -119,6 +121,8 @@ interface InteriorPanelProps {
   readonly entrances?: ReadonlyArray<PlanPin> | undefined;
   readonly pins?: ReadonlyArray<PlanPin> | undefined;
   readonly onPin?: ((pin: PlanPin) => void) | undefined;
+  readonly foundOn?: ((floors: ReadonlyArray<FloorId>) => ReadonlyArray<Feature>) | undefined;
+  readonly onFound?: ((feature: Feature) => void) | undefined;
   readonly onFloorChange: (floor: FloorId) => void;
   readonly onClose: () => void;
 }
@@ -130,7 +134,7 @@ function floorChoices(props: Pick<InteriorPanelProps, "open" | "index">): number
 }
 
 export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boolean }): ReactNode {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { floor, interior, number } = props.open;
   const Title = props.modal ? DialogTitle : "h3";
   const Description = props.modal ? DialogDescription : "p";
@@ -149,6 +153,9 @@ export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boo
     plan === undefined ? interior.floors.map(({ id }) => id) : plan.stops.map(({ floor }) => floor);
 
   const chosen = plan === undefined ? floor.id : choices[stop];
+  const floorIds =
+    level === undefined ? [floor.id] : (plan?.levels[level]?.map(({ id }) => id) ?? [floor.id]);
+  const found = props.foundOn?.(floorIds) ?? [];
   return (
     <GameDialogPanel
       className="w-full max-w-w3-dialog"
@@ -200,6 +207,28 @@ export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boo
             pins={props.pins}
             onPin={props.onPin}
           />
+        )}
+        {found.length === 0 ? null : (
+          <section aria-label={t("catalog.found")} className="w3-frame-input-area space-y-1 p-2">
+            <h4 className="text-w3-title w3-type-counter">{t("catalog.found")}</h4>
+            <ul className="grid gap-1 sm:grid-cols-2">
+              {found.map((entry, index) => (
+                <li key={entry.id}>
+                  <Button
+                    aria-label={t("catalog.foundRow", {
+                      name: entry.sourceTag,
+                      number: formatNumber(plan === undefined ? number : stop + 1, i18n.language),
+                      place: formatNumber(index + 1, i18n.language),
+                    })}
+                    className={CATALOG_ACTION}
+                    onClick={() => props.onFound?.(entry)}
+                  >
+                    {entry.sourceTag}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
         <div className="w3-frame-input-area flex justify-center p-2">
           {props.modal ? (

@@ -7,7 +7,8 @@ import { Projection } from "ol/proj";
 import { Style } from "ol/style";
 import type Cluster from "ol/source/Cluster";
 import { afterEach, expect, test } from "vitest";
-import { FeatureId } from "../../src/data/schema.ts";
+import { FeatureId, FloorId } from "../../src/data/schema.ts";
+import { indoorAt } from "../../src/interiors/plans.ts";
 import {
   CLUSTER_DISTANCE,
   PIN_OVERLAY,
@@ -32,7 +33,7 @@ import type { PinArtSet } from "../../src/map/pin-art.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
 import { pinArtSet } from "../browser.ts";
-import { feature } from "../builders.ts";
+import { feature, FIXTURE_INTERIORS, index } from "../builders.ts";
 
 const FEATURES = [
   feature("a", "RoadSign", 0, 0),
@@ -171,17 +172,47 @@ test("the selected feature stays drawn when its category is hidden, over the gam
 
 test("a selected pin leaves its cluster: it is drawn alone over the glow, and the other is a plain pin", async () => {
   const { layer, redraw, colourAt } = await mount();
+  const source = layer.getSource()!;
+  const untouched = source
+    .getFeatures()
+    .find((cluster) => clusterMembers(cluster).includes(FEATURES[2]!.id));
+  const sourcePins = source.getSource()!.getFeatures();
   expect(groups(layer)).toEqual(["ab", "cd", "f"]);
   await redraw(() =>
     setLayerSelection(layer, Schema.decodeSync(FeatureId)("fixture-land/RoadSign/a")),
   );
   expect(groups(layer)).toEqual(["a", "b", "cd", "f"]);
+  expect(source.getFeatures()).toContain(untouched);
+  expect(source.getSource()!.getFeatures()).toEqual(sourcePins);
   // a: the glow at its centre and its ring 7 px out
   expect([colourAt(0, 0, 0), colourAt(0, 0, 7)]).toEqual([[18, 52, 86, 255], ORANGE]);
   // b, 30 px away: its ring, and no glow inside the ring past the reach of a's glow (30.75 px)
   expect([colourAt(30, 0, 7), colourAt(30, 0, 2)]).toEqual([ORANGE, [0, 0, 0, 0]]);
   await redraw(() => setLayerSelection(layer, undefined));
   expect(groups(layer)).toEqual(["ab", "cd", "f"]);
+});
+
+test("catalogue pins follow the drawn floor, with a selection visible on another floor", async () => {
+  const lower = Schema.decodeSync(FloorId)("house.1");
+  const upper = Schema.decodeSync(FloorId)("house.2");
+  const plans = index(FIXTURE_INTERIORS);
+  const catalogue = [
+    { ...feature("a", "Container", -120, 0, { floorId: upper }), kind: "catalog" },
+    { ...feature("b", "Herb", 0, 0, { floorId: upper }), kind: "catalog" },
+    { ...feature("c", "Blacksmith", 120, 0, { floorId: lower }), kind: "catalog" },
+  ];
+  const { layer, redraw } = await mount(DEFAULT, catalogue);
+  const plan = indoorAt(plans, upper)!.plan;
+  const at = (pin: AtlasFeature) => indoorAt(plans, pin.floorId);
+  await redraw(() => setLayerIndoor(layer, { levelOf: at, shown: new Map([[plan, 0]]) }));
+  expect(groups(layer)).toEqual(["c"]);
+  await redraw(() => setLayerSelection(layer, catalogue[0]!.id));
+  expect(groups(layer)).toEqual(["a", "c"]);
+  await redraw(() => {
+    setLayerSelection(layer, undefined);
+    setLayerIndoor(layer, { levelOf: at, shown: new Map([[plan, 1]]) });
+  });
+  expect(groups(layer)).toEqual(["a", "b"]);
 });
 
 test("after a token change the layer redraws its badges with the new colour; pictures keep the game's", async () => {
