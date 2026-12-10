@@ -12,11 +12,11 @@ import {
   LegendFile,
   LocaleTag,
   LootFile,
-  LootNames,
   MerchantsFile,
   PinSymbolsFile,
   QuestIndex,
   RegionManifest,
+  SearchFile,
   StringsFile,
   UiElementsFile,
   WorldViewFile,
@@ -106,13 +106,14 @@ export class AtlasData extends Context.Service<
     herbs(id: RegionId): Effect.Effect<HerbsFile | undefined, ManifestError>;
     merchants(id: RegionId): Effect.Effect<MerchantsFile | undefined, ManifestError>;
     readonly loot: Effect.Effect<LootFile | undefined, ManifestError>;
-    readonly lootNames: Effect.Effect<LootNames | undefined, ManifestError>;
     // No request, and undefined, when the entry names no interface elements file.
     readonly uiElements: Effect.Effect<UiElementsFile | undefined, ManifestError>;
     // No request, and undefined, when the entry names no pin symbols file.
     readonly pinSymbols: Effect.Effect<PinSymbolsFile | undefined, ManifestError>;
     // No request, and undefined, when the entry names no world view file.
     readonly worldView: Effect.Effect<WorldViewFile | undefined, ManifestError>;
+    // No request, and undefined, when the entry names no search index.
+    readonly search: Effect.Effect<SearchFile | undefined, ManifestError>;
   }
 >()("atlas/data/AtlasData") {
   static readonly layer: Layer.Layer<AtlasData> = Layer.effect(
@@ -188,15 +189,10 @@ export class AtlasData extends Context.Service<
           return yield* fetchJson(baseUrl + file, schema);
         });
 
-      const lootFile = <S extends Schema.ConstraintDecoder<unknown>>(
-        key: "loot" | "lootNames",
-        schema: S,
-      ) =>
-        Effect.gen(function* () {
-          const file = (yield* entry)[key];
-          if (file === undefined) return undefined;
-          return yield* fetchJson(base + file, schema);
-        });
+      const loot = Effect.gen(function* () {
+        const file = (yield* entry).loot;
+        return file === undefined ? undefined : yield* fetchJson(base + file, LootFile);
+      });
 
       const uiElements = Effect.gen(function* () {
         const file = (yield* entry).uiElements;
@@ -213,6 +209,11 @@ export class AtlasData extends Context.Service<
         return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, WorldViewFile);
       }).pipe(Effect.withSpan("AtlasData.worldView"));
 
+      const search = Effect.gen(function* () {
+        const file = (yield* entry).search;
+        return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, SearchFile);
+      }).pipe(Effect.withSpan("AtlasData.search"));
+
       return AtlasData.of({
         entry,
         region,
@@ -226,11 +227,11 @@ export class AtlasData extends Context.Service<
         floorContainers: regionalFile("containerFloors", FloorContainers),
         herbs: regionalFile("herbs", HerbsFile),
         merchants: regionalFile("merchants", MerchantsFile),
-        loot: lootFile("loot", LootFile),
-        lootNames: lootFile("lootNames", LootNames),
+        loot,
         uiElements,
         pinSymbols,
         worldView,
+        search,
       });
     }),
   );
@@ -268,10 +269,11 @@ export const floorContainersAtom = Atom.family((id: RegionId) =>
 export const herbsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.herbs(id)));
 export const merchantsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.merchants(id)));
 export const lootAtom = dataAtom((data) => data.loot);
-export const lootNamesAtom = dataAtom((data) => data.lootNames);
 export const uiElementsAtom = dataAtom((data) => data.uiElements);
 export const pinSymbolsAtom = dataAtom((data) => data.pinSymbols);
 export const worldViewAtom = dataAtom((data) => data.worldView);
+// Read only once the search field is first used.
+export const searchAtom = dataAtom((data) => data.search);
 
 // An effect, not a handler: any link, address or history entry can mount the page.
 // A mount refreshes a settled failure. Strict Mode runs the effect twice and starts one retry.

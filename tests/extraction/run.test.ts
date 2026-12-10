@@ -1,8 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { Order, Schema } from "effect";
 import { expect, test } from "vitest";
 import { ITEM_DETAIL_SHARDS } from "../../src/data/item-details.ts";
-import type { AtlasEntry, Feature } from "../../src/data/schema.ts";
+import { type AtlasEntry, type Feature, LegendFile, SearchFile } from "../../src/data/schema.ts";
+import { i18nReady } from "../../src/i18n/i18n.ts";
+import { buildIndex } from "../../src/search/index.ts";
 import { openBundle } from "../../tools/extract/bundles.ts";
 import { gamePaths, openGame } from "../../tools/extract/game.ts";
 import { AREAS_FILE } from "../../tools/extract/regions.ts";
@@ -17,6 +20,7 @@ import {
   fixtureGame,
   loadAtlas,
   readJson,
+  sourceRow,
   tempDir,
 } from "./helpers.ts";
 
@@ -87,7 +91,6 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/items/fixture_map_64x64.<hash>.webp",
     "data/items/fixture_sword_64x128.<hash>.webp",
     "data/legend.<hash>.json",
-    "data/loot-names.<hash>.json",
     "data/loot.<hash>.json",
     "data/pin-symbols.<hash>.json",
     "data/regions/fixture-land/container-floors.<hash>.json",
@@ -99,6 +102,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/regions/fixture-land/manifest.<hash>.json",
     "data/regions/fixture-land/merchants.<hash>.json",
     "data/regions/fixture-land/quests.<hash>.json",
+    "data/search.<hash>.json",
     "data/strings/en.<hash>.json",
     "data/ui/world-backdrop.<hash>.webp",
     "data/ui/world-edge.<hash>.webp",
@@ -138,8 +142,8 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     gwent: expect.stringMatching(/^data\/gwent\.[0-9a-f]{16}\.json$/),
     legend: expect.stringMatching(/^data\/legend\.[0-9a-f]{16}\.json$/),
     loot: expect.stringMatching(/^data\/loot\.[0-9a-f]{16}\.json$/),
-    lootNames: expect.stringMatching(/^data\/loot-names\.[0-9a-f]{16}\.json$/),
     pinSymbols: expect.stringMatching(/^data\/pin-symbols\.[0-9a-f]{16}\.json$/),
+    search: expect.stringMatching(/^data\/search\.[0-9a-f]{16}\.json$/),
     worldView: expect.stringMatching(/^data\/world-view\.[0-9a-f]{16}\.json$/),
   });
 });
@@ -666,4 +670,72 @@ test("a region without features or map settings has bounds of a metre around the
   expect(empty.manifest.id).toBe("empty-land");
   expect(empty.manifest.bounds).toEqual({ minX: -1, minY: -1, maxX: 1, maxY: 1 });
   expect(empty.features.features).toEqual([]);
+});
+
+// The game names the hive by its honeycomb; the base search took "Beehive" as an alias too.
+test("searching beehive finds the honeycomb pins", async () => {
+  await i18nReady;
+  const file = Schema.decodeUnknownSync(SearchFile)(readJson(join(out, entry.search ?? "")));
+  const legend = Schema.decodeUnknownSync(LegendFile)(readJson(join(out, entry.legend)));
+  const index = buildIndex({ file, strings: data.strings, legend, entry });
+  const hives = (query: string) =>
+    (index.search(query).get("places") ?? []).flatMap(({ target }) =>
+      target.kind === "spot" && target.spot._tag === "Pin" ? [target.spot.sel] : [],
+    );
+  const honeycomb = [
+    "fixture-land/Beehive/C0000000-00000000-00000000-00000002",
+    "fixture-land/Beehive/C0000000-00000000-00000000-00000004",
+  ];
+  expect(hives("beehive").toSorted(Order.String)).toEqual(honeycomb);
+  expect(hives("honeycomb").toSorted(Order.String)).toEqual(honeycomb);
+});
+
+test("the search index places every spot by its nearest signpost and gives each card's givers", () => {
+  const search = Schema.decodeUnknownSync(SearchFile)(readJson(join(out, entry.search ?? "")));
+  const spot = (sel: string) => search.spots.findIndex((row) => row.sel === sel);
+  expect(search.regions).toEqual(["fixture-land"]);
+  expect(search.spots[spot("fixture-land/RoadSign/fixture_crossing")]).toMatchObject({
+    name: "9000001",
+  });
+  expect(search.spots[spot("fixture-land/RoadSign/fixture_crossing")]).not.toHaveProperty("near");
+  expect(
+    search.spots
+      .filter((row) => row.x !== undefined && row.sel !== "fixture-land/RoadSign/fixture_crossing")
+      .every((row) => row.near === "9000001"),
+  ).toBe(true);
+  // A merchant the game never places has no spot on the map and no place near it.
+  expect(search.spots[spot("fixture-land/Shopkeeper/fixture_lost_trader")]).toEqual({
+    _tag: "Merchant",
+    region: 0,
+    sel: "fixture-land/Shopkeeper/fixture_lost_trader",
+    pinType: "Shopkeeper",
+    kinds: ["Shopkeeper"],
+  });
+  // The innkeeper's pin stands in for the Gwent player beside it, so the player has no row.
+  expect(search.spots.some((row) => row._tag === "Pin" && row.pinType === "GwentPlayer")).toBe(
+    false,
+  );
+  const innkeeper = spot("fixture-land/Innkeeper/fixture_innkeeper");
+  expect(search.cards.find((card) => card.nameStringId === "9000902")?.won).toEqual([innkeeper]);
+  expect(search.quests.map((quest) => [quest.titleStringId, quest.near])).toEqual([
+    ["9000400", "9000001"],
+    ["9000413", "9000001"],
+  ]);
+  // An item's places say how each gives it, so a treasure pin never reads as a seller.
+  const tags = (spots: ReadonlyArray<number>) => [
+    ...new Set(spots.map((at) => search.spots[at]?._tag ?? "missing")),
+  ];
+  const sword = search.items.find((item) => item.nameStringId === "9000702");
+  expect(sword?.found).toContain(spot("fixture-land/TreasureHuntMappin/fixture_treasure"));
+  expect(sword && tags(sword.sold)).toEqual(["Merchant"]);
+  expect(sword && tags(sword.found).toSorted(Order.String)).toEqual(["Container", "Pin"]);
+  const moss = search.items.find((item) => item.nameStringId === "9000701");
+  expect(moss && tags(moss.picked)).toEqual(["Herb"]);
+  expect(moss && tags(moss.sold)).toEqual(["Merchant"]);
+  expect(sourceRow(data.coverage, "search", undefined)).toEqual({
+    family: "search",
+    found: search.spots.length + search.quests.length + search.items.length + search.cards.length,
+    emitted: search.spots.length + search.quests.length + search.items.length + search.cards.length,
+    skipped: [],
+  });
 });

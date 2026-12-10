@@ -24,6 +24,7 @@ import {
   saveUrl,
   showing,
 } from "../open-app.ts";
+import { resultOption } from "../search-box.tsx";
 
 const UPSTAIRS = "fixture-land/RoadSign/fixture_upstairs";
 const CROSSING = "fixture-land/RoadSign/fixture_crossing";
@@ -260,7 +261,7 @@ test("a plan of one pictured level shows its name and no level picker", async ()
 test("choosing an indoor pin in search goes inside: it draws the pin's level and fits the plan", async () => {
   await open("/fixture-land?x=100&y=50&res=0.5");
   await field().fill("upstairs");
-  await expect.element(page.getByRole("option", { name: "Upstairs Shrine" })).toBeVisible();
+  await expect.element(resultOption("Upstairs Shrine")).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => param("sel")).toBe(UPSTAIRS);
   expect(param("floor")).toBe("house.2");
@@ -304,12 +305,12 @@ const searchEntrance = async (on: boolean) => {
   localStorage.setItem("atlas.interiorsOnMap", String(on));
   await open("/fixture-land?x=100&y=50&res=4");
   await field().fill("cave mouth");
-  await expect.element(page.getByRole("option", { name: "Cave Mouth" })).toBeVisible();
+  await expect.element(resultOption("Cave Mouth")).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => [param("sel"), param("floor")]).toEqual([MOUTH, "cave.t"]);
   await expect.poll(() => Number(param("res"))).toBeLessThanOrEqual(1.5);
   await field().fill("crossing");
-  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
+  await expect.element(resultOption("Fixture Crossing")).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => param("sel")).toBe(CROSSING);
 };
@@ -410,7 +411,7 @@ test("a click on a town's street over an unchosen sewer clears the selection and
 test("choosing an entrance of a cave under a settlement draws the cave", async () => {
   await open("/fixture-land?x=10&y=220&res=1", TOWN);
   await field().fill("sewer gate");
-  await expect.element(page.getByRole("option", { name: "Sewer Gate" })).toBeVisible();
+  await expect.element(resultOption("Sewer Gate")).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => param("sel")).toBe(GATE);
   expect(param("floor")).toBe("sewer.t");
@@ -421,7 +422,7 @@ test("an indoor pin chosen while its building is not drawn keeps its level for w
   const { router } = await open("/fixture-land?x=0&y=-200&res=1", [...FIXTURE_INTERIORS, ...DEEP]);
   await expect.element(levelButton(UNDER)).toBeVisible();
   await field().fill("upstairs");
-  await expect.element(page.getByRole("option", { name: "Upstairs Shrine" })).toBeVisible();
+  await expect.element(resultOption("Upstairs Shrine")).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => param("sel")).toBe(UPSTAIRS);
   await quiet();

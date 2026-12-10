@@ -13,11 +13,11 @@ import {
   ItemDetailsFile,
   LegendFile,
   LootFile,
-  LootNames,
   MerchantsFile,
   PinSymbolsFile,
   QuestIndex,
   RegionManifest,
+  SearchFile,
   StringsFile,
   type TileLayer,
   UiElementsFile,
@@ -59,6 +59,7 @@ const decodeLegend = Schema.decodeUnknownSync(LegendFile);
 const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
 const decodeUiElements = Schema.decodeUnknownSync(UiElementsFile);
 const decodeWorldView = Schema.decodeUnknownSync(WorldViewFile);
+const decodeSearch = Schema.decodeUnknownSync(SearchFile);
 // Stock names the game's own merchants name but no loot definition defines (docs/data-sources.md, Merchants).
 export const UNDEFINED_STOCK: ReadonlySet<string> = new Set(["_store__LW_DLC_Enchanter"]);
 // A deck a game deals that no deck_collection defines (docs/data-sources.md, Gwent).
@@ -233,14 +234,16 @@ export function validateDist(
       }
     }
   }
+  const search = atlas.search === undefined ? undefined : readManifest(atlas.search, decodeSearch);
+  for (const item of search?.items ?? []) if (item.icon !== undefined) requireHashed(item.icon);
+  for (const card of search?.cards ?? []) {
+    if (card.picture !== undefined) requireHashed(card.picture);
+  }
   const lootQuests = new Set<string>(loot?.quests?.map((quest) => quest.id) ?? []);
   for (const item of loot?.items ?? []) {
     if (item.questId !== undefined && !lootQuests.has(item.questId))
       problems.add(`quest without a title entry: ${item.questId} in ${atlas.loot ?? ""}`);
   }
-  if (atlas.lootNames !== undefined)
-    readManifest(atlas.lootNames, Schema.decodeUnknownSync(LootNames));
-  else if (atlas.loot !== undefined) problems.add("loot requires a lootNames file");
   const tableIds = new Set<string>(loot?.tables.map((table) => table.id) ?? []);
   const requireTable = (file: string, table: string): void => {
     if (loot === undefined) problems.add(`no loot file for ${file}`);

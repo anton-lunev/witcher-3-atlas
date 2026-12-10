@@ -467,14 +467,14 @@ const byName = Order.String;
  * tables a shipped container, herb or merchant draws from) can give carries its name, marked
  * for the strings file. Adds the `loot-tables` and `items` coverage rows, an unresolved row
  * per item a table names that no file defines, per used item without a name, and per
- * `items_plus` file that differs. Returns the file names relative to the data folder.
+ * `items_plus` file that differs. Returns the file name relative to the data folder.
  */
 export function buildLoot(
   context: ExtractContext,
   index: LootIndex,
   used: ReadonlySet<string>,
   extras?: LootExtras,
-): { readonly file: string; readonly names: string } {
+): { readonly file: string } {
   const { coverage } = context;
   const usedItems = new Set<string>();
   const missing = new Map<string, Array<string>>();
@@ -564,13 +564,5 @@ export function buildLoot(
     ...(extras?.details === undefined ? {} : extras.details),
     ...(quests.length === 0 ? {} : { quests }),
   });
-  const names = Object.fromEntries(
-    items.flatMap(({ id, nameStringId }) =>
-      nameStringId === undefined ? [] : [[id, nameStringId] as const],
-    ),
-  );
-  return {
-    file: writeHashed(context.dataDir, "loot", "json", stableJson(encodeLoot(file))),
-    names: writeHashed(context.dataDir, "loot-names", "json", stableJson(names)),
-  };
+  return { file: writeHashed(context.dataDir, "loot", "json", stableJson(encodeLoot(file))) };
 }

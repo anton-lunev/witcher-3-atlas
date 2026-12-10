@@ -10,6 +10,7 @@ import { HOVER_DELAY_MS } from "../../src/map/selection.ts";
 import { fill, layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts";
 import { featureJson as pin } from "../builders.ts";
 import { card, map, openApp, restoreUrl, saveUrl, showing } from "../open-app.ts";
+import { resultOption } from "../search-box.tsx";
 
 // The artwork's 8 and 4 m per pixel let the view range from 8 down to 2; clusters split from 4
 // (twice the finest view), so they form only between 4 and 8, where 40 px span 160 to 320 m.
@@ -261,11 +262,9 @@ test("with a card open, Escape in the search field goes to the field first", asy
   await expect.element(shown).toBeVisible();
   const search = page.getByRole("combobox", { name: en.search.label });
   await search.fill("fixture");
-  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
+  await expect.element(resultOption("Fixture Crossing")).toBeVisible();
   await userEvent.keyboard("{Escape}");
-  await expect
-    .element(page.getByRole("option", { name: "Fixture Crossing" }))
-    .not.toBeInTheDocument();
+  await expect.element(resultOption("Fixture Crossing")).not.toBeInTheDocument();
   await expect.element(shown).toBeVisible();
 });
 

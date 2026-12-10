@@ -63,7 +63,7 @@ export function ShortcutHintBar(props: {
     <div
       aria-hidden="true"
       data-testid="shortcut-hints"
-      className="pointer-events-none absolute inset-x-31 bottom-8 hidden justify-end lg:[@media(min-height:20rem)]:flex rtl:justify-start"
+      className="pointer-events-none absolute inset-x-31 bottom-8 hidden justify-end lg:[@media(min-height:22rem)]:flex rtl:justify-start"
     >
       <div
         data-label-cover=""

@@ -84,8 +84,9 @@ export async function questJourney(
   await page.keyboard.press("/");
   await expect(page.getByRole("combobox", { name: en.search.label })).toBeFocused();
   await page.keyboard.type(values.search);
-  // The quest titles join the results once the region's quests have loaded.
-  await expect(page.getByRole("option", { name: title, exact: true })).toBeVisible();
+  // The results come once the search file has loaded; an option's name is the title, then its detail.
+  const escaped = title.replaceAll(/[$()*+.?[\\\]^{|}]/gu, "\\$&");
+  await expect(page.getByRole("option", { name: new RegExp(`^${escaped}, `, "u") })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect.poll(() => param(page, "quest")).toBe(quest);
   await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();

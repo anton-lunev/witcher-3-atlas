@@ -6,7 +6,6 @@ import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { clusterMembers } from "../../src/map/features.ts";
 import { LEGEND_SCALE, TWIPS_PER_PIXEL } from "../../src/map/pin-symbols.ts";
-import { SearchBox } from "../../src/ui/SearchBox.tsx";
 import {
   allLoaded,
   answerArtImages,
@@ -38,8 +37,7 @@ import {
   SHOWN,
   showing,
 } from "../open-app.ts";
-
-vi.mock(import("../../src/ui/SearchBox.tsx"), { spy: true });
+import { resultOption } from "../search-box.tsx";
 
 // At 2 m per pixel a cluster spans 80 m. No two of these pins are within 80 m of each other on both axes, so none cluster.
 const FEATURES = [
@@ -393,31 +391,30 @@ test("desktop search at 1366 × 768 can overlay the legend and Escape restores i
   await expect.element(showing(0, 26)).toBeVisible();
 });
 
-test("from 64 rem the no-results status sits inside the field, clear of a full legend", async () => {
-  await page.viewport(1920, 1080);
-  serve(LARGE_LEGEND_FILES);
-  await open("/fixture-land?x=100&y=50&res=2");
-  await expect.element(page.getByRole("button", { name: en.filters.hideAll })).toBeVisible();
-  await searchField().fill("zzzz");
-  const status = page.getByRole("status").filter({ hasText: en.search.noResults });
-  await expect.element(status).toBeVisible();
-  const box = status.element().getBoundingClientRect();
-  const input = searchField().element();
-  const fieldBox = input.parentElement!.getBoundingClientRect();
-  const legendBox = page
-    .getByRole("region", { name: en.filters.heading })
-    .element()
-    .getBoundingClientRect();
-  expect.soft(box.top).toBeGreaterThanOrEqual(fieldBox.top);
-  expect.soft(box.bottom).toBeLessThanOrEqual(fieldBox.bottom);
-  expect.soft(box.right).toBeLessThanOrEqual(fieldBox.right);
-  expect.soft(box.bottom).toBeLessThanOrEqual(legendBox.top);
-  // The typed text ends where the status starts, whatever the status's length.
-  const inputBox = input.getBoundingClientRect();
-  const padding = Number.parseFloat(getComputedStyle(input).paddingInlineEnd);
-  expect.soft(inputBox.right - padding).toBeLessThanOrEqual(box.left);
-  expect.soft(box.left).toBeGreaterThan(fieldBox.left + fieldBox.width / 2);
-});
+test.each([
+  [1920, 1080],
+  [390, 844],
+])(
+  "at %i × %i the no-results status sits right under the field, as wide as it",
+  async (width, height) => {
+    await page.viewport(width, height);
+    serve(LARGE_LEGEND_FILES);
+    await open("/fixture-land?x=100&y=50&res=2");
+    // On a phone the field opens from its button in the top row.
+    if (width < 1024) await page.getByRole("button", { name: en.layout.openSearch }).click();
+    await expect.element(searchField()).toBeVisible();
+    await searchField().fill("zzzz");
+    const status = page.getByRole("status").filter({ hasText: en.search.noResults });
+    await expect.element(status).toBeVisible();
+    const box = status.element().getBoundingClientRect();
+    const fieldBox = searchField().element().parentElement!.getBoundingClientRect();
+    expect([box.top, box.left, box.width]).toEqual([
+      fieldBox.bottom,
+      fieldBox.left,
+      fieldBox.width,
+    ]);
+  },
+);
 
 test("a click on a pin puts it in the URL in a new history entry and shows its card, and Close clears it", async () => {
   await open("/fixture-land?x=100&y=50&res=2");
@@ -496,7 +493,7 @@ test("a link that names a view is not replaced by the stored view, and a view st
 const chooseCrossing = async (): Promise<void> => {
   await expect.element(showing(5, 6)).toBeVisible();
   await searchField().fill("crossing");
-  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
+  await expect.element(resultOption("Fixture Crossing")).toBeVisible();
   await userEvent.keyboard("{Enter}");
 };
 
@@ -541,25 +538,20 @@ test("a pin without a name of its own is searchable by its type", async () => {
   await open("/fixture-land?x=0&y=0&res=2");
   await expect.element(showing(5, 6)).toBeVisible();
   await searchField().fill("signpost");
-  await expect.element(page.getByRole("option", { name: "Signpost" })).toBeVisible();
+  await expect.element(resultOption("Signpost")).toBeVisible();
 });
 
 // The catalogue fixture's artwork stops at 1 m per pixel.
 test.each([
   ["", FILES, 2],
   [" with catalogue data", CATALOG_FILES, 1],
-])("the search entries keep their identity when the camera moves%s", async (_, files, res) => {
+])("the search results keep their rows when the camera moves%s", async (_, files, res) => {
   serve(files);
   const { router } = await openApp(`/fixture-land?x=-100&y=-100&res=${res}`);
   await searchField().fill("crossing");
-  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
-  const searchBox = vi.mocked(SearchBox);
-  const before = searchBox.mock.lastCall;
-  expect(before?.[0].entries).toContainEqual({
-    id: CROSSING,
-    text: "Fixture Crossing",
-    kind: "feature",
-  });
+  const option = resultOption("Fixture Crossing");
+  await expect.element(option).toBeVisible();
+  const before = option.element();
 
   await router.navigate({
     to: "/$region",
@@ -568,8 +560,8 @@ test.each([
     replace: true,
   });
   await expect.poll(storedView).toEqual({ x: 100, y: 50, res });
-  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
-  expect(searchBox.mock.lastCall?.[0].entries).toBe(before?.[0].entries);
+  await expect.element(option).toBeVisible();
+  expect(option.element()).toBe(before);
 });
 
 test("at 1920 × 1080 the search popup has its own 543 px scroll budget", async () => {
@@ -588,7 +580,7 @@ test("in a short window from 64 rem the result list still shows a whole row", as
   await open("/fixture-land?x=0&y=0&res=2");
   await searchField().fill("crossing");
   const list = page.getByRole("listbox", { name: en.search.results });
-  const option = list.getByRole("option", { name: "Fixture Crossing" });
+  const option = resultOption("Fixture Crossing");
   await expect.element(option).toBeVisible();
   // The list keeps three rows of room, overlapping the legend, rather than clipping its option.
   const box = list.element().getBoundingClientRect();

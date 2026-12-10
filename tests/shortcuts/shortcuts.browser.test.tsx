@@ -1,14 +1,14 @@
 import { RegistryContext } from "@effect/atom-react";
 import { type HotkeyPlatform, HotkeysProvider } from "@tanstack/react-hotkeys";
+import { RouterProvider } from "@tanstack/react-router";
 import { AtomRegistry } from "effect/reactivity";
 import { type ReactNode, Suspense, useState } from "react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import "../../src/index.css";
 import "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import type { SearchEntry } from "../../src/search/index.ts";
 import { MapShortcuts } from "../../src/shortcuts/MapShortcuts.tsx";
 import type { ShortcutId } from "../../src/shortcuts/registry.ts";
 import { KeyHint, ShortcutCheckRow, ShortcutHelp } from "../../src/shortcuts/ShortcutHelp.tsx";
@@ -16,11 +16,10 @@ import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { SearchBox } from "../../src/ui/SearchBox.tsx";
 import { gameSymbols } from "../browser.ts";
 import { Registrations, resetHotkeys } from "../hotkeys.tsx";
+import { PLACES } from "../agent/fixture.ts";
 import { field } from "../open-app.ts";
+import { regionRouter, serveSearch } from "../search-box.tsx";
 
-const ENTRIES: ReadonlyArray<SearchEntry> = [
-  { id: "fixture-land/RoadSign/fixture_crossing", text: "Fixture Crossing", kind: "feature" },
-];
 const calls: Array<ShortcutId> = [];
 const record = (id: ShortcutId) => (): void => {
   calls.push(id);
@@ -44,6 +43,7 @@ beforeEach(() => {
   localStorage.clear();
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   await resetHotkeys();
   calls.length = 0;
 });
@@ -122,9 +122,14 @@ test("the shortcuts fire while the map's element has focus", async () => {
 });
 
 test("in the search field a single key is text, Mod+K and Escape still fire, and Escape yields to an open result list", async () => {
+  serveSearch(PLACES);
   await withKeys(
     <>
-      <SearchBox entries={ENTRIES} onChoose={() => {}} />
+      <RouterProvider
+        router={regionRouter((region) => (
+          <SearchBox region={region} />
+        ))}
+      />
       <MapShortcuts handlers={ALL} />
     </>,
   );

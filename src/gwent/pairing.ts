@@ -69,14 +69,6 @@ function shownMerchantsAt(
       });
 }
 
-// Where a choice of a Gwent pin goes while that pin is hidden: the first shown merchant it trades as.
-export const pairedMerchantOf = (
-  gwent: GwentFile | undefined,
-  merchants: MerchantsFile | undefined,
-  filters: Filters,
-  feature: FeatureId,
-): MerchantId | undefined => shownMerchantsAt(feature, gwent, merchants, filters)[0];
-
 // Memoized per input so the map keeps one array, and its pins, until an input changes.
 const keptPins = memoize((features: ReadonlyArray<Feature>) =>
   memoize((gwent: GwentFile) =>

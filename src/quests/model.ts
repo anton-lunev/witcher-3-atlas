@@ -1,5 +1,4 @@
 import { Array as Arr } from "effect";
-import { textOf } from "../data/names.ts";
 import type {
   Expansion,
   FeatureId,
@@ -7,17 +6,14 @@ import type {
   ObjectiveId,
   Quest,
   QuestId,
-  QuestIndex,
   QuestLocation,
   QuestObjective,
   QuestStartPin,
   QuestType,
   StringId,
-  StringsFile,
   WorldPosition,
 } from "../data/schema.ts";
 import { levelShown, type IndoorAt, type LevelBadge } from "../interiors/plans.ts";
-import type { SearchEntry } from "../search/index.ts";
 
 export interface Marker {
   readonly quest: QuestId;
@@ -209,14 +205,4 @@ export function focusOf(
     marker.floorId === undefined ? undefined : entranceFor(interiors, marker.floorId);
   const { x, y } = entrance?.position ?? marker.position;
   return { x, y, sel: entrance?.featureId ?? marker.featureId };
-}
-
-export function questEntries(
-  index: QuestIndex,
-  strings: StringsFile | undefined,
-): ReadonlyArray<SearchEntry> {
-  return index.quests.flatMap((quest): ReadonlyArray<SearchEntry> => {
-    const text = textOf(strings, quest.titleStringId);
-    return text === undefined ? [] : [{ id: quest.id, text, kind: "quest" }];
-  });
 }

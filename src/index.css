@@ -145,7 +145,8 @@
   --spacing-w3-dialog-height: calc(100dvh - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-journal-right: 46px;
   --spacing-w3-journal-bottom: --spacing(20);
-  --spacing-w3-search-rows: 105px;
+  /* Section 9.2: a group label and three result rows. */
+  --spacing-w3-search-rows: 164px;
   --spacing-w3-search-results: max(var(--spacing-w3-search-rows), 100dvh - --spacing(134.25));
   --container-w3-dialog: 45rem;
   --leading-w3-card: 1.16;
