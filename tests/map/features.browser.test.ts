@@ -7,7 +7,8 @@ import Point from "ol/geom/Point";
 import { Projection } from "ol/proj";
 import { Style } from "ol/style";
 import type Cluster from "ol/source/Cluster";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
 import { FeatureId, FloorId } from "../../src/data/schema.ts";
 import { indoorAt } from "../../src/interiors/plans.ts";
 import {
@@ -55,7 +56,12 @@ const ART: PinArtSet = await pinArtSet(["NoticeBoard", "Whetstone", "Rift"], [31
 const DEFAULT: Filters = { hiddenCategories: ["hidden"], hiddenExpansions: [] };
 
 const mounted: Array<{ map: OlMap; target: HTMLElement }> = [];
-afterEach(() => {
+// The desktop's grouping distance; phone widths group from farther apart (docs/ui.md section 7.6).
+beforeEach(async () => {
+  await page.viewport(1280, 800);
+});
+afterEach(async () => {
+  await page.viewport(414, 896);
   for (const { map, target } of mounted.splice(0)) {
     map.setTarget(undefined);
     target.remove();
