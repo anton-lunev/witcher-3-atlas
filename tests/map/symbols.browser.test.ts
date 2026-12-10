@@ -109,6 +109,26 @@ test("a found pin uses its disabled frame or dims its normal sprite", async () =
   expect(dimmed?.getOpacity()).toBe(0.45);
 });
 
+test("a found pin, alone or a cluster, carries a tick box left of its centre, a level badge right of it", () => {
+  const styles = new PinStyles(ART, readMapTokens(document.documentElement), 1, () => "en");
+  const level = { number: 2, direction: "up" } as const;
+  const plain = iconsOf(styles.pin("RoadSign", false, false, level));
+  const found = iconsOf(styles.pin("RoadSign", false, false, level, true));
+  expect(found).toHaveLength(plain.length + 1);
+  const [tick, badge] = found.slice(-2);
+  // OpenLayers anchors in the sprite's own pixels: a tick right of its anchor point lies left of the pin.
+  const [tickX = 0] = tick?.getAnchor() ?? [];
+  const [badgeX = 0] = badge?.getAnchor() ?? [];
+  expect(tickX).toBeGreaterThan(tick?.getSize()?.[0] ?? Infinity);
+  expect(badgeX).toBeLessThan(0);
+  expect(iconsOf(styles.cluster(3, "RoadSign", false, false, true))).toHaveLength(
+    iconsOf(styles.cluster(3, "RoadSign", false)).length + 1,
+  );
+  expect(iconsOf(styles.cluster(3, undefined, false, false, true))).toHaveLength(
+    iconsOf(styles.cluster(3, undefined, false)).length + 1,
+  );
+});
+
 test("a level badge always carries an arrow, down or up from the floor drawn", () => {
   const styles = new PinStyles(ART, readMapTokens(document.documentElement), 2, () => "en");
   const badge = (direction: "down" | "up") => {

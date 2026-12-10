@@ -197,6 +197,40 @@ function levelSprite(
   };
 }
 
+// docs/ui.md section 7.2: the found tick, lucide's check as on the found check boxes, in the level
+// box's frame, its right edge as far left of the pin's centre as the level box's left edge is right.
+const TICK_SIZE = 12;
+const TICK_STROKE = 4 / 24;
+const TICK_PATH: ReadonlyArray<readonly [number, number]> = [
+  [20, 6],
+  [9, 17],
+  [4, 12],
+];
+
+function tickSprite(below: number, tokens: MapTokens, pixelRatio: number): Sprite {
+  const line = badgeLine(pixelRatio);
+  const box = Math.ceil(LEVEL_BOX_HEIGHT * pixelRatio);
+  const canvas = canvasOf(box, box);
+  const context = context2d(canvas);
+  context.fillStyle = tokens.badgeFill;
+  context.fillRect(0, 0, box, box);
+  context.lineWidth = line;
+  context.strokeStyle = tokens.accent;
+  context.strokeRect(line / 2, line / 2, box - line, box - line);
+  const scale = (TICK_SIZE * pixelRatio) / 24;
+  const inset = (box - TICK_SIZE * pixelRatio) / 2;
+  context.lineWidth = 24 * TICK_STROKE * scale;
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  context.beginPath();
+  for (const [x, y] of TICK_PATH) context.lineTo(inset + x * scale, inset + y * scale);
+  context.stroke();
+  return {
+    canvas,
+    anchor: [box + Math.round(COUNT_BOX_OFFSET * pixelRatio), Math.round(box / 2 - below)],
+  };
+}
+
 function labelSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprite {
   const font = fontOf(LABEL_SIZE * pixelRatio, tokens);
   const metrics = measureText(text, font);
@@ -338,21 +372,13 @@ export class PinStyles {
         const styles =
           this.symbolStyles(pinType, selected, hovered, found) ??
           this.badgeStyles(this.badge(1), selected, hovered, found);
-        if (level === undefined) return styles;
-        const symbol = this.art?.symbols.get(pinType);
-        // The box's centre on the symbol's lower edge, or the badge's.
-        const below =
-          symbol === undefined
-            ? (BADGE_DIAMETER / 2) * this.pixelRatio
-            : Math.ceil(
-                ((symbol.viewBox[1] + symbol.viewBox[3]) * MAP_SCALE * this.pixelRatio) /
-                  TWIPS_PER_PIXEL,
-              );
+        const ticked = this.withTick(styles, pinType, selected || hovered, found);
+        if (level === undefined) return ticked;
         const text = formatNumber(level.number, this.language());
         return [
-          ...(Array.isArray(styles) ? styles : [styles]),
+          ...(Array.isArray(ticked) ? ticked : [ticked]),
           this.style(
-            levelSprite(below, text, level.direction, this.tokens, this.pixelRatio),
+            levelSprite(this.below(pinType), text, level.direction, this.tokens, this.pixelRatio),
             selected || hovered,
           ),
         ];
@@ -375,12 +401,14 @@ export class PinStyles {
         const base =
           pinType === undefined ? undefined : this.symbolStyles(pinType, selected, hovered, found);
         if (symbol === undefined || base === undefined) {
-          return this.badgeStyles(this.badge(count), selected, hovered, found);
+          const badge = this.badgeStyles(this.badge(count), selected, hovered, found);
+          return this.withTick(badge, undefined, selected || hovered, found);
         }
         const above = countBoxAbove(symbol.viewBox[1], this.pixelRatio);
         const text = formatNumber(count, this.language());
+        const ticked = this.withTick(base, pinType, selected || hovered, found);
         return [
-          ...base,
+          ...(Array.isArray(ticked) ? ticked : [ticked]),
           this.style(countSprite(above, text, this.tokens, this.pixelRatio), selected || hovered),
         ];
       },
@@ -429,6 +457,29 @@ export class PinStyles {
         }),
       );
     });
+  }
+
+  // A box's centre on the symbol's lower edge, or the badge's.
+  private below(pinType: string | undefined): number {
+    const symbol = pinType === undefined ? undefined : this.art?.symbols.get(pinType);
+    return symbol === undefined
+      ? (BADGE_DIAMETER / 2) * this.pixelRatio
+      : Math.ceil(
+          ((symbol.viewBox[1] + symbol.viewBox[3]) * MAP_SCALE * this.pixelRatio) / TWIPS_PER_PIXEL,
+        );
+  }
+
+  private withTick(
+    styles: Style | Array<Style>,
+    pinType: string | undefined,
+    raised: boolean,
+    found: boolean,
+  ): Style | Array<Style> {
+    if (!found) return styles;
+    return [
+      ...(Array.isArray(styles) ? styles : [styles]),
+      this.style(tickSprite(this.below(pinType), this.tokens, this.pixelRatio), raised),
+    ];
   }
 
   // A symbol's view box with its glow room, or else the image's box.
