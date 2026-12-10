@@ -42,7 +42,7 @@ const failure = (run: () => unknown) => {
 
 test("the tail gives the body back without its padding", () => {
   const tail = writeSwfTail(body);
-  expect(body.length).toBe(618);
+  expect(body.length).toBe(649);
   expect([...tail.subarray(4, 8)]).toEqual([0x43, 0x46, 0x58, 12]);
   expect(tail.length - 12 - 4).toBe(
     new DataView(tail.buffer, tail.byteOffset).getUint32(0, true) - 8,
@@ -106,6 +106,7 @@ test("the movie header, the characters and the class names", () => {
     ],
     [4, "Entrance", [[1, 5, undefined]]],
     [5, "QuestReturn", [[1, 8, undefined]]],
+    [6, "Container", [[1, 1, undefined]]],
   ]);
   expect(sprite.frames[3]!.display[1]!.name).toBe("mcInner");
   expect(sprite.frames[3]!.display[2]!.matrix).toEqual({
@@ -187,6 +188,7 @@ test("a curved edge in a nested sprite, clipped by a mask, under a shape above t
 test("a tinted sub-image becomes an Image of its crop, with the colour transform in its pixels", () => {
   expect(fixtureSet.symbols.map((each) => each.id)).toEqual([
     "ArmorRepairTable",
+    "Container",
     "Entrance",
     "QuestReturn",
     "RoadSign",
@@ -391,10 +393,10 @@ test("truncation at each level names the file and the offset", () => {
     failure(() =>
       readSwfTail(writeSwfTail(body, { declaredLength: body.length + 8 + 4096 }), FILE),
     ),
-  ).toEqual({ file: FILE, offset: 8, reason: "declares 4722 bytes; the stream holds 4104" });
+  ).toEqual({ file: FILE, offset: 8, reason: "declares 4753 bytes; the stream holds 4104" });
   expect(failure(() => parseMovie(body.subarray(0, body.length - 1), 12, FILE))).toMatchObject({
     file: FILE,
-    offset: 616,
+    offset: 647,
   });
   expect(failure(() => parseMovie(body.subarray(0, 20), 12, FILE))).toEqual({
     file: FILE,
@@ -407,7 +409,7 @@ test("truncation at each level names the file and the offset", () => {
   });
   expect(failure(() => parseMovie(writeMovie(dropping(20, 2)), 12, FILE))).toEqual({
     file: FILE,
-    offset: 557,
+    offset: 588,
     reason: "no End tag",
   });
 });

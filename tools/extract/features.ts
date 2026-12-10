@@ -24,15 +24,22 @@ export function pinNameKey(entityName: string): string {
   return `map_location_${entityName.toLowerCase()}`;
 }
 
+/** The key of a pin's own description: `pinNameKey` with `map_description_` in place of `map_location_`. */
+export function pinDescriptionKey(entityName: string): string {
+  return `map_description_${entityName.toLowerCase()}`;
+}
+
 /**
  * `pin` as a feature without an ID: its tag is the stored `entityName`, its pin
  * type the `entityType`. A pin without a teleport has no `teleportPosition`
- * key, and one without a name no `nameStringId` key.
+ * key, one without a name no `nameStringId` key, and one without a description
+ * of its own no `descriptionStringId` key.
  */
 export function pinFeature(
   pin: RawPin,
   expansion: Expansion,
   nameStringId: StringId | undefined,
+  descriptionStringId?: StringId,
 ): RawFeature {
   return {
     sourceTag: pin.entityName,
@@ -45,6 +52,7 @@ export function pinFeature(
     ...(nameStringId === undefined ? {} : { nameStringId }),
     expansion,
     source: pin.source,
+    ...(descriptionStringId === undefined ? {} : { descriptionStringId }),
   };
 }
 
@@ -76,13 +84,20 @@ export function writeFeatures(
  * the file's expansion, its stable ID and its name. A pin is named by its
  * stored `entityCustomNameId` when the English table has that ID, otherwise
  * by the key `pinNameKey(entityName)`; a custom name the table lacks is an
- * unresolved row naming the pin. Adds the collisions and the region's `pins`
- * row to the coverage and returns the features; `writeFeatures` writes them.
+ * unresolved row naming the pin. A pin has the description of the key
+ * `pinDescriptionKey(entityName)` when the English table has it. `placed` are
+ * features read from the world layers (`collectibles.ts`), given IDs with the
+ * pins. Adds the collisions and the region's `pins` row to the coverage and
+ * returns the features; `writeFeatures` writes them.
  *
  * Throws what the readers throw, and a plain `Error` when two features get the
  * same ID.
  */
-export function buildFeatures(context: ExtractContext, region: RegionSource): RegionFeatures {
+export function buildFeatures(
+  context: ExtractContext,
+  region: RegionSource,
+  placed: ReadonlyArray<RawFeature> = [],
+): RegionFeatures {
   const { game, english, coverage } = context;
   const pinName = (pin: RawPin): StringId | undefined => {
     const { customNameId, source } = pin;
@@ -100,10 +115,12 @@ export function buildFeatures(context: ExtractContext, region: RegionSource): Re
   };
 
   const records = region.pinFiles.flatMap(({ depotPath, expansion }) =>
-    readPinFile(game, depotPath).map((pin) => pinFeature(pin, expansion, pinName(pin))),
+    readPinFile(game, depotPath).map((pin) =>
+      pinFeature(pin, expansion, pinName(pin), context.useKey(pinDescriptionKey(pin.entityName))),
+    ),
   );
 
-  const { features, collisions } = assignFeatureIds(region.id, records);
+  const { features, collisions } = assignFeatureIds(region.id, [...records, ...placed]);
   for (const collision of collisions) {
     coverage.collision(collision);
   }
@@ -111,7 +128,7 @@ export function buildFeatures(context: ExtractContext, region: RegionSource): Re
     family: "pins",
     region: region.id,
     found: records.length,
-    emitted: features.length,
+    emitted: features.length - placed.length,
   });
   return { features };
 }

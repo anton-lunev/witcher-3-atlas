@@ -490,7 +490,7 @@ The label of a pin is a localisation key looked up in the text tables. The rule 
 | Quest types | The quest's title from the journal; the description is the objective's text | 1207–1235 |
 | Anything else, which among the 32 types is WitcherHouse | The string `customNameId` when it is not 0, otherwise `map_location_` + the type | 1389–1400 |
 
-- The description uses the same key with `map_description_` in place of `map_location_`.
+- The description uses the same key with `map_description_` in place of `map_location_`. The atlas ships a pin's own `map_description_` + its lower-cased `entityName` where the tables have it (283 of the 1,060 pins, mostly signposts and harbours, a paragraph about the place) as the feature's `descriptionStringId`, and each type's description in the legend: 31 of the 32 types resolve; Teleport has none. The texts hold the game's markup: `<br>` (11,050 times in the English table), `<font>`, `<i>`, `<b>` and icon tags.
 - In the game only fast-travel pins have a name of their own; every other pin shows the name of its type. The three records that store `entityCustomNameId` are of types Entrance, Contraband and Bookshelf, which never reach the branch that would use it.
 - A map area's title is its record's `localisationName` (`commonMapManager.ws` line 849).
 
@@ -1339,6 +1339,44 @@ Not verified:
 - Interiors spawned at run time from the 50 templates that no layer places.
 - `levels\kaer_morhen\minimap_zoomscale_triggers.w2l`, which exists and was not examined.
 
+## Collectibles
+
+The atlas adds two kinds of placed object that the game marks on no map: hollow trees, containers of coins, and beehives, which give honeycomb. They are entities in the world's layer files, read by the same layer scan as the interiors (`tools/extract/collectibles.ts`), in the detail regions only.
+
+### What marks one
+
+- **Beehive.** An entity of class `CBeehiveEntity` (the hanging hive; its loot table `beehive` gives 2–4 Honeycomb) or `W3BeehiveStandingEntity` (the standing hive; `bee_hive`, 1 Honeycomb). `W3BeeSwarm` and the quest hive `mh307_bee_hive` are other classes and are left out.
+- **Hollow tree.** An entity of class `W3AnimatedContainer` or `W3Container` whose template includes `gameplay/containers/_container_definitions/_mesh_entities/cont_tree_log.w2ent` or `cont_tree_stump.w2ent`, directly or through another template. A template includes another by importing it, so the rule follows the `.w2ent` imports. The templates found are `_tree_cont_with_gold_1` (Orens 1–15, and a 10 % chance of Crowns or Florens), `_tree_cont_with_gold_2` (Orens 1–10) and `_tree_cont_spiral`. Their `displayName` is "Treasure Chest", which the atlas does not use; no text names a hollow tree, so the atlas names it in its own catalogue.
+- **Hidden at start.** A world's `<world>_lg.csv` (header `LayerGroupPath`) lists the layer groups that are hidden when a game starts, as `world\\<group>` under the world's folder; quest steps show them later. It equals the cooked `.w2w`'s groups with `isVisibleOnStart` false plus groups the cooked world no longer lists (novigrad: 1,713 in the `.w2w`, 2,005 in the table, none only in the `.w2w`). An add-on's table beside another world (`dlc/ep1/levels/novigrad_lg.csv`) lists `world\\dlc\\<add-on>\\<group>`, under `dlc/<add-on>/levels/<world>/`. 4,560 folders in all. An object in such a layer is skipped.
+- **Repeats.** In layer path and chunk order, an object is skipped when one of the same type before it has its GUID, or when one of the same type kept before it is less than 0.2 m away (`REPEAT_DISTANCE`). White Orchard's winter world repeats 46 hives of the summer one by GUID, and 6 more with new GUIDs exactly on summer hives (`levels/prolog_village_winter/griffon_castle/gameplay.w2l` on `levels/prolog_village/griffon_castle/loot.w2l`). In Skellige two hollow trees stand 0.09 m apart in chunks 36 and 37 of `levels/skellige/gameplay/loot/gold_containers.w2l`, probably one container placed twice. 0.2 m is less than half a stump's width. The closest pairs kept are hives 0.36 m and more apart: 10 pairs in Velen (0.36–0.77 m, in adjacent chunks of `levels/novigrad/living_world/interactive_entities/beehive.w2l`) and 2 in Skellige (0.52 and 0.85 m).
+
+### Counts
+
+Build 5.0.0.1145604, every region a detail region (`collectibles-HollowTree` and `collectibles-Beehive` rows of the coverage report):
+
+| Region | Hollow trees | Beehives | Skipped |
+|---|---|---|---|
+| Velen and Novigrad | 215 (Velen 214, Novigrad 1) | 123 (69 hanging, 54 standing; all in Velen) | 2 trees and 2 hives hidden at start |
+| Skellige | 127 | 20 | 1 tree within 0.2 m of another |
+| Toussaint | 0 | 42 | |
+| White Orchard | 25 | 54 | 46 hives repeated by GUID, 6 by place |
+| Isle of Mists | 10 | 0 | |
+| The Spiral | 6 | 0 | |
+| Kaer Morhen | 0 | 0 | 1 tree hidden at start (`q401`) |
+| Vizima | 0 | 0 | |
+| Total | 383 | 239 | |
+
+The two types join the 32 of the pin files, so the coverage report expects 34 `pin-types` for this build.
+
+Velen is the part of the `novigrad` world outside Novigrad, which is x ≤ 970 and y ≥ 1,600. Of its hollow trees, 185 are in `levels/novigrad/gameplay/loot/gold_containers.w2l`, a gameplay layer visible from the start. Blood and Wine places no container with the tree meshes.
+
+Other maps, which are collected by hand: MapGenie lists 54 hollow trees and 25 beehives in Velen; root-bb about 86 hollow trees and about 54 honeycombs. The game places 214 and 123. The 54 standing hives equal root-bb's count, so its honeycombs are likely the standing hives alone, which look like hives on the ground; MapGenie's 25 are probably some of those. The hanging hives (69) hang in trees and are easy to miss. The hollow trees are small logs and stumps scattered along roads; both maps probably list only some of them. Neither map was compared pin by pin.
+
+### References and what was not verified
+
+- Game scripts: `scripts/game/gameplay/beehive.ws` and `containers.ws` for the classes; `gameplay/items/def_item_edibles.xml` for the Honeycomb item and its icon; the loot tables `beehive`, `bee_hive` and the `_tree_cont_*` templates' loot.
+- Not verified: whether a hidden group's object ever appears in a playthrough, and whether the game respawns the loot. Whether the hive pairs 0.36–0.85 m apart are two hives in one tree or one hive placed twice; they are kept. A placed object's position is its layer transform; an object attached to another entity would sit elsewhere, and none was found.
+
 ## Quests
 
 How a quest in the journal leads to the places its objectives point at. Read on 2026-12-08 from build `5.0.0.1145604` with the container reader above: all 1,442 `.journal` files and all 1,041 quest graph files (168 `.w2quest`, 873 `.w2phase`) parse without error.
@@ -1585,6 +1623,12 @@ The phases are the quest's children 1 to 4; child 0 is the description group. "G
 - The quest has two ending descriptions, one with the fool alive and one with him dead, activated by different graph blocks (chunks 63 and 58).
 
 **The demonstration quest.** `sq107` qualifies: it has objectives inside an interior. The rows marked above lie inside the interior area with picture `de25_treasure_vault`, recorded in `levels\novigrad\gameplay\minimap_triggers\caves_dungeons.w2l` chunk 231, whose bounding box runs from (1396.35, −129.01, 4.52) to (1561.36, −23.28, 13.90). The test for "inside" is: the same world, inside the bounding box including Z, and inside the `worldPoints` polygon. `sq107_pin_vault`, "Find the hog hut", falls outside the polygon and is therefore an outdoor point. This test was run against the 648 entity-kind interior areas only; over the whole game, 793 pins in 528 objectives of 151 quests have a static position inside one.
+
+### Levels and descriptions
+
+- **Level.** The journal shows "Suggested level N" for a quest (`journalQuestMenu.ws` lines 567–622): the label is the key `panel_item_required_level` (1086687), the level the row of `gameplay/globals/quest_levels.csv` whose first column is the quest's `baseName`. The tables are `;`-separated with a header (`Quest Name;Level`); each add-on adds its own through the `questLevelsFilePath` of its `CR4QuestDLCMounter` (`dlc/bob`, `dlc/ep1`, `dlc/dlc10`, `dlc/dlc12`, `dlc/dlc15`, `dlc/dlc3`), 355 names with a level above 1 in all. The game's loop keeps the last match; no name is in more than one table and none is twice in one, so the order of the add-on tables does not matter; a level of 1 or less shows nothing (line 617), so the atlas leaves it out. New Game+ adds its own offset, which the atlas does not. 344 of the 389 quests of the detail regions have a level; Velen and Novigrad 168 of 185.
+- **Description.** The `CJournalQuestDescriptionGroup`'s `CJournalQuestDescriptionEntry` children, each a `description` string, in `order`, as the journal lists them. The first tells how the quest starts; the later ones are added as it goes, so the atlas shows them as spoilers. 1,469 entries; 409 quests have at least one; Velen and Novigrad 184 of 185. "Family Matters" has 9.
+- **Places.** `CJournalPlace` holds 2 entries in the whole game; the places' own texts are the pins' `map_description_` keys (Display names).
 
 ### Counts
 

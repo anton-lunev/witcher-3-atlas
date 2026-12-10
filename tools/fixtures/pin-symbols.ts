@@ -190,6 +190,11 @@ export const FIXTURE_MOVIE: MovieFixture = {
           ],
         },
         { kind: "show" },
+        // The frame the hollow tree takes (tools/extract/collectible-symbols.ts).
+        { kind: "label", name: "Container" },
+        { kind: "remove", depth: 1 },
+        { kind: "place", depth: 1, charId: 1, matrix: { scale: 0.5 } },
+        { kind: "show" },
       ],
     },
   ],

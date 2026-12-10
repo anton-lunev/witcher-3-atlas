@@ -49,9 +49,16 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     ),
   ).toEqual(
     new Set(
-      ["ArmorRepairTable", "Entrance", "QuestReturn", "RoadSign", "Whetstone"].map(
-        (id) => `data/pins/${id}`,
-      ),
+      [
+        "ArmorRepairTable",
+        "Beehive",
+        "Container",
+        "Entrance",
+        "HollowTree",
+        "QuestReturn",
+        "RoadSign",
+        "Whetstone",
+      ].map((id) => `data/pins/${id}`),
     ),
   );
   expect(
@@ -133,11 +140,14 @@ test("the region manifest has the map's bounds and both layers", () => {
 test("the two same-named pins become ~1 and ~2 with different sources and one collision entry", () => {
   expect([...featureById.keys()]).toEqual([
     "fixture-land/ArmorRepairTable/Repair%20Table",
+    "fixture-land/Beehive/C0000000-00000000-00000000-00000002",
+    "fixture-land/Beehive/C0000000-00000000-00000000-00000004",
     "fixture-land/Entrance/fixture_cave_back",
     "fixture-land/Entrance/fixture_cave_mouth",
     "fixture-land/Entrance/fixture_far_door",
     "fixture-land/Entrance/fixture_house_door",
     "fixture-land/Entrance/fixture_quest_vault_entrance",
+    "fixture-land/HollowTree/C0000000-00000000-00000000-00000001",
     "fixture-land/NoticeBoard/fixture_quest_board",
     "fixture-land/RoadSign/fixture_crossing",
     "fixture-land/Whetstone/Whetstone~1",
@@ -175,6 +185,7 @@ test("the signpost keeps its position, its teleport position, its name and its s
     position: { x: 100, y: 50, z: 5 },
     teleportPosition: { x: 102, y: 48, z: 5.5 },
     nameStringId: "9000001",
+    descriptionStringId: "9000602",
     expansion: "base",
     source: {
       bundle: "startup.bundle",
@@ -273,6 +284,14 @@ test("the strings file holds only the strings a manifest or the legend refers to
       "9000411": "Check the ferry landing.",
       "9000413": "The Fixture Contract",
       "9000414": "Track the beast.",
+      "9000417": "A notice at the crossing<br>asks for a helping hand.",
+      "9000418": "The miller and the baker each want the orchard.",
+      "9000419": "Something has been taking sheep.",
+      "9000420": "Suggested level",
+      "9000600": "Honeycomb",
+      "9000601": "Something may be stored inside.",
+      "9000602": "Two fixture roads meet here.<br><font color='#ffffff'>Travel</font> starts here.",
+      "9000603": "A place to travel from.",
     },
   });
 });
@@ -289,11 +308,11 @@ test("the coverage report counts every family", () => {
   ];
   expect(data.coverage.sources.filter((source) => families.includes(source.family))).toEqual([
     { family: "areas", found: 1, emitted: 1, skipped: [] },
-    { family: "pin-symbols", found: 5, emitted: 5, skipped: [] },
-    { family: "pin-types", found: 5, emitted: 5, skipped: [] },
+    { family: "pin-symbols", found: 6, emitted: 6, skipped: [] },
+    { family: "pin-types", found: 7, emitted: 7, skipped: [] },
     { family: "pins", found: 10, emitted: 10, skipped: [] },
     { family: "pins", region: "fixture-land", found: 10, emitted: 10, skipped: [] },
-    { family: "strings", found: 21, emitted: 21, skipped: [] },
+    { family: "strings", found: 29, emitted: 29, skipped: [] },
     // The 18 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
     { family: "ui-elements", found: 18, emitted: 0, skipped: [] },
   ]);

@@ -2,13 +2,27 @@ import { Schema } from "effect";
 import { expect, test } from "vitest";
 import {
   categoryName,
+  featureDescription,
   featureLabel,
   pinTypeName,
+  plainGameText,
+  questLevelText,
+  questsStartedAt,
   regionName,
   textOf,
 } from "../../src/data/names.ts";
-import { AtlasEntry, LegendFile, StringsFile } from "../../src/data/schema.ts";
+import {
+  AtlasEntry,
+  FeatureId,
+  LegendFile,
+  QuestIndex,
+  StringId,
+  StringsFile,
+} from "../../src/data/schema.ts";
+import { i18nReady } from "../../src/i18n/i18n.ts";
+import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { feature } from "../builders.ts";
+import { Q1, index } from "../quests/data.ts";
 
 const strings = Schema.decodeSync(StringsFile)({
   locale: "en",
@@ -97,4 +111,66 @@ test("pin types and categories have the game's name when the legend and the stri
     pinTypeName("RoadSign", undefined, legend),
     categoryName("general", legendStrings, undefined),
   ]).toEqual([undefined, undefined]);
+});
+
+test("a hollow tree, which the game never names, takes the atlas's name", async () => {
+  await i18nReady;
+  expect(pinTypeName("HollowTree", legendStrings, legend)).toBe(en.pin.hollowTree);
+  expect(featureLabel(pin("HollowTree", "C0000000"), undefined, undefined)).toBe(en.pin.hollowTree);
+});
+
+test("a description is the pin's own text, else its type's", () => {
+  const described = Schema.decodeSync(LegendFile)({
+    pinTypes: [{ pinType: "RoadSign", descriptionStringId: "9000203" }],
+    categories: [],
+  });
+  const texts = Schema.decodeSync(StringsFile)({
+    locale: "en",
+    strings: { "9000202": "Own text", "9000203": "Type text" },
+  });
+  const own = {
+    ...pin("RoadSign", "a"),
+    descriptionStringId: Schema.decodeSync(StringId)("9000202"),
+  };
+  const lost = { ...own, descriptionStringId: Schema.decodeSync(StringId)("1") };
+  expect(featureDescription(own, texts, described)).toBe("Own text");
+  expect(featureDescription(lost, texts, described)).toBe("Type text");
+  expect(featureDescription(pin("Whetstone", "b"), texts, described)).toBeUndefined();
+  expect(featureDescription(own, undefined, described)).toBeUndefined();
+});
+
+test("game markup becomes plain text: a break is a new line and other tags are dropped", () => {
+  expect(plainGameText("One<br>two<BR/><font color='#fff'>three</font> <i>four</i>")).toBe(
+    "One\ntwo\nthree four",
+  );
+});
+
+test("the quests that start at a pin, including behind a condition, and their level text", () => {
+  const quests = Schema.decodeSync(QuestIndex)({
+    ...Schema.encodeSync(QuestIndex)(index),
+    levelLabelStringId: "9000420",
+  });
+  const board = Schema.decodeSync(FeatureId)("fixture-land/NoticeBoard/fixture_quest_board");
+  const found = questsStartedAt(quests.quests, board);
+  expect(found.map(({ id }) => id)).toEqual([Q1]);
+  const texts = Schema.decodeSync(StringsFile)({
+    locale: "en",
+    strings: { "9000420": "Suggested level" },
+  });
+  const levelled = { ...found[0]!, level: 1200 };
+  expect(questLevelText(levelled, quests, texts, "en")).toBe("Suggested level 1,200");
+  expect(questLevelText(found[0]!, quests, texts, "en")).toBeUndefined();
+  expect(questLevelText(levelled, index, texts, "en")).toBeUndefined();
+  const hidden = {
+    ...found[0]!,
+    starts: found[0]!.starts.map((start) => ({
+      ...start,
+      location: {
+        _tag: "ConditionalTarget" as const,
+        condition: "disabled-at-start" as const,
+        target: start.location as Extract<typeof start.location, { _tag: "Point" }>,
+      },
+    })),
+  };
+  expect(questsStartedAt([hidden], board)).toHaveLength(1);
 });

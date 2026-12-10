@@ -14,6 +14,7 @@ import {
 import { writeHashed } from "../hash.ts";
 import { overlaps } from "../paths.ts";
 import { buildRegionTiles } from "../tiles/stage.ts";
+import { createCollectibleCollector, hiddenLayerGroups } from "./collectibles.ts";
 import { ForeignOutput, GameNotFound, UnknownRegion, UnsafeOutput } from "./errors.ts";
 import { buildFeatures, writeFeatures } from "./features.ts";
 import { type Game, gamePaths, openGame } from "./game.ts";
@@ -209,28 +210,28 @@ async function extractOpened(
   });
 
   const questSources = readQuestSources(game, regions);
+  const hiddenGroups = hiddenLayerGroups(game);
   const pinTypes = new Set<string>();
   const floorPictures = new Set<string>();
   const entries: Array<AtlasEntry["regions"][number]> = [];
   for (const region of regions) {
     const regionDir = join(dataDir, "regions", region.id);
-    const { features } = buildFeatures(context, region);
+    const detailed = detail.includes(region.id);
+    const collector = createInteriorCollector(game);
+    const places = createTagIndex();
+    const collectibles = createCollectibleCollector(game, hiddenGroups);
+    if (detailed) {
+      scanLayers(game, region.worldDirs, [collector.visitor, places.visitor, collectibles.visitor]);
+      collectibles.report(coverage, region.id);
+    }
+    const { features } = buildFeatures(context, region, collectibles.features());
     for (const feature of features) {
       pinTypes.add(feature.pinType);
     }
-    const tiles = await buildRegionTiles(
-      context,
-      region,
-      regionDir,
-      features,
-      detail.includes(region.id),
-    );
+    const tiles = await buildRegionTiles(context, region, regionDir, features, detailed);
     let interiors: RegionInteriors | undefined;
     let quests: string | undefined;
-    if (detail.includes(region.id)) {
-      const collector = createInteriorCollector(game);
-      const places = createTagIndex();
-      scanLayers(game, region.worldDirs, [collector.visitor, places.visitor]);
+    if (detailed) {
       interiors = await buildInteriors(context, region, regionDir, collector.sources(), features);
       for (const name of interiors?.textures ?? []) {
         floorPictures.add(name);

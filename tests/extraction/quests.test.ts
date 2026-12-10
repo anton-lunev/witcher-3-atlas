@@ -94,6 +94,28 @@ test("a quest is listed with its type, expansion, title and journal; quests with
   ]);
 });
 
+test("a quest carries its level from the tables and its journal entries in the journal's order", () => {
+  expect(data.quests.levelLabelStringId).toBe("9000420");
+  expect(
+    data.quests.quests.map(({ id, level, descriptionStringIds }) => [
+      id,
+      level,
+      descriptionStringIds,
+    ]),
+  ).toEqual([
+    [Q1, 7, ["9000417", "9000418"]],
+    [Q2, 12, ["9000419"]],
+  ]);
+  expect(data.strings.strings).toMatchObject({
+    "9000417": "A notice at the crossing<br>asks for a helping hand.",
+    "9000420": "Suggested level",
+  });
+  expect(data.coverage.sources.filter((source) => source.family === "quest-levels")).toEqual([
+    { family: "quest-levels", found: 2, emitted: 2, skipped: [] },
+    { family: "quest-levels", region: "fixture-land", found: 2, emitted: 2, skipped: [] },
+  ]);
+});
+
 test("objectives keep the journal's order, and stage and branch come from the phases and the stored flag", () => {
   expect(
     quest(Q1).objectives.map(({ id, order, stage, branch, textStringId, count }) => ({
@@ -459,7 +481,9 @@ const resolveLockers = (
     guid: Q1,
     bundle: "startup.bundle",
     depotPath: "lockers.journal",
+    baseName: "lockers",
     titleStringId: 1,
+    descriptionStringIds: [],
     type: "main",
     expansion: "base",
     area: 1,
@@ -485,6 +509,7 @@ const resolveLockers = (
         spawns: new Map(),
         questPins: new Map([["lockers.w2qm", records]]),
         starts: { markers, unattributed: [] },
+        levels: new Map(),
       },
       places: createTagIndex(),
       features: [],

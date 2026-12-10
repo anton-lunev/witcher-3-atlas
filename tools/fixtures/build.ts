@@ -5,6 +5,7 @@ import { Array as Arr, Order } from "effect";
 import { gamePaths } from "../extract/game.ts";
 import { ENGLISH_LANGUAGE_KEY, PLAIN_LANGUAGE_KEY, keyHash } from "../extract/locales.ts";
 import { byPath } from "../hash.ts";
+import { collectiblesPart } from "./collectibles.ts";
 import { interiorsPart } from "./interiors.ts";
 import { pinSymbolsPart } from "./pin-symbols.ts";
 import { pinsPart } from "./pins.ts";
@@ -39,6 +40,7 @@ export const FIXTURE_PARTS: ReadonlyArray<FixturePart> = [
   pinSymbolsPart,
   interiorsPart,
   questsPart,
+  collectiblesPart,
 ];
 
 /** The empty file that marks a folder as one `buildFixtureGame` may replace. */

@@ -5,7 +5,7 @@ import { type FixtureValue, optionalProp, prop, writeResource } from "./write-re
 
 /** Classes no reader checks; the fixtures write them as the game stores them. */
 export const WORLD_CLASS = "CGameWorld";
-const DLC_DEFINITION_CLASS = "CDLCDefinition";
+export const DLC_DEFINITION_CLASS = "CDLCDefinition";
 
 /** A resource of one chunk of class `className` with no properties, such as a world file that only has to exist. */
 export const emptyResource = (className: string): Uint8Array =>

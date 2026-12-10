@@ -2,7 +2,7 @@ import { useAtom } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { categoryName, textOf } from "../data/names.ts";
+import { categoryName, pinTypeName } from "../data/names.ts";
 import { Expansion, type LegendFile, type StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { CATEGORIES, categoryOf, type CategoryId } from "../map/categories.ts";
@@ -49,9 +49,9 @@ export function MapFilters(props: {
   const { counts } = props;
   const expansions = Expansion.literals.filter((id) => counts.expansions[id] > 0);
   const legendNames = new Map(
-    props.legend?.pinTypes.map(({ pinType, nameStringId }) => [
+    props.legend?.pinTypes.map(({ pinType }) => [
       pinType,
-      textOf(props.strings, nameStringId),
+      pinTypeName(pinType, props.strings, props.legend),
     ]),
   );
   const pinTypes = new Set([...legendNames.keys(), ...counts.pinTypes.keys()]);

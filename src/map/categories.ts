@@ -45,6 +45,9 @@ const CATEGORY_OF: ReadonlyMap<string, CategoryId> = new Map<string, CategoryId>
   ["MagicLamp", "other"],
   ["Bed", "other"],
   ["WitcherHouse", "other"],
+  // Placed in the world layers, not pins of the game's map, which defines no category for them.
+  ["HollowTree", "other"],
+  ["Beehive", "other"],
   ["Rift", "hidden"],
   ["Teleport", "hidden"],
 ]);
@@ -54,7 +57,16 @@ const CATEGORY_OF: ReadonlyMap<string, CategoryId> = new Map<string, CategoryId>
 const LABEL_KEY_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
   ["PlayerStashDiscoverable", "map_location_playerstash"],
   ["ArmorRepairTable", "map_location_armor_repair_table"],
+  // The item the hives give (def_item_edibles.xml). The game has no text that names a hollow tree.
+  ["Beehive", "item_name_honeycomb"],
 ]);
+
+// A hollow tree is drawn with the game's Container pin, so it takes that pin's description.
+const DESCRIPTION_KEY_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
+  ["HollowTree", "map_description_container"],
+]);
+
+const NAME_PREFIX = "map_location_";
 
 export function categoryOf(pinType: string): CategoryId {
   return CATEGORY_OF.get(pinType) ?? "other";
@@ -65,5 +77,16 @@ export function isKnownPinType(pinType: string): boolean {
 }
 
 export function pinTypeLabelKey(pinType: string): string {
-  return LABEL_KEY_EXCEPTIONS.get(pinType) ?? `map_location_${pinType.toLowerCase()}`;
+  return LABEL_KEY_EXCEPTIONS.get(pinType) ?? `${NAME_PREFIX}${pinType.toLowerCase()}`;
+}
+
+// The game builds a description key from the name key (docs/data-sources.md, Display names).
+export function pinTypeDescriptionKey(pinType: string): string | undefined {
+  const label = pinTypeLabelKey(pinType);
+  return (
+    DESCRIPTION_KEY_EXCEPTIONS.get(pinType) ??
+    (label.startsWith(NAME_PREFIX)
+      ? `map_description_${label.slice(NAME_PREFIX.length)}`
+      : undefined)
+  );
 }

@@ -1,12 +1,28 @@
 /// <reference types="@vitest/browser-playwright" />
+import { RegistryContext } from "@effect/atom-react";
+import { Schema } from "effect";
+import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import "../../src/i18n/i18n.ts";
+import { DEFAULT_LOCALE, legendAtom, questsAtom, stringsAtom } from "../../src/data/atlas-data.ts";
+import {
+  type Feature,
+  LegendFile,
+  QuestIndex,
+  StringId,
+  StringsFile,
+} from "../../src/data/schema.ts";
+import { i18nReady } from "../../src/i18n/i18n.ts";
+import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { FeatureCard } from "../../src/ui/FeatureCard.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { gameSymbols } from "../browser.ts";
+import { feature } from "../builders.ts";
+import { Q1, index } from "../quests/data.ts";
+
+const id = Schema.decodeSync(StringId);
 
 test("the title band keeps its art height and spans the panel with a small inset (section 6.8)", async () => {
   await page.viewport(1920, 1080);
@@ -23,4 +39,62 @@ test("the title band keeps its art height and spans the panel with a small inset
   const box = band.getBoundingClientRect();
   const inside = holder.getBoundingClientRect();
   expect([box.height, box.width, box.left - inside.left]).toEqual([43, inside.width - 3, 2]);
+});
+
+test("the card shows the pin's own description, else its type's, and the quests that start there with their level", async () => {
+  await i18nReady;
+  const strings = Schema.decodeSync(StringsFile)({
+    locale: "en",
+    strings: {
+      "9000400": "The Fixture Errand",
+      "9000420": "Suggested level",
+      "9000601": "Something may be stored inside.",
+      "9000602": "Two roads meet here.<br><font color='#ffffff'>Travel</font> starts here.",
+    },
+  });
+  const legend = Schema.decodeSync(LegendFile)({
+    pinTypes: [
+      { pinType: "HollowTree", descriptionStringId: "9000601" },
+      { pinType: "NoticeBoard", descriptionStringId: "9000601" },
+    ],
+    categories: [],
+  });
+  const quests = Schema.decodeSync(QuestIndex)({
+    ...Schema.encodeSync(QuestIndex)(index),
+    levelLabelStringId: "9000420",
+    quests: Schema.encodeSync(QuestIndex)(index).quests.map((quest) =>
+      quest.id === Q1 ? { ...quest, level: 7 } : quest,
+    ),
+  });
+  const registry = AtomRegistry.make({
+    initialValues: [
+      [stringsAtom(DEFAULT_LOCALE), AsyncResult.success(strings), { skipInitialRun: true }],
+      [legendAtom, AsyncResult.success(legend), { skipInitialRun: true }],
+      [questsAtom(quests.region), AsyncResult.success(quests), { skipInitialRun: true }],
+    ],
+  });
+  const card = (selected: Feature) =>
+    render(
+      <RegistryContext.Provider value={registry}>
+        <FeatureCard title="Pin" feature={selected} onOpen={undefined} onClose={() => {}} />
+      </RegistryContext.Provider>,
+    );
+  const own = await card({
+    ...feature("fixture_crossing", "RoadSign"),
+    descriptionStringId: id("9000602"),
+  });
+  await expect.element(page.getByText(/^Two roads meet here\./)).toBeVisible();
+  expect(page.getByText(/^Two roads/).element().textContent).toBe(
+    "Two roads meet here.\nTravel starts here.",
+  );
+  await own.unmount();
+  const board = await card(feature("fixture_quest_board", "NoticeBoard"));
+  await expect.element(page.getByText("Something may be stored inside.")).toBeVisible();
+  const list = page.getByRole("list", { name: en.feature.quests });
+  await expect.element(list.getByText("The Fixture Errand")).toBeVisible();
+  await expect.element(list.getByText("Suggested level 7")).toBeVisible();
+  await board.unmount();
+  await card(feature("Whetstone", "Whetstone"));
+  await expect.element(page.getByRole("list")).not.toBeInTheDocument();
+  expect(document.querySelector("[data-details]")).toBeNull();
 });

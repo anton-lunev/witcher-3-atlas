@@ -1,8 +1,9 @@
+import { QUEST_LEVELS_FILE, QUEST_MOUNTER_CLASS } from "../extract/quest-levels.ts";
 import { QUEST_PINS_CLASS } from "../extract/quests.ts";
 import type { FixturePart } from "./build.ts";
 import { flatPicture, roomEntity } from "./interiors.ts";
 import { pinRecord } from "./pins.ts";
-import { pinFile, pinsMounter } from "./regions.ts";
+import { DLC_DEFINITION_CLASS, pinFile, pinsMounter } from "./regions.ts";
 import { type Triple, writeLayer } from "./write-layer.ts";
 import {
   type FixtureChunk,
@@ -43,6 +44,9 @@ interface FixtureQuest {
   readonly type?: string;
   readonly contentType?: string;
   readonly world?: number;
+  readonly baseName?: string;
+  /** The description entries as stored: each its `order` and string ID. */
+  readonly descriptions?: ReadonlyArray<readonly [order: number, stringId: number]>;
   readonly phases: ReadonlyArray<ReadonlyArray<FixtureObjective>>;
 }
 
@@ -122,9 +126,20 @@ const questJournal = (spec: FixtureQuest): Uint8Array =>
       ...optionalProp("type", "eQuestType", spec.type),
       ...optionalProp("contentType", "EJournalContentType", spec.contentType),
       ...optionalProp("world", "Uint32", spec.world),
+      ...optionalProp("baseName", "String", spec.baseName),
     ],
     children: [
-      { className: "CJournalQuestDescriptionGroup", properties: [] },
+      {
+        className: "CJournalQuestDescriptionGroup",
+        properties: [],
+        children: (spec.descriptions ?? []).map(([order, stringId]) => ({
+          className: "CJournalQuestDescriptionEntry",
+          properties: [
+            prop("order", "Uint32", order),
+            prop("description", "LocalizedString", { stringId }),
+          ],
+        })),
+      },
       ...spec.phases.map((phase): JournalEntry => ({
         className: "CJournalQuestPhase",
         properties: [],
@@ -138,6 +153,12 @@ const errand = questJournal({
   title: 9000400,
   type: "Side",
   world: 1,
+  baseName: "fixture_errand",
+  // Stored out of order: the journal sorts them by `order`.
+  descriptions: [
+    [2, 9000418],
+    [1, 9000417],
+  ],
   phases: [
     [
       { n: "1", title: 9000401, pins: [{ tag: "fq_board" }] },
@@ -171,10 +192,18 @@ const contract = questJournal({
   type: "MonsterHunt",
   contentType: "EJCT_EP1",
   world: 1,
+  baseName: "fixture_contract",
+  descriptions: [[0, 9000419]],
   phases: [[{ n: "1", title: 9000414, pins: [{ tag: "fq_tracks", radius: 12 }] }]],
 });
 
-const wideWorld = questJournal({ n: 3, title: 9000415, phases: [[{ n: "E", title: 9000416 }]] });
+const wideWorld = questJournal({
+  n: 3,
+  title: 9000415,
+  baseName: "fixture_wide_world",
+  descriptions: [[0, 0]],
+  phases: [[{ n: "E", title: 9000416 }]],
+});
 
 const debug = questJournal({
   n: 4,
@@ -409,6 +438,27 @@ const looseGraph = writeResource({
   ],
 });
 
+const QUEST_LEVELS_DLC = "dlc/fixturequests/data/gameplay/globals/quest_levels.csv";
+
+/** A quest level table: the header, then each `baseName;level` row. */
+const levelTable = (rows: ReadonlyArray<string>): Uint8Array =>
+  new TextEncoder().encode(["Quest Name;Level", ...rows, ""].join("\r\n"));
+
+/** An add-on whose one mounter names its quest level table, in the game's backslashes. */
+const levelsMounter = writeResource({
+  chunks: [
+    {
+      className: DLC_DEFINITION_CLASS,
+      properties: [prop("mounters", "array:2,0,ptr:IGameplayDLCMounter", [{ chunk: 1 }])],
+    },
+    {
+      className: QUEST_MOUNTER_CLASS,
+      parent: 0,
+      properties: [prop("questLevelsFilePath", "String", QUEST_LEVELS_DLC.replaceAll("/", "\\"))],
+    },
+  ],
+});
+
 const resource = (path: string, bytes: Uint8Array, bundle = STARTUP, compression: 0 | 1 = 1) => ({
   bundle,
   path,
@@ -508,6 +558,15 @@ export const questsPart: FixturePart = {
     resource("gameplay/quests/fixture_errand.w2phase", errandGraph),
     resource("gameplay/quests/fixture_shared.w2phase", sharedGraph),
     resource("gameplay/quests/fixture_loose.w2quest", looseGraph),
+    // The add-on raises the contract from level 1; the wide world's level 1 is shown as none.
+    resource(
+      QUEST_LEVELS_FILE,
+      levelTable(["fixture_errand;7", "fixture_contract;1", "fixture_wide_world;1"]),
+      STARTUP,
+      0,
+    ),
+    resource("dlc/fixturelevels/fixturelevels.reddlc", levelsMounter, STARTUP, 0),
+    resource(QUEST_LEVELS_DLC, levelTable(["fixture_contract;12"]), STARTUP, 0),
   ],
   textures: [flatPicture(VAULT, 320, 320, [255, 255, 0])],
   strings: [
@@ -527,5 +586,9 @@ export const questsPart: FixturePart = {
     { id: 9000414, text: "Track the beast." },
     { id: 9000415, text: "The Wide World" },
     { id: 9000416, text: "Travel on." },
+    { id: 9000417, text: "A notice at the crossing<br>asks for a helping hand." },
+    { id: 9000418, text: "The miller and the baker each want the orchard." },
+    { id: 9000419, text: "Something has been taking sheep." },
+    { id: 9000420, text: "Suggested level", key: "panel_item_required_level" },
   ],
 };

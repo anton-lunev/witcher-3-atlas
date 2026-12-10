@@ -10,7 +10,7 @@ import "../../src/i18n/i18n.ts";
 import { LegendFile, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { countFeatures } from "../../src/map/filters.ts";
-import { filtersAtom } from "../../src/state/preferences.ts";
+import { DEFAULT_FILTERS, filtersAtom } from "../../src/state/preferences.ts";
 import { FilterRow, LegendIcon } from "../../src/ui/FilterRow.tsx";
 import { MapFilters } from "../../src/ui/MapFilters.tsx";
 import { expectHover, pinArtSet } from "../browser.ts";
@@ -109,6 +109,32 @@ test("regional pin rows show localized names and counts, even when a type is hid
   const label = (element: Element) =>
     getComputedStyle(element.querySelector("[data-part=label]")!).color;
   expect(label(rift().element())).not.toBe(label(signpost().element()));
+});
+
+test("a legend row without a game name shows the atlas's translated name", async () => {
+  const legend = Schema.decodeSync(LegendFile)({
+    pinTypes: [{ pinType: "HollowTree" }, { pinType: "Beehive", nameStringId: "9000204" }],
+    categories: [{ id: "other" }],
+  });
+  const strings = Schema.decodeSync(StringsFile)({
+    locale: "en",
+    strings: { "9000204": "Honeycomb" },
+  });
+  await render(
+    <RegistryContext.Provider value={AtomRegistry.make()}>
+      <MapFilters
+        legend={legend}
+        strings={strings}
+        counts={countFeatures(
+          [feature("a", "HollowTree"), feature("b", "Beehive")],
+          DEFAULT_FILTERS,
+        )}
+        art={undefined}
+      />
+    </RegistryContext.Provider>,
+  );
+  await expect.element(pinFilter(en.pin.hollowTree, "HollowTree")).toBeVisible();
+  await expect.element(pinFilter("Honeycomb", "Beehive")).toBeVisible();
 });
 
 test("a pin toggle preserves its siblings and a mixed category click shows the whole group", async () => {

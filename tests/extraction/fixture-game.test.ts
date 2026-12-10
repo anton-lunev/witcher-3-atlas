@@ -86,11 +86,19 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9000414, "Track the beast."],
     [9000415, "The Wide World"],
     [9000416, "Travel on."],
+    [9000417, "A notice at the crossing<br>asks for a helping hand."],
+    [9000418, "The miller and the baker each want the orchard."],
+    [9000419, "Something has been taking sheep."],
+    [9000420, "Suggested level"],
+    [9000600, "Honeycomb"],
+    [9000601, "Something may be stored inside."],
+    [9000602, "Two fixture roads meet here.<br><font color='#ffffff'>Travel</font> starts here."],
+    [9000603, "A place to travel from."],
   ]);
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
   expect(en.keys.get(keyHash("map_location_fixture_crossing"))).toBe(9000001);
-  expect(en.keys.size).toBe(7);
+  expect(en.keys.size).toBe(12);
   game.close();
 });
 
