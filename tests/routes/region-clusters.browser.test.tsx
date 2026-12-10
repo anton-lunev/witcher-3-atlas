@@ -9,6 +9,7 @@ import { HOVER_DELAY_MS } from "../../src/map/selection.ts";
 import { fill, layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts";
 import { featureJson as pin } from "../builders.ts";
 import { card, map, openApp, restoreUrl, saveUrl, showing } from "../open-app.ts";
+import { resultOption } from "../search-box.tsx";
 
 // The artwork's 8 and 4 m per pixel let the view range from 8 down to 2; clusters split from 4
 // (twice the finest view), so they form only between 4 and 8, where 40 px span 160 to 320 m.
@@ -76,6 +77,8 @@ const FILES: Readonly<Record<string, unknown>> = {
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
+  // These tests start from the open legend; below 1440 px a first visit opens it closed (docs/ui.md 9.2).
+  localStorage.setItem("atlas.legendOpen", "true");
   await page.viewport(1280, 800);
   serve(FILES);
   recordImages();
@@ -229,11 +232,9 @@ test("with a card open, Escape in the search field goes to the field first", asy
   await expect.element(shown).toBeVisible();
   const search = page.getByRole("combobox", { name: en.search.label });
   await search.fill("fixture");
-  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
+  await expect.element(resultOption("Fixture Crossing")).toBeVisible();
   await userEvent.keyboard("{Escape}");
-  await expect
-    .element(page.getByRole("option", { name: "Fixture Crossing" }))
-    .not.toBeInTheDocument();
+  await expect.element(resultOption("Fixture Crossing")).not.toBeInTheDocument();
   await expect.element(shown).toBeVisible();
 });
 
@@ -280,20 +281,25 @@ test("near the map's right edge the card flips to the point's left and stays ins
   await page.viewport(900, 600);
   const { router } = await openApp("/fixture-land?x=-256&y=0&res=2");
   await expect.element(map()).toBeVisible();
-  // At this width the map sits below the panels: the spot of two pins at (200, 200) moves to
-  // 228 px right of the map's centre and 30 px below its top.
+  await quiet();
+  // The spot of two pins at (200, 200) moves to 228 px right of the map's centre and near its top.
   const area = map().element().getBoundingClientRect();
+  const y = 200 - (area.height / 2 - 30) * 2;
   await router.navigate({
     to: "/$region",
     params: { region: "fixture-land" },
-    search: (prev) => ({ ...prev, y: 200 - (area.height - 60) }),
+    search: (prev) => ({ ...prev, y }),
     replace: true,
   });
-  const point = { x: Math.round(area.width / 2 + 228), y: 30 };
-  await expect
-    .poll(() => new URLSearchParams(location.search).get("y"))
-    .toBe(`${200 - (area.height - 60)}`);
+  await expect.poll(() => new URLSearchParams(location.search).get("y")).not.toBe("0");
   await quiet();
+  // Where the camera ended, which the region's edge may hold back.
+  const ended = Number(new URLSearchParams(location.search).get("y"));
+  const point = {
+    x: Math.round(area.width / 2 + 228),
+    y: Math.round(area.height / 2 - (200 - ended) / 2),
+  };
+  expect(point.y).toBeLessThan(80);
   await userEvent.click(map(), { position: point });
   await expect.element(cluster(2)).toBeVisible();
   const box = cluster(2).element().getBoundingClientRect();

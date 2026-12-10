@@ -56,6 +56,7 @@ import {
   reportMerchantTemplates,
 } from "./merchants.ts";
 import { buildPinSymbols } from "./pin-symbols.ts";
+import { buildSearch, type WrittenRegion } from "./search.ts";
 import {
   buildQuests,
   createTagIndex,
@@ -318,6 +319,7 @@ async function extractOpened(
   const pinTypes = new Set<string>();
   const floorPictures = new Set<string>();
   const entries: Array<AtlasEntry["regions"][number]> = [];
+  const written: Array<WrittenRegion> = [];
   const totals = new Map<RegionId, NonNullable<WorldHub["totals"]>>();
   for (const region of regions) {
     const regionDir = join(dataDir, "regions", region.id);
@@ -479,6 +481,7 @@ async function extractOpened(
       "json",
       stableJson(encodeManifest(manifest)),
     );
+    written.push({ id: region.id, dir: regionDir, files: manifest.files });
     entries.push({
       id: region.id,
       manifest: `${DATA}/regions/${region.id}/${manifestFile}`,
@@ -552,6 +555,7 @@ async function extractOpened(
       ? undefined
       : await buildItems(context, loot, usedTables, questSources.journals);
   const worldView = await buildWorldView(context, areas, regions, totals);
+  const search = buildSearch(context, written, lootFile?.file, gwentFile);
 
   const strings = Record.fromEntries(marked);
   const locale = Schema.decodeSync(LocaleTag)(ENGLISH);
@@ -584,11 +588,10 @@ async function extractOpened(
     legend: `${DATA}/${legend}`,
     ...(pinSymbols === undefined ? {} : { pinSymbols: `${DATA}/${pinSymbols}` }),
     ...(uiElements === undefined ? {} : { uiElements: `${DATA}/${uiElements}` }),
-    ...(lootFile === undefined
-      ? {}
-      : { loot: `${DATA}/${lootFile.file}`, lootNames: `${DATA}/${lootFile.names}` }),
+    ...(lootFile === undefined ? {} : { loot: `${DATA}/${lootFile.file}` }),
     ...(worldView === undefined ? {} : { worldView: `${DATA}/${worldView}` }),
     ...(gwentFile === undefined ? {} : { gwent: `${DATA}/${gwentFile}` }),
+    search: `${DATA}/${search}`,
   };
   writeFileSync(join(out, ATLAS_FILE), stableJson(encodeAtlas(atlas)));
   return atlas;

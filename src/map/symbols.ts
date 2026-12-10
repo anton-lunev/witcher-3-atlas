@@ -198,7 +198,7 @@ function levelSprite(
 }
 
 function labelSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprite {
-  const font = fontOf(LABEL_SIZE * pixelRatio, tokens);
+  const font = fontOf(LABEL_SIZE * tokens.labelScale * pixelRatio, tokens);
   const metrics = measureText(text, font);
   const room = Math.ceil(LABEL_ROOM * pixelRatio);
   const ascent = metrics.fontBoundingBoxAscent;
@@ -321,6 +321,10 @@ export class PinStyles {
   setTokens(tokens: MapTokens): void {
     this.tokens = tokens;
     this.clear();
+  }
+
+  groupScale(): number {
+    return this.tokens.groupScale;
   }
 
   // `level`: the floor of an indoor pin that is not the floor drawn at its spot.

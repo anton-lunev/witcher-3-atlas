@@ -64,3 +64,24 @@ export const shortcuts = [
 }>;
 
 export type ShortcutId = (typeof shortcuts)[number]["id"];
+
+// Keys the map and the search list handle themselves, listed so the shortcut list names every key
+// (docs/ui.md §6.12). Each cap is its text, as the library's formatter reads "+" as a separator.
+export const otherKeys = [
+  { id: "pan", caps: () => ["←", "↑", "↓", "→"], label: (t) => t("shortcuts.pan") },
+  { id: "zoom", caps: () => ["+", "−"], label: (t) => t("shortcuts.zoom") },
+  {
+    id: "goInside",
+    caps: (t) => [t("shortcuts.keys.enter")],
+    label: (t) => t("shortcuts.goInside"),
+  },
+  {
+    id: "results",
+    caps: (t) => ["↑", "↓", t("shortcuts.keys.enter")],
+    label: (t) => t("shortcuts.results"),
+  },
+] as const satisfies ReadonlyArray<{
+  readonly id: string;
+  readonly caps: (t: TFunction) => ReadonlyArray<string>;
+  readonly label: (t: TFunction) => string;
+}>;

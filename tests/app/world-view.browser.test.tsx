@@ -6,8 +6,9 @@ import { QuestIndex } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { fill, manifestOf, NO_ARTWORK, recordImages, requestedUrls, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
-import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
-import { Q1, index } from "../quests/data.ts";
+import { field, openApp, restoreUrl, saveUrl } from "../open-app.ts";
+import { resultOption } from "../search-box.tsx";
+import { Q1, index, strings } from "../quests/data.ts";
 
 const agent = createAgent({ allow: () => true });
 const art = (stem: string) =>
@@ -177,7 +178,8 @@ test("the home page is the world view: a link per hub of a region in the build, 
     .element(page.getByRole("list", { name: en.home.otherRegions }).getByRole("link"))
     .toHaveTextContent("outdoor-only");
   await expect.element(page.getByRole("heading", { name: en.home.otherRegions })).toBeVisible();
-  await expect.element(page.getByText(en.home.hint)).toBeVisible();
+  await expect.element(page.getByText(en.home.otherRegionsNote)).toBeVisible();
+  await expect.element(page.getByText(en.home.intro)).toBeVisible();
   // A label set from its right ends at its box's right edge, left of the icon.
   const coast = linkOf("Fixture Coast");
   const label = coast.querySelector("[data-label]")?.getBoundingClientRect();
@@ -185,7 +187,6 @@ test("the home page is the world view: a link per hub of a region in the build, 
   // One picture per hub: the hover is CSS, and an old file's hover picture is never asked for.
   expect(document.querySelectorAll("nav[aria-label] a img")).toHaveLength(2);
   expect(document.querySelector('img[src*="hover"]')).toBeNull();
-  expect(page.getByText(en.home.intro).query()).toBeNull();
 });
 
 test("a hub lifts its one resting icon with CSS under the pointer and with keyboard focus", async () => {
@@ -372,7 +373,7 @@ test.each([
     await page.viewport(width, height);
     serve(FILES);
     await openApp("/");
-    await expect.element(page.getByText(en.home.hint)).toBeVisible();
+    await expect.element(page.getByText(en.home.intro)).toBeVisible();
     await expect.poll(() => document.querySelectorAll("[data-hub]").length).toBe(2);
     expect(document.documentElement.scrollWidth).toBe(innerWidth);
     const nav = regions().element();
@@ -422,7 +423,12 @@ test("on a phone the map fits the width, and a list under it names every region 
   ]);
   expect(page.getByRole("list", { name: en.home.otherRegions }).query()).toBeNull();
   // The map's own links are for the pointer; the list is what assistive technology and agents get.
-  expect(regions().getByRole("link").all()).toHaveLength(3);
+  // Besides the attribution's About link, which ends the scrolling list.
+  const hubs = regions()
+    .getByRole("link")
+    .all()
+    .filter((link) => link.element().getAttribute("href") !== "/about");
+  expect(hubs).toHaveLength(3);
   const names = agent
     .snapshot()
     .filter((entry) => !entry.offPage && entry.actions.includes("press"))
@@ -449,4 +455,68 @@ test("without a world view the home page lists the regions", async () => {
   await expect.element(page.getByRole("link", { name: "outdoor-only" })).toBeVisible();
   await expect.element(page.getByText(en.home.intro)).toBeVisible();
   expect(page.getByRole("navigation", { name: en.home.regions }).query()).toBeNull();
+});
+
+const SEARCHABLE: Readonly<Record<string, unknown>> = {
+  ...FILES,
+  "/data/strings/en.cccccccccccccccc.json": {
+    locale: "en",
+    strings: {
+      ...strings.strings,
+      "9000000": "Fixture Land",
+      "9000001": "Fixture Coast",
+      "9000002": "Fixture Crossing",
+    },
+  },
+  "/data/regions/fixture-land/features.0000000000000000.json": {
+    region: "fixture-land",
+    features: [
+      ...PLACES,
+      featureJson("crossing", "RoadSign", 100, 50, { nameStringId: "9000002" }),
+    ],
+  },
+};
+
+test("the world view's search finds a place in a region and opens that region at it, selected", async () => {
+  serve(SEARCHABLE);
+  await openApp("/");
+  await field().fill("crossing");
+  await resultOption("Fixture Crossing").click();
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
+  expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({
+    sel: "fixture-land/RoadSign/crossing",
+    x: "100",
+    y: "50",
+    res: "0.5",
+  });
+});
+
+test("an agent opens a region from the world view's search by the region's name", async () => {
+  serve(SEARCHABLE);
+  await openApp("/");
+  await expect.element(field()).toBeVisible();
+  const result = await agent.act({
+    steps: [{ ref: en.search.label, action: "setValue", args: ["Fixture Land"] }],
+  });
+  expect(result.ok, result.error?.message).toBe(true);
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
+  expect(new URLSearchParams(location.search).get("sel")).toBeNull();
+});
+
+test("a quest chosen in the world view's search opens its region with the journal on it", async () => {
+  serve(SEARCHABLE);
+  localStorage.setItem("atlas.questJournal", "false");
+  await openApp("/");
+  await field().fill("errand");
+  await resultOption("The Fixture Errand").click();
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
+  await expect.poll(() => new URLSearchParams(location.search).get("quest")).toBe(Q1);
+  await expect
+    .element(
+      page
+        .getByRole("region", { name: en.quests.heading })
+        .getByRole("heading", { name: "The Fixture Errand" }),
+    )
+    .toBeVisible();
+  localStorage.removeItem("atlas.questJournal");
 });

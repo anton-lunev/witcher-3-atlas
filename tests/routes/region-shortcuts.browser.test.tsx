@@ -9,16 +9,8 @@ import { createAppRouter } from "../../src/router.tsx";
 import { expectHover, fill, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS, PICTURELESS_INTERIORS } from "../builders.ts";
 import { Registrations, resetHotkeys } from "../hotkeys.tsx";
-import {
-  card,
-  field,
-  levelButton,
-  map,
-  openApp,
-  restoreUrl,
-  saveUrl,
-  showing,
-} from "../open-app.ts";
+import { card, field, levelButton, map, restoreUrl, saveUrl, showing } from "../open-app.ts";
+import { resultOption } from "../search-box.tsx";
 
 const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
 // docs/ui.md section 6.3: the panel fill reaches 8 px past the hints, and 32 px stay spare for longer labels.
@@ -79,6 +71,8 @@ const FILES: Readonly<Record<string, unknown>> = {
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
+  // These tests start from the open legend; below 1440 px a first visit opens it closed (docs/ui.md 9.2).
+  localStorage.setItem("atlas.legendOpen", "true");
   // Indoor maps off: only a floor chosen in the URL is drawn.
   localStorage.setItem("atlas.interiorsOnMap", "false");
   // These tests start from the open journal; a first visit opens it closed (docs/ui.md 6.13).
@@ -228,11 +222,11 @@ test("map hints disappear below 64 rem", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(hints()).toBeVisible();
   await page.viewport(1023, 800);
-  await expect.element(hints()).not.toBeVisible();
+  await expect.element(hints()).not.toBeInTheDocument();
 });
 
 test("map hints leave the search results room on short desktop viewports", async () => {
-  await page.viewport(1024, 320);
+  await page.viewport(1024, 352);
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await field().fill("Fixture");
   const results = page.getByRole("listbox", { name: en.search.results });
@@ -241,7 +235,7 @@ test("map hints leave the search results room on short desktop viewports", async
   expect(hints().element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
     results.element().getBoundingClientRect().bottom,
   );
-  await page.viewport(1024, 319);
+  await page.viewport(1024, 351);
   await expect.element(hints()).not.toBeVisible();
 });
 
@@ -256,31 +250,6 @@ test("/ and Ctrl+K go to the search field, and keys typed there stay text", asyn
   blur();
   await userEvent.keyboard("{Control>}k{/Control}");
   await expect.element(field()).toHaveFocus();
-});
-
-test("on a phone F opens and closes the filter panel, and Escape closes the card first, then the panel", async () => {
-  await page.viewport(390, 844);
-  await mount(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
-  await expect.element(card()).toBeVisible();
-  const button = page.getByRole("button", { name: en.filters.heading });
-  await expect.element(button).toHaveAttribute("aria-keyshortcuts", "F");
-  await expectHover(button);
-  await userEvent.keyboard("f");
-  await expect.element(button).toHaveAttribute("aria-expanded", "true");
-  expect(button.element().getAttribute("aria-controls")).toBe(
-    page.getByRole("region", { name: en.filters.heading }).element().id,
-  );
-  await userEvent.keyboard("f");
-  await expect.element(button).toHaveAttribute("aria-expanded", "false");
-  await userEvent.keyboard("f");
-  await expect.element(button).toHaveAttribute("aria-expanded", "true");
-  await userEvent.keyboard("{Escape}");
-  await expect.element(card()).not.toBeInTheDocument();
-  await expect.poll(() => param("sel")).toBeNull();
-  await expect.element(button).toHaveAttribute("aria-expanded", "true");
-  await userEvent.keyboard("{Escape}");
-  await expect.element(button).toHaveAttribute("aria-expanded", "false");
-  await expect.element(registrations()).toHaveTextContent(registered(["filters", ...PAGE_KEYS]));
 });
 
 test("a floor without a picture shows its nearest pictured level, the picker's only choice", async () => {
@@ -358,6 +327,17 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
     "?",
     "Q",
     "M",
+    // The fixed keys, which no switch turns off.
+    "←",
+    "↑",
+    "↓",
+    "→",
+    "+",
+    "−",
+    en.shortcuts.keys.enter,
+    "↑",
+    "↓",
+    en.shortcuts.keys.enter,
   ]);
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
@@ -380,7 +360,7 @@ test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls
   await userEvent.keyboard(" ");
   await expect.element(box).not.toBeChecked();
   expect(localStorage.getItem("atlas.singleKeyShortcuts")).toBe("false");
-  const close = page.getByRole("button", { name: en.shortcuts.closeDialog });
+  const close = page.getByRole("button", { name: en.shortcuts.closeLabel });
   expect(close.element().hasAttribute("aria-disabled")).toBe(false);
   expect(close.element().hasAttribute("aria-pressed")).toBe(false);
   await expectHover(close);
@@ -418,28 +398,14 @@ test("each shortcut is registered once, and the controls name their keys", async
     .toHaveAttribute("aria-keyshortcuts", "?");
 });
 
-test("desktop F leaves the phone filters closed when the viewport narrows", async () => {
+test("desktop F leaves the phone sheet at its peek when the viewport narrows", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(registrations()).toHaveTextContent(registered(PAGE_KEYS));
   await userEvent.keyboard("f");
   await page.viewport(390, 844);
-  await expect
-    .element(page.getByRole("button", { name: en.filters.heading }))
-    .toHaveAttribute("aria-expanded", "false");
+  const handle = page.getByRole("button", { name: en.layout.handle });
+  await expect.element(handle).toHaveAttribute("data-snap-point", "6.5rem");
 });
-
-test.each([320, 360])(
-  "the open phone legend fits a %s px viewport without sideways scroll",
-  async (width) => {
-    await page.viewport(width, 844);
-    await openApp("/fixture-land?x=-100&y=-150&res=0.5");
-    await expect.element(map()).toBeVisible();
-    expect(document.documentElement.scrollWidth).toBe(width);
-    await page.getByRole("button", { name: en.filters.heading }).click();
-    await expect.element(showing(3, 3)).toBeVisible();
-    expect(document.documentElement.scrollWidth).toBe(width);
-  },
-);
 
 test("deselecting a place with the keyboard returns focus to the map", async () => {
   await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
@@ -533,7 +499,7 @@ test.each([
     ).toBe(10);
 
     await field().fill("Fixture Crossing");
-    await page.getByRole("option", { name: "Fixture Crossing" }).click();
+    await resultOption("Fixture Crossing").click();
     await expect.element(card()).toBeVisible();
     const box = card().element().getBoundingClientRect();
     expect(
@@ -569,7 +535,7 @@ test.each([1024, 1100, 1223, 1280])(
     const toggle = page.getByRole("button", { name: en.overview.show });
     await expect.element(toggle).toBeVisible();
     await field().fill("Fixture Crossing");
-    await page.getByRole("option", { name: "Fixture Crossing" }).click();
+    await resultOption("Fixture Crossing").click();
     await expect.element(card()).toBeVisible();
     const box = card().element().getBoundingClientRect();
     const covering = [...document.querySelectorAll<HTMLElement>("button, a[href], input")].filter(

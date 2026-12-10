@@ -1,15 +1,9 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { containerPin, containerSearchLabel } from "../../src/data/catalog.ts";
+import { containerPin } from "../../src/data/catalog.ts";
 import { ContainersFile, StringsFile } from "../../src/data/schema.ts";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-
-test("a container's search label names its kind, its first item and how many more", async () => {
-  await i18nReady;
-  expect(containerSearchLabel("Chest", ["Sword"])).toBe("Chest: Sword");
-  expect(containerSearchLabel("Chest", ["Sword", "Map", "Coin"])).toBe("Chest: Sword +2");
-});
 
 test("a container's pin takes its template's game name and its expansion; without a name, the atlas's word", async () => {
   await i18nReady;

@@ -4,9 +4,7 @@ import type {
   Container,
   Feature,
   FeatureId,
-  HerbsFile,
   ItemId,
-  LootNames,
   Merchant,
   MerchantPhase,
   MerchantsFile,
@@ -20,7 +18,6 @@ import {
   herbsAtom,
   isSettledFailure,
   lootAtom,
-  lootNamesAtom,
   merchantsAtom,
   successOf,
   useDataAtom,
@@ -29,24 +26,18 @@ import {
 import {
   catalogFeature,
   containerDetails,
-  containerId,
   containerPin,
-  containerSearchLabel,
-  containerTitle,
   featureId,
   filterKind,
   herbFeatures,
   herbName,
   herbRows,
   isContainerId,
-  merchantKindName,
   merchantName,
   merchantPosition,
   type ContainerFilter,
   type ContainerDetails,
 } from "./catalog.ts";
-import { textOf } from "./names.ts";
-import type { SearchEntry } from "../search/index.ts";
 import { toggled } from "../ui/FilterRow.tsx";
 import { containerProgressKey, featureProgressKey } from "../state/progress-model.ts";
 import {
@@ -155,88 +146,6 @@ const merchantPins = memoize((file: MerchantsFile) => {
     strings === undefined ? withoutStrings : withStrings(strings);
 });
 
-const EMPTY_SEARCH: ReadonlyArray<SearchEntry> = [];
-
-// One entry array per input, so search keeps its index while the camera moves.
-const containerSearch = memoizeOptional((file: ContainersFile | undefined) =>
-  memoizeOptional((strings: StringsFile | undefined) =>
-    memoizeOptional((names: LootNames | undefined): ReadonlyArray<SearchEntry> => {
-      if (file === undefined) return EMPTY_SEARCH;
-      return file.containers.flatMap((container) => {
-        const aliases = [
-          ...new Set(
-            container.notable?.flatMap((reason) =>
-              reason._tag === "GuaranteedTreasure"
-                ? reason.entries.flatMap(({ item }) => textOf(strings, names?.[item]) ?? [])
-                : [],
-            ),
-          ),
-        ];
-        const kind = containerTitle(
-          container.kind,
-          file.templates[container.template]?.nameStringId,
-          strings,
-        );
-        return aliases.length === 0
-          ? []
-          : [
-              {
-                id: container.pins?.[0] ?? containerId(file.region, container.id),
-                text: containerSearchLabel(kind, aliases),
-                aliases: aliases.join(" "),
-                kind: "feature" as const,
-              },
-            ];
-      });
-    }),
-  ),
-);
-
-const merchantSearch = memoizeOptional((file: MerchantsFile | undefined) =>
-  memoizeOptional(
-    (strings: StringsFile | undefined): ReadonlyArray<SearchEntry> =>
-      file?.merchants.map((merchant): SearchEntry => ({
-        id: merchant.id,
-        text: merchantName(merchant, file, strings),
-        aliases: merchant.pinTypes.map((kind) => merchantKindName(kind, file, strings)).join(" "),
-        kind: "feature",
-      })) ?? EMPTY_SEARCH,
-  ),
-);
-
-const herbSearch = memoizeOptional((file: HerbsFile | undefined) =>
-  memoizeOptional(
-    (strings: StringsFile | undefined): ReadonlyArray<SearchEntry> =>
-      file?.kinds.map((kind): SearchEntry => ({
-        id: `herb:${kind.item}`,
-        text: herbName(kind, strings),
-        kind: "herb",
-      })) ?? EMPTY_SEARCH,
-  ),
-);
-
-// The place entries with the catalogue's: a container a place's pin owns lends it its items.
-export const withCatalogSearch = memoize((entries: ReadonlyArray<SearchEntry>) =>
-  memoize((containers: ReadonlyArray<SearchEntry>) =>
-    memoize((merchants: ReadonlyArray<SearchEntry>) =>
-      memoize((herbs: ReadonlyArray<SearchEntry>): ReadonlyArray<SearchEntry> => {
-        if (containers.length + merchants.length + herbs.length === 0) return entries;
-        const items = new Map(entries.map((entry) => [entry.id, entry]));
-        for (const container of containers) {
-          const existing = items.get(container.id);
-          items.set(
-            container.id,
-            existing === undefined || container.aliases === undefined
-              ? container
-              : { ...existing, aliases: container.aliases },
-          );
-        }
-        return [...items.values(), ...merchants, ...herbs];
-      }),
-    ),
-  ),
-);
-
 const combinedPins = memoize((containers: ReadonlyArray<Feature>) =>
   memoize((merchants: ReadonlyArray<Feature>) => containers.concat(merchants)),
 );
@@ -271,7 +180,6 @@ export function useCatalog(
   const featured = successOf(useDataAtom(featuredContainersAtom(region)));
   const herbs = successOf(useDataAtom(herbsAtom(region)));
   const merchants = successOf(useDataAtom(merchantsAtom(region)));
-  const names = successOf(useOptionalDataAtom(featured !== undefined, lootNamesAtom));
   const featuredById = containerDetails(featured);
   const wantsContainer =
     selected !== undefined && (isContainerId(region, selected) || featuredById.has(selected));
@@ -320,9 +228,6 @@ export function useCatalog(
     selectionPin = containerPin(container, strings);
   }
   const selectionPins = pinsForSelection(selectionPin);
-  const searchContainers = containerSearch(featured)(strings)(names);
-  const searchMerchants = merchantSearch(merchants)(strings);
-  const searchHerbs = herbSearch(herbs)(strings);
 
   return {
     allContainers,
@@ -340,6 +245,10 @@ export function useCatalog(
     reset: () => {
       setAllContainers(false);
       setHiddenKinds([]);
+      setPickedHerbs([]);
+    },
+    hide: () => {
+      setAllContainers(false);
       setPickedHerbs([]);
     },
     hasContainers: featured !== undefined,
@@ -363,9 +272,6 @@ export function useCatalog(
     wantsContainer,
     loot,
     failed: isSettledFailure(fullResult) || isSettledFailure(lootResult),
-    searchContainers,
-    searchMerchants,
-    searchHerbs,
   };
 }
 

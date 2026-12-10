@@ -187,7 +187,8 @@ export function QuestObjectiveRow(props: {
       <span className="relative block w-117.5 max-w-full break-words">{props.text}</span>
     </>
   );
-  const row = "relative block min-h-8 w-full pt-0.5 pl-13 text-left text-2xl/[1.1] text-w3-quiet";
+  const row =
+    "relative block min-h-8 pointer-coarse:min-h-11 w-full pt-0.5 pl-13 text-left text-2xl/[1.1] text-w3-quiet";
   return (
     <li className="w-137.5 max-w-full">
       {props.onFocusObjective === undefined ? (
@@ -360,7 +361,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     <section
       key={props.selected}
       aria-label={t("quests.heading")}
-      className={`${PANEL_SOLID} pointer-events-auto flex min-h-0 w-w3-quest-panel max-w-full before:z-1 max-lg:max-h-[max(--spacing(50),calc(100svh_-_--spacing(32.5)))] phone-map:max-h-w3-phone-panel max-lg:w-full`}
+      className={`${PANEL_SOLID} pointer-events-auto flex min-h-0 w-w3-quest-panel max-w-full before:z-1 max-lg:h-full max-lg:w-full max-lg:bg-transparent max-lg:before:hidden`}
     >
       <div
         data-part="quest-scroll"
