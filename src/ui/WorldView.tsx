@@ -316,10 +316,7 @@ export function WorldView(props: {
       hub.region === each.hub.region && hub !== each.hub ? [name] : [],
     );
   return (
-    <nav
-      aria-label={t("home.regions")}
-      className="fixed inset-0 flex flex-col max-sm:overflow-y-auto"
-    >
+    <nav aria-label={t("home.regions")} className="flex flex-col sm:fixed sm:inset-0">
       {/* First in the tab order, as it is first at the top left. */}
       {small || others.length === 0 ? null : (
         <RegionList
@@ -412,7 +409,7 @@ export function WorldView(props: {
         </p>
       )}
       {small ? (
-        <RegionList heading={t("home.allRegions")} className="px-2.5 pt-5 pb-20" items={places} />
+        <RegionList heading={t("home.allRegions")} className="px-2.5 pt-5 pb-2.5" items={places} />
       ) : null}
     </nav>
   );

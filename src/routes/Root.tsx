@@ -10,14 +10,15 @@ export function Root(): ReactNode {
   const { t } = useTranslation();
   return (
     <GameUiProvider>
-      <div className="flex min-h-dvh flex-col pb-8 max-[26rem]:pb-12 phone-map:has-[.atlas-map]:pb-w3-phone-map phone-scroll:pb-0">
+      <div className="group/page flex min-h-dvh flex-col has-[.atlas-map]:pb-8 max-[26rem]:has-[.atlas-map]:pb-12 phone-map:has-[.atlas-map]:pb-w3-phone-map phone-scroll:has-[.atlas-map]:pb-0">
         <h1 className="sr-only">{t("app.title")}</h1>
         <main className="flex-1">
           <Outlet />
         </main>
+        {/* Over a region map it is fixed; any other page ends with it, so it never lies over content. */}
         <footer
           data-map-cover="bottom"
-          className={`${NOTICE} pointer-events-none fixed bottom-1 left-1 z-26 max-w-[calc(100%-2*--spacing(1))] bg-w3-panel-solid px-1.5 phone-scroll:relative phone-scroll:inset-auto phone-scroll:m-1 phone-scroll:self-start`}
+          className={`${NOTICE} pointer-events-none relative z-26 m-1 max-w-[calc(100%-2*--spacing(1))] self-start bg-w3-panel-solid px-1.5 group-has-[.atlas-map]/page:fixed group-has-[.atlas-map]/page:bottom-1 group-has-[.atlas-map]/page:left-1 group-has-[.atlas-map]/page:m-0 phone-scroll:group-has-[.atlas-map]/page:relative phone-scroll:group-has-[.atlas-map]/page:inset-auto phone-scroll:group-has-[.atlas-map]/page:m-1`}
         >
           <span>{t("about.notice")}</span>
           <Button

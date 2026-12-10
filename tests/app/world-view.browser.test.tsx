@@ -443,6 +443,21 @@ test("on a phone the map fits the width, and a list under it names every region 
   await expect.poll(() => location.pathname).toBe("/fixture-land");
 });
 
+test("on a phone the page scrolls as one and ends with the attribution, under the last region", async () => {
+  await page.viewport(390, 640);
+  serve(FILES);
+  await openApp("/");
+  const list = page.getByRole("list", { name: en.home.allRegions });
+  await expect.element(list.getByRole("link", { name: "outdoor-only" })).toBeInTheDocument();
+  const notice = page.getByRole("contentinfo").element();
+  expect(getComputedStyle(notice).position).toBe("relative");
+  const last = list.getByRole("link", { name: "outdoor-only" }).element();
+  expect(notice.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    last.getBoundingClientRect().bottom,
+  );
+  expect(regions().element().contains(notice)).toBe(false);
+});
+
 test("without a world view the home page lists the regions", async () => {
   serve(FILES, { "/data/world-view.ffffffffffffffff.json": 404 });
   await openApp("/");
