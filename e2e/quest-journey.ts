@@ -26,6 +26,24 @@ export interface JourneyValues {
 export const param = (page: Page, name: string): string | null =>
   new URL(page.url()).searchParams.get(name);
 
+/** Whether the URL's camera draws the world point (x, y) on the map where no panel lies over it. */
+const inOpenMap = (page: Page, x: number, y: number): Promise<boolean> =>
+  page.evaluate(
+    ({ x, y, label }) => {
+      const search = new URLSearchParams(location.search);
+      const [cx, cy, res] = ["x", "y", "res"].map((key) => Number(search.get(key)));
+      const map = document.querySelector(`[role="application"][aria-label="${label}"]`);
+      if (map === null || cx === undefined || cy === undefined || !(Number(res) > 0)) return false;
+      const box = map.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        box.left + box.width / 2 + (x - cx) / Number(res),
+        box.top + box.height / 2 - (y - cy) / Number(res),
+      );
+      return hit !== null && map.contains(hit);
+    },
+    { x, y, label: en.map.label },
+  );
+
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The map's level picker button of a floor's number, whichever place the floor has. */
@@ -84,8 +102,8 @@ export async function questJourney(
     await expect.poll(() => param(page, "sel")).not.toBeNull();
   } else {
     await expect.poll(() => param(page, "sel")).toBe(entrance.id);
-    await expect.poll(() => Number(param(page, "x"))).toBeCloseTo(entrance.x, 0);
-    await expect.poll(() => Number(param(page, "y"))).toBeCloseTo(entrance.y, 0);
+    // The entrance comes to the part of the map no panel covers (docs/ui.md section 9.5).
+    await expect.poll(() => inOpenMap(page, entrance.x, entrance.y)).toBe(true);
   }
   const selected = param(page, "sel");
   expect(selected?.startsWith(`${region}/`)).toBe(true);

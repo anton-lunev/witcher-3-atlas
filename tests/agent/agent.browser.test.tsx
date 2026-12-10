@@ -618,6 +618,24 @@ test("on a phone an agent uses the top row, the panel tabs and the sheet, and no
   await expect.element(field()).not.toBeInTheDocument();
 });
 
+test("with a phone held sideways an agent uses the side panel's tabs and search, and no two components share a name", async () => {
+  await page.viewport(844, 390);
+  await openApp("/fixture-land?x=-100&y=-150&res=0.5");
+  await expect.element(page.getByRole("complementary", { name: en.layout.panels })).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  expect(onPage().some((entry) => entry.component === "drawer")).toBe(false);
+  await act({ ref: en.layout.choose, action: "setValue", args: ["quests"] });
+  await expect.element(questPanel()).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.layout.choose, action: "setValue", args: ["filters"] });
+  await expect.element(showing(3, 3)).toBeVisible();
+  await act({ ref: en.layout.openSearch, action: "press" });
+  await expect.element(field()).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.layout.closeSearch, action: "press" });
+  await expect.element(field()).not.toBeInTheDocument();
+});
+
 test("an agent searches for a place and chooses it", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   await act(
