@@ -163,8 +163,8 @@ export interface PlaceLabels {
   readonly restyle: () => void;
 }
 
-// Ordinary names sit under the pins; fast-travel names sit over them, so one with no side clear of
-// the pins still reads (docs/ui.md section 7.6).
+// Ordinary names sit under the pins; fast-travel names sit over them, so a hovered or selected one
+// reads over whatever is beside it (docs/ui.md section 7.6).
 export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   const source = pins.getSource();
   if (source === null) throw new Error("a pin layer without a source");
@@ -237,15 +237,14 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     const placed: Array<RestingBox> = [];
     for (const { pin, place } of travel) {
       const { boxes, obstacles } = sidesOf(pin, place, resolution, inks);
-      // A name never runs under a panel; over the pins it may go, as it is drawn above them.
-      const clearOfNames = (box: RestingBox | undefined): box is RestingBox =>
-        box !== undefined &&
-        !placed.some((other) => overlaps(textOf(box), other)) &&
-        !panels.some((panel) => overlaps(textOf(box), panel));
-      const clear = boxes.findIndex(
-        (box) => clearOfNames(box) && !obstacles.some((ink) => overlaps(box, ink)),
+      // Pins come first: with no side clear of them, other names and the panels, the name waits.
+      const index = boxes.findIndex(
+        (box) =>
+          box !== undefined &&
+          !placed.some((other) => overlaps(textOf(box), other)) &&
+          !panels.some((panel) => overlaps(textOf(box), panel)) &&
+          !obstacles.some((ink) => overlaps(box, ink)),
       );
-      const index = clear === -1 ? boxes.findIndex(clearOfNames) : clear;
       const box = boxes[index];
       const side = SIDES[index];
       if (box === undefined || side === undefined) continue;

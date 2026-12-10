@@ -326,15 +326,19 @@ test("no name runs under a panel over the map, a fast-travel name either", async
   }
 });
 
-test("a fast-travel name takes the first side clear of pins, and keeps its side when none is", async () => {
+test("a fast-travel name takes the first side clear of pins, and waits for a closer zoom when none is", async () => {
   const travel = feature("sign", "RoadSign", 0, 0);
   const below = feature("below", "NoticeBoard", 0, -40);
   const { map, layer } = await mount(DEFAULT, [travel, below], true);
-  const { placed } = drawPlaceNames(map, layer, new Map([[travel.id, "Fixture Crossing"]]));
+  const { placed, drawn, names } = drawPlaceNames(
+    map,
+    layer,
+    new Map([[travel.id, "Fixture Crossing"]]),
+  );
   const [right = 0, down = 0] = (await placed()).get("sign") ?? [];
   expect(right).toBeGreaterThan(40);
   expect(Math.abs(down)).toBeLessThan(4);
-  // Pins on every side: the name stays below, drawn over the pin there.
+  // Pins on every side: pins come first, so the name is not drawn over one.
   setLayerFeatures(layer, [
     travel,
     below,
@@ -342,12 +346,20 @@ test("a fast-travel name takes the first side clear of pins, and keeps its side 
     feature("left", "NoticeBoard", -60, 0),
     feature("above", "NoticeBoard", 0, 40),
   ]);
-  const [centre = 0, under = 0] = (await placed()).get("sign") ?? [];
-  expect(Math.abs(centre)).toBeLessThan(4);
-  expect(under).toBeGreaterThan(20);
+  expect(await drawn()).toEqual([]);
+  // Hovered, it shows anyway, over the pins.
+  setLayerHover(
+    layer,
+    layer
+      .getSource()
+      ?.getFeatures()
+      .find((cluster) => clusterMembers(cluster)[0] === travel.id),
+  );
+  names.restyle();
+  expect(await drawn()).toEqual([travel.id]);
 });
 
-test("a fast-travel name with every side on another such name waits for a closer zoom", async () => {
+test("in a pile of signposts only the names with a side clear of the pins and names show", async () => {
   // 1 px apart, farther out than the place-name zoom, where pins at about one spot do not fan out.
   const signs = ["a", "b", "c", "d", "e"].map((tag, step) => feature(tag, "RoadSign", 2 * step, 0));
   const { map, layer } = await mount(DEFAULT, signs, true);
@@ -358,22 +370,23 @@ test("a fast-travel name with every side on another such name waits for a closer
     new Map(signs.map(({ id }, step) => [id, `Fixture Crossing ${"IVX"[step % 3]}${step}`])),
   );
   const sides = await placed();
-  // b's right and left touch the other pins, so it takes the side clear of them, above
+  // a takes below; b's right and left touch the other pins, so it takes above; e, last in the row,
+  // has its right clear. c and d find every side on a pin or a name, so they wait.
   const [, aDown = 0] = sides.get("a") ?? [];
   const [, bDown = 0] = sides.get("b") ?? [];
-  const [cRight = 0] = sides.get("c") ?? [];
-  const [dRight = 0] = sides.get("d") ?? [];
-  expect([aDown > 20, bDown < -20, cRight > 40, dRight < -40]).toEqual([true, true, true, true]);
+  const [eRight = 0] = sides.get("e") ?? [];
+  expect([aDown > 20, bDown < -20, eRight > 40]).toEqual([true, true, true]);
+  expect(["c", "d"].filter((tag) => sides.has(tag))).toEqual([]);
   // Hovered, it shows anyway.
   setLayerHover(
     layer,
     layer
       .getSource()
       ?.getFeatures()
-      .find((cluster) => clusterMembers(cluster)[0] === signs[4]?.id),
+      .find((cluster) => clusterMembers(cluster)[0] === signs[3]?.id),
   );
   names.restyle();
-  expect((await placed()).has("e")).toBe(true);
+  expect((await placed()).has("d")).toBe(true);
 });
 
 test("signposts and harbours never join a group, and a hidden one stays hidden", async () => {
