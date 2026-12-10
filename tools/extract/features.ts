@@ -48,10 +48,27 @@ export function pinFeature(
   };
 }
 
-/** What the features stage wrote for one region: the file name in the region's folder, and its features by ID. */
+/** What the features stage read for one region: its features by ID. */
 export interface RegionFeatures {
-  readonly file: string;
   readonly features: ReadonlyArray<Feature>;
+}
+
+/**
+ * Writes `features` of `region` as `features.<hash>.json` into `regionDir`,
+ * once the interior stage has given the indoor ones their floor, and returns
+ * the file name.
+ */
+export function writeFeatures(
+  region: RegionSource,
+  regionDir: string,
+  features: ReadonlyArray<Feature>,
+): string {
+  return writeHashed(
+    regionDir,
+    "features",
+    "json",
+    stableJson(encodeFeatures({ region: region.id, features })),
+  );
 }
 
 /**
@@ -60,17 +77,12 @@ export interface RegionFeatures {
  * stored `entityCustomNameId` when the English table has that ID, otherwise
  * by the key `pinNameKey(entityName)`; a custom name the table lacks is an
  * unresolved row naming the pin. Adds the collisions and the region's `pins`
- * row to the coverage, writes `features.<hash>.json` into `regionDir` and
- * returns its name and the features.
+ * row to the coverage and returns the features; `writeFeatures` writes them.
  *
  * Throws what the readers throw, and a plain `Error` when two features get the
  * same ID.
  */
-export function buildFeatures(
-  context: ExtractContext,
-  region: RegionSource,
-  regionDir: string,
-): RegionFeatures {
+export function buildFeatures(context: ExtractContext, region: RegionSource): RegionFeatures {
   const { game, english, coverage } = context;
   const pinName = (pin: RawPin): StringId | undefined => {
     const { customNameId, source } = pin;
@@ -101,11 +113,5 @@ export function buildFeatures(
     found: records.length,
     emitted: features.length,
   });
-  const file = writeHashed(
-    regionDir,
-    "features",
-    "json",
-    stableJson(encodeFeatures({ region: region.id, features })),
-  );
-  return { file, features };
+  return { features };
 }

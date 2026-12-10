@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import { FeatureId } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { expectHover, PIXEL, manifestOf, quiet, serve } from "../browser.ts";
+import { expectHover, PIXEL, fill, manifestOf, quiet, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
 import {
   card,
@@ -118,6 +118,11 @@ afterEach(async () => {
 });
 const param = (name: string): string | null => new URLSearchParams(location.search).get(name);
 const figure = () => page.getByRole("figure", { name: en.interior.preview });
+// The whole plan's pictures of the level shown, not the other levels' faint ones.
+const drawn = (level: number) =>
+  [...(picture(level).query()?.querySelectorAll("img[data-current]") ?? [])].map((image) =>
+    image.getAttribute("src"),
+  );
 /** Opens the page and waits until the pins and the footprints are drawn: the panel shows the counts once the features are there, and the layers draw a frame later. */
 const open = async (url: string): Promise<void> => {
   await openApp(url);
@@ -148,16 +153,16 @@ test("a URL with a floor opens the dialog on that floor, and another floor repla
   await expect.element(dialog()).toBeVisible();
   await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true");
   await expect
-    .element(picture(2))
-    .toHaveAttribute("src", "/data/regions/fixture-land/floors-0/fixture_house_2.webp");
+    .poll(() => drawn(2))
+    .toEqual(["/data/regions/fixture-land/floors-0/fixture_house_2.webp"]);
   expect(param("sel")).toBeNull();
   const entries = history.length;
   await expectHover(floorButton(1));
   await floorButton(1).click();
   await expect.poll(() => param("floor")).toBe("house.1");
   await expect
-    .element(picture(1))
-    .toHaveAttribute("src", "/data/regions/fixture-land/floors-0/fixture_house_1.webp");
+    .poll(() => drawn(1))
+    .toEqual(["/data/regions/fixture-land/floors-0/fixture_house_1.webp"]);
   expect(history.length).toBe(entries);
   const close = page.getByRole("button", { name: en.interior.close });
   await expectHover(close);
@@ -373,6 +378,20 @@ test("on a phone a step to another page starts at the top, and Back puts the reg
   await expect.element(card()).toBeVisible();
   await quiet();
   expect(scrollY).toBe(scrolled);
+});
+
+test("an entrance on the plan closes it, selects the entrance's pin and keeps the camera's zoom", async () => {
+  await open("/fixture-land?x=-60&y=-60&res=0.5&floor=house.2");
+  await expect.element(dialog()).toBeVisible();
+  await page
+    .getByRole("button", { name: fill(en.interior.pinOnLevel, { name: "Entrance", number: 1 }) })
+    .click();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.poll(() => param("sel")).toBe(DOOR);
+  expect(param("floor")).toBeNull();
+  await expect.element(card()).toBeVisible();
+  await expect.poll(() => [param("x"), param("y")]).toEqual(["-100", "-152"]);
+  expect(param("res")).toBe("0.5");
 });
 
 test("a floor without a picture shows the missing state", async () => {

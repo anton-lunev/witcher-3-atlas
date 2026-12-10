@@ -1299,6 +1299,15 @@ A template instance was also checked: `levels\novigrad\descent\de7b_letho_farmst
 - Entity-kind buildings with several floors are separate entities per floor or room, such as `orianas_house_01` and `_02`.
 - By the position rule, 19 of the 109 entrance pins are inside an area's volume, 85 more are within 15 m of one and 5 are farther; 103 instances get at least one pin. 1,399 of the 2,080 doors attach to an area, and 979 instances have a door.
 
+### Plans, levels and indoor pins
+
+These are the atlas's own derivations, written by the extractor into the interior index; none is game data.
+
+- **Plans.** Entity-kind pieces that share their layer and picture name stem and lie within 10 m of each other form one plan, as the app groups them (`src/interiors/plans.ts`, shared by both). The plan's ID is its first interior's ID.
+- **Levels.** Each mapped floor of a plan gets `level`, from the decoded pictures' drawn pixels, not the trigger boxes. The rule and its thresholds are in `docs/ui.md` section 6.17. Over all regions, 44 of 279 plans of two or more pieces get a different level count than the box rule gave: 25 go from 2 levels to 1, 9 from 1 to 2, 4 from 3 to 2, 4 from 2 to 3 and 2 from 1 to 3. q111's cave becomes one level; the noonwraith tower keeps 6.
+- **Joined level pictures.** `levelImages` lists, per plan and level of two or more unturned pieces of one scale, one lossless WebP in a hashed `plans-<hash>` folder, with its world centre and metres per pixel.
+- **Indoor pins.** A feature gets `floorId` when it stands inside a floor's footprint and height range and within 1 m of a drawn pixel of that floor's picture; the narrowest height range wins. Entrance pins of an interior get none. The coverage rows `indoor-pins` (skipped: `off-picture`) and `plan-level-images` (skipped: `turned-pieces`) count them.
+
 ### Evidence for the placement rules
 
 Each rule was compared with its alternative by the share of the picture's opaque pixels that fall inside the outline, over the 1,831 instances with a picture.

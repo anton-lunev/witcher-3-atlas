@@ -34,6 +34,9 @@ import {
 import { FloorPreview } from "../interiors/FloorPreview.tsx";
 import { FootprintLayer } from "../interiors/FootprintLayer.tsx";
 import { InteriorDialog } from "../interiors/InteriorDialog.tsx";
+import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
+import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
+import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { entranceFloors, findFloor } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
@@ -147,6 +150,14 @@ function RegionPage(): ReactNode {
   const selected = features?.find((feature) => feature.id === search.sel);
   const selectedLabel =
     selected === undefined ? undefined : featureLabel(selected, strings, legend);
+  const indoor = useIndoorFloor({
+    index,
+    map,
+    features,
+    selected: selected?.id,
+    labelOf: (feature) => featureLabel(feature, strings, legend),
+    artOf: (pinType) => art?.symbols.get(pinType),
+  });
   const journalClearance = questsOpen && selectedLabel !== undefined;
   // Reflowing card titles and actions change the journal's clearance.
   useLayoutEffect(() => {
@@ -211,15 +222,11 @@ function RegionPage(): ReactNode {
     );
   const floors = index === undefined ? new Map<FeatureId, FloorId>() : entranceFloors(index);
   const selectedFloor = selected === undefined ? undefined : floors.get(selected.id);
-  const open =
-    index === undefined || search.floor === undefined ? undefined : findFloor(index, search.floor);
+  const { open } = indoor;
   // Back and Forward bypass the map's preview handlers.
   if (open !== undefined && preview !== undefined) setPreview(undefined);
   const previewFloor =
     index === undefined || preview === undefined ? undefined : findFloor(index, preview.floor);
-  const interiorName = open?.interior.entrances.some(({ featureId }) => featureId === selected?.id)
-    ? selectedLabel
-    : undefined;
   const focusSearch = () => searchField.current?.focus();
   const toggleFilters = () => setFiltersOpen((open) => !open);
   const toggleQuests = () => {
@@ -248,8 +255,6 @@ function RegionPage(): ReactNode {
   };
   const nextLayer =
     availableLayers(region.manifest).length < 2 ? undefined : stepLayer(region.manifest, layer, 1);
-  const floorDown = open?.interior.floors[open.number - 2]?.id;
-  const floorUp = open?.interior.floors[open.number]?.id;
   const previewShown = previewFloor !== undefined;
   const dialogOpen = open !== undefined || helpOpen;
   let close: (() => void) | undefined;
@@ -269,14 +274,8 @@ function RegionPage(): ReactNode {
           close,
           layer: dialogOpen || nextLayer === undefined ? undefined : () => changeLayer(nextLayer),
           filters: dialogOpen || desktop ? undefined : toggleFilters,
-          floorDown:
-            floorDown === undefined
-              ? undefined
-              : () => setSearch({ floor: floorDown }, { replace: true }),
-          floorUp:
-            floorUp === undefined
-              ? undefined
-              : () => setSearch({ floor: floorUp }, { replace: true }),
+          floorDown: indoor.floorDown,
+          floorUp: indoor.floorUp,
           help: dialogOpen ? undefined : showHelp,
           quests: dialogOpen || quests === undefined ? undefined : toggleQuests,
           // Desktop only: below it the page scrolls with Space. The library leaves Space to a focused
@@ -434,6 +433,7 @@ function RegionPage(): ReactNode {
           {index === undefined ? null : (
             <FootprintLayer index={index} hovered={previewFloor?.floor.id} />
           )}
+          {index === undefined ? null : <IndoorMaps index={index} baseUrl={region.baseUrl} />}
           {features === undefined ? null : (
             <FeatureLayer
               features={features}
@@ -457,10 +457,12 @@ function RegionPage(): ReactNode {
             <MapInteractions
               floorOf={(feature) => floors.get(feature)}
               onSelect={(feature) => setSearch({ sel: feature }, { replace: true })}
-              onOpen={openFloor}
+              onOpen={indoor.openFloor}
               onPreview={(target) => {
-                if (target === undefined) {
+                if (target === undefined || indoor.previewQuiet(target.floor)) {
                   setPreview(undefined);
+                  // A tap on a drawn plan has no preview to show, so it opens the plan.
+                  if (target?.pinned === true) indoor.openFloor(target.floor);
                   return;
                 }
                 const { floor, pinned, clientX, clientY } = target;
@@ -511,6 +513,7 @@ function RegionPage(): ReactNode {
               </DialogTrigger>
             }
           />
+          <InteriorsToggle />
           <LayerSwitch
             manifest={region.manifest}
             value={layer}
@@ -555,9 +558,13 @@ function RegionPage(): ReactNode {
       <InteriorDialog
         open={open}
         baseUrl={region.baseUrl}
-        name={interiorName}
+        name={indoor.name}
         markers={quest === undefined ? undefined : floorMarkers(quest, revealed, strings)}
-        onFloorChange={(floor) => setSearch({ floor }, { replace: true })}
+        index={index}
+        entrances={indoor.entrances}
+        pins={indoor.pins}
+        onPin={indoor.showPin}
+        onFloorChange={indoor.changeFloor}
         onClose={closeFloor}
         finalFocus={() => {
           const opener = floorReturnFocus.current;

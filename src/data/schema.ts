@@ -67,6 +67,8 @@ export const Feature = Schema.Struct({
   nameStringId: Schema.optionalKey(StringId),
   expansion: Expansion,
   source: SourceRef,
+  // The interior floor a pin stands on: inside its footprint and height range, on its picture.
+  floorId: Schema.optionalKey(FloorId),
 });
 export type Feature = typeof Feature.Type;
 
@@ -223,6 +225,8 @@ export const InteriorFloor = Schema.Struct({
   footprint: Schema.Array(WorldPoint),
   minZ: WorldMetres,
   maxZ: WorldMetres,
+  // The storey within the floor's whole plan, 0 lowest, read from the pictures; absent when unmapped.
+  level: Schema.optionalKey(Schema.Natural),
 });
 export type InteriorFloor = typeof InteriorFloor.Type;
 
@@ -253,9 +257,21 @@ export const Interior = Schema.Struct({
 });
 export type Interior = typeof Interior.Type;
 
+// One level of a plan joined from several pieces into one seamless picture, drawn unrotated.
+export const PlanLevelImage = Schema.Struct({
+  // The plan's first interior by ID, as src/interiors/plans.ts groups them.
+  interior: InteriorId,
+  level: Schema.Natural,
+  image: FloorImage,
+  centre: WorldPoint,
+  metresPerPixel: Schema.Finite,
+});
+export type PlanLevelImage = typeof PlanLevelImage.Type;
+
 export const InteriorIndex = Schema.Struct({
   region: RegionId,
   interiors: Schema.Array(Interior),
+  levelImages: Schema.optionalKey(Schema.Array(PlanLevelImage)),
 });
 export type InteriorIndex = typeof InteriorIndex.Type;
 

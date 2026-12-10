@@ -40,6 +40,13 @@ export const singleKeyShortcutsAtom = Atom.kvs({
   defaultValue: () => true,
 });
 
+export const interiorsOnMapAtom = Atom.kvs({
+  runtime,
+  key: "atlas.interiorsOnMap",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
+
 export const filtersAtom = Atom.kvs({
   runtime,
   key: "atlas.filters",

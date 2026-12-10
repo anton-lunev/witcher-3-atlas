@@ -22,7 +22,11 @@ export interface FloorPixel {
   readonly v: number;
 }
 
-const RADIANS_PER_DEGREE = Math.PI / 180;
+// How far an entrance pin outside every volume may be from the nearest one and still be linked:
+// the atlas's own choice, not game data. The extractor links by it, the whole plan regroups by it.
+export const ENTRANCE_NEAREST_METRES = 15;
+
+export const RADIANS_PER_DEGREE = Math.PI / 180;
 
 const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
