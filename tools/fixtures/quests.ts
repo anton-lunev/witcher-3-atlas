@@ -294,6 +294,74 @@ function community(
   });
 }
 
+/**
+ * The roaster's `.w2comm`: one entity of a template, spawned as `fq_roaster`,
+ * with a phase at home and one at the mill, each a timetable that sends it to
+ * an action point tag.
+ */
+const roasterCommunity = (() => {
+  const struct = (properties: ReadonlyArray<FixtureProperty>): FixtureValue => ({
+    struct: properties,
+  });
+  const phase = (name: string, timetable: string) =>
+    struct([
+      prop("storyPhaseName", "CSStoryPhaseNames", struct([prop("tags", "TagList", [name])])),
+      prop("timetableName", "CName", timetable),
+    ]);
+  const timetable = (name: string, apTag: string) =>
+    struct([
+      prop("name", "CName", name),
+      prop("actionCategies", "array:2,0,CSStoryPhaseTimetableActionEntry", [
+        struct([
+          prop("actions", "array:2,0,CSStoryPhaseTimetableACategoriesTimetableEntry", [
+            struct([
+              prop(
+                "layerName",
+                "CLayerName",
+                struct([
+                  prop("layerName", "String", "quests\\roaster;levels\\fixture_land\\fixture_land"),
+                ]),
+              ),
+              prop("actionCategories", "array:2,0,CSStoryPhaseTimetableACategoriesEntry", [
+                struct([prop("name", "CName", "work"), prop("apTags", "array:2,0,CName", [apTag])]),
+              ]),
+            ]),
+          ]),
+        ]),
+      ]),
+    ]);
+  return writeResource({
+    imports: [
+      { path: "fixtures/quests/fixture_roaster.w2ent", className: "CEntityTemplate", flags: 0 },
+    ],
+    chunks: [
+      {
+        className: "CCommunity",
+        properties: [
+          prop("communityTable", "array:2,0,CSTableEntry", [
+            struct([
+              prop("entities", "array:2,0,CSEntitiesEntry", [
+                struct([
+                  prop("entityTemplate", "soft:CEntityTemplate", { import: 0 }),
+                  prop("entitySpawnTags", "TagList", ["fq_roaster"]),
+                ]),
+              ]),
+              prop("storyPhases", "array:2,0,CSStoryPhaseEntry", [
+                phase("fq_default", "roaster_home"),
+                phase("fq_at_mill", "roaster_mill"),
+              ]),
+            ]),
+          ]),
+          prop("storyPhaseTimetable", "array:2,0,CSStoryPhaseTimetableEntry", [
+            timetable("roaster_home", "fq_roaster_home_ap"),
+            timetable("roaster_mill", "fq_roaster_mill_ap"),
+          ]),
+        ],
+      },
+    ],
+  });
+})();
+
 /** One `SQuestMapPinInfo` record with one position. */
 const questPin = (tag: string, type: string, [x, y, z]: Triple, radius: number): FixtureValue => ({
   struct: [
@@ -378,7 +446,7 @@ const graphBlocks = (blocks: ReadonlyArray<number>): FixtureProperty =>
   );
 
 /** A `CJournalPath` with `guid`, and `child` when given. */
-const journalPath = (parent: number, value: string, child?: number): FixtureChunk => ({
+export const journalPath = (parent: number, value: string, child?: number): FixtureChunk => ({
   className: "CJournalPath",
   parent,
   properties: [
@@ -391,14 +459,48 @@ const journalPath = (parent: number, value: string, child?: number): FixtureChun
   ],
 });
 
-const journalBlock = (parent: number, path: number): FixtureChunk => ({
+export const journalBlock = (parent: number, path: number): FixtureChunk => ({
   className: "CJournalQuestBlock",
   parent,
   properties: [prop("questEntry", "ptr:CJournalPath", { chunk: path })],
 });
 
-/** Quest 1's errand board, two fluff and disabled blocks, and a phase whose own graph holds more markers. */
+/** A block's `cachedConnections`: one output socket to each target chunk's input socket. */
+export const connections = (
+  targets: ReadonlyArray<readonly [chunk: number, socket: string]>,
+): FixtureProperty =>
+  prop("cachedConnections", "array:2,0,SCachedConnections", [
+    {
+      struct: [
+        prop("socketId", "CName", "Out"),
+        prop(
+          "blocks",
+          "array:2,0,SBlockDesc",
+          targets.map(([chunk, socket]) => ({
+            struct: [
+              prop("ock", "ptr:CQuestGraphBlock", { chunk }),
+              prop("putName", "CName", socket),
+            ],
+          })),
+        ),
+      ],
+    },
+  ]);
+
+const ROASTER_COMMUNITY = "gameplay/community/fixture_roaster.w2comm";
+const PLAYED_GRAPH = "gameplay/quests/fixture_played.w2phase";
+
+/**
+ * Quest 1's errand board, two fluff and disabled blocks, and a phase whose own
+ * graph holds more markers; before the roaster's marker a phase setter
+ * activates its community's `fq_at_mill` phase, and a phase block plays a
+ * graph that refers to no quest.
+ */
 const errandGraph = writeResource({
+  imports: [
+    { path: ROASTER_COMMUNITY, className: "CCommunity", flags: 0 },
+    { path: PLAYED_GRAPH, className: "CQuestPhase", flags: 0 },
+  ],
   chunks: [
     { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
     { className: "CQuestGraph", parent: 0, properties: [graphBlocks([2, 5, 6, 7, 8])] },
@@ -413,6 +515,125 @@ const errandGraph = writeResource({
     dynamicMappin(9, "fq_roaster", true, "EDM_QuestAvailable"),
     dynamicMappin(9, "fq_baker", true, "EDM_FixtureOther"),
     boardErrand(9, { fact: "fixture_errand_again" }),
+    {
+      className: "CQuestPhaseBlock",
+      parent: 1,
+      properties: [prop("phase", "soft:CQuestPhase", { import: 1 })],
+    },
+    {
+      className: "CQuestStoryPhaseSetterBlock",
+      parent: 9,
+      properties: [
+        connections([[10, "In"]]),
+        prop("spawnsets", "array:2,0,ptr:IQuestSpawnsetAction", [{ chunk: 15 }]),
+      ],
+    },
+    {
+      className: "CActivateStoryPhase",
+      parent: 14,
+      properties: [
+        prop("spawnset", "soft:CCommunity", { import: 0 }),
+        prop("phase", "CName", "fq_at_mill"),
+      ],
+    },
+  ],
+});
+
+/** A graph that refers to no quest and that quest 1's graph plays, with one marker. */
+const playedGraph = writeResource({
+  chunks: [
+    { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
+    { className: "CQuestGraph", parent: 0, properties: [] },
+    dynamicMappin(1, "fq_ferry", true, "EDM_QuestAvailable"),
+  ],
+});
+
+/**
+ * Quest 2's start: reading the map, entering the gate's trigger, talking to
+ * the miller and quest 1's success each lead to the block that activates it.
+ */
+const contractGraph = writeResource({
+  chunks: [
+    { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
+    { className: "CQuestGraph", parent: 0, properties: [] },
+    {
+      ...journalBlock(1, 3),
+      properties: [
+        ...journalBlock(1, 3).properties,
+        connections([
+          [5, "In"],
+          [9, "Activate"],
+        ]),
+      ],
+    },
+    journalPath(2, Q1),
+    {
+      className: "CQuestFactsDBChangingBlock",
+      parent: 1,
+      properties: [connections([[2, "Success"]])],
+    },
+    {
+      className: "CQuestPauseConditionBlock",
+      parent: 1,
+      properties: [
+        connections([[9, "Activate"]]),
+        prop(
+          "conditions",
+          "array:2,0,ptr:IQuestCondition",
+          [6, 7, 11, 12, 13, 14].map((chunk) => ({ chunk })),
+        ),
+      ],
+    },
+    {
+      className: "W3QuestCond_BookHasBeenRead",
+      parent: 5,
+      properties: [prop("bookName", "CName", "Fixture Map")],
+    },
+    {
+      className: "CQuestEnterTriggerCondition",
+      parent: 5,
+      properties: [prop("triggerTag", "CName", "fq_gate")],
+    },
+    {
+      className: "CQuestInteractionDialogBlock",
+      parent: 1,
+      properties: [connections([[9, "Activate"]]), prop("actorTags", "TagList", ["fq_miller"])],
+    },
+    journalBlock(1, 10),
+    journalPath(9, Q2),
+    // No start: the player outside an area, leaving one, another character inside one, and
+    // the player holding fewer than one letter.
+    {
+      className: "CQuestInsideTriggerCondition",
+      parent: 5,
+      properties: [prop("triggerTag", "CName", "fq_outside"), prop("isInside", "Bool", false)],
+    },
+    {
+      className: "CQuestEnterTriggerCondition",
+      parent: 5,
+      properties: [prop("triggerTag", "CName", "fq_leave"), prop("onAreaEntry", "Bool", false)],
+    },
+    {
+      className: "CQuestInsideTriggerCondition",
+      parent: 5,
+      properties: [prop("triggerTag", "CName", "fq_paddock"), prop("tag", "CName", "fq_horse")],
+    },
+    {
+      className: "CQuestActorCondition",
+      parent: 5,
+      properties: [
+        prop("actorTag", "CName", "PLAYER"),
+        prop("checkType", "ptr:IActorConditionType", { chunk: 15 }),
+      ],
+    },
+    {
+      className: "CQCHasItem",
+      parent: 14,
+      properties: [
+        prop("item", "CName", "Fixture Letter"),
+        prop("compareFunc", "ECompareFunc", "CF_Less"),
+      ],
+    },
   ],
 });
 
@@ -494,6 +715,12 @@ export const questsPart: FixturePart = {
         ["fq_ferry", [75, -185, 2]],
         ["fq_ferry", [70, -180, 2]],
         ["fq_nowhere"],
+        ["fq_roaster_home_ap", [100, -90, 3]],
+        ["fq_roaster_mill_ap", [95, -125, 4]],
+        ["fq_gate", [140, -120, 4]],
+        ["fq_outside", [150, -130, 4]],
+        ["fq_leave", [155, -135, 4]],
+        ["fq_paddock", [160, -140, 4]],
       ]),
     ),
     resource("levels/other_land/quests/far.w2l", taggedLayer([["fq_nowhere", [1, 1, 1]]])),
@@ -547,17 +774,13 @@ export const questsPart: FixturePart = {
         ],
       ),
     ),
-    resource(
-      "gameplay/community/fixture_roaster.w2comm",
-      community(
-        [{ tags: ["fq_roaster"], phases: [undefined] }],
-        ["quests\\roaster;levels\\fixture_land\\fixture_land"],
-      ),
-    ),
+    resource(ROASTER_COMMUNITY, roasterCommunity),
     resource("game/hub_pins/fixture_land.w2qm", cookedQuestPins),
     resource("gameplay/quests/fixture_errand.w2phase", errandGraph),
     resource("gameplay/quests/fixture_shared.w2phase", sharedGraph),
     resource("gameplay/quests/fixture_loose.w2quest", looseGraph),
+    resource(PLAYED_GRAPH, playedGraph),
+    resource("gameplay/quests/fixture_contract.w2phase", contractGraph),
     // The add-on raises the contract from level 1; the wide world's level 1 is shown as none.
     resource(
       QUEST_LEVELS_FILE,

@@ -73,6 +73,11 @@ const pinArt = (id: RegionId, scale: number) =>
             used.add("Beehive");
           }
           if (manifest.files.herbs !== undefined) used.add("Herb");
+          if (manifest.files.quests !== undefined) {
+            used.add("QuestAvailable");
+            used.add("QuestAvailableHoS");
+            used.add("QuestAvailableBaW");
+          }
           for (const merchant of merchants?.merchants ?? []) {
             used.add(merchant.pinType);
           }

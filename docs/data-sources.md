@@ -1722,18 +1722,45 @@ Two kinds of start marker can be extracted; 330 marker blocks were found.
 - **Quest-available pin.** A script block calling `EnableDynamicMappin(tag, true, type)` with the type `EDM_QuestAvailable` or its Hearts of Stone or Blood and Wine variant (`scripts\game\quests\quest_function.ws` lines 6083–6129). The tag joins to the world by the rules above.
 - **Notice board errand.** `AddErrandsToTheNoticeBoard(boardTag, errands)` where an errand has a `newQuestFact` (`quest_function.ws` line 1363, `scripts\game\gameplay\board.ws` lines 6–13). The position is the placed `W3NoticeBoard` entity carrying the board tag.
 
-A script block does not name a journal quest. The rule used: the innermost enclosing graph that refers to a journal quest must refer to exactly one. That attributes 266 markers; 20 are ambiguous and 44 are in files with no journal reference.
+A script block does not name a journal quest. The rule used: the innermost enclosing graph that refers to a journal quest must refer to exactly one. That attributes 266 markers; 20 are ambiguous and 44 are in files with no journal reference. Two further rules, both inferred, attribute 10 more (`attribution` on the start):
 
-| Result | Count |
-|---|---|
-| Quests with at least one marker | 140 |
-| Quests with a marker that has a position | 135 |
-| By category | Base secondary 79, base contract 27, Blood and Wine secondary 20, Blood and Wine contract 5, others 9 |
-| Notice board errands | 110 with a point, 2 with none |
-| Quest-available pins | 24 with a point, 121 spawned (the quest giver is a community character), 9 with none |
-| Quests with no marker | 276 |
+- **Playing graph** (inferred). A marker in a file that refers to no journal quest goes to the one quest that the graphs playing the file refer to: the `CQuestPhaseBlock`s that import the file as their `phase`, looking up to four phase blocks out. 5 markers, such as `mh105_quest_giver` and the two boards of `mq1058_noticeboard_controls.w2phase`.
+- **Quest code** (inferred). A marker still left goes to the one candidate quest whose code its tag or file name starts with. A code is the prefix `q`, `sq`, `mq`, `mh`, `cg`, `th`, `hr`, `br` or `ff` and three or four digits, read from the quest's `baseName` and its journal file name; the candidates are the quests of an ambiguous graph, else those of the playing graphs, else all quests. 5 markers: `mq1028_muggs`, the Larvik board in `sq201_curse.w2phase`, and three boards by their file `sq306_notice_boards.w2phase`.
 
-Main quests start from other quests. Starts by trigger area or by a picked-up note were not extracted. Only 1 of the 37 placed notice boards stores its notes in its layer, so errands cannot be read from layers.
+That leaves 18 ambiguous and 36 with no journal reference. Most of the 36 belong to minor encounters, such as `mq1033` and `mq3001`, that have no journal quest at all.
+
+**Spawned quest givers.** A quest-available tag carried by a community character is placed by the merchants resolver (section Merchants): the action point or cached position of the community phase that is active when the marker fires. Which phase is active comes from the quest graph (inferred): walking back over the connections from the marker, the nearest `CQuestStoryPhaseSetterBlock` whose `CActivateStoryPhase` names one of the character's communities gives the phase (rule `graph-setter`, the setter block is recorded). Nearest means the fewest connections back, among setters at that distance the first by file and chunk; it is not the setter that ran last on the path the player took. A name that differs only in case still matches. When no setter is found, or its phase does not place the character, the merchants resolver's own choice applies (rule `community-default`, inferred: the phase a character starts in before any quest changes it). `CDeactivateSpawnset` is ignored. The evidence join is `community-phase`, naming the `.w2comm` and its entry. All 108 spawned quest-available starts of the detail regions are placed: 94 by a setter, 14 by the default.
+
+**Pins.** The game draws a quest-available marker with the pin its type names (`quest_function.ws` lines 6129–6189): `EDM_QuestAvailable` and `EDM_QuestAvailableFromNonActor`, or no type stored, show `QuestAvailable`; the `EP1` types `QuestAvailableHoS`; the `EP2` types `QuestAvailableBaW`. The start keeps it in `pin`. The `EP3` types name `QuestAvailableLy`, which has no symbol, so they keep none. A start without a `pin`, a notice board or a clue, is drawn with the pin of its quest's expansion (base, Hearts of Stone, Blood and Wine).
+
+**Quests with no marker.** For a quest that is not a main quest and has no placed marker, the graph before its first entry is read (inferred). The walk starts at every `CJournalQuestBlock` that activates one of the quest's entries (incoming socket `Activate`), follows the connections backward through `CQuestPhaseBlock`s into the graphs they play and out of their input blocks, never passes a block that refers to the quest itself, and stops at the first distance where a block gives a clue. A block from which a walk back meets the quest's own blocks again is mid-quest and does not count. A clue whose tag or item starts with another quest's code, and not with one of this quest's, belongs to that quest and is dropped. The clues:
+
+| Start kind | Block or condition | Placed at |
+|---|---|---|
+| `readable` | `W3QuestCond_BookHasBeenRead` (`bookName`), its `Ext` variant (`bookName.itemName`), or a `CQuestActorCondition` on `PLAYER` with a `CQCHasItem` check: a note read or picked up. A check with `compareFunc` `CF_Less` or `CF_LessEqual` holds with none of the item and is left out | Every container of the region whose loot always holds the item (section Containers), join `container`; the start's `tag` is the item name |
+| `trigger-area` | `CQuestEnterTriggerCondition` or `CQuestInsideTriggerCondition` (`triggerTag`), for the player entering or inside the area only: a condition with `isInside` false (outside), `onAreaEntry` false (leaving) or a `tag` other than `PLAYER` (another character) is left out | The placed entity carrying the tag, join `layer-entity`; the area's shape is not read |
+| `conversation` | `CQuestInteractionDialogBlock` (`actorTags`) | The spawned character as above, else the placed entity carrying the tag |
+
+**Starts after another quest** (inferred). A second walk from the same blocks, by the same rules, stops at a `CJournalQuestBlock` whose incoming socket is `Success` and whose entry is another quest's root: the quest shown in the game's journal as succeeded just before. It passes clues by, so a clue nearer than the quest before does not hide it: "The Sunstone" starts after "Final Preparations". Every predecessor found at that distance with an English title other than the quest's own is recorded in the quest's `after` (two journals are titled "Wine Wars: Belgaard", and to the reader they are one quest), which the quest card shows as "Starts after X". Main quests get no clue start, only `after`, since they start from the quest before them; other quests get both. A quest that is not a main quest leaves out a predecessor that comes before more than 3 quests (inferred): such a quest is a content gate, as "Envoys, Wineboys" is for every Blood and Wine side quest, contract and treasure hunt, not the story before this one. Main quests keep every predecessor.
+
+**Phase blocks in the walk.** A `CQuestPhaseBlock` that plays a graph also lists its successors in its own `cachedConnections`. Followed as they stand, those links let a walk back jump over the whole played graph: "Brothers In Arms" then started after the prologue's "Kaer Morhen". So a link into a phase block leads to the played graph's input block of its socket (the block's `socketID`, by default `In`; a `Cut` link reaches none), each output block (by default `Out`) leads to what the phase block's socket of that name leads to, and the phase block's own links to its successors are dropped. "Pyres of Novigrad" then starts after "Imperial Audience" and "Brothers In Arms" after "Ugly Baby".
+
+Over the 389 quests of the detail regions, before and after these rules:
+
+| Result | Before | After |
+|---|---|---|
+| Quests with a placed start | 75 | 229 |
+| Quests with no placed start that start after another quest | 0 | 83 |
+| Quests with neither | 314 | 77 |
+| By category, placed | | Main 4, secondary 133, treasure hunt 58, contract 34 |
+| Quests starting after another quest | | Main 70 of 87, secondary 23 |
+| Quests with a readable start | | 63 (128 containers) |
+| Quests with a trigger-area start | | 23 |
+| Quests with a placed spawned quest giver | 0 (94 had one with no position) | 99 |
+| Quests with a conversation start | | 8 |
+| Quests with a notice board | 54 | 57 |
+
+By region, placed before and after: Velen and Novigrad 38 and 110, Skellige 19 and 54, Toussaint 15 and 51, Kaer Morhen 1 and 7, White Orchard 2 and 7, Vizima 0 and 0. Starting after another quest: Velen and Novigrad 39, Skellige 17, Toussaint 24, Kaer Morhen 7, White Orchard 5, Vizima 1. Seven starts name a tag that no entity carries, such as `q308_last_victim_tag`. Only 1 of the 37 placed notice boards stores its notes in its layer, so errands cannot be read from layers.
 
 ### Worked example: `sq107`, "Fools' Gold"
 
@@ -1745,7 +1772,7 @@ Main quests start from other quests. Starts by trigger area or by a picked-up no
 | Category and expansion | Side, so secondary; `contentType` not stored, so base game | `type` |
 | World | 9, `AN_Velen`, the `novigrad` world | `world` |
 | Graph | `dlc\dlc7\data\sq107_pigs.w2phase`, under `sq107_pigs.w2quest` | 39 `CJournalQuestBlock`, 12 map-pin state blocks |
-| Start | `EnableDynamicMappin('sq107_roaster', EDM_QuestAvailable)`, graph chunk 402. The character is spawned by `sq107_marauders.w2comm` and has no cached position | The only position is derived from an action point: (1239.0701, 101.5868, 27.855) |
+| Start | `EnableDynamicMappin('sq107_roaster', EDM_QuestAvailable)`, graph chunk 402. The character is spawned by `sq107_marauders.w2comm` and has no cached position; no phase setter precedes the marker | The `Default` phase's action point (rule `community-default`): (1239.0701, 101.5868, 27.855) |
 
 The phases are the quest's children 1 to 4; child 0 is the description group. "Graph" is the chunk of each Activate block in the `.w2phase`. Layer paths are under `dlc\dlc7\levels\novigrad\sq107\` and community files under `dlc\dlc7\data\spawnsets\`.
 

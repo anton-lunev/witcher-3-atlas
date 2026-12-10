@@ -1,16 +1,21 @@
 import { useEffect, useState } from "react";
 import { useMap } from "../map/MapContext.ts";
+import { usePinArt } from "../map/pin-art.ts";
 import { refreshWhenMapTokensReady } from "../map/tokens.ts";
+import { useRegionParam } from "../state/url.ts";
+import { usePixelRatio } from "../ui/gameUi.tsx";
 import type { Marker } from "./model.ts";
 import {
   createObjectiveLayer,
   refreshObjectiveTokens,
+  setObjectiveArt,
   setObjectiveMarkers,
 } from "./objective-layer.ts";
 
 export function ObjectiveLayer(props: { readonly markers: ReadonlyArray<Marker> }): null {
   const map = useMap();
   const [layer] = useState(() => createObjectiveLayer([]));
+  const art = usePinArt(useRegionParam(), usePixelRatio());
 
   useEffect(() => {
     map.addLayer(layer);
@@ -24,6 +29,10 @@ export function ObjectiveLayer(props: { readonly markers: ReadonlyArray<Marker> 
   useEffect(() => {
     setObjectiveMarkers(layer, props.markers);
   }, [layer, props.markers]);
+
+  useEffect(() => {
+    setObjectiveArt(layer, art);
+  }, [layer, art]);
 
   return null;
 }

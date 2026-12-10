@@ -11,7 +11,7 @@ import { Order } from "effect";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button as TextButton } from "../components/ui/button.tsx";
-import { plainGameText, questLevelText, textOf } from "../data/names.ts";
+import { plainGameText, questAfterText, questLevelText, textOf } from "../data/names.ts";
 import {
   QuestType,
   type Expansion,
@@ -372,6 +372,7 @@ function QuestDetail({
     const text = textOf(strings, id);
     return text === undefined ? [] : [{ id, text: plainGameText(text) }];
   });
+  const after = questAfterText(quest, strings, i18n.language);
   return (
     <div className="flex flex-col items-start gap-2.5">
       <QuestDetailHeader
@@ -385,6 +386,11 @@ function QuestDetail({
       </TextButton>
       <QuestFoundAction id={quest.id} label={markLabel} shortcut={questShortcut} />
       <GuideLinks title={title} />
+      {after === undefined ? null : (
+        <p className="w-137.5 max-w-full text-w3-body w3-type-body">
+          {t("quests.startsAfter", { quests: after })}
+        </p>
+      )}
       {descriptions.map(({ id, text }) => (
         <p
           key={id}
