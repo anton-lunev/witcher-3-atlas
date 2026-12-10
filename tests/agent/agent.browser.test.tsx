@@ -817,6 +817,8 @@ test("an agent goes inside, finds the merchant there, follows a phase and checks
   // Each craft names its type, so two crafts at one level do not read as "Master, Master".
   await expect.element(card().getByText("Blacksmith: Master", { exact: true })).toBeVisible();
   await expect.element(card().getByText("Armorer: Master", { exact: true })).toBeVisible();
+  // A craft the game names on its trader pins takes the game's name.
+  await expect.element(card().getByText("Runewright: Journeyman", { exact: true })).toBeVisible();
   await expect.element(card().getByText("Rich", { exact: true })).toBeVisible();
 });
 

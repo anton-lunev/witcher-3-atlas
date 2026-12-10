@@ -853,6 +853,7 @@ function RegionPage(): ReactNode {
                           merchant={vendor}
                           phaseNumber={catalog.vendor?.index ?? 0}
                           kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
+                          merchants={catalog.merchants}
                           strings={strings}
                           onPosition={selectMerchant}
                         />

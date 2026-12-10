@@ -12,8 +12,10 @@ import type {
   LootFile,
   Merchant,
   MerchantPhase,
+  MerchantsFile,
   StringsFile,
 } from "../data/schema.ts";
+import { plainGameText, textOf } from "../data/names.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
 import { ItemLine, ItemTipsProvider, type LineContext, lineContexts } from "./ItemList.tsx";
@@ -235,11 +237,18 @@ export function MerchantDetails(props: {
   readonly merchant: Merchant;
   readonly phaseNumber: number;
   readonly kind: string;
+  readonly merchants: MerchantsFile | undefined;
   readonly strings: StringsFile | undefined;
   readonly onPosition: (position: number) => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const { merchant } = props;
+  // A craft the game names on its trader pins takes that name ("Runewright"), else the atlas's.
+  const pinName = (pinType: string) => {
+    const id = props.merchants?.pinTypes.find((kind) => kind.pinType === pinType)?.nameStringId;
+    const text = textOf(props.strings, id);
+    return text === undefined ? undefined : plainGameText(text);
+  };
   const funds = {
     Avg: t("catalog.fundType.Avg"),
     Broke: t("catalog.fundType.Broke"),
@@ -249,10 +258,10 @@ export function MerchantDetails(props: {
     Unlimited: t("catalog.fundType.Unlimited"),
   };
   const types = {
-    Armorer: t("catalog.craftsmanType.Armorer"),
+    Armorer: pinName("Armorer") ?? t("catalog.craftsmanType.Armorer"),
     Crafter: t("catalog.craftsmanType.Crafter"),
-    Enchanter: t("catalog.craftsmanType.Enchanter"),
-    Smith: t("catalog.craftsmanType.Smith"),
+    Enchanter: pinName("Enchanter") ?? t("catalog.craftsmanType.Enchanter"),
+    Smith: pinName("Blacksmith") ?? t("catalog.craftsmanType.Smith"),
     Undefined: t("catalog.craftsmanType.Undefined"),
   };
   const levels = {
