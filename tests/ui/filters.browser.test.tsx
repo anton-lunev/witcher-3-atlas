@@ -98,7 +98,7 @@ test("regional pin rows show localized names and counts, even when a type is hid
   await expect.element(row(en.filters.expansion.base, 5)).toHaveAttribute(...SHOWN);
   await expect.element(row(en.filters.expansion.heartsOfStone, 1)).toHaveAttribute(...SHOWN);
   await expect.element(row(en.filters.expansion.bloodAndWine, 0)).not.toBeInTheDocument();
-  expect(document.querySelectorAll("button[aria-pressed]")).toHaveLength(16);
+  expect(document.querySelectorAll("button[aria-pressed]")).toHaveLength(15);
   expect([...document.querySelectorAll("h3")].map((header) => header.textContent)).toEqual([
     "Common places",
     en.filters.category.exploration,
@@ -184,15 +184,15 @@ test("Hide counts removes badges and survives a new registry until Reset", async
   const showCounts = action(en.filters.showCounts);
   const first = await mount();
   await counts.click();
-  await expect.element(showCounts).toHaveAttribute(...SHOWN);
+  await expect.element(showCounts).not.toHaveAttribute("aria-pressed");
   await expect.element(signpost()).not.toHaveAttribute("aria-description");
   expect(signpost().element().textContent).toBe("Signpost");
   await expect.element(action(en.filters.expansion.base)).toBeVisible();
   await first.unmount();
   await mount();
-  await expect.element(showCounts).toHaveAttribute(...SHOWN);
+  await expect.element(showCounts).toBeVisible();
   await action(en.filters.reset).click();
-  await expect.element(counts).toHaveAttribute(...HIDDEN);
+  await expect.element(counts).not.toHaveAttribute("aria-pressed");
   await expect.element(signpost()).toHaveAccessibleDescription("2 pins");
 });
 
@@ -215,6 +215,9 @@ test("the legend has two columns on desktop and a single column on phones", asyn
 test("all the legend controls visibly respond to hover", async () => {
   await page.viewport(1280, 900);
   await mount();
+  const groupPinsLabel = page.getByText(en.filters.groupPins, { exact: true }).element();
+  const groupPinsRow = page.elementLocator(groupPinsLabel.parentElement!);
+  await expectHover(groupPinsRow, { paint: "background" });
   for (const control of [
     ...[en.filters.showAll, en.filters.hideAll, en.filters.reset, en.filters.hideCounts].map(
       action,

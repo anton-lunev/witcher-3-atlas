@@ -1,6 +1,5 @@
 import { useAtom } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
-import { Toggle } from "@ui-sdk/react/toggle";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { categoryName, textOf } from "../data/names.ts";
@@ -20,6 +19,7 @@ import {
   LegendIcon,
   toggled,
 } from "./FilterRow.tsx";
+import { GroupPinsSetting } from "./GroupPinsSetting.tsx";
 
 const ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 rounded-sm border border-w3-frame px-1.5 text-w3-text w3-type-counter`;
 
@@ -71,7 +71,7 @@ export function MapFilters(props: {
         })}
       </p>
       <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
-        {/* Keep the Group nearby pins preference with these legend settings. */}
+        <GroupPinsSetting />
         <div className="flex flex-wrap gap-1">
           <Button className={ACTION} onClick={() => setAllPins(true)}>
             {t("filters.showAll")}
@@ -88,13 +88,9 @@ export function MapFilters(props: {
           >
             {t("filters.reset")}
           </Button>
-          <Toggle
-            className={`${ACTION} data-pressed:border-w3-muted data-pressed:underline`}
-            pressed={hideCounts}
-            onPressedChange={setHideCounts}
-          >
+          <Button className={ACTION} onClick={() => setHideCounts((hidden) => !hidden)}>
             {hideCounts ? t("filters.showCounts") : t("filters.hideCounts")}
-          </Toggle>
+          </Button>
         </div>
       </div>
       {CATEGORIES.map(({ id }) => {

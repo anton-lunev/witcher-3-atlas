@@ -87,7 +87,7 @@ export function FilterRow(props: {
 // docs/ui.md section 6.5: the row's symbol origin.
 const LEGEND_ORIGIN = [19.85, 18.35] as const;
 
-// Placed at whole CSS px so the picture is not resampled (docs/ui.md section 7.1).
+// Phones use the game's origin. Desktop scales the art into the row (docs/ui.md section 6.5).
 export function LegendIcon(props: { readonly symbol: PinArt }): ReactNode {
   const ratio = usePixelRatio();
   const { legend } = props.symbol;
@@ -99,7 +99,7 @@ export function LegendIcon(props: { readonly symbol: PinArt }): ReactNode {
       src={`${import.meta.env.BASE_URL}${artFile(legend.files, ratio)}`}
       width={legend.width}
       height={legend.height}
-      className="pointer-events-none absolute block max-w-none"
+      className="pointer-events-none absolute block max-w-none lg:static lg:max-h-7 lg:max-w-7 lg:object-contain"
       style={{
         left: Math.round(originX - legend.anchor[0]),
         top: Math.round(originY - legend.anchor[1]),

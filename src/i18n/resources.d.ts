@@ -38,6 +38,7 @@ export default interface Resources {
         "heartsOfStone": "Hearts of Stone"
       },
       "expansions": "Expansions",
+      "groupPins": "Group nearby pins",
       "heading": "Filters",
       "hideAll": "Hide all",
       "hideCounts": "Hide counts",
@@ -69,6 +70,14 @@ export default interface Resources {
     },
     "loading": "Loading…",
     "map": {
+      "cluster": {
+        "label_one": "{{formatted}} place here",
+        "label_other": "{{formatted}} places here",
+        "more_one": "+{{formatted}} more",
+        "more_other": "+{{formatted}} more",
+        "numbered": "{{name}} {{number}}",
+        "row": "{{name}} (map pin)"
+      },
       "label": "Region view",
       "layer": {
         "outdoor": "Outdoor minimap",

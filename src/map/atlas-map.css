@@ -3,3 +3,8 @@
   width: 100%;
   height: 100%;
 }
+
+/* A pin or cluster under the pointer takes a click (docs/ui.md section 12). */
+.atlas-map[data-over-pin] {
+  cursor: pointer;
+}

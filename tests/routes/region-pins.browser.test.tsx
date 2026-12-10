@@ -105,7 +105,6 @@ const LEGEND_TYPES = [
   ["NoticeBoard", "Notice board"],
   ["Harbor", "Harbor"],
   ["PlayerStash", "Stash"],
-  ["PlayerStashDiscoverable", "Hidden Stash"],
   ["TreasureHuntMappin", "Scavenger Hunt"],
   ["Entrance", "Entrance"],
   ["BossAndTreasure", "Guarded Treasure"],
@@ -118,25 +117,36 @@ const LEGEND_TYPES = [
   ["SpoilsOfWar", "Spoils of War"],
   ["KnightErrant", "Knight Errant in Distress"],
   ["Plegmund", "The Prophet Lebioda’s Footsteps"],
+  ["InfestedVineyard", "Vineyard Infestation"],
+  ["WineContract", "Vintner’s Contract"],
   ["Whetstone", "Grindstone"],
   ["ArmorRepairTable", "Armorer’s Table"],
   ["PlaceOfPower", "Place of Power"],
   ["AlchemyTable", "Alchemy Table"],
   ["Bookshelf", "Bookshelf"],
-  ["MagicLamp", "Place of Haunting"],
+  ["MutagenDismantle", "Mutagen Dismantling"],
   ["WitcherHouse", "Corvo Bianco"],
-  ["Rift", "Portal"],
-  ["Teleport", "Teleport"],
+  ["Bed", "Bed"],
 ] as const;
 
+const { entry: largeArt, ...largeArtFiles } = artIndexFiles(
+  LEGEND_TYPES.map(([type]) => type),
+  [],
+  { width: 39, height: 37, anchor: [19.5, 18.5] },
+);
 const legendStringId = (index: number) => String(9000400 + index);
 const placeStringId = (index: number) => String(9000500 + index);
 const LARGE_LEGEND_FILES: Readonly<Record<string, unknown>> = {
   ...FILES,
+  ...largeArtFiles,
+  "/atlas.json": { ...ATLAS, ...largeArt },
   "/data/regions/fixture-land/features.0000000000000000.json": {
     region: "fixture-land",
     features: LEGEND_TYPES.map(([type], index) =>
-      pin(`fixture_pin_${index}`, type, index * 10, 0, { nameStringId: placeStringId(index) }),
+      pin(`fixture_pin_${index}`, type, index * 10, 0, {
+        nameStringId: placeStringId(index),
+        expansion: "blood-and-wine",
+      }),
     ),
   },
   "/data/legend.eeeeeeeeeeeeeeee.json": {
@@ -144,7 +154,7 @@ const LARGE_LEGEND_FILES: Readonly<Record<string, unknown>> = {
       pinType,
       nameStringId: legendStringId(index),
     })),
-    categories: ["general", "exploration", "buffs", "other", "hidden"].map((id) => ({ id })),
+    categories: ["general", "exploration", "buffs", "other"].map((id) => ({ id })),
   },
   "/data/strings/en.cccccccccccccccc.json": {
     locale: "en",
@@ -192,30 +202,64 @@ test("the filter panel shows game names and regional counts for individual pin t
     .not.toBeInTheDocument();
 });
 
-test("a 26-type legend fits at 1920 × 1080 with single-line labels", async () => {
+test("a 26-type legend fits at 1920 × 1080 and only clips the two longest labels", async () => {
   await page.viewport(1920, 1080);
   serve(LARGE_LEGEND_FILES);
+  answerArtImages();
   await open("/fixture-land?x=100&y=50&res=2");
   const legend = page.getByRole("region", { name: en.filters.heading });
-  const last = pinFilter("Teleport", "Teleport");
-  await expect.element(last).toBeVisible();
+  await expect.element(pinFilter("Bed", "Bed")).toBeVisible();
   await document.fonts.ready;
   const panel = legend.element().querySelector<HTMLElement>(".overflow-y-auto")!;
   expect.soft(legend.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(416);
   expect.soft(panel.scrollHeight).toBe(panel.clientHeight);
-  for (const [type, name] of LEGEND_TYPES) {
+  const groupingLabel = legend.getByText(en.filters.groupPins, { exact: true }).element();
+  expect.soft(groupingLabel.parentElement!.getBoundingClientRect().height).toBe(30);
+  const clipped = LEGEND_TYPES.filter(([type, name]) => {
     const label = pinFilter(name, type).element().querySelector("[data-part=label]")!;
-    const range = document.createRange();
-    range.selectNodeContents(label);
-    const lines = new Set(Array.from(range.getClientRects(), (rect) => rect.top));
-    expect.soft(lines.size, name).toBe(1);
+    return label.scrollWidth > label.clientWidth;
+  });
+  expect(clipped.map(([, name]) => name)).toEqual([
+    "Knight Errant in Distress",
+    "The Prophet Lebioda’s Footsteps",
+  ]);
+  for (const [type, name] of clipped) {
+    const row = pinFilter(name, type);
+    await row.hover();
+    await expect.element(row).toHaveAttribute("title", name);
   }
-  const long = pinFilter("The Prophet Lebioda’s Footsteps", "Plegmund");
-  await long.hover();
-  await expect.element(long).toHaveAttribute("title", "The Prophet Lebioda’s Footsteps");
   const short = pinFilter("Stash", "PlayerStash");
   await short.hover();
   await expect.element(short).not.toHaveAttribute("title");
+});
+
+test("every desktop pin icon is centred within its column and fits inside its row", async () => {
+  await page.viewport(1920, 1080);
+  serve(LARGE_LEGEND_FILES);
+  const art =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="39" height="37"><rect width="39" height="37" fill="orange"/></svg>';
+  answerArtImages(`data:image/svg+xml,${encodeURIComponent(art)}`);
+  await open("/fixture-land?x=100&y=50&res=2");
+  const legend = page.getByRole("region", { name: en.filters.heading });
+  const icons = () => [...legend.element().querySelectorAll("img")];
+  await expect.poll(() => icons().filter((icon) => icon.complete).length).toBe(26);
+  for (const [type, name] of LEGEND_TYPES) {
+    const row = pinFilter(name, type).element();
+    const icon = row.querySelector("img")!;
+    const box = icon.getBoundingClientRect();
+    const column = icon.parentElement!.getBoundingClientRect();
+    const rowBox = row.getBoundingClientRect();
+    expect.soft([icon.naturalWidth, icon.naturalHeight], name).toEqual([39, 37]);
+    expect.soft(getComputedStyle(icon).objectFit, name).toBe("contain");
+    expect.soft(box.width, name).toBe(28);
+    expect.soft(box.height, name).toBeLessThanOrEqual(28);
+    expect.soft((box.left + box.right) / 2, name).toBe((column.left + column.right) / 2);
+    expect.soft((box.top + box.bottom) / 2, name).toBe((rowBox.top + rowBox.bottom) / 2);
+    expect.soft(box.left, name).toBeGreaterThanOrEqual(rowBox.left);
+    expect.soft(box.right, name).toBeLessThanOrEqual(rowBox.right);
+    expect.soft(box.top, name).toBeGreaterThanOrEqual(rowBox.top);
+    expect.soft(box.bottom, name).toBeLessThanOrEqual(rowBox.bottom);
+  }
 });
 
 test("desktop search at 1366 × 768 can overlay the legend and Escape restores its actions", async () => {
@@ -228,6 +272,12 @@ test("desktop search at 1366 × 768 can overlay the legend and Escape restores i
   const results = page.getByRole("listbox", { name: en.search.results });
   await expect.element(results).toBeVisible();
   const box = results.element().getBoundingClientRect();
+  const legendBox = page
+    .getByRole("region", { name: en.filters.heading })
+    .element()
+    .getBoundingClientRect();
+  expect.soft(box.left).toBe(legendBox.left);
+  expect.soft(box.right).toBe(legendBox.right);
   expect.soft(box.height).toBeGreaterThanOrEqual(231);
   expect.soft(box.bottom).toBeGreaterThan(hideAll.element().getBoundingClientRect().bottom);
   await userEvent.keyboard("{Escape}");
@@ -510,7 +560,7 @@ test("search sits at its stage position from 64 rem and follows the region name 
   const desktop = field.getBoundingClientRect();
   expect(Math.abs(desktop.x - 59.2)).toBeLessThanOrEqual(2);
   expect(desktop.y).toBe(68);
-  expect(Math.abs(desktop.width - 329.2)).toBeLessThanOrEqual(2);
+  expect(desktop.width).toBe(448);
   expect(desktop.height).toBe(50);
 
   await page.viewport(390, 844);
@@ -544,4 +594,60 @@ test("a region page draws no canvas outside the map: the game's pictures are ima
   expect(
     [...document.querySelectorAll("canvas")].filter((canvas) => !map.contains(canvas)),
   ).toEqual([]);
+});
+
+test("hovering a pin without a label shows its name at once, and a labelled or selected pin shows none", async () => {
+  await open(
+    `/fixture-land?x=0&y=0&res=2&sel=${encodeURIComponent("fixture-land/Harbor/old_quay")}`,
+  );
+  await expect.element(showing(5, 6)).toBeVisible();
+  await quiet();
+  const { width, height } = map().element().getBoundingClientRect();
+  // the view is centred on (0, 0) at 2 m per pixel
+  const at = (x: number, y: number) => ({
+    position: { x: Math.round(width / 2 + x / 2), y: Math.round(height / 2 - y / 2) },
+  });
+  const tooltip = page.getByRole("tooltip");
+  // the mill has no name of its own: its type's name
+  await userEvent.hover(map(), at(-100, 150));
+  await expect.element(tooltip).toHaveTextContent("Signpost");
+  await userEvent.hover(map(), at(0, 100));
+  await expect.element(tooltip).not.toBeInTheDocument();
+  // the crossing's label is drawn under it, and the selected quay's name heads its card
+  await userEvent.hover(map(), at(100, 50));
+  await expect.poll(() => map().element().hasAttribute("data-over-pin")).toBe(true);
+  await userEvent.hover(map(), at(200, 150));
+  await expect.poll(() => map().element().hasAttribute("data-over-pin")).toBe(true);
+  await wait(100);
+  expect(tooltip.elements()).toHaveLength(0);
+  expect(sel()).toBe("fixture-land/Harbor/old_quay");
+});
+
+test("a place at the edge of a region that covers the map comes to the middle of the map when chosen in search", async () => {
+  // 16 km by 8 km: the view covers the map at the coarsest artwork, and the crossing lies 92 m inside
+  // the east edge, under the journal at the default view
+  serve({
+    ...FILES,
+    "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": manifestOf(
+      "fixture-land",
+      [layerOf("regional"), layerOf("outdoor")],
+      { minX: -8192, minY: -4096, maxX: 8192, maxY: 4096 },
+    ),
+    "/data/regions/fixture-land/features.0000000000000000.json": {
+      region: "fixture-land",
+      features: FEATURES.map((feature) =>
+        feature.id === CROSSING
+          ? { ...feature, position: { ...feature.position, x: 8100, y: 0 } }
+          : feature,
+      ),
+    },
+  });
+  await open("/fixture-land");
+  await chooseCrossing();
+  await expect.poll(sel).toBe(CROSSING);
+  await expect.poll(() => location.search.startsWith("?x=8100&y=0&")).toBe(true);
+  // the middle of the map is not under a panel
+  const box = map().element().getBoundingClientRect();
+  const middle = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  expect(map().element().contains(middle)).toBe(true);
 });

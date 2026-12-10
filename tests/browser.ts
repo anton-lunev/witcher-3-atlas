@@ -101,6 +101,7 @@ const TEST_SOURCE = { bundle: "test", depotPath: "test", recordIndex: 0, content
 export const artIndexFiles = (
   pinIds: ReadonlyArray<string>,
   symbolNames: ReadonlyArray<string>,
+  legendBox = pinBox(LEGEND_SCALE),
 ): Readonly<Record<string, unknown>> & {
   readonly entry: { readonly pinSymbols: string; readonly uiElements: string };
 } => {
@@ -121,7 +122,7 @@ export const artIndexFiles = (
         id,
         viewBox: [-100, -100, 200, 200],
         map: picture(id, MAP_SCALE),
-        legend: picture(id, LEGEND_SCALE),
+        legend: { ...picture(id, LEGEND_SCALE), ...legendBox },
       })),
     },
     [`/${entry.uiElements}`]: {
@@ -139,16 +140,16 @@ export const artIndexFiles = (
 
 const ART_FILE = /\/data\/(?:pins|ui)\//;
 
-// An art file an image names loads `PIXEL` instead and keeps its own name in `data-art-file`.
+// An art file an image names loads fixture art instead and keeps its own name in `data-art-file`.
 // React's last write of an image's src goes through the property, so the setter is the one spied.
 const IMAGE_SRC = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
-export const answerArtImages = (): void => {
+export const answerArtImages = (fixture = PIXEL): void => {
   vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (
     this: HTMLImageElement,
     value: string,
   ) {
     if (ART_FILE.test(value)) this.setAttribute("data-art-file", value);
-    IMAGE_SRC.set!.call(this, value.startsWith("data:") ? value : PIXEL);
+    IMAGE_SRC.set!.call(this, value.startsWith("data:") ? value : fixture);
   });
 };
 

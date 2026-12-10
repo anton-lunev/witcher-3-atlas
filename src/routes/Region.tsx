@@ -282,7 +282,7 @@ function RegionPage(): ReactNode {
           <RegionName name={name} />
         </div>
         <div
-          className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-82.5 lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
+          className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-w3-legend-wide lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
         >
           <SearchBox
             ref={searchField}
