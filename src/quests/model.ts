@@ -18,6 +18,7 @@ import type {
 } from "../data/schema.ts";
 import { levelShown, type IndoorAt, type LevelBadge } from "../interiors/plans.ts";
 import type { SearchEntry } from "../search/index.ts";
+import { fold, tokenize } from "../search/normalize.ts";
 
 export interface Marker {
   readonly quest: QuestId;
@@ -31,8 +32,9 @@ export interface Marker {
   readonly found?: boolean;
   // The floor, when it is not the one drawn at the marker's spot.
   readonly level?: LevelBadge;
-  // A start's map pin.
+  // A start's map pin, and its quest's type for the type mark.
   readonly pin?: QuestStartPin;
+  readonly questType?: QuestType;
 }
 
 export interface FloorOwner {
@@ -148,6 +150,7 @@ export function startMarkers(quest: Quest): ReadonlyArray<Marker> {
     markersOf(quest.id, "start", [start.location]).map((marker) => ({
       ...marker,
       pin: start.pin ?? EXPANSION_PIN[quest.expansion],
+      questType: quest.type,
     })),
   );
   return Arr.dedupeWith(markers, sameMarker);
@@ -199,7 +202,7 @@ export function entranceFor(
 }
 
 export function focusOf(
-  objective: QuestObjective,
+  objective: Pick<QuestObjective, "id" | "locations">,
   quest: QuestId,
   interiors: ReadonlyArray<FloorOwner>,
 ): Focus | undefined {
@@ -219,4 +222,128 @@ export function questEntries(
     const text = textOf(strings, quest.titleStringId);
     return text === undefined ? [] : [{ id: quest.id, text, kind: "quest" }];
   });
+}
+
+// One journal line: objectives a quest repeats with the same text (Family Matters' three "Follow the
+// lubberkin.") read as one, at the first one's place, and are marked done together.
+export interface ObjectiveRow {
+  readonly id: ObjectiveId;
+  readonly ids: ReadonlyArray<ObjectiveId>;
+  readonly text: string;
+  readonly locations: ReadonlyArray<QuestLocation>;
+}
+
+export function objectiveRows(
+  quest: Quest,
+  revealed: boolean,
+  strings: StringsFile | undefined,
+): ReadonlyArray<ObjectiveRow> {
+  const rows: Array<{
+    id: ObjectiveId;
+    ids: Array<ObjectiveId>;
+    text: string;
+    locations: Array<QuestLocation>;
+  }> = [];
+  const byText = new Map<string, (typeof rows)[number]>();
+  for (const objective of visibleObjectives(quest, revealed)) {
+    const raw = textOf(strings, objective.textStringId);
+    if (raw === undefined) continue;
+    const text = raw.trim();
+    const row = byText.get(text);
+    if (row === undefined) {
+      const added = {
+        id: objective.id,
+        ids: [objective.id],
+        text,
+        locations: [...objective.locations],
+      };
+      rows.push(added);
+      byText.set(text, added);
+    } else {
+      row.ids.push(objective.id);
+      row.locations.push(...objective.locations);
+    }
+  }
+  return rows;
+}
+
+// Where a quest's shown objectives are on the outdoor map: an indoor one at its entrance.
+export function questPoints(
+  quest: Quest,
+  revealed: boolean,
+  interiors: ReadonlyArray<FloorOwner>,
+): ReadonlyArray<readonly [number, number]> {
+  const objectives = visibleObjectives(quest, revealed).flatMap((objective) =>
+    markersOf(quest.id, objective.id, objective.locations),
+  );
+  const markers = objectives.length > 0 ? objectives : startMarkers(quest);
+  return markers.flatMap((marker): ReadonlyArray<readonly [number, number]> => {
+    const entrance =
+      marker.floorId === undefined ? undefined : entranceFor(interiors, marker.floorId);
+    if (entrance !== undefined) return [[entrance.position.x, entrance.position.y]];
+    const { x, y } = marker.position;
+    return marker.kind === "area"
+      ? [
+          [x - marker.radius, y - marker.radius],
+          [x + marker.radius, y + marker.radius],
+        ]
+      : [[x, y]];
+  });
+}
+
+// docs/ui.md §6.13, Journal order. "suggested": main quests in story order, the others by
+// suggested level; "title": A to Z.
+export type JournalOrder = "suggested" | "title";
+
+export interface JournalEntry {
+  readonly quest: Quest;
+  readonly title: string;
+}
+
+export function orderJournal<E extends JournalEntry>(
+  entries: ReadonlyArray<E>,
+  order: JournalOrder,
+  language: string | undefined,
+): ReadonlyArray<E> {
+  const collator = new Intl.Collator(language);
+  const byTitle = (left: JournalEntry, right: JournalEntry) =>
+    collator.compare(left.title, right.title);
+  const byLevel = (left: JournalEntry, right: JournalEntry) =>
+    (left.quest.level ?? Infinity) - (right.quest.level ?? Infinity) ||
+    (left.quest.part ?? 0) - (right.quest.part ?? 0) ||
+    byTitle(left, right);
+  if (order === "title") return entries.toSorted(byTitle);
+  if (entries.some(({ quest }) => quest.type !== "main")) return entries.toSorted(byLevel);
+  return storyOrder(entries, byLevel);
+}
+
+// The lowest-level quest whose listed predecessors are all placed comes next, so a chain keeps the
+// order of `after` and quests the graph does not link fall in by level.
+function storyOrder<E extends JournalEntry>(
+  entries: ReadonlyArray<E>,
+  byLevel: (left: JournalEntry, right: JournalEntry) => number,
+): ReadonlyArray<E> {
+  const listed = new Set(entries.map(({ quest }) => quest.id));
+  const placed = new Set<QuestId>();
+  const left = entries.toSorted(byLevel);
+  const ordered: Array<E> = [];
+  while (left.length > 0) {
+    const ready = left.findIndex(({ quest }) =>
+      (quest.after ?? []).every(({ quest: before }) => !listed.has(before) || placed.has(before)),
+    );
+    // A loop of predecessors would leave none ready; the lowest level then goes first.
+    const [next] = left.splice(Math.max(ready, 0), 1);
+    if (next === undefined) break;
+    placed.add(next.quest.id);
+    ordered.push(next);
+  }
+  return ordered;
+}
+
+// The journal filter: every word must start a word of the title, as the search folds them.
+export function matchesFilter(title: string, filter: string): boolean {
+  const words = tokenize(fold(filter));
+  if (words.length === 0) return true;
+  const titleWords = tokenize(fold(title));
+  return words.every((word) => titleWords.some((each) => each.startsWith(word)));
 }

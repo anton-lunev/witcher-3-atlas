@@ -1,14 +1,26 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { FloorId, QuestId, QuestLocation, WorldPosition } from "../../src/data/schema.ts";
+import {
+  FloorId,
+  Quest,
+  QuestId,
+  QuestLocation,
+  StringsFile,
+  WorldPosition,
+} from "../../src/data/schema.ts";
 import {
   entranceFor,
   focusOf,
   hiddenCount,
   mapMarkers,
   markersOf,
+  matchesFilter,
+  objectiveRows,
+  orderJournal,
   questEntries,
+  questPoints,
   visibleObjectives,
+  type JournalEntry,
 } from "../../src/quests/model.ts";
 import {
   Q1,
@@ -225,4 +237,107 @@ test("the search entries are quest titles and nothing else", () => {
     { id: Q2, text: "The Fixture Contract", kind: "quest" },
   ]);
   expect(questEntries(index, undefined)).toEqual([]);
+});
+
+test("objectives a quest repeats with one text read as one line at the first one's place", () => {
+  const repeated = Schema.decodeSync(StringsFile)({
+    locale: "en",
+    strings: { ...strings.strings, "9000407": "Search the old orchard. " },
+  });
+  const rows = objectiveRows(errand!, true, repeated);
+  expect(rows.map(({ text }) => text)).toEqual([
+    "Read the notice at the crossing.",
+    "Search the old orchard.",
+    "Find the strongbox in the vault.",
+    "Wait until dusk.",
+    "Open the sealed door.",
+  ]);
+  const orchard = rows[1]!;
+  expect(orchard.ids.map((id) => id.slice(-1))).toEqual(["2", "5"]);
+  expect(orchard.locations.map(({ _tag }) => _tag)).toEqual(["SearchArea", "MobileTarget"]);
+  expect(objectiveRows(errand!, false, repeated).map(({ ids }) => ids.length)).toEqual([1, 1]);
+});
+
+const link = (before: string) => ({ quest: before, titleStringId: "1" });
+const quest = (id: string, level: number | undefined, after: ReadonlyArray<string> = []) => {
+  const [first, ...rest] = after;
+  return Schema.decodeSync(Quest)({
+    id,
+    type: "main",
+    titleStringId: "1",
+    expansion: "base",
+    journal: { bundle: "b", depotPath: "p" },
+    starts: [],
+    objectives: [],
+    ...(level === undefined ? {} : { level }),
+    ...(first === undefined ? {} : { after: [link(first), ...rest.map(link)] }),
+  });
+};
+const entry = (title: string, level: number | undefined, after: ReadonlyArray<string> = []) => ({
+  quest: quest(title, level, after),
+  title,
+});
+const titles = (entries: ReadonlyArray<JournalEntry>) => entries.map(({ title }) => title);
+
+test("main quests follow the story: a quest never comes before one it starts after", () => {
+  const entries = [
+    entry("Epilogue", 5, ["Finale"]),
+    entry("Finale", 30, ["Opening"]),
+    entry("Opening", 10),
+    entry("Side story", 12),
+    entry("Unlevelled", undefined),
+  ];
+  expect(titles(orderJournal(entries, "suggested", "en"))).toEqual([
+    "Opening",
+    "Side story",
+    "Finale",
+    "Epilogue",
+    "Unlevelled",
+  ]);
+  expect(titles(orderJournal(entries, "title", "en"))).toEqual([
+    "Epilogue",
+    "Finale",
+    "Opening",
+    "Side story",
+    "Unlevelled",
+  ]);
+});
+
+test("a loop of predecessors still lists every quest, the lower level first", () => {
+  const entries = [entry("B", 7, ["A"]), entry("A", 8, ["B"])];
+  expect(titles(orderJournal(entries, "suggested", "en"))).toEqual(["B", "A"]);
+});
+
+test("other quest types go by suggested level, then title, those without a level last", () => {
+  const side = (title: string, level: number | undefined) => ({
+    quest: { ...quest(title, level), type: "secondary" as const },
+    title,
+  });
+  const entries = [side("Zed", 3), side("Alpha", undefined), side("Beta", 3), side("Gamma", 1)];
+  expect(titles(orderJournal(entries, "suggested", "en"))).toEqual([
+    "Gamma",
+    "Beta",
+    "Zed",
+    "Alpha",
+  ]);
+});
+
+test("the journal filter matches the start of each word, ignoring case and accents", () => {
+  expect(matchesFilter("Family Matters", "fam mat")).toBe(true);
+  expect(matchesFilter("Family Matters", "MATT")).toBe(true);
+  expect(matchesFilter("Ciri's Story: The Race", "race ciri")).toBe(true);
+  expect(matchesFilter("Family Matters", "atters")).toBe(false);
+  expect(matchesFilter("Pyres of Novigrad", "  ")).toBe(true);
+  expect(matchesFilter("Śluby", "slub")).toBe(true);
+});
+
+test("a quest's places are its shown objectives, indoor ones at their entrance, and areas whole", () => {
+  expect(questPoints(errand!, false, interiors)).toEqual([
+    [60, -60],
+    [95, -105],
+    [145, -55],
+  ]);
+  expect(questPoints(errand!, true, interiors)).toContainEqual([145, -170]);
+  // With no objective marker the starts stand in.
+  expect(questPoints({ ...errand!, objectives: [] }, false, interiors)).toEqual([[60, -60]]);
 });
