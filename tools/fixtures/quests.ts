@@ -446,7 +446,7 @@ const graphBlocks = (blocks: ReadonlyArray<number>): FixtureProperty =>
   );
 
 /** A `CJournalPath` with `guid`, and `child` when given. */
-const journalPath = (parent: number, value: string, child?: number): FixtureChunk => ({
+export const journalPath = (parent: number, value: string, child?: number): FixtureChunk => ({
   className: "CJournalPath",
   parent,
   properties: [
@@ -459,14 +459,14 @@ const journalPath = (parent: number, value: string, child?: number): FixtureChun
   ],
 });
 
-const journalBlock = (parent: number, path: number): FixtureChunk => ({
+export const journalBlock = (parent: number, path: number): FixtureChunk => ({
   className: "CJournalQuestBlock",
   parent,
   properties: [prop("questEntry", "ptr:CJournalPath", { chunk: path })],
 });
 
 /** A block's `cachedConnections`: one output socket to each target chunk's input socket. */
-const connections = (
+export const connections = (
   targets: ReadonlyArray<readonly [chunk: number, socket: string]>,
 ): FixtureProperty =>
   prop("cachedConnections", "array:2,0,SCachedConnections", [
