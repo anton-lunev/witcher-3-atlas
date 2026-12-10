@@ -1,15 +1,20 @@
 /// <reference types="@vitest/browser-playwright" />
 import { Schema } from "effect";
+import OlFeature from "ol/Feature";
 import OlMap from "ol/Map";
 import View from "ol/View";
+import Point from "ol/geom/Point";
+import type BaseLayer from "ol/layer/Base";
 import type VectorLayer from "ol/layer/Vector";
+import type { Pixel } from "ol/pixel";
+import { getUid } from "ol/util";
 import { Projection } from "ol/proj";
 import type { FeatureLike } from "ol/Feature";
 import type Cluster from "ol/source/Cluster";
 import { Style } from "ol/style";
 import { HOVER_GLOW_OPACITY } from "../../src/map/symbols.ts";
 import "../../src/map/atlas-map.css";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import {
   FeatureId,
@@ -18,19 +23,25 @@ import {
   type Feature as AtlasFeature,
 } from "../../src/data/schema.ts";
 import {
+  PIN_OVERLAY,
   clusterMembers,
   createFeatureLayer,
+  setLayerGrouping,
+  setLayerHover,
   setLayerLabels,
   setLayerSelection,
   setLayerSplitResolution,
+  withinRestingSprite,
 } from "../../src/map/features.ts";
 import { featureLabel } from "../../src/data/names.ts";
 import { MOVE_DURATION_MS, moveTo } from "../../src/map/motion.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import {
   CLUSTER_FIT_PADDING,
+  HIT_TOLERANCE,
   HOVER_DELAY_MS,
   attachMapInteractions,
+  pinAt,
   type ClusterTarget,
 } from "../../src/map/selection.ts";
 import { pinArtSet, wait } from "../browser.ts";
@@ -435,4 +446,215 @@ test("Enter on a control inside the map is not reported and not prevented", asyn
   await userEvent.keyboard("{Enter}");
   expect(log).toEqual([]);
   expect(prevented).toEqual([false]);
+});
+
+test("a press and a move within the drag tolerance hover nothing, and the release goes inside", async () => {
+  const { target, log, at } = await mount();
+  const { position } = at(-100, -100);
+  const init = {
+    bubbles: true,
+    cancelable: true,
+    clientX: position.x,
+    clientY: position.y,
+    pointerId: 1,
+    pointerType: "mouse",
+    isPrimary: true,
+    button: 0,
+  };
+  const viewport = target.querySelector(".ol-viewport")!;
+  viewport.dispatchEvent(new PointerEvent("pointerdown", { ...init, buttons: 1 }));
+  // a move within the drag tolerance, with the button down: not a drag, yet no hover
+  viewport.dispatchEvent(new PointerEvent("pointermove", { ...init, buttons: 1 }));
+  await wait(HOVER_DELAY_MS + 150);
+  expect(target.hasAttribute("data-over-pin")).toBe(false);
+  expect(log).toEqual([]);
+  document.dispatchEvent(new PointerEvent("pointerup", { ...init, buttons: 0 }));
+  await expect.poll(() => log).toEqual([`inside:cave.t:${DOOR}`]);
+});
+
+// The hit test as it was before the spatial index: OpenLayers' pixel hit detection of every pin
+// within the render buffer, then the resting sprite and the nearest anchor.
+const pixelHitAt = (map: OlMap, pixel: Pixel) => {
+  let nearest: { readonly pin: FeatureLike; readonly layer: BaseLayer } | undefined;
+  let nearestDistanceSq = Number.POSITIVE_INFINITY;
+  map.forEachFeatureAtPixel(
+    pixel,
+    (pin, layer) => {
+      const geometry = pin instanceof OlFeature ? pin.getGeometry() : undefined;
+      if (!(geometry instanceof Point)) return;
+      const [x = 0, y = 0] = map.getPixelFromCoordinate(geometry.getCoordinates());
+      const dx = (pixel[0] ?? 0) - x;
+      const dy = (pixel[1] ?? 0) - y;
+      if (!withinRestingSprite(layer, pin, dx, dy, HIT_TOLERANCE)) return;
+      if (dx * dx + dy * dy < nearestDistanceSq) {
+        nearest = { pin, layer };
+        nearestDistanceSq = dx * dx + dy * dy;
+      }
+    },
+    { hitTolerance: HIT_TOLERANCE, layerFilter: (layer) => layer.get("overlay") === PIN_OVERLAY },
+  );
+  return nearest;
+};
+
+/** Where the hit test and the pixel hit detection disagree, at every other pixel of the map. */
+const hitDifferences = (map: OlMap, tag: (hit: ReturnType<typeof pinAt>) => string) => {
+  const differ: Array<string> = [];
+  let hits = 0;
+  for (let y = 0; y < 400; y += 2) {
+    for (let x = 0; x < 400; x += 2) {
+      const ours = tag(pinAt(map, [x, y]));
+      const theirs = tag(pixelHitAt(map, [x, y]));
+      if (ours !== theirs) differ.push(`${x},${y}: ${ours} / ${theirs}`);
+      if (ours !== "none") hits += 1;
+    }
+  }
+  return { differ, hits };
+};
+
+/** The parity scene, turned by `rotation`. */
+const compareHits = async (rotation = 0) => {
+  const named = feature("named", "RoadSign", 100, 100, { nameStringId: "1053361" });
+  const { map, pins, settled } = await mount({
+    features: [
+      // the selected pin's glow reaches over the next one, 42 px away
+      feature("chosen", "RoadSign", 0, 0),
+      feature("next", "RoadSign", 42, 0),
+      // a cluster of one type with its count, hovered; a mixed cluster's badge; a badge of one
+      feature("one", "RoadSign", -100, 60),
+      feature("two", "RoadSign", -90, 60),
+      feature("mixed", "Harbor", 100, -100),
+      feature("other", "RoadSign", 105, -100),
+      feature("lone", "Harbor", -120, -120),
+      named,
+    ],
+    art: ART,
+  });
+  // a second pin layer on top, one of its pins on the next pin's point
+  const dense = createFeatureLayer(
+    [feature("herb", "RoadSign", 42, 0), feature("bush", "RoadSign", 60, -40)],
+    { hiddenCategories: [], hiddenExpansions: [] },
+    ART,
+    true,
+  );
+  map.addLayer(dense);
+  setLayerSelection(pins, Schema.decodeSync(FeatureId)("fixture-land/RoadSign/chosen"));
+  // as long as the longest label of the build of 2026-12-09, whose end lies far from the pin
+  setLayerLabels(pins, new Map([[named.id, "The Bloody Baron's Crow's Perch Keep"]]));
+  await settled();
+  const hovered = pins
+    .getSource()!
+    .getFeatures()
+    .find(
+      (cluster) =>
+        clusterMembers(cluster).length === 2 && clusterMembers(cluster)[0]?.endsWith("one"),
+    );
+  setLayerHover(pins, hovered);
+  map.getView().setRotation(rotation);
+  await settled();
+  return hitDifferences(map, (hit) =>
+    hit === undefined
+      ? "none"
+      : `${hit.layer === dense ? "dense" : "pins"}:${clusterMembers(hit.pin).join(",")}`,
+  );
+};
+
+test("at every pixel the hit test takes the pin OpenLayers' pixel hit detection takes", async () => {
+  const { differ, hits } = await compareHits();
+  expect(differ).toEqual([]);
+  // every pin is hit somewhere
+  expect(hits).toBeGreaterThan(1000);
+}, 60_000);
+
+test("at a device pixel ratio of 2 the hit test still takes the pixel hit detection's pin", async () => {
+  await cdp().send("Emulation.setDeviceMetricsOverride", {
+    width: 800,
+    height: 600,
+    deviceScaleFactor: 2,
+    mobile: false,
+  });
+  try {
+    expect(window.devicePixelRatio).toBe(2);
+    const { differ, hits } = await compareHits();
+    expect(differ).toEqual([]);
+    expect(hits).toBeGreaterThan(1000);
+  } finally {
+    await cdp().send("Emulation.clearDeviceMetricsOverride", {});
+  }
+}, 60_000);
+
+for (const [name, rotation] of [
+  ["45°", Math.PI / 4],
+  ["90°", Math.PI / 2],
+] as const) {
+  test(`on a map turned ${name} the hit test still takes the pixel hit detection's pin`, async () => {
+    const { differ, hits } = await compareHits(rotation);
+    expect(differ).toEqual([]);
+    expect(hits).toBeGreaterThan(1000);
+  }, 60_000);
+}
+
+test("with grouping off, of pins at one spot the top one is hit, and a hovered one over the rest", async () => {
+  const { map, pins, settled } = await mount({
+    features: [-150, -50, 50, 150].flatMap((x, at) => [
+      feature(`r${at}`, "RoadSign", x, 0),
+      feature(`h${at}`, "Harbor", x, 0),
+    ]),
+    art: ART,
+  });
+  setLayerGrouping(pins, false);
+  await settled();
+  // the lower of one pair: hovered, it is drawn over the other
+  const [lower] = pins
+    .getSource()!
+    .getFeatures()
+    .filter((pin) => clusterMembers(pin)[0]?.endsWith("1"))
+    .toSorted((one, other) => Number(getUid(one)) - Number(getUid(other)));
+  setLayerHover(pins, lower);
+  await settled();
+  const { differ, hits } = hitDifferences(map, (hit) =>
+    hit === undefined ? "none" : clusterMembers(hit.pin).join(","),
+  );
+  expect(differ).toEqual([]);
+  expect(hits).toBeGreaterThan(500);
+}, 60_000);
+
+// 17 px right of the anchor: inside the image and the resting box, 7 px past the ring's ink
+const offRing = async (tag = "") => {
+  const lone = feature("lone", "RoadSign", 0, 0);
+  const art = await pinArtSet(["RoadSign"]);
+  // OpenLayers shares an icon by its image's URL, so a tagged copy gets a mask of its own.
+  const image = new Image();
+  image.src = `${art.images.get("RoadSign")?.src}${encodeURIComponent(`<!--${tag}-->`)}`;
+  await image.decode();
+  const { map } = await mount({
+    features: [lone],
+    art: { ...art, images: new Map([["RoadSign", image]]) },
+  });
+  const [x = 0, y = 0] = map.getPixelFromCoordinate([0, 0]);
+  return () => pinAt(map, [x + 17, y])?.pin;
+};
+
+test("a point past a pin's ink but inside its box misses", async () => {
+  const at = await offRing();
+  expect(at()).toBeUndefined();
+});
+
+test("a pin image that cannot be read back counts its whole box, with one warning", async () => {
+  const at = await offRing("tainted");
+  const reads = vi
+    .spyOn(CanvasRenderingContext2D.prototype, "getImageData")
+    .mockImplementation(() => {
+      throw new DOMException("tainted", "SecurityError");
+    });
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    expect([at(), at()].map((pin) => (pin === undefined ? [] : clusterMembers(pin)))).toEqual([
+      ["fixture-land/RoadSign/lone"],
+      ["fixture-land/RoadSign/lone"],
+    ]);
+    expect(warn).toHaveBeenCalledTimes(1);
+  } finally {
+    reads.mockRestore();
+    warn.mockRestore();
+  }
 });

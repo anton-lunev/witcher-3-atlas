@@ -29,7 +29,7 @@ test("the page has the screen colour, the text colour and the atlas family (sect
   await render(<p>{LABEL}</p>);
   const body = getComputedStyle(document.body);
   expect([body.backgroundColor, body.color, body.fontVariantNumeric]).toEqual([
-    "rgb(4, 4, 4)",
+    "rgb(0, 0, 0)",
     "rgb(223, 222, 222)",
     "lining-nums",
   ]);
