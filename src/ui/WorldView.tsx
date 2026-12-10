@@ -609,7 +609,8 @@ function RegionList(props: {
       <h2 id={heading} className={`${HINT_LABEL} mb-2.5`}>
         {props.heading}
       </h2>
-      <ul aria-labelledby={heading} className="flex flex-col items-start gap-2.5">
+      {/* One width for the list's buttons: the widest name's. */}
+      <ul aria-labelledby={heading} className="inline-grid max-w-full gap-2.5">
         {props.items.map((item) => (
           <li key={item.key}>
             <Button
@@ -620,7 +621,7 @@ function RegionList(props: {
                   search={item.hub?.camera ?? {}}
                 />
               }
-              className={TEXT_BUTTON}
+              className={`${TEXT_BUTTON} flex w-full`}
             >
               {item.name}
             </Button>
