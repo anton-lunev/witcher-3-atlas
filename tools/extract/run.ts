@@ -244,7 +244,7 @@ async function extractOpened(
           sources: questSources,
           places,
           features,
-          interiors: interiors?.index,
+          floorAt: interiors?.floorAt,
         },
         tiles.bounds,
       );

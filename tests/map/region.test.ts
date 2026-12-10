@@ -3,13 +3,12 @@ import { expect, test } from "vitest";
 import { RegionManifest, WorldPoint } from "../../src/data/schema.ts";
 import {
   availableLayers,
+  baseMap,
   coverResolution,
-  effectiveLayer,
   fitFor,
   layerExtent,
   pixelToWorld,
   projectionFor,
-  stepLayer,
   tileGridFor,
   tileUrl,
   viewExtent,
@@ -66,12 +65,31 @@ const world = (x: number, y: number): WorldPoint => Schema.decodeSync(WorldPoint
 const DOWNWARREN = world(1446.2646484375, -328.7046813964844);
 const BASE = "/data/regions/velen-novigrad/";
 
-test("layer stepping wraps in both directions and starts at the first layer when no layer is set", () => {
-  expect(stepLayer(MANIFEST, "outdoor", 1)).toBe("regional");
-  expect(stepLayer(MANIFEST, "regional", -1)).toBe("outdoor");
-  expect(stepLayer(MANIFEST, undefined, 1)).toBe("outdoor");
-  expect(stepLayer(MANIFEST, undefined, 0)).toBe("regional");
-  expect(stepLayer(manifestOf([]), undefined, 1)).toBeUndefined();
+test("one base map: the regional art, and the minimap over it below the art's finest resolution where it is finer", () => {
+  // Velen: the minimap's 0.366 m per pixel is finer than the art's 0.526
+  expect(baseMap(MANIFEST)).toEqual({
+    base: painted,
+    detail: { layer: minimap, below: 0.52642822265625 },
+  });
+  // Skellige, Toussaint and four more: a minimap as fine as the art adds nothing and is not drawn
+  const asFine = manifestOf([PAINTED, { ...MINIMAP, resolutions: [2.1, 1.05, 0.52642822265625] }]);
+  expect(baseMap(asFine)?.detail).toBeUndefined();
+  const outdoorOnly = manifestOf([
+    { _tag: "Unavailable", kind: "regional", reason: "not-in-build" },
+    MINIMAP,
+  ]);
+  expect(baseMap(outdoorOnly)).toEqual({
+    base: availableLayers(outdoorOnly)[0],
+    detail: undefined,
+  });
+  expect(
+    baseMap(
+      manifestOf([
+        { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
+        { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
+      ]),
+    ),
+  ).toBeUndefined();
 });
 
 test("world to pixel and back, on both layers", () => {
@@ -128,7 +146,7 @@ test("a layer with one resolution has a one-level grid, zoom limits from that re
   expect(tileGridFor(single).getMinZoom()).toBe(0);
   expect(tileGridFor(single).getMaxZoom()).toBe(0);
   expect(viewLimits(manifestOf([single]))).toEqual({
-    minResolution: 1.0528564453125,
+    minResolution: 0.52642822265625,
     maxResolution: 2.105712890625,
   });
   expect(tileUrl(single, BASE, 0, 1, 0)).toBe(
@@ -138,21 +156,13 @@ test("a layer with one resolution has a one-level grid, zoom limits from that re
   expect(tileUrl(single, BASE, 1, 1, 0)).toBeUndefined(); // no level 1
 });
 
-test("the projection, the layer fallback and the zoom limits come from the manifest", () => {
+test("the projection and the zoom limits come from the manifest", () => {
   const projection = projectionFor(MANIFEST);
   expect(projection.getCode()).toBe("atlas:velen-novigrad");
   expect(projection.getUnits()).toBe("m");
   expect(projection.getExtent()).toEqual([
     -2105.712890625, -2147.8271484375, 3832.3974609375, 3305.96923828125,
   ]);
-  expect(effectiveLayer(MANIFEST, undefined)).toBe("regional");
-  expect(effectiveLayer(MANIFEST, "outdoor")).toBe("outdoor");
-  const outdoorOnly = manifestOf([
-    { _tag: "Unavailable", kind: "regional", reason: "not-in-build" },
-    MINIMAP,
-  ]);
-  expect(effectiveLayer(outdoorOnly, "regional")).toBe("outdoor");
-  expect(effectiveLayer(outdoorOnly, undefined)).toBe("outdoor");
   const none = manifestOf(
     [
       { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
@@ -160,8 +170,8 @@ test("the projection, the layer fallback and the zoom limits come from the manif
     ],
     { minX: -256, minY: -128, maxX: 256, maxY: 128 },
   );
-  expect(effectiveLayer(none, "outdoor")).toBeUndefined();
-  expect(viewLimits(MANIFEST)).toEqual({ minResolution: 0.18310546875, maxResolution: 23.4375 });
+  // the minimap's 0.366 enlarged four times: Velen's floor plans' own 0.0916 m per pixel
+  expect(viewLimits(MANIFEST)).toEqual({ minResolution: 0.091552734375, maxResolution: 23.4375 });
   expect(viewLimits(none)).toEqual({ minResolution: 0.015625, maxResolution: 1 });
 });
 
@@ -194,7 +204,7 @@ test("the view's extent is the bounds, each side grown to at least 512 m around 
   const pointWithArtwork = manifestOf([PAINTED], { minX: 100, minY: 50, maxX: 100, maxY: 50 });
   expect(viewExtent(pointWithArtwork)).toEqual([-156, -206, 356, 306]);
   expect(viewLimits(pointWithArtwork)).toEqual({
-    minResolution: 0.263214111328125,
+    minResolution: 0.1316070556640625,
     maxResolution: 8.4228515625,
   });
 });

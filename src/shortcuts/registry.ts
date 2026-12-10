@@ -20,12 +20,6 @@ export const shortcuts = [
     hint: (t) => t("shortcuts.hints.close"),
   },
   {
-    id: "layer",
-    hotkey: "L",
-    label: (t) => t("shortcuts.layer"),
-    hint: (t) => t("shortcuts.hints.layer"),
-  },
-  {
     id: "filters",
     hotkey: "F",
     label: (t) => t("shortcuts.filters"),

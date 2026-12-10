@@ -44,6 +44,11 @@ const LABEL_BASELINE = 34.68;
 // docs/ui.md section 12.
 const COUNT_BOX_HEIGHT = 24;
 const COUNT_BOX_INSET = 4;
+// docs/ui.md section 12: the level badge of an indoor pin, smaller than the count box and at the
+// symbol's lower right, so it is not read as a count.
+const LEVEL_BOX_HEIGHT = 18;
+const LEVEL_TEXT = 15;
+const LEVEL_BOX_INSET = 3;
 // docs/ui.md section 4.5: a canvas shadow's blur is 2σ of the game's three box blurs.
 const LABEL_SHADOW_BLUR = 2 * Math.sqrt((3 * (2 ** 2 - 1)) / 12);
 const LABEL_SHADOW_DISTANCE = 1;
@@ -73,8 +78,9 @@ function drawCount(
   y: number,
   tokens: MapTokens,
   pixelRatio: number,
+  size = BADGE_TEXT,
 ): void {
-  context.font = fontOf(BADGE_TEXT * pixelRatio, tokens);
+  context.font = fontOf(size * pixelRatio, tokens);
   context.textAlign = "center";
   context.textBaseline = "middle";
   context.fillStyle = tokens.badgeText;
@@ -117,6 +123,31 @@ function countSprite(above: number, text: string, tokens: MapTokens, pixelRatio:
   return {
     canvas,
     anchor: [-Math.round(COUNT_BOX_OFFSET * pixelRatio), Math.round(above + boxHeight / 2)],
+  };
+}
+
+// `below` is device px from the anchor down to the box's centre.
+function levelSprite(below: number, text: string, tokens: MapTokens, pixelRatio: number): Sprite {
+  const line = badgeLine(pixelRatio);
+  const boxWidth = Math.ceil(
+    Math.max(
+      measureText(text, fontOf(LEVEL_TEXT * pixelRatio, tokens)).width +
+        2 * LEVEL_BOX_INSET * pixelRatio,
+      LEVEL_BOX_HEIGHT * pixelRatio,
+    ),
+  );
+  const boxHeight = Math.ceil(LEVEL_BOX_HEIGHT * pixelRatio);
+  const canvas = canvasOf(boxWidth, boxHeight);
+  const context = context2d(canvas);
+  context.fillStyle = tokens.badgeFill;
+  context.fillRect(0, 0, boxWidth, boxHeight);
+  context.lineWidth = line;
+  context.strokeStyle = tokens.accent;
+  context.strokeRect(line / 2, line / 2, boxWidth - line, boxHeight - line);
+  drawCount(context, text, boxWidth / 2, boxHeight / 2, tokens, pixelRatio, LEVEL_TEXT);
+  return {
+    canvas,
+    anchor: [-Math.round(COUNT_BOX_OFFSET * pixelRatio), Math.round(boxHeight / 2 - below)],
   };
 }
 
@@ -203,14 +234,28 @@ export class PinStyles {
     this.clear();
   }
 
-  pin(pinType: string, selected: boolean, hovered = false): Style | Array<Style> {
-    return this.cached(
-      this.cache,
-      `pin|${pinType}|${selected}|${hovered}`,
-      () =>
+  // `level`: the level number of an indoor pin whose level the map does not draw.
+  pin(pinType: string, selected: boolean, hovered = false, level?: number): Style | Array<Style> {
+    return this.cached(this.cache, `pin|${pinType}|${selected}|${hovered}|${level ?? ""}`, () => {
+      const styles =
         this.symbolStyles(pinType, selected, hovered) ??
-        this.badgeStyles(this.badge(1), selected, hovered),
-    );
+        this.badgeStyles(this.badge(1), selected, hovered);
+      if (level === undefined) return styles;
+      const symbol = this.art?.symbols.get(pinType);
+      // The box's centre on the symbol's lower edge, or the badge's.
+      const below =
+        symbol === undefined
+          ? (BADGE_DIAMETER / 2) * this.pixelRatio
+          : Math.ceil(
+              ((symbol.viewBox[1] + symbol.viewBox[3]) * MAP_SCALE * this.pixelRatio) /
+                TWIPS_PER_PIXEL,
+            );
+      const text = formatNumber(level, this.language());
+      return [
+        ...(Array.isArray(styles) ? styles : [styles]),
+        this.style(levelSprite(below, text, this.tokens, this.pixelRatio), selected || hovered),
+      ];
+    });
   }
 
   cluster(

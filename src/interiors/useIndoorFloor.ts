@@ -7,7 +7,7 @@ import { useRegionSearch } from "../state/url.ts";
 import { focusedPlanAtom } from "./indoor-state.ts";
 import { findFloor } from "./model.ts";
 import { drawnAt } from "./overlay.ts";
-import { findPlan, levelOfFloor, plansOf, stopOf } from "./plans.ts";
+import { findPlan, levelFloor, levelOfFloor, nearestLevel, plansOf, stopOf } from "./plans.ts";
 
 // A pin shown in the whole plan: an entrance drawn on it, or an indoor pin in the level list.
 export interface PlanPin {
@@ -61,7 +61,7 @@ export function useIndoorFloor(args: {
         : stopOf(plan, open.floor.id)
       : focus === undefined || asked === undefined || askedPlan !== focus
         ? 0
-        : levelOfFloor(focus, asked);
+        : nearestLevel(focus, asked);
   const stepTo = (next: number) => {
     const floor = stops[next];
     return floor === undefined ? undefined : () => setSearch({ floor }, { replace: true });
@@ -126,11 +126,13 @@ export function useIndoorFloor(args: {
           : floor,
         feature,
       ),
+    // With indoor maps the pin's floor, or an entrance's level, stays in the URL for the map to draw.
     showPin: (pin: PlanPin) => {
-      setSearch(
-        { sel: pin.featureId, floor: undefined },
-        { replace: true, state: { floorOpened: false } },
-      );
+      const own = byId.get(pin.featureId)?.floorId;
+      const floor = !indoorMaps
+        ? undefined
+        : (own ?? (plan === undefined ? undefined : levelFloor(plan, pin.level)));
+      setSearch({ sel: pin.featureId, floor }, { replace: true, state: { floorOpened: false } });
       if (map !== undefined) moveTo(map.getView(), [pin.position.x, pin.position.y]);
     },
     changeFloor: (floor: FloorId) => setSearch({ floor }, { replace: true }),

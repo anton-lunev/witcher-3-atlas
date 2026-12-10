@@ -6,17 +6,20 @@ import VectorSource from "ol/source/Vector";
 import Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
 import type { InteriorId, InteriorIndex } from "../data/schema.ts";
-import { FOOTPRINT_LAYER_Z } from "../map/layer-order.ts";
+import { INDOOR_LAYER_Z } from "../map/layer-order.ts";
 import { RADIANS_PER_DEGREE, type PlanePoint } from "./model.ts";
 import { isBuilding, pictureCorners, plansOf, type Plan } from "./plans.ts";
 
-// Under the footprints and the pins, over the artwork.
-const OVERLAY_Z = FOOTPRINT_LAYER_Z - 1;
 // Metres per screen pixel at which plans appear (docs/ui.md, 6.17).
 export const CAVE_MAX_RESOLUTION = 1.5;
 export const BUILDING_MAX_RESOLUTION = 0.5;
-// The artwork stays faintly visible through a picture, so a cave still reads against the land above.
-const OVERLAY_OPACITY = 0.85;
+// A building's storey lets the street around it show faintly; a cave hides the land above it and
+// darkens a soft band round its passages (docs/ui.md, 6.17).
+const BUILDING_OPACITY = 0.85;
+const SHADE_OPACITY = 0.7;
+const SHADE_METRES = 6;
+// The shade is drawn small and stretched: a blur needs no detail.
+const SHADE_MAX_PIXELS = 256;
 
 export const drawnAt = (plan: Plan, resolution: number): boolean =>
   resolution <= (isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION);
@@ -25,6 +28,7 @@ export const drawnAt = (plan: Plan, resolution: number): boolean =>
 interface Drawn {
   readonly plan: Plan;
   readonly level: number;
+  readonly underground: boolean;
   readonly minZ: number;
   readonly src: string;
   readonly centre: PlanePoint;
@@ -34,8 +38,9 @@ interface Drawn {
 }
 
 function drawnPictures(index: InteriorIndex, baseUrl: string): ReadonlyArray<Drawn> {
-  return plansOf(index).flatMap((plan) =>
-    plan.levels.flatMap((pieces, level): ReadonlyArray<Drawn> => {
+  return plansOf(index).flatMap((plan) => {
+    const underground = !isBuilding(plan);
+    return plan.levels.flatMap((pieces, level): ReadonlyArray<Drawn> => {
       const joined = plan.images[level];
       if (joined !== undefined) {
         const halfW = (joined.image.width * joined.metresPerPixel) / 2;
@@ -45,6 +50,7 @@ function drawnPictures(index: InteriorIndex, baseUrl: string): ReadonlyArray<Dra
           {
             plan,
             level,
+            underground,
             minZ: Math.min(...pieces.map(({ minZ }) => minZ)),
             src: baseUrl + joined.image.path,
             centre: joined.centre,
@@ -62,6 +68,7 @@ function drawnPictures(index: InteriorIndex, baseUrl: string): ReadonlyArray<Dra
       return pieces.map((floor) => ({
         plan,
         level,
+        underground,
         minZ: floor.minZ,
         src: baseUrl + floor.image.path,
         centre: floor.centre,
@@ -69,8 +76,35 @@ function drawnPictures(index: InteriorIndex, baseUrl: string): ReadonlyArray<Dra
         metresPerPixel: floor.metresPerPixel,
         corners: pictureCorners(floor),
       }));
-    }),
-  );
+    });
+  });
+}
+
+// The picture's drawn pixels, blurred and black, at most SHADE_MAX_PIXELS on a side.
+async function shadeOf(
+  drawn: Drawn,
+): Promise<{ readonly canvas: HTMLCanvasElement; readonly perPixel: number }> {
+  const image = new Image();
+  image.src = drawn.src;
+  await image.decode();
+  const scale = Math.min(1, SHADE_MAX_PIXELS / Math.max(image.naturalWidth, image.naturalHeight));
+  const perPixel = drawn.metresPerPixel / scale;
+  const blur = SHADE_METRES / perPixel;
+  const pad = Math.ceil(2 * blur);
+  const width = Math.ceil(image.naturalWidth * scale);
+  const height = Math.ceil(image.naturalHeight * scale);
+  const canvas = document.createElement("canvas");
+  canvas.width = width + 2 * pad;
+  canvas.height = height + 2 * pad;
+  const context = canvas.getContext("2d");
+  if (context === null) throw new Error("a canvas without a 2d context");
+  context.filter = `blur(${blur}px)`;
+  context.drawImage(image, pad, pad, width, height);
+  context.filter = "none";
+  context.globalCompositeOperation = "source-in";
+  context.fillStyle = "#000";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  return { canvas, perPixel };
 }
 
 export interface IndoorOverlay {
@@ -93,7 +127,12 @@ export function createIndoorOverlay(
       corners.map(({ x, y }) => Math.hypot(x - centre.x, y - centre.y)),
     ),
   );
-  const drawnOf = new Map<string, { readonly drawn: Drawn; readonly style: Style }>();
+  interface Entry {
+    readonly drawn: Drawn;
+    readonly style: Style;
+    shade: { readonly style: Style; readonly perPixel: number } | "loading" | undefined;
+  }
+  const drawnOf = new Map<string, Entry>();
   const entryOf = (feature: { getId(): string | number | undefined }) =>
     drawnOf.get(String(feature.getId()));
   const features = pictures.map((drawn, at) => {
@@ -102,18 +141,41 @@ export function createIndoorOverlay(
     const ring = drawn.corners.map(({ x, y }) => [x, y]);
     const feature = new Feature(new Polygon([[...ring, ...ring.slice(0, 1)]]));
     // The game turns the picture by −yaw on a screen whose y points down (docs/data-sources.md).
-    const icon = new Icon({ src: drawn.src, rotation: -drawn.yaw * RADIANS_PER_DEGREE });
-    const style = new Style({ image: icon, geometry: new Point([drawn.centre.x, drawn.centre.y]) });
+    const rotation = -drawn.yaw * RADIANS_PER_DEGREE;
+    const icon = new Icon({
+      src: drawn.src,
+      rotation,
+      opacity: drawn.underground ? 1 : BUILDING_OPACITY,
+    });
+    const centre = new Point([drawn.centre.x, drawn.centre.y]);
+    const style = new Style({ image: icon, geometry: centre, zIndex: 1 });
     feature.setId(String(at));
-    drawnOf.set(String(at), { drawn, style });
+    drawnOf.set(String(at), { drawn, style, shade: undefined });
     return feature;
   });
+  const startShade = (entry: Entry) => {
+    entry.shade = "loading";
+    shadeOf(entry.drawn).then(
+      ({ canvas, perPixel }) => {
+        const image = new Icon({
+          img: canvas,
+          size: [canvas.width, canvas.height],
+          rotation: -entry.drawn.yaw * RADIANS_PER_DEGREE,
+          opacity: SHADE_OPACITY,
+        });
+        const geometry = new Point([entry.drawn.centre.x, entry.drawn.centre.y]);
+        entry.shade = { style: new Style({ image, geometry, zIndex: 0 }), perPixel };
+        layer.changed();
+      },
+      // A picture that fails to load draws nothing, so it needs no shade either.
+      () => {},
+    );
+  };
   let shown: ReadonlyMap<InteriorId, number> = new Map();
   const layer = new VectorLayer({
     source: new VectorSource({ features }),
-    zIndex: OVERLAY_Z,
+    zIndex: INDOOR_LAYER_Z,
     maxResolution: CAVE_MAX_RESOLUTION,
-    opacity: OVERLAY_OPACITY,
     updateWhileAnimating: true,
     updateWhileInteracting: true,
     renderBuffer: Math.ceil(reach / minResolution),
@@ -127,7 +189,11 @@ export function createIndoorOverlay(
         return undefined;
       }
       style.getImage()?.setScale(drawn.metresPerPixel / resolution);
-      return style;
+      if (!drawn.underground) return style;
+      if (entry.shade === undefined) startShade(entry);
+      if (entry.shade === undefined || entry.shade === "loading") return style;
+      entry.shade.style.getImage()?.setScale(entry.shade.perPixel / resolution);
+      return [entry.shade.style, style];
     },
   });
   return {

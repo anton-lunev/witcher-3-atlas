@@ -6,14 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { Option, Schema } from "effect";
 import { useRef } from "react";
-import {
-  FeatureId,
-  FloorId,
-  LayerKind,
-  QuestId,
-  RegionId,
-  type ObjectiveId,
-} from "../data/schema.ts";
+import { FeatureId, FloorId, QuestId, RegionId, type ObjectiveId } from "../data/schema.ts";
 import type { Camera } from "../map/camera.ts";
 
 // By ID, not the route object: this file does not import the router, so no cycle forms.
@@ -25,7 +18,6 @@ export const SEARCH_FIELDS = {
   x: Schema.Finite,
   y: Schema.Finite,
   res: Schema.Finite.check(Schema.isGreaterThan(0)),
-  layer: LayerKind,
   sel: FeatureId,
   floor: FloorId,
   quest: QuestId,
@@ -33,6 +25,9 @@ export const SEARCH_FIELDS = {
 
 export type RegionSearch = {
   readonly [K in keyof typeof SEARCH_FIELDS]: (typeof SEARCH_FIELDS)[K]["Type"] | undefined;
+} & {
+  // Retired with the layer switch: an old link still opens, and the next write drops it.
+  readonly layer: undefined;
 };
 
 interface RegionHistory {
@@ -62,10 +57,10 @@ export function parseRegionSearch(input: Record<string, unknown>): RegionSearch 
     x: pick(SEARCH_FIELDS.x, input["x"]),
     y: pick(SEARCH_FIELDS.y, input["y"]),
     res: pick(SEARCH_FIELDS.res, input["res"]),
-    layer: pick(SEARCH_FIELDS.layer, input["layer"]),
     sel: pick(SEARCH_FIELDS.sel, input["sel"]),
     floor: pick(SEARCH_FIELDS.floor, input["floor"]),
     quest: pick(SEARCH_FIELDS.quest, input["quest"]),
+    layer: undefined,
   };
 }
 

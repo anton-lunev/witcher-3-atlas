@@ -50,14 +50,12 @@ const twoFrames = (page: Page): Promise<void> =>
   );
 
 /**
- * Whether a stage's action makes the map ask for new pictures. Switching to the outdoor layer
- * (stage 4) loads its tiles for the first time, and Back to the regional layer (stage 7) loads
- * its tiles in the document the reload made. Moving the camera to the entrance (stage 3) keeps the
+ * Whether a stage's action makes the map ask for new pictures. Back (stage 7) loads the tiles of
+ * its view in the document the reload made. Moving the camera to the entrance (stage 3) keeps the
  * zoom, and the whole region is already drawn, so it may load none.
  */
 const NEW_PICTURES: Partial<Record<JourneyStage, "required" | "optional">> = {
   "3-entrance": "optional",
-  "4-layer": "required",
   "7-back": "required",
 };
 

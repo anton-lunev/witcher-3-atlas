@@ -88,6 +88,8 @@ const FILES: Readonly<Record<string, unknown>> = {
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
+  // A floor in the URL opens its plan in the dialog while indoor maps are off.
+  localStorage.setItem("atlas.interiorsOnMap", "false");
   await page.viewport(1280, 800);
   serve(FILES);
   recordImages();
@@ -495,12 +497,12 @@ test.each([
     await page.viewport(width, height);
     serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });
     await open(`/fixture-land?sel=${feature.id}`);
-    const layerSwitch = page.getByRole("group", { name: en.map.layerSwitch });
+    const indoor = page.getByRole("checkbox", { name: en.interior.onMap });
     const opener = page.getByRole("button", { name: en.shortcuts.open });
     const legend = page.getByRole("region", { name: en.filters.heading });
     await expect.element(card()).toBeVisible();
     const cardBox = bounds(card().element());
-    for (const control of [layerSwitch.element(), opener.element(), legend.element()]) {
+    for (const control of [indoor.element(), opener.element(), legend.element()]) {
       expect.soft(cardBox.left).toBeGreaterThanOrEqual(bounds(control).right + 10);
     }
     expect.soft(Math.abs(cardBox.left - left)).toBeLessThanOrEqual(2);

@@ -75,15 +75,19 @@ const legendStrings = Schema.decodeSync(StringsFile)({
 const pin = (pinType: string, tag: string, nameStringId?: string) =>
   feature(tag, pinType, 0, 0, nameStringId === undefined ? {} : { nameStringId });
 
-test("a feature is labelled with its own name, else its type's name, else its tag", () => {
+test("a feature is labelled with its own name, else its type's name, else its type spelled out", () => {
   expect(featureLabel(pin("RoadSign", "fixture_crossing", "9000001"), legendStrings, legend)).toBe(
     "Fixture Crossing",
   );
   expect(featureLabel(pin("RoadSign", "unnamed_sign"), legendStrings, legend)).toBe("Signpost");
   expect(featureLabel(pin("RoadSign", "lost_name", "55"), legendStrings, legend)).toBe("Signpost");
   expect(featureLabel(pin("Whetstone", "Whetstone"), legendStrings, legend)).toBe("Whetstone");
-  expect(featureLabel(pin("Entrance", "cave_door"), legendStrings, legend)).toBe("cave_door");
-  expect(featureLabel(pin("Zeppelin", "zeppelin_1"), legendStrings, legend)).toBe("zeppelin_1");
+  // A type the game has no name for is spelled out as the legend row spells it, never the raw tag.
+  expect(featureLabel(pin("Entrance", "cave_door"), legendStrings, legend)).toBe("Entrance");
+  expect(featureLabel(pin("Teleport", "q104_teleport4"), legendStrings, legend)).toBe("Teleport");
+  expect(
+    featureLabel(pin("RoadSign", "x", undefined), legendStrings, { ...legend, pinTypes: [] }),
+  ).toBe("Road Sign");
 });
 
 test("while the strings or the legend are loading the label is the tag", () => {

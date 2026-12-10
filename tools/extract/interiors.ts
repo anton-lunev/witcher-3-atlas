@@ -14,13 +14,13 @@ import {
   InteriorIndex,
   type PlanLevelImage,
   type RegionId,
+  type WorldPosition,
 } from "../../src/data/schema.ts";
 import {
   ENTRANCE_NEAREST_METRES,
   type MappedFloor,
   type PlanePoint,
   distanceToPolygon,
-  isMapped,
   pointInPolygon,
 } from "../../src/interiors/model.ts";
 import { isBuilding, plansOf } from "../../src/interiors/plans.ts";
@@ -33,7 +33,7 @@ import { byKey, stableJson } from "./json.ts";
 import type { LayerEntity, LayerVisitor } from "./layers.ts";
 import { readMapSettings } from "./map-settings.ts";
 import { type RegionSource, expansionOf } from "./regions.ts";
-import { type PlacedPicture, bakeLevel, levelsByPicture, onPicture } from "./plan-levels.ts";
+import { type PlacedPicture, bakeLevel, levelsByPicture, locateOnPicture } from "./plan-levels.ts";
 import type { ExtractContext } from "./run.ts";
 import { type StoredFields, chunkFields, storedFields } from "./stored-fields.ts";
 import type { TextureCache, TextureEntry } from "./textures.ts";
@@ -546,22 +546,19 @@ export interface PlanPass {
   readonly pinFloors: ReadonlyMap<FeatureId, FloorId>;
   /** Pins inside a floor's footprint and height range, and how many of them stand on its picture. */
   readonly pinCandidates: number;
+  /** The floor at a position by `locateOnPicture`, for the quest locations. */
+  readonly floorAt: (position: WorldPosition) => FloorId | undefined;
   /** Levels of two or more pieces, and how many of them were joined into one picture. */
   readonly multiPieceLevels: number;
 }
-
-/** The narrowest height range first, as `locateFloor` picks. */
-const byRange = (a: MappedFloor, b: MappedFloor): number =>
-  a.maxZ - a.minZ - (b.maxZ - b.minZ) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
  * Reads the pictures of each plan of `index`, as `src/interiors/plans.ts`
  * groups them: the level of each mapped floor by `levelsByPicture`, each level
  * of two or more unturned pieces joined by `bakeLevel` and written as lossless
  * WebP under `<regionDir>/plans-<hash>`, and the floor of each of `features`
- * that stands inside a mapped floor's footprint and height range and on its
- * picture, the narrowest range winning. A plan of one piece without a pin to
- * test is not decoded.
+ * by `locateOnPicture`. A plan of one piece is not decoded for its levels; a
+ * picture is decoded for the locator only when a position stands in its floor.
  */
 export async function readPlans(
   textures: TextureCache,
@@ -570,26 +567,35 @@ export async function readPlans(
   regionDir: string,
 ): Promise<PlanPass> {
   const known = interiorTextures(textures);
-  const mapped = index.interiors.flatMap((interior) => interior.floors).filter(isMapped);
-  const candidates = new Map<FloorId, Array<Feature>>();
+  const floors = index.interiors.flatMap((interior) => interior.floors);
+  const decoded = new Map<FloorId, PlacedPicture | undefined>();
+  const pictureOf = (floor: MappedFloor): PlacedPicture | undefined => {
+    if (decoded.has(floor.id)) return decoded.get(floor.id);
+    const entry = known.get(floor.name.toLowerCase());
+    const placed = entry === undefined ? undefined : { floor, picture: textures.decode(entry) };
+    decoded.set(floor.id, placed);
+    return placed;
+  };
+  const floorAt = (position: WorldPosition) => locateOnPicture(floors, pictureOf, position)?.id;
   // An entrance stands on the threshold and belongs to the map outside as much as to the plan.
   const entrances = new Set(
     index.interiors.flatMap((interior) => interior.entrances.map(({ featureId }) => featureId)),
   );
+  const pinFloors = new Map<FeatureId, FloorId>();
   let pinCandidates = 0;
   for (const feature of features) {
     if (entrances.has(feature.id)) continue;
     const { position } = feature;
-    const around = mapped.filter(
+    const inside = floors.some(
       (floor) =>
         floor.minZ <= position.z &&
         position.z <= floor.maxZ &&
         pointInPolygon(floor.footprint, position),
     );
-    if (around.length > 0) pinCandidates += 1;
-    for (const floor of around) {
-      candidates.set(floor.id, [...(candidates.get(floor.id) ?? []), feature]);
-    }
+    if (!inside) continue;
+    pinCandidates += 1;
+    const floor = floorAt(position);
+    if (floor !== undefined) pinFloors.set(feature.id, floor);
   }
 
   const temporary = join(regionDir, "plans.tmp");
@@ -598,12 +604,10 @@ export async function readPlans(
   const written = new Set<string>();
   const images: Array<typeof PlanLevelImage.Encoded> = [];
   const levels = new Map<FloorId, number>();
-  const standing = new Map<FeatureId, Array<MappedFloor>>();
   let multiPieceLevels = 0;
   for (const plan of plansOf(index)) {
     const pieces = plan.levels.flat();
-    const tested = pieces.some((floor) => candidates.has(floor.id));
-    if (pieces.length < 2 && !tested) {
+    if (pieces.length < 2) {
       for (const floor of pieces) levels.set(floor.id, 0);
       continue;
     }
@@ -641,13 +645,6 @@ export async function readPlans(
         metresPerPixel: group[0]?.floor.metresPerPixel ?? 0,
       });
     }
-    for (const piece of placed) {
-      for (const feature of candidates.get(piece.floor.id) ?? []) {
-        if (onPicture(piece, feature.position)) {
-          standing.set(feature.id, [...(standing.get(feature.id) ?? []), piece.floor]);
-        }
-      }
-    }
   }
 
   let folder: string | undefined;
@@ -660,11 +657,6 @@ export async function readPlans(
       "plans",
       [...written].map((hash) => ({ path: `${hash}.webp`, hash })),
     );
-  }
-  const pinFloors = new Map<FeatureId, FloorId>();
-  for (const [feature, floors] of standing) {
-    const floor = floors.toSorted(byRange)[0];
-    if (floor !== undefined) pinFloors.set(feature, floor.id);
   }
   return {
     levels,
@@ -679,6 +671,7 @@ export async function readPlans(
       ),
     pinFloors,
     pinCandidates,
+    floorAt,
     multiPieceLevels,
   };
 }
@@ -690,6 +683,8 @@ export interface RegionInteriors {
   readonly index: InteriorIndex;
   /** The floor of each pin that stands on one. */
   readonly pinFloors: ReadonlyMap<FeatureId, FloorId>;
+  /** The floor at a position by the pins' rule, for the quest locations. */
+  readonly floorAt: (position: WorldPosition) => FloorId | undefined;
   /** The picture names written, sorted. */
   readonly textures: ReadonlyArray<string>;
 }
@@ -841,6 +836,7 @@ export async function buildInteriors(
     file,
     index,
     pinFloors: plans.pinFloors,
+    floorAt: plans.floorAt,
     textures: [...pictures.keys()].toSorted(Order.String),
   };
 }

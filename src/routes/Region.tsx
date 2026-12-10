@@ -26,9 +26,9 @@ import { featureLabel, regionName } from "../data/names.ts";
 import { regionNamesAtom } from "../data/region-names.ts";
 import {
   QuestId,
+  type Feature,
   type FeatureId,
   type FloorId,
-  type LayerKind,
   type ObjectiveId,
 } from "../data/schema.ts";
 import { FloorPreview } from "../interiors/FloorPreview.tsx";
@@ -36,16 +36,16 @@ import { FootprintLayer } from "../interiors/FootprintLayer.tsx";
 import { InteriorDialog } from "../interiors/InteriorDialog.tsx";
 import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
 import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
+import { shownLevelsAtom } from "../interiors/indoor-state.ts";
+import { findPlan, indoorLevel, stopOf } from "../interiors/plans.ts";
 import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { entranceFloors, findFloor } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
 import { countFeatures } from "../map/filters.ts";
-import { LayerSwitch } from "../map/LayerSwitch.tsx";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { moveTo, prefersReducedMotion } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
-import { availableLayers, effectiveLayer, stepLayer } from "../map/region.ts";
 import type { PreviewTarget } from "../map/selection.ts";
 import { floorMarkers, mapMarkers, type Focus } from "../quests/model.ts";
 import { ObjectiveLayer } from "../quests/ObjectiveLayer.tsx";
@@ -56,7 +56,12 @@ import { shortcuts } from "../shortcuts/registry.ts";
 import { ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
-import { filtersAtom, lastViewAtom, spoilersAtom } from "../state/preferences.ts";
+import {
+  filtersAtom,
+  interiorsOnMapAtom,
+  lastViewAtom,
+  spoilersAtom,
+} from "../state/preferences.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
 import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
@@ -121,6 +126,8 @@ function RegionPage(): ReactNode {
   const legend = successOf(useDataAtom(legendAtom));
   const art = usePinArt(id, usePixelRatio());
   const filters = useAtomValue(filtersAtom);
+  const indoorMaps = useAtomValue(interiorsOnMapAtom);
+  const shownLevels = useAtomValue(shownLevelsAtom);
   const spoilers = useAtomValue(spoilersAtom);
   const [lastView, setLastView] = useAtom(lastViewAtom(id));
   const [map, setMap] = useState<OlMap>();
@@ -203,8 +210,7 @@ function RegionPage(): ReactNode {
   const listed = successOf(entry)?.regions.find((candidate) => candidate.id === id);
   const name = listed === undefined ? id : regionName(listed, strings);
   const camera = cameraOf(search);
-  const restored = camera === undefined && search.layer === undefined ? lastView : undefined;
-  const layer = effectiveLayer(region.manifest, search.layer ?? restored?.layer);
+  const restored = camera === undefined ? lastView : undefined;
   const quest = quests?.quests.find(({ id }) => id === search.quest);
   const revealed = quest !== undefined && spoilers.includes(quest.id);
   const tracking = !questsOpen && quest !== undefined;
@@ -222,11 +228,37 @@ function RegionPage(): ReactNode {
     );
   const floors = index === undefined ? new Map<FeatureId, FloorId>() : entranceFloors(index);
   const selectedFloor = selected === undefined ? undefined : floors.get(selected.id);
+  const pinLevels = new Map(
+    (features ?? []).flatMap((feature) => {
+      const at =
+        index === undefined || feature.floorId === undefined
+          ? undefined
+          : indoorLevel(index, feature.floorId);
+      return at === undefined
+        ? []
+        : [[feature.id, { plan: at.plan.id, level: at.level, number: at.number }] as const];
+    }),
+  );
+  const indoorPins = {
+    levelOf: (feature: { readonly id: FeatureId }) => pinLevels.get(feature.id),
+    shown: shownLevels,
+  };
+  // With indoor maps, choosing an indoor pin puts its floor in the URL, so the map draws its level.
+  const select = (feature: Feature) =>
+    setSearch(
+      indoorMaps && feature.floorId !== undefined
+        ? { sel: feature.id, floor: feature.floorId }
+        : { sel: feature.id },
+      { replace: true, state: { floorOpened: false } },
+    );
   const { open } = indoor;
   // Back and Forward bypass the map's preview handlers.
   if (open !== undefined && preview !== undefined) setPreview(undefined);
   const previewFloor =
     index === undefined || preview === undefined ? undefined : findFloor(index, preview.floor);
+  // The preview numbers floors as the dialog does, by the plan's choices.
+  const previewPlan =
+    index === undefined || preview === undefined ? undefined : findPlan(index, preview.floor);
   const focusSearch = () => searchField.current?.focus();
   const toggleFilters = () => setFiltersOpen((open) => !open);
   const toggleQuests = () => {
@@ -249,12 +281,6 @@ function RegionPage(): ReactNode {
       map?.getTargetElement()?.focus({ preventScroll: true });
     setSearch({ sel: undefined }, { replace: true });
   };
-  const changeLayer = (kind: LayerKind) => {
-    setSearch({ layer: kind }, { replace: true });
-    if (camera !== undefined) setLastView({ ...camera, layer: kind });
-  };
-  const nextLayer =
-    availableLayers(region.manifest).length < 2 ? undefined : stepLayer(region.manifest, layer, 1);
   const previewShown = previewFloor !== undefined;
   const dialogOpen = open !== undefined || helpOpen;
   let close: (() => void) | undefined;
@@ -272,10 +298,9 @@ function RegionPage(): ReactNode {
           search: dialogOpen ? undefined : focusSearch,
           searchPalette: dialogOpen ? undefined : focusSearch,
           close,
-          layer: dialogOpen || nextLayer === undefined ? undefined : () => changeLayer(nextLayer),
           filters: dialogOpen || desktop ? undefined : toggleFilters,
-          floorDown: indoor.floorDown,
-          floorUp: indoor.floorUp,
+          floorDown: helpOpen ? undefined : indoor.floorDown,
+          floorUp: helpOpen ? undefined : indoor.floorUp,
           help: dialogOpen ? undefined : showHelp,
           quests: dialogOpen || quests === undefined ? undefined : toggleQuests,
           // Desktop only: below it the page scrolls with Space. The library leaves Space to a focused
@@ -322,7 +347,7 @@ function RegionPage(): ReactNode {
               }
               const feature = features?.find((candidate) => candidate.id === entry.id);
               if (feature === undefined) return;
-              setSearch({ sel: feature.id }, { replace: true });
+              select(feature);
               if (map !== undefined)
                 moveTo(map.getView(), [feature.position.x, feature.position.y]);
             }}
@@ -421,19 +446,22 @@ function RegionPage(): ReactNode {
         <AtlasMap
           region={region}
           camera={camera ?? restored}
-          layer={layer}
           onMapReady={setMap}
           onCameraChange={(next) => {
-            setSearch(restored?.layer === undefined ? next : { ...next, layer: restored.layer }, {
-              replace: true,
-            });
-            setLastView(layer === undefined ? next : { ...next, layer });
+            setSearch(next, { replace: true });
+            setLastView(next);
           }}
         >
           {index === undefined ? null : (
             <FootprintLayer index={index} hovered={previewFloor?.floor.id} />
           )}
-          {index === undefined ? null : <IndoorMaps index={index} baseUrl={region.baseUrl} />}
+          {index === undefined ? null : (
+            <IndoorMaps
+              index={index}
+              baseUrl={region.baseUrl}
+              selectedFloor={selected?.floorId ?? selectedFloor}
+            />
+          )}
           {features === undefined ? null : (
             <FeatureLayer
               features={features}
@@ -441,6 +469,7 @@ function RegionPage(): ReactNode {
               selected={search.sel}
               art={art}
               labels={labels}
+              indoor={indoorPins}
             />
           )}
           {quests === undefined ? null : (
@@ -456,7 +485,11 @@ function RegionPage(): ReactNode {
           {open === undefined ? (
             <MapInteractions
               floorOf={(feature) => floors.get(feature)}
-              onSelect={(feature) => setSearch({ sel: feature }, { replace: true })}
+              onSelect={(id) => {
+                const feature = features?.find((candidate) => candidate.id === id);
+                if (feature === undefined) setSearch({ sel: id }, { replace: true });
+                else select(feature);
+              }}
               onOpen={indoor.openFloor}
               onPreview={(target) => {
                 if (target === undefined || indoor.previewQuiet(target.floor)) {
@@ -514,13 +547,6 @@ function RegionPage(): ReactNode {
             }
           />
           <InteriorsToggle />
-          <LayerSwitch
-            manifest={region.manifest}
-            value={layer}
-            keyShortcuts={ariaKeys(["layer"])}
-            onChange={changeLayer}
-            className="max-w-full"
-          />
         </div>
         {/* Keying by selection reveals each new card on phones. */}
         {selectedLabel === undefined ? null : (
@@ -548,7 +574,12 @@ function RegionPage(): ReactNode {
         {open === undefined && preview !== undefined && previewFloor !== undefined ? (
           <FloorPreview
             key={preview.floor}
-            found={previewFloor}
+            found={
+              previewPlan === undefined
+                ? previewFloor
+                : { ...previewFloor, number: stopOf(previewPlan, preview.floor) + 1 }
+            }
+            total={previewPlan?.stops.length}
             baseUrl={region.baseUrl}
             position={previewPosition}
             pinned={preview.pinned}

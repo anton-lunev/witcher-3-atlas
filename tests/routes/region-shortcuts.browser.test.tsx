@@ -78,6 +78,8 @@ const FILES: Readonly<Record<string, unknown>> = {
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
+  // A floor in the URL opens its plan in the dialog while indoor maps are off.
+  localStorage.setItem("atlas.interiorsOnMap", "false");
   await page.viewport(1280, 800);
   serve(FILES);
   recordImages();
@@ -108,7 +110,7 @@ const open = async (url: string): Promise<void> => {
 };
 const registrations = () => page.getByTestId("registrations");
 
-const layerSwitch = () => page.getByRole("group", { name: en.map.layerSwitch });
+const indoorToggle = () => page.getByRole("checkbox", { name: en.interior.onMap });
 const blur = (): void => {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 };
@@ -119,7 +121,6 @@ const registered = (on: ReadonlyArray<string>): string =>
     "floorDown",
     "floorUp",
     "help",
-    "layer",
     "quests",
     "search",
     "searchPalette",
@@ -127,7 +128,7 @@ const registered = (on: ReadonlyArray<string>): string =>
   ]
     .map((id) => `${id}:${on.includes(id) ? "on" : "off"}`)
     .join(",");
-const PAGE_KEYS = ["help", "layer", "quests", "search", "searchPalette", "worldMap"];
+const PAGE_KEYS = ["help", "quests", "search", "searchPalette", "worldMap"];
 const hints = () => page.getByTestId("shortcut-hints");
 const hintKeys = () => [...hints().element().querySelectorAll("kbd")].map((key) => key.textContent);
 
@@ -137,11 +138,10 @@ test("desktop map hints show the available shortcuts at the right edge and above
   await expect.element(hints()).toBeVisible();
   await expect.element(hints()).toHaveAttribute("aria-hidden", "true");
   await document.fonts.ready;
-  expect(hintKeys()).toEqual(["Ctrl+K", "L", "?", "Q"]);
+  expect(hintKeys()).toEqual(["Ctrl+K", "?", "Q"]);
 
   const pairs = [
     ["Ctrl+K", en.shortcuts.hints.search],
-    ["L", en.shortcuts.hints.layer],
     ["?", en.shortcuts.hints.help],
     ["Q", en.shortcuts.hints.quests],
   ] as const;
@@ -199,7 +199,7 @@ test.each([
     }
     for (const panel of [
       card(),
-      layerSwitch(),
+      indoorToggle(),
       field(),
       page.getByRole("region", { name: en.filters.heading }),
       page.getByRole("region", { name: en.quests.heading }),
@@ -209,7 +209,7 @@ test.each([
       const rect = panel.element().getBoundingClientRect();
       expect(bar.top, `${panel.element().textContent} bottom`).toBeGreaterThanOrEqual(rect.bottom);
     }
-    expect(hintKeys()).toEqual(["Ctrl+K", "Esc", "L", "?", "Q"]);
+    expect(hintKeys()).toEqual(["Ctrl+K", "Esc", "?", "Q"]);
   },
 );
 
@@ -243,21 +243,9 @@ test("/ and Ctrl+K go to the search field, and keys typed there stay text", asyn
   await userEvent.keyboard("l?f");
   await expect.element(field()).toHaveValue("l?f");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  expect(param("layer")).toBeNull();
   blur();
   await userEvent.keyboard("{Control>}k{/Control}");
   await expect.element(field()).toHaveFocus();
-});
-
-test("L switches to the next layer and replaces the history entry", async () => {
-  await open("/fixture-land?x=-100&y=-150&res=0.5");
-  const entries = history.length;
-  await userEvent.keyboard("l");
-  await expect.poll(() => param("layer")).toBe("outdoor");
-  await expect.element(layerSwitch().getByRole("status")).toHaveTextContent(en.map.layer.outdoor);
-  await userEvent.keyboard("l");
-  await expect.poll(() => param("layer")).toBe("regional");
-  expect(history.length).toBe(entries);
 });
 
 test("on a phone F opens and closes the filter panel, and Escape closes the card first, then the panel", async () => {
@@ -379,7 +367,6 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
     "/",
     "Ctrl+K",
     "Esc",
-    "L",
     "F",
     "[",
     "]",
@@ -396,7 +383,7 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
 
 test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls name only those", async () => {
   await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
-  await expect.poll(hintKeys).toEqual(["Ctrl+K", "Esc", "L", "?", "Q"]);
+  await expect.poll(hintKeys).toEqual(["Ctrl+K", "Esc", "?", "Q"]);
   const helpButton = page.getByRole("button", { name: en.shortcuts.open });
   expect(helpButton.element().hasAttribute("aria-disabled")).toBe(false);
   expect(helpButton.element().hasAttribute("aria-pressed")).toBe(false);
@@ -417,12 +404,10 @@ test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls
   await expect.element(helpButton).toHaveFocus();
   await expect.poll(hintKeys).toEqual(["Ctrl+K", "Esc"]);
   await expect.element(field()).toHaveAttribute("aria-keyshortcuts", "Control+K");
-  expect(layerSwitch().element().hasAttribute("aria-keyshortcuts")).toBe(false);
   blur();
-  await userEvent.keyboard("/l?");
+  await userEvent.keyboard("/?");
   await expect.element(field()).not.toHaveFocus();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  expect(param("layer")).toBeNull();
   await userEvent.keyboard("{Control>}k{/Control}");
   await expect.element(field()).toHaveFocus();
   blur();
@@ -435,7 +420,6 @@ test("a stored choice of off is read when the page opens", async () => {
   localStorage.setItem("atlas.singleKeyShortcuts", "false");
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(field()).toHaveAttribute("aria-keyshortcuts", "Control+K");
-  expect(layerSwitch().element().hasAttribute("aria-keyshortcuts")).toBe(false);
   const back = page.getByRole("link", { name: en.nav.worldMap, exact: true }).element();
   expect(back.hasAttribute("aria-keyshortcuts")).toBe(false);
   expect(back.querySelector("kbd")).toBeNull();
@@ -448,10 +432,9 @@ test("each shortcut is registered once, and the controls name their keys", async
   await expect
     .element(page.getByRole("button", { name: en.shortcuts.open }))
     .toHaveAttribute("aria-keyshortcuts", "?");
-  await expect.element(layerSwitch()).toHaveAttribute("aria-keyshortcuts", "L");
 });
 
-test("page shortcuts leave the layer, journal, and phone filters alone inside a floor plan", async () => {
+test("page shortcuts leave the view, journal, and phone filters alone inside a floor plan", async () => {
   await page.viewport(390, 844);
   await mount(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
   await expect.element(dialog("Entrance")).toBeVisible();
@@ -469,7 +452,7 @@ test("page shortcuts leave the layer, journal, and phone filters alone inside a 
   await expect
     .element(page.getByRole("button", { name: en.quests.heading, exact: true }))
     .toHaveAttribute("aria-expanded", "false");
-  expect(param("layer")).toBe(new URLSearchParams(url).get("layer"));
+  expect(param("x")).toBe(new URLSearchParams(url).get("x"));
   await expect.element(field()).not.toHaveFocus();
 });
 
@@ -530,6 +513,19 @@ test("with indoor maps [ and ] step the levels of the plan in view, without a di
   expect(location.pathname).toBe("/fixture-land");
 });
 
+test("with indoor maps [ and ] leave the level alone while the shortcut list is open", async () => {
+  localStorage.setItem("atlas.interiorsOnMap", "true");
+  await open("/fixture-land?x=-100&y=-150&res=0.5");
+  await expect.element(levelButton(1)).toHaveAttribute("aria-pressed", "true");
+  map().element().focus();
+  await userEvent.keyboard("?");
+  await expect.element(page.getByRole("dialog", { name: en.shortcuts.heading })).toBeVisible();
+  await expect.element(registrations()).toHaveTextContent(registered([]));
+  await userEvent.keyboard("]");
+  await quiet();
+  expect(param("floor")).toBeNull();
+});
+
 test("with indoor maps a pan off the plan drops its level from the URL", async () => {
   localStorage.setItem("atlas.interiorsOnMap", "true");
   await open("/fixture-land?x=-100&y=-150&res=0.5&floor=house.2");
@@ -580,7 +576,7 @@ test.each([
       box.top < other.bottom;
     for (const panel of [
       card(),
-      layerSwitch(),
+      indoorToggle(),
       hints(),
       journal,
       page.getByRole("button", { name: en.quests.heading, exact: true }),

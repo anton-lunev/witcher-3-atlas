@@ -63,6 +63,8 @@ const PHONE_FILES: Readonly<Record<string, unknown>> = {
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
+  // A floor in the URL opens its plan in the dialog while indoor maps are off.
+  localStorage.setItem("atlas.interiorsOnMap", "false");
   serve(PHONE_FILES);
   recordImages();
   // Instant reveals, so each check sees where the page ends.

@@ -5,10 +5,9 @@ import { defaults as defaultInteractions } from "ol/interaction/defaults";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { LoadedRegion } from "../data/atlas-data.ts";
-import type { LayerKind } from "../data/schema.ts";
 import "./atlas-map.css";
 import { applyCamera, readCamera, sameCamera, type Camera } from "./camera.ts";
-import { createBaseLayers, showBaseLayer } from "./layers.ts";
+import { createBaseLayers } from "./layers.ts";
 import { MapContext } from "./MapContext.ts";
 import {
   coverResolution,
@@ -23,7 +22,6 @@ import {
 export interface AtlasMapProps {
   readonly region: LoadedRegion;
   readonly camera: Camera | undefined;
-  readonly layer: LayerKind | undefined;
   readonly onCameraChange: (camera: Camera) => void;
   readonly onMapReady?: (map: OlMap) => void;
   readonly children?: ReactNode;
@@ -122,10 +120,6 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
     echoes.current = [];
     applyCamera(map.getView(), camera);
   }, [map, x, y, res]);
-
-  useEffect(() => {
-    if (map !== null) showBaseLayer(map, props.layer);
-  }, [map, props.layer]);
 
   return (
     <>

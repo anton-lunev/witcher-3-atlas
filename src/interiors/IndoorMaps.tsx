@@ -27,7 +27,7 @@ import {
   isBuilding,
   levelFloor,
   levelNumber,
-  levelOfFloor,
+  nearestLevel,
   planAt,
   planExtent,
   plansOf,
@@ -63,6 +63,8 @@ function parseSnapshot(snapshot: string): {
 export function IndoorMaps(props: {
   readonly index: InteriorIndex;
   readonly baseUrl: string;
+  // The selected pin's floor: choosing an indoor pin moves to the pin, not to its whole plan.
+  readonly selectedFloor: FloorId | undefined;
 }): ReactNode {
   const map = useMap();
   const on = useAtomValue(interiorsOnMapAtom);
@@ -94,11 +96,10 @@ export function IndoorMaps(props: {
   const { focusId, caves, buildings } = parseSnapshot(snapshot);
   const focus = focusId === undefined ? undefined : plans.find(({ id }) => id === focusId);
   const asked = search.floor === undefined ? undefined : findPlan(index, search.floor);
-  const lastFocus = useRef(focus);
-  const level =
-    focus !== undefined && asked === focus && search.floor !== undefined
-      ? levelOfFloor(focus, search.floor)
-      : 0;
+  const lastFocus = useRef(focusId);
+  const linked = focus !== undefined && asked === focus ? search.floor : undefined;
+  // A floor without a picture draws its nearest pictured level.
+  const level = focus === undefined || linked === undefined ? 0 : nearestLevel(focus, linked);
   const dialogOpen = historyState?.floorOpened === true;
 
   useEffect(() => {
@@ -132,6 +133,7 @@ export function IndoorMaps(props: {
   const bringIntoView = useEffectEvent((plan: Plan | undefined) => {
     const extent = plan === undefined ? undefined : planExtent(plan);
     if (!on || plan === undefined || plan === focus || extent === undefined) return;
+    if (props.selectedFloor !== undefined && findPlan(index, props.selectedFloor) === plan) return;
     flying.current = true;
     fitTo(map.getView(), [...extent], CLUSTER_FIT_PADDING);
   });
@@ -140,30 +142,33 @@ export function IndoorMaps(props: {
   }, [asked, on]);
 
   // Moving off a plan leaves its level behind, so the URL never names a plan the map does not show.
+  // A view animation ends in one moveend, which is the fly's landing whether or not it changed plan.
   const forgetStaleFloor = useEffectEvent(() => {
-    if (focus === lastFocus.current) return;
-    lastFocus.current = focus;
-    // A view animation ends in one moveend, so the first plan change after a fly is its landing.
+    const now = parseSnapshot(viewSnapshot(map.getView(), plans, on)).focusId;
+    const was = lastFocus.current;
+    lastFocus.current = now;
     if (flying.current) {
       flying.current = false;
       return;
     }
-    if (!on || dialogOpen || asked === undefined || asked === focus) return;
+    if (now === was || !on || dialogOpen || asked === undefined || asked.id === now) return;
     setSearch({ floor: undefined }, { replace: true });
   });
   useEffect(() => {
-    forgetStaleFloor();
-  }, [focus]);
+    const ended = () => forgetStaleFloor();
+    map.on("moveend", ended);
+    return () => map.un("moveend", ended);
+  }, [map]);
 
   if (!on || focus === undefined) return null;
   const pickLevel = (floor: FloorId) =>
     setSearch({ floor }, { replace: true, state: { floorOpened: false } });
   const openPlan = () => {
-    const floor = levelFloor(focus, level);
+    const floor = linked ?? levelFloor(focus, level);
     if (floor !== undefined) openFloor(floor);
   };
   return (
-    <div className="absolute top-1/2 left-2.5 z-10 flex -translate-y-1/2 flex-col items-start gap-2 lg:left-104">
+    <div className="absolute top-1/2 left-2.5 z-10 flex -translate-y-1/2 flex-col items-start gap-2 lg:left-w3-left-clearance">
       {focus.levels.length < 2 ? null : (
         <LevelPicker plan={focus} level={level} onLevel={pickLevel} />
       )}

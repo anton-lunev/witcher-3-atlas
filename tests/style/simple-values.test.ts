@@ -29,7 +29,6 @@ const CHECKED_FILES: readonly string[] = [
   "src/interiors/PlanView.tsx",
   "src/interiors/plans.ts",
   "src/interiors/useIndoorFloor.ts",
-  "src/map/LayerSwitch.tsx",
   "src/routes/Region.tsx",
   "src/shortcuts/MapShortcuts.tsx",
   "src/shortcuts/ShortcutHelp.tsx",

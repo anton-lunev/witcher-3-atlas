@@ -14,6 +14,8 @@ export function FloorPreview(props: {
   readonly baseUrl: string;
   readonly position: RefObject<PreviewPosition>;
   readonly pinned: boolean;
+  // The plan's choices, which the dialog numbers by; the interior's floors without a plan.
+  readonly total?: number | undefined;
   readonly onOpen: () => void;
 }): ReactNode {
   const { found, baseUrl, pinned, onOpen, position } = props;
@@ -43,6 +45,7 @@ export function FloorPreview(props: {
         found={found}
         baseUrl={baseUrl}
         pinned={pinned}
+        total={props.total}
         onOpen={onOpen}
         className="fixed z-30 w-max max-w-[min(var(--container-w3-floor-preview),var(--spacing-w3-viewport-inner))] [--preview-bottom-gutter:--spacing(8)] max-[26rem]:[--preview-bottom-gutter:--spacing(12)]"
         style={{
@@ -59,6 +62,7 @@ export function PreviewPanel(props: {
   readonly found: OpenFloor;
   readonly baseUrl: string;
   readonly pinned: boolean;
+  readonly total?: number | undefined;
   readonly onOpen: () => void;
   readonly className?: string;
   readonly style?: CSSProperties;
@@ -74,7 +78,7 @@ export function PreviewPanel(props: {
       <figcaption className={PREVIEW_TEXT}>
         {t("interior.description", {
           number: props.found.number,
-          total: props.found.interior.floors.length,
+          total: props.total ?? props.found.interior.floors.length,
         })}
       </figcaption>
       {props.pinned ? (

@@ -12,6 +12,7 @@ import {
   layoutPlan,
   levelFloor,
   levelNumber,
+  nearestLevel,
   levelOfFloor,
   pictureStem,
   planAt,
@@ -227,7 +228,7 @@ test("the extractor's levels replace the box rule, and its joined pictures attac
     "plans-0/deep-0.webp",
     undefined,
   ]);
-  expect(indoorLevel(withLevels, id("east.t"))).toEqual({ plan, level: 1 });
+  expect(indoorLevel(withLevels, id("east.t"))).toEqual({ plan, level: 1, number: 2 });
   expect(indoorLevel(withLevels, id("nowhere"))).toBeUndefined();
   expect(
     plan === undefined ? [] : [levelFloor(plan, 0), levelFloor(plan, 1), levelFloor(plan, 2)],
@@ -284,6 +285,15 @@ test("floors without a picture are choices of their own, by height among the lev
   ).toEqual([0, 1, 2, 3]);
   // The second picture is the third floor, as the dialog numbers it.
   expect(plan === undefined ? [] : [levelNumber(plan, 0), levelNumber(plan, 1)]).toEqual([1, 3]);
+  // The map draws a floor without a picture as its nearest picture level, the lower on a tie.
+  expect(
+    plan === undefined
+      ? []
+      : ["tower.1", "tower.2", "tower.3", "tower.4"].map((f) => nearestLevel(plan, id(f))),
+  ).toEqual([0, 0, 1, 1]);
+  // A pin on a floor without a picture has no level the map draws, and keeps its floor's number.
+  expect(indoorLevel(tower, id("tower.2"))).toEqual({ plan, level: undefined, number: 2 });
+  expect(indoorLevel(tower, id("tower.3"))).toEqual({ plan, level: 1, number: 3 });
 
   const pictureless = index(PICTURELESS_INTERIORS);
   expect(findPlan(pictureless, id("attic.2"))?.stops).toEqual([

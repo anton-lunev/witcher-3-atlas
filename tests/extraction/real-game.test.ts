@@ -925,7 +925,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     const english = readStringTable(game.stringTable("en"));
     const { index, rows, unresolved } = resolveQuests(
       region,
-      { sources, places, features: [], interiors: undefined },
+      { sources, places, features: [], floorAt: undefined },
       english,
     );
     const sorted = rows.map((row) => ({

@@ -6,6 +6,7 @@ import {
   bakeLevel,
   isStacked,
   levelsByPicture,
+  locateOnPicture,
   measureStack,
   onPicture,
   type PlacedPicture,
@@ -101,6 +102,25 @@ test("a pin is on a picture within a metre of a drawn pixel, not in its transpar
   expect(onPicture(room, { x: 0.75, y: 0 })).toBe(true);
   expect(onPicture(room, { x: 3, y: 0 })).toBe(false);
   expect(onPicture(room, { x: -20, y: 0 })).toBe(false);
+});
+
+test("pins and quest places share one floor rule: on the picture, else a floor without one", () => {
+  const room = piece("room", 0, 0, 0, 3, (x) => (x < 40 ? GREY : CLEAR));
+  const hall = Schema.decodeSync(InteriorFloor)(
+    floor("hall", "hall", { x: 0, y: 0 }, 0, rect(-5, -5, 5, 5), -1, 6),
+  );
+  const pictureOf = (mapped: MappedFloor) => (mapped.id === room.floor.id ? room : undefined);
+  const locate = (x: number, z: number) =>
+    locateOnPicture([hall, room.floor], pictureOf, { x, y: 0, z })?.id;
+  // The narrower range wins on its picture; off it, the floor without a picture holds the spot.
+  expect([locate(-2, 1), locate(3, 1), locate(-2, 5), locate(-20, 1)]).toEqual([
+    "room",
+    "hall",
+    "hall",
+    undefined,
+  ]);
+  // A mapped floor whose picture is not at hand counts by its footprint and height alone.
+  expect(locateOnPicture([room.floor], () => undefined, { x: 3, y: 0, z: 1 })?.id).toBe("room");
 });
 
 test("a joined level paints each piece's floor over its neighbour's black outline", () => {

@@ -2,14 +2,7 @@ import { BrowserKeyValueStore } from "@effect/platform-browser";
 import { Schema } from "effect";
 import { Atom } from "effect/reactivity";
 import { DEFAULT_LOCALE } from "../data/atlas-data.ts";
-import {
-  Expansion,
-  LayerKind,
-  LocaleTag,
-  QuestId,
-  QuestType,
-  type RegionId,
-} from "../data/schema.ts";
+import { Expansion, LocaleTag, QuestId, QuestType, type RegionId } from "../data/schema.ts";
 
 // `hiddenCategories` is plain strings, so a later version's extra categories still decode.
 export const Filters = Schema.Struct({
@@ -26,7 +19,6 @@ export const StoredView = Schema.Struct({
   x: Schema.Finite,
   y: Schema.Finite,
   res: Schema.Finite.check(Schema.isGreaterThan(0)),
-  layer: Schema.optionalKey(LayerKind),
 });
 export type StoredView = typeof StoredView.Type;
 
@@ -44,7 +36,7 @@ export const interiorsOnMapAtom = Atom.kvs({
   runtime,
   key: "atlas.interiorsOnMap",
   schema: Schema.Boolean,
-  defaultValue: () => false,
+  defaultValue: () => true,
 });
 
 export const filtersAtom = Atom.kvs({

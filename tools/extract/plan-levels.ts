@@ -1,4 +1,11 @@
-import { type MappedFloor, type PlanePoint, worldToFloor } from "../../src/interiors/model.ts";
+import type { InteriorFloor } from "../../src/data/schema.ts";
+import {
+  type MappedFloor,
+  type PlanePoint,
+  isMapped,
+  pointInPolygon,
+  worldToFloor,
+} from "../../src/interiors/model.ts";
 import { pictureCorners } from "../../src/interiors/plans.ts";
 
 /** Decoded floor picture: unpremultiplied R, G, B, A, row by row. */
@@ -186,6 +193,29 @@ export function onPicture(placed: PlacedPicture, point: PlanePoint): boolean {
     }
   }
   return false;
+}
+
+/**
+ * The floor at `position`, one rule for indoor pins and quest locations alike:
+ * inside the floor's footprint and height range and, for a floor whose picture
+ * `pictureOf` gives, on that picture. The narrowest height range wins.
+ */
+export function locateOnPicture(
+  floors: ReadonlyArray<InteriorFloor>,
+  pictureOf: (floor: MappedFloor) => PlacedPicture | undefined,
+  position: PlanePoint & { readonly z: number },
+): InteriorFloor | undefined {
+  return floors
+    .filter((floor) => {
+      if (floor.minZ > position.z || position.z > floor.maxZ) return false;
+      if (!pointInPolygon(floor.footprint, position)) return false;
+      const placed = isMapped(floor) ? pictureOf(floor) : undefined;
+      return placed === undefined || onPicture(placed, position);
+    })
+    .toSorted(
+      (a, b) => a.maxZ - a.minZ - (b.maxZ - b.minZ) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    )
+    .at(0);
 }
 
 export interface BakedLevel extends Picture {

@@ -350,13 +350,35 @@ export function levelNumber(plan: Plan, level: number): number {
   return (stop < 0 ? level : stop) + 1;
 }
 
-// For the map's layers, without React: the plan and level of an indoor pin's floor.
+// For the map's layers, without React: the plan of an indoor pin's floor, its level (undefined for a
+// floor without a picture, which the map never draws) and the number the level picker gives it.
 export function indoorLevel(
   index: InteriorIndex,
   floor: FloorId,
-): { readonly plan: Plan; readonly level: number } | undefined {
+):
+  | { readonly plan: Plan; readonly level: number | undefined; readonly number: number }
+  | undefined {
   const plan = findPlan(index, floor);
-  return plan === undefined ? undefined : { plan, level: levelOfFloor(plan, floor) };
+  if (plan === undefined) return undefined;
+  const at = plan.levels.findIndex((members) => members.some((member) => member.id === floor));
+  const level = at < 0 ? undefined : at;
+  return { plan, level, number: stopOf(plan, floor) + 1 };
+}
+
+// The picture level the map draws for a floor: its own, or for a floor without a picture the
+// nearest stop that has one, the lower on a tie.
+export function nearestLevel(plan: Plan, floor: FloorId): number {
+  const own = plan.levels.findIndex((members) => members.some((member) => member.id === floor));
+  if (own >= 0) return own;
+  const at = plan.stops.findIndex((stop) => stop.floor === floor);
+  if (at < 0) return 0;
+  const pictured = plan.stops.flatMap((stop, index) =>
+    stop.level === undefined ? [] : [{ index, level: stop.level }],
+  );
+  const nearest = pictured.toSorted(
+    (a, b) => Math.abs(a.index - at) - Math.abs(b.index - at) || a.index - b.index,
+  )[0];
+  return nearest?.level ?? 0;
 }
 
 // The floor to put in the URL for a level: its first piece.

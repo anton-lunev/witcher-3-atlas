@@ -13,6 +13,7 @@ interface PinOptions {
   readonly z?: number;
   readonly expansion?: Feature["expansion"];
   readonly nameStringId?: string;
+  readonly floorId?: string;
 }
 
 /** A pin of the fixture region, encoded as the features file holds it. */
@@ -21,7 +22,7 @@ export const featureJson = (
   pinType: string,
   x = 0,
   y = 0,
-  { z = 0, expansion = "base", nameStringId }: PinOptions = {},
+  { z = 0, expansion = "base", nameStringId, floorId }: PinOptions = {},
 ): typeof Feature.Encoded => ({
   id: `fixture-land/${pinType}/${tag}`,
   sourceTag: tag,
@@ -29,6 +30,7 @@ export const featureJson = (
   pinType,
   position: { x, y, z },
   ...(nameStringId === undefined ? {} : { nameStringId }),
+  ...(floorId === undefined ? {} : { floorId }),
   expansion,
   source: {
     bundle: "startup.bundle",

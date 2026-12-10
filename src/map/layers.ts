@@ -1,18 +1,10 @@
 import { load } from "ol/Image";
-import type OlMap from "ol/Map";
 import TileLayer from "ol/layer/Tile";
 import type { Projection } from "ol/proj";
 import ImageTile from "ol/source/ImageTile";
 import TileState from "ol/TileState";
 import type { LoadedRegion } from "../data/atlas-data.ts";
-import type { LayerKind } from "../data/schema.ts";
-import {
-  availableLayers,
-  layerExtent,
-  tileGridFor,
-  tileUrl,
-  type AvailableLayer,
-} from "./region.ts";
+import { baseMap, layerExtent, tileGridFor, tileUrl, type AvailableLayer } from "./region.ts";
 import { isListedTile } from "./tile-path.ts";
 
 // The layer property that marks a base layer and names its kind.
@@ -49,25 +41,23 @@ class ListedTiles extends ImageTile {
   }
 }
 
+// The regional art always, and the finer outdoor minimap over it from the crossover in, so the map
+// needs no manual choice (docs/ui.md section 6.6). An unlisted outdoor cell lets the art below show.
 export function createBaseLayers(
   region: LoadedRegion,
   projection: Projection,
 ): ReadonlyArray<TileLayer<ImageTile>> {
   const extent = layerExtent(region.manifest);
-  return availableLayers(region.manifest).map(
-    (layer) =>
-      new TileLayer({
-        visible: false,
-        extent,
-        properties: { [KIND]: layer.kind },
-        source: new ListedTiles(layer, region.baseUrl, projection),
-      }),
-  );
-}
-
-export function showBaseLayer(map: OlMap, kind: LayerKind | undefined): void {
-  for (const layer of map.getLayers().getArray()) {
-    const layerKind: unknown = layer.get(KIND);
-    if (layerKind !== undefined) layer.setVisible(layerKind === kind);
-  }
+  const map = baseMap(region.manifest);
+  if (map === undefined) return [];
+  const layerOf = (layer: AvailableLayer, maxResolution?: number) =>
+    new TileLayer({
+      extent,
+      properties: { [KIND]: layer.kind },
+      source: new ListedTiles(layer, region.baseUrl, projection),
+      ...(maxResolution === undefined ? {} : { maxResolution }),
+    });
+  return map.detail === undefined
+    ? [layerOf(map.base)]
+    : [layerOf(map.base), layerOf(map.detail.layer, map.detail.below)];
 }

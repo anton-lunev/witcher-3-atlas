@@ -5,7 +5,6 @@ import {
   ControlPoint,
   TileLayer,
   WorldPoint,
-  type LayerKind,
   type LayerPixels,
   type RegionManifest,
 } from "../data/schema.ts";
@@ -95,36 +94,37 @@ export function availableLayers(manifest: RegionManifest): ReadonlyArray<Availab
   return manifest.layers.filter(isAvailable);
 }
 
-export function stepLayer(
-  manifest: RegionManifest,
-  from: LayerKind | undefined,
-  by: number,
-): LayerKind | undefined {
-  const kinds = availableLayers(manifest).map((layer) => layer.kind);
-  const at = from === undefined ? 0 : kinds.indexOf(from);
-  return kinds[(at + by + kinds.length) % kinds.length];
+// One base map (docs/ui.md section 6.6): the regional art, and over it the outdoor minimap where its
+// pixels are finer than the regional art's finest, from that resolution in.
+export interface BaseMap {
+  readonly base: AvailableLayer;
+  readonly detail: { readonly layer: AvailableLayer; readonly below: number } | undefined;
 }
 
-export function effectiveLayer(
-  manifest: RegionManifest,
-  requested: LayerKind | undefined,
-): LayerKind | undefined {
-  const kinds = availableLayers(manifest).map((layer) => layer.kind);
-  if (requested !== undefined && kinds.includes(requested)) {
-    return requested;
-  }
-  return kinds.includes("regional") ? "regional" : kinds[0];
+export function baseMap(manifest: RegionManifest): BaseMap | undefined {
+  const layers = availableLayers(manifest);
+  const base = layers.find(({ kind }) => kind === "regional") ?? layers[0];
+  if (base === undefined) return undefined;
+  const below = Arr.lastNonEmpty(base.resolutions);
+  const detail = layers.find(
+    (layer) => layer !== base && Arr.lastNonEmpty(layer.resolutions) < below,
+  );
+  return { base, detail: detail === undefined ? undefined : { layer: detail, below } };
 }
 
-// The finest artwork can be enlarged twice.
-export const ENLARGEMENT = 2;
+// The finest artwork can be enlarged four times: that reaches the floor plans' own pixels in every
+// region (docs/ui.md section 9.5).
+export const ENLARGEMENT = 4;
+
+const finestArtwork = (manifest: RegionManifest): number =>
+  Math.min(...availableLayers(manifest).map((layer) => Arr.lastNonEmpty(layer.resolutions)));
 
 // Cover unless that enlarges the finest artwork past its own pixels; without artwork there is
 // nothing to cover (docs/ui.md section 9.5).
 export function fitFor(manifest: RegionManifest, size: ReadonlyArray<number>): "cover" | "contain" {
   if (availableLayers(manifest).length === 0) return "contain";
   const cover = coverResolution(viewExtent(manifest), size);
-  return cover >= viewLimits(manifest).minResolution * ENLARGEMENT ? "cover" : "contain";
+  return cover >= finestArtwork(manifest) ? "cover" : "contain";
 }
 
 // The coarsest resolution the view may zoom out to: cover where the region covers the map, else
@@ -160,8 +160,7 @@ export function viewLimits(manifest: RegionManifest): {
     return { minResolution: maxResolution / 64, maxResolution };
   }
   return {
-    minResolution:
-      Math.min(...layers.map((layer) => Arr.lastNonEmpty(layer.resolutions))) / ENLARGEMENT,
+    minResolution: finestArtwork(manifest) / ENLARGEMENT,
     maxResolution: Math.max(...layers.map((layer) => Arr.headNonEmpty(layer.resolutions))),
   };
 }
