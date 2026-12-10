@@ -50,7 +50,10 @@ export function KeyHint(props: {
   );
 }
 
-export function ShortcutHintBar(): ReactNode {
+export function ShortcutHintBar(props: {
+  // A hint that names what the key acts on now ("Mark as done" while a quest is the target).
+  readonly hints?: { readonly [id in (typeof shortcuts)[number]["id"]]?: string };
+}): ReactNode {
   const { t } = useTranslation();
   const available = useFormatForAria();
   return (
@@ -63,7 +66,11 @@ export function ShortcutHintBar(): ReactNode {
       <div className="flex flex-nowrap gap-x-3.75 bg-w3-panel-solid px-2 whitespace-nowrap">
         {shortcuts.map((shortcut) =>
           "hint" in shortcut && available(shortcut.hotkey) !== undefined ? (
-            <KeyHint key={shortcut.id} hotkey={shortcut.hotkey} label={shortcut.hint(t)} />
+            <KeyHint
+              key={shortcut.id}
+              hotkey={shortcut.hotkey}
+              label={props.hints?.[shortcut.id] ?? shortcut.hint(t)}
+            />
           ) : null,
         )}
       </div>

@@ -162,6 +162,22 @@ test.each([
   expect(bounds(hints.element()).top - bounds(panel().element()).bottom).toBeGreaterThanOrEqual(16);
 });
 
+test("the key hint says Mark as done while a quest is the target and Mark as found on a place", async () => {
+  await page.viewport(1920, 1080);
+  serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });
+  await open(`/fixture-land?quest=${Q1}`);
+  const hints = page.getByTestId("shortcut-hints");
+  await expect.element(hints.getByText(en.progress.markDone)).toBeInTheDocument();
+  await expect.element(hints.getByText(en.progress.mark)).not.toBeInTheDocument();
+  await field().fill("Fixture Land");
+  await page
+    .getByRole("option", { name: /Fixture Land/ })
+    .first()
+    .click();
+  await expect.element(card()).toBeVisible();
+  await expect.element(hints.getByText(en.progress.mark)).toBeInTheDocument();
+});
+
 test.each([
   [1920, 1080],
   [390, 844],

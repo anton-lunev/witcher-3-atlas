@@ -689,7 +689,7 @@ Not prototyped; composed from prototyped elements.
 
 ### 6.18 Manual progress
 
-The feature card, each cluster member, and each quest and objective row use the same game checkbox as Hide found. The quest detail repeats its quest's checkbox. **M** toggles the focused objective, the selected place, or the selected quest, in that order. The keyboard guide and desktop hint bar list the shortcut.
+The feature card, each cluster member, and each quest and objective row use the same game checkbox as Hide found. The quest detail repeats its quest's checkbox. **M** toggles the focused objective, the selected place, the chosen quest start or the selected quest, in that order. The keyboard guide and desktop hint bar list the shortcut; the hint bar reads "Mark as done" while a quest or an objective is the target, since quests are done, not found, and "Mark as found" otherwise.
 
 `atlas.progress` is stored through the progress atom and the browser key-value store. Version 1 stores a sparse `entries` record keyed by `feature:<FeatureId>`, `container:<ContainerId>`, `quest:<QuestId>` or `objective:<ObjectiveId>`. Herb points and merchants use the feature namespace. Herb IDs depend on the extractor's rounded coordinates, so a placement or rounding change can change their IDs. A merchant's phases share its base ID. A container and its linked map pins use the container ID. Quest objectives use the journal/entry ID pair and keep progress independently of their quest. Missing entries have no evidence.
 
@@ -909,7 +909,7 @@ The group header at (91.2, 164.7), the first quest row's box at (79.85, 230.21),
 | Controls | Back control and region menu, search field, journal title and Filters button, with 10 px side gutters, gaps and top padding |
 | Map | From 32 rem tall, `min(55svh, 100svh − 234 px)`, fixed to the bottom with a 1 px top line. On shorter screens, 62 svh in the column |
 | Panels | Closed at first, each under its trigger with its own scrolling |
-| Key guide and Indoor maps | In the column, 10 px in from the left and 10 px apart |
+| Key guide and Indoor maps | In the column, 10 px in from the left and 4 px apart (section 9.6, Grouped controls) |
 | Feature card | After the Indoor maps row, full width less 10 px on each side |
 | Attribution | Fixed to the lower-left corner, 4 px from the edges; below 32 rem tall it ends the scrolling page instead (section 6.3) |
 
@@ -950,16 +950,16 @@ One scale, checked at 1920 × 1080, 1440 × 900, 1280 × 800, 1024 × 768, 390 �
 
 | Between | Gap | Where |
 |---|---|---|
-| Panels and the window's edge | 10 px (`--spacing-w3-edge-gutter`, `2.5`) | Every edge on a phone; the desktop top row, the journal's right and the card's sides |
+| Panels and the window's edge | 10 px (`--spacing-w3-edge-gutter`, `2.5`) | Every edge on a phone; the desktop top row's top and the card's sides. Not the journal's right: the journal and its toggle end at the game's quest box, x 1874 at 1920 (`--spacing-w3-journal-right`, 46 px, section 9.2) |
 | Stacked panels | 10 px | Search field, Filters toggle and legend; journal toggle and journal; the phone column |
 | Grouped controls | 4 px (`1`) | The Key guide over Indoor maps; the back control and the region menu; the attribution's 4 px inset |
-| Rows inside a list | 8 px (`2`) | Card details, merchant and loot lists |
+| Rows inside a list | 4 px (`1`) | Card details, merchant and loot lists, the loot pools' rows; the card scrolls inside its height cap, so its lists stay dense |
 | Card actions | one row, 10 px apart (`gap-2.5`), each as tall as the tallest | Feature card, quest-start card, quest detail; they wrap only when the row runs out |
 
 - The desktop top row sits 10 px from the top: the back control and region box, and the journal toggle on the right, all 48 px tall, so their bottoms meet at y 58. The tracker title takes the same 48 px (`--spacing-w3-tracker-title`).
 - The left column's edge is x 60 (`left-15`) for everything on it: the header, search field, Filters toggle, legend, Key guide and Indoor maps row.
 - The legend and search field share one width: 28 rem, and 32 rem (512 px) from `2xl` (section 6.5).
-- Panels that lie over the map use the solid panel fill (`PANEL_SOLID`, ruling 11), so map labels never show through text.
+- Ruling 11's panels over the map, the journal, the feature and cluster cards, the pin tooltip and the legend, use the solid panel fill (`PANEL_SOLID`), so map labels never show through their text. The tracker over the map keeps the game's objective band, `#000000` at 0.749 (section 6.13), through which map labels show faintly, as in the game.
 
 ## 10. Accessibility
 

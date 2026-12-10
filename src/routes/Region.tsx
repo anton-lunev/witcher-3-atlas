@@ -348,6 +348,9 @@ function RegionPage(): ReactNode {
       ? objectiveProgressKey(focusedObjective.id)
       : (selectedKey ?? startKey ?? (quest === undefined ? undefined : questProgressKey(quest.id)));
   const progressShortcut = ariaKeys(["markFound"]);
+  // Quests and objectives are done, not found (docs/ui.md §6.18).
+  const questTarget =
+    focusedObjective !== undefined || (selectedKey === undefined && shortcutKey !== undefined);
   const revealed = quest !== undefined && spoilers.includes(quest.id);
   const tracking = !questsOpen && quest !== undefined;
   const questLoadFailed = isSettledFailure(questsResult);
@@ -807,7 +810,9 @@ function RegionPage(): ReactNode {
       </div>
       <div className={STAGE}>
         <div aria-hidden="true" className="absolute inset-0 w3-vignette max-lg:hidden" />
-        {dialogOpen ? null : <ShortcutHintBar />}
+        {dialogOpen ? null : (
+          <ShortcutHintBar hints={questTarget ? { markFound: t("progress.markDone") } : {}} />
+        )}
         <div className={`${PART} flex flex-col items-start gap-1 lg:bottom-17 lg:left-15`}>
           <ShortcutHelp
             open={helpOpen}
