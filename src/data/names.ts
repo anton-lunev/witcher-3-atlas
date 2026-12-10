@@ -31,8 +31,9 @@ export function regionName(
 }
 
 // The game has no text that names a hollow tree (docs/data-sources.md, Collectibles).
-const CATALOGUE_PIN_NAMES: ReadonlyMap<string, () => string> = new Map([
+const CATALOGUE_PIN_NAMES = new Map<string, () => string>([
   ["HollowTree", () => i18next.t("pin.hollowTree")],
+  ["Beehive", () => i18next.t("catalog.kind.beehive")],
 ]);
 
 export function pinTypeName(
@@ -94,6 +95,7 @@ export function featureLabel(
   strings: StringsFile | undefined,
   legend: LegendFile | undefined,
 ): string {
+  if (feature.kind === "catalog") return feature.sourceTag;
   return (
     textOf(strings, feature.nameStringId) ??
     pinTypeName(feature.pinType, strings, legend) ??

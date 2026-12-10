@@ -368,6 +368,19 @@ export const lootPart: FixturePart = {
         },
       ]),
     },
+    {
+      bundle: BUNDLE,
+      path: "levels/fixture_land/quest_states/fixture_after/relic.w2l",
+      compression: 1,
+      bytes: writeLayer([
+        {
+          className: "W3AnimatedContainer",
+          guid: guid("17"),
+          transform: at(116, -32, 3),
+          template: TREASURE_CHEST,
+        },
+      ]),
+    },
   ],
   textures: [],
   strings: [

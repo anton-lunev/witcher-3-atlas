@@ -96,6 +96,21 @@ export function SearchBox({
   const selectedItem = useRef<string>(undefined);
   const typed = query.trim() !== "";
   const results = typed ? search(buildIndex(entries), query) : [];
+  const names = new Map<string, number>();
+  const counts = new Map<string, number>();
+  for (const result of results) counts.set(result.text, (counts.get(result.text) ?? 0) + 1);
+  const options = results.map((entry) => {
+    const number = (names.get(entry.text) ?? 0) + 1;
+    names.set(entry.text, number);
+    const unique = (counts.get(entry.text) ?? 0) === 1;
+    const label = unique
+      ? entry.text
+      : t("search.numbered", {
+          name: entry.text,
+          number: formatNumber(number, i18n.resolvedLanguage),
+        });
+    return { entry, value: unique ? entry.text : entry.id, label };
+  });
   const shown = open && results.length > 0;
 
   function choose(entry: SearchEntry): void {
@@ -108,7 +123,7 @@ export function SearchBox({
     <Autocomplete
       value={query}
       open={shown}
-      items={results.map((entry) => ({ value: entry.id, label: entry.text }))}
+      items={options}
       filter={false}
       autoHighlight
       loop={false}
@@ -124,9 +139,15 @@ export function SearchBox({
       onValueChange={(text, details) => {
         selectedItem.current = details.item?.value;
         const entry =
-          details.source === "agent" ? entries.find(({ id }) => id === text) : undefined;
+          details.source === "agent"
+            ? (options.find(({ value }) => value === text)?.entry ??
+              entries.find(({ id }) => id === text))
+            : undefined;
         if (entry !== undefined) choose(entry);
-        else setQuery(text);
+        else {
+          setQuery(text);
+          if (details.source === "agent") setOpen(text.trim() !== "");
+        }
       }}
       onHighlight={(id) => {
         highlighted.current = id;
@@ -140,8 +161,8 @@ export function SearchBox({
         const id =
           selectedItem.current ?? clicked?.getAttribute("data-result-id") ?? highlighted.current;
         selectedItem.current = undefined;
-        const entry = results.find((entry) => entry.id === id);
-        if (entry !== undefined) choose(entry);
+        const option = options.find(({ value }) => value === id);
+        if (option !== undefined) choose(option.entry);
       }}
     >
       <div className="relative bg-w3-panel [&_input]:placeholder:text-w3-input/70 [&_input]:hover:placeholder:text-w3-bright">
@@ -177,15 +198,15 @@ export function SearchBox({
           aria-label={t("search.results")}
           className="max-h-(--list-height) overflow-y-auto"
         >
-          {results.map((entry) => (
+          {options.map(({ entry, value, label }) => (
             <AutocompleteItem
               key={entry.id}
-              value={entry.id}
-              data-result-id={entry.id}
-              label={entry.text}
+              value={value}
+              data-result-id={value}
+              label={label}
               className={RESULT_OPTION}
             >
-              {entry.text}
+              {label}
             </AutocompleteItem>
           ))}
         </AutocompleteList>

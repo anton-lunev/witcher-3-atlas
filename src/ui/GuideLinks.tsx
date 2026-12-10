@@ -1,0 +1,79 @@
+import { useAtom, useAtomValue } from "@effect/atom-react";
+import { Button } from "@ui-sdk/react/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { plainGameText } from "../data/names.ts";
+import { guideSitesAtom, GuideSite } from "../state/preferences.ts";
+import { FILTER_CONTROL, toggled } from "./FilterRow.tsx";
+import { GameCheckbox } from "./GameCheckbox.tsx";
+import { LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
+
+const WIKIS = {
+  fandom: { base: "https://witcher.fandom.com/wiki/", separator: "_" },
+  fextralife: {
+    base: "https://thewitcher3.wiki.fextralife.com/",
+    separator: "+",
+  },
+} as const;
+
+export function guideUrl(site: GuideSite, title: string): string {
+  const { base, separator } = WIKIS[site];
+  return base + plainGameText(title).trim().split(/\s+/u).map(encodeURIComponent).join(separator);
+}
+
+export function GuideLinks(props: { readonly title: string }): ReactNode {
+  const { t } = useTranslation();
+  const names = { fandom: t("guides.fandom"), fextralife: t("guides.fextralife") };
+  const sites = useAtomValue(guideSitesAtom);
+  if (sites.length === 0 || plainGameText(props.title).trim() === "") return null;
+  return (
+    <nav aria-label={t("guides.links")} className="flex flex-wrap justify-center gap-2">
+      {GuideSite.literals
+        .filter((site) => sites.includes(site))
+        .map((site) => (
+          <Button
+            key={site}
+            aria-label={t("guides.open", { wiki: names[site], name: props.title })}
+            render={
+              <a href={guideUrl(site, props.title)} target="_blank" rel="noopener noreferrer" />
+            }
+            className={`${FILTER_CONTROL} w3-sel-map relative border border-w3-frame px-2 py-1 text-w3-body w3-type-counter`}
+          >
+            {names[site]}
+          </Button>
+        ))}
+    </nav>
+  );
+}
+
+export function GuideLinksSetting(): ReactNode {
+  const { t } = useTranslation();
+  const names = { fandom: t("guides.fandom"), fextralife: t("guides.fextralife") };
+  const [sites, setSites] = useAtom(guideSitesAtom);
+  return (
+    <Collapsible>
+      <CollapsibleTrigger
+        className={`${FILTER_CONTROL} w3-sel-map relative min-h-8.75 w-full px-2 text-start text-w3-body w3-type-counter lg:min-h-7.5`}
+      >
+        {t("guides.settings")}
+      </CollapsibleTrigger>
+      <CollapsiblePanel className="mt-1 grid gap-1">
+        {GuideSite.literals.map((site) => (
+          <label key={site} className={LEGEND_CHECK_ROW}>
+            <GameCheckbox
+              label={t("guides.toggle", { wiki: names[site] })}
+              checked={sites.includes(site)}
+              onChange={(checked) =>
+                setSites((current) =>
+                  checked === current.includes(site) ? current : toggled(current, site),
+                )
+              }
+            />
+            <span>{names[site]}</span>
+          </label>
+        ))}
+      </CollapsiblePanel>
+    </Collapsible>
+  );
+}

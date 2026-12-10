@@ -7,6 +7,7 @@ import {
   refreshLayerTokens,
   setLayerArt,
   setLayerFilters,
+  setLayerFeatures,
   setLayerGrouping,
   setLayerLabels,
   setLayerSelection,
@@ -17,18 +18,19 @@ import { useMap } from "./MapContext.ts";
 import type { PinArtSet } from "./pin-art.ts";
 import { refreshWhenMapTokensReady } from "./tokens.ts";
 
-// The layer keeps the features it was made with, so key this by the region id.
-// Every other prop is applied to the layer as it changes.
 export function FeatureLayer(props: {
   readonly features: ReadonlyArray<Feature>;
   readonly filters: Filters;
   readonly selected: FeatureId | undefined;
   readonly art: PinArtSet | undefined;
   readonly labels: ReadonlyMap<FeatureId, string>;
+  readonly forceGrouping?: boolean;
 }): null {
   const map = useMap();
   const grouped = useAtomValue(groupPinsAtom);
-  const [layer] = useState(() => createFeatureLayer(props.features, props.filters, props.art));
+  const [layer] = useState(() =>
+    createFeatureLayer(props.features, props.filters, props.art, props.forceGrouping),
+  );
   useEffect(() => {
     map.addLayer(layer);
     // A badge, count or label drawn before the atlas font loaded is drawn again once it has.
@@ -42,14 +44,17 @@ export function FeatureLayer(props: {
     setLayerSplitResolution(layer, splitResolution(map.getView().getMinResolution()));
   }, [map, layer]);
   useEffect(() => {
-    setLayerGrouping(layer, grouped);
-  }, [layer, grouped]);
+    setLayerGrouping(layer, props.forceGrouping === true || grouped);
+  }, [layer, grouped, props.forceGrouping]);
+  useEffect(() => {
+    setLayerFeatures(layer, props.features);
+  }, [layer, props.features]);
   useEffect(() => {
     setLayerFilters(layer, props.filters);
   }, [layer, props.filters]);
   useEffect(() => {
     setLayerSelection(layer, props.selected);
-  }, [layer, props.selected]);
+  }, [layer, props.selected, props.features]);
   useEffect(() => {
     setLayerArt(layer, props.art);
   }, [layer, props.art]);

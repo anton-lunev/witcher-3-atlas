@@ -208,7 +208,29 @@ export const FIXTURE_MOVIE: MovieFixture = {
 export const FIXTURE_WORLD_MOVIE: MovieFixture = {
   ...FIXTURE_MOVIE,
   characters: [
-    ...FIXTURE_MOVIE.characters,
+    ...FIXTURE_MOVIE.characters.map((character) =>
+      character.kind === "sprite" && character.id === 20
+        ? {
+            ...character,
+            tags: [
+              ...character.tags,
+              ...[
+                ["Herb", 3],
+                ["Blacksmith", 8],
+                ["Archmaster", 2],
+                ["Shopkeeper", 5],
+                ["Innkeeper", 3],
+                ["Herbalist", 3],
+              ].flatMap(([name, id]) => [
+                { kind: "remove" as const, depth: 1 },
+                { kind: "label" as const, name: String(name) },
+                { kind: "place" as const, depth: 1, charId: Number(id) },
+                { kind: "show" as const },
+              ]),
+            ],
+          }
+        : character,
+    ),
     {
       kind: "externalImage",
       id: 30,

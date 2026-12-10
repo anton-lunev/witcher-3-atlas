@@ -109,6 +109,138 @@ export const FILES: Readonly<Record<string, unknown>> = {
   },
 };
 
+export const CHEST = "fixture-land/Container/W3AnimatedContainer/fixture_chest";
+const BARREL = "fixture-land/W3AnimatedContainer/fixture_barrel";
+const LOOT = "data/loot.aaaaaaaaaaaaaaaa.json";
+const FULL = "containers.bbbbbbbbbbbbbbbb.json";
+const FEATURED = "containers-featured.bbbbbbbbbbbbbbbb.json";
+const HERBS = "herbs.aaaaaaaaaaaaaaaa.json";
+const REGION = "/data/regions/fixture-land/";
+const MANIFEST = `${REGION}manifest.aaaaaaaaaaaaaaaa.json`;
+const STRINGS = "/data/strings/en.cccccccccccccccc.json";
+const layer = { bundle: "fixture", depotPath: "fixture.w2l", contentHash: "0000000000000000" };
+const placed = { className: "W3AnimatedContainer", source: { layer: 0, chunk: 0 }, template: 0 };
+const barrel = {
+  ...placed,
+  id: BARREL,
+  kind: "barrel",
+  position: { x: -101, y: -150, z: 21 },
+  floor: 0,
+};
+const chest = {
+  ...placed,
+  id: "fixture-land/W3AnimatedContainer/fixture_chest",
+  kind: "chest",
+  position: { x: 30, y: 30, z: 1 },
+  badges: ["quest", "relic"],
+  flags: ["hidden-at-start"],
+  notable: [
+    { _tag: "GuaranteedTreasure", entries: [{ table: "treasure", item: "fixture_sword" }] },
+  ],
+};
+const containers = {
+  region: "fixture-land",
+  layers: [layer],
+  templates: [
+    {
+      path: "fixture.w2ent",
+      params: [
+        {
+          alwaysPresent: true,
+          tables: [{ table: "treasure" }, { table: "fixture_odds" }, { table: "pool" }],
+        },
+      ],
+    },
+  ],
+};
+const item = (id: string, nameStringId: string, quality?: number) => ({
+  id,
+  nameStringId,
+  category: "misc",
+  quest: false,
+  ...(quality === undefined ? {} : { quality }),
+});
+const qty = (min: number, max = min) => ({ min, max });
+const entry = (item: string, tag: "Guaranteed" | "Unstated" | "Pool", min: number, max = min) => ({
+  item,
+  quantity: qty(min, max),
+  odds: { _tag: tag },
+});
+const table = (id: string, entries: ReadonlyArray<object>) => ({
+  id,
+  entries,
+  rolls: qty(1),
+  source: 0,
+});
+
+export const LOOT_REQUEST = `/${LOOT}`;
+export const FULL_REQUEST = REGION + FULL;
+
+export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
+  ...FILES,
+  "/atlas.json": { ...(FILES["/atlas.json"] as object), loot: LOOT },
+  [MANIFEST]: {
+    ...(FILES[MANIFEST] as object),
+    files: {
+      ...manifest.files,
+      interiors: "interiors.9999999999999999.json",
+      quests: "quests.0123456789abcdef.json",
+      merchants: "merchants.fedcba9876543210.json",
+      containers: FULL,
+      featuredContainers: FEATURED,
+      herbs: HERBS,
+    },
+  },
+  [STRINGS]: {
+    locale: "en",
+    strings: {
+      ...(FILES[STRINGS] as { strings: object }).strings,
+      "9000700": "Fixture Root",
+      "9000701": "Fixture Moss",
+      "9000702": "Fixture Sword",
+      "9000703": "Fixture Map",
+      "9000704": "Fixture Coin",
+    },
+  },
+  [REGION + FEATURED]: { ...containers, containers: [chest], floors: [] },
+  [FULL_REQUEST]: {
+    ...containers,
+    containers: [chest, barrel],
+    floors: [{ interior: "house", floor: "house.1" }],
+  },
+  [REGION + "containers.bbbbbbbbbbbbbbbb.floors.json"]: [
+    { id: barrel.id, kind: barrel.kind, position: barrel.position, floorId: "house.1" },
+  ],
+  [REGION + HERBS]: {
+    region: "fixture-land",
+    kinds: [
+      { item: "fixture_moss", nameStringId: "9000701", tables: [], templates: [], count: 1 },
+      { item: "fixture_root", nameStringId: "9000700", tables: [], templates: [], count: 1 },
+    ],
+    points: { x: [-100, -90], y: [-150, -100], z: [21, -3] },
+    floors: [{ interior: "house", floor: "house.1" }],
+    inside: [[0, 0]],
+  },
+  "/data/loot.aaaaaaaaaaaaaaaa.names.json": { fixture_sword: "9000702" },
+  [LOOT_REQUEST]: {
+    files: [layer],
+    items: [
+      item("fixture_sword", "9000702", 4),
+      item("fixture_map", "9000703"),
+      item("fixture_coin", "9000704"),
+      item("fixture_root", "9000700"),
+      item("fixture_moss", "9000701"),
+    ],
+    tables: [
+      table("treasure", [entry("fixture_sword", "Guaranteed", 1)]),
+      table("fixture_odds", [{ ...entry("fixture_map", "Unstated", 1), minLevel: 4 }]),
+      table("pool", [entry("fixture_coin", "Pool", 2, 4)]),
+      table("_herb__Fixture moss", [entry("fixture_moss", "Guaranteed", 1)]),
+      table("_herb__Fixture root", [entry("fixture_root", "Guaranteed", 1)]),
+    ],
+  },
+};
+
 /** Serves the fixture at 1920 × 1080, the game's screen; call from `beforeEach`. */
 export const prepare = async (): Promise<void> => {
   saveUrl();

@@ -1381,6 +1381,8 @@ Other maps, which are collected by hand: MapGenie lists 54 hollow trees and 25 b
 
 Every loot table and item the game defines is read from XML files in the bundles (`tools/extract/xml.ts`, `tools/extract/loot.ts`) and written once for the whole atlas to `data/loot.<hash>.json` (`LootFile`). Containers, herbs and merchants name their tables there.
 
+The exporter also writes `loot.<hash>.names.json`, a projection from item IDs to English string IDs keyed to the loot file. Search can resolve a notable item's name before loading its table.
+
 ### The XML files
 
 - **Which files.** `gameplay/items/*.xml` and each add-on's `dlc/<add-on>/data/gameplay/items/*.xml` (`ITEMS_FOLDER`): 163 files on build `5.0.0.1145604`. The base game's files are read first, then the add-ons', each group in path order. A table or item name defined again in a later file takes the later definition: 14 table names and 16 item names are defined twice. A file that defines neither tables nor items (only abilities) is read but not listed as a source.
@@ -1443,6 +1445,8 @@ The game's own test for an important item is the tag `Quest` or quality 4 and ab
 Badges on any container: `quest` when it always holds a quest item, `relic` when it always holds one of quality 4 or more.
 
 The featured file holds the notable containers and those with a pin, with its own template, layer and floor lists, so the map can show them without loading the full file (C6). It is a file of its own rather than part of the features file because `Feature` is a pin with a symbol and a legend row; a container is not, and keeping the features file unchanged keeps the pin pipeline and its tests unchanged.
+
+`containers.<hash>.floors.json` projects the full file's indoor positions, floor IDs, container kinds and pin links. The floor dialog can list those positions before any container contents are requested.
 
 ### Randomness
 

@@ -1,0 +1,253 @@
+import { useState } from "react";
+import type {
+  Feature,
+  FeatureId,
+  FloorId,
+  ItemId,
+  Merchant,
+  MerchantPhase,
+  RegionId,
+  StringsFile,
+} from "./schema.ts";
+import {
+  containersAtom,
+  featuredContainersAtom,
+  floorContainersAtom,
+  herbsAtom,
+  isSettledFailure,
+  lootAtom,
+  lootNamesAtom,
+  merchantsAtom,
+  successOf,
+  useDataAtom,
+  useOptionalDataAtom,
+} from "./atlas-data.ts";
+import { floorContainerRows } from "./catalog-files.ts";
+import {
+  catalogFeature,
+  containerDetails,
+  containerId,
+  containerName,
+  containerSymbol,
+  featureId,
+  filterKind,
+  herbFeatures,
+  herbName,
+  herbRows,
+  isContainerId,
+  merchantKindName,
+  merchantName,
+  merchantPosition,
+  type ContainerFilter,
+} from "./catalog.ts";
+import { textOf } from "./names.ts";
+import type { SearchEntry } from "../search/index.ts";
+import { toggled } from "../ui/FilterRow.tsx";
+
+const EMPTY_LABELS: ReadonlyMap<FeatureId, string> = new Map();
+
+const phasesOf = (merchant: Merchant): ReadonlyArray<MerchantPhase> => [
+  merchant,
+  ...merchant.alternatives,
+];
+
+export function phaseId(merchant: Merchant, position: number): FeatureId {
+  return featureId(position === 0 ? merchant.id : `${merchant.id}/phase/${position}`);
+}
+
+export function useCatalog(
+  region: RegionId,
+  selected: FeatureId | undefined,
+  strings: StringsFile | undefined,
+  floorOpen: boolean,
+) {
+  const [allContainers, setAllContainers] = useState(false);
+  const [hiddenKinds, setHiddenKinds] = useState<ReadonlyArray<ContainerFilter>>([]);
+  const [pickedHerbs, setPickedHerbs] = useState<ReadonlyArray<ItemId>>([]);
+  const featured = successOf(useDataAtom(featuredContainersAtom(region)));
+  const herbs = successOf(useDataAtom(herbsAtom(region)));
+  const merchants = successOf(useDataAtom(merchantsAtom(region)));
+  const names = successOf(useOptionalDataAtom(featured !== undefined, lootNamesAtom));
+  const floorContainers = successOf(useOptionalDataAtom(floorOpen, floorContainersAtom(region)));
+  const featuredById = containerDetails(featured);
+  const wantsContainer =
+    selected !== undefined && (isContainerId(region, selected) || featuredById.has(selected));
+  const fullResult = useOptionalDataAtom(allContainers || wantsContainer, containersAtom(region));
+  const full = successOf(fullResult);
+  const fullById = containerDetails(full);
+  const container =
+    selected === undefined ? undefined : (fullById.get(selected) ?? featuredById.get(selected));
+  const rows = herbRows(herbs);
+  const herb = selected === undefined ? undefined : rows.byId.get(selected);
+  const merchantPhases = new Map(
+    merchants?.merchants.flatMap((merchant) =>
+      phasesOf(merchant).map(
+        (phase, index) => [phaseId(merchant, index), { merchant, phase, index }] as const,
+      ),
+    ),
+  );
+  const vendor = selected === undefined ? undefined : merchantPhases.get(selected);
+  const lootResult = useOptionalDataAtom(allContainers || wantsContainer, lootAtom);
+  const loot = successOf(lootResult);
+  const containerPins =
+    (full ?? featured)?.containers.flatMap((container) => {
+      if (container.pins !== undefined) return [];
+      const id = containerId(region, container.id);
+      const visible =
+        container.notable !== undefined ||
+        (allContainers && !hiddenKinds.includes(filterKind(container.kind)));
+      if (!visible && id !== selected) return [];
+      const floor =
+        container.floor === undefined ? undefined : (full ?? featured)?.floors[container.floor];
+      return [
+        catalogFeature(
+          id,
+          containerSymbol(container.kind),
+          containerName(container.kind),
+          container.position,
+          floor?.floor,
+        ),
+      ];
+    }) ?? [];
+  const merchantPins = Array.from(merchantPhases, ([id, { merchant, phase, index }]) => {
+    if ((index > 0 && id !== selected) || merchants === undefined) return [];
+    const at = merchantPosition(phase.location);
+    const name = merchantName(merchant, merchants, strings);
+    return at === undefined
+      ? []
+      : [
+          catalogFeature(
+            id,
+            merchant.pinType,
+            name,
+            at,
+            phase.interior?.floorId,
+            merchant.expansion,
+          ),
+        ];
+  }).flat();
+  const pins = containerPins.concat(merchantPins);
+  const herbPins = herbFeatures(rows, pickedHerbs, herb, strings);
+  const searchContainers =
+    featured?.containers.flatMap((container) => {
+      const aliases = [
+        ...new Set(
+          container.notable?.flatMap((reason) =>
+            reason._tag === "GuaranteedTreasure"
+              ? reason.entries.flatMap(({ item }) => textOf(strings, names?.[item]) ?? [])
+              : [],
+          ),
+        ),
+      ];
+      return aliases.length === 0
+        ? []
+        : [
+            {
+              id: container.pins?.[0] ?? containerId(region, container.id),
+              text: aliases.join(" · "),
+              kind: "feature" as const,
+            },
+          ];
+    }) ?? [];
+  const searchMerchants =
+    merchants?.merchants.map((merchant): SearchEntry => ({
+      id: merchant.id,
+      text: merchantName(merchant, merchants, strings),
+      aliases: merchant.pinTypes
+        .map((kind) => merchantKindName(kind, merchants, strings))
+        .join(" "),
+      kind: "feature",
+    })) ?? [];
+  const searchHerbs =
+    herbs?.kinds.map((kind): SearchEntry => ({
+      id: `herb:${kind.item}`,
+      text: herbName(kind, strings),
+      kind: "herb",
+    })) ?? [];
+
+  const floorRows = full === undefined ? (floorContainers ?? []) : floorContainerRows(full);
+  function foundOn(floors: ReadonlyArray<FloorId>): ReadonlyArray<Feature> {
+    const chosen = new Set(floors);
+    const containers = floorRows.flatMap((row) =>
+      chosen.has(row.floorId)
+        ? [
+            catalogFeature(
+              row.pins?.[0] ?? containerId(region, row.id),
+              containerSymbol(row.kind),
+              containerName(row.kind),
+              row.position,
+              row.floorId,
+            ),
+          ]
+        : [],
+    );
+    const plants = floors.flatMap(
+      (floor) =>
+        rows.byFloor
+          .get(floor)
+          ?.map((point) =>
+            catalogFeature(point.id, "Herb", herbName(point.kind, strings), point.position, floor),
+          ) ?? [],
+    );
+    const vendors: Array<Feature> = [];
+    const listed = new Set<string>();
+    for (const [id, { merchant, phase }] of merchantPhases) {
+      const floor = phase.interior?.floorId;
+      if (merchants === undefined || floor === undefined || !chosen.has(floor)) continue;
+      const at = merchantPosition(phase.location);
+      const key = `${merchant.id}/${floor}`;
+      if (at === undefined || listed.has(key)) continue;
+      listed.add(key);
+      vendors.push(
+        catalogFeature(
+          id,
+          merchant.pinType,
+          merchantName(merchant, merchants, strings),
+          at,
+          floor,
+          merchant.expansion,
+        ),
+      );
+    }
+    return containers.concat(plants, vendors);
+  }
+
+  return {
+    allContainers,
+    setAllContainers,
+    hiddenKinds,
+    toggleKind: (kind: ContainerFilter) => setHiddenKinds((hidden) => toggled(hidden, kind)),
+    pickedHerbs,
+    toggleHerb: (item: ItemId) => setPickedHerbs((picked) => toggled(picked, item)),
+    selectHerb: (id: string) => {
+      const kind = herbs?.kinds.find(({ item }) => `herb:${item}` === id);
+      if (kind === undefined) return undefined;
+      setPickedHerbs((picked) => (picked.includes(kind.item) ? picked : [...picked, kind.item]));
+      return rows.byKind.get(kind.item)?.[0];
+    },
+    reset: () => {
+      setAllContainers(false);
+      setHiddenKinds([]);
+      setPickedHerbs([]);
+    },
+    hasContainers: featured !== undefined,
+    herbs: herbs?.kinds,
+    merchants,
+    pins,
+    herbPins,
+    herbLabels: EMPTY_LABELS,
+    vendor,
+    merchantPhases,
+    herb,
+    container,
+    wantsContainer,
+    loot,
+    foundOn,
+    failed: isSettledFailure(fullResult) || isSettledFailure(lootResult),
+    searchContainers,
+    searchMerchants,
+    searchHerbs,
+  };
+}
+
+export type Catalog = ReturnType<typeof useCatalog>;

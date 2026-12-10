@@ -6,7 +6,8 @@ export const SEARCH_RESULT_LIMIT = 10;
 export interface SearchEntry {
   readonly id: string;
   readonly text: string;
-  readonly kind: "feature" | "quest";
+  readonly kind: "feature" | "quest" | "herb";
+  readonly aliases?: string;
 }
 
 export interface SearchIndex {
@@ -19,7 +20,7 @@ interface SearchDocument extends SearchEntry {
 
 class MiniSearchIndex implements SearchIndex {
   readonly #index = new MiniSearch<SearchDocument>({
-    fields: ["text"],
+    fields: ["text", "aliases"],
     storeFields: ["text", "kind", "length"],
     tokenize: (text) => [...tokenize(text)],
     processTerm: (term) => fold(term) || null,
@@ -28,6 +29,7 @@ class MiniSearchIndex implements SearchIndex {
       combineWith: "AND",
       fuzzy: (term) => (term.length < 4 ? false : term.length < 6 ? 1 : 2),
       weights: { fuzzy: 0.2, prefix: 0.6 },
+      boost: { aliases: 0.65 },
       boostDocument: (_id, _term, stored) => {
         const length = stored?.length;
         return typeof length === "number" ? 1 + 4 / (4 + length) : 1;
@@ -50,7 +52,7 @@ class MiniSearchIndex implements SearchIndex {
       .flatMap(({ id, text, kind }): ReadonlyArray<SearchEntry> =>
         typeof id === "string" &&
         typeof text === "string" &&
-        (kind === "feature" || kind === "quest")
+        (kind === "feature" || kind === "quest" || kind === "herb")
           ? [{ id, text, kind }]
           : [],
       );

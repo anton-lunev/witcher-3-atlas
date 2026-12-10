@@ -1,4 +1,7 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { Order, Schema } from "effect";
+import { floorContainerRows, relatedFile } from "../../src/data/catalog-files.ts";
 import {
   type Container,
   type ContainerFlag,
@@ -461,8 +464,10 @@ export function buildContainers(
       ),
     ),
   );
+  const file = writeHashed(regionDir, "containers", "json", stableJson(encodeContainers(all)));
+  writeFileSync(join(regionDir, relatedFile(file, "floors")), stableJson(floorContainerRows(all)));
   return {
-    file: writeHashed(regionDir, "containers", "json", stableJson(encodeContainers(all))),
+    file,
     featured: writeHashed(
       regionDir,
       "containers-featured",

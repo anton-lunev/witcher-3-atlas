@@ -1,4 +1,7 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { Order, Schema } from "effect";
+import { relatedFile } from "../../src/data/catalog-files.ts";
 import {
   type LootEntry,
   LootFile,
@@ -398,5 +401,12 @@ export function buildLoot(
     ],
   });
   const file = decodeLoot({ files: index.files, items, tables });
-  return writeHashed(context.dataDir, "loot", "json", stableJson(encodeLoot(file)));
+  const path = writeHashed(context.dataDir, "loot", "json", stableJson(encodeLoot(file)));
+  const names = Object.fromEntries(
+    items.flatMap(({ id, nameStringId }) =>
+      nameStringId === undefined ? [] : [[id, nameStringId] as const],
+    ),
+  );
+  writeFileSync(join(context.dataDir, relatedFile(path, "names")), stableJson(names));
+  return path;
 }

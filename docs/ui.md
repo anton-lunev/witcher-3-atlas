@@ -482,7 +482,8 @@ Show all and Hide all update pin types across categories. Expansions and quest t
 - Desktop rows, including Group nearby pins, are at least 30 px high, enough for the 30 px quest bar and the 23 px line box at the game's 20 px counter size. A 1 px vertical grid gap gives a 31 px pitch. Section headings use a 20 px line box and the sections have 4 px gaps. Phones keep the game's 35 px minimum and 4 px grid gap, giving a 39 px pitch. The count badge uses a 20 px line box with a 1 px frame on each edge.
 - On 2026-12-09 the owner designated the full-list legend an atlas element. On desktop the atlas converts the symbol's view box from stage twips to legend pixels with the ×1.8 scale of section 7.1, then locates it in the picture using the picture's anchor. It centres the symbol's bounds in the 32 px column and scales the picture uniformly down when the bounds exceed 28 × 28 px. On phones the 36 px column keeps the pin symbol at ×1.8 with its origin at (19.85, 18.35) px, from the (397, 367) twip placement of `mcIconContainer` in worldmap 612. The atlas rounds the phone picture's top-left position to whole CSS pixels (section 7.1).
 - Rows, category buttons and actions use the legend hover fill and a pointer cursor. Keyboard focus has the map selection frame and the accent outline. The panel scrolls vertically within the desktop and phone height budgets (sections 9.2 and 9.4).
-- Above the actions, Group nearby pins uses the check box row of overlay 406 on the legend row band. The `GroupPinsSetting` component stores it as `atlas.groupPins`. It is on by default. Turning it off draws each pin alone at every zoom (section 7.2).
+- Above the actions, Group nearby pins uses the check box row of overlay 406 on the legend row band. The `GroupPinsSetting` component stores it as `atlas.groupPins`. It is on by default. Turning it off draws ordinary pins individually at every zoom (section 7.2).
+- The catalogue adds an All containers row with six kind toggles, a multi-select herb picker, and merchant kind toggles. The first two start with no extra pins. Guide links opens the wiki preferences alongside Group nearby pins. Witcher Wiki is on initially. Fextralife can be enabled independently.
 
 ### 6.6 Layer switch
 
@@ -508,6 +509,8 @@ The region box (worldmap 792): frame 790, 48.14 px tall, the name 24 px `#a08968
 
 Hover. Open floor plan and Deselect place lighten the panel fill and brighten their labels.
 
+Catalogue details scroll within the card. Containers show their Quest and Relic or better badges and the hidden-at-start note above guaranteed items. The possible contents section groups uniform pools by draw count and shows the remaining rows under May contain. Quantities and level bounds stay beside the item name. Merchants show their default placement, conditions, stock and any other story positions. A story position can recenter the map. Cards and quest details link to the enabled wikis using English titles.
+
 ### 6.9 Floor preview
 
 Built from the panel frame and fill, the picture inside at its own aspect ratio, the caption 20 px `#cccccc`. The panel shifts inward at the viewport edges so its action remains reachable.
@@ -529,6 +532,8 @@ Hover. Floor choices and Close lighten the panel fill and brighten their labels.
 **Entrances and places.** Each entrance pin of the plan is a button at its place, named after the pin and its level, such as "Entrance, level 1: show it on the map"; two of one name on one level are numbered. An entrance on another level is at half opacity. Under the view, the plan lists the pins standing inside it, level by level, in rows like the search results (35 px, two columns from 40 rem), each with its map symbol at its own size, cropped to 36 px because the game's symbols carry a wide clear margin, and its name; the list of a level not shown is at 0.6 opacity. A click on an entrance or a listed place closes the dialog, selects that pin and moves the map to it at the current zoom.
 
 Hover. The zoom buttons light the panel fill and brighten the icon, as the atlas's other icon buttons do. An entrance brightens (1.5). A listed place's row lightens and brightens its name, as a search result does.
+
+Found here lists the catalogue resources on the current level, including floors without an image. Selecting a row closes the plan and opens the resource card at its map position.
 
 ### 6.11 Shortcut list
 
@@ -657,6 +662,8 @@ Not prototyped; composed from prototyped elements.
 - 8 px of room round each sprite for the selection glow. A selected sprite grows on each side until the whole glow fits: the glow is centred on the anchor at the pin's scale, 33.85 stage px × 1.984 = 67 px across, wider than most view boxes plus 8 px. A symbol's own filters need none: their reach is inside the symbol's view box.
 
 ### 7.2 Look
+
+Catalogue pins use the Container, Herb and merchant frames. The herb layer keeps nearby points grouped even if the general grouping setting is off. It groups by world-space cells sized from the existing 40 CSS px cluster distance and the 8 CSS px stack distance at the split zoom. Half-octave zoom steps keep the groups stable through animation while the layer continues to draw during drags and zooms.
 
 | Element | Look | Source |
 |---|---|---|
@@ -1221,6 +1228,10 @@ These have no original in the game. Each is built from the game's tokens and the
 | Pin name tooltip | the map panel frame and the pin label | the panel frame with the panel fill, the pin's name as the feature card titles it (the type's name when it has none) in the map label's type (`w3-pin-label`), one line; 20 px right of the pin's point (`TIP_OFFSET`), centred on it, flipped left or held inside the map at the edges; not a target for the pointer. Single pins only: a cluster shows its card. Not for a pin whose name the map already shows, as its label or as the selected pin's card, so a name never shows twice |
 | Other regions on the world view | the text buttons | the regions the world view has no hub for, at the top left (section 6.16) |
 | Floor plan entrance mark | atlas, no game original | A 10 px accent disc with a 1 px pin-outline ring, centred on the entrance's position in the picture |
+| Catalogue filters | the legend row and its sprite column | Container and herb icons, merchant kind symbols, the counter and the pressed and hover states from section 6.5 |
+| Catalogue card details | the tooltip and the legend row band | Thin frame dividers, a scroll area, and the item-quality colours for common, master, magic, relic and Witcher gear |
+| Found here | the dialog input frame and search rows | A level-specific list with selectable rows, the legend hover fill and the map focus outline |
+| Guide links and preferences | the legend row and framed text buttons | Compact provider toggles in the legend and outward links with hover and focus states in cards and quest details |
 
 Clustering and hits are the atlas's, not the game's. Pins within 40 CSS px (`CLUSTER_DISTANCE`) form one cluster. A click on a cluster whose pins are not on one point fits their extent with 80 CSS px of padding on each side (`CLUSTER_FIT_PADDING`); a click on a stack of pins at one spot, or on any cluster at or past the split zoom (section 7.2), opens its card instead, and that card stays until a row is chosen, the map moves, Escape is pressed or the map is clicked elsewhere. Hovering a cluster shows the same card after the hover delay (section 8); a hovered card also closes when the map moves. While a card shows, Escape closes only the card, from the map or from the card: it does not reach the page's Escape, which clears the selection. A dialog or a text field, such as the search, takes its own Escape first. A card row's accessible name is the pin's name with "(map pin)" after it (`map.cluster.row`), so it never repeats the name of a quest or a search result. The pointer turns to a hand over any pin or cluster. A pointer hits a pin only within 4 CSS px of the sprite it has when it is not selected (`HIT_TOLERANCE`); the selected sprite's glow is not a target (section 7.2).
 

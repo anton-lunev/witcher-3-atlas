@@ -90,3 +90,13 @@ export const groupPinsAtom = Atom.kvs({
   schema: Schema.Boolean,
   defaultValue: () => true,
 });
+
+export const GuideSite = Schema.Literals(["fandom", "fextralife"]);
+export type GuideSite = typeof GuideSite.Type;
+
+export const guideSitesAtom = Atom.kvs({
+  runtime,
+  key: "atlas.guideSites",
+  schema: Schema.Array(GuideSite),
+  defaultValue: (): ReadonlyArray<GuideSite> => ["fandom"],
+});

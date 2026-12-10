@@ -4,6 +4,7 @@ import { boundingExtent, type Extent } from "ol/extent";
 import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
 import VectorLayer from "ol/layer/Vector";
+import type Projection from "ol/proj/Projection";
 import Cluster, { type Options as ClusterOptions } from "ol/source/Cluster";
 import VectorSource from "ol/source/Vector";
 import type Style from "ol/style/Style";
@@ -35,6 +36,7 @@ type PinFeature = Feature<Point>;
 
 // Filters, selection and labels live on the layer, not in React state, so a change restyles without a re-render.
 interface PinLayerState {
+  inventory: ReadonlyArray<AtlasFeature>;
   filters: Filters;
   selected: FeatureId | undefined;
   labels: ReadonlyMap<FeatureId, string>;
@@ -55,6 +57,15 @@ const stateOf = (layer: BaseLayer): PinLayerState => {
   if (state === undefined) throw new Error("not a layer of createFeatureLayer");
   return state;
 };
+
+function mapPins(state: PinLayerState, features: ReadonlyArray<AtlasFeature>): Array<PinFeature> {
+  return features.map((feature, order) => {
+    const pin: PinFeature = new Feature(new Point([feature.position.x, feature.position.y]));
+    pin.setId(feature.id);
+    state.features.set(pin, { feature, order });
+    return pin;
+  });
+}
 
 interface ClusterFacts {
   readonly members: ReadonlyArray<AtlasFeature>;
@@ -96,23 +107,64 @@ class PinCluster extends Cluster<PinFeature> {
   private readonly selectedPin: () => PinFeature | undefined;
   private readonly makeCluster: (point: Point, members: Array<PinFeature>) => Feature;
   private readonly mode: () => ClusterMode;
+  private readonly dense: boolean;
 
   constructor(
     options: ClusterOptions<PinFeature>,
     selectedPin: () => PinFeature | undefined,
     makeCluster: (point: Point, members: Array<PinFeature>) => Feature,
     mode: () => ClusterMode,
+    dense: boolean,
   ) {
     super(options);
     this.selectedPin = selectedPin;
     this.makeCluster = makeCluster;
     this.mode = mode;
+    this.dense = dense;
   }
 
+  override loadFeatures(extent: Extent, resolution: number, projection: Projection): void {
+    if (!this.dense) {
+      super.loadFeatures(extent, resolution, projection);
+      return;
+    }
+    // Dense plant layers reuse clusters across the frames of a zoom (docs/ui.md section 7.2).
+    const { split } = this.mode();
+    const step =
+      resolution <= split * SPLIT_TOLERANCE
+        ? split
+        : Math.max(split * Math.SQRT2, 2 ** (Math.round(2 * Math.log2(resolution)) / 2));
+    super.loadFeatures(extent, step, projection);
+  }
+
+  private clusterGrid(resolution: number, distance: number): void {
+    const width = resolution * distance;
+    const cells = new Map<string, { x: number; y: number; members: Array<PinFeature> }>();
+    for (const pin of this.source?.getFeatures() ?? []) {
+      const point = this.geometryFunction(pin);
+      if (point === null) continue;
+      const [x = 0, y = 0] = point.getCoordinates();
+      const key = `${Math.floor(x / width)},${Math.floor(y / width)}`;
+      const cell = cells.get(key);
+      if (cell === undefined) cells.set(key, { x, y, members: [pin] });
+      else {
+        cell.x += x;
+        cell.y += y;
+        cell.members.push(pin);
+      }
+    }
+    for (const { x, y, members } of cells.values()) {
+      const point = new Point([x / members.length, y / members.length]);
+      this.features.push(this.makeCluster(point, members));
+    }
+  }
   protected override cluster(): void {
     if (this.resolution === undefined) return;
     const { grouped, split } = this.mode();
-    if (!grouped) {
+    if (this.dense) {
+      const distance = this.resolution <= split * SPLIT_TOLERANCE ? STACK_DISTANCE : this.distance;
+      this.clusterGrid(this.resolution, distance);
+    } else if (!grouped) {
       for (const pin of this.source?.getFeatures() ?? []) {
         const geometry = this.geometryFunction(pin);
         if (geometry !== null) this.features.push(this.makeCluster(geometry.clone(), [pin]));
@@ -135,8 +187,10 @@ export function createFeatureLayer(
   features: ReadonlyArray<AtlasFeature>,
   filters: Filters,
   art: PinArtSet | undefined,
+  dense = false,
 ): VectorLayer<Cluster> {
   const state: PinLayerState = {
+    inventory: features,
     filters,
     selected: undefined,
     labels: new Map(),
@@ -152,12 +206,7 @@ export function createFeatureLayer(
     ),
     features: new WeakMap(),
   };
-  const pins = features.map((feature, order) => {
-    const pin: PinFeature = new Feature(new Point([feature.position.x, feature.position.y]));
-    pin.setId(feature.id);
-    state.features.set(pin, { feature, order });
-    return pin;
-  });
+  const pins = mapPins(state, features);
   const orderOf = (member: FeatureLike): number => state.features.get(member)?.order ?? 0;
   // The members in source order; every change to membership makes new clusters.
   const makeCluster = (point: Point, members: Array<FeatureLike>): Feature => {
@@ -193,6 +242,7 @@ export function createFeatureLayer(
         : (source.getFeatureById(state.selected) ?? undefined),
     makeCluster,
     () => state,
+    dense,
   );
   const layer = new VectorLayer({
     source: cluster,
@@ -210,6 +260,21 @@ export function createFeatureLayer(
 
 const recluster = (layer: VectorLayer<Cluster>): void => layer.getSource()?.refresh();
 
+export function setLayerFeatures(
+  layer: VectorLayer<Cluster>,
+  features: ReadonlyArray<AtlasFeature>,
+): void {
+  const state = stateOf(layer);
+  const cluster = layer.getSource();
+  const source = cluster?.getSource();
+  if (state.inventory === features || !cluster || !source) return;
+  state.inventory = features;
+  cluster.setSource(null);
+  source.clear(true);
+  source.addFeatures(mapPins(state, features));
+  cluster.setSource(source);
+}
+
 export function setLayerFilters(layer: VectorLayer<Cluster>, filters: Filters): void {
   stateOf(layer).filters = filters;
   recluster(layer);
@@ -219,7 +284,12 @@ export function setLayerSelection(
   layer: VectorLayer<Cluster>,
   selected: FeatureId | undefined,
 ): void {
-  stateOf(layer).selected = selected;
+  const state = stateOf(layer);
+  const source = layer.getSource()?.getSource();
+  const own =
+    selected !== undefined && source?.getFeatureById(selected) != null ? selected : undefined;
+  if (state.selected === own) return;
+  state.selected = own;
   recluster(layer);
 }
 
@@ -233,7 +303,7 @@ export function setLayerLabels(
   labels: ReadonlyMap<FeatureId, string>,
 ): void {
   stateOf(layer).labels = labels;
-  recluster(layer);
+  layer.changed();
 }
 
 export function setLayerGrouping(layer: VectorLayer<Cluster>, grouped: boolean): void {

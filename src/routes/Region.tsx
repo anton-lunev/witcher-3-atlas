@@ -23,10 +23,20 @@ import {
   useDataAtom,
 } from "../data/atlas-data.ts";
 import { featureLabel, regionName } from "../data/names.ts";
+import {
+  containerName,
+  featureId,
+  herbName,
+  merchantKindName,
+  merchantName,
+  merchantPosition,
+} from "../data/catalog.ts";
+import { phaseId, useCatalog } from "../data/useCatalog.ts";
 import { regionNamesAtom } from "../data/region-names.ts";
 import {
   QuestId,
   type FeatureId,
+  type Feature,
   type FloorId,
   type LayerKind,
   type ObjectiveId,
@@ -56,10 +66,13 @@ import { shortcuts } from "../shortcuts/registry.ts";
 import { ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
-import { filtersAtom, lastViewAtom, spoilersAtom } from "../state/preferences.ts";
+import { DEFAULT_FILTERS, filtersAtom, lastViewAtom, spoilersAtom } from "../state/preferences.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
 import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
+import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
+import { CatalogFilters } from "../ui/CatalogFilters.tsx";
+import { formatNumber } from "../i18n/numbers.ts";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
@@ -109,7 +122,7 @@ const TRACKER_GRID = [
 ].join(" ");
 
 function RegionPage(): ReactNode {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const id = useRegionParam();
   const result = useDataAtom(regionAtom(id));
   const entry = useDataAtom(entryAtom);
@@ -144,12 +157,9 @@ function RegionPage(): ReactNode {
   const { search, setSearch, historyState, openFloor, closeFloor } = useRegionSearch();
   const { labels, searchEntries } = useAtomValue(regionNamesAtom(id));
   const strings = successOf(stringsResult);
-
   const region = successOf(result);
   const features = successOf(featuresResult)?.features;
   const selected = features?.find((feature) => feature.id === search.sel);
-  const selectedLabel =
-    selected === undefined ? undefined : featureLabel(selected, strings, legend);
   const indoor = useIndoorFloor({
     index,
     map,
@@ -158,6 +168,36 @@ function RegionPage(): ReactNode {
     labelOf: (feature) => featureLabel(feature, strings, legend),
     artOf: (pinType) => art?.symbols.get(pinType),
   });
+  const catalog = useCatalog(id, search.sel, strings, indoor.open !== undefined);
+  const vendor = catalog.vendor?.merchant;
+  const plant = catalog.herb;
+  const kind = catalog.container?.container.kind;
+  const selectedLabel =
+    selected !== undefined
+      ? featureLabel(selected, strings, legend)
+      : vendor !== undefined && catalog.merchants !== undefined
+        ? merchantName(vendor, catalog.merchants, strings)
+        : plant !== undefined
+          ? herbName(plant.kind, strings)
+          : kind !== undefined
+            ? containerName(kind)
+            : undefined;
+  const mapPins = (features ?? []).concat(catalog.pins);
+  const searchItems = new Map(searchEntries.map((entry) => [entry.id, entry]));
+  for (const container of catalog.searchContainers) {
+    const existing = searchItems.get(container.id);
+    searchItems.set(
+      container.id,
+      existing === undefined ? container : { ...existing, aliases: container.text },
+    );
+  }
+  const catalogSearch =
+    catalog.searchContainers.length +
+      catalog.searchMerchants.length +
+      catalog.searchHerbs.length ===
+    0
+      ? searchEntries
+      : [...searchItems.values(), ...catalog.searchMerchants, ...catalog.searchHerbs];
   const journalClearance = questsOpen && selectedLabel !== undefined;
   // Reflowing card titles and actions change the journal's clearance.
   useLayoutEffect(() => {
@@ -221,7 +261,32 @@ function RegionPage(): ReactNode {
       { state: { focusedObjective } },
     );
   const floors = index === undefined ? new Map<FeatureId, FloorId>() : entranceFloors(index);
-  const selectedFloor = selected === undefined ? undefined : floors.get(selected.id);
+  const containerFloor = catalog.container?.container.floor;
+  const selectedFloor =
+    (selected === undefined ? undefined : (floors.get(selected.id) ?? selected.floorId)) ??
+    plant?.floorId ??
+    catalog.vendor?.phase.interior?.floorId ??
+    (containerFloor === undefined
+      ? undefined
+      : catalog.container?.file.floors[containerFloor]?.floor);
+  const floor =
+    selectedFloor === undefined || index === undefined
+      ? undefined
+      : findFloor(index, selectedFloor);
+  const selectPin = (feature: Pick<Feature, "id" | "position">) => {
+    setSearch(
+      { sel: feature.id, floor: undefined },
+      { replace: true, state: { floorOpened: false } },
+    );
+    if (map !== undefined) moveTo(map.getView(), [feature.position.x, feature.position.y]);
+  };
+  const selectMerchant = (position: number) => {
+    if (vendor === undefined) return;
+    const merchantId = phaseId(vendor, position);
+    const phase = catalog.merchantPhases.get(merchantId)?.phase;
+    const at = phase === undefined ? undefined : merchantPosition(phase.location);
+    if (at !== undefined) selectPin({ id: merchantId, position: at });
+  };
   const { open } = indoor;
   // Back and Forward bypass the map's preview handlers.
   if (open !== undefined && preview !== undefined) setPreview(undefined);
@@ -310,7 +375,7 @@ function RegionPage(): ReactNode {
           <SearchBox
             ref={searchField}
             keyShortcuts={ariaKeys(["search", "searchPalette"])}
-            entries={searchEntries}
+            entries={catalogSearch}
             onChoose={(entry) => {
               if (entry.kind === "quest") {
                 const chosen = Schema.decodeOption(QuestId)(entry.id);
@@ -320,11 +385,17 @@ function RegionPage(): ReactNode {
                 }
                 return;
               }
-              const feature = features?.find((candidate) => candidate.id === entry.id);
-              if (feature === undefined) return;
-              setSearch({ sel: feature.id }, { replace: true });
-              if (map !== undefined)
-                moveTo(map.getView(), [feature.position.x, feature.position.y]);
+              if (entry.kind === "herb") {
+                const point = catalog.selectHerb(entry.id);
+                if (point !== undefined) selectPin(point);
+                return;
+              }
+              const feature = mapPins.find((candidate) => candidate.id === entry.id);
+              if (feature !== undefined) selectPin(feature);
+              else {
+                const id = catalog.searchMerchants.find((merchant) => merchant.id === entry.id)?.id;
+                if (id !== undefined) setSearch({ sel: featureId(id) }, { replace: true });
+              }
             }}
           />
         </div>
@@ -405,12 +476,22 @@ function RegionPage(): ReactNode {
               ref={filtersOpen ? revealOnPhone : undefined}
               className={`${PANEL} relative mx-auto max-h-72 w-full max-w-w3-legend overflow-hidden phone-map:max-h-w3-phone-panel lg:max-h-w3-legend-desktop lg:w-w3-legend-wide lg:max-w-none`}
             >
-              <div className="max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 [scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]">
+              <div
+                className={cn(
+                  "max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 [scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]",
+                  (catalog.hasContainers ||
+                    catalog.herbs !== undefined ||
+                    catalog.merchants !== undefined) &&
+                    "lg:pb-6",
+                )}
+              >
                 <MapFilters
                   legend={legend}
                   strings={strings}
                   counts={countFeatures(features ?? [], filters)}
                   art={art}
+                  catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
+                  onResetCatalog={catalog.reset}
                 />
               </div>
             </div>
@@ -436,11 +517,21 @@ function RegionPage(): ReactNode {
           {index === undefined ? null : <IndoorMaps index={index} baseUrl={region.baseUrl} />}
           {features === undefined ? null : (
             <FeatureLayer
-              features={features}
+              features={mapPins}
               filters={filters}
               selected={search.sel}
               art={art}
               labels={labels}
+            />
+          )}
+          {catalog.herbPins.length === 0 ? null : (
+            <FeatureLayer
+              features={catalog.herbPins}
+              filters={DEFAULT_FILTERS}
+              selected={search.sel}
+              art={art}
+              labels={catalog.herbLabels}
+              forceGrouping
             />
           )}
           {quests === undefined ? null : (
@@ -525,7 +616,7 @@ function RegionPage(): ReactNode {
         {/* Keying by selection reveals each new card on phones. */}
         {selectedLabel === undefined ? null : (
           <div
-            key={search.sel}
+            key={vendor?.id ?? search.sel}
             ref={cardBox}
             className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
           >
@@ -533,6 +624,41 @@ function RegionPage(): ReactNode {
               ref={revealOnPhone}
               title={selectedLabel}
               feature={selected}
+              guideTitle={selectedLabel}
+              details={
+                vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
+                  <div
+                    data-details
+                    className="mt-4 grid max-h-56 gap-2 overflow-y-auto overscroll-y-contain px-3.5 text-w3-body w3-type-counter phone-map:max-h-64 lg:max-h-72"
+                  >
+                    {floor === undefined ? null : (
+                      <p>
+                        {t("catalog.floor", {
+                          name: t("interior.title"),
+                          number: formatNumber(floor.number, i18n.language),
+                        })}
+                      </p>
+                    )}
+                    {vendor === undefined ? null : (
+                      <MerchantDetails
+                        merchant={vendor}
+                        phaseNumber={catalog.vendor?.index ?? 0}
+                        kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
+                        strings={strings}
+                        onPosition={selectMerchant}
+                      />
+                    )}
+                    {!catalog.wantsContainer ? null : (
+                      <ContainerContents
+                        details={catalog.container}
+                        loot={catalog.loot}
+                        strings={strings}
+                        failed={catalog.failed}
+                      />
+                    )}
+                  </div>
+                )
+              }
               onOpen={
                 selectedFloor === undefined
                   ? undefined
@@ -564,6 +690,8 @@ function RegionPage(): ReactNode {
         index={index}
         entrances={indoor.entrances}
         pins={indoor.pins}
+        foundOn={catalog.foundOn}
+        onFound={selectPin}
         onPin={indoor.showPin}
         onFloorChange={indoor.changeFloor}
         onClose={closeFloor}

@@ -20,6 +20,7 @@ import {
   toggled,
 } from "./FilterRow.tsx";
 import { GroupPinsSetting } from "./GroupPinsSetting.tsx";
+import { GuideLinksSetting } from "./GuideLinks.tsx";
 
 const ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 rounded-sm border border-w3-frame px-1.5 text-w3-text w3-type-counter`;
 
@@ -28,6 +29,8 @@ export function MapFilters(props: {
   readonly strings: StringsFile | undefined;
   readonly counts: FeatureCounts;
   readonly art: PinArtSet | undefined;
+  readonly catalog?: ReactNode;
+  readonly onResetCatalog?: () => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useAtom(filtersAtom);
@@ -71,7 +74,10 @@ export function MapFilters(props: {
         })}
       </p>
       <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
-        <GroupPinsSetting />
+        <div className="grid items-start gap-1 lg:grid-cols-2">
+          <GroupPinsSetting />
+          {props.onResetCatalog === undefined ? null : <GuideLinksSetting />}
+        </div>
         <div className="flex flex-wrap gap-1">
           <Button className={ACTION} onClick={() => setAllPins(true)}>
             {t("filters.showAll")}
@@ -84,6 +90,7 @@ export function MapFilters(props: {
             onClick={() => {
               setFilters(DEFAULT_FILTERS);
               setHideCounts(false);
+              props.onResetCatalog?.();
             }}
           >
             {t("filters.reset")}
@@ -183,6 +190,7 @@ export function MapFilters(props: {
         </div>
       ) : null}
       <QuestTypeFilter />
+      {props.catalog}
     </div>
   );
 }

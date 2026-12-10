@@ -50,13 +50,19 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
   ).toEqual(
     new Set(
       [
+        "Archmaster",
         "ArmorRepairTable",
         "Beehive",
+        "Blacksmith",
         "Container",
         "Entrance",
+        "Herb",
+        "Herbalist",
         "HollowTree",
+        "Innkeeper",
         "QuestReturn",
         "RoadSign",
+        "Shopkeeper",
         "Whetstone",
       ].map((id) => `data/pins/${id}`),
     ),
@@ -71,8 +77,10 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/coverage.<hash>.json",
     "data/legend.<hash>.json",
     "data/loot.<hash>.json",
+    "data/loot.<hash>.names.json",
     "data/pin-symbols.<hash>.json",
     "data/regions/fixture-land/containers-featured.<hash>.json",
+    "data/regions/fixture-land/containers.<hash>.floors.json",
     "data/regions/fixture-land/containers.<hash>.json",
     "data/regions/fixture-land/features.<hash>.json",
     "data/regions/fixture-land/herbs.<hash>.json",
@@ -92,7 +100,12 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
   expect(readFileSync(join(out, "data", EXPORT_MARKER), "utf8")).toMatch(
     /^[^\n]*extractor[^\n]*\n$/,
   );
-  const hashed = files.filter((file) => file.startsWith("data/") && !file.endsWith(EXPORT_MARKER));
+  const hashed = files.filter(
+    (file) =>
+      file.startsWith("data/") &&
+      !file.endsWith(EXPORT_MARKER) &&
+      !/\.(?:names|floors)\.json$/u.test(file),
+  );
   for (const name of hashed) {
     expect(name, name).toContain(`.${contentHash(readFileSync(join(out, name)))}.`);
   }
@@ -347,8 +360,8 @@ test("the coverage report counts every family", () => {
     // hanging hive by its GUID and the standing one 0.1 m away.
     {
       family: "containers",
-      found: 14,
-      emitted: 11,
+      found: 15,
+      emitted: 12,
       skipped: [
         { reason: "less than 0.2 m from a hollow tree or beehive of its kind", count: 1 },
         { reason: "no-loot-param", count: 1 },
@@ -358,8 +371,8 @@ test("the coverage report counts every family", () => {
     {
       family: "containers",
       region: "fixture-land",
-      found: 14,
-      emitted: 11,
+      found: 15,
+      emitted: 12,
       skipped: [
         { reason: "less than 0.2 m from a hollow tree or beehive of its kind", count: 1 },
         { reason: "no-loot-param", count: 1 },
@@ -381,7 +394,7 @@ test("the coverage report counts every family", () => {
     },
     { family: "items", found: 10, emitted: 10, skipped: [] },
     { family: "loot-tables", found: 11, emitted: 11, skipped: [] },
-    { family: "pin-symbols", found: 6, emitted: 6, skipped: [] },
+    { family: "pin-symbols", found: 12, emitted: 12, skipped: [] },
     { family: "pin-types", found: 8, emitted: 8, skipped: [] },
     { family: "pins", found: 11, emitted: 11, skipped: [] },
     { family: "pins", region: "fixture-land", found: 11, emitted: 11, skipped: [] },
