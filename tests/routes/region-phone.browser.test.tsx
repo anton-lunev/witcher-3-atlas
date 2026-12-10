@@ -264,6 +264,17 @@ describe("at 844 × 390, a phone held sideways", () => {
     await page.viewport(844, 390);
   });
 
+  test("the attribution follows the page's content, so it never lies over it", async () => {
+    await openApp("/fixture-land?x=0&y=0&res=0.5");
+    await expect.element(map()).toBeVisible();
+    const notice = page.getByRole("contentinfo").element();
+    expect(getComputedStyle(notice).position).toBe("relative");
+    const content = page.getByRole("main").element();
+    expect(bounds(notice).top).toBeGreaterThanOrEqual(bounds(content).bottom);
+    scrollTo(0, document.documentElement.scrollHeight);
+    expect(bounds(notice).bottom).toBeLessThanOrEqual(innerHeight);
+  });
+
   test("the result list shows three rows", async () => {
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await expect.element(map()).toBeVisible();

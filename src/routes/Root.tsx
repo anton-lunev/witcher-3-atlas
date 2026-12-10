@@ -10,14 +10,14 @@ export function Root(): ReactNode {
   const { t } = useTranslation();
   return (
     <GameUiProvider>
-      <div className="flex min-h-dvh flex-col pb-8 max-[26rem]:pb-12 phone-map:has-[.atlas-map]:pb-w3-phone-map">
+      <div className="flex min-h-dvh flex-col pb-8 max-[26rem]:pb-12 phone-map:has-[.atlas-map]:pb-w3-phone-map phone-scroll:pb-0">
         <h1 className="sr-only">{t("app.title")}</h1>
         <main className="flex-1">
           <Outlet />
         </main>
         <footer
           data-map-cover="bottom"
-          className={`${NOTICE} pointer-events-none fixed bottom-1 left-1 z-26 max-w-[calc(100%-2*--spacing(1))] bg-w3-panel-solid px-1.5`}
+          className={`${NOTICE} pointer-events-none fixed bottom-1 left-1 z-26 max-w-[calc(100%-2*--spacing(1))] bg-w3-panel-solid px-1.5 phone-scroll:relative phone-scroll:inset-auto phone-scroll:m-1 phone-scroll:self-start`}
         >
           <span>{t("about.notice")}</span>
           <Button

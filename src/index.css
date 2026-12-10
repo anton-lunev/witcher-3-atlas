@@ -11,6 +11,8 @@
 @custom-variant dark (&);
 /* Phones tall enough to keep the region controls above a fixed map (docs/ui.md section 9.4). */
 @custom-variant phone-map (@media (width < 64rem) and (height >= 32rem));
+/* Shorter phones scroll the whole page, so the attribution follows the content (docs/ui.md section 9.4). */
+@custom-variant phone-scroll (@media (width < 64rem) and (height < 32rem));
 
 @theme inline {
   --font-heading: var(--font-w3);
