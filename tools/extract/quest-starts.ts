@@ -4,7 +4,7 @@ import type { Cr2wChunk, Resource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
 import type { QuestStartPin } from "../../src/data/schema.ts";
 import type { Game } from "./game.ts";
-import { type QuestGraphs, blockKey, readQuestGraphs } from "./quest-graph.ts";
+import { type QuestGraphs, blockKey, graphOf, readQuestGraphs } from "./quest-graph.ts";
 import { type StoredFields, chunkFields, chunkOf } from "./stored-fields.ts";
 
 /** A script block that marks where a quest starts, and the quest it belongs to. */
@@ -731,6 +731,122 @@ export function readActivationSteps(
       }
     }
     frontier = next;
+  }
+  return steps;
+}
+
+const PHASE_INPUT_BLOCK = "CQuestPhaseInputBlock";
+
+/** The GUIDs of the `CJournalPath` chain at `path`, `guid` then `child`, up to 16 links. */
+function guidsOf(resource: Resource, path: Cr2wChunk): ReadonlyArray<string> {
+  const guids: Array<string> = [];
+  let link: Cr2wChunk | undefined = path;
+  for (let count = 0; link !== undefined && count < MAX_PATH_LINKS; count++) {
+    const fields = chunkFields(resource, link);
+    const guid = fields.string("guid");
+    if (guid !== undefined) guids.push(guid);
+    const child = fields.chunk("child");
+    const next = child === undefined ? undefined : resource.chunks[child];
+    link = next?.className === JOURNAL_PATH ? next : undefined;
+  }
+  return guids;
+}
+
+/**
+ * For each quest of `questGuids`, the fewest connections from the top-level start or input blocks
+ * of its home graph to each journal entry below the quest that a block activates, by the entry's
+ * GUID (docs/data-sources.md, Objective play order). The home graph is the file that activates
+ * most of the quest's entries; the walk stays in it and in the graphs it plays, so another quest's
+ * graph never offers a shortcut. A chain that does not name its quest is the quest of the one
+ * journal that holds the entry (`owners`).
+ */
+export function readObjectiveSteps(
+  graphs: QuestGraphs,
+  questGuids: ReadonlySet<string>,
+  owners: ReadonlyMap<string, string> = new Map(),
+): ReadonlyMap<string, ReadonlyMap<string, number>> {
+  const fileOf = (key: string): string => key.slice(0, key.lastIndexOf("#"));
+  // Quest, then entry, to the blocks that activate it.
+  const activations = new Map<string, Map<string, Array<string>>>();
+  for (const [path, { resource }] of graphs.files) {
+    for (const chunk of resource.chunks) {
+      if (chunk.className !== JOURNAL_QUEST_BLOCK) continue;
+      const key = blockKey(path, chunk.index);
+      if (graphs.block(key) === undefined) continue;
+      if (!graphs.previous(key).some(({ socket }) => socket === "Activate")) continue;
+      const entryPath = journalPathAt(resource, chunk.properties["questEntry"]);
+      const guids = entryPath === undefined ? [] : guidsOf(resource, entryPath);
+      const entry = guids.at(-1);
+      const quest =
+        guids.find((guid) => questGuids.has(guid)) ??
+        (entry === undefined ? undefined : owners.get(entry));
+      if (quest === undefined || entry === undefined || entry === quest) continue;
+      const entries = activations.get(quest) ?? new Map<string, Array<string>>();
+      activations.set(quest, entries);
+      entries.set(entry, [...(entries.get(entry) ?? []), key]);
+    }
+  }
+  const plays = new Map<string, Set<string>>();
+  for (const path of graphs.files.keys()) {
+    for (const player of graphs.playedBy(path)) {
+      const played = plays.get(fileOf(player)) ?? new Set<string>();
+      plays.set(fileOf(player), played.add(path));
+    }
+  }
+  const steps = new Map<string, ReadonlyMap<string, number>>();
+  for (const [quest, entries] of [...activations].toSorted(([a], [b]) => Order.String(a, b))) {
+    const perFile = new Map<string, number>();
+    for (const blocks of entries.values()) {
+      for (const key of blocks) perFile.set(fileOf(key), (perFile.get(fileOf(key)) ?? 0) + 1);
+    }
+    const home = [...perFile].toSorted(
+      ([a, countA], [b, countB]) => countB - countA || Order.String(a, b),
+    )[0]?.[0];
+    const file = home === undefined ? undefined : graphs.files.get(home);
+    if (home === undefined || file === undefined) continue;
+    const allowed = new Set([home]);
+    for (let frontier = [home]; frontier.length > 0;) {
+      const next: Array<string> = [];
+      for (const path of frontier) {
+        for (const played of plays.get(path) ?? []) {
+          if (!allowed.has(played)) {
+            allowed.add(played);
+            next.push(played);
+          }
+        }
+      }
+      frontier = next;
+    }
+    const { resource } = file;
+    const top = resource.chunks.find(
+      (chunk) => chunk.className === QUEST_GRAPH && graphOf(resource, chunk) === -1,
+    )?.index;
+    const seeds = resource.chunks
+      .filter(
+        (chunk) =>
+          (chunk.className === QUEST_START_BLOCK || chunk.className === PHASE_INPUT_BLOCK) &&
+          graphOf(resource, chunk) === top,
+      )
+      .map((chunk) => blockKey(home, chunk.index))
+      .filter((key) => graphs.block(key) !== undefined);
+    const distance = new Map(seeds.map((key) => [key, 0]));
+    for (let step = 1, frontier = seeds; frontier.length > 0; step++) {
+      const next: Array<string> = [];
+      for (const key of frontier) {
+        for (const { to } of graphs.next(key)) {
+          if (distance.has(to) || !allowed.has(fileOf(to))) continue;
+          distance.set(to, step);
+          next.push(to);
+        }
+      }
+      frontier = next;
+    }
+    const reached = new Map<string, number>();
+    for (const [entry, blocks] of entries) {
+      const nearest = Math.min(...blocks.map((key) => distance.get(key) ?? Infinity));
+      if (Number.isFinite(nearest)) reached.set(entry, nearest);
+    }
+    if (reached.size > 0) steps.set(quest, reached);
   }
   return steps;
 }

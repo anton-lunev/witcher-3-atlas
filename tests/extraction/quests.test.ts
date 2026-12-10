@@ -15,6 +15,7 @@ import {
   type QuestSources,
   createTagIndex,
   outsideMap,
+  playOrderOf,
   readQuestSources,
   resolveQuests,
 } from "../../tools/extract/quests.ts";
@@ -217,6 +218,52 @@ test("objectives keep the journal's order, and stage and branch come from the ph
       count: undefined,
     },
   ]);
+});
+
+test("objectives take their play order from the quest graph, and the journal's place where it is silent", () => {
+  // The fixture's play graph activates the orchard, then the notice, then the strongbox.
+  expect(
+    quest(Q1)
+      .objectives.toSorted((a, b) => (a.playOrder ?? 0) - (b.playOrder ?? 0))
+      .map(({ id }) => id.slice(-1)),
+  ).toEqual(["2", "1", "3", "4", "5", "6", "7", "8", "9", "A", "B"]);
+  // The graph reaches none of quest 2's objectives: no play order, the journal's stands.
+  expect(quest(Q2).objectives.map(({ playOrder }) => playOrder)).toEqual([undefined]);
+  expect(
+    data.coverage.sources.filter(
+      ({ family, region }) => /play-order/.test(family) && region === undefined,
+    ),
+  ).toEqual([
+    {
+      family: "quest-objective-play-order",
+      found: 12,
+      emitted: 3,
+      skipped: [{ reason: "not-reached-by-graph", count: 9 }],
+    },
+    {
+      family: "quest-play-order",
+      found: 2,
+      emitted: 0,
+      skipped: [
+        { reason: "journal-order", count: 1 },
+        { reason: "partly-journal-order", count: 1 },
+      ],
+    },
+  ]);
+});
+
+test("an objective the graph never reaches comes after every reached one the journal lists before it", () => {
+  const steps = new Map([
+    ["c", 1],
+    ["a", 5],
+    ["e", 3],
+  ]);
+  // Journal order a b c d e: b follows a (5), d follows the latest of a and c (5).
+  expect(playOrderOf(steps, ["a", "b", "c", "d", "e"])).toEqual({
+    reached: 3,
+    ranks: [2, 3, 0, 4, 1],
+  });
+  expect(playOrderOf(undefined, ["a", "b"])).toEqual({ reached: 0, ranks: undefined });
 });
 
 test("two quests that share an objective GUID get two objective IDs", () => {

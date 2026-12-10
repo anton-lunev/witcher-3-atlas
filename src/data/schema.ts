@@ -406,6 +406,9 @@ export const QuestObjective = Schema.Struct({
   textStringId: StringId,
   count: Schema.optionalKey(Schema.Natural),
   locations: Schema.Array(QuestLocation),
+  // Its place among the quest's objectives in play order from 0, which the quest graph gives;
+  // absent when the graph reaches none of them (docs/data-sources.md, Objective play order).
+  playOrder: Schema.optionalKey(Schema.Natural),
 });
 export type QuestObjective = typeof QuestObjective.Type;
 

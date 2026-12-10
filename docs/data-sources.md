@@ -1776,7 +1776,7 @@ A graph file has a `CQuestGraph` with `graphBlocks`. Each block has `cachedConne
 
 Limits of the graph:
 
-- A walk over the connections from the graph's entry reaches all 70 journal blocks of `sq107_pigs.w2phase`, but the order of first reach is not the journal's order. The walk was run on this one file only.
+- A walk over the connections from the graph's entry reaches all 70 journal blocks of `sq107_pigs.w2phase`, but the order of first reach is not the journal's order. Objective play order (below) uses this walk for each quest.
 - Branching happens in `CQuestSceneBlock` (one named output per scene ending), `CQuestConditionBlock`, `CQuestRandomBlock`, `CQuestXorBlock`, `CQuestAndBlock` and `CQuestPauseConditionBlock`. It can be read that two journal blocks hang off different outputs of one block. Deciding that two branches exclude each other needs the meaning of each block class, which was not derived.
 - The journal's own flag `mutuallyExclusive` is on 15 objectives only.
 - Which position of a spawned character applies depends on the active community story phase, set by `CActivateStoryPhase` blocks. Those were not linked to pins.
@@ -1833,6 +1833,20 @@ By region, placed before and after: Velen and Novigrad 38 and 110, Skellige 19 a
 ### Parts of one title
 
 Two journals in a region can carry one English title: Toussaint's "There Can Be Only One" (`mq7006thepathsofdestiny.journal`, `mq7006thepathsofdestinyp2.journal`) and "Wine Wars: Belgaard" (`wwinitial.journal`, `wwbelgard.journal`). They are separate quests with their own IDs, objectives and progress, and each gets `part`, its place in story order from 1 (inferred). A journal comes before another when the second's walk for "Starts after another quest" stops at the first's success: `wwbelgard` starts after `wwinitial`. With no such success, the one the graph activates in fewer connections from a `CQuestStartBlock` comes first: in `mq7006_the_paths_of_destiny_quest.w2quest` the first journal is activated 13 connections from the start block and the `p2` journal 14. A tie falls back to the ID.
+
+### Objective play order
+
+The journal lists a quest's objectives by phase, and its order inside a phase does not follow play: contracts list the reward first. Each objective therefore gets `playOrder`, its place in the order the quest graph activates the objectives, from 0 (inferred, `readObjectiveSteps`):
+
+- An activation is a `CJournalQuestBlock` reached on its Activate socket whose `questEntry` chain holds the quest's GUID; the chain's last GUID is the objective.
+- The quest's home graph is the file with the most such activations, ties by path. The walk starts at that file's top-level `CQuestStartBlock` and `CQuestPhaseInputBlock` blocks (those in the graph the file holds at its top, not in an embedded graph) and follows the joined connections (Quest graph, above). It stays inside the home file and the graphs it plays, so another quest's graph is never a shortcut.
+- An objective's step is the fewest connections from those blocks to any block that activates it. Objectives sort by step, then by journal order.
+- An objective the walk never reaches comes after every reached objective that the journal lists before it, still in journal order. When the walk reaches none of a quest's objectives, it has no `playOrder` and the journal's order stands.
+- The journal's phases still decide what is hidden until revealed (docs/ui.md section 6.13).
+
+The coverage report counts both: `quest-play-order` (quests whose every objective has a graph step; skipped `partly-journal-order` and `journal-order`) and `quest-objective-play-order` (objectives; skipped `not-reached-by-graph`). On build `5.0.0.1145604`, 255 of 389 listed quests are ordered by the graph alone, 128 partly fall back and 6 keep the journal's order; 2,701 of 3,189 objectives have a graph step. Family Matters starts at "Follow the baron." where its journal starts at "Find the pellar's hut."
+
+Limits. Steps count connections, not time. Phases that a quest plays side by side, each waiting on its own condition, all start at once, so the walk cannot tell which of them the player meets first. Facts and items that one branch waits for are not followed. "Contract: Jenny o' the Woods" (`mh103_nightwraith.w2phase`) reads: talk to the ealdorman, search the fields, interrogate the witnesses, the dragged body, the meeting spot, the letter, burn it, kill the monster, check the notice board, ask about the lovers, take a trophy, collect the reward. The notice board objective is activated only on the branch where the job was not taken (block 167, `mh103_job_taken >= 1`, its False socket leads to block 173), late in the graph.
 
 ### Worked example: `sq107`, "Fools' Gold"
 
