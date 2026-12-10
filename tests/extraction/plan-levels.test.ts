@@ -5,6 +5,7 @@ import { isMapped, type MappedFloor } from "../../src/interiors/model.ts";
 import { floorsOfPins } from "../../tools/extract/interiors.ts";
 import {
   bakeLevel,
+  FLOOR_TOLERANCE_METRES,
   isStacked,
   levelsByPicture,
   locateOnPicture,
@@ -122,6 +123,23 @@ test("pins and quest places share one floor rule: on the picture, else a floor w
   ]);
   // A mapped floor whose picture is not at hand counts by its footprint and height alone.
   expect(locateOnPicture([room.floor], () => undefined, { x: 3, y: 0, z: 1 })?.id).toBe("room");
+});
+
+test("an object a little below a floor's bottom stands on it, and the floor nearest in height wins", () => {
+  const cellar = piece("cellar", 0, 0, -4, 0.1, solid(GREY));
+  const hall = piece("hall", 0, 0, 0.05, 2, solid(GREY));
+  const pictureOf = (mapped: MappedFloor) =>
+    [cellar, hall].find(({ floor }) => floor.id === mapped.id);
+  const locate = (z: number, floors = [cellar.floor, hall.floor]) =>
+    locateOnPicture(floors, pictureOf, { x: 0, y: 0, z })?.id;
+  const under = -FLOOR_TOLERANCE_METRES;
+  expect([locate(0.05 + under, [hall.floor]), locate(0.05 + under - 0.01, [hall.floor])]).toEqual([
+    "hall",
+    undefined,
+  ]);
+  // Where the storeys overlap the narrower hall wins; just under the hall, the cellar holding the
+  // spot outright wins.
+  expect([locate(0.02), locate(0.06)]).toEqual(["cellar", "hall"]);
 });
 
 test("a joined level paints each piece's floor over its neighbour's black outline", () => {

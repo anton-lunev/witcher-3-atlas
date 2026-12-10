@@ -32,6 +32,20 @@ const SHADE_PASSES = 3;
 export const drawnAt = (plan: Plan, resolution: number): boolean =>
   resolution <= (isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION);
 
+// A cave under a settlement that the URL's floor is not in: indoor maps never draw it, and its
+// footprint is no click target (docs/ui.md, 6.17).
+export const hiddenUnderTown = (index: InteriorIndex, plan: Plan, chosen: Plan | undefined) =>
+  plan !== chosen && settlementCaves(index).has(plan.id);
+
+// Whether indoor maps draw this plan here, for the footprints and the hover preview; the overlay is
+// handed its levels by the same `hiddenUnderTown`. `chosen` is the plan of the URL's floor.
+export const drawnOnMap = (
+  index: InteriorIndex,
+  plan: Plan,
+  resolution: number,
+  chosen: Plan | undefined,
+): boolean => drawnAt(plan, resolution) && !hiddenUnderTown(index, plan, chosen);
+
 // One drawn picture: a piece, or the extractor's joined picture of a whole level.
 interface Drawn {
   readonly plan: Plan;

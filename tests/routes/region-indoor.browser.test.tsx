@@ -6,6 +6,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { fill, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
 import {
   cavePiece,
+  entrance,
   featureJson,
   FIXTURE_INTERIORS,
   floor,
@@ -13,9 +14,20 @@ import {
   PICTURELESS_INTERIORS,
   rect,
 } from "../builders.ts";
-import { dialog, field, floorButton, openApp, restoreUrl, saveUrl, showing } from "../open-app.ts";
+import {
+  clickMapUntil,
+  dialog,
+  field,
+  floorButton,
+  openApp,
+  restoreUrl,
+  saveUrl,
+  showing,
+} from "../open-app.ts";
 
 const UPSTAIRS = "fixture-land/RoadSign/fixture_upstairs";
+const CROSSING = "fixture-land/RoadSign/fixture_crossing";
+const GATE = "fixture-land/Entrance/fixture_sewer_gate";
 const ATTIC_BOX = "fixture-land/RoadSign/fixture_attic_box";
 const manifest = manifestOf("fixture-land", [{ ...layerOf("regional"), resolutions: [1, 0.5] }]);
 // A hall wider than a fitted view draws, around everything else.
@@ -68,9 +80,9 @@ const house = (name: string, x: number) =>
     floor(
       `${name}.1`,
       `fixture_${name}`,
-      { x, y: 300 },
+      { x, y: 200 },
       0,
-      rect(x - 4, 296, x + 4, 304),
+      rect(x - 4, 196, x + 4, 204),
       20,
       25,
       [64, 64],
@@ -82,13 +94,14 @@ const TOWN = [
     floor(
       "sewer.t",
       "fixture_sewer",
-      { x: 0, y: 300 },
+      { x: 0, y: 200 },
       0,
-      rect(-40, 260, 40, 340),
+      rect(-40, 160, 40, 240),
       0,
       5,
       [640, 640],
     ),
+    [entrance("fixture_sewer_gate", "sewer.t", "inside", 0, { x: 30, y: 230, z: 0 })],
   ),
   house("house_a", -20),
   house("house_b", 0),
@@ -130,6 +143,7 @@ const files = (
         nameStringId: "9000003",
         floorId: "attic.2",
       }),
+      featureJson("fixture_sewer_gate", "Entrance", 30, 230, { nameStringId: "9000004" }),
     ],
   },
   "/data/regions/fixture-land/interiors.9999999999999999.json": {
@@ -137,7 +151,7 @@ const files = (
     interiors,
   },
   "/data/legend.eeeeeeeeeeeeeeee.json": {
-    pinTypes: [{ pinType: "RoadSign" }],
+    pinTypes: [{ pinType: "RoadSign" }, { pinType: "Entrance" }],
     categories: [
       { id: "general" },
       { id: "exploration" },
@@ -153,6 +167,7 @@ const files = (
       "9000001": "Fixture Crossing",
       "9000002": "Upstairs Shrine",
       "9000003": "Attic Box",
+      "9000004": "Sewer Gate",
     },
   },
 });
@@ -173,7 +188,7 @@ const param = (name: string): string | null => new URLSearchParams(location.sear
 const open = async (url: string, interiors?: ReadonlyArray<unknown>) => {
   serve(files(interiors));
   const opened = await openApp(url);
-  await expect.element(showing(3, 3)).toBeVisible();
+  await expect.element(showing(4, 4)).toBeVisible();
   await quiet();
   return opened;
 };
@@ -257,7 +272,7 @@ test("the hover preview numbers a cave piece among its whole plan's levels, as t
 });
 
 test("a cave under a settlement is drawn only when its floor is chosen", async () => {
-  const { router } = await open("/fixture-land?x=10&y=320&res=1", TOWN);
+  const { router } = await open("/fixture-land?x=10&y=220&res=1", TOWN);
   await expect.element(openPlan()).not.toBeInTheDocument();
   const move = (search: {
     readonly res?: number;
@@ -274,9 +289,28 @@ test("a cave under a settlement is drawn only when its floor is chosen", async (
   await move({ floor: Schema.decodeSync(FloorId)("sewer.t") });
   await expect.element(openPlan()).toBeVisible();
   // Zoomed in over a house the chosen sewer keeps the focus, so its floor stays.
-  await move({ x: 0, y: 300, res: 0.25 });
+  await move({ x: 0, y: 200, res: 0.25 });
   await quiet();
   expect(param("floor")).toBe("sewer.t");
+});
+
+test("a click on a town's street over an unchosen sewer clears the selection, not opens the sewer", async () => {
+  await open(`/fixture-land?x=10&y=220&res=1&sel=${CROSSING}`, TOWN);
+  await clickMapUntil(() => param("sel") === null);
+  await expect.element(dialog()).not.toBeInTheDocument();
+  expect(param("floor")).toBeNull();
+});
+
+test("choosing an entrance of a cave under a settlement draws the cave", async () => {
+  await open("/fixture-land?x=10&y=220&res=1", TOWN);
+  await expect.element(openPlan()).not.toBeInTheDocument();
+  await field().fill("sewer gate");
+  await expect.element(page.getByRole("option", { name: "Sewer Gate" })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => param("sel")).toBe(GATE);
+  expect(param("floor")).toBe("sewer.t");
+  await expect.element(openPlan()).toBeVisible();
+  await expect.element(dialog()).not.toBeInTheDocument();
 });
 
 test("an indoor pin chosen while its building is not drawn keeps its level for when it is", async () => {

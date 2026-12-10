@@ -6,7 +6,7 @@ import { interiorsOnMapAtom } from "../state/preferences.ts";
 import { useRegionSearch } from "../state/url.ts";
 import { focusedPlanAtom } from "./indoor-state.ts";
 import { findFloor } from "./model.ts";
-import { drawnAt } from "./overlay.ts";
+import { drawnOnMap } from "./overlay.ts";
 import { findPlan, levelFloor, levelOfFloor, nearestLevel, plansOf, stopOf } from "./plans.ts";
 
 // A pin shown in the whole plan: an entrance drawn on it, or an indoor pin in the level list.
@@ -96,11 +96,15 @@ export function useIndoorFloor(args: {
         );
   const selectedEntrance = entrances.find(({ featureId }) => featureId === args.selected);
 
-  const drawnOnMap = (floor: FloorId) => {
+  const drawnHere = (floor: FloorId) => {
     const target = index === undefined ? undefined : findPlan(index, floor);
     const resolution = map?.getView().getResolution();
     return (
-      indoorMaps && target !== undefined && resolution !== undefined && drawnAt(target, resolution)
+      indoorMaps &&
+      index !== undefined &&
+      target !== undefined &&
+      resolution !== undefined &&
+      drawnOnMap(index, target, resolution, askedPlan)
     );
   };
 
@@ -113,12 +117,12 @@ export function useIndoorFloor(args: {
     floorDown: stepTo(at - 1),
     floorUp: stepTo(at + 1),
     // A drawn plan shows itself; its hover preview would only cover it.
-    previewQuiet: drawnOnMap,
+    previewQuiet: drawnHere,
     // A click on a drawn plan opens it at the level the map shows.
     openFloor: (floor: FloorId, feature?: FeatureId) =>
       openFloor(
         feature === undefined &&
-          drawnOnMap(floor) &&
+          drawnHere(floor) &&
           asked !== undefined &&
           index !== undefined &&
           findPlan(index, asked) === findPlan(index, floor)

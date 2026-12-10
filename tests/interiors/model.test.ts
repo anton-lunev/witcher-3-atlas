@@ -165,7 +165,9 @@ const locateFloor = (
 test("locateFloor tells stacked floors apart by height", () => {
   expect(locateFloor(INDEX, { x: -100, y: -150, z: 21 })?.id).toBe("house.1");
   expect(locateFloor(INDEX, { x: -100, y: -150, z: 24 })?.id).toBe("house.2");
-  expect(locateFloor(INDEX, { x: -100, y: -150, z: 22.9 })).toBeUndefined();
+  // Up to 0.12 m under a floor's bottom stands on it; above its top does not.
+  expect(locateFloor(INDEX, { x: -100, y: -150, z: 22.9 })?.id).toBe("house.2");
+  expect(locateFloor(INDEX, { x: -100, y: -150, z: 22.85 })).toBeUndefined();
   expect(locateFloor(INDEX, { x: -100, y: -150, z: 23 })?.id).toBe("house.2");
   expect(locateFloor(INDEX, { x: -103.5, y: -150, z: 24 })?.id).toBe("house.2");
   expect(locateFloor(INDEX, { x: -103.5, y: -150, z: 21 })).toBeUndefined();

@@ -404,6 +404,24 @@ export function indoorLevel(
   return { plan, level, number: stopOf(plan, floor) + 1 };
 }
 
+export interface IndoorAt {
+  readonly plan: string;
+  readonly level: number | undefined;
+  readonly number: number;
+}
+
+// Level hiding for anything with a floor, pins or not: on a drawn plan it shows only on the level
+// drawn; on a plan not drawn, or a floor the map never draws, it shows with its level's number.
+export function levelShown(
+  at: IndoorAt | undefined,
+  shown: ReadonlyMap<string, number>,
+): { readonly hidden: boolean; readonly badge: number | undefined } {
+  if (at === undefined) return { hidden: false, badge: undefined };
+  const drawn = shown.get(at.plan);
+  if (drawn !== undefined && at.level === drawn) return { hidden: false, badge: undefined };
+  return { hidden: drawn !== undefined && at.level !== undefined, badge: at.number };
+}
+
 // The picture level the map draws for a floor: its own, or for a floor without a picture the
 // nearest stop that has one, the lower on a tie.
 export function nearestLevel(plan: Plan, floor: FloorId): number {

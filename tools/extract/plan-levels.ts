@@ -36,6 +36,19 @@ export const STOREY_DIFFERENCE = 12;
 export const Z_TOUCH_METRES = 1;
 /** How far, in metres, a pin may be from a drawn pixel of its floor's picture. */
 export const PIN_REACH_METRES = 1;
+/**
+ * How far, in metres, an object standing on a floor may sit below the floor's
+ * bottom: the knee of the gaps measured in the real data (docs/data-sources.md).
+ */
+export const FLOOR_TOLERANCE_METRES = 0.12;
+
+/** How far, in metres, `z` lies outside `floor`'s height range; 0 inside it. */
+export const heightOff = (floor: Pick<InteriorFloor, "minZ" | "maxZ">, z: number): number =>
+  Math.max(floor.minZ - z, z - floor.maxZ, 0);
+
+/** Whether `z` is in `floor`'s height range, or at most `FLOOR_TOLERANCE_METRES` below it. */
+export const standsIn = (floor: Pick<InteriorFloor, "minZ" | "maxZ">, z: number): boolean =>
+  floor.minZ - FLOOR_TOLERANCE_METRES <= z && z <= floor.maxZ;
 
 /** The pixel of `placed` at world `point`, or undefined outside the picture or on a transparent pixel. */
 function drawnAt(placed: PlacedPicture, point: PlanePoint): number | undefined {
@@ -196,9 +209,10 @@ export function onPicture(placed: PlacedPicture, point: PlanePoint): boolean {
 }
 
 /**
- * The floor at `position`, one rule for indoor pins and quest locations alike:
- * inside the floor's footprint and height range and, for a floor whose picture
- * `pictureOf` gives, on that picture. The narrowest height range wins.
+ * The floor at `position`, one rule for indoor pins, quest locations, herbs and
+ * containers alike: inside the floor's footprint, in its height range by
+ * `standsIn` and, for a floor whose picture `pictureOf` gives, on that picture.
+ * The floor nearest in height wins, then the narrowest height range.
  */
 export function locateOnPicture(
   floors: ReadonlyArray<InteriorFloor>,
@@ -207,13 +221,16 @@ export function locateOnPicture(
 ): InteriorFloor | undefined {
   return floors
     .filter((floor) => {
-      if (floor.minZ > position.z || position.z > floor.maxZ) return false;
+      if (!standsIn(floor, position.z)) return false;
       if (!pointInPolygon(floor.footprint, position)) return false;
       const placed = isMapped(floor) ? pictureOf(floor) : undefined;
       return placed === undefined || onPicture(placed, position);
     })
     .toSorted(
-      (a, b) => a.maxZ - a.minZ - (b.maxZ - b.minZ) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+      (a, b) =>
+        heightOff(a, position.z) - heightOff(b, position.z) ||
+        a.maxZ - a.minZ - (b.maxZ - b.minZ) ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     )
     .at(0);
 }

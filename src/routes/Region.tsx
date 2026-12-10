@@ -37,7 +37,7 @@ import { InteriorDialog } from "../interiors/InteriorDialog.tsx";
 import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
 import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
 import { shownLevelsAtom } from "../interiors/indoor-state.ts";
-import { findPlan, indoorLevel, stopOf } from "../interiors/plans.ts";
+import { findPlan, indoorLevel, settlementCaves, stopOf } from "../interiors/plans.ts";
 import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { entranceFloors, findFloor } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
@@ -243,14 +243,22 @@ function RegionPage(): ReactNode {
     levelOf: (feature: { readonly id: FeatureId }) => pinLevels.get(feature.id),
     shown: shownLevels,
   };
-  // With indoor maps, choosing an indoor pin puts its floor in the URL, so the map draws its level.
-  const select = (feature: Feature) =>
-    setSearch(
-      indoorMaps && feature.floorId !== undefined
-        ? { sel: feature.id, floor: feature.floorId }
-        : { sel: feature.id },
-      { replace: true, state: { floorOpened: false } },
-    );
+  // With indoor maps, choosing an indoor pin puts its floor in the URL, so the map draws its level;
+  // so does an entrance of a cave under a town, which zoom alone never draws (docs/ui.md, 6.17).
+  const townCaveFloor = (feature: Feature) => {
+    const floor = floors.get(feature.id);
+    const plan = index === undefined || floor === undefined ? undefined : findPlan(index, floor);
+    return plan !== undefined && index !== undefined && settlementCaves(index).has(plan.id)
+      ? floor
+      : undefined;
+  };
+  const select = (feature: Feature) => {
+    const floor = indoorMaps ? (feature.floorId ?? townCaveFloor(feature)) : undefined;
+    setSearch(floor === undefined ? { sel: feature.id } : { sel: feature.id, floor }, {
+      replace: true,
+      state: { floorOpened: false },
+    });
+  };
   const { open } = indoor;
   // Back and Forward bypass the map's preview handlers.
   if (open !== undefined && preview !== undefined) setPreview(undefined);

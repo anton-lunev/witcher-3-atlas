@@ -21,7 +21,12 @@ import { interiorsOnMapAtom } from "../state/preferences.ts";
 import { useRegionSearch } from "../state/url.ts";
 import { TEXT_BUTTON } from "../ui/classes.ts";
 import { focusedPlanAtom, shownLevelsAtom } from "./indoor-state.ts";
-import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION, createIndoorOverlay } from "./overlay.ts";
+import {
+  BUILDING_MAX_RESOLUTION,
+  CAVE_MAX_RESOLUTION,
+  createIndoorOverlay,
+  hiddenUnderTown,
+} from "./overlay.ts";
 import {
   findPlan,
   isBuilding,
@@ -43,9 +48,7 @@ function drawnBy(
   caves: boolean,
   buildings: boolean,
 ): (plan: Plan) => boolean {
-  const settlements = settlementCaves(index);
-  return (plan) =>
-    isBuilding(plan) ? buildings : caves && (plan === chosen || !settlements.has(plan.id));
+  return (plan) => (isBuilding(plan) ? buildings : caves) && !hiddenUnderTown(index, plan, chosen);
 }
 
 // The level drawn of a plan: the chosen floor's, even out of focus, so a selected pin's level stays

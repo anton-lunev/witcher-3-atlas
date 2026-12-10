@@ -8,6 +8,7 @@ import Cluster, { type Options as ClusterOptions } from "ol/source/Cluster";
 import VectorSource from "ol/source/Vector";
 import type Style from "ol/style/Style";
 import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
+import { type IndoorAt, levelShown } from "../interiors/plans.ts";
 import type { Filters } from "../state/preferences.ts";
 import { isVisible } from "./filters.ts";
 import { PIN_LAYER_Z } from "./layer-order.ts";
@@ -37,29 +38,15 @@ type PinFeature = Feature<Point>;
 export interface IndoorPins {
   // The plan, level and level number of an indoor pin; undefined for a pin outdoors. A floor
   // without a picture has no level the map draws.
-  readonly levelOf: (
-    feature: AtlasFeature,
-  ) =>
-    | { readonly plan: string; readonly level: number | undefined; readonly number: number }
-    | undefined;
+  readonly levelOf: (feature: AtlasFeature) => IndoorAt | undefined;
   // The level drawn of each plan; a plan missing from it is not drawn.
   readonly shown: ReadonlyMap<string, number>;
 }
 
 export const NO_INDOOR: IndoorPins = { levelOf: () => undefined, shown: new Map() };
 
-// A pin on a drawn plan shows only on the level drawn; one on a plan not drawn, or on a floor the
-// map never draws, shows with its level's number.
-function indoorShown(
-  indoor: IndoorPins,
-  feature: AtlasFeature,
-): { readonly hidden: boolean; readonly badge: number | undefined } {
-  const at = indoor.levelOf(feature);
-  if (at === undefined) return { hidden: false, badge: undefined };
-  const drawn = indoor.shown.get(at.plan);
-  if (drawn !== undefined && at.level === drawn) return { hidden: false, badge: undefined };
-  return { hidden: drawn !== undefined && at.level !== undefined, badge: at.number };
-}
+const indoorShown = (indoor: IndoorPins, feature: AtlasFeature) =>
+  levelShown(indoor.levelOf(feature), indoor.shown);
 
 // Filters, selection and labels live on the layer, not in React state, so a change restyles without a re-render.
 interface PinLayerState {

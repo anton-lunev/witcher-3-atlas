@@ -10,7 +10,8 @@ import {
 } from "../../src/interiors/footprints.ts";
 import { readMapTokens } from "../../src/map/tokens.ts";
 import { FOOTPRINT_OVERLAY } from "../../src/map/selection.ts";
-import { floor, index, interior, rect } from "../builders.ts";
+import { findPlan } from "../../src/interiors/plans.ts";
+import { cavePiece, floor, index, interior, rect } from "../builders.ts";
 
 const plain = (id: string, footprint: ReturnType<typeof rect>, minZ: number, maxZ: number) =>
   floor(id, "", { x: 0, y: 0 }, 0, footprint, minZ, maxZ);
@@ -83,10 +84,42 @@ test("with indoor maps a drawn plan's footprint loses its line but still takes c
     if (!(found instanceof Style)) throw new Error("Expected a footprint style");
     return [found.getStroke()?.getColor(), found.getFill() === null ? "no fill" : "fill"];
   };
-  setFootprintIndoor(layer, true);
+  setFootprintIndoor(layer, true, undefined);
   // A building is drawn from 0.5 m per pixel in (docs/ui.md, 6.17).
   expect(style(0.5)).toEqual([undefined, "fill"]);
   expect(style(1)).toEqual([tokens.outline, "fill"]);
-  setFootprintIndoor(layer, false);
+  setFootprintIndoor(layer, false, undefined);
   expect(style(0.5)).toEqual([tokens.outline, "fill"]);
+});
+
+test("with indoor maps an unchosen cave under a town has no footprint to click; chosen, it has", () => {
+  const house = (name: string, x: number) =>
+    interior(name, [
+      floor(
+        `${name}.1`,
+        `fixture_${name}`,
+        { x, y: 0 },
+        0,
+        rect(x - 4, -4, x + 4, 4),
+        20,
+        25,
+        [64, 64],
+      ),
+    ]);
+  const sewer = cavePiece(
+    "sewer",
+    floor("sewer.t", "fixture_sewer", { x: 0, y: 0 }, 0, rect(-40, -40, 40, 40), 0, 5, [640, 640]),
+  );
+  const town = index([sewer, house("a", -20), house("b", 0), house("c", 20)]);
+  const layer = createFootprintLayer(town);
+  const sewerFloor = Schema.decodeSync(FloorId)("sewer.t");
+  const styled = (resolution: number) =>
+    layer.getStyleFunction()!(layer.getSource()!.getFeatureById("sewer.t")!, resolution) !==
+    undefined;
+  setFootprintIndoor(layer, true, undefined);
+  expect([styled(1), styled(4)]).toEqual([false, false]);
+  setFootprintIndoor(layer, true, findPlan(town, sewerFloor));
+  expect(styled(1)).toBe(true);
+  setFootprintIndoor(layer, false, undefined);
+  expect(styled(1)).toBe(true);
 });

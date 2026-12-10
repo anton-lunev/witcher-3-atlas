@@ -33,7 +33,13 @@ import { byKey, stableJson } from "./json.ts";
 import type { LayerEntity, LayerVisitor } from "./layers.ts";
 import { readMapSettings } from "./map-settings.ts";
 import { type RegionSource, expansionOf } from "./regions.ts";
-import { type PlacedPicture, bakeLevel, levelsByPicture, locateOnPicture } from "./plan-levels.ts";
+import {
+  type PlacedPicture,
+  bakeLevel,
+  levelsByPicture,
+  locateOnPicture,
+  standsIn,
+} from "./plan-levels.ts";
 import type { ExtractContext } from "./run.ts";
 import { type StoredFields, chunkFields, storedFields } from "./stored-fields.ts";
 import type { TextureCache, TextureEntry } from "./textures.ts";
@@ -574,10 +580,7 @@ export function floorsOfPins(
     if (entrances.has(feature.id) || FAST_TRAVEL.has(feature.pinType)) continue;
     const { position } = feature;
     const inside = floors.some(
-      (floor) =>
-        floor.minZ <= position.z &&
-        position.z <= floor.maxZ &&
-        pointInPolygon(floor.footprint, position),
+      (floor) => standsIn(floor, position.z) && pointInPolygon(floor.footprint, position),
     );
     if (!inside) continue;
     pinCandidates += 1;
