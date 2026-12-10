@@ -180,16 +180,22 @@ export function PanelSheet(props: {
           event.stopPropagation();
           props.onEscape();
         }}
-        className="flex h-[calc(100dvh-var(--spacing-w3-top-row))] w-full flex-col gap-2.5 w3-frame bg-w3-panel-solid px-2.5 pb-2.5"
+        className="flex h-[calc(100dvh-var(--spacing-w3-top-row))] w-full flex-col w3-frame bg-w3-panel-solid px-2.5"
       >
-        <DrawerTitle className="sr-only">{t("layout.panels")}</DrawerTitle>
-        <DrawerHandle
-          aria-label={t("layout.handle")}
-          className="-mb-2.5 grid h-11 w-full shrink-0 cursor-grab place-items-center text-w3-muted hover:text-w3-bright"
+        {/* The drawer keeps its full height for its snap points, but what it holds ends at the
+            screen's bottom, so a scroller's last row can scroll into view at every height. */}
+        <div
+          className={`flex min-h-0 flex-1 flex-col gap-2.5 pb-2.5 ${props.snap === PEEK ? "max-h-w3-sheet-peek" : props.snap === HALF ? "max-h-[50dvh]" : ""}`}
         >
-          <span aria-hidden="true" className="h-1 w-12 rounded-full bg-current" />
-        </DrawerHandle>
-        {props.children}
+          <DrawerTitle className="sr-only">{t("layout.panels")}</DrawerTitle>
+          <DrawerHandle
+            aria-label={t("layout.handle")}
+            className="-mb-2.5 grid h-11 w-full shrink-0 cursor-grab place-items-center text-w3-muted hover:text-w3-bright"
+          >
+            <span aria-hidden="true" className="h-1 w-12 rounded-full bg-current" />
+          </DrawerHandle>
+          {props.children}
+        </div>
       </DrawerContent>
     </Drawer>
   );
