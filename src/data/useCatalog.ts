@@ -31,6 +31,8 @@ import {
   containerDetails,
   containerId,
   containerPin,
+  containerSearchLabel,
+  containerTitle,
   featureId,
   filterKind,
   herbFeatures,
@@ -165,12 +167,18 @@ const containerSearch = memoizeOptional((file: ContainersFile | undefined) =>
             ),
           ),
         ];
+        const kind = containerTitle(
+          container.kind,
+          file.templates[container.template]?.nameStringId,
+          strings,
+        );
         return aliases.length === 0
           ? []
           : [
               {
                 id: container.pins?.[0] ?? containerId(file.region, container.id),
-                text: aliases.join(" · "),
+                text: containerSearchLabel(kind, aliases),
+                aliases: aliases.join(" "),
                 kind: "feature" as const,
               },
             ];
@@ -213,7 +221,9 @@ export const withCatalogSearch = memoize((entries: ReadonlyArray<SearchEntry>) =
           const existing = items.get(container.id);
           items.set(
             container.id,
-            existing === undefined ? container : { ...existing, aliases: container.text },
+            existing === undefined || container.aliases === undefined
+              ? container
+              : { ...existing, aliases: container.aliases },
           );
         }
         return [...items.values(), ...merchants, ...herbs];

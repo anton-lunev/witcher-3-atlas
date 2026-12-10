@@ -215,9 +215,11 @@ function RegionPage(): ReactNode {
             : catalog.wantsContainer
               ? t("catalog.kind.other")
               : undefined;
-  // A container's title is a kind word or a template's generic name, not a page a guide has.
+  // Guides have pages for game-named things only: a pin type's or container kind's name is not one.
   const guideTitle =
-    selected !== undefined || vendor !== undefined || plant !== undefined
+    selected?.nameStringId !== undefined ||
+    vendor?.nameStringId !== undefined ||
+    plant !== undefined
       ? selectedLabel
       : undefined;
   const mapPins = withCatalogPins(

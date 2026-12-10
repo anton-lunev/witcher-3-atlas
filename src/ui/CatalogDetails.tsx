@@ -13,7 +13,6 @@ import type {
   LootFile,
   LootItem,
   Merchant,
-  MerchantCondition,
   MerchantPhase,
   StringsFile,
 } from "../data/schema.ts";
@@ -158,69 +157,26 @@ export function ContainerContents(props: {
   );
 }
 
-function useConditionText(): (condition: MerchantCondition) => string {
-  const { t, i18n } = useTranslation();
-  return (condition) => {
-    switch (condition._tag) {
-      case "Fact":
-        return t("catalog.fact", {
-          name: condition.fact,
-          operator: condition.operator,
-          value: formatNumber(condition.value, i18n.language),
-        });
-      case "StoryPhase":
-        return t("catalog.story", { name: condition.phase });
-      case "EncounterPhase":
-        return condition.phase === undefined
-          ? t("catalog.encounterUnnamed")
-          : t("catalog.encounter", { name: condition.phase });
-      case "CreatureGroup":
-        return t("catalog.creatureGroup", { name: condition.group });
-      case "HiddenLayer":
-        return t("catalog.hiddenLayer", { name: condition.layer });
-      case "DisabledEncounter":
-        return t("catalog.disabledEncounter");
-      case "Other":
-        return t("catalog.condition", { name: condition.className });
-    }
-  };
-}
-
 function MerchantPosition(props: {
   readonly phase: MerchantPhase;
   readonly label: string;
   readonly show: (() => void) | undefined;
 }): ReactNode {
-  const { t, i18n } = useTranslation();
-  const conditionText = useConditionText();
+  const { t } = useTranslation();
   const { phase, label } = props;
   const at = merchantPosition(phase.location);
+  // docs/ui.md §6.8: no coordinates or story conditions; they are raw data and can spoil quests.
   return (
     <div className="grid gap-1">
       <h5 className={HEADING}>{label}</h5>
-      {at === undefined ? (
-        <p>{t("catalog.unplaced")}</p>
-      ) : (
-        <p className="flex flex-wrap gap-x-2 text-w3-sub tabular-nums">
-          {t("catalog.position", {
-            x: formatNumber(at.x, i18n.language),
-            y: formatNumber(at.y, i18n.language),
-          })}
-          {phase.location._tag === "ActionPoint" ? (
-            <span>{phase.location.schedule === "day" ? t("catalog.day") : t("catalog.night")}</span>
-          ) : null}
+      {at === undefined ? <p>{t("catalog.unplaced")}</p> : null}
+      {at !== undefined && phase.location._tag === "ActionPoint" ? (
+        <p className="text-w3-sub">
+          {phase.location.schedule === "day" ? t("catalog.day") : t("catalog.night")}
         </p>
-      )}
+      ) : null}
       {phase.availability === "new-game" ? <p>{t("catalog.availability")}</p> : null}
-      {phase.conditions.length === 0 ? null : (
-        <ul className="text-w3-sub">
-          {phase.conditions.map((condition, index) => (
-            <li key={index} className="wrap-anywhere">
-              {conditionText(condition)}
-            </li>
-          ))}
-        </ul>
-      )}
+      {phase.conditions.length === 0 ? null : <p className="text-w3-sub">{t("catalog.later")}</p>}
       {props.show === undefined ? null : (
         <Button className={CATALOG_ACTION} onClick={props.show}>
           {t("catalog.onMap", { name: label })}

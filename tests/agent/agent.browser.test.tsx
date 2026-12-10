@@ -86,6 +86,8 @@ test("every component an agent sees has a name, and the page's controls are list
   ]) {
     expect(labels, `${label} is missing from the snapshot`).toContain(label);
   }
+  // An unnamed entrance is titled by its pin type, which no guide has a page for.
+  await expect.element(card().getByRole("link")).not.toBeInTheDocument();
 });
 
 test("an agent reads a hub's card and opens its region from the world view", async () => {
@@ -563,6 +565,10 @@ test("an agent finds a notable item and opens the collapsed loot groups on deman
   expect(requestedUrls(requests)).not.toContain(LOOT_REQUEST);
   expect(requestedUrls(requests)).not.toContain(FULL_REQUEST);
   await act({ ref: en.search.label, action: "setValue", args: ["Sword"] });
+  // The result names the container's kind before its notable item.
+  await expect
+    .element(page.getByRole("option", { name: `${en.catalog.kind.chest}: Fixture Sword` }))
+    .toBeVisible();
   await act({ ref: en.search.label, action: "setValue", args: [CHEST] });
   await expect.poll(() => param("sel")).toBe(CHEST);
   await expect.element(card().getByText("Fixture Sword")).toBeVisible();
@@ -676,7 +682,10 @@ test("an agent goes inside, finds the merchant there, follows a phase and checks
     { ref: en.catalog.alternatives, action: "press" },
   );
   await expect.element(card().getByText("Fixture Moss")).toBeVisible();
-  await expect.element(card().getByText("Story phase fixture_after_fire")).toBeVisible();
+  // A phase's story conditions read as one spoiler-free note, with no raw names or coordinates.
+  await expect.element(card().getByText(en.catalog.later).first()).toBeVisible();
+  expect(card().element().textContent).not.toContain("fixture_after_fire");
+  expect(card().element().textContent).not.toMatch(/-?\d+, -?\d+/u);
   await act({ ref: fill(en.catalog.onMap, { name: "Position 1" }), action: "press" });
   await expect.poll(() => param("sel")).toMatch(/fixture_herbalist\/phase\/1$/u);
   await act({ ref: fill(en.catalog.onMap, { name: en.catalog.defaultPosition }), action: "press" });
