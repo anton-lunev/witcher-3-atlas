@@ -30,6 +30,7 @@ import {
 import type { AtlasEntry, StringsFile, WorldArt, WorldHub, WorldViewFile } from "../data/schema.ts";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { progressAtom } from "../state/progress-storage.ts";
+import { SearchBox } from "./SearchBox.tsx";
 import { HINT_LABEL, PANEL, TEXT_BUTTON } from "./classes.ts";
 import { GameSymbol, GameUiContext, artFile, usePixelRatio } from "./gameUi.tsx";
 import "./world-view.css";
@@ -320,16 +321,21 @@ export function WorldView(props: {
       aria-label={t("home.regions")}
       className="fixed inset-0 flex flex-col max-sm:overflow-y-auto"
     >
-      {/* First in the tab order, as it is first at the top left. */}
+      {/* Search every region, first at the top left; above the painting, so it covers no hub
+          (docs/ui.md section 6.16, Search). */}
+      <div className="relative z-30 shrink-0 px-2.5 pt-2.5 sm:w-82.5 sm:pe-0 lg:ms-12.5">
+        <SearchBox />
+      </div>
+      {/* Next in the tab order, as it is next at the top left. */}
       {small || others.length === 0 ? null : (
         <RegionList
           heading={t("home.otherRegions")}
-          className="absolute top-2.5 left-2.5 z-20 lg:left-15"
+          className="absolute top-20 left-2.5 z-20 lg:left-15"
           items={others}
         />
       )}
       <p
-        className={`${HINT_LABEL} pointer-events-none px-2.5 pt-2.5 text-center sm:absolute sm:inset-x-0 sm:top-0 sm:z-10`}
+        className={`${HINT_LABEL} pointer-events-none px-2.5 pt-2.5 text-center sm:absolute sm:inset-x-0 sm:top-0 sm:z-10 sm:ps-85 lg:ps-97.5`}
       >
         {t("home.hint")}
       </p>

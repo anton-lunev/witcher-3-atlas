@@ -6,8 +6,9 @@ import { QuestIndex } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { fill, manifestOf, NO_ARTWORK, recordImages, requestedUrls, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
-import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
-import { Q1, index } from "../quests/data.ts";
+import { field, openApp, restoreUrl, saveUrl } from "../open-app.ts";
+import { resultOption } from "../search-box.tsx";
+import { Q1, index, strings } from "../quests/data.ts";
 
 const agent = createAgent({ allow: () => true });
 const art = (stem: string) =>
@@ -449,4 +450,68 @@ test("without a world view the home page lists the regions", async () => {
   await expect.element(page.getByRole("link", { name: "outdoor-only" })).toBeVisible();
   await expect.element(page.getByText(en.home.intro)).toBeVisible();
   expect(page.getByRole("navigation", { name: en.home.regions }).query()).toBeNull();
+});
+
+const SEARCHABLE: Readonly<Record<string, unknown>> = {
+  ...FILES,
+  "/data/strings/en.cccccccccccccccc.json": {
+    locale: "en",
+    strings: {
+      ...strings.strings,
+      "9000000": "Fixture Land",
+      "9000001": "Fixture Coast",
+      "9000002": "Fixture Crossing",
+    },
+  },
+  "/data/regions/fixture-land/features.0000000000000000.json": {
+    region: "fixture-land",
+    features: [
+      ...PLACES,
+      featureJson("crossing", "RoadSign", 100, 50, { nameStringId: "9000002" }),
+    ],
+  },
+};
+
+test("the world view's search finds a place in a region and opens that region at it, selected", async () => {
+  serve(SEARCHABLE);
+  await openApp("/");
+  await field().fill("crossing");
+  await resultOption("Fixture Crossing").click();
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
+  expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({
+    sel: "fixture-land/RoadSign/crossing",
+    x: "100",
+    y: "50",
+    res: "0.5",
+  });
+});
+
+test("an agent opens a region from the world view's search by the region's name", async () => {
+  serve(SEARCHABLE);
+  await openApp("/");
+  await expect.element(field()).toBeVisible();
+  const result = await agent.act({
+    steps: [{ ref: en.search.label, action: "setValue", args: ["Fixture Land"] }],
+  });
+  expect(result.ok, result.error?.message).toBe(true);
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
+  expect(new URLSearchParams(location.search).get("sel")).toBeNull();
+});
+
+test("a quest chosen in the world view's search opens its region with the journal on it", async () => {
+  serve(SEARCHABLE);
+  localStorage.setItem("atlas.questJournal", "false");
+  await openApp("/");
+  await field().fill("errand");
+  await resultOption("The Fixture Errand").click();
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
+  await expect.poll(() => new URLSearchParams(location.search).get("quest")).toBe(Q1);
+  await expect
+    .element(
+      page
+        .getByRole("region", { name: en.quests.heading })
+        .getByRole("heading", { name: "The Fixture Errand" }),
+    )
+    .toBeVisible();
+  localStorage.removeItem("atlas.questJournal");
 });
