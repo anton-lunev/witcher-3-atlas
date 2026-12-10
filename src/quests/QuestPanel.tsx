@@ -349,41 +349,46 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
       return name === undefined ? [] : [{ quest: each, title: name, region: index.region }];
     }),
   );
-  const titles = new Map<string, Array<QuestId>>();
-  for (const { quest: each, title: name } of listed) {
-    const ids = titles.get(name);
-    if (ids === undefined) titles.set(name, [each.id]);
-    else ids.push(each.id);
-  }
-  // Two journal quests can share a title (Toussaint's "Wine Wars: Belgaard"); each is numbered by
-  // its part in story order, else the index's order, so every control keeps a name of its own.
-  const duplicateNumber = (each: Quest, name: string): string | undefined => {
-    const ids = titles.get(name);
-    if (ids === undefined || ids.length < 2) return undefined;
-    return formatNumber(each.part ?? ids.indexOf(each.id) + 1, i18n.language);
-  };
-  const markLabel = (each: Quest, name: string): string => {
-    const number = duplicateNumber(each, name);
-    return number === undefined
-      ? t("progress.markQuest", { name })
-      : t("progress.markQuestNumbered", { name, number });
-  };
-  const rowLabel = (each: Quest, name: string): string | undefined => {
-    const number = duplicateNumber(each, name);
-    return number === undefined ? undefined : t("quests.numbered", { name, number });
-  };
+  const titles = new Map<string, Array<Listed>>();
+  for (const each of listed) titles.set(each.title, [...(titles.get(each.title) ?? []), each]);
   const levelLabels = new Map(indexes.map((index) => [index.region, index]));
   const regionLabel = (region: RegionId): string | undefined => {
     const listedRegion = entry?.regions.find(({ id }) => id === region);
     return listedRegion === undefined ? undefined : regionName(listedRegion, props.strings);
   };
+  // Two journal quests of one region can share a title (Toussaint's "Wine Wars: Belgaard"): each
+  // is numbered by its part in story order. Across regions a shared title takes its region, so
+  // every control keeps a name of its own.
+  const nameOf = ({ quest: each, title: name, region }: Listed): string => {
+    const all = titles.get(name) ?? [];
+    if (all.length < 2) return name;
+    const mates = all.filter((other) => other.region === region);
+    const numbered =
+      mates.length < 2
+        ? name
+        : t("quests.numbered", {
+            name,
+            number: formatNumber(
+              each.part ?? mates.findIndex((other) => other.quest.id === each.id) + 1,
+              i18n.language,
+            ),
+          });
+    const place = mates.length === all.length ? undefined : regionLabel(region);
+    return place === undefined ? numbered : t("quests.inRegion", { name: numbered, region: place });
+  };
+  const markLabel = (row: Listed): string => t("progress.markQuest", { name: nameOf(row) });
+  const rowLabel = (row: Listed): string | undefined => {
+    const name = nameOf(row);
+    return name === row.title ? undefined : name;
+  };
   // The second line: the level, the part of a shared title and, across regions, the region.
-  const rowDetails = ({ quest: each, title: name, region }: Listed): string | undefined => {
+  const rowDetails = ({ quest: each, region }: Listed): string | undefined => {
     const index = levelLabels.get(region);
-    const number = duplicateNumber(each, name);
     const parts = [
       index === undefined ? undefined : questLevelText(each, index, props.strings, i18n.language),
-      number === undefined ? undefined : t("quests.part", { number }),
+      each.part === undefined
+        ? undefined
+        : t("quests.part", { number: formatNumber(each.part, i18n.language) }),
       view.allRegions ? regionLabel(region) : undefined,
     ].filter((part) => part !== undefined);
     return parts.length === 0 ? undefined : parts.join(" · ");
@@ -436,7 +441,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
                       type={type}
                       crest={crestOf(row.region)}
                       title={row.title}
-                      label={rowLabel(row.quest, row.title)}
+                      label={rowLabel(row)}
                       details={rowDetails(row)}
                       expansion={row.quest.expansion}
                       onSelect={() =>
@@ -448,7 +453,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
                     <div className="absolute end-1 top-2">
                       <FoundToggle
                         progressKey={questProgressKey(row.quest.id)}
-                        label={markLabel(row.quest, row.title)}
+                        label={markLabel(row)}
                         compact
                       />
                     </div>
@@ -483,7 +488,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
       quest={quest}
       index={props.quests}
       title={title}
-      markLabel={markLabel(quest, title)}
+      markLabel={markLabel({ quest, title, region: props.quests.region })}
       crest={crest}
       strings={props.strings}
       interiors={props.interiors}

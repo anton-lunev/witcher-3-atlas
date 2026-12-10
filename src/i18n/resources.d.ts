@@ -257,7 +257,6 @@ export default interface Resources {
       "markFeature": "Mark selected place as found: {{name}}",
       "markObjective": "Mark objective as done: {{name}} ({{number}})",
       "markQuest": "Mark quest as done: {{name}}",
-      "markQuestNumbered": "Mark quest as done: {{name}} ({{number}})",
       "markStart": "Mark selected quest as done: {{name}}",
       "merge": "Merge progress",
       "replace": "Replace progress",
@@ -286,6 +285,7 @@ export default interface Resources {
       "hidden_one": "{{count}} later objective is hidden.",
       "hidden_other": "{{count}} later objectives are hidden.",
       "hideDone": "Hide done",
+      "inRegion": "{{name}} ({{region}})",
       "journalGroups": "Journal sections",
       "journalType": {
         "contract": "Contracts",

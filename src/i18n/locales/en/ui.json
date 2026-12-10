@@ -100,7 +100,6 @@
     "markFeature": "Mark selected place as found: {{name}}",
     "markCluster": "Mark cluster member as found: {{name}}",
     "markQuest": "Mark quest as done: {{name}}",
-    "markQuestNumbered": "Mark quest as done: {{name}} ({{number}})",
     "markObjective": "Mark objective as done: {{name}} ({{number}})",
     "markStart": "Mark selected quest as done: {{name}}",
     "shortcut": "Toggle found on the selected item",
@@ -262,6 +261,7 @@
     "deselect": "Deselect quest",
     "numbered": "{{name}} ({{number}})",
     "part": "Part {{number}}",
+    "inRegion": "{{name}} ({{region}})",
     "samples": {
       "title": "The Fixture Errand",
       "objective": "Read the notice at the crossing."

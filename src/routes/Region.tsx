@@ -201,6 +201,8 @@ function RegionPage(): ReactNode {
   const spoilers = useAtomValue(spoilersAtom);
   const [lastView, setLastView] = useAtom(lastViewAtom(id));
   const [map, setMap] = useState<OlMap>();
+  // The region the map was made for: one render can still hold the last region's map.
+  const mapRegion = useRef<RegionId>(undefined);
   const searchField = useRef<HTMLInputElement>(null);
   const ariaKeys = useShortcutAria();
   const [helpOpen, setHelpOpen] = useState(false);
@@ -293,18 +295,25 @@ function RegionPage(): ReactNode {
       ),
     );
   };
-  // A quest opened from another region's journal arrives with no camera, and is fitted once.
-  const arrivingQuest =
-    search.quest !== undefined && cameraOf(search) === undefined ? search.quest : undefined;
-  const arrived = useRef(false);
+  // A page that opens on a quest with no camera, as a quest chosen in another region's journal
+  // does, fits it once. Read on arrival: the map writes its first camera before the quests load.
+  const arrivalOf = () => ({
+    region: id,
+    quest: cameraOf(search) === undefined ? search.quest : undefined,
+  });
+  const [arrival, setArrival] = useState(arrivalOf);
+  if (arrival.region !== id) setArrival(arrivalOf());
+  const fitted = useRef<typeof arrival>(undefined);
   useEffect(() => {
-    if (arrived.current || arrivingQuest === undefined || map === undefined) return;
-    const chosen = quests?.quests.find((each) => each.id === arrivingQuest);
+    if (fitted.current === arrival || map === undefined || mapRegion.current !== arrival.region)
+      return;
+    if (quests?.region !== arrival.region) return;
+    const chosen = quests.quests.find((each) => each.id === arrival.quest);
     if (chosen === undefined) return;
-    arrived.current = true;
+    fitted.current = arrival;
     const points = questPoints(chosen, spoilers.includes(chosen.id), index?.interiors ?? []);
     requestAnimationFrame(() => requestAnimationFrame(() => fitQuest(map, points)));
-  }, [arrivingQuest, map, quests, spoilers, index]);
+  }, [arrival, map, quests, spoilers, index]);
   const journalClearance = questsOpen && (selectedLabel !== undefined || startQuest !== undefined);
   // Reflowing card titles and actions change the journal's clearance.
   useLayoutEffect(() => {
@@ -800,7 +809,10 @@ function RegionPage(): ReactNode {
         <AtlasMap
           region={region}
           camera={camera ?? restored}
-          onMapReady={setMap}
+          onMapReady={(ready) => {
+            mapRegion.current = id;
+            setMap(ready);
+          }}
           onCameraChange={(next) => {
             setSearch(next, { replace: true });
             setLastView(next);

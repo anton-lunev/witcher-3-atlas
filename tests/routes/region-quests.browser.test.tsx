@@ -760,4 +760,65 @@ test("All regions loads the other regions' quests only when chosen, and a quest 
   await expect
     .poll(() => [location.pathname, param("quest")])
     .toEqual(["/other-land", OTHER_QUEST]);
+  // It arrives with no camera and is fitted to its one search area, round (130, -140); the open
+  // journal covers the right, so the camera's centre lies right of the area.
+  await expect.poll(() => Number(param("y"))).toBeCloseTo(-140, 0);
+  expect(Number(param("x"))).toBeGreaterThanOrEqual(130);
+});
+
+test("a page opened on a quest with no camera fits it, though the quests load after the first camera", async () => {
+  const spy = serve(FILES);
+  const answer = spy.getMockImplementation()!;
+  let release = () => {};
+  const late = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  spy.mockImplementation(async (input, init) => {
+    if (String(input instanceof Request ? input.url : input).endsWith(QUEST_FILE)) await late;
+    return answer(input, init);
+  });
+  await open(`/fixture-land?quest=${Q1}`);
+  await expect.poll(() => param("x")).not.toBeNull();
+  const before = [param("x"), param("y")];
+  release();
+  await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+  // The shown objectives span (60, -60) to (145, -55): the camera moves onto them.
+  await expect.poll(() => Number(param("x"))).toBeGreaterThan(50);
+  expect([param("x"), param("y")]).not.toEqual(before);
+});
+
+test("in All regions, unrelated quests of one title read their region, and only parts say Part", async () => {
+  vi.restoreAllMocks();
+  const sameTitle = {
+    ...TWO_REGIONS,
+    [STRINGS_FILE]: {
+      locale: "en",
+      strings: {
+        ...(TWO_REGIONS[STRINGS_FILE] as { strings: Record<string, string> }).strings,
+        "9000002": "The Fixture Errand",
+      },
+    },
+  };
+  serve(sameTitle);
+  recordImages();
+  await open("/fixture-land?x=0&y=0&res=4");
+  await panel().getByRole("radio", { name: en.quests.scopeAll }).click();
+  for (const region of ["Fixture Land", "Other Land"]) {
+    const row = panel().getByRole("button", {
+      name: `The Fixture Errand (${region})`,
+      exact: true,
+    });
+    await expect.element(row).toBeVisible();
+    await expect
+      .element(row)
+      .not.toHaveAttribute("aria-description", expect.stringContaining("Part"));
+    await expect
+      .element(
+        panel().getByRole("checkbox", {
+          name: `Mark quest as done: The Fixture Errand (${region})`,
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+  }
 });
