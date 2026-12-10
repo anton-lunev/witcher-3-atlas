@@ -23,11 +23,17 @@ const aboutRoute = createRoute({
 // The components page: every element and state the atlas draws, for review and the fidelity check.
 // Not linked from the app; on demand, like the region page. The deployed build (`vite build --mode
 // public`) leaves it out, while the tests and the fidelity check build it in.
-const designRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/design",
-  component: lazyRouteComponent(() => import("./routes/Design.tsx"), "Design"),
-});
+// The mode is replaced at build time, so the public bundle has no Design chunk at all.
+const designRoutes =
+  import.meta.env.MODE === "public"
+    ? []
+    : [
+        createRoute({
+          getParentRoute: () => rootRoute,
+          path: "/design",
+          component: lazyRouteComponent(() => import("./routes/Design.tsx"), "Design"),
+        }),
+      ];
 
 export const regionRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -39,11 +45,12 @@ export const regionRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/Region.tsx"), "Region"),
 });
 
-export const routeTree = rootRoute.addChildren(
-  import.meta.env.MODE === "public"
-    ? [homeRoute, aboutRoute, regionRoute]
-    : [homeRoute, aboutRoute, designRoute, regionRoute],
-);
+export const routeTree = rootRoute.addChildren([
+  homeRoute,
+  aboutRoute,
+  ...designRoutes,
+  regionRoute,
+]);
 
 export const createAppRouter = () => {
   let shownPath: string | undefined;
