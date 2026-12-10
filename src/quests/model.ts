@@ -143,7 +143,7 @@ const EXPANSION_PIN: Readonly<Record<Expansion, QuestStartPin>> = {
   "blood-and-wine": "QuestAvailableBaW",
 };
 
-function startMarkers(quest: Quest): ReadonlyArray<Marker> {
+export function startMarkers(quest: Quest): ReadonlyArray<Marker> {
   const markers = quest.starts.flatMap((start) =>
     markersOf(quest.id, "start", [start.location]).map((marker) => ({
       ...marker,

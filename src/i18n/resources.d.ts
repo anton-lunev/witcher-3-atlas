@@ -14,7 +14,6 @@ export default interface Resources {
       "alternatives": "Other story positions",
       "always": "Always",
       "availability": "Available at a new game",
-      "condition": "Condition {{name}}",
       "containerFilter": "Filter containers by {{name}}",
       "containerKinds": "Container kinds",
       "contents": "Contents",
@@ -35,15 +34,10 @@ export default interface Resources {
         "Smith": "Blacksmith",
         "Undefined": "Unspecified"
       },
-      "creatureGroup": "Creature group {{name}}",
       "day": "Day",
       "defaultPosition": "Default position",
       "detailsUnavailable": "Details could not be loaded.",
-      "disabledEncounter": "Encounter disabled",
       "empty": "No items listed.",
-      "encounter": "Encounter phase {{name}}",
-      "encounterUnnamed": "Encounter phase",
-      "fact": "Story fact {{name}} {{operator}} {{value}}",
       "fundType": {
         "Avg": "Average",
         "Broke": "Broke",
@@ -55,7 +49,6 @@ export default interface Resources {
       "funds": "Funds",
       "herbFilter": "{{name}} herb filter",
       "herbs": "Herbs",
-      "hiddenLayer": "Hidden layer {{name}}",
       "ingredients": "Ingredients",
       "itemDetails": "Item details",
       "itemIn": "{{name}}, {{section}}",
@@ -77,13 +70,16 @@ export default interface Resources {
       "merchantFilter": "{{name}} merchant filter ({{id}})",
       "merchants": "Merchants",
       "minLevel": "from level {{level}}",
+      "moreEntriesIn_one": "Show {{formatted}} more: {{section}}",
+      "moreEntriesIn_other": "Show {{formatted}} more: {{section}}",
+      "moreEntries_one": "+{{formatted}} more",
+      "moreEntries_other": "+{{formatted}} more",
       "night": "Night",
       "notableContainers": "Notable containers",
       "notableFilter": "Notable containers filter",
       "onMap": "Show {{name}} on the map",
       "otherContents": "Possible contents",
       "phase": "Position {{number}}",
-      "position": "{{x}}, {{y}}",
       "price": "Price",
       "quantity": "×{{number}}",
       "quest": "Quest",
@@ -93,12 +89,14 @@ export default interface Resources {
       "relic": "Relic or better",
       "rolls": "{{number}} of these",
       "scalesWithLevel": "Scales with level",
+      "searchLabel": "{{kind}}: {{item}}",
+      "searchLabelMore_one": "{{kind}}: {{item}} +{{count}}",
+      "searchLabelMore_other": "{{kind}}: {{item}} +{{count}}",
       "setBonuses": "Set bonuses",
       "setPieces_one": "{{number}} piece",
       "setPieces_other": "{{number}} pieces",
       "statPercent": "+{{number}} %",
       "stock": "Stock",
-      "story": "Story phase {{name}}",
       "unavailable": "Contents could not be loaded.",
       "unplaced": "Position unknown",
       "weight": "Weight"
@@ -107,8 +105,11 @@ export default interface Resources {
       "count": "{{current}}/{{total}}",
       "next": "Next {{name}} pin ({{id}})",
       "nextMerchant": "Next {{name}} merchant pin ({{id}})",
+      "nextStart": "Next {{name}} start",
       "previous": "Previous {{name}} pin ({{id}})",
       "previousMerchant": "Previous {{name}} merchant pin ({{id}})",
+      "previousStart": "Previous {{name}} start",
+      "startStatus": "{{name}} start {{current}} of {{total}}",
       "status": "{{name}} ({{id}}): pin {{current}} of {{total}}"
     },
     "design": {
@@ -227,7 +228,8 @@ export default interface Resources {
       "show": "Show overview"
     },
     "pin": {
-      "hollowTree": "Hollow tree"
+      "hollowTree": "Hollow tree",
+      "teleport": "Teleport"
     },
     "progress": {
       "chooseFile": "Choose progress file",
@@ -251,10 +253,12 @@ export default interface Resources {
       "keep": "Keep progress",
       "mark": "Mark as found",
       "markCluster": "Mark cluster member as found: {{name}}",
+      "markDone": "Mark as done",
       "markFeature": "Mark selected place as found: {{name}}",
-      "markObjective": "Mark objective as found: {{name}} ({{number}})",
-      "markQuest": "Mark quest as found: {{name}}",
-      "markQuestNumbered": "Mark quest as found: {{name}} ({{number}})",
+      "markObjective": "Mark objective as done: {{name}} ({{number}})",
+      "markQuest": "Mark quest as done: {{name}}",
+      "markQuestNumbered": "Mark quest as done: {{name}} ({{number}})",
+      "markStart": "Mark selected quest as done: {{name}}",
       "merge": "Merge progress",
       "replace": "Replace progress",
       "reset": "Reset progress",
@@ -271,6 +275,7 @@ export default interface Resources {
     },
     "quests": {
       "back": "All quests",
+      "deselect": "Deselect quest",
       "empty": "This region has no quests.",
       "heading": "Quest journal",
       "hiddenEntries_one": "{{count}} later journal entry is hidden.",
@@ -297,13 +302,29 @@ export default interface Resources {
       },
       "noPosition": "No stored position",
       "none": "No quests match the filters.",
+      "numbered": "{{name}} ({{number}})",
+      "openInJournal": "Open in journal",
+      "part": "Part {{number}}",
       "reveal": "Reveal later stages",
       "samples": {
         "objective": "Read the notice at the crossing.",
         "title": "The Fixture Errand"
       },
+      "startCard": "Quest start",
+      "startType": {
+        "contract": "contract",
+        "main": "main quest",
+        "secondary": "secondary quest",
+        "treasureHunt": "treasure hunt"
+      },
       "startsAfter": "Starts after {{quests}}",
       "tracker": "Tracked quest",
+      "type": {
+        "contract": "Contract",
+        "main": "Main quest",
+        "secondary": "Secondary quest",
+        "treasureHunt": "Treasure hunt"
+      },
       "typeFilter": "Quest types",
       "unknown": "This quest is not in this region's data."
     },

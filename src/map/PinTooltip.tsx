@@ -13,7 +13,7 @@ import type { Feature } from "../data/schema.ts";
 import { levelWords } from "../interiors/level-words.ts";
 import { indoorAt } from "../interiors/plans.ts";
 import { useRegionParam } from "../state/url.ts";
-import { PANEL } from "../ui/classes.ts";
+import { PANEL_SOLID } from "../ui/classes.ts";
 
 // docs/ui.md section 12: beside the pin's symbol, as the cluster card sits beside its badge.
 const TIP_OFFSET = 20;
@@ -25,7 +25,6 @@ export function PinTooltip(props: {
   readonly x: number;
   readonly y: number;
 }): ReactNode {
-  const box = useRef<HTMLDivElement>(null);
   const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
   const legend = successOf(useDataAtom(legendAtom));
   const index = successOf(useDataAtom(interiorsAtom(useRegionParam())));
@@ -34,7 +33,20 @@ export function PinTooltip(props: {
   const at = indoorAt(index, props.feature.floorId);
   const level = at === undefined ? undefined : levelWords(t, at, i18n.resolvedLanguage);
   const note = at?.unpictured === true ? t("interior.unpictured") : undefined;
-  const { x, y } = props;
+  return <MapTip name={name} lines={[level, note]} x={props.x} y={props.y} />;
+}
+
+// A name and its lines beside a point on the map, kept inside the map's box.
+export function MapTip(props: {
+  readonly name: string;
+  readonly lines: ReadonlyArray<string | undefined>;
+  readonly x: number;
+  readonly y: number;
+}): ReactNode {
+  const box = useRef<HTMLDivElement>(null);
+  const { name, x, y } = props;
+  const lines = props.lines.filter((line) => line !== undefined);
+  const text = lines.join("\n");
   useLayoutEffect(() => {
     const tip = box.current;
     const area = tip?.offsetParent;
@@ -45,16 +57,19 @@ export function PinTooltip(props: {
     const top = Math.min(y - height / 2, area.clientHeight - height);
     tip.style.left = `${Math.round(Math.max(left, 0))}px`;
     tip.style.top = `${Math.round(Math.max(top, 0))}px`;
-  }, [x, y, name, level, note]);
+  }, [x, y, name, text]);
   return (
     <div
       ref={box}
       role="tooltip"
-      className={`${PANEL} pointer-events-none absolute z-20 px-2.5 py-1 whitespace-nowrap w3-pin-label`}
+      className={`${PANEL_SOLID} pointer-events-none absolute z-20 px-2.5 py-1 whitespace-nowrap w3-pin-label`}
     >
       {name}
-      {level === undefined ? null : <span className="block text-w3-sub">{level}</span>}
-      {note === undefined ? null : <span className="block text-w3-sub">{note}</span>}
+      {lines.map((line) => (
+        <span key={line} className="block text-w3-sub">
+          {line}
+        </span>
+      ))}
     </div>
   );
 }

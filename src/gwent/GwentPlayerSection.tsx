@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { formatList } from "../i18n/numbers.ts";
 import {
   DEFAULT_LOCALE,
   merchantsAtom,
@@ -45,7 +46,6 @@ export function GwentPlayerSection(props: Props): ReactNode {
 
   const trades =
     props.feature === undefined ? [props.merchant] : merchantsAt(player, props.feature);
-  const list = new Intl.ListFormat(i18n.language, { type: "conjunction" });
   const textsOf = (ids: ReadonlyArray<StringId | undefined>): ReadonlyArray<string> => [
     ...new Set(ids.flatMap((each) => textOf(strings, each) ?? [])),
   ];
@@ -103,7 +103,7 @@ export function GwentPlayerSection(props: Props): ReactNode {
         {factions.length === 0 ? null : (
           <>
             <dt className={LABEL}>{t("gwent.deck")}</dt>
-            <dd>{list.format(factions)}</dd>
+            <dd>{formatList(factions, i18n.language)}</dd>
           </>
         )}
         {questIds.length === 0 ? null : (
@@ -133,7 +133,9 @@ export function GwentPlayerSection(props: Props): ReactNode {
         </div>
       )}
       {likely ? <p>{t("gwent.likely")}</p> : null}
-      {kinds.length === 0 ? null : <p>{t("gwent.alsoMerchant", { kind: list.format(kinds) })}</p>}
+      {kinds.length === 0 ? null : (
+        <p>{t("gwent.alsoMerchant", { kind: formatList(kinds, i18n.language) })}</p>
+      )}
     </section>
   );
 }

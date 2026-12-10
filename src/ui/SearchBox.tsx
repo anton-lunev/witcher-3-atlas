@@ -15,21 +15,25 @@ const RESULT_ROW = "bg-w3-row w3-type-row px-2.5 py-1 text-w3-text";
 const RESULT_OPTION = `w3-sel-map ${RESULT_ROW} min-h-8.75 cursor-pointer wrap-anywhere transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:after:visible`;
 
 function SearchInput({
-  className,
+  live = false,
+  end,
   ...props
 }: Omit<ComponentProps<typeof AutocompleteInput>, "className"> & {
-  readonly className?: string;
+  // The live field sits over map tiles, so its placeholder is clearer (docs/ui.md section 6.4).
+  readonly live?: boolean;
+  readonly end?: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   return (
-    <div className="w3-frame-input w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover">
+    <div className="flex w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover">
       <AutocompleteInput
         aria-label={t("search.label")}
         name="search"
         placeholder={t("search.placeholder")}
-        className={`block h-12.5 w-full min-w-0 cursor-text px-2.25 text-w3-field text-w3-input transition-colors ease-out hover:text-w3-bright placeholder:text-w3-input/40 hover:placeholder:text-w3-bright/70 ${className ?? ""}`}
+        className={`h-12.5 min-w-0 flex-1 cursor-text px-2.25 text-w3-field text-w3-input transition-colors ease-out hover:text-w3-bright ${live ? "placeholder:text-w3-input/70 hover:placeholder:text-w3-bright" : "placeholder:text-w3-input/40 hover:placeholder:text-w3-bright/70"}`}
         {...props}
       />
+      {end}
     </div>
   );
 }
@@ -88,7 +92,10 @@ export function SearchBox({
   onChoose,
   ref,
   keyShortcuts,
+  wide = false,
 }: {
+  // From 64 rem the no-results status sits at the field's end, clear of the legend below.
+  readonly wide?: boolean;
   readonly entries: ReadonlyArray<SearchEntry>;
   readonly onChoose: (entry: SearchEntry) => void;
   readonly ref?: Ref<HTMLInputElement> | undefined;
@@ -101,23 +108,38 @@ export function SearchBox({
   const selectedItem = useRef<string>(undefined);
   const typed = query.trim() !== "";
   const results = typed ? search(buildIndex(entries), query) : [];
-  const names = new Map<string, number>();
-  const counts = new Map<string, number>();
-  for (const result of results) counts.set(result.text, (counts.get(result.text) ?? 0) + 1);
+  // A repeated name is numbered by its place among all entries, so typing does not renumber it.
+  const totals = new Map<string, number>();
+  const numbers = new Map<string, number>();
+  for (const entry of entries) {
+    const number = (totals.get(entry.text) ?? 0) + 1;
+    totals.set(entry.text, number);
+    numbers.set(entry.id, number);
+  }
   const options = results.map((entry) => {
-    const number = (names.get(entry.text) ?? 0) + 1;
-    names.set(entry.text, number);
-    const unique = (counts.get(entry.text) ?? 0) === 1;
+    const unique = (totals.get(entry.text) ?? 0) <= 1;
     const label = unique
       ? entry.text
       : t("search.numbered", {
           name: entry.text,
-          number: formatNumber(number, i18n.resolvedLanguage),
+          number: formatNumber(numbers.get(entry.id) ?? 1, i18n.resolvedLanguage),
         });
     return { entry, value: unique ? entry.text : entry.id, label };
   });
   const shown = open && results.length > 0;
-  const nothing = typed && results.length === 0;
+  // Outside the popup, so the status is in the page before its message, and the list stays
+  // closed while nothing matches.
+  const empty = (
+    <AutocompleteEmpty
+      className={
+        wide
+          ? "pointer-events-none shrink-0 pe-3 w3-type-row text-w3-sub empty:pe-0"
+          : `${RESULT_ROW} w-full empty:p-0`
+      }
+    >
+      {typed ? t("search.noResults") : null}
+    </AutocompleteEmpty>
+  );
 
   function choose(entry: SearchEntry): void {
     setQuery(entry.text);
@@ -171,11 +193,12 @@ export function SearchBox({
         if (option !== undefined) choose(option.entry);
       }}
     >
-      <div className="relative bg-w3-panel [&_input]:placeholder:text-w3-input/70 [&_input]:hover:placeholder:text-w3-bright">
+      <div className="bg-w3-panel">
         <SearchInput
           ref={ref}
+          live
           aria-keyshortcuts={keyShortcuts}
-          {...(nothing ? { className: "lg:pe-44" } : {})}
+          end={wide ? empty : undefined}
           onKeyDown={(event) => {
             if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
             // The list's own Escape keeps the text and reaches the page, whose Escape clears the
@@ -185,13 +208,7 @@ export function SearchBox({
             setOpen(false);
           }}
         />
-        {/* Outside the popup, so the status is in the page before its message, and the list stays
-            closed while nothing matches. From 64 rem it sits at the field's end, clear of the legend. */}
-        <AutocompleteEmpty
-          className={`${RESULT_ROW} z-10 w-full empty:p-0 lg:pointer-events-none lg:absolute lg:end-3 lg:top-1/2 lg:w-auto lg:-translate-y-1/2 lg:bg-transparent lg:p-0 lg:text-w3-sub`}
-        >
-          {typed ? t("search.noResults") : null}
-        </AutocompleteEmpty>
+        {wide ? null : empty}
       </div>
       {/* Below 64 rem the list lies over the column's buttons on the page's fill, so they do not
           show through the translucent rows. Above a fixed map it stops at the map, but keeps three

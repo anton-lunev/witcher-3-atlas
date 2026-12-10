@@ -246,7 +246,7 @@ describe.each([
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await expect.element(map()).toBeVisible();
     const mapBox = bounds(map().element());
-    expect(mapBox.height).toBeCloseTo(Math.min(0.55 * height, height - 232) - 1, 0);
+    expect(mapBox.height).toBeCloseTo(Math.min(0.55 * height, height - 234) - 1, 0);
     const notice = page.getByRole("contentinfo");
     await expect.element(notice.getByText(en.about.notice)).toBeVisible();
     expect(bounds(notice.element()).top).toBeGreaterThanOrEqual(mapBox.top);
@@ -262,6 +262,17 @@ describe.each([
 describe("at 844 × 390, a phone held sideways", () => {
   beforeEach(async () => {
     await page.viewport(844, 390);
+  });
+
+  test("the attribution follows the page's content, so it never lies over it", async () => {
+    await openApp("/fixture-land?x=0&y=0&res=0.5");
+    await expect.element(map()).toBeVisible();
+    const notice = page.getByRole("contentinfo").element();
+    expect(getComputedStyle(notice).position).toBe("relative");
+    const content = page.getByRole("main").element();
+    expect(bounds(notice).top).toBeGreaterThanOrEqual(bounds(content).bottom);
+    scrollTo(0, document.documentElement.scrollHeight);
+    expect(bounds(notice).bottom).toBeLessThanOrEqual(innerHeight);
   });
 
   test("the result list shows three rows", async () => {

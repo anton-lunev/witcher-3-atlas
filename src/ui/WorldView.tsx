@@ -28,7 +28,7 @@ import {
   questsTally,
 } from "../data/region-summary.ts";
 import type { AtlasEntry, StringsFile, WorldArt, WorldHub, WorldViewFile } from "../data/schema.ts";
-import { formatNumber } from "../i18n/numbers.ts";
+import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { HINT_LABEL, PANEL, TEXT_BUTTON } from "./classes.ts";
 import { GameSymbol, GameUiContext, artFile, usePixelRatio } from "./gameUi.tsx";
@@ -38,6 +38,10 @@ declare module "react" {
   interface CSSProperties {
     "--u"?: string;
     "--h"?: string;
+    "--label-left"?: string;
+    "--label-top"?: string;
+    "--label-width"?: string;
+    "--label-height"?: string;
   }
 }
 
@@ -387,6 +391,7 @@ export function WorldView(props: {
                         : current,
                   )
                 }
+                labelEms={widths.get(each.hub.hub)}
                 card={
                   <RegionCard
                     name={each.name}
@@ -575,7 +580,7 @@ function RegionCard(props: {
       {props.sharing.length === 0 ? null : (
         <p className="mt-4 px-3.5 text-center text-balance text-w3-sub w3-type-counter">
           {t("home.card.shared", {
-            names: new Intl.ListFormat(i18n.language).format(props.sharing),
+            names: formatList(props.sharing, i18n.language),
           })}
         </p>
       )}
@@ -604,7 +609,8 @@ function RegionList(props: {
       <h2 id={heading} className={`${HINT_LABEL} mb-2.5`}>
         {props.heading}
       </h2>
-      <ul aria-labelledby={heading} className="flex flex-col items-start gap-2.5">
+      {/* One width for the list's buttons: the widest name's. */}
+      <ul aria-labelledby={heading} className="inline-grid max-w-full gap-2.5">
         {props.items.map((item) => (
           <li key={item.key}>
             <Button
@@ -615,7 +621,7 @@ function RegionList(props: {
                   search={item.hub?.camera ?? {}}
                 />
               }
-              className={TEXT_BUTTON}
+              className={`${TEXT_BUTTON} flex w-full`}
             >
               {item.name}
             </Button>
@@ -638,6 +644,8 @@ function HubLink(props: {
   readonly open: boolean;
   readonly side: Side;
   readonly card: ReactNode;
+  // The label's measured width per px of type, once it is drawn.
+  readonly labelEms: number | undefined;
   readonly onOpenChange: (open: boolean) => void;
 }): ReactNode {
   const { t } = useTranslation();
@@ -646,6 +654,9 @@ function HubLink(props: {
   const [x, y, width, height] = hub.rest.box;
   const [hitX, hitY, hitWidth] = hit;
   const [labelX, labelY, labelWidth] = hub.label.box;
+  const font = `max(${stagePx(hub.label.size)}, ${LABEL_MIN}rem)`;
+  const labelSpan = `calc(${props.labelEms ?? 0} * ${font})`;
+  const labelRight = stagePx(hitX + hitWidth - (labelX + labelWidth));
   const content = (
     <>
       <img
@@ -661,10 +672,10 @@ function HubLink(props: {
           className="w3-world-label absolute"
           style={{
             top: stagePx(labelY - hitY),
-            fontSize: `max(${stagePx(hub.label.size)}, ${LABEL_MIN}rem)`,
+            fontSize: font,
             ...(hub.label.align === "left"
               ? { left: stagePx(labelX - hitX) }
-              : { right: stagePx(hitX + hitWidth - (labelX + labelWidth)) }),
+              : { right: labelRight }),
           }}
         >
           {/* The label's box takes its taps; its glyphs reach above it, over a neighbour's link. */}
@@ -674,7 +685,17 @@ function HubLink(props: {
     </>
   );
   const className = "w3-world-hub group absolute block";
-  const style = placed(hit, origin);
+  // The focus ring goes round the icon and its label together (world-view.css).
+  const style = {
+    ...placed(hit, origin),
+    "--label-left":
+      hub.label.align === "left"
+        ? stagePx(labelX - hitX)
+        : `calc(100% - ${labelRight} - ${labelSpan})`,
+    "--label-top": stagePx(labelY - hitY),
+    "--label-width": labelSpan,
+    "--label-height": font,
+  };
   if (props.decorative) {
     return (
       <Link

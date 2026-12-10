@@ -1,5 +1,5 @@
 import i18next from "i18next";
-import { formatNumber } from "../i18n/numbers.ts";
+import { formatList, formatNumber } from "../i18n/numbers.ts";
 import type { CategoryId } from "../map/categories.ts";
 import type {
   AtlasEntry,
@@ -30,9 +30,10 @@ export function regionName(
   return names.length === 0 ? region.id : names.join(" · ");
 }
 
-// The game has no text that names a hollow tree (docs/data-sources.md, Collectibles).
+// The game has no text that names a hollow tree (docs/data-sources.md, Collectibles) or a teleport.
 const CATALOGUE_PIN_NAMES = new Map<string, () => string>([
   ["HollowTree", () => i18next.t("pin.hollowTree")],
+  ["Teleport", () => i18next.t("pin.teleport")],
   ["Beehive", () => i18next.t("catalog.kind.beehive")],
 ]);
 
@@ -127,8 +128,6 @@ export function questLevelText(
     : `${label} ${formatNumber(quest.level, language)}`;
 }
 
-const listFormats = new Map<string, Intl.ListFormat>();
-
 // The titles of the quests the graph shows before this one, as one list in the reader's language.
 export function questAfterText(
   quest: Quest,
@@ -140,11 +139,5 @@ export function questAfterText(
     return text === undefined ? [] : [plainGameText(text)];
   });
   if (titles.length === 0) return undefined;
-  const key = language ?? "";
-  let format = listFormats.get(key);
-  if (format === undefined) {
-    format = new Intl.ListFormat(key === "" ? undefined : key, { type: "conjunction" });
-    listFormats.set(key, format);
-  }
-  return format.format(titles);
+  return formatList(titles, language);
 }

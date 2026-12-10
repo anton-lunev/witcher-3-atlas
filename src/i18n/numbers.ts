@@ -9,3 +9,19 @@ export function formatNumber(value: number, language: string | undefined): strin
   }
   return format.format(value);
 }
+
+const listFormats = new Map<string, Intl.ListFormat>();
+
+export function formatList(
+  items: ReadonlyArray<string>,
+  language: string | undefined,
+  type: Intl.ListFormatType = "conjunction",
+): string {
+  const key = `${language ?? ""}|${type}`;
+  let format = listFormats.get(key);
+  if (format === undefined) {
+    format = new Intl.ListFormat(language === "" ? undefined : language, { type });
+    listFormats.set(key, format);
+  }
+  return format.format(items);
+}

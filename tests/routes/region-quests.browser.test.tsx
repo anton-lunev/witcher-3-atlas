@@ -4,7 +4,15 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { expectHover, layerOf, manifestOf, NO_ARTWORK, recordImages, serve } from "../browser.ts";
+import {
+  expectHover,
+  layerOf,
+  manifestOf,
+  NO_ARTWORK,
+  quiet,
+  recordImages,
+  serve,
+} from "../browser.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
 import { card, field, map, openApp, restoreUrl, saveUrl } from "../open-app.ts";
@@ -83,6 +91,7 @@ afterEach(async () => {
   await resetHotkeys();
   vi.restoreAllMocks();
   restoreUrl();
+  history.scrollRestoration = "auto";
   await page.viewport(414, 896);
 });
 const open = async (url: string) => (await openApp(url)).screen;
@@ -151,6 +160,22 @@ test.each([
   await expect.element(panel()).toBeVisible();
   await expect.element(hints).toBeVisible();
   expect(bounds(hints.element()).top - bounds(panel().element()).bottom).toBeGreaterThanOrEqual(16);
+});
+
+test("the key hint says Mark as done while a quest is the target and Mark as found on a place", async () => {
+  await page.viewport(1920, 1080);
+  serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });
+  await open(`/fixture-land?quest=${Q1}`);
+  const hints = page.getByTestId("shortcut-hints");
+  await expect.element(hints.getByText(en.progress.markDone)).toBeInTheDocument();
+  await expect.element(hints.getByText(en.progress.mark)).not.toBeInTheDocument();
+  await field().fill("Fixture Land");
+  await page
+    .getByRole("option", { name: /Fixture Land/ })
+    .first()
+    .click();
+  await expect.element(card()).toBeVisible();
+  await expect.element(hints.getByText(en.progress.mark)).toBeInTheDocument();
 });
 
 test.each([
@@ -378,6 +403,68 @@ test("a tracker click focuses the map and shows the selection frame on only the 
   await expect.element(notice).not.toHaveAttribute("aria-current");
 });
 
+const feature = featureJson("fixture_card", "RoadSign", 60, -60, { nameStringId: "9000000" });
+
+test("a notice board under a quest's start keeps its card, which links the quest to the journal", async () => {
+  const board = featureJson("fixture_quest_board", "NoticeBoard", 60, -60);
+  serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [board] } });
+  await open(`/fixture-land?sel=${board.id}`);
+  const link = card().getByRole("button", { name: /^The Fixture Errand \(/ });
+  await expect.element(link).toBeVisible();
+  await link.click();
+  await expect.poll(() => param("quest")).toBe(Q1);
+  await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+});
+
+test("on a phone Back and Forward within the region keep the page where it is scrolled", async () => {
+  await page.viewport(390, 844);
+  serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });
+  await openApp(`/fixture-land?sel=${feature.id}`);
+  await expect.element(card()).toBeVisible();
+  await field().fill("Fixture Errand");
+  await page.getByRole("option", { name: "The Fixture Errand" }).click();
+  await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+  await quiet();
+  const scrolled = scrollY;
+  // Chromium puts back an entry's scroll after a traversal by itself; other browsers may not.
+  history.scrollRestoration = "manual";
+
+  history.back();
+  await expect.element(card()).toBeVisible();
+  await quiet();
+  expect(scrollY).toBe(scrolled);
+  history.forward();
+  await expect.element(card()).not.toBeInTheDocument();
+  await quiet();
+  expect(scrollY).toBe(scrolled);
+});
+
+test("on a phone Filters and the journal still scroll into view after a Back", async () => {
+  await page.viewport(390, 844);
+  serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });
+  await openApp(`/fixture-land?sel=${feature.id}`);
+  await expect.element(card()).toBeVisible();
+  await field().fill("Fixture Errand");
+  await page.getByRole("option", { name: "The Fixture Errand" }).click();
+  await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+  await toggle().click();
+  await expect.element(panel()).not.toBeInTheDocument();
+  history.scrollRestoration = "manual";
+  history.back();
+  await expect.element(card()).toBeVisible();
+  await quiet();
+
+  scrollTo({ top: 0, behavior: "instant" });
+  await page.getByRole("button", { name: en.filters.heading }).click();
+  await expect.element(page.getByRole("region", { name: en.filters.heading })).toBeVisible();
+  await expect.poll(() => scrollY).toBeGreaterThan(0);
+  await page.getByRole("button", { name: en.filters.heading }).click();
+  scrollTo({ top: 0, behavior: "instant" });
+  await toggle().click();
+  await expect.element(panel()).toBeVisible();
+  await expect.poll(() => scrollY).toBeGreaterThan(0);
+});
+
 test("the desktop tracker keeps its right anchor and leaves the legend's focus room clear", async () => {
   await page.viewport(1024, 768);
   await open(`/fixture-land?quest=${Q1}`);
@@ -450,12 +537,10 @@ test("on a phone the journal starts closed and selecting a search result opens i
   await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
 });
 
-const feature = featureJson("fixture_card", "RoadSign", 60, -60, { nameStringId: "9000000" });
-
 test.each([
   [1280, 800, 521, 618.28],
   [1024, 768, 521, 492],
-  [1920, 1080, 702, 618.28],
+  [1920, 1080, 642, 618.28],
 ])(
   "the feature card clears the legend and overview at %i × %i",
   async (width, height, left, cardWidth) => {
@@ -542,7 +627,9 @@ test("a long desktop journal leaves room for the feature card and the legend", a
   cardContent.style.removeProperty("padding-top");
 
   await page.viewport(1280, 320);
-  await expect.poll(() => bounds(panel().element()).height).toBe(0);
+  await expect
+    .poll(() => bounds(card().element()).top - bounds(panel().element()).bottom)
+    .toBeGreaterThanOrEqual(10);
   await expect.element(toggle()).toBeVisible();
   await page.viewport(1280, 720);
   await page.getByRole("button", { name: en.feature.close }).click();

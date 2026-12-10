@@ -3,10 +3,10 @@ import { Button } from "@ui-sdk/react/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { createContext, use, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { Feature, FeatureId } from "../data/schema.ts";
+import type { Feature, FeatureId, QuestId, QuestType } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { isVisible } from "../map/filters.ts";
-import { nearestPinOrder } from "../map/pin-order.ts";
+import { nearestPinOrder, type Stop } from "../map/pin-order.ts";
 import {
   FeatureProgressAliases,
   progressKeyOf,
@@ -19,11 +19,20 @@ import { FILTER_CONTROL } from "./FilterRow.tsx";
 
 type PinGroups = ReadonlyMap<string, ReadonlyArray<Feature>>;
 type Scope = "regional" | "merchant";
+// A quest's stop on its type's cycler: where the map draws its start.
+export interface StartStop {
+  readonly id: QuestId;
+  readonly type: QuestType;
+  readonly position: { readonly x: number; readonly y: number };
+}
 interface Cycles {
   readonly groups: Readonly<Record<Scope, PinGroups>>;
   readonly selected: FeatureId | undefined;
+  readonly start: QuestId | undefined;
+  readonly starts: ReadonlyArray<StartStop>;
   readonly centre: () => ReadonlyArray<number>;
   readonly jump: (feature: Feature, announcement: string) => void;
+  readonly jumpStart: (stop: StartStop, announcement: string) => void;
 }
 const CycleContext = createContext<Cycles | undefined>(undefined);
 const EMPTY: ReadonlyArray<Feature> = [];
@@ -50,8 +59,12 @@ export function PinCycles(props: {
   readonly regional: ReadonlyArray<Feature>;
   readonly merchant: ReadonlyArray<Feature>;
   readonly selected: FeatureId | undefined;
+  // The chosen start, else the quest the journal shows.
+  readonly start: QuestId | undefined;
+  readonly starts: ReadonlyArray<StartStop>;
   readonly centre: () => ReadonlyArray<number>;
   readonly jump: (feature: Feature) => void;
+  readonly jumpStart: (stop: StartStop) => void;
   readonly children: ReactNode;
 }): ReactNode {
   const filters = useAtomValue(filtersAtom);
@@ -65,10 +78,16 @@ export function PinCycles(props: {
       value={{
         groups: { regional, merchant },
         selected: props.selected,
+        start: props.start,
+        starts: props.starts,
         centre: props.centre,
         jump: (feature, text) => {
           setAnnouncement(text);
           props.jump(feature);
+        },
+        jumpStart: (stop, text) => {
+          setAnnouncement(text);
+          props.jumpStart(stop);
         },
       }}
     >
@@ -80,6 +99,83 @@ export function PinCycles(props: {
   );
 }
 
+// Previous and next through the stops, nearest first from the camera (docs/ui.md section 6.20).
+function Cycler<T extends Stop>(props: {
+  readonly stops: ReadonlyArray<T>;
+  readonly selected: string | undefined;
+  readonly centre: () => ReadonlyArray<number>;
+  readonly jump: (stop: T, index: number) => void;
+  readonly previous: string;
+  readonly next: string;
+  readonly status: (index: number) => string;
+  readonly count: (index: number) => string;
+  readonly disabled: boolean;
+}): ReactNode {
+  const [tour, setTour] = useState<{
+    readonly stops: ReadonlyArray<T>;
+    readonly order: ReadonlyArray<T>;
+  }>();
+  const { stops } = props;
+  const order =
+    tour !== undefined &&
+    (tour.stops === stops ||
+      (tour.stops.length === stops.length &&
+        tour.stops.every((stop, index) => stops[index]?.id === stop.id)))
+      ? tour.order
+      : undefined;
+  // A selected stop is the current one before any press: a new tour starts from it.
+  const chosen = stops.find(({ id }) => id === props.selected);
+  const current =
+    order === undefined
+      ? chosen === undefined
+        ? -1
+        : 0
+      : order.findIndex(({ id }) => id === props.selected);
+  const step = (direction: -1 | 1) => {
+    const from = chosen === undefined ? props.centre() : [chosen.position.x, chosen.position.y];
+    const nextOrder = order ?? nearestPinOrder(stops, from);
+    const at = nextOrder.findIndex(({ id }) => id === props.selected);
+    const index =
+      at === -1
+        ? order === undefined || direction === 1
+          ? 0
+          : stops.length - 1
+        : (at + direction + stops.length) % stops.length;
+    const stop = nextOrder[index];
+    if (stop !== undefined) {
+      if (order === undefined) setTour({ stops, order: nextOrder });
+      props.jump(stop, index);
+    }
+  };
+  return (
+    <div className="flex min-h-8.75 shrink-0 items-stretch gap-0.25 lg:min-h-7.5">
+      <Button
+        className={ARROW}
+        disabled={props.disabled}
+        aria-label={props.previous}
+        onClick={() => step(-1)}
+      >
+        <ChevronLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
+      </Button>
+      <output
+        aria-live="off"
+        aria-label={props.status(current)}
+        className={`grid min-w-8 place-items-center text-sm text-w3-sub tabular-nums ${current < 0 ? "sr-only" : ""}`}
+      >
+        {props.count(current)}
+      </output>
+      <Button
+        className={ARROW}
+        disabled={props.disabled}
+        aria-label={props.next}
+        onClick={() => step(1)}
+      >
+        <ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" />
+      </Button>
+    </div>
+  );
+}
+
 export function PinCycler(props: {
   readonly pinType: string;
   readonly name: string;
@@ -87,71 +183,56 @@ export function PinCycler(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const context = use(CycleContext);
-  const [tour, setTour] = useState<{
-    readonly pins: ReadonlyArray<Feature>;
-    readonly order: ReadonlyArray<Feature>;
-  }>();
   if (context === undefined) return null;
   const scope = props.scope ?? "regional";
   const pins = context.groups[scope].get(props.pinType) ?? EMPTY;
-  const order =
-    tour !== undefined &&
-    (tour.pins === pins ||
-      (tour.pins.length === pins.length && tour.pins.every((pin, index) => pins[index] === pin)))
-      ? tour.order
-      : undefined;
-  const current = order?.findIndex(({ id }) => id === context.selected) ?? -1;
   const label = { name: props.name, id: props.pinType };
   const countAt = (index: number) => ({
     current: formatNumber(index + 1, i18n.language),
     total: formatNumber(pins.length, i18n.language),
   });
-  const step = (direction: -1 | 1) => {
-    const nextOrder = order ?? nearestPinOrder(pins, context.centre());
-    const index =
-      order === undefined
-        ? 0
-        : current === -1
-          ? direction === 1
-            ? 0
-            : pins.length - 1
-          : (current + direction + pins.length) % pins.length;
-    const pin = nextOrder[index];
-    if (pin !== undefined) {
-      if (order === undefined) setTour({ pins, order: nextOrder });
-      context.jump(pin, t("cycler.status", { ...label, ...countAt(index) }));
-    }
-  };
-  const count = countAt(current);
   return (
-    <div className="flex min-h-8.75 shrink-0 items-stretch gap-0.25 lg:min-h-7.5">
-      <Button
-        className={ARROW}
-        disabled={pins.length === 0}
-        aria-label={
-          scope === "merchant" ? t("cycler.previousMerchant", label) : t("cycler.previous", label)
-        }
-        onClick={() => step(-1)}
-      >
-        <ChevronLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
-      </Button>
-      <output
-        aria-live="off"
-        aria-label={t("cycler.status", { ...label, ...count })}
-        className="grid min-w-8 place-items-center text-sm text-w3-sub tabular-nums"
-      >
-        {t("cycler.count", count)}
-      </output>
-      <Button
-        className={ARROW}
-        disabled={pins.length === 0}
-        aria-label={
-          scope === "merchant" ? t("cycler.nextMerchant", label) : t("cycler.next", label)
-        }
-        onClick={() => step(1)}
-      >
-        <ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" />
-      </Button>
-    </div>
+    <Cycler
+      stops={pins}
+      selected={context.selected}
+      centre={context.centre}
+      jump={(pin, index) => context.jump(pin, t("cycler.status", { ...label, ...countAt(index) }))}
+      previous={
+        scope === "merchant" ? t("cycler.previousMerchant", label) : t("cycler.previous", label)
+      }
+      next={scope === "merchant" ? t("cycler.nextMerchant", label) : t("cycler.next", label)}
+      status={(index) => t("cycler.status", { ...label, ...countAt(index) })}
+      count={(index) => t("cycler.count", countAt(index))}
+      disabled={pins.length === 0}
+    />
+  );
+}
+
+// A quest type's drawn starts: each stop opens the quest's start card, as a click on its "!" does.
+// With no stop but the current one, as while the journal shows a quest, the buttons disable.
+export function StartCycler(props: { readonly name: string; readonly type: QuestType }): ReactNode {
+  const { t, i18n } = useTranslation();
+  const context = use(CycleContext);
+  if (context === undefined) return null;
+  const stops = context.starts.filter(({ type }) => type === props.type);
+  const countAt = (index: number) => ({
+    current: formatNumber(index + 1, i18n.language),
+    total: formatNumber(stops.length, i18n.language),
+  });
+  const label = { name: props.name };
+  return (
+    <Cycler
+      stops={stops}
+      selected={context.start}
+      centre={context.centre}
+      jump={(stop, index) =>
+        context.jumpStart(stop, t("cycler.startStatus", { ...label, ...countAt(index) }))
+      }
+      previous={t("cycler.previousStart", label)}
+      next={t("cycler.nextStart", label)}
+      status={(index) => t("cycler.startStatus", { ...label, ...countAt(index) })}
+      count={(index) => t("cycler.count", countAt(index))}
+      disabled={stops.every(({ id }) => id === context.start)}
+    />
   );
 }

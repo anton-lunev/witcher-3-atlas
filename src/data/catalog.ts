@@ -50,6 +50,14 @@ export function containerTitle(
   return name === undefined ? containerName(kind) : plainGameText(name);
 }
 
+// docs/ui.md §6.4: the kind, the first notable item and how many more; every item stays searchable.
+export function containerSearchLabel(kind: string, items: ReadonlyArray<string>): string {
+  const [first = "", ...rest] = items;
+  return rest.length === 0
+    ? i18next.t("catalog.searchLabel", { kind, item: first })
+    : i18next.t("catalog.searchLabelMore", { kind, item: first, count: rest.length });
+}
+
 // The game's Container pin: the notable containers no other pin owns are drawn with it, and the
 // Notable containers row is its pin type override.
 export const CONTAINER_PIN = "Container";

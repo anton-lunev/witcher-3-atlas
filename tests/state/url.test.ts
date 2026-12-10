@@ -1,5 +1,7 @@
+import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { cameraOf, parseRegionSearch } from "../../src/state/url.ts";
+import { FeatureId, QuestId } from "../../src/data/schema.ts";
+import { cameraOf, oneSelection, parseRegionSearch } from "../../src/state/url.ts";
 
 const EMPTY = {
   x: undefined,
@@ -9,6 +11,7 @@ const EMPTY = {
   sel: undefined,
   floor: undefined,
   quest: undefined,
+  start: undefined,
 };
 
 test("valid fields are kept, every key is always present, and the retired layer is dropped", () => {
@@ -22,6 +25,7 @@ test("valid fields are kept, every key is always present, and the retired layer 
     "quest",
     "res",
     "sel",
+    "start",
     "x",
     "y",
   ]);
@@ -43,6 +47,14 @@ test("each invalid field is dropped on its own", () => {
   expect(parseRegionSearch({ x: null, y: [1], res: {}, layer: 3, extra: "kept out" })).toEqual(
     EMPTY,
   );
+});
+
+test("a pin and a quest start are never selected together", () => {
+  const sel = Schema.decodeSync(FeatureId)("fixture-land/Harbor/h");
+  const start = Schema.decodeSync(QuestId)("q1");
+  expect(oneSelection({ sel })).toEqual({ sel, start: undefined });
+  expect(oneSelection({ start })).toEqual({ start, sel: undefined });
+  expect(oneSelection({ quest: start })).toEqual({ quest: start });
 });
 
 test("a camera needs all three numbers", () => {

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import type { FeatureId } from "../data/schema.ts";
+import { QuestStartTip } from "../quests/QuestStartCard.tsx";
 import { ClusterCard } from "./ClusterCard.tsx";
 import { useMap } from "./MapContext.ts";
 import { PinTooltip } from "./PinTooltip.tsx";
@@ -8,6 +9,7 @@ import {
   HOVER_DELAY_MS,
   type ClusterTarget,
   type MapHandlers,
+  type StartTarget,
 } from "./selection.ts";
 
 // docs/ui.md section 8.
@@ -23,12 +25,14 @@ export function MapInteractions(props: MapHandlers): ReactNode {
   const map = useMap();
   const [card, setCard] = useState<ShownCard>();
   const [tip, setTip] = useState<ClusterTarget>();
+  const [startTip, setStartTip] = useState<StartTarget>();
   const showing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const hiding = useRef<ReturnType<typeof setTimeout>>(undefined);
   // React reports entering the card before the map's own pointerleave arrives.
   const overCard = useRef(false);
   const floorOf = useEffectEvent(props.floorOf);
   const onSelect = useEffectEvent(props.onSelect);
+  const onSelectStart = useEffectEvent(props.onSelectStart);
   const onGoInside = useEffectEvent(props.onGoInside);
   const onEnter = useEffectEvent(props.onEnter);
 
@@ -83,6 +87,7 @@ export function MapInteractions(props: MapHandlers): ReactNode {
       {
         floorOf: (feature) => floorOf(feature),
         onSelect: (feature) => onSelect(feature),
+        onSelectStart: (quest) => onSelectStart(quest),
         onGoInside: (floor, feature) => onGoInside(floor, feature),
         onEnter: () => onEnter(),
       },
@@ -90,6 +95,7 @@ export function MapInteractions(props: MapHandlers): ReactNode {
         onClusterHover: (target) => hoverCluster(target),
         onClusterPin: (target) => pinCluster(target),
         onPinHover: (target) => setTip(target),
+        onStartHover: (target) => setStartTip(target),
       },
     );
     return () => {
@@ -136,10 +142,14 @@ export function MapInteractions(props: MapHandlers): ReactNode {
   };
 
   const [named] = tip?.members ?? [];
+  // A cluster card already names what lies under it.
   return (
     <>
-      {tip === undefined || named === undefined ? null : (
+      {tip === undefined || named === undefined || card !== undefined ? null : (
         <PinTooltip feature={named} x={tip.x} y={tip.y} />
+      )}
+      {startTip === undefined ? null : (
+        <QuestStartTip quest={startTip.quest} x={startTip.x} y={startTip.y} />
       )}
       {card === undefined ? null : (
         <ClusterCard

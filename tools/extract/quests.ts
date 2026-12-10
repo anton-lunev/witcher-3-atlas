@@ -50,6 +50,7 @@ import {
   readPhaseSetters,
   preferBooks,
   readStartMarkers,
+  readActivationSteps,
   readStartWalks,
   storyPhaseBefore,
 } from "./quest-starts.ts";
@@ -153,6 +154,8 @@ export interface QuestSources {
   readonly levels: ReadonlyMap<string, number>;
   /** What the blocks before each quest's first activation say, by quest GUID. */
   readonly walks: ReadonlyMap<string, QuestWalk>;
+  /** The fewest graph connections from a start block to each quest's activation, by quest GUID. */
+  readonly steps?: ReadonlyMap<string, number>;
   /** The story phase activated before a block for a spawned quest giver, by `startKey`. */
   readonly phases: ReadonlyMap<string, StoryPhaseRef>;
   /** The community entities of the quest givers as merchant sources, for the merchants resolver. */
@@ -596,6 +599,7 @@ export function readQuestSources(game: Game, regions: ReadonlyArray<RegionSource
     starts,
     levels: readQuestLevels(game),
     walks,
+    steps: readActivationSteps(graphs, guids),
     phases,
     givers: readGivers(game, spawns, tags),
   };
@@ -1122,6 +1126,20 @@ export function resolveQuests(
         : [];
     });
 
+  // The journals of its own title whose success the graph shows before this one: its earlier parts.
+  const earlierParts = (journal: JournalQuest): ReadonlySet<string> => {
+    const own = listed(journal.titleStringId)
+      ? english.strings.get(journal.titleStringId)?.trim()
+      : undefined;
+    return new Set(
+      (sources.walks.get(journal.guid)?.after ?? []).flatMap(({ quest }) => {
+        const title = journalsByGuid.get(quest)?.titleStringId;
+        const text = listed(title) ? english.strings.get(title)?.trim() : undefined;
+        return own !== undefined && text === own ? [quest] : [];
+      }),
+    );
+  };
+
   const listedQuests: Array<Quest> = [];
   for (const journal of sources.journals) {
     if (journal.area === undefined || sources.areas.get(journal.area) !== region.id) {
@@ -1215,6 +1233,34 @@ export function resolveQuests(
     });
   }
 
+  // Same-titled quests are parts, in story order: an earlier part's success leads to a later one,
+  // else the graph activates the earlier part sooner after its start block.
+  const byTitle = new Map<string, Array<Quest>>();
+  for (const quest of listedQuests) {
+    const text = english.strings.get(Number(quest.titleStringId))?.trim() ?? quest.titleStringId;
+    byTitle.set(text, [...(byTitle.get(text) ?? []), quest]);
+  }
+  const parts = new Map<string, number>();
+  for (const group of byTitle.values()) {
+    if (group.length < 2) continue;
+    const step = (quest: Quest) => sources.steps?.get(quest.id) ?? Number.MAX_SAFE_INTEGER;
+    const earlier = (quest: Quest) => {
+      const journal = journalsByGuid.get(quest.id);
+      return journal === undefined ? new Set<string>() : earlierParts(journal);
+    };
+    const ordered = group.toSorted(
+      (a, b) =>
+        (earlier(b).has(a.id) ? -1 : earlier(a).has(b.id) ? 1 : 0) ||
+        step(a) - step(b) ||
+        Order.String(a.id, b.id),
+    );
+    ordered.forEach((quest, index) => parts.set(quest.id, index + 1));
+  }
+  const numbered = listedQuests.map((quest) => {
+    const part = parts.get(quest.id);
+    return part === undefined ? quest : { ...quest, part };
+  });
+
   // Which listed quests the map can show a start for, and why the others have none.
   const starts = new Tally();
   for (const quest of listedQuests) {
@@ -1229,7 +1275,7 @@ export function resolveQuests(
       );
   }
   return {
-    index: { region: region.id, quests: listedQuests },
+    index: { region: region.id, quests: numbered },
     rows: [...tallies.rows(region.id), starts.row("quest-starts-placed", region.id)],
     unresolved,
   };

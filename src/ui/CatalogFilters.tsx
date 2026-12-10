@@ -13,7 +13,7 @@ import {
   type ContainerFilter,
   type HerbRows,
 } from "../data/catalog.ts";
-import type { Catalog } from "../data/useCatalog.ts";
+import { isFeatured, type Catalog } from "../data/useCatalog.ts";
 import type { ContainersFile, MerchantsFile, ItemId, StringsFile } from "../data/schema.ts";
 import { pinTypeShown } from "../map/filters.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
@@ -71,6 +71,16 @@ const containerProgress = memoize((file: ContainersFile) =>
   }),
 );
 
+// Either file knows which containers are notable, so the count shows before the full file loads.
+const notableMarks = memoize((file: ContainersFile) =>
+  memoize(
+    (progress: Progress) =>
+      file.containers.filter(
+        (container) => isFeatured(container) && found(progress, containerProgressKey(container.id)),
+      ).length,
+  ),
+);
+
 const herbCounts = memoize((rows: HerbRows) =>
   memoize((progress: Progress) => {
     const counts = new Map<ItemId, number>();
@@ -120,6 +130,11 @@ export function CatalogFilters(props: {
               name={t("catalog.notableContainers")}
               ariaLabel={t("catalog.notableFilter")}
               number={catalog.notableContainers}
+              found={
+                catalog.containers === undefined
+                  ? undefined
+                  : notableMarks(catalog.containers)(progress)
+              }
               hideCount={hideCounts}
               shown={pinTypeShown(CONTAINER_PIN, filters)}
               onToggle={(shown) =>

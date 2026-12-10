@@ -23,6 +23,20 @@
     scale 150ms ease-out;
 }
 
+/* The label hangs outside the link's box, so the ring is drawn round both on a pseudo-element. */
+.w3-world-hub:focus-visible {
+  outline: none;
+}
+.w3-world-hub:focus-visible::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: min(0%, var(--label-top)) min(0%, calc(100% - var(--label-left) - var(--label-width)))
+    min(0%, calc(100% - var(--label-top) - var(--label-height))) min(0%, var(--label-left));
+  outline: var(--w3-focus-width) solid var(--ring);
+  outline-offset: var(--w3-focus-offset);
+}
+
 .w3-world-hub:is(:hover, :focus-visible, [data-open]) {
   .w3-world-icon {
     filter: brightness(1.43) drop-shadow(0 0 calc(10 * var(--u)) var(--w3-accent));

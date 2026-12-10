@@ -19,9 +19,13 @@ import { cdp, userEvent } from "vitest/browser";
 import {
   FeatureId,
   FloorId,
+  QuestId,
   StringsFile,
+  WorldPosition,
   type Feature as AtlasFeature,
 } from "../../src/data/schema.ts";
+import type { Marker } from "../../src/quests/model.ts";
+import { createObjectiveLayer } from "../../src/quests/objective-layer.ts";
 import {
   PIN_OVERLAY,
   clusterMembers,
@@ -76,11 +80,31 @@ afterEach(async () => {
   }
   await cdp().send("Emulation.setEmulatedMedia", { features: [] });
 });
+const QUEST = Schema.decodeSync(QuestId)("A0000000-00000000-00000000-00000001");
+const START_ART: PinArtSet = await pinArtSet(["QuestAvailable"], [360, 360]);
+const startMarker = (kind: Marker["kind"], x: number, y: number): Marker => ({
+  quest: QUEST,
+  source: "start",
+  kind,
+  position: Schema.decodeSync(WorldPosition)({ x, y, z: 0 }),
+  radius: kind === "area" ? 60 : 0,
+  conditional: false,
+  floorId: undefined,
+  featureId: undefined,
+  pin: "QuestAvailable",
+});
+
 const mount = async ({
   features = FEATURES,
   art,
   separateLabels = false,
-}: { features?: ReadonlyArray<AtlasFeature>; art?: PinArtSet; separateLabels?: boolean } = {}) => {
+  starts,
+}: {
+  features?: ReadonlyArray<AtlasFeature>;
+  art?: PinArtSet;
+  separateLabels?: boolean;
+  starts?: ReadonlyArray<Marker>;
+} = {}) => {
   const target = document.createElement("div");
   target.style.cssText = "width:400px;height:400px;position:absolute;left:0;top:0";
   target.tabIndex = 0;
@@ -101,7 +125,12 @@ const mount = async ({
     minResolution: 0.0625,
     maxResolution: 4,
   });
-  const map = new OlMap({ target, view, controls: [], layers: [pins] });
+  const map = new OlMap({
+    target,
+    view,
+    controls: [],
+    layers: starts === undefined ? [pins] : [pins, createObjectiveLayer(starts, START_ART)],
+  });
   const settled = (): Promise<void> =>
     new Promise<void>((resolve) => map.once("rendercomplete", () => resolve()));
   await settled();
@@ -110,6 +139,8 @@ const mount = async ({
   const cards: Array<string> = [];
   // the pin name tooltip's requests: "tip:sign", "tip:none"
   const tips: Array<string> = [];
+  // the start tooltip's requests: "start:<quest>", "start:none"
+  const startTips: Array<string> = [];
   const tags = (cluster: ClusterTarget | undefined): string =>
     cluster === undefined
       ? "none"
@@ -119,6 +150,7 @@ const mount = async ({
     {
       floorOf: (id) => (id === DOOR ? CAVE : undefined),
       onSelect: (id) => log.push(`select:${id ?? "none"}`),
+      onSelectStart: (quest) => log.push(`start:${quest}`),
       onGoInside: (floor, feature) => log.push(`inside:${floor}:${feature}`),
       onEnter: () => log.push("enter"),
     },
@@ -126,6 +158,7 @@ const mount = async ({
       onClusterHover: (cluster) => cards.push(`hover:${tags(cluster)}`),
       onClusterPin: (cluster) => cards.push(`pin:${tags(cluster)}`),
       onPinHover: (pin) => tips.push(`tip:${tags(pin)}`),
+      onStartHover: (start) => startTips.push(`start:${start?.quest ?? "none"}`),
     },
   );
   mounted.push({
@@ -174,6 +207,7 @@ const mount = async ({
     log,
     cards,
     tips,
+    startTips,
     at,
     tap,
     groups,
@@ -191,6 +225,39 @@ test("a click on a pin selects it, and on an entrance with a floor goes inside w
   await wait(300);
   await userEvent.click(target, at(-100, -100));
   await expect.poll(() => log).toEqual([`select:${SIGN}`, `inside:cave.t:${DOOR}`]);
+});
+
+test("a pin under a quest start keeps the click and the hover; a start alone takes them, an area start only on its pin", async () => {
+  const { target, log, tips, startTips, at, outside } = await mount({
+    starts: [
+      startMarker("point", 100, 100),
+      startMarker("point", 100, -100),
+      startMarker("area", -100, 100),
+    ],
+  });
+  // The notice board under the first start answers as if the start were not there.
+  await userEvent.hover(target, at(100, 100));
+  await expect.poll(() => tips.length).toBeGreaterThan(0);
+  expect(startTips).toEqual([]);
+  await userEvent.click(target, at(100, 100));
+  await expect.poll(() => log).toEqual([`select:${SIGN}`]);
+  await wait(300);
+  await userEvent.hover(target, at(100, -100));
+  await expect.poll(() => startTips).toEqual([`start:${QUEST}`]);
+  expect(target.hasAttribute("data-over-pin")).toBe(true);
+  await userEvent.click(target, at(100, -100));
+  await expect.poll(() => log).toEqual([`select:${SIGN}`, `start:${QUEST}`]);
+  await userEvent.hover(outside);
+  await expect.poll(() => startTips).toEqual([`start:${QUEST}`, "start:none"]);
+  await wait(300);
+  // Inside the circle but well off its pin: the empty map.
+  await userEvent.click(target, at(-140, 100));
+  await expect.poll(() => log).toEqual([`select:${SIGN}`, `start:${QUEST}`, "select:none"]);
+  await wait(300);
+  await userEvent.click(target, at(-100, 100));
+  await expect
+    .poll(() => log)
+    .toEqual([`select:${SIGN}`, `start:${QUEST}`, "select:none", `start:${QUEST}`]);
 });
 
 test("a touch tap on an entrance goes inside as a click does", async () => {

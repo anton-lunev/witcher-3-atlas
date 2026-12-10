@@ -12,6 +12,7 @@ import {
 import {
   type CookedQuestPin,
   type JournalQuest,
+  type QuestSources,
   createTagIndex,
   outsideMap,
   readQuestSources,
@@ -824,5 +825,84 @@ test("a quest that is not a main quest leaves out a predecessor of more than thr
     ["4", ["2"]],
     ["5", undefined],
     ["6", undefined],
+  ]);
+});
+
+test("quests of one title are numbered parts: a success before the other first, else the sooner activation", () => {
+  const region: RegionSource = {
+    id: Schema.decodeSync(RegionId)("fixture-land"),
+    gameWorld: "fixture_land",
+    worldDirs: ["fixture_land"],
+    areaNames: [],
+    nameKeys: [],
+    pinFiles: [],
+    questPinFiles: [],
+  };
+  const guid = (n: number) => `D0000000-00000000-00000000-0000000${n}`;
+  const journal = (n: number, title: number): JournalQuest => ({
+    guid: guid(n),
+    bundle: "startup.bundle",
+    depotPath: `q${n}.journal`,
+    baseName: `q${n}`,
+    titleStringId: title,
+    descriptionStringIds: [],
+    type: "secondary",
+    expansion: "base",
+    area: 1,
+    phases: [],
+  });
+  const block = { bundle: "startup.bundle", depotPath: "parts.w2phase", chunk: 1 };
+  const partsOf = (walks: QuestSources["walks"], steps: ReadonlyMap<string, number>) =>
+    resolveQuests(
+      region,
+      {
+        sources: {
+          journals: [journal(1, 1), journal(2, 1), journal(3, 2)],
+          areas: new Map([[1, region.id]]),
+          spawns: new Map(),
+          questPins: new Map(),
+          starts: { markers: [], unattributed: [] },
+          levels: new Map(),
+          walks,
+          steps,
+          phases: new Map(),
+          givers: {
+            templates: new Map(),
+            trees: new Set(),
+            communities: [],
+            inScenes: new Set(),
+            inQuestGraphs: new Set(),
+          },
+        },
+        places: createTagIndex(),
+        features: [],
+        floorAt: undefined,
+      },
+      {
+        version: 164,
+        languageKey: 0,
+        strings: new Map([
+          [1, "Wine Wars"],
+          [2, "Other"],
+        ]),
+        keys: new Map(),
+      },
+    ).index.quests.map((quest) => [quest.id, quest.part]);
+  const steps = new Map([
+    [guid(1), 14],
+    [guid(2), 13],
+  ]);
+  // The graph activates journal 2 one connection sooner.
+  expect(partsOf(new Map(), steps)).toEqual([
+    [guid(1), 2],
+    [guid(2), 1],
+    [guid(3), undefined],
+  ]);
+  // Journal 2 starts after journal 1's success, which outranks the activation step.
+  const after = new Map([[guid(2), { clues: [], after: [{ quest: guid(1), block }] }]]);
+  expect(partsOf(after, steps)).toEqual([
+    [guid(1), 1],
+    [guid(2), 2],
+    [guid(3), undefined],
   ]);
 });

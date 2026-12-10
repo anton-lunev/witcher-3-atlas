@@ -1830,6 +1830,10 @@ Over the 389 quests of the detail regions, before and after these rules:
 
 By region, placed before and after: Velen and Novigrad 38 and 110, Skellige 19 and 54, Toussaint 15 and 51, Kaer Morhen 1 and 7, White Orchard 2 and 7, Vizima 0 and 0. Starting after another quest: Velen and Novigrad 39, Skellige 17, Toussaint 24, Kaer Morhen 7, White Orchard 5, Vizima 1. Seven starts name a tag that no entity carries, such as `q308_last_victim_tag`. Only 1 of the 37 placed notice boards stores its notes in its layer, so errands cannot be read from layers.
 
+### Parts of one title
+
+Two journals in a region can carry one English title: Toussaint's "There Can Be Only One" (`mq7006thepathsofdestiny.journal`, `mq7006thepathsofdestinyp2.journal`) and "Wine Wars: Belgaard" (`wwinitial.journal`, `wwbelgard.journal`). They are separate quests with their own IDs, objectives and progress, and each gets `part`, its place in story order from 1 (inferred). A journal comes before another when the second's walk for "Starts after another quest" stops at the first's success: `wwbelgard` starts after `wwinitial`. With no such success, the one the graph activates in fewer connections from a `CQuestStartBlock` comes first: in `mq7006_the_paths_of_destiny_quest.w2quest` the first journal is activated 13 connections from the start block and the `p2` journal 14. A tie falls back to the ID.
+
 ### Worked example: `sq107`, "Fools' Gold"
 
 | Fact | Value | Source |

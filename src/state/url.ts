@@ -15,6 +15,8 @@ export const SEARCH_FIELDS = {
   sel: FeatureId,
   floor: FloorId,
   quest: QuestId,
+  // A quest-start pin chosen on the map; never together with `sel`.
+  start: QuestId,
 } as const;
 
 export type RegionSearch = {
@@ -53,8 +55,16 @@ export function parseRegionSearch(input: Record<string, unknown>): RegionSearch 
     sel: pick(SEARCH_FIELDS.sel, input["sel"]),
     floor: pick(SEARCH_FIELDS.floor, input["floor"]),
     quest: pick(SEARCH_FIELDS.quest, input["quest"]),
+    start: pick(SEARCH_FIELDS.start, input["start"]),
     layer: undefined,
   };
+}
+
+// A pin and a quest start are never selected together: choosing one drops the other.
+export function oneSelection(patch: Partial<RegionSearch>): Partial<RegionSearch> {
+  if (patch.sel !== undefined) return { ...patch, start: undefined };
+  if (patch.start !== undefined) return { ...patch, sel: undefined };
+  return patch;
 }
 
 export function cameraOf(search: RegionSearch): Camera | undefined {
@@ -84,7 +94,7 @@ export function useRegionSearch(): {
   const navigateSearch = (patch: Partial<RegionSearch>, options?: SearchWriteOptions) =>
     navigate({
       // Parsing writes keys in SEARCH_FIELDS order, however the URL got here.
-      search: (prev) => parseRegionSearch({ ...prev, ...patch }),
+      search: (prev) => parseRegionSearch({ ...prev, ...oneSelection(patch) }),
       replace: options?.replace ?? false,
       state: (prev) => ({ atlasRegion: { ...prev.atlasRegion, ...options?.state } }),
     });

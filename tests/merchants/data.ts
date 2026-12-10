@@ -31,6 +31,7 @@ export const merchants = Schema.decodeSync(MerchantsFile)({
   region: "fixture-land",
   pinTypes: [
     { pinType: "Blacksmith", nameStringId: "9000812" },
+    { pinType: "Enchanter", nameStringId: "9000816" },
     { pinType: "Herbalist", nameStringId: "9000814", descriptionStringId: "9000815" },
     { pinType: "Innkeeper", nameStringId: "175619", descriptionStringId: "9000811" },
     { pinType: "Shopkeeper", nameStringId: "9000810", descriptionStringId: "9000811" },
@@ -41,6 +42,7 @@ export const merchants = Schema.decodeSync(MerchantsFile)({
       craftsman: [
         { type: "Smith", level: "Master" },
         { type: "Armorer", level: "Master" },
+        { type: "Enchanter", level: "Journeyman" },
       ],
       stock: ["_store__fixture_trader", "fixture_odds"],
       funds: "Rich",
@@ -153,6 +155,7 @@ export const merchantStrings = Schema.decodeSync(StringsFile)({
     "9000810": "Shopkeeper",
     "9000811": "Buys and sells goods.",
     "9000812": "Blacksmith",
+    "9000816": "Runewright",
     "9000814": "Herbalist",
     "9000815": "Sells herbs and potions.",
   },

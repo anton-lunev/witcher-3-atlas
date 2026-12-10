@@ -43,7 +43,7 @@ import {
 } from "./interiors.ts";
 import { type RegionHerbs, buildHerbs } from "./herbs.ts";
 import { scanLayers } from "./layers.ts";
-import { buildLegend } from "./legend.ts";
+import { buildLegend, sharedDisplayNames } from "./legend.ts";
 import { createLootPlacementCollector } from "./loot-placements.ts";
 import { buildItemDetails, craftedItems } from "./item-details.ts";
 import { writeItemIcons } from "./item-icons.ts";
@@ -493,7 +493,15 @@ async function extractOpened(
     });
   }
   coverage.source({ family: "pin-types", found: pinTypes.size, emitted: pinTypes.size });
-  const legend = buildLegend(context, [...pinTypes]);
+  const shared = sharedDisplayNames(
+    [...merchantSources.templates.values(), ...gwentSources.templates.values()],
+    (id) => english.strings.get(id),
+  );
+  const legend = buildLegend(
+    context,
+    [...pinTypes],
+    [...marked.keys()].filter((id) => shared.has(Number(id))),
+  );
   const pinSymbols = await buildPinSymbols(context, [...pinTypes]);
   const uiElements = await buildUiElements(context);
   const gwentPictures =

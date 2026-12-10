@@ -79,7 +79,10 @@
     "previousMerchant": "Previous {{name}} merchant pin ({{id}})",
     "nextMerchant": "Next {{name}} merchant pin ({{id}})",
     "count": "{{current}}/{{total}}",
-    "status": "{{name}} ({{id}}): pin {{current}} of {{total}}"
+    "status": "{{name}} ({{id}}): pin {{current}} of {{total}}",
+    "previousStart": "Previous {{name}} start",
+    "nextStart": "Next {{name}} start",
+    "startStatus": "{{name}} start {{current}} of {{total}}"
   },
   "feature": {
     "card": "Selected place",
@@ -88,15 +91,18 @@
     "quests": "Quests that start here"
   },
   "pin": {
-    "hollowTree": "Hollow tree"
+    "hollowTree": "Hollow tree",
+    "teleport": "Teleport"
   },
   "progress": {
     "mark": "Mark as found",
+    "markDone": "Mark as done",
     "markFeature": "Mark selected place as found: {{name}}",
     "markCluster": "Mark cluster member as found: {{name}}",
-    "markQuest": "Mark quest as found: {{name}}",
-    "markQuestNumbered": "Mark quest as found: {{name}} ({{number}})",
-    "markObjective": "Mark objective as found: {{name}} ({{number}})",
+    "markQuest": "Mark quest as done: {{name}}",
+    "markQuestNumbered": "Mark quest as done: {{name}} ({{number}})",
+    "markObjective": "Mark objective as done: {{name}} ({{number}})",
+    "markStart": "Mark selected quest as done: {{name}}",
     "shortcut": "Toggle found on the selected item",
     "hideFound": "Hide found",
     "foundCount": "{{found}} / {{total}}",
@@ -232,12 +238,29 @@
       "contract": "Contract filter",
       "treasureHunt": "Treasure hunt filter"
     },
+    "startType": {
+      "main": "main quest",
+      "secondary": "secondary quest",
+      "contract": "contract",
+      "treasureHunt": "treasure hunt"
+    },
     "journalType": {
       "main": "Main quests",
       "secondary": "Secondary quests",
       "contract": "Contracts",
       "treasureHunt": "Treasure hunts"
     },
+    "type": {
+      "main": "Main quest",
+      "secondary": "Secondary quest",
+      "contract": "Contract",
+      "treasureHunt": "Treasure hunt"
+    },
+    "startCard": "Quest start",
+    "openInJournal": "Open in journal",
+    "deselect": "Deselect quest",
+    "numbered": "{{name}} ({{number}})",
+    "part": "Part {{number}}",
     "samples": {
       "title": "The Fixture Errand",
       "objective": "Read the notice at the crossing."
@@ -261,6 +284,13 @@
       "other": "Other container",
       "beehive": "Beehive"
     },
+    "moreEntries_one": "+{{formatted}} more",
+    "moreEntries_other": "+{{formatted}} more",
+    "moreEntriesIn_one": "Show {{formatted}} more: {{section}}",
+    "moreEntriesIn_other": "Show {{formatted}} more: {{section}}",
+    "searchLabel": "{{kind}}: {{item}}",
+    "searchLabelMore_one": "{{kind}}: {{item}} +{{count}}",
+    "searchLabelMore_other": "{{kind}}: {{item}} +{{count}}",
     "notableContainers": "Notable containers",
     "notableFilter": "Notable containers filter",
     "allContainers": "All containers",
@@ -294,18 +324,9 @@
     "alternatives": "Other story positions",
     "phase": "Position {{number}}",
     "onMap": "Show {{name}} on the map",
-    "position": "{{x}}, {{y}}",
     "unplaced": "Position unknown",
     "day": "Day",
     "night": "Night",
-    "fact": "Story fact {{name}} {{operator}} {{value}}",
-    "story": "Story phase {{name}}",
-    "encounter": "Encounter phase {{name}}",
-    "encounterUnnamed": "Encounter phase",
-    "creatureGroup": "Creature group {{name}}",
-    "hiddenLayer": "Hidden layer {{name}}",
-    "disabledEncounter": "Encounter disabled",
-    "condition": "Condition {{name}}",
     "craftsman": {
       "Undefined": "Unspecified",
       "Journeyman": "Journeyman",

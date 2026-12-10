@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMap } from "../map/MapContext.ts";
 import { usePinArt } from "../map/pin-art.ts";
 import { refreshWhenMapTokensReady } from "../map/tokens.ts";
+import type { QuestId } from "../data/schema.ts";
 import { useRegionParam } from "../state/url.ts";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import type { Marker } from "./model.ts";
@@ -10,9 +11,14 @@ import {
   refreshObjectiveTokens,
   setObjectiveArt,
   setObjectiveMarkers,
+  setStartFocus,
 } from "./objective-layer.ts";
 
-export function ObjectiveLayer(props: { readonly markers: ReadonlyArray<Marker> }): null {
+export function ObjectiveLayer(props: {
+  readonly markers: ReadonlyArray<Marker>;
+  // The quest whose start pin was chosen on the map.
+  readonly chosen?: QuestId | undefined;
+}): null {
   const map = useMap();
   const [layer] = useState(() => createObjectiveLayer([]));
   const art = usePinArt(useRegionParam(), usePixelRatio());
@@ -33,6 +39,10 @@ export function ObjectiveLayer(props: { readonly markers: ReadonlyArray<Marker> 
   useEffect(() => {
     setObjectiveArt(layer, art);
   }, [layer, art]);
+
+  useEffect(() => {
+    setStartFocus(layer, { chosen: props.chosen });
+  }, [layer, props.chosen]);
 
   return null;
 }

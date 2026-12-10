@@ -199,12 +199,20 @@ test("the filter panel shows game names and regional counts for individual pin t
   await expect.element(pinFilter("Entrance", "Entrance")).toHaveAccessibleDescription("1 pin");
   await expect.element(pinFilter("Rift", "Rift")).toHaveAttribute(...HIDDEN);
   await expect.element(row(en.filters.expansion.base, 5)).toHaveAttribute(...SHOWN);
+  // On a desktop the legend folds away under its own toggle, and stays as it was left.
+  const toggle = page.getByRole("button", { name: en.filters.heading });
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(toggle.element().hasAttribute("aria-keyshortcuts")).toBe(false);
+  await toggle.click();
   await expect
-    .element(page.getByRole("button", { name: en.filters.heading }))
+    .element(page.getByRole("region", { name: en.filters.heading }))
     .not.toBeInTheDocument();
+  expect(localStorage.getItem("atlas.legendOpen")).toBe("false");
+  await toggle.click();
+  await expect.element(page.getByRole("region", { name: en.filters.heading })).toBeVisible();
 });
 
-test("a 26-type legend shows every label at 1920 × 1080", async () => {
+test("a 26-type legend shows every label at 1920 × 1080 and scrolls clear of the Key guide", async () => {
   await page.viewport(1920, 1080);
   serve(LARGE_LEGEND_FILES);
   answerArtImages();
@@ -214,7 +222,9 @@ test("a 26-type legend shows every label at 1920 × 1080", async () => {
   await document.fonts.ready;
   const panel = legend.element().querySelector<HTMLElement>(".overflow-y-auto")!;
   expect.soft(legend.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(416);
-  expect.soft(panel.scrollHeight).toBe(panel.clientHeight);
+  // docs/ui.md §9.6: 10 px between panels.
+  const guide = page.getByRole("button", { name: en.shortcuts.open }).element();
+  expect.soft(guide.getBoundingClientRect().top - panel.getBoundingClientRect().bottom).toBe(10);
   const groupingLabel = legend.getByText(en.filters.groupPins, { exact: true }).element();
   expect.soft(groupingLabel.parentElement!.getBoundingClientRect().height).toBe(30);
   const clipped = LEGEND_TYPES.filter(([type, name]) => {
@@ -224,7 +234,7 @@ test("a 26-type legend shows every label at 1920 × 1080", async () => {
   expect(clipped).toEqual([]);
 });
 
-test("at 1024 px the legend wraps Guarded Treasure at its space and keeps the badge on line one", async () => {
+test("at 1024 px the legend fits Guarded Treasure in its row and keeps the badge on line one", async () => {
   await page.viewport(1024, 768);
   serve(LARGE_LEGEND_FILES);
   answerArtImages();
@@ -244,7 +254,6 @@ test("at 1024 px the legend wraps Guarded Treasure at its space and keeps the ba
   };
   const first = wordBox(0, 7);
   const second = wordBox(8, 16);
-  expect(second.top).toBeGreaterThan(first.top);
   for (const [type, name] of LEGEND_TYPES) {
     const text = pinFilter(name, type).element().querySelector("[data-part=label]")!;
     expect(text.scrollWidth, name).toBe(text.clientWidth);
@@ -255,7 +264,7 @@ test("at 1024 px the legend wraps Guarded Treasure at its space and keeps the ba
   }
   const badge = row.lastElementChild!.getBoundingClientRect();
   const middle = (rect: DOMRect) => (rect.top + rect.bottom) / 2;
-  expect(Math.abs(middle(badge) - middle(first))).toBeLessThan(
+  expect(Math.abs(middle(badge) - middle(first))).toBeLessThanOrEqual(
     Math.abs(middle(badge) - middle(second)),
   );
   const wholeRow = row.parentElement!;
@@ -341,7 +350,8 @@ test("from 64 rem the no-results status sits inside the field, clear of a full l
   const status = page.getByRole("status").filter({ hasText: en.search.noResults });
   await expect.element(status).toBeVisible();
   const box = status.element().getBoundingClientRect();
-  const fieldBox = searchField().element().getBoundingClientRect();
+  const input = searchField().element();
+  const fieldBox = input.parentElement!.getBoundingClientRect();
   const legendBox = page
     .getByRole("region", { name: en.filters.heading })
     .element()
@@ -350,9 +360,11 @@ test("from 64 rem the no-results status sits inside the field, clear of a full l
   expect.soft(box.bottom).toBeLessThanOrEqual(fieldBox.bottom);
   expect.soft(box.right).toBeLessThanOrEqual(fieldBox.right);
   expect.soft(box.bottom).toBeLessThanOrEqual(legendBox.top);
-  // The typed text keeps clear of the status.
-  const padding = Number.parseFloat(getComputedStyle(searchField().element()).paddingInlineEnd);
-  expect.soft(fieldBox.right - padding).toBeLessThanOrEqual(box.left);
+  // The typed text ends where the status starts, whatever the status's length.
+  const inputBox = input.getBoundingClientRect();
+  const padding = Number.parseFloat(getComputedStyle(input).paddingInlineEnd);
+  expect.soft(inputBox.right - padding).toBeLessThanOrEqual(box.left);
+  expect.soft(box.left).toBeGreaterThan(fieldBox.left + fieldBox.width / 2);
 });
 
 test("a click on a pin puts it in the URL without a new history entry and shows its card, and Close clears it", async () => {

@@ -38,7 +38,7 @@ export function GuideLinks(props: { readonly title: string }): ReactNode {
             render={
               <a href={guideUrl(site, props.title)} target="_blank" rel="noopener noreferrer" />
             }
-            className={`${FILTER_CONTROL} w3-sel-map relative border border-w3-frame px-2 py-1 text-w3-body w3-type-counter`}
+            className={`${FILTER_CONTROL} w3-sel-map relative inline-flex min-h-8.75 items-center border border-w3-frame px-2 py-1 text-w3-body w3-type-counter`}
           >
             {names[site]}
           </Button>

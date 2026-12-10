@@ -24,7 +24,7 @@ import {
 import { filtersAtom, spoilersAtom } from "../state/preferences.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { found, objectiveProgressKey, questProgressKey } from "../state/progress-model.ts";
-import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import { PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { GuideLinks } from "../ui/GuideLinks.tsx";
@@ -115,12 +115,17 @@ export function QuestRow(props: {
   readonly expansion: Expansion;
   readonly crest: UiSymbolName;
   readonly title: string;
+  // Told apart from another quest of the same title: its accessible name, and a visible line.
+  readonly label?: string | undefined;
+  readonly context?: string | undefined;
   readonly onSelect: () => void;
 }): ReactNode {
+  // The hover fill takes the selection frame's box, not the button's (docs/ui.md §6.15).
   return (
     <Button
       onClick={props.onSelect}
-      className="group/quest w3-sel-journal block h-23 w-143.5 max-w-full cursor-pointer text-left transition-colors ease-out hover:bg-w3-frame [--w3-sel-h:--spacing(22.25)] [--w3-sel-inset:--spacing(0.5)_auto_auto_--spacing(3)] [--w3-sel-w:min(--spacing(141.25),calc(100%_-_--spacing(2)))]"
+      aria-label={props.label}
+      className="group/quest w3-sel-journal block h-23 w-143.5 max-w-full cursor-pointer text-left [--w3-sel-h:--spacing(22.25)] [--w3-sel-inset:--spacing(0.5)_auto_auto_--spacing(3)] [--w3-sel-w:min(--spacing(141.25),calc(100%_-_--spacing(2)))] before:absolute before:[inset:var(--w3-sel-inset)] before:h-(--w3-sel-h) before:w-(--w3-sel-w) before:transition-colors before:ease-out hover:before:bg-w3-frame"
     >
       <GameSymbol name="questRowGradient" className="absolute top-1.5 left-4.5" />
       <GameSymbol
@@ -134,6 +139,11 @@ export function QuestRow(props: {
       >
         {props.title}
       </span>
+      {props.context === undefined ? null : (
+        <span className="absolute top-11.5 right-40 left-31 truncate text-xl/[1.1] text-w3-quiet">
+          {props.context}
+        </span>
+      )}
     </Button>
   );
 }
@@ -148,7 +158,12 @@ export function QuestDetailHeader(props: {
     <div className="relative min-h-27.5 w-141 max-w-full pt-2.5 pr-1 pl-22">
       <GameSymbol name={DETAIL_BANDS[props.type]} className="absolute top-0 left-0 max-w-full" />
       <GameSymbol name={props.crest} className="absolute top-7 left-3.5" />
-      <h2 className="relative text-w3-quest-detail/[1.1] text-wrap break-words text-w3-title">
+      {/* Focus target when a click on the open quest's start brings the journal forward. */}
+      <h2
+        data-quest-title
+        tabIndex={-1}
+        className="relative text-w3-quest-detail/[1.1] text-wrap break-words text-w3-title"
+      >
         {props.title}
       </h2>
       {/* The difficulty field, white as the journal draws it without a player level. */}
@@ -231,14 +246,28 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     if (ids === undefined) titles.set(name, [entry.id]);
     else ids.push(entry.id);
   }
-  const markLabel = (id: QuestId, name: string): string => {
+  // Two journal quests can share a title (Toussaint's "Wine Wars: Belgaard"); each is numbered by
+  // its part in story order, else the index's order, so every control keeps a name of its own.
+  const duplicateNumber = (id: QuestId, name: string): string | undefined => {
     const ids = titles.get(name);
-    return ids === undefined || ids.length < 2
+    if (ids === undefined || ids.length < 2) return undefined;
+    const part = props.quests.quests.find((entry) => entry.id === id)?.part;
+    return formatNumber(part ?? ids.indexOf(id) + 1, i18n.language);
+  };
+  const markLabel = (id: QuestId, name: string): string => {
+    const number = duplicateNumber(id, name);
+    return number === undefined
       ? t("progress.markQuest", { name })
-      : t("progress.markQuestNumbered", {
-          name,
-          number: formatNumber(ids.indexOf(id) + 1, i18n.language),
-        });
+      : t("progress.markQuestNumbered", { name, number });
+  };
+  const rowLabel = (id: QuestId, name: string): string | undefined => {
+    const number = duplicateNumber(id, name);
+    return number === undefined ? undefined : t("quests.numbered", { name, number });
+  };
+  // The part tells two same-titled rows apart on screen.
+  const rowContext = (quest: Quest, name: string): string | undefined => {
+    const number = duplicateNumber(quest.id, name);
+    return number === undefined ? undefined : t("quests.part", { number });
   };
   const onBack = () => props.onSelect(undefined);
   const groups = QuestType.literals
@@ -284,6 +313,8 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
                         type={type}
                         crest={crest}
                         title={title}
+                        label={rowLabel(entry.id, title)}
+                        context={rowContext(entry, title)}
                         expansion={entry.expansion}
                         onSelect={() => props.onSelect(entry.id)}
                       />
@@ -291,6 +322,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
                         <FoundToggle
                           progressKey={questProgressKey(entry.id)}
                           label={markLabel(entry.id, title)}
+                          text={t("progress.markDone")}
                         />
                       </div>
                     </li>
@@ -328,7 +360,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     <section
       key={props.selected}
       aria-label={t("quests.heading")}
-      className={`${PANEL} pointer-events-auto flex min-h-0 w-w3-quest-panel max-w-full before:z-1 max-lg:max-h-[max(--spacing(50),calc(100svh_-_--spacing(32.5)))] phone-map:max-h-w3-phone-panel max-lg:w-full`}
+      className={`${PANEL_SOLID} pointer-events-auto flex min-h-0 w-w3-quest-panel max-w-full before:z-1 max-lg:max-h-[max(--spacing(50),calc(100svh_-_--spacing(32.5)))] phone-map:max-h-w3-phone-panel max-lg:w-full`}
     >
       <div
         data-part="quest-scroll"
@@ -381,11 +413,14 @@ function QuestDetail({
         title={title}
         level={questLevelText(quest, index, strings, i18n.language)}
       />
-      <TextButton className={TEXT_BUTTON} onClick={onBack}>
-        {t("quests.back")}
-      </TextButton>
-      <QuestFoundAction id={quest.id} label={markLabel} shortcut={questShortcut} />
-      <GuideLinks title={title} />
+      {/* One wrapping row of actions, as the place card has (docs/ui.md §6.15). */}
+      <div className="flex flex-wrap items-stretch gap-2.5">
+        <TextButton className={TEXT_BUTTON} onClick={onBack}>
+          {t("quests.back")}
+        </TextButton>
+        <QuestFoundAction id={quest.id} label={markLabel} shortcut={questShortcut} />
+        <GuideLinks title={title} />
+      </div>
       {after === undefined ? null : (
         <p className="w-137.5 max-w-full text-w3-body w3-type-body">
           {t("quests.startsAfter", { quests: after })}
@@ -427,6 +462,7 @@ function QuestDetail({
                     name: text,
                     number: formatNumber(index + 1, i18n.language),
                   })}
+                  text={t("progress.markDone")}
                   keyShortcut={focusedObjective === objective.id ? progressShortcut : undefined}
                   className="ms-13"
                 />
@@ -457,10 +493,12 @@ function QuestFoundAction(props: {
   readonly label: string;
   readonly shortcut: string | undefined;
 }): ReactNode {
+  const { t } = useTranslation();
   return (
     <FoundToggle
       progressKey={questProgressKey(props.id)}
       label={props.label}
+      text={t("progress.markDone")}
       keyShortcut={props.shortcut}
     />
   );

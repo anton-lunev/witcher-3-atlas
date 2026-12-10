@@ -1,5 +1,5 @@
 import { memoize } from "effect/Function";
-import { useState } from "react";
+import { useAtom } from "@effect/atom-react";
 import type {
   Container,
   Feature,
@@ -31,6 +31,8 @@ import {
   containerDetails,
   containerId,
   containerPin,
+  containerSearchLabel,
+  containerTitle,
   featureId,
   filterKind,
   herbFeatures,
@@ -47,6 +49,11 @@ import { textOf } from "./names.ts";
 import type { SearchEntry } from "../search/index.ts";
 import { toggled } from "../ui/FilterRow.tsx";
 import { containerProgressKey, featureProgressKey } from "../state/progress-model.ts";
+import {
+  allContainersAtom,
+  hiddenContainerKindsAtom,
+  pickedHerbsAtom,
+} from "../state/preferences.ts";
 
 const EMPTY_LABELS: ReadonlyMap<FeatureId, string> = new Map();
 const EMPTY_PINS: ReadonlyArray<Feature> = [];
@@ -91,7 +98,7 @@ function memoizeOptional<A extends object, O extends {} | null>(
   return (a) => (a === undefined ? (missing ??= f(undefined)) : present(a));
 }
 
-const isFeatured = (container: Container): boolean =>
+export const isFeatured = (container: Container): boolean =>
   container.notable !== undefined && container.pins === undefined;
 const featuredPins = memoize((file: ContainersFile) =>
   memoizeOptional((strings: StringsFile | undefined) =>
@@ -165,12 +172,18 @@ const containerSearch = memoizeOptional((file: ContainersFile | undefined) =>
             ),
           ),
         ];
+        const kind = containerTitle(
+          container.kind,
+          file.templates[container.template]?.nameStringId,
+          strings,
+        );
         return aliases.length === 0
           ? []
           : [
               {
                 id: container.pins?.[0] ?? containerId(file.region, container.id),
-                text: aliases.join(" · "),
+                text: containerSearchLabel(kind, aliases),
+                aliases: aliases.join(" "),
                 kind: "feature" as const,
               },
             ];
@@ -213,7 +226,9 @@ export const withCatalogSearch = memoize((entries: ReadonlyArray<SearchEntry>) =
           const existing = items.get(container.id);
           items.set(
             container.id,
-            existing === undefined ? container : { ...existing, aliases: container.text },
+            existing === undefined || container.aliases === undefined
+              ? container
+              : { ...existing, aliases: container.aliases },
           );
         }
         return [...items.values(), ...merchants, ...herbs];
@@ -250,9 +265,9 @@ export function useCatalog(
   selected: FeatureId | undefined,
   strings: StringsFile | undefined,
 ) {
-  const [allContainers, setAllContainers] = useState(false);
-  const [hiddenKinds, setHiddenKinds] = useState<ReadonlyArray<ContainerFilter>>([]);
-  const [pickedHerbs, setPickedHerbs] = useState<ReadonlyArray<ItemId>>([]);
+  const [allContainers, setAllContainers] = useAtom(allContainersAtom);
+  const [hiddenKinds, setHiddenKinds] = useAtom(hiddenContainerKindsAtom);
+  const [pickedHerbs, setPickedHerbs] = useAtom(pickedHerbsAtom);
   const featured = successOf(useDataAtom(featuredContainersAtom(region)));
   const herbs = successOf(useDataAtom(herbsAtom(region)));
   const merchants = successOf(useDataAtom(merchantsAtom(region)));

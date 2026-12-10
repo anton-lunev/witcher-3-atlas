@@ -120,6 +120,20 @@ test("a misspelt and a half-typed name still find the place", async () => {
   await expect.poll(options).toEqual(["Fixture Crossing"]);
 });
 
+test("a repeated name keeps its number while typing narrows the results", async () => {
+  const trees: ReadonlyArray<SearchEntry> = [
+    { id: "fixture-land/Hidden/tree_a", text: "Hollow tree", kind: "feature", aliases: "oak" },
+    { id: "fixture-land/Hidden/tree_b", text: "Hollow tree", kind: "feature", aliases: "birch" },
+  ];
+  await render(<SearchBox entries={trees} onChoose={(entry) => chosen.push(entry.id)} />);
+  await field().fill("hollow");
+  await expect.poll(options).toEqual(["Hollow tree (1)", "Hollow tree (2)"]);
+  await field().fill("hollow birch");
+  await expect.poll(options).toEqual(["Hollow tree (2)"]);
+  await option("Hollow tree (2)").click();
+  expect(chosen).toEqual(["fixture-land/Hidden/tree_b"]);
+});
+
 test("no match says so, Enter then chooses nothing, and Escape clears the field", async () => {
   // The component also puts an announcer of its own in the page, outside the box.
   const screen = await mount();

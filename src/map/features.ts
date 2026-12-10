@@ -38,8 +38,8 @@ export const PIN_RENDER_BUFFER = 250;
 export const isFastTravel = (pinType: string): boolean =>
   pinType === "RoadSign" || pinType === "Harbor";
 
-// Zoom steps leave a resolution a rounding error away from the limit it was meant to reach.
-const SPLIT_TOLERANCE = 1 + 1e-9;
+// The URL keeps a resolution to three digits, up to 0.5% off the split it was at; zoom steps are √2.
+const SPLIT_TOLERANCE = 1.005;
 
 type PinFeature = Feature<Point>;
 

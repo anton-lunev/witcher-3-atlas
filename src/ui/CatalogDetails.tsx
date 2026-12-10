@@ -1,6 +1,6 @@
 import { Button } from "@ui-sdk/react/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { isSettledFailure, lootAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
 import type { ContainerDetails } from "../data/catalog.ts";
@@ -11,13 +11,16 @@ import type {
   LootEntry,
   LootFile,
   Merchant,
-  MerchantCondition,
   MerchantPhase,
+  MerchantsFile,
   StringsFile,
 } from "../data/schema.ts";
+import { plainGameText, textOf } from "../data/names.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
 import { ItemLine, ItemTipsProvider, type LineContext, lineContexts } from "./ItemList.tsx";
+
+const ENTRY_LIMIT = 10;
 
 export const CATALOG_ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 w-full border border-w3-frame px-2 py-1 text-start text-w3-body w3-type-counter`;
 const HEADING = "font-medium text-w3-title w3-type-counter";
@@ -30,7 +33,7 @@ function useRange() {
     min === max ? number(min) : t("catalog.range", { min: number(min), max: number(max) });
 }
 
-function Entries(props: {
+export function Entries(props: {
   readonly entries: ReadonlyArray<LootEntry>;
   readonly items: ReturnType<typeof lootIndex>["items"];
   readonly loot: LootFile | undefined;
@@ -40,9 +43,13 @@ function Entries(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const range = useRange();
+  const [all, setAll] = useState(false);
+  // Ruling 8: a long pool shows its first entries and expands in place (docs/ui.md §6.8).
+  const shown = all ? props.entries : props.entries.slice(0, ENTRY_LIMIT);
+  const rest = props.entries.length - shown.length;
   return (
     <ul className="grid gap-1">
-      {props.entries.map((entry, index) => (
+      {shown.map((entry, index) => (
         <ItemLine
           key={`${entry.item}/${index}`}
           id={entry.item}
@@ -67,6 +74,24 @@ function Entries(props: {
           )}
         </ItemLine>
       ))}
+      {rest === 0 ? null : (
+        <li>
+          <Button
+            className={CATALOG_ACTION}
+            aria-label={t("catalog.moreEntriesIn", {
+              count: rest,
+              formatted: formatNumber(rest, i18n.language),
+              section: props.section,
+            })}
+            onClick={() => setAll(true)}
+          >
+            {t("catalog.moreEntries", {
+              count: rest,
+              formatted: formatNumber(rest, i18n.language),
+            })}
+          </Button>
+        </li>
+      )}
     </ul>
   );
 }
@@ -179,69 +204,26 @@ export function ContainerContents(props: {
   );
 }
 
-function useConditionText(): (condition: MerchantCondition) => string {
-  const { t, i18n } = useTranslation();
-  return (condition) => {
-    switch (condition._tag) {
-      case "Fact":
-        return t("catalog.fact", {
-          name: condition.fact,
-          operator: condition.operator,
-          value: formatNumber(condition.value, i18n.language),
-        });
-      case "StoryPhase":
-        return t("catalog.story", { name: condition.phase });
-      case "EncounterPhase":
-        return condition.phase === undefined
-          ? t("catalog.encounterUnnamed")
-          : t("catalog.encounter", { name: condition.phase });
-      case "CreatureGroup":
-        return t("catalog.creatureGroup", { name: condition.group });
-      case "HiddenLayer":
-        return t("catalog.hiddenLayer", { name: condition.layer });
-      case "DisabledEncounter":
-        return t("catalog.disabledEncounter");
-      case "Other":
-        return t("catalog.condition", { name: condition.className });
-    }
-  };
-}
-
 function MerchantPosition(props: {
   readonly phase: MerchantPhase;
   readonly label: string;
   readonly show: (() => void) | undefined;
 }): ReactNode {
-  const { t, i18n } = useTranslation();
-  const conditionText = useConditionText();
+  const { t } = useTranslation();
   const { phase, label } = props;
   const at = merchantPosition(phase.location);
+  // docs/ui.md §6.8: no coordinates or story conditions; they are raw data and can spoil quests.
   return (
     <div className="grid gap-1">
       <h5 className={HEADING}>{label}</h5>
-      {at === undefined ? (
-        <p>{t("catalog.unplaced")}</p>
-      ) : (
-        <p className="flex flex-wrap gap-x-2 text-w3-sub tabular-nums">
-          {t("catalog.position", {
-            x: formatNumber(at.x, i18n.language),
-            y: formatNumber(at.y, i18n.language),
-          })}
-          {phase.location._tag === "ActionPoint" ? (
-            <span>{phase.location.schedule === "day" ? t("catalog.day") : t("catalog.night")}</span>
-          ) : null}
+      {at === undefined ? <p>{t("catalog.unplaced")}</p> : null}
+      {at !== undefined && phase.location._tag === "ActionPoint" ? (
+        <p className="text-w3-sub">
+          {phase.location.schedule === "day" ? t("catalog.day") : t("catalog.night")}
         </p>
-      )}
+      ) : null}
       {phase.availability === "new-game" ? <p>{t("catalog.availability")}</p> : null}
-      {phase.conditions.length === 0 ? null : (
-        <ul className="text-w3-sub">
-          {phase.conditions.map((condition, index) => (
-            <li key={index} className="wrap-anywhere">
-              {conditionText(condition)}
-            </li>
-          ))}
-        </ul>
-      )}
+      {phase.availability === "story" ? <p className="text-w3-sub">{t("catalog.later")}</p> : null}
       {props.show === undefined ? null : (
         <Button className={CATALOG_ACTION} onClick={props.show}>
           {t("catalog.onMap", { name: label })}
@@ -255,11 +237,18 @@ export function MerchantDetails(props: {
   readonly merchant: Merchant;
   readonly phaseNumber: number;
   readonly kind: string;
+  readonly merchants: MerchantsFile | undefined;
   readonly strings: StringsFile | undefined;
   readonly onPosition: (position: number) => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const { merchant } = props;
+  // A craft the game names on its trader pins takes that name ("Runewright"), else the atlas's.
+  const pinName = (pinType: string) => {
+    const id = props.merchants?.pinTypes.find((kind) => kind.pinType === pinType)?.nameStringId;
+    const text = textOf(props.strings, id);
+    return text === undefined ? undefined : plainGameText(text);
+  };
   const funds = {
     Avg: t("catalog.fundType.Avg"),
     Broke: t("catalog.fundType.Broke"),
@@ -269,10 +258,10 @@ export function MerchantDetails(props: {
     Unlimited: t("catalog.fundType.Unlimited"),
   };
   const types = {
-    Armorer: t("catalog.craftsmanType.Armorer"),
+    Armorer: pinName("Armorer") ?? t("catalog.craftsmanType.Armorer"),
     Crafter: t("catalog.craftsmanType.Crafter"),
-    Enchanter: t("catalog.craftsmanType.Enchanter"),
-    Smith: t("catalog.craftsmanType.Smith"),
+    Enchanter: pinName("Enchanter") ?? t("catalog.craftsmanType.Enchanter"),
+    Smith: pinName("Blacksmith") ?? t("catalog.craftsmanType.Smith"),
     Undefined: t("catalog.craftsmanType.Undefined"),
   };
   const levels = {

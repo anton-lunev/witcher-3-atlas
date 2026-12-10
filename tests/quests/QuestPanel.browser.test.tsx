@@ -136,6 +136,44 @@ test("quests are grouped under a header per type, which closes and opens its gro
   await expect.element(page.getByRole("button", { name: "The Fixture Contract" })).toBeVisible();
 });
 
+test("two quests with one title are numbered by part in story order, with a line that says the part", async () => {
+  const [first, second, ...rest] = index.quests;
+  // The index lists the later part first; its number follows the story, not the list.
+  const parts = { ...index, quests: [{ ...first!, part: 2 }, { ...second!, part: 1 }, ...rest] };
+  const onSelect = vi.fn();
+  await show(
+    undefined,
+    onSelect,
+    vi.fn(),
+    { ...strings, strings: { ...strings.strings, [second!.titleStringId]: "The Fixture Errand" } },
+    parts,
+  );
+  for (const [quest, number] of [
+    [first!, 2],
+    [second!, 1],
+  ] as const) {
+    const name = `The Fixture Errand (${number})`;
+    const row = page.getByRole("button", { name, exact: true });
+    await expect.element(row).toBeVisible();
+    await expect
+      .element(row.getByText(en.quests.part.replace("{{number}}", String(number))))
+      .toBeVisible();
+    await row.click();
+    expect(onSelect).toHaveBeenLastCalledWith(quest.id);
+    await expect
+      .element(
+        page.getByRole("checkbox", {
+          name: `Mark quest as done: ${name}`,
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+  }
+  await expect
+    .element(page.getByRole("button", { name: "The Fixture Errand", exact: true }))
+    .not.toBeInTheDocument();
+});
+
 test("a region with no quests explains why the journal is empty", async () => {
   await show(undefined, vi.fn(), vi.fn(), strings, { ...index, quests: [] });
   await expect.element(page.getByText(en.quests.empty)).toBeVisible();
@@ -152,7 +190,16 @@ test("choosing a quest reports its ID", async () => {
     );
   await expect.element(quest).toBeVisible();
   expect(gradients()).toEqual(["1", "0"]);
-  await expectHover(quest, { paint: "background" });
+  // The hover fill fills the selection frame's box, 12 px in from the button (docs/ui.md §6.15).
+  const fill = () => getComputedStyle(quest.element(), "::before");
+  const rest = fill().backgroundColor;
+  expect([fill().left, fill().height]).toEqual([
+    "12px",
+    getComputedStyle(quest.element(), "::after").height,
+  ]);
+  await quest.hover();
+  expect(getComputedStyle(quest.element()).cursor).toBe("pointer");
+  await expect.poll(() => fill().backgroundColor).not.toBe(rest);
   await expect.poll(gradients).toEqual(["1", "1"]);
   expect(getComputedStyle(quest.element(), "::after").visibility).toBe("hidden");
   await expect.element(quest).not.toHaveAttribute("aria-disabled");

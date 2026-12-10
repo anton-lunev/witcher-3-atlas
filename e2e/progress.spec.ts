@@ -8,7 +8,7 @@ const MARK = { manual: { source: "manual", state: "found" } };
 const pin = (page: Page) =>
   page.getByRole("checkbox", { name: "Mark selected place as found: Fixture Crossing" });
 const quest = (page: Page) =>
-  page.getByRole("checkbox", { name: "Mark quest as found: The Fixture Errand" });
+  page.getByRole("checkbox", { name: "Mark quest as done: The Fixture Errand" });
 const URL = `/fixture-land?x=100&y=50&res=0.5&sel=${encodeURIComponent(PIN)}`;
 const stored = (page: Page) => page.evaluate((key) => localStorage.getItem(key), KEY);
 const settings = async (page: Page) => {
