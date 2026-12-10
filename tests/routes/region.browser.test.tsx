@@ -352,15 +352,19 @@ test("a retry that succeeds shows the region", async () => {
   expect(failedHeading().query()).toBeNull();
 });
 
-test("while the home page asks again for a failed entry manifest it does not show the old failure", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
+test("while the home page asks again for a failed entry manifest it shows neither the old failure nor the list", async () => {
+  const spy = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(() => new Promise<Response>(() => {}));
   const registry = AtomRegistry.make({
     initialValues: [[entryAtom, AsyncResult.failure(DEFECT), { skipInitialRun: true }]],
   });
   await openApp("/", registry);
-  await expect.element(page.getByText(en.home.intro)).toBeVisible();
+  await expect.poll(() => spy.mock.calls.length).toBeGreaterThan(0);
   await quiet();
   expect(page.getByText(en.home.noData).query()).toBeNull();
+  // The list form would flash before the world view.
+  expect(page.getByText(en.home.intro).query()).toBeNull();
 });
 
 test("/about is still the about page", async () => {

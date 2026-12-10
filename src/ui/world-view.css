@@ -1,8 +1,4 @@
 /* The world view (docs/ui.md section 6.16). Its boxes are stage px times --u, the CSS px of one stage px. */
-:root {
-  --w3-world-shadow: #161210;
-}
-
 .w3-world {
   container-type: size;
 }

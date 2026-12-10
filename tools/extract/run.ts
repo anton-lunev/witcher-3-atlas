@@ -294,7 +294,7 @@ async function extractOpened(
   const legend = buildLegend(context, [...pinTypes]);
   const pinSymbols = await buildPinSymbols(context, [...pinTypes]);
   const uiElements = await buildUiElements(context);
-  const worldView = await buildWorldView(context, areas);
+  const worldView = await buildWorldView(context, areas, regions);
 
   const strings = Record.fromEntries(marked);
   const locale = Schema.decodeSync(LocaleTag)(ENGLISH);

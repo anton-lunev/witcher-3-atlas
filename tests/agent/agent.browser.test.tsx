@@ -75,6 +75,13 @@ test("an agent opens a region from the world view, where each hub is named", asy
   await expect.element(showing(3, 3)).toBeVisible();
 });
 
+test("an agent goes back to the world view from a region page", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  expect(expectEveryoneNamed()).toContain(en.nav.worldMap);
+  await act({ ref: en.nav.worldMap, action: "press" });
+  await expect.poll(() => location.pathname).toBe("/");
+});
+
 test("an agent opens the shortcut list, turns single-key shortcuts off and closes the list", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   const url = location.search;

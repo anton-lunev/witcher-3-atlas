@@ -2,12 +2,13 @@ import { join } from "node:path";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { StringId, WorldViewFile } from "../../src/data/schema.ts";
-import { type AreaRecord, readAreas } from "../../tools/extract/regions.ts";
+import { type AreaRecord, discoverRegions, readAreas } from "../../tools/extract/regions.ts";
 import { parseMovie } from "../../tools/extract/swf.ts";
 import {
   UNIVERSE_CLASS,
   WorldViewMissing,
   buildWorldView,
+  hubCamera,
   hubName,
   worldView,
 } from "../../tools/extract/world-view.ts";
@@ -94,6 +95,13 @@ test("a hub whose world is not in the build is left out", () => {
   expect(model.omitted).toEqual(["fixture_land"]);
 });
 
+test("a hub the game opens at a set place gets that place as the region page's camera", () => {
+  // Velen in build 5.0: the novigrad row (8625 m, 1024 px, maxzoom 8.6), position (-300, -100).
+  const settings = { worldSize: 8625, mapTextureSize: 1024 };
+  expect(hubCamera([-300, -100], settings, 8.6)).toEqual({ x: 1263.4, y: -421.1, res: 0.49 });
+  expect(hubCamera([-150, 450], settings, 8.6)).toEqual({ x: 631.7, y: 1895.1, res: 0.49 });
+});
+
 test("a movie without the universe map has no world view", () => {
   const plain = parseMovie(writeMovie(FIXTURE_MOVIE), 10, "worldmap.redswf");
   expect(() => worldView(plain, sources, [])).toThrow(
@@ -110,6 +118,7 @@ test("the stage writes the pictures and the index, with the hub's name and its c
         useKey: (key) => (key === "map_location_fixture_land" ? fixtureLand : undefined),
       },
       readAreas(context.game),
+      discoverRegions(context.game),
     );
     expect(written).toMatch(/^world-view\.[0-9a-f]{16}\.json$/);
     const file = Schema.decodeUnknownSync(WorldViewFile)(
@@ -135,7 +144,7 @@ test("a game without the world map movie gets the region list, with an unresolve
   await withStageContext(
     {},
     async (context) => {
-      expect(await buildWorldView(context, [])).toBeUndefined();
+      expect(await buildWorldView(context, [], [])).toBeUndefined();
       expect(context.coverage.build("0.0.0.1").unresolved).toEqual([
         expect.objectContaining({ kind: "world-view" }),
       ]);

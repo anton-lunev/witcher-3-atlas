@@ -23,7 +23,8 @@ import {
   loadMovie,
   walkFrame,
 } from "./pin-symbols.ts";
-import { type AreaRecord, regionIdFor } from "./regions.ts";
+import { type MapSettings, readMapSettings, readMaxZoom } from "./map-settings.ts";
+import { type AreaRecord, type RegionSource, regionIdFor } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
 import { pureBitmap, type SvgBitmap, wholeView } from "./svg.ts";
 import { type SwfFrame, type SwfMatrix, type SwfMovie, type SwfPlacement } from "./swf.ts";
@@ -42,6 +43,12 @@ export const HUB_FRAMES = { rest: "inactive", hover: "active" } as const;
 const HUB_NAMES: ReadonlyMap<string, string> = new Map([
   ["mcWyzima", "wyzima_castle"],
   ["mcToussaint", "bob"],
+]);
+
+// mapMenu.ws GetAreaDefaultPosition: the hub map's position, in map units, where the game opens these areas.
+const AREA_POSITIONS: ReadonlyMap<string, readonly [number, number]> = new Map([
+  ["AN_NMLandNovigrad", [-150, 450]],
+  ["AN_Velen", [-300, -100]],
 ]);
 
 // Flash keeps the text of a field 2 px inside its bounds.
@@ -65,6 +72,7 @@ export interface WorldPicture {
 export interface WorldHubModel {
   readonly hub: string;
   readonly region: RegionId;
+  readonly area: string;
   readonly nameKey: string | undefined;
   readonly rest: WorldPicture;
   readonly hover: WorldPicture;
@@ -95,6 +103,26 @@ const px = (twips: number): number => rounded(twips / TWIPS_PER_PIXEL, 2);
 
 const scaleOf = (matrix: SwfMatrix): number =>
   Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c));
+
+/**
+ * The region page's camera for a hub map opened at `position` (map units, the map container's x and
+ * y, `HubMap.as` `CenterOnPosition`) and scale `maxZoom`: a map unit is `worldSize` / (2 ×
+ * `mapTextureSize`) metres (`WorldXToMapX`), the container's x is minus the centre's, its y the
+ * centre's, and one screen px at the 1920 × 1080 stage is one CSS px. Rounded as the URL's camera.
+ */
+export function hubCamera(
+  position: readonly [number, number],
+  settings: Pick<MapSettings, "worldSize" | "mapTextureSize">,
+  maxZoom: number,
+): { readonly x: number; readonly y: number; readonly res: number } {
+  const metres = settings.worldSize / (2 * settings.mapTextureSize);
+  const tenth = (value: number): number => Math.round(value * 10) / 10 + 0;
+  return {
+    x: tenth(-position[0] * metres),
+    y: tenth(position[1] * metres),
+    res: Number((metres / maxZoom).toPrecision(3)),
+  };
+}
 
 /** Why the world view cannot be read from `movie`. */
 export class WorldViewMissing extends Error {}
@@ -206,6 +234,7 @@ export function worldView(
     hubs.push({
       hub,
       region: regionIdFor(posix.basename(area.worldPath, ".w2w")),
+      area: area.areaName,
       nameKey: area.nameKey,
       rest: picture(HUB_FRAMES.rest),
       hover: picture(HUB_FRAMES.hover),
@@ -247,6 +276,7 @@ const encodeFile = Schema.encodeSync(WorldViewFile);
 export async function buildWorldView(
   context: ExtractContext,
   areas: ReadonlyArray<AreaRecord>,
+  regions: ReadonlyArray<RegionSource>,
 ): Promise<string | undefined> {
   const { game, coverage } = context;
   const unresolved = (reason: string): undefined => {
@@ -277,7 +307,7 @@ export async function buildWorldView(
   if (model.hubs.length === 0) {
     return unresolved("no hub's world is in the build; the start page lists the regions");
   }
-  return writeWorldView(context, model, source);
+  return writeWorldView(context, model, source, regions);
 }
 
 /** The backdrop, one bitmap, as a painting (`ArtWriter.painting`) over its box. */
@@ -295,7 +325,18 @@ async function writeWorldView(
   context: ExtractContext,
   model: WorldViewModel,
   source: SourceRef,
+  regions: ReadonlyArray<RegionSource>,
 ): Promise<string> {
+  const cameraOf = (hub: WorldHubModel) => {
+    const position = AREA_POSITIONS.get(hub.area);
+    const region = regions.find((each) => each.id === hub.region);
+    if (position === undefined || region === undefined) return undefined;
+    const settings = readMapSettings(context.game, region);
+    const maxZoom = readMaxZoom(context.game, region.areaNames);
+    return settings === undefined || maxZoom === undefined || maxZoom <= 0
+      ? undefined
+      : hubCamera(position, settings, maxZoom);
+  };
   const writer = new ArtWriter(context.dataDir);
   const art = async (stem: string, picture: WorldPicture): Promise<WorldArt> => ({
     files: await writer.picture(
@@ -308,8 +349,13 @@ async function writeWorldView(
     box: boxOf(picture),
   });
   const hubs = await Promise.all(
-    model.hubs.map(async ({ hub, region, nameKey, rest, hover, label }) => {
-      const nameStringId = nameKey === undefined ? undefined : context.useKey(nameKey);
+    model.hubs.map(async (each) => {
+      const { hub, region, nameKey, rest, hover, label } = each;
+      // The game's label is `map_location_<hub>` (UniverseArea.as); the area's name where the table lacks it.
+      const nameStringId =
+        context.useKey(`map_location_${hub}`) ??
+        (nameKey === undefined ? undefined : context.useKey(nameKey));
+      const camera = cameraOf(each);
       return {
         hub,
         region,
@@ -317,6 +363,7 @@ async function writeWorldView(
         rest: await art(`world-${hub}-rest`, rest),
         hover: await art(`world-${hub}-hover`, hover),
         label,
+        ...(camera === undefined ? {} : { camera }),
       };
     }),
   );

@@ -32,7 +32,11 @@ export function Home(): ReactNode {
   ) {
     return <WorldView file={world} regions={regions} strings={loadedStrings} />;
   }
-  if (loadedEntry?.worldView !== undefined && world === undefined && !isSettledFailure(worldView)) {
+  // Nothing until the page knows which of its two forms it shows, so neither flashes.
+  if (
+    (loadedEntry === undefined && !failed) ||
+    (loadedEntry?.worldView !== undefined && world === undefined && !isSettledFailure(worldView))
+  ) {
     return null;
   }
   // Without the game's world view the regions are a list.

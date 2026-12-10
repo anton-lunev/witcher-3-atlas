@@ -483,6 +483,14 @@ export const WorldHub = Schema.Struct({
     align: Schema.Literals(["left", "right"]),
     size: Schema.Finite.check(Schema.isGreaterThan(0)),
   }),
+  // Where the game opens the hub's map, as the region page's camera; absent where it opens the map's middle.
+  camera: Schema.optionalKey(
+    Schema.Struct({
+      x: Schema.Finite,
+      y: Schema.Finite,
+      res: Schema.Finite.check(Schema.isGreaterThan(0)),
+    }),
+  ),
 });
 export type WorldHub = typeof WorldHub.Type;
 
