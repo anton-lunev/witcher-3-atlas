@@ -7,7 +7,6 @@ import type {
   ObjectiveId,
   Quest,
   QuestId,
-  QuestIndex,
   QuestLocation,
   QuestObjective,
   QuestStartPin,
@@ -17,7 +16,6 @@ import type {
   WorldPosition,
 } from "../data/schema.ts";
 import { levelShown, type IndoorAt, type LevelBadge } from "../interiors/plans.ts";
-import type { SearchEntry } from "../search/index.ts";
 import { fold, tokenize } from "../search/normalize.ts";
 import { chainLevels } from "./chain-levels.ts";
 
@@ -233,16 +231,6 @@ export function focusOf(
     marker.floorId === undefined ? undefined : entranceFor(interiors, marker.floorId);
   const { x, y } = entrance?.position ?? marker.position;
   return { x, y, sel: entrance?.featureId ?? marker.featureId };
-}
-
-export function questEntries(
-  index: QuestIndex,
-  strings: StringsFile | undefined,
-): ReadonlyArray<SearchEntry> {
-  return index.quests.flatMap((quest): ReadonlyArray<SearchEntry> => {
-    const text = textOf(strings, quest.titleStringId);
-    return text === undefined ? [] : [{ id: quest.id, text, kind: "quest" }];
-  });
 }
 
 // One journal line: objectives a quest repeats with the same text (Family Matters' three "Follow the

@@ -110,24 +110,6 @@ test("the desktop map reaches every edge of the window", async () => {
   }
 });
 
-test("switching regions in place closes the phone filter panel", async () => {
-  await page.viewport(390, 844);
-  try {
-    const { router } = await openApp("/fixture-land?x=100&y=50&res=4");
-    const filters = page.getByRole("button", { name: en.filters.heading });
-    await filters.click();
-    await expect.element(filters).toHaveAttribute("aria-expanded", "true");
-
-    await router.navigate({ to: "/$region", params: { region: "outdoor-only" } });
-    await expect
-      .element(page.getByRole("heading", { level: 2, name: "outdoor-only" }))
-      .toBeVisible();
-    await expect.element(filters).toHaveAttribute("aria-expanded", "false");
-  } finally {
-    await page.viewport(414, 896);
-  }
-});
-
 test("a URL with a view opens at that view, and a link from before the one base map drops its layer", async () => {
   await openApp("/fixture-land?x=100&y=50&res=4&layer=outdoor");
   await expect.element(page.getByRole("application", { name: en.map.label })).toBeVisible();
@@ -324,10 +306,10 @@ const DYING = Layer.succeed(
     herbs: () => Effect.die("boom"),
     merchants: () => Effect.die("boom"),
     loot: Effect.die("boom"),
-    lootNames: Effect.die("boom"),
     uiElements: Effect.die("boom"),
     pinSymbols: Effect.die("boom"),
     worldView: Effect.die("boom"),
+    search: Effect.die("boom"),
   }),
 );
 // A registry whose region atom already holds a failure, as after an earlier failed load.

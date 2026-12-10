@@ -14,9 +14,11 @@ import { singleKeyShortcutsAtom } from "../state/preferences.ts";
 import { DIALOG_MESSAGE, DIALOG_TITLE, HINT_LABEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { GameDialogPanel } from "../ui/GameDialog.tsx";
-import { shortcuts } from "./registry.ts";
+import { otherKeys, shortcuts } from "./registry.ts";
 
-export function ShortcutKey(props: { readonly hotkey: HotkeyChord }): ReactNode {
+export function ShortcutKey(
+  props: { readonly hotkey: HotkeyChord; readonly text?: undefined } | { readonly text: string },
+): ReactNode {
   const { t } = useTranslation();
   const formatForDisplay = useFormatForDisplay();
   // The game's key caps name the space bar; the library's ␣ is not in the game's fonts.
@@ -28,7 +30,7 @@ export function ShortcutKey(props: { readonly hotkey: HotkeyChord }): ReactNode 
     >
       {/* The fallback aligns the cap in browsers without text-box-trim (docs/ui.md §13). */}
       <span className="relative mt-2 leading-3.75 [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:mt-2.5">
-        {formatForDisplay(props.hotkey, { keyLabels })}
+        {props.text ?? formatForDisplay(props.hotkey, { keyLabels })}
       </span>
     </kbd>
   );
@@ -61,7 +63,7 @@ export function ShortcutHintBar(props: {
     <div
       aria-hidden="true"
       data-testid="shortcut-hints"
-      className="pointer-events-none absolute inset-x-31 bottom-8 hidden justify-end lg:[@media(min-height:20rem)]:flex rtl:justify-start"
+      className="pointer-events-none absolute inset-x-31 bottom-8 hidden justify-end lg:[@media(min-height:22rem)]:flex rtl:justify-start"
     >
       <div className="flex flex-nowrap gap-x-3.75 bg-w3-panel-solid px-2 whitespace-nowrap">
         {shortcuts.map((shortcut) =>
@@ -85,7 +87,7 @@ export function ShortcutCheckRow(props: {
 }): ReactNode {
   const { t } = useTranslation();
   return (
-    <label className="group/shortcut-check w3-sel-check flex min-h-10.5 cursor-pointer items-center gap-2.75 px-2 text-w3-check-size text-w3-check-text transition-colors ease-out hover:text-w3-bright has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible">
+    <label className="group/shortcut-check w3-sel-check flex min-h-10.5 pointer-coarse:min-h-11 cursor-pointer items-center gap-2.75 px-2 text-w3-check-size text-w3-check-text transition-colors ease-out hover:text-w3-bright has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible">
       <GameCheckbox checked={props.checked} onChange={props.onChange} />
       <span>{props.label ?? t("shortcuts.singleKeys")}</span>
     </label>
@@ -117,15 +119,32 @@ export function ShortcutHelpPanel(props: {
               </dd>
             </div>
           ))}
+          {otherKeys.map((entry) => (
+            <div key={entry.id} className="contents">
+              <dt className={HINT_LABEL}>{entry.label(t)}</dt>
+              <dd className="flex justify-self-end gap-1">
+                {entry.caps(t).map((cap) => (
+                  <ShortcutKey key={cap} text={cap} />
+                ))}
+              </dd>
+            </div>
+          ))}
         </dl>
         <ShortcutCheckRow checked={props.singleKeys} onChange={props.onSingleKeysChange} />
         <div className="w3-frame-input-area flex justify-center p-1">
           {props.modal ? (
-            <DialogClose render={<Button className={TEXT_BUTTON} />}>
+            <DialogClose
+              render={<Button className={TEXT_BUTTON} />}
+              aria-label={t("shortcuts.closeLabel")}
+            >
               {t("shortcuts.closeDialog")}
             </DialogClose>
           ) : (
-            <Button className={TEXT_BUTTON} onClick={props.onClose}>
+            <Button
+              className={TEXT_BUTTON}
+              aria-label={t("shortcuts.closeLabel")}
+              onClick={props.onClose}
+            >
               {t("shortcuts.closeDialog")}
             </Button>
           )}

@@ -119,12 +119,16 @@ const registry = () =>
 test("a Gwent player's card names the deck, what a win gives, the cards sold, the quests and the trade", async () => {
   await i18nReady;
   const opened: Array<string> = [];
+  const places: Array<string> = [];
   // The region's journal lists Q1 only, so Q2 stays text.
   const opener = (quest: QuestId) => (quest === Q1 ? () => opened.push(quest) : undefined);
   const card = await render(
     <RegistryContext.Provider value={registry()}>
       <OpenQuest value={opener}>
-        <GwentPlayerSection feature={Schema.decodeSync(FeatureId)(PIN)} />
+        <GwentPlayerSection
+          feature={Schema.decodeSync(FeatureId)(PIN)}
+          onSelectPlace={(id) => places.push(id)}
+        />
       </OpenQuest>
     </RegistryContext.Provider>,
   );
@@ -173,8 +177,16 @@ test("a Gwent player's card names the deck, what a win gives, the cards sold, th
   expect(opened).toEqual([Q1]);
   await expect.element(section.getByText(en.gwent.likely)).toBeVisible();
   await expect
-    .element(section.getByText(en.gwent.alsoMerchant.replace("{{kind}}", "Innkeeper")))
+    .element(
+      section.getByText(
+        en.gwent.alsoMerchant.replace("{{kind}}", "Innkeeper").replaceAll(/<\/?merchant>/gu, ""),
+      ),
+    )
     .toBeVisible();
+  // The merchant's kind is a link to the merchant's card, which an agent presses by its name.
+  const trade = await agent.act({ steps: [{ ref: "Innkeeper", action: "press" }] });
+  expect(trade.ok, trade.error?.message).toBe(true);
+  expect(places).toEqual([MERCHANT]);
   await card.unmount();
 });
 

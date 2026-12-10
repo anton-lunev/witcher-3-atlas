@@ -14,8 +14,9 @@ export const FILTER_GRID = "grid grid-cols-1 gap-1 lg:grid-cols-2 lg:gap-y-0.25"
 export const FILTER_HEADING =
   "border-b border-w3-frame px-2 text-w3-muted w3-type-counter lg:text-lg/5";
 
+// 44 px tall on a touch screen, the touch target of docs/ui.md section 10.
 export const FILTER_CONTROL =
-  "cursor-pointer bg-w3-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright focus-visible:after:visible";
+  "cursor-pointer bg-w3-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright focus-visible:after:visible pointer-coarse:min-h-11";
 
 export function FilterHeader(props: { readonly id: string; readonly name: string }): ReactNode {
   return (
@@ -39,10 +40,8 @@ export function FilterRow(props: {
   const { t, i18n } = useTranslation();
   const count = props.hideCount === true ? undefined : props.number;
   const number = count === undefined ? undefined : formatNumber(count, i18n.language);
-  const found =
-    props.found === undefined || props.found === 0
-      ? undefined
-      : formatNumber(props.found, i18n.language);
+  // Every row that tracks progress reads found / total, none marked too (docs/ui.md §6.5).
+  const found = props.found === undefined ? undefined : formatNumber(props.found, i18n.language);
   const control = (
     <Toggle
       pressed={props.shown}

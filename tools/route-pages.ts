@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import { Order } from "effect";
 
 export const RESERVED_PAGES: ReadonlySet<string> = new Set([
@@ -14,13 +15,26 @@ export const RESERVED_PAGES: ReadonlySet<string> = new Set([
   "404",
 ]);
 
-export function routePages(regionIds: ReadonlyArray<string>): ReadonlyArray<string> {
-  return ["about.html", "design.html", ...regionIds.map((id) => `${id}.html`)].toSorted(
-    Order.String,
-  );
+export interface PageOptions {
+  readonly design: boolean;
 }
 
-export function writeRoutePages(distDir: string): ReadonlyArray<string> {
+// The deployed build has no Design page, so Cloudflare answers `/design` with its 404.
+export function routePages(
+  regionIds: ReadonlyArray<string>,
+  options: PageOptions = { design: true },
+): ReadonlyArray<string> {
+  return [
+    "about.html",
+    ...(options.design ? ["design.html"] : []),
+    ...regionIds.map((id) => `${id}.html`),
+  ].toSorted(Order.String);
+}
+
+export function writeRoutePages(
+  distDir: string,
+  options: PageOptions = { design: true },
+): ReadonlyArray<string> {
   const atlasJson = readFileSync(join(distDir, "atlas.json"), "utf8");
   let entry: unknown;
   try {
@@ -59,11 +73,17 @@ export function writeRoutePages(distDir: string): ReadonlyArray<string> {
   });
 
   const index = readFileSync(join(distDir, "index.html"));
-  const pages = routePages(regionIds);
+  const pages = routePages(regionIds, options);
   for (const page of pages) writeFileSync(join(distDir, page), index);
   return pages;
 }
 
 if (import.meta.main) {
-  for (const page of writeRoutePages(process.argv[2] ?? "dist")) console.log(page);
+  const { values, positionals } = parseArgs({
+    args: process.argv.slice(2),
+    options: { public: { type: "boolean", default: false } },
+    allowPositionals: true,
+  });
+  for (const page of writeRoutePages(positionals[0] ?? "dist", { design: !values.public }))
+    console.log(page);
 }

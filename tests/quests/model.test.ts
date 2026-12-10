@@ -18,7 +18,6 @@ import {
   matchesFilter,
   objectiveRows,
   orderJournal,
-  questEntries,
   questPoints,
   visibleObjectives,
   type JournalEntry,
@@ -248,14 +247,6 @@ test("an indoor objective leads to its entrance, an outdoor one to itself, and a
     sel: undefined,
   });
   expect(focusOf(errand!.objectives[3]!, q1, interiors)).toBeUndefined();
-});
-
-test("the search entries are quest titles and nothing else", () => {
-  expect(questEntries(index, strings)).toEqual([
-    { id: Q1, text: "The Fixture Errand", kind: "quest" },
-    { id: Q2, text: "The Fixture Contract", kind: "quest" },
-  ]);
-  expect(questEntries(index, undefined)).toEqual([]);
 });
 
 test("objectives a quest repeats with one text read as one line at the first one's place", () => {

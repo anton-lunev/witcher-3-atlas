@@ -62,12 +62,13 @@ export const questJournalAtom = Atom.kvs({
   defaultValue: () => false,
 });
 
-// The desktop legend; phones start with it closed on every visit.
+// The desktop legend: until it is first toggled, open only from 90 rem (1440 px), where it leaves
+// room for the map (docs/ui.md section 9.2).
 export const legendOpenAtom = Atom.kvs({
   runtime,
   key: "atlas.legendOpen",
   schema: Schema.Boolean,
-  defaultValue: () => true,
+  defaultValue: () => typeof matchMedia === "function" && matchMedia("(min-width: 90rem)").matches,
 });
 
 export const filtersAtom = Atom.kvs({

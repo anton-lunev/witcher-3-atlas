@@ -4,7 +4,6 @@ import { cdp, page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { LEGEND_SCALE, TWIPS_PER_PIXEL } from "../../src/map/pin-symbols.ts";
-import { SearchBox } from "../../src/ui/SearchBox.tsx";
 import {
   allLoaded,
   answerArtImages,
@@ -25,6 +24,7 @@ import {
   clickMapUntil,
   field as searchField,
   HIDDEN,
+  inOpenMap,
   map,
   openApp,
   pinFilter,
@@ -34,8 +34,7 @@ import {
   SHOWN,
   showing,
 } from "../open-app.ts";
-
-vi.mock(import("../../src/ui/SearchBox.tsx"), { spy: true });
+import { resultOption } from "../search-box.tsx";
 
 // At 2 m per pixel a cluster spans 80 m. No two of these pins are within 80 m of each other on both axes, so none cluster.
 const FEATURES = [
@@ -174,6 +173,8 @@ const LARGE_LEGEND_FILES: Readonly<Record<string, unknown>> = {
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
+  // These tests start from the open legend; below 1440 px a first visit opens it closed (docs/ui.md 9.2).
+  localStorage.setItem("atlas.legendOpen", "true");
   await page.viewport(1280, 800);
   serve(FILES);
   recordImages();
@@ -195,10 +196,14 @@ test("the filter panel shows game names and regional counts for individual pin t
   await expect.element(showing(5, 6)).toBeVisible();
   await expect.element(categoryFilter("Common places", "general")).toHaveAttribute(...SHOWN);
   await expect.element(categoryFilter("Workshops", "buffs")).toHaveAttribute(...SHOWN);
-  await expect.element(pinFilter("Signpost", "RoadSign")).toHaveAccessibleDescription("2 pins");
-  await expect.element(pinFilter("Entrance", "Entrance")).toHaveAccessibleDescription("1 pin");
+  await expect
+    .element(pinFilter("Signpost", "RoadSign"))
+    .toHaveAccessibleDescription("0 of 2 found");
+  await expect
+    .element(pinFilter("Entrance", "Entrance"))
+    .toHaveAccessibleDescription("0 of 1 found");
   await expect.element(pinFilter("Rift", "Rift")).toHaveAttribute(...HIDDEN);
-  await expect.element(row(en.filters.expansion.base, 5)).toHaveAttribute(...SHOWN);
+  await expect.element(row(en.filters.expansion.base)).toHaveAttribute(...SHOWN);
   // On a desktop the legend folds away under its own toggle, and stays as it was left.
   const toggle = page.getByRole("button", { name: en.filters.heading });
   await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
@@ -212,7 +217,7 @@ test("the filter panel shows game names and regional counts for individual pin t
   await expect.element(page.getByRole("region", { name: en.filters.heading })).toBeVisible();
 });
 
-test("a 26-type legend shows every label at 1920 × 1080 and scrolls clear of the Key guide", async () => {
+test("a 26-type legend shows every label at 1920 × 1080 and scrolls clear of the Shortcuts button", async () => {
   await page.viewport(1920, 1080);
   serve(LARGE_LEGEND_FILES);
   answerArtImages();
@@ -341,31 +346,30 @@ test("desktop search at 1366 × 768 can overlay the legend and Escape restores i
   await expect.element(showing(0, 26)).toBeVisible();
 });
 
-test("from 64 rem the no-results status sits inside the field, clear of a full legend", async () => {
-  await page.viewport(1920, 1080);
-  serve(LARGE_LEGEND_FILES);
-  await open("/fixture-land?x=100&y=50&res=2");
-  await expect.element(page.getByRole("button", { name: en.filters.hideAll })).toBeVisible();
-  await searchField().fill("zzzz");
-  const status = page.getByRole("status").filter({ hasText: en.search.noResults });
-  await expect.element(status).toBeVisible();
-  const box = status.element().getBoundingClientRect();
-  const input = searchField().element();
-  const fieldBox = input.parentElement!.getBoundingClientRect();
-  const legendBox = page
-    .getByRole("region", { name: en.filters.heading })
-    .element()
-    .getBoundingClientRect();
-  expect.soft(box.top).toBeGreaterThanOrEqual(fieldBox.top);
-  expect.soft(box.bottom).toBeLessThanOrEqual(fieldBox.bottom);
-  expect.soft(box.right).toBeLessThanOrEqual(fieldBox.right);
-  expect.soft(box.bottom).toBeLessThanOrEqual(legendBox.top);
-  // The typed text ends where the status starts, whatever the status's length.
-  const inputBox = input.getBoundingClientRect();
-  const padding = Number.parseFloat(getComputedStyle(input).paddingInlineEnd);
-  expect.soft(inputBox.right - padding).toBeLessThanOrEqual(box.left);
-  expect.soft(box.left).toBeGreaterThan(fieldBox.left + fieldBox.width / 2);
-});
+test.each([
+  [1920, 1080],
+  [390, 844],
+])(
+  "at %i × %i the no-results status sits right under the field, as wide as it",
+  async (width, height) => {
+    await page.viewport(width, height);
+    serve(LARGE_LEGEND_FILES);
+    await open("/fixture-land?x=100&y=50&res=2");
+    // On a phone the field opens from its button in the top row.
+    if (width < 1024) await page.getByRole("button", { name: en.layout.openSearch }).click();
+    await expect.element(searchField()).toBeVisible();
+    await searchField().fill("zzzz");
+    const status = page.getByRole("status").filter({ hasText: en.search.noResults });
+    await expect.element(status).toBeVisible();
+    const box = status.element().getBoundingClientRect();
+    const fieldBox = searchField().element().parentElement!.getBoundingClientRect();
+    expect([box.top, box.left, box.width]).toEqual([
+      fieldBox.bottom,
+      fieldBox.left,
+      fieldBox.width,
+    ]);
+  },
+);
 
 test("a click on a pin puts it in the URL without a new history entry and shows its card, and Close clears it", async () => {
   await open("/fixture-land?x=100&y=50&res=2");
@@ -414,27 +418,6 @@ test("a pin of a hidden type cannot be clicked, and can again once its type is s
   await clickMapUntil(() => sel() === CROSSING);
 });
 
-test("on a phone the filter panel is closed until the Filters button is pressed", async () => {
-  await page.viewport(390, 844);
-  await open("/fixture-land?x=100&y=50&res=2");
-  const button = page.getByRole("button", { name: en.filters.heading });
-  await expect.element(button).toHaveAttribute("aria-expanded", "false");
-  await expect
-    .element(page.getByRole("region", { name: en.filters.heading }))
-    .not.toBeInTheDocument();
-  await expect.element(map()).toBeVisible();
-  await button.click();
-  await expect.element(button).toHaveAttribute("aria-expanded", "true");
-  await expect.element(pinFilter("Signpost", "RoadSign")).toHaveAttribute(...SHOWN);
-  // The open panel sits in the page above the fixed map, not over it (section 9.4).
-  const panel = page.getByRole("region", { name: en.filters.heading }).element();
-  const mapTop = map().element().getBoundingClientRect().top;
-  await expect.poll(() => panel.getBoundingClientRect().bottom <= mapTop).toBe(true);
-  await button.click();
-  await expect.element(button).toHaveAttribute("aria-expanded", "false");
-  await clickMapUntil(() => sel() === CROSSING);
-});
-
 test("a move stores the view, and a later visit without a view returns to it", async () => {
   const first = await open("/fixture-land?x=100&y=50&res=4");
   await expect.poll(storedView).toEqual({ x: 100, y: 50, res: 4 });
@@ -463,16 +446,19 @@ test("a link that names a view is not replaced by the stored view, and a view st
 const chooseCrossing = async (): Promise<void> => {
   await expect.element(showing(5, 6)).toBeVisible();
   await searchField().fill("crossing");
-  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
+  await expect.element(resultOption("Fixture Crossing")).toBeVisible();
   await userEvent.keyboard("{Enter}");
 };
 
-test("choosing a search result with the keyboard selects the place and centres the map on it", async () => {
+test("choosing a search result with the keyboard selects the place and brings it to the open map", async () => {
   await open("/fixture-land?x=-100&y=-100&res=2");
   const entries = history.length;
   await chooseCrossing();
   await expect.poll(sel).toBe(CROSSING);
-  await expect.poll(() => location.search.startsWith("?x=100&y=50&res=2&sel=")).toBe(true);
+  // It ends in the middle of the part of the map no panel covers (docs/ui.md section 9.5).
+  await expect.poll(() => location.search.startsWith("?x=-100&")).toBe(false);
+  await expect.poll(() => inOpenMap(100, 50)).toBe(true);
+  expect(new URLSearchParams(location.search).get("res")).toBe("2");
   await expect
     .element(card().getByRole("heading", { level: 3, name: "Fixture Crossing" }))
     .toBeVisible();
@@ -486,73 +472,7 @@ test("with reduced motion the map also ends on the chosen place", async () => {
   await open("/fixture-land?x=-100&y=-100&res=2");
   await chooseCrossing();
   await expect.poll(sel).toBe(CROSSING);
-  await expect.poll(() => location.search.startsWith("?x=100&y=50&res=2&sel=")).toBe(true);
-});
-
-/**
- * Whether the whole of `element` lies within the viewport above the phone's fixed map, to the pixel:
- * the page scrolls by whole pixels.
- */
-const inView = (element: Element): boolean => {
-  const { top, bottom } = element.getBoundingClientRect();
-  return top > -1 && bottom < map().element().getBoundingClientRect().top + 1;
-};
-
-test("on a phone the card of a selection from the URL and then of a search choice scrolls into view", async () => {
-  // Reduced motion makes the scroll instant, so the test can wait for where it ends.
-  await cdp().send("Emulation.setEmulatedMedia", {
-    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
-  });
-  await page.viewport(390, 844);
-  const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
-  await open(`/fixture-land?x=0&y=0&res=2&sel=${MILL}`);
-  await expect.element(card().getByRole("heading", { level: 3, name: "Signpost" })).toBeVisible();
-  await expect.poll(() => inView(card().element())).toBe(true);
-  const cardBounds = card().element().getBoundingClientRect();
-  expect(cardBounds.left).toBe(10);
-  expect(innerWidth - cardBounds.right).toBe(10);
-  expect(scrollY).toBeGreaterThan(0);
-  expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", behavior: "instant" });
-
-  scrollTo({ top: 0, behavior: "instant" });
-  expect(inView(card().element())).toBe(false);
-  await searchField().fill("crossing");
-  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
-  await userEvent.keyboard("{Enter}");
-  await expect
-    .element(card().getByRole("heading", { level: 3, name: "Fixture Crossing" }))
-    .toBeVisible();
-  // It stays in view after the camera's move is written to the URL.
-  await expect.poll(sel).toBe(CROSSING);
-  await expect.poll(() => location.search.startsWith("?x=100&y=50&res=2&sel=")).toBe(true);
-  await expect.poll(() => inView(card().element())).toBe(true);
-  expect(scroll).toHaveBeenCalledTimes(2);
-});
-
-test("on a phone a camera change written to the URL keeps the page where it is scrolled", async () => {
-  await page.viewport(390, 844);
-  await open(`/fixture-land?x=0&y=0&res=2&sel=${MILL}`);
-  await expect.element(card()).toBeVisible();
-  await quiet();
-  // OpenLayers hands keys to its interactions only once the first frame is drawn, and draws its canvas then.
-  await expect.poll(() => map().element().querySelector("canvas")).not.toBeNull();
-  map().element().focus({ preventScroll: true });
-  scrollTo({ top: 100, behavior: "instant" });
-  const scrolled = scrollY;
-  expect(scrolled).toBeGreaterThan(0);
-  await userEvent.keyboard("{ArrowRight}");
-  await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBe("0");
-  await quiet();
-  expect(scrollY).toBe(scrolled);
-});
-
-test("on a phone without reduced motion the card scrolls into view smoothly", async () => {
-  await page.viewport(390, 844);
-  const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
-  await open(`/fixture-land?x=0&y=0&res=2&sel=${MILL}`);
-  await expect.element(card()).toBeVisible();
-  expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", behavior: "smooth" });
-  await expect.poll(() => inView(card().element())).toBe(true);
+  await expect.poll(() => inOpenMap(100, 50)).toBe(true);
 });
 
 test("from 64 rem a selection does not scroll the page", async () => {
@@ -566,25 +486,20 @@ test("a pin without a name of its own is searchable by its type", async () => {
   await open("/fixture-land?x=0&y=0&res=2");
   await expect.element(showing(5, 6)).toBeVisible();
   await searchField().fill("signpost");
-  await expect.element(page.getByRole("option", { name: "Signpost" })).toBeVisible();
+  await expect.element(resultOption("Signpost")).toBeVisible();
 });
 
 // The catalogue fixture's artwork stops at 1 m per pixel.
 test.each([
   ["", FILES, 2],
   [" with catalogue data", CATALOG_FILES, 1],
-])("the search entries keep their identity when the camera moves%s", async (_, files, res) => {
+])("the search results keep their rows when the camera moves%s", async (_, files, res) => {
   serve(files);
   const { router } = await openApp(`/fixture-land?x=-100&y=-100&res=${res}`);
   await searchField().fill("crossing");
-  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
-  const searchBox = vi.mocked(SearchBox);
-  const before = searchBox.mock.lastCall;
-  expect(before?.[0].entries).toContainEqual({
-    id: CROSSING,
-    text: "Fixture Crossing",
-    kind: "feature",
-  });
+  const option = resultOption("Fixture Crossing");
+  await expect.element(option).toBeVisible();
+  const before = option.element();
 
   await router.navigate({
     to: "/$region",
@@ -593,20 +508,8 @@ test.each([
     replace: true,
   });
   await expect.poll(storedView).toEqual({ x: 100, y: 50, res });
-  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
-  expect(searchBox.mock.lastCall?.[0].entries).toBe(before?.[0].entries);
-});
-
-test("on a phone the result list pushes the Filters button down instead of lying over it", async () => {
-  await page.viewport(390, 844);
-  await open("/fixture-land?x=0&y=0&res=2");
-  const filters = page.getByRole("button", { name: en.filters.heading });
-  await expect.element(filters).toBeVisible();
-  await searchField().fill("crossing");
-  const list = page.getByRole("listbox", { name: en.search.results });
-  await expect.element(list).toBeVisible();
-  const top = filters.element().getBoundingClientRect().top;
-  expect(top).toBeGreaterThanOrEqual(list.element().getBoundingClientRect().bottom);
+  await expect.element(option).toBeVisible();
+  expect(option.element()).toBe(before);
 });
 
 test("at 1920 × 1080 the search popup has its own 543 px scroll budget", async () => {
@@ -625,7 +528,7 @@ test("in a short window from 64 rem the result list still shows a whole row", as
   await open("/fixture-land?x=0&y=0&res=2");
   await searchField().fill("crossing");
   const list = page.getByRole("listbox", { name: en.search.results });
-  const option = list.getByRole("option", { name: "Fixture Crossing" });
+  const option = resultOption("Fixture Crossing");
   await expect.element(option).toBeVisible();
   // The list keeps three rows of room, overlapping the legend, rather than clipping its option.
   const box = list.element().getBoundingClientRect();
@@ -634,7 +537,7 @@ test("in a short window from 64 rem the result list still shows a whole row", as
   expect(row.bottom).toBeLessThanOrEqual(box.bottom);
 });
 
-test("search sits at its stage position from 64 rem and follows the region name on a phone", async () => {
+test("search sits at its stage position from 64 rem", async () => {
   await page.viewport(1024, 800);
   await open("/fixture-land?x=0&y=0&res=2");
   await expect.element(searchField()).toBeVisible();
@@ -648,14 +551,6 @@ test("search sits at its stage position from 64 rem and follows the region name 
   expect(desktop.y).toBe(68);
   expect(desktop.width).toBe(448);
   expect(desktop.height).toBe(50);
-
-  await page.viewport(390, 844);
-  const filters = page.getByRole("button", { name: en.filters.heading });
-  await expect.element(filters).toBeVisible();
-  const phone = field.getBoundingClientRect();
-  expect(phone.x).toBe(10);
-  expect(phone.top).toBeGreaterThan(heading.getBoundingClientRect().bottom);
-  expect(phone.bottom).toBeLessThan(filters.element().getBoundingClientRect().top);
 });
 
 test("only the map and the overview draw on canvas; legend art uses images", async () => {
@@ -735,9 +630,5 @@ test("a place at the edge of a region that covers the map comes to the middle of
   await open("/fixture-land");
   await chooseCrossing();
   await expect.poll(sel).toBe(CROSSING);
-  await expect.poll(() => location.search.startsWith("?x=8100&y=0&")).toBe(true);
-  // the middle of the map is not under a panel
-  const box = map().element().getBoundingClientRect();
-  const middle = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-  expect(map().element().contains(middle)).toBe(true);
+  await expect.poll(() => inOpenMap(8100, 0)).toBe(true);
 });

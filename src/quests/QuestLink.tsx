@@ -28,7 +28,7 @@ export function QuestLink(props: {
           ? undefined
           : t("catalog.questLinkOf", { label, owner: props.owner })
       }
-      className="justify-self-start text-start text-w3-quest underline underline-offset-2 hover:text-w3-bright"
+      className="justify-self-start text-start text-w3-quest underline underline-offset-2 hover:text-w3-bright pointer-coarse:min-h-11"
     >
       {label}
     </Button>

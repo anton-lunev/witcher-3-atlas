@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -109,6 +110,8 @@ export function IndoorMaps(props: {
   readonly baseUrl: string;
   // The selected pin's floor: choosing an indoor pin moves to the pin, not to its whole plan.
   readonly selectedFloor: FloorId | undefined;
+  // Which panels lie over the map. The focus reads their boxes, which exist only after a render.
+  readonly panels: string;
 }): ReactNode {
   const map = useMap();
   const on = useAtomValue(interiorsOnMapAtom);
@@ -137,6 +140,10 @@ export function IndoorMaps(props: {
     },
     () => viewSnapshot(map, index, asked, on),
   );
+  const [, recheck] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => {
+    recheck();
+  }, [props.panels]);
   const { focusId, caves, buildings } = parseSnapshot(snapshot);
   const focus = focusId === undefined ? undefined : plans.find(({ id }) => id === focusId);
   const lastFocus = useRef(focusId);
@@ -218,7 +225,7 @@ export function IndoorMaps(props: {
   if (focus === undefined) return null;
   const pickLevel = (floor: FloorId) => setSearch({ floor }, { replace: true });
   return (
-    <div className="absolute top-1/2 left-2.5 z-10 -translate-y-1/2 lg:left-w3-left-clearance">
+    <div className="absolute top-1/2 left-2.5 z-10 -translate-y-1/2 sheet:top-[calc(var(--spacing-w3-top-row)+var(--spacing-w3-edge-gutter))] sheet:translate-y-0 lg:left-w3-left-clearance">
       <LevelPicker index={index} plan={focus} level={level} onLevel={pickLevel} />
     </div>
   );

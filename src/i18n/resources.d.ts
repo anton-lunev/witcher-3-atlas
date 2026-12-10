@@ -3,17 +3,36 @@ export default interface Resources {
   "ui": {
     "about": {
       "credits": "The Witcher 3: Wild Hunt and its content belong to CD PROJEKT S.A. The game is set in the universe created by Andrzej Sapkowski.",
+      "creditsHeading": "Credits",
+      "data": {
+        "build": "This atlas was read from game version {{build}}.",
+        "heading": "Where the data comes from",
+        "source": "Every pin, quest, merchant, item and indoor plan here is read from The Witcher 3: Wild Hunt's own game files by the atlas's extractor, not copied from other maps or guides."
+      },
+      "filters": {
+        "heading": "Special filters",
+        "hidden": "Places the game puts in the world but never draws on its own map, such as portals and teleports.",
+        "notable": "Containers worth a detour: they always hold a quest item or an item of relic quality or better, they are the game's own treasure-hunt chests, or a treasure pin of the game marks them. All containers shows every other chest, barrel, sack and corpse too."
+      },
       "heading": "About this atlas",
-      "notice": "This is an unofficial fan work and is not approved/endorsed by CD PROJEKT RED."
+      "notice": "This is an unofficial fan work and is not approved/endorsed by CD PROJEKT RED.",
+      "progress": {
+        "export": "To keep a copy or move it to another browser, open Filters on a region map, choose Progress settings, then Export progress. Choose progress file there reads a copy back.",
+        "heading": "Your progress",
+        "stored": "The places you mark as found and the quests you mark as done are saved only in this browser, on this device. Nothing is sent anywhere, and clearing this site's data removes them."
+      },
+      "shortcuts": {
+        "heading": "Keyboard shortcuts",
+        "intro": "On a region map, Shortcuts or the ? key lists these keys too, with a switch for the single-key ones."
+      }
     },
     "app": {
       "title": "The Witcher 3 Atlas"
     },
     "catalog": {
       "allContainers": "All containers",
-      "alternatives": "Other story positions",
+      "alternatives": "Places later in the story",
       "always": "Always",
-      "availability": "Available at a new game",
       "containerFilter": "Filter containers by {{name}}",
       "containerKinds": "Container kinds",
       "contents": "Contents",
@@ -34,8 +53,7 @@ export default interface Resources {
         "Smith": "Blacksmith",
         "Undefined": "Unspecified"
       },
-      "day": "Day",
-      "defaultPosition": "Default position",
+      "defaultPosition": "Usual place",
       "detailsUnavailable": "Details could not be loaded.",
       "empty": "No items listed.",
       "fundType": {
@@ -74,12 +92,11 @@ export default interface Resources {
       "moreEntriesIn_other": "Show {{formatted}} more: {{section}}",
       "moreEntries_one": "+{{formatted}} more",
       "moreEntries_other": "+{{formatted}} more",
-      "night": "Night",
       "notableContainers": "Notable containers",
       "notableFilter": "Notable containers filter",
       "onMap": "Show {{name}} on the map",
       "otherContents": "Possible contents",
-      "phase": "Position {{number}}",
+      "phase": "Place {{number}}",
       "price": "Price",
       "quantity": "×{{number}}",
       "quest": "Quest",
@@ -89,20 +106,46 @@ export default interface Resources {
       "relic": "Relic or better",
       "rolls": "{{number}} of these",
       "scalesWithLevel": "Scales with level",
-      "searchLabel": "{{kind}}: {{item}}",
-      "searchLabelMore_one": "{{kind}}: {{item}} +{{count}}",
-      "searchLabelMore_other": "{{kind}}: {{item}} +{{count}}",
       "setBonuses": "Set bonuses",
       "setPieces_one": "{{number}} piece",
       "setPieces_other": "{{number}} pieces",
       "statPercent": "+{{number}} %",
       "stock": "Stock",
+      "stockFilter": "Filter stock",
+      "stockFilterPlaceholder": "Filter stock…",
+      "stockGroup": {
+        "alchemy": "Alchemy ingredients",
+        "armour": "Armour",
+        "books": "Books",
+        "components": "Crafting components",
+        "diagrams": "Diagrams",
+        "food": "Food and drink",
+        "formulae": "Formulae",
+        "gwent": "Gwent cards",
+        "horse": "Horse gear",
+        "other": "Other",
+        "potions": "Potions",
+        "upgrades": "Runestones and glyphs",
+        "weapons": "Weapons"
+      },
+      "stockGroupItems_one": "{{number}} item",
+      "stockGroupItems_other": "{{number}} items",
+      "stockGroupNumber": "({{number}})",
+      "stockNone": "Nothing in stock matches.",
       "unavailable": "Contents could not be loaded.",
       "unplaced": "Position unknown",
-      "weight": "Weight"
+      "weight": "Weight",
+      "when": {
+        "dayFromStart": "Here by day, from the start of the game.",
+        "dayLater": "Here by day, once the story has moved them here.",
+        "fromStart": "Here from the start of the game.",
+        "later": "Here once the story has moved them here.",
+        "nightFromStart": "Here at night, from the start of the game.",
+        "nightLater": "Here at night, once the story has moved them here."
+      }
     },
     "cycler": {
-      "count": "{{current}}/{{total}}",
+      "count": "{{current}} of {{total}}",
       "next": "Next {{name}} pin ({{id}})",
       "nextMerchant": "Next {{name}} merchant pin ({{id}})",
       "nextStart": "Next {{name}} start",
@@ -123,9 +166,15 @@ export default interface Resources {
     },
     "feature": {
       "card": "Selected place",
-      "close": "Deselect place",
+      "close": "Close",
       "goInside": "Go inside",
-      "quests": "Quests that start here"
+      "inside": "Inside: {{places}}.",
+      "leadsIntoBuilding": "Leads into a building.",
+      "leadsIntoCave": "Leads into a cave.",
+      "partOf_one": "Part of this quest",
+      "partOf_other": "Part of these quests",
+      "quests": "Quests that start here",
+      "titleAt": "{{name}}, {{place}}"
     },
     "filters": {
       "category": {
@@ -165,10 +214,11 @@ export default interface Resources {
       "toggle": "Show {{wiki}} guide links"
     },
     "gwent": {
-      "alsoMerchant": "Also trades here as {{kind}}.",
+      "alsoMerchant": "Also trades here as <merchant>{{kind}}</merchant>.",
       "cardIn": "{{name}}, {{section}}",
       "deck": "Deck",
       "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
+      "player": "Gwent player",
       "quest": "Quest",
       "randomCard": "A random card from the merchant's collection",
       "section": "Gwent games",
@@ -185,10 +235,10 @@ export default interface Resources {
         "quests": "Quests",
         "shared": "Shares its map with {{names}}"
       },
-      "hint": "Choose a region to open its map",
-      "intro": "An interactive map of the world of The Witcher 3: Wild Hunt.",
+      "intro": "An interactive map of The Witcher 3, read from the game's own files. Choose a region to open its map.",
       "noData": "No map data was found. Run the extractor first.",
       "otherRegions": "Other regions",
+      "otherRegionsNote": "Not on the world map: the game reaches them only through the story.",
       "regions": "Regions"
     },
     "interior": {
@@ -202,6 +252,15 @@ export default interface Resources {
       "onMap": "Indoor maps",
       "unpictured": "The game has no plan of this floor"
     },
+    "layout": {
+      "card": "Place",
+      "choose": "Choose a panel",
+      "closeSearch": "Close search",
+      "handle": "Resize the panels",
+      "openSearch": "Open search",
+      "panels": "Map panels",
+      "quests": "Quests"
+    },
     "loading": "Loading…",
     "map": {
       "cluster": {
@@ -213,6 +272,17 @@ export default interface Resources {
         "row": "{{name}} (map pin)"
       },
       "label": "Region view"
+    },
+    "mapKey": {
+      "above": "Pin on floor 2, above the floor drawn",
+      "area": "Search area: the objective is somewhere inside",
+      "below": "Pin on floor 1, below the floor drawn",
+      "group": "Nearby pins grouped: hover to list them, or zoom in",
+      "heading": "Map key",
+      "objective": "Objective of the open quest",
+      "startBaW": "Quest start, Blood and Wine",
+      "startBase": "Quest start, base game",
+      "startHoS": "Quest start, Hearts of Stone"
     },
     "nav": {
       "about": "About",
@@ -233,14 +303,18 @@ export default interface Resources {
     },
     "progress": {
       "chooseFile": "Choose progress file",
+      "chooseFirst": "Choose a progress file first to merge or replace.",
       "clear": "Clear all progress",
-      "close": "Close progress settings",
+      "close": "Close",
+      "closeLabel": "Close progress settings",
       "confirmReplace": "Replace the progress stored in this browser with this file?",
       "confirmReset": "Clear all progress stored in this browser?",
       "damaged": "Stored progress could not be read. Export a copy or use Reset progress to start over.",
       "description": "Export or import your marked places and quests as a JSON file.",
       "differentBuild": "This file is from another atlas build.",
+      "done": "Done",
       "export": "Export progress",
+      "found": "Found",
       "foundCount": "{{found}} / {{total}}",
       "foundDescription": "{{found}} of {{total}} found",
       "future": "Progress is from a newer atlas version and is read-only.",
@@ -270,12 +344,12 @@ export default interface Resources {
       "title": "Atlas progress",
       "tooLarge": "Choose a progress file no larger than {{size}} MiB.",
       "unavailable": "Could not check this file against the atlas. Try again.",
+      "unmark": "Unmark",
       "unreadable": "Some progress entries could not be read. They are kept until you reset progress."
     },
     "quests": {
       "allDone": "All objectives are done.",
       "back": "All quests",
-      "deselect": "Deselect quest",
       "empty": "This region has no quests.",
       "filter": "Filter quests",
       "filterPlaceholder": "Filter quests…",
@@ -355,38 +429,75 @@ export default interface Resources {
       "switch": "{{name}}, choose another region"
     },
     "search": {
-      "label": "Search places",
-      "noResults": "No places found",
+      "back": "Back to all results",
+      "failed": "The search could not load. Try again later.",
+      "foundIn": "Found in {{container}}",
+      "foundInCount_one": "Found in {{formatted}} place",
+      "foundInCount_other": "Found in {{formatted}} places",
+      "groups": {
+        "cards": "Gwent cards",
+        "items": "Items",
+        "people": "Merchants and characters",
+        "places": "Places",
+        "quests": "Quests"
+      },
+      "label": "Search the atlas",
+      "loading": "Loading the search…",
+      "map": "Map",
+      "more": {
+        "cards": "Show all {{formatted}} Gwent card results",
+        "items": "Show all {{formatted}} items",
+        "people": "Show all {{formatted}} merchants and characters",
+        "places": "Show all {{formatted}} places",
+        "quests": "Show all {{formatted}} quests"
+      },
+      "near": "near {{place}}",
+      "noResults": "Nothing found",
       "numbered": "{{name}} ({{number}})",
+      "picked_one": "Picked at {{formatted}} spot",
+      "picked_other": "Picked at {{formatted}} spots",
       "placeholder": "Search…",
-      "resultCount_one": "{{formatted}} place found",
-      "resultCount_other": "{{formatted}} places found",
-      "results": "Search results"
+      "placesOf": "Where to get {{name}}",
+      "resultCount_one": "{{formatted}} result found",
+      "resultCount_other": "{{formatted}} results found",
+      "results": "Search results",
+      "reward": "Reward in {{quest}}",
+      "rowLabel": "{{name}}, {{detail}}",
+      "soldBy": "Sold by {{name}}",
+      "soldByCount_one": "Sold by {{formatted}} merchant",
+      "soldByCount_other": "Sold by {{formatted}} merchants",
+      "wonFrom": "Won from {{name}}"
     },
     "shortcuts": {
       "close": "Close the card or the filter panel, or clear the selection",
-      "closeDialog": "Dismiss guide",
+      "closeDialog": "Close",
+      "closeLabel": "Close shortcuts",
       "description": "Single-key shortcuts do nothing while you type in a field.",
       "filters": "Open or close the filter panel",
       "floorDown": "Floor below",
       "floorUp": "Floor above",
+      "goInside": "Go inside the selected place (map focused)",
       "heading": "Keyboard shortcuts",
       "help": "Show this list",
       "hints": {
         "close": "Close",
         "filters": "Filters",
-        "help": "Key guide",
+        "help": "Shortcuts",
         "quests": "Quests",
         "search": "Search"
       },
       "keys": {
+        "enter": "Enter",
         "space": "Space"
       },
-      "open": "Key guide",
+      "open": "Shortcuts",
+      "pan": "Move the map (map focused)",
       "quests": "Open or close the quest panel",
+      "results": "Move through and choose search results",
       "search": "Go to the search field",
       "searchPalette": "Go to the search field, even from another field",
-      "singleKeys": "Single-key shortcuts"
+      "singleKeys": "Single-key shortcuts",
+      "zoom": "Zoom in, zoom out (map focused)"
     }
   }
 }
