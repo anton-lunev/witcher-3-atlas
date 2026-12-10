@@ -135,7 +135,7 @@ test("with indoor maps off a URL with a floor draws that level, and the picker r
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("Go inside centres and zooms to the house, draws its floor and keeps the door selected", async () => {
+test("Go inside zooms to the house, draws its floor and keeps the door selected", async () => {
   await open(`/fixture-land?x=0&y=0&res=1&sel=${DOOR}`);
   await expect.element(levelButton(GROUND)).not.toBeInTheDocument();
   const entries = history.length;
@@ -145,9 +145,10 @@ test("Go inside centres and zooms to the house, draws its floor and keeps the do
   await expect.poll(() => param("floor")).toBe("house.1");
   expect(param("sel")).toBe(DOOR);
   await expect.poll(() => Number(param("res"))).toBeLessThanOrEqual(0.5);
+  // In the part of the map the panels leave open, a few metres off the view's centre.
   await expect
-    .poll(() => [Math.round(Number(param("x"))), Math.round(Number(param("y")))])
-    .toEqual([-100, -150]);
+    .poll(() => Math.hypot(Number(param("x")) + 100, Number(param("y")) + 150))
+    .toBeLessThan(30);
   await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
   await expect.element(card()).toBeVisible();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();

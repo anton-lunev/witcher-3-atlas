@@ -33,23 +33,23 @@ import {
 
 const id = (text: string): FloorId => Schema.decodeSync(FloorId)(text);
 
-test("a pin's badge shows only when its floor is not the one drawn at its spot", () => {
+test("a pin's badge shows only when its floor is not the one drawn at its spot, and points to it", () => {
   const plans = index(PICTURELESS_INTERIORS);
-  // a building without entrances: its lowest floor is the ground floor
+  // a building without entrances: its position stands on the ground floor
   const ground = indoorAt(plans, id("attic.1"))!;
   const upstairs = indoorAt(plans, id("attic.2"))!;
-  const cave = indoorAt(INDEX, id("east.t"))!;
+  const cave = indoorAt(INDEX, id("mine.t"))!;
   expect([ground.place, upstairs.place, cave.place]).toEqual(["ground", "above", "below"]);
   expect(levelShown(undefined, new Map())).toEqual({ hidden: false, badge: undefined });
   // nothing drawn: the surface is what the map shows, so only floors off the ground say so
   expect(levelShown(ground, new Map())).toEqual({ hidden: false, badge: undefined });
   expect(levelShown(upstairs, new Map())).toEqual({
     hidden: false,
-    badge: { number: 2, place: "above" },
+    badge: { number: 2, direction: "up" },
   });
   expect(levelShown(cave, new Map())).toEqual({
     hidden: false,
-    badge: { number: 1, place: "below" },
+    badge: { number: 1, direction: "down" },
   });
   // its own level drawn: no badge
   expect(levelShown(ground, new Map([[ground.plan, 0]]))).toEqual({
@@ -57,22 +57,83 @@ test("a pin's badge shows only when its floor is not the one drawn at its spot",
     badge: undefined,
   });
   expect(levelShown(cave, new Map([[cave.plan, 0]]))).toEqual({ hidden: false, badge: undefined });
-  // another level drawn: hidden, and a floor without a picture shows with its badge
+  // another level drawn: hidden, its badge pointing from the level drawn, which the selected pin
+  // keeps; a floor without a picture shows with its badge
   expect(levelShown(ground, new Map([[ground.plan, 1]]))).toEqual({
     hidden: true,
-    badge: { number: 1, place: "ground" },
+    badge: { number: 1, direction: "down" },
   });
   expect(levelShown(upstairs, new Map([[upstairs.plan, 0]]))).toEqual({
     hidden: false,
-    badge: { number: 2, place: "above" },
+    badge: { number: 2, direction: "up" },
+  });
+  expect(levelShown(cave, new Map([[cave.plan, 1]]))).toEqual({
+    hidden: true,
+    badge: { number: 1, direction: "down" },
   });
 });
 
-test("a building's ground floor is the level of its lowest entrance", () => {
+test("no badge is a bare number: every one points up or down", () => {
+  const plans = index(PICTURELESS_INTERIORS);
+  const floors = [
+    ...PICTURELESS_INTERIORS.flatMap(({ floors }) =>
+      floors.map((floor) => indoorAt(plans, id(floor.id))),
+    ),
+    ...["deep.t", "west.t", "east.t", "far.t", "mine.t", "house.1", "house.2"].map((floor) =>
+      indoorAt(INDEX, id(floor)),
+    ),
+  ].flatMap((at) => (at === undefined ? [] : [at]));
+  const badges = floors.flatMap((at) =>
+    [new Map<string, number>(), ...at.levelNumbers.map((_, level) => new Map([[at.plan, level]]))]
+      .map((shown) => levelShown(at, shown).badge)
+      .flatMap((badge) => (badge === undefined ? [] : [badge])),
+  );
+  expect(badges.length).toBeGreaterThan(5);
+  expect(badges.filter(({ direction }) => direction !== "down" && direction !== "up")).toEqual([]);
+});
+
+test("a floor's place comes from heights: entrance, else a building's position", () => {
+  // a building's ground floor is the level its entrance stands at
   const house = findPlan(INDEX, id("house.2"));
   expect(house?.entrances.map(({ level }) => level)).toEqual([0]);
   expect(indoorAt(INDEX, id("house.1"))?.place).toBe("ground");
   expect(indoorAt(INDEX, id("house.2"))?.place).toBe("above");
+  // a cave's level that reaches its entrance's height is its entrance level; one under it lies under
+  expect(indoorAt(INDEX, id("east.t"))?.place).toBe("ground");
+  expect(indoorAt(INDEX, id("east.t"))?.building).toBe(false);
+  expect(indoorAt(INDEX, id("mine.t"))?.place).toBe("below");
+  // a cave without entrance has no ground height: its picture name tells, else nothing does
+  expect(indoorAt(INDEX, id("far.t"))?.place).toBe("below");
+  const mansion = index([
+    cavePiece("hall", { ...FAR, id: "hall.t", name: "everec_mansion_l0_entrance_hall" }),
+  ]);
+  expect(indoorAt(mansion, id("hall.t"))?.place).toBe("unknown");
+  // a cellar under a building's position is not its ground floor
+  const cellar = index([
+    interior(
+      "cellar",
+      [
+        floor("cellar.1", "fixture_cellar", { x: 0, y: 0 }, 0, rect(-5, -5, 5, 5), -2.5, 0.3),
+        floor("cellar.2", "fixture_cellar_top", { x: 0, y: 0 }, 0, rect(-5, -5, 5, 5), 2.9, 4.8),
+      ],
+      [],
+      { x: 0, y: 0, z: 2.9 },
+    ),
+  ]);
+  expect(["cellar.1", "cellar.2"].map((floor) => indoorAt(cellar, id(floor))?.place)).toEqual([
+    "below",
+    "ground",
+  ]);
+  // a house placed by its roof, every floor under its position, keeps its lowest as the ground floor
+  const roofed = index([
+    interior(
+      "roofed",
+      [floor("roofed.1", "fixture_hut", { x: 0, y: 0 }, 0, rect(-5, -5, 5, 5), 1.8, 5.2)],
+      [],
+      { x: 0, y: 0, z: 6.4 },
+    ),
+  ]);
+  expect(indoorAt(roofed, id("roofed.1"))?.place).toBe("ground");
 });
 
 // Three pieces of one cave side by side, 30 m pictures at 0.125 m per pixel (240 px), at three
@@ -153,7 +214,7 @@ const INDEX = index([
   cavePiece("east", EAST, [entrance("mouth", "east.t", "inside", 0, { x: 30, y: 0, z: 10 })]),
   cavePiece("deep", DEEP),
   cavePiece("far", FAR),
-  cavePiece("mine", OTHER, [entrance("shaft", "mine.t", "nearest", 3, { x: 12, y: 12, z: -18 })]),
+  cavePiece("mine", OTHER, [entrance("shaft", "mine.t", "nearest", 3, { x: 12, y: 12, z: -10 })]),
   cavePiece("elsewhere", { ...WEST, id: "elsewhere.t" }, [], "levels/fixture_land/other.w2l"),
   interior(
     "house",

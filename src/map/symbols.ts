@@ -12,6 +12,13 @@ import {
   disabledPinType,
   FOUND_OPACITY,
   GLOW_ROOM,
+  LEVEL_ARROW_GAP,
+  LEVEL_ARROW_HEIGHT,
+  LEVEL_ARROW_WIDTH,
+  LEVEL_BOX_HEIGHT,
+  LEVEL_BOX_INSET,
+  LEVEL_TEXT,
+  levelArrowPoints,
   MAP_SCALE,
   TWIPS_PER_PIXEL,
 } from "./pin-symbols.ts";
@@ -48,17 +55,6 @@ const LABEL_BASELINE = 34.68;
 // docs/ui.md section 12.
 const COUNT_BOX_HEIGHT = 24;
 const COUNT_BOX_INSET = 4;
-// docs/ui.md section 12: the level badge of an indoor pin, smaller than the count box and at the
-// symbol's lower right, so it is not read as a count.
-const LEVEL_BOX_HEIGHT = 18;
-const LEVEL_TEXT = 15;
-const LEVEL_BOX_INSET = 3;
-// docs/ui.md section 12: the arrow before the number, down for underground, up for upstairs.
-const LEVEL_ARROW_WIDTH = 8;
-const LEVEL_ARROW_HEIGHT = 11;
-const LEVEL_ARROW_HEAD = 5;
-const LEVEL_ARROW_SHAFT = 2;
-const LEVEL_ARROW_GAP = 2;
 // docs/ui.md section 4.5: a canvas shadow's blur is 2σ of the game's three box blurs.
 const LABEL_SHADOW_BLUR = 2 * Math.sqrt((3 * (2 ** 2 - 1)) / 12);
 const LABEL_SHADOW_DISTANCE = 1;
@@ -144,35 +140,26 @@ function drawArrow(
   y: number,
   pixelRatio: number,
 ): void {
-  const half = (LEVEL_ARROW_HEIGHT / 2) * pixelRatio;
-  const tip = down ? y + half : y - half;
-  const tail = down ? y - half : y + half;
-  const neck = down ? tip - LEVEL_ARROW_HEAD * pixelRatio : tip + LEVEL_ARROW_HEAD * pixelRatio;
-  const shaft = (LEVEL_ARROW_SHAFT / 2) * pixelRatio;
-  const wing = (LEVEL_ARROW_WIDTH / 2) * pixelRatio;
+  const left = x - (LEVEL_ARROW_WIDTH / 2) * pixelRatio;
+  const top = y - (LEVEL_ARROW_HEIGHT / 2) * pixelRatio;
   context.beginPath();
-  context.moveTo(x - shaft, tail);
-  context.lineTo(x + shaft, tail);
-  context.lineTo(x + shaft, neck);
-  context.lineTo(x + wing, neck);
-  context.lineTo(x, tip);
-  context.lineTo(x - wing, neck);
-  context.lineTo(x - shaft, neck);
+  for (const [pointX, pointY] of levelArrowPoints(down)) {
+    context.lineTo(left + pointX * pixelRatio, top + pointY * pixelRatio);
+  }
   context.closePath();
   context.fill();
 }
 
-// `below` is device px from the anchor down to the box's centre. A floor at ground level, which
-// gets a badge only when a drawn plan shows another, has no arrow.
+// `below` is device px from the anchor down to the box's centre.
 function levelSprite(
   below: number,
   text: string,
-  place: LevelBadge["place"],
+  direction: LevelBadge["direction"],
   tokens: MapTokens,
   pixelRatio: number,
 ): Sprite {
   const line = badgeLine(pixelRatio);
-  const arrow = place === "ground" ? 0 : (LEVEL_ARROW_WIDTH + LEVEL_ARROW_GAP) * pixelRatio;
+  const arrow = (LEVEL_ARROW_WIDTH + LEVEL_ARROW_GAP) * pixelRatio;
   const textWidth = measureText(text, fontOf(LEVEL_TEXT * pixelRatio, tokens)).width;
   const boxWidth = Math.ceil(
     Math.max(arrow + textWidth + 2 * LEVEL_BOX_INSET * pixelRatio, LEVEL_BOX_HEIGHT * pixelRatio),
@@ -186,16 +173,14 @@ function levelSprite(
   context.strokeStyle = tokens.accent;
   context.strokeRect(line / 2, line / 2, boxWidth - line, boxHeight - line);
   const start = (boxWidth - arrow - textWidth) / 2;
-  if (place !== "ground") {
-    context.fillStyle = tokens.accent;
-    drawArrow(
-      context,
-      place === "below",
-      start + (LEVEL_ARROW_WIDTH / 2) * pixelRatio,
-      boxHeight / 2,
-      pixelRatio,
-    );
-  }
+  context.fillStyle = tokens.accent;
+  drawArrow(
+    context,
+    direction === "down",
+    start + (LEVEL_ARROW_WIDTH / 2) * pixelRatio,
+    boxHeight / 2,
+    pixelRatio,
+  );
   drawCount(
     context,
     text,
@@ -243,6 +228,21 @@ const iconOf = (sprite: Sprite, pixelRatio: number, right = 0, down = 0): Icon =
     anchorYUnits: "pixels",
     scale: 1 / pixelRatio,
   });
+
+// A quest marker's level badge, its box centred `below` CSS px under the marker's anchor.
+export function levelBadgeIcon(
+  level: LevelBadge,
+  below: number,
+  tokens: MapTokens,
+  pixelRatio: number,
+  language: string | undefined,
+): Icon {
+  const text = formatNumber(level.number, language);
+  return iconOf(
+    levelSprite(below * pixelRatio, text, level.direction, tokens, pixelRatio),
+    pixelRatio,
+  );
+}
 
 // An Icon sized in CSS px crops a raster of ratio 2 or 3, so it takes the natural size and scales
 // down (docs/ui.md section 7.1).
@@ -321,7 +321,7 @@ export class PinStyles {
   ): Style | Array<Style> {
     return this.cached(
       this.cache,
-      `pin|${pinType}|${selected}|${hovered}|${level === undefined ? "" : `${level.place}${level.number}`}|${found}`,
+      `pin|${pinType}|${selected}|${hovered}|${level === undefined ? "" : `${level.direction}${level.number}`}|${found}`,
       () => {
         const styles =
           this.symbolStyles(pinType, selected, hovered, found) ??
@@ -340,7 +340,7 @@ export class PinStyles {
         return [
           ...(Array.isArray(styles) ? styles : [styles]),
           this.style(
-            levelSprite(below, text, level.place, this.tokens, this.pixelRatio),
+            levelSprite(below, text, level.direction, this.tokens, this.pixelRatio),
             selected || hovered,
           ),
         ];

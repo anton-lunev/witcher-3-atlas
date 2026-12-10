@@ -44,6 +44,18 @@ export function pairedMerchantOf(
   return player === undefined ? undefined : merchantsAt(player, feature)[0];
 }
 
+// The pin a selection lights on the map: a Gwent player whose pin its merchant's stands in for
+// lights the merchant's, so its pin never vanishes, on another floor or anywhere.
+export function mapSelection(
+  selected: FeatureId | undefined,
+  pins: ReadonlyArray<Feature>,
+  gwent: GwentFile | undefined,
+): FeatureId | undefined {
+  if (selected === undefined || pins.some((pin) => pin.id === selected)) return selected;
+  const merchant: string | undefined = pairedMerchantOf(gwent, selected);
+  return pins.find((pin) => pin.id === merchant)?.id ?? selected;
+}
+
 export function merchantsOf(player: GwentPlayer): ReadonlyArray<MerchantId> {
   return [...new Set((player.merchants ?? []).map((pair) => pair.merchant))];
 }

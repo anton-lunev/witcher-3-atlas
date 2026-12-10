@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import type VectorLayer from "ol/layer/Vector";
 import type VectorSource from "ol/source/Vector";
+import Point from "ol/geom/Point";
 import CircleStyle from "ol/style/Circle";
 import Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
@@ -153,4 +154,26 @@ test("a start at a place is drawn as its pin, faded once found; an area start ke
     ["mobile", `pin 20,60 0.5 ${FOUND_OPACITY}`],
     ["point", "pin 20,60 0.5 1"],
   ]);
+});
+
+test("a marker on a floor not drawn carries the level badge, an area's at its centre", () => {
+  const badged = (kind: Marker["kind"]) => ({
+    ...marker(kind, false, 0),
+    level: { number: 2, direction: "up" as const },
+  });
+  const layer = createObjectiveLayer([badged("point"), badged("area"), marker("point", false, 50)]);
+  const style = layer.getStyleFunction()!;
+  const drawn = layer
+    .getSource()!
+    .getFeatures()
+    .map((feature) => [style(feature, 1)].flat());
+  expect(drawn.map((styles) => styles.length)).toEqual([2, 2, 1]);
+  const badges = drawn.flatMap((styles) => (styles.length === 2 ? [styles[1]] : []));
+  expect(badges.map((badge) => badge instanceof Style && badge.getImage() instanceof Icon)).toEqual(
+    [true, true],
+  );
+  const area = layer.getSource()!.getFeatures()[1]!;
+  const badge = badges[1];
+  const centre = badge instanceof Style ? badge.getGeometryFunction()(area) : undefined;
+  expect(centre instanceof Point ? centre.getCoordinates() : centre).toEqual([0, 0]);
 });

@@ -31,6 +31,8 @@ export function FeatureCard({
   readonly title: string;
   // An indoor place's floor in words.
   readonly level?: string | undefined;
+  // Said under the floor when the game has no plan of it.
+  readonly levelNote?: string | undefined;
   readonly feature?: Feature | undefined;
   readonly details?: ReactNode;
   // The merchant the card shows, whose Gwent games the card then adds.
@@ -48,7 +50,9 @@ export function FeatureCard({
     <section
       ref={ref}
       aria-label={t("feature.card")}
-      aria-description={props.level}
+      aria-description={
+        props.levelNote === undefined ? props.level : `${props.level ?? ""} ${props.levelNote}`
+      }
       className={`${PANEL} w-full max-w-full lg:w-155`}
     >
       <div className="relative">
@@ -67,6 +71,9 @@ export function FeatureCard({
       </div>
       {props.level === undefined ? null : (
         <p className="mt-3.25 px-3.5 text-center text-w3-title w3-type-counter">{props.level}</p>
+      )}
+      {props.levelNote === undefined ? null : (
+        <p className="px-3.5 text-center text-w3-sub w3-type-counter">{props.levelNote}</p>
       )}
       {props.feature === undefined ? null : <FeatureDetails feature={props.feature} />}
       {props.details}

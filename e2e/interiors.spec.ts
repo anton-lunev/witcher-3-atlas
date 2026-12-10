@@ -22,10 +22,10 @@ test("Go inside on an entrance's card draws the cave on the map with a real pict
   await expect(card.getByRole("heading", { level: 3, name: "Entrance" })).toBeVisible();
   await card.getByRole("button", { name: en.feature.goInside }).click();
   const levels = page.getByRole("group", { name: en.interior.levels });
-  const underground = levels.getByRole("button", {
-    name: en.interior.levelBelow.replace("{{number}}", "1"),
+  const entranceLevel = levels.getByRole("button", {
+    name: en.interior.levelEntrance.replace("{{number}}", "1"),
   });
-  await expect(underground).toHaveAttribute("aria-pressed", "true");
+  await expect(entranceLevel).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => param(page.url(), "floor")).toBe(CAVE_FLOOR);
   await expect.poll(() => Number(param(page.url(), "res"))).toBeLessThanOrEqual(1.5);
   await expect.poll(() => pictures.length).toBeGreaterThan(0);
@@ -33,7 +33,7 @@ test("Go inside on an entrance's card draws the cave on the map with a real pict
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await page.reload();
-  await expect(underground).toHaveAttribute("aria-pressed", "true");
+  await expect(entranceLevel).toHaveAttribute("aria-pressed", "true");
   expect(param(page.url(), "floor")).toBe(CAVE_FLOOR);
   expect(pictures.every((status) => status === 200 || status === 304)).toBe(true);
 
@@ -43,5 +43,5 @@ test("Go inside on an entrance's card draws the cave on the map with a real pict
   await expect(card).toBeHidden();
   expect(param(page.url(), "sel")).toBeNull();
   expect(param(page.url(), "floor")).toBe(CAVE_FLOOR);
-  await expect(underground).toHaveAttribute("aria-pressed", "true");
+  await expect(entranceLevel).toHaveAttribute("aria-pressed", "true");
 });

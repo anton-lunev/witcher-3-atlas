@@ -18,6 +18,7 @@ import {
   clickMapUntil,
   field,
   levelButton,
+  map,
   openApp,
   restoreUrl,
   saveUrl,
@@ -28,6 +29,7 @@ const UPSTAIRS = "fixture-land/RoadSign/fixture_upstairs";
 const CROSSING = "fixture-land/RoadSign/fixture_crossing";
 const GATE = "fixture-land/Entrance/fixture_sewer_gate";
 const ATTIC_BOX = "fixture-land/RoadSign/fixture_attic_box";
+const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
 const manifest = manifestOf("fixture-land", [{ ...layerOf("regional"), resolutions: [1, 0.5] }]);
 // A hall wider than a fitted view draws, around everything else.
 const HALL = interior("hall", [
@@ -49,7 +51,7 @@ const DEEP = [
     "deep_a",
     floor(
       "deep_a.t",
-      "fixture_deep_1",
+      "fixture_deep_cave_1",
       { x: 0, y: -200 },
       0,
       rect(-10, -210, 10, -190),
@@ -62,7 +64,7 @@ const DEEP = [
     "deep_b",
     floor(
       "deep_b.t",
-      "fixture_deep_2",
+      "fixture_deep_cave_2",
       { x: 0, y: -200 },
       0,
       rect(-10, -210, 10, -190),
@@ -100,7 +102,7 @@ const TOWN = [
       5,
       [640, 640],
     ),
-    [entrance("fixture_sewer_gate", "sewer.t", "inside", 0, { x: 30, y: 230, z: 0 })],
+    [entrance("fixture_sewer_gate", "sewer.t", "inside", 0, { x: 30, y: 230, z: 8 })],
   ),
   house("house_a", -20),
   house("house_b", 0),
@@ -143,6 +145,7 @@ const files = (
         floorId: "attic.2",
       }),
       featureJson("fixture_sewer_gate", "Entrance", 30, 230, { nameStringId: "9000004" }),
+      featureJson("fixture_cave_mouth", "Entrance", -108, -100, { nameStringId: "9000005" }),
     ],
   },
   "/data/regions/fixture-land/interiors.9999999999999999.json": {
@@ -167,6 +170,7 @@ const files = (
       "9000002": "Upstairs Shrine",
       "9000003": "Attic Box",
       "9000004": "Sewer Gate",
+      "9000005": "Cave Mouth",
     },
   },
 });
@@ -188,7 +192,7 @@ const param = (name: string): string | null => new URLSearchParams(location.sear
 const open = async (url: string, interiors?: ReadonlyArray<unknown>) => {
   serve(files(interiors));
   const opened = await openApp(url);
-  await expect.element(showing(4, 4)).toBeVisible();
+  await expect.element(showing(5, 5)).toBeVisible();
   await quiet();
   return opened;
 };
@@ -204,7 +208,7 @@ test("indoor maps are on by default", async () => {
   await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
 });
 
-test("choosing an indoor pin in search draws its level and moves to the pin, not to its whole plan", async () => {
+test("choosing an indoor pin in search goes inside: it draws the pin's level and fits the plan", async () => {
   await open("/fixture-land?x=100&y=50&res=0.5");
   await field().fill("upstairs");
   await expect.element(page.getByRole("option", { name: "Upstairs Shrine" })).toBeVisible();
@@ -212,7 +216,8 @@ test("choosing an indoor pin in search draws its level and moves to the pin, not
   await expect.poll(() => param("sel")).toBe(UPSTAIRS);
   expect(param("floor")).toBe("house.2");
   await expect.element(levelButton(UPPER)).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(() => [param("x"), param("y"), param("res")]).toEqual(["-100", "-149", "0.5"]);
+  await expect.poll(() => Number(param("res"))).toBeLessThanOrEqual(0.5);
+  await expect.poll(() => Math.abs(Number(param("y")) + 150)).toBeLessThan(40);
   expect(param("floor")).toBe("house.2");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
@@ -239,12 +244,81 @@ test("a link to a floor without a picture draws its nearest pictured level and k
   await open(`/fixture-land?x=150&y=150&res=0.5&floor=attic.2&sel=${ATTIC_BOX}`);
   await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
   expect(param("floor")).toBe("attic.2");
+  // The card says the game has no plan of the pin's floor.
+  const card = page.getByRole("region", { name: en.feature.card });
+  await expect.element(card.getByText(en.interior.unpictured, { exact: true })).toBeVisible();
+  await expect
+    .element(card)
+    .toHaveAttribute("aria-description", `${UPPER} ${en.interior.unpictured}`);
+});
+
+const searchEntrance = async (on: boolean) => {
+  localStorage.setItem("atlas.interiorsOnMap", String(on));
+  await open("/fixture-land?x=100&y=50&res=4");
+  await field().fill("cave mouth");
+  await expect.element(page.getByRole("option", { name: "Cave Mouth" })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => [param("sel"), param("floor")]).toEqual([MOUTH, "cave.t"]);
+  await expect.poll(() => Number(param("res"))).toBeLessThanOrEqual(1.5);
+  await expect.element(levelButton(GROUND)).toBeVisible();
+  await field().fill("crossing");
+  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => param("sel")).toBe(CROSSING);
+};
+
+test("choosing an entrance in search goes inside its cave", async () => {
+  await searchEntrance(true);
+});
+
+test("with indoor maps off, an entrance chosen in search goes inside until a place elsewhere is chosen", async () => {
+  await searchEntrance(false);
+  await expect.poll(() => param("floor")).toBeNull();
+  await expect.element(levelButton(GROUND)).not.toBeInTheDocument();
+});
+
+test("Go inside fits the plan into the part of the map no panel covers", async () => {
+  await open(`/fixture-land?x=-100&y=-149&res=0.5&sel=${UPSTAIRS}`);
+  const card = page.getByRole("region", { name: en.feature.card });
+  await card.getByRole("button", { name: en.feature.goInside, exact: true }).click();
+  await expect.poll(() => param("floor")).toBe("house.2");
+  await expect.poll(() => Number(param("res"))).toBeLessThan(0.5);
+  await quiet();
+  const box = map().element().getBoundingClientRect();
+  const [x, y, res] = ["x", "y", "res"].map((name) => Number(param(name)));
+  // The house's widest picture, rect(-104, -154, -96, -146), on the screen.
+  const left = box.left + box.width / 2 + (-104 - x!) / res!;
+  const right = box.left + box.width / 2 + (-96 - x!) / res!;
+  const top = box.top + box.height / 2 - (-146 - y!) / res!;
+  const bottom = box.top + box.height / 2 - (-154 - y!) / res!;
+  const covers = [...document.querySelectorAll("[data-map-cover]")]
+    .map((cover) => cover.getBoundingClientRect())
+    .filter(({ width, height }) => width > 0 && height > 0);
+  expect(covers.length).toBeGreaterThan(2);
+  const overlaps = covers.filter(
+    (cover) => cover.left < right && cover.right > left && cover.top < bottom && cover.bottom > top,
+  );
+  expect(overlaps).toEqual([]);
+});
+
+test("Go inside leaves the card once the place's level is drawn", async () => {
+  await open(`/fixture-land?x=-100&y=-149&res=0.5&sel=${UPSTAIRS}`);
+  const card = page.getByRole("region", { name: en.feature.card });
+  const goInside = card.getByRole("button", { name: en.feature.goInside, exact: true });
+  await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
+  await goInside.click();
+  await expect.poll(() => param("floor")).toBe("house.2");
+  await expect.element(levelButton(UPPER)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(goInside).not.toBeInTheDocument();
+  await levelButton(GROUND).click();
+  await expect.element(goInside).toBeVisible();
 });
 
 test("a link to a plan wider than the view lands zoomed in enough to draw it", async () => {
   await open("/fixture-land?x=100&y=50&res=2&floor=hall.1", [...FIXTURE_INTERIORS, HALL]);
   await expect.poll(() => Number(param("res"))).toBeLessThanOrEqual(0.5);
-  await expect.poll(() => Math.abs(Number(param("x")))).toBeLessThan(5);
+  // Its middle in the part of the map the panels leave open, near the view's centre.
+  await expect.poll(() => Math.abs(Number(param("x")))).toBeLessThan(60);
   expect(param("floor")).toBe("hall.1");
   await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
 });

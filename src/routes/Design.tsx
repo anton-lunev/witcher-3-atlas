@@ -3,7 +3,6 @@ import "@fontsource/barlow-condensed/latin-400.css";
 import "@fontsource/barlow-condensed/latin-ext-400.css";
 import { Link } from "@tanstack/react-router";
 import { Button as LinkButton } from "@ui-sdk/react/button";
-import { ArrowDown, ArrowUp } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
@@ -16,7 +15,17 @@ import {
 } from "../data/atlas-data.ts";
 import { QuestType, type PinArt, type PinPicture, type WorldArt } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { COUNT_BOX_OFFSET, countBoxAbove } from "../map/pin-symbols.ts";
+import {
+  COUNT_BOX_OFFSET,
+  countBoxAbove,
+  LEVEL_ARROW_GAP,
+  LEVEL_ARROW_HEIGHT,
+  LEVEL_ARROW_WIDTH,
+  LEVEL_BOX_HEIGHT,
+  LEVEL_BOX_INSET,
+  LEVEL_TEXT,
+  levelArrowPoints,
+} from "../map/pin-symbols.ts";
 import {
   QuestDetailHeader,
   QuestGroupHeader,
@@ -399,15 +408,33 @@ function CountedPin(props: { readonly symbol: PinArt; readonly count: string }):
   );
 }
 
-// The level badge of an indoor pin: the arrow says underground or upstairs (docs/ui.md section 12).
+// The level badge of an indoor pin at the canvas's own sizes (docs/ui.md section 12).
 function LevelBadgeSample(props: {
-  readonly place: "below" | "above";
+  readonly direction: "down" | "up";
   readonly number: string;
 }): ReactNode {
-  const Arrow = props.place === "below" ? ArrowDown : ArrowUp;
+  const points = levelArrowPoints(props.direction === "down")
+    .map(([x, y]) => `${x},${y}`)
+    .join(" ");
   return (
-    <span className="inline-flex h-4.5 items-center gap-0.5 border border-w3-accent bg-w3-row px-0.75 text-w3-title tabular-nums w3-type-row">
-      <Arrow aria-hidden="true" className="size-3 text-w3-accent" />
+    <span
+      className="inline-flex items-center border border-w3-accent bg-w3-row leading-none text-w3-title tabular-nums"
+      style={{
+        height: LEVEL_BOX_HEIGHT,
+        gap: LEVEL_ARROW_GAP,
+        paddingInline: LEVEL_BOX_INSET,
+        fontSize: LEVEL_TEXT,
+      }}
+    >
+      <svg
+        aria-hidden="true"
+        width={LEVEL_ARROW_WIDTH}
+        height={LEVEL_ARROW_HEIGHT}
+        viewBox={`0 0 ${LEVEL_ARROW_WIDTH} ${LEVEL_ARROW_HEIGHT}`}
+        className="shrink-0 fill-w3-accent"
+      >
+        <polygon points={points} />
+      </svg>
       {props.number}
     </span>
   );
@@ -463,10 +490,10 @@ function PinBoxes(): ReactNode {
         )}
       </Box>
       <Box name="pins/level-below/rest">
-        <LevelBadgeSample place="below" number={formatNumber(1, i18n.language)} />
+        <LevelBadgeSample direction="down" number={formatNumber(1, i18n.language)} />
       </Box>
       <Box name="pins/level-above/rest">
-        <LevelBadgeSample place="above" number={formatNumber(3, i18n.language)} />
+        <LevelBadgeSample direction="up" number={formatNumber(3, i18n.language)} />
       </Box>
       <Box name="pins/label/rest">
         {first === undefined ? null : (

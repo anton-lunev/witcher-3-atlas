@@ -32,7 +32,14 @@ const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\
 export const levelButton = (page: Page, number: number) =>
   page.getByRole("group", { name: en.interior.levels }).getByRole("button", {
     name: new RegExp(
-      `^(${[en.interior.levelBelow, en.interior.levelGround, en.interior.levelAbove]
+      `^(${[
+        en.interior.levelBelow,
+        en.interior.levelGround,
+        en.interior.levelAbove,
+        en.interior.levelEntrance,
+        en.interior.levelOverEntrance,
+        en.interior.level,
+      ]
         .map((words) => escaped(words.replace("{{number}}", String(number))))
         .join("|")})$`,
     ),

@@ -16,6 +16,7 @@ import type {
   StringsFile,
   WorldPosition,
 } from "../data/schema.ts";
+import { levelShown, type IndoorAt, type LevelBadge } from "../interiors/plans.ts";
 import type { SearchEntry } from "../search/index.ts";
 
 export interface Marker {
@@ -28,6 +29,8 @@ export interface Marker {
   readonly floorId: FloorId | undefined;
   readonly featureId: FeatureId | undefined;
   readonly found?: boolean;
+  // The floor, when it is not the one drawn at the marker's spot.
+  readonly level?: LevelBadge;
   // A start's map pin.
   readonly pin?: QuestStartPin;
 }
@@ -167,6 +170,22 @@ export function mapMarkers(
       markersOf(quest.id, objective.id, objective.locations),
     ),
   ];
+}
+
+// docs/ui.md, 6.17: a marker obeys the level filter as a pin does, but the chosen quest's own stay,
+// with their floor's badge.
+export function markersOnLevels(
+  markers: ReadonlyArray<Marker>,
+  levelOf: (floor: FloorId) => IndoorAt | undefined,
+  shown: ReadonlyMap<string, number>,
+  quest: QuestId | undefined,
+): ReadonlyArray<Marker> {
+  return markers.flatMap((marker) => {
+    const at = marker.floorId === undefined ? undefined : levelOf(marker.floorId);
+    const { hidden, badge } = levelShown(at, shown);
+    if (hidden && marker.quest !== quest) return [];
+    return [badge === undefined ? marker : { ...marker, level: badge }];
+  });
 }
 
 export function entranceFor(

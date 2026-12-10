@@ -501,7 +501,7 @@ test("with indoor maps a link to a level flies to its plan and shows that level"
   localStorage.setItem("atlas.interiorsOnMap", "true");
   await open("/fixture-land?x=100&y=50&res=0.5&floor=house.2");
   await expect.element(upstairs(2)).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(() => Math.abs(Number(param("x")) + 100)).toBeLessThan(5);
+  await expect.poll(() => Math.abs(Number(param("x")) + 100)).toBeLessThan(30);
   expect(param("floor")).toBe("house.2");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await expectHover(ground(1));

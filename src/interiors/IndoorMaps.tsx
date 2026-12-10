@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -10,14 +10,15 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import type OlView from "ol/View";
+import type OlMap from "ol/Map";
+import { containsXY, intersects } from "ol/extent";
 import type { FloorId, InteriorId, InteriorIndex } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { useMap } from "../map/MapContext.ts";
 import { interiorsOnMapAtom } from "../state/preferences.ts";
 import { useRegionSearch } from "../state/url.ts";
 import { PANEL } from "../ui/classes.ts";
-import { flyInside } from "./go-inside.ts";
+import { flyInside, openMiddle } from "./go-inside.ts";
 import { focusedPlanAtom, shownLevelsAtom } from "./indoor-state.ts";
 import { levelWords } from "./level-words.ts";
 import {
@@ -28,12 +29,12 @@ import {
 } from "./overlay.ts";
 import {
   findPlan,
-  indoorLevel,
+  indoorAt,
   isBuilding,
   nearestLevel,
   planAt,
+  planExtent,
   plansOf,
-  settlementCaves,
   type Plan,
 } from "./plans.ts";
 
@@ -58,14 +59,15 @@ function levelIn(plan: Plan, chosen: Plan | undefined, floor: FloorId | undefine
   return plan === chosen && floor !== undefined ? nearestLevel(plan, floor) : 0;
 }
 
-// What the view shows of the plans: the one under its centre, and which kinds are drawn at its
-// zoom. A string, so the snapshot compares by value.
+// What the view shows of the plans: the one in focus, and which kinds are drawn at its zoom. A
+// string, so the snapshot compares by value.
 function viewSnapshot(
-  view: OlView,
+  map: OlMap,
   index: InteriorIndex,
   chosen: Plan | undefined,
   on: boolean,
 ): string {
+  const view = map.getView();
   const [x, y] = view.getCenter() ?? [];
   const resolution = view.getResolution();
   if (x === undefined || y === undefined || resolution === undefined) return "";
@@ -73,9 +75,18 @@ function viewSnapshot(
   const caves = resolution <= CAVE_MAX_RESOLUTION;
   const buildings = resolution <= BUILDING_MAX_RESOLUTION;
   const drawn = drawnBy(index, chosen, caves, buildings, on);
-  // A chosen settlement cave keeps the focus over the houses above it, or zooming in would drop it.
-  const kept = chosen !== undefined && settlementCaves(index).has(chosen.id) ? chosen : undefined;
-  const focus = planAt(plansOf(index), { x, y }, drawn, kept);
+  // The chosen plan keeps the focus while it holds the view's centre or reaches the middle of the
+  // part of the map no panel covers, where "Go inside" puts it; so a chosen settlement cave stays
+  // in focus over the houses above it.
+  const chosenExtent = chosen === undefined ? undefined : planExtent(chosen);
+  const middle = chosenExtent === undefined ? undefined : openMiddle(map);
+  const kept =
+    chosen !== undefined &&
+    chosenExtent !== undefined &&
+    drawn(chosen) &&
+    (containsXY([...chosenExtent], x, y) ||
+      (middle !== undefined && intersects([...chosenExtent], middle)));
+  const focus = kept ? chosen : planAt(plansOf(index), { x, y }, drawn);
   return JSON.stringify([focus?.id ?? null, caves, buildings]);
 }
 
@@ -124,7 +135,7 @@ export function IndoorMaps(props: {
       map.on("moveend", changed);
       return () => map.un("moveend", changed);
     },
-    () => viewSnapshot(map.getView(), index, asked, on),
+    () => viewSnapshot(map, index, asked, on),
   );
   const { focusId, caves, buildings } = parseSnapshot(snapshot);
   const focus = focusId === undefined ? undefined : plans.find(({ id }) => id === focusId);
@@ -186,7 +197,7 @@ export function IndoorMaps(props: {
   // A view animation ends in one moveend, which is the fly's landing whether or not it changed plan.
   // A selected pin's floor stays while the pin is selected.
   const forgetStaleFloor = useEffectEvent(() => {
-    const now = parseSnapshot(viewSnapshot(map.getView(), index, asked, on)).focusId;
+    const now = parseSnapshot(viewSnapshot(map, index, asked, on)).focusId;
     const was = lastFocus.current;
     lastFocus.current = now;
     if (flying.current) {
@@ -224,7 +235,7 @@ function LevelPicker(props: {
   const { t, i18n } = useTranslation();
   const choices = props.plan.levels.flatMap((members) =>
     members.slice(0, 1).flatMap(({ id }) => {
-      const at = indoorLevel(props.index, id);
+      const at = indoorAt(props.index, id);
       return at === undefined ? [] : [{ id, at }];
     }),
   );
@@ -251,6 +262,7 @@ function LevelPicker(props: {
             render={<button type="button" className={LEVEL_BUTTON} />}
           >
             {at.place === "below" ? <ArrowDown aria-hidden="true" className={ARROW} /> : null}
+            {at.place === "ground" ? <Minus aria-hidden="true" className={ARROW} /> : null}
             {at.place === "above" ? <ArrowUp aria-hidden="true" className={ARROW} /> : null}
             {formatNumber(at.number, i18n.resolvedLanguage)}
           </Toggle>

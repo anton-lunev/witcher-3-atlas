@@ -32,7 +32,8 @@ export function PinTooltip(props: {
   const { t, i18n } = useTranslation();
   const name = featureLabel(props.feature, strings, legend);
   const at = indoorAt(index, props.feature.floorId);
-  const level = at === undefined ? undefined : levelWords(t, at, i18n.language);
+  const level = at === undefined ? undefined : levelWords(t, at, i18n.resolvedLanguage);
+  const note = at?.unpictured === true ? t("interior.unpictured") : undefined;
   const { x, y } = props;
   useLayoutEffect(() => {
     const tip = box.current;
@@ -44,7 +45,7 @@ export function PinTooltip(props: {
     const top = Math.min(y - height / 2, area.clientHeight - height);
     tip.style.left = `${Math.round(Math.max(left, 0))}px`;
     tip.style.top = `${Math.round(Math.max(top, 0))}px`;
-  }, [x, y, name, level]);
+  }, [x, y, name, level, note]);
   return (
     <div
       ref={box}
@@ -53,6 +54,7 @@ export function PinTooltip(props: {
     >
       {name}
       {level === undefined ? null : <span className="block text-w3-sub">{level}</span>}
+      {note === undefined ? null : <span className="block text-w3-sub">{note}</span>}
     </div>
   );
 }

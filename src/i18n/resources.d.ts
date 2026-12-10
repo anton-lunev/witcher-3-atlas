@@ -158,11 +158,15 @@ export default interface Resources {
       "scrollCue": "Scroll the map to see every region"
     },
     "interior": {
+      "level": "Floor {{number}}",
       "levelAbove": "Floor {{number}} (upstairs)",
       "levelBelow": "Floor {{number}} (underground)",
+      "levelEntrance": "Floor {{number}} (entrance level)",
       "levelGround": "Floor {{number}} (ground floor)",
+      "levelOverEntrance": "Floor {{number}} (above the entrance)",
       "levels": "Indoor levels",
-      "onMap": "Indoor maps"
+      "onMap": "Indoor maps",
+      "unpictured": "The game has no plan of this floor"
     },
     "loading": "Loading…",
     "map": {

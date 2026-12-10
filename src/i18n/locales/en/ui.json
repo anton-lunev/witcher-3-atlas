@@ -151,7 +151,11 @@
     "levels": "Indoor levels",
     "levelBelow": "Floor {{number}} (underground)",
     "levelGround": "Floor {{number}} (ground floor)",
-    "levelAbove": "Floor {{number}} (upstairs)"
+    "levelAbove": "Floor {{number}} (upstairs)",
+    "levelEntrance": "Floor {{number}} (entrance level)",
+    "levelOverEntrance": "Floor {{number}} (above the entrance)",
+    "level": "Floor {{number}}",
+    "unpictured": "The game has no plan of this floor"
   },
   "search": {
     "numbered": "{{name}} ({{number}})",

@@ -47,7 +47,7 @@ import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
 import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
 import { shownLevelsAtom } from "../interiors/indoor-state.ts";
 import { levelWords } from "../interiors/level-words.ts";
-import { findPlan, indoorAt, settlementCaves } from "../interiors/plans.ts";
+import { findPlan, indoorAt, nearestLevel, settlementCaves } from "../interiors/plans.ts";
 import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { entranceFloors } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
@@ -56,7 +56,7 @@ import { countFeatures, OWN_SWITCH_FILTERS } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { moveTo, prefersReducedMotion } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
-import { mapMarkers, type Focus } from "../quests/model.ts";
+import { mapMarkers, markersOnLevels, type Focus } from "../quests/model.ts";
 import { ObjectiveLayer } from "../quests/ObjectiveLayer.tsx";
 import { QuestPanel } from "../quests/QuestPanel.tsx";
 import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
@@ -86,7 +86,7 @@ import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
-import { pairedMerchantOf, withoutPairedPlayers } from "../gwent/pairing.ts";
+import { mapSelection, pairedMerchantOf, withoutPairedPlayers } from "../gwent/pairing.ts";
 import { CatalogFilters } from "../ui/CatalogFilters.tsx";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
@@ -343,6 +343,17 @@ function RegionPage(): ReactNode {
     selectedFloor === undefined || (selected !== undefined && floors.has(selected.id))
       ? undefined
       : indoorAt(index, selectedFloor);
+  const selectedPlan =
+    index === undefined || selectedFloor === undefined ? undefined : findPlan(index, selectedFloor);
+  const chosenPlan =
+    index === undefined || search.floor === undefined ? undefined : findPlan(index, search.floor);
+  // Go inside leaves the card once the user is in the place's plan at its level; a plan drawn by
+  // zoom alone keeps it, as Go inside still fits the plan and writes the floor.
+  const inside =
+    selectedPlan !== undefined &&
+    selectedFloor !== undefined &&
+    chosenPlan?.id === selectedPlan.id &&
+    shownLevels.get(selectedPlan.id) === nearestLevel(selectedPlan, selectedFloor);
   const indoorPins = {
     levelOf: index === undefined ? noIndoorLevel : indoorLevels(index),
     shown: shownLevels,
@@ -356,12 +367,20 @@ function RegionPage(): ReactNode {
       ? floor
       : undefined;
   };
+  // Without indoor maps the interior Go inside drew stays only while the choices are in it.
   const selectPin = (feature: Pick<Feature, "id" | "position" | "floorId">, move = true) => {
-    const floor = indoorMaps ? (feature.floorId ?? townCaveFloor(feature)) : undefined;
-    setSearch(floor === undefined ? { sel: feature.id } : { sel: feature.id, floor }, {
-      replace: true,
-      state: { focusedObjective: undefined },
-    });
+    const own = feature.floorId ?? townCaveFloor(feature);
+    const ownPlan = index === undefined || own === undefined ? undefined : findPlan(index, own);
+    const floor =
+      indoorMaps || (ownPlan !== undefined && ownPlan.id === chosenPlan?.id) ? own : undefined;
+    setSearch(
+      floor === undefined
+        ? indoorMaps
+          ? { sel: feature.id }
+          : { sel: feature.id, floor: undefined }
+        : { sel: feature.id, floor },
+      { replace: true, state: { focusedObjective: undefined } },
+    );
     if (move && map !== undefined) moveTo(map.getView(), [feature.position.x, feature.position.y]);
   };
   const selectMerchant = (position: number) => {
@@ -452,6 +471,7 @@ function RegionPage(): ReactNode {
           </div>
         </div>
         <div
+          data-map-cover="left"
           className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-w3-legend-wide lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
         >
           <SearchBox
@@ -471,13 +491,18 @@ function RegionPage(): ReactNode {
                 const point = catalog.selectHerb(entry.id);
                 if (point !== undefined) {
                   const { floorId, ...place } = point;
-                  selectPin({ ...place, ...(floorId === undefined ? {} : { floorId }) });
+                  if (floorId === undefined) selectPin(place);
+                  else indoor.goInside(floorId, place.id);
                 }
                 return;
               }
               const feature =
                 pinById(entry.id) ?? pinById(pairedMerchantOf(gwent, featureId(entry.id)));
-              if (feature !== undefined) selectPin(feature);
+              // An entrance or an indoor place goes inside, as a press on its pin does.
+              const inner =
+                feature === undefined ? undefined : (floors.get(feature.id) ?? feature.floorId);
+              if (feature !== undefined && inner !== undefined) indoor.goInside(inner, feature.id);
+              else if (feature !== undefined) selectPin(feature);
               else {
                 const id = catalog.searchMerchants.find((merchant) => merchant.id === entry.id)?.id;
                 if (id !== undefined) setSearch({ sel: featureId(id) }, { replace: true });
@@ -487,6 +512,7 @@ function RegionPage(): ReactNode {
         </div>
         <Collapsible
           ref={journalBox}
+          data-map-cover={questsOpen ? "right" : undefined}
           open={questsOpen}
           onOpenChange={setQuestsOpen}
           className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-16.25 lg:right-w3-journal-right lg:bottom-w3-journal-bottom lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
@@ -557,7 +583,7 @@ function RegionPage(): ReactNode {
           </div>
           <CollapsiblePanel
             keepMounted
-            render={<section aria-label={t("filters.heading")} />}
+            render={<section aria-label={t("filters.heading")} data-map-cover="left" />}
             className={`${PART} lg:bottom-46.25 lg:left-15`}
           >
             <div
@@ -618,7 +644,7 @@ function RegionPage(): ReactNode {
             <FeatureLayer
               features={mapPins}
               filters={filters}
-              selected={search.sel}
+              selected={mapSelection(search.sel, mapPins, gwent)}
               art={art}
               labels={labels}
               indoor={indoorPins}
@@ -658,11 +684,11 @@ function RegionPage(): ReactNode {
           )}
           {quests === undefined ? null : (
             <ObjectiveLayer
-              markers={mapMarkers(
-                quests.quests,
+              markers={markersOnLevels(
+                mapMarkers(quests.quests, search.quest, spoilers, filters.hiddenQuestTypes ?? []),
+                (floor) => indoorAt(index, floor),
+                shownLevels,
                 search.quest,
-                spoilers,
-                filters.hiddenQuestTypes ?? [],
               ).flatMap((marker) => {
                 const key =
                   marker.source === "start"
@@ -732,14 +758,18 @@ function RegionPage(): ReactNode {
           <div
             key={vendor?.id ?? search.sel}
             ref={cardBox}
+            data-map-cover="bottom"
             className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
           >
             <FeatureCard
               ref={revealOnPhone}
               title={selectedLabel}
               level={
-                selectedAt === undefined ? undefined : levelWords(t, selectedAt, i18n.language)
+                selectedAt === undefined
+                  ? undefined
+                  : levelWords(t, selectedAt, i18n.resolvedLanguage)
               }
+              levelNote={selectedAt?.unpictured === true ? t("interior.unpictured") : undefined}
               feature={selected}
               merchant={vendor?.id}
               guideTitle={guideTitle}
@@ -772,7 +802,9 @@ function RegionPage(): ReactNode {
                 )
               }
               onGoInside={
-                selectedFloor === undefined ? undefined : () => indoor.goInside(selectedFloor)
+                selectedFloor === undefined || inside
+                  ? undefined
+                  : () => indoor.goInside(selectedFloor)
               }
               onClose={clearSelection}
             />

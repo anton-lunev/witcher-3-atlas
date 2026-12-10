@@ -83,7 +83,7 @@ test("every image a pin style draws is its own hit-detection image, without a ca
   const icons = [
     ...allOf(styles),
     styles.pin("RoadSign", true),
-    styles.pin("RoadSign", false, true, { number: 2, place: "below" }),
+    styles.pin("RoadSign", false, true, { number: 2, direction: "down" }),
     styles.cluster(3, "RoadSign", false, true),
   ].flatMap(iconsOf);
   expect(
@@ -109,10 +109,10 @@ test("a found pin uses its disabled frame or dims its normal sprite", async () =
   expect(dimmed?.getOpacity()).toBe(0.45);
 });
 
-test("a level badge carries an arrow, down for underground and up for upstairs, and none on the ground floor", () => {
+test("a level badge always carries an arrow, down or up from the floor drawn", () => {
   const styles = new PinStyles(ART, readMapTokens(document.documentElement), 2, () => "en");
-  const badge = (place: "below" | "ground" | "above") => {
-    const icon = iconsOf(styles.pin("RoadSign", false, false, { number: 1, place })).at(-1);
+  const badge = (direction: "down" | "up") => {
+    const icon = iconsOf(styles.pin("RoadSign", false, false, { number: 1, direction })).at(-1);
     const image = icon?.getImage(2);
     if (!(image instanceof HTMLCanvasElement)) throw new Error("the badge is not a canvas");
     return image;
@@ -130,13 +130,11 @@ test("a level badge carries an arrow, down for underground and up for upstairs, 
     }
     throw new Error("the badge has no ink");
   };
-  const down = headRows(badge("below"));
-  const up = headRows(badge("above"));
+  const down = headRows(badge("down"));
+  const up = headRows(badge("up"));
   expect(down.rows.every((y) => y > down.middle)).toBe(true);
   expect(up.rows.every((y) => y < up.middle)).toBe(true);
-  // the ground floor's badge is the number alone, so narrower
-  expect(badge("ground").width).toBeLessThan(badge("below").width);
-  expect(badge("below").width).toBe(badge("above").width);
+  expect(badge("down").width).toBe(badge("up").width);
 });
 
 test("a raster picture is drawn at its device size, scaled down by the ratio", async () => {

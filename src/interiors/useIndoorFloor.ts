@@ -13,7 +13,7 @@ export function useIndoorFloor(args: {
   readonly map: OlMap | undefined;
 }) {
   const focusId = useAtomValue(focusedPlanAtom);
-  const { search, setSearch } = useRegionSearch();
+  const { search, setSearch, writeSearch } = useRegionSearch();
   const { index, map } = args;
   const focus =
     index === undefined || focusId === undefined
@@ -37,14 +37,17 @@ export function useIndoorFloor(args: {
   return {
     floorDown: stepTo(at - 1),
     floorUp: stepTo(at + 1),
-    // One write for the floor and the place, which stays selected.
+    // One write for the floor and the place, which stays selected; the flight waits a frame for
+    // the place's card, which it keeps clear of.
     goInside: (floor: FloorId, feature?: FeatureId) => {
-      setSearch(feature === undefined ? { floor } : { floor, sel: feature }, {
+      const plan = index === undefined ? undefined : findPlan(index, floor);
+      void writeSearch(feature === undefined ? { floor } : { floor, sel: feature }, {
         replace: true,
         state: { focusedObjective: undefined },
+      }).then(() => {
+        if (map !== undefined && plan !== undefined)
+          requestAnimationFrame(() => flyInside(map, plan));
       });
-      const plan = index === undefined ? undefined : findPlan(index, floor);
-      if (map !== undefined && plan !== undefined) flyInside(map, plan);
     },
   };
 }
