@@ -24,7 +24,7 @@ import {
 } from "./paint.ts";
 
 // docs/ui.md section 5.2: what lies under the map's translucent panels, darkest and lightest.
-const BASES = [hex("#040404"), hex("#c9b48a")] as const;
+const BASES = [hex("#000000"), hex("#c9b48a")] as const;
 const HINT_BASES = [hex("#000000"), hex("#ffffff")] as const;
 const NOTHING: Colour = { r: 0, g: 0, b: 0, a: 0 };
 

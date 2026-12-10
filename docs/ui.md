@@ -41,7 +41,7 @@ Surfaces:
 
 | Token | Value | Source | Used for |
 |---|---|---|---|
-| `--w3-screen` | `#040404` | game files (frame.background fill; the game adds a fog bitmap over it) | Page background |
+| `--w3-screen` | `#000000` | the map vignette's outermost colour (owner, 2026-12-09); the game's frame.background fill is `#040404` under a fog bitmap, which left a visible seam where the vignette ends | Page background |
 | `--w3-panel` | `rgb(14 13 12 / 0.898)` | game files (map frames 616, 595, 790, 650: #0e0d0c at 0xe5) | Panel fill of every map panel, tooltip, buttons |
 | `--w3-panel-solid` | `#0e0d0c` | game files (same colour; group header band, up) | Closed group header, popover |
 | `--w3-row` | `rgb(0 0 0 / 0.749)` | game files (legend row band and tracker objective rows, #000000 at 0xbf) | Legend band, tracker rows, cluster badge |
@@ -377,7 +377,7 @@ Checked check box (atlas rule, 2026-12-09). The game's checked frame (overlay 40
 
 ### 5.2 Contrast
 
-WCAG 2.2 ratios, computed for this revision. Translucent surfaces are composited over the darkest background they sit on (`--w3-screen` #040404) and over the lightest large area of the painted map, parchment #c9b48a. Text needs 4.5:1, or 3:1 at 24 px and above; control edges, focus indicators and meaningful symbols need 3:1.
+WCAG 2.2 ratios, computed for this revision. Translucent surfaces are composited over the darkest background they sit on (`--w3-screen` #000000) and over the lightest large area of the painted map, parchment #c9b48a. Text needs 4.5:1, or 3:1 at 24 px and above; control edges, focus indicators and meaningful symbols need 3:1.
 
 | Foreground | Lowest pair | Ratio |
 |---|---|---|
@@ -415,7 +415,7 @@ The atlas draws the game's colours. These fail WCAG 2.2 where they appear:
 | Second line `#7f7f7f` | Quest rows | 4.15 over the light map, 4.85 on the solid panel | Drawn as the game; the journal's rows sit on dark panels, not over the map |
 | Selection pulse low point 0.398 | Every selection | decorative | The focus indicator is the accent outline, not the pulse |
 
-Three more pairs fail when measured in the browser. `tests/contrast/contrast.browser.test.tsx` reads the colours that `getComputedStyle` reports, composites the background colour and opacity of each element the text sits inside, and a dialog's backdrop, onto the two bases of section 5.2 (`#040404` and parchment `#c9b48a`), and keeps the lower ratio. It cannot see bitmaps. The vignette over the map's edges is black, so for the pairs over the map the light-map figure is a worst case. The test holds each ratio below to within 0.05.
+Three more pairs fail when measured in the browser. `tests/contrast/contrast.browser.test.tsx` reads the colours that `getComputedStyle` reports, composites the background colour and opacity of each element the text sits inside, and a dialog's backdrop, onto the two bases of section 5.2 (`#000000` and parchment `#c9b48a`), and keeps the lower ratio. It cannot see bitmaps. The vignette over the map's edges is black, so for the pairs over the map the light-map figure is a worst case. The test holds each ratio below to within 0.05.
 
 | Pair | The game's colour | Measured, dark / light map | Needs | Smallest change that passes |
 |---|---|---|---|---|
