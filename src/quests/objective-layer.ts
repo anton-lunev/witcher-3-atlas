@@ -101,8 +101,9 @@ const markStyles = new WeakMap<VectorLayer<VectorSource>, Map<string, Style | un
 // little down, in CSS px; the picture's own box holds glow room, so it cannot place it.
 const MARK_SIDE = 6;
 const MARK_DOWN = -2;
-// From the first zoom step in from a region's whole view; at the whole view the letters crowd.
-const MARK_RESOLUTION = 1.6;
+// From the first zoom step in from the view's zoom-out limit, on any region and screen; at the
+// whole view the letters crowd. A step is at least a factor of √2, so 1 % separates the two.
+const MARK_STEP = 1.01;
 
 function isQuestType(type: unknown): type is keyof typeof TYPE_MARK_KEYS {
   return typeof type === "string" && Object.hasOwn(TYPE_MARK_KEYS, type);
@@ -316,8 +317,9 @@ export function createObjectiveLayer(
           : kind === "area"
             ? [shapeStyle(layer, feature, kind), ...pinned]
             : pinned;
+      const whole = layer.getMapInternal()?.getView().getMaxResolution() ?? Infinity;
       const mark =
-        pin === undefined || resolution > MARK_RESOLUTION ? undefined : markStyle(layer, feature);
+        pin === undefined || resolution * MARK_STEP > whole ? undefined : markStyle(layer, feature);
       const marked = mark === undefined ? shapes : [...shapes, mark];
       const level: unknown = feature.get("level");
       if (isLevel(level)) return [...marked, badgeStyle(layer, level)];

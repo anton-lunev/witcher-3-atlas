@@ -1,4 +1,6 @@
 import { Schema } from "effect";
+import OlMap from "ol/Map";
+import View from "ol/View";
 import type VectorLayer from "ol/layer/Vector";
 import type VectorSource from "ol/source/Vector";
 import Point from "ol/geom/Point";
@@ -263,7 +265,11 @@ test("a start carries its quest type's letter from the first zoom step in, not a
     [layer.getStyleFunction()?.(feature, resolution) ?? []]
       .flat()
       .filter((style) => style.getImage() instanceof Icon).length;
-  expect(icons(1)).toBe(2);
-  expect(icons(1.6)).toBe(2);
-  expect(icons(2)).toBe(1);
+  // The whole view is the view's zoom-out limit, whatever the region and screen.
+  for (const whole of [11.8, 3.09, 0.98]) {
+    const map = new OlMap({ layers: [layer], view: new View({ resolutions: [whole, whole / 2] }) });
+    expect(icons(whole)).toBe(1);
+    expect(icons(whole / 2)).toBe(2);
+    map.setLayers([]);
+  }
 });
