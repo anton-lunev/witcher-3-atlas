@@ -1,10 +1,13 @@
 import { type Page, type Request, expect, test } from "@playwright/test";
+import { en } from "./catalog.ts";
 import { type JourneyStage, levelButton, param, questJourney } from "./quest-journey.ts";
 
 const INDOOR = "Go inside the hog hut.";
 /** The floor of the objective's pin `sq107_pin_vault_gate`, and its number in its interior. */
 const INDOOR_FLOOR = "384E5191-4698148C-31CECDBE-D30D263A.61A9E9EF-452F6EE7-5855D2A4-7F117EF2";
 const INDOOR_FLOOR_NUMBER = 1;
+// The floor's picture. Its interior has only this floor, so its plan has one level and no picker.
+const INDOOR_PICTURE = "/de25_treasure_vault.webp";
 const SHOTS = "reference/review/quest-journey";
 const VIEWPORTS = [
   { name: "desktop", width: 1920, height: 1080 },
@@ -53,7 +56,8 @@ const twoFrames = (page: Page): Promise<void> =>
  * Whether a stage's action makes the map ask for new pictures. Going inside (stage 5) zooms in and
  * draws the floor's picture; the reload (stage 6) loads its view again; Back (stage 7) loads the
  * tiles of its view in the document the reload made. Moving the camera to the entrance (stage 3)
- * keeps the zoom, and the whole region is already drawn, so it may load none.
+ * keeps the zoom, and the whole region is already drawn, so it may load none. On a phone the plan
+ * fits at about the zoom the objective chose, among tiles and a plan picture already loaded.
  */
 const NEW_PICTURES: Partial<Record<JourneyStage, "required" | "optional">> = {
   "3-entrance": "optional",
@@ -94,6 +98,12 @@ test.describe("the quest journey on Velen", () => {
     test(`Fools' Gold from search to the hog hut, ${viewport.name}`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       const pictures = watchPictures(page);
+      const loaded: Array<string> = [];
+      page.on("response", (response) => {
+        if (isPicture(response.request()) && [200, 304].includes(response.status()))
+          loaded.push(new URL(response.url()).pathname);
+      });
+      const floorLoaded = (): boolean => loaded.some((path) => /\/floors-|\/plans-/.test(path));
       // The pictures started before the next stage's action: counted after each shot.
       let mark = 0;
       await questJourney(
@@ -107,17 +117,28 @@ test.describe("the quest journey on Velen", () => {
         },
         async (stage) => {
           if (stage === "5-floor") {
-            // The entrance can be linked to another floor of the interior: choose the objective's.
-            if (param(page, "floor") !== INDOOR_FLOOR) {
-              await levelButton(page, INDOOR_FLOOR_NUMBER).click();
-              await expect.poll(() => param(page, "floor")).toBe(INDOOR_FLOOR);
+            // The picker renders with the plan, so it is counted once a floor's picture loaded.
+            await expect.poll(floorLoaded, { timeout: 15_000 }).toBe(true);
+            const levels = page.getByRole("group", { name: en.interior.levels });
+            if ((await levels.count()) > 0) {
+              // The entrance can be linked to another floor of the interior: choose the objective's.
+              if (param(page, "floor") !== INDOOR_FLOOR) {
+                await levelButton(page, INDOOR_FLOOR_NUMBER).click();
+                await expect.poll(() => param(page, "floor")).toBe(INDOOR_FLOOR);
+              }
+              await expect(levelButton(page, INDOOR_FLOOR_NUMBER)).toHaveAttribute(
+                "aria-pressed",
+                "true",
+              );
+            } else {
+              expect(param(page, "floor")).toBe(INDOOR_FLOOR);
+              await expect
+                .poll(() => loaded.some((path) => path.endsWith(INDOOR_PICTURE)))
+                .toBe(true);
             }
-            await expect(levelButton(page, INDOOR_FLOOR_NUMBER)).toHaveAttribute(
-              "aria-pressed",
-              "true",
-            );
           }
-          const expected = NEW_PICTURES[stage];
+          const expected =
+            viewport.name === "phone" && stage === "5-floor" ? "optional" : NEW_PICTURES[stage];
           await settle(page, pictures, mark, expected);
           await shot(page, viewport.name, stage);
           mark = pictures.started();

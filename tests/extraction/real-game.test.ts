@@ -31,7 +31,12 @@ import { readLootIndex } from "../../tools/extract/loot.ts";
 import { readMapSettings } from "../../tools/extract/map-settings.ts";
 import { createMerchantCollector } from "../../tools/extract/merchants.ts";
 import { readPinFile } from "../../tools/extract/pins.ts";
-import { createTagIndex, readQuestSources, resolveQuests } from "../../tools/extract/quests.ts";
+import {
+  createTagIndex,
+  playOrderOf,
+  readQuestSources,
+  resolveQuests,
+} from "../../tools/extract/quests.ts";
 import { type RegionSource, discoverRegions, readAreas } from "../../tools/extract/regions.ts";
 import {
   PIN_MOVIE,
@@ -1320,6 +1325,143 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(actual?.z).toBeCloseTo(z, 3);
   };
 
+  test("objectives in play order", { timeout: 900_000 }, () => {
+    const game = openGame(root!);
+    const sources = readQuestSources(game, discoverRegions(game));
+    const english = readStringTable(game.stringTable("en"));
+    const listed = sources.journals.filter(
+      (journal) => journal.area !== undefined && journal.phases.flat().length > 0,
+    );
+    const titleOf = (journal: (typeof listed)[number]) =>
+      english.strings.get(journal.titleStringId ?? -1) ?? "";
+    // Each line in play order, and whether the graph reaches it.
+    const linesOf = (journal: (typeof listed)[number]) => {
+      const objectives = journal.phases.flat();
+      const steps = sources.objectiveSteps?.get(journal.guid);
+      const { ranks } = playOrderOf(
+        steps,
+        objectives.map(({ guid }) => guid),
+      );
+      const lines = objectives
+        .map(({ guid, titleStringId }, order) => ({
+          text: english.strings.get(titleStringId ?? -1)?.trim() ?? "",
+          reached: steps?.has(guid) ?? false,
+          rank: ranks?.[order] ?? order,
+        }))
+        .filter(({ text }) => text !== "")
+        .toSorted((a, b) => a.rank - b.rank);
+      return { lines, ordered: ranks !== undefined };
+    };
+    const played = (title: string): ReadonlyArray<string> =>
+      linesOf(listed.find((journal) => titleOf(journal) === title)!).lines.map(({ text }) => text);
+    // The first three lines of one text each, as the journal shows them unrevealed.
+    const shown = (title: string) => [...new Set(played(title))].slice(0, 3);
+    const contracts = listed.filter((journal) => journal.type === "contract").map(titleOf);
+    expect(contracts).toHaveLength(35);
+    const late = /^(Kill|Defeat|Take a trophy|Collect|Chase down and kill|Find the .* and kill)/;
+    expect(contracts.filter((title) => late.test(played(title)[0] ?? ""))).toEqual([]);
+    const rewarded = contracts.filter((title) =>
+      played(title).some((text) => /reward/i.test(text)),
+    );
+    expect(rewarded).toHaveLength(26);
+    // Among the steps the graph reaches, the reward is last but in these (docs/data-sources.md,
+    // Objective play order).
+    const reachedLines = (title: string) =>
+      linesOf(listed.find((journal) => titleOf(journal) === title)!)
+        .lines.filter(({ reached }) => reached)
+        .map(({ text }) => text);
+    expect(
+      rewarded
+        .filter((title) => !/reward/i.test(reachedLines(title).at(-1) ?? "reward"))
+        .toSorted(),
+    ).toEqual(
+      [
+        // The reward waits on a fact set after the fight, which the walk does not follow.
+        "Contract: Devil by the Well",
+        // A step the player can meet at any time, or on another branch.
+        "Contract: Deadly Delights",
+        "Contract: The Creature from Oxenfurt Forest",
+        // An optional step, or one told after the reward.
+        "Contract: Bovine Blues",
+        "Contract: Here Comes the Groom",
+        // A step at the reward's own depth, which the journal lists after the reward.
+        "Contract: Missing Miners",
+        "Contract: Muire D'yaeblen",
+        "Contract: Phantom of the Trade Route",
+      ].toSorted(),
+    );
+    // Ratchets on the order the journal shows, steps the graph never reaches last: a better walk
+    // lowers them, a worse one fails.
+    expect(
+      rewarded.filter((title) => !/reward/i.test(played(title).at(-1)!)).length,
+    ).toBeLessThanOrEqual(15);
+    const kill = /^(Kill|Defeat|Take a trophy|Chase down and kill)/;
+    const investigation = /Witcher Senses|^(Follow|Talk|Find|Examine)/;
+    const killFirst = contracts.filter((title) => {
+      const lines = played(title);
+      const first = lines.findIndex((text) => kill.test(text));
+      return (
+        first >= 0 &&
+        lines.findLastIndex((text) => investigation.test(text) && !kill.test(text)) > first
+      );
+    });
+    expect(killFirst.length).toBeLessThanOrEqual(18);
+    const guessedEarly = listed.filter((journal) => {
+      const { lines, ordered } = linesOf(journal);
+      const texts = [...new Set(lines.map(({ text }) => text))];
+      const first = texts.slice(0, 3).map((text) => lines.find((line) => line.text === text)!);
+      return ordered && texts.length > 3 && first.some(({ reached }) => !reached);
+    });
+    expect(guessedEarly.length).toBeLessThanOrEqual(3);
+    expect(shown("Contract: An Elusive Thief").filter((text) => kill.test(text))).toEqual([]);
+    expect(shown("Family Matters")).not.toContainEqual(expect.stringMatching(/lubberkin/));
+    const jenny = played("Contract: Jenny o' the Woods");
+    expect(jenny.indexOf("Kill the monster.")).toBeGreaterThan(
+      jenny.indexOf("Find the lovers' meeting spot."),
+    );
+    expect(jenny[0]).toBe("Talk to the ealdorman of Midcopse.");
+    expect(played("Contract: Devil by the Well")[0]).toBe("Ask Odolan about the contract.");
+    expect(played("Contract: Woodland Beast")[0]).toMatch(/^Talk to the commander/);
+    expect(played("Pyres of Novigrad")[0]).toBe("Visit Triss in her house.");
+    game.close();
+  });
+
+  test("a quest without a level sorts by its chain across regions", { timeout: 900_000 }, () => {
+    const game = openGame(root!);
+    const regions = discoverRegions(game);
+    const sources = readQuestSources(game, regions);
+    const english = readStringTable(game.stringTable("en"));
+    const hidden = hiddenLayerGroups(game);
+    const chained = (id: string) => {
+      const { index } = resolveQuests(
+        regions.find((region) => region.id === id)!,
+        {
+          sources,
+          places: createTagIndex(),
+          features: [],
+          floorAt: undefined,
+          givers: {
+            layerPoints: createMerchantCollector(game, sources.givers, hidden).actionPoints(),
+            hidden,
+          },
+          containers: { placements: [], loot: readLootIndex(game) },
+        },
+        english,
+      );
+      return index.quests
+        .filter((quest) => quest.level === undefined)
+        .map((quest) => [english.strings.get(Number(quest.titleStringId)), quest.chainLevel]);
+    };
+    expect(chained("white-orchard")).toContainEqual(["Lilac and Gooseberries", 3]);
+    expect(chained("kaer-morhen")).toEqual(
+      expect.arrayContaining([
+        ["Kaer Morhen", 3],
+        ["Disturbance", expect.any(Number)],
+      ]),
+    );
+    game.close();
+  });
+
   test("quests of Velen and Novigrad", { timeout: 900_000 }, () => {
     const game = openGame(root!);
     const regions = discoverRegions(game);
@@ -1394,10 +1536,27 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         found: 185,
         emitted: 110,
         skipped: [
-          { reason: "main, no earlier quest found", count: 10 },
-          { reason: "main, starts after another quest", count: 31 },
+          { reason: "main, no earlier quest found", count: 9 },
+          { reason: "main, starts after another quest", count: 32 },
           { reason: "no start found", count: 34 },
         ],
+      },
+      {
+        family: "quest-play-order",
+        region: "velen-novigrad",
+        found: 185,
+        emitted: 122,
+        skipped: [
+          { reason: "journal-order", count: 3 },
+          { reason: "partly-journal-order", count: 60 },
+        ],
+      },
+      {
+        family: "quest-objective-play-order",
+        region: "velen-novigrad",
+        found: 1460,
+        emitted: 1251,
+        skipped: [{ reason: "not-reached-by-graph", count: 209 }],
       },
     ]);
     const tags = new Map<string, number>();
@@ -1574,7 +1733,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(
       index.quests.filter((candidate) => candidate.starts.some((start) => placed(start.location))),
     ).toHaveLength(110);
-    expect(index.quests.filter((candidate) => candidate.after !== undefined)).toHaveLength(40);
+    expect(index.quests.filter((candidate) => candidate.after !== undefined)).toHaveLength(41);
     // The phase blocks of the story's structure lead on only through the graphs they play.
     const titled = (title: string) =>
       index.quests.find(

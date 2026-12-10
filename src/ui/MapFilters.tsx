@@ -1,5 +1,6 @@
 import { useAtom } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
+import { ToolbarButton } from "@ui-sdk/react/toolbar";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { categoryName, pinTypeLabel } from "../data/names.ts";
@@ -20,6 +21,7 @@ import {
   FILTER_CONTROL,
   FILTER_GRID,
   FILTER_HEADING,
+  FilterGroup,
   FilterHeader,
   FilterRow,
   LegendIcon,
@@ -143,9 +145,9 @@ export function MapFilters(props: {
         const allShown = covered.every((pinType) => pinTypeShown(pinType, filters));
         const someShown = covered.some((pinType) => pinTypeShown(pinType, filters));
         return (
-          <div key={id} role="group" aria-labelledby={headerId}>
+          <FilterGroup key={id} labelledBy={headerId}>
             <h3 id={headerId} aria-label={name} className="mb-1 lg:mb-0.5">
-              <Button
+              <ToolbarButton
                 aria-label={t("filters.categoryToggle", { name, id })}
                 aria-pressed={allShown || (someShown ? "mixed" : false)}
                 className={`${FILTER_CONTROL} ${FILTER_HEADING} w3-sel-map relative block min-h-6 w-full py-1 text-start lg:min-h-0 lg:py-0`}
@@ -167,8 +169,9 @@ export function MapFilters(props: {
                   })
                 }
               >
-                {name}
-              </Button>
+                {/* The bridge presses a toolbar's button by its text, so the text yields to the name. */}
+                <span aria-hidden="true">{name}</span>
+              </ToolbarButton>
             </h3>
             <div className={FILTER_GRID}>
               {rows.map(({ pinType, number, shown }) => {
@@ -195,11 +198,11 @@ export function MapFilters(props: {
                 );
               })}
             </div>
-          </div>
+          </FilterGroup>
         );
       })}
       {expansions.length > 0 ? (
-        <div role="group" aria-labelledby={expansionsId}>
+        <FilterGroup labelledBy={expansionsId}>
           <FilterHeader id={expansionsId} name={t("filters.expansions")} />
           <div className={FILTER_GRID}>
             {expansions.map((id) => (
@@ -219,7 +222,7 @@ export function MapFilters(props: {
               />
             ))}
           </div>
-        </div>
+        </FilterGroup>
       ) : null}
       <QuestTypeFilter quests={props.quests} />
       {props.catalog}

@@ -14,6 +14,8 @@ import {
   levelFloor,
   levelNumber,
   nearestLevel,
+  nearestPlace,
+  PLAN_NAME_METRES,
   pictureStem,
   planAt,
   plansOf,
@@ -339,6 +341,18 @@ test("the plan in focus is the smallest drawn one under the point", () => {
     true,
     false,
   ]);
+});
+
+test("a plan takes its name from the nearest place to its middle, within reach", () => {
+  const house = findPlan(INDEX, id("house.1"));
+  if (house === undefined) throw new Error("Expected the house plan");
+  // The house's picture is rect(-104, -154, -96, -146): its middle is (-100, -150).
+  const near = { name: "near", position: { x: -100, y: -140 } };
+  const nearer = { name: "nearer", position: { x: -95, y: -150 } };
+  const far = { name: "far", position: { x: -100, y: -150 + PLAN_NAME_METRES + 1 } };
+  expect(nearestPlace(house, [near, far, nearer])?.name).toBe("nearer");
+  expect(nearestPlace(house, [far])).toBeUndefined();
+  expect(nearestPlace(house, [])).toBeUndefined();
 });
 
 test("floors without a picture are choices of their own, by height among the levels", () => {

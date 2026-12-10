@@ -15,11 +15,59 @@ export interface GraphBlock {
   readonly chunk: Cr2wChunk;
 }
 
-/** A connection between two blocks; `socket` is the input socket of the target. */
+/**
+ * A connection between two blocks; `socket` is the input socket of the target. A connection into
+ * a graph that several phase blocks play names the phase block it enters by (`enter`), and one out
+ * of it the phase block it returns to (`exit`): `nextPlaces` and `previousPlaces` match the two.
+ */
 export interface GraphEdge {
   readonly from: string;
   readonly to: string;
   readonly socket: string;
+  readonly enter?: string;
+  readonly exit?: string;
+}
+
+/** A block a walk is at, and the phase blocks that entered the shared graphs it is inside, innermost last. */
+export interface GraphPlace {
+  readonly key: string;
+  readonly callers: ReadonlyArray<string>;
+}
+
+export const placeId = ({ key, callers }: GraphPlace): string => [key, ...callers].join(" ");
+
+// A walk that starts inside a shared graph does not know its caller, so it may return to any.
+function returned(
+  callers: ReadonlyArray<string>,
+  caller: string,
+): ReadonlyArray<string> | undefined {
+  if (callers.length === 0) return callers;
+  return callers.at(-1) === caller ? callers.slice(0, -1) : undefined;
+}
+
+function entered(
+  callers: ReadonlyArray<string>,
+  caller: string,
+): ReadonlyArray<string> | undefined {
+  return callers.includes(caller) ? undefined : [...callers, caller];
+}
+
+/** The places one connection on from `place`: a shared graph returns only to the phase block that entered it. */
+export function nextPlaces(graphs: QuestGraphs, place: GraphPlace): ReadonlyArray<GraphPlace> {
+  return graphs.next(place.key).flatMap(({ to, enter, exit }) => {
+    const out = exit === undefined ? place.callers : returned(place.callers, exit);
+    const callers = out === undefined || enter === undefined ? out : entered(out, enter);
+    return callers === undefined ? [] : [{ key: to, callers }];
+  });
+}
+
+/** The places one connection back from `place`, matched as in `nextPlaces`. */
+export function previousPlaces(graphs: QuestGraphs, place: GraphPlace): ReadonlyArray<GraphPlace> {
+  return graphs.previous(place.key).flatMap(({ from, enter, exit }) => {
+    const back = enter === undefined ? place.callers : returned(place.callers, enter);
+    const callers = back === undefined || exit === undefined ? back : entered(back, exit);
+    return callers === undefined ? [] : [{ key: from, callers }];
+  });
 }
 
 /** Every quest graph file of the game, and its connections joined across phase blocks. */
@@ -103,6 +151,9 @@ function withoutTestGraphs(files: ReadonlyMap<string, GraphFile>): Map<string, G
  * `In`), and from each output block (by default `Out`) to the blocks the phase
  * block's socket of that name leads to. A phase block that plays a graph keeps
  * no links of its own to its successors: they are reached only through its graph.
+ * A file that several phase blocks play (`empty_phase.w2phase`) joins every
+ * caller to every caller's successors; its connections carry the caller, so a
+ * walk by `nextPlaces` returns only to the block that entered it.
  */
 export function readQuestGraphs(game: Game): QuestGraphs {
   const parsed = new Map<string, GraphFile>();
@@ -184,6 +235,14 @@ export function readQuestGraphs(game: Game): QuestGraphs {
   };
   const next = new Map<string, Array<GraphEdge>>();
   const previous = new Map<string, Array<GraphEdge>>();
+  const shared = (key: string): boolean => {
+    const graph = played.get(key);
+    return (
+      graph !== undefined &&
+      graph.file !== blocks.get(key)?.file &&
+      (playedBy.get(graph.file.resource.file)?.length ?? 0) > 1
+    );
+  };
   const add = (edge: GraphEdge): void => {
     for (const [map, key] of [
       [next, edge.from],
@@ -196,8 +255,14 @@ export function readQuestGraphs(game: Game): QuestGraphs {
     const into = played.get(edge.to);
     if (into === undefined) return;
     for (const input of endsOf(into, INPUT_BLOCK, "In")) {
-      if (input.socket === edge.socket)
-        add({ from: edge.from, to: input.key, socket: edge.socket });
+      if (input.socket !== edge.socket) continue;
+      add({
+        from: edge.from,
+        to: input.key,
+        socket: edge.socket,
+        ...(edge.exit === undefined ? {} : { exit: edge.exit }),
+        ...(shared(edge.to) ? { enter: edge.to } : {}),
+      });
     }
   };
   const fromPlayed = new Map<string, Array<Link>>();
@@ -207,9 +272,11 @@ export function readQuestGraphs(game: Game): QuestGraphs {
   }
   for (const [key, graph] of played) {
     const outgoing = fromPlayed.get(key) ?? [];
+    const exit = shared(key) ? { exit: key } : {};
     for (const output of endsOf(graph, OUTPUT_BLOCK, "Out")) {
       for (const link of outgoing) {
-        if (link.out === output.socket) add({ from: output.key, to: link.to, socket: link.socket });
+        if (link.out === output.socket)
+          add({ from: output.key, to: link.to, socket: link.socket, ...exit });
       }
     }
   }

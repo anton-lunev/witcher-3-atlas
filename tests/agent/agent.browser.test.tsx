@@ -144,15 +144,22 @@ test("an agent pans with the overview and changes map display preferences", asyn
   const placeLabels = layers.mock.calls
     .flatMap(([layer]) => (layer instanceof LayerGroup ? layer.getLayers().getArray() : [layer]))
     .filter((layer) => layer.get("overlay") === "place-labels");
-  expect(placeLabels).toHaveLength(2);
+  expect(placeLabels).toHaveLength(3);
   const revisions = placeLabels.map((layer) => layer.getRevision());
   layers.mockClear();
   await act({ ref: en.overview.centre, action: "press" });
   await expect.poll(() => param("x")).toBe("0");
   await quiet();
   expect(layers).not.toHaveBeenCalled();
-  expect(placeLabels.map((layer) => layer.getRevision())).toEqual(revisions);
+  // The names are placed again once, at rest, against the panels; never on every frame of the pan.
+  expect(placeLabels.map((layer) => layer.getRevision())).toEqual(
+    revisions.map((revision) => revision + 1),
+  );
 
+  await act({ ref: en.overview.zoomOut, action: "press" });
+  await expect.poll(() => param("res")).toBe("1");
+  await act({ ref: en.overview.zoomIn, action: "press" });
+  await expect.poll(() => param("res")).toBe("0.5");
   await act({ ref: en.overview.show, action: "setPressed", args: [false] });
   await expect.element(overview).not.toBeInTheDocument();
   await expect.poll(() => localStorage.getItem("atlas.overview")).toBe("false");
@@ -160,6 +167,12 @@ test("an agent pans with the overview and changes map display preferences", asyn
   await expect.element(overview).toBeVisible();
   await act({ ref: en.filters.placeNames, action: "setChecked", args: [false] });
   await expect.poll(() => localStorage.getItem("atlas.placeNames")).toBe("false");
+});
+
+test("an agent presses Skip to map, which puts the focus on the map", async () => {
+  await openRegion("/fixture-land?x=100&y=50&res=0.5");
+  await act({ ref: en.region.skipToMap, action: "press" });
+  await expect.element(map()).toHaveFocus();
 });
 
 const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
@@ -170,7 +183,8 @@ test("an agent cycles through visible pins of a type and sees the filtered total
   const label = { name: "Entrance", id: "Entrance" };
   const next = fill(en.cycler.next, label);
   const previous = fill(en.cycler.previous, label);
-  // A cycled pin comes to the middle of the part of the map no panel covers.
+  // A cycled pin comes to the middle of the part of the map no panel covers, at the zoom already
+  // in, finer than the place-name zoom.
   await act({ ref: next, action: "press" });
   await expect.poll(() => param("sel")).toBe(MOUTH);
   await expect.poll(() => inOpenMap(-108, -100)).toBe(true);
@@ -183,6 +197,7 @@ test("an agent cycles through visible pins of a type and sees the filtered total
   await act({ ref: previous, action: "press" });
   await expect.poll(() => param("sel")).toBe(MOUTH);
   await expect.poll(() => inOpenMap(-108, -100)).toBe(true);
+  expect(param("res")).toBe("0.5");
   await act({ ref: pinFilterName("Entrance", "Entrance"), action: "setPressed", args: [false] });
   await expect.element(page.getByRole("button", { name: next })).toBeDisabled();
   const merchant = { name: "Herbalist", id: "Herbalist" };
@@ -533,7 +548,8 @@ test("the bridge lists every legend control, the journal sections and the indoor
   const labels = expectEveryoneNamed();
   for (const label of [
     ...LEGEND_ROWS,
-    ...CATEGORY_HEADERS.map(([name, id]) => categoryFilterName(name, id)),
+    // A category's header button is a part of its group's toolbar, pressed by its name.
+    ...CATEGORY_HEADERS.map(([name]) => name),
     en.filters.showAll,
     en.filters.hideAll,
     en.filters.reset,
@@ -1157,4 +1173,60 @@ test("an agent chooses a place from the card of pins at one spot, and no two nam
   await act({ ref: fill(en.map.cluster.row, { name: doors[1]! }), action: "press" });
   await expect.poll(() => param("sel")).toBe(TWIN);
   await expect.element(stack).not.toBeInTheDocument();
+});
+
+test("an agent filters and orders the journal, hides done quests and lists every region", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([
+      en.quests.filter,
+      en.quests.order,
+      en.quests.scope,
+      en.quests.hideDone,
+    ]),
+  );
+  expect(duplicates()).toEqual([]);
+  const errand = questPanel().getByRole("button", { name: "The Fixture Errand", exact: true });
+  const contract = questPanel().getByRole("button", { name: "The Fixture Contract", exact: true });
+  const stored = () => JSON.parse(localStorage.getItem("atlas.journalView") ?? "{}");
+
+  await act({ ref: en.quests.filter, action: "setValue", args: ["contr"] });
+  await expect.element(errand).not.toBeInTheDocument();
+  await expect.element(contract).toBeVisible();
+  await act({ ref: en.quests.filter, action: "setValue", args: [""] });
+  await expect.element(errand).toBeVisible();
+
+  await act({ ref: en.quests.order, action: "setValue", args: ["title"] });
+  await expect.poll(() => stored().order).toBe("title");
+  await act({ ref: en.quests.scope, action: "setValue", args: ["all"] });
+  await expect.poll(() => stored().allRegions).toBe(true);
+  await expect
+    .element(errand)
+    .toHaveAttribute("aria-description", expect.stringContaining("Fixture Land"));
+  await act({ ref: en.quests.scope, action: "setValue", args: ["region"] });
+  await expect.poll(() => stored().allRegions).toBe(false);
+
+  await act({ ref: en.quests.hideDone, action: "setChecked", args: [true] });
+  await expect.poll(() => stored().hideDone).toBe(true);
+  await act({
+    ref: fill(en.progress.markQuest, { name: "The Fixture Errand" }),
+    action: "setChecked",
+    args: [true],
+  });
+  await expect.element(errand).not.toBeInTheDocument();
+  await expect.element(contract).toBeVisible();
+  await act({ ref: en.quests.hideDone, action: "setChecked", args: [false] });
+  await expect.element(errand).toBeVisible();
+});
+
+test("an agent opens the tracked quest's objectives in the journal from the tracker", async () => {
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&quest=${Q1}`);
+  await act({ ref: en.quests.heading, action: "press" });
+  await expect.element(questPanel()).not.toBeInTheDocument();
+  expect(expectEveryoneNamed()).toContain(en.quests.showAll);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.quests.showAll, action: "press" });
+  await expect
+    .element(questPanel().getByRole("heading", { name: "The Fixture Errand" }))
+    .toBeVisible();
 });

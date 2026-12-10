@@ -123,13 +123,17 @@ const registered = (on: ReadonlyArray<string>): string =>
     "floorUp",
     "help",
     "markFound",
+    "nextPin",
+    "previousPin",
     "quests",
     "search",
     "searchPalette",
+    "zoomIn",
+    "zoomOut",
   ]
     .map((id) => `${id}:${on.includes(id) ? "on" : "off"}`)
     .join(",");
-const PAGE_KEYS = ["help", "quests", "search", "searchPalette"];
+const PAGE_KEYS = ["help", "quests", "search", "searchPalette", "zoomIn", "zoomOut"];
 const hints = () => page.getByTestId("shortcut-hints");
 const hintKeys = () => [...hints().element().querySelectorAll("kbd")].map((key) => key.textContent);
 
@@ -252,11 +256,12 @@ test("/ and Ctrl+K go to the search field, and keys typed there stay text", asyn
   await expect.element(field()).toHaveFocus();
 });
 
-test("a floor without a picture shows its nearest pictured level, the picker's only choice", async () => {
+test("a floor without a picture shows its nearest pictured level and no picker", async () => {
   await open("/fixture-land?x=150&y=150&res=0.5&floor=attic.2");
-  // The map can draw only a level with a picture: the attic's top floor has none.
-  await expect.element(ground(1)).toHaveAttribute("aria-pressed", "true");
-  await expect.element(upstairs(2)).not.toBeInTheDocument();
+  // The map can draw only a level with a picture: the attic's top floor has none, so one level is left.
+  await expect
+    .element(page.getByRole("group", { name: en.interior.levels }))
+    .not.toBeInTheDocument();
   expect(param("floor")).toBe("attic.2");
   blur();
   await expect.element(registrations()).toHaveTextContent(registered(PAGE_KEYS));
@@ -322,6 +327,10 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
     "Ctrl+K",
     "Esc",
     "F",
+    "+",
+    "-",
+    "N",
+    "Shift+N",
     "[",
     "]",
     "?",
@@ -332,8 +341,6 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
     "↑",
     "↓",
     "→",
-    "+",
-    "−",
     en.shortcuts.keys.enter,
     "↑",
     "↓",
@@ -602,4 +609,65 @@ test("the back control goes home, first in the header, with no key of its own", 
   expect(location.pathname).toBe("/fixture-land");
   await back.click();
   await expect.poll(() => location.pathname).toBe("/");
+});
+
+test("+ and - zoom one level from anywhere but a text field, once on the focused map, and so do the buttons", async () => {
+  await open("/fixture-land?x=0&y=0&res=1");
+  blur();
+  await userEvent.keyboard("+");
+  await expect.poll(() => param("res")).toBe("0.5");
+  await userEvent.keyboard("-");
+  await expect.poll(() => param("res")).toBe("1");
+  map().element().focus();
+  await userEvent.keyboard("+");
+  await expect.poll(() => param("res")).toBe("0.5");
+  await quiet();
+  expect(param("res")).toBe("0.5");
+  await field().click();
+  await userEvent.keyboard("-");
+  await quiet();
+  expect(param("res")).toBe("0.5");
+  const zoomOut = page.getByRole("button", { name: en.overview.zoomOut });
+  const zoomIn = page.getByRole("button", { name: en.overview.zoomIn });
+  await expect.element(zoomOut).toHaveAttribute("aria-keyshortcuts", "-");
+  await zoomOut.click();
+  await expect.poll(() => param("res")).toBe("1");
+  await zoomIn.click();
+  await expect.poll(() => param("res")).toBe("0.5");
+});
+
+test("N and Shift+N on the focused map step through the pins in its open part, top to bottom", async () => {
+  // Between the legend and the open journal at 1920 px all three pins lie open at 1 m per px.
+  await page.viewport(1920, 1080);
+  await open("/fixture-land?x=50&y=-50&res=1");
+  const crossing = "fixture-land/RoadSign/fixture_crossing";
+  const door = "fixture-land/Entrance/fixture_house_door";
+  blur();
+  await userEvent.keyboard("n");
+  expect(param("sel")).toBeNull();
+  map().element().focus();
+  await expect.poll(() => registrations().element().textContent).toContain("nextPin:on");
+  await userEvent.keyboard("n");
+  await expect.poll(() => param("sel")).toBe(crossing);
+  await userEvent.keyboard("n");
+  await expect.poll(() => param("sel")).toBe(MOUTH);
+  await expect
+    .element(page.getByRole("status").filter({ hasText: /in view$/ }))
+    .toHaveTextContent("Entrance: pin 2 of 3 in view");
+  await userEvent.keyboard("{Shift>}n{/Shift}{Shift>}n{/Shift}");
+  await expect.poll(() => param("sel")).toBe(door);
+  await expect.element(map()).toHaveFocus();
+  expect(param("x")).toBe("50");
+});
+
+test("Skip to map is the page's first Tab stop, shows when focused, and moves the focus to the map", async () => {
+  await page.viewport(1280, 800);
+  await open("/fixture-land?x=0&y=0&res=1");
+  blur();
+  await userEvent.keyboard("{Tab}");
+  const skip = page.getByRole("button", { name: en.region.skipToMap });
+  await expect.element(skip).toHaveFocus();
+  expect(skip.element().getBoundingClientRect().width).toBeGreaterThan(40);
+  await userEvent.keyboard("{Enter}");
+  await expect.element(map()).toHaveFocus();
 });

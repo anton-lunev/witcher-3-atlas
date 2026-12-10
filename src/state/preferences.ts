@@ -146,3 +146,20 @@ export const guideSitesAtom = Atom.kvs({
   schema: Schema.Array(GuideSite),
   defaultValue: (): ReadonlyArray<GuideSite> => ["fandom"],
 });
+
+// The journal's list choices (docs/ui.md §6.13). The filter text is kept for the visit only.
+export const JournalView = Schema.Struct({
+  order: Schema.Literals(["suggested", "title"]),
+  hideDone: Schema.Boolean,
+  allRegions: Schema.Boolean,
+});
+export type JournalView = typeof JournalView.Type;
+
+export const journalViewAtom = Atom.kvs({
+  runtime,
+  key: "atlas.journalView",
+  schema: JournalView,
+  defaultValue: (): JournalView => ({ order: "suggested", hideDone: false, allRegions: false }),
+});
+
+export const journalFilterAtom = Atom.make("").pipe(Atom.keepAlive);

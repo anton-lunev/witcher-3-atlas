@@ -1,5 +1,8 @@
 import type View from "ol/View";
 
+// The place-name zoom in m per CSS px (docs/ui.md section 6.20).
+export const PIN_ZOOM = 1;
+
 export interface Camera {
   readonly x: number;
   readonly y: number;

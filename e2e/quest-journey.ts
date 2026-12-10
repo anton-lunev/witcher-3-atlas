@@ -18,6 +18,8 @@ export interface JourneyValues {
   readonly search: string;
   /** The text of the objective that lies on a floor of an interior. */
   readonly indoor: string;
+  /** An objective the journal hides until the reader reveals the later stages; by default `indoor`. */
+  readonly hidden?: string;
   /** The fixture's entrance the indoor objective sends the map to, and where it is. */
   readonly entrance?: { readonly id: string; readonly x: number; readonly y: number };
 }
@@ -90,13 +92,16 @@ export async function questJourney(
   await page.keyboard.press("Enter");
   await expect.poll(() => param(page, "quest")).toBe(quest);
   await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
-  await expect(page.getByText(indoor, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(values.hidden ?? indoor, { exact: true })).toHaveCount(0);
   await after("1-quest");
 
   // Reveal, then select the indoor objective: the map goes to its entrance.
   await page.getByRole("button", { name: en.quests.reveal }).click();
   const objective = page.getByRole("button", { name: indoor, exact: true });
   await expect(objective).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: values.hidden ?? indoor, exact: true }),
+  ).toBeVisible();
   await after("2-revealed");
   await objective.click();
   if (entrance === undefined) {
@@ -111,36 +116,40 @@ export async function questJourney(
   expect(param(page, "floor")).toBeNull();
   await after("3-entrance");
 
-  // Go inside: the map draws the floor and its level picker shows it.
+  // Go inside: the map draws the floor; a plan of more than one level shows its picker.
   // Within the card: the objective "Go inside the hog hut." is a button too.
   await page
     .getByRole("region", { name: en.feature.card })
     .getByRole("button", { name: en.feature.goInside, exact: true })
     .click();
   await expect.poll(() => param(page, "floor")).not.toBeNull();
-  await expect(page.getByRole("group", { name: en.interior.levels })).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // No floor dialog opens; on a phone the panels' bottom sheet is a dialog of its own.
+  await expect(
+    page
+      .getByRole("dialog")
+      .filter({ hasNot: page.getByRole("button", { name: en.layout.handle }) }),
+  ).toHaveCount(0);
   await after("5-floor");
   const floor = param(page, "floor");
-  const pressed = page
-    .getByRole("group", { name: en.interior.levels })
-    .locator('[aria-pressed="true"]');
-  const level = await pressed.getAttribute("aria-label");
+  const levels = page.getByRole("group", { name: en.interior.levels });
+  const pressed = levels.locator('[aria-pressed="true"]');
+  const level = (await levels.count()) > 0 ? await pressed.getAttribute("aria-label") : null;
 
   // Reload: the same quest, selection, floor and level.
   await page.reload();
-  await expect(pressed).toHaveAttribute("aria-label", level ?? "");
+  if (level === null) await expect(levels).toHaveCount(0);
+  else await expect(pressed).toHaveAttribute("aria-label", level);
   expect(param(page, "quest")).toBe(quest);
   expect(param(page, "sel")).toBe(selected);
   expect(param(page, "floor")).toBe(floor);
   // Choosing the quest from search opened the journal, and the desktop journal remembers that;
   // below 64 rem the journal is a tab of the panels, behind the card after a reload.
   const journalTab = page.getByRole("tab", { name: en.layout.quests });
+  const panelToggle = page.getByRole("button", { name: en.quests.heading, exact: true });
+  // `count()` does not wait, and the panels render after the reload's load event.
+  await expect(journalTab.or(panelToggle).first()).toBeVisible();
   if ((await journalTab.count()) > 0) await journalTab.click();
-  else {
-    const panelToggle = page.getByRole("button", { name: en.quests.heading, exact: true });
-    await expect(panelToggle).toHaveAttribute("aria-expanded", "true");
-  }
+  else await expect(panelToggle).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
   await after("6-reload");
 

@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { Suspense } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import "../../src/index.css";
 import "../../src/i18n/i18n.ts";
@@ -120,6 +120,27 @@ test("regional pin rows show localized names and counts, even when a type is hid
   const label = (element: Element) =>
     getComputedStyle(element.querySelector("[data-part=label]")!).color;
   expect(label(rift().element())).not.toBe(label(signpost().element()));
+});
+
+test("each legend group is one Tab stop, the arrow keys move inside it, and it remembers its row", async () => {
+  await page.viewport(1280, 800);
+  await mount();
+  const groupOf = (element: Element | null) => element?.closest('[role="toolbar"]');
+  const generalGroup = groupOf(general().element());
+  expect(generalGroup?.getAttribute("aria-orientation")).toBe("vertical");
+  general().element().focus();
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(signpost()).toHaveFocus();
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(harbor()).toHaveFocus();
+  await userEvent.keyboard("{Tab}");
+  expect(groupOf(document.activeElement)).not.toBe(generalGroup);
+  expect(groupOf(document.activeElement)).toBeTruthy();
+  await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+  await expect.element(harbor()).toHaveFocus();
+  // one stop per group: the legend's Tab order holds each toolbar once
+  const stops = [...document.querySelectorAll<HTMLElement>('[role="toolbar"] [tabindex="0"]')];
+  expect(stops.map(groupOf)).toEqual([...document.querySelectorAll('[role="toolbar"]')]);
 });
 
 test("a legend row without a game name shows the atlas's translated name", async () => {

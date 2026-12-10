@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useReducer,
   useRef,
   useState,
@@ -13,13 +14,15 @@ import {
 import { useTranslation } from "react-i18next";
 import type OlMap from "ol/Map";
 import { containsXY, intersects } from "ol/extent";
+import { unByKey } from "ol/Observable";
 import type { FloorId, InteriorId, InteriorIndex } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { useMap } from "../map/MapContext.ts";
+import { pinsInExtent } from "../map/selection.ts";
 import { interiorsOnMapAtom } from "../state/preferences.ts";
 import { useRegionSearch } from "../state/url.ts";
 import { PANEL } from "../ui/classes.ts";
-import { flyInside, openMiddle } from "./go-inside.ts";
+import { coveredRoom, flyInside, openMiddle } from "./go-inside.ts";
 import { focusedPlanAtom, shownLevelsAtom } from "./indoor-state.ts";
 import { levelWords } from "./level-words.ts";
 import {
@@ -110,9 +113,12 @@ export function IndoorMaps(props: {
   readonly baseUrl: string;
   // The selected pin's floor: choosing an indoor pin moves to the pin, not to its whole plan.
   readonly selectedFloor: FloorId | undefined;
+  // The name of the signpost or harbour nearest a plan, if one is near.
+  readonly placeName: (plan: Plan) => string | undefined;
   // Which panels lie over the map. The focus reads their boxes, which exist only after a render.
   readonly panels: string;
 }): ReactNode {
+  const { t } = useTranslation();
   const map = useMap();
   const on = useAtomValue(interiorsOnMapAtom);
   const setShownLevels = useAtomSet(shownLevelsAtom);
@@ -221,37 +227,118 @@ export function IndoorMaps(props: {
     return () => map.un("moveend", ended);
   }, [map]);
 
-  // A plan of one level still gets its one button, which says the map is inside and on which floor.
-  if (focus === undefined) return null;
+  const name = focus === undefined ? undefined : props.placeName(focus);
+  const choices = focus === undefined ? [] : levelChoices(index, focus);
+  const beside = useRef<HTMLDivElement>(null);
+  // Beside the plan in focus, on the side that covers the fewest pins, inside the part of the map
+  // no panel covers. A layout effect, so the panel never paints a frame at the map's corner.
+  useLayoutEffect(() => {
+    const extent = focus === undefined ? undefined : planExtent(focus);
+    if (extent === undefined) return;
+    // The side is chosen while the map rests, so the panel does not hop while it moves; the pins
+    // loading or changing draw a frame at rest.
+    let side = 0;
+    const place = (choose: boolean) => {
+      const panel = beside.current;
+      const size = map.getSize();
+      if (panel === null || size === undefined) return;
+      const [width = 0, height = 0] = size;
+      const [top = 0, right = 0, bottom = 0, left = 0] = coveredRoom(map);
+      const [minX = 0, maxY = 0] = map.getPixelFromCoordinate([extent[0], extent[1]]) ?? [];
+      const [maxX = 0, minY = 0] = map.getPixelFromCoordinate([extent[2], extent[3]]) ?? [];
+      const { offsetWidth: wide, offsetHeight: tall } = panel;
+      const clamp = (value: number, low: number, high: number) =>
+        Math.max(low, Math.min(value, high));
+      const middleX = (minX + maxX - wide) / 2;
+      const middleY = (minY + maxY - tall) / 2;
+      const spots = [
+        [maxX + PLAN_PANEL_GAP, middleY],
+        [minX - PLAN_PANEL_GAP - wide, middleY],
+        [middleX, maxY + PLAN_PANEL_GAP],
+        [middleX, minY - PLAN_PANEL_GAP - tall],
+      ].map(([x = 0, y = 0]) => [
+        clamp(x, left + PLAN_PANEL_GAP, width - right - wide - PLAN_PANEL_GAP),
+        clamp(y, top + PLAN_PANEL_GAP, height - bottom - tall - PLAN_PANEL_GAP),
+      ]);
+      if (choose) {
+        const cost = ([x = 0, y = 0]: ReadonlyArray<number>) => {
+          const overPlan = x < maxX && x + wide > minX && y < maxY && y + tall > minY;
+          const [west = 0, south = 0] = map.getCoordinateFromPixel([x, y + tall]) ?? [];
+          const [east = 0, north = 0] = map.getCoordinateFromPixel([x + wide, y]) ?? [];
+          // A spot clamped onto the plan is the last resort: the first side then wins.
+          return overPlan ? Infinity : pinsInExtent(map, [west, south, east, north]).length;
+        };
+        const costs = spots.map(cost);
+        side = costs.indexOf(Math.min(...costs));
+      }
+      const [x = 0, y = 0] = spots[side] ?? [];
+      panel.style.left = `${x}px`;
+      panel.style.top = `${y}px`;
+    };
+    place(true);
+    const keys = [
+      map.on("postrender", () => {
+        const view = map.getView();
+        place(!view.getInteracting() && !view.getAnimating());
+      }),
+      map.on("moveend", () => place(true)),
+    ];
+    return () => unByKey(keys);
+  }, [map, focus, name, choices.length]);
+
+  // One level needs no picker; the plan's name then says which place the map shows inside.
+  if (focus === undefined || (name === undefined && choices.length < 2)) return null;
   const pickLevel = (floor: FloorId) => setSearch({ floor }, { replace: true });
   return (
-    <div className="absolute top-1/2 left-2.5 z-10 -translate-y-1/2 sheet:top-[calc(var(--spacing-w3-top-row)+var(--spacing-w3-edge-gutter))] sheet:translate-y-0 lg:left-w3-left-clearance">
-      <LevelPicker index={index} plan={focus} level={level} onLevel={pickLevel} />
+    <div
+      ref={beside}
+      data-plan-panel=""
+      className={`${PANEL} absolute top-0 left-0 z-10 flex max-w-60 flex-col`}
+    >
+      {name === undefined ? null : (
+        <p className="px-2.5 py-1 text-center text-w3-bright w3-type-header">
+          {t("interior.planNear", { place: name })}
+        </p>
+      )}
+      {choices.length < 2 ? null : (
+        <LevelPicker choices={choices} level={level} onLevel={pickLevel} />
+      )}
     </div>
+  );
+}
+
+// docs/ui.md, 6.17, Level picker: the room between the plan, the panel and the map's open edges.
+const PLAN_PANEL_GAP = 12;
+
+interface LevelChoice {
+  readonly id: FloorId;
+  readonly at: NonNullable<ReturnType<typeof indoorAt>>;
+}
+
+function levelChoices(index: InteriorIndex, plan: Plan): ReadonlyArray<LevelChoice> {
+  return plan.levels.flatMap((members) =>
+    members.slice(0, 1).flatMap(({ id }) => {
+      const at = indoorAt(index, id);
+      return at === undefined ? [] : [{ id, at }];
+    }),
   );
 }
 
 // One button per level, highest first as floors stack, the level drawn pressed: the floor buttons
 // of a street map's indoor view (docs/ui.md, 6.17).
 function LevelPicker(props: {
-  readonly index: InteriorIndex;
-  readonly plan: Plan;
+  readonly choices: ReadonlyArray<LevelChoice>;
   readonly level: number;
   readonly onLevel: (floor: FloorId) => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
-  const choices = props.plan.levels.flatMap((members) =>
-    members.slice(0, 1).flatMap(({ id }) => {
-      const at = indoorAt(props.index, id);
-      return at === undefined ? [] : [{ id, at }];
-    }),
-  );
+  const { choices } = props;
   const chosen = choices[props.level]?.id;
   return (
     <ToggleGroup<FloorId>
       orientation="vertical"
       aria-label={t("interior.levels")}
-      className={`${PANEL} flex flex-col`}
+      className="flex flex-col items-center"
       value={chosen === undefined ? [] : [chosen]}
       deselectable={false}
       onValueChange={([id]) => {

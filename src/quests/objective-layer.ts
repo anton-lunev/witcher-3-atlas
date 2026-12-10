@@ -15,9 +15,19 @@ import type { PinArtSet } from "../map/pin-art.ts";
 import { FOUND_OPACITY } from "../map/pin-symbols.ts";
 import type { LevelBadge } from "../interiors/plans.ts";
 import type { QuestId } from "../data/schema.ts";
-import { HOVER_GLOW_OPACITY, levelBadgeIcon, pictureIcon } from "../map/symbols.ts";
+import type { Coordinate } from "ol/coordinate";
+import {
+  HOVER_GLOW_OPACITY,
+  imageBox,
+  levelBadgeIcon,
+  pictureIcon,
+  symbolInkBox,
+  typeMarkIcon,
+  type RestingBox,
+} from "../map/symbols.ts";
 import { readMapTokens, type MapTokens } from "../map/tokens.ts";
 import type { Marker } from "./model.ts";
+import { TYPE_MARK_KEYS } from "./QuestTypeFilter.tsx";
 
 // The map's radius-circle fill comes from the game art in docs/ui.md section 7.2.
 const AREA_ALPHA = 0.298;
@@ -82,6 +92,7 @@ function featureOf(marker: Marker): Feature<Geometry> {
     conditional: marker.conditional,
     found: marker.found,
     pin: marker.pin,
+    questType: marker.questType,
     level: marker.level,
   });
 }
@@ -93,19 +104,72 @@ const layerStyles = new WeakMap<
 const layerArt = new WeakMap<VectorLayer<VectorSource>, PinArtSet>();
 const pinStyles = new WeakMap<VectorLayer<VectorSource>, Map<string, Style | undefined>>();
 const badgeStyles = new WeakMap<VectorLayer<VectorSource>, Map<string, Style>>();
+const markStyles = new WeakMap<VectorLayer<VectorSource>, Map<string, Style | undefined>>();
 
-// The quest whose start was chosen on the map, and the start under the pointer.
+// docs/ui.md §12, Quest type mark: the letter's box sits by the "!", left of its anchor and a
+// little down, in CSS px; the picture's own box holds glow room, so it cannot place it.
+const MARK_SIDE = 6;
+const MARK_DOWN = -2;
+// From the first zoom step in from the view's zoom-out limit, on any region and screen; at the
+// whole view the letters crowd. A step is at least a factor of √2, so 1 % separates the two.
+const MARK_STEP = 1.01;
+
+function isQuestType(type: unknown): type is keyof typeof TYPE_MARK_KEYS {
+  return typeof type === "string" && Object.hasOwn(TYPE_MARK_KEYS, type);
+}
+
+function markStyle(layer: VectorLayer<VectorSource>, feature: FeatureLike): Style | undefined {
+  const type: unknown = feature.get("questType");
+  const pin: unknown = feature.get("pin");
+  const art = layerArt.get(layer);
+  if (!isQuestType(type) || typeof pin !== "string" || art === undefined) return undefined;
+  const found = feature.get("found") === true;
+  const area = feature.get("kind") === "area";
+  const language = i18next.language;
+  const key = `${type}|${pin}|${found}|${area}|${language}`;
+  let styles = markStyles.get(layer);
+  if (styles === undefined) {
+    styles = new Map();
+    markStyles.set(layer, styles);
+  }
+  if (!styles.has(key)) {
+    let style: Style | undefined;
+    if (art.symbols.has(pin)) {
+      const tokens = readMapTokens(document.documentElement);
+      const icon = typeMarkIcon(
+        i18next.t(TYPE_MARK_KEYS[type]),
+        tokens,
+        window.devicePixelRatio,
+        -MARK_SIDE,
+        MARK_DOWN,
+      );
+      icon.setOpacity(found ? FOUND_OPACITY : 1);
+      style = new Style({ image: icon, ...(area ? { geometry: centreOf } : {}) });
+    }
+    styles.set(key, style);
+  }
+  return styles.get(key);
+}
+
+// The quest whose start was chosen on the map, the start under the pointer, and the objectives of
+// the journal line chosen last.
 interface StartFocus {
   readonly chosen: QuestId | undefined;
   readonly hovered: FeatureLike | undefined;
+  readonly objectives: ReadonlyArray<string>;
 }
 const layerFocus = new WeakMap<VectorLayer<VectorSource>, StartFocus>();
 
 type Lit = "rest" | "hovered" | "chosen";
 
 function litOf(layer: VectorLayer<VectorSource>, feature: FeatureLike): Lit {
-  if (feature.get("source") !== "start") return "rest";
   const focus = layerFocus.get(layer);
+  const source: unknown = feature.get("source");
+  if (source !== "start") {
+    return typeof source === "string" && (focus?.objectives.includes(source) ?? false)
+      ? "chosen"
+      : "rest";
+  }
   if (focus?.chosen !== undefined && feature.get("quest") === focus.chosen) return "chosen";
   return focus?.hovered === feature ? "hovered" : "rest";
 }
@@ -188,8 +252,12 @@ function glowStyle(
   lit: Lit,
 ): Style | undefined {
   const glow = lit === "rest" ? undefined : layerArt.get(layer)?.glow;
-  const styles = pinStyles.get(layer);
-  if (glow === undefined || styles === undefined) return undefined;
+  if (glow === undefined) return undefined;
+  let styles = pinStyles.get(layer);
+  if (styles === undefined) {
+    styles = new Map();
+    pinStyles.set(layer, styles);
+  }
   const area = feature.get("kind") === "area";
   const key = `glow|${area}|${lit}`;
   let style = styles.get(key);
@@ -213,9 +281,18 @@ export function startPinStyle(
 }
 
 export function setStartFocus(layer: VectorLayer<VectorSource>, focus: Partial<StartFocus>): void {
-  const current = layerFocus.get(layer) ?? { chosen: undefined, hovered: undefined };
+  const current = layerFocus.get(layer) ?? {
+    chosen: undefined,
+    hovered: undefined,
+    objectives: [],
+  };
   const next = { ...current, ...focus };
-  if (next.chosen === current.chosen && next.hovered === current.hovered) return;
+  if (
+    next.chosen === current.chosen &&
+    next.hovered === current.hovered &&
+    next.objectives.join() === current.objectives.join()
+  )
+    return;
   layerFocus.set(layer, next);
   layer.changed();
 }
@@ -231,7 +308,7 @@ export function createObjectiveLayer(
     // Drawn on every frame of a drag or zoom, as the pins are.
     updateWhileInteracting: true,
     updateWhileAnimating: true,
-    style: (feature: FeatureLike): Style | Array<Style> | undefined => {
+    style: (feature: FeatureLike, resolution: number): Style | Array<Style> | undefined => {
       const kind: unknown = feature.get("kind");
       if (!isKind(kind)) return undefined;
       // An area start draws its shape under its pin.
@@ -239,14 +316,23 @@ export function createObjectiveLayer(
       const pin = pinStyle(layer, feature, lit);
       const glow = pin === undefined ? undefined : glowStyle(layer, feature, lit);
       const pinned = pin === undefined ? [] : glow === undefined ? [pin] : [glow, pin];
+      // A chosen objective takes the pins' selection glow over its shape (docs/ui.md §6.13).
+      const objectiveGlow = pin === undefined ? glowStyle(layer, feature, lit) : undefined;
       const shapes =
         pin === undefined
-          ? [shapeStyle(layer, feature, kind)]
+          ? objectiveGlow === undefined
+            ? [shapeStyle(layer, feature, kind)]
+            : [objectiveGlow, shapeStyle(layer, feature, kind)]
           : kind === "area"
             ? [shapeStyle(layer, feature, kind), ...pinned]
             : pinned;
+      const whole = layer.getMapInternal()?.getView().getMaxResolution() ?? Infinity;
+      const mark =
+        pin === undefined || resolution * MARK_STEP > whole ? undefined : markStyle(layer, feature);
+      const marked = mark === undefined ? shapes : [...shapes, mark];
       const level: unknown = feature.get("level");
-      if (isLevel(level)) return [...shapes, badgeStyle(layer, level)];
+      if (isLevel(level)) return [...marked, badgeStyle(layer, level)];
+      if (marked.length !== shapes.length) return marked;
       return shapes.length === 1 ? shapes[0] : shapes;
     },
   });
@@ -278,12 +364,16 @@ export function setObjectiveArt(
   if (art === undefined) layerArt.delete(layer);
   else layerArt.set(layer, art);
   pinStyles.delete(layer);
+  markStyles.delete(layer);
+  marksChanged(layer);
   layer.changed();
 }
 
 export function refreshObjectiveTokens(layer: VectorLayer<VectorSource>): void {
   layerStyles.delete(layer);
   badgeStyles.delete(layer);
+  markStyles.delete(layer);
+  marksChanged(layer);
   layer.changed();
 }
 
@@ -296,4 +386,91 @@ export function setObjectiveMarkers(
   // Batch the repaint because OpenLayers emits a change when the new markers are added.
   source.clear(true);
   source.addFeatures(markers.map(featureOf));
+  // The region hands over equal markers on every render; only a real change places names again.
+  const key = markers.map(markerKey).join(";");
+  if (markerKeys.get(layer) === key) return;
+  markerKeys.set(layer, key);
+  marksChanged(layer);
+}
+
+const markerKeys = new WeakMap<VectorLayer<VectorSource>, string>();
+const markerKey = ({
+  quest,
+  source,
+  kind,
+  position,
+  radius,
+  conditional,
+  found,
+  level,
+  pin,
+  questType,
+}: Marker) =>
+  [
+    quest,
+    source,
+    kind,
+    position.x,
+    position.y,
+    radius,
+    conditional,
+    found,
+    level?.direction,
+    level?.number,
+    pin,
+    questType,
+  ].join("|");
+
+// Counts every change to what the marks draw at rest, for the place names that keep clear of them.
+const markRevisions = new WeakMap<VectorLayer<VectorSource>, number>();
+const marksChanged = (layer: VectorLayer<VectorSource>) =>
+  markRevisions.set(layer, (markRevisions.get(layer) ?? 0) + 1);
+
+export function markRevision(layer: VectorLayer<VectorSource>): number {
+  return markRevisions.get(layer) ?? 0;
+}
+
+// What a mark draws at rest round its point or its area's centre, in CSS px: a start's pin by its
+// ink, its type letter and level badge, or an objective's dot. An area's circle is no mark.
+export function restingMark(
+  layer: VectorLayer<VectorSource>,
+  feature: FeatureLike,
+  resolution: number,
+): { readonly at: Coordinate; readonly box: RestingBox } | undefined {
+  const kind: unknown = feature.get("kind");
+  const geometry = feature.getGeometry();
+  const at =
+    geometry instanceof Circle
+      ? geometry.getCenter()
+      : geometry instanceof Point
+        ? geometry.getCoordinates()
+        : undefined;
+  if (!isKind(kind) || at === undefined) return undefined;
+  const pin: unknown = feature.get("pin");
+  const symbol = typeof pin === "string" ? layerArt.get(layer)?.symbols.get(pin) : undefined;
+  const pinned = symbol !== undefined && pinStyle(layer, feature, "rest") !== undefined;
+  const whole = layer.getMapInternal()?.getView().getMaxResolution() ?? Infinity;
+  const mark = !pinned || resolution * MARK_STEP > whole ? undefined : markStyle(layer, feature);
+  const level: unknown = feature.get("level");
+  const boxes = [
+    pinned
+      ? symbolInkBox(symbol.viewBox)
+      : kind === "area"
+        ? undefined
+        : imageBox(shapeStyle(layer, feature, kind)),
+    mark === undefined ? undefined : imageBox(mark),
+    isLevel(level) ? imageBox(badgeStyle(layer, level)) : undefined,
+  ].filter((box) => box !== undefined);
+  const [first, ...rest] = boxes;
+  if (first === undefined) return undefined;
+  const box = rest.reduce<RestingBox>(
+    (all, each) => [
+      Math.min(all[0], each[0]),
+      Math.min(all[1], each[1]),
+      Math.max(all[2], each[2]),
+      Math.max(all[3], each[3]),
+    ],
+    first,
+  );
+  return { at, box };
 }

@@ -35,6 +35,7 @@ export default defineConfig({
             "@ui-sdk/react/scroll-area",
             "@ui-sdk/react/tabs",
             "@ui-sdk/react/toggle",
+            "@ui-sdk/react/toolbar",
             "effect/Function",
             "effect/persistence/KeyValueStore",
             "minisearch",

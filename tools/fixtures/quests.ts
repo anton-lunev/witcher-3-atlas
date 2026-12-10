@@ -642,6 +642,49 @@ const contractGraph = writeResource({
   ],
 });
 
+const objectiveGuid = (n: string): string => `B0000000-00000000-00000000-0000000${n}`;
+
+/**
+ * Quest 1's play: from the graph's input the orchard comes before the notice, then the strongbox,
+ * against the journal's order. The input also leads straight to the notice, and the strongbox back
+ * to the orchard, so only the longest path puts the orchard first; the graph activates no other
+ * objective of quest 1.
+ */
+const errandPlayGraph = writeResource({
+  chunks: [
+    { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
+    { className: "CQuestGraph", parent: 0, properties: [] },
+    {
+      className: "CQuestPhaseInputBlock",
+      parent: 1,
+      properties: [
+        connections([
+          [3, "Activate"],
+          [6, "Activate"],
+        ]),
+      ],
+    },
+    {
+      ...journalBlock(1, 4),
+      properties: [...journalBlock(1, 4).properties, connections([[6, "Activate"]])],
+    },
+    journalPath(3, Q1, 5),
+    journalPath(4, objectiveGuid("2")),
+    {
+      ...journalBlock(1, 7),
+      properties: [...journalBlock(1, 7).properties, connections([[9, "Activate"]])],
+    },
+    journalPath(6, Q1, 8),
+    journalPath(7, objectiveGuid("1")),
+    {
+      ...journalBlock(1, 10),
+      properties: [...journalBlock(1, 10).properties, connections([[3, "Activate"]])],
+    },
+    journalPath(9, Q1, 11),
+    journalPath(10, objectiveGuid("5")),
+  ],
+});
+
 /** A graph that refers to quests 1 and 2, with one marker. */
 const sharedGraph = writeResource({
   chunks: [
@@ -796,6 +839,7 @@ export const questsPart: FixturePart = {
     resource("gameplay/quests/fixture_loose.w2quest", looseGraph),
     resource(PLAYED_GRAPH, playedGraph),
     resource("gameplay/quests/fixture_contract.w2phase", contractGraph),
+    resource("gameplay/quests/fixture_errand_play.w2phase", errandPlayGraph),
     // The add-on raises the contract from level 1; the wide world's level 1 is shown as none.
     resource(
       QUEST_LEVELS_FILE,

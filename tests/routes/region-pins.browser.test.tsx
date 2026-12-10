@@ -1,14 +1,17 @@
 /// <reference types="@vitest/browser-playwright" />
+import OlMap from "ol/Map";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { clusterMembers } from "../../src/map/features.ts";
 import { LEGEND_SCALE, TWIPS_PER_PIXEL } from "../../src/map/pin-symbols.ts";
 import {
   allLoaded,
   answerArtImages,
   artImages,
   artIndexFiles,
+  fill,
   layerOf,
   manifestOf,
   quiet,
@@ -189,6 +192,59 @@ const open = async (url: string) => (await openApp(url)).screen;
 const sel = (): string | null => new URLSearchParams(location.search).get("sel");
 const storedView = (): unknown =>
   JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null");
+
+test("collapsing the legend while the map rests brings back the names it covered", async () => {
+  const added = vi.spyOn(OlMap.prototype, "addLayer");
+  // The crossing lands about 330 px from the map's left edge, under the legend, with every side of its name.
+  await open("/fixture-land?x=270&y=50&res=0.5");
+  await expect.element(showing(5, 6)).toBeVisible();
+  await quiet();
+  const olMap: unknown = added.mock.contexts.at(-1);
+  if (!(olMap instanceof OlMap)) throw new Error(`no map in ${added.mock.contexts.length} calls`);
+  let named: ReadonlyArray<string> = [];
+  olMap.on("postrender", ({ frameState }) => {
+    named =
+      frameState?.declutter?.["place-names"]?.all().flatMap(({ value }) => clusterMembers(value)) ??
+      [];
+  });
+  olMap.render();
+  await quiet();
+  expect(named).not.toContain(CROSSING);
+  // No pan and no zoom: the map draws again only because a panel changed.
+  await page.getByRole("button", { name: en.filters.heading }).click();
+  await expect.poll(() => named).toContain(CROSSING);
+  await page.getByRole("button", { name: en.filters.heading }).click();
+  await expect.poll(() => named).not.toContain(CROSSING);
+});
+
+test("names keep clear of the region switcher row and the closed journal's button", async () => {
+  await open("/fixture-land?x=100&y=50&res=2");
+  await expect.element(showing(5, 6)).toBeVisible();
+  const covers = "[data-map-cover], [data-label-cover]";
+  const switcher = page.getByRole("button", {
+    name: fill(en.region.switch, { name: "Fixture Land" }),
+  });
+  const journal = page.getByRole("button", { name: en.quests.heading, exact: true });
+  await expect.element(journal).toHaveAttribute("aria-expanded", "false");
+  for (const control of [switcher, journal]) {
+    const cover = control.element().closest(covers);
+    expect(cover).not.toBeNull();
+    // The cover is the control's own box, not a column of empty map round it.
+    const { width } = cover!.getBoundingClientRect();
+    expect(width).toBeLessThan(600);
+  }
+});
+
+test("names keep clear of the open search results", async () => {
+  await open("/fixture-land?x=100&y=50&res=2");
+  await expect.element(showing(5, 6)).toBeVisible();
+  const search = page.getByRole("combobox", { name: en.search.label });
+  await search.click();
+  await userEvent.keyboard("Fixture");
+  const results = page.getByRole("listbox", { name: en.search.results });
+  await expect.element(results).toBeVisible();
+  expect(results.element().closest("[data-label-cover]")).not.toBeNull();
+});
 
 test("the filter panel shows game names and regional counts for individual pin types", async () => {
   await open("/fixture-land?x=100&y=50&res=2");
@@ -371,7 +427,7 @@ test.each([
   },
 );
 
-test("a click on a pin puts it in the URL without a new history entry and shows its card, and Close clears it", async () => {
+test("a click on a pin puts it in the URL in a new history entry and shows its card, and Close clears it", async () => {
   await open("/fixture-land?x=100&y=50&res=2");
   await expect.element(showing(5, 6)).toBeVisible();
   const entries = history.length;
@@ -382,10 +438,12 @@ test("a click on a pin puts it in the URL without a new history entry and shows 
   await expect
     .element(card().getByRole("button", { name: en.feature.goInside }))
     .not.toBeInTheDocument();
-  expect(history.length).toBe(entries);
+  expect(history.length).toBe(entries + 1);
   expect(new URLSearchParams(location.search).get("x")).toBe("100");
+  expect(document.title).toBe(`Fixture Crossing · Fixture Land – ${en.app.title}`);
   await card().getByRole("button", { name: en.feature.close }).click();
   await expect.poll(sel).toBeNull();
+  await expect.poll(() => document.title).toBe(`Fixture Land – ${en.app.title}`);
   await expect.element(card()).not.toBeInTheDocument();
 });
 
@@ -462,7 +520,12 @@ test("choosing a search result with the keyboard selects the place and brings it
   await expect
     .element(card().getByRole("heading", { level: 3, name: "Fixture Crossing" }))
     .toBeVisible();
-  expect(history.length).toBe(entries);
+  expect(history.length).toBe(entries + 1);
+  // Back undoes the selection and returns the camera the choice moved.
+  history.back();
+  await expect.poll(sel).toBeNull();
+  await expect.poll(() => new URLSearchParams(location.search).get("x")).toBe("-100");
+  await expect.element(card()).not.toBeInTheDocument();
 });
 
 test("with reduced motion the map also ends on the chosen place", async () => {
@@ -631,4 +694,42 @@ test("a place at the edge of a region that covers the map comes to the middle of
   await chooseCrossing();
   await expect.poll(sel).toBe(CROSSING);
   await expect.poll(() => inOpenMap(8100, 0)).toBe(true);
+});
+
+const BIG_LAND = {
+  ...FILES,
+  "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": manifestOf(
+    "fixture-land",
+    [layerOf("regional"), layerOf("outdoor")],
+    { minX: -8192, minY: -4096, maxX: 8192, maxY: 4096 },
+  ),
+};
+const viewParam = (name: string) => Number(new URLSearchParams(location.search).get(name));
+
+test("a link that selects a pin without a view opens on it in the open map at the place-name zoom", async () => {
+  serve(BIG_LAND);
+  await open(`/fixture-land?sel=${MILL}`);
+  await expect.poll(() => viewParam("res")).toBe(1);
+  expect(sel()).toBe(MILL);
+  expect(inOpenMap(-100, 150)).toBe(true);
+});
+
+test("a region whose pins gather in a small part of it opens on all of them, not on its whole map", async () => {
+  serve(BIG_LAND);
+  await open("/fixture-land");
+  await expect.poll(() => viewParam("res")).toBe(1);
+  for (const { position } of FEATURES) expect(inOpenMap(position.x, position.y)).toBe(true);
+});
+
+test("a stepped-to pin comes into the open map at the place-name zoom from farther out", async () => {
+  serve(BIG_LAND);
+  await open("/fixture-land?x=0&y=0&res=8");
+  const next = page.getByRole("button", {
+    name: fill(en.cycler.next, { name: "Signpost", id: "RoadSign" }),
+  });
+  await next.click();
+  await expect.poll(sel).not.toBe(null);
+  await expect.poll(() => viewParam("res")).toBe(1);
+  const [x, y] = sel() === MILL ? [-100, 150] : [100, 50];
+  expect(inOpenMap(x, y)).toBe(true);
 });

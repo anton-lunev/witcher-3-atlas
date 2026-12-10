@@ -14,10 +14,14 @@ import {
   setStartFocus,
 } from "./objective-layer.ts";
 
+const NONE: ReadonlyArray<string> = [];
+
 export function ObjectiveLayer(props: {
   readonly markers: ReadonlyArray<Marker>;
   // The quest whose start pin was chosen on the map.
   readonly chosen?: QuestId | undefined;
+  // The objectives of the journal line chosen last.
+  readonly focused?: ReadonlyArray<string> | undefined;
 }): null {
   const map = useMap();
   const [layer] = useState(() => createObjectiveLayer([]));
@@ -40,9 +44,10 @@ export function ObjectiveLayer(props: {
     setObjectiveArt(layer, art);
   }, [layer, art]);
 
+  const focused = props.focused ?? NONE;
   useEffect(() => {
-    setStartFocus(layer, { chosen: props.chosen });
-  }, [layer, props.chosen]);
+    setStartFocus(layer, { chosen: props.chosen, objectives: focused });
+  }, [layer, props.chosen, focused]);
 
   return null;
 }

@@ -5,7 +5,7 @@ import { QuestType, type QuestIndex } from "../data/schema.ts";
 import { filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { found, questProgressKey } from "../state/progress-model.ts";
-import { FILTER_GRID, FilterHeader, FilterRow, toggled } from "../ui/FilterRow.tsx";
+import { FILTER_GRID, FilterGroup, FilterHeader, FilterRow, toggled } from "../ui/FilterRow.tsx";
 import { StartCycler } from "../ui/PinCycler.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
@@ -32,6 +32,14 @@ const LEGEND_TYPE_KEYS = {
   "treasure-hunt": "quests.legendType.treasureHunt",
 } as const satisfies Record<QuestType, string>;
 
+// The letter a start pin carries for its type (docs/ui.md §12, Quest type mark).
+export const TYPE_MARK_KEYS = {
+  main: "quests.mark.main",
+  secondary: "quests.mark.secondary",
+  contract: "quests.mark.contract",
+  "treasure-hunt": "quests.mark.treasureHunt",
+} as const satisfies Record<QuestType, string>;
+
 export const QUEST_BARS = {
   main: "questBarMain",
   secondary: "questBarSecondary",
@@ -55,7 +63,14 @@ export function QuestTypeRow(props: {
       name={t(QUEST_TYPE_KEYS[props.type])}
       ariaLabel={t(LEGEND_TYPE_KEYS[props.type])}
       shown={props.shown}
-      icon={<GameSymbol name={QUEST_BARS[props.type]} scale={30 / 77} />}
+      icon={
+        <span className="flex items-center gap-1">
+          <GameSymbol name={QUEST_BARS[props.type]} scale={30 / 77} />
+          <span className="grid h-4.5 min-w-4.5 place-items-center border border-w3-accent bg-w3-row px-0.5 text-sm/none text-w3-title">
+            {t(TYPE_MARK_KEYS[props.type])}
+          </span>
+        </span>
+      }
       onToggle={props.onToggle}
       {...(props.found === undefined ? {} : { found: props.found })}
       {...(props.total === undefined ? {} : { number: props.total })}
@@ -77,7 +92,7 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
   );
   if (types.length === 0) return null;
   return (
-    <div role="group" aria-labelledby={id}>
+    <FilterGroup labelledBy={id}>
       <FilterHeader id={id} name={t("quests.typeFilter")} />
       <div className={FILTER_GRID}>
         {types.map((type) => {
@@ -105,6 +120,6 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
           );
         })}
       </div>
-    </div>
+    </FilterGroup>
   );
 }

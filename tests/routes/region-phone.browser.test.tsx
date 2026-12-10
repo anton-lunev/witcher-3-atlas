@@ -213,6 +213,25 @@ describe.each([
     expect(snapOf()).toBe("0.5");
   });
 
+  test("at half height each tab's scroller ends at the screen's bottom, so its last row scrolls into view", async () => {
+    await openApp("/fixture-land?x=0&y=0&res=0.5");
+    await filtersTab().click();
+    await expect.poll(snapOf).toBe("0.5");
+    await expect.element(showing(39, 39)).toBeVisible();
+    const legend = filtersPanel().element();
+    await expect.poll(() => bounds(legend).bottom).toBeLessThanOrEqual(innerHeight);
+    const last = [...legend.querySelectorAll("button, input")].at(-1);
+    if (last === undefined) throw new Error("Expected a control in the legend");
+    last.scrollIntoView({ block: "nearest" });
+    expect(bounds(last).bottom).toBeLessThanOrEqual(innerHeight);
+    await questsTab().click();
+    await expect.element(journal()).toBeVisible();
+    const quests = journal().element().querySelector("[data-part=quest-scroll]");
+    if (quests === null) throw new Error("Expected the journal's scroller");
+    expect(quests.scrollHeight).toBeGreaterThan(quests.clientHeight);
+    expect(bounds(quests).bottom).toBeLessThanOrEqual(innerHeight);
+  });
+
   test("a selection brings its card to the front and up, keeps its place in view, and Close lowers the sheet", async () => {
     await openApp(`/fixture-land?x=0&y=0&res=0.5&sel=${POST}`);
     await expect.element(card()).toBeVisible();
@@ -517,7 +536,7 @@ describe.each([320, 360, 390])("at %i px wide", (width) => {
     expect(scroller.scrollWidth).toBe(scroller.clientWidth);
     expect(document.documentElement.scrollWidth).toBe(width);
     categoryFilter(en.filters.category.exploration, "exploration").element().focus();
-    await userEvent.keyboard("{Tab}");
+    await userEvent.keyboard("{ArrowDown}");
     const row = document.activeElement;
     if (!(row instanceof HTMLElement) || !scroller.contains(row)) throw new Error("Expected a row");
     await expect.element(pinFilter("Entrance", "Entrance")).toHaveFocus();

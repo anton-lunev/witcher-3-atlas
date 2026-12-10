@@ -3,11 +3,18 @@ import { Schema } from "effect";
 import { beforeAll, expect, test } from "vitest";
 import { type CoverageReport, QuestIndex } from "../../src/data/schema.ts";
 import { openGame } from "../../tools/extract/game.ts";
-import { readQuestGraphs } from "../../tools/extract/quest-graph.ts";
+import {
+  type GraphPlace,
+  nextPlaces,
+  placeId,
+  previousPlaces,
+  readQuestGraphs,
+} from "../../tools/extract/quest-graph.ts";
 import {
   preferBooks,
   questCode,
   readStartMarkers,
+  readObjectiveSteps,
   readStartWalks,
   type StartScan,
 } from "../../tools/extract/quest-starts.ts";
@@ -444,6 +451,159 @@ test("a link into a phase block reaches only the played graph's input of that so
       { className: "CQuestPhaseOutputBlock", parent: 1, properties: [] },
     ]),
   ).toEqual([Q3]);
+});
+
+test("a graph several phase blocks play returns only to the block that entered it", () => {
+  const SHARED = "gameplay/quests/shared.w2phase";
+  // Chunk 2 leads into the phase block at 3, which plays the shared graph and leads on to 4.
+  const caller = writeResource({
+    imports: [{ path: SHARED, className: "CQuestPhase", flags: 0 }],
+    chunks: [
+      { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
+      { className: "CQuestGraph", parent: 0, properties: [] },
+      { className: "CQuestPhaseInputBlock", parent: 1, properties: [connections([[3, "In"]])] },
+      {
+        className: "CQuestPhaseBlock",
+        parent: 1,
+        properties: [prop("phase", "soft:CQuestPhase", { import: 0 }), connections([[4, "In"]])],
+      },
+      { className: "CQuestPhaseOutputBlock", parent: 1, properties: [] },
+    ],
+  });
+  const graphs = readQuestGraphs(
+    gameWith({
+      "gameplay/quests/first.w2phase": caller,
+      "gameplay/quests/second.w2phase": caller,
+      [SHARED]: writeResource({
+        chunks: [
+          {
+            className: "CQuestPhase",
+            properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })],
+          },
+          { className: "CQuestGraph", parent: 0, properties: [] },
+          { className: "CQuestPhaseInputBlock", parent: 1, properties: [connections([[3, "In"]])] },
+          { className: "CQuestPhaseOutputBlock", parent: 1, properties: [] },
+        ],
+      }),
+    }),
+  );
+  const reached = (
+    from: string,
+    step: (place: GraphPlace) => ReadonlyArray<GraphPlace>,
+  ): ReadonlyArray<string> => {
+    const seen = new Map<string, string>([[from, from]]);
+    for (
+      let frontier: ReadonlyArray<GraphPlace> = [{ key: from, callers: [] }];
+      frontier.length > 0;
+    ) {
+      const next = frontier.flatMap(step).filter((place) => !seen.has(placeId(place)));
+      for (const place of next) seen.set(placeId(place), place.key);
+      frontier = next;
+    }
+    return [...new Set(seen.values())].toSorted();
+  };
+  // Each caller's input reaches its own output through the shared graph, and never the other caller's.
+  expect(reached("gameplay/quests/first.w2phase#2", (place) => nextPlaces(graphs, place))).toEqual([
+    "gameplay/quests/first.w2phase#2",
+    "gameplay/quests/first.w2phase#3",
+    "gameplay/quests/first.w2phase#4",
+    `${SHARED}#2`,
+    `${SHARED}#3`,
+  ]);
+  expect(
+    reached("gameplay/quests/second.w2phase#4", (place) => previousPlaces(graphs, place)),
+  ).toEqual([
+    "gameplay/quests/second.w2phase#2",
+    "gameplay/quests/second.w2phase#4",
+    `${SHARED}#2`,
+    `${SHARED}#3`,
+  ]);
+});
+
+/** A graph file that plays `SHARED_PHASE`, with `chunks` after its phase and graph. */
+const SHARED_PHASE = "gameplay/quests/shared.w2phase";
+const playing = (chunks: ReadonlyArray<FixtureChunk>) =>
+  writeResource({
+    imports: [{ path: SHARED_PHASE, className: "CQuestPhase", flags: 0 }],
+    chunks: [
+      { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
+      { className: "CQuestGraph", parent: 0, properties: [] },
+      ...chunks,
+    ],
+  });
+const playsShared = (next: number, socket: string): FixtureChunk => ({
+  className: "CQuestPhaseBlock",
+  parent: 1,
+  properties: [prop("phase", "soft:CQuestPhase", { import: 0 }), connections([[next, socket]])],
+});
+const sharedPhase = writeResource({
+  chunks: [
+    { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
+    { className: "CQuestGraph", parent: 0, properties: [] },
+    { className: "CQuestPhaseInputBlock", parent: 1, properties: [connections([[3, "In"]])] },
+    { className: "CQuestPhaseOutputBlock", parent: 1, properties: [] },
+  ],
+});
+
+test("a walk back through a shared graph finds only the quest before its own caller", () => {
+  // Quest 3 succeeds before one caller, which then activates quest 2; quest 4 before the other.
+  const succeeded = (quest: string, after: FixtureChunk): ReadonlyArray<FixtureChunk> => [
+    {
+      ...journalBlock(1, 3),
+      properties: [...journalBlock(1, 3).properties, connections([[4, "In"]])],
+    },
+    journalPath(2, quest),
+    after,
+  ];
+  const game = gameWith({
+    "gameplay/quests/first.w2phase": playing([
+      ...succeeded(Q3, playsShared(5, "Activate")),
+      journalBlock(1, 6),
+      journalPath(5, Q2),
+      {
+        className: "CQuestFactsDBChangingBlock",
+        parent: 1,
+        properties: [connections([[2, "Success"]])],
+      },
+    ]),
+    "gameplay/quests/second.w2phase": playing([
+      ...succeeded(Q4, playsShared(5, "In")),
+      { className: "CQuestPhaseOutputBlock", parent: 1, properties: [] },
+      {
+        className: "CQuestFactsDBChangingBlock",
+        parent: 1,
+        properties: [connections([[2, "Success"]])],
+      },
+    ]),
+    [SHARED_PHASE]: sharedPhase,
+  });
+  const walks = readStartWalks(readQuestGraphs(game), new Set([Q2, Q3, Q4]));
+  expect(walks.get(Q2)?.after.map(({ quest }) => quest)).toEqual([Q3]);
+});
+
+test("objectives after a second play of a shared graph come after those before it", () => {
+  const ENTRY_A = "A0000000-00000000-00000000-0000000A";
+  const ENTRY_B = "A0000000-00000000-00000000-0000000B";
+  const game = gameWith({
+    "gameplay/quests/home.w2phase": playing([
+      { className: "CQuestPhaseInputBlock", parent: 1, properties: [connections([[3, "In"]])] },
+      playsShared(4, "Activate"),
+      {
+        ...journalBlock(1, 5),
+        properties: [...journalBlock(1, 5).properties, connections([[7, "In"]])],
+      },
+      journalPath(4, Q2, 6),
+      journalPath(5, ENTRY_A),
+      playsShared(8, "Activate"),
+      journalBlock(1, 9),
+      journalPath(8, Q2, 10),
+      journalPath(9, ENTRY_B),
+    ]),
+    [SHARED_PHASE]: sharedPhase,
+  });
+  const steps = readObjectiveSteps(readQuestGraphs(game), new Set([Q2])).get(Q2);
+  expect(steps?.get(ENTRY_A)).toBe(3);
+  expect(steps?.get(ENTRY_B)).toBe(6);
 });
 
 test("a clue between a quest and the quest before it hides neither", () => {

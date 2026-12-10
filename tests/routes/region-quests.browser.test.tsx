@@ -11,13 +11,14 @@ import {
   NO_ARTWORK,
   quiet,
   recordImages,
+  requestedUrls,
   serve,
 } from "../browser.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
 import { card, field, inOpenMap, map, openApp, restoreUrl, saveUrl } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
-import { Q1, index, strings, vaultFloor } from "../quests/data.ts";
+import { Q1, errand, index, strings, vaultFloor } from "../quests/data.ts";
 
 const MANIFEST = manifestOf("fixture-land", [layerOf("regional"), layerOf("outdoor")]);
 const VAULT = interior("vault", [
@@ -107,6 +108,8 @@ const LONG_OBJECTIVE =
 const LONG_TITLE = "The Long Road to the Abandoned Crossing Beyond the Forest";
 
 function serveLongQuest(): void {
+  // Revealed, so all 30 rows show.
+  localStorage.setItem("atlas.spoilers", JSON.stringify([Q1]));
   const sample = Schema.encodeSync(QuestIndex)(index);
   const quest = sample.quests[0]!;
   const objectives = Array.from({ length: 30 }, (_, order) => ({
@@ -339,7 +342,7 @@ test("Q typed in the search field is text, and the panel stays open", async () =
   await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
 });
 
-test("with the panel closed, the chosen quest is tracked over the map without its hidden stages", async () => {
+test("with the panel closed, the chosen quest's next three objectives are tracked over the map", async () => {
   await open("/fixture-land?quest=A0000000-00000000-00000000-00000001");
   await expect.element(panel()).toBeVisible();
   await expect
@@ -351,8 +354,9 @@ test("with the panel closed, the chosen quest is tracked over the map without it
     .element(tracker.getByRole("button", { name: "Read the notice at the crossing." }))
     .toBeVisible();
   await expect
-    .element(tracker.getByText("Find the strongbox in the vault."))
-    .not.toBeInTheDocument();
+    .element(tracker.getByRole("button", { name: "Find the strongbox in the vault." }))
+    .toBeVisible();
+  await expect.element(tracker.getByText("Wait until dusk.")).not.toBeInTheDocument();
   await userEvent.keyboard("q");
   await expect.element(tracker).not.toBeInTheDocument();
 });
@@ -434,7 +438,10 @@ test("the desktop tracker keeps its right anchor and leaves the legend's focus r
     await page.viewport(width, 768);
     const row = objective.element().getBoundingClientRect();
     expect(row.left).toBeGreaterThan(legend.element().getBoundingClientRect().right + 4);
-    expect(Math.abs(width - row.right - 46)).toBeLessThanOrEqual(2);
+    // The tracker's solid panel ends where the journal toggle does.
+    const panel = tracker.element().getBoundingClientRect();
+    const title = toggle().element().getBoundingClientRect();
+    expect(Math.abs(panel.right - title.right)).toBeLessThanOrEqual(2);
   }
 });
 
@@ -579,7 +586,7 @@ test("a long desktop journal leaves room for the feature card and the legend", a
   await page.viewport(1280, 720);
   await page.getByRole("button", { name: en.feature.close }).click();
   await expect.element(card()).not.toBeInTheDocument();
-  await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(456, 0);
+  await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(404, 0);
   await page.getByRole("button", { name: en.overview.show }).click();
   await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(640, 0);
   for (const width of [1024, 1048]) {
@@ -588,6 +595,179 @@ test("a long desktop journal leaves room for the feature card and the legend", a
       .poll(() => bounds(panel().element()).left)
       .toBeGreaterThan(bounds(legend.element()).right);
     expect.soft(questScrollArea().scrollWidth).toBeLessThanOrEqual(questScrollArea().clientWidth);
+  }
+});
+
+const doneEntry = { manual: { source: "manual", state: "found" } };
+
+test("the tracker lists the next objectives not yet done, and Show all opens the quest in the journal", async () => {
+  const [notice] = errand!.objectives;
+  localStorage.setItem(
+    "atlas.progress",
+    JSON.stringify({ version: 1, entries: { [`objective:${notice!.id}`]: doneEntry } }),
+  );
+  await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
+  await toggle().click();
+  const tracker = page.getByRole("region", { name: en.quests.tracker });
+  await expect.element(tracker.getByText("The Fixture Errand")).toBeVisible();
+  await expect
+    .element(tracker.getByRole("button", { name: "Search the old orchard." }))
+    .toBeVisible();
+  await expect
+    .element(tracker.getByRole("button", { name: "Read the notice at the crossing." }))
+    .not.toBeInTheDocument();
+  await tracker.getByRole("button", { name: "Search the old orchard." }).click();
+  // The fixture map's closest zoom is 1, above the quest camera's 0.75.
+  await expect.poll(() => param("res")).toBe("1");
+  await tracker.getByRole("button", { name: en.quests.showAll }).click();
+  await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+  await expect.element(tracker).not.toBeInTheDocument();
+});
+
+test("a tracked quest with every shown objective done says so", async () => {
+  const entries = Object.fromEntries(
+    errand!.objectives.map(({ id }) => [`objective:${id}`, doneEntry]),
+  );
+  localStorage.setItem("atlas.progress", JSON.stringify({ version: 1, entries }));
+  await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
+  await toggle().click();
+  const tracker = page.getByRole("region", { name: en.quests.tracker });
+  await expect.element(tracker.getByText(en.quests.allDone)).toBeVisible();
+});
+
+test("Escape closes the open quest and leaves the journal on its list", async () => {
+  await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
+  await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => param("quest")).toBeNull();
+  await expect
+    .element(panel().getByRole("button", { name: "The Fixture Errand", exact: true }))
+    .toBeVisible();
+});
+
+const OTHER_QUESTS = "/data/regions/other-land/quests.0123456789abcdef.json";
+const OTHER_QUEST = "A0000000-00000000-00000000-000000B1";
+const TWO_REGIONS: Readonly<Record<string, unknown>> = {
+  ...FILES,
+  "/atlas.json": {
+    ...(FILES["/atlas.json"] as object),
+    regions: [
+      {
+        id: "fixture-land",
+        manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
+        nameStringIds: ["9000000"],
+      },
+      {
+        id: "other-land",
+        manifest: "data/regions/other-land/manifest.aaaaaaaaaaaaaaaa.json",
+        nameStringIds: ["9000001"],
+      },
+    ],
+  },
+  "/data/regions/other-land/manifest.aaaaaaaaaaaaaaaa.json": {
+    ...manifestOf("other-land", [layerOf("regional")]),
+    files: { features: "features.0000000000000000.json", quests: "quests.0123456789abcdef.json" },
+  },
+  [OTHER_QUESTS]: {
+    region: "other-land",
+    quests: [
+      {
+        ...Schema.encodeSync(QuestIndex)(index).quests[1]!,
+        id: OTHER_QUEST,
+        titleStringId: "9000002",
+      },
+    ],
+  },
+  [STRINGS_FILE]: {
+    locale: "en",
+    strings: {
+      "9000000": "Fixture Land",
+      "9000001": "Other Land",
+      "9000002": "The Faraway Contract",
+      ...Schema.encodeSync(StringsFile)(strings).strings,
+    },
+  },
+};
+
+test("All regions loads the other regions' quests only when chosen, and a quest there opens its region", async () => {
+  vi.restoreAllMocks();
+  const requests = serve(TWO_REGIONS);
+  recordImages();
+  await open("/fixture-land?x=0&y=0&res=4");
+  await expect
+    .element(panel().getByRole("button", { name: "The Fixture Errand", exact: true }))
+    .toBeVisible();
+  expect(requestedUrls(requests)).not.toContain(OTHER_QUESTS);
+  await panel().getByRole("radio", { name: en.quests.scopeAll }).click();
+  const faraway = panel().getByRole("button", { name: "The Faraway Contract", exact: true });
+  await expect
+    .element(faraway)
+    .toHaveAttribute("aria-description", expect.stringContaining("Other Land"));
+  expect(requestedUrls(requests)).toContain(OTHER_QUESTS);
+  await faraway.click();
+  await expect
+    .poll(() => [location.pathname, param("quest")])
+    .toEqual(["/other-land", OTHER_QUEST]);
+  // It arrives with no camera and is fitted to its one search area, round (130, -140); the open
+  // journal covers the right, so the camera's centre lies right of the area.
+  await expect.poll(() => Number(param("y"))).toBeCloseTo(-140, 0);
+  expect(Number(param("x"))).toBeGreaterThanOrEqual(130);
+});
+
+test("a page opened on a quest with no camera fits it, though the quests load after the first camera", async () => {
+  const spy = serve(FILES);
+  const answer = spy.getMockImplementation()!;
+  let release = () => {};
+  const late = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  spy.mockImplementation(async (input, init) => {
+    if (String(input instanceof Request ? input.url : input).endsWith(QUEST_FILE)) await late;
+    return answer(input, init);
+  });
+  await open(`/fixture-land?quest=${Q1}`);
+  await expect.poll(() => param("x")).not.toBeNull();
+  const before = [param("x"), param("y")];
+  release();
+  await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+  // The shown objectives span (60, -60) to (145, -55): the camera moves onto them.
+  await expect.poll(() => Number(param("x"))).toBeGreaterThan(50);
+  expect([param("x"), param("y")]).not.toEqual(before);
+});
+
+test("in All regions, unrelated quests of one title read their region, and only parts say Part", async () => {
+  vi.restoreAllMocks();
+  const sameTitle = {
+    ...TWO_REGIONS,
+    [STRINGS_FILE]: {
+      locale: "en",
+      strings: {
+        ...(TWO_REGIONS[STRINGS_FILE] as { strings: Record<string, string> }).strings,
+        "9000002": "The Fixture Errand",
+      },
+    },
+  };
+  serve(sameTitle);
+  recordImages();
+  await open("/fixture-land?x=0&y=0&res=4");
+  await panel().getByRole("radio", { name: en.quests.scopeAll }).click();
+  for (const region of ["Fixture Land", "Other Land"]) {
+    const row = panel().getByRole("button", {
+      name: `The Fixture Errand (${region})`,
+      exact: true,
+    });
+    await expect.element(row).toBeVisible();
+    await expect
+      .element(row)
+      .not.toHaveAttribute("aria-description", expect.stringContaining("Part"));
+    await expect
+      .element(
+        panel().getByRole("checkbox", {
+          name: `Mark quest as done: The Fixture Errand (${region})`,
+          exact: true,
+        }),
+      )
+      .toBeVisible();
   }
 });
 

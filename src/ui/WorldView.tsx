@@ -318,10 +318,7 @@ export function WorldView(props: {
       hub.region === each.hub.region && hub !== each.hub ? [name] : [],
     );
   return (
-    <nav
-      aria-label={t("home.regions")}
-      className="fixed inset-0 flex flex-col max-sm:overflow-y-auto"
-    >
+    <nav aria-label={t("home.regions")} className="flex flex-col sm:fixed sm:inset-0">
       {/* Search every region, first at the top left; above the painting, so it covers no hub
           (docs/ui.md section 6.16, Search). */}
       <div className="relative z-30 shrink-0 px-2.5 pt-2.5 sm:w-82.5 sm:pe-0 lg:ms-12.5">

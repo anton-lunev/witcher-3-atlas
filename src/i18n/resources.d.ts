@@ -27,7 +27,9 @@ export default interface Resources {
       }
     },
     "app": {
-      "title": "The Witcher 3 Atlas"
+      "pageTitle": "{{place}} – {{app}}",
+      "title": "The Witcher 3 Atlas",
+      "titlePart": "{{part}} · {{rest}}"
     },
     "catalog": {
       "allContainers": "All containers",
@@ -66,6 +68,7 @@ export default interface Resources {
       },
       "funds": "Funds",
       "herbFilter": "{{name}} herb filter",
+      "herbKinds": "Herb kinds",
       "herbs": "Herbs",
       "ingredients": "Ingredients",
       "itemDetails": "Item details",
@@ -250,6 +253,7 @@ export default interface Resources {
       "levelOverEntrance": "Floor {{number}} (above the entrance)",
       "levels": "Indoor levels",
       "onMap": "Indoor maps",
+      "planNear": "Near {{place}}",
       "unpictured": "The game has no plan of this floor"
     },
     "layout": {
@@ -271,7 +275,8 @@ export default interface Resources {
         "numbered": "{{name}} {{number}}",
         "row": "{{name}} (map pin)"
       },
-      "label": "Region view"
+      "label": "Region view",
+      "pinStatus": "{{name}}: pin {{current}} of {{total}} in view"
     },
     "mapKey": {
       "above": "Pin on floor 2, above the floor drawn",
@@ -295,7 +300,9 @@ export default interface Resources {
     },
     "overview": {
       "centre": "Centre map on region",
-      "show": "Show overview"
+      "show": "Show overview",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
     },
     "pin": {
       "hollowTree": "Hollow tree",
@@ -331,7 +338,6 @@ export default interface Resources {
       "markFeature": "Mark selected place as found: {{name}}",
       "markObjective": "Mark objective as done: {{name}} ({{number}})",
       "markQuest": "Mark quest as done: {{name}}",
-      "markQuestNumbered": "Mark quest as done: {{name}} ({{number}})",
       "markStart": "Mark selected quest as done: {{name}}",
       "merge": "Merge progress",
       "replace": "Replace progress",
@@ -349,13 +355,18 @@ export default interface Resources {
       "unreadable": "Some progress entries could not be read. They are kept until you reset progress."
     },
     "quests": {
+      "allDone": "All objectives are done.",
       "back": "All quests",
       "empty": "This region has no quests.",
+      "filter": "Filter quests",
+      "filterPlaceholder": "Filter quests…",
       "heading": "Quest journal",
       "hiddenEntries_one": "{{count}} later journal entry is hidden.",
       "hiddenEntries_other": "{{count}} later journal entries are hidden.",
       "hidden_one": "{{count}} later objective is hidden.",
       "hidden_other": "{{count}} later objectives are hidden.",
+      "hideDone": "Hide done",
+      "inRegion": "{{name}} ({{region}})",
       "journalGroups": "Journal sections",
       "journalType": {
         "contract": "Contracts",
@@ -364,9 +375,10 @@ export default interface Resources {
         "treasureHunt": "Treasure hunts"
       },
       "kind": {
-        "area": "Search area",
-        "conditional": "Appears later",
-        "mobile": "Moves"
+        "area": "Search this area",
+        "conditional": "Unlocks later in the quest",
+        "mobile": "A moving character, marked where they can be found",
+        "partlyConditional": "Some places unlock later in the quest"
       },
       "legendType": {
         "contract": "Contract filter",
@@ -374,16 +386,31 @@ export default interface Resources {
         "secondary": "Secondary quest filter",
         "treasureHunt": "Treasure hunt filter"
       },
-      "noPosition": "No stored position",
+      "loadFailed": "The other regions' quests did not load. This region's quests are listed.",
+      "loading": "Loading the quests of every region…",
+      "mark": {
+        "contract": "C",
+        "main": "M",
+        "secondary": "S",
+        "treasureHunt": "T"
+      },
+      "noPosition": "Not marked on the map",
       "none": "No quests match the filters.",
       "numbered": "{{name}} ({{number}})",
       "openInJournal": "Open in journal",
+      "order": "Journal order",
+      "orderSuggested": "Suggested order",
+      "orderTitle": "A to Z",
       "part": "Part {{number}}",
       "reveal": "Reveal later stages",
       "samples": {
         "objective": "Read the notice at the crossing.",
         "title": "The Fixture Errand"
       },
+      "scope": "Journal regions",
+      "scopeAll": "All regions",
+      "scopeRegion": "This region",
+      "showAll": "Show all objectives",
       "startCard": "Quest start",
       "startType": {
         "contract": "contract",
@@ -406,6 +433,7 @@ export default interface Resources {
       "loadFailed": "The region could not be loaded.",
       "loading": "Loading the region…",
       "notFound": "There is no such region.",
+      "skipToMap": "Skip to map",
       "switch": "{{name}}, choose another region"
     },
     "search": {
@@ -470,14 +498,17 @@ export default interface Resources {
         "enter": "Enter",
         "space": "Space"
       },
+      "nextPin": "Next pin in view, while the map has focus",
       "open": "Shortcuts",
       "pan": "Move the map (map focused)",
+      "previousPin": "Previous pin in view, while the map has focus",
       "quests": "Open or close the quest panel",
       "results": "Move through and choose search results",
       "search": "Go to the search field",
       "searchPalette": "Go to the search field, even from another field",
       "singleKeys": "Single-key shortcuts",
-      "zoom": "Zoom in, zoom out (map focused)"
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
     }
   }
 }
