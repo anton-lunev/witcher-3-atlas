@@ -605,7 +605,8 @@ function QuestDetail({
   const progress = useAtomValue(progressStorageAtom).progress;
   const labelsOf = useObjectiveLabels();
   const revealed = spoilers.includes(quest.id);
-  const hidden = hiddenCount(quest, revealed);
+  const done = (id: ObjectiveId) => found(progress, objectiveProgressKey(id));
+  const hidden = hiddenCount(quest, revealed, done);
   const shown = visibleDescriptions(quest, revealed);
   const hiddenEntries = (quest.descriptionStringIds?.length ?? 0) - shown.length;
   const questShortcut = focusedObjective === undefined ? progressShortcut : undefined;
@@ -649,7 +650,7 @@ function QuestDetail({
         </p>
       ))}
       <ol className="w-full space-y-1.5">
-        {objectiveRows(quest, revealed, strings).map((row, number) => {
+        {objectiveRows(quest, revealed, strings, done).map((row, number) => {
           const focus = focusOf(row, quest.id, interiors);
           const keys = row.ids.map(objectiveProgressKey);
           const current = focusedObjective !== undefined && row.ids.includes(focusedObjective);

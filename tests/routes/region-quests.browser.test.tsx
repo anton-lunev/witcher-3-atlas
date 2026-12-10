@@ -105,6 +105,8 @@ const LONG_OBJECTIVE =
 const LONG_TITLE = "The Long Road to the Abandoned Crossing Beyond the Forest";
 
 function serveLongQuest(): void {
+  // Revealed, so all 30 rows show.
+  localStorage.setItem("atlas.spoilers", JSON.stringify([Q1]));
   const sample = Schema.encodeSync(QuestIndex)(index);
   const quest = sample.quests[0]!;
   const objectives = Array.from({ length: 30 }, (_, order) => ({
@@ -334,7 +336,7 @@ test("Q typed in the search field is text, and the panel stays open", async () =
   await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
 });
 
-test("with the panel closed, the chosen quest is tracked over the map without its hidden stages", async () => {
+test("with the panel closed, the chosen quest's next three objectives are tracked over the map", async () => {
   await open("/fixture-land?quest=A0000000-00000000-00000000-00000001");
   await expect.element(panel()).toBeVisible();
   await expect
@@ -346,8 +348,9 @@ test("with the panel closed, the chosen quest is tracked over the map without it
     .element(tracker.getByRole("button", { name: "Read the notice at the crossing." }))
     .toBeVisible();
   await expect
-    .element(tracker.getByText("Find the strongbox in the vault."))
-    .not.toBeInTheDocument();
+    .element(tracker.getByRole("button", { name: "Find the strongbox in the vault." }))
+    .toBeVisible();
+  await expect.element(tracker.getByText("Wait until dusk.")).not.toBeInTheDocument();
   await userEvent.keyboard("q");
   await expect.element(tracker).not.toBeInTheDocument();
 });

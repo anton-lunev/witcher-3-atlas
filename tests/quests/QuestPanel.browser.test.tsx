@@ -203,7 +203,7 @@ test("choosing a quest reports its ID", async () => {
   expect(onSelect).toHaveBeenCalledWith(Q1);
 });
 
-test("a chosen quest shows only its first stage until it is revealed", async () => {
+test("a chosen quest shows its next three objectives until it is revealed", async () => {
   await show(q1);
   await expect
     .element(page.getByRole("heading", { level: 2, name: "The Fixture Errand" }))
@@ -212,15 +212,16 @@ test("a chosen quest shows only its first stage until it is revealed", async () 
     .element(page.getByRole("button", { name: "Read the notice at the crossing." }))
     .toBeVisible();
   await expect.element(page.getByRole("button", { name: "Search the old orchard." })).toBeVisible();
-  await expect.element(page.getByText("Find the strongbox in the vault.")).not.toBeInTheDocument();
-  await expect.element(page.getByText("Open the sealed door.")).not.toBeInTheDocument();
-  await expect
-    .element(page.getByText(en.quests.hidden_other.replace("{{count}}", "4")))
-    .toBeVisible();
-  await reveal();
   await expect
     .element(page.getByRole("button", { name: "Find the strongbox in the vault." }))
     .toBeVisible();
+  await expect.element(page.getByText("Wait until dusk.")).not.toBeInTheDocument();
+  await expect.element(page.getByText("Open the sealed door.")).not.toBeInTheDocument();
+  await expect
+    .element(page.getByText(en.quests.hidden_other.replace("{{count}}", "3")))
+    .toBeVisible();
+  await reveal();
+  await expect.element(page.getByText("Wait until dusk.")).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Open the sealed door." })).toBeVisible();
   await expect
     .element(page.getByRole("button", { name: en.quests.reveal }))
@@ -396,6 +397,22 @@ test("each objective has one done box, and a text the quest repeats is one row t
   expect(stored.sort()).toEqual(
     [errand!.objectives[1]!.id, errand!.objectives[4]!.id].map((id) => `objective:${id}`).sort(),
   );
+});
+
+test("an objective marked done brings the next one in, before the later stages are revealed", async () => {
+  await show(q1);
+  await expect.element(page.getByText("Wait until dusk.")).not.toBeInTheDocument();
+  await page
+    .getByRole("checkbox", {
+      name: "Mark objective as done: Read the notice at the crossing. (1)",
+      exact: true,
+    })
+    .click();
+  await expect.element(page.getByText("Wait until dusk.")).toBeVisible();
+  await expect.element(page.getByText("Open the sealed door.")).not.toBeInTheDocument();
+  await expect
+    .element(page.getByText(en.quests.hidden_other.replace("{{count}}", "2")))
+    .toBeVisible();
 });
 
 test("a status line says how each place is shown, in the reader's words", async () => {

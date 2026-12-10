@@ -194,6 +194,8 @@ function RegionPage(): ReactNode {
   const filters = useAtomValue(filtersAtom);
   const storage = useAtomValue(progressStorageAtom);
   const progress = storage.progress;
+  const objectiveDone = (objective: ObjectiveId) =>
+    found(progress, objectiveProgressKey(objective));
   const editProgress = useAtomValue(editProgressAtom);
   const indoorMaps = useAtomValue(interiorsOnMapAtom);
   const [placeNames, setPlaceNames] = useAtom(placeNamesAtom);
@@ -311,9 +313,14 @@ function RegionPage(): ReactNode {
     const chosen = quests.quests.find((each) => each.id === arrival.quest);
     if (chosen === undefined) return;
     fitted.current = arrival;
-    const points = questPoints(chosen, spoilers.includes(chosen.id), index?.interiors ?? []);
+    const points = questPoints(
+      chosen,
+      spoilers.includes(chosen.id),
+      index?.interiors ?? [],
+      (objective) => found(progress, objectiveProgressKey(objective)),
+    );
     requestAnimationFrame(() => requestAnimationFrame(() => fitQuest(map, points)));
-  }, [arrival, map, quests, spoilers, index]);
+  }, [arrival, map, quests, spoilers, index, progress]);
   const journalClearance = questsOpen && (selectedLabel !== undefined || startQuest !== undefined);
   // Reflowing card titles and actions change the journal's clearance.
   useLayoutEffect(() => {
@@ -366,7 +373,7 @@ function RegionPage(): ReactNode {
   const focusedRow =
     quest === undefined || historyState?.focusedObjective === undefined
       ? undefined
-      : objectiveRows(quest, revealed, strings).find((row) =>
+      : objectiveRows(quest, revealed, strings, objectiveDone).find((row) =>
           row.ids.some((id) => id === historyState.focusedObjective),
         );
   const focusedObjective = quest?.objectives.find(({ id }) => id === focusedRow?.id);
@@ -388,7 +395,13 @@ function RegionPage(): ReactNode {
     quests === undefined
       ? []
       : markersOnLevels(
-          mapMarkers(quests.quests, search.quest, spoilers, filters.hiddenQuestTypes ?? []),
+          mapMarkers(
+            quests.quests,
+            search.quest,
+            spoilers,
+            filters.hiddenQuestTypes ?? [],
+            objectiveDone,
+          ),
           (floor) => indoorAt(index, floor),
           shownLevels,
           search.quest,
@@ -419,7 +432,7 @@ function RegionPage(): ReactNode {
   const fitToQuest = (id: QuestId) => {
     const chosen = quests?.quests.find((each) => each.id === id);
     if (chosen === undefined || map === undefined) return;
-    const points = questPoints(chosen, spoilers.includes(id), interiors);
+    const points = questPoints(chosen, spoilers.includes(id), interiors, objectiveDone);
     requestAnimationFrame(() => requestAnimationFrame(() => fitQuest(map, points)));
   };
   const selectQuest = (quest: QuestId | undefined, region?: RegionId) => {

@@ -11,7 +11,7 @@ import { found, objectiveProgressKey } from "../state/progress-model.ts";
 import { progressStorageAtom } from "../state/progress-storage.ts";
 import { PANEL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameSymbol } from "../ui/gameUi.tsx";
-import { focusOf, objectiveRows, type FloorOwner, type Focus } from "./model.ts";
+import { SHOWN_AHEAD, focusOf, objectiveRows, type FloorOwner, type Focus } from "./model.ts";
 
 export function TrackerTitle(props: {
   readonly title: string;
@@ -79,8 +79,6 @@ export function TrackerRow(props: {
 
 // docs/ui.md §6.13, Tracker: a solid panel with the quest's next objectives not yet done, never
 // text straight over the map; Show all opens the quest in the journal.
-const TRACKED_ROWS = 3;
-
 export function QuestTracker(props: {
   readonly quest: Quest;
   readonly strings: StringsFile | undefined;
@@ -96,9 +94,10 @@ export function QuestTracker(props: {
   const { quest, strings, interiors, revealed, highlighted, onFocus } = props;
   const title = textOf(strings, quest.titleStringId);
   if (title === undefined) return null;
-  const next = objectiveRows(quest, revealed, strings)
-    .filter((row) => !row.ids.every((id) => found(progress, objectiveProgressKey(id))))
-    .slice(0, TRACKED_ROWS);
+  const done = (id: ObjectiveId) => found(progress, objectiveProgressKey(id));
+  const next = objectiveRows(quest, revealed, strings, done)
+    .filter((row) => !row.ids.every(done))
+    .slice(0, SHOWN_AHEAD);
   return (
     <section
       aria-label={t("quests.tracker")}

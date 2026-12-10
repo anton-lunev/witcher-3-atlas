@@ -43,9 +43,25 @@ const summary = (markers: ReturnType<typeof markersOf>) =>
       `${marker.source === "start" ? "start" : marker.source.slice(-1)}:${marker.kind}:${marker.position.x},${marker.position.y}`,
   );
 
-test("only the first stage is visible until the quest is revealed", () => {
-  expect(visibleObjectives(errand!, false).map((objective) => objective.order)).toEqual([0, 1]);
-  expect(hiddenCount(errand!, false)).toBe(4);
+test("until revealed, the objectives read in play order up to the third not done, whatever their stage", () => {
+  const shown = (quest: Quest, done: ReadonlyArray<number> = []) =>
+    visibleObjectives(quest, false, (id) => done.some((order) => id.endsWith(`${order + 1}`))).map(
+      (objective) => objective.order,
+    );
+  expect(shown(errand!)).toEqual([0, 1, 2]);
+  expect(hiddenCount(errand!, false)).toBe(3);
+  // Two done: the next two not done join, and nothing after the third not done.
+  expect(shown(errand!, [0, 2])).toEqual([0, 1, 2, 3, 4]);
+  expect(hiddenCount(errand!, false, (id) => id.endsWith("1"))).toBe(2);
+  // A late stage's first step and an early stage's last trade places.
+  const played = {
+    ...errand!,
+    objectives: errand!.objectives.map((objective, order) => ({
+      ...objective,
+      playOrder: [5, 1, 0, 2, 3, 4][order]!,
+    })),
+  };
+  expect(shown(played)).toEqual([2, 1, 3]);
   expect(visibleObjectives(errand!, true).map((objective) => objective.order)).toEqual([
     0, 1, 2, 3, 4, 5,
   ]);
@@ -176,11 +192,13 @@ test("a chosen quest shows its start and its visible objectives, and later stage
     "start:point:60,-60",
     "1:point:60,-60",
     "2:area:120,-80",
+    "3:point:170,-170",
   ]);
-  expect(summary(mapMarkers(index.quests, q1, [q2], []))).toEqual([
+  expect(summary(mapMarkers(index.quests, q1, [q2], [], (id) => id.endsWith("1")))).toEqual([
     "start:point:60,-60",
     "1:point:60,-60",
     "2:area:120,-80",
+    "3:point:170,-170",
   ]);
   expect(summary(mapMarkers(index.quests, q1, [q1], []))).toEqual([
     "start:point:60,-60",
@@ -256,7 +274,7 @@ test("objectives a quest repeats with one text read as one line at the first one
   const orchard = rows[1]!;
   expect(orchard.ids.map((id) => id.slice(-1))).toEqual(["2", "5"]);
   expect(orchard.locations.map(({ _tag }) => _tag)).toEqual(["SearchArea", "MobileTarget"]);
-  expect(objectiveRows(errand!, false, repeated).map(({ ids }) => ids.length)).toEqual([1, 1]);
+  expect(objectiveRows(errand!, false, repeated).map(({ ids }) => ids.length)).toEqual([1, 1, 1]);
 });
 
 const link = (before: string) => ({ quest: before, titleStringId: "1" });
@@ -337,6 +355,7 @@ test("a quest's places are its shown objectives, indoor ones at their entrance, 
     [60, -60],
     [95, -105],
     [145, -55],
+    [145, -170],
   ]);
   expect(questPoints(errand!, true, interiors)).toContainEqual([145, -170]);
   // With no objective marker the starts stand in.
@@ -424,5 +443,37 @@ test("a level found through a successor passes on along the chain, and part 1 so
     "Late side story",
     "Wine Wars 1",
     "Wine Wars 2",
+  ]);
+});
+
+test("quests that name each other as predecessors are one unit, ready together at their lowest level", () => {
+  const entries = [
+    entry("Finale", 35, ["Opening"]),
+    entry("Child of the loop", 31, ["Skjall", "Veni"]),
+    entry("Veni", 28, ["Skjall"]),
+    entry("Skjall", 28, ["Veni"]),
+    entry("Opening", 10),
+  ];
+  expect(titles(orderJournal(entries, "suggested", "en"))).toEqual([
+    "Opening",
+    "Skjall",
+    "Veni",
+    "Child of the loop",
+    "Finale",
+  ]);
+});
+
+test("a quest without a level whose chain runs through other regions sorts at the extract's chain level", () => {
+  // Its predecessor is in another region, so the region's list has no link to give it a level.
+  const lilac = entry("Lilac", undefined, ["Prologue elsewhere"]);
+  const entries = [
+    entry("Something ends", 30),
+    { ...lilac, quest: { ...lilac.quest, chainLevel: 3 } },
+    entry("Incident", 2),
+  ];
+  expect(titles(orderJournal(entries, "suggested", "en"))).toEqual([
+    "Incident",
+    "Lilac",
+    "Something ends",
   ]);
 });
