@@ -158,6 +158,12 @@ function coverBoxes(target: HTMLElement): ReadonlyArray<RestingBox> {
   });
 }
 
+// What a name may cover on one try: the pins `blocks` lets through, and the quest marks or not.
+interface Tier {
+  readonly blocks: (pin: FeatureLike) => boolean;
+  readonly underMarks: boolean;
+}
+
 interface Plan {
   readonly close: boolean;
   readonly resolution: number;
@@ -301,11 +307,11 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
           other !== undefined && suppressed.has(other.feature.id) && nameKey(other.text) === key
         );
       };
-      const free = (box: RestingBox | undefined, blocks: (pin: FeatureLike) => boolean) =>
+      const free = (box: RestingBox | undefined, { blocks, underMarks }: Tier) =>
         box !== undefined &&
         !placed.some((other) => overlaps(textOf(box), other)) &&
         !panels.some((panel) => overlaps(textOf(box), panel)) &&
-        !marks.some((mark) => overlaps(box, mark)) &&
+        (underMarks || !marks.some((mark) => overlaps(box, mark))) &&
         !obstacles.some(({ pin: near, ink }) => blocks(near) && !twin(near) && overlaps(box, ink));
       // A navigation hub matters more than a lesser signpost's or harbour's icon; of those, a
       // lesser hub's pin is covered last.
@@ -320,20 +326,21 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         );
       };
       // Pins come first: with no side clear of them, other names and the panels, the name waits,
-      // unless it is a hub, which may cover a group's badge or a low-value pin, and as a last
-      // resort a lesser signpost.
-      const tiers: ReadonlyArray<(near: FeatureLike) => boolean> = top.has(place.feature.id)
+      // unless it is a hub, which may cover a group's badge or a low-value pin, then a lesser
+      // signpost, and last go under quest marks, which are drawn over the names.
+      const lesserHubs = (near: FeatureLike) => !yieldsToName(near) && !lesser(true)(near);
+      const tiers: ReadonlyArray<Tier> = top.has(place.feature.id)
         ? [
-            () => true,
-            (near) => !yieldsToName(near),
-            (near) => !yieldsToName(near) && !lesser(false)(near),
-            (near) => !yieldsToName(near) && !lesser(true)(near),
+            { blocks: () => true, underMarks: false },
+            { blocks: (near) => !yieldsToName(near), underMarks: false },
+            { blocks: (near) => !yieldsToName(near) && !lesser(false)(near), underMarks: false },
+            { blocks: lesserHubs, underMarks: false },
+            { blocks: lesserHubs, underMarks: true },
           ]
-        : [() => true];
+        : [{ blocks: () => true, underMarks: false }];
       const index =
-        tiers
-          .map((blocks) => boxes.findIndex((box) => free(box, blocks)))
-          .find((at) => at !== -1) ?? -1;
+        tiers.map((tier) => boxes.findIndex((box) => free(box, tier))).find((at) => at !== -1) ??
+        -1;
       const box = boxes[index];
       const side = SIDES[index];
       if (box === undefined || side === undefined) continue;

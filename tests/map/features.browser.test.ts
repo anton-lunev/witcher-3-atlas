@@ -339,6 +339,57 @@ test("no name runs over a quest mark, an ordinary name either", async () => {
   }
 });
 
+test("a hub's name goes under quest marks as the last resort, drawn below them; no other name does", async () => {
+  // Of four signposts the top quarter is the hub alone; the boards that rank it lie far off.
+  const hub = feature("hub", "RoadSign", 0, 0);
+  const quiet = feature("quiet", "RoadSign", -100, -120);
+  const far = [
+    [600, 600],
+    [-600, 600],
+  ].map(([x = 0, y = 0], step) => feature(`far${step}`, "RoadSign", x, y));
+  const boards = [0, 1, 2].map((step) => feature(`board${step}`, "NoticeBoard", 150 - step, 150));
+  const mark = (x: number, y: number): Marker => ({
+    quest: Schema.decodeSync(QuestId)("A0000000-00000000-00000000-00000001"),
+    source: "start",
+    kind: "point",
+    position: Schema.decodeSync(WorldPosition)({ x, y, z: 0 }),
+    radius: 0,
+    conditional: false,
+    floorId: undefined,
+    featureId: undefined,
+  });
+  // A quest mark on every side of both names.
+  const around = (x: number, y: number) => [
+    mark(x, y - 40),
+    mark(x + 60, y),
+    mark(x - 60, y),
+    mark(x, y + 40),
+  ];
+  const { map, layer } = await mount(DEFAULT, [hub, quiet, ...far, ...boards], true);
+  const marks = createObjectiveLayer([...around(0, 0), ...around(-100, -120)]);
+  map.addLayer(marks);
+  const { names, drawn, placed } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [hub.id, "Fixture Market"],
+      [quiet.id, "Fixture Crossing"],
+    ]),
+  );
+  await drawn();
+  // The hub takes its first side, under the mark below; the quiet name waits.
+  const sides = await placed();
+  const [, hubDown = 0] = sides.get("hub") ?? [];
+  expect(hubDown).toBeGreaterThan(20);
+  expect(sides.has("quiet")).toBe(false);
+  // The marks are painted over the names.
+  const zIndexes = names.group
+    .getLayers()
+    .getArray()
+    .map((names) => names.getZIndex() ?? 0);
+  expect(Math.max(...zIndexes)).toBeLessThan(marks.getZIndex() ?? 0);
+});
+
 test("a name takes a side inside the map's edges", async () => {
   // 30 px from the right edge: below and right would run past it.
   const sign = feature("sign", "RoadSign", 170, 0);
