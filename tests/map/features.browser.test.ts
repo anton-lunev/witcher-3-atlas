@@ -22,6 +22,7 @@ import {
   setLayerHover,
   setLayerIndoor,
   setLayerLabels,
+  setLayerProgress,
   setLayerSelection,
   setLayerSplitResolution,
   SPLIT_LEVELS,
@@ -140,6 +141,19 @@ test("filters are applied before clustering", async () => {
   expect(groups(layer)).toEqual(["ab", "cd"]);
   await redraw(() => setLayerFilters(layer, { hiddenCategories: [], hiddenExpansions: [] }));
   expect(groups(layer)).toEqual(["ab", "cd", "e", "f"]);
+});
+
+test("hide found removes members before clustering, including a selected pin", async () => {
+  const { layer, redraw } = await mount();
+  const selected = FEATURES[0]?.id;
+  await redraw(() => setLayerSelection(layer, selected));
+  expect(groups(layer)).toEqual(["a", "b", "cd", "f"]);
+
+  const found = (id: string) => id === selected || id === FEATURES[2]?.id;
+  await redraw(() => setLayerProgress(layer, found, true));
+  expect(groups(layer)).toEqual(["b", "d", "f"]);
+  await redraw(() => setLayerProgress(layer, found, false));
+  expect(groups(layer)).toEqual(["a", "b", "cd", "f"]);
 });
 
 test("a pin is its symbol at the map scale; a cluster of one type shows that symbol, a mixed cluster the badge", async () => {

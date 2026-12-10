@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { fill, quiet, requestedUrls, serve } from "../browser.ts";
@@ -126,6 +126,108 @@ test("an agent opens the shortcut list, turns single-key shortcuts off and close
   await act({ ref: en.shortcuts.heading, action: "press", args: [en.shortcuts.closeDialog] });
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   expect(location.search).toBe(url);
+});
+
+test("an agent marks places, quests and objectives and hides found pins without changing the totals", async () => {
+  await openRegion(`/fixture-land?x=100&y=50&res=0.5&sel=${CROSSING}`);
+  const feature = fill(en.progress.markFeature, { name: "Fixture Crossing" });
+  const quest = fill(en.progress.markQuest, { name: "The Fixture Errand" });
+  const objective = fill(en.progress.markObjective, {
+    name: "Read the notice at the crossing.",
+    number: 1,
+  });
+  const mark = (name: string) => page.getByRole("button", { name, exact: true });
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([feature, quest, en.progress.hideFound]),
+  );
+  await act({ ref: feature, action: "setPressed", args: [true] });
+  await expect.element(mark(feature)).toHaveAttribute(...SHOWN);
+  await expect
+    .element(pinFilter("Signpost", "RoadSign"))
+    .toHaveAttribute("aria-description", "1 of 1 found");
+  await act({ ref: en.progress.hideFound, action: "setChecked", args: [true] });
+  await expect.element(showing(2, 3)).toBeVisible();
+  await act({ ref: en.filters.hideCounts, action: "press" });
+  await expect.element(pinFilter("Signpost", "RoadSign")).not.toHaveAttribute("aria-description");
+  await act({ ref: en.progress.hideFound, action: "setChecked", args: [false] });
+  await act({ ref: "The Fixture Errand", action: "press" });
+  await expect.element(mark(objective)).toBeVisible();
+  await act({ ref: quest, action: "setPressed", args: [true] });
+  await act({ ref: objective, action: "setPressed", args: [true] });
+  await expect.element(mark(quest)).toHaveAttribute(...SHOWN);
+  await expect.element(mark(objective)).toHaveAttribute(...SHOWN);
+  await userEvent.keyboard("m");
+  await expect.element(mark(quest)).toHaveAttribute(...HIDDEN);
+});
+
+test("an agent exports, merges, replaces and confirms clearing progress", async () => {
+  await openRegion(`/fixture-land?x=100&y=50&res=0.5&sel=${CROSSING}`);
+  const feature = fill(en.progress.markFeature, { name: "Fixture Crossing" });
+  await act({ ref: feature, action: "setPressed", args: [true] });
+  await act({ ref: en.progress.settings, action: "press" });
+  const settings = page.getByRole("dialog", { name: en.progress.title });
+  await expect.element(settings).toBeVisible();
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([
+      en.progress.title,
+      en.progress.export,
+      en.progress.merge,
+      en.progress.replace,
+      en.progress.reset,
+    ]),
+  );
+
+  const createUrl = vi.spyOn(URL, "createObjectURL");
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+  await act({ ref: en.progress.export, action: "press" });
+  const blob = createUrl.mock.calls[0]?.[0];
+  expect(blob).toBeInstanceOf(Blob);
+  const backup = JSON.parse(await (blob as Blob).text());
+  expect(backup).toMatchObject({
+    version: 1,
+    atlasBuild: "0.0.0.1/manifest.aaaaaaaaaaaaaaaa.json",
+  });
+  expect(backup.entries[`feature:${CROSSING}`].manual.state).toBe("found");
+
+  const fileInput = settings.element().querySelector<HTMLInputElement>('input[type="file"]');
+  if (fileInput === null) throw new Error("Missing progress file input");
+  const choose = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
+  await act({ ref: en.progress.chooseFile, action: "press" });
+  expect(choose).toHaveBeenCalled();
+  const entry = { manual: { source: "manual", state: "found" } };
+  const incoming = {
+    ...backup,
+    entries: { [`quest:${Q1}`]: entry, "feature:unknown-place": entry },
+  };
+  const upload = (value: unknown) =>
+    userEvent.upload(
+      fileInput,
+      new File([JSON.stringify(value)], "progress.json", { type: "application/json" }),
+    );
+  await upload({ ...incoming, version: 2 });
+  await act({ ref: en.progress.merge, action: "press" });
+  await expect.element(settings.getByText(en.progress.invalid)).toBeVisible();
+  await upload(incoming);
+  await act({ ref: en.progress.merge, action: "press" });
+  await expect.element(settings.getByText("feature:unknown-place")).toBeVisible();
+  const stored = () => JSON.parse(localStorage.getItem("atlas.progress") ?? "{}").entries;
+  expect(Object.keys(stored()).sort()).toEqual([`feature:${CROSSING}`, `quest:${Q1}`]);
+
+  await upload(incoming);
+  await act({ ref: en.progress.replace, action: "press" });
+  await expect.poll(() => Object.keys(stored())).toEqual([`quest:${Q1}`]);
+  await act({ ref: en.progress.reset, action: "press" });
+  await expect.element(settings.getByText(en.progress.confirmReset)).toBeVisible();
+  expect(Object.keys(stored())).toEqual([`quest:${Q1}`]);
+  await act({ ref: en.progress.keep, action: "press" });
+  await act({ ref: en.progress.reset, action: "press" });
+  const reset = await agent.act({ steps: [{ ref: en.progress.clear, action: "press" }] });
+  expect(reset.ok).toBe(false);
+  expect(Object.keys(stored())).toEqual([`quest:${Q1}`]);
+  await settings.getByRole("button", { name: en.progress.clear, exact: true }).click();
+  await expect.poll(stored).toEqual({});
+  await act({ ref: en.progress.title, action: "press", args: [en.progress.close] });
+  await expect.element(settings).not.toBeInTheDocument();
 });
 
 test("an agent closes and opens the quest panel", async () => {
@@ -627,8 +729,15 @@ test("an agent chooses a place from the card of pins at one spot, and no two nam
     () => stack.elements().length > 0,
   );
   const rows = ["Fixture Crossing", "Signpost"].map((name) => fill(en.map.cluster.row, { name }));
-  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining(rows));
+  const marks = ["Fixture Crossing", "Signpost"].map((name) =>
+    fill(en.progress.markCluster, { name }),
+  );
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([...rows, ...marks]));
   expect(duplicates()).toEqual([]);
+  for (const mark of marks) {
+    await act({ ref: mark, action: "setPressed", args: [true] });
+    await expect.element(stack.getByRole("button", { name: mark })).toHaveAttribute(...SHOWN);
+  }
   await act({ ref: fill(en.map.cluster.row, { name: "Signpost" }), action: "press" });
   await expect.poll(() => param("sel")).toBe(TWIN);
   await expect.element(stack).not.toBeInTheDocument();

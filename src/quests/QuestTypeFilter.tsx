@@ -1,8 +1,9 @@
-import { useAtom } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { QuestType } from "../data/schema.ts";
-import { filtersAtom } from "../state/preferences.ts";
+import { QuestType, type QuestIndex } from "../data/schema.ts";
+import { filtersAtom, hideLegendCountsAtom, progressAtom } from "../state/preferences.ts";
+import { found, questProgressKey } from "../state/progress-model.ts";
 import { FILTER_GRID, FilterHeader, FilterRow, toggled } from "../ui/FilterRow.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
@@ -32,6 +33,9 @@ export function QuestTypeRow(props: {
   readonly type: QuestType;
   readonly shown: boolean;
   readonly onToggle: () => void;
+  readonly found?: number;
+  readonly total?: number;
+  readonly hideCount?: boolean;
 }): ReactNode {
   const { t } = useTranslation();
   return (
@@ -41,32 +45,43 @@ export function QuestTypeRow(props: {
       shown={props.shown}
       icon={<GameSymbol name={QUEST_BARS[props.type]} scale={30 / 77} />}
       onToggle={props.onToggle}
+      {...(props.found === undefined ? {} : { found: props.found })}
+      {...(props.total === undefined ? {} : { number: props.total })}
+      {...(props.hideCount === undefined ? {} : { hideCount: props.hideCount })}
     />
   );
 }
 
-export function QuestTypeFilter(): ReactNode {
+export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefined }): ReactNode {
   const { t } = useTranslation();
   const [filters, setFilters] = useAtom(filtersAtom);
+  const progress = useAtomValue(progressAtom);
+  const hideCounts = useAtomValue(hideLegendCountsAtom);
   const id = useId();
   const hidden = filters.hiddenQuestTypes ?? [];
   return (
     <div role="group" aria-labelledby={id}>
       <FilterHeader id={id} name={t("quests.typeFilter")} />
       <div className={FILTER_GRID}>
-        {QuestType.literals.map((type) => (
-          <QuestTypeRow
-            key={type}
-            type={type}
-            shown={!hidden.includes(type)}
-            onToggle={() =>
-              setFilters((current) => ({
-                ...current,
-                hiddenQuestTypes: toggled(current.hiddenQuestTypes ?? [], type),
-              }))
-            }
-          />
-        ))}
+        {QuestType.literals.map((type) => {
+          const quests = props.quests?.quests.filter((quest) => quest.type === type) ?? [];
+          const marked = quests.filter(({ id }) => found(progress, questProgressKey(id))).length;
+          return (
+            <QuestTypeRow
+              key={type}
+              type={type}
+              shown={!hidden.includes(type)}
+              {...(marked === 0 ? {} : { found: marked, total: quests.length })}
+              hideCount={hideCounts}
+              onToggle={() =>
+                setFilters((current) => ({
+                  ...current,
+                  hiddenQuestTypes: toggled(current.hiddenQuestTypes ?? [], type),
+                }))
+              }
+            />
+          );
+        })}
       </div>
     </div>
   );

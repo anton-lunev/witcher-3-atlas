@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,8 +13,11 @@ import { featureLabel, pinTypeName } from "../data/names.ts";
 import type { Feature, FeatureId, LegendFile, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { useRegionParam } from "../state/url.ts";
+import { useFeatureFound, useFeatureProgressKey } from "../state/feature-progress.ts";
+import { filtersAtom } from "../state/preferences.ts";
 import { PANEL } from "../ui/classes.ts";
 import { LegendIcon } from "../ui/FilterRow.tsx";
+import { FoundToggle } from "../ui/FoundToggle.tsx";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { useMap } from "./MapContext.ts";
 import { usePinArt } from "./pin-art.ts";
@@ -24,7 +28,7 @@ export const CLUSTER_CARD_ROWS = 8;
 const CARD_OFFSET = 20;
 
 const ROW = [
-  "w3-sel-map relative flex h-8.75 w-full shrink-0 items-center pr-2.5 pl-10 text-start",
+  "w3-sel-map relative flex h-8.75 min-w-0 flex-1 items-center pr-2.5 pl-10 text-start",
   "text-w3-text w3-type-row hover:bg-w3-row-hover focus-visible:after:visible",
 ].join(" ");
 
@@ -76,7 +80,11 @@ export function ClusterCard(props: {
   const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
   const legend = successOf(useDataAtom(legendAtom));
   const art = usePinArt(useRegionParam(), usePixelRatio());
-  const rows = rowsOf(props.members, strings, legend, (name, number) =>
+  const keyOf = useFeatureProgressKey();
+  const found = useFeatureFound();
+  const hideFound = useAtomValue(filtersAtom).hideFound === true;
+  const members = hideFound ? props.members.filter(({ id }) => !found(id)) : props.members;
+  const rows = rowsOf(members, strings, legend, (name, number) =>
     t("map.cluster.numbered", { name, number: formatNumber(number, i18n.language) }),
   );
   const shown = rows.slice(0, CLUSTER_CARD_ROWS);
@@ -99,6 +107,7 @@ export function ClusterCard(props: {
       map.getTargetElement()?.focus({ preventScroll: true });
     }
   };
+  if (rows.length === 0) return null;
   return (
     <section
       ref={box}
@@ -127,6 +136,11 @@ export function ClusterCard(props: {
                 {symbol === undefined ? null : <LegendIcon symbol={symbol} />}
                 <span className="truncate">{row.label}</span>
               </Button>
+              <FoundToggle
+                compact
+                progressKey={keyOf(row.id)}
+                label={t("progress.markCluster", { name: row.label })}
+              />
             </li>
           );
         })}

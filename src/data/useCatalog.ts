@@ -44,6 +44,7 @@ import {
 import { textOf } from "./names.ts";
 import type { SearchEntry } from "../search/index.ts";
 import { toggled } from "../ui/FilterRow.tsx";
+import { containerProgressKey, featureProgressKey } from "../state/progress-model.ts";
 
 const EMPTY_LABELS: ReadonlyMap<FeatureId, string> = new Map();
 
@@ -61,6 +62,7 @@ export function useCatalog(
   selected: FeatureId | undefined,
   strings: StringsFile | undefined,
   floorOpen: boolean,
+  countContainers = false,
 ) {
   const [allContainers, setAllContainers] = useState(false);
   const [hiddenKinds, setHiddenKinds] = useState<ReadonlyArray<ContainerFilter>>([]);
@@ -73,7 +75,10 @@ export function useCatalog(
   const featuredById = containerDetails(featured);
   const wantsContainer =
     selected !== undefined && (isContainerId(region, selected) || featuredById.has(selected));
-  const fullResult = useOptionalDataAtom(allContainers || wantsContainer, containersAtom(region));
+  const fullResult = useOptionalDataAtom(
+    allContainers || wantsContainer || countContainers,
+    containersAtom(region),
+  );
   const full = successOf(fullResult);
   const fullById = containerDetails(full);
   const container =
@@ -88,6 +93,13 @@ export function useCatalog(
     ),
   );
   const vendor = selected === undefined ? undefined : merchantPhases.get(selected);
+  const progressAliases = new Map<FeatureId, string>();
+  for (const [id, { container }] of full === undefined ? featuredById : fullById) {
+    progressAliases.set(id, containerProgressKey(container.id));
+  }
+  for (const [id, { merchant }] of merchantPhases) {
+    progressAliases.set(id, featureProgressKey(merchant.id));
+  }
   const lootResult = useOptionalDataAtom(allContainers || wantsContainer, lootAtom);
   const loot = successOf(lootResult);
   const containerPins =
@@ -248,6 +260,10 @@ export function useCatalog(
     },
     hasContainers: featured !== undefined,
     herbs: herbs?.kinds,
+    herbRows: rows,
+    containers: full ?? featured,
+    allContainersLoaded: full !== undefined,
+    progressAliases,
     merchants,
     pins,
     extraContainers,

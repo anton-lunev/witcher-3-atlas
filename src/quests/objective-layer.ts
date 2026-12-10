@@ -15,16 +15,21 @@ import type { Marker } from "./model.ts";
 
 // The map's radius-circle fill comes from the game art in docs/ui.md section 7.2.
 const AREA_ALPHA = 0.298;
+// docs/ui.md section 7.2.
+const FOUND_OPACITY = 0.45;
 const DOT_RADIUS = 6;
 const LINE_WIDTH = 2;
 const LINE_DASH = [6, 4];
 
 type ObjectiveStyles = Readonly<Record<Marker["kind"], readonly [Style, Style]>>;
 
-function stylesOf(tokens: MapTokens): ObjectiveStyles {
+function stylesOf(tokens: MapTokens, opacity: number): ObjectiveStyles {
   const [red = 0, green = 0, blue = 0] = asArray(tokens.quest);
-  const translucent = [red, green, blue, AREA_ALPHA];
-  const stroke = (colour: string, conditional: boolean): Stroke =>
+  const translucent = [red, green, blue, AREA_ALPHA * opacity];
+  const quest = opacity === 1 ? tokens.quest : [red, green, blue, opacity];
+  const [outlineR = 0, outlineG = 0, outlineB = 0] = asArray(tokens.outline);
+  const outline = opacity === 1 ? tokens.outline : [outlineR, outlineG, outlineB, opacity];
+  const stroke = (colour: string | Array<number>, conditional: boolean): Stroke =>
     new Stroke({
       color: colour,
       width: LINE_WIDTH,
@@ -33,19 +38,19 @@ function stylesOf(tokens: MapTokens): ObjectiveStyles {
   const area = (conditional: boolean): Style =>
     new Style({
       fill: new Fill({ color: translucent }),
-      stroke: stroke(tokens.quest, conditional),
+      stroke: stroke(quest, conditional),
     });
   const point = (conditional: boolean): Style =>
     new Style({
       image: new CircleStyle({
         radius: DOT_RADIUS,
-        fill: new Fill({ color: tokens.quest }),
-        stroke: stroke(tokens.outline, conditional),
+        fill: new Fill({ color: quest }),
+        stroke: stroke(outline, conditional),
       }),
     });
   const mobile = (conditional: boolean): Style =>
     new Style({
-      image: new CircleStyle({ radius: DOT_RADIUS, stroke: stroke(tokens.quest, conditional) }),
+      image: new CircleStyle({ radius: DOT_RADIUS, stroke: stroke(quest, conditional) }),
     });
   return {
     area: [area(false), area(true)],
@@ -66,10 +71,14 @@ function featureOf(marker: Marker): Feature<Geometry> {
     source: marker.source,
     quest: marker.quest,
     conditional: marker.conditional,
+    found: marker.found,
   });
 }
 
-const layerStyles = new WeakMap<VectorLayer<VectorSource>, ObjectiveStyles>();
+const layerStyles = new WeakMap<
+  VectorLayer<VectorSource>,
+  readonly [ObjectiveStyles, ObjectiveStyles]
+>();
 
 export function createObjectiveLayer(markers: ReadonlyArray<Marker>): VectorLayer<VectorSource> {
   const layer: VectorLayer<VectorSource> = new VectorLayer({
@@ -83,10 +92,13 @@ export function createObjectiveLayer(markers: ReadonlyArray<Marker>): VectorLaye
       if (!isKind(kind)) return undefined;
       let styles = layerStyles.get(layer);
       if (styles === undefined) {
-        styles = stylesOf(readMapTokens(document.documentElement));
+        const tokens = readMapTokens(document.documentElement);
+        styles = [stylesOf(tokens, 1), stylesOf(tokens, FOUND_OPACITY)];
         layerStyles.set(layer, styles);
       }
-      return styles[kind][feature.get("conditional") === true ? 1 : 0];
+      return styles[feature.get("found") === true ? 1 : 0][kind][
+        feature.get("conditional") === true ? 1 : 0
+      ];
     },
   });
   return layer;

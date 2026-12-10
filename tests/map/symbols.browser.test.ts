@@ -76,6 +76,22 @@ test("a pin is drawn from its decoded picture, the selected one over the glow's"
   expect(iconsOf(styles.cluster(3, "RoadSign", false))[0]?.getImage(2)).toBe(ring);
 });
 
+test("a found pin uses its disabled frame or dims its normal sprite", async () => {
+  const fixture = await pinArtSet(["MonsterNest_1", "MonsterNestDisabled", "RoadSign"], [310, 300]);
+  const disabledImage = fixture.glow?.image;
+  if (disabledImage === undefined) throw new Error("Missing stand-in for disabled art");
+  const images = new Map(fixture.images);
+  images.set("MonsterNestDisabled", disabledImage);
+  const art = { ...fixture, images };
+  const styles = new PinStyles(art, readMapTokens(document.documentElement), 1, () => "en");
+  const [disabled] = iconsOf(styles.pin("MonsterNest_1", false, false, undefined, true));
+  const [dimmed] = iconsOf(styles.pin("RoadSign", false, false, undefined, true));
+  expect(disabled instanceof Icon && disabled.getSrc()).toBe(disabledImage.src);
+  expect(disabled?.getOpacity()).toBe(1);
+  expect(dimmed instanceof Icon && dimmed.getSrc()).toBe(art.images.get("RoadSign")?.src);
+  expect(dimmed?.getOpacity()).toBe(0.45);
+});
+
 test("a raster picture is drawn at its device size, scaled down by the ratio", async () => {
   const image = new Image(166, 184);
   image.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="166" height="184"/>')}`;

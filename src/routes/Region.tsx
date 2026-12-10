@@ -65,13 +65,22 @@ import { shortcuts } from "../shortcuts/registry.ts";
 import { ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
+import { FeatureProgressAliases } from "../state/feature-progress.ts";
 import {
   DEFAULT_FILTERS,
   filtersAtom,
   interiorsOnMapAtom,
   lastViewAtom,
+  progressAtom,
   spoilersAtom,
 } from "../state/preferences.ts";
+import {
+  featureProgressKey,
+  found,
+  objectiveProgressKey,
+  questProgressKey,
+  toggleFound,
+} from "../state/progress-model.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
 import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
@@ -81,6 +90,7 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
+import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { RegionName } from "../ui/RegionName.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
@@ -139,6 +149,7 @@ function RegionPage(): ReactNode {
   const legend = successOf(useDataAtom(legendAtom));
   const art = usePinArt(id, usePixelRatio());
   const filters = useAtomValue(filtersAtom);
+  const [progress, setProgress] = useAtom(progressAtom);
   const indoorMaps = useAtomValue(interiorsOnMapAtom);
   const shownLevels = useAtomValue(shownLevelsAtom);
   const spoilers = useAtomValue(spoilersAtom);
@@ -153,6 +164,7 @@ function RegionPage(): ReactNode {
   const ariaKeys = useShortcutAria();
   const navigate = useNavigate();
   const [helpOpen, setHelpOpen] = useState(false);
+  const [progressOpen, setProgressOpen] = useState(false);
   const [helpReturnFocus, setHelpReturnFocus] = useState<HTMLElement>();
   const floorReturnFocus = useRef<HTMLElement | null>(null);
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop);
@@ -175,7 +187,13 @@ function RegionPage(): ReactNode {
     labelOf: (feature) => featureLabel(feature, strings, legend),
     artOf: (pinType) => art?.symbols.get(pinType),
   });
-  const catalog = useCatalog(id, search.sel, strings, indoor.open !== undefined);
+  const catalog = useCatalog(
+    id,
+    search.sel,
+    strings,
+    indoor.open !== undefined,
+    Object.keys(progress.entries).some((key) => key.startsWith(`container:${id}/`)),
+  );
   const vendor = catalog.vendor?.merchant;
   const plant = catalog.herb;
   const kind = catalog.container?.container.kind;
@@ -192,6 +210,15 @@ function RegionPage(): ReactNode {
               ? t("catalog.kind.other")
               : undefined;
   const mapPins = (features ?? []).concat(catalog.pins);
+  const featureKey = (id: FeatureId) => catalog.progressAliases.get(id) ?? featureProgressKey(id);
+  const selectedKey =
+    search.sel !== undefined &&
+    (selected !== undefined ||
+      plant !== undefined ||
+      vendor !== undefined ||
+      catalog.container !== undefined)
+      ? featureKey(search.sel)
+      : undefined;
   const pinById = (id: string | undefined): Feature | undefined =>
     id === undefined
       ? undefined
@@ -261,6 +288,14 @@ function RegionPage(): ReactNode {
   const camera = cameraOf(search);
   const restored = camera === undefined ? lastView : undefined;
   const quest = quests?.quests.find(({ id }) => id === search.quest);
+  const focusedObjective = quest?.objectives.find(
+    ({ id }) => id === historyState?.focusedObjective,
+  );
+  const shortcutKey =
+    focusedObjective !== undefined
+      ? objectiveProgressKey(focusedObjective.id)
+      : (selectedKey ?? (quest === undefined ? undefined : questProgressKey(quest.id)));
+  const progressShortcut = ariaKeys(["markFound"]);
   const revealed = quest !== undefined && spoilers.includes(quest.id);
   const tracking = !questsOpen && quest !== undefined;
   const questLoadFailed = isSettledFailure(questsResult);
@@ -311,7 +346,7 @@ function RegionPage(): ReactNode {
       floor === undefined && !fromDialog ? { sel: feature.id } : { sel: feature.id, floor },
       {
         replace: true,
-        state: { floorOpened: false },
+        state: { floorOpened: false, focusedObjective: undefined },
       },
     );
     if (move && map !== undefined) moveTo(map.getView(), [feature.position.x, feature.position.y]);
@@ -353,10 +388,10 @@ function RegionPage(): ReactNode {
   const clearSelection = () => {
     if (cardBox.current?.contains(document.activeElement))
       map?.getTargetElement()?.focus({ preventScroll: true });
-    setSearch({ sel: undefined }, { replace: true });
+    setSearch({ sel: undefined }, { replace: true, state: { focusedObjective: undefined } });
   };
   const previewShown = previewFloor !== undefined;
-  const dialogOpen = open !== undefined || helpOpen;
+  const dialogOpen = open !== undefined || helpOpen || progressOpen;
   let close: (() => void) | undefined;
   // Leave Escape to the preview's document listener while it is shown.
   if (!dialogOpen && !previewShown) {
@@ -365,7 +400,7 @@ function RegionPage(): ReactNode {
     else if (search.sel !== undefined) close = clearSelection;
   }
 
-  return (
+  const screen = (
     <div className={`${MAP_SCREEN} flex flex-col gap-2.5 max-lg:pt-2.5 lg:block`}>
       <MapShortcuts
         handlers={{
@@ -373,10 +408,14 @@ function RegionPage(): ReactNode {
           searchPalette: dialogOpen ? undefined : focusSearch,
           close,
           filters: dialogOpen || desktop ? undefined : toggleFilters,
-          floorDown: helpOpen ? undefined : indoor.floorDown,
-          floorUp: helpOpen ? undefined : indoor.floorUp,
+          floorDown: helpOpen || progressOpen ? undefined : indoor.floorDown,
+          floorUp: helpOpen || progressOpen ? undefined : indoor.floorUp,
           help: dialogOpen ? undefined : showHelp,
           quests: dialogOpen || quests === undefined ? undefined : toggleQuests,
+          markFound:
+            dialogOpen || shortcutKey === undefined
+              ? undefined
+              : () => setProgress((current) => toggleFound(current, shortcutKey)),
           // Desktop only: below it the page scrolls with Space. The library leaves Space to a focused
           // button or field; a focused link keeps it too.
           worldMap:
@@ -463,6 +502,8 @@ function RegionPage(): ReactNode {
                 selected={search.quest}
                 onSelect={selectQuest}
                 onFocus={focusObjective}
+                progressShortcut={shortcutKey === selectedKey ? undefined : progressShortcut}
+                focusedObjective={focusedObjective?.id}
               />
             </CollapsiblePanel>
           ) : null}
@@ -525,8 +566,18 @@ function RegionPage(): ReactNode {
                 <MapFilters
                   legend={legend}
                   strings={strings}
-                  counts={countFeatures(features ?? [], filters)}
+                  counts={countFeatures(features ?? [], filters, (id) =>
+                    found(progress, featureKey(id)),
+                  )}
                   art={art}
+                  quests={quests}
+                  settings={
+                    <ProgressSettings
+                      atlas={successOf(entry)}
+                      open={progressOpen}
+                      onOpenChange={setProgressOpen}
+                    />
+                  }
                   catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
                   onResetCatalog={catalog.reset}
                 />
@@ -604,7 +655,18 @@ function RegionPage(): ReactNode {
                 search.quest,
                 spoilers,
                 filters.hiddenQuestTypes ?? [],
-              )}
+              ).flatMap((marker) => {
+                const key =
+                  marker.source === "start"
+                    ? questProgressKey(marker.quest)
+                    : objectiveProgressKey(marker.source);
+                const marked = found(progress, key);
+                return marked &&
+                  filters.hideFound === true &&
+                  marker.source !== focusedObjective?.id
+                  ? []
+                  : [{ ...marker, found: marked }];
+              })}
             />
           )}
           {open === undefined ? (
@@ -612,7 +674,8 @@ function RegionPage(): ReactNode {
               floorOf={(feature) => floors.get(feature)}
               onSelect={(id) => {
                 const feature = pinById(id);
-                if (feature === undefined) setSearch({ sel: id }, { replace: true });
+                if (feature === undefined)
+                  setSearch({ sel: id }, { replace: true, state: { focusedObjective: undefined } });
                 else selectPin(feature, false);
               }}
               onOpen={indoor.openFloor}
@@ -685,6 +748,8 @@ function RegionPage(): ReactNode {
               title={selectedLabel}
               feature={selected}
               guideTitle={selectedLabel}
+              progressKey={selectedKey}
+              progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
               details={
                 vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
                   <div
@@ -768,6 +833,7 @@ function RegionPage(): ReactNode {
       />
     </div>
   );
+  return <FeatureProgressAliases value={catalog.progressAliases}>{screen}</FeatureProgressAliases>;
 }
 
 // Hotkeys load with this route. The home page has none, so the library stays out of the entry.

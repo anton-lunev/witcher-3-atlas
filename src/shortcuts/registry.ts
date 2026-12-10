@@ -49,6 +49,12 @@ export const shortcuts = [
     label: (t) => t("shortcuts.quests"),
     hint: (t) => t("shortcuts.hints.quests"),
   },
+  {
+    id: "markFound",
+    hotkey: "M",
+    label: (t) => t("progress.shortcut"),
+    hint: (t) => t("progress.mark"),
+  },
   // The map menu's World Map key (MapMenu.as btnWorldMap, docs/ui.md §6.16). Its button shows
   // the key cap, as the game's does, so the hint bar does not repeat it.
   {

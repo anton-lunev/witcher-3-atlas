@@ -59,6 +59,8 @@ interface PinLayerState {
   split: number;
   hovered: FeatureLike | undefined;
   indoor: IndoorPins;
+  found: (id: FeatureId) => boolean;
+  hideFound: boolean;
   readonly styles: PinStyles;
   readonly features: WeakMap<
     FeatureLike,
@@ -106,12 +108,18 @@ function styleOf(
   const [only] = members;
   if (members.length === 1 && only !== undefined) {
     const { badge } = indoorShown(state.indoor, only);
-    const pin = state.styles.pin(only.pinType, selected, hovered, badge);
+    const pin = state.styles.pin(only.pinType, selected, hovered, badge, state.found(only.id));
     const text = state.labels.get(only.id);
     if (text === undefined) return pin;
     return [...(Array.isArray(pin) ? pin : [pin]), state.styles.label(text, selected || hovered)];
   }
-  return state.styles.cluster(members.length, shared, selected, hovered);
+  return state.styles.cluster(
+    members.length,
+    shared,
+    selected,
+    hovered,
+    members.length > 0 && members.every(({ id }) => state.found(id)),
+  );
 }
 
 interface ClusterMode {
@@ -273,6 +281,8 @@ export function createFeatureLayer(
     split: 0,
     hovered: undefined,
     indoor: NO_INDOOR,
+    found: () => false,
+    hideFound: false,
     // The map's pixel ratio is fixed when it is made (section 7.3).
     styles: new PinStyles(
       art,
@@ -310,12 +320,13 @@ export function createFeatureLayer(
         if (entry === undefined) return null;
         // Before clustering, so a pin on a level not drawn neither counts nor answers a click.
         if (!isVisible(entry.feature, state.filters)) return null;
+        if (state.hideFound && state.found(entry.feature.id)) return null;
         return indoorShown(state.indoor, entry.feature).hidden ? null : (pin.getGeometry() ?? null);
       },
       createCluster: makeCluster,
     },
     () =>
-      state.selected === undefined
+      state.selected === undefined || (state.hideFound && state.found(state.selected))
         ? undefined
         : (source.getFeatureById(state.selected) ?? undefined),
     makeCluster,
@@ -360,6 +371,19 @@ export function setLayerFeatures(
 export function setLayerFilters(layer: VectorLayer<Cluster>, filters: Filters): void {
   stateOf(layer).filters = filters;
   recluster(layer);
+}
+
+export function setLayerProgress(
+  layer: VectorLayer<Cluster>,
+  found: (id: FeatureId) => boolean,
+  hideFound: boolean,
+): void {
+  const state = stateOf(layer);
+  const wasHidden = state.hideFound;
+  state.found = found;
+  state.hideFound = hideFound;
+  if (wasHidden || hideFound) recluster(layer);
+  else layer.changed();
 }
 
 export function setLayerSelection(
