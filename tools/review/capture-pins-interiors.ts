@@ -108,7 +108,8 @@ const CAPTURES: ReadonlyArray<Capture> = [
       const before = await showing.textContent();
       if (before === null) throw new Error("the filters.showing text is empty");
       await page
-        .getByRole("group", exact(en.filters.categories))
+        .getByRole("region", exact(en.filters.heading))
+        .getByRole("heading", { level: 3 })
         .getByRole("button")
         .first()
         .click();

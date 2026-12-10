@@ -19,9 +19,16 @@ const CHECKED_FILES: readonly string[] = [
   "src/quests/QuestTypeFilter.tsx",
   "src/interiors/FloorPreview.tsx",
   "src/interiors/FootprintLayer.tsx",
+  "src/interiors/IndoorMaps.tsx",
   "src/interiors/InteriorDialog.tsx",
+  "src/interiors/InteriorsToggle.tsx",
   "src/interiors/footprints.ts",
+  "src/interiors/indoor-state.ts",
   "src/interiors/model.ts",
+  "src/interiors/overlay.ts",
+  "src/interiors/PlanView.tsx",
+  "src/interiors/plans.ts",
+  "src/interiors/useIndoorFloor.ts",
   "src/map/LayerSwitch.tsx",
   "src/routes/Region.tsx",
   "src/shortcuts/MapShortcuts.tsx",
@@ -36,6 +43,10 @@ const CHECKED_FILES: readonly string[] = [
   "src/ui/FilterRow.tsx",
   "src/ui/gameUi.tsx",
   "src/ui/MapFilters.tsx",
+  "src/ui/GroupPinsSetting.tsx",
+  "src/map/ClusterCard.tsx",
+  "src/map/PinTooltip.tsx",
+  "src/map/MapInteractions.tsx",
   "src/routes/Design.tsx",
   "src/ui/SearchBox.tsx",
   "src/search/index.ts",
@@ -46,6 +57,9 @@ const CHECKED_FILES: readonly string[] = [
   "src/routes/About.tsx",
   "src/ui/RegionName.tsx",
   "src/ui/MessagePanel.tsx",
+  "src/ui/WorldView.tsx",
+  "src/ui/WorldViewLink.tsx",
+  "src/ui/world-view.css",
 ];
 
 const ALLOWLIST: readonly AllowEntry[] = [
@@ -74,7 +88,7 @@ const ALLOWLIST: readonly AllowEntry[] = [
   {
     file: "src/routes/Region.tsx",
     value: "[--search-results-max-height:var(--spacing-w3-search-results)]",
-    reason: "Keep three 35 px rows and end just above the legend arrow when the stage has room.",
+    reason: "Keep the search popup's own height budget when it opens over the legend.",
   },
   {
     file: "src/routes/Region.tsx",

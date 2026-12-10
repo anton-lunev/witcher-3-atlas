@@ -65,6 +65,16 @@ export function layerExtent(manifest: RegionManifest): [number, number, number, 
   return minX < maxX && minY < maxY ? [minX, minY, maxX, maxY] : viewExtent(manifest);
 }
 
+// The resolution at which the extent fills the map on both axes, like `background-size: cover`.
+export function coverResolution(
+  extent: readonly [number, number, number, number],
+  size: ReadonlyArray<number>,
+): number {
+  const [west, south, east, north] = extent;
+  const [width = 1, height = 1] = size;
+  return Math.min((east - west) / width, (north - south) / height);
+}
+
 export function projectionFor(manifest: RegionManifest): Projection {
   return new Projection({ code: `atlas:${manifest.id}`, units: "m", extent: viewExtent(manifest) });
 }
@@ -106,6 +116,39 @@ export function effectiveLayer(
   return kinds.includes("regional") ? "regional" : kinds[0];
 }
 
+// The finest artwork can be enlarged twice.
+export const ENLARGEMENT = 2;
+
+// Cover unless that enlarges the finest artwork past its own pixels; without artwork there is
+// nothing to cover (docs/ui.md section 9.5).
+export function fitFor(manifest: RegionManifest, size: ReadonlyArray<number>): "cover" | "contain" {
+  if (availableLayers(manifest).length === 0) return "contain";
+  const cover = coverResolution(viewExtent(manifest), size);
+  return cover >= viewLimits(manifest).minResolution * ENLARGEMENT ? "cover" : "contain";
+}
+
+// The coarsest resolution the view may zoom out to: cover where the region covers the map, else
+// the coarsest artwork (docs/ui.md section 9.5).
+export function zoomOutLimit(manifest: RegionManifest, size: ReadonlyArray<number>): number {
+  const { maxResolution } = viewLimits(manifest);
+  if (fitFor(manifest, size) === "contain") return maxResolution;
+  return Math.min(maxResolution, coverResolution(viewExtent(manifest), size));
+}
+
+// The view's zoom levels, coarsest first: twice apart up from the finest view, the first at the
+// limit, and the first step at least √2, so a wheel notch from the default view zooms in earnest
+// (docs/ui.md section 9.5).
+export function zoomLevels(minResolution: number, limit: number): Array<number> {
+  const levels: Array<number> = [];
+  for (let level = minResolution; level < limit / ZOOM_ROUNDING; level *= 2) levels.unshift(level);
+  const [next] = levels;
+  if (levels.length > 1 && next !== undefined && limit / next < Math.SQRT2) levels.shift();
+  return [Math.max(limit, minResolution), ...(levels.length === 0 ? [minResolution] : levels)];
+}
+
+// A level within a rounding error of the limit is the limit.
+const ZOOM_ROUNDING = 1 + 1e-9;
+
 export function viewLimits(manifest: RegionManifest): {
   readonly minResolution: number;
   readonly maxResolution: number;
@@ -116,9 +159,9 @@ export function viewLimits(manifest: RegionManifest): {
     const maxResolution = Math.max(maxX - minX, maxY - minY) / FIT_PIXELS;
     return { minResolution: maxResolution / 64, maxResolution };
   }
-  // The finest artwork can be enlarged twice.
   return {
-    minResolution: Math.min(...layers.map((layer) => Arr.lastNonEmpty(layer.resolutions))) / 2,
+    minResolution:
+      Math.min(...layers.map((layer) => Arr.lastNonEmpty(layer.resolutions))) / ENLARGEMENT,
     maxResolution: Math.max(...layers.map((layer) => Arr.headNonEmpty(layer.resolutions))),
   };
 }

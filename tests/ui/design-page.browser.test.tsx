@@ -31,7 +31,6 @@ const NAMES = [
   "legend/row/shown",
   "legend/row/hidden",
   "legend/row/focus",
-  "legend/arrows/rest",
   "legend/quest-type/main",
   "legend/quest-type/secondary",
   "legend/quest-type/contract",

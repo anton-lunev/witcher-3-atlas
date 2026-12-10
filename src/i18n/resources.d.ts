@@ -25,7 +25,6 @@ export default interface Resources {
       "quests": "Quests that start here"
     },
     "filters": {
-      "categories": "Categories",
       "category": {
         "buffs": "Buffs",
         "exploration": "Exploration",
@@ -33,22 +32,33 @@ export default interface Resources {
         "hidden": "Not shown in the game",
         "other": "Other"
       },
+      "categoryToggle": "{{name}} pin category ({{id}})",
       "expansion": {
         "base": "Base game",
         "bloodAndWine": "Blood and Wine",
         "heartsOfStone": "Hearts of Stone"
       },
       "expansions": "Expansions",
+      "groupPins": "Group nearby pins",
       "heading": "Filters",
+      "hideAll": "Hide all",
+      "hideCounts": "Hide counts",
       "option": "{{name}} ({{number}})",
-      "scrollDown": "Show rows below",
-      "scrollUp": "Show rows above",
+      "pinCount_one": "{{number}} pin",
+      "pinCount_other": "{{number}} pins",
+      "pinToggle": "{{name}} pin filter ({{id}})",
+      "reset": "Reset",
+      "showAll": "Show all",
+      "showCounts": "Show counts",
       "showing": "{{visible}} of {{total}} shown"
     },
     "home": {
+      "allRegions": "All regions",
       "intro": "An interactive map of the world of The Witcher 3: Wild Hunt.",
       "noData": "No map data was found. Run the extractor first.",
-      "regions": "Regions"
+      "otherRegions": "Other regions",
+      "regions": "Regions",
+      "scrollCue": "Scroll the map to see every region"
     },
     "interior": {
       "close": "Exit plan",
@@ -57,13 +67,38 @@ export default interface Resources {
       "floor": "Floor {{number}}",
       "floors": "Floors",
       "imageAlt": "Plan of floor {{number}}",
+      "joined_one": "The whole map, joined from {{count}} part",
+      "joined_other": "The whole map, joined from {{count}} parts",
+      "level": "Indoor level {{number}}",
+      "levelHeading": "Level {{number}}",
+      "levels": "Indoor levels",
+      "markersHeading": "Quest places on this floor",
       "missing": "The game has no plan of this floor.",
+      "onMap": "Indoor maps",
+      "openPlan": "Open plan",
       "openPreview": "View this level",
+      "pinOnLevel": "{{name}}, level {{number}}: show it on the map",
+      "pinOnLevelNumbered": "{{name}} {{index}}, level {{number}}: show it on the map",
+      "pinsHeading": "Places inside",
+      "planKeys": "Drag or use the arrow keys to move the plan, plus and minus to zoom, zero to fit it.",
+      "planView": "Whole plan",
+      "planViewRole": "draggable plan",
       "preview": "Level preview",
-      "title": "Interior layout"
+      "title": "Interior layout",
+      "zoomFit": "Show the whole plan",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
     },
     "loading": "Loading…",
     "map": {
+      "cluster": {
+        "label_one": "{{formatted}} place here",
+        "label_other": "{{formatted}} places here",
+        "more_one": "+{{formatted}} more",
+        "more_other": "+{{formatted}} more",
+        "numbered": "{{name}} {{number}}",
+        "row": "{{name}} (map pin)"
+      },
       "label": "Region view",
       "layer": {
         "outdoor": "Outdoor minimap",
@@ -77,7 +112,8 @@ export default interface Resources {
     "nav": {
       "about": "About",
       "home": "Home",
-      "map": "Map"
+      "map": "Map",
+      "worldMap": "World Map"
     },
     "notFound": {
       "message": "There is no page at this address."
@@ -152,12 +188,16 @@ export default interface Resources {
         "quests": "Quests",
         "search": "Search"
       },
+      "keys": {
+        "space": "Space"
+      },
       "layer": "Switch to the next map layer",
       "open": "Key guide",
       "quests": "Open or close the quest panel",
       "search": "Go to the search field",
       "searchPalette": "Go to the search field, even from another field",
-      "singleKeys": "Single-key shortcuts"
+      "singleKeys": "Single-key shortcuts",
+      "worldMap": "Go back to the world map"
     }
   }
 }

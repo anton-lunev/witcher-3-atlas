@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { cn } from "cn";
 import { Option, Schema } from "effect";
@@ -34,6 +34,9 @@ import {
 import { FloorPreview } from "../interiors/FloorPreview.tsx";
 import { FootprintLayer } from "../interiors/FootprintLayer.tsx";
 import { InteriorDialog } from "../interiors/InteriorDialog.tsx";
+import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
+import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
+import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { entranceFloors, findFloor } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
@@ -49,18 +52,20 @@ import { ObjectiveLayer } from "../quests/ObjectiveLayer.tsx";
 import { QuestPanel } from "../quests/QuestPanel.tsx";
 import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
+import { shortcuts } from "../shortcuts/registry.ts";
 import { ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
 import { filtersAtom, lastViewAtom, spoilersAtom } from "../state/preferences.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
-import { TEXT_BUTTON } from "../ui/classes.ts";
+import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { RegionName } from "../ui/RegionName.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
+import { WorldViewLink } from "../ui/WorldViewLink.tsx";
 
 const MAP_SCREEN = "lg:fixed lg:inset-0";
 // Tall phones keep the map fixed under the page, so an opened panel or a scroll cannot move it
@@ -72,6 +77,7 @@ const PART = "pointer-events-auto z-10 px-2.5 lg:absolute lg:px-0";
 const STATE = `${MAP_SCREEN} flex h-w3-mobile-map items-center justify-center p-2.5 lg:h-auto`;
 const DESKTOP = "(min-width: 64rem)";
 const isDesktop = () => matchMedia(DESKTOP).matches;
+const WORLD_MAP_KEY = shortcuts.find((shortcut) => shortcut.id === "worldMap")?.hotkey;
 
 function subscribeDesktop(change: () => void): () => void {
   const media = matchMedia(DESKTOP);
@@ -125,6 +131,7 @@ function RegionPage(): ReactNode {
   });
   const searchField = useRef<HTMLInputElement>(null);
   const ariaKeys = useShortcutAria();
+  const navigate = useNavigate();
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpReturnFocus, setHelpReturnFocus] = useState<HTMLElement>();
   const floorReturnFocus = useRef<HTMLElement | null>(null);
@@ -143,6 +150,14 @@ function RegionPage(): ReactNode {
   const selected = features?.find((feature) => feature.id === search.sel);
   const selectedLabel =
     selected === undefined ? undefined : featureLabel(selected, strings, legend);
+  const indoor = useIndoorFloor({
+    index,
+    map,
+    features,
+    selected: selected?.id,
+    labelOf: (feature) => featureLabel(feature, strings, legend),
+    artOf: (pinType) => art?.symbols.get(pinType),
+  });
   const journalClearance = questsOpen && selectedLabel !== undefined;
   // Reflowing card titles and actions change the journal's clearance.
   useLayoutEffect(() => {
@@ -207,15 +222,11 @@ function RegionPage(): ReactNode {
     );
   const floors = index === undefined ? new Map<FeatureId, FloorId>() : entranceFloors(index);
   const selectedFloor = selected === undefined ? undefined : floors.get(selected.id);
-  const open =
-    index === undefined || search.floor === undefined ? undefined : findFloor(index, search.floor);
+  const { open } = indoor;
   // Back and Forward bypass the map's preview handlers.
   if (open !== undefined && preview !== undefined) setPreview(undefined);
   const previewFloor =
     index === undefined || preview === undefined ? undefined : findFloor(index, preview.floor);
-  const interiorName = open?.interior.entrances.some(({ featureId }) => featureId === selected?.id)
-    ? selectedLabel
-    : undefined;
   const focusSearch = () => searchField.current?.focus();
   const toggleFilters = () => setFiltersOpen((open) => !open);
   const toggleQuests = () => {
@@ -244,8 +255,6 @@ function RegionPage(): ReactNode {
   };
   const nextLayer =
     availableLayers(region.manifest).length < 2 ? undefined : stepLayer(region.manifest, layer, 1);
-  const floorDown = open?.interior.floors[open.number - 2]?.id;
-  const floorUp = open?.interior.floors[open.number]?.id;
   const previewShown = previewFloor !== undefined;
   const dialogOpen = open !== undefined || helpOpen;
   let close: (() => void) | undefined;
@@ -265,25 +274,38 @@ function RegionPage(): ReactNode {
           close,
           layer: dialogOpen || nextLayer === undefined ? undefined : () => changeLayer(nextLayer),
           filters: dialogOpen || desktop ? undefined : toggleFilters,
-          floorDown:
-            floorDown === undefined
-              ? undefined
-              : () => setSearch({ floor: floorDown }, { replace: true }),
-          floorUp:
-            floorUp === undefined
-              ? undefined
-              : () => setSearch({ floor: floorUp }, { replace: true }),
+          floorDown: indoor.floorDown,
+          floorUp: indoor.floorUp,
           help: dialogOpen ? undefined : showHelp,
           quests: dialogOpen || quests === undefined ? undefined : toggleQuests,
+          // Desktop only: below it the page scrolls with Space. The library leaves Space to a focused
+          // button or field; a focused link keeps it too.
+          worldMap:
+            dialogOpen || !desktop
+              ? undefined
+              : () => {
+                  if (document.activeElement?.closest("a[href]") === null)
+                    void navigate({ to: "/" });
+                },
         }}
       />
       <div className={STAGE}>
-        <div className={`${PART} lg:top-1.75 lg:left-15`}>
-          <RegionName name={name} />
+        {/* One row on a phone, so the map keeps its height. */}
+        <div className="flex flex-wrap items-start justify-between gap-y-2.5 lg:contents">
+          <div className={`${PART} lg:top-1.75 lg:left-15`}>
+            <RegionName name={name} />
+          </div>
+          {/* The game's World Map button, at the top right at every desktop width (docs/ui.md §6.16). */}
+          <div className={`${PART} lg:top-1.75 lg:right-14`}>
+            <WorldViewLink
+              hotkey={ariaKeys(["worldMap"]) === undefined ? undefined : WORLD_MAP_KEY}
+              keyShortcuts={desktop ? ariaKeys(["worldMap"]) : undefined}
+              className="h-12"
+            />
+          </div>
         </div>
-        {/* Three result rows still fit on short screens by stacking over the legend (docs/ui.md §9.2). */}
         <div
-          className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-82.5 lg:[--search-results-max-height:var(--spacing-w3-search-results)]`}
+          className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-w3-legend-wide lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
         >
           <SearchBox
             ref={searchField}
@@ -379,14 +401,11 @@ function RegionPage(): ReactNode {
             render={<section aria-label={t("filters.heading")} />}
             className={`${PART} lg:bottom-46.25 lg:left-15`}
           >
-            {/* The inner box scrolls, so the outer one's clip stays a clip rather than turning into
-                a sideways scroller on 320 px phones. Its padding holds the legend's 4 px overhang,
-                where the rows' focus outlines are drawn. */}
             <div
               ref={filtersOpen ? revealOnPhone : undefined}
-              className="max-lg:-mx-2.5 max-lg:flex max-lg:justify-center max-lg:overflow-x-clip max-lg:bg-w3-panel"
+              className={`${PANEL} relative mx-auto max-h-72 w-full max-w-w3-legend overflow-hidden phone-map:max-h-w3-phone-panel lg:max-h-w3-legend-desktop lg:w-w3-legend-wide lg:max-w-none`}
             >
-              <div className="max-lg:py-6.5 phone-map:max-h-w3-phone-panel phone-map:shrink-0 phone-map:overflow-x-hidden phone-map:overflow-y-auto phone-map:px-1">
+              <div className="max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 [scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]">
                 <MapFilters
                   legend={legend}
                   strings={strings}
@@ -414,6 +433,7 @@ function RegionPage(): ReactNode {
           {index === undefined ? null : (
             <FootprintLayer index={index} hovered={previewFloor?.floor.id} />
           )}
+          {index === undefined ? null : <IndoorMaps index={index} baseUrl={region.baseUrl} />}
           {features === undefined ? null : (
             <FeatureLayer
               features={features}
@@ -437,10 +457,12 @@ function RegionPage(): ReactNode {
             <MapInteractions
               floorOf={(feature) => floors.get(feature)}
               onSelect={(feature) => setSearch({ sel: feature }, { replace: true })}
-              onOpen={openFloor}
+              onOpen={indoor.openFloor}
               onPreview={(target) => {
-                if (target === undefined) {
+                if (target === undefined || indoor.previewQuiet(target.floor)) {
                   setPreview(undefined);
+                  // A tap on a drawn plan has no preview to show, so it opens the plan.
+                  if (target?.pinned === true) indoor.openFloor(target.floor);
                   return;
                 }
                 const { floor, pinned, clientX, clientY } = target;
@@ -491,6 +513,7 @@ function RegionPage(): ReactNode {
               </DialogTrigger>
             }
           />
+          <InteriorsToggle />
           <LayerSwitch
             manifest={region.manifest}
             value={layer}
@@ -536,9 +559,13 @@ function RegionPage(): ReactNode {
       <InteriorDialog
         open={open}
         baseUrl={region.baseUrl}
-        name={interiorName}
+        name={indoor.name}
         markers={quest === undefined ? undefined : floorMarkers(quest, revealed, strings)}
-        onFloorChange={(floor) => setSearch({ floor }, { replace: true })}
+        index={index}
+        entrances={indoor.entrances}
+        pins={indoor.pins}
+        onPin={indoor.showPin}
+        onFloorChange={indoor.changeFloor}
         onClose={closeFloor}
         finalFocus={() => {
           const opener = floorReturnFocus.current;

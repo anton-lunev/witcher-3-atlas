@@ -7,7 +7,11 @@ import Polygon from "ol/geom/Polygon";
 import VectorLayer from "ol/layer/Vector";
 import { Projection } from "ol/proj";
 import VectorSource from "ol/source/Vector";
+import type { FeatureLike } from "ol/Feature";
+import type Cluster from "ol/source/Cluster";
 import { Fill, Style } from "ol/style";
+import { HOVER_GLOW_OPACITY } from "../../src/map/symbols.ts";
+import "../../src/map/atlas-map.css";
 import { afterEach, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import {
@@ -21,6 +25,7 @@ import {
   createFeatureLayer,
   setLayerLabels,
   setLayerSelection,
+  setLayerSplitResolution,
 } from "../../src/map/features.ts";
 import { featureLabel } from "../../src/data/names.ts";
 import { MOVE_DURATION_MS, moveTo } from "../../src/map/motion.ts";
@@ -30,6 +35,7 @@ import {
   FOOTPRINT_OVERLAY,
   HOVER_DELAY_MS,
   attachMapInteractions,
+  type ClusterTarget,
 } from "../../src/map/selection.ts";
 import { pinArtSet, wait } from "../browser.ts";
 import { feature } from "../builders.ts";
@@ -66,6 +72,13 @@ const olFootprint = (
   footprint.set("minZ", minZ);
   return footprint;
 };
+
+/** The opacity of each image a pin's style draws, bottom first. */
+const opacities = (pins: VectorLayer<Cluster>, cluster: FeatureLike): Array<number | undefined> =>
+  [pins.getStyleFunction()!(cluster, 1)]
+    .flat()
+    .filter((style) => style instanceof Style)
+    .map((style) => style.getImage()?.getOpacity());
 
 const mounted: Array<{ readonly outside: HTMLElement; readonly undo: () => void }> = [];
 afterEach(async () => {
@@ -110,24 +123,40 @@ const mount = async ({
     new Promise<void>((resolve) => map.once("rendercomplete", () => resolve()));
   await settled();
   const log: Array<string> = [];
+  // the cluster card's requests, apart from the log: "hover:ab", "hover:none", "pin:ab", "pin:none"
+  const cards: Array<string> = [];
+  // the pin name tooltip's requests: "tip:sign", "tip:none"
+  const tips: Array<string> = [];
+  const tags = (cluster: ClusterTarget | undefined): string =>
+    cluster === undefined
+      ? "none"
+      : cluster.members.map((member) => member.id.split("/").at(-1)).join("");
   // when each pointermove reached the viewport and each preview came, in performance.now() time
   const moves: Array<number> = [];
   const previews: Array<number> = [];
   map.getViewport()!.addEventListener("pointermove", (event) => moves.push(event.timeStamp));
-  const detach = attachMapInteractions(map, {
-    floorOf: (id) => (id === DOOR ? CAVE : undefined),
-    onSelect: (id) => log.push(`select:${id ?? "none"}`),
-    onOpen: (floor, feature) => log.push(`open:${floor}:${feature ?? "none"}`),
-    onPreview: (preview) => {
-      previews.push(performance.now());
-      log.push(
-        preview === undefined
-          ? "preview:none"
-          : `preview:${preview.floor}:${preview.pinned ? "pinned" : "hover"}`,
-      );
+  const detach = attachMapInteractions(
+    map,
+    {
+      floorOf: (id) => (id === DOOR ? CAVE : undefined),
+      onSelect: (id) => log.push(`select:${id ?? "none"}`),
+      onOpen: (floor, feature) => log.push(`open:${floor}:${feature ?? "none"}`),
+      onPreview: (preview) => {
+        previews.push(performance.now());
+        log.push(
+          preview === undefined
+            ? "preview:none"
+            : `preview:${preview.floor}:${preview.pinned ? "pinned" : "hover"}`,
+        );
+      },
+      onEnter: () => log.push("enter"),
     },
-    onEnter: () => log.push("enter"),
-  });
+    {
+      onClusterHover: (cluster) => cards.push(`hover:${tags(cluster)}`),
+      onClusterPin: (cluster) => cards.push(`pin:${tags(cluster)}`),
+      onPinHover: (pin) => tips.push(`tip:${tags(pin)}`),
+    },
+  );
   mounted.push({
     outside,
     undo: () => {
@@ -172,6 +201,8 @@ const mount = async ({
     outside,
     view,
     log,
+    cards,
+    tips,
     moves,
     previews,
     at,
@@ -180,6 +211,7 @@ const mount = async ({
     detach,
     pins,
     settled,
+    map,
   };
 };
 
@@ -390,14 +422,130 @@ test("a click on a labelled pin still selects it", async () => {
   await expect.poll(() => log).toEqual([`select:${named.id}`]);
 });
 
-test("a click on pins at one position selects the first of them instead of zooming", async () => {
-  const { target, view, log, at, groups } = await mount({
+test("a click on pins at one position pins their card instead of zooming or selecting", async () => {
+  const { target, view, log, cards, at, groups } = await mount({
     features: [feature("one", "RoadSign", 100, 100), feature("two", "Harbor", 100, 100)],
   });
   expect(groups()).toEqual(["onetwo"]);
   await userEvent.click(target, at(100, 100));
-  await expect.poll(() => log).toEqual(["select:fixture-land/RoadSign/one"]);
+  await expect.poll(() => cards).toContain("pin:onetwo");
   expect([view.getResolution(), view.getAnimating()]).toEqual([1, false]);
+  expect(log).toEqual([]);
+  // a click elsewhere, a move and Escape each close it
+  await wait(300);
+  await userEvent.click(target, at(150, -150));
+  await expect.poll(() => cards.at(-1)).toBe("pin:none");
+});
+
+test("at the split zoom a click on two pins 5 cm apart opens their card", async () => {
+  const near = [feature("one", "RoadSign", 50, 50), feature("two", "Harbor", 50.05, 50)];
+  const { target, cards, log, at, pins, settled } = await mount({ features: near });
+  setLayerSplitResolution(pins, 1);
+  await settled();
+  cards.length = 0;
+  await userEvent.click(target, at(50, 50));
+  await expect.poll(() => cards).toContain("pin:onetwo");
+  expect(log).toEqual([]);
+});
+
+test("a pinned card closes when the map moves and on Escape", async () => {
+  const { view, cards, tap } = await mount({
+    features: [feature("one", "RoadSign", 100, 100), feature("two", "Harbor", 100, 100)],
+  });
+  cards.length = 0;
+  tap(100, 100);
+  await expect.poll(() => cards).toEqual(["pin:onetwo"]);
+  view.setCenter([5, 5]);
+  await expect.poll(() => cards).toEqual(["pin:onetwo", "pin:none"]);
+  tap(105, 105);
+  await expect.poll(() => cards.at(-1)).toBe("pin:onetwo");
+  await userEvent.keyboard("{Escape}");
+  expect(cards.at(-1)).toBe("pin:none");
+});
+
+test("the pointer over a cluster asks for its card at once and leaving it takes the card back", async () => {
+  const { target, outside, cards, log, at } = await mount();
+  cards.length = 0;
+  await userEvent.hover(target, at(15, 0));
+  await expect.poll(() => cards).toEqual(["hover:ab"]);
+  await userEvent.hover(target, at(100, 100));
+  await expect.poll(() => cards).toEqual(["hover:ab", "hover:none"]);
+  await userEvent.hover(target, at(15, 0));
+  await userEvent.hover(outside);
+  await expect.poll(() => cards).toEqual(["hover:ab", "hover:none", "hover:ab", "hover:none"]);
+  expect(log).toEqual([]);
+});
+
+test("the pointer over a pin or a cluster shows the pointer cursor and the hover glow", async () => {
+  const { target, at, pins } = await mount({ art: ART });
+  target.classList.add("atlas-map");
+  await userEvent.hover(target, at(100, 100));
+  await expect.poll(() => target.hasAttribute("data-over-pin")).toBe(true);
+  expect(getComputedStyle(target.querySelector("canvas")!).cursor).toBe("pointer");
+  const hovered = pins
+    .getSource()!
+    .getFeatures()
+    .find((cluster) => clusterMembers(cluster).some((id) => id === SIGN))!;
+  // the glow at half strength under the pin
+  expect(opacities(pins, hovered)).toEqual([HOVER_GLOW_OPACITY, 1]);
+  await userEvent.hover(target, at(150, -150));
+  await expect.poll(() => target.hasAttribute("data-over-pin")).toBe(false);
+  expect(opacities(pins, hovered)).toEqual([1]);
+});
+
+test("the pointer over a single pin asks for its name at once, and not over a cluster", async () => {
+  const { target, outside, tips, cards, at } = await mount();
+  await userEvent.hover(target, at(100, 100));
+  await expect.poll(() => tips).toEqual(["tip:sign"]);
+  await userEvent.hover(target, at(15, 0));
+  await expect.poll(() => cards).toContain("hover:ab");
+  expect(tips).toEqual(["tip:sign", "tip:none"]);
+  await userEvent.hover(target, at(100, 100));
+  await userEvent.hover(outside);
+  await expect.poll(() => tips).toEqual(["tip:sign", "tip:none", "tip:sign", "tip:none"]);
+});
+
+test("a map that starts moving takes the pin's name back", async () => {
+  const { target, tips, at, view } = await mount();
+  await userEvent.hover(target, at(100, 100));
+  await expect.poll(() => tips).toEqual(["tip:sign"]);
+  view.setCenter([10, 0]);
+  await expect.poll(() => tips).toEqual(["tip:sign", "tip:none"]);
+});
+
+test("pins are drawn in the area a drag reveals before the drag ends", async () => {
+  // 800 px past the right edge at 1 m per pixel, beyond any buffer drawn ahead of the view
+  const far = feature("far", "RoadSign", 1000, 0);
+  const { target, map, pins } = await mount({ features: [...FEATURES, far] });
+  target.focus();
+  const frame = () => new Promise<void>((resolve) => map.once("postrender", () => resolve()));
+  const box = target.getBoundingClientRect();
+  const pointer = (type: string, x: number, buttons: number) =>
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: box.left + x,
+      clientY: box.top + 200,
+      pointerId: 3,
+      pointerType: "mouse",
+      isPrimary: true,
+      button: 0,
+      buttons,
+    });
+  const farPin = () =>
+    map.getFeaturesAtPixel(map.getPixelFromCoordinate([1000, 0]), {
+      layerFilter: (layer) => layer === pins,
+      hitTolerance: 4,
+    });
+  map.getViewport()!.dispatchEvent(pointer("pointerdown", 390, 1));
+  // ten steps of 100 px to the left, the button held throughout; the first only starts the drag
+  for (let step = 1; step <= 10; step += 1) {
+    document.dispatchEvent(pointer("pointermove", 390 - step * 100, 1));
+    await frame();
+  }
+  expect(map.getView().getCenter()![0]).toBeCloseTo(900, -1);
+  expect(farPin().length).toBeGreaterThan(0);
+  document.dispatchEvent(pointer("pointerup", -610, 0));
 });
 
 test("hovering does not replace a pinned preview", async () => {

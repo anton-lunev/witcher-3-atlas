@@ -75,6 +75,9 @@ export function createObjectiveLayer(markers: ReadonlyArray<Marker>): VectorLaye
   const layer: VectorLayer<VectorSource> = new VectorLayer({
     source: new VectorSource({ features: markers.map(featureOf) }),
     zIndex: OBJECTIVE_LAYER_Z,
+    // Drawn on every frame of a drag or zoom, as the pins are.
+    updateWhileInteracting: true,
+    updateWhileAnimating: true,
     style: (feature: FeatureLike): Style | undefined => {
       const kind: unknown = feature.get("kind");
       if (!isKind(kind)) return undefined;

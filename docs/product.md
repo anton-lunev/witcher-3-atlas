@@ -6,11 +6,12 @@ Build a static, browser-based atlas for the PC game and installed expansions. A 
 
 ### Maps and places
 
-- The continent overview selects a region and remembers the last view there. Each region has its own coordinate system in game metres.
+- The start page is the game's world view: each hub opens its region, and the atlas remembers the last view there. Each region has its own coordinate system in game metres.
 - The location map uses the game's painted regional artwork. The outdoor minimap is a continuous, zoomable mosaic covering the full available region. An all-regions minimap view arranges these mosaics in a navigable atlas. Make the layout explicit in its legend. Separate game-world origins do not establish physical distances between regions.
 - Preserve center, world scale, selected location, filters and tracked objective when changing artwork within a region. Support deep links to region, camera, layers, selection and floor, including refresh and browser Back.
 - Overlay all resolved game pins and player-relevant locations, including unmarked caves and buildings, services, loot and encounters where supported by the world data. Distinguish game pin types, placed entities, conditional or moving targets, expansion content and duplicate instances. Track coverage by region, category and source.
-- Hovering a building footprint or entrance previews its floor plan after a brief hover delay. Click, tap or keyboard activation opens a persistent modal with the map, floor selection, entrances and indoor objectives. Keep the map stationary during inspection. A building model can have many placed instances, and a cave can have many entrances. Show an honest missing-floor state for unmapped instances.
+- Hovering a building footprint or entrance previews its floor plan after a brief hover delay. Click, tap or keyboard activation opens a persistent modal with the whole plan (a cave's pieces joined), level selection, entrances, the places inside by level and indoor objectives. Keep the map stationary during inspection. A building model can have many placed instances, and a cave can have many entrances. Show an honest missing-floor state for unmapped instances.
+- Indoor maps, when turned on, draw the plans in place on the map once zoomed in, one level at a time, with a level picker for the plan in view; the URL keeps the level shown, and the modal stays one action away.
 - Apply category, region/expansion, quest and progress filters before clustering. Same-category clusters retain the category icon, mixed clusters use a neutral symbol, and counts represent visible members. Expand on click or zoom. Keep the tracked objective and player marker individually visible. Search and keyboard navigation offer equivalent ways to select a map feature.
 
 ### Missions and saves

@@ -1,5 +1,6 @@
 import { FONTS_XML, PIN_MOVIE, PIN_SPRITE_CLASS } from "../extract/pin-symbols.ts";
 import type { SwfTexture } from "../extract/swf.ts";
+import { BACKDROP_CLASS, HUB_CLASS_PREFIX, UNIVERSE_CLASS } from "../extract/world-view.ts";
 import type { FixturePart } from "./build.ts";
 import { u32 } from "./encode.ts";
 import { encodeSolidBlocks } from "./write-texture-cache.ts";
@@ -203,6 +204,126 @@ export const FIXTURE_MOVIE: MovieFixture = {
   ],
 };
 
+/** The fixture movie with a world view: the texture as the backdrop, a hub of the square with a hole at two frames. */
+export const FIXTURE_WORLD_MOVIE: MovieFixture = {
+  ...FIXTURE_MOVIE,
+  characters: [
+    ...FIXTURE_MOVIE.characters,
+    {
+      kind: "externalImage",
+      id: 30,
+      format: 14,
+      width: 8,
+      height: 8,
+      exportName: "",
+      fileName: TEXTURE,
+    },
+    {
+      kind: "shape",
+      version: 2,
+      id: 31,
+      bounds: [-8000, -8000, 8000, -7600],
+      fills: [
+        { kind: "bitmap", bitmapId: 7, matrix: { scale: 4000, scaleY: 100, tx: -8000, ty: -8000 } },
+      ],
+      lines: [],
+      records: [
+        { kind: "style", moveTo: [-8000, -8000], fill1: 1 },
+        { kind: "line", dx: 16000, dy: 0 },
+        { kind: "line", dx: 0, dy: 400 },
+        { kind: "line", dx: -16000, dy: 0 },
+        { kind: "line", dx: 0, dy: -400 },
+      ],
+    },
+    {
+      kind: "sprite",
+      id: 32,
+      tags: [
+        // 8 pixels of 20 twips at 100 times: 800 stage px.
+        { kind: "place", depth: 1, charId: 30, matrix: { scale: 100, tx: -8000, ty: -8000 } },
+        { kind: "place", depth: 9, charId: 31 },
+        { kind: "show" },
+      ],
+    },
+    {
+      kind: "sprite",
+      id: 33,
+      tags: [
+        { kind: "label", name: "active" },
+        { kind: "place", depth: 1, charId: 1, matrix: { scale: 6 } },
+        { kind: "show" },
+        { kind: "label", name: "inactive" },
+        { kind: "remove", depth: 1 },
+        {
+          kind: "place",
+          depth: 1,
+          charId: 1,
+          matrix: { scale: 6 },
+          colourTransform: { multiply: [179, 179, 179, 256], add: [0, 0, 0, 0] },
+        },
+        { kind: "show" },
+      ],
+    },
+    {
+      kind: "editText",
+      id: 34,
+      bounds: [0, 0, 4000, 800],
+      fontClass: "$NormalFont",
+      height: 520,
+      rgba: [0xf3, 0xe7, 0xd6, 0xff],
+      leading: 40,
+      text: "?",
+    },
+    {
+      kind: "sprite",
+      id: 35,
+      tags: [
+        {
+          kind: "place",
+          version: 3,
+          depth: 1,
+          charId: 33,
+          name: "mcIcon",
+          filters: [
+            {
+              rgba: [0x16, 0x12, 0x10, 0xff],
+              blurX: 8,
+              blurY: 8,
+              angle: 0,
+              distance: 1,
+              strength: 1,
+              passes: 1,
+            },
+          ],
+        },
+        { kind: "place", depth: 2, charId: 34, name: "tfLabel", matrix: { tx: 800, ty: -400 } },
+        { kind: "show" },
+      ],
+    },
+    {
+      kind: "sprite",
+      id: 36,
+      tags: [
+        { kind: "place", depth: 1, charId: 32, name: "mcUniverseMapImage" },
+        {
+          kind: "place",
+          depth: 2,
+          charId: 35,
+          name: "mcFixtureLand",
+          matrix: { tx: -2000, ty: 1000 },
+        },
+        { kind: "show" },
+      ],
+    },
+  ],
+  symbols: [
+    ...FIXTURE_MOVIE.symbols,
+    [32, BACKDROP_CLASS],
+    [35, `${HUB_CLASS_PREFIX}FixtureLand`],
+    [36, UNIVERSE_CLASS],
+  ],
+};
+
 /** The font movie: one font whose one glyph, `?`, is a rectangle, the atlas's own glyph. */
 export const FIXTURE_FONT_MOVIE: MovieFixture = {
   frame: [0, 0, 2000, 1000],
@@ -300,7 +421,7 @@ export const pinSymbolsPart: FixturePart = {
       bundle: "startup.bundle",
       path: PIN_MOVIE,
       compression: 1,
-      bytes: pinMovieResource(),
+      bytes: pinMovieResource(FIXTURE_WORLD_MOVIE),
     },
     {
       bundle: "startup.bundle",

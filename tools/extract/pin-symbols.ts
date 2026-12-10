@@ -18,6 +18,7 @@ import {
   IDENTITY,
   type SwfCharacter,
   type SwfColourTransform,
+  type SwfExternalImage,
   type SwfFilter,
   type SwfFrame,
   type SwfMatrix,
@@ -589,6 +590,10 @@ class FrameResolver {
     if (!kept) {
       return NOTHING;
     }
+    const external = character === undefined ? this.#movie.externalImages.get(id) : undefined;
+    if (external !== undefined) {
+      return this.placedImage(external, matrix, tint);
+    }
     switch (character?.kind) {
       case "shape":
         return this.shape(character, matrix, tint);
@@ -598,6 +603,34 @@ class FrameResolver {
         this.reasons.add("other character");
         return NOTHING;
     }
+  }
+
+  /**
+   * An external image placed by its ID as a character, as the world view's backdrop is: the whole
+   * texture through `tint`, one pixel 20 twips, clipped to its rectangle and smoothed.
+   */
+  placedImage(image: SwfExternalImage, matrix: SwfMatrix, tint: SwfColourTransform): Drawn {
+    const texture = this.#sources.textures.get(image.fileName);
+    if (texture === undefined || texture.width !== image.width || texture.height !== image.height) {
+      this.reasons.add("bitmap fill");
+      return NOTHING;
+    }
+    const corners = [
+      [0, 0],
+      [image.width, 0],
+      [image.width, image.height],
+      [0, image.height],
+    ].map(([x = 0, y = 0]) => applyMatrix(matrix, x * TWIPS_PER_PIXEL, y * TWIPS_PER_PIXEL));
+    const clip = `${corners.map(([x, y], at) => `${at === 0 ? "M" : "L"}${formatTwips(x)} ${formatTwips(y)}`).join("")}Z`;
+    const layer = this.crop(
+      texture,
+      { x1: 0, y1: 0, x2: image.width, y2: image.height },
+      multiply(matrix, { a: TWIPS_PER_PIXEL, b: 0, c: 0, d: TWIPS_PER_PIXEL, tx: 0, ty: 0 }),
+      tint,
+      clip,
+      true,
+    );
+    return drawn([layer], layerBounds(layer));
   }
 
   /**
@@ -763,18 +796,37 @@ class FrameResolver {
       this.reasons.add("bitmap fill");
       return undefined;
     }
+    return this.crop(
+      texture,
+      bitmap,
+      multiply(matrix, style.matrix),
+      tint,
+      clip,
+      style.type === 0x41,
+    );
+  }
+
+  /** The rectangle `area` of `texture` through `tint` as an Image layer drawn by `fill`. */
+  crop(
+    texture: SwfTexture,
+    area: { readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number },
+    fill: SwfMatrix,
+    tint: SwfColourTransform,
+    clip: string,
+    smooth: boolean,
+  ): ImageLayer {
     // The multiplier alone: 255 through any multiplier below 1 (256/256) is below 255.
     // With alpha allowed, the alpha is in the pixels.
     if (tint.multiply[3] < 1 && !this.#options.allowAlpha) {
       this.reasons.add("translucent paint");
     }
-    const width = bitmap.x2 - bitmap.x1;
-    const height = bitmap.y2 - bitmap.y1;
+    const width = area.x2 - area.x1;
+    const height = area.y2 - area.y1;
     const pixels = new Uint8Array(width * height * 4);
     const source = texture.rgba;
     for (let row = 0; row < height; row++) {
       for (let column = 0; column < width; column++) {
-        const from = ((bitmap.y1 + row) * texture.width + bitmap.x1 + column) * 4;
+        const from = ((area.y1 + row) * texture.width + area.x1 + column) * 4;
         const to = (row * width + column) * 4;
         for (const at of [0, 1, 2, 3] as const) {
           pixels[to + at] = tintChannel(tint, at, source[from + at] ?? 0);
@@ -784,7 +836,6 @@ class FrameResolver {
     const pixelsOf = { rgba: pixels, width, height };
     const key = bitmapKey(pixelsOf);
     this.bitmaps.set(key, pixelsOf);
-    const fill = multiply(matrix, style.matrix);
     return {
       _tag: "Image",
       bitmap: key,
@@ -799,7 +850,7 @@ class FrameResolver {
         rounded(fill.ty, 1),
       ],
       clip,
-      smooth: style.type === 0x41,
+      smooth,
     };
   }
 

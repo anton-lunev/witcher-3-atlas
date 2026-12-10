@@ -99,7 +99,6 @@
   --color-w3-dialog-title: var(--w3-text-dialog-title);
   --color-w3-dialog-text: var(--w3-text-dialog);
   --color-w3-check-text: var(--w3-text-check);
-  --color-w3-filter-off: var(--w3-text-filter-off);
   --color-w3-title-tracked: var(--w3-title-tracked);
   --color-w3-title-main: var(--w3-title-main);
   --color-w3-title-hos: var(--w3-title-hos);
@@ -121,8 +120,11 @@
   --text-w3-tracker-objective: 23px;
   --text-w3-quest-detail: 25px;
   --spacing-w3-legend: 349px;
-  --spacing-w3-legend-viewport: 210px;
-  --spacing-w3-left-clearance: 424px;
+  --spacing-w3-legend-wide: 28rem;
+  --spacing-w3-legend-desktop: max(--spacing(0), 100svh - --spacing(78.25));
+  --spacing-w3-left-clearance: calc(
+    --spacing(15) + var(--spacing-w3-legend-wide) + --spacing(1) + var(--spacing-w3-edge-gutter)
+  );
   --spacing-w3-card-anchor: 318px;
   --spacing-w3-card-bottom: --spacing(16.5);
   --spacing-w3-edge-gutter: 10px;
@@ -140,7 +142,7 @@
   --spacing-w3-journal-right: 46px;
   --spacing-w3-journal-bottom: --spacing(20);
   --spacing-w3-search-rows: 105px;
-  --spacing-w3-search-results: max(var(--spacing-w3-search-rows), calc(100dvh - --spacing(134.25)));
+  --spacing-w3-search-results: max(var(--spacing-w3-search-rows), 100dvh - --spacing(134.25));
   --container-w3-dialog: 45rem;
   --container-w3-floor-preview: 16.25rem;
   --leading-w3-card: 1.16;
@@ -212,7 +214,6 @@
   --w3-text-dialog-title: #888478;
   --w3-text-dialog: #eddec1;
   --w3-text-check: #d9c3c3;
-  --w3-text-filter-off: #bf1f1f;
 
   --w3-title-tracked: #ffffff;
   --w3-title-main: #b0a99f;
@@ -233,6 +234,7 @@
   --w3-pin-outline: #373535;
   --w3-pin-label: #ffffff;
   --w3-pin-shadow: #000000;
+  --w3-world-shadow: #161210;
 
   --w3-line: 1px;
   --w3-focus-width: 2px;
@@ -618,7 +620,7 @@
     outline: var(--w3-focus-width) solid Highlight;
     outline-offset: calc(-1 * var(--w3-focus-width));
   }
-  [data-slot="toggle"][aria-pressed="false"] [data-part="band"] > [data-part="label"] {
+  [data-slot="toggle"][aria-pressed="false"] > [data-part="label"] {
     color: GrayText;
   }
 }
