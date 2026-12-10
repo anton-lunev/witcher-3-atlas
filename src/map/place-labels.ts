@@ -19,6 +19,7 @@ import {
   placeOf,
   placeRanks,
   yieldsToName,
+  clusterFeatures,
 } from "./features.ts";
 import { imageBox, LABEL_ROOM, type LabelSide, type RestingBox } from "./symbols.ts";
 
@@ -37,7 +38,7 @@ interface Place {
   readonly active: boolean;
 }
 
-function priority({ feature }: Place): number {
+function priority({ feature }: { readonly feature: Feature }): number {
   switch (feature.pinType) {
     case "RoadSign":
       return 0;
@@ -51,6 +52,14 @@ function priority({ feature }: Place): number {
       return 4;
   }
 }
+
+// The order names claim their sides in: signposts before harbours, hubs first within each.
+const rankOrder =
+  (scores: ReadonlyMap<FeatureId, number>) =>
+  (a: Feature, b: Feature): number =>
+    priority({ feature: a }) - priority({ feature: b }) ||
+    (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) ||
+    a.id.localeCompare(b.id);
 
 const order = (place: Place | undefined): number =>
   place === undefined ? 5 : place.active ? -1 : priority(place);
@@ -238,7 +247,8 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     const sides = new Map<FeatureId, LabelSide>();
     const inks = new Map<FeatureLike, RestingBox>();
     const placed: Array<RestingBox> = [];
-    const { top } = placeRanks(pins);
+    const { scores, top } = placeRanks(pins);
+    const ranked = rankOrder(scores);
     for (const { pin, place } of travel) {
       const { boxes, obstacles } = sidesOf(pin, place, resolution, inks);
       // A harbour and its signpost are one destination with one name: the other's pin is its own.
@@ -254,13 +264,29 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         !placed.some((other) => overlaps(textOf(box), other)) &&
         !panels.some((panel) => overlaps(textOf(box), panel)) &&
         !obstacles.some(({ pin: near, ink }) => blocks(near) && !twin(near) && overlaps(box, ink));
+      // A navigation hub matters more than a lesser signpost's or harbour's icon.
+      const lesser = (near: FeatureLike) => {
+        const [only, ...more] = clusterFeatures(near);
+        return (
+          only !== undefined &&
+          more.length === 0 &&
+          isFastTravel(only.pinType) &&
+          ranked(place.feature, only) < 0
+        );
+      };
       // Pins come first: with no side clear of them, other names and the panels, the name waits,
-      // unless it is a hub, which may cover a group's badge or a low-value pin.
+      // unless it is a hub, which may cover a group's badge or a low-value pin, and as a last
+      // resort a lesser signpost.
+      const hub = top.has(place.feature.id);
       const clear = boxes.findIndex((box) => free(box, () => true));
-      const index =
-        clear === -1 && top.has(place.feature.id)
+      const yielding =
+        clear === -1 && hub
           ? boxes.findIndex((box) => free(box, (near) => !yieldsToName(near)))
           : clear;
+      const index =
+        yielding === -1 && hub
+          ? boxes.findIndex((box) => free(box, (near) => !yieldsToName(near) && !lesser(near)))
+          : yielding;
       const box = boxes[index];
       const side = SIDES[index];
       if (box === undefined || side === undefined) continue;
@@ -313,18 +339,12 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         ? plan.suppressed
         : duplicateNames(candidates.map(({ place }) => place));
     // Hubs first within a priority, so the places players navigate by claim their sides.
-    const { scores } = placeRanks(pins);
-    const score = ({ feature }: Place) => scores.get(feature.id) ?? 0;
+    const ranked = rankOrder(placeRanks(pins).scores);
     const travel = candidates
       .filter(
         ({ place }) => isFastTravel(place.feature.pinType) && !suppressed.has(place.feature.id),
       )
-      .sort(
-        (a, b) =>
-          priority(a.place) - priority(b.place) ||
-          score(b.place) - score(a.place) ||
-          a.place.feature.id.localeCompare(b.place.feature.id),
-      );
+      .sort((a, b) => ranked(a.place.feature, b.place.feature));
     const others = close
       ? candidates.filter(
           ({ place }) =>

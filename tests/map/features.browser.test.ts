@@ -435,6 +435,47 @@ test("a signpost's name may cover its own harbour's pin, which draws no name of 
   expect(down).toBeGreaterThan(20);
 });
 
+test("a top-ranked name covers a lower-ranked signpost's pin, but never a higher-ranked one's", async () => {
+  // Both rank in the top quarter of five; three boards within 250 m of the hub only put it first.
+  const hub = feature("hub", "RoadSign", 0, 0);
+  const lesser = feature("lesser", "RoadSign", 0, -40);
+  const far = [
+    [-240, 240],
+    [240, -240],
+    [-240, -240],
+  ].map(([x = 0, y = 0], step) => feature(`far${step}`, "RoadSign", x, y));
+  const extra = [0, 1, 2].map((step) => feature(`extra${step}`, "NoticeBoard", 180 - step, 170));
+  // Boards on every other side of both, so each has one side left: the one over the other's pin.
+  const boards = [
+    [90, 0],
+    [-90, 0],
+    [0, 40],
+    [90, -40],
+    [-90, -40],
+    [0, -80],
+  ].map(([x = 0, y = 0], step) => feature(`board${step}`, "NoticeBoard", x, y));
+  const all = [hub, lesser, ...far, ...extra, ...boards];
+  const first = await mount(DEFAULT, all, true);
+  const hubName = drawPlaceNames(first.map, first.layer, new Map([[hub.id, "Fixture Market"]]));
+  // The hub's name takes its side below, over the lesser signpost's pin.
+  const [, hubDown = 0] = (await hubName.placed()).get("hub") ?? [];
+  expect(hubDown).toBeGreaterThan(20);
+  // The lesser signpost's pin is the last resort: a hollow tree on the right is covered first.
+  const tree = feature("tree", "HollowTree", 90, 0);
+  setLayerFeatures(first.layer, [...all.filter((pin) => pin !== boards[0]), tree]);
+  const [hubRight = 0, hubLevel = 0] = (await hubName.placed()).get("hub") ?? [];
+  expect(hubRight).toBeGreaterThan(40);
+  expect(Math.abs(hubLevel)).toBeLessThan(4);
+  // Named alone, the lesser signpost's one side left lies over the hub's pin, so it waits.
+  const second = await mount(DEFAULT, all, true);
+  const lesserName = drawPlaceNames(
+    second.map,
+    second.layer,
+    new Map([[lesser.id, "Fixture Crossing"]]),
+  );
+  expect(await lesserName.drawn()).toEqual([]);
+});
+
 test("a top-ranked signpost name may cover a group's badge", async () => {
   const hub = feature("hub", "RoadSign", 0, 0);
   const boards = [0, 1, 2].map((step) => feature(`board${step}`, "NoticeBoard", 150 - step, 150));
