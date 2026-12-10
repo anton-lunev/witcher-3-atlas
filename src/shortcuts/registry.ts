@@ -27,6 +27,26 @@ export const shortcuts = [
     hint: (t) => t("shortcuts.hints.filters"),
   },
   {
+    id: "zoomIn",
+    hotkey: "+",
+    label: (t) => t("shortcuts.zoomIn"),
+  },
+  {
+    id: "zoomOut",
+    hotkey: "-",
+    label: (t) => t("shortcuts.zoomOut"),
+  },
+  {
+    id: "nextPin",
+    hotkey: "N",
+    label: (t) => t("shortcuts.nextPin"),
+  },
+  {
+    id: "previousPin",
+    hotkey: "Shift+N",
+    label: (t) => t("shortcuts.previousPin"),
+  },
+  {
     id: "floorDown",
     hotkey: "[",
     label: (t) => t("shortcuts.floorDown"),
@@ -69,7 +89,6 @@ export type ShortcutId = (typeof shortcuts)[number]["id"];
 // (docs/ui.md §6.12). Each cap is its text, as the library's formatter reads "+" as a separator.
 export const otherKeys = [
   { id: "pan", caps: () => ["←", "↑", "↓", "→"], label: (t) => t("shortcuts.pan") },
-  { id: "zoom", caps: () => ["+", "−"], label: (t) => t("shortcuts.zoom") },
   {
     id: "goInside",
     caps: (t) => [t("shortcuts.keys.enter")],

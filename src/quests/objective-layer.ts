@@ -15,7 +15,16 @@ import type { PinArtSet } from "../map/pin-art.ts";
 import { FOUND_OPACITY } from "../map/pin-symbols.ts";
 import type { LevelBadge } from "../interiors/plans.ts";
 import type { QuestId } from "../data/schema.ts";
-import { HOVER_GLOW_OPACITY, levelBadgeIcon, pictureIcon, typeMarkIcon } from "../map/symbols.ts";
+import type { Coordinate } from "ol/coordinate";
+import {
+  HOVER_GLOW_OPACITY,
+  imageBox,
+  levelBadgeIcon,
+  pictureIcon,
+  symbolInkBox,
+  typeMarkIcon,
+  type RestingBox,
+} from "../map/symbols.ts";
 import { readMapTokens, type MapTokens } from "../map/tokens.ts";
 import type { Marker } from "./model.ts";
 import { TYPE_MARK_KEYS } from "./QuestTypeFilter.tsx";
@@ -356,6 +365,7 @@ export function setObjectiveArt(
   else layerArt.set(layer, art);
   pinStyles.delete(layer);
   markStyles.delete(layer);
+  marksChanged(layer);
   layer.changed();
 }
 
@@ -363,6 +373,7 @@ export function refreshObjectiveTokens(layer: VectorLayer<VectorSource>): void {
   layerStyles.delete(layer);
   badgeStyles.delete(layer);
   markStyles.delete(layer);
+  marksChanged(layer);
   layer.changed();
 }
 
@@ -375,4 +386,91 @@ export function setObjectiveMarkers(
   // Batch the repaint because OpenLayers emits a change when the new markers are added.
   source.clear(true);
   source.addFeatures(markers.map(featureOf));
+  // The region hands over equal markers on every render; only a real change places names again.
+  const key = markers.map(markerKey).join(";");
+  if (markerKeys.get(layer) === key) return;
+  markerKeys.set(layer, key);
+  marksChanged(layer);
+}
+
+const markerKeys = new WeakMap<VectorLayer<VectorSource>, string>();
+const markerKey = ({
+  quest,
+  source,
+  kind,
+  position,
+  radius,
+  conditional,
+  found,
+  level,
+  pin,
+  questType,
+}: Marker) =>
+  [
+    quest,
+    source,
+    kind,
+    position.x,
+    position.y,
+    radius,
+    conditional,
+    found,
+    level?.direction,
+    level?.number,
+    pin,
+    questType,
+  ].join("|");
+
+// Counts every change to what the marks draw at rest, for the place names that keep clear of them.
+const markRevisions = new WeakMap<VectorLayer<VectorSource>, number>();
+const marksChanged = (layer: VectorLayer<VectorSource>) =>
+  markRevisions.set(layer, (markRevisions.get(layer) ?? 0) + 1);
+
+export function markRevision(layer: VectorLayer<VectorSource>): number {
+  return markRevisions.get(layer) ?? 0;
+}
+
+// What a mark draws at rest round its point or its area's centre, in CSS px: a start's pin by its
+// ink, its type letter and level badge, or an objective's dot. An area's circle is no mark.
+export function restingMark(
+  layer: VectorLayer<VectorSource>,
+  feature: FeatureLike,
+  resolution: number,
+): { readonly at: Coordinate; readonly box: RestingBox } | undefined {
+  const kind: unknown = feature.get("kind");
+  const geometry = feature.getGeometry();
+  const at =
+    geometry instanceof Circle
+      ? geometry.getCenter()
+      : geometry instanceof Point
+        ? geometry.getCoordinates()
+        : undefined;
+  if (!isKind(kind) || at === undefined) return undefined;
+  const pin: unknown = feature.get("pin");
+  const symbol = typeof pin === "string" ? layerArt.get(layer)?.symbols.get(pin) : undefined;
+  const pinned = symbol !== undefined && pinStyle(layer, feature, "rest") !== undefined;
+  const whole = layer.getMapInternal()?.getView().getMaxResolution() ?? Infinity;
+  const mark = !pinned || resolution * MARK_STEP > whole ? undefined : markStyle(layer, feature);
+  const level: unknown = feature.get("level");
+  const boxes = [
+    pinned
+      ? symbolInkBox(symbol.viewBox)
+      : kind === "area"
+        ? undefined
+        : imageBox(shapeStyle(layer, feature, kind)),
+    mark === undefined ? undefined : imageBox(mark),
+    isLevel(level) ? imageBox(badgeStyle(layer, level)) : undefined,
+  ].filter((box) => box !== undefined);
+  const [first, ...rest] = boxes;
+  if (first === undefined) return undefined;
+  const box = rest.reduce<RestingBox>(
+    (all, each) => [
+      Math.min(all[0], each[0]),
+      Math.min(all[1], each[1]),
+      Math.max(all[2], each[2]),
+      Math.max(all[3], each[3]),
+    ],
+    first,
+  );
+  return { at, box };
 }

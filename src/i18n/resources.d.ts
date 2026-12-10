@@ -27,7 +27,9 @@ export default interface Resources {
       }
     },
     "app": {
-      "title": "The Witcher 3 Atlas"
+      "pageTitle": "{{place}} – {{app}}",
+      "title": "The Witcher 3 Atlas",
+      "titlePart": "{{part}} · {{rest}}"
     },
     "catalog": {
       "allContainers": "All containers",
@@ -66,6 +68,7 @@ export default interface Resources {
       },
       "funds": "Funds",
       "herbFilter": "{{name}} herb filter",
+      "herbKinds": "Herb kinds",
       "herbs": "Herbs",
       "ingredients": "Ingredients",
       "itemDetails": "Item details",
@@ -250,6 +253,7 @@ export default interface Resources {
       "levelOverEntrance": "Floor {{number}} (above the entrance)",
       "levels": "Indoor levels",
       "onMap": "Indoor maps",
+      "planNear": "Near {{place}}",
       "unpictured": "The game has no plan of this floor"
     },
     "layout": {
@@ -271,7 +275,8 @@ export default interface Resources {
         "numbered": "{{name}} {{number}}",
         "row": "{{name}} (map pin)"
       },
-      "label": "Region view"
+      "label": "Region view",
+      "pinStatus": "{{name}}: pin {{current}} of {{total}} in view"
     },
     "mapKey": {
       "above": "Pin on floor 2, above the floor drawn",
@@ -295,7 +300,9 @@ export default interface Resources {
     },
     "overview": {
       "centre": "Centre map on region",
-      "show": "Show overview"
+      "show": "Show overview",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
     },
     "pin": {
       "hollowTree": "Hollow tree",
@@ -426,6 +433,7 @@ export default interface Resources {
       "loadFailed": "The region could not be loaded.",
       "loading": "Loading the region…",
       "notFound": "There is no such region.",
+      "skipToMap": "Skip to map",
       "switch": "{{name}}, choose another region"
     },
     "search": {
@@ -490,14 +498,17 @@ export default interface Resources {
         "enter": "Enter",
         "space": "Space"
       },
+      "nextPin": "Next pin in view, while the map has focus",
       "open": "Shortcuts",
       "pan": "Move the map (map focused)",
+      "previousPin": "Previous pin in view, while the map has focus",
       "quests": "Open or close the quest panel",
       "results": "Move through and choose search results",
       "search": "Go to the search field",
       "searchPalette": "Go to the search field, even from another field",
       "singleKeys": "Single-key shortcuts",
-      "zoom": "Zoom in, zoom out (map focused)"
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
     }
   }
 }

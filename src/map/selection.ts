@@ -1,13 +1,14 @@
 import Feature, { type FeatureLike } from "ol/Feature";
 import type MapBrowserEvent from "ol/MapBrowserEvent";
 import type OlMap from "ol/Map";
-import { buffer, getHeight, getWidth } from "ol/extent";
+import { buffer, containsXY, type Extent } from "ol/extent";
 import type { Coordinate } from "ol/coordinate";
 import Circle from "ol/geom/Circle";
 import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
 import { inView } from "ol/layer/Layer";
 import VectorLayer from "ol/layer/Vector";
+import Cluster from "ol/source/Cluster";
 import type VectorSource from "ol/source/Vector";
 import { unByKey } from "ol/Observable";
 import { getUid } from "ol/util";
@@ -29,23 +30,19 @@ import {
 } from "../data/schema.ts";
 import { OBJECTIVE_OVERLAY, setStartFocus, startPinStyle } from "../quests/objective-layer.ts";
 import {
+  CLUSTER_DISTANCE,
   PIN_OVERLAY,
-  clusterExtent,
   clusterFeatures,
   clusterMembers,
-  isStackResolution,
   nameShown,
   pinsNear,
   setLayerHover,
   withinRestingSprite,
 } from "./features.ts";
-import { fitTo } from "./motion.ts";
 import { PLACE_LABEL_OVERLAY } from "./place-labels.ts";
 
 // docs/ui.md section 8.
 export const HOVER_DELAY_MS = 350;
-// docs/ui.md section 12.
-export const CLUSTER_FIT_PADDING = 80;
 // docs/ui.md section 12.
 export const HIT_TOLERANCE = 4;
 
@@ -440,20 +437,10 @@ export function attachMapInteractions(
       });
     const members = pin === undefined ? [] : clusterMembers(pin);
     const [only] = members;
+    // A group's card lists its pins; choosing one zooms in only as far as the group needs
+    // (docs/ui.md section 12).
     if (hit !== undefined && pin !== undefined && members.length > 1) {
-      const extent = clusterExtent(pin);
-      // Pins at one position never separate, and at the split zoom only pins at about one spot
-      // cluster: the card lists them (docs/ui.md section 12).
-      const resolution = map.getView().getResolution() ?? Number.POSITIVE_INFINITY;
-      if (
-        (getWidth(extent) === 0 && getHeight(extent) === 0) ||
-        isStackResolution(hit.layer, resolution)
-      ) {
-        pinCard(pin);
-      } else {
-        closeCard();
-        fitTo(map.getView(), extent, CLUSTER_FIT_PADDING);
-      }
+      pinCard(pin);
       return;
     }
     closeCard();
@@ -515,4 +502,37 @@ export function attachMapInteractions(
     hoverStart(undefined);
     hover(undefined);
   };
+}
+
+// The resolution under which no two of the pins share a group: the least distance between two of
+// them on either axis, over the grouping distance; undefined when they all lie at one spot.
+export function separatingResolution(
+  members: ReadonlyArray<{ readonly position: { readonly x: number; readonly y: number } }>,
+): number | undefined {
+  let least = Number.POSITIVE_INFINITY;
+  for (const [index, { position: a }] of members.entries()) {
+    for (const { position: b } of members.slice(index + 1)) {
+      const apart = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+      if (apart > 0) least = Math.min(least, apart);
+    }
+  }
+  return Number.isFinite(least) ? least / CLUSTER_DISTANCE : undefined;
+}
+
+// The pins the map draws inside `extent`, each once, whether alone or in a group.
+export function pinsInExtent(map: OlMap, extent: Extent): ReadonlyArray<AtlasFeature> {
+  const viewState = map.getView().getState();
+  const pins = new Map<FeatureId, AtlasFeature>();
+  for (const state of map.getLayerGroup().getLayerStatesArray()) {
+    if (!inView(state, viewState) || !isPinLayer(state.layer)) continue;
+    const { layer } = state;
+    const source = layer instanceof VectorLayer ? layer.getSource() : null;
+    if (!(source instanceof Cluster)) continue;
+    for (const cluster of source.getFeaturesInExtent(extent)) {
+      for (const member of clusterFeatures(cluster)) {
+        if (containsXY(extent, member.position.x, member.position.y)) pins.set(member.id, member);
+      }
+    }
+  }
+  return [...pins.values()];
 }

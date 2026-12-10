@@ -449,6 +449,23 @@ test("on a phone the map fits the width, and a list under it names every region 
   await expect.poll(() => location.pathname).toBe("/fixture-land");
 });
 
+test("on a phone the page scrolls as one and ends with the attribution, under the last region", async () => {
+  await page.viewport(390, 640);
+  serve(FILES);
+  await openApp("/");
+  const list = page.getByRole("list", { name: en.home.allRegions });
+  await expect.element(list.getByRole("link", { name: "outdoor-only" })).toBeInTheDocument();
+  // The list ends with the attribution; the window's fixed one hides.
+  const notice = document.querySelector("[data-world-list]");
+  if (notice === null) throw new Error("no attribution at the end of the list");
+  expect(getComputedStyle(notice).position).not.toBe("fixed");
+  const last = list.getByRole("link", { name: "outdoor-only" }).element();
+  expect(notice.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    last.getBoundingClientRect().bottom,
+  );
+  expect(page.getByRole("contentinfo").query()).toBeNull();
+});
+
 test("without a world view the home page lists the regions", async () => {
   serve(FILES, { "/data/world-view.ffffffffffffffff.json": 404 });
   await openApp("/");

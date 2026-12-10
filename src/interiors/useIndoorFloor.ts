@@ -42,7 +42,7 @@ export function useIndoorFloor(args: {
     goInside: (floor: FloorId, feature?: FeatureId) => {
       const plan = index === undefined ? undefined : findPlan(index, floor);
       void writeSearch(feature === undefined ? { floor } : { floor, sel: feature }, {
-        replace: true,
+        replace: feature === undefined || feature === search.sel,
         state: { focusedObjective: undefined },
       }).then(() => {
         if (map !== undefined && plan !== undefined)

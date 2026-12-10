@@ -5,7 +5,16 @@ import type { SnapPoint } from "@ui-sdk/react/drawer";
 import { cn } from "cn";
 import { memoize } from "effect/Function";
 import type OlMap from "ol/Map";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { boundingExtent } from "ol/extent";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Button, buttonVariants } from "../components/ui/button.tsx";
 import { DialogTrigger } from "../components/ui/dialog.tsx";
@@ -24,7 +33,7 @@ import {
   useDataAtom,
 } from "../data/atlas-data.ts";
 import { cardTitle, namedPlaces, nearestPlace } from "../data/card-title.ts";
-import { featureLabel, pinTypeLabel, regionName, textOf } from "../data/names.ts";
+import { featureLabel, pinTypeLabel, plainGameText, regionName, textOf } from "../data/names.ts";
 import {
   CONTAINER_PIN,
   containerDetailsTitle,
@@ -42,6 +51,7 @@ import {
   type FloorId,
   type InteriorIndex,
   type ObjectiveId,
+  type Quest,
   type RegionId,
 } from "../data/schema.ts";
 import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
@@ -51,6 +61,7 @@ import { levelWords } from "../interiors/level-words.ts";
 import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION } from "../interiors/overlay.ts";
 import {
   findPlan,
+  nearestPlace as nearestPlanPlace,
   indoorAt,
   isBuilding,
   nearestLevel,
@@ -58,11 +69,17 @@ import {
 } from "../interiors/plans.ts";
 import { openPlace, showInOpen } from "../interiors/go-inside.ts";
 import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
+import { coveredBoxes, fitOpen, levelAtLeast, showOpen } from "../interiors/go-inside.ts";
 import { entranceFloors } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
+import { PIN_ZOOM } from "../map/camera.ts";
+import { isFastTravel } from "../map/features.ts";
+import { pinsInExtent } from "../map/selection.ts";
+import { formatNumber } from "../i18n/numbers.ts";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
 import { countFeatures, isVisible, ownSwitchFilters } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
+import { zoomBy } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
 import { RegionOverview } from "../map/RegionOverview.tsx";
 import {
@@ -113,6 +130,7 @@ import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
 import { PinCycles, type StartStop } from "../ui/PinCycler.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
+import { usePageTitle } from "../ui/page-title.ts";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { RegionSwitcher } from "../ui/RegionSwitcher.tsx";
@@ -139,6 +157,14 @@ const indoorLevels = memoize(
   (index: InteriorIndex) => (feature: Feature) => indoorAt(index, feature.floorId),
 );
 const noIndoorLevel = () => undefined;
+function subscribeFocus(change: () => void): () => void {
+  document.addEventListener("focusin", change);
+  document.addEventListener("focusout", change);
+  return () => {
+    document.removeEventListener("focusin", change);
+    document.removeEventListener("focusout", change);
+  };
+}
 // After React has laid out the panels the change opens, so the open part of the map is measured.
 const afterLayout = (run: () => void) => requestAnimationFrame(() => requestAnimationFrame(run));
 
@@ -179,6 +205,11 @@ function RegionPage(): ReactNode {
   const [helpReturnFocus, setHelpReturnFocus] = useState<HTMLElement>();
   const layout = useLayout();
   const desktop = layout === "desktop";
+  const mapFocused = useSyncExternalStore(
+    subscribeFocus,
+    () => map !== undefined && document.activeElement === map.getTargetElement(),
+  );
+  const [pinStatus, setPinStatus] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   // Below 64 rem: the tab chosen last besides the card, whether the card is in front, and how far
   // the sheet is raised (docs/ui.md section 9.4).
@@ -313,7 +344,10 @@ function RegionPage(): ReactNode {
   };
   const selectStart = (start: QuestId) => {
     if (start !== search.quest) {
-      setSearch({ start }, { replace: true, state: { focusedObjective: undefined } });
+      setSearch(
+        { start },
+        { replace: start === search.start, state: { focusedObjective: undefined } },
+      );
       return;
     }
     setSearch({ sel: undefined, start: undefined }, { replace: true });
@@ -367,6 +401,52 @@ function RegionPage(): ReactNode {
       journal.style.removeProperty(property);
     };
   }, [journalClearance, cardBox]);
+  const listed = successOf(entry)?.regions.find((candidate) => candidate.id === id);
+  const name = listed === undefined ? id : regionName(listed, strings);
+  const quest = quests?.quests.find(({ id }) => id === search.quest);
+  const questTitle = (shown: Quest | undefined) => {
+    const raw = textOf(strings, shown?.titleStringId);
+    return raw === undefined ? undefined : plainGameText(raw);
+  };
+  usePageTitle([selectedLabel ?? questTitle(startQuest), questTitle(quest), name]);
+  // The place-name zoom, or for an indoor pin the zoom its plan draws at; undefined for an indoor
+  // pin without a plan.
+  const pinZoom = (feature: Feature): number | undefined => {
+    const floor =
+      feature.floorId ?? (index === undefined ? undefined : entranceFloors(index).get(feature.id));
+    if (floor === undefined) return PIN_ZOOM;
+    const plan = index === undefined ? undefined : findPlan(index, floor);
+    if (plan === undefined) return undefined;
+    return Math.min(PIN_ZOOM, isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION);
+  };
+  // A link without a camera opens on its pin; with no stored view either, a region whose pins
+  // gather in a small part of it opens on them (docs/ui.md section 6.20).
+  const opening = useRef(
+    cameraOf(search) === undefined
+      ? { sel: search.sel, pins: search.sel === undefined && lastView === undefined }
+      : undefined,
+  );
+  const openView = useEffectEvent((ready: OlMap) => {
+    const wanted = opening.current;
+    if (wanted === undefined || region === undefined || features === undefined) return;
+    if (wanted.sel !== undefined) {
+      const pin = pinById(wanted.sel);
+      if (pin === undefined) return;
+      opening.current = undefined;
+      showOpen(ready, pin.position, pinZoom(pin) ?? PIN_ZOOM, false);
+      return;
+    }
+    opening.current = undefined;
+    if (!wanted.pins || features.length === 0) return;
+    const pins = boundingExtent(features.map(({ position }) => [position.x, position.y]));
+    const { minX, minY, maxX, maxY } = region.manifest.bounds;
+    const [west = 0, south = 0, east = 0, north = 0] = pins;
+    if (east - west >= (maxX - minX) / 2 || north - south >= (maxY - minY) / 2) return;
+    fitOpen(ready, pins, (fit) => levelAtLeast(ready, Math.max(fit, PIN_ZOOM)), false);
+  });
+  useEffect(() => {
+    if (map !== undefined) openView(map);
+  });
 
   // The selected place stays in the map's open part (docs/ui.md section 9.5). A link puts it there
   // unless it names a floor, whose fly places the view; a new selection, when a card covers it; a
@@ -436,11 +516,8 @@ function RegionPage(): ReactNode {
     );
   }
 
-  const listed = successOf(entry)?.regions.find((candidate) => candidate.id === id);
-  const name = listed === undefined ? id : regionName(listed, strings);
   const camera = cameraOf(search);
   const restored = camera === undefined ? lastView : undefined;
-  const quest = quests?.quests.find(({ id }) => id === search.quest);
   const revealed = quest !== undefined && spoilers.includes(quest.id);
   // A journal line can stand for several objectives of one text; they are marked together.
   const focusedRow =
@@ -569,6 +646,10 @@ function RegionPage(): ReactNode {
     if (map !== undefined) afterLayout(() => showInOpen(map, [x, y]));
   };
   const floors = index === undefined ? new Map<FeatureId, FloorId>() : entranceFloors(index);
+  // A plan takes the name of the signpost or harbour nearest it (docs/ui.md section 6.17).
+  const planPlaces = (features ?? EMPTY_PINS).filter(
+    (feature) => isFastTravel(feature.pinType) && feature.nameStringId !== undefined,
+  );
   const containerFloor = catalog.container?.container.floor;
   const selectedFloor =
     (selected === undefined ? undefined : (floors.get(selected.id) ?? selected.floorId)) ??
@@ -637,7 +718,8 @@ function RegionPage(): ReactNode {
           ? { sel: feature.id }
           : { sel: feature.id, floor: undefined }
         : { sel: feature.id, floor },
-      { replace: true, state: { focusedObjective: undefined } },
+      // A new selection is a history entry Back undoes (docs/ui.md section 6.12).
+      { replace: feature.id === search.sel, state: { focusedObjective: undefined } },
     );
     if (move && map !== undefined) {
       const { x, y } = feature.position;
@@ -653,29 +735,29 @@ function RegionPage(): ReactNode {
     const floor = phase?.interior?.floorId;
     selectPin({ id: merchantId, position: at, ...(floor === undefined ? {} : { floorId: floor }) });
   };
-  // A cycled pin is centred; with indoor maps its plan draws at the zoom, otherwise it goes inside.
+  // A stepped-to pin lands in the open map at one zoom rule (docs/ui.md section 6.20); with indoor
+  // maps an indoor pin's plan draws there, otherwise it goes inside.
   const jumpToPin = (feature: Feature) => {
     const floor = feature.floorId ?? floors.get(feature.id);
-    const view = map?.getView();
-    view?.cancelAnimations();
+    const limit = pinZoom(feature);
     if (floor === undefined) {
-      selectPin(feature);
-      return;
-    }
-    const plan = index === undefined ? undefined : findPlan(index, floor);
-    const limit =
-      plan !== undefined && isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION;
-    if (
+      selectPin(feature, false);
+      if (map !== undefined) afterLayout(() => showOpen(map, feature.position, limit ?? PIN_ZOOM));
+    } else if (
       indoorMaps &&
-      plan !== undefined &&
-      (view === undefined || view.getMinResolution() <= limit)
+      limit !== undefined &&
+      (map === undefined || map.getView().getMinResolution() <= limit)
     ) {
-      const resolution = view?.getResolution();
-      if (resolution !== undefined && resolution > limit) view?.setResolution(limit);
-      selectPin({ ...feature, floorId: floor });
+      selectPin({ ...feature, floorId: floor }, false);
+      if (map !== undefined) afterLayout(() => showOpen(map, feature.position, limit));
     } else {
       indoor.goInside(floor, feature.id);
     }
+  };
+  // The focused map zooms with its own keys.
+  const zoomFromKeys = (delta: 1 | -1) => {
+    if (map !== undefined && document.activeElement !== map.getTargetElement())
+      zoomBy(map.getView(), delta);
   };
   const focusSearch = () => {
     if (desktop || searchOpen) searchField.current?.focus();
@@ -709,6 +791,43 @@ function RegionPage(): ReactNode {
     setSearch(
       { sel: undefined, start: undefined },
       { replace: true, state: { focusedObjective: undefined } },
+    );
+  };
+  // N and Shift+N on the focused map step through the pins no panel covers, top to bottom, so a
+  // card that hides some keeps the others' order (docs/ui.md section 6.12).
+  const stepPin = (direction: 1 | -1) => {
+    if (map === undefined) return;
+    const boxes = coveredBoxes(map);
+    const open = (pin: Feature) => {
+      const [x = 0, y = 0] = map.getPixelFromCoordinate([pin.position.x, pin.position.y]) ?? [];
+      return !boxes.some(
+        ([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom,
+      );
+    };
+    const pins = pinsInExtent(map, map.getView().calculateExtent(map.getSize()))
+      .filter(open)
+      .toSorted(
+        (one, other) =>
+          other.position.y - one.position.y ||
+          one.position.x - other.position.x ||
+          one.id.localeCompare(other.id),
+      );
+    const at = pins.findIndex(({ id }) => id === search.sel);
+    const index =
+      at === -1
+        ? direction === 1
+          ? 0
+          : pins.length - 1
+        : (at + direction + pins.length) % pins.length;
+    const pin = pins[index];
+    if (pin === undefined) return;
+    selectPin(pin, false);
+    setPinStatus(
+      t("map.pinStatus", {
+        name: featureLabel(pin, strings, legend),
+        current: formatNumber(index + 1, i18n.language),
+        total: formatNumber(pins.length, i18n.language),
+      }),
     );
   };
   const dialogOpen = helpOpen || progressOpen;
@@ -754,7 +873,7 @@ function RegionPage(): ReactNode {
           feature === undefined ? undefined : (floors.get(feature.id) ?? feature.floorId);
         if (feature !== undefined && inner !== undefined) indoor.goInside(inner, feature.id);
         else if (feature !== undefined) selectPin(feature);
-        else setSearch({ sel: spot.sel }, { replace: true });
+        else setSearch({ sel: spot.sel });
       }}
     />
   );
@@ -806,8 +925,7 @@ function RegionPage(): ReactNode {
       jump={jumpToPin}
       jumpStart={(stop) => {
         selectStart(stop.id);
-        const { x, y } = stop.position;
-        if (map !== undefined) afterLayout(() => showInOpen(map, [x, y]));
+        if (map !== undefined) afterLayout(() => showOpen(map, stop.position, PIN_ZOOM));
       }}
     >
       <MapFilters
@@ -939,6 +1057,7 @@ function RegionPage(): ReactNode {
         className={`${PART} bg-w3-panel-solid py-1 text-center lg:top-2 lg:left-1/2 lg:max-w-w3-legend-wide lg:-translate-x-1/2 lg:px-2`}
       />
       <div
+        data-label-cover=""
         className={`${PART} flex min-w-0 items-start gap-1 lg:top-2.5 lg:left-15 lg:max-w-w3-legend-wide`}
       >
         <WorldViewLink />
@@ -962,7 +1081,7 @@ function RegionPage(): ReactNode {
         onOpenChange={setQuestsOpen}
         className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-2.5 lg:right-w3-journal-right lg:bottom-(--spacing-w3-journal-bottom) lg:items-end ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
       >
-        <div className="pointer-events-auto lg:z-1">
+        <div data-label-cover="" className="pointer-events-auto lg:z-1">
           <TrackerTitle title={t("quests.heading")} toggle={{ keys: ariaKeys(["quests"]) }} />
         </div>
         {/* The outgoing panel must leave the tracker grid while UI SDK finishes closing. */}
@@ -1026,7 +1145,10 @@ function RegionPage(): ReactNode {
           }
         />
       )}
-      <div className={`${PART} flex flex-col items-start gap-1 lg:bottom-17 lg:left-15`}>
+      <div
+        data-label-cover=""
+        className={`${PART} flex flex-col items-start gap-1 lg:bottom-17 lg:left-15`}
+      >
         {helpButton}
         {viewToggles}
       </div>
@@ -1118,6 +1240,7 @@ function RegionPage(): ReactNode {
     layout === "side" ? (
       <aside
         aria-label={t("layout.panels")}
+        data-label-cover=""
         className="absolute inset-y-0 left-0 z-20 flex w-w3-side-panel flex-col gap-2.5 w3-frame bg-w3-panel-solid p-2.5"
       >
         {topRow}
@@ -1161,8 +1284,17 @@ function RegionPage(): ReactNode {
 
   const screen = (
     <div
-      className={`${MAP_SCREEN} lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-overview-viewport]]:[--spacing-w3-journal-bottom:--spacing(66)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
+      className={`${MAP_SCREEN} lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-overview-viewport]]:[--spacing-w3-journal-bottom:--spacing(79)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
     >
+      <Button
+        className={`${TEXT_BUTTON} sr-only focus:not-sr-only focus:fixed focus:top-2.5 focus:left-2.5 focus:z-50`}
+        onClick={() => map?.getTargetElement()?.focus()}
+      >
+        {t("region.skipToMap")}
+      </Button>
+      <span role="status" className="sr-only">
+        {pinStatus}
+      </span>
       <MapShortcuts
         handlers={{
           search: dialogOpen ? undefined : focusSearch,
@@ -1170,6 +1302,10 @@ function RegionPage(): ReactNode {
           close,
           // The desktop legend has its own toggle; F stays a key of the panels below 64 rem.
           filters: dialogOpen || desktop ? undefined : () => togglePanel("filters"),
+          zoomIn: dialogOpen ? undefined : () => zoomFromKeys(1),
+          zoomOut: dialogOpen ? undefined : () => zoomFromKeys(-1),
+          nextPin: dialogOpen || !mapFocused ? undefined : () => stepPin(1),
+          previousPin: dialogOpen || !mapFocused ? undefined : () => stepPin(-1),
           floorDown: dialogOpen ? undefined : indoor.floorDown,
           floorUp: dialogOpen ? undefined : indoor.floorUp,
           help: dialogOpen ? undefined : showHelp,
@@ -1207,12 +1343,17 @@ function RegionPage(): ReactNode {
               index={index}
               baseUrl={region.baseUrl}
               selectedFloor={selected?.floorId ?? selectedFloor}
+              placeName={(plan) => {
+                const place = nearestPlanPlace(plan, planPlaces);
+                return place === undefined ? undefined : featureLabel(place, strings, legend);
+              }}
               panels={panelState}
             />
           )}
           {features === undefined ? null : (
             <FeatureLayer
               features={mapPins}
+              regionPins={features}
               filters={filters}
               selected={mapSelection(search.sel, mapPins, gwent)}
               art={art}
@@ -1265,7 +1406,10 @@ function RegionPage(): ReactNode {
             onSelect={(id) => {
               const feature = pinById(id);
               if (feature === undefined)
-                setSearch({ sel: id }, { replace: true, state: { focusedObjective: undefined } });
+                setSearch(
+                  { sel: id },
+                  { replace: id === search.sel, state: { focusedObjective: undefined } },
+                );
               else selectPin(feature, false);
             }}
             onSelectStart={selectStart}
@@ -1275,7 +1419,11 @@ function RegionPage(): ReactNode {
             }}
           />
           {/* Below 64 rem the card sits in the panels, which the overview stays clear of anyway. */}
-          <RegionOverview region={region} card={desktop ? cardBox : null} />
+          <RegionOverview
+            region={region}
+            card={desktop ? cardBox : null}
+            zoomKeys={{ in: ariaKeys(["zoomIn"]), out: ariaKeys(["zoomOut"]) }}
+          />
         </AtlasMap>
       </div>
       {desktop ? desktopBottom : phoneAfter}

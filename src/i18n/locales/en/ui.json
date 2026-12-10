@@ -1,6 +1,8 @@
 {
   "app": {
-    "title": "The Witcher 3 Atlas"
+    "title": "The Witcher 3 Atlas",
+    "pageTitle": "{{place}} – {{app}}",
+    "titlePart": "{{part}} · {{rest}}"
   },
   "nav": {
     "home": "Home",
@@ -27,10 +29,12 @@
     "loading": "Loading the region…",
     "notFound": "There is no such region.",
     "loadFailed": "The region could not be loaded.",
-    "switch": "{{name}}, choose another region"
+    "switch": "{{name}}, choose another region",
+    "skipToMap": "Skip to map"
   },
   "map": {
     "label": "Region view",
+    "pinStatus": "{{name}}: pin {{current}} of {{total}} in view",
     "cluster": {
       "label_one": "{{formatted}} place here",
       "label_other": "{{formatted}} places here",
@@ -71,7 +75,9 @@
   },
   "overview": {
     "show": "Show overview",
-    "centre": "Centre map on region"
+    "centre": "Centre map on region",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out"
   },
   "cycler": {
     "previous": "Previous {{name}} pin ({{id}})",
@@ -169,6 +175,10 @@
     "searchPalette": "Go to the search field, even from another field",
     "close": "Close the card or the filter panel, or clear the selection",
     "filters": "Open or close the filter panel",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "nextPin": "Next pin in view, while the map has focus",
+    "previousPin": "Previous pin in view, while the map has focus",
     "floorDown": "Floor below",
     "floorUp": "Floor above",
     "help": "Show this list",
@@ -186,13 +196,13 @@
     },
     "closeLabel": "Close shortcuts",
     "pan": "Move the map (map focused)",
-    "zoom": "Zoom in, zoom out (map focused)",
     "goInside": "Go inside the selected place (map focused)",
     "results": "Move through and choose search results"
   },
   "interior": {
     "onMap": "Indoor maps",
     "levels": "Indoor levels",
+    "planNear": "Near {{place}}",
     "levelBelow": "Floor {{number}} (underground)",
     "levelGround": "Floor {{number}} (ground floor)",
     "levelAbove": "Floor {{number}} (upstairs)",
@@ -382,6 +392,7 @@
     "containerKinds": "Container kinds",
     "containerFilter": "Filter containers by {{name}}",
     "herbs": "Herbs",
+    "herbKinds": "Herb kinds",
     "herbFilter": "{{name}} herb filter",
     "merchants": "Merchants",
     "merchantFilter": "{{name}} merchant filter ({{id}})",

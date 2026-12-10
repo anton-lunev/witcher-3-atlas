@@ -116,14 +116,13 @@ export async function questJourney(
   expect(param(page, "floor")).toBeNull();
   await after("3-entrance");
 
-  // Go inside: the map draws the floor and its level picker shows it.
+  // Go inside: the map draws the floor; a plan of more than one level shows its picker.
   // Within the card: the objective "Go inside the hog hut." is a button too.
   await page
     .getByRole("region", { name: en.feature.card })
     .getByRole("button", { name: en.feature.goInside, exact: true })
     .click();
   await expect.poll(() => param(page, "floor")).not.toBeNull();
-  await expect(page.getByRole("group", { name: en.interior.levels })).toBeVisible();
   // No floor dialog opens; on a phone the panels' bottom sheet is a dialog of its own.
   await expect(
     page
@@ -132,14 +131,14 @@ export async function questJourney(
   ).toHaveCount(0);
   await after("5-floor");
   const floor = param(page, "floor");
-  const pressed = page
-    .getByRole("group", { name: en.interior.levels })
-    .locator('[aria-pressed="true"]');
-  const level = await pressed.getAttribute("aria-label");
+  const levels = page.getByRole("group", { name: en.interior.levels });
+  const pressed = levels.locator('[aria-pressed="true"]');
+  const level = (await levels.count()) > 0 ? await pressed.getAttribute("aria-label") : null;
 
   // Reload: the same quest, selection, floor and level.
   await page.reload();
-  await expect(pressed).toHaveAttribute("aria-label", level ?? "");
+  if (level === null) await expect(levels).toHaveCount(0);
+  else await expect(pressed).toHaveAttribute("aria-label", level);
   expect(param(page, "quest")).toBe(quest);
   expect(param(page, "sel")).toBe(selected);
   expect(param(page, "floor")).toBe(floor);

@@ -2,21 +2,23 @@ import { Schema } from "effect";
 import type { FeatureLike } from "ol/Feature";
 import OlMap from "ol/Map";
 import View from "ol/View";
-import type VectorLayer from "ol/layer/Vector";
+import VectorLayer from "ol/layer/Vector";
 import Point from "ol/geom/Point";
 import { Projection } from "ol/proj";
 import { Style } from "ol/style";
 import type Cluster from "ol/source/Cluster";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { FeatureId, FloorId } from "../../src/data/schema.ts";
+import { FeatureId, FloorId, QuestId, WorldPosition } from "../../src/data/schema.ts";
 import { indoorAt } from "../../src/interiors/plans.ts";
 import {
   CLUSTER_DISTANCE,
+  FAN_DISTANCE,
+  FAN_SPACING,
   PIN_OVERLAY,
-  clusterExtent,
   clusterMembers,
   createFeatureLayer,
+  placeRanks,
   refreshLayerTokens,
   setLayerArt,
   setLayerFeatures,
@@ -26,6 +28,7 @@ import {
   setLayerIndoor,
   setLayerLabels,
   setLayerProgress,
+  setLayerRegionPins,
   setLayerSelection,
   setLayerSplitResolution,
   SPLIT_LEVELS,
@@ -33,6 +36,8 @@ import {
   splitResolution,
 } from "../../src/map/features.ts";
 import { createPlaceLabels } from "../../src/map/place-labels.ts";
+import type { Marker } from "../../src/quests/model.ts";
+import { createObjectiveLayer } from "../../src/quests/objective-layer.ts";
 import type { Feature as AtlasFeature } from "../../src/data/schema.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import type { Filters } from "../../src/state/preferences.ts";
@@ -283,15 +288,199 @@ test("a settlement wins a duplicate name shared with another point of interest",
   expect(await drawn()).toEqual([town.id]);
 });
 
-test("a fast-travel name takes the first side clear of pins, and keeps its side when none is", async () => {
+test("an ordinary name takes the first side clear of every pin, and none when no side is", async () => {
+  const town = feature("town", "RescuingTown", 0, 0);
+  const below = feature("below", "NoticeBoard", 0, -40);
+  const { map, layer } = await mount(DEFAULT, [town, below], true);
+  const { drawn, placed } = drawPlaceNames(map, layer, new Map([[town.id, "Fixture Market"]]));
+  const [right = 0, down = 0] = (await placed()).get("town") ?? [];
+  expect(right).toBeGreaterThan(40);
+  expect(Math.abs(down)).toBeLessThan(4);
+  // Pins on every side: pins come first, so the name waits for a closer zoom.
+  setLayerFeatures(layer, [
+    town,
+    below,
+    feature("right", "NoticeBoard", 60, 0),
+    feature("left", "NoticeBoard", -60, 0),
+    feature("above", "NoticeBoard", 0, 40),
+  ]);
+  expect(await drawn()).toEqual([]);
+});
+
+test("no name runs over a quest mark, an ordinary name either", async () => {
+  const sign = feature("sign", "RoadSign", 0, 0);
+  const town = feature("town", "RescuingTown", 0, 120);
+  const mark = (y: number): Marker => ({
+    quest: Schema.decodeSync(QuestId)("A0000000-00000000-00000000-00000001"),
+    source: "start",
+    kind: "point",
+    position: Schema.decodeSync(WorldPosition)({ x: 0, y, z: 0 }),
+    radius: 0,
+    conditional: false,
+    floorId: undefined,
+    featureId: undefined,
+  });
+  const { map, layer } = await mount(DEFAULT, [sign, town], true);
+  map.addLayer(createObjectiveLayer([mark(-40), mark(80)]));
+  const { placed } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [sign.id, "Fixture Crossing"],
+      [town.id, "Fixture Market"],
+    ]),
+  );
+  // A quest mark lies under each name's first side, below its pin: both take the next, right.
+  const sides = await placed();
+  for (const id of ["sign", "town"]) {
+    const [right = 0, down = 0] = sides.get(id) ?? [];
+    expect(right).toBeGreaterThan(40);
+    expect(Math.abs(down)).toBeLessThan(4);
+  }
+});
+
+test("a hub's name goes under quest marks as the last resort, drawn below them; no other name does", async () => {
+  // Of four signposts the top quarter is the hub alone; the boards that rank it lie far off.
+  const hub = feature("hub", "RoadSign", 0, 0);
+  const quiet = feature("quiet", "RoadSign", -100, -120);
+  const far = [
+    [600, 600],
+    [-600, 600],
+  ].map(([x = 0, y = 0], step) => feature(`far${step}`, "RoadSign", x, y));
+  const boards = [0, 1, 2].map((step) => feature(`board${step}`, "NoticeBoard", 150 - step, 150));
+  const mark = (x: number, y: number): Marker => ({
+    quest: Schema.decodeSync(QuestId)("A0000000-00000000-00000000-00000001"),
+    source: "start",
+    kind: "point",
+    position: Schema.decodeSync(WorldPosition)({ x, y, z: 0 }),
+    radius: 0,
+    conditional: false,
+    floorId: undefined,
+    featureId: undefined,
+  });
+  // A quest mark on every side of both names.
+  const around = (x: number, y: number) => [
+    mark(x, y - 40),
+    mark(x + 60, y),
+    mark(x - 60, y),
+    mark(x, y + 40),
+  ];
+  const { map, layer } = await mount(DEFAULT, [hub, quiet, ...far, ...boards], true);
+  const marks = createObjectiveLayer([...around(0, 0), ...around(-100, -120)]);
+  map.addLayer(marks);
+  const { names, drawn, placed } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [hub.id, "Fixture Market"],
+      [quiet.id, "Fixture Crossing"],
+    ]),
+  );
+  await drawn();
+  // The hub takes its first side, under the mark below; the quiet name waits.
+  const sides = await placed();
+  const [, hubDown = 0] = sides.get("hub") ?? [];
+  expect(hubDown).toBeGreaterThan(20);
+  expect(sides.has("quiet")).toBe(false);
+  // The marks are painted over the hub's name.
+  const cluster = layer
+    .getSource()
+    ?.getFeatures()
+    .find((each) => clusterMembers(each)[0] === hub.id);
+  if (cluster === undefined) throw new Error("no cluster for the hub");
+  const zIndexes = names.group
+    .getLayers()
+    .getArray()
+    .flatMap((names) =>
+      names instanceof VectorLayer && names.getStyleFunction()?.(cluster, 1) !== undefined
+        ? [names.getZIndex() ?? 0]
+        : [],
+    );
+  expect(zIndexes).toHaveLength(1);
+  expect(Math.max(...zIndexes)).toBeLessThan(marks.getZIndex() ?? 0);
+});
+
+test("a hovered name is drawn over the quest marks, the other fast-travel names under them", async () => {
+  const sign = feature("sign", "RoadSign", 0, 0);
+  const { map, layer } = await mount(DEFAULT, [sign], true);
+  const { names } = drawPlaceNames(map, layer, new Map([[sign.id, "Fixture Crossing"]]));
+  const marks = createObjectiveLayer([]).getZIndex() ?? 0;
+  const cluster = layer
+    .getSource()
+    ?.getFeatures()
+    .find((each) => clusterMembers(each)[0] === sign.id);
+  if (cluster === undefined) throw new Error("no cluster for the signpost");
+  // The layers that draw the name, by z, resting and then hovered.
+  const drawing = () =>
+    names.group
+      .getLayers()
+      .getArray()
+      .flatMap((names) =>
+        names instanceof VectorLayer && names.getStyleFunction()?.(cluster, 1) !== undefined
+          ? [names.getZIndex() ?? 0]
+          : [],
+      );
+  const [resting = Infinity] = drawing();
+  expect(resting).toBeLessThan(marks);
+  setLayerHover(layer, cluster);
+  names.restyle();
+  const [hovered = -Infinity] = drawing();
+  expect(hovered).toBeGreaterThan(marks);
+});
+
+test("a name takes a side inside the map's edges", async () => {
+  // 30 px from the right edge: below and right would run past it.
+  const sign = feature("sign", "RoadSign", 170, 0);
+  const { map, layer } = await mount(DEFAULT, [sign], true);
+  const { drawn, placed } = drawPlaceNames(map, layer, new Map([[sign.id, "Fixture Crossing"]]));
+  // The first frame at rest reads the edges; the next draws by them.
+  await drawn();
+  const [right = 0] = (await placed()).get("sign") ?? [];
+  expect(right).toBeLessThan(-40);
+});
+
+test("no name runs under a panel over the map, a fast-travel name either", async () => {
+  const east = feature("east", "RoadSign", 60, 0);
+  const west = feature("west", "RoadSign", -100, 0);
+  const shop = feature("shop", "RescuingTown", 60, 100);
+  const { map, layer } = await mount(DEFAULT, [east, west, shop], true);
+  const { drawn } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [east.id, "Fixture Crossing"],
+      [west.id, "Fixture Ford"],
+      [shop.id, "Fixture Market"],
+    ]),
+  );
+  expect([...(await drawn())].sort()).toEqual([east.id, west.id, shop.id].sort());
+  // The right half of the 400 px map, as the open journal covers it.
+  const panel = document.createElement("div");
+  panel.dataset["mapCover"] = "right";
+  panel.style.cssText = "position:absolute;left:200px;top:0;width:200px;height:400px";
+  document.body.append(panel);
+  try {
+    // The first frame at rest reads the panels; the next draws by them.
+    await drawn();
+    expect(await drawn()).toEqual([west.id]);
+  } finally {
+    panel.remove();
+  }
+});
+
+test("a fast-travel name takes the first side clear of pins, and waits for a closer zoom when none is", async () => {
   const travel = feature("sign", "RoadSign", 0, 0);
   const below = feature("below", "NoticeBoard", 0, -40);
   const { map, layer } = await mount(DEFAULT, [travel, below], true);
-  const { placed } = drawPlaceNames(map, layer, new Map([[travel.id, "Fixture Crossing"]]));
+  const { placed, drawn, names } = drawPlaceNames(
+    map,
+    layer,
+    new Map([[travel.id, "Fixture Crossing"]]),
+  );
   const [right = 0, down = 0] = (await placed()).get("sign") ?? [];
   expect(right).toBeGreaterThan(40);
   expect(Math.abs(down)).toBeLessThan(4);
-  // Pins on every side: the name stays below, drawn over the pin there.
+  // Pins on every side: pins come first, so the name is not drawn over one.
   setLayerFeatures(layer, [
     travel,
     below,
@@ -299,36 +488,226 @@ test("a fast-travel name takes the first side clear of pins, and keeps its side 
     feature("left", "NoticeBoard", -60, 0),
     feature("above", "NoticeBoard", 0, 40),
   ]);
-  const [centre = 0, under = 0] = (await placed()).get("sign") ?? [];
-  expect(Math.abs(centre)).toBeLessThan(4);
-  expect(under).toBeGreaterThan(20);
+  expect(await drawn()).toEqual([]);
+  // Hovered, it shows anyway, over the pins.
+  setLayerHover(
+    layer,
+    layer
+      .getSource()
+      ?.getFeatures()
+      .find((cluster) => clusterMembers(cluster)[0] === travel.id),
+  );
+  names.restyle();
+  expect(await drawn()).toEqual([travel.id]);
 });
 
-test("a fast-travel name with every side on another such name waits for a closer zoom", async () => {
-  const signs = ["a", "b", "c", "d", "e"].map((tag, step) => feature(tag, "RoadSign", step, 0));
+test("a signpost with more pins within 250 m places its name before a quieter one beside it", async () => {
+  // z sorts after a by id, but three boards lie within 250 m of z and just beyond it from a.
+  const quiet = feature("a", "RoadSign", 0, 0);
+  const hub = feature("z", "RoadSign", 8, 0);
+  const boards = [0, 1, 2].map((step) => feature(`board${step}`, "NoticeBoard", 181 - step, 173));
+  const { map, layer } = await mount(DEFAULT, [quiet, hub, ...boards], true);
+  map.getView().setResolution(2);
+  const { placed } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [quiet.id, "Fixture Crossing"],
+      [hub.id, "Fixture Market"],
+    ]),
+  );
+  // The hub claims the default side below; the quiet name takes another or waits.
+  const [, hubDown = 0] = (await placed()).get("z") ?? [];
+  expect(hubDown).toBeGreaterThan(20);
+});
+
+test("a place's rank is the same before and after the merchant list loads, and with a merchant type hidden", async () => {
+  const sign = feature("sign", "RoadSign", 0, 0);
+  const board = feature("board", "NoticeBoard", 0, 50);
+  const player = feature("player", "GwentPlayer", 50, 0);
+  const merchant = feature("merchant", "Shopkeeper", 50, 0);
+  const region = [sign, board, player];
+  const { layer } = await mount(DEFAULT, region, true);
+  setLayerRegionPins(layer, region);
+  const before = placeRanks(layer).scores.get(sign.id);
+  // Loaded, the merchant's pin stands in for its Gwent player's.
+  setLayerFeatures(layer, [sign, board, merchant]);
+  const loaded = placeRanks(layer).scores.get(sign.id);
+  // With the merchant's type hidden, the Gwent player's pin is back beside it.
+  setLayerFeatures(layer, [sign, board, player, merchant]);
+  setLayerFilters(layer, { ...DEFAULT, pinTypeOverrides: { Shopkeeper: false } });
+  const hidden = placeRanks(layer).scores.get(sign.id);
+  expect([before, loaded, hidden]).toEqual([2, 2, 2]);
+});
+
+test("a top-ranked signpost name may cover low-value pins, never a pin a player clicks", async () => {
+  const hub = feature("hub", "RoadSign", 0, 0);
+  // Pins within 250 m that rank the hub first, far from its name.
+  const boards = [0, 1, 2].map((step) => feature(`board${step}`, "NoticeBoard", 150 - step, 150));
+  const quiet = feature("quiet", "RoadSign", -200, -150);
+  const around = (tag: string, kind: string, x: number, y: number) => [
+    feature(`${tag}below`, kind, x, y - 40),
+    feature(`${tag}right`, kind, x + 60, y),
+    feature(`${tag}left`, kind, x - 60, y),
+    feature(`${tag}above`, kind, x, y + 40),
+  ];
+  const trees = [...around("h", "HollowTree", 0, 0), ...around("q", "HollowTree", -200, -150)];
+  const { map, layer } = await mount(DEFAULT, [hub, quiet, ...boards, ...trees], true);
+  const { placed, drawn } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [hub.id, "Fixture Market"],
+      [quiet.id, "Fixture Crossing"],
+    ]),
+  );
+  // The hub takes its first side over a hollow tree; the quiet name, not top-ranked, waits.
+  const sides = await placed();
+  const [, hubDown = 0] = sides.get("hub") ?? [];
+  expect(hubDown).toBeGreaterThan(20);
+  expect(sides.has("quiet")).toBe(false);
+  // Notice boards on every side: the hub waits too.
+  setLayerFeatures(layer, [hub, quiet, ...boards, ...around("h", "NoticeBoard", 0, 0)]);
+  expect(await drawn()).not.toContain(hub.id);
+});
+
+test("a signpost's name may cover its own harbour's pin, which draws no name of its own", async () => {
+  const sign = feature("sign", "RoadSign", 0, 0);
+  const harbour = feature("harbour", "Harbor", 0, -40);
+  const { map, layer } = await mount(DEFAULT, [sign, harbour], true);
+  const { placed } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [sign.id, "Fixture Harbour"],
+      [harbour.id, "Fixture Harbour"],
+    ]),
+  );
+  // One destination, one name: the signpost's, on its default side below, over the harbour's pin.
+  const sides = await placed();
+  expect([...sides.keys()]).toEqual(["sign"]);
+  const [, down = 0] = sides.get("sign") ?? [];
+  expect(down).toBeGreaterThan(20);
+});
+
+test("a top-ranked name covers a lower-ranked signpost's pin, but never a higher-ranked one's", async () => {
+  // Both rank in the top quarter of five; three boards within 250 m of the hub only put it first.
+  const hub = feature("hub", "RoadSign", 0, 0);
+  const lesser = feature("lesser", "RoadSign", 0, -40);
+  const far = [
+    [-240, 240],
+    [240, -240],
+    [-240, -240],
+  ].map(([x = 0, y = 0], step) => feature(`far${step}`, "RoadSign", x, y));
+  const extra = [0, 1, 2].map((step) => feature(`extra${step}`, "NoticeBoard", 180 - step, 170));
+  // Boards on every other side of both, so each has one side left: the one over the other's pin.
+  const boards = [
+    [90, 0],
+    [-90, 0],
+    [0, 40],
+    [90, -40],
+    [-90, -40],
+    [0, -80],
+  ].map(([x = 0, y = 0], step) => feature(`board${step}`, "NoticeBoard", x, y));
+  const all = [hub, lesser, ...far, ...extra, ...boards];
+  const first = await mount(DEFAULT, all, true);
+  const hubName = drawPlaceNames(first.map, first.layer, new Map([[hub.id, "Fixture Market"]]));
+  // The hub's name takes its side below, over the lesser signpost's pin.
+  const [, hubDown = 0] = (await hubName.placed()).get("hub") ?? [];
+  expect(hubDown).toBeGreaterThan(20);
+  // The lesser signpost's pin is the last resort: a hollow tree on the right is covered first.
+  const tree = feature("tree", "HollowTree", 90, 0);
+  setLayerFeatures(first.layer, [...all.filter((pin) => pin !== boards[0]), tree]);
+  const [hubRight = 0, hubLevel = 0] = (await hubName.placed()).get("hub") ?? [];
+  expect(hubRight).toBeGreaterThan(40);
+  expect(Math.abs(hubLevel)).toBeLessThan(4);
+  // Named alone, the lesser signpost's one side left lies over the hub's pin, so it waits.
+  const second = await mount(DEFAULT, all, true);
+  const lesserName = drawPlaceNames(
+    second.map,
+    second.layer,
+    new Map([[lesser.id, "Fixture Crossing"]]),
+  );
+  expect(await lesserName.drawn()).toEqual([]);
+});
+
+test("a hub's name covers a lesser signpost's pin before a lesser hub's", async () => {
+  // Of eight signposts the top quarter is the hub and the second; boards rank them, the minor third.
+  const hub = feature("hub", "RoadSign", 0, 0);
+  const second = feature("second", "RoadSign", 0, -40);
+  const minor = feature("minor", "RoadSign", 90, 0);
+  const far = [
+    [600, 600],
+    [-600, 600],
+    [600, -600],
+    [-600, -600],
+    [0, 600],
+  ].map(([x = 0, y = 0], step) => feature(`far${step}`, "RoadSign", x, y));
+  const blocking = [feature("left", "NoticeBoard", -90, 0), feature("above", "NoticeBoard", 0, 40)];
+  const hubOnly = [0, 1, 2].map((step) => feature(`hub${step}`, "NoticeBoard", -180 + step, 170));
+  const secondOnly = feature("secondOnly", "NoticeBoard", 0, -285);
+  const { map, layer } = await mount(
+    DEFAULT,
+    [hub, second, minor, ...far, ...blocking, ...hubOnly, secondOnly],
+    true,
+  );
+  const { placed } = drawPlaceNames(map, layer, new Map([[hub.id, "Fixture Market"]]));
+  // Below lies the second hub's pin, to the right the minor signpost's: the name goes right.
+  const [right = 0, down = 0] = (await placed()).get("hub") ?? [];
+  expect(right).toBeGreaterThan(40);
+  expect(Math.abs(down)).toBeLessThan(4);
+});
+
+test("a top-ranked signpost name may cover a group's badge", async () => {
+  const hub = feature("hub", "RoadSign", 0, 0);
+  const boards = [0, 1, 2].map((step) => feature(`board${step}`, "NoticeBoard", 150 - step, 150));
+  // Two boards a pixel apart on each side: grouped, each pair is one badge.
+  const pairs = [
+    [0, -80],
+    [120, 0],
+    [-120, 0],
+    [0, 80],
+  ].flatMap(([x = 0, y = 0], step) => [
+    feature(`pair${step}a`, "NoticeBoard", x, y),
+    feature(`pair${step}b`, "NoticeBoard", x + 2, y),
+  ]);
+  const { map, layer } = await mount(DEFAULT, [hub, ...boards, ...pairs], true);
+  map.getView().setResolution(2);
+  const { placed, names } = drawPlaceNames(map, layer, new Map([[hub.id, "Fixture Market"]]));
+  setLayerGrouping(layer, true);
+  names.restyle();
+  expect(groups(layer)).toContain("pair0apair0b");
+  expect((await placed()).has("hub")).toBe(true);
+});
+
+test("in a pile of signposts only the names with a side clear of the pins and names show", async () => {
+  // 1 px apart, farther out than the place-name zoom, where pins at about one spot do not fan out.
+  const signs = ["a", "b", "c", "d", "e"].map((tag, step) => feature(tag, "RoadSign", 2 * step, 0));
   const { map, layer } = await mount(DEFAULT, signs, true);
+  map.getView().setResolution(2);
   const { placed, names } = drawPlaceNames(
     map,
     layer,
     new Map(signs.map(({ id }, step) => [id, `Fixture Crossing ${"IVX"[step % 3]}${step}`])),
   );
   const sides = await placed();
-  // b's right and left touch the other pins, so it takes the side clear of them, above
+  // a takes below; b's right and left touch the other pins, so it takes above; e, last in the row,
+  // has its right clear. c and d find every side on a pin or a name, so they wait.
   const [, aDown = 0] = sides.get("a") ?? [];
   const [, bDown = 0] = sides.get("b") ?? [];
-  const [cRight = 0] = sides.get("c") ?? [];
-  const [dRight = 0] = sides.get("d") ?? [];
-  expect([aDown > 20, bDown < -20, cRight > 40, dRight < -40]).toEqual([true, true, true, true]);
+  const [eRight = 0] = sides.get("e") ?? [];
+  expect([aDown > 20, bDown < -20, eRight > 40]).toEqual([true, true, true]);
+  expect(["c", "d"].filter((tag) => sides.has(tag))).toEqual([]);
   // Hovered, it shows anyway.
   setLayerHover(
     layer,
     layer
       .getSource()
       ?.getFeatures()
-      .find((cluster) => clusterMembers(cluster)[0] === signs[4]?.id),
+      .find((cluster) => clusterMembers(cluster)[0] === signs[3]?.id),
   );
   names.restyle();
-  expect((await placed()).has("e")).toBe(true);
+  expect((await placed()).has("d")).toBe(true);
 });
 
 test("signposts and harbours never join a group, and a hidden one stays hidden", async () => {
@@ -482,7 +861,7 @@ test("a label set on the layer is drawn under its pin, and stays drawn when the 
   expect(labelInk()).toBeGreaterThan(0);
 });
 
-test("the layer is marked as the pin overlay and a cluster knows its members and their extent", async () => {
+test("the layer is marked as the pin overlay and a cluster knows its members", async () => {
   const { layer } = await mount();
   expect([layer.get("overlay"), PIN_OVERLAY, CLUSTER_DISTANCE]).toEqual(["pins", "pins", 40]);
   const pair = layer
@@ -493,7 +872,6 @@ test("the layer is marked as the pin overlay and a cluster knows its members and
     "fixture-land/NoticeBoard/a",
     "fixture-land/NoticeBoard/b",
   ]);
-  expect(clusterExtent(pair!)).toEqual([0, 0, 30, 0]);
 });
 
 // g lies on a: the two are at one spot.
@@ -531,6 +909,40 @@ test("with grouping off every pin is drawn alone at every zoom, even at one spot
   expect(groups(layer)).toEqual(["a", "b", "c", "d", "f", "g"]);
   await redraw(() => setLayerGrouping(layer, true));
   expect(groups(layer)).toEqual(["a", "bg", "cd", "f"]);
+});
+
+test("with grouping off, from the place-name zoom in, pins that would overlap fan out round their middle", async () => {
+  const { map, layer, redraw } = await mount(DEFAULT, WITH_STACK);
+  await redraw(() => setLayerGrouping(layer, false));
+  const spots = () =>
+    new Map(
+      layer
+        .getSource()!
+        .getFeatures()
+        .map((cluster) => {
+          const geometry = cluster.getGeometry();
+          return [
+            clusterMembers(cluster)[0]?.split("/").at(-1),
+            geometry instanceof Point ? geometry.getCoordinates() : [],
+          ] as const;
+        }),
+    );
+  // c and d, 2 px apart at 1 m per px: a ring of two round (101, 100), FAN_SPACING apart, c first on the left
+  const [cx = 0, cy = 0] = spots().get("c") ?? [];
+  const [dx = 0, dy = 0] = spots().get("d") ?? [];
+  expect([cx, cy, dx, dy].map((value) => Math.round(value * 100) / 100)).toEqual([
+    101 - FAN_SPACING / 2,
+    100,
+    101 + FAN_SPACING / 2,
+    100,
+  ]);
+  // f, alone, keeps its spot
+  expect(spots().get("f")).toEqual([-100, -100]);
+  expect(FAN_DISTANCE).toBeGreaterThan(2);
+  // farther out than the place-name zoom every pin is at its own spot
+  await redraw(() => map.getView().setResolution(2));
+  expect(spots().get("c")).toEqual([100, 100]);
+  expect(spots().get("d")).toEqual([102, 100]);
 });
 
 test("a hovered cluster of one type draws its count, and a hovered pin its label, above other pins", async () => {

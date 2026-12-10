@@ -536,7 +536,7 @@ describe.each([320, 360, 390])("at %i px wide", (width) => {
     expect(scroller.scrollWidth).toBe(scroller.clientWidth);
     expect(document.documentElement.scrollWidth).toBe(width);
     categoryFilter(en.filters.category.exploration, "exploration").element().focus();
-    await userEvent.keyboard("{Tab}");
+    await userEvent.keyboard("{ArrowDown}");
     const row = document.activeElement;
     if (!(row instanceof HTMLElement) || !scroller.contains(row)) throw new Error("Expected a row");
     await expect.element(pinFilter("Entrance", "Entrance")).toHaveFocus();

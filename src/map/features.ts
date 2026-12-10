@@ -15,6 +15,7 @@ import { type IndoorAt, levelShown } from "../interiors/plans.ts";
 import type { Filters } from "../state/preferences.ts";
 import { EMPTY_ALIASES, progressKeyOf, type ProgressAliases } from "../state/feature-progress.ts";
 import { EMPTY_PROGRESS, found, type Progress } from "../state/progress-model.ts";
+import { PIN_ZOOM } from "./camera.ts";
 import { isVisible } from "./filters.ts";
 import { PIN_LAYER_Z } from "./layer-order.ts";
 import type { PinArtSet } from "./pin-art.ts";
@@ -31,12 +32,30 @@ export const splitResolution = (minResolution: number): number => minResolution 
 // docs/ui.md section 7.2: pins this close at the split zoom stack, since no zoom tells them apart.
 export const STACK_DISTANCE = 8;
 
+// docs/ui.md section 7.2: ungrouped pins whose centres lie this close fan out round their middle,
+// this far apart on the ring, from the place-name zoom in.
+export const FAN_DISTANCE = 30;
+export const FAN_SPACING = 36;
+
 // docs/ui.md section 7.2: half the game's 478 px label field, so a pin past the edge draws its name.
 export const PIN_RENDER_BUFFER = 250;
 
 // Fast travel: signposts and harbours, never grouped and named at every zoom (docs/ui.md 7.2, 7.6).
 export const isFastTravel = (pinType: string): boolean =>
   pinType === "RoadSign" || pinType === "Harbor";
+
+// docs/ui.md section 7.6, Hubs: the pins a top-ranked name may cover when no side is clear, the
+// catalogue finds and the kinds the game's map menu lists last; and the reach that ranks a hub.
+const LOW_VALUE: ReadonlySet<string> = new Set([
+  "Container",
+  "HollowTree",
+  "Beehive",
+  "Herb",
+  "Bed",
+  "MagicLamp",
+]);
+const HUB_METRES = 250;
+const HUB_SHARE = 4;
 
 // The URL keeps a resolution to three digits, up to 0.5% off the split it was at; zoom steps are √2.
 const SPLIT_TOLERANCE = 1.005;
@@ -60,6 +79,7 @@ const indoorShown = (indoor: IndoorPins, feature: AtlasFeature) =>
 // Filters, selection and labels live on the layer, not in React state, so a change restyles without a re-render.
 interface PinLayerState {
   inventory: ReadonlyArray<AtlasFeature>;
+  regionPins: ReadonlyArray<AtlasFeature> | undefined;
   filters: Filters;
   selected: FeatureId | undefined;
   labels: ReadonlyMap<FeatureId, string>;
@@ -251,12 +271,43 @@ class PinCluster extends Cluster<PinFeature> {
       this.features.push(this.makeCluster(point, members));
     }
   }
+  // Pins that would draw over each other each stand alone on a ring round their middle, in source
+  // order from the left, so every one can be read and clicked; their spots are kept in the data.
+  private fanOut(resolution: number): void {
+    const distance = this.distance;
+    this.distance = FAN_DISTANCE;
+    try {
+      super.cluster();
+    } finally {
+      this.distance = distance;
+    }
+    const piles = this.features;
+    this.features = [];
+    for (const pile of piles) {
+      const { pins } = factsOf(pile);
+      const middle = pile.getGeometry();
+      if (pins.length < 2 || !(middle instanceof Point)) {
+        this.features.push(pile);
+        continue;
+      }
+      const [x = 0, y = 0] = middle.getCoordinates();
+      const radius = (FAN_SPACING / (2 * Math.sin(Math.PI / pins.length))) * resolution;
+      pins.forEach((pin, index) => {
+        const angle = Math.PI + (2 * Math.PI * index) / pins.length;
+        const spot = new Point([x + radius * Math.cos(angle), y + radius * Math.sin(angle)]);
+        this.features.push(this.makeCluster(spot, [pin]));
+      });
+    }
+  }
+
   protected override cluster(): void {
     if (this.resolution === undefined) return;
     const { grouped, split } = this.mode();
     if (this.dense) {
       const distance = this.resolution <= split * SPLIT_TOLERANCE ? STACK_DISTANCE : this.distance;
       this.clusterGrid(this.resolution, distance);
+    } else if (!grouped && this.resolution <= PIN_ZOOM) {
+      this.fanOut(this.resolution);
     } else if (!grouped) {
       for (const pin of this.source?.getFeatures() ?? []) {
         const geometry = this.geometryFunction(pin);
@@ -305,6 +356,7 @@ export function createFeatureLayer(
 ): VectorLayer<Cluster> {
   const state: PinLayerState = {
     inventory: features,
+    regionPins: undefined,
     filters,
     selected: undefined,
     labels: new Map(),
@@ -580,11 +632,6 @@ export function setLayerSplitResolution(layer: VectorLayer<Cluster>, resolution:
   recluster(layer);
 }
 
-// At and past the split zoom a cluster is a stack: no zoom separates it, so its card lists it.
-export function isStackResolution(layer: BaseLayer, resolution: number): boolean {
-  return resolution <= stateOf(layer).split * SPLIT_TOLERANCE;
-}
-
 // The map already shows this pin's name, as its label or as the selection's card.
 export function nameShown(layer: BaseLayer, cluster: FeatureLike): boolean {
   const state = stateOf(layer);
@@ -611,16 +658,66 @@ export function refreshLayerTokens(layer: VectorLayer<Cluster>): void {
   layer.changed();
 }
 
+// A group's badge, or a pin worth less than a top-ranked place's name.
+export function yieldsToName(cluster: FeatureLike): boolean {
+  const { members } = factsOf(cluster);
+  const [only] = members;
+  return members.length > 1 || (only !== undefined && LOW_VALUE.has(only.pinType));
+}
+
+export interface PlaceRanks {
+  // How many of the region's pins lie within HUB_METRES of each signpost and harbour.
+  readonly scores: ReadonlyMap<FeatureId, number>;
+  // The top quarter of them by that count, those with any.
+  readonly top: ReadonlySet<FeatureId>;
+}
+
+const ranks = new WeakMap<ReadonlyArray<AtlasFeature>, PlaceRanks>();
+
+// The region's pin file ranks the places, not the pins the map holds, so neither a filter nor
+// the merchant list changes a rank; a merchant's Gwent player is its one pin there.
+export function setLayerRegionPins(
+  layer: VectorLayer<Cluster>,
+  pins: ReadonlyArray<AtlasFeature>,
+): void {
+  const state = stateOf(layer);
+  if (state.regionPins === pins) return;
+  state.regionPins = pins;
+  layer.changed();
+}
+
+export function placeRanks(layer: BaseLayer): PlaceRanks {
+  const { inventory, regionPins = inventory } = stateOf(layer);
+  const known = ranks.get(regionPins);
+  if (known !== undefined) return known;
+  const counted = regionPins.filter(({ pinType }) => !LOW_VALUE.has(pinType));
+  const scores = new Map(
+    regionPins
+      .filter(({ pinType }) => isFastTravel(pinType))
+      .map((place) => [
+        place.id,
+        counted.filter(
+          (other) =>
+            other !== place &&
+            (other.position.x - place.position.x) ** 2 +
+              (other.position.y - place.position.y) ** 2 <=
+              HUB_METRES ** 2,
+        ).length,
+      ]),
+  );
+  const ranked = [...scores].filter(([, score]) => score > 0).sort(([, a], [, b]) => b - a);
+  const top = new Set(ranked.slice(0, Math.ceil(scores.size / HUB_SHARE)).map(([id]) => id));
+  const result = { scores, top };
+  ranks.set(regionPins, result);
+  return result;
+}
+
 export function clusterMembers(cluster: FeatureLike): ReadonlyArray<FeatureId> {
   return factsOf(cluster).members.map((member) => member.id);
 }
 
 export function clusterFeatures(cluster: FeatureLike): ReadonlyArray<AtlasFeature> {
   return factsOf(cluster).members;
-}
-
-export function clusterExtent(cluster: FeatureLike): Extent {
-  return boundingExtent(factsOf(cluster).members.map(({ position }) => [position.x, position.y]));
 }
 
 // The box of the unselected sprite, plus `tolerance`. The selected sprite's glow is
