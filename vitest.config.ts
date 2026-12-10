@@ -30,6 +30,7 @@ export default defineConfig({
             "@ui-sdk/react/hover-card",
             "@ui-sdk/react/input",
             "@ui-sdk/react/menu",
+            "@ui-sdk/react/popover",
             "@ui-sdk/react/scroll-area",
             "@ui-sdk/react/toggle",
             "effect/Function",

@@ -104,7 +104,21 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9000706, "Fixture Wine"],
     [9000707, "Fixture Bolt"],
     [9000708, "Fixture Lute"],
-    [9000709, "Fixture Treasure Chest"],
+    [9000709, "Diagram: Fixture Sword"],
+    [9000710, "A loaf for the road."],
+    [9000711, "Slashing damage"],
+    [9000712, "Critical hit chance"],
+    [9000713, "Weight"],
+    [9000714, "Required Level"],
+    [9000715, "Steel Sword"],
+    [9000716, "Crafting Diagram"],
+    [9000717, "Relic"],
+    [9000718, "Fixture Seal"],
+    [9000719, "A new shield may form by $S$% for each piece. Current chance is: $S$%."],
+    [9000720, "Shield damage rises by $S$%."],
+    [9000721, "Upgrade the piece to unlock its bonuses."],
+    [9000722, "Fixture Treasure Chest"],
+    [9000723, "Armor"],
     [9000800, "Fixture Smith"],
     [9000801, "Fixture Armorer"],
     [9000802, "Fixture Herbalist"],
@@ -123,11 +137,20 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9000905, "Nilfgaardian Empire"],
     [9000906, "Northern Realms"],
     [9000907, "Gwent"],
+    [9000908, '"A fixture of every table."'],
+    [9000909, "Hero"],
+    [9000910, "No special card or ability touches this one."],
+    [9000911, "Spy"],
+    [9000912, "Goes to the rival's side of the table; you draw two more."],
+    [9000913, "Faction"],
+    [9000914, "Fixture Card Strength"],
+    [9000915, "Long Range<br>"],
+    [9000916, "Card type"],
   ]);
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
   expect(en.keys.get(keyHash("map_location_fixture_crossing"))).toBe(9000001);
-  expect(en.keys.size).toBe(36);
+  expect(en.keys.size).toBe(59);
   game.close();
 });
 

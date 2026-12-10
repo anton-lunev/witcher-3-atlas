@@ -494,7 +494,7 @@ test("a hollow tree or beehive pin that links no container or several stops the 
 
 test("a template names its containers by its displayName when the text table has it, and a dead name is left out", () => {
   const chest = row("D1000000-00000000-00000000-00000010");
-  expect(containers.templates[chest.template]?.nameStringId).toBe("9000709");
+  expect(containers.templates[chest.template]?.nameStringId).toBe("9000722");
   const sack = row("11");
   expect(containers.templates[sack.template]?.path).toBe("fixtures/containers/supply_sack.w2ent");
   expect(containers.templates[sack.template]?.nameStringId).toBeUndefined();

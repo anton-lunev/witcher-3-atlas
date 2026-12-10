@@ -1,6 +1,6 @@
 import { inflateSync } from "node:zlib";
 import { ByteReader } from "./bytes.ts";
-import { decodeDxt5, dxt5Size } from "./dxt.ts";
+import { decodeDxt3, decodeDxt5, dxt5Size } from "./dxt.ts";
 import { CorruptInput, MissingResource, UnsupportedVersion } from "./errors.ts";
 import { type OpenFile, openFile } from "./files.ts";
 
@@ -43,6 +43,8 @@ export const TEXTURE_FOOTER = 32;
 export const TEXTURE_ENTRY = 52;
 export const TEXTURE_CHUNK_HEADER = 9;
 export const TEXTURE_FORMAT_DXT5 = 8;
+/** BC2 (DXT3), which 175 inventory icons of build 5.0.0.1145604 use. */
+export const TEXTURE_FORMAT_DXT3 = 13;
 export const TEXTURE_FORMAT_RGBA = 253;
 
 /**
@@ -224,18 +226,16 @@ function entryPath(paths: ByteReader, entryIndex: number, record: number): strin
 function decodeEntry(source: OpenFile, entry: TextureEntry, tablesAt: number): DecodedTexture {
   const { file } = source;
   const { width, height, format } = entry;
-  if (
-    entry.mips !== 1 ||
-    entry.slices !== 1 ||
-    (format !== TEXTURE_FORMAT_DXT5 && format !== TEXTURE_FORMAT_RGBA)
-  ) {
+  const blocks = format === TEXTURE_FORMAT_DXT5 || format === TEXTURE_FORMAT_DXT3;
+  if (entry.mips !== 1 || entry.slices !== 1 || (!blocks && format !== TEXTURE_FORMAT_RGBA)) {
     throw new UnsupportedVersion({
       file,
       found: `texture format ${format}, ${entry.mips} mips, ${entry.slices} slices`,
-      supported: `format ${TEXTURE_FORMAT_DXT5} or ${TEXTURE_FORMAT_RGBA}, 1 mip, 1 slice`,
+      supported: `format ${TEXTURE_FORMAT_DXT5}, ${TEXTURE_FORMAT_DXT3} or ${TEXTURE_FORMAT_RGBA}, 1 mip, 1 slice`,
     });
   }
-  const imageSize = format === TEXTURE_FORMAT_DXT5 ? dxt5Size(width, height) : width * height * 4;
+  // BC2 has as many bytes per block as BC3.
+  const imageSize = blocks ? dxt5Size(width, height) : width * height * 4;
   const at = entry.page * TEXTURE_PAGE;
   const corrupt = (reason: string): CorruptInput =>
     new CorruptInput({ file, offset: at, reason: `${entry.path}: ${reason}` });
@@ -264,6 +264,11 @@ function decodeEntry(source: OpenFile, entry: TextureEntry, tablesAt: number): D
     width,
     height,
     // A copy: a small Buffer from zlib can share its memory with other Buffers.
-    rgba: format === TEXTURE_FORMAT_DXT5 ? decodeDxt5(image, width, height) : new Uint8Array(image),
+    rgba:
+      format === TEXTURE_FORMAT_DXT5
+        ? decodeDxt5(image, width, height)
+        : format === TEXTURE_FORMAT_DXT3
+          ? decodeDxt3(image, width, height)
+          : new Uint8Array(image),
   };
 }

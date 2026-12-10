@@ -107,6 +107,38 @@ export function decodeDxt1(data: Uint8Array, width: number, height: number): Uin
   return rgba;
 }
 
+/**
+ * Decodes BC2 (DXT3) blocks into `width × height` pixels of R, G, B, A, rows
+ * top to bottom, as `decodeDxt5` does. A block is 8 bytes of explicit alpha,
+ * four bits per pixel in row order with the low nibble first, then 8 bytes of
+ * colour that always interpolate two colours, as in BC3. `data` holds
+ * `dxt5Size(width, height)` bytes, the same as BC3, checked by the caller.
+ */
+export function decodeDxt3(data: Uint8Array, width: number, height: number): Uint8Array {
+  const rgba = new Uint8Array(width * height * 4);
+  const colours = new Uint32Array(4);
+  const blocksAcross = Math.ceil(width / 4);
+  for (let blockY = 0; blockY < Math.ceil(height / 4); blockY++) {
+    for (let blockX = 0; blockX < blocksAcross; blockX++) {
+      const block = (blockY * blocksAcross + blockX) * DXT5_BLOCK;
+      colourPalette(u16(data, block + 8), u16(data, block + 10), colours);
+      const indices = u16(data, block + 12) | (u16(data, block + 14) << 16);
+      for (let row = 0; row < Math.min(4, height - blockY * 4); row++) {
+        const alphas = u16(data, block + row * 2);
+        for (let column = 0; column < Math.min(4, width - blockX * 4); column++) {
+          const colour = colours[(indices >>> (row * 8 + column * 2)) & 3] ?? 0;
+          const out = ((blockY * 4 + row) * width + blockX * 4 + column) * 4;
+          rgba[out] = colour & 0xff;
+          rgba[out + 1] = (colour >>> 8) & 0xff;
+          rgba[out + 2] = (colour >>> 16) & 0xff;
+          rgba[out + 3] = ((alphas >>> (column * 4)) & 0xf) * 17;
+        }
+      }
+    }
+  }
+  return rgba;
+}
+
 /** The channel halfway from `a` to `b`, rounded up. */
 const half = (a: number, b: number): number => Math.floor((a + b + 1) / 2);
 

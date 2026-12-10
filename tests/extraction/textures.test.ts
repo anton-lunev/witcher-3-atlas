@@ -184,6 +184,20 @@ test("close can be called twice, and decode after close fails without reading", 
   expect(() => cache.decode(entry)).toThrow("read after close");
 });
 
+test("a BC2 texture decodes to the pixels the writer was given, alpha in 4-bit steps", () => {
+  const icon = fill(8, 4, (x) => (x < 4 ? [255, 255, 0, 136] : [0, 0, 255, 255]));
+  const path = "gameplay/gui_new/icons/inventory/fixture.png";
+  const cache = openTextureCache(
+    save(writeTextureCache([{ path, width: 8, height: 4, format: 13, rgba: icon }])),
+  );
+  expect(Buffer.compare(cache.read(path).rgba, icon)).toBe(0);
+  cache.close();
+  const between = fill(4, 4, () => [255, 0, 0, 100]);
+  expect(() =>
+    writeTextureCache([{ path, width: 4, height: 4, format: 13, rgba: between }]),
+  ).toThrow("has an alpha 4 bits cannot hold");
+});
+
 test("the fixture writer rejects a block it cannot encode exactly", () => {
   const gradient = fill(4, 4, (x) => [x * 60, 0, 0, 255]);
   expect(() =>

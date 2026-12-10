@@ -17,6 +17,7 @@ export default interface Resources {
       "containerFilter": "Filter containers by {{name}}",
       "containerKinds": "Container kinds",
       "contents": "Contents",
+      "crafts": "Crafts",
       "craftsman": {
         "ArchMaster": "Archmaster",
         "GrandMaster": "Grandmaster",
@@ -35,6 +36,7 @@ export default interface Resources {
       },
       "day": "Day",
       "defaultPosition": "Default position",
+      "detailsUnavailable": "Details could not be loaded.",
       "empty": "No items listed.",
       "fundType": {
         "Avg": "Average",
@@ -47,6 +49,10 @@ export default interface Resources {
       "funds": "Funds",
       "herbFilter": "{{name}} herb filter",
       "herbs": "Herbs",
+      "ingredients": "Ingredients",
+      "itemDetails": "Item details",
+      "itemIn": "{{name}}, {{section}}",
+      "itemInNumbered": "{{name}} ({{number}} of {{total}}), {{section}}",
       "kind": {
         "barrel": "Barrel",
         "beehive": "Beehive",
@@ -57,6 +63,7 @@ export default interface Resources {
         "sack": "Sack"
       },
       "later": "Appears later in the story",
+      "level": "Level",
       "loading": "Loading contents…",
       "maxLevel": "through level {{level}}",
       "may": "May contain",
@@ -69,17 +76,26 @@ export default interface Resources {
       "onMap": "Show {{name}} on the map",
       "otherContents": "Possible contents",
       "phase": "Position {{number}}",
+      "price": "Price",
       "quantity": "×{{number}}",
       "quest": "Quest",
+      "questLink": "Quest: {{name}}",
+      "questLinkOf": "{{label}} ({{owner}})",
       "range": "{{min}}–{{max}}",
       "relic": "Relic or better",
       "rolls": "{{number}} of these",
+      "scalesWithLevel": "Scales with level",
       "searchLabel": "{{kind}}: {{item}}",
       "searchLabelMore_one": "{{kind}}: {{item}} +{{count}}",
       "searchLabelMore_other": "{{kind}}: {{item}} +{{count}}",
+      "setBonuses": "Set bonuses",
+      "setPieces_one": "{{number}} piece",
+      "setPieces_other": "{{number}} pieces",
+      "statPercent": "+{{number}} %",
       "stock": "Stock",
       "unavailable": "Contents could not be loaded.",
-      "unplaced": "Position unknown"
+      "unplaced": "Position unknown",
+      "weight": "Weight"
     },
     "cycler": {
       "count": "{{current}}/{{total}}",
@@ -143,6 +159,7 @@ export default interface Resources {
     },
     "gwent": {
       "alsoMerchant": "Also trades here as {{kind}}.",
+      "cardIn": "{{name}}, {{section}}",
       "deck": "Deck",
       "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
       "quest": "Quest",

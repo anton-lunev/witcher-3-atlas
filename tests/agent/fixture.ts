@@ -7,7 +7,7 @@ import { layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
 import { openApp, saveUrl, showing } from "../open-app.ts";
 import { merchantStrings, merchants } from "../merchants/data.ts";
-import { index, strings } from "../quests/data.ts";
+import { Q1, index, strings } from "../quests/data.ts";
 
 export const DOOR = "fixture-land/Entrance/fixture_house_door";
 export const CROSSING = "fixture-land/RoadSign/fixture_crossing";
@@ -112,6 +112,8 @@ export const CHEST = "fixture-land/Container/W3AnimatedContainer/fixture_chest";
 const BARREL = "fixture-land/W3AnimatedContainer/fixture_barrel";
 const LOOT = "data/loot.aaaaaaaaaaaaaaaa.json";
 const LOOT_NAMES = "data/loot-names.cccccccccccccccc.json";
+const GWENT = "data/gwent.dddddddddddddddd.json";
+export const SMITH = "fixture-land/Blacksmith/fixture_smith";
 const FULL = "containers.bbbbbbbbbbbbbbbb.json";
 const FLOORS = "container-floors.aaaaaaaaaaaaaaaa.json";
 const FEATURED = "containers-featured.bbbbbbbbbbbbbbbb.json";
@@ -161,6 +163,56 @@ const item = (id: string, nameStringId: string, quality?: number) => ({
   quest: false,
   ...(quality === undefined ? {} : { quality }),
 });
+const questItem = (id: string, nameStringId: string) => ({
+  ...item(id, nameStringId),
+  quest: true,
+  questId: Q1,
+});
+const block = { bundle: "content0.bundle", depotPath: "quests/fixture.w2phase", chunk: 3 };
+// The smith also plays Gwent in the errand, and a card the errand gives links it too.
+const gwent = {
+  files: [
+    { bundle: "content0.bundle", depotPath: "gameplay/items/def_gwint.xml", contentHash: "0" },
+  ],
+  factions: [],
+  cards: [
+    {
+      id: "fixture_lute_card",
+      index: 1,
+      nameStringId: "9000901",
+      faction: "Neutral",
+      power: 4,
+      types: ["Melee"],
+      origins: [],
+      sources: [
+        { _tag: "Won", player: "smith", deck: "FixtureDeck" },
+        { _tag: "Quest", quest: Q1, graph: block },
+      ],
+      source: 0,
+    },
+  ],
+  decks: [{ id: "FixtureDeck", faction: "Neutral", source: 0 }],
+  players: [
+    {
+      id: "smith",
+      nameStringId: "9000902",
+      templates: ["fixtures/merchants/fixture_smith.w2ent"],
+      games: [
+        {
+          deck: "FixtureDeck",
+          rewards: ["fixture_lute_card"],
+          randomReward: false,
+          quest: Q1,
+          source: block,
+        },
+      ],
+      features: [],
+      merchants: [{ feature: "fixture-land/GwentPlayer/fixture_smith", merchant: SMITH }],
+    },
+  ],
+  games: [],
+  quests: [{ id: Q1, titleStringId: "9000400" }],
+};
 const qty = (min: number, max = min) => ({ min, max });
 const entry = (item: string, tag: "Guaranteed" | "Unstated" | "Pool", min: number, max = min) => ({
   item,
@@ -179,7 +231,13 @@ export const FULL_REQUEST = REGION + FULL;
 
 export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
   ...FILES,
-  "/atlas.json": { ...(FILES["/atlas.json"] as object), loot: LOOT, lootNames: LOOT_NAMES },
+  "/atlas.json": {
+    ...(FILES["/atlas.json"] as object),
+    loot: LOOT,
+    lootNames: LOOT_NAMES,
+    gwent: GWENT,
+  },
+  [`/${GWENT}`]: gwent,
   [MANIFEST]: {
     ...(FILES[MANIFEST] as object),
     files: {
@@ -202,6 +260,10 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
       "9000702": "Fixture Sword",
       "9000703": "Fixture Map",
       "9000704": "Fixture Coin",
+      "9000705": "Fixture Letter",
+      "9000706": "Fixture Seal",
+      "9000901": "Fixture Lute Card",
+      "9000902": "Fixture Card Player",
     },
   },
   [REGION + FEATURED]: { ...containers, containers: [chest], floors: [], total: 2 },
@@ -230,16 +292,29 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
       item("fixture_sword", "9000702", 4),
       item("fixture_map", "9000703"),
       item("fixture_coin", "9000704"),
+      // Another coin of the same name, as the game's many same-named items are.
+      item("fixture_coin_old", "9000704"),
       item("fixture_root", "9000700"),
       item("fixture_moss", "9000701"),
+      questItem("fixture_letter", "9000705"),
+      questItem("fixture_seal", "9000706"),
     ],
     tables: [
-      table("treasure", [entry("fixture_sword", "Guaranteed", 1)]),
+      table("treasure", [
+        entry("fixture_sword", "Guaranteed", 1),
+        entry("fixture_letter", "Guaranteed", 1),
+        entry("fixture_seal", "Guaranteed", 1),
+      ]),
       table("fixture_odds", [{ ...entry("fixture_map", "Unstated", 1), minLevel: 4 }]),
-      table("pool", [entry("fixture_coin", "Pool", 2, 4)]),
+      table("pool", [entry("fixture_coin", "Pool", 2, 4), entry("fixture_coin_old", "Pool", 1)]),
+      table("_store__fixture_trader", [
+        entry("fixture_coin", "Guaranteed", 5),
+        entry("fixture_coin_old", "Guaranteed", 1),
+      ]),
       table("_herb__Fixture moss", [entry("fixture_moss", "Guaranteed", 1)]),
       table("_herb__Fixture root", [entry("fixture_root", "Guaranteed", 1)]),
     ],
+    quests: [{ id: Q1, titleStringId: "9000400" }],
   },
 };
 

@@ -1,9 +1,10 @@
 import { join } from "node:path";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { GwentFile } from "../../src/data/schema.ts";
+import { GwentFile, type GwentCardType } from "../../src/data/schema.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import {
+  abilityKey,
   groupPlayers,
   parseCardSources,
   readGwentCatalogue,
@@ -284,6 +285,59 @@ test("the Gwent file lists each card with where it comes from", () => {
   });
 });
 
+test("a card carries its art, its quote and the ability the game's card view names", () => {
+  expect(card("fixture_hero")).toMatchObject({
+    picture: {
+      small: expect.stringMatching(/^data\/gwent\/fixture_hero_art-small\.[0-9a-f]{16}\.webp$/),
+      large: expect.stringMatching(/^data\/gwent\/fixture_hero_art\.[0-9a-f]{16}\.webp$/),
+    },
+    descriptionStringId: "9000908",
+    abilityStringId: "9000910",
+    abilityTitleStringId: "9000909",
+  });
+  // The spy draws two cards; its picture is not in the texture cache, so it has none.
+  expect(card("fixture_spy")).toMatchObject({
+    abilityStringId: "9000912",
+    abilityTitleStringId: "9000911",
+  });
+  expect(card("fixture_spy")?.picture).toBeUndefined();
+  // The frost and scorch keys have no string in the fixture table, so neither card names one.
+  expect(card("fixture_bolt_card")?.abilityStringId).toBeUndefined();
+  expect(card("fixture_king")?.abilityStringId).toBeUndefined();
+  expect(gwent.labels).toEqual({
+    faction: "9000913",
+    hero: "9000909",
+    ranged: "9000915",
+    strength: "9000914",
+    type: "9000916",
+  });
+});
+
+test("the ability key follows the card view: row, weather, unit effects, agile, hero, leader", () => {
+  const key = (
+    types: ReadonlyArray<GwentCardType>,
+    effects: ReadonlyArray<string> = [],
+    index = 1,
+  ) => abilityKey({ index, types, effects });
+  expect(key(["RowModifier"])).toBe("gwint_card_tooltip_horn");
+  expect(key(["RowModifier"], ["EFFECT_MUSHROOM"])).toBe("gwint_card_tooltip_mushroom");
+  expect(key(["Weather"], ["EFFECT_MELEE"])).toBe("gwint_card_tooltip_frost");
+  expect(key(["Weather"], ["EFFECT_RANGED", "EFFECT_SIEGE"])).toBe("gwint_card_tooltip_skel_rain");
+  expect(key(["Weather"])).toBeUndefined();
+  expect(key(["Creature", "Melee"], ["EFFECT_SUMMON_CLONES"], 502)).toBe(
+    "gwint_card_tooltip_summon_sm",
+  );
+  expect(key(["Creature", "Melee"], ["EFFECT_SUMMON_CLONES"])).toBe(
+    "gwint_card_tooltip_summon_clones",
+  );
+  expect(key(["Creature", "Siege"], ["EFFECT_DRAW_X2"])).toBe("gwint_card_tooltip_spy");
+  expect(key(["Creature", "Melee", "Ranged"])).toBe("gwint_card_tooltip_agile");
+  expect(key(["Creature", "Hero", "Ranged"])).toBe("gwint_card_tooltip_hero");
+  expect(key(["Creature", "Melee"])).toBeUndefined();
+  expect(key(["Leader"], ["CP_CLEAR_WEATHER"])).toBe("gwint_card_tooltip_ldr_clear_weather");
+  expect(key(["Leader"])).toBeUndefined();
+});
+
 test("the player stands where the merchants resolver places its template, as a feature of the region", () => {
   expect(gwent.players).toEqual([
     {
@@ -366,6 +420,11 @@ test("the coverage report counts cards, sources, games and players", () => {
     skipped: [],
   });
   expect(coverage.unresolved.filter((row) => row.kind.startsWith("gwent"))).toEqual([
+    {
+      kind: "gwent-art",
+      reference: "fixture_spy",
+      reason: "gameplay/gui_new/icons/gwint/fixture_missing_art.png is not in the texture cache",
+    },
     {
       kind: "gwent-card",
       reference: "gameplay/items/def_gwint_cards_final.xml#fixture_broken",

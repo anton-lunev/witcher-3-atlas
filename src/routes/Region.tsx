@@ -97,6 +97,7 @@ import { PANEL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
+import { OpenQuest } from "../quests/open-quest.ts";
 import { mapSelection, pairedMerchantOf, withoutPairedPlayers } from "../gwent/pairing.ts";
 import { CatalogFilters } from "../ui/CatalogFilters.tsx";
 import { usePixelRatio } from "../ui/gameUi.tsx";
@@ -312,10 +313,12 @@ function RegionPage(): ReactNode {
       { state: { focusedObjective: undefined } },
     );
   // Quest references open the quest in the journal.
-  const openQuest = (quest: QuestId) => {
-    selectQuest(quest);
+  const openQuest = (id: QuestId) => {
+    selectQuest(id);
     setQuestsOpen(true);
   };
+  const questOpener = (id: QuestId) =>
+    quests?.quests.some((each) => each.id === id) === true ? () => openQuest(id) : undefined;
   const focusObjective = ({ x, y, sel }: Focus, focusedObjective?: ObjectiveId) =>
     setSearch(
       { x, y, res: camera?.res ?? map?.getView().getResolution(), sel, floor: undefined },
@@ -802,53 +805,55 @@ function RegionPage(): ReactNode {
             data-map-cover="bottom"
             className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--spacing-w3-edge-gutter))] lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:overflow-y-auto lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
           >
-            <FeatureCard
-              ref={revealOnPhone}
-              title={selectedLabel}
-              level={
-                selectedAt === undefined
-                  ? undefined
-                  : levelWords(t, selectedAt, i18n.resolvedLanguage)
-              }
-              levelNote={selectedAt?.unpictured === true ? t("interior.unpictured") : undefined}
-              feature={selected}
-              merchant={vendor?.id}
-              guideTitle={guideTitle}
-              progressKey={selectedKey}
-              progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
-              details={
-                vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
-                  <div
-                    data-details
-                    className="mt-4 grid max-h-56 gap-2 overflow-y-auto overscroll-y-contain px-3.5 text-w3-body w3-type-counter phone-map:max-h-64 lg:max-h-72"
-                  >
-                    {vendor === undefined ? null : (
-                      <MerchantDetails
-                        merchant={vendor}
-                        phaseNumber={catalog.vendor?.index ?? 0}
-                        kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
-                        strings={strings}
-                        onPosition={selectMerchant}
-                      />
-                    )}
-                    {!catalog.wantsContainer ? null : (
-                      <ContainerContents
-                        details={catalog.container}
-                        loot={catalog.loot}
-                        strings={strings}
-                        failed={catalog.failed}
-                      />
-                    )}
-                  </div>
-                )
-              }
-              onGoInside={
-                selectedFloor === undefined || inside
-                  ? undefined
-                  : () => indoor.goInside(selectedFloor)
-              }
-              onClose={clearSelection}
-            />
+            <OpenQuest value={questOpener}>
+              <FeatureCard
+                ref={revealOnPhone}
+                title={selectedLabel}
+                level={
+                  selectedAt === undefined
+                    ? undefined
+                    : levelWords(t, selectedAt, i18n.resolvedLanguage)
+                }
+                levelNote={selectedAt?.unpictured === true ? t("interior.unpictured") : undefined}
+                feature={selected}
+                merchant={vendor?.id}
+                guideTitle={guideTitle}
+                progressKey={selectedKey}
+                progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
+                details={
+                  vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
+                    <div
+                      data-details
+                      className="mt-4 grid max-h-56 gap-2 overflow-y-auto overscroll-y-contain px-3.5 text-w3-body w3-type-counter phone-map:max-h-64 lg:max-h-72"
+                    >
+                      {vendor === undefined ? null : (
+                        <MerchantDetails
+                          merchant={vendor}
+                          phaseNumber={catalog.vendor?.index ?? 0}
+                          kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
+                          strings={strings}
+                          onPosition={selectMerchant}
+                        />
+                      )}
+                      {!catalog.wantsContainer ? null : (
+                        <ContainerContents
+                          details={catalog.container}
+                          loot={catalog.loot}
+                          strings={strings}
+                          failed={catalog.failed}
+                        />
+                      )}
+                    </div>
+                  )
+                }
+                onGoInside={
+                  selectedFloor === undefined || inside
+                    ? undefined
+                    : () => indoor.goInside(selectedFloor)
+                }
+                onClose={clearSelection}
+              />
+            </OpenQuest>
           </div>
         )}
         {startQuest === undefined || quests === undefined ? null : (

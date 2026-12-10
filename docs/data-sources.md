@@ -165,13 +165,13 @@ The file has no header. Its parts are found by walking back from the end.
 | Chunk-offset count | 36 | u16 | Number of chunks minus one |
 | Unknown | 38 | u16 | Always 1 |
 | Timestamp | 40 | u64 | Zero for most entries; above 2^53 in 8,138 entries, so a reader that turns u64 values into numbers skips it |
-| Format | 48 | u8 | `8` BC3 (DXT5), `253` raw RGBA, 8 bits each in the order R, G, B, A. Others exist and are not used by the atlas |
+| Format | 48 | u8 | `8` BC3 (DXT5), `13` BC2 (DXT3, some item icons), `253` raw RGBA, 8 bits each in the order R, G, B, A. Others exist and are not used by the atlas |
 | Unknown | 49, 51 | u8 each | |
 | Cube flag | 50 | u8 | |
 
 - A texture is one or more chunks. A chunk is a 9-byte header (u32 compressed size of the zlib stream, not counting the header; u32 uncompressed size; u8 chunks remaining) followed by one zlib stream.
 - The first chunk starts with the largest mip. Every map, minimap and interior texture has one mip, one slice and one chunk, so the inflated chunk is the image.
-- BC3: 16 bytes per 4 × 4 block, 8 of alpha then 8 of colour; image bytes are `ceil(width / 4) × ceil(height / 4) × 16`. Raw: `width × height × 4`, no row padding. Rows run top to bottom.
+- BC3: 16 bytes per 4 × 4 block, 8 of alpha then 8 of colour; image bytes are `ceil(width / 4) × ceil(height / 4) × 16`. BC2 has the same size: 8 bytes of explicit alpha, 4 bits per pixel in row order with the low nibble first, then the same colour block. Raw: `width × height × 4`, no row padding. Rows run top to bottom.
 - The path's extension is the source asset's, not the encoding: a `.jpg` path holds BC3 blocks.
 - The earlier note that raw textures are BGRA was wrong for this build: the order is R, G, B, A.
 
@@ -1416,6 +1416,69 @@ The exporter writes `loot-names.<hash>.json` with its own content hash and lists
 | Unresolved: items in no file; used items without a name | 13 (`mq7023_*`, `th700_*`, `poi_car_a_01_*`, `q702_dog_token`; the 5 card items are added by Gwent, Cards and decks); 39 (mostly `Guard Lvl1/2` and `Knight Geralt` armour whose keys the table lacks) |
 | `loot.<hash>.json` | 1.72 MB, 128 KB gzip |
 
+## Item icons
+
+Each item's `icon_path` is decoded from the texture cache into WebP by `tools/extract/item-icons.ts`, for the items a shipped container, herb or merchant stock table can give, and for what their diagrams and formulae craft and use. The files are `data/items/<texture name>.<hash>.webp`, and `LootItem.icon` names one. Read on 2026-12-09 from build `5.0.0.1145604`.
+
+- **Where the texture is.** `icon_path` is relative to `gameplay/gui_new/`, written with either slash and in any case; the cache keys it in lower case. It is looked up in the base game first, then in the folder of the add-on whose file defines the item (`dlc/<add-on>/data/`), then in any add-on's folder, the first in path order.
+- **Formats.** Icons are 64 × 64, swords 64 × 128. Most are BC3; 175 are BC2 (DXT3, format 13 in the cache), which keeps 4 bits of alpha per pixel, so `tools/extract/dxt.ts` decodes both.
+- **Encoding.** Lossy WebP at quality 90 with lossless alpha, at the texture's own size. A texture two items name is written once, and two textures with the same pixels are one file, so an icon request is shared across items and cards.
+- **Gaps.** An `icon_path` the cache lacks is an `item-icon` row of the unresolved list, and the item ships without an icon: `Weapon repair kit 2` names `whetstone_gameplay_64x64.png`, and `q205_gaelnos_root` names the placeholder `fixme`.
+
+| Measure | Build 5.0.0.1145604, every region a detail region |
+|---|---|
+| Items with an `icon_path` (`item-icons` found); with a file | 2,725; 2,723 |
+| Files; bytes | 1,278; 3,670,352 (2.9 KB each on average) |
+| A chest's card: requests and bytes for its icons | 6 icons, 18,796 B (the Bowdon-area camp `ep1_poi12_mp`) |
+| A merchant's stock opened | 15 icons, 37,144 B |
+
+## Item tooltip
+
+What the game's inventory tooltip shows of an item that its definition holds (`tools/extract/item-details.ts`), in 32 files, `data/items/details-<n>.<hash>.json` (`ItemDetailsFile`). An item's file is `details[itemShard(id, 32)]`, where `itemShard` is FNV-1a 32 of the ID modulo the count (`src/data/item-details.ts`, shared by the extractor and the page), so an opened tooltip loads one file and every later tooltip of the same file loads nothing.
+
+- **Type.** The key `item_category_<category>`, lower case with spaces as `_`; an item tagged `SecondaryWeapon` takes `item_category_secondary`.
+- **Stats.** The attributes of the item's base abilities, summed per attribute over the types `base`, `add` and none; `mult` scales another attribute and has no line. `weight`, `quality`, `level`, `item_level_min`, `item_level_max` and `durability` are not stats. A steel sword's `SilverDamage` and a silver sword's `SlashingDamage` are placeholders and are dropped (`GetItemPrimaryStat`). A stat is shipped only when the key `attribute_name_<attribute, lower case>` is in the text table, so every line has the game's own name. A stat is a percentage when its name matches `_perc$`, `chance`, `_mult$`, `bonus`, `lifesteal` or `focus_gain`, or when both values are fractions under 1 (`AddItemStats`, `guiTooltipComponent.ws`); the page shows `+15 %` for 0.15.
+- **Main stat and required level** (`tools/extract/item-levels.ts`). A weapon or armour piece tagged `Autogen` gets its main stat when it spawns (`GenerateItemLevel`, `inventoryComponent.ws`): the ability `autogen_fixed_<kind>_base` once and `autogen_fixed_<kind>_dmg` (swords) or `autogen_fixed_<kind>_armor` (armour) once per level, where the kind is `steel` or `silver` by the `PlayerSteelWeapon` and `PlayerSilverWeapon` tags, else `armor`, `pants` (boots and trousers) or `gloves` by category. An item that already holds its `autogen_*_base` gets nothing. The level is:
+  - with `AutogenUseLevelRange`, the player's level held within the item's `item_level_min` and `item_level_max` (a missing bound counts as 0), plus 2 for quality 5 or 1 for quality 4, plus 1 more for a quality 4 or 5 item tagged `EP1`, then at least 1 and at most 100 (`MAX_PLAYER_LEVEL`). The atlas works out both ends, so the main stat and the required level show as ranges;
+  - without it, the player's level, so no number holds: the tooltip shows "Scales with level" for the main stat and the required level (`scaling.where` `everywhere`), and ships neither number;
+  - bought from a merchant, the player's level plus 0 to 2, not held to the range (`W3MerchantNPC`), so in merchant stock every `Autogen` item shows "Scales with level" (`scaling.where` `merchants`).
+
+  The required level is the game's `GetItemLevel` (`gameParams.ws`, then `inventoryComponent.ws`): the level the main stat's base value stands for, floor(1 + (a − 25) / 5) for armour, floor(1 + (a − 5) / 2) for boots and trousers, floor(1 + (a − 1) / 2) for gloves, ceil(1 + (1 + Σ(d − 1) − 25) / 8) over a steel sword's seven damage attributes and ceil(1 + (1 + Σ(d − 1) − 90) / 10) over a silver sword's six (an absent one counts as 0), a crossbow's by its `attack_power` multiplier and a bolt's by name; less 1, from 1 to 100. Then 2 less for quality 5 or 1 less for quality 4 (a bolt 4, 6, 10 or 14 less by quality 2 to 5), at least 1, 3 less for `OlgierdSabre` and 1 less for a quality 4 or 5 `EP1` item. An attribute whose `min` and `max` differ is rolled between them, so its two ends give a range too. A crossbow has no main stat (`GetItemPrimaryStatImpl`). The `level` attribute is not read: the game's tooltip derives the level from the stat.
+- **Weight, price.** The summed `weight` and the item's `price` attribute. The labels are the game's `panel_inventory_item_requires_level` and `attribute_name_weight`; price has the atlas's own word.
+- **Description.** `localisation_key_description`, except for swords, armour, boots, gloves, trousers, crossbows and secondary weapons, whose tooltip shows none (`GetBaseItemData`).
+- **Rarity.** The keys `panel_inventory_item_rarity_type_common`, `_masterwork`, `_magic`, `_relic` and `_set` by quality 1 to 5, in `LootFile.labels`.
+- **Diagrams and formulae.** `<schematic>` under `<custom><crafting_schematics>` and `<recipe>` under `<alchemy_recipes>` and `<cooking_recipes>`, joined to the item of the same name. The tooltip names the crafted item with its quantity, icon, quality and facts, and each ingredient with its icon and quantity, so it needs no other file.
+- **Set bonuses.** As the game's tooltip (`AddSetAttributes` in `guiTooltipComponent.ws`): an item tagged `BearSet`, `GryphonSet`, `LynxSet`, `WolfSet`, `RedWolfSet`, `VampireSet` or `NetflixSet` (`CheckSetType` in `playerWitcher.ws`; the Viper set has no tooltip bonus) gets the minor bonus at 3 pieces and the major at 6. The texts are `skill_desc_<set>_set_ability1` and `_ability2` (`GetSetBonusTooltipDescription`), whose `$S$` placeholders take the values of the set's abilities in `dlc/bob/data/gameplay/abilities/*.xml` (`tools/extract/item-sets.ts`): the multiplicative part as a percentage, the additive part as a number, and 0 where the game shows the current value of the pieces worn, since a map wears none. The Wolf set's two keys are swapped in the script, and the Vampire set has only the minor bonus. An item without the `SetBonusPiece` tag shows `tooltip_set_bonus_not_avilable_yet` instead. The game has no set-name string; the rarity "Witcher gear" names the kind. 12 shown items carry a set.
+- **Not shown.** The item's enchantment slots.
+
+| Measure | Build 5.0.0.1145604 |
+|---|---|
+| Files; bytes | 32; 913,687 (6.6 KB gzip at most) |
+| An opened armour tooltip (the Order of the Flaming Rose armor) | one file, 42,842 B, 6,572 B gzip |
+| An opened diagram tooltip (its diagram) | one file, 29,197 B, 5,375 B gzip, and the icons of what it crafts and of its ingredients |
+| Shown weapons and armour | 359 |
+| Required level as a range | 107 (the Order of the Flaming Rose armor: armour 204–209, level 35–36; its B variant 200–205, 35–36) |
+| Required level as one value | 53 (the Tesham Mutna steel sword, a relic: 356, level 39; the Viper venomous silver sword, witcher gear: 514, level 39; the Ofieri crossbow: level 21), 4 of them rusty swords whose rolled damage, 4–20, all stands for level 1 |
+| "Scales with level" | 199 (the Superior Dol Blathanna sword, Arbitrator) |
+| "Scales with level" in merchant stock | 301, the 199 and 102 with a level range |
+
+The "Trousers diagram - untranslated" row of the Bowdon-area camp is the game's own text: the name key of `th1010_schematic_pants` (string 1137013) reads so in the English table. The item is a `Quest`-tagged readable of the Ofieri armour hunt and links to "From Ofier's Distant Shores". Its neighbour "Letter with orders" is `th1010_pants_note` (string 1137001), which the game tags only `ReadableItem`; it finds the same quest by its code.
+
+## Quest items
+
+`LootItem.questId` names the quest an item belongs to (`tools/extract/quest-items.ts`), so its line can open the quest journal. The candidates are the shown items tagged `Quest` and those whose name or a tag starts with a quest code (`mayBelongToQuest`), as the untagged Ofieri letters do.
+
+1. **The quest graphs.** Every `.w2quest` and `.w2phase` chunk of an item condition (`CQCHasItem`, `CQCHasItemGE`, `CQCItemQuantity`, `W3QuestCond_IsItemQuantityMet`, `W3QuestCond_BookHasBeenRead`, `W3QuestCond_BookHasBeenReadExt`, `W3QuestCond_IsItemEquipped`, `W3QuestCond_ItemSelected`) or a `CQuestScriptBlock` whose `functionName` contains `item` (`AddItemQuest`, `RemoveItemQuest`, …) names items in its properties. Each chunk belongs to the quests of the innermost graph around it that names one (`ownQuestAttribution`, as for Gwent games). An item that exactly one quest checks, gives or takes is that quest's.
+2. **The quest code.** Otherwise the quest code (`q104`, `sq101`, `th1009`, …) at the start of the item's name or one of its tags, matched to the journals whose base name or file name starts with it. When several graph quests were found, only those count. One match is the item's quest.
+3. Not done: the quest layer of the container that holds the item.
+
+An item with no quest keeps the plain Quest tag. `LootFile.quests` lists the journal title of every quest an item names.
+
+| Measure | Build 5.0.0.1145604, every region a detail region |
+|---|---|
+| Candidates shown (`quest-items` found); with a quest | 512; 352 |
+| Without one | 160, checked by several quests or by none, and coded for no single journal |
+
 ## Container loot
 
 A container is a placed entity whose template has a loot parameter (`tools/extract/loot-placements.ts`, `tools/extract/containers.ts`). Each detail region gets `containers.<hash>.json` with every container and `containers-featured.<hash>.json` with the notable ones and those a pin shows (`ContainersFile`).
@@ -2019,6 +2082,20 @@ Every Gwent card, the decks the game deals, the characters who play and where ea
 - **A deck** is a `<deck_collection name>`: the first `leaderCard` its decks name, and the cards they list (a `gwint_card_` prefix is dropped). Its faction is the leader's, or else the faction most of its cards share. A game that deals a name no collection defines is a `gwent-deck` row: `Nml_Medium` on this build. `validate-dist` checks every game's deck against the shipped decks and allows only that one (`UNDEFINED_DECKS`).
 - **Faction names** are the keys `gwint_faction_name_*` (`gwintCardDefinitions.ws`).
 - **Origins.** `gameplay/globals/card_sources.csv` is the almanac's table, `CardName;OriginArea`, one row per copy (`FindCardSources` in `inventoryComponent.ws`). It names the card item and an area code. The almanac script also reads `Source` and `OriginQuest` columns, which this build's file does not have, so only `origins` (area and copies) is shipped. 169 cards have a row.
+
+### Gwent card art
+
+Each card's `picture` attribute names its face art, `gameplay/gui_new/icons/gwint/<picture>.png` in the texture cache (`CardTemplate.imageLoc` in `deck_builder.swf`). `tools/extract/gwent-art.ts` writes it twice under `data/gwent/`: the full picture as lossy WebP at quality 80, and a small one 72 px wide (twice the 36 px it is shown at) at quality 85, each named by its content hash; `GwentCard.picture` names both. Two cards with one picture share the files. A picture the cache lacks or cannot decode is a `gwent-art` row of the unresolved list (none on this build).
+
+- **Card text.** The card's quote is its `description` key. Its ability is the key the deck builder's card view picks (`CardTemplate.tooltipString`): a leader's by its first effect, a unit's by its first matching effect, with the title the same key plus `_title`. The card view's words (faction, type, strength, ability, range and the type names) are the game's keys in `GwentFile.labels`.
+
+| Measure | Build 5.0.0.1145604 |
+|---|---|
+| Cards with a picture (`gwent-art` found); with files | 228; 228 |
+| Files | 216 large (308 × 444) and 216 small (72 × 104): the 228 cards use 216 pictures |
+| Bytes | large 5,184,118 (24 KB each on average); small 577,842 (2.7 KB) |
+| A Gwent player's card (Haddy, Velen) | the small art of its cards: 1 request, 2,644 B; opening a card loads its large art, 22,144 B |
+| A merchant's card with Gwent cards in stock | 5 small arts, 11,708 B |
 
 ### Games
 
