@@ -223,7 +223,7 @@ function MerchantPosition(props: {
         </p>
       ) : null}
       {phase.availability === "new-game" ? <p>{t("catalog.availability")}</p> : null}
-      {phase.conditions.length === 0 ? null : <p className="text-w3-sub">{t("catalog.later")}</p>}
+      {phase.availability === "story" ? <p className="text-w3-sub">{t("catalog.later")}</p> : null}
       {props.show === undefined ? null : (
         <Button className={CATALOG_ACTION} onClick={props.show}>
           {t("catalog.onMap", { name: label })}

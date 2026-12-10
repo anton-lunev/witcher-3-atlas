@@ -22,7 +22,10 @@ import {
   SHOWN,
   showing,
 } from "../open-app.ts";
+import { Schema } from "effect";
+import { Merchant, MerchantsFile } from "../../src/data/schema.ts";
 import { featureJson } from "../builders.ts";
+import { merchants } from "../merchants/data.ts";
 import { Q1, Q2, index } from "../quests/data.ts";
 import {
   CATALOG_FILES,
@@ -663,6 +666,42 @@ test("an agent finds a notable item and opens the collapsed loot groups on deman
     });
   expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([coin(1), coin(2)]));
   expect(duplicates()).toEqual([]);
+});
+
+const SMITH_GUIDE = fill(en.guides.open, { name: "Fixture Smith", wiki: en.guides.fandom });
+const LEGEND = "/data/legend.eeeeeeeeeeeeeeee.json";
+
+test("a vendor's name that only one of the game's characters carries links to the guides", async () => {
+  serve(CATALOG_FILES);
+  await openRegion(`/fixture-land?sel=${SMITH}`);
+  await expect.element(card().getByRole("link", { name: SMITH_GUIDE })).toBeVisible();
+});
+
+test("a vendor there at a new game who leaves later shows no note that it appears later", async () => {
+  const file = "/data/regions/fixture-land/merchants.fedcba9876543210.json";
+  const stays = (merchant: typeof Merchant.Encoded) =>
+    merchant.id === SMITH
+      ? {
+          ...merchant,
+          conditions: [
+            { _tag: "Fact" as const, fact: "q310_started", operator: "<" as const, value: 1 },
+          ],
+          availability: "new-game" as const,
+        }
+      : merchant;
+  const encoded = Schema.encodeSync(MerchantsFile)(merchants);
+  serve({ ...CATALOG_FILES, [file]: { ...encoded, merchants: encoded.merchants.map(stays) } });
+  await openRegion(`/fixture-land?sel=${SMITH}`);
+  await expect.element(card().getByText(en.catalog.availability)).toBeVisible();
+  await expect.element(card().getByText(en.catalog.later)).not.toBeInTheDocument();
+});
+
+test("a vendor's name that several of the game's characters carry gets no guide link", async () => {
+  const shared = { ...(CATALOG_FILES[LEGEND] as object), sharedNameStringIds: ["9000800"] };
+  serve({ ...CATALOG_FILES, [LEGEND]: shared });
+  await openRegion(`/fixture-land?sel=${SMITH}`);
+  await expect.element(card().getByRole("heading", { name: "Fixture Smith" })).toBeVisible();
+  await expect.element(card().getByRole("link", { name: SMITH_GUIDE })).not.toBeInTheDocument();
 });
 
 test("no two components share a name in a merchant's stock and Gwent section with the journal open", async () => {

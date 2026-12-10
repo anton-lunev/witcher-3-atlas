@@ -21,6 +21,7 @@ const encodeLegend = Schema.encodeSync(LegendFile);
 export function legendFor(
   pinTypes: ReadonlyArray<string>,
   idOfKey: (key: string) => StringId | undefined,
+  sharedNameStringIds: ReadonlyArray<StringId> = [],
 ): { readonly legend: LegendFile; readonly unknown: ReadonlyArray<string> } {
   const idOf = (key: string | undefined) => (key === undefined ? undefined : idOfKey(key));
   const named = (key: string | undefined) => {
@@ -40,6 +41,9 @@ export function legendFor(
         ...described(pinTypeDescriptionKey(pinType)),
       })),
       categories: CATEGORIES.map(({ id, labelKey }) => ({ id, ...named(labelKey) })),
+      ...(sharedNameStringIds.length === 0
+        ? {}
+        : { sharedNameStringIds: [...new Set(sharedNameStringIds)].toSorted(Order.String) }),
     },
     unknown: types.filter((pinType) => !isKnownPinType(pinType)),
   };
@@ -53,8 +57,9 @@ export function legendFor(
 export function buildLegend(
   context: Pick<ExtractContext, "dataDir" | "coverage" | "useKey">,
   pinTypes: ReadonlyArray<string>,
+  sharedNameStringIds: ReadonlyArray<StringId> = [],
 ): string {
-  const { legend, unknown } = legendFor(pinTypes, context.useKey);
+  const { legend, unknown } = legendFor(pinTypes, context.useKey, sharedNameStringIds);
   for (const pinType of unknown) {
     context.coverage.unresolved({
       kind: "pin-type",
@@ -63,4 +68,30 @@ export function buildLegend(
     });
   }
   return writeHashed(context.dataDir, "legend", "json", stableJson(encodeLegend(legend)));
+}
+
+const STORY_TEMPLATE = /(?:^|\/)quests\//;
+
+/**
+ * The `displayName` strings of `templates` whose English text more than one character carries
+ * ("Merchant"): a trade, which no guide has a page for. The game copies a story character into a
+ * template per quest (Hugo has three), so templates under a `quests` folder do not count; every
+ * other template is one character.
+ */
+export function sharedDisplayNames(
+  templates: Iterable<{ readonly path: string; readonly displayName: number | undefined }>,
+  textOf: (id: number) => string | undefined,
+): ReadonlySet<number> {
+  const characters = new Map<string, Set<string>>();
+  const ids = new Map<string, Set<number>>();
+  for (const { path, displayName } of templates) {
+    const text = displayName === undefined ? undefined : textOf(displayName)?.trim();
+    if (displayName === undefined || text === undefined || text === "") continue;
+    ids.set(text, (ids.get(text) ?? new Set()).add(displayName));
+    const paths = characters.get(text) ?? new Set();
+    characters.set(text, STORY_TEMPLATE.test(path) ? paths : paths.add(path));
+  }
+  return new Set(
+    [...ids].flatMap(([text, each]) => ((characters.get(text)?.size ?? 0) > 1 ? [...each] : [])),
+  );
 }

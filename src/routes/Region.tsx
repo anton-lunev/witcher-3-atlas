@@ -232,16 +232,16 @@ function RegionPage(): ReactNode {
               ? t("catalog.kind.other")
               : undefined;
   // Guides have pages for game-named things only: a pin type's or container kind's name is not one,
-  // nor a vendor the game calls by its trade ("Blacksmith").
+  // nor a name several of the game's characters carry ("Merchant", docs/ui.md §6.8).
   const typeName =
     vendor !== undefined && catalog.merchants !== undefined
       ? merchantKindName(vendor.pinType, catalog.merchants, strings)
       : selected === undefined
         ? undefined
         : pinTypeLabel(selected.pinType, strings, legend);
+  const nameStringId = selected?.nameStringId ?? vendor?.nameStringId;
   const gameNamed =
-    selected?.nameStringId !== undefined ||
-    vendor?.nameStringId !== undefined ||
+    (nameStringId !== undefined && legend?.sharedNameStringIds?.includes(nameStringId) !== true) ||
     plant !== undefined;
   const guideTitle = gameNamed && selectedLabel !== typeName ? selectedLabel : undefined;
   const mapPins = withCatalogPins(

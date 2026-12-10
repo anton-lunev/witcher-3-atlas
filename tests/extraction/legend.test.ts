@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { AtlasEntry, LegendFile, StringId, StringsFile } from "../../src/data/schema.ts";
-import { buildLegend, legendFor } from "../../tools/extract/legend.ts";
+import { buildLegend, legendFor, sharedDisplayNames } from "../../tools/extract/legend.ts";
 import { createCoverage } from "../../tools/extract/report.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { emptyDir, fixtureGame, readJson } from "./helpers.ts";
@@ -188,4 +188,36 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
     "9000915": "Long Range<br>",
     "9000916": "Card type",
   });
+});
+
+test("a name two characters carry is shared; a story character's copies per quest are one", () => {
+  const texts = new Map([
+    [1, "Merchant"],
+    [2, "Merchant"],
+    [3, "Hugo"],
+    [4, "Elihal"],
+    [5, "Swordsmith"],
+  ]);
+  const shared = sharedDisplayNames(
+    [
+      { path: "gameplay/community/a/merchant_01.w2ent", displayName: 1 },
+      { path: "dlc/bob/data/living_world/merchants/shop_45.w2ent", displayName: 2 },
+      { path: "quests/part_1/q101_merchant.w2ent", displayName: 1 },
+      { path: "dlc/bob/data/quests/mq7021/characters/mq7021_hugo.w2ent", displayName: 3 },
+      { path: "dlc/bob/data/quests/mq7021/characters/mq7021_hugov2.w2ent", displayName: 3 },
+      { path: "quests/secondary_npcs/elihal.w2ent", displayName: 4 },
+      { path: "gameplay/community/community_npcs/elihal_night.w2ent", displayName: 4 },
+      { path: "gameplay/community/barons_keep_armorer_01.w2ent", displayName: 5 },
+      { path: "gameplay/community/barons_keep_armorer_01.w2ent", displayName: 5 },
+      { path: "gameplay/community/unnamed.w2ent", displayName: undefined },
+    ],
+    (id) => texts.get(id),
+  );
+  expect([...shared].toSorted((a, b) => a - b)).toEqual([1, 2]);
+});
+
+test("the legend lists the shared names once, sorted", () => {
+  const ids = ["9000802", "9000801", "9000802"].map((id) => Schema.decodeSync(StringId)(id));
+  expect(legendFor([], useKey, ids).legend.sharedNameStringIds).toEqual(["9000801", "9000802"]);
+  expect(legendFor([], useKey).legend).not.toHaveProperty("sharedNameStringIds");
 });

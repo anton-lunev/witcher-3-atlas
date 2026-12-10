@@ -1271,6 +1271,7 @@ export type WorldViewFile = typeof WorldViewFile.Type;
 
 // The game's names of the pin types that occur in this build and of the five filter categories.
 // A type or category whose key the English table lacks has no `nameStringId`.
+// `sharedNameStringIds`: character names more than one of the game's characters carries ("Merchant").
 export const LegendFile = Schema.Struct({
   pinTypes: Schema.Array(
     Schema.Struct({
@@ -1282,6 +1283,7 @@ export const LegendFile = Schema.Struct({
   categories: Schema.Array(
     Schema.Struct({ id: Schema.String, nameStringId: Schema.optionalKey(StringId) }),
   ),
+  sharedNameStringIds: Schema.optionalKey(Schema.Array(StringId)),
 });
 export type LegendFile = typeof LegendFile.Type;
 
