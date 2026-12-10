@@ -99,10 +99,10 @@ const strings = Schema.decodeSync(StringsFile)({
     "9000902": "Fixture Lute Card",
     "9000903": '"A fixture of every table."',
     "9000904": "Hero",
-    "9000905": "Not affected by any Special Cards or abilities.",
+    "9000905": "No special card or ability touches this one.",
     "9000910": "Faction",
-    "9000911": "Unit Card Strength",
-    "9000912": "Unit Card Range<br>",
+    "9000911": "Fixture Card Strength",
+    "9000912": "Fixture Card Range<br>",
     "9000913": "Close Combat<br>",
     "175619": "Innkeeper",
   },
@@ -153,10 +153,10 @@ test("a Gwent player's card names the deck, what a win gives, the cards sold, th
   const result = await agent.act({ steps: [{ ref: named, action: "press" }] });
   expect(result.ok, result.error?.message).toBe(true);
   await expect.element(hero).toHaveAttribute("aria-expanded", "true");
-  await expect.element(section.getByText("Unit Card Strength")).toBeVisible();
-  await expect.element(section.getByText("Unit Card Range")).toBeVisible();
+  await expect.element(section.getByText("Fixture Card Strength")).toBeVisible();
+  await expect.element(section.getByText("Fixture Card Range")).toBeVisible();
   await expect
-    .element(section.getByText("Not affected by any Special Cards or abilities."))
+    .element(section.getByText("No special card or ability touches this one."))
     .toBeVisible();
   await expect.element(section.getByText('"A fixture of every table."')).toBeVisible();
   expect(document.querySelector('img[src$="fixture_hero.0000000000000000.webp"]')).not.toBeNull();
@@ -165,7 +165,11 @@ test("a Gwent player's card names the deck, what a win gives, the cards sold, th
   await expect.element(section.getByText("Fixture Lute Card")).toBeVisible();
   await expect.element(section.getByText(en.gwent.unnamedQuest)).toBeVisible();
   expect(section.getByRole("button", { name: en.gwent.unnamedQuest }).query()).toBeNull();
-  await section.getByRole("button", { name: "The Fixture Errand" }).click();
+  // The link names the player, or the section for one without a name, apart from the journal's row.
+  const quest = en.catalog.questLinkOf
+    .replace("{{label}}", "The Fixture Errand")
+    .replace("{{owner}}", en.gwent.section);
+  await section.getByRole("button", { name: quest }).click();
   expect(opened).toEqual([Q1]);
   await expect.element(section.getByText(en.gwent.likely)).toBeVisible();
   await expect

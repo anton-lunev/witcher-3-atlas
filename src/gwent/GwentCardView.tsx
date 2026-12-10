@@ -170,6 +170,7 @@ export function GwentCardView(props: {
             <QuestLink
               key={quest}
               quest={quest}
+              owner={facts.name}
               title={textOf(
                 strings,
                 gwent.quests?.find((each) => each.id === quest)?.titleStringId,

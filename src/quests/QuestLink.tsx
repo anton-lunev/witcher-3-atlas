@@ -12,6 +12,8 @@ export function QuestLink(props: {
   readonly title: string | undefined;
   // Under a "Quest" label the title stands alone.
   readonly bare?: boolean;
+  // What names the quest here, so its name differs from the journal's row and from other links.
+  readonly owner?: string;
 }): ReactNode {
   const { t } = useTranslation();
   const open = use(OpenQuest)(props.quest);
@@ -21,6 +23,11 @@ export function QuestLink(props: {
   return (
     <Button
       onClick={open}
+      aria-label={
+        props.owner === undefined
+          ? undefined
+          : t("catalog.questLinkOf", { label, owner: props.owner })
+      }
       className="justify-self-start text-start text-w3-quest underline underline-offset-2 hover:text-w3-bright"
     >
       {label}

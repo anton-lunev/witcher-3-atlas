@@ -9,7 +9,7 @@ import {
   useDataAtom,
 } from "../data/atlas-data.ts";
 import { merchantKindName } from "../data/catalog.ts";
-import { textOf } from "../data/names.ts";
+import { plainGameText, textOf } from "../data/names.ts";
 import {
   type FeatureId,
   type GwentCard,
@@ -115,6 +115,7 @@ export function GwentPlayerSection(props: Props): ReactNode {
                   bare
                   key={quest}
                   quest={quest}
+                  owner={plainGameText(textOf(strings, player.nameStringId) ?? t("gwent.section"))}
                   title={textOf(
                     strings,
                     gwent.quests?.find((each) => each.id === quest)?.titleStringId,

@@ -350,6 +350,10 @@
       "Broke": "Broke"
     },
     "itemIn": "{{name}}, {{section}}",
+    "itemInNumbered": "{{name}} ({{number}} of {{total}}), {{section}}",
+    "itemDetails": "Item details",
+    "detailsUnavailable": "Details could not be loaded.",
+    "scalesWithLevel": "Scales with level",
     "statPercent": "+{{number}} %",
     "level": "Level",
     "weight": "Weight",
@@ -359,6 +363,7 @@
     "setBonuses": "Set bonuses",
     "setPieces_one": "{{number}} piece",
     "setPieces_other": "{{number}} pieces",
-    "questLink": "Quest: {{name}}"
+    "questLink": "Quest: {{name}}",
+    "questLinkOf": "{{label}} ({{owner}})"
   }
 }

@@ -194,6 +194,8 @@ const SHOP_XML = xml([
   '\t<loot name="_store__fixture_trader" quantity_min="20" quantity_max="20">',
   entry("Fixture Lute", 3),
   entry("Fixture Sword schematic", 3),
+  entry("Fixture Armor", 3),
+  entry("Fixture Gloves", 3),
   "\t</loot>",
   "</loot_definitions></definitions></redxml>",
 ]);
@@ -201,6 +203,8 @@ const SHOP_XML = xml([
 const CATEGORIES = new Map([
   ["Fixture Sword", "steelsword"],
   ["Fixture Sword schematic", "crafting_schematic"],
+  ["Fixture Armor", "armor"],
+  ["Fixture Gloves", "gloves"],
 ]);
 
 const item = (name: string, key: string, body: ReadonlyArray<string> = [], extra = "") => [
@@ -254,14 +258,20 @@ const ITEMS_XML = xml([
   "\t<definitions>",
   "\t\t<abilities>",
   '\t\t\t<ability name="fixture_sword_stats"><quality type="add" min="4" max="4" />',
-  '\t\t\t\t<weight type="base" min="3.5" /><level type="base" min="12" />',
-  '\t\t\t\t<SlashingDamage type="base" min="24" max="30" />',
+  '\t\t\t\t<weight type="base" min="3.5" />',
+  '\t\t\t\t<SlashingDamage type="base" min="113" max="120" />',
   '\t\t\t\t<critical_hit_chance type="add" min="0.05" max="0.05" />',
   "\t\t\t\t<tags>Fixture</tags>",
   "\t\t\t</ability>",
   '\t\t\t<ability name="fixture_bread_stats"><quality type="add" min="2" max="2" /></ability>',
   '\t\t\t<ability name="fixture_wine_stats"><quality type="add" min="3" max="3" /></ability>',
   '\t\t\t<ability name="fixture_lute_stats"><quality type="add" min="5" max="5" /></ability>',
+  // The game's autogen abilities for armour (def_item_autogen.xml), and a level range of 30 to 34.
+  '\t\t\t<ability name="autogen_fixed_armor_base"><armor type="base" min="25" /></ability>',
+  '\t\t\t<ability name="autogen_fixed_armor_armor"><armor type="base" min="5" /></ability>',
+  '\t\t\t<ability name="fixture_armor_range"><quality type="add" min="3" max="3" />',
+  '\t\t\t\t<item_level_min type="add" min="30" /><item_level_max type="add" min="34" />',
+  "\t\t\t</ability>",
   "\t\t</abilities>",
   "\t\t<items>",
   ...item("Fixture root", "item_name_fixture_root"),
@@ -301,6 +311,11 @@ const ITEMS_XML = xml([
     "\t\t\t<base_abilities><a>fixture_lute_stats</a></base_abilities>",
   ]),
   ...item("Honeycomb", "item_name_honeycomb"),
+  ...item("Fixture Armor", "item_name_fixture_armor", [
+    "\t\t\t<tags>Autogen, AutogenUseLevelRange</tags>",
+    "\t\t\t<base_abilities><a>fixture_armor_range</a></base_abilities>",
+  ]),
+  ...item("Fixture Gloves", "item_name_fixture_gloves", ["\t\t\t<tags>Autogen</tags>"]),
   "\t\t</items>",
   "\t\t<custom>",
   "\t\t\t<crafting_schematics>",
@@ -540,6 +555,7 @@ export const lootPart: FixturePart = {
     { id: 9000709, text: "Diagram: Fixture Sword", key: "item_name_fixture_sword_schematic" },
     { id: 9000710, text: "A loaf for the road.", key: "item_desc_fixture_bread" },
     { id: 9000711, text: "Slashing damage", key: "attribute_name_slashingdamage" },
+    { id: 9000723, text: "Armor", key: "attribute_name_armor" },
     { id: 9000712, text: "Critical hit chance", key: "attribute_name_critical_hit_chance" },
     { id: 9000713, text: "Weight", key: "attribute_name_weight" },
     { id: 9000714, text: "Required Level", key: "panel_inventory_item_requires_level" },

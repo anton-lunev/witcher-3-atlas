@@ -83,14 +83,16 @@ test("the icon is looked up in the base game, then the defining add-on's folder,
 });
 
 test("a weapon's tooltip sums its base abilities into stats the string table names, with level, weight and price", () => {
+  // The level its damage stands for at each end of the roll, less one for a relic.
   expect(detail("Fixture Sword")).toEqual({
     id: "Fixture Sword",
     typeStringId: "9000715",
-    level: 12,
+    level: 10,
+    levelMax: 11,
     weight: 3.5,
     price: 120,
     stats: [
-      { attribute: "SlashingDamage", nameStringId: "9000711", min: 24, max: 30 },
+      { attribute: "SlashingDamage", nameStringId: "9000711", min: 113, max: 120 },
       {
         attribute: "critical_hit_chance",
         nameStringId: "9000712",
@@ -111,6 +113,22 @@ test("a weapon's tooltip sums its base abilities into stats the string table nam
     requiredLevel: "9000714",
     weight: "9000713",
     rarity: [{ quality: 4, nameStringId: "9000717" }],
+  });
+});
+
+test("a level-drawn armour shows its armour and level across the range; one the player's level sets shows neither", () => {
+  // Levels 30 to 34 of the autogen abilities: 25 + 5 per level.
+  expect(detail("Fixture Armor")).toEqual({
+    id: "Fixture Armor",
+    level: 30,
+    levelMax: 34,
+    scaling: { where: "merchants", attribute: "armor", nameStringId: "9000723" },
+    stats: [{ attribute: "armor", nameStringId: "9000723", min: 175, max: 195 }],
+  });
+  expect(detail("Fixture Gloves")).toEqual({
+    id: "Fixture Gloves",
+    scaling: { where: "everywhere", attribute: "armor", nameStringId: "9000723" },
+    stats: [],
   });
 });
 
@@ -136,7 +154,8 @@ test("a diagram's tooltip names what it crafts, with its facts and icon, and the
       quantity: 1,
       facts: {
         typeStringId: "9000715",
-        level: 12,
+        level: 10,
+        levelMax: 11,
         weight: 3.5,
         price: 120,
         stats: detail("Fixture Sword")?.stats,

@@ -40,6 +40,8 @@ const loot = Schema.decodeSync(LootFile)({
       quest: false,
     },
     { id: "Fixture Seal", nameStringId: "9000718", category: "misc", quest: true, questId: Q1 },
+    { id: "Fixture Armor", nameStringId: "9000722", category: "armor", quest: false },
+    { id: "Fixture Gloves", nameStringId: "9000723", category: "gloves", quest: false },
   ],
   details: shards,
   labels: {
@@ -72,9 +74,19 @@ const swordFacts = {
     lockedStringId: "9000721",
   },
 };
+const armorStat = { attribute: "armor", nameStringId: "9000724" };
 const detailsOf = (id: string) =>
   ({
     "Fixture Sword": { id, ...swordFacts },
+    // Its level is drawn from 30–34 in the world; a merchant's copy takes the player's.
+    "Fixture Armor": {
+      id,
+      level: 30,
+      levelMax: 34,
+      scaling: { where: "merchants", ...armorStat },
+      stats: [{ ...armorStat, min: 150, max: 170 }],
+    },
+    "Fixture Gloves": { id, scaling: { where: "everywhere", ...armorStat }, stats: [] },
     "Fixture Sword schematic": {
       id,
       typeStringId: "9000716",
@@ -112,10 +124,13 @@ const strings = Schema.decodeSync(StringsFile)({
     "9000719": "A new shield may form by $S$% for each piece. Current chance is: $S$%.",
     "9000720": "Shield damage rises by $S$%.",
     "9000721": "Upgrade the piece to unlock its bonuses.",
+    "9000722": "Fixture Armor",
+    "9000723": "Fixture Gloves",
+    "9000724": "Armor",
   },
 });
 const shardValues = new Map<string, Array<string>>();
-for (const id of ["Fixture Sword", "Fixture Sword schematic"]) {
+for (const id of ["Fixture Sword", "Fixture Sword schematic", "Fixture Armor", "Fixture Gloves"]) {
   const path = shards[itemShard(id, ITEM_DETAIL_SHARDS)]!;
   shardValues.set(path, [...(shardValues.get(path) ?? []), id]);
 }
@@ -138,11 +153,15 @@ const registry = () =>
   });
 
 const SECTION = "Always";
-const lines = (opener: (quest: QuestId) => (() => void) | undefined = () => undefined) => (
+const lines = (
+  opener: (quest: QuestId) => (() => void) | undefined = () => undefined,
+  stock = false,
+) => (
   <RegistryContext.Provider value={registry()}>
     <OpenQuest value={opener}>
+      <div data-testid="outside" className="h-8" />
       <div className="w-80">
-        <ItemTipsProvider>
+        <ItemTipsProvider stock={stock}>
           <ul>
             {loot.items.map((item) => (
               <ItemLine
@@ -162,6 +181,8 @@ const lines = (opener: (quest: QuestId) => (() => void) | undefined = () => unde
     </OpenQuest>
   </RegistryContext.Provider>
 );
+// A pointer left resting on a line would open that line's popover over a keyboard one.
+const pointerAway = () => userEvent.hover(page.getByTestId("outside"));
 const trigger = (name: string) =>
   page.getByRole("button", {
     name: en.catalog.itemIn.replace("{{name}}", name).replace("{{section}}", SECTION),
@@ -184,11 +205,11 @@ test("an item line shows its icon at a fixed size, lazily, or an empty frame wit
   await view.unmount();
 });
 
-test("hovering a line opens its tooltip beside the list with the item's stats; Escape closes it", async () => {
+test("hovering a line opens its popover beside the list with the item's stats; Escape closes it", async () => {
   await i18nReady;
   const view = await render(lines());
   await userEvent.hover(trigger("Fixture Sword"));
-  const tip = page.getByRole("tooltip");
+  const tip = page.getByRole("dialog", { name: "Fixture Sword" });
   await expect.element(tip.getByText("Steel Sword")).toBeVisible();
   await expect.element(tip.getByText("Relic")).toBeVisible();
   await expect.element(tip.getByText("Slashing damage")).toBeVisible();
@@ -205,7 +226,9 @@ test("hovering a line opens its tooltip beside the list with the item's stats; E
     .element(tip.getByText("A new shield may form by 5% for each piece. Current chance is: 0%."))
     .toBeVisible();
   await expect.element(tip.getByText("Shield damage rises by 200%.")).toBeVisible();
-  // The tooltip never covers its line: it starts right of the list.
+  // Hovering leaves focus where it was.
+  expect(tip.element().contains(document.activeElement)).toBe(false);
+  // The popover never covers its line: it starts right of the list.
   const line = trigger("Fixture Sword").element().closest("li")!.getBoundingClientRect();
   const box = tip.element().getBoundingClientRect();
   expect(
@@ -216,26 +239,98 @@ test("hovering a line opens its tooltip beside the list with the item's stats; E
   await view.unmount();
 });
 
-test("a diagram's tooltip names what it crafts and the ingredients; focus opens it too", async () => {
+test("a diagram's popover names what it crafts and the ingredients; Enter opens it, focus alone does not", async () => {
   await i18nReady;
   const view = await render(lines());
+  await pointerAway();
   // Keyboard focus: the sword's line, then the diagram's.
   await userEvent.tab();
   await userEvent.tab();
   await expect.element(trigger("Diagram: Fixture Sword")).toHaveFocus();
-  const tip = page.getByRole("tooltip");
+  expect(page.getByRole("dialog").query()).toBeNull();
+  await userEvent.keyboard("{Enter}");
+  const tip = page.getByRole("dialog", { name: "Diagram: Fixture Sword" });
   await expect.element(tip.getByText(en.catalog.crafts)).toBeVisible();
   await expect.element(tip.getByText("Fixture Sword", { exact: true })).toBeVisible();
   await expect.element(tip.getByText(en.catalog.ingredients)).toBeVisible();
   await expect.element(tip.getByText("Fixture Bolt")).toBeVisible();
+  await expect.element(tip.getByRole("region", { name: en.catalog.itemDetails })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(tip).not.toBeInTheDocument();
+  await expect.element(trigger("Diagram: Fixture Sword")).toHaveFocus();
   await view.unmount();
+});
+
+test("in a short window a popover opened by keyboard scrolls with the arrows, Page keys, Home and End", async () => {
+  await i18nReady;
+  await page.viewport(414, 260);
+  const view = await render(lines());
+  await pointerAway();
+  trigger("Fixture Sword").element().focus();
+  await userEvent.keyboard("{Enter}");
+  const box = page
+    .getByRole("dialog", { name: "Fixture Sword" })
+    .getByRole("region", { name: en.catalog.itemDetails });
+  await expect.element(box).toHaveFocus();
+  const scroll = box.element();
+  expect(scroll.scrollHeight).toBeGreaterThan(scroll.clientHeight);
+  const end = scroll.scrollHeight - scroll.clientHeight;
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.poll(() => scroll.scrollTop).toBeGreaterThan(0);
+  await userEvent.keyboard("{End}");
+  await expect.poll(() => scroll.scrollTop).toBeGreaterThanOrEqual(end - 1);
+  await userEvent.keyboard("{Home}");
+  await expect.poll(() => scroll.scrollTop).toBe(0);
+  await userEvent.keyboard("{PageDown}");
+  await expect.poll(() => scroll.scrollTop).toBeGreaterThan(0);
+  await userEvent.keyboard("{PageUp}");
+  await expect.poll(() => scroll.scrollTop).toBe(0);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(box).not.toBeInTheDocument();
+  await expect.element(trigger("Fixture Sword")).toHaveFocus();
+  await view.unmount();
+  await page.viewport(414, 896);
+});
+
+test("a level-drawn item shows its ranges, and in a merchant's stock that it scales with level", async () => {
+  await i18nReady;
+  const level = (min: number, max: number) =>
+    en.catalog.range.replace("{{min}}", String(min)).replace("{{max}}", String(max));
+  const found = await render(lines());
+  await pointerAway();
+  trigger("Fixture Armor").element().focus();
+  await userEvent.keyboard("{Enter}");
+  const tip = page.getByRole("dialog", { name: "Fixture Armor" });
+  await expect.element(tip.getByText(level(150, 170))).toBeVisible();
+  await expect.element(tip.getByText(level(30, 34))).toBeVisible();
+  expect(tip.getByText(en.catalog.scalesWithLevel).query()).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  // A stat the player's level sets has no number anywhere.
+  trigger("Fixture Gloves").element().focus();
+  await userEvent.keyboard("{Enter}");
+  const gloves = page.getByRole("dialog", { name: "Fixture Gloves" });
+  await expect.element(gloves.getByText("Armor")).toBeVisible();
+  await expect.element(gloves.getByText(en.catalog.scalesWithLevel).nth(1)).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await found.unmount();
+  const stock = await render(lines(undefined, true));
+  await pointerAway();
+  trigger("Fixture Armor").element().focus();
+  await userEvent.keyboard("{Enter}");
+  const sold = page.getByRole("dialog", { name: "Fixture Armor" });
+  await expect.element(sold.getByText("Required Level")).toBeVisible();
+  await expect.element(sold.getByText(en.catalog.scalesWithLevel).nth(1)).toBeVisible();
+  expect(sold.getByText(level(150, 170)).query()).toBeNull();
+  expect(sold.getByText(level(30, 34)).query()).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  await stock.unmount();
 });
 
 test("a quest item's line opens its quest in the journal", async () => {
   await i18nReady;
   const opened: Array<QuestId> = [];
   const view = await render(lines((quest) => () => opened.push(quest)));
-  // By keyboard: the pointer the last test left on the first line opens a tooltip over the others.
+  // By keyboard: the pointer the last test left on a line may open a popover over the others.
   page
     .getByRole("button", { name: en.catalog.questLink.replace("{{name}}", "The Fixture Errand") })
     .element()

@@ -37,6 +37,7 @@ import {
   param,
   PLACES,
   prepare,
+  SMITH,
 } from "./fixture.ts";
 
 beforeEach(prepare);
@@ -617,13 +618,20 @@ test("an agent finds a notable item and opens the collapsed loot groups on deman
   await expect.element(card().getByText("Fixture Sword")).toBeVisible();
   await expect.element(card().getByText(en.catalog.later)).toBeVisible();
   await expect.element(card().getByText(en.catalog.relic)).toBeVisible();
-  // Each item line is a tooltip an agent opens and closes by pressing its name.
+  // Each item line is a popover an agent opens by pressing its name.
   const swordTip = fill(en.catalog.itemIn, { name: "Fixture Sword", section: en.catalog.always });
   expect(expectEveryoneNamed()).toContain(swordTip);
   await act({ ref: swordTip, action: "press" });
-  await expect.element(page.getByRole("tooltip").getByText("Fixture Sword")).toBeVisible();
-  await act({ ref: swordTip, action: "press" });
-  await expect.element(page.getByRole("tooltip")).not.toBeInTheDocument();
+  const tip = page.getByRole("dialog", { name: "Fixture Sword" });
+  await expect.element(tip.getByRole("region", { name: en.catalog.itemDetails })).toBeVisible();
+  // Open, the popover takes its title's name.
+  expect(duplicates()).toEqual([]);
+  await act({ ref: "Fixture Sword", action: "setOpen", args: [false] });
+  await expect.element(tip).not.toBeInTheDocument();
+  // Two items of one quest: only the first line links it, so the link's name stays unique.
+  const questLink = fill(en.catalog.questLink, { name: "The Fixture Errand" });
+  await expect.element(card().getByText("Fixture Seal")).toBeVisible();
+  expect(card().getByRole("button", { name: questLink, exact: true }).all()).toHaveLength(1);
   expect(duplicates()).toEqual([]);
   // "Chest" is the atlas's word for the kind, so no guide gets a link for it.
   await expect.element(card().getByRole("link")).not.toBeInTheDocument();
@@ -634,6 +642,54 @@ test("an agent finds a notable item and opens the collapsed loot groups on deman
   await expect.element(card().getByText("from level 4")).toBeVisible();
   await expect.element(card().getByText(en.catalog.may)).toBeVisible();
   expect(card().element().textContent).not.toContain("%");
+  // Two coins of one name in one section: each line's name says which of them it is.
+  const coin = (number: number) =>
+    fill(en.catalog.itemInNumbered, {
+      name: "Fixture Coin",
+      number,
+      total: 2,
+      section: fill(en.catalog.rolls, { number: 1 }),
+    });
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([coin(1), coin(2)]));
+  expect(duplicates()).toEqual([]);
+});
+
+test("no two components share a name in a merchant's stock and Gwent section with the journal open", async () => {
+  serve(CATALOG_FILES);
+  await openRegion("/fixture-land");
+  await expect.element(questPanel()).toBeVisible();
+  await act({ ref: en.search.label, action: "setValue", args: ["Blacksmith"] });
+  await act({ ref: en.search.label, action: "setValue", args: [SMITH] });
+  await expect.element(card().getByRole("heading", { name: "Fixture Smith" })).toBeVisible();
+  await act({ ref: en.catalog.stock, action: "press" });
+  // Same-named stock lines.
+  const coin = (number: number) =>
+    fill(en.catalog.itemInNumbered, {
+      name: "Fixture Coin",
+      number,
+      total: 2,
+      section: en.catalog.stock,
+    });
+  await expect.element(page.getByRole("button", { name: coin(2) })).toBeVisible();
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([coin(1), coin(2)]));
+  // The Gwent game's quest and the card's quest each name what links them, apart from the journal's row.
+  const gwentQuest = fill(en.catalog.questLinkOf, {
+    label: "The Fixture Errand",
+    owner: "Fixture Card Player",
+  });
+  await expect.element(card().getByRole("button", { name: gwentQuest })).toBeVisible();
+  await act({
+    ref: fill(en.gwent.cardIn, { name: "Fixture Lute Card", section: en.gwent.won }),
+    action: "press",
+  });
+  const cardQuest = fill(en.catalog.questLinkOf, {
+    label: fill(en.catalog.questLink, { name: "The Fixture Errand" }),
+    owner: "Fixture Lute Card",
+  });
+  await expect.element(card().getByRole("button", { name: cardQuest })).toBeVisible();
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([gwentQuest, cardQuest]));
+  await expect.element(questPanel()).toBeVisible();
+  expect(duplicates()).toEqual([]);
 });
 
 test("the All containers row counts marked containers against the featured file's total, without the full file", async () => {

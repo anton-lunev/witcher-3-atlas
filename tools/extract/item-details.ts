@@ -15,6 +15,7 @@ import {
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
 import { ITEM_ICON_FOLDER } from "./item-icons.ts";
+import { PRIMARY, levelFacts } from "./item-levels.ts";
 import { type SetAbilities, itemSet, readSetAbilities } from "./item-sets.ts";
 import { stableJson } from "./json.ts";
 import type { ItemDraft, LootIndex } from "./loot.ts";
@@ -79,22 +80,39 @@ export function itemFacts(
   if (definition === undefined) return undefined;
   const sums = new Map<string, { min: number; max: number }>();
   let weight: number | undefined;
-  let level: number | undefined;
   for (const ability of definition.abilities) {
     for (const attribute of index.abilities?.get(ability) ?? []) {
       if (attribute.name === "weight" && SUMMED.has(attribute.type)) {
         weight = (weight ?? 0) + attribute.min;
-      } else if (attribute.name === "level") {
-        level = Math.max(level ?? 0, attribute.min);
       }
       if (NOT_STATS.has(attribute.name) || !SUMMED.has(attribute.type)) continue;
       const sum = sums.get(attribute.name) ?? { min: 0, max: 0 };
       sums.set(attribute.name, { min: sum.min + attribute.min, max: sum.max + attribute.max });
     }
   }
+  const levels = levelFacts(
+    item.name,
+    item.category,
+    item.quality ?? 0,
+    definition,
+    index.abilities,
+  );
+  const primary = levels?.kind === "player" ? undefined : levels?.primary;
+  if (primary !== undefined) {
+    const sum = sums.get(primary.attribute) ?? { min: 0, max: 0 };
+    sums.set(primary.attribute, {
+      min: sum.min + primary.added.min,
+      max: sum.max + primary.added.max,
+    });
+  }
+  const scalingAttribute = PRIMARY.get(item.category);
   const stats = [...sums]
     .filter(
-      ([name, { min, max }]) => (min !== 0 || max !== 0) && OTHER_METAL.get(item.category) !== name,
+      ([name, { min, max }]) =>
+        (min !== 0 || max !== 0) &&
+        OTHER_METAL.get(item.category) !== name &&
+        // A stat the player's level sets has no number to show.
+        !(levels?.kind === "player" && name === scalingAttribute),
     )
     .toSorted(Order.mapInput(Order.String, ([name]: readonly [string, unknown]) => name))
     .flatMap(([name, { min, max }]): ReadonlyArray<ItemStat> => {
@@ -115,6 +133,19 @@ export function itemFacts(
     `item_category_${category.toLowerCase().replaceAll(" ", "_")}`,
   );
   const set = itemSet(definition.tags, sets, (key) => context.useKey(key));
+  const scalingName =
+    scalingAttribute === undefined
+      ? undefined
+      : context.useKey(`attribute_name_${scalingAttribute.toLowerCase()}`);
+  const scaling =
+    levels === undefined || !levels.merchant
+      ? undefined
+      : {
+          where: levels.kind === "player" ? ("everywhere" as const) : ("merchants" as const),
+          ...(scalingAttribute === undefined ? {} : { attribute: scalingAttribute }),
+          ...(scalingName === undefined ? {} : { nameStringId: scalingName }),
+        };
+  const level = levels === undefined || levels.kind === "player" ? undefined : levels.level;
   const descriptionStringId =
     definition.descriptionKey === undefined || NO_DESCRIPTION.has(category)
       ? undefined
@@ -122,7 +153,9 @@ export function itemFacts(
   return {
     ...(typeStringId === undefined ? {} : { typeStringId }),
     ...(descriptionStringId === undefined ? {} : { descriptionStringId }),
-    ...(level === undefined || level <= 0 ? {} : { level: Math.round(level) }),
+    ...(level === undefined ? {} : { level: level.min }),
+    ...(level === undefined || level.max === level.min ? {} : { levelMax: level.max }),
+    ...(scaling === undefined ? {} : { scaling }),
     ...(weight === undefined || weight <= 0 ? {} : { weight: rounded(weight) }),
     ...(definition.price === undefined || definition.price <= 0
       ? {}

@@ -17,7 +17,7 @@ import type {
 } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
-import { ItemLine, ItemTipsProvider } from "./ItemList.tsx";
+import { ItemLine, ItemTipsProvider, type LineContext, lineContexts } from "./ItemList.tsx";
 
 export const CATALOG_ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 w-full border border-w3-frame px-2 py-1 text-start text-w3-body w3-type-counter`;
 const HEADING = "font-medium text-w3-title w3-type-counter";
@@ -36,6 +36,7 @@ function Entries(props: {
   readonly loot: LootFile | undefined;
   readonly strings: StringsFile | undefined;
   readonly section: string;
+  readonly contexts: ReadonlyArray<LineContext> | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const range = useRange();
@@ -49,6 +50,7 @@ function Entries(props: {
           loot={props.loot}
           strings={props.strings}
           section={props.section}
+          context={props.contexts?.[index]}
         >
           <span className="text-w3-sub tabular-nums">
             {t("catalog.quantity", { number: range(entry.quantity) })}
@@ -84,6 +86,23 @@ export function ContainerContents(props: {
       ? undefined
       : contentsOf(props.details, tables);
   const hasPossible = list !== undefined && (list.possible.length !== 0 || list.pools.length !== 0);
+  const poolSection = (rolls: CountRange) => t("catalog.rolls", { number: range(rolls) });
+  const groups =
+    list === undefined
+      ? []
+      : [
+          { section: t("catalog.always"), entries: list.guaranteed },
+          ...list.pools.map((pool) => ({
+            section: poolSection(pool.rolls),
+            entries: pool.entries,
+          })),
+          { section: t("catalog.may"), entries: list.possible },
+        ];
+  const contexts = lineContexts(
+    groups.map(({ section, entries }) => ({ section, ids: entries.map(({ item }) => item) })),
+    items,
+    props.strings,
+  );
 
   return (
     <ItemTipsProvider>
@@ -116,6 +135,7 @@ export function ContainerContents(props: {
               loot={props.loot}
               strings={props.strings}
               section={t("catalog.always")}
+              contexts={contexts[0]}
             />
           </div>
         ) : null}
@@ -125,15 +145,16 @@ export function ContainerContents(props: {
               {t("catalog.otherContents")}
             </CollapsibleTrigger>
             <CollapsiblePanel className="grid gap-2 pt-1">
-              {list.pools.map((pool) => (
+              {list.pools.map((pool, index) => (
                 <div key={pool.id}>
-                  <h5 className={HEADING}>{t("catalog.rolls", { number: range(pool.rolls) })}</h5>
+                  <h5 className={HEADING}>{poolSection(pool.rolls)}</h5>
                   <Entries
                     entries={pool.entries}
                     items={items}
                     loot={props.loot}
                     strings={props.strings}
-                    section={t("catalog.rolls", { number: range(pool.rolls) })}
+                    section={poolSection(pool.rolls)}
+                    contexts={contexts[index + 1]}
                   />
                 </div>
               ))}
@@ -146,6 +167,7 @@ export function ContainerContents(props: {
                     loot={props.loot}
                     strings={props.strings}
                     section={t("catalog.may")}
+                    contexts={contexts.at(-1)}
                   />
                 </div>
               )}
@@ -348,10 +370,15 @@ function MerchantStock(props: {
     );
   }
   if (stock.length === 0) return <p>{t("catalog.empty")}</p>;
+  const [contexts] = lineContexts(
+    [{ section: t("catalog.stock"), ids: stock }],
+    items,
+    props.strings,
+  );
   return (
-    <ItemTipsProvider>
+    <ItemTipsProvider stock>
       <ul className="grid gap-1">
-        {stock.map((item) => (
+        {stock.map((item, index) => (
           <ItemLine
             key={item}
             id={item}
@@ -359,6 +386,7 @@ function MerchantStock(props: {
             loot={loot}
             strings={props.strings}
             section={t("catalog.stock")}
+            context={contexts?.[index]}
           />
         ))}
       </ul>

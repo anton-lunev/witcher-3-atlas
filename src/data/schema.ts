@@ -587,11 +587,23 @@ export const ItemSet = Schema.Struct({
 });
 export type ItemSet = typeof ItemSet.Type;
 
-// What an item tooltip says about one item, from its definition and base abilities.
+// A weapon's or armour piece's main stat and required level follow the player's level: everywhere,
+// or only in a merchant's stock (docs/data-sources.md, Item tooltip).
+export const ItemScaling = Schema.Struct({
+  where: Schema.Literals(["everywhere", "merchants"]),
+  attribute: Schema.optionalKey(Schema.String),
+  nameStringId: Schema.optionalKey(StringId),
+});
+export type ItemScaling = typeof ItemScaling.Type;
+
+// What an item tooltip says about one item, from its definition and base abilities. `level` to
+// `levelMax` is the required level's range where an item's level is drawn from one.
 export const ItemFacts = Schema.Struct({
   typeStringId: Schema.optionalKey(StringId),
   descriptionStringId: Schema.optionalKey(StringId),
   level: Schema.optionalKey(Schema.Int),
+  levelMax: Schema.optionalKey(Schema.Int),
+  scaling: Schema.optionalKey(ItemScaling),
   weight: Schema.optionalKey(Schema.Finite),
   price: Schema.optionalKey(Schema.Int),
   stats: Schema.Array(ItemStat),
