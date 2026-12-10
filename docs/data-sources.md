@@ -1113,6 +1113,20 @@ Artwork against terrain. The water outline in the artwork was compared with the 
 - The height cells are much larger than these differences, so differences near 1 m are not treated as significant.
 - `island_of_mist` gave no usable match (correlation 0.17).
 
+Artwork against buildings. Read on 2026-12-10 with `tools/plan-alignment/run.ts`. It is finer than the terrain test because a building's floor plan is placed from its entity's world transform, which matches the stored trigger outline to within 0.3 m (median). For each building plan, the tool fitted the plan's outline to the red roofs of the finest minimap level by shift, turn and scale. A fit counts when it beats the unshifted plan by 0.3 of roof share and does not stop at a search limit. Values are roofs relative to plans, east then north, in metres, as quartiles.
+
+| World | Fits | East | North |
+|---|---|---|---|
+| `novigrad` | 286 | −2.44, **−1.97**, −1.34 | 1.22, **1.81**, 2.41 |
+| `prolog_village` | 40 | −0.63, **−0.34**, −0.13 | 1.94, **2.16**, 2.50 |
+| `bob` | 27 | −2.25, −0.50, 1.09 | −2.22, −0.03, 1.09 |
+| `skellige` | 22 | −0.59, 0.19, 1.81 | −1.25, 0.34, 1.34 |
+
+- In `novigrad` the shift is the same at every building height (0 to 25 m) and at every floor height (−10 to 80 m). A slanted render would move tall roofs further, so this is an offset of the artwork.
+- The `prolog_village` value repeats the minimap's 2 m north of the painted map and the terrain from the tables above.
+- The tile stage moves the origin of the `novigrad` minimap by the medians, and of `prolog_village` likewise (`ARTWORK_OFFSETS` in `tools/tiles/calibration.ts`). The `novigrad` painted map moves by the same amount less its 0.03 m west and 0.52 m south of the minimap (above): 2.00 m east and 1.29 m south. Pins, plans and quest markers then stand on the buildings the artwork draws.
+- `bob` and `skellige` stay as they are: their medians are under 0.6 m, and so are the terrain values above.
+
 References: none from the web. Every statement comes from files of this installation: the settings table, the `.reddlc`, the `.w2w` files, the three scripts named in the first table, and the disassembled ActionScript of `panel_worldmap.redswf` and `hud_minimap2.redswf`.
 
 Not verified:
@@ -1139,7 +1153,7 @@ How a placed interior leads to its floor picture and to where that picture lies 
 Two things do not exist in the data, and the rest of this section works around them:
 
 - **No explicit entrance link.** Nothing ties an entrance pin or a door to an interior. They can be attached by position only.
-- **No per-picture scale.** The game draws every interior picture at one scale per world. Some pictures were drawn for another world's scale and do not fit their building there.
+- **No per-picture scale.** The game draws every interior picture at one scale per world. Some pictures were drawn for another world's scale and do not fit their building there; the extractor fits them to their trigger outlines (Picture fit, below).
 
 ### What marks an interior
 
@@ -1234,6 +1248,17 @@ Metres per pixel is world size ÷ tile count ÷ interior texture size. World siz
 | `bob` | 8000 ÷ 32 | 0.1220703125 |
 
 **Scale caveat.** Each picture was drawn at one scale, and the game applies the current world's scale to it. A component-kind picture reused in another world does not match the geometry there: `nml_thatched_house_medium_interior_empty` (228 px) fits its 14.2 × 6.2 m box at the White Orchard scale, and in Novigrad the drawn floor is 1.5 times larger than the trigger box. 389 component-kind instances, using 94 pictures, have less than 80% of the drawn floor inside the outline at their world's scale; 190 of them are Novigrad instances that fit the White Orchard scale, and 17 are Skellige instances that do. A per-picture scale that would correct this is a measurement of the research, not stored data.
+
+### Picture fit
+
+The extractor corrects such pictures against the one placement fact that is stored: the trigger outline. It fits each component-kind picture of a region over the outlines of up to 12 of its floors (`fitPicture` in `tools/extract/picture-fit.ts`, applied by `fitPictures` before the plans are read):
+
+- **Scale.** Each world's scale from the table above is a candidate. A picture has one true scale in every region: `nml_thatched_house_small_interior_empty` fits at 0.11401 m per pixel, the Skellige scale, in Velen (×1.245), White Orchard (×1.868) and Toussaint (×0.934). Of the 30 pictures that occur in two or three regions, 26 fit at one scale in all of them; the other four are ships, a ruin and a Skellige house whose two best scales are within 7%.
+- **Turn.** Some pictures draw their building turned inside the picture, by the same angle wherever they are used: `nml_thatched_house_small_interior_empty` by 26.7°, `merchant_ship_02` by 16.8°, `thatched_building_a_destroyed` by 43.6°. The angle is the grid on which the picture's outline edges lie (the mean of four times the Sobel angle of the alpha, weighted by magnitude); it counts when at least 0.4 of the edge weight lies on one grid and it is at least 1° off the picture's axes. Quarter turns are candidates as well.
+- **Choice.** The score is the mean intersection over union of the drawn area (alpha 128 and up) and the outline. Of the candidates within 0.02 of the best, the stored scale wins, then the smallest turn. A correction is made when it gains at least 0.1 and reaches at least 0.6; a small gain is a picture that fits well enough, or an outline that is not the building.
+- The entity kind is left alone: its pictures are aligned to the world axes and drawn at their world's scale (Evidence, below).
+- In build `5.0.0.1145604` it corrects 151 pictures over all regions (136 in scale, 27 in turn; the coverage row `interior-scale` counts them per region). Against the outlines, the plans of corrected pictures go from 99% to 21% with a gross misfit (2 m off, 5° turned or 10% in scale), measured by `tools/plan-alignment/run.ts`.
+- What it does not catch: a trigger much smaller than its building, such as the Novigrad wall towers, and a building whose outline does not tell a half turn apart.
 
 ### Worked cases
 
