@@ -38,6 +38,10 @@ declare module "react" {
   interface CSSProperties {
     "--u"?: string;
     "--h"?: string;
+    "--label-left"?: string;
+    "--label-top"?: string;
+    "--label-width"?: string;
+    "--label-height"?: string;
   }
 }
 
@@ -387,6 +391,7 @@ export function WorldView(props: {
                         : current,
                   )
                 }
+                labelEms={widths.get(each.hub.hub)}
                 card={
                   <RegionCard
                     name={each.name}
@@ -638,6 +643,8 @@ function HubLink(props: {
   readonly open: boolean;
   readonly side: Side;
   readonly card: ReactNode;
+  // The label's measured width per px of type, once it is drawn.
+  readonly labelEms: number | undefined;
   readonly onOpenChange: (open: boolean) => void;
 }): ReactNode {
   const { t } = useTranslation();
@@ -646,6 +653,9 @@ function HubLink(props: {
   const [x, y, width, height] = hub.rest.box;
   const [hitX, hitY, hitWidth] = hit;
   const [labelX, labelY, labelWidth] = hub.label.box;
+  const font = `max(${stagePx(hub.label.size)}, ${LABEL_MIN}rem)`;
+  const labelSpan = `calc(${props.labelEms ?? 0} * ${font})`;
+  const labelRight = stagePx(hitX + hitWidth - (labelX + labelWidth));
   const content = (
     <>
       <img
@@ -661,10 +671,10 @@ function HubLink(props: {
           className="w3-world-label absolute"
           style={{
             top: stagePx(labelY - hitY),
-            fontSize: `max(${stagePx(hub.label.size)}, ${LABEL_MIN}rem)`,
+            fontSize: font,
             ...(hub.label.align === "left"
               ? { left: stagePx(labelX - hitX) }
-              : { right: stagePx(hitX + hitWidth - (labelX + labelWidth)) }),
+              : { right: labelRight }),
           }}
         >
           {/* The label's box takes its taps; its glyphs reach above it, over a neighbour's link. */}
@@ -674,7 +684,17 @@ function HubLink(props: {
     </>
   );
   const className = "w3-world-hub group absolute block";
-  const style = placed(hit, origin);
+  // The focus ring goes round the icon and its label together (world-view.css).
+  const style = {
+    ...placed(hit, origin),
+    "--label-left":
+      hub.label.align === "left"
+        ? stagePx(labelX - hitX)
+        : `calc(100% - ${labelRight} - ${labelSpan})`,
+    "--label-top": stagePx(labelY - hitY),
+    "--label-width": labelSpan,
+    "--label-height": font,
+  };
   if (props.decorative) {
     return (
       <Link

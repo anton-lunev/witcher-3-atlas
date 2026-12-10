@@ -208,7 +208,20 @@ test("a hub lifts its one resting icon with CSS under the pointer and with keybo
   }
   expect(document.activeElement?.matches(":focus-visible")).toBe(true);
   await expect.poll(() => look("Fixture Land")).toEqual(LIFTED);
-  expect(getComputedStyle(linkOf("Fixture Land")).outlineStyle).toBe("solid");
+  // The ring goes round the icon and its label, which hangs outside the link's box.
+  const link = linkOf("Fixture Land");
+  const ring = getComputedStyle(link, "::after");
+  expect(ring.outlineStyle).toBe("solid");
+  const box = link.getBoundingClientRect();
+  const label = link.querySelector("[data-label]")!.getBoundingClientRect();
+  const px = (value: string) => Number.parseFloat(value);
+  expect(box.left + px(ring.left)).toBeLessThanOrEqual(Math.min(box.left, label.left) + 0.5);
+  expect(box.right - px(ring.right)).toBeGreaterThanOrEqual(Math.max(box.right, label.right) - 0.5);
+  expect(box.top + px(ring.top)).toBeLessThanOrEqual(Math.min(box.top, label.top) + 0.5);
+  expect(box.bottom - px(ring.bottom)).toBeGreaterThanOrEqual(
+    Math.max(box.bottom, label.bottom) - 0.5,
+  );
+  expect(label.right > box.right || label.left < box.left || label.bottom > box.bottom).toBe(true);
 });
 
 test("pausing on a hub opens a card with its map's counts and found progress, beside the hub", async () => {
