@@ -5,10 +5,13 @@ import { type Merchant, MerchantsFile } from "../../src/data/schema.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import {
   availabilityOf,
+  type CommunityMerchant,
   communityFamily,
   nameClass,
   readMerchantSources,
+  resolveMerchants,
 } from "../../tools/extract/merchants.ts";
+import { createTagIndex } from "../../tools/extract/quests.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import {
   CELLAR,
@@ -319,4 +322,49 @@ test("an add-on's community file is the twin of the base file of the same name",
     ),
   );
   expect(communityFamily("a/keira_metz.w2comm")).not.toBe(communityFamily("a/keira.w2comm"));
+});
+
+test("an unplaced community source whose file names worlds of several regions is held back; one of this region's world ships unresolved", () => {
+  const game = openGame(gameRoot);
+  try {
+    const sources = readMerchantSources(game);
+    const community = (worlds: ReadonlyArray<string>): CommunityMerchant => ({
+      source: {
+        _tag: "Community",
+        bundle: "startup.bundle",
+        depotPath: "gameplay/community/fixture_wanderer.w2comm",
+        entry: 0,
+        entity: 0,
+      },
+      template: LOST_TRADER,
+      worlds,
+      // No action names a world, so the phase falls back to the file's worlds; nothing places it.
+      phases: [{ names: ["default"], cached: undefined, slots: [] }],
+    });
+    const resolve = (worlds: ReadonlyArray<string>) =>
+      resolveMerchants(
+        { id: data.manifest.id, worldDirs: ["fixture_land"] },
+        {
+          sources: { ...sources, communities: [community(worlds)] },
+          encounters: [],
+          places: createTagIndex(),
+          layerPoints: new Map(),
+          interiors: undefined,
+          hidden: [],
+        },
+        { useString: () => undefined, useKey: () => undefined },
+      );
+    const spanning = resolve(["elsewhere", "fixture_land"]);
+    expect(spanning.file.merchants).toEqual([]);
+    expect(spanning.unplaced.map((source) => source.depotPath)).toEqual([
+      "gameplay/community/fixture_wanderer.w2comm",
+    ]);
+    const local = resolve(["fixture_land"]);
+    expect(local.unplaced).toEqual([]);
+    expect(local.file.merchants.map(({ template, location }) => [template, location])).toEqual([
+      [LOST_TRADER, { _tag: "Unresolved", reason: "no-position" }],
+    ]);
+  } finally {
+    game.close();
+  }
 });

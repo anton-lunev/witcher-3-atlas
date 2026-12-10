@@ -567,6 +567,21 @@ test("an agent finds a notable item and opens the collapsed loot groups on deman
   expect(card().element().textContent).not.toContain("%");
 });
 
+test("the All containers row counts marked containers against the featured file's total, without the full file", async () => {
+  const barrel = "container:fixture-land/W3AnimatedContainer/fixture_barrel";
+  const entry = { manual: { source: "manual", state: "found" } };
+  localStorage.setItem(
+    "atlas.progress",
+    JSON.stringify({ version: 1, entries: { [barrel]: entry } }),
+  );
+  const requests = serve(CATALOG_FILES);
+  await openRegion("/fixture-land");
+  await expect
+    .element(page.getByRole("button", { name: en.catalog.allContainers }))
+    .toHaveAccessibleDescription(fill(en.progress.foundDescription, { found: 1, total: 2 }));
+  expect(requestedUrls(requests)).not.toContain(FULL_REQUEST);
+});
+
 test("an agent changes catalogue filters and guide links", async () => {
   const requests = serve(CATALOG_FILES);
   await openRegion("/fixture-land");

@@ -35,6 +35,7 @@ import { readMapSettings } from "./map-settings.ts";
 import { type RegionSource, expansionOf } from "./regions.ts";
 import {
   type PlacedPicture,
+  alphaOf,
   bakeLevel,
   levelsByPicture,
   locateOnPicture,
@@ -596,7 +597,9 @@ export function floorsOfPins(
  * of two or more unturned pieces joined by `bakeLevel` and written as lossless
  * WebP under `<regionDir>/plans-<hash>`, and the floor of each of `features`
  * by `locateOnPicture`. A plan of one piece is not decoded for its levels; a
- * picture is decoded for the locator only when a position stands in its floor.
+ * picture is decoded for the locator only when a position stands in its floor
+ * and the plans did not decode it. A plan's pictures are dropped after its
+ * levels; the locator, which the later stages keep, holds only their alpha.
  */
 export async function readPlans(
   textures: TextureCache,
@@ -606,16 +609,19 @@ export async function readPlans(
 ): Promise<PlanPass> {
   const known = interiorTextures(textures);
   const floors = index.interiors.flatMap((interior) => interior.floors);
-  const decoded = new Map<FloorId, PlacedPicture | undefined>();
-  const pictureOf = (floor: MappedFloor): PlacedPicture | undefined => {
-    if (decoded.has(floor.id)) return decoded.get(floor.id);
+  const decode = (floor: MappedFloor): PlacedPicture | undefined => {
     const entry = known.get(floor.name.toLowerCase());
-    const placed = entry === undefined ? undefined : { floor, picture: textures.decode(entry) };
-    decoded.set(floor.id, placed);
-    return placed;
+    return entry === undefined ? undefined : { floor, picture: textures.decode(entry) };
   };
+  const alphas = new Map<FloorId, PlacedPicture | undefined>();
+  const keepAlpha = (floor: MappedFloor, placed: PlacedPicture | undefined) => {
+    const alpha = placed === undefined ? undefined : { floor, picture: alphaOf(placed.picture) };
+    alphas.set(floor.id, alpha);
+    return alpha;
+  };
+  const pictureOf = (floor: MappedFloor): PlacedPicture | undefined =>
+    alphas.has(floor.id) ? alphas.get(floor.id) : keepAlpha(floor, decode(floor));
   const floorAt = (position: WorldPosition) => locateOnPicture(floors, pictureOf, position)?.id;
-  const { pinFloors, pinCandidates } = floorsOfPins(index, features, floorAt);
 
   const temporary = join(regionDir, "plans.tmp");
   rmSync(temporary, { recursive: true, force: true });
@@ -631,8 +637,9 @@ export async function readPlans(
       continue;
     }
     const placed = pieces.flatMap((floor): ReadonlyArray<PlacedPicture> => {
-      const entry = known.get(floor.name.toLowerCase());
-      return entry === undefined ? [] : [{ floor, picture: textures.decode(entry) }];
+      const piece = decode(floor);
+      keepAlpha(floor, piece);
+      return piece === undefined ? [] : [piece];
     });
     const levelOf =
       placed.length < 2 ? new Map<string, number>() : levelsByPicture(placed, isBuilding(plan));
@@ -665,6 +672,9 @@ export async function readPlans(
       });
     }
   }
+
+  // After the plans, so the locator finds their pictures' alpha already kept.
+  const { pinFloors, pinCandidates } = floorsOfPins(index, features, floorAt);
 
   let folder: string | undefined;
   if (written.size === 0) {

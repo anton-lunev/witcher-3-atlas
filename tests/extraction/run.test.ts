@@ -324,6 +324,7 @@ test("the strings file holds only the strings a manifest or the legend refers to
       "9000706": "Fixture Wine",
       "9000707": "Fixture Bolt",
       "9000708": "Fixture Lute",
+      "9000709": "Fixture Treasure Chest",
       "9000800": "Fixture Smith",
       "9000801": "Fixture Armorer",
       "9000802": "Fixture Herbalist",
@@ -404,7 +405,7 @@ test("the coverage report counts every family", () => {
     { family: "pin-types", found: 9, emitted: 9, skipped: [] },
     { family: "pins", found: 11, emitted: 11, skipped: [] },
     { family: "pins", region: "fixture-land", found: 11, emitted: 11, skipped: [] },
-    { family: "strings", found: 57, emitted: 57, skipped: [] },
+    { family: "strings", found: 58, emitted: 58, skipped: [] },
     // The 18 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
     { family: "ui-elements", found: 16, emitted: 0, skipped: [] },
   ]);

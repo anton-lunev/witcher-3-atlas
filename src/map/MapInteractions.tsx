@@ -48,10 +48,11 @@ export function MapInteractions(props: MapHandlers): ReactNode {
     clearTimeout(showing.current);
     keep();
     if (overCard.current) return;
-    hiding.current = setTimeout(
-      () => setCard((current) => (current?.pinned ? current : undefined)),
-      CLUSTER_CARD_GRACE_MS,
-    );
+    hiding.current = setTimeout(() => {
+      // A card that holds the focus stays, as a pinned one does, so the focus is not lost with it.
+      if (document.activeElement?.closest("[data-cluster-card]")) return;
+      setCard((current) => (current?.pinned ? current : undefined));
+    }, CLUSTER_CARD_GRACE_MS);
   };
   // A card already shown follows the pointer to the next cluster at once.
   const hoverCluster = useEffectEvent((target: ClusterTarget | undefined) => {

@@ -30,6 +30,7 @@ import type { ExtractContext } from "./run.ts";
 import { pureBitmap, type SvgBitmap, wholeView } from "./svg.ts";
 import { type SwfFrame, type SwfMatrix, type SwfMovie, type SwfPlacement } from "./swf.ts";
 import { applyMatrix, rounded } from "./swf-shapes.ts";
+import { WorldViewMissing } from "./errors.ts";
 
 /** The sprite that holds the backdrop and the hubs, at the stage's scale of the game's universe map. */
 export const UNIVERSE_CLASS = "UniverseMapContainer";
@@ -124,8 +125,9 @@ export function hubCamera(
   };
 }
 
-/** Why the world view cannot be read from `movie`. */
-export class WorldViewMissing extends Error {}
+// A text field's alignment (DefineEditText: 0 left, 1 right, 2 centre, 3 justify); the page draws
+// the first two, the only ones the game's hub labels use.
+const LABEL_ALIGN: Readonly<Record<number, "left" | "right">> = { 0: "left", 1: "right" };
 
 /**
  * The world view of `movie` by the rules of docs/data-sources.md, World view: the backdrop's two
@@ -141,13 +143,15 @@ export function worldView(
   const classOf = new Map([...movie.classes].map(([name, id]) => [id, name]));
   const containerId = movie.classes.get(UNIVERSE_CLASS);
   const container = containerId === undefined ? undefined : movie.characters.get(containerId);
-  if (container?.kind !== "sprite") throw new WorldViewMissing(`no class ${UNIVERSE_CLASS}`);
+  if (container?.kind !== "sprite")
+    throw new WorldViewMissing({ reason: `no class ${UNIVERSE_CLASS}` });
   const display = container.frames[0]?.display ?? [];
   const pixels = new Map<string, SvgBitmap>();
 
   const walk = (placement: SwfPlacement, name: string, options: FrameWalkOptions): WorldPicture => {
     const walked = walkFrame(movie, [placement], sources, options);
-    if ("skipped" in walked) throw new WorldViewMissing(`${name} skipped: ${walked.skipped}`);
+    if ("skipped" in walked)
+      throw new WorldViewMissing({ reason: `${name} skipped: ${walked.skipped}` });
     for (const [key, bitmap] of walked.bitmaps) pixels.set(key, bitmap);
     return { layers: decodeLayers(walked.layers), viewBox: walked.viewBox };
   };
@@ -157,12 +161,13 @@ export function worldView(
     test: (path: ReadonlyArray<string>, placement: SwfPlacement) => boolean,
   ): SwfPlacement => {
     const found = findPlacement(movie, [parent], test, firstFrame);
-    if (found === undefined) throw new WorldViewMissing(`no ${name}`);
+    if (found === undefined) throw new WorldViewMissing({ reason: `no ${name}` });
     return found;
   };
 
   const ref = display.find((placement) => classOf.get(placement.characterId) === BACKDROP_CLASS);
-  if (ref === undefined) throw new WorldViewMissing(`no placement of ${BACKDROP_CLASS}`);
+  if (ref === undefined)
+    throw new WorldViewMissing({ reason: `no placement of ${BACKDROP_CLASS}` });
   const plain: FrameWalkOptions = { allowAlpha: true, dropText: true };
   const backdrop = walk(
     child(
@@ -192,7 +197,8 @@ export function worldView(
   for (const placement of display) {
     if (classOf.get(placement.characterId)?.startsWith(HUB_CLASS_PREFIX) !== true) continue;
     const hub = hubName(placement.name);
-    if (hub === undefined) throw new WorldViewMissing(`no hub name for ${placement.name ?? "#"}`);
+    if (hub === undefined)
+      throw new WorldViewMissing({ reason: `no hub name for ${placement.name ?? "#"}` });
     const area = areas.find((each) => each.flashAreaName === hub && each.worldFound);
     if (area === undefined) {
       omitted.push(hub);
@@ -206,7 +212,7 @@ export function worldView(
     const iconSprite = movie.characters.get(icon.characterId);
     const picture = (label: string): WorldPicture => {
       if (iconSprite?.kind !== "sprite" || labelled(iconSprite.frames, label) === undefined) {
-        throw new WorldViewMissing(`${hub} icon has no frame ${label}`);
+        throw new WorldViewMissing({ reason: `${hub} icon has no frame ${label}` });
       }
       return walk(icon, `${hub} ${label}`, {
         ...plain,
@@ -219,7 +225,14 @@ export function worldView(
       (path) => path.length === 2 && path[1] === "tfLabel",
     );
     const field = movie.characters.get(labelPlacement.characterId);
-    if (field?.kind !== "text") throw new WorldViewMissing(`${hub} label is not a text field`);
+    if (field?.kind !== "text")
+      throw new WorldViewMissing({ reason: `${hub} label is not a text field` });
+    const align = LABEL_ALIGN[field.align];
+    if (align === undefined) {
+      throw new WorldViewMissing({
+        reason: `${hub} label has alignment ${field.align}, not left or right`,
+      });
+    }
     const { matrix } = labelPlacement;
     const [left, top] = applyMatrix(
       matrix,
@@ -239,7 +252,7 @@ export function worldView(
       rest: picture(HUB_FRAMES.rest),
       label: {
         box: [px(left), px(top), px(right - left), px(bottom - top)],
-        align: field.align === 1 ? "right" : "left",
+        align,
         size: px(field.height * scaleOf(matrix)),
       },
     });
@@ -296,7 +309,7 @@ export async function buildWorldView(
     model = worldView(movie, { textures }, areas);
   } catch (error) {
     if (!(error instanceof WorldViewMissing)) throw error;
-    return unresolved(`${error.message}; the start page lists the regions`);
+    return unresolved(`${error.reason}; the start page lists the regions`);
   }
   coverage.source({
     family: "world-view-hubs",
