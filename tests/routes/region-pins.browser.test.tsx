@@ -216,6 +216,24 @@ test("collapsing the legend while the map rests brings back the names it covered
   await expect.poll(() => named).not.toContain(CROSSING);
 });
 
+test("names keep clear of the region switcher row and the closed journal's button", async () => {
+  await open("/fixture-land?x=100&y=50&res=2");
+  await expect.element(showing(5, 6)).toBeVisible();
+  const covers = "[data-map-cover], [data-label-cover]";
+  const switcher = page.getByRole("button", {
+    name: fill(en.region.switch, { name: "Fixture Land" }),
+  });
+  const journal = page.getByRole("button", { name: en.quests.heading, exact: true });
+  await expect.element(journal).toHaveAttribute("aria-expanded", "false");
+  for (const control of [switcher, journal]) {
+    const cover = control.element().closest(covers);
+    expect(cover).not.toBeNull();
+    // The cover is the control's own box, not a column of empty map round it.
+    const { width } = cover!.getBoundingClientRect();
+    expect(width).toBeLessThan(600);
+  }
+});
+
 test("the filter panel shows game names and regional counts for individual pin types", async () => {
   await open("/fixture-land?x=100&y=50&res=2");
   await expect.element(page.getByRole("region", { name: en.filters.heading })).toBeVisible();

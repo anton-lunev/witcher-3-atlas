@@ -671,6 +671,7 @@ function RegionPage(): ReactNode {
           className={`${PART} bg-w3-panel-solid py-1 text-center lg:top-2 lg:left-1/2 lg:max-w-w3-legend-wide lg:-translate-x-1/2 lg:px-2`}
         />
         <div
+          data-label-cover=""
           className={`${PART} flex min-w-0 items-start gap-1 lg:top-2.5 lg:left-15 lg:max-w-w3-legend-wide`}
         >
           <WorldViewLink />
@@ -730,6 +731,7 @@ function RegionPage(): ReactNode {
           {/* A ref that changes on opening runs once per opening, after the panel is laid out. */}
           <div
             ref={questsOpen ? revealParentOnPhone : undefined}
+            data-label-cover=""
             className="pointer-events-auto lg:z-1 lg:col-start-1 lg:row-start-1 lg:justify-self-end"
           >
             <TrackerTitle title={t("quests.heading")} toggle={{ keys: ariaKeys(["quests"]) }} />
