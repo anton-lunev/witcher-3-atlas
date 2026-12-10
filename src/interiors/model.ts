@@ -82,24 +82,6 @@ export function worldToFloor(floor: MappedFloor, point: PlanePoint): FloorPixel 
   return { u: image.width / 2 + a / metresPerPixel, v: image.height / 2 - b / metresPerPixel };
 }
 
-// Prefer the narrowest height range where floor volumes overlap.
-export function locateFloor(
-  index: InteriorIndex,
-  position: { readonly x: number; readonly y: number; readonly z: number },
-): InteriorFloor | undefined {
-  const range = (floor: InteriorFloor): number => floor.maxZ - floor.minZ;
-  return index.interiors
-    .flatMap((interior) => interior.floors)
-    .filter(
-      (floor) =>
-        floor.minZ <= position.z &&
-        position.z <= floor.maxZ &&
-        pointInPolygon(floor.footprint, position),
-    )
-    .toSorted((a, b) => range(a) - range(b) || compareStrings(a.id, b.id))
-    .at(0);
-}
-
 export function findFloor(
   index: InteriorIndex,
   floor: FloorId,

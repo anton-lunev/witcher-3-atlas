@@ -76,11 +76,11 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/.atlas-export",
     "data/coverage.<hash>.json",
     "data/legend.<hash>.json",
+    "data/loot-names.<hash>.json",
     "data/loot.<hash>.json",
-    "data/loot.<hash>.names.json",
     "data/pin-symbols.<hash>.json",
+    "data/regions/fixture-land/container-floors.<hash>.json",
     "data/regions/fixture-land/containers-featured.<hash>.json",
-    "data/regions/fixture-land/containers.<hash>.floors.json",
     "data/regions/fixture-land/containers.<hash>.json",
     "data/regions/fixture-land/features.<hash>.json",
     "data/regions/fixture-land/herbs.<hash>.json",
@@ -100,12 +100,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
   expect(readFileSync(join(out, "data", EXPORT_MARKER), "utf8")).toMatch(
     /^[^\n]*extractor[^\n]*\n$/,
   );
-  const hashed = files.filter(
-    (file) =>
-      file.startsWith("data/") &&
-      !file.endsWith(EXPORT_MARKER) &&
-      !/\.(?:names|floors)\.json$/u.test(file),
-  );
+  const hashed = files.filter((file) => file.startsWith("data/") && !file.endsWith(EXPORT_MARKER));
   for (const name of hashed) {
     expect(name, name).toContain(`.${contentHash(readFileSync(join(out, name)))}.`);
   }
@@ -132,6 +127,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     coverage: expect.stringMatching(/^data\/coverage\.[0-9a-f]{16}\.json$/),
     legend: expect.stringMatching(/^data\/legend\.[0-9a-f]{16}\.json$/),
     loot: expect.stringMatching(/^data\/loot\.[0-9a-f]{16}\.json$/),
+    lootNames: expect.stringMatching(/^data\/loot-names\.[0-9a-f]{16}\.json$/),
     pinSymbols: expect.stringMatching(/^data\/pin-symbols\.[0-9a-f]{16}\.json$/),
     worldView: expect.stringMatching(/^data\/world-view\.[0-9a-f]{16}\.json$/),
   });
@@ -150,6 +146,7 @@ test("the region manifest has the map's bounds and both layers", () => {
     files: {
       containers: expect.stringMatching(/^containers\.[0-9a-f]{16}\.json$/),
       featuredContainers: expect.stringMatching(/^containers-featured\.[0-9a-f]{16}\.json$/),
+      containerFloors: expect.stringMatching(/^container-floors\.[0-9a-f]{16}\.json$/),
       features: expect.stringMatching(/^features\.[0-9a-f]{16}\.json$/),
       herbs: expect.stringMatching(/^herbs\.[0-9a-f]{16}\.json$/),
       interiors: expect.stringMatching(/^interiors\.[0-9a-f]{16}\.json$/),
@@ -266,8 +263,6 @@ test("a tag with a space and capitals is escaped in the ID and exact in sourceTa
         "legendArrowLeft: no class HubMapPinCategoryListRendererRef",
         "legendArrowRight: no class HubMapPinCategoryListRendererRef",
         "legendDisabled: no class HubMapPinCategoryListRendererRef",
-        String.raw`mapCategoryArrowLeft: no child matches /^mcHubMapPinPanel\/mcHubMapPinCategoryButton\/mcArrowLeft$/`,
-        String.raw`mapCategoryArrowRight: no child matches /^mcHubMapPinPanel\/mcHubMapPinCategoryButton\/mcArrowRight$/`,
         String.raw`mapLegendArrowDown: no child matches /^mcHubMapPinPanel\/mcHubMapPinArrowDown$/`,
         String.raw`mapLegendArrowUp: no child matches /^mcHubMapPinPanel\/mcHubMapPinArrowUp$/`,
         "pinGlow: no class PinGlow",
@@ -393,14 +388,14 @@ test("the coverage report counts every family", () => {
       skipped: [{ reason: "repeats a herb of its kind within 0.1 m", count: 1 }],
     },
     { family: "items", found: 10, emitted: 10, skipped: [] },
-    { family: "loot-tables", found: 11, emitted: 11, skipped: [] },
+    { family: "loot-tables", found: 12, emitted: 12, skipped: [] },
     { family: "pin-symbols", found: 12, emitted: 12, skipped: [] },
     { family: "pin-types", found: 8, emitted: 8, skipped: [] },
     { family: "pins", found: 11, emitted: 11, skipped: [] },
     { family: "pins", region: "fixture-land", found: 11, emitted: 11, skipped: [] },
     { family: "strings", found: 49, emitted: 49, skipped: [] },
     // The 18 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
-    { family: "ui-elements", found: 18, emitted: 0, skipped: [] },
+    { family: "ui-elements", found: 16, emitted: 0, skipped: [] },
   ]);
 });
 

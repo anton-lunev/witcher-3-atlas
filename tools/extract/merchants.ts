@@ -3,7 +3,6 @@ import { Order, Schema } from "effect";
 import {
   type CraftsmanLevel,
   type CraftsmanType,
-  type InteriorIndex,
   type Merchant,
   type MerchantCondition,
   MerchantId,
@@ -20,11 +19,11 @@ import {
   type RegionId,
   WorldPosition,
 } from "../../src/data/schema.ts";
-import { locateFloor } from "../../src/interiors/model.ts";
 import { writeHashed } from "../hash.ts";
 import { hiddenAtStart } from "./collectibles.ts";
 import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
+import type { RegionInteriors } from "./interiors.ts";
 import { encodeTag } from "./ids.ts";
 import { stableJson } from "./json.ts";
 import type { LayerVisitor } from "./layers.ts";
@@ -858,18 +857,18 @@ interface NpcSource {
   readonly elsewhere: number;
 }
 
-/** The region's interior instance and floor that hold `position`, as the app picks the floor. */
+/** The region's interior instance and floor that hold `position`, by the shared `floorAt` rule. */
 function interiorAt(
-  interiors: InteriorIndex | undefined,
+  interiors: Pick<RegionInteriors, "index" | "floorAt"> | undefined,
   position: WorldPosition,
 ): MerchantInterior | undefined {
   if (interiors === undefined) return undefined;
-  const floor = locateFloor(interiors, position);
-  if (floor === undefined) return undefined;
-  const instance = interiors.interiors.find((interior) =>
-    interior.floors.some((each) => each.id === floor.id),
+  const floorId = interiors.floorAt(position);
+  if (floorId === undefined) return undefined;
+  const instance = interiors.index.interiors.find((interior) =>
+    interior.floors.some((each) => each.id === floorId),
   );
-  return instance === undefined ? undefined : { instanceId: instance.id, floorId: floor.id };
+  return instance === undefined ? undefined : { instanceId: instance.id, floorId };
 }
 
 /** The input of the merchant stage of one region. */
@@ -879,7 +878,7 @@ export interface MerchantStageInput {
   readonly places: TagIndex;
   /** `MerchantCollector.actionPoints` of the region. */
   readonly layerPoints: ReadonlyMap<string, ReadonlyArray<TaggedPlace>>;
-  readonly interiors: InteriorIndex | undefined;
+  readonly interiors: Pick<RegionInteriors, "index" | "floorAt"> | undefined;
   readonly hidden: ReadonlyArray<string>;
 }
 

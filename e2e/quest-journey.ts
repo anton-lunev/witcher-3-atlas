@@ -6,7 +6,6 @@ export type JourneyStage =
   | "1-quest"
   | "2-revealed"
   | "3-entrance"
-  | "4-layer"
   | "5-floor"
   | "6-reload"
   | "7-back";
@@ -28,8 +27,8 @@ export const param = (page: Page, name: string): string | null =>
   new URL(page.url()).searchParams.get(name);
 
 /**
- * Search a quest, reveal it, follow its indoor objective to the entrance, switch artwork, open the
- * floor with the objective's marker, reload, and go back one choice at a time.
+ * Search a quest, reveal it, follow its indoor objective to the entrance, open the floor with the
+ * objective's marker, reload, and go back one choice at a time.
  *
  * `after("5-floor")` runs while the dialog is open and before the objective's marker is looked
  * for, so a caller can choose the objective's floor first.
@@ -73,16 +72,6 @@ export async function questJourney(
   expect(param(page, "floor")).toBeNull();
   await after("3-entrance");
 
-  // Switch artwork.
-  const layerValue = page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status");
-  const target = (await layerValue.textContent()) === en.map.layer.outdoor ? "regional" : "outdoor";
-  // With two layers, the next one is the other one.
-  await page.getByRole("button", { name: en.map.layerNext }).click();
-  await expect(layerValue).toHaveText(en.map.layer[target]);
-  await expect.poll(() => param(page, "layer")).toBe(target);
-  expect(param(page, "sel")).toBe(selected);
-  await after("4-layer");
-
   // Open the floor and find the indoor objective on it.
   await page.getByRole("button", { name: en.feature.open }).click();
   const dialog = page.getByRole("dialog");
@@ -99,7 +88,6 @@ export async function questJourney(
   expect(param(page, "quest")).toBe(quest);
   expect(param(page, "sel")).toBe(selected);
   expect(param(page, "floor")).toBe(floor);
-  expect(param(page, "layer")).toBe(target);
   // From 64 rem the quest panel starts open on every page load; below it, it starts closed and
   // the tracker shows the quest instead.
   const panelOpen = await page.evaluate(() => matchMedia("(min-width: 64rem)").matches);
@@ -112,13 +100,12 @@ export async function questJourney(
   ).toBeVisible();
   await after("6-reload");
 
-  // Back: one choice at a time. The layer switch added no entry.
+  // Back: one choice at a time.
   await page.goBack();
   await expect.poll(() => param(page, "floor")).toBeNull();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(param(page, "sel")).toBe(selected);
   expect(param(page, "quest")).toBe(quest);
-  expect(param(page, "layer")).toBe(target);
   // With the dialog closed, open a closed panel, so that the last step finds the quest list.
   if (!panelOpen) await panelToggle.click();
 

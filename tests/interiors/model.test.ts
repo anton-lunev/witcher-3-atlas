@@ -6,11 +6,10 @@ import {
   entranceFloors,
   findFloor,
   isMapped,
-  locateFloor,
   pointInPolygon,
   worldToFloor,
 } from "../../src/interiors/model.ts";
-
+import { locateOnPicture } from "../../tools/extract/plan-levels.ts";
 import { entrance, index, interior, rect } from "../builders.ts";
 
 const CAVE = {
@@ -152,10 +151,23 @@ test("the werewolf lair's entrance pin maps to pixel (397.9, 171.2) of its pictu
   expect(pixel.v).toBeCloseTo(171.151, 2);
 });
 
+// Without pictures at hand the shared floor rule is the footprint and height range alone.
+const locateFloor = (
+  of: ReturnType<typeof index>,
+  position: { readonly x: number; readonly y: number; readonly z: number },
+) =>
+  locateOnPicture(
+    of.interiors.flatMap(({ floors }) => floors),
+    () => undefined,
+    position,
+  );
+
 test("locateFloor tells stacked floors apart by height", () => {
   expect(locateFloor(INDEX, { x: -100, y: -150, z: 21 })?.id).toBe("house.1");
   expect(locateFloor(INDEX, { x: -100, y: -150, z: 24 })?.id).toBe("house.2");
-  expect(locateFloor(INDEX, { x: -100, y: -150, z: 22.9 })).toBeUndefined();
+  // Up to 0.12 m under a floor's bottom stands on it; above its top does not.
+  expect(locateFloor(INDEX, { x: -100, y: -150, z: 22.9 })?.id).toBe("house.2");
+  expect(locateFloor(INDEX, { x: -100, y: -150, z: 22.85 })).toBeUndefined();
   expect(locateFloor(INDEX, { x: -100, y: -150, z: 23 })?.id).toBe("house.2");
   expect(locateFloor(INDEX, { x: -103.5, y: -150, z: 24 })?.id).toBe("house.2");
   expect(locateFloor(INDEX, { x: -103.5, y: -150, z: 21 })).toBeUndefined();

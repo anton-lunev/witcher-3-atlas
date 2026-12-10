@@ -1,7 +1,4 @@
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { Order, Schema } from "effect";
-import { relatedFile } from "../../src/data/catalog-files.ts";
 import {
   type LootEntry,
   LootFile,
@@ -323,13 +320,13 @@ const byName = Order.String;
  * tables a shipped container, herb or merchant draws from) can give carries its name, marked
  * for the strings file. Adds the `loot-tables` and `items` coverage rows, an unresolved row
  * per item a table names that no file defines, per used item without a name, and per
- * `items_plus` file that differs. Returns the file name, relative to the data folder.
+ * `items_plus` file that differs. Returns the file names relative to the data folder.
  */
 export function buildLoot(
   context: ExtractContext,
   index: LootIndex,
   used: ReadonlySet<string>,
-): string {
+): { readonly file: string; readonly names: string } {
   const { coverage } = context;
   const usedItems = new Set<string>();
   const missing = new Map<string, Array<string>>();
@@ -401,12 +398,13 @@ export function buildLoot(
     ],
   });
   const file = decodeLoot({ files: index.files, items, tables });
-  const path = writeHashed(context.dataDir, "loot", "json", stableJson(encodeLoot(file)));
   const names = Object.fromEntries(
     items.flatMap(({ id, nameStringId }) =>
       nameStringId === undefined ? [] : [[id, nameStringId] as const],
     ),
   );
-  writeFileSync(join(context.dataDir, relatedFile(path, "names")), stableJson(names));
-  return path;
+  return {
+    file: writeHashed(context.dataDir, "loot", "json", stableJson(encodeLoot(file))),
+    names: writeHashed(context.dataDir, "loot-names", "json", stableJson(names)),
+  };
 }

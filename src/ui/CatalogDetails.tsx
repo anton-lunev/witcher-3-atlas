@@ -29,7 +29,7 @@ const QUALITY = new Map<number, string>([
   [2, "text-w3-quality-master"],
   [3, "text-w3-quality-magic"],
   [4, "text-w3-quality-relic"],
-  [5, "text-w3-quality-witcher"],
+  [5, "text-w3-quality-set"],
 ]);
 
 function ItemName(props: {
@@ -37,9 +37,9 @@ function ItemName(props: {
   readonly fallback: string;
   readonly strings: StringsFile | undefined;
 }): ReactNode {
-  const quality = props.item?.quality;
+  const quality = props.item?.quality ?? 1;
   return (
-    <span className={quality === undefined ? undefined : QUALITY.get(quality)}>
+    <span className={QUALITY.get(quality)}>
       {plainGameText(textOf(props.strings, props.item?.nameStringId) ?? props.fallback)}
     </span>
   );

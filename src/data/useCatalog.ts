@@ -28,6 +28,7 @@ import {
   containerDetails,
   containerId,
   containerName,
+  containerPin,
   containerSymbol,
   featureId,
   filterKind,
@@ -90,44 +91,59 @@ export function useCatalog(
   const lootResult = useOptionalDataAtom(allContainers || wantsContainer, lootAtom);
   const loot = successOf(lootResult);
   const containerPins =
-    (full ?? featured)?.containers.flatMap((container) => {
-      if (container.pins !== undefined) return [];
-      const id = containerId(region, container.id);
-      const visible =
-        container.notable !== undefined ||
-        (allContainers && !hiddenKinds.includes(filterKind(container.kind)));
-      if (!visible && id !== selected) return [];
-      const floor =
-        container.floor === undefined ? undefined : (full ?? featured)?.floors[container.floor];
-      return [
-        catalogFeature(
-          id,
-          containerSymbol(container.kind),
-          containerName(container.kind),
-          container.position,
-          floor?.floor,
-        ),
-      ];
-    }) ?? [];
-  const merchantPins = Array.from(merchantPhases, ([id, { merchant, phase, index }]) => {
-    if ((index > 0 && id !== selected) || merchants === undefined) return [];
+    featured?.containers.flatMap((container) =>
+      container.notable === undefined || container.pins !== undefined
+        ? []
+        : [containerPin({ container, file: featured })],
+    ) ?? [];
+  const extraContainers =
+    !allContainers || full === undefined
+      ? []
+      : full.containers.flatMap((container) =>
+          container.notable !== undefined ||
+          container.pins !== undefined ||
+          hiddenKinds.includes(filterKind(container.kind))
+            ? []
+            : [containerPin({ container, file: full })],
+        );
+  const merchantPin = (
+    id: FeatureId,
+    merchant: Merchant,
+    phase: MerchantPhase,
+  ): Feature | undefined => {
+    if (merchants === undefined) return undefined;
     const at = merchantPosition(phase.location);
     const name = merchantName(merchant, merchants, strings);
     return at === undefined
-      ? []
-      : [
-          catalogFeature(
-            id,
-            merchant.pinType,
-            name,
-            at,
-            phase.interior?.floorId,
-            merchant.expansion,
-          ),
-        ];
-  }).flat();
+      ? undefined
+      : catalogFeature(id, merchant.pinType, name, at, phase.interior?.floorId, merchant.expansion);
+  };
+  const merchantPins =
+    merchants?.merchants.flatMap(
+      (merchant) => merchantPin(phaseId(merchant, 0), merchant, merchant) ?? [],
+    ) ?? [];
   const pins = containerPins.concat(merchantPins);
-  const herbPins = herbFeatures(rows, pickedHerbs, herb, strings);
+  const herbPins = herbFeatures(rows, pickedHerbs, strings);
+  let selectionPin: Feature | undefined;
+  if (vendor !== undefined && vendor.index > 0 && selected !== undefined) {
+    selectionPin = merchantPin(selected, vendor.merchant, vendor.phase);
+  } else if (herb !== undefined && !pickedHerbs.includes(herb.kind.item)) {
+    selectionPin = catalogFeature(
+      herb.id,
+      "Herb",
+      herbName(herb.kind, strings),
+      herb.position,
+      herb.floorId,
+    );
+  } else if (
+    container !== undefined &&
+    container.container.pins === undefined &&
+    container.container.notable === undefined &&
+    (!allContainers || hiddenKinds.includes(filterKind(container.container.kind)))
+  ) {
+    selectionPin = containerPin(container);
+  }
+  const selectionPins = selectionPin === undefined ? [] : [selectionPin];
   const searchContainers =
     featured?.containers.flatMap((container) => {
       const aliases = [
@@ -234,6 +250,8 @@ export function useCatalog(
     herbs: herbs?.kinds,
     merchants,
     pins,
+    extraContainers,
+    selectionPins,
     herbPins,
     herbLabels: EMPTY_LABELS,
     vendor,

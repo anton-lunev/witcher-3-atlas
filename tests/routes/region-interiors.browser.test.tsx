@@ -98,6 +98,8 @@ const FILES: Readonly<Record<string, unknown>> = {
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
+  // A floor in the URL opens its plan in the dialog while indoor maps are off.
+  localStorage.setItem("atlas.interiorsOnMap", "false");
   await page.viewport(1280, 800);
   serve(FILES);
   // Not recordImages: tiles get the transparent pixel, a floor picture keeps its own source so its src can be asserted

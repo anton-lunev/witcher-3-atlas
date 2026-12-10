@@ -185,7 +185,7 @@ test("the loot file holds every table and every named item, and names only the i
     };
     const written = buildLoot(stage, index, new Set(["chest", "crate", "_store__smith"]));
     return {
-      file: Schema.decodeUnknownSync(LootFile)(readJson(join(context.dataDir, written))),
+      file: Schema.decodeUnknownSync(LootFile)(readJson(join(context.dataDir, written.file))),
       coverage: context.coverage.build("0.0.0.1"),
     };
   });

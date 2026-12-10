@@ -10,7 +10,7 @@ import {
   stringsAtom,
   successOf,
 } from "./atlas-data.ts";
-import { pinTypeName, textOf } from "./names.ts";
+import { pinTypeLabel, textOf } from "./names.ts";
 import type { FeatureId, FeaturesFile, RegionId, StringsFile } from "./schema.ts";
 
 // Only a pin with a name of its own is labelled (docs/ui.md section 7.2).
@@ -39,7 +39,11 @@ export const regionNamesAtom = Atom.family((region: RegionId) =>
     const legend = successOf(get(legendAtom));
     const entries =
       successOf(featuresResult)?.features.flatMap((feature): ReadonlyArray<SearchEntry> => {
-        const text = labels.get(feature.id) ?? pinTypeName(feature.pinType, strings, legend);
+        const text =
+          labels.get(feature.id) ??
+          (strings === undefined || legend === undefined
+            ? undefined
+            : pinTypeLabel(feature.pinType, strings, legend));
         if (text === undefined) return [];
         return [
           {

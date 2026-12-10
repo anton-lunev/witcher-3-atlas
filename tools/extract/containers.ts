@@ -1,7 +1,5 @@
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { Order, Schema } from "effect";
-import { floorContainerRows, relatedFile } from "../../src/data/catalog-files.ts";
+import { floorContainerRows } from "../../src/data/catalog-files.ts";
 import {
   type Container,
   type ContainerFlag,
@@ -9,7 +7,6 @@ import {
   ContainersFile,
   type ContainerTemplate,
   type Feature,
-  type InteriorIndex,
   type NotableRule,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
@@ -22,6 +19,7 @@ import {
 } from "./collectibles.ts";
 import { centimetres } from "./herbs.ts";
 import { encodeTag } from "./ids.ts";
+import type { RegionInteriors } from "./interiors.ts";
 import { stableJson } from "./json.ts";
 import {
   DEFAULT_PICK,
@@ -31,7 +29,7 @@ import {
   TREASURE_HUNT_CLASS,
   type TemplateLoot,
   createNearIndex,
-  floorOf,
+  floorLocator,
   kindByName,
   numberedTags,
 } from "./loot-placements.ts";
@@ -207,6 +205,7 @@ export interface RegionContainers {
   readonly file: string;
   /** `containers-featured.<hash>.json`: the notable containers and those a pin shows. */
   readonly featured: string;
+  readonly floors: string;
   /** The loot tables the containers draw from. */
   readonly tables: ReadonlySet<string>;
 }
@@ -231,7 +230,7 @@ export function buildContainers(
   containers: ReadonlyArray<LootPlacement>,
   tally: Readonly<PlacementTally>,
   features: ReadonlyArray<Feature>,
-  interiors: InteriorIndex | undefined,
+  interiors: Pick<RegionInteriors, "index" | "floorAt"> | undefined,
   loot: LootIndex,
   layerHashes: ReadonlyMap<string, string>,
 ): RegionContainers {
@@ -242,6 +241,7 @@ export function buildContainers(
   const places = createNearIndex(REPEAT_METRES);
   // The Collectibles rule, so each hollow tree and beehive pin keeps exactly its own container.
   const collectiblePlaces = createNearIndex(REPEAT_DISTANCE, { strict: true });
+  const floorOf = floorLocator(interiors);
   const drafts: Array<ContainerDraft> = [];
   for (const placement of containers.toSorted(byVisibilityAndPlace)) {
     const { template } = placement;
@@ -287,7 +287,7 @@ export function buildContainers(
       template,
       flags,
       guaranteed: guaranteedEntries(template, placement.pick ?? template.pick, loot),
-      interior: floorOf(interiors, placement.position),
+      interior: floorOf(placement.position),
     });
   }
   for (const [name, count] of unknownNames) {
@@ -464,10 +464,9 @@ export function buildContainers(
       ),
     ),
   );
-  const file = writeHashed(regionDir, "containers", "json", stableJson(encodeContainers(all)));
-  writeFileSync(join(regionDir, relatedFile(file, "floors")), stableJson(floorContainerRows(all)));
   return {
-    file,
+    file: writeHashed(regionDir, "containers", "json", stableJson(encodeContainers(all))),
+    floors: writeHashed(regionDir, "container-floors", "json", stableJson(floorContainerRows(all))),
     featured: writeHashed(
       regionDir,
       "containers-featured",

@@ -5,7 +5,7 @@ import VectorLayer from "ol/layer/Vector";
 import { Projection } from "ol/proj";
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
-import { clusterMembers } from "../../src/map/features.ts";
+import { NO_INDOOR, clusterMembers } from "../../src/map/features.ts";
 import { FeatureLayer } from "../../src/map/FeatureLayer.tsx";
 import { MapContext } from "../../src/map/MapContext.ts";
 import "../../src/index.css";
@@ -57,6 +57,7 @@ test.each([
           selected={undefined}
           art={ART}
           labels={new Map()}
+          indoor={NO_INDOOR}
         />
       </MapContext.Provider>,
     );

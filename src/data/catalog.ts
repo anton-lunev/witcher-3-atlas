@@ -120,6 +120,17 @@ export interface ContainerDetails {
   readonly file: ContainersFile;
 }
 
+export function containerPin({ container, file }: ContainerDetails): Feature {
+  const floor = container.floor === undefined ? undefined : file.floors[container.floor]?.floor;
+  return catalogFeature(
+    containerId(file.region, container.id),
+    containerSymbol(container.kind),
+    containerName(container.kind),
+    container.position,
+    floor,
+  );
+}
+
 const containersByFile = new WeakMap<ContainersFile, ReadonlyMap<FeatureId, ContainerDetails>>();
 const emptyContainers: ReadonlyMap<FeatureId, ContainerDetails> = new Map();
 
@@ -197,7 +208,6 @@ const pinsByPick = new WeakMap<
   {
     readonly rows: HerbRows;
     readonly strings: StringsFile | undefined;
-    readonly extra: HerbPoint | undefined;
     readonly pins: ReadonlyArray<Feature>;
   }
 >();
@@ -205,19 +215,14 @@ const pinsByPick = new WeakMap<
 export function herbFeatures(
   rows: HerbRows,
   picks: ReadonlyArray<ItemId>,
-  selected: HerbPoint | undefined,
   strings: StringsFile | undefined,
 ): ReadonlyArray<Feature> {
-  const extra =
-    selected !== undefined && !picks.includes(selected.kind.item) ? selected : undefined;
   const cached = pinsByPick.get(picks);
-  if (cached?.rows === rows && cached.strings === strings && cached.extra === extra)
-    return cached.pins;
+  if (cached?.rows === rows && cached.strings === strings) return cached.pins;
   const points = picks.flatMap((kind) => rows.byKind.get(kind) ?? []);
-  if (extra !== undefined) points.push(extra);
   const pins = points.map((point) =>
     catalogFeature(point.id, "Herb", herbName(point.kind, strings), point.position, point.floorId),
   );
-  pinsByPick.set(picks, { rows, strings, extra, pins });
+  pinsByPick.set(picks, { rows, strings, pins });
   return pins;
 }

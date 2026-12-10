@@ -185,7 +185,6 @@ afterEach(async () => {
 });
 const open = async (url: string) => (await openApp(url)).screen;
 const sel = (): string | null => new URLSearchParams(location.search).get("sel");
-const layerValue = () => page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status");
 const storedView = (): unknown =>
   JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null");
 
@@ -369,23 +368,21 @@ test("on a phone the filter panel is closed until the Filters button is pressed"
   await clickMapUntil(() => sel() === CROSSING);
 });
 
-test("a move stores the view with its layer, and a later visit without a view returns to it", async () => {
-  const first = await open("/fixture-land?x=100&y=50&res=4&layer=outdoor");
-  await expect.poll(storedView).toEqual({ x: 100, y: 50, res: 4, layer: "outdoor" });
+test("a move stores the view, and a later visit without a view returns to it", async () => {
+  const first = await open("/fixture-land?x=100&y=50&res=4");
+  await expect.poll(storedView).toEqual({ x: 100, y: 50, res: 4 });
   await first.unmount();
   await open("/fixture-land");
-  await expect.poll(() => location.search).toBe("?x=100&y=50&res=4&layer=outdoor");
-  await expect.element(layerValue()).toHaveTextContent(en.map.layer.outdoor);
+  await expect.poll(() => location.search).toBe("?x=100&y=50&res=4");
 });
 
-test("a link that names a view or a layer is not replaced by the stored view", async () => {
+test("a link that names a view is not replaced by the stored view, and a view stored with the retired layer still returns", async () => {
   localStorage.setItem(
     "atlas.view.fixture-land",
     JSON.stringify({ x: 100, y: 50, res: 4, layer: "outdoor" }),
   );
   const first = await open("/fixture-land?x=-50&y=20&res=8");
-  await expect.element(layerValue()).toHaveTextContent(en.map.layer.regional);
-  await expect.poll(storedView).toEqual({ x: -50, y: 20, res: 8, layer: "regional" });
+  await expect.poll(storedView).toEqual({ x: -50, y: 20, res: 8 });
   expect(location.search).toBe("?x=-50&y=20&res=8");
   await first.unmount();
   localStorage.setItem(
@@ -393,7 +390,7 @@ test("a link that names a view or a layer is not replaced by the stored view", a
     JSON.stringify({ x: 100, y: 50, res: 4, layer: "outdoor" }),
   );
   await open("/fixture-land?layer=regional");
-  await expect.poll(() => location.search).toBe("?x=0&y=0&res=2&layer=regional");
+  await expect.poll(() => location.search).toBe("?x=100&y=50&res=4");
 });
 
 const chooseCrossing = async (): Promise<void> => {
@@ -523,7 +520,7 @@ test("the search entries keep their identity when the camera moves", async () =>
     search: (prev) => ({ ...prev, x: 100, y: 50 }),
     replace: true,
   });
-  await expect.poll(storedView).toEqual({ x: 100, y: 50, res: 2, layer: "regional" });
+  await expect.poll(storedView).toEqual({ x: 100, y: 50, res: 2 });
   await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
   expect(searchBox.mock.lastCall?.[0].entries).toBe(before?.[0].entries);
 });

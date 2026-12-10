@@ -178,15 +178,7 @@ export default interface Resources {
         "numbered": "{{name}} {{number}}",
         "row": "{{name}} (map pin)"
       },
-      "label": "Region view",
-      "layer": {
-        "outdoor": "Outdoor minimap",
-        "regional": "Regional map",
-        "unavailable": "{{name}} is not available"
-      },
-      "layerNext": "Next artwork",
-      "layerPrevious": "Previous artwork",
-      "layerSwitch": "Terrain style"
+      "label": "Region view"
     },
     "nav": {
       "about": "About",
@@ -264,14 +256,12 @@ export default interface Resources {
         "close": "Close",
         "filters": "Filters",
         "help": "Key guide",
-        "layer": "Map layer",
         "quests": "Quests",
         "search": "Search"
       },
       "keys": {
         "space": "Space"
       },
-      "layer": "Switch to the next map layer",
       "open": "Key guide",
       "quests": "Open or close the quest panel",
       "search": "Go to the search field",

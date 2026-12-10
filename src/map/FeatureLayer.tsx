@@ -9,10 +9,12 @@ import {
   setLayerFilters,
   setLayerFeatures,
   setLayerGrouping,
+  setLayerIndoor,
   setLayerLabels,
   setLayerSelection,
   setLayerSplitResolution,
   splitResolution,
+  type IndoorPins,
 } from "./features.ts";
 import { useMap } from "./MapContext.ts";
 import type { PinArtSet } from "./pin-art.ts";
@@ -25,6 +27,7 @@ export function FeatureLayer(props: {
   readonly art: PinArtSet | undefined;
   readonly labels: ReadonlyMap<FeatureId, string>;
   readonly forceGrouping?: boolean;
+  readonly indoor: IndoorPins;
 }): null {
   const map = useMap();
   const grouped = useAtomValue(groupPinsAtom);
@@ -61,5 +64,8 @@ export function FeatureLayer(props: {
   useEffect(() => {
     setLayerLabels(layer, props.labels);
   }, [layer, props.labels]);
+  useEffect(() => {
+    setLayerIndoor(layer, props.indoor);
+  }, [layer, props.indoor]);
   return null;
 }

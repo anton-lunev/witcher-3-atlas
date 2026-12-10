@@ -2,7 +2,7 @@ import { useAtom } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { categoryName, pinTypeName } from "../data/names.ts";
+import { categoryName, pinTypeLabel } from "../data/names.ts";
 import { Expansion, type LegendFile, type StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { CATEGORIES, categoryOf, type CategoryId } from "../map/categories.ts";
@@ -51,13 +51,10 @@ export function MapFilters(props: {
   };
   const { counts } = props;
   const expansions = Expansion.literals.filter((id) => counts.expansions[id] > 0);
-  const legendNames = new Map(
-    props.legend?.pinTypes.map(({ pinType }) => [
-      pinType,
-      pinTypeName(pinType, props.strings, props.legend),
-    ]),
-  );
-  const pinTypes = new Set([...legendNames.keys(), ...counts.pinTypes.keys()]);
+  const pinTypes = new Set([
+    ...(props.legend?.pinTypes.map(({ pinType }) => pinType) ?? []),
+    ...counts.pinTypes.keys(),
+  ]);
   const setAllPins = (shown: boolean): void =>
     setFilters((current) => ({
       ...current,
@@ -76,7 +73,7 @@ export function MapFilters(props: {
       <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
         <div className="grid items-start gap-1 lg:grid-cols-2">
           <GroupPinsSetting />
-          {props.onResetCatalog === undefined ? null : <GuideLinksSetting />}
+          <GuideLinksSetting />
         </div>
         <div className="flex flex-wrap gap-1">
           <Button className={ACTION} onClick={() => setAllPins(true)}>
@@ -142,8 +139,7 @@ export function MapFilters(props: {
             </h3>
             <div className={FILTER_GRID}>
               {rows.map(({ pinType, number, shown }) => {
-                const name =
-                  legendNames.get(pinType) ?? pinType.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+                const name = pinTypeLabel(pinType, props.strings, props.legend);
                 const symbol = props.art?.symbols.get(pinType);
                 return (
                   <FilterRow

@@ -1306,7 +1306,8 @@ These are the atlas's own derivations, written by the extractor into the interio
 - **Plans.** Entity-kind pieces that share their layer and picture name stem and lie within 10 m of each other form one plan, as the app groups them (`src/interiors/plans.ts`, shared by both). The plan's ID is its first interior's ID.
 - **Levels.** Each mapped floor of a plan gets `level`, from the decoded pictures' drawn pixels, not the trigger boxes. The rule and its thresholds are in `docs/ui.md` section 6.17. Over all regions, 44 of 279 plans of two or more pieces get a different level count than the box rule gave: 25 go from 2 levels to 1, 9 from 1 to 2, 4 from 3 to 2, 4 from 2 to 3 and 2 from 1 to 3. q111's cave becomes one level; the noonwraith tower keeps 6.
 - **Joined level pictures.** `levelImages` lists, per plan and level of two or more unturned pieces of one scale, one lossless WebP in a hashed `plans-<hash>` folder, with its world centre and metres per pixel.
-- **Indoor pins.** A feature gets `floorId` when it stands inside a floor's footprint and height range and within 1 m of a drawn pixel of that floor's picture; the narrowest height range wins. Entrance pins of an interior get none. The coverage rows `indoor-pins` (skipped: `off-picture`) and `plan-level-images` (skipped: `turned-pieces`) count them.
+- **Indoor pins.** A feature gets `floorId` when it stands inside a floor's footprint and height range and, for a floor with a picture, within 1 m of a drawn pixel of it; a floor without a picture counts by its box. The height range reaches `FLOOR_TOLERANCE_METRES` (0.12 m) below the floor's bottom, for every kind of object. The floor nearest in height wins, then the narrowest height range. Quest locations take their `floorId` by the same rule (`locateOnPicture`), so a quest marker and a pin at one spot share a floor. A picture is decoded for this only when a position stands in its floor. Entrance pins of an interior and fast-travel pins (`RoadSign`, `Harbor`) get none: a signpost is outdoors by design even when a floor box holds it. Quest locations keep the box rule for a floor without a picture. The coverage rows `indoor-pins` (found: pins inside any floor's box; skipped: `off-picture`) and `plan-level-images` (skipped: `turned-pieces`) count them.
+- **Height tolerance.** An object standing on a floor can sit a little below the floor's bottom. Measured on the real data (build 5.0.0.1145604) over every object in a floor's footprint but in no floor's height range: pins, quest places, herbs and containers below the nearest floor bottom are dense up to 0.12 m, about 10 containers per centimetre, and thin to 1 or 2 per centimetre past it, the scatter of objects that are simply elsewhere; quest places fall within 0.04 m and pins within 0.05 m. So 0.12 m. With it, the objects given a floor: containers 7,369 to 7,496, herbs 1,359 to 1,372, quest locations 947 to 981, pins 97 to 99 (a Skellige treasure and a Toussaint bed); no object already on a floor changed floor. The earlier loot slack of 0.5 m each way also took in objects up to 0.5 m over the ceiling or under the floor, past the dense band.
 
 ### Evidence for the placement rules
 
@@ -1381,7 +1382,7 @@ Other maps, which are collected by hand: MapGenie lists 54 hollow trees and 25 b
 
 Every loot table and item the game defines is read from XML files in the bundles (`tools/extract/xml.ts`, `tools/extract/loot.ts`) and written once for the whole atlas to `data/loot.<hash>.json` (`LootFile`). Containers, herbs and merchants name their tables there.
 
-The exporter also writes `loot.<hash>.names.json`, a projection from item IDs to English string IDs keyed to the loot file. Search can resolve a notable item's name before loading its table.
+The exporter writes `loot-names.<hash>.json` with its own content hash and lists it as `lootNames` in the entry manifest. Search can resolve a notable item's name before loading its table.
 
 ### The XML files
 
@@ -1392,6 +1393,10 @@ The exporter also writes `loot.<hash>.names.json`, a projection from item IDs to
 - **C3, `items` against `items_plus`.** `gameplay/items_plus/` is probably the New Game+ set: 192 extra items all named `NGP …`, and 261 name keys changed to `item_name_newgame_*`. The atlas reads `items/` only. Each `items_plus` file whose tables or items differ from its `items` twin, or that has no twin, is an `items-plus` row of the coverage report's unresolved list, with the counts of changed, added and removed definitions: 45 files on this build. Not verified: one item's name in a New Game+ save.
 
 ### Items
+
+| Tooltip detail | Source |
+|---|---|
+| Item-name colour by quality and the common fallback | `guiTooltipComponent.ws`, `GetItemRarityDescription` lines 1604–1616 and the tooltip `ItemName` assignment at line 644. `inventoryComponent.ws` lines 5101–5103 turns quality 0 into quality 1. See [UI quality colours](ui.md#22-the-complete-list). |
 
 - **Quality** is the highest `<quality min>` of the item's base abilities, from any of the files; only a whole number from 1 to 5 is kept. The game treats quality 4 and above as relic or better (`components/inventoryComponent.ws` lines 801–804 and 5089–5106 request an autosave when such an item or a `Quest` item is picked up).
 - **Quest item:** the tag `Quest` in `<tags>`.
@@ -1431,7 +1436,7 @@ A container is a placed entity whose template has a loot parameter (`tools/extra
 - **Unknown tables.** A container all of whose tables are in no loot file is left out (`unknown-loot-name`); one with some known tables keeps those.
 - **Kind.** A beehive or hollow tree by the rules of Collectibles; otherwise from the template's file name, then its folder: `corpse|remains|body|dead`, `barrel`, `chest|trunk`, `sack|bag`, `crate|box`, else `other`. `other` holds market bundles, cupboards, bookshelves, shelves and baskets.
 - **Flags.** `quest-layer` for a layer under a `quest/` or `quests/` folder (C1: many are props of one quest phase; the extractor has no layer-activation model). `hidden-at-start` for a layer group hidden at start (Collectibles). `locked` from the placement's `lockedByKey`, else its template's; `key` the item that opens it. `looting-disabled` from `disableLooting`. `factOnOpen` from `factOnContainerOpened`.
-- **Floor.** The floor of an interior whose footprint holds the container and whose height range, widened by 0.5 m each way, holds its height; of several, the nearest in height, then the lowest floor ID.
+- **Floor.** The floor by the indoor pins' rule (`locateOnPicture`, Indoor pins above), so a container, a herb, a pin and a quest marker at one spot share a floor.
 - **Pins.** A hollow tree or beehive links the Collectibles pin of its type with its GUID as tag, so its loot attaches to that pin and no second pin is made. The extraction stops if such a pin links no container or several. A treasure pin (`BossAndTreasure`, `TreasureHuntMappin`, `Contraband`, `SpoilsOfWar`, `PlayerStash`) owns the nearest container within 15 m in X and Y that is no hollow tree or beehive (`PIN_OWNERSHIP_METRES`). A container whose layer path holds the pin tag's quest or place code (such as `gf200` in `gf200_mp_nml`) is preferred over a nearer one, where the research note used the code only to break ties: of the 261 owned pins, 13 get another container than the nearest, each time the `th100x` gear chest rather than a sack, corpse or barrel beside it. A tie goes to the lower ID.
 
 ### Notable
@@ -1446,7 +1451,7 @@ Badges on any container: `quest` when it always holds a quest item, `relic` when
 
 The featured file holds the notable containers and those with a pin, with its own template, layer and floor lists, so the map can show them without loading the full file (C6). It is a file of its own rather than part of the features file because `Feature` is a pin with a symbol and a legend row; a container is not, and keeping the features file unchanged keeps the pin pipeline and its tests unchanged.
 
-`containers.<hash>.floors.json` projects the full file's indoor positions, floor IDs, container kinds and pin links. The floor dialog can list those positions before any container contents are requested.
+`container-floors.<hash>.json` projects indoor positions, floor IDs, container kinds and pin links. The region manifest lists its independently hashed path as `containerFloors`. The floor dialog can list those positions before requesting container contents.
 
 ### Randomness
 
@@ -1895,7 +1900,7 @@ Each place where a tree or timetable puts the merchant to work is a phase, with 
   Different encounters of one template at different action points stay separate, even a few metres apart.
 - **Availability (I5).** A phase is `new-game` only when game data proves its conditions hold in a new game: every condition is a fact that holds at 0 (facts start at 0, `FactsQuerySum` in `encounterConditions.ws`). A phase with no conditions at all counts as `new-game` too. Every other phase is `story`: story phases, encounter quest phases (`EncounterPhase { phase, first }`, where `first` marks the phase listed first), hidden-at-start layers, disabled encounters, creature groups and other conditions. The conditions are always kept, so the interface can say what the merchant waits for.
 - **Default phase (M2).** Phases are ranked: placed before unresolved; then `new-game` before `story`; then by name: the encounter's first quest phase, or a story phase named `default` or `<name>_default`, before other names, and names that begin with a quest code (`q`, `sq`, `mq`, `cg`, `th` or `e` and digits, such as `sq101_sex`) last; then the fewest conditions; then a base-game file before an add-on's; then source order. Only the first two steps rest on game data; the rest is the atlas's choice of which phase to show first. The first is the merchant's location, `conditions` and `availability`; the other placed phases, without repeats, are `alternatives`, each with its own. Unresolved alternatives are dropped and counted. The name order only picks which phase leads; it never makes a phase `new-game`.
-- **Indoors.** An `ActionPoint` or `Cached` position inside an interior floor, as the app picks the floor (`locateFloor`), gets `interior { instanceId, floorId }`.
+- **Indoors.** An `ActionPoint` or `Cached` position inside an interior floor, by the floor rule pins, herbs and containers share (`floorAt` of `RegionInteriors`, `locateOnPicture` within 0.12 m), gets `interior { instanceId, floorId }`.
 - **Quest graphs and scenes (M3).** Templates that no encounter or community in an extracted region spawns are counted, not shipped: those a `.w2quest` or `.w2phase` names, directly or through a `.w2scene` it plays, then those only a scene names (import tables, matched by a text search for `.w2ent` and `.w2scene` paths). Quest graphs name these vendors through scenes, not templates; how a quest spawns them is not read. These are quest vendors with no fixed place.
 
 IDs are `<region>/<pinType>/<template basename>`, with `~n` in source order when one region has two merchants of one template.
@@ -1906,13 +1911,13 @@ Build 5.0.0.1145604, every region a detail region (the `merchants` rows of the c
 
 | Region | Merchants | By kind | By location | New game | Indoors | Alternatives |
 |---|---|---|---|---|---|---|
-| Velen and Novigrad | 127 | Shopkeeper 73, Herbalist 12, Innkeeper 12, Blacksmith 9, Armorer 7, Alchemic 5, Hairdresser 5, Enchanter 4 | ActionPoint 115 (112 day, 3 night), EncounterArea 8, Cached 2, Unresolved 2 | 55 | 36 | 168 |
+| Velen and Novigrad | 127 | Shopkeeper 73, Herbalist 12, Innkeeper 12, Blacksmith 9, Armorer 7, Alchemic 5, Hairdresser 5, Enchanter 4 | ActionPoint 115 (112 day, 3 night), EncounterArea 8, Cached 2, Unresolved 2 | 55 | 37 | 168 |
 | Toussaint | 63 | Shopkeeper 17, Innkeeper 10, Armorer 9, Blacksmith 6, Herbalist 6, WineMerchant 6, Hairdresser 3, Alchemic 2, Archmaster 2, Cammerlengo 1, DyeMerchant 1 | ActionPoint 61, EncounterArea 2 | 5 | 23 | 28 |
 | Skellige | 50 | Shopkeeper 19, Blacksmith 11, Herbalist 6, Innkeeper 6, Alchemic 3, Armorer 3, Hairdresser 2 | ActionPoint 46, EncounterArea 2, Unresolved 2 | 29 | 12 | 21 |
 | White Orchard | 12 | Herbalist 3, Shopkeeper 3, Armorer 2, Blacksmith 2, Innkeeper 2 | ActionPoint 11, EncounterArea 1 | 1 | 4 | 4 |
 | Kaer Morhen | 2 | Alchemic 1, Armorer 1 | ActionPoint 2 | 0 | 1 | 8 |
 | Isle of Mists, The Spiral, Vizima | 0 | | | | | |
-| Total | 254 | Shopkeeper 112, Innkeeper 30, Blacksmith 28, Herbalist 27, Armorer 22, Alchemic 11, Hairdresser 10, WineMerchant 6, Enchanter 4, Archmaster 2, Cammerlengo 1, DyeMerchant 1 | ActionPoint 235 (232 day, 3 night), EncounterArea 13, Unresolved 4, Cached 2 | 90 | 76 | 229 |
+| Total | 254 | Shopkeeper 112, Innkeeper 30, Blacksmith 28, Herbalist 27, Armorer 22, Alchemic 11, Hairdresser 10, WineMerchant 6, Enchanter 4, Archmaster 2, Cammerlengo 1, DyeMerchant 1 | ActionPoint 235 (232 day, 3 night), EncounterArea 13, Unresolved 4, Cached 2 | 90 | 77 | 229 |
 
 - **NPC sources** (`merchants`). 260 found, 254 emitted: 6 share an action point with another source of the same template (Velen 4, White Orchard 2), such as `crossroads_barkeep` and `prologue_smith`, each spawned both by an encounter and by a community at one point.
 - **Phases** (`merchant-phases`). 688 found, 483 shipped as defaults or alternatives; 130 placed in another region (Kaer Morhen 95, White Orchard 25, Velen 8, Skellige 2), 75 alternatives without a place (Velen 38, White Orchard 21, Kaer Morhen 10, Skellige 5, Toussaint 1). 14 shipped phases are placed by layer (2 defaults, 12 alternatives).

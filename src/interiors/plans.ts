@@ -309,20 +309,59 @@ export function planExtent(plan: Plan): readonly [number, number, number, number
 export const isBuilding = (plan: Plan): boolean =>
   plan.interiors.some((interior) => interior.kind === "component");
 
-// The plan in focus is the one under the view's centre, the smallest when several overlap, so a
-// house inside a cave's box wins; `visible` says which plans the current zoom draws.
+// docs/ui.md, 6.17: a cave whose picture box holds this many buildings, at least one per this many
+// square metres, lies under a settlement.
+const SETTLEMENT_BUILDINGS = 3;
+const SETTLEMENT_SQUARE_METRES = 20_000;
+
+const holds = (extent: readonly [number, number, number, number], point: PlanePoint): boolean =>
+  extent[0] <= point.x && point.x <= extent[2] && extent[1] <= point.y && point.y <= extent[3];
+
+const settlements = new WeakMap<InteriorIndex, ReadonlySet<InteriorId>>();
+
+// Caves under a town, such as Novigrad's sewers, are drawn only when chosen, so zooming in shows
+// the streets rather than the undercity.
+export function settlementCaves(index: InteriorIndex): ReadonlySet<InteriorId> {
+  const known = settlements.get(index);
+  if (known !== undefined) return known;
+  const all = plansOf(index);
+  const centres = all.flatMap((plan) => {
+    const extent = isBuilding(plan) ? planExtent(plan) : undefined;
+    return extent === undefined
+      ? []
+      : [{ x: (extent[0] + extent[2]) / 2, y: (extent[1] + extent[3]) / 2 }];
+  });
+  const found = new Set(
+    all.flatMap((plan) => {
+      const extent = isBuilding(plan) ? undefined : planExtent(plan);
+      if (extent === undefined) return [];
+      const inside = centres.filter((centre) => holds(extent, centre)).length;
+      const area = (extent[2] - extent[0]) * (extent[3] - extent[1]);
+      const dense = inside * SETTLEMENT_SQUARE_METRES >= area;
+      return inside >= SETTLEMENT_BUILDINGS && dense ? [plan.id] : [];
+    }),
+  );
+  settlements.set(index, found);
+  return found;
+}
+
+// The plan in focus is the one under the view's centre: `kept` when it is there, else the smallest,
+// so a house inside a cave's box wins; `visible` says which plans the current zoom draws.
 export function planAt(
   plans: ReadonlyArray<Plan>,
   point: PlanePoint,
   visible: (plan: Plan) => boolean,
+  kept?: Plan,
 ): Plan | undefined {
+  const keptExtent = kept === undefined ? undefined : planExtent(kept);
+  if (kept !== undefined && keptExtent !== undefined && visible(kept) && holds(keptExtent, point)) {
+    return kept;
+  }
   let best: { readonly plan: Plan; readonly area: number } | undefined;
   for (const plan of plans) {
     const extent = planExtent(plan);
-    if (extent === undefined || !visible(plan)) continue;
-    const [minX, minY, maxX, maxY] = extent;
-    if (point.x < minX || point.x > maxX || point.y < minY || point.y > maxY) continue;
-    const area = (maxX - minX) * (maxY - minY);
+    if (extent === undefined || !visible(plan) || !holds(extent, point)) continue;
+    const area = (extent[2] - extent[0]) * (extent[3] - extent[1]);
     if (best === undefined || area < best.area) best = { plan, area };
   }
   return best?.plan;
@@ -350,13 +389,61 @@ export function levelNumber(plan: Plan, level: number): number {
   return (stop < 0 ? level : stop) + 1;
 }
 
-// For the map's layers, without React: the plan and level of an indoor pin's floor.
+// For the map's layers, without React: the plan of an indoor pin's floor, its level (undefined for a
+// floor without a picture, which the map never draws) and the number the level picker gives it.
 export function indoorLevel(
   index: InteriorIndex,
   floor: FloorId,
-): { readonly plan: Plan; readonly level: number } | undefined {
+):
+  | { readonly plan: Plan; readonly level: number | undefined; readonly number: number }
+  | undefined {
   const plan = findPlan(index, floor);
-  return plan === undefined ? undefined : { plan, level: levelOfFloor(plan, floor) };
+  if (plan === undefined) return undefined;
+  const at = plan.levels.findIndex((members) => members.some((member) => member.id === floor));
+  const level = at < 0 ? undefined : at;
+  return { plan, level, number: stopOf(plan, floor) + 1 };
+}
+
+export interface IndoorAt {
+  readonly plan: string;
+  readonly level: number | undefined;
+  readonly number: number;
+}
+
+export function indoorAt(
+  index: InteriorIndex | undefined,
+  floor: FloorId | undefined,
+): IndoorAt | undefined {
+  const at = index === undefined || floor === undefined ? undefined : indoorLevel(index, floor);
+  return at === undefined ? undefined : { plan: at.plan.id, level: at.level, number: at.number };
+}
+
+// Level hiding for anything with a floor, pins or not: on a drawn plan it shows only on the level
+// drawn; on a plan not drawn, or a floor the map never draws, it shows with its level's number.
+export function levelShown(
+  at: IndoorAt | undefined,
+  shown: ReadonlyMap<string, number>,
+): { readonly hidden: boolean; readonly badge: number | undefined } {
+  if (at === undefined) return { hidden: false, badge: undefined };
+  const drawn = shown.get(at.plan);
+  if (drawn !== undefined && at.level === drawn) return { hidden: false, badge: undefined };
+  return { hidden: drawn !== undefined && at.level !== undefined, badge: at.number };
+}
+
+// The picture level the map draws for a floor: its own, or for a floor without a picture the
+// nearest stop that has one, the lower on a tie.
+export function nearestLevel(plan: Plan, floor: FloorId): number {
+  const own = plan.levels.findIndex((members) => members.some((member) => member.id === floor));
+  if (own >= 0) return own;
+  const at = plan.stops.findIndex((stop) => stop.floor === floor);
+  if (at < 0) return 0;
+  const pictured = plan.stops.flatMap((stop, index) =>
+    stop.level === undefined ? [] : [{ index, level: stop.level }],
+  );
+  const nearest = pictured.toSorted(
+    (a, b) => Math.abs(a.index - at) - Math.abs(b.index - at) || a.index - b.index,
+  )[0];
+  return nearest?.level ?? 0;
 }
 
 // The floor to put in the URL for a level: its first piece.

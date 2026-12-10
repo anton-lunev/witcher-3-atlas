@@ -112,7 +112,9 @@ export const FILES: Readonly<Record<string, unknown>> = {
 export const CHEST = "fixture-land/Container/W3AnimatedContainer/fixture_chest";
 const BARREL = "fixture-land/W3AnimatedContainer/fixture_barrel";
 const LOOT = "data/loot.aaaaaaaaaaaaaaaa.json";
+const LOOT_NAMES = "data/loot-names.cccccccccccccccc.json";
 const FULL = "containers.bbbbbbbbbbbbbbbb.json";
+const FLOORS = "container-floors.aaaaaaaaaaaaaaaa.json";
 const FEATURED = "containers-featured.bbbbbbbbbbbbbbbb.json";
 const HERBS = "herbs.aaaaaaaaaaaaaaaa.json";
 const REGION = "/data/regions/fixture-land/";
@@ -178,7 +180,7 @@ export const FULL_REQUEST = REGION + FULL;
 
 export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
   ...FILES,
-  "/atlas.json": { ...(FILES["/atlas.json"] as object), loot: LOOT },
+  "/atlas.json": { ...(FILES["/atlas.json"] as object), loot: LOOT, lootNames: LOOT_NAMES },
   [MANIFEST]: {
     ...(FILES[MANIFEST] as object),
     files: {
@@ -187,6 +189,7 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
       quests: "quests.0123456789abcdef.json",
       merchants: "merchants.fedcba9876543210.json",
       containers: FULL,
+      containerFloors: FLOORS,
       featuredContainers: FEATURED,
       herbs: HERBS,
     },
@@ -208,7 +211,7 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
     containers: [chest, barrel],
     floors: [{ interior: "house", floor: "house.1" }],
   },
-  [REGION + "containers.bbbbbbbbbbbbbbbb.floors.json"]: [
+  [REGION + FLOORS]: [
     { id: barrel.id, kind: barrel.kind, position: barrel.position, floorId: "house.1" },
   ],
   [REGION + HERBS]: {
@@ -221,7 +224,7 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
     floors: [{ interior: "house", floor: "house.1" }],
     inside: [[0, 0]],
   },
-  "/data/loot.aaaaaaaaaaaaaaaa.names.json": { fixture_sword: "9000702" },
+  [`/${LOOT_NAMES}`]: { fixture_sword: "9000702" },
   [LOOT_REQUEST]: {
     files: [layer],
     items: [
@@ -245,6 +248,8 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
 export const prepare = async (): Promise<void> => {
   saveUrl();
   localStorage.clear();
+  // A floor in the URL opens its plan in the dialog while indoor maps are off.
+  localStorage.setItem("atlas.interiorsOnMap", "false");
   await page.viewport(1920, 1080);
   serve(FILES);
   recordImages();

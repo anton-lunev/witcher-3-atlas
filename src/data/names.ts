@@ -81,6 +81,15 @@ export function questsStartedAt(
   );
 }
 
+// The legend's name for a pin type: the game's, else the type's own name spelled out ("Teleport").
+export function pinTypeLabel(
+  pinType: string,
+  strings: StringsFile | undefined,
+  legend: LegendFile | undefined,
+): string {
+  return pinTypeName(pinType, strings, legend) ?? pinType.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+}
+
 // `other` and `hidden` have no game name, so this is undefined for them.
 export function categoryName(
   category: CategoryId,
@@ -96,11 +105,13 @@ export function featureLabel(
   legend: LegendFile | undefined,
 ): string {
   if (feature.kind === "catalog") return feature.sourceTag;
-  return (
-    textOf(strings, feature.nameStringId) ??
-    pinTypeName(feature.pinType, strings, legend) ??
-    feature.sourceTag
-  );
+  const name =
+    textOf(strings, feature.nameStringId) ?? pinTypeName(feature.pinType, strings, legend);
+  if (name !== undefined) return name;
+  // Until both have loaded, the tag stands in rather than a type name that would then change.
+  return strings === undefined || legend === undefined
+    ? feature.sourceTag
+    : pinTypeLabel(feature.pinType, strings, legend);
 }
 
 // journalQuestMenu.ws joins the label and the number with a space.

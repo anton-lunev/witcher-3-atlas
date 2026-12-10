@@ -8,14 +8,18 @@ import {
 } from "../../src/interiors/overlay.ts";
 import {
   findPlan,
+  indoorAt,
   indoorLevel,
+  levelShown,
   layoutPlan,
   levelFloor,
   levelNumber,
+  nearestLevel,
   levelOfFloor,
   pictureStem,
   planAt,
   plansOf,
+  settlementCaves,
   stacked,
   stopOf,
 } from "../../src/interiors/plans.ts";
@@ -30,6 +34,20 @@ import {
 } from "../builders.ts";
 
 const id = (text: string): FloorId => Schema.decodeSync(FloorId)(text);
+
+test("level visibility and badges distinguish drawn levels, undrawn plans and missing pictures", () => {
+  const plans = index(PICTURELESS_INTERIORS);
+  const mapped = indoorAt(plans, id("attic.1"))!;
+  const missing = indoorAt(plans, id("attic.2"))!;
+  expect(levelShown(undefined, new Map())).toEqual({ hidden: false, badge: undefined });
+  expect(levelShown(mapped, new Map())).toEqual({ hidden: false, badge: 1 });
+  expect(levelShown(mapped, new Map([[mapped.plan, 0]]))).toEqual({
+    hidden: false,
+    badge: undefined,
+  });
+  expect(levelShown(mapped, new Map([[mapped.plan, 1]]))).toEqual({ hidden: true, badge: 1 });
+  expect(levelShown(missing, new Map([[missing.plan, 0]]))).toEqual({ hidden: false, badge: 2 });
+});
 
 // Three pieces of one cave side by side, 30 m pictures at 0.125 m per pixel (240 px), at three
 // depths; a fourth piece far away with the same name; a fifth of another cave next to them.
@@ -227,7 +245,7 @@ test("the extractor's levels replace the box rule, and its joined pictures attac
     "plans-0/deep-0.webp",
     undefined,
   ]);
-  expect(indoorLevel(withLevels, id("east.t"))).toEqual({ plan, level: 1 });
+  expect(indoorLevel(withLevels, id("east.t"))).toEqual({ plan, level: 1, number: 2 });
   expect(indoorLevel(withLevels, id("nowhere"))).toBeUndefined();
   expect(
     plan === undefined ? [] : [levelFloor(plan, 0), levelFloor(plan, 1), levelFloor(plan, 2)],
@@ -284,6 +302,15 @@ test("floors without a picture are choices of their own, by height among the lev
   ).toEqual([0, 1, 2, 3]);
   // The second picture is the third floor, as the dialog numbers it.
   expect(plan === undefined ? [] : [levelNumber(plan, 0), levelNumber(plan, 1)]).toEqual([1, 3]);
+  // The map draws a floor without a picture as its nearest picture level, the lower on a tie.
+  expect(
+    plan === undefined
+      ? []
+      : ["tower.1", "tower.2", "tower.3", "tower.4"].map((f) => nearestLevel(plan, id(f))),
+  ).toEqual([0, 0, 1, 1]);
+  // A pin on a floor without a picture has no level the map draws, and keeps its floor's number.
+  expect(indoorLevel(tower, id("tower.2"))).toEqual({ plan, level: undefined, number: 2 });
+  expect(indoorLevel(tower, id("tower.3"))).toEqual({ plan, level: 1, number: 3 });
 
   const pictureless = index(PICTURELESS_INTERIORS);
   expect(findPlan(pictureless, id("attic.2"))?.stops).toEqual([
@@ -296,4 +323,41 @@ test("floors without a picture are choices of their own, by height among the lev
     { floor: "vault.2", level: undefined },
     { floor: "vault.1", level: undefined },
   ]);
+});
+
+test("a cave lies under a settlement when its box holds three buildings, one per 20,000 m² at least", () => {
+  const house = (name: string, x: number) =>
+    interior(name, [
+      floor(
+        `${name}.1`,
+        `fixture_${name}`,
+        { x, y: 0 },
+        0,
+        rect(x - 2, -2, x + 2, 2),
+        5,
+        8,
+        [32, 32],
+      ),
+    ]);
+  // 2,000 px at 0.125 m per pixel: a 250 m square of 62,500 m².
+  const cave = (name: string, metres: number) =>
+    cavePiece(
+      name,
+      floor(`${name}.t`, `fixture_${name}`, { x: 0, y: 0 }, 0, rect(-10, -10, 10, 10), 0, 3, [
+        metres * 8,
+        metres * 8,
+      ]),
+    );
+  const town = (metres: number, houses: number) =>
+    settlementCaves(
+      index([
+        cave("sewer", metres),
+        ...[-6, 0, 6, 12].slice(0, houses).map((x, at) => house(`h${at}`, x)),
+      ]),
+    );
+  expect([...town(40, 3)]).toEqual(["sewer"]);
+  expect([...town(40, 2)]).toEqual([]);
+  // Four houses in 62,500 m² are one per 15,625 m²; three are one per 20,833 m², too sparse.
+  expect([...town(250, 4)]).toEqual(["sewer"]);
+  expect([...town(250, 3)]).toEqual([]);
 });

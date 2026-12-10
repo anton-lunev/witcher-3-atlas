@@ -274,7 +274,7 @@ async function extractOpened(
           sources: questSources,
           places,
           features,
-          interiors: interiors?.index,
+          floorAt: interiors?.floorAt,
         },
         tiles.bounds,
       );
@@ -283,7 +283,7 @@ async function extractOpened(
         encounters: merchantCollector.merchants(),
         layerPoints: merchantCollector.actionPoints(),
         places,
-        interiors: interiors?.index,
+        interiors,
         hidden: hiddenGroups,
       });
       merchants = regionMerchants.file;
@@ -299,7 +299,7 @@ async function extractOpened(
         regionDir,
         placements.herbs(),
         placements.tally.herbNoPosition,
-        interiors?.index,
+        interiors,
         loot,
       );
       containers = buildContainers(
@@ -309,7 +309,7 @@ async function extractOpened(
         placements.containers(),
         placements.tally,
         features,
-        interiors?.index,
+        interiors,
         loot,
         placements.layerHashes,
       );
@@ -340,7 +340,11 @@ async function extractOpened(
         ...(herbs === undefined ? {} : { herbs: herbs.file }),
         ...(containers === undefined
           ? {}
-          : { containers: containers.file, featuredContainers: containers.featured }),
+          : {
+              containers: containers.file,
+              featuredContainers: containers.featured,
+              containerFloors: containers.floors,
+            }),
       },
     };
     const manifestFile = writeHashed(
@@ -419,7 +423,9 @@ async function extractOpened(
     legend: `${DATA}/${legend}`,
     ...(pinSymbols === undefined ? {} : { pinSymbols: `${DATA}/${pinSymbols}` }),
     ...(uiElements === undefined ? {} : { uiElements: `${DATA}/${uiElements}` }),
-    ...(lootFile === undefined ? {} : { loot: `${DATA}/${lootFile}` }),
+    ...(lootFile === undefined
+      ? {}
+      : { loot: `${DATA}/${lootFile.file}`, lootNames: `${DATA}/${lootFile.names}` }),
     ...(worldView === undefined ? {} : { worldView: `${DATA}/${worldView}` }),
   };
   writeFileSync(join(out, ATLAS_FILE), stableJson(encodeAtlas(atlas)));

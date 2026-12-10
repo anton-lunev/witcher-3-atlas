@@ -202,8 +202,8 @@ test("the map hint labels stay readable over black and white tiles", async () =>
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
   const hints = page.getByTestId("shortcut-hints");
   await expect.element(hints).toBeVisible();
-  const { search, close, layer, help, quests } = en.shortcuts.hints;
-  for (const label of [search, close, layer, help, quests]) {
+  const { search, close, help, quests } = en.shortcuts.hints;
+  for (const label of [search, close, help, quests]) {
     const text = hints.getByText(label, { exact: true }).element();
     expectText(`map hint: ${label}`, text, undefined, HINT_BASES);
   }

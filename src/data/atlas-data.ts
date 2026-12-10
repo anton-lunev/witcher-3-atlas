@@ -2,16 +2,17 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Cache, Context, Duration, Effect, Exit, Layer, Option, Schedule, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { use, useEffect } from "react";
-import { FloorContainers, LootNames, relatedFile } from "./catalog-files.ts";
 import {
   AtlasEntry,
   ContainersFile,
   FeaturesFile,
+  FloorContainers,
   HerbsFile,
   InteriorIndex,
   LegendFile,
   LocaleTag,
   LootFile,
+  LootNames,
   MerchantsFile,
   PinSymbolsFile,
   QuestIndex,
@@ -179,26 +180,22 @@ export class AtlasData extends Context.Service<
       const regionalFile = <S extends Schema.ConstraintDecoder<unknown>>(
         key: keyof RegionManifest["files"],
         schema: S,
-        suffix?: string,
       ) =>
         Effect.fnUntraced(function* (id: RegionId) {
           const { manifest, baseUrl } = yield* region(id);
           const file = manifest.files[key];
           if (file === undefined) return undefined;
-          return yield* fetchJson(
-            baseUrl + (suffix === undefined ? file : relatedFile(file, suffix)),
-            schema,
-          );
+          return yield* fetchJson(baseUrl + file, schema);
         });
 
-      const lootFile = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, suffix?: string) =>
+      const lootFile = <S extends Schema.ConstraintDecoder<unknown>>(
+        key: "loot" | "lootNames",
+        schema: S,
+      ) =>
         Effect.gen(function* () {
-          const file = (yield* entry).loot;
+          const file = (yield* entry)[key];
           if (file === undefined) return undefined;
-          return yield* fetchJson(
-            base + (suffix === undefined ? file : relatedFile(file, suffix)),
-            schema,
-          );
+          return yield* fetchJson(base + file, schema);
         });
 
       const uiElements = Effect.gen(function* () {
@@ -226,11 +223,11 @@ export class AtlasData extends Context.Service<
         quests,
         featuredContainers: regionalFile("featuredContainers", ContainersFile),
         containers: regionalFile("containers", ContainersFile),
-        floorContainers: regionalFile("containers", FloorContainers, "floors"),
+        floorContainers: regionalFile("containerFloors", FloorContainers),
         herbs: regionalFile("herbs", HerbsFile),
         merchants: regionalFile("merchants", MerchantsFile),
-        loot: lootFile(LootFile),
-        lootNames: lootFile(LootNames, "names"),
+        loot: lootFile("loot", LootFile),
+        lootNames: lootFile("lootNames", LootNames),
         uiElements,
         pinSymbols,
         worldView,

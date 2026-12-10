@@ -109,6 +109,16 @@ Quest title colours, set by `QuestItemRenderer.updateText` in this order (the mo
 | `--w3-title-baw` | `#e18168` | Blood and Wine (index 2) |
 | `--w3-title-up` | `#a09d9a` | The stored colour; never shown at run time, kept for the harness |
 
+Item quality colours come from the tooltip's item-name field (docs/data-sources.md, Items).
+
+| Quality | Token | Value |
+|---|---|---|
+| 1 Common, including quality 0 | `--w3-quality-common` | `#a2a2a2` |
+| 2 Master | `--w3-quality-master` | `#2b7bff` |
+| 3 Magic | `--w3-quality-magic` | `#e1d401` |
+| 4 Relic | `--w3-quality-relic` | `#ca610c` |
+| 5 Set | `--w3-quality-set` | `#01b701` |
+
 Accents and states:
 
 | Token | Value | Source | Used for |
@@ -239,7 +249,7 @@ The game's text is in Flash text fields. The atlas places each text where the ga
 - A field has a 2 px gutter on every side. The first baseline sits at gutter + ascent × size / 20480 (ascent 18100 of 20480 units in the game face). Lines are (18100 + 4240) / 20480 × size + the field's leading apart.
 - `font-size-adjust: cap-height 0.707` sizes the atlas face so that its capitals are as tall as the game face's at the same pixel size.
 - Letter spacing is the field's value times the field's horizontal stage scale (the tab label: 1 px at scale 0.552 = 0.552 px).
-- Upper case is CSS `text-transform: uppercase` on sentence-case catalogue text, applied exactly where the game's ActionScript upper-cases at run time: the tab labels (`MenuHubTabListItem`), the group header (`W3DropdownMenuListItem`), the region name (`MapMenu.setMapName`), the tooltip title (`TooltipMap`), the dialog title (`ConfirmationPopup`), the legend's category value (`HubMapPinPanel`, used by the layer switch). Nowhere else; in particular the tooltip's "tracked" tag is not upper-cased by code.
+- Upper case is CSS `text-transform: uppercase` on sentence-case catalogue text, applied exactly where the game's ActionScript upper-cases at run time: the tab labels (`MenuHubTabListItem`), the group header (`W3DropdownMenuListItem`), the region name (`MapMenu.setMapName`), the tooltip title (`TooltipMap`), the dialog title (`ConfirmationPopup`), the legend's category value (`HubMapPinPanel`). Nowhere else; in particular the tooltip's "tracked" tag is not upper-cased by code.
 - Sizes computed from text, as the game's code computes them: a field's height is its textHeight + 7 (`CommonConstants.SAFE_TEXT_PADDING`); the tooltip is (title textHeight + 7) + (description textHeight + 7) + 35 tall; the region box is textWidth + 20 wide; the tracker's quest band is 70 + textWidth + 5 and an objective band 70 + textWidth (+ 45 for the highlighted one); a quest row's title sits at y 14 over a second line at y 45, at y 6 and 55 when the title takes two lines, and at y 18 alone (`IconItemRenderer`).
 
 Sizes at 1920×1080 (game files; "upper" marks run-time upper case):
@@ -250,7 +260,7 @@ Sizes at 1920×1080 (game files; "upper" marks run-time upper case):
 | Region name | 24 px | `#a08968` | centre | upper |
 | Legend label | 22 px | `#dfdede`; `#bf1f1f` when the category is hidden | left | |
 | Legend counter | 20 px | `#dfdede` at run time (the movie stores #ffffff) | centre | |
-| Selector value (layer switch) | 21 px | `#ebe3d9` | centre | upper |
+| Selector value | 21 px | `#ebe3d9` | centre | upper |
 | Tooltip title | 24.96 px | `#ffffff` | centre | upper, wraps |
 | Tooltip description | 23 px | `#b8aa98` | centre | wraps, leading 1 |
 | Tracked tag | 24 px | `#b0834e` | left | |
@@ -337,7 +347,7 @@ worldmap 68 at scale 0.75: a rounded rectangle 37.58 × 31.52 px, ring and face 
 
 | Pulse | Frames at fps | Period | Alpha |
 |---|---|---|---|
-| Map (611): legend row, tracker, the atlas's search field and layer switch | 30 at 24 | 1.25 s | 1 → 0.398 (frame 15) → 1, linear |
+| Map (611): legend row, tracker, the atlas's search field | 30 at 24 | 1.25 s | 1 → 0.398 (frame 15) → 1, linear |
 | Journal (112): quest row, objective row | 35 at 30 | 1.16667 s | 1 → 0.398 (frame 17) → 1, linear |
 | Check box row (406) | 35 at 24 | 1.45833 s | 1 → 0.41 → 1 |
 
@@ -359,9 +369,11 @@ The states are the game's timeline states of each element; "run time" marks a st
 | Quest row | gradient, crest, title by colour rule | gradient drawn twice | selection frame | journal pulse | — | tracked: tracked background and the track indicator; succeeded, failed markers; new marker never shown on a quest row (run time: `QuestItemRenderer.UpdateIcons` does not call the base method) |
 | Objective row | check frame, text `#a9a598` | hover background | — | white frame, journal pulse, text `#ffffff` | — | tracked ring, done and failed markers |
 | Tracker objective | band, `#dfdede`, whole row at alpha 0.5 | — | — | highlighted: track indicator, `#f0be38`, alpha 1 | — | — |
-| Check box | ring `#5a483b` | — | — | check `#b0aaa4` | — | row selection: check box pulse |
+| Check box | ring `#5a483b` | — | — | check `#b0aaa4`, with the atlas's tick `#040404` | — | row selection: check box pulse |
 | Key cap | ring and face `#191919` | — | — | — | the game's DISABLED_ALPHA 0.4 | — |
 | Dialog | frame, header bitmap, title, message, input area | — | — | — | — | backdrop 0.898 |
+
+Checked check box (atlas rule, 2026-12-09). The game's checked frame (overlay 403, frames 5 to 8, all alike) is its ring with a light `#b0aaa4` square inside, and the app draws it within the fidelity thresholds (`symbols/checkOn/rest`, section 11.6). On the web a light square in a ring reads as an empty box, and with Indoor maps and Group nearby pins on by default every first visit showed two boxes that looked unchecked. The atlas draws a tick over the square: lucide's check, 10 px, stroke 4 of 24, in `--w3-screen`, centred on the square (2 px above the symbol's centre). The ring and the square stay the game's art; the tick is the atlas's own mark, like the cluster badge (section 12), and has no original.
 
 ### 5.2 Contrast
 
@@ -429,7 +441,7 @@ Plan 04 Task 1's inventory stands, with the rows later plans add. The look of ea
 | Region name | `h2` | the region box (worldmap 792, frame 790) | new component |
 | Search field with result list | UI SDK `Autocomplete` fed MiniSearch's results | atlas, derived from the text input (overlay 34) | `src/ui/SearchBox.tsx` |
 | Filter panel | buttons with `aria-pressed` and actions | the legend (worldmap 623 and rows 612) | `src/ui/MapFilters.tsx` |
-| Layer switch (Plan 03) | `fieldset` with two arrow buttons and an `output` | atlas, derived from the pin category button (worldmap 620) | `src/map/LayerSwitch.tsx` |
+| Indoor maps (section 6.17) | a check box row, a UI SDK `ToggleGroup` of levels and a text button; the plans and the shade drawn on the canvas | the check box row (overlay 406) and the atlas's text buttons | `src/interiors/IndoorMaps.tsx`, `src/interiors/overlay.ts` |
 | Feature card | `section` | the map tooltip (worldmap 656 with frame 650, tracked tag 595 and track indicator 637), plus the atlas's buttons | `src/ui/FeatureCard.tsx` |
 | Key hints | `kbd` and label | the button hint (InputFeedbackButton 214 with key 68) | new component |
 | Tracker (Plan 05) | `section` | the quest tracker (worldmap 648: quest box 647, objective rows 644, pin icon 635) | new component |
@@ -470,6 +482,8 @@ The field is a UI SDK `Autocomplete`: MiniSearch ranks the results (`filter={fal
 
 Hover. The field lightens and its placeholder becomes clearer. Results brighten on the legend hover fill, with the map selection pulse on the highlighted option.
 
+Search includes type names for unnamed pins, merchant kind aliases, notable item aliases and herb kinds. Choosing a herb kind enables it and selects a point. Options use their text as their value when unique and their stable ID when the name repeats. Duplicate labels are numbered in result order. An agent can use `setValue` with a result's value or ID.
+
 ### 6.5 Filter legend
 
 On 2026-12-09 the owner ruled that web usability takes priority when the game's layout gets in the way. The atlas keeps the game's typeface, row fill, pin art and map selection frame. It lays out every pin type present in the region under its existing category, in two columns from 64 rem and one below. General starts the list and the hidden-by-default category comes last. A type's badge shows its regional total, and rows with a zero total are left out. The legend and game strings supply the labels. If a type has no translated label, the atlas spaces the words in its type ID.
@@ -485,11 +499,24 @@ Show all and Hide all update pin types across categories. Expansions and quest t
 - Above the actions, Group nearby pins uses the check box row of overlay 406 on the legend row band. The `GroupPinsSetting` component stores it as `atlas.groupPins`. It is on by default. Turning it off draws ordinary pins individually at every zoom (section 7.2).
 - The catalogue adds an All containers row with six kind toggles, a multi-select herb picker, and merchant kind toggles. The first two start with no extra pins. Guide links opens the wiki preferences alongside Group nearby pins. Witcher Wiki is on initially. Fextralife can be enabled independently.
 
-### 6.6 Layer switch
+### 6.6 Base map
 
-Atlas element, section 12: the pin category button (worldmap 620) as a switch. Frame 616 at 348.42 × 47.15, the arrows 35.35 × 33.25 (each holds its symbol's image, rounded up to whole px, 36 × 34, at its top left, so the drawing keeps its place), the value 21 px `#ebe3d9` centred and upper case. The arrows step to the previous or next layer; an unavailable layer is skipped and its option is announced as `map.layer.unavailable`. Keyboard focus shows the button's selection frame (map pulse) and the outline.
+Atlas rule (2026-12-09): one base map, no layer switch. The regional artwork shows zoomed out; the outdoor minimap takes over where its pixels are finer than the regional artwork's finest, and only in a region where they are. Its layer has `maxResolution` at the regional artwork's finest resolution, so below it the minimap draws over the regional art and above it the regional art alone shows (`baseMap`, `createBaseLayers`). A region with only one kind draws that one. An old link or stored view with `layer` still opens; the next camera write drops the key.
 
-Hover. The arrow brightens on the legend hover fill, and the switch shows the map selection pulse.
+Measured on the extraction of 2026-12-09 (`f1d1ad2`) for each region: the finest m per px of each layer, its coverage (the share of the region's extent its finest level's tiles cover) and its detail (the mean Laplacian energy of the same land drawn by both layers at the outdoor layer's finest resolution, on 512 px crops).
+
+| Region | Regional finest | Regional coverage | Outdoor finest | Outdoor coverage | Detail, regional : outdoor | Outdoor drawn |
+|---|---|---|---|---|---|---|
+| White Orchard | 0.244 | 93.1 % | 0.244 | 65.7 % | the same picture | no |
+| Velen | 0.526 | 91.8 % | 0.366 | 62.2 % | 7.4 : 16.0 (Novigrad 12.7 : 21.6): the minimap draws single trees | below 0.526 |
+| Vizima | 0.220 | 100 % | none | | | no |
+| Skellige | 0.456 | 100 % | 0.456 | 66.8 % | 21.0 : 21.2, the same picture | no |
+| Kaer Morhen | 0.488 | 100 % | 0.488 | 93.1 % | the same picture | no |
+| Toussaint | 0.488 | 100 % | 0.488 | 76.5 % | the same picture | no |
+| Isle of Mists | 0.456 | 100 % | 0.456 | 57.7 % | the same picture | no |
+| Spiral | 1.953 | 100 % | 0.326 | 11.1 % | 1.3 : 8.2: the regional art is schematic | below 1.953 |
+
+Where both layers reach the same finest resolution they are the same artwork, and at coarse zoom the regional art is the sharper (the game's own mipmaps; Laplacian 37 against 23 for the outdoor layer's downscale over Velen), so the minimap would add only its smaller coverage. The crossover is the regional art's finest resolution: from there in, only Velen's and the Spiral's minimaps are finer. Past the finest artwork the map keeps zooming, the art enlarged (section 9.5), to the indoor plans' own pixels.
 
 ### 6.7 Region name
 
@@ -549,7 +576,7 @@ Plan 04 Task 1's table, with Task 15's changes and Plan 05's `Q` row:
 
 | Key | Where | Effect |
 |---|---|---|
-| Tab | Anywhere | Reaches the search field, the quest panel's toggle and the panel, the Filters button, every legend row, the map, the shortcut list opener, the layer switch arrows and the card's buttons. Inside the floor dialog it reaches the floor buttons and Close. Inside the shortcut list it reaches the single-key switch and Close. |
+| Tab | Anywhere | Reaches the search field, the quest panel's toggle and the panel, the Filters button, every legend row, the map, the shortcut list opener, the Indoor maps check box, the level picker and Open plan, and the card's buttons. Inside the floor dialog it reaches the floor buttons and Close. Inside the shortcut list it reaches the single-key switch and Close. |
 | Arrow keys | Map focused | Pan |
 | `+`, `-` | Map focused | Zoom in, zoom out |
 | `/`, Ctrl+K (⌘ K on macOS) | Anywhere but a text field; Ctrl+K in a text field too | Focus the search field |
@@ -559,13 +586,12 @@ Plan 04 Task 1's table, with Task 15's changes and Plan 05's `Q` row:
 | Escape | No dialog open and no result list open | Close the preview, else the feature card, else the filter panel, else clear the selection |
 | Enter | Map focused, a feature with an interior selected | Open its floor plan |
 | Escape | Dialog open | Close it and return focus to where it was |
-| `L` | Anywhere but a text field | Switch to the next map layer |
 | `F` | Anywhere but a text field | Open or close the filter panel (on phones; wider, the legend is always shown) |
-| `[`, `]` | A floor plan open | The floor below, the floor above |
+| `[`, `]` | A floor plan open; with indoor maps, a plan in view and no dialog open | The floor below, the floor above; on the map, the level below, the level above |
 | `?` | Anywhere but a text field | Show the list of shortcuts |
 | `Q` | Anywhere but a text field | Open or close the quest panel |
 
-The list of shortcuts has a switch for the single-key shortcuts (`/`, `L`, `F`, `[`, `]`, `?`, `Q`), on by default. Turned off, Ctrl+K and Escape still work (WCAG 2.1.4). The game has no zoom indicator and the atlas adds none; the map zooms with the wheel, a pinch, and `+` and `-`.
+The list of shortcuts has a switch for the single-key shortcuts (`/`, `F`, `[`, `]`, `?`, `Q`), on by default. Turned off, Ctrl+K and Escape still work (WCAG 2.1.4). The game has no zoom indicator and the atlas adds none; the map zooms with the wheel, a pinch, and `+` and `-`.
 
 ### 6.13 Quest panel and journal
 
@@ -598,7 +624,6 @@ Rows of the legend (section 6.5), one per quest type, with the type's accent bar
 | Region failed to load (`region.loadFailed`) | Plan 03 | The same without the link |
 | No route (`notFound.message`) | Plan 01 | The same, with the home link |
 | No map data (`home.noData`) | Plan 03 | The same |
-| An unavailable layer | Plan 03 | Section 6.6 |
 
 Not prototyped; composed from prototyped elements.
 
@@ -615,19 +640,23 @@ The start page is the game's world view: the universe layer of the map menu (`pa
 - Hubs the build lacks. A hub whose world has no data is left out, as the game hides Toussaint without the expansion (`ShowToussaint(false)`). A region with no hub (Island of Mist, Spiral) and every region when the build has no world view are links of their own: the "Other regions" list of text buttons at the top left, 10 px in, 60 px from 64 rem, under its caption (`home.otherRegions`, a hint label), first in the tab order as it is first on the screen; without the world view the start page is the list of regions as before. The start page shows nothing until it knows which of the two it shows, so neither flashes.
 - No introduction. The world view leaves out the list page's introduction (`home.intro`): the attribution line names the atlas on every page, and the game's view has no text of its own. A ruling of the 2026-12-09 review.
 - Back control. `WorldViewLink` (`src/ui/WorldViewLink.tsx`) links to `/`. It is the map menu's World Map button (`mcWorldMapButton`, frame 616 with the panel fill, 58 px tall, the key hint and the label "World Map", 1070967, 20 px in), which the game places at the bottom right, its right edge at stage x 1864 and its bottom at y 975, and binds to Space. It shows the key hint only when given a bound shortcut (`hotkey`), and only from 64 rem as the hint bar; otherwise the label alone, 22 px as the hint label. The key cap is hidden from the link's name, which is "World Map"; `aria-keyshortcuts` names the key. Under the pointer the panel takes the row's hover fill and the label brightens, an eased colour change. On `/design` as `shell/world-link/rest`.
-- On the region page. The button sits at the top right at every desktop width, 48 px tall, on the region name's header line (7 px down), its right edge 56 px in, 10 px above the journal's toggle. A ruling of the 2026-12-09 review: one place to learn, no change to the journal, and clear of the 448 px legend, the hint bar, the layer switch and the feature card, which at the game's place (bottom right, 105 px up) would reach under it below about 1300 px. The game's place was used from 96 rem in the first round and is no longer. On a phone it shares the region name's row. Space goes to the world map from the map (the registry's `worldMap`) on the desktop layout only: below 64 rem the region page scrolls as a document, where Space scrolls it, and the key cap is hidden. The library leaves Space to a focused button or field, and the handler leaves it to a focused link, whose own key is Enter. The hint bar does not list it: the button shows its key as the game's does, and a sixth hint does not fit the bar at 1024 px (30 px short of the 32 px it keeps for longer translations). The Key guide lists it.
+- On the region page. The button sits at the top right at every desktop width, 48 px tall, on the region name's header line (7 px down), its right edge 56 px in, 10 px above the journal's toggle. A ruling of the 2026-12-09 review: one place to learn, no change to the journal, and clear of the 448 px legend, the hint bar, the Indoor maps check box and the feature card, which at the game's place (bottom right, 105 px up) would reach under it below about 1300 px. The game's place was used from 96 rem in the first round and is no longer. On a phone it shares the region name's row. Space goes to the world map from the map (the registry's `worldMap`) on the desktop layout only: below 64 rem the region page scrolls as a document, where Space scrolls it, and the key cap is hidden. The library leaves Space to a focused button or field, and the handler leaves it to a focused link, whose own key is Enter. The hint bar does not list it: the button shows its key as the game's does, and a sixth hint does not fit the bar at 1024 px (30 px short of the 32 px it keeps for longer translations). The Key guide lists it.
 
 The tooltip (the area's description and suggested level), the player and quest markers, and the crosshair are left out: they are the game's run-time state.
 
 ### 6.17 Indoor maps
 
-Indoor maps draw the plans in place on the map, as a street map draws a building's floors. The check box row "Indoor maps" (the shortcut list's check box row, section 6.11) turns them on; the choice is stored. Off by default.
+Indoor maps draw the plans in place on the map, as a street map draws a building's floors. The check box row "Indoor maps" (the shortcut list's check box row, section 6.11) turns them on; the choice is stored. On by default since 2026-12-09, as a street map shows indoor maps; turned off, a footprint opens its floor in the dialog as before.
 
-**When a plan is drawn.** A cave from 1.5 m per screen pixel in (`CAVE_MAX_RESOLUTION`), a building from 0.5 (`BUILDING_MAX_RESOLUTION`). At 1.5 a 90 m cave such as the werewolf lair is 60 screen px, large enough to read its passages. A house's picture is about 8 m: at 0.5 it is 16 px, and further out it is only a speck over the artwork. The map's closest zoom is half the finest tile resolution, so both thresholds are reachable in every region. Pictures are drawn at 0.85 opacity, so the land above still shows through, under the footprints and the pins.
+**When a plan is drawn.** A cave from 1.5 m per screen pixel in (`CAVE_MAX_RESOLUTION`), a building from 0.5 (`BUILDING_MAX_RESOLUTION`). At 1.5 a 90 m cave such as the werewolf lair is 60 screen px, large enough to read its passages. A house's picture is about 8 m: at 0.5 it is 16 px, and further out it is only a speck over the artwork. The map's closest zoom is a quarter of the finest tile resolution (section 9.5), at or past the plans' own pixels in every region, so both thresholds are reachable and a plan can be read at its native size; the artwork upscales. A building's picture is drawn at 0.85 opacity, so the land around and above still shows through. A cave, or any plan that is not a building, is drawn opaque. The cave in focus is drawn over a shade: its own silhouette, blurred by 16 m (`SHADE_METRES`, the canvas at most 256 px, `SHADE_MAX_PIXELS`), drawn over itself three times (`SHADE_PASSES`) and filled black at 0.7 (`SHADE_OPACITY`). A 16 m blur alone thins out round a 5 m passage until the halo cannot be seen; each pass gains the faint edge back (alpha a becomes 1 − (1 − a)², so 0.12 becomes 0.64 after three), while the opacity still caps the darkest point. The ground over the level in focus dims around its passages, and the land far from it keeps its look. The first version shaded every drawn cave by 6 m: at 1.5 m per pixel that is a 4 px halo nobody saw, and the shades of every cave in view cost about 13 ms a frame at 4× CPU throttle inside the Novigrad sewers. One plan's shade bounds the cost, and the plan in focus is the subject; the halo is limited by its width, not its strength, so it got wider rather than darker. Measured after the change at 4× throttle: Novigrad at res 0.183 30.6 ms mean (the sewers are no longer drawn there unless chosen), 41.4 ms with its sewer chosen (55.5 before), the salt mine at res 0.366 28.9 ms.
 
-**Levels on the map.** Each plan shows one level: the plan under the view's centre (the smallest when several overlap, so a house inside a cave's box wins) shows the level picked for it, every other plan its lowest. Beside the map, 10 px from the stage's left edge (416 px from 64 rem, clear of the legend), the plan in focus gets a vertical level picker, highest first, with the level number formatted for the language, and an "Open plan" button that opens the interior dialog at the level shown. `[` and `]` step the levels of the plan in focus as they step the dialog's floors.
+**Caves under a settlement.** A cave whose picture box holds the centres of at least three building plans' pictures (`SETTLEMENT_BUILDINGS`), at least one per 20,000 m² of the box (`SETTLEMENT_SQUARE_METRES`), lies under a settlement, such as the Novigrad sewers or Beauclair's catacombs. Zoom alone does not draw it: a street map never draws the underground over the surface unless asked. It is drawn only when chosen, that is when the URL's floor is in it: from a link, an indoor pin or one of its entrances chosen on the map, in search or from the plan's list, or a level picked. Choosing an entrance writes the floor it leads to, so a town cave without indoor pins draws too. Until then it has no footprint on the map at any zoom: a click on the street above it clears the selection rather than opening the cave's dialog, and a pointer over it shows no preview. One rule in `src/interiors/overlay.ts` decides "drawn": `hiddenUnderTown` picks which levels the overlay is handed, and `drawnOnMap`, that rule plus the zoom limits, decides the footprints and the hover preview. A chosen settlement cave keeps the focus while the view's centre is in its box, even over the houses above it, or zooming past 0.5 would hand the focus to a house and drop the cave's floor. Zooming out past 1.5 or panning off it drops the floor, and the streets come back. In the real data (build 5.0.0.1145604) that is 22 of 332 caves: Velen 13 of 136 (the Novigrad sewers, vaults and prison caves, the bathhouse, the Brickmakers' village cave), Skellige 5 of 78 (Kaer Trolde's two, the impossible tower, the bear cave, Wet Belly's underwater cave), Toussaint 2 of 99 (the catacombs with 60 houses in their box, q703's mandrake interior), Kaer Morhen's keep and White Orchard's well cave. The density clause leaves out only the Byways salt mine: four houses in a box of 154,000 m², about one per 38,000 m², where the sparsest settlement cave, Kaer Trolde's, has about one per 10,000 m². It lies under fields and reads well drawn by zoom.
 
-**The URL.** With indoor maps on, `floor` is the level drawn on the map, not an open dialog. The dialog opens only from a history entry the opening pushed, so Back closes it and lands on the level seen. A link or a reload with `floor` flies to its plan and shows that level. A pan off the plan drops `floor` from the URL, so the URL never names a plan the map does not show; the first plan change after a fly is its landing and keeps it. Turning indoor maps off removes `floor` from the URL first, so the level shown never pops up as the dialog.
+**Draw order.** Caves are drawn first, then buildings, then the plan in focus over both (z-index 1, 2 and 3; the shade at 0), so no house hides under an opaque cave and the focused cave wins where two caves overlap. Within one kind, higher pieces are drawn over lower ones.
+
+**Levels on the map.** Each plan shows one level: the plan the URL's floor is in shows that floor's level, every other plan its lowest. The plan in focus is the one under the view's centre (the smallest when several overlap, so a house inside a cave's box wins; a chosen settlement cave first). The chosen plan keeps its level out of focus, so a selected pin's level is drawn wherever the view is. Beside the map, 10 px from the stage's left edge (from 64 rem at `--spacing-w3-left-clearance`, clear of the 448 px legend; the 416 px of the first version ran under the legend once it widened), the plan in focus gets a vertical level picker, highest first, with the level number formatted for the language, and an "Open plan" button that opens the interior dialog at the level shown, or at the linked floor when the URL names a floor without a picture. `[` and `]` step the levels of the plan in focus as they step the dialog's floors.
+
+**The URL.** With indoor maps on, `floor` is the level drawn on the map, not an open dialog. The dialog opens only from a history entry the opening pushed, so Back closes it and lands on the level seen. A link or a reload with `floor` flies to its plan and shows that level; a floor without a picture shows its nearest pictured level (the lower on a tie), and the URL keeps the floor. A pan off the plan drops `floor` from the URL, so the URL never names a plan the map does not show, unless the floor's plan is the selected pin's: the floor stays while the pin is selected. The fly's own `moveend` is its landing and keeps the floor, whether or not the plan in focus changed, so a fly that lands where nothing is drawn does not keep a stale floor on the next pan. Turning indoor maps off removes `floor` from the URL first, so the level shown never pops up as the dialog.
 
 **Footprints.** A drawn plan's footprints lose their outline but keep a transparent fill, so a click on a drawn plan still opens it, at the level the map shows. The hover preview stays quiet there (section 6.9).
 
@@ -644,7 +673,9 @@ A cave's pieces repeat a stretch of their neighbour's border at overlapping heig
 
 **Joined level pictures.** For a level of two or more pieces at yaw 0 and one scale, the extractor writes one lossless WebP: the pieces at their nearest whole pixel, lowest first, then each piece's fill again with its alpha times clamp(5 (r + g + b) / 255 − 1), which drops the dark outline. It is the dialog's fill filter baked once, so the map and the dialog show the cave without seams and without a filter at run time. Turned pieces, which only buildings have, keep the filter.
 
-**Indoor pins.** The extractor gives a pin that stands inside a plan the floor it stands on: inside the footprint and height range, and within 1 m of a drawn pixel of that floor's picture, which drops pins in the loose box around a cave. Where several floors qualify the narrowest height range wins. An entrance stands on the threshold and gets no floor. The app keeps the level each plan shows in a shared atom, and a plain helper gives a pin's plan and level, for the map's pins to follow the levels.
+**Indoor pins.** The extractor gives a pin that stands inside a plan the floor it stands on, and a quest location the same floor by the same rule (`locateOnPicture`): inside the footprint and height range and, for a floor with a picture, within 1 m of a drawn pixel of it, which drops pins in the loose box around a cave; a floor without a picture counts by its box. The height range reaches 0.12 m below the floor's bottom, where objects standing on it sit (docs/data-sources.md, Indoor pins). Where several floors qualify the floor nearest in height wins, then the narrowest height range. An entrance stands on the threshold and gets no floor, and neither does a fast-travel pin (`RoadSign`, `Harbor`), which is outdoors by design even when a floor's box holds it. Herbs and containers take their floor by the same rule.
+
+On the map a pin with a floor shows only while its plan is drawn at the pin's level; a pin without a floor always shows. While its plan is not drawn (zoomed out, or indoor maps off), and for a floor without a picture, which the map never draws, the pin shows with a level badge: its level's number as the dialog counts the plan's choices (section 12). The selected pin always shows, with its badge when another level is drawn, so a pin whose card is open never vanishes. Hidden pins leave the clusters, so a cluster never counts a pin it does not draw. Choosing an indoor pin, on the map, in search or from the plan's list, writes its floor to the URL with indoor maps on, so the map draws its level; the view moves to the pin and does not fit its whole plan. An entrance chosen from the plan's list writes its nearest level. The shortcut list's dialog stops `[` and `]` as it stops the other map keys.
 
 Hover. The level buttons and "Open plan" are the atlas's text buttons. The check box row brightens its label and its check box together.
 
@@ -663,7 +694,9 @@ Not prototyped; composed from prototyped elements.
 
 ### 7.2 Look
 
-Catalogue pins use the Container, Herb and merchant frames. The herb layer keeps nearby points grouped even if the general grouping setting is off. It groups by world-space cells sized from the existing 40 CSS px cluster distance and the 8 CSS px stack distance at the split zoom. Half-octave zoom steps keep the groups stable through animation while the layer continues to draw during drags and zooms.
+Catalogue pins use the Container, Herb and merchant frames. The dense herb and All containers layers keep nearby points grouped even if general grouping is off. They group by world-space cells sized from the existing 40 CSS px cluster distance and the 8 CSS px stack distance at the split zoom. Half-octave zoom steps keep the groups stable through animation while the layers continue to draw during drags and zooms. Selecting a clustered pin changes its own cluster and restores the previous one. A selection on a hidden level uses a standalone marker.
+
+Six pans with alternating wheel zoom took 16.8 ms at the 95th percentile in each of two headless Chromium runs with 10,000 fixture containers at 1920 × 1080. The comparison run with All containers off also measured 16.8 ms.
 
 | Element | Look | Source |
 |---|---|---|
@@ -776,9 +809,9 @@ On 2026-12-09 the owner dropped both navigation bars. The map and vignette fill 
 | Vignette | Fitted to the map and clipped at its edges | All four edges | Worldmap 786; mask at root depth 2, `clipDepth` 184 |
 | Region box | 60, 7 | Top left | Atlas; the game's timeline keeps it offscreen at y −770.25, and the 2019 build showed it under the legend |
 | Search field | 60, 68, 448 × 50 | Top left, aligned with the legend | Atlas (section 6.4) |
-| Legend | bottom at y 895, x 60; rows flow from the top | Bottom left | The atlas keeps the inset above the Key guide and layer switch |
-| Key guide | 48, 925, 136 × 34 | Bottom left | Atlas, 5 px above the layer switch |
-| Layer switch | 48, 964 | Bottom left | The game's pin category button (worldmap 620) |
+| Legend | bottom at y 895, x 60; rows flow from the top | Bottom left | The atlas keeps the inset above the Key guide and the Indoor maps row |
+| Key guide | 48, 931, 136 × 34 | Bottom left | Atlas, 5 px above the Indoor maps row |
+| Indoor maps | 48, 970, 42 px tall | Bottom left | The check box row (overlay 406, section 6.17) |
 | Fan-work attribution | 4 px from the left and bottom edges | Bottom left | Atlas (section 6.3) |
 | Quest journal toggle | right edge x 1874, top y 65 | Top right | The game's quest box at (1874, 175), worldmap 648 |
 | Quest panel | top y 121, right edge x 1874, 594 px wide; bottom inset at least 80 px | Top right, under the toggle | Atlas (section 6.13) |
@@ -788,9 +821,9 @@ On 2026-12-09 the owner dropped both navigation bars. The map and vignette fill 
 
 The vignette mask in the game starts 95.75 px from the top and −2.25 px from the left, and ends 104.25 px from the bottom and 2.25 px from the right. The picture is 2930.5 × 1053.5 px at (−524, 1) on the 1080p stage, with alpha 0.5 in the PNG. The atlas rounds the mask-relative offsets to (−522, −95) and the picture size to 2931 × 1054, then expresses both as fractions of the 1920 × 880 mask so the vignette stretches with the map.
 
-- The 32 px caps end 32 px from the bottom, so the hints start 64 px from the bottom. The layer switch ends 4 px above them, giving its 68 px inset. The journal ends at least 16 px above the hints, giving its 80 px inset.
+- The 32 px caps end 32 px from the bottom, so the hints start 64 px from the bottom. The Indoor maps row ends 4 px above them, giving its 68 px inset. The journal ends at least 16 px above the hints, giving its 80 px inset.
 - The card's bottom edge sits 18 px above the hints, or 82 px from the bottom. Its box leaves 16 px below it inside the anchor (section 6.8), so the anchor inset is 82 − 16 = 66 px.
-- The 48 px switch, 5 px gap, and 34 px Key guide add 87 px above the switch's inset. The legend keeps a further 30 px of clearance, giving a bottom inset of 68 + 87 + 30 = 185 px.
+- The 42 px Indoor maps row, 5 px gap, and 34 px Key guide add 81 px above the row's inset. The legend keeps the 185 px bottom inset it had with the 48 px layer switch, now 36 px clear of the Key guide.
 
 The desktop legend scrolls only when it fills the room between its bottom inset and the search field. Its height budget is the window height less 313 px (185 px below the legend, 118 px through the bottom of the search field and a 10 px gap). The search popup stacks above the legend with an opaque fill and keeps its own scroll budget of the window height less 537 px, with a 105 px minimum for three 35 px rows. That gives 543 px at 1080p and 231 px at 768p.
 
@@ -811,8 +844,8 @@ The group header at (91.2, 164.7), the first quest row's box at (79.85, 230.21),
 | Controls | Region name, search field, journal title and Filters button, with 10 px side gutters, gaps and top padding |
 | Map | From 32 rem tall, `min(55svh, 100svh − 232 px)`, fixed to the bottom with a 1 px top line. On shorter screens, 62 svh in the column |
 | Panels | Closed at first, each under its trigger with its own scrolling |
-| Key guide and layer switch | In the column, 10 px in from the left and 10 px apart |
-| Feature card | After the layer switch, full width less 10 px on each side |
+| Key guide and Indoor maps | In the column, 10 px in from the left and 10 px apart |
+| Feature card | After the Indoor maps row, full width less 10 px on each side |
 | Attribution | Fixed to the lower-left corner, 4 px from the edges |
 
 The `phone-map` variant applies below 64 rem wide and from 32 rem tall. The controls reserve 232 px for the 48 px region name, 50 px search field, 46 px journal title, 48 px Filters button, three 10 px gaps and 10 px top padding. At 32 rem (512 px), that leaves 280 px for the map. Below that height, including phones held sideways, the map sits in the scrolling column and the journal keeps a 200 px floor. The 130 px in the scrolling journal's height cap allows for the region name, search field and gutters.
@@ -842,7 +875,7 @@ Atlas rule (2026-12-09), for usability on the web: the owner found the old defau
 - Without a camera in the URL or a stored view, the region opens covering the map, like CSS `background-size: cover`: centred on the region's extent, at the resolution where the extent fills the map on both axes (`coverResolution`), so no empty band shows on either axis.
 - A covering view cannot zoom out past cover (`zoomOutLimit`), and the limit follows the map's size when the window changes. A pan may bring the centre to the extent's edge, so any place, including one under the journal or the legend, can be dragged or searched into the open middle of the map; bands may show at the edge then (OpenLayers' `constrainOnlyCenter`). Measured on the build of 2026-12-09 at 1920 × 860, the old rule, a pan stopping where the map's edge met the extent's, kept 83 of Velen's 419 pins and 79 of Skellige's 308 under the journal for good.
 - The zoom levels are twice apart up from the finest view, the coarsest at the limit (`zoomLevels`); OpenLayers takes them as its `resolutions`, so a limit off the grid of powers of two does not shift the finest zoom. When the limit lies less than √2 above the next power of two, that level is dropped, so the first step from the default view is between √2 and 2√2: a wheel notch moves a third of a level, so a shorter first step made the wheel look dead (White Orchard's step was ×1.002 at 1920 × 860).
-- The finest zoom is the finest artwork enlarged twice (`ENLARGEMENT`), the coarsest the coarsest artwork. Where cover is coarser than the coarsest artwork, the coarsest wins, which still covers.
+- The finest zoom is the finest artwork enlarged four times (`ENLARGEMENT`), the coarsest the coarsest artwork. Four reaches the indoor plans' own pixels in every region (section 6.17): the finest art over four against the plans' metres per pixel is Velen 0.0916 : 0.0916, White Orchard 0.061 : 0.061, Skellige 0.114 : 0.114, Toussaint 0.122 : 0.122, Kaer Morhen 0.122 : 0.244, the Isle of Mists 0.114 : 0.228, the Spiral 0.0815 : 0.163 and Vizima 0.055 : 0.195. A rule per region from the plans' pixels would need a manifest field for no visible gain. The cover and contain rule below still compares against the finest artwork itself. Where cover is coarser than the coarsest artwork, the coarsest wins, which still covers.
 - A region whose cover would enlarge its finest artwork past its own pixels contains instead, as before: the whole region fits, bands may show, the view zooms out to the coarsest artwork and its centre may reach the extent's edge (`fitFor`). This keeps a small region sharp and zoomable on a large screen. On the build of 2026-12-09 that is Vizima on maps wider or taller than about 2050 px and the Isle of Mists on maps wider than about 2980 px or taller than about 1990 px; every other region covers a 3840 × 2160 screen. A region without artwork contains too: it has nothing to cover. The default view is chosen when the map is created; the zoom-out limit is chosen again on every change of the map's size.
 - A camera in the URL, or the stored view, wins over the default view. It is held to the same limits, so a link made on a larger screen opens zoomed in to cover.
 
@@ -853,7 +886,7 @@ Atlas rule (2026-12-09), for usability on the web: the owner found the old defau
 - Forced colours: the game's frames are images and disappear; the frame becomes one `CanvasText` hairline and selected rows a 2 px `Highlight` line. Checked in Chromium's emulation only.
 - Upper case: always CSS `text-transform` on sentence-case text, only where the game's code upper-cases (section 3.3). `lang` on `html` must be the active locale.
 - Screen readers: decorative symbols and bitmaps are `aria-hidden`. Done, failed and hidden states have text, not only a colour. Not tested with a screen reader.
-- WCAG 2.5.8 sets a 24 × 24 px target minimum. Desktop legend rows are 30 px and category buttons are 21 px tall. The category buttons meet the spacing exception with 2 px below and 4 px above. Legend actions are at least 35 px tall, layer-switch arrows are 35.35 × 33.25 px, quest rows are 91 px tall, and the main buttons and search field are 47–50 px tall.
+- WCAG 2.5.8 sets a 24 × 24 px target minimum. Desktop legend rows are 30 px and category buttons are 21 px tall. The category buttons meet the spacing exception with 2 px below and 4 px above. Legend actions are at least 35 px tall, the Indoor maps row is 42 px tall, quest rows are 91 px tall, and the main buttons and search field are 47–50 px tall.
 - Right-to-left: the game mirrors text alignment in `isArabicAligmentMode`; a full right-to-left page was not prototyped.
 
 ## 11. Fidelity
@@ -1151,7 +1184,7 @@ The map and journal screens at 1920 × 1080, ratios 1 and 2, against the model's
 
 An entry judged against a screenshot (fixed thresholds) is compared as opaque; every other entry is judged against its calibration.
 
-Scope: fidelity is per element. Every game element on `/design` is compared on its own: the pins (map, legend and selected), the frames, the interface symbols, the world view's hub icons (`world/<hub>/rest` and `world/<hub>/hover`, section 6.16), and the interface parts JPEXS exported. The composite boxes and the screens are the atlas's own layout, built from game elements; they are not fidelity targets, because the atlas adds features the game does not have. The composites left out are `legend/row/*`, `keys/hint/rest`, `dialog/checkRow/*`, `dialog/shortcuts/rest`, `dialog/interior/*`, `shell/tab/selected`, `shell/region-name/rest`, `shell/world-link/rest`, `card/feature/rest`, and the other composite boxes of `/design` (buttons, layer switch, search, floor preview, quest panel). Their geometry is tested against the game's fields instead (the drawing fixes below). The groups `app screens` and `app screenshot map pins` are not built for the same reason; the pins are compared per element against JPEXS renders.
+Scope: fidelity is per element. Every game element on `/design` is compared on its own: the pins (map, legend and selected), the frames, the interface symbols, the world view's hub icons (`world/<hub>/rest` and `world/<hub>/hover`, section 6.16), and the interface parts JPEXS exported. The composite boxes and the screens are the atlas's own layout, built from game elements; they are not fidelity targets, because the atlas adds features the game does not have. The composites left out are `legend/row/*`, `keys/hint/rest`, `dialog/checkRow/*`, `dialog/shortcuts/rest`, `dialog/interior/*`, `shell/tab/selected`, `shell/region-name/rest`, `shell/world-link/rest`, `card/feature/rest`, and the other composite boxes of `/design` (buttons, search, floor preview, quest panel). Their geometry is tested against the game's fields instead (the drawing fixes below). The groups `app screens` and `app screenshot map pins` are not built for the same reason; the pins are compared per element against JPEXS renders.
 
 The check ran on 2026-12-09 against this branch's build with the real game's extraction, with 476 entries built from `reference/ui-reference/`, at ratios 1, 2 and 3, last after Plan 04 Task SVG moved every game element from the app's canvas to the extractor's SVG and WebP files (sections 4.3 and 7.1, docs/data-sources.md Art files). Within of compared, and open:
 
@@ -1190,7 +1223,7 @@ Exempt and not compared: `pins/badge/rest` and `pins/cluster-one-type/rest` (sec
 | `frames/frameMap/rest`, top left corner (616) | 0.00 % / 0.9993 | 0.00 % / 0.9999 | 0.00 % / 0.9998 |
 | `frames/frameSelectMap/rest`, top left corner (611, frame 1) | 20.31 % / 0.9943 | 7.53 % / 0.9983 | 5.29 % / 0.9981 |
 
-A frame is compared by its top left corner, which Flash never scales, because the app's frame box has its own size. Not compared with JPEXS, and compared with the model render only: `groupArrowClosed` and `crestToussaint` (the sprite's origin 1.65 px, and 1.70 × 1.75 px, from the view box's: a fraction of a device pixel at every ratio), `trackIndicator` and the four `questDetail*` (drawn at their placement's scale, larger than the sprite's bounds), and the symbols and frames JPEXS was not run on (the legend's and the layer switch's arrows, `legendDisabled`, `tooltipDelimiter`, `dialogHeader`, the tab's icon and band, `questRowGradient`, `objectiveCheck`, `objectiveOver`, the tracker's pins, and the frames other than 616 and 611).
+A frame is compared by its top left corner, which Flash never scales, because the app's frame box has its own size. Not compared with JPEXS, and compared with the model render only: `groupArrowClosed` and `crestToussaint` (the sprite's origin 1.65 px, and 1.70 × 1.75 px, from the view box's: a fraction of a device pixel at every ratio), `trackIndicator` and the four `questDetail*` (drawn at their placement's scale, larger than the sprite's bounds), and the symbols and frames JPEXS was not run on (the legend's arrows, `legendDisabled`, `tooltipDelimiter`, `dialogHeader`, the tab's icon and band, `questRowGradient`, `objectiveCheck`, `objectiveOver`, the tracker's pins, and the frames other than 616 and 611).
 
 The world view's hub icons (section 6.16) were compared on 2026-12-09 in their own run against a real extraction of the same build, with 14 entries of the group "app world view hubs vs model render" (seven hubs at rest and hover). Each reference is the hub's `mcIcon`, resolved from `UniverseMapContainer` with the icon at its `inactive` or `active` frame, so in the container's coordinates, as the extractor's boxes are. The model renders the icon without its filter, and the builder draws the drop shadow under it by Flash's rule: one box blur of blurX × blurY device px over the render's alpha, times strength, offset by the distance (`build/world.ts` of the reference builder). The model's own drop shadow is not Flash's: `page.js` gives the canvas `drop-shadow(dx dy blur/2)`, and Chromium takes that length as σ (a probe with 20 px measured σ 19–20), so for blur 43 the model draws σ ≈ 21.5 where one box pass has σ 12.4. Against the model's own shadow every comparison was outside (share 3.3–3.9 %), whichever blur the extractor drew. The calibration is EXACT, as no prototype number exists. The reference and the extractor follow the same rule, one pass as one box blur, so the 0.00 % below shows that the extractor implements the rule, not that the rule is Scaleform's; the rule rests on Flash's definition of `quality` as a pass count and on the shield diagnostic below, and a capture of the running game would settle it (section 13). All 42 comparisons are within: share 0.00 % at every ratio, SSIM 0.9972–0.9978, 0.9979–0.9981 and 0.9977–0.9980 at ratios 1, 2 and 3. The control, the extractor's earlier Gaussian of the same σ against the same references, is outside at ratio 1 (SSIM 0.9935–0.9942) and within at ratios 2 and 3 (0.9964–0.9971). On the pixels the shield covers opaquely, no pixel differs by more than 21 at any ratio. The references live in the owner's builder folder, which is git-ignored, with the others: `reference/fidelity-reference/build/world.ts`, hooked into `build/build.ts`, and the 14 `world/` entries of its `manifest.json`. They are rebuilt with `ATLAS_APP=<an app checkout whose public/ holds a real extraction> node build/build.ts` run in that folder; `--only "world view"` builds that group alone but writes a manifest of those entries alone, so a partial build is merged back into the full manifest by hand.
 
@@ -1200,7 +1233,7 @@ How the check measures, where it differs from the prototype's harness:
 - The references draw a line thinner than one device pixel one device pixel wide, as Flash and the app do; they are rendered by an exact copy of the model library (no rounding to 0.01 px), and the specs of the tab icon, the tracker's pins and the map selection are resolved from their game placements. A selected pin's calibration is the looser of its two parts' (the pin's map calibration and the glow's composite calibration): the larger share and the lower SSIM, which loosens its limit against either part's alone.
 - The model is fitted to the extractor's element where the two differ: `build/ui.ts` `placed()` scales the model by the view boxes when they differ by more than 1 %, and positions it by the two bounds when neither the element's own coordinates nor its placement fits. In this run only the tab's icon took a scale, 0.5530 (`tabIconMap`, `tabIconMapSelected`: the model's 85 px icon against the 47 px placed one), and no element took a position from the bounds. The frame references are nine-sliced to the app's whole-px box with the app's slice (`css9`), so the frame comparison is close to self-consistent (under 1 px of stretch); their corners are checked against JPEXS above.
 
-Drawing fixes this check made (each with tests): the pin boxes at JPEXS's placement in whole-px pictures (section 7.1); the extractor's nine-slice by the scaling grid (section 4.1); the interface symbols as images of whole px, their bitmaps sampled bilinearly without mipmaps, and the feature card's band box at its image's size (section 4.3); the frames nine-sliced to whole px, and `/design`'s frame boxes at whole px (section 4.1); the tracked objective's pin and the layer switch's arrows keeping their drawing's place in the whole-px images (sections 6.6 and 6.13); the legend icon's origin (section 6.5). Geometry fixed against the game's fields: the search field's text (section 6.4), the dialog's header, title and message (section 6.10), the key hint and the check box row (sections 4.4 and 6.11), the text buttons' and the region name's baseline (sections 6.7 and 12), and the pin label (sections 7.2 and 11.4).
+Drawing fixes this check made (each with tests): the pin boxes at JPEXS's placement in whole-px pictures (section 7.1); the extractor's nine-slice by the scaling grid (section 4.1); the interface symbols as images of whole px, their bitmaps sampled bilinearly without mipmaps, and the feature card's band box at its image's size (section 4.3); the frames nine-sliced to whole px, and `/design`'s frame boxes at whole px (section 4.1); the tracked objective's pin keeping its drawing's place in the whole-px image (section 6.13); the legend icon's origin (section 6.5). Geometry fixed against the game's fields: the search field's text (section 6.4), the dialog's header, title and message (section 6.10), the key hint and the check box row (sections 4.4 and 6.11), the text buttons' and the region name's baseline (sections 6.7 and 12), and the pin label (sections 7.2 and 11.4).
 
 Plan 04 Task SVG redrew every compared element from the extractor's files and ran the check before and after on the same references. Median share before → after, at ratios 1, 2 and 3: app pins map 7.77 / 4.78 / 3.63 % → 7.77 / 4.75 / 3.63 %; app pins legend 9.26 / 5.27 / 3.39 % → 9.25 / 5.25 / 3.36 %; app composites 0.82 / 0.49 / 0.33 % → 0.85 / 0.59 / 0.47 %; app ui parts 0.00 % → 0.00 %. 794 of the 1,428 comparisons have the same share. The largest increases are QuestAvailableBaW, whose glow is now an SVG filter (map @1 32.68 → 38.07 %, within), and `symbols/trackIndicator/rest` at ratio 3 (2.96 → 20.03 %, within). The least room left under a threshold: `pins/QuestObjective/legend` at ratio 2 and `symbols/tabSelectedBand/rest` at ratio 1, 0.0007 and 0.0009 above their SSIM limits (0.0051 before), and `pins/QuestObjective/map` at ratio 1, 0.88 points under its share limit (2.00 before). Drawing fixes of that task (each with tests): a bitmap drawn smaller than its pixels sampled on the device pixels by the extractor, its edge and its clip covered by area and the two multiplied (section 4.3; the clip alone took QuestObjective's map picture at ratio 1 to SSIM 0.9421, below its 0.9479, and the anti-aliased clip of an `OffscreenCanvas` put `symbols/trackerPinObjective/rest` outside, where the area model gives 0.00 % at every ratio); a stroke of at least one device pixel written into each ratio's file (section 4.1); `will-change: transform` on an SVG symbol (section 4.3); the map's `Icon` at the image's natural size (section 7.1). Both SSIM entries with under 0.001 of room, and `symbols/questBarTreasureHunt/rest` at ratio 3 against the model render, with 0.0023 (fix round 3 below), are fragile: a Chromium update that takes one outside is that room running out, not a drawing regression, and their limits stay as they are.
 
@@ -1216,7 +1249,7 @@ These have no original in the game. Each is built from the game's tokens and the
 |---|---|---|
 | Search field | the text input (overlay 34, `shared.textInput`) | `frameInput`, the white fill at 0.098, 28 px `#cba084`, the placeholder at 0.7 over the panel fill; the map selection frame on focus |
 | Filter list on phones | the legend (worldmap 623) | the same rows in the panel fill, under the Filters button and above the fixed map (section 9.4) |
-| Layer switch | the pin category button (worldmap 620) | frame 616, the two arrows, 21 px `#ebe3d9` upper case, the map selection frame on focus |
+| Level badge | the cluster badge's count box | on an indoor pin whose level the map does not draw: a box 18 px tall (`LEVEL_BOX_HEIGHT`), at least as wide, of the cluster badge's fill (`--w3-row`) with its 0.9 px line (at least one device px) in the accent (`#ff9900`), the level number 15 px (`LEVEL_TEXT`) `#ffffff` with 3 px insets (`LEVEL_BOX_INSET`); its left edge 5 px right of the pin's point (`COUNT_BOX_OFFSET`), centred on the symbol's bottom edge, so it never covers the symbol or the cluster count's place above it. Single pins only; the number is always shown, 1 included, since it also says the pin is indoors |
 | Region switch | the region box (worldmap 792) | the box as a button when the atlas offers another region; not prototyped |
 | Shortcut dialog | the message dialog (overlay 400) | the dialog with key hints (214) and a check box row (406) |
 | Fan-work attribution | the game’s quiet text over a panel fill | 12 px `--w3-text-quiet`, on `--w3-panel-solid` |
