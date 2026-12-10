@@ -186,6 +186,7 @@
   "interior": {
     "onMap": "Indoor maps",
     "levels": "Indoor levels",
+    "planNear": "Near {{place}}",
     "levelBelow": "Floor {{number}} (underground)",
     "levelGround": "Floor {{number}} (ground floor)",
     "levelAbove": "Floor {{number}} (upstairs)",

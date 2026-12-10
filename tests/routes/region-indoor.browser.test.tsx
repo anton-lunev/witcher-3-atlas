@@ -226,7 +226,8 @@ test("the plan in focus is named after the nearest signpost, its level picker be
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(levelButton(GROUND)).toBeVisible();
   const panel = planPanel();
-  expect(panel?.textContent).toContain("Upstairs Shrine");
+  // Taken from a signpost nearby, so the plan says it is near the place, not that it is the place.
+  expect(panel?.textContent).toContain(fill(en.interior.planNear, { place: "Upstairs Shrine" }));
   const plan = houseOnScreen();
   const { left, right, top, bottom } = panel!.getBoundingClientRect();
   expect(left >= plan.right || right <= plan.left).toBe(true);
@@ -246,7 +247,9 @@ test("the plan in focus is named after the nearest signpost, its level picker be
 
 test("a plan of one pictured level shows its name and no level picker", async () => {
   await open("/fixture-land?x=150&y=150&res=0.5");
-  await expect.element(page.getByText("Attic Box", { exact: true })).toBeVisible();
+  await expect
+    .element(page.getByText(fill(en.interior.planNear, { place: "Attic Box" }), { exact: true }))
+    .toBeVisible();
   await expect
     .element(page.getByRole("group", { name: en.interior.levels }))
     .not.toBeInTheDocument();

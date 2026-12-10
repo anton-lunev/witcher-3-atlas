@@ -203,6 +203,7 @@ export default interface Resources {
       "levelOverEntrance": "Floor {{number}} (above the entrance)",
       "levels": "Indoor levels",
       "onMap": "Indoor maps",
+      "planNear": "Near {{place}}",
       "unpictured": "The game has no plan of this floor"
     },
     "loading": "Loading…",

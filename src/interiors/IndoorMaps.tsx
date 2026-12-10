@@ -112,9 +112,10 @@ export function IndoorMaps(props: {
   readonly baseUrl: string;
   // The selected pin's floor: choosing an indoor pin moves to the pin, not to its whole plan.
   readonly selectedFloor: FloorId | undefined;
-  // The name of the place a plan belongs to, if it has one.
+  // The name of the signpost or harbour nearest a plan, if one is near.
   readonly placeName: (plan: Plan) => string | undefined;
 }): ReactNode {
+  const { t } = useTranslation();
   const map = useMap();
   const on = useAtomValue(interiorsOnMapAtom);
   const setShownLevels = useAtomSet(shownLevelsAtom);
@@ -288,7 +289,9 @@ export function IndoorMaps(props: {
       className={`${PANEL} absolute top-0 left-0 z-10 flex max-w-60 flex-col`}
     >
       {name === undefined ? null : (
-        <p className="px-2.5 py-1 text-center text-w3-bright w3-type-header">{name}</p>
+        <p className="px-2.5 py-1 text-center text-w3-bright w3-type-header">
+          {t("interior.planNear", { place: name })}
+        </p>
       )}
       {choices.length < 2 ? null : (
         <LevelPicker choices={choices} level={level} onLevel={pickLevel} />
