@@ -268,9 +268,9 @@ export default interface Resources {
       "label": "Region view"
     },
     "mapKey": {
-      "above": "On a floor above the one drawn, here floor 2",
+      "above": "Pin on floor 2, above the floor drawn",
       "area": "Search area: the objective is somewhere inside",
-      "below": "On a floor below the one drawn, here floor 1",
+      "below": "Pin on floor 1, below the floor drawn",
       "group": "Nearby pins grouped: hover to list them, or zoom in",
       "heading": "Map key",
       "objective": "Objective of the open quest",
