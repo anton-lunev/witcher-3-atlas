@@ -4,7 +4,15 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { expectHover, layerOf, manifestOf, NO_ARTWORK, recordImages, serve } from "../browser.ts";
+import {
+  expectHover,
+  layerOf,
+  manifestOf,
+  NO_ARTWORK,
+  quiet,
+  recordImages,
+  serve,
+} from "../browser.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
 import { card, field, map, openApp, restoreUrl, saveUrl } from "../open-app.ts";
@@ -83,6 +91,7 @@ afterEach(async () => {
   await resetHotkeys();
   vi.restoreAllMocks();
   restoreUrl();
+  history.scrollRestoration = "auto";
   await page.viewport(414, 896);
 });
 const open = async (url: string) => (await openApp(url)).screen;
@@ -378,6 +387,31 @@ test("a tracker click focuses the map and shows the selection frame on only the 
   await expect.element(notice).not.toHaveAttribute("aria-current");
 });
 
+const feature = featureJson("fixture_card", "RoadSign", 60, -60, { nameStringId: "9000000" });
+
+test("on a phone Back and Forward within the region keep the page where it is scrolled", async () => {
+  await page.viewport(390, 844);
+  serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });
+  await openApp(`/fixture-land?sel=${feature.id}`);
+  await expect.element(card()).toBeVisible();
+  await field().fill("Fixture Errand");
+  await page.getByRole("option", { name: "The Fixture Errand" }).click();
+  await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+  await quiet();
+  const scrolled = scrollY;
+  // Chromium puts back an entry's scroll after a traversal by itself; other browsers may not.
+  history.scrollRestoration = "manual";
+
+  history.back();
+  await expect.element(card()).toBeVisible();
+  await quiet();
+  expect(scrollY).toBe(scrolled);
+  history.forward();
+  await expect.element(card()).not.toBeInTheDocument();
+  await quiet();
+  expect(scrollY).toBe(scrolled);
+});
+
 test("the desktop tracker keeps its right anchor and leaves the legend's focus room clear", async () => {
   await page.viewport(1024, 768);
   await open(`/fixture-land?quest=${Q1}`);
@@ -449,8 +483,6 @@ test("on a phone the journal starts closed and selecting a search result opens i
   await page.getByRole("option", { name: "The Fixture Errand" }).click();
   await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
 });
-
-const feature = featureJson("fixture_card", "RoadSign", 60, -60, { nameStringId: "9000000" });
 
 test.each([
   [1280, 800, 521, 618.28],

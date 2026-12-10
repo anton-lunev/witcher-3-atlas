@@ -1,12 +1,19 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { cn } from "cn";
 import { ChevronDownIcon } from "lucide-react";
 import { Option, Schema } from "effect";
 import { memoize } from "effect/Function";
 import type OlMap from "ol/Map";
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Button, buttonVariants } from "../components/ui/button.tsx";
 import { DialogTrigger } from "../components/ui/dialog.tsx";
@@ -24,7 +31,7 @@ import {
   successOf,
   useDataAtom,
 } from "../data/atlas-data.ts";
-import { featureLabel, regionName } from "../data/names.ts";
+import { featureLabel, pinTypeLabel, regionName } from "../data/names.ts";
 import {
   CONTAINER_PIN,
   containerDetailsTitle,
@@ -136,8 +143,14 @@ function subscribeDesktop(change: () => void): () => void {
   return () => media.removeEventListener("change", change);
 }
 
+// A card that Back or Forward brings back leaves the page where it is scrolled.
+let traversed = false;
+const followTraversal = ({ action }: { readonly action: { readonly type: string } }) => {
+  traversed = action.type !== "PUSH" && action.type !== "REPLACE";
+};
+
 function revealOnPhone(card: HTMLElement | null): void {
-  if (card === null || isDesktop()) return;
+  if (card === null || traversed || isDesktop()) return;
   card.scrollIntoView({
     block: "nearest",
     behavior: prefersReducedMotion() ? "instant" : "smooth",
@@ -194,6 +207,8 @@ function RegionPage(): ReactNode {
   const journalPanel = useRef<HTMLDivElement>(null);
   const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
   const { search, setSearch, historyState } = useRegionSearch();
+  const { history } = useRouter();
+  useEffect(() => history.subscribe(followTraversal), [history]);
   const { labels, searchEntries } = useAtomValue(regionNamesAtom(id));
   const strings = successOf(stringsResult);
   const region = successOf(result);
@@ -216,13 +231,19 @@ function RegionPage(): ReactNode {
             : catalog.wantsContainer
               ? t("catalog.kind.other")
               : undefined;
-  // Guides have pages for game-named things only: a pin type's or container kind's name is not one.
-  const guideTitle =
+  // Guides have pages for game-named things only: a pin type's or container kind's name is not one,
+  // nor a vendor the game calls by its trade ("Blacksmith").
+  const typeName =
+    vendor !== undefined && catalog.merchants !== undefined
+      ? merchantKindName(vendor.pinType, catalog.merchants, strings)
+      : selected === undefined
+        ? undefined
+        : pinTypeLabel(selected.pinType, strings, legend);
+  const gameNamed =
     selected?.nameStringId !== undefined ||
     vendor?.nameStringId !== undefined ||
-    plant !== undefined
-      ? selectedLabel
-      : undefined;
+    plant !== undefined;
+  const guideTitle = gameNamed && selectedLabel !== typeName ? selectedLabel : undefined;
   const mapPins = withCatalogPins(
     withoutPairedPlayers(features ?? EMPTY_PINS, gwent, catalog.merchants, filters),
   )(catalog.pins);
