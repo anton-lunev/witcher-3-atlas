@@ -162,17 +162,19 @@ class PinCluster extends Cluster<PinFeature> {
     this.dense = dense;
   }
 
+  // Clusters are reused across the frames of a zoom, in half-octave steps (docs/ui.md section 7.2).
   override loadFeatures(extent: Extent, resolution: number, projection: Projection): void {
-    if (!this.dense) {
-      super.loadFeatures(extent, resolution, projection);
-      return;
+    const { grouped, split } = this.mode();
+    let step = resolution;
+    if (this.dense) {
+      step =
+        resolution <= split * SPLIT_TOLERANCE
+          ? split
+          : Math.max(split * Math.SQRT2, 2 ** (Math.round(2 * Math.log2(resolution)) / 2));
+    } else if (grouped && split > 0) {
+      // From the split, so every zoom level but the farthest clusters at its own resolution.
+      step = split * 2 ** (Math.round(2 * Math.log2(resolution / split)) / 2);
     }
-    // Dense layers reuse clusters across the frames of a zoom (docs/ui.md section 7.2).
-    const { split } = this.mode();
-    const step =
-      resolution <= split * SPLIT_TOLERANCE
-        ? split
-        : Math.max(split * Math.SQRT2, 2 ** (Math.round(2 * Math.log2(resolution)) / 2));
     super.loadFeatures(extent, step, projection);
   }
 

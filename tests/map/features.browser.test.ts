@@ -115,7 +115,7 @@ const mount = async (
       );
     return data.filter((_, index) => index % 4 === 3 && data[index]! > 0).length;
   };
-  return { layer, redraw, colourAt, inkIn };
+  return { layer, redraw, colourAt, inkIn, map };
 };
 /** The clusters as strings of their members' tags, such as "ab". */
 const groups = (layer: VectorLayer<Cluster>): Array<string> =>
@@ -400,4 +400,30 @@ test("new features keep the pins whose ids stay, in the new order, and drop the 
     true,
   ]);
   expect(groups(layer)).toEqual(["h"]);
+});
+
+test("the grouped layer keeps its clusters within a half-octave of a zoom level, and clusters each level at its own resolution", async () => {
+  const pins = [
+    feature("p", "RoadSign", 0, 0),
+    feature("q", "RoadSign", 46, 0),
+    feature("r", "RoadSign", 0, 120),
+    feature("s", "RoadSign", 50, 120),
+  ];
+  const { layer, redraw, map } = await mount(DEFAULT, pins);
+  const view = map.getView();
+  // levels at 0.6 m per pixel times a power of two: 1.2 is one, and off the 2^(n/2) grid
+  await redraw(() => setLayerSplitResolution(layer, 0.6));
+  await redraw(() => view.setResolution(1.2));
+  // 46 / 1.2 = 38.3 px apart, within CLUSTER_DISTANCE; 50 / 1.2 = 41.7 px, not
+  expect(groups(layer)).toEqual(["pq", "r", "s"]);
+  const clusters = layer.getSource()!.getFeatures();
+  // within a quarter octave the clusters stay, though 50 / 1.3 = 38.5 px
+  await redraw(() => view.setResolution(1.3));
+  const kept = layer.getSource()!.getFeatures();
+  expect([kept.length, kept.every((cluster, at) => cluster === clusters[at])]).toEqual([3, true]);
+  expect(groups(layer)).toEqual(["pq", "r", "s"]);
+  // past it they are made at the next half-octave, 1.2 × √2
+  await redraw(() => view.setResolution(1.5));
+  expect(groups(layer)).toEqual(["pq", "rs"]);
+  expect(CLUSTER_DISTANCE).toBe(40);
 });
