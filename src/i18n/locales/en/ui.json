@@ -69,6 +69,13 @@
   "pin": {
     "hollowTree": "Hollow tree"
   },
+  "gwent": {
+    "section": "Gwent games",
+    "deck": "Deck",
+    "won": "A win gives",
+    "randomCard": "A random card from the merchant's collection",
+    "quest": "Quest"
+  },
   "shortcuts": {
     "heading": "Keyboard shortcuts",
     "open": "Key guide",

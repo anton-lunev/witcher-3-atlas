@@ -18,6 +18,7 @@ import {
   textOf,
 } from "../data/names.ts";
 import { RegionId, type Feature } from "../data/schema.ts";
+import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
 import { PANEL, TEXT_BUTTON } from "./classes.ts";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
 
@@ -54,6 +55,9 @@ export function FeatureCard({
         </h3>
       </div>
       {props.feature === undefined ? null : <FeatureDetails feature={props.feature} />}
+      {props.feature?.pinType === "GwentPlayer" ? (
+        <GwentPlayerSection feature={props.feature} />
+      ) : null}
       <div className="mt-9.5 mb-4 flex min-h-12 flex-wrap items-start justify-center gap-3 px-2.5 [[data-details]+&]:mt-4">
         {props.onOpen === undefined ? null : (
           <Button className={TEXT_BUTTON} aria-haspopup="dialog" onClick={props.onOpen}>

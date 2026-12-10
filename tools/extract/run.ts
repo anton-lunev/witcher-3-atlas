@@ -1,12 +1,14 @@
 import { lstatSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { Record, Schema } from "effect";
+import { Order, Record, Schema } from "effect";
 import {
   AtlasEntry,
   CoverageReport,
   type FeatureId,
   type FloorId,
   LocaleTag,
+  type Feature,
+  type MerchantId,
   type MerchantSource,
   RegionManifest,
   StringId,
@@ -20,6 +22,16 @@ import { type RegionContainers, buildContainers } from "./containers.ts";
 import { ForeignOutput, GameNotFound, UnknownRegion, UnsafeOutput } from "./errors.ts";
 import { buildFeatures, writeFeatures } from "./features.ts";
 import { type Game, gamePaths, openGame } from "./game.ts";
+import {
+  GWENT_PLAYER,
+  buildGwent,
+  buildGwentPlayers,
+  groupPlayers,
+  readGwentCatalogue,
+  readGwentGames,
+  readPlayerSources,
+  withCardItems,
+} from "./gwent.ts";
 import {
   type RegionInteriors,
   buildInteriors,
@@ -227,7 +239,19 @@ async function extractOpened(
   const merchantEncounters: Array<EncounterMerchant> = [];
   const merchantTemplates = new Set<string>();
   const unplacedMerchants: Array<MerchantSource> = [];
-  const loot = readLootIndex(game);
+  const gwentCatalogue = readGwentCatalogue(game);
+  const gwentScan = readGwentGames(
+    game,
+    gwentCatalogue,
+    new Set(questSources.journals.map((journal) => journal.guid)),
+  );
+  const gwentPlayers = groupPlayers(gwentScan.games);
+  const gwentSources = readPlayerSources(game, gwentPlayers);
+  const gwentPins = new Map<FeatureId, string>();
+  const stockTables = new Map<string, Set<MerchantId>>();
+  const containerTables = new Set<string>();
+  // Card items some loot tables name that only a card definition defines.
+  const loot = withCardItems(readLootIndex(game), gwentCatalogue).index;
   // The tables a shipped container, herb or merchant draws from; only their items' names ship.
   const usedTables = new Set<string>();
   const pinTypes = new Set<string>();
@@ -241,6 +265,7 @@ async function extractOpened(
     const collectibles = createCollectibleCollector(game, hiddenGroups);
     const merchantCollector = createMerchantCollector(game, merchantSources, hiddenGroups);
     const placements = createLootPlacementCollector(game, hiddenGroups);
+    const playerCollector = createMerchantCollector(game, gwentSources, hiddenGroups);
     if (detailed) {
       scanLayers(game, region.worldDirs, [
         collector.visitor,
@@ -248,6 +273,7 @@ async function extractOpened(
         collectibles.visitor,
         merchantCollector.visitor,
         placements.visitor,
+        playerCollector.visitor,
       ]);
       collectibles.report(coverage, region.id);
     }
@@ -261,6 +287,7 @@ async function extractOpened(
     let merchants: string | undefined;
     let herbs: RegionHerbs | undefined;
     let containers: RegionContainers | undefined;
+    let players: ReadonlyArray<Feature> = [];
     if (detailed) {
       interiors = await buildInteriors(context, region, regionDir, collector.sources(), features);
       for (const name of interiors?.textures ?? []) {
@@ -291,8 +318,22 @@ async function extractOpened(
       merchantEncounters.push(...merchantCollector.merchants());
       for (const merchant of regionMerchants.merchants) {
         merchantTemplates.add(merchant.template);
-        for (const table of merchant.stock) usedTables.add(table);
+        for (const table of merchant.stock) {
+          usedTables.add(table);
+          stockTables.set(table, (stockTables.get(table) ?? new Set()).add(merchant.id));
+        }
       }
+      const regionPlayers = buildGwentPlayers(context, region, {
+        sources: gwentSources,
+        encounters: playerCollector.merchants(),
+        layerPoints: playerCollector.actionPoints(),
+        places,
+        interiors,
+        hidden: hiddenGroups,
+      });
+      players = regionPlayers.features;
+      for (const [feature, template] of regionPlayers.templates) gwentPins.set(feature, template);
+      if (players.length > 0) pinTypes.add(GWENT_PLAYER);
       herbs = buildHerbs(
         context,
         region,
@@ -314,6 +355,7 @@ async function extractOpened(
         placements.layerHashes,
       );
       for (const table of [...herbs.tables, ...containers.tables]) usedTables.add(table);
+      for (const table of containers.tables) containerTables.add(table);
     } else {
       skipQuests(context, region, questSources);
     }
@@ -321,10 +363,13 @@ async function extractOpened(
     const file = writeFeatures(
       region,
       regionDir,
-      features.map((feature) => {
-        const floorId = pinFloors.get(feature.id);
-        return floorId === undefined ? feature : { ...feature, floorId };
-      }),
+      [
+        ...features.map((feature) => {
+          const floorId = pinFloors.get(feature.id);
+          return floorId === undefined ? feature : { ...feature, floorId };
+        }),
+        ...players,
+      ].toSorted(Order.mapInput(Order.String, (feature: Feature) => feature.id)),
     );
     const manifest: RegionManifest = {
       id: region.id,
@@ -385,6 +430,15 @@ async function extractOpened(
   const legend = buildLegend(context, [...pinTypes]);
   const pinSymbols = await buildPinSymbols(context, [...pinTypes]);
   const uiElements = await buildUiElements(context);
+  const gwentFile =
+    gwentCatalogue.cards.size === 0
+      ? undefined
+      : buildGwent(context, gwentCatalogue, gwentScan, gwentPlayers, loot, {
+          pins: gwentPins,
+          stock: stockTables,
+          containers: containerTables,
+          complete: known.every((id) => detail.includes(id)),
+        });
   const lootFile = loot.tables.size === 0 ? undefined : buildLoot(context, loot, usedTables);
   const worldView = await buildWorldView(context, areas, regions);
 
@@ -421,6 +475,7 @@ async function extractOpened(
     ...(uiElements === undefined ? {} : { uiElements: `${DATA}/${uiElements}` }),
     ...(lootFile === undefined ? {} : { loot: `${DATA}/${lootFile}` }),
     ...(worldView === undefined ? {} : { worldView: `${DATA}/${worldView}` }),
+    ...(gwentFile === undefined ? {} : { gwent: `${DATA}/${gwentFile}` }),
   };
   writeFileSync(join(out, ATLAS_FILE), stableJson(encodeAtlas(atlas)));
   return atlas;

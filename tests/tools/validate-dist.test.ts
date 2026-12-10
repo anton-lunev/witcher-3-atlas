@@ -244,6 +244,31 @@ test("a merchant stock name that the loot file does not define is reported, exce
   expect(validateDist(dist)).toEqual([`unknown loot table: fixture_unknown_table in ${merchants}`]);
 });
 
+test("a Gwent card source or player pin that the other files do not ship is reported", () => {
+  const dist = goodDist();
+  const path = entryOf(dist).gwent!;
+  const file = readJson(join(dist, path)) as {
+    cards: Array<{ sources: Array<Record<string, unknown>> }>;
+    players: Array<{ features: Array<string> }>;
+  };
+  file.cards[0]!.sources = [
+    {
+      _tag: "Stock",
+      table: "fixture_unknown_table",
+      merchants: ["fixture-land/Shopkeeper/nobody"],
+    },
+    { _tag: "Won", player: "nobody", deck: "FixtureDeck" },
+  ];
+  file.players[0]!.features = ["fixture-land/GwentPlayer/nobody"];
+  writeFileSync(join(dist, path), JSON.stringify(file));
+  expect(validateDist(dist)).toEqual([
+    `unknown Gwent player pin: fixture-land/GwentPlayer/nobody in ${path}`,
+    `unknown Gwent player: nobody in ${path}`,
+    `unknown loot table: fixture_unknown_table in ${path}`,
+    `unknown merchant: fixture-land/Shopkeeper/nobody in ${path}`,
+  ]);
+});
+
 test("a missing floor picture is reported relative to the region manifest's folder", () => {
   const dist = goodDist();
   const manifestPath = entryOf(dist).regions[0]!.manifest;

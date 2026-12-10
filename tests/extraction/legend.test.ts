@@ -93,6 +93,7 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
       { pinType: "ArmorRepairTable" },
       { pinType: "Beehive", nameStringId: "9000600" },
       { pinType: "Entrance", nameStringId: "9000200" },
+      { pinType: "GwentPlayer", nameStringId: "9000907" },
       { pinType: "HollowTree", descriptionStringId: "9000601" },
       { pinType: "NoticeBoard" },
       { pinType: "RoadSign", nameStringId: "9000201", descriptionStringId: "9000603" },
@@ -154,5 +155,13 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
     "9000813": "Archmaster",
     "9000814": "Herbalist",
     "9000815": "Sells herbs and potions.",
+    "9000900": "Fixture Lute Card",
+    "9000901": "Fixture Bolt Card",
+    "9000902": "Fixture Hero",
+    "9000903": "Fixture Spy",
+    "9000904": "Fixture King",
+    "9000905": "Nilfgaardian Empire",
+    "9000906": "Northern Realms",
+    "9000907": "Gwent",
   });
 });

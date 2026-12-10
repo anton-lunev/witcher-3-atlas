@@ -52,6 +52,13 @@ export default interface Resources {
       "showCounts": "Show counts",
       "showing": "{{visible}} of {{total}} shown"
     },
+    "gwent": {
+      "deck": "Deck",
+      "quest": "Quest",
+      "randomCard": "A random card from the merchant's collection",
+      "section": "Gwent games",
+      "won": "A win gives"
+    },
     "home": {
       "allRegions": "All regions",
       "intro": "An interactive map of the world of The Witcher 3: Wild Hunt.",

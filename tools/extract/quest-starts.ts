@@ -168,13 +168,11 @@ function scopeOf(resource: Resource, chunk: Cr2wChunk): ReadonlyArray<number> {
   return graphs;
 }
 
-/** The markers of one graph file, attributed or not. */
-function scanFile(
+/** Each graph of `resource` to the quests of `questGuids` its referring chunks name. */
+function graphQuests(
   resource: Resource,
-  bundle: string,
   questGuids: ReadonlySet<string>,
-): { readonly markers: Array<StartMarker>; readonly unattributed: Array<UnattributedMarker> } {
-  // Each graph to the quests its referring chunks name.
+): ReadonlyMap<number, ReadonlySet<string>> {
   const questsByGraph = new Map<number, Set<string>>();
   for (const chunk of resource.chunks) {
     const quests =
@@ -190,6 +188,31 @@ function scanFile(
       }
     }
   }
+  return questsByGraph;
+}
+
+/**
+ * The quests a chunk of `resource` belongs to by the rule of `scanFile`: those its innermost
+ * enclosing graph that names any quest of `questGuids` names; `undefined` when no graph does.
+ */
+export function questAttribution(
+  resource: Resource,
+  questGuids: ReadonlySet<string>,
+): (chunk: Cr2wChunk) => ReadonlySet<string> | undefined {
+  const questsByGraph = graphQuests(resource, questGuids);
+  return (chunk) => {
+    const graph = scopeOf(resource, chunk).find((index) => questsByGraph.has(index));
+    return graph === undefined ? undefined : questsByGraph.get(graph);
+  };
+}
+
+/** The markers of one graph file, attributed or not. */
+function scanFile(
+  resource: Resource,
+  bundle: string,
+  questGuids: ReadonlySet<string>,
+): { readonly markers: Array<StartMarker>; readonly unattributed: Array<UnattributedMarker> } {
+  const questsOfChunk = questAttribution(resource, questGuids);
   const markers: Array<StartMarker> = [];
   const unattributed: Array<UnattributedMarker> = [];
   for (const block of resource.chunks) {
@@ -197,8 +220,7 @@ function scanFile(
     if (found === undefined) {
       continue;
     }
-    const graph = scopeOf(resource, block).find((index) => questsByGraph.has(index));
-    const quests = graph === undefined ? undefined : questsByGraph.get(graph);
+    const quests = questsOfChunk(block);
     const [quest] = quests ?? [];
     const at = { depotPath: resource.file, chunk: block.index, tag: found.tag };
     if (quests?.size === 1 && quest !== undefined) {

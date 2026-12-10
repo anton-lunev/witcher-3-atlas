@@ -723,6 +723,8 @@ export interface MapTokens {
 
 The extractor reads the pin sprite's frames from the world-map movie of the installed game at build time and writes them as picture files into the build output, which is never committed. There is no fallback symbol set: the first version's repository-drawn symbols are removed. The extractor's tests build synthetic symbols in the model's form; the app's tests load synthetic pictures, SVG data URLs in the pin box (`pinArtSet` in `tests/browser.ts`).
 
+A pin type the sprite has no frame for borrows a frame the movie draws (`PIN_ALIASES` in `tools/extract/pin-symbols.ts`). `GwentPlayer` borrows Innkeeper's symbol: the game marks no Gwent player on its map, and Gwent is the tavern game (docs/data-sources.md, Gwent).
+
 ### 7.5 The game's pin labels
 
 The pin sprite has 136 frame labels (game files). Grouped by the game's filter groups; names only:

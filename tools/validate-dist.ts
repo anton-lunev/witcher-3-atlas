@@ -6,6 +6,7 @@ import {
   AtlasEntry,
   ContainersFile,
   FeaturesFile,
+  GwentFile,
   HerbsFile,
   InteriorIndex,
   LegendFile,
@@ -57,6 +58,9 @@ export const UNDEFINED_STOCK: ReadonlySet<string> = new Set(["_store__LW_DLC_Enc
 const decodeLoot = Schema.decodeUnknownSync(LootFile);
 const decodeHerbs = Schema.decodeUnknownSync(HerbsFile);
 const decodeContainers = Schema.decodeUnknownSync(ContainersFile);
+const decodeGwent = Schema.decodeUnknownSync(GwentFile);
+// The pin type of a Gwent player (docs/data-sources.md, Gwent).
+const GWENT_PLAYER = "GwentPlayer";
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 
@@ -183,13 +187,24 @@ export function validateDist(
     else if (!tableIds.has(table)) problems.add(`unknown loot table: ${table} in ${file}`);
   };
 
+  const playerPins = new Set<string>();
+  const merchantIds = new Set<string>();
+  // A file that does not decode is reported once; the Gwent checks then skip what it would list.
+  let regionsRead = true;
   for (const region of atlas.regions) {
     const manifest = readManifest(region.manifest, decodeRegion);
-    if (manifest === undefined) continue;
+    if (manifest === undefined) {
+      regionsRead = false;
+      continue;
+    }
     const manifestDir = posix.dirname(region.manifest);
     const { features, interiors, quests, merchants, herbs, containers, featuredContainers } =
       manifest.files;
-    readManifest(posix.join(manifestDir, features), decodeFeatures);
+    const featuresFile = readManifest(posix.join(manifestDir, features), decodeFeatures);
+    if (featuresFile === undefined) regionsRead = false;
+    for (const feature of featuresFile?.features ?? []) {
+      if (feature.pinType === GWENT_PLAYER) playerPins.add(feature.id);
+    }
     if (herbs !== undefined) {
       const name = posix.join(manifestDir, herbs);
       for (const kind of readManifest(name, decodeHerbs)?.kinds ?? []) {
@@ -208,7 +223,10 @@ export function validateDist(
     if (quests !== undefined) readManifest(posix.join(manifestDir, quests), decodeQuests);
     if (merchants !== undefined) {
       const file = posix.join(manifestDir, merchants);
-      for (const merchant of readManifest(file, decodeMerchants)?.merchants ?? []) {
+      const merchantsFile = readManifest(file, decodeMerchants);
+      if (merchantsFile === undefined) regionsRead = false;
+      for (const merchant of merchantsFile?.merchants ?? []) {
+        merchantIds.add(merchant.id);
         for (const table of merchant.stock) {
           if (!UNDEFINED_STOCK.has(table)) requireTable(file, table);
         }
@@ -226,6 +244,36 @@ export function validateDist(
       if (layer._tag === "Available") checkTiles(files, problems, manifestDir, layer);
     }
   }
+
+  // Every card source and player pin names something the other files ship.
+  const checkGwent = (gwent: GwentFile | undefined): void => {
+    if (gwent === undefined || atlas.gwent === undefined) return;
+    const players = new Set<string>(gwent.players.map((player) => player.id));
+    for (const card of gwent.cards) {
+      for (const source of card.sources) {
+        if (source._tag === "Stock" || source._tag === "Container") {
+          requireTable(atlas.gwent, source.table);
+        }
+        if (source._tag === "Stock") {
+          for (const id of source.merchants) {
+            if (regionsRead && !merchantIds.has(id))
+              problems.add(`unknown merchant: ${id} in ${atlas.gwent}`);
+          }
+        }
+        if (source._tag === "Won" && !players.has(source.player)) {
+          problems.add(`unknown Gwent player: ${source.player} in ${atlas.gwent}`);
+        }
+      }
+    }
+    for (const player of gwent.players) {
+      for (const id of player.features) {
+        if (regionsRead && !playerPins.has(id))
+          problems.add(`unknown Gwent player pin: ${id} in ${atlas.gwent}`);
+      }
+    }
+  };
+
+  if (atlas.gwent !== undefined) checkGwent(readManifest(atlas.gwent, decodeGwent));
 
   for (const name of ["index.html", ...routePages(atlas.regions.map(({ id }) => id))]) {
     if (!files.has(name)) problems.add(`missing page: ${name}`);

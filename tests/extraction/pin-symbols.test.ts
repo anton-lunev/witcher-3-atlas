@@ -118,7 +118,13 @@ test("the coverage report counts the frames and names the pin type without a sym
     emitted: 6,
     skipped: [],
   });
+  // The fixture sprite has no Innkeeper frame for the Gwent player's alias.
   expect(coverage.unresolved.filter((row) => row.kind.startsWith("pin-symbol"))).toEqual([
+    {
+      kind: "pin-symbol",
+      reference: "GwentPlayer",
+      reason: "no frame with this label; drawn as a badge",
+    },
     {
       kind: "pin-symbol",
       reference: "NoticeBoard",

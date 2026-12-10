@@ -11,6 +11,7 @@ import { stableJson } from "./json.ts";
 import { ArtWriter } from "./art.ts";
 import { collectibleSymbols } from "./collectible-symbols.ts";
 import { COLLECTIBLE_TYPES } from "./collectibles.ts";
+import { GWENT_PLAYER } from "./gwent.ts";
 import type { ExtractContext } from "./run.ts";
 import type { SvgBitmap } from "./svg.ts";
 import {
@@ -45,6 +46,8 @@ import {
 } from "./swf-shapes.ts";
 
 export const PIN_MOVIE = "gameplay/gui_new/swf/worldmap/panel_worldmap.redswf";
+/** Pin types the sprite has no frame for, to the frame drawn for them (docs/data-sources.md, Gwent). */
+export const PIN_ALIASES: ReadonlyMap<string, string> = new Map([[GWENT_PLAYER, "Innkeeper"]]);
 export const PIN_SPRITE_CLASS = "panel_worldmap_fla.PinIcon_122";
 export const FONTS_XML = "gameplay/gui_new/fonts.xml";
 export const FONT_LANGUAGE = "EN";
@@ -980,6 +983,7 @@ const glyphPath = (
 const byId = Order.mapInput(Order.String, (symbol: PinSymbol) => symbol.id);
 const decodeSymbol = Schema.decodeSync(PinSymbol);
 const isSymbolId = Schema.is(PinSymbolId);
+const decodeSymbolId = Schema.decodeSync(PinSymbolId);
 
 /**
  * The layers a frame draws, their bounds in twips, the view box of whole twips
@@ -1223,9 +1227,15 @@ export async function buildPinSymbols(
     skipped: set.skipped.map(({ reason }) => ({ reason, count: 1 })),
   });
   const extra = collectibleSymbols(set, context.textures, new Set(pinTypes), coverage);
-  const all = [...set.symbols, ...extra.symbols].toSorted(
-    Order.mapInput(Order.String, (symbol) => symbol.id),
-  );
+  const drawn = [...set.symbols, ...extra.symbols];
+  // A pin type the sprite has no frame for, drawn with the frame it stands closest to.
+  const aliases = [...PIN_ALIASES].flatMap(([id, frame]) => {
+    const symbol = drawn.find((each) => each.id === frame);
+    return symbol === undefined || !pinTypes.includes(id)
+      ? []
+      : [{ ...symbol, id: decodeSymbolId(id) }];
+  });
+  const all = [...drawn, ...aliases].toSorted(Order.mapInput(Order.String, (symbol) => symbol.id));
   const ids = new Set<string>(all.map((symbol) => symbol.id));
   for (const pinType of new Set(pinTypes.toSorted(Order.String))) {
     // collectibleSymbols reports its own.
