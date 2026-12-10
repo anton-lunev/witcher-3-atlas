@@ -28,7 +28,7 @@ import {
   questsTally,
 } from "../data/region-summary.ts";
 import type { AtlasEntry, StringsFile, WorldArt, WorldHub, WorldViewFile } from "../data/schema.ts";
-import { formatNumber } from "../i18n/numbers.ts";
+import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { HINT_LABEL, PANEL, TEXT_BUTTON } from "./classes.ts";
 import { GameSymbol, GameUiContext, artFile, usePixelRatio } from "./gameUi.tsx";
@@ -575,7 +575,7 @@ function RegionCard(props: {
       {props.sharing.length === 0 ? null : (
         <p className="mt-4 px-3.5 text-center text-balance text-w3-sub w3-type-counter">
           {t("home.card.shared", {
-            names: new Intl.ListFormat(i18n.language).format(props.sharing),
+            names: formatList(props.sharing, i18n.language),
           })}
         </p>
       )}

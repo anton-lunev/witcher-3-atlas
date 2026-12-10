@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { plainGameText, textOf } from "../data/names.ts";
 import type { GwentCard, GwentFile, StringId, StringsFile } from "../data/schema.ts";
-import { formatNumber } from "../i18n/numbers.ts";
+import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 
 const SUB = "text-w3-sub";
@@ -62,8 +62,7 @@ export function cardFacts(
       gwent.factions.find((each) => each.faction === card.faction)?.nameStringId,
     ),
     type,
-    row:
-      rows.length === 0 ? undefined : new Intl.ListFormat(language, { type: "unit" }).format(rows),
+    row: rows.length === 0 ? undefined : formatList(rows, language, "unit"),
     strength: creature ? card.power : undefined,
     abilityTitle: gameWord(strings, card.abilityTitleStringId),
     ability: gameWord(strings, card.abilityStringId),
