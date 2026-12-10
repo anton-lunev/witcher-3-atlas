@@ -250,6 +250,8 @@ export const prepare = async (): Promise<void> => {
   localStorage.clear();
   // A floor in the URL opens its plan in the dialog while indoor maps are off.
   localStorage.setItem("atlas.interiorsOnMap", "false");
+  // These tests start from the open journal; a first visit opens it closed (docs/ui.md 6.13).
+  localStorage.setItem("atlas.questJournal", "true");
   await page.viewport(1920, 1080);
   serve(FILES);
   recordImages();

@@ -32,6 +32,12 @@ function subscribe(change: () => void): () => void {
   return () => media.removeEventListener("change", change);
 }
 
+const overlaps = (one: DOMRect, other: DOMRect): boolean =>
+  one.left < other.right &&
+  other.left < one.right &&
+  one.top < other.bottom &&
+  other.top < one.bottom;
+
 export function RegionOverview(props: {
   readonly region: LoadedRegion;
   readonly card: HTMLElement | null;
@@ -41,27 +47,27 @@ export function RegionOverview(props: {
   const wideScreen = useSyncExternalStore(subscribe, wide);
   const requested = choice ?? wideScreen;
   const frame = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
   const [overlapsCard, setOverlapsCard] = useState(false);
+  const [toggleOverlapsCard, setToggleOverlapsCard] = useState(false);
   const card = props.card;
   useLayoutEffect(() => {
     const element = frame.current;
-    if (!requested || element === null || card === null) {
+    const button = toggle.current;
+    if (card === null || button === null) {
       setOverlapsCard(false);
+      setToggleOverlapsCard(false);
       return;
     }
     const measure = () => {
-      const frameBox = element.getBoundingClientRect();
       const cardBox = card.getBoundingClientRect();
-      setOverlapsCard(
-        frameBox.left < cardBox.right &&
-          cardBox.left < frameBox.right &&
-          frameBox.top < cardBox.bottom &&
-          cardBox.top < frameBox.bottom,
-      );
+      setOverlapsCard(element !== null && overlaps(element.getBoundingClientRect(), cardBox));
+      setToggleOverlapsCard(overlaps(button.getBoundingClientRect(), cardBox));
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(element);
+    if (element !== null) observer.observe(element);
+    observer.observe(button);
     observer.observe(card);
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, { passive: true });
@@ -89,12 +95,13 @@ export function RegionOverview(props: {
         </div>
       ) : null}
       <Toggle
+        ref={toggle}
         pressed={requested && !overlapsCard}
         disabled={overlapsCard}
         onPressedChange={setChoice}
         aria-label={t("overview.show")}
         title={t("overview.show")}
-        className={`${PANEL} pointer-events-auto w3-sel-map relative grid size-9 cursor-pointer place-items-center text-w3-muted hover:bg-w3-row-hover aria-pressed:text-w3-bright lg:h-12`}
+        className={`${PANEL} pointer-events-auto w3-sel-map relative grid size-9 cursor-pointer ${toggleOverlapsCard ? "invisible" : ""} place-items-center text-w3-muted hover:bg-w3-row-hover aria-pressed:text-w3-bright lg:h-12`}
       >
         <MapIcon aria-hidden="true" className="size-4" />
       </Toggle>

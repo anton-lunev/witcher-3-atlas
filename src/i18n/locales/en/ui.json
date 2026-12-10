@@ -19,7 +19,8 @@
   "region": {
     "loading": "Loading the region…",
     "notFound": "There is no such region.",
-    "loadFailed": "The region could not be loaded."
+    "loadFailed": "The region could not be loaded.",
+    "switch": "{{name}}, choose another region"
   },
   "map": {
     "label": "Region view",
@@ -147,7 +148,6 @@
     "floorUp": "Floor above",
     "help": "Show this list",
     "quests": "Open or close the quest panel",
-    "worldMap": "Go back to the world map",
     "hints": {
       "search": "Search",
       "close": "Close",

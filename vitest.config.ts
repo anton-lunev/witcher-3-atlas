@@ -28,6 +28,7 @@ export default defineConfig({
             "@ui-sdk/react/dialog",
             "@ui-sdk/react/file-input",
             "@ui-sdk/react/input",
+            "@ui-sdk/react/menu",
             "@ui-sdk/react/scroll-area",
             "@ui-sdk/react/toggle",
             "effect/Function",

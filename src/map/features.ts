@@ -34,6 +34,10 @@ export const STACK_DISTANCE = 8;
 // docs/ui.md section 7.2: half the game's 478 px label field, so a pin past the edge draws its name.
 export const PIN_RENDER_BUFFER = 250;
 
+// Fast travel: signposts and harbours, never grouped and named at every zoom (docs/ui.md 7.2, 7.6).
+export const isFastTravel = (pinType: string): boolean =>
+  pinType === "RoadSign" || pinType === "Harbor";
+
 // Zoom steps leave a resolution a rounding error away from the limit it was meant to reach.
 const SPLIT_TOLERANCE = 1 + 1e-9;
 
@@ -142,6 +146,7 @@ class PinCluster extends Cluster<PinFeature> {
   private readonly makeCluster: (point: Point, members: Array<PinFeature>) => Feature;
   private readonly mode: () => ClusterMode;
   private readonly dense: boolean;
+  private readonly alone: (pin: FeatureLike) => boolean;
   private readonly normal = new Map<string | number, Feature>();
   private selection:
     | {
@@ -157,12 +162,14 @@ class PinCluster extends Cluster<PinFeature> {
     makeCluster: (point: Point, members: Array<PinFeature>) => Feature,
     mode: () => ClusterMode,
     dense: boolean,
+    alone: (pin: FeatureLike) => boolean,
   ) {
     super(options);
     this.selectedPin = selectedPin;
     this.makeCluster = makeCluster;
     this.mode = mode;
     this.dense = dense;
+    this.alone = alone;
   }
 
   // Clusters are reused across the frames of a zoom, in half-octave steps (docs/ui.md section 7.2).
@@ -258,9 +265,20 @@ class PinCluster extends Cluster<PinFeature> {
     } else {
       // At the split zoom only pins at about one spot stay together (docs/ui.md section 7.2).
       const distance = this.distance;
+      const geometryOf = this.geometryFunction;
+      // A null geometry keeps a pin out of every group; it is added alone below.
+      this.geometryFunction = (pin) => (this.alone(pin) ? null : geometryOf(pin));
       if (this.resolution <= split * SPLIT_TOLERANCE) this.distance = STACK_DISTANCE;
-      super.cluster();
-      this.distance = distance;
+      try {
+        super.cluster();
+      } finally {
+        this.geometryFunction = geometryOf;
+        this.distance = distance;
+      }
+      for (const pin of this.source?.getFeatures() ?? []) {
+        const geometry = this.alone(pin) ? geometryOf(pin) : null;
+        if (geometry !== null) this.features.push(this.makeCluster(geometry.clone(), [pin]));
+      }
     }
     this.normal.clear();
     for (const cluster of this.features) {
@@ -348,6 +366,10 @@ export function createFeatureLayer(
     makeCluster,
     () => state,
     dense,
+    (pin) => {
+      const entry = state.features.get(pin);
+      return entry !== undefined && isFastTravel(entry.feature.pinType);
+    },
   );
   const layer = new VectorLayer({
     source: cluster,

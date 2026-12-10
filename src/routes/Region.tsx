@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { cn } from "cn";
 import { Option, Schema } from "effect";
@@ -66,7 +66,6 @@ import { ObjectiveLayer } from "../quests/ObjectiveLayer.tsx";
 import { QuestPanel } from "../quests/QuestPanel.tsx";
 import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
-import { shortcuts } from "../shortcuts/registry.ts";
 import { ShortcutCheckRow, ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
@@ -77,6 +76,7 @@ import {
   interiorsOnMapAtom,
   lastViewAtom,
   placeNamesAtom,
+  questJournalAtom,
   spoilersAtom,
 } from "../state/preferences.ts";
 import {
@@ -101,7 +101,7 @@ import { PinCycles } from "../ui/PinCycler.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
-import { RegionName } from "../ui/RegionName.tsx";
+import { RegionSwitcher } from "../ui/RegionSwitcher.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
 
@@ -115,7 +115,6 @@ const PART = "pointer-events-auto z-10 px-2.5 lg:absolute lg:px-0";
 const STATE = `${MAP_SCREEN} flex h-w3-mobile-map items-center justify-center p-2.5 lg:h-auto`;
 const DESKTOP = "(min-width: 64rem)";
 const isDesktop = () => matchMedia(DESKTOP).matches;
-const WORLD_MAP_KEY = shortcuts.find((shortcut) => shortcut.id === "worldMap")?.hotkey;
 const EMPTY_PINS: ReadonlyArray<Feature> = [];
 const NOTABLE_ROW = [CONTAINER_PIN];
 const NO_ROWS: ReadonlyArray<string> = [];
@@ -196,14 +195,13 @@ function RegionPage(): ReactNode {
   });
   const searchField = useRef<HTMLInputElement>(null);
   const ariaKeys = useShortcutAria();
-  const navigate = useNavigate();
   const [helpOpen, setHelpOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
   const [helpReturnFocus, setHelpReturnFocus] = useState<HTMLElement>();
   const floorReturnFocus = useRef<HTMLElement | null>(null);
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [questsOpen, setQuestsOpen] = useState(isDesktop);
+  const [questsOpen, setQuestsOpen] = useAtom(questJournalAtom);
   const journalBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
   const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
@@ -484,32 +482,22 @@ function RegionPage(): ReactNode {
             Object.hasOwn(storage.unreadable, shortcutKey)
               ? undefined
               : () => void editProgress?.((current) => toggleFound(current, shortcutKey)),
-          // Desktop only: below it the page scrolls with Space. The library leaves Space to a focused
-          // button or field; a focused link keeps it too.
-          worldMap:
-            dialogOpen || !desktop
-              ? undefined
-              : () => {
-                  if (document.activeElement?.closest("a[href]") === null)
-                    void navigate({ to: "/" });
-                },
         }}
       />
       <div className={STAGE}>
         <ProgressNotice
           className={`${PART} bg-w3-panel-solid py-1 text-center lg:top-2 lg:left-1/2 lg:max-w-w3-legend-wide lg:-translate-x-1/2 lg:px-2`}
         />
-        <div className="flex flex-wrap items-start justify-between gap-y-2.5 lg:contents">
-          <div className={`${PART} lg:top-1.75 lg:left-15`}>
-            <RegionName name={name} />
-          </div>
-          <div className={`${PART} lg:top-1.75 lg:right-14`}>
-            <WorldViewLink
-              hotkey={ariaKeys(["worldMap"]) === undefined ? undefined : WORLD_MAP_KEY}
-              keyShortcuts={desktop ? ariaKeys(["worldMap"]) : undefined}
-              className="h-12"
-            />
-          </div>
+        <div
+          className={`${PART} flex min-w-0 items-start gap-1.25 lg:top-1.75 lg:left-15 lg:max-w-w3-legend-wide`}
+        >
+          <WorldViewLink />
+          <RegionSwitcher
+            current={id}
+            name={name}
+            regions={successOf(entry)?.regions ?? []}
+            strings={strings}
+          />
         </div>
         <div
           className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-(--spacing-w3-legend-wide) lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
@@ -779,7 +767,8 @@ function RegionPage(): ReactNode {
               }}
             />
           ) : null}
-          <RegionOverview region={region} card={cardBox} />
+          {/* Below the desktop layout the card sits in the page, not over the map. */}
+          <RegionOverview region={region} card={desktop ? cardBox : null} />
         </AtlasMap>
       </div>
       <div className={STAGE}>

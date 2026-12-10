@@ -106,6 +106,16 @@ test("an agent goes back to the world view from a region page", async () => {
   await expect.poll(() => location.pathname).toBe("/");
 });
 
+test("an agent opens the region menu and finds each region named", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  const trigger = fill(en.region.switch, { name: "Fixture Land" });
+  expect(expectEveryoneNamed()).toContain(trigger);
+  await act({ ref: trigger, action: "press" });
+  await expect
+    .element(page.getByRole("menuitem", { name: "Fixture Land" }))
+    .toHaveAttribute("aria-current", "page");
+});
+
 test("an agent pans with the overview and changes map display preferences", async () => {
   const layers = vi.spyOn(OlMap.prototype, "addLayer");
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
@@ -830,19 +840,24 @@ test("an agent turns Group nearby pins off and on", async () => {
 });
 
 const FEATURES = "/data/regions/fixture-land/features.0000000000000000.json";
-const TWIN = "fixture-land/RoadSign/crossing_twin";
+const TWIN = "fixture-land/Entrance/door_two";
 
 test("an agent chooses a place from the card of pins at one spot, and no two names clash", async () => {
-  // A second signpost on the crossing: at the deepest zoom a click on the spot opens their card.
+  // Two doors at one spot: at the deepest zoom a click on the spot opens their card. Signposts
+  // never stack (docs/ui.md section 7.2).
   serve({
     ...FILES,
     [FEATURES]: {
       region: "fixture-land",
-      features: [...PLACES, featureJson("crossing_twin", "RoadSign", 100, 50)],
+      features: [
+        ...PLACES,
+        featureJson("door_one", "Entrance", 0, 60),
+        featureJson("door_two", "Entrance", 0, 60),
+      ],
     },
   });
-  await openApp("/fixture-land?x=100&y=50&res=0.5");
-  await expect.element(showing(4, 4)).toBeVisible();
+  await openApp("/fixture-land?x=0&y=60&res=0.5");
+  await expect.element(showing(5, 5)).toBeVisible();
   await quiet();
   const stack = page.getByRole("region", {
     name: fill(en.map.cluster.label_other, { formatted: 2 }),
@@ -851,17 +866,16 @@ test("an agent chooses a place from the card of pins at one spot, and no two nam
     () => map().click(),
     () => stack.elements().length > 0,
   );
-  const rows = ["Fixture Crossing", "Signpost"].map((name) => fill(en.map.cluster.row, { name }));
-  const marks = ["Fixture Crossing", "Signpost"].map((name) =>
-    fill(en.progress.markCluster, { name }),
-  );
+  const doors = [1, 2].map((number) => fill(en.map.cluster.numbered, { name: "Entrance", number }));
+  const rows = doors.map((name) => fill(en.map.cluster.row, { name }));
+  const marks = doors.map((name) => fill(en.progress.markCluster, { name }));
   expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([...rows, ...marks]));
   expect(duplicates()).toEqual([]);
   for (const mark of marks) {
     await act({ ref: mark, action: "setChecked", args: [true] });
     await expect.element(stack.getByRole("checkbox", { name: mark })).toBeChecked();
   }
-  await act({ ref: fill(en.map.cluster.row, { name: "Signpost" }), action: "press" });
+  await act({ ref: fill(en.map.cluster.row, { name: doors[1]! }), action: "press" });
   await expect.poll(() => param("sel")).toBe(TWIN);
   await expect.element(stack).not.toBeInTheDocument();
 });

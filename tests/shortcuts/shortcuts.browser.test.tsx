@@ -35,7 +35,6 @@ const ALL: Readonly<Record<ShortcutId, (() => void) | undefined>> = {
   help: record("help"),
   quests: record("quests"),
   markFound: record("markFound"),
-  worldMap: record("worldMap"),
 };
 beforeEach(() => {
   localStorage.clear();
@@ -59,7 +58,7 @@ test("MapShortcuts registers each entry once, and an entry without a handler as 
   await expect
     .element(page.getByTestId("registrations"))
     .toHaveTextContent(
-      "close:on,filters:on,floorDown:off,floorUp:off,help:on,markFound:on,quests:on,search:on,searchPalette:on,worldMap:on",
+      "close:on,filters:on,floorDown:off,floorUp:off,help:on,markFound:on,quests:on,search:on,searchPalette:on",
     );
   await userEvent.keyboard("[[]");
   expect(calls).toEqual([]);
@@ -67,7 +66,7 @@ test("MapShortcuts registers each entry once, and an entry without a handler as 
 
 test("each key calls its handler", async () => {
   await withKeys(<MapShortcuts handlers={ALL} />);
-  await userEvent.keyboard("/{Control>}k{/Control}{Escape}lf[[]?m ");
+  await userEvent.keyboard("/{Control>}k{/Control}{Escape}lf[[]?m");
   // L no longer has a shortcut: the one base map has no layer to switch (docs/ui.md section 6.6)
   expect(calls).toEqual([
     "search",
@@ -78,11 +77,10 @@ test("each key calls its handler", async () => {
     "floorUp",
     "help",
     "markFound",
-    "worldMap",
   ]);
 });
 
-test("Space goes to the world map from the map, and stays a focused button's own key", async () => {
+test("Space is no shortcut: it stays the page's and a focused button's own key", async () => {
   let pressed = 0;
   await withKeys(
     <>
@@ -95,10 +93,9 @@ test("Space goes to the world map from the map, and stays a focused button's own
   );
   page.getByRole("application", { name: "map" }).element().focus();
   await userEvent.keyboard(" ");
-  expect(calls).toEqual(["worldMap"]);
   page.getByRole("button", { name: "press" }).element().focus();
   await userEvent.keyboard(" ");
-  expect(calls).toEqual(["worldMap"]);
+  expect(calls).toEqual([]);
   expect(pressed).toBe(1);
 });
 
@@ -157,7 +154,6 @@ test("the help lists every shortcut with its key, and its checkbox stores the ch
     [en.shortcuts.help, "?"],
     [en.shortcuts.quests, "Q"],
     [en.progress.shortcut, "M"],
-    [en.shortcuts.worldMap, "Space"],
   ]);
   const box = page.getByRole("checkbox", { name: en.shortcuts.singleKeys });
   await expect.element(box).toBeChecked();

@@ -1,7 +1,7 @@
 import { Cause, Effect, Layer, Schema } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import {
   AtlasData,
   atlasRuntime,
@@ -245,6 +245,51 @@ test("an entry manifest that failed to load is requested again when the home pag
   expect(page.getByText(en.home.noData).query()).toBeNull();
   // the entry and the strings atoms both read it again, and share the one request
   expect(requestsFor(spy, "/atlas.json")).toBe(3);
+});
+
+test("the region name opens a menu of every region, the current one marked, that the keyboard can use", async () => {
+  await page.viewport(1280, 800);
+  try {
+    await openApp("/fixture-land?x=100&y=50&res=4");
+    const trigger = page.getByRole("button", {
+      name: en.region.switch.replace("{{name}}", "Fixture Land"),
+    });
+    await expect.element(trigger).toHaveAttribute("aria-haspopup", "menu");
+    await trigger.click();
+    const items = page.getByRole("menuitem");
+    await expect
+      .poll(() => items.elements().map((item) => item.textContent))
+      .toEqual(["Fixture Land", "outdoor-only", "point-land", "gone-land"]);
+    await expect
+      .element(page.getByRole("menuitem", { name: "Fixture Land" }))
+      .toHaveAttribute("aria-current", "page");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    await expect.element(trigger).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect.poll(() => location.pathname).toBe("/outdoor-only");
+    await expect
+      .element(page.getByRole("heading", { level: 2, name: "outdoor-only" }))
+      .toBeVisible();
+  } finally {
+    await page.viewport(414, 896);
+  }
+});
+
+test("the quest journal starts closed and keeps the visitor's choice", async () => {
+  await page.viewport(1280, 800);
+  try {
+    await openApp("/fixture-land");
+    const toggle = page.getByRole("button", { name: en.quests.heading, exact: true });
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(() => localStorage.getItem("atlas.questJournal")).toBe("true");
+  } finally {
+    await page.viewport(414, 896);
+  }
 });
 
 test("the page reads region heading, map, indoor maps", async () => {

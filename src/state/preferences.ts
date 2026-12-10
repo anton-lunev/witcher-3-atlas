@@ -54,6 +54,13 @@ export const placeNamesAtom = Atom.kvs({
   defaultValue: () => true,
 });
 
+export const questJournalAtom = Atom.kvs({
+  runtime,
+  key: "atlas.questJournal",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
+
 export const filtersAtom = Atom.kvs({
   runtime,
   key: "atlas.filters",

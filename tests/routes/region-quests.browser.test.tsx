@@ -90,6 +90,8 @@ beforeEach(async () => {
   localStorage.clear();
   // A floor in the URL opens its plan in the dialog while indoor maps are off.
   localStorage.setItem("atlas.interiorsOnMap", "false");
+  // These tests start from the open journal; a first visit opens it closed (docs/ui.md 6.13).
+  localStorage.setItem("atlas.questJournal", "true");
   await page.viewport(1280, 800);
   serve(FILES);
   recordImages();
@@ -175,7 +177,6 @@ test.each([
   await page.viewport(width, height);
   serveLongQuest();
   await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
-  if (width < 1024) await toggle().click();
   const last = panel().getByRole("button", { name: "Read notice 29." });
   await expect.element(last).toBeInTheDocument();
   const frame = panel().element();
@@ -232,7 +233,6 @@ test.each([
   await page.viewport(width, height);
   serveLongQuest();
   await open(`/fixture-land?quest=${Q1}`);
-  if (width < 1024) await toggle().click();
   const objective = panel().getByText(LONG_OBJECTIVE, { exact: true });
   await expect.element(objective).toBeVisible();
 
@@ -249,6 +249,7 @@ test.each([
 });
 
 test("on a phone the tracker title and journal fit within the 10 px gutters", async () => {
+  localStorage.removeItem("atlas.questJournal");
   await page.viewport(390, 844);
   serveLongQuest();
   await open(`/fixture-land?quest=${Q1}`);
@@ -475,6 +476,7 @@ test("the map draws the quest dot and the translucent search area", async () => 
 });
 
 test("on a phone the journal starts closed and selecting a search result opens it", async () => {
+  localStorage.removeItem("atlas.questJournal");
   await page.viewport(390, 844);
   await open("/fixture-land");
   await expect.element(toggle()).toHaveAttribute("aria-keyshortcuts", "Q");

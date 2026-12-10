@@ -43,16 +43,16 @@ import { pinArtSet } from "../browser.ts";
 import { feature, FIXTURE_INTERIORS, index } from "../builders.ts";
 
 const FEATURES = [
-  feature("a", "RoadSign", 0, 0),
-  feature("b", "RoadSign", 30, 0),
+  feature("a", "NoticeBoard", 0, 0),
+  feature("b", "NoticeBoard", 30, 0),
   feature("c", "Whetstone", 100, 100),
-  feature("d", "RoadSign", 102, 100),
+  feature("d", "NoticeBoard", 102, 100),
   feature("e", "Rift", -100, 100),
   feature("f", "Entrance", -100, -100, { expansion: "hearts-of-stone" }),
 ];
 
 // Entrance has no symbol here: it is drawn as a badge of one
-const ART: PinArtSet = await pinArtSet(["RoadSign", "Whetstone", "Rift"], [310, 300]);
+const ART: PinArtSet = await pinArtSet(["NoticeBoard", "Whetstone", "Rift"], [310, 300]);
 const DEFAULT: Filters = { hiddenCategories: ["hidden"], hiddenExpansions: [] };
 
 const mounted: Array<{ map: OlMap; target: HTMLElement }> = [];
@@ -196,34 +196,56 @@ test("fast-travel names reach the farthest zoom and active places can show beyon
   expect(await drawn()).toEqual([town.id]);
 });
 
-test("nearby duplicate spellings keep the signpost and leave a distant namesake visible", async () => {
-  const travel = feature("sign", "RoadSign", 0, 36);
-  const nearby = feature("nearby", "NoticeBoard", 0, -12);
-  const distant = feature("distant", "NoticeBoard", 72, -38);
-  const { map, layer } = await mount(DEFAULT, [nearby, distant, travel], true);
-  map.getView().setResolution(0.5);
+test("a signpost keeps a fast-travel name its harbour and notice board repeat within 500 m", async () => {
+  const travel = feature("sign", "RoadSign", 0, 150);
+  const harbour = feature("harbour", "Harbor", 0, 10);
+  const board = feature("board", "NoticeBoard", 120, 80);
+  const west = feature("west", "Whetstone", -120, -100);
+  const east = feature("east", "Whetstone", 100, -100);
+  const { map, layer } = await mount(DEFAULT, [board, harbour, west, east, travel], true);
   const { drawn, names } = drawPlaceNames(
     map,
     layer,
     new Map([
-      [nearby.id, "The INN at Alder Crossing!"],
-      [travel.id, "Inn at Alder Crossing"],
-      [distant.id, "Inn at Alder Crossing"],
+      [travel.id, "Alder Port"],
+      [harbour.id, "Alder Port"],
+      [board.id, "The ALDER Port!"],
+      [west.id, "Grindstone"],
+      [east.id, "Grindstone"],
     ]),
   );
-  expect([...(await drawn())].sort()).toEqual([travel.id, distant.id].sort());
-  setLayerSelection(layer, nearby.id);
+  expect([...(await drawn())].sort()).toEqual([travel.id, west.id, east.id].sort());
+  setLayerSelection(layer, board.id);
   names.changed();
-  expect([...(await drawn())].sort()).toEqual([travel.id, distant.id].sort());
+  expect([...(await drawn())].sort()).toEqual([travel.id, west.id, east.id].sort());
+  setLayerSelection(layer, undefined);
   setLayerFilters(layer, { ...DEFAULT, pinTypeOverrides: { RoadSign: false } });
-  expect([...(await drawn())].sort()).toEqual([nearby.id, distant.id].sort());
+  expect([...(await drawn())].sort()).toEqual([harbour.id, west.id, east.id].sort());
+});
+
+test("other equal names merge only within one building", async () => {
+  const one = feature("one", "Whetstone", 0, 6);
+  const same = feature("same", "Whetstone", 0, -6);
+  const next = feature("next", "Whetstone", 0, -26);
+  const { map, layer } = await mount(DEFAULT, [one, same, next], true);
+  map.getView().setResolution(0.1);
+  const { drawn } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [one.id, "Grindstone"],
+      [same.id, "Grindstone"],
+      [next.id, "Grindstone"],
+    ]),
+  );
+  expect([...(await drawn())].sort()).toEqual([one.id, next.id].sort());
 });
 
 test("a settlement wins a duplicate name shared with another point of interest", async () => {
-  const town = feature("town", "RescuingTown", 0, 32);
-  const poi = feature("poi", "Entrance", 0, -26);
+  const town = feature("town", "RescuingTown", 0, 6);
+  const poi = feature("poi", "Entrance", 0, -6);
   const { map, layer } = await mount(DEFAULT, [poi, town], true);
-  map.getView().setResolution(0.5);
+  map.getView().setResolution(0.1);
   const { drawn } = drawPlaceNames(
     map,
     layer,
@@ -233,6 +255,22 @@ test("a settlement wins a duplicate name shared with another point of interest",
     ]),
   );
   expect(await drawn()).toEqual([town.id]);
+});
+
+test("signposts and harbours never join a group, and a hidden one stays hidden", async () => {
+  const { layer, redraw } = await mount(DEFAULT, [
+    feature("s", "RoadSign", 0, 0),
+    feature("m", "NoticeBoard", 4, 0),
+    feature("n", "NoticeBoard", 8, 0),
+    feature("h", "Harbor", 12, 0),
+  ]);
+  expect(groups(layer).sort()).toEqual(["h", "mn", "s"]);
+  await redraw(() => setLayerFilters(layer, { ...DEFAULT, pinTypeOverrides: { RoadSign: false } }));
+  expect(groups(layer).sort()).toEqual(["h", "mn"]);
+  await redraw(() =>
+    setLayerSelection(layer, Schema.decodeSync(FeatureId)("fixture-land/Harbor/h")),
+  );
+  expect(groups(layer).sort()).toEqual(["h", "mn"]);
 });
 
 test("filters are applied before clustering", async () => {
@@ -306,7 +344,7 @@ test("a selected pin leaves its cluster: it is drawn alone over the glow, and th
   const sourcePins = source.getSource()!.getFeatures();
   expect(groups(layer)).toEqual(["ab", "cd", "f"]);
   await redraw(() =>
-    setLayerSelection(layer, Schema.decodeSync(FeatureId)("fixture-land/RoadSign/a")),
+    setLayerSelection(layer, Schema.decodeSync(FeatureId)("fixture-land/NoticeBoard/a")),
   );
   expect(groups(layer)).toEqual(["a", "b", "cd", "f"]);
   expect(source.getFeatures()).toContain(untouched);
@@ -377,12 +415,15 @@ test("the layer is marked as the pin overlay and a cluster knows its members and
     .getSource()!
     .getFeatures()
     .find((cluster) => clusterMembers(cluster).some((id) => id.endsWith("/a")));
-  expect(clusterMembers(pair!)).toEqual(["fixture-land/RoadSign/a", "fixture-land/RoadSign/b"]);
+  expect(clusterMembers(pair!)).toEqual([
+    "fixture-land/NoticeBoard/a",
+    "fixture-land/NoticeBoard/b",
+  ]);
   expect(clusterExtent(pair!)).toEqual([0, 0, 30, 0]);
 });
 
 // g lies on a: the two are at one spot.
-const WITH_STACK = [...FEATURES, feature("g", "RoadSign", 0, 0)];
+const WITH_STACK = [...FEATURES, feature("g", "NoticeBoard", 0, 0)];
 
 test("from the split resolution down, clusters split and only pins at about one spot stay together", async () => {
   const { layer, redraw } = await mount(DEFAULT, WITH_STACK);
@@ -404,7 +445,7 @@ test("with grouping off every pin is drawn alone at every zoom, even at one spot
   expect(groups(layer)).toEqual(["a", "b", "c", "d", "f", "g"]);
   // the selected pin is still drawn once, over its glow
   await redraw(() =>
-    setLayerSelection(layer, Schema.decodeSync(FeatureId)("fixture-land/RoadSign/a")),
+    setLayerSelection(layer, Schema.decodeSync(FeatureId)("fixture-land/NoticeBoard/a")),
   );
   expect(groups(layer)).toEqual(["a", "b", "c", "d", "f", "g"]);
   await redraw(() => setLayerGrouping(layer, true));
@@ -440,9 +481,9 @@ test("a hovered cluster of one type draws its count, and a hovered pin its label
 
 test("an indoor pin shows only on its plan's drawn level, and with its level's number while the plan is not drawn", async () => {
   const indoorFeatures = [
-    feature("a", "RoadSign", 0, 0),
-    feature("u", "RoadSign", 100, 100, { floorId: "house.2" }),
-    feature("l", "RoadSign", -100, 100, { floorId: "house.1" }),
+    feature("a", "NoticeBoard", 0, 0),
+    feature("u", "NoticeBoard", 100, 100, { floorId: "house.2" }),
+    feature("l", "NoticeBoard", -100, 100, { floorId: "house.1" }),
   ];
   const { layer, redraw, inkIn } = await mount(DEFAULT, indoorFeatures);
   const levels = new Map([
@@ -485,7 +526,7 @@ test("new features keep the pins whose ids stay, in the new order, and drop the 
   const pinsById = () => new Map(source.getFeatures().map((pin) => [pin.getId(), pin]));
   const before = pinsById();
   const tagged = (tag: string) => WITH_STACK.find(({ id }) => id.endsWith(`/${tag}`))!;
-  const h = feature("h", "RoadSign", 100, 102);
+  const h = feature("h", "NoticeBoard", 100, 102);
   // copies, as a herb toggle builds them anew: the ids decide; g moves to the front
   const next = ["g", "a", "b", "c", "e", "f"].map((tag) => ({ ...tagged(tag) }));
   await redraw(() => setLayerFeatures(layer, [...next, h]));
@@ -508,10 +549,10 @@ test("new features keep the pins whose ids stay, in the new order, and drop the 
 
 test("the grouped layer keeps its clusters within a half-octave of a zoom level, and clusters each level at its own resolution", async () => {
   const pins = [
-    feature("p", "RoadSign", 0, 0),
-    feature("q", "RoadSign", 46, 0),
-    feature("r", "RoadSign", 0, 120),
-    feature("s", "RoadSign", 50, 120),
+    feature("p", "NoticeBoard", 0, 0),
+    feature("q", "NoticeBoard", 46, 0),
+    feature("r", "NoticeBoard", 0, 120),
+    feature("s", "NoticeBoard", 50, 120),
   ];
   const { layer, redraw, map } = await mount(DEFAULT, pins);
   const view = map.getView();
@@ -534,8 +575,8 @@ test("the grouped layer keeps its clusters within a half-octave of a zoom level,
 
 test("just above the split the grouped layer clusters by its distance, not the split's stack distance", async () => {
   const { layer, redraw, map } = await mount(DEFAULT, [
-    feature("p", "RoadSign", 0, 0),
-    feature("q", "RoadSign", 20, 0),
+    feature("p", "NoticeBoard", 0, 0),
+    feature("q", "NoticeBoard", 20, 0),
   ]);
   await redraw(() => setLayerSplitResolution(layer, 0.6));
   // 0.65 rounds to the split's step but is no stack zoom; 20 / 0.65 = 30.8 px, past the 8 px stacks

@@ -74,7 +74,7 @@ export function FilterRow(props: {
       )}
       <span
         data-part="label"
-        className={`min-w-0 grow overflow-x-auto py-1.5 whitespace-normal text-w3-sub w3-type-counter group-aria-pressed/filter:text-inherit lg:py-0.75 lg:leading-4.5 ${props.cycle === undefined ? "" : "lg:max-2xl:py-1.75 lg:max-2xl:text-base/4"} ${props.icon === undefined ? "ps-2" : ""}`}
+        className={`min-w-0 grow py-1.5 wrap-break-word whitespace-normal text-w3-sub w3-type-counter group-aria-pressed/filter:text-inherit lg:py-0.75 lg:leading-4.5 ${props.cycle === undefined ? "" : "lg:max-2xl:py-1.75 lg:max-2xl:text-base/4"} ${props.icon === undefined ? "ps-2" : ""}`}
       >
         {props.name}
       </span>

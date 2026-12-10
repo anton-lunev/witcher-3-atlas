@@ -5,13 +5,14 @@ import type Style from "ol/style/Style";
 import { plainGameText } from "../data/names.ts";
 import type { Feature, FeatureId } from "../data/schema.ts";
 import { PLACE_LABEL_LAYER_Z } from "./layer-order.ts";
-import { PIN_RENDER_BUFFER } from "./features.ts";
+import { PIN_RENDER_BUFFER, isFastTravel } from "./features.ts";
 
 export const PLACE_LABEL_OVERLAY = "place-labels";
 
 // docs/ui.md section 7.6.
 const MAX_RESOLUTION = 1;
-const DUPLICATE_RADIUS_METRES = 64;
+const SAME_BUILDING_METRES = 16;
+const SAME_DESTINATION_METRES = 500;
 
 interface Place {
   readonly feature: Feature;
@@ -37,7 +38,19 @@ function priority({ feature }: Place): number {
 const order = (place: Place | undefined): number =>
   place === undefined ? 5 : place.active ? -1 : priority(place);
 
-const eligible = (place: Place, close: boolean) => close || place.active || priority(place) < 2;
+const eligible = (place: Place, close: boolean) =>
+  close || place.active || isFastTravel(place.feature.pinType);
+
+function sameSpot(one: Feature, other: Feature): boolean {
+  const radius =
+    isFastTravel(one.pinType) || isFastTravel(other.pinType)
+      ? SAME_DESTINATION_METRES
+      : SAME_BUILDING_METRES;
+  return (
+    (one.position.x - other.position.x) ** 2 + (one.position.y - other.position.y) ** 2 <=
+    radius ** 2
+  );
+}
 
 function nameKey(name: string): string {
   return plainGameText(name)
@@ -50,7 +63,7 @@ function nameKey(name: string): string {
 }
 
 function duplicateNames(places: Array<Place>): ReadonlySet<FeatureId> {
-  const retained = new Map<string, Array<Feature["position"]>>();
+  const retained = new Map<string, Array<Feature>>();
   const suppressed = new Set<FeatureId>();
   places.sort(
     (a, b) =>
@@ -61,16 +74,10 @@ function duplicateNames(places: Array<Place>): ReadonlySet<FeatureId> {
   for (const { text, feature } of places) {
     const key = nameKey(text);
     if (key === "") continue;
-    const { position } = feature;
-    const positions = retained.get(key);
-    if (positions === undefined) retained.set(key, [position]);
-    else if (
-      positions.some(
-        ({ x, y }) => (position.x - x) ** 2 + (position.y - y) ** 2 <= DUPLICATE_RADIUS_METRES ** 2,
-      )
-    )
-      suppressed.add(feature.id);
-    else positions.push(position);
+    const kept = retained.get(key);
+    if (kept === undefined) retained.set(key, [feature]);
+    else if (kept.some((other) => sameSpot(feature, other))) suppressed.add(feature.id);
+    else kept.push(feature);
   }
   return suppressed;
 }

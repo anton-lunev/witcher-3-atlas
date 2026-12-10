@@ -307,7 +307,8 @@ export default interface Resources {
     "region": {
       "loadFailed": "The region could not be loaded.",
       "loading": "Loading the region…",
-      "notFound": "There is no such region."
+      "notFound": "There is no such region.",
+      "switch": "{{name}}, choose another region"
     },
     "search": {
       "label": "Search places",
@@ -341,8 +342,7 @@ export default interface Resources {
       "quests": "Open or close the quest panel",
       "search": "Go to the search field",
       "searchPalette": "Go to the search field, even from another field",
-      "singleKeys": "Single-key shortcuts",
-      "worldMap": "Go back to the world map"
+      "singleKeys": "Single-key shortcuts"
     }
   }
 }
