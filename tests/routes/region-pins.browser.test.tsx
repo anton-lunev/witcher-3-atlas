@@ -235,6 +235,17 @@ test("names keep clear of the region switcher row and the closed journal's butto
   }
 });
 
+test("names keep clear of the open search results", async () => {
+  await open("/fixture-land?x=100&y=50&res=2");
+  await expect.element(showing(5, 6)).toBeVisible();
+  const search = page.getByRole("combobox", { name: en.search.label });
+  await search.click();
+  await userEvent.keyboard("Fixture");
+  const results = page.getByRole("listbox", { name: en.search.results });
+  await expect.element(results).toBeVisible();
+  expect(results.element().closest("[data-label-cover]")).not.toBeNull();
+});
+
 test("the filter panel shows game names and regional counts for individual pin types", async () => {
   await open("/fixture-land?x=100&y=50&res=2");
   await expect.element(page.getByRole("region", { name: en.filters.heading })).toBeVisible();
