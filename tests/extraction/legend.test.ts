@@ -145,6 +145,7 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
     "9000706": "Fixture Wine",
     "9000707": "Fixture Bolt",
     "9000708": "Fixture Lute",
+    "9000709": "Fixture Treasure Chest",
     "9000800": "Fixture Smith",
     "9000801": "Fixture Armorer",
     "9000802": "Fixture Herbalist",

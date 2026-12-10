@@ -1,7 +1,14 @@
 import { join } from "node:path";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { ContainersFile, Feature, HerbsFile, LootFile, RegionId } from "../../src/data/schema.ts";
+import {
+  ContainersFile,
+  Feature,
+  HerbsFile,
+  LootFile,
+  RegionId,
+  WorldPosition,
+} from "../../src/data/schema.ts";
 import { hiddenLayerGroups } from "../../tools/extract/collectibles.ts";
 import {
   buildContainers,
@@ -13,7 +20,11 @@ import {
 import { openGame } from "../../tools/extract/game.ts";
 import { herbId } from "../../tools/extract/herbs.ts";
 import { scanLayers } from "../../tools/extract/layers.ts";
-import { createLootPlacementCollector, kindByName } from "../../tools/extract/loot-placements.ts";
+import {
+  createLootPlacementCollector,
+  kindByName,
+  kindWord,
+} from "../../tools/extract/loot-placements.ts";
 import { readLootIndex } from "../../tools/extract/loot.ts";
 import type { RegionSource } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
@@ -416,4 +427,115 @@ test("pin codes are the quest and place codes of a tag, without expansion prefix
   expect(kindByName("environment/barrels/big_barrel_loot.w2ent")).toBe("barrel");
   expect(kindByName("dlc/bob/chests/wooden.w2ent")).toBe("chest");
   expect(kindByName("props/thing.w2ent")).toBe("other");
+});
+
+const HIVE = "C0000000-00000000-00000000-00000002";
+const buildWith = (
+  placements: ReadonlyArray<ReturnType<typeof placement>>,
+  pins: ReadonlyArray<Feature>,
+) =>
+  withStageContext({}, (context) => {
+    const written = buildContainers(
+      context,
+      region,
+      join(context.dataDir, "regions", "fixture-land"),
+      placements,
+      { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
+      pins,
+      undefined,
+      lootIndex,
+      collector.layerHashes,
+    );
+    return {
+      file: Schema.decodeUnknownSync(ContainersFile)(
+        readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
+      ),
+      coverage: context.coverage.build("0.0.0.1"),
+    };
+  });
+
+test("a hidden hive copy that sorts first by layer still yields to its visible twin, which keeps the pin", async () => {
+  const hive = placement(HIVE);
+  const hidden = {
+    ...hive,
+    guid: "E0000000-00000000-00000000-00000003",
+    layer: "a_first/hidden.w2l",
+    hiddenAtStart: true,
+  };
+  const { file, coverage } = await buildWith(
+    [hidden, hive],
+    [feature("Beehive", HIVE, hive.position.x, hive.position.y)],
+  );
+  expect(file.containers.map((entry) => [entry.id, entry.pins, entry.flags])).toEqual([
+    [`fixture-land/CBeehiveEntity/${HIVE}`, [`fixture-land/Beehive/${HIVE}`], undefined],
+  ]);
+  expect(sourceRow(coverage, "containers", "fixture-land")?.skipped).toContainEqual({
+    reason: "less than 0.2 m from a hollow tree or beehive of its kind",
+    count: 1,
+  });
+});
+
+test("a hollow tree or beehive pin that links no container or several stops the extraction", async () => {
+  const hive = placement(HIVE);
+  const pin = feature("Beehive", HIVE, hive.position.x, hive.position.y);
+  await expect(buildWith([], [pin])).rejects.toThrow(
+    `fixture-land/Beehive/${HIVE} links 0 containers`,
+  );
+  // Another class with the same GUID, 1 m away, is no repeat and links the same pin.
+  const twin = {
+    ...hive,
+    className: "W3BeehiveStandingEntity",
+    position: Schema.decodeSync(WorldPosition)({ ...hive.position, x: hive.position.x + 1 }),
+  };
+  await expect(buildWith([hive, twin], [pin])).rejects.toThrow(
+    `fixture-land/Beehive/${HIVE} links 2 containers`,
+  );
+});
+
+test("a template names its containers by its displayName when the text table has it, and a dead name is left out", () => {
+  const chest = row("D1000000-00000000-00000000-00000010");
+  expect(containers.templates[chest.template]?.nameStringId).toBe("9000709");
+  const sack = row("11");
+  expect(containers.templates[sack.template]?.path).toBe("fixtures/containers/supply_sack.w2ent");
+  expect(containers.templates[sack.template]?.nameStringId).toBeUndefined();
+  expect(atlas.coverage).toBeDefined();
+  const coverage = readJson(join(out, atlas.coverage)) as {
+    readonly unresolved: ReadonlyArray<{ readonly reference: string }>;
+  };
+  expect(coverage.unresolved.map(({ reference }) => reference)).not.toContain("9000799");
+});
+
+test("a name that names another kind of container is left out; one that names no kind stays", () => {
+  const bag = containers.templates.find(
+    ({ path }) => path === "fixtures/containers/quest_bag.w2ent",
+  );
+  expect(bag).toBeDefined();
+  expect(bag?.nameStringId).toBeUndefined();
+  expect(["treasure chest", "adventurer", "stash", "ravens' nest", "jester"].map(kindWord)).toEqual(
+    ["chest", "other", "other", "other", "other"],
+  );
+});
+
+test("the featured file counts the full file's containers, and a container in an add-on's layer keeps its expansion", async () => {
+  expect(featured.total).toBe(containers.containers.length);
+  expect(containers.total).toBeUndefined();
+  expect(containers.containers.every((entry) => entry.expansion === undefined)).toBe(true);
+  const sack = placement("11");
+  const { file } = await buildWith(
+    [{ ...sack, layer: "dlc/bob/data/levels/bob/fixture/loot.w2l" }],
+    [],
+  );
+  expect(file.containers.map((entry) => entry.expansion)).toEqual(["blood-and-wine"]);
+});
+
+test("an Abandoned Site or Hanse Base pin owns only a container with treasure evidence, never the junk beside it", async () => {
+  // Each pin stands 1 m from the supply sack; the relic chest is 3 m away.
+  const site = feature("RescuingTown", "fixture_site", 63, -40);
+  const { file } = await buildWith([placement("10"), placement("11")], [site]);
+  const pinsOf = (guid: string) => file.containers.find((entry) => entry.id.endsWith(guid))?.pins;
+  expect(pinsOf("10")).toEqual(["fixture-land/RescuingTown/fixture_site"]);
+  expect(pinsOf("11")).toBeUndefined();
+  const base = feature("Hideout", "fixture_base", 63, -40);
+  const { file: junkOnly } = await buildWith([placement("11")], [base]);
+  expect(junkOnly.containers.map((entry) => entry.pins)).toEqual([undefined]);
 });

@@ -10,11 +10,14 @@ import { card, openApp, restoreUrl, showing } from "../open-app.ts";
 
 const PIN = "fixture-land/GwentPlayer/fixture_innkeeper";
 const MERCHANT = "fixture-land/Innkeeper/fixture_innkeeper";
+const SMITH = "fixture-land/Blacksmith/fixture_smith";
 const GWENT = "data/gwent.1111111111111111.json";
 const block = { bundle: "startup.bundle", depotPath: "quests/fixture.w2phase", chunk: 4 };
 
 // The fixture innkeeper plays Gwent where it trades: one pin per character.
-const files: Readonly<Record<string, unknown>> = {
+const filesWith = (
+  merchants: ReadonlyArray<{ readonly feature: string; readonly merchant: string }>,
+): Readonly<Record<string, unknown>> => ({
   ...FILES,
   "/atlas.json": { ...(FILES["/atlas.json"] as object), gwent: GWENT },
   "/data/regions/fixture-land/features.0000000000000000.json": {
@@ -37,12 +40,13 @@ const files: Readonly<Record<string, unknown>> = {
         templates: ["fixtures/merchants/fixture_innkeeper.w2ent"],
         games: [{ deck: "FixtureDeck", rewards: [], randomReward: true, source: block }],
         features: [PIN],
-        merchants: [{ feature: PIN, merchant: MERCHANT }],
+        merchants,
       },
     ],
     games: [],
   },
-};
+});
+const files = filesWith([{ feature: PIN, merchant: MERCHANT }]);
 
 beforeEach(async () => {
   await prepare();
@@ -70,4 +74,30 @@ test("choosing a Gwent player hidden behind its merchant's pin opens the merchan
   await expect
     .element(page.getByText("Also trades here", { exact: false }))
     .not.toBeInTheDocument();
+});
+
+test("a hidden Gwent player paired with several merchants goes to the first one whose pin is shown", async () => {
+  // The smith's layer is off, the innkeeper's on: the innkeeper's pin hides the player's.
+  serve(
+    filesWith([
+      { feature: PIN, merchant: SMITH },
+      { feature: PIN, merchant: MERCHANT },
+    ]),
+  );
+  localStorage.setItem(
+    "atlas.filters",
+    JSON.stringify({
+      hiddenCategories: [],
+      hiddenExpansions: [],
+      pinTypeOverrides: { Blacksmith: false },
+    }),
+  );
+  await openApp("/fixture-land?x=60&y=-40&res=0.5");
+  await quiet();
+  const result = await agent.act({
+    steps: [{ ref: en.search.label, action: "setValue", args: [PIN] }],
+  });
+  expect(result.ok, result.error?.message).toBe(true);
+  await expect.poll(() => param("sel")).toBe(MERCHANT);
+  await expect.element(card().getByRole("heading", { name: "Fixture Innkeeper" })).toBeVisible();
 });

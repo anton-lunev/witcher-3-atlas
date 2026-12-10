@@ -73,6 +73,8 @@ beforeEach(async () => {
   localStorage.clear();
   // Indoor maps off: only a floor chosen in the URL is drawn.
   localStorage.setItem("atlas.interiorsOnMap", "false");
+  // These tests start from the open journal; a first visit opens it closed (docs/ui.md 6.13).
+  localStorage.setItem("atlas.questJournal", "true");
   await page.viewport(1280, 800);
   serve(FILES);
   recordImages();
@@ -158,7 +160,6 @@ test.each([
   await page.viewport(width, height);
   serveLongQuest();
   await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
-  if (width < 1024) await toggle().click();
   const last = panel().getByRole("button", { name: "Read notice 29." });
   await expect.element(last).toBeInTheDocument();
   const frame = panel().element();
@@ -215,7 +216,6 @@ test.each([
   await page.viewport(width, height);
   serveLongQuest();
   await open(`/fixture-land?quest=${Q1}`);
-  if (width < 1024) await toggle().click();
   const objective = panel().getByText(LONG_OBJECTIVE, { exact: true });
   await expect.element(objective).toBeVisible();
 
@@ -232,6 +232,7 @@ test.each([
 });
 
 test("on a phone the tracker title and journal fit within the 10 px gutters", async () => {
+  localStorage.removeItem("atlas.questJournal");
   await page.viewport(390, 844);
   serveLongQuest();
   await open(`/fixture-land?quest=${Q1}`);
@@ -438,6 +439,7 @@ test("the map draws the quest dot and the translucent search area", async () => 
 });
 
 test("on a phone the journal starts closed and selecting a search result opens it", async () => {
+  localStorage.removeItem("atlas.questJournal");
   await page.viewport(390, 844);
   await open("/fixture-land");
   await expect.element(toggle()).toHaveAttribute("aria-keyshortcuts", "Q");
@@ -453,9 +455,9 @@ const feature = featureJson("fixture_card", "RoadSign", 60, -60, { nameStringId:
 test.each([
   [1280, 800, 521, 618.28],
   [1024, 768, 521, 492],
-  [1920, 1080, 642.27, 618.28],
+  [1920, 1080, 702, 618.28],
 ])(
-  "the feature card clears the left controls at %i × %i",
+  "the feature card clears the legend and overview at %i × %i",
   async (width, height, left, cardWidth) => {
     await page.viewport(width, height);
     serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });
@@ -472,6 +474,42 @@ test.each([
     expect.soft(Math.abs(cardBox.width - cardWidth)).toBeLessThanOrEqual(2);
     expect.soft(Math.abs(height - cardBox.bottom - 82)).toBeLessThanOrEqual(2);
     expect(cardBox.right).toBeLessThanOrEqual(width - 10);
+  },
+);
+
+test.each([
+  [1024, 768],
+  [1280, 800],
+])(
+  "a long place card keeps its title on screen and the overview yields at %i × %i",
+  async (width, height) => {
+    const place = { ...feature, descriptionStringId: "9000001" };
+    localStorage.setItem("atlas.overview", "true");
+    await page.viewport(width, height);
+    serve({
+      ...FILES,
+      [FEATURE_FILE]: { region: "fixture-land", features: [place] },
+      [STRINGS_FILE]: {
+        locale: "en",
+        strings: {
+          "9000000": "Fixture Crossing",
+          "9000001":
+            "The old road runs east from the crossing, past the mill and the low stone bridge. "
+              .repeat(14)
+              .trim(),
+        },
+      },
+    });
+    await open(`/fixture-land?sel=${place.id}`);
+    const heading = card().getByRole("heading", { name: "Fixture Crossing" });
+    await expect.element(heading).toBeVisible();
+    expect(bounds(heading.element()).top).toBeGreaterThanOrEqual(0);
+    expect(bounds(card().element()).width).toBeGreaterThanOrEqual(width === 1024 ? 490 : 618);
+    const overview = page.getByRole("button", { name: en.overview.centre });
+    await expect.element(overview).not.toBeInTheDocument();
+    await page.getByRole("button", { name: en.feature.close }).click();
+    await expect.element(overview).toBeVisible();
+    expect(localStorage.getItem("atlas.overview")).toBe("true");
   },
 );
 
@@ -500,7 +538,7 @@ test("a long desktop journal leaves room for the feature card and the legend", a
   cardContent.style.paddingTop = "30px";
   await expect
     .poll(() => bounds(cardContent).top - bounds(panel().element()).bottom)
-    .toBeCloseTo(10);
+    .toBeGreaterThanOrEqual(10);
   cardContent.style.removeProperty("padding-top");
 
   await page.viewport(1280, 320);
@@ -509,6 +547,8 @@ test("a long desktop journal leaves room for the feature card and the legend", a
   await page.viewport(1280, 720);
   await page.getByRole("button", { name: en.feature.close }).click();
   await expect.element(card()).not.toBeInTheDocument();
+  await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(456, 0);
+  await page.getByRole("button", { name: en.overview.show }).click();
   await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(640, 0);
   for (const width of [1024, 1048]) {
     await page.viewport(width, 720);

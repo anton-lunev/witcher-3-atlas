@@ -317,8 +317,8 @@ test("Go inside leaves the card once the place's level is drawn", async () => {
 test("a link to a plan wider than the view lands zoomed in enough to draw it", async () => {
   await open("/fixture-land?x=100&y=50&res=2&floor=hall.1", [...FIXTURE_INTERIORS, HALL]);
   await expect.poll(() => Number(param("res"))).toBeLessThanOrEqual(0.5);
-  // Its middle in the part of the map the panels leave open, near the view's centre.
-  await expect.poll(() => Math.abs(Number(param("x")))).toBeLessThan(60);
+  // Its middle in the part of the map the panels and the overview leave open, near the view's centre.
+  await expect.poll(() => Math.abs(Number(param("x")))).toBeLessThan(100);
   expect(param("floor")).toBe("hall.1");
   await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
 });

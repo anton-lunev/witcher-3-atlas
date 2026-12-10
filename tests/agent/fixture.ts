@@ -91,7 +91,6 @@ export const FILES: Readonly<Record<string, unknown>> = {
         region: "fixture-land",
         nameStringId: "9000000",
         rest: { files: worldArt("world-fixture_land-rest"), box: [-100, -50, 200, 100] },
-        hover: { files: worldArt("world-fixture_land-hover"), box: [-100, -50, 200, 100] },
         label: { box: [100, -20, 300, 40], align: "left", size: 26 },
       },
     ],
@@ -205,7 +204,7 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
       "9000704": "Fixture Coin",
     },
   },
-  [REGION + FEATURED]: { ...containers, containers: [chest], floors: [] },
+  [REGION + FEATURED]: { ...containers, containers: [chest], floors: [], total: 2 },
   [FULL_REQUEST]: {
     ...containers,
     containers: [chest, barrel],
@@ -250,6 +249,8 @@ export const prepare = async (): Promise<void> => {
   localStorage.clear();
   // A floor in the URL opens its plan in the dialog while indoor maps are off.
   localStorage.setItem("atlas.interiorsOnMap", "false");
+  // These tests start from the open journal; a first visit opens it closed (docs/ui.md 6.13).
+  localStorage.setItem("atlas.questJournal", "true");
   await page.viewport(1920, 1080);
   serve(FILES);
   recordImages();

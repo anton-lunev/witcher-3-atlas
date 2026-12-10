@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { FloorId, QuestId, WorldPosition } from "../../src/data/schema.ts";
+import { FloorId, QuestId, QuestLocation, WorldPosition } from "../../src/data/schema.ts";
 import {
   entranceFor,
   focusOf,
@@ -81,6 +81,30 @@ test("a start is drawn with the pin its marker names, else its quest's expansion
   expect(pins([{ ...contract!, starts: [{ ...start!, pin: "QuestAvailableBaW" }] }])).toEqual([
     [Q2, "QuestAvailableBaW"],
   ]);
+});
+
+test("an area start carries its pin and follows the quest-type filter as a point start does", () => {
+  const [start] = contract!.starts;
+  if (start?.location._tag !== "Point") throw new Error("Expected a point start");
+  const centre = Schema.decodeSync(WorldPosition)({ x: 141, y: -120, z: 4 });
+  const { tag, evidence } = start.location;
+  const location = Schema.decodeSync(QuestLocation)({
+    _tag: "SearchArea",
+    tag,
+    centre,
+    radius: 5,
+    evidence,
+  });
+  const area = { ...contract!, starts: [{ ...start, location }] };
+  expect(
+    mapMarkers([area], undefined, [], []).map(({ kind, position, radius, pin }) => [
+      kind,
+      position,
+      radius,
+      pin,
+    ]),
+  ).toEqual([["area", centre, 5, "QuestAvailableHoS"]]);
+  expect(mapMarkers([area], undefined, [], ["contract"])).toEqual([]);
 });
 
 test("a quest collapses identical starts and keeps distinct positions", () => {

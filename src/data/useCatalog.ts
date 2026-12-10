@@ -1,9 +1,12 @@
 import { memoize } from "effect/Function";
 import { useState } from "react";
 import type {
+  Container,
   Feature,
   FeatureId,
+  HerbsFile,
   ItemId,
+  LootNames,
   Merchant,
   MerchantPhase,
   MerchantsFile,
@@ -28,7 +31,6 @@ import {
   containerDetails,
   containerId,
   containerPin,
-  CONTAINER_PIN,
   featureId,
   filterKind,
   herbFeatures,
@@ -80,26 +82,37 @@ const aliasesByFiles = memoize((containers: ReadonlyMap<FeatureId, ContainerDeta
   }),
 );
 
+// `memoize` for an argument that may be missing: the missing case is computed once.
+function memoizeOptional<A extends object, O extends {} | null>(
+  f: (a: A | undefined) => O,
+): (a: A | undefined) => O {
+  let missing: O | undefined;
+  const present = memoize((a: A) => f(a));
+  return (a) => (a === undefined ? (missing ??= f(undefined)) : present(a));
+}
+
+const isFeatured = (container: Container): boolean =>
+  container.notable !== undefined && container.pins === undefined;
 const featuredPins = memoize((file: ContainersFile) =>
-  file.containers.flatMap((container) =>
-    container.notable === undefined || container.pins !== undefined
-      ? []
-      : [containerPin({ container, file })],
+  memoizeOptional((strings: StringsFile | undefined) =>
+    file.containers.flatMap((container) =>
+      isFeatured(container) ? [containerPin({ container, file }, strings)] : [],
+    ),
   ),
 );
-// Hidden-layer hollow trees and beehives have no pin either, but their own legend rows.
 const notableCount = memoize(
-  (file: ContainersFile) =>
-    featuredPins(file).filter(({ pinType }) => pinType === CONTAINER_PIN).length,
+  (file: ContainersFile) => file.containers.filter((container) => isFeatured(container)).length,
 );
 const extraPins = memoize((file: ContainersFile) =>
-  memoize((hidden: ReadonlyArray<ContainerFilter>) =>
-    file.containers.flatMap((container) =>
-      container.notable !== undefined ||
-      container.pins !== undefined ||
-      hidden.includes(filterKind(container.kind))
-        ? []
-        : [containerPin({ container, file })],
+  memoizeOptional((strings: StringsFile | undefined) =>
+    memoize((hidden: ReadonlyArray<ContainerFilter>) =>
+      file.containers.flatMap((container) =>
+        container.notable !== undefined ||
+        container.pins !== undefined ||
+        hidden.includes(filterKind(container.kind))
+          ? []
+          : [containerPin({ container, file }, strings)],
+      ),
     ),
   ),
 );
@@ -135,6 +148,80 @@ const merchantPins = memoize((file: MerchantsFile) => {
     strings === undefined ? withoutStrings : withStrings(strings);
 });
 
+const EMPTY_SEARCH: ReadonlyArray<SearchEntry> = [];
+
+// One entry array per input, so search keeps its index while the camera moves.
+const containerSearch = memoizeOptional((file: ContainersFile | undefined) =>
+  memoizeOptional((strings: StringsFile | undefined) =>
+    memoizeOptional((names: LootNames | undefined): ReadonlyArray<SearchEntry> => {
+      if (file === undefined) return EMPTY_SEARCH;
+      return file.containers.flatMap((container) => {
+        const aliases = [
+          ...new Set(
+            container.notable?.flatMap((reason) =>
+              reason._tag === "GuaranteedTreasure"
+                ? reason.entries.flatMap(({ item }) => textOf(strings, names?.[item]) ?? [])
+                : [],
+            ),
+          ),
+        ];
+        return aliases.length === 0
+          ? []
+          : [
+              {
+                id: container.pins?.[0] ?? containerId(file.region, container.id),
+                text: aliases.join(" · "),
+                kind: "feature" as const,
+              },
+            ];
+      });
+    }),
+  ),
+);
+
+const merchantSearch = memoizeOptional((file: MerchantsFile | undefined) =>
+  memoizeOptional(
+    (strings: StringsFile | undefined): ReadonlyArray<SearchEntry> =>
+      file?.merchants.map((merchant): SearchEntry => ({
+        id: merchant.id,
+        text: merchantName(merchant, file, strings),
+        aliases: merchant.pinTypes.map((kind) => merchantKindName(kind, file, strings)).join(" "),
+        kind: "feature",
+      })) ?? EMPTY_SEARCH,
+  ),
+);
+
+const herbSearch = memoizeOptional((file: HerbsFile | undefined) =>
+  memoizeOptional(
+    (strings: StringsFile | undefined): ReadonlyArray<SearchEntry> =>
+      file?.kinds.map((kind): SearchEntry => ({
+        id: `herb:${kind.item}`,
+        text: herbName(kind, strings),
+        kind: "herb",
+      })) ?? EMPTY_SEARCH,
+  ),
+);
+
+// The place entries with the catalogue's: a container a place's pin owns lends it its items.
+export const withCatalogSearch = memoize((entries: ReadonlyArray<SearchEntry>) =>
+  memoize((containers: ReadonlyArray<SearchEntry>) =>
+    memoize((merchants: ReadonlyArray<SearchEntry>) =>
+      memoize((herbs: ReadonlyArray<SearchEntry>): ReadonlyArray<SearchEntry> => {
+        if (containers.length + merchants.length + herbs.length === 0) return entries;
+        const items = new Map(entries.map((entry) => [entry.id, entry]));
+        for (const container of containers) {
+          const existing = items.get(container.id);
+          items.set(
+            container.id,
+            existing === undefined ? container : { ...existing, aliases: container.text },
+          );
+        }
+        return [...items.values(), ...merchants, ...herbs];
+      }),
+    ),
+  ),
+);
+
 const combinedPins = memoize((containers: ReadonlyArray<Feature>) =>
   memoize((merchants: ReadonlyArray<Feature>) => containers.concat(merchants)),
 );
@@ -162,7 +249,6 @@ export function useCatalog(
   region: RegionId,
   selected: FeatureId | undefined,
   strings: StringsFile | undefined,
-  countContainers = false,
 ) {
   const [allContainers, setAllContainers] = useState(false);
   const [hiddenKinds, setHiddenKinds] = useState<ReadonlyArray<ContainerFilter>>([]);
@@ -174,10 +260,7 @@ export function useCatalog(
   const featuredById = containerDetails(featured);
   const wantsContainer =
     selected !== undefined && (isContainerId(region, selected) || featuredById.has(selected));
-  const fullResult = useOptionalDataAtom(
-    allContainers || wantsContainer || countContainers,
-    containersAtom(region),
-  );
+  const fullResult = useOptionalDataAtom(allContainers || wantsContainer, containersAtom(region));
   const full = successOf(fullResult);
   const fullById = containerDetails(full);
   const container =
@@ -192,8 +275,8 @@ export function useCatalog(
   const lootResult = useOptionalDataAtom(allContainers || wantsContainer, lootAtom);
   const loot = successOf(lootResult);
   const extraContainers =
-    !allContainers || full === undefined ? EMPTY_PINS : extraPins(full)(hiddenKinds);
-  const pins = combinedPins(featured === undefined ? EMPTY_PINS : featuredPins(featured))(
+    !allContainers || full === undefined ? EMPTY_PINS : extraPins(full)(strings)(hiddenKinds);
+  const pins = combinedPins(featured === undefined ? EMPTY_PINS : featuredPins(featured)(strings))(
     merchants === undefined ? EMPTY_PINS : merchantPins(merchants)(strings),
   );
   const herbPins = herbFeatures(rows, pickedHerbs, strings);
@@ -219,45 +302,12 @@ export function useCatalog(
     container.container.notable === undefined &&
     (!allContainers || hiddenKinds.includes(filterKind(container.container.kind)))
   ) {
-    selectionPin = containerPin(container);
+    selectionPin = containerPin(container, strings);
   }
   const selectionPins = pinsForSelection(selectionPin);
-  const searchContainers =
-    featured?.containers.flatMap((container) => {
-      const aliases = [
-        ...new Set(
-          container.notable?.flatMap((reason) =>
-            reason._tag === "GuaranteedTreasure"
-              ? reason.entries.flatMap(({ item }) => textOf(strings, names?.[item]) ?? [])
-              : [],
-          ),
-        ),
-      ];
-      return aliases.length === 0
-        ? []
-        : [
-            {
-              id: container.pins?.[0] ?? containerId(region, container.id),
-              text: aliases.join(" · "),
-              kind: "feature" as const,
-            },
-          ];
-    }) ?? [];
-  const searchMerchants =
-    merchants?.merchants.map((merchant): SearchEntry => ({
-      id: merchant.id,
-      text: merchantName(merchant, merchants, strings),
-      aliases: merchant.pinTypes
-        .map((kind) => merchantKindName(kind, merchants, strings))
-        .join(" "),
-      kind: "feature",
-    })) ?? [];
-  const searchHerbs =
-    herbs?.kinds.map((kind): SearchEntry => ({
-      id: `herb:${kind.item}`,
-      text: herbName(kind, strings),
-      kind: "herb",
-    })) ?? [];
+  const searchContainers = containerSearch(featured)(strings)(names);
+  const searchMerchants = merchantSearch(merchants)(strings);
+  const searchHerbs = herbSearch(herbs)(strings);
 
   return {
     allContainers,
@@ -283,6 +333,7 @@ export function useCatalog(
     herbRows: rows,
     containers: full ?? featured,
     allContainersLoaded: full !== undefined,
+    containerTotal: full?.containers.length ?? featured?.total,
     progressAliases,
     merchants,
     pins,

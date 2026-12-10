@@ -31,6 +31,7 @@ import {
   withinRestingSprite,
 } from "./features.ts";
 import { fitTo } from "./motion.ts";
+import { PLACE_LABEL_OVERLAY } from "./place-labels.ts";
 
 // docs/ui.md section 8.
 export const HOVER_DELAY_MS = 350;
@@ -77,6 +78,7 @@ const overlayIs =
   (layer: BaseLayer): boolean =>
     layer.get("overlay") === overlay;
 const isPinLayer = overlayIs(PIN_OVERLAY);
+const isPlaceLabelLayer = overlayIs(PLACE_LABEL_OVERLAY);
 
 // OpenLayers' originalEvent is a PointerEvent only for pointer input; anything else counts as a mouse.
 function hoverable(event: MapBrowserEvent): boolean {
@@ -334,7 +336,11 @@ export function attachMapInteractions(
 
   const onSingleClick = (event: MapBrowserEvent): void => {
     const hit = pinAt(map, event.pixel);
-    const pin = hit?.pin;
+    const pin =
+      hit?.pin ??
+      map.forEachFeatureAtPixel(event.pixel, (name) => name, {
+        layerFilter: isPlaceLabelLayer,
+      });
     const members = pin === undefined ? [] : clusterMembers(pin);
     const [only] = members;
     if (hit !== undefined && pin !== undefined && members.length > 1) {

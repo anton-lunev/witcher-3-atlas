@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { CLUSTER_CARD_ROWS } from "../../src/map/ClusterCard.tsx";
+import { CLUSTER_CARD_ROWS, cardPosition } from "../../src/map/ClusterCard.tsx";
 import { CLUSTER_CARD_GRACE_MS } from "../../src/map/MapInteractions.tsx";
 import { HOVER_DELAY_MS } from "../../src/map/selection.ts";
 import { fill, layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts";
@@ -14,15 +14,15 @@ import { card, map, openApp, restoreUrl, saveUrl, showing } from "../open-app.ts
 // (twice the finest view), so they form only between 4 and 8, where 40 px span 160 to 320 m.
 // Ten pins 20 m apart from (-200, -200) form one cluster, and 10 px apart at 2 m per pixel no stack;
 // at (200, 200) two pins share one spot.
-const ROW = ["RoadSign", "Harbor", "NoticeBoard"] as const;
+const ROW = ["PlayerStash", "Whetstone", "NoticeBoard"] as const;
 const FEATURES = [
   ...Array.from({ length: 10 }, (_, index) =>
     pin(`west_${index}`, ROW[index % 3]!, -200 + 20 * index, -200),
   ),
-  pin("fixture_crossing", "RoadSign", 200, 200, { nameStringId: "9000001" }),
+  pin("fixture_crossing", "PlayerStash", 200, 200, { nameStringId: "9000001" }),
   pin("crossing_board", "NoticeBoard", 200, 200),
 ];
-const CROSSING = "fixture-land/RoadSign/fixture_crossing";
+const CROSSING = "fixture-land/PlayerStash/fixture_crossing";
 const BOARD = "fixture-land/NoticeBoard/crossing_board";
 const FILES: Readonly<Record<string, unknown>> = {
   "/atlas.json": {
@@ -49,9 +49,9 @@ const FILES: Readonly<Record<string, unknown>> = {
   },
   "/data/legend.eeeeeeeeeeeeeeee.json": {
     pinTypes: [
-      { pinType: "Harbor", nameStringId: "9000202" },
+      { pinType: "Whetstone", nameStringId: "9000202" },
       { pinType: "NoticeBoard", nameStringId: "9000203" },
-      { pinType: "RoadSign", nameStringId: "9000201" },
+      { pinType: "PlayerStash", nameStringId: "9000201" },
     ],
     categories: [
       { id: "general" },
@@ -66,8 +66,8 @@ const FILES: Readonly<Record<string, unknown>> = {
     strings: {
       "9000000": "Fixture Land",
       "9000001": "Fixture Crossing",
-      "9000201": "Signpost",
-      "9000202": "Harbour",
+      "9000201": "Stash",
+      "9000202": "Grindstone",
       "9000203": "Notice board",
     },
   },
@@ -112,28 +112,28 @@ test("hovering a cluster shows a card of its pins by type, capped, and choosing 
     .getByRole("button", { name: /\(map pin\)$/ })
     .elements()
     .map((button) => button.textContent);
-  // Harbour, then Notice board, then Signpost; repeated names are numbered
+  // Grindstone, then Notice board, then Stash; repeated names are numbered
   expect(names).toEqual([
-    "Harbour 1",
-    "Harbour 2",
-    "Harbour 3",
+    "Grindstone 1",
+    "Grindstone 2",
+    "Grindstone 3",
     "Notice board 1",
     "Notice board 2",
     "Notice board 3",
-    "Signpost 1",
-    "Signpost 2",
+    "Stash 1",
+    "Stash 2",
   ]);
   expect(names).toHaveLength(CLUSTER_CARD_ROWS);
   await expect
     .element(shown.getByText(fill(en.map.cluster.more_other, { formatted: 2 })))
     .toBeVisible();
   // the pointer moves onto the card, which stays, and a row selects its pin
-  await userEvent.hover(shown.getByRole("button", { name: row("Harbour 1") }));
+  await userEvent.hover(shown.getByRole("button", { name: row("Grindstone 1") }));
   await wait(CLUSTER_CARD_GRACE_MS + 100);
-  await shown.getByRole("button", { name: row("Harbour 1") }).click();
-  await expect.poll(sel).toBe("fixture-land/Harbor/west_1");
+  await shown.getByRole("button", { name: row("Grindstone 1") }).click();
+  await expect.poll(sel).toBe("fixture-land/Whetstone/west_1");
   await expect.element(shown).not.toBeInTheDocument();
-  await expect.element(card().getByRole("heading", { name: "Harbour" })).toBeVisible();
+  await expect.element(card().getByRole("heading", { name: "Grindstone" })).toBeVisible();
 });
 
 test("the card waits for the hover delay and leaves after the grace once the pointer goes", async () => {
@@ -186,7 +186,7 @@ test("Group nearby pins, on by default, turns grouping off and is remembered", a
 });
 
 test("Escape closes only the card, with the focus on the map or in the card", async () => {
-  const west = "fixture-land/RoadSign/west_0";
+  const west = "fixture-land/PlayerStash/west_0";
   await openApp(`/fixture-land?x=0&y=0&res=2&sel=${west}`);
   await expect.element(showing(12, 12)).toBeVisible();
   await quiet();
@@ -216,7 +216,7 @@ test("a hover card closes when the map moves", async () => {
   await open(8);
   await userEvent.hover(map(), at(-110, -200, 8));
   await expect.element(cluster(10)).toBeVisible();
-  await userEvent.hover(cluster(10).getByRole("button", { name: row("Harbour 1") }));
+  await userEvent.hover(cluster(10).getByRole("button", { name: row("Grindstone 1") }));
   map().element().focus();
   await userEvent.keyboard("{ArrowRight}");
   await expect.element(cluster(10)).not.toBeInTheDocument();
@@ -235,4 +235,81 @@ test("with a card open, Escape in the search field goes to the field first", asy
     .element(page.getByRole("option", { name: "Fixture Crossing" }))
     .not.toBeInTheDocument();
   await expect.element(shown).toBeVisible();
+});
+
+test("Tab moves from the map into the card, Escape takes the focus back, and Enter chooses a row", async () => {
+  await open(2);
+  const shown = cluster(2);
+  await userEvent.click(map(), at(200, 200, 2));
+  await expect.element(shown).toBeVisible();
+  expect(document.activeElement).toBe(map().element());
+  await userEvent.keyboard("{Tab}");
+  expect(document.activeElement).toBe(
+    shown.getByRole("button", { name: row("Notice board") }).element(),
+  );
+  await userEvent.keyboard("{Escape}");
+  await expect.element(shown).not.toBeInTheDocument();
+  expect(document.activeElement).toBe(map().element());
+  await userEvent.click(map(), at(200, 200, 2));
+  await expect.element(shown).toBeVisible();
+  await userEvent.keyboard("{Tab}");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(sel).toBe(BOARD);
+  await expect.element(shown).not.toBeInTheDocument();
+  expect(document.activeElement).toBe(map().element());
+});
+
+test("a hover card that holds the focus stays when the pointer leaves, until Escape", async () => {
+  await open(8);
+  await userEvent.hover(map(), at(-110, -200, 8));
+  const shown = cluster(10);
+  await expect.element(shown).toBeVisible();
+  shown
+    .getByRole("button", { name: row("Grindstone 1") })
+    .element()
+    .focus();
+  await userEvent.hover(map(), at(0, 1800, 8));
+  await wait(CLUSTER_CARD_GRACE_MS + 100);
+  await expect.element(shown).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(shown).not.toBeInTheDocument();
+  expect(document.activeElement).toBe(map().element());
+});
+
+test("near the map's right edge the card flips to the point's left and stays inside", async () => {
+  await page.viewport(900, 600);
+  const { router } = await openApp("/fixture-land?x=-256&y=0&res=2");
+  await expect.element(map()).toBeVisible();
+  // At this width the map sits below the panels: the spot of two pins at (200, 200) moves to
+  // 228 px right of the map's centre and 30 px below its top.
+  const area = map().element().getBoundingClientRect();
+  await router.navigate({
+    to: "/$region",
+    params: { region: "fixture-land" },
+    search: (prev) => ({ ...prev, y: 200 - (area.height - 60) }),
+    replace: true,
+  });
+  const point = { x: Math.round(area.width / 2 + 228), y: 30 };
+  await expect
+    .poll(() => new URLSearchParams(location.search).get("y"))
+    .toBe(`${200 - (area.height - 60)}`);
+  await quiet();
+  await userEvent.click(map(), { position: point });
+  await expect.element(cluster(2)).toBeVisible();
+  const box = cluster(2).element().getBoundingClientRect();
+  expect(box.right).toBeLessThan(area.left + point.x);
+  expect(box.left).toBeGreaterThanOrEqual(area.left);
+  expect(box.top).toBeGreaterThanOrEqual(area.top);
+});
+
+test("the card's position flips at the right edge and shifts in at the bottom and left", () => {
+  const card = { width: 240, height: 100 };
+  const area = { width: 900, height: 600 };
+  expect(cardPosition({ x: 100, y: 100 }, card, area)).toEqual({ left: 120, top: 80 });
+  expect(cardPosition({ x: 700, y: 100 }, card, area)).toEqual({ left: 440, top: 80 });
+  expect(cardPosition({ x: 100, y: 590 }, card, area)).toEqual({ left: 120, top: 500 });
+  expect(cardPosition({ x: 10, y: 5 }, { width: 950, height: 700 }, area)).toEqual({
+    left: 0,
+    top: 0,
+  });
 });

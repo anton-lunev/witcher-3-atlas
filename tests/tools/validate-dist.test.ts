@@ -142,6 +142,44 @@ test("a missing pin picture, frame file and interface elements file are each rep
   );
 });
 
+test("a missing world view picture is reported, and so is a hub that still ships hover art", () => {
+  const dist = goodDist();
+  const worldPath = join(dist, entryOf(dist).worldView!);
+  const world = readJson(worldPath) as { hubs: Array<Record<string, unknown>> };
+  const rest = filesOf(join(dist, "data/ui")).find((name) =>
+    name.startsWith("world-fixture_land-rest."),
+  )!;
+  rmSync(join(dist, "data/ui", rest));
+  writeFileSync(
+    worldPath,
+    JSON.stringify({ ...world, hubs: world.hubs.map((hub) => ({ ...hub, hover: hub["rest"] })) }),
+  );
+  expect(validateDist(dist)).toEqual(
+    [`missing file: data/ui/${rest}`, "world view hover art: fixture_land"].toSorted(),
+  );
+});
+
+test("a hub's totals must match its region's places and quests", () => {
+  const dist = goodDist();
+  const worldPath = join(dist, entryOf(dist).worldView!);
+  const world = readJson(worldPath) as {
+    hubs: Array<{ totals?: { places: number; quests?: number } }>;
+  };
+  expect(world.hubs[0]?.totals).toBeDefined();
+  expect(validateDist(dist)).toEqual([]);
+  writeFileSync(
+    worldPath,
+    JSON.stringify({
+      ...world,
+      hubs: world.hubs.map((hub) => ({ ...hub, totals: { places: 0 } })),
+    }),
+  );
+  expect(validateDist(dist)).toEqual([
+    "world view places total: fixture_land",
+    "world view quests total: fixture_land",
+  ]);
+});
+
 test("catalogue projections must be present and match their schemas", () => {
   const dist = goodDist();
   const atlas = entryOf(dist);
@@ -360,4 +398,22 @@ test("a deployment needs a configuration that states an allowed name", () => {
   expect(checkWorkerConfig(config({ name: "witcher-3-atlas" }))).toMatch(/^worker name: /);
   expect(checkWorkerConfig(config("{ // a comment\n }"))).toMatch(/^worker name: /);
   expect(checkWorkerConfig(join(dir, "absent.json"))).toMatch(/^worker name: /);
+});
+
+test("a container name the strings file lacks and a featured total that is not the full count are reported", () => {
+  const dist = goodDist();
+  const manifestPath = entryOf(dist).regions[0]!.manifest;
+  const { containers, featuredContainers } = manifestOf(join(dist, manifestPath)).files;
+  const full = posix.join(posix.dirname(manifestPath), containers!);
+  const featured = posix.join(posix.dirname(manifestPath), featuredContainers!);
+  const fullFile = readJson(join(dist, full)) as { templates: Array<{ nameStringId?: string }> };
+  fullFile.templates[0]!.nameStringId = "9999999";
+  writeFileSync(join(dist, full), JSON.stringify(fullFile));
+  const featuredFile = readJson(join(dist, featured)) as { total: number };
+  featuredFile.total += 1;
+  writeFileSync(join(dist, featured), JSON.stringify(featuredFile));
+  expect(validateDist(dist)).toEqual([
+    `the featured containers' total is not the full file's count in ${manifestPath}`,
+    `unknown string: 9999999 in ${full}`,
+  ]);
 });

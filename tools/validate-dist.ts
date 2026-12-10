@@ -20,6 +20,7 @@ import {
   StringsFile,
   type TileLayer,
   UiElementsFile,
+  WorldViewFile,
 } from "../src/data/schema.ts";
 import { isListedTile, tilePath } from "../src/map/tile-path.ts";
 import { routePages } from "./route-pages.ts";
@@ -55,6 +56,7 @@ const decodeStrings = Schema.decodeUnknownSync(StringsFile);
 const decodeLegend = Schema.decodeUnknownSync(LegendFile);
 const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
 const decodeUiElements = Schema.decodeUnknownSync(UiElementsFile);
+const decodeWorldView = Schema.decodeUnknownSync(WorldViewFile);
 // Stock names the game's own merchants name but no loot definition defines (docs/data-sources.md, Merchants).
 export const UNDEFINED_STOCK: ReadonlySet<string> = new Set(["_store__LW_DLC_Enchanter"]);
 // A deck a game deals that no deck_collection defines (docs/data-sources.md, Gwent).
@@ -163,7 +165,13 @@ export function validateDist(
   requireFile(atlas.coverage);
   readManifest(atlas.legend, decodeLegend);
   requireFile("_headers");
-  for (const locale of atlas.locales) readManifest(locale.strings, decodeStrings);
+  // Undefined when the English strings file does not decode, which is reported once.
+  let englishIds: ReadonlySet<string> | undefined;
+  for (const locale of atlas.locales) {
+    const table = readManifest(locale.strings, decodeStrings);
+    if (locale.tag === "en" && table !== undefined)
+      englishIds = new Set(Object.keys(table.strings));
+  }
   if (atlas.pinSymbols !== undefined) {
     const pins = readManifest(atlas.pinSymbols, decodePinSymbols);
     for (const symbol of pins?.symbols ?? []) {
@@ -181,6 +189,18 @@ export function validateDist(
         for (const file of element.files) requireFile(file);
       }
       for (const bitmap of ui.bitmaps) requireFile(bitmap.file);
+    }
+  }
+
+  const world =
+    atlas.worldView === undefined ? undefined : readManifest(atlas.worldView, decodeWorldView);
+  if (world !== undefined) {
+    for (const art of [world.backdrop, world.edge, ...world.hubs.map((hub) => hub.rest)]) {
+      for (const file of art.files) requireFile(file);
+    }
+    // The page draws a hub's hover with CSS, so a second picture is dead weight (docs/ui.md section 6.16).
+    for (const hub of world.hubs) {
+      if (hub.hover !== undefined) problems.add(`world view hover art: ${hub.hub}`);
     }
   }
 
@@ -234,16 +254,46 @@ export function validateDist(
         for (const table of kind.tables) requireTable(name, table);
       }
     }
+    const containerCounts: Array<number | undefined> = [];
     for (const file of [containers, featuredContainers]) {
       if (file === undefined) continue;
       const name = posix.join(manifestDir, file);
-      for (const template of readManifest(name, decodeContainers)?.templates ?? []) {
+      const read = readManifest(name, decodeContainers);
+      containerCounts.push(file === featuredContainers ? read?.total : read?.containers.length);
+      for (const template of read?.templates ?? []) {
         for (const { table } of template.params.flatMap((param) => param.tables)) {
           requireTable(name, table);
         }
+        const nameId = template.nameStringId;
+        if (nameId !== undefined && englishIds !== undefined && !englishIds.has(nameId)) {
+          problems.add(`unknown string: ${nameId} in ${name}`);
+        }
       }
     }
-    if (quests !== undefined) readManifest(posix.join(manifestDir, quests), decodeQuests);
+    const [fullCount, featuredTotal] = containerCounts;
+    if (
+      featuredContainers !== undefined &&
+      containers !== undefined &&
+      fullCount !== featuredTotal
+    ) {
+      problems.add(
+        `the featured containers' total is not the full file's count in ${region.manifest}`,
+      );
+    }
+    const questIndex =
+      quests === undefined
+        ? undefined
+        : readManifest(posix.join(manifestDir, quests), decodeQuests);
+    // The start page's card shows these totals in place of the region's files.
+    for (const hub of world?.hubs ?? []) {
+      if (hub.region !== region.id || hub.totals === undefined) continue;
+      if (featuresFile !== undefined && hub.totals.places !== featuresFile.features.length)
+        problems.add(`world view places total: ${hub.hub}`);
+      // A quest index that does not decode is reported already.
+      const questTotal =
+        quests === undefined ? undefined : (questIndex?.quests.length ?? hub.totals.quests);
+      if (hub.totals.quests !== questTotal) problems.add(`world view quests total: ${hub.hub}`);
+    }
     if (merchants !== undefined) {
       const file = posix.join(manifestDir, merchants);
       const merchantsFile = readManifest(file, decodeMerchants);

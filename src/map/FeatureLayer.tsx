@@ -16,11 +16,13 @@ import {
   setLayerProgress,
   setLayerSelection,
   setLayerSplitResolution,
+  setPlaceNames,
   splitResolution,
   type IndoorPins,
 } from "./features.ts";
 import { useMap } from "./MapContext.ts";
 import type { PinArtSet } from "./pin-art.ts";
+import { createPlaceLabels } from "./place-labels.ts";
 import { refreshWhenMapTokensReady } from "./tokens.ts";
 
 export function FeatureLayer(props: {
@@ -30,6 +32,7 @@ export function FeatureLayer(props: {
   readonly art: PinArtSet | undefined;
   readonly labels: ReadonlyMap<FeatureId, string>;
   readonly forceGrouping?: boolean;
+  readonly placeNames?: boolean;
   readonly indoor: IndoorPins;
 }): null {
   const map = useMap();
@@ -37,18 +40,37 @@ export function FeatureLayer(props: {
   const hideFound = useAtomValue(filtersAtom).hideFound === true;
   const aliases = use(FeatureProgressAliases);
   const progress = useAtomValue(progressAtom);
-  const [layer] = useState(() =>
-    createFeatureLayer(props.features, props.filters, props.art, props.forceGrouping),
-  );
+  const [layers] = useState(() => {
+    const layer = createFeatureLayer(
+      props.features,
+      props.filters,
+      props.art,
+      props.forceGrouping,
+      props.placeNames !== undefined,
+    );
+    const names = props.placeNames === undefined ? undefined : createPlaceLabels(layer);
+    return { layer, names };
+  });
+  const { layer, names } = layers;
   useEffect(() => {
     map.addLayer(layer);
-    // A badge, count or label drawn before the atlas font loaded is drawn again once it has.
+    if (names !== undefined) map.addLayer(names.group);
+    const restyle = () => names?.restyle();
+    layer.on("change", restyle);
     const cancelRefresh = refreshWhenMapTokensReady(() => refreshLayerTokens(layer));
     return () => {
       cancelRefresh();
+      layer.un("change", restyle);
+      if (names !== undefined) map.removeLayer(names.group);
       map.removeLayer(layer);
     };
-  }, [map, layer]);
+  }, [map, layer, names]);
+  useEffect(() => {
+    if (props.placeNames !== undefined) {
+      setPlaceNames(layer, props.placeNames);
+      names?.group.setVisible(props.placeNames);
+    }
+  }, [layer, names, props.placeNames]);
   useEffect(() => {
     setLayerSplitResolution(layer, splitResolution(map.getView().getMinResolution()));
   }, [map, layer]);

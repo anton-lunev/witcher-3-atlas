@@ -39,6 +39,17 @@ const CONTAINER_NAMES = {
 
 export const containerName = (kind: ContainerKind): string => i18next.t(CONTAINER_NAMES[kind]);
 
+// The game's name for a container's template where it has one, else the atlas's word for its kind.
+// The extractor leaves out a name that names another kind (docs/data-sources.md, Container loot, Name).
+export function containerTitle(
+  kind: ContainerKind,
+  nameStringId: StringId | undefined,
+  strings: StringsFile | undefined,
+): string {
+  const name = textOf(strings, nameStringId);
+  return name === undefined ? containerName(kind) : plainGameText(name);
+}
+
 // The game's Container pin: the notable containers no other pin owns are drawn with it, and the
 // Notable containers row is its pin type override.
 export const CONTAINER_PIN = "Container";
@@ -124,14 +135,22 @@ export interface ContainerDetails {
   readonly file: ContainersFile;
 }
 
-export function containerPin({ container, file }: ContainerDetails): Feature {
+export const containerDetailsTitle = (
+  { container, file }: ContainerDetails,
+  strings: StringsFile | undefined,
+): string =>
+  containerTitle(container.kind, file.templates[container.template]?.nameStringId, strings);
+
+export function containerPin(details: ContainerDetails, strings: StringsFile | undefined): Feature {
+  const { container, file } = details;
   const floor = container.floor === undefined ? undefined : file.floors[container.floor]?.floor;
   return catalogFeature(
     containerId(file.region, container.id),
     containerSymbol(container.kind),
-    containerName(container.kind),
+    containerDetailsTitle(details, strings),
     container.position,
     floor,
+    container.expansion,
   );
 }
 

@@ -65,3 +65,11 @@ export class UnknownRegion extends Schema.TaggedError<
   region: Schema.String,
   known: Schema.Array(Schema.String),
 }) {}
+
+/** The world map movie lacks a part of the world view, named by `reason`. */
+export class WorldViewMissing extends Schema.TaggedError<
+  WorldViewMissing,
+  { readonly brand: unique symbol }
+>()("WorldViewMissing", {
+  reason: Schema.String,
+}) {}

@@ -108,7 +108,7 @@ test("refreshing the tokens draws with the page's new quest colour", () => {
   expect(fillOf()).toBe("rgb(0, 255, 0)");
 });
 
-test("a start at a place is drawn as its pin, faded once found; an area start keeps its circle", async () => {
+test("a start is drawn as its pin, faded once found; an area start draws it at its circle's centre", async () => {
   const image = new Image();
   image.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"/>')}`;
   await image.decode();
@@ -133,26 +133,29 @@ test("a start at a place is drawn as its pin, faded once found; an area start ke
       .getSource()!
       .getFeatures()
       .map((feature) => {
-        const style = layer.getStyleFunction()?.(feature, 1);
-        const icon = style instanceof Style ? style.getImage() : null;
+        const styles = [layer.getStyleFunction()?.(feature, 1) ?? []].flat();
         return [
           feature.get("kind"),
-          icon instanceof Icon
-            ? `pin ${icon.getAnchor()?.join(",")} ${icon.getScaleArray()[0] ?? 0} ${icon.getOpacity()}`
-            : "shape",
+          ...styles.map((style) => {
+            const icon = style.getImage();
+            if (!(icon instanceof Icon)) return style.getFill() === null ? "dot" : "circle";
+            const at = style.getGeometryFunction()(feature);
+            const point = at instanceof Point ? ` at ${at.getCoordinates().join(",")}` : "";
+            return `pin ${icon.getAnchor()?.join(",")} ${icon.getScaleArray()[0] ?? 0} ${icon.getOpacity()}${point}`;
+          }),
         ];
       })
       .toSorted((one, other) => String(one[0]).localeCompare(String(other[0])));
   expect(drawn()).toEqual([
-    ["area", "shape"],
-    ["mobile", "shape"],
-    ["point", "shape"],
+    ["area", "circle"],
+    ["mobile", "dot"],
+    ["point", "dot"],
   ]);
   setObjectiveArt(layer, art);
   expect(drawn()).toEqual([
-    ["area", "shape"],
-    ["mobile", `pin 20,60 0.5 ${FOUND_OPACITY}`],
-    ["point", "pin 20,60 0.5 1"],
+    ["area", "circle", "pin 20,60 0.5 1 at 200,0"],
+    ["mobile", `pin 20,60 0.5 ${FOUND_OPACITY} at 100,0`],
+    ["point", "pin 20,60 0.5 1 at 0,0"],
   ]);
 });
 

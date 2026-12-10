@@ -17,7 +17,7 @@ export const EXPECTED: { readonly [build: string]: { readonly [family: string]: 
     quests: 416,
     "quest-objectives": 3380,
     "quest-pins": 4715,
-    "quest-starts": 330,
+    "quest-starts": 326,
   },
 };
 

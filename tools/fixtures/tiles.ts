@@ -75,3 +75,37 @@ export const tilesPart: FixturePart = {
   ],
   strings: [],
 };
+
+export function denseTilesPart(): FixturePart {
+  return {
+    ...tilesPart,
+    resources: tilesPart.resources.map((resource) => ({
+      ...resource,
+      bytes: new TextEncoder().encode(
+        MAP_SETTINGS_TEXT.replace("512.0;2.0;64.0;2048.0;64.0", "512.0;2.0;256.0;2048.0;256.0"),
+      ),
+    })),
+    textures: tilesPart.textures.map((original) => {
+      const size = original.width * 4;
+      const rgba = new Uint8Array(size * size * 4);
+      const overview = original.path === `${MAPS}/level0/tile0x0.jpg`;
+      const empty = [0, 0, 0, 255];
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const offset = 4 * (Math.floor(y / 4) * original.width + Math.floor(x / 4));
+          const colour = overview
+            ? y < size / 2
+              ? x < size / 2
+                ? BLUE
+                : empty
+              : x < size / 2
+                ? RED
+                : GREEN
+            : original.rgba.subarray(offset, offset + 4);
+          rgba.set(colour, 4 * (y * size + x));
+        }
+      }
+      return { ...original, width: size, height: size, rgba };
+    }),
+  };
+}

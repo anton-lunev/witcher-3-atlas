@@ -13,13 +13,21 @@
     "regions": "Regions",
     "otherRegions": "Other regions",
     "allRegions": "All regions",
-    "scrollCue": "Scroll the map to see every region",
+    "hint": "Choose a region to open its map",
+    "card": {
+      "label": "{{name}} summary",
+      "shared": "Shares its map with {{names}}",
+      "places": "Places",
+      "quests": "Quests",
+      "announcement": "{{name}}: places {{places}}, quests {{quests}}"
+    },
     "noData": "No map data was found. Run the extractor first."
   },
   "region": {
     "loading": "Loading the region…",
     "notFound": "There is no such region.",
-    "loadFailed": "The region could not be loaded."
+    "loadFailed": "The region could not be loaded.",
+    "switch": "{{name}}, choose another region"
   },
   "map": {
     "label": "Region view",
@@ -38,6 +46,7 @@
     "option": "{{name}} ({{number}})",
     "showing": "{{visible}} of {{total}} shown",
     "groupPins": "Group nearby pins",
+    "placeNames": "Show place names",
     "showAll": "Show all",
     "hideAll": "Hide all",
     "reset": "Reset",
@@ -59,6 +68,18 @@
       "heartsOfStone": "Hearts of Stone",
       "bloodAndWine": "Blood and Wine"
     }
+  },
+  "overview": {
+    "show": "Show overview",
+    "centre": "Centre map on region"
+  },
+  "cycler": {
+    "previous": "Previous {{name}} pin ({{id}})",
+    "next": "Next {{name}} pin ({{id}})",
+    "previousMerchant": "Previous {{name}} merchant pin ({{id}})",
+    "nextMerchant": "Next {{name}} merchant pin ({{id}})",
+    "count": "{{current}}/{{total}}",
+    "status": "{{name}} ({{id}}): pin {{current}} of {{total}}"
   },
   "feature": {
     "card": "Selected place",
@@ -134,7 +155,6 @@
     "floorUp": "Floor above",
     "help": "Show this list",
     "quests": "Open or close the quest panel",
-    "worldMap": "Go back to the world map",
     "hints": {
       "search": "Search",
       "close": "Close",

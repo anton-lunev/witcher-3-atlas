@@ -17,6 +17,7 @@ import {
   serve,
   wait,
 } from "../browser.ts";
+import { CATALOG_FILES } from "../agent/fixture.ts";
 import { featureJson as pin } from "../builders.ts";
 import {
   card,
@@ -203,7 +204,7 @@ test("the filter panel shows game names and regional counts for individual pin t
     .not.toBeInTheDocument();
 });
 
-test("a 26-type legend fits at 1920 × 1080 and only clips the two longest labels", async () => {
+test("a 26-type legend shows every label at 1920 × 1080", async () => {
   await page.viewport(1920, 1080);
   serve(LARGE_LEGEND_FILES);
   answerArtImages();
@@ -220,18 +221,49 @@ test("a 26-type legend fits at 1920 × 1080 and only clips the two longest label
     const label = pinFilter(name, type).element().querySelector("[data-part=label]")!;
     return label.scrollWidth > label.clientWidth;
   });
-  expect(clipped.map(([, name]) => name)).toEqual([
-    "Knight Errant in Distress",
-    "The Prophet Lebioda’s Footsteps",
-  ]);
-  for (const [type, name] of clipped) {
-    const row = pinFilter(name, type);
-    await row.hover();
-    await expect.element(row).toHaveAttribute("title", name);
+  expect(clipped).toEqual([]);
+});
+
+test("at 1024 px the legend wraps Guarded Treasure at its space and keeps the badge on line one", async () => {
+  await page.viewport(1024, 768);
+  serve(LARGE_LEGEND_FILES);
+  answerArtImages();
+  await open("/fixture-land?x=100&y=50&res=2");
+  const filter = pinFilter("Guarded Treasure", "BossAndTreasure");
+  await expect.element(filter).toBeVisible();
+  await document.fonts.ready;
+  const row = filter.element();
+  const label = row.querySelector<HTMLElement>("[data-part=label]")!;
+  const wordBox = (start: number, end: number) => {
+    const range = document.createRange();
+    range.setStart(label.firstChild!, start);
+    range.setEnd(label.firstChild!, end);
+    const boxes = range.getClientRects();
+    expect(boxes.length).toBe(1);
+    return boxes[0]!;
+  };
+  const first = wordBox(0, 7);
+  const second = wordBox(8, 16);
+  expect(second.top).toBeGreaterThan(first.top);
+  for (const [type, name] of LEGEND_TYPES) {
+    const text = pinFilter(name, type).element().querySelector("[data-part=label]")!;
+    expect(text.scrollWidth, name).toBe(text.clientWidth);
   }
-  const short = pinFilter("Stash", "PlayerStash");
-  await short.hover();
-  await expect.element(short).not.toHaveAttribute("title");
+  for (const word of [first, second]) {
+    expect(word.right).toBeLessThanOrEqual(label.getBoundingClientRect().right + 1);
+    expect(word.bottom).toBeLessThanOrEqual(label.getBoundingClientRect().bottom + 1);
+  }
+  const badge = row.lastElementChild!.getBoundingClientRect();
+  const middle = (rect: DOMRect) => (rect.top + rect.bottom) / 2;
+  expect(Math.abs(middle(badge) - middle(first))).toBeLessThan(
+    Math.abs(middle(badge) - middle(second)),
+  );
+  const wholeRow = row.parentElement!;
+  const rowBox = wholeRow.getBoundingClientRect();
+  const peer = [...wholeRow.parentElement!.children].find(
+    (child) => child !== wholeRow && child.getBoundingClientRect().top === rowBox.top,
+  );
+  expect(peer?.getBoundingClientRect().height).toBe(rowBox.height);
 });
 
 test("desktop pin symbols stay readable and centred inside the row on padded canvases", async () => {
@@ -525,8 +557,13 @@ test("a pin without a name of its own is searchable by its type", async () => {
   await expect.element(page.getByRole("option", { name: "Signpost" })).toBeVisible();
 });
 
-test("the search entries keep their identity when the camera moves", async () => {
-  const { router } = await openApp("/fixture-land?x=-100&y=-100&res=2");
+// The catalogue fixture's artwork stops at 1 m per pixel.
+test.each([
+  ["", FILES, 2],
+  [" with catalogue data", CATALOG_FILES, 1],
+])("the search entries keep their identity when the camera moves%s", async (_, files, res) => {
+  serve(files);
+  const { router } = await openApp(`/fixture-land?x=-100&y=-100&res=${res}`);
   await searchField().fill("crossing");
   await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
   const searchBox = vi.mocked(SearchBox);
@@ -543,7 +580,7 @@ test("the search entries keep their identity when the camera moves", async () =>
     search: (prev) => ({ ...prev, x: 100, y: 50 }),
     replace: true,
   });
-  await expect.poll(storedView).toEqual({ x: 100, y: 50, res: 2 });
+  await expect.poll(storedView).toEqual({ x: 100, y: 50, res });
   await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
   expect(searchBox.mock.lastCall?.[0].entries).toBe(before?.[0].entries);
 });
@@ -609,7 +646,7 @@ test("search sits at its stage position from 64 rem and follows the region name 
   expect(phone.bottom).toBeLessThan(filters.element().getBoundingClientRect().top);
 });
 
-test("a region page draws no canvas outside the map: the game's pictures are images, its parts CSS", async () => {
+test("only the map and the overview draw on canvas; legend art uses images", async () => {
   const { entry, ...indexes } = artIndexFiles(["RoadSign", "Harbor", "Entrance"], []);
   serve({ ...FILES, ...indexes, "/atlas.json": { ...ATLAS, ...entry } });
   answerArtImages();
@@ -628,9 +665,13 @@ test("a region page draws no canvas outside the map: the game's pictures are ima
   await expect.poll(() => allLoaded(artImages())).toBe(true);
   const map = page.getByRole("application", { name: en.map.label, exact: true }).element();
   await expect.poll(() => map.querySelector("canvas")).not.toBeNull();
+  const overview = document.querySelector("[data-overview-art]");
+  await expect.poll(() => overview?.querySelector("canvas")).not.toBeNull();
   expect(
-    [...document.querySelectorAll("canvas")].filter((canvas) => !map.contains(canvas)),
-  ).toEqual([]);
+    [...document.querySelectorAll("canvas")].every(
+      (canvas) => map.contains(canvas) || overview?.contains(canvas),
+    ),
+  ).toBe(true);
 });
 
 test("hovering a pin without a label shows its name at once, and a labelled or selected pin shows none", async () => {

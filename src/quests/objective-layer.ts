@@ -89,10 +89,8 @@ const pinStyles = new WeakMap<VectorLayer<VectorSource>, Map<string, Style | und
 const badgeStyles = new WeakMap<VectorLayer<VectorSource>, Map<string, Style>>();
 
 // An area's badge sits at its centre, as a point's does.
-const markerCentre = (feature: FeatureLike) => {
-  const geometry = feature.getGeometry();
-  return geometry instanceof Circle ? new Point(geometry.getCenter()) : geometry;
-};
+// A badge sits by a point's dot and at an area's centre, beside the area's pin.
+const markerCentre = (feature: FeatureLike) => centreOf(feature) ?? feature.getGeometry();
 
 function isLevel(level: unknown): level is LevelBadge {
   return typeof level === "object" && level !== null && "number" in level && "direction" in level;
@@ -118,15 +116,22 @@ function badgeStyle(layer: VectorLayer<VectorSource>, level: LevelBadge): Style 
   return style;
 }
 
-// A start at a place is the game's quest-available pin; an area, or one without art, keeps its shape.
+// Draws an area start's pin at its circle's centre.
+const centreOf = (feature: FeatureLike): Geometry | undefined => {
+  const geometry = feature.getGeometry();
+  return geometry instanceof Circle ? new Point(geometry.getCenter()) : undefined;
+};
+
+// A start is the game's quest-available pin; an area start draws it over its circle, and one without art keeps its shape.
 function pinStyle(layer: VectorLayer<VectorSource>, feature: FeatureLike): Style | undefined {
   const pin: unknown = feature.get("pin");
   const art = layerArt.get(layer);
-  if (typeof pin !== "string" || feature.get("kind") === "area" || art === undefined) {
+  if (typeof pin !== "string" || art === undefined) {
     return undefined;
   }
   const found = feature.get("found") === true;
-  const key = `${pin}|${found}`;
+  const area = feature.get("kind") === "area";
+  const key = `${pin}|${found}|${area}`;
   let styles = pinStyles.get(layer);
   if (styles === undefined) {
     styles = new Map();
@@ -139,7 +144,10 @@ function pinStyle(layer: VectorLayer<VectorSource>, feature: FeatureLike): Style
       key,
       symbol === undefined || image === undefined
         ? undefined
-        : new Style({ image: pictureIcon(image, symbol.map, found ? FOUND_OPACITY : 1) }),
+        : new Style({
+            image: pictureIcon(image, symbol.map, found ? FOUND_OPACITY : 1),
+            ...(area ? { geometry: centreOf } : {}),
+          }),
     );
   }
   return styles.get(key);
@@ -158,9 +166,17 @@ export function createObjectiveLayer(
     style: (feature: FeatureLike): Style | Array<Style> | undefined => {
       const kind: unknown = feature.get("kind");
       if (!isKind(kind)) return undefined;
-      const base = pinStyle(layer, feature) ?? shapeStyle(layer, feature, kind);
+      // An area start draws its shape under its pin.
+      const pin = pinStyle(layer, feature);
+      const shapes =
+        pin === undefined
+          ? [shapeStyle(layer, feature, kind)]
+          : kind === "area"
+            ? [shapeStyle(layer, feature, kind), pin]
+            : [pin];
       const level: unknown = feature.get("level");
-      return isLevel(level) ? [base, badgeStyle(layer, level)] : base;
+      if (isLevel(level)) return [...shapes, badgeStyle(layer, level)];
+      return shapes.length === 1 ? shapes[0] : shapes;
     },
   });
   if (art !== undefined) layerArt.set(layer, art);

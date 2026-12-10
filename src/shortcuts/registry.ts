@@ -11,6 +11,7 @@ export const shortcuts = [
     id: "searchPalette",
     hotkey: "Mod+K",
     label: (t) => t("shortcuts.searchPalette"),
+    // The hint bar shows search once, with the Mod+K cap, so "search" above carries no hint.
     hint: (t) => t("shortcuts.hints.search"),
   },
   {
@@ -54,13 +55,6 @@ export const shortcuts = [
     hotkey: "M",
     label: (t) => t("progress.shortcut"),
     hint: (t) => t("progress.mark"),
-  },
-  // The map menu's World Map key (MapMenu.as btnWorldMap, docs/ui.md §6.16). Its button shows
-  // the key cap, as the game's does, so the hint bar does not repeat it.
-  {
-    id: "worldMap",
-    hotkey: "Space",
-    label: (t) => t("shortcuts.worldMap"),
   },
 ] as const satisfies ReadonlyArray<{
   readonly id: string;
