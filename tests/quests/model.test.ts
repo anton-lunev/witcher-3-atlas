@@ -7,7 +7,6 @@ import {
   hiddenCount,
   mapMarkers,
   markersOf,
-  questEntries,
   visibleObjectives,
 } from "../../src/quests/model.ts";
 import {
@@ -20,7 +19,6 @@ import {
   interiors,
   q1,
   q2,
-  strings,
   vaultFloor,
 } from "./data.ts";
 
@@ -217,12 +215,4 @@ test("an indoor objective leads to its entrance, an outdoor one to itself, and a
     sel: undefined,
   });
   expect(focusOf(errand!.objectives[3]!, q1, interiors)).toBeUndefined();
-});
-
-test("the search entries are quest titles and nothing else", () => {
-  expect(questEntries(index, strings)).toEqual([
-    { id: Q1, text: "The Fixture Errand", kind: "quest" },
-    { id: Q2, text: "The Fixture Contract", kind: "quest" },
-  ]);
-  expect(questEntries(index, undefined)).toEqual([]);
 });

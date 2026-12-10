@@ -191,13 +191,10 @@ test("a hub's totals must match its region's places and quests", () => {
 
 test("catalogue projections must be present and match their schemas", () => {
   const dist = goodDist();
-  const atlas = entryOf(dist);
   const manifestPath = manifestPathOf(dist);
   const floors = manifestOf(manifestPath).files.containerFloors!;
-  rmSync(join(dist, atlas.lootNames!));
   writeFileSync(join(dirname(manifestPath), floors), "{}");
   const problems = validateDist(dist);
-  expect(problems).toContain(`missing file: ${atlas.lootNames}`);
   expect(problems.some((problem) => problem.includes(floors))).toBe(true);
 });
 

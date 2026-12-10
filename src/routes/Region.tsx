@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import type { SnapPoint } from "@ui-sdk/react/drawer";
 import { cn } from "cn";
-import { Option, Schema } from "effect";
 import { memoize } from "effect/Function";
 import type OlMap from "ol/Map";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -29,13 +28,12 @@ import { featureLabel, pinTypeLabel, regionName, textOf } from "../data/names.ts
 import {
   CONTAINER_PIN,
   containerDetailsTitle,
-  featureId,
   herbName,
   merchantKindName,
   merchantName,
   merchantPosition,
 } from "../data/catalog.ts";
-import { phaseId, useCatalog, withCatalogSearch } from "../data/useCatalog.ts";
+import { phaseId, useCatalog } from "../data/useCatalog.ts";
 import { regionNamesAtom } from "../data/region-names.ts";
 import {
   QuestId,
@@ -101,7 +99,7 @@ import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
 import { OpenQuest } from "../quests/open-quest.ts";
-import { mapSelection, pairedMerchantOf, withoutPairedPlayers } from "../gwent/pairing.ts";
+import { mapSelection, withoutPairedPlayers } from "../gwent/pairing.ts";
 import { CatalogFilters } from "../ui/CatalogFilters.tsx";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
@@ -191,7 +189,7 @@ function RegionPage(): ReactNode {
   const journalPanel = useRef<HTMLDivElement>(null);
   const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
   const { search, setSearch, historyState } = useRegionSearch();
-  const { labels, searchEntries } = useAtomValue(regionNamesAtom(id));
+  const { labels } = useAtomValue(regionNamesAtom(id));
   const strings = successOf(stringsResult);
   const region = successOf(result);
   const features = successOf(featuresResult)?.features;
@@ -265,9 +263,6 @@ function RegionPage(): ReactNode {
         catalog.extraContainers.find((pin) => pin.id === id) ??
         catalog.herbPins.find((pin) => pin.id === id) ??
         catalog.selectionPins.find((pin) => pin.id === id));
-  const catalogSearch = withCatalogSearch(searchEntries)(catalog.searchContainers)(
-    catalog.searchMerchants,
-  )(catalog.searchHerbs);
   // The open quest's own start shows no second card: the journal already holds it.
   const startQuest =
     selectedLabel === undefined && search.start !== search.quest
@@ -650,19 +645,25 @@ function RegionPage(): ReactNode {
 
   const searchBox = (
     <SearchBox
-      wide={desktop}
+      region={id}
+      centre={() => {
+        const [x, y] = map?.getView().getCenter() ?? [];
+        return x === undefined || y === undefined ? undefined : { x, y };
+      }}
       ref={searchField}
       keyShortcuts={ariaKeys(["search", "searchPalette"])}
-      entries={catalogSearch}
-      onChoose={(entry) => {
+      onChosen={() => {
         if (!desktop) setSearchOpen(false);
-        if (entry.kind === "quest") {
-          const chosen = Schema.decodeOption(QuestId)(entry.id);
-          if (Option.isSome(chosen)) openQuest(chosen.value);
+      }}
+      onChoose={(target) => {
+        if (target.kind === "quest") {
+          openQuest(target.quest.id);
           return;
         }
-        if (entry.kind === "herb") {
-          const point = catalog.selectHerb(entry.id);
+        if (target.kind === "region") return;
+        const { spot } = target;
+        if (spot._tag === "Herb") {
+          const point = catalog.selectHerb(`herb:${spot.item}`);
           if (point !== undefined) {
             const { floorId, ...place } = point;
             if (floorId === undefined) selectPin(place);
@@ -670,18 +671,13 @@ function RegionPage(): ReactNode {
           }
           return;
         }
-        const feature =
-          pinById(entry.id) ??
-          pinById(pairedMerchantOf(gwent, catalog.merchants, filters, featureId(entry.id)));
+        const feature = pinById(spot.sel);
         // An entrance or an indoor place goes inside, as a press on its pin does.
         const inner =
           feature === undefined ? undefined : (floors.get(feature.id) ?? feature.floorId);
         if (feature !== undefined && inner !== undefined) indoor.goInside(inner, feature.id);
         else if (feature !== undefined) selectPin(feature);
-        else {
-          const id = catalog.searchMerchants.find((merchant) => merchant.id === entry.id)?.id;
-          if (id !== undefined) setSearch({ sel: featureId(id) }, { replace: true });
-        }
+        else setSearch({ sel: spot.sel }, { replace: true });
       }}
     />
   );

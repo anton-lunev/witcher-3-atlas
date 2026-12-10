@@ -23,6 +23,7 @@ import {
   SHOWN,
   showing,
 } from "../open-app.ts";
+import { resultOption } from "../search-box.tsx";
 import { Schema } from "effect";
 import { Merchant, MerchantsFile } from "../../src/data/schema.ts";
 import { featureJson } from "../builders.ts";
@@ -680,9 +681,9 @@ test("an agent finds a notable item and opens the collapsed loot groups on deman
   expect(requestedUrls(requests)).not.toContain(LOOT_REQUEST);
   expect(requestedUrls(requests)).not.toContain(FULL_REQUEST);
   await act({ ref: en.search.label, action: "setValue", args: ["Sword"] });
-  // The result names the container's kind before its notable item.
+  // The item's row sums up where it is had.
   await expect
-    .element(page.getByRole("option", { name: `${en.catalog.kind.chest}: Fixture Sword` }))
+    .element(page.getByRole("option", { name: /^Fixture Sword, (?:.* · )?Found in 1 place$/u }))
     .toBeVisible();
   await act({ ref: en.search.label, action: "setValue", args: [CHEST] });
   await expect.poll(() => param("sel")).toBe(CHEST);
@@ -994,12 +995,29 @@ test("an agent goes inside, finds the merchant there, follows a phase and checks
   await expect.poll(() => param("sel")).toMatch(/fixture_herbalist$/u);
   await expect.element(card().getByText(en.catalog.when.dayFromStart)).not.toBeInTheDocument();
   await act({ ref: en.search.label, action: "setValue", args: ["Moss"] });
-  await act({ ref: en.search.label, action: "setValue", args: ["herb:fixture_moss"] });
+  // The item's row opens its places, the herb among them.
+  const moss = resultOption("Fixture Moss");
+  await expect.element(moss).toBeVisible();
+  await act({
+    ref: en.search.label,
+    action: "setValue",
+    args: [moss.element().getAttribute("aria-label")],
+  });
+  await expect.element(page.getByRole("option", { name: en.search.back })).toBeVisible();
+  const herb = page.getByRole("option", {
+    name: new RegExp(`^Fixture Moss, ${fill(en.search.picked_one, { formatted: 1 })} · `, "u"),
+  });
+  await expect.element(herb).toBeVisible();
+  await act({
+    ref: en.search.label,
+    action: "setValue",
+    args: [herb.element().getAttribute("aria-label")],
+  });
   await expect
     .element(card().getByRole("heading", { name: "Fixture Moss, Fixture Crossing" }))
     .toBeVisible();
   await act({ ref: en.search.label, action: "setValue", args: ["Blacksmith"] });
-  await expect.element(page.getByRole("option", { name: "Fixture Smith" })).toBeVisible();
+  await expect.element(resultOption("Fixture Smith")).toBeVisible();
   await act({
     ref: en.search.label,
     action: "setValue",

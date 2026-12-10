@@ -23,6 +23,7 @@ import {
   showing,
 } from "../open-app.ts";
 import { index } from "../quests/data.ts";
+import { resultOption } from "../search-box.tsx";
 
 const FEATURE_FILE = "/data/regions/fixture-land/features.0000000000000000.json";
 const QUEST_FILE = "/data/regions/fixture-land/quests.0123456789abcdef.json";
@@ -230,7 +231,7 @@ describe.each([
     await expect.element(field()).toHaveFocus();
     await expect.element(page.getByRole("link", { name: en.nav.worldMap })).not.toBeInTheDocument();
     await field().fill("fixture post 3");
-    await page.getByRole("option", { name: "Fixture Post 3" }).click();
+    await resultOption("Fixture Post 3").click();
     await expect.element(field()).not.toBeInTheDocument();
     await expect.element(openSearch()).toHaveFocus();
     await expect.element(card()).toBeVisible();
@@ -369,7 +370,7 @@ describe.each([
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await openSearch().click();
     await field().fill("Fixture Errand");
-    await page.getByRole("option", { name: "The Fixture Errand (1)" }).click();
+    await page.getByRole("option", { name: /^The Fixture Errand \(1\), / }).click();
     await expect.element(questsTab()).toHaveAttribute("aria-selected", "true");
     await expect
       .element(journal().getByRole("heading", { name: /^The Fixture Errand/ }))

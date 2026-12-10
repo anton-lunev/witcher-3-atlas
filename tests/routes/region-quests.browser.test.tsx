@@ -16,6 +16,7 @@ import {
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
 import { card, field, inOpenMap, map, openApp, restoreUrl, saveUrl } from "../open-app.ts";
+import { resultOption } from "../search-box.tsx";
 import { Q1, index, strings, vaultFloor } from "../quests/data.ts";
 
 const MANIFEST = manifestOf("fixture-land", [layerOf("regional"), layerOf("outdoor")]);
@@ -173,7 +174,7 @@ test("the key hint says Mark as done while a quest is the target and Mark as fou
   await expect.element(hints.getByText(en.progress.mark)).not.toBeInTheDocument();
   await field().fill("Fixture Land");
   await page
-    .getByRole("option", { name: /Fixture Land/ })
+    .getByRole("option", { name: /^Fixture Land, (?!Map)/u })
     .first()
     .click();
   await expect.element(card()).toBeVisible();
@@ -370,7 +371,7 @@ test("quest search and objective focus each push a URL that Back can restore", a
   await expect.element(panel()).toBeVisible();
   await toggle().click();
   await field().fill("Fixture Errand");
-  await page.getByRole("option", { name: "The Fixture Errand" }).click();
+  await resultOption("The Fixture Errand").click();
   await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
   await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
   expect(param("quest")).toBe(Q1);
