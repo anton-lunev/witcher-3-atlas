@@ -1,0 +1,299 @@
+import { Schema } from "effect";
+import { expect, test } from "vitest";
+import { FloorId, InteriorFloor as floorSchema, InteriorIndex } from "../../src/data/schema.ts";
+import {
+  BUILDING_MAX_RESOLUTION,
+  CAVE_MAX_RESOLUTION,
+  drawnAt,
+} from "../../src/interiors/overlay.ts";
+import {
+  findPlan,
+  indoorLevel,
+  layoutPlan,
+  levelFloor,
+  levelNumber,
+  levelOfFloor,
+  pictureStem,
+  planAt,
+  plansOf,
+  stacked,
+  stopOf,
+} from "../../src/interiors/plans.ts";
+import {
+  cavePiece,
+  entrance,
+  floor,
+  index,
+  interior,
+  PICTURELESS_INTERIORS,
+  rect,
+} from "../builders.ts";
+
+const id = (text: string): FloorId => Schema.decodeSync(FloorId)(text);
+
+// Three pieces of one cave side by side, 30 m pictures at 0.125 m per pixel (240 px), at three
+// depths; a fourth piece far away with the same name; a fifth of another cave next to them.
+const WEST = floor(
+  "west.t",
+  "fixture_cave_1",
+  { x: 0, y: 0 },
+  0,
+  rect(-12, -12, 12, 12),
+  -3,
+  2,
+  [240, 240],
+);
+const EAST = floor(
+  "east.t",
+  "fixture_cave_2",
+  { x: 28, y: 0 },
+  0,
+  rect(16, -12, 40, 12),
+  2,
+  18,
+  [240, 240],
+);
+const DEEP = floor(
+  "deep.t",
+  "fixture_cave_3",
+  { x: 28, y: 30 },
+  0,
+  rect(16, 18, 40, 42),
+  -10,
+  -2,
+  [240, 240],
+);
+const FAR = floor(
+  "far.t",
+  "fixture_cave_4",
+  { x: 400, y: 0 },
+  0,
+  rect(388, -12, 412, 12),
+  0,
+  5,
+  [240, 240],
+);
+const OTHER = floor(
+  "mine.t",
+  "fixture_mine_1",
+  { x: 10, y: 10 },
+  0,
+  rect(-2, -2, 22, 22),
+  -30,
+  -20,
+  [240, 240],
+);
+const HOUSE_1 = floor(
+  "house.1",
+  "fixture_house_1",
+  { x: -100, y: -150 },
+  90,
+  rect(-103, -153, -97, -147),
+  20,
+  22.75,
+  [48, 48],
+);
+const HOUSE_2 = floor(
+  "house.2",
+  "fixture_house_2",
+  { x: -100, y: -150 },
+  90,
+  rect(-104, -154, -96, -146),
+  23,
+  26,
+  [64, 64],
+);
+
+const INDEX = index([
+  cavePiece("west", WEST),
+  cavePiece("east", EAST, [entrance("mouth", "east.t", "inside", 0, { x: 30, y: 0, z: 10 })]),
+  cavePiece("deep", DEEP),
+  cavePiece("far", FAR),
+  cavePiece("mine", OTHER, [entrance("shaft", "mine.t", "nearest", 3, { x: 12, y: 12, z: -18 })]),
+  cavePiece("elsewhere", { ...WEST, id: "elsewhere.t" }, [], "levels/fixture_land/other.w2l"),
+  interior(
+    "house",
+    [HOUSE_1, HOUSE_2],
+    [entrance("door", "house.1", "inside", 0, { x: -100, y: -152, z: 21 })],
+  ),
+]);
+
+test("the picture name stem drops the piece number", () => {
+  expect(pictureStem("Abandoned_Cave_12")).toBe("abandoned_cave");
+  expect(pictureStem("kaer_trolde03")).toBe("kaer_trolde");
+  expect(pictureStem("everec_mansion_l1_study")).toBe("everec_mansion_l1_study");
+});
+
+test("pieces of one cave join by layer, name stem and nearness, whichever piece is opened", () => {
+  const plan = findPlan(INDEX, id("west.t"));
+  expect(plan?.interiors.map(({ id }) => id).toSorted()).toEqual(["deep", "east", "west"]);
+  expect(findPlan(INDEX, id("deep.t"))).toBe(plan);
+  expect(findPlan(INDEX, id("far.t"))?.interiors.map(({ id }) => id)).toEqual(["far"]);
+  expect(findPlan(INDEX, id("mine.t"))?.interiors.map(({ id }) => id)).toEqual(["mine"]);
+  expect(findPlan(INDEX, id("elsewhere.t"))?.interiors.map(({ id }) => id)).toEqual(["elsewhere"]);
+  expect(findPlan(INDEX, id("nowhere"))).toBeUndefined();
+});
+
+test("side by side pieces make one level, lowest first; stacked floors make one level each", () => {
+  const cave = findPlan(INDEX, id("east.t"));
+  expect(cave?.levels.map((level) => level.map(({ id }) => id))).toEqual([
+    ["deep.t", "west.t", "east.t"],
+  ]);
+  const house = findPlan(INDEX, id("house.2"));
+  expect(house?.levels.map((level) => level.map(({ id }) => id))).toEqual([
+    ["house.1"],
+    ["house.2"],
+  ]);
+  expect(house === undefined ? -1 : levelOfFloor(house, id("house.2"))).toBe(1);
+});
+
+test("a small piece inside another's loose box is not a floor above it", () => {
+  const big = Schema.decodeSync(floorSchema)(
+    floor("big", "b", { x: 0, y: 0 }, 0, rect(-40, -40, 40, 40), 0, 5),
+  );
+  const small = Schema.decodeSync(floorSchema)(
+    floor("small", "s", { x: 0, y: 0 }, 0, rect(-5, -5, 5, 5), 6, 9),
+  );
+  const twin = Schema.decodeSync(floorSchema)(
+    floor("twin", "t", { x: 0, y: 0 }, 0, rect(-38, -38, 38, 38), 6, 9),
+  );
+  expect(stacked(big, small)).toBe(false);
+  expect(stacked(big, twin)).toBe(true);
+});
+
+test("a plan gathers every linked entrance pin within reach of any of its pieces", () => {
+  // The mine's shaft is also 15 m or less from the cave's west and deep pieces, so it is the cave's too.
+  const entrances = (floor: string) =>
+    findPlan(INDEX, id(floor))?.entrances.map(({ featureId, level }) => [featureId, level]);
+  expect(entrances("west.t")).toEqual([
+    ["fixture-land/Entrance/mouth", 0],
+    ["fixture-land/Entrance/shaft", 0],
+  ]);
+  expect(entrances("mine.t")).toEqual([["fixture-land/Entrance/shaft", 0]]);
+  expect(entrances("house.2")).toEqual([["fixture-land/Entrance/door", 0]]);
+});
+
+test("the layout places each piece by its world position, north up for a cave", () => {
+  const cave = findPlan(INDEX, id("west.t"));
+  const layout = cave === undefined ? undefined : layoutPlan(cave.levels.flat());
+  expect([layout?.width, layout?.height]).toEqual([464, 480]);
+  expect(
+    layout?.pieces.map(({ floor, left, top, rotate }) => [floor.id, left, top, rotate]),
+  ).toEqual([
+    ["deep.t", 224, 0, 0],
+    ["west.t", 0, 240, 0],
+    ["east.t", 224, 240, 0],
+  ]);
+  expect(layout?.toPixel({ x: 30, y: 0 })).toEqual({ u: 360, v: 360 });
+});
+
+test("the layout turns with a building, so its pictures stay upright", () => {
+  const house = findPlan(INDEX, id("house.1"));
+  const layout = house === undefined ? undefined : layoutPlan(house.levels.flat());
+  expect(layout?.pieces.map(({ rotate }) => rotate)).toEqual([0, 0]);
+  expect([layout?.width, layout?.height]).toEqual([64, 64]);
+  expect(layout?.pieces.map(({ left, top }) => [Math.round(left), Math.round(top)])).toEqual([
+    [8, 8],
+    [0, 0],
+  ]);
+});
+
+test("the extractor's levels replace the box rule, and its joined pictures attach to their level", () => {
+  const withLevels = Schema.decodeSync(InteriorIndex)({
+    region: "fixture-land",
+    interiors: [
+      // The box rule would stack the deep piece under the others; the drawn pixels say one level.
+      cavePiece("west", { ...WEST, level: 0 }),
+      cavePiece("east", { ...EAST, level: 1 }),
+      cavePiece("deep", { ...DEEP, level: 0 }),
+    ],
+    levelImages: [
+      {
+        interior: "deep",
+        level: 0,
+        image: { path: "plans-0/deep-0.webp", width: 240, height: 480 },
+        centre: { x: 14, y: 15 },
+        metresPerPixel: 0.125,
+      },
+    ],
+  });
+  const plan = findPlan(withLevels, id("west.t"));
+  expect(plan?.id).toBe("deep");
+  expect(plan?.levels.map((level) => level.map(({ id }) => id))).toEqual([
+    ["deep.t", "west.t"],
+    ["east.t"],
+  ]);
+  expect(plan?.images.map((image) => image?.image.path)).toEqual([
+    "plans-0/deep-0.webp",
+    undefined,
+  ]);
+  expect(indoorLevel(withLevels, id("east.t"))).toEqual({ plan, level: 1 });
+  expect(indoorLevel(withLevels, id("nowhere"))).toBeUndefined();
+  expect(
+    plan === undefined ? [] : [levelFloor(plan, 0), levelFloor(plan, 1), levelFloor(plan, 2)],
+  ).toEqual(["deep.t", "east.t", undefined]);
+});
+
+test("the plan in focus is the smallest drawn one under the point", () => {
+  const plans = plansOf(INDEX);
+  const cave = findPlan(INDEX, id("west.t"));
+  const mine = findPlan(INDEX, id("mine.t"));
+  const house = findPlan(INDEX, id("house.1"));
+  // The mine's picture lies inside the cave's: the smaller one wins.
+  expect(planAt(plans, { x: 10, y: 10 }, () => true)).toBe(mine);
+  expect(planAt(plans, { x: 10, y: 10 }, (plan) => plan !== mine)).not.toBe(mine);
+  expect(planAt(plans, { x: 28, y: -10 }, () => true)).toBe(cave);
+  expect(planAt(plans, { x: -100, y: -150 }, () => true)).toBe(house);
+  expect(planAt(plans, { x: 200, y: 200 }, () => true)).toBeUndefined();
+  if (cave === undefined || house === undefined) throw new Error("Expected both plans");
+  expect([drawnAt(cave, CAVE_MAX_RESOLUTION), drawnAt(cave, CAVE_MAX_RESOLUTION * 2)]).toEqual([
+    true,
+    false,
+  ]);
+  expect([drawnAt(house, BUILDING_MAX_RESOLUTION), drawnAt(house, CAVE_MAX_RESOLUTION)]).toEqual([
+    true,
+    false,
+  ]);
+});
+
+test("floors without a picture are choices of their own, by height among the levels", () => {
+  const box = rect(-10, -10, 10, 10);
+  const tower = index([
+    interior("tower", [
+      floor("tower.1", "fixture_tower_1", { x: 0, y: 0 }, 0, box, 0, 3, [160, 160]),
+      floor("tower.2", "fixture_tower_2", { x: 0, y: 0 }, 0, box, 4, 7),
+      floor("tower.3", "fixture_tower_3", { x: 0, y: 0 }, 0, box, 8, 11, [160, 160]),
+      floor("tower.4", "fixture_tower_4", { x: 0, y: 0 }, 0, box, 12, 15),
+    ]),
+  ]);
+  const plan = findPlan(tower, id("tower.2"));
+  expect(plan?.levels.map((level) => level.map(({ id }) => id))).toEqual([
+    ["tower.1"],
+    ["tower.3"],
+  ]);
+  expect(plan?.stops).toEqual([
+    { floor: "tower.1", level: 0 },
+    { floor: "tower.2", level: undefined },
+    { floor: "tower.3", level: 1 },
+    { floor: "tower.4", level: undefined },
+  ]);
+  expect(
+    plan === undefined
+      ? []
+      : ["tower.1", "tower.2", "tower.3", "tower.4"].map((f) => stopOf(plan, id(f))),
+  ).toEqual([0, 1, 2, 3]);
+  // The second picture is the third floor, as the dialog numbers it.
+  expect(plan === undefined ? [] : [levelNumber(plan, 0), levelNumber(plan, 1)]).toEqual([1, 3]);
+
+  const pictureless = index(PICTURELESS_INTERIORS);
+  expect(findPlan(pictureless, id("attic.2"))?.stops).toEqual([
+    { floor: "attic.1", level: 0 },
+    { floor: "attic.2", level: undefined },
+  ]);
+  const vault = findPlan(pictureless, id("vault.1"));
+  expect(vault?.levels).toEqual([]);
+  expect(vault?.stops).toEqual([
+    { floor: "vault.2", level: undefined },
+    { floor: "vault.1", level: undefined },
+  ]);
+});

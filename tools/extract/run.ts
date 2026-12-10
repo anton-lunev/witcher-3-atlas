@@ -4,6 +4,8 @@ import { Record, Schema } from "effect";
 import {
   AtlasEntry,
   CoverageReport,
+  type FeatureId,
+  type FloorId,
   LocaleTag,
   RegionManifest,
   StringId,
@@ -15,7 +17,7 @@ import { buildRegionTiles } from "../tiles/stage.ts";
 import { createCollectibleCollector, hiddenLayerGroups } from "./collectibles.ts";
 import { type RegionContainers, buildContainers } from "./containers.ts";
 import { ForeignOutput, GameNotFound, UnknownRegion, UnsafeOutput } from "./errors.ts";
-import { buildFeatures } from "./features.ts";
+import { buildFeatures, writeFeatures } from "./features.ts";
 import { type Game, gamePaths, openGame } from "./game.ts";
 import {
   type RegionInteriors,
@@ -42,6 +44,7 @@ import { discoverRegions, readAreas } from "./regions.ts";
 import { type CoverageCollector, createCoverage } from "./report.ts";
 import { type TextureCache, openTextureCache } from "./textures.ts";
 import { buildUiElements } from "./ui-elements.ts";
+import { buildWorldView } from "./world-view.ts";
 
 /** What to extract: the installed game, the folder to write into, and the regions given detailed stages (all discovered regions when omitted). */
 export interface ExtractOptions {
@@ -102,9 +105,10 @@ function isForeign(out: string): boolean {
  * and one manifest per region under `<out>/data/regions/<id>`, with the tiles,
  * the interiors, the floor pictures and the quests of each region in
  * `detailRegions` (every region of the game when omitted); the pin type legend;
- * the English strings referenced by the manifests and the legend; the coverage
- * report; and `<out>/atlas.json` last. The game and the texture cache are closed
- * whether the run succeeds or not.
+ * the pin symbols, the interface elements and the world view; the English
+ * strings referenced by the manifests and the legend; the coverage report; and
+ * `<out>/atlas.json` last. The game and the texture cache are closed whether
+ * the run succeeds or not.
  *
  * Nothing is deleted or written until the game, its texture cache and its
  * English table are open, its regions are found and every name in
@@ -232,7 +236,7 @@ async function extractOpened(
       ]);
       collectibles.report(coverage, region.id);
     }
-    const { file, features } = buildFeatures(context, region, regionDir, collectibles.features());
+    const { features } = buildFeatures(context, region, collectibles.features());
     for (const feature of features) {
       pinTypes.add(feature.pinType);
     }
@@ -282,6 +286,15 @@ async function extractOpened(
     } else {
       skipQuests(context, region, questSources);
     }
+    const pinFloors = interiors?.pinFloors ?? new Map<FeatureId, FloorId>();
+    const file = writeFeatures(
+      region,
+      regionDir,
+      features.map((feature) => {
+        const floorId = pinFloors.get(feature.id);
+        return floorId === undefined ? feature : { ...feature, floorId };
+      }),
+    );
     const manifest: RegionManifest = {
       id: region.id,
       gameWorld: region.gameWorld,
@@ -333,6 +346,7 @@ async function extractOpened(
   const pinSymbols = await buildPinSymbols(context, [...pinTypes]);
   const uiElements = await buildUiElements(context);
   const lootFile = loot.tables.size === 0 ? undefined : buildLoot(context, loot, usedTables);
+  const worldView = await buildWorldView(context, areas, regions);
 
   const strings = Record.fromEntries(marked);
   const locale = Schema.decodeSync(LocaleTag)(ENGLISH);
@@ -366,6 +380,7 @@ async function extractOpened(
     ...(pinSymbols === undefined ? {} : { pinSymbols: `${DATA}/${pinSymbols}` }),
     ...(uiElements === undefined ? {} : { uiElements: `${DATA}/${uiElements}` }),
     ...(lootFile === undefined ? {} : { loot: `${DATA}/${lootFile}` }),
+    ...(worldView === undefined ? {} : { worldView: `${DATA}/${worldView}` }),
   };
   writeFileSync(join(out, ATLAS_FILE), stableJson(encodeAtlas(atlas)));
   return atlas;

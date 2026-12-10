@@ -13,6 +13,7 @@ import {
 } from "../../src/data/schema.ts";
 import { isMapped, worldToFloor } from "../../src/interiors/model.ts";
 import { markersOf } from "../../src/quests/model.ts";
+import { createCollectibleCollector, hiddenLayerGroups } from "../../tools/extract/collectibles.ts";
 import { RawValue } from "../../tools/extract/cr2w-values.ts";
 import { parseResource } from "../../tools/extract/cr2w.ts";
 import { pinFeature, pinNameKey } from "../../tools/extract/features.ts";
@@ -368,6 +369,29 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       ],
     );
     expect([layers, entities, templated]).toEqual([15871, 126874, 44803]);
+    game.close();
+  });
+
+  test("hollow trees and beehives of every region", { timeout: 600_000 }, () => {
+    const game = openGame(root!);
+    const hidden = hiddenLayerGroups(game);
+    const counts = discoverRegions(game).map((region) => {
+      const collector = createCollectibleCollector(game, hidden);
+      scanLayers(game, region.worldDirs, [collector.visitor]);
+      const features = collector.features();
+      const of = (type: string) => features.filter((feature) => feature.pinType === type).length;
+      return [region.id, of("HollowTree"), of("Beehive")];
+    });
+    expect(counts.toSorted(Order.mapInput(Order.String, ([id]) => String(id)))).toEqual([
+      ["island-of-mist", 10, 0],
+      ["kaer-morhen", 0, 0],
+      ["skellige", 127, 20],
+      ["spiral", 6, 0],
+      ["toussaint", 0, 42],
+      ["velen-novigrad", 215, 123],
+      ["vizima", 0, 0],
+      ["white-orchard", 25, 54],
+    ]);
     game.close();
   });
 

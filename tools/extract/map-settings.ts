@@ -215,6 +215,25 @@ export function parseMapSettingsTable(
 }
 
 /**
+ * The `maxzoom` of the settings table's row for the first of `areas` it has: the hub map's scale,
+ * screen px per map unit, at which the map menu opens it (`HubMap.as` `ReinitializeMap`). Undefined
+ * without the table, the column, the row or a finite number.
+ */
+export function readMaxZoom(game: Game, areas: ReadonlyArray<string>): number | undefined {
+  if (game.find(MAP_SETTINGS_TABLE) === undefined) return undefined;
+  const [header, ...rows] = linesOf(utf8Text(game.read(MAP_SETTINGS_TABLE), MAP_SETTINGS_TABLE));
+  const zoomIndex = header?.cells.indexOf("maxzoom") ?? -1;
+  const areaIndex = header?.cells.indexOf(AREA_COLUMN) ?? -1;
+  if (zoomIndex === -1 || areaIndex === -1) return undefined;
+  for (const area of areas) {
+    const row = rows.find(({ cells }) => cells[areaIndex] === area);
+    if (row === undefined) continue;
+    return Option.getOrUndefined(decodeNumberCell(row.cells[zoomIndex] ?? ""));
+  }
+  return undefined;
+}
+
+/**
  * The settings in the properties of a `CR4WorldDescriptionDLC` chunk. An absent
  * property is 0, the default the container omits; `undefined` when the world
  * size or the tile count is not positive.

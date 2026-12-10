@@ -36,10 +36,10 @@ const featureById = new Map<string, Feature>(
 );
 
 test("the output is atlas.json, the marker and hashed files under data", () => {
-  // A tile is named `<y>.webp` inside a hashed directory, and a floor picture by its
-  // picture name inside one, so tiles and floor pictures are left out here.
+  // A tile is named `<y>.webp` inside a hashed directory, a floor picture by its picture name
+  // and a joined level picture by its hash inside one, so these are left out here.
   const files = filesOf(out).filter(
-    (name) => !name.includes("/tiles/") && !name.includes("/floors-"),
+    (name) => !name.includes("/tiles/") && !name.includes("/floors-") && !name.includes("/plans-"),
   );
   // Each pin's pictures are in data/pins, the files of identical ratios written once.
   const pictures = files.filter((name) => name.startsWith("data/pins/"));
@@ -80,6 +80,11 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/regions/fixture-land/manifest.<hash>.json",
     "data/regions/fixture-land/quests.<hash>.json",
     "data/strings/en.<hash>.json",
+    "data/ui/world-backdrop.<hash>.webp",
+    "data/ui/world-edge.<hash>.webp",
+    "data/ui/world-fixture_land-hover.<hash>.svg",
+    "data/ui/world-fixture_land-rest.<hash>.svg",
+    "data/world-view.<hash>.json",
   ]);
   expect(EXPORT_MARKER).toBe(".atlas-export");
   // One fixed line, so two runs write the same bytes.
@@ -114,6 +119,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     legend: expect.stringMatching(/^data\/legend\.[0-9a-f]{16}\.json$/),
     loot: expect.stringMatching(/^data\/loot\.[0-9a-f]{16}\.json$/),
     pinSymbols: expect.stringMatching(/^data\/pin-symbols\.[0-9a-f]{16}\.json$/),
+    worldView: expect.stringMatching(/^data\/world-view\.[0-9a-f]{16}\.json$/),
   });
 });
 
@@ -323,19 +329,19 @@ test("the coverage report counts every family", () => {
   ];
   expect(data.coverage.sources.filter((source) => families.includes(source.family))).toEqual([
     { family: "areas", found: 1, emitted: 1, skipped: [] },
-    // The chest beside the hollow tree and the four beehives carry no loot parameter.
+    // The chest beside the hollow tree and the five beehives carry no loot parameter.
     {
       family: "containers",
-      found: 11,
+      found: 12,
       emitted: 6,
-      skipped: [{ reason: "no-loot-param", count: 5 }],
+      skipped: [{ reason: "no-loot-param", count: 6 }],
     },
     {
       family: "containers",
       region: "fixture-land",
-      found: 11,
+      found: 12,
       emitted: 6,
-      skipped: [{ reason: "no-loot-param", count: 5 }],
+      skipped: [{ reason: "no-loot-param", count: 6 }],
     },
     {
       family: "herbs",

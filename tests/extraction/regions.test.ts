@@ -34,7 +34,7 @@ const WORLD_AREAS = areaFile([
   areaRecord(3, "AN_OneWinter", "levels\\alpha_winter\\alpha.w2w", "map_location_alpha"),
   areaRecord(4, "AN_Ghost", "dummy.w2w"),
   areaRecord(2, "AN_Two", "levels\\alpha\\alpha.w2w", "map_location_alpha_south"),
-  areaRecord(1, "AN_One", "levels\\alpha\\alpha.w2w", "map_location_alpha"),
+  areaRecord(1, "AN_One", "levels\\alpha\\alpha.w2w", "map_location_alpha", "alpha_hub"),
 ]);
 const resources: ReadonlyArray<Stored> = [
   { bundle: "startup.bundle", path: AREAS_FILE, bytes: WORLD_AREAS },
@@ -134,7 +134,7 @@ test("region IDs and expansions follow the fixed rules", () => {
   expect(expansionOf("dlc/dlc10/levels/kaer_morhen/a.w2l")).toBe("base");
 });
 
-test("areas come in area order, expansions last, with the missing world marked", () => {
+test("areas come in area order, expansions last, with the missing world marked and the hub named", () => {
   const game = makeGame(resources);
   expect(readAreas(game)).toEqual([
     {
@@ -142,6 +142,7 @@ test("areas come in area order, expansions last, with the missing world marked",
       areaName: "AN_One",
       worldPath: "levels/alpha/alpha.w2w",
       nameKey: "map_location_alpha",
+      flashAreaName: "alpha_hub",
       source: "game/world.w2am",
       worldFound: true,
     },

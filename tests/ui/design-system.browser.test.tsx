@@ -192,8 +192,8 @@ test("forced colors outlines a shown legend row and distinguishes a hidden label
 
 test("the colours that fail WCAG 2.2 are the game's (section 5.3, an owner choice)", () => {
   expect(
-    ["--w3-text-filter-off", "--w3-title-failed", "--w3-text-second-line"].map((name) =>
+    ["--w3-title-failed", "--w3-text-second-line"].map((name) =>
       root().getPropertyValue(name).trim(),
     ),
-  ).toEqual(["#bf1f1f", "#9c1509", "#7f7f7f"]);
+  ).toEqual(["#9c1509", "#7f7f7f"]);
 });

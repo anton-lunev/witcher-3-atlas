@@ -111,6 +111,19 @@ export const interior = (
   evidence: { placement: "component-position", footprint: "stored", entrances: "position" },
 });
 
+/** An entity-kind interior: one separately triggered piece of a cave, in the layer `layer`. */
+export const cavePiece = (
+  id: string,
+  piece: typeof InteriorFloor.Encoded,
+  entrances: ReadonlyArray<typeof InteriorEntrance.Encoded> = [],
+  layer = "levels/fixture_land/caves.w2l",
+): typeof Interior.Encoded => ({
+  ...interior(id, [piece], entrances),
+  kind: "entity",
+  source: { ...interior(id, []).source, depotPath: layer },
+  evidence: { placement: "entity-position", footprint: "stored", entrances: "position" },
+});
+
 /** The fixture region's interior index, decoded. */
 export const index = (interiors: ReadonlyArray<typeof Interior.Encoded>): InteriorIndex =>
   Schema.decodeSync(InteriorIndex)({ region: "fixture-land", interiors });
@@ -176,4 +189,25 @@ export const FIXTURE_INTERIORS = [
     ],
     [],
   ),
+];
+
+/** Interiors with floors the game has no picture of: one beside a mapped floor, one with none. */
+export const PICTURELESS_INTERIORS = [
+  interior("attic", [
+    floor(
+      "attic.1",
+      "fixture_attic",
+      { x: 150, y: 150 },
+      0,
+      rect(140, 140, 160, 160),
+      0,
+      3,
+      [160, 160],
+    ),
+    floor("attic.2", "fixture_attic_top", { x: 150, y: 150 }, 0, rect(140, 140, 160, 160), 3.5, 6),
+  ]),
+  interior("vault", [
+    floor("vault.1", "fixture_vault", { x: 150, y: 200 }, 0, rect(140, 190, 160, 210), 0, 3),
+    floor("vault.2", "fixture_vault_low", { x: 150, y: 200 }, 0, rect(140, 190, 160, 210), -4, -1),
+  ]),
 ];

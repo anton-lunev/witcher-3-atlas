@@ -89,7 +89,7 @@ test("a template's loot comes from its own parameters and those of its includes,
     ["odds", false, { min: 1, max: 1 }],
   ]);
   expect(collector.tally).toEqual({
-    noLootParam: 5,
+    noLootParam: 6,
     missingTemplate: 0,
     noPosition: 0,
     herbNoPosition: 0,

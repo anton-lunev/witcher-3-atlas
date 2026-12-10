@@ -39,8 +39,14 @@ test("an entrance's floor plan opens from its card with a real picture, and Back
 
   await page.reload();
   await expect(dialog).toBeVisible();
+  // The plan's level is a stage of pictures; the one of the level shown must have decoded.
   await expect
-    .poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .poll(() =>
+      picture
+        .locator("img[data-current]")
+        .first()
+        .evaluate((image: HTMLImageElement) => image.naturalWidth),
+    )
     .toBeGreaterThan(0);
   expect(pictures.every((status) => status === 200 || status === 304)).toBe(true);
   await page.keyboard.press("Escape");

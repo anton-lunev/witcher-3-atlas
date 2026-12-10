@@ -3,13 +3,7 @@ import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { QuestType } from "../data/schema.ts";
 import { filtersAtom } from "../state/preferences.ts";
-import {
-  FILTER_GROUP,
-  FilterHeader,
-  FilterRow,
-  LEGEND_ICON_BOX,
-  toggled,
-} from "../ui/FilterRow.tsx";
+import { FILTER_GRID, FilterHeader, FilterRow, toggled } from "../ui/FilterRow.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
 
@@ -45,11 +39,7 @@ export function QuestTypeRow(props: {
       name={t(QUEST_TYPE_KEYS[props.type])}
       ariaLabel={t(LEGEND_TYPE_KEYS[props.type])}
       shown={props.shown}
-      icon={
-        <span className={LEGEND_ICON_BOX}>
-          <GameSymbol name={QUEST_BARS[props.type]} scale={30 / 77} />
-        </span>
-      }
+      icon={<GameSymbol name={QUEST_BARS[props.type]} scale={30 / 77} />}
       onToggle={props.onToggle}
     />
   );
@@ -61,16 +51,23 @@ export function QuestTypeFilter(): ReactNode {
   const id = useId();
   const hidden = filters.hiddenQuestTypes ?? [];
   return (
-    <div role="group" aria-labelledby={id} className={FILTER_GROUP}>
+    <div role="group" aria-labelledby={id}>
       <FilterHeader id={id} name={t("quests.typeFilter")} />
-      {QuestType.literals.map((type) => (
-        <QuestTypeRow
-          key={type}
-          type={type}
-          shown={!hidden.includes(type)}
-          onToggle={() => setFilters({ ...filters, hiddenQuestTypes: toggled(hidden, type) })}
-        />
-      ))}
+      <div className={FILTER_GRID}>
+        {QuestType.literals.map((type) => (
+          <QuestTypeRow
+            key={type}
+            type={type}
+            shown={!hidden.includes(type)}
+            onToggle={() =>
+              setFilters((current) => ({
+                ...current,
+                hiddenQuestTypes: toggled(current.hiddenQuestTypes ?? [], type),
+              }))
+            }
+          />
+        ))}
+      </div>
     </div>
   );
 }

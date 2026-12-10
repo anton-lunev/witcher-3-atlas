@@ -5,13 +5,13 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import "../../src/index.css";
 import "../../src/i18n/i18n.ts";
-import { FloorId } from "../../src/data/schema.ts";
+import { FloorId, WorldPosition } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { FloorPreview } from "../../src/interiors/FloorPreview.tsx";
 import { InteriorDialog } from "../../src/interiors/InteriorDialog.tsx";
 import { findFloor } from "../../src/interiors/model.ts";
 import { fill, quiet } from "../browser.ts";
-import { FIXTURE_INTERIORS, index } from "../builders.ts";
+import { FIXTURE_INTERIORS, index, PICTURELESS_INTERIORS } from "../builders.ts";
 import { dialog, floorButton, picture } from "../open-app.ts";
 
 const INDEX = index(FIXTURE_INTERIORS);
@@ -154,6 +154,39 @@ test("a floor without a picture shows the missing state", async () => {
   expect(style.fontSize).toBe(getComputedStyle(description.element()).fontSize);
   expect(style.color).toBe("rgb(237, 222, 193)");
   await expect.element(picture(1)).not.toBeInTheDocument();
+});
+
+test("a plan's floor without a picture names its own quest markers, not another floor's", async () => {
+  const pictureless = index(PICTURELESS_INTERIORS);
+  const position = Schema.decodeSync(WorldPosition)({ x: 150, y: 150, z: 0 });
+  const at = (floorId: string) => ({ floorId: id(floorId), position });
+  await render(
+    <Suspense fallback={null}>
+      <InteriorDialog
+        open={findFloor(pictureless, id("attic.2"))}
+        index={pictureless}
+        baseUrl={BASE}
+        name={undefined}
+        markers={[
+          { ...at("attic.2"), label: "Search the chest" },
+          { ...at("attic.2"), label: "Search the chest" },
+          { ...at("attic.1"), label: "Talk to the steward" },
+        ]}
+        onFloorChange={() => {}}
+        onClose={() => {}}
+      />
+    </Suspense>,
+  );
+  await expect.element(page.getByText(en.interior.missing)).toBeVisible();
+  const list = page.getByRole("list", { name: en.interior.markersHeading });
+  await expect.element(list).toBeVisible();
+  expect(
+    list
+      .getByRole("listitem")
+      .elements()
+      .map((item) => item.textContent),
+  ).toEqual(["Search the chest"]);
+  await expect.element(page.getByText("Talk to the steward")).not.toBeInTheDocument();
 });
 
 test("Escape closes the dialog and returns focus to where it was, and so does Close", async () => {
