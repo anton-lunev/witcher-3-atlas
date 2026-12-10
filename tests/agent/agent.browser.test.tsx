@@ -1063,3 +1063,59 @@ test("an agent chooses a place from the card of pins at one spot, and no two nam
   await expect.poll(() => param("sel")).toBe(TWIN);
   await expect.element(stack).not.toBeInTheDocument();
 });
+
+test("an agent filters and orders the journal, hides done quests and lists every region", async () => {
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([
+      en.quests.filter,
+      en.quests.order,
+      en.quests.scope,
+      en.quests.hideDone,
+    ]),
+  );
+  expect(duplicates()).toEqual([]);
+  const errand = questPanel().getByRole("button", { name: "The Fixture Errand", exact: true });
+  const contract = questPanel().getByRole("button", { name: "The Fixture Contract", exact: true });
+  const stored = () => JSON.parse(localStorage.getItem("atlas.journalView") ?? "{}");
+
+  await act({ ref: en.quests.filter, action: "setValue", args: ["contr"] });
+  await expect.element(errand).not.toBeInTheDocument();
+  await expect.element(contract).toBeVisible();
+  await act({ ref: en.quests.filter, action: "setValue", args: [""] });
+  await expect.element(errand).toBeVisible();
+
+  await act({ ref: en.quests.order, action: "setValue", args: ["title"] });
+  await expect.poll(() => stored().order).toBe("title");
+  await act({ ref: en.quests.scope, action: "setValue", args: ["all"] });
+  await expect.poll(() => stored().allRegions).toBe(true);
+  await expect
+    .element(errand)
+    .toHaveAttribute("aria-description", expect.stringContaining("Fixture Land"));
+  await act({ ref: en.quests.scope, action: "setValue", args: ["region"] });
+  await expect.poll(() => stored().allRegions).toBe(false);
+
+  await act({ ref: en.quests.hideDone, action: "setChecked", args: [true] });
+  await expect.poll(() => stored().hideDone).toBe(true);
+  await act({
+    ref: fill(en.progress.markQuest, { name: "The Fixture Errand" }),
+    action: "setChecked",
+    args: [true],
+  });
+  await expect.element(errand).not.toBeInTheDocument();
+  await expect.element(contract).toBeVisible();
+  await act({ ref: en.quests.hideDone, action: "setChecked", args: [false] });
+  await expect.element(errand).toBeVisible();
+});
+
+test("an agent opens the tracked quest's objectives in the journal from the tracker", async () => {
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&quest=${Q1}`);
+  await act({ ref: en.quests.heading, action: "press" });
+  await expect.element(questPanel()).not.toBeInTheDocument();
+  expect(expectEveryoneNamed()).toContain(en.quests.showAll);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.quests.showAll, action: "press" });
+  await expect
+    .element(questPanel().getByRole("heading", { name: "The Fixture Errand" }))
+    .toBeVisible();
+});
