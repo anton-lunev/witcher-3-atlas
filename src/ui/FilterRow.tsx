@@ -40,10 +40,8 @@ export function FilterRow(props: {
   const { t, i18n } = useTranslation();
   const count = props.hideCount === true ? undefined : props.number;
   const number = count === undefined ? undefined : formatNumber(count, i18n.language);
-  const found =
-    props.found === undefined || props.found === 0
-      ? undefined
-      : formatNumber(props.found, i18n.language);
+  // Every row that tracks progress reads found / total, none marked too (docs/ui.md §6.5).
+  const found = props.found === undefined ? undefined : formatNumber(props.found, i18n.language);
   const control = (
     <Toggle
       pressed={props.shown}

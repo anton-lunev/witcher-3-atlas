@@ -129,7 +129,7 @@
   --text-w3-quest-detail: 25px;
   --spacing-w3-legend: 349px;
   --spacing-w3-legend-wide: 28rem;
-  /* Section 9.2: the room between the Filters toggle and the Key guide. */
+  /* Section 9.2: the room between the Filters toggle and the Shortcuts button. */
   --spacing-w3-legend-desktop: max(--spacing(0), 100svh - --spacing(88));
   --spacing-w3-left-clearance: calc(
     --spacing(15) + var(--spacing-w3-legend-wide) + --spacing(1) + var(--spacing-w3-edge-gutter)

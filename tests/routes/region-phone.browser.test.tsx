@@ -198,7 +198,7 @@ describe.each([
     await filtersTab().click();
     await expect.poll(snapOf).toBe("0.5");
     await expect.element(filtersTab()).toHaveAttribute("aria-selected", "true");
-    await expect.element(showing(23, 23)).toBeVisible();
+    await expect.element(showing(39, 39)).toBeVisible();
     await quiet();
     expect(clearMapHeight()).toBeGreaterThanOrEqual(innerHeight * 0.38);
     expectScrollsInside(filtersPanel().element());
@@ -391,7 +391,7 @@ describe.each([
     const notices = () =>
       [...document.querySelectorAll("footer")].filter((footer) => footer.checkVisibility());
     await filtersTab().click();
-    await expect.element(showing(23, 23)).toBeVisible();
+    await expect.element(showing(39, 39)).toBeVisible();
     const panel = filtersPanel().element();
     expect(notices()).toHaveLength(1);
     expect(panel.contains(notices()[0] ?? null)).toBe(true);
@@ -430,7 +430,7 @@ describe.each([
     await openApp(`/fixture-land?x=0&y=0&res=0.5&sel=${POST}`);
     await expect.element(card()).toBeVisible();
     await filtersTab().click();
-    await expect.element(showing(23, 23)).toBeVisible();
+    await expect.element(showing(39, 39)).toBeVisible();
     if (width < height) {
       handle().element().focus();
       await userEvent.keyboard("{End}");
@@ -490,7 +490,7 @@ describe.each([
     // Q beside the map, where nothing lowers, shows the other tab.
     await userEvent.keyboard("q");
     await expect.element(filtersTab()).toHaveAttribute("aria-selected", "true");
-    await expect.element(showing(23, 23)).toBeVisible();
+    await expect.element(showing(39, 39)).toBeVisible();
     expectScrollsInside(filtersPanel().element());
   });
 
@@ -510,7 +510,7 @@ describe.each([320, 360, 390])("at %i px wide", (width) => {
     await expect.element(map()).toBeVisible();
     filtersTab().element().focus();
     await userEvent.keyboard("{Enter}");
-    await expect.element(showing(23, 23)).toBeVisible();
+    await expect.element(showing(39, 39)).toBeVisible();
     const scroller = filtersPanel().element();
     if (!(scroller instanceof HTMLElement)) throw new Error("Expected the legend's scroller");
     expect(scroller.scrollWidth).toBe(scroller.clientWidth);

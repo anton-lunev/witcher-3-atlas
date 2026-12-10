@@ -66,8 +66,8 @@ const LABEL_SHADOW = 8;
 // The labels' readable minimum and the window's side gutter, in rem (docs/ui.md section 6.16).
 const LABEL_MIN = 0.875;
 const GUTTER = 0.625;
-// Room above the stage for the hint, from Tailwind's sm.
-const HINT_ROOM = 3;
+// Room above the stage for the title and the hint, from Tailwind's sm.
+const HINT_ROOM = 4.5;
 // The smallest touch target, in rem (docs/ui.md section 10).
 const TARGET = 2.75;
 // A label's width per px of type before it is measured: the game's font sets about 0.45 em a letter.
@@ -325,15 +325,15 @@ export function WorldView(props: {
       {small || others.length === 0 ? null : (
         <RegionList
           heading={t("home.otherRegions")}
+          note={t("home.otherRegionsNote")}
           className="absolute top-2.5 left-2.5 z-20 lg:left-15"
           items={others}
         />
       )}
-      <p
-        className={`${HINT_LABEL} pointer-events-none px-2.5 pt-2.5 text-center sm:absolute sm:inset-x-0 sm:top-0 sm:z-10`}
-      >
-        {t("home.hint")}
-      </p>
+      <div className="pointer-events-none px-2.5 pt-2.5 text-center sm:absolute sm:inset-x-0 sm:top-0 sm:z-10">
+        <p className="text-w3-title uppercase w3-type-header w3-glow">{t("app.title")}</p>
+        <p className={HINT_LABEL}>{t("home.intro")}</p>
+      </div>
       {/* Only a window too short for TARGET-sized hubs scrolls, and only up and down. */}
       <div
         className="w3-world relative shrink-0 overflow-x-hidden overflow-y-auto max-sm:max-h-[75svh] sm:min-h-0 sm:flex-1"
@@ -605,15 +605,20 @@ function RegionCard(props: {
 
 function RegionList(props: {
   readonly heading: string;
+  // Why the list sits apart from the map, as "Not on the world map".
+  readonly note?: string;
   readonly className: string;
   readonly items: ReadonlyArray<WorldPlace>;
 }): ReactNode {
   const heading = useId();
   return (
     <div className={props.className}>
-      <h2 id={heading} className={`${HINT_LABEL} mb-2.5`}>
+      <h2 id={heading} className={`${HINT_LABEL} ${props.note === undefined ? "mb-2.5" : ""}`}>
         {props.heading}
       </h2>
+      {props.note === undefined ? null : (
+        <p className="mb-2.5 max-w-48 text-w3-sub w3-type-counter">{props.note}</p>
+      )}
       {/* One width for the list's buttons: the widest name's. */}
       <ul aria-labelledby={heading} className="inline-grid max-w-full gap-2.5">
         {props.items.map((item) => (

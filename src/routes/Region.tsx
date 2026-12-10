@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import type { SnapPoint } from "@ui-sdk/react/drawer";
 import { cn } from "cn";
-import { ChevronDownIcon } from "lucide-react";
 import { Option, Schema } from "effect";
 import { memoize } from "effect/Function";
 import type OlMap from "ol/Map";
@@ -25,7 +24,8 @@ import {
   successOf,
   useDataAtom,
 } from "../data/atlas-data.ts";
-import { featureLabel, pinTypeLabel, regionName } from "../data/names.ts";
+import { cardTitle, namedPlaces, nearestPlace } from "../data/card-title.ts";
+import { featureLabel, pinTypeLabel, regionName, textOf } from "../data/names.ts";
 import {
   CONTAINER_PIN,
   containerDetailsTitle,
@@ -62,7 +62,7 @@ import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { entranceFloors } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
-import { countFeatures, ownSwitchFilters } from "../map/filters.ts";
+import { countFeatures, isVisible, ownSwitchFilters } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { usePinArt } from "../map/pin-art.ts";
 import { RegionOverview } from "../map/RegionOverview.tsx";
@@ -79,6 +79,7 @@ import { FeatureProgressAliases, progressKeyOf } from "../state/feature-progress
 import {
   DEFAULT_FILTERS,
   filtersAtom,
+  type Filters,
   interiorsOnMapAtom,
   lastViewAtom,
   legendOpenAtom,
@@ -95,6 +96,7 @@ import {
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
 import { PANEL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
+import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
@@ -224,6 +226,26 @@ function RegionPage(): ReactNode {
     (nameStringId !== undefined && legend?.sharedNameStringIds?.includes(nameStringId) !== true) ||
     plant !== undefined;
   const guideTitle = gameNamed && selectedLabel !== typeName ? selectedLabel : undefined;
+  const vendorAt =
+    catalog.vendor === undefined ? undefined : merchantPosition(catalog.vendor.phase.location);
+  const title =
+    selectedLabel === undefined
+      ? undefined
+      : cardTitle({
+          label: selectedLabel,
+          pinType: selected?.pinType,
+          kind: selected?.pinType === "GwentPlayer" ? t("gwent.player") : typeName,
+          name: textOf(strings, nameStringId),
+          nameStringId,
+          shared: legend?.sharedNameStringIds,
+          place: nearestPlace(
+            namedPlaces(features ?? EMPTY_PINS, strings, legend),
+            selected?.position ??
+              vendorAt ??
+              plant?.position ??
+              catalog.container?.container.position,
+          ),
+        });
   const mapPins = withCatalogPins(
     withoutPairedPlayers(features ?? EMPTY_PINS, gwent, catalog.merchants, filters),
   )(catalog.pins);
@@ -435,6 +457,24 @@ function RegionPage(): ReactNode {
     if (marker.source !== "start" || type === undefined || drawnStarts.has(marker.quest)) continue;
     drawnStarts.set(marker.quest, { id: marker.quest, type, position: marker.position });
   }
+  // The legend's summary counts everything drawn: pins, catalogue layers and quest marks.
+  const shownPin = (pin: Feature, pinFilters: Filters) =>
+    isVisible(pin, pinFilters) &&
+    !(filters.hideFound === true && found(progress, featureKey(pin.id)));
+  const drawn = {
+    visible:
+      mapPins.filter((pin) => shownPin(pin, filters)).length +
+      catalog.herbPins.length +
+      catalog.extraContainers.filter((pin) =>
+        shownPin(pin, ownSwitchFilters(filters.hiddenExpansions)),
+      ).length +
+      drawnMarkers.length,
+    total:
+      mapPins.length +
+      catalog.herbPins.length +
+      catalog.extraContainers.length +
+      (quests === undefined ? 0 : mapMarkers(quests.quests, search.quest, spoilers, []).length),
+  };
   const questLoadFailed = isSettledFailure(questsResult);
   const interiors = index?.interiors ?? [];
   const selectQuest = (quest: QuestId | undefined) =>
@@ -475,6 +515,25 @@ function RegionPage(): ReactNode {
     index === undefined || selectedFloor === undefined ? undefined : findPlan(index, selectedFloor);
   const chosenPlan =
     index === undefined || search.floor === undefined ? undefined : findPlan(index, search.floor);
+  // What an entrance leads into, and the places the game marks inside (docs/ui.md §6.8).
+  const entrance =
+    selected === undefined || !floors.has(selected.id) || selectedPlan === undefined
+      ? undefined
+      : {
+          building: isBuilding(selectedPlan),
+          inside: [
+            ...new Set(
+              (features ?? EMPTY_PINS).flatMap((pin) =>
+                pin.floorId !== undefined &&
+                pin.pinType !== selected.pinType &&
+                index !== undefined &&
+                findPlan(index, pin.floorId)?.id === selectedPlan.id
+                  ? [featureLabel(pin, strings, legend)]
+                  : [],
+              ),
+            ),
+          ],
+        };
   // Go inside leaves the card once the user is in the place's plan at its level; a plan drawn by
   // zoom alone keeps it, as Go inside still fits the plan and writes the floor.
   const inside =
@@ -694,6 +753,8 @@ function RegionPage(): ReactNode {
         catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
         catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
         onResetCatalog={catalog.reset}
+        onHideCatalog={catalog.hide}
+        drawn={drawn}
       />
     </PinCycles>
   );
@@ -742,22 +803,23 @@ function RegionPage(): ReactNode {
     selectedLabel === undefined ? null : (
       <OpenQuest value={questOpener}>
         <FeatureCard
-          title={selectedLabel}
+          title={title ?? selectedLabel}
           level={
             selectedAt === undefined ? undefined : levelWords(t, selectedAt, i18n.resolvedLanguage)
           }
           levelNote={selectedAt?.unpictured === true ? t("interior.unpictured") : undefined}
           feature={selected === undefined ? undefined : { pin: selected, region: id }}
+          entrance={entrance}
+          onSelectPlace={(place) =>
+            setSearch({ sel: place }, { replace: true, state: { focusedObjective: undefined } })
+          }
           merchant={vendor?.id}
           guideTitle={guideTitle}
           progressKey={selectedKey}
           progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
           details={
             vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
-              <div
-                data-details
-                className="mt-4 grid gap-2 overscroll-y-contain px-3.5 text-w3-body w3-type-counter lg:max-h-72 lg:overflow-y-auto"
-              >
+              <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
                 {vendor === undefined ? null : (
                   <MerchantDetails
                     merchant={vendor}
@@ -850,10 +912,7 @@ function RegionPage(): ReactNode {
             }
           >
             {t("filters.heading")}
-            <ChevronDownIcon
-              aria-hidden="true"
-              className="size-4 shrink-0 transition-transform ease-out in-aria-expanded:rotate-180"
-            />
+            <ExpanderArrow />
           </CollapsibleTrigger>
         </div>
         <CollapsiblePanel
@@ -884,7 +943,15 @@ function RegionPage(): ReactNode {
     <div className={STAGE}>
       <div aria-hidden="true" className="absolute inset-0 w3-vignette" />
       {dialogOpen ? null : (
-        <ShortcutHintBar hints={questTarget ? { markFound: t("progress.markDone") } : {}} />
+        <ShortcutHintBar
+          hints={
+            shortcutKey !== undefined && found(progress, shortcutKey)
+              ? { markFound: t("progress.unmark") }
+              : questTarget
+                ? { markFound: t("progress.markDone") }
+                : {}
+          }
+        />
       )}
       <div className={`${PART} flex flex-col items-start gap-1 lg:bottom-17 lg:left-15`}>
         {helpButton}

@@ -342,6 +342,10 @@ export function useCatalog(
       setHiddenKinds([]);
       setPickedHerbs([]);
     },
+    hide: () => {
+      setAllContainers(false);
+      setPickedHerbs([]);
+    },
     hasContainers: featured !== undefined,
     notableContainers: featured === undefined ? 0 : notableCount(featured),
     herbs: herbs?.kinds,
