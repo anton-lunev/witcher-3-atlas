@@ -13,7 +13,14 @@
     "regions": "Regions",
     "otherRegions": "Other regions",
     "allRegions": "All regions",
-    "scrollCue": "Scroll the map to see every region",
+    "hint": "Choose a region to open its map",
+    "card": {
+      "label": "{{name}} summary",
+      "shared": "Shares its map with {{names}}",
+      "places": "Places",
+      "quests": "Quests",
+      "announcement": "{{name}}: places {{places}}, quests {{quests}}"
+    },
     "noData": "No map data was found. Run the extractor first."
   },
   "region": {

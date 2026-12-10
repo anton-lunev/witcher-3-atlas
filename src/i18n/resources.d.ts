@@ -154,11 +154,18 @@ export default interface Resources {
     },
     "home": {
       "allRegions": "All regions",
+      "card": {
+        "announcement": "{{name}}: places {{places}}, quests {{quests}}",
+        "label": "{{name}} summary",
+        "places": "Places",
+        "quests": "Quests",
+        "shared": "Shares its map with {{names}}"
+      },
+      "hint": "Choose a region to open its map",
       "intro": "An interactive map of the world of The Witcher 3: Wild Hunt.",
       "noData": "No map data was found. Run the extractor first.",
       "otherRegions": "Other regions",
-      "regions": "Regions",
-      "scrollCue": "Scroll the map to see every region"
+      "regions": "Regions"
     },
     "interior": {
       "close": "Exit plan",

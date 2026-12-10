@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { StringId, WorldViewFile } from "../../src/data/schema.ts";
+import { RegionId, StringId, WorldViewFile } from "../../src/data/schema.ts";
 import { type AreaRecord, discoverRegions, readAreas } from "../../tools/extract/regions.ts";
 import { parseMovie } from "../../tools/extract/swf.ts";
 import {
@@ -76,7 +76,7 @@ test("the backdrop is the external image placed by its ID, and the hub joins its
   ]);
 });
 
-test("the icon is drawn at its inactive frame at rest and its active frame under the pointer", () => {
+test("the icon is drawn at its inactive frame, and the active frame is left to the page's CSS", () => {
   const [hub] = worldView(movie, sources, [area("fixture_land")]).hubs;
   const colours = (layers: unknown): Array<string> =>
     [...JSON.stringify(layers).matchAll(/"colour":"(#[0-9a-f]{6})"/g)].map(
@@ -84,8 +84,7 @@ test("the icon is drawn at its inactive frame at rest and its active frame under
     );
   // The game's inactive frame multiplies the colour by 179/256; the drop shadow is the same.
   expect(colours(hub?.rest.layers)).toEqual(["#161210", "#b2b2b2"]);
-  expect(colours(hub?.hover.layers)).toEqual(["#161210", "#ffffff"]);
-  expect(hub?.rest.viewBox).toEqual(hub?.hover.viewBox);
+  expect(hub).not.toHaveProperty("hover");
 });
 
 test("a hub whose world is not in the build is left out", () => {
@@ -135,7 +134,7 @@ test("a right-aligned label keeps its alignment; centred and justified labels ar
   }
 });
 
-test("the stage writes the pictures and the index, with the hub's name and its coverage row", async () => {
+test("the stage writes the pictures and the index, with the hub's name, totals and coverage row", async () => {
   const fixtureLand = Schema.decodeSync(StringId)("9000000");
   await withStageContext({}, async (context) => {
     const written = await buildWorldView(
@@ -145,6 +144,7 @@ test("the stage writes the pictures and the index, with the hub's name and its c
       },
       readAreas(context.game),
       discoverRegions(context.game),
+      new Map([[Schema.decodeSync(RegionId)("fixture-land"), { places: 3, quests: 2 }]]),
     );
     expect(written).toMatch(/^world-view\.[0-9a-f]{16}\.json$/);
     const file = Schema.decodeUnknownSync(WorldViewFile)(
@@ -157,6 +157,8 @@ test("the stage writes the pictures and the index, with the hub's name and its c
     expect(new Set(file.backdrop.files).size).toBe(1);
     expect(file.backdrop.box).toEqual([-400, -400, 800, 800]);
     expect(file.view).toEqual(file.hubs[0]?.rest.box);
+    expect(file.hubs[0]).not.toHaveProperty("hover");
+    expect(file.hubs[0]?.totals).toEqual({ places: 3, quests: 2 });
     expect(sourceRow(context.coverage.build("0.0.0.1"), "world-view-hubs", undefined)).toEqual({
       family: "world-view-hubs",
       found: 1,

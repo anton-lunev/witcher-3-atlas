@@ -208,11 +208,11 @@ test("an exempt box is covered, and a box with neither an entry nor an exemption
     "pins/label/rest",
     "pins/badge/rest",
     "frames/frameKey/rest",
-    "world/novigrad/hover",
+    "world/novigrad/rest",
     "button/text/rest",
   ];
   expect(uncovered(manifest, names, 1)).toEqual([
     { name: "frames/frameKey/rest", ratio: 1 },
-    { name: "world/novigrad/hover", ratio: 1 },
+    { name: "world/novigrad/rest", ratio: 1 },
   ]);
 });

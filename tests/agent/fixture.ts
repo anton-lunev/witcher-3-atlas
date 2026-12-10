@@ -91,7 +91,6 @@ export const FILES: Readonly<Record<string, unknown>> = {
         region: "fixture-land",
         nameStringId: "9000000",
         rest: { files: worldArt("world-fixture_land-rest"), box: [-100, -50, 200, 100] },
-        hover: { files: worldArt("world-fixture_land-hover"), box: [-100, -50, 200, 100] },
         label: { box: [100, -20, 300, 40], align: "left", size: 26 },
       },
     ],

@@ -20,6 +20,7 @@ import {
   StringsFile,
   type TileLayer,
   UiElementsFile,
+  WorldViewFile,
 } from "../src/data/schema.ts";
 import { isListedTile, tilePath } from "../src/map/tile-path.ts";
 import { routePages } from "./route-pages.ts";
@@ -55,6 +56,7 @@ const decodeStrings = Schema.decodeUnknownSync(StringsFile);
 const decodeLegend = Schema.decodeUnknownSync(LegendFile);
 const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
 const decodeUiElements = Schema.decodeUnknownSync(UiElementsFile);
+const decodeWorldView = Schema.decodeUnknownSync(WorldViewFile);
 // Stock names the game's own merchants name but no loot definition defines (docs/data-sources.md, Merchants).
 export const UNDEFINED_STOCK: ReadonlySet<string> = new Set(["_store__LW_DLC_Enchanter"]);
 // A deck a game deals that no deck_collection defines (docs/data-sources.md, Gwent).
@@ -190,6 +192,18 @@ export function validateDist(
     }
   }
 
+  const world =
+    atlas.worldView === undefined ? undefined : readManifest(atlas.worldView, decodeWorldView);
+  if (world !== undefined) {
+    for (const art of [world.backdrop, world.edge, ...world.hubs.map((hub) => hub.rest)]) {
+      for (const file of art.files) requireFile(file);
+    }
+    // The page draws a hub's hover with CSS, so a second picture is dead weight (docs/ui.md section 6.16).
+    for (const hub of world.hubs) {
+      if (hub.hover !== undefined) problems.add(`world view hover art: ${hub.hub}`);
+    }
+  }
+
   const loot = atlas.loot === undefined ? undefined : readManifest(atlas.loot, decodeLoot);
   if (atlas.lootNames !== undefined)
     readManifest(atlas.lootNames, Schema.decodeUnknownSync(LootNames));
@@ -266,7 +280,20 @@ export function validateDist(
         `the featured containers' total is not the full file's count in ${region.manifest}`,
       );
     }
-    if (quests !== undefined) readManifest(posix.join(manifestDir, quests), decodeQuests);
+    const questIndex =
+      quests === undefined
+        ? undefined
+        : readManifest(posix.join(manifestDir, quests), decodeQuests);
+    // The start page's card shows these totals in place of the region's files.
+    for (const hub of world?.hubs ?? []) {
+      if (hub.region !== region.id || hub.totals === undefined) continue;
+      if (featuresFile !== undefined && hub.totals.places !== featuresFile.features.length)
+        problems.add(`world view places total: ${hub.hub}`);
+      // A quest index that does not decode is reported already.
+      const questTotal =
+        quests === undefined ? undefined : (questIndex?.quests.length ?? hub.totals.quests);
+      if (hub.totals.quests !== questTotal) problems.add(`world view quests total: ${hub.hub}`);
+    }
     if (merchants !== undefined) {
       const file = posix.join(manifestDir, merchants);
       const merchantsFile = readManifest(file, decodeMerchants);
