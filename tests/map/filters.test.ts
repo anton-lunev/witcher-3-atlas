@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { countFeatures, isVisible } from "../../src/map/filters.ts";
+import { countFeatures, isVisible, OWN_SWITCH_FILTERS } from "../../src/map/filters.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import { feature } from "../builders.ts";
 
@@ -93,4 +93,15 @@ test("an unknown pin type is counted and no features give zeros", () => {
     expansions: { base: 0, "hearts-of-stone": 0, "blood-and-wine": 1 },
   });
   expect(countFeatures([], DEFAULT).visible).toBe(0);
+});
+
+test("a layer with its own switch ignores the legend's category, pin type and expansion filters", () => {
+  const filters = {
+    hiddenCategories: ["hidden", "other"],
+    pinTypeOverrides: { Container: false },
+    hiddenExpansions: ["base"],
+  } satisfies Filters;
+  const chest = feature("chest", "Container");
+  expect(isVisible(chest, filters)).toBe(false);
+  expect(isVisible(chest, OWN_SWITCH_FILTERS)).toBe(true);
 });

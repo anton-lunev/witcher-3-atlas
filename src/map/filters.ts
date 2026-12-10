@@ -21,6 +21,10 @@ export function pinTypeShown(pinType: string, filters: Filters): boolean {
     : !filters.hiddenCategories.includes(categoryOf(pinType));
 }
 
+// A layer with its own switch, such as All containers, answers only that switch: the legend's
+// rows belong to its pins, and a container carries no expansion. One object, so it never reclusters.
+export const OWN_SWITCH_FILTERS: Filters = { hiddenCategories: [], hiddenExpansions: [] };
+
 const expansionShown = (feature: Feature, filters: Filters): boolean =>
   !filters.hiddenExpansions.includes(feature.expansion);
 

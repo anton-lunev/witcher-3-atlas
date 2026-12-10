@@ -258,6 +258,8 @@
       "other": "Other container",
       "beehive": "Beehive"
     },
+    "notableContainers": "Notable containers",
+    "notableFilter": "Notable containers filter",
     "allContainers": "All containers",
     "containerKinds": "Container kinds",
     "containerFilter": "Filter containers by {{name}}",
@@ -285,6 +287,7 @@
     "floor": "{{name}}, floor {{number}}",
     "stock": "Stock",
     "craftsmanLevel": "Craftsman level",
+    "craftsmanEntry": "{{type}}: {{level}}",
     "funds": "Funds",
     "availability": "Available at a new game",
     "defaultPosition": "Default position",
@@ -309,6 +312,13 @@
       "Master": "Master",
       "GrandMaster": "Grandmaster",
       "ArchMaster": "Archmaster"
+    },
+    "craftsmanType": {
+      "Undefined": "Unspecified",
+      "Smith": "Blacksmith",
+      "Armorer": "Armorer",
+      "Crafter": "Crafter",
+      "Enchanter": "Enchanter"
     },
     "fundType": {
       "Unlimited": "Unlimited",

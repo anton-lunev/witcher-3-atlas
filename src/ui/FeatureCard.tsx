@@ -33,7 +33,7 @@ export function FeatureCard({
   readonly details?: ReactNode;
   // The merchant the card shows, whose Gwent games the card then adds.
   readonly merchant?: MerchantId | undefined;
-  readonly guideTitle?: string;
+  readonly guideTitle?: string | undefined;
   readonly progressKey?: string | undefined;
   readonly progressShortcut?: string | undefined;
   readonly onOpen: MouseEventHandler<HTMLElement> | undefined;

@@ -125,10 +125,20 @@ test.describe("the quest journey on Velen", () => {
                   .getByRole("img", {
                     name: en.interior.imageAlt.replace("{{number}}", String(INDOOR_FLOOR_NUMBER)),
                   })
-                  .evaluate((image: HTMLImageElement) => image.naturalWidth),
+                  // PlanView draws a floor as a labelled div over its pictures: every one must have loaded.
+                  .evaluate((plan: HTMLElement) => {
+                    const pictures = [...plan.querySelectorAll("img")];
+                    return pictures.every((picture) => picture.complete && picture.naturalWidth > 0)
+                      ? pictures.length
+                      : 0;
+                  }),
               )
               .toBeGreaterThan(0);
-          await settle(page, pictures, mark, NEW_PICTURES[stage]);
+          // On a phone the map stays drawn around the floor plan dialog, so the reloaded document has
+          // already loaded the tiles Back shows.
+          const expected =
+            viewport.name === "phone" && stage === "7-back" ? "optional" : NEW_PICTURES[stage];
+          await settle(page, pictures, mark, expected);
           await shot(page, viewport.name, stage);
           mark = pictures.started();
         },

@@ -25,6 +25,7 @@ import {
 } from "../data/atlas-data.ts";
 import { featureLabel, regionName } from "../data/names.ts";
 import {
+  CONTAINER_PIN,
   containerName,
   featureId,
   herbName,
@@ -53,7 +54,7 @@ import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { entranceFloors, findFloor } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
-import { countFeatures } from "../map/filters.ts";
+import { countFeatures, OWN_SWITCH_FILTERS } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { moveTo, prefersReducedMotion } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
@@ -112,6 +113,8 @@ const DESKTOP = "(min-width: 64rem)";
 const isDesktop = () => matchMedia(DESKTOP).matches;
 const WORLD_MAP_KEY = shortcuts.find((shortcut) => shortcut.id === "worldMap")?.hotkey;
 const EMPTY_PINS: ReadonlyArray<Feature> = [];
+const NOTABLE_ROW = [CONTAINER_PIN];
+const NO_ROWS: ReadonlyArray<string> = [];
 const withCatalogPins = memoize((features: ReadonlyArray<Feature>) =>
   memoize((pins: ReadonlyArray<Feature>) => features.concat(pins)),
 );
@@ -236,6 +239,11 @@ function RegionPage(): ReactNode {
             : catalog.wantsContainer
               ? t("catalog.kind.other")
               : undefined;
+  // A container kind is the atlas's own word, not a name a guide has a page for.
+  const guideTitle =
+    selected !== undefined || vendor !== undefined || plant !== undefined
+      ? selectedLabel
+      : undefined;
   const mapPins = withCatalogPins(
     withoutPairedPlayers(features ?? EMPTY_PINS, gwent, catalog.merchants, filters),
   )(catalog.pins);
@@ -615,6 +623,7 @@ function RegionPage(): ReactNode {
                     />
                   }
                   catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
+                  catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
                   onResetCatalog={catalog.reset}
                 />
               </div>
@@ -666,7 +675,7 @@ function RegionPage(): ReactNode {
           {catalog.extraContainers.length === 0 ? null : (
             <FeatureLayer
               features={catalog.extraContainers}
-              filters={filters}
+              filters={OWN_SWITCH_FILTERS}
               selected={search.sel}
               art={art}
               labels={catalog.herbLabels}
@@ -784,7 +793,7 @@ function RegionPage(): ReactNode {
               title={selectedLabel}
               feature={selected}
               merchant={vendor?.id}
-              guideTitle={selectedLabel}
+              guideTitle={guideTitle}
               progressKey={selectedKey}
               progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
               details={

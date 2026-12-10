@@ -162,6 +162,21 @@ test("an agent marks places, quests and objectives and hides found pins without 
   await expect.element(mark(quest)).not.toBeChecked();
 });
 
+test("panning with All containers on does not recluster its layer", async () => {
+  const requests = serve(CATALOG_FILES);
+  await openApp("/fixture-land?x=-100&y=-150&res=0.5");
+  await expect.element(page.getByRole("button", { name: en.catalog.allContainers })).toBeVisible();
+  await act({ ref: en.catalog.allContainers, action: "setPressed", args: [true] });
+  await expect.poll(() => requestedUrls(requests)).toContain(FULL_REQUEST);
+  await quiet();
+  const refresh = vi.spyOn(Cluster.prototype, "refresh");
+  map().element().focus();
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.poll(() => param("x")).not.toBe("-100");
+  await quiet();
+  expect(refresh).not.toHaveBeenCalled();
+});
+
 test("panning with Hide found on leaves the pin and catalogue clusters intact", async () => {
   const requests = serve(CATALOG_FILES);
   await openApp("/fixture-land?x=-100&y=-150&res=0.5");
@@ -529,6 +544,8 @@ test("an agent finds a notable item and opens the collapsed loot groups on deman
   await expect.element(card().getByText("Fixture Sword")).toBeVisible();
   await expect.element(card().getByText(en.catalog.later)).toBeVisible();
   await expect.element(card().getByText(en.catalog.relic)).toBeVisible();
+  // "Chest" is the atlas's word for the kind, so no guide gets a link for it.
+  await expect.element(card().getByRole("link")).not.toBeInTheDocument();
   expect(requestedUrls(requests)).toEqual(expect.arrayContaining([LOOT_REQUEST, FULL_REQUEST]));
   await act({ ref: en.catalog.otherContents, action: "press" });
   await expect.element(card().getByText("1 of these")).toBeVisible();
@@ -542,6 +559,13 @@ test("an agent changes catalogue filters and guide links", async () => {
   const requests = serve(CATALOG_FILES);
   await openRegion("/fixture-land");
   await expect.element(page.getByRole("button", { name: en.catalog.allContainers })).toBeVisible();
+  // The notable chest no pin owns has its own row, on by default.
+  const notable = page.getByRole("button", { name: en.catalog.notableFilter });
+  await expect.element(notable).toHaveAttribute(...SHOWN);
+  await act({ ref: en.catalog.notableFilter, action: "setPressed", args: [false] });
+  await expect.element(notable).toHaveAttribute(...HIDDEN);
+  await act({ ref: en.catalog.notableFilter, action: "setPressed", args: [true] });
+  await expect.element(notable).toHaveAttribute(...SHOWN);
   await act({ ref: en.catalog.allContainers, action: "setPressed", args: [true] });
   await expect
     .poll(() => requestedUrls(requests))
@@ -631,7 +655,9 @@ test("an agent follows a merchant phase, checks stock and chooses a floor resour
     action: "setValue",
     args: ["fixture-land/Blacksmith/fixture_smith"],
   });
-  await expect.element(card().getByText("Master", { exact: true })).toBeVisible();
+  // Each craft names its type, so two crafts at one level do not read as "Master, Master".
+  await expect.element(card().getByText("Blacksmith: Master", { exact: true })).toBeVisible();
+  await expect.element(card().getByText("Armorer: Master", { exact: true })).toBeVisible();
   await expect.element(card().getByText("Rich", { exact: true })).toBeVisible();
 });
 

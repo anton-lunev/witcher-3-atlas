@@ -25,7 +25,15 @@ export default interface Resources {
         "Master": "Master",
         "Undefined": "Unspecified"
       },
+      "craftsmanEntry": "{{type}}: {{level}}",
       "craftsmanLevel": "Craftsman level",
+      "craftsmanType": {
+        "Armorer": "Armorer",
+        "Crafter": "Crafter",
+        "Enchanter": "Enchanter",
+        "Smith": "Blacksmith",
+        "Undefined": "Unspecified"
+      },
       "creatureGroup": "Creature group {{name}}",
       "day": "Day",
       "defaultPosition": "Default position",
@@ -66,6 +74,8 @@ export default interface Resources {
       "merchants": "Merchants",
       "minLevel": "from level {{level}}",
       "night": "Night",
+      "notableContainers": "Notable containers",
+      "notableFilter": "Notable containers filter",
       "onMap": "Show {{name}} on the map",
       "otherContents": "Possible contents",
       "phase": "Position {{number}}",
