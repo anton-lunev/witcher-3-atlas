@@ -1,6 +1,5 @@
 import { type Page, type Request, expect, test } from "@playwright/test";
-import { en } from "./catalog.ts";
-import { type JourneyStage, param, questJourney } from "./quest-journey.ts";
+import { type JourneyStage, levelButton, param, questJourney } from "./quest-journey.ts";
 
 const INDOOR = "Go inside the hog hut.";
 /** The floor of the objective's pin `sq107_pin_vault_gate`, and its number in its interior. */
@@ -17,7 +16,8 @@ const shot = (page: Page, viewport: string, stage: JourneyStage): Promise<Buffer
 
 /** A map tile or a floor's picture. Only image requests have their URL parsed. */
 const isPicture = (request: Request): boolean =>
-  request.resourceType() === "image" && /\/tiles\/|\/floors-/.test(new URL(request.url()).pathname);
+  request.resourceType() === "image" &&
+  /\/tiles\/|\/floors-|\/plans-/.test(new URL(request.url()).pathname);
 
 /**
  * Follows the pictures the page asks for: how many have started, and which are still in flight.
@@ -50,12 +50,15 @@ const twoFrames = (page: Page): Promise<void> =>
   );
 
 /**
- * Whether a stage's action makes the map ask for new pictures. Back (stage 7) loads the tiles of
- * its view in the document the reload made. Moving the camera to the entrance (stage 3) keeps the
- * zoom, and the whole region is already drawn, so it may load none.
+ * Whether a stage's action makes the map ask for new pictures. Going inside (stage 5) zooms in and
+ * draws the floor's picture; the reload (stage 6) loads its view again; Back (stage 7) loads the
+ * tiles of its view in the document the reload made. Moving the camera to the entrance (stage 3)
+ * keeps the zoom, and the whole region is already drawn, so it may load none.
  */
 const NEW_PICTURES: Partial<Record<JourneyStage, "required" | "optional">> = {
   "3-entrance": "optional",
+  "5-floor": "required",
+  "6-reload": "required",
   "7-back": "required",
 };
 
@@ -104,40 +107,17 @@ test.describe("the quest journey on Velen", () => {
         },
         async (stage) => {
           if (stage === "5-floor") {
-            const dialog = page.getByRole("dialog");
             // The entrance can be linked to another floor of the interior: choose the objective's.
             if (param(page, "floor") !== INDOOR_FLOOR) {
-              await dialog
-                .getByRole("group", { name: en.interior.floors })
-                .getByRole("button", {
-                  name: en.interior.floor.replace("{{number}}", String(INDOOR_FLOOR_NUMBER)),
-                })
-                .click();
+              await levelButton(page, INDOOR_FLOOR_NUMBER).click();
               await expect.poll(() => param(page, "floor")).toBe(INDOOR_FLOOR);
             }
-            await expect(dialog.getByRole("img", { name: INDOOR })).toBeVisible();
+            await expect(levelButton(page, INDOOR_FLOOR_NUMBER)).toHaveAttribute(
+              "aria-pressed",
+              "true",
+            );
           }
-          if (stage === "5-floor" || stage === "6-reload")
-            await expect
-              .poll(() =>
-                page
-                  .getByRole("dialog")
-                  .getByRole("img", {
-                    name: en.interior.imageAlt.replace("{{number}}", String(INDOOR_FLOOR_NUMBER)),
-                  })
-                  // PlanView draws a floor as a labelled div over its pictures: every one must have loaded.
-                  .evaluate((plan: HTMLElement) => {
-                    const pictures = [...plan.querySelectorAll("img")];
-                    return pictures.every((picture) => picture.complete && picture.naturalWidth > 0)
-                      ? pictures.length
-                      : 0;
-                  }),
-              )
-              .toBeGreaterThan(0);
-          // On a phone the map stays drawn around the floor plan dialog, so the reloaded document has
-          // already loaded the tiles Back shows.
-          const expected =
-            viewport.name === "phone" && stage === "7-back" ? "optional" : NEW_PICTURES[stage];
+          const expected = NEW_PICTURES[stage];
           await settle(page, pictures, mark, expected);
           await shot(page, viewport.name, stage);
           mark = pictures.started();

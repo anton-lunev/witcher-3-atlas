@@ -59,11 +59,9 @@ export const showing = (visible: number, total: number) =>
 export const field = () => page.getByRole("combobox", { name: en.search.label });
 
 export const map = () => page.getByRole("application", { name: en.map.label });
-export const dialog = (name: string = en.interior.title) => page.getByRole("dialog", { name });
-export const floorButton = (number: number) =>
-  page.getByRole("button", { name: fill(en.interior.floor, { number }) });
-export const picture = (number: number) =>
-  page.getByRole("img", { name: fill(en.interior.imageAlt, { number }) });
+/** A button of the map's level picker, named by its floor in words. */
+export const levelButton = (name: string) =>
+  page.getByRole("group", { name: en.interior.levels }).getByRole("button", { name });
 export const card = () => page.getByRole("region", { name: en.feature.card });
 
 /** Retries an action after allowing tiles, overlays and OpenLayers singleclick to settle. */

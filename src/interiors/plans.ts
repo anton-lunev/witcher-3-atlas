@@ -28,7 +28,7 @@ export interface PlanEntrance {
   readonly level: number;
 }
 
-// A choice in the dialog: a picture level, or a floor the game has no picture of.
+// A floor of the plan: a picture level, or a floor the game has no picture of.
 export interface PlanStop {
   // The floor the URL names: the level's first piece, or the floor without a picture.
   readonly floor: FloorId;
@@ -45,13 +45,13 @@ export interface Plan {
   // Per level: the extractor's seamless picture of a level of several pieces, if it made one.
   readonly images: ReadonlyArray<PlanLevelImage | undefined>;
   readonly floors: ReadonlyArray<InteriorFloor>;
-  // Every level and every floor without a picture, lowest first: the dialog's choices.
+  // Every level and every floor without a picture, lowest first, numbered as the level picker does.
   readonly stops: ReadonlyArray<PlanStop>;
   readonly entrances: ReadonlyArray<PlanEntrance>;
 }
 
-// docs/ui.md, 6.10: how far apart two pieces of one cave may lie, and the fallback level rule
-// for data without the extractor's levels.
+// docs/ui.md, 6.17, The whole plan: how far apart two pieces of one cave may lie, and the fallback
+// level rule for data without the extractor's levels.
 const GROUP_GAP_METRES = 10;
 const STACKED_SHARE = 0.5;
 const STACKED_AREA_RATIO = 3;
@@ -345,18 +345,13 @@ export function settlementCaves(index: InteriorIndex): ReadonlySet<InteriorId> {
   return found;
 }
 
-// The plan in focus is the one under the view's centre: `kept` when it is there, else the smallest,
-// so a house inside a cave's box wins; `visible` says which plans the current zoom draws.
+// The plan under a point: the smallest, so a house inside a cave's box wins; `visible` says which
+// plans the current zoom draws.
 export function planAt(
   plans: ReadonlyArray<Plan>,
   point: PlanePoint,
   visible: (plan: Plan) => boolean,
-  kept?: Plan,
 ): Plan | undefined {
-  const keptExtent = kept === undefined ? undefined : planExtent(kept);
-  if (kept !== undefined && keptExtent !== undefined && visible(kept) && holds(keptExtent, point)) {
-    return kept;
-  }
   let best: { readonly plan: Plan; readonly area: number } | undefined;
   for (const plan of plans) {
     const extent = planExtent(plan);
@@ -367,14 +362,7 @@ export function planAt(
   return best?.plan;
 }
 
-export function levelOfFloor(plan: Plan, floor: FloorId): number {
-  return Math.max(
-    0,
-    plan.levels.findIndex((members) => members.some((member) => member.id === floor)),
-  );
-}
-
-// The dialog's choice for a floor: its own when it has no picture, else its level's.
+// A floor's stop: its own when it has no picture, else its level's.
 export function stopOf(plan: Plan, floor: FloorId): number {
   const level = plan.levels.findIndex((members) => members.some((member) => member.id === floor));
   return Math.max(
@@ -383,51 +371,182 @@ export function stopOf(plan: Plan, floor: FloorId): number {
   );
 }
 
-// A level's number counts the floors without a picture below it, as the dialog's choices do.
+// A level's number counts the floors without a picture below it.
 export function levelNumber(plan: Plan, level: number): number {
   const stop = plan.stops.findIndex((candidate) => candidate.level === level);
   return (stop < 0 ? level : stop) + 1;
 }
 
+// Where a floor lies against the outdoor ground; "unknown" when the data cannot tell.
+export type LevelPlace = "below" | "ground" | "above" | "unknown";
+
+// docs/ui.md, 6.17, Level numbers and places: how far a floor's top may lie under the ground
+// height and still be the ground floor, and the picture names of spaces that lie underground.
+const GROUND_TOLERANCE_METRES = 2;
+const UNDERGROUND_WORDS = new Set([
+  "barrow",
+  "basement",
+  "burrow",
+  "catacomb",
+  "catacombs",
+  "cave",
+  "caves",
+  "cavern",
+  "cellar",
+  "crypt",
+  "dungeon",
+  "grave",
+  "mine",
+  "pit",
+  "sewer",
+  "sewers",
+  "tomb",
+  "tunnel",
+  "tunnels",
+  "underground",
+  "vault",
+]);
+
+// The outdoor ground height at a plan: its lowest entrance stands on it, a linked one before one
+// that is only near; a building's own position is the next best. A cave's position is its lowest
+// floor, which says nothing.
+function groundOf(plan: Plan): number | undefined {
+  const linked = plan.interiors.flatMap(({ entrances }) => entrances);
+  const doors = linked.length > 0 ? linked : plan.entrances;
+  if (doors.length > 0) return Math.min(...doors.map(({ position }) => position.z));
+  if (isBuilding(plan)) return Math.min(...plan.interiors.map(({ position }) => position.z));
+  return undefined;
+}
+
+function stopTop(plan: Plan, stop: PlanStop): number {
+  const members =
+    stop.level === undefined
+      ? plan.floors.filter((floor) => floor.id === stop.floor)
+      : (plan.levels[stop.level] ?? []);
+  return Math.max(...members.map(({ maxZ }) => maxZ));
+}
+
+function placesOf(plan: Plan): ReadonlyArray<LevelPlace> {
+  const ground = groundOf(plan);
+  if (ground === undefined) {
+    const underground = plan.floors.some(({ name }) =>
+      name
+        .toLowerCase()
+        .split(/[^a-z]+/)
+        .some((word) => UNDERGROUND_WORDS.has(word)),
+    );
+    return plan.stops.map(() => (underground ? "below" : "unknown"));
+  }
+  const sunk = plan.stops.filter(
+    (stop) => stopTop(plan, stop) < ground - GROUND_TOLERANCE_METRES,
+  ).length;
+  // A building whose every floor lies under its position was placed by its roof, not its floor.
+  const below =
+    sunk === plan.stops.length && isBuilding(plan) && plan.entrances.length === 0 ? 0 : sunk;
+  return plan.stops.map((_, stop) =>
+    stop < below ? "below" : stop === below ? "ground" : "above",
+  );
+}
+
+const places = new WeakMap<Plan, ReadonlyArray<LevelPlace>>();
+
+export function placeOf(plan: Plan, stop: number): LevelPlace {
+  let known = places.get(plan);
+  if (known === undefined) {
+    known = placesOf(plan);
+    places.set(plan, known);
+  }
+  return known[stop] ?? "unknown";
+}
+
 // For the map's layers, without React: the plan of an indoor pin's floor, its level (undefined for a
-// floor without a picture, which the map never draws) and the number the level picker gives it.
+// floor without a picture, which the map never draws), the number the level picker gives it and
+// where it lies against the ground.
 export function indoorLevel(
   index: InteriorIndex,
   floor: FloorId,
 ):
-  | { readonly plan: Plan; readonly level: number | undefined; readonly number: number }
+  | {
+      readonly plan: Plan;
+      readonly level: number | undefined;
+      readonly number: number;
+      readonly place: LevelPlace;
+    }
   | undefined {
   const plan = findPlan(index, floor);
   if (plan === undefined) return undefined;
   const at = plan.levels.findIndex((members) => members.some((member) => member.id === floor));
   const level = at < 0 ? undefined : at;
-  return { plan, level, number: stopOf(plan, floor) + 1 };
+  const stop = stopOf(plan, floor);
+  return { plan, level, number: stop + 1, place: placeOf(plan, stop) };
 }
 
 export interface IndoorAt {
   readonly plan: string;
   readonly level: number | undefined;
   readonly number: number;
+  readonly place: LevelPlace;
+  readonly building: boolean;
+  // The game has no picture of the floor.
+  readonly unpictured: boolean;
+  // Per picture level, the number the level picker gives it.
+  readonly levelNumbers: ReadonlyArray<number>;
 }
+
+const levelNumbersOf = new WeakMap<Plan, ReadonlyArray<number>>();
 
 export function indoorAt(
   index: InteriorIndex | undefined,
   floor: FloorId | undefined,
 ): IndoorAt | undefined {
   const at = index === undefined || floor === undefined ? undefined : indoorLevel(index, floor);
-  return at === undefined ? undefined : { plan: at.plan.id, level: at.level, number: at.number };
+  if (at === undefined) return undefined;
+  let levelNumbers = levelNumbersOf.get(at.plan);
+  if (levelNumbers === undefined) {
+    const plan = at.plan;
+    levelNumbers = plan.levels.map((_, level) => levelNumber(plan, level));
+    levelNumbersOf.set(plan, levelNumbers);
+  }
+  return {
+    plan: at.plan.id,
+    level: at.level,
+    number: at.number,
+    place: at.place,
+    building: isBuilding(at.plan),
+    unpictured: at.level === undefined,
+    levelNumbers,
+  };
 }
 
-// Level hiding for anything with a floor, pins or not: on a drawn plan it shows only on the level
-// drawn; on a plan not drawn, or a floor the map never draws, it shows with its level's number.
+// The level badge says which floor a pin is on when that is not the floor drawn at its spot, and
+// which way it lies from the floor drawn.
+export interface LevelBadge {
+  readonly number: number;
+  readonly direction: "down" | "up";
+}
+
+// Level hiding for anything with a floor, pins or not (docs/ui.md, 6.17): on a drawn plan it shows
+// only on the level drawn, and a floor without a picture, which the map never draws, shows with a
+// badge pointing from the level drawn; on a plan not drawn the surface is what the map shows, so
+// only a floor known to lie underground or upstairs gets a badge.
 export function levelShown(
   at: IndoorAt | undefined,
   shown: ReadonlyMap<string, number>,
-): { readonly hidden: boolean; readonly badge: number | undefined } {
+): { readonly hidden: boolean; readonly badge: LevelBadge | undefined } {
   if (at === undefined) return { hidden: false, badge: undefined };
   const drawn = shown.get(at.plan);
   if (drawn !== undefined && at.level === drawn) return { hidden: false, badge: undefined };
-  return { hidden: drawn !== undefined && at.level !== undefined, badge: at.number };
+  if (drawn !== undefined) {
+    const from = at.levelNumbers[drawn] ?? drawn + 1;
+    return {
+      hidden: at.level !== undefined,
+      badge: { number: at.number, direction: at.number < from ? "down" : "up" },
+    };
+  }
+  if (at.place === "below")
+    return { hidden: false, badge: { number: at.number, direction: "down" } };
+  if (at.place === "above") return { hidden: false, badge: { number: at.number, direction: "up" } };
+  return { hidden: false, badge: undefined };
 }
 
 // The picture level the map draws for a floor: its own, or for a floor without a picture the
@@ -449,57 +568,4 @@ export function nearestLevel(plan: Plan, floor: FloorId): number {
 // The floor to put in the URL for a level: its first piece.
 export function levelFloor(plan: Plan, level: number): FloorId | undefined {
   return plan.levels[level]?.[0]?.id;
-}
-
-export interface PlacedPiece {
-  readonly floor: MappedFloor;
-  // Picture pixels in the plan's frame, the piece's top left corner before its rotation.
-  readonly left: number;
-  readonly top: number;
-  // Degrees clockwise on screen.
-  readonly rotate: number;
-}
-
-export interface PlanLayout {
-  // Degrees: the first piece's yaw, which the frame turns with.
-  readonly yaw: number;
-  readonly width: number;
-  readonly height: number;
-  readonly pieces: ReadonlyArray<PlacedPiece>;
-  readonly toPixel: (point: PlanePoint) => { readonly u: number; readonly v: number };
-}
-
-// The frame turns with the first piece, so a building's pictures stay upright as in the game;
-// a cave's pieces all have yaw 0 and the frame is north up.
-export function layoutPlan(pieces: ReadonlyArray<MappedFloor>): PlanLayout | undefined {
-  const first = pieces[0];
-  if (first === undefined) return undefined;
-  const yaw = first.yaw * RADIANS_PER_DEGREE;
-  const mpp = first.metresPerPixel;
-  const frame = ({ x, y }: PlanePoint) => ({
-    u: (x * Math.cos(yaw) + y * Math.sin(yaw)) / mpp,
-    v: -(-x * Math.sin(yaw) + y * Math.cos(yaw)) / mpp,
-  });
-  const corners = pieces.flatMap(pictureCorners).map(frame);
-  const minU = Math.min(...corners.map(({ u }) => u));
-  const minV = Math.min(...corners.map(({ v }) => v));
-  const toPixel = (point: PlanePoint) => {
-    const { u, v } = frame(point);
-    return { u: u - minU, v: v - minV };
-  };
-  return {
-    yaw: first.yaw,
-    width: Math.ceil(Math.max(...corners.map(({ u }) => u)) - minU),
-    height: Math.ceil(Math.max(...corners.map(({ v }) => v)) - minV),
-    pieces: pieces.map((floor) => {
-      const { u, v } = toPixel(floor.centre);
-      return {
-        floor,
-        left: u - floor.image.width / 2,
-        top: v - floor.image.height / 2,
-        rotate: first.yaw - floor.yaw,
-      };
-    }),
-    toPixel,
-  };
 }

@@ -83,7 +83,7 @@ test("every image a pin style draws is its own hit-detection image, without a ca
   const icons = [
     ...allOf(styles),
     styles.pin("RoadSign", true),
-    styles.pin("RoadSign", false, true, 2),
+    styles.pin("RoadSign", false, true, { number: 2, direction: "down" }),
     styles.cluster(3, "RoadSign", false, true),
   ].flatMap(iconsOf);
   expect(
@@ -107,6 +107,34 @@ test("a found pin uses its disabled frame or dims its normal sprite", async () =
   expect(disabled?.getOpacity()).toBe(1);
   expect(dimmed instanceof Icon && dimmed.getSrc()).toBe(art.images.get("RoadSign")?.src);
   expect(dimmed?.getOpacity()).toBe(0.45);
+});
+
+test("a level badge always carries an arrow, down or up from the floor drawn", () => {
+  const styles = new PinStyles(ART, readMapTokens(document.documentElement), 2, () => "en");
+  const badge = (direction: "down" | "up") => {
+    const icon = iconsOf(styles.pin("RoadSign", false, false, { number: 1, direction })).at(-1);
+    const image = icon?.getImage(2);
+    if (!(image instanceof HTMLCanvasElement)) throw new Error("the badge is not a canvas");
+    return image;
+  };
+  // The rows inked in the leftmost inked column inside the frame: only the arrow's head reaches there.
+  const headRows = (canvas: HTMLCanvasElement) => {
+    const { width, height } = canvas;
+    const data = canvas.getContext("2d")!.getImageData(0, 0, width, height).data;
+    const inked = (x: number, y: number) => data[(y * width + x) * 4]! > 120;
+    const inside = { left: 4, right: width - 4, top: 4, bottom: height - 4 };
+    for (let x = inside.left; x < inside.right; x += 1) {
+      const rows: Array<number> = [];
+      for (let y = inside.top; y < inside.bottom; y += 1) if (inked(x, y)) rows.push(y);
+      if (rows.length > 0) return { rows, middle: height / 2 };
+    }
+    throw new Error("the badge has no ink");
+  };
+  const down = headRows(badge("down"));
+  const up = headRows(badge("up"));
+  expect(down.rows.every((y) => y > down.middle)).toBe(true);
+  expect(up.rows.every((y) => y < up.middle)).toBe(true);
+  expect(badge("down").width).toBe(badge("up").width);
 });
 
 test("a raster picture is drawn at its device size, scaled down by the ratio", async () => {

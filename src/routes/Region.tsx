@@ -43,16 +43,20 @@ import {
   type InteriorIndex,
   type ObjectiveId,
 } from "../data/schema.ts";
-import { FloorPreview } from "../interiors/FloorPreview.tsx";
-import { FootprintLayer } from "../interiors/FootprintLayer.tsx";
-import { InteriorDialog } from "../interiors/InteriorDialog.tsx";
 import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
 import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
 import { shownLevelsAtom } from "../interiors/indoor-state.ts";
+import { levelWords } from "../interiors/level-words.ts";
 import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION } from "../interiors/overlay.ts";
-import { findPlan, indoorAt, isBuilding, settlementCaves, stopOf } from "../interiors/plans.ts";
+import {
+  findPlan,
+  indoorAt,
+  isBuilding,
+  nearestLevel,
+  settlementCaves,
+} from "../interiors/plans.ts";
 import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
-import { entranceFloors, findFloor } from "../interiors/model.ts";
+import { entranceFloors } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
 import { countFeatures, ownSwitchFilters } from "../map/filters.ts";
@@ -60,8 +64,7 @@ import { MapInteractions } from "../map/MapInteractions.tsx";
 import { moveTo, prefersReducedMotion } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
 import { RegionOverview } from "../map/RegionOverview.tsx";
-import type { PreviewTarget } from "../map/selection.ts";
-import { floorMarkers, mapMarkers, type Focus } from "../quests/model.ts";
+import { mapMarkers, markersOnLevels, type Focus } from "../quests/model.ts";
 import { ObjectiveLayer } from "../quests/ObjectiveLayer.tsx";
 import { QuestPanel } from "../quests/QuestPanel.tsx";
 import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
@@ -91,9 +94,8 @@ import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
-import { pairedMerchantOf, withoutPairedPlayers } from "../gwent/pairing.ts";
+import { mapSelection, pairedMerchantOf, withoutPairedPlayers } from "../gwent/pairing.ts";
 import { CatalogFilters } from "../ui/CatalogFilters.tsx";
-import { formatNumber } from "../i18n/numbers.ts";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
 import { PinCycles } from "../ui/PinCycler.tsx";
@@ -175,38 +177,25 @@ function RegionPage(): ReactNode {
   const spoilers = useAtomValue(spoilersAtom);
   const [lastView, setLastView] = useAtom(lastViewAtom(id));
   const [map, setMap] = useState<OlMap>();
-  const [preview, setPreview] = useState<Pick<PreviewTarget, "floor" | "pinned">>();
-  const previewPosition = useRef<Pick<PreviewTarget, "clientX" | "clientY">>({
-    clientX: 0,
-    clientY: 0,
-  });
   const searchField = useRef<HTMLInputElement>(null);
   const ariaKeys = useShortcutAria();
   const [helpOpen, setHelpOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
   const [helpReturnFocus, setHelpReturnFocus] = useState<HTMLElement>();
-  const floorReturnFocus = useRef<HTMLElement | null>(null);
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useAtom(questJournalAtom);
   const journalBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
   const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
-  const { search, setSearch, historyState, openFloor, closeFloor } = useRegionSearch();
+  const { search, setSearch, historyState } = useRegionSearch();
   const { labels, searchEntries } = useAtomValue(regionNamesAtom(id));
   const strings = successOf(stringsResult);
   const region = successOf(result);
   const features = successOf(featuresResult)?.features;
   const selected = features?.find((feature) => feature.id === search.sel);
-  const indoor = useIndoorFloor({
-    index,
-    map,
-    features,
-    selected: selected?.id,
-    labelOf: (feature) => featureLabel(feature, strings, legend),
-    artOf: (pinType) => art?.symbols.get(pinType),
-  });
-  const catalog = useCatalog(id, search.sel, strings, indoor.open !== undefined);
+  const indoor = useIndoorFloor({ index, map });
+  const catalog = useCatalog(id, search.sel, strings);
   const vendor = catalog.vendor?.merchant;
   const gwent = successOf(useDataAtom(gwentAtom));
   const plant = catalog.herb;
@@ -327,10 +316,22 @@ function RegionPage(): ReactNode {
     (containerFloor === undefined
       ? undefined
       : catalog.container?.file.floors[containerFloor]?.floor);
-  const floor =
-    selectedFloor === undefined || index === undefined
+  // An indoor place's floor in words; an entrance stands outdoors and has none.
+  const selectedAt =
+    selectedFloor === undefined || (selected !== undefined && floors.has(selected.id))
       ? undefined
-      : findFloor(index, selectedFloor);
+      : indoorAt(index, selectedFloor);
+  const selectedPlan =
+    index === undefined || selectedFloor === undefined ? undefined : findPlan(index, selectedFloor);
+  const chosenPlan =
+    index === undefined || search.floor === undefined ? undefined : findPlan(index, search.floor);
+  // Go inside leaves the card once the user is in the place's plan at its level; a plan drawn by
+  // zoom alone keeps it, as Go inside still fits the plan and writes the floor.
+  const inside =
+    selectedPlan !== undefined &&
+    selectedFloor !== undefined &&
+    chosenPlan?.id === selectedPlan.id &&
+    shownLevels.get(selectedPlan.id) === nearestLevel(selectedPlan, selectedFloor);
   const indoorPins = {
     levelOf: index === undefined ? noIndoorLevel : indoorLevels(index),
     shown: shownLevels,
@@ -344,18 +345,19 @@ function RegionPage(): ReactNode {
       ? floor
       : undefined;
   };
-  const selectPin = (
-    feature: Pick<Feature, "id" | "position" | "floorId">,
-    move = true,
-    fromDialog = false,
-  ) => {
-    const floor = indoorMaps ? (feature.floorId ?? townCaveFloor(feature)) : undefined;
+  // Without indoor maps the interior Go inside drew stays only while the choices are in it.
+  const selectPin = (feature: Pick<Feature, "id" | "position" | "floorId">, move = true) => {
+    const own = feature.floorId ?? townCaveFloor(feature);
+    const ownPlan = index === undefined || own === undefined ? undefined : findPlan(index, own);
+    const floor =
+      indoorMaps || (ownPlan !== undefined && ownPlan.id === chosenPlan?.id) ? own : undefined;
     setSearch(
-      floor === undefined && !fromDialog ? { sel: feature.id } : { sel: feature.id, floor },
-      {
-        replace: true,
-        state: { floorOpened: false, focusedObjective: undefined },
-      },
+      floor === undefined
+        ? indoorMaps
+          ? { sel: feature.id }
+          : { sel: feature.id, floor: undefined }
+        : { sel: feature.id, floor },
+      { replace: true, state: { focusedObjective: undefined } },
     );
     if (move && map !== undefined) moveTo(map.getView(), [feature.position.x, feature.position.y]);
   };
@@ -368,6 +370,7 @@ function RegionPage(): ReactNode {
     const floor = phase?.interior?.floorId;
     selectPin({ id: merchantId, position: at, ...(floor === undefined ? {} : { floorId: floor }) });
   };
+  // A cycled pin is centred; with indoor maps its plan draws at the zoom, otherwise it goes inside.
   const jumpToPin = (feature: Feature) => {
     const floor = feature.floorId ?? floors.get(feature.id);
     const view = map?.getView();
@@ -379,24 +382,18 @@ function RegionPage(): ReactNode {
     const plan = index === undefined ? undefined : findPlan(index, floor);
     const limit =
       plan !== undefined && isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION;
-    const pictured = plan?.levels.some((level) => level.some(({ id }) => id === floor)) === true;
-    if (indoorMaps && pictured && (view === undefined || view.getMinResolution() <= limit)) {
+    if (
+      indoorMaps &&
+      plan !== undefined &&
+      (view === undefined || view.getMinResolution() <= limit)
+    ) {
       const resolution = view?.getResolution();
       if (resolution !== undefined && resolution > limit) view?.setResolution(limit);
       selectPin({ ...feature, floorId: floor });
     } else {
-      if (view !== undefined) moveTo(view, [feature.position.x, feature.position.y]);
-      indoor.openFloor(floor, feature.id);
+      indoor.goInside(floor, feature.id);
     }
   };
-  const { open } = indoor;
-  // Back and Forward bypass the map's preview handlers.
-  if (open !== undefined && preview !== undefined) setPreview(undefined);
-  const previewFloor =
-    index === undefined || preview === undefined ? undefined : findFloor(index, preview.floor);
-  // The preview numbers floors as the dialog does, by the plan's choices.
-  const previewPlan =
-    index === undefined || preview === undefined ? undefined : findPlan(index, preview.floor);
   const focusSearch = () => searchField.current?.focus();
   const toggleFilters = () => setFiltersOpen((open) => !open);
   const toggleQuests = () => {
@@ -419,11 +416,9 @@ function RegionPage(): ReactNode {
       map?.getTargetElement()?.focus({ preventScroll: true });
     setSearch({ sel: undefined }, { replace: true, state: { focusedObjective: undefined } });
   };
-  const previewShown = previewFloor !== undefined;
-  const dialogOpen = open !== undefined || helpOpen || progressOpen;
+  const dialogOpen = helpOpen || progressOpen;
   let close: (() => void) | undefined;
-  // Leave Escape to the preview's document listener while it is shown.
-  if (!dialogOpen && !previewShown) {
+  if (!dialogOpen) {
     if (selected !== undefined) close = clearSelection;
     else if (!desktop && filtersOpen) close = () => setFiltersOpen(false);
     else if (search.sel !== undefined) close = clearSelection;
@@ -439,8 +434,8 @@ function RegionPage(): ReactNode {
           searchPalette: dialogOpen ? undefined : focusSearch,
           close,
           filters: dialogOpen || desktop ? undefined : toggleFilters,
-          floorDown: helpOpen || progressOpen ? undefined : indoor.floorDown,
-          floorUp: helpOpen || progressOpen ? undefined : indoor.floorUp,
+          floorDown: dialogOpen ? undefined : indoor.floorDown,
+          floorUp: dialogOpen ? undefined : indoor.floorUp,
           help: dialogOpen ? undefined : showHelp,
           quests: dialogOpen || quests === undefined ? undefined : toggleQuests,
           markFound:
@@ -468,6 +463,7 @@ function RegionPage(): ReactNode {
           />
         </div>
         <div
+          data-map-cover="left"
           className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-(--spacing-w3-legend-wide) lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
         >
           <SearchBox
@@ -487,14 +483,19 @@ function RegionPage(): ReactNode {
                 const point = catalog.selectHerb(entry.id);
                 if (point !== undefined) {
                   const { floorId, ...place } = point;
-                  selectPin({ ...place, ...(floorId === undefined ? {} : { floorId }) });
+                  if (floorId === undefined) selectPin(place);
+                  else indoor.goInside(floorId, place.id);
                 }
                 return;
               }
               const feature =
                 pinById(entry.id) ??
                 pinById(pairedMerchantOf(gwent, catalog.merchants, filters, featureId(entry.id)));
-              if (feature !== undefined) selectPin(feature);
+              // An entrance or an indoor place goes inside, as a press on its pin does.
+              const inner =
+                feature === undefined ? undefined : (floors.get(feature.id) ?? feature.floorId);
+              if (feature !== undefined && inner !== undefined) indoor.goInside(inner, feature.id);
+              else if (feature !== undefined) selectPin(feature);
               else {
                 const id = catalog.searchMerchants.find((merchant) => merchant.id === entry.id)?.id;
                 if (id !== undefined) setSearch({ sel: featureId(id) }, { replace: true });
@@ -504,6 +505,7 @@ function RegionPage(): ReactNode {
         </div>
         <Collapsible
           ref={journalBox}
+          data-map-cover={questsOpen ? "right" : undefined}
           open={questsOpen}
           onOpenChange={setQuestsOpen}
           className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-16.25 lg:right-w3-journal-right lg:bottom-(--spacing-w3-journal-bottom) lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
@@ -574,7 +576,7 @@ function RegionPage(): ReactNode {
           </div>
           <CollapsiblePanel
             keepMounted
-            render={<section aria-label={t("filters.heading")} />}
+            render={<section aria-label={t("filters.heading")} data-map-cover="left" />}
             className={`${PART} lg:bottom-46.25 lg:left-15`}
           >
             <div
@@ -633,9 +635,6 @@ function RegionPage(): ReactNode {
           }}
         >
           {index === undefined ? null : (
-            <FootprintLayer index={index} hovered={previewFloor?.floor.id} />
-          )}
-          {index === undefined ? null : (
             <IndoorMaps
               index={index}
               baseUrl={region.baseUrl}
@@ -646,7 +645,7 @@ function RegionPage(): ReactNode {
             <FeatureLayer
               features={mapPins}
               filters={filters}
-              selected={search.sel}
+              selected={mapSelection(search.sel, mapPins, gwent)}
               art={art}
               labels={labels}
               placeNames={placeNames}
@@ -687,11 +686,11 @@ function RegionPage(): ReactNode {
           )}
           {quests === undefined ? null : (
             <ObjectiveLayer
-              markers={mapMarkers(
-                quests.quests,
+              markers={markersOnLevels(
+                mapMarkers(quests.quests, search.quest, spoilers, filters.hiddenQuestTypes ?? []),
+                (floor) => indoorAt(index, floor),
+                shownLevels,
                 search.quest,
-                spoilers,
-                filters.hiddenQuestTypes ?? [],
               ).flatMap((marker) => {
                 const key =
                   marker.source === "start"
@@ -706,36 +705,19 @@ function RegionPage(): ReactNode {
               })}
             />
           )}
-          {open === undefined ? (
-            <MapInteractions
-              floorOf={(feature) => floors.get(feature)}
-              onSelect={(id) => {
-                const feature = pinById(id);
-                if (feature === undefined)
-                  setSearch({ sel: id }, { replace: true, state: { focusedObjective: undefined } });
-                else selectPin(feature, false);
-              }}
-              onOpen={indoor.openFloor}
-              onPreview={(target) => {
-                if (target === undefined || indoor.previewQuiet(target.floor)) {
-                  setPreview(undefined);
-                  // A tap on a drawn plan has no preview to show, so it opens the plan.
-                  if (target?.pinned === true) indoor.openFloor(target.floor);
-                  return;
-                }
-                const { floor, pinned, clientX, clientY } = target;
-                previewPosition.current = { clientX, clientY };
-                setPreview((current) =>
-                  current?.floor === floor && current.pinned === pinned
-                    ? current
-                    : { floor, pinned },
-                );
-              }}
-              onEnter={() => {
-                if (selectedFloor !== undefined) openFloor(selectedFloor);
-              }}
-            />
-          ) : null}
+          <MapInteractions
+            floorOf={(feature) => floors.get(feature)}
+            onSelect={(id) => {
+              const feature = pinById(id);
+              if (feature === undefined)
+                setSearch({ sel: id }, { replace: true, state: { focusedObjective: undefined } });
+              else selectPin(feature, false);
+            }}
+            onGoInside={indoor.goInside}
+            onEnter={() => {
+              if (selectedFloor !== undefined) indoor.goInside(selectedFloor);
+            }}
+          />
           {/* Below the desktop layout the card sits in the page, not over the map. */}
           <RegionOverview region={region} card={desktop ? cardBox : null} />
         </AtlasMap>
@@ -789,11 +771,18 @@ function RegionPage(): ReactNode {
           <div
             key={vendor?.id ?? search.sel}
             ref={setCardBox}
+            data-map-cover="bottom"
             className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--spacing-w3-edge-gutter))] lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:overflow-y-auto lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
           >
             <FeatureCard
               ref={revealOnPhone}
               title={selectedLabel}
+              level={
+                selectedAt === undefined
+                  ? undefined
+                  : levelWords(t, selectedAt, i18n.resolvedLanguage)
+              }
+              levelNote={selectedAt?.unpictured === true ? t("interior.unpictured") : undefined}
               feature={selected}
               merchant={vendor?.id}
               guideTitle={guideTitle}
@@ -805,14 +794,6 @@ function RegionPage(): ReactNode {
                     data-details
                     className="mt-4 grid max-h-56 gap-2 overflow-y-auto overscroll-y-contain px-3.5 text-w3-body w3-type-counter phone-map:max-h-64 lg:max-h-72"
                   >
-                    {floor === undefined ? null : (
-                      <p>
-                        {t("catalog.floor", {
-                          name: t("interior.title"),
-                          number: formatNumber(floor.number, i18n.language),
-                        })}
-                      </p>
-                    )}
                     {vendor === undefined ? null : (
                       <MerchantDetails
                         merchant={vendor}
@@ -833,53 +814,16 @@ function RegionPage(): ReactNode {
                   </div>
                 )
               }
-              onOpen={
-                selectedFloor === undefined
+              onGoInside={
+                selectedFloor === undefined || inside
                   ? undefined
-                  : (event) => {
-                      floorReturnFocus.current = event.currentTarget;
-                      openFloor(selectedFloor);
-                    }
+                  : () => indoor.goInside(selectedFloor)
               }
               onClose={clearSelection}
             />
           </div>
         )}
-        {open === undefined && preview !== undefined && previewFloor !== undefined ? (
-          <FloorPreview
-            key={preview.floor}
-            found={
-              previewPlan === undefined
-                ? previewFloor
-                : { ...previewFloor, number: stopOf(previewPlan, preview.floor) + 1 }
-            }
-            total={previewPlan?.stops.length}
-            baseUrl={region.baseUrl}
-            position={previewPosition}
-            pinned={preview.pinned}
-            onOpen={() => openFloor(preview.floor)}
-          />
-        ) : null}
       </div>
-      <InteriorDialog
-        open={open}
-        baseUrl={region.baseUrl}
-        name={indoor.name}
-        markers={quest === undefined ? undefined : floorMarkers(quest, revealed, strings)}
-        index={index}
-        entrances={indoor.entrances}
-        pins={indoor.pins}
-        foundOn={catalog.foundOn}
-        onFound={(feature) => selectPin(feature, true, true)}
-        onPin={indoor.showPin}
-        onFloorChange={indoor.changeFloor}
-        onClose={closeFloor}
-        finalFocus={() => {
-          const opener = floorReturnFocus.current;
-          floorReturnFocus.current = null;
-          return opener?.isConnected ? opener : map?.getTargetElement();
-        }}
-      />
     </div>
   );
   return <FeatureProgressAliases value={catalog.progressAliases}>{screen}</FeatureProgressAliases>;

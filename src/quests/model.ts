@@ -16,6 +16,7 @@ import type {
   StringsFile,
   WorldPosition,
 } from "../data/schema.ts";
+import { levelShown, type IndoorAt, type LevelBadge } from "../interiors/plans.ts";
 import type { SearchEntry } from "../search/index.ts";
 
 export interface Marker {
@@ -28,6 +29,8 @@ export interface Marker {
   readonly floorId: FloorId | undefined;
   readonly featureId: FeatureId | undefined;
   readonly found?: boolean;
+  // The floor, when it is not the one drawn at the marker's spot.
+  readonly level?: LevelBadge;
   // A start's map pin.
   readonly pin?: QuestStartPin;
 }
@@ -45,12 +48,6 @@ export interface Focus {
   readonly x: number;
   readonly y: number;
   readonly sel: FeatureId | undefined;
-}
-
-export interface FloorMarker {
-  readonly floorId: FloorId;
-  readonly position: WorldPosition;
-  readonly label: string;
 }
 
 export function visibleObjectives(quest: Quest, revealed: boolean): ReadonlyArray<QuestObjective> {
@@ -175,6 +172,22 @@ export function mapMarkers(
   ];
 }
 
+// docs/ui.md, 6.17: a marker obeys the level filter as a pin does, but the chosen quest's own stay,
+// with their floor's badge.
+export function markersOnLevels(
+  markers: ReadonlyArray<Marker>,
+  levelOf: (floor: FloorId) => IndoorAt | undefined,
+  shown: ReadonlyMap<string, number>,
+  quest: QuestId | undefined,
+): ReadonlyArray<Marker> {
+  return markers.flatMap((marker) => {
+    const at = marker.floorId === undefined ? undefined : levelOf(marker.floorId);
+    const { hidden, badge } = levelShown(at, shown);
+    if (hidden && marker.quest !== quest) return [];
+    return [badge === undefined ? marker : { ...marker, level: badge }];
+  });
+}
+
 export function entranceFor(
   interiors: ReadonlyArray<FloorOwner>,
   floorId: FloorId,
@@ -196,27 +209,6 @@ export function focusOf(
     marker.floorId === undefined ? undefined : entranceFor(interiors, marker.floorId);
   const { x, y } = entrance?.position ?? marker.position;
   return { x, y, sel: entrance?.featureId ?? marker.featureId };
-}
-
-export function floorMarkers(
-  quest: Quest,
-  revealed: boolean,
-  strings: StringsFile | undefined,
-): ReadonlyArray<FloorMarker> {
-  const markers = visibleObjectives(quest, revealed).flatMap((objective) => {
-    const label = textOf(strings, objective.textStringId);
-    if (label === undefined) return [];
-    return markersOf(quest.id, objective.id, objective.locations).flatMap(({ floorId, position }) =>
-      floorId === undefined ? [] : [{ floorId, position, label }],
-    );
-  });
-  return Arr.dedupeWith(
-    markers,
-    (left, right) =>
-      left.floorId === right.floorId &&
-      left.label === right.label &&
-      samePosition(left.position, right.position),
-  );
 }
 
 export function questEntries(

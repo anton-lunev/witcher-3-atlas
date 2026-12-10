@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import Feature, { type FeatureLike } from "ol/Feature";
 import { asArray } from "ol/color";
 import Circle from "ol/geom/Circle";
@@ -12,7 +13,8 @@ import Style from "ol/style/Style";
 import { OBJECTIVE_LAYER_Z } from "../map/layer-order.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { FOUND_OPACITY } from "../map/pin-symbols.ts";
-import { pictureIcon } from "../map/symbols.ts";
+import type { LevelBadge } from "../interiors/plans.ts";
+import { levelBadgeIcon, pictureIcon } from "../map/symbols.ts";
 import { readMapTokens, type MapTokens } from "../map/tokens.ts";
 import type { Marker } from "./model.ts";
 
@@ -74,6 +76,7 @@ function featureOf(marker: Marker): Feature<Geometry> {
     conditional: marker.conditional,
     found: marker.found,
     pin: marker.pin,
+    level: marker.level,
   });
 }
 
@@ -83,6 +86,35 @@ const layerStyles = new WeakMap<
 >();
 const layerArt = new WeakMap<VectorLayer<VectorSource>, PinArtSet>();
 const pinStyles = new WeakMap<VectorLayer<VectorSource>, Map<string, Style | undefined>>();
+const badgeStyles = new WeakMap<VectorLayer<VectorSource>, Map<string, Style>>();
+
+// An area's badge sits at its centre, as a point's does.
+// A badge sits by a point's dot and at an area's centre, beside the area's pin.
+const markerCentre = (feature: FeatureLike) => centreOf(feature) ?? feature.getGeometry();
+
+function isLevel(level: unknown): level is LevelBadge {
+  return typeof level === "object" && level !== null && "number" in level && "direction" in level;
+}
+
+function badgeStyle(layer: VectorLayer<VectorSource>, level: LevelBadge): Style {
+  const language = i18next.language;
+  const key = `${level.direction}${level.number}|${language}`;
+  let styles = badgeStyles.get(layer);
+  if (styles === undefined) {
+    styles = new Map();
+    badgeStyles.set(layer, styles);
+  }
+  let style = styles.get(key);
+  if (style === undefined) {
+    const tokens = readMapTokens(document.documentElement);
+    style = new Style({
+      geometry: markerCentre,
+      image: levelBadgeIcon(level, DOT_RADIUS, tokens, window.devicePixelRatio, language),
+    });
+    styles.set(key, style);
+  }
+  return style;
+}
 
 // Draws an area start's pin at its circle's centre.
 const centreOf = (feature: FeatureLike): Geometry | undefined => {
@@ -134,23 +166,37 @@ export function createObjectiveLayer(
     style: (feature: FeatureLike): Style | Array<Style> | undefined => {
       const kind: unknown = feature.get("kind");
       if (!isKind(kind)) return undefined;
+      // An area start draws its shape under its pin.
       const pin = pinStyle(layer, feature);
-      if (pin !== undefined && kind !== "area") return pin;
-      let styles = layerStyles.get(layer);
-      if (styles === undefined) {
-        const tokens = readMapTokens(document.documentElement);
-        styles = [stylesOf(tokens, 1), stylesOf(tokens, FOUND_OPACITY)];
-        layerStyles.set(layer, styles);
-      }
-      const shape =
-        styles[feature.get("found") === true ? 1 : 0][kind][
-          feature.get("conditional") === true ? 1 : 0
-        ];
-      return pin === undefined ? shape : [shape, pin];
+      const shapes =
+        pin === undefined
+          ? [shapeStyle(layer, feature, kind)]
+          : kind === "area"
+            ? [shapeStyle(layer, feature, kind), pin]
+            : [pin];
+      const level: unknown = feature.get("level");
+      if (isLevel(level)) return [...shapes, badgeStyle(layer, level)];
+      return shapes.length === 1 ? shapes[0] : shapes;
     },
   });
   if (art !== undefined) layerArt.set(layer, art);
   return layer;
+}
+
+function shapeStyle(
+  layer: VectorLayer<VectorSource>,
+  feature: FeatureLike,
+  kind: Marker["kind"],
+): Style {
+  let styles = layerStyles.get(layer);
+  if (styles === undefined) {
+    const tokens = readMapTokens(document.documentElement);
+    styles = [stylesOf(tokens, 1), stylesOf(tokens, FOUND_OPACITY)];
+    layerStyles.set(layer, styles);
+  }
+  return styles[feature.get("found") === true ? 1 : 0][kind][
+    feature.get("conditional") === true ? 1 : 0
+  ];
 }
 
 export function setObjectiveArt(
@@ -166,6 +212,7 @@ export function setObjectiveArt(
 
 export function refreshObjectiveTokens(layer: VectorLayer<VectorSource>): void {
   layerStyles.delete(layer);
+  badgeStyles.delete(layer);
   layer.changed();
 }
 

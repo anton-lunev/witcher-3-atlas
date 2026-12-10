@@ -20,7 +20,7 @@ test("a bridge loaded after the first render finds the components already on the
     en.search.label,
     en.quests.heading,
     en.shortcuts.open,
-    en.feature.open,
+    en.feature.goInside,
     en.feature.close,
   ]) {
     expect(labels, `${label} is missing from the snapshot`).toContain(label);

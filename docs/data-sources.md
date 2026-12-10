@@ -1454,7 +1454,7 @@ Badges on any container: `quest` when it always holds a quest item, `relic` when
 
 The featured file holds the notable containers and those with a pin, with its own template, layer and floor lists, so the map can show them without loading the full file (C6). Its `total` is the full file's container count, so the filter panel shows the count before the full file loads. It is a file of its own rather than part of the features file because `Feature` is a pin with a symbol and a legend row; a container is not, and keeping the features file unchanged keeps the pin pipeline and its tests unchanged.
 
-`container-floors.<hash>.json` projects indoor positions, floor IDs, container kinds and pin links. The region manifest lists its independently hashed path as `containerFloors`. The floor dialog can list those positions before requesting container contents.
+`container-floors.<hash>.json` projects indoor positions, floor IDs, container kinds and pin links. The region manifest lists its independently hashed path as `containerFloors`. The app no longer reads it: the floor dialog that listed those positions was removed on 2026-12-09, and its removal is a follow-up in the atlas plan.
 
 ### Randomness
 

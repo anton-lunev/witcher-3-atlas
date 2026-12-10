@@ -29,6 +29,10 @@ export function FeatureCard({
   ...props
 }: {
   readonly title: string;
+  // An indoor place's floor in words.
+  readonly level?: string | undefined;
+  // Said under the floor when the game has no plan of it.
+  readonly levelNote?: string | undefined;
   readonly feature?: Feature | undefined;
   readonly details?: ReactNode;
   // The merchant the card shows, whose Gwent games the card then adds.
@@ -36,7 +40,7 @@ export function FeatureCard({
   readonly guideTitle?: string | undefined;
   readonly progressKey?: string | undefined;
   readonly progressShortcut?: string | undefined;
-  readonly onOpen: MouseEventHandler<HTMLElement> | undefined;
+  readonly onGoInside: MouseEventHandler<HTMLElement> | undefined;
   readonly onClose: () => void;
   readonly ref?: Ref<HTMLElement>;
 }): ReactNode {
@@ -46,6 +50,9 @@ export function FeatureCard({
     <section
       ref={ref}
       aria-label={t("feature.card")}
+      aria-description={
+        props.levelNote === undefined ? props.level : `${props.level ?? ""} ${props.levelNote}`
+      }
       className={`${PANEL} w-full max-w-full lg:w-155`}
     >
       <div className="relative">
@@ -62,6 +69,12 @@ export function FeatureCard({
           {props.title}
         </h3>
       </div>
+      {props.level === undefined ? null : (
+        <p className="mt-3.25 px-3.5 text-center text-w3-title w3-type-counter">{props.level}</p>
+      )}
+      {props.levelNote === undefined ? null : (
+        <p className="px-3.5 text-center text-w3-sub w3-type-counter">{props.levelNote}</p>
+      )}
       {props.feature === undefined ? null : <FeatureDetails feature={props.feature} />}
       {props.details}
       {props.feature?.pinType === "GwentPlayer" ? (
@@ -70,9 +83,9 @@ export function FeatureCard({
         <GwentPlayerSection merchant={props.merchant} />
       )}
       <div className="mt-9.5 mb-4 flex min-h-12 flex-wrap items-start justify-center gap-3 px-2.5 [[data-details]+&]:mt-4">
-        {props.onOpen === undefined ? null : (
-          <Button className={TEXT_BUTTON} aria-haspopup="dialog" onClick={props.onOpen}>
-            {t("feature.open")}
+        {props.onGoInside === undefined ? null : (
+          <Button className={TEXT_BUTTON} onClick={props.onGoInside}>
+            {t("feature.goInside")}
           </Button>
         )}
         <Button className={TEXT_BUTTON} onClick={props.onClose}>

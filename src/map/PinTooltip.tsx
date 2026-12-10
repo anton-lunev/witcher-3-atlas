@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import {
   DEFAULT_LOCALE,
+  interiorsAtom,
   legendAtom,
   stringsAtom,
   successOf,
@@ -8,12 +10,16 @@ import {
 } from "../data/atlas-data.ts";
 import { featureLabel } from "../data/names.ts";
 import type { Feature } from "../data/schema.ts";
+import { levelWords } from "../interiors/level-words.ts";
+import { indoorAt } from "../interiors/plans.ts";
+import { useRegionParam } from "../state/url.ts";
 import { PANEL } from "../ui/classes.ts";
 
 // docs/ui.md section 12: beside the pin's symbol, as the cluster card sits beside its badge.
 const TIP_OFFSET = 20;
 
-// The name a hovered pin's card would show, beside the pin and kept inside the map's box.
+// The name a hovered pin's card would show, and an indoor pin's floor, beside the pin and kept
+// inside the map's box.
 export function PinTooltip(props: {
   readonly feature: Feature;
   readonly x: number;
@@ -22,7 +28,12 @@ export function PinTooltip(props: {
   const box = useRef<HTMLDivElement>(null);
   const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
   const legend = successOf(useDataAtom(legendAtom));
+  const index = successOf(useDataAtom(interiorsAtom(useRegionParam())));
+  const { t, i18n } = useTranslation();
   const name = featureLabel(props.feature, strings, legend);
+  const at = indoorAt(index, props.feature.floorId);
+  const level = at === undefined ? undefined : levelWords(t, at, i18n.resolvedLanguage);
+  const note = at?.unpictured === true ? t("interior.unpictured") : undefined;
   const { x, y } = props;
   useLayoutEffect(() => {
     const tip = box.current;
@@ -34,7 +45,7 @@ export function PinTooltip(props: {
     const top = Math.min(y - height / 2, area.clientHeight - height);
     tip.style.left = `${Math.round(Math.max(left, 0))}px`;
     tip.style.top = `${Math.round(Math.max(top, 0))}px`;
-  }, [x, y, name]);
+  }, [x, y, name, level, note]);
   return (
     <div
       ref={box}
@@ -42,6 +53,8 @@ export function PinTooltip(props: {
       className={`${PANEL} pointer-events-none absolute z-20 px-2.5 py-1 whitespace-nowrap w3-pin-label`}
     >
       {name}
+      {level === undefined ? null : <span className="block text-w3-sub">{level}</span>}
+      {note === undefined ? null : <span className="block text-w3-sub">{note}</span>}
     </div>
   );
 }

@@ -80,7 +80,11 @@ export function RegionOverview(props: {
   const extent = layerExtent(props.region.manifest);
   const aspect = getWidth(extent) / getHeight(extent);
   return (
-    <div className="pointer-events-none absolute right-2.5 bottom-2.5 z-12 flex flex-col items-end gap-1 phone-map:max-lg:bottom-12 lg:right-w3-journal-right lg:bottom-17">
+    // Under the open journal, the overview takes the journal's column; closed, it still covers the right.
+    <div
+      data-map-cover="right"
+      className="pointer-events-none absolute right-2.5 bottom-2.5 z-12 flex flex-col items-end gap-1 phone-map:max-lg:bottom-12 lg:right-w3-journal-right lg:bottom-17"
+    >
       {requested ? (
         <div
           ref={frame}

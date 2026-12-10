@@ -2,10 +2,12 @@ import Circle from "ol/geom/Circle";
 import Point from "ol/geom/Point";
 import type VectorLayer from "ol/layer/Vector";
 import type VectorSource from "ol/source/Vector";
+import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { mapMarkers } from "../../src/quests/model.ts";
+import { FloorId, QuestId, WorldPosition } from "../../src/data/schema.ts";
+import { mapMarkers, markersOnLevels, type Marker } from "../../src/quests/model.ts";
 import { createObjectiveLayer, setObjectiveMarkers } from "../../src/quests/objective-layer.ts";
-import { index, q1 } from "./data.ts";
+import { index, Q1, Q2, q1 } from "./data.ts";
 
 const drawn = (layer: VectorLayer<VectorSource>): ReadonlyArray<string> =>
   layer
@@ -53,4 +55,50 @@ test("a revealed quest adds its later stages, and unresolved objectives add noth
   ]);
   setObjectiveMarkers(layer, mapMarkers(index.quests, undefined, [], ["secondary", "contract"]));
   expect(drawn(layer)).toEqual([]);
+});
+
+test("a marker obeys the level filter, but the chosen quest's own keep their badge", () => {
+  const prison = Schema.decodeSync(FloorId)("prison.1");
+  const cell = Schema.decodeSync(FloorId)("prison.3");
+  const quest = Schema.decodeSync(QuestId)(Q1);
+  const other = Schema.decodeSync(QuestId)(Q2);
+  const marker = (owner: QuestId, floorId: FloorId): Marker => ({
+    quest: owner,
+    source: "start",
+    kind: "point",
+    position: Schema.decodeSync(WorldPosition)({ x: 0, y: 0, z: 0 }),
+    radius: 0,
+    conditional: false,
+    floorId,
+    featureId: undefined,
+  });
+  const levelOf = (floor: FloorId) => ({
+    plan: "prison",
+    level: floor === cell ? 2 : 0,
+    number: floor === cell ? 3 : 1,
+    place: floor === cell ? ("above" as const) : ("ground" as const),
+    building: true,
+    unpictured: false,
+    levelNumbers: [1, 2, 3],
+  });
+  const markers = [marker(quest, cell), marker(other, cell), marker(other, prison)];
+  const drawnGround = new Map([["prison", 0]]);
+  expect(
+    markersOnLevels(markers, levelOf, drawnGround, quest).map(({ quest, floorId, level }) => [
+      quest,
+      floorId,
+      level,
+    ]),
+  ).toEqual([
+    [quest, cell, { number: 3, direction: "up" }],
+    [other, prison, undefined],
+  ]);
+  // The cell's level drawn: the ground floor's marker of another quest hides in turn.
+  expect(
+    markersOnLevels(markers, levelOf, new Map([["prison", 2]]), quest).map(({ level }) => level),
+  ).toEqual([undefined, undefined]);
+  // Outdoors, a floor upstairs says so.
+  expect(markersOnLevels(markers, levelOf, new Map(), undefined).map(({ level }) => level)).toEqual(
+    [{ number: 3, direction: "up" }, { number: 3, direction: "up" }, undefined],
+  );
 });

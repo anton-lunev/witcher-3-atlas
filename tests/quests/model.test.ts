@@ -3,7 +3,6 @@ import { expect, test } from "vitest";
 import { FloorId, QuestId, QuestLocation, WorldPosition } from "../../src/data/schema.ts";
 import {
   entranceFor,
-  floorMarkers,
   focusOf,
   hiddenCount,
   mapMarkers,
@@ -218,50 +217,6 @@ test("an indoor objective leads to its entrance, an outdoor one to itself, and a
     sel: undefined,
   });
   expect(focusOf(errand!.objectives[3]!, q1, interiors)).toBeUndefined();
-});
-
-test("floor markers exist only for visible indoor objectives and carry the objective's text", () => {
-  expect(floorMarkers(errand!, false, strings)).toEqual([]);
-  expect(floorMarkers(errand!, true, strings)).toEqual([
-    {
-      floorId: "vault-floor",
-      position: { x: 170, y: -170, z: 5 },
-      label: "Find the strongbox in the vault.",
-    },
-    { floorId: "vault-floor", position: { x: 180, y: -160, z: 5 }, label: "Open the sealed door." },
-  ]);
-  expect(floorMarkers(contract!, true, strings)).toEqual([]);
-});
-
-test("floor markers merge by floor, text and all three coordinates across objectives", () => {
-  const [strongbox, door] = [errand!.objectives[2]!, errand!.objectives[5]!];
-  const point = strongbox.locations[0]!;
-  if (point._tag !== "Point") throw new Error("Expected an indoor point");
-  const upstairs = Schema.decodeSync(FloorId)("upstairs");
-  const above = Schema.decodeSync(WorldPosition)({ ...point.position, z: point.position.z + 1 });
-  const quest = {
-    ...errand!,
-    objectives: [
-      strongbox,
-      {
-        ...door,
-        textStringId: strongbox.textStringId,
-        locations: [
-          { ...point, position: { ...point.position } },
-          { ...point, floorId: upstairs },
-          { ...point, position: above },
-        ],
-      },
-      { ...errand!.objectives[3]!, locations: [point] },
-    ],
-  };
-  const label = "Find the strongbox in the vault.";
-  expect(floorMarkers(quest, true, strings)).toEqual([
-    { floorId: vaultFloor, label, position: point.position },
-    { floorId: upstairs, label, position: point.position },
-    { floorId: vaultFloor, label, position: above },
-    { floorId: vaultFloor, label: "Wait until dusk.", position: point.position },
-  ]);
 });
 
 test("the search entries are quest titles and nothing else", () => {

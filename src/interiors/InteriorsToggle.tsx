@@ -9,11 +9,10 @@ import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 export function InteriorsToggle(): ReactNode {
   const { t } = useTranslation();
   const [shown, setShown] = useAtom(interiorsOnMapAtom);
-  const { search, historyState, writeSearch } = useRegionSearch();
+  const { search, writeSearch } = useRegionSearch();
   const change = (next: boolean) => {
-    // The level drawn on the map would otherwise open as the floor dialog, so it leaves the URL
-    // before indoor maps turn off.
-    if (!next && search.floor !== undefined && historyState?.floorOpened !== true) {
+    // Turning indoor maps off leaves the plan: the chosen floor would keep its plan drawn.
+    if (!next && search.floor !== undefined) {
       void writeSearch({ floor: undefined }, { replace: true }).then(() => setShown(false));
       return;
     }
