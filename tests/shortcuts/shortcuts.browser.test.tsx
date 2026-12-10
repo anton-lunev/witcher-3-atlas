@@ -34,6 +34,7 @@ const ALL: Readonly<Record<ShortcutId, (() => void) | undefined>> = {
   floorUp: record("floorUp"),
   help: record("help"),
   quests: record("quests"),
+  markFound: record("markFound"),
   worldMap: record("worldMap"),
 };
 beforeEach(() => {
@@ -58,7 +59,7 @@ test("MapShortcuts registers each entry once, and an entry without a handler as 
   await expect
     .element(page.getByTestId("registrations"))
     .toHaveTextContent(
-      "close:on,filters:on,floorDown:off,floorUp:off,help:on,quests:on,search:on,searchPalette:on,worldMap:on",
+      "close:on,filters:on,floorDown:off,floorUp:off,help:on,markFound:on,quests:on,search:on,searchPalette:on,worldMap:on",
     );
   await userEvent.keyboard("[[]");
   expect(calls).toEqual([]);
@@ -66,7 +67,7 @@ test("MapShortcuts registers each entry once, and an entry without a handler as 
 
 test("each key calls its handler", async () => {
   await withKeys(<MapShortcuts handlers={ALL} />);
-  await userEvent.keyboard("/{Control>}k{/Control}{Escape}lf[[]? ");
+  await userEvent.keyboard("/{Control>}k{/Control}{Escape}lf[[]?m ");
   // L no longer has a shortcut: the one base map has no layer to switch (docs/ui.md section 6.6)
   expect(calls).toEqual([
     "search",
@@ -76,6 +77,7 @@ test("each key calls its handler", async () => {
     "floorDown",
     "floorUp",
     "help",
+    "markFound",
     "worldMap",
   ]);
 });
@@ -154,6 +156,7 @@ test("the help lists every shortcut with its key, and its checkbox stores the ch
     [en.shortcuts.floorUp, "]"],
     [en.shortcuts.help, "?"],
     [en.shortcuts.quests, "Q"],
+    [en.progress.shortcut, "M"],
     [en.shortcuts.worldMap, "Space"],
   ]);
   const box = page.getByRole("checkbox", { name: en.shortcuts.singleKeys });

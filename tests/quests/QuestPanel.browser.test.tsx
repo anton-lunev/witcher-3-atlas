@@ -15,7 +15,7 @@ import { TrackerRow, TrackerTitle } from "../../src/quests/QuestTracker.tsx";
 import { QuestTypeFilter } from "../../src/quests/QuestTypeFilter.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { expectHover, gameSymbols } from "../browser.ts";
-import { Q1, entrance, index, interiors, q1, strings } from "./data.ts";
+import { Q1, entrance, errand, index, interiors, q1, strings } from "./data.ts";
 
 beforeAll(async () => {
   await i18nReady;
@@ -86,7 +86,7 @@ test("the journal toggle and the return action are individually named", async ()
     en.quests.reveal,
     "Read the notice at the crossing.",
   ]) {
-    await expectHover(button(name));
+    await expectHover(page.getByRole("button", { name, exact: true }));
   }
 });
 
@@ -145,7 +145,7 @@ test("a region with no quests explains why the journal is empty", async () => {
 test("choosing a quest reports its ID", async () => {
   const onSelect = vi.fn();
   await show(undefined, onSelect);
-  const quest = button("The Fixture Errand");
+  const quest = page.getByRole("button", { name: "The Fixture Errand", exact: true });
   const gradients = () =>
     [...quest.element().querySelectorAll('img[src*="questRowGradient"]')].map(
       (gradient) => getComputedStyle(gradient).opacity,
@@ -258,10 +258,16 @@ test("choosing an objective reports where the map should go", async () => {
   const onFocus = vi.fn();
   await show(q1, vi.fn(), onFocus);
   await page.getByRole("button", { name: "Search the old orchard." }).click();
-  expect(onFocus).toHaveBeenLastCalledWith({ x: 120, y: -80, sel: undefined });
+  expect(onFocus).toHaveBeenLastCalledWith(
+    { x: 120, y: -80, sel: undefined },
+    errand?.objectives[1]?.id,
+  );
   await reveal();
   await page.getByRole("button", { name: "Find the strongbox in the vault." }).click();
-  expect(onFocus).toHaveBeenLastCalledWith({ x: 145, y: -170, sel: entrance });
+  expect(onFocus).toHaveBeenLastCalledWith(
+    { x: 145, y: -170, sel: entrance },
+    errand?.objectives[2]?.id,
+  );
 });
 
 test("the back button clears the choice", async () => {

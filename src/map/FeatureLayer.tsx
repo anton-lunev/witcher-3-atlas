@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import type { Feature, FeatureId } from "../data/schema.ts";
-import { groupPinsAtom, type Filters } from "../state/preferences.ts";
+import { FeatureProgressAliases } from "../state/feature-progress.ts";
+import { filtersAtom, groupPinsAtom, type Filters } from "../state/preferences.ts";
+import { progressAtom } from "../state/progress-storage.ts";
 import {
   createFeatureLayer,
   refreshLayerTokens,
@@ -11,6 +13,7 @@ import {
   setLayerGrouping,
   setLayerIndoor,
   setLayerLabels,
+  setLayerProgress,
   setLayerSelection,
   setLayerSplitResolution,
   splitResolution,
@@ -31,6 +34,9 @@ export function FeatureLayer(props: {
 }): null {
   const map = useMap();
   const grouped = useAtomValue(groupPinsAtom);
+  const hideFound = useAtomValue(filtersAtom).hideFound === true;
+  const aliases = use(FeatureProgressAliases);
+  const progress = useAtomValue(progressAtom);
   const [layer] = useState(() =>
     createFeatureLayer(props.features, props.filters, props.art, props.forceGrouping),
   );
@@ -64,6 +70,9 @@ export function FeatureLayer(props: {
   useEffect(() => {
     setLayerLabels(layer, props.labels);
   }, [layer, props.labels]);
+  useEffect(() => {
+    setLayerProgress(layer, progress, aliases, hideFound);
+  }, [layer, progress, aliases, hideFound]);
   useEffect(() => {
     setLayerIndoor(layer, props.indoor);
   }, [layer, props.indoor]);

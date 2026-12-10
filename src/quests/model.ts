@@ -25,6 +25,7 @@ export interface Marker {
   readonly conditional: boolean;
   readonly floorId: FloorId | undefined;
   readonly featureId: FeatureId | undefined;
+  readonly found?: boolean;
 }
 
 export interface FloorOwner {

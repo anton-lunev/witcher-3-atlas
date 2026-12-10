@@ -11,6 +11,8 @@ import type Style from "ol/style/Style";
 import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
 import { type IndoorAt, levelShown } from "../interiors/plans.ts";
 import type { Filters } from "../state/preferences.ts";
+import { EMPTY_ALIASES, progressKeyOf, type ProgressAliases } from "../state/feature-progress.ts";
+import { EMPTY_PROGRESS, found, type Progress } from "../state/progress-model.ts";
 import { isVisible } from "./filters.ts";
 import { PIN_LAYER_Z } from "./layer-order.ts";
 import type { PinArtSet } from "./pin-art.ts";
@@ -59,12 +61,18 @@ interface PinLayerState {
   split: number;
   hovered: FeatureLike | undefined;
   indoor: IndoorPins;
+  progress: Progress;
+  aliases: ProgressAliases;
+  hideFound: boolean;
   readonly styles: PinStyles;
   readonly features: WeakMap<
     FeatureLike,
     { readonly feature: AtlasFeature; readonly order: number }
   >;
 }
+
+const isFound = (state: PinLayerState, id: FeatureId): boolean =>
+  found(state.progress, progressKeyOf(state.aliases, id));
 
 const states = new WeakMap<BaseLayer, PinLayerState>();
 
@@ -106,12 +114,18 @@ function styleOf(
   const [only] = members;
   if (members.length === 1 && only !== undefined) {
     const { badge } = indoorShown(state.indoor, only);
-    const pin = state.styles.pin(only.pinType, selected, hovered, badge);
+    const pin = state.styles.pin(only.pinType, selected, hovered, badge, isFound(state, only.id));
     const text = state.labels.get(only.id);
     if (text === undefined) return pin;
     return [...(Array.isArray(pin) ? pin : [pin]), state.styles.label(text, selected || hovered)];
   }
-  return state.styles.cluster(members.length, shared, selected, hovered);
+  return state.styles.cluster(
+    members.length,
+    shared,
+    selected,
+    hovered,
+    members.length > 0 && members.every(({ id }) => isFound(state, id)),
+  );
 }
 
 interface ClusterMode {
@@ -273,6 +287,9 @@ export function createFeatureLayer(
     split: 0,
     hovered: undefined,
     indoor: NO_INDOOR,
+    progress: EMPTY_PROGRESS,
+    aliases: EMPTY_ALIASES,
+    hideFound: false,
     // The map's pixel ratio is fixed when it is made (section 7.3).
     styles: new PinStyles(
       art,
@@ -310,6 +327,7 @@ export function createFeatureLayer(
         if (entry === undefined) return null;
         // Before clustering, so a pin on a level not drawn neither counts nor answers a click.
         if (!isVisible(entry.feature, state.filters)) return null;
+        if (state.hideFound && isFound(state, entry.feature.id)) return null;
         return indoorShown(state.indoor, entry.feature).hidden ? null : (pin.getGeometry() ?? null);
       },
       createCluster: makeCluster,
@@ -358,8 +376,33 @@ export function setLayerFeatures(
 }
 
 export function setLayerFilters(layer: VectorLayer<Cluster>, filters: Filters): void {
-  stateOf(layer).filters = filters;
+  const state = stateOf(layer);
+  const old = state.filters;
+  state.filters = filters;
+  if (
+    old.hiddenCategories === filters.hiddenCategories &&
+    old.hiddenExpansions === filters.hiddenExpansions &&
+    old.pinTypeOverrides === filters.pinTypeOverrides
+  )
+    return;
   recluster(layer);
+}
+
+export function setLayerProgress(
+  layer: VectorLayer<Cluster>,
+  progress: Progress,
+  aliases: ProgressAliases,
+  hideFound: boolean,
+): void {
+  const state = stateOf(layer);
+  if (state.progress === progress && state.aliases === aliases && state.hideFound === hideFound)
+    return;
+  const wasHidden = state.hideFound;
+  state.progress = progress;
+  state.aliases = aliases;
+  state.hideFound = hideFound;
+  if (wasHidden || hideFound) recluster(layer);
+  else layer.changed();
 }
 
 export function setLayerSelection(
@@ -398,7 +441,14 @@ export function setLayerGrouping(layer: VectorLayer<Cluster>, grouped: boolean):
 
 export function setLayerIndoor(layer: VectorLayer<Cluster>, indoor: IndoorPins): void {
   const state = stateOf(layer);
-  if (state.indoor.levelOf === indoor.levelOf && state.indoor.shown === indoor.shown) return;
+  const oldLevels = state.indoor.shown;
+  if (
+    state.indoor.levelOf === indoor.levelOf &&
+    (oldLevels === indoor.shown ||
+      (oldLevels.size === indoor.shown.size &&
+        Array.from(oldLevels).every(([plan, level]) => indoor.shown.get(plan) === level)))
+  )
+    return;
   state.indoor = indoor;
   recluster(layer);
 }
