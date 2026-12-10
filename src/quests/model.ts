@@ -52,13 +52,17 @@ export interface Focus {
   readonly sel: FeatureId | undefined;
 }
 
+const byPlay = (one: QuestObjective, other: QuestObjective): number =>
+  (one.playOrder ?? one.order) - (other.playOrder ?? other.order);
+
+// The journal's phases decide what is hidden; the shown objectives read in play order.
 export function visibleObjectives(quest: Quest, revealed: boolean): ReadonlyArray<QuestObjective> {
-  if (revealed) return quest.objectives;
+  if (revealed) return quest.objectives.toSorted(byPlay);
   const firstStage = quest.objectives.reduce(
     (lowest, objective) => Math.min(lowest, objective.stage),
     Infinity,
   );
-  return quest.objectives.filter((objective) => objective.stage === firstStage);
+  return quest.objectives.filter((objective) => objective.stage === firstStage).toSorted(byPlay);
 }
 
 export function hiddenCount(quest: Quest, revealed: boolean): number {
@@ -308,17 +312,82 @@ export function orderJournal<E extends JournalEntry>(
   const collator = new Intl.Collator(language);
   const byTitle = (left: JournalEntry, right: JournalEntry) =>
     collator.compare(left.title, right.title);
+  const { levels, successors } = linksOf(entries);
+  const levelOf = ({ quest }: JournalEntry) => levels.get(quest.id) ?? Infinity;
+  const leads = ({ quest }: JournalEntry) => successors.get(quest.id)?.length ?? 0;
   const byLevel = (left: JournalEntry, right: JournalEntry) =>
-    (left.quest.level ?? Infinity) - (right.quest.level ?? Infinity) ||
+    levelOf(left) - levelOf(right) ||
     (left.quest.part ?? 0) - (right.quest.part ?? 0) ||
+    leads(right) - leads(left) ||
     byTitle(left, right);
   if (order === "title") return entries.toSorted(byTitle);
   if (entries.some(({ quest }) => quest.type !== "main")) return entries.toSorted(byLevel);
   return storyOrder(entries, byLevel);
 }
 
+// A quest without a level sorts at its nearest listed predecessor's, else its nearest listed
+// successor's, so a chain through it keeps its place (docs/ui.md §6.13, Journal order). Part N of a
+// title follows part N - 1, and a level found this way passes on until none changes.
+function linksOf(entries: ReadonlyArray<JournalEntry>): {
+  readonly levels: ReadonlyMap<QuestId, number>;
+  readonly successors: ReadonlyMap<QuestId, ReadonlyArray<QuestId>>;
+} {
+  const quests = new Map(entries.map(({ quest }) => [quest.id, quest]));
+  const predecessors = new Map<QuestId, ReadonlyArray<QuestId>>();
+  const successors = new Map<QuestId, Array<QuestId>>();
+  const parts = new Map(
+    entries.flatMap(({ quest, title }) =>
+      quest.part === undefined ? [] : [[`${title}/${quest.part}`, quest.id] as const],
+    ),
+  );
+  for (const { quest, title } of entries) {
+    const part = quest.part === undefined ? undefined : parts.get(`${title}/${quest.part - 1}`);
+    const before = [
+      ...(quest.after ?? []).map(({ quest: id }) => id),
+      ...(part === undefined ? [] : [part]),
+    ].filter((id) => quests.has(id));
+    predecessors.set(quest.id, before);
+    for (const id of before) successors.set(id, [...(successors.get(id) ?? []), quest.id]);
+  }
+  const nearest = (
+    known: ReadonlyMap<QuestId, number>,
+    start: QuestId,
+    linked: ReadonlyMap<QuestId, ReadonlyArray<QuestId>>,
+    pick: (...levels: ReadonlyArray<number>) => number,
+  ): number | undefined => {
+    const seen = new Set([start]);
+    for (let frontier = [start]; frontier.length > 0;) {
+      const next = frontier.flatMap((id) => linked.get(id) ?? []).filter((id) => !seen.has(id));
+      for (const id of next) seen.add(id);
+      const found = next.flatMap((id) => known.get(id) ?? []);
+      if (found.length > 0) return pick(...found);
+      frontier = next;
+    }
+    return undefined;
+  };
+  let levels = new Map(
+    entries.flatMap(({ quest }) =>
+      quest.level === undefined ? [] : [[quest.id, quest.level] as const],
+    ),
+  );
+  for (let size = -1; size < levels.size;) {
+    size = levels.size;
+    const known = levels;
+    const found = entries.flatMap(({ quest }) => {
+      if (known.has(quest.id)) return [];
+      const level =
+        nearest(known, quest.id, predecessors, Math.max) ??
+        nearest(known, quest.id, successors, Math.min);
+      return level === undefined ? [] : [[quest.id, level] as const];
+    });
+    levels = new Map([...known, ...found]);
+  }
+  return { levels, successors };
+}
+
 // The lowest-level quest whose listed predecessors are all placed comes next, so a chain keeps the
-// order of `after` and quests the graph does not link fall in by level.
+// order of `after` and quests the graph does not link fall in by level; of one level, the quest
+// that more quests start after goes first.
 function storyOrder<E extends JournalEntry>(
   entries: ReadonlyArray<E>,
   byLevel: (left: JournalEntry, right: JournalEntry) => number,

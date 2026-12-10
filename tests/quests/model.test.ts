@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import {
   FloorId,
   Quest,
+  StringId,
   QuestId,
   QuestLocation,
   StringsFile,
@@ -340,4 +341,88 @@ test("a quest's places are its shown objectives, indoor ones at their entrance, 
   expect(questPoints(errand!, true, interiors)).toContainEqual([145, -170]);
   // With no objective marker the starts stand in.
   expect(questPoints({ ...errand!, objectives: [] }, false, interiors)).toEqual([[60, -60]]);
+});
+
+test("a quest without a level sorts at its nearest predecessor's level, and its chain keeps its place", () => {
+  const entries = [
+    entry("Epilogue", 30, ["Middle"]),
+    entry("Middle", undefined, ["Opening"]),
+    entry("Opening", 3),
+    entry("Unlinked", undefined),
+    entry("Late side story", 20),
+  ];
+  expect(titles(orderJournal(entries, "suggested", "en"))).toEqual([
+    "Opening",
+    "Middle",
+    "Late side story",
+    "Epilogue",
+    "Unlinked",
+  ]);
+});
+
+test("a quest without a level or a predecessor sorts at its nearest successor's level", () => {
+  const entries = [
+    entry("Epilogue", 30, ["Opening"]),
+    entry("Opening", 3, ["First steps"]),
+    entry("First steps", undefined, ["Prologue"]),
+    entry("Prologue", undefined),
+    entry("Side story", 2),
+  ];
+  expect(titles(orderJournal(entries, "suggested", "en"))).toEqual([
+    "Side story",
+    "Prologue",
+    "First steps",
+    "Opening",
+    "Epilogue",
+  ]);
+});
+
+test("of quests at one level, the one more quests start after comes first", () => {
+  const entries = [
+    entry("A flashback", 5),
+    entry("The connection", 5),
+    entry("Next one", 6, ["The connection"]),
+    entry("Next two", 6, ["The connection"]),
+  ];
+  expect(titles(orderJournal(entries, "suggested", "en"))).toEqual([
+    "The connection",
+    "A flashback",
+    "Next one",
+    "Next two",
+  ]);
+});
+
+test("a level found through a successor passes on along the chain, and part 1 sorts at part 2's", () => {
+  const typed = (title: string, level: number | undefined, after: ReadonlyArray<string> = []) => ({
+    quest: { ...quest(title, level, after), type: "secondary" as const },
+    title,
+  });
+  // Each part has its own title string; the shown title joins them.
+  const part = (level: number | undefined, n: number) => ({
+    quest: {
+      ...quest(`Wine Wars ${n}`, level),
+      type: "secondary" as const,
+      titleStringId: Schema.decodeSync(StringId)(String(n + 1)),
+      part: n,
+    },
+    title: "Wine Wars",
+  });
+  const entries = [
+    typed("Wolf school", undefined),
+    typed("Beast", 3, ["Wolf school"]),
+    entry("Lilac", undefined, ["Wolf school"]),
+    typed("Side story", 5),
+    part(undefined, 1),
+    part(40, 2),
+    typed("Late side story", 39),
+  ];
+  expect(orderJournal(entries, "suggested", "en").map(({ quest }) => quest.id)).toEqual([
+    "Wolf school",
+    "Beast",
+    "Lilac",
+    "Side story",
+    "Late side story",
+    "Wine Wars 1",
+    "Wine Wars 2",
+  ]);
 });
