@@ -71,6 +71,7 @@ const pinArt = (id: RegionId, scale: number) =>
             used.add("Container");
             used.add("HollowTree");
             used.add("Beehive");
+            used.add("Corpse");
           }
           if (manifest.files.herbs !== undefined) used.add("Herb");
           if (manifest.files.quests !== undefined) {

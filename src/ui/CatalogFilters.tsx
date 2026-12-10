@@ -7,6 +7,7 @@ import {
   CONTAINER_PIN,
   containerFilters,
   containerName,
+  containerSymbol,
   filterKind,
   herbName,
   merchantKindName,
@@ -172,6 +173,7 @@ export function CatalogFilters(props: {
                       ariaLabel={t("catalog.containerFilter", { name: containerName(kind) })}
                       shown={!catalog.hiddenKinds.includes(kind)}
                       onToggle={() => catalog.toggleKind(kind)}
+                      icon={iconOf(containerSymbol(kind))}
                       {...(count === undefined || !catalog.allContainersLoaded
                         ? {}
                         : { number: count.total, found: count.marked })}

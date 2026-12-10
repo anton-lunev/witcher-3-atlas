@@ -50,6 +50,7 @@ const LOW_VALUE: ReadonlySet<string> = new Set([
   "Container",
   "HollowTree",
   "Beehive",
+  "Corpse",
   "Herb",
   "Bed",
   "MagicLamp",

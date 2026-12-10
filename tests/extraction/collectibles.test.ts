@@ -1,7 +1,12 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { RegionId } from "../../src/data/schema.ts";
-import { HONEYCOMB_ICON, collectibleSymbols } from "../../tools/extract/collectible-symbols.ts";
+import {
+  ICON_TWIPS,
+  PIN_OUTLINE,
+  collectibleSymbols,
+} from "../../tools/extract/collectible-symbols.ts";
+import { PinSymbol } from "../../tools/extract/model.ts";
 import {
   createCollectibleCollector,
   hiddenAtStart,
@@ -10,7 +15,6 @@ import {
 import { openGame } from "../../tools/extract/game.ts";
 import { scanLayers } from "../../tools/extract/layers.ts";
 import { createCoverage } from "../../tools/extract/report.ts";
-import { openTextureCache } from "../../tools/extract/textures.ts";
 import { fixtureGame, gameWith, sourceRow, text } from "./helpers.ts";
 
 const region = Schema.decodeSync(RegionId)("fixture-land");
@@ -76,44 +80,70 @@ test("the hollow tree, the two hives and nothing else are kept, once each and ou
   }
 });
 
-test("a collectible whose source the game lacks is reported and gets no symbol", () => {
-  const game = openGame(fixtureGame());
-  const textures = openTextureCache(game.textureCache);
-  try {
-    const coverage = createCoverage();
-    const found = collectibleSymbols(
-      { symbols: [], skipped: [], bitmaps: new Map() },
-      { ...textures, find: () => undefined },
-      new Set(["HollowTree", "Beehive"]),
-      coverage,
+test("the collectibles and the Gwent player are white vector symbols in the pins' outline", () => {
+  const coverage = createCoverage();
+  const found = collectibleSymbols(
+    { symbols: [], skipped: [], bitmaps: new Map() },
+    new Set(["HollowTree", "Beehive", "GwentPlayer"]),
+    coverage,
+  );
+  expect(found.symbols.map(({ id }) => id)).toEqual(["HollowTree", "Beehive", "GwentPlayer"]);
+  expect(found.bitmaps.size).toBe(0);
+  for (const symbol of found.symbols) {
+    const paints = new Set(
+      symbol.layers.map((layer) => layer._tag + " " + ("paint" in layer ? layer.paint.colour : "")),
     );
-    expect(found.symbols).toEqual([]);
-    expect(coverage.build("0.0.0.1").unresolved).toEqual([
-      {
-        kind: "pin-symbol",
-        reference: "Beehive",
-        reason: `${HONEYCOMB_ICON} is not in the texture cache; drawn as a badge`,
-      },
-      {
-        kind: "pin-symbol",
-        reference: "HollowTree",
-        reason: "the movie has no Container frame; drawn as a badge",
-      },
-    ]);
-    const icon = collectibleSymbols(
-      { symbols: [], skipped: [], bitmaps: new Map() },
-      textures,
-      new Set(["Beehive"]),
-      createCoverage(),
+    expect(paints).toContain("Fill #ffffff");
+    expect(paints).toContain(`Stroke ${PIN_OUTLINE}`);
+    expect([...paints].every((paint) => /^(Fill|Stroke) #(ffffff|343433)$/u.test(paint))).toBe(
+      true,
     );
-    expect(icon.symbols.map(({ id, viewBox }) => [id, viewBox])).toEqual([
-      ["Beehive", [-160, -160, 320, 320]],
-    ]);
-    expect([...icon.bitmaps.values()].map(({ width, height }) => [width, height])).toEqual([
-      [64, 64],
-    ]);
-  } finally {
-    textures.close();
-    game.close();
+    const [x, y, width, height] = symbol.viewBox;
+    expect(Math.max(width, height)).toBeLessThanOrEqual(ICON_TWIPS);
+    expect(x + width / 2).toBeCloseTo(0, -1);
+    expect(y + height / 2).toBeCloseTo(0, -1);
   }
+  // A corpse needs the movie's EnemyDead frame, which this set lacks.
+  expect(coverage.build("0.0.0.1").unresolved).toEqual([
+    {
+      kind: "pin-symbol",
+      reference: "Corpse",
+      reason: "the movie has no EnemyDead frame; drawn as a badge",
+    },
+  ]);
+});
+
+test("a corpse is the game's EnemyDead cross, outlined and filled white like the other pins", () => {
+  const cross = "M-101 100L-1 0L-101 -100M99 -100L-1 0L99 100";
+  const enemyDead = Schema.decodeSync(PinSymbol)({
+    id: "EnemyDead",
+    frame: 3,
+    viewBox: [-155, -155, 320, 320],
+    layers: [
+      {
+        _tag: "Stroke",
+        d: cross,
+        paint: { colour: "#000000" },
+        width: 20,
+        cap: "round",
+        join: "round",
+      },
+    ],
+  });
+  const found = collectibleSymbols(
+    { symbols: [enemyDead], skipped: [], bitmaps: new Map() },
+    new Set(),
+    createCoverage(),
+  );
+  const corpse = found.symbols.find(({ id }) => id === "Corpse");
+  expect(corpse?.frame).toBe(3);
+  expect(
+    corpse?.layers.map((layer) =>
+      layer._tag === "Stroke" ? [layer.d, layer.paint.colour, layer.width] : [],
+    ),
+  ).toEqual([
+    [cross, PIN_OUTLINE, 50],
+    [cross, "#ffffff", 30],
+  ]);
+  expect(corpse?.viewBox).toEqual([-126, -125, 250, 250]);
 });

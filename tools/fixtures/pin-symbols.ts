@@ -1,9 +1,4 @@
-import {
-  FONTS_XML,
-  HUD_DIALOG_MOVIE,
-  PIN_MOVIE,
-  PIN_SPRITE_CLASS,
-} from "../extract/pin-symbols.ts";
+import { FONTS_XML, PIN_MOVIE, PIN_SPRITE_CLASS } from "../extract/pin-symbols.ts";
 import type { SwfTexture } from "../extract/swf.ts";
 import { BACKDROP_CLASS, HUB_CLASS_PREFIX, UNIVERSE_CLASS } from "../extract/world-view.ts";
 import type { FixturePart } from "./build.ts";
@@ -226,6 +221,7 @@ export const FIXTURE_WORLD_MOVIE: MovieFixture = {
                 ["Shopkeeper", 5],
                 ["Innkeeper", 3],
                 ["Herbalist", 3],
+                ["EnemyDead", 40],
               ].flatMap(([name, id]) => [
                 { kind: "remove" as const, depth: 1 },
                 { kind: "label" as const, name: String(name) },
@@ -236,6 +232,22 @@ export const FIXTURE_WORLD_MOVIE: MovieFixture = {
           }
         : character,
     ),
+    // A cross of two strokes, the corpse's source (tools/extract/collectible-symbols.ts).
+    {
+      kind: "shape",
+      version: 4,
+      id: 40,
+      bounds: [-60, -60, 60, 60],
+      edgeBounds: [-50, -50, 50, 50],
+      fills: [],
+      lines: [{ width: 20, rgba: [0, 0, 0, 255], cap: 0, join: 0 }],
+      records: [
+        { kind: "style", moveTo: [-50, -50], line: 1 },
+        { kind: "line", dx: 100, dy: 100 },
+        { kind: "style", moveTo: [50, -50] },
+        { kind: "line", dx: -100, dy: 100 },
+      ],
+    },
     {
       kind: "externalImage",
       id: 30,
@@ -352,54 +364,6 @@ export const FIXTURE_WORLD_MOVIE: MovieFixture = {
 };
 
 /** The font movie: one font whose one glyph, `?`, is a rectangle, the atlas's own glyph. */
-/**
- * The dialogue movie: an `ActionIcon` sprite whose `NoIcon` frame shows only the backdrop square and
- * whose `CardGame` frame adds an orange rectangle, the Gwent player's stand-in (docs/ui.md 7.4).
- */
-export const FIXTURE_DIALOG_MOVIE: MovieFixture = {
-  frame: [0, 0, 2000, 1000],
-  frameRate: 24,
-  characters: [
-    {
-      kind: "shape",
-      version: 1,
-      id: 1,
-      bounds: [-300, -300, 300, 300],
-      fills: [{ kind: "solid", rgba: [240, 205, 165, 255] }],
-      lines: [],
-      records: [{ kind: "style", moveTo: [-300, -300], fill1: 1 }, ...square(600)],
-    },
-    {
-      kind: "shape",
-      version: 1,
-      id: 2,
-      bounds: [-200, -400, 200, 400],
-      fills: [{ kind: "solid", rgba: [255, 153, 0, 255] }],
-      lines: [],
-      records: [
-        { kind: "style", moveTo: [-200, -400], fill1: 1 },
-        { kind: "line", dx: 400, dy: 0 },
-        { kind: "line", dx: 0, dy: 800 },
-        { kind: "line", dx: -400, dy: 0 },
-        { kind: "line", dx: 0, dy: -800 },
-      ],
-    },
-    {
-      kind: "sprite",
-      id: 3,
-      tags: [
-        { kind: "label", name: "NoIcon" },
-        { kind: "place", depth: 1, charId: 1 },
-        { kind: "show" },
-        { kind: "label", name: "CardGame" },
-        { kind: "place", depth: 3, charId: 2 },
-        { kind: "show" },
-      ],
-    },
-  ],
-  symbols: [[3, "ActionIcon"]],
-};
-
 export const FIXTURE_FONT_MOVIE: MovieFixture = {
   frame: [0, 0, 2000, 1000],
   frameRate: 24,
@@ -497,12 +461,6 @@ export const pinSymbolsPart: FixturePart = {
       path: PIN_MOVIE,
       compression: 1,
       bytes: pinMovieResource(FIXTURE_WORLD_MOVIE),
-    },
-    {
-      bundle: "startup.bundle",
-      path: HUD_DIALOG_MOVIE,
-      compression: 1,
-      bytes: pinMovieResource(FIXTURE_DIALOG_MOVIE, false),
     },
     {
       bundle: "startup.bundle",

@@ -48,6 +48,7 @@ const CATEGORY_OF: ReadonlyMap<string, CategoryId> = new Map<string, CategoryId>
   // Placed in the world layers, not pins of the game's map, which defines no category for them.
   ["HollowTree", "other"],
   ["Beehive", "other"],
+  ["Corpse", "other"],
   ["GwentPlayer", "other"],
   ["Rift", "hidden"],
   ["Teleport", "hidden"],
@@ -63,9 +64,10 @@ const LABEL_KEY_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
   ["GwentPlayer", "panel_title_gwint"],
 ]);
 
-// A hollow tree is drawn with the game's Container pin, so it takes that pin's description.
+// A hollow tree and a corpse hold loot as the game's Container pin does, so they take its description.
 const DESCRIPTION_KEY_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
   ["HollowTree", "map_description_container"],
+  ["Corpse", "map_description_container"],
 ]);
 
 const NAME_PREFIX = "map_location_";
