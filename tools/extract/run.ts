@@ -35,16 +35,10 @@ import {
   readPlayerSources,
   withCardItems,
 } from "./gwent.ts";
-import {
-  type RegionInteriors,
-  buildInteriors,
-  createInteriorCollector,
-  interiorScaleOf,
-  interiorTextures,
-} from "./interiors.ts";
+import { type RegionInteriors, buildInteriors, interiorTextures } from "./interiors.ts";
 import { type RegionHerbs, buildHerbs } from "./herbs.ts";
 import { scanLayers } from "./layers.ts";
-import { readMapSettings } from "./map-settings.ts";
+import { picturePass } from "./picture-pass.ts";
 import { buildLegend, sharedDisplayNames } from "./legend.ts";
 import { createLootPlacementCollector } from "./loot-placements.ts";
 import { buildItemDetails, craftedItems } from "./item-details.ts";
@@ -262,16 +256,26 @@ async function extractOpened(
   const regions = discoverRegions(game);
   const known: ReadonlyArray<string> = regions.map((region) => region.id);
   const detail = detailRegions ?? known;
-  // Every region's interior scale: a picture can be drawn at another region's.
-  const interiorScales = regions.flatMap((region) => {
-    const settings = readMapSettings(game, region);
-    return settings === undefined || settings.interiorTextureSize === 0
-      ? []
-      : [interiorScaleOf(settings)];
-  });
   const unknown = detail.find((name) => !known.includes(name));
   if (unknown !== undefined) {
     throw new UnknownRegion({ region: unknown, known });
+  }
+  // Before the regions: a picture is fitted over its floors in every region.
+  const pictures = picturePass(game, context.textures, regions, detail);
+  const verdicts = [...pictures.verdicts.values()];
+  const verdictCount = (verdict: string) => verdicts.filter((each) => each === verdict).length;
+  if (verdicts.length > 0) {
+    context.coverage.source({
+      family: "interior-picture-fits",
+      found: verdicts.length,
+      emitted: pictures.fixes.size,
+      skipped: ["fits", "small-gain", "no-roofs", "roofs-worse", "building-refused"].map(
+        (reason) => ({
+          reason,
+          count: verdictCount(reason),
+        }),
+      ),
+    });
   }
 
   // Nothing has been deleted or written up to here.
@@ -318,7 +322,7 @@ async function extractOpened(
   for (const region of regions) {
     const regionDir = join(dataDir, "regions", region.id);
     const detailed = detail.includes(region.id);
-    const collector = createInteriorCollector(game);
+
     const places = createTagIndex();
     const collectibles = createCollectibleCollector(game, hiddenGroups);
     const merchantCollector = createMerchantCollector(game, merchantSources, hiddenGroups);
@@ -327,7 +331,6 @@ async function extractOpened(
     const playerCollector = createMerchantCollector(game, gwentSources, hiddenGroups);
     if (detailed) {
       scanLayers(game, region.worldDirs, [
-        collector.visitor,
         places.visitor,
         collectibles.visitor,
         merchantCollector.visitor,
@@ -354,9 +357,9 @@ async function extractOpened(
         context,
         region,
         regionDir,
-        collector.sources(),
+        pictures.sources.get(region.id) ?? [],
         features,
-        interiorScales,
+        pictures.fixes,
       );
       for (const name of interiors?.textures ?? []) {
         floorPictures.add(name);

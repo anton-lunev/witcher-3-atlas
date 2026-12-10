@@ -296,6 +296,12 @@ test("the coverage report counts floors, entrances and pictures, and names what 
       emitted: 4,
       skipped: [{ reason: "farther-than-15-m", count: 1 }],
     },
+    {
+      family: "interior-picture-fits",
+      found: 3,
+      emitted: 0,
+      skipped: [{ reason: "fits", count: 3 }],
+    },
     { family: "interior-textures", found: 7, emitted: 7, skipped: [] },
     {
       family: "interiors",
