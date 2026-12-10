@@ -1124,6 +1124,90 @@ export const GwentFile = Schema.Struct({
 );
 export type GwentFile = typeof GwentFile.Type;
 
+// The search index: every region's places, merchants, quests, items and Gwent cards, by string ID
+// (docs/data-sources.md, Search index). `region` is an index in the file's `regions`; `sel` is the
+// URL's selection that opens the spot, and `x`, `y` its camera centre, at 0.1 m.
+const SearchSpotFields = {
+  region: Schema.Natural,
+  sel: FeatureId,
+  x: Schema.optionalKey(Schema.Finite),
+  y: Schema.optionalKey(Schema.Finite),
+  floor: Schema.optionalKey(FloorId),
+  // The nearest signpost's or harbour's name; absent for a signpost or harbour itself.
+  near: Schema.optionalKey(StringId),
+  name: Schema.optionalKey(StringId),
+};
+
+export const SearchSpot = Schema.TaggedUnion({
+  // A map pin; without a name its pin type names it.
+  Pin: { ...SearchSpotFields, pinType: Schema.String },
+  // `kinds` are the merchant's pin types, its trades.
+  Merchant: { ...SearchSpotFields, pinType: Schema.String, kinds: Schema.Array(Schema.String) },
+  Container: { ...SearchSpotFields, kind: ContainerKind },
+  // A herb kind's first point in the region, and how many points it has there.
+  Herb: { ...SearchSpotFields, item: ItemId, count: Schema.Natural },
+});
+export type SearchSpot = typeof SearchSpot.Type;
+
+export const SearchQuest = Schema.Struct({
+  region: Schema.Natural,
+  id: QuestId,
+  titleStringId: StringId,
+  type: QuestType,
+  expansion: Expansion,
+  part: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
+  // The nearest signpost or harbour to the quest's first start with a position.
+  near: Schema.optionalKey(StringId),
+});
+export type SearchQuest = typeof SearchQuest.Type;
+
+// `spots` index the file's `spots`: the merchants who sell the item, the notable containers
+// that always hold it and the herb kinds it is picked from.
+export const SearchItem = Schema.Struct({
+  nameStringId: StringId,
+  icon: Schema.optionalKey(ItemIconFile),
+  quality: Schema.optionalKey(ItemQuality),
+  spots: Schema.NonEmptyArray(Schema.Natural),
+});
+export type SearchItem = typeof SearchItem.Type;
+
+// Who gives the card: the players who give it for a win, the merchants who sell it, the
+// containers that hold it (indexes in `spots`) and the quests that give it (in `quests`).
+export const SearchCard = Schema.Struct({
+  nameStringId: StringId,
+  picture: Schema.optionalKey(GwentArtFile),
+  won: Schema.Array(Schema.Natural),
+  sold: Schema.Array(Schema.Natural),
+  found: Schema.Array(Schema.Natural),
+  quests: Schema.Array(Schema.Natural),
+});
+export type SearchCard = typeof SearchCard.Type;
+
+export const SearchFile = Schema.Struct({
+  regions: Schema.Array(RegionId),
+  // The names of the merchants' pin types, which no legend lists.
+  kinds: Schema.Array(Schema.Struct({ pinType: Schema.String, nameStringId: StringId })),
+  spots: Schema.Array(SearchSpot),
+  quests: Schema.Array(SearchQuest),
+  items: Schema.Array(SearchItem),
+  cards: Schema.Array(SearchCard),
+}).check(
+  Schema.makeFilter(({ regions, spots, quests, items, cards }) => {
+    const region = indexesIn("region", regions.length);
+    const spot = indexesIn("spot", spots.length);
+    const quest = indexesIn("quest", quests.length);
+    return [
+      ...[...spots, ...quests].flatMap((entry) => region(entry.region) ?? []),
+      ...items.flatMap((item) => item.spots.flatMap((at) => spot(at) ?? [])),
+      ...cards.flatMap((card) => [
+        ...[...card.won, ...card.sold, ...card.found].flatMap((at) => spot(at) ?? []),
+        ...card.quests.flatMap((at) => quest(at) ?? []),
+      ]),
+    ].at(0);
+  }),
+);
+export type SearchFile = typeof SearchFile.Type;
+
 // An element's box in twips of the game's 1920 × 1080 stage (20 per pixel): x, y, width, height.
 export const ViewBox = Schema.Tuple([
   Schema.Int,
@@ -1321,5 +1405,8 @@ export const AtlasEntry = Schema.Struct({
   worldView: Schema.optionalKey(Schema.String),
   // The Gwent cards, decks and players relative to atlas.json; absent when the game defines no card.
   gwent: Schema.optionalKey(Schema.String),
+  // The search index relative to atlas.json, loaded when the search field is first used; absent
+  // in extracts before 2026-12-10.
+  search: Schema.optionalKey(Schema.String),
 });
 export type AtlasEntry = typeof AtlasEntry.Type;

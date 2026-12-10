@@ -2180,3 +2180,56 @@ console.log(coverage.unresolved.filter((row) => row.kind.startsWith("gwent")));
 
 - Game scripts: `scripts\game\gameplay\gwint\gwintManager.ws`, `gwintCardDefinitions.ws`, `scripts\game\gui\menus\deckBuilderMenu.ws` and `scripts\game\components\inventoryComponent.ws` (`FindCardSources`), and the quest functions `GiveMerchantRandomGwintCardToPlayerQuest` and `GiveSpecificGwentCardViaMerchantQuest`.
 - Not verified: the opponent rule, which is the atlas's inference from the scenes around a game; the tie-break; whether a win socket name always means a win; that a reward block no win reaches is given by the quest; and which card a random reward gives, which depends on the merchant's list at the time.
+
+## Search index
+
+`tools/extract/search.ts` reads back the files the extraction has just written and writes `data/search.<hash>.json` (`SearchFile`), which the field loads on its first use from any page (`docs/ui.md` section 6.4). It reads no game file of its own and names only string IDs the other files ship, so the browser builds its MiniSearch index from the page's own string table, in any locale. The rules are in `tools/extract/search-index.ts`, which has no Node imports so the browser tests build their indexes with it.
+
+| Part | What it holds |
+|---|---|
+| `regions` | The regions in the atlas's order; every `region` field is an index into it |
+| `spots` | Where a result opens: per region, every pin (`Pin`), every merchant at its default phase or, when that phase has no place, its first placed alternative (`Merchant`, `sel` `<merchant id>/phase/<n>`), the notable containers that always hold an item and the containers a Gwent card's loot table names (`Container`), and one spot per herb kind at its first plant (`Herb`, with the kind's plant `count`) |
+| `quests` | One row per quest ID, at its first region, placed by its first start that has a point |
+| `items` | One row per item name: the merchants whose stock tables give it, the notable containers that always hold it, and the herbs that give it, as spot indexes. Gwent card items are left to `cards` |
+| `cards` | The Gwent cards someone gives: `won` from a player (the paired merchant's spot when the player's pin stands at a merchant, Gwent, Players on the map), `sold` by a merchant, `found` in a container, and `quests` that reward it. A card nobody gives is left out |
+| `kinds` | The merchants' trade names, by pin type |
+
+- **Nearest named place.** Each spot and quest names the nearest signpost or harbour of its region by horizontal distance (`near`), other than itself. A harbour less than 500 m from a signpost of the same name is the signpost's destination (`docs/ui.md` section 7.6): it gets no spot of its own.
+- **One character, one spot.** A Gwent player whose pin stands at a merchant of its template is that merchant; the player's pin gets no spot.
+- **Positions** are rounded to 0.1 m. A spot without a position (a merchant the game never places) opens its region with the selection only.
+
+### Counts
+
+Build 5.0.0.1145604, every region a detail region:
+
+| Measure | Count |
+|---|---|
+| Spots | 2,266: 1,694 pins, 254 merchants, 154 containers, 164 herb kinds |
+| Spots per region | Velen and Novigrad 1,000, Skellige 563, Toussaint 396, White Orchard 164, Kaer Morhen 105, Isle of Mists 26, The Spiral 8, Vizima 4 |
+| Spots with a position but no named place | 35 (regions without signposts, such as The Spiral and Vizima); 4 spots have no position |
+| Quests | 389; 160 have no named place (no start with a point, or no signpost in the region) |
+| Items | 1,329 names, 18,265 places that give one |
+| Gwent cards | 123: 41 won, 75 sold, 8 found, 6 quest rewards |
+| Coverage row (`search`) | 4,107 found and emitted |
+| File size | 663,980 bytes, 110,022 gzipped (level 9); 113,605 at gzip's default level |
+
+### Reproduce
+
+```sh
+pnpm run extract --game-root "<game root>"
+node --input-type=module -e '
+import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+const atlas = JSON.parse(readFileSync("public/atlas.json", "utf8"));
+const raw = readFileSync("public/" + atlas.search);
+const search = JSON.parse(raw);
+const tally = (values) => Object.fromEntries([...values.reduce((m, v) => m.set(v, (m.get(v) ?? 0) + 1), new Map())]);
+console.log(raw.length, gzipSync(raw, { level: 9 }).length);
+console.log(tally(search.spots.map((spot) => spot._tag)), search.quests.length, search.items.length, search.cards.length);
+'
+```
+
+### References and what was not verified
+
+- The rules are the atlas's own, built on the merchants, Gwent, loot and quest sections above.
+- Not verified: that the nearest signpost by straight-line distance is the place a player would name; a quest is placed by its first start only, so a quest that starts in two places names the first.

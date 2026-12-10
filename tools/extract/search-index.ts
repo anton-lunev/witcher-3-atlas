@@ -1,0 +1,368 @@
+import { Order } from "effect";
+import { containerId } from "../../src/data/catalog.ts";
+import {
+  type ContainersFile,
+  type Feature,
+  type FeatureId,
+  type FloorId,
+  type GwentFile,
+  type HerbsFile,
+  type LootFile,
+  type MerchantId,
+  type MerchantsFile,
+  type QuestIndex,
+  type QuestLocation,
+  type RegionId,
+  type SearchFile,
+  type SearchCard,
+  type SearchItem,
+  type SearchQuest,
+  type SearchSpot,
+  type StringId,
+  type WorldPoint,
+} from "../../src/data/schema.ts";
+
+/** One region's shipped files, decoded. */
+export interface SearchRegion {
+  readonly id: RegionId;
+  readonly features: ReadonlyArray<Feature>;
+  readonly quests?: QuestIndex | undefined;
+  readonly merchants?: MerchantsFile | undefined;
+  /** The notable containers: their guaranteed items are searchable. */
+  readonly featured?: ContainersFile | undefined;
+  /** Every container: the ones a Gwent card's table names are where the card is found. */
+  readonly containers?: ContainersFile | undefined;
+  readonly herbs?: HerbsFile | undefined;
+}
+
+export interface SearchSources {
+  readonly regions: ReadonlyArray<SearchRegion>;
+  readonly loot?: LootFile | undefined;
+  readonly gwent?: GwentFile | undefined;
+}
+
+/** Signposts and harbours: the game's named places, which every result is placed by. */
+const PLACE_PINS = new Set(["RoadSign", "Harbor"]);
+/** A harbour this close to a signpost of its name is the same destination (`docs/ui.md` section 7.6). */
+const SAME_DESTINATION_METRES = 500;
+
+const round = (metres: number): number => Math.round(metres * 10) / 10;
+
+function startPoint(location: QuestLocation): WorldPoint | undefined {
+  switch (location._tag) {
+    case "Point":
+      return location.position;
+    case "SearchArea":
+      return location.centre;
+    case "MobileTarget":
+      return location.knownPositions[0];
+    case "ConditionalTarget":
+      return startPoint(location.target);
+    case "Unresolved":
+      return undefined;
+  }
+}
+
+interface Place {
+  readonly name: StringId;
+  readonly x: number;
+  readonly y: number;
+}
+
+function nearest(
+  places: ReadonlyArray<Place>,
+  at: WorldPoint,
+  own?: StringId,
+): StringId | undefined {
+  let best: Place | undefined;
+  let bestDistance = Infinity;
+  for (const place of places) {
+    if (place.name === own) continue;
+    const distance = Math.hypot(place.x - at.x, place.y - at.y);
+    if (distance < bestDistance) {
+      best = place;
+      bestDistance = distance;
+    }
+  }
+  return best?.name;
+}
+
+const sameDestination = (one: Feature, other: Feature): boolean =>
+  one.nameStringId === other.nameStringId &&
+  Math.hypot(one.position.x - other.position.x, one.position.y - other.position.y) <
+    SAME_DESTINATION_METRES;
+
+const byPinType = Order.mapInput(
+  Order.String,
+  (kind: { readonly pinType: string }) => kind.pinType,
+);
+
+/**
+ * The search index of `sources` (docs/data-sources.md, Search index): per region in the given
+ * order, its pins, merchants, notable containers and herb kinds as spots, then its quests; the
+ * items that a merchant sells, a notable container always holds or a herb gives, one per name;
+ * and the Gwent cards that someone gives. A Gwent player whose pin its merchant's stands in for
+ * is the merchant, and a harbour beside a signpost of its name is the signpost. Each spot names
+ * the nearest signpost or harbour other than itself.
+ */
+export function searchIndex(sources: SearchSources): SearchFile {
+  const spots: Array<SearchSpot> = [];
+  const quests: Array<SearchQuest> = [];
+  const questAt = new Map<string, number>();
+  const pinAt = new Map<FeatureId, number>();
+  const merchantAt = new Map<MerchantId, number>();
+  const itemSpots = new Map<string, Set<number>>();
+  const cardFound = new Map<string, Set<number>>();
+  const kinds = new Map<string, StringId>();
+  const paired = new Map<FeatureId, ReadonlyArray<MerchantId>>();
+  for (const player of sources.gwent?.players ?? []) {
+    for (const { feature, merchant } of player.merchants ?? []) {
+      paired.set(feature, [...(paired.get(feature) ?? []), merchant]);
+    }
+  }
+  const cardTables = new Set(
+    sources.gwent?.cards.flatMap((card) =>
+      card.sources.flatMap((source) => (source._tag === "Container" ? [source.table] : [])),
+    ),
+  );
+  const giveItem = (item: string, spot: number) => {
+    const known = itemSpots.get(item);
+    if (known === undefined) itemSpots.set(item, new Set([spot]));
+    else known.add(spot);
+  };
+
+  sources.regions.forEach((region, regionIndex) => {
+    const places = region.features.flatMap((feature): ReadonlyArray<Place> =>
+      feature.nameStringId !== undefined && PLACE_PINS.has(feature.pinType)
+        ? [{ name: feature.nameStringId, x: feature.position.x, y: feature.position.y }]
+        : [],
+    );
+    const placed = (
+      at: WorldPoint | undefined,
+      floor: FloorId | undefined,
+      name: StringId | undefined,
+    ) => {
+      const near = at === undefined ? undefined : nearest(places, at, name);
+      return {
+        region: regionIndex,
+        ...(at === undefined ? {} : { x: round(at.x), y: round(at.y) }),
+        ...(floor === undefined ? {} : { floor }),
+        ...(near === undefined ? {} : { near }),
+        ...(name === undefined ? {} : { name }),
+      };
+    };
+    const signposts = region.features.filter(
+      (feature) => feature.pinType === "RoadSign" && feature.nameStringId !== undefined,
+    );
+    for (const feature of region.features) {
+      if (paired.has(feature.id)) continue;
+      if (
+        feature.pinType === "Harbor" &&
+        signposts.some((signpost) => sameDestination(signpost, feature))
+      ) {
+        continue;
+      }
+      pinAt.set(feature.id, spots.length);
+      spots.push({
+        _tag: "Pin",
+        sel: feature.id,
+        pinType: feature.pinType,
+        ...placed(feature.position, feature.floorId, feature.nameStringId),
+      });
+    }
+
+    const merchants = region.merchants;
+    for (const kind of merchants?.pinTypes ?? []) {
+      if (kind.nameStringId !== undefined && !kinds.has(kind.pinType)) {
+        kinds.set(kind.pinType, kind.nameStringId);
+      }
+    }
+    const tables = new Map(sources.loot?.tables.map((table) => [table.id, table]));
+    for (const merchant of merchants?.merchants ?? []) {
+      const phases = [merchant, ...merchant.alternatives];
+      const index = phases.findIndex(({ location }) => location._tag !== "Unresolved");
+      const phase = phases[index] ?? merchant;
+      const at =
+        phase.location._tag === "EncounterArea"
+          ? phase.location.centre
+          : phase.location._tag === "Unresolved"
+            ? undefined
+            : phase.location.position;
+      const spot = spots.length;
+      merchantAt.set(merchant.id, spot);
+      spots.push({
+        _tag: "Merchant",
+        sel: (index > 0 ? `${merchant.id}/phase/${index}` : merchant.id) as string as FeatureId,
+        pinType: merchant.pinType,
+        kinds: merchant.pinTypes,
+        ...placed(at, phase.interior?.floorId, merchant.nameStringId),
+      });
+      for (const table of merchant.stock) {
+        for (const entry of tables.get(table)?.entries ?? []) giveItem(entry.item, spot);
+      }
+    }
+
+    const containerSpot = (
+      file: ContainersFile,
+      container: ContainersFile["containers"][number],
+    ) => {
+      const sel = container.pins?.[0] ?? containerId(file.region, container.id);
+      const known = pinAt.get(sel);
+      if (known !== undefined) return known;
+      const floor = container.floor === undefined ? undefined : file.floors[container.floor]?.floor;
+      pinAt.set(sel, spots.length);
+      spots.push({
+        _tag: "Container",
+        sel,
+        kind: container.kind,
+        ...placed(container.position, floor, file.templates[container.template]?.nameStringId),
+      });
+      return spots.length - 1;
+    };
+    const featured = region.featured;
+    for (const container of featured?.containers ?? []) {
+      const items = (container.notable ?? []).flatMap((rule) =>
+        rule._tag === "GuaranteedTreasure" ? rule.entries.map(({ item }) => item) : [],
+      );
+      if (featured === undefined || items.length === 0) continue;
+      const spot = containerSpot(featured, container);
+      for (const item of items) giveItem(item, spot);
+    }
+    const full = region.containers;
+    for (const container of full?.containers ?? []) {
+      const template = full?.templates[container.template];
+      const named = template?.params.flatMap((param) =>
+        param.tables.flatMap(({ table }) => (cardTables.has(table) ? [table] : [])),
+      );
+      if (full === undefined || named === undefined || named.length === 0) continue;
+      const spot = containerSpot(full, container);
+      for (const table of named) {
+        const known = cardFound.get(table);
+        if (known === undefined) cardFound.set(table, new Set([spot]));
+        else known.add(spot);
+      }
+    }
+
+    const herbs = region.herbs;
+    let row = 0;
+    const inside = new Map(herbs?.inside);
+    for (const kind of herbs?.kinds ?? []) {
+      const first = row;
+      row += kind.count;
+      const x = herbs?.points.x[first];
+      const y = herbs?.points.y[first];
+      const z = herbs?.points.z[first];
+      if (herbs === undefined || x === undefined || y === undefined || z === undefined) continue;
+      const floorIndex = inside.get(first);
+      const floor = floorIndex === undefined ? undefined : herbs.floors[floorIndex]?.floor;
+      giveItem(kind.item, spots.length);
+      spots.push({
+        _tag: "Herb",
+        sel: `${herbs.region}/W3Herb/${kind.item}/${x}/${y}/${z}` as string as FeatureId,
+        item: kind.item,
+        count: kind.count,
+        ...placed({ x, y }, floor, kind.nameStringId),
+      });
+    }
+
+    for (const quest of region.quests?.quests ?? []) {
+      if (questAt.has(quest.id)) continue;
+      const at = quest.starts.map(({ location }) => startPoint(location)).find(Boolean);
+      const near = at === undefined ? undefined : nearest(places, at);
+      questAt.set(quest.id, quests.length);
+      quests.push({
+        region: regionIndex,
+        id: quest.id,
+        titleStringId: quest.titleStringId,
+        type: quest.type,
+        expansion: quest.expansion,
+        ...(quest.part === undefined ? {} : { part: quest.part }),
+        ...(near === undefined ? {} : { near }),
+      });
+    }
+  });
+
+  const cardItems = new Set(sources.gwent?.cards.flatMap((card) => card.item ?? []));
+  const byName = new Map<StringId, { item: SearchItem; spots: Set<number> }>();
+  for (const item of sources.loot?.items ?? []) {
+    const given = itemSpots.get(item.id);
+    if (item.nameStringId === undefined || given === undefined || cardItems.has(item.id)) continue;
+    const known = byName.get(item.nameStringId);
+    if (known !== undefined) {
+      for (const spot of given) known.spots.add(spot);
+      continue;
+    }
+    byName.set(item.nameStringId, {
+      item: {
+        nameStringId: item.nameStringId,
+        ...(item.icon === undefined ? {} : { icon: item.icon }),
+        ...(item.quality === undefined ? {} : { quality: item.quality }),
+        spots: [0],
+      },
+      spots: new Set(given),
+    });
+  }
+  const items = [...byName.values()].flatMap(
+    ({ item, spots: given }): ReadonlyArray<SearchItem> => {
+      const [first, ...rest] = [...given].toSorted(Order.Number);
+      return first === undefined ? [] : [{ ...item, spots: [first, ...rest] }];
+    },
+  );
+
+  const ascending = (values: Iterable<number>) => [...new Set(values)].toSorted(Order.Number);
+  const players = new Map(sources.gwent?.players.map((player) => [player.id, player]));
+  const cards = (sources.gwent?.cards ?? []).flatMap((card): ReadonlyArray<SearchCard> => {
+    if (card.nameStringId === undefined) return [];
+    const won: Array<number> = [];
+    const sold: Array<number> = [];
+    const found: Array<number> = [];
+    const given: Array<number> = [];
+    for (const source of card.sources) {
+      switch (source._tag) {
+        case "Won":
+          for (const feature of players.get(source.player)?.features ?? []) {
+            const merchants = paired.get(feature) ?? [];
+            const at =
+              merchants.length === 0
+                ? [pinAt.get(feature)]
+                : merchants.map((id) => merchantAt.get(id));
+            won.push(...at.flatMap((spot) => spot ?? []));
+          }
+          break;
+        case "Stock":
+          sold.push(...source.merchants.flatMap((id) => merchantAt.get(id) ?? []));
+          break;
+        case "Container":
+          found.push(...(cardFound.get(source.table) ?? []));
+          break;
+        case "Quest": {
+          const quest = source.quest === undefined ? undefined : questAt.get(source.quest);
+          if (quest !== undefined) given.push(quest);
+          break;
+        }
+      }
+    }
+    if (won.length + sold.length + found.length + given.length === 0) return [];
+    return [
+      {
+        nameStringId: card.nameStringId,
+        ...(card.picture === undefined ? {} : { picture: card.picture.small }),
+        won: ascending(won),
+        sold: ascending(sold),
+        found: ascending(found),
+        quests: ascending(given),
+      },
+    ];
+  });
+
+  return {
+    regions: sources.regions.map(({ id }) => id),
+    kinds: [...kinds]
+      .map(([pinType, nameStringId]) => ({ pinType, nameStringId }))
+      .toSorted(byPinType),
+    spots,
+    quests,
+    items,
+    cards,
+  };
+}

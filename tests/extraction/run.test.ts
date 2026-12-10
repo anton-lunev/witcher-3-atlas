@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { ITEM_DETAIL_SHARDS } from "../../src/data/item-details.ts";
-import type { AtlasEntry, Feature } from "../../src/data/schema.ts";
+import { type AtlasEntry, type Feature, SearchFile } from "../../src/data/schema.ts";
 import { openBundle } from "../../tools/extract/bundles.ts";
 import { gamePaths, openGame } from "../../tools/extract/game.ts";
 import { AREAS_FILE } from "../../tools/extract/regions.ts";
@@ -17,6 +18,7 @@ import {
   fixtureGame,
   loadAtlas,
   readJson,
+  sourceRow,
   tempDir,
 } from "./helpers.ts";
 
@@ -99,6 +101,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/regions/fixture-land/manifest.<hash>.json",
     "data/regions/fixture-land/merchants.<hash>.json",
     "data/regions/fixture-land/quests.<hash>.json",
+    "data/search.<hash>.json",
     "data/strings/en.<hash>.json",
     "data/ui/world-backdrop.<hash>.webp",
     "data/ui/world-edge.<hash>.webp",
@@ -140,6 +143,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     loot: expect.stringMatching(/^data\/loot\.[0-9a-f]{16}\.json$/),
     lootNames: expect.stringMatching(/^data\/loot-names\.[0-9a-f]{16}\.json$/),
     pinSymbols: expect.stringMatching(/^data\/pin-symbols\.[0-9a-f]{16}\.json$/),
+    search: expect.stringMatching(/^data\/search\.[0-9a-f]{16}\.json$/),
     worldView: expect.stringMatching(/^data\/world-view\.[0-9a-f]{16}\.json$/),
   });
 });
@@ -666,4 +670,44 @@ test("a region without features or map settings has bounds of a metre around the
   expect(empty.manifest.id).toBe("empty-land");
   expect(empty.manifest.bounds).toEqual({ minX: -1, minY: -1, maxX: 1, maxY: 1 });
   expect(empty.features.features).toEqual([]);
+});
+
+test("the search index places every spot by its nearest signpost and gives each card's givers", () => {
+  const search = Schema.decodeUnknownSync(SearchFile)(readJson(join(out, entry.search ?? "")));
+  const spot = (sel: string) => search.spots.findIndex((row) => row.sel === sel);
+  expect(search.regions).toEqual(["fixture-land"]);
+  expect(search.spots[spot("fixture-land/RoadSign/fixture_crossing")]).toMatchObject({
+    name: "9000001",
+  });
+  expect(search.spots[spot("fixture-land/RoadSign/fixture_crossing")]).not.toHaveProperty("near");
+  expect(
+    search.spots
+      .filter((row) => row.x !== undefined && row.sel !== "fixture-land/RoadSign/fixture_crossing")
+      .every((row) => row.near === "9000001"),
+  ).toBe(true);
+  // A merchant the game never places has no spot on the map and no place near it.
+  expect(search.spots[spot("fixture-land/Shopkeeper/fixture_lost_trader")]).toEqual({
+    _tag: "Merchant",
+    region: 0,
+    sel: "fixture-land/Shopkeeper/fixture_lost_trader",
+    pinType: "Shopkeeper",
+    kinds: ["Shopkeeper"],
+  });
+  // The innkeeper's pin stands in for the Gwent player beside it, so the player has no row.
+  expect(search.spots.some((row) => row._tag === "Pin" && row.pinType === "GwentPlayer")).toBe(
+    false,
+  );
+  const innkeeper = spot("fixture-land/Innkeeper/fixture_innkeeper");
+  expect(search.cards.find((card) => card.nameStringId === "9000902")?.won).toEqual([innkeeper]);
+  expect(search.quests.map((quest) => [quest.titleStringId, quest.near])).toEqual([
+    ["9000400", "9000001"],
+    ["9000413", "9000001"],
+  ]);
+  expect(search.items.every((item) => item.spots.length > 0)).toBe(true);
+  expect(sourceRow(data.coverage, "search", undefined)).toEqual({
+    family: "search",
+    found: search.spots.length + search.quests.length + search.items.length + search.cards.length,
+    emitted: search.spots.length + search.quests.length + search.items.length + search.cards.length,
+    skipped: [],
+  });
 });
