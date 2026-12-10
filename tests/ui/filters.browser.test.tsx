@@ -236,6 +236,7 @@ test("all the legend controls visibly respond to hover", async () => {
 test("a row puts its symbol's anchor where the game puts its origin, to the whole pixel (section 6.5)", async () => {
   // The legend picture is JPEXS's pin box at Ã—1.8, 76 Ã— 84 px with the anchor at (36.29, 38.09);
   // the game's origin is at (19.85, 18.35) in the row.
+  await page.viewport(414, 896);
   const art = await pinArtSet(["Bed"]);
   const symbol = art.symbols.get("Bed");
   if (symbol === undefined) throw new Error("no symbol");
@@ -248,13 +249,9 @@ test("a row puts its symbol's anchor where the game puts its origin, to the whol
       onToggle={() => undefined}
     />,
   );
-  const image = page.getByRole("button").element().querySelector("img");
-  expect([image?.style.left, image?.style.top, image?.width, image?.height]).toEqual([
-    "-16px",
-    "-20px",
-    76,
-    84,
-  ]);
+  const image = page.getByRole("button").element().querySelector("img")!;
+  const { left, top } = getComputedStyle(image);
+  expect([left, top, image.width, image.height]).toEqual(["-16px", "-20px", 76, 84]);
 });
 
 test("the panel was compiled by React Compiler", () => {

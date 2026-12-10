@@ -101,7 +101,7 @@ const TEST_SOURCE = { bundle: "test", depotPath: "test", recordIndex: 0, content
 export const artIndexFiles = (
   pinIds: ReadonlyArray<string>,
   symbolNames: ReadonlyArray<string>,
-  legendBox = pinBox(LEGEND_SCALE),
+  viewBox: readonly [number, number, number, number] = [-100, -100, 200, 200],
 ): Readonly<Record<string, unknown>> & {
   readonly entry: { readonly pinSymbols: string; readonly uiElements: string };
 } => {
@@ -120,9 +120,9 @@ export const artIndexFiles = (
       spriteClass: "test",
       symbols: pinIds.map((id) => ({
         id,
-        viewBox: [-100, -100, 200, 200],
+        viewBox,
         map: picture(id, MAP_SCALE),
-        legend: { ...picture(id, LEGEND_SCALE), ...legendBox },
+        legend: picture(id, LEGEND_SCALE),
       })),
     },
     [`/${entry.uiElements}`]: {

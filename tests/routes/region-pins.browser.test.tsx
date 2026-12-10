@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { LEGEND_SCALE, TWIPS_PER_PIXEL } from "../../src/map/pin-symbols.ts";
 import { SearchBox } from "../../src/ui/SearchBox.tsx";
 import {
   allLoaded,
@@ -129,10 +130,11 @@ const LEGEND_TYPES = [
   ["Bed", "Bed"],
 ] as const;
 
+const LEGEND_VIEW_BOX = [-288, -135, 433, 411] as const;
 const { entry: largeArt, ...largeArtFiles } = artIndexFiles(
   LEGEND_TYPES.map(([type]) => type),
   [],
-  { width: 39, height: 37, anchor: [19.5, 18.5] },
+  LEGEND_VIEW_BOX,
 );
 const legendStringId = (index: number) => String(9000400 + index);
 const placeStringId = (index: number) => String(9000500 + index);
@@ -233,11 +235,19 @@ test("a 26-type legend fits at 1920 × 1080 and only clips the two longest label
   await expect.element(short).not.toHaveAttribute("title");
 });
 
-test("every desktop pin icon is centred within its column and fits inside its row", async () => {
+test("desktop pin symbols stay readable and centred inside the row on padded canvases", async () => {
   await page.viewport(1920, 1080);
   serve(LARGE_LEGEND_FILES);
-  const art =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="39" height="37"><rect width="39" height="37" fill="orange"/></svg>';
+  const [x, y, width, height] = LEGEND_VIEW_BOX;
+  const perTwip = LEGEND_SCALE / TWIPS_PER_PIXEL;
+  // Match the source canvas and anchor in docs/ui.md section 7.1.
+  const ink = {
+    left: 2 + (381 + x) * perTwip,
+    top: 2 + (401 + y) * perTwip,
+    width: width * perTwip,
+    height: height * perTwip,
+  };
+  const art = `<svg xmlns="http://www.w3.org/2000/svg" width="76" height="84"><rect x="${ink.left}" y="${ink.top}" width="${ink.width}" height="${ink.height}" fill="orange"/></svg>`;
   answerArtImages(`data:image/svg+xml,${encodeURIComponent(art)}`);
   await open("/fixture-land?x=100&y=50&res=2");
   const legend = page.getByRole("region", { name: en.filters.heading });
@@ -247,18 +257,23 @@ test("every desktop pin icon is centred within its column and fits inside its ro
     const row = pinFilter(name, type).element();
     const icon = row.querySelector("img")!;
     const box = icon.getBoundingClientRect();
-    const column = icon.parentElement!.getBoundingClientRect();
+    const column = row.querySelector("span")!.getBoundingClientRect();
     const rowBox = row.getBoundingClientRect();
-    expect.soft([icon.naturalWidth, icon.naturalHeight], name).toEqual([39, 37]);
-    expect.soft(getComputedStyle(icon).objectFit, name).toBe("contain");
-    expect.soft(box.width, name).toBe(28);
-    expect.soft(box.height, name).toBeLessThanOrEqual(28);
-    expect.soft((box.left + box.right) / 2, name).toBe((column.left + column.right) / 2);
-    expect.soft((box.top + box.bottom) / 2, name).toBe((rowBox.top + rowBox.bottom) / 2);
-    expect.soft(box.left, name).toBeGreaterThanOrEqual(rowBox.left);
-    expect.soft(box.right, name).toBeLessThanOrEqual(rowBox.right);
-    expect.soft(box.top, name).toBeGreaterThanOrEqual(rowBox.top);
-    expect.soft(box.bottom, name).toBeLessThanOrEqual(rowBox.bottom);
+    expect.soft([icon.naturalWidth, icon.naturalHeight], name).toEqual([76, 84]);
+    const scale = Math.min(box.width / icon.naturalWidth, box.height / icon.naturalHeight);
+    const drawnWidth = ink.width * scale;
+    const drawnHeight = ink.height * scale;
+    const left = box.left + (box.width - icon.naturalWidth * scale) / 2 + ink.left * scale;
+    const top = box.top + (box.height - icon.naturalHeight * scale) / 2 + ink.top * scale;
+    expect.soft(Math.max(drawnWidth, drawnHeight), name).toBeGreaterThanOrEqual(24);
+    expect.soft(drawnWidth, name).toBeLessThanOrEqual(28.01);
+    expect.soft(drawnHeight, name).toBeLessThanOrEqual(28.01);
+    expect.soft(left + drawnWidth / 2, name).toBeCloseTo((column.left + column.right) / 2, 1);
+    expect.soft(top + drawnHeight / 2, name).toBeCloseTo((rowBox.top + rowBox.bottom) / 2, 1);
+    expect.soft(left, name).toBeGreaterThanOrEqual(column.left);
+    expect.soft(left + drawnWidth, name).toBeLessThanOrEqual(column.right);
+    expect.soft(top, name).toBeGreaterThanOrEqual(rowBox.top);
+    expect.soft(top + drawnHeight, name).toBeLessThanOrEqual(rowBox.bottom);
   }
 });
 

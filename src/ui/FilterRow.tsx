@@ -1,8 +1,9 @@
 import { Toggle } from "@ui-sdk/react/toggle";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { PinArt } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { LEGEND_SCALE, TWIPS_PER_PIXEL } from "../map/pin-symbols.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
 
 export const toggled = <A extends string>(hidden: ReadonlyArray<A>, id: A): ReadonlyArray<A> =>
@@ -84,26 +85,41 @@ export function FilterRow(props: {
   );
 }
 
-// docs/ui.md section 6.5: the row's symbol origin.
+// docs/ui.md section 6.5: phone origin and desktop symbol size.
 const LEGEND_ORIGIN = [19.85, 18.35] as const;
+const LEGEND_ICON_SIZE = 28;
 
-// Phones use the game's origin. Desktop scales the art into the row (docs/ui.md section 6.5).
 export function LegendIcon(props: { readonly symbol: PinArt }): ReactNode {
   const ratio = usePixelRatio();
-  const { legend } = props.symbol;
+  const {
+    legend,
+    viewBox: [x, y, width, height],
+  } = props.symbol;
   const [originX, originY] = LEGEND_ORIGIN;
+  const [anchorX, anchorY] = legend.anchor;
+  const perTwip = LEGEND_SCALE / TWIPS_PER_PIXEL;
+  const scale = Math.min(1, LEGEND_ICON_SIZE / (Math.max(width, height) * perTwip));
+  const centerX = anchorX + (x + width / 2) * perTwip;
+  const centerY = anchorY + (y + height / 2) * perTwip;
+  const style = {
+    height: legend.height,
+    "--legend-left": `${Math.round(originX - anchorX)}px`,
+    "--legend-top": `${Math.round(originY - anchorY)}px`,
+    "--legend-fit": `translate(${-centerX * scale}px, ${-centerY * scale}px) scale(${scale})`,
+  } as CSSProperties;
   return (
-    <img
-      alt=""
+    <span
       aria-hidden="true"
-      src={`${import.meta.env.BASE_URL}${artFile(legend.files, ratio)}`}
-      width={legend.width}
-      height={legend.height}
-      className="pointer-events-none absolute block max-w-none lg:static lg:max-h-7 lg:max-w-7 lg:object-contain"
-      style={{
-        left: Math.round(originX - legend.anchor[0]),
-        top: Math.round(originY - legend.anchor[1]),
-      }}
-    />
+      className="pointer-events-none contents lg:relative lg:block lg:size-7 lg:shrink-0"
+    >
+      <img
+        alt=""
+        src={`${import.meta.env.BASE_URL}${artFile(legend.files, ratio)}`}
+        width={legend.width}
+        height={legend.height}
+        className="absolute top-(--legend-top) left-(--legend-left) block max-w-none lg:top-1/2 lg:left-1/2 lg:origin-top-left lg:transform-(--legend-fit)"
+        style={style}
+      />
+    </span>
   );
 }
