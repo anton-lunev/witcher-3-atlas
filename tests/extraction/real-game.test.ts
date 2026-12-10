@@ -882,6 +882,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       Contraband: 4,
       HollowTree: 215,
       PlayerStash: 2,
+      RescuingTown: 3,
       SpoilsOfWar: 3,
       TreasureHuntMappin: 39,
     });
@@ -1191,7 +1192,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         "quest-pin",
         "quest-start",
       ].map((kind) => unresolvedKinds.filter((each) => each === kind).length),
-    ).toEqual([1, 1, 26, 15, 114, 58]);
+    ).toEqual([1, 1, 26, 15, 114, 59]);
     expect(
       ["container-loot-table", "item-name", "items-plus", "loot-item"].map(
         (kind) => unresolvedKinds.filter((each) => each === kind).length,
@@ -1547,7 +1548,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(
       index.quests.filter((candidate) => candidate.starts.some((start) => placed(start.location))),
     ).toHaveLength(110);
-    expect(index.quests.filter((candidate) => candidate.after !== undefined)).toHaveLength(39);
+    expect(index.quests.filter((candidate) => candidate.after !== undefined)).toHaveLength(40);
     // The phase blocks of the story's structure lead on only through the graphs they play.
     const titled = (title: string) =>
       index.quests.find(
