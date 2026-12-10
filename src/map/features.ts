@@ -1,5 +1,6 @@
 import i18next from "i18next";
 import Feature, { type FeatureLike } from "ol/Feature";
+import type { Coordinate } from "ol/coordinate";
 import { boundingExtent, type Extent } from "ol/extent";
 import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
@@ -85,13 +86,11 @@ const stateOf = (layer: BaseLayer): PinLayerState => {
   return state;
 };
 
-function mapPins(state: PinLayerState, features: ReadonlyArray<AtlasFeature>): Array<PinFeature> {
-  return features.map((feature, order) => {
-    const pin: PinFeature = new Feature(new Point([feature.position.x, feature.position.y]));
-    pin.setId(feature.id);
-    state.features.set(pin, { feature, order });
-    return pin;
-  });
+function mapPin(state: PinLayerState, feature: AtlasFeature, order: number): PinFeature {
+  const pin: PinFeature = new Feature(new Point([feature.position.x, feature.position.y]));
+  pin.setId(feature.id);
+  state.features.set(pin, { feature, order });
+  return pin;
 }
 
 interface ClusterFacts {
@@ -166,17 +165,21 @@ class PinCluster extends Cluster<PinFeature> {
     this.dense = dense;
   }
 
+  // Clusters are reused across the frames of a zoom, in half-octave steps (docs/ui.md section 7.2).
   override loadFeatures(extent: Extent, resolution: number, projection: Projection): void {
-    if (!this.dense) {
-      super.loadFeatures(extent, resolution, projection);
-      return;
+    const { grouped, split } = this.mode();
+    let step = resolution;
+    if (this.dense) {
+      step =
+        resolution <= split * SPLIT_TOLERANCE
+          ? split
+          : Math.max(split * Math.SQRT2, 2 ** (Math.round(2 * Math.log2(resolution)) / 2));
+    } else if (grouped && split > 0) {
+      // From the split, so every zoom level but the farthest clusters at its own resolution; above
+      // the split never at the split itself, whose stacks only the split zoom shows.
+      const near = split * 2 ** (Math.round(2 * Math.log2(resolution / split)) / 2);
+      step = resolution <= split * SPLIT_TOLERANCE ? near : Math.max(split * Math.SQRT2, near);
     }
-    // Dense layers reuse clusters across the frames of a zoom (docs/ui.md section 7.2).
-    const { split } = this.mode();
-    const step =
-      resolution <= split * SPLIT_TOLERANCE
-        ? split
-        : Math.max(split * Math.SQRT2, 2 ** (Math.round(2 * Math.log2(resolution)) / 2));
     super.loadFeatures(extent, step, projection);
   }
 
@@ -305,7 +308,7 @@ export function createFeatureLayer(
     ),
     features: new WeakMap(),
   };
-  const pins = mapPins(state, features);
+  const pins = features.map((feature, order) => mapPin(state, feature, order));
   const orderOf = (member: FeatureLike): number => state.features.get(member)?.order ?? 0;
   // The members in source order; every change to membership makes new clusters.
   const makeCluster = (point: Point, members: Array<PinFeature>): Feature => {
@@ -375,9 +378,34 @@ export function setLayerFeatures(
   if (state.inventory === features || !cluster || !source) return;
   state.inventory = features;
   state.hovered = undefined;
+  // Detached first, so a kept pin that moves does not recluster the layer.
   cluster.setSource(null);
-  source.clear(true);
-  source.addFeatures(mapPins(state, features));
+  // Pins whose ids stay are kept, so toggling one herb kind does not rebuild every herb pin.
+  const gone = new Map(source.getFeatures().map((pin) => [pin.getId(), pin]));
+  const added: Array<PinFeature> = [];
+  const pins = features.map((feature, order) => {
+    const kept = gone.get(feature.id);
+    if (kept === undefined) {
+      const pin = mapPin(state, feature, order);
+      added.push(pin);
+      return pin;
+    }
+    gone.delete(feature.id);
+    state.features.set(kept, { feature, order });
+    const { x, y } = feature.position;
+    const geometry = kept.getGeometry();
+    const [oldX, oldY] = geometry instanceof Point ? geometry.getCoordinates() : [];
+    if (oldX !== x || oldY !== y) kept.setGeometry(new Point([x, y]));
+    return kept;
+  });
+  // The spatial index removes one pin at a time, slower than loading the rest anew.
+  if (gone.size > pins.length - added.length) {
+    source.clear(true);
+    source.addFeatures(pins);
+  } else {
+    source.removeFeatures([...gone.values()]);
+    source.addFeatures(added);
+  }
   cluster.setSource(source);
 }
 
@@ -558,28 +586,39 @@ export function withinRestingSprite(
   const styles = styleOf(state, cluster, true);
   return (Array.isArray(styles) ? styles : [styles]).some((style) => {
     const box = state.styles.restingBox(style);
-    if (box !== undefined) {
-      const [left, top, right, bottom] = box;
-      return (
-        dx >= left - tolerance &&
-        dx <= right + tolerance &&
-        dy >= top - tolerance &&
-        dy <= bottom + tolerance
-      );
-    }
-    const image = style.getImage();
-    if (image === null) return false;
-    const anchor = image.getAnchor();
-    const size = image.getSize();
-    if (anchor === null || size === null) return false;
-    const [scaleX = 1, scaleY = 1] = image.getScaleArray();
-    const [anchorX = 0, anchorY = 0] = anchor;
-    const [width = 0, height = 0] = size;
+    if (box === undefined) return false;
+    const [left, top, right, bottom] = box;
     return (
-      dx >= -anchorX * scaleX - tolerance &&
-      dx <= (width - anchorX) * scaleX + tolerance &&
-      dy >= -anchorY * scaleY - tolerance &&
-      dy <= (height - anchorY) * scaleY + tolerance
+      dx >= left - tolerance &&
+      dx <= right + tolerance &&
+      dy >= top - tolerance &&
+      dy <= bottom + tolerance
     );
   });
+}
+
+// Candidates from the spatial index, not OpenLayers' canvas read per pin in the render buffer.
+export function pinsNear(
+  layer: BaseLayer,
+  coordinate: Coordinate,
+  resolution: number,
+  rotation: number,
+  tolerance: number,
+): Array<FeatureLike> {
+  const source = layer instanceof VectorLayer ? layer.getSource() : null;
+  if (!(source instanceof Cluster)) return [];
+  const [left, top, right, bottom] = stateOf(layer).styles.reach();
+  const [x = 0, y = 0] = coordinate;
+  if (rotation !== 0) {
+    // Sprites stay upright on a turned map, so their box reaches its farthest corner any way.
+    const radius =
+      (Math.hypot(Math.max(-left, right), Math.max(-top, bottom)) + tolerance) * resolution;
+    return source.getFeaturesInExtent([x - radius, y - radius, x + radius, y + radius]);
+  }
+  return source.getFeaturesInExtent([
+    x - (right + tolerance) * resolution,
+    y + (top - tolerance) * resolution,
+    x + (tolerance - left) * resolution,
+    y + (bottom + tolerance) * resolution,
+  ]);
 }
