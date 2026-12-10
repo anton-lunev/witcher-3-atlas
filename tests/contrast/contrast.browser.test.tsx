@@ -7,7 +7,7 @@ import "../../src/index.css";
 import { TEXT_BUTTON } from "../../src/ui/classes.ts";
 import { DOOR, openRegion, prepare } from "../agent/fixture.ts";
 import { fill } from "../browser.ts";
-import { card, field, floorButton, restoreUrl, row } from "../open-app.ts";
+import { card, field, floorButton, pinFilter, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
 import {
   composite,
@@ -32,7 +32,6 @@ const NOTHING: Colour = { r: 0, g: 0, b: 0, a: 0 };
 // docs/ui.md section 5.3, and the disabled label, which WCAG exempts (section 5.2).
 const KNOWN: Readonly<Record<string, number>> = {
   "text button label, disabled": 2.63,
-  "legend label, hidden row": 2.23,
   "tracker objective, greyed": 2.94,
   "checkbox edge, not checked": 2.24,
   "focus outline over the map": 1.06,
@@ -183,8 +182,8 @@ test("a disabled text button", async () => {
 
 test("a shown and a hidden legend row", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
-  const exploration = row(en.filters.category.exploration, 2);
-  const label = () => textElement(exploration.element(), en.filters.category.exploration);
+  const exploration = pinFilter("Entrance", "Entrance");
+  const label = () => textElement(exploration.element(), "Entrance");
   expectText("legend label, shown row", label());
   await exploration.click();
   await expect.element(exploration).toHaveAttribute("aria-pressed", "false");

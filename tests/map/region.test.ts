@@ -3,7 +3,9 @@ import { expect, test } from "vitest";
 import { RegionManifest, WorldPoint } from "../../src/data/schema.ts";
 import {
   availableLayers,
+  coverResolution,
   effectiveLayer,
+  fitFor,
   layerExtent,
   pixelToWorld,
   projectionFor,
@@ -13,6 +15,8 @@ import {
   viewExtent,
   viewLimits,
   worldToPixel,
+  zoomLevels,
+  zoomOutLimit,
 } from "../../src/map/region.ts";
 
 const PAINTED = {
@@ -193,4 +197,53 @@ test("the view's extent is the bounds, each side grown to at least 512 m around 
     minResolution: 0.263214111328125,
     maxResolution: 8.4228515625,
   });
+});
+
+test("the cover resolution fills the map on both axes", () => {
+  // 2000 × 1000 m in 1000 × 800 px: 2 m per pixel across, 1.25 m per pixel down; cover takes the finer
+  expect(coverResolution([0, 0, 2000, 1000], [1000, 800])).toBe(1.25);
+  expect(coverResolution([0, 0, 1000, 2000], [1000, 800])).toBe(1);
+});
+
+test("a region covers the map unless that enlarges its finest artwork past its own pixels", () => {
+  // Velen's 5938 × 5454 m at 1920 × 860 px: about 3.09 m per pixel, coarser than the finest 0.366
+  expect(fitFor(MANIFEST, [1920, 860])).toBe("cover");
+  expect(fitFor(MANIFEST, [390, 523])).toBe("cover");
+  // 5938 m across 16,300 px would be 0.364 m per pixel, finer than the minimap's 0.366
+  expect(fitFor(MANIFEST, [16_300, 16_300])).toBe("contain");
+  const none = manifestOf([
+    { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
+    { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
+  ]);
+  expect(fitFor(none, [1920, 860])).toBe("contain");
+});
+
+test("the zoom-out limit is cover where the region covers, capped at the coarsest artwork", () => {
+  const { maxResolution } = viewLimits(MANIFEST);
+  const extent = viewExtent(MANIFEST);
+  expect(zoomOutLimit(MANIFEST, [1920, 860])).toBe(coverResolution(extent, [1920, 860]));
+  // a phone's cover is coarser than the coarsest artwork
+  expect(zoomOutLimit(MANIFEST, [100, 100])).toBe(maxResolution);
+  expect(zoomOutLimit(MANIFEST, [16_300, 16_300])).toBe(maxResolution);
+});
+
+test("zoom levels run from the limit to the finest view, every step at least √2", () => {
+  // White Orchard, Velen, Skellige and Kaer Morhen at 1920 × 860, then a sweep of limits
+  const limits = [0.9787 / 0.244140625, 1.056 * 4, 1.067 * 8, 1.146 * 2];
+  for (let limit = 2; limit < 64; limit *= 1.037) limits.push(limit);
+  for (const limit of limits) {
+    const levels = zoomLevels(1, limit);
+    expect(levels[0]).toBe(limit);
+    expect(levels.at(-1)).toBe(1);
+    for (let at = 1; at < levels.length; at += 1) {
+      expect(
+        levels[at - 1]! / levels[at]!,
+        `step ${at} of ${levels.join(", ")}`,
+      ).toBeGreaterThanOrEqual(Math.SQRT2);
+    }
+  }
+  // past the first step the levels are the powers of two over the finest view
+  expect(zoomLevels(1, 5)).toEqual([5, 2, 1]);
+  expect(zoomLevels(1, 6)).toEqual([6, 4, 2, 1]);
+  expect(zoomLevels(2, 8)).toEqual([8, 4, 2]);
 });

@@ -1,7 +1,9 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useEffect, useState } from "react";
 import type { FloorId, InteriorIndex } from "../data/schema.ts";
 import { useMap } from "../map/MapContext.ts";
-import { createFootprintLayer, setFootprintHover } from "./footprints.ts";
+import { interiorsOnMapAtom } from "../state/preferences.ts";
+import { createFootprintLayer, setFootprintHover, setFootprintIndoor } from "./footprints.ts";
 
 export function FootprintLayer(props: {
   readonly index: InteriorIndex;
@@ -9,6 +11,7 @@ export function FootprintLayer(props: {
 }): null {
   const map = useMap();
   const [layer] = useState(() => createFootprintLayer(props.index));
+  const indoor = useAtomValue(interiorsOnMapAtom);
   useEffect(() => {
     map.addLayer(layer);
     return () => {
@@ -18,5 +21,8 @@ export function FootprintLayer(props: {
   useEffect(() => {
     setFootprintHover(layer, props.hovered);
   }, [layer, props.hovered]);
+  useEffect(() => {
+    setFootprintIndoor(layer, indoor);
+  }, [layer, indoor]);
   return null;
 }

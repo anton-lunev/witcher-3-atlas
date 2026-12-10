@@ -509,6 +509,123 @@ function filterElement(id: string, filters: ReadonlyArray<PinFilter>, perStage: 
   return `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">${steps.join("")}</filter>`;
 }
 
+/**
+ * `values` (`width` × `height`, row-major) through one box of `size` pixels along `axis`, a
+ * fractional size covering its end pixels in part: one pass of Flash's blur (docs/ui.md section 4.5).
+ */
+function boxPass(
+  values: Float64Array,
+  width: number,
+  height: number,
+  size: number,
+  axis: 0 | 1,
+): Float64Array {
+  const out = new Float64Array(values.length);
+  const length = axis === 0 ? width : height;
+  const lines = axis === 0 ? height : width;
+  const at = (line: number, index: number): number =>
+    axis === 0 ? line * width + index : index * width + line;
+  const prefix = new Float64Array(length + 1);
+  const half = size / 2;
+  // The integral of the line, as pixels of constant value, from its start to `x`.
+  const integral = (x: number): number => {
+    const clamped = Math.min(Math.max(x, 0), length);
+    const whole = Math.floor(clamped);
+    const rest = clamped - whole;
+    return (
+      (prefix[whole] ?? 0) +
+      (whole < length ? rest * ((prefix[whole + 1] ?? 0) - (prefix[whole] ?? 0)) : 0)
+    );
+  };
+  for (let line = 0; line < lines; line++) {
+    for (let index = 0; index < length; index++) {
+      prefix[index + 1] = (prefix[index] ?? 0) + (values[at(line, index)] ?? 0);
+    }
+    for (let index = 0; index < length; index++) {
+      const centre = index + 0.5;
+      out[at(line, index)] = (integral(centre + half) - integral(centre - half)) / size;
+    }
+  }
+  return out;
+}
+
+/**
+ * A one-pass filter on bitmaps, drawn as its pixels: Flash's one pass is one box blur, which no SVG
+ * filter draws at any scale, so its shadow is baked on the device pixels (docs/ui.md section 4.5).
+ * Undefined where the filter is not one one-pass filter over Image layers on a known grid.
+ */
+function bakedFilter(
+  layer: Extract<PinLayer, { readonly _tag: "Filter" }>,
+  perStage: number,
+  bitmaps: ReadonlyMap<string, SvgBitmap>,
+  grid: DeviceGrid | undefined,
+): { readonly shadow: SvgBitmap; readonly x: number; readonly y: number } | undefined {
+  const [filter, ...others] = layer.filters;
+  if (grid === undefined || filter === undefined || others.length > 0 || filter.passes !== 1) {
+    return undefined;
+  }
+  const images = layer.layers.filter((each) => each._tag === "Image");
+  if (images.length !== layer.layers.length) return undefined;
+  const perDevice = perStage * grid.perTwip;
+  const reach = [filter.blurX, filter.blurY].map((blur) => Math.ceil((blur * perDevice) / 2) + 1);
+  const boxes = images.flatMap((image) => {
+    const bounds = deviceBounds(image.clip, grid);
+    return bounds === undefined ? [] : [{ image, bounds }];
+  });
+  if (boxes.length === 0) return undefined;
+  const x0 = Math.min(...boxes.map(({ bounds }) => bounds[0])) - (reach[0] ?? 0);
+  const y0 = Math.min(...boxes.map(({ bounds }) => bounds[1])) - (reach[1] ?? 0);
+  const x1 = Math.max(...boxes.map(({ bounds }) => bounds[2])) + (reach[0] ?? 0);
+  const y1 = Math.max(...boxes.map(({ bounds }) => bounds[3])) + (reach[1] ?? 0);
+  const width = x1 - x0;
+  const height = y1 - y0;
+  const alpha = new Float64Array(width * height);
+  for (const { image, bounds } of boxes) {
+    const bitmap = bitmaps.get(image.bitmap);
+    if (bitmap === undefined) throw new Error(`no pixels for the bitmap ${image.bitmap}`);
+    const sampled = deviceSampled(
+      bitmap,
+      image.matrix,
+      image.smooth,
+      grid,
+      bounds,
+      clipPoints(image.clip),
+    );
+    for (let row = 0; row < sampled.height; row++) {
+      for (let column = 0; column < sampled.width; column++) {
+        const index = (bounds[1] - y0 + row) * width + bounds[0] - x0 + column;
+        const over = (sampled.rgba[(row * sampled.width + column) * 4 + 3] ?? 0) / 255;
+        alpha[index] = over + (alpha[index] ?? 0) * (1 - over);
+      }
+    }
+  }
+  const blurred = boxPass(
+    boxPass(alpha, width, height, Math.max(filter.blurX * perDevice, 1), 0),
+    width,
+    height,
+    Math.max(filter.blurY * perDevice, 1),
+    1,
+  );
+  const [red, green, blue] = [1, 3, 5].map((start) =>
+    Number.parseInt(filter.colour.slice(start, start + 2), 16),
+  );
+  const rgba = new Uint8Array(width * height * 4);
+  for (let index = 0; index < blurred.length; index++) {
+    rgba[index * 4] = red ?? 0;
+    rgba[index * 4 + 1] = green ?? 0;
+    rgba[index * 4 + 2] = blue ?? 0;
+    rgba[index * 4 + 3] = Math.round(
+      Math.min(1, (blurred[index] ?? 0) * filter.strength * filter.alpha) * 255,
+    );
+  }
+  const distance = filter.type === "dropShadow" ? filter.distance * perStage : 0;
+  return {
+    shadow: { rgba, width, height },
+    x: grid.x + x0 / grid.perTwip + distance * Math.cos(filter.angle),
+    y: grid.y + y0 / grid.perTwip + distance * Math.sin(filter.angle),
+  };
+}
+
 const opacity = (attribute: string, paint: PinPaint): string =>
   paint.alpha === undefined ? "" : ` ${attribute}-opacity="${svgNumber(paint.alpha, 4)}"`;
 
@@ -613,6 +730,13 @@ export function svgBody(
       case "Clip":
         return clipped(layer.clips, drawAll(layer.layers));
       case "Filter": {
+        const baked = bakedFilter(layer, options.perStage, options.bitmaps, options.grid);
+        if (baked !== undefined && options.grid !== undefined) {
+          const n = (value: number): string => svgNumber(value, 5);
+          const { shadow } = baked;
+          const image = `<image href="${options.href(shadow)}" x="${n(baked.x)}" y="${n(baked.y)}" width="${n(shadow.width / options.grid.perTwip)}" height="${n(shadow.height / options.grid.perTwip)}" preserveAspectRatio="none"/>`;
+          return layer.filters[0]?.knockout === true ? image : `${image}${drawAll(layer.layers)}`;
+        }
         const id = nextId();
         defs.push(filterElement(id, layer.filters, options.perStage));
         return `<g filter="url(#${id})">${drawAll(layer.layers)}</g>`;

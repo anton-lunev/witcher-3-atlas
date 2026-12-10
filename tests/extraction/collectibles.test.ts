@@ -15,7 +15,7 @@ import { fixtureGame, gameWith, sourceRow, text } from "./helpers.ts";
 
 const region = Schema.decodeSync(RegionId)("fixture-land");
 
-test("a world's table hides its own folders, and an add-on's table hides folders of its own levels", () => {
+test("a world's table hides its own folders, and an add-on's table hides folders of its own levels and of the base world", () => {
   const game = gameWith({
     "levels/novigrad/novigrad_lg.csv": text("LayerGroupPath\r\nworld\\Quests\\Q1\r\n\r\n"),
     "dlc/ep1/levels/novigrad_lg.csv": text(
@@ -27,8 +27,8 @@ test("a world's table hides its own folders, and an add-on's table hides folders
   expect(hidden).toEqual([
     "dlc/bob/data/levels/bob/background/bcg/",
     "dlc/ep1/levels/novigrad/quests/q2/",
-    "dlc/ep1/levels/quests/q3/",
     "levels/novigrad/quests/q1/",
+    "levels/novigrad/quests/q3/",
   ]);
   expect(hiddenAtStart("levels/novigrad/Quests/Q1/hives.w2l", hidden)).toBe(true);
   expect(hiddenAtStart("levels/novigrad/quests/q10/hives.w2l", hidden)).toBe(false);
@@ -59,11 +59,12 @@ test("the hollow tree, the two hives and nothing else are kept, once each and ou
     expect(sourceRow(report, "collectibles-Beehive", "fixture-land")).toEqual({
       family: "collectibles-Beehive",
       region: "fixture-land",
-      found: 4,
+      found: 5,
       emitted: 2,
       skipped: [
         { reason: "layer group hidden at start", count: 1 },
         { reason: "repeats an object of the same GUID", count: 1 },
+        { reason: "within 0.2 m of an object of the same type", count: 1 },
       ],
     });
     expect(sourceRow(report, "collectibles-HollowTree", "fixture-land")).toMatchObject({

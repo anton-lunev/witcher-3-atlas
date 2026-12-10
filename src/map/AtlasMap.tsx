@@ -1,5 +1,7 @@
 import OlMap from "ol/Map";
 import View from "ol/View";
+import { getCenter } from "ol/extent";
+import { defaults as defaultInteractions } from "ol/interaction/defaults";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { LoadedRegion } from "../data/atlas-data.ts";
@@ -8,7 +10,15 @@ import "./atlas-map.css";
 import { applyCamera, readCamera, sameCamera, type Camera } from "./camera.ts";
 import { createBaseLayers, showBaseLayer } from "./layers.ts";
 import { MapContext } from "./MapContext.ts";
-import { projectionFor, viewExtent, viewLimits } from "./region.ts";
+import {
+  coverResolution,
+  fitFor,
+  projectionFor,
+  viewExtent,
+  viewLimits,
+  zoomLevels,
+  zoomOutLimit,
+} from "./region.ts";
 
 export interface AtlasMapProps {
   readonly region: LoadedRegion;
@@ -44,28 +54,47 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
     const { manifest } = props.region;
     const projection = projectionFor(manifest);
     const extent = viewExtent(manifest);
+    const size = [element.clientWidth, element.clientHeight];
+    const contain = fitFor(manifest, size) === "contain";
+    const { minResolution } = viewLimits(manifest);
+    // The centre may reach the extent's edge, and the view never zooms out past cover (docs/ui.md
+    // section 9.5).
     const view = new View({
       projection,
       extent,
-      ...viewLimits(manifest),
       constrainOnlyCenter: true,
-      showFullExtent: true,
+      resolutions: zoomLevels(minResolution, zoomOutLimit(manifest, size)),
     });
     const created = new OlMap({
       target: element,
       view,
       controls: [],
+      // The map's own default wheel zoom and drag act only while its focusable target has focus.
+      interactions: defaultInteractions(),
       layers: [...createBaseLayers(props.region, projection)],
     });
-    // After the target is set: the fit needs the element's size.
-    view.fit(extent, { size: created.getSize() });
-    // Before the first frame, so the first `moveend` reports the URL's camera, not the fit.
+    // After the target is set: the fit needs the map's size.
+    if (contain) {
+      view.fit(extent, { size: created.getSize() });
+    } else {
+      view.setCenter(getCenter(extent));
+      view.setResolution(coverResolution(extent, size));
+    }
+    // Before the first frame, so the first `moveend` reports the URL's camera, not the default.
     echoes.current = [];
     const camera = initialCamera();
     if (camera !== undefined) applyCamera(view, camera);
     created.on("moveend", () => cameraChanged(readCamera(view)));
+    // OpenLayers rebuilds its limits from the stored options when a zoom limit is set.
+    created.on("change:size", () => {
+      const levels = zoomLevels(minResolution, zoomOutLimit(manifest, created.getSize() ?? size));
+      if (levels[0] === view.getMaxResolution()) return;
+      view.set("resolutions", levels, true);
+      view.setMinZoom(0);
+      view.resolveConstraints(0);
+    });
     // OpenLayers sends the first `moveend` from the second frame. A map with no
-    // tiles to load renders only one, so the fitted view would never be reported.
+    // tiles to load renders only one, so the default view would never be reported.
     created.once("postrender", () => created.render());
     setMap(created);
     mapReady(created);

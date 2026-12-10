@@ -1,0 +1,16 @@
+/* The world view (docs/ui.md section 6.16). Its boxes are stage px times --u, the CSS px of one stage px. */
+.w3-world {
+  container-type: size;
+}
+
+/* The game's drop shadow at 0°: 1 stage px away, blurred by three 8 px box blurs (2σ = 7.94 stage px), strength 2.5. */
+.w3-world-label {
+  color: var(--w3-text-label);
+  line-height: 1;
+  white-space: nowrap;
+  text-transform: uppercase;
+  text-shadow:
+    var(--u) 0 calc(7.94 * var(--u)) var(--w3-world-shadow),
+    var(--u) 0 calc(7.94 * var(--u)) var(--w3-world-shadow),
+    var(--u) 0 calc(7.94 * var(--u)) var(--w3-world-shadow);
+}

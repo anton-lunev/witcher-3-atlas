@@ -31,6 +31,8 @@ export interface AreaRecord {
   /** A depot path in forward slashes. */
   readonly worldPath: string;
   readonly nameKey: string | undefined;
+  /** The world view hub that shows the area (`flashAreaName`), such as `no_mans_land`. */
+  readonly flashAreaName: string | undefined;
   /** The depot path of the file that holds the record. */
   readonly source: string;
   readonly worldFound: boolean;
@@ -90,6 +92,7 @@ function areaRecord(game: Game, source: string, record: StoredFields): AreaRecor
     areaName: record.required("areaName", record.string),
     worldPath,
     nameKey: record.string("localisationName"),
+    flashAreaName: record.string("flashAreaName"),
     source,
     worldFound: game.find(worldPath) !== undefined,
   };

@@ -193,12 +193,23 @@ const cave = writeLayer([
     texture: "fixture_missing",
     box: { minX: -190, minY: -190, maxX: -170, maxY: -170, minZ: 0, maxZ: 4 },
   }),
+  // Two pieces of one tunnel side by side, around the whetstone: one level of two pictures.
+  roomEntity({
+    guid: "D0000000-00000000-00000000-00000002",
+    texture: "fixture_tunnel_1",
+    box: { minX: -32, minY: 22, maxX: -16, maxY: 38, minZ: 0, maxZ: 6 },
+  }),
+  roomEntity({
+    guid: "D0000000-00000000-00000000-00000003",
+    texture: "fixture_tunnel_2",
+    box: { minX: -16, minY: 22, maxX: 0, maxY: 38, minZ: 0, maxZ: 6 },
+  }),
 ]);
 
 /**
  * Fixture Land's interiors: two huts placed from one template, a house of two
- * floors stored inline, a cave of the entity kind and a room whose picture the
- * texture cache lacks. At 0.125 m per pixel each picture is as large as its floor.
+ * floors stored inline, a cave of the entity kind, a tunnel of two such pieces
+ * and a room whose picture the texture cache lacks. At 0.125 m per pixel each picture is as large as its floor.
  */
 export const interiorsPart: FixturePart = {
   resources: [
@@ -212,6 +223,8 @@ export const interiorsPart: FixturePart = {
     flatPicture("fixture_house_1", 48, 48, [0, 255, 0]),
     flatPicture("fixture_house_2", 64, 64, [0, 0, 255]),
     flatPicture("fixture_cave", 480, 320, [255, 255, 255]),
+    flatPicture("fixture_tunnel_1", 128, 128, [255, 255, 0]),
+    flatPicture("fixture_tunnel_2", 128, 128, [0, 255, 255]),
   ],
   strings: [],
 };

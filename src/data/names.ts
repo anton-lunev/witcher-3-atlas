@@ -46,7 +46,7 @@ export function pinTypeName(
   );
 }
 
-// The pin's own text, else its type's, as the game's tooltip shows one or the other.
+// The pin's own text, else its type's; the game takes the pin's own only for signposts and harbours.
 export function featureDescription(
   feature: Feature,
   strings: StringsFile | undefined,
