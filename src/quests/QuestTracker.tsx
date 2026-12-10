@@ -1,14 +1,17 @@
+import { useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { cn } from "cn";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { buttonVariants } from "../components/ui/button.tsx";
+import { Button as TextButton, buttonVariants } from "../components/ui/button.tsx";
 import { textOf } from "../data/names.ts";
 import type { ObjectiveId, Quest, StringsFile } from "../data/schema.ts";
-import { PANEL } from "../ui/classes.ts";
+import { found, objectiveProgressKey } from "../state/progress-model.ts";
+import { progressStorageAtom } from "../state/progress-storage.ts";
+import { PANEL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameSymbol } from "../ui/gameUi.tsx";
-import { focusOf, visibleObjectives, type FloorOwner, type Focus } from "./model.ts";
+import { focusOf, objectiveRows, type FloorOwner, type Focus } from "./model.ts";
 
 export function TrackerTitle(props: {
   readonly title: string;
@@ -41,11 +44,10 @@ export function TrackerRow(props: {
   readonly highlighted: boolean;
   readonly onFocusObjective?: (() => void) | undefined;
 }): ReactNode {
-  const row =
-    "w3-sel-tracker block w-w3-tracker text-right text-w3-tracker-objective/[1.1] max-lg:max-w-full";
+  const row = "w3-sel-tracker block w-full text-right text-w3-tracker-objective/[1.1]";
   const content = (
     <span
-      className={`relative block min-h-8.5 bg-w3-row pt-1.25 pr-12.75 pb-0.75 pl-9 ${props.highlighted ? "text-w3-active" : "text-w3-text opacity-50"}`}
+      className={`relative block min-h-8.5 bg-w3-row pt-1.25 pr-12.75 pb-0.75 pl-9 ${props.highlighted ? "text-w3-active" : "text-w3-text"}`}
     >
       <span className="block break-words">{props.text}</span>
       {props.highlighted ? (
@@ -75,6 +77,10 @@ export function TrackerRow(props: {
   );
 }
 
+// docs/ui.md §6.13, Tracker: a solid panel with the quest's next objectives not yet done, never
+// text straight over the map; Show all opens the quest in the journal.
+const TRACKED_ROWS = 3;
+
 export function QuestTracker(props: {
   readonly quest: Quest;
   readonly strings: StringsFile | undefined;
@@ -82,48 +88,46 @@ export function QuestTracker(props: {
   readonly revealed: boolean;
   readonly highlighted: ObjectiveId | undefined;
   readonly onFocus: (focus: Focus, objective: ObjectiveId) => void;
+  readonly onShowAll: () => void;
   readonly className?: string;
 }): ReactNode {
   const { t } = useTranslation();
+  const progress = useAtomValue(progressStorageAtom).progress;
   const { quest, strings, interiors, revealed, highlighted, onFocus } = props;
   const title = textOf(strings, quest.titleStringId);
   if (title === undefined) return null;
+  const next = objectiveRows(quest, revealed, strings)
+    .filter((row) => !row.ids.every((id) => found(progress, objectiveProgressKey(id))))
+    .slice(0, TRACKED_ROWS);
   return (
     <section
       aria-label={t("quests.tracker")}
-      className={`min-h-0 w-full max-lg:overflow-auto [scrollbar-width:thin] ${props.className ?? ""}`}
+      className={`${PANEL_SOLID} pointer-events-auto flex w-w3-tracker max-w-full min-w-0 flex-col items-stretch gap-1.5 p-2.5 ${props.className ?? ""}`}
     >
-      <div
-        data-part="tracker-body"
-        className="flex w-w3-tracker flex-col items-end gap-2.5 max-lg:w-full"
-      >
-        <div
-          data-part="tracker-title"
-          className="pointer-events-auto max-w-full min-w-0 [&>p]:max-w-full [&>p]:truncate"
-        >
-          <TrackerTitle title={title} />
-        </div>
-        <ol
-          data-part="tracker-objectives"
-          className="pointer-events-auto space-y-0.5 [scrollbar-width:none] max-lg:w-full"
-        >
-          {visibleObjectives(quest, revealed).map((objective) => {
-            const text = textOf(strings, objective.textStringId);
-            if (text === undefined) return null;
-            const focus = focusOf(objective, quest.id, interiors);
+      <p className="relative min-h-9 pt-1 pr-11 pl-2 text-right text-2xl/[1.1] break-words text-w3-title">
+        {title}
+        <GameSymbol name="trackerPinQuest" className="absolute top-0 right-1" />
+      </p>
+      {next.length === 0 ? (
+        <p className="px-2 text-right text-w3-body w3-type-body">{t("quests.allDone")}</p>
+      ) : (
+        <ol className="space-y-0.5">
+          {next.map((row) => {
+            const focus = focusOf(row, quest.id, interiors);
             return (
               <TrackerRow
-                key={objective.id}
-                text={text}
-                highlighted={highlighted === objective.id}
-                onFocusObjective={
-                  focus === undefined ? undefined : () => onFocus(focus, objective.id)
-                }
+                key={row.id}
+                text={row.text}
+                highlighted={highlighted !== undefined && row.ids.includes(highlighted)}
+                onFocusObjective={focus === undefined ? undefined : () => onFocus(focus, row.id)}
               />
             );
           })}
         </ol>
-      </div>
+      )}
+      <TextButton className={`${TEXT_BUTTON} self-end`} onClick={props.onShowAll}>
+        {t("quests.showAll")}
+      </TextButton>
     </section>
   );
 }

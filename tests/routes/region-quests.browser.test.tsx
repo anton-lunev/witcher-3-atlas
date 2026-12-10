@@ -11,12 +11,13 @@ import {
   NO_ARTWORK,
   quiet,
   recordImages,
+  requestedUrls,
   serve,
 } from "../browser.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
 import { card, field, map, openApp, restoreUrl, saveUrl } from "../open-app.ts";
-import { Q1, index, strings, vaultFloor } from "../quests/data.ts";
+import { Q1, errand, index, strings, vaultFloor } from "../quests/data.ts";
 
 const MANIFEST = manifestOf("fixture-land", [layerOf("regional"), layerOf("outdoor")]);
 const VAULT = interior("vault", [
@@ -477,7 +478,10 @@ test("the desktop tracker keeps its right anchor and leaves the legend's focus r
     await page.viewport(width, 768);
     const row = objective.element().getBoundingClientRect();
     expect(row.left).toBeGreaterThan(legend.element().getBoundingClientRect().right + 4);
-    expect(Math.abs(width - row.right - 46)).toBeLessThanOrEqual(2);
+    // The tracker's solid panel ends where the journal toggle does.
+    const panel = tracker.element().getBoundingClientRect();
+    const title = toggle().element().getBoundingClientRect();
+    expect(Math.abs(panel.right - title.right)).toBeLessThanOrEqual(2);
   }
 });
 
@@ -644,4 +648,116 @@ test("a long desktop journal leaves room for the feature card and the legend", a
       .toBeGreaterThan(bounds(legend.element()).right);
     expect.soft(questScrollArea().scrollWidth).toBeLessThanOrEqual(questScrollArea().clientWidth);
   }
+});
+
+const doneEntry = { manual: { source: "manual", state: "found" } };
+
+test("the tracker lists the next objectives not yet done, and Show all opens the quest in the journal", async () => {
+  const [notice] = errand!.objectives;
+  localStorage.setItem(
+    "atlas.progress",
+    JSON.stringify({ version: 1, entries: { [`objective:${notice!.id}`]: doneEntry } }),
+  );
+  await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
+  await toggle().click();
+  const tracker = page.getByRole("region", { name: en.quests.tracker });
+  await expect.element(tracker.getByText("The Fixture Errand")).toBeVisible();
+  await expect
+    .element(tracker.getByRole("button", { name: "Search the old orchard." }))
+    .toBeVisible();
+  await expect
+    .element(tracker.getByRole("button", { name: "Read the notice at the crossing." }))
+    .not.toBeInTheDocument();
+  await tracker.getByRole("button", { name: "Search the old orchard." }).click();
+  // The fixture map's closest zoom is 1, above the quest camera's 0.75.
+  await expect.poll(() => param("res")).toBe("1");
+  await tracker.getByRole("button", { name: en.quests.showAll }).click();
+  await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+  await expect.element(tracker).not.toBeInTheDocument();
+});
+
+test("a tracked quest with every shown objective done says so", async () => {
+  const entries = Object.fromEntries(
+    errand!.objectives.map(({ id }) => [`objective:${id}`, doneEntry]),
+  );
+  localStorage.setItem("atlas.progress", JSON.stringify({ version: 1, entries }));
+  await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
+  await toggle().click();
+  const tracker = page.getByRole("region", { name: en.quests.tracker });
+  await expect.element(tracker.getByText(en.quests.allDone)).toBeVisible();
+});
+
+test("Escape closes the open quest and leaves the journal on its list", async () => {
+  await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
+  await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => param("quest")).toBeNull();
+  await expect
+    .element(panel().getByRole("button", { name: "The Fixture Errand", exact: true }))
+    .toBeVisible();
+});
+
+const OTHER_QUESTS = "/data/regions/other-land/quests.0123456789abcdef.json";
+const OTHER_QUEST = "A0000000-00000000-00000000-000000B1";
+const TWO_REGIONS: Readonly<Record<string, unknown>> = {
+  ...FILES,
+  "/atlas.json": {
+    ...(FILES["/atlas.json"] as object),
+    regions: [
+      {
+        id: "fixture-land",
+        manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
+        nameStringIds: ["9000000"],
+      },
+      {
+        id: "other-land",
+        manifest: "data/regions/other-land/manifest.aaaaaaaaaaaaaaaa.json",
+        nameStringIds: ["9000001"],
+      },
+    ],
+  },
+  "/data/regions/other-land/manifest.aaaaaaaaaaaaaaaa.json": {
+    ...manifestOf("other-land", [layerOf("regional")]),
+    files: { features: "features.0000000000000000.json", quests: "quests.0123456789abcdef.json" },
+  },
+  [OTHER_QUESTS]: {
+    region: "other-land",
+    quests: [
+      {
+        ...Schema.encodeSync(QuestIndex)(index).quests[1]!,
+        id: OTHER_QUEST,
+        titleStringId: "9000002",
+      },
+    ],
+  },
+  [STRINGS_FILE]: {
+    locale: "en",
+    strings: {
+      "9000000": "Fixture Land",
+      "9000001": "Other Land",
+      "9000002": "The Faraway Contract",
+      ...Schema.encodeSync(StringsFile)(strings).strings,
+    },
+  },
+};
+
+test("All regions loads the other regions' quests only when chosen, and a quest there opens its region", async () => {
+  vi.restoreAllMocks();
+  const requests = serve(TWO_REGIONS);
+  recordImages();
+  await open("/fixture-land?x=0&y=0&res=4");
+  await expect
+    .element(panel().getByRole("button", { name: "The Fixture Errand", exact: true }))
+    .toBeVisible();
+  expect(requestedUrls(requests)).not.toContain(OTHER_QUESTS);
+  await panel().getByRole("radio", { name: en.quests.scopeAll }).click();
+  const faraway = panel().getByRole("button", { name: "The Faraway Contract", exact: true });
+  await expect
+    .element(faraway)
+    .toHaveAttribute("aria-description", expect.stringContaining("Other Land"));
+  expect(requestedUrls(requests)).toContain(OTHER_QUESTS);
+  await faraway.click();
+  await expect
+    .poll(() => [location.pathname, param("quest")])
+    .toEqual(["/other-land", OTHER_QUEST]);
 });
