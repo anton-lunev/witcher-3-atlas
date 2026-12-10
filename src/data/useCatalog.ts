@@ -39,6 +39,7 @@ import {
   merchantKindName,
   merchantName,
   merchantPosition,
+  merchantsOnFloors,
   type ContainerFilter,
 } from "./catalog.ts";
 import { textOf } from "./names.ts";
@@ -46,6 +47,8 @@ import type { SearchEntry } from "../search/index.ts";
 import { toggled } from "../ui/FilterRow.tsx";
 
 const EMPTY_LABELS: ReadonlyMap<FeatureId, string> = new Map();
+// The game's Container pin, which the notable containers no other pin owns are drawn with.
+export const NOTABLE_PIN = containerSymbol("chest");
 
 const phasesOf = (merchant: Merchant): ReadonlyArray<MerchantPhase> => [
   merchant,
@@ -205,26 +208,19 @@ export function useCatalog(
             catalogFeature(point.id, "Herb", herbName(point.kind, strings), point.position, floor),
           ) ?? [],
     );
-    const vendors: Array<Feature> = [];
-    const listed = new Set<string>();
-    for (const [id, { merchant, phase }] of merchantPhases) {
-      const floor = phase.interior?.floorId;
-      if (merchants === undefined || floor === undefined || !chosen.has(floor)) continue;
-      const at = merchantPosition(phase.location);
-      const key = `${merchant.id}/${floor}`;
-      if (at === undefined || listed.has(key)) continue;
-      listed.add(key);
-      vendors.push(
-        catalogFeature(
-          id,
-          merchant.pinType,
-          merchantName(merchant, merchants, strings),
-          at,
-          floor,
-          merchant.expansion,
-        ),
-      );
-    }
+    const vendors =
+      merchants === undefined
+        ? []
+        : merchantsOnFloors(merchantPhases, chosen).map(({ id, merchant, at, floor }) =>
+            catalogFeature(
+              id,
+              merchant.pinType,
+              merchantName(merchant, merchants, strings),
+              at,
+              floor,
+              merchant.expansion,
+            ),
+          );
     return containers.concat(plants, vendors);
   }
 
@@ -247,6 +243,7 @@ export function useCatalog(
       setPickedHerbs([]);
     },
     hasContainers: featured !== undefined,
+    notableContainers: containerPins.filter(({ pinType }) => pinType === NOTABLE_PIN).length,
     herbs: herbs?.kinds,
     merchants,
     pins,

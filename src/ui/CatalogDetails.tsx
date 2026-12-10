@@ -247,6 +247,13 @@ export function MerchantDetails(props: {
     RichQuickStart: t("catalog.fundType.RichQuickStart"),
     Unlimited: t("catalog.fundType.Unlimited"),
   };
+  const types = {
+    Armorer: t("catalog.craftsmanType.Armorer"),
+    Crafter: t("catalog.craftsmanType.Crafter"),
+    Enchanter: t("catalog.craftsmanType.Enchanter"),
+    Smith: t("catalog.craftsmanType.Smith"),
+    Undefined: t("catalog.craftsmanType.Undefined"),
+  };
   const levels = {
     ArchMaster: t("catalog.craftsman.ArchMaster"),
     GrandMaster: t("catalog.craftsman.GrandMaster"),
@@ -261,7 +268,15 @@ export function MerchantDetails(props: {
         {merchant.craftsman.length === 0 ? null : (
           <>
             <dt className="text-w3-sub">{t("catalog.craftsmanLevel")}</dt>
-            <dd>{merchant.craftsman.map(({ level }) => levels[level]).join(", ")}</dd>
+            <dd>
+              <ul>
+                {merchant.craftsman.map(({ type, level }) => (
+                  <li key={type}>
+                    {t("catalog.craftsmanEntry", { type: types[type], level: levels[level] })}
+                  </li>
+                ))}
+              </ul>
+            </dd>
           </>
         )}
         <dt className="text-w3-sub">{t("catalog.funds")}</dt>

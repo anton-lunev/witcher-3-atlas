@@ -17,6 +17,13 @@ export function pinTypeShown(pinType: string, filters: Filters): boolean {
     : !filters.hiddenCategories.includes(categoryOf(pinType));
 }
 
+// A layer with its own switch, such as All containers, answers only that switch and the expansion
+// filters: the category headers and pin type rows belong to the legend's pins.
+export const ownSwitchFilters = (hiddenExpansions: Filters["hiddenExpansions"]): Filters => ({
+  hiddenCategories: [],
+  hiddenExpansions,
+});
+
 const expansionShown = (feature: Feature, filters: Filters): boolean =>
   !filters.hiddenExpansions.includes(feature.expansion);
 

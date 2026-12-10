@@ -29,7 +29,7 @@ export function FeatureCard({
   readonly title: string;
   readonly feature?: Feature | undefined;
   readonly details?: ReactNode;
-  readonly guideTitle?: string;
+  readonly guideTitle?: string | undefined;
   readonly onOpen: MouseEventHandler<HTMLElement> | undefined;
   readonly onClose: () => void;
   readonly ref?: Ref<HTMLElement>;

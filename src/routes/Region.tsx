@@ -51,7 +51,7 @@ import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { entranceFloors, findFloor } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
-import { countFeatures } from "../map/filters.ts";
+import { countFeatures, ownSwitchFilters } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { moveTo, prefersReducedMotion } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
@@ -191,6 +191,11 @@ function RegionPage(): ReactNode {
             : catalog.wantsContainer
               ? t("catalog.kind.other")
               : undefined;
+  // A container kind is the atlas's own word, not a name a guide has a page for.
+  const guideTitle =
+    selected !== undefined || vendor !== undefined || plant !== undefined
+      ? selectedLabel
+      : undefined;
   const mapPins = (features ?? []).concat(catalog.pins);
   const pinById = (id: string | undefined): Feature | undefined =>
     id === undefined
@@ -579,7 +584,7 @@ function RegionPage(): ReactNode {
           {catalog.extraContainers.length === 0 ? null : (
             <FeatureLayer
               features={catalog.extraContainers}
-              filters={filters}
+              filters={ownSwitchFilters(filters.hiddenExpansions)}
               selected={search.sel}
               art={art}
               labels={catalog.herbLabels}
@@ -684,7 +689,7 @@ function RegionPage(): ReactNode {
               ref={revealOnPhone}
               title={selectedLabel}
               feature={selected}
-              guideTitle={selectedLabel}
+              guideTitle={guideTitle}
               details={
                 vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
                   <div

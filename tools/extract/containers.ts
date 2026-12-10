@@ -40,6 +40,7 @@ import type { ExtractContext } from "./run.ts";
 /** The pin types of the game's treasure: each owns the container nearest to it (Container loot, Notable, N3). */
 export const TREASURE_PIN_TYPES: ReadonlySet<string> = new Set([
   "BossAndTreasure",
+  "BanditCampfire",
   "TreasureHuntMappin",
   "Contraband",
   "SpoilsOfWar",

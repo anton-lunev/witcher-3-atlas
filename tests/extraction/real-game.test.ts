@@ -721,11 +721,13 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       count(containers.containers.flatMap((row) => row.notable?.map((rule) => rule._tag) ?? [])),
     ).toEqual({
       GuaranteedTreasure: 110,
-      PinnedByGame: 81,
+      PinnedByGame: 114,
       TreasureHunt: 34,
     });
-    expect(containers.containers.filter((row) => row.notable !== undefined)).toHaveLength(159);
+    expect(containers.containers.filter((row) => row.notable !== undefined)).toHaveLength(179);
     // One-entry unique tables without a chance always give their item (Container loot, Randomness).
+    // The item ID Aerondight is named Maugrim (`item_name_maugrim`); Blood and Wine's sword,
+    // `Aerondight EP2`, is in no loot table, so no container holds it.
     const holding = (item: string) =>
       containers.containers.filter((row) =>
         row.notable?.some(
@@ -748,6 +750,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     const pinned = containers.containers.flatMap((row) => row.pins ?? []);
     expect(new Set(pinned).size).toBe(pinned.length);
     expect(count(pinned.map((id) => id.split("/")[1] ?? ""))).toEqual({
+      BanditCampfire: 33,
       Beehive: 123,
       BossAndTreasure: 33,
       Contraband: 4,

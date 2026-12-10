@@ -3,7 +3,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { containerFilters, containerName, herbName, merchantKindName } from "../data/catalog.ts";
-import type { Catalog } from "../data/useCatalog.ts";
+import { NOTABLE_PIN, type Catalog } from "../data/useCatalog.ts";
 import type { StringsFile } from "../data/schema.ts";
 import { pinTypeShown } from "../map/filters.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
@@ -35,11 +35,27 @@ export function CatalogFilters(props: {
     <>
       {catalog.hasContainers ? (
         <div className="grid gap-1">
+          {catalog.notableContainers === 0 ? null : (
+            <FilterRow
+              name={t("catalog.notableContainers")}
+              ariaLabel={t("catalog.notableFilter")}
+              number={catalog.notableContainers}
+              hideCount={hideCounts}
+              shown={pinTypeShown(NOTABLE_PIN, filters)}
+              onToggle={(shown) =>
+                setFilters((current) => ({
+                  ...current,
+                  pinTypeOverrides: { ...current.pinTypeOverrides, [NOTABLE_PIN]: shown },
+                }))
+              }
+              icon={iconOf(NOTABLE_PIN)}
+            />
+          )}
           <FilterRow
             name={t("catalog.allContainers")}
             shown={catalog.allContainers}
             onToggle={catalog.setAllContainers}
-            icon={iconOf("Container")}
+            icon={iconOf(NOTABLE_PIN)}
           />
           {catalog.allContainers ? (
             <div role="group" aria-labelledby={kindsId}>

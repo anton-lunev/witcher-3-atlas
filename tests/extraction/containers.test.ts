@@ -342,6 +342,32 @@ test("a treasure pin owns the nearest container within 15 m (N3), repeats are dr
   ]);
 });
 
+test("a Bandit Camp pin owns the camp's chest it stands on, so the chest is not drawn a second time", async () => {
+  const file = await withStageContext({}, (context) => {
+    const written = buildContainers(
+      context,
+      region,
+      join(context.dataDir, "regions", "fixture-land"),
+      [placement("10")],
+      { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
+      [feature("BanditCampfire", "fixture_camp", 60.2, -40)],
+      undefined,
+      lootIndex,
+      collector.layerHashes,
+    );
+    return Schema.decodeUnknownSync(ContainersFile)(
+      readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
+    );
+  });
+  const [chest] = file.containers;
+  expect(chest?.pins).toEqual(["fixture-land/BanditCampfire/fixture_camp"]);
+  expect(chest?.notable).toContainEqual({
+    _tag: "PinnedByGame",
+    featureId: "fixture-land/BanditCampfire/fixture_camp",
+    distance: 0.2,
+  });
+});
+
 test("pin codes are the quest and place codes of a tag, without expansion prefixes; kinds follow the template's name", () => {
   expect(pinCodes("gf200_mp_nml")).toEqual(["gf200"]);
   expect(pinCodes("ep1_mq1104b_Treasure")).toEqual(["mq1104b"]);
