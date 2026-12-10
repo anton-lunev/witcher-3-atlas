@@ -6,7 +6,7 @@ import CircleStyle from "ol/style/Circle";
 import Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
 import { afterEach, expect, test } from "vitest";
-import { QuestId, WorldPosition } from "../../src/data/schema.ts";
+import { ObjectiveId, QuestId, WorldPosition } from "../../src/data/schema.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import { FOUND_OPACITY } from "../../src/map/pin-symbols.ts";
 import { HOVER_GLOW_OPACITY } from "../../src/map/symbols.ts";
@@ -222,4 +222,48 @@ test("a marker on a floor not drawn carries the level badge, an area's at its ce
   const badge = badges[1];
   const centre = badge instanceof Style ? badge.getGeometryFunction()(area) : undefined;
   expect(centre instanceof Point ? centre.getCoordinates() : centre).toEqual([0, 0]);
+});
+
+test("the objective chosen in the journal takes the selection glow, the others rest", async () => {
+  const art = await pinArtSet(["QuestAvailable"], [360, 360]);
+  const objective = (source: string, x: number): Marker => ({
+    ...marker("point", false, x),
+    source: Schema.decodeSync(ObjectiveId)(source),
+  });
+  const layer = createObjectiveLayer([objective("one", 0), objective("two", 100)], art);
+  const byX = layer
+    .getSource()!
+    .getFeatures()
+    .toSorted(
+      (one, two) =>
+        (one.getGeometry()?.getExtent()[0] ?? 0) - (two.getGeometry()?.getExtent()[0] ?? 0),
+    );
+  const glows = () =>
+    byX.map(
+      (feature) =>
+        [layer.getStyleFunction()?.(feature, 1) ?? []]
+          .flat()
+          .filter((style) => style.getImage() instanceof Icon).length,
+    );
+  expect(glows()).toEqual([0, 0]);
+  setStartFocus(layer, { objectives: ["two"] });
+  expect(glows()).toEqual([0, 1]);
+  setStartFocus(layer, { objectives: [] });
+  expect(glows()).toEqual([0, 0]);
+});
+
+test("a start carries its quest type's letter from the first zoom step in, not at the whole view", async () => {
+  const art = await pinArtSet(["QuestAvailable"], [360, 360]);
+  const layer = createObjectiveLayer(
+    [{ ...marker("point", false, 0), pin: "QuestAvailable", questType: "contract" }],
+    art,
+  );
+  const feature = layer.getSource()!.getFeatures()[0]!;
+  const icons = (resolution: number) =>
+    [layer.getStyleFunction()?.(feature, resolution) ?? []]
+      .flat()
+      .filter((style) => style.getImage() instanceof Icon).length;
+  expect(icons(1)).toBe(2);
+  expect(icons(1.6)).toBe(2);
+  expect(icons(2)).toBe(1);
 });
