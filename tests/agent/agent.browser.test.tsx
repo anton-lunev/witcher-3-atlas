@@ -675,6 +675,20 @@ test("the All containers row counts marked containers against the featured file'
   expect(requestedUrls(requests)).not.toContain(FULL_REQUEST);
 });
 
+test("the Notable containers row counts its marked containers", async () => {
+  const chest = "container:fixture-land/W3AnimatedContainer/fixture_chest";
+  const entry = { manual: { source: "manual", state: "found" } };
+  localStorage.setItem(
+    "atlas.progress",
+    JSON.stringify({ version: 1, entries: { [chest]: entry } }),
+  );
+  serve(CATALOG_FILES);
+  await openRegion("/fixture-land");
+  await expect
+    .element(page.getByRole("button", { name: en.catalog.notableFilter }))
+    .toHaveAccessibleDescription(fill(en.progress.foundDescription, { found: 1, total: 1 }));
+});
+
 test("an agent changes catalogue filters and guide links", async () => {
   const requests = serve(CATALOG_FILES);
   await openRegion("/fixture-land");

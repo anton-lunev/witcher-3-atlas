@@ -93,7 +93,7 @@ function memoizeOptional<A extends object, O extends {} | null>(
   return (a) => (a === undefined ? (missing ??= f(undefined)) : present(a));
 }
 
-const isFeatured = (container: Container): boolean =>
+export const isFeatured = (container: Container): boolean =>
   container.notable !== undefined && container.pins === undefined;
 const featuredPins = memoize((file: ContainersFile) =>
   memoizeOptional((strings: StringsFile | undefined) =>
