@@ -202,3 +202,26 @@ export function boundsOf(settings: MapSettings): {
   const { minX, minY, maxX, maxY } = settings.visible;
   return { minX: metres(minX), minY: metres(minY), maxX: metres(maxX), maxY: metres(maxY) };
 }
+
+/** Metres east and north by which a layer's artwork stands off the world. */
+export interface ArtworkOffset {
+  readonly east: number;
+  readonly north: number;
+}
+
+// Measured on the roofs of the buildings whose floor plans fit their footprints; docs/data-sources.md, Map calibration, Artwork against buildings.
+const ARTWORK_OFFSETS: Readonly<Record<string, Partial<Record<LayerKind, ArtworkOffset>>>> = {
+  novigrad: { outdoor: { east: -1.97, north: 1.81 }, regional: { east: -2, north: 1.29 } },
+  prolog_village: { outdoor: { east: -0.34, north: 2.16 } },
+};
+
+/** The offset of the artwork of the layer `kind` of the world `gameWorld`; none for most. */
+export const artworkOffsetOf = (gameWorld: string, kind: LayerKind): ArtworkOffset | undefined =>
+  ARTWORK_OFFSETS[gameWorld]?.[kind];
+
+/** `plan` with its origin moved against `offset`, so that its artwork lands on the world. */
+export function onWorld(plan: LayerPlan, offset: ArtworkOffset | undefined): LayerPlan {
+  return offset === undefined
+    ? plan
+    : { ...plan, origin: { x: plan.origin.x - offset.east, y: plan.origin.y - offset.north } };
+}
