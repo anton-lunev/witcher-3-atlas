@@ -1,25 +1,83 @@
+import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
-import { type CSSProperties, type ReactNode, useId, useSyncExternalStore } from "react";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@ui-sdk/react/hover-card";
+import {
+  type CSSProperties,
+  type ReactNode,
+  use,
+  useId,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
+import { AsyncResult } from "effect/reactivity";
+import {
+  featuredContainersAtom,
+  featuresAtom,
+  questsAtom,
+  successOf,
+  useOptionalDataAtom,
+} from "../data/atlas-data.ts";
 import { regionName, textOf } from "../data/names.ts";
+import {
+  type Tally,
+  hasFoundPlaces,
+  hasFoundQuests,
+  placesTally,
+  questsTally,
+} from "../data/region-summary.ts";
 import type { AtlasEntry, StringsFile, WorldArt, WorldHub, WorldViewFile } from "../data/schema.ts";
-import { HINT_LABEL, TEXT_BUTTON } from "./classes.ts";
-import { artFile, usePixelRatio } from "./gameUi.tsx";
+import { formatNumber } from "../i18n/numbers.ts";
+import { progressAtom } from "../state/progress-storage.ts";
+import { HINT_LABEL, PANEL, TEXT_BUTTON } from "./classes.ts";
+import { GameSymbol, GameUiContext, artFile, usePixelRatio } from "./gameUi.tsx";
 import "./world-view.css";
 
 declare module "react" {
   interface CSSProperties {
     "--u"?: string;
+    "--h"?: string;
   }
 }
 
 type Box = readonly [number, number, number, number];
 type Region = AtlasEntry["regions"][number];
+type Side = "right" | "left" | "bottom" | "top";
+interface Shown {
+  readonly hub: WorldHub;
+  readonly name: string;
+}
+// A row of the card: undefined while its file loads, null when the region has none.
+type Row = Tally | null | undefined;
+interface Summary {
+  readonly places: Row;
+  readonly quests: Row;
+}
 
-// Room round the icons for the labels that reach past them; a longer label scrolls (docs/ui.md section 6.16).
-const ROOM = [64, 24] as const;
-// Tailwind's sm: below it the map scrolls, so its links are also a list under it.
+// Stage px above and below the icons, and round a label for its shadow (docs/ui.md section 6.16).
+const ROOM = 24;
+const LABEL_SHADOW = 8;
+// The labels' readable minimum and the window's side gutter, in rem (docs/ui.md section 6.16).
+const LABEL_MIN = 0.875;
+const GUTTER = 0.625;
+// Room above the stage for the hint, from Tailwind's sm.
+const HINT_ROOM = 3;
+// The smallest touch target, in rem (docs/ui.md section 10).
+const TARGET = 2.75;
+// A label's width per px of type before it is measured: the game's font sets about 0.45 em a letter.
+const LETTER = 0.45;
+// Docs/ui.md section 8: the cluster card's delays.
+const CARD_DELAY = 350;
+const CARD_CLOSE_DELAY = 300;
+// The card's gap to its hub and to the window's edge, in px, and its width and height in rem, the
+// height measured with and without the shared line (docs/ui.md section 6.16).
+const CARD_OFFSET = 12;
+const CARD_PADDING = 10;
+const CARD_WIDTH = 18;
+const CARD_HEIGHT = { alone: 7.75, sharing: 11 } as const;
+const SIDES: ReadonlyArray<Side> = ["right", "left", "bottom", "top"];
+// Tailwind's sm: below it the labels no longer fit at their minimum, so the map is a list as well.
 const SMALL = "(max-width: 39.99rem)";
 
 const subscribeSmall = (change: () => void): (() => void) => {
@@ -78,26 +136,152 @@ const placed = (box: Box, origin: readonly [number, number]): CSSProperties => (
   height: stagePx(box[3]),
 });
 
-// Opens a stage larger than the window, on a phone, at the hubs' mean centre, where most of them sit.
-function centre(node: HTMLElement | null): void {
-  if (node === null) return;
-  const hubs = [...node.querySelectorAll("[data-hub]")].map((hub) => hub.getBoundingClientRect());
-  if (hubs.length === 0) return;
-  const frame = node.getBoundingClientRect();
-  const mean = (values: ReadonlyArray<number>): number =>
-    values.reduce((sum, value) => sum + value, 0) / values.length;
-  node.scrollTo({
-    left:
-      node.scrollLeft +
-      mean(hubs.map((hub) => hub.left + hub.width / 2)) -
-      frame.left -
-      frame.width / 2,
-    top:
-      node.scrollTop +
-      mean(hubs.map((hub) => hub.top + hub.height / 2)) -
-      frame.top -
-      frame.height / 2,
+// Each hub's link: its icon's box, cut at the middle of any overlap with another's, so a tap lands
+// on one hub only. The icon's shadow padding overlaps its neighbours' (docs/ui.md section 6.16).
+function hitBoxes(shown: ReadonlyArray<Shown>): ReadonlyMap<string, Box> {
+  const boxes = shown.map(({ hub }): [number, number, number, number] => [...hub.rest.box]);
+  for (const [at, a] of boxes.entries()) {
+    for (const b of boxes.slice(at + 1)) {
+      const overlap = [0, 1].map(
+        (axis) =>
+          Math.min(a[axis]! + a[axis + 2]!, b[axis]! + b[axis + 2]!) - Math.max(a[axis]!, b[axis]!),
+      );
+      if (overlap.some((length) => length <= 0)) continue;
+      const axis = overlap[0]! < overlap[1]! ? 0 : 1;
+      const [first, second] =
+        a[axis]! + a[axis + 2]! / 2 <= b[axis]! + b[axis + 2]! / 2 ? [a, b] : [b, a];
+      const cut = (second[axis]! + first[axis]! + first[axis + 2]!) / 2;
+      second[axis + 2] = second[axis]! + second[axis + 2]! - cut;
+      second[axis] = cut;
+      first[axis + 2] = cut - first[axis]!;
+    }
+  }
+  return new Map(shown.map(({ hub }, at) => [hub.hub, boxes[at] ?? hub.rest.box]));
+}
+
+interface Fit {
+  readonly origin: readonly [number, number];
+  readonly u: string;
+  readonly height: string;
+  readonly left: string;
+  readonly top: string;
+}
+
+const scaled = (value: number): string => `(${value} * var(--u))`;
+
+// CSS clamp() lets `low` win where it passes `high`.
+const keep = (low: string, preferred: string, high: string): string =>
+  `clamp(${low}, ${preferred}, ${high})`;
+
+// One stage px in CSS px and the layers' place: every hub inside, labels at least LABEL_MIN, hubs
+// at least TARGET, and the painting centred as far as the hubs allow (docs/ui.md section 6.16).
+function fit(
+  shown: ReadonlyArray<Shown>,
+  hits: ReadonlyMap<string, Box>,
+  painting: Box,
+  widths: ReadonlyMap<string, number>,
+  labelled: boolean,
+): Fit {
+  const icons = shown.map(({ hub }) => hub.rest.box);
+  // Under the hint, its room is the room above the icons.
+  const top = Math.min(...icons.map(([, y]) => y)) - (labelled ? 0 : ROOM);
+  const bottom = Math.max(...icons.map(([, y, , height]) => y + height)) + ROOM;
+  const parts = shown.map(({ hub, name }) => {
+    const [x, , width] = hub.rest.box;
+    const [labelX, , labelWidth] = hub.label.box;
+    const perPx = widths.get(hub.hub) ?? name.length * LETTER;
+    const reach = perPx * hub.label.size + LABEL_SHADOW;
+    const rightward = hub.label.align === "left";
+    const fixed = rightward ? labelX : labelX + labelWidth;
+    return {
+      icon: [x, x + width] as const,
+      label: labelled ? { fixed, rightward, perPx, size: hub.label.size, reach } : undefined,
+    };
   });
+  const ends = parts.flatMap(({ icon, label }) => [
+    ...icon,
+    ...(label === undefined ? [] : [label.fixed + (label.rightward ? label.reach : -label.reach)]),
+  ]);
+  const middle = (Math.min(...ends) + Math.max(...ends)) / 2;
+  const half = `(50cqw - ${GUTTER}rem)`;
+  // A label grows with the stage, and from LABEL_MIN only away from its fixed end.
+  const limits = parts.flatMap(({ icon, label }) => {
+    const reach = Math.max(middle - icon[0], icon[1] - middle);
+    const own = `calc(${half} / ${reach})`;
+    if (label === undefined) return [own];
+    const away = (label.rightward ? label.fixed - middle : middle - label.fixed) + LABEL_SHADOW;
+    const grown = away + label.perPx * label.size;
+    return [
+      own,
+      ...(grown > 0 ? [`calc(${half} / ${grown})`] : []),
+      ...(away > 0 ? [`calc((${half} - ${label.perPx * LABEL_MIN}rem) / ${away})`] : []),
+    ];
+  });
+  const room = labelled ? `${HINT_ROOM}rem` : "0rem";
+  const smallest = Math.min(
+    ...[...hits.values()].flatMap(([, , width, height]) => [width, height]),
+  );
+  const u = `min(max(calc((100cqh - ${room}) / ${bottom - top}), calc(${TARGET}rem / ${smallest})), ${limits.join(", ")})`;
+  const [px, py, pw, ph] = painting;
+  const origin = [px + pw / 2, py + ph / 2] as const;
+  const spans = parts.flatMap(({ icon, label }) => {
+    const iconSpan = [scaled(icon[0] - origin[0]), scaled(icon[1] - origin[0])] as const;
+    if (label === undefined) return [iconSpan];
+    const near = label.fixed - origin[0];
+    const text = `${label.perPx} * max(${scaled(label.size)}, ${LABEL_MIN}rem)`;
+    return [
+      iconSpan,
+      label.rightward
+        ? ([scaled(near - LABEL_SHADOW), `(${scaled(near + LABEL_SHADOW)} + ${text})`] as const)
+        : ([`(${scaled(near - LABEL_SHADOW)} - ${text})`, scaled(near + LABEL_SHADOW)] as const),
+    ];
+  });
+  const left = keep(
+    `max(${spans.map(([low]) => `calc(${GUTTER}rem - ${low})`).join(", ")})`,
+    "50cqw",
+    `min(${spans.map(([, high]) => `calc(100cqw - ${GUTTER}rem - ${high})`).join(", ")})`,
+  );
+  const topEdge = keep(
+    `calc(${room} - ${scaled(top - origin[1])})`,
+    "calc(var(--h) / 2)",
+    `calc(var(--h) - ${scaled(bottom - origin[1])})`,
+  );
+  return {
+    origin,
+    u,
+    height: `max(100cqh, calc(${scaled(bottom - top)} + ${room}))`,
+    left,
+    top: topEdge,
+  };
+}
+
+// Each label's width per px of type, measured whenever a label resizes, as when the font arrives.
+function useLabelWidths(): readonly [
+  ReadonlyMap<string, number>,
+  (node: HTMLElement | null) => (() => void) | undefined,
+] {
+  const [widths, setWidths] = useState<ReadonlyMap<string, number>>(new Map());
+  const measure = (node: HTMLElement | null) => {
+    if (node === null) return undefined;
+    const labels = [...node.querySelectorAll<HTMLElement>("[data-label]")];
+    const observer = new ResizeObserver(() => {
+      const next = new Map<string, number>();
+      for (const label of labels) {
+        const size = Number.parseFloat(getComputedStyle(label).fontSize);
+        const { width } = label.getBoundingClientRect();
+        if (width > 0 && size > 0) next.set(label.dataset["label"] ?? "", width / size);
+      }
+      setWidths((current) =>
+        next.size === current.size &&
+        [...next].every(([hub, value]) => Math.abs((current.get(hub) ?? 0) - value) < 0.01)
+          ? current
+          : next,
+      );
+    });
+    for (const label of labels) observer.observe(label);
+    return () => observer.disconnect();
+  };
+  return [widths, measure];
 }
 
 export function WorldView(props: {
@@ -105,19 +289,28 @@ export function WorldView(props: {
   readonly regions: ReadonlyArray<Region>;
   readonly strings: StringsFile | undefined;
 }): ReactNode {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const ratio = usePixelRatio();
   const small = useSyncExternalStore(subscribeSmall, isSmall);
+  const [widths, measure] = useLabelWidths();
+  const [card, setCard] = useState<{ readonly hub: string; readonly side: Side } | undefined>(
+    undefined,
+  );
   const { file, regions, strings } = props;
   const places = worldPlaces(file.hubs, regions, strings);
-  const shown = places.flatMap(({ hub, name }) => (hub === undefined ? [] : [{ hub, name }]));
+  const shown = places.flatMap(({ hub, name }): Array<Shown> =>
+    hub === undefined ? [] : [{ hub, name }],
+  );
   const others = places.filter(({ hub }) => hub === undefined);
-  const [x, y, width, height] = file.view;
-  const origin = [x + width / 2, y + height / 2] as const;
-  const viewWidth = width + 2 * ROOM[0];
-  const viewHeight = height + 2 * ROOM[1];
-  const labelSize = Math.max(1, ...shown.map(({ hub }) => hub.label.size));
+  const hits = hitBoxes(shown);
+  const stage = fit(shown, hits, file.backdrop.box, widths, !small);
   const src = (art: WorldArt): string => `${import.meta.env.BASE_URL}${artFile(art.files, ratio)}`;
+  const opened = shown.find(({ hub }) => hub.hub === card?.hub);
+  const summary = useSummary(opened?.hub);
+  const sharingOf = (each: Shown): ReadonlyArray<string> =>
+    shown.flatMap(({ hub, name }) =>
+      hub.region === each.hub.region && hub !== each.hub ? [name] : [],
+    );
   return (
     <nav
       aria-label={t("home.regions")}
@@ -127,56 +320,92 @@ export function WorldView(props: {
       {small || others.length === 0 ? null : (
         <RegionList
           heading={t("home.otherRegions")}
-          className="absolute top-2.5 left-2.5 z-10 lg:top-15 lg:left-15"
+          className="absolute top-2.5 left-2.5 z-20 lg:left-15"
           items={others}
         />
       )}
-      <div className="relative shrink-0 max-sm:h-[75dvh] sm:min-h-0 sm:flex-1">
-        <div ref={centre} className="w3-world size-full overflow-auto">
+      <p
+        className={`${HINT_LABEL} pointer-events-none px-2.5 pt-2.5 text-center sm:absolute sm:inset-x-0 sm:top-0 sm:z-10`}
+      >
+        {t("home.hint")}
+      </p>
+      {/* Only a window too short for TARGET-sized hubs scrolls, and only up and down. */}
+      <div
+        className="w3-world relative shrink-0 overflow-x-hidden overflow-y-auto max-sm:max-h-[75svh] sm:min-h-0 sm:flex-1"
+        style={small ? { aspectRatio: aspectOf(shown) } : undefined}
+      >
+        <div
+          className="relative overflow-clip"
+          style={{ "--u": stage.u, "--h": stage.height, height: "var(--h)" }}
+        >
+          <div className="absolute" style={{ left: stage.left, top: stage.top }}>
+            <img
+              alt=""
+              aria-hidden="true"
+              src={src(file.backdrop)}
+              className="absolute block max-w-none"
+              style={placed(file.backdrop.box, stage.origin)}
+            />
+            <img
+              alt=""
+              aria-hidden="true"
+              src={src(file.edge)}
+              className="absolute block max-w-none"
+              style={placed(file.edge.box, stage.origin)}
+            />
+          </div>
           <div
-            className="relative"
-            style={{
-              // Fits the hubs in the window; on a small screen the labels stay 1 rem and the stage scrolls.
-              "--u": `max(min(calc(100cqw / ${viewWidth}), calc(100cqh / ${viewHeight})), calc(1rem / ${labelSize}))`,
-              width: `max(100%, ${stagePx(viewWidth)})`,
-              height: `max(100%, ${stagePx(viewHeight)})`,
-            }}
+            // A new layer for the other layout, so the measure observes the labels it draws.
+            key={small ? "list" : "map"}
+            ref={measure}
+            className="absolute"
+            style={{ left: stage.left, top: stage.top }}
           >
-            {/* Clipped to the stage, where the labels may reach past it. */}
-            <div className="absolute inset-0 overflow-clip">
-              <div className="absolute top-1/2 left-1/2">
-                <img
-                  alt=""
-                  aria-hidden="true"
-                  src={src(file.backdrop)}
-                  className="absolute block max-w-none"
-                  style={placed(file.backdrop.box, origin)}
-                />
-                <img
-                  alt=""
-                  aria-hidden="true"
-                  src={src(file.edge)}
-                  className="absolute block max-w-none"
-                  style={placed(file.edge.box, origin)}
-                />
-              </div>
-            </div>
-            <div className="absolute top-1/2 left-1/2">
-              {shown.map(({ hub, name }) => (
-                <HubLink
-                  key={hub.hub}
-                  hub={hub}
-                  name={name}
-                  origin={origin}
-                  src={src}
-                  decorative={small}
-                />
-              ))}
-            </div>
+            {shown.map((each) => (
+              <HubLink
+                key={each.hub.hub}
+                shown={each}
+                hit={hits.get(each.hub.hub) ?? each.hub.rest.box}
+                origin={stage.origin}
+                src={src}
+                decorative={small}
+                open={card?.hub === each.hub.hub}
+                side={card?.hub === each.hub.hub ? card.side : "right"}
+                onOpenChange={(open) =>
+                  setCard((current) =>
+                    open
+                      ? {
+                          hub: each.hub.hub,
+                          side: cardSide(
+                            each.hub.hub,
+                            shown.map(({ hub }) => hub.hub),
+                            sharingOf(each).length > 0,
+                          ),
+                        }
+                      : current?.hub === each.hub.hub
+                        ? undefined
+                        : current,
+                  )
+                }
+                card={
+                  <RegionCard
+                    name={each.name}
+                    sharing={sharingOf(each)}
+                    summary={card?.hub === each.hub.hub ? summary : undefined}
+                  />
+                }
+              />
+            ))}
           </div>
         </div>
-        {small ? <ScrollCue label={t("home.scrollCue")} /> : null}
       </div>
+      {small ? null : (
+        <p role="status" className="sr-only">
+          {opened === undefined || summary === undefined
+            ? ""
+            : announcement(t, i18n.language, opened.name, summary)}
+        </p>
+      )}
       {small ? (
         <RegionList heading={t("home.allRegions")} className="px-2.5 pt-5 pb-20" items={places} />
       ) : null}
@@ -184,17 +413,182 @@ export function WorldView(props: {
   );
 }
 
-// Fades at both sides and a caption: the map is wider than a phone and scrolls.
-function ScrollCue(props: { readonly label: string }): ReactNode {
+// A phone's map is as tall as its icons need at the window's width.
+function aspectOf(shown: ReadonlyArray<Shown>): string {
+  const icons = shown.map(({ hub }) => hub.rest.box);
+  const left = Math.min(...icons.map(([x]) => x));
+  const right = Math.max(...icons.map(([x, , width]) => x + width));
+  const top = Math.min(...icons.map(([, y]) => y));
+  const bottom = Math.max(...icons.map(([, y, , height]) => y + height));
+  return `${right - left + 2 * ROOM} / ${bottom - top + 2 * ROOM}`;
+}
+
+// The hub's link, icon and label together, so the card never covers any of them.
+function hubRect(hub: string): DOMRect {
+  const link = document.querySelector(`[data-hub="${hub}"]`);
+  if (link === null) return new DOMRect();
+  const boxes = [link, ...link.querySelectorAll("img, [data-label]")].map((each) =>
+    each.getBoundingClientRect(),
+  );
+  const left = Math.min(...boxes.map((box) => box.left));
+  const top = Math.min(...boxes.map((box) => box.top));
+  return new DOMRect(
+    left,
+    top,
+    Math.max(...boxes.map((box) => box.right)) - left,
+    Math.max(...boxes.map((box) => box.bottom)) - top,
+  );
+}
+
+const overlapArea = (a: DOMRect, b: DOMRect): number =>
+  Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+  Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+
+// The side whose card covers the least of the other hubs, among those with room for it, as the
+// card shifts along its side to stay in the window. The first side wins a tie.
+function cardSide(hub: string, hubs: ReadonlyArray<string>, sharing: boolean): Side {
+  const anchor = hubRect(hub);
+  const others = hubs.filter((other) => other !== hub).map(hubRect);
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const width = Math.min(CARD_WIDTH * rem, innerWidth - 2 * CARD_PADDING);
+  const height = (sharing ? CARD_HEIGHT.sharing : CARD_HEIGHT.alone) * rem;
+  const along = (start: number, size: number, room: number): number =>
+    Math.min(Math.max(start, CARD_PADDING), room - CARD_PADDING - size);
+  const rectOf = (side: Side): DOMRect | undefined => {
+    const x =
+      side === "right"
+        ? anchor.right + CARD_OFFSET
+        : side === "left"
+          ? anchor.left - CARD_OFFSET - width
+          : along(anchor.left + anchor.width / 2 - width / 2, width, innerWidth);
+    const y =
+      side === "bottom"
+        ? anchor.bottom + CARD_OFFSET
+        : side === "top"
+          ? anchor.top - CARD_OFFSET - height
+          : along(anchor.top + anchor.height / 2 - height / 2, height, innerHeight);
+    const fits =
+      x >= CARD_PADDING &&
+      y >= CARD_PADDING &&
+      x + width <= innerWidth - CARD_PADDING &&
+      y + height <= innerHeight - CARD_PADDING;
+    return fits ? new DOMRect(x, y, width, height) : undefined;
+  };
+  const covered = (side: Side): number => {
+    const rect = rectOf(side);
+    return rect === undefined
+      ? Number.POSITIVE_INFINITY
+      : others.reduce((sum, other) => sum + overlapArea(rect, other), 0);
+  };
+  return SIDES.reduce((best, side) => (covered(side) < covered(best) ? side : best));
+}
+
+// The totals come with the world view; a region's files load only to count what is found in it.
+function useSummary(hub: WorldHub | undefined): Summary | undefined {
+  const progress = useAtomValue(progressAtom);
+  const region = hub?.region ?? ("" as Region["id"]);
+  const totals = hub?.totals;
+  const placesWanted =
+    hub !== undefined && (totals === undefined || hasFoundPlaces(progress, region));
+  const questsWanted =
+    hub !== undefined &&
+    (totals === undefined || (totals.quests !== undefined && hasFoundQuests(progress)));
+  const features = useOptionalDataAtom(placesWanted, featuresAtom(region));
+  const featured = useOptionalDataAtom(placesWanted, featuredContainersAtom(region));
+  const quests = useOptionalDataAtom(questsWanted, questsAtom(region));
+  if (hub === undefined) return undefined;
+  const featuresFile = successOf(features);
+  const placesFile =
+    featuresFile === undefined || AsyncResult.isInitial(featured)
+      ? undefined
+      : placesTally(featuresFile, successOf(featured), progress);
+  const questsFile = successOf(quests);
+  return {
+    places: rowOf(totals?.places, placesWanted, features, placesFile),
+    quests: rowOf(
+      totals?.quests,
+      questsWanted,
+      quests,
+      questsFile === undefined ? undefined : questsTally(questsFile, progress),
+    ),
+  };
+}
+
+function rowOf(
+  total: number | undefined,
+  wanted: boolean,
+  result: AsyncResult.AsyncResult<unknown, unknown>,
+  counted: Tally | undefined,
+): Row {
+  if (counted !== undefined) return counted;
+  if (total !== undefined) return { total, found: 0 };
+  return wanted && !AsyncResult.isFailure(result) ? undefined : null;
+}
+
+type Translate = ReturnType<typeof useTranslation>["t"];
+
+const tallyText = (t: Translate, language: string, tally: Tally): string =>
+  tally.found === 0
+    ? formatNumber(tally.total, language)
+    : t("progress.foundDescription", {
+        found: formatNumber(tally.found, language),
+        total: formatNumber(tally.total, language),
+      });
+
+function announcement(t: Translate, language: string, name: string, summary: Summary): string {
+  const text = (row: Row): string =>
+    row === null ? "" : row === undefined ? t("loading") : tallyText(t, language, row);
+  return t("home.card.announcement", {
+    name,
+    places: text(summary.places),
+    quests: text(summary.quests),
+  });
+}
+
+// The game's map tooltip (docs/ui.md section 6.8): the title on its band, then the region's counts.
+function RegionCard(props: {
+  readonly name: string;
+  readonly sharing: ReadonlyArray<string>;
+  readonly summary: Summary | undefined;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const band = use(GameUiContext)?.symbols.get("tooltipDelimiter");
+  const rows = [
+    { key: "places", label: t("home.card.places"), row: props.summary?.places },
+    { key: "quests", label: t("home.card.quests"), row: props.summary?.quests },
+  ].filter(({ row }) => row !== null);
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-      <div className="absolute inset-y-0 left-0 w-8 bg-linear-to-r from-w3-screen to-transparent" />
-      <div className="absolute inset-y-0 right-0 w-8 bg-linear-to-l from-w3-screen to-transparent" />
-      <p
-        className={`${HINT_LABEL} absolute inset-x-0 bottom-0 bg-w3-panel-solid px-2.5 py-1.5 text-center`}
-      >
-        {props.label}
-      </p>
+    <div className={`${PANEL} w-72 max-w-[calc(100vw-2*--spacing(2.5))] pb-3`}>
+      <div className="relative">
+        {band === undefined ? null : (
+          <div
+            className="pointer-events-none absolute right-px -bottom-2.25 left-0.5"
+            style={{ height: band.height }}
+          >
+            <GameSymbol name="tooltipDelimiter" className="h-full w-full" />
+          </div>
+        )}
+        <p className="relative px-3.5 pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title">
+          {props.name}
+        </p>
+      </div>
+      {props.sharing.length === 0 ? null : (
+        <p className="mt-4 px-3.5 text-center text-balance text-w3-sub w3-type-counter">
+          {t("home.card.shared", {
+            names: new Intl.ListFormat(i18n.language).format(props.sharing),
+          })}
+        </p>
+      )}
+      <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 px-3.5 [p+&]:mt-2">
+        {rows.map(({ key, label, row }) => (
+          <div key={key} className="contents">
+            <dt className="text-w3-body w3-type-body">{label}</dt>
+            <dd className="text-right text-w3-title tabular-nums w3-type-body">
+              {row === undefined || row === null ? t("loading") : tallyText(t, i18n.language, row)}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -232,66 +626,98 @@ function RegionList(props: {
   );
 }
 
-// The game shows a hub's icon at its "active" frame under the pointer (updateAreaSelection); focus does
-// too. On a phone the list under the map names the hubs, so the map's links are for the pointer only.
+// The game brightens a hub's icon under the pointer (updateAreaSelection); the atlas does it with
+// CSS on the resting icon (world-view.css). On a phone the list under the map names the hubs, so
+// the map's links are for the pointer only. The link is the hub's hit box; its icon overflows it.
 function HubLink(props: {
-  readonly hub: WorldHub;
-  readonly name: string;
+  readonly shown: Shown;
+  readonly hit: Box;
   readonly origin: readonly [number, number];
   readonly src: (art: WorldArt) => string;
   readonly decorative: boolean;
+  readonly open: boolean;
+  readonly side: Side;
+  readonly card: ReactNode;
+  readonly onOpenChange: (open: boolean) => void;
 }): ReactNode {
-  const { hub, origin, src } = props;
-  const [x, y, width] = hub.rest.box;
+  const { t } = useTranslation();
+  const { shown, hit, origin, src } = props;
+  const { hub } = shown;
+  const [x, y, width, height] = hub.rest.box;
+  const [hitX, hitY, hitWidth] = hit;
   const [labelX, labelY, labelWidth] = hub.label.box;
-  const link = <Link to="/$region" params={{ region: hub.region }} search={hub.camera ?? {}} />;
   const content = (
     <>
       <img
         alt=""
         aria-hidden="true"
         src={src(hub.rest)}
-        className="block size-full max-w-none will-change-transform group-hover:invisible group-focus-visible:invisible"
+        className="w3-world-icon pointer-events-none absolute block max-w-none"
+        style={placed([x, y, width, height], [hitX, hitY])}
       />
-      <img
-        alt=""
-        aria-hidden="true"
-        src={src(hub.hover)}
-        className="invisible absolute block max-w-none will-change-transform group-hover:visible group-focus-visible:visible"
-        style={placed(hub.hover.box, [x, y])}
-      />
-      <span
-        className="w3-world-label absolute"
-        style={{
-          top: stagePx(labelY - y),
-          fontSize: stagePx(hub.label.size),
-          ...(hub.label.align === "left"
-            ? { left: stagePx(labelX - x) }
-            : { right: stagePx(x + width - (labelX + labelWidth)) }),
-        }}
-      >
-        {props.name}
-      </span>
+      {props.decorative ? null : (
+        <span
+          data-label={hub.hub}
+          className="w3-world-label absolute"
+          style={{
+            top: stagePx(labelY - hitY),
+            fontSize: `max(${stagePx(hub.label.size)}, ${LABEL_MIN}rem)`,
+            ...(hub.label.align === "left"
+              ? { left: stagePx(labelX - hitX) }
+              : { right: stagePx(hitX + hitWidth - (labelX + labelWidth)) }),
+          }}
+        >
+          {/* The label's box takes its taps; its glyphs reach above it, over a neighbour's link. */}
+          <span className="pointer-events-none">{shown.name}</span>
+        </span>
+      )}
     </>
   );
-  const className = "group absolute block";
-  const style = placed(hub.rest.box, origin);
-  return props.decorative ? (
-    <Link
-      to="/$region"
-      params={{ region: hub.region }}
-      search={hub.camera ?? {}}
-      aria-hidden="true"
-      tabIndex={-1}
-      data-hub={hub.hub}
-      className={className}
-      style={style}
+  const className = "w3-world-hub group absolute block";
+  const style = placed(hit, origin);
+  if (props.decorative) {
+    return (
+      <Link
+        to="/$region"
+        params={{ region: hub.region }}
+        search={hub.camera ?? {}}
+        aria-hidden="true"
+        tabIndex={-1}
+        data-hub={hub.hub}
+        className={className}
+        style={style}
+      >
+        {content}
+      </Link>
+    );
+  }
+  return (
+    <HoverCard
+      open={props.open}
+      delay={CARD_DELAY}
+      closeDelay={CARD_CLOSE_DELAY}
+      onOpenChange={(open) => props.onOpenChange(open)}
     >
-      {content}
-    </Link>
-  ) : (
-    <Button render={link} data-hub={hub.hub} className={className} style={style}>
-      {content}
-    </Button>
+      <HoverCardTrigger
+        render={<Link to="/$region" params={{ region: hub.region }} search={hub.camera ?? {}} />}
+        data-hub={hub.hub}
+        className={className}
+        style={style}
+      >
+        {content}
+      </HoverCardTrigger>
+      {/* The card holds no control, so the pointer passes through it to the hubs beneath. */}
+      <HoverCardContent
+        role="group"
+        aria-label={t("home.card.label", { name: shown.name })}
+        side={props.side}
+        sideOffset={CARD_OFFSET}
+        collisionPadding={CARD_PADDING}
+        anchor={{ getBoundingClientRect: () => hubRect(hub.hub) }}
+        className="pointer-events-none z-30"
+      >
+        {props.card}
+      </HoverCardContent>
+    </HoverCard>
   );
 }

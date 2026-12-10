@@ -27,6 +27,7 @@ export default defineConfig({
             "@ui-sdk/react/collapsible",
             "@ui-sdk/react/dialog",
             "@ui-sdk/react/file-input",
+            "@ui-sdk/react/hover-card",
             "@ui-sdk/react/input",
             "@ui-sdk/react/menu",
             "@ui-sdk/react/scroll-area",
