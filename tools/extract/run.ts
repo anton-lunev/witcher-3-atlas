@@ -283,7 +283,7 @@ async function extractOpened(
         encounters: merchantCollector.merchants(),
         layerPoints: merchantCollector.actionPoints(),
         places,
-        interiors: interiors?.index,
+        interiors,
         hidden: hiddenGroups,
       });
       merchants = regionMerchants.file;

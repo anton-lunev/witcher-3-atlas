@@ -498,7 +498,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       story: 72,
       "new-game": 55,
     });
-    expect(merchants.filter((merchant) => merchant.interior !== undefined)).toHaveLength(36);
+    expect(merchants.filter((merchant) => merchant.interior !== undefined)).toHaveLength(37);
     expect(merchants.flatMap((merchant) => merchant.alternatives)).toHaveLength(168);
     expect(merchants.filter((merchant) => merchant.nameStringId !== undefined)).toHaveLength(127);
     // One community entry is one merchant: Keira's Velen phases are alternatives of one record,
