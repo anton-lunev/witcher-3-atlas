@@ -23,6 +23,9 @@ import {
 } from "../open-app.ts";
 
 const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
+// docs/ui.md section 6.3: the panel fill reaches 8 px past the hints, and 32 px stay spare for longer labels.
+const HINT_FILL_PX = 8;
+const HINT_SPARE_PX = 32;
 const DOOR = "fixture-land/Entrance/fixture_house_door";
 const manifest = manifestOf("fixture-land", [
   { ...layerOf("regional"), resolutions: [1, 0.5] },
@@ -195,7 +198,10 @@ test.each([
       const rect = pair.getBoundingClientRect();
       expect(rect.top).toBe(bar.top);
       expect(rect.height).toBe(32);
-      expect(rect.left - bar.left - 8, "room for wider hint labels").toBeGreaterThanOrEqual(32);
+      expect(
+        rect.left - bar.left - HINT_FILL_PX,
+        "room for wider hint labels",
+      ).toBeGreaterThanOrEqual(HINT_SPARE_PX);
       expect(rect.right).toBeLessThanOrEqual(bar.right);
     }
     for (const panel of [
@@ -605,9 +611,11 @@ test("below the desktop layout Space scrolls the page and stays off the World Ma
   await expect.element(back).toBeVisible();
   expect(back.element().hasAttribute("aria-keyshortcuts")).toBe(false);
   blur();
+  const before = scrollY;
   await userEvent.keyboard(" ");
   await quiet();
   expect(location.pathname).toBe("/fixture-land");
+  await expect.poll(() => scrollY).toBeGreaterThan(before);
 });
 
 test("the World Map button goes home by click or Space, named without its key cap", async () => {

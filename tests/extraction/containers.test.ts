@@ -1,7 +1,14 @@
 import { join } from "node:path";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { ContainersFile, Feature, HerbsFile, LootFile, RegionId } from "../../src/data/schema.ts";
+import {
+  ContainersFile,
+  Feature,
+  HerbsFile,
+  LootFile,
+  RegionId,
+  WorldPosition,
+} from "../../src/data/schema.ts";
 import { hiddenLayerGroups } from "../../tools/extract/collectibles.ts";
 import {
   buildContainers,
@@ -416,4 +423,67 @@ test("pin codes are the quest and place codes of a tag, without expansion prefix
   expect(kindByName("environment/barrels/big_barrel_loot.w2ent")).toBe("barrel");
   expect(kindByName("dlc/bob/chests/wooden.w2ent")).toBe("chest");
   expect(kindByName("props/thing.w2ent")).toBe("other");
+});
+
+const HIVE = "C0000000-00000000-00000000-00000002";
+const buildWith = (
+  placements: ReadonlyArray<ReturnType<typeof placement>>,
+  pins: ReadonlyArray<Feature>,
+) =>
+  withStageContext({}, (context) => {
+    const written = buildContainers(
+      context,
+      region,
+      join(context.dataDir, "regions", "fixture-land"),
+      placements,
+      { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
+      pins,
+      undefined,
+      lootIndex,
+      collector.layerHashes,
+    );
+    return {
+      file: Schema.decodeUnknownSync(ContainersFile)(
+        readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
+      ),
+      coverage: context.coverage.build("0.0.0.1"),
+    };
+  });
+
+test("a hidden hive copy that sorts first by layer still yields to its visible twin, which keeps the pin", async () => {
+  const hive = placement(HIVE);
+  const hidden = {
+    ...hive,
+    guid: "E0000000-00000000-00000000-00000003",
+    layer: "a_first/hidden.w2l",
+    hiddenAtStart: true,
+  };
+  const { file, coverage } = await buildWith(
+    [hidden, hive],
+    [feature("Beehive", HIVE, hive.position.x, hive.position.y)],
+  );
+  expect(file.containers.map((entry) => [entry.id, entry.pins, entry.flags])).toEqual([
+    [`fixture-land/CBeehiveEntity/${HIVE}`, [`fixture-land/Beehive/${HIVE}`], undefined],
+  ]);
+  expect(sourceRow(coverage, "containers", "fixture-land")?.skipped).toContainEqual({
+    reason: "less than 0.2 m from a hollow tree or beehive of its kind",
+    count: 1,
+  });
+});
+
+test("a hollow tree or beehive pin that links no container or several stops the extraction", async () => {
+  const hive = placement(HIVE);
+  const pin = feature("Beehive", HIVE, hive.position.x, hive.position.y);
+  await expect(buildWith([], [pin])).rejects.toThrow(
+    `fixture-land/Beehive/${HIVE} links 0 containers`,
+  );
+  // Another class with the same GUID, 1 m away, is no repeat and links the same pin.
+  const twin = {
+    ...hive,
+    className: "W3BeehiveStandingEntity",
+    position: Schema.decodeSync(WorldPosition)({ ...hive.position, x: hive.position.x + 1 }),
+  };
+  await expect(buildWith([hive, twin], [pin])).rejects.toThrow(
+    `fixture-land/Beehive/${HIVE} links 2 containers`,
+  );
 });
