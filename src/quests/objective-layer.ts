@@ -84,15 +84,22 @@ const layerStyles = new WeakMap<
 const layerArt = new WeakMap<VectorLayer<VectorSource>, PinArtSet>();
 const pinStyles = new WeakMap<VectorLayer<VectorSource>, Map<string, Style | undefined>>();
 
-// A start at a place is the game's quest-available pin; an area, or one without art, keeps its shape.
+// Draws an area start's pin at its circle's centre.
+const centreOf = (feature: FeatureLike): Geometry | undefined => {
+  const geometry = feature.getGeometry();
+  return geometry instanceof Circle ? new Point(geometry.getCenter()) : undefined;
+};
+
+// A start is the game's quest-available pin; an area start draws it over its circle, and one without art keeps its shape.
 function pinStyle(layer: VectorLayer<VectorSource>, feature: FeatureLike): Style | undefined {
   const pin: unknown = feature.get("pin");
   const art = layerArt.get(layer);
-  if (typeof pin !== "string" || feature.get("kind") === "area" || art === undefined) {
+  if (typeof pin !== "string" || art === undefined) {
     return undefined;
   }
   const found = feature.get("found") === true;
-  const key = `${pin}|${found}`;
+  const area = feature.get("kind") === "area";
+  const key = `${pin}|${found}|${area}`;
   let styles = pinStyles.get(layer);
   if (styles === undefined) {
     styles = new Map();
@@ -105,7 +112,10 @@ function pinStyle(layer: VectorLayer<VectorSource>, feature: FeatureLike): Style
       key,
       symbol === undefined || image === undefined
         ? undefined
-        : new Style({ image: pictureIcon(image, symbol.map, found ? FOUND_OPACITY : 1) }),
+        : new Style({
+            image: pictureIcon(image, symbol.map, found ? FOUND_OPACITY : 1),
+            ...(area ? { geometry: centreOf } : {}),
+          }),
     );
   }
   return styles.get(key);
@@ -121,20 +131,22 @@ export function createObjectiveLayer(
     // Drawn on every frame of a drag or zoom, as the pins are.
     updateWhileInteracting: true,
     updateWhileAnimating: true,
-    style: (feature: FeatureLike): Style | undefined => {
+    style: (feature: FeatureLike): Style | Array<Style> | undefined => {
       const kind: unknown = feature.get("kind");
       if (!isKind(kind)) return undefined;
       const pin = pinStyle(layer, feature);
-      if (pin !== undefined) return pin;
+      if (pin !== undefined && kind !== "area") return pin;
       let styles = layerStyles.get(layer);
       if (styles === undefined) {
         const tokens = readMapTokens(document.documentElement);
         styles = [stylesOf(tokens, 1), stylesOf(tokens, FOUND_OPACITY)];
         layerStyles.set(layer, styles);
       }
-      return styles[feature.get("found") === true ? 1 : 0][kind][
-        feature.get("conditional") === true ? 1 : 0
-      ];
+      const shape =
+        styles[feature.get("found") === true ? 1 : 0][kind][
+          feature.get("conditional") === true ? 1 : 0
+        ];
+      return pin === undefined ? shape : [shape, pin];
     },
   });
   if (art !== undefined) layerArt.set(layer, art);

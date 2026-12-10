@@ -11,6 +11,7 @@ export const shortcuts = [
     id: "searchPalette",
     hotkey: "Mod+K",
     label: (t) => t("shortcuts.searchPalette"),
+    // The hint bar shows search once, with the Mod+K cap, so "search" above carries no hint.
     hint: (t) => t("shortcuts.hints.search"),
   },
   {

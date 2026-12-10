@@ -8,6 +8,7 @@ import {
   type ContainerTemplate,
   type Feature,
   type NotableRule,
+  type StringId,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
 import {
@@ -31,10 +32,11 @@ import {
   createNearIndex,
   floorLocator,
   kindByName,
+  kindWord,
   numberedTags,
 } from "./loot-placements.ts";
 import { CERTAIN_CHANCE, type LootIndex, RELIC_QUALITY, guaranteedItems } from "./loot.ts";
-import type { RegionSource } from "./regions.ts";
+import { type RegionSource, expansionOf } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
 
 /** The Bandit Camp pin, which prefers a container with treasure evidence over a nearer one. */
@@ -48,6 +50,11 @@ export const TREASURE_PIN_TYPES: ReadonlySet<string> = new Set([
   "SpoilsOfWar",
   "PlayerStash",
 ]);
+/**
+ * Pins of a site rather than of its chest, the game's Abandoned Site and Hanse Base: each owns the
+ * nearest container with treasure evidence within reach, and none without (Container loot, Pins).
+ */
+export const SITE_PIN_TYPES: ReadonlySet<string> = new Set(["RescuingTown", "Hideout"]);
 /**
  * A template named for treasure: the game's `__treasure__` chests, the camp chests
  * (`lw_campfire_chest_*`, the `militarycamp_bandits` loot) and Toussaint's point-of-interest loot
@@ -141,8 +148,30 @@ export function pinCodes(tag: string): ReadonlyArray<string> {
     .filter((token) => /^[a-z]+\d+[a-z]?$/.test(token) && !/^(?:ep|dlc)\d+$/.test(token));
 }
 
-/** The template of the file: its path, its known tables and its pick. */
-function templateJson(template: TemplateLoot, loot: LootIndex): TemplateJson {
+/**
+ * The template's name, the `displayName` when the English table has its text, unless its words
+ * name another kind of container than the template's, as a hollow tree's or a corpse's "Treasure
+ * Chest" does (Container loot, Name).
+ */
+function nameOf(
+  template: TemplateLoot,
+  strings: Pick<ExtractContext, "english" | "useString">,
+): StringId | undefined {
+  const { displayName } = template;
+  const text = displayName === undefined ? undefined : strings.english.strings.get(displayName);
+  if (displayName === undefined || text === undefined) return undefined;
+  const named = kindWord(text.toLowerCase());
+  const own = template.hollowTree ? "hollow-tree" : kindByName(template.path);
+  return named === "other" || named === own ? strings.useString(displayName) : undefined;
+}
+
+/** The template of the file: its path, its known tables, its pick and its name (`nameOf`). */
+function templateJson(
+  template: TemplateLoot,
+  loot: LootIndex,
+  strings: Pick<ExtractContext, "english" | "useString">,
+): TemplateJson {
+  const nameStringId = nameOf(template, strings);
   return {
     path: template.path,
     params: template.params.map((param) => ({
@@ -153,6 +182,7 @@ function templateJson(template: TemplateLoot, loot: LootIndex): TemplateJson {
       alwaysPresent: param.alwaysPresent,
     })),
     ...(template.pick === undefined ? {} : { pick: template.pick }),
+    ...(nameStringId === undefined ? {} : { nameStringId }),
   };
 }
 
@@ -165,6 +195,8 @@ function fileOf(
   }>,
   layerHashes: ReadonlyMap<string, string>,
   loot: LootIndex,
+  strings: Pick<ExtractContext, "english" | "useString">,
+  total?: number,
 ): ContainersFile {
   const templates = [
     ...new Map(rows.map(({ draft }) => [draft.template.path, draft.template])).values(),
@@ -187,7 +219,7 @@ function fileOf(
       depotPath,
       contentHash: layerHashes.get(depotPath) ?? "",
     })),
-    templates: templates.map((template) => templateJson(template, loot)),
+    templates: templates.map((template) => templateJson(template, loot, strings)),
     floors: floors.map((key) => {
       const [interior = "", floor = ""] = key.split("\n");
       return { interior, floor };
@@ -206,6 +238,7 @@ function fileOf(
         };
       })
       .toSorted(Order.mapInput(byText, (row: ContainerJson) => row.id)),
+    ...(total === undefined ? {} : { total }),
   });
 }
 
@@ -327,15 +360,18 @@ export function buildContainers(
   );
   // N3: each treasure pin owns a container within reach, preferring one in a layer that names the
   // pin's code, then the nearest. A camp pin stands among the camp's clutter, so it first prefers a
-  // container with treasure evidence.
+  // container with treasure evidence; a site pin takes only such a container.
   const owners = new Map<
     number,
     Array<{ readonly featureId: string; readonly distance: number }>
   >();
-  for (const pin of features.filter((feature) => TREASURE_PIN_TYPES.has(feature.pinType))) {
+  for (const pin of features.filter(
+    (feature) => TREASURE_PIN_TYPES.has(feature.pinType) || SITE_PIN_TYPES.has(feature.pinType),
+  )) {
     const codes = pinCodes(pin.sourceTag);
+    const site = SITE_PIN_TYPES.has(pin.pinType);
     const near = drafts.flatMap((draft, at) => {
-      if (isCollectible(draft.kind)) return [];
+      if (isCollectible(draft.kind) || (site && evidence[at] !== true)) return [];
       const distance = Math.hypot(
         draft.placement.position.x - pin.position.x,
         draft.placement.position.y - pin.position.y,
@@ -424,6 +460,7 @@ export function buildContainers(
     const notableList = nonEmpty(notable);
     const badgeList = nonEmpty(badges);
     const flagList = nonEmpty(draft.flags);
+    const expansion = expansionOf(placement.layer);
     return {
       draft,
       json: {
@@ -445,6 +482,7 @@ export function buildContainers(
           ? {}
           : { factOnOpen: placement.factOnOpen }),
         ...(pinList === undefined ? {} : { pins: pinList }),
+        ...(expansion === "base" ? {} : { expansion }),
       },
     };
   });
@@ -461,12 +499,14 @@ export function buildContainers(
       );
     }
   }
-  const all = fileOf(region, rows, layerHashes, loot);
+  const all = fileOf(region, rows, layerHashes, loot, context);
   const featured = fileOf(
     region,
     rows.filter(({ json }) => json.notable !== undefined || json.pins !== undefined),
     layerHashes,
     loot,
+    context,
+    rows.length,
   );
   coverage.source({
     family: "containers",

@@ -38,6 +38,8 @@ export interface FixtureEntity {
   readonly template?: string | null | { readonly chunk: number };
   readonly texture?: string;
   readonly areas?: ReadonlyArray<FixtureArea>;
+  /** The world outline of a `CTriggerAreaComponent`, written after the areas. */
+  readonly triggerArea?: ReadonlyArray<Triple>;
   /** More stored properties, written after the others. */
   readonly properties?: ReadonlyArray<FixtureProperty>;
 }
@@ -117,6 +119,13 @@ export function writeLayer(entities: ReadonlyArray<FixtureEntity>): Uint8Array {
       ],
     });
     chunks.push(...areaChunks(entity.areas, index));
+    if (entity.triggerArea !== undefined) {
+      chunks.push({
+        className: "CTriggerAreaComponent",
+        parent: index,
+        properties: [points("worldPoints", entity.triggerArea)],
+      });
+    }
   }
   return writeResource({ chunks, imports });
 }
