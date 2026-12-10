@@ -158,8 +158,8 @@ test("a trigger smaller than its building does not shrink a plan the roofs show 
   expect(verdict).toBe("roofs-worse");
 });
 
-test("a floor too small for the minimap to resolve is not judged by its roofs, and keeps its placement", () => {
-  // A tower 5 m across, drawn at 0.25 m per pixel; its trigger and the roofs read under it are half that.
+test("a small building standing free is corrected, and the same building inside a roofed surround keeps its placement", () => {
+  // A hut 2.5 m across whose picture the region draws twice too large, at 0.25 m per pixel.
   const square = (half: number) =>
     [
       [-half, -half],
@@ -168,17 +168,24 @@ test("a floor too small for the minimap to resolve is not judged by its roofs, a
       [-half, half],
     ].map(([a = 0, b = 0]) => ({ x: CENTRE.x + a, y: CENTRE.y + b }));
   const trigger = Schema.decodeSync(InteriorFloor)(
-    floor("t.f", "fixture_tower", CENTRE, 0, square(1.25), 0, 4, [96, 64]),
+    floor("t.f", "fixture_hut", CENTRE, 0, square(1.25), 0, 4, [96, 64]),
   );
   if (!isMapped(trigger)) throw new Error("Expected a mapped floor");
-  const tower = (roof: number): PictureInstance => ({
+  const hut = (roofs: RoofSampler): PictureInstance => ({
     floor: trigger,
     scale: 0.25,
     siblings: [],
-    roofs: ({ x, y }) => (Math.abs(x - CENTRE.x) <= roof && Math.abs(y - CENTRE.y) <= roof ? 1 : 0),
+    roofs,
   });
-  expect(fitPicture(building(0, 10, 10), [tower(1.25), tower(1.25)], SCALES)).toEqual({
-    verdict: "no-roofs",
+  const free: RoofSampler = ({ x, y }) =>
+    Math.abs(x - CENTRE.x) <= 1.45 && Math.abs(y - CENTRE.y) <= 1.45 ? 1 : 0;
+  const fitted = fitPicture(building(0, 10, 10), [hut(free), hut(free)], SCALES);
+  expect(fitted.verdict).toBe("fitted");
+  expect(fitted.fix?.metresPerPixel).toBe(0.125);
+  // Inside the roof of a wall walk, every placement reads roof inside and out alike.
+  const surround: RoofSampler = () => 1;
+  expect(fitPicture(building(0, 10, 10), [hut(surround), hut(surround)], SCALES)).toEqual({
+    verdict: "roofs-flat",
   });
 });
 

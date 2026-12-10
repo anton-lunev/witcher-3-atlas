@@ -133,9 +133,8 @@ const PROBES = 400;
 export const ROOFED = 0.5;
 /** Share of sampled points that must fall on a drawn tile for the roofs to count. */
 const KNOWN = 0.9;
-/** Metres the drawn floor must span on its short side, under one placement or the other, for the
- * roofs to judge it: 22 pixels of the finest minimap. */
-export const MEASURABLE_METRES = 8;
+/** Mean roof score a correction must gain: inside a continuous roof every placement scores alike. */
+export const ROOF_GAIN = 0.015;
 /** Lead in registration with the floors around it that decides a turn the outline cannot. */
 export const REGISTRATION_LEAD = 0.05;
 
@@ -296,15 +295,9 @@ export type FitVerdict =
   | "small-gain"
   | "no-roofs"
   | "roofs-worse"
+  | "roofs-flat"
   | "building-refused"
   | "fitted";
-
-// Pixels the drawn area spans on its shorter picture axis.
-const shortSide = ({ points, step }: DrawnSamples): number => {
-  const as = points.map(({ a }) => a);
-  const bs = points.map(({ b }) => b);
-  return Math.min(Math.max(...as) - Math.min(...as), Math.max(...bs) - Math.min(...bs)) + step;
-};
 
 const normalTurn = (turn: number): number => {
   const folded = (((turn % 360) + 540) % 360) - 180;
@@ -322,7 +315,7 @@ interface Candidate {
  * region: another scale from `scales`, a quarter turn or a turn to its own walls' grid. A turn the
  * outlines cannot decide goes to the one that registers best with the building's other floors, or
  * none. A correction must gain `MIN_GAIN` of overlap, reach `MIN_OVERLAP`, and the roofs, which the
- * choice does not use, must not agree less with it on the floors large enough for them to judge.
+ * choice does not use, must agree more with it by `ROOF_GAIN`.
  */
 export function fitPicture(
   picture: Picture,
@@ -331,7 +324,6 @@ export function fitPicture(
 ): { readonly verdict: FitVerdict; readonly fix?: PictureFix } {
   const shape = pictureShape(picture);
   if (instances.length === 0 || shape.points.length < 4) return { verdict: "fits" };
-  const across = shortSide(shape);
   const placementOf = (instance: PictureInstance, candidate: Omit<Candidate, "overlap">) => ({
     centre: instance.floor.centre,
     yaw: instance.floor.yaw + candidate.turn,
@@ -404,11 +396,6 @@ export function fitPicture(
   }
   const checks = instances.flatMap((instance) => {
     if (instance.roofs === undefined) return [];
-    const largest = Math.max(
-      placementOf(instance, stored).metresPerPixel,
-      placementOf(instance, chosen).metresPerPixel,
-    );
-    if (across * largest < MEASURABLE_METRES) return [];
     const before = roofAgreement(shape, placementOf(instance, stored), instance.roofs);
     const after = roofAgreement(shape, placementOf(instance, chosen), instance.roofs);
     if (before === undefined || after === undefined) return [];
@@ -420,6 +407,7 @@ export function fitPicture(
   const roofBefore = checks.reduce((sum, check) => sum + check.before, 0) / checks.length;
   const roofAfter = checks.reduce((sum, check) => sum + check.after, 0) / checks.length;
   if (roofAfter < roofBefore) return { verdict: "roofs-worse" };
+  if (roofAfter - roofBefore < ROOF_GAIN) return { verdict: "roofs-flat" };
   return {
     verdict: "fitted",
     fix: {
