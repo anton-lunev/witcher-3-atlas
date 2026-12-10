@@ -7,6 +7,7 @@ import {
   FeaturesFile,
   InteriorIndex,
   LegendFile,
+  MerchantsFile,
   PinSymbolsFile,
   QuestIndex,
   RegionManifest,
@@ -43,6 +44,7 @@ const decodeRegion = Schema.decodeUnknownSync(RegionManifest);
 const decodeInteriors = Schema.decodeUnknownSync(InteriorIndex);
 const decodeFeatures = Schema.decodeUnknownSync(FeaturesFile);
 const decodeQuests = Schema.decodeUnknownSync(QuestIndex);
+const decodeMerchants = Schema.decodeUnknownSync(MerchantsFile);
 const decodeStrings = Schema.decodeUnknownSync(StringsFile);
 const decodeLegend = Schema.decodeUnknownSync(LegendFile);
 const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
@@ -170,9 +172,10 @@ export function validateDist(
     const manifest = readManifest(region.manifest, decodeRegion);
     if (manifest === undefined) continue;
     const manifestDir = posix.dirname(region.manifest);
-    const { features, interiors, quests } = manifest.files;
+    const { features, interiors, quests, merchants } = manifest.files;
     readManifest(posix.join(manifestDir, features), decodeFeatures);
     if (quests !== undefined) readManifest(posix.join(manifestDir, quests), decodeQuests);
+    if (merchants !== undefined) readManifest(posix.join(manifestDir, merchants), decodeMerchants);
     if (interiors !== undefined) {
       const index = readManifest(posix.join(manifestDir, interiors), decodeInteriors);
       for (const interior of index?.interiors ?? []) {

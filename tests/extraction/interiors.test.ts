@@ -90,7 +90,7 @@ const pixelsOf = async (path: string) => {
 test("the collector finds the six interiors, two of them through one template that is read once", () => {
   const game = openGame(gameRoot);
   const collector = createInteriorCollector(game);
-  expect(scanLayers(game, ["fixture_land"], [collector.visitor])).toBe(8);
+  expect(scanLayers(game, ["fixture_land"], [collector.visitor])).toBe(10);
   const sources = collector.sources();
   expect(
     sources.map((source) => [

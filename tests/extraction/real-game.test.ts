@@ -5,6 +5,7 @@ import { pinTypeName, textOf } from "../../src/data/names.ts";
 import {
   InteriorIndex,
   LegendFile,
+  MerchantsFile,
   PinSymbolsFile,
   type QuestLocation,
   RegionManifest,
@@ -412,7 +413,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       { family: "pins", region: "velen-novigrad", found: 419, emitted: 419, skipped: [] },
       { family: "pins", region: "vizima", found: 1, emitted: 1, skipped: [] },
       { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
-      { family: "strings", found: 2854, emitted: 2854, skipped: [] },
+      { family: "strings", found: 2909, emitted: 2909, skipped: [] },
     ]);
     expect(coverage.collisions).toHaveLength(7);
     expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(19);
@@ -434,11 +435,114 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       },
     ]);
 
-    expect(Object.keys(strings.strings)).toHaveLength(2854);
+    expect(Object.keys(strings.strings)).toHaveLength(2909);
     expect(strings.strings).toMatchObject({
       "1079710": "Downwarren",
       "1079778": "Velen - No Man's Land",
     });
+
+    // docs/data-sources.md, section Merchants, part Counts.
+    const velenAtlas = loadAtlas(first, "velen-novigrad");
+    const merchants = Schema.decodeUnknownSync(MerchantsFile)(
+      readJson(join(velenAtlas.regionDir, velenAtlas.manifest.files.merchants!)),
+    ).merchants;
+    const tally = (values: ReadonlyArray<string>): Record<string, number> => {
+      const counts: Record<string, number> = {};
+      for (const value of values) counts[value] = (counts[value] ?? 0) + 1;
+      return counts;
+    };
+    expect(tally(merchants.map((merchant) => merchant.pinType))).toEqual({
+      Shopkeeper: 69,
+      Herbalist: 13,
+      Innkeeper: 12,
+      Alchemic: 8,
+      Blacksmith: 8,
+      Armorer: 7,
+      Enchanter: 4,
+      Hairdresser: 4,
+    });
+    expect(tally(merchants.map((merchant) => merchant.location._tag))).toEqual({
+      ActionPoint: 119,
+      Unresolved: 4,
+      Cached: 2,
+    });
+    expect(merchants.filter((merchant) => merchant.interior !== undefined)).toHaveLength(38);
+    expect(merchants.flatMap((merchant) => merchant.alternatives)).toHaveLength(158);
+    expect(merchants.filter((merchant) => merchant.nameStringId !== undefined)).toHaveLength(125);
+    expect(coverage.sources.filter((row) => row.family.startsWith("merchant"))).toEqual([
+      {
+        family: "merchant-phases",
+        found: 341,
+        emitted: 283,
+        skipped: [
+          { reason: "alternative phase without a place", count: 57 },
+          { reason: "repeats another phase", count: 1 },
+        ],
+      },
+      {
+        family: "merchant-phases",
+        region: "velen-novigrad",
+        found: 341,
+        emitted: 283,
+        skipped: [
+          { reason: "alternative phase without a place", count: 57 },
+          { reason: "repeats another phase", count: 1 },
+        ],
+      },
+      {
+        family: "merchant-templates",
+        found: 200,
+        emitted: 88,
+        // Only Velen and Novigrad's layers are scanned here, so templates of other regions'
+        // encounters count as found only in scenes or nowhere.
+        skipped: [
+          { reason: "in no encounter, community or scene", count: 9 },
+          { reason: "only in scenes", count: 65 },
+          { reason: "spawned only outside the extracted regions", count: 38 },
+        ],
+      },
+      {
+        family: "merchants",
+        found: 137,
+        emitted: 125,
+        skipped: [
+          { reason: "no phase placed in this region", count: 1 },
+          { reason: "same template at the same place as another spawn", count: 11 },
+        ],
+      },
+      {
+        family: "merchants",
+        region: "velen-novigrad",
+        found: 137,
+        emitted: 125,
+        skipped: [
+          { reason: "no phase placed in this region", count: 1 },
+          { reason: "same template at the same place as another spawn", count: 11 },
+        ],
+      },
+    ]);
+    expect(coverage.unresolved.filter((row) => row.kind === "merchant")).toEqual([
+      {
+        kind: "merchant",
+        reference: "velen-novigrad/Shopkeeper/q111_traveling_merchant",
+        reason: "no-position",
+      },
+      {
+        kind: "merchant",
+        reference: "velen-novigrad/Shopkeeper/q309_olivier_no_shop",
+        reason: "no-position",
+      },
+      {
+        kind: "merchant",
+        reference: "velen-novigrad/Shopkeeper/shop_generic_merchant_novigrad_bottles",
+        reason: "no-position",
+      },
+      {
+        kind: "merchant",
+        reference: "velen-novigrad/Shopkeeper/toderas_village_trader_01",
+        reason: "tag-not-placed: toderas_village_trader_01",
+      },
+    ]);
 
     const legend = Schema.decodeUnknownSync(LegendFile)(readJson(join(first, entry.legend)));
     expect(legend.pinTypes).toHaveLength(34);
@@ -766,6 +870,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "interior-duplicate-guid",
       "interior-scale",
       "interior-texture",
+      "merchant",
       "pin-custom-name",
       "quest",
       "quest-outside-map",

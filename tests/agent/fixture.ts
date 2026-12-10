@@ -1,11 +1,12 @@
-// The fixture region with places, floor plans and quests together, for the agent and contrast tests.
+// The fixture region with places, floor plans, quests and merchants together, for the agent and contrast tests.
 import { Schema } from "effect";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
-import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
+import { MerchantsFile, QuestIndex, StringsFile } from "../../src/data/schema.ts";
 import { layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
 import { openApp, saveUrl, showing } from "../open-app.ts";
+import { merchantStrings, merchants } from "../merchants/data.ts";
 import { index, strings } from "../quests/data.ts";
 
 export const DOOR = "fixture-land/Entrance/fixture_house_door";
@@ -37,6 +38,7 @@ export const FILES: Readonly<Record<string, unknown>> = {
       ...manifest.files,
       interiors: "interiors.9999999999999999.json",
       quests: "quests.0123456789abcdef.json",
+      merchants: "merchants.fedcba9876543210.json",
     },
   },
   "/data/regions/fixture-land/features.0000000000000000.json": {
@@ -52,6 +54,8 @@ export const FILES: Readonly<Record<string, unknown>> = {
     interiors: FIXTURE_INTERIORS,
   },
   "/data/regions/fixture-land/quests.0123456789abcdef.json": Schema.encodeSync(QuestIndex)(index),
+  "/data/regions/fixture-land/merchants.fedcba9876543210.json":
+    Schema.encodeSync(MerchantsFile)(merchants),
   "/data/legend.eeeeeeeeeeeeeeee.json": {
     pinTypes: [
       { pinType: "Entrance", nameStringId: "9000200" },
@@ -73,6 +77,7 @@ export const FILES: Readonly<Record<string, unknown>> = {
       "9000200": "Entrance",
       "9000201": "Signpost",
       ...Schema.encodeSync(StringsFile)(strings).strings,
+      ...Schema.encodeSync(StringsFile)(merchantStrings).strings,
     },
   },
 };

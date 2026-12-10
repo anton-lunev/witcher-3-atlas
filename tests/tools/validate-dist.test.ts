@@ -211,14 +211,15 @@ test("a region manifest that does not decode is reported", () => {
   expect(validateDist(dist)).toEqual([`bad manifest: ${path}`]);
 });
 
-test("a features, quests, strings or legend file that does not decode is reported", () => {
+test("a features, quests, merchants, strings or legend file that does not decode is reported", () => {
   const dist = goodDist();
   const entry = entryOf(dist);
   const manifestPath = entry.regions[0]!.manifest;
-  const { features, quests } = manifestOf(join(dist, manifestPath)).files;
+  const { features, quests, merchants } = manifestOf(join(dist, manifestPath)).files;
   const paths = [
     posix.join(posix.dirname(manifestPath), features),
     posix.join(posix.dirname(manifestPath), quests!),
+    posix.join(posix.dirname(manifestPath), merchants!),
     entry.locales[0]!.strings,
     entry.legend,
   ];

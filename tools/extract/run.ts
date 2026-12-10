@@ -26,6 +26,13 @@ import { scanLayers } from "./layers.ts";
 import { buildLegend } from "./legend.ts";
 import { type StringTable, keyHash, readStringTable } from "./locales.ts";
 import { stableJson } from "./json.ts";
+import {
+  type EncounterMerchant,
+  buildMerchants,
+  createMerchantCollector,
+  readMerchantSources,
+  reportMerchantTemplates,
+} from "./merchants.ts";
 import { buildPinSymbols } from "./pin-symbols.ts";
 import {
   buildQuests,
@@ -207,6 +214,9 @@ async function extractOpened(
 
   const questSources = readQuestSources(game, regions);
   const hiddenGroups = hiddenLayerGroups(game);
+  const merchantSources = readMerchantSources(game);
+  const merchantEncounters: Array<EncounterMerchant> = [];
+  const merchantTemplates = new Set<string>();
   const pinTypes = new Set<string>();
   const floorPictures = new Set<string>();
   const entries: Array<AtlasEntry["regions"][number]> = [];
@@ -216,8 +226,14 @@ async function extractOpened(
     const collector = createInteriorCollector(game);
     const places = createTagIndex();
     const collectibles = createCollectibleCollector(game, hiddenGroups);
+    const merchantCollector = createMerchantCollector(game, merchantSources, hiddenGroups);
     if (detailed) {
-      scanLayers(game, region.worldDirs, [collector.visitor, places.visitor, collectibles.visitor]);
+      scanLayers(game, region.worldDirs, [
+        collector.visitor,
+        places.visitor,
+        collectibles.visitor,
+        merchantCollector.visitor,
+      ]);
       collectibles.report(coverage, region.id);
     }
     const { file, features } = buildFeatures(context, region, regionDir, collectibles.features());
@@ -227,6 +243,7 @@ async function extractOpened(
     const tiles = await buildRegionTiles(context, region, regionDir, features, detailed);
     let interiors: RegionInteriors | undefined;
     let quests: string | undefined;
+    let merchants: string | undefined;
     if (detailed) {
       interiors = await buildInteriors(context, region, regionDir, collector.sources(), features);
       for (const name of interiors?.textures ?? []) {
@@ -244,6 +261,16 @@ async function extractOpened(
         },
         tiles.bounds,
       );
+      const regionMerchants = buildMerchants(context, region, regionDir, {
+        sources: merchantSources,
+        encounters: merchantCollector.merchants(),
+        places,
+        interiors: interiors?.index,
+        hidden: hiddenGroups,
+      });
+      merchants = regionMerchants.file;
+      merchantEncounters.push(...merchantCollector.merchants());
+      for (const merchant of regionMerchants.merchants) merchantTemplates.add(merchant.template);
     } else {
       skipQuests(context, region, questSources);
     }
@@ -257,6 +284,7 @@ async function extractOpened(
         features: file,
         ...(interiors === undefined ? {} : { interiors: interiors.file }),
         ...(quests === undefined ? {} : { quests }),
+        ...(merchants === undefined ? {} : { merchants }),
       },
     };
     const manifestFile = writeHashed(
@@ -275,6 +303,7 @@ async function extractOpened(
     });
   }
   reportQuestsWithoutRegion(context, questSources);
+  reportMerchantTemplates(context, merchantSources, merchantEncounters, merchantTemplates);
   if (detail.length > 0) {
     const interiorPictures = interiorTextures(textures).size;
     coverage.source({

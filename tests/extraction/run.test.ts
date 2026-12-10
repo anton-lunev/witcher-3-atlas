@@ -74,6 +74,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/regions/fixture-land/features.<hash>.json",
     "data/regions/fixture-land/interiors.<hash>.json",
     "data/regions/fixture-land/manifest.<hash>.json",
+    "data/regions/fixture-land/merchants.<hash>.json",
     "data/regions/fixture-land/quests.<hash>.json",
     "data/strings/en.<hash>.json",
   ]);
@@ -125,6 +126,7 @@ test("the region manifest has the map's bounds and both layers", () => {
     files: {
       features: expect.stringMatching(/^features\.[0-9a-f]{16}\.json$/),
       interiors: expect.stringMatching(/^interiors\.[0-9a-f]{16}\.json$/),
+      merchants: expect.stringMatching(/^merchants\.[0-9a-f]{16}\.json$/),
       quests: expect.stringMatching(/^quests\.[0-9a-f]{16}\.json$/),
     },
   });
@@ -257,6 +259,7 @@ test("the strings file holds only the strings a manifest or the legend refers to
   expect(data.strings).toEqual({
     locale: "en",
     strings: {
+      "175619": "Innkeeper",
       "9000000": "Fixture Land",
       "9000001": "Fixture Crossing",
       "9000200": "Entrance",
@@ -286,6 +289,16 @@ test("the strings file holds only the strings a manifest or the legend refers to
       "9000601": "Something may be stored inside.",
       "9000602": "Two fixture roads meet here.<br><font color='#ffffff'>Travel</font> starts here.",
       "9000603": "A place to travel from.",
+      "9000700": "Fixture Smith",
+      "9000701": "Fixture Armorer",
+      "9000702": "Fixture Herbalist",
+      "9000703": "Fixture Innkeeper",
+      "9000710": "Shopkeeper",
+      "9000711": "Buys and sells goods.",
+      "9000712": "Blacksmith",
+      "9000713": "Archmaster",
+      "9000714": "Herbalist",
+      "9000715": "Sells herbs and potions.",
     },
   });
 });
@@ -306,7 +319,7 @@ test("the coverage report counts every family", () => {
     { family: "pin-types", found: 7, emitted: 7, skipped: [] },
     { family: "pins", found: 10, emitted: 10, skipped: [] },
     { family: "pins", region: "fixture-land", found: 10, emitted: 10, skipped: [] },
-    { family: "strings", found: 29, emitted: 29, skipped: [] },
+    { family: "strings", found: 40, emitted: 40, skipped: [] },
     // The 18 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
     { family: "ui-elements", found: 18, emitted: 0, skipped: [] },
   ]);
