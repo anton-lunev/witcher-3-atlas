@@ -488,9 +488,9 @@ test("on a phone the journal starts closed and selecting a search result opens i
 const feature = featureJson("fixture_card", "RoadSign", 60, -60, { nameStringId: "9000000" });
 
 test.each([
-  [1280, 800, 521, 494],
-  [1024, 768, 521, 238],
-  [1920, 1080, 642.27, 618.28],
+  [1280, 800, 521, 618.28],
+  [1024, 768, 521, 492],
+  [1920, 1080, 702, 618.28],
 ])(
   "the feature card clears the legend and overview at %i × %i",
   async (width, height, left, cardWidth) => {
@@ -508,7 +508,43 @@ test.each([
     expect.soft(Math.abs(cardBox.left - left)).toBeLessThanOrEqual(2);
     expect.soft(Math.abs(cardBox.width - cardWidth)).toBeLessThanOrEqual(2);
     expect.soft(Math.abs(height - cardBox.bottom - 82)).toBeLessThanOrEqual(2);
-    expect(cardBox.right).toBeLessThanOrEqual(width - 264);
+    expect(cardBox.right).toBeLessThanOrEqual(width - 10);
+  },
+);
+
+test.each([
+  [1024, 768],
+  [1280, 800],
+])(
+  "a long place card keeps its title on screen and the overview yields at %i × %i",
+  async (width, height) => {
+    const place = { ...feature, descriptionStringId: "9000001" };
+    localStorage.setItem("atlas.overview", "true");
+    await page.viewport(width, height);
+    serve({
+      ...FILES,
+      [FEATURE_FILE]: { region: "fixture-land", features: [place] },
+      [STRINGS_FILE]: {
+        locale: "en",
+        strings: {
+          "9000000": "Fixture Crossing",
+          "9000001":
+            "The old road runs east from the crossing, past the mill and the low stone bridge. "
+              .repeat(14)
+              .trim(),
+        },
+      },
+    });
+    await open(`/fixture-land?sel=${place.id}`);
+    const heading = card().getByRole("heading", { name: "Fixture Crossing" });
+    await expect.element(heading).toBeVisible();
+    expect(bounds(heading.element()).top).toBeGreaterThanOrEqual(0);
+    expect(bounds(card().element()).width).toBeGreaterThanOrEqual(width === 1024 ? 490 : 618);
+    const overview = page.getByRole("button", { name: en.overview.centre });
+    await expect.element(overview).not.toBeInTheDocument();
+    await page.getByRole("button", { name: en.feature.close }).click();
+    await expect.element(overview).toBeVisible();
+    expect(localStorage.getItem("atlas.overview")).toBe("true");
   },
 );
 

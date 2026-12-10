@@ -112,7 +112,7 @@ const ALLOWLIST: readonly AllowEntry[] = [
   },
   {
     file: "src/routes/Region.tsx",
-    value: "[calc(100%-var(--card-left)-var(--spacing-w3-overview-clearance))]",
+    value: "[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))]",
     reason: "Narrow the card when the legend pushes it close to the viewport's right edge.",
   },
   {

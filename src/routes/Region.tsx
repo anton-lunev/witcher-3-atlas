@@ -67,7 +67,7 @@ import { QuestPanel } from "../quests/QuestPanel.tsx";
 import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
 import { shortcuts } from "../shortcuts/registry.ts";
-import { ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
+import { ShortcutCheckRow, ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
 import { FeatureProgressAliases, progressKeyOf } from "../state/feature-progress.ts";
@@ -184,7 +184,7 @@ function RegionPage(): ReactNode {
   const progress = storage.progress;
   const editProgress = useAtomValue(editProgressAtom);
   const indoorMaps = useAtomValue(interiorsOnMapAtom);
-  const placeNames = useAtomValue(placeNamesAtom);
+  const [placeNames, setPlaceNames] = useAtom(placeNamesAtom);
   const shownLevels = useAtomValue(shownLevelsAtom);
   const spoilers = useAtomValue(spoilersAtom);
   const [lastView, setLastView] = useAtom(lastViewAtom(id));
@@ -465,7 +465,7 @@ function RegionPage(): ReactNode {
 
   const screen = (
     <div
-      className={`${MAP_SCREEN} flex flex-col gap-2.5 max-lg:pt-2.5 lg:block lg:has-[[data-overview-viewport]]:[--spacing-w3-journal-bottom:--spacing(66)]`}
+      className={`${MAP_SCREEN} flex flex-col gap-2.5 max-lg:pt-2.5 lg:block lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-overview-viewport]]:[--spacing-w3-journal-bottom:--spacing(66)] 2xl:[--spacing-w3-legend-wide:--spacing(157)]`}
     >
       <MapShortcuts
         handlers={{
@@ -503,7 +503,7 @@ function RegionPage(): ReactNode {
           <RegionName name={name} />
         </div>
         <div
-          className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-w3-legend-wide lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
+          className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-(--spacing-w3-legend-wide) lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
         >
           <SearchBox
             ref={searchField}
@@ -613,7 +613,7 @@ function RegionPage(): ReactNode {
           >
             <div
               ref={filtersOpen ? revealOnPhone : undefined}
-              className={`${PANEL} relative mx-auto max-h-72 w-full max-w-w3-legend overflow-hidden phone-map:max-h-w3-phone-panel lg:max-h-w3-legend-desktop lg:w-w3-legend-wide lg:max-w-none`}
+              className={`${PANEL} relative mx-auto max-h-72 w-full max-w-w3-legend overflow-hidden phone-map:max-h-w3-phone-panel lg:max-h-w3-legend-desktop lg:w-(--spacing-w3-legend-wide) lg:max-w-none`}
             >
               <div
                 className={cn(
@@ -628,6 +628,7 @@ function RegionPage(): ReactNode {
                   regional={features ?? EMPTY_PINS}
                   merchant={catalog.pins}
                   selected={search.sel}
+                  centre={() => map?.getView().getCenter() ?? [camera?.x ?? 0, camera?.y ?? 0]}
                   jump={jumpToPin}
                 >
                   <MapFilters
@@ -771,6 +772,7 @@ function RegionPage(): ReactNode {
           ) : null}
           <RegionOverview
             region={region}
+            cardOpen={selectedLabel !== undefined}
             worldLink={
               <WorldViewLink
                 hotkey={ariaKeys(["worldMap"]) === undefined ? undefined : WORLD_MAP_KEY}
@@ -814,14 +816,23 @@ function RegionPage(): ReactNode {
               </DialogTrigger>
             }
           />
-          <InteriorsToggle />
+          <div className="flex flex-wrap gap-1.25">
+            <InteriorsToggle />
+            <div className={PANEL}>
+              <ShortcutCheckRow
+                label={t("filters.placeNames")}
+                checked={placeNames}
+                onChange={setPlaceNames}
+              />
+            </div>
+          </div>
         </div>
         {/* Keying by selection reveals each new card on phones. */}
         {selectedLabel === undefined ? null : (
           <div
             key={vendor?.id ?? search.sel}
             ref={cardBox}
-            className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-overview-clearance))] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
+            className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--spacing-w3-edge-gutter))] lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:overflow-y-auto lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
           >
             <FeatureCard
               ref={revealOnPhone}

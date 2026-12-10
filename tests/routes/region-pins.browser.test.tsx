@@ -203,7 +203,7 @@ test("the filter panel shows game names and regional counts for individual pin t
     .not.toBeInTheDocument();
 });
 
-test("a 26-type legend with cyclers stays within its panel and gives clipped labels a title", async () => {
+test("a 26-type legend fits at 1920 × 1080 and only clips the two longest labels", async () => {
   await page.viewport(1920, 1080);
   serve(LARGE_LEGEND_FILES);
   answerArtImages();
@@ -213,18 +213,17 @@ test("a 26-type legend with cyclers stays within its panel and gives clipped lab
   await document.fonts.ready;
   const panel = legend.element().querySelector<HTMLElement>(".overflow-y-auto")!;
   expect.soft(legend.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(416);
-  expect.soft(panel.scrollWidth).toBe(panel.clientWidth);
+  expect.soft(panel.scrollHeight).toBe(panel.clientHeight);
   const groupingLabel = legend.getByText(en.filters.groupPins, { exact: true }).element();
   expect.soft(groupingLabel.parentElement!.getBoundingClientRect().height).toBe(30);
   const clipped = LEGEND_TYPES.filter(([type, name]) => {
     const label = pinFilter(name, type).element().querySelector("[data-part=label]")!;
-    return (
-      label.scrollWidth > label.clientWidth ||
-      label.scrollHeight - label.clientHeight >
-        Number.parseFloat(getComputedStyle(label).lineHeight) / 2
-    );
+    return label.scrollWidth > label.clientWidth;
   });
-  expect(clipped.length).toBeLessThan(LEGEND_TYPES.length / 2);
+  expect(clipped.map(([, name]) => name)).toEqual([
+    "Knight Errant in Distress",
+    "The Prophet Lebioda’s Footsteps",
+  ]);
   for (const [type, name] of clipped) {
     const row = pinFilter(name, type);
     await row.hover();

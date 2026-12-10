@@ -145,9 +145,6 @@
   --spacing-w3-viewport-inner: calc(100vw - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-dialog-height: calc(100dvh - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-journal-right: 46px;
-  --spacing-w3-overview-clearance: calc(
-    var(--spacing-w3-journal-right) + --spacing(52) + var(--spacing-w3-edge-gutter)
-  );
   --spacing-w3-journal-bottom: --spacing(20);
   --spacing-w3-search-rows: 105px;
   --spacing-w3-search-results: max(var(--spacing-w3-search-rows), 100dvh - --spacing(134.25));

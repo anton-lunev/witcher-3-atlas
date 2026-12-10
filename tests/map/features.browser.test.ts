@@ -15,7 +15,7 @@ import {
   clusterExtent,
   clusterMembers,
   createFeatureLayer,
-  labelPinBottom,
+  placeLabelStyle,
   placeOf,
   refreshLayerTokens,
   setLayerArt,
@@ -151,7 +151,7 @@ test("place names declutter by priority and keep the hovered name at coarse zoom
   const names = createPlaceLabels(
     layer.getSource()!,
     (pin) => placeOf(layer, pin),
-    (pin) => labelPinBottom(layer, pin),
+    (pin, text) => placeLabelStyle(layer, pin, text),
   );
   const drawn = () =>
     new Promise<ReadonlyArray<FeatureId>>((resolve) => {
@@ -164,14 +164,17 @@ test("place names declutter by priority and keep the hovered name at coarse zoom
       });
       map.render();
     });
-  map.addLayer(names.layer);
+  map.addLayer(names);
+  expect(await drawn()).toEqual([travel.id]);
+  map.getView().setResolution(4);
   expect(await drawn()).toEqual([travel.id]);
   setLayerFilters(layer, { ...DEFAULT, hiddenCategories: ["general"] });
+  map.getView().setResolution(1);
   expect(await drawn()).toEqual([town.id]);
   map.getView().setResolution(4);
   expect(await drawn()).toEqual([]);
   setLayerHover(layer, layer.getSource()?.getFeatures()[0]);
-  names.layer.changed();
+  names.changed();
   expect(await drawn()).toEqual([town.id]);
 });
 

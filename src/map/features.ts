@@ -8,6 +8,7 @@ import type Projection from "ol/proj/Projection";
 import Cluster, { type Options as ClusterOptions } from "ol/source/Cluster";
 import VectorSource from "ol/source/Vector";
 import type Style from "ol/style/Style";
+import { plainGameText } from "../data/names.ts";
 import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
 import { type IndoorAt, levelShown } from "../interiors/plans.ts";
 import type { Filters } from "../state/preferences.ts";
@@ -461,10 +462,10 @@ export function placeOf(layer: BaseLayer, pin: FeatureLike) {
     : { feature, text, active: feature.id === state.selected || pin === state.hovered };
 }
 
-export function labelPinBottom(layer: BaseLayer, pin: FeatureLike): number {
+export function placeLabelStyle(layer: BaseLayer, pin: FeatureLike, name: string): Style {
   const state = stateOf(layer);
   const styles = styleOf(state, pin, true);
-  return (Array.isArray(styles) ? styles : [styles]).reduce((bottom, style) => {
+  const bottom = (Array.isArray(styles) ? styles : [styles]).reduce((bottom, style) => {
     const edge = state.styles.restingBox(style)?.[3];
     if (edge !== undefined) return Math.max(bottom, edge);
     const image = style.getImage();
@@ -472,6 +473,11 @@ export function labelPinBottom(layer: BaseLayer, pin: FeatureLike): number {
     const [, anchor = 0] = image?.getAnchor() ?? [];
     return Math.max(bottom, (height - anchor) * (image?.getScaleArray()[1] ?? 1));
   }, 0);
+  return state.styles.label(
+    plainGameText(name).replaceAll(/\s+/gu, " ").trim(),
+    false,
+    Math.ceil(bottom),
+  );
 }
 
 export function setLayerGrouping(layer: VectorLayer<Cluster>, grouped: boolean): void {

@@ -64,13 +64,7 @@ export function FilterRow(props: {
       onPressedChange={props.onToggle}
       onPointerEnter={({ currentTarget }) => {
         const label = currentTarget.querySelector("[data-part=label]");
-        // A descender can extend past the line box even when the line fits.
-        if (
-          label !== null &&
-          (label.scrollWidth > label.clientWidth ||
-            label.scrollHeight - label.clientHeight >
-              Number.parseFloat(getComputedStyle(label).lineHeight) / 2)
-        ) {
+        if (label !== null && label.scrollWidth > label.clientWidth) {
           currentTarget.title = props.name;
         }
       }}
@@ -87,7 +81,7 @@ export function FilterRow(props: {
       )}
       <span
         data-part="label"
-        className={`min-w-0 grow py-1 text-w3-sub group-aria-pressed/filter:text-inherit lg:py-0 ${props.cycle === undefined ? "truncate w3-type-counter" : "line-clamp-2 text-base/4 wrap-anywhere"} ${props.icon === undefined ? "ps-2" : ""}`}
+        className={`min-w-0 grow truncate py-1 text-w3-sub w3-type-counter group-aria-pressed/filter:text-inherit lg:py-0 ${props.cycle === undefined ? "" : "lg:max-2xl:text-base/4"} ${props.icon === undefined ? "ps-2" : ""}`}
       >
         {props.name}
       </span>

@@ -6,7 +6,14 @@ import type { Coordinate } from "ol/coordinate";
 import { containsCoordinate, getCenter, getHeight, getWidth } from "ol/extent";
 import OlMap from "ol/Map";
 import View from "ol/View";
-import { useEffect, useRef, useSyncExternalStore, type PointerEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import { overviewAtom } from "../state/preferences.ts";
@@ -16,27 +23,37 @@ import { useMap } from "./MapContext.ts";
 import { layerExtent } from "./region.ts";
 
 const WIDE = "(min-width: 48rem)";
+const COMPACT_DESKTOP = "(64rem <= width < 100rem)";
 const wide = () => matchMedia(WIDE).matches;
+const compactDesktop = () => matchMedia(COMPACT_DESKTOP).matches;
 function subscribe(change: () => void): () => void {
-  const media = matchMedia(WIDE);
-  media.addEventListener("change", change);
-  return () => media.removeEventListener("change", change);
+  const media = [matchMedia(WIDE), matchMedia(COMPACT_DESKTOP)];
+  for (const query of media) query.addEventListener("change", change);
+  return () => {
+    for (const query of media) query.removeEventListener("change", change);
+  };
 }
 
 export function RegionOverview(props: {
   readonly region: LoadedRegion;
   readonly worldLink: ReactNode;
+  readonly cardOpen: boolean;
 }): ReactNode {
   const { t } = useTranslation();
   const [choice, setChoice] = useAtom(overviewAtom);
   const wideScreen = useSyncExternalStore(subscribe, wide);
-  const shown = choice ?? wideScreen;
+  const compact = useSyncExternalStore(subscribe, compactDesktop);
+  const yieldToCard = compact && props.cardOpen;
+  const shown = !yieldToCard && (choice ?? wideScreen);
   return (
-    <div className="pointer-events-none absolute right-2.5 bottom-2.5 z-12 flex flex-col items-end gap-1 phone-map:max-lg:bottom-12 lg:right-w3-journal-right lg:bottom-17">
+    <div
+      className={`pointer-events-none absolute right-2.5 z-12 flex flex-col items-end gap-1 lg:right-w3-journal-right ${yieldToCard ? "top-1.75" : "bottom-2.5 phone-map:max-lg:bottom-12 lg:bottom-17"}`}
+    >
       {shown ? <Overview region={props.region} /> : null}
       <div className="pointer-events-auto flex items-stretch gap-1">
         <Toggle
           pressed={shown}
+          disabled={yieldToCard}
           onPressedChange={setChoice}
           aria-label={t("overview.show")}
           title={t("overview.show")}
@@ -123,6 +140,8 @@ function Overview({ region }: { readonly region: LoadedRegion }): ReactNode {
   }, [main, region]);
 
   const view = main.getView();
+  const extent = layerExtent(region.manifest);
+  const aspect = getWidth(extent) / getHeight(extent);
   const at = (event: PointerEvent<HTMLButtonElement>): Coordinate | undefined => {
     const { left, top } = event.currentTarget.getBoundingClientRect();
     return inset.current?.getCoordinateFromPixel([event.clientX - left, event.clientY - top]);
@@ -138,8 +157,11 @@ function Overview({ region }: { readonly region: LoadedRegion }): ReactNode {
     }
   };
   return (
-    <div className={`${PANEL} pointer-events-auto w-44 p-1 md:w-52`}>
-      <div className="relative h-24 overflow-hidden bg-w3-screen md:h-32">
+    <div className={`${PANEL} pointer-events-auto p-1`}>
+      <div
+        style={{ "--w3-overview-aspect": aspect } as CSSProperties}
+        className="relative aspect-(--w3-overview-aspect) w-[min(--spacing(42),calc(--spacing(24)*var(--w3-overview-aspect)))] overflow-hidden bg-w3-screen md:w-[min(--spacing(50),calc(--spacing(32)*var(--w3-overview-aspect)))]"
+      >
         <div ref={target} aria-hidden="true" data-overview-art="" className="absolute inset-0" />
         <span
           ref={box}
@@ -149,9 +171,9 @@ function Overview({ region }: { readonly region: LoadedRegion }): ReactNode {
         />
         <Button
           aria-label={t("overview.centre")}
-          className="absolute inset-0 touch-none cursor-crosshair active:cursor-grabbing focus-visible:outline-offset-[-0.25rem]"
+          className="absolute inset-0 touch-none cursor-crosshair active:cursor-grabbing focus-visible:-outline-offset-4"
           onClick={(event) => {
-            if (event.detail === 0) view.setCenter(getCenter(layerExtent(region.manifest)));
+            if (event.detail === 0) view.setCenter(getCenter(extent));
           }}
           onPointerDown={(event) => {
             if (event.button !== 0 || drag.current !== null) return;

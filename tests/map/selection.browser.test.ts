@@ -23,6 +23,8 @@ import {
 import {
   clusterMembers,
   createFeatureLayer,
+  placeLabelStyle,
+  placeOf,
   setLayerLabels,
   setLayerSelection,
   setLayerSplitResolution,
@@ -30,6 +32,7 @@ import {
 import { featureLabel } from "../../src/data/names.ts";
 import { MOVE_DURATION_MS, moveTo } from "../../src/map/motion.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
+import { createPlaceLabels } from "../../src/map/place-labels.ts";
 import {
   CLUSTER_FIT_PADDING,
   FOOTPRINT_OVERLAY,
@@ -92,14 +95,21 @@ afterEach(async () => {
 const mount = async ({
   features = FEATURES,
   art,
-}: { features?: ReadonlyArray<AtlasFeature>; art?: PinArtSet } = {}) => {
+  separateLabels = false,
+}: { features?: ReadonlyArray<AtlasFeature>; art?: PinArtSet; separateLabels?: boolean } = {}) => {
   const target = document.createElement("div");
   target.style.cssText = "width:400px;height:400px;position:absolute;left:0;top:0";
   target.tabIndex = 0;
   const outside = document.createElement("button");
   outside.style.cssText = "position:absolute;left:450px;top:10px;width:40px;height:40px";
   document.body.append(target, outside);
-  const pins = createFeatureLayer(features, { hiddenCategories: [], hiddenExpansions: [] }, art);
+  const pins = createFeatureLayer(
+    features,
+    { hiddenCategories: [], hiddenExpansions: [] },
+    art,
+    false,
+    separateLabels,
+  );
   const footprints = new VectorLayer({
     properties: { overlay: FOOTPRINT_OVERLAY },
     source: new VectorSource({
@@ -419,6 +429,31 @@ test("a click on a labelled pin still selects it", async () => {
   await settled();
   // on the ring's ink, 7 px right of its centre, not in its hollow middle
   await userEvent.click(target, at(107, 100));
+  await expect.poll(() => log).toEqual([`select:${named.id}`]);
+});
+
+test("clicking a place name selects its pin without hitting the pin sprite", async () => {
+  const named = feature("named", "RoadSign", 100, 100);
+  const { map, target, log, at, pins, settled } = await mount({
+    features: [named],
+    separateLabels: true,
+  });
+  setLayerLabels(pins, new Map([[named.id, "Fixture Crossing"]]));
+  const names = createPlaceLabels(
+    pins.getSource()!,
+    (pin) => placeOf(pins, pin),
+    (pin, text) => placeLabelStyle(pins, pin, text),
+  );
+  map.addLayer(names);
+  await settled();
+  const positions = Array.from({ length: 30 }, (_, offset) => at(100, 78 - offset).position);
+  const position = positions.find(({ x, y }) =>
+    map.hasFeatureAtPixel([x, y], {
+      layerFilter: (layer) => layer === names,
+    }),
+  );
+  if (position === undefined) throw new Error("No place-name pixels were drawn");
+  await userEvent.click(target, { position });
   await expect.poll(() => log).toEqual([`select:${named.id}`]);
 });
 

@@ -561,7 +561,7 @@ test.each([
   [1536, 864],
   [1024, 768],
 ])(
-  "at %s × %s World Map sits below the overview, clear of the panels and hints",
+  "at %s × %s World Map clears the panels and hints when a card is selected",
   async (width, height) => {
     await page.viewport(width, height);
     await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
@@ -571,9 +571,14 @@ test.each([
     const back = page.getByRole("link", { name: en.nav.worldMap, exact: true });
     await expect.element(back).toBeVisible();
     const box = back.element().getBoundingClientRect();
-    expect([width - box.right, height - box.bottom, box.height]).toEqual([46, 68, 48]);
     const inset = page.getByRole("button", { name: en.overview.centre });
-    expect(inset.element().getBoundingClientRect().bottom).toBeLessThan(box.top);
+    if (width >= 1600) {
+      expect([width - box.right, height - box.bottom, box.height]).toEqual([46, 68, 48]);
+      expect(inset.element().getBoundingClientRect().bottom).toBeLessThan(box.top);
+    } else {
+      expect([width - box.right, box.top, box.height]).toEqual([46, 7, 48]);
+      await expect.element(inset).not.toBeInTheDocument();
+    }
     const overlaps = (other: DOMRect) =>
       other.left < box.right &&
       box.left < other.right &&

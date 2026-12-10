@@ -19,6 +19,7 @@ import {
   withinRestingSprite,
 } from "./features.ts";
 import { fitTo } from "./motion.ts";
+import { PLACE_LABEL_OVERLAY } from "./place-labels.ts";
 
 export const FOOTPRINT_OVERLAY = "footprints";
 // docs/ui.md section 8.
@@ -75,6 +76,7 @@ const overlayIs =
   (layer: BaseLayer): boolean =>
     layer.get("overlay") === overlay;
 const isPinLayer = overlayIs(PIN_OVERLAY);
+const isPlaceLabelLayer = overlayIs(PLACE_LABEL_OVERLAY);
 const isFootprintLayer = overlayIs(FOOTPRINT_OVERLAY);
 
 interface Pointer {
@@ -269,7 +271,11 @@ export function attachMapInteractions(
     dismiss();
     const pointer = pointerOf(viewport, event);
     const hit = pinAt(map, event.pixel);
-    const pin = hit?.pin;
+    const pin =
+      hit?.pin ??
+      map.forEachFeatureAtPixel(event.pixel, (name) => name, {
+        layerFilter: isPlaceLabelLayer,
+      });
     const members = pin === undefined ? [] : clusterMembers(pin);
     const [only] = members;
     if (hit !== undefined && pin !== undefined && members.length > 1) {

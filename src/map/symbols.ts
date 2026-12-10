@@ -297,15 +297,15 @@ export class PinStyles {
     );
   }
 
-  label(text: string, selected: boolean): Style {
-    return this.cached(this.labels, `${text}|${selected}`, () =>
-      this.style(
-        labelSprite(text, this.tokens, this.pixelRatio),
-        selected,
-        LABEL_CENTRE,
-        LABEL_BASELINE,
-      ),
-    );
+  label(text: string, selected: boolean, minimumTop?: number): Style {
+    return this.cached(this.labels, `${text}|${selected}|${minimumTop ?? ""}`, () => {
+      const sprite = labelSprite(text, this.tokens, this.pixelRatio);
+      const baseline =
+        minimumTop === undefined
+          ? LABEL_BASELINE
+          : Math.max(LABEL_BASELINE, minimumTop + sprite.anchor[1] / this.pixelRatio);
+      return this.style(sprite, selected, LABEL_CENTRE, baseline);
+    });
   }
 
   restingBox(style: Style): RestingBox | undefined {

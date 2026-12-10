@@ -6,7 +6,7 @@ import { filtersAtom, groupPinsAtom, type Filters } from "../state/preferences.t
 import { progressAtom } from "../state/progress-storage.ts";
 import {
   createFeatureLayer,
-  labelPinBottom,
+  placeLabelStyle,
   placeOf,
   refreshLayerTokens,
   setLayerArt,
@@ -57,31 +57,28 @@ export function FeatureLayer(props: {
         : createPlaceLabels(
             source,
             (pin) => placeOf(layer, pin),
-            (pin) => labelPinBottom(layer, pin),
+            (pin, text) => placeLabelStyle(layer, pin, text),
           );
     return { layer, names };
   });
   const { layer, names } = layers;
   useEffect(() => {
     map.addLayer(layer);
-    if (names !== undefined) map.addLayer(names.layer);
-    const restyle = () => names?.layer.changed();
+    if (names !== undefined) map.addLayer(names);
+    const restyle = () => names?.changed();
     layer.on("change", restyle);
-    const cancelRefresh = refreshWhenMapTokensReady(() => {
-      refreshLayerTokens(layer);
-      names?.refresh();
-    });
+    const cancelRefresh = refreshWhenMapTokensReady(() => refreshLayerTokens(layer));
     return () => {
       cancelRefresh();
       layer.un("change", restyle);
-      if (names !== undefined) map.removeLayer(names.layer);
+      if (names !== undefined) map.removeLayer(names);
       map.removeLayer(layer);
     };
   }, [map, layer, names]);
   useEffect(() => {
     if (props.placeNames !== undefined) {
       setPlaceNames(layer, props.placeNames);
-      names?.layer.setVisible(props.placeNames);
+      names?.setVisible(props.placeNames);
     }
   }, [layer, names, props.placeNames]);
   useEffect(() => {
