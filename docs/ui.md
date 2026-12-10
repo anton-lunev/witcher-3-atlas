@@ -588,7 +588,7 @@ Plan 04 Task 1's table, with Task 15's changes and Plan 05's `Q` row:
 | `?` | Anywhere but a text field | Show the list of shortcuts |
 | `Q` | Anywhere but a text field | Open or close the quest panel |
 
-The map has no key for the world view: the owner found Space odd for it (2026-12-09). The back control is the first control in the page's tab order, and the browser's own Back (Alt+Left) leaves through the history the camera writes.
+The map has no key for the world view: the owner found Space odd for it (2026-12-09). The back control is the first control in the page's tab order. Choosing a pin, a cluster member, a quest start or a quest, on the map, in search, from a cycler or a card, adds a history entry, so the browser's Back (Alt+Left) undoes the choice and returns the camera it moved; choosing the place already selected, pans, zooms, floors and clearing the selection replace the current entry, so Back never steps through camera moves (the Fable critique's D11, 2026-12-10).
 
 The list of shortcuts has a switch for the single-key shortcuts (`/`, `F`, `[`, `]`, `?`, `Q`), on by default. Turned off, Ctrl+K and Escape still work (WCAG 2.1.4). The game has no zoom indicator and the atlas adds none; the map zooms with the wheel, a pinch, and `+` and `-`.
 
@@ -970,6 +970,7 @@ One scale, checked at 1920 × 1080, 1440 × 900, 1280 × 800, 1024 × 768, 390 �
 - Screen readers: decorative symbols and bitmaps are `aria-hidden`. Done, failed and hidden states have text, not only a colour. Not tested with a screen reader. Under the fixed phone map (section 9.4) the content the map covers stays in the accessibility tree and the Tab order: `scroll-padding-bottom` scrolls a keyboard focus clear of the map in Chromium (not checked in WebKit), but VoiceOver or TalkBack swipe navigation can still land on a control under the map.
 - World view hubs take taps over at least 44 × 44 px at every size, phones and short, wide windows (740 × 360) included, the 2.5.5 size for touch: a window too short scrolls up and down instead (section 6.16). `tests/app/world-view.browser.test.tsx` checks the link's size and, with `elementFromPoint`, that a tap at its edges, corners, middle and label lands on that link and no other.
 - WCAG 2.5.8 sets a 24 × 24 px target minimum. Desktop legend rows are 30 px and category buttons are 21 px tall. The category buttons meet the spacing exception with 2 px below and 4 px above. Legend actions are at least 35 px tall, the Indoor maps row is 42 px tall, quest rows are 91 px tall, and the main buttons and search field are 47–50 px tall.
+- Page title: the selected place or quest start, the open quest and the region, most specific first, then the atlas, as "Lindenvale · Novigrad · Velen – No Man's Land – The Witcher 3 Atlas" (`app.titlePart`, `app.pageTitle`); it follows the URL, so tabs, bookmarks and history name what they show. Other pages keep "The Witcher 3 Atlas".
 - Right-to-left: the game mirrors text alignment in `isArabicAligmentMode`; a full right-to-left page was not prototyped.
 
 ## 11. Fidelity

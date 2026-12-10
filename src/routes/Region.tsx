@@ -31,7 +31,7 @@ import {
   successOf,
   useDataAtom,
 } from "../data/atlas-data.ts";
-import { featureLabel, pinTypeLabel, regionName } from "../data/names.ts";
+import { featureLabel, pinTypeLabel, plainGameText, regionName, textOf } from "../data/names.ts";
 import {
   CONTAINER_PIN,
   containerDetailsTitle,
@@ -50,6 +50,7 @@ import {
   type FloorId,
   type InteriorIndex,
   type ObjectiveId,
+  type Quest,
 } from "../data/schema.ts";
 import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
 import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
@@ -111,6 +112,7 @@ import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
 import { PinCycles, type StartStop } from "../ui/PinCycler.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
+import { usePageTitle } from "../ui/page-title.ts";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { RegionSwitcher } from "../ui/RegionSwitcher.tsx";
@@ -280,7 +282,10 @@ function RegionPage(): ReactNode {
       : undefined;
   const selectStart = (start: QuestId) => {
     if (start !== search.quest) {
-      setSearch({ start }, { replace: true, state: { focusedObjective: undefined } });
+      setSearch(
+        { start },
+        { replace: start === search.start, state: { focusedObjective: undefined } },
+      );
       return;
     }
     setSearch({ sel: undefined, start: undefined }, { replace: true });
@@ -309,6 +314,14 @@ function RegionPage(): ReactNode {
       journal.style.removeProperty(property);
     };
   }, [journalClearance, cardBox]);
+  const listed = successOf(entry)?.regions.find((candidate) => candidate.id === id);
+  const name = listed === undefined ? id : regionName(listed, strings);
+  const quest = quests?.quests.find(({ id }) => id === search.quest);
+  const questTitle = (shown: Quest | undefined) => {
+    const raw = textOf(strings, shown?.titleStringId);
+    return raw === undefined ? undefined : plainGameText(raw);
+  };
+  usePageTitle([selectedLabel ?? questTitle(startQuest), questTitle(quest), name]);
 
   if (region === undefined) {
     if (!isSettledFailure(result)) {
@@ -334,11 +347,8 @@ function RegionPage(): ReactNode {
     );
   }
 
-  const listed = successOf(entry)?.regions.find((candidate) => candidate.id === id);
-  const name = listed === undefined ? id : regionName(listed, strings);
   const camera = cameraOf(search);
   const restored = camera === undefined ? lastView : undefined;
-  const quest = quests?.quests.find(({ id }) => id === search.quest);
   const focusedObjective = quest?.objectives.find(
     ({ id }) => id === historyState?.focusedObjective,
   );
@@ -448,7 +458,8 @@ function RegionPage(): ReactNode {
           ? { sel: feature.id }
           : { sel: feature.id, floor: undefined }
         : { sel: feature.id, floor },
-      { replace: true, state: { focusedObjective: undefined } },
+      // A new selection is a history entry Back undoes (docs/ui.md section 6.12).
+      { replace: feature.id === search.sel, state: { focusedObjective: undefined } },
     );
     if (move && map !== undefined) moveTo(map.getView(), [feature.position.x, feature.position.y]);
   };
@@ -591,7 +602,7 @@ function RegionPage(): ReactNode {
               else if (feature !== undefined) selectPin(feature);
               else {
                 const id = catalog.searchMerchants.find((merchant) => merchant.id === entry.id)?.id;
-                if (id !== undefined) setSearch({ sel: featureId(id) }, { replace: true });
+                if (id !== undefined) setSearch({ sel: featureId(id) });
               }
             }}
           />
@@ -803,7 +814,10 @@ function RegionPage(): ReactNode {
             onSelect={(id) => {
               const feature = pinById(id);
               if (feature === undefined)
-                setSearch({ sel: id }, { replace: true, state: { focusedObjective: undefined } });
+                setSearch(
+                  { sel: id },
+                  { replace: id === search.sel, state: { focusedObjective: undefined } },
+                );
               else selectPin(feature, false);
             }}
             onSelectStart={selectStart}

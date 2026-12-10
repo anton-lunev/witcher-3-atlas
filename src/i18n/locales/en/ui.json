@@ -1,6 +1,8 @@
 {
   "app": {
-    "title": "The Witcher 3 Atlas"
+    "title": "The Witcher 3 Atlas",
+    "pageTitle": "{{place}} – {{app}}",
+    "titlePart": "{{part}} · {{rest}}"
   },
   "nav": {
     "home": "Home",

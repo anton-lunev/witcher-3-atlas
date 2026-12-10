@@ -367,7 +367,7 @@ test("from 64 rem the no-results status sits inside the field, clear of a full l
   expect.soft(box.left).toBeGreaterThan(fieldBox.left + fieldBox.width / 2);
 });
 
-test("a click on a pin puts it in the URL without a new history entry and shows its card, and Close clears it", async () => {
+test("a click on a pin puts it in the URL in a new history entry and shows its card, and Close clears it", async () => {
   await open("/fixture-land?x=100&y=50&res=2");
   await expect.element(showing(5, 6)).toBeVisible();
   const entries = history.length;
@@ -378,10 +378,12 @@ test("a click on a pin puts it in the URL without a new history entry and shows 
   await expect
     .element(card().getByRole("button", { name: en.feature.goInside }))
     .not.toBeInTheDocument();
-  expect(history.length).toBe(entries);
+  expect(history.length).toBe(entries + 1);
   expect(new URLSearchParams(location.search).get("x")).toBe("100");
+  expect(document.title).toBe(`Fixture Crossing · Fixture Land – ${en.app.title}`);
   await card().getByRole("button", { name: en.feature.close }).click();
   await expect.poll(sel).toBeNull();
+  await expect.poll(() => document.title).toBe(`Fixture Land – ${en.app.title}`);
   await expect.element(card()).not.toBeInTheDocument();
 });
 
@@ -476,7 +478,12 @@ test("choosing a search result with the keyboard selects the place and centres t
   await expect
     .element(card().getByRole("heading", { level: 3, name: "Fixture Crossing" }))
     .toBeVisible();
-  expect(history.length).toBe(entries);
+  expect(history.length).toBe(entries + 1);
+  // Back undoes the selection and returns the camera the choice moved.
+  history.back();
+  await expect.poll(sel).toBeNull();
+  await expect.poll(() => new URLSearchParams(location.search).get("x")).toBe("-100");
+  await expect.element(card()).not.toBeInTheDocument();
 });
 
 test("with reduced motion the map also ends on the chosen place", async () => {

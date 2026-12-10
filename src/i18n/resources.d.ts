@@ -7,7 +7,9 @@ export default interface Resources {
       "notice": "This is an unofficial fan work and is not approved/endorsed by CD PROJEKT RED."
     },
     "app": {
-      "title": "The Witcher 3 Atlas"
+      "pageTitle": "{{place}} – {{app}}",
+      "title": "The Witcher 3 Atlas",
+      "titlePart": "{{part}} · {{rest}}"
     },
     "catalog": {
       "allContainers": "All containers",
