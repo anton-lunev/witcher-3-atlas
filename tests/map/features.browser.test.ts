@@ -17,6 +17,7 @@ import {
   createFeatureLayer,
   refreshLayerTokens,
   setLayerArt,
+  setLayerFeatures,
   setLayerFilters,
   setLayerGrouping,
   setLayerHover,
@@ -372,4 +373,31 @@ test("an indoor pin shows only on its plan's drawn level, and with its level's n
   const badged = styles();
   await redraw(() => setLayerIndoor(layer, { levelOf, shown: new Map([["house", 0]]) }));
   expect(badged).toBe(styles() + 1);
+});
+
+test("new features keep the pins whose ids stay, in the new order, and drop the others", async () => {
+  const { layer, redraw } = await mount(DEFAULT, WITH_STACK);
+  const source = layer.getSource()!.getSource()!;
+  const pinsById = () => new Map(source.getFeatures().map((pin) => [pin.getId(), pin]));
+  const before = pinsById();
+  const tagged = (tag: string) => WITH_STACK.find(({ id }) => id.endsWith(`/${tag}`))!;
+  const h = feature("h", "RoadSign", 100, 102);
+  // copies, as a herb toggle builds them anew: the ids decide; g moves to the front
+  const next = ["g", "a", "b", "c", "e", "f"].map((tag) => ({ ...tagged(tag) }));
+  await redraw(() => setLayerFeatures(layer, [...next, h]));
+  const after = pinsById();
+  expect(next.map(({ id }) => after.get(id) === before.get(id))).toEqual(next.map(() => true));
+  expect([after.has(tagged("d").id), before.has(h.id), after.has(h.id)]).toEqual([
+    false,
+    false,
+    true,
+  ]);
+  expect(groups(layer)).toEqual(["ch", "f", "gab"]);
+  // most pins gone: the rest are loaded anew, still the same pins
+  await redraw(() => setLayerFeatures(layer, [h]));
+  expect([source.getFeatures().length, pinsById().get(h.id) === after.get(h.id)]).toEqual([
+    1,
+    true,
+  ]);
+  expect(groups(layer)).toEqual(["h"]);
 });

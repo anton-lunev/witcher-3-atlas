@@ -83,13 +83,11 @@ const stateOf = (layer: BaseLayer): PinLayerState => {
   return state;
 };
 
-function mapPins(state: PinLayerState, features: ReadonlyArray<AtlasFeature>): Array<PinFeature> {
-  return features.map((feature, order) => {
-    const pin: PinFeature = new Feature(new Point([feature.position.x, feature.position.y]));
-    pin.setId(feature.id);
-    state.features.set(pin, { feature, order });
-    return pin;
-  });
+function mapPin(state: PinLayerState, feature: AtlasFeature, order: number): PinFeature {
+  const pin: PinFeature = new Feature(new Point([feature.position.x, feature.position.y]));
+  pin.setId(feature.id);
+  state.features.set(pin, { feature, order });
+  return pin;
 }
 
 interface ClusterFacts {
@@ -300,7 +298,7 @@ export function createFeatureLayer(
     ),
     features: new WeakMap(),
   };
-  const pins = mapPins(state, features);
+  const pins = features.map((feature, order) => mapPin(state, feature, order));
   const orderOf = (member: FeatureLike): number => state.features.get(member)?.order ?? 0;
   // The members in source order; every change to membership makes new clusters.
   const makeCluster = (point: Point, members: Array<PinFeature>): Feature => {
@@ -370,9 +368,33 @@ export function setLayerFeatures(
   if (state.inventory === features || !cluster || !source) return;
   state.inventory = features;
   state.hovered = undefined;
+  // Pins whose ids stay are kept, so toggling one herb kind does not rebuild every herb pin.
+  const gone = new Map(source.getFeatures().map((pin) => [pin.getId(), pin]));
+  const added: Array<PinFeature> = [];
+  const pins = features.map((feature, order) => {
+    const kept = gone.get(feature.id);
+    if (kept === undefined) {
+      const pin = mapPin(state, feature, order);
+      added.push(pin);
+      return pin;
+    }
+    gone.delete(feature.id);
+    state.features.set(kept, { feature, order });
+    const { x, y } = feature.position;
+    const geometry = kept.getGeometry();
+    const [oldX, oldY] = geometry instanceof Point ? geometry.getCoordinates() : [];
+    if (oldX !== x || oldY !== y) kept.setGeometry(new Point([x, y]));
+    return kept;
+  });
   cluster.setSource(null);
-  source.clear(true);
-  source.addFeatures(mapPins(state, features));
+  // The spatial index removes one pin at a time, slower than loading the rest anew.
+  if (gone.size > pins.length - added.length) {
+    source.clear(true);
+    source.addFeatures(pins);
+  } else {
+    source.removeFeatures([...gone.values()]);
+    source.addFeatures(added);
+  }
   cluster.setSource(source);
 }
 
