@@ -178,7 +178,8 @@ test("the home page is the world view: a link per hub of a region in the build, 
     .element(page.getByRole("list", { name: en.home.otherRegions }).getByRole("link"))
     .toHaveTextContent("outdoor-only");
   await expect.element(page.getByRole("heading", { name: en.home.otherRegions })).toBeVisible();
-  await expect.element(page.getByText(en.home.hint)).toBeVisible();
+  await expect.element(page.getByText(en.home.otherRegionsNote)).toBeVisible();
+  await expect.element(page.getByText(en.home.intro)).toBeVisible();
   // A label set from its right ends at its box's right edge, left of the icon.
   const coast = linkOf("Fixture Coast");
   const label = coast.querySelector("[data-label]")?.getBoundingClientRect();
@@ -186,7 +187,6 @@ test("the home page is the world view: a link per hub of a region in the build, 
   // One picture per hub: the hover is CSS, and an old file's hover picture is never asked for.
   expect(document.querySelectorAll("nav[aria-label] a img")).toHaveLength(2);
   expect(document.querySelector('img[src*="hover"]')).toBeNull();
-  expect(page.getByText(en.home.intro).query()).toBeNull();
 });
 
 test("a hub lifts its one resting icon with CSS under the pointer and with keyboard focus", async () => {
@@ -373,7 +373,7 @@ test.each([
     await page.viewport(width, height);
     serve(FILES);
     await openApp("/");
-    await expect.element(page.getByText(en.home.hint)).toBeVisible();
+    await expect.element(page.getByText(en.home.intro)).toBeVisible();
     await expect.poll(() => document.querySelectorAll("[data-hub]").length).toBe(2);
     expect(document.documentElement.scrollWidth).toBe(innerWidth);
     const nav = regions().element();
@@ -423,7 +423,12 @@ test("on a phone the map fits the width, and a list under it names every region 
   ]);
   expect(page.getByRole("list", { name: en.home.otherRegions }).query()).toBeNull();
   // The map's own links are for the pointer; the list is what assistive technology and agents get.
-  expect(regions().getByRole("link").all()).toHaveLength(3);
+  // Besides the attribution's About link, which ends the scrolling list.
+  const hubs = regions()
+    .getByRole("link")
+    .all()
+    .filter((link) => link.element().getAttribute("href") !== "/about");
+  expect(hubs).toHaveLength(3);
   const names = agent
     .snapshot()
     .filter((entry) => !entry.offPage && entry.actions.includes("press"))

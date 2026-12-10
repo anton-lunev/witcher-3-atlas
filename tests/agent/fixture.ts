@@ -17,7 +17,7 @@ import {
 import { searchIndex, type SearchSources } from "../../tools/extract/search-index.ts";
 import { layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
-import { openApp, saveUrl, showing } from "../open-app.ts";
+import { counted, openApp, saveUrl } from "../open-app.ts";
 import { merchantStrings, merchants } from "../merchants/data.ts";
 import { Q1, index, strings } from "../quests/data.ts";
 
@@ -373,7 +373,7 @@ export const prepare = async (): Promise<void> => {
 /** Opens the region at `url` and waits until the pins are counted and the map has settled. */
 export const openRegion = async (url: string): Promise<void> => {
   await openApp(url);
-  await expect.element(showing(3, 3)).toBeVisible();
+  await expect.element(counted()).toBeVisible();
   await quiet();
 };
 

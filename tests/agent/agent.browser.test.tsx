@@ -13,6 +13,7 @@ import {
   field,
   levelButton,
   HIDDEN,
+  inOpenMap,
   map,
   openApp,
   pinFilter,
@@ -115,7 +116,7 @@ test("an agent reads a hub's card and opens its region from the world view", asy
     );
   await act({ ref: "Fixture Land", action: "press" });
   await expect.poll(() => location.pathname).toBe("/fixture-land");
-  await expect.element(showing(3, 3)).toBeVisible();
+  await expect.element(showing(9, 9)).toBeVisible();
 });
 
 test("an agent goes back to the world view from a region page", async () => {
@@ -161,20 +162,27 @@ test("an agent pans with the overview and changes map display preferences", asyn
   await expect.poll(() => localStorage.getItem("atlas.placeNames")).toBe("false");
 });
 
+const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
+
 test("an agent cycles through visible pins of a type and sees the filtered total", async () => {
   localStorage.setItem("atlas.interiorsOnMap", "true");
   await openRegion("/fixture-land?x=100&y=50&res=0.5");
   const label = { name: "Entrance", id: "Entrance" };
   const next = fill(en.cycler.next, label);
   const previous = fill(en.cycler.previous, label);
+  // A cycled pin comes to the middle of the part of the map no panel covers.
   await act({ ref: next, action: "press" });
-  await expect.poll(() => param("x")).toBe("-108");
+  await expect.poll(() => param("sel")).toBe(MOUTH);
+  await expect.poll(() => inOpenMap(-108, -100)).toBe(true);
   await act({ ref: next, action: "press" });
-  await expect.poll(() => param("x")).toBe("-100");
+  await expect.poll(() => param("sel")).toBe(DOOR);
   await expect.poll(() => param("floor")).toBe("house.1");
-  await expect.element(page.getByText("2/2", { exact: true })).toBeVisible();
+  await expect
+    .element(page.getByText(fill(en.cycler.count, { current: 2, total: 2 }), { exact: true }))
+    .toBeVisible();
   await act({ ref: previous, action: "press" });
-  await expect.poll(() => param("x")).toBe("-108");
+  await expect.poll(() => param("sel")).toBe(MOUTH);
+  await expect.poll(() => inOpenMap(-108, -100)).toBe(true);
   await act({ ref: pinFilterName("Entrance", "Entrance"), action: "setPressed", args: [false] });
   await expect.element(page.getByRole("button", { name: next })).toBeDisabled();
   const merchant = { name: "Herbalist", id: "Herbalist" };
@@ -226,7 +234,7 @@ test("an agent marks places, quests and objectives and hides found pins without 
     .element(pinFilter("Signpost", "RoadSign"))
     .toHaveAttribute("aria-description", "1 of 1 found");
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [true] });
-  await expect.element(showing(2, 3)).toBeVisible();
+  await expect.element(showing(8, 9)).toBeVisible();
   await act({ ref: en.filters.hideCounts, action: "press" });
   await expect.element(pinFilter("Signpost", "RoadSign")).not.toHaveAttribute("aria-description");
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [false] });
@@ -377,7 +385,7 @@ test("an agent reads a quest start's card, marks the quest done and opens it in 
   await expect.element(startCard.getByText(en.quests.type.secondary)).toBeVisible();
   const mark = fill(en.progress.markStart, { name: "The Fixture Errand" });
   expect(expectEveryoneNamed()).toEqual(
-    expect.arrayContaining([en.quests.openInJournal, en.quests.deselect, mark]),
+    expect.arrayContaining([en.quests.openInJournal, en.feature.close, mark]),
   );
   await act({ ref: mark, action: "setChecked", args: [true] });
   await expect.element(page.getByRole("checkbox", { name: mark, exact: true })).toBeChecked();
@@ -505,11 +513,10 @@ test("an agent turns indoor maps on, picks a level and turns them off", async ()
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 
-const option = (name: string, number: number) => fill(en.filters.option, { name, number });
 const LEGEND_ROWS = [
   pinFilterName("Signpost", "RoadSign"),
   pinFilterName("Entrance", "Entrance"),
-  option(en.filters.expansion.base, 3),
+  en.filters.expansion.base,
   en.quests.legendType.main,
   en.quests.legendType.secondary,
   en.quests.legendType.contract,
@@ -587,19 +594,48 @@ test("no two components share a name with the shortcut list open", async () => {
   expect(duplicates()).toEqual([]);
 });
 
-test("on a phone no two components share a name", async () => {
+test("on a phone an agent uses the top row, the panel tabs and the sheet, and no two components share a name", async () => {
   await page.viewport(390, 844);
   await openApp("/fixture-land?x=-100&y=-150&res=0.5");
-  await expect.element(page.getByRole("button", { name: en.filters.heading })).toBeVisible();
+  const handle = page.getByRole("button", { name: en.layout.handle });
+  await expect.element(handle).toHaveAttribute("data-snap-point", "6.5rem");
   expect(duplicates()).toEqual([]);
-  const toggle = page.getByRole("button", { name: en.filters.heading });
-  await act({ ref: en.filters.heading, action: "press" });
-  await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+  await act({ ref: en.layout.choose, action: "setValue", args: ["quests"] });
+  await expect
+    .element(page.getByRole("tab", { name: en.layout.quests }))
+    .toHaveAttribute("aria-selected", "true");
+  await expect.element(handle).toHaveAttribute("data-snap-point", "0.5");
+  await expect.element(questPanel()).toBeVisible();
+  await act({ ref: en.layout.panels, action: "setSnapPoint", args: [1] });
+  await expect.element(handle).toHaveAttribute("data-snap-point", "1");
+  await act({ ref: en.layout.choose, action: "setValue", args: ["filters"] });
+  await expect.element(showing(9, 9)).toBeVisible();
   expect(duplicates()).toEqual([]);
-  await expect.element(showing(3, 3)).toBeVisible();
-  await act({ ref: en.filters.heading, action: "press" });
-  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect.element(showing(3, 3)).not.toBeVisible();
+  await act({ ref: en.layout.panels, action: "setSnapPoint", args: ["6.5rem"] });
+  await expect.element(handle).toHaveAttribute("data-snap-point", "6.5rem");
+  await act({ ref: en.layout.openSearch, action: "press" });
+  await expect.element(field()).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.layout.closeSearch, action: "press" });
+  await expect.element(field()).not.toBeInTheDocument();
+});
+
+test("with a phone held sideways an agent uses the side panel's tabs and search, and no two components share a name", async () => {
+  await page.viewport(844, 390);
+  await openApp("/fixture-land?x=-100&y=-150&res=0.5");
+  await expect.element(page.getByRole("complementary", { name: en.layout.panels })).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  expect(onPage().some((entry) => entry.component === "drawer")).toBe(false);
+  await act({ ref: en.layout.choose, action: "setValue", args: ["quests"] });
+  await expect.element(questPanel()).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.layout.choose, action: "setValue", args: ["filters"] });
+  await expect.element(showing(9, 9)).toBeVisible();
+  await act({ ref: en.layout.openSearch, action: "press" });
+  await expect.element(field()).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.layout.closeSearch, action: "press" });
+  await expect.element(field()).not.toBeInTheDocument();
 });
 
 test("an agent searches for a place and chooses it", async () => {
@@ -725,7 +761,7 @@ test("a vendor there at a new game who leaves later shows no note that it appear
   const encoded = Schema.encodeSync(MerchantsFile)(merchants);
   serve({ ...CATALOG_FILES, [file]: { ...encoded, merchants: encoded.merchants.map(stays) } });
   await openRegion(`/fixture-land?sel=${SMITH}`);
-  await expect.element(card().getByText(en.catalog.availability)).toBeVisible();
+  await expect.element(card().getByText(en.catalog.when.dayFromStart)).toBeVisible();
   await expect.element(card().getByText(en.catalog.later)).not.toBeInTheDocument();
 });
 
@@ -733,7 +769,9 @@ test("a vendor's name that several of the game's characters carry gets no guide 
   const shared = { ...(CATALOG_FILES[LEGEND] as object), sharedNameStringIds: ["9000800"] };
   serve({ ...CATALOG_FILES, [LEGEND]: shared });
   await openRegion(`/fixture-land?sel=${SMITH}`);
-  await expect.element(card().getByRole("heading", { name: "Fixture Smith" })).toBeVisible();
+  await expect
+    .element(card().getByRole("heading", { name: "Blacksmith, Fixture Crossing" }))
+    .toBeVisible();
   await expect.element(card().getByRole("link", { name: SMITH_GUIDE })).not.toBeInTheDocument();
 });
 
@@ -743,18 +781,32 @@ test("no two components share a name in a merchant's stock and Gwent section wit
   await expect.element(questPanel()).toBeVisible();
   await act({ ref: en.search.label, action: "setValue", args: ["Blacksmith"] });
   await act({ ref: en.search.label, action: "setValue", args: [SMITH] });
-  await expect.element(card().getByRole("heading", { name: "Fixture Smith" })).toBeVisible();
-  await act({ ref: en.catalog.stock, action: "press" });
-  // Same-named stock lines.
+  await expect
+    .element(card().getByRole("heading", { name: "Fixture Smith, Fixture Crossing" }))
+    .toBeVisible();
+  // The stock is grouped by kind, each group closed until pressed (docs/ui.md §6.8).
+  // The group's name stays while the filter changes its count, which is the description.
+  const other = en.catalog.stockGroup.other;
   const coin = (number: number) =>
     fill(en.catalog.itemInNumbered, {
       name: "Fixture Coin",
       number,
       total: 2,
-      section: en.catalog.stock,
+      section: en.catalog.stockGroup.other,
     });
+  await expect.element(page.getByRole("button", { name: coin(2) })).not.toBeInTheDocument();
+  await act({ ref: other, action: "press" });
+  // Same-named stock lines.
   await expect.element(page.getByRole("button", { name: coin(2) })).toBeVisible();
   expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([coin(1), coin(2)]));
+  // The filter keeps the lines whose names match, and says so when none does.
+  await act({ ref: en.catalog.stockFilter, action: "setValue", args: ["nothing like it"] });
+  await expect.element(card().getByText(en.catalog.stockNone)).toBeVisible();
+  await act({ ref: en.catalog.stockFilter, action: "setValue", args: ["coin"] });
+  await expect.element(page.getByRole("button", { name: coin(1) })).toBeVisible();
+  await expect
+    .element(card().getByRole("button", { name: other, exact: true }))
+    .toHaveAccessibleDescription(fill(en.catalog.stockGroupItems_other, { number: 2 }));
   // The Gwent game's quest and the card's quest each name what links them, apart from the journal's row.
   const gwentQuest = fill(en.catalog.questLinkOf, {
     label: "The Fixture Errand",
@@ -888,6 +940,27 @@ test("an agent changes catalogue filters and guide links", async () => {
   expect(duplicates()).toEqual([]);
 });
 
+test("an agent opens the map key, and Escape closes the guide links and leaves focus on their toggle", async () => {
+  await openRegion("/fixture-land");
+  await act({ ref: en.mapKey.heading, action: "press" });
+  await expect.element(page.getByText(en.mapKey.objective)).toBeVisible();
+  await expect.element(page.getByText(en.mapKey.area)).toBeVisible();
+  await act({ ref: en.guides.settings, action: "press" });
+  const toggle = page.getByRole("button", { name: en.guides.settings });
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+  const wiki = page.getByRole("checkbox", {
+    name: fill(en.guides.toggle, { wiki: en.guides.fandom }),
+  });
+  wiki.element().focus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect.element(toggle).toHaveFocus();
+  // The Escape stayed in the group: the legend is still open.
+  await expect
+    .element(page.getByRole("button", { name: en.filters.heading }))
+    .toHaveAttribute("aria-expanded", "true");
+});
+
 test("an agent goes inside, finds the merchant there, follows a phase and checks stock", async () => {
   const requests = serve(CATALOG_FILES);
   await openRegion(`/fixture-land?sel=${DOOR}`);
@@ -901,24 +974,26 @@ test("an agent goes inside, finds the merchant there, follows a phase and checks
     action: "setValue",
     args: ["fixture-land/Herbalist/fixture_herbalist"],
   });
-  await expect.element(card().getByRole("heading", { name: "Fixture Herbalist" })).toBeVisible();
+  await expect
+    .element(card().getByRole("heading", { name: "Fixture Herbalist, Fixture Crossing" }))
+    .toBeVisible();
   await expect
     .element(card().getByText(fill(en.interior.levelGround, { number: 1 })))
     .toBeVisible();
   await act(
-    { ref: en.catalog.stock, action: "press" },
+    { ref: en.catalog.stockFilter, action: "setValue", args: ["moss"] },
     { ref: en.catalog.alternatives, action: "press" },
   );
   await expect.element(card().getByText("Fixture Moss")).toBeVisible();
   // A phase's story conditions read as one spoiler-free note, with no raw names or coordinates.
-  await expect.element(card().getByText(en.catalog.later).first()).toBeVisible();
+  await expect.element(card().getByText(en.catalog.when.dayLater).first()).toBeVisible();
   expect(card().element().textContent).not.toContain("fixture_after_fire");
   expect(card().element().textContent).not.toMatch(/-?\d+, -?\d+/u);
-  await act({ ref: fill(en.catalog.onMap, { name: "Position 1" }), action: "press" });
+  await act({ ref: fill(en.catalog.onMap, { name: "Place 1" }), action: "press" });
   await expect.poll(() => param("sel")).toMatch(/fixture_herbalist\/phase\/1$/u);
   await act({ ref: fill(en.catalog.onMap, { name: en.catalog.defaultPosition }), action: "press" });
   await expect.poll(() => param("sel")).toMatch(/fixture_herbalist$/u);
-  await expect.element(card().getByText(en.catalog.availability)).not.toBeInTheDocument();
+  await expect.element(card().getByText(en.catalog.when.dayFromStart)).not.toBeInTheDocument();
   await act({ ref: en.search.label, action: "setValue", args: ["Moss"] });
   // The item's row opens its places, the herb among them.
   const moss = resultOption("Fixture Moss");
@@ -938,7 +1013,9 @@ test("an agent goes inside, finds the merchant there, follows a phase and checks
     action: "setValue",
     args: [herb.element().getAttribute("aria-label")],
   });
-  await expect.element(card().getByRole("heading", { name: "Fixture Moss" })).toBeVisible();
+  await expect
+    .element(card().getByRole("heading", { name: "Fixture Moss, Fixture Crossing" }))
+    .toBeVisible();
   await act({ ref: en.search.label, action: "setValue", args: ["Blacksmith"] });
   await expect.element(resultOption("Fixture Smith")).toBeVisible();
   await act({
@@ -961,11 +1038,11 @@ test("an agent can toggle every category header", async () => {
     const ref = categoryFilterName(name, id);
     await act({ ref, action: "press" });
     await expect.element(categoryFilter(name, id)).toHaveAttribute(...HIDDEN);
-    await expect.element(showing(id === "general" ? 2 : 1, 3)).toBeVisible();
+    await expect.element(showing(id === "general" ? 8 : 7, 9)).toBeVisible();
 
     await act({ ref, action: "press" });
     await expect.element(categoryFilter(name, id)).toHaveAttribute(...SHOWN);
-    await expect.element(showing(3, 3)).toBeVisible();
+    await expect.element(showing(9, 9)).toBeVisible();
   }
   expect(location.search).toBe(url);
 });
@@ -974,16 +1051,16 @@ test("an agent can hide all pins, show them again, hide counts and reset", async
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   const entrance = pinFilter("Entrance", "Entrance");
   await act({ ref: en.filters.hideAll, action: "press" });
-  await expect.element(showing(0, 3)).toBeVisible();
+  await expect.element(showing(0, 9)).toBeVisible();
   await act({ ref: en.filters.showAll, action: "press" });
-  await expect.element(showing(3, 3)).toBeVisible();
+  await expect.element(showing(9, 9)).toBeVisible();
   await act({ ref: en.filters.hideCounts, action: "press" });
   await expect.element(entrance).not.toHaveAttribute("aria-description");
   await act({ ref: en.filters.showCounts, action: "press" });
-  await expect.element(entrance).toHaveAccessibleDescription("2 pins");
+  await expect.element(entrance).toHaveAccessibleDescription("0 of 2 found");
   await act({ ref: en.filters.hideCounts, action: "press" });
   await act({ ref: en.filters.reset, action: "press" });
-  await expect.element(entrance).toHaveAccessibleDescription("2 pins");
+  await expect.element(entrance).toHaveAccessibleDescription("0 of 2 found");
 });
 
 test("an agent opens a quest from the journal and goes back to all quests", async () => {
@@ -1059,7 +1136,7 @@ test("an agent chooses a place from the card of pins at one spot, and no two nam
     },
   });
   await openApp("/fixture-land?x=0&y=60&res=0.5");
-  await expect.element(showing(5, 5)).toBeVisible();
+  await expect.element(showing(11, 11)).toBeVisible();
   await quiet();
   const stack = page.getByRole("region", {
     name: fill(en.map.cluster.label_other, { formatted: 2 }),

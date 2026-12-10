@@ -49,18 +49,23 @@ export function pinTypeName(
 }
 
 // The pin's own text, else its type's; the game takes the pin's own only for signposts and harbours.
+// An own text that only names a place and the kind, as Lindenvale's board's "Midcopse notice board.",
+// is a label that can contradict the title, not a description (docs/ui.md §6.8).
 export function featureDescription(
   feature: Feature,
   strings: StringsFile | undefined,
   legend: LegendFile | undefined,
 ): string | undefined {
-  return (
-    textOf(strings, feature.descriptionStringId) ??
-    textOf(
-      strings,
-      legend?.pinTypes.find((row) => row.pinType === feature.pinType)?.descriptionStringId,
-    )
-  );
+  const row = legend?.pinTypes.find(({ pinType }) => pinType === feature.pinType);
+  const own = textOf(strings, feature.descriptionStringId);
+  const kind = textOf(strings, row?.nameStringId);
+  const sentence = own?.trim().replace(/[.!?]$/u, "");
+  const label =
+    sentence !== undefined &&
+    kind !== undefined &&
+    !/[.!?\n]/u.test(sentence) &&
+    sentence.toLocaleLowerCase().endsWith(` ${plainGameText(kind).toLocaleLowerCase()}`);
+  return (label ? undefined : own) ?? textOf(strings, row?.descriptionStringId);
 }
 
 // The game's text markup: <br> breaks a line; colour, font and icon tags have no plain-text form.
@@ -79,6 +84,42 @@ export function questsStartedAt(
 ): ReadonlyArray<Quest> {
   return quests.filter((quest) =>
     quest.starts.some(({ location }) => pointFeature(location) === feature),
+  );
+}
+
+// The game's treasure-hunt pin: a treasure hunt's search area round it names the hunt that leads
+// to it (docs/ui.md §6.8).
+const TREASURE_PIN = "TreasureHuntMappin";
+
+function leadsTo(location: QuestLocation, feature: Feature, quest: Quest): boolean {
+  switch (location._tag) {
+    case "ConditionalTarget":
+      return leadsTo(location.target, feature, quest);
+    case "Point":
+      return location.featureId === feature.id;
+    case "SearchArea":
+      return (
+        quest.type === "treasure-hunt" &&
+        feature.pinType === TREASURE_PIN &&
+        Math.hypot(
+          location.centre.x - feature.position.x,
+          location.centre.y - feature.position.y,
+        ) <= location.radius
+      );
+    default:
+      return false;
+  }
+}
+
+// The quests whose objectives lead to a pin: they point at it, or a treasure hunt's area holds it.
+export function questsLeadingTo(
+  quests: ReadonlyArray<Quest>,
+  feature: Feature,
+): ReadonlyArray<Quest> {
+  return quests.filter((quest) =>
+    quest.objectives.some((objective) =>
+      objective.locations.some((location) => leadsTo(location, feature, quest)),
+    ),
   );
 }
 

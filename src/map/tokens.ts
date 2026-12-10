@@ -10,7 +10,15 @@ export interface MapTokens {
   readonly font: string;
   // The canvas has no font-size-adjust, so sizes are multiplied by this (docs/ui.md section 7.3).
   readonly fontScale: number;
+  // Below 64 rem place names draw smaller and pins group from farther apart (docs/ui.md section 7.6).
+  readonly labelScale: number;
+  readonly groupScale: number;
 }
+
+const scaleOf = (style: CSSStyleDeclaration, name: string): number => {
+  const value = Number.parseFloat(style.getPropertyValue(name));
+  return Number.isFinite(value) && value > 0 ? value : 1;
+};
 
 // A custom property's computed value is its text, so the colour is read from a probe's `color`.
 function resolveColour(probe: HTMLElement, name: string): string {
@@ -46,6 +54,8 @@ export function readMapTokens(root: HTMLElement): MapTokens {
       badgeEdge: resolveColour(probe, "--w3-frame"),
       font,
       fontScale: capScale(font, Number.parseFloat(style.getPropertyValue("--w3-cap"))),
+      labelScale: scaleOf(style, "--w3-map-label-scale"),
+      groupScale: scaleOf(style, "--w3-map-group-scale"),
     };
   } finally {
     probe.remove();

@@ -58,7 +58,12 @@ export function FeatureLayer(props: {
     const restyle = () => names?.restyle();
     layer.on("change", restyle);
     const cancelRefresh = refreshWhenMapTokensReady(() => refreshLayerTokens(layer));
+    // The label and group scales change at 64 rem (docs/ui.md section 7.6).
+    const narrow = matchMedia("(width < 64rem)");
+    const rescale = () => refreshLayerTokens(layer);
+    narrow.addEventListener("change", rescale);
     return () => {
+      narrow.removeEventListener("change", rescale);
       cancelRefresh();
       layer.un("change", restyle);
       if (names !== undefined) map.removeLayer(names.group);

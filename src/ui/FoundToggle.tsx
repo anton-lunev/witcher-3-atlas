@@ -11,6 +11,8 @@ export function FoundToggle(props: {
   readonly label: string;
   // The visible words; a quest or objective is done, not found.
   readonly text?: string;
+  // The words once checked: "Found", or "Done" for a quest (docs/ui.md §6.18).
+  readonly checkedText?: string;
   readonly compact?: boolean;
   readonly className?: string;
   readonly keyShortcut?: string | undefined;
@@ -34,7 +36,11 @@ export function FoundToggle(props: {
         disabled={disabled}
         onChange={(next) => void edit?.((current) => setFound(current, props.progressKey, next))}
       />
-      {props.compact ? null : (props.text ?? t("progress.mark"))}
+      {props.compact
+        ? null
+        : checked
+          ? (props.checkedText ?? (props.text === undefined ? t("progress.found") : props.text))
+          : (props.text ?? t("progress.mark"))}
     </label>
   );
 }

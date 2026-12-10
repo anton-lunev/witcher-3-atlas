@@ -24,7 +24,7 @@ import { createOverviewLayer } from "./layers.ts";
 import { useMap } from "./MapContext.ts";
 import { layerExtent } from "./region.ts";
 
-const WIDE = "(min-width: 48rem)";
+const WIDE = "(min-width: 64rem)";
 const wide = () => matchMedia(WIDE).matches;
 function subscribe(change: () => void): () => void {
   const media = matchMedia(WIDE);
@@ -83,7 +83,7 @@ export function RegionOverview(props: {
     // Under the open journal, the overview takes the journal's column; closed, it still covers the right.
     <div
       data-map-cover="right"
-      className="pointer-events-none absolute right-2.5 bottom-2.5 z-12 flex flex-col items-end gap-1 phone-map:max-lg:bottom-12 lg:right-w3-journal-right lg:bottom-17"
+      className="pointer-events-none absolute right-2.5 bottom-2.5 z-12 flex flex-col items-end gap-1 sheet:bottom-[calc(var(--spacing-w3-sheet-peek)+var(--spacing-w3-edge-gutter))] lg:right-w3-journal-right lg:bottom-17"
     >
       {requested ? (
         <div
@@ -105,7 +105,7 @@ export function RegionOverview(props: {
         onPressedChange={setChoice}
         aria-label={t("overview.show")}
         title={t("overview.show")}
-        className={`${PANEL} pointer-events-auto w3-sel-map relative grid size-9 cursor-pointer ${toggleOverlapsCard ? "invisible" : ""} place-items-center text-w3-muted hover:bg-w3-row-hover aria-pressed:text-w3-bright lg:h-12`}
+        className={`${PANEL} pointer-events-auto w3-sel-map relative grid size-9 cursor-pointer ${toggleOverlapsCard ? "invisible" : ""} place-items-center text-w3-muted hover:bg-w3-row-hover aria-pressed:text-w3-bright lg:h-12 pointer-coarse:size-11`}
       >
         <MapIcon aria-hidden="true" className="size-4" />
       </Toggle>

@@ -1,0 +1,196 @@
+import { Button } from "@ui-sdk/react/button";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHandle,
+  DrawerTitle,
+  type SnapPoint,
+} from "@ui-sdk/react/drawer";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
+import { SearchIcon, XIcon } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { HEADER_LINE, PANEL } from "./classes.ts";
+
+// The panels below 64 rem: one top row over the map, and the card, journal and filters as tabs in a
+// bottom sheet (upright) or a side panel (turned), docs/ui.md section 9.4.
+export type PanelTab = "card" | "quests" | "filters";
+
+// Section 9.4: the peek shows the handle and the tabs, as --spacing-w3-sheet-peek.
+export const PEEK: SnapPoint = "6.5rem";
+export const HALF: SnapPoint = 0.5;
+const SNAP_POINTS: Array<SnapPoint> = [PEEK, HALF, 1];
+
+const ICON_BUTTON = `${PANEL} w3-sel-map grid size-12 shrink-0 cursor-pointer place-items-center text-w3-muted transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright`;
+const TAB = `${PANEL} w3-sel-map ${HEADER_LINE} min-w-0 flex-1 basis-0 cursor-pointer justify-center text-w3-muted w3-type-header transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright aria-selected:text-w3-bright aria-selected:after:visible`;
+
+export function MapTopRow(props: {
+  readonly start: ReactNode;
+  readonly search: ReactNode;
+  readonly searchOpen: boolean;
+  readonly onSearchOpenChange: (open: boolean) => void;
+}): ReactNode {
+  const { t } = useTranslation();
+  const opener = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  // Closing unmounts the focused field or button, so focus that fell to the page returns to the opener.
+  useEffect(() => {
+    if (wasOpen.current && !props.searchOpen && document.activeElement === document.body)
+      opener.current?.focus();
+    wasOpen.current = props.searchOpen;
+  }, [props.searchOpen]);
+  const close = () => props.onSearchOpenChange(false);
+  return (
+    <div className="flex min-w-0 items-start gap-1">
+      {props.searchOpen ? (
+        <>
+          <div
+            className="min-w-0 flex-1"
+            onKeyDown={(event) => {
+              // The field's own Escape empties it first; an empty field's Escape closes the search.
+              if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+              if (event.target instanceof HTMLInputElement && event.target.value === "") {
+                event.stopPropagation();
+                close();
+              }
+            }}
+          >
+            {props.search}
+          </div>
+          <Button aria-label={t("layout.closeSearch")} className={ICON_BUTTON} onClick={close}>
+            <XIcon aria-hidden="true" className="size-5" />
+          </Button>
+        </>
+      ) : (
+        <>
+          <div className="flex min-w-0 flex-1 items-start gap-1">{props.start}</div>
+          <Button
+            ref={opener}
+            aria-label={t("layout.openSearch")}
+            className={ICON_BUTTON}
+            onClick={() => props.onSearchOpenChange(true)}
+          >
+            <SearchIcon aria-hidden="true" className="size-5" />
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function PanelTabs(props: {
+  readonly value: PanelTab;
+  // Also on a press of the tab already chosen, which raises a resting sheet.
+  readonly onValueChange: (tab: PanelTab) => void;
+  // Focus entering a tab's content, which a resting sheet hides below the screen.
+  readonly onPanelFocus?: () => void;
+  readonly questKeys?: string | undefined;
+  readonly filterKeys?: string | undefined;
+  readonly card: ReactNode;
+  readonly quests: ReactNode;
+  readonly filters: ReactNode;
+}): ReactNode {
+  const { t } = useTranslation();
+  // The negative margin and padding leave room for a focused row's outline inside the scroller.
+  const scroll =
+    "-m-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain p-1 [scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin] not-[[data-selected]]:hidden";
+  return (
+    <Tabs
+      value={props.value}
+      onValueChange={(tab) => {
+        if (tab !== null) props.onValueChange(tab);
+      }}
+      className="flex min-h-0 flex-1 flex-col gap-2.5"
+    >
+      <TabsList aria-label={t("layout.choose")} className="flex shrink-0 gap-1">
+        {props.card === undefined ? null : (
+          <TabsTab value="card" className={TAB} onClick={() => props.onValueChange("card")}>
+            <span className="truncate">{t("layout.card")}</span>
+          </TabsTab>
+        )}
+        <TabsTab
+          value="quests"
+          aria-keyshortcuts={props.questKeys}
+          className={TAB}
+          onClick={() => props.onValueChange("quests")}
+        >
+          <span className="truncate">{t("layout.quests")}</span>
+        </TabsTab>
+        <TabsTab
+          value="filters"
+          aria-keyshortcuts={props.filterKeys}
+          className={TAB}
+          onClick={() => props.onValueChange("filters")}
+        >
+          <span className="truncate">{t("filters.heading")}</span>
+        </TabsTab>
+      </TabsList>
+      {props.card === undefined ? null : (
+        <TabsPanel value="card" keepMounted className={scroll} onFocus={props.onPanelFocus}>
+          {props.card}
+        </TabsPanel>
+      )}
+      <TabsPanel
+        value="quests"
+        keepMounted
+        onFocus={props.onPanelFocus}
+        className="flex min-h-0 flex-1 flex-col not-[[data-selected]]:hidden"
+      >
+        {props.quests}
+      </TabsPanel>
+      <TabsPanel value="filters" keepMounted className={scroll} onFocus={props.onPanelFocus}>
+        {props.filters}
+      </TabsPanel>
+    </Tabs>
+  );
+}
+
+export function PanelSheet(props: {
+  readonly snap: SnapPoint;
+  readonly onSnapChange: (snap: SnapPoint) => void;
+  // The page's Escape: the drawer takes every Escape inside it, even when it is not dismissible.
+  readonly onEscape: (() => void) | undefined;
+  readonly children: ReactNode;
+}): ReactNode {
+  const { t } = useTranslation();
+  return (
+    // Always open and never modal: the map stays usable beside it, and it rests at its peek.
+    <Drawer
+      open
+      modal={false}
+      dismissible={false}
+      driver="pointer"
+      expandOnScroll
+      snapPoints={SNAP_POINTS}
+      snapPoint={props.snap}
+      onSnapPointChange={props.onSnapChange}
+    >
+      <DrawerContent
+        initialFocus="none"
+        onKeyDownCapture={(event) => {
+          const own = event.target instanceof Element && event.target.closest('[role="dialog"]');
+          if (
+            event.key !== "Escape" ||
+            event.nativeEvent.isComposing ||
+            props.onEscape === undefined ||
+            own !== event.currentTarget
+          )
+            return;
+          event.preventDefault();
+          event.stopPropagation();
+          props.onEscape();
+        }}
+        className="flex h-[calc(100dvh-var(--spacing-w3-top-row))] w-full flex-col gap-2.5 w3-frame bg-w3-panel-solid px-2.5 pb-2.5"
+      >
+        <DrawerTitle className="sr-only">{t("layout.panels")}</DrawerTitle>
+        <DrawerHandle
+          aria-label={t("layout.handle")}
+          className="-mb-2.5 grid h-11 w-full shrink-0 cursor-grab place-items-center text-w3-muted hover:text-w3-bright"
+        >
+          <span aria-hidden="true" className="h-1 w-12 rounded-full bg-current" />
+        </DrawerHandle>
+        {props.children}
+      </DrawerContent>
+    </Drawer>
+  );
+}

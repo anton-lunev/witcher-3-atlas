@@ -37,7 +37,7 @@ const show = (
         <Suspense fallback={null}>
           <Collapsible defaultOpen>
             <TrackerTitle title={en.quests.heading} toggle={{ keys: "Q" }} />
-            <QuestTypeFilter />
+            <QuestTypeFilter quests={quests} />
             <CollapsiblePanel>
               <QuestPanel
                 quests={quests}

@@ -59,14 +59,16 @@ afterEach(() => {
 
 test("a Gwent player who trades at a merchant's pin is found as the merchant, whose card has its Gwent section", async () => {
   await openApp("/fixture-land?x=60&y=-40&res=0.5");
-  await expect.element(showing(4, 4)).toBeVisible();
+  await expect.element(showing(9, 9)).toBeVisible();
   await quiet();
   const result = await agent.act({
     steps: [{ ref: en.search.label, action: "setValue", args: ["Fixture Innkeeper"] }],
   });
   expect(result.ok, result.error?.message).toBe(true);
   await expect.poll(() => param("sel")).toBe(MERCHANT);
-  await expect.element(card().getByRole("heading", { name: "Fixture Innkeeper" })).toBeVisible();
+  await expect
+    .element(card().getByRole("heading", { name: "Fixture Innkeeper, Fixture Crossing" }))
+    .toBeVisible();
   await expect
     .element(card().getByRole("region", { name: en.gwent.section }).getByText(en.gwent.randomCard))
     .toBeVisible();

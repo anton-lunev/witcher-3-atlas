@@ -47,7 +47,7 @@ import { artFile, usePixelRatio } from "./gameUi.tsx";
 import { QUALITY } from "./ItemList.tsx";
 
 const RESULT_ROW = "bg-w3-row w3-type-row px-2.5 py-1 text-w3-text";
-const RESULT_OPTION = `w3-sel-map ${RESULT_ROW} min-h-8.75 cursor-pointer wrap-anywhere transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:after:visible`;
+const RESULT_OPTION = `w3-sel-map ${RESULT_ROW} min-h-8.75 cursor-pointer wrap-anywhere pointer-coarse:min-h-11 transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:after:visible`;
 const MORE = "more:";
 const BACK = "back:";
 // The group of an item's places, which choosing the item opens in the list.
@@ -203,6 +203,7 @@ export function SearchBox({
   region,
   centre,
   onChoose,
+  onChosen,
   ref,
   keyShortcuts,
 }: {
@@ -211,6 +212,8 @@ export function SearchBox({
   // The map's centre: an item's places in the page's region come nearest it first.
   readonly centre?: (() => ViewCentre | undefined) | undefined;
   readonly onChoose?: ((target: SearchTarget) => void) | undefined;
+  // Any result chosen, in this region or another; an item, which opens its places, is not.
+  readonly onChosen?: (() => void) | undefined;
   readonly ref?: Ref<HTMLInputElement> | undefined;
   readonly keyShortcuts?: string | undefined;
 }): ReactNode {
@@ -332,6 +335,7 @@ export function SearchBox({
     setQuery(row.name);
     setOpened(undefined);
     setOpen(false);
+    onChosen?.();
     go(row.target);
   }
 
@@ -463,7 +467,8 @@ export function SearchBox({
         if (row !== undefined) choose(row);
       }}
     >
-      <div className="relative bg-w3-panel">
+      {/* Solid, so no map label shows through the field (docs/ui.md section 6.4). */}
+      <div className="relative bg-w3-panel-solid">
         <SearchInput
           ref={ref}
           live
@@ -488,13 +493,12 @@ export function SearchBox({
           {status}
         </AutocompleteEmpty>
       </div>
-      {/* Below 64 rem the list lies over the column's buttons on the page's fill, so they do not
-          show through the translucent rows. Above a fixed map it stops at the map, but keeps three
-          rows while the on-screen keyboard shrinks the visual viewport the room is measured in. */}
+      {/* Below 64 rem the list lies over the map and its panels on the page's fill, so they do not
+          show through the translucent rows. */}
       <AutocompleteContent
         sideOffset={0}
         collisionPadding={0}
-        className="w-(--anchor-width) overflow-visible bg-w3-screen lg:bg-transparent [--list-height:var(--available-height)] phone-map:[--list-height:max(min(var(--available-height),var(--spacing-w3-search-rows)),calc(var(--available-height)-var(--spacing-w3-phone-map)))] lg:[--list-height:min(var(--available-height),var(--search-results-max-height,100dvh))]"
+        className="w-(--anchor-width) overflow-visible bg-w3-screen lg:bg-transparent [--list-height:var(--available-height)] lg:[--list-height:min(var(--available-height),var(--search-results-max-height,100dvh))]"
       >
         <AutocompleteList
           aria-label={t("search.results")}

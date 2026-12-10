@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { Button } from "@ui-sdk/react/button";
+import { Trans, useTranslation } from "react-i18next";
 import { formatList } from "../i18n/numbers.ts";
 import {
   DEFAULT_LOCALE,
@@ -9,7 +10,7 @@ import {
   successOf,
   useDataAtom,
 } from "../data/atlas-data.ts";
-import { merchantKindName } from "../data/catalog.ts";
+import { featureId, merchantKindName } from "../data/catalog.ts";
 import { plainGameText, textOf } from "../data/names.ts";
 import {
   type FeatureId,
@@ -26,8 +27,17 @@ import { merchantsAt, playerOfFeature, playerOfMerchant } from "./pairing.ts";
 const LABEL = "text-w3-sub";
 
 type Props =
-  | { readonly feature: FeatureId; readonly merchant?: undefined }
-  | { readonly merchant: MerchantId; readonly feature?: undefined };
+  | {
+      readonly feature: FeatureId;
+      readonly merchant?: undefined;
+      // Selects the merchant the player also trades as.
+      readonly onSelectPlace?: ((id: FeatureId) => void) | undefined;
+    }
+  | {
+      readonly merchant: MerchantId;
+      readonly feature?: undefined;
+      readonly onSelectPlace?: undefined;
+    };
 
 // What a Gwent player adds to its own pin's card or to the card of the merchant it trades as: the
 // decks' factions, what a win gives, the Gwent cards the merchant sells and the quest.
@@ -74,16 +84,12 @@ export function GwentPlayerSection(props: Props): ReactNode {
   const kinds =
     props.feature === undefined
       ? []
-      : [
-          ...new Set(
-            trades.flatMap((each) => {
-              const merchant = merchantsFile?.merchants.find((one) => one.id === each);
-              return merchant === undefined
-                ? []
-                : [merchantKindName(merchant.pinType, merchantsFile, strings)];
-            }),
-          ),
-        ];
+      : trades.flatMap((each) => {
+          const merchant = merchantsFile?.merchants.find((one) => one.id === each);
+          return merchant === undefined
+            ? []
+            : [{ id: each, kind: merchantKindName(merchant.pinType, merchantsFile, strings) }];
+        });
 
   // Left-aligned in the card's column, the reward's picture first (docs/ui.md §6.8).
   return (
@@ -133,9 +139,28 @@ export function GwentPlayerSection(props: Props): ReactNode {
         </div>
       )}
       {likely ? <p>{t("gwent.likely")}</p> : null}
-      {kinds.length === 0 ? null : (
-        <p>{t("gwent.alsoMerchant", { kind: formatList(kinds, i18n.language) })}</p>
-      )}
+      {kinds.map(({ id, kind }) => {
+        const select = props.onSelectPlace;
+        return (
+          <p key={id}>
+            <Trans
+              i18nKey="gwent.alsoMerchant"
+              values={{ kind }}
+              components={{
+                merchant:
+                  select === undefined ? (
+                    <span />
+                  ) : (
+                    <Button
+                      onClick={() => select(featureId(id))}
+                      className="text-start text-w3-quest underline underline-offset-2 hover:text-w3-bright"
+                    />
+                  ),
+              }}
+            />
+          </p>
+        );
+      })}
     </section>
   );
 }

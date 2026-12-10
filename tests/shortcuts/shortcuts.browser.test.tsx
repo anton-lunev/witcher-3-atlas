@@ -159,6 +159,10 @@ test("the help lists every shortcut with its key, and its checkbox stores the ch
     [en.shortcuts.help, "?"],
     [en.shortcuts.quests, "Q"],
     [en.progress.shortcut, "M"],
+    [en.shortcuts.pan, "←↑↓→"],
+    [en.shortcuts.zoom, "+−"],
+    [en.shortcuts.goInside, en.shortcuts.keys.enter],
+    [en.shortcuts.results, `↑↓${en.shortcuts.keys.enter}`],
   ]);
   const box = page.getByRole("checkbox", { name: en.shortcuts.singleKeys });
   await expect.element(box).toBeChecked();
