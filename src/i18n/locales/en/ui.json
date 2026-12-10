@@ -274,6 +274,10 @@
       "other": "Other container",
       "beehive": "Beehive"
     },
+    "moreEntries_one": "+{{formatted}} more",
+    "moreEntries_other": "+{{formatted}} more",
+    "moreEntriesIn_one": "Show {{formatted}} more: {{section}}",
+    "moreEntriesIn_other": "Show {{formatted}} more: {{section}}",
     "searchLabel": "{{kind}}: {{item}}",
     "searchLabelMore_one": "{{kind}}: {{item}} +{{count}}",
     "searchLabelMore_other": "{{kind}}: {{item}} +{{count}}",

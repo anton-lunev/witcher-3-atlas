@@ -1,6 +1,6 @@
 import { Button } from "@ui-sdk/react/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { isSettledFailure, lootAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
 import type { ContainerDetails } from "../data/catalog.ts";
@@ -18,6 +18,8 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
 import { ItemLine, ItemTipsProvider, type LineContext, lineContexts } from "./ItemList.tsx";
 
+const ENTRY_LIMIT = 10;
+
 export const CATALOG_ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 w-full border border-w3-frame px-2 py-1 text-start text-w3-body w3-type-counter`;
 const HEADING = "font-medium text-w3-title w3-type-counter";
 const SECTION = "grid gap-1 border-t border-w3-frame pt-2";
@@ -29,7 +31,7 @@ function useRange() {
     min === max ? number(min) : t("catalog.range", { min: number(min), max: number(max) });
 }
 
-function Entries(props: {
+export function Entries(props: {
   readonly entries: ReadonlyArray<LootEntry>;
   readonly items: ReturnType<typeof lootIndex>["items"];
   readonly loot: LootFile | undefined;
@@ -39,9 +41,13 @@ function Entries(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const range = useRange();
+  const [all, setAll] = useState(false);
+  // Ruling 8: a long pool shows its first entries and expands in place (docs/ui.md §6.8).
+  const shown = all ? props.entries : props.entries.slice(0, ENTRY_LIMIT);
+  const rest = props.entries.length - shown.length;
   return (
     <ul className="grid gap-1">
-      {props.entries.map((entry, index) => (
+      {shown.map((entry, index) => (
         <ItemLine
           key={`${entry.item}/${index}`}
           id={entry.item}
@@ -66,6 +72,24 @@ function Entries(props: {
           )}
         </ItemLine>
       ))}
+      {rest === 0 ? null : (
+        <li>
+          <Button
+            className={CATALOG_ACTION}
+            aria-label={t("catalog.moreEntriesIn", {
+              count: rest,
+              formatted: formatNumber(rest, i18n.language),
+              section: props.section,
+            })}
+            onClick={() => setAll(true)}
+          >
+            {t("catalog.moreEntries", {
+              count: rest,
+              formatted: formatNumber(rest, i18n.language),
+            })}
+          </Button>
+        </li>
+      )}
     </ul>
   );
 }

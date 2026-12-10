@@ -8,11 +8,19 @@ import { render } from "vitest-browser-react";
 import { DEFAULT_LOCALE, lootAtom, stringsAtom } from "../../src/data/atlas-data.ts";
 import { ITEM_DETAIL_SHARDS, itemShard } from "../../src/data/item-details.ts";
 import { itemDetailsAtom } from "../../src/data/item-details-data.ts";
-import { ItemDetailsFile, LootFile, type QuestId, StringsFile } from "../../src/data/schema.ts";
+import { lootIndex } from "../../src/data/loot-contents.ts";
+import {
+  ItemDetailsFile,
+  LootEntry,
+  LootFile,
+  type QuestId,
+  StringsFile,
+} from "../../src/data/schema.ts";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { OpenQuest } from "../../src/quests/open-quest.ts";
+import { Entries } from "../../src/ui/CatalogDetails.tsx";
 import { ItemLine, ItemTipsProvider } from "../../src/ui/ItemList.tsx";
 import { Q1 } from "../quests/data.ts";
 
@@ -346,4 +354,40 @@ test("a quest item's line opens its quest in the journal", async () => {
     .toBeVisible();
   expect(page.getByRole("button", { name: link }).query()).toBeNull();
   await plain.unmount();
+});
+
+test("a long list shows its first ten entries and a +N more button that shows the rest in place", async () => {
+  await i18nReady;
+  const entry = Schema.decodeSync(LootEntry)({
+    item: "Fixture Seal",
+    quantity: { min: 1, max: 1 },
+    odds: { _tag: "Pool" },
+  });
+  const entries = Array.from({ length: 13 }, () => entry);
+  const view = await render(
+    <RegistryContext.Provider value={registry()}>
+      <ItemTipsProvider>
+        <Entries
+          entries={entries}
+          items={lootIndex(loot).items}
+          loot={loot}
+          strings={strings}
+          section={SECTION}
+          contexts={undefined}
+        />
+      </ItemTipsProvider>
+    </RegistryContext.Provider>,
+  );
+  const rows = () => document.querySelectorAll("li").length;
+  const more = page.getByRole("button", {
+    name: en.catalog.moreEntriesIn_other
+      .replace("{{formatted}}", "3")
+      .replace("{{section}}", SECTION),
+  });
+  await expect.element(more).toHaveTextContent("+3 more");
+  expect(rows()).toBe(11);
+  await more.click();
+  await expect.element(more).not.toBeInTheDocument();
+  expect(rows()).toBe(13);
+  await view.unmount();
 });
