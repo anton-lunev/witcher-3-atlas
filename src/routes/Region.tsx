@@ -509,6 +509,7 @@ function RegionPage(): ReactNode {
           className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-(--spacing-w3-legend-wide) lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
         >
           <SearchBox
+            wide={desktop}
             ref={searchField}
             keyShortcuts={ariaKeys(["search", "searchPalette"])}
             entries={catalogSearch}

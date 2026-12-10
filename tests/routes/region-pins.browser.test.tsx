@@ -350,7 +350,8 @@ test("from 64 rem the no-results status sits inside the field, clear of a full l
   const status = page.getByRole("status").filter({ hasText: en.search.noResults });
   await expect.element(status).toBeVisible();
   const box = status.element().getBoundingClientRect();
-  const fieldBox = searchField().element().getBoundingClientRect();
+  const input = searchField().element();
+  const fieldBox = input.parentElement!.getBoundingClientRect();
   const legendBox = page
     .getByRole("region", { name: en.filters.heading })
     .element()
@@ -359,9 +360,11 @@ test("from 64 rem the no-results status sits inside the field, clear of a full l
   expect.soft(box.bottom).toBeLessThanOrEqual(fieldBox.bottom);
   expect.soft(box.right).toBeLessThanOrEqual(fieldBox.right);
   expect.soft(box.bottom).toBeLessThanOrEqual(legendBox.top);
-  // The typed text keeps clear of the status.
-  const padding = Number.parseFloat(getComputedStyle(searchField().element()).paddingInlineEnd);
-  expect.soft(fieldBox.right - padding).toBeLessThanOrEqual(box.left);
+  // The typed text ends where the status starts, whatever the status's length.
+  const inputBox = input.getBoundingClientRect();
+  const padding = Number.parseFloat(getComputedStyle(input).paddingInlineEnd);
+  expect.soft(inputBox.right - padding).toBeLessThanOrEqual(box.left);
+  expect.soft(box.left).toBeGreaterThan(fieldBox.left + fieldBox.width / 2);
 });
 
 test("a click on a pin puts it in the URL without a new history entry and shows its card, and Close clears it", async () => {
