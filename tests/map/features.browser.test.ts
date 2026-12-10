@@ -17,6 +17,7 @@ import {
   createFeatureLayer,
   refreshLayerTokens,
   setLayerArt,
+  setLayerFeatures,
   setLayerFilters,
   setLayerGrouping,
   setLayerHover,
@@ -114,7 +115,7 @@ const mount = async (
       );
     return data.filter((_, index) => index % 4 === 3 && data[index]! > 0).length;
   };
-  return { layer, redraw, colourAt, inkIn };
+  return { layer, redraw, colourAt, inkIn, map };
 };
 /** The clusters as strings of their members' tags, such as "ab". */
 const groups = (layer: VectorLayer<Cluster>): Array<string> =>
@@ -372,4 +373,68 @@ test("an indoor pin shows only on its plan's drawn level, and with its level's n
   const badged = styles();
   await redraw(() => setLayerIndoor(layer, { levelOf, shown: new Map([["house", 0]]) }));
   expect(badged).toBe(styles() + 1);
+});
+
+test("new features keep the pins whose ids stay, in the new order, and drop the others", async () => {
+  const { layer, redraw } = await mount(DEFAULT, WITH_STACK);
+  const source = layer.getSource()!.getSource()!;
+  const pinsById = () => new Map(source.getFeatures().map((pin) => [pin.getId(), pin]));
+  const before = pinsById();
+  const tagged = (tag: string) => WITH_STACK.find(({ id }) => id.endsWith(`/${tag}`))!;
+  const h = feature("h", "RoadSign", 100, 102);
+  // copies, as a herb toggle builds them anew: the ids decide; g moves to the front
+  const next = ["g", "a", "b", "c", "e", "f"].map((tag) => ({ ...tagged(tag) }));
+  await redraw(() => setLayerFeatures(layer, [...next, h]));
+  const after = pinsById();
+  expect(next.map(({ id }) => after.get(id) === before.get(id))).toEqual(next.map(() => true));
+  expect([after.has(tagged("d").id), before.has(h.id), after.has(h.id)]).toEqual([
+    false,
+    false,
+    true,
+  ]);
+  expect(groups(layer)).toEqual(["ch", "f", "gab"]);
+  // most pins gone: the rest are loaded anew, still the same pins
+  await redraw(() => setLayerFeatures(layer, [h]));
+  expect([source.getFeatures().length, pinsById().get(h.id) === after.get(h.id)]).toEqual([
+    1,
+    true,
+  ]);
+  expect(groups(layer)).toEqual(["h"]);
+});
+
+test("the grouped layer keeps its clusters within a half-octave of a zoom level, and clusters each level at its own resolution", async () => {
+  const pins = [
+    feature("p", "RoadSign", 0, 0),
+    feature("q", "RoadSign", 46, 0),
+    feature("r", "RoadSign", 0, 120),
+    feature("s", "RoadSign", 50, 120),
+  ];
+  const { layer, redraw, map } = await mount(DEFAULT, pins);
+  const view = map.getView();
+  // levels at 0.6 m per pixel times a power of two: 1.2 is one, and off the 2^(n/2) grid
+  await redraw(() => setLayerSplitResolution(layer, 0.6));
+  await redraw(() => view.setResolution(1.2));
+  // 46 / 1.2 = 38.3 px apart, within CLUSTER_DISTANCE; 50 / 1.2 = 41.7 px, not
+  expect(groups(layer)).toEqual(["pq", "r", "s"]);
+  const clusters = layer.getSource()!.getFeatures();
+  // within a quarter octave the clusters stay, though 50 / 1.3 = 38.5 px
+  await redraw(() => view.setResolution(1.3));
+  const kept = layer.getSource()!.getFeatures();
+  expect([kept.length, kept.every((cluster, at) => cluster === clusters[at])]).toEqual([3, true]);
+  expect(groups(layer)).toEqual(["pq", "r", "s"]);
+  // past it they are made at the next half-octave, 1.2 × √2
+  await redraw(() => view.setResolution(1.5));
+  expect(groups(layer)).toEqual(["pq", "rs"]);
+  expect(CLUSTER_DISTANCE).toBe(40);
+});
+
+test("just above the split the grouped layer clusters by its distance, not the split's stack distance", async () => {
+  const { layer, redraw, map } = await mount(DEFAULT, [
+    feature("p", "RoadSign", 0, 0),
+    feature("q", "RoadSign", 20, 0),
+  ]);
+  await redraw(() => setLayerSplitResolution(layer, 0.6));
+  // 0.65 rounds to the split's step but is no stack zoom; 20 / 0.65 = 30.8 px, past the 8 px stacks
+  await redraw(() => map.getView().setResolution(0.65));
+  expect(groups(layer)).toEqual(["pq"]);
 });

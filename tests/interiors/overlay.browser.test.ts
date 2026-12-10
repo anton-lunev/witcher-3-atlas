@@ -1,6 +1,6 @@
 import OlMap from "ol/Map";
 import View from "ol/View";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { Schema } from "effect";
 import { InteriorId } from "../../src/data/schema.ts";
 import { createIndoorOverlay } from "../../src/interiors/overlay.ts";
@@ -198,5 +198,32 @@ test("a cave under a settlement is drawn only when the map names it", async () =
   await expect
     .poll(async () => (await rendered(map), colourRightOfCentre(0)))
     .toEqual([0, 0, 255, 255]);
+  map.setTarget(undefined);
+});
+
+test("the plan pictures and the shade are drawn without reading a canvas back", async () => {
+  const piece = {
+    ...floor("cave.t", "fixture_cave", { x: 0, y: 0 }, 0, rect(-5, -5, 5, 5), 0, 3),
+    image: { path: solidPicture(80), width: 80, height: 80 },
+  };
+  const overlay = createIndoorOverlay(index([cavePiece("cave", piece)]), "", 0.0625);
+  overlay.show(new Map([[id("cave"), 0]]), id("cave"));
+  Object.assign(host.style, { width: "400px", height: "300px" });
+  document.body.append(host);
+  // OpenLayers' taint probe reads one pixel back per new image; nothing else here reads a canvas.
+  const reads = vi.spyOn(CanvasRenderingContext2D.prototype, "getImageData");
+  const map = new OlMap({
+    target: host,
+    layers: [overlay.layer],
+    controls: [],
+    interactions: [],
+    view: new View({ center: [0, 0], resolution: 0.125 }),
+  });
+  const [feature] = overlay.layer.getSource()?.getFeatures() ?? [];
+  const styles = () => [overlay.layer.getStyleFunction()?.(feature!, 0.125) ?? []].flat();
+  await expect.poll(async () => (await rendered(map), styles().length)).toBe(2);
+  await rendered(map);
+  expect(reads).not.toHaveBeenCalled();
+  reads.mockRestore();
   map.setTarget(undefined);
 });

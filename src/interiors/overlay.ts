@@ -3,10 +3,10 @@ import Point from "ol/geom/Point";
 import Polygon from "ol/geom/Polygon";
 import VectorLayer from "ol/layer/Vector";
 import VectorSource from "ol/source/Vector";
-import Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
 import type { InteriorId, InteriorIndex } from "../data/schema.ts";
 import { INDOOR_LAYER_Z } from "../map/layer-order.ts";
+import { SameOriginIcon } from "../map/same-origin-icon.ts";
 import { RADIANS_PER_DEGREE, type PlanePoint } from "./model.ts";
 import { isBuilding, pictureCorners, plansOf, settlementCaves, type Plan } from "./plans.ts";
 
@@ -166,7 +166,7 @@ export function createIndoorOverlay(
     const feature = new Feature(new Polygon([[...ring, ...ring.slice(0, 1)]]));
     // The game turns the picture by −yaw on a screen whose y points down (docs/data-sources.md).
     const rotation = -drawn.yaw * RADIANS_PER_DEGREE;
-    const icon = new Icon({
+    const icon = new SameOriginIcon({
       src: drawn.src,
       rotation,
       opacity: drawn.underground ? 1 : BUILDING_OPACITY,
@@ -181,7 +181,7 @@ export function createIndoorOverlay(
     entry.shade = "loading";
     shadeOf(entry.drawn).then(
       ({ canvas, perPixel }) => {
-        const image = new Icon({
+        const image = new SameOriginIcon({
           img: canvas,
           size: [canvas.width, canvas.height],
           rotation: -entry.drawn.yaw * RADIANS_PER_DEGREE,
