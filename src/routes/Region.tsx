@@ -143,18 +143,25 @@ function subscribeDesktop(change: () => void): () => void {
   return () => media.removeEventListener("change", change);
 }
 
-// A card that Back or Forward brings back leaves the page where it is scrolled.
+// A card that Back or Forward brings back leaves the page where it is scrolled; the flag is
+// spent on that card, and panels never read it.
 let traversed = false;
 const followTraversal = ({ action }: { readonly action: { readonly type: string } }) => {
   traversed = action.type !== "PUSH" && action.type !== "REPLACE";
 };
 
-function revealOnPhone(card: HTMLElement | null): void {
-  if (card === null || traversed || isDesktop()) return;
-  card.scrollIntoView({
+function revealOnPhone(element: HTMLElement | null): void {
+  if (element === null || isDesktop()) return;
+  element.scrollIntoView({
     block: "nearest",
     behavior: prefersReducedMotion() ? "instant" : "smooth",
   });
+}
+
+function revealCardOnPhone(card: HTMLElement | null): void {
+  if (card === null) return;
+  if (traversed) traversed = false;
+  else revealOnPhone(card);
 }
 
 const revealParentOnPhone = (child: HTMLElement | null) =>
@@ -850,7 +857,7 @@ function RegionPage(): ReactNode {
           >
             <OpenQuest value={questOpener}>
               <FeatureCard
-                ref={revealOnPhone}
+                ref={revealCardOnPhone}
                 title={selectedLabel}
                 level={
                   selectedAt === undefined
@@ -908,7 +915,7 @@ function RegionPage(): ReactNode {
             className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
           >
             <QuestStartCard
-              ref={revealOnPhone}
+              ref={revealCardOnPhone}
               quest={startQuest}
               index={quests}
               strings={strings}

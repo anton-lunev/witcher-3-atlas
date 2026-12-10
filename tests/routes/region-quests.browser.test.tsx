@@ -423,6 +423,32 @@ test("on a phone Back and Forward within the region keep the page where it is sc
   expect(scrollY).toBe(scrolled);
 });
 
+test("on a phone Filters and the journal still scroll into view after a Back", async () => {
+  await page.viewport(390, 844);
+  serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });
+  await openApp(`/fixture-land?sel=${feature.id}`);
+  await expect.element(card()).toBeVisible();
+  await field().fill("Fixture Errand");
+  await page.getByRole("option", { name: "The Fixture Errand" }).click();
+  await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+  await toggle().click();
+  await expect.element(panel()).not.toBeInTheDocument();
+  history.scrollRestoration = "manual";
+  history.back();
+  await expect.element(card()).toBeVisible();
+  await quiet();
+
+  scrollTo({ top: 0, behavior: "instant" });
+  await page.getByRole("button", { name: en.filters.heading }).click();
+  await expect.element(page.getByRole("region", { name: en.filters.heading })).toBeVisible();
+  await expect.poll(() => scrollY).toBeGreaterThan(0);
+  await page.getByRole("button", { name: en.filters.heading }).click();
+  scrollTo({ top: 0, behavior: "instant" });
+  await toggle().click();
+  await expect.element(panel()).toBeVisible();
+  await expect.poll(() => scrollY).toBeGreaterThan(0);
+});
+
 test("the desktop tracker keeps its right anchor and leaves the legend's focus room clear", async () => {
   await page.viewport(1024, 768);
   await open(`/fixture-land?quest=${Q1}`);

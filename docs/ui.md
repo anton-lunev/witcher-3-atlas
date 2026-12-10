@@ -925,7 +925,7 @@ The `phone-map` variant applies below 64 rem wide and from 32 rem tall. The cont
 
 In the fixed layout:
 
-- The page scrolls above the map and has bottom padding equal to the map's height. Opening a panel or a new feature card scrolls it into view above the map.
+- The page scrolls above the map and has bottom padding equal to the map's height. Opening a panel or a new feature card scrolls it into view above the map. A card that Back or Forward brings back leaves the page where it is scrolled; a panel opened after that still scrolls into view.
 - The map's height uses `svh`, the viewport with browser toolbars visible. Collapsing a toolbar during a scroll leaves the map's size, and the level picker on it, stable. The strip freed by the toolbar sits below the map.
 - The bottom-sheet alternative covered the same map it scrolled over. In the earlier layout at 360 × 740, the tab row, controls and a useful panel left the map under half the screen, and the page could still scroll the map away. The fixed map preserves a visible area while panels scroll above it. Below the height cutoff a fixed map of about half the screen would hide controls or leave little room for panels. In the scrolling layout the map can scroll out of view, and the level picker scrolls with it.
 - A panel takes at most the room above the map less its trigger (48 px) and two 10 px gaps. That leaves at least 166 px at the height cutoff. At 375 × 553 the 32 rem threshold now gives a fixed map and a panel cap of about 181 px.
