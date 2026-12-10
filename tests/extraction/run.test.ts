@@ -36,10 +36,10 @@ const featureById = new Map<string, Feature>(
 );
 
 test("the output is atlas.json, the marker and hashed files under data", () => {
-  // A tile is named `<y>.webp` inside a hashed directory, and a floor picture by its
-  // picture name inside one, so tiles and floor pictures are left out here.
+  // A tile is named `<y>.webp` inside a hashed directory, a floor picture by its picture name
+  // and a joined level picture by its hash inside one, so these are left out here.
   const files = filesOf(out).filter(
-    (name) => !name.includes("/tiles/") && !name.includes("/floors-"),
+    (name) => !name.includes("/tiles/") && !name.includes("/floors-") && !name.includes("/plans-"),
   );
   // Each pin's pictures are in data/pins, the files of identical ratios written once.
   const pictures = files.filter((name) => name.startsWith("data/pins/"));

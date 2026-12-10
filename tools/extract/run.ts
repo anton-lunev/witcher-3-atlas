@@ -4,6 +4,8 @@ import { Record, Schema } from "effect";
 import {
   AtlasEntry,
   CoverageReport,
+  type FeatureId,
+  type FloorId,
   LocaleTag,
   RegionManifest,
   StringId,
@@ -13,7 +15,7 @@ import { writeHashed } from "../hash.ts";
 import { overlaps } from "../paths.ts";
 import { buildRegionTiles } from "../tiles/stage.ts";
 import { ForeignOutput, GameNotFound, UnknownRegion, UnsafeOutput } from "./errors.ts";
-import { buildFeatures } from "./features.ts";
+import { buildFeatures, writeFeatures } from "./features.ts";
 import { type Game, gamePaths, openGame } from "./game.ts";
 import {
   type RegionInteriors,
@@ -210,7 +212,7 @@ async function extractOpened(
   const entries: Array<AtlasEntry["regions"][number]> = [];
   for (const region of regions) {
     const regionDir = join(dataDir, "regions", region.id);
-    const { file, features } = buildFeatures(context, region, regionDir);
+    const { features } = buildFeatures(context, region);
     for (const feature of features) {
       pinTypes.add(feature.pinType);
     }
@@ -246,6 +248,15 @@ async function extractOpened(
     } else {
       skipQuests(context, region, questSources);
     }
+    const pinFloors = interiors?.pinFloors ?? new Map<FeatureId, FloorId>();
+    const file = writeFeatures(
+      region,
+      regionDir,
+      features.map((feature) => {
+        const floorId = pinFloors.get(feature.id);
+        return floorId === undefined ? feature : { ...feature, floorId };
+      }),
+    );
     const manifest: RegionManifest = {
       id: region.id,
       gameWorld: region.gameWorld,

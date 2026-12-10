@@ -1,53 +1,105 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
 import { cn } from "cn";
-import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { buttonVariants } from "../components/ui/button.tsx";
-import type { FloorId, InteriorIndex } from "../data/schema.ts";
+import type OlView from "ol/View";
+import { Button, buttonVariants } from "../components/ui/button.tsx";
+import type { FloorId, InteriorId, InteriorIndex } from "../data/schema.ts";
+import { formatNumber } from "../i18n/numbers.ts";
 import { useMap } from "../map/MapContext.ts";
 import { fitTo } from "../map/motion.ts";
 import { CLUSTER_FIT_PADDING } from "../map/selection.ts";
 import { interiorsOnMapAtom } from "../state/preferences.ts";
 import { useRegionSearch } from "../state/url.ts";
 import { TEXT_BUTTON } from "../ui/classes.ts";
-import { createIndoorOverlay, drawnAt } from "./overlay.ts";
-import { findPlan, levelOfFloor, planAt, planExtent, plansOf, type Plan } from "./plans.ts";
+import { focusedPlanAtom, shownLevelsAtom } from "./indoor-state.ts";
+import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION, createIndoorOverlay } from "./overlay.ts";
+import {
+  findPlan,
+  isBuilding,
+  levelFloor,
+  levelOfFloor,
+  planAt,
+  planExtent,
+  plansOf,
+  type Plan,
+} from "./plans.ts";
+
+// What the view shows of the plans: the one under its centre, and which kinds are drawn at its
+// zoom. A string, so the snapshot compares by value.
+function viewSnapshot(view: OlView, plans: ReadonlyArray<Plan>, on: boolean): string {
+  const [x, y] = view.getCenter() ?? [];
+  const resolution = view.getResolution();
+  if (!on || x === undefined || y === undefined || resolution === undefined) return "";
+  const caves = resolution <= CAVE_MAX_RESOLUTION;
+  const buildings = resolution <= BUILDING_MAX_RESOLUTION;
+  const drawn = (plan: Plan) => (isBuilding(plan) ? buildings : caves);
+  const focus = planAt(plans, { x, y }, drawn);
+  return JSON.stringify([focus?.id ?? null, caves, buildings]);
+}
+
+function parseSnapshot(snapshot: string): {
+  readonly focusId: InteriorId | undefined;
+  readonly caves: boolean;
+  readonly buildings: boolean;
+} {
+  if (snapshot === "") return { focusId: undefined, caves: false, buildings: false };
+  const [focusId, caves, buildings] = JSON.parse(snapshot) as [InteriorId | null, boolean, boolean];
+  return { focusId: focusId ?? undefined, caves, buildings };
+}
 
 // Indoor maps the way a street map shows them: zoomed in, each plan is drawn in place, one level at
-// a time, and the plan under the view's centre gets a level picker beside the map.
+// a time, and the plan under the view's centre gets a level picker beside the map. The URL's floor
+// is the level drawn there, so a shared link lands on the same plan and level.
 export function IndoorMaps(props: {
   readonly index: InteriorIndex;
   readonly baseUrl: string;
 }): ReactNode {
   const map = useMap();
   const on = useAtomValue(interiorsOnMapAtom);
-  const { search, setSearch } = useRegionSearch();
+  const setShownLevels = useAtomSet(shownLevelsAtom);
+  const setFocused = useAtomSet(focusedPlanAtom);
+  const { t } = useTranslation();
+  const { search, historyState, setSearch, openFloor } = useRegionSearch();
   const { index, baseUrl } = props;
-  const [made, setMade] = useState(() => ({ index, overlay: createIndoorOverlay(index, baseUrl) }));
-  if (made.index !== index) setMade({ index, overlay: createIndoorOverlay(index, baseUrl) });
+  const minResolution = map.getView().getMinResolution();
+  const create = () => ({
+    index,
+    minResolution,
+    overlay: createIndoorOverlay(index, baseUrl, minResolution),
+  });
+  const [made, setMade] = useState(create);
+  if (made.index !== index || made.minResolution !== minResolution) setMade(create());
   const { overlay } = made;
   const plans = plansOf(index);
+  // The fly a link starts ends on its plan; until then the view's plan is not the user's choice.
+  const flying = useRef(false);
 
-  // The centre's plan is a pure function of the view; re-read it whenever the view settles.
-  const focus = useSyncExternalStore(
+  const snapshot = useSyncExternalStore(
     (changed) => {
       map.on("moveend", changed);
       return () => map.un("moveend", changed);
     },
-    () => {
-      const view = map.getView();
-      const [x, y] = view.getCenter() ?? [];
-      const resolution = view.getResolution();
-      if (!on || x === undefined || y === undefined || resolution === undefined) return undefined;
-      return planAt(plans, { x, y }, (plan) => drawnAt(plan, resolution));
-    },
+    () => viewSnapshot(map.getView(), plans, on),
   );
+  const { focusId, caves, buildings } = parseSnapshot(snapshot);
+  const focus = focusId === undefined ? undefined : plans.find(({ id }) => id === focusId);
   const asked = search.floor === undefined ? undefined : findPlan(index, search.floor);
+  const lastFocus = useRef(focus);
   const level =
     focus !== undefined && asked === focus && search.floor !== undefined
       ? levelOfFloor(focus, search.floor)
       : 0;
+  const dialogOpen = historyState?.floorOpened === true;
+
   useEffect(() => {
     if (!on) return;
     map.addLayer(overlay.layer);
@@ -55,38 +107,69 @@ export function IndoorMaps(props: {
       map.removeLayer(overlay.layer);
     };
   }, [map, overlay, on]);
-  useEffect(() => {
-    overlay.show(shownFloors(plans, focus, level));
-  }, [overlay, plans, focus, level]);
 
-  // A floor asked for elsewhere (a link, the card's button) brings its plan into view.
+  useEffect(() => {
+    const shown = new Map<InteriorId, number>(
+      plans.flatMap((plan) =>
+        (isBuilding(plan) ? buildings : caves) ? [[plan.id, plan === focus ? level : 0]] : [],
+      ),
+    );
+    overlay.show(shown);
+    setShownLevels(shown);
+    setFocused(focus?.id);
+  }, [overlay, plans, focus, level, caves, buildings, setShownLevels, setFocused]);
+  useEffect(
+    () => () => {
+      setShownLevels(new Map());
+      setFocused(undefined);
+    },
+    [setShownLevels, setFocused],
+  );
+
+  // A floor asked for elsewhere (a link, the card's button, turning indoor maps on) brings its
+  // plan into view.
   const bringIntoView = useEffectEvent((plan: Plan | undefined) => {
     const extent = plan === undefined ? undefined : planExtent(plan);
     if (!on || plan === undefined || plan === focus || extent === undefined) return;
+    flying.current = true;
     fitTo(map.getView(), [...extent], CLUSTER_FIT_PADDING);
   });
   useEffect(() => {
     bringIntoView(asked);
-  }, [asked]);
+  }, [asked, on]);
 
-  if (!on || focus === undefined || focus.levels.length < 2) return null;
+  // Moving off a plan leaves its level behind, so the URL never names a plan the map does not show.
+  const forgetStaleFloor = useEffectEvent(() => {
+    if (focus === lastFocus.current) return;
+    lastFocus.current = focus;
+    // A view animation ends in one moveend, so the first plan change after a fly is its landing.
+    if (flying.current) {
+      flying.current = false;
+      return;
+    }
+    if (!on || dialogOpen || asked === undefined || asked === focus) return;
+    setSearch({ floor: undefined }, { replace: true });
+  });
+  useEffect(() => {
+    forgetStaleFloor();
+  }, [focus]);
+
+  if (!on || focus === undefined) return null;
+  const pickLevel = (floor: FloorId) =>
+    setSearch({ floor }, { replace: true, state: { floorOpened: false } });
+  const openPlan = () => {
+    const floor = levelFloor(focus, level);
+    if (floor !== undefined) openFloor(floor);
+  };
   return (
-    <LevelPicker
-      plan={focus}
-      level={level}
-      onLevel={(floor) => setSearch({ floor }, { replace: true })}
-    />
-  );
-}
-
-// One level of each plan: the chosen one of the plan in focus, the lowest of the others.
-function shownFloors(
-  plans: ReadonlyArray<Plan>,
-  focus: Plan | undefined,
-  level: number,
-): ReadonlySet<FloorId> {
-  return new Set(
-    plans.flatMap((plan) => (plan.levels[plan === focus ? level : 0] ?? []).map(({ id }) => id)),
+    <div className="absolute top-1/2 left-2.5 z-10 flex -translate-y-1/2 flex-col items-start gap-2 lg:left-104">
+      {focus.levels.length < 2 ? null : (
+        <LevelPicker plan={focus} level={level} onLevel={pickLevel} />
+      )}
+      <Button className={TEXT_BUTTON} onClick={openPlan}>
+        {t("interior.openPlan")}
+      </Button>
+    </div>
   );
 }
 
@@ -95,7 +178,7 @@ function LevelPicker(props: {
   readonly level: number;
   readonly onLevel: (floor: FloorId) => void;
 }): ReactNode {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const choices = props.plan.levels.flatMap((members, number) =>
     members.slice(0, 1).map(({ id }) => ({ id, number: number + 1 })),
   );
@@ -104,7 +187,7 @@ function LevelPicker(props: {
     <ToggleGroup<FloorId>
       orientation="vertical"
       aria-label={t("interior.levels")}
-      className="absolute top-1/2 left-2.5 z-10 flex -translate-y-1/2 flex-col gap-1 lg:left-104"
+      className="flex flex-col gap-1"
       value={chosen === undefined ? [] : [chosen]}
       deselectable={false}
       onValueChange={([id]) => {
@@ -124,7 +207,7 @@ function LevelPicker(props: {
             />
           }
         >
-          {t("interior.levelShort", { number })}
+          {formatNumber(number, i18n.resolvedLanguage)}
         </Toggle>
       ))}
     </ToggleGroup>

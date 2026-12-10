@@ -1,11 +1,20 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { FloorId, InteriorFloor as floorSchema } from "../../src/data/schema.ts";
+import { FloorId, InteriorFloor as floorSchema, InteriorIndex } from "../../src/data/schema.ts";
+import {
+  BUILDING_MAX_RESOLUTION,
+  CAVE_MAX_RESOLUTION,
+  drawnAt,
+} from "../../src/interiors/overlay.ts";
 import {
   findPlan,
+  indoorLevel,
   layoutPlan,
+  levelFloor,
   levelOfFloor,
   pictureStem,
+  planAt,
+  plansOf,
   stacked,
 } from "../../src/interiors/plans.ts";
 import { cavePiece, entrance, floor, index, interior, rect } from "../builders.ts";
@@ -176,5 +185,63 @@ test("the layout turns with a building, so its pictures stay upright", () => {
   expect(layout?.pieces.map(({ left, top }) => [Math.round(left), Math.round(top)])).toEqual([
     [8, 8],
     [0, 0],
+  ]);
+});
+
+test("the extractor's levels replace the box rule, and its joined pictures attach to their level", () => {
+  const withLevels = Schema.decodeSync(InteriorIndex)({
+    region: "fixture-land",
+    interiors: [
+      // The box rule would stack the deep piece under the others; the drawn pixels say one level.
+      cavePiece("west", { ...WEST, level: 0 }),
+      cavePiece("east", { ...EAST, level: 1 }),
+      cavePiece("deep", { ...DEEP, level: 0 }),
+    ],
+    levelImages: [
+      {
+        interior: "deep",
+        level: 0,
+        image: { path: "plans-0/deep-0.webp", width: 240, height: 480 },
+        centre: { x: 14, y: 15 },
+        metresPerPixel: 0.125,
+      },
+    ],
+  });
+  const plan = findPlan(withLevels, id("west.t"));
+  expect(plan?.id).toBe("deep");
+  expect(plan?.levels.map((level) => level.map(({ id }) => id))).toEqual([
+    ["deep.t", "west.t"],
+    ["east.t"],
+  ]);
+  expect(plan?.images.map((image) => image?.image.path)).toEqual([
+    "plans-0/deep-0.webp",
+    undefined,
+  ]);
+  expect(indoorLevel(withLevels, id("east.t"))).toEqual({ plan, level: 1 });
+  expect(indoorLevel(withLevels, id("nowhere"))).toBeUndefined();
+  expect(
+    plan === undefined ? [] : [levelFloor(plan, 0), levelFloor(plan, 1), levelFloor(plan, 2)],
+  ).toEqual(["deep.t", "east.t", undefined]);
+});
+
+test("the plan in focus is the smallest drawn one under the point", () => {
+  const plans = plansOf(INDEX);
+  const cave = findPlan(INDEX, id("west.t"));
+  const mine = findPlan(INDEX, id("mine.t"));
+  const house = findPlan(INDEX, id("house.1"));
+  // The mine's picture lies inside the cave's: the smaller one wins.
+  expect(planAt(plans, { x: 10, y: 10 }, () => true)).toBe(mine);
+  expect(planAt(plans, { x: 10, y: 10 }, (plan) => plan !== mine)).not.toBe(mine);
+  expect(planAt(plans, { x: 28, y: -10 }, () => true)).toBe(cave);
+  expect(planAt(plans, { x: -100, y: -150 }, () => true)).toBe(house);
+  expect(planAt(plans, { x: 200, y: 200 }, () => true)).toBeUndefined();
+  if (cave === undefined || house === undefined) throw new Error("Expected both plans");
+  expect([drawnAt(cave, CAVE_MAX_RESOLUTION), drawnAt(cave, CAVE_MAX_RESOLUTION * 2)]).toEqual([
+    true,
+    false,
+  ]);
+  expect([drawnAt(house, BUILDING_MAX_RESOLUTION), drawnAt(house, CAVE_MAX_RESOLUTION)]).toEqual([
+    true,
+    false,
   ]);
 });

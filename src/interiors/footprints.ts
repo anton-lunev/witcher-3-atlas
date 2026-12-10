@@ -7,9 +7,12 @@ import { Fill, Stroke, Style } from "ol/style";
 import type { FloorId, InteriorIndex } from "../data/schema.ts";
 import { FOOTPRINT_OVERLAY } from "../map/selection.ts";
 import { readMapTokens } from "../map/tokens.ts";
+import { drawnAt } from "./overlay.ts";
+import { findPlan, type Plan } from "./plans.ts";
 
 type FootprintVectorLayer = VectorLayer<VectorSource<Feature<Polygon>>>;
 const HOVERED_FLOOR = "hoveredFloor";
+const INDOOR = "indoor";
 
 export function createFootprintLayer(index: InteriorIndex): FootprintVectorLayer {
   const features = index.interiors.flatMap((interior) =>
@@ -28,16 +31,32 @@ export function createFootprintLayer(index: InteriorIndex): FootprintVectorLayer
   const fill = new Fill({ color: "rgba(0,0,0,0.01)" });
   const rest = new Style({ fill, stroke: new Stroke({ color: outline, width: 1 }) });
   const hover = new Style({ fill, stroke: new Stroke({ color: accent, width: 2 }) });
+  // A plan indoor maps draw needs no square, but a click on it still opens the plan.
+  const ghost = new Style({ fill });
+  const plans: ReadonlyMap<unknown, Plan | undefined> = new Map(
+    index.interiors.flatMap(({ floors }) => floors.map(({ id }) => [id, findPlan(index, id)])),
+  );
   const layer: FootprintVectorLayer = new VectorLayer({
     source: new VectorSource({ features }),
     zIndex: FOOTPRINT_LAYER_Z,
     properties: { overlay: FOOTPRINT_OVERLAY },
-    style: (feature) => (feature.getId() === layer.get(HOVERED_FLOOR) ? hover : rest),
+    style: (feature, resolution) => {
+      const plan = plans.get(feature.getId());
+      if (layer.get(INDOOR) === true && plan !== undefined && drawnAt(plan, resolution)) {
+        return ghost;
+      }
+      return feature.getId() === layer.get(HOVERED_FLOOR) ? hover : rest;
+    },
   });
   return layer;
 }
 
 export function setFootprintHover(layer: FootprintVectorLayer, floor: FloorId | undefined): void {
   layer.set(HOVERED_FLOOR, floor, true);
+  layer.changed();
+}
+
+export function setFootprintIndoor(layer: FootprintVectorLayer, indoor: boolean): void {
+  layer.set(INDOOR, indoor, true);
   layer.changed();
 }

@@ -6,7 +6,7 @@ import { render } from "vitest-browser-react";
 import { App } from "../../src/App.tsx";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { createAppRouter } from "../../src/router.tsx";
-import { expectHover, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
+import { expectHover, fill, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
 import { Registrations, resetHotkeys } from "../hotkeys.tsx";
 import {
@@ -283,6 +283,8 @@ test("[ and ] switch floors inside the dialog and Escape leaves the selected pla
   const entries = history.length;
   await userEvent.keyboard("]");
   await expect.poll(() => param("floor")).toBe("house.2");
+  // The plan keeps its name on every level.
+  await expect.element(dialog("Entrance")).toBeVisible();
   await expect.element(floorButton(1)).toHaveAttribute("aria-pressed", "false");
   await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true");
   await expect.element(registrations()).toHaveTextContent(registered(["floorDown"]));
@@ -446,4 +448,51 @@ test("deselecting a place with the keyboard returns focus to the map", async () 
   await userEvent.keyboard("{Enter}");
   await expect.element(card()).not.toBeInTheDocument();
   await expect.element(map()).toHaveFocus();
+});
+
+const levelButton = (number: number) =>
+  page
+    .getByRole("group", { name: en.interior.levels })
+    .getByRole("button", { name: fill(en.interior.level, { number }) });
+
+test("with indoor maps [ and ] step the levels of the plan in view, without a dialog", async () => {
+  localStorage.setItem("atlas.interiorsOnMap", "true");
+  await open("/fixture-land?x=-100&y=-150&res=0.5");
+  await expect.element(levelButton(1)).toHaveAttribute("aria-pressed", "true");
+  blur();
+  await expect.element(registrations()).toHaveTextContent(registered(["floorUp", ...PAGE_KEYS]));
+  await userEvent.keyboard("]");
+  await expect.poll(() => param("floor")).toBe("house.2");
+  await expect.element(levelButton(2)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  // "[[" types one "[", as the keyboard syntax escapes it.
+  await userEvent.keyboard("[[");
+  await expect.poll(() => param("floor")).toBe("house.1");
+  await expect.element(levelButton(1)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("with indoor maps a pan off the plan drops its level from the URL", async () => {
+  localStorage.setItem("atlas.interiorsOnMap", "true");
+  await open("/fixture-land?x=-100&y=-150&res=0.5&floor=house.2");
+  await expect.element(levelButton(2)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.poll(() => map().element().querySelector("canvas")).not.toBeNull();
+  map().element().focus({ preventScroll: true });
+  await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+  await expect.poll(() => param("floor")).toBeNull();
+  await expect
+    .element(page.getByRole("group", { name: en.interior.levels }))
+    .not.toBeInTheDocument();
+});
+
+test("with indoor maps a link to a level flies to its plan and shows that level", async () => {
+  localStorage.setItem("atlas.interiorsOnMap", "true");
+  await open("/fixture-land?x=100&y=50&res=0.5&floor=house.2");
+  await expect.element(levelButton(2)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => Math.abs(Number(param("x")) + 100)).toBeLessThan(5);
+  expect(param("floor")).toBe("house.2");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expectHover(levelButton(1));
+  await expectHover(page.getByRole("button", { name: en.interior.openPlan }));
+  await expectHover(page.getByText(en.interior.onMap, { exact: true }));
 });

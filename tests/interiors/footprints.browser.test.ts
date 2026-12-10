@@ -3,7 +3,11 @@ import { Style } from "ol/style";
 import { expect, test } from "vitest";
 import "../../src/index.css";
 import { FloorId } from "../../src/data/schema.ts";
-import { createFootprintLayer, setFootprintHover } from "../../src/interiors/footprints.ts";
+import {
+  createFootprintLayer,
+  setFootprintHover,
+  setFootprintIndoor,
+} from "../../src/interiors/footprints.ts";
 import { readMapTokens } from "../../src/map/tokens.ts";
 import { FOOTPRINT_OVERLAY } from "../../src/map/selection.ts";
 import { floor, index, interior, rect } from "../builders.ts";
@@ -66,4 +70,23 @@ test("a footprint is a 1 px line in the outline token, and 2 px in the accent to
   ]);
   setFootprintHover(layer, undefined);
   expect(stroke("house.2")).toEqual([tokens.outline, 1]);
+});
+
+test("with indoor maps a drawn plan's footprint loses its line but still takes clicks", () => {
+  const layer = createFootprintLayer(index([HOUSE]));
+  const tokens = readMapTokens(document.documentElement);
+  const style = (resolution: number) => {
+    const found = layer.getStyleFunction()!(
+      layer.getSource()!.getFeatureById("house.1")!,
+      resolution,
+    );
+    if (!(found instanceof Style)) throw new Error("Expected a footprint style");
+    return [found.getStroke()?.getColor(), found.getFill() === null ? "no fill" : "fill"];
+  };
+  setFootprintIndoor(layer, true);
+  // A building is drawn from 0.5 m per pixel in (docs/ui.md, 6.16).
+  expect(style(0.5)).toEqual([undefined, "fill"]);
+  expect(style(1)).toEqual([tokens.outline, "fill"]);
+  setFootprintIndoor(layer, false);
+  expect(style(0.5)).toEqual([tokens.outline, "fill"]);
 });

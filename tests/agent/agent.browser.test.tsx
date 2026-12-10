@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { fill } from "../browser.ts";
+import { fill, quiet, serve } from "../browser.ts";
 import {
   card,
   dialog,
@@ -18,7 +18,7 @@ import {
   showing,
 } from "../open-app.ts";
 import { Q1, Q2 } from "../quests/data.ts";
-import { CROSSING, DOOR, openRegion, param, prepare } from "./fixture.ts";
+import { CROSSING, DOOR, FILES, openRegion, param, prepare } from "./fixture.ts";
 
 beforeEach(prepare);
 afterEach(async () => {
@@ -138,10 +138,38 @@ test("an agent zooms the whole plan and follows its entrance back to the map", a
   );
   await expect.poll(scale).toBe(fitted);
 
-  await act({ ref: fill(en.interior.entranceAt, { number: 1 }), action: "press" });
+  await act({
+    ref: fill(en.interior.pinOnLevel, { name: "Entrance", number: 1 }),
+    action: "press",
+  });
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await expect.poll(() => param("floor")).toBeNull();
   expect(param("sel")).toBe(DOOR);
+});
+
+test("an agent picks a place from the plan's list and lands on it on the map", async () => {
+  // The signpost stands on the house's upper floor here, so the plan lists it.
+  const features = FILES["/data/regions/fixture-land/features.0000000000000000.json"] as {
+    readonly features: ReadonlyArray<{ readonly id: string }>;
+  };
+  serve({
+    ...FILES,
+    "/data/regions/fixture-land/features.0000000000000000.json": {
+      ...features,
+      features: features.features.map((feature) =>
+        feature.id === CROSSING ? { ...feature, floorId: "house.2" } : feature,
+      ),
+    },
+  });
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
+  await expect.element(dialog("Entrance")).toBeVisible();
+  await act({
+    ref: fill(en.interior.pinOnLevel, { name: "Fixture Crossing", number: 2 }),
+    action: "press",
+  });
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.poll(() => param("sel")).toBe(CROSSING);
+  expect(param("floor")).toBeNull();
 });
 
 test("an agent turns indoor maps on, picks a level and turns them off", async () => {
@@ -159,11 +187,26 @@ test("an agent turns indoor maps on, picks a level and turns them off", async ()
     .element(levels().getByRole("button", { name: fill(en.interior.level, { number: 2 }) }))
     .toHaveAttribute("aria-pressed", "true");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  await act({ ref: fill(en.interior.level, { number: 1 }), action: "toggle" });
-  await expect.poll(() => param("floor")).toBe("house.1");
+  await act({ ref: en.interior.openPlan, action: "press" });
+  await expect.element(dialog()).toBeVisible();
+  await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true");
+  await act({ ref: "dialog", action: "press", args: [en.interior.close] });
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.poll(() => param("floor")).toBe("house.2");
 
+  // Not even for one frame: the drawn level must not open as the floor dialog.
+  let dialogs = 0;
+  const watch = new MutationObserver(() => {
+    if (document.querySelector('[role="dialog"]') !== null) dialogs++;
+  });
+  watch.observe(document.body, { childList: true, subtree: true });
   await act({ ref: en.interior.onMap, action: "setChecked", args: [false] });
   await expect.element(levels()).not.toBeInTheDocument();
+  await expect.poll(() => param("floor")).toBeNull();
+  await quiet();
+  watch.disconnect();
+  expect(dialogs).toBe(0);
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 
 const option = (name: string, number: number) => fill(en.filters.option, { name, number });

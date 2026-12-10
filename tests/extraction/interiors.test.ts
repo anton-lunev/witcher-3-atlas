@@ -27,6 +27,8 @@ const HUT_B = "A0000000-00000000-00000000-00000002";
 const HOUSE = "B0000000-00000000-00000000-00000001";
 const CAVE = "C0000000-00000000-00000000-00000001";
 const LOST = "D0000000-00000000-00000000-00000001";
+const TUNNEL_1 = "D0000000-00000000-00000000-00000002";
+const TUNNEL_2 = "D0000000-00000000-00000000-00000003";
 const VAULT = "90000000-00000000-00000000-00000001";
 const HUT_FLOOR = "E0000000-00000000-00000000-00000001";
 const HOUSE_FLOOR_1 = "E0000000-00000000-00000000-00000002";
@@ -87,7 +89,7 @@ const pixelsOf = async (path: string) => {
   return { size: [width, height], at };
 };
 
-test("the collector finds the six interiors, two of them through one template that is read once", () => {
+test("the collector finds the eight interiors, two of them through one template that is read once", () => {
   const game = openGame(gameRoot);
   const collector = createInteriorCollector(game);
   expect(scanLayers(game, ["fixture_land"], [collector.visitor])).toBe(5);
@@ -103,12 +105,14 @@ test("the collector finds the six interiors, two of them through one template th
   ).toEqual([
     [CAVES, 1, CAVE, false, [2]],
     [CAVES, 3, LOST, false, [4]],
+    [CAVES, 5, TUNNEL_1, false, [6]],
+    [CAVES, 7, TUNNEL_2, false, [8]],
     [VAULTS, 1, VAULT, false, [2]],
     [HOUSES, 1, HOUSE, false, [2, 3]],
     [HUTS, 1, HUT_A, true, [2]],
     [HUTS, 2, HUT_B, true, [2]],
   ]);
-  expect(sources[4]!.areas[0]).toBe(sources[5]!.areas[0]);
+  expect(sources[6]!.areas[0]).toBe(sources[7]!.areas[0]);
   expect(sources.every((source) => /^[0-9a-f]{16}$/.test(source.layerHash))).toBe(true);
   expect(sources[0]!.layerHash).toBe(sources[1]!.layerHash);
   const textures = openTextureCache(game.textureCache);
@@ -118,6 +122,8 @@ test("the collector finds the six interiors, two of them through one template th
     "fixture_house_2",
     "fixture_hut",
     "fixture_quest_vault",
+    "fixture_tunnel_1",
+    "fixture_tunnel_2",
   ]);
   textures.close();
   game.close();
@@ -156,6 +162,8 @@ test("the run writes the fixture's interiors with their floors and entrances", (
     [HOUSE, "component", "stored", HOUSES, 1],
     [CAVE, "entity", "stored", CAVES, 1],
     [LOST, "entity", "stored", CAVES, 3],
+    [TUNNEL_1, "entity", "stored", CAVES, 5],
+    [TUNNEL_2, "entity", "stored", CAVES, 7],
   ]);
   expect(
     floors.map((each) => [
@@ -169,15 +177,30 @@ test("the run writes the fixture's interiors with their floors and entrances", (
       round(each.centre.y),
       round(each.yaw),
       each.metresPerPixel,
+      each.level,
     ]),
   ).toEqual([
-    [`${VAULT}.${TRIGGER}`, "fixture_quest_vault", 320, 320, 0, 10, 170, -170, 0, 0.125],
-    [`${HUT_A}.${HUT_FLOOR}`, "fixture_hut", 64, 48, 10, 13, -179, -80, 0, 0.125],
-    [`${HUT_B}.${HUT_FLOOR}`, "fixture_hut", 64, 48, 12, 15, -140, -79, 90, 0.125],
-    [`${HOUSE}.${HOUSE_FLOOR_1}`, "fixture_house_1", 48, 48, 20, 22.75, -100, -150, 90, 0.125],
-    [`${HOUSE}.${HOUSE_FLOOR_2}`, "fixture_house_2", 64, 64, 23, 26, -100, -150, 90, 0.125],
-    [`${CAVE}.${TRIGGER}`, "fixture_cave", 480, 320, -5, 5, -80, -100, 0, 0.125],
-    [`${LOST}.${TRIGGER}`, "fixture_missing", undefined, undefined, 0, 4, -180, -180, 0, 0.125],
+    [`${VAULT}.${TRIGGER}`, "fixture_quest_vault", 320, 320, 0, 10, 170, -170, 0, 0.125, 0],
+    [`${HUT_A}.${HUT_FLOOR}`, "fixture_hut", 64, 48, 10, 13, -179, -80, 0, 0.125, 0],
+    [`${HUT_B}.${HUT_FLOOR}`, "fixture_hut", 64, 48, 12, 15, -140, -79, 90, 0.125, 0],
+    [`${HOUSE}.${HOUSE_FLOOR_1}`, "fixture_house_1", 48, 48, 20, 22.75, -100, -150, 90, 0.125, 0],
+    [`${HOUSE}.${HOUSE_FLOOR_2}`, "fixture_house_2", 64, 64, 23, 26, -100, -150, 90, 0.125, 1],
+    [`${CAVE}.${TRIGGER}`, "fixture_cave", 480, 320, -5, 5, -80, -100, 0, 0.125, 0],
+    [
+      `${LOST}.${TRIGGER}`,
+      "fixture_missing",
+      undefined,
+      undefined,
+      0,
+      4,
+      -180,
+      -180,
+      0,
+      0.125,
+      undefined,
+    ],
+    [`${TUNNEL_1}.${TRIGGER}`, "fixture_tunnel_1", 128, 128, 0, 6, -24, 30, 0, 0.125, 0],
+    [`${TUNNEL_2}.${TRIGGER}`, "fixture_tunnel_2", 128, 128, 0, 6, -8, 30, 0, 0.125, 0],
   ]);
   expect(
     index.interiors.flatMap((interior) =>
@@ -208,6 +231,8 @@ test("floor pictures are lossless WebP files in one hashed folder, one per pictu
     "fixture_house_2.webp",
     "fixture_hut.webp",
     "fixture_quest_vault.webp",
+    "fixture_tunnel_1.webp",
+    "fixture_tunnel_2.webp",
   ]);
   expect(floor(`${HUT_A}.${HUT_FLOOR}`).image.path).toBe(`${folders[0]}/fixture_hut.webp`);
   expect(floor(`${HUT_B}.${HUT_FLOOR}`).image.path).toBe(`${folders[0]}/fixture_hut.webp`);
@@ -226,6 +251,36 @@ test("floor pictures are lossless WebP files in one hashed folder, one per pictu
   ]);
 });
 
+test("the extractor joins a level of two pieces into one seamless picture and puts the pin inside on its floor", async () => {
+  expect(index.levelImages).toEqual([
+    {
+      interior: TUNNEL_1,
+      level: 0,
+      image: {
+        path: expect.stringMatching(/^plans-[0-9a-f]{16}\/[0-9a-f]{16}\.webp$/),
+        width: 256,
+        height: 128,
+      },
+      centre: { x: -16, y: 30 },
+      metresPerPixel: 0.125,
+    },
+  ]);
+  const joined = await pixelsOf(index.levelImages?.[0]?.image.path ?? "missing");
+  // The west piece's colour, the east piece's, and the east piece's own transparent corner.
+  expect([joined.size, joined.at(64, 64), joined.at(192, 64), joined.at(129, 1)]).toEqual([
+    [256, 128],
+    [255, 255, 0, 255],
+    [0, 255, 255, 255],
+    [0, 0, 0, 0],
+  ]);
+  const { features } = readJson(join(detail.regionDir, detail.manifest.files.features)) as {
+    readonly features: ReadonlyArray<{ readonly pinType: string; readonly floorId?: string }>;
+  };
+  expect(
+    features.flatMap(({ pinType, floorId }) => (floorId === undefined ? [] : [[pinType, floorId]])),
+  ).toEqual([["Whetstone", `${TUNNEL_1}.${TRIGGER}`]]);
+});
+
 test("the coverage report counts floors, entrances and pictures, and names what is missing", () => {
   expect(detail.coverage.sources.filter((row) => row.family.startsWith("interior"))).toEqual([
     {
@@ -241,20 +296,27 @@ test("the coverage report counts floors, entrances and pictures, and names what 
       emitted: 4,
       skipped: [{ reason: "farther-than-15-m", count: 1 }],
     },
-    { family: "interior-textures", found: 5, emitted: 5, skipped: [] },
+    { family: "interior-textures", found: 7, emitted: 7, skipped: [] },
     {
       family: "interiors",
-      found: 7,
-      emitted: 6,
+      found: 9,
+      emitted: 8,
       skipped: [{ reason: "missing-texture", count: 1 }],
     },
     {
       family: "interiors",
       region: "fixture-land",
-      found: 7,
-      emitted: 6,
+      found: 9,
+      emitted: 8,
       skipped: [{ reason: "missing-texture", count: 1 }],
     },
+  ]);
+  const plans = detail.coverage.sources.filter(
+    (row) => row.family === "indoor-pins" || row.family === "plan-level-images",
+  );
+  expect(plans.filter((row) => row.region === "fixture-land")).toEqual([
+    { family: "indoor-pins", region: "fixture-land", found: 1, emitted: 1, skipped: [] },
+    { family: "plan-level-images", region: "fixture-land", found: 1, emitted: 1, skipped: [] },
   ]);
   expect(detail.coverage.unresolved.filter((row) => row.kind.startsWith("interior"))).toEqual([
     {

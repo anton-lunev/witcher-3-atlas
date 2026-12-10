@@ -83,6 +83,11 @@ export function useRegionSearch(): {
   readonly search: RegionSearch;
   readonly historyState: RegionHistory | undefined;
   readonly setSearch: (patch: Partial<RegionSearch>, options?: SearchWriteOptions) => void;
+  // The same write, for a caller that acts once the URL has it.
+  readonly writeSearch: (
+    patch: Partial<RegionSearch>,
+    options?: SearchWriteOptions,
+  ) => Promise<void>;
   readonly openFloor: (floor: FloorId, feature?: FeatureId) => void;
   readonly closeFloor: () => void;
 } {
@@ -113,6 +118,7 @@ export function useRegionSearch(): {
     search,
     historyState,
     setSearch: (patch, options) => void navigateSearch(patch, options),
+    writeSearch: (patch, options) => navigateSearch(patch, options),
     openFloor: (floor, feature) => void openFloor(floor, feature),
     closeFloor: () => {
       const { location } = history;

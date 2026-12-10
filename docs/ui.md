@@ -510,11 +510,21 @@ Built from the panel frame and fill, the picture inside at its own aspect ratio,
 
 Hover. The preview action lightens the panel fill and brightens its label.
 
+With indoor maps on (section 6.16) a plan drawn on the map shows no preview: it would only cover the plan. A tap on a drawn plan opens the interior dialog at the level the map shows instead of pinning a preview.
+
 ### 6.10 Interior dialog
 
 The game's message dialog (overlay 400): body `#0e0d0c` at 0.949 in `frameDialog`, the header bitmap (512 × 64), the title 24 px `#888478` centred and upper case (`ConfirmationPopup`), the message 24 px `#eddec1` centred; the input area (`frameInputArea`) holds the buttons. The height is the message's y + textHeight + 10 (`HEIGHT_PADDING`). At most 720 px wide (Plan 04). Measured from the top of the frame (`mcBackground`, y −1.35 in the movie): the header bitmap 512 × 64 at y −2.1, 2.1 px of it above the frame and drawn over it, centred (the game's x 1.1 in a 513.55 px frame); the title's baseline at 40.76 px and the message's first baseline at 100.06 px (the fields at y 17.55 and 76.85, then the 2 px gutter and 18100 / 20480 × 24), lines 28.18 px apart (leading 2). The text keeps the game's 24 px on every screen (section 3.4), and each block starts at its first line's cap top (`text-box: trim-start cap alphabetic`), so its baseline does not depend on the face's ascent. The first version put the header 2.1 px low, the title 1.9 px high and the message 14.5 px high (Plan 04 Task 16). Floor buttons are the atlas's buttons with `aria-pressed`, the label's baseline the region box's (section 12). Backdrop `#000000` at 0.898, no blur, no animation. Escape closes it and returns focus to the opener (tested).
 
 Hover. Floor choices and Close lighten the panel fill and brighten their labels.
+
+**The whole plan.** The dialog shows the whole plan a floor belongs to, not one picture. The game cuts a cave into separately triggered pieces, each its own interior. The atlas joins entity-kind pieces that share their layer and picture name stem (the name without its trailing number) and whose picture boxes lie within 10 m of each other (`GROUP_GAP_METRES`). A component-kind building is already one plan. The plan's levels come from the extractor (section 6.16). For data without them, the fallback rule stacks two floors when the smaller footprint lies at least half inside the larger (`STACKED_SHARE` 0.5) and the larger is at most 3 times its area (`STACKED_AREA_RATIO`). The ratio keeps a small piece inside a cave piece's loose trigger box on the same level. The floor buttons then step levels, and the title stays the selected place's name on every level.
+
+**The plan view.** The pictures of the level shown sit in a draggable, zoomable viewport, 384 px tall (560 px from 64 rem). The other levels lie under it as ghosts at 0.2 opacity in grey. A level of several pieces is the extractor's seamless picture where there is one (section 6.16). Otherwise the pieces are drawn again with a fill-only filter that drops their black outlines, so a seam where two pieces meet is painted over. The view first fits the plan at 95% of the viewport, at most 3 times the picture's pixels: a small building's picture is 48 px, and past three times it is only blur. The zoom buttons step by 1.5, the wheel by 1.2. The view goes from half the fitted scale to 4 times, or to the fitted scale if that is larger, and the button at a limit is disabled. A drag moves the plan, two fingers pan and zoom, the arrow keys move it by 48 px, `+` and `-` zoom and `0` fits it. A visually hidden hint names these keys as the view's description. The view's centre stays on the plan, so a drag cannot lose it. The stage moves by one CSS `matrix()` transform on a composited layer, so a drag repaints no picture. Measured on the salt mine, eleven pieces zoomed in, six drag sweeps in headless Chromium: the earlier stage, moved by `left` and `top` with the fill filter on every piece, spent 3.4 s rasterising; the transform with the joined picture spends 0.07 s.
+
+**Entrances and places.** Each entrance pin of the plan is a button at its place, named after the pin and its level, such as "Entrance, level 1: show it on the map"; two of one name on one level are numbered. An entrance on another level is at half opacity. Under the view, the plan lists the pins standing inside it, level by level, in rows like the search results (35 px, two columns from 40 rem), each with its map symbol at its own size, cropped to 36 px because the game's symbols carry a wide clear margin, and its name; the list of a level not shown is at 0.6 opacity. A click on an entrance or a listed place closes the dialog, selects that pin and moves the map to it at the current zoom.
+
+Hover. The zoom buttons light the panel fill and brighten the icon, as the atlas's other icon buttons do. An entrance brightens (1.5). A listed place's row lightens and brightens its name, as a search result does.
 
 ### 6.11 Shortcut list
 
@@ -579,6 +589,37 @@ Rows of the legend (section 6.5), one per quest type, with the type's accent bar
 | No route (`notFound.message`) | Plan 01 | The same, with the home link |
 | No map data (`home.noData`) | Plan 03 | The same |
 | An unavailable layer | Plan 03 | Section 6.6 |
+
+Not prototyped; composed from prototyped elements.
+
+### 6.16 Indoor maps
+
+Indoor maps draw the plans in place on the map, as a street map draws a building's floors. The check box row "Indoor maps" (the shortcut list's check box row, section 6.11) turns them on; the choice is stored. Off by default.
+
+**When a plan is drawn.** A cave from 1.5 m per screen pixel in (`CAVE_MAX_RESOLUTION`), a building from 0.5 (`BUILDING_MAX_RESOLUTION`). At 1.5 a 90 m cave such as the werewolf lair is 60 screen px, large enough to read its passages. A house's picture is about 8 m: at 0.5 it is 16 px, and further out it is only a speck over the artwork. The map's closest zoom is half the finest tile resolution, so both thresholds are reachable in every region. Pictures are drawn at 0.85 opacity, so the land above still shows through, under the footprints and the pins.
+
+**Levels on the map.** Each plan shows one level: the plan under the view's centre (the smallest when several overlap, so a house inside a cave's box wins) shows the level picked for it, every other plan its lowest. Beside the map, 10 px from the stage's left edge (416 px from 64 rem, clear of the legend), the plan in focus gets a vertical level picker, highest first, with the level number formatted for the language, and an "Open plan" button that opens the interior dialog at the level shown. `[` and `]` step the levels of the plan in focus as they step the dialog's floors.
+
+**The URL.** With indoor maps on, `floor` is the level drawn on the map, not an open dialog. The dialog opens only from a history entry the opening pushed, so Back closes it and lands on the level seen. A link or a reload with `floor` flies to its plan and shows that level. A pan off the plan drops `floor` from the URL, so the URL never names a plan the map does not show; the first plan change after a fly is its landing and keeps it. Turning indoor maps off removes `floor` from the URL first, so the level shown never pops up as the dialog.
+
+**Footprints.** A drawn plan's footprints lose their outline but keep a transparent fill, so a click on a drawn plan still opens it, at the level the map shows. The hover preview stays quiet there (section 6.9).
+
+**Big pictures.** Each picture is a feature whose geometry is the picture's rectangle, so the source finds a big cave by its whole extent. OpenLayers also drops a picture whose anchor lies outside the view grown by the layer's `renderBuffer`, so the buffer is the farthest corner of the largest picture in pixels at the closest zoom.
+
+**The level rule.** The extractor gives every floor of a plan its level from the pictures' drawn pixels; the trigger boxes are too loose to tell storeys from neighbours. Two pieces are compared on a 0.5 m world grid (`SAMPLE_METRES`); a pixel counts as drawn above alpha 16. Overlap is the share of the smaller piece's drawn points that the other also draws; difference is the mean channel difference out of 255 where both draw.
+
+| Kind | Stacked when |
+|---|---|
+| Building (component kind) | Height ranges overlap by at most 1 m, and overlap is at least 0.2: an attic may cover a third of the floor below |
+| Cave (entity kind) | Overlap at least 0.4, and either difference at least 25, or the height ranges overlap by at most 1 m with overlap at least 0.8 and difference at least 12 |
+
+A cave's pieces repeat a stretch of their neighbour's border at overlapping heights, drawn the same; they differ where one passage runs over another. The second cave clause keeps the storeys of entity-kind buildings, such as Oriana's house, that are drawn alike. A piece's level is the length of the longest chain of stacked pieces below it, lowest first. Against the earlier box rule, 44 of 279 plans of two or more pieces change their level count over all regions; q111's cave becomes one level, the noonwraith tower keeps its six storeys. A difference of 25 for all kinds would merge house storeys and change 79 plans.
+
+**Joined level pictures.** For a level of two or more pieces at yaw 0 and one scale, the extractor writes one lossless WebP: the pieces at their nearest whole pixel, lowest first, then each piece's fill again with its alpha times clamp(5 (r + g + b) / 255 − 1), which drops the dark outline. It is the dialog's fill filter baked once, so the map and the dialog show the cave without seams and without a filter at run time. Turned pieces, which only buildings have, keep the filter.
+
+**Indoor pins.** The extractor gives a pin that stands inside a plan the floor it stands on: inside the footprint and height range, and within 1 m of a drawn pixel of that floor's picture, which drops pins in the loose box around a cave. Where several floors qualify the narrowest height range wins. An entrance stands on the threshold and gets no floor. The app keeps the level each plan shows in a shared atom, and a plain helper gives a pin's plan and level, for the map's pins to follow the levels.
+
+Hover. The level buttons and "Open plan" are the atlas's text buttons. The check box row brightens its label and its check box together.
 
 Not prototyped; composed from prototyped elements.
 

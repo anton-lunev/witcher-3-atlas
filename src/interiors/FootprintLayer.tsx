@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { FloorId, InteriorIndex } from "../data/schema.ts";
 import { useMap } from "../map/MapContext.ts";
 import { interiorsOnMapAtom } from "../state/preferences.ts";
-import { createFootprintLayer, setFootprintHover } from "./footprints.ts";
+import { createFootprintLayer, setFootprintHover, setFootprintIndoor } from "./footprints.ts";
 
 export function FootprintLayer(props: {
   readonly index: InteriorIndex;
@@ -21,9 +21,8 @@ export function FootprintLayer(props: {
   useEffect(() => {
     setFootprintHover(layer, props.hovered);
   }, [layer, props.hovered]);
-  // With indoor maps the plans themselves are on the map: no squares, no hover preview.
   useEffect(() => {
-    layer.setVisible(!indoor);
+    setFootprintIndoor(layer, indoor);
   }, [layer, indoor]);
   return null;
 }

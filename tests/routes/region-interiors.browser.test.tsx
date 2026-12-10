@@ -383,7 +383,9 @@ test("on a phone a step to another page starts at the top, and Back puts the reg
 test("an entrance on the plan closes it, selects the entrance's pin and keeps the camera's zoom", async () => {
   await open("/fixture-land?x=-60&y=-60&res=0.5&floor=house.2");
   await expect.element(dialog()).toBeVisible();
-  await page.getByRole("button", { name: fill(en.interior.entranceAt, { number: 1 }) }).click();
+  await page
+    .getByRole("button", { name: fill(en.interior.pinOnLevel, { name: "Entrance", number: 1 }) })
+    .click();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await expect.poll(() => param("sel")).toBe(DOOR);
   expect(param("floor")).toBeNull();

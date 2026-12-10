@@ -36,6 +36,7 @@ import { FootprintLayer } from "../interiors/FootprintLayer.tsx";
 import { InteriorDialog } from "../interiors/InteriorDialog.tsx";
 import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
 import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
+import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { entranceFloors, findFloor } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
@@ -54,12 +55,7 @@ import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
 import { ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
-import {
-  filtersAtom,
-  interiorsOnMapAtom,
-  lastViewAtom,
-  spoilersAtom,
-} from "../state/preferences.ts";
+import { filtersAtom, lastViewAtom, spoilersAtom } from "../state/preferences.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
 import { TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
@@ -122,7 +118,6 @@ function RegionPage(): ReactNode {
   const legend = successOf(useDataAtom(legendAtom));
   const art = usePinArt(id, usePixelRatio());
   const filters = useAtomValue(filtersAtom);
-  const indoorMaps = useAtomValue(interiorsOnMapAtom);
   const spoilers = useAtomValue(spoilersAtom);
   const [lastView, setLastView] = useAtom(lastViewAtom(id));
   const [map, setMap] = useState<OlMap>();
@@ -151,6 +146,14 @@ function RegionPage(): ReactNode {
   const selected = features?.find((feature) => feature.id === search.sel);
   const selectedLabel =
     selected === undefined ? undefined : featureLabel(selected, strings, legend);
+  const indoor = useIndoorFloor({
+    index,
+    map,
+    features,
+    selected: selected?.id,
+    labelOf: (feature) => featureLabel(feature, strings, legend),
+    artOf: (pinType) => art?.symbols.get(pinType),
+  });
   const journalClearance = questsOpen && selectedLabel !== undefined;
   // Reflowing card titles and actions change the journal's clearance.
   useLayoutEffect(() => {
@@ -215,18 +218,11 @@ function RegionPage(): ReactNode {
     );
   const floors = index === undefined ? new Map<FeatureId, FloorId>() : entranceFloors(index);
   const selectedFloor = selected === undefined ? undefined : floors.get(selected.id);
-  // With indoor maps the floor in the URL is the level drawn on the map, not a dialog.
-  const open =
-    indoorMaps || index === undefined || search.floor === undefined
-      ? undefined
-      : findFloor(index, search.floor);
+  const { open } = indoor;
   // Back and Forward bypass the map's preview handlers.
   if (open !== undefined && preview !== undefined) setPreview(undefined);
   const previewFloor =
     index === undefined || preview === undefined ? undefined : findFloor(index, preview.floor);
-  const interiorName = open?.interior.entrances.some(({ featureId }) => featureId === selected?.id)
-    ? selectedLabel
-    : undefined;
   const focusSearch = () => searchField.current?.focus();
   const toggleFilters = () => setFiltersOpen((open) => !open);
   const toggleQuests = () => {
@@ -255,8 +251,6 @@ function RegionPage(): ReactNode {
   };
   const nextLayer =
     availableLayers(region.manifest).length < 2 ? undefined : stepLayer(region.manifest, layer, 1);
-  const floorDown = open?.interior.floors[open.number - 2]?.id;
-  const floorUp = open?.interior.floors[open.number]?.id;
   const previewShown = previewFloor !== undefined;
   const dialogOpen = open !== undefined || helpOpen;
   let close: (() => void) | undefined;
@@ -276,14 +270,8 @@ function RegionPage(): ReactNode {
           close,
           layer: dialogOpen || nextLayer === undefined ? undefined : () => changeLayer(nextLayer),
           filters: dialogOpen || desktop ? undefined : toggleFilters,
-          floorDown:
-            floorDown === undefined
-              ? undefined
-              : () => setSearch({ floor: floorDown }, { replace: true }),
-          floorUp:
-            floorUp === undefined
-              ? undefined
-              : () => setSearch({ floor: floorUp }, { replace: true }),
+          floorDown: indoor.floorDown,
+          floorUp: indoor.floorUp,
           help: dialogOpen ? undefined : showHelp,
           quests: dialogOpen || quests === undefined ? undefined : toggleQuests,
         }}
@@ -449,10 +437,12 @@ function RegionPage(): ReactNode {
             <MapInteractions
               floorOf={(feature) => floors.get(feature)}
               onSelect={(feature) => setSearch({ sel: feature }, { replace: true })}
-              onOpen={openFloor}
+              onOpen={indoor.openFloor}
               onPreview={(target) => {
-                if (target === undefined) {
+                if (target === undefined || indoor.previewQuiet(target.floor)) {
                   setPreview(undefined);
+                  // A tap on a drawn plan has no preview to show, so it opens the plan.
+                  if (target?.pinned === true) indoor.openFloor(target.floor);
                   return;
                 }
                 const { floor, pinned, clientX, clientY } = target;
@@ -548,15 +538,13 @@ function RegionPage(): ReactNode {
       <InteriorDialog
         open={open}
         baseUrl={region.baseUrl}
-        name={interiorName}
+        name={indoor.name}
         markers={quest === undefined ? undefined : floorMarkers(quest, revealed, strings)}
         index={index}
-        entranceSymbol={art?.symbols.get("Entrance")}
-        onEntrance={({ featureId, position }) => {
-          setSearch({ sel: featureId, floor: undefined }, { replace: true });
-          if (map !== undefined) moveTo(map.getView(), [position.x, position.y]);
-        }}
-        onFloorChange={(floor) => setSearch({ floor }, { replace: true })}
+        entrances={indoor.entrances}
+        pins={indoor.pins}
+        onPin={indoor.showPin}
+        onFloorChange={indoor.changeFloor}
         onClose={closeFloor}
         finalFocus={() => {
           const opener = floorReturnFocus.current;

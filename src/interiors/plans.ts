@@ -3,7 +3,9 @@ import type {
   FloorId,
   Interior,
   InteriorFloor,
+  InteriorId,
   InteriorIndex,
+  PlanLevelImage,
   WorldPosition,
 } from "../data/schema.ts";
 import {
@@ -27,17 +29,22 @@ export interface PlanEntrance {
 }
 
 export interface Plan {
+  // The plan's first interior by ID: stable across builds and shared with the extractor.
+  readonly id: InteriorId;
   readonly interiors: ReadonlyArray<Interior>;
   // Lowest first; inside a level, lowest first, so a higher piece is drawn over a lower one.
   readonly levels: ReadonlyArray<ReadonlyArray<MappedFloor>>;
+  // Per level: the extractor's seamless picture of a level of several pieces, if it made one.
+  readonly images: ReadonlyArray<PlanLevelImage | undefined>;
   readonly floors: ReadonlyArray<InteriorFloor>;
   readonly entrances: ReadonlyArray<PlanEntrance>;
 }
 
-// Research on the real caves, .superpowers/sdd/2026-12-09-followups/caves-research.md.
-export const GROUP_GAP_METRES = 10;
-export const STACKED_SHARE = 0.5;
-export const STACKED_AREA_RATIO = 3;
+// docs/ui.md, 6.10: how far apart two pieces of one cave may lie, and the fallback level rule
+// for data without the extractor's levels.
+const GROUP_GAP_METRES = 10;
+const STACKED_SHARE = 0.5;
+const STACKED_AREA_RATIO = 3;
 const SAMPLES = 16;
 
 const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -66,6 +73,7 @@ function boxOf(points: ReadonlyArray<PlanePoint>): Box {
   };
 }
 
+// Exported for the extractor, which measures the same pictures.
 export function pictureCorners(floor: MappedFloor): ReadonlyArray<PlanePoint> {
   const yaw = floor.yaw * RADIANS_PER_DEGREE;
   const halfW = (floor.image.width * floor.metresPerPixel) / 2;
@@ -127,9 +135,16 @@ export function stacked(a: InteriorFloor, b: InteriorFloor): boolean {
   );
 }
 
-export function levelsOf(
-  floors: ReadonlyArray<MappedFloor>,
-): ReadonlyArray<ReadonlyArray<MappedFloor>> {
+// The extractor's levels when every piece has one; otherwise footprints stacked in plan.
+function levelsOf(floors: ReadonlyArray<MappedFloor>): ReadonlyArray<ReadonlyArray<MappedFloor>> {
+  if (floors.length > 0 && floors.every((floor) => floor.level !== undefined)) {
+    const byLevel: Array<Array<MappedFloor>> = [];
+    for (const floor of floors.toSorted(byHeight)) {
+      const level = floor.level ?? 0;
+      byLevel[level] = [...(byLevel[level] ?? []), floor];
+    }
+    return byLevel.filter((members) => members.length > 0);
+  }
   const levels: Array<Array<MappedFloor>> = [];
   for (const floor of floors.toSorted(byHeight)) {
     const level = levels.find((members) => members.every((member) => !stacked(member, floor)));
@@ -179,9 +194,15 @@ function groupInteriors(index: InteriorIndex): ReadonlyArray<ReadonlyArray<Inter
   return [...groups.values()];
 }
 
-function planOf(index: InteriorIndex, interiors: ReadonlyArray<Interior>): Plan {
+function planOf(
+  index: InteriorIndex,
+  interiors: ReadonlyArray<Interior>,
+  images: ReadonlyMap<string, PlanLevelImage>,
+): Plan {
   const floors = interiors.flatMap((interior) => interior.floors).toSorted(byHeight);
   const levels = levelsOf(floors.filter(isMapped));
+  const first = interiors.toSorted((a, b) => compareStrings(a.id, b.id))[0];
+  if (first === undefined) throw new Error("a plan without an interior");
   const pins = new Map<FeatureId, WorldPosition>();
   for (const entrance of index.interiors.flatMap((interior) => interior.entrances)) {
     pins.set(entrance.featureId, entrance.position);
@@ -200,7 +221,14 @@ function planOf(index: InteriorIndex, interiors: ReadonlyArray<Interior>): Plan 
       return [{ featureId, position, level }];
     })
     .toSorted((a, b) => compareStrings(a.featureId, b.featureId));
-  return { interiors, levels, floors, entrances };
+  return {
+    id: first.id,
+    interiors,
+    levels,
+    images: levels.map((_, level) => images.get(`${first.id}\n${level}`)),
+    floors,
+    entrances,
+  };
 }
 
 const plans = new WeakMap<InteriorIndex, Map<FloorId, Plan>>();
@@ -209,8 +237,12 @@ function plansByFloor(index: InteriorIndex): Map<FloorId, Plan> {
   const known = plans.get(index);
   if (known !== undefined) return known;
   const byFloor = new Map<FloorId, Plan>();
+  const images = new Map(
+    (index.levelImages ?? []).map((image) => [`${image.interior}\n${image.level}`, image]),
+  );
   for (const group of groupInteriors(index)) {
-    const plan = planOf(index, group);
+    if (group.length === 0) continue;
+    const plan = planOf(index, group, images);
     for (const floor of plan.floors) byFloor.set(floor.id, plan);
   }
   plans.set(index, byFloor);
@@ -273,6 +305,20 @@ export function levelOfFloor(plan: Plan, floor: FloorId): number {
   );
 }
 
+// For the map's layers, without React: the plan and level of an indoor pin's floor.
+export function indoorLevel(
+  index: InteriorIndex,
+  floor: FloorId,
+): { readonly plan: Plan; readonly level: number } | undefined {
+  const plan = findPlan(index, floor);
+  return plan === undefined ? undefined : { plan, level: levelOfFloor(plan, floor) };
+}
+
+// The floor to put in the URL for a level: its first piece.
+export function levelFloor(plan: Plan, level: number): FloorId | undefined {
+  return plan.levels[level]?.[0]?.id;
+}
+
 export interface PlacedPiece {
   readonly floor: MappedFloor;
   // Picture pixels in the plan's frame, the piece's top left corner before its rotation.
@@ -283,6 +329,8 @@ export interface PlacedPiece {
 }
 
 export interface PlanLayout {
+  // Degrees: the first piece's yaw, which the frame turns with.
+  readonly yaw: number;
   readonly width: number;
   readonly height: number;
   readonly pieces: ReadonlyArray<PlacedPiece>;
@@ -308,6 +356,7 @@ export function layoutPlan(pieces: ReadonlyArray<MappedFloor>): PlanLayout | und
     return { u: u - minU, v: v - minV };
   };
   return {
+    yaw: first.yaw,
     width: Math.ceil(Math.max(...corners.map(({ u }) => u)) - minU),
     height: Math.ceil(Math.max(...corners.map(({ v }) => v)) - minV),
     pieces: pieces.map((floor) => {

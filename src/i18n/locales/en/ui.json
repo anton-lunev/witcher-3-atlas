@@ -93,14 +93,18 @@
     "joined_other": "The whole map, joined from {{count}} parts",
     "planView": "Whole plan",
     "planViewRole": "draggable plan",
-    "entranceAt": "Entrance {{number}}: show it on the map",
+    "pinOnLevel": "{{name}}, level {{number}}: show it on the map",
+    "pinOnLevelNumbered": "{{name}} {{index}}, level {{number}}: show it on the map",
+    "pinsHeading": "Places inside",
+    "levelHeading": "Level {{number}}",
+    "planKeys": "Drag or use the arrow keys to move the plan, plus and minus to zoom, zero to fit it.",
+    "openPlan": "Open plan",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "zoomFit": "Show the whole plan",
     "onMap": "Indoor maps",
     "levels": "Indoor levels",
-    "level": "Indoor level {{number}}",
-    "levelShort": "{{number}}"
+    "level": "Indoor level {{number}}"
   },
   "search": {
     "label": "Search places",

@@ -3,7 +3,12 @@ import { join } from "node:path";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { StringId } from "../../src/data/schema.ts";
-import { buildFeatures, pinFeature, pinNameKey } from "../../tools/extract/features.ts";
+import {
+  buildFeatures,
+  pinFeature,
+  pinNameKey,
+  writeFeatures,
+} from "../../tools/extract/features.ts";
 import type { StringTable } from "../../tools/extract/locales.ts";
 import type { RawPin } from "../../tools/extract/pins.ts";
 import { discoverRegions } from "../../tools/extract/regions.ts";
@@ -78,9 +83,10 @@ test("the stage uses a custom name that the English table has", async () => {
   await withStageContext({ english, useString }, (context) => {
     const regionDir = join(context.dataDir, "regions", "fixture-land");
     const [region] = discoverRegions(context.game);
-    const result = buildFeatures(context, region!, regionDir);
-    expect(result.file).toMatch(/^features\.[0-9a-f]{16}\.json$/);
-    expect(existsSync(join(regionDir, result.file))).toBe(true);
+    const result = buildFeatures(context, region!);
+    const file = writeFeatures(region!, regionDir, result.features);
+    expect(file).toMatch(/^features\.[0-9a-f]{16}\.json$/);
+    expect(existsSync(join(regionDir, file))).toBe(true);
     expect(result.features.map((feature) => [feature.sourceTag, feature.nameStringId])).toEqual([
       ["Repair Table", "2147483700"],
       ["fixture_cave_back", undefined],

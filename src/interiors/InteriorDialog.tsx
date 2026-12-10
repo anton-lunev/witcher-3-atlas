@@ -10,13 +10,14 @@ import {
   DialogDescription,
   DialogTitle,
 } from "../components/ui/dialog.tsx";
-import type { FloorId, InteriorIndex, PinArt, WorldPosition } from "../data/schema.ts";
+import type { FloorId, InteriorIndex, WorldPosition } from "../data/schema.ts";
 import type { FloorMarker } from "../quests/model.ts";
 import { DIALOG_MESSAGE, DIALOG_TITLE, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameDialogPanel } from "../ui/GameDialog.tsx";
 import { isMapped, worldToFloor, type findFloor } from "./model.ts";
-import { findPlan, levelOfFloor, type PlanEntrance } from "./plans.ts";
+import { findPlan, levelOfFloor } from "./plans.ts";
 import { PlanView } from "./PlanView.tsx";
+import type { PlanPin } from "./useIndoorFloor.ts";
 
 export type OpenFloor = NonNullable<ReturnType<typeof findFloor>>;
 
@@ -87,8 +88,9 @@ interface InteriorPanelProps {
   readonly markers?: ReadonlyArray<FloorMarker> | undefined;
   // With the region's index the panel shows the whole plan the floor belongs to.
   readonly index?: InteriorIndex | undefined;
-  readonly entranceSymbol?: PinArt | undefined;
-  readonly onEntrance?: ((entrance: PlanEntrance) => void) | undefined;
+  readonly entrances?: ReadonlyArray<PlanPin> | undefined;
+  readonly pins?: ReadonlyArray<PlanPin> | undefined;
+  readonly onPin?: ((pin: PlanPin) => void) | undefined;
   readonly onFloorChange: (floor: FloorId) => void;
   readonly onClose: () => void;
 }
@@ -167,8 +169,9 @@ export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boo
             level={level}
             baseUrl={props.baseUrl}
             markers={props.markers}
-            entranceSymbol={props.entranceSymbol}
-            onEntrance={props.onEntrance}
+            entrances={props.entrances}
+            pins={props.pins}
+            onPin={props.onPin}
           />
         )}
         <div className="w3-frame-input-area flex justify-center p-2">
