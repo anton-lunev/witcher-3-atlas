@@ -728,10 +728,10 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       PinnedByGame: 114,
       TreasureHunt: 34,
     });
-    expect(containers.containers.filter((row) => row.notable !== undefined)).toHaveLength(179);
+    expect(containers.containers.filter((row) => row.notable !== undefined)).toHaveLength(178);
     // One-entry unique tables without a chance always give their item (Container loot, Randomness).
-    // The item ID Aerondight is named Maugrim (`item_name_maugrim`); Blood and Wine's sword,
-    // `Aerondight EP2`, is in no loot table, so no container holds it.
+    // The item ID Aerondight is named Maugrim (`item_name_maugrim`): two Velen chests hold it here and
+    // a third in Skellige. Blood and Wine's sword, `Aerondight EP2`, is in no loot table.
     const holding = (item: string) =>
       containers.containers.filter((row) =>
         row.notable?.some(
@@ -749,6 +749,23 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       ["Moonblade", 2, true],
       ["Harvall", 4, true],
       ["Aerondight", 2, true],
+    ]);
+    // A camp pin takes the camp's chest over nearer junk, and the visible chest over its hidden copy.
+    const campChest = (tag: string) => {
+      const owner = containers.containers.find((row) =>
+        row.pins?.some((pin) => pin === `velen-novigrad/BanditCampfire/${tag}`),
+      );
+      return owner === undefined
+        ? undefined
+        : containers.templates[owner.template]?.path.split("/").pop();
+    };
+    expect(
+      ["nml_mp_bm2", "nml_mp_de2", "ep1_poi09_mp", "ep1_poi09_mp_bugfix"].map(campChest),
+    ).toEqual([
+      "old_chest_muddy_container__militarycamp_bandits__everywhere.w2ent",
+      "chest_wooden_container__treasure__q3__novigrad.w2ent",
+      "ep1_poi_09_cont.w2ent",
+      "ep1_poi_09_cont.w2ent",
     ]);
     // Every hollow tree and beehive pin gets the loot of its container, and no container makes a second pin.
     const pinned = containers.containers.flatMap((row) => row.pins ?? []);

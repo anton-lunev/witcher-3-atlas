@@ -37,15 +37,24 @@ import { CERTAIN_CHANCE, type LootIndex, RELIC_QUALITY, guaranteedItems } from "
 import type { RegionSource } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
 
+/** The Bandit Camp pin, which prefers a container with treasure evidence over a nearer one. */
+export const CAMP_PIN = "BanditCampfire";
 /** The pin types of the game's treasure: each owns the container nearest to it (Container loot, Notable, N3). */
 export const TREASURE_PIN_TYPES: ReadonlySet<string> = new Set([
   "BossAndTreasure",
-  "BanditCampfire",
+  CAMP_PIN,
   "TreasureHuntMappin",
   "Contraband",
   "SpoilsOfWar",
   "PlayerStash",
 ]);
+/**
+ * A template named for treasure: the game's `__treasure__` chests, the camp chests
+ * (`lw_campfire_chest_*`, the `militarycamp_bandits` loot) and Toussaint's point-of-interest loot
+ * (`*_cont`). A camp pin prefers such a container over a nearer one (Container loot, Pins).
+ */
+export const TREASURE_TEMPLATE =
+  /__treasure__|lw_campfire_chest|militarycamp_bandits|_cont\.w2ent$/;
 /** How far from a treasure pin its container may be, metres in X and Y: the atlas's own choice, from the measured distances. */
 export const PIN_OWNERSHIP_METRES = 15;
 /** A placement repeats another of the same template within this distance, metres (C2). Hollow trees and beehives use `REPEAT_DISTANCE` of Collectibles. */
@@ -305,7 +314,20 @@ export function buildContainers(
   );
   const ids = drafts.map((_, at) => `${region.id}/${tags[at] ?? ""}`);
 
-  // N3: each treasure pin owns the nearest container within reach, preferring one in a layer that names the pin's code.
+  // Treasure evidence: the container holds a quest item or relic, is a treasure hunt's, or its
+  // template is named for treasure.
+  const evidence = drafts.map(
+    ({ placement, template, guaranteed }) =>
+      placement.className === TREASURE_HUNT_CLASS ||
+      TREASURE_TEMPLATE.test(template.path) ||
+      guaranteed.some(({ item }) => {
+        const known = loot.items.get(item);
+        return known !== undefined && (known.quest || (known.quality ?? 0) >= RELIC_QUALITY);
+      }),
+  );
+  // N3: each treasure pin owns a container within reach, preferring one in a layer that names the
+  // pin's code, then the nearest. A camp pin stands among the camp's clutter, so it first prefers a
+  // container with treasure evidence.
   const owners = new Map<
     number,
     Array<{ readonly featureId: string; readonly distance: number }>
@@ -325,8 +347,14 @@ export function buildContainers(
     );
     const [owner] = (coded.length > 0 ? coded : near).toSorted(
       Order.combine(
-        Order.mapInput(Order.Number, (entry: (typeof near)[number]) => entry.distance),
-        Order.mapInput(byText, (entry: (typeof near)[number]) => ids[entry.at] ?? ""),
+        Order.mapInput(
+          Order.Boolean,
+          (entry: (typeof near)[number]) => pin.pinType === CAMP_PIN && evidence[entry.at] !== true,
+        ),
+        Order.combine(
+          Order.mapInput(Order.Number, (entry: (typeof near)[number]) => entry.distance),
+          Order.mapInput(byText, (entry: (typeof near)[number]) => ids[entry.at] ?? ""),
+        ),
       ),
     );
     if (owner !== undefined) {
