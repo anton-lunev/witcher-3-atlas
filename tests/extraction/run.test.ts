@@ -3,7 +3,9 @@ import { join, resolve } from "node:path";
 import { Order, Schema } from "effect";
 import { expect, test } from "vitest";
 import { ITEM_DETAIL_SHARDS } from "../../src/data/item-details.ts";
-import { type AtlasEntry, type Feature, SearchFile } from "../../src/data/schema.ts";
+import { type AtlasEntry, type Feature, LegendFile, SearchFile } from "../../src/data/schema.ts";
+import { i18nReady } from "../../src/i18n/i18n.ts";
+import { buildIndex } from "../../src/search/index.ts";
 import { openBundle } from "../../tools/extract/bundles.ts";
 import { gamePaths, openGame } from "../../tools/extract/game.ts";
 import { AREAS_FILE } from "../../tools/extract/regions.ts";
@@ -668,6 +670,24 @@ test("a region without features or map settings has bounds of a metre around the
   expect(empty.manifest.id).toBe("empty-land");
   expect(empty.manifest.bounds).toEqual({ minX: -1, minY: -1, maxX: 1, maxY: 1 });
   expect(empty.features.features).toEqual([]);
+});
+
+// The game names the hive by its honeycomb; the base search took "Beehive" as an alias too.
+test("searching beehive finds the honeycomb pins", async () => {
+  await i18nReady;
+  const file = Schema.decodeUnknownSync(SearchFile)(readJson(join(out, entry.search ?? "")));
+  const legend = Schema.decodeUnknownSync(LegendFile)(readJson(join(out, entry.legend)));
+  const index = buildIndex({ file, strings: data.strings, legend, entry });
+  const hives = (query: string) =>
+    (index.search(query).get("places") ?? []).flatMap(({ target }) =>
+      target.kind === "spot" && target.spot._tag === "Pin" ? [target.spot.sel] : [],
+    );
+  const honeycomb = [
+    "fixture-land/Beehive/C0000000-00000000-00000000-00000002",
+    "fixture-land/Beehive/C0000000-00000000-00000000-00000004",
+  ];
+  expect(hives("beehive").toSorted(Order.String)).toEqual(honeycomb);
+  expect(hives("honeycomb").toSorted(Order.String)).toEqual(honeycomb);
 });
 
 test("the search index places every spot by its nearest signpost and gives each card's givers", () => {

@@ -155,7 +155,7 @@ class MiniSearchIndex implements SearchIndex {
     }
     file.spots.forEach((spot, at) => {
       if (spot._tag === "Pin" || spot._tag === "Merchant") {
-        add(`spot:${at}`, this.#spotName(spot), this.#spotKind(spot), spot.region);
+        add(`spot:${at}`, this.#spotName(spot), this.#spotAliases(spot), spot.region);
       }
     });
     file.quests.forEach((quest, at) =>
@@ -197,6 +197,16 @@ class MiniSearchIndex implements SearchIndex {
           : [];
     const told = kinds.filter((kind) => kind !== name);
     return told.length === 0 ? undefined : told.join(", ");
+  }
+
+  // The game names a beehive pin by its honeycomb; "Beehive" finds it too but never shows.
+  #spotAliases(spot: SearchSpot): string | undefined {
+    const kind = this.#spotKind(spot);
+    const hive =
+      spot._tag === "Pin" && spot.pinType === "Beehive"
+        ? i18next.t("catalog.kind.beehive")
+        : undefined;
+    return [kind, hive].filter((part) => part !== undefined).join(", ") || undefined;
   }
 
   #kindName(pinType: string): string {
