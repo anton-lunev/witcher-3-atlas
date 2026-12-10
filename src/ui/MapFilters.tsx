@@ -4,7 +4,13 @@ import { ToolbarButton } from "@ui-sdk/react/toolbar";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { categoryName, pinTypeLabel } from "../data/names.ts";
-import { Expansion, type LegendFile, type QuestIndex, type StringsFile } from "../data/schema.ts";
+import {
+  Expansion,
+  QuestType,
+  type LegendFile,
+  type QuestIndex,
+  type StringsFile,
+} from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { CATEGORIES, categoryOf, type CategoryId } from "../map/categories.ts";
 import { pinTypeShown, type FeatureCounts } from "../map/filters.ts";
@@ -24,6 +30,7 @@ import {
 import { GameCheckbox } from "./GameCheckbox.tsx";
 import { GroupPinsSetting, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
+import { MapKey } from "./MapKey.tsx";
 import { PinCycler } from "./PinCycler.tsx";
 
 const ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 rounded-sm border border-w3-frame px-1.5 text-w3-text w3-type-counter`;
@@ -40,6 +47,10 @@ export function MapFilters(props: {
   readonly quests?: QuestIndex | undefined;
   readonly settings?: ReactNode;
   readonly onResetCatalog?: () => void;
+  // Hide all also takes the catalogue's own layers off: all containers and picked herbs.
+  readonly onHideCatalog?: () => void;
+  // Everything the map draws, quest marks and catalogue pins included (docs/ui.md §6.5).
+  readonly drawn?: { readonly visible: number; readonly total: number };
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useAtom(filtersAtom);
@@ -64,19 +75,23 @@ export function MapFilters(props: {
     ...(props.legend?.pinTypes.map(({ pinType }) => pinType) ?? []),
     ...counts.pinTypes.keys(),
   ]);
-  const setAllPins = (shown: boolean): void =>
+  const setAllPins = (shown: boolean): void => {
     setFilters((current) => ({
       ...current,
       hiddenCategories: shown ? [] : CATEGORIES.map(({ id }) => id),
       pinTypeOverrides: {},
+      hiddenQuestTypes: shown ? [] : QuestType.literals,
     }));
+    if (!shown) props.onHideCatalog?.();
+  };
+  const drawn = props.drawn ?? counts;
 
   return (
     <div className="grid gap-3 lg:gap-1">
       <p className="sr-only">
         {t("filters.showing", {
-          visible: formatNumber(counts.visible, i18n.language),
-          total: formatNumber(counts.total, i18n.language),
+          visible: formatNumber(drawn.visible, i18n.language),
+          total: formatNumber(drawn.total, i18n.language),
         })}
       </p>
       <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
@@ -168,7 +183,7 @@ export function MapFilters(props: {
                     name={name}
                     ariaLabel={t("filters.pinToggle", { name, id: pinType })}
                     number={number}
-                    found={counts.found?.pinTypes.get(pinType)}
+                    found={counts.found?.pinTypes.get(pinType) ?? 0}
                     hideCount={hideCounts}
                     shown={shown}
                     icon={symbol === undefined ? null : <LegendIcon symbol={symbol} />}
@@ -195,7 +210,7 @@ export function MapFilters(props: {
                 key={id}
                 name={expansionName[id]}
                 number={counts.expansions[id]}
-                found={counts.found?.expansions.get(id)}
+                found={counts.found?.expansions.get(id) ?? 0}
                 hideCount={hideCounts}
                 shown={!filters.hiddenExpansions.includes(id)}
                 onToggle={() =>
@@ -211,6 +226,7 @@ export function MapFilters(props: {
       ) : null}
       <QuestTypeFilter quests={props.quests} />
       {props.catalog}
+      <MapKey art={props.art} />
     </div>
   );
 }

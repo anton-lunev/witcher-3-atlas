@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { successOf, useDataAtom, worldViewAtom } from "../data/atlas-data.ts";
 import type { AtlasEntry, RegionId, StringsFile } from "../data/schema.ts";
+import { formatList } from "../i18n/numbers.ts";
 import { HEADER_LINE, PANEL } from "./classes.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
 import { worldPlaces } from "./WorldView.tsx";
@@ -17,7 +18,7 @@ export function RegionSwitcher(props: {
   readonly regions: ReadonlyArray<Region>;
   readonly strings: StringsFile | undefined;
 }): ReactNode {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const ratio = usePixelRatio();
   const world = successOf(useDataAtom(worldViewAtom));
   // As the world view lists them: Velen's two hubs are two entries, each with its own camera.
@@ -41,6 +42,10 @@ export function RegionSwitcher(props: {
         >
           {places.map(({ key, region, hub, name }) => {
             const current = region === props.current;
+            // Novigrad and Velen are one map in the game: each entry says so.
+            const sharing = places.flatMap((other) =>
+              other.region === region && other.key !== key ? [other.name] : [],
+            );
             return (
               <MenuItem
                 key={key}
@@ -65,7 +70,14 @@ export function RegionSwitcher(props: {
                     className="h-10 w-11 shrink-0 object-contain"
                   />
                 )}
-                <span className="min-w-0 flex-1">{name}</span>
+                <span className="grid min-w-0 flex-1">
+                  <span>{name}</span>
+                  {sharing.length === 0 ? null : (
+                    <span className="text-w3-sub w3-type-counter">
+                      {t("home.card.shared", { names: formatList(sharing, i18n.language) })}
+                    </span>
+                  )}
+                </span>
                 <CheckIcon
                   aria-hidden="true"
                   className={`size-4 shrink-0 ${current ? "" : "invisible"}`}

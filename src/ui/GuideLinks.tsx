@@ -1,11 +1,12 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { plainGameText } from "../data/names.ts";
 import { guideSitesAtom, GuideSite } from "../state/preferences.ts";
 import { FILTER_CONTROL, toggled } from "./FilterRow.tsx";
+import { ExpanderArrow } from "./ExpanderArrow.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
 import { LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 
@@ -51,12 +52,27 @@ export function GuideLinksSetting(): ReactNode {
   const { t } = useTranslation();
   const names = { fandom: t("guides.fandom"), fextralife: t("guides.fextralife") };
   const [sites, setSites] = useAtom(guideSitesAtom);
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   return (
-    <Collapsible>
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      // Escape folds the open list first, as it closes the other panels, before it reaches the map.
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        trigger.current?.focus();
+      }}
+    >
       <CollapsibleTrigger
-        className={`${FILTER_CONTROL} w3-sel-map relative min-h-8.75 w-full px-2 text-start text-w3-body w3-type-counter lg:min-h-7.5`}
+        ref={trigger}
+        className={`${FILTER_CONTROL} w3-sel-map relative flex min-h-8.75 w-full items-center px-2 text-start text-w3-body w3-type-counter lg:min-h-7.5`}
       >
         {t("guides.settings")}
+        <ExpanderArrow />
       </CollapsibleTrigger>
       <CollapsiblePanel className="mt-1 grid gap-1">
         {GuideSite.literals.map((site) => (

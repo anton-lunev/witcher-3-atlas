@@ -15,17 +15,7 @@ import {
 } from "../data/atlas-data.ts";
 import { QuestType, type PinArt, type PinPicture, type WorldArt } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import {
-  COUNT_BOX_OFFSET,
-  countBoxAbove,
-  LEVEL_ARROW_GAP,
-  LEVEL_ARROW_HEIGHT,
-  LEVEL_ARROW_WIDTH,
-  LEVEL_BOX_HEIGHT,
-  LEVEL_BOX_INSET,
-  LEVEL_TEXT,
-  levelArrowPoints,
-} from "../map/pin-symbols.ts";
+import { COUNT_BOX_OFFSET, countBoxAbove } from "../map/pin-symbols.ts";
 import {
   QuestDetailHeader,
   QuestGroupHeader,
@@ -47,6 +37,7 @@ import {
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { artFile, GameSymbol, usePixelRatio } from "../ui/gameUi.tsx";
 import { FilterRow, LegendIcon } from "../ui/FilterRow.tsx";
+import { LevelBadgeSample } from "../ui/MapKey.tsx";
 import { UI_SYMBOL_NAMES } from "../ui/ui-element-names.ts";
 import { RegionName } from "../ui/RegionName.tsx";
 import { SearchField, SearchListSample } from "../ui/SearchBox.tsx";
@@ -405,38 +396,6 @@ function CountedPin(props: { readonly symbol: PinArt; readonly count: string }):
         {props.count}
       </span>
     </div>
-  );
-}
-
-// The level badge of an indoor pin at the canvas's own sizes (docs/ui.md section 12).
-function LevelBadgeSample(props: {
-  readonly direction: "down" | "up";
-  readonly number: string;
-}): ReactNode {
-  const points = levelArrowPoints(props.direction === "down")
-    .map(([x, y]) => `${x},${y}`)
-    .join(" ");
-  return (
-    <span
-      className="inline-flex items-center border border-w3-accent bg-w3-row leading-none text-w3-title tabular-nums"
-      style={{
-        height: LEVEL_BOX_HEIGHT,
-        gap: LEVEL_ARROW_GAP,
-        paddingInline: LEVEL_BOX_INSET,
-        fontSize: LEVEL_TEXT,
-      }}
-    >
-      <svg
-        aria-hidden="true"
-        width={LEVEL_ARROW_WIDTH}
-        height={LEVEL_ARROW_HEIGHT}
-        viewBox={`0 0 ${LEVEL_ARROW_WIDTH} ${LEVEL_ARROW_HEIGHT}`}
-        className="shrink-0 fill-w3-accent"
-      >
-        <polygon points={points} />
-      </svg>
-      {props.number}
-    </span>
   );
 }
 

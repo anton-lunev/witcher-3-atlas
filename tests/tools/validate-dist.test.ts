@@ -124,6 +124,15 @@ test("a missing data file, tile, page and headers file are each reported", () =>
   expect([...problems].sort()).toEqual(problems);
 });
 
+test("a deployed build needs no Design page and must not carry one", () => {
+  const dist = goodDist();
+  expect(validateDist(dist, HOSTING_LIMITS, { design: false })).toEqual([
+    "design page in a deployed build",
+  ]);
+  rmSync(join(dist, "design.html"));
+  expect(validateDist(dist, HOSTING_LIMITS, { design: false })).toEqual([]);
+});
+
 test("a missing pin picture, frame file and interface elements file are each reported", () => {
   const dist = goodDist();
   const elements = entryOf(dist).uiElements!;

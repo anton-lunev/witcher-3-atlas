@@ -45,7 +45,7 @@ export function TrackerRow(props: {
     "w3-sel-tracker block w-w3-tracker text-right text-w3-tracker-objective/[1.1] max-lg:max-w-full";
   const content = (
     <span
-      className={`relative block min-h-8.5 bg-w3-row pt-1.25 pr-12.75 pb-0.75 pl-9 ${props.highlighted ? "text-w3-active" : "text-w3-text opacity-50"}`}
+      className={`relative block min-h-8.5 pointer-coarse:min-h-11 bg-w3-row pt-1.25 pr-12.75 pb-0.75 pl-9 ${props.highlighted ? "text-w3-active" : "text-w3-text opacity-50"}`}
     >
       <span className="block break-words">{props.text}</span>
       {props.highlighted ? (

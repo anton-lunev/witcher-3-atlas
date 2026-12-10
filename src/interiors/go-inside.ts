@@ -14,16 +14,19 @@ const PANEL_GUTTER = 16;
 const LEAST_OPEN = 96;
 const EDGE_PADDING = 80;
 
-// How far each panel marked `data-map-cover` reaches into the map from the side it names. On a
-// phone the panels sit in the page's column above the map, so only the notice bar floats over it.
+// The panels marked `data-map-cover` that lie over the map, each with the side it names.
 const SIDES = ["top", "right", "bottom", "left"];
 
-export function coveredRoom(map: OlMap): ReadonlyArray<number> {
-  const room = [0, 0, 0, 0];
+interface Cover {
+  readonly side: number;
+  readonly rect: DOMRect;
+}
+
+function mapCovers(map: OlMap): { readonly box: DOMRect; readonly covers: ReadonlyArray<Cover> } {
   const target = map.getTargetElement();
-  if (!(target instanceof HTMLElement)) return room;
+  if (!(target instanceof HTMLElement)) return { box: new DOMRect(), covers: [] };
   const box = target.getBoundingClientRect();
-  for (const cover of document.querySelectorAll("[data-map-cover]")) {
+  const covers = [...document.querySelectorAll("[data-map-cover]")].flatMap((cover) => {
     const rect = cover.getBoundingClientRect();
     const { position } = getComputedStyle(cover);
     const side = SIDES.indexOf(cover.getAttribute("data-map-cover") ?? "");
@@ -36,7 +39,17 @@ export function coveredRoom(map: OlMap): ReadonlyArray<number> {
       rect.left < box.right &&
       rect.bottom > box.top &&
       rect.top < box.bottom;
-    if (!over) continue;
+    return over ? [{ side, rect }] : [];
+  });
+  return { box, covers };
+}
+
+// How far the panels reach into the map from each side; the camera's padding and the plan panel use
+// it, as a corner inset such as the overview would otherwise count as covering its whole side.
+export function coveredRoom(map: OlMap): ReadonlyArray<number> {
+  const room = [0, 0, 0, 0];
+  const { box, covers } = mapCovers(map);
+  for (const { side, rect } of covers) {
     const reach = [
       rect.bottom - box.top,
       box.right - rect.left,
@@ -209,4 +222,69 @@ export function flyInside(map: OlMap, plan: Plan): void {
     [...extent],
     (fit) => drawn.findLast((level) => level >= fit) ?? drawn[0] ?? view.getMinResolution(),
   );
+}
+
+// Where `coordinate` lies: in the part of the map no panel covers, under a panel (or within the
+// gutter of an edge), or off the map.
+export type OpenPlace = "open" | "covered" | "off";
+
+function openRoom(map: OlMap): {
+  readonly size: readonly [number, number];
+  readonly room: readonly [number, number, number, number];
+  readonly across: boolean;
+  readonly down: boolean;
+} {
+  const [width = 0, height = 0] = map.getSize() ?? [];
+  const [top = 0, right = 0, bottom = 0, left = 0] = coveredRoom(map).map((reach) =>
+    reach === 0 ? PANEL_GUTTER : reach + PANEL_GUTTER,
+  );
+  return {
+    size: [width, height],
+    room: [top, right, bottom, left],
+    across: width - left - right >= LEAST_OPEN,
+    down: height - top - bottom >= LEAST_OPEN,
+  };
+}
+
+// Judged by each panel's own box, grown by the gutter, so the strip beside a corner inset is open.
+export function openPlace(map: OlMap, coordinate: Coordinate): OpenPlace {
+  const pixel = map.getPixelFromCoordinate([...coordinate]);
+  if (pixel === null || map.getSize() === undefined) return "off";
+  const { size, across, down } = openRoom(map);
+  const [width, height] = size;
+  const [x = 0, y = 0] = pixel;
+  if (x < 0 || x > width || y < 0 || y > height) return "off";
+  const nearEdge =
+    (across && (x < PANEL_GUTTER || x > width - PANEL_GUTTER)) ||
+    (down && (y < PANEL_GUTTER || y > height - PANEL_GUTTER));
+  const { box, covers } = mapCovers(map);
+  const left = box.left + x;
+  const top = box.top + y;
+  const under = covers.some(
+    ({ side, rect }) =>
+      (side % 2 === 1 ? across : down) &&
+      left >= rect.left - PANEL_GUTTER &&
+      left <= rect.right + PANEL_GUTTER &&
+      top >= rect.top - PANEL_GUTTER &&
+      top <= rect.bottom + PANEL_GUTTER,
+  );
+  return nearEdge || under ? "covered" : "open";
+}
+
+// Puts `coordinate` in the middle of the part of the map no panel covers (docs/ui.md section 9.5).
+export function showInOpen(map: OlMap, coordinate: Coordinate): void {
+  const view = map.getView();
+  const resolution = view.getResolution();
+  if (resolution === undefined || map.getSize() === undefined) return;
+  const { size, room, across, down } = openRoom(map);
+  const [width, height] = size;
+  const [top, right, bottom, left] = room;
+  const middle: [number, number] = [
+    across ? left + (width - left - right) / 2 : width / 2,
+    down ? top + (height - top - bottom) / 2 : height / 2,
+  ];
+  const center = centreFor(coordinate, size, middle, resolution, view.getRotation());
+  view.cancelAnimations();
+  if (prefersReducedMotion()) view.setCenter(center);
+  else view.animate({ center, duration: MOVE_DURATION_MS });
 }

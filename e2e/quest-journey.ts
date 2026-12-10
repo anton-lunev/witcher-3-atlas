@@ -26,6 +26,24 @@ export interface JourneyValues {
 export const param = (page: Page, name: string): string | null =>
   new URL(page.url()).searchParams.get(name);
 
+/** Whether the URL's camera draws the world point (x, y) on the map where no panel lies over it. */
+const inOpenMap = (page: Page, x: number, y: number): Promise<boolean> =>
+  page.evaluate(
+    ({ x, y, label }) => {
+      const search = new URLSearchParams(location.search);
+      const [cx, cy, res] = ["x", "y", "res"].map((key) => Number(search.get(key)));
+      const map = document.querySelector(`[role="application"][aria-label="${label}"]`);
+      if (map === null || cx === undefined || cy === undefined || !(Number(res) > 0)) return false;
+      const box = map.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        box.left + box.width / 2 + (x - cx) / Number(res),
+        box.top + box.height / 2 - (y - cy) / Number(res),
+      );
+      return hit !== null && map.contains(hit);
+    },
+    { x, y, label: en.map.label },
+  );
+
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The map's level picker button of a floor's number, whichever place the floor has. */
@@ -59,11 +77,12 @@ export async function questJourney(
 ): Promise<void> {
   const { region, quest, title, indoor, entrance } = values;
   await page.goto(`/${region}`);
-  await expect(page.getByRole("combobox", { name: en.search.label })).toBeVisible();
+  await expect(page.getByRole("application", { name: en.map.label })).toBeVisible();
 
-  // Search for the quest. "/" is the `search` entry of the shortcut registry; typing makes the
-  // first result active.
+  // Search for the quest. "/" is the `search` entry of the shortcut registry, which on a phone
+  // opens the search row first; typing makes the first result active.
   await page.keyboard.press("/");
+  await expect(page.getByRole("combobox", { name: en.search.label })).toBeFocused();
   await page.keyboard.type(values.search);
   // The quest titles join the results once the region's quests have loaded.
   await expect(page.getByRole("option", { name: title, exact: true })).toBeVisible();
@@ -83,8 +102,8 @@ export async function questJourney(
     await expect.poll(() => param(page, "sel")).not.toBeNull();
   } else {
     await expect.poll(() => param(page, "sel")).toBe(entrance.id);
-    await expect.poll(() => Number(param(page, "x"))).toBeCloseTo(entrance.x, 0);
-    await expect.poll(() => Number(param(page, "y"))).toBeCloseTo(entrance.y, 0);
+    // The entrance comes to the part of the map no panel covers (docs/ui.md section 9.5).
+    await expect.poll(() => inOpenMap(page, entrance.x, entrance.y)).toBe(true);
   }
   const selected = param(page, "sel");
   expect(selected?.startsWith(`${region}/`)).toBe(true);
@@ -112,9 +131,14 @@ export async function questJourney(
   expect(param(page, "quest")).toBe(quest);
   expect(param(page, "sel")).toBe(selected);
   expect(param(page, "floor")).toBe(floor);
-  // Choosing the quest from search opened the journal, and the journal remembers that.
-  const panelToggle = page.getByRole("button", { name: en.quests.heading, exact: true });
-  await expect(panelToggle).toHaveAttribute("aria-expanded", "true");
+  // Choosing the quest from search opened the journal, and the desktop journal remembers that;
+  // below 64 rem the journal is a tab of the panels, behind the card after a reload.
+  const journalTab = page.getByRole("tab", { name: en.layout.quests });
+  if ((await journalTab.count()) > 0) await journalTab.click();
+  else {
+    const panelToggle = page.getByRole("button", { name: en.quests.heading, exact: true });
+    await expect(panelToggle).toHaveAttribute("aria-expanded", "true");
+  }
   await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
   await after("6-reload");
 

@@ -10,6 +10,7 @@ import {
   filterKind,
   herbName,
   merchantKindName,
+  merchantPosition,
   type ContainerFilter,
   type HerbRows,
 } from "../data/catalog.ts";
@@ -28,6 +29,7 @@ import {
 import { progressAtom } from "../state/progress-storage.ts";
 import { FILTER_GRID, FilterGroup, FilterHeader, FilterRow, LegendIcon } from "./FilterRow.tsx";
 import { CATALOG_ACTION } from "./CatalogDetails.tsx";
+import { ExpanderArrow } from "./ExpanderArrow.tsx";
 import { PinCycler } from "./PinCycler.tsx";
 
 type Count = { total: number; marked: number };
@@ -42,8 +44,11 @@ function tally<K>(counts: Map<K, Count>, kind: K, marked: boolean): void {
 const merchantCounts = memoize((file: MerchantsFile) =>
   memoize((progress: Progress) => {
     const counts = new Map<string, Count>();
-    for (const merchant of file.merchants)
+    // Only merchants the map can place, so the badge counts the pins its cycler steps through.
+    for (const merchant of file.merchants) {
+      if (merchantPosition(merchant.location) === undefined) continue;
       tally(counts, merchant.pinType, found(progress, featureProgressKey(merchant.id)));
+    }
     return counts;
   }),
 );
@@ -131,9 +136,7 @@ export function CatalogFilters(props: {
               ariaLabel={t("catalog.notableFilter")}
               number={catalog.notableContainers}
               found={
-                catalog.containers === undefined
-                  ? undefined
-                  : notableMarks(catalog.containers)(progress)
+                catalog.containers === undefined ? 0 : notableMarks(catalog.containers)(progress)
               }
               hideCount={hideCounts}
               shown={pinTypeShown(CONTAINER_PIN, filters)}
@@ -183,7 +186,10 @@ export function CatalogFilters(props: {
       ) : null}
       {catalog.herbs === undefined || catalog.herbs.length === 0 ? null : (
         <Collapsible>
-          <CollapsibleTrigger className={CATALOG_ACTION}>{t("catalog.herbs")}</CollapsibleTrigger>
+          <CollapsibleTrigger className={CATALOG_ACTION}>
+            {t("catalog.herbs")}
+            <ExpanderArrow />
+          </CollapsibleTrigger>
           <CollapsiblePanel className="mt-1">
             <FilterGroup label={t("catalog.herbKinds")}>
               <div className={FILTER_GRID}>
@@ -196,7 +202,7 @@ export function CatalogFilters(props: {
                       name={name}
                       ariaLabel={t("catalog.herbFilter", { name })}
                       number={kind.count}
-                      found={marked}
+                      found={marked ?? 0}
                       hideCount={hideCounts}
                       icon={iconOf("Herb")}
                       shown={catalog.pickedHerbs.includes(kind.item)}

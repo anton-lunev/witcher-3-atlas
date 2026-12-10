@@ -5,6 +5,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -114,6 +115,8 @@ export function IndoorMaps(props: {
   readonly selectedFloor: FloorId | undefined;
   // The name of the signpost or harbour nearest a plan, if one is near.
   readonly placeName: (plan: Plan) => string | undefined;
+  // Which panels lie over the map. The focus reads their boxes, which exist only after a render.
+  readonly panels: string;
 }): ReactNode {
   const { t } = useTranslation();
   const map = useMap();
@@ -143,6 +146,10 @@ export function IndoorMaps(props: {
     },
     () => viewSnapshot(map, index, asked, on),
   );
+  const [, recheck] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => {
+    recheck();
+  }, [props.panels]);
   const { focusId, caves, buildings } = parseSnapshot(snapshot);
   const focus = focusId === undefined ? undefined : plans.find(({ id }) => id === focusId);
   const lastFocus = useRef(focusId);

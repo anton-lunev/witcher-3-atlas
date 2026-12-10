@@ -71,11 +71,16 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
   const hideCounts = useAtomValue(hideLegendCountsAtom);
   const id = useId();
   const hidden = filters.hiddenQuestTypes ?? [];
+  // A region without quests of a type, such as the Isle of Mists, shows no row for it.
+  const types = QuestType.literals.filter((type) =>
+    props.quests?.quests.some((quest) => quest.type === type),
+  );
+  if (types.length === 0) return null;
   return (
     <FilterGroup labelledBy={id}>
       <FilterHeader id={id} name={t("quests.typeFilter")} />
       <div className={FILTER_GRID}>
-        {QuestType.literals.map((type) => {
+        {types.map((type) => {
           const quests = props.quests?.quests.filter((quest) => quest.type === type) ?? [];
           const done = (quest: (typeof quests)[number]) =>
             found(progress, questProgressKey(quest.id));
@@ -87,7 +92,8 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
               type={type}
               shown={shown}
               cycle={<StartCycler name={t(START_TYPE_KEYS[type])} type={type} />}
-              {...(marked === 0 ? {} : { found: marked, total: quests.length })}
+              found={marked}
+              total={quests.length}
               hideCount={hideCounts}
               onToggle={() =>
                 setFilters((current) => ({

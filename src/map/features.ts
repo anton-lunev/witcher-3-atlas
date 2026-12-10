@@ -384,7 +384,7 @@ export function createFeatureLayer(
   const source = new VectorSource<PinFeature>({ features: pins });
   const cluster = new PinCluster(
     {
-      distance: CLUSTER_DISTANCE,
+      distance: CLUSTER_DISTANCE * state.styles.groupScale(),
       source,
       geometryFunction: (pin) => {
         const entry = state.features.get(pin);
@@ -637,7 +637,9 @@ export function setLayerHover(layer: BaseLayer, cluster: FeatureLike | undefined
 }
 
 export function refreshLayerTokens(layer: VectorLayer<Cluster>): void {
-  stateOf(layer).styles.setTokens(readMapTokens(document.documentElement));
+  const { styles } = stateOf(layer);
+  styles.setTokens(readMapTokens(document.documentElement));
+  layer.getSource()?.setDistance(CLUSTER_DISTANCE * styles.groupScale());
   layer.changed();
 }
 
