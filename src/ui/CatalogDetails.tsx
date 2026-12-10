@@ -6,12 +6,10 @@ import { isSettledFailure, lootAtom, successOf, useDataAtom } from "../data/atla
 import type { ContainerDetails } from "../data/catalog.ts";
 import { merchantPosition } from "../data/catalog.ts";
 import { contentsOf, lootIndex } from "../data/loot-contents.ts";
-import { plainGameText, textOf } from "../data/names.ts";
 import type {
   CountRange,
   LootEntry,
   LootFile,
-  LootItem,
   Merchant,
   MerchantCondition,
   MerchantPhase,
@@ -19,31 +17,11 @@ import type {
 } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
+import { ItemLine, ItemTipsProvider, type LineContext, lineContexts } from "./ItemList.tsx";
 
 export const CATALOG_ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 w-full border border-w3-frame px-2 py-1 text-start text-w3-body w3-type-counter`;
 const HEADING = "font-medium text-w3-title w3-type-counter";
 const SECTION = "grid gap-1 border-t border-w3-frame pt-2";
-
-const QUALITY = new Map<number, string>([
-  [1, "text-w3-quality-common"],
-  [2, "text-w3-quality-master"],
-  [3, "text-w3-quality-magic"],
-  [4, "text-w3-quality-relic"],
-  [5, "text-w3-quality-set"],
-]);
-
-function ItemName(props: {
-  readonly item: LootItem | undefined;
-  readonly fallback: string;
-  readonly strings: StringsFile | undefined;
-}): ReactNode {
-  const quality = props.item?.quality ?? 1;
-  return (
-    <span className={QUALITY.get(quality)}>
-      {plainGameText(textOf(props.strings, props.item?.nameStringId) ?? props.fallback)}
-    </span>
-  );
-}
 
 function useRange() {
   const { t, i18n } = useTranslation();
@@ -55,22 +33,25 @@ function useRange() {
 function Entries(props: {
   readonly entries: ReadonlyArray<LootEntry>;
   readonly items: ReturnType<typeof lootIndex>["items"];
+  readonly loot: LootFile | undefined;
   readonly strings: StringsFile | undefined;
+  readonly section: string;
+  readonly contexts: ReadonlyArray<LineContext> | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const range = useRange();
   return (
     <ul className="grid gap-1">
       {props.entries.map((entry, index) => (
-        <li
+        <ItemLine
           key={`${entry.item}/${index}`}
-          className="flex flex-wrap items-baseline gap-x-2 px-2 py-0.5 odd:bg-w3-row"
+          id={entry.item}
+          item={props.items.get(entry.item)}
+          loot={props.loot}
+          strings={props.strings}
+          section={props.section}
+          context={props.contexts?.[index]}
         >
-          <ItemName
-            item={props.items.get(entry.item)}
-            fallback={entry.item}
-            strings={props.strings}
-          />
           <span className="text-w3-sub tabular-nums">
             {t("catalog.quantity", { number: range(entry.quantity) })}
           </span>
@@ -84,7 +65,7 @@ function Entries(props: {
               {t("catalog.maxLevel", { level: formatNumber(entry.maxLevel, i18n.language) })}
             </span>
           )}
-        </li>
+        </ItemLine>
       ))}
     </ul>
   );
@@ -105,56 +86,96 @@ export function ContainerContents(props: {
       ? undefined
       : contentsOf(props.details, tables);
   const hasPossible = list !== undefined && (list.possible.length !== 0 || list.pools.length !== 0);
+  const poolSection = (rolls: CountRange) => t("catalog.rolls", { number: range(rolls) });
+  const groups =
+    list === undefined
+      ? []
+      : [
+          { section: t("catalog.always"), entries: list.guaranteed },
+          ...list.pools.map((pool) => ({
+            section: poolSection(pool.rolls),
+            entries: pool.entries,
+          })),
+          { section: t("catalog.may"), entries: list.possible },
+        ];
+  const contexts = lineContexts(
+    groups.map(({ section, entries }) => ({ section, ids: entries.map(({ item }) => item) })),
+    items,
+    props.strings,
+  );
 
   return (
-    <section aria-label={t("catalog.contents")} className={SECTION}>
-      <h4 className={HEADING}>{t("catalog.contents")}</h4>
-      {container?.badges === undefined ? null : (
-        <ul className="flex flex-wrap gap-2">
-          {container.badges.map((badge) => (
-            <li key={badge} className="border border-w3-frame bg-w3-row px-2 text-w3-quest">
-              {badge === "quest" ? t("catalog.quest") : t("catalog.relic")}
-            </li>
-          ))}
-        </ul>
-      )}
-      {container?.flags?.includes("hidden-at-start") === true ? (
-        <p className="text-w3-sub">{t("catalog.later")}</p>
-      ) : null}
-      {list === undefined ? (
-        <p role="status">{props.failed ? t("catalog.unavailable") : t("catalog.loading")}</p>
-      ) : null}
-      {list !== undefined && list.guaranteed.length === 0 && !hasPossible ? (
-        <p>{t("catalog.empty")}</p>
-      ) : null}
-      {list !== undefined && list.guaranteed.length !== 0 ? (
-        <div className="space-y-1">
-          <h5 className={HEADING}>{t("catalog.always")}</h5>
-          <Entries entries={list.guaranteed} items={items} strings={props.strings} />
-        </div>
-      ) : null}
-      {list !== undefined && hasPossible ? (
-        <Collapsible>
-          <CollapsibleTrigger className={CATALOG_ACTION}>
-            {t("catalog.otherContents")}
-          </CollapsibleTrigger>
-          <CollapsiblePanel className="grid gap-2 pt-1">
-            {list.pools.map((pool) => (
-              <div key={pool.id}>
-                <h5 className={HEADING}>{t("catalog.rolls", { number: range(pool.rolls) })}</h5>
-                <Entries entries={pool.entries} items={items} strings={props.strings} />
-              </div>
+    <ItemTipsProvider>
+      <section aria-label={t("catalog.contents")} className={SECTION}>
+        <h4 className={HEADING}>{t("catalog.contents")}</h4>
+        {container?.badges === undefined ? null : (
+          <ul className="flex flex-wrap gap-2">
+            {container.badges.map((badge) => (
+              <li key={badge} className="border border-w3-frame bg-w3-row px-2 text-w3-quest">
+                {badge === "quest" ? t("catalog.quest") : t("catalog.relic")}
+              </li>
             ))}
-            {list.possible.length === 0 ? null : (
-              <div>
-                <h5 className={HEADING}>{t("catalog.may")}</h5>
-                <Entries entries={list.possible} items={items} strings={props.strings} />
-              </div>
-            )}
-          </CollapsiblePanel>
-        </Collapsible>
-      ) : null}
-    </section>
+          </ul>
+        )}
+        {container?.flags?.includes("hidden-at-start") === true ? (
+          <p className="text-w3-sub">{t("catalog.later")}</p>
+        ) : null}
+        {list === undefined ? (
+          <p role="status">{props.failed ? t("catalog.unavailable") : t("catalog.loading")}</p>
+        ) : null}
+        {list !== undefined && list.guaranteed.length === 0 && !hasPossible ? (
+          <p>{t("catalog.empty")}</p>
+        ) : null}
+        {list !== undefined && list.guaranteed.length !== 0 ? (
+          <div className="space-y-1">
+            <h5 className={HEADING}>{t("catalog.always")}</h5>
+            <Entries
+              entries={list.guaranteed}
+              items={items}
+              loot={props.loot}
+              strings={props.strings}
+              section={t("catalog.always")}
+              contexts={contexts[0]}
+            />
+          </div>
+        ) : null}
+        {list !== undefined && hasPossible ? (
+          <Collapsible>
+            <CollapsibleTrigger className={CATALOG_ACTION}>
+              {t("catalog.otherContents")}
+            </CollapsibleTrigger>
+            <CollapsiblePanel className="grid gap-2 pt-1">
+              {list.pools.map((pool, index) => (
+                <div key={pool.id}>
+                  <h5 className={HEADING}>{poolSection(pool.rolls)}</h5>
+                  <Entries
+                    entries={pool.entries}
+                    items={items}
+                    loot={props.loot}
+                    strings={props.strings}
+                    section={poolSection(pool.rolls)}
+                    contexts={contexts[index + 1]}
+                  />
+                </div>
+              ))}
+              {list.possible.length === 0 ? null : (
+                <div>
+                  <h5 className={HEADING}>{t("catalog.may")}</h5>
+                  <Entries
+                    entries={list.possible}
+                    items={items}
+                    loot={props.loot}
+                    strings={props.strings}
+                    section={t("catalog.may")}
+                    contexts={contexts.at(-1)}
+                  />
+                </div>
+              )}
+            </CollapsiblePanel>
+          </Collapsible>
+        ) : null}
+      </section>
+    </ItemTipsProvider>
   );
 }
 
@@ -349,13 +370,26 @@ function MerchantStock(props: {
     );
   }
   if (stock.length === 0) return <p>{t("catalog.empty")}</p>;
+  const [contexts] = lineContexts(
+    [{ section: t("catalog.stock"), ids: stock }],
+    items,
+    props.strings,
+  );
   return (
-    <ul className="grid gap-1">
-      {stock.map((item) => (
-        <li key={item} className="px-2 py-0.5 odd:bg-w3-row">
-          <ItemName item={items.get(item)} fallback={item} strings={props.strings} />
-        </li>
-      ))}
-    </ul>
+    <ItemTipsProvider stock>
+      <ul className="grid gap-1">
+        {stock.map((item, index) => (
+          <ItemLine
+            key={item}
+            id={item}
+            item={items.get(item)}
+            loot={loot}
+            strings={props.strings}
+            section={t("catalog.stock")}
+            context={contexts?.[index]}
+          />
+        ))}
+      </ul>
+    </ItemTipsProvider>
   );
 }

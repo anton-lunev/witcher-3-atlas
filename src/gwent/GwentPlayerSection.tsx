@@ -10,12 +10,19 @@ import {
 } from "../data/atlas-data.ts";
 import { merchantKindName } from "../data/catalog.ts";
 import { plainGameText, textOf } from "../data/names.ts";
-import { type FeatureId, type MerchantId, RegionId, type StringId } from "../data/schema.ts";
+import {
+  type FeatureId,
+  type GwentCard,
+  type MerchantId,
+  RegionId,
+  type StringId,
+} from "../data/schema.ts";
+import { QuestLink } from "../quests/QuestLink.tsx";
+import { GwentCardView } from "./GwentCardView.tsx";
 import { gwentAtom } from "./gwent-data.ts";
 import { merchantsAt, playerOfFeature, playerOfMerchant } from "./pairing.ts";
 
-const LABEL = "text-w3-title w3-type-counter";
-const VALUE = "text-w3-body w3-type-body";
+const LABEL = "text-w3-sub";
 
 type Props =
   | { readonly feature: FeatureId; readonly merchant?: undefined }
@@ -42,35 +49,28 @@ export function GwentPlayerSection(props: Props): ReactNode {
   const textsOf = (ids: ReadonlyArray<StringId | undefined>): ReadonlyArray<string> => [
     ...new Set(ids.flatMap((each) => textOf(strings, each) ?? [])),
   ];
-  const cardNames = (ids: ReadonlyArray<StringId | undefined>) => textsOf(ids).map(plainGameText);
   const factions = textsOf(
     player.games.map((game) => {
       const faction = gwent.decks.find((deck) => deck.id === game.deck)?.faction;
       return gwent.factions.find((each) => each.faction === faction)?.nameStringId;
     }),
   );
-  const won = cardNames(
-    player.games.flatMap((game) =>
-      game.rewards.map((card) => gwent.cards.find((each) => each.id === card)?.nameStringId),
+  const won = [...new Set(player.games.flatMap((game) => game.rewards))].flatMap(
+    (id) => gwent.cards.find((each) => each.id === id) ?? [],
+  );
+  const sold = gwent.cards.filter((card) =>
+    card.sources.some(
+      (source) => source._tag === "Stock" && source.merchants.some((each) => trades.includes(each)),
     ),
   );
-  const sold = cardNames(
-    gwent.cards
-      .filter((card) =>
-        card.sources.some(
-          (source) =>
-            source._tag === "Stock" && source.merchants.some((each) => trades.includes(each)),
-        ),
-      )
-      .map((card) => card.nameStringId),
-  );
+  const cards = (list: ReadonlyArray<GwentCard>, section: string) =>
+    list.map((card) => (
+      <GwentCardView key={card.id} card={card} gwent={gwent} strings={strings} section={section} />
+    ));
   const random = player.games.some((game) => game.randomReward);
   const likely = player.games.some((game) => game.opponentInferred === true);
   const questIds = [...new Set(player.games.flatMap((game) => game.quest ?? []))];
-  const questTitles = questIds.map((quest) => {
-    const title = textOf(strings, gwent.quests?.find((each) => each.id === quest)?.titleStringId);
-    return title === undefined ? t("gwent.unnamedQuest") : plainGameText(title);
-  });
+
   const kinds =
     props.feature === undefined
       ? []
@@ -85,44 +85,55 @@ export function GwentPlayerSection(props: Props): ReactNode {
           ),
         ];
 
-  // Spaced like the card's description block, which it follows or replaces (docs/ui.md §6.8).
+  // Left-aligned in the card's column, the reward's picture first (docs/ui.md §6.8).
   return (
     <section
       data-details
       aria-label={t("gwent.section")}
-      className="mt-3.25 flex flex-col items-center gap-2 px-3.5 text-center"
+      className="mt-3.25 grid gap-2 px-3.5 text-w3-body w3-type-counter"
     >
-      <dl className="flex flex-col items-center gap-1">
+      {won.length === 0 && !random ? null : (
+        <div className="grid gap-1">
+          <h4 className={LABEL}>{t("gwent.won")}</h4>
+          {cards(won, t("gwent.won"))}
+          {random ? <p>{t("gwent.randomCard")}</p> : null}
+        </div>
+      )}
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         {factions.length === 0 ? null : (
-          <div className="flex flex-col items-center">
+          <>
             <dt className={LABEL}>{t("gwent.deck")}</dt>
-            <dd className={VALUE}>{list.format(factions)}</dd>
-          </div>
+            <dd>{list.format(factions)}</dd>
+          </>
         )}
-        {won.length === 0 && !random ? null : (
-          <div className="flex flex-col items-center">
-            <dt className={LABEL}>{t("gwent.won")}</dt>
-            {won.length === 0 ? null : <dd className={VALUE}>{list.format(won)}</dd>}
-            {random ? <dd className={VALUE}>{t("gwent.randomCard")}</dd> : null}
-          </div>
-        )}
-        {sold.length === 0 ? null : (
-          <div className="flex flex-col items-center">
-            <dt className={LABEL}>{t("gwent.sold")}</dt>
-            <dd className={VALUE}>{list.format(sold)}</dd>
-          </div>
-        )}
-        {questTitles.length === 0 ? null : (
-          <div className="flex flex-col items-center">
+        {questIds.length === 0 ? null : (
+          <>
             <dt className={LABEL}>{t("gwent.quest")}</dt>
-            <dd className={VALUE}>{list.format(questTitles)}</dd>
-          </div>
+            <dd className="grid justify-items-start">
+              {questIds.map((quest) => (
+                <QuestLink
+                  bare
+                  key={quest}
+                  quest={quest}
+                  owner={plainGameText(textOf(strings, player.nameStringId) ?? t("gwent.section"))}
+                  title={textOf(
+                    strings,
+                    gwent.quests?.find((each) => each.id === quest)?.titleStringId,
+                  )}
+                />
+              ))}
+            </dd>
+          </>
         )}
       </dl>
-      {likely ? <p className={VALUE}>{t("gwent.likely")}</p> : null}
-      {kinds.length === 0 ? null : (
-        <p className={VALUE}>{t("gwent.alsoMerchant", { kind: list.format(kinds) })}</p>
+      {sold.length === 0 ? null : (
+        <div className="grid gap-1">
+          <h4 className={LABEL}>{t("gwent.sold")}</h4>
+          {cards(sold, t("gwent.sold"))}
+        </div>
       )}
+      {likely ? <p>{t("gwent.likely")}</p> : null}
+      {kinds.length === 0 ? null : <p>{t("gwent.alsoMerchant", { kind: list.format(kinds) })}</p>}
     </section>
   );
 }

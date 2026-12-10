@@ -6,6 +6,7 @@ import {
   TEXTURE_CHUNK_HEADER,
   TEXTURE_ENTRY,
   TEXTURE_FOOTER,
+  TEXTURE_FORMAT_DXT3,
   TEXTURE_FORMAT_DXT5,
   TEXTURE_PAGE,
   fnv1a64,
@@ -24,7 +25,7 @@ export interface TextureFixture {
  * Writes a texture cache in the layout of `docs/data-sources.md`, section
  * Texture cache: each texture as one chunk starting on its own page, an empty
  * chunk-offset table, the paths, one entry per texture in the given order, and
- * the footer. Format 8 is encoded as BC3; any other format stores `rgba` as
+ * the footer. Format 8 is encoded as BC3, format 13 as BC2; any other format stores `rgba` as
  * given. The hash, timestamp and unknown fields are zero, except the two that
  * hold the same value in every entry of the game's cache. A width, height or
  * format that does not fit its field is a plain `Error`.
@@ -38,7 +39,9 @@ export function writeTextureCache(textures: ReadonlyArray<TextureFixture>): Uint
     checkField(texture, "height", texture.height, 0xffff);
     checkField(texture, "format", texture.format, 0xff);
     const image =
-      texture.format === TEXTURE_FORMAT_DXT5 ? encodeSolidBlocks(texture) : texture.rgba;
+      texture.format === TEXTURE_FORMAT_DXT5 || texture.format === TEXTURE_FORMAT_DXT3
+        ? encodeSolidBlocks(texture, texture.format)
+        : texture.rgba;
     const stream = deflateSync(image);
     const chunk = new Uint8Array(TEXTURE_CHUNK_HEADER + stream.length);
     const header = new DataView(chunk.buffer);
@@ -94,16 +97,15 @@ function checkField(texture: TextureFixture, field: string, value: number, max: 
 }
 
 /**
- * BC3 blocks that decode back to `rgba` exactly. Each 4 × 4 block must be one
- * colour whose red, green and blue are 0 or 255, which both endpoints then
- * hold with every index zero; anything else is a fixture mistake.
+ * BC3 blocks, or BC2 for `TEXTURE_FORMAT_DXT3`, that decode back to `rgba` exactly. Each
+ * 4 × 4 block must be one colour whose red, green and blue are 0 or 255, which both endpoints
+ * then hold with every index zero, and for BC2 an alpha that 4 bits hold (a multiple of 17);
+ * anything else is a fixture mistake.
  */
-export function encodeSolidBlocks({
-  path,
-  width,
-  height,
-  rgba,
-}: Pick<TextureFixture, "path" | "width" | "height" | "rgba">): Uint8Array {
+export function encodeSolidBlocks(
+  { path, width, height, rgba }: Pick<TextureFixture, "path" | "width" | "height" | "rgba">,
+  format: number = TEXTURE_FORMAT_DXT5,
+): Uint8Array {
   if (width % 4 !== 0 || height % 4 !== 0 || rgba.length !== width * height * 4) {
     throw new Error(
       `${path}: ${width} × ${height} with ${rgba.length} bytes is not whole 4 × 4 blocks of R, G, B, A`,
@@ -129,8 +131,14 @@ export function encodeSolidBlocks({
       }
       const block = (blockY * blocksAcross + blockX) * DXT5_BLOCK;
       const packed = ((red >> 3) << 11) | ((green >> 2) << 5) | (blue >> 3);
-      view.setUint8(block, alpha);
-      view.setUint8(block + 1, alpha);
+      if (format === TEXTURE_FORMAT_DXT3) {
+        if (alpha % 17 !== 0)
+          throw new Error(`${path}: block ${blockX}, ${blockY} has an alpha 4 bits cannot hold`);
+        blocks.fill((alpha / 17) * 0x11, block, block + 8);
+      } else {
+        view.setUint8(block, alpha);
+        view.setUint8(block + 1, alpha);
+      }
       view.setUint16(block + 8, packed, true);
       view.setUint16(block + 10, packed, true);
     }

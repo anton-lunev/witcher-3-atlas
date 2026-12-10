@@ -1,0 +1,487 @@
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
+import { createContext, type ReactNode, use, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  DEFAULT_LOCALE,
+  isSettledFailure,
+  lootAtom,
+  stringsAtom,
+  successOf,
+  useDataAtom,
+  useOptionalDataAtom,
+} from "../data/atlas-data.ts";
+import { itemShard } from "../data/item-details.ts";
+import { itemDetailsAtom } from "../data/item-details-data.ts";
+import { plainGameText, textOf } from "../data/names.ts";
+import type {
+  ItemFacts,
+  ItemIconFile,
+  ItemId,
+  ItemRef,
+  LootFile,
+  LootItem,
+  StringId,
+  StringsFile,
+} from "../data/schema.ts";
+import { CardFactList, cardFacts } from "../gwent/GwentCardView.tsx";
+import { gwentAtom } from "../gwent/gwent-data.ts";
+import { formatNumber } from "../i18n/numbers.ts";
+import { HOVER_DELAY_MS } from "../map/selection.ts";
+import { QuestLink } from "../quests/QuestLink.tsx";
+
+export const QUALITY = new Map<number, string>([
+  [1, "text-w3-quality-common"],
+  [2, "text-w3-quality-master"],
+  [3, "text-w3-quality-magic"],
+  [4, "text-w3-quality-relic"],
+  [5, "text-w3-quality-set"],
+]);
+const SUB = "text-w3-sub";
+const HEADING = "font-medium text-w3-title";
+const CARD_ITEM = "gwint";
+
+// Icons are 64 px squares, or 64 × 128 for a sword; a list shows them in a 32 px box, the tooltip
+// in a 64 px one, so the one file is sharp at both.
+export function ItemIcon(props: {
+  readonly icon: ItemIconFile | undefined;
+  readonly large?: boolean;
+}): ReactNode {
+  const size = props.large === true ? "size-16" : "size-8";
+  const pixels = props.large === true ? 64 : 32;
+  if (props.icon === undefined) {
+    return (
+      <span aria-hidden="true" className={`${size} shrink-0 border border-w3-frame bg-w3-row`} />
+    );
+  }
+  return (
+    <img
+      src={`${import.meta.env.BASE_URL}${props.icon}`}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      width={pixels}
+      height={pixels}
+      className={`${size} shrink-0 object-contain`}
+    />
+  );
+}
+
+const itemName = (
+  strings: StringsFile | undefined,
+  id: StringId | undefined,
+  fallback: string,
+): string => plainGameText(textOf(strings, id) ?? fallback);
+
+interface Tips {
+  readonly list: { readonly current: HTMLElement | null };
+  // In a merchant's stock an item takes the player's level (docs/data-sources.md, Item tooltip).
+  readonly stock: boolean;
+}
+
+const ItemTips = createContext<Tips | undefined>(undefined);
+
+// The popover's width, w-72, in rem.
+const TIP_REM = 18;
+const SCROLL_BOX = "[data-item-details]";
+
+// Beside the list when a side has room for the popover, else under or over the line, so it never
+// covers the line on a narrow screen either.
+const sideFor = (list: HTMLElement | null): "right" | "bottom" => {
+  if (list === null) return "right";
+  const room = TIP_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const { left, right } = list.getBoundingClientRect();
+  return window.innerWidth - right >= room || left >= room ? "right" : "bottom";
+};
+
+// The item lines inside open popovers anchored to the whole list's width at the line's height, so a
+// popover never covers its line's count or quest.
+export function ItemTipsProvider(props: {
+  readonly children: ReactNode;
+  readonly stock?: boolean;
+}): ReactNode {
+  const list = useRef<HTMLDivElement>(null);
+  return (
+    <ItemTips value={{ list, stock: props.stock === true }}>
+      <div ref={list}>{props.children}</div>
+    </ItemTips>
+  );
+}
+
+// A popover, not a tooltip, so a press moves focus into a tall one and the keys scroll it; the cost
+// is that keyboard focus alone no longer opens it (docs/ui.md, Item popover). One per line, so each
+// line is a control of its own name for an agent.
+function ItemPopover(props: {
+  readonly id: ItemId;
+  readonly label: string;
+  readonly tips: Tips;
+  readonly children: ReactNode;
+}): ReactNode {
+  const { t } = useTranslation();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [side, setSide] = useState<"right" | "bottom">("right");
+  const [anchor] = useState(() => ({
+    getBoundingClientRect: (): DOMRect => {
+      const outer = props.tips.list.current?.getBoundingClientRect();
+      const row = trigger.current?.closest("li")?.getBoundingClientRect();
+      if (outer === undefined || row === undefined) return row ?? outer ?? new DOMRect();
+      return new DOMRect(outer.left, row.top, outer.width, row.height);
+    },
+  }));
+  return (
+    <Popover
+      openOnHover
+      delay={HOVER_DELAY_MS}
+      onOpenChange={(open) => {
+        if (open) setSide(sideFor(props.tips.list.current));
+      }}
+    >
+      <PopoverTrigger
+        ref={trigger}
+        aria-label={props.label}
+        className="flex min-w-0 items-center gap-2 text-start hover:bg-w3-row-hover"
+      >
+        {props.children}
+      </PopoverTrigger>
+      <PopoverContent
+        anchor={anchor}
+        side={side}
+        collisionPadding={8}
+        initialFocus={SCROLL_BOX}
+        // A popover can be taller than the window: its inside scrolls, so the frame, drawn on the
+        // outside, stays put.
+        className="z-50 flex max-h-(--available-height) w-72 max-w-[calc(100vw-2rem)] flex-col w3-frame bg-w3-panel-solid p-3 text-w3-body w3-type-counter"
+      >
+        <div
+          data-item-details=""
+          role="region"
+          aria-label={t("catalog.itemDetails")}
+          tabIndex={0}
+          className="min-h-0 overflow-y-auto"
+        >
+          <ItemTip id={props.id} />
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+// What sets lines apart whose names would read the same: their place among the lines of their name
+// in their section, and whether their name is shared anywhere in the card.
+export interface LineContext {
+  readonly ordinal: readonly [number, number] | undefined;
+  readonly nameShared: boolean;
+}
+
+export function lineContexts(
+  groups: ReadonlyArray<{ readonly section: string; readonly ids: ReadonlyArray<ItemId> }>,
+  items: ReadonlyMap<ItemId, LootItem>,
+  strings: StringsFile | undefined,
+): ReadonlyArray<ReadonlyArray<LineContext>> {
+  const nameOf = (id: ItemId) => itemName(strings, items.get(id)?.nameStringId, id);
+  const keyOf = (id: ItemId, section: string) => `${nameOf(id)}\u0000${section}`;
+  const totals = new Map<string, number>();
+  const names = new Map<string, number>();
+  for (const { section, ids } of groups) {
+    for (const id of ids) {
+      totals.set(keyOf(id, section), (totals.get(keyOf(id, section)) ?? 0) + 1);
+      names.set(nameOf(id), (names.get(nameOf(id)) ?? 0) + 1);
+    }
+  }
+  const seen = new Map<string, number>();
+  return groups.map(({ section, ids }) =>
+    ids.map((id) => {
+      const key = keyOf(id, section);
+      const total = totals.get(key) ?? 1;
+      const number = (seen.get(key) ?? 0) + 1;
+      seen.set(key, number);
+      return {
+        ordinal: total > 1 ? ([number, total] as const) : undefined,
+        nameShared: (names.get(nameOf(id)) ?? 0) > 1,
+      };
+    }),
+  );
+}
+
+// An item in a list: its icon and name, which open its popover, then what the list adds.
+export function ItemLine(props: {
+  readonly id: ItemId;
+  readonly item: LootItem | undefined;
+  readonly loot: LootFile | undefined;
+  readonly strings: StringsFile | undefined;
+  readonly section: string;
+  readonly context?: LineContext | undefined;
+  readonly children?: ReactNode;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const tips = use(ItemTips);
+  const { item, strings } = props;
+  const name = itemName(strings, item?.nameStringId, props.id);
+  const quest = item?.questId;
+  const ordinal = props.context?.ordinal;
+  const label =
+    ordinal === undefined
+      ? t("catalog.itemIn", { name, section: props.section })
+      : t("catalog.itemInNumbered", {
+          name,
+          section: props.section,
+          number: formatNumber(ordinal[0], i18n.language),
+          total: formatNumber(ordinal[1], i18n.language),
+        });
+  const content = (
+    <>
+      <ItemIcon icon={item?.icon} />
+      <span className={QUALITY.get(item?.quality ?? 1)}>{name}</span>
+    </>
+  );
+  return (
+    <li className="flex flex-wrap items-center gap-x-2 px-2 py-0.5 odd:bg-w3-row">
+      {tips === undefined ? (
+        <span className="flex items-center gap-2">{content}</span>
+      ) : (
+        <ItemPopover id={props.id} tips={tips} label={label}>
+          {content}
+        </ItemPopover>
+      )}
+      {props.children}
+      {quest === undefined ? null : (
+        <QuestLink
+          quest={quest}
+          // Named after its item, so two items of one quest in a card each keep a link of their own.
+          owner={props.context?.nameShared === true ? label : name}
+          title={textOf(
+            strings,
+            props.loot?.quests?.find((each) => each.id === quest)?.titleStringId,
+          )}
+        />
+      )}
+    </li>
+  );
+}
+
+// The game fills each `$S$` of a set bonus text with the next value (`GetLocStringByKeyExtWithParams`).
+const withParams = (text: string, params: ReadonlyArray<string>): string => {
+  let next = 0;
+  return text.replaceAll("$S$", () => params[next++] ?? "");
+};
+
+function useStatText(): (stat: ItemFacts["stats"][number]) => string {
+  const { t, i18n } = useTranslation();
+  const number = (value: number) => formatNumber(value, i18n.language);
+  const range = (min: number, max: number) =>
+    min === max ? number(min) : t("catalog.range", { min: number(min), max: number(max) });
+  return ({ min, max, percent }) =>
+    percent === true
+      ? t("catalog.statPercent", {
+          number: range(Math.round(min * 100), Math.round(max * 100)),
+        })
+      : range(min, max);
+}
+
+function Facts(props: {
+  readonly facts: ItemFacts;
+  readonly loot: LootFile;
+  readonly strings: StringsFile | undefined;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const statText = useStatText();
+  const stock = use(ItemTips)?.stock === true;
+  const { facts, loot, strings } = props;
+  const label = (id: StringId | undefined, fallback: string) =>
+    plainGameText(textOf(strings, id) ?? fallback);
+  const number = (value: number) => formatNumber(value, i18n.language);
+  const scaling =
+    facts.scaling !== undefined && (facts.scaling.where === "everywhere" || stock)
+      ? facts.scaling
+      : undefined;
+  const scales = t("catalog.scalesWithLevel");
+  const level =
+    scaling !== undefined
+      ? scales
+      : facts.level === undefined
+        ? undefined
+        : facts.levelMax === undefined
+          ? number(facts.level)
+          : t("catalog.range", { min: number(facts.level), max: number(facts.levelMax) });
+  const rows: ReadonlyArray<readonly [string, string]> = [
+    ...(scaling?.attribute === undefined
+      ? []
+      : [[label(scaling.nameStringId, scaling.attribute), scales] as const]),
+    ...facts.stats
+      .filter((stat) => scaling === undefined || stat.attribute !== scaling.attribute)
+      .map((stat) => [label(stat.nameStringId, stat.attribute), statText(stat)] as const),
+    ...(level === undefined
+      ? []
+      : [[label(loot.labels?.requiredLevel, t("catalog.level")), level] as const]),
+    ...(facts.weight === undefined
+      ? []
+      : [
+          [
+            label(loot.labels?.weight, t("catalog.weight")),
+            formatNumber(facts.weight, i18n.language),
+          ] as const,
+        ]),
+    ...(facts.price === undefined
+      ? []
+      : [[t("catalog.price"), formatNumber(facts.price, i18n.language)] as const]),
+  ];
+  return (
+    <>
+      {rows.length === 0 ? null : (
+        <dl className="grid grid-cols-[1fr_auto] gap-x-3">
+          {rows.map(([name, value], index) => (
+            <div key={`${name}/${index}`} className="contents">
+              <dt className={SUB}>{name}</dt>
+              <dd className="text-end tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {facts.descriptionStringId === undefined ? null : (
+        <p>{label(facts.descriptionStringId, "")}</p>
+      )}
+      {facts.set === undefined ? null : (
+        <div className="grid gap-1">
+          <h5 className={HEADING}>{t("catalog.setBonuses")}</h5>
+          {facts.set.lockedStringId === undefined ? null : (
+            <p className={SUB}>{label(facts.set.lockedStringId, "")}</p>
+          )}
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3">
+            {facts.set.bonuses.map((bonus) => (
+              <div key={bonus.pieces} className="contents">
+                <dt className={`${SUB} tabular-nums`}>
+                  {t("catalog.setPieces", {
+                    count: bonus.pieces,
+                    number: formatNumber(bonus.pieces, i18n.language),
+                  })}
+                </dt>
+                <dd>
+                  {withParams(
+                    label(bonus.textStringId, ""),
+                    bonus.params.map((param) => formatNumber(param, i18n.language)),
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+    </>
+  );
+}
+
+function RefLine(props: {
+  readonly item: ItemRef;
+  readonly strings: StringsFile | undefined;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const { item, strings } = props;
+  return (
+    <li className="flex items-center gap-2">
+      <ItemIcon icon={item.icon} />
+      <span className={QUALITY.get(item.quality ?? 1)}>
+        {itemName(strings, item.nameStringId, item.item)}
+      </span>
+      <span className={`${SUB} tabular-nums`}>
+        {t("catalog.quantity", { number: formatNumber(item.quantity, i18n.language) })}
+      </span>
+    </li>
+  );
+}
+
+function ItemTip(props: { readonly id: ItemId }): ReactNode {
+  const { t } = useTranslation();
+  const loot = successOf(useDataAtom(lootAtom));
+  const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
+  const item = loot?.items.find((each) => each.id === props.id);
+  const shards = loot?.details ?? [];
+  const path = shards.length === 0 ? undefined : shards[itemShard(props.id, shards.length)];
+  const detailsResult = useOptionalDataAtom(
+    path !== undefined && item?.category !== CARD_ITEM,
+    itemDetailsAtom(path ?? ""),
+  );
+  if (loot === undefined) return <p role="status">{t("catalog.loading")}</p>;
+  if (item?.category === CARD_ITEM) return <CardTip item={props.id} strings={strings} />;
+  const details = successOf(detailsResult);
+  const detail = details?.items.find((each) => each.id === props.id);
+  const rarity = loot.labels?.rarity.find((each) => each.quality === item?.quality)?.nameStringId;
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-start gap-3">
+        <ItemIcon icon={item?.icon} large />
+        <div className="grid min-w-0">
+          <PopoverTitle render={<span className={QUALITY.get(item?.quality ?? 1)} />}>
+            {itemName(strings, item?.nameStringId, props.id)}
+          </PopoverTitle>
+          {detail?.typeStringId === undefined ? null : (
+            <span className={SUB}>{plainGameText(textOf(strings, detail.typeStringId) ?? "")}</span>
+          )}
+          {rarity === undefined ? null : (
+            <span className={SUB}>{plainGameText(textOf(strings, rarity) ?? "")}</span>
+          )}
+        </div>
+      </div>
+      {path !== undefined && details === undefined ? (
+        <p role="status">
+          {isSettledFailure(detailsResult) ? t("catalog.detailsUnavailable") : t("catalog.loading")}
+        </p>
+      ) : null}
+      {detail === undefined ? null : <Facts facts={detail} loot={loot} strings={strings} />}
+      {detail?.craft === undefined ? null : (
+        <div className="grid gap-1 border-t border-w3-frame pt-2">
+          <h5 className={HEADING}>{t("catalog.crafts")}</h5>
+          <ul>
+            <RefLine item={detail.craft.crafted} strings={strings} />
+          </ul>
+          {detail.craft.crafted.facts === undefined ? null : (
+            <Facts facts={detail.craft.crafted.facts} loot={loot} strings={strings} />
+          )}
+          <h5 className={HEADING}>{t("catalog.ingredients")}</h5>
+          <ul className="grid gap-1">
+            {detail.craft.ingredients.map((ingredient) => (
+              <RefLine key={ingredient.item} item={ingredient} strings={strings} />
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// A Gwent card's item: the card's own picture and facts instead of an item's.
+function CardTip(props: {
+  readonly item: ItemId;
+  readonly strings: StringsFile | undefined;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const result = useDataAtom(gwentAtom);
+  const gwent = successOf(result);
+  const card = gwent?.cards.find((each) => each.item === props.item);
+  if (gwent === undefined || card === undefined) {
+    return (
+      <p role="status">
+        {gwent === undefined && !isSettledFailure(result)
+          ? t("catalog.loading")
+          : t("catalog.detailsUnavailable")}
+      </p>
+    );
+  }
+  const facts = cardFacts(card, gwent, props.strings, i18n.language);
+  return (
+    <div className="grid gap-2">
+      <PopoverTitle render={<span className="text-w3-title" />}>{facts.name}</PopoverTitle>
+      {card.picture === undefined ? null : (
+        <img
+          src={`${import.meta.env.BASE_URL}${card.picture.large}`}
+          alt=""
+          decoding="async"
+          width={152}
+          height={220}
+          className="h-55 w-38 object-contain"
+        />
+      )}
+      <CardFactList facts={facts} gwent={gwent} strings={props.strings} />
+      {facts.ability === undefined ? null : <p>{facts.ability}</p>}
+      {facts.quote === undefined ? null : <p className={SUB}>{facts.quote}</p>}
+    </div>
+  );
+}

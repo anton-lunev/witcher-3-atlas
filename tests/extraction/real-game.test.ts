@@ -444,7 +444,19 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       { family: "pins", region: "velen-novigrad", found: 419, emitted: 419, skipped: [] },
       { family: "pins", region: "vizima", found: 1, emitted: 1, skipped: [] },
       { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
-      { family: "strings", found: 4501, emitted: 4501, skipped: [] },
+      { family: "strings", found: 5268, emitted: 5268, skipped: [] },
+    ]);
+    const art = ["gwent-art", "item-icons", "quest-items"];
+    // With Velen and Novigrad in detail; every picture a card or a shown item names decodes.
+    expect(coverage.sources.filter((source) => art.includes(source.family))).toEqual([
+      { family: "gwent-art", found: 228, emitted: 228, skipped: [] },
+      { family: "item-icons", found: 1790, emitted: 1790, skipped: [] },
+      {
+        family: "quest-items",
+        found: 232,
+        emitted: 174,
+        skipped: [{ reason: "no one quest checks, takes or is coded in the item", count: 58 }],
+      },
     ]);
     // 7 of pins and 7 of Gwent players, whose `~n` the merchants resolver numbers.
     expect(coverage.collisions).toHaveLength(14);
@@ -467,8 +479,9 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       },
     ]);
 
-    // 4 are the titles of quests that only another quest's `after` names.
-    expect(Object.keys(strings.strings)).toHaveLength(4501);
+    // 4 are the titles of quests that only another quest's `after` names; 757 are the item
+    // tooltips' and the Gwent cards' words.
+    expect(Object.keys(strings.strings)).toHaveLength(5268);
     expect(strings.strings).toMatchObject({
       "1079710": "Downwarren",
       "1079778": "Velen - No Man's Land",

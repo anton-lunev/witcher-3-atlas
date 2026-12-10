@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { decodeDxt1, decodeDxt5 } from "../../tools/extract/dxt.ts";
+import { decodeDxt1, decodeDxt3, decodeDxt5 } from "../../tools/extract/dxt.ts";
 
 const pixels = (rgba: Uint8Array): Array<Array<number>> =>
   Array.from({ length: rgba.length / 4 }, (_, index) => [
@@ -134,6 +134,28 @@ test("BC1 with c0 not above c1 has three colours and a transparent index 3", () 
 test("BC1 crops the edge blocks to the image", () => {
   const block = Uint8Array.from([...RED, ...BLUE, 0, 0, 0, 0]);
   expect(pixels(decodeDxt1(block, 2, 3))).toEqual(
+    Array.from({ length: 6 }, () => [255, 0, 0, 255]),
+  );
+});
+
+test("BC2 reads four bits of alpha per pixel, low nibble first, and the colours as BC3 does", () => {
+  // Alpha nibbles 0, 1, …, 15 in row order; colour indices 0, 1, 2, 3 in every row.
+  const alpha = [0x10, 0x32, 0x54, 0x76, 0x98, 0xba, 0xdc, 0xfe];
+  const block = Uint8Array.from([...alpha, ...RED, ...BLUE, ...INDICES_COLOUR]);
+  const colours = [
+    [255, 0, 0],
+    [0, 0, 255],
+    [170, 0, 85],
+    [85, 0, 170],
+  ];
+  expect(pixels(decodeDxt3(block, 4, 4))).toEqual(
+    Array.from({ length: 16 }, (_, index) => [...colours[index % 4]!, index * 17]),
+  );
+});
+
+test("BC2 crops the edge blocks to the image", () => {
+  const block = Uint8Array.from([...Array<number>(8).fill(0xff), ...RED, ...RED, 0, 0, 0, 0]);
+  expect(pixels(decodeDxt3(block, 3, 2))).toEqual(
     Array.from({ length: 6 }, () => [255, 0, 0, 255]),
   );
 });

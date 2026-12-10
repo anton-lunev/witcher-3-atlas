@@ -500,6 +500,18 @@ export type LootTable = typeof LootTable.Type;
 
 export const ItemQuality = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 }));
 
+// An item's inventory icon, relative to atlas.json: a WebP named by its content hash
+// (docs/data-sources.md, Item icons).
+export const ItemIconFile = Schema.String.check(
+  Schema.isPattern(/^data\/items\/[a-z0-9_-]+\.[0-9a-f]{16}\.webp$/),
+);
+export type ItemIconFile = typeof ItemIconFile.Type;
+
+// One shard of the item tooltips, relative to atlas.json (docs/data-sources.md, Item tooltip).
+export const ItemDetailsPath = Schema.String.check(
+  Schema.isPattern(/^data\/items\/details-[0-9]+\.[0-9a-f]{16}\.json$/),
+);
+
 export const LootItem = Schema.Struct({
   id: ItemId,
   // Present for an item a shipped container, herb or merchant stock table can give.
@@ -509,8 +521,20 @@ export const LootItem = Schema.Struct({
   quality: Schema.optionalKey(ItemQuality),
   // The item carries the game's `Quest` tag.
   quest: Schema.Boolean,
+  icon: Schema.optionalKey(ItemIconFile),
+  // The quest a quest item belongs to, by the rule of docs/data-sources.md, Quest items.
+  questId: Schema.optionalKey(QuestId),
 });
 export type LootItem = typeof LootItem.Type;
+
+// The game's own words the item tooltip labels its lines with.
+export const ItemLabels = Schema.Struct({
+  requiredLevel: Schema.optionalKey(StringId),
+  weight: Schema.optionalKey(StringId),
+  // Rarity names by quality, 1 to 5.
+  rarity: Schema.Array(Schema.Struct({ quality: ItemQuality, nameStringId: StringId })),
+});
+export type ItemLabels = typeof ItemLabels.Type;
 
 const indexesIn =
   (what: string, size: number) =>
@@ -521,6 +545,13 @@ export const LootFile = Schema.Struct({
   files: Schema.Array(SourceFile),
   items: Schema.Array(LootItem),
   tables: Schema.Array(LootTable),
+  // The item tooltips, in shards an item's ID picks (`itemShard` in src/data/item-details.ts).
+  details: Schema.optionalKey(Schema.Array(ItemDetailsPath)),
+  labels: Schema.optionalKey(ItemLabels),
+  // The journal title of every quest an item names.
+  quests: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ id: QuestId, titleStringId: Schema.optionalKey(StringId) })),
+  ),
 }).check(
   Schema.makeFilter(({ files, tables }) => {
     const check = indexesIn("file", files.length);
@@ -528,6 +559,84 @@ export const LootFile = Schema.Struct({
   }),
 );
 export type LootFile = typeof LootFile.Type;
+
+// One stat line of an item tooltip: the summed attribute of its base abilities.
+export const ItemStat = Schema.Struct({
+  attribute: Schema.String,
+  nameStringId: StringId,
+  min: Schema.Finite,
+  max: Schema.Finite,
+  // Shown as a percentage of the stored fraction.
+  percent: Schema.optionalKey(Schema.Literal(true)),
+});
+export type ItemStat = typeof ItemStat.Type;
+
+// A set bonus: the pieces it needs and the game's text, whose `$S$` marks take `params` in order.
+export const ItemSetBonus = Schema.Struct({
+  pieces: Schema.Int,
+  textStringId: StringId,
+  params: Schema.Array(Schema.Finite),
+});
+export type ItemSetBonus = typeof ItemSetBonus.Type;
+
+// The bonuses of the set a piece of witcher gear belongs to; `lockedStringId` when the piece is not
+// upgraded far enough to count (docs/data-sources.md, Item tooltip).
+export const ItemSet = Schema.Struct({
+  bonuses: Schema.Array(ItemSetBonus),
+  lockedStringId: Schema.optionalKey(StringId),
+});
+export type ItemSet = typeof ItemSet.Type;
+
+// A weapon's or armour piece's main stat and required level follow the player's level: everywhere,
+// or only in a merchant's stock (docs/data-sources.md, Item tooltip).
+export const ItemScaling = Schema.Struct({
+  where: Schema.Literals(["everywhere", "merchants"]),
+  attribute: Schema.optionalKey(Schema.String),
+  nameStringId: Schema.optionalKey(StringId),
+});
+export type ItemScaling = typeof ItemScaling.Type;
+
+// What an item tooltip says about one item, from its definition and base abilities. `level` to
+// `levelMax` is the required level's range where an item's level is drawn from one.
+export const ItemFacts = Schema.Struct({
+  typeStringId: Schema.optionalKey(StringId),
+  descriptionStringId: Schema.optionalKey(StringId),
+  level: Schema.optionalKey(Schema.Int),
+  levelMax: Schema.optionalKey(Schema.Int),
+  scaling: Schema.optionalKey(ItemScaling),
+  weight: Schema.optionalKey(Schema.Finite),
+  price: Schema.optionalKey(Schema.Int),
+  stats: Schema.Array(ItemStat),
+  set: Schema.optionalKey(ItemSet),
+});
+export type ItemFacts = typeof ItemFacts.Type;
+
+// An item a diagram or formula names, self-contained so the tooltip needs no other file.
+export const ItemRef = Schema.Struct({
+  item: ItemId,
+  nameStringId: Schema.optionalKey(StringId),
+  icon: Schema.optionalKey(ItemIconFile),
+  quality: Schema.optionalKey(ItemQuality),
+  quantity: Schema.Int,
+});
+export type ItemRef = typeof ItemRef.Type;
+
+export const ItemCraft = Schema.Struct({
+  kind: Schema.Literals(["Schematic", "Recipe"]),
+  crafted: Schema.Struct({ ...ItemRef.fields, facts: Schema.optionalKey(ItemFacts) }),
+  ingredients: Schema.Array(ItemRef),
+});
+export type ItemCraft = typeof ItemCraft.Type;
+
+export const ItemDetail = Schema.Struct({
+  id: ItemId,
+  ...ItemFacts.fields,
+  craft: Schema.optionalKey(ItemCraft),
+});
+export type ItemDetail = typeof ItemDetail.Type;
+
+export const ItemDetailsFile = Schema.Struct({ items: Schema.Array(ItemDetail) });
+export type ItemDetailsFile = typeof ItemDetailsFile.Type;
 
 export const FloorRef = Schema.Struct({ interior: InteriorId, floor: FloorId });
 export type FloorRef = typeof FloorRef.Type;
@@ -902,6 +1011,13 @@ export const GwentCardSource = Schema.TaggedUnion({
 });
 export type GwentCardSource = typeof GwentCardSource.Type;
 
+// A card's face art, relative to atlas.json: small for lists, large for its details
+// (docs/data-sources.md, Gwent card art).
+export const GwentArtFile = Schema.String.check(
+  Schema.isPattern(/^data\/gwent\/[a-z0-9_-]+\.[0-9a-f]{16}\.webp$/),
+);
+export type GwentArtFile = typeof GwentArtFile.Type;
+
 export const GwentCard = Schema.Struct({
   id: GwentCardId,
   index: Schema.Int,
@@ -916,8 +1032,32 @@ export const GwentCard = Schema.Struct({
   sources: Schema.Array(GwentCardSource),
   // An index in the file's `files`.
   source: Schema.Natural,
+  picture: Schema.optionalKey(Schema.Struct({ small: GwentArtFile, large: GwentArtFile })),
+  // The card's quote, its `description`.
+  descriptionStringId: Schema.optionalKey(StringId),
+  // The ability the game's card tooltip names (`CardTemplate.tooltipString`) and its title.
+  abilityStringId: Schema.optionalKey(StringId),
+  abilityTitleStringId: Schema.optionalKey(StringId),
 });
 export type GwentCard = typeof GwentCard.Type;
+
+// The game's own words for a card's details (`GetGwintCardDescription`, guiTooltipComponent.ws).
+export const GwentLabels = Schema.Struct({
+  faction: Schema.optionalKey(StringId),
+  type: Schema.optionalKey(StringId),
+  strength: Schema.optionalKey(StringId),
+  ability: Schema.optionalKey(StringId),
+  leader: Schema.optionalKey(StringId),
+  special: Schema.optionalKey(StringId),
+  weather: Schema.optionalKey(StringId),
+  hero: Schema.optionalKey(StringId),
+  creature: Schema.optionalKey(StringId),
+  range: Schema.optionalKey(StringId),
+  close: Schema.optionalKey(StringId),
+  ranged: Schema.optionalKey(StringId),
+  siege: Schema.optionalKey(StringId),
+});
+export type GwentLabels = typeof GwentLabels.Type;
 
 // The faction of the deck's leader card.
 export const GwentDeck = Schema.Struct({
@@ -972,6 +1112,7 @@ export const GwentFile = Schema.Struct({
   quests: Schema.optionalKey(
     Schema.Array(Schema.Struct({ id: QuestId, titleStringId: Schema.optionalKey(StringId) })),
   ),
+  labels: Schema.optionalKey(GwentLabels),
 }).check(
   Schema.makeFilter(({ files, cards, decks }) => {
     const check = indexesIn("file", files.length);
