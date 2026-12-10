@@ -124,3 +124,25 @@ export function questLevelText(
     ? undefined
     : `${label} ${formatNumber(quest.level, language)}`;
 }
+
+const listFormats = new Map<string, Intl.ListFormat>();
+
+// The titles of the quests the graph shows before this one, as one list in the reader's language.
+export function questAfterText(
+  quest: Quest,
+  strings: StringsFile | undefined,
+  language: string | undefined,
+): string | undefined {
+  const titles = (quest.after ?? []).flatMap(({ titleStringId }) => {
+    const text = textOf(strings, titleStringId);
+    return text === undefined ? [] : [plainGameText(text)];
+  });
+  if (titles.length === 0) return undefined;
+  const key = language ?? "";
+  let format = listFormats.get(key);
+  if (format === undefined) {
+    format = new Intl.ListFormat(key === "" ? undefined : key, { type: "conjunction" });
+    listFormats.set(key, format);
+  }
+  return format.format(titles);
+}

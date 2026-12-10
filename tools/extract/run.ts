@@ -240,6 +240,7 @@ async function extractOpened(
     const places = createTagIndex();
     const collectibles = createCollectibleCollector(game, hiddenGroups);
     const merchantCollector = createMerchantCollector(game, merchantSources, hiddenGroups);
+    const giverCollector = createMerchantCollector(game, questSources.givers, hiddenGroups);
     const placements = createLootPlacementCollector(game, hiddenGroups);
     if (detailed) {
       scanLayers(game, region.worldDirs, [
@@ -248,6 +249,7 @@ async function extractOpened(
         collectibles.visitor,
         merchantCollector.visitor,
         placements.visitor,
+        giverCollector.visitor,
       ]);
       collectibles.report(coverage, region.id);
     }
@@ -275,6 +277,8 @@ async function extractOpened(
           places,
           features,
           floorAt: interiors?.floorAt,
+          givers: { layerPoints: giverCollector.actionPoints(), hidden: hiddenGroups },
+          containers: { placements: placements.containers(), loot },
         },
         tiles.bounds,
       );

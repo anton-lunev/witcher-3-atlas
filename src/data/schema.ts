@@ -285,8 +285,17 @@ export type InteriorIndex = typeof InteriorIndex.Type;
 export const QuestType = Schema.Literals(["main", "secondary", "contract", "treasure-hunt"]);
 export type QuestType = typeof QuestType.Type;
 
+// "community-phase" is a quest giver placed by the merchants resolver from its community story phase
+// (`depotPath` the `.w2comm`, `index` the entry); "container" a placed container that always holds a
+// readable (`index` its chunk in the layer).
 export const QuestEvidence = Schema.Struct({
-  join: Schema.Literals(["layer-entity", "cooked-quest-pin", "community"]),
+  join: Schema.Literals([
+    "layer-entity",
+    "cooked-quest-pin",
+    "community",
+    "community-phase",
+    "container",
+  ]),
   bundle: Schema.String,
   depotPath: Schema.String,
   index: Schema.Natural,
@@ -347,14 +356,35 @@ export const QuestLocation = Schema.Union([
 ]);
 export type QuestLocation = typeof QuestLocation.Type;
 
+const GraphBlockRef = Schema.Struct({
+  bundle: Schema.String,
+  depotPath: Schema.String,
+  index: Schema.Natural,
+});
+
+// docs/data-sources.md, Where a quest starts. A marker is a script block; "readable",
+// "trigger-area" and "conversation" are the nearest blocks before the quest's first activation.
 export const QuestStart = Schema.Struct({
-  marker: Schema.Literals(["notice-board", "quest-available"]),
-  graph: Schema.Struct({
-    bundle: Schema.String,
-    depotPath: Schema.String,
-    index: Schema.Natural,
-  }),
+  marker: Schema.Literals([
+    "notice-board",
+    "quest-available",
+    "readable",
+    "trigger-area",
+    "conversation",
+  ]),
+  graph: GraphBlockRef,
   location: QuestLocation,
+  // How a marker its own graph gives no single quest was attributed.
+  attribution: Schema.optionalKey(Schema.Literals(["playing-graph", "quest-code"])),
+  // The quest giver's community story phase that placed `location`: the one the graph activates
+  // before the block ("graph-setter", with the setter block), or the merchants' default phase.
+  phase: Schema.optionalKey(
+    Schema.Struct({
+      name: Schema.String,
+      rule: Schema.Literals(["graph-setter", "community-default"]),
+      setter: Schema.optionalKey(GraphBlockRef),
+    }),
+  ),
 });
 export type QuestStart = typeof QuestStart.Type;
 
@@ -381,6 +411,10 @@ export const Quest = Schema.Struct({
   level: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
   // The journal's description entries in the journal's order; the first opens the quest.
   descriptionStringIds: Schema.optionalKey(Schema.NonEmptyArray(StringId)),
+  // The quests whose success the graph shows just before this quest's first activation.
+  after: Schema.optionalKey(
+    Schema.NonEmptyArray(Schema.Struct({ quest: QuestId, titleStringId: StringId })),
+  ),
 });
 export type Quest = typeof Quest.Type;
 
