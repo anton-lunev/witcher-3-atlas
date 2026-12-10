@@ -144,7 +144,7 @@ test("an agent pans with the overview and changes map display preferences", asyn
   const placeLabels = layers.mock.calls
     .flatMap(([layer]) => (layer instanceof LayerGroup ? layer.getLayers().getArray() : [layer]))
     .filter((layer) => layer.get("overlay") === "place-labels");
-  expect(placeLabels).toHaveLength(2);
+  expect(placeLabels).toHaveLength(3);
   const revisions = placeLabels.map((layer) => layer.getRevision());
   layers.mockClear();
   await act({ ref: en.overview.centre, action: "press" });

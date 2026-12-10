@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import type { FeatureLike } from "ol/Feature";
 import OlMap from "ol/Map";
 import View from "ol/View";
-import type VectorLayer from "ol/layer/Vector";
+import VectorLayer from "ol/layer/Vector";
 import Point from "ol/geom/Point";
 import { Projection } from "ol/proj";
 import { Style } from "ol/style";
@@ -382,12 +382,50 @@ test("a hub's name goes under quest marks as the last resort, drawn below them; 
   const [, hubDown = 0] = sides.get("hub") ?? [];
   expect(hubDown).toBeGreaterThan(20);
   expect(sides.has("quiet")).toBe(false);
-  // The marks are painted over the names.
+  // The marks are painted over the hub's name.
+  const cluster = layer
+    .getSource()
+    ?.getFeatures()
+    .find((each) => clusterMembers(each)[0] === hub.id);
+  if (cluster === undefined) throw new Error("no cluster for the hub");
   const zIndexes = names.group
     .getLayers()
     .getArray()
-    .map((names) => names.getZIndex() ?? 0);
+    .flatMap((names) =>
+      names instanceof VectorLayer && names.getStyleFunction()?.(cluster, 1) !== undefined
+        ? [names.getZIndex() ?? 0]
+        : [],
+    );
+  expect(zIndexes).toHaveLength(1);
   expect(Math.max(...zIndexes)).toBeLessThan(marks.getZIndex() ?? 0);
+});
+
+test("a hovered name is drawn over the quest marks, the other fast-travel names under them", async () => {
+  const sign = feature("sign", "RoadSign", 0, 0);
+  const { map, layer } = await mount(DEFAULT, [sign], true);
+  const { names } = drawPlaceNames(map, layer, new Map([[sign.id, "Fixture Crossing"]]));
+  const marks = createObjectiveLayer([]).getZIndex() ?? 0;
+  const cluster = layer
+    .getSource()
+    ?.getFeatures()
+    .find((each) => clusterMembers(each)[0] === sign.id);
+  if (cluster === undefined) throw new Error("no cluster for the signpost");
+  // The layers that draw the name, by z, resting and then hovered.
+  const drawing = () =>
+    names.group
+      .getLayers()
+      .getArray()
+      .flatMap((names) =>
+        names instanceof VectorLayer && names.getStyleFunction()?.(cluster, 1) !== undefined
+          ? [names.getZIndex() ?? 0]
+          : [],
+      );
+  const [resting = Infinity] = drawing();
+  expect(resting).toBeLessThan(marks);
+  setLayerHover(layer, cluster);
+  names.restyle();
+  const [hovered = -Infinity] = drawing();
+  expect(hovered).toBeGreaterThan(marks);
 });
 
 test("a name takes a side inside the map's edges", async () => {

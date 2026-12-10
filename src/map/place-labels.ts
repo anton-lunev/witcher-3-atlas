@@ -11,7 +11,11 @@ import ViewHint from "ol/ViewHint";
 import { plainGameText } from "../data/names.ts";
 import type { Feature, FeatureId } from "../data/schema.ts";
 import { markRevision, OBJECTIVE_OVERLAY, restingMark } from "../quests/objective-layer.ts";
-import { FAST_TRAVEL_LABEL_LAYER_Z, PLACE_LABEL_LAYER_Z } from "./layer-order.ts";
+import {
+  FAST_TRAVEL_LABEL_LAYER_Z,
+  HIGHLIGHT_LABEL_LAYER_Z,
+  PLACE_LABEL_LAYER_Z,
+} from "./layer-order.ts";
 import {
   PIN_RENDER_BUFFER,
   isFastTravel,
@@ -184,8 +188,8 @@ export interface PlaceLabels {
   readonly restyle: () => void;
 }
 
-// Ordinary names sit under the pins; fast-travel names sit over them, so a hovered or selected one
-// reads over whatever is beside it (docs/ui.md section 7.6).
+// Ordinary names sit under the pins, fast-travel names between the pins and the quest marks, and a
+// hovered or selected name over the marks (docs/ui.md section 7.6).
 export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   const source = pins.getSource();
   if (source === null) throw new Error("a pin layer without a source");
@@ -325,9 +329,9 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
           (hubs || !top.has(only.id))
         );
       };
-      // Pins come first: with no side clear of them, other names and the panels, the name waits,
-      // unless it is a hub, which may cover a group's badge or a low-value pin, then a lesser
-      // signpost, and last go under quest marks, which are drawn over the names.
+      // Pins come first: with no side clear of them, other names, panels and quest marks, the name
+      // waits, unless it is a hub, which tries in turn a group's badge or a low-value pin, a lesser
+      // signpost outside the top quarter, a lesser hub, and last a side under quest marks alone.
       const lesserHubs = (near: FeatureLike) => !yieldsToName(near) && !lesser(true)(near);
       const tiers: ReadonlyArray<Tier> = top.has(place.feature.id)
         ? [
@@ -428,10 +432,18 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     return plan;
   };
 
-  const layerOf = (over: boolean): VectorLayer<Cluster> =>
+  // Ordinary names under the pins, fast-travel names over them and under the quest marks, and the
+  // hovered or selected name over the marks too, so it always reads.
+  type NameLayer = "under" | "over" | "lit";
+  const Z: Readonly<Record<NameLayer, number>> = {
+    under: PLACE_LABEL_LAYER_Z,
+    over: FAST_TRAVEL_LABEL_LAYER_Z,
+    lit: HIGHLIGHT_LABEL_LAYER_Z,
+  };
+  const layerOf = (kind: NameLayer): VectorLayer<Cluster> =>
     new VectorLayer({
       source,
-      zIndex: over ? FAST_TRAVEL_LABEL_LAYER_Z : PLACE_LABEL_LAYER_Z,
+      zIndex: Z[kind],
       properties: { overlay: PLACE_LABEL_OVERLAY },
       // One group: names under the pins give way to the names over them.
       declutter: "place-names",
@@ -442,7 +454,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       renderOrder: (left, right) => {
         const a = placeOf(pins, left);
         const b = placeOf(pins, right);
-        const sign = over ? -1 : 1;
+        const sign = kind === "under" ? 1 : -1;
         return (
           sign * (order(a) - order(b)) || (a?.feature.id ?? "").localeCompare(b?.feature.id ?? "")
         );
@@ -450,26 +462,32 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       style: (feature, resolution): Style | undefined => {
         const place = placeOf(pins, feature);
         if (place === undefined || !eligible(place, resolution <= MAX_RESOLUTION)) return;
-        // A hovered or selected name is drawn over the pins and over every other name.
-        if ((isFastTravel(place.feature.pinType) || place.active) !== over) return;
+        const own: NameLayer = place.active
+          ? "lit"
+          : isFastTravel(place.feature.pinType)
+            ? "over"
+            : "under";
+        if (own !== kind) return;
         const { suppressed, sides, underSides } = planFor(resolution);
         if (suppressed.has(place.feature.id)) return;
-        if (!over) {
+        if (kind === "under") {
           const side = underSides.get(place.feature.id);
           return side === undefined ? undefined : placeLabelStyle(pins, feature, place.text, side);
         }
         const side = sides.get(place.feature.id);
-        if (side !== undefined || place.active)
+        if (side !== undefined || kind === "lit")
           return placeLabelStyle(pins, feature, place.text, side, true);
       },
     });
 
-  const under = layerOf(false);
-  const over = layerOf(true);
+  const under = layerOf("under");
+  const over = layerOf("over");
+  const lit = layerOf("lit");
   const restyle = () => {
     version++;
     under.changed();
     over.changed();
+    lit.changed();
   };
   // A panel that opens, closes or resizes while the map rests draws the map once, which reads it.
   let watched: { readonly map: OlMap; readonly stop: () => void } | undefined;
@@ -541,6 +559,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     cover = { centre: [x, y], size: [width, height], boxes };
     under.changed();
     over.changed();
+    lit.changed();
   });
-  return { group: new LayerGroup({ layers: [under, over] }), restyle };
+  return { group: new LayerGroup({ layers: [under, over, lit] }), restyle };
 }
