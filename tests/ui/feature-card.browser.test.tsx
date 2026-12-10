@@ -30,7 +30,7 @@ test("the title band keeps its art height and spans the panel with a small inset
   const symbols = gameSymbols({ tooltipDelimiter: [616, 43] });
   await render(
     <GameUiContext value={symbols}>
-      <FeatureCard title="Novigrad" onOpen={undefined} onClose={() => {}} />
+      <FeatureCard title="Novigrad" onGoInside={undefined} onClose={() => {}} />
     </GameUiContext>,
   );
   const band = document.querySelector("img");
@@ -76,7 +76,7 @@ test("the card shows the pin's own description, else its type's, and the quests 
   const card = (selected: Feature) =>
     render(
       <RegistryContext.Provider value={registry}>
-        <FeatureCard title="Pin" feature={selected} onOpen={undefined} onClose={() => {}} />
+        <FeatureCard title="Pin" feature={selected} onGoInside={undefined} onClose={() => {}} />
       </RegistryContext.Provider>,
     );
   const own = await card({
@@ -97,4 +97,22 @@ test("the card shows the pin's own description, else its type's, and the quests 
   await card(feature("Whetstone", "Whetstone"));
   await expect.element(page.getByRole("list")).not.toBeInTheDocument();
   expect(document.querySelector("[data-details]")).toBeNull();
+});
+
+test("an indoor pin's card says its floor in words, also in its description, and offers to go inside", async () => {
+  await i18nReady;
+  const inside: Array<string> = [];
+  await render(
+    <FeatureCard
+      title="Cellar door"
+      level="Floor 1 (underground)"
+      onGoInside={() => inside.push("in")}
+      onClose={() => {}}
+    />,
+  );
+  const card = page.getByRole("region", { name: en.feature.card });
+  await expect.element(card.getByText("Floor 1 (underground)")).toBeVisible();
+  expect(card.element().getAttribute("aria-description")).toBe("Floor 1 (underground)");
+  await card.getByRole("button", { name: en.feature.goInside }).click();
+  expect(inside).toEqual(["in"]);
 });

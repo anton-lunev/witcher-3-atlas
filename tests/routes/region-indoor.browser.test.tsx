@@ -16,9 +16,9 @@ import {
 } from "../builders.ts";
 import {
   clickMapUntil,
-  dialog,
   field,
-  floorButton,
+  levelButton,
+  map,
   openApp,
   restoreUrl,
   saveUrl,
@@ -29,6 +29,7 @@ const UPSTAIRS = "fixture-land/RoadSign/fixture_upstairs";
 const CROSSING = "fixture-land/RoadSign/fixture_crossing";
 const GATE = "fixture-land/Entrance/fixture_sewer_gate";
 const ATTIC_BOX = "fixture-land/RoadSign/fixture_attic_box";
+const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
 const manifest = manifestOf("fixture-land", [{ ...layerOf("regional"), resolutions: [1, 0.5] }]);
 // A hall wider than a fitted view draws, around everything else.
 const HALL = interior("hall", [
@@ -50,7 +51,7 @@ const DEEP = [
     "deep_a",
     floor(
       "deep_a.t",
-      "fixture_deep_1",
+      "fixture_deep_cave_1",
       { x: 0, y: -200 },
       0,
       rect(-10, -210, 10, -190),
@@ -63,7 +64,7 @@ const DEEP = [
     "deep_b",
     floor(
       "deep_b.t",
-      "fixture_deep_2",
+      "fixture_deep_cave_2",
       { x: 0, y: -200 },
       0,
       rect(-10, -210, 10, -190),
@@ -101,7 +102,7 @@ const TOWN = [
       5,
       [640, 640],
     ),
-    [entrance("fixture_sewer_gate", "sewer.t", "inside", 0, { x: 30, y: 230, z: 0 })],
+    [entrance("fixture_sewer_gate", "sewer.t", "inside", 0, { x: 30, y: 230, z: 8 })],
   ),
   house("house_a", -20),
   house("house_b", 0),
@@ -144,6 +145,7 @@ const files = (
         floorId: "attic.2",
       }),
       featureJson("fixture_sewer_gate", "Entrance", 30, 230, { nameStringId: "9000004" }),
+      featureJson("fixture_cave_mouth", "Entrance", -108, -100, { nameStringId: "9000005" }),
     ],
   },
   "/data/regions/fixture-land/interiors.9999999999999999.json": {
@@ -168,15 +170,17 @@ const files = (
       "9000002": "Upstairs Shrine",
       "9000003": "Attic Box",
       "9000004": "Sewer Gate",
+      "9000005": "Cave Mouth",
     },
   },
 });
 
+let images: Array<string> = [];
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
   await page.viewport(1280, 800);
-  recordImages();
+  images = recordImages();
 });
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -188,92 +192,150 @@ const param = (name: string): string | null => new URLSearchParams(location.sear
 const open = async (url: string, interiors?: ReadonlyArray<unknown>) => {
   serve(files(interiors));
   const opened = await openApp(url);
-  await expect.element(showing(4, 4)).toBeVisible();
+  await expect.element(showing(5, 5)).toBeVisible();
   await quiet();
   return opened;
 };
-const levelButton = (number: number) =>
-  page
-    .getByRole("group", { name: en.interior.levels })
-    .getByRole("button", { name: fill(en.interior.level, { number }) });
-const openPlan = () => page.getByRole("button", { name: en.interior.openPlan });
+const GROUND = fill(en.interior.levelGround, { number: 1 });
+const UPPER = fill(en.interior.levelAbove, { number: 2 });
+const UNDER = fill(en.interior.levelBelow, { number: 1 });
+// OpenLayers caches a picture by its URL across tests, so only a picture no earlier test drew counts.
+const drawn = (name: string) => images.some((src) => src.endsWith(`/${name}.webp`));
 
 test("indoor maps are on by default", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(page.getByRole("checkbox", { name: en.interior.onMap })).toBeChecked();
-  await expect.element(levelButton(1)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
 });
 
-test("choosing an indoor pin in search draws its level and moves to the pin, not to its whole plan", async () => {
+test("choosing an indoor pin in search goes inside: it draws the pin's level and fits the plan", async () => {
   await open("/fixture-land?x=100&y=50&res=0.5");
   await field().fill("upstairs");
   await expect.element(page.getByRole("option", { name: "Upstairs Shrine" })).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => param("sel")).toBe(UPSTAIRS);
   expect(param("floor")).toBe("house.2");
-  await expect.element(levelButton(2)).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(() => [param("x"), param("y"), param("res")]).toEqual(["-100", "-149", "0.5"]);
+  await expect.element(levelButton(UPPER)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => Number(param("res"))).toBeLessThanOrEqual(0.5);
+  await expect.poll(() => Math.abs(Number(param("y")) + 150)).toBeLessThan(40);
   expect(param("floor")).toBe("house.2");
-  await expect.element(dialog()).not.toBeInTheDocument();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("a pin chosen from the plan's list keeps its level drawn on the map", async () => {
+test("the level picker draws the level chosen and keeps one history entry", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
-  await openPlan().click();
-  await expect.element(dialog()).toBeVisible();
-  await page
-    .getByRole("button", {
-      name: fill(en.interior.pinOnLevel, { name: "Upstairs Shrine", number: 2 }),
-    })
-    .click();
-  await expect.element(dialog()).not.toBeInTheDocument();
-  await expect.poll(() => param("sel")).toBe(UPSTAIRS);
-  expect(param("floor")).toBe("house.2");
-  await expect.element(levelButton(2)).toHaveAttribute("aria-pressed", "true");
+  const entries = history.length;
+  await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
+  await levelButton(UPPER).click();
+  await expect.poll(() => param("floor")).toBe("house.2");
+  await expect.element(levelButton(UPPER)).toHaveAttribute("aria-pressed", "true");
+  // Highest first, as floors stack.
+  const order = [
+    ...(page
+      .getByRole("group", { name: en.interior.levels })
+      .element()
+      .querySelectorAll("button") ?? []),
+  ].map((button) => button.getAttribute("aria-label"));
+  expect(order).toEqual([UPPER, GROUND]);
+  expect(history.length).toBe(entries);
 });
 
-test("a link to a floor without a picture opens that floor from Open plan", async () => {
+test("a link to a floor without a picture draws its nearest pictured level and keeps the floor", async () => {
   await open(`/fixture-land?x=150&y=150&res=0.5&floor=attic.2&sel=${ATTIC_BOX}`);
-  await openPlan().click();
-  await expect.element(dialog()).toBeVisible();
-  await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
   expect(param("floor")).toBe("attic.2");
-});
-
-test("a fly that lands where no plan is drawn still lets the next plan drop the stale floor", async () => {
-  const { router } = await open("/fixture-land?x=100&y=50&res=2&floor=hall.1", [
-    ...FIXTURE_INTERIORS,
-    HALL,
-  ]);
-  // The hall fitted to the view is coarser than buildings are drawn at.
-  await expect.poll(() => Math.abs(Number(param("x")))).toBeLessThan(5);
-  await quiet();
-  expect(param("floor")).toBe("hall.1");
-  await router.navigate({
-    to: "/$region",
-    params: { region: "fixture-land" },
-    search: (prev) => ({ ...prev, x: -100, y: -150, res: 0.25 }),
-    replace: true,
-  });
-  await expect.poll(() => param("floor")).toBeNull();
-  await expect.element(levelButton(1)).toHaveAttribute("aria-pressed", "true");
-});
-
-test("the hover preview numbers a cave piece among its whole plan's levels, as the dialog does", async () => {
-  localStorage.setItem("atlas.interiorsOnMap", "false");
-  await open("/fixture-land?x=0&y=-200&res=0.5", DEEP);
-  await page.getByRole("application", { name: en.map.label }).hover();
-  const figure = page.getByRole("figure", { name: en.interior.preview });
-  await expect.element(figure).toBeVisible();
-  const ofTwo = [1, 2].map((number) => fill(en.interior.description, { number, total: 2 }));
+  // The card says the game has no plan of the pin's floor.
+  const card = page.getByRole("region", { name: en.feature.card });
+  await expect.element(card.getByText(en.interior.unpictured, { exact: true })).toBeVisible();
   await expect
-    .poll(() => ofTwo.includes(figure.element().querySelector("figcaption")?.textContent ?? ""))
-    .toBe(true);
+    .element(card)
+    .toHaveAttribute("aria-description", `${UPPER} ${en.interior.unpictured}`);
+});
+
+const searchEntrance = async (on: boolean) => {
+  localStorage.setItem("atlas.interiorsOnMap", String(on));
+  await open("/fixture-land?x=100&y=50&res=4");
+  await field().fill("cave mouth");
+  await expect.element(page.getByRole("option", { name: "Cave Mouth" })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => [param("sel"), param("floor")]).toEqual([MOUTH, "cave.t"]);
+  await expect.poll(() => Number(param("res"))).toBeLessThanOrEqual(1.5);
+  await expect.element(levelButton(GROUND)).toBeVisible();
+  await field().fill("crossing");
+  await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => param("sel")).toBe(CROSSING);
+};
+
+test("choosing an entrance in search goes inside its cave", async () => {
+  await searchEntrance(true);
+});
+
+test("with indoor maps off, an entrance chosen in search goes inside until a place elsewhere is chosen", async () => {
+  await searchEntrance(false);
+  await expect.poll(() => param("floor")).toBeNull();
+  await expect.element(levelButton(GROUND)).not.toBeInTheDocument();
+});
+
+test("Go inside fits the plan into the part of the map no panel covers", async () => {
+  await open(`/fixture-land?x=-100&y=-149&res=0.5&sel=${UPSTAIRS}`);
+  const card = page.getByRole("region", { name: en.feature.card });
+  await card.getByRole("button", { name: en.feature.goInside, exact: true }).click();
+  await expect.poll(() => param("floor")).toBe("house.2");
+  await expect.poll(() => Number(param("res"))).toBeLessThan(0.5);
+  await quiet();
+  const box = map().element().getBoundingClientRect();
+  const [x, y, res] = ["x", "y", "res"].map((name) => Number(param(name)));
+  // The house's widest picture, rect(-104, -154, -96, -146), on the screen.
+  const left = box.left + box.width / 2 + (-104 - x!) / res!;
+  const right = box.left + box.width / 2 + (-96 - x!) / res!;
+  const top = box.top + box.height / 2 - (-146 - y!) / res!;
+  const bottom = box.top + box.height / 2 - (-154 - y!) / res!;
+  const covers = [...document.querySelectorAll("[data-map-cover]")]
+    .map((cover) => cover.getBoundingClientRect())
+    .filter(({ width, height }) => width > 0 && height > 0);
+  expect(covers.length).toBeGreaterThan(2);
+  const overlaps = covers.filter(
+    (cover) => cover.left < right && cover.right > left && cover.top < bottom && cover.bottom > top,
+  );
+  expect(overlaps).toEqual([]);
+});
+
+test("Go inside leaves the card once the place's level is drawn", async () => {
+  await open(`/fixture-land?x=-100&y=-149&res=0.5&sel=${UPSTAIRS}`);
+  const card = page.getByRole("region", { name: en.feature.card });
+  const goInside = card.getByRole("button", { name: en.feature.goInside, exact: true });
+  await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
+  await goInside.click();
+  await expect.poll(() => param("floor")).toBe("house.2");
+  await expect.element(levelButton(UPPER)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(goInside).not.toBeInTheDocument();
+  await levelButton(GROUND).click();
+  await expect.element(goInside).toBeVisible();
+});
+
+test("a link to a plan wider than the view lands zoomed in enough to draw it", async () => {
+  await open("/fixture-land?x=100&y=50&res=2&floor=hall.1", [...FIXTURE_INTERIORS, HALL]);
+  await expect.poll(() => Number(param("res"))).toBeLessThanOrEqual(0.5);
+  // Its middle in the part of the map the panels and the overview leave open, near the view's centre.
+  await expect.poll(() => Math.abs(Number(param("x")))).toBeLessThan(100);
+  expect(param("floor")).toBe("hall.1");
+  await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("each level of a cave is underground, and the picker steps them", async () => {
+  await open("/fixture-land?x=0&y=-200&res=0.5", DEEP);
+  await expect.element(levelButton(UNDER)).toHaveAttribute("aria-pressed", "true");
+  const second = fill(en.interior.levelBelow, { number: 2 });
+  await levelButton(second).click();
+  await expect.poll(() => param("floor")).toBe("deep_b.t");
+  await expect.element(levelButton(second)).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a cave under a settlement is drawn only when its floor is chosen", async () => {
   const { router } = await open("/fixture-land?x=10&y=220&res=1", TOWN);
-  await expect.element(openPlan()).not.toBeInTheDocument();
+  await expect.element(levelButton(UNDER)).not.toBeInTheDocument();
+  expect(drawn("fixture_sewer")).toBe(false);
   const move = (search: {
     readonly res?: number;
     readonly floor?: FloorId;
@@ -287,35 +349,36 @@ test("a cave under a settlement is drawn only when its floor is chosen", async (
       replace: true,
     });
   await move({ floor: Schema.decodeSync(FloorId)("sewer.t") });
-  await expect.element(openPlan()).toBeVisible();
+  await expect.element(levelButton(UNDER)).toBeVisible();
+  await expect.poll(() => drawn("fixture_sewer")).toBe(true);
   // Zoomed in over a house the chosen sewer keeps the focus, so its floor stays.
   await move({ x: 0, y: 200, res: 0.25 });
   await quiet();
   expect(param("floor")).toBe("sewer.t");
 });
 
-test("a click on a town's street over an unchosen sewer clears the selection, not opens the sewer", async () => {
+test("a click on a town's street over an unchosen sewer clears the selection and draws nothing", async () => {
   await open(`/fixture-land?x=10&y=220&res=1&sel=${CROSSING}`, TOWN);
   await clickMapUntil(() => param("sel") === null);
-  await expect.element(dialog()).not.toBeInTheDocument();
   expect(param("floor")).toBeNull();
+  expect(drawn("fixture_sewer")).toBe(false);
 });
 
 test("choosing an entrance of a cave under a settlement draws the cave", async () => {
   await open("/fixture-land?x=10&y=220&res=1", TOWN);
-  await expect.element(openPlan()).not.toBeInTheDocument();
+  await expect.element(levelButton(UNDER)).not.toBeInTheDocument();
   await field().fill("sewer gate");
   await expect.element(page.getByRole("option", { name: "Sewer Gate" })).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => param("sel")).toBe(GATE);
   expect(param("floor")).toBe("sewer.t");
-  await expect.element(openPlan()).toBeVisible();
-  await expect.element(dialog()).not.toBeInTheDocument();
+  await expect.element(levelButton(UNDER)).toBeVisible();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 
 test("an indoor pin chosen while its building is not drawn keeps its level for when it is", async () => {
   const { router } = await open("/fixture-land?x=0&y=-200&res=1", [...FIXTURE_INTERIORS, ...DEEP]);
-  await expect.element(openPlan()).toBeVisible();
+  await expect.element(levelButton(UNDER)).toBeVisible();
   await field().fill("upstairs");
   await expect.element(page.getByRole("option", { name: "Upstairs Shrine" })).toBeVisible();
   await userEvent.keyboard("{Enter}");
@@ -328,5 +391,19 @@ test("an indoor pin chosen while its building is not drawn keeps its level for w
     search: (prev) => ({ ...prev, res: 0.5 }),
     replace: true,
   });
-  await expect.element(levelButton(2)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(levelButton(UPPER)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("an indoor pin's card says its floor in words, and so does its accessible description", async () => {
+  await open(`/fixture-land?x=-100&y=-149&res=0.5&sel=${UPSTAIRS}`);
+  const card = page.getByRole("region", { name: en.feature.card });
+  await expect.element(card.getByText(UPPER, { exact: true })).toBeVisible();
+  await expect.element(card).toHaveAttribute("aria-description", UPPER);
+});
+
+test("an entrance's card names no floor: the entrance stands outdoors", async () => {
+  await open(`/fixture-land?x=30&y=230&res=1&sel=${GATE}`, TOWN);
+  const card = page.getByRole("region", { name: en.feature.card });
+  await expect.element(card).toBeVisible();
+  expect(card.element().hasAttribute("aria-description")).toBe(false);
 });

@@ -4,27 +4,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import {
-  expectHover,
-  fill,
-  layerOf,
-  manifestOf,
-  NO_ARTWORK,
-  recordImages,
-  serve,
-} from "../browser.ts";
+import { expectHover, layerOf, manifestOf, NO_ARTWORK, recordImages, serve } from "../browser.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
-import {
-  card,
-  dialog,
-  field,
-  floorButton,
-  map,
-  openApp,
-  restoreUrl,
-  saveUrl,
-} from "../open-app.ts";
+import { card, field, map, openApp, restoreUrl, saveUrl } from "../open-app.ts";
 import { Q1, index, strings, vaultFloor } from "../quests/data.ts";
 
 const MANIFEST = manifestOf("fixture-land", [layerOf("regional"), layerOf("outdoor")]);
@@ -88,7 +71,7 @@ const FILES: Readonly<Record<string, unknown>> = {
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
-  // A floor in the URL opens its plan in the dialog while indoor maps are off.
+  // Indoor maps off: only a floor chosen in the URL is drawn.
   localStorage.setItem("atlas.interiorsOnMap", "false");
   // These tests start from the open journal; a first visit opens it closed (docs/ui.md 6.13).
   localStorage.setItem("atlas.questJournal", "true");
@@ -367,26 +350,6 @@ test("quest search and objective focus each push a URL that Back can restore", a
   await expect.poll(() => [param("quest"), param("x"), param("y")]).toEqual([Q1, "0", "0"]);
   router.history.back();
   await expect.poll(() => param("quest")).toBeNull();
-});
-
-test("the interior shows revealed markers inside the current floor's picture", async () => {
-  const { router } = await openApp(`/fixture-land?quest=${Q1}`);
-  await panel().getByRole("button", { name: en.quests.reveal }).click();
-  router.history.push(`/fixture-land?quest=${Q1}&floor=${vaultFloor}`);
-  const strongbox = dialog().getByRole("img", { name: "Find the strongbox in the vault." });
-  // The strongbox stands in the middle of its floor, so its dot sits on the picture's centre.
-  await expect.element(strongbox).toBeInTheDocument();
-  const stage = dialog().getByRole("img", { name: fill(en.interior.imageAlt, { number: 1 }) });
-  const centre = (element: Element) => {
-    const box = element.getBoundingClientRect();
-    return [Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2)];
-  };
-  await expect.poll(() => centre(strongbox.element())).toEqual(centre(stage.element()));
-  await expect
-    .element(dialog().getByRole("img", { name: "Open the sealed door." }))
-    .not.toBeInTheDocument();
-  await floorButton(2).click();
-  await expect.element(strongbox).not.toBeInTheDocument();
 });
 
 test("a tracker click focuses the map and shows the selection frame on only the current row", async () => {

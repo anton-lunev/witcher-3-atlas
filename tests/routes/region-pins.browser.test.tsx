@@ -364,7 +364,7 @@ test("a click on a pin puts it in the URL without a new history entry and shows 
     .element(card().getByRole("heading", { level: 3, name: "Fixture Crossing" }))
     .toBeVisible();
   await expect
-    .element(card().getByRole("button", { name: en.feature.open }))
+    .element(card().getByRole("button", { name: en.feature.goInside }))
     .not.toBeInTheDocument();
   expect(history.length).toBe(entries);
   expect(new URLSearchParams(location.search).get("x")).toBe("100");

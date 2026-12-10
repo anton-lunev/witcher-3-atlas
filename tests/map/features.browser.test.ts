@@ -547,7 +547,9 @@ test("a hovered cluster of one type draws its count, and a hovered pin its label
   expect(zIndices(f).every((z) => z === 1)).toBe(true);
 });
 
-test("an indoor pin shows only on its plan's drawn level, and with its level's number while the plan is not drawn", async () => {
+const HOUSE_AT = { plan: "house", building: true, unpictured: false, levelNumbers: [1, 2] };
+
+test("an indoor pin shows only on its plan's drawn level, and with its floor badge while the plan is not drawn and it is off the ground", async () => {
   const indoorFeatures = [
     feature("a", "NoticeBoard", 0, 0),
     feature("u", "NoticeBoard", 100, 100, { floorId: "house.2" }),
@@ -555,8 +557,8 @@ test("an indoor pin shows only on its plan's drawn level, and with its level's n
   ];
   const { layer, redraw, inkIn } = await mount(DEFAULT, indoorFeatures);
   const levels = new Map([
-    [indoorFeatures[1]!.id, { plan: "house", level: 1, number: 2 }],
-    [indoorFeatures[2]!.id, { plan: "house", level: 0, number: 1 }],
+    [indoorFeatures[1]!.id, { ...HOUSE_AT, level: 1, number: 2, place: "above" as const }],
+    [indoorFeatures[2]!.id, { ...HOUSE_AT, level: 0, number: 1, place: "ground" as const }],
   ]);
   const levelOf = (pin: AtlasFeature) => levels.get(pin.id);
   // The level box sits right of the symbol, across its bottom edge.
@@ -567,6 +569,8 @@ test("an indoor pin shows only on its plan's drawn level, and with its level's n
   await redraw(() => setLayerIndoor(layer, { levelOf, shown: new Map() }));
   expect(groups(layer)).toEqual(["a", "l", "u"]);
   expect(box(100, 100)).toBeGreaterThan(plain + 20);
+  // the ground floor is what the surface shows: no badge
+  expect(box(-100, 100)).toBe(plain);
   expect(box(0, 0)).toBe(plain);
 
   await redraw(() => setLayerIndoor(layer, { levelOf, shown: new Map([["house", 1]]) }));

@@ -10,9 +10,8 @@ import {
   card,
   categoryFilter,
   categoryFilterName,
-  dialog,
   field,
-  floorButton,
+  levelButton,
   HIDDEN,
   map,
   openApp,
@@ -82,7 +81,7 @@ test("every component an agent sees has a name, and the page's controls are list
     en.search.label,
     en.quests.heading,
     en.shortcuts.open,
-    en.feature.open,
+    en.feature.goInside,
     en.feature.close,
     en.interior.onMap,
   ]) {
@@ -379,74 +378,26 @@ test("an agent closes and opens the quest panel", async () => {
   await expect.element(questPanel()).toBeVisible();
 });
 
-test("an agent opens a place's floor plan, changes the floor and closes the plan", async () => {
-  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
+test("an agent goes inside a place and changes the floor with the level picker", async () => {
+  await openRegion(`/fixture-land?x=0&y=0&res=4&sel=${DOOR}`);
   await expect.element(card()).toBeVisible();
 
-  await act({ ref: en.feature.open, action: "press" });
-  await expect.element(dialog("Entrance")).toBeVisible();
-  expect(param("floor")).toBe("house.1");
-  expectEveryoneNamed();
-
-  await act({ ref: fill(en.interior.floor, { number: 2 }), action: "toggle" });
-  await expect.poll(() => param("floor")).toBe("house.2");
-  await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true");
-  await act({ ref: fill(en.interior.floor, { number: 1 }), action: "toggle" });
+  await act({ ref: en.feature.goInside, action: "press" });
   await expect.poll(() => param("floor")).toBe("house.1");
-
-  await act({ ref: "dialog", action: "press", args: [en.interior.close] });
-  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  await expect.poll(() => param("floor")).toBeNull();
+  await expect.poll(() => Number(param("res"))).toBeLessThanOrEqual(0.5);
+  const ground = fill(en.interior.levelGround, { number: 1 });
+  const upstairs = fill(en.interior.levelAbove, { number: 2 });
+  await expect.element(levelButton(ground)).toHaveAttribute("aria-pressed", "true");
   expect(param("sel")).toBe(DOOR);
-});
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([ground, upstairs]));
+  expect(duplicates()).toEqual([]);
 
-test("an agent zooms the whole plan and follows its entrance back to the map", async () => {
-  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
-  await expect.element(dialog("Entrance")).toBeVisible();
-  const stage = page.getByRole("img", { name: fill(en.interior.imageAlt, { number: 1 }) });
-  const scale = () => stage.element().getAttribute("style") ?? "";
-  const fitted = scale();
-
-  await act({ ref: en.interior.zoomIn, action: "press" });
-  await expect.poll(scale).not.toBe(fitted);
-  await act(
-    { ref: en.interior.zoomOut, action: "press" },
-    { ref: en.interior.zoomFit, action: "press" },
-  );
-  await expect.poll(scale).toBe(fitted);
-
-  await act({
-    ref: fill(en.interior.pinOnLevel, { name: "Entrance", number: 1 }),
-    action: "press",
-  });
+  await act({ ref: upstairs, action: "toggle" });
+  await expect.poll(() => param("floor")).toBe("house.2");
+  await expect.element(levelButton(upstairs)).toHaveAttribute("aria-pressed", "true");
+  await act({ ref: ground, action: "toggle" });
+  await expect.poll(() => param("floor")).toBe("house.1");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  await expect.poll(() => param("floor")).toBeNull();
-  expect(param("sel")).toBe(DOOR);
-});
-
-test("an agent picks a place from the plan's list and lands on it on the map", async () => {
-  // The signpost stands on the house's upper floor here, so the plan lists it.
-  const features = FILES["/data/regions/fixture-land/features.0000000000000000.json"] as {
-    readonly features: ReadonlyArray<{ readonly id: string }>;
-  };
-  serve({
-    ...FILES,
-    "/data/regions/fixture-land/features.0000000000000000.json": {
-      ...features,
-      features: features.features.map((feature) =>
-        feature.id === CROSSING ? { ...feature, floorId: "house.2" } : feature,
-      ),
-    },
-  });
-  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
-  await expect.element(dialog("Entrance")).toBeVisible();
-  await act({
-    ref: fill(en.interior.pinOnLevel, { name: "Fixture Crossing", number: 2 }),
-    action: "press",
-  });
-  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  await expect.poll(() => param("sel")).toBe(CROSSING);
-  expect(param("floor")).toBeNull();
 });
 
 test("an agent turns indoor maps on, picks a level and turns them off", async () => {
@@ -458,31 +409,15 @@ test("an agent turns indoor maps on, picks a level and turns them off", async ()
   expect(localStorage.getItem("atlas.interiorsOnMap")).toBe("true");
   expect(duplicates()).toEqual([]);
 
-  await act({ ref: fill(en.interior.level, { number: 2 }), action: "toggle" });
+  const upstairs = fill(en.interior.levelAbove, { number: 2 });
+  await act({ ref: upstairs, action: "toggle" });
   await expect.poll(() => param("floor")).toBe("house.2");
-  await expect
-    .element(levels().getByRole("button", { name: fill(en.interior.level, { number: 2 }) }))
-    .toHaveAttribute("aria-pressed", "true");
-  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  await act({ ref: en.interior.openPlan, action: "press" });
-  await expect.element(dialog()).toBeVisible();
-  await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true");
-  await act({ ref: "dialog", action: "press", args: [en.interior.close] });
-  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  await expect.poll(() => param("floor")).toBe("house.2");
+  await expect.element(levelButton(upstairs)).toHaveAttribute("aria-pressed", "true");
 
-  // Not even for one frame: the drawn level must not open as the floor dialog.
-  let dialogs = 0;
-  const watch = new MutationObserver(() => {
-    if (document.querySelector('[role="dialog"]') !== null) dialogs++;
-  });
-  watch.observe(document.body, { childList: true, subtree: true });
   await act({ ref: en.interior.onMap, action: "setChecked", args: [false] });
   await expect.element(levels()).not.toBeInTheDocument();
   await expect.poll(() => param("floor")).toBeNull();
   await quiet();
-  watch.disconnect();
-  expect(dialogs).toBe(0);
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 
@@ -542,9 +477,9 @@ test("no two components share a name on the region page with the legend and the 
   expect(duplicates()).toEqual([]);
 });
 
-test("no two components share a name with the floor plan open", async () => {
+test("no two components share a name with the level picker shown", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
-  await expect.element(dialog("Entrance")).toBeVisible();
+  await expect.element(levelButton(fill(en.interior.levelGround, { number: 1 }))).toBeVisible();
   expect(duplicates()).toEqual([]);
 });
 
@@ -767,25 +702,23 @@ test("an agent changes catalogue filters and guide links", async () => {
   expect(duplicates()).toEqual([]);
 });
 
-test("an agent follows a merchant phase, checks stock and chooses a floor resource", async () => {
+test("an agent goes inside, finds the merchant there, follows a phase and checks stock", async () => {
   const requests = serve(CATALOG_FILES);
   await openRegion(`/fixture-land?sel=${DOOR}`);
-  await act({ ref: en.feature.open, action: "press" });
-  await expect
-    .element(
-      page
-        .getByRole("dialog", { name: "Entrance" })
-        .getByRole("region", { name: en.catalog.found }),
-    )
-    .toBeVisible();
-  await expect
-    .element(page.getByRole("button", { name: "Barrel, floor 1, place 1" }))
-    .toBeVisible();
+  await act({ ref: en.feature.goInside, action: "press" });
+  await expect.poll(() => param("floor")).toBe("house.1");
   expect(requestedUrls(requests)).not.toContain(FULL_REQUEST);
   expect(requestedUrls(requests)).not.toContain(LOOT_REQUEST);
-  const onFloor = fill(en.catalog.foundRow, { name: "Fixture Herbalist", number: 1, place: 3 });
-  await act({ ref: onFloor, action: "press" });
+  await act({ ref: en.search.label, action: "setValue", args: ["Herbalist"] });
+  await act({
+    ref: en.search.label,
+    action: "setValue",
+    args: ["fixture-land/Herbalist/fixture_herbalist"],
+  });
   await expect.element(card().getByRole("heading", { name: "Fixture Herbalist" })).toBeVisible();
+  await expect
+    .element(card().getByText(fill(en.interior.levelGround, { number: 1 })))
+    .toBeVisible();
   await act(
     { ref: en.catalog.stock, action: "press" },
     { ref: en.catalog.alternatives, action: "press" },
@@ -843,37 +776,6 @@ test("an agent can hide all pins, show them again, hide counts and reset", async
   await act({ ref: en.filters.hideCounts, action: "press" });
   await act({ ref: en.filters.reset, action: "press" });
   await expect.element(entrance).toHaveAccessibleDescription("2 pins");
-});
-
-test("an agent opens a pinned floor preview with View this level", async () => {
-  await page.viewport(390, 844);
-  await openApp("/fixture-land?x=-80&y=-100&res=0.5");
-  await expect.element(map()).toBeVisible();
-  const preview = page.getByRole("figure", { name: en.interior.preview });
-  await repeatUntil(
-    () => {
-      const box = map().element().getBoundingClientRect();
-      const touch = {
-        bubbles: true,
-        cancelable: true,
-        clientX: box.left + box.width / 2,
-        clientY: box.top + box.height / 2,
-        pointerId: 1,
-        pointerType: "touch",
-        isPrimary: true,
-        button: 0,
-      };
-      map()
-        .element()
-        .querySelector(".ol-viewport")
-        ?.dispatchEvent(new PointerEvent("pointerdown", touch));
-      document.dispatchEvent(new PointerEvent("pointerup", touch));
-    },
-    () => preview.elements().length > 0,
-  );
-  await act({ ref: en.interior.openPreview, action: "press" });
-  await expect.element(dialog()).toBeVisible();
-  expect(param("floor")).toBe("cave.t");
 });
 
 test("an agent opens a quest from the journal and goes back to all quests", async () => {

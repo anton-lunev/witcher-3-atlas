@@ -149,7 +149,6 @@
   --spacing-w3-search-rows: 105px;
   --spacing-w3-search-results: max(var(--spacing-w3-search-rows), 100dvh - --spacing(134.25));
   --container-w3-dialog: 45rem;
-  --container-w3-floor-preview: 16.25rem;
   --leading-w3-card: 1.16;
   --radius-w3-keycap: 5px;
   --tracking-w3-dialog: 1px;

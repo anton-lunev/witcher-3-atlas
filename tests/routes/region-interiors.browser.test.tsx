@@ -1,21 +1,15 @@
-import { Schema } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../../src/index.css";
-import { FeatureId } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { expectHover, PIXEL, fill, manifestOf, quiet, serve } from "../browser.ts";
+import { expectHover, fill, manifestOf, quiet, recordImages, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
 import {
   card,
   clickMapUntil,
-  dialog,
-  field,
-  floorButton,
+  levelButton,
   map,
   openApp,
-  picture,
-  repeatUntil,
   restoreUrl,
   saveUrl,
   showing,
@@ -95,21 +89,15 @@ const FILES: Readonly<Record<string, unknown>> = {
   },
 };
 
+let images: Array<string> = [];
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
-  // A floor in the URL opens its plan in the dialog while indoor maps are off.
+  // "Go inside" draws its plan even with indoor maps off, which only stops drawing by zoom.
   localStorage.setItem("atlas.interiorsOnMap", "false");
   await page.viewport(1280, 800);
   serve(FILES);
-  // Not recordImages: tiles get the transparent pixel, a floor picture keeps its own source so its src can be asserted
-  const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
-  vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (
-    this: HTMLImageElement,
-    value: string,
-  ) {
-    descriptor.set!.call(this, value.includes("/tiles/") ? PIXEL : value);
-  });
+  images = recordImages();
 });
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -119,246 +107,100 @@ afterEach(async () => {
   await page.viewport(414, 896);
 });
 const param = (name: string): string | null => new URLSearchParams(location.search).get(name);
-const figure = () => page.getByRole("figure", { name: en.interior.preview });
-// The whole plan's pictures of the level shown, not the other levels' faint ones.
-const drawn = (level: number) =>
-  [...(picture(level).query()?.querySelectorAll("img[data-current]") ?? [])].map((image) =>
-    image.getAttribute("src"),
-  );
-/** Opens the page and waits until the pins and the footprints are drawn: the panel shows the counts once the features are there, and the layers draw a frame later. */
-const open = async (url: string): Promise<void> => {
-  await openApp(url);
+// OpenLayers caches a picture by its URL across tests, so only a picture no earlier test drew counts.
+const drawn = (name: string) => images.some((src) => src.endsWith(`/${name}.webp`));
+const GROUND = fill(en.interior.levelGround, { number: 1 });
+const UPPER = fill(en.interior.levelAbove, { number: 2 });
+const goInside = () => card().getByRole("button", { name: en.feature.goInside });
+/** Opens the page and waits until the pins are drawn: the panel shows the counts once the features are there, and the layers draw a frame later. */
+const open = async (url: string) => {
+  const opened = await openApp(url);
   await expect.element(showing(3, 3)).toBeVisible();
   await quiet();
-};
-const tapMap = (): void => {
-  const box = map().element().getBoundingClientRect();
-  const init = {
-    bubbles: true,
-    cancelable: true,
-    clientX: box.left + box.width / 2,
-    clientY: box.top + box.height / 2,
-    pointerId: 7,
-    pointerType: "touch",
-    isPrimary: true,
-    button: 0,
-  };
-  map()
-    .element()
-    .querySelector(".ol-viewport")
-    ?.dispatchEvent(new PointerEvent("pointerdown", init));
-  document.dispatchEvent(new PointerEvent("pointerup", init));
+  return opened;
 };
 
-test("a URL with a floor opens the dialog on that floor, and another floor replaces it in the URL", async () => {
+test("with indoor maps off a URL with a floor draws that level, and the picker replaces it in the URL", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5&floor=house.2");
-  await expect.element(dialog()).toBeVisible();
-  await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true");
-  await expect
-    .poll(() => drawn(2))
-    .toEqual(["/data/regions/fixture-land/floors-0/fixture_house_2.webp"]);
+  await expect.element(levelButton(UPPER)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => drawn("fixture_house_2")).toBe(true);
+  expect(drawn("fixture_cave")).toBe(false);
   expect(param("sel")).toBeNull();
   const entries = history.length;
-  await expectHover(floorButton(1));
-  await floorButton(1).click();
+  await expectHover(levelButton(GROUND));
+  await levelButton(GROUND).click();
   await expect.poll(() => param("floor")).toBe("house.1");
-  await expect
-    .poll(() => drawn(1))
-    .toEqual(["/data/regions/fixture-land/floors-0/fixture_house_1.webp"]);
+  await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
   expect(history.length).toBe(entries);
-  const close = page.getByRole("button", { name: en.interior.close });
-  await expectHover(close);
-  expect(close.element().hasAttribute("aria-disabled")).toBe(false);
-  expect(close.element().hasAttribute("aria-pressed")).toBe(false);
-  await close.click();
-  await expect.element(map()).toHaveFocus();
-});
-
-test("Escape closes the dialog and leaves the view and the selection, and the card opens it again", async () => {
-  await open(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
-  await expect.element(dialog("Entrance")).toBeVisible();
-  const entries = history.length;
-  await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  await expect.poll(() => param("floor")).toBeNull();
-  expect([param("x"), param("y"), param("res"), param("sel")]).toEqual([
-    "-100",
-    "-150",
-    "0.5",
-    DOOR,
-  ]);
-  expect(history.length).toBe(entries);
-  const opener = page.getByRole("button", { name: en.feature.open });
-  await expectHover(opener);
-  expect(opener.element().hasAttribute("aria-disabled")).toBe(false);
-  expect(opener.element().hasAttribute("aria-pressed")).toBe(false);
-  await opener.click();
-  await expect.element(dialog("Entrance")).toBeVisible();
-  expect(param("floor")).toBe("house.1");
-  expect(history.length).toBe(entries + 1);
-  await userEvent.keyboard("{Escape}");
-  await expect.element(opener).toHaveFocus();
 });
 
-test("Escape keeps the map entrance selected and Enter reopens its floor", async () => {
+test("Go inside zooms to the house, draws its floor and keeps the door selected", async () => {
+  await open(`/fixture-land?x=0&y=0&res=1&sel=${DOOR}`);
+  await expect.element(levelButton(GROUND)).not.toBeInTheDocument();
+  const entries = history.length;
+  await expectHover(goInside());
+  expect(goInside().element().hasAttribute("aria-haspopup")).toBe(false);
+  await goInside().click();
+  await expect.poll(() => param("floor")).toBe("house.1");
+  expect(param("sel")).toBe(DOOR);
+  await expect.poll(() => Number(param("res"))).toBeLessThanOrEqual(0.5);
+  // In the part of the map the panels leave open, a few metres off the view's centre.
+  await expect
+    .poll(() => Math.hypot(Number(param("x")) + 100, Number(param("y")) + 150))
+    .toBeLessThan(30);
+  await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(card()).toBeVisible();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  expect(history.length).toBe(entries);
+});
+
+test("a click on an entrance pin goes inside its cave and selects the entrance", async () => {
   await open("/fixture-land?x=-108&y=-100&res=0.5");
   await clickMapUntil(() => param("floor") === "cave.t");
   expect(param("sel")).toBe(MOUTH);
-  await expect.element(dialog("Entrance")).toBeVisible();
-  await userEvent.keyboard("{Escape}");
+  await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  await expect.element(map()).toHaveFocus();
-  expect(param("sel")).toBe(MOUTH);
+});
+
+test("Enter on the map goes inside the selected entrance's floor", async () => {
+  await open(`/fixture-land?x=-100&y=-152&res=1&sel=${DOOR}`);
+  map().element().focus();
   await userEvent.keyboard("{Enter}");
-  await expect.element(dialog("Entrance")).toBeVisible();
-  expect(param("floor")).toBe("cave.t");
-});
-
-test("Back after Open and Close moves to the entry before the selected place", async () => {
-  const { router } = await openApp("/");
-  await router.navigate({
-    to: "/$region",
-    params: { region: "fixture-land" },
-    search: { x: -100, y: -150, res: 0.5, sel: Schema.decodeSync(FeatureId)(DOOR) },
-  });
-  await card().getByRole("button", { name: en.feature.open }).click();
-  await expect.element(dialog("Entrance")).toBeVisible();
-  await page.getByRole("button", { name: en.interior.close }).click();
-  await expect.element(dialog("Entrance")).not.toBeInTheDocument();
-  await expect.element(card()).toBeVisible();
-  history.back();
-  await expect.poll(() => location.pathname).toBe("/");
-  await expect.element(card()).not.toBeInTheDocument();
-});
-
-test("two Escape presses in the same turn close the floor with one Back", async () => {
-  const { router } = await openApp("/");
-  const back = vi.spyOn(router.history, "back");
-  await router.navigate({
-    to: "/$region",
-    params: { region: "fixture-land" },
-    search: { x: -100, y: -150, res: 0.5, sel: Schema.decodeSync(FeatureId)(DOOR) },
-  });
-  await card().getByRole("button", { name: en.feature.open }).click();
-  const floor = dialog("Entrance");
-  await expect.element(floor).toBeVisible();
-  const pressEscape = () =>
-    floor.element().dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "Escape",
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
-  pressEscape();
-  pressEscape();
-  expect(back).toHaveBeenCalledTimes(1);
-  await expect.element(floor).not.toBeInTheDocument();
-  await expect.element(card()).toBeVisible();
-  expect(location.pathname).toBe("/fixture-land");
-
-  history.forward();
-  await expect.element(floor).toBeVisible();
-  await userEvent.keyboard("{Escape}");
-  await expect.element(floor).not.toBeInTheDocument();
-  expect(back).toHaveBeenCalledTimes(2);
-});
-
-test("hovering a footprint shows the preview, and leaving the map hides it", async () => {
-  await open("/fixture-land?x=-80&y=-100&res=0.5");
-  await map().hover();
-  await expect.element(figure()).toBeVisible();
-  await expect
-    .element(picture(1))
-    .toHaveAttribute("src", "/data/regions/fixture-land/floors-0/fixture_cave.webp");
-  await expect
-    .element(page.getByRole("button", { name: en.interior.openPreview }))
-    .not.toBeInTheDocument();
-  await field().hover();
-  await expect.element(page.getByRole("figure")).not.toBeInTheDocument();
-  expect(param("floor")).toBeNull();
-});
-
-test("a click on a footprint opens its floor without selecting anything", async () => {
-  await open("/fixture-land?x=-80&y=-100&res=0.5");
-  await clickMapUntil(() => param("floor") === "cave.t");
-  await expect.element(dialog()).toBeVisible();
-  expect(param("sel")).toBeNull();
-});
-
-test("Forward opens the floor and closing it does not restore the hover preview", async () => {
-  await open("/fixture-land?x=-80&y=-100&res=0.5");
-  await clickMapUntil(() => param("floor") === "cave.t");
-  await expect.element(dialog()).toBeVisible();
-  history.back();
-  await expect.element(dialog()).not.toBeInTheDocument();
-  await expect.poll(() => param("floor")).toBeNull();
-
-  await map().hover();
-  await expect.element(figure()).toBeVisible();
-  history.forward();
-  await expect.element(dialog()).toBeVisible();
-
-  await userEvent.keyboard("{Escape}");
-  await expect.element(dialog()).not.toBeInTheDocument();
-  await expect.element(figure()).not.toBeInTheDocument();
-});
-
-test("a touch tap on a footprint pins a preview whose Open button opens the floor", async () => {
-  await open("/fixture-land?x=-80&y=-100&res=0.5");
-  await repeatUntil(tapMap, () => figure().elements().length > 0);
-  const opener = page.getByRole("button", { name: en.interior.openPreview });
-  await expectHover(opener);
-  expect(opener.element().hasAttribute("aria-disabled")).toBe(false);
-  expect(opener.element().hasAttribute("aria-pressed")).toBe(false);
-  await opener.click();
-  await expect.element(dialog()).toBeVisible();
-  expect(param("floor")).toBe("cave.t");
-  await expect.element(page.getByRole("figure")).not.toBeInTheDocument();
-  await userEvent.keyboard("{Escape}");
-  await expect.element(map()).toHaveFocus();
-});
-
-test("Escape dismisses a focused pinned preview before clearing the selected place", async () => {
-  await open(`/fixture-land?x=-80&y=-100&res=0.5&sel=${DOOR}`);
-  await expect.element(card()).toBeVisible();
-  await repeatUntil(tapMap, () => figure().elements().length > 0);
-  const openPreview = page.getByRole("button", { name: en.interior.openPreview });
-  openPreview.element().focus();
-  await expect.element(openPreview).toHaveFocus();
-
-  await userEvent.keyboard("{Escape}");
-  await expect.element(figure()).not.toBeInTheDocument();
+  await expect.poll(() => param("floor")).toBe("house.1");
   expect(param("sel")).toBe(DOOR);
-  await expect.element(card()).toBeVisible();
-
-  await userEvent.keyboard("{Escape}");
-  await expect.element(card()).not.toBeInTheDocument();
-  await expect.poll(() => param("sel")).toBeNull();
+  await expect.element(levelButton(GROUND)).toBeVisible();
 });
 
-test("on a phone Back and Forward within the region keep the page where it is scrolled, as Close does", async () => {
-  await page.viewport(390, 844);
-  // Not open(): below 64 rem the legend and its summary are closed.
-  await openApp(`/fixture-land?x=-80&y=-100&res=0.5&sel=${DOOR}`);
-  await expect.element(card()).toBeVisible();
-  await expect.poll(() => scrollY).toBeGreaterThan(0);
-  await quiet();
-  const scrolled = scrollY;
-  await card().getByRole("button", { name: en.feature.open }).click();
-  await expect.element(dialog("Entrance")).toBeVisible();
-  // Chromium puts back an entry's scroll after a traversal by itself; other browsers may not, so
-  // the test turns that off to see what the router does.
-  history.scrollRestoration = "manual";
+test("each level button names its floor in words, also as its tooltip", async () => {
+  await open("/fixture-land?x=-100&y=-150&res=0.5&floor=house.2");
+  await expect.element(levelButton(UPPER)).toBeVisible();
+  await levelButton(UPPER).hover();
+  await expect.element(levelButton(UPPER)).toHaveAttribute("title", UPPER);
+});
 
-  history.back();
-  await expect.element(dialog("Entrance")).not.toBeInTheDocument();
+test("a pointer over a plan shows no preview and a click there selects and opens nothing", async () => {
+  await open("/fixture-land?x=-80&y=-100&res=0.5");
+  await map().hover();
   await quiet();
-  expect(scrollY).toBe(scrolled);
-  history.forward();
-  await expect.element(dialog("Entrance")).toBeVisible();
+  await expect.element(page.getByRole("figure")).not.toBeInTheDocument();
+  await map().click();
   await quiet();
-  expect(scrollY).toBe(scrolled);
+  expect([param("floor"), param("sel")]).toEqual([null, null]);
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("with indoor maps off, panning off a plan gone inside leaves it once nothing is selected", async () => {
+  const { router } = await open("/fixture-land?x=-100&y=-150&res=0.5&floor=house.1");
+  await expect.element(levelButton(GROUND)).toBeVisible();
+  await router.navigate({
+    to: "/$region",
+    params: { region: "fixture-land" },
+    search: (prev) => ({ ...prev, x: 100, y: 50 }),
+    replace: true,
+  });
+  await expect.poll(() => param("floor")).toBeNull();
+  await expect.element(levelButton(GROUND)).not.toBeInTheDocument();
 });
 
 test("on a phone a step to another page starts at the top, and Back puts the region's scroll back", async () => {
@@ -382,30 +224,27 @@ test("on a phone a step to another page starts at the top, and Back puts the reg
   expect(scrollY).toBe(scrolled);
 });
 
-test("an entrance on the plan closes it, selects the entrance's pin and keeps the camera's zoom", async () => {
-  await open("/fixture-land?x=-60&y=-60&res=0.5&floor=house.2");
-  await expect.element(dialog()).toBeVisible();
-  await page
-    .getByRole("button", { name: fill(en.interior.pinOnLevel, { name: "Entrance", number: 1 }) })
-    .click();
-  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  await expect.poll(() => param("sel")).toBe(DOOR);
-  expect(param("floor")).toBeNull();
-  await expect.element(card()).toBeVisible();
-  await expect.poll(() => [param("x"), param("y")]).toEqual(["-100", "-152"]);
-  expect(param("res")).toBe("0.5");
+test("on a phone the level picker's buttons are 48 px, a touch target", async () => {
+  await page.viewport(390, 844);
+  await openApp("/fixture-land?x=-100&y=-150&res=0.5&floor=house.1");
+  await expect.element(levelButton(GROUND)).toBeVisible();
+  const { width, height } = levelButton(GROUND).element().getBoundingClientRect();
+  expect([width, height]).toEqual([48, 48]);
 });
 
-test("a floor without a picture shows the missing state", async () => {
+test("a floor without any picture draws nothing and shows no picker", async () => {
   await open("/fixture-land?x=-180&y=-180&res=0.5&floor=lost.t");
-  await expect.element(dialog()).toBeVisible();
-  await expect.element(page.getByText(en.interior.missing)).toBeVisible();
-  await userEvent.keyboard("{Escape}");
+  await quiet();
+  await expect
+    .element(page.getByRole("group", { name: en.interior.levels }))
+    .not.toBeInTheDocument();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("a floor the region does not have opens nothing", async () => {
+test("a floor the region does not have draws nothing", async () => {
   await open("/fixture-land?x=0&y=0&res=0.5&floor=nowhere");
-  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("group", { name: en.interior.levels }))
+    .not.toBeInTheDocument();
   await expect.element(map()).toBeVisible();
 });

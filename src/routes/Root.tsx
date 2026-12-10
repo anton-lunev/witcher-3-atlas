@@ -16,6 +16,7 @@ export function Root(): ReactNode {
           <Outlet />
         </main>
         <footer
+          data-map-cover="bottom"
           className={`${NOTICE} pointer-events-none fixed bottom-1 left-1 z-26 max-w-[calc(100%-2*--spacing(1))] bg-w3-panel-solid px-1.5`}
         >
           <span>{t("about.notice")}</span>

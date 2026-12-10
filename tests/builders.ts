@@ -96,11 +96,12 @@ export const interior = (
   id: string,
   floors: ReadonlyArray<typeof InteriorFloor.Encoded>,
   entrances: ReadonlyArray<typeof InteriorEntrance.Encoded> = [],
+  position = { x: 0, y: 0, z: 0 },
 ): typeof Interior.Encoded => ({
   id,
   kind: "component",
   tags: [],
-  position: { x: 0, y: 0, z: 0 },
+  position,
   expansion: "base",
   floors,
   entrances,
