@@ -485,7 +485,7 @@ The field is a UI SDK `Autocomplete`: MiniSearch ranks the results (`filter={fal
 
 Hover. The field lightens and its placeholder becomes clearer. Results brighten on the legend hover fill, with the map selection pulse on the highlighted option.
 
-Search includes type names for unnamed pins, merchant kind aliases, notable item aliases and herb kinds. Choosing a herb kind enables it and selects a point. Options use their text as their value when unique and their stable ID when the name repeats. A repeated name is numbered by its place among all of the region's entries, so typing that narrows the results does not renumber it. A Gwent player whose pin hides behind its merchant's (section 6.5) selects the first of its merchants whose layer shows, so the merchant's card opens with the Gwent section. An agent can use `setValue` with a result's value or ID.
+Search includes type names for unnamed pins, merchant kind aliases, notable item aliases and herb kinds. A notable container's result is short: its kind and first notable item, then how many more ("Chest: Fixture Sword", "Chest: Fixture Sword +2", `catalog.searchLabel`); every item stays searchable as an alias (ruling 1). Choosing a herb kind enables it and selects a point. Options use their text as their value when unique and their stable ID when the name repeats. A repeated name is numbered by its place among all of the region's entries, so typing that narrows the results does not renumber it. A Gwent player whose pin hides behind its merchant's (section 6.5) selects the first of its merchants whose layer shows, so the merchant's card opens with the Gwent section. An agent can use `setValue` with a result's value or ID.
 
 ### 6.5 Filter legend
 
@@ -497,7 +497,7 @@ Show all and Hide all update pin types across categories. Expansions and quest t
 
 Hide found is a saved legend filter. It removes marked places from the map before clustering and marked quests from the journal list. The selected pin stays visible until deselected, and a focused quest objective stays visible while tracking. Where a row has found entries, its badge reads found / total and its accessible description names both numbers. The totals use the region's inventory, including items on other levels and rows hidden by filters. The Gwent row counts every Gwent player's pin in the region, also the ones drawn as their merchant's pin while that merchant's layer shows (docs/data-sources.md, Gwent): the character is on the map either way, and like every other badge the number does not change when another row's filter does. Hide counts removes the row badges and their descriptions. The screen-reader summary of how many regional pins are visible remains available. Progress settings opens from the legend's actions.
 
-- The desktop panel is 28 rem wide (448 px at the default scale) and grows to 39.25 rem at `2xl` (96 rem), giving the cycler controls room alongside the label column. The search field follows that width. An 8 px inner gutter on each side leaves room for the 2 px focus outline and its 2 px offset. The two columns have up to 214 px each before the native scrollbar at 28 rem and 304 px at 39.25 rem. Labels wrap at word boundaries, the count badge stays beside the first line, and paired cells stretch to the same height. If a word cannot fit beside the cycler, its controls move to a second line in the same cell.
+- The desktop panel is 28 rem wide (448 px at the default scale) and grows to 32 rem (512 px) at `2xl` (96 rem), giving the cycler controls room alongside the label column without covering a third of the map. It opens under its own Filters toggle, 10 px below the search field, which collapses it; the choice is stored in `atlas.legendOpen` (open by default). F toggles it on phones only, where the toggle sits in the column. The panel uses the solid fill. The search field follows that width. An 8 px inner gutter on each side leaves room for the 2 px focus outline and its 2 px offset. The two columns have up to 214 px each before the native scrollbar at 28 rem and about 246 px at 32 rem. Labels wrap at word boundaries, the count badge stays beside the first line, and paired cells stretch to the same height. If a word cannot fit beside the cycler, its controls move to a second line in the same cell.
 - Desktop rows, including Group nearby pins, are at least 30 px high, enough for the 30 px quest bar and the 23 px line box at the game's 20 px counter size. A 1 px vertical grid gap gives a 31 px pitch. Section headings use a 20 px line box and the sections have 4 px gaps. Phones keep the game's 35 px minimum and 4 px grid gap, giving a 39 px pitch. The count badge uses a 20 px line box with a 1 px frame on each edge.
 - On 2026-12-09 the owner designated the full-list legend an atlas element. On desktop the atlas converts the symbol's view box from stage twips to legend pixels with the ×1.8 scale of section 7.1, then locates it in the picture using the picture's anchor. It centres the symbol's bounds in the 32 px column and scales the picture uniformly down when the bounds exceed 28 × 28 px. On phones the 36 px column keeps the pin symbol at ×1.8 with its origin at (19.85, 18.35) px, from the (397, 367) twip placement of `mcIconContainer` in worldmap 612. The atlas rounds the phone picture's top-left position to whole CSS pixels (section 7.1).
 - Rows, category buttons and actions use the legend hover fill and a pointer cursor. Keyboard focus has the map selection frame and the accent outline. The panel scrolls vertically within the desktop and phone height budgets (sections 9.2 and 9.4).
@@ -538,15 +538,16 @@ On the region page the box is a menu trigger, named "{region}, choose another re
 - Quests that start at the pin (atlas): each title 23 px `#b8aa98`, and under it the journal's level text, 20 px `#ffffff` (section 6.13), centred under the description. The list is the atlas's addition; the game's tooltip has none.
 - The tracked tag above the top left: frame 595 154.55 × 29.58 at y −29.65, the track indicator at x 5.25, the label 24 px `#b0834e` at x 30, in the catalogue's case.
 - The floor (atlas): an indoor place's card says its floor in words under the title, such as "Floor 1 (underground)" (section 6.17), in the counter type and the title colour, centred; the same words are the card's accessible description. An entrance stands outdoors and has none. The data has no names for floors, so the words are the number and the place. A floor the game has no plan of adds a line under it in the sub colour, "The game has no plan of this floor", which the accessible description repeats; the pin's name tooltip says the same.
-- Actions (atlas): `feature.goInside`, on a place with a floor, and `feature.close` as the atlas's buttons under the description, centred; the card is 64 px taller than the game's tooltip.
+- Actions (atlas): `feature.goInside`, on a place with a floor, Mark as found and `feature.close` as the atlas's buttons under the description, centred, in one row 10 px apart (`CARD_ACTIONS`); each stretches to the tallest, and the row wraps only when it runs out of width. The card is 64 px taller than the game's tooltip, and its panel is solid (ruling 11).
+- Quest-start card (atlas): a click or tap on a quest-start "!" selects it (`start` in the URL, exclusive with `sel`) and opens the same card in the same slot: the quest's title, its type and level, Open in journal (`quests.openInJournal`, which selects the quest and opens the journal), Mark as done, the guide links and Deselect quest. The chosen start glows like a selected pin; a hovered one shows the pin tooltip's look.
 - Desktop: anchor the 620 px card 66 px above the window bottom and 318 px left of the centre line. The action row leaves 16 px of space at the bottom of that anchor box. Phone: full width less 10 px each side, under the map.
-- When that anchor falls inside the left column's clearance, the card starts at x 522 with the 448 px legend or x 702 with the 628 px legend. The legend starts at x 60 and needs 4 px for its focus outline plus 10 px beside it. The card can use the remaining width up to a 10 px right gutter. When it reaches the viewport height limit, its contents scroll inside the card. The journal shares the left clearance and the card's bottom inset and leaves at least 10 px above the measured card on narrower desktop screens.
+- When that anchor falls inside the left column's clearance, the card starts at x 522 with the 448 px legend or x 586 with the 512 px legend. The legend starts at x 60 and needs 4 px for its focus outline plus 10 px beside it. The card can use the remaining width up to a 10 px right gutter. When it reaches the viewport height limit, its contents scroll inside the card. The journal shares the left clearance and the card's bottom inset and leaves at least 10 px above the measured card on narrower desktop screens.
 
 Hover. Go inside and Deselect place lighten the panel fill and brighten their labels.
 
 A Gwent player's section is left-aligned in the card's column: the cards won from the player first, with their art, then a definition list of the deck's factions and the quests as quest links, then the cards the player sells (section 12, Gwent cards and Quest links).
 
-Catalogue details scroll within the card. Containers show their Quest and Relic or better badges and the hidden-at-start note above guaranteed items. The possible contents section groups uniform pools by draw count and shows the remaining rows under May contain. Quantities and level bounds stay beside the item name. Merchants show their default placement, conditions, stock and any other story positions. A story position can recenter the map. Cards and quest details link to the enabled wikis using English titles.
+Catalogue details scroll within the card. Containers show their Quest and Relic or better badges and the hidden-at-start note above guaranteed items. The possible contents section groups uniform pools by draw count and shows the remaining rows under May contain. Quantities and level bounds stay beside the item name. Merchants show their default placement, conditions, stock and any other story positions. A story position can recenter the map. Cards and quest details link to the enabled wikis using English titles, only for a name the game gives: a pin type's or container kind's word, or a vendor the game calls by its trade ("Blacksmith"), gets no link (ruling 7). A merchant card shows no raw template, layer or tag names and no coordinates: its conditions read as Day or Night, the availability and "Appears later in the story" (ruling 3). A craft the game names on its trader pins takes that name ("Runewright: Master"). A list of entries shows ten, then a "+N more" button that shows the rest in place (ruling 8).
 
 ### 6.9 Floor preview
 
@@ -596,7 +597,7 @@ The list of shortcuts has a switch for the single-key shortcuts (`/`, `F`, `[`, 
 Plan 05's quest panel takes the journal's elements and the tracker's, read from the game (`gameplay/gui_new/swf/journal/panel_journal_quests.redswf`, the world map movie for the tracker; Plan 05 Task 5 lists every element with its source and size). The atlas has one screen, so the panel is one journal column over the map at the top right, from 64 rem: the toggle is the tracker's title box, the panel opens under it, and with the panel closed the chosen quest is shown in the tracker's rows. The panel starts closed on a first visit at every width (owner, 2026-12-09: the journal matters less than the map), and its open state is saved in `atlas.questJournal`. Choosing a quest in the search opens it on that quest. Positions inside a part are from that part's top left.
 
 - Group headers (journal 136): a box 564.65 × 65.45. The band 564.65 × 57 at (0, 4.65); the frame 565.75 × 57.9 at (0, 4.25); the accent bar 8 × 57.67 at (0, 4.3); the label 24 px `#a08968` at (26.15, 21.35); the closed arrow (18 × 14) at (527.75, 25.2), the open one at (527.75, 23.55); states of section 5.1; focus shows sprite 112 (573 × 65.5 at (−5.1, 0.5)). The atlas uses one Accordion with all groups initially open, and each header sits 12 px right of its rows.
-- Quest rows (journal 119): a box 573.75 × 91.2, 88.2 px apart, the first directly under its header. The row gradient (187 × 80) at (17.2, 6.3), drawn twice on hover; the type bar 8 × 77 at (15.85, 8); the area crest at (28.2, 17.05); the title 24 px at (124.65, 13.65) in a 447.55 px field, coloured by the rule of section 2.2; the second line 22 px `#7f7f7f` at (124.65, 57.4); the level field (the game shows `data.area`, empty in the game's capture). Focus and selection show the journal pulse, sprite 112 as the row places it (565.19 × 88.82 at (12.6, 1.4)). The status markers and the tracked background show progress, which the atlas does not have.
+- Quest rows (journal 119): a box 573.75 × 91.2, 88.2 px apart, the first directly under its header. The row gradient (187 × 80) at (17.2, 6.3), drawn twice on hover; the type bar 8 × 77 at (15.85, 8); the area crest at (28.2, 17.05); the title 24 px at (124.65, 13.65) in a 447.55 px field, coloured by the rule of section 2.2; the second line 22 px `#7f7f7f` at (124.65, 57.4); the level field (the game shows `data.area`, empty in the game's capture). Focus and selection show the journal pulse, sprite 112 as the row places it (565.19 × 88.82 at (12.6, 1.4)). The status markers and the tracked background show progress, which the atlas does not have. The row's Mark as done toggle ("Mark as done", named "Mark quest as done: <quest>") sits at the row's lower right, and the second line stops 160 px from the right edge, so a long title or context line never runs under it. Two journal quests with one title (Toussaint's "There Can Be Only One" and "Wine Wars: Belgaard": separate quests with their own IDs, objectives and progress) are numbered in their accessible names, "<title> (1)" and "(2)" (`quests.numbered`), and their second line tells them apart: the level, else "Journal entry N" (`quests.entry`).
 - Objectives (journal 185): a box 549.8 × 31.4, 38 px apart. The check frame (29 × 29) at (7.1, 0.45); the text 24 px `#a9a598` at (52.6, 1.4) in a 470.1 px field (height from textHeight as the game's code sets it); the hover background (187 × 36.05) at (−3.8, −3.4); the selection, a white double frame 525.57 × 42.71 at (0.95, −6.75), pulsing, the text `#ffffff`. The done and failed markers show progress and are not drawn.
 - Detail header (journal 215, as `MC_MODULE_TextAreaLegend` places it): 563.05 × 109.96 at alpha 0.59; the crest at (13.2, 27.15); the title 25 px `#ffffff` at (87.95, 9.7) in a 471.05 px field; the location field stays empty.
 - Difficulty field: the journal's text `panel_item_required_level` + " " + the quest's level (`journalQuestMenu.ws` line 622), 20 px under the title. The game colours it by the level's distance from the player's (`#d61010`, `#d68f29`, `#ffffff`, `#969696`, lines 599–602); the atlas has no player level and draws the middle case, `#ffffff`. A quest with no level above 1 shows none, as the game does (line 617).
@@ -607,7 +608,7 @@ Plan 05's quest panel takes the journal's elements and the tracker's, read from 
 
 From 64 rem, the journal uses the full 594 px wherever it fits. At narrower panel widths, the journal caps the rows to the available space so objective text can wrap. The group header's arrow and label use right-side insets, the objective selection frame grows with the text, and below 64 rem the tracker body takes the column's width. The desktop tracker is 666 px wide with a 46 px title box. Its highlighted pin sits in a 28 px image, with the 27.4 px drawing at the left edge. The image's 4 px right inset leaves about 5 px after the drawing.
 
-Hover. The journal toggle and tracker objectives lighten their fill. Group bands and titles brighten. Quest rows use the frame colour across the full row and fade in a second copy of the game gradient. Focus keeps the white selection pulse and accent outline. Actionable objectives retain the game’s hover background and brighten their text.
+Hover. The journal toggle and tracker objectives lighten their fill. Group bands and titles brighten. Quest rows use the frame colour inside the selection frame's box (`--w3-sel-inset`, `--w3-sel-w`, `--w3-sel-h`), not across the full button, so the fill lines up with the header bands and the focus pulse, and fade in a second copy of the game gradient. Focus keeps the white selection pulse and accent outline. Actionable objectives retain the game’s hover background and brighten their text.
 
 ### 6.14 Quest type filter
 
@@ -708,7 +709,7 @@ The inset hides temporarily when its frame intersects the measured feature card.
 
 ### 6.20 Pin-type navigation
 
-Each regional pin-type row and each merchant type has previous and next buttons beside its filter toggle. The readout is the selected pin's index over the count of placed pins of this type after category, expansion and Hide found filters. A zero index means the row has no active stop. The buttons wrap at either end and disable when the filtered count is zero. One live region announces the new stop when a cycler button is pressed. Expansions and catalogue kind or item filters keep their own filter rows.
+Each regional pin-type row and each merchant type has previous and next buttons beside its filter toggle. The readout is the selected pin's index over the count of placed pins of this type after category, expansion and Hide found filters; it shows only while its row has an active stop, so a resting legend stays compact. A zero index means the row has no active stop. The buttons wrap at either end and disable when the filtered count is zero. One live region announces the new stop when a cycler button is pressed. Expansions and catalogue kind or item filters keep their own filter rows.
 
 The first press starts at the visible pin nearest the current camera centre. Each following stop in the order is the nearest unvisited pin to the preceding stop, measured in world coordinates. Stable feature IDs resolve equal distances. Previous walks the same order backwards. The row keeps its order while its candidate pins stay the same and starts a new order when the candidate set changes. A jump uses the map's normal select-and-centre action and opens the feature card, as choosing a search result does. It retains outdoor zoom, writes the destination floor, and zooms in when needed to show an indoor plan. If Indoor maps is off, the jump goes inside (section 6.17), which draws that one plan.
 
@@ -742,6 +743,7 @@ Before the taint-free icons, the spatial-index hit test, the herb diff and the m
 | Symbol | The game's shape and colours, in the extractor's picture files (section 7.3) | game files |
 | Selected | The game's pin glow (worldmap class `PinGlow`, frame 0, extracted as the symbol `pinGlow`, 33.85 × 33.85, written as picture files like a pin): the glow bitmap, 31 × 30 placed at 0.8516 inside the symbol, and four `#ff9900` arcs; centred on the pin under the symbol, at the pin's scale and no other factor; drawn above other pins | game files; the glow's scale against the game is not verified |
 | Hovered | The selection glow at 0.5 (`HOVER_GLOW_OPACITY`) under the pin or cluster, drawn above other pins; the pointer turns to a hand over it | atlas |
+| Quest start | A quest-start "!" takes the selection glow when it is the chosen start (`start` in the URL) and the hover glow under the pointer; a start drawn under the pointer (looked up within 48 px, `START_REACH`) wins over pins for hover and click, since the "!" lies outside clustering | atlas |
 | Dimmed | Every colour × 0.6, so white becomes `#999999` | game files (disabled pins `#999999`) |
 | Found | The pin type's `Disabled` frame where one is present, including numbered variants that share their type's disabled frame. Other pins, objective marks and fully found neutral clusters use 0.45 opacity. A mixed-progress cluster keeps its ordinary style as long as it has an unmarked member | game frames and atlas fallback |
 | QuestAvailableBaW | The symbol's glow of section 4.5, an SVG filter in its picture | game files |
@@ -866,15 +868,16 @@ On 2026-12-09 the owner dropped both navigation bars. The map and vignette fill 
 |---|---|---|---|
 | Map | 0, 0 to 1920, 1080 | All four edges | The game's `mcVisibleArea` (0, 110 to 1920, 970); extended to fill the window |
 | Vignette | Fitted to the map and clipped at its edges | All four edges | Worldmap 786; mask at root depth 2, `clipDepth` 184 |
-| Region box | 60, 7 | Top left | Atlas; the game's timeline keeps it offscreen at y −770.25, and the 2019 build showed it under the legend |
-| Search field | 60, 68, 628 × 50 | Top left, aligned with the legend | Atlas (sections 6.4 and 6.5) |
-| Legend | bottom at y 895, x 60; rows flow from the top | Bottom left | The atlas keeps the inset above the Key guide and the Indoor maps row |
-| Key guide | 48, 931, 136 × 34 | Bottom left | Atlas, 5 px above the Indoor maps row |
-| Indoor maps | 48, 970, 42 px tall | Bottom left | The check box row (overlay 406, section 6.17) |
+| Region box | 60, 10 | Top left | Atlas; the game's timeline keeps it offscreen at y −770.25, and the 2019 build showed it under the legend |
+| Search field | 60, 68, 512 × 50 (448 below `2xl`) | Top left, aligned with the legend | Atlas (sections 6.4 and 6.5) |
+| Filters toggle | 60, 128, 48 px tall | Top left, 10 px under the search field | Atlas (section 6.5) |
+| Legend | 60, 186, as wide as the search field; at most to y 914 | Top left, 10 px under the toggle | Atlas; collapsible, solid fill |
+| Key guide | 60, 924, 136 × 42 | Bottom left | Atlas, 4 px above the Indoor maps row |
+| Indoor maps | 60, 970, 42 px tall | Bottom left | The check box row (overlay 406, section 6.17) |
 | Fan-work attribution | 4 px from the left and bottom edges | Bottom left | Atlas (section 6.3) |
-| Quest journal toggle | right edge x 1874, top y 65 | Top right | The game's quest box at (1874, 175), worldmap 648 |
-| Quest panel | top y 121, right edge x 1874, 594 px wide; bottom inset 264 px with the overview and at least 80 px otherwise | Top right, under the toggle | Atlas (sections 6.13 and 6.19) |
-| Back control and region menu | back 60, 7, 48 × 48; menu from x 113 | Top left | Atlas header (sections 6.7 and 6.16) |
+| Quest journal toggle | right edge x 1874, top y 10, 48 px tall | Top right, on the region box's row | The game's quest box at (1874, 175), worldmap 648 |
+| Quest panel | top y 68, right edge x 1874, 594 px wide; bottom inset 264 px with the overview and at least 80 px otherwise | Top right, under the toggle | Atlas (sections 6.13 and 6.19) |
+| Back control and region menu | back 60, 10, 48 × 48; menu from x 112 | Top left | Atlas header (sections 6.7 and 6.16) |
 | Overview and toggle | right edge x 1874, bottom y 1012 | Bottom right | Atlas overview (section 6.19) |
 | Feature card | anchor bottom at y 1014, left edge x 702 | Bottom centre | Worldmap 656, where the anchor bottom was y 974 |
 | Key hints | last label ends at x 1788, label baseline y 1040 | Bottom right | The game's hint module spans x 137.65 to 1788.25, with labels at y 1006 |
@@ -883,9 +886,9 @@ The vignette mask in the game starts 95.75 px from the top and −2.25 px from t
 
 - The 32 px caps end 32 px from the bottom, so the hints start 64 px from the bottom. The Indoor maps row ends 4 px above them, giving its 68 px inset. The journal ends at least 16 px above the hints, giving its 80 px inset when the overview is hidden. With the overview showing, the journal ends 8 px above its frame.
 - The card's bottom edge sits 18 px above the hints, or 82 px from the bottom. Its box leaves 16 px below it inside the anchor (section 6.8), so the anchor inset is 82 − 16 = 66 px.
-- The 42 px Indoor maps row, 5 px gap, and 34 px Key guide add 81 px above the row's inset. The legend keeps the 185 px bottom inset it had with the 48 px layer switch, now 36 px clear of the Key guide.
+- The 42 px Indoor maps row, 4 px gap, and 42 px Key guide add 88 px above the row's 68 px inset, so the group's top is 156 px from the bottom.
 
-The desktop legend scrolls only when it fills the room between its bottom inset and the search field. Its height budget is the window height less 313 px (185 px below the legend, 118 px through the bottom of the search field and a 10 px gap). The search popup stacks above the legend with an opaque fill and keeps its own scroll budget of the window height less 537 px, with a 105 px minimum for three 35 px rows. That gives 543 px at 1080p and 231 px at 768p.
+The desktop legend opens under its Filters toggle and scrolls only when it fills the room down to the Key guide. Its height budget is the window height less 352 px: 186 px above it (the 10 px top row gutter, 48 px region box, 10 px, 50 px search field, 10 px, 48 px toggle, 10 px) and 166 px below (10 px clear of the 88 px group and its 68 px inset). At 1080p that is 728 px, at 800p 448 px. The search popup stacks above the legend with an opaque fill and keeps its own scroll budget of the window height less 537 px, with a 105 px minimum for three 35 px rows. That gives 543 px at 1080p and 231 px at 768p.
 
 ### 9.3 Journal at 1920×1080
 
@@ -902,13 +905,13 @@ The group header at (91.2, 164.7), the first quest row's box at (79.85, 230.21),
 | Part | Size and placement |
 |---|---|
 | Controls | Back control and region menu, search field, journal title and Filters button, with 10 px side gutters, gaps and top padding |
-| Map | From 32 rem tall, `min(55svh, 100svh − 232 px)`, fixed to the bottom with a 1 px top line. On shorter screens, 62 svh in the column |
+| Map | From 32 rem tall, `min(55svh, 100svh − 234 px)`, fixed to the bottom with a 1 px top line. On shorter screens, 62 svh in the column |
 | Panels | Closed at first, each under its trigger with its own scrolling |
 | Key guide and Indoor maps | In the column, 10 px in from the left and 10 px apart |
 | Feature card | After the Indoor maps row, full width less 10 px on each side |
-| Attribution | Fixed to the lower-left corner, 4 px from the edges |
+| Attribution | Fixed to the lower-left corner, 4 px from the edges; below 32 rem tall it ends the scrolling page instead (section 6.3) |
 
-The `phone-map` variant applies below 64 rem wide and from 32 rem tall. The controls reserve 232 px for the 48 px region name, 50 px search field, 46 px journal title, 48 px Filters button, three 10 px gaps and 10 px top padding. At 32 rem (512 px), that leaves 280 px for the map. Below that height, including phones held sideways, the map sits in the scrolling column and the journal keeps a 200 px floor. The 130 px in the scrolling journal's height cap allows for the region name, search field and gutters.
+The `phone-map` variant applies below 64 rem wide and from 32 rem tall. The controls reserve 234 px for the 48 px region name, 50 px search field, 48 px journal title, 48 px Filters button, three 10 px gaps and 10 px top padding. At 32 rem (512 px), that leaves 278 px for the map. Below that height, including phones held sideways, the map sits in the scrolling column and the journal keeps a 200 px floor. The 130 px in the scrolling journal's height cap allows for the region name, search field and gutters.
 
 | Screen | Fixed map | Room above |
 |---|---|---|
@@ -916,14 +919,14 @@ The `phone-map` variant applies below 64 rem wide and from 32 rem tall. The cont
 | 360 × 740 | 407 px | 333 px |
 | 360 × 640 | 352 px | 288 px |
 | 375 × 553 (iPhone SE in Safari) | 304 px | 249 px |
-| 320 × 512 | 280 px | 232 px |
+| 320 × 512 | 278 px | 234 px |
 
 In the fixed layout:
 
 - The page scrolls above the map and has bottom padding equal to the map's height. Opening a panel or a new feature card scrolls it into view above the map.
 - The map's height uses `svh`, the viewport with browser toolbars visible. Collapsing a toolbar during a scroll leaves the map's size, and the level picker on it, stable. The strip freed by the toolbar sits below the map.
 - The bottom-sheet alternative covered the same map it scrolled over. In the earlier layout at 360 × 740, the tab row, controls and a useful panel left the map under half the screen, and the page could still scroll the map away. The fixed map preserves a visible area while panels scroll above it. Below the height cutoff a fixed map of about half the screen would hide controls or leave little room for panels. In the scrolling layout the map can scroll out of view, and the level picker scrolls with it.
-- A panel takes at most the room above the map less its trigger (48 px) and two 10 px gaps. That leaves at least 164 px at the height cutoff. At 375 × 553 the 32 rem threshold now gives a fixed map and a panel cap of about 181 px.
+- A panel takes at most the room above the map less its trigger (48 px) and two 10 px gaps. That leaves at least 166 px at the height cutoff. At 375 × 553 the 32 rem threshold now gives a fixed map and a panel cap of about 181 px.
 - The one-column legend fits between the 10 px side gutters, up to 349 px wide. Its internal scroller includes 8 px of padding for focus outlines. Below the fixed-map height cutoff the scroller is capped at 288 px, which leaves the 48 px trigger and two 10 px gaps visible on a 390 px tall screen.
 - Search results end at the map's top with a minimum of three 35 px rows. The on-screen keyboard shrinks the visual viewport while `svh` stays stable, so results can overlap the map.
 - At phone widths below 26 rem the attribution can wrap to a 16 px text line and a 24 px line with the About link.
@@ -938,6 +941,23 @@ Atlas rule (2026-12-09), for usability on the web: the owner found the old defau
 - The finest zoom is the finest artwork enlarged four times (`ENLARGEMENT`), the coarsest the coarsest artwork. Four reaches the indoor plans' own pixels in every region (section 6.17): the finest art over four against the plans' metres per pixel is Velen 0.0916 : 0.0916, White Orchard 0.061 : 0.061, Skellige 0.114 : 0.114, Toussaint 0.122 : 0.122, Kaer Morhen 0.122 : 0.244, the Isle of Mists 0.114 : 0.228, the Spiral 0.0815 : 0.163 and Vizima 0.055 : 0.195. A rule per region from the plans' pixels would need a manifest field for no visible gain. The cover and contain rule below still compares against the finest artwork itself. Where cover is coarser than the coarsest artwork, the coarsest wins, which still covers.
 - A region whose cover would enlarge its finest artwork past its own pixels contains instead, as before: the whole region fits, bands may show, the view zooms out to the coarsest artwork and its centre may reach the extent's edge (`fitFor`). This keeps a small region sharp and zoomable on a large screen. On the build of 2026-12-09 that is Vizima on maps wider or taller than about 2050 px and the Isle of Mists on maps wider than about 2980 px or taller than about 1990 px; every other region covers a 3840 × 2160 screen. A region without artwork contains too: it has nothing to cover. The default view is chosen when the map is created; the zoom-out limit is chosen again on every change of the map's size.
 - A camera in the URL, or the stored view, wins over the default view. It is held to the same limits, so a link made on a larger screen opens zoomed in to cover.
+
+### 9.6 Spacing
+
+One scale, checked at 1920 × 1080, 1440 × 900, 1280 × 800, 1024 × 768, 390 × 844 and 844 × 390. Classes use Tailwind's 4 px steps and the theme tokens; a px value appears only where a game measure sets it, with a pointer to its section here.
+
+| Between | Gap | Where |
+|---|---|---|
+| Panels and the window's edge | 10 px (`--spacing-w3-edge-gutter`, `2.5`) | Every edge on a phone; the desktop top row, the journal's right and the card's sides |
+| Stacked panels | 10 px | Search field, Filters toggle and legend; journal toggle and journal; the phone column |
+| Grouped controls | 4 px (`1`) | The Key guide over Indoor maps; the back control and the region menu; the attribution's 4 px inset |
+| Rows inside a list | 8 px (`2`) | Card details, merchant and loot lists |
+| Card actions | one row, 10 px apart (`gap-2.5`), each as tall as the tallest | Feature card, quest-start card, quest detail; they wrap only when the row runs out |
+
+- The desktop top row sits 10 px from the top: the back control and region box, and the journal toggle on the right, all 48 px tall, so their bottoms meet at y 58. The tracker title takes the same 48 px (`--spacing-w3-tracker-title`).
+- The left column's edge is x 60 (`left-15`) for everything on it: the header, search field, Filters toggle, legend, Key guide and Indoor maps row.
+- The legend and search field share one width: 28 rem, and 32 rem (512 px) from `2xl` (section 6.5).
+- Panels that lie over the map use the solid panel fill (`PANEL_SOLID`, ruling 11), so map labels never show through text.
 
 ## 10. Accessibility
 
