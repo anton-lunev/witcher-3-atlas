@@ -1,13 +1,25 @@
+import type { TFunction } from "i18next";
 import { Button } from "@ui-sdk/react/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { isSettledFailure, lootAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
+import { Input } from "@ui-sdk/react/input";
+import {
+  isSettledFailure,
+  lootAtom,
+  successOf,
+  useDataAtom,
+  useOptionalDataAtom,
+} from "../data/atlas-data.ts";
+import { itemShard } from "../data/item-details.ts";
+import { itemDetailsAtom } from "../data/item-details-data.ts";
+import { fold } from "../search/normalize.ts";
 import type { ContainerDetails } from "../data/catalog.ts";
 import { merchantPosition } from "../data/catalog.ts";
 import { contentsOf, lootIndex } from "../data/loot-contents.ts";
 import type {
   CountRange,
+  ItemId,
   LootEntry,
   LootFile,
   Merchant,
@@ -18,11 +30,12 @@ import type {
 import { plainGameText, textOf } from "../data/names.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
+import { ExpanderArrow } from "./ExpanderArrow.tsx";
 import { ItemLine, ItemTipsProvider, type LineContext, lineContexts } from "./ItemList.tsx";
 
 const ENTRY_LIMIT = 10;
 
-export const CATALOG_ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 w-full border border-w3-frame px-2 py-1 text-start text-w3-body w3-type-counter`;
+export const CATALOG_ACTION = `${FILTER_CONTROL} w3-sel-map relative flex min-h-8.75 w-full items-center border border-w3-frame px-2 py-1 text-start text-w3-body w3-type-counter`;
 const HEADING = "font-medium text-w3-title w3-type-counter";
 const SECTION = "grid gap-1 border-t border-w3-frame pt-2";
 
@@ -168,6 +181,7 @@ export function ContainerContents(props: {
           <Collapsible>
             <CollapsibleTrigger className={CATALOG_ACTION}>
               {t("catalog.otherContents")}
+              <ExpanderArrow />
             </CollapsibleTrigger>
             <CollapsiblePanel className="grid gap-2 pt-1">
               {list.pools.map((pool, index) => (
@@ -204,6 +218,26 @@ export function ContainerContents(props: {
   );
 }
 
+// One sentence for when the merchant stands here: by day or night, from a new game or later.
+const WHEN: Record<
+  MerchantPhase["availability"],
+  Record<"day" | "night" | "any", (t: TFunction) => string>
+> = {
+  "new-game": {
+    day: (t) => t("catalog.when.dayFromStart"),
+    night: (t) => t("catalog.when.nightFromStart"),
+    any: (t) => t("catalog.when.fromStart"),
+  },
+  story: {
+    day: (t) => t("catalog.when.dayLater"),
+    night: (t) => t("catalog.when.nightLater"),
+    any: (t) => t("catalog.when.later"),
+  },
+};
+
+const scheduleOf = ({ location }: MerchantPhase): "day" | "night" | "any" =>
+  location._tag === "ActionPoint" ? location.schedule : "any";
+
 function MerchantPosition(props: {
   readonly phase: MerchantPhase;
   readonly label: string;
@@ -217,13 +251,7 @@ function MerchantPosition(props: {
     <div className="grid gap-1">
       <h5 className={HEADING}>{label}</h5>
       {at === undefined ? <p>{t("catalog.unplaced")}</p> : null}
-      {at !== undefined && phase.location._tag === "ActionPoint" ? (
-        <p className="text-w3-sub">
-          {phase.location.schedule === "day" ? t("catalog.day") : t("catalog.night")}
-        </p>
-      ) : null}
-      {phase.availability === "new-game" ? <p>{t("catalog.availability")}</p> : null}
-      {phase.availability === "story" ? <p className="text-w3-sub">{t("catalog.later")}</p> : null}
+      {at === undefined ? null : <p>{WHEN[phase.availability][scheduleOf(phase)](t)}</p>}
       {props.show === undefined ? null : (
         <Button className={CATALOG_ACTION} onClick={props.show}>
           {t("catalog.onMap", { name: label })}
@@ -306,6 +334,7 @@ export function MerchantDetails(props: {
           <Collapsible>
             <CollapsibleTrigger className={CATALOG_ACTION}>
               {t("catalog.alternatives")}
+              <ExpanderArrow />
             </CollapsibleTrigger>
             <CollapsiblePanel className="grid gap-2 pt-1">
               {merchant.alternatives.map((phase, index) => (
@@ -323,29 +352,63 @@ export function MerchantDetails(props: {
             </CollapsiblePanel>
           </Collapsible>
         )}
-        <Collapsible>
-          <CollapsibleTrigger className={CATALOG_ACTION}>{t("catalog.stock")}</CollapsibleTrigger>
-          <CollapsiblePanel className="pt-1">
-            {merchant.stock.length === 0 ? (
-              <p>{t("catalog.empty")}</p>
-            ) : (
-              <MerchantStock merchant={merchant} strings={props.strings} />
-            )}
-          </CollapsiblePanel>
-        </Collapsible>
+        <section aria-label={t("catalog.stock")} className="grid gap-1">
+          <h5 className={HEADING}>{t("catalog.stock")}</h5>
+          {merchant.stock.length === 0 ? (
+            <p>{t("catalog.empty")}</p>
+          ) : (
+            <MerchantStock merchant={merchant} strings={props.strings} />
+          )}
+        </section>
       </div>
     </div>
   );
 }
 
+// The stock's groups, by the item's category, in the order a buyer looks for them (docs/ui.md §6.8).
+const STOCK_GROUPS = [
+  ["diagrams", ["crafting_schematic"]],
+  ["formulae", ["alchemy_recipe"]],
+  ["weapons", ["steelsword", "silversword", "crossbow", "bolt"]],
+  ["armour", ["armor", "boots", "pants", "gloves", "mask"]],
+  ["upgrades", ["upgrade"]],
+  ["components", ["crafting_ingredient"]],
+  ["alchemy", ["alchemy_ingredient"]],
+  ["potions", ["potion"]],
+  ["food", ["edibles"]],
+  ["books", ["book"]],
+  ["gwent", ["gwint"]],
+  ["horse", ["horse_saddle", "horse_blinder", "horse_bag"]],
+] as const;
+type StockGroup = (typeof STOCK_GROUPS)[number][0] | "other";
+const GROUP_OF = new Map<string, StockGroup>(
+  STOCK_GROUPS.flatMap(([group, categories]) => categories.map((category) => [category, group])),
+);
+
 function MerchantStock(props: {
   readonly merchant: Merchant;
   readonly strings: StringsFile | undefined;
 }): ReactNode {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [query, setQuery] = useState("");
   const result = useDataAtom(lootAtom);
   const loot = successOf(result);
   const { items, tables } = lootIndex(loot);
+  const groupNames: Readonly<Record<StockGroup, string>> = {
+    diagrams: t("catalog.stockGroup.diagrams"),
+    formulae: t("catalog.stockGroup.formulae"),
+    weapons: t("catalog.stockGroup.weapons"),
+    armour: t("catalog.stockGroup.armour"),
+    upgrades: t("catalog.stockGroup.upgrades"),
+    components: t("catalog.stockGroup.components"),
+    alchemy: t("catalog.stockGroup.alchemy"),
+    potions: t("catalog.stockGroup.potions"),
+    food: t("catalog.stockGroup.food"),
+    books: t("catalog.stockGroup.books"),
+    gwent: t("catalog.stockGroup.gwent"),
+    horse: t("catalog.stockGroup.horse"),
+    other: t("catalog.stockGroup.other"),
+  };
   const stock = [
     ...new Set(
       props.merchant.stock.flatMap((id) => tables.get(id)?.entries.map(({ item }) => item) ?? []),
@@ -359,26 +422,83 @@ function MerchantStock(props: {
     );
   }
   if (stock.length === 0) return <p>{t("catalog.empty")}</p>;
-  const [contexts] = lineContexts(
-    [{ section: t("catalog.stock"), ids: stock }],
+  const nameOf = (id: ItemId) =>
+    plainGameText(textOf(props.strings, items.get(id)?.nameStringId) ?? id);
+  const wanted = fold(query.trim());
+  const shown = wanted === "" ? stock : stock.filter((id) => fold(nameOf(id)).includes(wanted));
+  const groups = [...STOCK_GROUPS.map(([group]) => group), "other" as const].flatMap((group) => {
+    const ids = shown.filter(
+      (id) => (GROUP_OF.get(items.get(id)?.category ?? "") ?? "other") === group,
+    );
+    return ids.length === 0 ? [] : [{ group, ids, section: groupNames[group] }];
+  });
+  const contexts = lineContexts(
+    groups.map(({ section, ids }) => ({ section, ids })),
     items,
     props.strings,
   );
   return (
     <ItemTipsProvider stock>
-      <ul className="grid gap-1">
-        {stock.map((item, index) => (
-          <ItemLine
-            key={item}
-            id={item}
-            item={items.get(item)}
-            loot={loot}
-            strings={props.strings}
-            section={t("catalog.stock")}
-            context={contexts?.[index]}
-          />
+      <div className="grid gap-1">
+        <Input
+          type="search"
+          value={query}
+          onValueChange={(value) => setQuery(value)}
+          aria-label={t("catalog.stockFilter")}
+          placeholder={t("catalog.stockFilterPlaceholder")}
+          className="min-h-8.75 w-full border border-w3-frame bg-w3-input-fill px-2 text-w3-input w3-type-counter placeholder:text-w3-sub"
+        />
+        {groups.length === 0 ? <p>{t("catalog.stockNone")}</p> : null}
+        {groups.map(({ group, ids, section }, index) => (
+          // A filter opens every group it finds something in; otherwise the groups start closed.
+          <Collapsible key={`${group}/${wanted === "" ? "" : "found"}`} defaultOpen={wanted !== ""}>
+            <CollapsibleTrigger className={CATALOG_ACTION}>
+              <span>
+                {t("catalog.stockGroupCount", {
+                  name: section,
+                  number: formatNumber(ids.length, i18n.language),
+                })}
+              </span>
+              <ExpanderArrow />
+            </CollapsibleTrigger>
+            <CollapsiblePanel className="pt-1">
+              <ul className="grid gap-1">
+                {ids.map((item, row) => (
+                  <ItemLine
+                    key={item}
+                    id={item}
+                    item={items.get(item)}
+                    loot={loot}
+                    strings={props.strings}
+                    section={section}
+                    context={contexts[index]?.[row]}
+                  >
+                    <StockPrice id={item} shards={loot.details} />
+                  </ItemLine>
+                ))}
+              </ul>
+            </CollapsiblePanel>
+          </Collapsible>
         ))}
-      </ul>
+      </div>
     </ItemTipsProvider>
+  );
+}
+
+// The item's base price, from its tooltip shard, loaded once its group opens.
+function StockPrice(props: {
+  readonly id: ItemId;
+  readonly shards: ReadonlyArray<string> | undefined;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const shards = props.shards ?? [];
+  const path = shards.length === 0 ? undefined : shards[itemShard(props.id, shards.length)];
+  const details = successOf(useOptionalDataAtom(path !== undefined, itemDetailsAtom(path ?? "")));
+  const price = details?.items.find((each) => each.id === props.id)?.price;
+  if (price === undefined) return null;
+  return (
+    <span className="ms-auto text-w3-sub tabular-nums">
+      {t("catalog.basePrice", { price: formatNumber(price, i18n.language) })}
+    </span>
   );
 }

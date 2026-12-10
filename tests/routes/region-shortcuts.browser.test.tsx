@@ -358,6 +358,17 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
     "?",
     "Q",
     "M",
+    // The fixed keys, which no switch turns off.
+    "←",
+    "↑",
+    "↓",
+    "→",
+    "+",
+    "−",
+    en.shortcuts.keys.enter,
+    "↑",
+    "↓",
+    en.shortcuts.keys.enter,
   ]);
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
@@ -380,7 +391,7 @@ test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls
   await userEvent.keyboard(" ");
   await expect.element(box).not.toBeChecked();
   expect(localStorage.getItem("atlas.singleKeyShortcuts")).toBe("false");
-  const close = page.getByRole("button", { name: en.shortcuts.closeDialog });
+  const close = page.getByRole("button", { name: en.shortcuts.closeLabel });
   expect(close.element().hasAttribute("aria-disabled")).toBe(false);
   expect(close.element().hasAttribute("aria-pressed")).toBe(false);
   await expectHover(close);

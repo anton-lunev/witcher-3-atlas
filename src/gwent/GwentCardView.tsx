@@ -1,4 +1,5 @@
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { plainGameText, textOf } from "../data/names.ts";
@@ -158,6 +159,7 @@ export function GwentCardView(props: {
           <span className="text-w3-title">{facts.name}</span>
           <span className={SUB}>{short.join(" · ")}</span>
         </span>
+        <ExpanderArrow />
       </CollapsibleTrigger>
       <CollapsiblePanel className="grid gap-2 px-1 pb-1 sm:grid-cols-[auto_1fr]">
         {open ? <CardPicture file={card.picture?.large} large /> : null}

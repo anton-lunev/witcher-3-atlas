@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import {
@@ -85,6 +85,7 @@ function ProgressDialog({
   const writable = edit !== undefined && storage.writable;
   const resettable = edit !== undefined && storage.resettable;
   const validate = useAtomSet(validateImportAtom, { mode: "promise" });
+  const fileHint = useId();
   const [files, setFiles] = useState<Array<File>>([]);
   const [status, setStatus] = useState<ImportStatus>();
   const [confirmReset, setConfirmReset] = useState(false);
@@ -219,6 +220,7 @@ function ProgressDialog({
             <Button
               className={TEXT_BUTTON}
               disabled={!writable || file === undefined || pending || confirmReset}
+              aria-describedby={file === undefined ? fileHint : undefined}
               onClick={() => void importFile(false)}
             >
               {t("progress.merge")}
@@ -227,11 +229,17 @@ function ProgressDialog({
               className={TEXT_BUTTON}
               disabled={!writable || file === undefined || pending || confirmReset}
               data-agent-confirm={t("progress.confirmReplace")}
+              aria-describedby={file === undefined ? fileHint : undefined}
               onClick={() => void importFile(true)}
             >
               {t("progress.replace")}
             </Button>
           </div>
+          {file === undefined && writable ? (
+            <p id={fileHint} className="text-w3-sub w3-type-counter">
+              {t("progress.chooseFirst")}
+            </p>
+          ) : null}
           <div role="status" className="grid gap-1 w3-type-counter">
             {message === undefined ? null : <p>{message}</p>}
             {status?.kind === "imported" && status.differentBuild ? (
@@ -282,7 +290,11 @@ function ProgressDialog({
                 {t("progress.reset")}
               </Button>
             )}
-            <DialogClose className={TEXT_BUTTON} disabled={pending}>
+            <DialogClose
+              className={TEXT_BUTTON}
+              disabled={pending}
+              aria-label={t("progress.closeLabel")}
+            >
               {t("progress.close")}
             </DialogClose>
           </div>

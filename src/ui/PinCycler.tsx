@@ -160,7 +160,8 @@ function Cycler<T extends Stop>(props: {
       <output
         aria-live="off"
         aria-label={props.status(current)}
-        className={`grid min-w-8 place-items-center text-sm text-w3-sub tabular-nums ${current < 0 ? "sr-only" : ""}`}
+        // Plain and unframed, so a stop's place never reads as the found count's badge.
+        className={`grid min-w-8 place-items-center text-sm text-w3-sub italic tabular-nums ${current < 0 ? "sr-only" : ""}`}
       >
         {props.count(current)}
       </output>

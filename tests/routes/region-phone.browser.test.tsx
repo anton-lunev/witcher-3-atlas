@@ -151,7 +151,7 @@ describe.each([
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await expect.element(map()).toBeVisible();
     await filtersButton().click();
-    await expect.element(showing(23, 23)).toBeVisible();
+    await expect.element(showing(39, 39)).toBeVisible();
     const panel = filtersPanel().element();
     await expect.poll(() => aboveMap(panel)).toBe(true);
     expect(aboveMap(filtersButton().element())).toBe(true);
@@ -287,7 +287,7 @@ describe("at 844 × 390, a phone held sideways", () => {
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await expect.element(map()).toBeVisible();
     await filtersButton().click();
-    await expect.element(showing(23, 23)).toBeVisible();
+    await expect.element(showing(39, 39)).toBeVisible();
     const panel = filtersPanel().element();
     await expect.poll(() => bounds(panel).bottom <= innerHeight + 1).toBe(true);
     expect(bounds(panel).top).toBeGreaterThanOrEqual(-1);
@@ -342,7 +342,7 @@ describe.each([320, 360, 390])("at %i px wide over a fixed map", (width) => {
     await expect.element(map()).toBeVisible();
     filtersButton().element().focus();
     await userEvent.keyboard("{Enter}");
-    await expect.element(showing(23, 23)).toBeVisible();
+    await expect.element(showing(39, 39)).toBeVisible();
     const scroller = filtersPanel().element().firstElementChild?.firstElementChild;
     if (!(scroller instanceof HTMLElement)) throw new Error("Expected the legend's scroller");
     expect(scroller.scrollWidth).toBe(scroller.clientWidth);

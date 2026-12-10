@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
+import { cardTitle, namedPlaces, nearestPlace } from "../../src/data/card-title.ts";
 import {
   categoryName,
   featureDescription,
@@ -18,6 +19,7 @@ import {
   QuestIndex,
   StringId,
   StringsFile,
+  WorldPoint,
 } from "../../src/data/schema.ts";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
@@ -141,6 +143,86 @@ test("a description is the pin's own text, else its type's", () => {
   expect(featureDescription(lost, texts, described)).toBe("Type text");
   expect(featureDescription(pin("Whetstone", "b"), texts, described)).toBeUndefined();
   expect(featureDescription(own, undefined, described)).toBeUndefined();
+});
+
+test("a pin's own text that is only a place and its type's name gives way to the type's text", () => {
+  const board = Schema.decodeSync(LegendFile)({
+    pinTypes: [{ pinType: "NoticeBoard", nameStringId: "9000204", descriptionStringId: "9000203" }],
+    categories: [],
+  });
+  const texts = Schema.decodeSync(StringsFile)({
+    locale: "en",
+    strings: {
+      "9000202": "Midcopse notice board.",
+      "9000203": "Type text",
+      "9000204": "Notice Board",
+      "9000205": "Peasants post their requests here. The notice board is old.",
+    },
+  });
+  const withText = (id: string) => ({
+    ...pin("NoticeBoard", "a"),
+    descriptionStringId: Schema.decodeSync(StringId)(id),
+  });
+  expect(featureDescription(withText("9000202"), texts, board)).toBe("Type text");
+  // A real paragraph that ends in the type's name stays.
+  expect(featureDescription(withText("9000205"), texts, board)).toBe(
+    "Peasants post their requests here. The notice board is old.",
+  );
+});
+
+test("a card is titled by its kind or its own name and the nearest named place", async () => {
+  await i18nReady;
+  const shared = [Schema.decodeSync(StringId)("9000300")];
+  const base = { label: "x", nameStringId: undefined, shared, place: undefined };
+  const sign = feature("s", "RoadSign", 0, 0, { nameStringId: "9000001" });
+  const far = feature("f", "RoadSign", 700, 0, { nameStringId: "9000201" });
+  const point = (x: number, y: number) => Schema.decodeSync(WorldPoint)({ x, y });
+  const places = namedPlaces([sign, far], legendStrings);
+  expect(nearestPlace(places, point(100, 100))).toBe("Fixture Crossing");
+  expect(nearestPlace(places, point(0, 650))).toBeUndefined();
+  expect(nearestPlace(places, undefined)).toBeUndefined();
+  const at = "Fixture Crossing";
+  expect(
+    cardTitle({ ...base, label: at, pinType: "RoadSign", kind: "Signpost", name: at, place: at }),
+  ).toBe(at);
+  expect(
+    cardTitle({ ...base, pinType: "Shopkeeper", kind: "Merchant", name: "Zoltan", place: at }),
+  ).toBe("Zoltan, Fixture Crossing");
+  // A name several characters carry, as "Merchant", gives way to the kind.
+  expect(
+    cardTitle({
+      ...base,
+      pinType: "GwentPlayer",
+      kind: "Gwent player",
+      name: "Merchant",
+      nameStringId: shared[0],
+      place: at,
+    }),
+  ).toBe("Gwent player, Fixture Crossing");
+  expect(cardTitle({ ...base, pinType: "Shopkeeper", kind: "Merchant", name: undefined })).toBe(
+    "Merchant",
+  );
+  expect(
+    cardTitle({ ...base, pinType: "NoticeBoard", kind: "Notice board", name: "Lindenvale" }),
+  ).toBe("Notice board, Lindenvale");
+  expect(
+    cardTitle({
+      ...base,
+      pinType: "NoticeBoard",
+      kind: "Notice board",
+      name: "Midcopse notice board",
+    }),
+  ).toBe("Midcopse notice board");
+  expect(
+    cardTitle({
+      ...base,
+      label: "Chest",
+      pinType: undefined,
+      kind: undefined,
+      name: undefined,
+      place: at,
+    }),
+  ).toBe("Chest, Fixture Crossing");
 });
 
 test("game markup becomes plain text: a break is a new line and other tags are dropped", () => {

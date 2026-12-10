@@ -60,14 +60,16 @@ afterEach(() => {
 
 test("choosing a Gwent player hidden behind its merchant's pin opens the merchant's card with its Gwent section", async () => {
   await openApp("/fixture-land?x=60&y=-40&res=0.5");
-  await expect.element(showing(4, 4)).toBeVisible();
+  await expect.element(showing(9, 9)).toBeVisible();
   await quiet();
   const result = await agent.act({
     steps: [{ ref: en.search.label, action: "setValue", args: [PIN] }],
   });
   expect(result.ok, result.error?.message).toBe(true);
   await expect.poll(() => param("sel")).toBe(MERCHANT);
-  await expect.element(card().getByRole("heading", { name: "Fixture Innkeeper" })).toBeVisible();
+  await expect
+    .element(card().getByRole("heading", { name: "Fixture Innkeeper, Fixture Crossing" }))
+    .toBeVisible();
   await expect
     .element(card().getByRole("region", { name: en.gwent.section }).getByText(en.gwent.randomCard))
     .toBeVisible();
@@ -99,5 +101,7 @@ test("a hidden Gwent player paired with several merchants goes to the first one 
   });
   expect(result.ok, result.error?.message).toBe(true);
   await expect.poll(() => param("sel")).toBe(MERCHANT);
-  await expect.element(card().getByRole("heading", { name: "Fixture Innkeeper" })).toBeVisible();
+  await expect
+    .element(card().getByRole("heading", { name: "Fixture Innkeeper, Fixture Crossing" }))
+    .toBeVisible();
 });

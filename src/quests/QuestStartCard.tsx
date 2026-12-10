@@ -84,12 +84,13 @@ export function QuestStartCard(props: {
           {t("quests.openInJournal")}
         </Button>
         <Button className={TEXT_BUTTON} onClick={props.onClose}>
-          {t("quests.deselect")}
+          {t("feature.close")}
         </Button>
         <FoundToggle
           progressKey={questProgressKey(props.quest.id)}
           label={t("progress.markStart", { name: title })}
           text={t("progress.markDone")}
+          checkedText={t("progress.done")}
           keyShortcut={props.progressShortcut}
         />
         <GuideLinks title={title} />

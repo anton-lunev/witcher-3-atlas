@@ -36,9 +36,8 @@ export const openApp = async (
   return { router, screen };
 };
 
-/** The expansion filter named `name` with the count `number`. */
-export const row = (name: string, number: number) =>
-  page.getByRole("button", { name: fill(en.filters.option, { name, number }), exact: true });
+/** The expansion filter named `name`; its found / total badge is its description (docs/ui.md §6.5). */
+export const row = (name: string) => page.getByRole("button", { name, exact: true });
 export const pinFilterName = (name: string, id: string): string =>
   fill(en.filters.pinToggle, { name, id });
 export const categoryFilterName = (name: string, id: string): string =>
@@ -51,6 +50,8 @@ export const categoryFilter = (name: string, id: string) =>
 export const SHOWN = ["aria-pressed", "true"] as const;
 /** A legend row's `aria-pressed` while its filter is hidden. */
 export const HIDDEN = ["aria-pressed", "false"] as const;
+/** The legend's summary once anything is counted, before the quests or the catalogue may add theirs. */
+export const counted = () => page.getByText(/^\d+ of [1-9]\d* shown$/u);
 /** The legend's summary of how many pins are shown. */
 export const showing = (visible: number, total: number) =>
   page.getByText(fill(en.filters.showing, { visible, total }));
