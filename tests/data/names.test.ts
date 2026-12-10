@@ -170,6 +170,85 @@ test("a pin's own text that is only a place and its type's name gives way to the
   );
 });
 
+// Boards and signposts as the game places them, in metres; the far pair sets the region's
+// spacing of named places (docs/ui.md §6.8).
+const townStrings = Schema.decodeSync(StringsFile)({
+  locale: "en",
+  strings: {
+    "1": "Oxenfurt Gate",
+    "2": "Mulbrydale notice board",
+    "3": "Notice Board",
+    "4": "Far Mill",
+    "5": "Far Ford",
+    "6": "Claywich",
+    "7": "Alpha",
+    "8": "Beta",
+  },
+});
+const boardLegend = Schema.decodeSync(LegendFile)({
+  ...legend,
+  pinTypes: [{ pinType: "NoticeBoard", nameStringId: "3" }],
+});
+const at = (x: number, y: number) => Schema.decodeSync(WorldPoint)({ x, y });
+const farPair = [
+  feature("m", "RoadSign", 3000, 0, { nameStringId: "4" }),
+  feature("f", "RoadSign", 3000, 400, { nameStringId: "5" }),
+];
+
+test("a pin inside a town's gate takes the town its board names; at or beyond the gate, the gate", () => {
+  const places = namedPlaces(
+    [
+      feature("b", "NoticeBoard", 0, 0, { nameStringId: "2" }),
+      feature("g", "RoadSign", 150, 0, { nameStringId: "1" }),
+      ...farPair,
+    ],
+    townStrings,
+    boardLegend,
+  );
+  expect(nearestPlace(places, at(110, 0))).toBe("Mulbrydale");
+  expect(nearestPlace(places, at(190, 0))).toBe("Oxenfurt Gate");
+  expect(nearestPlace(places, at(148, 3))).toBe("Oxenfurt Gate");
+  expect(nearestPlace(places, at(20, 0))).toBe("Mulbrydale");
+});
+
+test("a signpost farther from its board than named places usually are apart is a place of its own", () => {
+  const places = namedPlaces(
+    [
+      feature("b", "NoticeBoard", 0, 0, { nameStringId: "2" }),
+      feature("c", "RoadSign", 500, 0, { nameStringId: "6" }),
+      ...farPair,
+    ],
+    townStrings,
+    boardLegend,
+  );
+  expect(nearestPlace(places, at(400, 0))).toBe("Claywich");
+});
+
+test("a pin by a gate of one town never takes a nearer-looking board of another", () => {
+  const places = namedPlaces(
+    [
+      feature("a", "NoticeBoard", 0, 0, { nameStringId: "7" }),
+      feature("b", "NoticeBoard", 300, 0, { nameStringId: "8" }),
+      feature("g", "RoadSign", 100, 0, { nameStringId: "1" }),
+      ...farPair,
+    ],
+    townStrings,
+    boardLegend,
+  );
+  expect(nearestPlace(places, at(140, 30))).toBe("Oxenfurt Gate");
+  expect(nearestPlace(places, at(60, 0))).toBe("Alpha");
+});
+
+test("places read before the legend loads never keep a board's full name", () => {
+  const features = [feature("b", "NoticeBoard", 0, 0, { nameStringId: "2" }), ...farPair];
+  expect(nearestPlace(namedPlaces(features, townStrings, undefined), at(5, 0))).not.toBe(
+    "Mulbrydale",
+  );
+  expect(nearestPlace(namedPlaces(features, townStrings, boardLegend), at(5, 0))).toBe(
+    "Mulbrydale",
+  );
+});
+
 test("a card is titled by its kind or its own name and the nearest named place", async () => {
   await i18nReady;
   const shared = [Schema.decodeSync(StringId)("9000300")];
@@ -181,17 +260,6 @@ test("a card is titled by its kind or its own name and the nearest named place",
   expect(nearestPlace(places, point(100, 100))).toBe("Fixture Crossing");
   expect(nearestPlace(places, point(0, 650))).toBeUndefined();
   expect(nearestPlace(places, undefined)).toBeUndefined();
-  // A settlement named by its notice board wins over a nearer gate's signpost.
-  const town = Schema.decodeSync(StringsFile)({
-    locale: "en",
-    strings: { "1": "Oxenfurt Gate", "2": "Mulbrydale notice board", "3": "Notice Board" },
-  });
-  const boards = { ...legend, pinTypes: [{ pinType: "NoticeBoard", nameStringId: "3" }] };
-  const gate = feature("g", "RoadSign", 0, 0, { nameStringId: "1" });
-  const board = feature("b", "NoticeBoard", 200, 0, { nameStringId: "2" });
-  const townPlaces = namedPlaces([gate, board], town, Schema.decodeSync(LegendFile)(boards));
-  expect(nearestPlace(townPlaces, point(10, 0))).toBe("Mulbrydale");
-  expect(nearestPlace(townPlaces, point(-300, 0))).toBe("Oxenfurt Gate");
   const at = "Fixture Crossing";
   expect(
     cardTitle({ ...base, label: at, pinType: "RoadSign", kind: "Signpost", name: at, place: at }),

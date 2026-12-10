@@ -5,18 +5,25 @@ import type { Feature, LegendFile, StringId, StringsFile, WorldPoint } from "./s
 
 // The game's signposts and harbours, whose names the map writes (docs/ui.md §6.8).
 export const PLACE_PIN_TYPES: ReadonlySet<string> = new Set(["RoadSign", "Harbor"]);
-// A settlement, named by its notice board, wins over a nearer signpost or harbour, so a merchant
-// by a town gate is in the town (docs/ui.md §6.8).
-const PLACE_RANKS = [
-  { pinTypes: new Set(["NoticeBoard"]), metres: 250 },
-  { pinTypes: PLACE_PIN_TYPES, metres: 600 },
-] as const;
+// Past this a place's name would mislead more than help (docs/ui.md §6.8).
+const NEAREST_PLACE_METRES = 600;
+// Nearer the signpost than an eighth of its way to the board, a pin stands at it (docs/ui.md §6.8).
+const AT_SIGNPOST_SHARE = 8;
 
 export interface NamedPlace {
   readonly x: number;
   readonly y: number;
   readonly name: string;
-  readonly rank: number;
+  // A settlement, named by its notice board, else a signpost or harbour.
+  readonly settlement: boolean;
+}
+
+export interface NamedPlaces {
+  readonly places: ReadonlyArray<NamedPlace>;
+  readonly boards: ReadonlyArray<NamedPlace>;
+  // How far apart the region's named places usually are: the median distance from a signpost or
+  // harbour to the nearest one of another name.
+  readonly spacing: number;
 }
 
 // A board named "Mulbrydale notice board" names its village "Mulbrydale"; the kind comes from the
@@ -34,59 +41,111 @@ export function boardVillage(
   return village === "" ? undefined : village;
 }
 
+const NO_PLACES: NamedPlaces = { places: [], boards: [], spacing: 0 };
 const placesByFeatures = new WeakMap<
   ReadonlyArray<Feature>,
-  WeakMap<StringsFile, ReadonlyArray<NamedPlace>>
+  WeakMap<StringsFile, WeakMap<LegendFile, NamedPlaces>>
 >();
 
+const distance = (a: { readonly x: number; readonly y: number }, b: typeof a): number =>
+  Math.hypot(a.x - b.x, a.y - b.y);
+
+// Cached per legend too: the legend's board kind changes the names (docs/ui.md §6.8).
 export function namedPlaces(
   features: ReadonlyArray<Feature>,
   strings: StringsFile | undefined,
   legend: LegendFile | undefined,
-): ReadonlyArray<NamedPlace> {
-  if (strings === undefined) return [];
+): NamedPlaces {
+  if (strings === undefined) return NO_PLACES;
+  if (legend === undefined) return placesOf(features, strings, undefined);
   let byStrings = placesByFeatures.get(features);
   if (byStrings === undefined) {
     byStrings = new WeakMap();
     placesByFeatures.set(features, byStrings);
   }
-  const known = byStrings.get(strings);
+  let byLegend = byStrings.get(strings);
+  if (byLegend === undefined) {
+    byLegend = new WeakMap();
+    byStrings.set(strings, byLegend);
+  }
+  const known = byLegend.get(legend);
   if (known !== undefined) return known;
-  const boardKind = pinTypeName("NoticeBoard", strings, legend);
-  const places = features.flatMap((feature) => {
-    const rank = PLACE_RANKS.findIndex((row) => row.pinTypes.has(feature.pinType));
-    const text = rank === -1 ? undefined : textOf(strings, feature.nameStringId);
-    const name =
-      text === undefined
-        ? undefined
-        : feature.pinType === "NoticeBoard"
-          ? boardVillage(plainGameText(text), boardKind)
-          : plainGameText(text);
-    return name === undefined ? [] : [{ x: feature.position.x, y: feature.position.y, name, rank }];
-  });
-  byStrings.set(strings, places);
+  const places = placesOf(features, strings, legend);
+  byLegend.set(legend, places);
   return places;
 }
 
+function placesOf(
+  features: ReadonlyArray<Feature>,
+  strings: StringsFile,
+  legend: LegendFile | undefined,
+): NamedPlaces {
+  const boardKind = pinTypeName("NoticeBoard", strings, legend);
+  const places = features.flatMap((feature): ReadonlyArray<NamedPlace> => {
+    const settlement = feature.pinType === "NoticeBoard";
+    if (!settlement && !PLACE_PIN_TYPES.has(feature.pinType)) return [];
+    const text = textOf(strings, feature.nameStringId);
+    if (text === undefined) return [];
+    const name = settlement ? boardVillage(plainGameText(text), boardKind) : plainGameText(text);
+    return name === undefined
+      ? []
+      : [{ x: feature.position.x, y: feature.position.y, name, settlement }];
+  });
+  const signposts = places.filter((place) => !place.settlement);
+  const gaps = signposts
+    .map((place) =>
+      Math.min(
+        ...signposts
+          .filter((other) => other.name !== place.name)
+          .map((other) => distance(place, other)),
+      ),
+    )
+    .filter(Number.isFinite)
+    .toSorted((a, b) => a - b);
+  return {
+    places,
+    boards: places.filter((place) => place.settlement),
+    spacing: gaps.length === 0 ? 0 : (gaps[Math.floor((gaps.length - 1) / 2)] ?? 0),
+  };
+}
+
+// The nearest named place; a signpost gives way to its town's board when the pin stands inside
+// the town: the signpost is near its board, as named places go, and the pin is on the board's
+// side of it, not at it (docs/ui.md §6.8).
 export function nearestPlace(
-  places: ReadonlyArray<NamedPlace>,
+  named: NamedPlaces,
   position: WorldPoint | undefined,
 ): string | undefined {
   if (position === undefined) return undefined;
-  for (const [rank, { metres }] of PLACE_RANKS.entries()) {
-    let best: NamedPlace | undefined;
-    let distance = metres ** 2;
-    for (const place of places) {
-      if (place.rank !== rank) continue;
-      const squared = (place.x - position.x) ** 2 + (place.y - position.y) ** 2;
-      if (squared <= distance) {
-        best = place;
-        distance = squared;
-      }
+  let nearest: NamedPlace | undefined;
+  let nearestDistance = NEAREST_PLACE_METRES;
+  for (const place of named.places) {
+    const away = distance(place, position);
+    if (away <= nearestDistance) {
+      nearest = place;
+      nearestDistance = away;
     }
-    if (best !== undefined) return best.name;
   }
-  return undefined;
+  if (nearest === undefined || nearest.settlement) return nearest?.name;
+  const signpost = nearest;
+  const toBoards = named.boards.map((board) => distance(board, signpost));
+  const ownBoard = Math.min(...toBoards);
+  if (!(ownBoard <= named.spacing)) return signpost.name;
+  let town: NamedPlace | undefined;
+  let townDistance = Number.POSITIVE_INFINITY;
+  for (const [index, board] of named.boards.entries()) {
+    const boardToSignpost = toBoards[index] ?? Number.POSITIVE_INFINITY;
+    const away = distance(board, position);
+    // The signpost's own board, give or take the pin's own step from the signpost.
+    const owns = boardToSignpost <= ownBoard + nearestDistance;
+    const inside = away < boardToSignpost;
+    const atSignpost = nearestDistance * AT_SIGNPOST_SHARE < boardToSignpost;
+    if (owns && inside && !atSignpost && away < townDistance) {
+      town = board;
+      townDistance = away;
+    }
+  }
+  return (town ?? signpost).name;
 }
 
 // A character's own name where only one of the game's characters carries it, else its kind:
