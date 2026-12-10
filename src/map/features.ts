@@ -1,5 +1,6 @@
 import i18next from "i18next";
 import Feature, { type FeatureLike } from "ol/Feature";
+import type { Coordinate } from "ol/coordinate";
 import { boundingExtent, type Extent } from "ol/extent";
 import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
@@ -508,28 +509,34 @@ export function withinRestingSprite(
   const styles = styleOf(state, cluster, true);
   return (Array.isArray(styles) ? styles : [styles]).some((style) => {
     const box = state.styles.restingBox(style);
-    if (box !== undefined) {
-      const [left, top, right, bottom] = box;
-      return (
-        dx >= left - tolerance &&
-        dx <= right + tolerance &&
-        dy >= top - tolerance &&
-        dy <= bottom + tolerance
-      );
-    }
-    const image = style.getImage();
-    if (image === null) return false;
-    const anchor = image.getAnchor();
-    const size = image.getSize();
-    if (anchor === null || size === null) return false;
-    const [scaleX = 1, scaleY = 1] = image.getScaleArray();
-    const [anchorX = 0, anchorY = 0] = anchor;
-    const [width = 0, height = 0] = size;
+    if (box === undefined) return false;
+    const [left, top, right, bottom] = box;
     return (
-      dx >= -anchorX * scaleX - tolerance &&
-      dx <= (width - anchorX) * scaleX + tolerance &&
-      dy >= -anchorY * scaleY - tolerance &&
-      dy <= (height - anchorY) * scaleY + tolerance
+      dx >= left - tolerance &&
+      dx <= right + tolerance &&
+      dy >= top - tolerance &&
+      dy <= bottom + tolerance
     );
   });
+}
+
+// The clusters whose sprites may reach `coordinate` within `tolerance` CSS px, from the cluster
+// source's spatial index: OpenLayers' own hit detection reads the canvas once per pin within
+// the 250 px render buffer.
+export function pinsNear(
+  layer: BaseLayer,
+  coordinate: Coordinate,
+  resolution: number,
+  tolerance: number,
+): Array<FeatureLike> {
+  const source = layer instanceof VectorLayer ? layer.getSource() : null;
+  if (!(source instanceof Cluster)) return [];
+  const [left, top, right, bottom] = stateOf(layer).styles.reach();
+  const [x = 0, y = 0] = coordinate;
+  return source.getFeaturesInExtent([
+    x - (right + tolerance) * resolution,
+    y + (top - tolerance) * resolution,
+    x + (tolerance - left) * resolution,
+    y + (bottom + tolerance) * resolution,
+  ]);
 }
