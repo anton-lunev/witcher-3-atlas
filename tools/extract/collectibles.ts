@@ -49,7 +49,8 @@ const byText = Order.String;
  * `game` list: the layer groups hidden when a game starts. A table beside a world
  * (`levels/novigrad/novigrad_lg.csv`) lists `world\<group>` relative to its own
  * folder; an add-on's table (`dlc/ep1/levels/novigrad_lg.csv`) lists
- * `world\dlc\<add-on>\<group>` relative to `dlc/<add-on>/levels/<world>/`.
+ * `world\dlc\<add-on>\<group>` relative to `dlc/<add-on>/levels/<world>/`, and any
+ * other `world\<group>` relative to the base world's `levels/<world>/`.
  * Lower case, sorted, distinct.
  */
 export function hiddenLayerGroups(game: Game): ReadonlyArray<string> {
@@ -67,11 +68,13 @@ export function hiddenLayerGroups(game: Game): ReadonlyArray<string> {
         .toLowerCase()
         .replace(/^world\//, "");
       if (group === "") continue;
-      const inAddOn = addOn === undefined ? undefined : `dlc/${addOn}/`;
+      const inAddOn = `dlc/${addOn}/`;
       folders.add(
-        inAddOn !== undefined && group.startsWith(inAddOn)
-          ? `${dir}${world}/${group.slice(inAddOn.length)}/`
-          : `${dir}${group}/`,
+        addOn === undefined
+          ? `${dir}${group}/`
+          : group.startsWith(inAddOn)
+            ? `${dir}${world}/${group.slice(inAddOn.length)}/`
+            : `levels/${world}/${group}/`,
       );
     }
   }
@@ -82,6 +85,22 @@ export function hiddenLayerGroups(game: Game): ReadonlyArray<string> {
 export function hiddenAtStart(layerPath: string, hidden: ReadonlyArray<string>): boolean {
   const path = layerPath.toLowerCase();
   return hidden.some((folder) => path.startsWith(folder));
+}
+
+/**
+ * Two objects of one type closer than this, in metres, are one object placed twice: less
+ * than half a stump's width, while the closest pairs kept are hives 0.36 m apart
+ * (docs/data-sources.md, Collectibles).
+ */
+export const REPEAT_DISTANCE = 0.2;
+
+const near = (a: WorldPosition, b: WorldPosition): boolean =>
+  Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < REPEAT_DISTANCE;
+
+/** The objects kept, and per type how many were dropped as repeats by GUID and by place. */
+interface Kept {
+  readonly features: ReadonlyArray<RawFeature>;
+  readonly repeats: ReadonlyMap<string, { sameGuid: number; samePlace: number }>;
 }
 
 /** The counts of one pin type for the coverage report. */
@@ -96,8 +115,8 @@ export interface CollectibleCollector {
   /**
    * The objects found so far as features without IDs, in layer path and chunk order,
    * without those in hidden layer groups and without repeats; a repeat is an object
-   * of the same type with the GUID of one before it, as the winter world of White
-   * Orchard repeats the summer one.
+   * of the same type with the GUID of one before it, or less than `REPEAT_DISTANCE`
+   * from one kept before it, as the winter world of White Orchard repeats the summer one.
    */
   features(): ReadonlyArray<RawFeature>;
   /** Adds one coverage row per pin type for `region`. */
@@ -182,28 +201,44 @@ export function createCollectibleCollector(
     }
   };
 
-  const kept = (): ReadonlyArray<RawFeature> => {
+  const kept = (): Kept => {
     const seen = new Set<string>();
+    const placed: Array<RawFeature> = [];
+    const repeats = new Map<string, { sameGuid: number; samePlace: number }>(
+      [...tallies.keys()].map((type) => [type, { sameGuid: 0, samePlace: 0 }]),
+    );
     const ordered = found.toSorted(
       Order.combine(
         Order.mapInput(byText, ({ feature }) => feature.source.depotPath),
         Order.mapInput(Order.Number, ({ feature }) => feature.source.recordIndex),
       ),
     );
-    return ordered.flatMap(({ type, feature }) => {
+    for (const { type, feature } of ordered) {
+      const counts = repeats.get(type) ?? { sameGuid: 0, samePlace: 0 };
       const key = `${type}/${feature.sourceTag}`;
-      if (feature.sourceTag !== "" && seen.has(key)) return [];
+      if (feature.sourceTag !== "" && seen.has(key)) {
+        counts.sameGuid++;
+        continue;
+      }
       seen.add(key);
-      return [feature];
-    });
+      if (
+        placed.some((other) => other.pinType === type && near(other.position, feature.position))
+      ) {
+        counts.samePlace++;
+        continue;
+      }
+      placed.push(feature);
+    }
+    return { features: placed, repeats };
   };
 
   return {
     visitor,
-    features: kept,
+    features: () => kept().features,
     report: (coverage, region) => {
-      const features = kept();
+      const { features, repeats } = kept();
       for (const [type, tally] of tallies) {
+        const { sameGuid, samePlace } = repeats.get(type) ?? { sameGuid: 0, samePlace: 0 };
         const emitted = features.filter((feature) => feature.pinType === type).length;
         coverage.source({
           family: `collectibles-${type}`,
@@ -212,9 +247,10 @@ export function createCollectibleCollector(
           emitted,
           skipped: [
             { reason: "layer group hidden at start", count: tally.hidden },
+            { reason: "repeats an object of the same GUID", count: sameGuid },
             {
-              reason: "repeats an object of the same GUID",
-              count: tally.found - tally.hidden - emitted,
+              reason: `within ${REPEAT_DISTANCE} m of an object of the same type`,
+              count: samePlace,
             },
           ],
         });

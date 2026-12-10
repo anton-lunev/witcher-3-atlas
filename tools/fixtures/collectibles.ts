@@ -53,7 +53,8 @@ function honeycombIcon(): TextureFixture {
 /**
  * The collectibles of Fixture Land: a hollow tree, whose template includes the tree mesh
  * through another template, and a chest beside it that is no hollow tree; a hanging and a
- * standing beehive; a winter layer that repeats the hanging hive by its GUID; a hive in a
+ * standing beehive; a winter layer that repeats the hanging hive by its GUID and the
+ * standing one with a new GUID 0.1 m from it; a hive in a
  * layer group that `fixture_land_lg.csv` hides at start; the honeycomb icon; and the texts
  * of the beehive's name, the container's description and the signpost's descriptions.
  */
@@ -87,7 +88,10 @@ export const collectiblesPart: FixturePart = {
       bundle: BUNDLE,
       path: WINTER_LAYER,
       compression: 1,
-      bytes: writeLayer([{ ...hangingHive, transform: at(-30, 60, 5) }]),
+      bytes: writeLayer([
+        { ...hangingHive, transform: at(-30, 60, 5) },
+        { className: "W3BeehiveStandingEntity", guid: guid("6"), transform: at(-36, 66.1, 0) },
+      ]),
     },
     {
       bundle: BUNDLE,
