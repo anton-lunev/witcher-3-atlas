@@ -118,7 +118,8 @@
     "quest": "Quest",
     "unnamedQuest": "A quest without a journal title",
     "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
-    "alsoMerchant": "Also trades here as {{kind}}."
+    "alsoMerchant": "Also trades here as {{kind}}.",
+    "cardIn": "{{name}}, {{section}}"
   },
   "shortcuts": {
     "heading": "Keyboard shortcuts",
@@ -327,6 +328,14 @@
       "Poor": "Poor",
       "RichQuickStart": "Rich (quick start)",
       "Broke": "Broke"
-    }
+    },
+    "itemIn": "{{name}}, {{section}}",
+    "statPercent": "+{{number}} %",
+    "level": "Level",
+    "weight": "Weight",
+    "price": "Price",
+    "crafts": "Crafts",
+    "ingredients": "Ingredients",
+    "questLink": "Quest: {{name}}"
   }
 }

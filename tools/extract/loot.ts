@@ -1,9 +1,12 @@
 import { Order, Schema } from "effect";
 import {
+  type ItemIconFile,
+  type ItemLabels,
   type LootEntry,
   LootFile,
   type LootOdds,
   type LootTable,
+  QuestId,
   type SourceFile,
   type StringId,
 } from "../../src/data/schema.ts";
@@ -57,6 +60,37 @@ export interface ItemDraft {
   readonly nameKey: string | undefined;
   readonly quality: number | undefined;
   readonly quest: boolean;
+  /** What the item tooltip reads; absent for an item no item file defines. */
+  readonly definition?: ItemDefinition;
+}
+
+/** The fields of an `<item>` the item icon and the item tooltip read (Item tooltip, docs/data-sources.md). */
+export interface ItemDefinition {
+  /** `icon_path`, under `gameplay/gui_new/`. */
+  readonly icon: string | undefined;
+  /** The add-on folder of the defining file, `dlc/<name>/data/`, or `""` for the base game. */
+  readonly folder: string;
+  readonly descriptionKey: string | undefined;
+  readonly price: number | undefined;
+  readonly tags: ReadonlyArray<string>;
+  readonly abilities: ReadonlyArray<string>;
+}
+
+/** One attribute of an `<ability>`: the element's name, `type`, `min` and `max`. */
+export interface AbilityAttribute {
+  readonly name: string;
+  readonly type: string;
+  readonly min: number;
+  readonly max: number;
+}
+
+/** A crafting diagram (`<schematic>`) or an alchemy or cooking formula (`<recipe>`). */
+export interface CraftDraft {
+  readonly kind: "Schematic" | "Recipe";
+  readonly name: string;
+  readonly crafted: string;
+  readonly quantity: number;
+  readonly ingredients: ReadonlyArray<{ readonly item: string; readonly quantity: number }>;
 }
 
 /** What the items folders define, by name, and the counts the coverage report needs. */
@@ -64,6 +98,10 @@ export interface LootIndex {
   readonly files: ReadonlyArray<SourceFile>;
   readonly tables: ReadonlyMap<string, LootTableDraft>;
   readonly items: ReadonlyMap<string, ItemDraft>;
+  /** Every ability's attributes, by name; a later definition replaces an earlier one. */
+  readonly abilities?: ReadonlyMap<string, ReadonlyArray<AbilityAttribute>>;
+  /** Diagrams and formulae, by the item that teaches them (`name_name`). */
+  readonly crafts?: ReadonlyMap<string, CraftDraft>;
   readonly tablesRead: number;
   readonly itemsRead: number;
   /** Each `items_plus` file whose definitions differ from its `items` twin, with what differs. */
@@ -73,10 +111,18 @@ export interface LootIndex {
 interface Definitions {
   readonly tables: ReadonlyArray<Omit<LootTableDraft, "file">>;
   readonly items: ReadonlyArray<
-    Omit<ItemDraft, "quality"> & { readonly abilities: ReadonlyArray<string> }
+    Omit<ItemDraft, "quality" | "definition"> & {
+      readonly abilities: ReadonlyArray<string>;
+      readonly extra: Omit<ItemDefinition, "abilities" | "folder">;
+    }
   >;
   readonly abilities: ReadonlyArray<readonly [string, number]>;
+  readonly attributes: ReadonlyArray<readonly [string, ReadonlyArray<AbilityAttribute>]>;
+  readonly crafts: ReadonlyArray<CraftDraft>;
 }
+
+// Children of an `<ability>` that are not attributes.
+const NOT_ATTRIBUTES = new Set(["tags"]);
 
 const DEFAULT_QUANTITY = 1;
 const DEFAULT_LEVEL = 0;
@@ -138,7 +184,63 @@ function definitionsOf(root: XmlElement, file: string): Definitions {
         .filter((child) => child.name === "base_abilities")
         .flatMap((list) => childText(list, "a"))
         .map((name) => name.trim()),
+      extra: {
+        icon: item.attributes.get("icon_path") || undefined,
+        descriptionKey: item.attributes.get("localisation_key_description") || undefined,
+        price: optional(item, "price"),
+        tags: childText(item, "tags")
+          .flatMap((tags) => tags.split(","))
+          .map((tag) => tag.trim())
+          .filter((tag) => tag !== ""),
+      },
     })),
+    attributes: elementsUnder(root, "abilities", "ability").map((ability) => [
+      named(ability),
+      ability.children
+        .filter((child) => !NOT_ATTRIBUTES.has(child.name))
+        .flatMap((child) => {
+          // An attribute the tooltip cannot show is passed over, not an error: the loot never reads it.
+          const min = Number(child.attributes.get("min") ?? Number.NaN);
+          const max = Number(child.attributes.get("max") ?? min);
+          if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
+          return [{ name: child.name, type: child.attributes.get("type") ?? "", min, max }];
+        }),
+    ]),
+    crafts: [
+      ...elementsUnder(root, "custom", "crafting_schematics").flatMap((list) =>
+        list.children.filter((child) => child.name === "schematic"),
+      ),
+      ...elementsUnder(root, "custom", "alchemy_recipes").flatMap((list) =>
+        list.children.filter((child) => child.name === "recipe"),
+      ),
+      ...elementsUnder(root, "custom", "cooking_recipes").flatMap((list) =>
+        list.children.filter((child) => child.name === "recipe"),
+      ),
+    ].flatMap((craft): ReadonlyArray<CraftDraft> => {
+      const name = craft.attributes.get("name_name") ?? "";
+      const crafted =
+        craft.attributes.get("craftedItem_name") ?? craft.attributes.get("cookedItem_name") ?? "";
+      if (name === "" || crafted === "") return [];
+      return [
+        {
+          kind: craft.name === "schematic" ? "Schematic" : "Recipe",
+          name,
+          crafted,
+          quantity: number(
+            craft,
+            craft.name === "schematic" ? "craftedItemQuantity" : "cookedItemQuantity",
+            1,
+          ),
+          ingredients: craft.children
+            .filter((child) => child.name === "ingredients")
+            .flatMap((list) => list.children.filter((child) => child.name === "ingredient"))
+            .flatMap((ingredient) => {
+              const item = ingredient.attributes.get("item_name") ?? "";
+              return item === "" ? [] : [{ item, quantity: number(ingredient, "quantity", 1) }];
+            }),
+        },
+      ];
+    }),
     abilities: elementsUnder(root, "abilities", "ability").flatMap((ability) => {
       const qualities = ability.children
         .filter((child) => child.name === "quality")
@@ -159,7 +261,9 @@ function filesOf(game: Game, pattern: RegExp) {
 }
 
 const tableKey = (table: Omit<LootTableDraft, "file">): string => JSON.stringify(table);
-const itemKey = (item: Definitions["items"][number]): string => JSON.stringify(item);
+// The fields the tooltip reads are left out, so the items_plus rows count what they counted before.
+const itemKey = (item: Definitions["items"][number]): string =>
+  JSON.stringify({ ...item, extra: undefined });
 
 /** What differs between the definitions of an `items` file and its `items_plus` twin, or `undefined` when nothing does. */
 function difference(base: Definitions | undefined, plus: Definitions): string | undefined {
@@ -202,8 +306,10 @@ function difference(base: Definitions | undefined, plus: Definitions): string | 
 export function readLootIndex(game: Game): LootIndex {
   const files: Array<SourceFile> = [];
   const tables = new Map<string, LootTableDraft>();
-  const items = new Map<string, Definitions["items"][number]>();
+  const items = new Map<string, Definitions["items"][number] & { readonly folder: string }>();
   const abilities = new Map<string, number>();
+  const attributes = new Map<string, ReadonlyArray<AbilityAttribute>>();
+  const crafts = new Map<string, CraftDraft>();
   const parsed = new Map<string, Definitions>();
   let tablesRead = 0;
   let itemsRead = 0;
@@ -212,6 +318,8 @@ export function readLootIndex(game: Game): LootIndex {
     const bytes = game.read(path);
     const definitions = definitionsOf(parseXml(bytes, path), path);
     parsed.set(path, definitions);
+    for (const [name, list] of definitions.attributes) attributes.set(name, list);
+    for (const craft of definitions.crafts) crafts.set(craft.name, craft);
     if (definitions.tables.length === 0 && definitions.items.length === 0) {
       for (const [name, quality] of definitions.abilities) abilities.set(name, quality);
       continue;
@@ -221,7 +329,8 @@ export function readLootIndex(game: Game): LootIndex {
     tablesRead += definitions.tables.length;
     itemsRead += definitions.items.length;
     for (const table of definitions.tables) tables.set(table.name, { ...table, file });
-    for (const item of definitions.items) items.set(item.name, item);
+    const folder = /^dlc\/[^/]+\/data\//.exec(path)?.[0] ?? "";
+    for (const item of definitions.items) items.set(item.name, { ...item, folder });
     for (const [name, quality] of definitions.abilities) abilities.set(name, quality);
   }
 
@@ -233,16 +342,26 @@ export function readLootIndex(game: Game): LootIndex {
   });
 
   const withQuality = new Map<string, ItemDraft>();
-  for (const [name, { abilities: names, ...item }] of items) {
+  for (const [name, { abilities: names, extra, folder, ...item }] of items) {
     const qualities = names.flatMap((ability) => abilities.get(ability) ?? []);
     const best = qualities.length === 0 ? undefined : Math.max(...qualities);
     withQuality.set(name, {
       ...item,
       quality:
         best !== undefined && Number.isInteger(best) && best >= 1 && best <= 5 ? best : undefined,
+      definition: { ...extra, folder, abilities: names },
     });
   }
-  return { files, tables, items: withQuality, tablesRead, itemsRead, plusDifferences };
+  return {
+    files,
+    tables,
+    items: withQuality,
+    abilities: attributes,
+    crafts,
+    tablesRead,
+    itemsRead,
+    plusDifferences,
+  };
 }
 
 const unstated = (entry: LootEntryDraft): boolean => entry.chance === undefined || entry.chance < 0;
@@ -317,6 +436,27 @@ function tableJson(table: LootTableDraft): LootTableJson {
   };
 }
 
+/** The items a table of `used` can give that an item file defines: the items the atlas lists. */
+export function usedItemsOf(index: LootIndex, used: ReadonlySet<string>): ReadonlySet<string> {
+  const items = new Set<string>();
+  for (const table of index.tables.values()) {
+    if (!used.has(table.name)) continue;
+    for (const entry of table.entries) if (index.items.has(entry.item)) items.add(entry.item);
+  }
+  return items;
+}
+
+/** What the later loot stages add to the file: icons, tooltips and the quests of quest items. */
+export interface LootExtras {
+  readonly icons: ReadonlyMap<string, ItemIconFile>;
+  readonly details?: { readonly details: ReadonlyArray<string>; readonly labels: ItemLabels };
+  /** Item name to quest GUID. */
+  readonly quests: ReadonlyMap<string, string>;
+  /** Quest GUID to its journal title string. */
+  readonly titles: ReadonlyMap<string, number | undefined>;
+}
+
+const decodeQuestId = Schema.decodeSync(QuestId);
 const encodeLoot = Schema.encodeSync(LootFile);
 const decodeLoot = Schema.decodeSync(LootFile);
 const byName = Order.String;
@@ -333,6 +473,7 @@ export function buildLoot(
   context: ExtractContext,
   index: LootIndex,
   used: ReadonlySet<string>,
+  extras?: LootExtras,
 ): { readonly file: string; readonly names: string } {
   const { coverage } = context;
   const usedItems = new Set<string>();
@@ -346,6 +487,7 @@ export function buildLoot(
       }
     }
   }
+  const shownQuests = new Set<string>();
   const named = new Set(
     [...index.tables.values()].flatMap((table) => table.entries.map((entry) => entry.item)),
   );
@@ -367,12 +509,18 @@ export function buildLoot(
           });
         }
       }
+      const shown = usedItems.has(item.name);
+      const icon = shown ? extras?.icons.get(item.name) : undefined;
+      const quest = shown && item.quest ? extras?.quests.get(item.name) : undefined;
+      if (quest !== undefined) shownQuests.add(quest);
       return {
         id: item.name,
         ...(nameStringId === undefined ? {} : { nameStringId }),
         category: item.category,
         ...(item.quality === undefined ? {} : { quality: item.quality }),
         quest: item.quest,
+        ...(icon === undefined ? {} : { icon }),
+        ...(quest === undefined ? {} : { questId: decodeQuestId(quest) }),
       };
     });
   for (const [item, tables] of missing) {
@@ -404,7 +552,18 @@ export function buildLoot(
       { reason: "in no loot table", count: index.items.size - items.length },
     ],
   });
-  const file = decodeLoot({ files: index.files, items, tables });
+  const quests = [...shownQuests].toSorted(byName).map((quest) => {
+    const raw = extras?.titles.get(quest);
+    const titleStringId = raw === undefined ? undefined : context.useString(raw);
+    return { id: quest, ...(titleStringId === undefined ? {} : { titleStringId }) };
+  });
+  const file = decodeLoot({
+    files: index.files,
+    items,
+    tables,
+    ...(extras?.details === undefined ? {} : extras.details),
+    ...(quests.length === 0 ? {} : { quests }),
+  });
   const names = Object.fromEntries(
     items.flatMap(({ id, nameStringId }) =>
       nameStringId === undefined ? [] : [[id, nameStringId] as const],

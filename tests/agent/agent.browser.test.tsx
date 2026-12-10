@@ -544,6 +544,14 @@ test("an agent finds a notable item and opens the collapsed loot groups on deman
   await expect.element(card().getByText("Fixture Sword")).toBeVisible();
   await expect.element(card().getByText(en.catalog.later)).toBeVisible();
   await expect.element(card().getByText(en.catalog.relic)).toBeVisible();
+  // Each item line is a tooltip an agent opens and closes by pressing its name.
+  const swordTip = fill(en.catalog.itemIn, { name: "Fixture Sword", section: en.catalog.always });
+  expect(expectEveryoneNamed()).toContain(swordTip);
+  await act({ ref: swordTip, action: "press" });
+  await expect.element(page.getByRole("tooltip").getByText("Fixture Sword")).toBeVisible();
+  await act({ ref: swordTip, action: "press" });
+  await expect.element(page.getByRole("tooltip")).not.toBeInTheDocument();
+  expect(duplicates()).toEqual([]);
   // "Chest" is the atlas's word for the kind, so no guide gets a link for it.
   await expect.element(card().getByRole("link")).not.toBeInTheDocument();
   expect(requestedUrls(requests)).toEqual(expect.arrayContaining([LOOT_REQUEST, FULL_REQUEST]));

@@ -294,6 +294,36 @@ test("a Gwent card source or player pin that the other files do not ship is repo
   ]);
 });
 
+test("item icons, card art and tooltip shards must exist, match their hashes and be named", () => {
+  const dist = goodDist();
+  const lootPath = entryOf(dist).loot!;
+  const loot = readJson(join(dist, lootPath)) as {
+    items: Array<{ id: string; icon?: string; questId?: string }>;
+    details: Array<string>;
+  };
+  const sword = loot.items.find((item) => item.id === "Fixture Sword")!.icon!;
+  const gwentPath = entryOf(dist).gwent!;
+  const gwent = readJson(join(dist, gwentPath)) as {
+    cards: Array<{ picture?: { small: string; large: string } }>;
+  };
+  const large = gwent.cards.flatMap((card) => card.picture?.large ?? [])[0]!;
+  // A changed file, a missing file, a stray file and a quest the loot file lists no title for.
+  writeFileSync(join(dist, sword), "not the icon");
+  rmSync(join(dist, large));
+  rmSync(join(dist, loot.details[0]!));
+  writeFileSync(join(dist, "data/items/stray.0000000000000000.webp"), "");
+  loot.items.find((item) => item.id === "Fixture Map")!.questId =
+    "A0000000-00000000-00000000-00000009";
+  writeFileSync(join(dist, lootPath), JSON.stringify(loot));
+  expect(validateDist(dist)).toEqual([
+    `content hash does not match: ${sword}`,
+    "file no data file names: data/items/stray.0000000000000000.webp",
+    `missing file: ${large}`,
+    `missing file: ${loot.details[0]}`,
+    `quest without a title entry: A0000000-00000000-00000000-00000009 in ${lootPath}`,
+  ]);
+});
+
 test("a missing floor picture is reported relative to the region manifest's folder", () => {
   const dist = goodDist();
   const manifestPath = entryOf(dist).regions[0]!.manifest;

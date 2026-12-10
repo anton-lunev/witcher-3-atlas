@@ -1,4 +1,6 @@
+import { TEXTURE_FORMAT_DXT5 } from "../extract/textures.ts";
 import type { FixturePart } from "./build.ts";
+import { drawRects } from "./draw.ts";
 import { INNKEEPER } from "./merchants.ts";
 import { param, scriptBlock } from "./quests.ts";
 import {
@@ -30,13 +32,34 @@ const card = (
   name: string,
   attributes: string,
   flags: ReadonlyArray<string>,
+  effects: ReadonlyArray<string> = ["EFFECT_NONE"],
 ): ReadonlyArray<string> => [
   `\t\t<card index="${index}" title="gwint_name_${name}" name="${name}" ${attributes}>`,
   "\t\t\t<type_flags>",
   ...flags.map((flag) => `\t\t\t\t<flag name="${flag}" />`),
   "\t\t\t</type_flags>",
+  "\t\t\t<effect_flags>",
+  ...effects.map((flag) => `\t\t\t\t<flag name="${flag}" />`),
+  "\t\t\t</effect_flags>",
   "\t\t</card>",
 ];
+
+/** The face art of Fixture Hero, drawn for the fixtures at the game's card size, 308 × 444. */
+export const HERO_PICTURE = {
+  path: "gameplay/gui_new/icons/gwint/fixture_hero_art.png",
+  width: 308,
+  height: 444,
+  format: TEXTURE_FORMAT_DXT5,
+  rgba: drawRects(
+    308,
+    444,
+    [0, 0, 255, 255],
+    [
+      { rect: [100, 60, 108, 108], colour: [255, 255, 0, 255] },
+      { rect: [60, 200, 188, 200], colour: [255, 0, 0, 255] },
+    ],
+  ),
+};
 
 // A card per source: a merchant's stock (Fixture Lute), a container and a stock table (Fixture
 // Bolt), a win (fixture_hero) and a quest reward (fixture_spy); one card the reader passes over.
@@ -50,20 +73,26 @@ const CARDS_XML = xml([
     'item="Fixture Lute" power="4" faction_index="F_NORTHERN_KINGDOM"',
     ["TYPE_CREATURE", "TYPE_MELEE"],
   ),
-  ...card(1, "fixture_bolt_card", 'item="Fixture Bolt" power="0" faction_index="F_NEUTRAL"', [
-    "TYPE_WEATHER",
-    "TYPE_SPELL",
-  ]),
-  ...card(2, "fixture_hero", 'power="10" faction_index="F_NILFGAARD"', [
-    "TYPE_CREATURE",
-    "TYPE_HERO",
-    "TYPE_RANGED",
-  ]),
-  ...card(3, "fixture_spy", 'item="" power="7" faction_index="F_SCOIATAEL"', [
-    "TYPE_CREATURE",
-    "TYPE_SPY",
-    "TYPE_SIEGE",
-  ]),
+  ...card(
+    1,
+    "fixture_bolt_card",
+    'item="Fixture Bolt" power="0" faction_index="F_NEUTRAL"',
+    ["TYPE_WEATHER", "TYPE_SPELL"],
+    ["EFFECT_MELEE"],
+  ),
+  ...card(
+    2,
+    "fixture_hero",
+    'power="10" faction_index="F_NILFGAARD" picture="Fixture_Hero_Art" description="gwint_desc_fixture_hero"',
+    ["TYPE_CREATURE", "TYPE_HERO", "TYPE_RANGED"],
+  ),
+  ...card(
+    3,
+    "fixture_spy",
+    'item="" power="7" faction_index="F_SCOIATAEL" picture="fixture_missing_art"',
+    ["TYPE_CREATURE", "TYPE_SPY", "TYPE_SIEGE"],
+    ["EFFECT_DRAW_X2"],
+  ),
   ...card(4, "fixture_broken", 'power="1" faction_index="F_FIXTURE"', ["TYPE_CREATURE"]),
   "</gwint_card_definitions_final></definitions></redxml>",
 ]);
@@ -71,7 +100,13 @@ const CARDS_XML = xml([
 const LEADERS_XML = xml([
   '<?xml version="1.0" encoding="UTF-8"?>',
   "<redxml><definitions><gwint_battle_king_card_definitions>",
-  ...card(1001, "fixture_king", 'item="" power="0" faction_index="F_NILFGAARD"', ["TYPE_KING"]),
+  ...card(
+    1001,
+    "fixture_king",
+    'item="" power="0" faction_index="F_NILFGAARD"',
+    ["TYPE_KING"],
+    ["CP_MELEE_SCORCH"],
+  ),
   "</gwint_battle_king_card_definitions></definitions></redxml>",
 ]);
 
@@ -315,8 +350,25 @@ export const gwentPart: FixturePart = {
     resource(GWENT_PHASE, phase),
     resource(GWENT_SHOP_PHASE, shopPhase),
   ],
-  textures: [],
+  textures: [HERO_PICTURE],
   strings: [
+    { id: 9000908, text: '"A fixture of every table."', key: "gwint_desc_fixture_hero" },
+    { id: 9000909, text: "Hero", key: "gwint_card_tooltip_hero_title" },
+    {
+      id: 9000910,
+      text: "Not affected by any Special Cards or abilities.",
+      key: "gwint_card_tooltip_hero",
+    },
+    { id: 9000911, text: "Spy", key: "gwint_card_tooltip_spy_title" },
+    {
+      id: 9000912,
+      text: "Place on your opponent's battlefield and draw 2 cards.",
+      key: "gwint_card_tooltip_spy",
+    },
+    { id: 9000913, text: "Faction", key: "gwint_tooltip_faction_header" },
+    { id: 9000914, text: "Unit Card Strength", key: "gwint_tut_unitcardstrength_title" },
+    { id: 9000915, text: "Long Range<br>", key: "gwint_tutorial_unit_range_long" },
+    { id: 9000916, text: "Card type", key: "gwint_tooltip_card_type" },
     { id: 9000900, text: "Fixture Lute Card", key: "gwint_name_fixture_lute_card" },
     { id: 9000901, text: "Fixture Bolt Card", key: "gwint_name_fixture_bolt_card" },
     { id: 9000902, text: "Fixture Hero", key: "gwint_name_fixture_hero" },

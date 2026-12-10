@@ -1,16 +1,24 @@
 /// <reference types="@vitest/browser-playwright" />
 import { RegistryContext } from "@effect/atom-react";
+import { agent } from "../../src/agent.ts";
 import { Schema } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { DEFAULT_LOCALE, merchantsAtom, stringsAtom } from "../../src/data/atlas-data.ts";
-import { FeatureId, GwentFile, MerchantId, StringsFile } from "../../src/data/schema.ts";
+import {
+  FeatureId,
+  GwentFile,
+  MerchantId,
+  type QuestId,
+  StringsFile,
+} from "../../src/data/schema.ts";
 import { GwentPlayerSection } from "../../src/gwent/GwentPlayerSection.tsx";
 import { gwentAtom } from "../../src/gwent/gwent-data.ts";
 import { withoutPairedPlayers } from "../../src/gwent/pairing.ts";
 import { i18nReady } from "../../src/i18n/i18n.ts";
+import { OpenQuest } from "../../src/quests/open-quest.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { DEFAULT_FILTERS } from "../../src/state/preferences.ts";
@@ -33,7 +41,14 @@ const gwent = Schema.decodeSync(GwentFile)({
       nameStringId: "9000901",
       faction: "NorthernRealms",
       power: 10,
-      types: ["Hero", "Melee"],
+      types: ["Creature", "Hero", "Melee"],
+      picture: {
+        small: "data/gwent/fixture_hero-small.0000000000000000.webp",
+        large: "data/gwent/fixture_hero.0000000000000000.webp",
+      },
+      descriptionStringId: "9000903",
+      abilityStringId: "9000905",
+      abilityTitleStringId: "9000904",
       origins: [],
       sources: [{ _tag: "Won", player: "innkeeper", deck: "FixtureDeck" }],
       source: 0,
@@ -71,6 +86,7 @@ const gwent = Schema.decodeSync(GwentFile)({
     },
   ],
   games: [],
+  labels: { faction: "9000910", strength: "9000911", range: "9000912", close: "9000913" },
   // Q2 has no journal title, so the card says so.
   quests: [{ id: Q1, titleStringId: "9000400" }, { id: Q2 }],
 });
@@ -81,6 +97,13 @@ const strings = Schema.decodeSync(StringsFile)({
     "9000900": "Northern Realms",
     "9000901": "Fixture Hero",
     "9000902": "Fixture Lute Card",
+    "9000903": '"A fixture of every table."',
+    "9000904": "Hero",
+    "9000905": "Not affected by any Special Cards or abilities.",
+    "9000910": "Faction",
+    "9000911": "Unit Card Strength",
+    "9000912": "Unit Card Range<br>",
+    "9000913": "Close Combat<br>",
     "175619": "Innkeeper",
   },
 });
@@ -95,22 +118,55 @@ const registry = () =>
 
 test("a Gwent player's card names the deck, what a win gives, the cards sold, the quests and the trade", async () => {
   await i18nReady;
+  const opened: Array<string> = [];
+  // The region's journal lists Q1 only, so Q2 stays text.
+  const opener = (quest: QuestId) => (quest === Q1 ? () => opened.push(quest) : undefined);
   const card = await render(
     <RegistryContext.Provider value={registry()}>
-      <GwentPlayerSection feature={Schema.decodeSync(FeatureId)(PIN)} />
+      <OpenQuest value={opener}>
+        <GwentPlayerSection feature={Schema.decodeSync(FeatureId)(PIN)} />
+      </OpenQuest>
     </RegistryContext.Provider>,
   );
   const section = page.getByRole("region", { name: en.gwent.section });
   await expect.element(section.getByText(en.gwent.deck)).toBeVisible();
-  await expect.element(section.getByText("Northern Realms")).toBeVisible();
+  await expect
+    .element(section.getByRole("definition").filter({ hasText: "Northern Realms" }))
+    .toBeVisible();
   await expect.element(section.getByText(en.gwent.won)).toBeVisible();
-  await expect.element(section.getByText("Fixture Hero")).toBeVisible();
+  const hero = section.getByRole("button", { name: `Fixture Hero, ${en.gwent.won}` });
+  await expect.element(hero).toHaveAttribute("aria-expanded", "false");
+  await expect.element(hero.getByText("Northern Realms · Close Combat · 10 · Hero")).toBeVisible();
+  // The large art is not requested until the card opens.
+  expect(document.querySelector('img[src$="fixture_hero.0000000000000000.webp"]')).toBeNull();
+  expect(
+    document.querySelector('img[src$="fixture_hero-small.0000000000000000.webp"]'),
+  ).not.toBeNull();
+  // The card is a disclosure an agent opens by its name.
+  const named = `Fixture Hero, ${en.gwent.won}`;
+  expect(
+    agent
+      .snapshot()
+      .filter((entry) => entry.label === named)
+      .map((entry) => entry.component),
+  ).toEqual(["collapsible"]);
+  const result = await agent.act({ steps: [{ ref: named, action: "press" }] });
+  expect(result.ok, result.error?.message).toBe(true);
+  await expect.element(hero).toHaveAttribute("aria-expanded", "true");
+  await expect.element(section.getByText("Unit Card Strength")).toBeVisible();
+  await expect.element(section.getByText("Unit Card Range")).toBeVisible();
+  await expect
+    .element(section.getByText("Not affected by any Special Cards or abilities."))
+    .toBeVisible();
+  await expect.element(section.getByText('"A fixture of every table."')).toBeVisible();
+  expect(document.querySelector('img[src$="fixture_hero.0000000000000000.webp"]')).not.toBeNull();
   await expect.element(section.getByText(en.gwent.randomCard)).toBeVisible();
   await expect.element(section.getByText(en.gwent.sold)).toBeVisible();
   await expect.element(section.getByText("Fixture Lute Card")).toBeVisible();
-  await expect
-    .element(section.getByText(`The Fixture Errand and ${en.gwent.unnamedQuest}`))
-    .toBeVisible();
+  await expect.element(section.getByText(en.gwent.unnamedQuest)).toBeVisible();
+  expect(section.getByRole("button", { name: en.gwent.unnamedQuest }).query()).toBeNull();
+  await section.getByRole("button", { name: "The Fixture Errand" }).click();
+  expect(opened).toEqual([Q1]);
   await expect.element(section.getByText(en.gwent.likely)).toBeVisible();
   await expect
     .element(section.getByText(en.gwent.alsoMerchant.replace("{{kind}}", "Innkeeper")))

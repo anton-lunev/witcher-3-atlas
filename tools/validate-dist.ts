@@ -10,6 +10,7 @@ import {
   GwentFile,
   HerbsFile,
   InteriorIndex,
+  ItemDetailsFile,
   LegendFile,
   LootFile,
   LootNames,
@@ -22,6 +23,7 @@ import {
   UiElementsFile,
 } from "../src/data/schema.ts";
 import { isListedTile, tilePath } from "../src/map/tile-path.ts";
+import { contentHash } from "./hash.ts";
 import { routePages } from "./route-pages.ts";
 
 export interface DistLimits {
@@ -63,6 +65,10 @@ const decodeLoot = Schema.decodeUnknownSync(LootFile);
 const decodeHerbs = Schema.decodeUnknownSync(HerbsFile);
 const decodeContainers = Schema.decodeUnknownSync(ContainersFile);
 const decodeGwent = Schema.decodeUnknownSync(GwentFile);
+const decodeItemDetails = Schema.decodeUnknownSync(ItemDetailsFile);
+// The folders whose every file a data file names, each named by its content hash.
+const ART_FOLDERS: ReadonlyArray<string> = ["data/items/", "data/gwent/"];
+const HASHED_NAME = /\.([0-9a-f]{16})\.[a-z]+$/;
 // The pin type of a Gwent player (docs/data-sources.md, Gwent).
 const GWENT_PLAYER = "GwentPlayer";
 
@@ -184,7 +190,33 @@ export function validateDist(
     }
   }
 
+  const named = new Set<string>();
+  const requireHashed = (raw: string): void => {
+    const name = posix.normalize(raw);
+    named.add(name);
+    if (!requireFile(name)) return;
+    const hash = HASHED_NAME.exec(name)?.[1];
+    if (hash !== contentHash(readFileSync(join(distDir, name))))
+      problems.add(`content hash does not match: ${name}`);
+  };
   const loot = atlas.loot === undefined ? undefined : readManifest(atlas.loot, decodeLoot);
+  for (const item of loot?.items ?? []) if (item.icon !== undefined) requireHashed(item.icon);
+  for (const shard of loot?.details ?? []) {
+    named.add(posix.normalize(shard));
+    const details = readManifest(shard, decodeItemDetails);
+    for (const detail of details?.items ?? []) {
+      const craft = detail.craft;
+      if (craft === undefined) continue;
+      for (const ref of [craft.crafted, ...craft.ingredients]) {
+        if (ref.icon !== undefined) requireHashed(ref.icon);
+      }
+    }
+  }
+  const lootQuests = new Set<string>(loot?.quests?.map((quest) => quest.id) ?? []);
+  for (const item of loot?.items ?? []) {
+    if (item.questId !== undefined && !lootQuests.has(item.questId))
+      problems.add(`quest without a title entry: ${item.questId} in ${atlas.loot ?? ""}`);
+  }
   if (atlas.lootNames !== undefined)
     readManifest(atlas.lootNames, Schema.decodeUnknownSync(LootNames));
   else if (atlas.loot !== undefined) problems.add("loot requires a lootNames file");
@@ -273,6 +305,10 @@ export function validateDist(
     if (gwent === undefined || atlas.gwent === undefined) return;
     const players = new Set<string>(gwent.players.map((player) => player.id));
     for (const card of gwent.cards) {
+      if (card.picture !== undefined) {
+        requireHashed(card.picture.small);
+        requireHashed(card.picture.large);
+      }
       for (const source of card.sources) {
         if (source._tag === "Stock" || source._tag === "Container") {
           requireTable(atlas.gwent, source.table);
@@ -323,6 +359,10 @@ export function validateDist(
     problems.add("Gwent player pins without a Gwent file");
   checkGwent(gwentFile);
 
+  for (const name of files.keys()) {
+    if (ART_FOLDERS.some((folder) => name.startsWith(folder)) && !named.has(name))
+      problems.add(`file no data file names: ${name}`);
+  }
   for (const name of ["index.html", ...routePages(atlas.regions.map(({ id }) => id))]) {
     if (!files.has(name)) problems.add(`missing page: ${name}`);
   }

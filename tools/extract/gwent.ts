@@ -4,6 +4,7 @@ import {
   type Feature,
   FeatureId,
   type GraphBlockRef,
+  type GwentArtFile,
   type GwentCard,
   GwentCardId,
   type GwentCardSource,
@@ -14,6 +15,7 @@ import {
   type GwentFaction,
   GwentFile,
   type GwentGame,
+  type GwentLabels,
   type GwentPlayer,
   GwentPlayerId,
   ItemId,
@@ -152,6 +154,94 @@ export interface CardDraft {
   readonly types: ReadonlyArray<GwentCardType>;
   /** An index in `GwentCatalogue.files`. */
   readonly file: number;
+  /** `picture`, the face art under `CARD_PICTURE_FOLDER` without the extension. */
+  readonly picture?: string;
+  /** `description`, the key of the card's quote. */
+  readonly description?: string;
+  /** The `effect_flags`, in file order, without `EFFECT_NONE`. */
+  readonly effects?: ReadonlyArray<string>;
+}
+
+/** The folder of the cards' face art (`CardTemplate.imageLoc`, deck_builder.swf). */
+export const CARD_PICTURE_FOLDER = "gameplay/gui_new/icons/gwint/";
+
+// A leader's ability by its first effect (`CardTemplate.tooltipString`, deck_builder.swf).
+const LEADER_ABILITIES: ReadonlyMap<string, string> = new Map([
+  ["CP_CLEAR_WEATHER", "ldr_clear_weather"],
+  ["CP_PICK_FOG_CARD", "ldr_pick_fog"],
+  ["CP_SIEGE_HORN", "ldr_siege_horn"],
+  ["CP_SIEGE_SCORCH", "ldr_siege_scorch"],
+  ["CP_PICK_FROST_CARD", "ldr_pick_frost"],
+  ["CP_RANGE_HORN", "ldr_range_horn"],
+  ["CP_11TH_CARD", "ldr_eleventh_card"],
+  ["CP_MELEE_SCORCH", "ldr_melee_scorch"],
+  ["CP_PICK_RAIN_CARD", "ldr_pick_rain"],
+  ["CP_VIEW_3_ENEMY_CARDS", "ldr_view_enemy"],
+  ["CP_RESURECT_FROM_ENEMY", "ldr_resurect_enemy"],
+  ["CP_COUNTER_KING_ABLILITY", "ldr_counter_king"],
+  ["CP_BIN2_PICK1", "ldr_bin_pick"],
+  ["CP_PICK_WEATHER_CARD", "ldr_pick_weather"],
+  ["CP_RESURECT_CARD", "ldr_resurect"],
+  ["CP_MELEE_HORN", "ldr_melee_horn"],
+  ["EFFECT_AGILE_REPOSITION", "ldr_agile_reposition"],
+  ["EFFECT_RANDOM_RESSURECT", "ldr_random_ressurect"],
+  ["EFFECT_DOUBLE_SPY", "ldr_double_spy"],
+  ["EFFECT_RANGED_SCORCH", "ldr_ranged_scorch"],
+  ["EFFECT_WEATHER_RESISTANT", "ldr_weather_resistant"],
+  ["EFFECT_GRAVEYARD_SHUFFLE", "ldr_graveyard_shuffle"],
+]);
+// A unit's ability by its first matching effect, in the order `tooltipString` tests them.
+const UNIT_ABILITIES: ReadonlyArray<readonly [string, string]> = [
+  ["EFFECT_SUICIDE_SUMMON", "gwint_card_tooltip_suicide_summon"],
+  ["EFFECT_NURSE", "gwint_card_tooltip_nurse"],
+  ["EFFECT_DRAW_X2", "gwint_card_tooltip_spy"],
+  ["EFFECT_SAME_TYPE_MORALE", "gwint_card_tooltip_same_type_morale"],
+  ["EFFECT_IMPROVE_NEIGHBOURS", "gwint_card_tooltip_improve_neightbours"],
+  ["EFFECT_HORN", "gwint_card_tooltip_horn"],
+  ["CP_MELEE_SCORCH", "gwint_card_villen_melee_scorch"],
+  ["EFFECT_RANGED_SCORCH", "gwint_card_ranged_scorch"],
+  ["CP_SIEGE_SCORCH", "gwint_card_siege_scorch"],
+  ["EFFECT_SCORCH", "gwint_card_tooltip_scorch"],
+  ["EFFECT_MUSHROOM", "gwint_card_tooltip_mushroom"],
+  ["EFFECT_MORPH", "gwint_card_tooltip_morph"],
+];
+const SUMMON_ABILITIES: ReadonlyMap<number, string> = new Map([
+  [502, "gwint_card_tooltip_summon_sm"],
+  [26, "gwint_card_tooltip_summon_roach"],
+  [27, "gwint_card_tooltip_summon_roach"],
+]);
+
+/**
+ * The string key of the ability the game's card view names for `card`, by `CardTemplate.tooltipString`
+ * of deck_builder.swf; a leader by its first effect. Its title is the key with `_title`.
+ */
+export function abilityKey(
+  card: Pick<CardDraft, "index" | "types" | "effects">,
+): string | undefined {
+  const effects = card.effects ?? [];
+  const has = (effect: string): boolean => effects.includes(effect);
+  const is = (type: GwentCardType): boolean => card.types.includes(type);
+  const tooltip = (name: string): string => `gwint_card_tooltip_${name}`;
+  if (is("RowModifier")) return tooltip(has("EFFECT_MUSHROOM") ? "mushroom" : "horn");
+  if (is("Weather")) {
+    if (has("EFFECT_CLEAR_SKY") || has("CP_CLEAR_WEATHER")) return tooltip("clearsky");
+    if (has("EFFECT_MELEE")) return tooltip("frost");
+    if (has("EFFECT_RANGED")) return tooltip(has("EFFECT_SIEGE") ? "skel_rain" : "fog");
+    return has("EFFECT_SIEGE") ? tooltip("rain") : undefined;
+  }
+  if (is("Spell")) return has("EFFECT_UNSUMMON_DUMMY") ? tooltip("dummy") : undefined;
+  if (is("GlobalEffect")) return has("EFFECT_SCORCH") ? tooltip("scorch") : undefined;
+  if (is("Creature")) {
+    if (has("EFFECT_SUMMON_CLONES")) {
+      return SUMMON_ABILITIES.get(card.index) ?? tooltip("summon_clones");
+    }
+    const unit = UNIT_ABILITIES.find(([effect]) => has(effect));
+    if (unit !== undefined) return unit[1];
+    if (is("Melee") && is("Ranged")) return tooltip("agile");
+    return is("Hero") ? tooltip("hero") : undefined;
+  }
+  const leader = effects[0] === undefined ? undefined : LEADER_ABILITIES.get(effects[0]);
+  return is("Leader") && leader !== undefined ? tooltip(leader) : undefined;
 }
 
 /** One `<deck_collection>`: the first deck's leader and every card its decks name. */
@@ -259,6 +349,12 @@ export function readGwentCatalogue(game: Game): GwentCatalogue {
         continue;
       }
       const item = card.attributes.get("item") ?? "";
+      const effects = card.children
+        .filter((child) => child.name === "effect_flags")
+        .flatMap((list) => list.children.map((flag) => flag.attributes.get("name") ?? ""))
+        .filter((flag) => flag !== "" && flag !== "EFFECT_NONE");
+      const picture = card.attributes.get("picture") || undefined;
+      const description = card.attributes.get("description") || undefined;
       cards.set(name, {
         name,
         index,
@@ -268,6 +364,9 @@ export function readGwentCatalogue(game: Game): GwentCatalogue {
         power,
         types: [...new Set(flags.flatMap((flag) => TYPES.get(flag) ?? []))],
         file,
+        ...(picture === undefined ? {} : { picture }),
+        ...(description === undefined ? {} : { description }),
+        ...(effects.length === 0 ? {} : { effects }),
       });
     }
     for (const collection of collections) {
@@ -395,7 +494,7 @@ export interface GwentGames {
 }
 
 /** Every string in a decoded value, in order. */
-function stringsIn(value: unknown, out: Array<string>): Array<string> {
+export function stringsIn(value: unknown, out: Array<string>): Array<string> {
   if (typeof value === "string") {
     out.push(value);
   } else if (Array.isArray(value)) {
@@ -926,6 +1025,23 @@ export interface GwentNames {
   readonly quests: ReadonlyMap<string, number | undefined>;
 }
 
+// The words of the game's card item tooltip (`GetGwintCardDescription`, guiTooltipComponent.ws).
+const LABEL_KEYS: ReadonlyMap<keyof GwentLabels, string> = new Map([
+  ["faction", "gwint_tooltip_faction_header"],
+  ["type", "gwint_tooltip_card_type"],
+  ["strength", "gwint_tut_unitcardstrength_title"],
+  ["ability", "gwint_tut_unitcardspecialability_title"],
+  ["leader", "gwint_tooltip_card_type_leader"],
+  ["special", "gwint_tooltip_card_type_special"],
+  ["weather", "gwint_tooltip_card_type_weather"],
+  ["hero", "gwint_card_tooltip_hero_title"],
+  ["creature", "gwint_tooltip_card_type_creature"],
+  ["range", "gwint_tut_unitcardrange_title"],
+  ["close", "gwint_tutorial_unit_range_close"],
+  ["ranged", "gwint_tutorial_unit_range_long"],
+  ["siege", "gwint_tutorial_unit_range_siege"],
+]);
+
 const sourceKey = (source: GwentCardSource): string => JSON.stringify(source);
 const byBlock = Order.Struct({ depotPath: Order.String, chunk: Order.Number });
 
@@ -941,6 +1057,10 @@ export function buildGwent(
   loot: LootIndex,
   regions: GwentRegionsInput,
   names: GwentNames,
+  pictures: ReadonlyMap<
+    string,
+    { readonly small: GwentArtFile; readonly large: GwentArtFile }
+  > = new Map(),
 ): string {
   const { coverage } = context;
   const byItem = cardsByItem(catalogue);
@@ -1065,6 +1185,13 @@ export function buildGwent(
     .map((card): GwentCard => {
       const nameStringId = card.title === undefined ? undefined : context.useKey(card.title);
       const defined = loot.items.has(card.item);
+      const picture = pictures.get(card.name);
+      const descriptionStringId =
+        card.description === undefined ? undefined : context.useKey(card.description);
+      const ability = abilityKey(card);
+      const abilityStringId = ability === undefined ? undefined : context.useKey(ability);
+      const abilityTitleStringId =
+        abilityStringId === undefined ? undefined : context.useKey(`${ability}_title`);
       return {
         id: decodeCardId(card.name),
         index: card.index,
@@ -1080,6 +1207,10 @@ export function buildGwent(
           Order.mapInput(Order.String, sourceOrder),
         ),
         source: card.file,
+        ...(picture === undefined ? {} : { picture }),
+        ...(descriptionStringId === undefined ? {} : { descriptionStringId }),
+        ...(abilityStringId === undefined ? {} : { abilityStringId }),
+        ...(abilityTitleStringId === undefined ? {} : { abilityTitleStringId }),
       };
     });
 
@@ -1221,6 +1352,12 @@ export function buildGwent(
     players: playerJson.toSorted(Order.mapInput(Order.String, (player: GwentPlayer) => player.id)),
     games: loose.toSorted(Order.mapInput(byBlock, (game: GameDraft) => game.source)).map(gameJson),
     ...(quests.length === 0 ? {} : { quests }),
+    labels: Object.fromEntries(
+      [...LABEL_KEYS].flatMap(([label, key]) => {
+        const id = context.useKey(key);
+        return id === undefined ? [] : [[label, id] as const];
+      }),
+    ),
   });
   return writeHashed(context.dataDir, "gwent", "json", stableJson(encodeGwent(file)));
 }

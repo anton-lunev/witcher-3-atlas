@@ -1,4 +1,6 @@
+import { TEXTURE_FORMAT_DXT3, TEXTURE_FORMAT_DXT5 } from "../extract/textures.ts";
 import type { FixturePart } from "./build.ts";
+import { drawRects } from "./draw.ts";
 import { u32 } from "./encode.ts";
 import { type FixtureEntity, writeLayer } from "./write-layer.ts";
 import { type FixtureProperty, optionalProp, prop, writeResource } from "./write-resource.ts";
@@ -148,6 +150,7 @@ const LOOT_XML = xml([
   '\t\t\t<loot name="fixture_mixed" quantity_min="1" quantity_max="1">',
   entry("Fixture Coin", undefined),
   entry("Fixture Bread", 5),
+  entry("Fixture Seal", 5),
   "\t\t\t</loot>",
   `\t\t\t<loot name="${HIVE_LOOT_TABLE}" quantity_min="1" quantity_max="1">`,
   '\t\t\t\t<loot_entry name="Honeycomb" quantity_min="2" quantity_max="4" />',
@@ -169,14 +172,59 @@ const SHOP_XML = xml([
   "<redxml><definitions><loot_definitions>",
   '\t<loot name="_store__fixture_trader" quantity_min="20" quantity_max="20">',
   entry("Fixture Lute", 3),
+  entry("Fixture Sword schematic", 3),
   "\t</loot>",
   "</loot_definitions></definitions></redxml>",
 ]);
 
-const item = (name: string, key: string, body: ReadonlyArray<string> = []) => [
-  `\t\t<item name="${name}" category="${name === "Fixture Sword" ? "steelsword" : "misc"}" localisation_key_name="${key}">`,
+const CATEGORIES = new Map([
+  ["Fixture Sword", "steelsword"],
+  ["Fixture Sword schematic", "crafting_schematic"],
+]);
+
+const item = (name: string, key: string, body: ReadonlyArray<string> = [], extra = "") => [
+  `\t\t<item name="${name}" category="${CATEGORIES.get(name) ?? "misc"}" localisation_key_name="${key}"${extra}>`,
   ...body,
   "\t\t</item>",
+];
+
+const ICONS = "gameplay/gui_new/icons/inventory/";
+const TRANSPARENT = [0, 0, 0, 0] as const;
+
+/**
+ * The item icons, drawn for the fixtures: a sword 64 × 128 in the base game's folder; a map in BC2 in an
+ * add-on's folder, which its base-game item finds by the any-add-on rule; one loaf that bread and wine
+ * share. Fixture Coin names an icon the cache lacks.
+ */
+export const ITEM_ICONS = [
+  {
+    path: `${ICONS}weapons/fixture_sword_64x128.png`,
+    width: 64,
+    height: 128,
+    format: TEXTURE_FORMAT_DXT5,
+    rgba: drawRects(64, 128, TRANSPARENT, [
+      { rect: [28, 8, 8, 88], colour: [255, 255, 255, 255] },
+      { rect: [16, 96, 32, 8], colour: [255, 0, 0, 255] },
+      { rect: [28, 104, 8, 16], colour: [255, 0, 0, 255] },
+    ]),
+  },
+  {
+    path: `dlc/fixtureicons/data/${ICONS}quest/fixture_map_64x64.png`,
+    width: 64,
+    height: 64,
+    format: TEXTURE_FORMAT_DXT3,
+    rgba: drawRects(64, 64, TRANSPARENT, [
+      { rect: [8, 12, 48, 40], colour: [255, 255, 0, 255] },
+      { rect: [16, 20, 32, 4], colour: [0, 0, 255, 136] },
+    ]),
+  },
+  {
+    path: `${ICONS}food/fixture_loaf_64x64.png`,
+    width: 64,
+    height: 64,
+    format: TEXTURE_FORMAT_DXT5,
+    rgba: drawRects(64, 64, TRANSPARENT, [{ rect: [8, 20, 48, 28], colour: [255, 255, 0, 255] }]),
+  },
 ];
 
 const ITEMS_XML = xml([
@@ -184,7 +232,12 @@ const ITEMS_XML = xml([
   "<redxml>",
   "\t<definitions>",
   "\t\t<abilities>",
-  '\t\t\t<ability name="fixture_sword_stats"><quality type="add" min="4" max="4" /></ability>',
+  '\t\t\t<ability name="fixture_sword_stats"><quality type="add" min="4" max="4" />',
+  '\t\t\t\t<weight type="base" min="3.5" /><level type="base" min="12" />',
+  '\t\t\t\t<SlashingDamage type="base" min="24" max="30" />',
+  '\t\t\t\t<critical_hit_chance type="add" min="0.05" max="0.05" />',
+  "\t\t\t\t<tags>Fixture</tags>",
+  "\t\t\t</ability>",
   '\t\t\t<ability name="fixture_bread_stats"><quality type="add" min="2" max="2" /></ability>',
   '\t\t\t<ability name="fixture_wine_stats"><quality type="add" min="3" max="3" /></ability>',
   '\t\t\t<ability name="fixture_lute_stats"><quality type="add" min="5" max="5" /></ability>',
@@ -192,24 +245,52 @@ const ITEMS_XML = xml([
   "\t\t<items>",
   ...item("Fixture root", "item_name_fixture_root"),
   ...item("Fixture moss", "item_name_fixture_moss"),
-  ...item("Fixture Sword", "item_name_fixture_sword", [
-    "\t\t\t<tags>Weapon, mod_legendary</tags>",
-    "\t\t\t<base_abilities><a>fixture_sword_stats</a></base_abilities>",
-  ]),
-  ...item("Fixture Map", "item_name_fixture_map", ["\t\t\t<tags>Quest, ReadableItem</tags>"]),
-  ...item("Fixture Coin", "item_name_fixture_coin"),
-  ...item("Fixture Bread", "item_name_fixture_bread", [
-    "\t\t\t<base_abilities><a>fixture_bread_stats</a></base_abilities>",
-  ]),
-  ...item("Fixture Wine", "item_name_fixture_wine", [
-    "\t\t\t<base_abilities><a>fixture_wine_stats</a></base_abilities>",
-  ]),
+  ...item(
+    "Fixture Sword",
+    "item_name_fixture_sword",
+    [
+      "\t\t\t<tags>Weapon, mod_legendary</tags>",
+      "\t\t\t<base_abilities><a>fixture_sword_stats</a></base_abilities>",
+    ],
+    ' price="120" icon_path="icons\\inventory\\weapons\\fixture_sword_64x128.png"',
+  ),
+  ...item(
+    "Fixture Map",
+    "item_name_fixture_map",
+    ["\t\t\t<tags>Quest, ReadableItem</tags>"],
+    ' icon_path="icons/inventory/quest/Fixture_Map_64x64.png"',
+  ),
+  ...item("Fixture Coin", "item_name_fixture_coin", [], ' icon_path="fixme"'),
+  ...item("Fixture Seal", "item_name_fixture_seal", ["\t\t\t<tags>Quest</tags>"]),
+  ...item(
+    "Fixture Bread",
+    "item_name_fixture_bread",
+    ["\t\t\t<base_abilities><a>fixture_bread_stats</a></base_abilities>"],
+    ' price="5" localisation_key_description="item_desc_fixture_bread" icon_path="icons/inventory/food/fixture_loaf_64x64.png"',
+  ),
+  ...item(
+    "Fixture Wine",
+    "item_name_fixture_wine",
+    ["\t\t\t<base_abilities><a>fixture_wine_stats</a></base_abilities>"],
+    ' icon_path="icons/inventory/food/fixture_loaf_64x64.png"',
+  ),
+  ...item("Fixture Sword schematic", "item_name_fixture_sword_schematic", [], ' price="40"'),
   ...item("Fixture Bolt", "item_name_fixture_bolt"),
   ...item("Fixture Lute", "item_name_fixture_lute", [
     "\t\t\t<base_abilities><a>fixture_lute_stats</a></base_abilities>",
   ]),
   ...item("Honeycomb", "item_name_honeycomb"),
   "\t\t</items>",
+  "\t\t<custom>",
+  "\t\t\t<crafting_schematics>",
+  '\t\t\t\t<schematic name_name="Fixture Sword schematic" craftedItem_name="Fixture Sword" craftedItemQuantity="1" craftsmanType_name="Blacksmith" craftsmanLevel_name="Journeyman" price="40">',
+  "\t\t\t\t\t<ingredients>",
+  '\t\t\t\t\t\t<ingredient item_name="Fixture Bolt" quantity="2" />',
+  '\t\t\t\t\t\t<ingredient item_name="Fixture Coin" quantity="1" />',
+  "\t\t\t\t\t</ingredients>",
+  "\t\t\t\t</schematic>",
+  "\t\t\t</crafting_schematics>",
+  "\t\t</custom>",
   "\t</definitions>",
   "</redxml>",
 ]);
@@ -407,8 +488,18 @@ export const lootPart: FixturePart = {
       ]),
     },
   ],
-  textures: [],
+  textures: ITEM_ICONS,
   strings: [
+    { id: 9000718, text: "Fixture Seal", key: "item_name_fixture_seal" },
+    { id: 9000709, text: "Diagram: Fixture Sword", key: "item_name_fixture_sword_schematic" },
+    { id: 9000710, text: "A loaf for the road.", key: "item_desc_fixture_bread" },
+    { id: 9000711, text: "Slashing damage", key: "attribute_name_slashingdamage" },
+    { id: 9000712, text: "Critical hit chance", key: "attribute_name_critical_hit_chance" },
+    { id: 9000713, text: "Weight", key: "attribute_name_weight" },
+    { id: 9000714, text: "Required Level", key: "panel_inventory_item_requires_level" },
+    { id: 9000715, text: "Steel Sword", key: "item_category_steelsword" },
+    { id: 9000716, text: "Crafting Diagram", key: "item_category_crafting_schematic" },
+    { id: 9000717, text: "Relic", key: "panel_inventory_item_rarity_type_relic" },
     { id: 9000700, text: "Fixture Root", key: "item_name_fixture_root" },
     { id: 9000701, text: "Fixture Moss", key: "item_name_fixture_moss" },
     { id: 9000702, text: "Fixture Sword", key: "item_name_fixture_sword" },

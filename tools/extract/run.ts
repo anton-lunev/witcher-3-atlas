@@ -43,7 +43,11 @@ import { type RegionHerbs, buildHerbs } from "./herbs.ts";
 import { scanLayers } from "./layers.ts";
 import { buildLegend } from "./legend.ts";
 import { createLootPlacementCollector } from "./loot-placements.ts";
-import { buildLoot, readLootIndex } from "./loot.ts";
+import { buildItemDetails, craftedItems } from "./item-details.ts";
+import { writeItemIcons } from "./item-icons.ts";
+import { writeGwentPictures } from "./gwent-art.ts";
+import { type ItemDraft, type LootIndex, buildLoot, readLootIndex, usedItemsOf } from "./loot.ts";
+import { readQuestItems } from "./quest-items.ts";
 import { type StringTable, keyHash, readStringTable } from "./locales.ts";
 import { stableJson } from "./json.ts";
 import {
@@ -57,6 +61,7 @@ import { buildPinSymbols } from "./pin-symbols.ts";
 import {
   buildQuests,
   createTagIndex,
+  type QuestSources,
   readQuestSources,
   reportQuestsWithoutRegion,
   skipQuests,
@@ -171,6 +176,45 @@ export async function runExtract(options: ExtractOptions): Promise<AtlasEntry> {
   } finally {
     game.close();
   }
+}
+
+/**
+ * The loot stage with the items it lists: their icons, the tooltips and the quests of quest
+ * items, with the `quest-items` coverage row.
+ */
+async function buildItems(
+  context: ExtractContext,
+  loot: LootIndex,
+  usedTables: ReadonlySet<string>,
+  journals: QuestSources["journals"],
+): Promise<ReturnType<typeof buildLoot>> {
+  const shown = usedItemsOf(loot, usedTables);
+  const drafts = (names: Iterable<string>): ReadonlyArray<ItemDraft> =>
+    [...names].flatMap((name) => loot.items.get(name) ?? []);
+  const icons = await writeItemIcons(
+    context,
+    drafts(new Set([...shown, ...craftedItems(loot, shown)])),
+  );
+  const details = buildItemDetails(context, loot, shown, icons);
+  const questItems = drafts(shown).filter((item) => item.quest);
+  const quests = readQuestItems(context.game, questItems, journals);
+  context.coverage.source({
+    family: "quest-items",
+    found: questItems.length,
+    emitted: quests.quests.size,
+    skipped: [
+      {
+        reason: "no one quest checks, takes or is coded in the item",
+        count: questItems.length - quests.quests.size,
+      },
+    ],
+  });
+  return buildLoot(context, loot, usedTables, {
+    icons,
+    details,
+    quests: quests.quests,
+    titles: new Map(journals.map((journal) => [journal.guid, journal.titleStringId])),
+  });
 }
 
 /** `runExtract` from the English table on, with the game and the texture cache open. */
@@ -442,6 +486,11 @@ async function extractOpened(
   const legend = buildLegend(context, [...pinTypes]);
   const pinSymbols = await buildPinSymbols(context, [...pinTypes]);
   const uiElements = await buildUiElements(context);
+  const gwentPictures =
+    gwentCatalogue.cards.size === 0 ? undefined : await writeGwentPictures(context, gwentCatalogue);
+  const questTitles = new Map(
+    questSources.journals.map((journal) => [journal.guid, journal.titleStringId]),
+  );
   const gwentFile =
     gwentCatalogue.cards.size === 0
       ? undefined
@@ -458,14 +507,13 @@ async function extractOpened(
             containers: containerTables,
             complete: known.every((id) => detail.includes(id)),
           },
-          {
-            templates: gwentSources.templates,
-            quests: new Map(
-              questSources.journals.map((journal) => [journal.guid, journal.titleStringId]),
-            ),
-          },
+          { templates: gwentSources.templates, quests: questTitles },
+          gwentPictures,
         );
-  const lootFile = loot.tables.size === 0 ? undefined : buildLoot(context, loot, usedTables);
+  const lootFile =
+    loot.tables.size === 0
+      ? undefined
+      : await buildItems(context, loot, usedTables, questSources.journals);
   const worldView = await buildWorldView(context, areas, regions);
 
   const strings = Record.fromEntries(marked);

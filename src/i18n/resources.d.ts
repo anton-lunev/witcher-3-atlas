@@ -18,6 +18,7 @@ export default interface Resources {
       "containerFilter": "Filter containers by {{name}}",
       "containerKinds": "Container kinds",
       "contents": "Contents",
+      "crafts": "Crafts",
       "craftsman": {
         "ArchMaster": "Archmaster",
         "GrandMaster": "Grandmaster",
@@ -57,6 +58,8 @@ export default interface Resources {
       "herbFilter": "{{name}} herb filter",
       "herbs": "Herbs",
       "hiddenLayer": "Hidden layer {{name}}",
+      "ingredients": "Ingredients",
+      "itemIn": "{{name}}, {{section}}",
       "kind": {
         "barrel": "Barrel",
         "beehive": "Beehive",
@@ -67,6 +70,7 @@ export default interface Resources {
         "sack": "Sack"
       },
       "later": "Appears later in the story",
+      "level": "Level",
       "loading": "Loading contents…",
       "maxLevel": "through level {{level}}",
       "may": "May contain",
@@ -80,15 +84,19 @@ export default interface Resources {
       "otherContents": "Possible contents",
       "phase": "Position {{number}}",
       "position": "{{x}}, {{y}}",
+      "price": "Price",
       "quantity": "×{{number}}",
       "quest": "Quest",
+      "questLink": "Quest: {{name}}",
       "range": "{{min}}–{{max}}",
       "relic": "Relic or better",
       "rolls": "{{number}} of these",
+      "statPercent": "+{{number}} %",
       "stock": "Stock",
       "story": "Story phase {{name}}",
       "unavailable": "Contents could not be loaded.",
-      "unplaced": "Position unknown"
+      "unplaced": "Position unknown",
+      "weight": "Weight"
     },
     "design": {
       "family": {
@@ -143,6 +151,7 @@ export default interface Resources {
     },
     "gwent": {
       "alsoMerchant": "Also trades here as {{kind}}.",
+      "cardIn": "{{name}}, {{section}}",
       "deck": "Deck",
       "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
       "quest": "Quest",

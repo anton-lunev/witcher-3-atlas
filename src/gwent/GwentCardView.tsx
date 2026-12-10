@@ -1,0 +1,183 @@
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { plainGameText, textOf } from "../data/names.ts";
+import type { GwentCard, GwentFile, StringId, StringsFile } from "../data/schema.ts";
+import { formatNumber } from "../i18n/numbers.ts";
+import { QuestLink } from "../quests/QuestLink.tsx";
+
+const SUB = "text-w3-sub";
+
+// The game's range words end in a line break, which its tooltip removes (`GetGwintCardDescription`).
+const gameWord = (
+  strings: StringsFile | undefined,
+  id: StringId | undefined,
+): string | undefined => {
+  const text = textOf(strings, id);
+  return text === undefined ? undefined : plainGameText(text.replaceAll("<br>", " ")).trim();
+};
+
+export interface CardFacts {
+  readonly name: string;
+  readonly faction: string | undefined;
+  readonly type: string | undefined;
+  readonly row: string | undefined;
+  readonly strength: number | undefined;
+  readonly abilityTitle: string | undefined;
+  readonly ability: string | undefined;
+  readonly quote: string | undefined;
+}
+
+// What the game's card tooltip says, in its own words, by the rule of `GetGwintCardDescription`.
+export function cardFacts(
+  card: GwentCard,
+  gwent: GwentFile,
+  strings: StringsFile | undefined,
+  language: string,
+): CardFacts {
+  const labels = gwent.labels;
+  const is = (type: GwentCard["types"][number]) => card.types.includes(type);
+  const creature = is("Creature");
+  const type = is("Leader")
+    ? gameWord(strings, labels?.leader)
+    : !creature
+      ? [
+          gameWord(strings, labels?.special),
+          is("Weather") ? gameWord(strings, labels?.weather) : undefined,
+        ]
+          .filter((part) => part !== undefined)
+          .join(", ") || undefined
+      : gameWord(strings, is("Hero") ? labels?.hero : labels?.creature);
+  const rows = creature
+    ? [
+        is("Melee") ? gameWord(strings, labels?.close) : undefined,
+        is("Ranged") ? gameWord(strings, labels?.ranged) : undefined,
+        !is("Melee") && !is("Ranged") && is("Siege") ? gameWord(strings, labels?.siege) : undefined,
+      ].filter((part) => part !== undefined)
+    : [];
+  return {
+    name: gameWord(strings, card.nameStringId) ?? card.id,
+    faction: gameWord(
+      strings,
+      gwent.factions.find((each) => each.faction === card.faction)?.nameStringId,
+    ),
+    type,
+    row:
+      rows.length === 0 ? undefined : new Intl.ListFormat(language, { type: "unit" }).format(rows),
+    strength: creature ? card.power : undefined,
+    abilityTitle: gameWord(strings, card.abilityTitleStringId),
+    ability: gameWord(strings, card.abilityStringId),
+    quote: gameWord(strings, card.descriptionStringId),
+  };
+}
+
+function CardPicture(props: {
+  readonly file: string | undefined;
+  readonly large?: boolean;
+}): ReactNode {
+  const size = props.large === true ? "h-55 w-38" : "h-13 w-9";
+  if (props.file === undefined) {
+    return (
+      <span aria-hidden="true" className={`${size} shrink-0 border border-w3-frame bg-w3-row`} />
+    );
+  }
+  return (
+    <img
+      src={`${import.meta.env.BASE_URL}${props.file}`}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      width={props.large === true ? 152 : 36}
+      height={props.large === true ? 220 : 52}
+      className={`${size} shrink-0 object-contain`}
+    />
+  );
+}
+
+// The labelled facts of a card's details, in the order of the game's card tooltip.
+export function CardFactList(props: {
+  readonly facts: CardFacts;
+  readonly gwent: GwentFile;
+  readonly strings: StringsFile | undefined;
+}): ReactNode {
+  const { i18n } = useTranslation();
+  const { facts, gwent, strings } = props;
+  const labels = gwent.labels;
+  const rows: ReadonlyArray<readonly [string | undefined, string | undefined]> = [
+    [gameWord(strings, labels?.faction), facts.faction],
+    [gameWord(strings, labels?.type), facts.type],
+    [gameWord(strings, labels?.range), facts.row],
+    [
+      gameWord(strings, labels?.strength),
+      facts.strength === undefined ? undefined : formatNumber(facts.strength, i18n.language),
+    ],
+    [gameWord(strings, labels?.ability), facts.abilityTitle],
+  ];
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+      {rows.map(([label, value]) =>
+        label === undefined || value === undefined ? null : (
+          <div key={label} className="contents">
+            <dt className={SUB}>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ),
+      )}
+    </dl>
+  );
+}
+
+// A card named in a list: its picture, name and short facts; pressing it shows the large picture
+// and the full facts in place. The large picture is requested only when the details open.
+export function GwentCardView(props: {
+  readonly card: GwentCard;
+  readonly gwent: GwentFile;
+  readonly strings: StringsFile | undefined;
+  readonly section: string;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const { card, gwent, strings } = props;
+  const facts = cardFacts(card, gwent, strings, i18n.language);
+  const quests = card.sources.flatMap((source) =>
+    source._tag === "Quest" && source.quest !== undefined ? [source.quest] : [],
+  );
+  const short = [
+    facts.faction,
+    facts.row,
+    facts.strength === undefined ? undefined : formatNumber(facts.strength, i18n.language),
+    facts.abilityTitle,
+  ].filter((part) => part !== undefined);
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="grid gap-1">
+      <CollapsibleTrigger
+        aria-label={t("gwent.cardIn", { name: facts.name, section: props.section })}
+        className="flex w-full items-center gap-2 px-1 py-0.5 text-start hover:bg-w3-row-hover"
+      >
+        <CardPicture file={card.picture?.small} />
+        <span className="grid min-w-0">
+          <span className="text-w3-title">{facts.name}</span>
+          <span className={SUB}>{short.join(" · ")}</span>
+        </span>
+      </CollapsibleTrigger>
+      <CollapsiblePanel className="grid gap-2 px-1 pb-1 sm:grid-cols-[auto_1fr]">
+        {open ? <CardPicture file={card.picture?.large} large /> : null}
+        <div className="grid content-start gap-2">
+          <CardFactList facts={facts} gwent={gwent} strings={strings} />
+          {facts.ability === undefined ? null : <p>{facts.ability}</p>}
+          {facts.quote === undefined ? null : <p className={SUB}>{facts.quote}</p>}
+          {quests.map((quest) => (
+            <QuestLink
+              key={quest}
+              quest={quest}
+              title={textOf(
+                strings,
+                gwent.quests?.find((each) => each.id === quest)?.titleStringId,
+              )}
+            />
+          ))}
+        </div>
+      </CollapsiblePanel>
+    </Collapsible>
+  );
+}

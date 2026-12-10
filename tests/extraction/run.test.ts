@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
+import { ITEM_DETAIL_SHARDS } from "../../src/data/item-details.ts";
 import type { AtlasEntry, Feature } from "../../src/data/schema.ts";
 import { openBundle } from "../../tools/extract/bundles.ts";
 import { gamePaths, openGame } from "../../tools/extract/game.ts";
@@ -68,15 +69,23 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
       ].map((id) => `data/pins/${id}`),
     ),
   );
+  expect(files.filter((name) => name.startsWith("data/items/details-"))).toHaveLength(
+    ITEM_DETAIL_SHARDS,
+  );
   expect(
     files
-      .filter((name) => !name.startsWith("data/pins/"))
+      .filter((name) => !name.startsWith("data/pins/") && !name.startsWith("data/items/details-"))
       .map((name) => name.replace(/\.[0-9a-f]{16}\./, ".<hash>.")),
   ).toEqual([
     "atlas.json",
     "data/.atlas-export",
     "data/coverage.<hash>.json",
     "data/gwent.<hash>.json",
+    "data/gwent/fixture_hero_art-small.<hash>.webp",
+    "data/gwent/fixture_hero_art.<hash>.webp",
+    "data/items/fixture_loaf_64x64.<hash>.webp",
+    "data/items/fixture_map_64x64.<hash>.webp",
+    "data/items/fixture_sword_64x128.<hash>.webp",
     "data/legend.<hash>.json",
     "data/loot-names.<hash>.json",
     "data/loot.<hash>.json",
@@ -325,6 +334,16 @@ test("the strings file holds only the strings a manifest or the legend refers to
       "9000706": "Fixture Wine",
       "9000707": "Fixture Bolt",
       "9000708": "Fixture Lute",
+      "9000709": "Diagram: Fixture Sword",
+      "9000710": "A loaf for the road.",
+      "9000711": "Slashing damage",
+      "9000712": "Critical hit chance",
+      "9000713": "Weight",
+      "9000714": "Required Level",
+      "9000715": "Steel Sword",
+      "9000716": "Crafting Diagram",
+      "9000717": "Relic",
+      "9000718": "Fixture Seal",
       "9000800": "Fixture Smith",
       "9000801": "Fixture Armorer",
       "9000802": "Fixture Herbalist",
@@ -343,6 +362,15 @@ test("the strings file holds only the strings a manifest or the legend refers to
       "9000905": "Nilfgaardian Empire",
       "9000906": "Northern Realms",
       "9000907": "Gwent",
+      "9000908": '"A fixture of every table."',
+      "9000909": "Hero",
+      "9000910": "Not affected by any Special Cards or abilities.",
+      "9000911": "Spy",
+      "9000912": "Place on your opponent's battlefield and draw 2 cards.",
+      "9000913": "Faction",
+      "9000914": "Unit Card Strength",
+      "9000915": "Long Range<br>",
+      "9000916": "Card type",
     },
   });
 });
@@ -399,15 +427,39 @@ test("the coverage report counts every family", () => {
       emitted: 3,
       skipped: [{ reason: "repeats a herb of its kind within 0.1 m", count: 1 }],
     },
-    { family: "items", found: 10, emitted: 10, skipped: [] },
+    { family: "items", found: 12, emitted: 12, skipped: [] },
     { family: "loot-tables", found: 12, emitted: 12, skipped: [] },
     { family: "pin-symbols", found: 12, emitted: 12, skipped: [] },
     { family: "pin-types", found: 9, emitted: 9, skipped: [] },
     { family: "pins", found: 11, emitted: 11, skipped: [] },
     { family: "pins", region: "fixture-land", found: 11, emitted: 11, skipped: [] },
-    { family: "strings", found: 57, emitted: 57, skipped: [] },
+    { family: "strings", found: 76, emitted: 76, skipped: [] },
     // The 18 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
     { family: "ui-elements", found: 16, emitted: 0, skipped: [] },
+  ]);
+  const art = ["gwent-art", "item-icons", "quest-items"];
+  expect(data.coverage.sources.filter((source) => art.includes(source.family))).toEqual([
+    // Fixture Spy names a picture the texture cache lacks.
+    {
+      family: "gwent-art",
+      found: 2,
+      emitted: 1,
+      skipped: [{ reason: "not in the texture cache or not decodable", count: 1 }],
+    },
+    // Bread and wine share one loaf; Fixture Coin names an icon the cache lacks.
+    {
+      family: "item-icons",
+      found: 5,
+      emitted: 4,
+      skipped: [{ reason: "not in the texture cache", count: 1 }],
+    },
+    // Two quests read the map, so only the seal, which quest 1 alone checks, gets its quest.
+    {
+      family: "quest-items",
+      found: 2,
+      emitted: 1,
+      skipped: [{ reason: "no one quest checks, takes or is coded in the item", count: 1 }],
+    },
   ]);
 });
 
