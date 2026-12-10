@@ -173,7 +173,12 @@ function inkColumn(canvas: HTMLCanvasElement): ReadonlyArray<number> {
 test("a label is set as the game's tfLabel: 23 px with the DOM's cap height, centred 2 px left of the pin, its baseline 34.68 px down (section 7.2)", async () => {
   await document.fonts.load("23px 'Sofia Sans Condensed Variable'");
   const ratio = 4;
-  const tokens = { ...readMapTokens(document.documentElement), shadow: "rgba(0, 0, 0, 0)" };
+  // At desktop size: phone widths scale labels down (section 7.6).
+  const tokens = {
+    ...readMapTokens(document.documentElement),
+    shadow: "rgba(0, 0, 0, 0)",
+    labelScale: 1,
+  };
   const icon = new PinStyles(ART, tokens, ratio, () => "en").label("HHHH", false).getImage();
   if (!(icon instanceof Icon)) throw new Error("the label is not an icon");
   const canvas = icon.getImage(1);

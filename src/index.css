@@ -9,10 +9,10 @@
 
 /* Dark only: generated dark: classes always apply without a class on <html>. */
 @custom-variant dark (&);
-/* Phones tall enough to keep the region controls above a fixed map (docs/ui.md section 9.4). */
-@custom-variant phone-map (@media (width < 64rem) and (height >= 32rem));
-/* Shorter phones scroll the whole page, so the attribution follows the content (docs/ui.md section 9.4). */
-@custom-variant phone-scroll (@media (width < 64rem) and (height < 32rem));
+/* Below 64 rem the map fills the window: panels in a bottom sheet when upright, beside the map when
+   turned (docs/ui.md section 9.4). */
+@custom-variant sheet (@media (width < 64rem) and (orientation: portrait));
+@custom-variant side (@media (width < 64rem) and (orientation: landscape));
 
 @theme inline {
   --font-heading: var(--font-w3);
@@ -137,15 +137,10 @@
   --spacing-w3-card-anchor: 318px;
   --spacing-w3-card-bottom: --spacing(16.5);
   --spacing-w3-edge-gutter: 10px;
-  --spacing-w3-mobile-map: 62svh;
-  /* Section 9.4: four control rows, three gaps and the top gutter. */
-  --spacing-w3-phone-controls: --spacing(58.5);
-  --spacing-w3-phone-map: min(55svh, 100svh - var(--spacing-w3-phone-controls));
-  --spacing-w3-phone-trigger: 48px;
-  --spacing-w3-phone-panel: calc(
-    100svh - var(--spacing-w3-phone-map) - var(--spacing-w3-phone-trigger) - 2 *
-      var(--spacing-w3-edge-gutter)
-  );
+  /* Section 9.4: the phone's top row, its 48 px controls between two 10 px gutters. */
+  --spacing-w3-top-row: calc(48px + 2 * var(--spacing-w3-edge-gutter));
+  --spacing-w3-sheet-peek: --spacing(26);
+  --spacing-w3-side-panel: 20rem;
   --spacing-w3-viewport-inner: calc(100vw - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-dialog-height: calc(100dvh - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-journal-right: 46px;
@@ -315,11 +310,20 @@
   }
 }
 
-/* A part scrolled into view stops above the attribution or the fixed map (docs/ui.md section 9.4). */
+/* A part scrolled into view stops above the attribution (docs/ui.md section 6.3). */
 :root:has(.atlas-map) {
   scroll-padding-bottom: --spacing(8);
-  @variant phone-map {
-    scroll-padding-bottom: var(--spacing-w3-phone-map);
+}
+
+/* Read by the map's canvas: smaller place names and wider groups below 64 rem (docs/ui.md section 7.6). */
+:root {
+  --w3-map-label-scale: 1;
+  --w3-map-group-scale: 1;
+}
+@media (width < 64rem) {
+  :root {
+    --w3-map-label-scale: 0.8;
+    --w3-map-group-scale: 1.5;
   }
 }
 

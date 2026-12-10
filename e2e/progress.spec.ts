@@ -12,6 +12,9 @@ const quest = (page: Page) =>
 const URL = `/fixture-land?x=100&y=50&res=0.5&sel=${encodeURIComponent(PIN)}`;
 const stored = (page: Page) => page.evaluate((key) => localStorage.getItem(key), KEY);
 const settings = async (page: Page) => {
+  // Below 1440 px the legend, which holds the settings, starts closed (docs/ui.md section 9.2).
+  const legend = page.getByRole("button", { name: "Filters", exact: true });
+  if ((await legend.getAttribute("aria-expanded")) === "false") await legend.click();
   await page.getByRole("button", { name: "Progress settings", exact: true }).click();
   return page.getByRole("dialog", { name: "Atlas progress" });
 };

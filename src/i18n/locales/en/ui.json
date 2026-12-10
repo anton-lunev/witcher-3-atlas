@@ -439,5 +439,14 @@
     "below": "Pin on floor 1, below the floor drawn",
     "above": "Pin on floor 2, above the floor drawn",
     "group": "Nearby pins grouped: hover to list them, or zoom in"
+  },
+  "layout": {
+    "panels": "Map panels",
+    "choose": "Choose a panel",
+    "handle": "Resize the panels",
+    "quests": "Quests",
+    "openSearch": "Open search",
+    "closeSearch": "Close search",
+    "card": "Place"
   }
 }

@@ -1,18 +1,12 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Link, useRouter } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import type { SnapPoint } from "@ui-sdk/react/drawer";
 import { cn } from "cn";
 import { Option, Schema } from "effect";
 import { memoize } from "effect/Function";
 import type OlMap from "ol/Map";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, buttonVariants } from "../components/ui/button.tsx";
 import { DialogTrigger } from "../components/ui/dialog.tsx";
@@ -63,13 +57,13 @@ import {
   nearestLevel,
   settlementCaves,
 } from "../interiors/plans.ts";
+import { openPlace, showInOpen } from "../interiors/go-inside.ts";
 import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { entranceFloors } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
 import { countFeatures, isVisible, ownSwitchFilters } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
-import { moveTo, prefersReducedMotion } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
 import { RegionOverview } from "../map/RegionOverview.tsx";
 import { mapMarkers, markersOnLevels, type Focus } from "../quests/model.ts";
@@ -118,17 +112,17 @@ import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { RegionSwitcher } from "../ui/RegionSwitcher.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
+import { Attribution } from "../ui/Attribution.tsx";
+import { useLayout } from "../ui/layout.ts";
+import { HALF, MapTopRow, PanelSheet, PanelTabs, PEEK, type PanelTab } from "../ui/MapPanels.tsx";
 
-const MAP_SCREEN = "lg:fixed lg:inset-0";
-// Tall phones keep the map fixed under the page, so an opened panel or a scroll cannot move it
-// away; short and landscape ones keep it in the scrolling column (docs/ui.md §9.4).
-const MAP_BOX =
-  "relative h-w3-mobile-map overflow-hidden phone-map:fixed phone-map:inset-x-0 phone-map:bottom-0 phone-map:z-25 phone-map:h-w3-phone-map phone-map:border-t phone-map:bg-w3-screen lg:absolute lg:inset-0 lg:h-auto";
-const STAGE = "max-lg:contents lg:pointer-events-none lg:absolute lg:inset-0 lg:overflow-hidden";
-const PART = "pointer-events-auto z-10 px-2.5 lg:absolute lg:px-0";
-const STATE = `${MAP_SCREEN} flex h-w3-mobile-map items-center justify-center p-2.5 lg:h-auto`;
-const DESKTOP = "(min-width: 64rem)";
-const isDesktop = () => matchMedia(DESKTOP).matches;
+// The map fills the window at every width; from 64 rem its panels float over it, and below it
+// they sit in a side panel or a bottom sheet (docs/ui.md section 9.4).
+const MAP_SCREEN = "fixed inset-0";
+const MAP_BOX = "absolute inset-0 overflow-hidden side:left-w3-side-panel";
+const STAGE = "pointer-events-none absolute inset-0 overflow-hidden";
+const PART = "pointer-events-auto z-10 lg:absolute";
+const STATE = `${MAP_SCREEN} flex items-center justify-center p-2.5`;
 const EMPTY_PINS: ReadonlyArray<Feature> = [];
 const NOTABLE_ROW = [CONTAINER_PIN];
 const NO_ROWS: ReadonlyArray<string> = [];
@@ -139,35 +133,8 @@ const indoorLevels = memoize(
   (index: InteriorIndex) => (feature: Feature) => indoorAt(index, feature.floorId),
 );
 const noIndoorLevel = () => undefined;
-function subscribeDesktop(change: () => void): () => void {
-  const media = matchMedia(DESKTOP);
-  media.addEventListener("change", change);
-  return () => media.removeEventListener("change", change);
-}
-
-// A card that Back or Forward brings back leaves the page where it is scrolled; the flag is
-// spent on that card, and panels never read it.
-let traversed = false;
-const followTraversal = ({ action }: { readonly action: { readonly type: string } }) => {
-  traversed = action.type !== "PUSH" && action.type !== "REPLACE";
-};
-
-function revealOnPhone(element: HTMLElement | null): void {
-  if (element === null || isDesktop()) return;
-  element.scrollIntoView({
-    block: "nearest",
-    behavior: prefersReducedMotion() ? "instant" : "smooth",
-  });
-}
-
-function revealCardOnPhone(card: HTMLElement | null): void {
-  if (card === null) return;
-  if (traversed) traversed = false;
-  else revealOnPhone(card);
-}
-
-const revealParentOnPhone = (child: HTMLElement | null) =>
-  revealOnPhone(child?.parentElement ?? null);
+// After React has laid out the panels the change opens, so the open part of the map is measured.
+const afterLayout = (run: () => void) => requestAnimationFrame(() => requestAnimationFrame(run));
 
 // Shared with the card to clear the legend's focus outline (docs/ui.md §6.8).
 const JOURNAL_WIDTH =
@@ -208,16 +175,22 @@ function RegionPage(): ReactNode {
   const [helpOpen, setHelpOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
   const [helpReturnFocus, setHelpReturnFocus] = useState<HTMLElement>();
-  const desktop = useSyncExternalStore(subscribeDesktop, isDesktop);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const layout = useLayout();
+  const desktop = layout === "desktop";
+  const [searchOpen, setSearchOpen] = useState(false);
+  // Below 64 rem: the tab chosen last besides the card, whether the card is in front, and how far
+  // the sheet is raised (docs/ui.md section 9.4).
+  const [panelTab, setPanelTab] = useState<"quests" | "filters">("filters");
+  const [cardFront, setCardFront] = useState(true);
+  const [snap, setSnap] = useState<SnapPoint>(PEEK);
+  const [lowerOnClose, setLowerOnClose] = useState(false);
+  const [shownCard, setShownCard] = useState<string>();
   const [questsOpen, setQuestsOpen] = useAtom(questJournalAtom);
   const [legendOpen, setLegendOpen] = useAtom(legendOpenAtom);
   const journalBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
   const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
   const { search, setSearch, historyState } = useRegionSearch();
-  const { history } = useRouter();
-  useEffect(() => history.subscribe(followTraversal), [history]);
   const { labels, searchEntries } = useAtomValue(regionNamesAtom(id));
   const strings = successOf(stringsResult);
   const region = successOf(result);
@@ -300,13 +273,51 @@ function RegionPage(): ReactNode {
     selectedLabel === undefined && search.start !== search.quest
       ? quests?.quests.find(({ id }) => id === search.start)
       : undefined;
+  // A new card comes to the front and raises a resting sheet, which its closing lowers again.
+  const cardKey = selectedLabel !== undefined ? (vendor?.id ?? search.sel) : startQuest?.id;
+  if (cardKey !== shownCard) {
+    setShownCard(cardKey);
+    if (cardKey !== undefined) {
+      setCardFront(true);
+      if (snap === PEEK) {
+        setSnap(HALF);
+        setLowerOnClose(true);
+      }
+    } else if (lowerOnClose) {
+      setSnap(PEEK);
+      setLowerOnClose(false);
+    }
+  }
+  const shownTab: PanelTab = cardKey !== undefined && cardFront ? "card" : panelTab;
+  const raised = layout === "side" || snap !== PEEK;
+  const journalShown = desktop ? questsOpen : shownTab === "quests" && raised;
+  // Once the user moves the sheet, closing the card leaves it where they put it.
+  const moveSheet = (next: SnapPoint) => {
+    setSnap(next);
+    setLowerOnClose(false);
+  };
+  const showPanel = (tab: "quests" | "filters") => {
+    setCardFront(false);
+    setPanelTab(tab);
+    moveSheet(snap === PEEK ? HALF : snap);
+  };
+  const showJournal = () => {
+    if (desktop) setQuestsOpen(true);
+    else showPanel("quests");
+  };
+  // A second press lowers the sheet; beside the map, where nothing lowers, it shows the other tab.
+  const togglePanel = (tab: "quests" | "filters") => {
+    if (shownTab !== tab || !raised) showPanel(tab);
+    else if (layout === "sheet") moveSheet(PEEK);
+    else showPanel(tab === "quests" ? "filters" : "quests");
+  };
   const selectStart = (start: QuestId) => {
     if (start !== search.quest) {
       setSearch({ start }, { replace: true, state: { focusedObjective: undefined } });
       return;
     }
     setSearch({ sel: undefined, start: undefined }, { replace: true });
-    setQuestsOpen(true);
+    showJournal();
     // After the journal has opened and laid out its detail.
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
@@ -314,7 +325,8 @@ function RegionPage(): ReactNode {
       ),
     );
   };
-  const journalClearance = questsOpen && (selectedLabel !== undefined || startQuest !== undefined);
+  const journalClearance =
+    desktop && questsOpen && (selectedLabel !== undefined || startQuest !== undefined);
   // Reflowing card titles and actions change the journal's clearance.
   useLayoutEffect(() => {
     const journal = journalBox.current;
@@ -331,6 +343,50 @@ function RegionPage(): ReactNode {
       journal.style.removeProperty(property);
     };
   }, [journalClearance, cardBox]);
+
+  // The selected place stays in the map's open part (docs/ui.md section 9.5). A link puts it there
+  // unless it names a floor, whose fly places the view; a new selection, when a card covers it; a
+  // panel change, only when it covers a place that lay open, never one the user panned away.
+  const kept = pinById(search.sel)?.position;
+  const keptX = kept?.x;
+  const keptY = kept?.y;
+  const panelKey = [layout, questsOpen, legendOpen, snap, shownTab].join(" ");
+  const keptCause = `${search.sel} ${panelKey}`;
+  // What sizes the panels over the map, for the plan in focus: the data that fills them included.
+  const panelState = [panelKey, cardKey, quests, features, strings]
+    .map((part) => (typeof part === "string" ? part : part === undefined ? "-" : "+"))
+    .join(" ");
+  const keptSeen = useRef<{ readonly cause: string; readonly sel: string | undefined }>(undefined);
+  const keptOpen = useRef(false);
+  const floorLink = search.floor !== undefined;
+  useEffect(() => {
+    if (map === undefined || keptX === undefined || keptY === undefined) return;
+    const track = () => {
+      keptOpen.current = openPlace(map, [keptX, keptY]) === "open";
+    };
+    map.on("moveend", track);
+    return () => map.un("moveend", track);
+  }, [map, keptX, keptY]);
+  useEffect(() => {
+    if (map === undefined || keptX === undefined || keptY === undefined) return;
+    const seen = keptSeen.current;
+    if (seen?.cause === keptCause) return;
+    keptSeen.current = { cause: keptCause, sel: search.sel };
+    if (seen === undefined && floorLink) return;
+    afterLayout(() => {
+      // A move under way, such as Go inside or a choice's own centring, already puts the place.
+      if (map.getView().getAnimating()) return;
+      const place = openPlace(map, [keptX, keptY]);
+      const move =
+        seen === undefined
+          ? place !== "open"
+          : seen.sel !== search.sel
+            ? place === "covered"
+            : place === "covered" && keptOpen.current;
+      if (move) showInOpen(map, [keptX, keptY]);
+      else keptOpen.current = place === "open";
+    });
+  }, [map, keptX, keptY, keptCause, floorLink, search.sel]);
 
   if (region === undefined) {
     if (!isSettledFailure(result)) {
@@ -374,7 +430,7 @@ function RegionPage(): ReactNode {
   const questTarget =
     focusedObjective !== undefined || (selectedKey === undefined && shortcutKey !== undefined);
   const revealed = quest !== undefined && spoilers.includes(quest.id);
-  const tracking = !questsOpen && quest !== undefined;
+  const tracking = !journalShown && quest !== undefined;
   const drawnMarkers =
     quests === undefined
       ? []
@@ -429,15 +485,18 @@ function RegionPage(): ReactNode {
   // Quest references open the quest in the journal.
   const openQuest = (id: QuestId) => {
     selectQuest(id);
-    setQuestsOpen(true);
+    showJournal();
   };
   const questOpener = (id: QuestId) =>
     quests?.quests.some((each) => each.id === id) === true ? () => openQuest(id) : undefined;
-  const focusObjective = ({ x, y, sel }: Focus, focusedObjective?: ObjectiveId) =>
+  // Like a chosen place, the objective comes to the map's open part once its card is laid out.
+  const focusObjective = ({ x, y, sel }: Focus, focusedObjective?: ObjectiveId) => {
     setSearch(
       { x, y, res: camera?.res ?? map?.getView().getResolution(), sel, floor: undefined },
       { state: { focusedObjective } },
     );
+    if (map !== undefined) afterLayout(() => showInOpen(map, [x, y]));
+  };
   const floors = index === undefined ? new Map<FeatureId, FloorId>() : entranceFloors(index);
   const containerFloor = catalog.container?.container.floor;
   const selectedFloor =
@@ -509,7 +568,10 @@ function RegionPage(): ReactNode {
         : { sel: feature.id, floor },
       { replace: true, state: { focusedObjective: undefined } },
     );
-    if (move && map !== undefined) moveTo(map.getView(), [feature.position.x, feature.position.y]);
+    if (move && map !== undefined) {
+      const { x, y } = feature.position;
+      afterLayout(() => showInOpen(map, [x, y]));
+    }
   };
   const selectMerchant = (position: number) => {
     if (vendor === undefined) return;
@@ -544,9 +606,18 @@ function RegionPage(): ReactNode {
       indoor.goInside(floor, feature.id);
     }
   };
-  const focusSearch = () => searchField.current?.focus();
-  const toggleFilters = () => setFiltersOpen((open) => !open);
+  const focusSearch = () => {
+    if (desktop || searchOpen) searchField.current?.focus();
+    else {
+      setSearchOpen(true);
+      requestAnimationFrame(() => searchField.current?.focus());
+    }
+  };
   const toggleQuests = () => {
+    if (!desktop) {
+      togglePanel("quests");
+      return;
+    }
     if (questsOpen && journalPanel.current?.contains(document.activeElement)) {
       journalBox.current
         ?.querySelector<HTMLElement>('[data-slot="collapsible-trigger"]')
@@ -573,21 +644,459 @@ function RegionPage(): ReactNode {
   let close: (() => void) | undefined;
   if (!dialogOpen) {
     if (selected !== undefined || startQuest !== undefined) close = clearSelection;
-    else if (!desktop && filtersOpen) close = () => setFiltersOpen(false);
+    else if (layout === "sheet" && snap !== PEEK) close = () => moveSheet(PEEK);
     else if (search.sel !== undefined) close = clearSelection;
   }
 
+  const searchBox = (
+    <SearchBox
+      wide={desktop}
+      ref={searchField}
+      keyShortcuts={ariaKeys(["search", "searchPalette"])}
+      entries={catalogSearch}
+      onChoose={(entry) => {
+        if (!desktop) setSearchOpen(false);
+        if (entry.kind === "quest") {
+          const chosen = Schema.decodeOption(QuestId)(entry.id);
+          if (Option.isSome(chosen)) openQuest(chosen.value);
+          return;
+        }
+        if (entry.kind === "herb") {
+          const point = catalog.selectHerb(entry.id);
+          if (point !== undefined) {
+            const { floorId, ...place } = point;
+            if (floorId === undefined) selectPin(place);
+            else indoor.goInside(floorId, place.id);
+          }
+          return;
+        }
+        const feature =
+          pinById(entry.id) ??
+          pinById(pairedMerchantOf(gwent, catalog.merchants, filters, featureId(entry.id)));
+        // An entrance or an indoor place goes inside, as a press on its pin does.
+        const inner =
+          feature === undefined ? undefined : (floors.get(feature.id) ?? feature.floorId);
+        if (feature !== undefined && inner !== undefined) indoor.goInside(inner, feature.id);
+        else if (feature !== undefined) selectPin(feature);
+        else {
+          const id = catalog.searchMerchants.find((merchant) => merchant.id === entry.id)?.id;
+          if (id !== undefined) setSearch({ sel: featureId(id) }, { replace: true });
+        }
+      }}
+    />
+  );
+  const journal =
+    quests === undefined ? null : (
+      <QuestPanel
+        quests={quests}
+        strings={strings}
+        interiors={interiors}
+        selected={search.quest}
+        onSelect={selectQuest}
+        onFocus={focusObjective}
+        progressShortcut={
+          shortcutKey === selectedKey || shortcutKey === startKey ? undefined : progressShortcut
+        }
+        focusedObjective={focusedObjective?.id}
+      />
+    );
+  const tracker = tracking ? (
+    <QuestTracker
+      quest={quest}
+      strings={strings}
+      interiors={interiors}
+      revealed={revealed}
+      highlighted={historyState?.focusedObjective}
+      onFocus={focusObjective}
+      className={desktop ? TRACKER_GRID : ""}
+    />
+  ) : null;
+  const questFailure = questLoadFailed ? (
+    <div className="pointer-events-auto">
+      <MessagePanel>
+        <p>
+          {failureOf(questsResult)?._tag === "ManifestNotListedError"
+            ? t("region.notFound")
+            : t("region.loadFailed")}
+        </p>
+      </MessagePanel>
+    </div>
+  ) : null;
+  const filterPanel = (
+    <PinCycles
+      regional={features ?? EMPTY_PINS}
+      merchant={catalog.pins}
+      selected={search.sel}
+      start={startQuest?.id ?? search.quest}
+      starts={[...drawnStarts.values()]}
+      centre={() => map?.getView().getCenter() ?? [camera?.x ?? 0, camera?.y ?? 0]}
+      jump={jumpToPin}
+      jumpStart={(stop) => {
+        selectStart(stop.id);
+        const { x, y } = stop.position;
+        if (map !== undefined) afterLayout(() => showInOpen(map, [x, y]));
+      }}
+    >
+      <MapFilters
+        legend={legend}
+        strings={strings}
+        counts={countFeatures(features ?? [], filters, (id) => found(progress, featureKey(id)))}
+        art={art}
+        quests={quests}
+        settings={
+          <ProgressSettings
+            atlas={successOf(entry)}
+            open={progressOpen}
+            onOpenChange={setProgressOpen}
+          />
+        }
+        catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
+        catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
+        onResetCatalog={catalog.reset}
+        onHideCatalog={catalog.hide}
+        drawn={drawn}
+      />
+    </PinCycles>
+  );
+  const viewToggles = (
+    <div className="flex flex-wrap gap-1">
+      <InteriorsToggle />
+      <div className={PANEL}>
+        <ShortcutCheckRow
+          label={t("filters.placeNames")}
+          checked={placeNames}
+          onChange={setPlaceNames}
+        />
+      </div>
+    </div>
+  );
+  const helpButton = (
+    <ShortcutHelp
+      open={helpOpen}
+      onOpen={() => {
+        setHelpReturnFocus(undefined);
+        setHelpOpen(true);
+      }}
+      onClose={() => setHelpOpen(false)}
+      returnFocus={helpReturnFocus}
+      trigger={
+        <DialogTrigger
+          render={
+            <button
+              type="button"
+              className={cn(
+                buttonVariants({
+                  variant: "outline",
+                  className: `${TEXT_BUTTON} min-h-10.5 w-34 max-w-full dark:bg-w3-panel pointer-coarse:hidden`,
+                }),
+              )}
+            />
+          }
+          aria-keyshortcuts={ariaKeys(["help"])}
+        >
+          {t("shortcuts.open")}
+        </DialogTrigger>
+      }
+    />
+  );
+  const featureCard =
+    selectedLabel === undefined ? null : (
+      <OpenQuest value={questOpener}>
+        <FeatureCard
+          title={title ?? selectedLabel}
+          level={
+            selectedAt === undefined ? undefined : levelWords(t, selectedAt, i18n.resolvedLanguage)
+          }
+          levelNote={selectedAt?.unpictured === true ? t("interior.unpictured") : undefined}
+          feature={selected === undefined ? undefined : { pin: selected, region: id }}
+          entrance={entrance}
+          onSelectPlace={(place) =>
+            setSearch({ sel: place }, { replace: true, state: { focusedObjective: undefined } })
+          }
+          merchant={vendor?.id}
+          guideTitle={guideTitle}
+          progressKey={selectedKey}
+          progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
+          details={
+            vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
+              <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
+                {vendor === undefined ? null : (
+                  <MerchantDetails
+                    merchant={vendor}
+                    phaseNumber={catalog.vendor?.index ?? 0}
+                    kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
+                    merchants={catalog.merchants}
+                    strings={strings}
+                    onPosition={selectMerchant}
+                  />
+                )}
+                {!catalog.wantsContainer ? null : (
+                  <ContainerContents
+                    details={catalog.container}
+                    loot={catalog.loot}
+                    strings={strings}
+                    failed={catalog.failed}
+                  />
+                )}
+              </div>
+            )
+          }
+          onGoInside={
+            selectedFloor === undefined || inside ? undefined : () => indoor.goInside(selectedFloor)
+          }
+          onClose={clearSelection}
+        />
+      </OpenQuest>
+    );
+  const startCard =
+    startQuest === undefined || quests === undefined ? null : (
+      <QuestStartCard
+        quest={startQuest}
+        index={quests}
+        strings={strings}
+        progressShortcut={shortcutKey === startKey ? progressShortcut : undefined}
+        onOpen={() => openQuest(startQuest.id)}
+        onClose={clearSelection}
+      />
+    );
+
+  const desktopTop = (
+    <div className={STAGE}>
+      <ProgressNotice
+        className={`${PART} bg-w3-panel-solid py-1 text-center lg:top-2 lg:left-1/2 lg:max-w-w3-legend-wide lg:-translate-x-1/2 lg:px-2`}
+      />
+      <div
+        className={`${PART} flex min-w-0 items-start gap-1 lg:top-2.5 lg:left-15 lg:max-w-w3-legend-wide`}
+      >
+        <WorldViewLink />
+        <RegionSwitcher
+          current={id}
+          name={name}
+          regions={successOf(entry)?.regions ?? []}
+          strings={strings}
+        />
+      </div>
+      <div
+        data-map-cover="left"
+        className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-(--spacing-w3-legend-wide) lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
+      >
+        {searchBox}
+      </div>
+      <Collapsible
+        ref={journalBox}
+        data-map-cover={questsOpen ? "right" : undefined}
+        open={questsOpen}
+        onOpenChange={setQuestsOpen}
+        className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-2.5 lg:right-w3-journal-right lg:bottom-(--spacing-w3-journal-bottom) lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
+      >
+        <div className="pointer-events-auto lg:z-1 lg:col-start-1 lg:row-start-1 lg:justify-self-end">
+          <TrackerTitle title={t("quests.heading")} toggle={{ keys: ariaKeys(["quests"]) }} />
+        </div>
+        {/* The outgoing panel must leave the tracker grid while UI SDK finishes closing. */}
+        {journal === null ? null : (
+          <CollapsiblePanel ref={journalPanel} keepMounted className="contents data-closed:hidden">
+            {journal}
+          </CollapsiblePanel>
+        )}
+        {tracker}
+        {questFailure}
+      </Collapsible>
+      <Collapsible open={legendOpen} onOpenChange={setLegendOpen} className="contents">
+        <div data-map-cover="left" className={`${PART} lg:top-32 lg:left-15`}>
+          <CollapsibleTrigger
+            render={
+              <button
+                type="button"
+                className={cn(buttonVariants({ className: `${TEXT_BUTTON} gap-2.5` }))}
+              />
+            }
+          >
+            {t("filters.heading")}
+            <ExpanderArrow />
+          </CollapsibleTrigger>
+        </div>
+        <CollapsiblePanel
+          keepMounted
+          render={<section aria-label={t("filters.heading")} data-map-cover="left" />}
+          className={`${PART} lg:top-46.5 lg:left-15`}
+        >
+          <div
+            className={`${PANEL_SOLID} relative max-h-w3-legend-desktop w-(--spacing-w3-legend-wide) overflow-hidden`}
+          >
+            <div
+              className={cn(
+                "max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 [scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]",
+                (catalog.hasContainers ||
+                  catalog.herbs !== undefined ||
+                  catalog.merchants !== undefined) &&
+                  "pb-6",
+              )}
+            >
+              {filterPanel}
+            </div>
+          </div>
+        </CollapsiblePanel>
+      </Collapsible>
+    </div>
+  );
+  const desktopBottom = (
+    <div className={STAGE}>
+      <div aria-hidden="true" className="absolute inset-0 w3-vignette" />
+      {dialogOpen ? null : (
+        <ShortcutHintBar
+          hints={
+            shortcutKey !== undefined && found(progress, shortcutKey)
+              ? { markFound: t("progress.unmark") }
+              : questTarget
+                ? { markFound: t("progress.markDone") }
+                : {}
+          }
+        />
+      )}
+      <div className={`${PART} flex flex-col items-start gap-1 lg:bottom-17 lg:left-15`}>
+        {helpButton}
+        {viewToggles}
+      </div>
+      {featureCard === null ? null : (
+        <div
+          key={vendor?.id ?? search.sel}
+          ref={setCardBox}
+          data-map-cover="bottom"
+          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--spacing-w3-edge-gutter))] lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:overflow-y-auto lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
+        >
+          {featureCard}
+        </div>
+      )}
+      {startCard === null ? null : (
+        <div
+          key={cardKey}
+          ref={setCardBox}
+          data-map-cover="bottom"
+          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
+        >
+          {startCard}
+        </div>
+      )}
+    </div>
+  );
+
+  // Below 64 rem (docs/ui.md section 9.4).
+  const card = featureCard ?? startCard;
+  const topRow = (
+    <MapTopRow
+      searchOpen={searchOpen}
+      onSearchOpenChange={(open) => {
+        setSearchOpen(open);
+        if (open) requestAnimationFrame(() => searchField.current?.focus());
+      }}
+      start={
+        <>
+          <WorldViewLink />
+          <RegionSwitcher
+            current={id}
+            name={name}
+            regions={successOf(entry)?.regions ?? []}
+            strings={strings}
+          />
+        </>
+      }
+      search={searchBox}
+    />
+  );
+  const panels = (
+    <PanelTabs
+      value={shownTab}
+      onPanelFocus={() => {
+        if (layout === "sheet" && snap === PEEK) moveSheet(HALF);
+      }}
+      questKeys={quests === undefined ? undefined : ariaKeys(["quests"])}
+      filterKeys={ariaKeys(["filters"])}
+      onValueChange={(tab) => {
+        if (tab !== "card") showPanel(tab);
+        else {
+          setCardFront(true);
+          moveSheet(snap === PEEK ? HALF : snap);
+        }
+      }}
+      card={
+        card === null ? undefined : (
+          <div key={cardKey} ref={setCardBox}>
+            {card}
+          </div>
+        )
+      }
+      quests={
+        <div ref={journalPanel} className="flex min-h-0 flex-1 flex-col">
+          {journal}
+          {questFailure}
+        </div>
+      }
+      filters={
+        <div className="flex flex-col items-start gap-2.5">
+          <div className="w-full">{filterPanel}</div>
+          {viewToggles}
+          {helpButton}
+          <Attribution className="px-1" />
+        </div>
+      }
+    />
+  );
+  const phoneBefore =
+    layout === "side" ? (
+      <aside
+        aria-label={t("layout.panels")}
+        className="absolute inset-y-0 left-0 z-20 flex w-w3-side-panel flex-col gap-2.5 w3-frame bg-w3-panel-solid p-2.5"
+      >
+        {topRow}
+        <ProgressNotice />
+        {panels}
+      </aside>
+    ) : (
+      <div
+        data-map-cover="top"
+        className="pointer-events-none absolute inset-x-2.5 top-2.5 z-20 flex flex-col gap-2.5 *:pointer-events-auto"
+      >
+        {topRow}
+        <ProgressNotice className="bg-w3-panel-solid p-1 text-center" />
+      </div>
+    );
+  const phoneAfter = (
+    <>
+      {tracker === null ? null : (
+        <div
+          data-map-cover="top"
+          className="pointer-events-none absolute right-2.5 z-15 flex flex-col sheet:top-w3-top-row sheet:max-h-[40svh] sheet:max-w-[calc(100%-5.25rem)] side:top-2.5 side:max-h-[60svh] side:max-w-[calc(100%-var(--spacing-w3-side-panel)-5.25rem)]"
+        >
+          {tracker}
+        </div>
+      )}
+      {layout === "sheet" ? (
+        <>
+          {/* Stands for the sheet at the height it rests at, for the map's open part. */}
+          <div
+            aria-hidden="true"
+            data-map-cover="bottom"
+            className={`pointer-events-none absolute inset-x-0 bottom-0 ${snap === PEEK ? "h-w3-sheet-peek" : snap === HALF ? "h-[50dvh]" : "h-[calc(100dvh-var(--spacing-w3-top-row))]"}`}
+          />
+          <PanelSheet snap={snap} onSnapChange={moveSheet} onEscape={close}>
+            {panels}
+          </PanelSheet>
+        </>
+      ) : null}
+    </>
+  );
+
   const screen = (
     <div
-      className={`${MAP_SCREEN} flex flex-col gap-2.5 max-lg:pt-2.5 lg:block lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-overview-viewport]]:[--spacing-w3-journal-bottom:--spacing(66)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
+      className={`${MAP_SCREEN} lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-overview-viewport]]:[--spacing-w3-journal-bottom:--spacing(66)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
     >
       <MapShortcuts
         handlers={{
           search: dialogOpen ? undefined : focusSearch,
           searchPalette: dialogOpen ? undefined : focusSearch,
           close,
-          // The desktop legend has its own toggle; F stays a phone key, so the hint bar keeps its room.
-          filters: dialogOpen || desktop ? undefined : toggleFilters,
+          // The desktop legend has its own toggle; F stays a key of the panels below 64 rem.
+          filters: dialogOpen || desktop ? undefined : () => togglePanel("filters"),
           floorDown: dialogOpen ? undefined : indoor.floorDown,
           floorUp: dialogOpen ? undefined : indoor.floorUp,
           help: dialogOpen ? undefined : showHelp,
@@ -601,198 +1110,7 @@ function RegionPage(): ReactNode {
               : () => void editProgress?.((current) => toggleFound(current, shortcutKey)),
         }}
       />
-      <div className={STAGE}>
-        <ProgressNotice
-          className={`${PART} bg-w3-panel-solid py-1 text-center lg:top-2 lg:left-1/2 lg:max-w-w3-legend-wide lg:-translate-x-1/2 lg:px-2`}
-        />
-        <div
-          className={`${PART} flex min-w-0 items-start gap-1 lg:top-2.5 lg:left-15 lg:max-w-w3-legend-wide`}
-        >
-          <WorldViewLink />
-          <RegionSwitcher
-            current={id}
-            name={name}
-            regions={successOf(entry)?.regions ?? []}
-            strings={strings}
-          />
-        </div>
-        <div
-          data-map-cover="left"
-          className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-(--spacing-w3-legend-wide) lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
-        >
-          <SearchBox
-            wide={desktop}
-            ref={searchField}
-            keyShortcuts={ariaKeys(["search", "searchPalette"])}
-            entries={catalogSearch}
-            onChoose={(entry) => {
-              if (entry.kind === "quest") {
-                const chosen = Schema.decodeOption(QuestId)(entry.id);
-                if (Option.isSome(chosen)) openQuest(chosen.value);
-                return;
-              }
-              if (entry.kind === "herb") {
-                const point = catalog.selectHerb(entry.id);
-                if (point !== undefined) {
-                  const { floorId, ...place } = point;
-                  if (floorId === undefined) selectPin(place);
-                  else indoor.goInside(floorId, place.id);
-                }
-                return;
-              }
-              const feature =
-                pinById(entry.id) ??
-                pinById(pairedMerchantOf(gwent, catalog.merchants, filters, featureId(entry.id)));
-              // An entrance or an indoor place goes inside, as a press on its pin does.
-              const inner =
-                feature === undefined ? undefined : (floors.get(feature.id) ?? feature.floorId);
-              if (feature !== undefined && inner !== undefined) indoor.goInside(inner, feature.id);
-              else if (feature !== undefined) selectPin(feature);
-              else {
-                const id = catalog.searchMerchants.find((merchant) => merchant.id === entry.id)?.id;
-                if (id !== undefined) setSearch({ sel: featureId(id) }, { replace: true });
-              }
-            }}
-          />
-        </div>
-        <Collapsible
-          ref={journalBox}
-          data-map-cover={questsOpen ? "right" : undefined}
-          open={questsOpen}
-          onOpenChange={setQuestsOpen}
-          className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-2.5 lg:right-w3-journal-right lg:bottom-(--spacing-w3-journal-bottom) lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
-        >
-          {/* A ref that changes on opening runs once per opening, after the panel is laid out. */}
-          <div
-            ref={questsOpen ? revealParentOnPhone : undefined}
-            className="pointer-events-auto lg:z-1 lg:col-start-1 lg:row-start-1 lg:justify-self-end"
-          >
-            <TrackerTitle title={t("quests.heading")} toggle={{ keys: ariaKeys(["quests"]) }} />
-          </div>
-          {/* The outgoing panel must leave the tracker grid while UI SDK finishes closing. */}
-          {quests !== undefined ? (
-            <CollapsiblePanel
-              ref={journalPanel}
-              keepMounted
-              className="contents data-closed:hidden"
-            >
-              <QuestPanel
-                quests={quests}
-                strings={strings}
-                interiors={interiors}
-                selected={search.quest}
-                onSelect={selectQuest}
-                onFocus={focusObjective}
-                progressShortcut={
-                  shortcutKey === selectedKey || shortcutKey === startKey
-                    ? undefined
-                    : progressShortcut
-                }
-                focusedObjective={focusedObjective?.id}
-              />
-            </CollapsiblePanel>
-          ) : null}
-          {tracking ? (
-            <QuestTracker
-              quest={quest}
-              strings={strings}
-              interiors={interiors}
-              revealed={revealed}
-              highlighted={historyState?.focusedObjective}
-              onFocus={focusObjective}
-              className={TRACKER_GRID}
-            />
-          ) : null}
-          {questLoadFailed ? (
-            <div className="pointer-events-auto">
-              <MessagePanel>
-                <p>
-                  {failureOf(questsResult)?._tag === "ManifestNotListedError"
-                    ? t("region.notFound")
-                    : t("region.loadFailed")}
-                </p>
-              </MessagePanel>
-            </div>
-          ) : null}
-        </Collapsible>
-        <Collapsible
-          open={desktop ? legendOpen : filtersOpen}
-          onOpenChange={desktop ? setLegendOpen : setFiltersOpen}
-          className="contents"
-        >
-          <div data-map-cover="left" className={`${PART} lg:top-32 lg:left-15`}>
-            <CollapsibleTrigger
-              render={
-                <button
-                  type="button"
-                  className={cn(buttonVariants({ className: `${TEXT_BUTTON} gap-2.5` }))}
-                />
-              }
-              aria-keyshortcuts={desktop ? undefined : ariaKeys(["filters"])}
-            >
-              {t("filters.heading")}
-              <ExpanderArrow />
-            </CollapsibleTrigger>
-          </div>
-          <CollapsiblePanel
-            keepMounted
-            render={<section aria-label={t("filters.heading")} data-map-cover="left" />}
-            className={`${PART} lg:top-46.5 lg:left-15`}
-          >
-            <div
-              ref={filtersOpen ? revealOnPhone : undefined}
-              className={`${PANEL_SOLID} relative mx-auto max-h-72 w-full max-w-w3-legend overflow-hidden phone-map:max-h-w3-phone-panel lg:max-h-w3-legend-desktop lg:w-(--spacing-w3-legend-wide) lg:max-w-none`}
-            >
-              <div
-                className={cn(
-                  "max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 [scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]",
-                  (catalog.hasContainers ||
-                    catalog.herbs !== undefined ||
-                    catalog.merchants !== undefined) &&
-                    "lg:pb-6",
-                )}
-              >
-                <PinCycles
-                  regional={features ?? EMPTY_PINS}
-                  merchant={catalog.pins}
-                  selected={search.sel}
-                  start={startQuest?.id ?? search.quest}
-                  starts={[...drawnStarts.values()]}
-                  centre={() => map?.getView().getCenter() ?? [camera?.x ?? 0, camera?.y ?? 0]}
-                  jump={jumpToPin}
-                  jumpStart={(stop) => {
-                    selectStart(stop.id);
-                    if (map !== undefined)
-                      moveTo(map.getView(), [stop.position.x, stop.position.y]);
-                  }}
-                >
-                  <MapFilters
-                    legend={legend}
-                    strings={strings}
-                    counts={countFeatures(features ?? [], filters, (id) =>
-                      found(progress, featureKey(id)),
-                    )}
-                    art={art}
-                    quests={quests}
-                    settings={
-                      <ProgressSettings
-                        atlas={successOf(entry)}
-                        open={progressOpen}
-                        onOpenChange={setProgressOpen}
-                      />
-                    }
-                    catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
-                    catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
-                    onResetCatalog={catalog.reset}
-                    onHideCatalog={catalog.hide}
-                    drawn={drawn}
-                  />
-                </PinCycles>
-              </div>
-            </div>
-          </CollapsiblePanel>
-        </Collapsible>
-      </div>
+      {desktop ? desktopTop : phoneBefore}
       <div className={MAP_BOX}>
         <AtlasMap
           region={region}
@@ -808,6 +1126,7 @@ function RegionPage(): ReactNode {
               index={index}
               baseUrl={region.baseUrl}
               selectedFloor={selected?.floorId ?? selectedFloor}
+              panels={panelState}
             />
           )}
           {features === undefined ? null : (
@@ -870,148 +1189,11 @@ function RegionPage(): ReactNode {
               if (selectedFloor !== undefined) indoor.goInside(selectedFloor);
             }}
           />
-          {/* Below the desktop layout the card sits in the page, not over the map. */}
+          {/* Below 64 rem the card sits in the panels, which the overview stays clear of anyway. */}
           <RegionOverview region={region} card={desktop ? cardBox : null} />
         </AtlasMap>
       </div>
-      <div className={STAGE}>
-        <div aria-hidden="true" className="absolute inset-0 w3-vignette max-lg:hidden" />
-        {dialogOpen ? null : (
-          <ShortcutHintBar
-            hints={
-              shortcutKey !== undefined && found(progress, shortcutKey)
-                ? { markFound: t("progress.unmark") }
-                : questTarget
-                  ? { markFound: t("progress.markDone") }
-                  : {}
-            }
-          />
-        )}
-        <div className={`${PART} flex flex-col items-start gap-1 lg:bottom-17 lg:left-15`}>
-          <ShortcutHelp
-            open={helpOpen}
-            onOpen={() => {
-              setHelpReturnFocus(undefined);
-              setHelpOpen(true);
-            }}
-            onClose={() => setHelpOpen(false)}
-            returnFocus={helpReturnFocus}
-            trigger={
-              <DialogTrigger
-                render={
-                  <button
-                    type="button"
-                    className={cn(
-                      buttonVariants({
-                        variant: "outline",
-                        className: `${TEXT_BUTTON} min-h-10.5 w-34 max-w-full dark:bg-w3-panel`,
-                      }),
-                    )}
-                  />
-                }
-                aria-keyshortcuts={ariaKeys(["help"])}
-              >
-                {t("shortcuts.open")}
-              </DialogTrigger>
-            }
-          />
-          <div className="flex flex-wrap gap-1">
-            <InteriorsToggle />
-            <div className={PANEL}>
-              <ShortcutCheckRow
-                label={t("filters.placeNames")}
-                checked={placeNames}
-                onChange={setPlaceNames}
-              />
-            </div>
-          </div>
-        </div>
-        {/* Keying by selection reveals each new card on phones. */}
-        {selectedLabel === undefined ? null : (
-          <div
-            key={vendor?.id ?? search.sel}
-            ref={setCardBox}
-            data-map-cover="bottom"
-            className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--spacing-w3-edge-gutter))] lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:overflow-y-auto lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
-          >
-            <OpenQuest value={questOpener}>
-              <FeatureCard
-                ref={revealCardOnPhone}
-                title={title ?? selectedLabel}
-                level={
-                  selectedAt === undefined
-                    ? undefined
-                    : levelWords(t, selectedAt, i18n.resolvedLanguage)
-                }
-                levelNote={selectedAt?.unpictured === true ? t("interior.unpictured") : undefined}
-                feature={selected === undefined ? undefined : { pin: selected, region: id }}
-                entrance={entrance}
-                onSelectPlace={(place) =>
-                  setSearch(
-                    { sel: place },
-                    { replace: true, state: { focusedObjective: undefined } },
-                  )
-                }
-                merchant={vendor?.id}
-                guideTitle={guideTitle}
-                progressKey={selectedKey}
-                progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
-                details={
-                  vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
-                    <div
-                      data-details
-                      className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter"
-                    >
-                      {vendor === undefined ? null : (
-                        <MerchantDetails
-                          merchant={vendor}
-                          phaseNumber={catalog.vendor?.index ?? 0}
-                          kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
-                          merchants={catalog.merchants}
-                          strings={strings}
-                          onPosition={selectMerchant}
-                        />
-                      )}
-                      {!catalog.wantsContainer ? null : (
-                        <ContainerContents
-                          details={catalog.container}
-                          loot={catalog.loot}
-                          strings={strings}
-                          failed={catalog.failed}
-                        />
-                      )}
-                    </div>
-                  )
-                }
-                onGoInside={
-                  selectedFloor === undefined || inside
-                    ? undefined
-                    : () => indoor.goInside(selectedFloor)
-                }
-                onClose={clearSelection}
-              />
-            </OpenQuest>
-          </div>
-        )}
-        {startQuest === undefined || quests === undefined ? null : (
-          <div
-            key={startQuest.id}
-            ref={setCardBox}
-            data-map-cover="bottom"
-            className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
-          >
-            <QuestStartCard
-              ref={revealCardOnPhone}
-              quest={startQuest}
-              index={quests}
-              strings={strings}
-              progressShortcut={shortcutKey === startKey ? progressShortcut : undefined}
-              onOpen={() => openQuest(startQuest.id)}
-              onClose={clearSelection}
-            />
-          </div>
-        )}
-      </div>
+      {desktop ? desktopBottom : phoneAfter}
     </div>
   );
   return <FeatureProgressAliases value={catalog.progressAliases}>{screen}</FeatureProgressAliases>;

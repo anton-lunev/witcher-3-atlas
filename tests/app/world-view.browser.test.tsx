@@ -422,7 +422,12 @@ test("on a phone the map fits the width, and a list under it names every region 
   ]);
   expect(page.getByRole("list", { name: en.home.otherRegions }).query()).toBeNull();
   // The map's own links are for the pointer; the list is what assistive technology and agents get.
-  expect(regions().getByRole("link").all()).toHaveLength(3);
+  // Besides the attribution's About link, which ends the scrolling list.
+  const hubs = regions()
+    .getByRole("link")
+    .all()
+    .filter((link) => link.element().getAttribute("href") !== "/about");
+  expect(hubs).toHaveLength(3);
   const names = agent
     .snapshot()
     .filter((entry) => !entry.offPage && entry.actions.includes("press"))

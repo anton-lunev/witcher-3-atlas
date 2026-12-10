@@ -30,7 +30,7 @@ export const CLUSTER_CARD_ROWS = 8;
 const CARD_OFFSET = 20;
 
 const ROW = [
-  "w3-sel-map relative flex h-8.75 min-w-0 flex-1 items-center pr-2.5 pl-10 text-start",
+  "w3-sel-map relative flex h-8.75 pointer-coarse:h-11 min-w-0 flex-1 items-center pr-2.5 pl-10 text-start",
   "text-w3-text w3-type-row hover:bg-w3-row-hover focus-visible:after:visible",
 ].join(" ");
 

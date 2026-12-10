@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { Attribution } from "./Attribution.tsx";
 import { AsyncResult } from "effect/reactivity";
 import {
   featuredContainersAtom,
@@ -411,8 +412,12 @@ export function WorldView(props: {
             : announcement(t, i18n.language, opened.name, summary)}
         </p>
       )}
+      {/* The list scrolls, so it ends with the attribution rather than passing under it. */}
       {small ? (
-        <RegionList heading={t("home.allRegions")} className="px-2.5 pt-5 pb-20" items={places} />
+        <>
+          <RegionList heading={t("home.allRegions")} className="px-2.5 pt-5" items={places} />
+          <Attribution data-world-list className="m-2.5 self-start" />
+        </>
       ) : null}
     </nav>
   );
