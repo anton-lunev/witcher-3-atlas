@@ -1216,19 +1216,25 @@ export const WorldArt = Schema.Struct({
 export type WorldArt = typeof WorldArt.Type;
 
 // One hub of the world view: the game's hub name (`flashAreaName`), the region it opens, its name,
-// its icon at rest and under the pointer, and its label's text field. A hub of a world this build
-// lacks is left out, as the game hides Toussaint without the expansion.
+// its icon at rest, and its label's text field. A hub of a world this build lacks is left out, as
+// the game hides Toussaint without the expansion. The page draws the pointer's look with CSS.
 export const WorldHub = Schema.Struct({
   hub: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]*$/)),
   region: RegionId,
   nameStringId: Schema.optionalKey(StringId),
   rest: WorldArt,
-  hover: WorldArt,
+  // The game's active frame, written by extractors before 2026-12-09; read and ignored.
+  hover: Schema.optionalKey(WorldArt),
   label: Schema.Struct({
     box: StageBox,
     align: Schema.Literals(["left", "right"]),
     size: Schema.Finite.check(Schema.isGreaterThan(0)),
   }),
+  // The region's pins and quests as its page counts them, so the start page's card needs no region
+  // file; `quests` is absent for a region without quests. Absent in extracts before 2026-12-10.
+  totals: Schema.optionalKey(
+    Schema.Struct({ places: Schema.Natural, quests: Schema.optionalKey(Schema.Natural) }),
+  ),
   // Where the game opens the hub's map, as the region page's camera; absent where it opens the map's middle.
   camera: Schema.optionalKey(
     Schema.Struct({

@@ -7,6 +7,7 @@ import {
   type RegionId,
   type SourceRef,
   type WorldArt,
+  type WorldHub,
   WorldViewFile,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
@@ -37,8 +38,8 @@ export const UNIVERSE_CLASS = "UniverseMapContainer";
 export const BACKDROP_CLASS = "UniverseMapImageRef";
 /** The prefix of a hub sprite's class, such as `Hub_Novigrad`. */
 export const HUB_CLASS_PREFIX = "Hub_";
-/** The frames of a hub icon (`UniverseArea.as`): at rest, and under the pointer. */
-export const HUB_FRAMES = { rest: "inactive", hover: "active" } as const;
+/** A hub icon's frame at rest (`UniverseArea.as`); the page draws the `active` frame with CSS. */
+export const HUB_FRAMES = { rest: "inactive" } as const;
 
 // The hub names `MapMenu.as` gives the two instances whose name is not their hub's in snake case.
 const HUB_NAMES: ReadonlyMap<string, string> = new Map([
@@ -76,7 +77,6 @@ export interface WorldHubModel {
   readonly area: string;
   readonly nameKey: string | undefined;
   readonly rest: WorldPicture;
-  readonly hover: WorldPicture;
   readonly label: {
     readonly box: readonly [number, number, number, number];
     readonly align: "left" | "right";
@@ -131,7 +131,7 @@ const LABEL_ALIGN: Readonly<Record<number, "left" | "right">> = { 0: "left", 1: 
 
 /**
  * The world view of `movie` by the rules of docs/data-sources.md, World view: the backdrop's two
- * placements, and per hub sprite of the universe map its icon at both frames and its label, joined
+ * placements, and per hub sprite of the universe map its icon at rest and its label, joined
  * to the first area of `areas` with that `flashAreaName` whose world is in the build. Pictures are
  * in the universe map's twips. Throws `WorldViewMissing` with the reason when a part is not found.
  */
@@ -250,7 +250,6 @@ export function worldView(
       area: area.areaName,
       nameKey: area.nameKey,
       rest: picture(HUB_FRAMES.rest),
-      hover: picture(HUB_FRAMES.hover),
       label: {
         box: [px(left), px(top), px(right - left), px(bottom - top)],
         align,
@@ -284,12 +283,13 @@ const encodeFile = Schema.encodeSync(WorldViewFile);
  * The world view stage: reads the universe map of the world map movie, writes its pictures
  * (`ArtWriter.picture`) and its index to `context.dataDir`, adds the coverage rows, and returns the
  * index's name; `undefined`, with an unresolved row, when the game has no movie, the movie no
- * universe map, or no hub's world is in the build.
+ * universe map, or no hub's world is in the build. `totals` are each region's counts for its hubs.
  */
 export async function buildWorldView(
   context: ExtractContext,
   areas: ReadonlyArray<AreaRecord>,
   regions: ReadonlyArray<RegionSource>,
+  totals: ReadonlyMap<RegionId, NonNullable<WorldHub["totals"]>> = new Map(),
 ): Promise<string | undefined> {
   const { game, coverage } = context;
   const unresolved = (reason: string): undefined => {
@@ -320,7 +320,7 @@ export async function buildWorldView(
   if (model.hubs.length === 0) {
     return unresolved("no hub's world is in the build; the start page lists the regions");
   }
-  return writeWorldView(context, model, source, regions);
+  return writeWorldView(context, model, source, regions, totals);
 }
 
 /** The backdrop, one bitmap, as a painting (`ArtWriter.painting`) over its box. */
@@ -339,6 +339,7 @@ async function writeWorldView(
   model: WorldViewModel,
   source: SourceRef,
   regions: ReadonlyArray<RegionSource>,
+  totals: ReadonlyMap<RegionId, NonNullable<WorldHub["totals"]>>,
 ): Promise<string> {
   const cameraOf = (hub: WorldHubModel) => {
     const position = AREA_POSITIONS.get(hub.area);
@@ -363,19 +364,20 @@ async function writeWorldView(
   });
   const hubs = await Promise.all(
     model.hubs.map(async (each) => {
-      const { hub, region, nameKey, rest, hover, label } = each;
+      const { hub, region, nameKey, rest, label } = each;
       // The game's label is `map_location_<hub>` (UniverseArea.as); the area's name where the table lacks it.
       const nameStringId =
         context.useKey(`map_location_${hub}`) ??
         (nameKey === undefined ? undefined : context.useKey(nameKey));
       const camera = cameraOf(each);
+      const counts = totals.get(region);
       return {
         hub,
         region,
         ...(nameStringId === undefined ? {} : { nameStringId }),
         rest: await art(`world-${hub}-rest`, rest),
-        hover: await art(`world-${hub}-hover`, hover),
         label,
+        ...(counts === undefined ? {} : { totals: counts }),
         ...(camera === undefined ? {} : { camera }),
       };
     }),

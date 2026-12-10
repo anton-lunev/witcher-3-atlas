@@ -475,7 +475,7 @@ function CountedPin(props: { readonly symbol: PinArt; readonly count: string }):
   );
 }
 
-// Each world view hub's icon at rest and under the pointer, one stage px per CSS px.
+// Each world view hub's icon at rest, one stage px per CSS px; the page draws hover with CSS.
 function WorldBoxes(): ReactNode {
   const ratio = usePixelRatio();
   const hubs = successOf(useDataAtom(worldViewAtom))?.hubs ?? [];
@@ -491,14 +491,11 @@ function WorldBoxes(): ReactNode {
   );
   return (
     <section className="flex flex-wrap items-start gap-4">
-      {hubs.map((hub) => [
-        <Box key={`${hub.hub}/rest`} name={`world/${hub.hub}/rest`}>
+      {hubs.map((hub) => (
+        <Box key={hub.hub} name={`world/${hub.hub}/rest`}>
           {picture(hub.rest)}
-        </Box>,
-        <Box key={`${hub.hub}/hover`} name={`world/${hub.hub}/hover`}>
-          {picture(hub.hover)}
-        </Box>,
-      ])}
+        </Box>
+      ))}
     </section>
   );
 }

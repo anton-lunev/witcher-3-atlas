@@ -102,7 +102,6 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/strings/en.<hash>.json",
     "data/ui/world-backdrop.<hash>.webp",
     "data/ui/world-edge.<hash>.webp",
-    "data/ui/world-fixture_land-hover.<hash>.svg",
     "data/ui/world-fixture_land-rest.<hash>.svg",
     "data/world-view.<hash>.json",
   ]);
