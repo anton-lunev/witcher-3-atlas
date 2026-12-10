@@ -507,6 +507,13 @@ test("from the split resolution down, clusters split and only pins at about one 
   expect([SPLIT_LEVELS, splitResolution(0.25)]).toEqual([1, 0.5]);
 });
 
+test("a resolution the URL rounded to three digits just above the split still splits", async () => {
+  const { layer, redraw } = await mount(DEFAULT, WITH_STACK);
+  // The view's 1 m per pixel is 0.3% above a split at 0.997, as a URL's "1" would be.
+  await redraw(() => setLayerSplitResolution(layer, 0.997));
+  expect(groups(layer)).toEqual(["ag", "b", "cd", "f"]);
+});
+
 test("with grouping off every pin is drawn alone at every zoom, even at one spot", async () => {
   const { layer, redraw } = await mount(DEFAULT, WITH_STACK);
   await redraw(() => setLayerGrouping(layer, false));
