@@ -830,10 +830,10 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       count(containers.containers.flatMap((row) => row.notable?.map((rule) => rule._tag) ?? [])),
     ).toEqual({
       GuaranteedTreasure: 110,
-      PinnedByGame: 114,
+      PinnedByGame: 117,
       TreasureHunt: 34,
     });
-    expect(containers.containers.filter((row) => row.notable !== undefined)).toHaveLength(178);
+    expect(containers.containers.filter((row) => row.notable !== undefined)).toHaveLength(181);
     // One-entry unique tables without a chance always give their item (Container loot, Randomness).
     // The item ID Aerondight is named Maugrim (`item_name_maugrim`): two Velen chests hold it here and
     // a third in Skellige. Blood and Wine's sword, `Aerondight EP2`, is in no loot table.
@@ -1367,8 +1367,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         found: 185,
         emitted: 110,
         skipped: [
-          { reason: "main, no earlier quest found", count: 11 },
-          { reason: "main, starts after another quest", count: 30 },
+          { reason: "main, no earlier quest found", count: 10 },
+          { reason: "main, starts after another quest", count: 31 },
           { reason: "no start found", count: 34 },
         ],
       },
@@ -1526,17 +1526,18 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     );
 
     // The research's counts: 330 marker blocks, 266 attributed, 20 ambiguous, 44 with no
-    // journal reference. The playing-graph and quest-code rules attribute 10 more.
-    expect(sources.starts.markers).toHaveLength(276);
+    // journal reference. Test and review graphs hold 4 of the attributed; the playing-graph
+    // and quest-code rules attribute 9 more, now that a journal without an area is no candidate.
+    expect(sources.starts.markers).toHaveLength(271);
     expect(
       sources.starts.markers.filter((marker) => marker.attribution !== undefined),
-    ).toHaveLength(10);
+    ).toHaveLength(9);
     expect(
       sources.starts.unattributed.filter((marker) => marker.reason === "ambiguous"),
     ).toHaveLength(18);
     expect(
       sources.starts.unattributed.filter((marker) => marker.reason === "no-journal-reference"),
-    ).toHaveLength(36);
+    ).toHaveLength(37);
     // Before spawned givers, readables, trigger areas and conversations: 67 and 38.
     expect(index.quests.filter((candidate) => candidate.starts.length > 0)).toHaveLength(111);
     const placed = (location: QuestLocation): boolean =>

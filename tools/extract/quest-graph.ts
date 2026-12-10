@@ -24,7 +24,7 @@ export interface GraphEdge {
 
 /** Every quest graph file of the game, and its connections joined across phase blocks. */
 export interface QuestGraphs {
-  /** By depot path, in the order the game lists them. */
+  /** By depot path, in the order the game lists them, without test and review graphs (`TEST_GRAPH`). */
   readonly files: ReadonlyMap<string, GraphFile>;
   readonly block: (key: string) => GraphBlock | undefined;
   readonly next: (key: string) => ReadonlyArray<GraphEdge>;
@@ -66,6 +66,36 @@ const socketOf = (file: GraphFile, chunk: Cr2wChunk, fallback: string): string =
   chunkFields(file.resource, chunk).string("socketID") ?? fallback;
 
 /**
+ * A test or review graph's name: under a `test` or `testing` folder, or a `test` or `review` word
+ * in the file name (`mq6002_test`, `part1_review`, `th700_red_wolf/test/*`). Such a graph is left
+ * out unless a graph that is kept plays it, as the game's own phases play `q102_chicken_test`.
+ */
+export const TEST_GRAPH = /(?:^|\/)test(?:ing)?\/|(?:^|[/_])(?:test|review)(?:[_.]|$)/;
+
+/** `files` without the test and review graphs no kept graph plays (`TEST_GRAPH`). */
+function withoutTestGraphs(files: ReadonlyMap<string, GraphFile>): Map<string, GraphFile> {
+  const players = new Map<string, Array<string>>();
+  for (const [path, file] of files) {
+    for (const chunk of file.resource.chunks) {
+      if (chunk.className !== PHASE_BLOCK) continue;
+      const imported = chunkFields(file.resource, chunk).importPath("phase");
+      if (imported !== undefined) players.set(imported, [...(players.get(imported) ?? []), path]);
+    }
+  }
+  const kept = new Set([...files.keys()].filter((path) => !TEST_GRAPH.test(path)));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const path of files.keys()) {
+      if (!kept.has(path) && (players.get(path) ?? []).some((player) => kept.has(player))) {
+        kept.add(path);
+        grew = true;
+      }
+    }
+  }
+  return new Map([...files].filter(([path]) => kept.has(path)));
+}
+
+/**
  * Parses every quest graph file once and joins their connections: each
  * block's `cachedConnections`, and through a phase block that plays a graph
  * (embedded or imported) a link from each block leading into the phase block
@@ -75,10 +105,11 @@ const socketOf = (file: GraphFile, chunk: Cr2wChunk, fallback: string): string =
  * no links of its own to its successors: they are reached only through its graph.
  */
 export function readQuestGraphs(game: Game): QuestGraphs {
-  const files = new Map<string, GraphFile>();
+  const parsed = new Map<string, GraphFile>();
   for (const { bundle, entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
-    files.set(entry.path, { bundle, resource: parseResource(game.read(entry.path), entry.path) });
+    parsed.set(entry.path, { bundle, resource: parseResource(game.read(entry.path), entry.path) });
   }
+  const files = withoutTestGraphs(parsed);
   const blocks = new Map<string, GraphBlock>();
   const register = (path: string, file: GraphFile, chunk: Cr2wChunk): string => {
     const key = blockKey(path, chunk.index);

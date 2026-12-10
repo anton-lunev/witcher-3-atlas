@@ -48,6 +48,7 @@ import {
   byFileChunk,
   questCode,
   readPhaseSetters,
+  preferBooks,
   readStartMarkers,
   readStartWalks,
   storyPhaseBefore,
@@ -533,7 +534,10 @@ export function readQuestSources(game: Game, regions: ReadonlyArray<RegionSource
   );
   const graphs = readQuestGraphs(game);
   const spawns = readSpawns(game);
-  const starts = readStartMarkers(game, guids, graphs, codes);
+  const located = new Set(
+    journals.flatMap((journal) => (journal.area === undefined ? [] : [journal.guid])),
+  );
+  const starts = readStartMarkers(game, guids, graphs, codes, located);
   const walks = readStartWalks(graphs, guids, codes);
   const setters = readPhaseSetters(graphs);
   const phases = new Map<string, StoryPhaseRef>();
@@ -991,8 +995,16 @@ export function resolveQuests(
     (location._tag === "MobileTarget" && location.knownPositions.length > 0) ||
     (location._tag === "ConditionalTarget" && placedStart(location.target));
 
-  /** The containers of the region that always hold `item`, as points. */
+  /** The containers of the region that always hold `item`, as points, each item read once. */
+  const holders = new Map<string, ReadonlyArray<DirectLocation>>();
   const containersWith = (item: string): ReadonlyArray<DirectLocation> => {
+    const known = holders.get(item);
+    if (known !== undefined) return known;
+    const found = holdersOf(item);
+    holders.set(item, found);
+    return found;
+  };
+  const holdersOf = (item: string): ReadonlyArray<DirectLocation> => {
     const { placements = [], loot } = input.containers ?? {};
     if (loot === undefined) return [];
     const holding = placements.filter((placement) =>
@@ -1021,7 +1033,8 @@ export function resolveQuests(
   const clueStartsOf = (journal: JournalQuest, markers: ReadonlyArray<QuestStart>) => {
     if (journal.type === "main" || markers.some((start) => placedStart(start.location))) return [];
     const seen = new Set<string>();
-    return (sources.walks.get(journal.guid)?.clues ?? []).flatMap(
+    const clues = sources.walks.get(journal.guid)?.clues ?? [];
+    return preferBooks(clues, (item) => containersWith(item).length > 0).flatMap(
       (clue): ReadonlyArray<QuestStart> => {
         const graph = graphOfRef(clue.block);
         const names =

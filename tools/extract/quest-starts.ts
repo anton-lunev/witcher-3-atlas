@@ -266,7 +266,9 @@ export const questCode = (name: string): string | undefined =>
  * starts. A marker that rule leaves out is given, in order, to the one quest
  * the graphs that play its file name (looking up to four phase blocks out),
  * then to the one quest of its candidates whose code its tag or file name
- * starts with (`codes`, each quest's codes). A value stored with the wrong
+ * starts with (`codes`, each quest's codes). Only a quest of `located`, a
+ * journal that stores its area, is a candidate of those two rules: a chapter's
+ * umbrella journal names every phase it plays. A value stored with the wrong
  * type and a loop of parents are corrupt input for that file.
  */
 export function readStartMarkers(
@@ -274,6 +276,7 @@ export function readStartMarkers(
   questGuids: ReadonlySet<string>,
   graphs: QuestGraphs = readQuestGraphs(game),
   codes: ReadonlyMap<string, ReadonlyArray<string>> = new Map(),
+  located: ReadonlySet<string> = questGuids,
 ): StartScan {
   const scopes = new Map<string, ReadonlyMap<number, ReadonlySet<string>>>();
   const scopeOfFile = (path: string): ReadonlyMap<number, ReadonlySet<string>> => {
@@ -324,10 +327,18 @@ export function readStartMarkers(
         markers.push({ quest, marker: found.marker, bundle, ...at });
         continue;
       }
-      const played = quests === undefined ? playing(path, 1, new Set()) : new Set<string>();
+      const played = new Set(
+        [...(quests === undefined ? playing(path, 1, new Set()) : [])].filter((each) =>
+          located.has(each),
+        ),
+      );
       const [player] = played;
       const names = [found.tag, posix.basename(path)];
-      const coded = byCode(quests ?? (played.size > 1 ? played : questGuids), names);
+      const candidates = quests ?? (played.size > 1 ? played : questGuids);
+      const coded = byCode(
+        [...candidates].filter((each) => located.has(each)),
+        names,
+      );
       if (played.size === 1 && player !== undefined) {
         markers.push({
           quest: player,
@@ -369,7 +380,13 @@ export interface GraphRef {
 
 /** A block upstream of a quest's first activation that tells where the player starts it. */
 export type StartClue =
-  | { readonly kind: "readable"; readonly item: string; readonly block: GraphRef }
+  | {
+      readonly kind: "readable";
+      readonly item: string;
+      /** A book the player reads, or an item the player holds. */
+      readonly from: "book" | "item";
+      readonly block: GraphRef;
+    }
   | { readonly kind: "trigger-area"; readonly tag: string; readonly block: GraphRef }
   | {
       readonly kind: "conversation";
@@ -470,10 +487,12 @@ function cluesOf(resource: Resource, block: Cr2wChunk, ref: GraphRef): ReadonlyA
       // Stored as a name; the `Ext` variant stores it as an item struct.
       const item = chunk.properties["bookName"];
       if (typeof item === "string" && item !== "")
-        clues.push({ kind: "readable", item, block: ref });
+        clues.push({ kind: "readable", item, from: "book", block: ref });
     } else if (chunk.className === "W3QuestCond_BookHasBeenReadExt") {
       const item = fields.struct("bookName")?.string("itemName");
-      if (item !== undefined && item !== "") clues.push({ kind: "readable", item, block: ref });
+      if (item !== undefined && item !== "") {
+        clues.push({ kind: "readable", item, from: "book", block: ref });
+      }
     } else if (chunk.className === "CQuestActorCondition" && fields.string("actorTag") === PLAYER) {
       const check = fields.chunk("checkType");
       const has = check === undefined ? undefined : resource.chunks[check];
@@ -482,7 +501,7 @@ function cluesOf(resource: Resource, block: Cr2wChunk, ref: GraphRef): ReadonlyA
       // "Fewer than" or "at most" holds with none of the item, so it asks for no item.
       const lacks = ["CF_Less", "CF_LessEqual"].includes(hasFields?.string("compareFunc") ?? "");
       if (item !== undefined && item !== "" && !lacks) {
-        clues.push({ kind: "readable", item, block: ref });
+        clues.push({ kind: "readable", item, from: "item", block: ref });
       }
     } else if (TRIGGER_CONDITIONS.includes(chunk.className)) {
       const tag = fields.string("triggerTag");
@@ -498,6 +517,21 @@ function cluesOf(resource: Resource, block: Cr2wChunk, ref: GraphRef): ReadonlyA
     }
   }
   return clues;
+}
+
+/**
+ * The clues of a walk without the items held when a book read there is placed (`placed`): the
+ * scavenger hunts start at every chest with one of their diagrams, and their journal says the same
+ * with less clutter. An item counts when no book is placed.
+ */
+export function preferBooks(
+  clues: ReadonlyArray<StartClue>,
+  placed: (item: string) => boolean,
+): ReadonlyArray<StartClue> {
+  const read = clues.some(
+    (clue) => clue.kind === "readable" && clue.from === "book" && placed(clue.item),
+  );
+  return read ? clues.filter((clue) => clue.kind !== "readable" || clue.from === "book") : clues;
 }
 
 /** The blocks at the first distance back from `starts` where `found` gives anything, with what it gives. */

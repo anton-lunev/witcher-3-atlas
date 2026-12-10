@@ -1724,14 +1724,16 @@ Two kinds of start marker can be extracted; 330 marker blocks were found.
 - **Quest-available pin.** A script block calling `EnableDynamicMappin(tag, true, type)` with the type `EDM_QuestAvailable` or its Hearts of Stone or Blood and Wine variant (`scripts\game\quests\quest_function.ws` lines 6083–6129). The tag joins to the world by the rules above.
 - **Notice board errand.** `AddErrandsToTheNoticeBoard(boardTag, errands)` where an errand has a `newQuestFact` (`quest_function.ws` line 1363, `scripts\game\gameplay\board.ws` lines 6–13). The position is the placed `W3NoticeBoard` entity carrying the board tag.
 
-A script block does not name a journal quest. The rule used: the innermost enclosing graph that refers to a journal quest must refer to exactly one. That attributes 266 markers; 20 are ambiguous and 44 are in files with no journal reference. Two further rules, both inferred, attribute 10 more (`attribution` on the start):
+Test and review graphs are left out (`TEST_GRAPH`): a file under a `test` or `testing` folder or with `test` or `review` as a word of its name, such as `mq6002_test.w2quest`, `th700_red_wolf/test/th700_crypt.w2quest` or the hub definitions' `*_review.w2quest`, unless a graph that is kept plays it, as `q102_baron.w2phase` plays `q102_chicken_test.w2phase`. That leaves out 81 of the 1,041 graph files, with 4 markers; the game runs none of them, and before, `th700_crypt.w2quest` gave "Scavenger Hunt: Grandmaster Manticore Gear" a start at Slavko's and a review graph hid that "Scenes From a Marriage" starts after "Dead Man's Party".
 
-- **Playing graph** (inferred). A marker in a file that refers to no journal quest goes to the one quest that the graphs playing the file refer to: the `CQuestPhaseBlock`s that import the file as their `phase`, looking up to four phase blocks out. 5 markers, such as `mh105_quest_giver` and the two boards of `mq1058_noticeboard_controls.w2phase`.
+A script block does not name a journal quest. The rule used: the innermost enclosing graph that refers to a journal quest must refer to exactly one. That attributes 262 markers; 20 are ambiguous and 44 are in files with no journal reference. Two further rules, both inferred, attribute 9 more (`attribution` on the start). Their candidates are only journals that store an area: a chapter's umbrella journal stores none and names every phase it plays, so `q305_midget1` went to it.
+
+- **Playing graph** (inferred). A marker in a file that refers to no journal quest goes to the one quest that the graphs playing the file refer to: the `CQuestPhaseBlock`s that import the file as their `phase`, looking up to four phase blocks out. 4 markers: `mh105_quest_giver`, `mh202_elder` and the two boards of `mq1058_noticeboard_controls.w2phase`.
 - **Quest code** (inferred). A marker still left goes to the one candidate quest whose code its tag or file name starts with. A code is the prefix `q`, `sq`, `mq`, `mh`, `cg`, `th`, `hr`, `br` or `ff` and three or four digits, read from the quest's `baseName` and its journal file name; the candidates are the quests of an ambiguous graph, else those of the playing graphs, else all quests. 5 markers: `mq1028_muggs`, the Larvik board in `sq201_curse.w2phase`, and three boards by their file `sq306_notice_boards.w2phase`.
 
-That leaves 18 ambiguous and 36 with no journal reference. Most of the 36 belong to minor encounters, such as `mq1033` and `mq3001`, that have no journal quest at all.
+That leaves 18 ambiguous and 37 with no journal reference. Most of the 37 belong to minor encounters, such as `mq1033` and `mq3001`, that have no journal quest at all.
 
-**Spawned quest givers.** A quest-available tag carried by a community character is placed by the merchants resolver (section Merchants): the action point or cached position of the community phase that is active when the marker fires. Which phase is active comes from the quest graph (inferred): walking back over the connections from the marker, the nearest `CQuestStoryPhaseSetterBlock` whose `CActivateStoryPhase` names one of the character's communities gives the phase (rule `graph-setter`, the setter block is recorded). Nearest means the fewest connections back, among setters at that distance the first by file and chunk; it is not the setter that ran last on the path the player took. A name that differs only in case still matches. When no setter is found, or its phase does not place the character, the merchants resolver's own choice applies (rule `community-default`, inferred: the phase a character starts in before any quest changes it). `CDeactivateSpawnset` is ignored. The evidence join is `community-phase`, naming the `.w2comm` and its entry. All 108 spawned quest-available starts of the detail regions are placed: 94 by a setter, 14 by the default.
+**Spawned quest givers.** A quest-available tag carried by a community character is placed by the merchants resolver (section Merchants): the action point or cached position of the community phase that is active when the marker fires. Which phase is active comes from the quest graph (inferred): walking back over the connections from the marker, the nearest `CQuestStoryPhaseSetterBlock` whose `CActivateStoryPhase` names one of the character's communities gives the phase (rule `graph-setter`, the setter block is recorded). Nearest means the fewest connections back, among setters at that distance the first by file and chunk; it is not the setter that ran last on the path the player took. A name that differs only in case still matches. When no setter is found, or its phase does not place the character, the merchants resolver's own choice applies (rule `community-default`, inferred: the phase a character starts in before any quest changes it). `CDeactivateSpawnset` is ignored. The evidence join is `community-phase`, naming the `.w2comm` and its entry. All 107 spawned quest-available starts of the detail regions are placed: 93 by a setter, 14 by the default.
 
 **Pins.** The game draws a quest-available marker with the pin its type names (`quest_function.ws` lines 6129–6189): `EDM_QuestAvailable` and `EDM_QuestAvailableFromNonActor`, or no type stored, show `QuestAvailable`; the `EP1` types `QuestAvailableHoS`; the `EP2` types `QuestAvailableBaW`. The start keeps it in `pin`. The `EP3` types name `QuestAvailableLy`, which has no symbol, so they keep none. A start without a `pin`, a notice board or a clue, is drawn with the pin of its quest's expansion (base, Hearts of Stone, Blood and Wine).
 
@@ -1739,7 +1741,7 @@ That leaves 18 ambiguous and 36 with no journal reference. Most of the 36 belong
 
 | Start kind | Block or condition | Placed at |
 |---|---|---|
-| `readable` | `W3QuestCond_BookHasBeenRead` (`bookName`), its `Ext` variant (`bookName.itemName`), or a `CQuestActorCondition` on `PLAYER` with a `CQCHasItem` check: a note read or picked up. A check with `compareFunc` `CF_Less` or `CF_LessEqual` holds with none of the item and is left out | Every container of the region whose loot always holds the item (section Containers), join `container`; the start's `tag` is the item name |
+| `readable` | `W3QuestCond_BookHasBeenRead` (`bookName`), its `Ext` variant (`bookName.itemName`), or a `CQuestActorCondition` on `PLAYER` with a `CQCHasItem` check: a note read or picked up. A check with `compareFunc` `CF_Less` or `CF_LessEqual` holds with none of the item and is left out. Where a book read is placed, an item held at the same distance is left out (`preferBooks`): "Scavenger Hunt: Cat School Gear" and "Viper School Gear" start at their journals rather than at every diagram chest as well; where no container holds the book, as for the Wolf, Bear and Griffin maps, the diagram chests stay the start | Every container of the region whose loot always holds the item (section Containers), join `container`; the start's `tag` is the item name |
 | `trigger-area` | `CQuestEnterTriggerCondition` or `CQuestInsideTriggerCondition` (`triggerTag`), for the player entering or inside the area only: a condition with `isInside` false (outside), `onAreaEntry` false (leaving) or a `tag` other than `PLAYER` (another character) is left out | The placed entity carrying the tag, join `layer-entity`; the area's shape is not read |
 | `conversation` | `CQuestInteractionDialogBlock` (`actorTags`) | The spawned character as above, else the placed entity carrying the tag |
 
@@ -1752,13 +1754,13 @@ Over the 389 quests of the detail regions, before and after these rules:
 | Result | Before | After |
 |---|---|---|
 | Quests with a placed start | 75 | 229 |
-| Quests with no placed start that start after another quest | 0 | 83 |
-| Quests with neither | 314 | 77 |
+| Quests with no placed start that start after another quest | 0 | 84 |
+| Quests with neither | 314 | 76 |
 | By category, placed | | Main 4, secondary 133, treasure hunt 58, contract 34 |
-| Quests starting after another quest | | Main 70 of 87, secondary 23 |
-| Quests with a readable start | | 63 (128 containers) |
+| Quests starting after another quest | | Main 71 of 87, secondary 23 |
+| Quests with a readable start | | 64 (131 containers) |
 | Quests with a trigger-area start | | 23 |
-| Quests with a placed spawned quest giver | 0 (94 had one with no position) | 99 |
+| Quests with a placed spawned quest giver | 0 (94 had one with no position) | 98 |
 | Quests with a conversation start | | 8 |
 | Quests with a notice board | 54 | 57 |
 
