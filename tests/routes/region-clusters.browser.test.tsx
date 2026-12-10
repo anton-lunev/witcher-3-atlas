@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { CLUSTER_CARD_ROWS } from "../../src/map/ClusterCard.tsx";
+import { CLUSTER_CARD_ROWS, cardPosition } from "../../src/map/ClusterCard.tsx";
 import { CLUSTER_CARD_GRACE_MS } from "../../src/map/MapInteractions.tsx";
 import { HOVER_DELAY_MS } from "../../src/map/selection.ts";
 import { fill, layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts";
@@ -235,4 +235,81 @@ test("with a card open, Escape in the search field goes to the field first", asy
     .element(page.getByRole("option", { name: "Fixture Crossing" }))
     .not.toBeInTheDocument();
   await expect.element(shown).toBeVisible();
+});
+
+test("Tab moves from the map into the card, Escape takes the focus back, and Enter chooses a row", async () => {
+  await open(2);
+  const shown = cluster(2);
+  await userEvent.click(map(), at(200, 200, 2));
+  await expect.element(shown).toBeVisible();
+  expect(document.activeElement).toBe(map().element());
+  await userEvent.keyboard("{Tab}");
+  expect(document.activeElement).toBe(
+    shown.getByRole("button", { name: row("Notice board") }).element(),
+  );
+  await userEvent.keyboard("{Escape}");
+  await expect.element(shown).not.toBeInTheDocument();
+  expect(document.activeElement).toBe(map().element());
+  await userEvent.click(map(), at(200, 200, 2));
+  await expect.element(shown).toBeVisible();
+  await userEvent.keyboard("{Tab}");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(sel).toBe(BOARD);
+  await expect.element(shown).not.toBeInTheDocument();
+  expect(document.activeElement).toBe(map().element());
+});
+
+test("a hover card that holds the focus stays when the pointer leaves, until Escape", async () => {
+  await open(8);
+  await userEvent.hover(map(), at(-110, -200, 8));
+  const shown = cluster(10);
+  await expect.element(shown).toBeVisible();
+  shown
+    .getByRole("button", { name: row("Grindstone 1") })
+    .element()
+    .focus();
+  await userEvent.hover(map(), at(0, 1800, 8));
+  await wait(CLUSTER_CARD_GRACE_MS + 100);
+  await expect.element(shown).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(shown).not.toBeInTheDocument();
+  expect(document.activeElement).toBe(map().element());
+});
+
+test("near the map's right edge the card flips to the point's left and stays inside", async () => {
+  await page.viewport(900, 600);
+  const { router } = await openApp("/fixture-land?x=-256&y=0&res=2");
+  await expect.element(map()).toBeVisible();
+  // At this width the map sits below the panels: the spot of two pins at (200, 200) moves to
+  // 228 px right of the map's centre and 30 px below its top.
+  const area = map().element().getBoundingClientRect();
+  await router.navigate({
+    to: "/$region",
+    params: { region: "fixture-land" },
+    search: (prev) => ({ ...prev, y: 200 - (area.height - 60) }),
+    replace: true,
+  });
+  const point = { x: Math.round(area.width / 2 + 228), y: 30 };
+  await expect
+    .poll(() => new URLSearchParams(location.search).get("y"))
+    .toBe(`${200 - (area.height - 60)}`);
+  await quiet();
+  await userEvent.click(map(), { position: point });
+  await expect.element(cluster(2)).toBeVisible();
+  const box = cluster(2).element().getBoundingClientRect();
+  expect(box.right).toBeLessThan(area.left + point.x);
+  expect(box.left).toBeGreaterThanOrEqual(area.left);
+  expect(box.top).toBeGreaterThanOrEqual(area.top);
+});
+
+test("the card's position flips at the right edge and shifts in at the bottom and left", () => {
+  const card = { width: 240, height: 100 };
+  const area = { width: 900, height: 600 };
+  expect(cardPosition({ x: 100, y: 100 }, card, area)).toEqual({ left: 120, top: 80 });
+  expect(cardPosition({ x: 700, y: 100 }, card, area)).toEqual({ left: 440, top: 80 });
+  expect(cardPosition({ x: 100, y: 590 }, card, area)).toEqual({ left: 120, top: 500 });
+  expect(cardPosition({ x: 10, y: 5 }, { width: 950, height: 700 }, area)).toEqual({
+    left: 0,
+    top: 0,
+  });
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { countFeatures, isVisible, OWN_SWITCH_FILTERS } from "../../src/map/filters.ts";
+import { countFeatures, isVisible, ownSwitchFilters } from "../../src/map/filters.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import { feature } from "../builders.ts";
 
@@ -95,13 +95,18 @@ test("an unknown pin type is counted and no features give zeros", () => {
   expect(countFeatures([], DEFAULT).visible).toBe(0);
 });
 
-test("a layer with its own switch ignores the legend's category, pin type and expansion filters", () => {
+test("a layer with its own switch ignores the legend's category and pin type filters but obeys its expansions", () => {
   const filters = {
     hiddenCategories: ["hidden", "other"],
     pinTypeOverrides: { Container: false },
-    hiddenExpansions: ["base"],
+    hiddenExpansions: ["blood-and-wine"],
   } satisfies Filters;
   const chest = feature("chest", "Container");
+  const toussaintChest = feature("bob", "Container", 0, 0, { expansion: "blood-and-wine" });
   expect(isVisible(chest, filters)).toBe(false);
-  expect(isVisible(chest, OWN_SWITCH_FILTERS)).toBe(true);
+  const own = ownSwitchFilters(filters.hiddenExpansions);
+  expect(isVisible(chest, own)).toBe(true);
+  expect(isVisible(toussaintChest, own)).toBe(false);
+  // One object per expansion choice, so the layer does not recluster on its own.
+  expect(ownSwitchFilters(filters.hiddenExpansions)).toBe(own);
 });

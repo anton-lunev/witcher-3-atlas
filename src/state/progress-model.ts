@@ -1,5 +1,12 @@
 import { Option, Schema } from "effect";
-import type { ContainerId, FeatureId, MerchantId, ObjectiveId, QuestId } from "../data/schema.ts";
+import type {
+  ContainerId,
+  FeatureId,
+  MerchantId,
+  ObjectiveId,
+  QuestId,
+  RegionId,
+} from "../data/schema.ts";
 
 const StoredEntry = Schema.Struct({
   manual: Schema.optionalKey(
@@ -85,6 +92,8 @@ export function readStoredProgress(raw: string | undefined): ProgressSnapshot {
 
 export const featureProgressKey = (id: FeatureId | MerchantId): string => `feature:${id}`;
 export const containerProgressKey = (id: ContainerId): string => `container:${id}`;
+// Every container key of a region starts with this: a container ID starts with its region.
+export const regionContainerPrefix = (region: RegionId): string => `container:${region}/`;
 export const questProgressKey = (id: QuestId): string => `quest:${id}`;
 export const objectiveProgressKey = (id: ObjectiveId): string => `objective:${id}`;
 

@@ -17,6 +17,7 @@ import {
   serve,
   wait,
 } from "../browser.ts";
+import { CATALOG_FILES } from "../agent/fixture.ts";
 import { featureJson as pin } from "../builders.ts";
 import {
   card,
@@ -556,8 +557,13 @@ test("a pin without a name of its own is searchable by its type", async () => {
   await expect.element(page.getByRole("option", { name: "Signpost" })).toBeVisible();
 });
 
-test("the search entries keep their identity when the camera moves", async () => {
-  const { router } = await openApp("/fixture-land?x=-100&y=-100&res=2");
+// The catalogue fixture's artwork stops at 1 m per pixel.
+test.each([
+  ["", FILES, 2],
+  [" with catalogue data", CATALOG_FILES, 1],
+])("the search entries keep their identity when the camera moves%s", async (_, files, res) => {
+  serve(files);
+  const { router } = await openApp(`/fixture-land?x=-100&y=-100&res=${res}`);
   await searchField().fill("crossing");
   await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
   const searchBox = vi.mocked(SearchBox);
@@ -574,7 +580,7 @@ test("the search entries keep their identity when the camera moves", async () =>
     search: (prev) => ({ ...prev, x: 100, y: 50 }),
     replace: true,
   });
-  await expect.poll(storedView).toEqual({ x: 100, y: 50, res: 2 });
+  await expect.poll(storedView).toEqual({ x: 100, y: 50, res });
   await expect.element(page.getByRole("option", { name: "Fixture Crossing" })).toBeVisible();
   expect(searchBox.mock.lastCall?.[0].entries).toBe(before?.[0].entries);
 });

@@ -23,6 +23,9 @@ import {
 } from "../open-app.ts";
 
 const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
+// docs/ui.md section 6.3: the panel fill reaches 8 px past the hints, and 32 px stay spare for longer labels.
+const HINT_FILL_PX = 8;
+const HINT_SPARE_PX = 32;
 const DOOR = "fixture-land/Entrance/fixture_house_door";
 const manifest = manifestOf("fixture-land", [
   { ...layerOf("regional"), resolutions: [1, 0.5] },
@@ -196,7 +199,10 @@ test.each([
       const rect = pair.getBoundingClientRect();
       expect(rect.top).toBe(bar.top);
       expect(rect.height).toBe(32);
-      expect(rect.left - bar.left - 8, "room for wider hint labels").toBeGreaterThanOrEqual(32);
+      expect(
+        rect.left - bar.left - HINT_FILL_PX,
+        "room for wider hint labels",
+      ).toBeGreaterThanOrEqual(HINT_SPARE_PX);
       expect(rect.right).toBeLessThanOrEqual(bar.right);
     }
     for (const panel of [
@@ -632,6 +638,22 @@ test.each([1024, 1100, 1223, 1280])(
     await expect.element(toggle).toBeVisible();
   },
 );
+
+test("below the desktop layout Space scrolls the page and stays off the World Map button", async () => {
+  await page.viewport(900, 800);
+  await mount("/fixture-land?x=-100&y=-150&res=0.5");
+  await expect.element(map()).toBeVisible();
+  await quiet();
+  const back = page.getByRole("link", { name: en.nav.worldMap, exact: true });
+  await expect.element(back).toBeVisible();
+  expect(back.element().hasAttribute("aria-keyshortcuts")).toBe(false);
+  blur();
+  const before = scrollY;
+  await userEvent.keyboard(" ");
+  await quiet();
+  expect(location.pathname).toBe("/fixture-land");
+  await expect.poll(() => scrollY).toBeGreaterThan(before);
+});
 
 test("the back control goes home, first in the header, with no key of its own", async () => {
   await page.viewport(1280, 800);

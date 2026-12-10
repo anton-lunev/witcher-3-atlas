@@ -6,7 +6,6 @@ import { type AreaRecord, discoverRegions, readAreas } from "../../tools/extract
 import { parseMovie } from "../../tools/extract/swf.ts";
 import {
   UNIVERSE_CLASS,
-  WorldViewMissing,
   buildWorldView,
   hubCamera,
   hubName,
@@ -20,7 +19,7 @@ import {
 } from "../../tools/fixtures/pin-symbols.ts";
 import { FIXTURE_PARTS } from "../../tools/fixtures/build.ts";
 import { writeMovie } from "../../tools/fixtures/write-swf.ts";
-import { readJson, sourceRow, withStageContext } from "./helpers.ts";
+import { caught, readJson, sourceRow, withStageContext } from "./helpers.ts";
 
 const movie = parseMovie(writeMovie(FIXTURE_WORLD_MOVIE), 10, "worldmap.redswf");
 const sources = { textures: new Map([[FIXTURE_TEXTURE.linkageName, FIXTURE_TEXTURE]]) };
@@ -104,9 +103,36 @@ test("a hub the game opens at a set place gets that place as the region page's c
 
 test("a movie without the universe map has no world view", () => {
   const plain = parseMovie(writeMovie(FIXTURE_MOVIE), 10, "worldmap.redswf");
-  expect(() => worldView(plain, sources, [])).toThrow(
-    new WorldViewMissing(`no class ${UNIVERSE_CLASS}`),
+  expect(caught(() => worldView(plain, sources, []))).toMatchObject({
+    _tag: "WorldViewMissing",
+    reason: `no class ${UNIVERSE_CLASS}`,
+  });
+});
+
+// The fixture movie's label field, with its alignment set.
+const alignedMovie = (align: number) =>
+  parseMovie(
+    writeMovie({
+      ...FIXTURE_WORLD_MOVIE,
+      characters: FIXTURE_WORLD_MOVIE.characters.map((character) =>
+        character.kind === "editText" && character.id === 34 ? { ...character, align } : character,
+      ),
+    }),
+    10,
+    "worldmap.redswf",
   );
+
+test("a right-aligned label keeps its alignment; centred and justified labels are no world view", () => {
+  const [hub] = worldView(alignedMovie(1), sources, [area("fixture_land")]).hubs;
+  expect(hub?.label).toEqual({ box: [-58, 32, 196, 36], align: "right", size: 26 });
+  for (const align of [2, 3]) {
+    expect(
+      caught(() => worldView(alignedMovie(align), sources, [area("fixture_land")])),
+    ).toMatchObject({
+      _tag: "WorldViewMissing",
+      reason: `fixture_land label has alignment ${align}, not left or right`,
+    });
+  }
 });
 
 test("the stage writes the pictures and the index, with the hub's name and its coverage row", async () => {

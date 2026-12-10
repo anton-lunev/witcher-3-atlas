@@ -205,7 +205,7 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
       "9000704": "Fixture Coin",
     },
   },
-  [REGION + FEATURED]: { ...containers, containers: [chest], floors: [] },
+  [REGION + FEATURED]: { ...containers, containers: [chest], floors: [], total: 2 },
   [FULL_REQUEST]: {
     ...containers,
     containers: [chest, barrel],

@@ -4,6 +4,7 @@ import { FloorId, InteriorFloor } from "../../src/data/schema.ts";
 import { isMapped, type MappedFloor } from "../../src/interiors/model.ts";
 import { floorsOfPins } from "../../tools/extract/interiors.ts";
 import {
+  alphaOf,
   bakeLevel,
   FLOOR_TOLERANCE_METRES,
   isStacked,
@@ -104,6 +105,17 @@ test("a pin is on a picture within a metre of a drawn pixel, not in its transpar
   expect(onPicture(room, { x: 0.75, y: 0 })).toBe(true);
   expect(onPicture(room, { x: 3, y: 0 })).toBe(false);
   expect(onPicture(room, { x: -20, y: 0 })).toBe(false);
+});
+
+test("a picture's alpha alone, a quarter of its bytes, puts a pin on it as the whole picture does", () => {
+  const room = piece("room", 0, 0, 0, 3, (x) => (x < 40 ? GREY : CLEAR));
+  const alpha = { floor: room.floor, picture: alphaOf(room.picture) };
+  expect(alpha.picture.rgba.length * 4).toBe(room.picture.rgba.length);
+  expect(alphaOf(alpha.picture)).toBe(alpha.picture);
+  const points = [-20, -2, -0.5, 0, 0.75, 1.5, 3, 20].map((x) => ({ x, y: 0 }));
+  expect(points.map((point) => onPicture(alpha, point))).toEqual(
+    points.map((point) => onPicture(room, point)),
+  );
 });
 
 test("pins and quest places share one floor rule: on the picture, else a floor without one", () => {
