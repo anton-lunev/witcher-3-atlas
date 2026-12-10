@@ -260,7 +260,7 @@
     "openInJournal": "Open in journal",
     "deselect": "Deselect quest",
     "numbered": "{{name}} ({{number}})",
-    "entry": "Journal entry {{number}}",
+    "part": "Part {{number}}",
     "samples": {
       "title": "The Fixture Errand",
       "objective": "Read the notice at the crossing."

@@ -246,13 +246,13 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     if (ids === undefined) titles.set(name, [entry.id]);
     else ids.push(entry.id);
   }
-  // Two journal quests can share a title (Toussaint's "Wine Wars: Belgaard"); each is numbered in
-  // the index's order, so every control keeps a name of its own.
+  // Two journal quests can share a title (Toussaint's "Wine Wars: Belgaard"); each is numbered by
+  // its part in story order, else the index's order, so every control keeps a name of its own.
   const duplicateNumber = (id: QuestId, name: string): string | undefined => {
     const ids = titles.get(name);
-    return ids === undefined || ids.length < 2
-      ? undefined
-      : formatNumber(ids.indexOf(id) + 1, i18n.language);
+    if (ids === undefined || ids.length < 2) return undefined;
+    const part = props.quests.quests.find((entry) => entry.id === id)?.part;
+    return formatNumber(part ?? ids.indexOf(id) + 1, i18n.language);
   };
   const markLabel = (id: QuestId, name: string): string => {
     const number = duplicateNumber(id, name);
@@ -264,14 +264,10 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     const number = duplicateNumber(id, name);
     return number === undefined ? undefined : t("quests.numbered", { name, number });
   };
-  // The suggested level tells two same-titled rows apart on screen.
+  // The part tells two same-titled rows apart on screen.
   const rowContext = (quest: Quest, name: string): string | undefined => {
     const number = duplicateNumber(quest.id, name);
-    if (number === undefined) return undefined;
-    return (
-      questLevelText(quest, props.quests, props.strings, i18n.language) ??
-      t("quests.entry", { number })
-    );
+    return number === undefined ? undefined : t("quests.part", { number });
   };
   const onBack = () => props.onSelect(undefined);
   const groups = QuestType.literals

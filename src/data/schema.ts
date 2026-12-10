@@ -425,6 +425,9 @@ export const Quest = Schema.Struct({
   after: Schema.optionalKey(
     Schema.NonEmptyArray(Schema.Struct({ quest: QuestId, titleStringId: StringId })),
   ),
+  // Among the region's quests of one title, its place in story order from 1
+  // (docs/data-sources.md, Parts of one title).
+  part: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
 });
 export type Quest = typeof Quest.Type;
 

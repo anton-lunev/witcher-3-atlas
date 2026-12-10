@@ -277,7 +277,6 @@ export default interface Resources {
       "back": "All quests",
       "deselect": "Deselect quest",
       "empty": "This region has no quests.",
-      "entry": "Journal entry {{number}}",
       "heading": "Quest journal",
       "hiddenEntries_one": "{{count}} later journal entry is hidden.",
       "hiddenEntries_other": "{{count}} later journal entries are hidden.",
@@ -305,6 +304,7 @@ export default interface Resources {
       "none": "No quests match the filters.",
       "numbered": "{{name}} ({{number}})",
       "openInJournal": "Open in journal",
+      "part": "Part {{number}}",
       "reveal": "Reveal later stages",
       "samples": {
         "objective": "Read the notice at the crossing.",

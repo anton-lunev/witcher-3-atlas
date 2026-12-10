@@ -693,6 +693,48 @@ export function readStartWalks(
   return walks;
 }
 
+const QUEST_START_BLOCK = "CQuestStartBlock";
+
+/**
+ * For each quest of `questGuids`, the fewest connections from a quest graph's start block to a
+ * block that activates one of its entries. It orders two journals of one title that no success
+ * links: the game's mq7006 activates "There Can Be Only One" part 1 at step 13 and part 2 at 14.
+ */
+export function readActivationSteps(
+  graphs: QuestGraphs,
+  questGuids: ReadonlySet<string>,
+): ReadonlyMap<string, number> {
+  const roots: Array<string> = [];
+  const activates = new Map<string, ReadonlySet<string>>();
+  for (const [path, { resource }] of graphs.files) {
+    for (const chunk of resource.chunks) {
+      const key = blockKey(path, chunk.index);
+      if (graphs.block(key) === undefined) continue;
+      if (chunk.className === QUEST_START_BLOCK) roots.push(key);
+      if (chunk.className !== JOURNAL_QUEST_BLOCK) continue;
+      if (!graphs.previous(key).some(({ socket }) => socket === "Activate")) continue;
+      const quests = questsOf(resource, chunk, questGuids);
+      if (quests !== undefined) activates.set(key, quests);
+    }
+  }
+  const steps = new Map<string, number>();
+  const seen = new Set(roots);
+  let frontier = roots;
+  for (let step = 1; frontier.length > 0; step++) {
+    const next: Array<string> = [];
+    for (const key of frontier) {
+      for (const { to } of graphs.next(key)) {
+        if (seen.has(to)) continue;
+        seen.add(to);
+        next.push(to);
+        for (const quest of activates.get(to) ?? []) if (!steps.has(quest)) steps.set(quest, step);
+      }
+    }
+    frontier = next;
+  }
+  return steps;
+}
+
 /** Each block that activates a community story phase, to the communities and phases it activates. */
 export function readPhaseSetters(
   graphs: QuestGraphs,

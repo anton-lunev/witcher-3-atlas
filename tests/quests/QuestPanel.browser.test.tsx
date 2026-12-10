@@ -136,18 +136,30 @@ test("quests are grouped under a header per type, which closes and opens its gro
   await expect.element(page.getByRole("button", { name: "The Fixture Contract" })).toBeVisible();
 });
 
-test("two quests with one title each keep a name of their own and a line that tells them apart", async () => {
-  await show(undefined, vi.fn(), vi.fn(), {
-    ...strings,
-    strings: { ...strings.strings, [index.quests[1]!.titleStringId]: "The Fixture Errand" },
-  });
-  const names = [1, 2].map((number) => `The Fixture Errand (${number})`);
-  for (const [at, name] of names.entries()) {
+test("two quests with one title are numbered by part in story order, with a line that says the part", async () => {
+  const [first, second, ...rest] = index.quests;
+  // The index lists the later part first; its number follows the story, not the list.
+  const parts = { ...index, quests: [{ ...first!, part: 2 }, { ...second!, part: 1 }, ...rest] };
+  const onSelect = vi.fn();
+  await show(
+    undefined,
+    onSelect,
+    vi.fn(),
+    { ...strings, strings: { ...strings.strings, [second!.titleStringId]: "The Fixture Errand" } },
+    parts,
+  );
+  for (const [quest, number] of [
+    [first!, 2],
+    [second!, 1],
+  ] as const) {
+    const name = `The Fixture Errand (${number})`;
     const row = page.getByRole("button", { name, exact: true });
     await expect.element(row).toBeVisible();
     await expect
-      .element(row.getByText(en.quests.entry.replace("{{number}}", String(at + 1))))
+      .element(row.getByText(en.quests.part.replace("{{number}}", String(number))))
       .toBeVisible();
+    await row.click();
+    expect(onSelect).toHaveBeenLastCalledWith(quest.id);
     await expect
       .element(
         page.getByRole("checkbox", {
