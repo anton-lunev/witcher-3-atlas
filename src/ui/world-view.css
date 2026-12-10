@@ -31,8 +31,8 @@
   content: "";
   position: absolute;
   pointer-events: none;
-  inset: min(0px, var(--label-top)) min(0px, calc(100% - var(--label-left) - var(--label-width)))
-    min(0px, calc(100% - var(--label-top) - var(--label-height))) min(0px, var(--label-left));
+  inset: min(0%, var(--label-top)) min(0%, calc(100% - var(--label-left) - var(--label-width)))
+    min(0%, calc(100% - var(--label-top) - var(--label-height))) min(0%, var(--label-left));
   outline: var(--w3-focus-width) solid var(--ring);
   outline-offset: var(--w3-focus-offset);
 }
