@@ -27,6 +27,7 @@ import type { Game } from "./game.ts";
 import { byKey, stableJson } from "./json.ts";
 import type { LayerEntity, LayerVisitor } from "./layers.ts";
 import type { StringTable } from "./locales.ts";
+import { chainLevels } from "../../src/quests/chain-levels.ts";
 import { readQuestLevels } from "./quest-levels.ts";
 import { guaranteedEntries } from "./containers.ts";
 import type { LootIndex } from "./loot.ts";
@@ -51,6 +52,7 @@ import {
   preferBooks,
   readStartMarkers,
   readActivationSteps,
+  readObjectiveSteps,
   readStartWalks,
   storyPhaseBefore,
 } from "./quest-starts.ts";
@@ -156,6 +158,8 @@ export interface QuestSources {
   readonly walks: ReadonlyMap<string, QuestWalk>;
   /** The fewest graph connections from a start block to each quest's activation, by quest GUID. */
   readonly steps?: ReadonlyMap<string, number>;
+  /** Per quest GUID, the fewest graph connections to each objective's activation, by objective GUID. */
+  readonly objectiveSteps?: ReadonlyMap<string, ReadonlyMap<string, number>>;
   /** The story phase activated before a block for a spawned quest giver, by `startKey`. */
   readonly phases: ReadonlyMap<string, StoryPhaseRef>;
   /** The community entities of the quest givers as merchant sources, for the merchants resolver. */
@@ -600,9 +604,23 @@ export function readQuestSources(game: Game, regions: ReadonlyArray<RegionSource
     levels: readQuestLevels(game),
     walks,
     steps: readActivationSteps(graphs, guids),
+    objectiveSteps: readObjectiveSteps(graphs, guids, objectiveOwners(journals)),
     phases,
     givers: readGivers(game, spawns, tags),
   };
+}
+
+/** Each objective GUID that one journal alone holds, to that journal's GUID. */
+function objectiveOwners(journals: ReadonlyArray<JournalQuest>): ReadonlyMap<string, string> {
+  const owners = new Map<string, string | undefined>();
+  for (const journal of journals) {
+    for (const objective of journal.phases.flat()) {
+      owners.set(objective.guid, owners.has(objective.guid) ? undefined : journal.guid);
+    }
+  }
+  return new Map(
+    [...owners].flatMap(([guid, owner]) => (owner === undefined ? [] : [[guid, owner]])),
+  );
 }
 
 /** The key of the story phase of the giver `tag` at `block`. */
@@ -692,6 +710,28 @@ class Tally {
   }
 }
 
+/**
+ * Each objective's place in play order (docs/data-sources.md, Objective play order): by the
+ * graph's depths, then the objectives the graph never reaches in journal order: a guess placed
+ * late cannot pull a late step forward. `ranks` is undefined when the graph reaches none.
+ */
+export function playOrderOf(
+  steps: ReadonlyMap<string, number> | undefined,
+  guids: ReadonlyArray<string>,
+): { readonly reached: number; readonly ranks: ReadonlyArray<number> | undefined } {
+  const depths = guids.map((guid) => steps?.get(guid));
+  const reached = depths.filter((depth) => depth !== undefined).length;
+  const keys = depths.map((depth, order) => ({ key: depth ?? Infinity, order }));
+  if (reached === 0) return { reached, ranks: undefined };
+  const ranks = Array.from({ length: guids.length }, () => 0);
+  keys
+    .toSorted((a, b) => a.key - b.key || a.order - b.order)
+    .forEach(({ order }, rank) => {
+      ranks[order] = rank;
+    });
+  return { reached, ranks };
+}
+
 /** One tally per quest family. */
 class QuestTallies {
   readonly quests = new Tally();
@@ -752,6 +792,8 @@ export function resolveQuests(
   const { sources, places, features, floorAt } = input;
   const tallies = new QuestTallies();
   const { quests, objectives, pins } = tallies;
+  const questOrder = new Tally();
+  const objectiveOrder = new Tally();
   const unresolved: Array<UnresolvedRow> = [];
   const listed = (id: number | undefined): id is number =>
     id !== undefined && english.strings.has(id);
@@ -1140,6 +1182,18 @@ export function resolveQuests(
     );
   };
 
+  // The level a quest without one sorts by, through its chain in every region (docs/data-sources.md,
+  // Chain level).
+  const chained = chainLevels(
+    sources.journals
+      .filter((journal) => listed(journal.titleStringId))
+      .map((journal) => ({
+        id: journal.guid,
+        level: sources.levels.get(journal.baseName),
+        after: [...afterOf(journal).map(({ quest }) => String(quest)), ...earlierParts(journal)],
+      })),
+  );
+
   const listedQuests: Array<Quest> = [];
   for (const journal of sources.journals) {
     if (journal.area === undefined || sources.areas.get(journal.area) !== region.id) {
@@ -1158,6 +1212,7 @@ export function resolveQuests(
     }
     quests.emitted++;
     const questObjectives: Array<QuestObjective> = [];
+    const objectiveGuids: Array<string> = [];
     let stage = 0;
     for (const phase of journal.phases) {
       let branch = 0;
@@ -1195,6 +1250,7 @@ export function resolveQuests(
             );
           }
         }
+        objectiveGuids.push(objective.guid);
         questObjectives.push({
           id,
           order: questObjectives.length,
@@ -1209,11 +1265,29 @@ export function resolveQuests(
         stage++;
       }
     }
+    const played = playOrderOf(sources.objectiveSteps?.get(journal.guid), objectiveGuids);
+    objectiveOrder.found += questObjectives.length;
+    objectiveOrder.emitted += played.reached;
+    if (played.reached < questObjectives.length) {
+      objectiveOrder.skip("not-reached-by-graph", questObjectives.length - played.reached);
+    }
+    questOrder.found++;
+    if (questObjectives.length === 0) questOrder.skip("no-objectives");
+    else if (played.reached === questObjectives.length) questOrder.emitted++;
+    else questOrder.skip(played.reached === 0 ? "journal-order" : "partly-journal-order");
+    const orderedObjectives =
+      played.ranks === undefined
+        ? questObjectives
+        : questObjectives.map((objective, index) => ({
+            ...objective,
+            playOrder: played.ranks?.[index] ?? index,
+          }));
     const markerStarts = startsOf(journal.guid);
     const starts = [...markerStarts, ...clueStartsOf(journal, markerStarts)];
     const after = afterOf(journal);
     const [firstAfter, ...moreAfter] = after;
     const level = sources.levels.get(journal.baseName);
+    const chainLevel = level === undefined ? chained.get(journal.guid) : undefined;
     const [firstDescription, ...moreDescriptions] = journal.descriptionStringIds
       .filter(listed)
       .map((id) => decodeStringId(String(id)));
@@ -1224,9 +1298,10 @@ export function resolveQuests(
       expansion: journal.expansion,
       journal: { bundle: journal.bundle, depotPath: journal.depotPath },
       starts,
-      objectives: questObjectives,
+      objectives: orderedObjectives,
       ...(firstAfter === undefined ? {} : { after: [firstAfter, ...moreAfter] }),
       ...(level === undefined ? {} : { level }),
+      ...(chainLevel === undefined ? {} : { chainLevel }),
       ...(firstDescription === undefined
         ? {}
         : { descriptionStringIds: [firstDescription, ...moreDescriptions] }),
@@ -1276,7 +1351,12 @@ export function resolveQuests(
   }
   return {
     index: { region: region.id, quests: numbered },
-    rows: [...tallies.rows(region.id), starts.row("quest-starts-placed", region.id)],
+    rows: [
+      ...tallies.rows(region.id),
+      starts.row("quest-starts-placed", region.id),
+      questOrder.row("quest-play-order", region.id),
+      objectiveOrder.row("quest-objective-play-order", region.id),
+    ],
     unresolved,
   };
 }

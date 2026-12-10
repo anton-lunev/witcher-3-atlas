@@ -77,16 +77,6 @@ const ALLOWLIST: readonly AllowEntry[] = [
   },
   {
     file: "src/routes/Region.tsx",
-    value: "[1fr_auto]",
-    reason: "Let the tracker share its title row with the journal toggle.",
-  },
-  {
-    file: "src/routes/Region.tsx",
-    value: "[var(--spacing-w3-tracker-title)_minmax(0,1fr)]",
-    reason: "Reserve the title row and give the scrolling tracker objectives the remaining height.",
-  },
-  {
-    file: "src/routes/Region.tsx",
     value: "[1914px]",
     reason: "Below this stage width the card and journal need vertical clearance.",
   },

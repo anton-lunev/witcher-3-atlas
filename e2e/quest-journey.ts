@@ -18,6 +18,8 @@ export interface JourneyValues {
   readonly search: string;
   /** The text of the objective that lies on a floor of an interior. */
   readonly indoor: string;
+  /** An objective the journal hides until the reader reveals the later stages; by default `indoor`. */
+  readonly hidden?: string;
   /** The fixture's entrance the indoor objective sends the map to, and where it is. */
   readonly entrance?: { readonly id: string; readonly x: number; readonly y: number };
 }
@@ -90,13 +92,16 @@ export async function questJourney(
   await page.keyboard.press("Enter");
   await expect.poll(() => param(page, "quest")).toBe(quest);
   await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
-  await expect(page.getByText(indoor, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(values.hidden ?? indoor, { exact: true })).toHaveCount(0);
   await after("1-quest");
 
   // Reveal, then select the indoor objective: the map goes to its entrance.
   await page.getByRole("button", { name: en.quests.reveal }).click();
   const objective = page.getByRole("button", { name: indoor, exact: true });
   await expect(objective).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: values.hidden ?? indoor, exact: true }),
+  ).toBeVisible();
   await after("2-revealed");
   await objective.click();
   if (entrance === undefined) {

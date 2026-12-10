@@ -520,3 +520,37 @@ test("a quest chosen in the world view's search opens its region with the journa
     .toBeVisible();
   localStorage.removeItem("atlas.questJournal");
 });
+
+test("a quest chosen in the world view's search reads in play order and fits the map to it", async () => {
+  // The graph plays the orchard before the notice, whatever the journal lists first.
+  const played = Schema.encodeSync(QuestIndex)({
+    ...index,
+    quests: index.quests.map((quest) =>
+      quest.id !== Q1
+        ? quest
+        : {
+            ...quest,
+            objectives: quest.objectives.map((objective, order) => ({
+              ...objective,
+              playOrder: order === 0 ? 1 : order === 1 ? 0 : order,
+            })),
+          },
+    ),
+  });
+  serve({ ...SEARCHABLE, "/data/regions/fixture-land/quests.0123456789abcdef.json": played });
+  await openApp("/");
+  await field().fill("errand");
+  await resultOption("The Fixture Errand").click();
+  await expect.poll(() => new URLSearchParams(location.search).get("quest")).toBe(Q1);
+  const journal = page.getByRole("region", { name: en.quests.heading });
+  const orchard = journal.getByRole("button", { name: "Search the old orchard." });
+  const notice = journal.getByRole("button", { name: "Read the notice at the crossing." });
+  await expect.element(orchard).toBeVisible();
+  expect(
+    orchard.element().compareDocumentPosition(notice.element()) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  // The shown objectives span (60, -60) to (145, -55): the camera moves onto them.
+  await expect
+    .poll(() => Number(new URLSearchParams(location.search).get("x")))
+    .toBeGreaterThan(50);
+});

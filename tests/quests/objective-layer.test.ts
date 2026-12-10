@@ -36,6 +36,7 @@ test("a search area is a circle of its radius in metres", () => {
   expect(drawn(layer)).toEqual([
     "1 point point 60,-60",
     "2 area circle 120,-80 r25",
+    "3 point point 170,-170",
     "start point point 60,-60",
   ]);
 });
