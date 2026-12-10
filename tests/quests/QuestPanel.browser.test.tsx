@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { QuestId } from "../../src/data/schema.ts";
+import { QuestId, QuestIndex, StringsFile } from "../../src/data/schema.ts";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
@@ -184,6 +184,48 @@ test("a chosen quest shows only its first stage until it is revealed", async () 
   await expect
     .element(page.getByRole("button", { name: en.quests.reveal }))
     .not.toBeInTheDocument();
+});
+
+test("a chosen quest shows its level and its first journal entry, the later ones once revealed", async () => {
+  const described = Schema.decodeSync(QuestIndex)({
+    ...Schema.encodeSync(QuestIndex)(index),
+    levelLabelStringId: "9000420",
+    quests: Schema.encodeSync(QuestIndex)(index).quests.map((quest) =>
+      quest.id === Q1
+        ? {
+            ...quest,
+            objectives: quest.objectives.slice(0, 2),
+            level: 7,
+            descriptionStringIds: ["9000417", "9000418"],
+          }
+        : quest,
+    ),
+  });
+  await show(
+    q1,
+    vi.fn(),
+    vi.fn(),
+    Schema.decodeSync(StringsFile)({
+      locale: "en",
+      strings: {
+        ...Schema.encodeSync(StringsFile)(strings).strings,
+        "9000417": "A notice<br>asks for <i>help</i>.",
+        "9000418": "The miller wants the orchard.",
+        "9000420": "Suggested level",
+      },
+    }),
+    described,
+  );
+  await expect.element(page.getByText("Suggested level 7")).toBeVisible();
+  const first = page.getByText(/^A notice/);
+  await expect.element(first).toBeVisible();
+  expect(first.element().textContent).toBe("A notice\nasks for help.");
+  await expect.element(page.getByText("The miller wants the orchard.")).not.toBeInTheDocument();
+  await expect
+    .element(page.getByText(en.quests.hiddenEntries_one.replace("{{count}}", "1")))
+    .toBeVisible();
+  await reveal();
+  await expect.element(page.getByText("The miller wants the orchard.")).toBeVisible();
 });
 
 test("a revealed quest stays revealed after a remount", async () => {

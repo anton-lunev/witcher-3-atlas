@@ -21,7 +21,8 @@ export default interface Resources {
     "feature": {
       "card": "Selected place",
       "close": "Deselect place",
-      "open": "Open floor plan"
+      "open": "Open floor plan",
+      "quests": "Quests that start here"
     },
     "filters": {
       "categories": "Categories",
@@ -81,10 +82,15 @@ export default interface Resources {
     "notFound": {
       "message": "There is no page at this address."
     },
+    "pin": {
+      "hollowTree": "Hollow tree"
+    },
     "quests": {
       "back": "All quests",
       "empty": "This region has no quests.",
       "heading": "Quest journal",
+      "hiddenEntries_one": "{{count}} later journal entry is hidden.",
+      "hiddenEntries_other": "{{count}} later journal entries are hidden.",
       "hidden_one": "{{count}} later objective is hidden.",
       "hidden_other": "{{count}} later objectives are hidden.",
       "journalGroups": "Journal sections",

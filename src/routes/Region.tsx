@@ -509,6 +509,7 @@ function RegionPage(): ReactNode {
             <FeatureCard
               ref={revealOnPhone}
               title={selectedLabel}
+              feature={selected}
               onOpen={
                 selectedFloor === undefined
                   ? undefined

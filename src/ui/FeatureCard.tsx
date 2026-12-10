@@ -1,6 +1,23 @@
+import { Schema } from "effect";
 import { use, type MouseEventHandler, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
+import {
+  DEFAULT_LOCALE,
+  legendAtom,
+  questsAtom,
+  stringsAtom,
+  successOf,
+  useDataAtom,
+} from "../data/atlas-data.ts";
+import {
+  featureDescription,
+  plainGameText,
+  questLevelText,
+  questsStartedAt,
+  textOf,
+} from "../data/names.ts";
+import { RegionId, type Feature } from "../data/schema.ts";
 import { PANEL, TEXT_BUTTON } from "./classes.ts";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
 
@@ -9,6 +26,7 @@ export function FeatureCard({
   ...props
 }: {
   readonly title: string;
+  readonly feature?: Feature | undefined;
   readonly onOpen: MouseEventHandler<HTMLElement> | undefined;
   readonly onClose: () => void;
   readonly ref?: Ref<HTMLElement>;
@@ -35,7 +53,8 @@ export function FeatureCard({
           {props.title}
         </h3>
       </div>
-      <div className="mt-9.5 mb-4 flex min-h-12 flex-wrap items-start justify-center gap-3 px-2.5">
+      {props.feature === undefined ? null : <FeatureDetails feature={props.feature} />}
+      <div className="mt-9.5 mb-4 flex min-h-12 flex-wrap items-start justify-center gap-3 px-2.5 [[data-details]+&]:mt-4">
         {props.onOpen === undefined ? null : (
           <Button className={TEXT_BUTTON} aria-haspopup="dialog" onClick={props.onOpen}>
             {t("feature.open")}
@@ -46,5 +65,46 @@ export function FeatureCard({
         </Button>
       </div>
     </section>
+  );
+}
+
+const regionOfFeature = (feature: Feature): RegionId =>
+  Schema.decodeSync(RegionId)(feature.id.slice(0, feature.id.indexOf("/")));
+
+function FeatureDetails({ feature }: { readonly feature: Feature }): ReactNode {
+  const { t, i18n } = useTranslation();
+  const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
+  const legend = successOf(useDataAtom(legendAtom));
+  const quests = successOf(useDataAtom(questsAtom(regionOfFeature(feature))));
+  const description = featureDescription(feature, strings, legend);
+  const started = (quests === undefined ? [] : questsStartedAt(quests.quests, feature.id)).flatMap(
+    (quest) => {
+      const title = textOf(strings, quest.titleStringId);
+      if (title === undefined || quests === undefined) return [];
+      return [{ quest, title, level: questLevelText(quest, quests, strings, i18n.language) }];
+    },
+  );
+  if (description === undefined && started.length === 0) return null;
+  // The description sits 4 px under the delimiter (docs/ui.md §6.8).
+  return (
+    <div data-details className="mt-3.25 flex flex-col items-center gap-2 px-3.5 text-center">
+      {description === undefined ? null : (
+        <p className="whitespace-pre-line text-w3-body w3-type-body">
+          {plainGameText(description)}
+        </p>
+      )}
+      {started.length === 0 ? null : (
+        <ul aria-label={t("feature.quests")} className="flex flex-col items-center gap-1">
+          {started.map(({ quest, title, level }) => (
+            <li key={quest.id} className="flex flex-col items-center">
+              <span className="text-w3-body w3-type-body">{title}</span>
+              {level === undefined ? null : (
+                <span className="text-w3-title w3-type-counter">{level}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

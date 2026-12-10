@@ -65,7 +65,10 @@ test("the run writes the pin symbols and names them in atlas.json", () => {
   expect(file.spriteClass).toBe("panel_worldmap_fla.PinIcon_122");
   expect(file.symbols.map((symbol) => [symbol.id, symbol.viewBox])).toEqual([
     ["ArmorRepairTable", [-25, -43, 75, 68]],
+    ["Beehive", [-160, -160, 320, 320]],
+    ["Container", [-50, -50, 100, 100]],
     ["Entrance", [-20, -20, 40, 40]],
+    ["HollowTree", [-50, -50, 100, 100]],
     ["QuestReturn", [16, 16, 184, 328]],
     ["RoadSign", [-100, -100, 200, 200]],
     ["Whetstone", [-50, -50, 120, 60]],
@@ -111,8 +114,8 @@ test("the pictures sit in JPEXS's pin box with the anchor where the old canvas d
 test("the coverage report counts the frames and names the pin type without a symbol", () => {
   expect(sourceRow(coverage, "pin-symbols", undefined)).toEqual({
     family: "pin-symbols",
-    found: 5,
-    emitted: 5,
+    found: 6,
+    emitted: 6,
     skipped: [],
   });
   expect(coverage.unresolved.filter((row) => row.kind.startsWith("pin-symbol"))).toEqual([
@@ -172,8 +175,8 @@ test("the skipped frames reach the coverage report merged and sorted by reason",
     await buildPinSymbols({ ...context, game }, []);
     expect(sourceRow(context.coverage.build("0.0.0.1"), "pin-symbols", undefined)).toEqual({
       family: "pin-symbols",
-      found: 5,
-      emitted: 3,
+      found: 6,
+      emitted: 4,
       skipped: [
         { reason: "bitmap fill", count: 1 },
         { reason: "label not a symbol id", count: 1 },

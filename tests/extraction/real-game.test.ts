@@ -402,7 +402,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         emitted: 10,
         skipped: [{ reason: "world file not in the build", count: 1 }],
       },
-      { family: "pin-types", found: 32, emitted: 32, expected: 32, skipped: [] },
+      { family: "pin-types", found: 34, emitted: 34, expected: 34, skipped: [] },
       { family: "pins", found: 1060, emitted: 1060, expected: 1060, skipped: [] },
       { family: "pins", region: "island-of-mist", found: 0, emitted: 0, skipped: [] },
       { family: "pins", region: "kaer-morhen", found: 58, emitted: 58, skipped: [] },
@@ -412,7 +412,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       { family: "pins", region: "velen-novigrad", found: 419, emitted: 419, skipped: [] },
       { family: "pins", region: "vizima", found: 1, emitted: 1, skipped: [] },
       { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
-      { family: "strings", found: 1933, emitted: 1933, skipped: [] },
+      { family: "strings", found: 2854, emitted: 2854, skipped: [] },
     ]);
     expect(coverage.collisions).toHaveLength(7);
     expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(19);
@@ -434,17 +434,68 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       },
     ]);
 
-    expect(Object.keys(strings.strings)).toHaveLength(1933);
+    expect(Object.keys(strings.strings)).toHaveLength(2854);
     expect(strings.strings).toMatchObject({
       "1079710": "Downwarren",
       "1079778": "Velen - No Man's Land",
     });
 
     const legend = Schema.decodeUnknownSync(LegendFile)(readJson(join(first, entry.legend)));
-    expect(legend.pinTypes).toHaveLength(32);
+    expect(legend.pinTypes).toHaveLength(34);
     expect(
       legend.pinTypes.filter((row) => row.nameStringId === undefined).map((row) => row.pinType),
-    ).toEqual(["Teleport"]);
+    ).toEqual(["HollowTree", "Teleport"]);
+    expect(
+      legend.pinTypes
+        .filter((row) => row.descriptionStringId === undefined)
+        .map((row) => row.pinType),
+    ).toEqual(["Beehive", "Teleport"]);
+    const row = (type: string) => legend.pinTypes.find((each) => each.pinType === type);
+    expect([
+      textOf(strings, row("Beehive")?.nameStringId),
+      textOf(strings, row("HollowTree")?.descriptionStringId),
+      textOf(strings, row("RoadSign")?.descriptionStringId),
+    ]).toEqual(["Honeycomb", "Might contain useful items.", expect.any(String)]);
+    expect(
+      coverage.sources
+        .filter((row) => row.family.startsWith("collectibles-"))
+        .map(({ family, region, found, emitted, skipped }) => [
+          family,
+          region,
+          found,
+          emitted,
+          skipped,
+        ]),
+    ).toEqual([
+      [
+        "collectibles-Beehive",
+        undefined,
+        125,
+        123,
+        [{ reason: "layer group hidden at start", count: 2 }],
+      ],
+      [
+        "collectibles-Beehive",
+        "velen-novigrad",
+        125,
+        123,
+        [{ reason: "layer group hidden at start", count: 2 }],
+      ],
+      [
+        "collectibles-HollowTree",
+        undefined,
+        217,
+        215,
+        [{ reason: "layer group hidden at start", count: 2 }],
+      ],
+      [
+        "collectibles-HollowTree",
+        "velen-novigrad",
+        217,
+        215,
+        [{ reason: "layer group hidden at start", count: 2 }],
+      ],
+    ]);
     expect(
       [
         "RoadSign",
@@ -485,7 +536,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       recordIndex: 0,
     });
     const ids = pins.symbols.map((symbol) => symbol.id);
-    expect(ids.length).toBe(136);
+    // The movie's 136 frames, and the two collectibles drawn from other art.
+    expect(ids.length).toBe(138);
     // Each symbol's pictures at the map's and the legend's scale, one file per pixel ratio.
     for (const symbol of pins.symbols) {
       for (const file of [...symbol.map.files, ...symbol.legend.files]) {
@@ -501,7 +553,9 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       ...(fonts === undefined ? {} : { fonts }),
     });
     game.close();
-    expect(symbols.map((symbol) => symbol.id)).toEqual(ids);
+    expect([...symbols.map((symbol) => symbol.id), "Beehive", "HollowTree"].toSorted()).toEqual(
+      ids,
+    );
     const layers = symbols.flatMap((symbol) => symbol.layers);
     const drawn = layers.flatMap((layer) =>
       layer._tag === "Clip" || layer._tag === "Filter" ? layer.layers : [layer],
@@ -896,6 +950,15 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       Unresolved: 217,
     });
     expect(unresolved.filter(({ kind }) => kind === "quest-start")).toHaveLength(40);
+    expect(sources.levels.size).toBe(355);
+    expect(index.quests.filter((quest) => quest.level !== undefined)).toHaveLength(168);
+    expect(index.quests.filter((quest) => quest.descriptionStringIds !== undefined)).toHaveLength(
+      184,
+    );
+    const familyMatters = index.quests.find(
+      (quest) => english.strings.get(Number(quest.titleStringId)) === "Family Matters",
+    );
+    expect([familyMatters?.level, familyMatters?.descriptionStringIds?.length]).toEqual([6, 9]);
     const positions = index.quests.flatMap((quest) => [
       ...markersOf(
         quest.id,

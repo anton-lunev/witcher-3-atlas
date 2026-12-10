@@ -14,6 +14,9 @@ const IDS: Readonly<Record<string, string>> = {
   map_category_general: "9000210",
   map_category_exploration: "9000211",
   map_category_buffs: "9000212",
+  map_description_roadsign: "9000202",
+  map_description_container: "9000203",
+  item_name_honeycomb: "9000204",
 };
 const asked: Array<string> = [];
 const useKey = (key: string): StringId | undefined => {
@@ -38,7 +41,7 @@ test("the legend lists each pin type once, sorted, with the name its key resolve
     { pinType: "Entrance", nameStringId: "9000200" },
     { pinType: "PlayerStash", nameStringId: "9000300" },
     { pinType: "PlayerStashDiscoverable", nameStringId: "9000300" },
-    { pinType: "RoadSign", nameStringId: "9000201" },
+    { pinType: "RoadSign", nameStringId: "9000201", descriptionStringId: "9000202" },
     { pinType: "Whetstone" },
   ]);
   expect(legend.categories).toEqual(CATEGORY_ROWS);
@@ -51,6 +54,17 @@ test("the legend lists each pin type once, sorted, with the name its key resolve
   ]);
 });
 
+test("a type takes the description its name key implies, and a collectible its own keys", () => {
+  const { legend } = legendFor(["RoadSign", "Whetstone", "HollowTree", "Beehive"], useKey);
+  expect(legend.pinTypes).toEqual([
+    { pinType: "Beehive", nameStringId: "9000204" },
+    { pinType: "HollowTree", descriptionStringId: "9000203" },
+    { pinType: "RoadSign", nameStringId: "9000201", descriptionStringId: "9000202" },
+    { pinType: "Whetstone" },
+  ]);
+  expect(asked).toContain("map_description_whetstone");
+});
+
 test("a type the atlas does not know is written, drawn under other and reported", () => {
   const dataDir = emptyDir();
   const coverage = createCoverage();
@@ -58,7 +72,7 @@ test("a type the atlas does not know is written, drawn under other and reported"
   expect(name).toMatch(/^legend\.[0-9a-f]{16}\.json$/);
   const legend = Schema.decodeUnknownSync(LegendFile)(readJson(join(dataDir, name)));
   expect(legend.pinTypes).toEqual([
-    { pinType: "RoadSign", nameStringId: "9000201" },
+    { pinType: "RoadSign", nameStringId: "9000201", descriptionStringId: "9000202" },
     { pinType: "Zeppelin" },
   ]);
   expect(coverage.build("0.0.0.1").unresolved).toEqual([
@@ -77,9 +91,11 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
   expect(legend).toEqual({
     pinTypes: [
       { pinType: "ArmorRepairTable" },
+      { pinType: "Beehive", nameStringId: "9000600" },
       { pinType: "Entrance", nameStringId: "9000200" },
+      { pinType: "HollowTree", descriptionStringId: "9000601" },
       { pinType: "NoticeBoard" },
-      { pinType: "RoadSign", nameStringId: "9000201" },
+      { pinType: "RoadSign", nameStringId: "9000201", descriptionStringId: "9000603" },
       { pinType: "Whetstone" },
     ],
     categories: CATEGORY_ROWS,
@@ -109,5 +125,13 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
     "9000411": "Check the ferry landing.",
     "9000413": "The Fixture Contract",
     "9000414": "Track the beast.",
+    "9000417": "A notice at the crossing<br>asks for a helping hand.",
+    "9000418": "The miller and the baker each want the orchard.",
+    "9000419": "Something has been taking sheep.",
+    "9000420": "Suggested level",
+    "9000600": "Honeycomb",
+    "9000601": "Something may be stored inside.",
+    "9000602": "Two fixture roads meet here.<br><font color='#ffffff'>Travel</font> starts here.",
+    "9000603": "A place to travel from.",
   });
 });

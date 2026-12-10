@@ -10,6 +10,7 @@ import type {
   QuestLocation,
   QuestObjective,
   QuestType,
+  StringId,
   StringsFile,
   WorldPosition,
 } from "../data/schema.ts";
@@ -58,6 +59,12 @@ export function visibleObjectives(quest: Quest, revealed: boolean): ReadonlyArra
 
 export function hiddenCount(quest: Quest, revealed: boolean): number {
   return quest.objectives.length - visibleObjectives(quest, revealed).length;
+}
+
+// The journal's first entry opens the quest; the later ones tell how it goes.
+export function visibleDescriptions(quest: Quest, revealed: boolean): ReadonlyArray<StringId> {
+  const all = quest.descriptionStringIds ?? [];
+  return revealed ? all : all.slice(0, 1);
 }
 
 function sameMarker(left: Marker, right: Marker): boolean {

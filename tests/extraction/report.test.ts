@@ -88,7 +88,7 @@ const input = {
 test("each family gets a total row with the expected count for a known build", () => {
   const report = buildCoverage(input);
   expect(report.sources).toEqual([
-    { family: "pin-types", found: 31, emitted: 31, expected: 32, skipped: [] },
+    { family: "pin-types", found: 31, emitted: 31, expected: 34, skipped: [] },
     {
       family: "pins",
       found: 727,
@@ -132,7 +132,7 @@ test("EXPECTED holds the counts of the data sources document", () => {
   expect(EXPECTED).toEqual({
     "5.0.0.1145604": {
       pins: 1060,
-      "pin-types": 32,
+      "pin-types": 34,
       "regional-tiles": 838,
       "outdoor-tiles": 1610,
       "interior-textures": 1025,

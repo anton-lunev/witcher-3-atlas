@@ -508,9 +508,10 @@ async function runFidelity(options: RunOptions): Promise<boolean> {
           fullPage: true,
         });
         await region.close();
-        // Each box is captured with its own alpha.
+        // Each box is captured with its own alpha, and without the fixed notice over the boxes it reaches.
         await design.page.addStyleTag({
-          content: "html, body, main { background: transparent !important; }",
+          content:
+            "html, body, main { background: transparent !important; } footer { visibility: hidden !important; }",
         });
         notCompared.push(...uncovered(manifest, design.names, ratio));
         for (const { box } of exemptions) {

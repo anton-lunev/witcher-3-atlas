@@ -1,5 +1,16 @@
+import i18next from "i18next";
+import { formatNumber } from "../i18n/numbers.ts";
 import type { CategoryId } from "../map/categories.ts";
-import type { AtlasEntry, Feature, LegendFile, StringId, StringsFile } from "./schema.ts";
+import type {
+  AtlasEntry,
+  Feature,
+  LegendFile,
+  Quest,
+  QuestIndex,
+  QuestLocation,
+  StringId,
+  StringsFile,
+} from "./schema.ts";
 
 export function textOf(
   strings: StringsFile | undefined,
@@ -19,12 +30,54 @@ export function regionName(
   return names.length === 0 ? region.id : names.join(" · ");
 }
 
+// The game has no text that names a hollow tree (docs/data-sources.md, Collectibles).
+const CATALOGUE_PIN_NAMES: ReadonlyMap<string, () => string> = new Map([
+  ["HollowTree", () => i18next.t("pin.hollowTree")],
+]);
+
 export function pinTypeName(
   pinType: string,
   strings: StringsFile | undefined,
   legend: LegendFile | undefined,
 ): string | undefined {
-  return textOf(strings, legend?.pinTypes.find((row) => row.pinType === pinType)?.nameStringId);
+  return (
+    textOf(strings, legend?.pinTypes.find((row) => row.pinType === pinType)?.nameStringId) ??
+    CATALOGUE_PIN_NAMES.get(pinType)?.()
+  );
+}
+
+// The pin's own text, else its type's, as the game's tooltip shows one or the other.
+export function featureDescription(
+  feature: Feature,
+  strings: StringsFile | undefined,
+  legend: LegendFile | undefined,
+): string | undefined {
+  return (
+    textOf(strings, feature.descriptionStringId) ??
+    textOf(
+      strings,
+      legend?.pinTypes.find((row) => row.pinType === feature.pinType)?.descriptionStringId,
+    )
+  );
+}
+
+// The game's text markup: <br> breaks a line; colour, font and icon tags have no plain-text form.
+export function plainGameText(text: string): string {
+  return text.replaceAll(/<br\s*\/?>/giu, "\n").replaceAll(/<[^>]*>/gu, "");
+}
+
+function pointFeature(location: QuestLocation): Feature["id"] | undefined {
+  if (location._tag === "ConditionalTarget") return pointFeature(location.target);
+  return location._tag === "Point" ? location.featureId : undefined;
+}
+
+export function questsStartedAt(
+  quests: ReadonlyArray<Quest>,
+  feature: Feature["id"],
+): ReadonlyArray<Quest> {
+  return quests.filter((quest) =>
+    quest.starts.some(({ location }) => pointFeature(location) === feature),
+  );
 }
 
 // `other` and `hidden` have no game name, so this is undefined for them.
@@ -46,4 +99,17 @@ export function featureLabel(
     pinTypeName(feature.pinType, strings, legend) ??
     feature.sourceTag
   );
+}
+
+// journalQuestMenu.ws joins the label and the number with a space.
+export function questLevelText(
+  quest: Quest,
+  index: QuestIndex,
+  strings: StringsFile | undefined,
+  language: string | undefined,
+): string | undefined {
+  const label = textOf(strings, index.levelLabelStringId);
+  return label === undefined || quest.level === undefined
+    ? undefined
+    : `${label} ${formatNumber(quest.level, language)}`;
 }

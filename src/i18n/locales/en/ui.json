@@ -52,7 +52,11 @@
   "feature": {
     "card": "Selected place",
     "open": "Open floor plan",
-    "close": "Deselect place"
+    "close": "Deselect place",
+    "quests": "Quests that start here"
+  },
+  "pin": {
+    "hollowTree": "Hollow tree"
   },
   "shortcuts": {
     "heading": "Keyboard shortcuts",
@@ -126,6 +130,8 @@
     "reveal": "Reveal later stages",
     "hidden_one": "{{count}} later objective is hidden.",
     "hidden_other": "{{count}} later objectives are hidden.",
+    "hiddenEntries_one": "{{count}} later journal entry is hidden.",
+    "hiddenEntries_other": "{{count}} later journal entries are hidden.",
     "noPosition": "No stored position",
     "kind": {
       "area": "Search area",

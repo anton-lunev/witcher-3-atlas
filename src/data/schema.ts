@@ -67,6 +67,8 @@ export const Feature = Schema.Struct({
   nameStringId: Schema.optionalKey(StringId),
   expansion: Expansion,
   source: SourceRef,
+  // The pin's own `map_description_` text, where the game has one (docs/data-sources.md, Display names).
+  descriptionStringId: Schema.optionalKey(StringId),
 });
 export type Feature = typeof Feature.Type;
 
@@ -354,12 +356,18 @@ export const Quest = Schema.Struct({
   journal: Schema.Struct({ bundle: Schema.String, depotPath: Schema.String }),
   starts: Schema.Array(QuestStart),
   objectives: Schema.Array(QuestObjective),
+  // The suggested level from the game's quest level tables; absent where they have none.
+  level: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+  // The journal's description entries in the journal's order; the first opens the quest.
+  descriptionStringIds: Schema.optionalKey(Schema.NonEmptyArray(StringId)),
 });
 export type Quest = typeof Quest.Type;
 
 export const QuestIndex = Schema.Struct({
   region: RegionId,
   quests: Schema.Array(Quest),
+  // The journal's "Suggested level" label (`panel_item_required_level`).
+  levelLabelStringId: Schema.optionalKey(StringId),
 });
 export type QuestIndex = typeof QuestIndex.Type;
 
@@ -462,7 +470,11 @@ export type UiElementsFile = typeof UiElementsFile.Type;
 // A type or category whose key the English table lacks has no `nameStringId`.
 export const LegendFile = Schema.Struct({
   pinTypes: Schema.Array(
-    Schema.Struct({ pinType: Schema.String, nameStringId: Schema.optionalKey(StringId) }),
+    Schema.Struct({
+      pinType: Schema.String,
+      nameStringId: Schema.optionalKey(StringId),
+      descriptionStringId: Schema.optionalKey(StringId),
+    }),
   ),
   categories: Schema.Array(
     Schema.Struct({ id: Schema.String, nameStringId: Schema.optionalKey(StringId) }),

@@ -11,7 +11,7 @@ import { Order } from "effect";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button as TextButton } from "../components/ui/button.tsx";
-import { textOf } from "../data/names.ts";
+import { plainGameText, questLevelText, textOf } from "../data/names.ts";
 import {
   QuestType,
   type Expansion,
@@ -28,6 +28,7 @@ import {
   focusOf,
   hiddenCount,
   markersOf,
+  visibleDescriptions,
   visibleObjectives,
   type FloorOwner,
   type Focus,
@@ -135,6 +136,7 @@ export function QuestDetailHeader(props: {
   readonly type: QuestType;
   readonly crest: UiSymbolName;
   readonly title: string;
+  readonly level?: string | undefined;
 }): ReactNode {
   return (
     <div className="relative min-h-27.5 w-141 max-w-full pt-2.5 pr-1 pl-22">
@@ -143,6 +145,10 @@ export function QuestDetailHeader(props: {
       <h2 className="relative text-w3-quest-detail/[1.1] text-wrap break-words text-w3-title">
         {props.title}
       </h2>
+      {/* The difficulty field, white as the journal draws it without a player level. */}
+      {props.level === undefined ? null : (
+        <p className="relative text-w3-title w3-type-counter">{props.level}</p>
+      )}
     </div>
   );
 }
@@ -270,6 +276,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     ) : (
       <QuestDetail
         quest={quest}
+        index={props.quests}
         title={title}
         crest={crest}
         strings={props.strings}
@@ -297,6 +304,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
 
 function QuestDetail({
   quest,
+  index,
   title,
   crest,
   strings,
@@ -305,20 +313,40 @@ function QuestDetail({
   onBack,
 }: Pick<QuestPanelProps, "strings" | "interiors" | "onFocus"> & {
   readonly quest: Quest;
+  readonly index: QuestIndex;
   readonly title: string;
   readonly crest: UiSymbolName;
   readonly onBack: () => void;
 }): ReactNode {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [spoilers, setSpoilers] = useAtom(spoilersAtom);
   const revealed = spoilers.includes(quest.id);
   const hidden = hiddenCount(quest, revealed);
+  const shown = visibleDescriptions(quest, revealed);
+  const hiddenEntries = (quest.descriptionStringIds?.length ?? 0) - shown.length;
+  const descriptions = shown.flatMap((id) => {
+    const text = textOf(strings, id);
+    return text === undefined ? [] : [{ id, text: plainGameText(text) }];
+  });
   return (
     <div className="flex flex-col items-start gap-2.5">
-      <QuestDetailHeader type={quest.type} crest={crest} title={title} />
+      <QuestDetailHeader
+        type={quest.type}
+        crest={crest}
+        title={title}
+        level={questLevelText(quest, index, strings, i18n.language)}
+      />
       <TextButton className={TEXT_BUTTON} onClick={onBack}>
         {t("quests.back")}
       </TextButton>
+      {descriptions.map(({ id, text }) => (
+        <p
+          key={id}
+          className="w-137.5 max-w-full text-2xl/[1.1] whitespace-pre-line break-words text-w3-quiet"
+        >
+          {text}
+        </p>
+      ))}
       <ol className="w-full space-y-1.5">
         {visibleObjectives(quest, revealed).map((objective) => {
           const text = textOf(strings, objective.textStringId);
@@ -343,12 +371,17 @@ function QuestDetail({
         })}
       </ol>
       {hidden === 0 ? null : (
-        <>
-          <p className="text-w3-body w3-type-body">{t("quests.hidden", { count: hidden })}</p>
-          <TextButton className={TEXT_BUTTON} onClick={() => setSpoilers([...spoilers, quest.id])}>
-            {t("quests.reveal")}
-          </TextButton>
-        </>
+        <p className="text-w3-body w3-type-body">{t("quests.hidden", { count: hidden })}</p>
+      )}
+      {hiddenEntries === 0 ? null : (
+        <p className="text-w3-body w3-type-body">
+          {t("quests.hiddenEntries", { count: hiddenEntries })}
+        </p>
+      )}
+      {hidden === 0 && hiddenEntries === 0 ? null : (
+        <TextButton className={TEXT_BUTTON} onClick={() => setSpoilers([...spoilers, quest.id])}>
+          {t("quests.reveal")}
+        </TextButton>
       )}
     </div>
   );

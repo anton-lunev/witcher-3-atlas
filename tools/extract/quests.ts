@@ -28,6 +28,7 @@ import type { Game } from "./game.ts";
 import { byKey, stableJson } from "./json.ts";
 import type { LayerVisitor } from "./layers.ts";
 import type { StringTable } from "./locales.ts";
+import { readQuestLevels } from "./quest-levels.ts";
 import { type StartMarker, type StartScan, byFileChunk, readStartMarkers } from "./quest-starts.ts";
 import { AREAS_FILE, type RegionSource, readAreas } from "./regions.ts";
 import type { SourceCount, UnresolvedRow } from "./report.ts";
@@ -60,7 +61,11 @@ export interface JournalQuest {
   readonly guid: string;
   readonly bundle: string;
   readonly depotPath: string;
+  /** The editor name the quest level tables are keyed by; "" when not stored. */
+  readonly baseName: string;
   readonly titleStringId: number | undefined;
+  /** The `description` of each `CJournalQuestDescriptionEntry`, sorted by `order` as the journal sorts them. */
+  readonly descriptionStringIds: ReadonlyArray<number>;
   readonly type: QuestType;
   readonly expansion: Expansion;
   /** The stored world; undefined when not stored. */
@@ -117,6 +122,8 @@ export interface QuestSources {
   readonly questPins: ReadonlyMap<string, ReadonlyArray<CookedQuestPin>>;
   /** The start markers of the quest graphs. */
   readonly starts: StartScan;
+  /** The suggested level by journal `baseName` (`readQuestLevels`). */
+  readonly levels: ReadonlyMap<string, number>;
 }
 
 /** What the quest stage of one detail region joins the journals with. */
@@ -136,6 +143,9 @@ export interface ResolvedQuests {
 
 /** The class of chunk 0 of a `.w2qm` file. */
 export const QUEST_PINS_CLASS = "CQuestMapPinsResource";
+
+/** The journal's label before a quest's level (`journalQuestMenu.ws` line 622). */
+export const LEVEL_LABEL_KEY = "panel_item_required_level";
 
 const QUEST_TYPES: ReadonlyMap<string, QuestType> = new Map([
   ["Story", "main"],
@@ -321,11 +331,23 @@ function readJournal(resource: Resource, bundle: string): JournalQuest | undefin
       ),
     };
   };
+  // journalQuestMenu.ws GetDescription: the entries by `order`, then as stored.
+  const descriptions = childrenOf(resource, chunk, "CJournalQuestDescriptionGroup")
+    .flatMap((group) => childrenOf(resource, group, "CJournalQuestDescriptionEntry"))
+    .map((entry) => chunkFields(resource, entry))
+    .map((fields) => ({
+      order: fields.finite("order") ?? 0,
+      stringId: fields.struct("description")?.number("stringId"),
+    }))
+    .toSorted(Order.mapInput(Order.Number, ({ order }) => order))
+    .flatMap(({ stringId }) => (stringId === undefined || stringId === 0 ? [] : [stringId]));
   return {
     guid: quest.required("guid", quest.string),
     bundle,
     depotPath: resource.file,
+    baseName: quest.string("baseName") ?? "",
     titleStringId: titleOf(quest),
+    descriptionStringIds: descriptions,
     type: lookup(resource, chunk, quest, "type", QUEST_TYPES, "main"),
     expansion: lookup(resource, chunk, quest, "contentType", EXPANSIONS, "base"),
     area: quest.finite("world"),
@@ -461,6 +483,7 @@ export function readQuestSources(game: Game, regions: ReadonlyArray<RegionSource
     spawns: readSpawns(game),
     questPins: readQuestPins(game, regions),
     starts: readStartMarkers(game, new Set(journals.map((journal) => journal.guid))),
+    levels: readQuestLevels(game),
   };
 }
 
@@ -778,6 +801,10 @@ export function resolveQuests(
         stage++;
       }
     }
+    const level = sources.levels.get(journal.baseName);
+    const [firstDescription, ...moreDescriptions] = journal.descriptionStringIds
+      .filter(listed)
+      .map((id) => decodeStringId(String(id)));
     listedQuests.push({
       id: decodeQuestId(journal.guid),
       type: journal.type,
@@ -786,6 +813,10 @@ export function resolveQuests(
       journal: { bundle: journal.bundle, depotPath: journal.depotPath },
       starts: startsOf(journal.guid),
       objectives: questObjectives,
+      ...(level === undefined ? {} : { level }),
+      ...(firstDescription === undefined
+        ? {}
+        : { descriptionStringIds: [firstDescription, ...moreDescriptions] }),
     });
   }
 
@@ -835,7 +866,8 @@ export function outsideMap(
 
 /**
  * The quest stage of a detail region: `resolveQuests` with the run's English
- * table, the titles and objective texts marked for the strings file, the rows
+ * table, the titles, objective texts and descriptions marked for the strings
+ * file, the level label when a quest has a level, the `quest-levels` row, the rows
  * and unresolved references added to the coverage, the locations outside
  * `bounds` reported by `outsideMap`, and the index written as
  * `quests.<hash>.json` into `regionDir`. Returns the file name.
@@ -847,13 +879,32 @@ export function buildQuests(
   input: QuestStageInput,
   bounds: RegionManifest["bounds"],
 ): string {
-  const { index, rows, unresolved } = resolveQuests(region, input, context.english);
-  for (const quest of index.quests) {
+  const resolved = resolveQuests(region, input, context.english);
+  const { rows, unresolved } = resolved;
+  for (const quest of resolved.index.quests) {
     context.useString(Number(quest.titleStringId));
     for (const objective of quest.objectives) {
       context.useString(Number(objective.textStringId));
     }
+    for (const id of quest.descriptionStringIds ?? []) {
+      context.useString(Number(id));
+    }
   }
+  const levelled = resolved.index.quests.filter((quest) => quest.level !== undefined).length;
+  context.coverage.source({
+    family: "quest-levels",
+    region: region.id,
+    found: resolved.index.quests.length,
+    emitted: levelled,
+    skipped: [
+      { reason: "no level above 1 in the tables", count: resolved.index.quests.length - levelled },
+    ],
+  });
+  const levelLabel = levelled === 0 ? undefined : context.useKey(LEVEL_LABEL_KEY);
+  const index: QuestIndex =
+    levelLabel === undefined
+      ? resolved.index
+      : { ...resolved.index, levelLabelStringId: levelLabel };
   for (const row of rows) {
     context.coverage.source(row);
   }

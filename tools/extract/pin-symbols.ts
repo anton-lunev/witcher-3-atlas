@@ -9,6 +9,8 @@ import { MissingResource } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { stableJson } from "./json.ts";
 import { ArtWriter } from "./art.ts";
+import { collectibleSymbols } from "./collectible-symbols.ts";
+import { COLLECTIBLE_TYPES } from "./collectibles.ts";
 import type { ExtractContext } from "./run.ts";
 import type { SvgBitmap } from "./svg.ts";
 import {
@@ -1128,7 +1130,8 @@ const encodeFile = Schema.encodeSync(PinSymbolsFile);
  * (`ArtWriter.pin`) and their index to `context.dataDir`, adds the coverage
  * rows, and returns the index's name; `undefined`, with an unresolved row,
  * when the game has no movie or the movie has no pin sprite. `pinTypes` are the
- * pin types of the features: one without a symbol is an unresolved row.
+ * pin types of the features: one without a symbol is an unresolved row. The
+ * collectibles the movie has no frame for are added by `collectibleSymbols`.
  */
 export async function buildPinSymbols(
   context: ExtractContext,
@@ -1168,9 +1171,14 @@ export async function buildPinSymbols(
     emitted: set.symbols.length,
     skipped: set.skipped.map(({ reason }) => ({ reason, count: 1 })),
   });
-  const ids = new Set<string>(set.symbols.map((symbol) => symbol.id));
+  const extra = collectibleSymbols(set, context.textures, new Set(pinTypes), coverage);
+  const all = [...set.symbols, ...extra.symbols].toSorted(
+    Order.mapInput(Order.String, (symbol) => symbol.id),
+  );
+  const ids = new Set<string>(all.map((symbol) => symbol.id));
   for (const pinType of new Set(pinTypes.toSorted(Order.String))) {
-    if (ids.has(pinType)) continue;
+    // collectibleSymbols reports its own.
+    if (ids.has(pinType) || COLLECTIBLE_TYPES.has(pinType)) continue;
     const frame = set.skipped.find((each) => each.label === pinType);
     coverage.unresolved({
       kind: "pin-symbol",
@@ -1183,12 +1191,13 @@ export async function buildPinSymbols(
   }
 
   const writer = new ArtWriter(context.dataDir);
+  const bitmaps = new Map([...set.bitmaps, ...extra.bitmaps]);
   const symbols = await Promise.all(
-    set.symbols.map(async ({ id, viewBox, layers }): Promise<PinArt> => ({
+    all.map(async ({ id, viewBox, layers }): Promise<PinArt> => ({
       id,
       viewBox,
-      map: await writer.pin("pins", `${id}-map`, layers, MAP_SCALE, set.bitmaps),
-      legend: await writer.pin("pins", `${id}-legend`, layers, LEGEND_SCALE, set.bitmaps),
+      map: await writer.pin("pins", `${id}-map`, layers, MAP_SCALE, bitmaps),
+      legend: await writer.pin("pins", `${id}-legend`, layers, LEGEND_SCALE, bitmaps),
     })),
   );
   return writeHashed(
