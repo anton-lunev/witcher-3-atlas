@@ -16,10 +16,11 @@ export function flyInside(map: OlMap, plan: Plan): void {
     [...extent],
     [Math.max(1, width - 2 * CLUSTER_FIT_PADDING), Math.max(1, height - 2 * CLUSTER_FIT_PADDING)],
   );
-  const limit = Math.min(fit, isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION);
-  // The view's zoom levels, coarsest first: the coarsest one that still draws the plan.
-  const resolution =
-    view.getResolutions()?.find((level) => level <= limit) ?? view.getMinResolution();
+  const limit = isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION;
+  // The view's zoom levels that draw the plan, coarsest first: the finest that shows it whole, else
+  // the coarsest, where a plan too big for the screen shows its middle.
+  const drawn = (view.getResolutions() ?? []).filter((level) => level <= limit);
+  const resolution = drawn.findLast((level) => level >= fit) ?? drawn[0] ?? view.getMinResolution();
   const center = [(extent[0] + extent[2]) / 2, (extent[1] + extent[3]) / 2];
   if (prefersReducedMotion()) {
     view.setCenter(center);

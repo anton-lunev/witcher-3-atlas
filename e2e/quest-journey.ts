@@ -85,7 +85,11 @@ export async function questJourney(
   await after("3-entrance");
 
   // Go inside: the map draws the floor and its level picker shows it.
-  await page.getByRole("button", { name: en.feature.goInside }).click();
+  // Within the card: the objective "Go inside the hog hut." is a button too.
+  await page
+    .getByRole("region", { name: en.feature.card })
+    .getByRole("button", { name: en.feature.goInside, exact: true })
+    .click();
   await expect.poll(() => param(page, "floor")).not.toBeNull();
   await expect(page.getByRole("group", { name: en.interior.levels })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
