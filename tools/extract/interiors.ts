@@ -907,25 +907,44 @@ export function fitAllPictures(
     verdicts.set(name, verdict);
     if (fix !== undefined) fixes.set(name, fix);
   }
-  // The floors of one building were drawn together: when the roofs refuse one picture of a
-  // building, no picture drawn with it changes scale, so its floors keep one scale.
+  return keepBuildingsWhole(
+    regions.flatMap((region) => region.index.interiors),
+    fixes,
+    verdicts,
+  );
+}
+
+/**
+ * The floors of one building were drawn together: when the roofs refuse one picture of a
+ * component-kind building, no picture drawn with it changes scale, so its floors keep one scale.
+ */
+export function keepBuildingsWhole(
+  interiors: ReadonlyArray<{
+    readonly kind: Interior["kind"];
+    readonly floors: ReadonlyArray<{ readonly name: string }>;
+  }>,
+  fixes: ReadonlyMap<string, PictureFix>,
+  verdicts: ReadonlyMap<string, FitVerdict>,
+): {
+  readonly fixes: ReadonlyMap<string, PictureFix>;
+  readonly verdicts: ReadonlyMap<string, FitVerdict>;
+} {
+  const kept = new Map(fixes);
+  const judged = new Map(verdicts);
   const refused = new Set(
     [...verdicts].flatMap(([name, verdict]) => (verdict === "roofs-worse" ? [name] : [])),
   );
-  for (const region of regions) {
-    for (const interior of region.index.interiors) {
-      if (interior.kind !== "component") continue;
-      const names = interior.floors.map((floor) => floor.name.toLowerCase());
-      if (!names.some((name) => refused.has(name))) continue;
-      for (const name of names) {
-        const fix = fixes.get(name);
-        if (fix?.metresPerPixel === undefined) continue;
-        fixes.delete(name);
-        verdicts.set(name, "building-refused");
-      }
+  for (const interior of interiors) {
+    if (interior.kind !== "component") continue;
+    const names = interior.floors.map((floor) => floor.name.toLowerCase());
+    if (!names.some((name) => refused.has(name))) continue;
+    for (const name of names) {
+      if (kept.get(name)?.metresPerPixel === undefined) continue;
+      kept.delete(name);
+      judged.set(name, "building-refused");
     }
   }
-  return { fixes, verdicts };
+  return { fixes: kept, verdicts: judged };
 }
 
 /** `index` with each component-kind floor whose picture `fixes` names turned by the fix and drawn at its scale. */

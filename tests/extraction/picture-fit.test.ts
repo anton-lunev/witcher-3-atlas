@@ -4,6 +4,8 @@ import { InteriorFloor } from "../../src/data/schema.ts";
 import { RADIANS_PER_DEGREE, isMapped, type MappedFloor } from "../../src/interiors/model.ts";
 import { pictureCorners } from "../../src/interiors/plans.ts";
 import {
+  type FitVerdict,
+  type PictureFix,
   type PictureInstance,
   type RoofSampler,
   drawnSamples,
@@ -11,6 +13,7 @@ import {
   overlapOf,
   wallAngle,
 } from "../../tools/extract/picture-fit.ts";
+import { keepBuildingsWhole } from "../../tools/extract/interiors.ts";
 import type { Picture } from "../../tools/extract/plan-levels.ts";
 import { floor } from "../builders.ts";
 
@@ -38,18 +41,19 @@ const building = (degrees: number, long = 32, short = 16) => {
 };
 
 const CENTRE = { x: 100, y: 50 };
-// The game's footprint of an 8 m × 4 m building whose long side faces 30° counter-clockwise from east.
+// The game's footprint of a 16 m × 8 m building whose long side faces 30° counter-clockwise from
+// east: large enough for the minimap roofs to judge.
 const FOOTPRINT = [
-  [-4, -2],
-  [4, -2],
-  [4, 2],
-  [-4, 2],
+  [-8, -4],
+  [8, -4],
+  [8, 4],
+  [-8, 4],
 ].map(([a = 0, b = 0]) => ({
   x: CENTRE.x + a * Math.cos(30 * RADIANS_PER_DEGREE) - b * Math.sin(30 * RADIANS_PER_DEGREE),
   y: CENTRE.y + a * Math.sin(30 * RADIANS_PER_DEGREE) + b * Math.cos(30 * RADIANS_PER_DEGREE),
 }));
 
-const placed = (yaw: number, metresPerPixel = 0.125, centre = CENTRE): MappedFloor => {
+const placed = (yaw: number, metresPerPixel = 0.25, centre = CENTRE): MappedFloor => {
   const decoded = Schema.decodeSync(InteriorFloor)({
     ...floor("b.f", "fixture_building", centre, yaw, FOOTPRINT, 0, 4, [96, 64]),
     metresPerPixel,
@@ -58,10 +62,10 @@ const placed = (yaw: number, metresPerPixel = 0.125, centre = CENTRE): MappedFlo
   return decoded;
 };
 
-const SCALES = [0.0625, 0.125, 0.1875, 0.25];
+const SCALES = [0.125, 0.25, 0.375, 0.5];
 
 test("a picture's corners turn with its yaw about its centre and span its pixels at its scale", () => {
-  const corners = pictureCorners(placed(30)).map(({ x, y }) => [
+  const corners = pictureCorners(placed(30, 0.125)).map(({ x, y }) => [
     Math.round(x * 1000) / 1000,
     Math.round(y * 1000) / 1000,
   ]);
@@ -76,12 +80,12 @@ test("a picture's corners turn with its yaw about its centre and span its pixels
 
 test("the drawn area laid on its own footprint overlaps it wholly, and half a building off it a third", () => {
   const samples = drawnSamples(building(0));
-  expect(overlapOf(samples, placed(30), 0, 0.125)).toBeCloseTo(1, 2);
-  const shifted = placed(30, 0.125, {
-    x: CENTRE.x + 4 * Math.cos(30 * RADIANS_PER_DEGREE),
-    y: CENTRE.y + 4 * Math.sin(30 * RADIANS_PER_DEGREE),
+  expect(overlapOf(samples, placed(30), 0, 0.25)).toBeCloseTo(1, 2);
+  const shifted = placed(30, 0.25, {
+    x: CENTRE.x + 8 * Math.cos(30 * RADIANS_PER_DEGREE),
+    y: CENTRE.y + 8 * Math.sin(30 * RADIANS_PER_DEGREE),
   });
-  expect(overlapOf(samples, shifted, 0, 0.125)).toBeCloseTo(1 / 3, 1);
+  expect(overlapOf(samples, shifted, 0, 0.25)).toBeCloseTo(1 / 3, 1);
 });
 
 test("wall angles: a square-on building has none, a turned one its turn", () => {
@@ -95,7 +99,7 @@ test("wall angles: a square-on building has none, a turned one its turn", () => 
 
 // The minimap's roof of a building `long` × `short` metres facing 30°, with eaves of `eave` metres.
 const roofs =
-  (long = 8, short = 4, eave = 0.5): RoofSampler =>
+  (long = 16, short = 8, eave = 0.2): RoofSampler =>
   ({ x, y }) => {
     const dx = x - CENTRE.x;
     const dy = y - CENTRE.y;
@@ -123,43 +127,63 @@ const instance = (
 });
 
 test("a picture that already fits its footprint is left alone", () => {
-  expect(fitPicture(building(0), [instance(0.125, { roofs: roofs() })], SCALES)).toEqual({
+  expect(fitPicture(building(0), [instance(0.25, { roofs: roofs() })], SCALES)).toEqual({
     verdict: "fits",
   });
 });
 
 test("a picture drawn at another region's scale takes, in every region, the scale that fits its footprints and roofs", () => {
-  // Two regions draw it, at 0.1875 and 0.25 m per pixel; it was drawn at 0.125.
+  // Two regions draw it, at 0.375 and 0.5 m per pixel; it was drawn at 0.25.
   const { verdict, fix } = fitPicture(
     building(0),
-    [instance(0.1875, { roofs: roofs() }), instance(0.25, { roofs: roofs() })],
+    [instance(0.375, { roofs: roofs() }), instance(0.5, { roofs: roofs() })],
     SCALES,
   );
   expect(verdict).toBe("fitted");
-  expect(fix).toMatchObject({ turn: 0, metresPerPixel: 0.125 });
+  expect(fix).toMatchObject({ turn: 0, metresPerPixel: 0.25 });
   expect(fix?.before).toBeLessThan(0.6);
   expect(fix?.after).toBeGreaterThan(0.95);
   expect(fix?.roofAfter).toBeGreaterThan(fix?.roofBefore ?? 1);
 });
 
 test("a trigger smaller than its building does not shrink a plan the roofs show is right", () => {
-  // The building and its roof are 12 × 6 m, drawn right at 0.1875 m per pixel; the trigger is two thirds of it.
+  // The building and its roof are 24 × 12 m, drawn right at 0.375 m per pixel; the trigger is two thirds of it.
   const small = placed(30).footprint;
   const { verdict, fix } = fitPicture(
     building(0),
-    [instance(0.1875, { footprint: small, roofs: roofs(12, 6) })],
+    [instance(0.375, { footprint: small, roofs: roofs(24, 12) })],
     SCALES,
   );
   expect(fix).toBeUndefined();
   expect(verdict).toBe("roofs-worse");
 });
 
+test("a floor too small for the minimap to resolve is not judged by its roofs, and keeps its placement", () => {
+  // A tower 5 m across, drawn at 0.25 m per pixel; its trigger and the roofs read under it are half that.
+  const square = (half: number) =>
+    [
+      [-half, -half],
+      [half, -half],
+      [half, half],
+      [-half, half],
+    ].map(([a = 0, b = 0]) => ({ x: CENTRE.x + a, y: CENTRE.y + b }));
+  const tower = (roof: number): PictureInstance => ({
+    floor: { centre: CENTRE, yaw: 0, footprint: square(1.25) },
+    scale: 0.25,
+    siblings: [],
+    roofs: ({ x, y }) => (Math.abs(x - CENTRE.x) <= roof && Math.abs(y - CENTRE.y) <= roof ? 1 : 0),
+  });
+  expect(fitPicture(building(0, 10, 10), [tower(1.25), tower(1.25)], SCALES)).toEqual({
+    verdict: "no-roofs",
+  });
+});
+
 test("without roofs to confirm it, a correction is not made", () => {
-  expect(fitPicture(building(0), [instance(0.1875)], SCALES)).toEqual({ verdict: "no-roofs" });
+  expect(fitPicture(building(0), [instance(0.375)], SCALES)).toEqual({ verdict: "no-roofs" });
 });
 
 test("a building drawn turned inside its picture is turned back onto its footprint", () => {
-  const { fix } = fitPicture(building(20), [instance(0.125, { roofs: roofs() })], SCALES);
+  const { fix } = fitPicture(building(20), [instance(0.25, { roofs: roofs() })], SCALES);
   expect(Math.abs((fix?.turn ?? 0) + 20)).toBeLessThan(1);
   expect(fix?.metresPerPixel).toBeUndefined();
   expect(fix?.after).toBeGreaterThan(0.9);
@@ -177,20 +201,56 @@ const ell = (degrees: number) => {
 };
 
 test("a quarter turn the footprint cannot decide goes to the one that matches the floor below, or none", () => {
-  const below = { placement: { centre: CENTRE, yaw: 30, metresPerPixel: 0.125 }, picture: ell(0) };
+  const below = { placement: { centre: CENTRE, yaw: 30, metresPerPixel: 0.25 }, picture: ell(0) };
   const turned = ell(90);
   const decided = fitPicture(
     turned,
-    [instance(0.125, { roofs: roofs(), siblings: [below] })],
+    [instance(0.25, { roofs: roofs(), siblings: [below] })],
     SCALES,
   );
   expect(decided.fix?.turn).toBe(-90);
-  const alone = fitPicture(turned, [instance(0.125, { roofs: roofs() })], SCALES);
+  const alone = fitPicture(turned, [instance(0.25, { roofs: roofs() })], SCALES);
   expect(alone.fix).toBeUndefined();
 });
 
 test("a correction that gains too little is not made", () => {
   expect(
-    fitPicture(building(0, 30, 16), [instance(0.125, { roofs: roofs() })], SCALES).verdict,
+    fitPicture(building(0, 30, 16), [instance(0.25, { roofs: roofs() })], SCALES).verdict,
   ).toBe("fits");
+});
+
+test("when the roofs refuse one picture of a building, the building's other pictures keep their scale", () => {
+  const fix = (metresPerPixel: number | undefined): PictureFix => ({
+    turn: metresPerPixel === undefined ? 90 : 0,
+    metresPerPixel,
+    before: 0.4,
+    after: 0.9,
+    roofBefore: 0.3,
+    roofAfter: 0.5,
+  });
+  const fixes = new Map([
+    ["tower_floor_2", fix(0.25)],
+    ["tower_floor_3", fix(undefined)],
+    ["hut", fix(0.25)],
+  ]);
+  const verdicts = new Map<string, FitVerdict>([
+    ["tower_floor_1", "roofs-worse"],
+    ["tower_floor_2", "fitted"],
+    ["tower_floor_3", "fitted"],
+    ["hut", "fitted"],
+  ]);
+  const floors = (...names: ReadonlyArray<string>) => names.map((name) => ({ name }));
+  const kept = keepBuildingsWhole(
+    [
+      { kind: "component", floors: floors("Tower_Floor_1", "tower_floor_2", "tower_floor_3") },
+      { kind: "component", floors: floors("hut") },
+      { kind: "entity", floors: floors("hut", "tower_floor_1") },
+    ],
+    fixes,
+    verdicts,
+  );
+  // The scale fix of the refused picture's building is dropped; its turn-only fix and the hut stay.
+  expect([...kept.fixes.keys()].toSorted()).toEqual(["hut", "tower_floor_3"]);
+  expect(kept.verdicts.get("tower_floor_2")).toBe("building-refused");
+  expect(kept.verdicts.get("hut")).toBe("fitted");
 });
