@@ -90,7 +90,7 @@ export function coveredBoxes(map: OlMap): ReadonlyArray<readonly [number, number
   });
 }
 
-function coveredPadding(map: OlMap, width: number, height: number): Padding {
+export function coveredPadding(map: OlMap, width: number, height: number): Padding {
   const [top = 0, right = 0, bottom = 0, left = 0] = coveredRoom(map).map((room) =>
     Math.max(EDGE_PADDING, room === 0 ? 0 : room + PANEL_GUTTER),
   );

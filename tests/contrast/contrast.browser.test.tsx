@@ -32,7 +32,6 @@ const NOTHING: Colour = { r: 0, g: 0, b: 0, a: 0 };
 // docs/ui.md section 5.3, and the disabled label, which WCAG exempts (section 5.2).
 const KNOWN: Readonly<Record<string, number>> = {
   "text button label, disabled": 2.63,
-  "tracker objective, greyed": 2.94,
   "checkbox edge, not checked": 2.24,
   "focus outline over the map": 1.06,
 };

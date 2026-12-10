@@ -1774,9 +1774,10 @@ A graph file has a `CQuestGraph` with `graphBlocks`. Each block has `cachedConne
 
 Limits of the graph:
 
-- A walk over the connections from the graph's entry reaches all 70 journal blocks of `sq107_pigs.w2phase`, but the order of first reach is not the journal's order. The walk was run on this one file only.
+- A walk over the connections from the graph's entry reaches all 70 journal blocks of `sq107_pigs.w2phase`, but the order of first reach is not the journal's order. Objective play order (below) uses this walk for each quest.
 - Branching happens in `CQuestSceneBlock` (one named output per scene ending), `CQuestConditionBlock`, `CQuestRandomBlock`, `CQuestXorBlock`, `CQuestAndBlock` and `CQuestPauseConditionBlock`. It can be read that two journal blocks hang off different outputs of one block. Deciding that two branches exclude each other needs the meaning of each block class, which was not derived.
 - The journal's own flag `mutuallyExclusive` is on 15 objectives only.
+- 198 phase files are played by more than one phase block, 1,073 callers in all; `q102_baron/phases/empty_phase.w2phase` alone has 165, and `q206_berserkers/phases/random_timer.w2phase` 54. Joined plainly, such a file's output would lead every caller on to every other caller's successors, a path the game never takes, and the loops it closes cut real connections out of a depth-first walk. So the connections into such a file name the phase block they enter by, and those out of it the phase block they return to. Every walk (`nextPlaces`, `previousPlaces`) keeps the phase blocks it has entered, innermost last, and leaves the file only to the one that entered it; a walk that starts inside the file, not knowing its caller, may leave to any. A file played twice is thus walked twice, and each play keeps its own length: a step after the second play of `empty_phase` comes after the steps between the two plays.
 - Which position of a spawned character applies depends on the active community story phase, set by `CActivateStoryPhase` blocks. Those were not linked to pins.
 
 ### Where a quest starts
@@ -1816,21 +1817,43 @@ Over the 389 quests of the detail regions, before and after these rules:
 | Result | Before | After |
 |---|---|---|
 | Quests with a placed start | 75 | 229 |
-| Quests with no placed start that start after another quest | 0 | 84 |
-| Quests with neither | 314 | 76 |
+| Quests with no placed start that start after another quest | 0 | 86 |
+| Quests with neither | 314 | 74 |
 | By category, placed | | Main 4, secondary 133, treasure hunt 58, contract 34 |
-| Quests starting after another quest | | Main 71 of 87, secondary 23 |
+| Quests starting after another quest | | Main 73 of 87, secondary 22 |
 | Quests with a readable start | | 64 (131 containers) |
 | Quests with a trigger-area start | | 23 |
 | Quests with a placed spawned quest giver | 0 (94 had one with no position) | 98 |
 | Quests with a conversation start | | 8 |
 | Quests with a notice board | 54 | 57 |
 
-By region, placed before and after: Velen and Novigrad 38 and 110, Skellige 19 and 54, Toussaint 15 and 51, Kaer Morhen 1 and 7, White Orchard 2 and 7, Vizima 0 and 0. Starting after another quest: Velen and Novigrad 39, Skellige 17, Toussaint 24, Kaer Morhen 7, White Orchard 5, Vizima 1. Seven starts name a tag that no entity carries, such as `q308_last_victim_tag`. Only 1 of the 37 placed notice boards stores its notes in its layer, so errands cannot be read from layers.
+By region, placed before and after: Velen and Novigrad 38 and 110, Skellige 19 and 54, Toussaint 15 and 51, Kaer Morhen 1 and 7, White Orchard 2 and 7, Vizima 0 and 0. Starting after another quest: Velen and Novigrad 41, Skellige 17, Toussaint 24, Kaer Morhen 8, White Orchard 4, Vizima 1. Before shared phase files returned only to their caller (Quest graph, above), "A Frying Pan, Spick and Span" in White Orchard started after "King's Gambit" in Skellige, and Family Matters after "The Nilfgaardian Connection"; it now starts after "Ciri's Story: The King of the Wolves". Seven starts name a tag that no entity carries, such as `q308_last_victim_tag`. Only 1 of the 37 placed notice boards stores its notes in its layer, so errands cannot be read from layers.
 
 ### Parts of one title
 
 Two journals in a region can carry one English title: Toussaint's "There Can Be Only One" (`mq7006thepathsofdestiny.journal`, `mq7006thepathsofdestinyp2.journal`) and "Wine Wars: Belgaard" (`wwinitial.journal`, `wwbelgard.journal`). They are separate quests with their own IDs, objectives and progress, and each gets `part`, its place in story order from 1 (inferred). A journal comes before another when the second's walk for "Starts after another quest" stops at the first's success: `wwbelgard` starts after `wwinitial`. With no such success, the one the graph activates in fewer connections from a `CQuestStartBlock` comes first: in `mq7006_the_paths_of_destiny_quest.w2quest` the first journal is activated 13 connections from the start block and the `p2` journal 14. A tie falls back to the ID.
+
+### Chain level
+
+A quest the level tables give no level (Quest levels, above) gets `chainLevel`, the level the journal sorts it by and never shows (inferred). It is the level of its nearest predecessor, the quests its "Starts after another quest" walk names and, for part N of a title, part N − 1, taking the highest at one distance; else of its nearest successor, taking the lowest; a level found this way passes on along the chain until none changes. Unlike the journal's own pass (docs/ui.md section 6.13, Journal order), the extractor runs it over the quests of every region, so a chain that leaves the region still gives a level: "Kaer Morhen" (Kaer Morhen) gets 3 from The Beast of White Orchard, its successor in White Orchard, and Lilac and Gooseberries (White Orchard) gets 3 from "Kaer Morhen". A quest with a level never carries `chainLevel`.
+
+### Objective play order
+
+The journal lists a quest's objectives by phase, and its order inside a phase does not follow play: contracts list the reward first. Each objective therefore gets `playOrder`, its place in the order the quest graph activates the objectives, from 0 (inferred, `readObjectiveSteps`):
+
+- An activation is a `CJournalQuestBlock` reached on its Activate socket whose `questEntry` chain holds the quest's GUID; the chain's last GUID is the objective.
+- The quest's home graph is the file with the most such activations, ties by path. The walk starts at that file's top-level `CQuestStartBlock` and `CQuestPhaseInputBlock` blocks (those in the graph the file holds at its top, not in an embedded graph) and follows the joined connections (Quest graph, above). It stays inside the home file and the graphs it plays, so another quest's graph is never a shortcut.
+- The walk is depth first; a connection to a block still on the walk closes a loop and is dropped, which leaves a graph without loops whose finish order, reversed, is a topological order. A block's depth is the longest path to it from the start blocks over what is left, and an objective's depth is that of the deepest block that activates it. Objectives sort by depth, then by journal order.
+- An objective the walk never reaches comes after every reached one, in journal order: its place is a guess, and a guess placed late never pulls a late step into the three the journal shows first. When the walk reaches none of a quest's objectives, it has no `playOrder` and the journal's order stands.
+- The UI shows the objectives in play order up to the third not done until the reader reveals the rest (docs/ui.md section 6.13); the journal's phases no longer decide.
+
+Why the longest path. The fewest connections (the first version) let a branch that runs straight to a late step win: a scene's output that skips ahead, or a branch for a player who has already done a later step. 9 of the 35 contracts then opened with a kill, trophy or reward step; the longest path puts each step after everything a path to it passes, so investigation comes before the kill on any path that holds both. Taking the deepest activation rather than the first keeps a step the graph activates again late, after the scene that leads to it: Pyres of Novigrad opens with "Visit Triss in her house." rather than "Look for thieves on the main square…". Facts were tried too, adding a connection from each block that sets a fact to each block that waits on it: the loops they close cost more than they gave (11 of 26 rewards last against 14, measured before shared phase files returned only to their caller).
+
+The coverage report counts both: `quest-play-order` (quests whose every objective has a graph depth; skipped `partly-journal-order` and `journal-order`) and `quest-objective-play-order` (objectives; skipped `not-reached-by-graph`). On build `5.0.0.1145604`, 255 of 389 listed quests are ordered by the graph alone, 128 partly fall back and 6 keep the journal's order; 2,701 of 3,189 objectives have a graph depth.
+
+Contracts, on that build (checked in `tests/extraction/real-game.test.ts`): none of the 35 opens with a kill, trophy or reward step. 26 have a reward step. Among the steps the walk reaches, the reward is last in 18; in the other 8 a reached step follows it. In Devil by the Well the reward's block waits behind a pause on `mq0003_noonwraith_banished`, a fact set after the fight, and the walk does not follow facts. Missing Brother's reward is last among the reached steps, and the step shown after it is one the walk never reaches; its eggs step comes first, as that block waits behind a pause on the fact `mh102_egg_objective` on a branch that starts with the quest. In Deadly Delights the succubus hangs off a trigger the player can enter at any time, and The Creature from Oxenfurt Forest has two real branches. Bovine Blues follows with an optional step and Here Comes the Groom with one told after the reward. In Missing Miners, Muire D'yaeblen and Phantom of the Trade Route a step sits at the reward's own depth and the journal lists it after the reward. In the order the journal shows, with unreached steps last, the reward is not last in 15, and in 18 a kill, defeat or trophy step comes before a step that uses the Witcher Senses or starts with Follow, Talk, Find or Examine (13 among the reached steps). The test holds both as ceilings. "Contract: Jenny o' the Woods" reads: talk to the ealdorman, search the fields, the dragged body, the letter, check the notice board, ask about the lovers, interrogate the witnesses, the meeting spot, burn the letter, kill the monster, take a trophy, collect the reward; Devil by the Well opens with "Ask Odolan about the contract.". Family Matters starts at "Follow the baron.", then the scent and the room, where its journal starts at "Find the pellar's hut.". 3 quests with more than three lines show a step the walk never reaches among their first three.
+
+Limits. Depth counts connections, not time. Phases that a quest plays side by side, each waiting on its own condition, all start at once, so the walk cannot tell which of them the player meets first. Which connection closes a loop depends on the order the walk visits them. Facts and items that one branch waits for are not followed. In Jenny o' the Woods (`mh103_nightwraith.w2phase`) the notice board objective is activated only on the branch where the job was not taken (block 167, `mh103_job_taken >= 1`, its False socket leads to block 173), late in the graph.
 
 ### Worked example: `sq107`, "Fools' Gold"
 

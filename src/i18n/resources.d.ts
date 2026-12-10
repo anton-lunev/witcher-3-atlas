@@ -338,7 +338,6 @@ export default interface Resources {
       "markFeature": "Mark selected place as found: {{name}}",
       "markObjective": "Mark objective as done: {{name}} ({{number}})",
       "markQuest": "Mark quest as done: {{name}}",
-      "markQuestNumbered": "Mark quest as done: {{name}} ({{number}})",
       "markStart": "Mark selected quest as done: {{name}}",
       "merge": "Merge progress",
       "replace": "Replace progress",
@@ -356,13 +355,18 @@ export default interface Resources {
       "unreadable": "Some progress entries could not be read. They are kept until you reset progress."
     },
     "quests": {
+      "allDone": "All objectives are done.",
       "back": "All quests",
       "empty": "This region has no quests.",
+      "filter": "Filter quests",
+      "filterPlaceholder": "Filter quests…",
       "heading": "Quest journal",
       "hiddenEntries_one": "{{count}} later journal entry is hidden.",
       "hiddenEntries_other": "{{count}} later journal entries are hidden.",
       "hidden_one": "{{count}} later objective is hidden.",
       "hidden_other": "{{count}} later objectives are hidden.",
+      "hideDone": "Hide done",
+      "inRegion": "{{name}} ({{region}})",
       "journalGroups": "Journal sections",
       "journalType": {
         "contract": "Contracts",
@@ -371,9 +375,10 @@ export default interface Resources {
         "treasureHunt": "Treasure hunts"
       },
       "kind": {
-        "area": "Search area",
-        "conditional": "Appears later",
-        "mobile": "Moves"
+        "area": "Search this area",
+        "conditional": "Unlocks later in the quest",
+        "mobile": "A moving character, marked where they can be found",
+        "partlyConditional": "Some places unlock later in the quest"
       },
       "legendType": {
         "contract": "Contract filter",
@@ -381,16 +386,31 @@ export default interface Resources {
         "secondary": "Secondary quest filter",
         "treasureHunt": "Treasure hunt filter"
       },
-      "noPosition": "No stored position",
+      "loadFailed": "The other regions' quests did not load. This region's quests are listed.",
+      "loading": "Loading the quests of every region…",
+      "mark": {
+        "contract": "C",
+        "main": "M",
+        "secondary": "S",
+        "treasureHunt": "T"
+      },
+      "noPosition": "Not marked on the map",
       "none": "No quests match the filters.",
       "numbered": "{{name}} ({{number}})",
       "openInJournal": "Open in journal",
+      "order": "Journal order",
+      "orderSuggested": "Suggested order",
+      "orderTitle": "A to Z",
       "part": "Part {{number}}",
       "reveal": "Reveal later stages",
       "samples": {
         "objective": "Read the notice at the crossing.",
         "title": "The Fixture Errand"
       },
+      "scope": "Journal regions",
+      "scopeAll": "All regions",
+      "scopeRegion": "This region",
+      "showAll": "Show all objectives",
       "startCard": "Quest start",
       "startType": {
         "contract": "contract",

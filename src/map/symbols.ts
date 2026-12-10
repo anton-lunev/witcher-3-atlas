@@ -231,6 +231,37 @@ function tickSprite(below: number, tokens: MapTokens, pixelRatio: number): Sprit
   };
 }
 
+// A quest start's type as a letter in a level-badge box, so the type does not rest on colour
+// (docs/ui.md §12, Quest type mark). `right` and `down` place the box's top right corner from the
+// pin's anchor, in CSS px.
+export function typeMarkIcon(
+  letter: string,
+  tokens: MapTokens,
+  pixelRatio: number,
+  right: number,
+  down: number,
+): Icon {
+  const line = badgeLine(pixelRatio);
+  const size = Math.ceil(LEVEL_BOX_HEIGHT * pixelRatio);
+  const textWidth = measureText(letter, fontOf(LEVEL_TEXT * pixelRatio, tokens)).width;
+  const width = Math.ceil(Math.max(size, textWidth + 2 * LEVEL_BOX_INSET * pixelRatio));
+  const canvas = canvasOf(width, size);
+  const context = context2d(canvas);
+  context.fillStyle = tokens.badgeFill;
+  context.fillRect(0, 0, width, size);
+  context.lineWidth = line;
+  context.strokeStyle = tokens.accent;
+  context.strokeRect(line / 2, line / 2, width - line, size - line);
+  drawCount(context, letter, width / 2, size / 2, tokens, pixelRatio, LEVEL_TEXT);
+  return iconOf(
+    { canvas, anchor: [width - Math.round(right * pixelRatio), -Math.round(down * pixelRatio)] },
+    pixelRatio,
+    0,
+    0,
+    "none",
+  );
+}
+
 function labelSprite(text: string, tokens: MapTokens, pixelRatio: number): Sprite {
   const font = fontOf(LABEL_SIZE * tokens.labelScale * pixelRatio, tokens);
   const metrics = measureText(text, font);

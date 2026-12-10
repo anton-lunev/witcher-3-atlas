@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import type { SnapPoint } from "@ui-sdk/react/drawer";
 import { cn } from "cn";
@@ -52,6 +52,7 @@ import {
   type InteriorIndex,
   type ObjectiveId,
   type Quest,
+  type RegionId,
 } from "../data/schema.ts";
 import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
 import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
@@ -81,7 +82,14 @@ import { MapInteractions } from "../map/MapInteractions.tsx";
 import { zoomBy } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
 import { RegionOverview } from "../map/RegionOverview.tsx";
-import { mapMarkers, markersOnLevels, type Focus } from "../quests/model.ts";
+import {
+  mapMarkers,
+  markersOnLevels,
+  objectiveRows,
+  questPoints,
+  type Focus,
+} from "../quests/model.ts";
+import { fitQuest, QUEST_CLOSEST_RESOLUTION } from "../quests/quest-camera.ts";
 import { ObjectiveLayer } from "../quests/ObjectiveLayer.tsx";
 import { QuestPanel } from "../quests/QuestPanel.tsx";
 import { QuestStartCard } from "../quests/QuestStartCard.tsx";
@@ -106,10 +114,10 @@ import {
   found,
   objectiveProgressKey,
   questProgressKey,
-  toggleFound,
+  setFound,
 } from "../state/progress-model.ts";
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
-import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
+import { cameraOf, parseRegionSearch, useRegionParam, useRegionSearch } from "../state/url.ts";
 import { PANEL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
 import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
@@ -163,14 +171,6 @@ const afterLayout = (run: () => void) => requestAnimationFrame(() => requestAnim
 // Shared with the card to clear the legend's focus outline (docs/ui.md §6.8).
 const JOURNAL_WIDTH =
   "lg:max-w-[calc(100%-var(--spacing-w3-left-clearance)-var(--spacing-w3-journal-right))]";
-const TRACKER_GRID = [
-  "lg:col-span-2 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:grid lg:grid-cols-subgrid lg:grid-rows-subgrid",
-  "lg:[&>[data-part=tracker-body]]:contents",
-  "lg:[&_[data-part=tracker-title]]:col-start-2 lg:[&_[data-part=tracker-title]]:row-start-1 lg:[&_[data-part=tracker-title]]:justify-self-end",
-  "lg:[&_[data-part=tracker-objectives]]:col-span-2 lg:[&_[data-part=tracker-objectives]]:col-start-1 lg:[&_[data-part=tracker-objectives]]:row-start-2",
-  "lg:[&_[data-part=tracker-objectives]]:min-h-0 lg:[&_[data-part=tracker-objectives]]:min-w-0 lg:[&_[data-part=tracker-objectives]]:overflow-x-hidden lg:[&_[data-part=tracker-objectives]]:overflow-y-auto",
-  "lg:[&_[data-part=tracker-objectives]>li>*]:max-w-full",
-].join(" ");
 
 function RegionPage(): ReactNode {
   const { t, i18n } = useTranslation();
@@ -187,6 +187,8 @@ function RegionPage(): ReactNode {
   const filters = useAtomValue(filtersAtom);
   const storage = useAtomValue(progressStorageAtom);
   const progress = storage.progress;
+  const objectiveDone = (objective: ObjectiveId) =>
+    found(progress, objectiveProgressKey(objective));
   const editProgress = useAtomValue(editProgressAtom);
   const indoorMaps = useAtomValue(interiorsOnMapAtom);
   const [placeNames, setPlaceNames] = useAtom(placeNamesAtom);
@@ -194,6 +196,8 @@ function RegionPage(): ReactNode {
   const spoilers = useAtomValue(spoilersAtom);
   const [lastView, setLastView] = useAtom(lastViewAtom(id));
   const [map, setMap] = useState<OlMap>();
+  // The region the map was made for: one render can still hold the last region's map.
+  const mapRegion = useRef<RegionId>(undefined);
   const searchField = useRef<HTMLInputElement>(null);
   const ariaKeys = useShortcutAria();
   const [helpOpen, setHelpOpen] = useState(false);
@@ -220,6 +224,7 @@ function RegionPage(): ReactNode {
   const journalPanel = useRef<HTMLDivElement>(null);
   const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
   const { search, setSearch, historyState } = useRegionSearch();
+  const navigate = useNavigate();
   const { labels } = useAtomValue(regionNamesAtom(id));
   const strings = successOf(stringsResult);
   const region = successOf(result);
@@ -354,6 +359,30 @@ function RegionPage(): ReactNode {
       ),
     );
   };
+  // A page that opens on a quest with no camera, as a quest chosen in another region's journal
+  // does, fits it once. Read on arrival: the map writes its first camera before the quests load.
+  const arrivalOf = () => ({
+    region: id,
+    quest: cameraOf(search) === undefined ? search.quest : undefined,
+  });
+  const [arrival, setArrival] = useState(arrivalOf);
+  if (arrival.region !== id) setArrival(arrivalOf());
+  const fitted = useRef<typeof arrival>(undefined);
+  useEffect(() => {
+    if (fitted.current === arrival || map === undefined || mapRegion.current !== arrival.region)
+      return;
+    if (quests?.region !== arrival.region) return;
+    const chosen = quests.quests.find((each) => each.id === arrival.quest);
+    if (chosen === undefined) return;
+    fitted.current = arrival;
+    const points = questPoints(
+      chosen,
+      spoilers.includes(chosen.id),
+      index?.interiors ?? [],
+      (objective) => found(progress, objectiveProgressKey(objective)),
+    );
+    requestAnimationFrame(() => requestAnimationFrame(() => fitQuest(map, points)));
+  }, [arrival, map, quests, spoilers, index, progress]);
   const journalClearance =
     desktop && questsOpen && (selectedLabel !== undefined || startQuest !== undefined);
   // Reflowing card titles and actions change the journal's clearance.
@@ -489,9 +518,15 @@ function RegionPage(): ReactNode {
 
   const camera = cameraOf(search);
   const restored = camera === undefined ? lastView : undefined;
-  const focusedObjective = quest?.objectives.find(
-    ({ id }) => id === historyState?.focusedObjective,
-  );
+  const revealed = quest !== undefined && spoilers.includes(quest.id);
+  // A journal line can stand for several objectives of one text; they are marked together.
+  const focusedRow =
+    quest === undefined || historyState?.focusedObjective === undefined
+      ? undefined
+      : objectiveRows(quest, revealed, strings, objectiveDone).find((row) =>
+          row.ids.some((id) => id === historyState.focusedObjective),
+        );
+  const focusedObjective = quest?.objectives.find(({ id }) => id === focusedRow?.id);
   const startKey = startQuest === undefined ? undefined : questProgressKey(startQuest.id);
   const shortcutKey =
     focusedObjective !== undefined
@@ -501,13 +536,22 @@ function RegionPage(): ReactNode {
   // Quests and objectives are done, not found (docs/ui.md §6.18).
   const questTarget =
     focusedObjective !== undefined || (selectedKey === undefined && shortcutKey !== undefined);
-  const revealed = quest !== undefined && spoilers.includes(quest.id);
+  const shortcutKeys =
+    focusedRow === undefined || shortcutKey === undefined
+      ? [shortcutKey]
+      : focusedRow.ids.map(objectiveProgressKey);
   const tracking = !journalShown && quest !== undefined;
   const drawnMarkers =
     quests === undefined
       ? []
       : markersOnLevels(
-          mapMarkers(quests.quests, search.quest, spoilers, filters.hiddenQuestTypes ?? []),
+          mapMarkers(
+            quests.quests,
+            search.quest,
+            spoilers,
+            filters.hiddenQuestTypes ?? [],
+            objectiveDone,
+          ),
           (floor) => indoorAt(index, floor),
           shownLevels,
           search.quest,
@@ -517,7 +561,9 @@ function RegionPage(): ReactNode {
               ? questProgressKey(marker.quest)
               : objectiveProgressKey(marker.source);
           const marked = found(progress, key);
-          return marked && filters.hideFound === true && marker.source !== focusedObjective?.id
+          return marked &&
+            filters.hideFound === true &&
+            !(focusedRow?.ids.some((id) => id === marker.source) ?? false)
             ? []
             : [{ ...marker, found: marked }];
         });
@@ -549,11 +595,33 @@ function RegionPage(): ReactNode {
   };
   const questLoadFailed = isSettledFailure(questsResult);
   const interiors = index?.interiors ?? [];
-  const selectQuest = (quest: QuestId | undefined) =>
+  // docs/ui.md §6.13, Quest camera: an opened quest is fitted into the open map once the journal
+  // has laid out, as it changes what the map has free.
+  const fitToQuest = (id: QuestId) => {
+    const chosen = quests?.quests.find((each) => each.id === id);
+    if (chosen === undefined || map === undefined) return;
+    const points = questPoints(chosen, spoilers.includes(id), interiors, objectiveDone);
+    requestAnimationFrame(() => requestAnimationFrame(() => fitQuest(map, points)));
+  };
+  const selectQuest = (quest: QuestId | undefined, region?: RegionId) => {
+    if (region !== undefined && region !== id) {
+      void navigate({ to: "/$region", params: { region }, search: parseRegionSearch({ quest }) });
+      return;
+    }
     setSearch(
       { quest, sel: undefined, start: undefined, floor: undefined },
       { state: { focusedObjective: undefined } },
     );
+    if (quest !== undefined) fitToQuest(quest);
+  };
+  const closeQuest = () => {
+    if (journalPanel.current?.contains(document.activeElement)) {
+      journalBox.current
+        ?.querySelector<HTMLElement>('[data-slot="collapsible-trigger"]')
+        ?.focus({ preventScroll: true });
+    }
+    selectQuest(undefined);
+  };
   // Quest references open the quest in the journal.
   const openQuest = (id: QuestId) => {
     selectQuest(id);
@@ -561,10 +629,18 @@ function RegionPage(): ReactNode {
   };
   const questOpener = (id: QuestId) =>
     quests?.quests.some((each) => each.id === id) === true ? () => openQuest(id) : undefined;
-  // Like a chosen place, the objective comes to the map's open part once its card is laid out.
+  // Choosing an objective zooms in to it, never out (docs/ui.md §6.13, Quest camera). Like a chosen
+  // place, it comes to the map's open part once its card is laid out.
   const focusObjective = ({ x, y, sel }: Focus, focusedObjective?: ObjectiveId) => {
+    const res = camera?.res ?? map?.getView().getResolution();
     setSearch(
-      { x, y, res: camera?.res ?? map?.getView().getResolution(), sel, floor: undefined },
+      {
+        x,
+        y,
+        res: res === undefined ? undefined : Math.min(res, QUEST_CLOSEST_RESOLUTION),
+        sel,
+        floor: undefined,
+      },
       { state: { focusedObjective } },
     );
     if (map !== undefined) afterLayout(() => showInOpen(map, [x, y]));
@@ -760,6 +836,7 @@ function RegionPage(): ReactNode {
     if (selected !== undefined || startQuest !== undefined) close = clearSelection;
     else if (layout === "sheet" && snap !== PEEK) close = () => moveSheet(PEEK);
     else if (search.sel !== undefined) close = clearSelection;
+    else if (search.quest !== undefined) close = closeQuest;
   }
 
   const searchBox = (
@@ -823,7 +900,7 @@ function RegionPage(): ReactNode {
       revealed={revealed}
       highlighted={historyState?.focusedObjective}
       onFocus={focusObjective}
-      className={desktop ? TRACKER_GRID : ""}
+      onShowAll={showJournal}
     />
   ) : null;
   const questFailure = questLoadFailed ? (
@@ -1002,12 +1079,9 @@ function RegionPage(): ReactNode {
         data-map-cover={questsOpen ? "right" : undefined}
         open={questsOpen}
         onOpenChange={setQuestsOpen}
-        className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-2.5 lg:right-w3-journal-right lg:bottom-(--spacing-w3-journal-bottom) lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
+        className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-2.5 lg:right-w3-journal-right lg:bottom-(--spacing-w3-journal-bottom) lg:items-end ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
       >
-        <div
-          data-label-cover=""
-          className="pointer-events-auto lg:z-1 lg:col-start-1 lg:row-start-1 lg:justify-self-end"
-        >
+        <div data-label-cover="" className="pointer-events-auto lg:z-1">
           <TrackerTitle title={t("quests.heading")} toggle={{ keys: ariaKeys(["quests"]) }} />
         </div>
         {/* The outgoing panel must leave the tracker grid while UI SDK finishes closing. */}
@@ -1242,7 +1316,12 @@ function RegionPage(): ReactNode {
             !storage.writable ||
             Object.hasOwn(storage.unreadable, shortcutKey)
               ? undefined
-              : () => void editProgress?.((current) => toggleFound(current, shortcutKey)),
+              : () =>
+                  void editProgress?.((current) => {
+                    const keys = shortcutKeys.filter((key) => key !== undefined);
+                    const marked = !keys.every((key) => found(current, key));
+                    return keys.reduce((next, key) => setFound(next, key, marked), current);
+                  }),
         }}
       />
       {desktop ? desktopTop : phoneBefore}
@@ -1250,7 +1329,10 @@ function RegionPage(): ReactNode {
         <AtlasMap
           region={region}
           camera={camera ?? restored}
-          onMapReady={setMap}
+          onMapReady={(ready) => {
+            mapRegion.current = id;
+            setMap(ready);
+          }}
           onCameraChange={(next) => {
             setSearch(next, { replace: true });
             setLastView(next);
@@ -1313,7 +1395,11 @@ function RegionPage(): ReactNode {
             />
           )}
           {quests === undefined ? null : (
-            <ObjectiveLayer markers={drawnMarkers} chosen={startQuest?.id} />
+            <ObjectiveLayer
+              markers={drawnMarkers}
+              chosen={startQuest?.id}
+              focused={focusedRow?.ids}
+            />
           )}
           <MapInteractions
             floorOf={(feature) => floors.get(feature)}
