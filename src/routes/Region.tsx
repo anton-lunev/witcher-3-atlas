@@ -6,8 +6,10 @@ import { ChevronDownIcon } from "lucide-react";
 import { Option, Schema } from "effect";
 import { memoize } from "effect/Function";
 import type OlMap from "ol/Map";
+import { boundingExtent } from "ol/extent";
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -65,8 +67,10 @@ import {
   settlementCaves,
 } from "../interiors/plans.ts";
 import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
+import { fitOpen, levelAtLeast, showOpen } from "../interiors/go-inside.ts";
 import { entranceFloors } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
+import { PIN_ZOOM } from "../map/camera.ts";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
 import { countFeatures, ownSwitchFilters } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
@@ -322,6 +326,44 @@ function RegionPage(): ReactNode {
     return raw === undefined ? undefined : plainGameText(raw);
   };
   usePageTitle([selectedLabel ?? questTitle(startQuest), questTitle(quest), name]);
+  // The place-name zoom, or for an indoor pin the zoom its plan draws at; undefined for an indoor
+  // pin without a plan.
+  const pinZoom = (feature: Feature): number | undefined => {
+    const floor =
+      feature.floorId ?? (index === undefined ? undefined : entranceFloors(index).get(feature.id));
+    if (floor === undefined) return PIN_ZOOM;
+    const plan = index === undefined ? undefined : findPlan(index, floor);
+    if (plan === undefined) return undefined;
+    return Math.min(PIN_ZOOM, isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION);
+  };
+  // A link without a camera opens on its pin; with no stored view either, a region whose pins
+  // gather in a small part of it opens on them (docs/ui.md section 6.20).
+  const opening = useRef(
+    cameraOf(search) === undefined
+      ? { sel: search.sel, pins: search.sel === undefined && lastView === undefined }
+      : undefined,
+  );
+  const openView = useEffectEvent((ready: OlMap) => {
+    const wanted = opening.current;
+    if (wanted === undefined || region === undefined || features === undefined) return;
+    if (wanted.sel !== undefined) {
+      const pin = pinById(wanted.sel);
+      if (pin === undefined) return;
+      opening.current = undefined;
+      showOpen(ready, pin.position, pinZoom(pin) ?? PIN_ZOOM, false);
+      return;
+    }
+    opening.current = undefined;
+    if (!wanted.pins || features.length === 0) return;
+    const pins = boundingExtent(features.map(({ position }) => [position.x, position.y]));
+    const { minX, minY, maxX, maxY } = region.manifest.bounds;
+    const [west = 0, south = 0, east = 0, north = 0] = pins;
+    if (east - west >= (maxX - minX) / 2 || north - south >= (maxY - minY) / 2) return;
+    fitOpen(ready, pins, (fit) => levelAtLeast(ready, Math.max(fit, PIN_ZOOM)), false);
+  });
+  useEffect(() => {
+    if (map !== undefined) openView(map);
+  });
 
   if (region === undefined) {
     if (!isSettledFailure(result)) {
@@ -472,26 +514,21 @@ function RegionPage(): ReactNode {
     const floor = phase?.interior?.floorId;
     selectPin({ id: merchantId, position: at, ...(floor === undefined ? {} : { floorId: floor }) });
   };
-  // A cycled pin is centred; with indoor maps its plan draws at the zoom, otherwise it goes inside.
+  // A stepped-to pin lands in the open map at one zoom rule (docs/ui.md section 6.20); with indoor
+  // maps an indoor pin's plan draws there, otherwise it goes inside.
   const jumpToPin = (feature: Feature) => {
     const floor = feature.floorId ?? floors.get(feature.id);
-    const view = map?.getView();
-    view?.cancelAnimations();
+    const limit = pinZoom(feature);
     if (floor === undefined) {
-      selectPin(feature);
-      return;
-    }
-    const plan = index === undefined ? undefined : findPlan(index, floor);
-    const limit =
-      plan !== undefined && isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION;
-    if (
+      selectPin(feature, false);
+      if (map !== undefined) showOpen(map, feature.position, limit ?? PIN_ZOOM);
+    } else if (
       indoorMaps &&
-      plan !== undefined &&
-      (view === undefined || view.getMinResolution() <= limit)
+      limit !== undefined &&
+      (map === undefined || map.getView().getMinResolution() <= limit)
     ) {
-      const resolution = view?.getResolution();
-      if (resolution !== undefined && resolution > limit) view?.setResolution(limit);
-      selectPin({ ...feature, floorId: floor });
+      selectPin({ ...feature, floorId: floor }, false);
+      if (map !== undefined) showOpen(map, feature.position, limit);
     } else {
       indoor.goInside(floor, feature.id);
     }
@@ -724,8 +761,7 @@ function RegionPage(): ReactNode {
                   jump={jumpToPin}
                   jumpStart={(stop) => {
                     selectStart(stop.id);
-                    if (map !== undefined)
-                      moveTo(map.getView(), [stop.position.x, stop.position.y]);
+                    if (map !== undefined) showOpen(map, stop.position, PIN_ZOOM);
                   }}
                 >
                   <MapFilters

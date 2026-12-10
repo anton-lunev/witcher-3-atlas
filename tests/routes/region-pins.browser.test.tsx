@@ -10,6 +10,7 @@ import {
   answerArtImages,
   artImages,
   artIndexFiles,
+  fill,
   layerOf,
   manifestOf,
   quiet,
@@ -747,4 +748,50 @@ test("a place at the edge of a region that covers the map comes to the middle of
   const box = map().element().getBoundingClientRect();
   const middle = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
   expect(map().element().contains(middle)).toBe(true);
+});
+
+const BIG_LAND = {
+  ...FILES,
+  "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": manifestOf(
+    "fixture-land",
+    [layerOf("regional"), layerOf("outdoor")],
+    { minX: -8192, minY: -4096, maxX: 8192, maxY: 4096 },
+  ),
+};
+const viewParam = (name: string) => Number(new URLSearchParams(location.search).get(name));
+// Whether a pin draws in the map where no panel covers it, from the camera in the URL.
+const inOpenMap = (x: number, y: number): boolean => {
+  const box = map().element().getBoundingClientRect();
+  const res = viewParam("res");
+  const left = box.left + box.width / 2 + (x - viewParam("x")) / res;
+  const top = box.top + box.height / 2 - (y - viewParam("y")) / res;
+  return map().element().contains(document.elementFromPoint(left, top));
+};
+
+test("a link that selects a pin without a view opens on it in the open map at the place-name zoom", async () => {
+  serve(BIG_LAND);
+  await open(`/fixture-land?sel=${MILL}`);
+  await expect.poll(() => viewParam("res")).toBe(1);
+  expect(sel()).toBe(MILL);
+  expect(inOpenMap(-100, 150)).toBe(true);
+});
+
+test("a region whose pins gather in a small part of it opens on all of them, not on its whole map", async () => {
+  serve(BIG_LAND);
+  await open("/fixture-land");
+  await expect.poll(() => viewParam("res")).toBe(1);
+  for (const { position } of FEATURES) expect(inOpenMap(position.x, position.y)).toBe(true);
+});
+
+test("a stepped-to pin comes into the open map at the place-name zoom from farther out", async () => {
+  serve(BIG_LAND);
+  await open("/fixture-land?x=0&y=0&res=8");
+  const next = page.getByRole("button", {
+    name: fill(en.cycler.next, { name: "Signpost", id: "RoadSign" }),
+  });
+  await next.click();
+  await expect.poll(sel).not.toBe(null);
+  await expect.poll(() => viewParam("res")).toBe(1);
+  const [x, y] = sel() === MILL ? [-100, 150] : [100, 50];
+  expect(inOpenMap(x, y)).toBe(true);
 });

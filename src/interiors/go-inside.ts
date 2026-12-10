@@ -99,12 +99,16 @@ function centreFor(
   return [turnedX * cos + turnedY * sin, turnedY * cos - turnedX * sin];
 }
 
-// Fits the plan into the part of the map no panel covers, but never zooms out past the zoom that
-// draws it, so a big cave such as the Novigrad sewers lands drawn with its middle in view.
-export function flyInside(map: OlMap, plan: Plan): void {
-  const extent = planExtent(plan);
+// Puts the extent's middle in the middle of the part of the map no panel covers, at the resolution
+// `pick` chooses from the one that would fit it there.
+export function fitOpen(
+  map: OlMap,
+  extent: Extent,
+  pick: (fit: number) => number,
+  animate = true,
+): void {
   const size = map.getSize();
-  if (extent === undefined || size === undefined) return;
+  if (size === undefined) return;
   const view = map.getView();
   const [width = 0, height = 0] = size;
   const [top, right, bottom, left] = coveredPadding(map, width, height);
@@ -114,22 +118,66 @@ export function flyInside(map: OlMap, plan: Plan): void {
     [...extent],
     [Math.max(1, openWidth), Math.max(1, openHeight)],
   );
-  const limit = isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION;
-  // The view's zoom levels that draw the plan, coarsest first: the finest that shows it whole, else
-  // the coarsest, where a plan too big for the open part shows its middle.
-  const drawn = (view.getResolutions() ?? []).filter((level) => level <= limit);
-  const resolution = drawn.findLast((level) => level >= fit) ?? drawn[0] ?? view.getMinResolution();
+  const resolution = pick(fit);
+  const [minX = 0, minY = 0, maxX = 0, maxY = 0] = extent;
   const center = centreFor(
-    [(extent[0] + extent[2]) / 2, (extent[1] + extent[3]) / 2],
+    [(minX + maxX) / 2, (minY + maxY) / 2],
     [width, height],
     [left + openWidth / 2, top + openHeight / 2],
     resolution,
     view.getRotation(),
   );
-  if (prefersReducedMotion()) {
+  view.cancelAnimations();
+  if (!animate || prefersReducedMotion()) {
     view.setCenter(center);
     view.setResolution(resolution);
   } else {
     view.animate({ center, resolution, duration: MOVE_DURATION_MS });
   }
+}
+
+// The coarsest of the view's zoom levels at or under `resolution`, so a jump lands on a level.
+export function levelAtMost(map: OlMap, resolution: number): number {
+  const view = map.getView();
+  return (
+    (view.getResolutions() ?? []).find((level) => level <= resolution) ?? view.getMinResolution()
+  );
+}
+
+// The finest of the view's zoom levels at or over `resolution`, so a fit keeps all of its extent.
+export function levelAtLeast(map: OlMap, resolution: number): number {
+  const view = map.getView();
+  return (
+    (view.getResolutions() ?? []).findLast((level) => level >= resolution) ??
+    view.getMaxResolution()
+  );
+}
+
+// Puts a point in the middle of the open map, zooming in to `limit` only from farther out.
+export function showOpen(
+  map: OlMap,
+  position: { readonly x: number; readonly y: number },
+  limit: number,
+  animate = true,
+): void {
+  const current = map.getView().getResolution() ?? limit;
+  const { x, y } = position;
+  fitOpen(map, [x, y, x, y], () => (current <= limit ? current : levelAtMost(map, limit)), animate);
+}
+
+// Fits the plan into the part of the map no panel covers, but never zooms out past the zoom that
+// draws it, so a big cave such as the Novigrad sewers lands drawn with its middle in view.
+export function flyInside(map: OlMap, plan: Plan): void {
+  const extent = planExtent(plan);
+  if (extent === undefined) return;
+  const view = map.getView();
+  const limit = isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION;
+  // The view's zoom levels that draw the plan, coarsest first: the finest that shows it whole, else
+  // the coarsest, where a plan too big for the open part shows its middle.
+  const drawn = (view.getResolutions() ?? []).filter((level) => level <= limit);
+  fitOpen(
+    map,
+    [...extent],
+    (fit) => drawn.findLast((level) => level >= fit) ?? drawn[0] ?? view.getMinResolution(),
+  );
 }

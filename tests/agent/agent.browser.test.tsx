@@ -170,14 +170,19 @@ test("an agent cycles through visible pins of a type and sees the filtered total
   const label = { name: "Entrance", id: "Entrance" };
   const next = fill(en.cycler.next, label);
   const previous = fill(en.cycler.previous, label);
+  // Each stepped-to pin lands in the open map's middle, the same shift right of the panels, at the
+  // zoom already in, finer than the place-name zoom.
   await act({ ref: next, action: "press" });
-  await expect.poll(() => param("x")).toBe("-108");
+  await expect.poll(() => param("x")).not.toBe("100");
+  const shift = Number(param("x")) + 108;
+  expect(shift).toBeGreaterThan(0);
   await act({ ref: next, action: "press" });
-  await expect.poll(() => param("x")).toBe("-100");
+  await expect.poll(() => param("x")).toBe(String(-100 + shift));
   await expect.poll(() => param("floor")).toBe("house.1");
   await expect.element(page.getByText("2/2", { exact: true })).toBeVisible();
   await act({ ref: previous, action: "press" });
-  await expect.poll(() => param("x")).toBe("-108");
+  await expect.poll(() => param("x")).toBe(String(-108 + shift));
+  expect(param("res")).toBe("0.5");
   await act({ ref: pinFilterName("Entrance", "Entrance"), action: "setPressed", args: [false] });
   await expect.element(page.getByRole("button", { name: next })).toBeDisabled();
   const merchant = { name: "Herbalist", id: "Herbalist" };
