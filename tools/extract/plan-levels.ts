@@ -8,11 +8,20 @@ import {
 } from "../../src/interiors/model.ts";
 import { pictureCorners } from "../../src/interiors/plans.ts";
 
-/** Decoded floor picture: unpremultiplied R, G, B, A, row by row. */
+/** Decoded floor picture: unpremultiplied R, G, B, A, row by row, or with `alphaOnly` the A alone. */
 export interface Picture {
   readonly width: number;
   readonly height: number;
   readonly rgba: Uint8Array;
+  readonly alphaOnly?: true;
+}
+
+/** `picture`'s alpha alone, a quarter of its bytes: the floor locator reads nothing else. */
+export function alphaOf(picture: Picture): Picture {
+  if (picture.alphaOnly === true) return picture;
+  const alpha = new Uint8Array(picture.width * picture.height);
+  for (let at = 0; at < alpha.length; at += 1) alpha[at] = picture.rgba[at * 4 + 3] ?? 0;
+  return { width: picture.width, height: picture.height, rgba: alpha, alphaOnly: true };
 }
 
 export interface PlacedPicture {
@@ -50,15 +59,18 @@ export const heightOff = (floor: Pick<InteriorFloor, "minZ" | "maxZ">, z: number
 export const standsIn = (floor: Pick<InteriorFloor, "minZ" | "maxZ">, z: number): boolean =>
   floor.minZ - FLOOR_TOLERANCE_METRES <= z && z <= floor.maxZ;
 
-/** The pixel of `placed` at world `point`, or undefined outside the picture or on a transparent pixel. */
+/**
+ * The offset of `placed`'s pixel at world `point` in its bytes, or undefined outside the picture
+ * or on a transparent pixel.
+ */
 function drawnAt(placed: PlacedPicture, point: PlanePoint): number | undefined {
   const { u, v } = worldToFloor(placed.floor, point);
-  const { width, height, rgba } = placed.picture;
+  const { width, height, rgba, alphaOnly } = placed.picture;
   const x = Math.floor(u);
   const y = Math.floor(v);
   if (x < 0 || y < 0 || x >= width || y >= height) return undefined;
-  const at = (y * width + x) * 4;
-  return (rgba[at + 3] ?? 0) > DRAWN_ALPHA ? at : undefined;
+  const at = (y * width + x) * (alphaOnly === true ? 1 : 4);
+  return (rgba[alphaOnly === true ? at : at + 3] ?? 0) > DRAWN_ALPHA ? at : undefined;
 }
 
 interface Box {
