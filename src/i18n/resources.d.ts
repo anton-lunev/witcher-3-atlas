@@ -202,6 +202,15 @@ export default interface Resources {
       "onMap": "Indoor maps",
       "unpictured": "The game has no plan of this floor"
     },
+    "layout": {
+      "card": "Place",
+      "choose": "Choose a panel",
+      "closeSearch": "Close search",
+      "handle": "Resize the panels",
+      "openSearch": "Open search",
+      "panels": "Map panels",
+      "quests": "Quests"
+    },
     "loading": "Loading…",
     "map": {
       "cluster": {

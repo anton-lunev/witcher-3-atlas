@@ -59,11 +59,12 @@ export async function questJourney(
 ): Promise<void> {
   const { region, quest, title, indoor, entrance } = values;
   await page.goto(`/${region}`);
-  await expect(page.getByRole("combobox", { name: en.search.label })).toBeVisible();
+  await expect(page.getByRole("application", { name: en.map.label })).toBeVisible();
 
-  // Search for the quest. "/" is the `search` entry of the shortcut registry; typing makes the
-  // first result active.
+  // Search for the quest. "/" is the `search` entry of the shortcut registry, which on a phone
+  // opens the search row first; typing makes the first result active.
   await page.keyboard.press("/");
+  await expect(page.getByRole("combobox", { name: en.search.label })).toBeFocused();
   await page.keyboard.type(values.search);
   // The quest titles join the results once the region's quests have loaded.
   await expect(page.getByRole("option", { name: title, exact: true })).toBeVisible();
@@ -113,9 +114,14 @@ export async function questJourney(
   expect(param(page, "quest")).toBe(quest);
   expect(param(page, "sel")).toBe(selected);
   expect(param(page, "floor")).toBe(floor);
-  // Choosing the quest from search opened the journal, and the journal remembers that.
-  const panelToggle = page.getByRole("button", { name: en.quests.heading, exact: true });
-  await expect(panelToggle).toHaveAttribute("aria-expanded", "true");
+  // Choosing the quest from search opened the journal, and the desktop journal remembers that;
+  // below 64 rem the journal is a tab of the panels, behind the card after a reload.
+  const journalTab = page.getByRole("tab", { name: en.layout.quests });
+  if ((await journalTab.count()) > 0) await journalTab.click();
+  else {
+    const panelToggle = page.getByRole("button", { name: en.quests.heading, exact: true });
+    await expect(panelToggle).toHaveAttribute("aria-expanded", "true");
+  }
   await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
   await after("6-reload");
 

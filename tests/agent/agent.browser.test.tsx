@@ -13,6 +13,7 @@ import {
   field,
   levelButton,
   HIDDEN,
+  inOpenMap,
   map,
   openApp,
   pinFilter,
@@ -160,20 +161,25 @@ test("an agent pans with the overview and changes map display preferences", asyn
   await expect.poll(() => localStorage.getItem("atlas.placeNames")).toBe("false");
 });
 
+const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
+
 test("an agent cycles through visible pins of a type and sees the filtered total", async () => {
   localStorage.setItem("atlas.interiorsOnMap", "true");
   await openRegion("/fixture-land?x=100&y=50&res=0.5");
   const label = { name: "Entrance", id: "Entrance" };
   const next = fill(en.cycler.next, label);
   const previous = fill(en.cycler.previous, label);
+  // A cycled pin comes to the middle of the part of the map no panel covers.
   await act({ ref: next, action: "press" });
-  await expect.poll(() => param("x")).toBe("-108");
+  await expect.poll(() => param("sel")).toBe(MOUTH);
+  await expect.poll(() => inOpenMap(-108, -100)).toBe(true);
   await act({ ref: next, action: "press" });
-  await expect.poll(() => param("x")).toBe("-100");
+  await expect.poll(() => param("sel")).toBe(DOOR);
   await expect.poll(() => param("floor")).toBe("house.1");
   await expect.element(page.getByText("2/2", { exact: true })).toBeVisible();
   await act({ ref: previous, action: "press" });
-  await expect.poll(() => param("x")).toBe("-108");
+  await expect.poll(() => param("sel")).toBe(MOUTH);
+  await expect.poll(() => inOpenMap(-108, -100)).toBe(true);
   await act({ ref: pinFilterName("Entrance", "Entrance"), action: "setPressed", args: [false] });
   await expect.element(page.getByRole("button", { name: next })).toBeDisabled();
   const merchant = { name: "Herbalist", id: "Herbalist" };
@@ -586,19 +592,30 @@ test("no two components share a name with the shortcut list open", async () => {
   expect(duplicates()).toEqual([]);
 });
 
-test("on a phone no two components share a name", async () => {
+test("on a phone an agent uses the top row, the panel tabs and the sheet, and no two components share a name", async () => {
   await page.viewport(390, 844);
   await openApp("/fixture-land?x=-100&y=-150&res=0.5");
-  await expect.element(page.getByRole("button", { name: en.filters.heading })).toBeVisible();
+  const handle = page.getByRole("button", { name: en.layout.handle });
+  await expect.element(handle).toHaveAttribute("data-snap-point", "6.5rem");
   expect(duplicates()).toEqual([]);
-  const toggle = page.getByRole("button", { name: en.filters.heading });
-  await act({ ref: en.filters.heading, action: "press" });
-  await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
-  expect(duplicates()).toEqual([]);
+  await act({ ref: en.layout.choose, action: "setValue", args: ["quests"] });
+  await expect
+    .element(page.getByRole("tab", { name: en.layout.quests }))
+    .toHaveAttribute("aria-selected", "true");
+  await expect.element(handle).toHaveAttribute("data-snap-point", "0.5");
+  await expect.element(questPanel()).toBeVisible();
+  await act({ ref: en.layout.panels, action: "setSnapPoint", args: [1] });
+  await expect.element(handle).toHaveAttribute("data-snap-point", "1");
+  await act({ ref: en.layout.choose, action: "setValue", args: ["filters"] });
   await expect.element(showing(3, 3)).toBeVisible();
-  await act({ ref: en.filters.heading, action: "press" });
-  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect.element(showing(3, 3)).not.toBeVisible();
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.layout.panels, action: "setSnapPoint", args: ["6.5rem"] });
+  await expect.element(handle).toHaveAttribute("data-snap-point", "6.5rem");
+  await act({ ref: en.layout.openSearch, action: "press" });
+  await expect.element(field()).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.layout.closeSearch, action: "press" });
+  await expect.element(field()).not.toBeInTheDocument();
 });
 
 test("an agent searches for a place and chooses it", async () => {

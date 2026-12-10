@@ -2,7 +2,8 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { NOTICE, QUIET_LINK, QUIET_TEXT, TEXT_BUTTON } from "../ui/classes.ts";
+import { Attribution } from "../ui/Attribution.tsx";
+import { QUIET_TEXT, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameUiProvider } from "../ui/gameUi.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 
@@ -10,23 +11,17 @@ export function Root(): ReactNode {
   const { t } = useTranslation();
   return (
     <GameUiProvider>
-      <div className="flex min-h-dvh flex-col pb-8 max-[26rem]:pb-12 phone-map:has-[.atlas-map]:pb-w3-phone-map phone-scroll:pb-0">
+      {/* Below 64 rem the map's panels carry the attribution, and the phone's world view ends its
+          list with it, so it never lies over content (docs/ui.md section 6.3). */}
+      <div className="group/root flex min-h-dvh flex-col pb-8 max-[26rem]:pb-12">
         <h1 className="sr-only">{t("app.title")}</h1>
         <main className="flex-1">
           <Outlet />
         </main>
-        <footer
+        <Attribution
           data-map-cover="bottom"
-          className={`${NOTICE} pointer-events-none fixed bottom-1 left-1 z-26 max-w-[calc(100%-2*--spacing(1))] bg-w3-panel-solid px-1.5 phone-scroll:relative phone-scroll:inset-auto phone-scroll:m-1 phone-scroll:self-start`}
-        >
-          <span>{t("about.notice")}</span>
-          <Button
-            render={<Link to="/about" />}
-            className={`${QUIET_LINK} pointer-events-auto ml-1 inline-flex min-h-6 items-center`}
-          >
-            {t("nav.about")}
-          </Button>
-        </footer>
+          className="pointer-events-none fixed bottom-1 left-1 z-26 max-w-[calc(100%-2*--spacing(1))] bg-w3-panel-solid px-1.5 group-has-[.atlas-map]/root:max-lg:hidden group-has-[[data-world-list]]/root:hidden"
+        />
       </div>
     </GameUiProvider>
   );

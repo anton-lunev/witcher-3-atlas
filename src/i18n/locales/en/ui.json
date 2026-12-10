@@ -365,5 +365,14 @@
     "setPieces_other": "{{number}} pieces",
     "questLink": "Quest: {{name}}",
     "questLinkOf": "{{label}} ({{owner}})"
+  },
+  "layout": {
+    "panels": "Map panels",
+    "choose": "Choose a panel",
+    "handle": "Resize the panels",
+    "quests": "Quests",
+    "openSearch": "Open search",
+    "closeSearch": "Close search",
+    "card": "Place"
   }
 }

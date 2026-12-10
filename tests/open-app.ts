@@ -74,3 +74,15 @@ export const repeatUntil = async (act: () => Promise<void> | void, done: () => b
 };
 
 export const clickMapUntil = (done: () => boolean) => repeatUntil(() => map().click(), done);
+
+// Whether the URL's camera draws the world point (x, y) on the map where no panel lies over it.
+export const inOpenMap = (x: number, y: number): boolean => {
+  const search = new URLSearchParams(location.search);
+  const [cx, cy, res] = ["x", "y", "res"].map((key) => Number(search.get(key)));
+  if (cx === undefined || cy === undefined || res === undefined || !(res > 0)) return false;
+  const box = map().element().getBoundingClientRect();
+  const left = box.left + box.width / 2 + (x - cx) / res;
+  const top = box.top + box.height / 2 - (y - cy) / res;
+  const hit = document.elementFromPoint(left, top);
+  return hit !== null && map().element().contains(hit);
+};

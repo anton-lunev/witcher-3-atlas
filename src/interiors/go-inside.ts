@@ -14,8 +14,7 @@ type Padding = readonly [number, number, number, number];
 const PANEL_GUTTER = 16;
 const LEAST_OPEN = 96;
 
-// How far each panel marked `data-map-cover` reaches into the map from the side it names. On a
-// phone the panels sit in the page's column above the map, so only the notice bar floats over it.
+// How far each panel marked `data-map-cover` reaches into the map from the side it names.
 const SIDES = ["top", "right", "bottom", "left"];
 
 function coveredRoom(map: OlMap): ReadonlyArray<number> {
@@ -132,4 +131,35 @@ export function flyInside(map: OlMap, plan: Plan): void {
   } else {
     view.animate({ center, resolution, duration: MOVE_DURATION_MS });
   }
+}
+
+// Puts `coordinate` in the part of the map no panel covers: in its middle when `centre`, otherwise
+// only when a panel covers it or it is off the map (docs/ui.md section 9.5).
+export function showInOpen(map: OlMap, coordinate: Coordinate, centre: boolean): void {
+  const size = map.getSize();
+  if (size === undefined) return;
+  const view = map.getView();
+  const resolution = view.getResolution();
+  if (resolution === undefined) return;
+  const [width = 0, height = 0] = size;
+  const room = coveredRoom(map).map((reach) => (reach === 0 ? PANEL_GUTTER : reach + PANEL_GUTTER));
+  const [top = 0, right = 0, bottom = 0, left = 0] = room;
+  const across = width - left - right >= LEAST_OPEN;
+  const down = height - top - bottom >= LEAST_OPEN;
+  const pixel = map.getPixelFromCoordinate([...coordinate]);
+  if (!centre && pixel !== null) {
+    const [x = 0, y = 0] = pixel;
+    const inside =
+      (!across || (x >= left && x <= width - right)) &&
+      (!down || (y >= top && y <= height - bottom));
+    if (inside) return;
+  }
+  const middle: [number, number] = [
+    across ? left + (width - left - right) / 2 : width / 2,
+    down ? top + (height - top - bottom) / 2 : height / 2,
+  ];
+  const center = centreFor(coordinate, [width, height], middle, resolution, view.getRotation());
+  view.cancelAnimations();
+  if (prefersReducedMotion()) view.setCenter(center);
+  else view.animate({ center, duration: MOVE_DURATION_MS });
 }

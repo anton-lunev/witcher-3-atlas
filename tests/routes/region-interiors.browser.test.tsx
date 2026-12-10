@@ -93,6 +93,8 @@ let images: Array<string> = [];
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
+  // These tests start from the open legend; below 1440 px a first visit opens it closed (docs/ui.md 9.2).
+  localStorage.setItem("atlas.legendOpen", "true");
   // "Go inside" draws its plan even with indoor maps off, which only stops drawing by zoom.
   localStorage.setItem("atlas.interiorsOnMap", "false");
   await page.viewport(1280, 800);
@@ -201,27 +203,6 @@ test("with indoor maps off, panning off a plan gone inside leaves it once nothin
   });
   await expect.poll(() => param("floor")).toBeNull();
   await expect.element(levelButton(GROUND)).not.toBeInTheDocument();
-});
-
-test("on a phone a step to another page starts at the top, and Back puts the region's scroll back", async () => {
-  await page.viewport(390, 844);
-  await openApp(`/fixture-land?x=-80&y=-100&res=0.5&sel=${DOOR}`);
-  await expect.element(card()).toBeVisible();
-  await expect.poll(() => scrollY).toBeGreaterThan(0);
-  await quiet();
-  const scrolled = scrollY;
-
-  // Room below About lets the window stay scrolled if the router leaves it there.
-  document.body.style.paddingBottom = "1000px";
-  await page.getByRole("link", { name: en.nav.about }).click();
-  await expect.poll(() => location.pathname).toBe("/about");
-  await quiet();
-  expect(scrollY).toBe(0);
-
-  history.back();
-  await expect.element(card()).toBeVisible();
-  await quiet();
-  expect(scrollY).toBe(scrolled);
 });
 
 test("on a phone the level picker's buttons are 48 px, a touch target", async () => {

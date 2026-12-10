@@ -179,6 +179,8 @@ let images: Array<string> = [];
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
+  // These tests start from the open legend; below 1440 px a first visit opens it closed (docs/ui.md 9.2).
+  localStorage.setItem("atlas.legendOpen", "true");
   await page.viewport(1280, 800);
   images = recordImages();
 });
