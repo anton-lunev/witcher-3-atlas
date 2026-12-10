@@ -133,5 +133,14 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
     "9000601": "Something may be stored inside.",
     "9000602": "Two fixture roads meet here.<br><font color='#ffffff'>Travel</font> starts here.",
     "9000603": "A place to travel from.",
+    "9000700": "Fixture Root",
+    "9000701": "Fixture Moss",
+    "9000702": "Fixture Sword",
+    "9000703": "Fixture Map",
+    "9000704": "Fixture Coin",
+    "9000705": "Fixture Bread",
+    "9000706": "Fixture Wine",
+    "9000707": "Fixture Bolt",
+    "9000708": "Fixture Lute",
   });
 });

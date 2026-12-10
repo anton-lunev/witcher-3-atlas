@@ -70,8 +70,12 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/.atlas-export",
     "data/coverage.<hash>.json",
     "data/legend.<hash>.json",
+    "data/loot.<hash>.json",
     "data/pin-symbols.<hash>.json",
+    "data/regions/fixture-land/containers-featured.<hash>.json",
+    "data/regions/fixture-land/containers.<hash>.json",
     "data/regions/fixture-land/features.<hash>.json",
+    "data/regions/fixture-land/herbs.<hash>.json",
     "data/regions/fixture-land/interiors.<hash>.json",
     "data/regions/fixture-land/manifest.<hash>.json",
     "data/regions/fixture-land/quests.<hash>.json",
@@ -108,6 +112,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     ],
     coverage: expect.stringMatching(/^data\/coverage\.[0-9a-f]{16}\.json$/),
     legend: expect.stringMatching(/^data\/legend\.[0-9a-f]{16}\.json$/),
+    loot: expect.stringMatching(/^data\/loot\.[0-9a-f]{16}\.json$/),
     pinSymbols: expect.stringMatching(/^data\/pin-symbols\.[0-9a-f]{16}\.json$/),
   });
 });
@@ -123,7 +128,10 @@ test("the region manifest has the map's bounds and both layers", () => {
     ],
     controlPoints: expect.any(Array),
     files: {
+      containers: expect.stringMatching(/^containers\.[0-9a-f]{16}\.json$/),
+      featuredContainers: expect.stringMatching(/^containers-featured\.[0-9a-f]{16}\.json$/),
       features: expect.stringMatching(/^features\.[0-9a-f]{16}\.json$/),
+      herbs: expect.stringMatching(/^herbs\.[0-9a-f]{16}\.json$/),
       interiors: expect.stringMatching(/^interiors\.[0-9a-f]{16}\.json$/),
       quests: expect.stringMatching(/^quests\.[0-9a-f]{16}\.json$/),
     },
@@ -286,6 +294,15 @@ test("the strings file holds only the strings a manifest or the legend refers to
       "9000601": "Something may be stored inside.",
       "9000602": "Two fixture roads meet here.<br><font color='#ffffff'>Travel</font> starts here.",
       "9000603": "A place to travel from.",
+      "9000700": "Fixture Root",
+      "9000701": "Fixture Moss",
+      "9000702": "Fixture Sword",
+      "9000703": "Fixture Map",
+      "9000704": "Fixture Coin",
+      "9000705": "Fixture Bread",
+      "9000706": "Fixture Wine",
+      "9000707": "Fixture Bolt",
+      "9000708": "Fixture Lute",
     },
   });
 });
@@ -294,6 +311,10 @@ test("the coverage report counts every family", () => {
   expect(data.coverage.gameBuild).toBe("0.0.0.1");
   const families: ReadonlyArray<string> = [
     "areas",
+    "containers",
+    "herbs",
+    "items",
+    "loot-tables",
     "pin-symbols",
     "pin-types",
     "pins",
@@ -302,11 +323,40 @@ test("the coverage report counts every family", () => {
   ];
   expect(data.coverage.sources.filter((source) => families.includes(source.family))).toEqual([
     { family: "areas", found: 1, emitted: 1, skipped: [] },
+    // The chest beside the hollow tree and the four beehives carry no loot parameter.
+    {
+      family: "containers",
+      found: 11,
+      emitted: 6,
+      skipped: [{ reason: "no-loot-param", count: 5 }],
+    },
+    {
+      family: "containers",
+      region: "fixture-land",
+      found: 11,
+      emitted: 6,
+      skipped: [{ reason: "no-loot-param", count: 5 }],
+    },
+    {
+      family: "herbs",
+      found: 4,
+      emitted: 3,
+      skipped: [{ reason: "repeats a herb of its kind within 0.1 m", count: 1 }],
+    },
+    {
+      family: "herbs",
+      region: "fixture-land",
+      found: 4,
+      emitted: 3,
+      skipped: [{ reason: "repeats a herb of its kind within 0.1 m", count: 1 }],
+    },
+    { family: "items", found: 9, emitted: 9, skipped: [] },
+    { family: "loot-tables", found: 8, emitted: 8, skipped: [] },
     { family: "pin-symbols", found: 6, emitted: 6, skipped: [] },
     { family: "pin-types", found: 7, emitted: 7, skipped: [] },
     { family: "pins", found: 10, emitted: 10, skipped: [] },
     { family: "pins", region: "fixture-land", found: 10, emitted: 10, skipped: [] },
-    { family: "strings", found: 29, emitted: 29, skipped: [] },
+    { family: "strings", found: 38, emitted: 38, skipped: [] },
     // The 18 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
     { family: "ui-elements", found: 18, emitted: 0, skipped: [] },
   ]);

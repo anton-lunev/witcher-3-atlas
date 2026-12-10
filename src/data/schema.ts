@@ -145,6 +145,10 @@ export const RegionManifest = Schema.Struct({
     features: Schema.String,
     interiors: Schema.optionalKey(Schema.String),
     quests: Schema.optionalKey(Schema.String),
+    // The herb points, every container, and the small part of the containers shown by default.
+    herbs: Schema.optionalKey(Schema.String),
+    containers: Schema.optionalKey(Schema.String),
+    featuredContainers: Schema.optionalKey(Schema.String),
   }),
 });
 export type RegionManifest = typeof RegionManifest.Type;
@@ -371,6 +375,243 @@ export const QuestIndex = Schema.Struct({
 });
 export type QuestIndex = typeof QuestIndex.Type;
 
+// Loot: the game's loot tables and items, and what the layers place that holds loot
+// (docs/data-sources.md, Loot definitions, Container loot and Herbs).
+
+// The game's item name, such as "Allspice root".
+export const ItemId = Schema.String.pipe(Schema.brand("ItemId"));
+export type ItemId = typeof ItemId.Type;
+
+// The game's loot table name, such as "_herb__Allspice root".
+export const LootTableId = Schema.String.pipe(Schema.brand("LootTableId"));
+export type LootTableId = typeof LootTableId.Type;
+
+export const ContainerId = Schema.String.pipe(Schema.brand("ContainerId"));
+export type ContainerId = typeof ContainerId.Type;
+
+export const CountRange = Schema.Struct({ min: Schema.Int, max: Schema.Int });
+export type CountRange = typeof CountRange.Type;
+
+// A file the extractor read, which a record names by its index in a list of these.
+export const SourceFile = Schema.Struct({
+  bundle: Schema.String,
+  depotPath: Schema.String,
+  contentHash: Schema.String,
+});
+export type SourceFile = typeof SourceFile.Type;
+
+// What the data says about an entry being drawn. The roll itself is native code, so a
+// `Stated` value is the game's raw number, never a percentage.
+export const LootOdds = Schema.TaggedUnion({
+  Guaranteed: {},
+  Pool: {},
+  Stated: { value: Schema.Finite },
+});
+export type LootOdds = typeof LootOdds.Type;
+
+const PlayerLevel = Schema.Int.check(Schema.isGreaterThan(0));
+
+export const LootEntry = Schema.Struct({
+  // Absent from the file's `items` when no item file defines it (an unresolved row of the coverage report).
+  item: ItemId,
+  quantity: CountRange,
+  // The player levels the entry is drawn at; a bound that is absent does not limit.
+  minLevel: Schema.optionalKey(PlayerLevel),
+  maxLevel: Schema.optionalKey(PlayerLevel),
+  odds: LootOdds,
+});
+export type LootEntry = typeof LootEntry.Type;
+
+export const LootTable = Schema.Struct({
+  id: LootTableId,
+  // How many times the table is drawn from.
+  rolls: CountRange,
+  minLevel: Schema.optionalKey(PlayerLevel),
+  maxLevel: Schema.optionalKey(PlayerLevel),
+  // The table's own `chance`, the game's raw number.
+  chance: Schema.optionalKey(Schema.Finite),
+  entries: Schema.Array(LootEntry),
+  // An index in the loot file's `files`.
+  source: Schema.Natural,
+});
+export type LootTable = typeof LootTable.Type;
+
+export const ItemQuality = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 }));
+
+export const LootItem = Schema.Struct({
+  id: ItemId,
+  // Present for an item a shipped container, herb or shop table can give.
+  nameStringId: Schema.optionalKey(StringId),
+  category: Schema.String,
+  // 4 is relic, 5 witcher gear.
+  quality: Schema.optionalKey(ItemQuality),
+  // The item carries the game's `Quest` tag.
+  quest: Schema.Boolean,
+});
+export type LootItem = typeof LootItem.Type;
+
+const indexesIn =
+  (what: string, size: number) =>
+  (index: number): string | undefined =>
+    index < size ? undefined : `${what} ${index} is past the ${size} listed`;
+
+export const LootFile = Schema.Struct({
+  files: Schema.Array(SourceFile),
+  items: Schema.Array(LootItem),
+  tables: Schema.Array(LootTable),
+}).check(
+  Schema.makeFilter(({ files, tables }) => {
+    const check = indexesIn("file", files.length);
+    return tables.flatMap(({ source }) => check(source) ?? []).at(0);
+  }),
+);
+export type LootFile = typeof LootFile.Type;
+
+export const FloorRef = Schema.Struct({ interior: InteriorId, floor: FloorId });
+export type FloorRef = typeof FloorRef.Type;
+
+export const HerbKind = Schema.Struct({
+  item: ItemId,
+  nameStringId: Schema.optionalKey(StringId),
+  tables: Schema.Array(LootTableId),
+  templates: Schema.Array(Schema.String),
+  // How many rows of `points` are of this kind: the kinds' rows follow each other in kind order.
+  count: Schema.Natural,
+});
+export type HerbKind = typeof HerbKind.Type;
+
+// One column per coordinate, one row per herb, in centimetres. The rows are grouped by kind
+// and sorted by x, y and z within a kind, so a kind is one slice. A herb's ID is
+// `<region>/W3Herb/<item, tag-encoded>/<x>/<y>/<z>` (docs/data-sources.md, Herbs).
+export const HerbPoints = Schema.Struct({
+  x: Schema.Array(WorldMetres),
+  y: Schema.Array(WorldMetres),
+  z: Schema.Array(WorldMetres),
+});
+export type HerbPoints = typeof HerbPoints.Type;
+
+export const HerbsFile = Schema.Struct({
+  region: RegionId,
+  kinds: Schema.Array(HerbKind),
+  floors: Schema.Array(FloorRef),
+  points: HerbPoints,
+  // The herbs inside an interior floor: [row, index in `floors`], by row.
+  inside: Schema.Array(Schema.Tuple([Schema.Natural, Schema.Natural])),
+}).check(
+  Schema.makeFilter(({ kinds, floors, points, inside }) => {
+    const rows = points.x.length;
+    if (points.y.length !== rows || points.z.length !== rows) {
+      return "every column of points must have one value per herb";
+    }
+    if (kinds.reduce((sum, kind) => sum + kind.count, 0) !== rows) {
+      return "the kinds' counts must add up to the rows of points";
+    }
+    const row = indexesIn("row", rows);
+    const floor = indexesIn("floor", floors.length);
+    return inside.flatMap(([at, index]) => [row(at) ?? [], floor(index) ?? []].flat()).at(0);
+  }),
+);
+export type HerbsFile = typeof HerbsFile.Type;
+
+export const ContainerKind = Schema.Literals([
+  "chest",
+  "barrel",
+  "sack",
+  "crate",
+  "corpse",
+  "hollow-tree",
+  "beehive",
+  "other",
+]);
+export type ContainerKind = typeof ContainerKind.Type;
+
+// One `CR4LootParam` of a template: its tables, and how many of them are used.
+export const LootParam = Schema.Struct({
+  tables: Schema.Array(
+    Schema.Struct({ table: LootTableId, chance: Schema.optionalKey(Schema.Finite) }),
+  ),
+  use: Schema.optionalKey(CountRange),
+  alwaysPresent: Schema.Boolean,
+});
+export type LootParam = typeof LootParam.Type;
+
+export const ContainerTemplate = Schema.Struct({
+  path: Schema.String,
+  params: Schema.Array(LootParam),
+  // How many of `params` are used; absent when the template keeps the game's default.
+  pick: Schema.optionalKey(CountRange),
+});
+export type ContainerTemplate = typeof ContainerTemplate.Type;
+
+// Why a container is shown by default, each reason with its evidence (Container loot, Notable).
+export const NotableRule = Schema.Union([
+  Schema.TaggedStruct("GuaranteedTreasure", {
+    entries: Schema.NonEmptyArray(Schema.Struct({ table: LootTableId, item: ItemId })),
+  }),
+  Schema.TaggedStruct("TreasureHunt", {}),
+  Schema.TaggedStruct("PinnedByGame", { featureId: FeatureId, distance: Schema.Finite }),
+]);
+export type NotableRule = typeof NotableRule.Type;
+
+export const ContainerFlag = Schema.Literals([
+  "quest-layer",
+  "hidden-at-start",
+  "locked",
+  "looting-disabled",
+]);
+export type ContainerFlag = typeof ContainerFlag.Type;
+
+export const Container = Schema.Struct({
+  id: ContainerId,
+  // The persistent `idTag` GUID, for a later join with saves. The position is in centimetres.
+  sourceTag: Schema.optionalKey(Schema.String),
+  className: Schema.String,
+  kind: ContainerKind,
+  position: WorldPosition,
+  // An index in the file's `templates`.
+  template: Schema.Natural,
+  // The placement's own pick, which replaces the template's.
+  pick: Schema.optionalKey(CountRange),
+  // Absent for a container that is not notable.
+  notable: Schema.optionalKey(Schema.NonEmptyArray(NotableRule)),
+  // From the items it always holds: a `Quest`-tagged item, an item of quality 4 or more.
+  badges: Schema.optionalKey(Schema.NonEmptyArray(Schema.Literals(["quest", "relic"]))),
+  flags: Schema.optionalKey(Schema.NonEmptyArray(ContainerFlag)),
+  key: Schema.optionalKey(ItemId),
+  factOnOpen: Schema.optionalKey(Schema.String),
+  // An index in the file's `floors`.
+  floor: Schema.optionalKey(Schema.Natural),
+  // The pins that show this container: its hollow tree or beehive, or the treasure pins that own it.
+  pins: Schema.optionalKey(Schema.NonEmptyArray(FeatureId)),
+  // `layer` is an index in the file's `layers`, `chunk` the entity's chunk in it.
+  source: Schema.Struct({ layer: Schema.Natural, chunk: Schema.Natural }),
+});
+export type Container = typeof Container.Type;
+
+export const ContainersFile = Schema.Struct({
+  region: RegionId,
+  layers: Schema.Array(SourceFile),
+  templates: Schema.Array(ContainerTemplate),
+  floors: Schema.Array(FloorRef),
+  containers: Schema.Array(Container),
+}).check(
+  Schema.makeFilter(({ layers, templates, floors, containers }) => {
+    const layer = indexesIn("layer", layers.length);
+    const template = indexesIn("template", templates.length);
+    const floor = indexesIn("floor", floors.length);
+    return containers
+      .flatMap((container) =>
+        [
+          layer(container.source.layer) ?? [],
+          template(container.template) ?? [],
+          container.floor === undefined ? [] : (floor(container.floor) ?? []),
+        ].flat(),
+      )
+      .at(0);
+  }),
+);
+export type ContainersFile = typeof ContainersFile.Type;
+
 // An element's box in twips of the game's 1920 × 1080 stage (20 per pixel): x, y, width, height.
 export const ViewBox = Schema.Tuple([
   Schema.Int,
@@ -506,5 +747,7 @@ export const AtlasEntry = Schema.Struct({
   pinSymbols: Schema.optionalKey(Schema.String),
   // The interface elements index relative to atlas.json; absent when the game has none of the menu movies.
   uiElements: Schema.optionalKey(Schema.String),
+  // The loot tables and items relative to atlas.json; absent when the game defines no loot table.
+  loot: Schema.optionalKey(Schema.String),
 });
 export type AtlasEntry = typeof AtlasEntry.Type;

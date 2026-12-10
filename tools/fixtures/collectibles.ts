@@ -1,6 +1,7 @@
 import { HONEYCOMB_ICON } from "../extract/collectible-symbols.ts";
 import { TEXTURE_FORMAT_DXT5 } from "../extract/textures.ts";
 import type { FixturePart } from "./build.ts";
+import { TREE_LOOT_TABLE, lootTemplate } from "./loot.ts";
 import { type FixtureEntity, writeLayer } from "./write-layer.ts";
 import { writeResource } from "./write-resource.ts";
 import type { TextureFixture } from "./write-texture-cache.ts";
@@ -52,7 +53,7 @@ function honeycombIcon(): TextureFixture {
 
 /**
  * The collectibles of Fixture Land: a hollow tree, whose template includes the tree mesh
- * through another template, and a chest beside it that is no hollow tree; a hanging and a
+ * and its loot through another template, and a chest beside it that is no hollow tree; a hanging and a
  * standing beehive; a winter layer that repeats the hanging hive by its GUID; a hive in a
  * layer group that `fixture_land_lg.csv` hides at start; the honeycomb icon; and the texts
  * of the beehive's name, the container's description and the signpost's descriptions.
@@ -60,7 +61,14 @@ function honeycombIcon(): TextureFixture {
 export const collectiblesPart: FixturePart = {
   resources: [
     { bundle: BUNDLE, path: TREE_MESH, compression: 1, bytes: template([]) },
-    { bundle: BUNDLE, path: TREE_BASE, compression: 1, bytes: template([TREE_MESH]) },
+    {
+      bundle: BUNDLE,
+      path: TREE_BASE,
+      compression: 1,
+      bytes: lootTemplate("W3Container", [{ name: "tree", tables: [TREE_LOOT_TABLE] }], {
+        includes: [TREE_MESH],
+      }),
+    },
     { bundle: BUNDLE, path: TREE_WITH_GOLD, compression: 1, bytes: template([TREE_BASE]) },
     { bundle: BUNDLE, path: CHEST, compression: 1, bytes: template([]) },
     {

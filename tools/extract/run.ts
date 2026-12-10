@@ -13,6 +13,7 @@ import { writeHashed } from "../hash.ts";
 import { overlaps } from "../paths.ts";
 import { buildRegionTiles } from "../tiles/stage.ts";
 import { createCollectibleCollector, hiddenLayerGroups } from "./collectibles.ts";
+import { type RegionContainers, buildContainers } from "./containers.ts";
 import { ForeignOutput, GameNotFound, UnknownRegion, UnsafeOutput } from "./errors.ts";
 import { buildFeatures } from "./features.ts";
 import { type Game, gamePaths, openGame } from "./game.ts";
@@ -22,8 +23,11 @@ import {
   createInteriorCollector,
   interiorTextures,
 } from "./interiors.ts";
+import { type RegionHerbs, buildHerbs } from "./herbs.ts";
 import { scanLayers } from "./layers.ts";
 import { buildLegend } from "./legend.ts";
+import { createLootPlacementCollector } from "./loot-placements.ts";
+import { buildLoot, readLootIndex, shopTables } from "./loot.ts";
 import { type StringTable, keyHash, readStringTable } from "./locales.ts";
 import { stableJson } from "./json.ts";
 import { buildPinSymbols } from "./pin-symbols.ts";
@@ -207,6 +211,8 @@ async function extractOpened(
 
   const questSources = readQuestSources(game, regions);
   const hiddenGroups = hiddenLayerGroups(game);
+  const loot = readLootIndex(game);
+  const usedTables = new Set(shopTables(loot));
   const pinTypes = new Set<string>();
   const floorPictures = new Set<string>();
   const entries: Array<AtlasEntry["regions"][number]> = [];
@@ -216,8 +222,14 @@ async function extractOpened(
     const collector = createInteriorCollector(game);
     const places = createTagIndex();
     const collectibles = createCollectibleCollector(game, hiddenGroups);
+    const placements = createLootPlacementCollector(game, hiddenGroups);
     if (detailed) {
-      scanLayers(game, region.worldDirs, [collector.visitor, places.visitor, collectibles.visitor]);
+      scanLayers(game, region.worldDirs, [
+        collector.visitor,
+        places.visitor,
+        collectibles.visitor,
+        placements.visitor,
+      ]);
       collectibles.report(coverage, region.id);
     }
     const { file, features } = buildFeatures(context, region, regionDir, collectibles.features());
@@ -227,6 +239,8 @@ async function extractOpened(
     const tiles = await buildRegionTiles(context, region, regionDir, features, detailed);
     let interiors: RegionInteriors | undefined;
     let quests: string | undefined;
+    let herbs: RegionHerbs | undefined;
+    let containers: RegionContainers | undefined;
     if (detailed) {
       interiors = await buildInteriors(context, region, regionDir, collector.sources(), features);
       for (const name of interiors?.textures ?? []) {
@@ -244,6 +258,27 @@ async function extractOpened(
         },
         tiles.bounds,
       );
+      herbs = buildHerbs(
+        context,
+        region,
+        regionDir,
+        placements.herbs(),
+        placements.tally.herbNoPosition,
+        interiors?.index,
+        loot,
+      );
+      containers = buildContainers(
+        context,
+        region,
+        regionDir,
+        placements.containers(),
+        placements.tally,
+        features,
+        interiors?.index,
+        loot,
+        placements.layerHashes,
+      );
+      for (const table of [...herbs.tables, ...containers.tables]) usedTables.add(table);
     } else {
       skipQuests(context, region, questSources);
     }
@@ -257,6 +292,10 @@ async function extractOpened(
         features: file,
         ...(interiors === undefined ? {} : { interiors: interiors.file }),
         ...(quests === undefined ? {} : { quests }),
+        ...(herbs === undefined ? {} : { herbs: herbs.file }),
+        ...(containers === undefined
+          ? {}
+          : { containers: containers.file, featuredContainers: containers.featured }),
       },
     };
     const manifestFile = writeHashed(
@@ -293,6 +332,7 @@ async function extractOpened(
   const legend = buildLegend(context, [...pinTypes]);
   const pinSymbols = await buildPinSymbols(context, [...pinTypes]);
   const uiElements = await buildUiElements(context);
+  const lootFile = loot.tables.size === 0 ? undefined : buildLoot(context, loot, usedTables);
 
   const strings = Record.fromEntries(marked);
   const locale = Schema.decodeSync(LocaleTag)(ENGLISH);
@@ -325,6 +365,7 @@ async function extractOpened(
     legend: `${DATA}/${legend}`,
     ...(pinSymbols === undefined ? {} : { pinSymbols: `${DATA}/${pinSymbols}` }),
     ...(uiElements === undefined ? {} : { uiElements: `${DATA}/${uiElements}` }),
+    ...(lootFile === undefined ? {} : { loot: `${DATA}/${lootFile}` }),
   };
   writeFileSync(join(out, ATLAS_FILE), stableJson(encodeAtlas(atlas)));
   return atlas;
