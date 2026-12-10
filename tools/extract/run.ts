@@ -270,12 +270,17 @@ async function extractOpened(
       family: "interior-picture-fits",
       found: verdicts.length,
       emitted: pictures.fixes.size,
-      skipped: ["fits", "small-gain", "no-roofs", "roofs-worse", "building-refused"].map(
-        (reason) => ({
-          reason,
-          count: verdictCount(reason),
-        }),
-      ),
+      skipped: [
+        "fits",
+        "small-gain",
+        "no-roofs",
+        "roofs-worse",
+        "roofs-flat",
+        "building-refused",
+      ].map((reason) => ({
+        reason,
+        count: verdictCount(reason),
+      })),
     });
   }
 

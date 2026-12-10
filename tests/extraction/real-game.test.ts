@@ -1151,12 +1151,13 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       {
         family: "interior-picture-fits",
         found: 177,
-        emitted: 38,
+        emitted: 45,
         skipped: [
           { reason: "building-refused", count: 2 },
           { reason: "fits", count: 62 },
-          { reason: "no-roofs", count: 13 },
-          { reason: "roofs-worse", count: 40 },
+          { reason: "no-roofs", count: 2 },
+          { reason: "roofs-flat", count: 2 },
+          { reason: "roofs-worse", count: 42 },
           { reason: "small-gain", count: 22 },
         ],
       },
