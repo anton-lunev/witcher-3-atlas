@@ -13,7 +13,6 @@ import { indoorAt } from "../../src/interiors/plans.ts";
 import {
   CLUSTER_DISTANCE,
   PIN_OVERLAY,
-  clusterExtent,
   clusterMembers,
   createFeatureLayer,
   refreshLayerTokens,
@@ -476,7 +475,7 @@ test("a label set on the layer is drawn under its pin, and stays drawn when the 
   expect(labelInk()).toBeGreaterThan(0);
 });
 
-test("the layer is marked as the pin overlay and a cluster knows its members and their extent", async () => {
+test("the layer is marked as the pin overlay and a cluster knows its members", async () => {
   const { layer } = await mount();
   expect([layer.get("overlay"), PIN_OVERLAY, CLUSTER_DISTANCE]).toEqual(["pins", "pins", 40]);
   const pair = layer
@@ -487,7 +486,6 @@ test("the layer is marked as the pin overlay and a cluster knows its members and
     "fixture-land/NoticeBoard/a",
     "fixture-land/NoticeBoard/b",
   ]);
-  expect(clusterExtent(pair!)).toEqual([0, 0, 30, 0]);
 });
 
 // g lies on a: the two are at one spot.

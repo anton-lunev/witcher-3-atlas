@@ -27,6 +27,7 @@ import {
 import type { Marker } from "../../src/quests/model.ts";
 import { createObjectiveLayer } from "../../src/quests/objective-layer.ts";
 import {
+  CLUSTER_DISTANCE,
   PIN_OVERLAY,
   clusterMembers,
   createFeatureLayer,
@@ -42,7 +43,7 @@ import { MOVE_DURATION_MS, moveTo } from "../../src/map/motion.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import { createPlaceLabels } from "../../src/map/place-labels.ts";
 import {
-  CLUSTER_FIT_PADDING,
+  separatingResolution,
   HIT_TOLERANCE,
   HOVER_DELAY_MS,
   attachMapInteractions,
@@ -266,30 +267,33 @@ test("a touch tap on an entrance goes inside as a click does", async () => {
   await expect.poll(() => log).toEqual([`inside:cave.t:${DOOR}`]);
 });
 
-test("a click on a cluster zooms, animated, until its members separate, and selects nothing", async () => {
-  const { target, view, log, at, groups } = await mount();
+test("a click or a tap on a cluster opens its card where it is: the view stays and nothing is selected", async () => {
+  const { target, view, log, at, cards, tap, groups } = await mount();
   expect(groups()).toEqual(["ab", "door", "sign"]);
-  const steps: Array<number | undefined> = [];
-  view.on("change:resolution", () => steps.push(view.getResolution()));
+  const before = [view.getCenter(), view.getResolution()];
+  cards.length = 0;
   await userEvent.click(target, at(15, 0));
-  // the 30 m between the two pins must fill 400 - 2 x 80 pixels
-  await expect.poll(() => view.getResolution()).toBe(30 / (400 - 2 * CLUSTER_FIT_PADDING));
-  expect(view.getCenter()).toEqual([15, 0]);
-  expect(steps.length).toBeGreaterThan(1);
-  await expect.poll(() => groups()).toContain("a");
+  await expect.poll(() => cards.at(-1)).toBe("pin:ab");
+  await wait(MOVE_DURATION_MS + 50);
+  expect([view.getCenter(), view.getResolution()]).toEqual(before);
+  cards.length = 0;
+  tap(15, 0);
+  await expect.poll(() => cards.at(-1)).toBe("pin:ab");
   expect(log).toEqual([]);
 });
 
-test("with reduced motion the zoom and a move are not animated", async () => {
+test("the resolution that parts a group is its closest pair's distance on either axis over the grouping distance", () => {
+  const at = (x: number, y: number) => ({ position: { x, y } });
+  expect(separatingResolution([at(0, 0), at(30, 4), at(100, 100)])).toBe(30 / CLUSTER_DISTANCE);
+  expect(separatingResolution([at(0, 0), at(0, 0), at(0, 20)])).toBe(20 / CLUSTER_DISTANCE);
+  expect(separatingResolution([at(5, 5), at(5, 5)])).toBeUndefined();
+});
+
+test("with reduced motion a move is not animated", async () => {
   await cdp().send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value: "reduce" }],
   });
-  const { target, view, at } = await mount();
-  const steps: Array<number | undefined> = [];
-  view.on("change:resolution", () => steps.push(view.getResolution()));
-  await userEvent.click(target, at(15, 0));
-  await expect.poll(() => view.getResolution()).toBe(0.125);
-  expect(steps).toEqual([0.125]);
+  const { view } = await mount();
   moveTo(view, [50, 50]);
   expect([view.getCenter(), view.getAnimating()]).toEqual([[50, 50], false]);
 });

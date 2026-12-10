@@ -2,7 +2,6 @@ import type OlMap from "ol/Map";
 import type { Coordinate } from "ol/coordinate";
 import { boundingExtent, type Extent } from "ol/extent";
 import { prefersReducedMotion, MOVE_DURATION_MS } from "../map/motion.ts";
-import { CLUSTER_FIT_PADDING } from "../map/selection.ts";
 import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION } from "./overlay.ts";
 import { isBuilding, planExtent, type Plan } from "./plans.ts";
 
@@ -10,9 +9,10 @@ import { isBuilding, planExtent, type Plan } from "./plans.ts";
 type Padding = readonly [number, number, number, number];
 
 // docs/ui.md, 6.17, Go inside: the room kept between a plan and a panel, and the least room an axis
-// must leave open; with less, that axis ignores its panels.
+// must leave open, with less of which that axis ignores its panels; and the least padding on any side.
 const PANEL_GUTTER = 16;
 const LEAST_OPEN = 96;
+const EDGE_PADDING = 80;
 
 // How far each panel marked `data-map-cover` reaches into the map from the side it names. On a
 // phone the panels sit in the page's column above the map, so only the notice bar floats over it.
@@ -50,15 +50,15 @@ function coveredRoom(map: OlMap): ReadonlyArray<number> {
 
 function coveredPadding(map: OlMap, width: number, height: number): Padding {
   const [top = 0, right = 0, bottom = 0, left = 0] = coveredRoom(map).map((room) =>
-    Math.max(CLUSTER_FIT_PADDING, room === 0 ? 0 : room + PANEL_GUTTER),
+    Math.max(EDGE_PADDING, room === 0 ? 0 : room + PANEL_GUTTER),
   );
   const across = width - left - right >= LEAST_OPEN;
   const down = height - top - bottom >= LEAST_OPEN;
   return [
-    down ? top : CLUSTER_FIT_PADDING,
-    across ? right : CLUSTER_FIT_PADDING,
-    down ? bottom : CLUSTER_FIT_PADDING,
-    across ? left : CLUSTER_FIT_PADDING,
+    down ? top : EDGE_PADDING,
+    across ? right : EDGE_PADDING,
+    down ? bottom : EDGE_PADDING,
+    across ? left : EDGE_PADDING,
   ];
 }
 

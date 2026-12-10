@@ -1,12 +1,15 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import type { FeatureId } from "../data/schema.ts";
 import { QuestStartTip } from "../quests/QuestStartCard.tsx";
+import { fitOpen, levelAtMost } from "../interiors/go-inside.ts";
 import { ClusterCard } from "./ClusterCard.tsx";
 import { useMap } from "./MapContext.ts";
 import { PinTooltip } from "./PinTooltip.tsx";
+import { ENLARGEMENT } from "./region.ts";
 import {
   attachMapInteractions,
   HOVER_DELAY_MS,
+  separatingResolution,
   type ClusterTarget,
   type MapHandlers,
   type StartTarget,
@@ -133,12 +136,28 @@ export function MapInteractions(props: MapHandlers): ReactNode {
     return () => document.removeEventListener("keydown", listener, { capture: true });
   }, [cardShown]);
 
-  // The same path as a click on the pin.
+  // The same path as a click on the pin. The map then zooms in as far as the group's pins need to
+  // part, never past the finest artwork's own pixels (docs/ui.md section 12).
   const choose = (feature: FeatureId): void => {
+    const members = card?.target.members ?? [];
     hide();
     const floor = props.floorOf(feature);
-    if (floor === undefined) props.onSelect(feature);
-    else props.onGoInside(floor, feature);
+    if (floor !== undefined) {
+      props.onGoInside(floor, feature);
+      return;
+    }
+    props.onSelect(feature);
+    const chosen = members.find(({ id }) => id === feature);
+    const parted = separatingResolution(members);
+    const current = map.getView().getResolution();
+    if (chosen === undefined || parted === undefined || current === undefined) return;
+    const target = Math.max(
+      levelAtMost(map, parted),
+      levelAtMost(map, map.getView().getMinResolution() * ENLARGEMENT),
+    );
+    if (target >= current) return;
+    const { x, y } = chosen.position;
+    fitOpen(map, [x, y, x, y], () => target);
   };
 
   const [named] = tip?.members ?? [];

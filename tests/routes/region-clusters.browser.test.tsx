@@ -136,6 +136,19 @@ test("hovering a cluster shows a card of its pins by type, capped, and choosing 
   await expect.element(card().getByRole("heading", { name: "Grindstone" })).toBeVisible();
 });
 
+test("a click on a cluster opens its card in place, and a chosen pin zooms in no further than the finest artwork", async () => {
+  await open(8);
+  await userEvent.click(map(), at(-110, -200, 8));
+  const shown = cluster(10);
+  await expect.element(shown).toBeVisible();
+  expect(new URLSearchParams(location.search).get("res")).toBe("8");
+  expect(sel()).toBeNull();
+  // 20 m apart, the pins part only at 0.5 m per px; the finest artwork, 4 m per px, caps the zoom
+  await shown.getByRole("button", { name: row("Notice board 1") }).click();
+  await expect.poll(sel).toBe("fixture-land/NoticeBoard/west_2");
+  await expect.poll(() => new URLSearchParams(location.search).get("res")).toBe("4");
+});
+
 test("the card waits for the hover delay and leaves after the grace once the pointer goes", async () => {
   await open(8);
   await userEvent.hover(map(), at(-110, -200, 8));

@@ -580,11 +580,6 @@ export function setLayerSplitResolution(layer: VectorLayer<Cluster>, resolution:
   recluster(layer);
 }
 
-// At and past the split zoom a cluster is a stack: no zoom separates it, so its card lists it.
-export function isStackResolution(layer: BaseLayer, resolution: number): boolean {
-  return resolution <= stateOf(layer).split * SPLIT_TOLERANCE;
-}
-
 // The map already shows this pin's name, as its label or as the selection's card.
 export function nameShown(layer: BaseLayer, cluster: FeatureLike): boolean {
   const state = stateOf(layer);
@@ -615,10 +610,6 @@ export function clusterMembers(cluster: FeatureLike): ReadonlyArray<FeatureId> {
 
 export function clusterFeatures(cluster: FeatureLike): ReadonlyArray<AtlasFeature> {
   return factsOf(cluster).members;
-}
-
-export function clusterExtent(cluster: FeatureLike): Extent {
-  return boundingExtent(factsOf(cluster).members.map(({ position }) => [position.x, position.y]));
 }
 
 // The box of the unselected sprite, plus `tolerance`. The selected sprite's glow is
