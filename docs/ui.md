@@ -710,7 +710,15 @@ The settings dialog exports the version and entries. Its `atlasBuild` joins the 
 
 Catalogue pins use the Container, Herb and merchant frames. The dense herb and All containers layers keep nearby points grouped even if general grouping is off. They group by world-space cells sized from the existing 40 CSS px cluster distance and the 8 CSS px stack distance at the split zoom. Half-octave zoom steps keep the groups stable through animation while the layers continue to draw during drags and zooms. The grouped main layer steps too, counted from the split resolution (`splitResolution`): every zoom level but the farthest, the zoom-out limit, is a step, so it clusters at its own resolution; during a zoom animation a cluster's membership lags the zoom by up to a quarter octave, and at the zoom-out limit the 40 px distance becomes 34–48 px (40 × 2^±¼). Selecting a clustered pin changes its own cluster and restores the previous one. A selection on a hidden level uses a standalone marker.
 
-Six pans with alternating wheel zoom took 16.8 ms at the 95th percentile in each of two headless Chromium runs with 10,000 fixture containers at 1920 × 1080. The comparison run with All containers off also measured 16.8 ms.
+Measured on 2026-12-09 on real data (game build 5.0.0.1145604; Velen has 10,104 containers and 16,606 herb points in 31 kinds), at `/velen-novigrad?x=863.3&y=579.1&res=3.09`, 1920 × 1080, an unminified production build served by `vite preview`, in Playwright's headless Chromium in two setups: software (SwiftShader, as CI runs it, 16.7 ms vsync) and GPU (`--enable-gpu --use-angle=d3d11`, RTX 3080, 13.3 ms vsync). Frame intervals come from `requestAnimationFrame`, so they snap to whole vsyncs; three runs per setup.
+
+| Scenario | Metric | Software | GPU |
+|---|---|---|---|
+| Zoom: All containers on, 6 wheel steps in and 6 out, 450 ms apart | Frame interval p95 / worst frame / frames over 50 ms | 50 ms / 217–233 ms / 8–10 | 26.7 ms / 200–213 ms / 6–7 |
+| Herb toggle: all 31 kinds picked, one kind (166 points) toggled 10 times | Click to next paint (Event Timing), median (max) | 80 (88) ms | 80 (96) ms |
+| Hover: All containers on, 80 pointer moves over the map | Hit test per move / frame interval p95 | 0.3 ms / 33.3 ms | 1.9 ms / 13.4 ms |
+
+Before the taint-free icons, the spatial-index hit test, the herb diff and the main layer's half-octave steps, the same runs measured: zoom 50–67 ms / 383–400 ms / 11–13 (software) and 40 ms / 307–547 ms / 9–11 (GPU); herb toggle 128 (136) and 120 (136) ms; hover 1.2 ms and 117 ms per move, frame p95 33.3 and 293 ms. The worst frame left is the first draw of a newly loaded tile level: in the GPU runs, 146 ms of tile drawing in a frame of 197 ms of OpenLayers script; the other renders take 6.1 ms of script at the median and 16.1 ms at the 95th percentile.
 
 | Element | Look | Source |
 |---|---|---|
