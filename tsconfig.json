@@ -25,6 +25,7 @@
           "effect/reactivity",
           "@effect/atom-react",
           "effect/cli",
+          "effect/persistence/KeyValueStore#KeyValueStore",
           "@effect/platform-node/NodeRuntime",
           "@effect/platform-node/NodeServices",
           "@effect/platform-browser/BrowserKeyValueStore#layerLocalStorage"

@@ -16,6 +16,7 @@ import {
 } from "../data/atlas-data.ts";
 import type { PinArt, PinPicture, RegionId } from "../data/schema.ts";
 import { artFile, artScale } from "../ui/gameUi.tsx";
+import { disabledPinType } from "./pin-symbols.ts";
 
 export interface PinArtSet {
   readonly symbols: ReadonlyMap<string, PinArt>;
@@ -75,6 +76,7 @@ const pinArt = (id: RegionId, scale: number) =>
           for (const merchant of merchants?.merchants ?? []) {
             used.add(merchant.pinType);
           }
+          for (const type of [...used]) used.add(disabledPinType(type));
           const images = yield* Effect.forEach(
             file.symbols.filter((symbol) => used.has(symbol.id)),
             (symbol) => load(symbol.map).pipe(Effect.map((image) => [symbol.id, image] as const)),

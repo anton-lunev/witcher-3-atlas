@@ -15,16 +15,21 @@ import { plainGameText, questAfterText, questLevelText, textOf } from "../data/n
 import {
   QuestType,
   type Expansion,
+  type ObjectiveId,
   type Quest,
   type QuestId,
   type QuestIndex,
   type StringsFile,
 } from "../data/schema.ts";
 import { filtersAtom, spoilersAtom } from "../state/preferences.ts";
+import { progressAtom } from "../state/progress-storage.ts";
+import { found, objectiveProgressKey, questProgressKey } from "../state/progress-model.ts";
 import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import { FoundToggle } from "../ui/FoundToggle.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { GuideLinks } from "../ui/GuideLinks.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
+import { formatNumber } from "../i18n/numbers.ts";
 import {
   focusOf,
   hiddenCount,
@@ -158,6 +163,7 @@ export function QuestObjectiveRow(props: {
   readonly text: string;
   readonly labels?: ReadonlyArray<string>;
   readonly onFocusObjective?: (() => void) | undefined;
+  readonly progressAction?: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   const content = (
@@ -191,6 +197,7 @@ export function QuestObjectiveRow(props: {
           {label}
         </p>
       ))}
+      {props.progressAction}
     </li>
   );
 }
@@ -201,18 +208,38 @@ export interface QuestPanelProps {
   readonly interiors: ReadonlyArray<FloorOwner>;
   readonly selected: QuestId | undefined;
   readonly onSelect: (quest: QuestId | undefined) => void;
-  readonly onFocus: (focus: Focus) => void;
+  readonly onFocus: (focus: Focus, objective?: ObjectiveId) => void;
+  readonly progressShortcut?: string | undefined;
+  readonly focusedObjective?: ObjectiveId | undefined;
 }
 
 export function QuestPanel(props: QuestPanelProps): ReactNode {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const filters = useAtomValue(filtersAtom);
+  const progress = useAtomValue(progressAtom);
   const [openGroups, setOpenGroups] = useState<QuestType[]>(() => [...QuestType.literals]);
   // UI SDK looks up accordion actions by item value, even when it reads the trigger's caption.
   const groupName = (type: QuestType) => t(QUEST_TYPE_KEYS[type]);
   const crest = CRESTS[props.quests.region] ?? "crestAny";
   const quest = props.quests.quests.find(({ id }) => id === props.selected);
   const title = textOf(props.strings, quest?.titleStringId);
+  const titles = new Map<string, Array<QuestId>>();
+  for (const entry of props.quests.quests) {
+    const name = textOf(props.strings, entry.titleStringId);
+    if (name === undefined) continue;
+    const ids = titles.get(name);
+    if (ids === undefined) titles.set(name, [entry.id]);
+    else ids.push(entry.id);
+  }
+  const markLabel = (id: QuestId, name: string): string => {
+    const ids = titles.get(name);
+    return ids === undefined || ids.length < 2
+      ? t("progress.markQuest", { name })
+      : t("progress.markQuestNumbered", {
+          name,
+          number: formatNumber(ids.indexOf(id) + 1, i18n.language),
+        });
+  };
   const onBack = () => props.onSelect(undefined);
   const groups = QuestType.literals
     .filter((type) => !(filters.hiddenQuestTypes ?? []).includes(type))
@@ -221,6 +248,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
       rows: props.quests.quests
         .flatMap((entry) => {
           if (entry.type !== type) return [];
+          if (filters.hideFound === true && found(progress, questProgressKey(entry.id))) return [];
           const title = textOf(props.strings, entry.titleStringId);
           return title === undefined ? [] : [{ entry, title }];
         })
@@ -251,7 +279,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
               <AccordionPanel>
                 <ul className="-space-y-1">
                   {rows.map(({ entry, title }) => (
-                    <li key={entry.id}>
+                    <li key={entry.id} className="relative">
                       <QuestRow
                         type={type}
                         crest={crest}
@@ -259,6 +287,12 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
                         expansion={entry.expansion}
                         onSelect={() => props.onSelect(entry.id)}
                       />
+                      <div className="absolute end-2 bottom-2">
+                        <FoundToggle
+                          progressKey={questProgressKey(entry.id)}
+                          label={markLabel(entry.id, title)}
+                        />
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -279,11 +313,14 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
         quest={quest}
         index={props.quests}
         title={title}
+        markLabel={markLabel(quest.id, title)}
         crest={crest}
         strings={props.strings}
         interiors={props.interiors}
         onFocus={props.onFocus}
         onBack={onBack}
+        progressShortcut={props.progressShortcut}
+        focusedObjective={props.focusedObjective}
       />
     );
 
@@ -307,17 +344,22 @@ function QuestDetail({
   quest,
   index,
   title,
+  markLabel,
   crest,
   strings,
   interiors,
   onFocus,
   onBack,
-}: Pick<QuestPanelProps, "strings" | "interiors" | "onFocus"> & {
+  progressShortcut,
+  focusedObjective,
+}: Pick<QuestPanelProps, "strings" | "interiors" | "onFocus" | "focusedObjective"> & {
   readonly quest: Quest;
   readonly index: QuestIndex;
   readonly title: string;
+  readonly markLabel: string;
   readonly crest: UiSymbolName;
   readonly onBack: () => void;
+  readonly progressShortcut: string | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const [spoilers, setSpoilers] = useAtom(spoilersAtom);
@@ -325,6 +367,7 @@ function QuestDetail({
   const hidden = hiddenCount(quest, revealed);
   const shown = visibleDescriptions(quest, revealed);
   const hiddenEntries = (quest.descriptionStringIds?.length ?? 0) - shown.length;
+  const questShortcut = focusedObjective === undefined ? progressShortcut : undefined;
   const descriptions = shown.flatMap((id) => {
     const text = textOf(strings, id);
     return text === undefined ? [] : [{ id, text: plainGameText(text) }];
@@ -341,6 +384,7 @@ function QuestDetail({
       <TextButton className={TEXT_BUTTON} onClick={onBack}>
         {t("quests.back")}
       </TextButton>
+      <QuestFoundAction id={quest.id} label={markLabel} shortcut={questShortcut} />
       <GuideLinks title={title} />
       {after === undefined ? null : (
         <p className="w-137.5 max-w-full text-w3-body w3-type-body">
@@ -356,7 +400,7 @@ function QuestDetail({
         </p>
       ))}
       <ol className="w-full space-y-1.5">
-        {visibleObjectives(quest, revealed).map((objective) => {
+        {visibleObjectives(quest, revealed).map((objective, index) => {
           const text = textOf(strings, objective.textStringId);
           if (text === undefined) return null;
           const focus = focusOf(objective, quest.id, interiors);
@@ -373,7 +417,20 @@ function QuestDetail({
               key={objective.id}
               text={text}
               labels={labels}
-              onFocusObjective={focus === undefined ? undefined : () => onFocus(focus)}
+              onFocusObjective={
+                focus === undefined ? undefined : () => onFocus(focus, objective.id)
+              }
+              progressAction={
+                <FoundToggle
+                  progressKey={objectiveProgressKey(objective.id)}
+                  label={t("progress.markObjective", {
+                    name: text,
+                    number: formatNumber(index + 1, i18n.language),
+                  })}
+                  keyShortcut={focusedObjective === objective.id ? progressShortcut : undefined}
+                  className="ms-13"
+                />
+              }
             />
           );
         })}
@@ -392,5 +449,19 @@ function QuestDetail({
         </TextButton>
       )}
     </div>
+  );
+}
+
+function QuestFoundAction(props: {
+  readonly id: QuestId;
+  readonly label: string;
+  readonly shortcut: string | undefined;
+}): ReactNode {
+  return (
+    <FoundToggle
+      progressKey={questProgressKey(props.id)}
+      label={props.label}
+      keyShortcut={props.shortcut}
+    />
   );
 }
