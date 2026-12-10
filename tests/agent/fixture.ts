@@ -130,7 +130,6 @@ export const FILES: Readonly<Record<string, unknown>> = {
 export const CHEST = "fixture-land/Container/W3AnimatedContainer/fixture_chest";
 const BARREL = "fixture-land/W3AnimatedContainer/fixture_barrel";
 const LOOT = "data/loot.aaaaaaaaaaaaaaaa.json";
-const LOOT_NAMES = "data/loot-names.cccccccccccccccc.json";
 const GWENT = "data/gwent.dddddddddddddddd.json";
 export const SMITH = "fixture-land/Blacksmith/fixture_smith";
 const FULL = "containers.bbbbbbbbbbbbbbbb.json";
@@ -294,7 +293,6 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
   "/atlas.json": {
     ...(FILES["/atlas.json"] as object),
     loot: LOOT,
-    lootNames: LOOT_NAMES,
     gwent: GWENT,
     search: CATALOG_SEARCH,
   },
@@ -356,7 +354,6 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
     { id: barrel.id, kind: barrel.kind, position: barrel.position, floorId: "house.1" },
   ],
   [REGION + HERBS]: herbs,
-  [`/${LOOT_NAMES}`]: { fixture_sword: "9000702" },
   [LOOT_REQUEST]: loot,
 };
 

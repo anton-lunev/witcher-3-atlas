@@ -791,9 +791,6 @@ export const ContainersFile = Schema.Struct({
 );
 export type ContainersFile = typeof ContainersFile.Type;
 
-export const LootNames = Schema.Record(Schema.String, StringId);
-export type LootNames = typeof LootNames.Type;
-
 export const FloorContainers = Schema.Array(
   Schema.Struct({
     id: Container.fields.id,
@@ -1400,7 +1397,6 @@ export const AtlasEntry = Schema.Struct({
   uiElements: Schema.optionalKey(Schema.String),
   // The loot tables and items relative to atlas.json; absent when the game defines no loot table.
   loot: Schema.optionalKey(Schema.String),
-  lootNames: Schema.optionalKey(Schema.String),
   // The world view relative to atlas.json; absent when the game has no universe map.
   worldView: Schema.optionalKey(Schema.String),
   // The Gwent cards, decks and players relative to atlas.json; absent when the game defines no card.

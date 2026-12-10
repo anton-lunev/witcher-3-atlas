@@ -569,9 +569,7 @@ async function extractOpened(
     legend: `${DATA}/${legend}`,
     ...(pinSymbols === undefined ? {} : { pinSymbols: `${DATA}/${pinSymbols}` }),
     ...(uiElements === undefined ? {} : { uiElements: `${DATA}/${uiElements}` }),
-    ...(lootFile === undefined
-      ? {}
-      : { loot: `${DATA}/${lootFile.file}`, lootNames: `${DATA}/${lootFile.names}` }),
+    ...(lootFile === undefined ? {} : { loot: `${DATA}/${lootFile.file}` }),
     ...(worldView === undefined ? {} : { worldView: `${DATA}/${worldView}` }),
     ...(gwentFile === undefined ? {} : { gwent: `${DATA}/${gwentFile}` }),
     search: `${DATA}/${search}`,

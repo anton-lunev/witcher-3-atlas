@@ -13,7 +13,6 @@ import {
   ItemDetailsFile,
   LegendFile,
   LootFile,
-  LootNames,
   MerchantsFile,
   PinSymbolsFile,
   QuestIndex,
@@ -244,9 +243,6 @@ export function validateDist(
     if (item.questId !== undefined && !lootQuests.has(item.questId))
       problems.add(`quest without a title entry: ${item.questId} in ${atlas.loot ?? ""}`);
   }
-  if (atlas.lootNames !== undefined)
-    readManifest(atlas.lootNames, Schema.decodeUnknownSync(LootNames));
-  else if (atlas.loot !== undefined) problems.add("loot requires a lootNames file");
   const tableIds = new Set<string>(loot?.tables.map((table) => table.id) ?? []);
   const requireTable = (file: string, table: string): void => {
     if (loot === undefined) problems.add(`no loot file for ${file}`);

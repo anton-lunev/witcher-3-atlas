@@ -1383,8 +1383,6 @@ Other maps, which are collected by hand: MapGenie lists 54 hollow trees and 25 b
 
 Every loot table and item the game defines is read from XML files in the bundles (`tools/extract/xml.ts`, `tools/extract/loot.ts`) and written once for the whole atlas to `data/loot.<hash>.json` (`LootFile`). Containers, herbs and merchants name their tables there.
 
-The exporter writes `loot-names.<hash>.json` with its own content hash and lists it as `lootNames` in the entry manifest. Search can resolve a notable item's name before loading its table.
-
 ### The XML files
 
 - **Which files.** `gameplay/items/*.xml` and each add-on's `dlc/<add-on>/data/gameplay/items/*.xml` (`ITEMS_FOLDER`): 163 files on build `5.0.0.1145604`. The base game's files are read first, then the add-ons', each group in path order. A table or item name defined again in a later file takes the later definition: 14 table names and 16 item names are defined twice. A file that defines neither tables nor items (only abilities) is read but not listed as a source.
