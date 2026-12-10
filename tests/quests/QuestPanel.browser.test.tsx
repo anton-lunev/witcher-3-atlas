@@ -15,7 +15,7 @@ import { TrackerRow, TrackerTitle } from "../../src/quests/QuestTracker.tsx";
 import { QuestTypeFilter } from "../../src/quests/QuestTypeFilter.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { expectHover, gameSymbols } from "../browser.ts";
-import { Q1, entrance, errand, index, interiors, q1, strings } from "./data.ts";
+import { Q1, Q2, entrance, errand, index, interiors, q1, q2, strings } from "./data.ts";
 
 beforeAll(async () => {
   await i18nReady;
@@ -226,6 +226,43 @@ test("a chosen quest shows its level and its first journal entry, the later ones
     .toBeVisible();
   await reveal();
   await expect.element(page.getByText("The miller wants the orchard.")).toBeVisible();
+});
+
+test("a quest that starts after others names them in one sentence", async () => {
+  const encoded = Schema.encodeSync(QuestIndex)(index);
+  const after = Schema.decodeSync(QuestIndex)({
+    ...encoded,
+    quests: encoded.quests.map((quest) =>
+      quest.id === Q2
+        ? {
+            ...quest,
+            after: [
+              { quest: Q1, titleStringId: "9000400" },
+              { quest: Q1, titleStringId: "9000421" },
+            ],
+          }
+        : quest,
+    ),
+  });
+  const questStrings = Schema.decodeSync(StringsFile)({
+    locale: "en",
+    strings: {
+      ...Schema.encodeSync(StringsFile)(strings).strings,
+      "9000421": "The Fixture Hunt's End",
+    },
+  });
+  await show(q2, vi.fn(), vi.fn(), questStrings, after);
+  await expect
+    .element(page.getByText("Starts after The Fixture Errand and The Fixture Hunt's End"))
+    .toBeVisible();
+});
+
+test("a quest with no predecessor names none", async () => {
+  await show(q1);
+  await expect
+    .element(page.getByRole("heading", { level: 2, name: "The Fixture Errand" }))
+    .toBeVisible();
+  await expect.element(page.getByText(/^Starts after/)).not.toBeInTheDocument();
 });
 
 test("a revealed quest stays revealed after a remount", async () => {

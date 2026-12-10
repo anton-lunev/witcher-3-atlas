@@ -276,6 +276,7 @@ export default interface Resources {
         "objective": "Read the notice at the crossing.",
         "title": "The Fixture Errand"
       },
+      "startsAfter": "Starts after {{quests}}",
       "tracker": "Tracked quest",
       "typeFilter": "Quest types",
       "unknown": "This quest is not in this region's data."

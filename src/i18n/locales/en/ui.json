@@ -215,6 +215,7 @@
     "hiddenEntries_one": "{{count}} later journal entry is hidden.",
     "hiddenEntries_other": "{{count}} later journal entries are hidden.",
     "noPosition": "No stored position",
+    "startsAfter": "Starts after {{quests}}",
     "kind": {
       "area": "Search area",
       "mobile": "Moves",

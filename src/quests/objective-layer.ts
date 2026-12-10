@@ -10,7 +10,9 @@ import Fill from "ol/style/Fill";
 import Stroke from "ol/style/Stroke";
 import Style from "ol/style/Style";
 import { OBJECTIVE_LAYER_Z } from "../map/layer-order.ts";
+import type { PinArtSet } from "../map/pin-art.ts";
 import { FOUND_OPACITY } from "../map/pin-symbols.ts";
+import { pictureIcon } from "../map/symbols.ts";
 import { readMapTokens, type MapTokens } from "../map/tokens.ts";
 import type { Marker } from "./model.ts";
 
@@ -71,6 +73,7 @@ function featureOf(marker: Marker): Feature<Geometry> {
     quest: marker.quest,
     conditional: marker.conditional,
     found: marker.found,
+    pin: marker.pin,
   });
 }
 
@@ -78,8 +81,40 @@ const layerStyles = new WeakMap<
   VectorLayer<VectorSource>,
   readonly [ObjectiveStyles, ObjectiveStyles]
 >();
+const layerArt = new WeakMap<VectorLayer<VectorSource>, PinArtSet>();
+const pinStyles = new WeakMap<VectorLayer<VectorSource>, Map<string, Style | undefined>>();
 
-export function createObjectiveLayer(markers: ReadonlyArray<Marker>): VectorLayer<VectorSource> {
+// A start at a place is the game's quest-available pin; an area, or one without art, keeps its shape.
+function pinStyle(layer: VectorLayer<VectorSource>, feature: FeatureLike): Style | undefined {
+  const pin: unknown = feature.get("pin");
+  const art = layerArt.get(layer);
+  if (typeof pin !== "string" || feature.get("kind") === "area" || art === undefined) {
+    return undefined;
+  }
+  const found = feature.get("found") === true;
+  const key = `${pin}|${found}`;
+  let styles = pinStyles.get(layer);
+  if (styles === undefined) {
+    styles = new Map();
+    pinStyles.set(layer, styles);
+  }
+  if (!styles.has(key)) {
+    const symbol = art.symbols.get(pin);
+    const image = art.images.get(pin);
+    styles.set(
+      key,
+      symbol === undefined || image === undefined
+        ? undefined
+        : new Style({ image: pictureIcon(image, symbol.map, found ? FOUND_OPACITY : 1) }),
+    );
+  }
+  return styles.get(key);
+}
+
+export function createObjectiveLayer(
+  markers: ReadonlyArray<Marker>,
+  art?: PinArtSet,
+): VectorLayer<VectorSource> {
   const layer: VectorLayer<VectorSource> = new VectorLayer({
     source: new VectorSource({ features: markers.map(featureOf) }),
     zIndex: OBJECTIVE_LAYER_Z,
@@ -89,6 +124,8 @@ export function createObjectiveLayer(markers: ReadonlyArray<Marker>): VectorLaye
     style: (feature: FeatureLike): Style | undefined => {
       const kind: unknown = feature.get("kind");
       if (!isKind(kind)) return undefined;
+      const pin = pinStyle(layer, feature);
+      if (pin !== undefined) return pin;
       let styles = layerStyles.get(layer);
       if (styles === undefined) {
         const tokens = readMapTokens(document.documentElement);
@@ -100,7 +137,19 @@ export function createObjectiveLayer(markers: ReadonlyArray<Marker>): VectorLaye
       ];
     },
   });
+  if (art !== undefined) layerArt.set(layer, art);
   return layer;
+}
+
+export function setObjectiveArt(
+  layer: VectorLayer<VectorSource>,
+  art: PinArtSet | undefined,
+): void {
+  if (art === layerArt.get(layer)) return;
+  if (art === undefined) layerArt.delete(layer);
+  else layerArt.set(layer, art);
+  pinStyles.delete(layer);
+  layer.changed();
 }
 
 export function refreshObjectiveTokens(layer: VectorLayer<VectorSource>): void {

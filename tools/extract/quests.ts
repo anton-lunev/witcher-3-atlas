@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import { Order, Schema } from "effect";
 import {
   type DirectLocation,
@@ -27,7 +28,30 @@ import { byKey, stableJson } from "./json.ts";
 import type { LayerVisitor } from "./layers.ts";
 import type { StringTable } from "./locales.ts";
 import { readQuestLevels } from "./quest-levels.ts";
-import { type StartMarker, type StartScan, byFileChunk, readStartMarkers } from "./quest-starts.ts";
+import { guaranteedEntries } from "./containers.ts";
+import type { LootIndex } from "./loot.ts";
+import type { LootPlacement } from "./loot-placements.ts";
+import {
+  type CommunityMerchant,
+  type MerchantSources,
+  type MerchantTemplate,
+  readCommunityMerchants,
+  resolveMerchants,
+} from "./merchants.ts";
+import { readQuestGraphs } from "./quest-graph.ts";
+import {
+  type GraphRef,
+  type QuestWalk,
+  type StartMarker,
+  type StartScan,
+  type StoryPhaseRef,
+  byFileChunk,
+  questCode,
+  readPhaseSetters,
+  readStartMarkers,
+  readStartWalks,
+  storyPhaseBefore,
+} from "./quest-starts.ts";
 import { AREAS_FILE, type RegionSource, readAreas } from "./regions.ts";
 import type { SourceCount, UnresolvedRow } from "./report.ts";
 import type { ExtractContext } from "./run.ts";
@@ -96,6 +120,8 @@ export interface CommunitySpawn {
   readonly worlds: ReadonlyArray<string>;
   /** Stored `cachedMapPinPosition` values, in phase order. */
   readonly positions: ReadonlyArray<WorldPosition>;
+  /** The indexes in `entities` of the entities that carry the tag. */
+  readonly entities: ReadonlyArray<number>;
 }
 
 /** One `SQuestMapPinInfo` record of a `.w2qm` file. */
@@ -122,6 +148,12 @@ export interface QuestSources {
   readonly starts: StartScan;
   /** The suggested level by journal `baseName` (`readQuestLevels`). */
   readonly levels: ReadonlyMap<string, number>;
+  /** What the blocks before each quest's first activation say, by quest GUID. */
+  readonly walks: ReadonlyMap<string, QuestWalk>;
+  /** The story phase activated before a block for a spawned quest giver, by `startKey`. */
+  readonly phases: ReadonlyMap<string, StoryPhaseRef>;
+  /** The community entities of the quest givers as merchant sources, for the merchants resolver. */
+  readonly givers: MerchantSources;
 }
 
 /** What the quest stage of one detail region joins the journals with. */
@@ -131,6 +163,16 @@ export interface QuestStageInput {
   readonly features: ReadonlyArray<Feature>;
   /** The floor at a position, by the indoor pins' rule (`locateOnPicture`). */
   readonly floorAt: ((position: WorldPosition) => FloorId | undefined) | undefined;
+  /** The action points of the layers the givers' communities name (`MerchantCollector.actionPoints`) and the hidden layer groups. */
+  readonly givers?: {
+    readonly layerPoints: ReadonlyMap<string, ReadonlyArray<TaggedPlace>>;
+    readonly hidden: ReadonlyArray<string>;
+  };
+  /** The region's placed containers and the loot tables, for readable starts. */
+  readonly containers?: {
+    readonly placements: ReadonlyArray<LootPlacement>;
+    readonly loot: LootIndex;
+  };
 }
 
 /** The quest index of one region, with its coverage rows and unresolved references. */
@@ -162,6 +204,8 @@ const EXPANSIONS: ReadonlyMap<string, Expansion> = new Map([
 
 /** Toussaint is not in `game/world.w2am`; `commonMapManager.ws` lines 619–652 give it area 11. */
 const BOB_AREA = 11;
+// docs/data-sources.md, Where a quest starts: a predecessor of more quests than this is a content gate.
+const MAX_FOLLOWERS = 3;
 const BOB_AREA_NAME = "AN_Bob";
 
 const decodePosition = Schema.decodeSync(WorldPosition);
@@ -415,21 +459,24 @@ function readSpawns(game: Game): ReadonlyMap<string, ReadonlyArray<CommunitySpaw
       ),
     ].toSorted(Order.String);
     for (const [index, element] of community.records("communityTable").entries()) {
-      const spawn: CommunitySpawn = {
-        bundle,
-        depotPath: entry.path,
-        entry: index,
-        worlds,
-        positions: element.records("storyPhases").flatMap((phase) => {
-          const position = storedPosition(phase.struct("cachedMapPinPosition"));
-          return position === undefined ? [] : [position];
-        }),
-      };
-      const tags = new Set(
-        element.records("entities").flatMap((entity) => entity.strings("entitySpawnTags") ?? []),
-      );
-      for (const tag of tags) {
-        addTo(spawns, tag, spawn);
+      const positions = element.records("storyPhases").flatMap((phase) => {
+        const position = storedPosition(phase.struct("cachedMapPinPosition"));
+        return position === undefined ? [] : [position];
+      });
+      const carriers = new Map<string, Array<number>>();
+      for (const [entity, record] of element.records("entities").entries()) {
+        for (const tag of new Set(record.strings("entitySpawnTags") ?? []))
+          addTo(carriers, tag, entity);
+      }
+      for (const [tag, entities] of carriers) {
+        addTo(spawns, tag, {
+          bundle,
+          depotPath: entry.path,
+          entry: index,
+          worlds,
+          positions,
+          entities,
+        });
       }
     }
   }
@@ -471,15 +518,121 @@ export function readQuestSources(game: Game, regions: ReadonlyArray<RegionSource
     const quest = readJournal(parseResource(game.read(entry.path), entry.path), bundle);
     return quest === undefined ? [] : [quest];
   });
+  const guids = new Set(journals.map((journal) => journal.guid));
+  const codes = new Map(
+    journals.map((journal) => [
+      journal.guid,
+      [
+        ...new Set(
+          [journal.baseName, posix.basename(journal.depotPath)].flatMap(
+            (name) => questCode(name) ?? [],
+          ),
+        ),
+      ],
+    ]),
+  );
+  const graphs = readQuestGraphs(game);
+  const spawns = readSpawns(game);
+  const starts = readStartMarkers(game, guids, graphs, codes);
+  const walks = readStartWalks(graphs, guids, codes);
+  const setters = readPhaseSetters(graphs);
+  const phases = new Map<string, StoryPhaseRef>();
+  const tags = new Set<string>();
+  const givenAt = (block: GraphRef, tag: string): void => {
+    const spawned = spawns.get(tag);
+    if (spawned === undefined) return;
+    tags.add(tag);
+    const phase = storyPhaseBefore(
+      graphs,
+      setters,
+      block,
+      new Set(spawned.map((s) => s.depotPath)),
+    );
+    if (phase !== undefined) phases.set(startKey(block, tag), phase);
+  };
+  for (const marker of starts.markers) {
+    if (marker.marker === "quest-available") givenAt(marker, marker.tag);
+  }
+  for (const walk of walks.values()) {
+    for (const clue of walk.clues) {
+      if (clue.kind === "conversation") for (const tag of clue.tags) givenAt(clue.block, tag);
+    }
+  }
   return {
     journals: journals.toSorted(byGuid),
     areas: readQuestAreas(game, regions),
-    spawns: readSpawns(game),
+    spawns,
     questPins: readQuestPins(game, regions),
-    starts: readStartMarkers(game, new Set(journals.map((journal) => journal.guid))),
+    starts,
     levels: readQuestLevels(game),
+    walks,
+    phases,
+    givers: readGivers(game, spawns, tags),
   };
 }
+
+/** The key of the story phase of the giver `tag` at `block`. */
+export const startKey = (block: Pick<GraphRef, "depotPath" | "chunk">, tag: string): string =>
+  `${block.depotPath}#${block.chunk}\u0000${tag}`;
+
+/**
+ * The community entities that carry one of `tags`, as merchant sources whose
+ * templates stand in for merchant templates, so the merchants resolver places
+ * them (docs/data-sources.md, Quests, part Where a quest starts).
+ */
+function readGivers(
+  game: Game,
+  spawns: ReadonlyMap<string, ReadonlyArray<CommunitySpawn>>,
+  tags: ReadonlySet<string>,
+): MerchantSources {
+  const carriers = new Set(
+    [...tags].flatMap((tag) =>
+      (spawns.get(tag) ?? []).flatMap((spawn) =>
+        spawn.entities.map((entity) => `${spawn.depotPath}#${spawn.entry}#${entity}`),
+      ),
+    ),
+  );
+  const files = new Set(
+    [...tags].flatMap((tag) => (spawns.get(tag) ?? []).map((s) => s.depotPath)),
+  );
+  const templates = new Map<string, MerchantTemplate>();
+  for (const path of files) {
+    const resource = parseResource(game.read(path), path);
+    const root = resource.chunks[0];
+    if (root?.className !== "CCommunity") continue;
+    for (const [index, element] of chunkFields(resource, root)
+      .records("communityTable")
+      .entries()) {
+      for (const [entity, record] of element.records("entities").entries()) {
+        const template = record.importPath("entityTemplate");
+        if (template !== undefined && carriers.has(`${path}#${index}#${entity}`)) {
+          templates.set(template, giverTemplate(template));
+        }
+      }
+    }
+  }
+  const communities = readCommunityMerchants(game, templates).filter(({ source }) =>
+    carriers.has(`${source.depotPath}#${source.entry}#${source.entity}`),
+  );
+  return {
+    templates,
+    trees: new Set(),
+    communities,
+    inScenes: new Set(),
+    inQuestGraphs: new Set(),
+  };
+}
+
+/** A quest giver's template in the shape of a merchant's; only its path is read. */
+const giverTemplate = (path: string): MerchantTemplate => ({
+  path,
+  pinType: "",
+  pinTypes: [""],
+  craftsman: [],
+  stock: [],
+  funds: "Avg",
+  displayName: undefined,
+});
 
 /** Counts of found, emitted and skipped by reason, for one family. */
 class Tally {
@@ -700,10 +853,106 @@ export function resolveQuests(
   for (const marker of sources.starts.markers) {
     addTo(markersOf, marker.quest, marker);
   }
+  const graphOfRef = (block: GraphRef) => ({
+    bundle: block.bundle,
+    depotPath: block.depotPath,
+    index: block.chunk,
+  });
+
+  /**
+   * A spawned quest giver placed by the merchants resolver: the community
+   * story phase the quest graph activates before `block`, or failing that the
+   * merchants' default phase (docs/data-sources.md, Quests, part Where a quest
+   * starts). `undefined` when the tag is no community spawn tag or no phase
+   * places it in this region.
+   */
+  const placeGiver = (
+    tag: string,
+    block: GraphRef,
+  ): Pick<QuestStart, "location" | "phase"> | undefined => {
+    const spawns = sources.spawns.get(tag) ?? [];
+    const carried = new Set(
+      spawns.flatMap((spawn) =>
+        spawn.entities.map((e) => `${spawn.depotPath}#${spawn.entry}#${e}`),
+      ),
+    );
+    const candidates = sources.givers.communities.filter(({ source }) =>
+      carried.has(`${source.depotPath}#${source.entry}#${source.entity}`),
+    );
+    if (candidates.length === 0) return undefined;
+    const resolve = (communities: ReadonlyArray<CommunityMerchant>) => {
+      if (communities.length === 0) return undefined;
+      const [merchant] = resolveMerchants(
+        region,
+        {
+          sources: { ...sources.givers, communities },
+          encounters: [],
+          places,
+          layerPoints: input.givers?.layerPoints ?? new Map(),
+          interiors: undefined,
+          hidden: input.givers?.hidden ?? [],
+        },
+        { useString: () => undefined, useKey: () => undefined },
+      ).file.merchants;
+      const { location } = merchant ?? {};
+      return merchant === undefined || location === undefined
+        ? undefined
+        : location._tag === "ActionPoint" || location._tag === "Cached"
+          ? { merchant, position: location.position }
+          : undefined;
+    };
+    const setter = sources.phases.get(startKey(block, tag));
+    const named = (phase: CommunityMerchant["phases"][number], exact: boolean): boolean =>
+      setter !== undefined &&
+      phase.names.some((name) =>
+        exact ? name === setter.phase : name.toLowerCase() === setter.phase.toLowerCase(),
+      );
+    const ofSetter = (exact: boolean) =>
+      candidates
+        .filter(({ source }) => source.depotPath === setter?.community)
+        .map((community) => ({
+          ...community,
+          phases: community.phases.filter((phase) => named(phase, exact)),
+        }))
+        .filter((community) => community.phases.length > 0);
+    const bySetter =
+      setter === undefined ? undefined : (resolve(ofSetter(true)) ?? resolve(ofSetter(false)));
+    const placed = bySetter ?? resolve(candidates);
+    if (placed === undefined) return undefined;
+    const { merchant, position } = placed;
+    const phaseName =
+      bySetter !== undefined && setter !== undefined
+        ? setter.phase
+        : (merchant.conditions.find((condition) => condition._tag === "StoryPhase")?.phase ?? "");
+    const { source } = merchant;
+    return {
+      location: {
+        _tag: "Point",
+        tag,
+        position,
+        ...floorOf(position),
+        evidence: {
+          join: "community-phase",
+          bundle: source.bundle,
+          depotPath: source.depotPath,
+          index: source._tag === "Community" ? source.entry : source.chunk,
+        },
+      },
+      phase: {
+        name: phaseName,
+        rule: bySetter !== undefined ? "graph-setter" : "community-default",
+        ...(bySetter !== undefined && setter !== undefined
+          ? { setter: graphOfRef(setter.setter) }
+          : {}),
+      },
+    };
+  };
+
   /**
    * The starts of the quest `guid`: its markers in order, the first of each
-   * marker kind and tag, each located as a point pin enabled at startup; a
-   * marker gives one start per location.
+   * marker kind and tag, each located as a point pin enabled at startup, a
+   * spawned quest giver by `placeGiver` where it places one; a marker gives
+   * one start per location.
    */
   const startsOf = (guid: string): ReadonlyArray<QuestStart> => {
     const seen = new Set<string>();
@@ -713,7 +962,16 @@ export function resolveQuests(
         return [];
       }
       seen.add(key);
-      const graph = { bundle: marker.bundle, depotPath: marker.depotPath, index: marker.chunk };
+      const graph = graphOfRef(marker);
+      const marked = {
+        ...(marker.pin === undefined ? {} : { pin: marker.pin }),
+        ...(marker.attribution === undefined ? {} : { attribution: marker.attribution }),
+      };
+      const giver =
+        marker.marker === "quest-available" ? placeGiver(marker.tag, marker) : undefined;
+      if (giver !== undefined) {
+        return [{ marker: marker.marker, graph, ...giver, ...marked }];
+      }
       const { locations, skip } = locateTag(marker.tag, 0);
       if (skip !== undefined) {
         unresolved.push({ kind: "quest-start", reference: `${guid}#${marker.tag}`, reason: skip });
@@ -722,9 +980,104 @@ export function resolveQuests(
         marker: marker.marker,
         graph,
         location,
+        ...marked,
       }));
     });
   };
+
+  const placedStart = (location: QuestLocation): boolean =>
+    location._tag === "Point" ||
+    location._tag === "SearchArea" ||
+    (location._tag === "MobileTarget" && location.knownPositions.length > 0) ||
+    (location._tag === "ConditionalTarget" && placedStart(location.target));
+
+  /** The containers of the region that always hold `item`, as points. */
+  const containersWith = (item: string): ReadonlyArray<DirectLocation> => {
+    const { placements = [], loot } = input.containers ?? {};
+    if (loot === undefined) return [];
+    const holding = placements.filter((placement) =>
+      guaranteedEntries(placement.template, placement.pick ?? placement.template.pick, loot).some(
+        (entry) => entry.item === item,
+      ),
+    );
+    return distinctPositions(holding, (placement) => placement.position).map(
+      ([position, placement]) =>
+        placed(item, 0, position, {
+          join: "container",
+          bundle: placement.bundle,
+          depotPath: placement.layer,
+          index: placement.chunk,
+        }),
+    );
+  };
+
+  /**
+   * The starts the blocks before the quest's first activation give
+   * (`QuestWalk`), for a quest that is not a main quest and has no marker
+   * placed in the region: a readable at the containers that always hold it, a
+   * trigger area at its placed entity, a conversation at its actor, the first
+   * of each kind and tag.
+   */
+  const clueStartsOf = (journal: JournalQuest, markers: ReadonlyArray<QuestStart>) => {
+    if (journal.type === "main" || markers.some((start) => placedStart(start.location))) return [];
+    const seen = new Set<string>();
+    return (sources.walks.get(journal.guid)?.clues ?? []).flatMap(
+      (clue): ReadonlyArray<QuestStart> => {
+        const graph = graphOfRef(clue.block);
+        const names =
+          clue.kind === "readable"
+            ? [clue.item]
+            : clue.kind === "trigger-area"
+              ? [clue.tag]
+              : clue.tags;
+        return names.flatMap((name): ReadonlyArray<QuestStart> => {
+          const key = `${clue.kind}:${name}`;
+          if (seen.has(key)) return [];
+          seen.add(key);
+          if (clue.kind === "readable") {
+            return containersWith(name).map((location) => ({ marker: clue.kind, graph, location }));
+          }
+          const giver = clue.kind === "conversation" ? placeGiver(name, clue.block) : undefined;
+          if (giver !== undefined) return [{ marker: clue.kind, graph, ...giver }];
+          const found = places.find(name);
+          return distinctPositions(found, (place) => place.position).map(([position, place]) => ({
+            marker: clue.kind,
+            graph,
+            location: placed(name, 0, position, {
+              join: "layer-entity",
+              bundle: place.bundle,
+              depotPath: place.depotPath,
+              index: place.chunk,
+            }),
+          }));
+        });
+      },
+    );
+  };
+
+  const journalsByGuid = new Map(sources.journals.map((journal) => [journal.guid, journal]));
+  const followers = new Map<string, number>();
+  for (const walk of sources.walks.values()) {
+    for (const { quest } of walk.after) followers.set(quest, (followers.get(quest) ?? 0) + 1);
+  }
+  /**
+   * The quests whose success the graph shows before this one, with a title
+   * the tables have; a quest that is not a main quest leaves out a content
+   * gate, a predecessor of more than `MAX_FOLLOWERS` quests.
+   */
+  const afterOf = (journal: JournalQuest) =>
+    (sources.walks.get(journal.guid)?.after ?? []).flatMap(({ quest }) => {
+      const title = journalsByGuid.get(quest)?.titleStringId;
+      const gate = journal.type !== "main" && (followers.get(quest) ?? 0) > MAX_FOLLOWERS;
+      const text = listed(title) ? english.strings.get(title)?.trim() : undefined;
+      // Two journals of one title, such as "Wine Wars: Belgaard", are one quest to the reader.
+      const own = listed(journal.titleStringId)
+        ? english.strings.get(journal.titleStringId)?.trim()
+        : undefined;
+      return !gate && listed(title) && text !== "" && text !== own
+        ? [{ quest: decodeQuestId(quest), titleStringId: decodeStringId(String(title)) }]
+        : [];
+    });
 
   const listedQuests: Array<Quest> = [];
   for (const journal of sources.journals) {
@@ -795,6 +1148,10 @@ export function resolveQuests(
         stage++;
       }
     }
+    const markerStarts = startsOf(journal.guid);
+    const starts = [...markerStarts, ...clueStartsOf(journal, markerStarts)];
+    const after = afterOf(journal);
+    const [firstAfter, ...moreAfter] = after;
     const level = sources.levels.get(journal.baseName);
     const [firstDescription, ...moreDescriptions] = journal.descriptionStringIds
       .filter(listed)
@@ -805,8 +1162,9 @@ export function resolveQuests(
       titleStringId: decodeStringId(String(journal.titleStringId)),
       expansion: journal.expansion,
       journal: { bundle: journal.bundle, depotPath: journal.depotPath },
-      starts: startsOf(journal.guid),
+      starts,
       objectives: questObjectives,
+      ...(firstAfter === undefined ? {} : { after: [firstAfter, ...moreAfter] }),
       ...(level === undefined ? {} : { level }),
       ...(firstDescription === undefined
         ? {}
@@ -814,9 +1172,22 @@ export function resolveQuests(
     });
   }
 
+  // Which listed quests the map can show a start for, and why the others have none.
+  const starts = new Tally();
+  for (const quest of listedQuests) {
+    starts.found++;
+    if (quest.starts.some(({ location }) => placedStart(location))) starts.emitted++;
+    else if (quest.type !== "main") starts.skip("no start found");
+    else
+      starts.skip(
+        quest.after === undefined
+          ? "main, no earlier quest found"
+          : "main, starts after another quest",
+      );
+  }
   return {
     index: { region: region.id, quests: listedQuests },
-    rows: tallies.rows(region.id),
+    rows: [...tallies.rows(region.id), starts.row("quest-starts-placed", region.id)],
     unresolved,
   };
 }
@@ -882,6 +1253,10 @@ export function buildQuests(
     }
     for (const id of quest.descriptionStringIds ?? []) {
       context.useString(Number(id));
+    }
+    // A predecessor can be a quest that no detail region lists.
+    for (const { titleStringId } of quest.after ?? []) {
+      context.useString(Number(titleStringId));
     }
   }
   const levelled = resolved.index.quests.filter((quest) => quest.level !== undefined).length;

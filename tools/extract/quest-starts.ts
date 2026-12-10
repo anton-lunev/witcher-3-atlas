@@ -1,7 +1,10 @@
+import { posix } from "node:path";
 import { Order } from "effect";
-import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
+import type { Cr2wChunk, Resource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
+import type { QuestStartPin } from "../../src/data/schema.ts";
 import type { Game } from "./game.ts";
+import { type QuestGraphs, blockKey, readQuestGraphs } from "./quest-graph.ts";
 import { type StoredFields, chunkFields, chunkOf } from "./stored-fields.ts";
 
 /** A script block that marks where a quest starts, and the quest it belongs to. */
@@ -14,6 +17,10 @@ export interface StartMarker {
   readonly depotPath: string;
   /** The script block. */
   readonly chunk: number;
+  /** The map pin a quest-available marker's type names; absent for one the atlas has no pin for. */
+  readonly pin?: QuestStartPin;
+  /** How a marker its own graph gives no single quest was attributed; absent when its graph does. */
+  readonly attribution?: "playing-graph" | "quest-code";
 }
 
 /** A marker the attribution rule gives no quest. */
@@ -74,11 +81,34 @@ function parametersOf(block: StoredFields): ReadonlyMap<string, StoredFields> {
   return parameters;
 }
 
-/** The marker kind and tag of a script block, or `undefined` when it is no marker. */
+// The pin `EnableDynamicMappin` shows for each type (`quest_function.ws` lines 6129–6189); a type
+// not stored is the enum's first, `EDM_QuestAvailable`. Blood and Wine's `EP3` pin has no symbol.
+const PIN_OF_TYPE: ReadonlyMap<string | undefined, QuestStartPin> = new Map([
+  [undefined, "QuestAvailable"],
+  ["EDM_QuestAvailable", "QuestAvailable"],
+  ["EDM_QuestAvailableFromNonActor", "QuestAvailable"],
+  ["EDM_EP1QuestAvailable", "QuestAvailableHoS"],
+  ["EDM_EP1QuestAvailableFromNonActor", "QuestAvailableHoS"],
+  ["EDM_EP2QuestAvailable", "QuestAvailableBaW"],
+  ["EDM_EP2QuestAvailableFromNonActor", "QuestAvailableBaW"],
+]);
+
+const pinOf = (type: string | undefined): { readonly pin?: QuestStartPin } => {
+  const pin = PIN_OF_TYPE.get(type);
+  return pin === undefined ? {} : { pin };
+};
+
+/** The marker kind, tag and pin of a script block, or `undefined` when it is no marker. */
 function markerOf(
   resource: Resource,
   block: Cr2wChunk,
-): { readonly marker: StartMarker["marker"]; readonly tag: string } | undefined {
+):
+  | {
+      readonly marker: StartMarker["marker"];
+      readonly tag: string;
+      readonly pin?: QuestStartPin;
+    }
+  | undefined {
   const fields = chunkFields(resource, block);
   const functionName = fields.string("functionName");
   if (functionName === "EnableDynamicMappin") {
@@ -88,7 +118,7 @@ function markerOf(
     return parameters.get("enable")?.boolean("value") === true &&
       (type === undefined || type.includes("QuestAvailable")) &&
       tag !== undefined
-      ? { marker: "quest-available", tag }
+      ? { marker: "quest-available", tag, ...pinOf(type) }
       : undefined;
   }
   if (functionName === "AddErrandsToTheNoticeBoard") {
@@ -168,8 +198,18 @@ function scopeOf(resource: Resource, chunk: Cr2wChunk): ReadonlyArray<number> {
   return graphs;
 }
 
+/** The quests the innermost referring graph around `chunk` names; `undefined` when no graph around it names one. */
+function scopeQuests(
+  resource: Resource,
+  chunk: Cr2wChunk,
+  questsByGraph: ReadonlyMap<number, ReadonlySet<string>>,
+): ReadonlySet<string> | undefined {
+  const graph = scopeOf(resource, chunk).find((index) => questsByGraph.has(index));
+  return graph === undefined ? undefined : questsByGraph.get(graph);
+}
+
 /** Each graph of `resource` to the quests of `questGuids` its referring chunks name. */
-function graphQuests(
+function questsByGraphOf(
   resource: Resource,
   questGuids: ReadonlySet<string>,
 ): ReadonlyMap<number, ReadonlySet<string>> {
@@ -177,39 +217,20 @@ function graphQuests(
   for (const chunk of resource.chunks) {
     const quests =
       chunk.className === JOURNAL_PATH ? undefined : questsOf(resource, chunk, questGuids);
-    if (quests === undefined) {
-      continue;
-    }
+    if (quests === undefined) continue;
     for (const graph of scopeOf(resource, chunk)) {
       const named = questsByGraph.get(graph) ?? new Set<string>();
       questsByGraph.set(graph, named);
-      for (const quest of quests) {
-        named.add(quest);
-      }
+      for (const quest of quests) named.add(quest);
     }
   }
   return questsByGraph;
 }
 
 /**
- * The quests a chunk of `resource` belongs to by the rule of `scanFile`: those its innermost
- * enclosing graph that names any quest of `questGuids` names; `undefined` when no graph does.
- */
-export function questAttribution(
-  resource: Resource,
-  questGuids: ReadonlySet<string>,
-): (chunk: Cr2wChunk) => ReadonlySet<string> | undefined {
-  const questsByGraph = graphQuests(resource, questGuids);
-  return (chunk) => {
-    const graph = scopeOf(resource, chunk).find((index) => questsByGraph.has(index));
-    return graph === undefined ? undefined : questsByGraph.get(graph);
-  };
-}
-
-/**
  * The quests a chunk of `resource` belongs to when a reference counts only for the graph that
- * holds it: those of the innermost graph enclosing `chunk` whose own chunks name a quest of
- * `questGuids`. A quest a sibling phase names does not reach the chunk, unlike `questAttribution`.
+ * holds it: those of the innermost graph around `chunk` whose own chunks name a quest of
+ * `questGuids`. A quest a sibling phase names does not reach the chunk, unlike `questsByGraphOf`.
  */
 export function ownQuestAttribution(
   resource: Resource,
@@ -225,58 +246,462 @@ export function ownQuestAttribution(
     questsByGraph.set(graph, named);
     for (const quest of quests) named.add(quest);
   }
-  return (chunk) => {
-    const graph = scopeOf(resource, chunk).find((index) => questsByGraph.has(index));
-    return graph === undefined ? undefined : questsByGraph.get(graph);
-  };
+  return (chunk) => scopeQuests(resource, chunk, questsByGraph);
 }
 
-/** The markers of one graph file, attributed or not. */
-function scanFile(
-  resource: Resource,
-  bundle: string,
-  questGuids: ReadonlySet<string>,
-): { readonly markers: Array<StartMarker>; readonly unattributed: Array<UnattributedMarker> } {
-  const questsOfChunk = questAttribution(resource, questGuids);
-  const markers: Array<StartMarker> = [];
-  const unattributed: Array<UnattributedMarker> = [];
-  for (const block of resource.chunks) {
-    const found = block.className === SCRIPT_BLOCK ? markerOf(resource, block) : undefined;
-    if (found === undefined) {
-      continue;
-    }
-    const quests = questsOfChunk(block);
-    const [quest] = quests ?? [];
-    const at = { depotPath: resource.file, chunk: block.index, tag: found.tag };
-    if (quests?.size === 1 && quest !== undefined) {
-      markers.push({ quest, marker: found.marker, bundle, ...at });
-    } else {
-      unattributed.push({
-        ...at,
-        reason: quests === undefined ? "no-journal-reference" : "ambiguous",
-      });
-    }
-  }
-  return { markers, unattributed };
-}
+/** How many phase blocks up the playing-graph rule looks. */
+const MAX_PLAYING_LEVELS = 4;
+
+// A quest code at the start of a tag, file or journal name: q104, sq101, mq1033, mh105, cg700, th1009, hr201.
+const QUEST_CODE = /^(?:q|sq|mq|mh|cg|th|hr|br|ff)\d{3,4}(?=[^0-9]|$)/i;
+
+/** The quest code `name` starts with, lower case; `undefined` for none. */
+export const questCode = (name: string): string | undefined =>
+  QUEST_CODE.exec(name.trim())?.[0].toLowerCase();
 
 /**
  * The start markers of every `.w2quest` and `.w2phase` file of `game`, each
  * given to the quest of `questGuids` that its innermost referring graph names,
  * by the rule of `docs/data-sources.md`, section Quests, part Where a quest
- * starts. A value stored with the wrong type and a loop of parents are corrupt
- * input for that file.
+ * starts. A marker that rule leaves out is given, in order, to the one quest
+ * the graphs that play its file name (looking up to four phase blocks out),
+ * then to the one quest of its candidates whose code its tag or file name
+ * starts with (`codes`, each quest's codes). A value stored with the wrong
+ * type and a loop of parents are corrupt input for that file.
  */
-export function readStartMarkers(game: Game, questGuids: ReadonlySet<string>): StartScan {
+export function readStartMarkers(
+  game: Game,
+  questGuids: ReadonlySet<string>,
+  graphs: QuestGraphs = readQuestGraphs(game),
+  codes: ReadonlyMap<string, ReadonlyArray<string>> = new Map(),
+): StartScan {
+  const scopes = new Map<string, ReadonlyMap<number, ReadonlySet<string>>>();
+  const scopeOfFile = (path: string): ReadonlyMap<number, ReadonlySet<string>> => {
+    let scope = scopes.get(path);
+    const file = graphs.files.get(path);
+    if (scope === undefined && file !== undefined) {
+      scope = questsByGraphOf(file.resource, questGuids);
+      scopes.set(path, scope);
+    }
+    return scope ?? new Map();
+  };
+  const playing = (path: string, level: number, seen: Set<string>): ReadonlySet<string> => {
+    const quests = new Set<string>();
+    if (level > MAX_PLAYING_LEVELS || seen.has(path)) return quests;
+    seen.add(path);
+    for (const key of graphs.playedBy(path)) {
+      const block = graphs.block(key);
+      if (block === undefined) continue;
+      const parent = block.file.resource;
+      const named = scopeQuests(parent, block.chunk, scopeOfFile(parent.file));
+      for (const quest of named ?? playing(parent.file, level + 1, seen)) quests.add(quest);
+    }
+    return quests;
+  };
+  const byCode = (candidates: Iterable<string>, names: ReadonlyArray<string>) => {
+    const wanted = new Set(names.flatMap((name) => questCode(name) ?? []));
+    const matched = [...candidates].filter((quest) =>
+      (codes.get(quest) ?? []).some((code) => wanted.has(code)),
+    );
+    return matched.length === 1 ? matched[0] : undefined;
+  };
   const markers: Array<StartMarker> = [];
   const unattributed: Array<UnattributedMarker> = [];
-  for (const { bundle, entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
-    const scanned = scanFile(parseResource(game.read(entry.path), entry.path), bundle, questGuids);
-    markers.push(...scanned.markers);
-    unattributed.push(...scanned.unattributed);
+  for (const [path, { bundle, resource }] of graphs.files) {
+    const scope = scopeOfFile(path);
+    for (const block of resource.chunks) {
+      const found = block.className === SCRIPT_BLOCK ? markerOf(resource, block) : undefined;
+      if (found === undefined) continue;
+      const quests = scopeQuests(resource, block, scope);
+      const [quest] = quests ?? [];
+      const at = {
+        depotPath: path,
+        chunk: block.index,
+        tag: found.tag,
+        ...(found.pin === undefined ? {} : { pin: found.pin }),
+      };
+      if (quests?.size === 1 && quest !== undefined) {
+        markers.push({ quest, marker: found.marker, bundle, ...at });
+        continue;
+      }
+      const played = quests === undefined ? playing(path, 1, new Set()) : new Set<string>();
+      const [player] = played;
+      const names = [found.tag, posix.basename(path)];
+      const coded = byCode(quests ?? (played.size > 1 ? played : questGuids), names);
+      if (played.size === 1 && player !== undefined) {
+        markers.push({
+          quest: player,
+          marker: found.marker,
+          bundle,
+          ...at,
+          attribution: "playing-graph",
+        });
+      } else if (coded !== undefined) {
+        markers.push({
+          quest: coded,
+          marker: found.marker,
+          bundle,
+          ...at,
+          attribution: "quest-code",
+        });
+      } else {
+        unattributed.push({
+          depotPath: path,
+          chunk: block.index,
+          tag: found.tag,
+          reason: quests === undefined ? "no-journal-reference" : "ambiguous",
+        });
+      }
+    }
   }
   return {
     markers: markers.toSorted(byFileChunk),
     unattributed: unattributed.toSorted(byFileChunk),
   };
+}
+
+/** A graph block, as evidence. */
+export interface GraphRef {
+  readonly bundle: string;
+  readonly depotPath: string;
+  readonly chunk: number;
+}
+
+/** A block upstream of a quest's first activation that tells where the player starts it. */
+export type StartClue =
+  | { readonly kind: "readable"; readonly item: string; readonly block: GraphRef }
+  | { readonly kind: "trigger-area"; readonly tag: string; readonly block: GraphRef }
+  | {
+      readonly kind: "conversation";
+      readonly tags: ReadonlyArray<string>;
+      readonly block: GraphRef;
+    };
+
+/** What the nearest blocks upstream of a quest's first activation say. */
+export interface QuestWalk {
+  readonly clues: ReadonlyArray<StartClue>;
+  /** The quests whose success leads there, by GUID, sorted, each with the block that succeeds it. */
+  readonly after: ReadonlyArray<{ readonly quest: string; readonly block: GraphRef }>;
+}
+
+/** The story phase a quest graph activates for a community before a block. */
+export interface StoryPhaseRef {
+  readonly community: string;
+  readonly phase: string;
+  readonly setter: GraphRef;
+}
+
+const JOURNAL_QUEST_BLOCK = "CJournalQuestBlock";
+const DIALOG_BLOCK = "CQuestInteractionDialogBlock";
+const PHASE_SETTER = "CQuestStoryPhaseSetterBlock";
+const ACTIVATE_PHASE = "CActivateStoryPhase";
+const TRIGGER_CONDITIONS = ["CQuestEnterTriggerCondition", "CQuestInsideTriggerCondition"];
+const PLAYER = "PLAYER";
+
+/** How many connections back a walk looks from a quest's activations or a marker. */
+const MAX_WALK_DEPTH = 100;
+/** How many blocks the check that a block is downstream of its own quest visits. */
+const MAX_DOWNSTREAM_BLOCKS = 5000;
+
+const refOf = (graphs: QuestGraphs, key: string): GraphRef | undefined => {
+  const block = graphs.block(key);
+  return block === undefined
+    ? undefined
+    : { bundle: block.file.bundle, depotPath: block.file.resource.file, chunk: block.chunk.index };
+};
+
+/** The last GUID of the `CJournalPath` chain at `path`. */
+function lastGuidOf(resource: Resource, path: Cr2wChunk): string | undefined {
+  let last: string | undefined;
+  let link: Cr2wChunk | undefined = path;
+  for (let count = 0; link !== undefined && count < MAX_PATH_LINKS; count++) {
+    const fields = chunkFields(resource, link);
+    last = fields.string("guid") ?? last;
+    const child = fields.chunk("child");
+    const next = child === undefined ? undefined : resource.chunks[child];
+    link = next?.className === JOURNAL_PATH ? next : undefined;
+  }
+  return last;
+}
+
+/** The chunks a block's own properties point at, outside its connections, and those they point at in turn. */
+function ownedChunks(resource: Resource, block: Cr2wChunk): ReadonlyArray<Cr2wChunk> {
+  const found: Array<Cr2wChunk> = [];
+  const seen = new Set<number>([block.index]);
+  const visit = (value: unknown): void => {
+    const index = chunkOf(value);
+    if (index !== undefined) {
+      const chunk = resource.chunks[index];
+      // A phase block's embedded graph and the blocks it holds are blocks of their own.
+      const owned =
+        chunk !== undefined &&
+        chunk.className !== JOURNAL_PATH &&
+        chunk.className !== QUEST_GRAPH &&
+        !("cachedConnections" in chunk.properties);
+      if (chunk !== undefined && owned && !seen.has(index)) {
+        seen.add(index);
+        found.push(chunk);
+        for (const property of Object.values(chunk.properties)) visit(property);
+      }
+      return;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item);
+    } else if (typeof value === "object" && value !== null && !ArrayBuffer.isView(value)) {
+      for (const item of Object.values(value)) visit(item);
+    }
+  };
+  for (const [field, value] of Object.entries(block.properties)) {
+    if (field !== "cachedConnections") visit(value);
+  }
+  return found;
+}
+
+/** The clues one block gives, without the success of another quest. */
+function cluesOf(resource: Resource, block: Cr2wChunk, ref: GraphRef): ReadonlyArray<StartClue> {
+  const clues: Array<StartClue> = [];
+  if (block.className === DIALOG_BLOCK) {
+    const tags = chunkFields(resource, block).strings("actorTags") ?? [];
+    if (tags.length > 0) clues.push({ kind: "conversation", tags, block: ref });
+  }
+  for (const chunk of ownedChunks(resource, block)) {
+    const fields = chunkFields(resource, chunk);
+    if (chunk.className === "W3QuestCond_BookHasBeenRead") {
+      // Stored as a name; the `Ext` variant stores it as an item struct.
+      const item = chunk.properties["bookName"];
+      if (typeof item === "string" && item !== "")
+        clues.push({ kind: "readable", item, block: ref });
+    } else if (chunk.className === "W3QuestCond_BookHasBeenReadExt") {
+      const item = fields.struct("bookName")?.string("itemName");
+      if (item !== undefined && item !== "") clues.push({ kind: "readable", item, block: ref });
+    } else if (chunk.className === "CQuestActorCondition" && fields.string("actorTag") === PLAYER) {
+      const check = fields.chunk("checkType");
+      const has = check === undefined ? undefined : resource.chunks[check];
+      const hasFields = has?.className === "CQCHasItem" ? chunkFields(resource, has) : undefined;
+      const item = hasFields?.string("item");
+      // "Fewer than" or "at most" holds with none of the item, so it asks for no item.
+      const lacks = ["CF_Less", "CF_LessEqual"].includes(hasFields?.string("compareFunc") ?? "");
+      if (item !== undefined && item !== "" && !lacks) {
+        clues.push({ kind: "readable", item, block: ref });
+      }
+    } else if (TRIGGER_CONDITIONS.includes(chunk.className)) {
+      const tag = fields.string("triggerTag");
+      // Only the player entering or being inside the area starts a quest there.
+      const subject = fields.string("tag");
+      const player =
+        fields.boolean("isInside") !== false &&
+        fields.boolean("onAreaEntry") !== false &&
+        (subject === undefined || subject === "" || subject === PLAYER);
+      if (tag !== undefined && tag !== "" && player) {
+        clues.push({ kind: "trigger-area", tag, block: ref });
+      }
+    }
+  }
+  return clues;
+}
+
+/** The blocks at the first distance back from `starts` where `found` gives anything, with what it gives. */
+function nearestBack<T>(
+  graphs: QuestGraphs,
+  starts: ReadonlyArray<string>,
+  found: (key: string) => ReadonlyArray<T>,
+  passes: (key: string) => boolean = () => true,
+): ReadonlyArray<T> {
+  const seen = new Set(starts);
+  let frontier = [...starts];
+  for (let depth = 0; frontier.length > 0 && depth < MAX_WALK_DEPTH; depth++) {
+    const hits: Array<T> = [];
+    const next: Array<string> = [];
+    for (const key of frontier.toSorted(Order.String)) {
+      for (const { from } of graphs.previous(key)) {
+        if (seen.has(from)) continue;
+        seen.add(from);
+        if (!passes(from)) continue;
+        hits.push(...found(from));
+        next.push(from);
+      }
+    }
+    if (hits.length > 0) return hits;
+    frontier = next;
+  }
+  return [];
+}
+
+/**
+ * For each quest of `questGuids`, what the nearest graph blocks before its
+ * first activation say (docs/data-sources.md, Quests, part Where a quest
+ * starts): walking back over the connections from every block that activates
+ * one of its entries, never through a block of its own, the first distance
+ * where a block reads a book, holds an item, waits for a trigger area, starts
+ * a conversation or succeeds another quest gives the clues; a second walk
+ * finds the predecessors, the first distance where a block succeeds another
+ * quest. A block from which a walk back meets the quest's own blocks again is
+ * mid-quest and does not count. A clue whose tag or item starts with the code
+ * of another quest and not one of this quest's (`codes`) belongs to that quest
+ * and is dropped.
+ */
+export function readStartWalks(
+  graphs: QuestGraphs,
+  questGuids: ReadonlySet<string>,
+  codes: ReadonlyMap<string, ReadonlyArray<string>> = new Map(),
+): ReadonlyMap<string, QuestWalk> {
+  const allCodes = new Set([...codes.values()].flat());
+  const foreign = (quest: string, clue: StartClue): boolean => {
+    const own = codes.get(quest) ?? [];
+    const names =
+      clue.kind === "readable"
+        ? [clue.item]
+        : clue.kind === "trigger-area"
+          ? [clue.tag]
+          : clue.tags;
+    return names.every((name) => {
+      const code = questCode(name);
+      return code !== undefined && allCodes.has(code) && !own.includes(code);
+    });
+  };
+  const own = new Map<string, Set<string>>();
+  const ownerOf = new Map<string, ReadonlySet<string>>();
+  const succeeds = new Map<string, string>();
+  const activations = new Map<string, Array<string>>();
+  for (const [path, { resource }] of graphs.files) {
+    for (const chunk of resource.chunks) {
+      const key = blockKey(path, chunk.index);
+      if (graphs.block(key) === undefined) continue;
+      const quests = questsOf(resource, chunk, questGuids);
+      if (quests === undefined) continue;
+      ownerOf.set(key, quests);
+      for (const quest of quests) {
+        const blocks = own.get(quest) ?? new Set<string>();
+        own.set(quest, blocks);
+        blocks.add(key);
+      }
+      if (chunk.className !== JOURNAL_QUEST_BLOCK) continue;
+      const sockets = new Set(graphs.previous(key).map((edge) => edge.socket));
+      const entry = journalPathAt(resource, chunk.properties["questEntry"]);
+      const root = entry === undefined ? undefined : lastGuidOf(resource, entry);
+      if (sockets.has("Success") && root !== undefined && questGuids.has(root)) {
+        succeeds.set(key, root);
+      }
+      if (sockets.has("Activate")) {
+        for (const quest of quests)
+          activations.set(quest, [...(activations.get(quest) ?? []), key]);
+      }
+    }
+  }
+  const walks = new Map<string, QuestWalk>();
+  for (const quest of [...questGuids].toSorted(Order.String)) {
+    const blocks = own.get(quest) ?? new Set<string>();
+    const downstream = (key: string): boolean => {
+      const seen = new Set([key]);
+      let frontier = [key];
+      while (frontier.length > 0 && seen.size < MAX_DOWNSTREAM_BLOCKS) {
+        const next: Array<string> = [];
+        for (const each of frontier) {
+          for (const { from } of graphs.previous(each)) {
+            if (blocks.has(from)) return true;
+            if (seen.has(from)) continue;
+            seen.add(from);
+            next.push(from);
+          }
+        }
+        frontier = next;
+      }
+      return false;
+    };
+    type Hit =
+      | StartClue
+      | { readonly kind: "after"; readonly quest: string; readonly block: GraphRef };
+    const hits = nearestBack<Hit>(
+      graphs,
+      activations.get(quest) ?? [],
+      (key) => {
+        const block = graphs.block(key);
+        const ref = refOf(graphs, key);
+        if (block === undefined || ref === undefined) return [];
+        const other = succeeds.get(key);
+        const found: ReadonlyArray<Hit> = [
+          ...cluesOf(block.file.resource, block.chunk, ref).filter((clue) => !foreign(quest, clue)),
+          ...(other !== undefined && other !== quest
+            ? [{ kind: "after" as const, quest: other, block: ref }]
+            : []),
+        ];
+        return found.length > 0 && !downstream(key) ? found : [];
+      },
+      (key) => !blocks.has(key),
+    );
+    const clues = hits.flatMap((hit) => (hit.kind === "after" ? [] : [hit]));
+    // Its own walk: a clue nearer than the predecessor would otherwise hide it.
+    const succeeded = nearestBack(
+      graphs,
+      activations.get(quest) ?? [],
+      (key) => {
+        const other = succeeds.get(key);
+        const ref = refOf(graphs, key);
+        return other === undefined || other === quest || ref === undefined || downstream(key)
+          ? []
+          : [{ quest: other, block: ref }];
+      },
+      (key) => !blocks.has(key),
+    );
+    const after = new Map<string, GraphRef>();
+    for (const hit of succeeded) {
+      if (!after.has(hit.quest)) after.set(hit.quest, hit.block);
+    }
+    if (clues.length > 0 || after.size > 0) {
+      walks.set(quest, {
+        clues: clues.toSorted(Order.mapInput(byFileChunk, (clue: StartClue) => clue.block)),
+        after: [...after]
+          .toSorted(Order.mapInput(Order.String, ([guid]: readonly [string, GraphRef]) => guid))
+          .map(([guid, block]) => ({ quest: guid, block })),
+      });
+    }
+  }
+  return walks;
+}
+
+/** Each block that activates a community story phase, to the communities and phases it activates. */
+export function readPhaseSetters(
+  graphs: QuestGraphs,
+): ReadonlyMap<string, ReadonlyArray<{ readonly community: string; readonly phase: string }>> {
+  const setters = new Map<string, ReadonlyArray<{ community: string; phase: string }>>();
+  for (const [path, { resource }] of graphs.files) {
+    for (const chunk of resource.chunks) {
+      if (chunk.className !== PHASE_SETTER) continue;
+      const set = chunkFields(resource, chunk)
+        .chunks("spawnsets")
+        .flatMap((index) => {
+          const spawnset = resource.chunks[index];
+          if (spawnset?.className !== ACTIVATE_PHASE) return [];
+          const fields = chunkFields(resource, spawnset);
+          const community = fields.importPath("spawnset");
+          return community === undefined
+            ? []
+            : [{ community, phase: fields.string("phase") ?? "" }];
+        });
+      if (set.length > 0) setters.set(blockKey(path, chunk.index), set);
+    }
+  }
+  return setters;
+}
+
+/**
+ * The story phase the nearest phase setter before `block` activates for one
+ * of `communities`, walking back over the connections; among setters at one
+ * distance, the first by file and chunk. `undefined` when none is found.
+ */
+export function storyPhaseBefore(
+  graphs: QuestGraphs,
+  setters: ReturnType<typeof readPhaseSetters>,
+  block: GraphRef,
+  communities: ReadonlySet<string>,
+): StoryPhaseRef | undefined {
+  const hits = nearestBack(graphs, [blockKey(block.depotPath, block.chunk)], (key) => {
+    const ref = refOf(graphs, key);
+    return ref === undefined
+      ? []
+      : (setters.get(key) ?? [])
+          .filter(({ community }) => communities.has(community))
+          .map(({ community, phase }) => ({ community, phase, setter: ref }));
+  });
+  return hits.toSorted(Order.mapInput(byFileChunk, (hit: StoryPhaseRef) => hit.setter))[0];
 }

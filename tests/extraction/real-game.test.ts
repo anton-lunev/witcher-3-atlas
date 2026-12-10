@@ -26,7 +26,10 @@ import { type Game, openGame } from "../../tools/extract/game.ts";
 import { assignFeatureIds } from "../../tools/extract/ids.ts";
 import { scanLayers } from "../../tools/extract/layers.ts";
 import { keyHash, readStringTable } from "../../tools/extract/locales.ts";
+import { createLootPlacementCollector } from "../../tools/extract/loot-placements.ts";
+import { readLootIndex } from "../../tools/extract/loot.ts";
 import { readMapSettings } from "../../tools/extract/map-settings.ts";
+import { createMerchantCollector } from "../../tools/extract/merchants.ts";
 import { readPinFile } from "../../tools/extract/pins.ts";
 import { createTagIndex, readQuestSources, resolveQuests } from "../../tools/extract/quests.ts";
 import { type RegionSource, discoverRegions, readAreas } from "../../tools/extract/regions.ts";
@@ -441,15 +444,11 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       { family: "pins", region: "velen-novigrad", found: 419, emitted: 419, skipped: [] },
       { family: "pins", region: "vizima", found: 1, emitted: 1, skipped: [] },
       { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
-      {
-        family: "strings",
-        found: 4478,
-        emitted: 4477,
-        skipped: [{ reason: "not in the English table", count: 1 }],
-      },
+      { family: "strings", found: 4495, emitted: 4495, skipped: [] },
     ]);
-    expect(coverage.collisions).toHaveLength(7);
-    expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(19);
+    // 7 of pins and 7 of Gwent players, whose `~n` the merchants resolver numbers.
+    expect(coverage.collisions).toHaveLength(14);
+    expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(32);
     expect(coverage.unresolved.filter((row) => row.kind === "pin-custom-name")).toEqual([
       {
         kind: "pin-custom-name",
@@ -468,7 +467,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       },
     ]);
 
-    expect(Object.keys(strings.strings)).toHaveLength(4477);
+    // 4 are the titles of quests that only another quest's `after` names.
+    expect(Object.keys(strings.strings)).toHaveLength(4495);
     expect(strings.strings).toMatchObject({
       "1079710": "Downwarren",
       "1079778": "Velen - No Man's Land",
@@ -590,13 +590,13 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       gwent.players.length,
       gwent.games.length,
     ]).toEqual([228, 56, 139, 2]);
-    expect(gwent.players.filter((player) => player.features.length > 0)).toHaveLength(69);
+    expect(gwent.players.filter((player) => player.features.length > 0)).toHaveLength(70);
     const sourceTags = gwent.cards.flatMap((card) => card.sources.map((source) => source._tag));
     expect(
       ["Won", "Stock", "Container", "Quest"].map(
         (tag) => sourceTags.filter((each) => each === tag).length,
       ),
-    ).toEqual([47, 72, 5, 12]);
+    ).toEqual([47, 72, 5, 7]);
     const prodigy = gwent.players.find((player) => player.id === "cg100_01_card_prodigy");
     expect(prodigy?.features).toEqual(["velen-novigrad/GwentPlayer/cg100_01_card_prodigy"]);
     expect(prodigy?.games.map((game) => [game.deck, game.rewards])).toEqual([
@@ -640,11 +640,50 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         reference: "velen-novigrad/GwentPlayer/toderas_village_trader_01",
         reason: "tag-not-placed: toderas_village_trader_01",
       },
+      // Reward blocks that hand a card to a character or container are no source.
+      ...[
+        ["quests/bugfixing_phase.w2phase#1420", "zoltan", "q001_academic_book_container"],
+        ["quests/part_3/q310_pregeels_new.w2phase#2518", "fringilla", "q310_wh_officer"],
+        ["quests/part_3/q310_pregeels_new.w2phase#2521", "natalis", "q310_wh_officer"],
+        ["quests/part_3/q310_pregeels_new.w2phase#2524", "isengrim", "q310_wh_officer"],
+        [
+          "quests/sidequests/novigrad/sq310_dangerous_game.w2phase#876",
+          "isengrim",
+          "sq310_zeds_mobster_1",
+        ],
+      ].map(([reference, card, target]) => ({
+        kind: "gwent-reward",
+        reference,
+        reason: `the quest gives ${card} to ${target}, not the player`,
+      })),
     ]);
-    // A Gwent player's first template names a string the English table lacks; a later one is used.
-    expect(coverage.unresolved.filter((row) => row.kind === "string")).toEqual([
-      { kind: "string", reference: "163363", reason: "not in the English table" },
+    const playerOf = (id: string) => gwent.players.find((player) => player.id === id);
+    // A merchant's game in nml_shops_and_craftsmen takes no quest a sibling phase names.
+    expect(playerOf("barons_keep_armorer_01")?.games.map((game) => game.quest)).toEqual([
+      undefined,
     ]);
+    // The innkeeper trades at the pin's point; the card-game quest keeps its journal title.
+    const barkeep = playerOf("crossroads_barkeep");
+    expect(barkeep?.merchants).toEqual([
+      {
+        feature: "velen-novigrad/GwentPlayer/crossroads_barkeep",
+        merchant: "velen-novigrad/Innkeeper/crossroads_barkeep",
+      },
+    ]);
+    const innkeeps = gwent.quests?.find((quest) => quest.id === barkeep?.games[0]?.quest);
+    expect(textOf(strings, innkeeps?.titleStringId)).toBe("Gwent: Playing Innkeeps");
+    // Lines decide a tie on scenes: q602's halfling, not Shani, who shares the scene.
+    expect(playerOf("q602_halfling_gwent_3")?.games.map((game) => game.opponentInferred)).toEqual([
+      true,
+    ]);
+    expect(
+      gwent.players.flatMap((player) => player.games).filter((game) => game.opponentInferred),
+    ).toHaveLength(52);
+    expect(
+      ["isengrim", "zoltan"].map((id) => gwent.cards.find((c) => c.id === id)?.sources),
+    ).toEqual([[], []]);
+    // A Gwent player's first template names a string the English table lacks; only the name used is marked.
+    expect(coverage.unresolved.filter((row) => row.kind === "string")).toEqual([]);
 
     const legend = Schema.decodeUnknownSync(LegendFile)(readJson(join(first, entry.legend)));
     expect(legend.pinTypes).toHaveLength(35);
@@ -878,7 +917,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       recordIndex: 0,
     });
     const ids = pins.symbols.map((symbol) => symbol.id);
-    // The movie's 136 frames, the two collectibles drawn from other art, and Gwent's alias.
+    // The movie's 136 frames, the two collectibles drawn from other art, and the dialogue's Gwent icon.
     expect(ids.length).toBe(139);
     // Each symbol's pictures at the map's and the legend's scale, one file per pixel ratio.
     for (const symbol of pins.symbols) {
@@ -1109,6 +1148,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "gwent-deck",
       "gwent-game",
       "gwent-player",
+      "gwent-reward",
       "interior-duplicate-guid",
       "interior-scale",
       "interior-texture",
@@ -1121,7 +1161,6 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "quest-outside-map",
       "quest-pin",
       "quest-start",
-      "string",
     ]);
     expect(
       [
@@ -1132,7 +1171,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         "quest-pin",
         "quest-start",
       ].map((kind) => unresolvedKinds.filter((each) => each === kind).length),
-    ).toEqual([1, 1, 26, 15, 114, 104]);
+    ).toEqual([1, 1, 26, 15, 114, 58]);
     expect(
       ["container-loot-table", "item-name", "items-plus", "loot-item"].map(
         (kind) => unresolvedKinds.filter((each) => each === kind).length,
@@ -1253,11 +1292,21 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     ]);
 
     const places = createTagIndex();
-    scanLayers(game, region.worldDirs, [places.visitor]);
+    const hidden = hiddenLayerGroups(game);
+    const givers = createMerchantCollector(game, sources.givers, hidden);
+    const placements = createLootPlacementCollector(game, hidden);
+    scanLayers(game, region.worldDirs, [places.visitor, givers.visitor, placements.visitor]);
     const english = readStringTable(game.stringTable("en"));
     const { index, rows, unresolved } = resolveQuests(
       region,
-      { sources, places, features: [], floorAt: undefined },
+      {
+        sources,
+        places,
+        features: [],
+        floorAt: undefined,
+        givers: { layerPoints: givers.actionPoints(), hidden },
+        containers: { placements: placements.containers(), loot: readLootIndex(game) },
+      },
       english,
     );
     const sorted = rows.map((row) => ({
@@ -1292,6 +1341,17 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
           { reason: "other-region", count: 16 },
         ],
       },
+      {
+        family: "quest-starts-placed",
+        region: "velen-novigrad",
+        found: 185,
+        emitted: 110,
+        skipped: [
+          { reason: "main, no earlier quest found", count: 11 },
+          { reason: "main, starts after another quest", count: 30 },
+          { reason: "no start found", count: 34 },
+        ],
+      },
     ]);
     const tags = new Map<string, number>();
     for (const quest of index.quests)
@@ -1305,7 +1365,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       SearchArea: 467,
       Unresolved: 217,
     });
-    expect(unresolved.filter(({ kind }) => kind === "quest-start")).toHaveLength(40);
+    // 36 spawned givers had no position before the community-phase join.
+    expect(unresolved.filter(({ kind }) => kind === "quest-start")).toHaveLength(4);
     expect(sources.levels.size).toBe(355);
     expect(index.quests.filter((quest) => quest.level !== undefined)).toHaveLength(168);
     expect(index.quests.filter((quest) => quest.descriptionStringIds !== undefined)).toHaveLength(
@@ -1445,30 +1506,68 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     );
 
     // The research's counts: 330 marker blocks, 266 attributed, 20 ambiguous, 44 with no
-    // journal reference; 67 quests of this region have a marker, 38 one with a stored position.
-    expect(sources.starts.markers).toHaveLength(266);
+    // journal reference. The playing-graph and quest-code rules attribute 10 more.
+    expect(sources.starts.markers).toHaveLength(276);
+    expect(
+      sources.starts.markers.filter((marker) => marker.attribution !== undefined),
+    ).toHaveLength(10);
     expect(
       sources.starts.unattributed.filter((marker) => marker.reason === "ambiguous"),
-    ).toHaveLength(20);
+    ).toHaveLength(18);
     expect(
       sources.starts.unattributed.filter((marker) => marker.reason === "no-journal-reference"),
-    ).toHaveLength(44);
-    expect(index.quests.filter((candidate) => candidate.starts.length > 0)).toHaveLength(67);
+    ).toHaveLength(36);
+    // Before spawned givers, readables, trigger areas and conversations: 67 and 38.
+    expect(index.quests.filter((candidate) => candidate.starts.length > 0)).toHaveLength(111);
     const placed = (location: QuestLocation): boolean =>
       location._tag === "Point" ||
       location._tag === "SearchArea" ||
       (location._tag === "MobileTarget" && location.knownPositions.length > 0);
     expect(
       index.quests.filter((candidate) => candidate.starts.some((start) => placed(start.location))),
-    ).toHaveLength(38);
-
-    expect(quest.starts).toMatchObject([
-      {
-        marker: "quest-available",
-        graph: { depotPath: "dlc/dlc7/data/sq107_pigs.w2phase", index: 402 },
-        location: { _tag: "MobileTarget", entityTag: "sq107_roaster", knownPositions: [] },
-      },
+    ).toHaveLength(110);
+    expect(index.quests.filter((candidate) => candidate.after !== undefined)).toHaveLength(39);
+    // The phase blocks of the story's structure lead on only through the graphs they play.
+    const titled = (title: string) =>
+      index.quests.find(
+        (candidate) => english.strings.get(Number(candidate.titleStringId)) === title,
+      )!;
+    expect(
+      [
+        "Pyres of Novigrad",
+        "Brothers In Arms: Velen",
+        "Bald Mountain",
+        "Bloody Baron",
+        "A Towerful of Mice",
+      ].map((title) =>
+        titled(title).after?.map((each) => english.strings.get(Number(each.titleStringId))),
+      ),
+    ).toEqual([
+      ["Imperial Audience"],
+      ["Ugly Baby"],
+      ["Blood on the Battlefield"],
+      ["The Nilfgaardian Connection"],
+      ["An Invitation from Keira Metz"],
     ]);
+    // A Towerful of Mice has a start clue too; it no longer hides the quest before it.
+    expect(titled("A Towerful of Mice").starts).toHaveLength(1);
+    expect(titled("High Stakes").after).toBeUndefined();
+
+    // The roaster's community gives no phase for his marker's graph, so he stands where
+    // the community's first phase puts him.
+    const [roaster] = quest.starts;
+    expect(roaster).toMatchObject({
+      marker: "quest-available",
+      graph: { depotPath: "dlc/dlc7/data/sq107_pigs.w2phase", index: 402 },
+      location: { _tag: "Point", tag: "sq107_roaster", evidence: { join: "community-phase" } },
+      phase: { name: "Default", rule: "community-default" },
+    });
+    near(
+      roaster?.location._tag === "Point" ? roaster.location.position : undefined,
+      1239.0701,
+      101.5868,
+      27.855,
+    );
     const envoys = index.quests.find(
       (candidate) => candidate.id === "629E3452-444A67F6-70C1C197-BF6E22EF",
     )!;

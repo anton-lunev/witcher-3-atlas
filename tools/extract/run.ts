@@ -266,6 +266,7 @@ async function extractOpened(
     const places = createTagIndex();
     const collectibles = createCollectibleCollector(game, hiddenGroups);
     const merchantCollector = createMerchantCollector(game, merchantSources, hiddenGroups);
+    const giverCollector = createMerchantCollector(game, questSources.givers, hiddenGroups);
     const placements = createLootPlacementCollector(game, hiddenGroups);
     const playerCollector = createMerchantCollector(game, gwentSources, hiddenGroups);
     if (detailed) {
@@ -276,6 +277,7 @@ async function extractOpened(
         merchantCollector.visitor,
         placements.visitor,
         playerCollector.visitor,
+        giverCollector.visitor,
       ]);
       collectibles.report(coverage, region.id);
     }
@@ -304,6 +306,8 @@ async function extractOpened(
           places,
           features,
           floorAt: interiors?.floorAt,
+          givers: { layerPoints: giverCollector.actionPoints(), hidden: hiddenGroups },
+          containers: { placements: placements.containers(), loot },
         },
         tiles.bounds,
       );
