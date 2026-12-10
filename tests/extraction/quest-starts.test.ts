@@ -219,10 +219,12 @@ test("a quest with no marker starts where the walk back from its first entry fin
     {
       marker: "trigger-area",
       graph: contract,
+      // The circle round the gate's trigger area, not the entity's own point.
       location: {
-        _tag: "Point",
+        _tag: "SearchArea",
         tag: "fq_gate",
-        position: { x: 140, y: -120, z: 4 },
+        centre: { x: 141, y: -120, z: 4 },
+        radius: 5,
         evidence: {
           join: "layer-entity",
           bundle: "startup.bundle",

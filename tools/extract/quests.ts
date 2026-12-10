@@ -25,7 +25,7 @@ import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { byKey, stableJson } from "./json.ts";
-import type { LayerVisitor } from "./layers.ts";
+import type { LayerEntity, LayerVisitor } from "./layers.ts";
 import type { StringTable } from "./locales.ts";
 import { readQuestLevels } from "./quest-levels.ts";
 import { guaranteedEntries } from "./containers.ts";
@@ -102,6 +102,8 @@ export interface TaggedPlace {
   readonly bundle: string;
   readonly depotPath: string;
   readonly chunk: number;
+  /** The circle round its trigger area, for an entity with one (`triggerAreaOf`). */
+  readonly area?: { readonly centre: WorldPosition; readonly radius: number };
 }
 
 /** The tagged entities of the layers its visitor is handed. */
@@ -249,6 +251,28 @@ function addTo<T>(lists: Map<string, Array<T>>, key: string, value: T): void {
 }
 
 /** An empty tag index; its visitor records tags with a stored position. */
+const TRIGGER_AREA = "CTriggerAreaComponent";
+
+/**
+ * The circle in X and Y round the stored `worldPoints` of `entity`'s trigger area, centred on
+ * their bounding box at the entity's height; `undefined` without an area of three points.
+ */
+export function triggerAreaOf(entity: LayerEntity): TaggedPlace["area"] {
+  const area = entity.components.find((chunk) => chunk.className === TRIGGER_AREA);
+  const points =
+    area === undefined ? [] : chunkFields({ file: entity.layer }, area).vectors("worldPoints");
+  if (points.length < 3) return undefined;
+  const xs = points.map(({ x }) => x);
+  const ys = points.map(({ y }) => y);
+  // Computed, not stored: kept to the centimetre.
+  const cm = (metres: number) => Math.round(metres * 100) / 100;
+  const x = cm((Math.min(...xs) + Math.max(...xs)) / 2);
+  const y = cm((Math.min(...ys) + Math.max(...ys)) / 2);
+  const z = decodePosition(entity.transform.position).z;
+  const radius = Math.max(...points.map((point) => Math.hypot(point.x - x, point.y - y)));
+  return { centre: decodePosition({ x, y, z }), radius: Math.ceil(radius * 100) / 100 };
+}
+
 export function createTagIndex(): TagIndex {
   const places = new Map<string, Array<TaggedPlace>>();
   return {
@@ -257,11 +281,13 @@ export function createTagIndex(): TagIndex {
         if (entity.tags.length === 0 || !entity.transform.positionStored) {
           continue;
         }
+        const area = triggerAreaOf(entity);
         const place: TaggedPlace = {
           position: decodePosition(entity.transform.position),
           bundle: entity.bundle,
           depotPath: entity.layer,
           chunk: entity.chunk,
+          ...(area === undefined ? {} : { area }),
         };
         for (const tag of new Set(entity.tags)) {
           addTo(places, tag, place);
@@ -1053,16 +1079,20 @@ export function resolveQuests(
           const giver = clue.kind === "conversation" ? placeGiver(name, clue.block) : undefined;
           if (giver !== undefined) return [{ marker: clue.kind, graph, ...giver }];
           const found = places.find(name);
-          return distinctPositions(found, (place) => place.position).map(([position, place]) => ({
-            marker: clue.kind,
-            graph,
-            location: placed(name, 0, position, {
-              join: "layer-entity",
-              bundle: place.bundle,
-              depotPath: place.depotPath,
-              index: place.chunk,
-            }),
-          }));
+          return distinctPositions(found, (place) => place.position).map(([position, place]) => {
+            // A trigger area is drawn as the circle round it: the quest starts anywhere inside.
+            const area = clue.kind === "trigger-area" ? place.area : undefined;
+            return {
+              marker: clue.kind,
+              graph,
+              location: placed(name, area?.radius ?? 0, area?.centre ?? position, {
+                join: "layer-entity",
+                bundle: place.bundle,
+                depotPath: place.depotPath,
+                index: place.chunk,
+              }),
+            };
+          });
         });
       },
     );
