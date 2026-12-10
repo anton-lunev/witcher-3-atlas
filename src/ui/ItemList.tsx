@@ -127,15 +127,21 @@ export function ItemTipsProvider(props: { readonly children: ReactNode }): React
           anchor={anchor}
           side={side}
           collisionPadding={8}
-          // Opened without a line, as an agent's setOpen does, it has nothing to show.
+          // Opened without a line, as an agent's setOpen does, it has nothing to show. A diagram's
+          // tooltip can be taller than the window: its inside scrolls once pinned by a click or tap,
+          // so the frame, drawn on the outside, stays put.
           className={(state) =>
             state.payload === undefined
               ? "hidden"
-              : "z-50 w-72 max-w-[calc(100vw-2rem)] w3-frame bg-w3-tooltip p-3 text-w3-body w3-type-counter"
+              : "z-50 flex max-h-(--available-height) w-72 max-w-[calc(100vw-2rem)] flex-col w3-frame bg-w3-tooltip p-3 text-w3-body w3-type-counter"
           }
         >
           {(state) =>
-            state.open && state.payload !== undefined ? <ItemTip id={state.payload} /> : null
+            state.open && state.payload !== undefined ? (
+              <div className="min-h-0 overflow-y-auto">
+                <ItemTip id={state.payload} />
+              </div>
+            ) : null
           }
         </TooltipContent>
       </Tooltip>
