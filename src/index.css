@@ -168,7 +168,7 @@
 :root {
   color-scheme: dark;
 
-  --w3-screen: #040404;
+  --w3-screen: #000000;
   /* Panel alpha follows the rounding rule in docs/ui.md section 2.4. */
   --w3-panel: rgb(14 13 12 / 0.9);
   --w3-panel-solid: #0e0d0c;
