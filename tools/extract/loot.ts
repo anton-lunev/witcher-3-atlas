@@ -280,15 +280,22 @@ export function guaranteedItems(table: LootTableDraft): ReadonlyArray<string> {
     .map((entry) => entry.item);
 }
 
-/** A level bound as the loot file writes it: absent for 0 or less, which does not limit. */
+/** The player's highest level, `GetMaxLevel` in `levelManager.ws` (Loot definitions). */
+export const MAX_PLAYER_LEVEL = 100;
+
+/** A lower level bound as the loot file writes it: absent for 0 or less, which does not limit. */
 const level = (value: number): number | undefined => (value > 0 ? Math.round(value) : undefined);
+
+/** An upper level bound: also absent at the player's highest level or above, which does not limit either. */
+const upperLevel = (value: number): number | undefined =>
+  value < MAX_PLAYER_LEVEL ? level(value) : undefined;
 
 type LootTableJson = typeof LootTable.Encoded;
 type LootEntryJson = typeof LootEntry.Encoded;
 
 function tableJson(table: LootTableDraft): LootTableJson {
   const minLevel = level(table.level.min);
-  const maxLevel = level(table.level.max);
+  const maxLevel = upperLevel(table.level.max);
   return {
     id: table.name,
     rolls: table.rolls,
@@ -297,7 +304,7 @@ function tableJson(table: LootTableDraft): LootTableJson {
     ...(table.chance === undefined ? {} : { chance: table.chance }),
     entries: table.entries.map((entry): LootEntryJson => {
       const entryMin = level(entry.level.min);
-      const entryMax = level(entry.level.max);
+      const entryMax = upperLevel(entry.level.max);
       return {
         item: entry.item,
         quantity: entry.quantity,

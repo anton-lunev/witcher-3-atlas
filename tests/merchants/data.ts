@@ -38,7 +38,10 @@ export const merchants = Schema.decodeSync(MerchantsFile)({
   merchants: [
     merchant("Blacksmith", "fixture_smith", {
       nameStringId: "9000800",
-      craftsman: [{ type: "Smith", level: "Master" }],
+      craftsman: [
+        { type: "Smith", level: "Master" },
+        { type: "Armorer", level: "Master" },
+      ],
       stock: ["_store__fixture_trader", "fixture_odds"],
       funds: "Rich",
       location: {

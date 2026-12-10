@@ -4,6 +4,7 @@ import { memoize } from "effect/Function";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  CONTAINER_PIN,
   containerFilters,
   containerName,
   filterKind,
@@ -98,11 +99,27 @@ export function CatalogFilters(props: {
     <>
       {catalog.hasContainers ? (
         <div className="grid gap-1">
+          {catalog.notableContainers === 0 ? null : (
+            <FilterRow
+              name={t("catalog.notableContainers")}
+              ariaLabel={t("catalog.notableFilter")}
+              number={catalog.notableContainers}
+              hideCount={hideCounts}
+              shown={pinTypeShown(CONTAINER_PIN, filters)}
+              onToggle={(shown) =>
+                setFilters((current) => ({
+                  ...current,
+                  pinTypeOverrides: { ...current.pinTypeOverrides, [CONTAINER_PIN]: shown },
+                }))
+              }
+              icon={iconOf(CONTAINER_PIN)}
+            />
+          )}
           <FilterRow
             name={t("catalog.allContainers")}
             shown={catalog.allContainers}
             onToggle={catalog.setAllContainers}
-            icon={iconOf("Container")}
+            icon={iconOf(CONTAINER_PIN)}
             {...(catalog.allContainersLoaded && containersFound > 0
               ? { number: catalog.containers?.containers.length ?? 0, found: containersFound }
               : {})}

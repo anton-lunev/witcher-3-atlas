@@ -41,7 +41,7 @@ const ABILITIES = xml(`
 const ADD_ON = xml(`
   <loot_definitions>
     <loot name="replaced" chance="50"><loot_entry name="Map" chance="100" player_level_min="12" /></loot>
-    <loot name="crate"><loot_entry name="Keyless" chance="100" /></loot>
+    <loot name="crate" player_level_max="100"><loot_entry name="Keyless" chance="100" player_level_max="99" /></loot>
   </loot_definitions>
   <items>
     <item name="Map" category="misc" localisation_key_name="item_name_map"><tags>Quest, ReadableItem</tags></item>
@@ -207,6 +207,10 @@ test("the loot file holds every table and every named item, and names only the i
     entries: [{ item: "Map", minLevel: 12, odds: { _tag: "Stated", value: 100 } }],
     source: 2,
   });
+  // The player's highest level, 100, does not limit; 99 does.
+  const crate = file.tables.find((entry) => entry.id === "crate");
+  expect(crate?.maxLevel).toBeUndefined();
+  expect(crate?.entries.map((entry) => entry.maxLevel)).toEqual([99]);
   expect(coverage.unresolved.filter((row) => row.kind !== "items-plus")).toEqual([
     { kind: "item-name", reference: "Keyless", reason: "the item has no localisation_key_name" },
     { kind: "loot-item", reference: "Ghost", reason: "in no item file; named by 1 tables: chest" },

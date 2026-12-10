@@ -25,7 +25,15 @@ export default interface Resources {
         "Master": "Master",
         "Undefined": "Unspecified"
       },
+      "craftsmanEntry": "{{type}}: {{level}}",
       "craftsmanLevel": "Craftsman level",
+      "craftsmanType": {
+        "Armorer": "Armorer",
+        "Crafter": "Crafter",
+        "Enchanter": "Enchanter",
+        "Smith": "Blacksmith",
+        "Undefined": "Unspecified"
+      },
       "creatureGroup": "Creature group {{name}}",
       "day": "Day",
       "defaultPosition": "Default position",
@@ -66,6 +74,8 @@ export default interface Resources {
       "merchants": "Merchants",
       "minLevel": "from level {{level}}",
       "night": "Night",
+      "notableContainers": "Notable containers",
+      "notableFilter": "Notable containers filter",
       "onMap": "Show {{name}} on the map",
       "otherContents": "Possible contents",
       "phase": "Position {{number}}",
@@ -139,6 +149,17 @@ export default interface Resources {
       "open": "Open {{name}} on {{wiki}}",
       "settings": "Guide links",
       "toggle": "Show {{wiki}} guide links"
+    },
+    "gwent": {
+      "alsoMerchant": "Also trades here as {{kind}}.",
+      "deck": "Deck",
+      "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
+      "quest": "Quest",
+      "randomCard": "A random card from the merchant's collection",
+      "section": "Gwent games",
+      "sold": "Gwent cards for sale",
+      "unnamedQuest": "A quest without a journal title",
+      "won": "A win gives"
     },
     "home": {
       "allRegions": "All regions",

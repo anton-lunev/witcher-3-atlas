@@ -25,6 +25,7 @@ import {
 } from "../data/atlas-data.ts";
 import { featureLabel, regionName } from "../data/names.ts";
 import {
+  CONTAINER_PIN,
   containerName,
   featureId,
   herbName,
@@ -54,7 +55,7 @@ import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { entranceFloors, findFloor } from "../interiors/model.ts";
 import { AtlasMap } from "../map/AtlasMap.tsx";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
-import { countFeatures } from "../map/filters.ts";
+import { countFeatures, OWN_SWITCH_FILTERS } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { moveTo, prefersReducedMotion } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
@@ -90,6 +91,8 @@ import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
 import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
+import { gwentAtom } from "../gwent/gwent-data.ts";
+import { pairedMerchantOf, withoutPairedPlayers } from "../gwent/pairing.ts";
 import { CatalogFilters } from "../ui/CatalogFilters.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
 import { usePixelRatio } from "../ui/gameUi.tsx";
@@ -114,6 +117,8 @@ const DESKTOP = "(min-width: 64rem)";
 const isDesktop = () => matchMedia(DESKTOP).matches;
 const WORLD_MAP_KEY = shortcuts.find((shortcut) => shortcut.id === "worldMap")?.hotkey;
 const EMPTY_PINS: ReadonlyArray<Feature> = [];
+const NOTABLE_ROW = [CONTAINER_PIN];
+const NO_ROWS: ReadonlyArray<string> = [];
 const withCatalogPins = memoize((features: ReadonlyArray<Feature>) =>
   memoize((pins: ReadonlyArray<Feature>) => features.concat(pins)),
 );
@@ -224,6 +229,7 @@ function RegionPage(): ReactNode {
     regionsWithContainerProgress(progress).has(id),
   );
   const vendor = catalog.vendor?.merchant;
+  const gwent = successOf(useDataAtom(gwentAtom));
   const plant = catalog.herb;
   const kind = catalog.container?.container.kind;
   const selectedLabel =
@@ -238,7 +244,14 @@ function RegionPage(): ReactNode {
             : catalog.wantsContainer
               ? t("catalog.kind.other")
               : undefined;
-  const mapPins = withCatalogPins(features ?? EMPTY_PINS)(catalog.pins);
+  // A container kind is the atlas's own word, not a name a guide has a page for.
+  const guideTitle =
+    selected !== undefined || vendor !== undefined || plant !== undefined
+      ? selectedLabel
+      : undefined;
+  const mapPins = withCatalogPins(
+    withoutPairedPlayers(features ?? EMPTY_PINS, gwent, catalog.merchants, filters),
+  )(catalog.pins);
   const featureKey = (id: FeatureId) => progressKeyOf(catalog.progressAliases, id);
   const selectedKey =
     search.sel !== undefined &&
@@ -513,7 +526,8 @@ function RegionPage(): ReactNode {
                 }
                 return;
               }
-              const feature = pinById(entry.id);
+              const feature =
+                pinById(entry.id) ?? pinById(pairedMerchantOf(gwent, featureId(entry.id)));
               if (feature !== undefined) selectPin(feature);
               else {
                 const id = catalog.searchMerchants.find((merchant) => merchant.id === entry.id)?.id;
@@ -632,6 +646,7 @@ function RegionPage(): ReactNode {
                       />
                     }
                     catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
+                    catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
                     onResetCatalog={catalog.reset}
                   />
                 </PinCycles>
@@ -685,7 +700,7 @@ function RegionPage(): ReactNode {
           {catalog.extraContainers.length === 0 ? null : (
             <FeatureLayer
               features={catalog.extraContainers}
-              filters={filters}
+              filters={OWN_SWITCH_FILTERS}
               selected={search.sel}
               art={art}
               labels={catalog.herbLabels}
@@ -812,7 +827,8 @@ function RegionPage(): ReactNode {
               ref={revealOnPhone}
               title={selectedLabel}
               feature={selected}
-              guideTitle={selectedLabel}
+              merchant={vendor?.id}
+              guideTitle={guideTitle}
               progressKey={selectedKey}
               progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
               details={

@@ -301,6 +301,29 @@ test("desktop search at 1366 × 768 can overlay the legend and Escape restores i
   await expect.element(showing(0, 26)).toBeVisible();
 });
 
+test("from 64 rem the no-results status sits inside the field, clear of a full legend", async () => {
+  await page.viewport(1920, 1080);
+  serve(LARGE_LEGEND_FILES);
+  await open("/fixture-land?x=100&y=50&res=2");
+  await expect.element(page.getByRole("button", { name: en.filters.hideAll })).toBeVisible();
+  await searchField().fill("zzzz");
+  const status = page.getByRole("status").filter({ hasText: en.search.noResults });
+  await expect.element(status).toBeVisible();
+  const box = status.element().getBoundingClientRect();
+  const fieldBox = searchField().element().getBoundingClientRect();
+  const legendBox = page
+    .getByRole("region", { name: en.filters.heading })
+    .element()
+    .getBoundingClientRect();
+  expect.soft(box.top).toBeGreaterThanOrEqual(fieldBox.top);
+  expect.soft(box.bottom).toBeLessThanOrEqual(fieldBox.bottom);
+  expect.soft(box.right).toBeLessThanOrEqual(fieldBox.right);
+  expect.soft(box.bottom).toBeLessThanOrEqual(legendBox.top);
+  // The typed text keeps clear of the status.
+  const padding = Number.parseFloat(getComputedStyle(searchField().element()).paddingInlineEnd);
+  expect.soft(fieldBox.right - padding).toBeLessThanOrEqual(box.left);
+});
+
 test("a click on a pin puts it in the URL without a new history entry and shows its card, and Close clears it", async () => {
   await open("/fixture-land?x=100&y=50&res=2");
   await expect.element(showing(5, 6)).toBeVisible();

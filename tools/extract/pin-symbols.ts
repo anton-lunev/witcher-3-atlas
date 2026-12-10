@@ -9,8 +9,9 @@ import { MissingResource } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { stableJson } from "./json.ts";
 import { ArtWriter } from "./art.ts";
-import { collectibleSymbols } from "./collectible-symbols.ts";
+import { ICON_TWIPS, collectibleSymbols } from "./collectible-symbols.ts";
 import { COLLECTIBLE_TYPES } from "./collectibles.ts";
+import { GWENT_PLAYER } from "./gwent.ts";
 import type { ExtractContext } from "./run.ts";
 import type { SvgBitmap } from "./svg.ts";
 import {
@@ -45,6 +46,28 @@ import {
 } from "./swf-shapes.ts";
 
 export const PIN_MOVIE = "gameplay/gui_new/swf/worldmap/panel_worldmap.redswf";
+/** The dialogue movie, whose `ActionIcon` marks each kind of dialogue choice. */
+export const HUD_DIALOG_MOVIE = "gameplay/gui_new/swf/hud/hud_dialog.redswf";
+/**
+ * Pin types the world map sprite has no frame for, drawn from another movie's sprite frame with
+ * the meaning: the Gwent player as the icon of the dialogue choice that starts a game. What the
+ * sprite's `blank` frame also places (the choice's backdrop, there in every frame) is left out.
+ */
+export const FOREIGN_SYMBOLS: ReadonlyArray<{
+  readonly pinType: string;
+  readonly movie: string;
+  readonly spriteClass: string;
+  readonly frame: string;
+  readonly blank: string;
+}> = [
+  {
+    pinType: GWENT_PLAYER,
+    movie: HUD_DIALOG_MOVIE,
+    spriteClass: "ActionIcon",
+    frame: "CardGame",
+    blank: "NoIcon",
+  },
+];
 export const PIN_SPRITE_CLASS = "panel_worldmap_fla.PinIcon_122";
 export const FONTS_XML = "gameplay/gui_new/fonts.xml";
 export const FONT_LANGUAGE = "EN";
@@ -980,6 +1003,7 @@ const glyphPath = (
 const byId = Order.mapInput(Order.String, (symbol: PinSymbol) => symbol.id);
 const decodeSymbol = Schema.decodeSync(PinSymbol);
 const isSymbolId = Schema.is(PinSymbolId);
+const decodeSymbolId = Schema.decodeSync(PinSymbolId);
 
 /**
  * The layers a frame draws, their bounds in twips, the view box of whole twips
@@ -1175,6 +1199,92 @@ export function loadMovie(game: Game, file: string) {
 
 const encodeFile = Schema.encodeSync(PinSymbolsFile);
 
+/** `placement` scaled by `scale` about the sprite's origin. */
+const scaledPlacement = (placement: SwfPlacement, scale: number): SwfPlacement => {
+  const { a, b, c, d, tx, ty } = placement.matrix;
+  return {
+    ...placement,
+    matrix: {
+      a: a * scale,
+      b: b * scale,
+      c: c * scale,
+      d: d * scale,
+      tx: tx * scale,
+      ty: ty * scale,
+    },
+  };
+};
+
+/**
+ * The symbols of `FOREIGN_SYMBOLS` among `pinTypes`: each frame walked like a pin frame, scaled
+ * about the sprite's origin so its larger side is `ICON_TWIPS`, as tall as the game's larger pins
+ * (docs/ui.md section 7.4). A movie, sprite or frame the game lacks is an unresolved row.
+ */
+export function foreignSymbols(
+  game: Game,
+  pinTypes: ReadonlySet<string>,
+  coverage: ExtractContext["coverage"],
+  fonts: PinSources["fonts"],
+): PinSymbolSet {
+  const symbols: Array<PinSymbol> = [];
+  const bitmaps = new Map<string, SvgBitmap>();
+  for (const { pinType, movie: file, spriteClass, frame: label, blank } of FOREIGN_SYMBOLS) {
+    if (!pinTypes.has(pinType)) continue;
+    const unresolved = (reason: string): void => {
+      coverage.unresolved({ kind: "pin-symbol", reference: pinType, reason });
+    };
+    if (game.find(file) === undefined) {
+      unresolved(`${file} is not in any bundle; drawn as a badge`);
+      continue;
+    }
+    const { movie, textures } = loadMovie(game, file);
+    const id = movie.classes.get(spriteClass);
+    const sprite = id === undefined ? undefined : movie.characters.get(id);
+    const frames = sprite?.kind === "sprite" ? sprite.frames : [];
+    const frame = frames.find((each) => each.label === label);
+    if (frame === undefined) {
+      unresolved(`${file} has no ${spriteClass} frame ${label}; drawn as a badge`);
+      continue;
+    }
+    const backdrop = new Set(
+      (frames.find((each) => each.label === blank)?.display ?? []).map(
+        (placement) => `${placement.depth}/${placement.characterId}`,
+      ),
+    );
+    const display = frame.display.filter(
+      (placement) => !backdrop.has(`${placement.depth}/${placement.characterId}`),
+    );
+    const sources = { textures, ...(fonts === undefined ? {} : { fonts }) };
+    const natural = walkFrame(movie, display, sources, PIN_WALK);
+    if ("skipped" in natural) {
+      unresolved(`${spriteClass} frame ${label} skipped: ${natural.skipped}; drawn as a badge`);
+      continue;
+    }
+    const { xMin, xMax, yMin, yMax } = natural.bounds;
+    const scale = ICON_TWIPS / Math.max(xMax - xMin, yMax - yMin);
+    const walked = walkFrame(
+      movie,
+      display.map((placement) => scaledPlacement(placement, scale)),
+      sources,
+      PIN_WALK,
+    );
+    if ("skipped" in walked) {
+      unresolved(`${spriteClass} frame ${label} skipped: ${walked.skipped}; drawn as a badge`);
+      continue;
+    }
+    for (const [key, bitmap] of walked.bitmaps) bitmaps.set(key, bitmap);
+    symbols.push(
+      decodeSymbol({
+        id: decodeSymbolId(pinType),
+        frame: frame.index,
+        viewBox: walked.viewBox,
+        layers: walked.layers,
+      }),
+    );
+  }
+  return { symbols, skipped: [], bitmaps };
+}
+
 /**
  * The pin symbols stage: reads the world map movie, its textures and the font
  * movie, writes each symbol's pictures at the map's and the legend's scale
@@ -1223,13 +1333,16 @@ export async function buildPinSymbols(
     skipped: set.skipped.map(({ reason }) => ({ reason, count: 1 })),
   });
   const extra = collectibleSymbols(set, context.textures, new Set(pinTypes), coverage);
-  const all = [...set.symbols, ...extra.symbols].toSorted(
+  const drawn = [...set.symbols, ...extra.symbols];
+  const foreign = foreignSymbols(game, new Set(pinTypes), coverage, fonts);
+  const all = [...drawn, ...foreign.symbols].toSorted(
     Order.mapInput(Order.String, (symbol) => symbol.id),
   );
   const ids = new Set<string>(all.map((symbol) => symbol.id));
   for (const pinType of new Set(pinTypes.toSorted(Order.String))) {
-    // collectibleSymbols reports its own.
-    if (ids.has(pinType) || COLLECTIBLE_TYPES.has(pinType)) continue;
+    // collectibleSymbols and foreignSymbols report their own.
+    const foreignType = FOREIGN_SYMBOLS.some((each) => each.pinType === pinType);
+    if (ids.has(pinType) || COLLECTIBLE_TYPES.has(pinType) || foreignType) continue;
     const frame = set.skipped.find((each) => each.label === pinType);
     coverage.unresolved({
       kind: "pin-symbol",
@@ -1242,7 +1355,7 @@ export async function buildPinSymbols(
   }
 
   const writer = new ArtWriter(context.dataDir);
-  const bitmaps = new Map([...set.bitmaps, ...extra.bitmaps]);
+  const bitmaps = new Map([...set.bitmaps, ...extra.bitmaps, ...foreign.bitmaps]);
   const symbols = await Promise.all(
     all.map(async ({ id, viewBox, layers }): Promise<PinArt> => ({
       id,

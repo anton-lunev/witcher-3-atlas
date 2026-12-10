@@ -7,6 +7,7 @@ import { ENGLISH_LANGUAGE_KEY, PLAIN_LANGUAGE_KEY, keyHash } from "../extract/lo
 import { byPath } from "../hash.ts";
 import { collectiblesPart } from "./collectibles.ts";
 import { denseLabelsPart } from "./dense-labels.ts";
+import { gwentPart } from "./gwent.ts";
 import { interiorsPart } from "./interiors.ts";
 import { merchantsPart } from "./merchants.ts";
 import { lootPart } from "./loot.ts";
@@ -46,6 +47,7 @@ export const FIXTURE_PARTS: ReadonlyArray<FixturePart> = [
   collectiblesPart,
   merchantsPart,
   lootPart,
+  gwentPart,
 ];
 
 /** The empty file that marks a folder as one `buildFixtureGame` may replace. */

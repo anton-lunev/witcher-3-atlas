@@ -37,6 +37,9 @@ export function MapFilters(props: {
   readonly counts: FeatureCounts;
   readonly art: PinArtSet | undefined;
   readonly catalog?: ReactNode;
+  // Pin types whose rows sit in the catalogue, such as Notable containers, but whose category header
+  // still shows and sets them.
+  readonly catalogPinTypes?: ReadonlyArray<string>;
   readonly quests?: QuestIndex | undefined;
   readonly settings?: ReactNode;
   readonly onResetCatalog?: () => void;
@@ -129,8 +132,11 @@ export function MapFilters(props: {
         if (rows.length === 0) return null;
         const name = categoryName(id, props.strings, props.legend) ?? catalogCategory[id];
         const headerId = `${categoryId}-${id}`;
-        const allShown = rows.every(({ shown }) => shown);
-        const someShown = rows.some(({ shown }) => shown);
+        const covered = rows
+          .map(({ pinType }) => pinType)
+          .concat((props.catalogPinTypes ?? []).filter((pinType) => categoryOf(pinType) === id));
+        const allShown = covered.every((pinType) => pinTypeShown(pinType, filters));
+        const someShown = covered.some((pinType) => pinTypeShown(pinType, filters));
         return (
           <div key={id} role="group" aria-labelledby={headerId}>
             <h3 id={headerId} aria-label={name} className="mb-1 lg:mb-0.5">
@@ -140,7 +146,7 @@ export function MapFilters(props: {
                 className={`${FILTER_CONTROL} ${FILTER_HEADING} w3-sel-map relative block min-h-6 w-full py-1 text-start lg:min-h-0 lg:py-0`}
                 onClick={() =>
                   setFilters((current) => {
-                    const hide = rows.every(({ pinType }) => pinTypeShown(pinType, current));
+                    const hide = covered.every((pinType) => pinTypeShown(pinType, current));
                     return {
                       ...current,
                       hiddenCategories: [

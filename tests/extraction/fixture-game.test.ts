@@ -114,11 +114,19 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9000813, "Archmaster"],
     [9000814, "Herbalist"],
     [9000815, "Sells herbs and potions."],
+    [9000900, "Fixture Lute Card"],
+    [9000901, "Fixture Bolt Card"],
+    [9000902, "Fixture Hero"],
+    [9000903, "Fixture Spy"],
+    [9000904, "Fixture King"],
+    [9000905, "Nilfgaardian Empire"],
+    [9000906, "Northern Realms"],
+    [9000907, "Gwent"],
   ]);
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
   expect(en.keys.get(keyHash("map_location_fixture_crossing"))).toBe(9000001);
-  expect(en.keys.size).toBe(27);
+  expect(en.keys.size).toBe(35);
   game.close();
 });
 

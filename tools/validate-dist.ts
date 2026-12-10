@@ -7,6 +7,7 @@ import {
   ContainersFile,
   FeaturesFile,
   FloorContainers,
+  GwentFile,
   HerbsFile,
   InteriorIndex,
   LegendFile,
@@ -56,9 +57,14 @@ const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
 const decodeUiElements = Schema.decodeUnknownSync(UiElementsFile);
 // Stock names the game's own merchants name but no loot definition defines (docs/data-sources.md, Merchants).
 export const UNDEFINED_STOCK: ReadonlySet<string> = new Set(["_store__LW_DLC_Enchanter"]);
+// A deck a game deals that no deck_collection defines (docs/data-sources.md, Gwent).
+export const UNDEFINED_DECKS: ReadonlySet<string> = new Set(["Nml_Medium"]);
 const decodeLoot = Schema.decodeUnknownSync(LootFile);
 const decodeHerbs = Schema.decodeUnknownSync(HerbsFile);
 const decodeContainers = Schema.decodeUnknownSync(ContainersFile);
+const decodeGwent = Schema.decodeUnknownSync(GwentFile);
+// The pin type of a Gwent player (docs/data-sources.md, Gwent).
+const GWENT_PLAYER = "GwentPlayer";
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 
@@ -188,9 +194,16 @@ export function validateDist(
     else if (!tableIds.has(table)) problems.add(`unknown loot table: ${table} in ${file}`);
   };
 
+  const playerPins = new Set<string>();
+  const merchantIds = new Set<string>();
+  // A file that does not decode is reported once; the Gwent checks then skip what it would list.
+  let regionsRead = true;
   for (const region of atlas.regions) {
     const manifest = readManifest(region.manifest, decodeRegion);
-    if (manifest === undefined) continue;
+    if (manifest === undefined) {
+      regionsRead = false;
+      continue;
+    }
     const manifestDir = posix.dirname(region.manifest);
     const {
       features,
@@ -202,7 +215,11 @@ export function validateDist(
       featuredContainers,
       containerFloors,
     } = manifest.files;
-    readManifest(posix.join(manifestDir, features), decodeFeatures);
+    const featuresFile = readManifest(posix.join(manifestDir, features), decodeFeatures);
+    if (featuresFile === undefined) regionsRead = false;
+    for (const feature of featuresFile?.features ?? []) {
+      if (feature.pinType === GWENT_PLAYER) playerPins.add(feature.id);
+    }
     if (containerFloors !== undefined) {
       readManifest(
         posix.join(manifestDir, containerFloors),
@@ -229,7 +246,10 @@ export function validateDist(
     if (quests !== undefined) readManifest(posix.join(manifestDir, quests), decodeQuests);
     if (merchants !== undefined) {
       const file = posix.join(manifestDir, merchants);
-      for (const merchant of readManifest(file, decodeMerchants)?.merchants ?? []) {
+      const merchantsFile = readManifest(file, decodeMerchants);
+      if (merchantsFile === undefined) regionsRead = false;
+      for (const merchant of merchantsFile?.merchants ?? []) {
+        merchantIds.add(merchant.id);
         for (const table of merchant.stock) {
           if (!UNDEFINED_STOCK.has(table)) requireTable(file, table);
         }
@@ -247,6 +267,61 @@ export function validateDist(
       if (layer._tag === "Available") checkTiles(files, problems, manifestDir, layer);
     }
   }
+
+  // Every card source and player pin names something the other files ship.
+  const checkGwent = (gwent: GwentFile | undefined): void => {
+    if (gwent === undefined || atlas.gwent === undefined) return;
+    const players = new Set<string>(gwent.players.map((player) => player.id));
+    for (const card of gwent.cards) {
+      for (const source of card.sources) {
+        if (source._tag === "Stock" || source._tag === "Container") {
+          requireTable(atlas.gwent, source.table);
+        }
+        if (source._tag === "Stock") {
+          for (const id of source.merchants) {
+            if (regionsRead && !merchantIds.has(id))
+              problems.add(`unknown merchant: ${id} in ${atlas.gwent}`);
+          }
+        }
+        if (source._tag === "Won" && !players.has(source.player)) {
+          problems.add(`unknown Gwent player: ${source.player} in ${atlas.gwent}`);
+        }
+      }
+    }
+    const cards = new Set<string>(gwent.cards.map((card) => card.id));
+    const decks = new Set<string>(gwent.decks.map((deck) => deck.id));
+    const owned = new Set<string>();
+    for (const player of gwent.players) {
+      for (const id of player.features) {
+        owned.add(id);
+        if (regionsRead && !playerPins.has(id))
+          problems.add(`unknown Gwent player pin: ${id} in ${atlas.gwent}`);
+      }
+      for (const { feature, merchant } of player.merchants ?? []) {
+        if (!player.features.includes(feature))
+          problems.add(
+            `Gwent merchant pair on a pin of another player: ${feature} in ${atlas.gwent}`,
+          );
+        if (regionsRead && !merchantIds.has(merchant))
+          problems.add(`unknown merchant: ${merchant} in ${atlas.gwent}`);
+      }
+    }
+    for (const game of [...gwent.players.flatMap((player) => player.games), ...gwent.games]) {
+      if (!decks.has(game.deck) && !UNDEFINED_DECKS.has(game.deck))
+        problems.add(`unknown Gwent deck: ${game.deck} in ${atlas.gwent}`);
+      for (const card of game.rewards) {
+        if (!cards.has(card)) problems.add(`unknown Gwent card: ${card} in ${atlas.gwent}`);
+      }
+    }
+    for (const id of playerPins) {
+      if (!owned.has(id)) problems.add(`Gwent player pin without a player: ${id}`);
+    }
+  };
+
+  const gwentFile = atlas.gwent === undefined ? undefined : readManifest(atlas.gwent, decodeGwent);
+  if (atlas.gwent === undefined && playerPins.size > 0)
+    problems.add("Gwent player pins without a Gwent file");
+  checkGwent(gwentFile);
 
   for (const name of ["index.html", ...routePages(atlas.regions.map(({ id }) => id))]) {
     if (!files.has(name)) problems.add(`missing page: ${name}`);

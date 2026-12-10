@@ -14,6 +14,7 @@ import {
   type ItemId,
   type Merchant,
   type MerchantLocation,
+  type MerchantPhase,
   type MerchantsFile,
   type RegionId,
   type StringId,
@@ -39,10 +40,14 @@ const CONTAINER_NAMES = {
 
 export const containerName = (kind: ContainerKind): string => i18next.t(CONTAINER_NAMES[kind]);
 
+// The game's Container pin: the notable containers no other pin owns are drawn with it, and the
+// Notable containers row is its pin type override.
+export const CONTAINER_PIN = "Container";
+
 export const containerSymbol = (kind: ContainerKind): string => {
   if (kind === "hollow-tree") return "HollowTree";
   if (kind === "beehive") return "Beehive";
-  return "Container";
+  return CONTAINER_PIN;
 };
 
 export const featureId = Schema.decodeSync(FeatureId);
@@ -92,6 +97,29 @@ export function merchantPosition(location: MerchantLocation): WorldPosition | un
     case "Unresolved":
       return undefined;
   }
+}
+
+// One row per merchant, at its first phase on the floors: a plan of several floors would otherwise
+// list a merchant once for each story position on it.
+export function merchantsOnFloors(
+  phases: ReadonlyMap<FeatureId, { readonly merchant: Merchant; readonly phase: MerchantPhase }>,
+  floors: ReadonlySet<FloorId>,
+): ReadonlyArray<{
+  readonly id: FeatureId;
+  readonly merchant: Merchant;
+  readonly at: WorldPosition;
+  readonly floor: FloorId;
+}> {
+  const listed = new Set<Merchant["id"]>();
+  return [...phases].flatMap(([id, { merchant, phase }]) => {
+    const floor = phase.interior?.floorId;
+    const at = merchantPosition(phase.location);
+    if (floor === undefined || at === undefined || !floors.has(floor) || listed.has(merchant.id)) {
+      return [];
+    }
+    listed.add(merchant.id);
+    return [{ id, merchant, at, floor }];
+  });
 }
 
 // The map layer shares geometry and selection between extracted features and catalogue pins.
