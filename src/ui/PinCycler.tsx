@@ -138,7 +138,7 @@ export function PinCycler(props: {
       <output
         aria-live="off"
         aria-label={t("cycler.status", { ...label, ...count })}
-        className="grid min-w-8 place-items-center text-sm text-w3-sub tabular-nums"
+        className={`grid min-w-8 place-items-center text-sm text-w3-sub tabular-nums ${current < 0 ? "sr-only" : ""}`}
       >
         {t("cycler.count", count)}
       </output>

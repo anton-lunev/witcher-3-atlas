@@ -455,7 +455,7 @@ const feature = featureJson("fixture_card", "RoadSign", 60, -60, { nameStringId:
 test.each([
   [1280, 800, 521, 618.28],
   [1024, 768, 521, 492],
-  [1920, 1080, 702, 618.28],
+  [1920, 1080, 642, 618.28],
 ])(
   "the feature card clears the legend and overview at %i × %i",
   async (width, height, left, cardWidth) => {
@@ -542,7 +542,9 @@ test("a long desktop journal leaves room for the feature card and the legend", a
   cardContent.style.removeProperty("padding-top");
 
   await page.viewport(1280, 320);
-  await expect.poll(() => bounds(panel().element()).height).toBe(0);
+  await expect
+    .poll(() => bounds(card().element()).top - bounds(panel().element()).bottom)
+    .toBeGreaterThanOrEqual(10);
   await expect.element(toggle()).toBeVisible();
   await page.viewport(1280, 720);
   await page.getByRole("button", { name: en.feature.close }).click();

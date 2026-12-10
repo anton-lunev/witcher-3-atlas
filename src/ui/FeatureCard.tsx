@@ -19,7 +19,7 @@ import {
 } from "../data/names.ts";
 import { RegionId, type Feature, type MerchantId } from "../data/schema.ts";
 import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
-import { PANEL, TEXT_BUTTON } from "./classes.ts";
+import { CARD_ACTIONS, CARD_PANEL, TEXT_BUTTON } from "./classes.ts";
 import { FoundToggle } from "./FoundToggle.tsx";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
 import { GuideLinks } from "./GuideLinks.tsx";
@@ -53,7 +53,7 @@ export function FeatureCard({
       aria-description={
         props.levelNote === undefined ? props.level : `${props.level ?? ""} ${props.levelNote}`
       }
-      className={`${PANEL} w-full max-w-full lg:w-155`}
+      className={CARD_PANEL}
     >
       <div className="relative">
         {/* The band follows the last line when the title wraps (docs/ui.md §6.8). */}
@@ -82,7 +82,7 @@ export function FeatureCard({
       ) : props.merchant === undefined ? null : (
         <GwentPlayerSection merchant={props.merchant} />
       )}
-      <div className="mt-9.5 mb-4 flex min-h-12 flex-wrap items-start justify-center gap-3 px-2.5 [[data-details]+&]:mt-4">
+      <div className={CARD_ACTIONS}>
         {props.onGoInside === undefined ? null : (
           <Button className={TEXT_BUTTON} onClick={props.onGoInside}>
             {t("feature.goInside")}
@@ -96,7 +96,6 @@ export function FeatureCard({
             progressKey={props.progressKey}
             label={t("progress.markFeature", { name: props.title })}
             keyShortcut={props.progressShortcut}
-            className="min-h-12"
           />
         )}
         {props.guideTitle === undefined ? null : <GuideLinks title={props.guideTitle} />}

@@ -523,7 +523,14 @@ test.each([
     const backPosition = back.element().getBoundingClientRect().toJSON();
     const togglePosition = toggle.element().getBoundingClientRect().toJSON();
     const initialInset = inset.element().getBoundingClientRect();
-    expect([backPosition.left, backPosition.top, backPosition.width]).toEqual([60, 7, 48]);
+    // docs/ui.md §9.6: the header's top edge lines up with the journal toggle's.
+    expect([backPosition.left, backPosition.top, backPosition.width]).toEqual([60, 10, 48]);
+    expect(
+      page
+        .getByRole("button", { name: en.quests.heading, exact: true })
+        .element()
+        .getBoundingClientRect().top,
+    ).toBe(10);
 
     await field().fill("Fixture Crossing");
     await page.getByRole("option", { name: "Fixture Crossing" }).click();
@@ -621,7 +628,7 @@ test("the back control goes home, first in the header, with no key of its own", 
   const searchBox = field().element().getBoundingClientRect();
   expect(backBox.left).toBe(searchBox.left);
   expect(menuBox.top).toBe(backBox.top);
-  expect(menuBox.left - backBox.right).toBe(5);
+  expect(menuBox.left - backBox.right).toBe(4);
   await expectHover(back);
   map().element().focus();
   await userEvent.keyboard(" ");

@@ -61,6 +61,14 @@ export const questJournalAtom = Atom.kvs({
   defaultValue: () => false,
 });
 
+// The desktop legend; phones start with it closed on every visit.
+export const legendOpenAtom = Atom.kvs({
+  runtime,
+  key: "atlas.legendOpen",
+  schema: Schema.Boolean,
+  defaultValue: () => true,
+});
+
 export const filtersAtom = Atom.kvs({
   runtime,
   key: "atlas.filters",

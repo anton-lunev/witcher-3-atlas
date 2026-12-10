@@ -246,7 +246,7 @@ describe.each([
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await expect.element(map()).toBeVisible();
     const mapBox = bounds(map().element());
-    expect(mapBox.height).toBeCloseTo(Math.min(0.55 * height, height - 232) - 1, 0);
+    expect(mapBox.height).toBeCloseTo(Math.min(0.55 * height, height - 234) - 1, 0);
     const notice = page.getByRole("contentinfo");
     await expect.element(notice.getByText(en.about.notice)).toBeVisible();
     expect(bounds(notice.element()).top).toBeGreaterThanOrEqual(mapBox.top);

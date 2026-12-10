@@ -121,12 +121,14 @@
 
   --spacing-w3-quest-panel: 594px;
   --spacing-w3-tracker: 666px;
-  --spacing-w3-tracker-title: 46px;
+  /* Section 9.6: as tall as the region header it shares the top row with. */
+  --spacing-w3-tracker-title: 48px;
   --text-w3-tracker-objective: 23px;
   --text-w3-quest-detail: 25px;
   --spacing-w3-legend: 349px;
   --spacing-w3-legend-wide: 28rem;
-  --spacing-w3-legend-desktop: max(--spacing(0), 100svh - --spacing(78.25));
+  /* Section 9.2: the room between the Filters toggle and the Key guide. */
+  --spacing-w3-legend-desktop: max(--spacing(0), 100svh - --spacing(88));
   --spacing-w3-left-clearance: calc(
     --spacing(15) + var(--spacing-w3-legend-wide) + --spacing(1) + var(--spacing-w3-edge-gutter)
   );
@@ -135,7 +137,7 @@
   --spacing-w3-edge-gutter: 10px;
   --spacing-w3-mobile-map: 62svh;
   /* Section 9.4: four control rows, three gaps and the top gutter. */
-  --spacing-w3-phone-controls: --spacing(58);
+  --spacing-w3-phone-controls: --spacing(58.5);
   --spacing-w3-phone-map: min(55svh, 100svh - var(--spacing-w3-phone-controls));
   --spacing-w3-phone-trigger: 48px;
   --spacing-w3-phone-panel: calc(
