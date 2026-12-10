@@ -47,12 +47,6 @@ export interface Focus {
   readonly sel: FeatureId | undefined;
 }
 
-export interface FloorMarker {
-  readonly floorId: FloorId;
-  readonly position: WorldPosition;
-  readonly label: string;
-}
-
 export function visibleObjectives(quest: Quest, revealed: boolean): ReadonlyArray<QuestObjective> {
   if (revealed) return quest.objectives;
   const firstStage = quest.objectives.reduce(
@@ -196,27 +190,6 @@ export function focusOf(
     marker.floorId === undefined ? undefined : entranceFor(interiors, marker.floorId);
   const { x, y } = entrance?.position ?? marker.position;
   return { x, y, sel: entrance?.featureId ?? marker.featureId };
-}
-
-export function floorMarkers(
-  quest: Quest,
-  revealed: boolean,
-  strings: StringsFile | undefined,
-): ReadonlyArray<FloorMarker> {
-  const markers = visibleObjectives(quest, revealed).flatMap((objective) => {
-    const label = textOf(strings, objective.textStringId);
-    if (label === undefined) return [];
-    return markersOf(quest.id, objective.id, objective.locations).flatMap(({ floorId, position }) =>
-      floorId === undefined ? [] : [{ floorId, position, label }],
-    );
-  });
-  return Arr.dedupeWith(
-    markers,
-    (left, right) =>
-      left.floorId === right.floorId &&
-      left.label === right.label &&
-      samePosition(left.position, right.position),
-  );
 }
 
 export function questEntries(

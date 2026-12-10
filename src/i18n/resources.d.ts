@@ -42,9 +42,6 @@ export default interface Resources {
       "encounter": "Encounter phase {{name}}",
       "encounterUnnamed": "Encounter phase",
       "fact": "Story fact {{name}} {{operator}} {{value}}",
-      "floor": "{{name}}, floor {{number}}",
-      "found": "Found here",
-      "foundRow": "{{name}}, floor {{number}}, place {{place}}",
       "fundType": {
         "Avg": "Average",
         "Broke": "Broke",
@@ -102,7 +99,7 @@ export default interface Resources {
     "feature": {
       "card": "Selected place",
       "close": "Deselect place",
-      "open": "Open floor plan",
+      "goInside": "Go inside",
       "quests": "Quests that start here"
     },
     "filters": {
@@ -161,33 +158,11 @@ export default interface Resources {
       "scrollCue": "Scroll the map to see every region"
     },
     "interior": {
-      "close": "Exit plan",
-      "description": "Floor {{number}} of {{total}}",
-      "entrance": "Entrance",
-      "floor": "Floor {{number}}",
-      "floors": "Floors",
-      "imageAlt": "Plan of floor {{number}}",
-      "joined_one": "The whole map, joined from {{count}} part",
-      "joined_other": "The whole map, joined from {{count}} parts",
-      "level": "Indoor level {{number}}",
-      "levelHeading": "Level {{number}}",
+      "levelAbove": "Floor {{number}} (upstairs)",
+      "levelBelow": "Floor {{number}} (underground)",
+      "levelGround": "Floor {{number}} (ground floor)",
       "levels": "Indoor levels",
-      "markersHeading": "Quest places on this floor",
-      "missing": "The game has no plan of this floor.",
-      "onMap": "Indoor maps",
-      "openPlan": "Open plan",
-      "openPreview": "View this level",
-      "pinOnLevel": "{{name}}, level {{number}}: show it on the map",
-      "pinOnLevelNumbered": "{{name}} {{index}}, level {{number}}: show it on the map",
-      "pinsHeading": "Places inside",
-      "planKeys": "Drag or use the arrow keys to move the plan, plus and minus to zoom, zero to fit it.",
-      "planView": "Whole plan",
-      "planViewRole": "draggable plan",
-      "preview": "Level preview",
-      "title": "Interior layout",
-      "zoomFit": "Show the whole plan",
-      "zoomIn": "Zoom in",
-      "zoomOut": "Zoom out"
+      "onMap": "Indoor maps"
     },
     "loading": "Loading…",
     "map": {

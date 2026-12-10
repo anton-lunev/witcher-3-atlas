@@ -3,6 +3,7 @@
 import Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
 import type { PinPicture } from "../data/schema.ts";
+import type { LevelBadge } from "../interiors/plans.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import type { PinArtSet } from "./pin-art.ts";
 import {
@@ -51,6 +52,12 @@ const COUNT_BOX_INSET = 4;
 const LEVEL_BOX_HEIGHT = 18;
 const LEVEL_TEXT = 15;
 const LEVEL_BOX_INSET = 3;
+// docs/ui.md section 12: the arrow before the number, down for underground, up for upstairs.
+const LEVEL_ARROW_WIDTH = 8;
+const LEVEL_ARROW_HEIGHT = 11;
+const LEVEL_ARROW_HEAD = 5;
+const LEVEL_ARROW_SHAFT = 2;
+const LEVEL_ARROW_GAP = 2;
 // docs/ui.md section 4.5: a canvas shadow's blur is 2σ of the game's three box blurs.
 const LABEL_SHADOW_BLUR = 2 * Math.sqrt((3 * (2 ** 2 - 1)) / 12);
 const LABEL_SHADOW_DISTANCE = 1;
@@ -128,15 +135,46 @@ function countSprite(above: number, text: string, tokens: MapTokens, pixelRatio:
   };
 }
 
-// `below` is device px from the anchor down to the box's centre.
-function levelSprite(below: number, text: string, tokens: MapTokens, pixelRatio: number): Sprite {
+// Pointing down or up, centred on (x, y), in device px.
+function drawArrow(
+  context: CanvasRenderingContext2D,
+  down: boolean,
+  x: number,
+  y: number,
+  pixelRatio: number,
+): void {
+  const half = (LEVEL_ARROW_HEIGHT / 2) * pixelRatio;
+  const tip = down ? y + half : y - half;
+  const tail = down ? y - half : y + half;
+  const neck = down ? tip - LEVEL_ARROW_HEAD * pixelRatio : tip + LEVEL_ARROW_HEAD * pixelRatio;
+  const shaft = (LEVEL_ARROW_SHAFT / 2) * pixelRatio;
+  const wing = (LEVEL_ARROW_WIDTH / 2) * pixelRatio;
+  context.beginPath();
+  context.moveTo(x - shaft, tail);
+  context.lineTo(x + shaft, tail);
+  context.lineTo(x + shaft, neck);
+  context.lineTo(x + wing, neck);
+  context.lineTo(x, tip);
+  context.lineTo(x - wing, neck);
+  context.lineTo(x - shaft, neck);
+  context.closePath();
+  context.fill();
+}
+
+// `below` is device px from the anchor down to the box's centre. A floor at ground level, which
+// gets a badge only when a drawn plan shows another, has no arrow.
+function levelSprite(
+  below: number,
+  text: string,
+  place: LevelBadge["place"],
+  tokens: MapTokens,
+  pixelRatio: number,
+): Sprite {
   const line = badgeLine(pixelRatio);
+  const arrow = place === "ground" ? 0 : (LEVEL_ARROW_WIDTH + LEVEL_ARROW_GAP) * pixelRatio;
+  const textWidth = measureText(text, fontOf(LEVEL_TEXT * pixelRatio, tokens)).width;
   const boxWidth = Math.ceil(
-    Math.max(
-      measureText(text, fontOf(LEVEL_TEXT * pixelRatio, tokens)).width +
-        2 * LEVEL_BOX_INSET * pixelRatio,
-      LEVEL_BOX_HEIGHT * pixelRatio,
-    ),
+    Math.max(arrow + textWidth + 2 * LEVEL_BOX_INSET * pixelRatio, LEVEL_BOX_HEIGHT * pixelRatio),
   );
   const boxHeight = Math.ceil(LEVEL_BOX_HEIGHT * pixelRatio);
   const canvas = canvasOf(boxWidth, boxHeight);
@@ -146,7 +184,26 @@ function levelSprite(below: number, text: string, tokens: MapTokens, pixelRatio:
   context.lineWidth = line;
   context.strokeStyle = tokens.accent;
   context.strokeRect(line / 2, line / 2, boxWidth - line, boxHeight - line);
-  drawCount(context, text, boxWidth / 2, boxHeight / 2, tokens, pixelRatio, LEVEL_TEXT);
+  const start = (boxWidth - arrow - textWidth) / 2;
+  if (place !== "ground") {
+    context.fillStyle = tokens.accent;
+    drawArrow(
+      context,
+      place === "below",
+      start + (LEVEL_ARROW_WIDTH / 2) * pixelRatio,
+      boxHeight / 2,
+      pixelRatio,
+    );
+  }
+  drawCount(
+    context,
+    text,
+    start + arrow + textWidth / 2,
+    boxHeight / 2,
+    tokens,
+    pixelRatio,
+    LEVEL_TEXT,
+  );
   return {
     canvas,
     anchor: [-Math.round(COUNT_BOX_OFFSET * pixelRatio), Math.round(boxHeight / 2 - below)],
@@ -236,17 +293,17 @@ export class PinStyles {
     this.clear();
   }
 
-  // `level`: the level number of an indoor pin whose level the map does not draw.
+  // `level`: the floor of an indoor pin that is not the floor drawn at its spot.
   pin(
     pinType: string,
     selected: boolean,
     hovered = false,
-    level?: number,
+    level?: LevelBadge,
     found = false,
   ): Style | Array<Style> {
     return this.cached(
       this.cache,
-      `pin|${pinType}|${selected}|${hovered}|${level ?? ""}|${found}`,
+      `pin|${pinType}|${selected}|${hovered}|${level === undefined ? "" : `${level.place}${level.number}`}|${found}`,
       () => {
         const styles =
           this.symbolStyles(pinType, selected, hovered, found) ??
@@ -261,10 +318,13 @@ export class PinStyles {
                 ((symbol.viewBox[1] + symbol.viewBox[3]) * MAP_SCALE * this.pixelRatio) /
                   TWIPS_PER_PIXEL,
               );
-        const text = formatNumber(level, this.language());
+        const text = formatNumber(level.number, this.language());
         return [
           ...(Array.isArray(styles) ? styles : [styles]),
-          this.style(levelSprite(below, text, this.tokens, this.pixelRatio), selected || hovered),
+          this.style(
+            levelSprite(below, text, level.place, this.tokens, this.pixelRatio),
+            selected || hovered,
+          ),
         ];
       },
     );

@@ -17,16 +17,13 @@ const CHECKED_FILES: readonly string[] = [
   "src/quests/QuestPanel.tsx",
   "src/quests/QuestTracker.tsx",
   "src/quests/QuestTypeFilter.tsx",
-  "src/interiors/FloorPreview.tsx",
-  "src/interiors/FootprintLayer.tsx",
   "src/interiors/IndoorMaps.tsx",
-  "src/interiors/InteriorDialog.tsx",
+  "src/interiors/go-inside.ts",
+  "src/interiors/level-words.ts",
   "src/interiors/InteriorsToggle.tsx",
-  "src/interiors/footprints.ts",
   "src/interiors/indoor-state.ts",
   "src/interiors/model.ts",
   "src/interiors/overlay.ts",
-  "src/interiors/PlanView.tsx",
   "src/interiors/plans.ts",
   "src/interiors/useIndoorFloor.ts",
   "src/routes/Region.tsx",
@@ -63,21 +60,10 @@ const CHECKED_FILES: readonly string[] = [
 
 const ALLOWLIST: readonly AllowEntry[] = [
   {
-    file: "src/interiors/FloorPreview.tsx",
-    value:
-      "min(0px, calc(100vw - ${left} - var(--spacing-w3-edge-gutter) - 100%)) min(0px, calc(100dvh - var(--preview-bottom-gutter) - ${top} - 100%))",
-    reason: "Shift the preview back on screen; a math function mixing lengths needs 0px, not 0.",
-  },
-  {
     file: "src/routes/Region.tsx",
     value:
       "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]",
     reason: "Below this stage width the journal must clear the card vertically.",
-  },
-  {
-    file: "src/interiors/FloorPreview.tsx",
-    value: "[min(var(--container-w3-floor-preview),var(--spacing-w3-viewport-inner))]",
-    reason: "Limit the preview to its nominal width or the viewport gutters, whichever fits.",
   },
   {
     file: "src/routes/Region.tsx",

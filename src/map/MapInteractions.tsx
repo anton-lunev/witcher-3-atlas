@@ -29,8 +29,7 @@ export function MapInteractions(props: MapHandlers): ReactNode {
   const overCard = useRef(false);
   const floorOf = useEffectEvent(props.floorOf);
   const onSelect = useEffectEvent(props.onSelect);
-  const onOpen = useEffectEvent(props.onOpen);
-  const onPreview = useEffectEvent(props.onPreview);
+  const onGoInside = useEffectEvent(props.onGoInside);
   const onEnter = useEffectEvent(props.onEnter);
 
   const keep = (): void => {
@@ -83,8 +82,7 @@ export function MapInteractions(props: MapHandlers): ReactNode {
       {
         floorOf: (feature) => floorOf(feature),
         onSelect: (feature) => onSelect(feature),
-        onOpen: (floor, feature) => onOpen(floor, feature),
-        onPreview: (preview) => onPreview(preview),
+        onGoInside: (floor, feature) => onGoInside(floor, feature),
         onEnter: () => onEnter(),
       },
       {
@@ -133,7 +131,7 @@ export function MapInteractions(props: MapHandlers): ReactNode {
     hide();
     const floor = props.floorOf(feature);
     if (floor === undefined) props.onSelect(feature);
-    else props.onOpen(floor, feature);
+    else props.onGoInside(floor, feature);
   };
 
   const [named] = tip?.members ?? [];

@@ -92,6 +92,36 @@ test("a found pin uses its disabled frame or dims its normal sprite", async () =
   expect(dimmed?.getOpacity()).toBe(0.45);
 });
 
+test("a level badge carries an arrow, down for underground and up for upstairs, and none on the ground floor", () => {
+  const styles = new PinStyles(ART, readMapTokens(document.documentElement), 2, () => "en");
+  const badge = (place: "below" | "ground" | "above") => {
+    const icon = iconsOf(styles.pin("RoadSign", false, false, { number: 1, place })).at(-1);
+    const image = icon?.getImage(2);
+    if (!(image instanceof HTMLCanvasElement)) throw new Error("the badge is not a canvas");
+    return image;
+  };
+  // The rows inked in the leftmost inked column inside the frame: only the arrow's head reaches there.
+  const headRows = (canvas: HTMLCanvasElement) => {
+    const { width, height } = canvas;
+    const data = canvas.getContext("2d")!.getImageData(0, 0, width, height).data;
+    const inked = (x: number, y: number) => data[(y * width + x) * 4]! > 120;
+    const inside = { left: 4, right: width - 4, top: 4, bottom: height - 4 };
+    for (let x = inside.left; x < inside.right; x += 1) {
+      const rows: Array<number> = [];
+      for (let y = inside.top; y < inside.bottom; y += 1) if (inked(x, y)) rows.push(y);
+      if (rows.length > 0) return { rows, middle: height / 2 };
+    }
+    throw new Error("the badge has no ink");
+  };
+  const down = headRows(badge("below"));
+  const up = headRows(badge("above"));
+  expect(down.rows.every((y) => y > down.middle)).toBe(true);
+  expect(up.rows.every((y) => y < up.middle)).toBe(true);
+  // the ground floor's badge is the number alone, so narrower
+  expect(badge("ground").width).toBeLessThan(badge("below").width);
+  expect(badge("below").width).toBe(badge("above").width);
+});
+
 test("a raster picture is drawn at its device size, scaled down by the ratio", async () => {
   const image = new Image(166, 184);
   image.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="166" height="184"/>')}`;

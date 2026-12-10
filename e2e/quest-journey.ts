@@ -26,12 +26,24 @@ export interface JourneyValues {
 export const param = (page: Page, name: string): string | null =>
   new URL(page.url()).searchParams.get(name);
 
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The map's level picker button of a floor's number, whichever place the floor has. */
+export const levelButton = (page: Page, number: number) =>
+  page.getByRole("group", { name: en.interior.levels }).getByRole("button", {
+    name: new RegExp(
+      `^(${[en.interior.levelBelow, en.interior.levelGround, en.interior.levelAbove]
+        .map((words) => escaped(words.replace("{{number}}", String(number))))
+        .join("|")})$`,
+    ),
+  });
+
 /**
- * Search a quest, reveal it, follow its indoor objective to the entrance, open the floor with the
- * objective's marker, reload, and go back one choice at a time.
+ * Search a quest, reveal it, follow its indoor objective to the entrance, go inside, reload, and go
+ * back one choice at a time.
  *
- * `after("5-floor")` runs while the dialog is open and before the objective's marker is looked
- * for, so a caller can choose the objective's floor first.
+ * `after("5-floor")` runs once the map has gone inside, so a caller can choose the objective's
+ * floor with the level picker.
  */
 export async function questJourney(
   page: Page,
@@ -72,19 +84,21 @@ export async function questJourney(
   expect(param(page, "floor")).toBeNull();
   await after("3-entrance");
 
-  // Open the floor and find the indoor objective on it.
-  await page.getByRole("button", { name: en.feature.open }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
+  // Go inside: the map draws the floor and its level picker shows it.
+  await page.getByRole("button", { name: en.feature.goInside }).click();
   await expect.poll(() => param(page, "floor")).not.toBeNull();
+  await expect(page.getByRole("group", { name: en.interior.levels })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await after("5-floor");
   const floor = param(page, "floor");
-  await expect(dialog.getByRole("img", { name: indoor })).toBeVisible();
+  const pressed = page
+    .getByRole("group", { name: en.interior.levels })
+    .locator('[aria-pressed="true"]');
+  const level = await pressed.getAttribute("aria-label");
 
-  // Reload: the same quest, selection and floor.
+  // Reload: the same quest, selection, floor and level.
   await page.reload();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByRole("dialog").getByRole("img", { name: indoor })).toBeVisible();
+  await expect(pressed).toHaveAttribute("aria-label", level ?? "");
   expect(param(page, "quest")).toBe(quest);
   expect(param(page, "sel")).toBe(selected);
   expect(param(page, "floor")).toBe(floor);
@@ -100,18 +114,14 @@ export async function questJourney(
   ).toBeVisible();
   await after("6-reload");
 
-  // Back: one choice at a time.
-  await page.goBack();
-  await expect.poll(() => param(page, "floor")).toBeNull();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(param(page, "sel")).toBe(selected);
-  expect(param(page, "quest")).toBe(quest);
-  // With the dialog closed, open a closed panel, so that the last step finds the quest list.
-  if (!panelOpen) await panelToggle.click();
-
+  // Back: one choice at a time. Going inside replaced the entrance's entry, so the first step
+  // leaves the entrance and its floor together.
   await page.goBack();
   await expect.poll(() => param(page, "sel")).toBeNull();
+  expect(param(page, "floor")).toBeNull();
   expect(param(page, "quest")).toBe(quest);
+  // Open a closed panel, so that the last step finds the quest list.
+  if (!panelOpen) await panelToggle.click();
 
   await page.goBack();
   await expect.poll(() => param(page, "quest")).toBeNull();

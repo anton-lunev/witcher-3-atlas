@@ -3,7 +3,6 @@ import { useState } from "react";
 import type {
   Feature,
   FeatureId,
-  FloorId,
   ItemId,
   Merchant,
   MerchantPhase,
@@ -15,7 +14,6 @@ import type {
 import {
   containersAtom,
   featuredContainersAtom,
-  floorContainersAtom,
   herbsAtom,
   isSettledFailure,
   lootAtom,
@@ -25,15 +23,12 @@ import {
   useDataAtom,
   useOptionalDataAtom,
 } from "./atlas-data.ts";
-import { floorContainerRows } from "./catalog-files.ts";
 import {
   catalogFeature,
   containerDetails,
   containerId,
-  containerName,
   containerPin,
   CONTAINER_PIN,
-  containerSymbol,
   featureId,
   filterKind,
   herbFeatures,
@@ -43,7 +38,6 @@ import {
   merchantKindName,
   merchantName,
   merchantPosition,
-  merchantsOnFloors,
   type ContainerFilter,
   type ContainerDetails,
 } from "./catalog.ts";
@@ -168,7 +162,6 @@ export function useCatalog(
   region: RegionId,
   selected: FeatureId | undefined,
   strings: StringsFile | undefined,
-  floorOpen: boolean,
   countContainers = false,
 ) {
   const [allContainers, setAllContainers] = useState(false);
@@ -178,7 +171,6 @@ export function useCatalog(
   const herbs = successOf(useDataAtom(herbsAtom(region)));
   const merchants = successOf(useDataAtom(merchantsAtom(region)));
   const names = successOf(useOptionalDataAtom(featured !== undefined, lootNamesAtom));
-  const floorContainers = successOf(useOptionalDataAtom(floorOpen, floorContainersAtom(region)));
   const featuredById = containerDetails(featured);
   const wantsContainer =
     selected !== undefined && (isContainerId(region, selected) || featuredById.has(selected));
@@ -267,46 +259,6 @@ export function useCatalog(
       kind: "herb",
     })) ?? [];
 
-  const floorRows = full === undefined ? (floorContainers ?? []) : floorContainerRows(full);
-  function foundOn(floors: ReadonlyArray<FloorId>): ReadonlyArray<Feature> {
-    const chosen = new Set(floors);
-    const containers = floorRows.flatMap((row) =>
-      chosen.has(row.floorId)
-        ? [
-            catalogFeature(
-              row.pins?.[0] ?? containerId(region, row.id),
-              containerSymbol(row.kind),
-              containerName(row.kind),
-              row.position,
-              row.floorId,
-            ),
-          ]
-        : [],
-    );
-    const plants = floors.flatMap(
-      (floor) =>
-        rows.byFloor
-          .get(floor)
-          ?.map((point) =>
-            catalogFeature(point.id, "Herb", herbName(point.kind, strings), point.position, floor),
-          ) ?? [],
-    );
-    const vendors =
-      merchants === undefined
-        ? []
-        : merchantsOnFloors(merchantPhases, chosen).map(({ id, merchant, at, floor }) =>
-            catalogFeature(
-              id,
-              merchant.pinType,
-              merchantName(merchant, merchants, strings),
-              at,
-              floor,
-              merchant.expansion,
-            ),
-          );
-    return containers.concat(plants, vendors);
-  }
-
   return {
     allContainers,
     setAllContainers,
@@ -344,7 +296,6 @@ export function useCatalog(
     container,
     wantsContainer,
     loot,
-    foundOn,
     failed: isSettledFailure(fullResult) || isSettledFailure(lootResult),
     searchContainers,
     searchMerchants,

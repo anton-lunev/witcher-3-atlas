@@ -14,7 +14,6 @@ import {
   map,
   openApp,
   pinFilter,
-  repeatUntil,
   restoreUrl,
   saveUrl,
   showing,
@@ -183,47 +182,27 @@ describe.each([
     expectScrollsInside(panel);
   });
 
-  test("a pinned floor preview stays on its place on the map while the page scrolls", async () => {
-    await openApp("/fixture-land?x=-80&y=-100&res=0.5");
+  test("the level picker stays on the map while the page scrolls, with the map", async () => {
+    await openApp("/fixture-land?x=-100&y=-150&res=0.5&floor=house.1");
     await expect.poll(() => map().element().querySelector("canvas")).not.toBeNull();
     await quiet();
     await journalToggle().click();
     await expect.element(journal()).toBeVisible();
-    const preview = page.getByRole("figure", { name: en.interior.preview });
-    await repeatUntil(
-      () => {
-        const box = bounds(map().element());
-        const touch = {
-          bubbles: true,
-          cancelable: true,
-          clientX: box.left + box.width / 2,
-          clientY: box.top + box.height / 2,
-          pointerId: 1,
-          pointerType: "touch",
-          isPrimary: true,
-          button: 0,
-        };
-        map()
-          .element()
-          .querySelector(".ol-viewport")
-          ?.dispatchEvent(new PointerEvent("pointerdown", touch));
-        document.dispatchEvent(new PointerEvent("pointerup", touch));
-      },
-      () => preview.elements().length > 0,
-    );
-    await expect
-      .element(preview.getByRole("button", { name: en.interior.openPreview }))
-      .toBeVisible();
-    const before = bounds(preview.element());
+    const picker = page.getByRole("group", { name: en.interior.levels });
+    await expect.element(picker).toBeVisible();
+    const inside = (element: Element) => {
+      const box = bounds(element);
+      const frame = bounds(map().element());
+      return [box.left - frame.left, box.top - frame.top];
+    };
+    const before = inside(picker.element());
     const mapBefore = bounds(map().element());
     const at = scrollY;
     scrollTo({ top: at > 0 ? 0 : document.documentElement.scrollHeight, behavior: "instant" });
     expect(scrollY).not.toBe(at);
     await quiet();
     expect(bounds(map().element()).top).toBe(mapBefore.top);
-    const after = bounds(preview.element());
-    expect(after.top).toBe(before.top);
-    expect(after.left).toBe(before.left);
+    expect(inside(picker.element())).toEqual(before);
   });
 });
 

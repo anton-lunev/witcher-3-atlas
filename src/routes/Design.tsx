@@ -3,7 +3,7 @@ import "@fontsource/barlow-condensed/latin-400.css";
 import "@fontsource/barlow-condensed/latin-ext-400.css";
 import { Link } from "@tanstack/react-router";
 import { Button as LinkButton } from "@ui-sdk/react/button";
-import { Schema } from "effect";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
@@ -14,16 +14,8 @@ import {
   useDataAtom,
   worldViewAtom,
 } from "../data/atlas-data.ts";
-import {
-  Interior,
-  QuestType,
-  type PinArt,
-  type PinPicture,
-  type WorldArt,
-} from "../data/schema.ts";
+import { QuestType, type PinArt, type PinPicture, type WorldArt } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { PreviewPanel } from "../interiors/FloorPreview.tsx";
-import { InteriorPanel } from "../interiors/InteriorDialog.tsx";
 import { COUNT_BOX_OFFSET, countBoxAbove } from "../map/pin-symbols.ts";
 import {
   QuestDetailHeader,
@@ -53,46 +45,6 @@ import { MapTab } from "../ui/MapTab.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
 
 const ignore = (): void => {};
-const SAMPLE_FLOOR = {
-  id: "design.1",
-  name: "design",
-  centre: { x: 0, y: 0 },
-  yaw: 0,
-  metresPerPixel: 0.125,
-  footprint: [],
-  minZ: 0,
-  maxZ: 0,
-};
-
-const SAMPLE_PICTURE = `data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="gray"/></svg>',
-)}`;
-
-function sampleInterior() {
-  return Schema.decodeSync(Interior)({
-    id: "design",
-    kind: "component",
-    tags: [],
-    position: { x: 0, y: 0, z: 0 },
-    expansion: "base",
-    floors: [
-      {
-        ...SAMPLE_FLOOR,
-        image: { path: SAMPLE_PICTURE, width: 128, height: 128 },
-      },
-      { ...SAMPLE_FLOOR, id: "design.2" },
-    ],
-    entrances: [],
-    source: {
-      bundle: "design",
-      depotPath: "design",
-      recordIndex: 0,
-      contentHash: "0000000000000000",
-    },
-    evidence: { placement: "component-position", footprint: "stored", entrances: "position" },
-  });
-}
-
 // Focus held still for the picture: a descendant variant's selector outranks the generated
 // outline-none (docs/ui.md section 10).
 const SEARCH_SAMPLE = "[&>*]:w-82.25";
@@ -186,7 +138,7 @@ export function Design(): ReactNode {
 
       <section className="flex flex-wrap items-start gap-4">
         <Box name="card/feature/rest">
-          <FeatureCard title={t("design.sampleLabel")} onOpen={ignore} onClose={ignore} />
+          <FeatureCard title={t("design.sampleLabel")} onGoInside={ignore} onClose={ignore} />
         </Box>
       </section>
 
@@ -208,10 +160,6 @@ export function Design(): ReactNode {
         <Box name="search/list/active" pulse="first" inert className={SEARCH_SAMPLE}>
           <SearchListSample text={t("design.sampleLabel")} />
         </Box>
-      </section>
-
-      <section className="flex flex-wrap items-start gap-4">
-        <InteriorBoxes />
       </section>
 
       <section className="flex flex-wrap items-start gap-4">
@@ -285,30 +233,6 @@ export function Design(): ReactNode {
         />
       </section>
     </div>
-  );
-}
-
-function InteriorBoxes(): ReactNode {
-  const interior = sampleInterior();
-  const [mapped, missing] = interior.floors;
-  if (mapped === undefined || missing === undefined) return null;
-  const found = { interior, floor: mapped, number: 1 };
-  const panel = { baseUrl: "", name: undefined, onFloorChange: ignore, onClose: ignore };
-  return (
-    <>
-      <Box name="preview/floor/rest" inert>
-        <PreviewPanel found={found} baseUrl="" pinned={false} onOpen={ignore} />
-      </Box>
-      <Box name="preview/floor/pinned" inert>
-        <PreviewPanel found={found} baseUrl="" pinned onOpen={ignore} />
-      </Box>
-      <Box name="dialog/interior/rest" inert>
-        <InteriorPanel {...panel} open={found} />
-      </Box>
-      <Box name="dialog/interior/missing" inert>
-        <InteriorPanel {...panel} open={{ interior, floor: missing, number: 2 }} />
-      </Box>
-    </>
   );
 }
 
@@ -475,6 +399,20 @@ function CountedPin(props: { readonly symbol: PinArt; readonly count: string }):
   );
 }
 
+// The level badge of an indoor pin: the arrow says underground or upstairs (docs/ui.md section 12).
+function LevelBadgeSample(props: {
+  readonly place: "below" | "above";
+  readonly number: string;
+}): ReactNode {
+  const Arrow = props.place === "below" ? ArrowDown : ArrowUp;
+  return (
+    <span className="inline-flex h-4.5 items-center gap-0.5 border border-w3-accent bg-w3-row px-0.75 text-w3-title tabular-nums w3-type-row">
+      <Arrow aria-hidden="true" className="size-3 text-w3-accent" />
+      {props.number}
+    </span>
+  );
+}
+
 // Each world view hub's icon at rest and under the pointer, one stage px per CSS px.
 function WorldBoxes(): ReactNode {
   const ratio = usePixelRatio();
@@ -523,6 +461,12 @@ function PinBoxes(): ReactNode {
         {first === undefined ? null : (
           <CountedPin symbol={first} count={formatNumber(3, i18n.language)} />
         )}
+      </Box>
+      <Box name="pins/level-below/rest">
+        <LevelBadgeSample place="below" number={formatNumber(1, i18n.language)} />
+      </Box>
+      <Box name="pins/level-above/rest">
+        <LevelBadgeSample place="above" number={formatNumber(3, i18n.language)} />
       </Box>
       <Box name="pins/label/rest">
         {first === undefined ? null : (

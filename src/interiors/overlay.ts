@@ -32,19 +32,10 @@ const SHADE_PASSES = 3;
 export const drawnAt = (plan: Plan, resolution: number): boolean =>
   resolution <= (isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION);
 
-// A cave under a settlement that the URL's floor is not in: indoor maps never draw it, and its
-// footprint is no click target (docs/ui.md, 6.17).
+// A cave under a settlement that the URL's floor is not in: indoor maps never draw it (docs/ui.md,
+// 6.17).
 export const hiddenUnderTown = (index: InteriorIndex, plan: Plan, chosen: Plan | undefined) =>
   plan !== chosen && settlementCaves(index).has(plan.id);
-
-// Whether indoor maps draw this plan here, for the footprints and the hover preview; the overlay is
-// handed its levels by the same `hiddenUnderTown`. `chosen` is the plan of the URL's floor.
-export const drawnOnMap = (
-  index: InteriorIndex,
-  plan: Plan,
-  resolution: number,
-  chosen: Plan | undefined,
-): boolean => drawnAt(plan, resolution) && !hiddenUnderTown(index, plan, chosen);
 
 // One drawn picture: a piece, or the extractor's joined picture of a whole level.
 interface Drawn {
@@ -132,8 +123,8 @@ async function shadeOf(
 
 export interface IndoorOverlay {
   readonly layer: VectorLayer<VectorSource<Feature<Polygon>>>;
-  // The level drawn of each plan; a plan missing from the map is drawn at its lowest level, but a
-  // cave under a settlement only when the map names it.
+  // The level drawn of each plan, wherever its zoom limit is reached; a plan missing from the map
+  // is not drawn.
   readonly show: (levels: ReadonlyMap<InteriorId, number>, focus: InteriorId | undefined) => void;
 }
 
@@ -195,7 +186,6 @@ export function createIndoorOverlay(
       () => {},
     );
   };
-  const settlements = settlementCaves(index);
   let shown: ReadonlyMap<InteriorId, number> = new Map();
   let focus: InteriorId | undefined;
   const layer = new VectorLayer({
@@ -212,7 +202,7 @@ export function createIndoorOverlay(
       if (entry === undefined) return undefined;
       const { drawn, style } = entry;
       const { id } = drawn.plan;
-      const level = shown.get(id) ?? (settlements.has(id) ? undefined : 0);
+      const level = shown.get(id);
       if (level !== drawn.level || !drawnAt(drawn.plan, resolution)) return undefined;
       style.getImage()?.setScale(drawn.metresPerPixel / resolution);
       const inFocus = id === focus;

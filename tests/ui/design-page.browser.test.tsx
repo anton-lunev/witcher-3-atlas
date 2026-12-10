@@ -53,10 +53,6 @@ const NAMES = [
   "dialog/checkRow/off",
   "dialog/checkRow/on",
   "dialog/checkRow/focus",
-  "preview/floor/rest",
-  "preview/floor/pinned",
-  "dialog/interior/rest",
-  "dialog/interior/missing",
   ...[
     "frameMap",
     "frameInput",
@@ -75,6 +71,8 @@ const NAMES = [
   ...UI_SYMBOL_NAMES.map((name) => `symbols/${name}/rest`),
   "pins/badge/rest",
   "pins/cluster-one-type/rest",
+  "pins/level-below/rest",
+  "pins/level-above/rest",
   "pins/label/rest",
 ];
 const box = (name: string) => document.querySelectorAll(`[data-fidelity="${name}"]`);

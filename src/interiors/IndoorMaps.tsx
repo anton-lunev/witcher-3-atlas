@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
-import { cn } from "cn";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -11,16 +11,15 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import type OlView from "ol/View";
-import { Button, buttonVariants } from "../components/ui/button.tsx";
 import type { FloorId, InteriorId, InteriorIndex } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { useMap } from "../map/MapContext.ts";
-import { fitTo } from "../map/motion.ts";
-import { CLUSTER_FIT_PADDING } from "../map/selection.ts";
 import { interiorsOnMapAtom } from "../state/preferences.ts";
 import { useRegionSearch } from "../state/url.ts";
-import { TEXT_BUTTON } from "../ui/classes.ts";
+import { PANEL } from "../ui/classes.ts";
+import { flyInside } from "./go-inside.ts";
 import { focusedPlanAtom, shownLevelsAtom } from "./indoor-state.ts";
+import { levelWords } from "./level-words.ts";
 import {
   BUILDING_MAX_RESOLUTION,
   CAVE_MAX_RESOLUTION,
@@ -29,26 +28,28 @@ import {
 } from "./overlay.ts";
 import {
   findPlan,
+  indoorLevel,
   isBuilding,
-  levelFloor,
-  levelNumber,
   nearestLevel,
   planAt,
-  planExtent,
   plansOf,
   settlementCaves,
   type Plan,
 } from "./plans.ts";
 
 // Which plans a zoom draws: buildings and caves by their thresholds, but a cave under a settlement
-// only when chosen, that is when the URL's floor is in it (docs/ui.md, 6.17).
+// only when chosen, that is when the URL's floor is in it. With indoor maps off only the chosen plan
+// is drawn, the one "Go inside" asked for (docs/ui.md, 6.17).
 function drawnBy(
   index: InteriorIndex,
   chosen: Plan | undefined,
   caves: boolean,
   buildings: boolean,
+  on: boolean,
 ): (plan: Plan) => boolean {
-  return (plan) => (isBuilding(plan) ? buildings : caves) && !hiddenUnderTown(index, plan, chosen);
+  return (plan) =>
+    (isBuilding(plan) ? buildings : caves) &&
+    (plan === chosen || (on && !hiddenUnderTown(index, plan, chosen)));
 }
 
 // The level drawn of a plan: the chosen floor's, even out of focus, so a selected pin's level stays
@@ -67,10 +68,11 @@ function viewSnapshot(
 ): string {
   const [x, y] = view.getCenter() ?? [];
   const resolution = view.getResolution();
-  if (!on || x === undefined || y === undefined || resolution === undefined) return "";
+  if (x === undefined || y === undefined || resolution === undefined) return "";
+  if (!on && chosen === undefined) return "";
   const caves = resolution <= CAVE_MAX_RESOLUTION;
   const buildings = resolution <= BUILDING_MAX_RESOLUTION;
-  const drawn = drawnBy(index, chosen, caves, buildings);
+  const drawn = drawnBy(index, chosen, caves, buildings, on);
   // A chosen settlement cave keeps the focus over the houses above it, or zooming in would drop it.
   const kept = chosen !== undefined && settlementCaves(index).has(chosen.id) ? chosen : undefined;
   const focus = planAt(plansOf(index), { x, y }, drawn, kept);
@@ -89,7 +91,8 @@ function parseSnapshot(snapshot: string): {
 
 // Indoor maps the way a street map shows them: zoomed in, each plan is drawn in place, one level at
 // a time, and the plan under the view's centre gets a level picker beside the map. The URL's floor
-// is the level drawn there, so a shared link lands on the same plan and level.
+// is the level drawn there, so a shared link lands on the same plan and level, even with indoor
+// maps off.
 export function IndoorMaps(props: {
   readonly index: InteriorIndex;
   readonly baseUrl: string;
@@ -100,8 +103,7 @@ export function IndoorMaps(props: {
   const on = useAtomValue(interiorsOnMapAtom);
   const setShownLevels = useAtomSet(shownLevelsAtom);
   const setFocused = useAtomSet(focusedPlanAtom);
-  const { t } = useTranslation();
-  const { search, historyState, setSearch, openFloor } = useRegionSearch();
+  const { search, setSearch } = useRegionSearch();
   const { index, baseUrl } = props;
   const minResolution = map.getView().getMinResolution();
   const create = () => ({
@@ -127,28 +129,39 @@ export function IndoorMaps(props: {
   const { focusId, caves, buildings } = parseSnapshot(snapshot);
   const focus = focusId === undefined ? undefined : plans.find(({ id }) => id === focusId);
   const lastFocus = useRef(focusId);
-  const linked = focus !== undefined && asked === focus ? search.floor : undefined;
   const level = focus === undefined ? 0 : levelIn(focus, asked, search.floor);
-  const dialogOpen = historyState?.floorOpened === true;
 
   useEffect(() => {
-    if (!on) return;
     map.addLayer(overlay.layer);
     return () => {
       map.removeLayer(overlay.layer);
     };
-  }, [map, overlay, on]);
+  }, [map, overlay]);
 
   const floor = search.floor;
   useEffect(() => {
-    const drawn = drawnBy(index, asked, caves, buildings);
-    const shown = new Map<InteriorId, number>(
-      plans.flatMap((plan) => (drawn(plan) ? [[plan.id, levelIn(plan, asked, floor)]] : [])),
-    );
-    overlay.show(shown, focus?.id);
-    setShownLevels(shown);
+    const levelsOf = (drawn: (plan: Plan) => boolean) =>
+      new Map<InteriorId, number>(
+        plans.flatMap((plan) => (drawn(plan) ? [[plan.id, levelIn(plan, asked, floor)]] : [])),
+      );
+    // The overlay gets every plan it may draw and applies the zoom limits on each frame, so a plan
+    // appears during a zoom, not after it; the pins hide by the plans drawn once the view settles.
+    overlay.show(levelsOf(drawnBy(index, asked, true, true, on)), focus?.id);
+    setShownLevels(levelsOf(drawnBy(index, asked, caves, buildings, on)));
     setFocused(focus?.id);
-  }, [overlay, index, plans, asked, floor, focus, caves, buildings, setShownLevels, setFocused]);
+  }, [
+    overlay,
+    index,
+    plans,
+    asked,
+    floor,
+    focus,
+    caves,
+    buildings,
+    on,
+    setShownLevels,
+    setFocused,
+  ]);
   useEffect(
     () => () => {
       setShownLevels(new Map());
@@ -157,14 +170,13 @@ export function IndoorMaps(props: {
     [setShownLevels, setFocused],
   );
 
-  // A floor asked for elsewhere (a link, the card's button, turning indoor maps on) brings its
-  // plan into view.
+  // A floor asked for elsewhere (a link, turning indoor maps on) brings its plan into view; "Go
+  // inside" flies there itself, and a selected pin's floor keeps the view on the pin.
   const bringIntoView = useEffectEvent((plan: Plan | undefined) => {
-    const extent = plan === undefined ? undefined : planExtent(plan);
-    if (!on || plan === undefined || plan === focus || extent === undefined) return;
+    if (plan === undefined || plan === focus) return;
     if (props.selectedFloor !== undefined && findPlan(index, props.selectedFloor) === plan) return;
     flying.current = true;
-    fitTo(map.getView(), [...extent], CLUSTER_FIT_PADDING);
+    flyInside(map, plan);
   });
   useEffect(() => {
     bringIntoView(asked);
@@ -181,7 +193,7 @@ export function IndoorMaps(props: {
       flying.current = false;
       return;
     }
-    if (now === was || !on || dialogOpen || asked === undefined || asked.id === now) return;
+    if (now === was || asked === undefined || asked.id === now) return;
     if (props.selectedFloor !== undefined && findPlan(index, props.selectedFloor) === asked) return;
     setSearch({ floor: undefined }, { replace: true });
   });
@@ -191,62 +203,64 @@ export function IndoorMaps(props: {
     return () => map.un("moveend", ended);
   }, [map]);
 
-  if (!on || focus === undefined) return null;
-  const pickLevel = (floor: FloorId) =>
-    setSearch({ floor }, { replace: true, state: { floorOpened: false } });
-  const openPlan = () => {
-    const floor = linked ?? levelFloor(focus, level);
-    if (floor !== undefined) openFloor(floor);
-  };
+  // A plan of one level still gets its one button, which says the map is inside and on which floor.
+  if (focus === undefined) return null;
+  const pickLevel = (floor: FloorId) => setSearch({ floor }, { replace: true });
   return (
-    <div className="absolute top-1/2 left-2.5 z-10 flex -translate-y-1/2 flex-col items-start gap-2 lg:left-w3-left-clearance">
-      {focus.levels.length < 2 ? null : (
-        <LevelPicker plan={focus} level={level} onLevel={pickLevel} />
-      )}
-      <Button className={TEXT_BUTTON} onClick={openPlan}>
-        {t("interior.openPlan")}
-      </Button>
+    <div className="absolute top-1/2 left-2.5 z-10 -translate-y-1/2 lg:left-w3-left-clearance">
+      <LevelPicker index={index} plan={focus} level={level} onLevel={pickLevel} />
     </div>
   );
 }
 
+// One button per level, highest first as floors stack, the level drawn pressed: the floor buttons
+// of a street map's indoor view (docs/ui.md, 6.17).
 function LevelPicker(props: {
+  readonly index: InteriorIndex;
   readonly plan: Plan;
   readonly level: number;
   readonly onLevel: (floor: FloorId) => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
-  const choices = props.plan.levels.flatMap((members, number) =>
-    members.slice(0, 1).map(({ id }) => ({ id, number: levelNumber(props.plan, number) })),
+  const choices = props.plan.levels.flatMap((members) =>
+    members.slice(0, 1).flatMap(({ id }) => {
+      const at = indoorLevel(props.index, id);
+      return at === undefined ? [] : [{ id, at }];
+    }),
   );
   const chosen = choices[props.level]?.id;
   return (
     <ToggleGroup<FloorId>
       orientation="vertical"
       aria-label={t("interior.levels")}
-      className="flex flex-col gap-1"
+      className={`${PANEL} flex flex-col`}
       value={chosen === undefined ? [] : [chosen]}
       deselectable={false}
       onValueChange={([id]) => {
         if (id !== undefined) props.onLevel(id);
       }}
     >
-      {/* Highest first, as floors stack. */}
-      {choices.toReversed().map(({ id, number }) => (
-        <Toggle
-          key={id}
-          value={id}
-          aria-label={t("interior.level", { number })}
-          render={
-            <button
-              type="button"
-              className={cn(buttonVariants({ className: `${TEXT_BUTTON} min-w-12` }))}
-            />
-          }
-        >
-          {formatNumber(number, i18n.resolvedLanguage)}
-        </Toggle>
-      ))}
+      {choices.toReversed().map(({ id, at }) => {
+        const words = levelWords(t, at, i18n.resolvedLanguage);
+        return (
+          <Toggle
+            key={id}
+            value={id}
+            aria-label={words}
+            title={words}
+            render={<button type="button" className={LEVEL_BUTTON} />}
+          >
+            {at.place === "below" ? <ArrowDown aria-hidden="true" className={ARROW} /> : null}
+            {at.place === "above" ? <ArrowUp aria-hidden="true" className={ARROW} /> : null}
+            {formatNumber(at.number, i18n.resolvedLanguage)}
+          </Toggle>
+        );
+      })}
     </ToggleGroup>
   );
 }
+
+// 40 px on a desktop, 48 px on a touch screen (docs/ui.md, 6.17).
+const LEVEL_BUTTON =
+  "w3-sel-map flex size-12 cursor-pointer items-center justify-center gap-0.5 text-w3-muted w3-type-header transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright focus-visible:outline-2 focus-visible:outline-w3-accent aria-pressed:bg-w3-row-hover aria-pressed:text-w3-bright aria-pressed:after:visible lg:size-10";
+const ARROW = "size-3.5 shrink-0 text-w3-accent";

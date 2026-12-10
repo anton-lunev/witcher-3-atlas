@@ -11,12 +11,10 @@ import { featureJson, FIXTURE_INTERIORS, PICTURELESS_INTERIORS } from "../builde
 import { Registrations, resetHotkeys } from "../hotkeys.tsx";
 import {
   card,
-  dialog,
   field,
-  floorButton,
+  levelButton,
   map,
   openApp,
-  picture,
   restoreUrl,
   saveUrl,
   showing,
@@ -78,7 +76,7 @@ const FILES: Readonly<Record<string, unknown>> = {
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
-  // A floor in the URL opens its plan in the dialog while indoor maps are off.
+  // Indoor maps off: only a floor chosen in the URL is drawn.
   localStorage.setItem("atlas.interiorsOnMap", "false");
   await page.viewport(1280, 800);
   serve(FILES);
@@ -110,6 +108,10 @@ const open = async (url: string): Promise<void> => {
 };
 const registrations = () => page.getByTestId("registrations");
 
+// The level picker's buttons, named in words: these fixture buildings have their ground floor at
+// stop 1, the door's level or, without a door, the lowest.
+const ground = (number: number) => levelButton(fill(en.interior.levelGround, { number }));
+const upstairs = (number: number) => levelButton(fill(en.interior.levelAbove, { number }));
 const indoorToggle = () => page.getByRole("checkbox", { name: en.interior.onMap });
 const blur = (): void => {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -277,74 +279,52 @@ test("on a phone F opens and closes the filter panel, and Escape closes the card
     .toHaveTextContent(registered(["filters", ...PAGE_KEYS.filter((id) => id !== "worldMap")]));
 });
 
-test("a floor without a picture is a choice of its own, by button and by [ and ]", async () => {
+test("a floor without a picture shows its nearest pictured level, the picker's only choice", async () => {
   await open("/fixture-land?x=150&y=150&res=0.5&floor=attic.2");
-  await expect.element(dialog()).toBeVisible();
-  await expect
-    .element(dialog())
-    .toHaveAccessibleDescription(fill(en.interior.description, { number: 2, total: 2 }));
-  await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true");
-  await expect.element(page.getByText(en.interior.missing)).toBeVisible();
-  // Never the mapped floor's picture in its place.
-  await expect.element(picture(1)).not.toBeInTheDocument();
-  await expect.element(registrations()).toHaveTextContent(registered(["floorDown"]));
+  // The map can draw only a level with a picture: the attic's top floor has none.
+  await expect.element(ground(1)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(upstairs(2)).not.toBeInTheDocument();
+  expect(param("floor")).toBe("attic.2");
+  blur();
+  await expect.element(registrations()).toHaveTextContent(registered(PAGE_KEYS));
   await userEvent.keyboard("[[");
-  await expect.poll(() => param("floor")).toBe("attic.1");
-  await expect.element(picture(1)).toBeVisible();
-  await expect.element(page.getByText(en.interior.missing)).not.toBeInTheDocument();
-  await userEvent.keyboard("]");
-  await expect.poll(() => param("floor")).toBe("attic.2");
-  await expect.element(page.getByText(en.interior.missing)).toBeVisible();
-  await floorButton(1).click();
-  await expect.poll(() => param("floor")).toBe("attic.1");
-  await floorButton(2).click();
-  await expect.poll(() => param("floor")).toBe("attic.2");
+  await quiet();
+  expect(param("floor")).toBe("attic.2");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("an interior without any picture still has floor buttons and [ and ]", async () => {
+test("an interior without any picture shows no level picker and takes no floor keys", async () => {
   await open("/fixture-land?x=150&y=200&res=0.5&floor=vault.1");
-  await expect.element(dialog()).toBeVisible();
-  // Lowest first: the cellar below is floor 1.
-  await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true");
-  await expect.element(page.getByText(en.interior.missing)).toBeVisible();
+  await expect
+    .element(page.getByRole("group", { name: en.interior.levels }))
+    .not.toBeInTheDocument();
+  blur();
+  await expect.element(registrations()).toHaveTextContent(registered(PAGE_KEYS));
   await userEvent.keyboard("[[");
-  await expect.poll(() => param("floor")).toBe("vault.2");
-  await expect.element(floorButton(1)).toHaveAttribute("aria-pressed", "true");
-  await expect.element(page.getByText(en.interior.missing)).toBeVisible();
-  await floorButton(2).click();
-  await expect.poll(() => param("floor")).toBe("vault.1");
+  await quiet();
+  expect(param("floor")).toBe("vault.1");
 });
 
-test("[ and ] switch floors inside the dialog and Escape leaves the selected place", async () => {
+test("[ and ] step the floors from the level picker and keep the selected place", async () => {
   await open(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
-  await expect.element(dialog("Entrance")).toBeVisible();
-  await expect.element(floorButton(1)).toHaveAttribute("aria-pressed", "true");
-  floorButton(1).element().focus();
-  await expect.element(floorButton(1)).toHaveFocus();
-  await expect.element(registrations()).toHaveTextContent(registered(["floorUp"]));
+  await expect.element(ground(1)).toHaveAttribute("aria-pressed", "true");
+  ground(1).element().focus();
+  await expect.element(ground(1)).toHaveFocus();
+  await expect
+    .element(registrations())
+    .toHaveTextContent(registered(["close", "floorUp", "markFound", ...PAGE_KEYS]));
   const entries = history.length;
   await userEvent.keyboard("]");
   await expect.poll(() => param("floor")).toBe("house.2");
-  // The plan keeps its name on every level.
-  await expect.element(dialog("Entrance")).toBeVisible();
-  await expect.element(floorButton(1)).toHaveAttribute("aria-pressed", "false");
-  await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true");
-  await expect.element(registrations()).toHaveTextContent(registered(["floorDown"]));
+  await expect.element(ground(1)).toHaveAttribute("aria-pressed", "false");
+  await expect.element(upstairs(2)).toHaveAttribute("aria-pressed", "true");
   await userEvent.keyboard("]");
   expect(param("floor")).toBe("house.2");
   await userEvent.keyboard("[[");
   await expect.poll(() => param("floor")).toBe("house.1");
-  await expect.element(floorButton(1)).toHaveAttribute("aria-pressed", "true");
-  await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "false");
   await userEvent.keyboard("[[");
   expect(param("floor")).toBe("house.1");
   expect(history.length).toBe(entries);
-  expect(param("sel")).toBe(DOOR);
-
-  await expect.element(floorButton(1)).toHaveFocus();
-  await userEvent.keyboard("{Escape}");
-  await expect.element(dialog("Entrance")).not.toBeInTheDocument();
-  await expect.poll(() => param("floor")).toBeNull();
   expect(param("sel")).toBe(DOOR);
   await expect.element(card()).toBeVisible();
 });
@@ -438,28 +418,6 @@ test("each shortcut is registered once, and the controls name their keys", async
     .toHaveAttribute("aria-keyshortcuts", "?");
 });
 
-test("page shortcuts leave the view, journal, and phone filters alone inside a floor plan", async () => {
-  await page.viewport(390, 844);
-  await mount(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
-  await expect.element(dialog("Entrance")).toBeVisible();
-  const url = location.search;
-  await userEvent.keyboard("lqf/?{Control>}k{/Control}");
-  await expect.element(dialog("Entrance")).toBeVisible();
-  await expect
-    .element(page.getByRole("dialog", { name: en.shortcuts.heading }))
-    .not.toBeInTheDocument();
-  await userEvent.keyboard("{Escape}");
-  await expect.element(dialog("Entrance")).not.toBeInTheDocument();
-  await expect
-    .element(page.getByRole("button", { name: en.filters.heading }))
-    .toHaveAttribute("aria-expanded", "false");
-  await expect
-    .element(page.getByRole("button", { name: en.quests.heading, exact: true }))
-    .toHaveAttribute("aria-expanded", "false");
-  expect(param("x")).toBe(new URLSearchParams(url).get("x"));
-  await expect.element(field()).not.toHaveFocus();
-});
-
 test("desktop F leaves the phone filters closed when the viewport narrows", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(registrations()).toHaveTextContent(registered(PAGE_KEYS));
@@ -494,25 +452,20 @@ test("deselecting a place with the keyboard returns focus to the map", async () 
   await expect.element(map()).toHaveFocus();
 });
 
-const levelButton = (number: number) =>
-  page
-    .getByRole("group", { name: en.interior.levels })
-    .getByRole("button", { name: fill(en.interior.level, { number }) });
-
 test("with indoor maps [ and ] step the levels of the plan in view, without a dialog", async () => {
   localStorage.setItem("atlas.interiorsOnMap", "true");
   await open("/fixture-land?x=-100&y=-150&res=0.5");
-  await expect.element(levelButton(1)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(ground(1)).toHaveAttribute("aria-pressed", "true");
   blur();
   await expect.element(registrations()).toHaveTextContent(registered(["floorUp", ...PAGE_KEYS]));
   await userEvent.keyboard("]");
   await expect.poll(() => param("floor")).toBe("house.2");
-  await expect.element(levelButton(2)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(upstairs(2)).toHaveAttribute("aria-pressed", "true");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   // "[[" types one "[", as the keyboard syntax escapes it.
   await userEvent.keyboard("[[");
   await expect.poll(() => param("floor")).toBe("house.1");
-  await expect.element(levelButton(1)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(ground(1)).toHaveAttribute("aria-pressed", "true");
   // The floor keys sit beside the World Map key, Space, and leave the page where it is.
   expect(location.pathname).toBe("/fixture-land");
 });
@@ -520,7 +473,7 @@ test("with indoor maps [ and ] step the levels of the plan in view, without a di
 test("with indoor maps [ and ] leave the level alone while the shortcut list is open", async () => {
   localStorage.setItem("atlas.interiorsOnMap", "true");
   await open("/fixture-land?x=-100&y=-150&res=0.5");
-  await expect.element(levelButton(1)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(ground(1)).toHaveAttribute("aria-pressed", "true");
   map().element().focus();
   await userEvent.keyboard("?");
   await expect.element(page.getByRole("dialog", { name: en.shortcuts.heading })).toBeVisible();
@@ -533,7 +486,7 @@ test("with indoor maps [ and ] leave the level alone while the shortcut list is 
 test("with indoor maps a pan off the plan drops its level from the URL", async () => {
   localStorage.setItem("atlas.interiorsOnMap", "true");
   await open("/fixture-land?x=-100&y=-150&res=0.5&floor=house.2");
-  await expect.element(levelButton(2)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(upstairs(2)).toHaveAttribute("aria-pressed", "true");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await expect.poll(() => map().element().querySelector("canvas")).not.toBeNull();
   map().element().focus({ preventScroll: true });
@@ -547,12 +500,11 @@ test("with indoor maps a pan off the plan drops its level from the URL", async (
 test("with indoor maps a link to a level flies to its plan and shows that level", async () => {
   localStorage.setItem("atlas.interiorsOnMap", "true");
   await open("/fixture-land?x=100&y=50&res=0.5&floor=house.2");
-  await expect.element(levelButton(2)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(upstairs(2)).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => Math.abs(Number(param("x")) + 100)).toBeLessThan(5);
   expect(param("floor")).toBe("house.2");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  await expectHover(levelButton(1));
-  await expectHover(page.getByRole("button", { name: en.interior.openPlan }));
+  await expectHover(ground(1));
   await expectHover(page.getByText(en.interior.onMap, { exact: true }));
 });
 

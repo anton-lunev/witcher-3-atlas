@@ -11,11 +11,9 @@ import {
   indoorAt,
   indoorLevel,
   levelShown,
-  layoutPlan,
   levelFloor,
   levelNumber,
   nearestLevel,
-  levelOfFloor,
   pictureStem,
   planAt,
   plansOf,
@@ -35,18 +33,46 @@ import {
 
 const id = (text: string): FloorId => Schema.decodeSync(FloorId)(text);
 
-test("level visibility and badges distinguish drawn levels, undrawn plans and missing pictures", () => {
+test("a pin's badge shows only when its floor is not the one drawn at its spot", () => {
   const plans = index(PICTURELESS_INTERIORS);
-  const mapped = indoorAt(plans, id("attic.1"))!;
-  const missing = indoorAt(plans, id("attic.2"))!;
+  // a building without entrances: its lowest floor is the ground floor
+  const ground = indoorAt(plans, id("attic.1"))!;
+  const upstairs = indoorAt(plans, id("attic.2"))!;
+  const cave = indoorAt(INDEX, id("east.t"))!;
+  expect([ground.place, upstairs.place, cave.place]).toEqual(["ground", "above", "below"]);
   expect(levelShown(undefined, new Map())).toEqual({ hidden: false, badge: undefined });
-  expect(levelShown(mapped, new Map())).toEqual({ hidden: false, badge: 1 });
-  expect(levelShown(mapped, new Map([[mapped.plan, 0]]))).toEqual({
+  // nothing drawn: the surface is what the map shows, so only floors off the ground say so
+  expect(levelShown(ground, new Map())).toEqual({ hidden: false, badge: undefined });
+  expect(levelShown(upstairs, new Map())).toEqual({
+    hidden: false,
+    badge: { number: 2, place: "above" },
+  });
+  expect(levelShown(cave, new Map())).toEqual({
+    hidden: false,
+    badge: { number: 1, place: "below" },
+  });
+  // its own level drawn: no badge
+  expect(levelShown(ground, new Map([[ground.plan, 0]]))).toEqual({
     hidden: false,
     badge: undefined,
   });
-  expect(levelShown(mapped, new Map([[mapped.plan, 1]]))).toEqual({ hidden: true, badge: 1 });
-  expect(levelShown(missing, new Map([[missing.plan, 0]]))).toEqual({ hidden: false, badge: 2 });
+  expect(levelShown(cave, new Map([[cave.plan, 0]]))).toEqual({ hidden: false, badge: undefined });
+  // another level drawn: hidden, and a floor without a picture shows with its badge
+  expect(levelShown(ground, new Map([[ground.plan, 1]]))).toEqual({
+    hidden: true,
+    badge: { number: 1, place: "ground" },
+  });
+  expect(levelShown(upstairs, new Map([[upstairs.plan, 0]]))).toEqual({
+    hidden: false,
+    badge: { number: 2, place: "above" },
+  });
+});
+
+test("a building's ground floor is the level of its lowest entrance", () => {
+  const house = findPlan(INDEX, id("house.2"));
+  expect(house?.entrances.map(({ level }) => level)).toEqual([0]);
+  expect(indoorAt(INDEX, id("house.1"))?.place).toBe("ground");
+  expect(indoorAt(INDEX, id("house.2"))?.place).toBe("above");
 });
 
 // Three pieces of one cave side by side, 30 m pictures at 0.125 m per pixel (240 px), at three
@@ -162,7 +188,7 @@ test("side by side pieces make one level, lowest first; stacked floors make one 
     ["house.1"],
     ["house.2"],
   ]);
-  expect(house === undefined ? -1 : levelOfFloor(house, id("house.2"))).toBe(1);
+  expect(indoorLevel(INDEX, id("house.2"))?.level).toBe(1);
 });
 
 test("a small piece inside another's loose box is not a floor above it", () => {
@@ -189,31 +215,6 @@ test("a plan gathers every linked entrance pin within reach of any of its pieces
   ]);
   expect(entrances("mine.t")).toEqual([["fixture-land/Entrance/shaft", 0]]);
   expect(entrances("house.2")).toEqual([["fixture-land/Entrance/door", 0]]);
-});
-
-test("the layout places each piece by its world position, north up for a cave", () => {
-  const cave = findPlan(INDEX, id("west.t"));
-  const layout = cave === undefined ? undefined : layoutPlan(cave.levels.flat());
-  expect([layout?.width, layout?.height]).toEqual([464, 480]);
-  expect(
-    layout?.pieces.map(({ floor, left, top, rotate }) => [floor.id, left, top, rotate]),
-  ).toEqual([
-    ["deep.t", 224, 0, 0],
-    ["west.t", 0, 240, 0],
-    ["east.t", 224, 240, 0],
-  ]);
-  expect(layout?.toPixel({ x: 30, y: 0 })).toEqual({ u: 360, v: 360 });
-});
-
-test("the layout turns with a building, so its pictures stay upright", () => {
-  const house = findPlan(INDEX, id("house.1"));
-  const layout = house === undefined ? undefined : layoutPlan(house.levels.flat());
-  expect(layout?.pieces.map(({ rotate }) => rotate)).toEqual([0, 0]);
-  expect([layout?.width, layout?.height]).toEqual([64, 64]);
-  expect(layout?.pieces.map(({ left, top }) => [Math.round(left), Math.round(top)])).toEqual([
-    [8, 8],
-    [0, 0],
-  ]);
 });
 
 test("the extractor's levels replace the box rule, and its joined pictures attach to their level", () => {
@@ -245,7 +246,12 @@ test("the extractor's levels replace the box rule, and its joined pictures attac
     "plans-0/deep-0.webp",
     undefined,
   ]);
-  expect(indoorLevel(withLevels, id("east.t"))).toEqual({ plan, level: 1, number: 2 });
+  expect(indoorLevel(withLevels, id("east.t"))).toEqual({
+    plan,
+    level: 1,
+    number: 2,
+    place: "below",
+  });
   expect(indoorLevel(withLevels, id("nowhere"))).toBeUndefined();
   expect(
     plan === undefined ? [] : [levelFloor(plan, 0), levelFloor(plan, 1), levelFloor(plan, 2)],
@@ -300,7 +306,7 @@ test("floors without a picture are choices of their own, by height among the lev
       ? []
       : ["tower.1", "tower.2", "tower.3", "tower.4"].map((f) => stopOf(plan, id(f))),
   ).toEqual([0, 1, 2, 3]);
-  // The second picture is the third floor, as the dialog numbers it.
+  // The second picture is the third floor, as the level picker numbers it.
   expect(plan === undefined ? [] : [levelNumber(plan, 0), levelNumber(plan, 1)]).toEqual([1, 3]);
   // The map draws a floor without a picture as its nearest picture level, the lower on a tie.
   expect(
@@ -309,8 +315,18 @@ test("floors without a picture are choices of their own, by height among the lev
       : ["tower.1", "tower.2", "tower.3", "tower.4"].map((f) => nearestLevel(plan, id(f))),
   ).toEqual([0, 0, 1, 1]);
   // A pin on a floor without a picture has no level the map draws, and keeps its floor's number.
-  expect(indoorLevel(tower, id("tower.2"))).toEqual({ plan, level: undefined, number: 2 });
-  expect(indoorLevel(tower, id("tower.3"))).toEqual({ plan, level: 1, number: 3 });
+  expect(indoorLevel(tower, id("tower.2"))).toEqual({
+    plan,
+    level: undefined,
+    number: 2,
+    place: "above",
+  });
+  expect(indoorLevel(tower, id("tower.3"))).toEqual({
+    plan,
+    level: 1,
+    number: 3,
+    place: "above",
+  });
 
   const pictureless = index(PICTURELESS_INTERIORS);
   expect(findPlan(pictureless, id("attic.2"))?.stops).toEqual([

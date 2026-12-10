@@ -7,7 +7,7 @@ import "../../src/index.css";
 import { TEXT_BUTTON } from "../../src/ui/classes.ts";
 import { DOOR, openRegion, prepare } from "../agent/fixture.ts";
 import { fill } from "../browser.ts";
-import { card, field, floorButton, pinFilter, restoreUrl } from "../open-app.ts";
+import { card, field, levelButton, pinFilter, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
 import {
   composite,
@@ -153,11 +153,13 @@ test("the shortcut opener's focus outline, which lies on the map", async () => {
   });
 });
 
-test("a pressed text button in a dialog", async () => {
+test("the level picker's pressed and resting floor numbers", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
-  await expect.element(floorButton(1)).toHaveAttribute("aria-pressed", "true");
-  const label = textElement(floorButton(1).element(), fill(en.interior.floor, { number: 1 }));
-  expectText("text button label, aria-pressed in a dialog", label);
+  const ground = levelButton(fill(en.interior.levelGround, { number: 1 }));
+  const upstairs = levelButton(fill(en.interior.levelAbove, { number: 2 }));
+  await expect.element(ground).toHaveAttribute("aria-pressed", "true");
+  expectText("level button number, aria-pressed", textElement(ground.element(), "1"));
+  expectText("level button number, at rest", textElement(upstairs.element(), "2"));
 });
 
 test("a disabled text button", async () => {
