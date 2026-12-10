@@ -2,8 +2,10 @@ import { expect, test } from "vitest";
 import { layerPixel } from "../../src/map/layer-pixel.ts";
 import type { MapSettings } from "../../tools/extract/map-settings.ts";
 import {
+  artworkOffsetOf,
   boundsOf,
   type GameTile,
+  onWorld,
   parseTilePath,
   planOutdoor,
   planRegional,
@@ -150,4 +152,21 @@ test("a world point lands on the pixel the calibration section lists", () => {
   expect(layerPixel(minimap, DOWNWARREN).x).toBeCloseTo(15725.267, 3);
   expect(layerPixel(minimap, DOWNWARREN).y).toBeCloseTo(12673.583, 3);
   expect(layerPixel(painted, { x: -4312.5, y: 4312.5 })).toEqual({ x: 0, y: 0 });
+});
+
+test("a layer whose artwork stands off the world has its origin moved back, and a pixel lands on the world point it shows", () => {
+  const plan = planOutdoor(VELEN, [outdoor(18, 15)]);
+  if (plan === undefined) throw new Error("Expected a plan");
+  const offset = artworkOffsetOf("velen-novigrad", "outdoor");
+  expect(offset).toEqual({ east: -1.88, north: 1.78 });
+  const moved = onWorld(plan, offset);
+  expect(moved.origin).toEqual({ x: -4312.5 + 1.88, y: 4312.5 - 1.78 });
+  // A roof the artwork draws 1.88 m west and 1.78 m north of its building now has the building's pixel.
+  const building = { x: 120, y: -40 };
+  const roof = { x: building.x - 1.88, y: building.y + 1.78 };
+  const before = layerPixel(plan, roof);
+  const after = layerPixel(moved, building);
+  expect(after.x).toBeCloseTo(before.x, 9);
+  expect(after.y).toBeCloseTo(before.y, 9);
+  expect(onWorld(plan, artworkOffsetOf("skellige", "outdoor"))).toBe(plan);
 });
