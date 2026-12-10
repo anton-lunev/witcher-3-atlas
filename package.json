@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && node tools/route-pages.ts",
-    "deploy": "pnpm run build && node tools/validate-dist.ts --deploy && wrangler deploy",
+    "deploy": "vite build --mode public && node tools/route-pages.ts && node tools/validate-dist.ts --deploy && wrangler deploy",
     "preview": "vite preview --port 4173 --strictPort",
     "test:e2e": "playwright test",
     "typecheck": "effect-tsgo tsc -p tsconfig.json",
