@@ -35,6 +35,12 @@ test("each route becomes a copy of index.html", () => {
     expect(readFileSync(join(dir, name), "utf8")).toBe(INDEX);
 });
 
+test("the deployed build has no Design page, so /design is the host's 404", () => {
+  const dir = dist(["fixture-land"]);
+  expect(writeRoutePages(dir, { design: false })).toEqual(["about.html", "fixture-land.html"]);
+  expect(readdirSync(dir)).not.toContain("design.html");
+});
+
 test("a region that would shadow another route or file is refused, and nothing is written", () => {
   for (const id of [
     "about",
