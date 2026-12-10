@@ -3,10 +3,22 @@ import Feature, { type FeatureLike } from "ol/Feature";
 import type MapBrowserEvent from "ol/MapBrowserEvent";
 import type OlMap from "ol/Map";
 import { getHeight, getWidth } from "ol/extent";
+import type { Coordinate } from "ol/coordinate";
 import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
+import { inView } from "ol/layer/Layer";
+import VectorLayer from "ol/layer/Vector";
 import { unByKey } from "ol/Observable";
+import { getUid } from "ol/util";
 import type { Pixel } from "ol/pixel";
+import { getPixelIndexArray } from "ol/render/canvas/ExecutorGroup";
+import type ImageStyle from "ol/style/Image";
+import type Style from "ol/style/Style";
+import {
+  apply as applyTransform,
+  compose as composeTransform,
+  create as createTransform,
+} from "ol/transform";
 import { FloorId, type Feature as AtlasFeature, type FeatureId } from "../data/schema.ts";
 import {
   PIN_OVERLAY,
@@ -15,6 +27,7 @@ import {
   clusterMembers,
   isStackResolution,
   nameShown,
+  pinsNear,
   setLayerHover,
   withinRestingSprite,
 } from "./features.ts";
@@ -120,27 +133,171 @@ interface PinHit {
   readonly layer: BaseLayer;
 }
 
+const HIT_SIZE = 2 * HIT_TOLERANCE + 1;
+
+type HitImage = ReturnType<ImageStyle["getHitDetectionImage"]>;
+
+// An image's alpha as OpenLayers' hit detection draws it, kept per image and drawn size.
+interface Mask {
+  readonly alpha: Uint8ClampedArray;
+  readonly width: number;
+  readonly height: number;
+}
+
+const masks = new WeakMap<HitImage, Map<string, Mask>>();
+let taintWarned = false;
+
+// A cross-origin image cannot be read back: its whole box counts, as OpenLayers treats it.
+function alphaOf(context: CanvasRenderingContext2D, canvas: HTMLCanvasElement): Uint8ClampedArray {
+  try {
+    return context
+      .getImageData(0, 0, canvas.width, canvas.height)
+      .data.filter((_, at) => at % 4 === 3);
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "SecurityError")) throw error;
+    if (!taintWarned) console.warn("a cross-origin pin image: hits use its whole box", error);
+    taintWarned = true;
+    return new Uint8ClampedArray(canvas.width * canvas.height).fill(255);
+  }
+}
+
+function maskOf(
+  source: HitImage,
+  [originX, originY, width, height]: readonly [number, number, number, number],
+  scaleX: number,
+  scaleY: number,
+): Mask {
+  const key = `${originX},${originY},${width},${height},${scaleX},${scaleY}`;
+  const known = masks.get(source)?.get(key);
+  if (known !== undefined) return known;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.ceil(width * scaleX));
+  canvas.height = Math.max(1, Math.ceil(height * scaleY));
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (context === null) throw new Error("a canvas without a 2d context");
+  context.drawImage(source, originX, originY, width, height, 0, 0, width * scaleX, height * scaleY);
+  const mask = {
+    alpha: alphaOf(context, canvas),
+    width: canvas.width,
+    height: canvas.height,
+  };
+  masks.set(source, (masks.get(source) ?? new Map<string, Mask>()).set(key, mask));
+  return mask;
+}
+
+// OpenLayers' pixel test for one pin (ol 10.11.0 Executor): any pixel its images draw within
+// HIT_TOLERANCE of the pointer, read from masks so a GPU canvas is read back once per image.
+function drawnNear(
+  styles: ReadonlyArray<Style>,
+  pin: FeatureLike,
+  coordinate: Coordinate,
+  resolution: number,
+  rotation: number,
+): boolean {
+  const [x = 0, y = 0] = coordinate;
+  const transform = composeTransform(
+    createTransform(),
+    HIT_TOLERANCE + 0.5,
+    HIT_TOLERANCE + 0.5,
+    1 / resolution,
+    -1 / resolution,
+    -rotation,
+    -x,
+    -y,
+  );
+  const placed = styles.flatMap((style) => {
+    const geometry = style.getGeometryFunction()(pin);
+    const image = style.getImage();
+    const anchor = image?.getAnchor();
+    const origin = image?.getOrigin();
+    const size = image?.getSize();
+    if (!(geometry instanceof Point) || !image || !anchor || !origin || !size) return [];
+    const source = image.getHitDetectionImage();
+    const [scaleX = 1, scaleY = 1] = image.getScaleArray();
+    const [anchorX = 0, anchorY = 0] = anchor;
+    const [originX = 0, originY = 0] = origin;
+    const [centreX = 0, centreY = 0] = applyTransform(transform, geometry.getCoordinates().slice());
+    const width = Math.min(size[0] ?? 0, source.width - originX);
+    const height = Math.min(size[1] ?? 0, source.height - originY);
+    return [
+      {
+        mask: maskOf(source, [originX, originY, width, height], scaleX, scaleY),
+        left: Math.round(centreX - anchorX * scaleX),
+        top: Math.round(centreY - anchorY * scaleY),
+      },
+    ];
+  });
+  return getPixelIndexArray(HIT_TOLERANCE).some((index) => {
+    const at = (index - 3) / 4;
+    const column = at % HIT_SIZE;
+    const row = Math.floor(at / HIT_SIZE);
+    return placed.some(({ mask, left, top }) => {
+      const maskX = column - left;
+      const maskY = row - top;
+      return (
+        maskX >= 0 &&
+        maskY >= 0 &&
+        maskX < mask.width &&
+        maskY < mask.height &&
+        (mask.alpha[maskY * mask.width + maskX] ?? 0) > 0
+      );
+    });
+  });
+}
+
+const zIndexOf = (styles: ReadonlyArray<Style>): number =>
+  Math.max(0, ...styles.map((style) => style.getZIndex() ?? 0));
+
 // A hit counts only within the unselected sprite: the selected one also holds the glow,
 // and a click on that glow is meant for whatever lies under it (docs/ui.md section 12).
-function pinAt(map: OlMap, pixel: Pixel): PinHit | undefined {
-  let nearest: PinHit | undefined;
+export function pinAt(map: OlMap, pixel: Pixel): PinHit | undefined {
+  const view = map.getView();
+  const viewState = view.getState();
+  const coordinate = map.getCoordinateFromPixel(pixel);
+  if (coordinate === null) return undefined;
+  let nearest: (PinHit & { readonly zIndex: number; readonly order: number }) | undefined;
   let nearestDistanceSq = Number.POSITIVE_INFINITY;
-  map.forEachFeatureAtPixel(
-    pixel,
-    (pin, layer) => {
+  // The top layer first, as OpenLayers draws and hit-tests them, so a tie goes to the top pin.
+  const layers = map
+    .getLayerGroup()
+    .getLayerStatesArray()
+    .filter((state) => inView(state, viewState) && isPinLayer(state.layer))
+    .toSorted((one, other) => (one.zIndex ?? 0) - (other.zIndex ?? 0))
+    .toReversed();
+  for (const { layer } of layers) {
+    if (!(layer instanceof VectorLayer)) continue;
+    const style = layer.getStyleFunction();
+    const near = pinsNear(
+      layer,
+      coordinate,
+      viewState.resolution,
+      viewState.rotation,
+      HIT_TOLERANCE,
+    );
+    for (const pin of near) {
       const offset = offsetOf(map, pixel, pin);
-      if (offset === undefined) return;
+      if (offset === undefined) continue;
       const [dx, dy] = offset;
-      if (!withinRestingSprite(layer, pin, dx, dy, HIT_TOLERANCE)) return;
       const distanceSq = dx * dx + dy * dy;
-      if (distanceSq < nearestDistanceSq) {
-        nearest = { pin, layer };
-        nearestDistanceSq = distanceSq;
-      }
-    },
-    { hitTolerance: HIT_TOLERANCE, layerFilter: isPinLayer },
-  );
-  return nearest;
+      if (distanceSq > nearestDistanceSq) continue;
+      if (!withinRestingSprite(layer, pin, dx, dy, HIT_TOLERANCE)) continue;
+      const styles = [style?.(pin, viewState.resolution) ?? []].flat();
+      const zIndex = zIndexOf(styles);
+      // OpenLayers draws by z-index, then in creation order; on a tie the pin drawn on top wins.
+      const order = Number(getUid(pin));
+      if (
+        distanceSq === nearestDistanceSq &&
+        (nearest?.layer !== layer ||
+          zIndex < nearest.zIndex ||
+          (zIndex === nearest.zIndex && order < nearest.order))
+      )
+        continue;
+      if (!drawnNear(styles, pin, coordinate, viewState.resolution, viewState.rotation)) continue;
+      nearest = { pin, layer, zIndex, order };
+      nearestDistanceSq = distanceSq;
+    }
+  }
+  return nearest === undefined ? undefined : { pin: nearest.pin, layer: nearest.layer };
 }
 
 function clusterTarget(map: OlMap, cluster: FeatureLike): ClusterTarget {
