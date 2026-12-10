@@ -4,7 +4,16 @@ import type { Cr2wChunk, Resource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
 import type { QuestStartPin } from "../../src/data/schema.ts";
 import type { Game } from "./game.ts";
-import { type QuestGraphs, blockKey, graphOf, readQuestGraphs } from "./quest-graph.ts";
+import {
+  type GraphPlace,
+  type QuestGraphs,
+  blockKey,
+  graphOf,
+  nextPlaces,
+  placeId,
+  previousPlaces,
+  readQuestGraphs,
+} from "./quest-graph.ts";
 import { type StoredFields, chunkFields, chunkOf } from "./stored-fields.ts";
 
 /** A script block that marks where a quest starts, and the quest it belongs to. */
@@ -542,17 +551,19 @@ function nearestBack<T>(
   passes: (key: string) => boolean = () => true,
 ): ReadonlyArray<T> {
   const seen = new Set(starts);
-  let frontier = [...starts];
+  const tried = new Set(starts);
+  let frontier: ReadonlyArray<GraphPlace> = starts.map((key) => ({ key, callers: [] }));
   for (let depth = 0; frontier.length > 0 && depth < MAX_WALK_DEPTH; depth++) {
     const hits: Array<T> = [];
-    const next: Array<string> = [];
-    for (const key of frontier.toSorted(Order.String)) {
-      for (const { from } of graphs.previous(key)) {
-        if (seen.has(from)) continue;
-        seen.add(from);
-        if (!passes(from)) continue;
-        hits.push(...found(from));
-        next.push(from);
+    const next: Array<GraphPlace> = [];
+    for (const place of frontier.toSorted(Order.mapInput(Order.String, placeId))) {
+      for (const back of previousPlaces(graphs, place)) {
+        if (seen.has(placeId(back))) continue;
+        seen.add(placeId(back));
+        if (!passes(back.key)) continue;
+        if (!tried.has(back.key)) hits.push(...found(back.key));
+        tried.add(back.key);
+        next.push(back);
       }
     }
     if (hits.length > 0) return hits;
@@ -627,15 +638,15 @@ export function readStartWalks(
     const blocks = own.get(quest) ?? new Set<string>();
     const downstream = (key: string): boolean => {
       const seen = new Set([key]);
-      let frontier = [key];
+      let frontier: ReadonlyArray<GraphPlace> = [{ key, callers: [] }];
       while (frontier.length > 0 && seen.size < MAX_DOWNSTREAM_BLOCKS) {
-        const next: Array<string> = [];
+        const next: Array<GraphPlace> = [];
         for (const each of frontier) {
-          for (const { from } of graphs.previous(each)) {
-            if (blocks.has(from)) return true;
-            if (seen.has(from)) continue;
-            seen.add(from);
-            next.push(from);
+          for (const back of previousPlaces(graphs, each)) {
+            if (blocks.has(back.key)) return true;
+            if (seen.has(placeId(back))) continue;
+            seen.add(placeId(back));
+            next.push(back);
           }
         }
         frontier = next;
@@ -719,15 +730,17 @@ export function readActivationSteps(
   }
   const steps = new Map<string, number>();
   const seen = new Set(roots);
-  let frontier = roots;
+  let frontier: ReadonlyArray<GraphPlace> = roots.map((key) => ({ key, callers: [] }));
   for (let step = 1; frontier.length > 0; step++) {
-    const next: Array<string> = [];
-    for (const key of frontier) {
-      for (const { to } of graphs.next(key)) {
-        if (seen.has(to)) continue;
-        seen.add(to);
+    const next: Array<GraphPlace> = [];
+    for (const place of frontier) {
+      for (const to of nextPlaces(graphs, place)) {
+        if (seen.has(placeId(to))) continue;
+        seen.add(placeId(to));
         next.push(to);
-        for (const quest of activates.get(to) ?? []) if (!steps.has(quest)) steps.set(quest, step);
+        for (const quest of activates.get(to.key) ?? []) {
+          if (!steps.has(quest)) steps.set(quest, step);
+        }
       }
     }
     frontier = next;
@@ -830,11 +843,15 @@ export function readObjectiveSteps(
       )
       .map((chunk) => blockKey(home, chunk.index))
       .filter((key) => graphs.block(key) !== undefined);
-    const nextOf = (key: string): ReadonlyArray<string> =>
-      graphs
-        .next(key)
-        .map(({ to }) => to)
-        .filter((to) => allowed.has(fileOf(to)));
+    // A walk's places, by `placeId`: a shared graph played twice is walked once for each play.
+    const places = new Map<string, GraphPlace>(seeds.map((key) => [key, { key, callers: [] }]));
+    const nextOf = (id: string): ReadonlyArray<string> =>
+      nextPlaces(graphs, places.get(id) ?? { key: id, callers: [] })
+        .filter((to) => allowed.has(fileOf(to.key)))
+        .map((to) => {
+          places.set(placeId(to), to);
+          return placeId(to);
+        });
     // Depth-first from the seeds: a connection to a block still on the walk closes a loop and is
     // dropped; the finish order, reversed, is a topological order of the rest.
     const state = new Map<string, "open" | "done">();
@@ -868,9 +885,14 @@ export function readObjectiveSteps(
       const at = depth.get(key) ?? 0;
       for (const to of forward.get(key) ?? []) depth.set(to, Math.max(depth.get(to) ?? 0, at + 1));
     }
+    const deepestAt = new Map<string, number>();
+    for (const [id, at] of depth) {
+      const key = places.get(id)?.key ?? id;
+      deepestAt.set(key, Math.max(deepestAt.get(key) ?? 0, at));
+    }
     const reached = new Map<string, number>();
     for (const [entry, blocks] of entries) {
-      const deepest = Math.max(-1, ...blocks.map((key) => depth.get(key) ?? -1));
+      const deepest = Math.max(-1, ...blocks.map((key) => deepestAt.get(key) ?? -1));
       if (deepest >= 0) reached.set(entry, deepest);
     }
     if (reached.size > 0) steps.set(quest, reached);
