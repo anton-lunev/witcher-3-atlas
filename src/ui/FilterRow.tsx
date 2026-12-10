@@ -29,6 +29,7 @@ export function FilterRow(props: {
   readonly name: string;
   readonly ariaLabel?: string;
   readonly number?: number;
+  readonly found?: number | undefined;
   readonly hideCount?: boolean;
   readonly shown: boolean;
   readonly icon?: ReactNode;
@@ -37,17 +38,27 @@ export function FilterRow(props: {
   const { t, i18n } = useTranslation();
   const count = props.hideCount === true ? undefined : props.number;
   const number = count === undefined ? undefined : formatNumber(count, i18n.language);
+  const found =
+    props.found === undefined || props.found === 0
+      ? undefined
+      : formatNumber(props.found, i18n.language);
   return (
     <Toggle
       pressed={props.shown}
       aria-label={
         props.ariaLabel ??
-        (number === undefined ? props.name : t("filters.option", { name: props.name, number }))
+        (number === undefined || found !== undefined
+          ? props.name
+          : t("filters.option", { name: props.name, number }))
       }
       aria-description={
-        props.ariaLabel === undefined || count === undefined || number === undefined
+        count === undefined || number === undefined
           ? undefined
-          : t("filters.pinCount", { count, number })
+          : found !== undefined
+            ? t("progress.foundDescription", { found, total: number })
+            : props.ariaLabel === undefined
+              ? undefined
+              : t("filters.pinCount", { count, number })
       }
       onPressedChange={props.onToggle}
       onPointerEnter={({ currentTarget }) => {
@@ -78,7 +89,7 @@ export function FilterRow(props: {
           aria-hidden="true"
           className="min-w-5 shrink-0 rounded-sm border border-w3-frame bg-w3-panel px-1 text-center text-base leading-5 text-w3-sub tabular-nums group-aria-pressed/filter:text-w3-body"
         >
-          {number}
+          {found === undefined ? number : t("progress.foundCount", { found, total: number })}
         </span>
       )}
     </Toggle>

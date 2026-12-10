@@ -1,6 +1,7 @@
 import { Array as Arr } from "effect";
 import { textOf } from "../data/names.ts";
 import type {
+  Expansion,
   FeatureId,
   FloorId,
   ObjectiveId,
@@ -9,6 +10,7 @@ import type {
   QuestIndex,
   QuestLocation,
   QuestObjective,
+  QuestStartPin,
   QuestType,
   StringId,
   StringsFile,
@@ -25,6 +27,9 @@ export interface Marker {
   readonly conditional: boolean;
   readonly floorId: FloorId | undefined;
   readonly featureId: FeatureId | undefined;
+  readonly found?: boolean;
+  // A start's map pin.
+  readonly pin?: QuestStartPin;
 }
 
 export interface FloorOwner {
@@ -76,7 +81,8 @@ function sameMarker(left: Marker, right: Marker): boolean {
     left.radius === right.radius &&
     left.conditional === right.conditional &&
     left.floorId === right.floorId &&
-    left.featureId === right.featureId
+    left.featureId === right.featureId &&
+    left.pin === right.pin
   );
 }
 
@@ -133,12 +139,21 @@ export function markersOf(
   return Arr.dedupeWith(markers, sameMarker);
 }
 
+// The quest-available pin of each expansion, for a start whose marker names none.
+const EXPANSION_PIN: Readonly<Record<Expansion, QuestStartPin>> = {
+  base: "QuestAvailable",
+  "hearts-of-stone": "QuestAvailableHoS",
+  "blood-and-wine": "QuestAvailableBaW",
+};
+
 function startMarkers(quest: Quest): ReadonlyArray<Marker> {
-  return markersOf(
-    quest.id,
-    "start",
-    quest.starts.map((start) => start.location),
+  const markers = quest.starts.flatMap((start) =>
+    markersOf(quest.id, "start", [start.location]).map((marker) => ({
+      ...marker,
+      pin: start.pin ?? EXPANSION_PIN[quest.expansion],
+    })),
   );
+  return Arr.dedupeWith(markers, sameMarker);
 }
 
 export function mapMarkers(

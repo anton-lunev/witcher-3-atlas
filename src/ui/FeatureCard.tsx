@@ -19,6 +19,7 @@ import {
 } from "../data/names.ts";
 import { RegionId, type Feature } from "../data/schema.ts";
 import { PANEL, TEXT_BUTTON } from "./classes.ts";
+import { FoundToggle } from "./FoundToggle.tsx";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
 import { GuideLinks } from "./GuideLinks.tsx";
 
@@ -30,6 +31,8 @@ export function FeatureCard({
   readonly feature?: Feature | undefined;
   readonly details?: ReactNode;
   readonly guideTitle?: string | undefined;
+  readonly progressKey?: string | undefined;
+  readonly progressShortcut?: string | undefined;
   readonly onOpen: MouseEventHandler<HTMLElement> | undefined;
   readonly onClose: () => void;
   readonly ref?: Ref<HTMLElement>;
@@ -67,6 +70,14 @@ export function FeatureCard({
         <Button className={TEXT_BUTTON} onClick={props.onClose}>
           {t("feature.close")}
         </Button>
+        {props.progressKey === undefined ? null : (
+          <FoundToggle
+            progressKey={props.progressKey}
+            label={t("progress.markFeature", { name: props.title })}
+            keyShortcut={props.progressShortcut}
+            className="min-h-12"
+          />
+        )}
         {props.guideTitle === undefined ? null : <GuideLinks title={props.guideTitle} />}
       </div>
     </section>

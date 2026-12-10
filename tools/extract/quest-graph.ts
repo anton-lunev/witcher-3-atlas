@@ -1,0 +1,192 @@
+import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
+import type { Game } from "./game.ts";
+import { chunkFields } from "./stored-fields.ts";
+
+/** One parsed `.w2quest` or `.w2phase` file. */
+export interface GraphFile {
+  readonly bundle: string;
+  readonly resource: Resource;
+}
+
+/** A block of a graph file, keyed `<depot path>#<chunk>`. */
+export interface GraphBlock {
+  readonly key: string;
+  readonly file: GraphFile;
+  readonly chunk: Cr2wChunk;
+}
+
+/** A connection between two blocks; `socket` is the input socket of the target. */
+export interface GraphEdge {
+  readonly from: string;
+  readonly to: string;
+  readonly socket: string;
+}
+
+/** Every quest graph file of the game, and its connections joined across phase blocks. */
+export interface QuestGraphs {
+  /** By depot path, in the order the game lists them. */
+  readonly files: ReadonlyMap<string, GraphFile>;
+  readonly block: (key: string) => GraphBlock | undefined;
+  readonly next: (key: string) => ReadonlyArray<GraphEdge>;
+  readonly previous: (key: string) => ReadonlyArray<GraphEdge>;
+  /** The phase blocks, in any file, that play the graph `file` holds at its top. */
+  readonly playedBy: (file: string) => ReadonlyArray<string>;
+}
+
+const QUEST_GRAPH = "CQuestGraph";
+const PHASE_BLOCK = "CQuestPhaseBlock";
+const INPUT_BLOCK = "CQuestPhaseInputBlock";
+const OUTPUT_BLOCK = "CQuestPhaseOutputBlock";
+
+export const blockKey = (file: string, chunk: number): string => `${file}#${chunk}`;
+
+/** The innermost `CQuestGraph` that holds `chunk`, by `parent`; -1 for none. */
+export function graphOf(resource: Resource, chunk: Cr2wChunk): number {
+  const seen = new Set<number>();
+  for (let parent = resource.chunks[chunk.parent]; parent !== undefined;) {
+    if (seen.has(parent.index)) return -1;
+    seen.add(parent.index);
+    if (parent.className === QUEST_GRAPH) return parent.index;
+    parent = resource.chunks[parent.parent];
+  }
+  return -1;
+}
+
+/** The graph a `.w2quest` or `.w2phase` file holds at its top: the first `CQuestGraph` with no graph above it. */
+function topGraph(resource: Resource): number {
+  return (
+    resource.chunks.find(
+      (chunk) => chunk.className === QUEST_GRAPH && graphOf(resource, chunk) === -1,
+    )?.index ?? -1
+  );
+}
+
+/** The socket an input or output block of a played graph stands for: its `socketID`, else the default. */
+const socketOf = (file: GraphFile, chunk: Cr2wChunk, fallback: string): string =>
+  chunkFields(file.resource, chunk).string("socketID") ?? fallback;
+
+/**
+ * Parses every quest graph file once and joins their connections: each
+ * block's `cachedConnections`, and through a phase block that plays a graph
+ * (embedded or imported) a link from each block leading into the phase block
+ * to the played graph's input block of that socket (`socketID`, by default
+ * `In`), and from each output block (by default `Out`) to the blocks the phase
+ * block's socket of that name leads to. A phase block that plays a graph keeps
+ * no links of its own to its successors: they are reached only through its graph.
+ */
+export function readQuestGraphs(game: Game): QuestGraphs {
+  const files = new Map<string, GraphFile>();
+  for (const { bundle, entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
+    files.set(entry.path, { bundle, resource: parseResource(game.read(entry.path), entry.path) });
+  }
+  const blocks = new Map<string, GraphBlock>();
+  const register = (path: string, file: GraphFile, chunk: Cr2wChunk): string => {
+    const key = blockKey(path, chunk.index);
+    if (!blocks.has(key)) blocks.set(key, { key, file, chunk });
+    return key;
+  };
+  interface Link {
+    readonly from: string;
+    readonly to: string;
+    readonly socket: string;
+    readonly out: string;
+  }
+  const links: Array<Link> = [];
+  const played = new Map<string, { file: GraphFile; graph: number }>();
+  const playedBy = new Map<string, Array<string>>();
+  for (const [path, file] of files) {
+    for (const chunk of file.resource.chunks) {
+      const fields = chunkFields(file.resource, chunk);
+      const connections = fields.records("cachedConnections");
+      if (connections.length > 0 || chunk.className === OUTPUT_BLOCK) register(path, file, chunk);
+      for (const connection of connections) {
+        const out = connection.string("socketId") ?? "";
+        for (const target of connection.records("blocks")) {
+          const to = target.chunk("ock");
+          const toChunk = to === undefined ? undefined : file.resource.chunks[to];
+          if (toChunk === undefined) continue;
+          links.push({
+            from: blockKey(path, chunk.index),
+            to: register(path, file, toChunk),
+            socket: target.string("putName") ?? "",
+            out,
+          });
+        }
+      }
+      if (chunk.className !== PHASE_BLOCK) continue;
+      const embedded = fields.chunk("embeddedGraph");
+      const imported = fields.importPath("phase");
+      const target = embedded === undefined && imported !== undefined ? files.get(imported) : file;
+      const graph =
+        embedded !== undefined
+          ? embedded
+          : target === undefined || imported === undefined
+            ? -1
+            : topGraph(target.resource);
+      if (target === undefined || graph === -1) continue;
+      const key = register(path, file, chunk);
+      played.set(key, { file: target, graph });
+      if (embedded === undefined && imported !== undefined) {
+        playedBy.set(imported, [...(playedBy.get(imported) ?? []), key]);
+      }
+    }
+  }
+  const ends = new Map<string, ReadonlyArray<{ key: string; socket: string }>>();
+  const endsOf = (
+    { file, graph }: { file: GraphFile; graph: number },
+    className: string,
+    fallback: string,
+  ): ReadonlyArray<{ key: string; socket: string }> => {
+    const path = file.resource.file;
+    const id = `${path}#${graph}#${className}`;
+    let found = ends.get(id);
+    if (found === undefined) {
+      found = file.resource.chunks
+        .filter((chunk) => chunk.className === className && graphOf(file.resource, chunk) === graph)
+        .map((chunk) => ({
+          key: register(path, file, chunk),
+          socket: socketOf(file, chunk, fallback),
+        }));
+      ends.set(id, found);
+    }
+    return found;
+  };
+  const next = new Map<string, Array<GraphEdge>>();
+  const previous = new Map<string, Array<GraphEdge>>();
+  const add = (edge: GraphEdge): void => {
+    for (const [map, key] of [
+      [next, edge.from],
+      [previous, edge.to],
+    ] as const) {
+      const list = map.get(key);
+      if (list === undefined) map.set(key, [edge]);
+      else list.push(edge);
+    }
+    const into = played.get(edge.to);
+    if (into === undefined) return;
+    for (const input of endsOf(into, INPUT_BLOCK, "In")) {
+      if (input.socket === edge.socket)
+        add({ from: edge.from, to: input.key, socket: edge.socket });
+    }
+  };
+  const fromPlayed = new Map<string, Array<Link>>();
+  for (const link of links) {
+    if (!played.has(link.from)) add(link);
+    else fromPlayed.set(link.from, [...(fromPlayed.get(link.from) ?? []), link]);
+  }
+  for (const [key, graph] of played) {
+    const outgoing = fromPlayed.get(key) ?? [];
+    for (const output of endsOf(graph, OUTPUT_BLOCK, "Out")) {
+      for (const link of outgoing) {
+        if (link.out === output.socket) add({ from: output.key, to: link.to, socket: link.socket });
+      }
+    }
+  }
+  return {
+    files,
+    block: (key) => blocks.get(key),
+    next: (key) => next.get(key) ?? [],
+    previous: (key) => previous.get(key) ?? [],
+    playedBy: (file) => playedBy.get(file) ?? [],
+  };
+}

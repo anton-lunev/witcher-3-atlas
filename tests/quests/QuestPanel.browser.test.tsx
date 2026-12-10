@@ -15,7 +15,7 @@ import { TrackerRow, TrackerTitle } from "../../src/quests/QuestTracker.tsx";
 import { QuestTypeFilter } from "../../src/quests/QuestTypeFilter.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { expectHover, gameSymbols } from "../browser.ts";
-import { Q1, entrance, index, interiors, q1, strings } from "./data.ts";
+import { Q1, Q2, entrance, errand, index, interiors, q1, q2, strings } from "./data.ts";
 
 beforeAll(async () => {
   await i18nReady;
@@ -86,7 +86,7 @@ test("the journal toggle and the return action are individually named", async ()
     en.quests.reveal,
     "Read the notice at the crossing.",
   ]) {
-    await expectHover(button(name));
+    await expectHover(page.getByRole("button", { name, exact: true }));
   }
 });
 
@@ -145,7 +145,7 @@ test("a region with no quests explains why the journal is empty", async () => {
 test("choosing a quest reports its ID", async () => {
   const onSelect = vi.fn();
   await show(undefined, onSelect);
-  const quest = button("The Fixture Errand");
+  const quest = page.getByRole("button", { name: "The Fixture Errand", exact: true });
   const gradients = () =>
     [...quest.element().querySelectorAll('img[src*="questRowGradient"]')].map(
       (gradient) => getComputedStyle(gradient).opacity,
@@ -228,6 +228,43 @@ test("a chosen quest shows its level and its first journal entry, the later ones
   await expect.element(page.getByText("The miller wants the orchard.")).toBeVisible();
 });
 
+test("a quest that starts after others names them in one sentence", async () => {
+  const encoded = Schema.encodeSync(QuestIndex)(index);
+  const after = Schema.decodeSync(QuestIndex)({
+    ...encoded,
+    quests: encoded.quests.map((quest) =>
+      quest.id === Q2
+        ? {
+            ...quest,
+            after: [
+              { quest: Q1, titleStringId: "9000400" },
+              { quest: Q1, titleStringId: "9000421" },
+            ],
+          }
+        : quest,
+    ),
+  });
+  const questStrings = Schema.decodeSync(StringsFile)({
+    locale: "en",
+    strings: {
+      ...Schema.encodeSync(StringsFile)(strings).strings,
+      "9000421": "The Fixture Hunt's End",
+    },
+  });
+  await show(q2, vi.fn(), vi.fn(), questStrings, after);
+  await expect
+    .element(page.getByText("Starts after The Fixture Errand and The Fixture Hunt's End"))
+    .toBeVisible();
+});
+
+test("a quest with no predecessor names none", async () => {
+  await show(q1);
+  await expect
+    .element(page.getByRole("heading", { level: 2, name: "The Fixture Errand" }))
+    .toBeVisible();
+  await expect.element(page.getByText(/^Starts after/)).not.toBeInTheDocument();
+});
+
 test("a revealed quest stays revealed after a remount", async () => {
   const screen = await show(q1);
   await reveal();
@@ -258,10 +295,16 @@ test("choosing an objective reports where the map should go", async () => {
   const onFocus = vi.fn();
   await show(q1, vi.fn(), onFocus);
   await page.getByRole("button", { name: "Search the old orchard." }).click();
-  expect(onFocus).toHaveBeenLastCalledWith({ x: 120, y: -80, sel: undefined });
+  expect(onFocus).toHaveBeenLastCalledWith(
+    { x: 120, y: -80, sel: undefined },
+    errand?.objectives[1]?.id,
+  );
   await reveal();
   await page.getByRole("button", { name: "Find the strongbox in the vault." }).click();
-  expect(onFocus).toHaveBeenLastCalledWith({ x: 145, y: -170, sel: entrance });
+  expect(onFocus).toHaveBeenLastCalledWith(
+    { x: 145, y: -170, sel: entrance },
+    errand?.objectives[2]?.id,
+  );
 });
 
 test("the back button clears the choice", async () => {

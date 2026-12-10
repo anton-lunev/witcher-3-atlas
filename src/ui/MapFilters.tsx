@@ -3,7 +3,7 @@ import { Button } from "@ui-sdk/react/button";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { categoryName, pinTypeLabel } from "../data/names.ts";
-import { Expansion, type LegendFile, type StringsFile } from "../data/schema.ts";
+import { Expansion, type LegendFile, type QuestIndex, type StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { CATEGORIES, categoryOf, type CategoryId } from "../map/categories.ts";
 import { pinTypeShown, type FeatureCounts } from "../map/filters.ts";
@@ -19,7 +19,8 @@ import {
   LegendIcon,
   toggled,
 } from "./FilterRow.tsx";
-import { GroupPinsSetting } from "./GroupPinsSetting.tsx";
+import { GameCheckbox } from "./GameCheckbox.tsx";
+import { GroupPinsSetting, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
 
 const ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 rounded-sm border border-w3-frame px-1.5 text-w3-text w3-type-counter`;
@@ -30,6 +31,11 @@ export function MapFilters(props: {
   readonly counts: FeatureCounts;
   readonly art: PinArtSet | undefined;
   readonly catalog?: ReactNode;
+  // Pin types whose rows sit in the catalogue, such as Notable containers, but whose category header
+  // still shows and sets them.
+  readonly catalogPinTypes?: ReadonlyArray<string>;
+  readonly quests?: QuestIndex | undefined;
+  readonly settings?: ReactNode;
   readonly onResetCatalog?: () => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
@@ -71,11 +77,18 @@ export function MapFilters(props: {
         })}
       </p>
       <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
-        <div className="grid items-start gap-1 lg:grid-cols-2">
+        <div className="grid items-start gap-1 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
           <GroupPinsSetting />
           <GuideLinksSetting />
+          <label className={LEGEND_CHECK_ROW}>
+            <GameCheckbox
+              checked={filters.hideFound === true}
+              onChange={(hideFound) => setFilters((current) => ({ ...current, hideFound }))}
+            />
+            <span>{t("progress.hideFound")}</span>
+          </label>
         </div>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1 lg:gap-x-0.5">
           <Button className={ACTION} onClick={() => setAllPins(true)}>
             {t("filters.showAll")}
           </Button>
@@ -95,6 +108,7 @@ export function MapFilters(props: {
           <Button className={ACTION} onClick={() => setHideCounts((hidden) => !hidden)}>
             {hideCounts ? t("filters.showCounts") : t("filters.hideCounts")}
           </Button>
+          {props.settings}
         </div>
       </div>
       {CATEGORIES.map(({ id }) => {
@@ -107,8 +121,11 @@ export function MapFilters(props: {
         if (rows.length === 0) return null;
         const name = categoryName(id, props.strings, props.legend) ?? catalogCategory[id];
         const headerId = `${categoryId}-${id}`;
-        const allShown = rows.every(({ shown }) => shown);
-        const someShown = rows.some(({ shown }) => shown);
+        const covered = rows
+          .map(({ pinType }) => pinType)
+          .concat((props.catalogPinTypes ?? []).filter((pinType) => categoryOf(pinType) === id));
+        const allShown = covered.every((pinType) => pinTypeShown(pinType, filters));
+        const someShown = covered.some((pinType) => pinTypeShown(pinType, filters));
         return (
           <div key={id} role="group" aria-labelledby={headerId}>
             <h3 id={headerId} aria-label={name} className="mb-1 lg:mb-0.5">
@@ -118,7 +135,7 @@ export function MapFilters(props: {
                 className={`${FILTER_CONTROL} ${FILTER_HEADING} w3-sel-map relative block min-h-6 w-full py-1 text-start lg:min-h-0 lg:py-0`}
                 onClick={() =>
                   setFilters((current) => {
-                    const hide = rows.every(({ pinType }) => pinTypeShown(pinType, current));
+                    const hide = covered.every((pinType) => pinTypeShown(pinType, current));
                     return {
                       ...current,
                       hiddenCategories: [
@@ -147,6 +164,7 @@ export function MapFilters(props: {
                     name={name}
                     ariaLabel={t("filters.pinToggle", { name, id: pinType })}
                     number={number}
+                    found={counts.found?.pinTypes.get(pinType)}
                     hideCount={hideCounts}
                     shown={shown}
                     icon={symbol === undefined ? null : <LegendIcon symbol={symbol} />}
@@ -172,6 +190,7 @@ export function MapFilters(props: {
                 key={id}
                 name={expansionName[id]}
                 number={counts.expansions[id]}
+                found={counts.found?.expansions.get(id)}
                 hideCount={hideCounts}
                 shown={!filters.hiddenExpansions.includes(id)}
                 onToggle={() =>
@@ -185,7 +204,7 @@ export function MapFilters(props: {
           </div>
         </div>
       ) : null}
-      <QuestTypeFilter />
+      <QuestTypeFilter quests={props.quests} />
       {props.catalog}
     </div>
   );

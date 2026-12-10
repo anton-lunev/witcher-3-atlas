@@ -40,10 +40,14 @@ const CONTAINER_NAMES = {
 
 export const containerName = (kind: ContainerKind): string => i18next.t(CONTAINER_NAMES[kind]);
 
+// The game's Container pin: the notable containers no other pin owns are drawn with it, and the
+// Notable containers row is its pin type override.
+export const CONTAINER_PIN = "Container";
+
 export const containerSymbol = (kind: ContainerKind): string => {
   if (kind === "hollow-tree") return "HollowTree";
   if (kind === "beehive") return "Beehive";
-  return "Container";
+  return CONTAINER_PIN;
 };
 
 export const featureId = Schema.decodeSync(FeatureId);

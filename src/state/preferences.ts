@@ -10,6 +10,7 @@ export const Filters = Schema.Struct({
   pinTypeOverrides: Schema.optionalKey(Schema.Record(Schema.String, Schema.Boolean)),
   hiddenExpansions: Schema.Array(Expansion),
   hiddenQuestTypes: Schema.optionalKey(Schema.Array(QuestType)),
+  hideFound: Schema.optionalKey(Schema.Boolean),
 });
 export type Filters = typeof Filters.Type;
 

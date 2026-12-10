@@ -3,15 +3,29 @@ import { Schema } from "effect";
 import { beforeAll, expect, test } from "vitest";
 import { type CoverageReport, QuestIndex } from "../../src/data/schema.ts";
 import { openGame } from "../../tools/extract/game.ts";
-import { readStartMarkers, type StartScan } from "../../tools/extract/quest-starts.ts";
+import { readQuestGraphs } from "../../tools/extract/quest-graph.ts";
+import {
+  questCode,
+  readStartMarkers,
+  readStartWalks,
+  type StartScan,
+} from "../../tools/extract/quest-starts.ts";
 import { runExtract } from "../../tools/extract/run.ts";
-import { dynamicMappin, param, scriptBlock } from "../../tools/fixtures/quests.ts";
+import {
+  connections,
+  dynamicMappin,
+  journalBlock,
+  journalPath,
+  param,
+  scriptBlock,
+} from "../../tools/fixtures/quests.ts";
 import { type FixtureChunk, prop, writeResource } from "../../tools/fixtures/write-resource.ts";
 import { corruptInput, emptyDir, fixtureGame, gameWith, loadAtlas, readJson } from "./helpers.ts";
 
 const Q1 = "A0000000-00000000-00000000-00000001";
 const Q2 = "A0000000-00000000-00000000-00000002";
 const GRAPH = "gameplay/quests/fixture_errand.w2phase";
+const CONTRACT = "gameplay/quests/fixture_contract.w2phase";
 
 let scan: StartScan;
 let quests: QuestIndex;
@@ -42,6 +56,7 @@ test("a marker belongs to the quest its nearest graph refers to, looking outward
       quest: Q1,
       marker: "quest-available",
       tag: "fq_roaster",
+      pin: "QuestAvailable",
       bundle: "startup.bundle",
       depotPath: GRAPH,
       chunk: 10,
@@ -53,6 +68,16 @@ test("a marker belongs to the quest its nearest graph refers to, looking outward
       bundle: "startup.bundle",
       depotPath: GRAPH,
       chunk: 12,
+    },
+    {
+      quest: Q1,
+      marker: "quest-available",
+      tag: "fq_ferry",
+      pin: "QuestAvailable",
+      bundle: "startup.bundle",
+      depotPath: "gameplay/quests/fixture_played.w2phase",
+      chunk: 2,
+      attribution: "playing-graph",
     },
   ]);
 });
@@ -100,39 +125,148 @@ test("a quest's starts are resolved like pins, once per marker and tag", () => {
     },
     {
       marker: "quest-available",
+      pin: "QuestAvailable",
       graph: { bundle: "startup.bundle", depotPath: GRAPH, index: 10 },
       location: {
-        _tag: "MobileTarget",
-        entityTag: "fq_roaster",
-        knownPositions: [],
-        evidence: [
-          {
-            join: "community",
-            bundle: "startup.bundle",
-            depotPath: "gameplay/community/fixture_roaster.w2comm",
-            index: 0,
-          },
-        ],
+        _tag: "Point",
+        tag: "fq_roaster",
+        position: { x: 95, y: -125, z: 4 },
+        evidence: {
+          join: "community-phase",
+          bundle: "startup.bundle",
+          depotPath: "gameplay/community/fixture_roaster.w2comm",
+          index: 0,
+        },
+      },
+      phase: {
+        name: "fq_at_mill",
+        rule: "graph-setter",
+        setter: { bundle: "startup.bundle", depotPath: GRAPH, index: 14 },
+      },
+    },
+    ...[8, 7].map((index) => ({
+      marker: "quest-available",
+      pin: "QuestAvailable",
+      attribution: "playing-graph",
+      graph: {
+        bundle: "startup.bundle",
+        depotPath: "gameplay/quests/fixture_played.w2phase",
+        index: 2,
+      },
+      location: {
+        _tag: "Point",
+        tag: "fq_ferry",
+        position: index === 8 ? { x: 70, y: -180, z: 2 } : { x: 75, y: -185, z: 2 },
+        evidence: {
+          join: "layer-entity",
+          bundle: "startup.bundle",
+          depotPath: "levels/fixture_land/quests/fixture_errand.w2l",
+          index,
+        },
+      },
+    })),
+  ]);
+});
+
+test("a trigger area starts a quest only when the player enters or is inside it, and a note only when held", () => {
+  const game = openGame(fixtureGame());
+  const walks = readStartWalks(readQuestGraphs(game), new Set([Q1, Q2]));
+  game.close();
+  expect(walks.get(Q2)?.clues.map((clue) => [clue.kind, clue.block.chunk])).toEqual([
+    ["readable", 5],
+    ["trigger-area", 5],
+    ["conversation", 8],
+  ]);
+});
+
+test("a quest with no marker starts where the walk back from its first entry finds a clue", () => {
+  const contract = { bundle: "startup.bundle", depotPath: CONTRACT, index: 5 };
+  const errandLayer = "levels/fixture_land/quests/fixture_errand.w2l";
+  const quest = quests.quests.find((quest) => quest.id === Q2)!;
+  expect(quest.starts).toEqual([
+    {
+      marker: "readable",
+      graph: contract,
+      location: {
+        _tag: "Point",
+        tag: "Fixture Map",
+        position: { x: -100, y: -149, z: 24 },
+        floorId: "B0000000-00000000-00000000-00000001.E0000000-00000000-00000000-00000003",
+        evidence: {
+          join: "container",
+          bundle: "startup.bundle",
+          depotPath: "levels/fixture_land/quest_states/fixture_after/relic.w2l",
+          index: 1,
+        },
+      },
+    },
+    ...[
+      ["levels/fixture_land/gameplay/loot/loot_fixture.w2l", 5, { x: 60, y: -40, z: 2 }],
+      ["levels/fixture_land/gameplay/loot/loot_fixture.w2l", 7, { x: 120, y: 40, z: 0 }],
+      ["levels/fixture_land/quests/fixture_errand/props.w2l", 1, { x: 150, y: -60, z: 3 }],
+      ["levels/fixture_land/quests/fixture_errand/props.w2l", 2, { x: 154, y: -60, z: 3 }],
+    ].map(([depotPath, index, position]) => ({
+      marker: "readable",
+      graph: contract,
+      location: {
+        _tag: "Point",
+        tag: "Fixture Map",
+        position,
+        evidence: { join: "container", bundle: "startup.bundle", depotPath, index },
+      },
+    })),
+    {
+      marker: "trigger-area",
+      graph: contract,
+      location: {
+        _tag: "Point",
+        tag: "fq_gate",
+        position: { x: 140, y: -120, z: 4 },
+        evidence: {
+          join: "layer-entity",
+          bundle: "startup.bundle",
+          depotPath: errandLayer,
+          index: 12,
+        },
+      },
+    },
+    {
+      marker: "conversation",
+      graph: { ...contract, index: 8 },
+      location: {
+        _tag: "Point",
+        tag: "fq_miller",
+        position: { x: 90, y: -120, z: 4 },
+        evidence: {
+          join: "layer-entity",
+          bundle: "startup.bundle",
+          depotPath: errandLayer,
+          index: 3,
+        },
       },
     },
   ]);
-  expect(quests.quests.find((quest) => quest.id === Q2)!.starts).toEqual([]);
+  expect(quest.after).toEqual([{ quest: Q1, titleStringId: "9000400" }]);
+  expect(quests.quests.find((quest) => quest.id === Q1)!.after).toBeUndefined();
 });
 
 test("the coverage report counts markers and lists the ones left out", () => {
   expect(coverage.sources.filter((source) => source.family === "quest-starts")).toEqual([
     {
       family: "quest-starts",
-      found: 5,
-      emitted: 3,
+      found: 6,
+      emitted: 4,
       skipped: [
         { reason: "ambiguous", count: 1 },
         { reason: "no-journal-reference", count: 1 },
       ],
     },
   ]);
+  expect(coverage.sources.filter((source) => source.family === "quest-starts-placed")).toEqual([
+    { family: "quest-starts-placed", found: 2, emitted: 2, skipped: [] },
+    { family: "quest-starts-placed", region: "fixture-land", found: 2, emitted: 2, skipped: [] },
+  ]);
   expect(coverage.unresolved.filter((entry) => entry.kind === "quest-start")).toEqual([
-    { kind: "quest-start", reference: `${Q1}#fq_roaster`, reason: "mobile-no-position" },
     {
       kind: "quest-start",
       reference: "gameplay/quests/fixture_loose.w2quest#2",
@@ -165,6 +299,191 @@ const questOneGraph = (blocks: ReadonlyArray<FixtureChunk>): ReadonlyArray<Fixtu
   { className: "CJournalPath", parent: 2, properties: [prop("guid", "CGUID", Q1)] },
   ...blocks,
 ];
+
+test("a quest code is the prefix of a tag or file name that names one quest", () => {
+  expect(
+    [
+      "sq306_noticeboard",
+      "mq1028_muggs.w2phase",
+      "Q104_letter",
+      "mh105",
+      "sq30601_x",
+      "q10_x",
+      "kid",
+    ].map(questCode),
+  ).toEqual(["sq306", "mq1028", "q104", "mh105", undefined, undefined, undefined]);
+});
+
+test("a marker no graph names goes to the one quest whose code its tag starts with", () => {
+  const game = gameWith({
+    "gameplay/quests/probe.w2phase": writeResource({
+      chunks: [
+        { className: "CQuestPhase", properties: [] },
+        { className: "CQuestGraph", parent: 0, properties: [] },
+        dynamicMappin(1, "sq306_board", true, "EDM_QuestAvailable"),
+        dynamicMappin(1, "mq1000_board", true, "EDM_QuestAvailable"),
+      ],
+    }),
+  });
+  const codes = new Map([
+    [Q1, ["sq306"]],
+    [Q2, ["mq1000", "sq306"]],
+  ]);
+  expect(readStartMarkers(game, new Set([Q1, Q2]), undefined, codes)).toEqual({
+    markers: [
+      {
+        quest: Q2,
+        marker: "quest-available",
+        tag: "mq1000_board",
+        pin: "QuestAvailable",
+        bundle: "world.bundle",
+        depotPath: "gameplay/quests/probe.w2phase",
+        chunk: 3,
+        attribution: "quest-code",
+      },
+    ],
+    unattributed: [
+      {
+        depotPath: "gameplay/quests/probe.w2phase",
+        chunk: 2,
+        tag: "sq306_board",
+        reason: "no-journal-reference",
+      },
+    ],
+  });
+});
+
+const Q3 = "A0000000-00000000-00000000-00000003";
+const Q4 = "A0000000-00000000-00000000-00000004";
+
+/**
+ * The predecessors of quest 2 in a game where `outer.w2phase` leads the successes of quests 3
+ * (into the phase block's `In`) and 4 (into its `Cut`) to a phase block that plays
+ * `inner.w2phase` (`inner`, from chunk 2 on, input block at 2 and output block at 3), and the
+ * phase block links straight on to quest 2's activation as well.
+ */
+const predecessorsOf = (inner: ReadonlyArray<FixtureChunk>): ReadonlyArray<string> => {
+  const outer = writeResource({
+    imports: [{ path: "gameplay/quests/inner.w2phase", className: "CQuestPhase", flags: 0 }],
+    chunks: [
+      { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
+      { className: "CQuestGraph", parent: 0, properties: [] },
+      {
+        ...journalBlock(1, 3),
+        properties: [...journalBlock(1, 3).properties, connections([[6, "In"]])],
+      },
+      journalPath(2, Q3),
+      {
+        ...journalBlock(1, 5),
+        properties: [...journalBlock(1, 5).properties, connections([[6, "Cut"]])],
+      },
+      journalPath(4, Q4),
+      {
+        className: "CQuestPhaseBlock",
+        parent: 1,
+        properties: [
+          prop("phase", "soft:CQuestPhase", { import: 0 }),
+          connections([[7, "Activate"]]),
+        ],
+      },
+      journalBlock(1, 8),
+      journalPath(7, Q2),
+      {
+        className: "CQuestFactsDBChangingBlock",
+        parent: 1,
+        properties: [
+          connections([
+            [2, "Success"],
+            [4, "Success"],
+          ]),
+        ],
+      },
+    ],
+  });
+  const game = gameWith({
+    "gameplay/quests/outer.w2phase": outer,
+    "gameplay/quests/inner.w2phase": writeResource({
+      chunks: [
+        { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
+        { className: "CQuestGraph", parent: 0, properties: [] },
+        ...inner,
+      ],
+    }),
+  });
+  const walks = readStartWalks(readQuestGraphs(game), new Set([Q1, Q2, Q3, Q4]));
+  return (walks.get(Q2)?.after ?? []).map(({ quest }) => quest);
+};
+
+test("a phase block's successors are reached only through the graph it plays", () => {
+  // The played graph succeeds quest 1 between its input and output blocks.
+  expect(
+    predecessorsOf([
+      {
+        className: "CQuestPhaseInputBlock",
+        parent: 1,
+        properties: [connections([[4, "Success"]])],
+      },
+      { className: "CQuestPhaseOutputBlock", parent: 1, properties: [] },
+      {
+        ...journalBlock(1, 5),
+        properties: [...journalBlock(1, 5).properties, connections([[3, "In"]])],
+      },
+      journalPath(4, Q1),
+    ]),
+  ).toEqual([Q1]);
+});
+
+test("a link into a phase block reaches only the played graph's input of that socket", () => {
+  // Quest 4's success leads into the phase block's `Cut`, which no input block stands for.
+  expect(
+    predecessorsOf([
+      { className: "CQuestPhaseInputBlock", parent: 1, properties: [connections([[3, "In"]])] },
+      { className: "CQuestPhaseOutputBlock", parent: 1, properties: [] },
+    ]),
+  ).toEqual([Q3]);
+});
+
+test("a clue between a quest and the quest before it hides neither", () => {
+  // Quest 3's success leads to a wait for the player at a gate, which activates quest 2.
+  const game = gameWith({
+    "gameplay/quests/probe.w2phase": writeResource({
+      chunks: [
+        { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
+        { className: "CQuestGraph", parent: 0, properties: [] },
+        {
+          className: "CQuestFactsDBChangingBlock",
+          parent: 1,
+          properties: [connections([[3, "Success"]])],
+        },
+        {
+          ...journalBlock(1, 4),
+          properties: [...journalBlock(1, 4).properties, connections([[5, "In"]])],
+        },
+        journalPath(3, Q3),
+        {
+          className: "CQuestPauseConditionBlock",
+          parent: 1,
+          properties: [
+            connections([[7, "Activate"]]),
+            prop("conditions", "array:2,0,ptr:IQuestCondition", [{ chunk: 6 }]),
+          ],
+        },
+        {
+          className: "CQuestEnterTriggerCondition",
+          parent: 5,
+          properties: [prop("triggerTag", "CName", "fq_gate")],
+        },
+        journalBlock(1, 8),
+        journalPath(7, Q2),
+      ],
+    }),
+  });
+  const walk = readStartWalks(readQuestGraphs(game), new Set([Q2, Q3])).get(Q2);
+  expect([walk?.clues.map((clue) => clue.kind), walk?.after.map(({ quest }) => quest)]).toEqual([
+    ["trigger-area"],
+    [Q3],
+  ]);
+});
 
 // A type index of 0 and a size of 4: the empty variant, which the writer has no kind for.
 const EMPTY_VARIANT = { raw: Uint8Array.of(0, 0, 4, 0, 0, 0) };

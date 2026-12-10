@@ -1,0 +1,71 @@
+import { Effect } from "effect";
+import { AtlasData, atlasRuntime } from "../data/atlas-data.ts";
+import { herbRows } from "../data/catalog.ts";
+import {
+  containerProgressKey,
+  featureProgressKey,
+  importProgress,
+  objectiveProgressKey,
+  questProgressKey,
+  type Progress,
+} from "./progress-model.ts";
+
+export const validateImportAtom = atlasRuntime.fn<Progress>()(
+  Effect.fnUntraced(function* (file) {
+    const data = yield* AtlasData;
+    const entry = yield* data.entry;
+    const requested = new Set(Object.keys(file.entries));
+    const known = new Set<string>();
+    const regionsWithFeatures = new Set<string>();
+    const regionsWithContainers = new Set<string>();
+    const regionsWithHerbs = new Set<string>();
+    let hasQuests = false;
+    for (const key of requested) {
+      const colon = key.indexOf(":");
+      const slash = key.indexOf("/", colon + 1);
+      const kind = key.slice(0, colon);
+      const region = key.slice(colon + 1, slash);
+      if (kind === "quest" || kind === "objective") hasQuests = true;
+      if (slash === -1) continue;
+      if (kind === "container") regionsWithContainers.add(region);
+      if (kind === "feature") {
+        regionsWithFeatures.add(region);
+        if (key.startsWith("/W3Herb/", slash)) regionsWithHerbs.add(region);
+      }
+    }
+    const accept = (key: string): void => {
+      if (requested.has(key)) known.add(key);
+    };
+    if (requested.size > 0) {
+      yield* Effect.forEach(
+        entry.regions,
+        ({ id }) =>
+          Effect.gen(function* () {
+            const [features, quests, featured, containers, herbs, merchants] = yield* Effect.all(
+              [
+                regionsWithFeatures.has(id) ? data.features(id) : Effect.undefined,
+                hasQuests ? data.quests(id) : Effect.undefined,
+                regionsWithContainers.has(id) ? data.featuredContainers(id) : Effect.undefined,
+                regionsWithContainers.has(id) ? data.containers(id) : Effect.undefined,
+                regionsWithHerbs.has(id) ? data.herbs(id) : Effect.undefined,
+                regionsWithFeatures.has(id) ? data.merchants(id) : Effect.undefined,
+              ],
+              { concurrency: "unbounded" },
+            );
+            for (const item of features?.features ?? []) accept(featureProgressKey(item.id));
+            for (const quest of quests?.quests ?? []) {
+              accept(questProgressKey(quest.id));
+              for (const objective of quest.objectives) accept(objectiveProgressKey(objective.id));
+            }
+            for (const item of containers?.containers ?? featured?.containers ?? []) {
+              accept(containerProgressKey(item.id));
+            }
+            for (const id of herbRows(herbs).byId.keys()) accept(featureProgressKey(id));
+            for (const item of merchants?.merchants ?? []) accept(featureProgressKey(item.id));
+          }),
+        { concurrency: 2, discard: true },
+      );
+    }
+    return importProgress(file, known);
+  }),
+);

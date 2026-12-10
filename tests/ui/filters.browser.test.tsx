@@ -47,22 +47,31 @@ const STRINGS = Schema.decodeSync(StringsFile)({
   strings: { "9000201": "Signpost", "9000210": "Common places", "9000212": "Workshops" },
 });
 
-function Harness({ named }: { named: boolean }) {
+function Harness({
+  named,
+  features = FEATURES,
+  catalogPinTypes,
+}: {
+  named: boolean;
+  features?: typeof FEATURES;
+  catalogPinTypes?: ReadonlyArray<string>;
+}) {
   const filters = useAtomValue(filtersAtom);
   return (
     <MapFilters
       legend={named ? LEGEND : undefined}
       strings={named ? STRINGS : undefined}
-      counts={countFeatures(FEATURES, filters)}
+      counts={countFeatures(features, filters)}
       art={undefined}
+      {...(catalogPinTypes === undefined ? {} : { catalogPinTypes })}
     />
   );
 }
-const mount = (named = true) =>
+const mount = (named = true, extra: Omit<Parameters<typeof Harness>[0], "named"> = {}) =>
   render(
     <Suspense fallback={null}>
       <RegistryContext.Provider value={AtomRegistry.make()}>
-        <Harness named={named} />
+        <Harness named={named} {...extra} />
       </RegistryContext.Provider>
     </Suspense>,
   );
@@ -156,6 +165,24 @@ test("a pin toggle preserves its siblings and a mixed category click shows the w
   await expect.element(harbor()).toHaveAttribute(...HIDDEN);
   await expect.element(showing(2, 6)).toBeVisible();
   await expect.element(row(en.filters.expansion.base, 5)).toHaveAttribute(...SHOWN);
+});
+
+test("a category header covers a catalogue row of its category, such as Notable containers", async () => {
+  localStorage.setItem(
+    "atlas.filters",
+    JSON.stringify({ ...DEFAULT_FILTERS, pinTypeOverrides: { Container: false } }),
+  );
+  await mount(true, {
+    features: [...FEATURES, feature("g", "HollowTree")],
+    catalogPinTypes: ["Container"],
+  });
+  const other = () => categoryFilter(en.filters.category.other, "other");
+  await expect.element(other()).toHaveAttribute("aria-pressed", "mixed");
+  await other().click();
+  await expect.element(other()).toHaveAttribute(...SHOWN);
+  expect(stored()).toMatchObject({ hiddenCategories: ["hidden"], pinTypeOverrides: {} });
+  await other().click();
+  await expect.element(other()).toHaveAttribute(...HIDDEN);
 });
 
 test("hiding an expansion keeps its pin type in the list", async () => {

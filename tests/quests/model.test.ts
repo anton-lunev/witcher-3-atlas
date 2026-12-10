@@ -71,6 +71,19 @@ test("with no quest chosen the map holds only starts, of the types that are not 
   ]);
 });
 
+test("a start is drawn with the pin its marker names, else its quest's expansion's", () => {
+  const [start] = contract!.starts;
+  const pins = (quests: typeof index.quests) =>
+    mapMarkers(quests, undefined, [], []).map((marker) => [marker.quest, marker.pin]);
+  expect(pins(index.quests)).toEqual([
+    [Q1, "QuestAvailable"],
+    [Q2, "QuestAvailableHoS"],
+  ]);
+  expect(pins([{ ...contract!, starts: [{ ...start!, pin: "QuestAvailableBaW" }] }])).toEqual([
+    [Q2, "QuestAvailableBaW"],
+  ]);
+});
+
 test("a quest collapses identical starts and keeps distinct positions", () => {
   const start = errand!.starts[0]!;
   const { location } = start;

@@ -121,6 +121,7 @@ const registered = (on: ReadonlyArray<string>): string =>
     "floorDown",
     "floorUp",
     "help",
+    "markFound",
     "quests",
     "search",
     "searchPalette",
@@ -209,7 +210,7 @@ test.each([
       const rect = panel.element().getBoundingClientRect();
       expect(bar.top, `${panel.element().textContent} bottom`).toBeGreaterThanOrEqual(rect.bottom);
     }
-    expect(hintKeys()).toEqual(["Ctrl+K", "Esc", "?", "Q"]);
+    expect(hintKeys()).toEqual(["Ctrl+K", "Esc", "?", "Q", "M"]);
   },
 );
 
@@ -372,6 +373,7 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
     "]",
     "?",
     "Q",
+    "M",
     en.shortcuts.keys.space,
   ]);
   await userEvent.keyboard("{Escape}");
@@ -383,7 +385,7 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
 
 test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls name only those", async () => {
   await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
-  await expect.poll(hintKeys).toEqual(["Ctrl+K", "Esc", "?", "Q"]);
+  await expect.poll(hintKeys).toEqual(["Ctrl+K", "Esc", "?", "Q", "M"]);
   const helpButton = page.getByRole("button", { name: en.shortcuts.open });
   expect(helpButton.element().hasAttribute("aria-disabled")).toBe(false);
   expect(helpButton.element().hasAttribute("aria-pressed")).toBe(false);
@@ -427,7 +429,9 @@ test("a stored choice of off is read when the page opens", async () => {
 
 test("each shortcut is registered once, and the controls name their keys", async () => {
   await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
-  await expect.element(registrations()).toHaveTextContent(registered(["close", ...PAGE_KEYS]));
+  await expect
+    .element(registrations())
+    .toHaveTextContent(registered(["close", "markFound", ...PAGE_KEYS]));
   await expect.element(field()).toHaveAttribute("aria-keyshortcuts", "/ Control+K");
   await expect
     .element(page.getByRole("button", { name: en.shortcuts.open }))

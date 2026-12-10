@@ -2,11 +2,18 @@ import { Schema } from "effect";
 import type VectorLayer from "ol/layer/Vector";
 import type VectorSource from "ol/source/Vector";
 import CircleStyle from "ol/style/Circle";
+import Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
 import { afterEach, expect, test } from "vitest";
 import { QuestId, WorldPosition } from "../../src/data/schema.ts";
+import type { PinArtSet } from "../../src/map/pin-art.ts";
+import { FOUND_OPACITY } from "../../src/map/pin-symbols.ts";
 import type { Marker } from "../../src/quests/model.ts";
-import { createObjectiveLayer, refreshObjectiveTokens } from "../../src/quests/objective-layer.ts";
+import {
+  createObjectiveLayer,
+  refreshObjectiveTokens,
+  setObjectiveArt,
+} from "../../src/quests/objective-layer.ts";
 import "../../src/index.css";
 
 const QUEST = Schema.decodeSync(QuestId)("A0000000-00000000-00000000-00000001");
@@ -98,4 +105,52 @@ test("refreshing the tokens draws with the page's new quest colour", () => {
   expect(fillOf()).toBe("rgb(255, 204, 0)");
   refreshObjectiveTokens(layer);
   expect(fillOf()).toBe("rgb(0, 255, 0)");
+});
+
+test("a start at a place is drawn as its pin, faded once found; an area start keeps its circle", async () => {
+  const image = new Image();
+  image.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"/>')}`;
+  await image.decode();
+  const picture = { files: { "1": "pin.svg" }, width: 20, height: 30, anchor: [10, 30] };
+  const art = {
+    symbols: new Map([["QuestAvailableHoS", { map: picture }]]),
+    images: new Map([["QuestAvailableHoS", image]]),
+    glow: undefined,
+  } as unknown as PinArtSet;
+  const start = (kind: Marker["kind"], x: number, found: boolean): Marker => ({
+    ...marker(kind, false, x),
+    pin: "QuestAvailableHoS",
+    found,
+  });
+  const layer = createObjectiveLayer([
+    start("point", 0, false),
+    start("mobile", 100, true),
+    start("area", 200, false),
+  ]);
+  const drawn = () =>
+    layer
+      .getSource()!
+      .getFeatures()
+      .map((feature) => {
+        const style = layer.getStyleFunction()?.(feature, 1);
+        const icon = style instanceof Style ? style.getImage() : null;
+        return [
+          feature.get("kind"),
+          icon instanceof Icon
+            ? `pin ${icon.getAnchor()?.join(",")} ${icon.getScaleArray()[0] ?? 0} ${icon.getOpacity()}`
+            : "shape",
+        ];
+      })
+      .toSorted((one, other) => String(one[0]).localeCompare(String(other[0])));
+  expect(drawn()).toEqual([
+    ["area", "shape"],
+    ["mobile", "shape"],
+    ["point", "shape"],
+  ]);
+  setObjectiveArt(layer, art);
+  expect(drawn()).toEqual([
+    ["area", "shape"],
+    ["mobile", `pin 20,60 0.5 ${FOUND_OPACITY}`],
+    ["point", "pin 20,60 0.5 1"],
+  ]);
 });
