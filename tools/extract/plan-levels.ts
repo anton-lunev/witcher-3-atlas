@@ -194,7 +194,7 @@ export interface BakedLevel extends Picture {
 }
 
 // The second pass keeps a pixel in proportion to its brightness, so the black outline where one
-// piece ends is painted over by its neighbour's floor (docs/ui.md, 6.16).
+// piece ends is painted over by its neighbour's floor (docs/ui.md, 6.17).
 const fillAlpha = (r: number, g: number, b: number): number =>
   Math.min(1, Math.max(0, (5 * (r + g + b)) / 255 - 1));
 

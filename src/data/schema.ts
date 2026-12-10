@@ -474,6 +474,53 @@ export const UiElementsFile = Schema.Struct({
 });
 export type UiElementsFile = typeof UiElementsFile.Type;
 
+// A box on the world view's stage, the game's universe map container: x, y, width and height in
+// stage px (docs/ui.md section 6.16). The page scales the stage to the window.
+const StageBox = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite, Schema.Finite]);
+
+// A picture of the world view: one file per ratio, drawn over `box`, whose size is whole CSS px.
+export const WorldArt = Schema.Struct({
+  files: ArtFiles,
+  box: Schema.Tuple([Schema.Finite, Schema.Finite, CssPixels, CssPixels]),
+});
+export type WorldArt = typeof WorldArt.Type;
+
+// One hub of the world view: the game's hub name (`flashAreaName`), the region it opens, its name,
+// its icon at rest and under the pointer, and its label's text field. A hub of a world this build
+// lacks is left out, as the game hides Toussaint without the expansion.
+export const WorldHub = Schema.Struct({
+  hub: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]*$/)),
+  region: RegionId,
+  nameStringId: Schema.optionalKey(StringId),
+  rest: WorldArt,
+  hover: WorldArt,
+  label: Schema.Struct({
+    box: StageBox,
+    align: Schema.Literals(["left", "right"]),
+    size: Schema.Finite.check(Schema.isGreaterThan(0)),
+  }),
+  // Where the game opens the hub's map, as the region page's camera; absent where it opens the map's middle.
+  camera: Schema.optionalKey(
+    Schema.Struct({
+      x: Schema.Finite,
+      y: Schema.Finite,
+      res: Schema.Finite.check(Schema.isGreaterThan(0)),
+    }),
+  ),
+});
+export type WorldHub = typeof WorldHub.Type;
+
+export const WorldViewFile = Schema.Struct({
+  source: SourceRef,
+  // The hubs' icons with their shadows: what the page keeps in the window.
+  view: StageBox,
+  backdrop: WorldArt,
+  // The backdrop's darkened edges, drawn over it.
+  edge: WorldArt,
+  hubs: Schema.Array(WorldHub),
+});
+export type WorldViewFile = typeof WorldViewFile.Type;
+
 // The game's names of the pin types that occur in this build and of the five filter categories.
 // A type or category whose key the English table lacks has no `nameStringId`.
 export const LegendFile = Schema.Struct({
@@ -510,5 +557,7 @@ export const AtlasEntry = Schema.Struct({
   pinSymbols: Schema.optionalKey(Schema.String),
   // The interface elements index relative to atlas.json; absent when the game has none of the menu movies.
   uiElements: Schema.optionalKey(Schema.String),
+  // The world view relative to atlas.json; absent when the game has no universe map.
+  worldView: Schema.optionalKey(Schema.String),
 });
 export type AtlasEntry = typeof AtlasEntry.Type;

@@ -6,7 +6,7 @@ Build a static, browser-based atlas for the PC game and installed expansions. A 
 
 ### Maps and places
 
-- The continent overview selects a region and remembers the last view there. Each region has its own coordinate system in game metres.
+- The start page is the game's world view: each hub opens its region, and the atlas remembers the last view there. Each region has its own coordinate system in game metres.
 - The location map uses the game's painted regional artwork. The outdoor minimap is a continuous, zoomable mosaic covering the full available region. An all-regions minimap view arranges these mosaics in a navigable atlas. Make the layout explicit in its legend. Separate game-world origins do not establish physical distances between regions.
 - Preserve center, world scale, selected location, filters and tracked objective when changing artwork within a region. Support deep links to region, camera, layers, selection and floor, including refresh and browser Back.
 - Overlay all resolved game pins and player-relevant locations, including unmarked caves and buildings, services, loot and encounters where supported by the world data. Distinguish game pin types, placed entities, conditional or moving targets, expansion content and duplicate instances. Track coverage by region, category and source.

@@ -40,6 +40,8 @@ export function createFootprintLayer(index: InteriorIndex): FootprintVectorLayer
     source: new VectorSource({ features }),
     zIndex: FOOTPRINT_LAYER_Z,
     properties: { overlay: FOOTPRINT_OVERLAY },
+    updateWhileInteracting: true,
+    updateWhileAnimating: true,
     style: (feature, resolution) => {
       const plan = plans.get(feature.getId());
       if (layer.get(INDOOR) === true && plan !== undefined && drawnAt(plan, resolution)) {

@@ -36,12 +36,20 @@ export const openApp = async (
   return { router, screen };
 };
 
-/** The legend row of `name` with the count `number`. */
+/** The expansion filter named `name` with the count `number`. */
 export const row = (name: string, number: number) =>
-  page.getByRole("button", { name: fill(en.filters.option, { name, number }) });
-/** A legend row's `aria-pressed` while its category or expansion is shown. */
+  page.getByRole("button", { name: fill(en.filters.option, { name, number }), exact: true });
+export const pinFilterName = (name: string, id: string): string =>
+  fill(en.filters.pinToggle, { name, id });
+export const categoryFilterName = (name: string, id: string): string =>
+  fill(en.filters.categoryToggle, { name, id });
+export const pinFilter = (name: string, id: string) =>
+  page.getByRole("button", { name: pinFilterName(name, id), exact: true });
+export const categoryFilter = (name: string, id: string) =>
+  page.getByRole("button", { name: categoryFilterName(name, id), exact: true });
+/** A legend row's `aria-pressed` while its filter is shown. */
 export const SHOWN = ["aria-pressed", "true"] as const;
-/** A legend row's `aria-pressed` while its category or expansion is hidden. */
+/** A legend row's `aria-pressed` while its filter is hidden. */
 export const HIDDEN = ["aria-pressed", "false"] as const;
 /** The legend's summary of how many pins are shown. */
 export const showing = (visible: number, total: number) =>

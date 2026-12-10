@@ -486,8 +486,8 @@ test("on a phone the journal starts closed and selecting a search result opens i
 const feature = featureJson("fixture_card", "RoadSign", 60, -60, { nameStringId: "9000000" });
 
 test.each([
-  [1280, 800, 423.05, 618.28],
-  [1024, 768, 423.05, 590.95],
+  [1280, 800, 521, 618.28],
+  [1024, 768, 521, 492],
   [1920, 1080, 642.27, 618.28],
 ])(
   "the feature card clears the left controls at %i × %i",

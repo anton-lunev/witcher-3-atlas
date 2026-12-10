@@ -5,11 +5,15 @@
   "nav": {
     "home": "Home",
     "map": "Map",
+    "worldMap": "World Map",
     "about": "About"
   },
   "home": {
     "intro": "An interactive map of the world of The Witcher 3: Wild Hunt.",
     "regions": "Regions",
+    "otherRegions": "Other regions",
+    "allRegions": "All regions",
+    "scrollCue": "Scroll the map to see every region",
     "noData": "No map data was found. Run the extractor first."
   },
   "region": {
@@ -26,16 +30,31 @@
       "regional": "Regional map",
       "outdoor": "Outdoor minimap",
       "unavailable": "{{name}} is not available"
+    },
+    "cluster": {
+      "label_one": "{{formatted}} place here",
+      "label_other": "{{formatted}} places here",
+      "numbered": "{{name}} {{number}}",
+      "row": "{{name}} (map pin)",
+      "more_one": "+{{formatted}} more",
+      "more_other": "+{{formatted}} more"
     }
   },
   "filters": {
     "heading": "Filters",
-    "categories": "Categories",
     "expansions": "Expansions",
     "option": "{{name}} ({{number}})",
     "showing": "{{visible}} of {{total}} shown",
-    "scrollUp": "Show rows above",
-    "scrollDown": "Show rows below",
+    "groupPins": "Group nearby pins",
+    "showAll": "Show all",
+    "hideAll": "Hide all",
+    "reset": "Reset",
+    "hideCounts": "Hide counts",
+    "showCounts": "Show counts",
+    "categoryToggle": "{{name}} pin category ({{id}})",
+    "pinToggle": "{{name}} pin filter ({{id}})",
+    "pinCount_one": "{{number}} pin",
+    "pinCount_other": "{{number}} pins",
     "category": {
       "general": "General",
       "exploration": "Exploration",
@@ -69,6 +88,7 @@
     "floorUp": "Floor above",
     "help": "Show this list",
     "quests": "Open or close the quest panel",
+    "worldMap": "Go back to the world map",
     "hints": {
       "search": "Search",
       "close": "Close",
@@ -76,6 +96,9 @@
       "filters": "Filters",
       "help": "Key guide",
       "quests": "Quests"
+    },
+    "keys": {
+      "space": "Space"
     }
   },
   "interior": {

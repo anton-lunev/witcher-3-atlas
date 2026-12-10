@@ -7,7 +7,13 @@ import { Schema } from "effect";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
-import { pinSymbolsAtom, successOf, uiElementsAtom, useDataAtom } from "../data/atlas-data.ts";
+import {
+  pinSymbolsAtom,
+  successOf,
+  uiElementsAtom,
+  useDataAtom,
+  worldViewAtom,
+} from "../data/atlas-data.ts";
 import {
   Interior,
   QuestType,
@@ -15,6 +21,7 @@ import {
   type LayerKind,
   type PinArt,
   type PinPicture,
+  type WorldArt,
 } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { PreviewPanel } from "../interiors/FloorPreview.tsx";
@@ -42,11 +49,11 @@ import {
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { artFile, GameSymbol, usePixelRatio } from "../ui/gameUi.tsx";
 import { FilterRow, LegendIcon } from "../ui/FilterRow.tsx";
-import { FilterList } from "../ui/MapFilters.tsx";
 import { UI_SYMBOL_NAMES } from "../ui/ui-element-names.ts";
 import { RegionName } from "../ui/RegionName.tsx";
 import { SearchField, SearchListSample } from "../ui/SearchBox.tsx";
 import { MapTab } from "../ui/MapTab.tsx";
+import { WorldViewLink } from "../ui/WorldViewLink.tsx";
 
 const decodeManifest = Schema.decodeSync(RegionManifest);
 const availableLayer = (kind: LayerKind) =>
@@ -175,6 +182,9 @@ export function Design(): ReactNode {
         <Box name="shell/region-name/rest">
           <RegionName name={sample} />
         </Box>
+        <Box name="shell/world-link/rest">
+          <WorldViewLink />
+        </Box>
       </section>
 
       <section className="flex flex-wrap items-start gap-4">
@@ -299,6 +309,8 @@ export function Design(): ReactNode {
         ))}
       </section>
 
+      <WorldBoxes />
+
       <PinBoxes />
 
       <section className="flex flex-col gap-2">
@@ -346,7 +358,7 @@ function InteriorBoxes(): ReactNode {
 }
 
 // The legend row's focus held still: the outline of its button and the selection frame of its band.
-const HELD_ROW_FOCUS = "[&_[data-part=band]]:after:visible [&_button]:w3-focus-held";
+const HELD_ROW_FOCUS = "[&_button]:after:visible [&_button]:w3-focus-held";
 
 function LegendBoxes(): ReactNode {
   const { t } = useTranslation();
@@ -355,40 +367,22 @@ function LegendBoxes(): ReactNode {
   );
   const icon = roadSign === undefined ? null : <LegendIcon symbol={roadSign} />;
   const general = t("filters.category.general");
-  const rows = [
-    general,
-    t("filters.category.exploration"),
-    t("filters.category.buffs"),
-    t("filters.category.other"),
-    t("filters.category.hidden"),
-    t("filters.expansion.base"),
-    t("filters.expansion.heartsOfStone"),
-    t("filters.expansion.bloodAndWine"),
-  ];
   return (
     <section className="flex flex-wrap items-start gap-4">
-      <Box name="legend/row/shown">
+      <Box name="legend/row/shown" className="w-48">
         <FilterRow name={general} number={12} shown icon={icon} onToggle={ignore} />
       </Box>
-      <Box name="legend/row/hidden">
+      <Box name="legend/row/hidden" className="w-48">
         <FilterRow name={general} number={12} shown={false} icon={icon} onToggle={ignore} />
       </Box>
-      <Box name="legend/row/focus" pulse="first" className={HELD_ROW_FOCUS}>
+      <Box name="legend/row/focus" pulse="first" className={`w-48 ${HELD_ROW_FOCUS}`}>
         <FilterRow name={general} number={12} shown icon={icon} onToggle={ignore} />
       </Box>
       {QuestType.literals.map((type) => (
-        <Box key={type} name={`legend/quest-type/${type}`}>
+        <Box key={type} name={`legend/quest-type/${type}`} className="w-48">
           <QuestTypeRow type={type} shown onToggle={ignore} />
         </Box>
       ))}
-      {/* Eight rows, one scrolled under the list's bottom, so that both arrows show. */}
-      <Box name="legend/arrows/rest" className="pt-9 pb-9.5">
-        <FilterList initialScrollRows={1}>
-          {rows.map((name, index) => (
-            <FilterRow key={name} name={name} number={index} shown onToggle={ignore} />
-          ))}
-        </FilterList>
-      </Box>
     </section>
   );
 }
@@ -523,6 +517,34 @@ function CountedPin(props: { readonly symbol: PinArt; readonly count: string }):
         {props.count}
       </span>
     </div>
+  );
+}
+
+// Each world view hub's icon at rest and under the pointer, one stage px per CSS px.
+function WorldBoxes(): ReactNode {
+  const ratio = usePixelRatio();
+  const hubs = successOf(useDataAtom(worldViewAtom))?.hubs ?? [];
+  const picture = (art: WorldArt): ReactNode => (
+    <img
+      alt=""
+      aria-hidden="true"
+      src={`${import.meta.env.BASE_URL}${artFile(art.files, ratio)}`}
+      width={art.box[2]}
+      height={art.box[3]}
+      className="block max-w-none will-change-transform"
+    />
+  );
+  return (
+    <section className="flex flex-wrap items-start gap-4">
+      {hubs.map((hub) => [
+        <Box key={`${hub.hub}/rest`} name={`world/${hub.hub}/rest`}>
+          {picture(hub.rest)}
+        </Box>,
+        <Box key={`${hub.hub}/hover`} name={`world/${hub.hub}/hover`}>
+          {picture(hub.hover)}
+        </Box>,
+      ])}
+    </section>
   );
 }
 

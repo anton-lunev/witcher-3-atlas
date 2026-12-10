@@ -84,7 +84,7 @@ test("with indoor maps a drawn plan's footprint loses its line but still takes c
     return [found.getStroke()?.getColor(), found.getFill() === null ? "no fill" : "fill"];
   };
   setFootprintIndoor(layer, true);
-  // A building is drawn from 0.5 m per pixel in (docs/ui.md, 6.16).
+  // A building is drawn from 0.5 m per pixel in (docs/ui.md, 6.17).
   expect(style(0.5)).toEqual([undefined, "fill"]);
   expect(style(1)).toEqual([tokens.outline, "fill"]);
   setFootprintIndoor(layer, false);

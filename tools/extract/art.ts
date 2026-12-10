@@ -7,6 +7,7 @@ import sharp from "sharp";
 import type { ArtFile, ArtFiles, PinPicture } from "../../src/data/schema.ts";
 import { UI_SYMBOL_NAMES, type UiSymbolName } from "../../src/ui/ui-element-names.ts";
 import { writeHashed } from "../hash.ts";
+import { TILE_QUALITY } from "../tiles/build.ts";
 import type { PinLayer } from "./model.ts";
 import { encodePng } from "./png.ts";
 import {
@@ -110,6 +111,20 @@ export class ArtWriter {
   async raster(folder: ArtFolder, stem: string, bitmap: SvgBitmap): Promise<ArtFile> {
     const { bytes, extension } = await smallestRaster(bitmap);
     return this.write(folder, stem, extension, bytes);
+  }
+
+  /**
+   * `bitmap` as one lossy WebP at the map tiles' quality, for every ratio: a painting as large as
+   * the world view's backdrop, which lossless would make five times larger.
+   */
+  async painting(folder: ArtFolder, stem: string, bitmap: SvgBitmap): Promise<ArtFiles> {
+    const bytes = new Uint8Array(
+      await sharp(bitmap.rgba, { raw: { width: bitmap.width, height: bitmap.height, channels: 4 } })
+        .webp({ quality: TILE_QUALITY })
+        .toBuffer(),
+    );
+    const file = this.write(folder, stem, "webp", bytes);
+    return [file, file, file];
   }
 
   /**

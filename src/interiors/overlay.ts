@@ -12,7 +12,7 @@ import { isBuilding, pictureCorners, plansOf, type Plan } from "./plans.ts";
 
 // Under the footprints and the pins, over the artwork.
 const OVERLAY_Z = FOOTPRINT_LAYER_Z - 1;
-// Metres per screen pixel at which plans appear (docs/ui.md, 6.16).
+// Metres per screen pixel at which plans appear (docs/ui.md, 6.17).
 export const CAVE_MAX_RESOLUTION = 1.5;
 export const BUILDING_MAX_RESOLUTION = 0.5;
 // The artwork stays faintly visible through a picture, so a cave still reads against the land above.
