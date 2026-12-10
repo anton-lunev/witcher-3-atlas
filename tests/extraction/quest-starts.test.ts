@@ -156,6 +156,22 @@ test("a quest with no marker starts where the walk back from its first entry fin
   const errandLayer = "levels/fixture_land/quests/fixture_errand.w2l";
   const quest = quests.quests.find((quest) => quest.id === Q2)!;
   expect(quest.starts).toEqual([
+    {
+      marker: "readable",
+      graph: contract,
+      location: {
+        _tag: "Point",
+        tag: "Fixture Map",
+        position: { x: -100, y: -149, z: 24 },
+        floorId: "B0000000-00000000-00000000-00000001.E0000000-00000000-00000000-00000003",
+        evidence: {
+          join: "container",
+          bundle: "startup.bundle",
+          depotPath: "levels/fixture_land/quest_states/fixture_after/relic.w2l",
+          index: 1,
+        },
+      },
+    },
     ...[
       ["levels/fixture_land/gameplay/loot/loot_fixture.w2l", 5, { x: 60, y: -40, z: 2 }],
       ["levels/fixture_land/gameplay/loot/loot_fixture.w2l", 7, { x: 120, y: 40, z: 0 }],

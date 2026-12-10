@@ -7,7 +7,9 @@ import {
   entryAtom,
   featuresAtom,
   MANIFEST_IDLE,
+  merchantsAtom,
   pinSymbolsAtom,
+  regionAtom,
   successOf,
   uiElementsAtom,
   useDataAtom,
@@ -37,6 +39,11 @@ const pinArt = (id: RegionId, scale: number) =>
         // pin files' failures are logged.
         yield* get.result(entryAtom);
         const { features } = yield* get.result(featuresAtom(id));
+        const { manifest } = yield* get.result(regionAtom(id));
+        const merchants =
+          manifest.files.merchants === undefined
+            ? undefined
+            : yield* get.result(merchantsAtom(id)).pipe(Effect.orElseSucceed(() => undefined));
         return yield* Effect.gen(function* () {
           const file = yield* get.result(pinSymbolsAtom);
           if (file === undefined) return undefined;
@@ -56,6 +63,18 @@ const pinArt = (id: RegionId, scale: number) =>
               decodedImage(`${import.meta.env.BASE_URL}${artFile(picture.files, scale)}`),
             );
           const used = new Set(features.map((feature) => feature.pinType));
+          if (
+            manifest.files.featuredContainers !== undefined ||
+            manifest.files.containers !== undefined
+          ) {
+            used.add("Container");
+            used.add("HollowTree");
+            used.add("Beehive");
+          }
+          if (manifest.files.herbs !== undefined) used.add("Herb");
+          for (const merchant of merchants?.merchants ?? []) {
+            used.add(merchant.pinType);
+          }
           const images = yield* Effect.forEach(
             file.symbols.filter((symbol) => used.has(symbol.id)),
             (symbol) => load(symbol.map).pipe(Effect.map((image) => [symbol.id, image] as const)),

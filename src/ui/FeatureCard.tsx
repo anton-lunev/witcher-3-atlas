@@ -20,6 +20,7 @@ import {
 import { RegionId, type Feature } from "../data/schema.ts";
 import { PANEL, TEXT_BUTTON } from "./classes.ts";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
+import { GuideLinks } from "./GuideLinks.tsx";
 
 export function FeatureCard({
   ref,
@@ -27,6 +28,8 @@ export function FeatureCard({
 }: {
   readonly title: string;
   readonly feature?: Feature | undefined;
+  readonly details?: ReactNode;
+  readonly guideTitle?: string;
   readonly onOpen: MouseEventHandler<HTMLElement> | undefined;
   readonly onClose: () => void;
   readonly ref?: Ref<HTMLElement>;
@@ -54,6 +57,7 @@ export function FeatureCard({
         </h3>
       </div>
       {props.feature === undefined ? null : <FeatureDetails feature={props.feature} />}
+      {props.details}
       <div className="mt-9.5 mb-4 flex min-h-12 flex-wrap items-start justify-center gap-3 px-2.5 [[data-details]+&]:mt-4">
         {props.onOpen === undefined ? null : (
           <Button className={TEXT_BUTTON} aria-haspopup="dialog" onClick={props.onOpen}>
@@ -63,6 +67,7 @@ export function FeatureCard({
         <Button className={TEXT_BUTTON} onClick={props.onClose}>
           {t("feature.close")}
         </Button>
+        {props.guideTitle === undefined ? null : <GuideLinks title={props.guideTitle} />}
       </div>
     </section>
   );

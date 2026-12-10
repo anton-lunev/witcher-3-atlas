@@ -6,6 +6,7 @@ import { cn } from "../lib/utils.ts";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
 
 export function GameCheckbox(props: {
+  readonly label?: string;
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
 }): ReactNode {
@@ -14,6 +15,7 @@ export function GameCheckbox(props: {
   return (
     <span className="relative inline-grid size-7 shrink-0 place-items-center">
       <Checkbox
+        aria-label={props.label}
         checked={props.checked}
         onCheckedChange={(checked) => props.onChange(checked === true)}
         className={cn(

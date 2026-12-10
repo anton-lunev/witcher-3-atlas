@@ -4,10 +4,16 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { use, useEffect } from "react";
 import {
   AtlasEntry,
+  ContainersFile,
   FeaturesFile,
+  FloorContainers,
+  HerbsFile,
   InteriorIndex,
   LegendFile,
   LocaleTag,
+  LootFile,
+  LootNames,
+  MerchantsFile,
   PinSymbolsFile,
   QuestIndex,
   RegionManifest,
@@ -94,6 +100,13 @@ export class AtlasData extends Context.Service<
     interiors(id: RegionId): Effect.Effect<InteriorIndex, ManifestError>;
     // No request: an empty index when the manifest names no quests file.
     quests(id: RegionId): Effect.Effect<QuestIndex, ManifestError>;
+    featuredContainers(id: RegionId): Effect.Effect<ContainersFile | undefined, ManifestError>;
+    containers(id: RegionId): Effect.Effect<ContainersFile | undefined, ManifestError>;
+    floorContainers(id: RegionId): Effect.Effect<FloorContainers | undefined, ManifestError>;
+    herbs(id: RegionId): Effect.Effect<HerbsFile | undefined, ManifestError>;
+    merchants(id: RegionId): Effect.Effect<MerchantsFile | undefined, ManifestError>;
+    readonly loot: Effect.Effect<LootFile | undefined, ManifestError>;
+    readonly lootNames: Effect.Effect<LootNames | undefined, ManifestError>;
     // No request, and undefined, when the entry names no interface elements file.
     readonly uiElements: Effect.Effect<UiElementsFile | undefined, ManifestError>;
     // No request, and undefined, when the entry names no pin symbols file.
@@ -164,6 +177,27 @@ export class AtlasData extends Context.Service<
         return yield* fetchJson(`${baseUrl}${file}`, QuestIndex);
       });
 
+      const regionalFile = <S extends Schema.ConstraintDecoder<unknown>>(
+        key: keyof RegionManifest["files"],
+        schema: S,
+      ) =>
+        Effect.fnUntraced(function* (id: RegionId) {
+          const { manifest, baseUrl } = yield* region(id);
+          const file = manifest.files[key];
+          if (file === undefined) return undefined;
+          return yield* fetchJson(baseUrl + file, schema);
+        });
+
+      const lootFile = <S extends Schema.ConstraintDecoder<unknown>>(
+        key: "loot" | "lootNames",
+        schema: S,
+      ) =>
+        Effect.gen(function* () {
+          const file = (yield* entry)[key];
+          if (file === undefined) return undefined;
+          return yield* fetchJson(base + file, schema);
+        });
+
       const uiElements = Effect.gen(function* () {
         const file = (yield* entry).uiElements;
         return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, UiElementsFile);
@@ -187,6 +221,13 @@ export class AtlasData extends Context.Service<
         legend,
         interiors,
         quests,
+        featuredContainers: regionalFile("featuredContainers", ContainersFile),
+        containers: regionalFile("containers", ContainersFile),
+        floorContainers: regionalFile("containerFloors", FloorContainers),
+        herbs: regionalFile("herbs", HerbsFile),
+        merchants: regionalFile("merchants", MerchantsFile),
+        loot: lootFile("loot", LootFile),
+        lootNames: lootFile("lootNames", LootNames),
         uiElements,
         pinSymbols,
         worldView,
@@ -215,6 +256,19 @@ export const stringsAtom = Atom.family((locale: LocaleTag) =>
 export const legendAtom = dataAtom((data) => data.legend);
 export const interiorsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.interiors(id)));
 export const questsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.quests(id)));
+export const featuredContainersAtom = Atom.family((id: RegionId) =>
+  dataAtom((data) => data.featuredContainers(id)),
+);
+export const containersAtom = Atom.family((id: RegionId) =>
+  dataAtom((data) => data.containers(id)),
+);
+export const floorContainersAtom = Atom.family((id: RegionId) =>
+  dataAtom((data) => data.floorContainers(id)),
+);
+export const herbsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.herbs(id)));
+export const merchantsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.merchants(id)));
+export const lootAtom = dataAtom((data) => data.loot);
+export const lootNamesAtom = dataAtom((data) => data.lootNames);
 export const uiElementsAtom = dataAtom((data) => data.uiElements);
 export const pinSymbolsAtom = dataAtom((data) => data.pinSymbols);
 export const worldViewAtom = dataAtom((data) => data.worldView);
@@ -245,4 +299,13 @@ export function failureOf<E>(result: AsyncResult.AsyncResult<unknown, E>): E | u
 // Undefined while loading and after a failure, including when an earlier success is still stored.
 export function successOf<A>(result: AsyncResult.AsyncResult<A, unknown>): A | undefined {
   return AsyncResult.isSuccess(result) ? result.value : undefined;
+}
+
+const inactive = Atom.make(AsyncResult.initial());
+
+export function useOptionalDataAtom<A, E>(
+  enabled: boolean,
+  atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
+): AsyncResult.AsyncResult<A, E> {
+  return useDataAtom(enabled ? atom : inactive);
 }

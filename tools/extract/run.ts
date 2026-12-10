@@ -344,7 +344,11 @@ async function extractOpened(
         ...(herbs === undefined ? {} : { herbs: herbs.file }),
         ...(containers === undefined
           ? {}
-          : { containers: containers.file, featuredContainers: containers.featured }),
+          : {
+              containers: containers.file,
+              featuredContainers: containers.featured,
+              containerFloors: containers.floors,
+            }),
       },
     };
     const manifestFile = writeHashed(
@@ -423,7 +427,9 @@ async function extractOpened(
     legend: `${DATA}/${legend}`,
     ...(pinSymbols === undefined ? {} : { pinSymbols: `${DATA}/${pinSymbols}` }),
     ...(uiElements === undefined ? {} : { uiElements: `${DATA}/${uiElements}` }),
-    ...(lootFile === undefined ? {} : { loot: `${DATA}/${lootFile}` }),
+    ...(lootFile === undefined
+      ? {}
+      : { loot: `${DATA}/${lootFile.file}`, lootNames: `${DATA}/${lootFile.names}` }),
     ...(worldView === undefined ? {} : { worldView: `${DATA}/${worldView}` }),
   };
   writeFileSync(join(out, ATLAS_FILE), stableJson(encodeAtlas(atlas)));

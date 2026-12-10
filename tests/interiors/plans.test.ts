@@ -8,7 +8,9 @@ import {
 } from "../../src/interiors/overlay.ts";
 import {
   findPlan,
+  indoorAt,
   indoorLevel,
+  levelShown,
   layoutPlan,
   levelFloor,
   levelNumber,
@@ -32,6 +34,20 @@ import {
 } from "../builders.ts";
 
 const id = (text: string): FloorId => Schema.decodeSync(FloorId)(text);
+
+test("level visibility and badges distinguish drawn levels, undrawn plans and missing pictures", () => {
+  const plans = index(PICTURELESS_INTERIORS);
+  const mapped = indoorAt(plans, id("attic.1"))!;
+  const missing = indoorAt(plans, id("attic.2"))!;
+  expect(levelShown(undefined, new Map())).toEqual({ hidden: false, badge: undefined });
+  expect(levelShown(mapped, new Map())).toEqual({ hidden: false, badge: 1 });
+  expect(levelShown(mapped, new Map([[mapped.plan, 0]]))).toEqual({
+    hidden: false,
+    badge: undefined,
+  });
+  expect(levelShown(mapped, new Map([[mapped.plan, 1]]))).toEqual({ hidden: true, badge: 1 });
+  expect(levelShown(missing, new Map([[missing.plan, 0]]))).toEqual({ hidden: false, badge: 2 });
+});
 
 // Three pieces of one cave side by side, 30 m pictures at 0.125 m per pixel (240 px), at three
 // depths; a fourth piece far away with the same name; a fifth of another cave next to them.

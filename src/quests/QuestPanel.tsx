@@ -23,6 +23,7 @@ import {
 import { filtersAtom, spoilersAtom } from "../state/preferences.ts";
 import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameSymbol } from "../ui/gameUi.tsx";
+import { GuideLinks } from "../ui/GuideLinks.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
 import {
   focusOf,
@@ -340,6 +341,7 @@ function QuestDetail({
       <TextButton className={TEXT_BUTTON} onClick={onBack}>
         {t("quests.back")}
       </TextButton>
+      <GuideLinks title={title} />
       {after === undefined ? null : (
         <p className="w-137.5 max-w-full text-w3-body w3-type-body">
           {t("quests.startsAfter", { quests: after })}

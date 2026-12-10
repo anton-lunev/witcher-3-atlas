@@ -9,6 +9,77 @@ export default interface Resources {
     "app": {
       "title": "The Witcher 3 Atlas"
     },
+    "catalog": {
+      "allContainers": "All containers",
+      "alternatives": "Other story positions",
+      "always": "Always",
+      "availability": "Available at a new game",
+      "condition": "Condition {{name}}",
+      "containerFilter": "Filter containers by {{name}}",
+      "containerKinds": "Container kinds",
+      "contents": "Contents",
+      "craftsman": {
+        "ArchMaster": "Archmaster",
+        "GrandMaster": "Grandmaster",
+        "Journeyman": "Journeyman",
+        "Master": "Master",
+        "Undefined": "Unspecified"
+      },
+      "craftsmanLevel": "Craftsman level",
+      "creatureGroup": "Creature group {{name}}",
+      "day": "Day",
+      "defaultPosition": "Default position",
+      "disabledEncounter": "Encounter disabled",
+      "empty": "No items listed.",
+      "encounter": "Encounter phase {{name}}",
+      "encounterUnnamed": "Encounter phase",
+      "fact": "Story fact {{name}} {{operator}} {{value}}",
+      "floor": "{{name}}, floor {{number}}",
+      "found": "Found here",
+      "foundRow": "{{name}}, floor {{number}}, place {{place}}",
+      "fundType": {
+        "Avg": "Average",
+        "Broke": "Broke",
+        "Poor": "Poor",
+        "Rich": "Rich",
+        "RichQuickStart": "Rich (quick start)",
+        "Unlimited": "Unlimited"
+      },
+      "funds": "Funds",
+      "herbFilter": "{{name}} herb filter",
+      "herbs": "Herbs",
+      "hiddenLayer": "Hidden layer {{name}}",
+      "kind": {
+        "barrel": "Barrel",
+        "beehive": "Beehive",
+        "chest": "Chest",
+        "corpse": "Corpse",
+        "crate": "Crate",
+        "other": "Other container",
+        "sack": "Sack"
+      },
+      "later": "Appears later in the story",
+      "loading": "Loading contents…",
+      "maxLevel": "through level {{level}}",
+      "may": "May contain",
+      "merchantFilter": "{{name}} merchant filter ({{id}})",
+      "merchants": "Merchants",
+      "minLevel": "from level {{level}}",
+      "night": "Night",
+      "onMap": "Show {{name}} on the map",
+      "otherContents": "Possible contents",
+      "phase": "Position {{number}}",
+      "position": "{{x}}, {{y}}",
+      "quantity": "×{{number}}",
+      "quest": "Quest",
+      "range": "{{min}}–{{max}}",
+      "relic": "Relic or better",
+      "rolls": "{{number}} of these",
+      "stock": "Stock",
+      "story": "Story phase {{name}}",
+      "unavailable": "Contents could not be loaded.",
+      "unplaced": "Position unknown"
+    },
     "design": {
       "family": {
         "barlow": "Barlow Condensed",
@@ -51,6 +122,14 @@ export default interface Resources {
       "showAll": "Show all",
       "showCounts": "Show counts",
       "showing": "{{visible}} of {{total}} shown"
+    },
+    "guides": {
+      "fandom": "Witcher Wiki",
+      "fextralife": "Fextralife",
+      "links": "External guides",
+      "open": "Open {{name}} on {{wiki}}",
+      "settings": "Guide links",
+      "toggle": "Show {{wiki}} guide links"
     },
     "home": {
       "allRegions": "All regions",
@@ -159,6 +238,7 @@ export default interface Resources {
     "search": {
       "label": "Search places",
       "noResults": "No places found",
+      "numbered": "{{name}} ({{number}})",
       "placeholder": "Search…",
       "resultCount_one": "{{formatted}} place found",
       "resultCount_other": "{{formatted}} places found",

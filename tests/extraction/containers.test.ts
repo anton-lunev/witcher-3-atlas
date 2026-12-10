@@ -217,6 +217,7 @@ test("the featured file holds exactly the notable and pinned containers, with it
     "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000010",
     "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000014",
     "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000015",
+    "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000017",
     "fixture-land/W3BeehiveStandingEntity/C0000000-00000000-00000000-00000004",
     "fixture-land/W3Container/C0000000-00000000-00000000-00000001",
     "fixture-land/W3treasureHuntContainer/D1000000-00000000-00000000-00000012",

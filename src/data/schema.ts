@@ -152,6 +152,7 @@ export const RegionManifest = Schema.Struct({
     herbs: Schema.optionalKey(Schema.String),
     containers: Schema.optionalKey(Schema.String),
     featuredContainers: Schema.optionalKey(Schema.String),
+    containerFloors: Schema.optionalKey(Schema.String),
   }),
 });
 export type RegionManifest = typeof RegionManifest.Type;
@@ -663,6 +664,20 @@ export const ContainersFile = Schema.Struct({
 );
 export type ContainersFile = typeof ContainersFile.Type;
 
+export const LootNames = Schema.Record(Schema.String, StringId);
+export type LootNames = typeof LootNames.Type;
+
+export const FloorContainers = Schema.Array(
+  Schema.Struct({
+    id: Container.fields.id,
+    kind: Container.fields.kind,
+    position: Container.fields.position,
+    pins: Container.fields.pins,
+    floorId: FloorId,
+  }),
+);
+export type FloorContainers = typeof FloorContainers.Type;
+
 // Merchants and craftsmen: where the game spawns each vendor, what kind it is and what it sells
 // (docs/data-sources.md, Merchants).
 export const MerchantId = Schema.String.pipe(Schema.brand("MerchantId"));
@@ -993,6 +1008,7 @@ export const AtlasEntry = Schema.Struct({
   uiElements: Schema.optionalKey(Schema.String),
   // The loot tables and items relative to atlas.json; absent when the game defines no loot table.
   loot: Schema.optionalKey(Schema.String),
+  lootNames: Schema.optionalKey(Schema.String),
   // The world view relative to atlas.json; absent when the game has no universe map.
   worldView: Schema.optionalKey(Schema.String),
 });

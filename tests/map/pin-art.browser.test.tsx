@@ -7,8 +7,9 @@ import { renderHook } from "vitest-browser-react";
 import { RegionId } from "../../src/data/schema.ts";
 import { pinArtAtom, usePinArt, type PinArtSet } from "../../src/map/pin-art.ts";
 import { MAP_SCALE } from "../../src/map/pin-symbols.ts";
-import { PIXEL, manifestOf, serve } from "../browser.ts";
+import { PIXEL, manifestOf, requestedUrls, serve } from "../browser.ts";
 import { featureJson as pin } from "../builders.ts";
+import { CATALOG_FILES, FULL_REQUEST, LOOT_REQUEST } from "../agent/fixture.ts";
 
 const REGION = Schema.decodeSync(RegionId)("fixture-land");
 const MANIFEST = "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
@@ -97,6 +98,28 @@ test("only the pictures of the region's pin types are decoded, at the ratio aske
     "/data/pins/pinGlow-2.0000000000000000.svg",
   ]);
   expect(art?.glow?.image.complete).toBe(true);
+});
+
+test("container, herb and merchant map pictures decode before any full loot request", async () => {
+  const requested = serve({
+    ...CATALOG_FILES,
+    "/atlas.json": { ...(CATALOG_FILES["/atlas.json"] as object), pinSymbols: PINS },
+    [`/${PINS}`]: {
+      source: SOURCE,
+      spriteClass: "test",
+      symbols: ["Container", "Herb", "Blacksmith", "Rift"].map((id) => ({
+        id,
+        viewBox: [-100, -100, 200, 200],
+        map: picture(`${id}-map`),
+        legend: picture(`${id}-legend`),
+      })),
+    },
+  });
+  answerImages(() => false);
+  const art = await loaded(1);
+  expect([...(art?.images.keys() ?? [])].toSorted()).toEqual(["Blacksmith", "Container", "Herb"]);
+  expect(requestedUrls(requested)).not.toContain(FULL_REQUEST);
+  expect(requestedUrls(requested)).not.toContain(LOOT_REQUEST);
 });
 
 test("a ratio change gives a set of that ratio's files, and one that picks the same files loads nothing", async () => {

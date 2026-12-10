@@ -50,13 +50,19 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
   ).toEqual(
     new Set(
       [
+        "Archmaster",
         "ArmorRepairTable",
         "Beehive",
+        "Blacksmith",
         "Container",
         "Entrance",
+        "Herb",
+        "Herbalist",
         "HollowTree",
+        "Innkeeper",
         "QuestReturn",
         "RoadSign",
+        "Shopkeeper",
         "Whetstone",
       ].map((id) => `data/pins/${id}`),
     ),
@@ -70,8 +76,10 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/.atlas-export",
     "data/coverage.<hash>.json",
     "data/legend.<hash>.json",
+    "data/loot-names.<hash>.json",
     "data/loot.<hash>.json",
     "data/pin-symbols.<hash>.json",
+    "data/regions/fixture-land/container-floors.<hash>.json",
     "data/regions/fixture-land/containers-featured.<hash>.json",
     "data/regions/fixture-land/containers.<hash>.json",
     "data/regions/fixture-land/features.<hash>.json",
@@ -119,6 +127,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     coverage: expect.stringMatching(/^data\/coverage\.[0-9a-f]{16}\.json$/),
     legend: expect.stringMatching(/^data\/legend\.[0-9a-f]{16}\.json$/),
     loot: expect.stringMatching(/^data\/loot\.[0-9a-f]{16}\.json$/),
+    lootNames: expect.stringMatching(/^data\/loot-names\.[0-9a-f]{16}\.json$/),
     pinSymbols: expect.stringMatching(/^data\/pin-symbols\.[0-9a-f]{16}\.json$/),
     worldView: expect.stringMatching(/^data\/world-view\.[0-9a-f]{16}\.json$/),
   });
@@ -137,6 +146,7 @@ test("the region manifest has the map's bounds and both layers", () => {
     files: {
       containers: expect.stringMatching(/^containers\.[0-9a-f]{16}\.json$/),
       featuredContainers: expect.stringMatching(/^containers-featured\.[0-9a-f]{16}\.json$/),
+      containerFloors: expect.stringMatching(/^container-floors\.[0-9a-f]{16}\.json$/),
       features: expect.stringMatching(/^features\.[0-9a-f]{16}\.json$/),
       herbs: expect.stringMatching(/^herbs\.[0-9a-f]{16}\.json$/),
       interiors: expect.stringMatching(/^interiors\.[0-9a-f]{16}\.json$/),
@@ -345,8 +355,8 @@ test("the coverage report counts every family", () => {
     // hanging hive by its GUID and the standing one 0.1 m away.
     {
       family: "containers",
-      found: 14,
-      emitted: 11,
+      found: 15,
+      emitted: 12,
       skipped: [
         { reason: "less than 0.2 m from a hollow tree or beehive of its kind", count: 1 },
         { reason: "no-loot-param", count: 1 },
@@ -356,8 +366,8 @@ test("the coverage report counts every family", () => {
     {
       family: "containers",
       region: "fixture-land",
-      found: 14,
-      emitted: 11,
+      found: 15,
+      emitted: 12,
       skipped: [
         { reason: "less than 0.2 m from a hollow tree or beehive of its kind", count: 1 },
         { reason: "no-loot-param", count: 1 },
@@ -378,8 +388,8 @@ test("the coverage report counts every family", () => {
       skipped: [{ reason: "repeats a herb of its kind within 0.1 m", count: 1 }],
     },
     { family: "items", found: 10, emitted: 10, skipped: [] },
-    { family: "loot-tables", found: 11, emitted: 11, skipped: [] },
-    { family: "pin-symbols", found: 6, emitted: 6, skipped: [] },
+    { family: "loot-tables", found: 12, emitted: 12, skipped: [] },
+    { family: "pin-symbols", found: 12, emitted: 12, skipped: [] },
     { family: "pin-types", found: 8, emitted: 8, skipped: [] },
     { family: "pins", found: 11, emitted: 11, skipped: [] },
     { family: "pins", region: "fixture-land", found: 11, emitted: 11, skipped: [] },

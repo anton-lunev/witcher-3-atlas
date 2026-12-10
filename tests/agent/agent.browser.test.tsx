@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { fill, quiet, serve } from "../browser.ts";
+import { fill, quiet, requestedUrls, serve } from "../browser.ts";
 import {
   card,
   categoryFilter,
@@ -22,7 +22,19 @@ import {
 } from "../open-app.ts";
 import { featureJson } from "../builders.ts";
 import { Q1, Q2 } from "../quests/data.ts";
-import { CROSSING, DOOR, FILES, openRegion, param, PLACES, prepare } from "./fixture.ts";
+import {
+  CATALOG_FILES,
+  CHEST,
+  CROSSING,
+  DOOR,
+  FILES,
+  FULL_REQUEST,
+  LOOT_REQUEST,
+  openRegion,
+  param,
+  PLACES,
+  prepare,
+} from "./fixture.ts";
 
 beforeEach(prepare);
 afterEach(async () => {
@@ -33,7 +45,12 @@ afterEach(async () => {
 
 // The file's one bridge remembers what earlier tests removed, as `offPage`.
 const onPage = () =>
-  agent.snapshot().filter((entry) => entry.offPage !== true && entry.component !== "more");
+  agent
+    .snapshot()
+    .filter(
+      (entry) =>
+        entry.offPage !== true && entry.component !== "more" && entry.component !== "closed",
+    );
 
 const expectEveryoneNamed = (): Array<string> => {
   const entries = onPage();
@@ -341,6 +358,132 @@ test("an agent searches for a quest and chooses it", async () => {
   await expect.poll(() => param("quest")).toBe(Q1);
   await expect.element(questPanel()).toBeVisible();
   await expect.element(questPanel().getByRole("button", { name: en.quests.back })).toBeVisible();
+  const guide = fill(en.guides.open, { name: "The Fixture Errand", wiki: en.guides.fandom });
+  const link = questPanel().getByRole("link", { name: guide });
+  await expect
+    .element(link)
+    .toHaveAttribute("href", "https://witcher.fandom.com/wiki/The_Fixture_Errand");
+  await expect.element(link).toHaveAttribute("rel", "noopener noreferrer");
+  expect(expectEveryoneNamed()).toContain(guide);
+  expect(duplicates()).toEqual([]);
+});
+
+test("an agent finds a notable item and opens the collapsed loot groups on demand", async () => {
+  const requests = serve(CATALOG_FILES);
+  await openRegion("/fixture-land");
+  await expect.element(page.getByRole("button", { name: en.catalog.allContainers })).toBeVisible();
+  expect(requestedUrls(requests)).not.toContain(LOOT_REQUEST);
+  expect(requestedUrls(requests)).not.toContain(FULL_REQUEST);
+  await act({ ref: en.search.label, action: "setValue", args: ["Sword"] });
+  await act({ ref: en.search.label, action: "setValue", args: [CHEST] });
+  await expect.poll(() => param("sel")).toBe(CHEST);
+  await expect.element(card().getByText("Fixture Sword")).toBeVisible();
+  await expect.element(card().getByText(en.catalog.later)).toBeVisible();
+  await expect.element(card().getByText(en.catalog.relic)).toBeVisible();
+  expect(requestedUrls(requests)).toEqual(expect.arrayContaining([LOOT_REQUEST, FULL_REQUEST]));
+  await act({ ref: en.catalog.otherContents, action: "press" });
+  await expect.element(card().getByText("1 of these")).toBeVisible();
+  await expect.element(card().getByText("×2–4")).toBeVisible();
+  await expect.element(card().getByText("from level 4")).toBeVisible();
+  await expect.element(card().getByText(en.catalog.may)).toBeVisible();
+  expect(card().element().textContent).not.toContain("%");
+});
+
+test("an agent changes catalogue filters and guide links", async () => {
+  const requests = serve(CATALOG_FILES);
+  await openRegion("/fixture-land");
+  await expect.element(page.getByRole("button", { name: en.catalog.allContainers })).toBeVisible();
+  await act({ ref: en.catalog.allContainers, action: "setPressed", args: [true] });
+  await expect
+    .poll(() => requestedUrls(requests))
+    .toEqual(expect.arrayContaining([LOOT_REQUEST, FULL_REQUEST]));
+  for (const name of ["Chest", "Barrel", "Sack", "Crate", "Corpse", "Other container"]) {
+    const ref = fill(en.catalog.containerFilter, { name });
+    await act({ ref, action: "setPressed", args: [false] });
+    await expect.element(page.getByRole("button", { name: ref })).toHaveAttribute(...HIDDEN);
+  }
+  await act({ ref: en.catalog.herbs, action: "press" });
+  for (const name of ["Fixture Moss", "Fixture Root"]) {
+    const ref = fill(en.catalog.herbFilter, { name });
+    await act({ ref, action: "setPressed", args: [true] });
+    await expect.element(page.getByRole("button", { name: ref })).toHaveAttribute(...SHOWN);
+  }
+  for (const kind of ["Blacksmith", "Herbalist", "Innkeeper", "Shopkeeper"]) {
+    const merchant = fill(en.catalog.merchantFilter, { name: kind, id: kind });
+    await act({ ref: merchant, action: "setPressed", args: [false] });
+    await expect.element(page.getByRole("button", { name: merchant })).toHaveAttribute(...HIDDEN);
+  }
+  await act({ ref: en.guides.settings, action: "press" });
+  await act(
+    {
+      ref: fill(en.guides.toggle, { wiki: en.guides.fandom }),
+      action: "setChecked",
+      args: [false],
+    },
+    {
+      ref: fill(en.guides.toggle, { wiki: en.guides.fextralife }),
+      action: "setChecked",
+      args: [true],
+    },
+  );
+  await act({ ref: en.search.label, action: "setValue", args: ["Crossing"] });
+  await act({ ref: en.search.label, action: "setValue", args: [CROSSING] });
+  const label = fill(en.guides.open, { name: "Fixture Crossing", wiki: en.guides.fextralife });
+  await expect
+    .element(card().getByRole("link", { name: label }))
+    .toHaveAttribute("href", "https://thewitcher3.wiki.fextralife.com/Fixture+Crossing");
+  expect(expectEveryoneNamed()).toContain(label);
+  await expect
+    .element(card().getByRole("link", { name: label }))
+    .toHaveAttribute("target", "_blank");
+  await expect
+    .element(card().getByRole("link", { name: label }))
+    .toHaveAttribute("rel", "noopener noreferrer");
+  expect(duplicates()).toEqual([]);
+});
+
+test("an agent follows a merchant phase, checks stock and chooses a floor resource", async () => {
+  const requests = serve(CATALOG_FILES);
+  await openRegion(`/fixture-land?sel=${DOOR}`);
+  await act({ ref: en.feature.open, action: "press" });
+  await expect
+    .element(
+      page
+        .getByRole("dialog", { name: "Entrance" })
+        .getByRole("region", { name: en.catalog.found }),
+    )
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Barrel, floor 1, place 1" }))
+    .toBeVisible();
+  expect(requestedUrls(requests)).not.toContain(FULL_REQUEST);
+  expect(requestedUrls(requests)).not.toContain(LOOT_REQUEST);
+  const onFloor = fill(en.catalog.foundRow, { name: "Fixture Herbalist", number: 1, place: 3 });
+  await act({ ref: onFloor, action: "press" });
+  await expect.element(card().getByRole("heading", { name: "Fixture Herbalist" })).toBeVisible();
+  await act(
+    { ref: en.catalog.stock, action: "press" },
+    { ref: en.catalog.alternatives, action: "press" },
+  );
+  await expect.element(card().getByText("Fixture Moss")).toBeVisible();
+  await expect.element(card().getByText("Story phase fixture_after_fire")).toBeVisible();
+  await act({ ref: fill(en.catalog.onMap, { name: "Position 1" }), action: "press" });
+  await expect.poll(() => param("sel")).toMatch(/fixture_herbalist\/phase\/1$/u);
+  await act({ ref: fill(en.catalog.onMap, { name: en.catalog.defaultPosition }), action: "press" });
+  await expect.poll(() => param("sel")).toMatch(/fixture_herbalist$/u);
+  await expect.element(card().getByText(en.catalog.availability)).not.toBeInTheDocument();
+  await act({ ref: en.search.label, action: "setValue", args: ["Moss"] });
+  await act({ ref: en.search.label, action: "setValue", args: ["herb:fixture_moss"] });
+  await expect.element(card().getByRole("heading", { name: "Fixture Moss" })).toBeVisible();
+  await act({ ref: en.search.label, action: "setValue", args: ["Blacksmith"] });
+  await expect.element(page.getByRole("option", { name: "Fixture Smith" })).toBeVisible();
+  await act({
+    ref: en.search.label,
+    action: "setValue",
+    args: ["fixture-land/Blacksmith/fixture_smith"],
+  });
+  await expect.element(card().getByText("Master", { exact: true })).toBeVisible();
+  await expect.element(card().getByText("Rich", { exact: true })).toBeVisible();
 });
 
 test("an agent can toggle every category header", async () => {
