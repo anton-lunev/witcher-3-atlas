@@ -184,12 +184,7 @@ test("choosing a quest reports its ID", async () => {
   const onSelect = vi.fn();
   await show(undefined, onSelect);
   const quest = page.getByRole("button", { name: "The Fixture Errand", exact: true });
-  const gradients = () =>
-    [...quest.element().querySelectorAll('img[src*="questRowGradient"]')].map(
-      (gradient) => getComputedStyle(gradient).opacity,
-    );
   await expect.element(quest).toBeVisible();
-  expect(gradients()).toEqual(["1", "0"]);
   // The hover fill fills the selection frame's box, 12 px in from the button (docs/ui.md §6.15).
   const fill = () => getComputedStyle(quest.element(), "::before");
   const rest = fill().backgroundColor;
@@ -200,7 +195,6 @@ test("choosing a quest reports its ID", async () => {
   await quest.hover();
   expect(getComputedStyle(quest.element()).cursor).toBe("pointer");
   await expect.poll(() => fill().backgroundColor).not.toBe(rest);
-  await expect.poll(gradients).toEqual(["1", "1"]);
   expect(getComputedStyle(quest.element(), "::after").visibility).toBe("hidden");
   await expect.element(quest).not.toHaveAttribute("aria-disabled");
   await expect.element(quest).not.toHaveAttribute("aria-pressed");
@@ -380,4 +374,39 @@ test("the tracked objective's pin stays about 5 px from the row's right edge (se
   const row = page.getByText("objective").element().parentElement?.getBoundingClientRect();
   const pin = document.querySelector("img")?.getBoundingClientRect();
   expect(Math.abs((row?.right ?? 0) - ((pin?.left ?? 0) + 27.4) - 5)).toBeLessThanOrEqual(2);
+});
+
+test("each objective has one done box, and a text the quest repeats is one row that marks both", async () => {
+  const repeated = {
+    ...strings,
+    strings: { ...strings.strings, "9000407": "Search the old orchard." },
+  };
+  await show(q1, vi.fn(), vi.fn(), repeated);
+  await reveal();
+  const boxes = page.getByRole("checkbox", { name: /^Mark objective as done/ });
+  await expect.poll(() => boxes.elements().length).toBe(5);
+  await expect.element(page.getByText("Search the old orchard.")).toBeVisible();
+  const orchard = page.getByRole("checkbox", {
+    name: "Mark objective as done: Search the old orchard. (2)",
+    exact: true,
+  });
+  await orchard.click();
+  await expect.element(orchard).toBeChecked();
+  const stored = Object.keys(JSON.parse(localStorage.getItem("atlas.progress") ?? "{}").entries);
+  expect(stored.sort()).toEqual(
+    [errand!.objectives[1]!.id, errand!.objectives[4]!.id].map((id) => `objective:${id}`).sort(),
+  );
+});
+
+test("a status line says how each place is shown, in the reader's words", async () => {
+  await show(q1);
+  await reveal();
+  for (const line of [
+    en.quests.kind.area,
+    en.quests.kind.mobile,
+    en.quests.kind.conditional,
+    en.quests.noPosition,
+  ]) {
+    await expect.element(page.getByText(line, { exact: true })).toBeVisible();
+  }
 });

@@ -7,11 +7,28 @@ import {
   AccordionTrigger,
 } from "@ui-sdk/react/accordion";
 import { Button } from "@ui-sdk/react/button";
-import { Order } from "effect";
+import { CheckboxIndicator } from "@ui-sdk/react/checkbox";
+import { Input } from "@ui-sdk/react/input";
+import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
+import { CheckIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button as TextButton } from "../components/ui/button.tsx";
-import { plainGameText, questAfterText, questLevelText, textOf } from "../data/names.ts";
+import { Checkbox } from "../components/ui/checkbox.tsx";
+import {
+  allQuestsAtom,
+  entryAtom,
+  isSettledFailure,
+  successOf,
+  useOptionalDataAtom,
+} from "../data/atlas-data.ts";
+import {
+  plainGameText,
+  questAfterText,
+  questLevelText,
+  regionName,
+  textOf,
+} from "../data/names.ts";
 import {
   QuestType,
   type Expansion,
@@ -19,25 +36,41 @@ import {
   type Quest,
   type QuestId,
   type QuestIndex,
+  type RegionId,
   type StringsFile,
 } from "../data/schema.ts";
-import { filtersAtom, spoilersAtom } from "../state/preferences.ts";
-import { progressAtom } from "../state/progress-storage.ts";
-import { found, objectiveProgressKey, questProgressKey } from "../state/progress-model.ts";
-import { PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
+import { formatNumber } from "../i18n/numbers.ts";
+import {
+  filtersAtom,
+  journalFilterAtom,
+  journalViewAtom,
+  spoilersAtom,
+} from "../state/preferences.ts";
+import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
+import {
+  found,
+  objectiveProgressKey,
+  questProgressKey,
+  setFound,
+} from "../state/progress-model.ts";
+import { PANEL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
+import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { GuideLinks } from "../ui/GuideLinks.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
-import { formatNumber } from "../i18n/numbers.ts";
 import {
   focusOf,
   hiddenCount,
   markersOf,
+  matchesFilter,
+  objectiveRows,
+  orderJournal,
   visibleDescriptions,
-  visibleObjectives,
   type FloorOwner,
   type Focus,
+  type JournalEntry,
+  type ObjectiveRow,
 } from "./model.ts";
 import { QUEST_BARS, QUEST_TYPE_KEYS } from "./QuestTypeFilter.tsx";
 
@@ -52,6 +85,8 @@ const CRESTS: Readonly<Partial<Record<string, UiSymbolName>>> = {
   toussaint: "crestToussaint",
 };
 
+export const crestOf = (region: string): UiSymbolName => CRESTS[region] ?? "crestAny";
+
 const DETAIL_BANDS = {
   main: "questDetailMain",
   secondary: "questDetailSecondary",
@@ -64,8 +99,6 @@ const TITLE_COLOURS: Readonly<Record<Expansion, string>> = {
   "hearts-of-stone": "text-w3-title-hos",
   "blood-and-wine": "text-w3-title-baw",
 };
-
-const byTitle = Order.mapInput(Order.String, ({ title }: { readonly title: string }) => title);
 
 export function QuestGroupHeader(props: {
   readonly type: QuestType;
@@ -110,38 +143,36 @@ function QuestGroupTrigger({ type }: { readonly type: QuestType }): ReactNode {
   );
 }
 
+// A compact journal row, half the game's height: the title, and the level under it
+// (docs/ui.md §6.13). The done box sits outside the button, at the row's right end.
 export function QuestRow(props: {
   readonly type: QuestType;
   readonly expansion: Expansion;
   readonly crest: UiSymbolName;
   readonly title: string;
-  // Told apart from another quest of the same title: its accessible name, and a visible line.
+  // Told apart from another quest of the same title: its accessible name. The second line is its
+  // description, so the title alone names the row.
   readonly label?: string | undefined;
-  readonly context?: string | undefined;
+  readonly details?: string | undefined;
   readonly onSelect: () => void;
 }): ReactNode {
-  // The hover fill takes the selection frame's box, not the button's (docs/ui.md §6.15).
   return (
     <Button
       onClick={props.onSelect}
-      aria-label={props.label}
-      className="group/quest w3-sel-journal block h-23 w-143.5 max-w-full cursor-pointer text-left [--w3-sel-h:--spacing(22.25)] [--w3-sel-inset:--spacing(0.5)_auto_auto_--spacing(3)] [--w3-sel-w:min(--spacing(141.25),calc(100%_-_--spacing(2)))] before:absolute before:[inset:var(--w3-sel-inset)] before:h-(--w3-sel-h) before:w-(--w3-sel-w) before:transition-colors before:ease-out hover:before:bg-w3-frame"
+      aria-label={props.label ?? props.title}
+      aria-description={props.details}
+      className="group/quest w3-sel-journal block h-12.5 w-143.5 max-w-full cursor-pointer text-left [--w3-sel-h:--spacing(12)] [--w3-sel-inset:--spacing(0.25)_auto_auto_--spacing(3)] [--w3-sel-w:calc(100%_-_--spacing(3))] before:absolute before:[inset:var(--w3-sel-inset)] before:h-(--w3-sel-h) before:w-(--w3-sel-w) before:transition-colors before:ease-out hover:before:bg-w3-frame"
     >
-      <GameSymbol name="questRowGradient" className="absolute top-1.5 left-4.5" />
-      <GameSymbol
-        name="questRowGradient"
-        className="absolute top-1.5 left-4.5 opacity-0 transition-opacity ease-out group-hover/quest:opacity-100"
-      />
-      <GameSymbol name={QUEST_BARS[props.type]} className="absolute top-2 left-4" />
-      <GameSymbol name={props.crest} className="absolute top-4.5 left-7" />
+      <GameSymbol name={QUEST_BARS[props.type]} scale={42 / 77} className="absolute top-1 left-4" />
+      <GameSymbol name={props.crest} scale={0.6} className="absolute top-1 left-6.5" />
       <span
-        className={`absolute top-3.5 right-0.5 left-31 truncate text-2xl/[1.15] ${TITLE_COLOURS[props.expansion]}`}
+        className={`absolute top-1 right-12 left-17.5 truncate text-xl/[1.2] ${TITLE_COLOURS[props.expansion]}`}
       >
         {props.title}
       </span>
-      {props.context === undefined ? null : (
-        <span className="absolute top-11.5 right-40 left-31 truncate text-xl/[1.1] text-w3-quiet">
-          {props.context}
+      {props.details === undefined ? null : (
+        <span className="absolute top-7 right-12 left-17.5 truncate text-base/[1.2] text-w3-quiet">
+          {props.details}
         </span>
       )}
     </Button>
@@ -174,35 +205,74 @@ export function QuestDetailHeader(props: {
   );
 }
 
+// The objective's own check frame is its done box; the game's frame takes an atlas tick when done
+// (docs/ui.md §6.13, as the place card's box in §5.1).
+function ObjectiveCheck(props: {
+  readonly keys: ReadonlyArray<string>;
+  readonly label: string;
+  readonly keyShortcut?: string | undefined;
+}): ReactNode {
+  const storage = useAtomValue(progressStorageAtom);
+  const edit = useAtomValue(editProgressAtom);
+  const checked = props.keys.every((key) => found(storage.progress, key));
+  const disabled =
+    !storage.writable ||
+    edit === undefined ||
+    props.keys.some((key) => Object.hasOwn(storage.unreadable, key));
+  return (
+    <Checkbox
+      aria-label={props.label}
+      aria-keyshortcuts={disabled ? undefined : props.keyShortcut}
+      checked={checked}
+      disabled={disabled}
+      onCheckedChange={(next) =>
+        void edit?.((current) =>
+          props.keys.reduce((progress, key) => setFound(progress, key, next === true), current),
+        )
+      }
+      className="group/objective-check absolute top-0 left-2 z-1 size-7.25 cursor-pointer rounded-none border-transparent! bg-transparent! transition-[filter] ease-out hover:brightness-150 focus-visible:ring-0! focus-visible:outline-2! focus-visible:outline-w3-accent! disabled:cursor-default"
+      render={(buttonProps) => (
+        <button {...buttonProps}>
+          <GameSymbol name="objectiveCheck" className="pointer-events-none absolute inset-0" />
+          <CheckboxIndicator className="pointer-events-none absolute inset-0 grid place-items-center">
+            <CheckIcon aria-hidden="true" strokeWidth={3} className="size-5 text-w3-active" />
+          </CheckboxIndicator>
+        </button>
+      )}
+    />
+  );
+}
+
 export function QuestObjectiveRow(props: {
   readonly text: string;
   readonly labels?: ReadonlyArray<string>;
+  readonly done?: boolean;
+  readonly current?: boolean;
   readonly onFocusObjective?: (() => void) | undefined;
-  readonly progressAction?: ReactNode;
+  readonly check?: ReactNode;
 }): ReactNode {
-  const { t } = useTranslation();
   const content = (
-    <>
-      <GameSymbol name="objectiveCheck" className="absolute top-0 left-2" />
-      <span className="relative block w-117.5 max-w-full break-words">{props.text}</span>
-    </>
+    <span
+      className={`relative block w-117.5 max-w-full break-words ${props.done ? "opacity-60" : ""}`}
+    >
+      {props.text}
+    </span>
   );
   const row = "relative block min-h-8 w-full pt-0.5 pl-13 text-left text-2xl/[1.1] text-w3-quiet";
   return (
-    <li className="w-137.5 max-w-full">
+    <li className="relative w-137.5 max-w-full">
+      {props.check ?? <GameSymbol name="objectiveCheck" className="absolute top-0 left-2" />}
       {props.onFocusObjective === undefined ? (
-        <>
-          <div className={row}>{content}</div>
-          <p className="pl-13 text-xl/[1.1] text-w3-quiet">{t("quests.noPosition")}</p>
-        </>
+        <div className={row}>{content}</div>
       ) : (
         <Button
           onClick={props.onFocusObjective}
-          className={`${row} group/objective w3-sel-objective [--w3-sel-inset:--spacing(-1.75)_auto_--spacing(-1)_--spacing(0.25)] [--w3-sel-w:min(--spacing(131.5),calc(100%_-_--spacing(0.25)))] cursor-pointer transition-colors ease-out hover:text-w3-bright focus-visible:text-w3-title`}
+          aria-current={props.current ? "true" : undefined}
+          className={`${row} group/objective w3-sel-objective [--w3-sel-inset:--spacing(-1.75)_auto_--spacing(-1)_--spacing(0.25)] [--w3-sel-w:min(--spacing(131.5),calc(100%_-_--spacing(0.25)))] cursor-pointer transition-colors ease-out hover:text-w3-bright focus-visible:text-w3-title aria-[current=true]:text-w3-title`}
         >
           <GameSymbol
             name="objectiveOver"
-            className="invisible absolute -top-1 -left-1 group-hover/objective:visible"
+            className="invisible absolute -top-1 left-11 group-hover/objective:visible"
           />
           {content}
         </Button>
@@ -212,9 +282,29 @@ export function QuestObjectiveRow(props: {
           {label}
         </p>
       ))}
-      {props.progressAction}
     </li>
   );
+}
+
+// The objective's status in the player's words (docs/ui.md §6.13).
+export function useObjectiveLabels(): (
+  quest: QuestId,
+  row: Pick<ObjectiveRow, "id" | "locations">,
+) => ReadonlyArray<string> {
+  const { t } = useTranslation();
+  return (quest, row) => {
+    const markers = markersOf(quest, row.id, row.locations);
+    if (markers.length === 0) return [t("quests.noPosition")];
+    return [
+      markers.some(({ kind }) => kind === "area") ? t("quests.kind.area") : undefined,
+      markers.some(({ kind }) => kind === "mobile") ? t("quests.kind.mobile") : undefined,
+      markers.every(({ conditional }) => conditional)
+        ? t("quests.kind.conditional")
+        : markers.some(({ conditional }) => conditional)
+          ? t("quests.kind.partlyConditional")
+          : undefined,
+    ].filter((label) => label !== undefined);
+  };
 }
 
 export interface QuestPanelProps {
@@ -222,139 +312,187 @@ export interface QuestPanelProps {
   readonly strings: StringsFile | undefined;
   readonly interiors: ReadonlyArray<FloorOwner>;
   readonly selected: QuestId | undefined;
-  readonly onSelect: (quest: QuestId | undefined) => void;
+  // A quest of another region, from the All regions view, names its region.
+  readonly onSelect: (quest: QuestId | undefined, region?: RegionId) => void;
   readonly onFocus: (focus: Focus, objective?: ObjectiveId) => void;
   readonly progressShortcut?: string | undefined;
   readonly focusedObjective?: ObjectiveId | undefined;
 }
 
+interface Listed extends JournalEntry {
+  readonly region: RegionId;
+}
+
 export function QuestPanel(props: QuestPanelProps): ReactNode {
   const { t, i18n } = useTranslation();
   const filters = useAtomValue(filtersAtom);
-  const progress = useAtomValue(progressAtom);
+  const storage = useAtomValue(progressStorageAtom);
+  const progress = storage.progress;
+  const view = useAtomValue(journalViewAtom);
+  const filter = useAtomValue(journalFilterAtom);
+  const listing = props.selected === undefined;
+  const everyResult = useOptionalDataAtom(listing && view.allRegions, allQuestsAtom);
+  const everyRegion = successOf(everyResult);
+  const everyFailed = view.allRegions && isSettledFailure(everyResult);
+  const entry = successOf(useOptionalDataAtom(listing && view.allRegions, entryAtom));
   const [openGroups, setOpenGroups] = useState<QuestType[]>(() => [...QuestType.literals]);
   // UI SDK looks up accordion actions by item value, even when it reads the trigger's caption.
   const groupName = (type: QuestType) => t(QUEST_TYPE_KEYS[type]);
-  const crest = CRESTS[props.quests.region] ?? "crestAny";
+  const crest = crestOf(props.quests.region);
   const quest = props.quests.quests.find(({ id }) => id === props.selected);
   const title = textOf(props.strings, quest?.titleStringId);
+  const indexes: ReadonlyArray<QuestIndex> =
+    view.allRegions && everyRegion !== undefined ? everyRegion : [props.quests];
+  const listed: Array<Listed> = indexes.flatMap((index) =>
+    index.quests.flatMap((each) => {
+      const name = textOf(props.strings, each.titleStringId);
+      return name === undefined ? [] : [{ quest: each, title: name, region: index.region }];
+    }),
+  );
   const titles = new Map<string, Array<QuestId>>();
-  for (const entry of props.quests.quests) {
-    const name = textOf(props.strings, entry.titleStringId);
-    if (name === undefined) continue;
+  for (const { quest: each, title: name } of listed) {
     const ids = titles.get(name);
-    if (ids === undefined) titles.set(name, [entry.id]);
-    else ids.push(entry.id);
+    if (ids === undefined) titles.set(name, [each.id]);
+    else ids.push(each.id);
   }
   // Two journal quests can share a title (Toussaint's "Wine Wars: Belgaard"); each is numbered by
   // its part in story order, else the index's order, so every control keeps a name of its own.
-  const duplicateNumber = (id: QuestId, name: string): string | undefined => {
+  const duplicateNumber = (each: Quest, name: string): string | undefined => {
     const ids = titles.get(name);
     if (ids === undefined || ids.length < 2) return undefined;
-    const part = props.quests.quests.find((entry) => entry.id === id)?.part;
-    return formatNumber(part ?? ids.indexOf(id) + 1, i18n.language);
+    return formatNumber(each.part ?? ids.indexOf(each.id) + 1, i18n.language);
   };
-  const markLabel = (id: QuestId, name: string): string => {
-    const number = duplicateNumber(id, name);
+  const markLabel = (each: Quest, name: string): string => {
+    const number = duplicateNumber(each, name);
     return number === undefined
       ? t("progress.markQuest", { name })
       : t("progress.markQuestNumbered", { name, number });
   };
-  const rowLabel = (id: QuestId, name: string): string | undefined => {
-    const number = duplicateNumber(id, name);
+  const rowLabel = (each: Quest, name: string): string | undefined => {
+    const number = duplicateNumber(each, name);
     return number === undefined ? undefined : t("quests.numbered", { name, number });
   };
-  // The part tells two same-titled rows apart on screen.
-  const rowContext = (quest: Quest, name: string): string | undefined => {
-    const number = duplicateNumber(quest.id, name);
-    return number === undefined ? undefined : t("quests.part", { number });
+  const levelLabels = new Map(indexes.map((index) => [index.region, index]));
+  const regionLabel = (region: RegionId): string | undefined => {
+    const listedRegion = entry?.regions.find(({ id }) => id === region);
+    return listedRegion === undefined ? undefined : regionName(listedRegion, props.strings);
+  };
+  // The second line: the level, the part of a shared title and, across regions, the region.
+  const rowDetails = ({ quest: each, title: name, region }: Listed): string | undefined => {
+    const index = levelLabels.get(region);
+    const number = duplicateNumber(each, name);
+    const parts = [
+      index === undefined ? undefined : questLevelText(each, index, props.strings, i18n.language),
+      number === undefined ? undefined : t("quests.part", { number }),
+      view.allRegions ? regionLabel(region) : undefined,
+    ].filter((part) => part !== undefined);
+    return parts.length === 0 ? undefined : parts.join(" · ");
   };
   const onBack = () => props.onSelect(undefined);
+  const hiddenTypes = filters.hiddenQuestTypes ?? [];
   const groups = QuestType.literals
-    .filter((type) => !(filters.hiddenQuestTypes ?? []).includes(type))
+    .filter((type) => !hiddenTypes.includes(type))
     .map((type) => ({
       type,
-      rows: props.quests.quests
-        .flatMap((entry) => {
-          if (entry.type !== type) return [];
-          if (filters.hideFound === true && found(progress, questProgressKey(entry.id))) return [];
-          const title = textOf(props.strings, entry.titleStringId);
-          return title === undefined ? [] : [{ entry, title }];
-        })
-        .sort(byTitle),
+      rows: orderJournal(
+        listed.filter(
+          ({ quest: each, title: name }) =>
+            each.type === type &&
+            !(view.hideDone && found(progress, questProgressKey(each.id))) &&
+            matchesFilter(name, filter),
+        ),
+        view.order,
+        i18n.language,
+      ),
     }))
     .filter(({ rows }) => rows.length > 0);
 
-  const content =
-    props.selected === undefined ? (
-      groups.length === 0 ? (
-        <p className="text-w3-body w3-type-body">
-          {props.quests.quests.length === 0 ? t("quests.empty") : t("quests.none")}
-        </p>
-      ) : (
-        <Accordion
-          multiple
-          aria-label={t("quests.journalGroups")}
-          value={openGroups.map(groupName)}
-          onValueChange={(names) =>
-            setOpenGroups(QuestType.literals.filter((type) => names.includes(groupName(type))))
-          }
-        >
-          {groups.map(({ type, rows }) => (
-            <AccordionItem key={type} value={groupName(type)} className="w-143.5 max-w-full">
-              <div className="pl-3">
-                <QuestGroupTrigger type={type} />
-              </div>
-              <AccordionPanel>
-                <ul className="-space-y-1">
-                  {rows.map(({ entry, title }) => (
-                    <li key={entry.id} className="relative">
-                      <QuestRow
-                        type={type}
-                        crest={crest}
-                        title={title}
-                        label={rowLabel(entry.id, title)}
-                        context={rowContext(entry, title)}
-                        expansion={entry.expansion}
-                        onSelect={() => props.onSelect(entry.id)}
-                      />
-                      <div className="absolute end-2 bottom-2">
-                        <FoundToggle
-                          progressKey={questProgressKey(entry.id)}
-                          label={markLabel(entry.id, title)}
-                          text={t("progress.markDone")}
-                        />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </AccordionPanel>
-            </AccordionItem>
-          ))}
-        </Accordion>
-      )
-    ) : quest === undefined || title === undefined ? (
-      <div className="flex flex-col items-start gap-2.5">
-        <p className="text-w3-body w3-type-body">{t("quests.unknown")}</p>
-        <TextButton className={TEXT_BUTTON} onClick={onBack}>
-          {t("quests.back")}
-        </TextButton>
-      </div>
+  const list =
+    groups.length === 0 ? (
+      <p className="text-w3-body w3-type-body">
+        {props.quests.quests.length === 0 && !view.allRegions
+          ? t("quests.empty")
+          : t("quests.none")}
+      </p>
     ) : (
-      <QuestDetail
-        quest={quest}
-        index={props.quests}
-        title={title}
-        markLabel={markLabel(quest.id, title)}
-        crest={crest}
-        strings={props.strings}
-        interiors={props.interiors}
-        onFocus={props.onFocus}
-        onBack={onBack}
-        progressShortcut={props.progressShortcut}
-        focusedObjective={props.focusedObjective}
-      />
+      <Accordion
+        multiple
+        aria-label={t("quests.journalGroups")}
+        value={openGroups.map(groupName)}
+        onValueChange={(names) =>
+          setOpenGroups(QuestType.literals.filter((type) => names.includes(groupName(type))))
+        }
+      >
+        {groups.map(({ type, rows }) => (
+          <AccordionItem key={type} value={groupName(type)} className="w-143.5 max-w-full">
+            <div className="pl-3">
+              <QuestGroupTrigger type={type} />
+            </div>
+            <AccordionPanel>
+              <ul>
+                {rows.map((row) => (
+                  <li key={row.quest.id} className="relative">
+                    <QuestRow
+                      type={type}
+                      crest={crestOf(row.region)}
+                      title={row.title}
+                      label={rowLabel(row.quest, row.title)}
+                      details={rowDetails(row)}
+                      expansion={row.quest.expansion}
+                      onSelect={() =>
+                        row.region === props.quests.region
+                          ? props.onSelect(row.quest.id)
+                          : props.onSelect(row.quest.id, row.region)
+                      }
+                    />
+                    <div className="absolute end-1 top-2">
+                      <FoundToggle
+                        progressKey={questProgressKey(row.quest.id)}
+                        label={markLabel(row.quest, row.title)}
+                        compact
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </AccordionPanel>
+          </AccordionItem>
+        ))}
+      </Accordion>
     );
+
+  const content = listing ? (
+    <div className="flex flex-col gap-2.5">
+      <JournalTools />
+      {everyFailed ? <p className="text-w3-body w3-type-body">{t("quests.loadFailed")}</p> : null}
+      {view.allRegions && everyRegion === undefined && !everyFailed ? (
+        <p className="text-w3-body w3-type-body">{t("quests.loading")}</p>
+      ) : (
+        list
+      )}
+    </div>
+  ) : quest === undefined || title === undefined ? (
+    <div className="flex flex-col items-start gap-2.5">
+      <p className="text-w3-body w3-type-body">{t("quests.unknown")}</p>
+      <TextButton className={TEXT_BUTTON} onClick={onBack}>
+        {t("quests.back")}
+      </TextButton>
+    </div>
+  ) : (
+    <QuestDetail
+      quest={quest}
+      index={props.quests}
+      title={title}
+      markLabel={markLabel(quest, title)}
+      crest={crest}
+      strings={props.strings}
+      interiors={props.interiors}
+      onFocus={props.onFocus}
+      onBack={onBack}
+      progressShortcut={props.progressShortcut}
+      focusedObjective={props.focusedObjective}
+    />
+  );
 
   return (
     <section
@@ -369,6 +507,70 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
         <div className="p-2.5">{content}</div>
       </div>
     </section>
+  );
+}
+
+const SEGMENT =
+  "w3-sel-map min-h-9 flex-1 cursor-pointer px-2 text-w3-muted w3-type-counter transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-checked:bg-w3-row-pressed data-checked:text-w3-bright";
+
+// The list's filter field and switches (docs/ui.md §6.13, Journal tools).
+function JournalTools(): ReactNode {
+  const { t } = useTranslation();
+  const [view, setView] = useAtom(journalViewAtom);
+  const [filter, setFilter] = useAtom(journalFilterAtom);
+  return (
+    <div className="grid gap-1.5 ps-3 pe-0.5">
+      <div className="flex w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover">
+        <Input
+          type="search"
+          aria-label={t("quests.filter")}
+          placeholder={t("quests.filterPlaceholder")}
+          value={filter}
+          onValueChange={setFilter}
+          className="h-10 min-w-0 flex-1 cursor-text px-2.25 text-xl text-w3-input placeholder:text-w3-input/60 hover:text-w3-bright"
+        />
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        <SegmentedControl
+          aria-label={t("quests.order")}
+          value={view.order}
+          onValueChange={(order) => {
+            if (order !== null) setView({ ...view, order });
+          }}
+          className={`${PANEL} flex min-w-0 flex-1 basis-56`}
+        >
+          <SegmentedControlItem value="suggested" className={SEGMENT}>
+            {t("quests.orderSuggested")}
+          </SegmentedControlItem>
+          <SegmentedControlItem value="title" className={SEGMENT}>
+            {t("quests.orderTitle")}
+          </SegmentedControlItem>
+        </SegmentedControl>
+        <SegmentedControl
+          aria-label={t("quests.scope")}
+          value={view.allRegions ? "all" : "region"}
+          onValueChange={(scope) => setView({ ...view, allRegions: scope === "all" })}
+          className={`${PANEL} flex min-w-0 flex-1 basis-56`}
+        >
+          <SegmentedControlItem value="region" className={SEGMENT}>
+            {t("quests.scopeRegion")}
+          </SegmentedControlItem>
+          <SegmentedControlItem value="all" className={SEGMENT}>
+            {t("quests.scopeAll")}
+          </SegmentedControlItem>
+        </SegmentedControl>
+        <label
+          className={`${PANEL} group/shortcut-check w3-sel-check flex min-h-9 cursor-pointer items-center gap-1.5 pe-2 ps-0.5 text-w3-muted w3-type-counter transition-colors ease-out hover:text-w3-bright has-focus-visible:after:visible`}
+        >
+          <GameCheckbox
+            label={t("quests.hideDone")}
+            checked={view.hideDone}
+            onChange={(hideDone) => setView({ ...view, hideDone })}
+          />
+          {t("quests.hideDone")}
+        </label>
+      </div>
+    </div>
   );
 }
 
@@ -395,6 +597,8 @@ function QuestDetail({
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const [spoilers, setSpoilers] = useAtom(spoilersAtom);
+  const progress = useAtomValue(progressStorageAtom).progress;
+  const labelsOf = useObjectiveLabels();
   const revealed = spoilers.includes(quest.id);
   const hidden = hiddenCount(quest, revealed);
   const shown = visibleDescriptions(quest, revealed);
@@ -418,7 +622,12 @@ function QuestDetail({
         <TextButton className={TEXT_BUTTON} onClick={onBack}>
           {t("quests.back")}
         </TextButton>
-        <QuestFoundAction id={quest.id} label={markLabel} shortcut={questShortcut} />
+        <FoundToggle
+          progressKey={questProgressKey(quest.id)}
+          label={markLabel}
+          text={t("progress.markDone")}
+          keyShortcut={questShortcut}
+        />
         <GuideLinks title={title} />
       </div>
       {after === undefined ? null : (
@@ -435,36 +644,26 @@ function QuestDetail({
         </p>
       ))}
       <ol className="w-full space-y-1.5">
-        {visibleObjectives(quest, revealed).map((objective, index) => {
-          const text = textOf(strings, objective.textStringId);
-          if (text === undefined) return null;
-          const focus = focusOf(objective, quest.id, interiors);
-          const markers = markersOf(quest.id, objective.id, objective.locations);
-          const labels = [
-            markers.some(({ kind }) => kind === "area") ? t("quests.kind.area") : undefined,
-            markers.some(({ kind }) => kind === "mobile") ? t("quests.kind.mobile") : undefined,
-            markers.some(({ conditional }) => conditional)
-              ? t("quests.kind.conditional")
-              : undefined,
-          ].filter((label) => label !== undefined);
+        {objectiveRows(quest, revealed, strings).map((row, number) => {
+          const focus = focusOf(row, quest.id, interiors);
+          const keys = row.ids.map(objectiveProgressKey);
+          const current = focusedObjective !== undefined && row.ids.includes(focusedObjective);
           return (
             <QuestObjectiveRow
-              key={objective.id}
-              text={text}
-              labels={labels}
-              onFocusObjective={
-                focus === undefined ? undefined : () => onFocus(focus, objective.id)
-              }
-              progressAction={
-                <FoundToggle
-                  progressKey={objectiveProgressKey(objective.id)}
+              key={row.id}
+              text={row.text}
+              labels={labelsOf(quest.id, row)}
+              done={keys.every((key) => found(progress, key))}
+              current={current}
+              onFocusObjective={focus === undefined ? undefined : () => onFocus(focus, row.id)}
+              check={
+                <ObjectiveCheck
+                  keys={keys}
                   label={t("progress.markObjective", {
-                    name: text,
-                    number: formatNumber(index + 1, i18n.language),
+                    name: row.text,
+                    number: formatNumber(number + 1, i18n.language),
                   })}
-                  text={t("progress.markDone")}
-                  keyShortcut={focusedObjective === objective.id ? progressShortcut : undefined}
-                  className="ms-13"
+                  keyShortcut={current ? progressShortcut : undefined}
                 />
               }
             />
@@ -485,21 +684,5 @@ function QuestDetail({
         </TextButton>
       )}
     </div>
-  );
-}
-
-function QuestFoundAction(props: {
-  readonly id: QuestId;
-  readonly label: string;
-  readonly shortcut: string | undefined;
-}): ReactNode {
-  const { t } = useTranslation();
-  return (
-    <FoundToggle
-      progressKey={questProgressKey(props.id)}
-      label={props.label}
-      text={t("progress.markDone")}
-      keyShortcut={props.shortcut}
-    />
   );
 }

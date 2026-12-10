@@ -223,12 +223,13 @@
     "hidden_other": "{{count}} later objectives are hidden.",
     "hiddenEntries_one": "{{count}} later journal entry is hidden.",
     "hiddenEntries_other": "{{count}} later journal entries are hidden.",
-    "noPosition": "No stored position",
+    "noPosition": "Not marked on the map",
     "startsAfter": "Starts after {{quests}}",
     "kind": {
-      "area": "Search area",
-      "mobile": "Moves",
-      "conditional": "Appears later"
+      "area": "Search this area",
+      "mobile": "A moving character, marked where they can be found",
+      "conditional": "Unlocks later in the quest",
+      "partlyConditional": "Some places unlock later in the quest"
     },
     "typeFilter": "Quest types",
     "journalGroups": "Journal sections",
@@ -264,6 +265,25 @@
     "samples": {
       "title": "The Fixture Errand",
       "objective": "Read the notice at the crossing."
+    },
+    "filter": "Filter quests",
+    "filterPlaceholder": "Filter quests…",
+    "order": "Journal order",
+    "orderSuggested": "Suggested order",
+    "orderTitle": "A to Z",
+    "scope": "Journal regions",
+    "scopeRegion": "This region",
+    "scopeAll": "All regions",
+    "hideDone": "Hide done",
+    "loading": "Loading the quests of every region…",
+    "loadFailed": "The other regions' quests did not load. This region's quests are listed.",
+    "showAll": "Show all objectives",
+    "allDone": "All objectives are done.",
+    "mark": {
+      "main": "M",
+      "secondary": "S",
+      "contract": "C",
+      "treasureHunt": "T"
     }
   },
   "guides": {

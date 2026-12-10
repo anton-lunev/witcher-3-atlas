@@ -256,6 +256,15 @@ export const stringsAtom = Atom.family((locale: LocaleTag) =>
 export const legendAtom = dataAtom((data) => data.legend);
 export const interiorsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.interiors(id)));
 export const questsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.quests(id)));
+// Every region's quest index, for the journal's All regions view; asked for only when shown.
+export const allQuestsAtom = dataAtom((data) =>
+  Effect.gen(function* () {
+    const { regions } = yield* data.entry;
+    return yield* Effect.forEach(regions, ({ id }) => data.quests(id), {
+      concurrency: "unbounded",
+    });
+  }),
+);
 export const featuredContainersAtom = Atom.family((id: RegionId) =>
   dataAtom((data) => data.featuredContainers(id)),
 );
