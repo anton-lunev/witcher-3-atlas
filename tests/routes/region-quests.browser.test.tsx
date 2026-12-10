@@ -4,10 +4,18 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { expectHover, layerOf, manifestOf, NO_ARTWORK, recordImages, serve } from "../browser.ts";
+import {
+  expectHover,
+  layerOf,
+  manifestOf,
+  NO_ARTWORK,
+  quiet,
+  recordImages,
+  serve,
+} from "../browser.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
-import { card, field, map, openApp, restoreUrl, saveUrl } from "../open-app.ts";
+import { card, field, inOpenMap, map, openApp, restoreUrl, saveUrl } from "../open-app.ts";
 import { Q1, index, strings, vaultFloor } from "../quests/data.ts";
 
 const MANIFEST = manifestOf("fixture-land", [layerOf("regional"), layerOf("outdoor")]);
@@ -580,4 +588,84 @@ test("a long desktop journal leaves room for the feature card and the legend", a
       .toBeGreaterThan(bounds(legend.element()).right);
     expect.soft(questScrollArea().scrollWidth).toBeLessThanOrEqual(questScrollArea().clientWidth);
   }
+});
+
+// East of the region's art, so the camera can bring it to the right edge without stopping at the region's end.
+const eastern = featureJson("fixture_east", "RoadSign", 320, -60, { nameStringId: "9000000" });
+const EAST = [320, -60] as const;
+
+// Where the URL's camera draws the world point (x, y) on the screen.
+const screenOf = ([x, y]: readonly [number, number]): readonly [number, number] => {
+  const [cx, cy, res] = ["x", "y", "res"].map((key) => Number(param(key)));
+  const box = bounds(map().element());
+  return [
+    box.left + box.width / 2 + (x - (cx ?? 0)) / (res ?? 1),
+    box.top + box.height / 2 - (y - (cy ?? 0)) / (res ?? 1),
+  ];
+};
+
+// Moves the camera so the world point (x, y) shows at the screen point (left, top).
+const showAt = async (
+  router: Awaited<ReturnType<typeof openApp>>["router"],
+  [x, y]: readonly [number, number],
+  [left, top]: readonly [number, number],
+): Promise<void> => {
+  const res = Number(param("res"));
+  const box = bounds(map().element());
+  await router.navigate({
+    to: "/$region",
+    params: { region: "fixture-land" },
+    search: (prev) => ({
+      ...prev,
+      x: x - (left - box.left - box.width / 2) * res,
+      y: y + (top - box.top - box.height / 2) * res,
+    }),
+    replace: true,
+  });
+  await quiet();
+  const [shownX, shownY] = screenOf([x, y]);
+  expect(shownX).toBeCloseTo(left, 0);
+  expect(shownY).toBeCloseTo(top, 0);
+};
+const overviewCover = () => {
+  const cover = page.getByRole("button", { name: en.overview.show }).element().parentElement;
+  if (cover === null) throw new Error("Expected the overview's box");
+  return bounds(cover);
+};
+const openEastern = async () => {
+  localStorage.setItem("atlas.questJournal", "false");
+  serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [eastern] } });
+  await page.viewport(1366, 768);
+  const opened = await openApp(`/fixture-land?x=320&y=-60&res=1&sel=${eastern.id}`);
+  await expect.element(card()).toBeVisible();
+  await expect.element(page.getByRole("button", { name: en.overview.show })).toBeVisible();
+  await quiet();
+  return opened.router;
+};
+
+test("a selected place in view beside the overview comes out from under the journal Q opens", async () => {
+  const router = await openEastern();
+  const inset = overviewCover();
+  // In the right strip above the overview inset, where only the map lies.
+  await showAt(router, EAST, [(inset.left + inset.right) / 2, inset.top - 120]);
+  expect(inOpenMap(...EAST)).toBe(true);
+  const before = location.search;
+  await userEvent.keyboard("q");
+  await expect.element(panel()).toBeVisible();
+  await expect.poll(() => location.search).not.toBe(before);
+  await expect.poll(() => inOpenMap(...EAST)).toBe(true);
+  const [x, y] = screenOf(EAST);
+  const journal = bounds(panel().element());
+  expect(x < journal.left || x > journal.right || y < journal.top || y > journal.bottom).toBe(true);
+});
+
+test("a selected place under the overview inset stays there when Q opens the journal", async () => {
+  const router = await openEastern();
+  const inset = overviewCover();
+  await showAt(router, EAST, [(inset.left + inset.right) / 2, inset.top + 40]);
+  const before = location.search;
+  await userEvent.keyboard("q");
+  await expect.element(panel()).toBeVisible();
+  await quiet();
+  expect(location.search).toBe(before);
 });

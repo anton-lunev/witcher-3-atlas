@@ -312,6 +312,40 @@ describe.each([
     expect(location.search).toBe(panned);
   });
 
+  test("a place in view beside the overview toggle comes above the sheet when a tab raises it", async () => {
+    const { router } = await openApp(`/fixture-land?x=0&y=0&res=0.5&sel=${CROSSING}`);
+    await expect.element(card()).toBeVisible();
+    await userEvent.keyboard("f");
+    await expect.element(filtersTab()).toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("f");
+    await expect.poll(snapOf).toBe(PEEK);
+    await quiet();
+    const cover = page.getByRole("button", { name: en.overview.show }).element().parentElement;
+    if (cover === null) throw new Error("Expected the overview toggle's box");
+    const toggle = bounds(cover);
+    const box = bounds(map().element());
+    const res = Number(new URLSearchParams(location.search).get("res"));
+    // Above the toggle, in the strip by the right edge where only the map lies.
+    const [left, top] = [(toggle.left + toggle.right) / 2, toggle.top - 60];
+    await router.navigate({
+      to: "/$region",
+      params: { region: "fixture-land" },
+      search: (prev) => ({
+        ...prev,
+        x: 100 - (left - box.left - box.width / 2) * res,
+        y: 50 + (top - box.top - box.height / 2) * res,
+      }),
+      replace: true,
+    });
+    await quiet();
+    expect(inOpenMap(100, 50)).toBe(true);
+    const before = location.search;
+    await userEvent.keyboard("f");
+    await expect.poll(snapOf).toBe("0.5");
+    await expect.poll(() => location.search).not.toBe(before);
+    await expect.poll(() => inOpenMap(100, 50)).toBe(true);
+  });
+
   test("F and Q raise their tab and lower it again; Escape closes the card first, then lowers the sheet", async () => {
     await openApp(`/fixture-land?x=0&y=0&res=0.5&sel=${POST}`);
     await expect.element(card()).toBeVisible();
