@@ -1319,41 +1319,54 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     const listed = sources.journals.filter(
       (journal) => journal.area !== undefined && journal.phases.flat().length > 0,
     );
-    const played = (title: string): ReadonlyArray<string> => {
-      const journal = listed.find(
-        (candidate) => english.strings.get(candidate.titleStringId ?? -1) === title,
-      )!;
+    const titleOf = (journal: (typeof listed)[number]) =>
+      english.strings.get(journal.titleStringId ?? -1) ?? "";
+    // Each line in play order, and whether the graph reaches it.
+    const linesOf = (journal: (typeof listed)[number]) => {
       const objectives = journal.phases.flat();
+      const steps = sources.objectiveSteps?.get(journal.guid);
       const { ranks } = playOrderOf(
-        sources.objectiveSteps?.get(journal.guid),
+        steps,
         objectives.map(({ guid }) => guid),
       );
-      return objectives
-        .map(({ titleStringId }, order) => ({
-          text: english.strings.get(titleStringId ?? -1) ?? "",
+      const lines = objectives
+        .map(({ guid, titleStringId }, order) => ({
+          text: english.strings.get(titleStringId ?? -1)?.trim() ?? "",
+          reached: steps?.has(guid) ?? false,
           rank: ranks?.[order] ?? order,
         }))
-        .toSorted((a, b) => a.rank - b.rank)
-        .map(({ text }) => text);
+        .filter(({ text }) => text !== "")
+        .toSorted((a, b) => a.rank - b.rank);
+      return { lines, ordered: ranks !== undefined };
     };
-    const contracts = listed
-      .filter((journal) => journal.type === "contract")
-      .map((journal) => english.strings.get(journal.titleStringId ?? -1) ?? "");
+    const played = (title: string): ReadonlyArray<string> =>
+      linesOf(listed.find((journal) => titleOf(journal) === title)!).lines.map(({ text }) => text);
+    // The first three lines of one text each, as the journal shows them unrevealed.
+    const shown = (title: string) => [...new Set(played(title))].slice(0, 3);
+    const contracts = listed.filter((journal) => journal.type === "contract").map(titleOf);
     expect(contracts).toHaveLength(35);
     const late = /^(Kill|Defeat|Take a trophy|Collect|Chase down and kill|Find the .* and kill)/;
     expect(contracts.filter((title) => late.test(played(title)[0] ?? ""))).toEqual([]);
-    // The reward is last but where the journal holds a step on another branch, an optional one or
-    // one at the reward's own depth (docs/data-sources.md, Objective play order).
     const rewarded = contracts.filter((title) =>
       played(title).some((text) => /reward/i.test(text)),
     );
     expect(rewarded).toHaveLength(26);
-    expect(rewarded.filter((title) => !/reward/i.test(played(title).at(-1)!)).toSorted()).toEqual(
+    // Among the steps the graph reaches, the reward is last but in these (docs/data-sources.md,
+    // Objective play order).
+    const reachedLines = (title: string) =>
+      linesOf(listed.find((journal) => titleOf(journal) === title)!)
+        .lines.filter(({ reached }) => reached)
+        .map(({ text }) => text);
+    expect(
+      rewarded
+        .filter((title) => !/reward/i.test(reachedLines(title).at(-1) ?? "reward"))
+        .toSorted(),
+    ).toEqual(
       [
-        // A step the journal keeps for the player who found the monster before the contract.
-        "Contract: Deadly Delights",
+        // The reward waits on a fact set after the fight, which the walk does not follow.
         "Contract: Devil by the Well",
-        "Contract: Missing Brother",
+        // A step the player can meet at any time, or on another branch.
+        "Contract: Deadly Delights",
         "Contract: The Creature from Oxenfurt Forest",
         // An optional step, or one told after the reward.
         "Contract: Bovine Blues",
@@ -1364,6 +1377,31 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         "Contract: Phantom of the Trade Route",
       ].toSorted(),
     );
+    // Ratchets on the order the journal shows, steps the graph never reaches last: a better walk
+    // lowers them, a worse one fails.
+    expect(
+      rewarded.filter((title) => !/reward/i.test(played(title).at(-1)!)).length,
+    ).toBeLessThanOrEqual(15);
+    const kill = /^(Kill|Defeat|Take a trophy|Chase down and kill)/;
+    const investigation = /Witcher Senses|^(Follow|Talk|Find|Examine)/;
+    const killFirst = contracts.filter((title) => {
+      const lines = played(title);
+      const first = lines.findIndex((text) => kill.test(text));
+      return (
+        first >= 0 &&
+        lines.findLastIndex((text) => investigation.test(text) && !kill.test(text)) > first
+      );
+    });
+    expect(killFirst.length).toBeLessThanOrEqual(18);
+    const guessedEarly = listed.filter((journal) => {
+      const { lines, ordered } = linesOf(journal);
+      const texts = [...new Set(lines.map(({ text }) => text))];
+      const first = texts.slice(0, 3).map((text) => lines.find((line) => line.text === text)!);
+      return ordered && texts.length > 3 && first.some(({ reached }) => !reached);
+    });
+    expect(guessedEarly.length).toBeLessThanOrEqual(3);
+    expect(shown("Contract: An Elusive Thief").filter((text) => kill.test(text))).toEqual([]);
+    expect(shown("Family Matters")).not.toContainEqual(expect.stringMatching(/lubberkin/));
     const jenny = played("Contract: Jenny o' the Woods");
     expect(jenny.indexOf("Kill the monster.")).toBeGreaterThan(
       jenny.indexOf("Find the lovers' meeting spot."),
@@ -1485,8 +1523,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         found: 185,
         emitted: 110,
         skipped: [
-          { reason: "main, no earlier quest found", count: 10 },
-          { reason: "main, starts after another quest", count: 31 },
+          { reason: "main, no earlier quest found", count: 9 },
+          { reason: "main, starts after another quest", count: 32 },
           { reason: "no start found", count: 34 },
         ],
       },
@@ -1682,7 +1720,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(
       index.quests.filter((candidate) => candidate.starts.some((start) => placed(start.location))),
     ).toHaveLength(110);
-    expect(index.quests.filter((candidate) => candidate.after !== undefined)).toHaveLength(40);
+    expect(index.quests.filter((candidate) => candidate.after !== undefined)).toHaveLength(41);
     // The phase blocks of the story's structure lead on only through the graphs they play.
     const titled = (title: string) =>
       index.quests.find(
