@@ -2,7 +2,19 @@
 import { Schema } from "effect";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
-import { MerchantsFile, QuestIndex, StringsFile } from "../../src/data/schema.ts";
+import {
+  ContainersFile,
+  FeaturesFile,
+  GwentFile,
+  HerbsFile,
+  LootFile,
+  MerchantsFile,
+  QuestIndex,
+  RegionId,
+  SearchFile,
+  StringsFile,
+} from "../../src/data/schema.ts";
+import { searchIndex, type SearchSources } from "../../tools/extract/search-index.ts";
 import { layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
 import { openApp, saveUrl, showing } from "../open-app.ts";
@@ -25,6 +37,13 @@ export const PLACES = [
 
 const worldArt = (stem: string) =>
   [1, 2, 3].map((ratio) => `data/ui/${stem}.${String(ratio).repeat(16)}.svg`);
+
+const FIXTURE_LAND = Schema.decodeSync(RegionId)("fixture-land");
+const fixtureFeatures = () =>
+  Schema.decodeSync(FeaturesFile)({ region: "fixture-land", features: PLACES }).features;
+// The search index the extractor would write for these files; `FILES` has the one `serve` makes.
+const searchFile = (sources: SearchSources) => Schema.encodeSync(SearchFile)(searchIndex(sources));
+const CATALOG_SEARCH = "data/search.2222222222222222.json";
 
 export const FILES: Readonly<Record<string, unknown>> = {
   "/atlas.json": {
@@ -226,6 +245,47 @@ const table = (id: string, entries: ReadonlyArray<object>) => ({
   source: 0,
 });
 
+const herbs = {
+  region: "fixture-land",
+  kinds: [
+    { item: "fixture_moss", nameStringId: "9000701", tables: [], templates: [], count: 1 },
+    { item: "fixture_root", nameStringId: "9000700", tables: [], templates: [], count: 1 },
+  ],
+  points: { x: [-100, -90], y: [-150, -100], z: [21, -3] },
+  floors: [{ interior: "house", floor: "house.1" }],
+  inside: [[0, 0]],
+};
+const loot = {
+  files: [layer],
+  items: [
+    item("fixture_sword", "9000702", 4),
+    item("fixture_map", "9000703"),
+    item("fixture_coin", "9000704"),
+    // Another coin of the same name, as the game's many same-named items are.
+    item("fixture_coin_old", "9000704"),
+    item("fixture_root", "9000700"),
+    item("fixture_moss", "9000701"),
+    questItem("fixture_letter", "9000705"),
+    questItem("fixture_seal", "9000706"),
+  ],
+  tables: [
+    table("treasure", [
+      entry("fixture_sword", "Guaranteed", 1),
+      entry("fixture_letter", "Guaranteed", 1),
+      entry("fixture_seal", "Guaranteed", 1),
+    ]),
+    table("fixture_odds", [{ ...entry("fixture_map", "Unstated", 1), minLevel: 4 }]),
+    table("pool", [entry("fixture_coin", "Pool", 2, 4), entry("fixture_coin_old", "Pool", 1)]),
+    table("_store__fixture_trader", [
+      entry("fixture_coin", "Guaranteed", 5),
+      entry("fixture_coin_old", "Guaranteed", 1),
+    ]),
+    table("_herb__Fixture moss", [entry("fixture_moss", "Guaranteed", 1)]),
+    table("_herb__Fixture root", [entry("fixture_root", "Guaranteed", 1)]),
+  ],
+  quests: [{ id: Q1, titleStringId: "9000400" }],
+};
+
 export const LOOT_REQUEST = `/${LOOT}`;
 export const FULL_REQUEST = REGION + FULL;
 
@@ -236,7 +296,27 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
     loot: LOOT,
     lootNames: LOOT_NAMES,
     gwent: GWENT,
+    search: CATALOG_SEARCH,
   },
+  [`/${CATALOG_SEARCH}`]: searchFile({
+    regions: [
+      {
+        id: FIXTURE_LAND,
+        features: fixtureFeatures(),
+        quests: index,
+        merchants,
+        featured: Schema.decodeUnknownSync(ContainersFile)({
+          ...containers,
+          containers: [chest],
+          floors: [],
+          total: 2,
+        }),
+        herbs: Schema.decodeUnknownSync(HerbsFile)(herbs),
+      },
+    ],
+    loot: Schema.decodeUnknownSync(LootFile)(loot),
+    gwent: Schema.decodeUnknownSync(GwentFile)(gwent),
+  }),
   [`/${GWENT}`]: gwent,
   [MANIFEST]: {
     ...(FILES[MANIFEST] as object),
@@ -275,47 +355,9 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
   [REGION + FLOORS]: [
     { id: barrel.id, kind: barrel.kind, position: barrel.position, floorId: "house.1" },
   ],
-  [REGION + HERBS]: {
-    region: "fixture-land",
-    kinds: [
-      { item: "fixture_moss", nameStringId: "9000701", tables: [], templates: [], count: 1 },
-      { item: "fixture_root", nameStringId: "9000700", tables: [], templates: [], count: 1 },
-    ],
-    points: { x: [-100, -90], y: [-150, -100], z: [21, -3] },
-    floors: [{ interior: "house", floor: "house.1" }],
-    inside: [[0, 0]],
-  },
+  [REGION + HERBS]: herbs,
   [`/${LOOT_NAMES}`]: { fixture_sword: "9000702" },
-  [LOOT_REQUEST]: {
-    files: [layer],
-    items: [
-      item("fixture_sword", "9000702", 4),
-      item("fixture_map", "9000703"),
-      item("fixture_coin", "9000704"),
-      // Another coin of the same name, as the game's many same-named items are.
-      item("fixture_coin_old", "9000704"),
-      item("fixture_root", "9000700"),
-      item("fixture_moss", "9000701"),
-      questItem("fixture_letter", "9000705"),
-      questItem("fixture_seal", "9000706"),
-    ],
-    tables: [
-      table("treasure", [
-        entry("fixture_sword", "Guaranteed", 1),
-        entry("fixture_letter", "Guaranteed", 1),
-        entry("fixture_seal", "Guaranteed", 1),
-      ]),
-      table("fixture_odds", [{ ...entry("fixture_map", "Unstated", 1), minLevel: 4 }]),
-      table("pool", [entry("fixture_coin", "Pool", 2, 4), entry("fixture_coin_old", "Pool", 1)]),
-      table("_store__fixture_trader", [
-        entry("fixture_coin", "Guaranteed", 5),
-        entry("fixture_coin_old", "Guaranteed", 1),
-      ]),
-      table("_herb__Fixture moss", [entry("fixture_moss", "Guaranteed", 1)]),
-      table("_herb__Fixture root", [entry("fixture_root", "Guaranteed", 1)]),
-    ],
-    quests: [{ id: Q1, titleStringId: "9000400" }],
-  },
+  [LOOT_REQUEST]: loot,
 };
 
 /** Serves the fixture at 1920 × 1080, the game's screen; call from `beforeEach`. */

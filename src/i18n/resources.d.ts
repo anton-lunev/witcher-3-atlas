@@ -89,9 +89,6 @@ export default interface Resources {
       "relic": "Relic or better",
       "rolls": "{{number}} of these",
       "scalesWithLevel": "Scales with level",
-      "searchLabel": "{{kind}}: {{item}}",
-      "searchLabelMore_one": "{{kind}}: {{item}} +{{count}}",
-      "searchLabelMore_other": "{{kind}}: {{item}} +{{count}}",
       "setBonuses": "Set bonuses",
       "setPieces_one": "{{number}} piece",
       "setPieces_other": "{{number}} pieces",
@@ -335,13 +332,38 @@ export default interface Resources {
       "switch": "{{name}}, choose another region"
     },
     "search": {
-      "label": "Search places",
-      "noResults": "No places found",
+      "failed": "The search could not load. Try again later.",
+      "foundIn": "In: {{container}}",
+      "groups": {
+        "cards": "Gwent cards",
+        "items": "Items",
+        "people": "Merchants and characters",
+        "places": "Places",
+        "quests": "Quests"
+      },
+      "label": "Search the atlas",
+      "loading": "Loading the search…",
+      "map": "Map",
+      "more": {
+        "cards": "Show all {{formatted}} Gwent card results",
+        "items": "Show all {{formatted}} item results",
+        "people": "Show all {{formatted}} merchants and characters",
+        "places": "Show all {{formatted}} places",
+        "quests": "Show all {{formatted}} quests"
+      },
+      "near": "near {{place}}",
+      "noResults": "Nothing found",
       "numbered": "{{name}} ({{number}})",
+      "picked_one": "Picked at {{count}} spot",
+      "picked_other": "Picked at {{count}} spots",
       "placeholder": "Search…",
-      "resultCount_one": "{{formatted}} place found",
-      "resultCount_other": "{{formatted}} places found",
-      "results": "Search results"
+      "resultCount_one": "{{formatted}} result found",
+      "resultCount_other": "{{formatted}} results found",
+      "results": "Search results",
+      "reward": "Reward in {{quest}}",
+      "rowLabel": "{{name}}, {{detail}}",
+      "soldBy": "Sold by {{name}}",
+      "wonFrom": "Won from {{name}}"
     },
     "shortcuts": {
       "close": "Close the card or the filter panel, or clear the selection",

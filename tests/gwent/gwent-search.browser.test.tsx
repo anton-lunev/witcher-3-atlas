@@ -10,7 +10,6 @@ import { card, openApp, restoreUrl, showing } from "../open-app.ts";
 
 const PIN = "fixture-land/GwentPlayer/fixture_innkeeper";
 const MERCHANT = "fixture-land/Innkeeper/fixture_innkeeper";
-const SMITH = "fixture-land/Blacksmith/fixture_smith";
 const GWENT = "data/gwent.1111111111111111.json";
 const block = { bundle: "startup.bundle", depotPath: "quests/fixture.w2phase", chunk: 4 };
 
@@ -58,12 +57,12 @@ afterEach(() => {
   restoreUrl();
 });
 
-test("choosing a Gwent player hidden behind its merchant's pin opens the merchant's card with its Gwent section", async () => {
+test("a Gwent player who trades at a merchant's pin is found as the merchant, whose card has its Gwent section", async () => {
   await openApp("/fixture-land?x=60&y=-40&res=0.5");
   await expect.element(showing(4, 4)).toBeVisible();
   await quiet();
   const result = await agent.act({
-    steps: [{ ref: en.search.label, action: "setValue", args: [PIN] }],
+    steps: [{ ref: en.search.label, action: "setValue", args: ["Fixture Innkeeper"] }],
   });
   expect(result.ok, result.error?.message).toBe(true);
   await expect.poll(() => param("sel")).toBe(MERCHANT);
@@ -74,30 +73,6 @@ test("choosing a Gwent player hidden behind its merchant's pin opens the merchan
   await expect
     .element(page.getByText("Also trades here", { exact: false }))
     .not.toBeInTheDocument();
-});
-
-test("a hidden Gwent player paired with several merchants goes to the first one whose pin is shown", async () => {
-  // The smith's layer is off, the innkeeper's on: the innkeeper's pin hides the player's.
-  serve(
-    filesWith([
-      { feature: PIN, merchant: SMITH },
-      { feature: PIN, merchant: MERCHANT },
-    ]),
-  );
-  localStorage.setItem(
-    "atlas.filters",
-    JSON.stringify({
-      hiddenCategories: [],
-      hiddenExpansions: [],
-      pinTypeOverrides: { Blacksmith: false },
-    }),
-  );
-  await openApp("/fixture-land?x=60&y=-40&res=0.5");
-  await quiet();
-  const result = await agent.act({
-    steps: [{ ref: en.search.label, action: "setValue", args: [PIN] }],
-  });
-  expect(result.ok, result.error?.message).toBe(true);
-  await expect.poll(() => param("sel")).toBe(MERCHANT);
-  await expect.element(card().getByRole("heading", { name: "Fixture Innkeeper" })).toBeVisible();
+  // The player's own pin has no result of its own.
+  await expect.poll(() => page.getByRole("option").elements()).toEqual([]);
 });

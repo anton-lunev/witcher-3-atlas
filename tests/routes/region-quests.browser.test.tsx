@@ -16,6 +16,7 @@ import {
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
 import { card, field, map, openApp, restoreUrl, saveUrl } from "../open-app.ts";
+import { resultOption } from "../search-box.tsx";
 import { Q1, index, strings, vaultFloor } from "../quests/data.ts";
 
 const MANIFEST = manifestOf("fixture-land", [layerOf("regional"), layerOf("outdoor")]);
@@ -171,7 +172,7 @@ test("the key hint says Mark as done while a quest is the target and Mark as fou
   await expect.element(hints.getByText(en.progress.mark)).not.toBeInTheDocument();
   await field().fill("Fixture Land");
   await page
-    .getByRole("option", { name: /Fixture Land/ })
+    .getByRole("option", { name: /^Fixture Land, (?!Map)/u })
     .first()
     .click();
   await expect.element(card()).toBeVisible();
@@ -365,7 +366,7 @@ test("quest search and objective focus each push a URL that Back can restore", a
   await expect.element(panel()).toBeVisible();
   await toggle().click();
   await field().fill("Fixture Errand");
-  await page.getByRole("option", { name: "The Fixture Errand" }).click();
+  await resultOption("The Fixture Errand").click();
   await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
   await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
   expect(param("quest")).toBe(Q1);
@@ -422,7 +423,7 @@ test("on a phone Back and Forward within the region keep the page where it is sc
   await openApp(`/fixture-land?sel=${feature.id}`);
   await expect.element(card()).toBeVisible();
   await field().fill("Fixture Errand");
-  await page.getByRole("option", { name: "The Fixture Errand" }).click();
+  await resultOption("The Fixture Errand").click();
   await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
   await quiet();
   const scrolled = scrollY;
@@ -445,7 +446,7 @@ test("on a phone Filters and the journal still scroll into view after a Back", a
   await openApp(`/fixture-land?sel=${feature.id}`);
   await expect.element(card()).toBeVisible();
   await field().fill("Fixture Errand");
-  await page.getByRole("option", { name: "The Fixture Errand" }).click();
+  await resultOption("The Fixture Errand").click();
   await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
   await toggle().click();
   await expect.element(panel()).not.toBeInTheDocument();
@@ -533,7 +534,7 @@ test("on a phone the journal starts closed and selecting a search result opens i
   await expect.element(toggle()).toHaveAttribute("aria-expanded", "false");
   await expect.element(panel()).not.toBeInTheDocument();
   await field().fill("Fixture Errand");
-  await page.getByRole("option", { name: "The Fixture Errand" }).click();
+  await resultOption("The Fixture Errand").click();
   await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
 });
 

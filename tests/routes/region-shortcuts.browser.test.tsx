@@ -19,6 +19,7 @@ import {
   saveUrl,
   showing,
 } from "../open-app.ts";
+import { resultOption } from "../search-box.tsx";
 
 const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
 // docs/ui.md section 6.3: the panel fill reaches 8 px past the hints, and 32 px stay spare for longer labels.
@@ -232,7 +233,7 @@ test("map hints disappear below 64 rem", async () => {
 });
 
 test("map hints leave the search results room on short desktop viewports", async () => {
-  await page.viewport(1024, 320);
+  await page.viewport(1024, 352);
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await field().fill("Fixture");
   const results = page.getByRole("listbox", { name: en.search.results });
@@ -241,7 +242,7 @@ test("map hints leave the search results room on short desktop viewports", async
   expect(hints().element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
     results.element().getBoundingClientRect().bottom,
   );
-  await page.viewport(1024, 319);
+  await page.viewport(1024, 351);
   await expect.element(hints()).not.toBeVisible();
 });
 
@@ -533,7 +534,7 @@ test.each([
     ).toBe(10);
 
     await field().fill("Fixture Crossing");
-    await page.getByRole("option", { name: "Fixture Crossing" }).click();
+    await resultOption("Fixture Crossing").click();
     await expect.element(card()).toBeVisible();
     const box = card().element().getBoundingClientRect();
     expect(
@@ -569,7 +570,7 @@ test.each([1024, 1100, 1223, 1280])(
     const toggle = page.getByRole("button", { name: en.overview.show });
     await expect.element(toggle).toBeVisible();
     await field().fill("Fixture Crossing");
-    await page.getByRole("option", { name: "Fixture Crossing" }).click();
+    await resultOption("Fixture Crossing").click();
     await expect.element(card()).toBeVisible();
     const box = card().element().getBoundingClientRect();
     const covering = [...document.querySelectorAll<HTMLElement>("button, a[href], input")].filter(
