@@ -49,6 +49,16 @@ const decodeStrings = Schema.decodeUnknownSync(StringsFile);
 const decodeLegend = Schema.decodeUnknownSync(LegendFile);
 const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
 const decodeUiElements = Schema.decodeUnknownSync(UiElementsFile);
+// Only the table names of the loot lane's file; its full schema arrives with that lane.
+const decodeLootTables = Schema.decodeUnknownSync(
+  Schema.Struct({ tables: Schema.Array(Schema.Struct({ id: Schema.String })) }),
+);
+const decodeLootPath = Schema.decodeUnknownSync(
+  Schema.Struct({ loot: Schema.optionalKey(Schema.String) }),
+);
+
+// Stock names the game's own merchants name but no loot definition defines (docs/data-sources.md, Merchants).
+export const UNDEFINED_STOCK: ReadonlySet<string> = new Set(["_store__LW_DLC_Enchanter"]);
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 
@@ -102,12 +112,15 @@ export function validateDist(
   }
 
   let atlas: AtlasEntry;
+  let lootPath: string | undefined;
   try {
     const path = join(distDir, "atlas.json");
     if (lstatSync(path, { throwIfNoEntry: false })?.isFile() !== true) {
       return ["atlas.json: missing file"];
     }
-    atlas = decodeAtlas(readJson(path));
+    const json = readJson(path);
+    atlas = decodeAtlas(json);
+    lootPath = decodeLootPath(json).loot;
   } catch (cause) {
     if (cause instanceof SyntaxError)
       return [`atlas.json: ${cause.message.replace(/\r?\n/g, " ")}`];
@@ -168,6 +181,7 @@ export function validateDist(
     }
   }
 
+  const stock: Array<{ readonly table: string; readonly file: string }> = [];
   for (const region of atlas.regions) {
     const manifest = readManifest(region.manifest, decodeRegion);
     if (manifest === undefined) continue;
@@ -175,7 +189,12 @@ export function validateDist(
     const { features, interiors, quests, merchants } = manifest.files;
     readManifest(posix.join(manifestDir, features), decodeFeatures);
     if (quests !== undefined) readManifest(posix.join(manifestDir, quests), decodeQuests);
-    if (merchants !== undefined) readManifest(posix.join(manifestDir, merchants), decodeMerchants);
+    if (merchants !== undefined) {
+      const file = posix.join(manifestDir, merchants);
+      for (const merchant of readManifest(file, decodeMerchants)?.merchants ?? []) {
+        for (const table of merchant.stock) stock.push({ table, file });
+      }
+    }
     if (interiors !== undefined) {
       const index = readManifest(posix.join(manifestDir, interiors), decodeInteriors);
       for (const interior of index?.interiors ?? []) {
@@ -186,6 +205,16 @@ export function validateDist(
     }
     for (const layer of manifest.layers) {
       if (layer._tag === "Available") checkTiles(files, problems, manifestDir, layer);
+    }
+  }
+
+  if (lootPath !== undefined) {
+    const loot = readManifest(lootPath, decodeLootTables);
+    const tables = new Set(loot?.tables.map(({ id }) => id) ?? []);
+    for (const { table, file } of stock) {
+      if (loot !== undefined && !tables.has(table) && !UNDEFINED_STOCK.has(table)) {
+        problems.add(`unknown loot table: ${table} in ${file}`);
+      }
     }
   }
 

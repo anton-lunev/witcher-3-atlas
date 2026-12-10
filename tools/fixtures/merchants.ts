@@ -21,6 +21,8 @@ export const HERBALIST = "fixtures/merchants/fixture_herbalist.w2ent";
 export const INNKEEPER = "fixtures/merchants/fixture_innkeeper.w2ent";
 export const LOST_TRADER = "fixtures/merchants/fixture_lost_trader.w2ent";
 export const SCENE_VENDOR = "fixtures/merchants/fixture_scene_vendor.w2ent";
+export const QUEST_VENDOR = "fixtures/merchants/fixture_quest_vendor.w2ent";
+const QUEST_SCENE = "fixtures/scenes/fixture_quest_haggle.w2scene";
 export const UNUSED_VENDOR = "fixtures/merchants/fixture_unused_vendor.w2ent";
 const STALLS_TREE = "fixtures/merchants/fixture_stalls.spawntree";
 
@@ -29,6 +31,10 @@ const ACTION_POINTS = "levels/fixture_land/living_world/fixture_market/actionpoi
 export const COMMUNITY = "gameplay/community/fixture_merchants.w2comm";
 const ACTION_LAYER =
   "living_world\\fixture_market\\actionpoints;levels\\fixture_land\\fixture_land";
+// A layer that an action names with no tags, and a layer of a world outside Fixture Land.
+export const CELLAR = "levels/fixture_land/living_world/fixture_market/cellar.w2l";
+const CELLAR_LAYER = "living_world\\fixture_market\\cellar;levels\\fixture_land\\fixture_land";
+const FAR_LAYER = "quests\\far;levels\\other_land\\other_land";
 
 const struct = (properties: ReadonlyArray<FixtureProperty>): FixtureValue => ({
   struct: properties,
@@ -133,18 +139,15 @@ const definition = (parent: number, name: string, template: number): FixtureChun
   ],
 });
 
-/**
- * The market encounter: phase `market` (the first) puts the smith at his stall by day (three
- * action points) and in bed by night (through an AI selector that no node parents), the peddler
- * with no action point, and includes the stalls tree; phase `after_fire`, under a fact condition,
- * puts the smith in the ruins.
- */
+// Encounter 1: the smith at stalls by day and in bed by night (`market`), in the ruins after a fact
+// (`after_fire`). Encounter 14: the peddler, one unnamed phase, no action point, while a fact is 0.
 function marketLayer(): Uint8Array {
   const imports: ReadonlyArray<FixtureImport> = [
     { path: SMITH, className: TEMPLATE_CLASS, flags: 0 },
     { path: PEDDLER, className: TEMPLATE_CLASS, flags: 0 },
     { path: STALLS_TREE, className: "CSpawnTree", flags: 0 },
   ];
+  const at = { transform: { position: { x: 20, y: -60, z: 2 } } };
   const chunks: ReadonlyArray<FixtureChunk> = [
     /* 0 */ { className: "CLayer", properties: [] },
     /* 1 */ {
@@ -152,96 +155,126 @@ function marketLayer(): Uint8Array {
       parent: 0,
       properties: [
         prop("tags", "TagList", ["fixture_market_encounter"]),
-        prop("transform", "EngineTransform", { transform: { position: { x: 20, y: -60, z: 2 } } }),
-        prop("spawnTree", "ptr:ISpawnTreeBaseNode", { chunk: 4 }),
-        prop("creatureDefinition", "array:2,0,ptr:CEncounterCreatureDefinition", handles([2, 3])),
+        prop("transform", "EngineTransform", at),
+        prop("spawnTree", "ptr:ISpawnTreeBaseNode", { chunk: 3 }),
+        prop("creatureDefinition", "array:2,0,ptr:CEncounterCreatureDefinition", handles([2])),
       ],
     },
     /* 2 */ definition(1, "smith", 0),
-    /* 3 */ definition(1, "peddler", 1),
-    /* 4 */ {
+    /* 3 */ {
       className: "CSpawnTreeQuestNode",
       parent: 1,
-      properties: [prop("spawnPhases", "array:2,0,ptr:CSpawnTreeQuestPhase", handles([5, 16]))],
+      properties: [prop("spawnPhases", "array:2,0,ptr:CSpawnTreeQuestPhase", handles([4, 20]))],
     },
-    /* 5 */ {
+    /* 4 */ {
       className: "CSpawnTreeQuestPhase",
-      parent: 4,
+      parent: 3,
       properties: [
         prop("nodeName", "CName", "market"),
-        prop("childNodes", "array:2,0,ptr:ISpawnTreeBaseNode", handles([6, 9, 14, 15])),
+        prop("childNodes", "array:2,0,ptr:ISpawnTreeBaseNode", handles([5, 8, 13])),
       ],
     },
-    /* 6 */ {
+    /* 5 */ {
       className: "CSpawnTreeTimetableEntry",
-      parent: 5,
+      parent: 4,
       properties: [
-        prop("entries", "array:2,0,ptr:ISpawnTreeBaseNode", handles([7])),
+        prop("entries", "array:2,0,ptr:ISpawnTreeBaseNode", handles([6])),
         prop("begin", "GameTime", gameTime(18000)),
         prop("end", "GameTime", gameTime(75600)),
       ],
     },
-    /* 7 */ entry(6, "smith", [8]),
-    /* 8 */ spawner(7, ["fixture_smith_ap"]),
-    /* 9 */ {
+    /* 6 */ entry(5, "smith", [7]),
+    /* 7 */ spawner(6, ["fixture_smith_ap"]),
+    /* 8 */ {
       className: "CSpawnTreeTimetableEntry",
-      parent: 5,
+      parent: 4,
       properties: [
-        prop("entries", "array:2,0,ptr:ISpawnTreeBaseNode", handles([10])),
+        prop("entries", "array:2,0,ptr:ISpawnTreeBaseNode", handles([9])),
         prop("begin", "GameTime", gameTime(75600)),
         prop("end", "GameTime", gameTime(18000)),
       ],
     },
-    /* 10 */ entry(9, "smith", [11]),
-    /* 11 */ {
+    /* 9 */ entry(8, "smith", [10]),
+    /* 10 */ {
       className: "CSpawnTreeInitializerSmartWorkAI",
-      parent: 10,
-      properties: [prop("ai", "ptr:CAIIdleRedefinitionParameters", { chunk: 12 })],
+      parent: 9,
+      properties: [prop("ai", "ptr:CAIIdleRedefinitionParameters", { chunk: 11 })],
+    },
+    /* 11 */ {
+      className: "CAINpcWorkIdle",
+      properties: [prop("actionPointSelector", "ptr:IAIActionPointSelector", { chunk: 12 })],
     },
     /* 12 */ {
-      className: "CAINpcWorkIdle",
-      properties: [prop("actionPointSelector", "ptr:IAIActionPointSelector", { chunk: 13 })],
-    },
-    /* 13 */ {
       className: "CSimpleActionPointSelector",
       properties: [prop("apTags", "array:2,0,CName", ["fixture_smith_bed"])],
     },
-    /* 14 */ entry(5, "peddler", []),
-    /* 15 */ {
+    /* 13 */ {
       className: "CSpawnTreeIncludeTreeNode",
-      parent: 5,
+      parent: 4,
       properties: [prop("spawnTree", "handle:CSpawnTree", { import: 2 })],
     },
-    /* 16 */ {
-      className: "CSpawnTreeQuestPhase",
-      parent: 4,
+    /* 14 */ {
+      className: "CEncounter",
+      parent: 0,
       properties: [
-        prop("nodeName", "CName", "after_fire"),
-        prop("childNodes", "array:2,0,ptr:ISpawnTreeBaseNode", handles([17])),
+        prop("transform", "EngineTransform", at),
+        prop("spawnTree", "ptr:ISpawnTreeBaseNode", { chunk: 16 }),
+        prop("creatureDefinition", "array:2,0,ptr:CEncounterCreatureDefinition", handles([15])),
       ],
+    },
+    /* 15 */ definition(14, "peddler", 1),
+    /* 16 */ {
+      className: "CSpawnTreeQuestNode",
+      parent: 14,
+      properties: [prop("spawnPhases", "array:2,0,ptr:CSpawnTreeQuestPhase", handles([17]))],
     },
     /* 17 */ {
-      className: "CSpawnTreeConditionNode",
+      className: "CSpawnTreeQuestPhase",
       parent: 16,
-      properties: [
-        prop("nodeName", "CName", "fixture_fire_done"),
-        prop("childNodes", "array:2,0,ptr:ISpawnTreeBaseNode", handles([19])),
-        prop("conditions", "array:2,0,ptr:ISpawnCondition", handles([18])),
-      ],
+      properties: [prop("childNodes", "array:2,0,ptr:ISpawnTreeBaseNode", handles([18]))],
     },
     /* 18 */ {
-      className: "W3FactCondition",
+      className: "CSpawnTreeConditionNode",
+      parent: 17,
       properties: [
-        prop("fact", "String", "fixture_fire_done"),
-        prop("factValue", "Int32", 1),
-        prop("operator", "EOperator", "EO_GreaterEqual"),
+        prop("childNodes", "array:2,0,ptr:ISpawnTreeBaseNode", handles([19])),
+        prop("conditions", "array:2,0,ptr:ISpawnCondition", handles([24])),
       ],
     },
-    /* 19 */ entry(17, "smith", [20]),
-    /* 20 */ spawner(19, ["fixture_smith_ruins_ap"]),
+    /* 19 */ entry(18, "peddler", []),
+    /* 20 */ {
+      className: "CSpawnTreeQuestPhase",
+      parent: 3,
+      properties: [
+        prop("nodeName", "CName", "after_fire"),
+        prop("childNodes", "array:2,0,ptr:ISpawnTreeBaseNode", handles([21])),
+      ],
+    },
+    /* 21 */ {
+      className: "CSpawnTreeConditionNode",
+      parent: 20,
+      properties: [
+        prop("childNodes", "array:2,0,ptr:ISpawnTreeBaseNode", handles([23])),
+        prop("conditions", "array:2,0,ptr:ISpawnCondition", handles([22])),
+      ],
+    },
+    /* 22 */ factCondition("fixture_fire_done", 1, "EO_GreaterEqual"),
+    /* 23 */ entry(21, "smith", [25]),
+    /* 24 */ factCondition("fixture_peddler_gone", 0, "EO_Equal"),
+    /* 25 */ spawner(23, ["fixture_smith_ruins_ap"]),
   ];
   return writeResource({ chunks, imports });
 }
+
+// Condition chunks have no parent; only a handle reaches them, as in the game's files.
+const factCondition = (fact: string, value: number, operator: string): FixtureChunk => ({
+  className: "W3FactCondition",
+  properties: [
+    prop("fact", "String", fact),
+    prop("factValue", "Int32", value),
+    prop("operator", "EOperator", operator),
+  ],
+});
 
 /** The stalls tree: it defines the stall armorer itself and puts it at its stall. */
 const stallsTree = (): Uint8Array =>
@@ -261,9 +294,9 @@ const stallsTree = (): Uint8Array =>
     ],
   });
 
-const actionPoint = (tag: string, [x, y, z]: Triple): FixtureEntity => ({
+const actionPoint = (tag: string | undefined, [x, y, z]: Triple): FixtureEntity => ({
   className: "CActionPoint",
-  tags: [tag],
+  ...(tag === undefined ? {} : { tags: [tag] }),
   transform: { position: { x, y, z } },
 });
 
@@ -275,10 +308,15 @@ interface FixtureStoryPhase {
 
 interface FixtureTimetable {
   readonly name: string;
-  readonly slots: ReadonlyArray<{ readonly time?: number; readonly apTags: ReadonlyArray<string> }>;
+  readonly slots: ReadonlyArray<{
+    readonly time?: number;
+    readonly apTags: ReadonlyArray<string>;
+    // The action's `<layer>;<world dir>\<world>`, the market's action point layer by default.
+    readonly layer?: string;
+  }>;
 }
 
-/** A `.w2comm` of merchant entries, each one entity of `template` and its story phases, and the timetables. */
+/** A `.w2comm` of merchant entries (one entity of `template` and its story phases) and timetables. */
 function merchantCommunity(
   entries: ReadonlyArray<{
     readonly template: number;
@@ -332,7 +370,7 @@ function merchantCommunity(
                 prop(
                   "actionCategies",
                   "array:2,0,CSStoryPhaseTimetableActionEntry",
-                  slots.map(({ time, apTags }) =>
+                  slots.map(({ time, apTags, layer }) =>
                     struct([
                       ...optionalProp(
                         "time",
@@ -344,7 +382,7 @@ function merchantCommunity(
                           prop(
                             "layerName",
                             "CLayerName",
-                            struct([prop("layerName", "String", ACTION_LAYER)]),
+                            struct([prop("layerName", "String", layer ?? ACTION_LAYER)]),
                           ),
                           prop(
                             "actionCategories",
@@ -377,6 +415,13 @@ const scene = (template: string): Uint8Array =>
     chunks: [{ className: "CStoryScene", properties: [] }],
   });
 
+/** A quest phase that plays `scenePath`, as a scene block's import does. */
+const questPhase = (scenePath: string): Uint8Array =>
+  writeResource({
+    imports: [{ path: scenePath, className: "CStoryScene", flags: 0 }],
+    chunks: [{ className: "CQuestPhase", properties: [] }],
+  });
+
 const resource = (path: string, bytes: Uint8Array) => ({
   bundle: BUNDLE,
   path,
@@ -384,15 +429,8 @@ const resource = (path: string, bytes: Uint8Array) => ({
   bytes,
 });
 
-/**
- * The merchants of Fixture Land, one stand-in for each case of `docs/data-sources.md`, section
- * Merchants: a master smith at an action point by day, in bed by night and in the ruins after a
- * fact; an arch master armorer from an included spawn tree; a peddler with no action point
- * (encounter area); a herbalist indoors in the house, who moves to a cellar in another story
- * phase; an innkeeper with a cached position, whose second entry half a metre away is the same
- * merchant in another phase; a trader whose action point is placed nowhere (unresolved); a vendor
- * named only by a scene; and one named nowhere. With the names of the vendors and pin types.
- */
+// One stand-in per case of docs/data-sources.md, Merchants; the stock names are tables of the
+// loot lane's fixture (tools/fixtures/loot.ts on the loot lane).
 export const merchantsPart: FixturePart = {
   resources: [
     resource(
@@ -401,9 +439,9 @@ export const merchantsPart: FixturePart = {
         component: "W3CraftsmanComponent",
         pinType: "EMMPT_Blacksmith",
         craftsman: [["ECT_Smith", "ECL_Master"]],
-        stock: ["_store__Fixture_Smith", "loot_include_crafting"],
+        stock: ["_store__fixture_trader", "fixture_odds"],
         funds: "EInventoryFunds_Rich",
-        displayName: 9000700,
+        displayName: 9000800,
       }),
     ),
     resource(
@@ -412,15 +450,15 @@ export const merchantsPart: FixturePart = {
         component: "W3CraftsmanComponent",
         pinType: "EMMPT_Armorer",
         craftsman: [["ECT_Armorer", "ECL_Arch_Master"]],
-        stock: ["_store__Fixture_Armorer"],
-        displayName: 9000701,
+        stock: ["fixture_treasure"],
+        displayName: 9000801,
       }),
     ),
     resource(
       PEDDLER,
       merchantTemplate({
         component: "W3MerchantComponent",
-        stock: ["_store__Fixture_Peddler", ""],
+        stock: ["_store__fixture_trader", ""],
         funds: "EInventoryFunds_Poor",
       }),
     ),
@@ -429,8 +467,8 @@ export const merchantsPart: FixturePart = {
       merchantTemplate({
         component: "W3MerchantComponent",
         pinType: "EMMPT_Herbalist",
-        stock: ["_store__Fixture_Herbalist"],
-        displayName: 9000702,
+        stock: ["_herb__Fixture moss", "_herb__Fixture root"],
+        displayName: 9000802,
       }),
     ),
     resource(
@@ -438,8 +476,8 @@ export const merchantsPart: FixturePart = {
       merchantTemplate({
         component: "W3MerchantComponent",
         pinType: "EMMPT_Innkeeper",
-        stock: ["_store__Fixture_Inn"],
-        displayName: 9000703,
+        stock: ["fixture_coins"],
+        displayName: 9000803,
       }),
     ),
     resource(
@@ -452,8 +490,10 @@ export const merchantsPart: FixturePart = {
     ),
     resource(SCENE_VENDOR, merchantTemplate({ component: "W3MerchantComponent", stock: [] })),
     resource(UNUSED_VENDOR, merchantTemplate({ component: "W3MerchantComponent", stock: [] })),
+    resource(QUEST_VENDOR, merchantTemplate({ component: "W3MerchantComponent", stock: [] })),
     resource(STALLS_TREE, stallsTree()),
     resource(MARKET_LAYER, marketLayer()),
+    resource(CELLAR, writeLayer([actionPoint(undefined, [-60, -40, 0])])),
     resource(
       ACTION_POINTS,
       writeLayer([
@@ -463,7 +503,6 @@ export const merchantsPart: FixturePart = {
         actionPoint("fixture_smith_bed", [25, -70, 2]),
         actionPoint("fixture_stall_ap", [45, -55, 2]),
         actionPoint("fixture_herbalist_ap", [-100, -150, 21]),
-        actionPoint("fixture_herbalist_cellar_ap", [-60, -40, 0]),
         actionPoint("fixture_smith_ruins_ap", [35, -80, 1]),
       ]),
     ),
@@ -476,6 +515,7 @@ export const merchantsPart: FixturePart = {
             phases: [
               { name: "fixture_herbalist_default", timetable: "herbalist_shop" },
               { name: "fixture_after_fire", timetable: "herbalist_cellar" },
+              { name: "fixture_far_away", timetable: "far" },
             ],
           },
           {
@@ -500,26 +540,29 @@ export const merchantsPart: FixturePart = {
               { time: 72000, apTags: ["fixture_herbalist_bed_ap"] },
             ],
           },
-          { name: "herbalist_cellar", slots: [{ apTags: ["fixture_herbalist_cellar_ap"] }] },
+          { name: "herbalist_cellar", slots: [{ apTags: [], layer: CELLAR_LAYER }] },
+          { name: "far", slots: [{ apTags: ["fixture_far_ap"], layer: FAR_LAYER }] },
           { name: "lost", slots: [{ apTags: ["fixture_nowhere_ap"] }] },
         ],
         [HERBALIST, INNKEEPER, LOST_TRADER],
       ),
     ),
     resource("fixtures/scenes/fixture_haggle.w2scene", scene(SCENE_VENDOR)),
+    resource(QUEST_SCENE, scene(QUEST_VENDOR)),
+    resource("fixtures/quests/fixture_market.w2phase", questPhase(QUEST_SCENE)),
   ],
   textures: [],
   strings: [
-    { id: 9000700, text: "Fixture Smith" },
-    { id: 9000701, text: "Fixture Armorer" },
-    { id: 9000702, text: "Fixture Herbalist" },
-    { id: 9000703, text: "Fixture Innkeeper" },
+    { id: 9000800, text: "Fixture Smith" },
+    { id: 9000801, text: "Fixture Armorer" },
+    { id: 9000802, text: "Fixture Herbalist" },
+    { id: 9000803, text: "Fixture Innkeeper" },
     { id: 175619, text: "Innkeeper" },
-    { id: 9000710, text: "Shopkeeper", key: "map_location_shopkeeper" },
-    { id: 9000711, text: "Buys and sells goods.", key: "map_description_shopkeeper" },
-    { id: 9000712, text: "Blacksmith", key: "map_location_blacksmith" },
-    { id: 9000713, text: "Archmaster", key: "map_location_archmaster" },
-    { id: 9000714, text: "Herbalist", key: "herbalist" },
-    { id: 9000715, text: "Sells herbs and potions.", key: "map_description_alchemic" },
+    { id: 9000810, text: "Shopkeeper", key: "map_location_shopkeeper" },
+    { id: 9000811, text: "Buys and sells goods.", key: "map_description_shopkeeper" },
+    { id: 9000812, text: "Blacksmith", key: "map_location_blacksmith" },
+    { id: 9000813, text: "Archmaster", key: "map_location_archmaster" },
+    { id: 9000814, text: "Herbalist", key: "herbalist" },
+    { id: 9000815, text: "Sells herbs and potions.", key: "map_description_alchemic" },
   ],
 };

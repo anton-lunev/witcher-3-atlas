@@ -401,8 +401,15 @@ export type MerchantId = typeof MerchantId.Type;
 export const MerchantSchedule = Schema.Literals(["day", "night"]);
 export type MerchantSchedule = typeof MerchantSchedule.Type;
 
+// An action point's `layer` is the depot path of the layer that places it; `tag` is absent when
+// the community action names that layer but no tags.
 export const MerchantLocation = Schema.TaggedUnion({
-  ActionPoint: { position: WorldPosition, tag: Schema.String, schedule: MerchantSchedule },
+  ActionPoint: {
+    position: WorldPosition,
+    tag: Schema.optionalKey(Schema.String),
+    layer: Schema.String,
+    schedule: MerchantSchedule,
+  },
   Cached: { position: WorldPosition, phase: Schema.String },
   EncounterArea: { centre: WorldPosition },
   Unresolved: {
@@ -412,16 +419,16 @@ export const MerchantLocation = Schema.TaggedUnion({
 });
 export type MerchantLocation = typeof MerchantLocation.Type;
 
-// What must hold for the phase, as the game stores it; `atStart` marks a condition that holds
-// when a new game starts.
+// What must hold for the phase, as the game stores it. `first` marks an encounter's first quest
+// phase; a quest node with a single unnamed phase adds no condition.
 export const MerchantCondition = Schema.TaggedUnion({
   Fact: {
     fact: Schema.String,
     operator: Schema.Literals(["=", "!=", "<", "<=", ">", ">="]),
     value: Schema.Int,
   },
-  EncounterPhase: { phase: Schema.String, atStart: Schema.Boolean },
-  StoryPhase: { phase: Schema.String, atStart: Schema.Boolean },
+  EncounterPhase: { phase: Schema.optionalKey(Schema.String), first: Schema.Boolean },
+  StoryPhase: { phase: Schema.String },
   CreatureGroup: { group: Schema.String },
   HiddenLayer: { layer: Schema.String },
   DisabledEncounter: {},
@@ -450,9 +457,15 @@ export const MerchantSource = Schema.TaggedUnion({
 });
 export type MerchantSource = typeof MerchantSource.Type;
 
+// "new-game" when game data proves the phase holds in a new game: every condition is a fact
+// that holds at 0. Any other condition makes it "story" (docs/data-sources.md, Merchants).
+export const MerchantAvailability = Schema.Literals(["new-game", "story"]);
+export type MerchantAvailability = typeof MerchantAvailability.Type;
+
 export const MerchantPhase = Schema.Struct({
   location: MerchantLocation,
   conditions: Schema.Array(MerchantCondition),
+  availability: MerchantAvailability,
   interior: Schema.optionalKey(MerchantInterior),
   source: MerchantSource,
 });
@@ -487,8 +500,9 @@ export const MerchantFunds = Schema.Literals([
 ]);
 export type MerchantFunds = typeof MerchantFunds.Type;
 
-// The default phase's location, conditions, interior and source, then the other phases as
-// alternatives. Spawns of one template at one place are one merchant.
+// The default phase's location, conditions, availability, interior and source, then the other
+// phases as alternatives. One merchant per NPC source: an encounter definition, or one template
+// in a community file and its add-on twin.
 export const Merchant = Schema.Struct({
   id: MerchantId,
   template: Schema.String,
@@ -502,6 +516,7 @@ export const Merchant = Schema.Struct({
   expansion: Expansion,
   location: MerchantLocation,
   conditions: Schema.Array(MerchantCondition),
+  availability: MerchantAvailability,
   interior: Schema.optionalKey(MerchantInterior),
   alternatives: Schema.Array(MerchantPhase),
   source: MerchantSource,

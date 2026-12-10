@@ -476,89 +476,94 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       return counts;
     };
     expect(tally(merchants.map((merchant) => merchant.pinType))).toEqual({
-      Shopkeeper: 69,
-      Herbalist: 13,
+      Shopkeeper: 73,
+      Herbalist: 12,
       Innkeeper: 12,
-      Alchemic: 8,
-      Blacksmith: 8,
+      Blacksmith: 9,
       Armorer: 7,
+      Alchemic: 6,
+      Hairdresser: 5,
       Enchanter: 4,
-      Hairdresser: 4,
     });
     expect(tally(merchants.map((merchant) => merchant.location._tag))).toEqual({
-      ActionPoint: 119,
-      Unresolved: 4,
+      ActionPoint: 115,
+      EncounterArea: 8,
+      Unresolved: 3,
       Cached: 2,
     });
-    expect(merchants.filter((merchant) => merchant.interior !== undefined)).toHaveLength(38);
-    expect(merchants.flatMap((merchant) => merchant.alternatives)).toHaveLength(158);
-    expect(merchants.filter((merchant) => merchant.nameStringId !== undefined)).toHaveLength(125);
+    expect(tally(merchants.map((merchant) => merchant.availability))).toEqual({
+      story: 73,
+      "new-game": 55,
+    });
+    expect(merchants.filter((merchant) => merchant.interior !== undefined)).toHaveLength(36);
+    expect(merchants.flatMap((merchant) => merchant.alternatives)).toHaveLength(168);
+    expect(merchants.filter((merchant) => merchant.nameStringId !== undefined)).toHaveLength(128);
+    // One community entry is one merchant: Keira's Velen phases are alternatives of one record,
+    // and a quest-named phase such as `sq101_sex` never leads while a neutral one exists.
+    const keira = merchants.filter((merchant) =>
+      merchant.template.endsWith("secondary_npcs/keira_metz.w2ent"),
+    );
+    expect(keira.map((merchant) => [merchant.id, merchant.conditions])).toEqual([
+      ["velen-novigrad/Alchemic/keira_metz", [{ _tag: "StoryPhase", phase: "keira_metz_default" }]],
+    ]);
+    expect(
+      keira[0]!.alternatives.some((phase) =>
+        phase.conditions.some(
+          (condition) => condition._tag === "StoryPhase" && condition.phase === "sq101_sex",
+        ),
+      ),
+    ).toBe(true);
     expect(coverage.sources.filter((row) => row.family.startsWith("merchant"))).toEqual([
       {
         family: "merchant-phases",
-        found: 341,
-        emitted: 283,
+        found: 343,
+        emitted: 296,
         skipped: [
-          { reason: "alternative phase without a place", count: 57 },
-          { reason: "repeats another phase", count: 1 },
+          { reason: "alternative phase without a place", count: 39 },
+          { reason: "placed in another region", count: 8 },
         ],
       },
       {
         family: "merchant-phases",
         region: "velen-novigrad",
-        found: 341,
-        emitted: 283,
+        found: 343,
+        emitted: 296,
         skipped: [
-          { reason: "alternative phase without a place", count: 57 },
-          { reason: "repeats another phase", count: 1 },
+          { reason: "alternative phase without a place", count: 39 },
+          { reason: "placed in another region", count: 8 },
         ],
       },
       {
         family: "merchant-templates",
         found: 200,
-        emitted: 88,
-        // Only Velen and Novigrad's layers are scanned here, so templates of other regions'
-        // encounters count as found only in scenes or nowhere.
-        skipped: [
-          { reason: "in no encounter, community or scene", count: 9 },
-          { reason: "only in scenes", count: 65 },
-          { reason: "spawned only outside the extracted regions", count: 38 },
-        ],
+        emitted: 89,
+        // Only Velen and Novigrad's layers are scanned here, so the other templates are not sorted
+        // into reasons.
+        skipped: [{ reason: "not shipped, and not every region was scanned", count: 111 }],
       },
       {
         family: "merchants",
-        found: 137,
-        emitted: 125,
-        skipped: [
-          { reason: "no phase placed in this region", count: 1 },
-          { reason: "same template at the same place as another spawn", count: 11 },
-        ],
+        found: 132,
+        emitted: 128,
+        skipped: [{ reason: "shares an action point with another source", count: 4 }],
       },
       {
         family: "merchants",
         region: "velen-novigrad",
-        found: 137,
-        emitted: 125,
-        skipped: [
-          { reason: "no phase placed in this region", count: 1 },
-          { reason: "same template at the same place as another spawn", count: 11 },
-        ],
+        found: 132,
+        emitted: 128,
+        skipped: [{ reason: "shares an action point with another source", count: 4 }],
       },
     ]);
     expect(coverage.unresolved.filter((row) => row.kind === "merchant")).toEqual([
       {
         kind: "merchant",
-        reference: "velen-novigrad/Shopkeeper/q111_traveling_merchant",
+        reference: "velen-novigrad/Alchemic/q109_keira",
         reason: "no-position",
       },
       {
         kind: "merchant",
         reference: "velen-novigrad/Shopkeeper/q309_olivier_no_shop",
-        reason: "no-position",
-      },
-      {
-        kind: "merchant",
-        reference: "velen-novigrad/Shopkeeper/shop_generic_merchant_novigrad_bottles",
         reason: "no-position",
       },
       {

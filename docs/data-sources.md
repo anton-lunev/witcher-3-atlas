@@ -1728,21 +1728,23 @@ An encounter in a layer of a group hidden at start (Collectibles, Hidden at star
 
 A `.w2comm` (51 files, 81 merchant entries) lists `communityTable[].entities[].entityTemplate` and `storyPhases[] { storyPhaseName.tags, timetableName, cachedMapPinPosition }`. The timetable `storyPhaseTimetable[] { name, actionCategies[] { time, actions[] { layerName, actionCategories[] { apTags } } } }` names action point tags; `layerName` is `<layer>;<world folder>\<world>`. Each slot runs from its `time` to the next slot's. Spawn point tags are not read.
 
-An entry belongs to a region when its file names one of the region's worlds, or, when it names none of them, when one of its phases is placed in the region.
+A phase belongs to the worlds its own actions' `layerName`s name; a phase whose actions name no world falls back to the worlds of its whole file. One file often mixes regions: `keira_metz.w2comm` holds Velen (q104, sq101) and Kaer Morhen (q403) phases in one entry, and `zoltan_chivay.w2comm` adds the winter White Orchard of the epilogue (q504). Each region ships the phases placed in it.
 
 ### From a phase to a place
 
 Each place where a tree or timetable puts the merchant to work is a phase, with the conditions on the way to it.
 
-- **Day and night.** The day slot is the one that holds 12:00; an entry outside any timetable counts as day. The atlas uses the day's action points, and the night's only when no day tag is placed.
-- **Action point.** The tags are looked up in the region's tag index (the one quests use). Places in the layer a community action names are preferred. When a tag is placed more than once, the position is the place with the smallest summed distance to the others (in Velen the median spread is 0 m). The result is `ActionPoint { position, tag, schedule }`.
-- **Cached.** A community phase with `cachedMapPinPosition` is `Cached { position, phase }`, used only when every world its file names is in the region.
+- **Day and night.** The day slot is the one that holds 12:00; an entry outside any timetable counts as day. The atlas uses the day's place, and the night's only when no day slot names a place: a community day slot with no tag and no layer places nobody, while an encounter's falls back to the encounter area.
+- **Action point by tag.** The tags are looked up in the region's tag index (the one quests use). Places in the layer a community action names are preferred. When a tag is placed more than once, the position is the place with the smallest summed distance to the others (the medoid; in Velen the median spread is 0 m). The result is `ActionPoint { position, tag, layer, schedule }`, where `layer` is the depot path of the layer that places it, so the world shows (`levels/prolog_village_winter/...` is the epilogue's winter White Orchard).
+- **Action point by layer.** A community action that names a layer and no tags places the merchant at the `CActionPoint` entities of that layer, the medoid when there are several: `ActionPoint { position, layer, schedule }` with no `tag`.
+- **Cached.** A community phase with `cachedMapPinPosition` is `Cached { position, phase }` when its worlds (its own, or its file's) all lie in the region.
 - **Encounter area.** An encounter entry with no action point tag at all is `EncounterArea { centre }`, the encounter's position.
-- **Unresolved.** Tags named but placed nowhere in the region are `Unresolved { reason: "tag-not-placed", tag }`; a community phase with no tag and no cached position is `Unresolved { reason: "no-position" }`.
-- **Same merchant.** Spawns of one template whose placed phases lie within 1 m of each other are one merchant; each phase keeps its own `source`.
-- **Default phase (M2).** Phases are ranked: placed before unresolved; then those whose conditions all hold when a new game starts (every fact 0, the first quest phase of an encounter, a story phase named `default` or `<name>_default`, group conditions held, hidden layers and disabled encounters not); then the fewest conditions; then source order. The first is the merchant's location and `conditions`; the other placed phases, without repeats, are `alternatives`, each with its conditions and source. Unresolved alternatives are dropped and counted.
+- **Unresolved.** Tags named but placed nowhere in the region are `Unresolved { reason: "tag-not-placed", tag }`; a phase that names layers but nothing in them places it, or names neither, is `Unresolved { reason: "no-position" }`. An unresolved phase whose worlds are all outside the region is counted as placed in another region, not shipped.
+- **Same merchant (I4).** One NPC source is one merchant: an encounter's creature definition, or one template's entries in one community file together with its add-on twin (`x_ep1.w2comm` is the twin of `x.w2comm`; `whitebridge_herbalist_01` ships once although EP1 moves her to Oxenfurt). Each phase keeps its own `source`. Sources of one template whose default phases stand at the same action point (same layer, tag and position) are also one merchant, because the game lets one NPC at a time use an action point; the coverage counts them as "shares an action point with another source". Different encounters of one template at different action points stay separate, even a few metres apart.
+- **Availability (I5).** A phase is `new-game` only when game data proves its conditions hold in a new game: every condition is a fact that holds at 0 (facts start at 0, `FactsQuerySum` in `encounterConditions.ws`). A phase with no conditions at all counts as `new-game` too. Every other phase is `story`: story phases, encounter quest phases (`EncounterPhase { phase, first }`, where `first` marks the phase listed first), hidden-at-start layers, disabled encounters, creature groups and other conditions. The conditions are always kept, so the interface can say what the merchant waits for.
+- **Default phase (M2).** Phases are ranked: placed before unresolved; then `new-game` before `story`; then by name: the encounter's first quest phase, or a story phase named `default` or `<name>_default`, before other names, and names that begin with a quest code (`q`, `sq`, `mq`, `cg`, `th` or `e` and digits, such as `sq101_sex`) last; then the fewest conditions; then source order. The first is the merchant's location, `conditions` and `availability`; the other placed phases, without repeats, are `alternatives`, each with its own. Unresolved alternatives are dropped and counted. The name order only picks which phase leads; it never makes a phase `new-game`.
 - **Indoors.** An `ActionPoint` or `Cached` position inside an interior floor, as the app picks the floor (`locateFloor`), gets `interior { instanceId, floorId }`.
-- **Scenes (M3).** Templates that no encounter or community in an extracted region spawns but a `.w2scene` names (its import table, matched by a text search for `.w2ent` paths) are quest vendors with no fixed place. They are counted, not shipped.
+- **Quest graphs and scenes (M3).** Templates that no encounter or community in an extracted region spawns are counted, not shipped: those a `.w2quest` or `.w2phase` names, directly or through a `.w2scene` it plays, then those only a scene names (import tables, matched by a text search for `.w2ent` and `.w2scene` paths). Quest graphs name these vendors through scenes, not templates; how a quest spawns them is not read. These are quest vendors with no fixed place.
 
 IDs are `<region>/<pinType>/<template basename>`, with `~n` in source order when one region has two merchants of one template.
 
@@ -1750,22 +1752,23 @@ IDs are `<region>/<pinType>/<template basename>`, with `~n` in source order when
 
 Build 5.0.0.1145604, every region a detail region (the `merchants` rows of the coverage report and the merchants files):
 
-| Region | Merchants | By kind | By location | Indoors | Alternatives |
-|---|---|---|---|---|---|
-| Velen and Novigrad | 125 | Shopkeeper 69, Herbalist 13, Innkeeper 12, Alchemic 8, Blacksmith 8, Armorer 7, Enchanter 4, Hairdresser 4 | ActionPoint 119 (109 day, 10 night), Unresolved 4, Cached 2 | 38 | 158 |
-| Skellige | 49 | Shopkeeper 19, Blacksmith 11, Innkeeper 6, Herbalist 5, Alchemic 3, Armorer 3, Hairdresser 2 | ActionPoint 47 (45 day, 2 night), Unresolved 2 | 12 | 21 |
-| Toussaint | 60 | Shopkeeper 16, Innkeeper 10, Armorer 9, WineMerchant 6, Blacksmith 5, Herbalist 5, Hairdresser 3, Alchemic 2, Archmaster 2, Cammerlengo 1, DyeMerchant 1 | ActionPoint 59 (58 day, 1 night), EncounterArea 1 | 22 | 31 |
-| White Orchard | 12 | Herbalist 3, Shopkeeper 3, Armorer 2, Blacksmith 2, Innkeeper 2 | ActionPoint 12 (11 day, 1 night) | 4 | 4 |
-| Kaer Morhen | 2 | Alchemic 1, Armorer 1 | ActionPoint 2 | 1 | 8 |
-| Isle of Mists, The Spiral, Vizima | 0 | | | | |
-| Total | 248 | Shopkeeper 107, Innkeeper 30, Blacksmith 26, Herbalist 26, Armorer 22, Alchemic 14, Hairdresser 9, WineMerchant 6, Enchanter 4, Archmaster 2, Cammerlengo 1, DyeMerchant 1 | ActionPoint 239, Unresolved 6, Cached 2, EncounterArea 1 | 77 | 222 |
+| Region | Merchants | By kind | By location | New game | Indoors | Alternatives |
+|---|---|---|---|---|---|---|
+| Velen and Novigrad | 128 | Shopkeeper 73, Herbalist 12, Innkeeper 12, Blacksmith 9, Armorer 7, Alchemic 6, Hairdresser 5, Enchanter 4 | ActionPoint 115 (112 day, 3 night), EncounterArea 8, Unresolved 3, Cached 2 | 55 | 36 | 168 |
+| Toussaint | 63 | Shopkeeper 17, Innkeeper 10, Armorer 9, Blacksmith 6, Herbalist 6, WineMerchant 6, Hairdresser 3, Alchemic 2, Archmaster 2, Cammerlengo 1, DyeMerchant 1 | ActionPoint 61, EncounterArea 2 | 5 | 23 | 28 |
+| Skellige | 50 | Shopkeeper 19, Blacksmith 11, Herbalist 6, Innkeeper 6, Alchemic 3, Armorer 3, Hairdresser 2 | ActionPoint 46, EncounterArea 2, Unresolved 2 | 29 | 12 | 21 |
+| White Orchard | 12 | Herbalist 3, Shopkeeper 3, Armorer 2, Blacksmith 2, Innkeeper 2 | ActionPoint 11, EncounterArea 1 | 1 | 4 | 4 |
+| Kaer Morhen | 3 | Alchemic 2, Armorer 1 | ActionPoint 2, Unresolved 1 | 0 | 1 | 8 |
+| Isle of Mists, The Spiral, Vizima | 0 | | | | | |
+| Total | 256 | Shopkeeper 112, Innkeeper 30, Blacksmith 28, Herbalist 27, Armorer 22, Alchemic 13, Hairdresser 10, WineMerchant 6, Enchanter 4, Archmaster 2, Cammerlengo 1, DyeMerchant 1 | ActionPoint 235 (232 day, 3 night), EncounterArea 13, Unresolved 6, Cached 2 | 90 | 76 | 229 |
 
-- **Spawn sources.** 270 found, 248 emitted: 17 joined to another spawn of the same template within 1 m (Velen 11, Toussaint 3, White Orchard 2, Skellige 1), 5 with no phase placed in the region (Kaer Morhen 4, community entries whose files also name other worlds; Velen 1).
-- **Phases** (`merchant-phases`). 628 found, 470 shipped as defaults or alternatives; 157 alternatives without a place (Velen 57, Kaer Morhen 45, White Orchard 46, Skellige 8, Toussaint 1) and 1 repeat dropped.
-- **Unresolved defaults** (6). Tag not placed: `dimun_trader_01` (`dimun_trader_01_ap`) and `ferlund_trader_01~1` (`brokvar_innkeeper_01`) in Skellige, `toderas_village_trader_01` in Velen. No position: `q111_traveling_merchant`, `q309_olivier_no_shop` and `shop_generic_merchant_novigrad_bottles` in Velen.
-- **Templates** (`merchant-templates`). 187 of 200 spawned in an extracted region; 6 only in scenes, 6 in no encounter, community or scene, 1 only outside the extracted regions. These rows are exact only when every region is a detail region: a template spawned in a region that is not scanned counts as found in scenes or nowhere.
-- **Conditions** on shipped phases: 252 encounter phases, 218 story phases, 165 facts, 160 hidden layers, 25 disabled encounters, 5 creature groups. 68 defaults carry a fact condition.
-- **Stock.** 150 distinct loot tables; 6 merchants have none.
+- **NPC sources** (`merchants`). 262 found, 256 emitted: 6 share an action point with another source of the same template (Velen 4, White Orchard 2), such as `crossroads_barkeep` and `prologue_smith`, each spawned both by an encounter and by a community at one point.
+- **Phases** (`merchant-phases`). 692 found, 485 shipped as defaults or alternatives; 130 placed in another region (Kaer Morhen 95, White Orchard 25, Velen 8, Skellige 2), 77 alternatives without a place (Velen 39, White Orchard 21, Kaer Morhen 11, Skellige 5, Toussaint 1). 14 shipped phases are placed by layer (2 defaults, 12 alternatives).
+- **Availability.** 90 defaults and 2 alternatives are `new-game`; 166 defaults and 227 alternatives depend on the story. 74 defaults carry a fact condition.
+- **Unresolved defaults** (6). Tag not placed: `dimun_trader_01` (`dimun_trader_01_ap`) and `ferlund_trader_01~1` (`brokvar_innkeeper_01`) in Skellige, `toderas_village_trader_01` in Velen. No position: `q309_olivier_no_shop` in Velen, whose action names a Novigrad layer that places no action point; and `q109_keira` in both Kaer Morhen and Velen, whose two phases have only a cached position and no timetable while `keira_metz.w2comm` names both worlds.
+- **Templates** (`merchant-templates`). 188 of 200 spawned in an extracted region; 5 named by a quest graph (through a scene the graph plays, such as `roches_camp_quartermaster_01` in `novigrad_shops_and_craftsmen.w2phase`), 1 only in scenes, 6 in no encounter, community, quest graph or scene. These reasons are written only when every region is a detail region; otherwise the row has one reason, "not shipped, and not every region was scanned".
+- **Conditions** on shipped phases: 232 story phases, 165 facts, 161 hidden layers, 77 encounter phases, 25 disabled encounters, 5 creature groups. An encounter with one unnamed quest phase adds no condition.
+- **Stock.** 150 distinct loot tables; 8 merchants have none. One name, `_store__LW_DLC_Enchanter`, has no `<loot>` definition in the game's loot files; `validate-dist` reports every other stock name that the loot file does not define, when the build has one (`UNDEFINED_STOCK`).
 
 ### Reproduce
 
@@ -1800,11 +1803,11 @@ node --input-type=module -e '
 import { openGame } from "./tools/extract/game.ts";
 import { readMerchantSources } from "./tools/extract/merchants.ts";
 const game = openGame(process.argv[1]);
-const { templates, trees, communities, inScenes } = readMerchantSources(game);
+const { templates, trees, communities, inScenes, inQuestGraphs } = readMerchantSources(game);
 const kinds = new Map();
 for (const t of templates.values()) kinds.set(t.pinType, (kinds.get(t.pinType) ?? 0) + 1);
 console.log(templates.size, kinds, [...templates.values()].filter((t) => t.displayName !== undefined).length,
-  trees.size, communities.length, new Set(communities.map((c) => c.source.depotPath)).size, inScenes.size);
+  trees.size, communities.length, new Set(communities.map((c) => c.source.depotPath)).size, inScenes.size, inQuestGraphs.size);
 game.close();
 ' "<game root>"
 ```
@@ -1812,4 +1815,4 @@ game.close();
 ### References and what was not verified
 
 - Game scripts: `scripts\game\components\merchantComponent.ws`, `craftsmanComponent.ws`, `inventoryComponent.ws` and `scripts\game\gui\menus\mapMenu.ws` lines 1308–1334 and 1388–1399.
-- Not verified: how the game picks among action points with one tag, and the community's spawn points; which story phase is active when, beyond the name rule above; `CSpawnConditionFact` with no stored `compare` is read as equal, which is native and inferred; whether the cached position is the one the game shows. Quest bonus stock (`ActivateQuestBonus`) and restocking are not read, and the stock is the tables, not what a shop rolls.
+- Not verified: how the game picks among action points with one tag, and the community's spawn points; which story phase is active when (story phases are never `new-game`); that the first quest phase of an encounter is active at the start, which is plausible but inferred (`first` records the order, not a claim); whether creature group conditions hold; the name order and the fewest-conditions rule for the default, which are choices of presentation, not game rules; `CSpawnConditionFact` with no stored `compare` is read as equal, which is native and inferred; whether the cached position is the one the game shows. When an encounter and the tree it includes both define a name, the encounter's own definition is taken to win (native, unverified); one case in the build is the Kaer Trolde armorer. Quest bonus stock (`ActivateQuestBonus`) and restocking are not read, and the stock is the tables, not what a shop rolls.

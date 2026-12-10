@@ -12,6 +12,7 @@ import { uiElementsPart } from "../../tools/fixtures/ui-elements.ts";
 import { writeRoutePages } from "../../tools/route-pages.ts";
 import {
   HOSTING_LIMITS,
+  UNDEFINED_STOCK,
   checkWorkerConfig,
   checkWorkerName,
   validateDist,
@@ -225,6 +226,29 @@ test("a features, quests, merchants, strings or legend file that does not decode
   ];
   for (const path of paths) writeFileSync(join(dist, path), "{}");
   expect(validateDist(dist)).toEqual(paths.map((path) => `bad manifest: ${path}`).toSorted());
+});
+
+test("a merchant stock name that the loot file does not define is reported", () => {
+  const dist = goodDist();
+  const entryPath = join(dist, "atlas.json");
+  writeFileSync(
+    entryPath,
+    stableJson({ ...(readJson(entryPath) as object), loot: "data/loot.json" }),
+  );
+  // Lane n's fixture loot tables, without `fixture_coins`, plus the one known undefined name.
+  const ids = ["_store__fixture_trader", "fixture_odds", "fixture_treasure"];
+  const herbs = ["_herb__Fixture moss", "_herb__Fixture root"];
+  writeFileSync(
+    join(dist, "data", "loot.json"),
+    JSON.stringify({ tables: [...ids, ...herbs].map((id) => ({ id })) }),
+  );
+  const manifestPath = entryOf(dist).regions[0]!.manifest;
+  const merchants = posix.join(
+    posix.dirname(manifestPath),
+    manifestOf(join(dist, manifestPath)).files.merchants!,
+  );
+  expect(validateDist(dist)).toEqual([`unknown loot table: fixture_coins in ${merchants}`]);
+  expect(UNDEFINED_STOCK).toEqual(new Set(["_store__LW_DLC_Enchanter"]));
 });
 
 test("a missing floor picture is reported relative to the region manifest's folder", () => {

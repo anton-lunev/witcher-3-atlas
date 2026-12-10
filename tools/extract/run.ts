@@ -268,6 +268,7 @@ async function extractOpened(
       const regionMerchants = buildMerchants(context, region, regionDir, {
         sources: merchantSources,
         encounters: merchantCollector.merchants(),
+        layerPoints: merchantCollector.actionPoints(),
         places,
         interiors: interiors?.index,
         hidden: hiddenGroups,
@@ -316,7 +317,13 @@ async function extractOpened(
     });
   }
   reportQuestsWithoutRegion(context, questSources);
-  reportMerchantTemplates(context, merchantSources, merchantEncounters, merchantTemplates);
+  reportMerchantTemplates(
+    context,
+    merchantSources,
+    merchantEncounters,
+    merchantTemplates,
+    known.every((id) => detail.includes(id)),
+  );
   if (detail.length > 0) {
     const interiorPictures = interiorTextures(textures).size;
     coverage.source({

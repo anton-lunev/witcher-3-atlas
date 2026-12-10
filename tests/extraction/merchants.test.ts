@@ -3,19 +3,28 @@ import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { type Merchant, MerchantsFile } from "../../src/data/schema.ts";
 import { openGame } from "../../tools/extract/game.ts";
-import { isDefaultPhaseName, readMerchantSources } from "../../tools/extract/merchants.ts";
+import {
+  availabilityOf,
+  communityFamily,
+  nameClass,
+  readMerchantSources,
+} from "../../tools/extract/merchants.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import {
+  CELLAR,
   HERBALIST,
   INNKEEPER,
   LOST_TRADER,
   PEDDLER,
+  QUEST_VENDOR,
   SCENE_VENDOR,
   SMITH,
   STALL_ARMORER,
   UNUSED_VENDOR,
 } from "../../tools/fixtures/merchants.ts";
 import { emptyDir, fixtureGame, loadAtlas, readJson, sourceRow } from "./helpers.ts";
+
+const ACTION_POINTS = "levels/fixture_land/living_world/fixture_market/actionpoints.w2l";
 
 const gameRoot = fixtureGame();
 const out = emptyDir();
@@ -43,6 +52,7 @@ test("every merchant template is read from its components, with the defaults whe
         INNKEEPER,
         LOST_TRADER,
         PEDDLER,
+        QUEST_VENDOR,
         SCENE_VENDOR,
         SMITH,
         STALL_ARMORER,
@@ -54,14 +64,14 @@ test("every merchant template is read from its components, with the defaults whe
       pinType: "Blacksmith",
       pinTypes: ["Blacksmith"],
       craftsman: [{ type: "Smith", level: "Master" }],
-      stock: ["_store__Fixture_Smith", "loot_include_crafting"],
+      stock: ["_store__fixture_trader", "fixture_odds"],
       funds: "Rich",
-      displayName: 9000700,
+      displayName: 9000800,
     });
     // No pin type, an empty loot name; no funds and no name stored.
     expect(sources.templates.get(PEDDLER)).toMatchObject({
       pinType: "Shopkeeper",
-      stock: ["_store__Fixture_Peddler"],
+      stock: ["_store__fixture_trader"],
       funds: "Poor",
     });
     expect(sources.templates.get(LOST_TRADER)).toMatchObject({
@@ -76,7 +86,9 @@ test("every merchant template is read from its components, with the defaults whe
       [LOST_TRADER, 2],
       [INNKEEPER, 3],
     ]);
-    expect([...sources.inScenes]).toEqual([SCENE_VENDOR]);
+    // The quest graph names no template itself; it plays a scene that does.
+    expect([...sources.inScenes].toSorted()).toEqual([QUEST_VENDOR, SCENE_VENDOR].toSorted());
+    expect([...sources.inQuestGraphs]).toEqual([QUEST_VENDOR]);
   } finally {
     game.close();
   }
@@ -109,18 +121,21 @@ test("the smith works at the middle one of his three stalls by day, and in the r
   expect(smith).toMatchObject({
     template: SMITH,
     pinType: "Blacksmith",
-    nameStringId: "9000700",
+    nameStringId: "9000800",
     craftsman: [{ type: "Smith", level: "Master" }],
-    stock: ["_store__Fixture_Smith", "loot_include_crafting"],
+    stock: ["_store__fixture_trader", "fixture_odds"],
     funds: "Rich",
     expansion: "base",
     location: {
       _tag: "ActionPoint",
       position: { x: 31, y: -50, z: 2 },
       tag: "fixture_smith_ap",
+      layer: ACTION_POINTS,
       schedule: "day",
     },
-    conditions: [{ _tag: "EncounterPhase", phase: "market", atStart: true }],
+    // The first quest phase is not proven active in a new game, so it depends on the story.
+    conditions: [{ _tag: "EncounterPhase", phase: "market", first: true }],
+    availability: "story",
     source: {
       _tag: "Encounter",
       depotPath: "levels/fixture_land/living_world/fixture_market/encounter.w2l",
@@ -135,12 +150,14 @@ test("the smith works at the middle one of his three stalls by day, and in the r
         _tag: "ActionPoint",
         position: { x: 35, y: -80, z: 1 },
         tag: "fixture_smith_ruins_ap",
+        layer: ACTION_POINTS,
         schedule: "day",
       },
       conditions: [
-        { _tag: "EncounterPhase", phase: "after_fire", atStart: false },
+        { _tag: "EncounterPhase", phase: "after_fire", first: false },
         { _tag: "Fact", fact: "fixture_fire_done", operator: ">=", value: 1 },
       ],
+      availability: "story",
       source: smith.source,
     },
   ]);
@@ -161,24 +178,28 @@ test("the herbalist's shop is inside the house, and the cellar of the other stor
     instanceId: "B0000000-00000000-00000000-00000001",
     floorId: "B0000000-00000000-00000000-00000001.E0000000-00000000-00000000-00000002",
   });
+  // A community's own default phase wins among story phases; a story phase is never proven.
   expect(herbalist.conditions).toEqual([
-    { _tag: "StoryPhase", phase: "fixture_herbalist_default", atStart: true },
+    { _tag: "StoryPhase", phase: "fixture_herbalist_default" },
   ]);
+  expect(herbalist.availability).toBe("story");
+  // The cellar's action names a layer and no tags: its untagged action point places it.
   expect(herbalist.alternatives).toEqual([
     {
       location: {
         _tag: "ActionPoint",
         position: { x: -60, y: -40, z: 0 },
-        tag: "fixture_herbalist_cellar_ap",
+        layer: CELLAR,
         schedule: "day",
       },
-      conditions: [{ _tag: "StoryPhase", phase: "fixture_after_fire", atStart: false }],
+      conditions: [{ _tag: "StoryPhase", phase: "fixture_after_fire" }],
+      availability: "story",
       source: herbalist.source,
     },
   ]);
 });
 
-test("two entries of the innkeeper half a metre apart are one merchant with two phases", () => {
+test("two entries of the innkeeper in one community file are one merchant with two phases", () => {
   const innkeeper = merchant("fixture-land/Innkeeper/fixture_innkeeper");
   expect(innkeeper.location).toEqual({
     _tag: "Cached",
@@ -189,7 +210,8 @@ test("two entries of the innkeeper half a metre apart are one merchant with two 
   expect(innkeeper.alternatives).toEqual([
     {
       location: { _tag: "Cached", position: { x: 60.5, y: -40, z: 2 }, phase: "fixture_inn_late" },
-      conditions: [{ _tag: "StoryPhase", phase: "fixture_inn_late", atStart: false }],
+      conditions: [{ _tag: "StoryPhase", phase: "fixture_inn_late" }],
+      availability: "story",
       source: { ...innkeeper.source, entry: 3 },
     },
   ]);
@@ -197,36 +219,41 @@ test("two entries of the innkeeper half a metre apart are one merchant with two 
 
 test("the pin types name their strings, the innkeeper's by ID and the herbalist's by its own key", () => {
   expect(file.pinTypes).toEqual([
-    { pinType: "Archmaster", nameStringId: "9000713" },
-    { pinType: "Blacksmith", nameStringId: "9000712" },
-    { pinType: "Herbalist", nameStringId: "9000714", descriptionStringId: "9000715" },
-    { pinType: "Innkeeper", nameStringId: "175619", descriptionStringId: "9000711" },
-    { pinType: "Shopkeeper", nameStringId: "9000710", descriptionStringId: "9000711" },
+    { pinType: "Archmaster", nameStringId: "9000813" },
+    { pinType: "Blacksmith", nameStringId: "9000812" },
+    { pinType: "Herbalist", nameStringId: "9000814", descriptionStringId: "9000815" },
+    { pinType: "Innkeeper", nameStringId: "175619", descriptionStringId: "9000811" },
+    { pinType: "Shopkeeper", nameStringId: "9000810", descriptionStringId: "9000811" },
   ]);
   expect(data.strings.strings).toMatchObject({
     "175619": "Innkeeper",
-    "9000702": "Fixture Herbalist",
+    "9000802": "Fixture Herbalist",
   });
 });
 
-test("coverage counts the joined spawn, the scene-only and unused templates, and the unresolved trader", () => {
+test("coverage counts the far phase, the scene-only and unused templates, and the unresolved trader", () => {
   expect(sourceRow(data.coverage, "merchants", "fixture-land")).toEqual({
     family: "merchants",
     region: "fixture-land",
-    found: 7,
+    found: 6,
     emitted: 6,
-    skipped: [{ reason: "same template at the same place as another spawn", count: 1 }],
+    skipped: [],
   });
-  expect(sourceRow(data.coverage, "merchant-phases", "fixture-land")).toMatchObject({
-    found: 9,
+  // The herbalist's far phase names a world outside Fixture Land.
+  expect(sourceRow(data.coverage, "merchant-phases", "fixture-land")).toEqual({
+    family: "merchant-phases",
+    region: "fixture-land",
+    found: 10,
     emitted: 9,
+    skipped: [{ reason: "placed in another region", count: 1 }],
   });
   expect(sourceRow(data.coverage, "merchant-templates", undefined)).toEqual({
     family: "merchant-templates",
-    found: 8,
+    found: 9,
     emitted: 6,
     skipped: [
-      { reason: "in no encounter, community or scene", count: 1 },
+      { reason: "in no encounter, community, quest graph or scene", count: 1 },
+      { reason: "named by a quest graph", count: 1 },
       { reason: "only in scenes", count: 1 },
     ],
   });
@@ -239,15 +266,54 @@ test("coverage counts the joined spawn, the scene-only and unused templates, and
   ]);
 });
 
-test("a story phase named default, or ending in _default, is a community's default", () => {
+test("the peddler's encounter has one unnamed phase and a fact that holds at 0, so a new game has him", () => {
+  expect(merchant("fixture-land/Shopkeeper/fixture_peddler")).toMatchObject({
+    location: { _tag: "EncounterArea", centre: { x: 20, y: -60, z: 2 } },
+    conditions: [{ _tag: "Fact", fact: "fixture_peddler_gone", operator: "=", value: 0 }],
+    availability: "new-game",
+    source: { chunk: 14, definition: "peddler" },
+  });
+});
+
+test("only facts that hold at 0 make a phase available in a new game", () => {
+  const fact = (operator: "=" | ">=" | "<", value: number) =>
+    ({ _tag: "Fact", fact: "f", operator, value }) as const;
+  expect(availabilityOf([])).toBe("new-game");
+  expect(availabilityOf([fact("=", 0), fact("<", 1)])).toBe("new-game");
+  expect(availabilityOf([fact(">=", 1)])).toBe("story");
+  expect(availabilityOf([{ _tag: "StoryPhase", phase: "default" }])).toBe("story");
+  expect(availabilityOf([{ _tag: "EncounterPhase", first: true }])).toBe("story");
+  expect(availabilityOf([{ _tag: "HiddenLayer", layer: "x.w2l" }])).toBe("story");
+  expect(availabilityOf([{ _tag: "DisabledEncounter" }])).toBe("story");
+});
+
+test("a community's own default is the most neutral phase name, and a quest's name the least", () => {
+  const story = (phase: string) => [{ _tag: "StoryPhase", phase } as const];
   expect(
     [
       "default",
       "Default",
-      "fixture_herbalist_default",
-      "defaults",
-      "default_after",
-      "nodefault",
-    ].map(isDefaultPhaseName),
-  ).toEqual([true, true, true, false, false, false]);
+      "keira_metz_default",
+      "Work",
+      "q504_default",
+      "sq101_sex",
+      "e3_baron_house",
+    ].map((phase) => nameClass(story(phase))),
+  ).toEqual([0, 0, 0, 1, 2, 2, 2]);
+  expect(nameClass([{ _tag: "EncounterPhase", first: true }])).toBe(0);
+  expect(nameClass([{ _tag: "EncounterPhase", phase: "after_fire", first: false }])).toBe(1);
+  expect(nameClass([])).toBe(0);
+});
+
+test("an add-on's community file is the twin of the base file of the same name", () => {
+  expect(
+    communityFamily(
+      "dlc/ep1/data/gameplay/community/shops_and_craftsmen/whitebridge/spawnsets/whitebridge_herbalist_01_ep1.w2comm",
+    ),
+  ).toBe(
+    communityFamily(
+      "gameplay/community/shops_and_craftsmen/novigrad/whitebridge/spawnsets/whitebridge_herbalist_01.w2comm",
+    ),
+  );
+  expect(communityFamily("a/keira_metz.w2comm")).not.toBe(communityFamily("a/keira.w2comm"));
 });
