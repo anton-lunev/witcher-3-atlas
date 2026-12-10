@@ -4,7 +4,6 @@ import {
   type Expansion,
   type Feature,
   type FloorId,
-  type InteriorIndex,
   ObjectiveId,
   type Quest,
   type QuestEvidence,
@@ -20,7 +19,6 @@ import {
   WorldMetres,
   WorldPosition,
 } from "../../src/data/schema.ts";
-import { locateFloor } from "../../src/interiors/model.ts";
 import { writeHashed } from "../hash.ts";
 import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
@@ -131,7 +129,8 @@ export interface QuestStageInput {
   readonly sources: QuestSources;
   readonly places: TagIndex;
   readonly features: ReadonlyArray<Feature>;
-  readonly interiors: InteriorIndex | undefined;
+  /** The floor at a position, by the indoor pins' rule (`locateOnPicture`). */
+  readonly floorAt: ((position: WorldPosition) => FloorId | undefined) | undefined;
 }
 
 /** The quest index of one region, with its coverage rows and unresolved references. */
@@ -202,11 +201,6 @@ function addTo<T>(lists: Map<string, Array<T>>, key: string, value: T): void {
   } else {
     list.push(value);
   }
-}
-
-/** The floor of `interiors` that holds `position`, as the app picks it. */
-export function floorAt(interiors: InteriorIndex, position: WorldPosition): FloorId | undefined {
-  return locateFloor(interiors, position)?.id;
 }
 
 /** An empty tag index; its visitor records tags with a stored position. */
@@ -568,7 +562,7 @@ export function resolveQuests(
   input: QuestStageInput,
   english: StringTable,
 ): ResolvedQuests {
-  const { sources, places, features, interiors } = input;
+  const { sources, places, features, floorAt } = input;
   const tallies = new QuestTallies();
   const { quests, objectives, pins } = tallies;
   const unresolved: Array<UnresolvedRow> = [];
@@ -591,7 +585,7 @@ export function resolveQuests(
     return near.length === 1 ? near[0]?.id : undefined;
   };
   const floorOf = (position: WorldPosition): { readonly floorId?: FloorId } => {
-    const floorId = interiors === undefined ? undefined : floorAt(interiors, position);
+    const floorId = floorAt?.(position);
     return floorId === undefined ? {} : { floorId };
   };
   const placed = (

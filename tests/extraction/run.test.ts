@@ -253,8 +253,6 @@ test("a tag with a space and capitals is escaped in the ID and exact in sourceTa
         "legendArrowLeft: no class HubMapPinCategoryListRendererRef",
         "legendArrowRight: no class HubMapPinCategoryListRendererRef",
         "legendDisabled: no class HubMapPinCategoryListRendererRef",
-        String.raw`mapCategoryArrowLeft: no child matches /^mcHubMapPinPanel\/mcHubMapPinCategoryButton\/mcArrowLeft$/`,
-        String.raw`mapCategoryArrowRight: no child matches /^mcHubMapPinPanel\/mcHubMapPinCategoryButton\/mcArrowRight$/`,
         String.raw`mapLegendArrowDown: no child matches /^mcHubMapPinPanel\/mcHubMapPinArrowDown$/`,
         String.raw`mapLegendArrowUp: no child matches /^mcHubMapPinPanel\/mcHubMapPinArrowUp$/`,
         "pinGlow: no class PinGlow",
@@ -387,7 +385,7 @@ test("the coverage report counts every family", () => {
     { family: "pins", region: "fixture-land", found: 11, emitted: 11, skipped: [] },
     { family: "strings", found: 49, emitted: 49, skipped: [] },
     // The 18 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
-    { family: "ui-elements", found: 18, emitted: 0, skipped: [] },
+    { family: "ui-elements", found: 16, emitted: 0, skipped: [] },
   ]);
 });
 

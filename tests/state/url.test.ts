@@ -11,13 +11,10 @@ const EMPTY = {
   quest: undefined,
 };
 
-test("valid fields are kept and every key is always present", () => {
-  expect(parseRegionSearch({ x: 100, y: -50.5, res: 0.5, layer: "outdoor" })).toEqual({
-    x: 100,
-    y: -50.5,
-    res: 0.5,
-    layer: "outdoor",
-  });
+test("valid fields are kept, every key is always present, and the retired layer is dropped", () => {
+  const parsed = parseRegionSearch({ x: 100, y: -50.5, res: 0.5, layer: "outdoor" });
+  expect(parsed).toEqual({ x: 100, y: -50.5, res: 0.5 });
+  expect(parsed.layer).toBeUndefined();
   expect(parseRegionSearch({})).toEqual(EMPTY);
   expect(Object.keys(parseRegionSearch({})).sort()).toEqual([
     "floor",
@@ -41,7 +38,6 @@ test("each invalid field is dropped on its own", () => {
     x: undefined,
     y: 50,
     res: undefined,
-    layer: "regional",
   });
   expect(parseRegionSearch({ x: Number.NaN, y: Number.POSITIVE_INFINITY, res: -1 })).toEqual(EMPTY);
   expect(parseRegionSearch({ x: null, y: [1], res: {}, layer: 3, extra: "kept out" })).toEqual(
@@ -51,7 +47,7 @@ test("each invalid field is dropped on its own", () => {
 
 test("a camera needs all three numbers", () => {
   expect(cameraOf({ ...EMPTY, x: 1, y: 2, res: 3 })).toEqual({ x: 1, y: 2, res: 3 });
-  expect(cameraOf({ ...EMPTY, x: 1, y: 2, layer: "outdoor" })).toBeUndefined();
+  expect(cameraOf({ ...EMPTY, x: 1, y: 2 })).toBeUndefined();
   expect(cameraOf(EMPTY)).toBeUndefined();
 });
 

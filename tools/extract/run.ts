@@ -274,7 +274,7 @@ async function extractOpened(
           sources: questSources,
           places,
           features,
-          interiors: interiors?.index,
+          floorAt: interiors?.floorAt,
         },
         tiles.bounds,
       );
@@ -299,7 +299,7 @@ async function extractOpened(
         regionDir,
         placements.herbs(),
         placements.tally.herbNoPosition,
-        interiors?.index,
+        interiors,
         loot,
       );
       containers = buildContainers(
@@ -309,7 +309,7 @@ async function extractOpened(
         placements.containers(),
         placements.tally,
         features,
-        interiors?.index,
+        interiors,
         loot,
         placements.layerHashes,
       );

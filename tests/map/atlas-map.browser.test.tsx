@@ -14,7 +14,15 @@ import { AtlasMap, type AtlasMapProps } from "../../src/map/AtlasMap.tsx";
 import type { Camera } from "../../src/map/camera.ts";
 import { useMap } from "../../src/map/MapContext.ts";
 import { layerExtent, viewExtent } from "../../src/map/region.ts";
-import { layerOf, manifestOf, NO_ARTWORK, POINT_BOUNDS, quiet, recordImages } from "../browser.ts";
+import {
+  layerOf,
+  LEVELS,
+  manifestOf,
+  NO_ARTWORK,
+  POINT_BOUNDS,
+  quiet,
+  recordImages,
+} from "../browser.ts";
 import "../../src/i18n/i18n.ts";
 
 const regionOf = (layers: ReadonlyArray<unknown>, bounds?: typeof POINT_BOUNDS): LoadedRegion => ({
@@ -58,7 +66,6 @@ const mount = async (props: Partial<AtlasMapProps> = {}) => {
   const base: AtlasMapProps = {
     region: BOTH,
     camera: undefined,
-    layer: "regional",
     onCameraChange: (camera) => moves.push(camera),
     onMapReady: (ready) => (map = ready),
     ...props,
@@ -77,13 +84,14 @@ test("without a camera the map fits the bounds, and children get the map", async
   recordImages();
   const { map, moves } = await mount();
   await expect.element(page.getByRole("application", { name: en.map.label })).toBeVisible();
-  await expect.element(page.getByText("layers 2")).toBeVisible();
+  // the fixture's minimap is no finer than its regional art, so only the regional art is drawn
+  await expect.element(page.getByText("layers 1")).toBeVisible();
   expect(map.getView().getCenter()).toEqual([0, 0]);
-  // 512 m in a 512 px wide element would be 1 m per pixel; the limit is half the finest resolution, 2
-  expect(map.getView().getResolution()).toBe(2);
+  // 512 m in a 512 px wide element is 1 m per pixel, the finest resolution of 4 enlarged four times
+  expect(map.getView().getResolution()).toBe(1);
   expect(map.getView().getProjection().getCode()).toBe("atlas:fixture-land");
   expect(visibleKinds(map)).toEqual(["regional"]);
-  expect(moves.at(-1)).toEqual({ x: 0, y: 0, res: 2 });
+  expect(moves.at(-1)).toEqual({ x: 0, y: 0, res: 1 });
 });
 
 test("only tiles the manifest lists are requested", async () => {
@@ -149,26 +157,33 @@ test("a cell the manifest does not list stays empty in every frame: no request, 
   expect(later).toBe(0);
 });
 
-test("ten layer switches leave the centre, the resolution and a point's screen position unchanged", async () => {
-  recordImages();
-  const { map, screen, base } = await mount({ camera: { x: 100, y: 50, res: 4 } });
-  const view = map.getView();
-  expect(view.getCenter()).toEqual([100, 50]);
-  view.setCenter([-20.04, 30.26]);
-  view.setResolution(3.3333);
+// A minimap with one finer level than the regional art, 2 m per pixel, over all four cells.
+const FINER_LAYERS = [
+  layerOf("regional"),
+  {
+    ...layerOf("outdoor"),
+    resolutions: [8, 4, 2],
+    levels: [...LEVELS, { z: 2, minX: 0, maxX: 3, minY: 0, maxY: 3, absent: [] }],
+  },
+];
+const FINER = regionOf(FINER_LAYERS);
+
+test("the minimap draws over the regional art from where its pixels are finer, with no switch", async () => {
+  const requested = recordImages();
+  const { map } = await mount({ region: FINER, camera: { x: -100, y: 100, res: 4 } });
+  expect(visibleKinds(map)).toEqual(["regional", "outdoor"]);
+  expect(
+    map
+      .getLayers()
+      .getArray()
+      .map((layer) => layer.getMaxResolution()),
+  ).toEqual([Infinity, 4]);
+  expect(requested.some((url) => url.includes("/tiles/outdoor-"))).toBe(false);
+  map.getView().setResolution(2);
   await settled(map);
-  const before = map.getPixelFromCoordinate([100, 50]);
-  for (let i = 0; i < 10; i++) {
-    const kind = i % 2 === 0 ? "outdoor" : "regional";
-    // the camera the URL would hold after the move: the rounded one
-    await screen.rerender(frame({ ...base, camera: { x: -20, y: 30.3, res: 3.33 }, layer: kind }));
-    await expect.poll(() => visibleKinds(map)).toEqual([kind]);
-    expect(view.getCenter()).toEqual([-20.04, 30.26]);
-    expect(view.getResolution()).toBe(3.3333);
-    const now = map.getPixelFromCoordinate([100, 50]);
-    expect(Math.abs(now[0]! - before[0]!)).toBeLessThan(1);
-    expect(Math.abs(now[1]! - before[1]!)).toBeLessThan(1);
-  }
+  expect(requested.filter((url) => url.includes("/tiles/outdoor-"))).toContain(
+    "/data/regions/fixture-land/tiles/outdoor-0000000000000000/2/0/0.webp",
+  );
 });
 
 test("a region without layers still shows a map of its bounds", async () => {
@@ -178,7 +193,6 @@ test("a region without layers still shows a map of its bounds", async () => {
     frame({
       region: NONE,
       camera: undefined,
-      layer: undefined,
       onCameraChange: () => {},
       onMapReady: (ready) => (map = ready),
     }),
@@ -197,7 +211,6 @@ test("a region whose bounds have no area and that has no layer opens on a finite
     frame({
       region: POINT,
       camera: undefined,
-      layer: undefined,
       onCameraChange: (camera) => moves.push(camera),
       onMapReady: (ready) => (map = ready),
     }),
@@ -222,12 +235,7 @@ test("a region whose bounds have no area and that has no layer opens on a finite
 test("the base layers take the layer extent and the view the view's extent", async () => {
   recordImages();
   // 400 × 200 m: both sides shorter than 512 m, so the two extents differ
-  const region = regionOf([layerOf("regional"), layerOf("outdoor")], {
-    minX: -200,
-    minY: -100,
-    maxX: 200,
-    maxY: 100,
-  });
+  const region = regionOf(FINER_LAYERS, { minX: -200, minY: -100, maxX: 200, maxY: 100 });
   const { map } = await mount({ region });
   const layers = map.getLayers().getArray();
   expect(layers).toHaveLength(2);
@@ -242,7 +250,6 @@ test("the map is created once, whatever new callbacks and equal cameras a parent
   const props = (): AtlasMapProps => ({
     region: BOTH,
     camera: { x: 0, y: 0, res: 4 },
-    layer: "regional",
     onCameraChange: () => {},
     onMapReady: (map) => ready.push(map),
   });

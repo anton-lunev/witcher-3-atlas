@@ -6,7 +6,6 @@ import {
   ContainersFile,
   type ContainerTemplate,
   type Feature,
-  type InteriorIndex,
   type NotableRule,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
@@ -19,6 +18,7 @@ import {
 } from "./collectibles.ts";
 import { centimetres } from "./herbs.ts";
 import { encodeTag } from "./ids.ts";
+import type { RegionInteriors } from "./interiors.ts";
 import { stableJson } from "./json.ts";
 import {
   DEFAULT_PICK,
@@ -28,7 +28,7 @@ import {
   TREASURE_HUNT_CLASS,
   type TemplateLoot,
   createNearIndex,
-  floorOf,
+  floorLocator,
   kindByName,
   numberedTags,
 } from "./loot-placements.ts";
@@ -228,7 +228,7 @@ export function buildContainers(
   containers: ReadonlyArray<LootPlacement>,
   tally: Readonly<PlacementTally>,
   features: ReadonlyArray<Feature>,
-  interiors: InteriorIndex | undefined,
+  interiors: Pick<RegionInteriors, "index" | "floorAt"> | undefined,
   loot: LootIndex,
   layerHashes: ReadonlyMap<string, string>,
 ): RegionContainers {
@@ -239,6 +239,7 @@ export function buildContainers(
   const places = createNearIndex(REPEAT_METRES);
   // The Collectibles rule, so each hollow tree and beehive pin keeps exactly its own container.
   const collectiblePlaces = createNearIndex(REPEAT_DISTANCE, { strict: true });
+  const floorOf = floorLocator(interiors);
   const drafts: Array<ContainerDraft> = [];
   for (const placement of containers.toSorted(byVisibilityAndPlace)) {
     const { template } = placement;
@@ -284,7 +285,7 @@ export function buildContainers(
       template,
       flags,
       guaranteed: guaranteedEntries(template, placement.pick ?? template.pick, loot),
-      interior: floorOf(interiors, placement.position),
+      interior: floorOf(placement.position),
     });
   }
   for (const [name, count] of unknownNames) {

@@ -13,8 +13,6 @@ import {
 import { RegionId } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import {
-  expectHover,
-  fill,
   layerOf,
   manifestOf,
   NO_ARTWORK,
@@ -86,8 +84,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   restoreUrl();
 });
-const layerValue = () => page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status");
-const nextLayer = () => page.getByRole("button", { name: en.map.layerNext });
 
 test("the home page lists the regions by name and a link opens one", async () => {
   await openApp("/");
@@ -132,27 +128,26 @@ test("switching regions in place closes the phone filter panel", async () => {
   }
 });
 
-test("a URL with a view and a layer opens at that view", async () => {
+test("a URL with a view opens at that view, and a link from before the one base map drops its layer", async () => {
   await openApp("/fixture-land?x=100&y=50&res=4&layer=outdoor");
-  await expect.element(layerValue()).toHaveTextContent(en.map.layer.outdoor);
   await expect.element(page.getByRole("application", { name: en.map.label })).toBeVisible();
-  // the map echoes the same view back, so the URL is unchanged
+  // the map echoes the same view back, without the retired layer
+  await expect.poll(() => location.search).toBe("?x=100&y=50&res=4");
   await quiet();
-  expect(location.search).toBe("?x=100&y=50&res=4&layer=outdoor");
+  expect(location.search).toBe("?x=100&y=50&res=4");
 });
 
 test("without a view the fitted view is written to the URL without a new history entry", async () => {
   const entries = history.length;
   await openApp("/fixture-land");
-  await expect.poll(() => location.search).toBe("?x=0&y=0&res=2");
+  // 512 m fitted to the 414 px wide map
+  await expect.poll(() => location.search).toBe("?x=0&y=0&res=1.24");
   expect(history.length).toBe(entries);
-  await expect.element(layerValue()).toHaveTextContent(en.map.layer.regional);
 });
 
-test("an invalid layer falls back to the regional map and an invalid number to the fitted view", async () => {
+test("an invalid number falls back to the fitted view", async () => {
   await openApp("/fixture-land?x=east&y=50&res=4&layer=satellite");
-  await expect.element(layerValue()).toHaveTextContent(en.map.layer.regional);
-  await expect.poll(() => location.search).toBe("?x=0&y=0&res=2");
+  await expect.poll(() => location.search).toBe("?x=0&y=0&res=1.24");
 });
 
 test("a camera outside the region is clamped", async () => {
@@ -161,10 +156,10 @@ test("a camera outside the region is clamped", async () => {
 });
 
 test("a camera zoomed in beyond the limit is clamped", async () => {
-  // The limit is half the finest resolution of 4 m per pixel. The centre is kept,
+  // The limit is the finest resolution of 4 m per pixel enlarged four times. The centre is kept,
   // so the view was clamped, not replaced by the fitted one.
   await openApp("/fixture-land?x=100&y=50&res=0.0001");
-  await expect.poll(() => location.search).toBe("?x=100&y=50&res=2");
+  await expect.poll(() => location.search).toBe("?x=100&y=50&res=1");
 });
 
 test("a clamped camera is written to the URL once and then left alone", async () => {
@@ -188,27 +183,13 @@ test("a region whose bounds have no area and that has no artwork opens on a fini
   await expect.poll(() => location.search).toBe("?x=100&y=50&res=1");
 });
 
-test("a layer switch writes the layer, replaces the history entry and keeps the view", async () => {
-  await openApp("/fixture-land?x=100&y=50&res=4");
-  await expect.element(layerValue()).toHaveTextContent(en.map.layer.regional);
-  const entries = history.length;
-  for (const name of [en.map.layerPrevious, en.map.layerNext]) {
-    await expectHover(page.getByRole("button", { name }));
-  }
-  await nextLayer().click();
-  await expect.poll(() => location.search).toBe("?x=100&y=50&res=4&layer=outdoor");
-  await expect.element(layerValue()).toHaveTextContent(en.map.layer.outdoor);
-  expect(history.length).toBe(entries);
-});
-
-test("a region with one layer ignores a request for the other", async () => {
+test("a region with only the outdoor minimap draws it", async () => {
+  const requested = recordImages();
   await openApp("/outdoor-only?layer=regional");
   await expect.element(page.getByRole("heading", { level: 2, name: "outdoor-only" })).toBeVisible();
-  await expect.element(layerValue()).toHaveTextContent(en.map.layer.outdoor);
-  await expect.element(nextLayer()).toBeDisabled();
-  await expect
-    .element(page.getByRole("group", { name: en.map.layerSwitch }))
-    .toHaveAccessibleDescription(fill(en.map.layer.unavailable, { name: en.map.layer.regional }));
+  await expect.poll(() => requested.some((url) => url.includes("/tiles/outdoor-"))).toBe(true);
+  expect(requested.some((url) => url.includes("/tiles/regional-"))).toBe(false);
+  await expect.poll(() => location.search).not.toContain("layer");
 });
 
 test("an unknown region shows the not-found state and a way home", async () => {
@@ -266,27 +247,15 @@ test("an entry manifest that failed to load is requested again when the home pag
   expect(requestsFor(spy, "/atlas.json")).toBe(3);
 });
 
-test("a layer switch keeps the same map", async () => {
-  await openApp("/fixture-land?x=100&y=50&res=4");
-  await expect.element(layerValue()).toHaveTextContent(en.map.layer.regional);
-  await expect.poll(() => document.querySelector(".atlas-map .ol-viewport")).not.toBeNull();
-  const viewport = document.querySelector(".atlas-map .ol-viewport");
-  await nextLayer().click();
-  await expect.poll(() => location.search).toBe("?x=100&y=50&res=4&layer=outdoor");
-  await quiet();
-  expect(document.querySelector(".atlas-map .ol-viewport")).toBe(viewport);
-  expect(document.querySelectorAll(".ol-viewport")).toHaveLength(1);
-});
-
-test("the page reads region heading, map, layer switch", async () => {
+test("the page reads region heading, map, indoor maps", async () => {
   await openApp("/fixture-land");
   const heading = page.getByRole("heading", { level: 2, name: "Fixture Land" });
   await expect.element(heading).toBeVisible();
   const map = document.querySelector(".atlas-map")!;
-  const layerSwitch = page.getByRole("group", { name: en.map.layerSwitch }).element();
+  const indoor = page.getByRole("checkbox", { name: en.interior.onMap }).element();
   expect([
     heading.element().compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING,
-    map.compareDocumentPosition(layerSwitch) & Node.DOCUMENT_POSITION_FOLLOWING,
+    map.compareDocumentPosition(indoor) & Node.DOCUMENT_POSITION_FOLLOWING,
   ]).toEqual([Node.DOCUMENT_POSITION_FOLLOWING, Node.DOCUMENT_POSITION_FOLLOWING]);
 });
 

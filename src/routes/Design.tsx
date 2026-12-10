@@ -17,8 +17,6 @@ import {
 import {
   Interior,
   QuestType,
-  RegionManifest,
-  type LayerKind,
   type PinArt,
   type PinPicture,
   type WorldArt,
@@ -26,7 +24,6 @@ import {
 import { formatNumber } from "../i18n/numbers.ts";
 import { PreviewPanel } from "../interiors/FloorPreview.tsx";
 import { InteriorPanel } from "../interiors/InteriorDialog.tsx";
-import { LayerSwitch } from "../map/LayerSwitch.tsx";
 import { COUNT_BOX_OFFSET, countBoxAbove } from "../map/pin-symbols.ts";
 import {
   QuestDetailHeader,
@@ -55,32 +52,6 @@ import { SearchField, SearchListSample } from "../ui/SearchBox.tsx";
 import { MapTab } from "../ui/MapTab.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
 
-const decodeManifest = Schema.decodeSync(RegionManifest);
-const availableLayer = (kind: LayerKind) =>
-  ({
-    _tag: "Available",
-    kind,
-    urlTemplate: "",
-    tileSize: 1,
-    origin: { x: 0, y: 0 },
-    resolutions: [1],
-    levels: [],
-  }) as const;
-// A manifest for the layer switch, which reads only its layers.
-const manifestWith = (layers: (typeof RegionManifest.Encoded)["layers"]): RegionManifest =>
-  decodeManifest({
-    id: "design",
-    gameWorld: "design",
-    bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
-    layers,
-    controlPoints: [],
-    files: { features: "" },
-  });
-const BOTH_LAYERS = manifestWith([availableLayer("regional"), availableLayer("outdoor")]);
-const OUTDOOR_ONLY = manifestWith([
-  { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
-  availableLayer("outdoor"),
-]);
 const ignore = (): void => {};
 const SAMPLE_FLOOR = {
   id: "design.1",
@@ -124,7 +95,6 @@ function sampleInterior() {
 
 // Focus held still for the picture: a descendant variant's selector outranks the generated
 // outline-none (docs/ui.md section 10).
-const HELD_LAYER_FOCUS = "[&_fieldset]:after:visible [&_legend+button]:w3-focus-held";
 const SEARCH_SAMPLE = "[&>*]:w-82.25";
 const HELD_SEARCH_FOCUS = "[&_.w3-sel-map]:after:visible [&_input]:w3-focus-held";
 
@@ -208,21 +178,6 @@ export function Design(): ReactNode {
           <Button className={TEXT_BUTTON} data-selected>
             {t("nav.home")}
           </Button>
-        </Box>
-      </section>
-
-      <section className="flex flex-wrap items-start gap-4">
-        <Box name="layer/switch/regional">
-          <LayerSwitch manifest={BOTH_LAYERS} value="regional" onChange={ignore} />
-        </Box>
-        <Box name="layer/switch/outdoor">
-          <LayerSwitch manifest={BOTH_LAYERS} value="outdoor" onChange={ignore} />
-        </Box>
-        <Box name="layer/switch/one-available">
-          <LayerSwitch manifest={OUTDOOR_ONLY} value="outdoor" onChange={ignore} />
-        </Box>
-        <Box name="layer/switch/focus" pulse="first" className={HELD_LAYER_FOCUS}>
-          <LayerSwitch manifest={BOTH_LAYERS} value="regional" onChange={ignore} />
         </Box>
       </section>
 

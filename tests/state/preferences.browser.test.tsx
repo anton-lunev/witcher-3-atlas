@@ -26,7 +26,7 @@ function Panel() {
   const spoilers = useAtomValue(spoilersAtom);
   const lines = [
     `hidden: ${filters.hiddenCategories.join(",")} / ${filters.hiddenExpansions.join(",")}`,
-    `view: ${view === undefined ? "none" : `${view.x},${view.y},${view.res},${view.layer ?? "no layer"}`}`,
+    `view: ${view === undefined ? "none" : `${view.x},${view.y},${view.res}`}`,
     `other view: ${other === undefined ? "none" : "some"}`,
     `locale: ${locale}`,
     `spoilers: ${spoilers.length}`,
@@ -43,7 +43,7 @@ function Panel() {
       >
         {HIDE_BUFFS}
       </button>
-      <button onClick={() => setView({ x: 12.5, y: -3, res: 2, layer: "outdoor" })}>{MOVE}</button>
+      <button onClick={() => setView({ x: 12.5, y: -3, res: 2 })}>{MOVE}</button>
     </div>
   );
 }
@@ -101,17 +101,25 @@ test("the last view is kept for each region on its own", async () => {
   const first = await mount();
   await expect.element(page.getByText("view: none")).toBeVisible();
   await page.getByRole("button", { name: MOVE }).click();
-  await expect.element(page.getByText("view: 12.5,-3,2,outdoor")).toBeVisible();
+  await expect.element(page.getByText("view: 12.5,-3,2")).toBeVisible();
   await expect.element(page.getByText("other view: none")).toBeVisible();
   expect(JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null")).toEqual({
     x: 12.5,
     y: -3,
     res: 2,
-    layer: "outdoor",
   });
   await first.unmount();
   await mount();
-  await expect.element(page.getByText("view: 12.5,-3,2,outdoor")).toBeVisible();
+  await expect.element(page.getByText("view: 12.5,-3,2")).toBeVisible();
+});
+
+test("a view stored with the retired layer still reads as the view", async () => {
+  localStorage.setItem(
+    "atlas.view.fixture-land",
+    JSON.stringify({ x: 1, y: 2, res: 4, layer: "outdoor" }),
+  );
+  await mount();
+  await expect.element(page.getByText("view: 1,2,4")).toBeVisible();
 });
 
 test("stored values with the right shape are read", async () => {

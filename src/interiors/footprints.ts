@@ -7,12 +7,13 @@ import { Fill, Stroke, Style } from "ol/style";
 import type { FloorId, InteriorIndex } from "../data/schema.ts";
 import { FOOTPRINT_OVERLAY } from "../map/selection.ts";
 import { readMapTokens } from "../map/tokens.ts";
-import { drawnAt } from "./overlay.ts";
+import { drawnOnMap, hiddenUnderTown } from "./overlay.ts";
 import { findPlan, type Plan } from "./plans.ts";
 
 type FootprintVectorLayer = VectorLayer<VectorSource<Feature<Polygon>>>;
 const HOVERED_FLOOR = "hoveredFloor";
 const INDOOR = "indoor";
+const CHOSEN = "chosen";
 
 export function createFootprintLayer(index: InteriorIndex): FootprintVectorLayer {
   const features = index.interiors.flatMap((interior) =>
@@ -44,8 +45,11 @@ export function createFootprintLayer(index: InteriorIndex): FootprintVectorLayer
     updateWhileAnimating: true,
     style: (feature, resolution) => {
       const plan = plans.get(feature.getId());
-      if (layer.get(INDOOR) === true && plan !== undefined && drawnAt(plan, resolution)) {
-        return ghost;
+      if (layer.get(INDOOR) === true && plan !== undefined) {
+        const chosen: Plan | undefined = layer.get(CHOSEN);
+        // An unchosen cave under a town is no click target, so a click on its street deselects.
+        if (hiddenUnderTown(index, plan, chosen)) return undefined;
+        if (drawnOnMap(index, plan, resolution, chosen)) return ghost;
       }
       return feature.getId() === layer.get(HOVERED_FLOOR) ? hover : rest;
     },
@@ -58,7 +62,13 @@ export function setFootprintHover(layer: FootprintVectorLayer, floor: FloorId | 
   layer.changed();
 }
 
-export function setFootprintIndoor(layer: FootprintVectorLayer, indoor: boolean): void {
+// `chosen` is the plan of the URL's floor, the one cave under a town that indoor maps draw.
+export function setFootprintIndoor(
+  layer: FootprintVectorLayer,
+  indoor: boolean,
+  chosen: Plan | undefined,
+): void {
   layer.set(INDOOR, indoor, true);
+  layer.set(CHOSEN, chosen, true);
   layer.changed();
 }

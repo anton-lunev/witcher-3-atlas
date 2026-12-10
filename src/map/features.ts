@@ -8,6 +8,7 @@ import Cluster, { type Options as ClusterOptions } from "ol/source/Cluster";
 import VectorSource from "ol/source/Vector";
 import type Style from "ol/style/Style";
 import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
+import { type IndoorAt, levelShown } from "../interiors/plans.ts";
 import type { Filters } from "../state/preferences.ts";
 import { isVisible } from "./filters.ts";
 import { PIN_LAYER_Z } from "./layer-order.ts";
@@ -33,6 +34,20 @@ const SPLIT_TOLERANCE = 1 + 1e-9;
 
 type PinFeature = Feature<Point>;
 
+// What the pins know of indoor maps (docs/ui.md section 6.17).
+export interface IndoorPins {
+  // The plan, level and level number of an indoor pin; undefined for a pin outdoors. A floor
+  // without a picture has no level the map draws.
+  readonly levelOf: (feature: AtlasFeature) => IndoorAt | undefined;
+  // The level drawn of each plan; a plan missing from it is not drawn.
+  readonly shown: ReadonlyMap<string, number>;
+}
+
+export const NO_INDOOR: IndoorPins = { levelOf: () => undefined, shown: new Map() };
+
+const indoorShown = (indoor: IndoorPins, feature: AtlasFeature) =>
+  levelShown(indoor.levelOf(feature), indoor.shown);
+
 // Filters, selection and labels live on the layer, not in React state, so a change restyles without a re-render.
 interface PinLayerState {
   filters: Filters;
@@ -41,6 +56,7 @@ interface PinLayerState {
   grouped: boolean;
   split: number;
   hovered: FeatureLike | undefined;
+  indoor: IndoorPins;
   readonly styles: PinStyles;
   readonly features: WeakMap<
     FeatureLike,
@@ -77,7 +93,8 @@ function styleOf(
   const hovered = !resting && cluster === state.hovered;
   const [only] = members;
   if (members.length === 1 && only !== undefined) {
-    const pin = state.styles.pin(only.pinType, selected, hovered);
+    const { badge } = indoorShown(state.indoor, only);
+    const pin = state.styles.pin(only.pinType, selected, hovered, badge);
     const text = state.labels.get(only.id);
     if (text === undefined) return pin;
     return [...(Array.isArray(pin) ? pin : [pin]), state.styles.label(text, selected || hovered)];
@@ -143,6 +160,7 @@ export function createFeatureLayer(
     grouped: true,
     split: 0,
     hovered: undefined,
+    indoor: NO_INDOOR,
     // The map's pixel ratio is fixed when it is made (section 7.3).
     styles: new PinStyles(
       art,
@@ -183,7 +201,9 @@ export function createFeatureLayer(
       geometryFunction: (pin) => {
         const entry = state.features.get(pin);
         if (entry === undefined || entry.feature.id === state.selected) return null;
-        return isVisible(entry.feature, state.filters) ? (pin.getGeometry() ?? null) : null;
+        // Before clustering, so a pin on a level not drawn neither counts nor answers a click.
+        if (!isVisible(entry.feature, state.filters)) return null;
+        return indoorShown(state.indoor, entry.feature).hidden ? null : (pin.getGeometry() ?? null);
       },
       createCluster: makeCluster,
     },
@@ -238,6 +258,11 @@ export function setLayerLabels(
 
 export function setLayerGrouping(layer: VectorLayer<Cluster>, grouped: boolean): void {
   stateOf(layer).grouped = grouped;
+  recluster(layer);
+}
+
+export function setLayerIndoor(layer: VectorLayer<Cluster>, indoor: IndoorPins): void {
+  stateOf(layer).indoor = indoor;
   recluster(layer);
 }
 

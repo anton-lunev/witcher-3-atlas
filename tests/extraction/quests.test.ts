@@ -513,7 +513,7 @@ const resolveLockers = (
       },
       places: createTagIndex(),
       features: [],
-      interiors: undefined,
+      floorAt: undefined,
     },
     {
       version: 164,

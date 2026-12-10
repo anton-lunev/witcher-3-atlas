@@ -29,7 +29,6 @@ const ALL: Readonly<Record<ShortcutId, (() => void) | undefined>> = {
   search: record("search"),
   searchPalette: record("searchPalette"),
   close: record("close"),
-  layer: record("layer"),
   filters: record("filters"),
   floorDown: record("floorDown"),
   floorUp: record("floorUp"),
@@ -59,7 +58,7 @@ test("MapShortcuts registers each entry once, and an entry without a handler as 
   await expect
     .element(page.getByTestId("registrations"))
     .toHaveTextContent(
-      "close:on,filters:on,floorDown:off,floorUp:off,help:on,layer:on,quests:on,search:on,searchPalette:on,worldMap:on",
+      "close:on,filters:on,floorDown:off,floorUp:off,help:on,quests:on,search:on,searchPalette:on,worldMap:on",
     );
   await userEvent.keyboard("[[]");
   expect(calls).toEqual([]);
@@ -68,11 +67,11 @@ test("MapShortcuts registers each entry once, and an entry without a handler as 
 test("each key calls its handler", async () => {
   await withKeys(<MapShortcuts handlers={ALL} />);
   await userEvent.keyboard("/{Control>}k{/Control}{Escape}lf[[]? ");
+  // L no longer has a shortcut: the one base map has no layer to switch (docs/ui.md section 6.6)
   expect(calls).toEqual([
     "search",
     "searchPalette",
     "close",
-    "layer",
     "filters",
     "floorDown",
     "floorUp",
@@ -110,8 +109,8 @@ test("the shortcuts fire while the map's element has focus", async () => {
   );
   const map = page.getByRole("application", { name: "map" });
   map.element().focus();
-  await userEvent.keyboard("lf?{Escape}");
-  expect(calls).toEqual(["layer", "filters", "help", "close"]);
+  await userEvent.keyboard("f?{Escape}");
+  expect(calls).toEqual(["filters", "help", "close"]);
   await expect.element(map).toHaveFocus();
 });
 
@@ -150,7 +149,6 @@ test("the help lists every shortcut with its key, and its checkbox stores the ch
     [en.shortcuts.search, "/"],
     [en.shortcuts.searchPalette, "Ctrl+K"],
     [en.shortcuts.close, "Esc"],
-    [en.shortcuts.layer, "L"],
     [en.shortcuts.filters, "F"],
     [en.shortcuts.floorDown, "["],
     [en.shortcuts.floorUp, "]"],

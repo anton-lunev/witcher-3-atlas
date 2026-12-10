@@ -1,16 +1,19 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { InteriorFloor } from "../../src/data/schema.ts";
+import { FloorId, InteriorFloor } from "../../src/data/schema.ts";
 import { isMapped, type MappedFloor } from "../../src/interiors/model.ts";
+import { floorsOfPins } from "../../tools/extract/interiors.ts";
 import {
   bakeLevel,
+  FLOOR_TOLERANCE_METRES,
   isStacked,
   levelsByPicture,
+  locateOnPicture,
   measureStack,
   onPicture,
   type PlacedPicture,
 } from "../../tools/extract/plan-levels.ts";
-import { floor, rect } from "../builders.ts";
+import { entrance, feature, floor, index, interior, rect } from "../builders.ts";
 
 type Colour = readonly [number, number, number, number];
 
@@ -103,6 +106,42 @@ test("a pin is on a picture within a metre of a drawn pixel, not in its transpar
   expect(onPicture(room, { x: -20, y: 0 })).toBe(false);
 });
 
+test("pins and quest places share one floor rule: on the picture, else a floor without one", () => {
+  const room = piece("room", 0, 0, 0, 3, (x) => (x < 40 ? GREY : CLEAR));
+  const hall = Schema.decodeSync(InteriorFloor)(
+    floor("hall", "hall", { x: 0, y: 0 }, 0, rect(-5, -5, 5, 5), -1, 6),
+  );
+  const pictureOf = (mapped: MappedFloor) => (mapped.id === room.floor.id ? room : undefined);
+  const locate = (x: number, z: number) =>
+    locateOnPicture([hall, room.floor], pictureOf, { x, y: 0, z })?.id;
+  // The narrower range wins on its picture; off it, the floor without a picture holds the spot.
+  expect([locate(-2, 1), locate(3, 1), locate(-2, 5), locate(-20, 1)]).toEqual([
+    "room",
+    "hall",
+    "hall",
+    undefined,
+  ]);
+  // A mapped floor whose picture is not at hand counts by its footprint and height alone.
+  expect(locateOnPicture([room.floor], () => undefined, { x: 3, y: 0, z: 1 })?.id).toBe("room");
+});
+
+test("an object a little below a floor's bottom stands on it, and the floor nearest in height wins", () => {
+  const cellar = piece("cellar", 0, 0, -4, 0.1, solid(GREY));
+  const hall = piece("hall", 0, 0, 0.05, 2, solid(GREY));
+  const pictureOf = (mapped: MappedFloor) =>
+    [cellar, hall].find(({ floor }) => floor.id === mapped.id);
+  const locate = (z: number, floors = [cellar.floor, hall.floor]) =>
+    locateOnPicture(floors, pictureOf, { x: 0, y: 0, z })?.id;
+  const under = -FLOOR_TOLERANCE_METRES;
+  expect([locate(0.05 + under, [hall.floor]), locate(0.05 + under - 0.01, [hall.floor])]).toEqual([
+    "hall",
+    undefined,
+  ]);
+  // Where the storeys overlap the narrower hall wins; just under the hall, the cellar holding the
+  // spot outright wins.
+  expect([locate(0.02), locate(0.06)]).toEqual(["cellar", "hall"]);
+});
+
 test("a joined level paints each piece's floor over its neighbour's black outline", () => {
   // The east piece's west edge is a black outline lying on the west piece's floor.
   const west = piece("west", 0, 0, 0, 3, solid(PALE));
@@ -122,4 +161,20 @@ test("a joined level paints each piece's floor over its neighbour's black outlin
   expect(at(142, 40)).toEqual([0, 0, 0, 255]);
   expect(bakeLevel([west])).toBeUndefined();
   expect(bakeLevel([west, piece("turned", 8, 0, 1, 4, solid(GREY), 90)])).toBeUndefined();
+});
+
+test("a pin in a floor's box gets that floor, but an entrance, a signpost or a harbour does not", () => {
+  const hall = floor("hall", "hall", { x: 0, y: 0 }, 0, rect(-5, -5, 5, 5), -1, 6);
+  const plans = index([interior("house", [hall], [entrance("door", "hall", "inside", 0)])]);
+  const pins = [
+    feature("chest", "Container"),
+    feature("door", "Entrance"),
+    feature("mire_brickmakers", "RoadSign"),
+    feature("pier", "Harbor"),
+    feature("field", "Container", 20, 20),
+  ];
+  const { pinFloors, pinCandidates } = floorsOfPins(plans, pins, () =>
+    Schema.decodeSync(FloorId)("hall"),
+  );
+  expect([[...pinFloors], pinCandidates]).toEqual([[["fixture-land/Container/chest", "hall"]], 1]);
 });

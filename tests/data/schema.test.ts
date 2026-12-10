@@ -5,9 +5,11 @@ import {
   Feature,
   FeatureId,
   FloorId,
+  InteriorFloor,
   LayerPixels,
   LocaleTag,
   ObjectiveId,
+  PlanLevelImage,
   QuestId,
   RegionId,
   RegionManifest,
@@ -68,6 +70,50 @@ test("a feature with its optional fields round-trips through decode and encode",
   };
   const decoded = Schema.decodeUnknownSync(Feature)(full);
   expect(Schema.encodeSync(Feature)(decoded)).toEqual(full);
+});
+
+test("an indoor pin's floor round-trips", () => {
+  const indoor = { ...feature, floorId: "velen-novigrad/cave.0001.t" };
+  expect(Schema.encodeSync(Feature)(Schema.decodeUnknownSync(Feature)(indoor))).toEqual(indoor);
+});
+
+const interiorFloor = {
+  id: "velen-novigrad/cave.0001.t",
+  name: "cave_01",
+  image: { path: "floors-0123456789abcdef/cave_01.webp", width: 512, height: 256 },
+  centre: { x: -355, y: -819 },
+  yaw: 0,
+  metresPerPixel: 0.091552734375,
+  footprint: [
+    { x: -380, y: -830 },
+    { x: -330, y: -830 },
+    { x: -330, y: -808 },
+  ],
+  minZ: -12,
+  maxZ: -4,
+  level: 2,
+};
+
+const levelImage = {
+  interior: "velen-novigrad/cave.0001",
+  level: 1,
+  image: { path: "plans-0123456789abcdef/0123456789abcdef.webp", width: 1024, height: 768 },
+  centre: { x: -355.5, y: -819.25 },
+  metresPerPixel: 0.091552734375,
+};
+
+test("a floor with its level and a joined level picture round-trip", () => {
+  expect(Schema.encodeSync(InteriorFloor)(Schema.decodeSync(InteriorFloor)(interiorFloor))).toEqual(
+    interiorFloor,
+  );
+  expect(Schema.encodeSync(PlanLevelImage)(Schema.decodeSync(PlanLevelImage)(levelImage))).toEqual(
+    levelImage,
+  );
+});
+
+test.each([0.5, -1])("a level of %d fails, on a floor and on a joined picture", (level) => {
+  expect(() => Schema.decodeSync(InteriorFloor)({ ...interiorFloor, level })).toThrow();
+  expect(() => Schema.decodeSync(PlanLevelImage)({ ...levelImage, level })).toThrow();
 });
 
 test("a region manifest round-trips, with both layer variants", () => {

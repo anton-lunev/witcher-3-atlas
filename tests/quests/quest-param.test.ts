@@ -9,8 +9,8 @@ test("quest is one of the search fields and keeps a GUID as it is", () => {
 });
 
 test("a quest that is not a string is dropped on its own, and the key stays present", () => {
-  const parsed = parseRegionSearch({ quest: 42, layer: "outdoor" });
+  const parsed = parseRegionSearch({ quest: 42, sel: "fixture-land/RoadSign/fixture_crossing" });
   expect("quest" in parsed).toBe(true);
   expect(parsed.quest).toBeUndefined();
-  expect(parsed.layer).toBe("outdoor");
+  expect(parsed.sel).toBe("fixture-land/RoadSign/fixture_crossing");
 });

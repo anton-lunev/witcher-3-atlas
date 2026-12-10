@@ -247,7 +247,7 @@ const CATEGORY_HEADERS = [
   [en.filters.category.exploration, "exploration"],
 ] as const;
 
-test("the bridge lists every legend control, the journal sections and the layer arrows", async () => {
+test("the bridge lists every legend control, the journal sections and the indoor maps toggle", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   const labels = expectEveryoneNamed();
   for (const label of [
@@ -258,8 +258,7 @@ test("the bridge lists every legend control, the journal sections and the layer 
     en.filters.reset,
     en.filters.hideCounts,
     en.quests.journalGroups,
-    en.map.layerPrevious,
-    en.map.layerNext,
+    en.interior.onMap,
   ]) {
     expect(labels, `${label} is missing from the snapshot`).toContain(label);
   }
@@ -405,20 +404,6 @@ test("an agent opens a pinned floor preview with View this level", async () => {
   await act({ ref: en.interior.openPreview, action: "press" });
   await expect.element(dialog()).toBeVisible();
   expect(param("floor")).toBe("cave.t");
-});
-
-test("an agent steps the artwork layer forward and back", async () => {
-  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
-  const layerValue = () =>
-    page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status");
-
-  await act({ ref: en.map.layerNext, action: "press" });
-  await expect.poll(() => param("layer")).toBe("outdoor");
-  await expect.element(layerValue()).toHaveTextContent(en.map.layer.outdoor);
-
-  await act({ ref: en.map.layerPrevious, action: "press" });
-  await expect.poll(() => param("layer")).toBe("regional");
-  await expect.element(layerValue()).toHaveTextContent(en.map.layer.regional);
 });
 
 test("an agent opens a quest from the journal and goes back to all quests", async () => {

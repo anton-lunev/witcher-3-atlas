@@ -69,14 +69,14 @@ test("the fixture region loads real tiles and a deep link keeps its view", async
     ),
   ).toBe(true);
 
-  // The layer switch's value: the layer on show.
-  const layerValue = page.getByRole("group", { name: en.map.layerSwitch }).getByRole("status");
+  // A link from before the one base map still opens; its layer leaves the URL. The fixture's
+  // minimap is no finer than its regional art, so only the regional art is drawn.
   await page.goto("/fixture-land?x=100&y=50&res=2&layer=outdoor");
-  await expect(layerValue).toHaveText(en.map.layer.outdoor);
+  await expect(page.getByRole("application", { name: en.map.label })).toBeVisible();
+  await expect.poll(() => new URL(page.url()).search).toBe("?x=100&y=50&res=2");
   await page.reload();
-  await expect(layerValue).toHaveText(en.map.layer.outdoor);
-  expect(new URL(page.url()).search).toBe("?x=100&y=50&res=2&layer=outdoor");
-  await expect.poll(() => tiles.some((tile) => tile.url.includes("/tiles/outdoor-"))).toBe(true);
+  expect(new URL(page.url()).search).toBe("?x=100&y=50&res=2");
+  expect(tiles.some((tile) => tile.url.includes("/tiles/outdoor-"))).toBe(false);
   expect(tiles.every(arrived)).toBe(true);
 });
 
@@ -94,14 +94,11 @@ test.describe("deployed origin", () => {
     const region =
       entry.regions.find((candidate) => candidate.id === "velen-novigrad")?.id ??
       entry.regions[0]!.id;
-    const response = await page.goto(
-      `/${region}?layer=outdoor&quest=5C8108FD-45D9966D-21960981-F9AFBBD2`,
-    );
+    const response = await page.goto(`/${region}?quest=5C8108FD-45D9966D-21960981-F9AFBBD2`);
     expect(response?.status()).toBe(200);
     await expect(page.getByRole("application")).toBeVisible();
     const url = new URL(page.url());
     expect(url.pathname).toBe(`/${region}`);
-    expect(url.searchParams.get("layer")).toBe("outdoor");
     expect(url.searchParams.get("quest")).toBe("5C8108FD-45D9966D-21960981-F9AFBBD2");
   });
 

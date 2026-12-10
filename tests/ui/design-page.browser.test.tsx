@@ -24,10 +24,6 @@ const NAMES = [
   "button/text/pressed",
   "button/text/disabled",
   "button/text/focus",
-  "layer/switch/regional",
-  "layer/switch/outdoor",
-  "layer/switch/one-available",
-  "layer/switch/focus",
   "legend/row/shown",
   "legend/row/hidden",
   "legend/row/focus",
@@ -257,10 +253,8 @@ test("the held focus draws the focus outline over the generated outline-none (se
     return [style.outlineStyle, style.outlineWidth, style.outlineOffset];
   };
   const button = box("button/text/focus")[0]!.querySelector("button")!;
-  const arrow = box("layer/switch/focus")[0]!.querySelector("legend + button")!;
   const search = box("search/field/focus")[0]!.querySelector("input")!;
-  expect([outline(button), outline(arrow), outline(search)]).toEqual([
-    ["solid", "2px", "2px"],
+  expect([outline(button), outline(search)]).toEqual([
     ["solid", "2px", "2px"],
     ["solid", "2px", "2px"],
   ]);
@@ -271,8 +265,6 @@ test("the disabled states are disabled", async () => {
   await expect.element(heading()).toBeVisible();
   const disabled = box("button/text/disabled")[0]!.querySelector("button")!;
   expect(disabled.disabled).toBe(true);
-  const arrows = [...box("layer/switch/one-available")[0]!.querySelectorAll("button")];
-  expect(arrows.map((arrow) => arrow.disabled)).toEqual([true, true]);
 });
 
 test("the title stays in the page and the design page has a way home", async () => {

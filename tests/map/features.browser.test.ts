@@ -19,6 +19,7 @@ import {
   setLayerFilters,
   setLayerGrouping,
   setLayerHover,
+  setLayerIndoor,
   setLayerLabels,
   setLayerSelection,
   setLayerSplitResolution,
@@ -277,4 +278,45 @@ test("a hovered cluster of one type draws its count, and a hovered pin its label
   setLayerHover(layer, f);
   expect(zIndices(f).length).toBeGreaterThan(1);
   expect(zIndices(f).every((z) => z === 1)).toBe(true);
+});
+
+test("an indoor pin shows only on its plan's drawn level, and with its level's number while the plan is not drawn", async () => {
+  const indoorFeatures = [
+    feature("a", "RoadSign", 0, 0),
+    feature("u", "RoadSign", 100, 100, { floorId: "house.2" }),
+    feature("l", "RoadSign", -100, 100, { floorId: "house.1" }),
+  ];
+  const { layer, redraw, inkIn } = await mount(DEFAULT, indoorFeatures);
+  const levels = new Map([
+    [indoorFeatures[1]!.id, { plan: "house", level: 1, number: 2 }],
+    [indoorFeatures[2]!.id, { plan: "house", level: 0, number: 1 }],
+  ]);
+  const levelOf = (pin: AtlasFeature) => levels.get(pin.id);
+  // The level box sits right of the symbol, across its bottom edge.
+  const box = (x: number, y: number) => inkIn(x, y, 12, 0, 30, 14);
+  expect(groups(layer)).toEqual(["a", "l", "u"]);
+  const plain = box(0, 0);
+
+  await redraw(() => setLayerIndoor(layer, { levelOf, shown: new Map() }));
+  expect(groups(layer)).toEqual(["a", "l", "u"]);
+  expect(box(100, 100)).toBeGreaterThan(plain + 20);
+  expect(box(0, 0)).toBe(plain);
+
+  await redraw(() => setLayerIndoor(layer, { levelOf, shown: new Map([["house", 1]]) }));
+  expect(groups(layer)).toEqual(["a", "u"]);
+  expect(box(100, 100)).toBe(plain);
+
+  // The selected pin stays on another level, with its badge, so an open card never loses its pin.
+  await redraw(() => setLayerSelection(layer, indoorFeatures[2]!.id));
+  expect(groups(layer)).toEqual(["a", "l", "u"]);
+  const styles = () => {
+    const pin = layer
+      .getSource()!
+      .getFeatures()
+      .find((cluster) => clusterMembers(cluster).some((id) => id.endsWith("/l")))!;
+    return [layer.getStyleFunction()!(pin, 1)].flat().length;
+  };
+  const badged = styles();
+  await redraw(() => setLayerIndoor(layer, { levelOf, shown: new Map([["house", 0]]) }));
+  expect(badged).toBe(styles() + 1);
 });
