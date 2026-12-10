@@ -837,7 +837,7 @@ function RegionPage(): ReactNode {
                     : levelWords(t, selectedAt, i18n.resolvedLanguage)
                 }
                 levelNote={selectedAt?.unpictured === true ? t("interior.unpictured") : undefined}
-                feature={selected}
+                feature={selected === undefined ? undefined : { pin: selected, region: id }}
                 merchant={vendor?.id}
                 guideTitle={guideTitle}
                 progressKey={selectedKey}

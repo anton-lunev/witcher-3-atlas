@@ -76,7 +76,12 @@ test("the card shows the pin's own description, else its type's, and the quests 
   const card = (selected: Feature) =>
     render(
       <RegistryContext.Provider value={registry}>
-        <FeatureCard title="Pin" feature={selected} onGoInside={undefined} onClose={() => {}} />
+        <FeatureCard
+          title="Pin"
+          feature={{ pin: selected, region: quests.region }}
+          onGoInside={undefined}
+          onClose={() => {}}
+        />
       </RegistryContext.Provider>,
     );
   const own = await card({
