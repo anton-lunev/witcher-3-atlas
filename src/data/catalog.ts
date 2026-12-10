@@ -57,6 +57,7 @@ export const CONTAINER_PIN = "Container";
 export const containerSymbol = (kind: ContainerKind): string => {
   if (kind === "hollow-tree") return "HollowTree";
   if (kind === "beehive") return "Beehive";
+  if (kind === "corpse") return "Corpse";
   return CONTAINER_PIN;
 };
 

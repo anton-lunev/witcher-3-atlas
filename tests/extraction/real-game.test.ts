@@ -956,8 +956,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       recordIndex: 0,
     });
     const ids = pins.symbols.map((symbol) => symbol.id);
-    // The movie's 136 frames, the two collectibles drawn from other art, and the dialogue's Gwent icon.
-    expect(ids.length).toBe(139);
+    // The movie's 136 frames and the atlas's hollow tree, beehive, corpse and Gwent player.
+    expect(ids.length).toBe(140);
     // Each symbol's pictures at the map's and the legend's scale, one file per pixel ratio.
     for (const symbol of pins.symbols) {
       for (const file of [...symbol.map.files, ...symbol.legend.files]) {
@@ -974,7 +974,13 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     });
     game.close();
     expect(
-      [...symbols.map((symbol) => symbol.id), "Beehive", "GwentPlayer", "HollowTree"].toSorted(),
+      [
+        ...symbols.map((symbol) => symbol.id),
+        "Beehive",
+        "Corpse",
+        "GwentPlayer",
+        "HollowTree",
+      ].toSorted(),
     ).toEqual(ids);
     const layers = symbols.flatMap((symbol) => symbol.layers);
     const drawn = layers.flatMap((layer) =>

@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { containerPin } from "../../src/data/catalog.ts";
+import { containerPin, containerSymbol } from "../../src/data/catalog.ts";
 import { ContainersFile, StringsFile } from "../../src/data/schema.ts";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
@@ -49,4 +49,10 @@ test("a container's pin takes its template's game name and its expansion; withou
   expect([tree?.sourceTag, tree?.expansion]).toEqual([en.pin.hollowTree, "base"]);
   const unnamed = containerPin({ container: file.containers[0]!, file }, undefined);
   expect(unnamed.sourceTag).toBe(en.catalog.kind.chest);
+});
+
+test("a corpse is drawn with the atlas's corpse symbol, a hollow tree and a beehive with theirs, other containers with the game's Container pin", () => {
+  expect(
+    (["corpse", "hollow-tree", "beehive", "chest", "barrel"] as const).map(containerSymbol),
+  ).toEqual(["Corpse", "HollowTree", "Beehive", "Container", "Container"]);
 });

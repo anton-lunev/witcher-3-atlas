@@ -1,10 +1,7 @@
-import { HONEYCOMB_ICON } from "../extract/collectible-symbols.ts";
-import { TEXTURE_FORMAT_DXT5 } from "../extract/textures.ts";
 import type { FixturePart } from "./build.ts";
 import { HIVE_LOOT_TABLE, TREE_LOOT_TABLE, lootTemplate } from "./loot.ts";
 import { type FixtureEntity, writeLayer } from "./write-layer.ts";
 import { writeResource } from "./write-resource.ts";
-import type { TextureFixture } from "./write-texture-cache.ts";
 
 const BUNDLE = "startup.bundle";
 const TEMPLATE_CLASS = "CEntityTemplate";
@@ -42,24 +39,12 @@ const hangingHive: FixtureEntity = {
   template: HANGING_HIVE,
 };
 
-/** A 64 × 64 icon of the atlas's own drawing: a yellow square inside a transparent margin of one block. */
-function honeycombIcon(): TextureFixture {
-  const size = 64;
-  const rgba = new Uint8Array(size * size * 4);
-  for (let y = 4; y < size - 4; y++) {
-    for (let x = 4; x < size - 4; x++) {
-      rgba.set([255, 255, 0, 255], (y * size + x) * 4);
-    }
-  }
-  return { path: HONEYCOMB_ICON, width: size, height: size, format: TEXTURE_FORMAT_DXT5, rgba };
-}
-
 /**
  * The collectibles of Fixture Land: a hollow tree, whose template includes the tree mesh
  * and its loot through another template, and a chest beside it that is no hollow tree; a hanging and a
  * standing beehive, each with the honeycomb table; a winter layer that repeats the hanging hive by its GUID and the
  * standing one with a new GUID 0.1 m from it; a hive in a
- * layer group that `fixture_land_lg.csv` hides at start; the honeycomb icon; and the texts
+ * layer group that `fixture_land_lg.csv` hides at start; and the texts
  * of the beehive's name, the container's description and the signpost's descriptions.
  */
 export const collectiblesPart: FixturePart = {
@@ -142,7 +127,7 @@ export const collectiblesPart: FixturePart = {
       bytes: new TextEncoder().encode("LayerGroupPath\r\nworld\\quest_states\\fixture_after\r\n"),
     },
   ],
-  textures: [honeycombIcon()],
+  textures: [],
   strings: [
     { id: 9000600, text: "Honeycomb", key: "item_name_honeycomb" },
     { id: 9000601, text: "Something may be stored inside.", key: "map_description_container" },
