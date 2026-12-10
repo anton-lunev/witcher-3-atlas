@@ -221,6 +221,7 @@ export const FIXTURE_WORLD_MOVIE: MovieFixture = {
                 ["Shopkeeper", 5],
                 ["Innkeeper", 3],
                 ["Herbalist", 3],
+                ["EnemyDead", 40],
               ].flatMap(([name, id]) => [
                 { kind: "remove" as const, depth: 1 },
                 { kind: "label" as const, name: String(name) },
@@ -231,6 +232,22 @@ export const FIXTURE_WORLD_MOVIE: MovieFixture = {
           }
         : character,
     ),
+    // A cross of two strokes, the corpse's source (tools/extract/collectible-symbols.ts).
+    {
+      kind: "shape",
+      version: 4,
+      id: 40,
+      bounds: [-60, -60, 60, 60],
+      edgeBounds: [-50, -50, 50, 50],
+      fills: [],
+      lines: [{ width: 20, rgba: [0, 0, 0, 255], cap: 0, join: 0 }],
+      records: [
+        { kind: "style", moveTo: [-50, -50], line: 1 },
+        { kind: "line", dx: 100, dy: 100 },
+        { kind: "style", moveTo: [50, -50] },
+        { kind: "line", dx: -100, dy: 100 },
+      ],
+    },
     {
       kind: "externalImage",
       id: 30,
