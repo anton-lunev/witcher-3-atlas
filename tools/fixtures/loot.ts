@@ -339,9 +339,12 @@ export const lootPart: FixturePart = {
       bundle: BUNDLE,
       path: QUEST_BAG,
       compression: 1,
-      bytes: lootTemplate("W3AnimatedContainer", [
-        { name: "letter", tables: ["fixture_quest_reward"] },
-      ]),
+      // A chest's name on a bag, as the game's "Treasure Chest" on some corpses and sacks.
+      bytes: lootTemplate(
+        "W3AnimatedContainer",
+        [{ name: "letter", tables: ["fixture_quest_reward"] }],
+        { displayName: FIXTURE_CHEST_NAME },
+      ),
     },
     {
       bundle: BUNDLE,
@@ -431,6 +434,6 @@ export const lootPart: FixturePart = {
     { id: 9000706, text: "Fixture Wine", key: "item_name_fixture_wine" },
     { id: 9000707, text: "Fixture Bolt", key: "item_name_fixture_bolt" },
     { id: 9000708, text: "Fixture Lute", key: "item_name_fixture_lute" },
-    { id: FIXTURE_CHEST_NAME, text: "Fixture Strongbox", key: "fixture_strongbox" },
+    { id: FIXTURE_CHEST_NAME, text: "Fixture Treasure Chest", key: "fixture_treasure_chest" },
   ],
 };

@@ -41,14 +41,13 @@ const CONTAINER_NAMES = {
 export const containerName = (kind: ContainerKind): string => i18next.t(CONTAINER_NAMES[kind]);
 
 // The game's name for a container's template where it has one, else the atlas's word for its kind.
-// Hollow trees and beehives keep their legend names.
+// The extractor leaves out a name that names another kind (docs/data-sources.md, Container loot, Name).
 export function containerTitle(
   kind: ContainerKind,
   nameStringId: StringId | undefined,
   strings: StringsFile | undefined,
 ): string {
-  const name =
-    kind === "hollow-tree" || kind === "beehive" ? undefined : textOf(strings, nameStringId);
+  const name = textOf(strings, nameStringId);
   return name === undefined ? containerName(kind) : plainGameText(name);
 }
 

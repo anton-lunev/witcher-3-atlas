@@ -305,25 +305,28 @@ export function floorLocator(
   };
 }
 
+/** The kind of container a lower-case text names by its words (Container loot, Kinds), `other` for none. */
+export function kindWord(text: string): "chest" | "barrel" | "sack" | "crate" | "corpse" | "other" {
+  return /corpse|remains|body|dead/.test(text)
+    ? "corpse"
+    : /barrel/.test(text)
+      ? "barrel"
+      : /chest|trunk/.test(text)
+        ? "chest"
+        : /sack|bag/.test(text)
+          ? "sack"
+          : /crate|box/.test(text)
+            ? "crate"
+            : "other";
+}
+
 /** The kind of container a template's file name suggests (Container loot, Kinds). */
 export function kindByName(
   templatePath: string,
 ): "chest" | "barrel" | "sack" | "crate" | "corpse" | "other" {
-  const test = (text: string) =>
-    /corpse|remains|body|dead/.test(text)
-      ? "corpse"
-      : /barrel/.test(text)
-        ? "barrel"
-        : /chest|trunk/.test(text)
-          ? "chest"
-          : /sack|bag/.test(text)
-            ? "sack"
-            : /crate|box/.test(text)
-              ? "crate"
-              : "other";
   const path = templatePath.toLowerCase();
-  const byFile = test(posix.basename(path));
-  return byFile === "other" ? test(posix.dirname(path)) : byFile;
+  const byFile = kindWord(posix.basename(path));
+  return byFile === "other" ? kindWord(posix.dirname(path)) : byFile;
 }
 
 /** Remembers placements by a key and answers whether one of the same key was near a position. */

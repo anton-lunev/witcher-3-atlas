@@ -50,7 +50,7 @@ test("a container's pin takes its template's game name and its expansion; withou
     layers: [{ bundle: "fixture", depotPath: "fixture.w2l", contentHash: "0000000000000000" }],
     templates: [
       { path: "chest.w2ent", params: [], nameStringId: "9000709" },
-      { path: "tree.w2ent", params: [], nameStringId: "9000709" },
+      { path: "tree.w2ent", params: [] },
     ],
     floors: [],
     containers: [
@@ -75,12 +75,15 @@ test("a container's pin takes its template's game name and its expansion; withou
   });
   const strings = Schema.decodeSync(StringsFile)({
     locale: "en",
-    strings: { "9000709": "Fixture Strongbox" },
+    strings: { "9000709": "Fixture Treasure Chest" },
   });
   const [chest, tree] = file.containers.map((container) =>
     containerPin({ container, file }, strings),
   );
-  expect([chest?.sourceTag, chest?.expansion]).toEqual(["Fixture Strongbox", "blood-and-wine"]);
+  expect([chest?.sourceTag, chest?.expansion]).toEqual([
+    "Fixture Treasure Chest",
+    "blood-and-wine",
+  ]);
   expect([tree?.sourceTag, tree?.expansion]).toEqual([en.pin.hollowTree, "base"]);
   const unnamed = containerPin({ container: file.containers[0]!, file }, undefined);
   expect(unnamed.sourceTag).toBe(en.catalog.kind.chest);

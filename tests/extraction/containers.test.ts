@@ -20,7 +20,11 @@ import {
 import { openGame } from "../../tools/extract/game.ts";
 import { herbId } from "../../tools/extract/herbs.ts";
 import { scanLayers } from "../../tools/extract/layers.ts";
-import { createLootPlacementCollector, kindByName } from "../../tools/extract/loot-placements.ts";
+import {
+  createLootPlacementCollector,
+  kindByName,
+  kindWord,
+} from "../../tools/extract/loot-placements.ts";
 import { readLootIndex } from "../../tools/extract/loot.ts";
 import type { RegionSource } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
@@ -499,6 +503,17 @@ test("a template names its containers by its displayName when the text table has
     readonly unresolved: ReadonlyArray<{ readonly reference: string }>;
   };
   expect(coverage.unresolved.map(({ reference }) => reference)).not.toContain("9000799");
+});
+
+test("a name that names another kind of container is left out; one that names no kind stays", () => {
+  const bag = containers.templates.find(
+    ({ path }) => path === "fixtures/containers/quest_bag.w2ent",
+  );
+  expect(bag).toBeDefined();
+  expect(bag?.nameStringId).toBeUndefined();
+  expect(["treasure chest", "adventurer", "stash", "ravens' nest", "jester"].map(kindWord)).toEqual(
+    ["chest", "other", "other", "other", "other"],
+  );
 });
 
 test("the featured file counts the full file's containers, and a container in an add-on's layer keeps its expansion", async () => {

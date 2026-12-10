@@ -8,6 +8,7 @@ import {
   type ContainerTemplate,
   type Feature,
   type NotableRule,
+  type StringId,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
 import {
@@ -31,6 +32,7 @@ import {
   createNearIndex,
   floorLocator,
   kindByName,
+  kindWord,
   numberedTags,
 } from "./loot-placements.ts";
 import { CERTAIN_CHANCE, type LootIndex, RELIC_QUALITY, guaranteedItems } from "./loot.ts";
@@ -147,19 +149,29 @@ export function pinCodes(tag: string): ReadonlyArray<string> {
 }
 
 /**
- * The template of the file: its path, its known tables, its pick and its name, the `displayName`
- * when the English table has its text. A hollow tree's "Treasure Chest" is left out (Collectibles).
+ * The template's name, the `displayName` when the English table has its text, unless its words
+ * name another kind of container than the template's, as a hollow tree's or a corpse's "Treasure
+ * Chest" does (Container loot, Name).
  */
+function nameOf(
+  template: TemplateLoot,
+  strings: Pick<ExtractContext, "english" | "useString">,
+): StringId | undefined {
+  const { displayName } = template;
+  const text = displayName === undefined ? undefined : strings.english.strings.get(displayName);
+  if (displayName === undefined || text === undefined) return undefined;
+  const named = kindWord(text.toLowerCase());
+  const own = template.hollowTree ? "hollow-tree" : kindByName(template.path);
+  return named === "other" || named === own ? strings.useString(displayName) : undefined;
+}
+
+/** The template of the file: its path, its known tables, its pick and its name (`nameOf`). */
 function templateJson(
   template: TemplateLoot,
   loot: LootIndex,
   strings: Pick<ExtractContext, "english" | "useString">,
 ): TemplateJson {
-  const { displayName } = template;
-  const nameStringId =
-    displayName === undefined || template.hollowTree || !strings.english.strings.has(displayName)
-      ? undefined
-      : strings.useString(displayName);
+  const nameStringId = nameOf(template, strings);
   return {
     path: template.path,
     params: template.params.map((param) => ({
