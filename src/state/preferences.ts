@@ -2,7 +2,8 @@ import { BrowserKeyValueStore } from "@effect/platform-browser";
 import { Schema } from "effect";
 import { Atom } from "effect/reactivity";
 import { DEFAULT_LOCALE } from "../data/atlas-data.ts";
-import { Expansion, LocaleTag, QuestId, QuestType, type RegionId } from "../data/schema.ts";
+import { containerFilters, type ContainerFilter } from "../data/catalog.ts";
+import { Expansion, ItemId, LocaleTag, QuestId, QuestType, type RegionId } from "../data/schema.ts";
 
 // `hiddenCategories` is plain strings, so a later version's extra categories still decode.
 export const Filters = Schema.Struct({
@@ -74,6 +75,28 @@ export const filtersAtom = Atom.kvs({
   key: "atlas.filters",
   schema: Filters,
   defaultValue: () => DEFAULT_FILTERS,
+});
+
+// The catalogue's legend choices, kept like the other filters (docs/ui.md section 6.5).
+export const allContainersAtom = Atom.kvs({
+  runtime,
+  key: "atlas.allContainers",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
+
+export const hiddenContainerKindsAtom = Atom.kvs({
+  runtime,
+  key: "atlas.hiddenContainerKinds",
+  schema: Schema.Array(Schema.Literals(containerFilters)),
+  defaultValue: (): ReadonlyArray<ContainerFilter> => [],
+});
+
+export const pickedHerbsAtom = Atom.kvs({
+  runtime,
+  key: "atlas.herbs",
+  schema: Schema.Array(ItemId),
+  defaultValue: (): ReadonlyArray<ItemId> => [],
 });
 
 export const hideLegendCountsAtom = Atom.kvs({

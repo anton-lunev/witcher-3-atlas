@@ -1,5 +1,5 @@
 import { memoize } from "effect/Function";
-import { useState } from "react";
+import { useAtom } from "@effect/atom-react";
 import type {
   Container,
   Feature,
@@ -49,6 +49,11 @@ import { textOf } from "./names.ts";
 import type { SearchEntry } from "../search/index.ts";
 import { toggled } from "../ui/FilterRow.tsx";
 import { containerProgressKey, featureProgressKey } from "../state/progress-model.ts";
+import {
+  allContainersAtom,
+  hiddenContainerKindsAtom,
+  pickedHerbsAtom,
+} from "../state/preferences.ts";
 
 const EMPTY_LABELS: ReadonlyMap<FeatureId, string> = new Map();
 const EMPTY_PINS: ReadonlyArray<Feature> = [];
@@ -260,9 +265,9 @@ export function useCatalog(
   selected: FeatureId | undefined,
   strings: StringsFile | undefined,
 ) {
-  const [allContainers, setAllContainers] = useState(false);
-  const [hiddenKinds, setHiddenKinds] = useState<ReadonlyArray<ContainerFilter>>([]);
-  const [pickedHerbs, setPickedHerbs] = useState<ReadonlyArray<ItemId>>([]);
+  const [allContainers, setAllContainers] = useAtom(allContainersAtom);
+  const [hiddenKinds, setHiddenKinds] = useAtom(hiddenContainerKindsAtom);
+  const [pickedHerbs, setPickedHerbs] = useAtom(pickedHerbsAtom);
   const featured = successOf(useDataAtom(featuredContainersAtom(region)));
   const herbs = successOf(useDataAtom(herbsAtom(region)));
   const merchants = successOf(useDataAtom(merchantsAtom(region)));

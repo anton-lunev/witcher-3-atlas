@@ -689,6 +689,30 @@ test("the Notable containers row counts its marked containers", async () => {
     .toHaveAccessibleDescription(fill(en.progress.foundDescription, { found: 1, total: 1 }));
 });
 
+test("the catalogue's container and herb choices survive a reload", async () => {
+  serve(CATALOG_FILES);
+  const { screen } = await openApp("/fixture-land");
+  const all = page.getByRole("button", { name: en.catalog.allContainers });
+  await all.click();
+  const barrel = page.getByRole("button", {
+    name: fill(en.catalog.containerFilter, { name: "Barrel" }),
+  });
+  await barrel.click();
+  await page.getByRole("button", { name: en.catalog.herbs }).click();
+  const moss = page.getByRole("button", {
+    name: fill(en.catalog.herbFilter, { name: "Fixture Moss" }),
+  });
+  await moss.click();
+  await expect.element(moss).toHaveAttribute(...SHOWN);
+
+  await screen.unmount();
+  await openApp("/fixture-land");
+  await expect.element(all).toHaveAttribute(...SHOWN);
+  await expect.element(barrel).toHaveAttribute(...HIDDEN);
+  await page.getByRole("button", { name: en.catalog.herbs }).click();
+  await expect.element(moss).toHaveAttribute(...SHOWN);
+});
+
 test("an agent changes catalogue filters and guide links", async () => {
   const requests = serve(CATALOG_FILES);
   await openRegion("/fixture-land");
