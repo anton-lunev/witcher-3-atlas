@@ -19,10 +19,11 @@ export function FoundToggle(props: {
   const checked = found(storage.progress, props.progressKey);
   const disabled =
     !storage.writable || edit === undefined || Object.hasOwn(storage.unreadable, props.progressKey);
+  const colour = disabled ? "text-w3-disabled" : checked ? "text-w3-bright" : "text-w3-muted";
   return (
     <label
       title={props.compact ? props.label : undefined}
-      className={`${FILTER_CONTROL} w3-sel-check relative inline-flex min-h-8.75 shrink-0 items-center gap-1 border border-w3-frame pe-2 ps-0.5 text-w3-muted w3-type-counter has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent has-disabled:cursor-default has-disabled:text-w3-disabled ${props.className ?? ""} ${checked && !disabled ? "text-w3-bright" : ""}`}
+      className={`${FILTER_CONTROL} w3-sel-check relative inline-flex min-h-8.75 shrink-0 items-center gap-1 border border-w3-frame pe-2 ps-0.5 w3-type-counter has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent has-disabled:cursor-default ${colour} ${props.className ?? ""}`}
     >
       <GameCheckbox
         label={props.label}

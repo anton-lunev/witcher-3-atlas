@@ -14,7 +14,7 @@ import {
 import { formatNumber } from "../i18n/numbers.ts";
 import type { AtlasEntry } from "../data/schema.ts";
 import { validateImportAtom } from "../state/progress-import.ts";
-import { decodeProgressFile, EMPTY_PROGRESS, mergeProgress } from "../state/progress-model.ts";
+import { decodeProgressFile, mergeProgress } from "../state/progress-model.ts";
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { DIALOG_MESSAGE, DIALOG_TITLE, TEXT_BUTTON } from "./classes.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
@@ -83,6 +83,7 @@ function ProgressDialog({
   const storage = useAtomValue(progressStorageAtom);
   const edit = useAtomValue(editProgressAtom);
   const writable = edit !== undefined && storage.writable;
+  const resettable = edit !== undefined && storage.resettable;
   const validate = useAtomSet(validateImportAtom, { mode: "promise" });
   const [files, setFiles] = useState<Array<File>>([]);
   const [status, setStatus] = useState<ImportStatus>();
@@ -137,10 +138,10 @@ function ProgressDialog({
     }
   };
   const clear = async (): Promise<void> => {
-    if (!writable || pending) return;
+    if (!resettable || pending) return;
     setPending(true);
     setStatus(undefined);
-    const cleared = await edit(() => EMPTY_PROGRESS);
+    const cleared = await edit("reset");
     setPending(false);
     setConfirmReset(false);
     if (cleared) setStatus({ kind: "reset" });
@@ -266,7 +267,7 @@ function ProgressDialog({
                 <Button
                   className={TEXT_BUTTON}
                   data-agent-confirm={t("progress.confirmReset")}
-                  disabled={!writable || pending}
+                  disabled={!resettable || pending}
                   onClick={() => void clear()}
                 >
                   {t("progress.clear")}
@@ -275,7 +276,7 @@ function ProgressDialog({
             ) : (
               <Button
                 className={TEXT_BUTTON}
-                disabled={!writable || pending}
+                disabled={!resettable || pending}
                 onClick={() => setConfirmReset(true)}
               >
                 {t("progress.reset")}

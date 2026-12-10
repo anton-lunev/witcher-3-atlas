@@ -198,7 +198,7 @@ export default interface Resources {
       "close": "Close progress settings",
       "confirmReplace": "Replace the progress stored in this browser with this file?",
       "confirmReset": "Clear all progress stored in this browser?",
-      "damaged": "Stored progress could not be read. You can still export a copy.",
+      "damaged": "Stored progress could not be read. Export a copy or use Reset progress to start over.",
       "description": "Export or import your marked places and quests as a JSON file.",
       "differentBuild": "This file is from another atlas build.",
       "export": "Export progress",
@@ -230,7 +230,7 @@ export default interface Resources {
       "title": "Atlas progress",
       "tooLarge": "Choose a progress file no larger than {{size}} MiB.",
       "unavailable": "Could not check this file against the atlas. Try again.",
-      "unreadable": "Some progress entries could not be read and will be kept as stored."
+      "unreadable": "Some progress entries could not be read. They are kept until you reset progress."
     },
     "quests": {
       "back": "All quests",
