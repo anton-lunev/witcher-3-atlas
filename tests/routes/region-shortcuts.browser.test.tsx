@@ -7,7 +7,7 @@ import { App } from "../../src/App.tsx";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { createAppRouter } from "../../src/router.tsx";
 import { expectHover, fill, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
-import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
+import { featureJson, FIXTURE_INTERIORS, PICTURELESS_INTERIORS } from "../builders.ts";
 import { Registrations, resetHotkeys } from "../hotkeys.tsx";
 import {
   card,
@@ -16,6 +16,7 @@ import {
   floorButton,
   map,
   openApp,
+  picture,
   restoreUrl,
   saveUrl,
   showing,
@@ -56,7 +57,7 @@ const FILES: Readonly<Record<string, unknown>> = {
   },
   "/data/regions/fixture-land/interiors.9999999999999999.json": {
     region: "fixture-land",
-    interiors: FIXTURE_INTERIORS,
+    interiors: [...FIXTURE_INTERIORS, ...PICTURELESS_INTERIORS],
   },
   "/data/legend.eeeeeeeeeeeeeeee.json": {
     pinTypes: [{ pinType: "Entrance", nameStringId: "9000200" }, { pinType: "RoadSign" }],
@@ -285,6 +286,44 @@ test("on a phone F opens and closes the filter panel, and Escape closes the card
   await expect
     .element(registrations())
     .toHaveTextContent(registered(["filters", ...PAGE_KEYS.filter((id) => id !== "worldMap")]));
+});
+
+test("a floor without a picture is a choice of its own, by button and by [ and ]", async () => {
+  await open("/fixture-land?x=150&y=150&res=0.5&floor=attic.2");
+  await expect.element(dialog()).toBeVisible();
+  await expect
+    .element(dialog())
+    .toHaveAccessibleDescription(fill(en.interior.description, { number: 2, total: 2 }));
+  await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(page.getByText(en.interior.missing)).toBeVisible();
+  // Never the mapped floor's picture in its place.
+  await expect.element(picture(1)).not.toBeInTheDocument();
+  await expect.element(registrations()).toHaveTextContent(registered(["floorDown"]));
+  await userEvent.keyboard("[[");
+  await expect.poll(() => param("floor")).toBe("attic.1");
+  await expect.element(picture(1)).toBeVisible();
+  await expect.element(page.getByText(en.interior.missing)).not.toBeInTheDocument();
+  await userEvent.keyboard("]");
+  await expect.poll(() => param("floor")).toBe("attic.2");
+  await expect.element(page.getByText(en.interior.missing)).toBeVisible();
+  await floorButton(1).click();
+  await expect.poll(() => param("floor")).toBe("attic.1");
+  await floorButton(2).click();
+  await expect.poll(() => param("floor")).toBe("attic.2");
+});
+
+test("an interior without any picture still has floor buttons and [ and ]", async () => {
+  await open("/fixture-land?x=150&y=200&res=0.5&floor=vault.1");
+  await expect.element(dialog()).toBeVisible();
+  // Lowest first: the cellar below is floor 1.
+  await expect.element(floorButton(2)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(page.getByText(en.interior.missing)).toBeVisible();
+  await userEvent.keyboard("[[");
+  await expect.poll(() => param("floor")).toBe("vault.2");
+  await expect.element(floorButton(1)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(page.getByText(en.interior.missing)).toBeVisible();
+  await floorButton(2).click();
+  await expect.poll(() => param("floor")).toBe("vault.1");
 });
 
 test("[ and ] switch floors inside the dialog and Escape leaves the selected place", async () => {

@@ -108,6 +108,7 @@
     "floor": "Floor {{number}}",
     "imageAlt": "Plan of floor {{number}}",
     "missing": "The game has no plan of this floor.",
+    "markersHeading": "Quest places on this floor",
     "entrance": "Entrance",
     "close": "Exit plan",
     "preview": "Level preview",

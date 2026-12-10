@@ -28,6 +28,14 @@ export interface PlanEntrance {
   readonly level: number;
 }
 
+// A choice in the dialog: a picture level, or a floor the game has no picture of.
+export interface PlanStop {
+  // The floor the URL names: the level's first piece, or the floor without a picture.
+  readonly floor: FloorId;
+  // Index into `levels`; undefined for a floor without a picture.
+  readonly level: number | undefined;
+}
+
 export interface Plan {
   // The plan's first interior by ID: stable across builds and shared with the extractor.
   readonly id: InteriorId;
@@ -37,6 +45,8 @@ export interface Plan {
   // Per level: the extractor's seamless picture of a level of several pieces, if it made one.
   readonly images: ReadonlyArray<PlanLevelImage | undefined>;
   readonly floors: ReadonlyArray<InteriorFloor>;
+  // Every level and every floor without a picture, lowest first: the dialog's choices.
+  readonly stops: ReadonlyArray<PlanStop>;
   readonly entrances: ReadonlyArray<PlanEntrance>;
 }
 
@@ -154,6 +164,25 @@ function levelsOf(floors: ReadonlyArray<MappedFloor>): ReadonlyArray<ReadonlyArr
   return levels;
 }
 
+// A floor without a picture goes below the first level that starts higher than it does.
+function stopsOf(
+  levels: ReadonlyArray<ReadonlyArray<MappedFloor>>,
+  floors: ReadonlyArray<InteriorFloor>,
+): ReadonlyArray<PlanStop> {
+  const pictureless = floors.filter((floor) => !isMapped(floor));
+  const stops: Array<PlanStop> = [];
+  levels.forEach((members, level) => {
+    const bottom = Math.min(...members.map(({ minZ }) => minZ));
+    while ((pictureless[0]?.minZ ?? Infinity) < bottom) {
+      const floor = pictureless.shift();
+      if (floor !== undefined) stops.push({ floor: floor.id, level: undefined });
+    }
+    const first = members[0];
+    if (first !== undefined) stops.push({ floor: first.id, level });
+  });
+  return [...stops, ...pictureless.map((floor) => ({ floor: floor.id, level: undefined }))];
+}
+
 function distanceToFloor(floor: InteriorFloor, position: WorldPosition): number {
   const dz = Math.max(floor.minZ - position.z, position.z - floor.maxZ, 0);
   return Math.hypot(distanceToPolygon(floor.footprint, position), dz);
@@ -227,6 +256,7 @@ function planOf(
     levels,
     images: levels.map((_, level) => images.get(`${first.id}\n${level}`)),
     floors,
+    stops: stopsOf(levels, floors),
     entrances,
   };
 }
@@ -303,6 +333,21 @@ export function levelOfFloor(plan: Plan, floor: FloorId): number {
     0,
     plan.levels.findIndex((members) => members.some((member) => member.id === floor)),
   );
+}
+
+// The dialog's choice for a floor: its own when it has no picture, else its level's.
+export function stopOf(plan: Plan, floor: FloorId): number {
+  const level = plan.levels.findIndex((members) => members.some((member) => member.id === floor));
+  return Math.max(
+    0,
+    plan.stops.findIndex((stop) => stop.floor === floor || (level >= 0 && stop.level === level)),
+  );
+}
+
+// A level's number counts the floors without a picture below it, as the dialog's choices do.
+export function levelNumber(plan: Plan, level: number): number {
+  const stop = plan.stops.findIndex((candidate) => candidate.level === level);
+  return (stop < 0 ? level : stop) + 1;
 }
 
 // For the map's layers, without React: the plan and level of an indoor pin's floor.

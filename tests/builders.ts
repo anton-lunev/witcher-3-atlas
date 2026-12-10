@@ -190,3 +190,24 @@ export const FIXTURE_INTERIORS = [
     [],
   ),
 ];
+
+/** Interiors with floors the game has no picture of: one beside a mapped floor, one with none. */
+export const PICTURELESS_INTERIORS = [
+  interior("attic", [
+    floor(
+      "attic.1",
+      "fixture_attic",
+      { x: 150, y: 150 },
+      0,
+      rect(140, 140, 160, 160),
+      0,
+      3,
+      [160, 160],
+    ),
+    floor("attic.2", "fixture_attic_top", { x: 150, y: 150 }, 0, rect(140, 140, 160, 160), 3.5, 6),
+  ]),
+  interior("vault", [
+    floor("vault.1", "fixture_vault", { x: 150, y: 200 }, 0, rect(140, 190, 160, 210), 0, 3),
+    floor("vault.2", "fixture_vault_low", { x: 150, y: 200 }, 0, rect(140, 190, 160, 210), -4, -1),
+  ]),
+];

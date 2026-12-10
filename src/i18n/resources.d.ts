@@ -71,6 +71,7 @@ export default interface Resources {
       "level": "Indoor level {{number}}",
       "levelHeading": "Level {{number}}",
       "levels": "Indoor levels",
+      "markersHeading": "Quest places on this floor",
       "missing": "The game has no plan of this floor.",
       "onMap": "Indoor maps",
       "openPlan": "Open plan",

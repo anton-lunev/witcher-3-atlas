@@ -7,7 +7,7 @@ import { useRegionSearch } from "../state/url.ts";
 import { focusedPlanAtom } from "./indoor-state.ts";
 import { findFloor } from "./model.ts";
 import { drawnAt } from "./overlay.ts";
-import { findPlan, levelFloor, levelOfFloor, plansOf, type Plan } from "./plans.ts";
+import { findPlan, levelOfFloor, plansOf, stopOf } from "./plans.ts";
 
 // A pin shown in the whole plan: an entrance drawn on it, or an indoor pin in the level list.
 export interface PlanPin {
@@ -45,15 +45,25 @@ export function useIndoorFloor(args: {
       ? undefined
       : plansOf(index).find(({ id }) => id === focusId);
 
-  // The plan the floor shortcuts step: the open one, or the one in focus on the map.
-  const stepped: Plan | undefined = open === undefined ? focus : plan;
+  // The floor shortcuts step the open plan's choices, floors without a picture included, or the
+  // levels of the plan in focus on the map, which draws only pictures.
   const askedPlan = asked === undefined || index === undefined ? undefined : findPlan(index, asked);
-  const level =
-    stepped === undefined || asked === undefined || askedPlan !== stepped
-      ? 0
-      : levelOfFloor(stepped, asked);
+  const stops: ReadonlyArray<FloorId> =
+    open !== undefined
+      ? (plan?.stops.map(({ floor }) => floor) ?? open.interior.floors.map(({ id }) => id))
+      : focus === undefined
+        ? []
+        : focus.levels.flatMap((members) => members.slice(0, 1).map(({ id }) => id));
+  const at =
+    open !== undefined
+      ? plan === undefined
+        ? open.number - 1
+        : stopOf(plan, open.floor.id)
+      : focus === undefined || asked === undefined || askedPlan !== focus
+        ? 0
+        : levelOfFloor(focus, asked);
   const stepTo = (next: number) => {
-    const floor = stepped === undefined ? undefined : levelFloor(stepped, next);
+    const floor = stops[next];
     return floor === undefined ? undefined : () => setSearch({ floor }, { replace: true });
   };
 
@@ -100,8 +110,8 @@ export function useIndoorFloor(args: {
     name: selectedEntrance?.label,
     entrances,
     pins,
-    floorDown: stepTo(level - 1),
-    floorUp: stepTo(level + 1),
+    floorDown: stepTo(at - 1),
+    floorUp: stepTo(at + 1),
     // A drawn plan shows itself; its hover preview would only cover it.
     previewQuiet: drawnOnMap,
     // A click on a drawn plan opens it at the level the map shows.

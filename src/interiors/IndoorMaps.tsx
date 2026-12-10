@@ -26,6 +26,7 @@ import {
   findPlan,
   isBuilding,
   levelFloor,
+  levelNumber,
   levelOfFloor,
   planAt,
   planExtent,
@@ -180,7 +181,7 @@ function LevelPicker(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const choices = props.plan.levels.flatMap((members, number) =>
-    members.slice(0, 1).map(({ id }) => ({ id, number: number + 1 })),
+    members.slice(0, 1).map(({ id }) => ({ id, number: levelNumber(props.plan, number) })),
   );
   const chosen = choices[props.level]?.id;
   return (

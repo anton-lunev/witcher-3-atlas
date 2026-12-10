@@ -11,13 +11,23 @@ import {
   indoorLevel,
   layoutPlan,
   levelFloor,
+  levelNumber,
   levelOfFloor,
   pictureStem,
   planAt,
   plansOf,
   stacked,
+  stopOf,
 } from "../../src/interiors/plans.ts";
-import { cavePiece, entrance, floor, index, interior, rect } from "../builders.ts";
+import {
+  cavePiece,
+  entrance,
+  floor,
+  index,
+  interior,
+  PICTURELESS_INTERIORS,
+  rect,
+} from "../builders.ts";
 
 const id = (text: string): FloorId => Schema.decodeSync(FloorId)(text);
 
@@ -243,5 +253,47 @@ test("the plan in focus is the smallest drawn one under the point", () => {
   expect([drawnAt(house, BUILDING_MAX_RESOLUTION), drawnAt(house, CAVE_MAX_RESOLUTION)]).toEqual([
     true,
     false,
+  ]);
+});
+
+test("floors without a picture are choices of their own, by height among the levels", () => {
+  const box = rect(-10, -10, 10, 10);
+  const tower = index([
+    interior("tower", [
+      floor("tower.1", "fixture_tower_1", { x: 0, y: 0 }, 0, box, 0, 3, [160, 160]),
+      floor("tower.2", "fixture_tower_2", { x: 0, y: 0 }, 0, box, 4, 7),
+      floor("tower.3", "fixture_tower_3", { x: 0, y: 0 }, 0, box, 8, 11, [160, 160]),
+      floor("tower.4", "fixture_tower_4", { x: 0, y: 0 }, 0, box, 12, 15),
+    ]),
+  ]);
+  const plan = findPlan(tower, id("tower.2"));
+  expect(plan?.levels.map((level) => level.map(({ id }) => id))).toEqual([
+    ["tower.1"],
+    ["tower.3"],
+  ]);
+  expect(plan?.stops).toEqual([
+    { floor: "tower.1", level: 0 },
+    { floor: "tower.2", level: undefined },
+    { floor: "tower.3", level: 1 },
+    { floor: "tower.4", level: undefined },
+  ]);
+  expect(
+    plan === undefined
+      ? []
+      : ["tower.1", "tower.2", "tower.3", "tower.4"].map((f) => stopOf(plan, id(f))),
+  ).toEqual([0, 1, 2, 3]);
+  // The second picture is the third floor, as the dialog numbers it.
+  expect(plan === undefined ? [] : [levelNumber(plan, 0), levelNumber(plan, 1)]).toEqual([1, 3]);
+
+  const pictureless = index(PICTURELESS_INTERIORS);
+  expect(findPlan(pictureless, id("attic.2"))?.stops).toEqual([
+    { floor: "attic.1", level: 0 },
+    { floor: "attic.2", level: undefined },
+  ]);
+  const vault = findPlan(pictureless, id("vault.1"));
+  expect(vault?.levels).toEqual([]);
+  expect(vault?.stops).toEqual([
+    { floor: "vault.2", level: undefined },
+    { floor: "vault.1", level: undefined },
   ]);
 });

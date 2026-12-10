@@ -15,7 +15,7 @@ import type { FloorMarker } from "../quests/model.ts";
 import { DIALOG_MESSAGE, DIALOG_TITLE, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameDialogPanel } from "../ui/GameDialog.tsx";
 import { isMapped, worldToFloor, type findFloor } from "./model.ts";
-import { findPlan, levelOfFloor } from "./plans.ts";
+import { findPlan, stopOf } from "./plans.ts";
 import { PlanView } from "./PlanView.tsx";
 import type { PlanPin } from "./useIndoorFloor.ts";
 
@@ -29,7 +29,35 @@ export function FloorPicture(props: {
 }): ReactNode {
   const { t } = useTranslation();
   const { floor, interior, number } = props.open;
-  if (!isMapped(floor)) return <p className={props.missingClassName}>{t("interior.missing")}</p>;
+  if (!isMapped(floor)) {
+    // Without a picture the floor's quest markers are named, not placed.
+    const here = [
+      ...new Set(
+        props.markers?.flatMap((marker) => (marker.floorId === floor.id ? [marker.label] : [])),
+      ),
+    ];
+    return (
+      <>
+        <p className={props.missingClassName}>{t("interior.missing")}</p>
+        {here.length === 0 ? null : (
+          <ul aria-label={t("interior.markersHeading")} className="space-y-1">
+            {here.map((label) => (
+              <li
+                key={label}
+                className={cn("flex items-center justify-center gap-2", props.missingClassName)}
+              >
+                <span
+                  aria-hidden="true"
+                  className="size-2.5 shrink-0 rounded-full border border-w3-pin-outline bg-w3-quest"
+                />
+                {label}
+              </li>
+            ))}
+          </ul>
+        )}
+      </>
+    );
+  }
 
   const { image } = floor;
   const drawMark = (
@@ -95,10 +123,10 @@ interface InteriorPanelProps {
   readonly onClose: () => void;
 }
 
-// A plan's levels replace the interior's floors as the choices.
+// A plan's levels and its floors without a picture replace the interior's floors as the choices.
 function floorChoices(props: Pick<InteriorPanelProps, "open" | "index">): number {
   const plan = props.index === undefined ? undefined : findPlan(props.index, props.open.floor.id);
-  return plan === undefined ? props.open.interior.floors.length : plan.levels.length;
+  return plan === undefined ? props.open.interior.floors.length : plan.stops.length;
 }
 
 export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boolean }): ReactNode {
@@ -107,21 +135,20 @@ export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boo
   const Title = props.modal ? DialogTitle : "h3";
   const Description = props.modal ? DialogDescription : "p";
   const plan = props.index === undefined ? undefined : findPlan(props.index, floor.id);
-  const level = plan === undefined ? 0 : levelOfFloor(plan, floor.id);
+  const stop = plan === undefined ? 0 : stopOf(plan, floor.id);
+  const level = plan?.stops[stop]?.level;
   const pieces = plan?.levels.flat().length ?? 0;
   const description =
-    plan === undefined || plan.levels.length > 1 || pieces < 2
+    plan === undefined || plan.stops.length > 1 || pieces < 2
       ? t("interior.description", {
-          number: plan === undefined ? number : level + 1,
-          total: plan === undefined ? interior.floors.length : Math.max(plan.levels.length, 1),
+          number: plan === undefined ? number : stop + 1,
+          total: plan === undefined ? interior.floors.length : Math.max(plan.stops.length, 1),
         })
       : t("interior.joined", { count: pieces });
   const choices =
-    plan === undefined
-      ? interior.floors.map(({ id }) => id)
-      : plan.levels.flatMap((members) => members.slice(0, 1).map(({ id }) => id));
+    plan === undefined ? interior.floors.map(({ id }) => id) : plan.stops.map(({ floor }) => floor);
 
-  const chosen = plan === undefined ? floor.id : choices[level];
+  const chosen = plan === undefined ? floor.id : choices[stop];
   return (
     <GameDialogPanel
       className="w-full max-w-w3-dialog"
@@ -155,7 +182,7 @@ export function InteriorPanel(props: InteriorPanelProps & { readonly modal?: boo
             ))}
           </ToggleGroup>
         ) : null}
-        {plan === undefined || pieces === 0 ? (
+        {plan === undefined || level === undefined ? (
           <FloorPicture
             open={props.open}
             baseUrl={props.baseUrl}

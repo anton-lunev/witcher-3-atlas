@@ -17,7 +17,7 @@ import type { FloorMarker } from "../quests/model.ts";
 import { PANEL } from "../ui/classes.ts";
 import { artFile, usePixelRatio } from "../ui/gameUi.tsx";
 import { RADIANS_PER_DEGREE, worldToFloor } from "./model.ts";
-import { layoutPlan, type PlacedPiece, type Plan, type PlanLayout } from "./plans.ts";
+import { layoutPlan, levelNumber, type PlacedPiece, type Plan, type PlanLayout } from "./plans.ts";
 import type { PlanPin } from "./useIndoorFloor.ts";
 
 interface View {
@@ -260,8 +260,12 @@ export function PlanView(props: {
   const pins = props.pins ?? [];
   const pinNames = pinLabels(pins, (pin, index) =>
     index === undefined
-      ? t("interior.pinOnLevel", { name: pin.label, number: pin.level + 1 })
-      : t("interior.pinOnLevelNumbered", { name: pin.label, index, number: pin.level + 1 }),
+      ? t("interior.pinOnLevel", { name: pin.label, number: levelNumber(props.plan, pin.level) })
+      : t("interior.pinOnLevelNumbered", {
+          name: pin.label,
+          index,
+          number: levelNumber(props.plan, pin.level),
+        }),
   );
   const levels = props.plan.levels.map((_, level) => level);
 
@@ -347,7 +351,7 @@ export function PlanView(props: {
               <div key={level} className={cn(level !== props.level && "opacity-60")}>
                 {levels.length > 1 ? (
                   <h4 className="px-2 text-w3-muted w3-type-header">
-                    {t("interior.levelHeading", { number: level + 1 })}
+                    {t("interior.levelHeading", { number: levelNumber(props.plan, level) })}
                   </h4>
                 ) : null}
                 <ul className="grid gap-px sm:grid-cols-2">
@@ -421,15 +425,19 @@ function PlanContent(props: {
   const fillFilter = `plan-fill${useId().replaceAll(/[^\w-]/g, "")}`;
   const entranceNames = pinLabels(props.entrances, (pin, index) =>
     index === undefined
-      ? t("interior.pinOnLevel", { name: pin.label, number: pin.level + 1 })
-      : t("interior.pinOnLevelNumbered", { name: pin.label, index, number: pin.level + 1 }),
+      ? t("interior.pinOnLevel", { name: pin.label, number: levelNumber(props.plan, pin.level) })
+      : t("interior.pinOnLevelNumbered", {
+          name: pin.label,
+          index,
+          number: levelNumber(props.plan, pin.level),
+        }),
   );
   return (
     <>
       {/* Moved and scaled as one composited layer, so a drag repaints none of the pictures. */}
       <div
         role="img"
-        aria-label={t("interior.imageAlt", { number: props.level + 1 })}
+        aria-label={t("interior.imageAlt", { number: levelNumber(props.plan, props.level) })}
         className="pointer-events-none absolute top-0 left-0 origin-top-left will-change-transform"
         style={{
           width: layout.width,
