@@ -284,6 +284,16 @@ async function extractOpened(
     });
   }
 
+  const leftOut = [...pictures.skipFloors.values()].reduce((sum, floors) => sum + floors.size, 0);
+  if (pictures.twinned > 0) {
+    context.coverage.source({
+      family: "interior-variant-twins",
+      found: pictures.twinned,
+      emitted: pictures.twinned - leftOut,
+      skipped: [{ reason: "another-variant-draws-the-room", count: leftOut }],
+    });
+  }
+
   // Nothing has been deleted or written up to here.
   rmSync(join(out, ATLAS_FILE), { force: true });
   rmSync(dataDir, { recursive: true, force: true });
@@ -367,6 +377,7 @@ async function extractOpened(
         pictures.sources.get(region.id) ?? [],
         features,
         pictures.fixes,
+        pictures.skipFloors.get(region.id),
       );
       for (const name of interiors?.textures ?? []) {
         floorPictures.add(name);

@@ -556,3 +556,21 @@ test("the index is sorted by ID and survives its own schema", () => {
     result.index,
   );
 });
+
+test("a left-out floor is dropped before the entrances are linked, and so is an interior left without floors", () => {
+  const skipped = buildInteriorIndex({
+    region: REGION,
+    metresPerPixel: 0.125,
+    sources: [cave, house, hutA],
+    entrances: PINS,
+    imageOf,
+    skipFloors: new Set([`${HOUSE}.${HOUSE_FLOOR_1}`, `${HUT_A}.${HUT_FLOOR}`]),
+  });
+  expect(skipped.index.interiors.map((interior) => interior.id)).toEqual([HOUSE, CAVE]);
+  const kept = skipped.index.interiors.find((interior) => interior.id === HOUSE);
+  expect(kept?.floors.map((floor) => floor.id)).toEqual([`${HOUSE}.${HOUSE_FLOOR_2}`]);
+  // The door stands in the lower floor's height range: with it gone, the upper floor is nearest.
+  expect(kept?.entrances.map((entry) => [entry.floorId, entry.link])).toEqual([
+    [`${HOUSE}.${HOUSE_FLOOR_2}`, "nearest"],
+  ]);
+});
