@@ -92,11 +92,13 @@
   },
   "progress": {
     "mark": "Mark as found",
+    "markDone": "Mark as done",
     "markFeature": "Mark selected place as found: {{name}}",
     "markCluster": "Mark cluster member as found: {{name}}",
-    "markQuest": "Mark quest as found: {{name}}",
-    "markQuestNumbered": "Mark quest as found: {{name}} ({{number}})",
-    "markObjective": "Mark objective as found: {{name}} ({{number}})",
+    "markQuest": "Mark quest as done: {{name}}",
+    "markQuestNumbered": "Mark quest as done: {{name}} ({{number}})",
+    "markObjective": "Mark objective as done: {{name}} ({{number}})",
+    "markStart": "Mark selected quest as done: {{name}}",
     "shortcut": "Toggle found on the selected item",
     "hideFound": "Hide found",
     "foundCount": "{{found}} / {{total}}",
@@ -237,6 +239,17 @@
       "contract": "Contracts",
       "treasureHunt": "Treasure hunts"
     },
+    "type": {
+      "main": "Main quest",
+      "secondary": "Secondary quest",
+      "contract": "Contract",
+      "treasureHunt": "Treasure hunt"
+    },
+    "startCard": "Quest start",
+    "openInJournal": "Open in journal",
+    "deselect": "Deselect quest",
+    "numbered": "{{name}} ({{number}})",
+    "entry": "Journal entry {{number}}",
     "samples": {
       "title": "The Fixture Errand",
       "objective": "Read the notice at the crossing."

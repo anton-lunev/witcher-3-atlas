@@ -136,6 +136,32 @@ test("quests are grouped under a header per type, which closes and opens its gro
   await expect.element(page.getByRole("button", { name: "The Fixture Contract" })).toBeVisible();
 });
 
+test("two quests with one title each keep a name of their own and a line that tells them apart", async () => {
+  await show(undefined, vi.fn(), vi.fn(), {
+    ...strings,
+    strings: { ...strings.strings, [index.quests[1]!.titleStringId]: "The Fixture Errand" },
+  });
+  const names = [1, 2].map((number) => `The Fixture Errand (${number})`);
+  for (const [at, name] of names.entries()) {
+    const row = page.getByRole("button", { name, exact: true });
+    await expect.element(row).toBeVisible();
+    await expect
+      .element(row.getByText(en.quests.entry.replace("{{number}}", String(at + 1))))
+      .toBeVisible();
+    await expect
+      .element(
+        page.getByRole("checkbox", {
+          name: `Mark quest as done: ${name}`,
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+  }
+  await expect
+    .element(page.getByRole("button", { name: "The Fixture Errand", exact: true }))
+    .not.toBeInTheDocument();
+});
+
 test("a region with no quests explains why the journal is empty", async () => {
   await show(undefined, vi.fn(), vi.fn(), strings, { ...index, quests: [] });
   await expect.element(page.getByText(en.quests.empty)).toBeVisible();
@@ -152,7 +178,16 @@ test("choosing a quest reports its ID", async () => {
     );
   await expect.element(quest).toBeVisible();
   expect(gradients()).toEqual(["1", "0"]);
-  await expectHover(quest, { paint: "background" });
+  // The hover fill fills the selection frame's box, 12 px in from the button (docs/ui.md §6.15).
+  const fill = () => getComputedStyle(quest.element(), "::before");
+  const rest = fill().backgroundColor;
+  expect([fill().left, fill().height]).toEqual([
+    "12px",
+    getComputedStyle(quest.element(), "::after").height,
+  ]);
+  await quest.hover();
+  expect(getComputedStyle(quest.element()).cursor).toBe("pointer");
+  await expect.poll(() => fill().backgroundColor).not.toBe(rest);
   await expect.poll(gradients).toEqual(["1", "1"]);
   expect(getComputedStyle(quest.element(), "::after").visibility).toBe("hidden");
   await expect.element(quest).not.toHaveAttribute("aria-disabled");

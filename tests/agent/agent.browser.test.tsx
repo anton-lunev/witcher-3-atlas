@@ -364,6 +364,22 @@ test("an agent exports, merges, replaces and confirms clearing progress", async 
   await expect.element(settings).not.toBeInTheDocument();
 });
 
+test("an agent reads a quest start's card, marks the quest done and opens it in the journal", async () => {
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&start=${Q1}`);
+  const startCard = page.getByRole("region", { name: en.quests.startCard });
+  await expect.element(startCard.getByText(en.quests.type.secondary)).toBeVisible();
+  const mark = fill(en.progress.markStart, { name: "The Fixture Errand" });
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([en.quests.openInJournal, en.quests.deselect, mark]),
+  );
+  await act({ ref: mark, action: "setChecked", args: [true] });
+  await expect.element(page.getByRole("checkbox", { name: mark, exact: true })).toBeChecked();
+  await act({ ref: en.quests.openInJournal, action: "press" });
+  await expect.poll(() => [param("quest"), param("start")]).toEqual([Q1, null]);
+  await expect.element(startCard).not.toBeInTheDocument();
+  await expect.element(questPanel()).toBeVisible();
+});
+
 test("an agent closes and opens the quest panel", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(questPanel()).toBeVisible();

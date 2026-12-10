@@ -9,12 +9,16 @@ import { afterEach, expect, test } from "vitest";
 import { QuestId, WorldPosition } from "../../src/data/schema.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import { FOUND_OPACITY } from "../../src/map/pin-symbols.ts";
+import { HOVER_GLOW_OPACITY } from "../../src/map/symbols.ts";
 import type { Marker } from "../../src/quests/model.ts";
 import {
   createObjectiveLayer,
   refreshObjectiveTokens,
   setObjectiveArt,
+  setStartFocus,
+  startPinStyle,
 } from "../../src/quests/objective-layer.ts";
+import { pinArtSet } from "../browser.ts";
 import "../../src/index.css";
 
 const QUEST = Schema.decodeSync(QuestId)("A0000000-00000000-00000000-00000001");
@@ -157,6 +161,45 @@ test("a start is drawn as its pin, faded once found; an area start draws it at i
     ["mobile", `pin 20,60 0.5 ${FOUND_OPACITY} at 100,0`],
     ["point", "pin 20,60 0.5 1 at 0,0"],
   ]);
+});
+
+test("a chosen quest's starts take the full glow, a hovered start the hover glow, over the rest", async () => {
+  const art = await pinArtSet(["QuestAvailable"], [360, 360]);
+  const other = Schema.decodeSync(QuestId)("A0000000-00000000-00000000-00000002");
+  const start = (quest: QuestId, kind: Marker["kind"], x: number): Marker => ({
+    ...marker(kind, false, x),
+    quest,
+    pin: "QuestAvailable",
+  });
+  const layer = createObjectiveLayer(
+    [start(QUEST, "point", 0), start(QUEST, "area", 100), start(other, "point", 200)],
+    art,
+  );
+  const byX = layer
+    .getSource()!
+    .getFeatures()
+    .toSorted(
+      (one, two) =>
+        (one.getGeometry()?.getExtent()[0] ?? 0) - (two.getGeometry()?.getExtent()[0] ?? 0),
+    );
+  const looks = () =>
+    byX.map((feature) =>
+      [layer.getStyleFunction()?.(feature, 1) ?? []]
+        .flat()
+        .filter((style) => style.getImage() instanceof Icon)
+        .map((style) => `${style.getImage()?.getOpacity()}@${style.getZIndex() ?? 0}`),
+    );
+  expect(looks()).toEqual([["1@0"], ["1@0"], ["1@0"]]);
+  setStartFocus(layer, { chosen: QUEST });
+  expect(looks()).toEqual([["1@1", "1@1"], ["1@1", "1@1"], ["1@0"]]);
+  setStartFocus(layer, { hovered: byX[2] });
+  expect(looks()).toEqual([
+    ["1@1", "1@1"],
+    ["1@1", "1@1"],
+    [`${HOVER_GLOW_OPACITY}@1`, "1@1"],
+  ]);
+  // A hit reads the resting pin only, never the glow round it.
+  expect(byX.map((feature) => startPinStyle(layer, feature)?.getZIndex())).toEqual([0, 0, 0]);
 });
 
 test("a marker on a floor not drawn carries the level badge, an area's at its centre", () => {

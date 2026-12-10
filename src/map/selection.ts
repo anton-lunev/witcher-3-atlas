@@ -1,12 +1,14 @@
 import Feature, { type FeatureLike } from "ol/Feature";
 import type MapBrowserEvent from "ol/MapBrowserEvent";
 import type OlMap from "ol/Map";
-import { getHeight, getWidth } from "ol/extent";
+import { buffer, getHeight, getWidth } from "ol/extent";
 import type { Coordinate } from "ol/coordinate";
+import Circle from "ol/geom/Circle";
 import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
 import { inView } from "ol/layer/Layer";
 import VectorLayer from "ol/layer/Vector";
+import type VectorSource from "ol/source/Vector";
 import { unByKey } from "ol/Observable";
 import { getUid } from "ol/util";
 import type { Pixel } from "ol/pixel";
@@ -18,7 +20,14 @@ import {
   compose as composeTransform,
   create as createTransform,
 } from "ol/transform";
-import type { Feature as AtlasFeature, FeatureId, FloorId } from "../data/schema.ts";
+import { Schema } from "effect";
+import {
+  QuestId,
+  type Feature as AtlasFeature,
+  type FeatureId,
+  type FloorId,
+} from "../data/schema.ts";
+import { OBJECTIVE_OVERLAY, setStartFocus, startPinStyle } from "../quests/objective-layer.ts";
 import {
   PIN_OVERLAY,
   clusterExtent,
@@ -40,10 +49,20 @@ export const CLUSTER_FIT_PADDING = 80;
 // docs/ui.md section 12.
 export const HIT_TOLERANCE = 4;
 
+// docs/ui.md section 12: how far from the pointer a start pin's picture is looked for, in CSS px.
+const START_REACH = 48;
+
 // A cluster whose card is asked for, or a pin whose name is asked for, at its point in the map
 // element's CSS px.
 export interface ClusterTarget {
   readonly members: ReadonlyArray<AtlasFeature>;
+  readonly x: number;
+  readonly y: number;
+}
+
+// A quest-start pin under the pointer, at its point in the map element's CSS px.
+export interface StartTarget {
+  readonly quest: QuestId;
   readonly x: number;
   readonly y: number;
 }
@@ -55,18 +74,23 @@ export interface ClusterHandlers {
   readonly onClusterPin: (cluster: ClusterTarget | undefined) => void;
   // A single pin under the pointer, with one member, or undefined when the pointer leaves it.
   readonly onPinHover: (pin: ClusterTarget | undefined) => void;
+  // A quest-start pin under the pointer, or undefined when the pointer leaves it.
+  readonly onStartHover: (start: StartTarget | undefined) => void;
 }
 
 const NO_CLUSTER_HANDLERS: ClusterHandlers = {
   onClusterHover: () => {},
   onClusterPin: () => {},
   onPinHover: () => {},
+  onStartHover: () => {},
 };
 
 export interface MapHandlers {
   // The floor an entrance pin leads to.
   readonly floorOf: (feature: FeatureId) => FloorId | undefined;
   readonly onSelect: (feature: FeatureId | undefined) => void;
+  // A quest-start pin chosen on the map.
+  readonly onSelectStart: (quest: QuestId) => void;
   // A choice of an entrance goes inside: one call for the floor and the entrance, so the page
   // changes the URL once.
   readonly onGoInside: (floor: FloorId, feature: FeatureId) => void;
@@ -78,6 +102,8 @@ const overlayIs =
   (layer: BaseLayer): boolean =>
     layer.get("overlay") === overlay;
 const isPinLayer = overlayIs(PIN_OVERLAY);
+const isObjectiveLayer = overlayIs(OBJECTIVE_OVERLAY);
+const isQuestId = Schema.is(QuestId);
 const isPlaceLabelLayer = overlayIs(PLACE_LABEL_OVERLAY);
 
 // OpenLayers' originalEvent is a PointerEvent only for pointer input; anything else counts as a mouse.
@@ -272,6 +298,54 @@ export function pinAt(map: OlMap, pixel: Pixel): PinHit | undefined {
   return nearest === undefined ? undefined : { pin: nearest.pin, layer: nearest.layer };
 }
 
+interface StartHit {
+  readonly start: FeatureLike;
+  readonly layer: VectorLayer<VectorSource>;
+}
+
+// A start's pin stands at its point, or at an area's centre.
+function startCentre(start: FeatureLike): Coordinate | undefined {
+  const geometry = start instanceof Feature ? start.getGeometry() : undefined;
+  if (geometry instanceof Point) return geometry.getCoordinates();
+  return geometry instanceof Circle ? geometry.getCenter() : undefined;
+}
+
+// The quest layer sits over the pins, so a start pin wins over a pin under it; as with pins, only
+// its resting picture counts, not its glow, and an area start answers only on its pin.
+export function startAt(map: OlMap, pixel: Pixel): StartHit | undefined {
+  const viewState = map.getView().getState();
+  const coordinate = map.getCoordinateFromPixel(pixel);
+  if (coordinate === null) return undefined;
+  const [x = 0, y = 0] = coordinate;
+  const near = buffer([x, y, x, y], START_REACH * viewState.resolution);
+  let nearest: (StartHit & { readonly distanceSq: number }) | undefined;
+  for (const { layer } of map.getLayerGroup().getLayerStatesArray()) {
+    if (!isObjectiveLayer(layer) || !(layer instanceof VectorLayer) || !layer.getVisible())
+      continue;
+    const source: VectorSource | null = layer.getSource();
+    for (const start of source?.getFeaturesInExtent(near) ?? []) {
+      const style = startPinStyle(layer, start);
+      const centre = startCentre(start);
+      if (style === undefined || centre === undefined) continue;
+      const [cx = 0, cy = 0] = centre;
+      const distanceSq = (cx - x) ** 2 + (cy - y) ** 2;
+      if (nearest !== undefined && distanceSq >= nearest.distanceSq) continue;
+      if (!drawnNear([style], start, coordinate, viewState.resolution, viewState.rotation))
+        continue;
+      nearest = { start, layer, distanceSq };
+    }
+  }
+  return nearest === undefined ? undefined : { start: nearest.start, layer: nearest.layer };
+}
+
+function startTarget(map: OlMap, hit: StartHit): StartTarget | undefined {
+  const quest: unknown = hit.start.get("quest");
+  const centre = startCentre(hit.start);
+  if (!isQuestId(quest) || centre === undefined) return undefined;
+  const [x = 0, y = 0] = map.getPixelFromCoordinate(centre);
+  return { quest, x, y };
+}
+
 function clusterTarget(map: OlMap, cluster: FeatureLike): ClusterTarget {
   const geometry = cluster instanceof Feature ? cluster.getGeometry() : undefined;
   const [x = 0, y = 0] =
@@ -292,6 +366,9 @@ export function attachMapInteractions(
   let over: PinHit | undefined;
   let overCluster: FeatureLike | undefined;
   let overPin: FeatureLike | undefined;
+  // The start under the pointer, and the one whose name shows.
+  let overStart: StartHit | undefined;
+  let tipStart: FeatureLike | undefined;
   // A card was asked for since the last close: it may still show, pinned, hovered or in its grace.
   let cardAsked = false;
 
@@ -312,7 +389,7 @@ export function attachMapInteractions(
     if (over !== undefined && over.layer !== hit?.layer) setLayerHover(over.layer, undefined);
     over = hit;
     if (hit !== undefined) setLayerHover(hit.layer, hit.pin);
-    element.toggleAttribute("data-over-pin", hit !== undefined);
+    element.toggleAttribute("data-over-pin", hit !== undefined || overStart !== undefined);
     // A name already on the map is not shown twice (docs/ui.md section 12).
     const single =
       hit !== undefined && clusterMembers(hit.pin).length === 1 && !nameShown(hit.layer, hit.pin)
@@ -329,12 +406,31 @@ export function attachMapInteractions(
     clusters.onClusterHover(cluster === undefined ? undefined : clusterTarget(map, cluster));
   };
 
+  const hoverStart = (hit: StartHit | undefined): void => {
+    if (overStart !== undefined && overStart.layer !== hit?.layer)
+      setStartFocus(overStart.layer, { hovered: undefined });
+    overStart = hit;
+    if (hit !== undefined) setStartFocus(hit.layer, { hovered: hit.start });
+    if (hit?.start === tipStart) return;
+    tipStart = hit?.start;
+    clusters.onStartHover(hit === undefined ? undefined : startTarget(map, hit));
+  };
+
   const onPointerMove = (event: MapBrowserEvent): void => {
     if (event.dragging || !hoverable(event)) return;
-    hover(pinAt(map, event.pixel));
+    const start = startAt(map, event.pixel);
+    hoverStart(start);
+    hover(start === undefined ? pinAt(map, event.pixel) : undefined);
   };
 
   const onSingleClick = (event: MapBrowserEvent): void => {
+    const start = startAt(map, event.pixel);
+    const quest = start === undefined ? undefined : startTarget(map, start)?.quest;
+    if (quest !== undefined) {
+      closeCard();
+      handlers.onSelectStart(quest);
+      return;
+    }
     const hit = pinAt(map, event.pixel);
     const pin =
       hit?.pin ??
@@ -370,11 +466,16 @@ export function attachMapInteractions(
   };
 
   const onPointerLeave = (): void => {
+    hoverStart(undefined);
     hover(undefined);
   };
   // A moving map carries the pin away from its name.
   const onMoveStart = (): void => {
     closeCard();
+    if (tipStart !== undefined) {
+      tipStart = undefined;
+      clusters.onStartHover(undefined);
+    }
     if (overPin === undefined) return;
     overPin = undefined;
     clusters.onPinHover(undefined);
@@ -410,6 +511,7 @@ export function attachMapInteractions(
     viewport.removeEventListener("pointerleave", onPointerLeave);
     document.removeEventListener("keydown", onDocumentKey);
     element.removeEventListener("keydown", onTargetKey);
+    hoverStart(undefined);
     hover(undefined);
   };
 }

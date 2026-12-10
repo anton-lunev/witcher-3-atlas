@@ -9,6 +9,8 @@ import { GameCheckbox } from "./GameCheckbox.tsx";
 export function FoundToggle(props: {
   readonly progressKey: string;
   readonly label: string;
+  // The visible words; a quest or objective is done, not found.
+  readonly text?: string;
   readonly compact?: boolean;
   readonly className?: string;
   readonly keyShortcut?: string | undefined;
@@ -32,7 +34,7 @@ export function FoundToggle(props: {
         disabled={disabled}
         onChange={(next) => void edit?.((current) => setFound(current, props.progressKey, next))}
       />
-      {props.compact ? null : t("progress.mark")}
+      {props.compact ? null : (props.text ?? t("progress.mark"))}
     </label>
   );
 }

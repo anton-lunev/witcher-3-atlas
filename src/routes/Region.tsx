@@ -2,6 +2,7 @@ import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { cn } from "cn";
+import { ChevronDownIcon } from "lucide-react";
 import { Option, Schema } from "effect";
 import { memoize } from "effect/Function";
 import type OlMap from "ol/Map";
@@ -67,6 +68,7 @@ import { RegionOverview } from "../map/RegionOverview.tsx";
 import { mapMarkers, markersOnLevels, type Focus } from "../quests/model.ts";
 import { ObjectiveLayer } from "../quests/ObjectiveLayer.tsx";
 import { QuestPanel } from "../quests/QuestPanel.tsx";
+import { QuestStartCard } from "../quests/QuestStartCard.tsx";
 import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
 import { ShortcutCheckRow, ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
@@ -78,6 +80,7 @@ import {
   filtersAtom,
   interiorsOnMapAtom,
   lastViewAtom,
+  legendOpenAtom,
   placeNamesAtom,
   questJournalAtom,
   spoilersAtom,
@@ -90,7 +93,7 @@ import {
 } from "../state/progress-model.ts";
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { cameraOf, useRegionParam, useRegionSearch } from "../state/url.ts";
-import { PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import { PANEL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
@@ -185,6 +188,7 @@ function RegionPage(): ReactNode {
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useAtom(questJournalAtom);
+  const [legendOpen, setLegendOpen] = useAtom(legendOpenAtom);
   const journalBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
   const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
@@ -238,7 +242,9 @@ function RegionPage(): ReactNode {
   const catalogSearch = withCatalogSearch(searchEntries)(catalog.searchContainers)(
     catalog.searchMerchants,
   )(catalog.searchHerbs);
-  const journalClearance = questsOpen && selectedLabel !== undefined;
+  const startQuest =
+    selectedLabel === undefined ? quests?.quests.find(({ id }) => id === search.start) : undefined;
+  const journalClearance = questsOpen && (selectedLabel !== undefined || startQuest !== undefined);
   // Reflowing card titles and actions change the journal's clearance.
   useLayoutEffect(() => {
     const journal = journalBox.current;
@@ -288,10 +294,11 @@ function RegionPage(): ReactNode {
   const focusedObjective = quest?.objectives.find(
     ({ id }) => id === historyState?.focusedObjective,
   );
+  const startKey = startQuest === undefined ? undefined : questProgressKey(startQuest.id);
   const shortcutKey =
     focusedObjective !== undefined
       ? objectiveProgressKey(focusedObjective.id)
-      : (selectedKey ?? (quest === undefined ? undefined : questProgressKey(quest.id)));
+      : (selectedKey ?? startKey ?? (quest === undefined ? undefined : questProgressKey(quest.id)));
   const progressShortcut = ariaKeys(["markFound"]);
   const revealed = quest !== undefined && spoilers.includes(quest.id);
   const tracking = !questsOpen && quest !== undefined;
@@ -299,9 +306,14 @@ function RegionPage(): ReactNode {
   const interiors = index?.interiors ?? [];
   const selectQuest = (quest: QuestId | undefined) =>
     setSearch(
-      { quest, sel: undefined, floor: undefined },
+      { quest, sel: undefined, start: undefined, floor: undefined },
       { state: { focusedObjective: undefined } },
     );
+  // Quest references open the quest in the journal.
+  const openQuest = (quest: QuestId) => {
+    selectQuest(quest);
+    setQuestsOpen(true);
+  };
   const focusObjective = ({ x, y, sel }: Focus, focusedObjective?: ObjectiveId) =>
     setSearch(
       { x, y, res: camera?.res ?? map?.getView().getResolution(), sel, floor: undefined },
@@ -414,25 +426,29 @@ function RegionPage(): ReactNode {
   const clearSelection = () => {
     if (cardBox?.contains(document.activeElement))
       map?.getTargetElement()?.focus({ preventScroll: true });
-    setSearch({ sel: undefined }, { replace: true, state: { focusedObjective: undefined } });
+    setSearch(
+      { sel: undefined, start: undefined },
+      { replace: true, state: { focusedObjective: undefined } },
+    );
   };
   const dialogOpen = helpOpen || progressOpen;
   let close: (() => void) | undefined;
   if (!dialogOpen) {
-    if (selected !== undefined) close = clearSelection;
+    if (selected !== undefined || startQuest !== undefined) close = clearSelection;
     else if (!desktop && filtersOpen) close = () => setFiltersOpen(false);
     else if (search.sel !== undefined) close = clearSelection;
   }
 
   const screen = (
     <div
-      className={`${MAP_SCREEN} flex flex-col gap-2.5 max-lg:pt-2.5 lg:block lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-overview-viewport]]:[--spacing-w3-journal-bottom:--spacing(66)] 2xl:[--spacing-w3-legend-wide:--spacing(157)]`}
+      className={`${MAP_SCREEN} flex flex-col gap-2.5 max-lg:pt-2.5 lg:block lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-overview-viewport]]:[--spacing-w3-journal-bottom:--spacing(66)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
     >
       <MapShortcuts
         handlers={{
           search: dialogOpen ? undefined : focusSearch,
           searchPalette: dialogOpen ? undefined : focusSearch,
           close,
+          // The desktop legend has its own toggle; F stays a phone key, so the hint bar keeps its room.
           filters: dialogOpen || desktop ? undefined : toggleFilters,
           floorDown: dialogOpen ? undefined : indoor.floorDown,
           floorUp: dialogOpen ? undefined : indoor.floorUp,
@@ -452,7 +468,7 @@ function RegionPage(): ReactNode {
           className={`${PART} bg-w3-panel-solid py-1 text-center lg:top-2 lg:left-1/2 lg:max-w-w3-legend-wide lg:-translate-x-1/2 lg:px-2`}
         />
         <div
-          className={`${PART} flex min-w-0 items-start gap-1.25 lg:top-1.75 lg:left-15 lg:max-w-w3-legend-wide`}
+          className={`${PART} flex min-w-0 items-start gap-1 lg:top-2.5 lg:left-15 lg:max-w-w3-legend-wide`}
         >
           <WorldViewLink />
           <RegionSwitcher
@@ -473,10 +489,7 @@ function RegionPage(): ReactNode {
             onChoose={(entry) => {
               if (entry.kind === "quest") {
                 const chosen = Schema.decodeOption(QuestId)(entry.id);
-                if (Option.isSome(chosen)) {
-                  selectQuest(chosen.value);
-                  setQuestsOpen(true);
-                }
+                if (Option.isSome(chosen)) openQuest(chosen.value);
                 return;
               }
               if (entry.kind === "herb") {
@@ -508,7 +521,7 @@ function RegionPage(): ReactNode {
           data-map-cover={questsOpen ? "right" : undefined}
           open={questsOpen}
           onOpenChange={setQuestsOpen}
-          className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-16.25 lg:right-w3-journal-right lg:bottom-(--spacing-w3-journal-bottom) lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
+          className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-2.5 lg:right-w3-journal-right lg:bottom-(--spacing-w3-journal-bottom) lg:items-end ${tracking ? "lg:grid lg:w-166.5 lg:grid-cols-[1fr_auto] lg:grid-rows-[var(--spacing-w3-tracker-title)_minmax(0,1fr)] lg:gap-x-2.5" : ""} ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
         >
           {/* A ref that changes on opening runs once per opening, after the panel is laid out. */}
           <div
@@ -531,7 +544,11 @@ function RegionPage(): ReactNode {
                 selected={search.quest}
                 onSelect={selectQuest}
                 onFocus={focusObjective}
-                progressShortcut={shortcutKey === selectedKey ? undefined : progressShortcut}
+                progressShortcut={
+                  shortcutKey === selectedKey || shortcutKey === startKey
+                    ? undefined
+                    : progressShortcut
+                }
                 focusedObjective={focusedObjective?.id}
               />
             </CollapsiblePanel>
@@ -560,28 +577,35 @@ function RegionPage(): ReactNode {
           ) : null}
         </Collapsible>
         <Collapsible
-          open={desktop || filtersOpen}
-          onOpenChange={setFiltersOpen}
+          open={desktop ? legendOpen : filtersOpen}
+          onOpenChange={desktop ? setLegendOpen : setFiltersOpen}
           className="contents"
         >
-          <div className={`${PART} lg:hidden`}>
+          <div data-map-cover="left" className={`${PART} lg:top-32 lg:left-15`}>
             <CollapsibleTrigger
               render={
-                <button type="button" className={cn(buttonVariants({ className: TEXT_BUTTON }))} />
+                <button
+                  type="button"
+                  className={cn(buttonVariants({ className: `${TEXT_BUTTON} gap-2.5` }))}
+                />
               }
-              aria-keyshortcuts={ariaKeys(["filters"])}
+              aria-keyshortcuts={desktop ? undefined : ariaKeys(["filters"])}
             >
               {t("filters.heading")}
+              <ChevronDownIcon
+                aria-hidden="true"
+                className="size-4 shrink-0 transition-transform ease-out in-aria-expanded:rotate-180"
+              />
             </CollapsibleTrigger>
           </div>
           <CollapsiblePanel
             keepMounted
             render={<section aria-label={t("filters.heading")} data-map-cover="left" />}
-            className={`${PART} lg:bottom-46.25 lg:left-15`}
+            className={`${PART} lg:top-46.5 lg:left-15`}
           >
             <div
               ref={filtersOpen ? revealOnPhone : undefined}
-              className={`${PANEL} relative mx-auto max-h-72 w-full max-w-w3-legend overflow-hidden phone-map:max-h-w3-phone-panel lg:max-h-w3-legend-desktop lg:w-(--spacing-w3-legend-wide) lg:max-w-none`}
+              className={`${PANEL_SOLID} relative mx-auto max-h-72 w-full max-w-w3-legend overflow-hidden phone-map:max-h-w3-phone-panel lg:max-h-w3-legend-desktop lg:w-(--spacing-w3-legend-wide) lg:max-w-none`}
             >
               <div
                 className={cn(
@@ -703,6 +727,7 @@ function RegionPage(): ReactNode {
                   ? []
                   : [{ ...marker, found: marked }];
               })}
+              chosen={startQuest?.id}
             />
           )}
           <MapInteractions
@@ -713,6 +738,9 @@ function RegionPage(): ReactNode {
                 setSearch({ sel: id }, { replace: true, state: { focusedObjective: undefined } });
               else selectPin(feature, false);
             }}
+            onSelectStart={(start) =>
+              setSearch({ start }, { replace: true, state: { focusedObjective: undefined } })
+            }
             onGoInside={indoor.goInside}
             onEnter={() => {
               if (selectedFloor !== undefined) indoor.goInside(selectedFloor);
@@ -725,9 +753,7 @@ function RegionPage(): ReactNode {
       <div className={STAGE}>
         <div aria-hidden="true" className="absolute inset-0 w3-vignette max-lg:hidden" />
         {dialogOpen ? null : <ShortcutHintBar />}
-        <div
-          className={`${PART} flex flex-col items-start gap-2.5 lg:bottom-17 lg:left-12 lg:gap-1.25`}
-        >
+        <div className={`${PART} flex flex-col items-start gap-1 lg:bottom-17 lg:left-15`}>
           <ShortcutHelp
             open={helpOpen}
             onOpen={() => {
@@ -744,7 +770,7 @@ function RegionPage(): ReactNode {
                     className={cn(
                       buttonVariants({
                         variant: "outline",
-                        className: `${TEXT_BUTTON} w-34 max-w-full dark:bg-w3-panel lg:min-h-8.5`,
+                        className: `${TEXT_BUTTON} min-h-10.5 w-34 max-w-full dark:bg-w3-panel`,
                       }),
                     )}
                   />
@@ -755,7 +781,7 @@ function RegionPage(): ReactNode {
               </DialogTrigger>
             }
           />
-          <div className="flex flex-wrap gap-1.25">
+          <div className="flex flex-wrap gap-1">
             <InteriorsToggle />
             <div className={PANEL}>
               <ShortcutCheckRow
@@ -819,6 +845,24 @@ function RegionPage(): ReactNode {
                   ? undefined
                   : () => indoor.goInside(selectedFloor)
               }
+              onClose={clearSelection}
+            />
+          </div>
+        )}
+        {startQuest === undefined || quests === undefined ? null : (
+          <div
+            key={startQuest.id}
+            ref={setCardBox}
+            data-map-cover="bottom"
+            className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
+          >
+            <QuestStartCard
+              ref={revealOnPhone}
+              quest={startQuest}
+              index={quests}
+              strings={strings}
+              progressShortcut={shortcutKey === startKey ? progressShortcut : undefined}
+              onOpen={() => openQuest(startQuest.id)}
               onClose={clearSelection}
             />
           </div>

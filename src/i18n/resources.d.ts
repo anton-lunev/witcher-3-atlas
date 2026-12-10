@@ -234,10 +234,12 @@ export default interface Resources {
       "keep": "Keep progress",
       "mark": "Mark as found",
       "markCluster": "Mark cluster member as found: {{name}}",
+      "markDone": "Mark as done",
       "markFeature": "Mark selected place as found: {{name}}",
-      "markObjective": "Mark objective as found: {{name}} ({{number}})",
-      "markQuest": "Mark quest as found: {{name}}",
-      "markQuestNumbered": "Mark quest as found: {{name}} ({{number}})",
+      "markObjective": "Mark objective as done: {{name}} ({{number}})",
+      "markQuest": "Mark quest as done: {{name}}",
+      "markQuestNumbered": "Mark quest as done: {{name}} ({{number}})",
+      "markStart": "Mark selected quest as done: {{name}}",
       "merge": "Merge progress",
       "replace": "Replace progress",
       "reset": "Reset progress",
@@ -254,7 +256,9 @@ export default interface Resources {
     },
     "quests": {
       "back": "All quests",
+      "deselect": "Deselect quest",
       "empty": "This region has no quests.",
+      "entry": "Journal entry {{number}}",
       "heading": "Quest journal",
       "hiddenEntries_one": "{{count}} later journal entry is hidden.",
       "hiddenEntries_other": "{{count}} later journal entries are hidden.",
@@ -280,13 +284,22 @@ export default interface Resources {
       },
       "noPosition": "No stored position",
       "none": "No quests match the filters.",
+      "numbered": "{{name}} ({{number}})",
+      "openInJournal": "Open in journal",
       "reveal": "Reveal later stages",
       "samples": {
         "objective": "Read the notice at the crossing.",
         "title": "The Fixture Errand"
       },
+      "startCard": "Quest start",
       "startsAfter": "Starts after {{quests}}",
       "tracker": "Tracked quest",
+      "type": {
+        "contract": "Contract",
+        "main": "Main quest",
+        "secondary": "Secondary quest",
+        "treasureHunt": "Treasure hunt"
+      },
       "typeFilter": "Quest types",
       "unknown": "This quest is not in this region's data."
     },
