@@ -224,8 +224,6 @@ export function createIndoorOverlay(
     updateWhileAnimating: true,
     updateWhileInteracting: true,
     renderBuffer: Math.ceil(reach / minResolution),
-    // Left undefined, OpenLayers sorts the features by creation on every frame.
-    renderOrder: null,
     style: (feature, resolution) => {
       const entry = entryOf.get(feature);
       if (entry === undefined) return undefined;
@@ -237,6 +235,9 @@ export function createIndoorOverlay(
       return entry.answer;
     },
   });
+  // Left undefined, OpenLayers sorts the features by creation on every frame; its options take no
+  // null, its setter does.
+  layer.setRenderOrder(null);
   return {
     layer,
     show: (levels, inFocus) => {
