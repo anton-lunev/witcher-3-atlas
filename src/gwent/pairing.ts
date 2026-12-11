@@ -41,32 +41,26 @@ export function mapSelection(
   selected: FeatureId | undefined,
   pins: ReadonlyArray<Feature>,
   gwent: GwentFile | undefined,
+  filters: Filters,
 ): FeatureId | undefined {
   if (selected === undefined || pins.some((pin) => pin.id === selected)) return selected;
-  const player = playerOfFeature(gwent, selected);
-  const merchants: ReadonlyArray<string> =
-    player === undefined ? [] : merchantsAt(player, selected);
-  return pins.find((pin) => merchants.includes(pin.id))?.id ?? selected;
+  return shownMerchantAt(selected, gwent, pins, filters)?.id ?? selected;
 }
 
 export function merchantsOf(player: GwentPlayer): ReadonlyArray<MerchantId> {
   return [...new Set((player.merchants ?? []).map((pair) => pair.merchant))];
 }
 
-// The merchants at a Gwent pin whose layer is on; any of them hides the pin.
-function shownMerchantsAt(
+function shownMerchantAt<Pin extends { readonly id: string; readonly pinType: string }>(
   feature: FeatureId,
   gwent: GwentFile | undefined,
-  merchants: MerchantsFile | undefined,
+  pins: ReadonlyArray<Pin>,
   filters: Filters,
-): ReadonlyArray<MerchantId> {
+): Pin | undefined {
   const player = playerOfFeature(gwent, feature);
-  return player === undefined || merchants === undefined
-    ? []
-    : merchantsAt(player, feature).filter((id) => {
-        const merchant = merchants.merchants.find((each) => each.id === id);
-        return merchant !== undefined && pinTypeShown(merchant.pinType, filters);
-      });
+  if (player === undefined) return undefined;
+  const ids: ReadonlyArray<string> = merchantsAt(player, feature);
+  return pins.find(({ id, pinType }) => ids.includes(id) && pinTypeShown(pinType, filters));
 }
 
 // Memoized per input so the map keeps one array, and its pins, until an input changes.
@@ -77,7 +71,7 @@ const keptPins = memoize((features: ReadonlyArray<Feature>) =>
         const kept = features.filter(
           (feature) =>
             feature.pinType !== "GwentPlayer" ||
-            shownMerchantsAt(feature.id, gwent, merchants, filters).length === 0,
+            shownMerchantAt(feature.id, gwent, merchants.merchants, filters) === undefined,
         );
         return kept.length === features.length ? features : kept;
       }),

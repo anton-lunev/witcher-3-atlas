@@ -124,13 +124,53 @@ export function questsLeadingTo(
   );
 }
 
-// The legend's name for a pin type: the game's, else the type's own name spelled out ("Teleport").
+const PIN_TYPE_FALLBACKS = new Map<string, () => string>([
+  ["RoadSign", () => i18next.t("pin.roadSign")],
+  ["NoticeBoard", () => i18next.t("pin.noticeBoard")],
+  ["Harbor", () => i18next.t("pin.harbor")],
+  ["PlayerStash", () => i18next.t("pin.playerStash")],
+  ["PlayerStashDiscoverable", () => i18next.t("pin.playerStashDiscoverable")],
+  ["TreasureHuntMappin", () => i18next.t("pin.treasureHuntMappin")],
+  ["Entrance", () => i18next.t("pin.entrance")],
+  ["BossAndTreasure", () => i18next.t("pin.bossAndTreasure")],
+  ["Contraband", () => i18next.t("pin.contraband")],
+  ["BanditCampfire", () => i18next.t("pin.banditCampfire")],
+  ["MonsterNest", () => i18next.t("pin.monsterNest")],
+  ["RescuingTown", () => i18next.t("pin.rescuingTown")],
+  ["DungeonCrawl", () => i18next.t("pin.dungeonCrawl")],
+  ["BanditCamp", () => i18next.t("pin.banditCamp")],
+  ["SpoilsOfWar", () => i18next.t("pin.spoilsOfWar")],
+  ["InfestedVineyard", () => i18next.t("pin.infestedVineyard")],
+  ["Plegmund", () => i18next.t("pin.plegmund")],
+  ["WineContract", () => i18next.t("pin.wineContract")],
+  ["Hideout", () => i18next.t("pin.hideout")],
+  ["KnightErrant", () => i18next.t("pin.knightErrant")],
+  ["SignalingStake", () => i18next.t("pin.signalingStake")],
+  ["Whetstone", () => i18next.t("pin.whetstone")],
+  ["ArmorRepairTable", () => i18next.t("pin.armorRepairTable")],
+  ["PlaceOfPower", () => i18next.t("pin.placeOfPower")],
+  ["AlchemyTable", () => i18next.t("pin.alchemyTable")],
+  ["Bookshelf", () => i18next.t("pin.bookshelf")],
+  ["MutagenDismantle", () => i18next.t("pin.mutagenDismantle")],
+  ["MagicLamp", () => i18next.t("pin.magicLamp")],
+  ["Bed", () => i18next.t("pin.bed")],
+  ["WitcherHouse", () => i18next.t("pin.witcherHouse")],
+  ["GwentPlayer", () => i18next.t("pin.gwentPlayer")],
+  ["Rift", () => i18next.t("pin.rift")],
+  ["Container", () => i18next.t("pin.container")],
+  ["Herb", () => i18next.t("pin.herb")],
+]);
+
 export function pinTypeLabel(
   pinType: string,
   strings: StringsFile | undefined,
   legend: LegendFile | undefined,
 ): string {
-  return pinTypeName(pinType, strings, legend) ?? pinType.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+  return (
+    pinTypeName(pinType, strings, legend) ??
+    PIN_TYPE_FALLBACKS.get(pinType)?.() ??
+    i18next.t("pin.unknownType")
+  );
 }
 
 // `other` and `hidden` have no game name, so this is undefined for them.

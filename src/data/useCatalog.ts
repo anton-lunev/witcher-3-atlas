@@ -15,6 +15,7 @@ import type {
 import {
   containersAtom,
   featuredContainersAtom,
+  floorContainersAtom,
   herbsAtom,
   isSettledFailure,
   lootAtom,
@@ -26,6 +27,7 @@ import {
 import {
   catalogFeature,
   containerDetails,
+  containerId,
   containerPin,
   featureId,
   filterKind,
@@ -188,6 +190,11 @@ export function useCatalog(
   const fullById = containerDetails(full);
   const container =
     selected === undefined ? undefined : (fullById.get(selected) ?? featuredById.get(selected));
+  const needsFloorRow = wantsContainer && container === undefined && isSettledFailure(fullResult);
+  const floorRows = successOf(useOptionalDataAtom(needsFloorRow, floorContainersAtom(region)));
+  const containerFloorRow = needsFloorRow
+    ? floorRows?.find(({ id }) => containerId(region, id) === selected)
+    : undefined;
   const rows = herbRows(herbs);
   const herb = selected === undefined ? undefined : rows.byId.get(selected);
   const merchantPhases = merchants === undefined ? emptyPhases : phasesByFile(merchants);
@@ -269,6 +276,7 @@ export function useCatalog(
     merchantPhases,
     herb,
     container,
+    containerFloorRow,
     wantsContainer,
     loot,
     failed: isSettledFailure(fullResult) || isSettledFailure(lootResult),

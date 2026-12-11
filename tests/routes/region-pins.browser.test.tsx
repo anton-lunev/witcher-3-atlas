@@ -19,7 +19,7 @@ import {
   serve,
   wait,
 } from "../browser.ts";
-import { CATALOG_FILES } from "../agent/fixture.ts";
+import { CATALOG_FILES, FULL_REQUEST } from "../agent/fixture.ts";
 import { featureJson as pin } from "../builders.ts";
 import {
   card,
@@ -543,6 +543,16 @@ test("from 64 rem a selection does not scroll the page", async () => {
   await open(`/fixture-land?x=0&y=0&res=2&sel=${MILL}`);
   await expect.element(card()).toBeVisible();
   expect(scroll).not.toHaveBeenCalled();
+});
+
+test("a selected container uses its floor row when the full catalogue fails", async () => {
+  serve(CATALOG_FILES, { [FULL_REQUEST]: 404 });
+  const barrel = "fixture-land/Container/W3AnimatedContainer/fixture_barrel";
+  await openApp(`/fixture-land?sel=${barrel}`);
+  await expect
+    .element(card().getByRole("heading", { level: 3, name: new RegExp(en.catalog.kind.barrel) }))
+    .toBeVisible();
+  await expect.element(card().getByRole("button", { name: en.feature.goInside })).toBeVisible();
 });
 
 test("a pin without a name of its own is searchable by its type", async () => {
