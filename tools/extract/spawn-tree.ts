@@ -1,0 +1,354 @@
+import { Order } from "effect";
+import type { MerchantCondition } from "../../src/data/schema.ts";
+import { hiddenAtStart } from "./collectibles.ts";
+import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
+import type { Game } from "./game.ts";
+import type { LayerEntity } from "./layers.ts";
+import {
+  type StoredFields,
+  chunkFields,
+  chunkOf,
+  isRecord,
+  storedFields,
+} from "./stored-fields.ts";
+
+// An encounter's spawn tree, walked for the creatures a predicate wants (docs/data-sources.md,
+// Merchants, Encounters). Merchants, quest givers, Gwent players and monsters share it.
+export const ENCOUNTER_CLASS = "CEncounter";
+const SPAWN_TREE_SUFFIX = ".spawntree";
+const DEFINITION_CLASS = "CEncounterCreatureDefinition";
+
+type Operator = Extract<MerchantCondition, { readonly _tag: "Fact" }>["operator"];
+// W3FactCondition's `EOperator` (encounterConditions.ws) and CSpawnConditionFact's `ECompareFunc`.
+const OPERATORS: ReadonlyMap<string, Operator> = new Map([
+  ["EO_Equal", "="],
+  ["EO_NotEqual", "!="],
+  ["EO_Less", "<"],
+  ["EO_LessEqual", "<="],
+  ["EO_Greater", ">"],
+  ["EO_GreaterEqual", ">="],
+  ["CF_Equal", "="],
+  ["CF_NotEqual", "!="],
+  ["CF_Less", "<"],
+  ["CF_LessEqual", "<="],
+  ["CF_Greater", ">"],
+  ["CF_GreaterEqual", ">="],
+]);
+
+// A creature definition: the template it spawns, the tree file that defines it (undefined for the
+// encounter's own) and its `totalSpawnLimit`.
+export interface Definition {
+  readonly template: string;
+  readonly spawnTree: string | undefined;
+  readonly limit: number | undefined;
+}
+
+// A time slot of the day in seconds; `end` may be smaller than `begin` when it runs past midnight.
+export interface Slot {
+  readonly begin: number;
+  readonly end: number;
+}
+
+// One place in a spawn tree or timetable where a creature is put to work.
+export interface Occurrence {
+  readonly conditions: ReadonlyArray<MerchantCondition>;
+  readonly slot: Slot | undefined;
+  readonly apTags: ReadonlyArray<string>;
+  // Layers a community action names, in depot path form; empty for an encounter.
+  readonly layers: ReadonlyArray<string>;
+}
+
+// A wanted creature of a spawn tree with its occurrences in tree order.
+export interface WalkedCreature {
+  readonly name: string;
+  readonly definition: Definition;
+  readonly occurrences: Array<Occurrence>;
+}
+
+export const timeOf = (fields: StoredFields | undefined): number =>
+  fields?.finite("m_seconds") ?? 0;
+
+// The handles to chunks in a decoded value, in order; a null handle is skipped.
+function handlesIn(value: unknown, out: Array<number>): Array<number> {
+  if (Array.isArray(value)) {
+    for (const item of value) handlesIn(item, out);
+  } else if (isRecord(value)) {
+    const chunk = chunkOf(value);
+    if (chunk !== undefined && Object.keys(value).length === 1) {
+      out.push(chunk);
+    } else {
+      for (const member of Object.values(value)) handlesIn(member, out);
+    }
+  }
+  return out;
+}
+
+// The creature definitions among `chunks`: definition name to template and defining tree.
+export function definitionsOf(
+  resource: Resource,
+  chunks: ReadonlyArray<Cr2wChunk>,
+  spawnTree: string | undefined,
+): ReadonlyMap<string, Definition> {
+  const definitions = new Map<string, Definition>();
+  for (const chunk of chunks) {
+    if (chunk.className !== DEFINITION_CLASS) continue;
+    const fields = chunkFields(resource, chunk);
+    const name = fields.string("definitionName");
+    const template = fields.importPath("entityTemplate");
+    if (name !== undefined && template !== undefined && !definitions.has(name)) {
+      definitions.set(name, { template, spawnTree, limit: fields.finite("totalSpawnLimit") });
+    }
+  }
+  return definitions;
+}
+
+// The chunks `owner`'s handle field `field` points at.
+const pointed = (resource: Resource, owner: Cr2wChunk, field: string): ReadonlyArray<Cr2wChunk> =>
+  handlesIn(owner.properties[field], []).flatMap((index) => {
+    const chunk = resource.chunks[index];
+    return chunk === undefined ? [] : [chunk];
+  });
+
+// The `.spawntree` files whose definitions, or those of a tree they include, spawn a template
+// `wanted` accepts.
+export function spawnTreesFor(
+  game: Game,
+  wanted: (template: string) => boolean,
+): ReadonlySet<string> {
+  const includes = new Map<string, ReadonlyArray<string>>();
+  const trees = new Set<string>();
+  for (const { entry } of game.list(SPAWN_TREE_SUFFIX)) {
+    const resource = parseResource(game.read(entry.path), entry.path);
+    const definitions = definitionsOf(resource, resource.chunks, entry.path);
+    if ([...definitions.values()].some((definition) => wanted(definition.template))) {
+      trees.add(entry.path);
+    }
+    includes.set(
+      entry.path,
+      resource.chunks
+        .filter((chunk) => chunk.className === "CSpawnTreeIncludeTreeNode")
+        .flatMap((chunk) => chunkFields(resource, chunk).importPath("spawnTree") ?? []),
+    );
+  }
+  for (let grown = true; grown;) {
+    grown = false;
+    for (const [tree, included] of includes) {
+      if (!trees.has(tree) && included.some((path) => trees.has(path))) {
+        trees.add(tree);
+        grown = true;
+      }
+    }
+  }
+  return trees;
+}
+
+// A spawn tree condition as the atlas records it.
+function conditionOf(resource: Resource, chunk: Cr2wChunk): MerchantCondition {
+  const fields = chunkFields(resource, chunk);
+  const fact = (operator: string | undefined, value: number | undefined): MerchantCondition => {
+    const known = OPERATORS.get(operator ?? "EO_Equal");
+    return known === undefined || !Number.isInteger(value ?? 0)
+      ? { _tag: "Other", className: chunk.className }
+      : { _tag: "Fact", fact: fields.string("fact") ?? "", operator: known, value: value ?? 0 };
+  };
+  switch (chunk.className) {
+    case "W3FactCondition":
+      return fact(fields.string("operator") ?? "EO_Equal", fields.finite("factValue"));
+    case "CSpawnConditionFact":
+      return fact(fields.string("compare") ?? "CF_Equal", fields.finite("value"));
+    case "W3CreaturesGroupEnabledCondition":
+      return { _tag: "CreatureGroup", group: fields.string("groupName") ?? "" };
+    default:
+      return { _tag: "Other", className: chunk.className };
+  }
+}
+
+// The action point tags of the chunks reachable from `start`: selectors' `apTags` and spawners' `spawner.tags`.
+function actionPointTags(resource: Resource, start: ReadonlyArray<number>): ReadonlyArray<string> {
+  const tags = new Set<string>();
+  const seen = new Set<number>();
+  const queue = [...start];
+  for (let index = queue.shift(); index !== undefined; index = queue.shift()) {
+    if (seen.has(index)) continue;
+    seen.add(index);
+    const chunk = resource.chunks[index];
+    if (chunk === undefined) continue;
+    const fields = chunkFields(resource, chunk);
+    for (const tag of fields.strings("apTags") ?? []) tags.add(tag);
+    if (chunk.className === "CSpawnTreeInitializerActionpointSpawner") {
+      for (const tag of fields.struct("spawner")?.strings("tags") ?? []) tags.add(tag);
+    }
+    queue.push(...handlesIn(chunk.properties, []));
+  }
+  return [...tags];
+}
+
+interface WalkContext {
+  readonly conditions: ReadonlyArray<MerchantCondition>;
+  readonly slot: Slot | undefined;
+  readonly definitions: ReadonlyMap<string, Definition>;
+  // The action point tags of an enclosing party entry's initializers.
+  readonly inherited: ReadonlyArray<string>;
+}
+
+// The wanted creatures a spawn tree puts to work, by definition name and defining tree.
+export function walkSpawnTree(
+  loadTree: (path: string) => Resource | undefined,
+  resource: Resource,
+  root: number,
+  definitions: ReadonlyMap<string, Definition>,
+  wanted: (template: string) => boolean,
+): ReadonlyArray<WalkedCreature> {
+  const found = new Map<string, WalkedCreature>();
+  const onPath = new Set<string>();
+  const visit = (file: Resource, index: number, context: WalkContext): void => {
+    const key = `${file.file}#${index}`;
+    const chunk = file.chunks[index];
+    if (chunk === undefined || onPath.has(key)) return;
+    onPath.add(key);
+    const fields = chunkFields(file, chunk);
+    const children = (context: WalkContext, skip: ReadonlyArray<string> = []): void => {
+      for (const [field, value] of Object.entries(chunk.properties)) {
+        if (skip.includes(field)) continue;
+        for (const child of handlesIn(value, [])) visit(file, child, context);
+      }
+    };
+    switch (chunk.className) {
+      case "CSpawnTreeQuestNode": {
+        const phases = pointed(file, chunk, "spawnPhases");
+        for (const [order, phase] of phases.entries()) {
+          const name = chunkFields(file, phase).string("nodeName") ?? "";
+          // A single unnamed phase leaves nothing to choose, so it adds no condition.
+          const own: ReadonlyArray<MerchantCondition> =
+            phases.length === 1 && name === ""
+              ? []
+              : [
+                  {
+                    _tag: "EncounterPhase",
+                    ...(name === "" ? {} : { phase: name }),
+                    first: order === 0,
+                  },
+                ];
+          visit(file, phase.index, { ...context, conditions: [...context.conditions, ...own] });
+        }
+        children(context, ["spawnPhases"]);
+        break;
+      }
+      case "CSpawnTreeConditionNode": {
+        const conditions = pointed(file, chunk, "conditions").map((condition) =>
+          conditionOf(file, condition),
+        );
+        children({ ...context, conditions: [...context.conditions, ...conditions] }, [
+          "conditions",
+        ]);
+        break;
+      }
+      case "CSpawnTreeTimetableEntry":
+        children({
+          ...context,
+          slot: { begin: timeOf(fields.struct("begin")), end: timeOf(fields.struct("end")) },
+        });
+        break;
+      case "CSpawnTreeIncludeTreeNode": {
+        const path = fields.importPath("spawnTree");
+        const tree = path === undefined ? undefined : loadTree(path);
+        const treeRoot = tree?.chunks[0];
+        if (tree !== undefined && treeRoot !== undefined) {
+          const own = definitionsOf(tree, pointed(tree, treeRoot, "creatureDefinition"), path);
+          // The including tree's definitions win over the included tree's own.
+          const merged = new Map([...own, ...context.definitions]);
+          for (const node of pointed(tree, treeRoot, "rootNode")) {
+            visit(tree, node.index, { ...context, definitions: merged });
+          }
+        }
+        break;
+      }
+      case "CCreaturePartyEntry":
+        children({
+          ...context,
+          inherited: [
+            ...context.inherited,
+            ...actionPointTags(file, handlesIn(chunk.properties["initializers"], [])),
+          ],
+        });
+        break;
+      default: {
+        const name = fields.string("creatureDefinition");
+        const definition = name === undefined ? undefined : context.definitions.get(name);
+        if (name !== undefined && definition !== undefined && wanted(definition.template)) {
+          const key = `${name}\u0000${definition.spawnTree ?? ""}`;
+          const entry = found.get(key) ?? { name, definition, occurrences: [] };
+          found.set(key, entry);
+          entry.occurrences.push({
+            conditions: context.conditions,
+            slot: context.slot,
+            apTags: [...new Set([...context.inherited, ...actionPointTags(file, [chunk.index])])],
+            layers: [],
+          });
+        } else {
+          children(context);
+        }
+      }
+    }
+    onPath.delete(key);
+  };
+  visit(resource, root, { conditions: [], slot: undefined, definitions, inherited: [] });
+  return [...found.values()].toSorted(
+    Order.combine(
+      Order.mapInput(Order.String, (creature: WalkedCreature) => creature.name),
+      Order.mapInput(
+        Order.String,
+        (creature: WalkedCreature) => creature.definition.spawnTree ?? "",
+      ),
+    ),
+  );
+}
+
+// One walked encounter: its stored fields, the conditions of the encounter itself (hidden layer,
+// disabled at start) and the wanted creatures its tree puts to work.
+export interface WalkedEncounter {
+  readonly fields: StoredFields;
+  readonly conditions: ReadonlyArray<MerchantCondition>;
+  readonly creatures: ReadonlyArray<WalkedCreature>;
+}
+
+// Walks a layer's `CEncounter` when its own definitions or a tree its layer imports (one of
+// `trees`) spawn a wanted template; undefined for any other entity or encounter. Trees load once.
+export function createEncounterWalker(
+  game: Game,
+  wanted: (template: string) => boolean,
+  trees: ReadonlySet<string>,
+  hidden: ReadonlyArray<string>,
+): (entity: LayerEntity, resource: Resource) => WalkedEncounter | undefined {
+  const loaded = new Map<string, Resource | undefined>();
+  const loadTree = (path: string): Resource | undefined => {
+    if (!loaded.has(path)) {
+      loaded.set(
+        path,
+        game.find(path) === undefined ? undefined : parseResource(game.read(path), path),
+      );
+    }
+    return loaded.get(path);
+  };
+  return (entity, resource) => {
+    if (entity.className !== ENCOUNTER_CLASS) return undefined;
+    const own = definitionsOf(resource, entity.components, undefined);
+    const includesWanted = resource.imports.some((entry) => trees.has(entry.path));
+    if (![...own.values()].some((definition) => wanted(definition.template)) && !includesWanted) {
+      return undefined;
+    }
+    const fields = storedFields(entity.layer, `chunk ${entity.chunk}`, entity.properties);
+    const root = fields.chunk("spawnTree");
+    if (root === undefined) return undefined;
+    const conditions: Array<MerchantCondition> = [];
+    if (hiddenAtStart(entity.layer, hidden)) {
+      conditions.push({ _tag: "HiddenLayer", layer: entity.layer });
+    }
+    if (fields.boolean("enabled") === false) conditions.push({ _tag: "DisabledEncounter" });
+    return {
+      fields,
+      conditions,
+      creatures: walkSpawnTree(loadTree, resource, root, own, wanted),
+    };
+  };
+}
