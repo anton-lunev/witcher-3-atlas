@@ -22,6 +22,11 @@ export const HOUND_CONTRACT = "characters/npc_entities/monsters/fixture_hound_co
 export const BAT = "dlc/bob/data/characters/npc_entities/monsters/fixture_bat.w2ent";
 export const GHOST = "characters/npc_entities/monsters/fixture_ghost.w2ent";
 export const BANDIT = "characters/npc_entities/humans/fixture_bandit.w2ent";
+// Wolves whose level a quest sets: upscaled to the player, and set to a number (docs/data-sources.md,
+// Bestiary, Level).
+export const SPIRIT_WOLF = "characters/npc_entities/monsters/fixture_wolf_spirit.w2ent";
+export const ALPHA_WOLF = "characters/npc_entities/monsters/fixture_wolf_alpha.w2ent";
+export const LEVEL_PHASE = "quests/fixture/fixture_wolf_levels.w2phase";
 
 const guidOf = (n: number): string =>
   `BE570000-00000000-00000000-${n.toString(16).toUpperCase().padStart(8, "0")}`;
@@ -182,6 +187,29 @@ interface MonsterTemplate {
   // The loot tables of its one `CR4LootParam`.
   readonly loot?: ReadonlyArray<string>;
 }
+
+// A quest's script block that sets an NPC's level; quests.ts has the general form but imports this file.
+const levelBlock = (fn: string, tag: string, name: string, level: number): FixtureChunk => ({
+  className: "CQuestScriptBlock",
+  parent: 0,
+  properties: [
+    prop("functionName", "CName", fn),
+    prop("parameters", "array:2,0,QuestScriptParam", [
+      {
+        struct: [
+          prop("name", "CName", "npcTag"),
+          prop("value", "CVariant", { variant: { type: "CName", value: tag } }),
+        ],
+      },
+      {
+        struct: [
+          prop("name", "CName", name),
+          prop("value", "CVariant", { variant: { type: "Int32", value: level } }),
+        ],
+      },
+    ]),
+  ],
+});
 
 // A template as the game cooks one: the entity object, then its parameters as children of chunk 0.
 const monsterTemplate = (spec: MonsterTemplate): Uint8Array =>
@@ -498,6 +526,37 @@ export const bestiaryPart: FixturePart = {
     resource(
       BANDIT,
       monsterTemplate({ level: 3, displayName: 9001121, abilities: ["fixture_bandit_abl"] }),
+    ),
+    resource(
+      SPIRIT_WOLF,
+      monsterTemplate({
+        tags: ["fixture_wolf_spirit"],
+        level: 5,
+        abilities: ["mon_fixture_wolf"],
+        sfx: "sfx_fixture_wolf",
+      }),
+    ),
+    resource(
+      ALPHA_WOLF,
+      monsterTemplate({
+        tags: ["fixture_wolf_alpha"],
+        level: 3,
+        abilities: ["mon_fixture_wolf"],
+        sfx: "sfx_fixture_wolf",
+      }),
+    ),
+    resource(
+      LEVEL_PHASE,
+      writeResource({
+        chunks: [
+          { className: "CQuestPhase", properties: [] },
+          levelBlock("UpscaleNPCLevel", "fixture_wolf_spirit", "levelFromPlayer", 2),
+          levelBlock("SetNPCLevel", "fixture_wolf_alpha", "level", 20),
+          // Two levels for one tag: the story picks one when it runs.
+          levelBlock("SetNPCLevel", "fixture_wolf_feral", "level", 10),
+          levelBlock("SetNPCLevel", "fixture_wolf_feral", "level", 15),
+        ],
+      }),
     ),
   ],
   textures: BESTIARY_TEXTURES,
