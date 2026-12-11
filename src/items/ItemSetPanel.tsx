@@ -5,6 +5,7 @@ import { namedItemText, regionName } from "../data/names.ts";
 import type { AtlasEntry, RegionId, SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
+import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import type { GivenThing, SetSources } from "./browse.ts";
 import { sourceSummary } from "./ItemSourcesPanel.tsx";
@@ -32,6 +33,7 @@ export function ItemSetPanel(props: {
   readonly onOpenItem: (name: StringId) => void;
   readonly onRegion: (region: RegionId) => void;
   readonly onClose: () => void;
+  readonly onCopyLink?: ((opener: HTMLElement) => void) | undefined;
   readonly className?: string;
 }): ReactNode {
   const { t, i18n } = useTranslation();
@@ -87,10 +89,21 @@ export function ItemSetPanel(props: {
           {t("items.close")}
         </Button>
       </div>
-      {props.onFit === undefined ? null : (
-        <Button onClick={props.onFit} className={`${TEXT_BUTTON} min-h-10 justify-self-start`}>
-          {t("items.fit")}
-        </Button>
+      {props.onFit === undefined && props.onCopyLink === undefined ? null : (
+        <div className="flex flex-wrap items-stretch gap-2.5">
+          {props.onFit === undefined ? null : (
+            <Button onClick={props.onFit} className={`${TEXT_BUTTON} min-h-10`}>
+              {t("items.fit")}
+            </Button>
+          )}
+          {props.onCopyLink === undefined ? null : (
+            <CopyLinkButton
+              name={t("share.items")}
+              onCopy={props.onCopyLink}
+              className="min-h-10"
+            />
+          )}
+        </div>
       )}
       {others.length === 0 ? null : (
         <div className="grid gap-1">

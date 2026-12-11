@@ -354,7 +354,10 @@ describe.each([
     await userEvent.keyboard("f");
     await expect.poll(snapOf).toBe(PEEK);
     await quiet();
-    const cover = page.getByRole("button", { name: en.overview.show }).element().parentElement;
+    const cover = page
+      .getByRole("button", { name: en.overview.show })
+      .element()
+      .closest("[data-map-cover]");
     if (cover === null) throw new Error("Expected the overview toggle's box");
     const toggle = bounds(cover);
     const box = bounds(map().element());
