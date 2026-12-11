@@ -18,6 +18,7 @@ import { revealedEntriesAtom } from "../state/preferences.ts";
 import { CATALOG_ACTION } from "../ui/CatalogDetails.tsx";
 import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
 import { shownParagraphs } from "./model.ts";
+import { MonsterPicture } from "./MonsterPicture.tsx";
 
 // The entry's picture and paragraphs behind a disclosure, so the card stays compact and the
 // descriptions file loads only when one opens (docs/ui.md section 6.28). `unlocked`: the paragraph
@@ -25,10 +26,12 @@ import { shownParagraphs } from "./model.ts";
 export function BestiaryText(props: {
   readonly entry: BestiaryEntry;
   readonly name: string;
+  readonly title: string;
   readonly unlocked?: ReadonlySet<string> | undefined;
+  readonly initiallyOpen?: boolean | undefined;
 }): ReactNode {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(props.initiallyOpen ?? false);
   const { entry, name } = props;
   if (entry.descriptions.length === 0 && entry.picture === undefined) return null;
   return (
@@ -38,7 +41,9 @@ export function BestiaryText(props: {
         <ExpanderArrow />
       </CollapsibleTrigger>
       <CollapsiblePanel className="grid gap-2 pt-2">
-        {open ? <Paragraphs entry={entry} name={name} unlocked={props.unlocked} /> : null}
+        {open ? (
+          <Paragraphs entry={entry} name={name} title={props.title} unlocked={props.unlocked} />
+        ) : null}
       </CollapsiblePanel>
     </Collapsible>
   );
@@ -47,6 +52,7 @@ export function BestiaryText(props: {
 function Paragraphs(props: {
   readonly entry: BestiaryEntry;
   readonly name: string;
+  readonly title: string;
   readonly unlocked: ReadonlySet<string> | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
@@ -63,10 +69,10 @@ function Paragraphs(props: {
   return (
     <>
       {entry.picture === undefined ? null : (
-        <img
+        <MonsterPicture
           src={`${import.meta.env.BASE_URL}${entry.picture}`}
-          alt={t("monster.picture", { name })}
-          className="mx-auto block h-auto w-full max-w-64"
+          name={name}
+          title={props.title}
         />
       )}
       {entry.descriptions.length > 0 && texts === undefined ? (

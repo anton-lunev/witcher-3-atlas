@@ -1,12 +1,14 @@
 // No browser import: the unit tests run this module in Node.
 import { memoize } from "effect/Function";
 import type {
+  BestiaryId,
   CountRange,
   ItemCatalogFile,
   ItemId,
   LootFile,
   LootOdds,
   LootTable,
+  LootTableId,
   QuestId,
   StringId,
 } from "../data/schema.ts";
@@ -21,6 +23,11 @@ export interface Creature {
   readonly odds: ReadonlyArray<LootOdds>;
   // Absent when a carried inventory is among the tables: its items are each given on their own.
   readonly rolls: CountRange | undefined;
+}
+
+export interface MonsterDrop {
+  readonly entry: BestiaryId;
+  readonly tables: ReadonlyArray<LootTableId>;
 }
 
 const sameOdds = (one: LootOdds, other: LootOdds): boolean =>
@@ -53,6 +60,8 @@ function merged(one: Creature, other: Creature): Creature {
 // random pool can give it.
 export interface LootWays {
   readonly creatures: ReadonlyArray<Creature>;
+  // The bestiary entries whose templates name a table that holds the item, with those tables.
+  readonly monsters: ReadonlyArray<MonsterDrop>;
   // A table every creature of a kind adds to its own drop.
   readonly manyCreatures: boolean;
   readonly quests: ReadonlyArray<{ readonly id: QuestId; readonly titleStringId?: StringId }>;
@@ -70,6 +79,7 @@ export interface LootWays {
 
 const NONE: LootWays = {
   creatures: [],
+  monsters: [],
   manyCreatures: false,
   quests: [],
   questLoot: false,
@@ -146,6 +156,7 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
   }
   const titles = questTitles(loot);
   const creatures = new Map<string, Creature>();
+  const monsters = new Map<BestiaryId, Array<LootTableId>>();
   const quests = new Map<QuestId, { readonly id: QuestId; readonly titleStringId?: StringId }>();
   let manyCreatures = false;
   let questLoot = false;
@@ -172,6 +183,9 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
         const key = giver.nameStringId ?? giver.name;
         const known = creatures.get(key);
         creatures.set(key, known === undefined ? line : merged(known, line));
+        for (const monster of giver.bestiary ?? []) {
+          monsters.set(monster, [...(monsters.get(monster) ?? []), table.id]);
+        }
         break;
       }
       case "ManyCreatures":
@@ -202,6 +216,7 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
       ? NONE
       : {
           creatures: [...creatures.values()],
+          monsters: [...monsters].map(([entry, ids]) => ({ entry, tables: ids })),
           manyCreatures,
           quests: [...quests.values()],
           questLoot,

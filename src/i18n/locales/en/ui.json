@@ -318,14 +318,16 @@
       "quests": "Quests",
       "people": "Merchants and characters",
       "items": "Items",
-      "cards": "Gwent cards"
+      "cards": "Gwent cards",
+      "monsters": "Monsters"
     },
     "more": {
       "places": "Show all {{formatted}} places",
       "quests": "Show all {{formatted}} quests",
       "people": "Show all {{formatted}} merchants and characters",
       "items": "Show all {{formatted}} items",
-      "cards": "Show all {{formatted}} Gwent card results"
+      "cards": "Show all {{formatted}} Gwent card results",
+      "monsters": "Show all {{formatted}} monster results"
     }
   },
   "items": {
@@ -356,6 +358,9 @@
     "givenUnknown": "Given in a quest the atlas cannot name.",
     "placedUnknown": "Placed in the world during a quest the atlas cannot name.",
     "droppedBy": "Dropped by",
+    "droppedByMonsters": "Monsters that drop it",
+    "monsterShow": "Show {{name}} on the map",
+    "monsterUncertain": "not every one drops it",
     "droppedByMany": "Many kinds of creature may drop it.",
     "dropAlways": "always",
     "dropStated": "chance {{value}}",
@@ -898,12 +903,65 @@
     "entry": "Bestiary entry",
     "entryOf": "Bestiary entry: {{name}}",
     "picture": "Bestiary picture of {{name}}",
+    "pictureEnlarge": "Enlarge picture of {{name}}",
+    "pictureCloseOf": "Close picture of {{name}}",
+    "pictureDone": "Close the enlarged picture of {{name}}",
+    "pictureClose": "Close",
     "spoilers": "Show spoilers",
     "spoilersOf": "Show spoilers for {{name}}",
     "hiddenParagraphs_one": "{{number}} more paragraph unlocks as the story goes on.",
     "hiddenParagraphs_other": "{{number}} more paragraphs unlock as the story goes on.",
     "nest": "Monsters from this nest",
     "numbered": "{{name}} ({{number}})",
-    "nestLink": "Open {{name}}"
+    "nestLink": "Open {{name}}",
+    "browse": {
+      "tab": "Bestiary",
+      "library": "Bestiary browser",
+      "loading": "Loading the bestiary…",
+      "failed": "The bestiary could not load.",
+      "nameFilter": "Filter monsters by name",
+      "family": "Bestiary family",
+      "weakness": "Bestiary weakness",
+      "region": "Bestiary region",
+      "allFamilies": "All families",
+      "anyWeakness": "Any weakness",
+      "allRegions": "All regions",
+      "levelFrom": "Minimum monster level",
+      "levelTo": "Maximum monster level",
+      "levelUnknown": "Level unknown",
+      "known": "Known in my save",
+      "knownUnavailable": "Link a save to use this filter.",
+      "otherFamily": "Other monsters",
+      "unnamed": "Unknown monster",
+      "unnamedWeakness": "Unnamed weakness",
+      "empty": "No monsters match these filters.",
+      "count_one": "{{formatted}} monster",
+      "count_other": "{{formatted}} monsters",
+      "choose": "View bestiary entry for {{name}}"
+    },
+    "sign": {
+      "Aard": "Aard",
+      "Axii": "Axii",
+      "Igni": "Igni",
+      "Quen": "Quen",
+      "Yrden": "Yrden"
+    },
+    "view": {
+      "heading": "Where to find {{name}}",
+      "headingUnknown": "Monster locations",
+      "unknown": "This entry is missing from the bestiary.",
+      "close": "Clear {{heading}}",
+      "fit": "Show all on the map",
+      "copy": "Copy link to this monster",
+      "unplaced": "Not placed on the map",
+      "noneHere": "No spawn sites in this region.",
+      "here_one": "{{formatted}} spawn site in this region",
+      "here_other": "{{formatted}} spawn sites in this region",
+      "spawns_one": "{{formatted}} spawn site",
+      "spawns_other": "{{formatted}} spawn sites",
+      "otherRegions": "Other regions",
+      "region": "{{name}}, {{spawns}}",
+      "detailsOf": "{{name}} (monster view)"
+    }
   }
 }

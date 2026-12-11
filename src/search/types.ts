@@ -1,11 +1,13 @@
 import i18next from "i18next";
 import type {
   AtlasEntry,
+  BestiaryArtFile,
   GwentArtFile,
   ItemIconFile,
   LegendFile,
   RegionId,
   SearchFile,
+  SearchMonster,
   SearchQuest,
   SearchSpot,
   StringId,
@@ -17,7 +19,7 @@ export const GROUP_PREVIEW = 5;
 // Show all stops here and says so: a one-letter query matches nearly every row of the atlas.
 export const EXPANDED_LIMIT = 200;
 
-export const SEARCH_GROUPS = ["places", "quests", "people", "items", "cards"] as const;
+export const SEARCH_GROUPS = ["places", "quests", "people", "items", "cards", "monsters"] as const;
 export type SearchGroup = (typeof SEARCH_GROUPS)[number];
 
 export type SearchTarget =
@@ -32,10 +34,16 @@ export interface ItemTarget {
   readonly name: StringId;
 }
 
+export interface MonsterTarget {
+  readonly kind: "monster";
+  readonly monster: SearchMonster;
+}
+
 export type SearchIcon =
   | { readonly kind: "pin"; readonly pinType: string }
   | { readonly kind: "item"; readonly file: ItemIconFile | undefined; readonly quality?: number }
   | { readonly kind: "card"; readonly file: GwentArtFile | undefined }
+  | { readonly kind: "monster"; readonly file: BestiaryArtFile | undefined }
   | { readonly kind: "region" };
 
 export interface SearchRow {
@@ -45,7 +53,7 @@ export interface SearchRow {
   // What the row is, where it is: "Sold by Hattori · near Hierarch Square · Novigrad".
   readonly detail: string;
   readonly icon: SearchIcon;
-  readonly target: SearchTarget | ItemTarget;
+  readonly target: SearchTarget | ItemTarget | MonsterTarget;
 }
 
 export type SearchResults = ReadonlyMap<SearchGroup, ReadonlyArray<SearchRow>>;

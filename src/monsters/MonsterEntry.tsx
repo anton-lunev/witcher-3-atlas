@@ -7,7 +7,15 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { CATALOG_ACTION } from "../ui/CatalogDetails.tsx";
 import { BestiaryText } from "./BestiaryText.tsx";
-import { entryName, familyName, familyOf, type BestiaryIndex, type LevelRange } from "./model.ts";
+import {
+  entryName,
+  familyName,
+  familyOf,
+  levelLabel,
+  upscaledLevel,
+  type BestiaryIndex,
+  type LevelRange,
+} from "./model.ts";
 import { MonsterDrops } from "./MonsterDrops.tsx";
 import { Weaknesses } from "./Weaknesses.tsx";
 
@@ -20,31 +28,31 @@ export function MonsterEntry(props: {
   readonly entry: BestiaryEntry;
   readonly index: BestiaryIndex;
   readonly strings: StringsFile | undefined;
+  readonly displayName?: string | undefined;
   readonly controlName?: string | undefined;
   readonly loot: LootFile | undefined;
-  // The spawn's templates' level; `upscaled`, the level enemy upscaling gives against a save's
-  // player, once a save can tell it.
+  // The spawn's templates' level; `playerLevel`, a save's, which enemy upscaling raises it to.
   readonly level?: LevelRange | undefined;
-  readonly upscaled?: number | undefined;
+  readonly playerLevel?: number | undefined;
   // `totalSpawnLimit`, how many the spawn makes in all.
   readonly limit?: number | undefined;
   readonly known?: boolean | undefined;
   readonly unlocked?: ReadonlySet<string> | undefined;
+  readonly textOpen?: boolean | undefined;
   readonly onShowAll?: (() => void) | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const { entry, index, strings } = props;
-  const name = entryName(entry, strings);
+  const name = props.displayName ?? entryName(entry, strings);
   const controlName = props.controlName ?? name;
   const family = familyOf(index, entry);
   const kind = family === undefined ? undefined : familyName(family, strings);
   const number = (value: number) => formatNumber(value, i18n.language);
-  const level =
-    props.level === undefined
+  const level = props.level === undefined ? undefined : levelLabel(props.level, t, i18n.language);
+  const upscaled =
+    props.level === undefined || props.playerLevel === undefined
       ? undefined
-      : props.level.levelMax === undefined
-        ? number(props.level.level)
-        : t("catalog.range", { min: number(props.level.level), max: number(props.level.levelMax) });
+      : upscaledLevel(props.level, props.playerLevel);
   const titles = new Map(index.file.quests.map((quest) => [quest.id, quest.titleStringId]));
   return (
     <section aria-label={controlName} className="grid gap-2 border-t border-w3-frame pt-2">
@@ -63,9 +71,12 @@ export function MonsterEntry(props: {
           {kind === undefined ? null : <p className="text-w3-sub">{kind}</p>}
           {level === undefined ? null : (
             <p>
-              {props.upscaled === undefined
+              {upscaled === undefined
                 ? t("monster.level", { level })
-                : t("monster.levelUpscaled", { level, upscaled: number(props.upscaled) })}
+                : t("monster.levelUpscaled", {
+                    level,
+                    upscaled: levelLabel(upscaled, t, i18n.language),
+                  })}
             </p>
           )}
           {props.limit === undefined ? null : (
@@ -106,7 +117,13 @@ export function MonsterEntry(props: {
           ))}
         </section>
       )}
-      <BestiaryText entry={entry} name={controlName} unlocked={props.unlocked} />
+      <BestiaryText
+        entry={entry}
+        name={controlName}
+        title={name}
+        unlocked={props.unlocked}
+        initiallyOpen={props.textOpen}
+      />
       {props.onShowAll === undefined ? null : (
         <Button
           className={CATALOG_ACTION}

@@ -41,7 +41,7 @@ const qty = { min: 1, max: 1 };
 const loot = Schema.decodeSync(LootFile)({
   files: [{ bundle: "fixture", depotPath: "fixture.w2l", contentHash: "0000000000000000" }],
   items: [
-    { id: "fixture_oil", nameStringId: "9001150", category: "oil", quality: 1, quest: false },
+    { id: "fixture_oil", nameStringId: "9001150", category: "oil", quality: 2, quest: false },
     { id: "wolf_pelt", nameStringId: "9001151", category: "crafting", quality: 1, quest: false },
   ],
   tables: [
@@ -109,6 +109,23 @@ test("the card says when and where the spawn is out, then the entry's level, wea
     name: fill(en.monster.dropsOf, { name: "Fixture Wolf" }),
   });
   await expect.element(drops.getByText("Wolf Pelt")).toBeVisible();
+  // Item names take the game's quality colour (docs/ui.md 2.2), as in every item line: a Master
+  // oil the tooltip's #2b7bff, a common pelt #a2a2a2, each readable on the panel.
+  const colour = (text: string) => getComputedStyle(page.getByText(text).element()).color;
+  expect(colour("Beast Oil")).toBe("rgb(43, 123, 255)");
+  expect(colour("Wolf Pelt")).toBe("rgb(162, 162, 162)");
+  const luminance = (rgb: string) => {
+    const [r = 0, g = 0, b = 0] = (rgb.match(/\d+/gu) ?? []).map((each) => {
+      const c = Number(each) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  // The panel's fill, #0e0d0c, at its darkest.
+  const panel = luminance("rgb(14, 13, 12)");
+  for (const text of ["Beast Oil", "Wolf Pelt"]) {
+    expect((luminance(colour(text)) + 0.05) / (panel + 0.05)).toBeGreaterThanOrEqual(4.5);
+  }
   await expect
     .element(
       page
@@ -178,7 +195,7 @@ test("a story spawn without a slot says it comes later, and a save's upscaled le
         index={index}
         strings={strings}
         known={new Set<BestiaryId>([drowners.entries[0].entry])}
-        upscaled={() => 12}
+        playerLevel={12}
       />,
     ),
   );
@@ -222,7 +239,9 @@ test("without a save the bestiary text shows its first paragraph until spoilers 
   await entryTrigger().click();
   await expect.element(page.getByText("Wolves hunt in packs.")).toBeVisible();
   await expect
-    .element(page.getByRole("img", { name: fill(en.monster.picture, { name: "Fixture Wolf" }) }))
+    .element(
+      page.getByRole("button", { name: fill(en.monster.pictureEnlarge, { name: "Fixture Wolf" }) }),
+    )
     .toBeInTheDocument();
   expect(page.getByText("They fear fire.").query()).toBeNull();
   await expect

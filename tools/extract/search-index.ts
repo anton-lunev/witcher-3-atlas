@@ -590,7 +590,7 @@ export function searchIndex(sources: SearchSources): SearchFile {
   };
 }
 
-// One row per named entry, in the bestiary's order: how many spawns of each region list it.
+// One row per entry, in the bestiary's order: how many spawns of each region list it.
 function monsterRows(
   bestiary: BestiaryFile,
   regions: ReadonlyArray<SearchRegion>,
@@ -604,18 +604,12 @@ function monsterRows(
       }
     }
   }
-  return bestiary.entries.flatMap(({ id, nameStringId, icon }): ReadonlyArray<SearchMonster> =>
-    nameStringId === undefined
-      ? []
-      : [
-          {
-            entry: id,
-            nameStringId,
-            ...(icon === undefined ? {} : { icon }),
-            spawns: [...(counts.get(id) ?? [])]
-              .toSorted(([one], [other]) => one - other)
-              .map(([region, count]) => ({ region, count })),
-          },
-        ],
-  );
+  return bestiary.entries.map(({ id, nameStringId, icon }): SearchMonster => ({
+    entry: id,
+    ...(nameStringId === undefined ? {} : { nameStringId }),
+    ...(icon === undefined ? {} : { icon }),
+    spawns: [...(counts.get(id) ?? [])]
+      .toSorted(([one], [other]) => one - other)
+      .map(([region, count]) => ({ region, count })),
+  }));
 }

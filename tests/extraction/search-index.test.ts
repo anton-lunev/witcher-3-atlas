@@ -427,6 +427,7 @@ test("each named bestiary entry is one monster row counting the spawns of each r
       ],
     },
     { entry: BAT_ID, nameStringId: "301", spawns: [] },
+    { entry: NAMELESS_ID, spawns: [{ region: 0, count: 1 }] },
   ]);
   expect(() => Schema.decodeSync(SearchFile)(file)).not.toThrow();
   expect(searchIndex({ regions: [] }).monsters).toBeUndefined();

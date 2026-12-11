@@ -125,6 +125,12 @@ class MiniSearchIndex implements SearchIndex {
     );
     file.items.forEach((item, at) => add(`item:${at}`, namedItemText(strings, item.nameStringId)));
     file.cards.forEach((card, at) => add(`card:${at}`, game(strings, card.nameStringId)));
+    file.monsters?.forEach((monster, at) =>
+      add(
+        `monster:${at}`,
+        game(strings, monster.nameStringId) ?? i18next.t("monster.browse.unnamed"),
+      ),
+    );
     this.#index.addAll(documents);
   }
 
@@ -322,6 +328,30 @@ class MiniSearchIndex implements SearchIndex {
           target: { kind: "item", item: at, name: item.nameStringId },
         };
         return [["items", row]];
+      }
+      case "monster": {
+        const monster = file.monsters?.[at];
+        if (monster === undefined) return [];
+        const name = game(strings, monster.nameStringId) ?? i18next.t("monster.browse.unnamed");
+        const count = monster.spawns.reduce((total, here) => total + here.count, 0);
+        return [
+          [
+            "monsters",
+            {
+              key: id,
+              name,
+              detail:
+                count === 0
+                  ? i18next.t("monster.view.unplaced")
+                  : i18next.t("monster.view.spawns", {
+                      count,
+                      formatted: formatNumber(count, i18next.resolvedLanguage),
+                    }),
+              icon: { kind: "monster", file: monster.icon },
+              target: { kind: "monster", monster },
+            },
+          ],
+        ];
       }
       case "card": {
         const card = file.cards[at];

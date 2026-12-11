@@ -25,15 +25,25 @@ const loot = Schema.decodeUnknownSync(LootFile)({
     { id: "bread", nameStringId: "2", category: "edibles", quest: false },
   ],
   tables: [
-    table("_monster__Giant", { _tag: "Creature", name: "Giant" }, [
-      stated("trophy", 4.17),
-      stated("bread", 95.83),
-    ]),
-    table("_monster__Wolf", { _tag: "Creature", name: "Wolf", nameStringId: "9" }, [
-      stated("trophy", 1),
-      stated("trophy_2", 2),
-      stated("bread", 7),
-    ]),
+    table(
+      "_monster__Giant",
+      {
+        _tag: "Creature",
+        name: "Giant",
+        bestiary: ["BE570000-00000000-00000000-00000001", "BE570000-00000000-00000000-00000002"],
+      },
+      [stated("trophy", 4.17), stated("bread", 95.83)],
+    ),
+    table(
+      "_monster__Wolf",
+      {
+        _tag: "Creature",
+        name: "Wolf",
+        nameStringId: "9",
+        bestiary: ["BE570000-00000000-00000000-00000002"],
+      },
+      [stated("trophy", 1), stated("trophy_2", 2), stated("bread", 7)],
+    ),
     table("q101_reward", { _tag: "Quest", quest: "q101" }, [stated("trophy", 1)]),
     table("q999_reward", { _tag: "Quest" }, [stated("trophy", 1)]),
     table("_store__smith", { _tag: "Shop" }, [stated("trophy", 1)]),
@@ -59,6 +69,14 @@ test("the trophy's ways: creatures with the game's chance and drops per kill, qu
         nameStringId: "9",
         odds: [{ _tag: "Unstated" }],
         rolls: { min: 1, max: 1 },
+      },
+    ],
+    // Each bestiary entry once, with every table of its templates that holds the item.
+    monsters: [
+      { entry: "BE570000-00000000-00000000-00000001", tables: ["_monster__Giant"] },
+      {
+        entry: "BE570000-00000000-00000000-00000002",
+        tables: ["_monster__Giant", "_monster__Wolf"],
       },
     ],
     manyCreatures: false,

@@ -26,6 +26,7 @@ import {
 } from "../open-app.ts";
 import { resultOption, serveSearch } from "../search-box.tsx";
 import { Effect, Schema } from "effect";
+import { AtomRegistry } from "effect/reactivity";
 import { Merchant, MerchantsFile } from "../../src/data/schema.ts";
 import { featureJson } from "../builders.ts";
 import { FIXTURE_SAVE, fixtureSaves, writeSave } from "../../tools/fixtures/save.ts";
@@ -48,7 +49,19 @@ import {
   SMITH,
 } from "./fixture.ts";
 import { clearSaves, PLAYER, SAVE_FILES, storeSave } from "../saves/save-fixture.ts";
-import { BESTIARY, bestiaryJson, MONSTERS, monstersJson, NEST, WOLVES } from "../monsters/data.ts";
+import {
+  BESTIARY,
+  bestiaryJson,
+  bestiaryWithDropsJson,
+  dropTables,
+  MONSTERS,
+  monstersJson,
+  NEST,
+  WOLVES,
+} from "../monsters/data.ts";
+import { knownBestiaryAtom } from "../../src/saves/save-view.ts";
+import { BESTIARY_BROWSER_FILES } from "../monsters/browser-fixture.ts";
+import { bestiary, WOLF } from "../monsters/data.ts";
 
 beforeEach(prepare);
 afterEach(async () => {
@@ -1762,6 +1775,111 @@ test("an agent opens a spawn's bestiary text and shows its spoilers", async () =
   await act({ ref: spoilers, action: "press" });
   await expect.element(card().getByText("They fear fire.")).toBeVisible();
   expect(duplicates()).toEqual([]);
+  const enlarge = fill(en.monster.pictureEnlarge, { name: "Fixture Wolf" });
+  expect(expectEveryoneNamed()).toContain(enlarge);
+  await act({ ref: enlarge, action: "press" });
+  const picture = page.getByRole("dialog", { name: "Fixture Wolf" });
+  await expect.element(picture).toBeVisible();
+  const closePicture = fill(en.monster.pictureCloseOf, { name: "Fixture Wolf" });
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([closePicture, "Fixture Wolf"]));
+  expect(duplicates()).toEqual([]);
+  await act({ ref: closePicture, action: "press" });
+  await expect.element(picture).not.toBeInTheDocument();
+  await act({ ref: enlarge, action: "press" });
+  await expect.element(picture).toBeVisible();
+  // The footer's Close is the dialog's own press, as in the other dialogs.
+  await act({ ref: "Fixture Wolf", action: "press", args: [en.monster.pictureClose] });
+  await expect.element(picture).not.toBeInTheDocument();
+});
+
+test("an agent filters the Bestiary, opens the monster view and follows its controls", async () => {
+  serve(BESTIARY_BROWSER_FILES);
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  const registry = AtomRegistry.make({
+    initialValues: [[knownBestiaryAtom, new Set([bestiary.entries[0]!.id])]],
+  });
+  onTestFinished(registry.mount(knownBestiaryAtom));
+  await openApp("/fixture-land?x=120&y=-40&res=0.5", registry);
+  await expect.element(page.getByRole("tab", { name: en.monster.browse.tab })).toBeVisible();
+  await act({ ref: en.layout.choose, action: "setValue", args: ["bestiary"] });
+  const browse = en.monster.browse;
+  const name = "Fixture Wolf";
+  const choose = fill(browse.choose, { name });
+  await expect.element(page.getByRole("button", { name: choose, exact: true })).toBeVisible();
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([
+      browse.nameFilter,
+      browse.family,
+      browse.weakness,
+      browse.region,
+      browse.levelFrom,
+      browse.levelTo,
+      browse.known,
+      choose,
+    ]),
+  );
+  expect(duplicates()).toEqual([]);
+  for (const [ref, value] of [
+    [browse.nameFilter, "wolf"],
+    [browse.family, "fixturebeasts"],
+    [browse.weakness, "sign:Igni"],
+    [browse.region, "other-land"],
+    [browse.levelFrom, 5],
+    [browse.levelTo, 6],
+  ] as const)
+    await act({ ref, action: "setValue", args: [value] });
+  await act({ ref: browse.known, action: "setChecked", args: [true] });
+  await expect.element(page.getByText("1 monster", { exact: true })).toBeVisible();
+  await act({ ref: choose, action: "press" });
+  const { view } = en.monster;
+  const heading = fill(view.heading, { name });
+  const panel = page.getByRole("region", { name: heading });
+  await expect.element(panel.getByRole("heading", { name: heading })).toBeVisible();
+  await expect.element(panel.getByRole("button", { name: view.fit })).toBeVisible();
+  const other = fill(view.region, { name: "Other Land", spawns: "1 spawn site" });
+  const entry = fill(en.monster.entryOf, { name: fill(view.detailsOf, { name }) });
+  const spoilers = fill(en.monster.spoilersOf, { name: fill(view.detailsOf, { name }) });
+  const close = fill(view.close, { heading });
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([view.fit, view.copy, other, entry, close]),
+  );
+  expect(duplicates()).toEqual([]);
+  await act({ ref: entry, action: "press" });
+  await expect
+    .element(panel.getByRole("button", { name: entry }))
+    .toHaveAttribute("aria-expanded", "false");
+  await act({ ref: entry, action: "press" });
+  await expect.element(panel.getByRole("button", { name: spoilers })).toBeVisible();
+  await act({ ref: spoilers, action: "press" });
+  await expect.element(panel.getByText("They fear fire.")).toBeVisible();
+  await act({ ref: view.fit, action: "press" }, { ref: view.copy, action: "press" });
+  await expect
+    .poll(() => new URL(write.mock.lastCall?.[0] ?? location.origin).searchParams.get("monster"))
+    .toBe(WOLF);
+  await act({ ref: other, action: "press" });
+  await expect.poll(() => location.pathname).toBe("/other-land");
+  await act({ ref: close, action: "press" });
+  await expect.poll(() => param("monster")).toBeNull();
+});
+
+test("an agent opens a spawn's shared view and chooses one monster search result", async () => {
+  serve(BESTIARY_BROWSER_FILES);
+  await openRegion(`/fixture-land?x=120&y=-40&res=0.5&sel=${WOLVES}`);
+  const name = "Fixture Wolf";
+  const showAll = fill(en.monster.showAll, { name });
+  await act({ ref: showAll, action: "press" });
+  const heading = fill(en.monster.view.heading, { name });
+  const close = fill(en.monster.view.close, { heading });
+  await expect.element(page.getByRole("region", { name: heading })).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  await act({ ref: close, action: "press" });
+  await act({ ref: en.search.label, action: "setValue", args: ["wolf"] });
+  await expect
+    .element(page.getByRole("option", { name: "Fixture Wolf, 2 spawn sites" }))
+    .toBeVisible();
+  await act({ ref: en.search.label, action: "setValue", args: ["monster:0"] });
+  await expect.poll(() => param("monster")).toBe(WOLF);
+  expect(param("sel")).toBeNull();
 });
 
 test("an agent can open same-named nest spawns, monster entries, items and contracts", async () => {
@@ -1841,4 +1959,29 @@ test("an agent can open same-named nest spawns, monster entries, items and contr
   });
   await act({ ref: contract, action: "press" });
   await expect.poll(() => param("quest")).toBe(wolf.quests[0]);
+});
+
+test("an agent opens a monster that drops an item from the item's view, each name once", async () => {
+  const loot = CATALOG_FILES[LOOT_REQUEST] as { tables: ReadonlyArray<unknown> };
+  serve({
+    ...CATALOG_FILES,
+    [`/${BESTIARY}`]: bestiaryWithDropsJson,
+    [LOOT_REQUEST]: { ...loot, tables: [...loot.tables, ...dropTables] },
+  });
+  await openApp("/fixture-land?item=9000702");
+  const wolf = fill(en.items.monsterShow, { name: "Fixture Wolf" });
+  const drowner = fill(en.items.monsterShow, { name: "FixtureDrowner" });
+  await expect.element(page.getByRole("button", { name: wolf })).toBeVisible();
+  const labels = expectEveryoneNamed();
+  expect(labels).toContain(wolf);
+  expect(labels).toContain(drowner);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: wolf, action: "press" });
+  await expect.poll(() => param("monster")).toBe(WOLF);
+  await expect
+    .element(
+      page.getByRole("heading", { name: fill(en.monster.view.heading, { name: "Fixture Wolf" }) }),
+    )
+    .toBeVisible();
+  expect(duplicates()).toEqual([]);
 });

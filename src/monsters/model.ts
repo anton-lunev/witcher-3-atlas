@@ -1,5 +1,6 @@
 // No browser import: the unit tests run this module in Node.
 import { memoize } from "effect/Function";
+import type { TFunction } from "i18next";
 import { entriesAtLevel } from "../data/loot-contents.ts";
 import { plainGameText, textOf } from "../data/names.ts";
 import type {
@@ -18,6 +19,7 @@ import type {
   MonstersFile,
   StringsFile,
 } from "../data/schema.ts";
+import { formatNumber } from "../i18n/numbers.ts";
 import type { TipItem } from "../ui/ItemList.tsx";
 
 const catalogById = memoize(
@@ -63,9 +65,13 @@ export const familyOf = (
   entry?.family === undefined ? undefined : index.file.families[entry.family];
 
 // The entry's name, else its script tag, which is all an entry without English text has.
-export function entryName(entry: BestiaryEntry, strings: StringsFile | undefined): string {
+export function entryName(
+  entry: BestiaryEntry,
+  strings: StringsFile | undefined,
+  fallback = entry.tag,
+): string {
   const text = textOf(strings, entry.nameStringId);
-  return text === undefined ? entry.tag : plainGameText(text);
+  return text === undefined ? fallback : plainGameText(text);
 }
 
 export function familyName(
@@ -150,6 +156,28 @@ export interface LevelRange {
 
 export const levelOf = (entry: MonsterSpawn["entries"][number]): LevelRange | undefined =>
   entry.level === undefined ? undefined : { level: entry.level, levelMax: entry.levelMax };
+
+export const entryLevel = ({ levels }: BestiaryEntry): LevelRange | undefined =>
+  levels === undefined ? undefined : { level: levels.min, levelMax: levels.max };
+
+export function levelLabel(
+  { level, levelMax }: LevelRange,
+  t: TFunction,
+  language: string,
+): string {
+  const min = formatNumber(level, language);
+  return levelMax === undefined || levelMax === level
+    ? min
+    : t("catalog.range", { min, max: formatNumber(levelMax, language) });
+}
+
+// The level enemy upscaling gives against the player's level P: max(base, P), exact for the
+// common ability level 1 (docs/data-sources.md, Bestiary, Level). Undefined when P raises nothing.
+export function upscaledLevel(level: LevelRange, player: number): LevelRange | undefined {
+  if (player <= level.level) return undefined;
+  const highest = Math.max(level.levelMax ?? level.level, player);
+  return { level: player, levelMax: highest === player ? undefined : highest };
+}
 
 export interface Drops {
   readonly guaranteed: ReadonlyArray<LootEntry>;

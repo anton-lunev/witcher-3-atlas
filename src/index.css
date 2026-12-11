@@ -143,6 +143,8 @@
   --spacing-w3-side-panel: 20rem;
   --spacing-w3-viewport-inner: calc(100vw - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-dialog-height: calc(100dvh - 2 * var(--spacing-w3-edge-gutter));
+  /* The dialog less its title, padding and footer: docs/ui.md 6.28, Picture. */
+  --spacing-w3-picture: calc(var(--spacing-w3-dialog-height) - 11rem);
   --spacing-w3-journal-right: 46px;
   /* Section 6.19: the slim corner column (40 px) and its 16 px right inset, plus the 10 px gutter. */
   --spacing-w3-corner-clearance: calc(--spacing(14) + var(--spacing-w3-edge-gutter));

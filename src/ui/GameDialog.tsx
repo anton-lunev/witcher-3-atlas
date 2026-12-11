@@ -4,12 +4,14 @@ import { GameSymbol } from "./gameUi.tsx";
 
 export function GameDialogPanel(props: {
   readonly className?: string;
+  // A dialog over the map that shows art takes the glass instead (docs/ui.md 6.28, Picture).
+  readonly fill?: string;
   readonly title: ReactNode;
   readonly children: ReactNode;
 }): ReactNode {
   return (
     <div className={`pt-0.5 ${props.className ?? ""}`}>
-      <div className={`${DIALOG_FILL} w3-frame-dialog relative text-w3-dialog-text`}>
+      <div className={`${props.fill ?? DIALOG_FILL} w3-frame-dialog relative text-w3-dialog-text`}>
         <div className="pointer-events-none absolute inset-x-0 -top-0.5 overflow-hidden">
           <GameSymbol name="dialogHeader" className="relative left-1/2 -translate-x-1/2" />
         </div>

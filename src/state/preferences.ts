@@ -65,7 +65,7 @@ export const placeNamesAtom = Atom.kvs({
 
 // The left panel's tab, Filters, Quest journal, Gwent cards or Items, on the desktop and in the
 // sheet (docs/ui.md section 9.2).
-export const LeftTab = Schema.Literals(["filters", "quests", "gwent", "items"]);
+export const LeftTab = Schema.Literals(["filters", "quests", "gwent", "items", "bestiary"]);
 export type LeftTab = typeof LeftTab.Type;
 export const leftTabAtom = Atom.kvs({
   runtime,
@@ -207,6 +207,27 @@ export const hideOwnedCardsAtom = Atom.kvs({
 });
 
 export const cardFilterAtom = Atom.make("").pipe(Atom.keepAlive);
+
+// The Bestiary tab's filters, kept for the visit only like the Items tab's (docs/ui.md 6.29).
+export interface BestiaryFilters {
+  readonly query: string;
+  readonly family: string;
+  readonly weakness: string;
+  readonly region: string;
+  readonly from: number | null;
+  readonly to: number | null;
+  readonly knownOnly: boolean;
+}
+export const NO_BESTIARY_FILTERS: BestiaryFilters = {
+  query: "",
+  family: "all",
+  weakness: "all",
+  region: "all",
+  from: null,
+  to: null,
+  knownOnly: false,
+};
+export const bestiaryBrowseAtom = Atom.make(NO_BESTIARY_FILTERS).pipe(Atom.keepAlive);
 
 // The Items tab's tools, kept for the visit only (docs/ui.md section 6.25).
 export const itemBrowseAtom = Atom.make<BrowseFilters>(NO_FILTERS).pipe(Atom.keepAlive);

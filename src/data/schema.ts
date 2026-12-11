@@ -1191,6 +1191,7 @@ export const BestiaryEntry = Schema.Struct({
   // Contracts that name the entry (`huntingQuestPath`, `monsterShortcut`), titled in `quests`.
   quests: Schema.Array(QuestId),
   expansion: Expansion,
+  levels: Schema.optionalKey(CountRange),
   // How many spawns each region places, for the tab and the search row.
   regions: Schema.Array(Schema.Struct({ region: RegionId, spawns: Schema.Natural })),
   source: SourceRef,
@@ -1539,7 +1540,7 @@ export type SearchCard = typeof SearchCard.Type;
 // when the map places it nowhere (absent before 2026-12-11).
 export const SearchMonster = Schema.Struct({
   entry: BestiaryId,
-  nameStringId: StringId,
+  nameStringId: Schema.optionalKey(StringId),
   icon: Schema.optionalKey(BestiaryArtFile),
   spawns: Schema.Array(
     Schema.Struct({ region: Schema.Natural, count: Schema.Int.check(Schema.isGreaterThan(0)) }),
