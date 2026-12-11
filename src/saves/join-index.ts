@@ -53,12 +53,14 @@ function herbKeys(file: HerbsFile): ReadonlyArray<string | undefined> {
 }
 
 export function buildJoinIndex(sources: JoinSources): SaveJoinIndex {
+  const herbTagged = new Set(
+    sources.entry.regions.flatMap(({ id, herbTags }) => (herbTags === true ? [id] : [])),
+  );
   const featuresByTag = new Map<string, Array<SavePin>>();
   const containersByTag = new Map<string, string>();
   const herbsByTag = new Map<string, string>();
   const quests = new Set<QuestId>();
   const objectives = new Set<ObjectiveId>();
-  const herbRegions = new Set<string>();
   const shippedTags = new Map(
     (sources.completionKeys?.regions ?? []).flatMap(({ region, tags }) =>
       tags === undefined ? [] : [[region, tags] as const],
@@ -85,8 +87,7 @@ export function buildJoinIndex(sources: JoinSources): SaveJoinIndex {
       }
     }
     const herbs = region.herbs;
-    if (herbs?.tags !== undefined) {
-      herbRegions.add(region.id);
+    if (herbs?.tags !== undefined && herbTagged.has(region.id)) {
       const keys = herbKeys(herbs);
       herbs.tags.forEach((tag, row) => {
         const key = keys[row];
@@ -108,6 +109,6 @@ export function buildJoinIndex(sources: JoinSources): SaveJoinIndex {
       (sources.gwent?.cards ?? []).map(({ index, id }) => [index, id]),
     ),
     regionsByWorld: regionsByWorld(sources.entry),
-    evidence: saveEvidence(herbRegions),
+    evidence: saveEvidence(sources.entry),
   };
 }

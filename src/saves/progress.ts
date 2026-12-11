@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect";
 import {
+  type AtlasEntry,
   type GwentCardId,
   ObjectiveId,
   PlaythroughId,
@@ -146,8 +147,12 @@ export interface SaveJoinIndex {
 }
 
 // Feature IDs are `<region>/<pinType>/…`, merchants' too, so a key names its pin type.
-// `herbRegions`: the regions whose herbs carry IdTags.
-export function saveEvidence(herbRegions: ReadonlySet<string>): (key: string) => boolean {
+// Herbs count only in the regions atlas.json marks `herbTags`: the join and the shown progress
+// read the same flag.
+export function saveEvidence(entry: Pick<AtlasEntry, "regions">): (key: string) => boolean {
+  const herbRegions = new Set<string>(
+    entry.regions.flatMap(({ id, herbTags }) => (herbTags === true ? [id] : [])),
+  );
   return (key) => {
     const colon = key.indexOf(":");
     const kind = key.slice(0, colon);
@@ -380,15 +385,29 @@ export function showProgress(
   evidence: (key: string) => boolean,
 ): Progress {
   if (choice.mode === "manual" || source === undefined) return manual;
-  const entries: Record<string, Progress["entries"][string]> = {};
-  for (const [key, entry] of Object.entries(manual.entries)) {
-    if (!evidence(key)) entries[key] = entry;
-  }
+  const entries = untracked(manual, evidence);
   for (const [key, state] of Object.entries(source.entries)) {
     if (evidence(key)) entries[key] = { save: { source: "save", state: shownState(state) } };
   }
   return { version: 1, entries };
 }
+
+const untracked = (manual: Progress, evidence: (key: string) => boolean) => {
+  const entries: Record<string, Progress["entries"][string]> = {};
+  for (const [key, entry] of Object.entries(manual.entries)) {
+    if (!evidence(key)) entries[key] = entry;
+  }
+  return entries;
+};
+
+// While the stored source is still being read, save-tracked keys show nothing yet, so no manual
+// mark shows and then flips once the source arrives.
+export const showProgressLoading = (
+  manual: Progress,
+  choice: SaveChoice,
+  evidence: (key: string) => boolean,
+): Progress =>
+  choice.mode === "manual" ? manual : { version: 1, entries: untracked(manual, evidence) };
 
 export const savedStateOf = (source: SaveSource | undefined, key: string): SaveState | undefined =>
   source?.entries[key];

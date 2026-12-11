@@ -300,12 +300,17 @@ export function validateDist(
     } else if (containers !== undefined) {
       problems.add(`containers require a containerFloors file in ${region.manifest}`);
     }
+    let herbTags = false;
     if (herbs !== undefined) {
       const name = posix.join(manifestDir, herbs);
-      for (const kind of readManifest(name, decodeHerbs)?.kinds ?? []) {
+      const herbsFile = readManifest(name, decodeHerbs);
+      herbTags = herbsFile?.tags !== undefined;
+      for (const kind of herbsFile?.kinds ?? []) {
         for (const table of kind.tables) requireTable(name, table);
       }
     }
+    // A save tracks herbs only where they carry IdTags; atlas.json says so before any herbs file loads.
+    if ((region.herbTags === true) !== herbTags) problems.add(`herbTags: ${region.id}`);
     const containerCounts: Array<number | undefined> = [];
     let featuredFile: ContainersFile | undefined;
     for (const file of [containers, featuredContainers]) {

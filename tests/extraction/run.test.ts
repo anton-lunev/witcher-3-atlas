@@ -149,6 +149,8 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
           "levels/fixture_land/fixture_land.w2w",
           "levels/fixture_land_winter/fixture_land.w2w",
         ],
+        // Its herbs file carries IdTags, so a save tracks its herbs.
+        herbTags: true,
       },
     ],
     locales: [

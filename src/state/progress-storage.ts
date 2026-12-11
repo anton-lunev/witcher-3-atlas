@@ -3,7 +3,12 @@ import { Effect } from "effect";
 import { KeyValueStore } from "effect/persistence/KeyValueStore";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { entryAtom } from "../data/atlas-data.ts";
-import { saveEvidence, showProgress, splitProgress } from "../saves/progress.ts";
+import {
+  saveEvidence,
+  showProgress,
+  showProgressLoading,
+  splitProgress,
+} from "../saves/progress.ts";
 import {
   pinnedChoiceOf,
   rejoinAtom,
@@ -33,6 +38,7 @@ const hasSaveEntries = (progress: Progress): boolean =>
 
 // Save entries in atlas.progress, which only an import before 2026-12-11 wrote, move to a
 // "From a progress file" source once, under the progress lock; the manual parts stay.
+// Locks are always taken atlas.progress first, then atlas.saveSource, so two tabs never deadlock.
 const migrate = (
   store: KeyValueStore,
   onPinned: (choice: ReturnType<typeof pinnedChoiceOf>) => void,
@@ -96,14 +102,10 @@ export const progressStorageAtom = Atom.make((get) => {
 
 export const manualProgressAtom = Atom.map(progressStorageAtom, (storage) => storage.progress);
 
-// Herbs carry IdTags in the same extracts that list region worlds (both from 2026-12-11), and
-// atlas.json is at hand before any herbs file is.
+// atlas.json's herbTags flag, read the same way by the join (src/saves/join-index.ts).
 export const saveEvidenceAtom = Atom.make((get) => {
   const entry = get(entryAtom);
-  const regions = AsyncResult.isSuccess(entry) ? entry.value.regions : [];
-  return saveEvidence(
-    new Set(regions.flatMap(({ id, worlds }) => (worlds === undefined ? [] : [id]))),
-  );
+  return saveEvidence({ regions: AsyncResult.isSuccess(entry) ? entry.value.regions : [] });
 });
 
 // What shows: the save decides the kinds it gives evidence for while it is chosen, the manual
@@ -111,11 +113,16 @@ export const saveEvidenceAtom = Atom.make((get) => {
 export const progressAtom = Atom.make((get) => {
   get.mount(rejoinAtom);
   const source = get(saveSourceAtom);
+  const manual = get(manualProgressAtom);
+  const choice = get(saveChoiceAtom);
+  const evidence = get(saveEvidenceAtom);
+  if (AsyncResult.isInitial(source)) return showProgressLoading(manual, choice, evidence);
+  // An unreadable IndexedDB shows the manual marks.
   return showProgress(
-    get(manualProgressAtom),
+    manual,
     AsyncResult.isSuccess(source) ? source.value : undefined,
-    get(saveChoiceAtom),
-    get(saveEvidenceAtom),
+    choice,
+    evidence,
   );
 });
 

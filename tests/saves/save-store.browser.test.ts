@@ -1,11 +1,13 @@
-import { clear, get } from "idb-keyval";
+import { clear, get, set } from "idb-keyval";
 import { Effect, Schema } from "effect";
 import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
-import { beforeEach, expect, test } from "vitest";
-import { PlaythroughId } from "../../src/data/schema.ts";
-import { PROGRESS_FILE_SOURCE, type SaveSource } from "../../src/saves/progress.ts";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { PlaythroughId, SaveSnapshot } from "../../src/data/schema.ts";
+import { PROGRESS_FILE_SOURCE, SaveSource } from "../../src/saves/progress.ts";
 import {
   addImportedSave,
+  clearProgressFileAtom,
+  storeProgressFileSave,
   forgetSaveProgressAtom,
   IMPORTED_LIMIT,
   importedSavesAtom,
@@ -14,6 +16,8 @@ import {
   saveSourceAtom,
   writeSaveSourceAtom,
 } from "../../src/saves/save-store.ts";
+import { featureJson } from "../builders.ts";
+import { serve, urlOf } from "../browser.ts";
 import { found, PROGRESS_KEY } from "../../src/state/progress-model.ts";
 import { progressAtom, progressStorageAtom } from "../../src/state/progress-storage.ts";
 
@@ -77,6 +81,9 @@ beforeEach(async () => {
   localStorage.clear();
   await clear();
 });
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 test("the save source survives a reload and shows before any folder access", async () => {
   localStorage.setItem(PROGRESS_KEY, MANUAL);
@@ -98,10 +105,16 @@ test("the save source survives a reload and shows before any folder access", asy
 test("a write in one tab refreshes another", async () => {
   const one = AtomRegistry.make();
   const other = AtomRegistry.make();
-  await settled(other, saveSourceAtom);
+  // Mounted across the write: only the BroadcastChannel message can make it read again.
+  const unmount = other.mount(saveSourceAtom);
+  await expect.poll(() => AsyncResult.isSuccess(other.get(saveSourceAtom))).toBe(true);
   await call(one, writeSaveSourceAtom, source("QuickSave_1.sav"));
-  const seen = await settled(other, saveSourceAtom, (value) => value !== undefined);
-  expect(seen?.label.file).toBe("QuickSave_1.sav");
+  const fileOf = () => {
+    const result = other.get(saveSourceAtom);
+    return AsyncResult.isSuccess(result) ? result.value?.label.file : undefined;
+  };
+  await expect.poll(fileOf).toBe("QuickSave_1.sav");
+  unmount();
 });
 
 test("a playthrough switch writes the new source in place of the old one", async () => {
@@ -185,4 +198,122 @@ test("Forget save progress clears the save source and the imported saves, and ke
   expect(await get(SAVE_SOURCE_KEY)).toBeUndefined();
   expect(registry.get(saveChoiceAtom)).toEqual({ mode: "latest" });
   expect(localStorage.getItem(PROGRESS_KEY)).toBe(MANUAL);
+});
+
+test("Replace with no save entries clears the progress-file source it was showing", async () => {
+  await run(
+    storeProgressFileSave({
+      save: { "quest:Q": "completed" },
+      label: undefined,
+      replace: false,
+      atlasBuild: "build-1",
+      now: 1,
+      activate: "always",
+    }),
+  );
+  await run(addImportedSave(source("ManualSave_1.sav")));
+  const registry = AtomRegistry.make();
+  registry.set(saveChoiceAtom, {
+    mode: "pinned",
+    file: PROGRESS_FILE_SOURCE,
+    modified: 1,
+    size: 0,
+  });
+  await call(registry, clearProgressFileAtom, undefined);
+  expect(await get(SAVE_SOURCE_KEY)).toBeUndefined();
+  const imported = await settled(registry, importedSavesAtom);
+  expect(imported.map(({ label }) => label.file)).toEqual(["ManualSave_1.sav"]);
+  expect(registry.get(saveChoiceAtom)).toEqual({ mode: "latest" });
+});
+
+// A served atlas whose build differs from the stored source's: one region, one signpost.
+const MANIFEST_PATH = "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
+const FEATURES_URL = "/data/regions/fixture-land/features.dddddddddddddddd.json";
+const ATLAS = {
+  "/atlas.json": {
+    schemaVersion: 1,
+    gameBuild: "0.0.0.1",
+    regions: [
+      {
+        id: "fixture-land",
+        manifest: MANIFEST_PATH,
+        nameStringIds: [],
+        worlds: ["levels/fixture/fixture.w2w"],
+      },
+    ],
+    locales: [],
+    coverage: "data/coverage.cccccccccccccccc.json",
+    legend: "data/legend.eeeeeeeeeeeeeeee.json",
+  },
+  [`/${MANIFEST_PATH}`]: {
+    id: "fixture-land",
+    gameWorld: "fixture_land",
+    bounds: { minX: -256, minY: -256, maxX: 256, maxY: 256 },
+    layers: [],
+    controlPoints: [],
+    files: { features: "features.dddddddddddddddd.json" },
+  },
+  [FEATURES_URL]: { region: "fixture-land", features: [featureJson("crossing", "RoadSign")] },
+};
+const BUILD_B = "0.0.0.1/manifest.aaaaaaaaaaaaaaaa.json";
+const SIGNPOST = "feature:fixture-land/RoadSign/crossing";
+const joined = (file: string, syncedAt: number, discovered: ReadonlyArray<string>) =>
+  source(file, {
+    atlasBuild: "build-A",
+    syncedAt,
+    label: { ...source("").label, file, modified: syncedAt },
+    entries: {},
+    snapshot: Schema.decodeSync(SaveSnapshot)({
+      saveVersion: 68,
+      playthrough: "0123456789abcdef",
+      world: "levels/fixture/fixture.w2w",
+      player: { x: 0, y: 0, z: 0, yaw: 0 },
+      known: [],
+      discovered: [...discovered],
+      disabled: [],
+      journal: [],
+      opened: [],
+      gwent: [],
+    }),
+  });
+const storedSource = async () => {
+  const value = await get(SAVE_SOURCE_KEY);
+  return value === undefined ? undefined : Schema.decodeUnknownSync(SaveSource)(value);
+};
+
+test("a source joined under another build is joined again from its snapshot and written back", async () => {
+  serve(ATLAS);
+  const registry = AtomRegistry.make();
+  await call(registry, writeSaveSourceAtom, joined("AutoSave_1.sav", 1, ["crossing"]));
+  registry.mount(progressAtom);
+  await expect.poll(async () => (await storedSource())?.atlasBuild).toBe(BUILD_B);
+  expect((await storedSource())?.entries).toEqual({ [SIGNPOST]: "discovered" });
+  await expect.poll(() => found(registry.get(progressAtom), SIGNPOST)).toBe(true);
+});
+
+test("a re-join never overwrites a newer source written meanwhile", async () => {
+  let release = (): void => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const answer = serve(ATLAS).getMockImplementation()!;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    if (urlOf(input) === FEATURES_URL) await gate;
+    return answer(input, init);
+  });
+  const registry = AtomRegistry.make();
+  await call(registry, writeSaveSourceAtom, joined("AutoSave_1.sav", 1, ["crossing"]));
+  registry.mount(progressAtom);
+  await expect
+    .poll(() => vi.mocked(fetch).mock.calls.some(([input]) => urlOf(input) === FEATURES_URL))
+    .toBe(true);
+  // Another tab writes a newer save while the re-join waits for the region files; its message
+  // has not arrived, so only the re-join's own check keeps the newer save.
+  await set(SAVE_SOURCE_KEY, Schema.encodeSync(SaveSource)(joined("AutoSave_2.sav", 2, [])));
+  release();
+  await expect.poll(async () => (await storedSource())?.atlasBuild).toBe(BUILD_B);
+  const stored = await storedSource();
+  expect(stored?.label.file).toBe("AutoSave_2.sav");
+  expect(stored?.syncedAt).toBe(2);
+  expect(stored?.entries).toEqual({});
 });

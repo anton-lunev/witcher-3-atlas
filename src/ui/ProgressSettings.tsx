@@ -15,7 +15,11 @@ import {
 import { formatNumber } from "../i18n/numbers.ts";
 import type { AtlasEntry } from "../data/schema.ts";
 import { progressFileOf, splitProgress } from "../saves/progress.ts";
-import { saveSourceAtom, storeProgressFileAtom } from "../saves/save-store.ts";
+import {
+  clearProgressFileAtom,
+  saveSourceAtom,
+  storeProgressFileAtom,
+} from "../saves/save-store.ts";
 import { validateImportAtom } from "../state/progress-import.ts";
 import { atlasBuildOf, decodeProgressFile, mergeProgress } from "../state/progress-model.ts";
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
@@ -81,6 +85,7 @@ function ProgressDialog({
   const resettable = edit !== undefined && storage.resettable;
   const validate = useAtomSet(validateImportAtom, { mode: "promise" });
   const storeSave = useAtomSet(storeProgressFileAtom, { mode: "promise" });
+  const clearProgressFile = useAtomSet(clearProgressFileAtom, { mode: "promise" });
   const sourceResult = useAtomValue(saveSourceAtom);
   const source = AsyncResult.isSuccess(sourceResult) ? sourceResult.value : undefined;
   const fileHint = useId();
@@ -134,7 +139,7 @@ function ProgressDialog({
           atlasBuild: incoming.atlasBuild,
           now: Date.now(),
         });
-      }
+      } else if (replace) await clearProgressFile();
       setFiles([]);
       setStatus({
         kind: "imported",

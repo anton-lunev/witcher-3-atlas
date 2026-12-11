@@ -258,3 +258,27 @@ export const storeProgressFileAtom = Atom.fn(
       Effect.sync(() => get.set(saveChoiceAtom, pinnedChoiceOf(source))),
     ),
 );
+
+// Replace with a file that has no save entries: the "From a progress file" source goes, and if it
+// was the one shown the choice falls back to the latest save.
+export const clearProgressFileSave = locked(
+  Effect.gen(function* () {
+    const imported = yield* readImported;
+    const rows = imported
+      .filter((row) => !isProgressFileSource(row))
+      .map((row) => encodeSource(row));
+    if (rows.length !== imported.length) yield* attempt(() => idbSet(IMPORTED_SAVES_KEY, rows));
+    const active = yield* readSource;
+    const cleared = active !== undefined && isProgressFileSource(active);
+    if (cleared) yield* attempt(() => del(SAVE_SOURCE_KEY));
+    return cleared;
+  }),
+);
+
+export const clearProgressFileAtom = Atom.fn((_: void, get) =>
+  Effect.tap(clearProgressFileSave, (cleared) =>
+    Effect.sync(() => {
+      if (cleared) get.set(saveChoiceAtom, { mode: "latest" });
+    }),
+  ),
+);

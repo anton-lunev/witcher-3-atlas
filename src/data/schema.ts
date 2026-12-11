@@ -1487,6 +1487,9 @@ export const AtlasEntry = Schema.Struct({
       // The depot paths of the region's world files, sorted, as a save's `worldInfo/world` names
       // one with `/` for `\`. Absent in extracts before 2026-12-11.
       worlds: Schema.optionalKey(Schema.Array(Schema.String)),
+      // True when the region's herbs file carries IdTags, so a save tracks its herbs. Absent in
+      // extracts before 2026-12-11 and for a region without herbs.
+      herbTags: Schema.optionalKey(Schema.Literal(true)),
     }),
   ),
   locales: Schema.Array(

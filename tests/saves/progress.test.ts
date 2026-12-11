@@ -19,7 +19,9 @@ import {
   type SaveChoice,
   type SaveJoinIndex,
   savedStateOf,
+  saveEvidence,
   showProgress,
+  showProgressLoading,
   splitProgress,
 } from "../../src/saves/progress.ts";
 import { regionOfWorld, regionsByWorld } from "../../src/saves/worlds.ts";
@@ -31,27 +33,30 @@ import {
 } from "../../src/state/progress-model.ts";
 
 const WORLD = "levels/land/land.w2w";
-const entry = Schema.decodeSync(AtlasEntry)({
-  schemaVersion: 1,
-  gameBuild: "test",
-  regions: [
-    {
-      id: "land",
-      manifest: "data/regions/land/manifest.0.json",
-      nameStringIds: [],
-      worlds: [WORLD],
-    },
-    {
-      id: "winter",
-      manifest: "data/regions/winter/manifest.0.json",
-      nameStringIds: [],
-      worlds: ["levels/winter/a.w2w", "levels/winter/b.w2w"],
-    },
-  ],
-  locales: [],
-  coverage: "coverage.json",
-  legend: "legend.json",
-});
+const entryOf = (herbTags: boolean) =>
+  Schema.decodeSync(AtlasEntry)({
+    schemaVersion: 1,
+    gameBuild: "test",
+    regions: [
+      {
+        id: "land",
+        manifest: "data/regions/land/manifest.0.json",
+        nameStringIds: [],
+        worlds: [WORLD],
+        ...(herbTags ? { herbTags: true } : {}),
+      },
+      {
+        id: "winter",
+        manifest: "data/regions/winter/manifest.0.json",
+        nameStringIds: [],
+        worlds: ["levels/winter/a.w2w", "levels/winter/b.w2w"],
+      },
+    ],
+    locales: [],
+    coverage: "coverage.json",
+    legend: "legend.json",
+  });
+const entry = entryOf(true);
 const completionKeys = Schema.decodeSync(CompletionKeysFile)({
   regions: [
     {
@@ -83,9 +88,11 @@ const quest = Schema.decodeSync(QuestId);
 const objective = Schema.decodeSync(ObjectiveId);
 const card = Schema.decodeSync(GwentCardId);
 
-const joinIndex = (tagged = true): SaveJoinIndex => ({
+// `flagged`: atlas.json marks the region's herbs as tagged; it follows the herbs file unless a
+// test sets it apart.
+const joinIndex = (tagged = true, flagged = tagged): SaveJoinIndex => ({
   ...buildJoinIndex({
-    entry,
+    entry: entryOf(flagged),
     completionKeys,
     gwent: undefined,
     regions: [{ id: entry.regions[0]!.id, herbs: herbs(tagged) }],
@@ -221,6 +228,24 @@ test("herbs without IdTags are neither evidenced nor counted as unmatched", () =
   expect(source.unmatched.containers).toBe(0);
   const shown = showProgress(progress({ [HERB_1]: MARK }), source, latest, index.evidence);
   expect(found(shown, HERB_1)).toBe(true);
+});
+
+test("herbs count only where atlas.json marks them tagged, for the join and the evidence alike", () => {
+  const index = joinIndex(true, false);
+  expect(index.evidence(HERB_1)).toBe(false);
+  expect(index.herbsByTag.size).toBe(0);
+  expect(saveEvidence(entryOf(false))(HERB_1)).toBe(false);
+  expect(saveEvidence(entryOf(true))(HERB_1)).toBe(true);
+});
+
+test("while the source loads, save-tracked keys show nothing; manual mode shows marks at once", () => {
+  const index = joinIndex();
+  const merchant = "feature:land/Blacksmith/smith";
+  const manual = progress({ "quest:Q": MARK, [merchant]: MARK });
+  const loading = showProgressLoading(manual, latest, index.evidence);
+  expect(found(loading, "quest:Q")).toBe(false);
+  expect(found(loading, merchant)).toBe(true);
+  expect(showProgressLoading(manual, { mode: "manual" }, index.evidence)).toBe(manual);
 });
 
 test("the save wins where it has evidence; the manual mark decides elsewhere", () => {
