@@ -455,6 +455,24 @@ test("a notice board under a quest's start keeps its card, which links the quest
   await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
 });
 
+test("a tall tracker scrolls inside its frame above Map layers on a short desktop", async () => {
+  await page.viewport(1024, 520);
+  localStorage.setItem("atlas.leftTab", '"filters"');
+  serveLongQuest();
+  await open(`/fixture-land?quest=${Q1}`);
+  const tracker = page.getByRole("region", { name: en.quests.tracker });
+  const layers = page.getByRole("button", { name: en.filters.layers });
+  const showAll = tracker.getByRole("button", { name: en.quests.showAll });
+  await expect.element(showAll).toBeInTheDocument();
+  await quiet();
+  const frame = bounds(tracker.element());
+  expect(bounds(layers.element()).top - frame.bottom).toBe(10);
+  expect(bounds(showAll.element()).bottom).toBeGreaterThan(frame.bottom);
+  showAll.element().focus();
+  await expect.poll(() => bounds(showAll.element()).bottom).toBeLessThanOrEqual(frame.bottom);
+  expect(tracker.element().scrollTop).toBe(0);
+});
+
 test("the desktop tracker keeps its right anchor and leaves the legend's focus room clear", async () => {
   await page.viewport(1024, 768);
   localStorage.setItem("atlas.leftTab", '"filters"');

@@ -55,7 +55,7 @@ test("on a desktop the hidden tabs stay in the page under a hidden Activity, out
 test("a tab opens as it was left: the journal's groups, the Gwent decks and its scroll position", async () => {
   localStorage.setItem("atlas.legendOpen", "true");
   // With the first deck collapsed the fixture needs a short panel to scroll (docs/ui.md §9.2).
-  await page.viewport(1280, 340);
+  await page.viewport(1280, 312);
   await openRegion("/fixture-land");
   await tab(en.quests.heading).click();
   const group = journal().getByRole("button", { expanded: true }).first();

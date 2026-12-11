@@ -2,7 +2,7 @@ import { useEffect } from "react";
 
 // A place card and the quest tracker both reach for the top right of a short window. Where their
 // columns meet, the card is told where the tracker ends and its max-height keeps below it
-// (docs/ui.md section 6.13); the card's body scrolls, the tracker's rows do not.
+// (docs/ui.md section 6.13). The tracker scrolls only when it runs out of room above the corner.
 export const TRACKER_BOTTOM = "--tracker-bottom";
 
 export function useTrackerClearance(tracker: HTMLElement | null, card: HTMLElement | null): void {

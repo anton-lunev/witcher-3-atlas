@@ -625,6 +625,7 @@ function RegionPage(): ReactNode {
       : panelTab;
   const shownTab: PanelTab = cardKey !== undefined && cardFront ? "card" : leftTab;
   const raised = layout === "side" || snap !== PEEK;
+  const sheetFull = layout === "sheet" && snap !== PEEK && snap !== HALF;
   const desktopPanelOpen = panelOpen && !viewOpen;
   const bestiaryShown = desktop
     ? desktopPanelOpen && leftTab === "bestiary"
@@ -1801,7 +1802,7 @@ function RegionPage(): ReactNode {
           data-map-cover="left"
           className={`${PART} lg:top-32 lg:left-15 lg:w-(--spacing-w3-legend-wide)`}
         >
-          {sourcePanel("max-h-w3-legend-desktop overflow-y-auto overscroll-y-contain")}
+          {sourcePanel("max-h-w3-source-desktop overflow-y-auto overscroll-y-contain")}
         </div>
       )}
       {/* While a view shows, its panel takes the tabs' place (docs/ui.md 6.22); hidden
@@ -1976,10 +1977,10 @@ function RegionPage(): ReactNode {
     );
   const phoneAfter = (
     <>
-      {tracker === null ? null : (
+      {tracker === null || sheetFull ? null : (
         <div
           data-map-cover="top"
-          className="pointer-events-none absolute right-2.5 z-15 flex flex-col sheet:top-w3-top-row sheet:max-h-[40svh] sheet:max-w-[calc(100%-5.25rem)] side:top-2.5 side:max-h-[60svh] side:max-w-[calc(100%-var(--spacing-w3-side-panel)-5.25rem)]"
+          className="pointer-events-none absolute right-16 z-15 flex w3-phone-tracker flex-col sheet:top-w3-top-row sheet:max-w-[calc(100%-5.25rem)] side:top-2.5 side:max-w-[calc(100%-var(--spacing-w3-side-panel)-5.25rem)]"
         >
           {tracker}
         </div>
@@ -2189,7 +2190,7 @@ function RegionPage(): ReactNode {
             cardAtom={cardBoxAtom}
             shortcuts={helpButton}
             desktop={desktop}
-            sheetFull={layout === "sheet" && snap !== PEEK && snap !== HALF}
+            sheetFull={sheetFull}
             zoomKeys={{ in: ariaKeys(["zoomIn"]), out: ariaKeys(["zoomOut"]) }}
             // What the map shows without the selection, at the sender's camera (docs/ui.md 6.27).
             onCopyView={(opener) =>

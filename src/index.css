@@ -128,8 +128,16 @@
   --text-w3-tracker-objective: 23px;
   --text-w3-quest-detail: 25px;
   --spacing-w3-legend-wide: 28rem;
-  /* Section 9.2: the room between the tabs and attribution. */
-  --spacing-w3-legend-desktop: max(--spacing(0), 100svh - --spacing(63));
+  /* Section 9.2: a source view replaces the tabs and starts one row higher. */
+  --spacing-w3-source-desktop: max(
+    --spacing(0),
+    100svh - --spacing(32) - var(--w3-attribution-height) - --spacing(1) -
+      var(--spacing-w3-edge-gutter)
+  );
+  --spacing-w3-legend-desktop: max(
+    --spacing(0),
+    var(--spacing-w3-source-desktop) - --spacing(14.5)
+  );
   --spacing-w3-left-clearance: calc(
     --spacing(15) + var(--spacing-w3-legend-wide) + --spacing(1) + var(--spacing-w3-edge-gutter)
   );
@@ -347,15 +355,51 @@
   scroll-padding-bottom: --spacing(8);
 }
 
-/* A corner column button's side, as the buttons set it at 64 rem and wider (docs/ui.md section 6.19). */
+/* Desktop panel limits, docs/ui.md sections 6.19 and 9.2. */
 :root {
+  --w3-attribution-height: --spacing(6);
   --w3-corner-button: --spacing(10);
   --w3-corner-count: 6;
 }
 @media (pointer: coarse) {
   :root {
+    --w3-attribution-height: --spacing(11);
     --w3-corner-button: --spacing(11);
     --w3-corner-count: 5;
+  }
+}
+
+/* Section 6.19: on short phones the full column would put Follow player under Search. */
+@media (orientation: portrait) and (height < 45.75rem) {
+  [data-corner-follow] {
+    position: absolute;
+    right: 100%;
+    bottom: 0;
+    margin-right: --spacing(2);
+  }
+}
+
+/* Sections 6.19 and 9.4: keep the tracker clear of the inset and the sheet. */
+@utility w3-phone-tracker {
+  --corner-room: --spacing(0);
+  @media (orientation: portrait) and (height < 45.75rem) {
+    :has([data-corner-follow]) > & {
+      --corner-room: --spacing(11);
+    }
+  }
+  :has([data-overview-art]) > & {
+    --corner-room: --spacing(26);
+    @media (width >= 48rem) {
+      --corner-room: --spacing(34);
+    }
+  }
+  max-height: min(60svh, 100dvh - 3 * var(--spacing-w3-edge-gutter) - var(--corner-room));
+  @media (orientation: portrait) {
+    max-height: min(
+      40svh,
+      100dvh - var(--sheet-top) - var(--spacing-w3-top-row) - 2 * var(--spacing-w3-edge-gutter) -
+        var(--corner-room)
+    );
   }
 }
 

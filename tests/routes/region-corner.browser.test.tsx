@@ -8,6 +8,7 @@ import { parseRegionSearch } from "../../src/state/url.ts";
 import { CROSSING, prepare } from "../agent/fixture.ts";
 import { atRest, fill, quiet, serve } from "../browser.ts";
 import { card, counted, openApp, restoreUrl } from "../open-app.ts";
+import { Q1 } from "../quests/data.ts";
 import { clearSaves, SAVE_FILES, storeSave } from "../saves/save-fixture.ts";
 
 const TOLERANCE = 0.5;
@@ -250,6 +251,7 @@ test("on a phone at 390 × 844 the corner column aligns and rides the sheet from
 
 test.each([
   [1440, 900],
+  [1366, 768],
   [390, 844],
 ])(
   "at %i x %i Map layers opens beside its trigger and returns focus on Escape",
@@ -281,7 +283,9 @@ test.each([
     expectClose(rect.bottom - last.bottom, 8, "bottom inset");
     expectClose(first.height, 40, "indoor height");
     expectClose(last.height, 40, "names height");
+    expect(panel.element().matches(".w3-frame.w3-glass")).toBe(true);
     expect(panel.element().querySelector(".w3-frame, .w3-glass")).toBeNull();
+    expect(panel.element().parentElement!.closest(".w3-frame, .w3-glass")).toBeNull();
     await userEvent.keyboard("{Tab}");
     await expect.element(names).toHaveFocus();
     await expect.element(names).toBeChecked();
@@ -292,6 +296,78 @@ test.each([
     await expect.element(layers).toHaveFocus();
     await expect.element(layers).toHaveAttribute("aria-expanded", "false");
     await expect.element(card()).toBeVisible();
+  },
+);
+
+test("Tab leaves Map layers for Shortcuts and an outside press opens the requested dialog", async () => {
+  await openApp(`/fixture-land?sel=${CROSSING}`);
+  const { layers, shortcuts } = cornerButtons();
+  const panel = page.getByRole("dialog", { name: en.filters.layers });
+  const help = page.getByRole("dialog", { name: en.shortcuts.heading });
+  await expect.element(card()).toBeVisible();
+  await layers.click();
+  await userEvent.keyboard("{Tab}{Tab}");
+  await expect.element(panel).not.toBeInTheDocument();
+  await expect.element(shortcuts).toHaveFocus();
+  await layers.click();
+  await expect.element(panel).toBeVisible();
+  await shortcuts.click();
+  await expect.element(panel).not.toBeInTheDocument();
+  await expect.element(help).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(shortcuts).toHaveFocus();
+  await expect.element(card()).toBeVisible();
+});
+
+test.each([
+  [390, 844],
+  [844, 390],
+  [375, 667],
+])(
+  "at %i x %i the quest tracker and header leave the touch column usable",
+  async (width, height) => {
+    await page.viewport(width, height);
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    await storeSave();
+    localStorage.setItem("atlas.overview", "true");
+    await openApp(`/fixture-land?quest=${Q1}`);
+    const { layers, follow, zoomIn } = cornerButtons();
+    const tracker = page.getByRole("region", { name: en.quests.tracker });
+    const handle = page.getByRole("button", { name: en.layout.handle });
+    const overview = page.getByRole("button", { name: en.overview.centre });
+    await expect.element(tracker).toBeVisible();
+    await expect.element(follow).toBeVisible();
+    await expect.element(overview).toBeVisible();
+    if (width < height) {
+      await handle.click();
+      await expect.element(handle).toHaveAttribute("data-snap-point", "0.5");
+      await atRest(layers.element());
+      expect(box(follow.element()).top).toBeGreaterThanOrEqual(68 - TOLERANCE);
+    }
+    await quiet();
+    const anchor = box(layers.element());
+    expect(box(tracker.element()).right).toBeLessThanOrEqual(anchor.left - 10 + TOLERANCE);
+    const inset = box(overview.element().closest(".w3-frame")!);
+    expect(box(tracker.element()).bottom).toBeLessThanOrEqual(inset.top - 10 + TOLERANCE);
+    expect(intersects(box(follow.element()), inset)).toBe(false);
+    expect(intersects(box(follow.element()), box(tracker.element()))).toBe(false);
+    expect(layers.element().contains(document.elementFromPoint(anchor.x + 22, anchor.y + 22))).toBe(
+      true,
+    );
+    await layers.click();
+    const panel = page.getByRole("dialog", { name: en.filters.layers });
+    await expect.element(panel).toBeVisible();
+    await quiet();
+    const rect = box(panel.element());
+    expect(intersects(rect, inset)).toBe(false);
+    expect(intersects(rect, box(zoomIn.element()))).toBe(false);
+    expect(
+      Math.min(rect.left, rect.top, width - rect.right, height - rect.bottom),
+    ).toBeGreaterThanOrEqual(10 - TOLERANCE);
+    await userEvent.keyboard("{Escape}");
+    await expect.element(layers).toHaveFocus();
+    await expect.element(tracker).toBeVisible();
+    if (width < height) await expect.element(handle).toHaveAttribute("data-snap-point", "0.5");
   },
 );
 
@@ -317,6 +393,10 @@ test.each([
   await quiet();
   const rect = box(panel.element());
   expectClose(anchor.left - rect.right, 8, "touch popover gap");
+  for (const name of [en.interior.onMap, en.filters.placeNames]) {
+    const row = panel.getByRole("checkbox", { name }).element().closest("label")!;
+    expectClose(box(row).height, 44, name);
+  }
   expectClose(rect.height, 110, "two touch rows with inset and gap");
   expect(
     Math.min(rect.left, rect.top, width - rect.right, height - rect.bottom),
@@ -326,11 +406,13 @@ test.each([
 test("on a phone a full-height sheet takes the corner column out of sight and the tab order", async () => {
   await page.viewport(390, 844);
   await storeSave();
-  await openApp("/fixture-land?x=0&y=0&res=0.5");
+  await openApp(`/fixture-land?x=0&y=0&res=0.5&quest=${Q1}`);
   const { follow, layers, shortcuts, zoomIn, zoomOut, copyView, overviewToggle } = cornerButtons();
   const handle = page.getByRole("button", { name: en.layout.handle });
-  const sheet = handle.element().closest('[role="dialog"]')!;
+  const tracker = page.getByRole("region", { name: en.quests.tracker });
+  await expect.element(tracker).toBeVisible();
   await expect.element(follow).toBeVisible();
+  const sheet = handle.element().closest('[role="dialog"]')!;
   await quiet();
   const corner = overviewToggle.element().closest("[data-map-cover]")!;
   expect(corner.hasAttribute("inert")).toBe(false);
@@ -344,16 +426,24 @@ test("on a phone a full-height sheet takes the corner column out of sight and th
   await expect.poll(() => handle.element().getAttribute("data-snap-point")).toBe("1");
   await atRest(sheet);
   expect(corner.hasAttribute("inert")).toBe(true);
+  await expect.element(tracker).not.toBeInTheDocument();
   for (const control of controls) {
     expect(getComputedStyle(control).visibility, control.ariaLabel ?? "").toBe("hidden");
     control.focus();
     expect(document.activeElement, `${control.ariaLabel} took focus`).not.toBe(control);
   }
 
+  handle.element().focus();
+  await userEvent.keyboard("?");
+  await expect.element(page.getByRole("dialog", { name: en.shortcuts.heading })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(handle).toHaveFocus();
+  await expect.element(handle).toHaveAttribute("data-snap-point", "1");
   await handle.click();
   await expect.poll(() => handle.element().getAttribute("data-snap-point")).not.toBe("1");
   await atRest(sheet);
   expect(corner.hasAttribute("inert")).toBe(false);
+  await expect.element(tracker).toBeVisible();
   await expect.element(follow).toBeVisible();
 });
 
