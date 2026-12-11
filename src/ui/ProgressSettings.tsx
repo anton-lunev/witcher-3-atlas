@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { AsyncResult } from "effect/reactivity";
-import { lazy, Suspense, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import {
@@ -16,6 +16,7 @@ import type { AtlasEntry } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { progressFileOf, splitProgress } from "../saves/progress.ts";
 import { SaveImportContext, type ImportState } from "../saves/save-import-context.ts";
+import { useSaveUi } from "../saves/use-save-ui.ts";
 import {
   clearProgressFileAtom,
   restoreSavesAtom,
@@ -33,19 +34,6 @@ import { ProgressNotice } from "./ProgressNotice.tsx";
 
 const IMPORT_LIMIT_MIB = 4;
 const IMPORT_LIMIT = IMPORT_LIMIT_MIB * 1024 * 1024;
-
-// Save sync, folder watching and the character inventory load only once the dialog opens.
-const loadSaveUi = () => import("../saves/lazy-save-ui.ts");
-const LazySaveImportWorker = lazy(() =>
-  loadSaveUi().then((mod) => ({ default: mod.SaveImportWorker })),
-);
-const LazySaveSection = lazy(() => loadSaveUi().then((mod) => ({ default: mod.SaveSection })));
-const LazyCharacterPanel = lazy(() =>
-  loadSaveUi().then((mod) => ({ default: mod.CharacterPanel })),
-);
-const LazyForgetSaveProgress = lazy(() =>
-  loadSaveUi().then((mod) => ({ default: mod.ForgetSaveProgress })),
-);
 
 export function ProgressSettings(props: {
   readonly atlas: AtlasEntry | undefined;
@@ -119,6 +107,7 @@ function ProgressDialog({
   const [confirmReset, setConfirmReset] = useState(false);
   const [saveImportState, setSaveImportState] = useState<ImportState>({ kind: "idle" });
   const [queuedSave, setQueuedSave] = useState<File>();
+  const saveUi = useSaveUi(true);
   const [file] = files;
   const exportRaw =
     storage.status === "future" || storage.status === "invalid" ? storage.raw : undefined;
@@ -254,13 +243,13 @@ function ProgressDialog({
         >
           <FileInputDropzone className="contents">
             <SaveImportContext value={{ state: saveImportState, pending: savePending }}>
-              <Suspense fallback={null}>
-                <LazySaveImportWorker
+              {saveUi === undefined ? null : (
+                <saveUi.SaveImportWorker
                   file={queuedSave}
                   onStateChange={setSaveImportState}
                   onHandled={() => setQueuedSave(undefined)}
                 />
-              </Suspense>
+              )}
               <div className="grid gap-3 px-3 pb-3 sm:px-6 sm:pb-5">
                 <DialogDescription className={DIALOG_MESSAGE}>
                   {t("progress.description")}
@@ -350,10 +339,12 @@ function ProgressDialog({
                     ))}
                   </ul>
                 ) : null}
-                <Suspense fallback={null}>
-                  <LazySaveSection />
-                  <LazyCharacterPanel onLeave={onLeave} />
-                </Suspense>
+                {saveUi === undefined ? null : (
+                  <>
+                    <saveUi.SaveSection />
+                    <saveUi.CharacterPanel onLeave={onLeave} />
+                  </>
+                )}
                 <div className="w3-frame-input-area flex flex-wrap items-center justify-between gap-2 p-1">
                   {confirmReset ? (
                     <>
@@ -383,12 +374,12 @@ function ProgressDialog({
                       >
                         {t("progress.reset")}
                       </Button>
-                      <Suspense fallback={null}>
-                        <LazyForgetSaveProgress
+                      {saveUi === undefined ? null : (
+                        <saveUi.ForgetSaveProgress
                           disabled={pending}
                           onDone={() => setStatus(undefined)}
                         />
-                      </Suspense>
+                      )}
                     </span>
                   )}
                   <DialogClose
