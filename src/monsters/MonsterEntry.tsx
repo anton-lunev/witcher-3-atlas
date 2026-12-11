@@ -120,6 +120,7 @@ export function MonsterEntry(props: {
       <BestiaryText
         entry={entry}
         name={controlName}
+        title={name}
         unlocked={props.unlocked}
         initiallyOpen={props.textOpen}
       />

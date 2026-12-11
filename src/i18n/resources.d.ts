@@ -569,6 +569,10 @@ export default interface Resources {
       "nestLink": "Open {{name}}",
       "numbered": "{{name}} ({{number}})",
       "picture": "Bestiary picture of {{name}}",
+      "pictureClose": "Close",
+      "pictureCloseOf": "Close picture of {{name}}",
+      "pictureDone": "Close the enlarged picture of {{name}}",
+      "pictureEnlarge": "Enlarge picture of {{name}}",
       "showAll": "Show all {{name}} on the map",
       "sign": {
         "Aard": "Aard",

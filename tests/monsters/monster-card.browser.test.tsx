@@ -222,7 +222,9 @@ test("without a save the bestiary text shows its first paragraph until spoilers 
   await entryTrigger().click();
   await expect.element(page.getByText("Wolves hunt in packs.")).toBeVisible();
   await expect
-    .element(page.getByRole("img", { name: fill(en.monster.picture, { name: "Fixture Wolf" }) }))
+    .element(
+      page.getByRole("button", { name: fill(en.monster.pictureEnlarge, { name: "Fixture Wolf" }) }),
+    )
     .toBeInTheDocument();
   expect(page.getByText("They fear fire.").query()).toBeNull();
   await expect
