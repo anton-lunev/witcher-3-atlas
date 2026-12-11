@@ -304,6 +304,25 @@ const NPC_SCRIPT = [
   "",
 ].join("\r\n");
 
+// The abilities' `<level type="add">`; a sub-ability adds its own. The `abilities_plus` copy is ignored.
+const abilities = (wolf: number): Uint8Array =>
+  new TextEncoder().encode(
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      "<redxml>",
+      "\t<definitions>",
+      "\t\t<abilities>",
+      `\t\t\t<ability name="mon_fixture_wolf"><level type="add" min="${wolf}" /><vitality type="base" min="900" /></ability>`,
+      '\t\t\t<ability name="mon_fixture_wolf_big"><level type="add" min="1" /><mon_fixture_wolf_pack is_ability="true" /></ability>',
+      '\t\t\t<ability name="mon_fixture_wolf_pack"><level type="add" min="1" /></ability>',
+      '\t\t\t<ability name="mon_fixture_bat"><level type="add" min="1" /></ability>',
+      "\t\t</abilities>",
+      "\t</definitions>",
+      "</redxml>",
+      "",
+    ].join("\r\n"),
+  );
+
 const resource = (path: string, bytes: Uint8Array) => ({
   bundle: BUNDLE,
   path,
@@ -382,6 +401,8 @@ export const bestiaryPart: FixturePart = {
       "dlc/bob/data/gameplay/globals/resources/gameplay.xml",
       aliases([["BestiaryFixtureBat", BAT_JOURNAL]]),
     ),
+    resource("gameplay/abilities/fixture_monsters.xml", abilities(1)),
+    resource("gameplay/abilities_plus/fixture_monsters.xml", abilities(5)),
     resource(
       WOLF_LVL1,
       monsterTemplate({

@@ -1,0 +1,88 @@
+import { expect, test } from "vitest";
+import { expansionOf, readBestiary } from "../../tools/extract/bestiary.ts";
+import { openGame } from "../../tools/extract/game.ts";
+import {
+  BAT_GUID,
+  BAT_JOURNAL,
+  HOUND_CONTRACT,
+  HOUND_GUID,
+  HOUND_JOURNAL,
+  HOUND_N,
+  paragraphGuid,
+  WOLF_GUID,
+  WOLF_JOURNAL,
+  WOLF_N,
+} from "../../tools/fixtures/bestiary.ts";
+import { fixtureGame } from "./helpers.ts";
+
+const sources = readBestiary(openGame(fixtureGame()));
+const creature = (guid: string) => sources.creatures.find((entry) => entry.guid === guid);
+
+test("every creature journal is read, an orphan without a family", () => {
+  expect(sources.creatures.map(({ tag, family }) => [tag, family])).toEqual(
+    expect.arrayContaining([
+      ["FixtureWolf", "FixtureBeasts"],
+      ["FixtureHound", "FixtureBeasts"],
+      ["FixtureBat", "FixtureBeasts"],
+      ["FixtureOrphan", undefined],
+    ]),
+  );
+  expect(sources.creatures).toHaveLength(4);
+});
+
+test("families are keyed by tag, the empty one too", () => {
+  expect([...sources.families.values()]).toEqual(
+    expect.arrayContaining([
+      { tag: "FixtureBeasts", nameStringId: 9001100, order: 0 },
+      { tag: "FixtureEmpty", nameStringId: 9001105, order: 0 },
+    ]),
+  );
+  expect(sources.families.size).toBe(2);
+});
+
+test("paragraphs come in index order, each with its own GUID", () => {
+  expect(creature(WOLF_GUID)?.paragraphs).toEqual([
+    { stringId: 9001110, guid: paragraphGuid(WOLF_N, 0) },
+    { stringId: 9001111, guid: paragraphGuid(WOLF_N, 1) },
+  ]);
+  expect(creature(HOUND_GUID)?.paragraphs).toEqual([
+    { stringId: 9001112, guid: paragraphGuid(HOUND_N, 0) },
+  ]);
+});
+
+test("a creature keeps its name, picture, template and weaknesses", () => {
+  expect(creature(WOLF_GUID)).toMatchObject({
+    nameStringId: 9001101,
+    image: "bestiary_fixture_wolf.png",
+    template: undefined,
+    weaknesses: ["Fixture Bolt", "Igni"],
+    expansion: "base",
+    depotPath: WOLF_JOURNAL,
+  });
+  expect(creature(HOUND_GUID)).toMatchObject({ template: HOUND_CONTRACT, weaknesses: ["Aard"] });
+});
+
+test("an add-on creature reaches the base family through its linked parent", () => {
+  expect(creature(BAT_GUID)).toMatchObject({
+    family: "FixtureBeasts",
+    expansion: "blood-and-wine",
+  });
+});
+
+test("journals map to their creatures by depot path", () => {
+  expect(sources.byJournal.get(HOUND_JOURNAL)).toBe(HOUND_GUID);
+  expect(sources.byJournal.get(BAT_JOURNAL)).toBe(BAT_GUID);
+});
+
+test("a contract's hunting path names the innermost entry, with the quest's title", () => {
+  const quests = [...(sources.contracts.get(HOUND_GUID) ?? [])];
+  expect(quests).toEqual(["A0000000-00000000-00000000-00000002"]);
+  expect(sources.questTitles.get("A0000000-00000000-00000000-00000002")).toBe(9000413);
+  expect(sources.contracts.size).toBe(1);
+});
+
+test("the add-on follows the journal's folder", () => {
+  expect(expansionOf("dlc/bob/journal/bestiary/x.journal")).toBe("blood-and-wine");
+  expect(expansionOf("dlc/ep1/journal/bestiary/x.journal")).toBe("hearts-of-stone");
+  expect(expansionOf("dlc/dlc3/journal/bestiary/x.journal")).toBe("base");
+});

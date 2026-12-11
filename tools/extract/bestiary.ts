@@ -1,15 +1,218 @@
-import { Schema } from "effect";
+// The bestiary journals: entries, families, paragraphs, weaknesses and the contracts that name
+// them (docs/data-sources.md, Bestiary), and the writers of the bestiary and monsters files.
+import { Order, Schema } from "effect";
 import {
   BestiaryFile,
+  type Expansion,
   MonstersFile,
   type MonsterSpawn,
   type RegionId,
 } from "../../src/data/schema.ts";
-import { writeHashed } from "../hash.ts";
+import { contentHash, writeHashed } from "../hash.ts";
+import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
+import type { Game } from "./game.ts";
 import { stableJson } from "./json.ts";
+import { chunkFields } from "./stored-fields.ts";
 
 const encodeBestiary = Schema.encodeSync(BestiaryFile);
 const encodeMonsters = Schema.encodeSync(MonstersFile);
+
+export const BESTIARY_FOLDER = /(?:^|\/)journal\/bestiary\//;
+const CREATURE = "CJournalCreature";
+const FAMILY = "CJournalCreatureGroup";
+const VIRTUAL_FAMILY = "CJournalCreatureVirtualGroup";
+const PARAGRAPH_GROUP = "CJournalCreatureDescriptionGroup";
+const PARAGRAPH = "CJournalCreatureDescriptionEntry";
+
+export interface BestiaryParagraphDraft {
+  readonly stringId: number;
+  readonly guid: string;
+}
+
+export interface BestiaryCreature {
+  readonly guid: string;
+  readonly tag: string;
+  readonly bundle: string;
+  readonly depotPath: string;
+  readonly contentHash: string;
+  readonly nameStringId: number | undefined;
+  readonly image: string | undefined;
+  readonly template: string | undefined;
+  // `itemsUsedAgainstCreature` as stored, trimmed.
+  readonly weaknesses: ReadonlyArray<string>;
+  // In the journal's index order.
+  readonly paragraphs: ReadonlyArray<BestiaryParagraphDraft>;
+  // The family's script tag; absent for a creature whose parent no journal holds.
+  readonly family: string | undefined;
+  readonly expansion: Expansion;
+}
+
+export interface BestiaryFamilyDraft {
+  readonly tag: string;
+  readonly nameStringId: number | undefined;
+  readonly order: number;
+}
+
+export interface BestiarySources {
+  // Every creature, in path order; those without a family are left out of the shipped file.
+  readonly creatures: ReadonlyArray<BestiaryCreature>;
+  // By script tag; a family two journals hold (the base game's and `dlc3`'s) is one.
+  readonly families: ReadonlyMap<string, BestiaryFamilyDraft>;
+  // The creature a journal file holds, by its depot path in lower case.
+  readonly byJournal: ReadonlyMap<string, string>;
+  // The quest journals that name each creature (`huntingQuestPath`, `monsterShortcut`).
+  readonly contracts: ReadonlyMap<string, ReadonlySet<string>>;
+  // The quest journals' GUIDs a contract names, to their title string IDs.
+  readonly questTitles: ReadonlyMap<string, number | undefined>;
+}
+
+// The add-on a journal's folder belongs to; `dlc3` and the other free add-ons are the base game.
+export function expansionOf(depotPath: string): Expansion {
+  if (depotPath.startsWith("dlc/bob/")) return "blood-and-wine";
+  if (depotPath.startsWith("dlc/ep1/")) return "hearts-of-stone";
+  return "base";
+}
+
+const rootEntry = (resource: Resource): Cr2wChunk | undefined => {
+  const root = resource.chunks[0];
+  if (root?.className !== "CJournalResource") return undefined;
+  const at = chunkFields(resource, root).chunk("entry");
+  return at === undefined ? undefined : resource.chunks[at];
+};
+
+const childrenOf = (resource: Resource, chunk: Cr2wChunk, className: string) =>
+  chunkFields(resource, chunk)
+    .chunks("children")
+    .flatMap((at) => {
+      const child = resource.chunks[at];
+      return child?.className === className ? [child] : [];
+    });
+
+const stringIdOf = (resource: Resource, chunk: Cr2wChunk, field: string): number | undefined => {
+  const id = chunkFields(resource, chunk).struct(field)?.number("stringId");
+  return id === undefined || id === 0 ? undefined : id;
+};
+
+// The GUID at the end of a `CJournalPath` chain: the entry the path names.
+function pathTarget(resource: Resource, at: number | undefined): string | undefined {
+  let target: string | undefined;
+  for (let depth = 0; at !== undefined && depth < 8; depth++) {
+    const chunk = resource.chunks[at];
+    if (chunk?.className !== "CJournalPath") break;
+    const fields = chunkFields(resource, chunk);
+    target = fields.string("guid") ?? target;
+    at = fields.chunk("child");
+  }
+  return target;
+}
+
+interface Pending {
+  readonly creature: Omit<BestiaryCreature, "family">;
+  readonly parent: string | undefined;
+}
+
+// Every bestiary journal of `game`, and every quest journal's link to one.
+export function readBestiary(game: Game): BestiarySources {
+  const pending: Array<Pending> = [];
+  const familyByGuid = new Map<string, BestiaryFamilyDraft>();
+  // A virtual group's GUID to the depot path of the base family journal it links.
+  const virtual = new Map<string, string>();
+  const familyByJournal = new Map<string, string>();
+  const contracts = new Map<string, Set<string>>();
+  const questTitles = new Map<string, number | undefined>();
+  for (const { bundle, entry } of game.list(".journal")) {
+    const path = entry.path;
+    const bytes = game.read(path);
+    const resource = parseResource(bytes, path);
+    const root = rootEntry(resource);
+    if (root === undefined) continue;
+    const fields = chunkFields(resource, root);
+    if (!BESTIARY_FOLDER.test(path)) {
+      if (root.className !== "CJournalQuest") continue;
+      const quest = fields.required("guid", fields.string);
+      for (const chunk of resource.chunks) {
+        for (const field of ["huntingQuestPath", "monsterShortcut"]) {
+          const target = pathTarget(resource, chunkFields(resource, chunk).chunk(field));
+          if (target === undefined) continue;
+          contracts.set(target, (contracts.get(target) ?? new Set()).add(quest));
+          questTitles.set(quest, stringIdOf(resource, root, "title"));
+        }
+      }
+      continue;
+    }
+    const guid = fields.required("guid", fields.string);
+    const tag = fields.string("uniqueScriptIdentifier") ?? fields.string("baseName") ?? "";
+    if (root.className === FAMILY) {
+      familyByGuid.set(guid, {
+        tag,
+        nameStringId: stringIdOf(resource, root, "name"),
+        order: fields.finite("order") ?? 0,
+      });
+      familyByJournal.set(path, guid);
+    } else if (root.className === VIRTUAL_FAMILY) {
+      const linked = fields.string("linkedObjectPath");
+      if (linked !== undefined) virtual.set(guid, linked.replaceAll("\\", "/").toLowerCase());
+    } else if (root.className === CREATURE) {
+      const paragraphs = childrenOf(resource, root, PARAGRAPH_GROUP)
+        .flatMap((group) => childrenOf(resource, group, PARAGRAPH))
+        .map((chunk) => {
+          const paragraph = chunkFields(resource, chunk);
+          return {
+            index: paragraph.finite("index") ?? 0,
+            stringId: stringIdOf(resource, chunk, "description"),
+            guid: paragraph.required("guid", paragraph.string),
+          };
+        })
+        .toSorted(Order.mapInput(Order.Number, ({ index }) => index))
+        .flatMap(({ stringId, guid: id }) =>
+          stringId === undefined ? [] : [{ stringId, guid: id }],
+        );
+      pending.push({
+        creature: {
+          guid,
+          tag,
+          bundle,
+          depotPath: path,
+          contentHash: contentHash(bytes),
+          nameStringId: stringIdOf(resource, root, "name"),
+          image: fields.string("image") || undefined,
+          template: fields.importPath("entityTemplate"),
+          weaknesses: (fields.strings("itemsUsedAgainstCreature") ?? [])
+            .map((name) => name.trim())
+            .filter((name) => name !== ""),
+          paragraphs,
+          expansion: expansionOf(path),
+        },
+        // The menu groups by `GetLinkedParentGUID()` (glossaryBestiaryMenu.ws).
+        parent: fields.string("linkedParentGuid") ?? fields.string("parentGuid"),
+      });
+    }
+  }
+  const familyOf = (parent: string | undefined): BestiaryFamilyDraft | undefined => {
+    if (parent === undefined) return undefined;
+    const direct = familyByGuid.get(parent);
+    if (direct !== undefined) return direct;
+    const linked = virtual.get(parent);
+    const guid = linked === undefined ? undefined : familyByJournal.get(linked);
+    return guid === undefined ? undefined : familyByGuid.get(guid);
+  };
+  const families = new Map<string, BestiaryFamilyDraft>();
+  // Path order: the base game's copy of a family names it.
+  for (const family of familyByGuid.values()) {
+    if (!families.has(family.tag)) families.set(family.tag, family);
+  }
+  const creatures = pending.map(({ creature, parent }) => ({
+    ...creature,
+    family: familyOf(parent)?.tag,
+  }));
+  return {
+    creatures,
+    families,
+    byJournal: new Map(creatures.map((creature) => [creature.depotPath, creature.guid])),
+    contracts,
+    questTitles,
+  };
+}
 
 // The bestiary file in `dataDir`; its name relative to `dataDir`.
 export function writeBestiary(dataDir: string, file: BestiaryFile): string {
