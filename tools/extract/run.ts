@@ -21,7 +21,13 @@ import {
 import { writeHashed } from "../hash.ts";
 import { overlaps } from "../paths.ts";
 import { buildRegionTiles } from "../tiles/stage.ts";
-import { buildBestiary, entriesByTemplate, readBestiary, writeBestiary } from "./bestiary.ts";
+import {
+  buildBestiary,
+  entriesByTemplate,
+  readBestiary,
+  shipsCreature,
+  writeBestiary,
+} from "./bestiary.ts";
 import { writeBestiaryArt } from "./bestiary-art.ts";
 import { createMonsterJoin, readKillRules } from "./bestiary-rule.ts";
 import { createCollectibleCollector, hiddenLayerGroups } from "./collectibles.ts";
@@ -480,7 +486,9 @@ async function extractOpened(
   // The bestiary's entries and the templates the kill rule joins to them (docs/data-sources.md,
   // Bestiary); before the layer scan, whose monster collector joins as it reads.
   const bestiarySources = readBestiary(game);
-  const shippedCreatures = bestiarySources.creatures.filter(({ family }) => family !== undefined);
+  const shippedCreatures = bestiarySources.creatures.filter((creature) =>
+    shipsCreature(creature, (id) => english.strings.has(id)),
+  );
   const shippedEntries = new Set(shippedCreatures.map(({ guid }) => guid));
   // A game without bestiary journals (a stage test's) has no kill rule to read.
   const hasBestiary = bestiarySources.creatures.length > 0;
@@ -973,6 +981,7 @@ async function extractOpened(
       context,
       {
         sources: bestiarySources,
+        hasText: (id) => english.strings.has(id),
         rules: killRules,
         templates: monsterTemplates,
         art: bestiaryArt,

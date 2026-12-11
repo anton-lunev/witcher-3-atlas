@@ -414,13 +414,16 @@ test("the bestiary ships the entries a family holds, with their links and descri
   const row = (family: string) => data.coverage.sources.find((source) => source.family === family);
   expect(row("bestiary-entries")).toEqual({
     family: "bestiary-entries",
-    found: 4,
+    found: 5,
     emitted: 3,
-    skipped: [{ reason: "no family", count: 1 }],
+    skipped: [
+      { reason: "name without text", count: 1 },
+      { reason: "no family", count: 1 },
+    ],
   });
   expect(row("bestiary-rules")).toMatchObject({ found: 4, emitted: 4 });
-  // The wolf's four templates, the hound's contract and the bat; not the ghost or the bandit.
-  expect(row("monster-templates")).toMatchObject({ found: 8, emitted: 6 });
+  // The wolf's nine templates, the hound's contract and the bat; not the ghost or the bandit.
+  expect(row("monster-templates")).toMatchObject({ found: 13, emitted: 11 });
   expect(row("bestiary-art")).toMatchObject({ found: 6, emitted: 5 });
   expect(data.coverage.unresolved).toContainEqual({
     kind: "monster-template",

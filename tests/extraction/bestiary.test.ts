@@ -29,9 +29,10 @@ test("every creature journal is read, an orphan without a family", () => {
       ["FixtureHound", "FixtureBeasts"],
       ["FixtureBat", "FixtureBeasts"],
       ["FixtureOrphan", undefined],
+      ["FixtureCut", "FixtureBeasts"],
     ]),
   );
-  expect(sources.creatures).toHaveLength(4);
+  expect(sources.creatures).toHaveLength(5);
 });
 
 test("families are keyed by tag, the empty one too", () => {
