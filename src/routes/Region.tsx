@@ -1,8 +1,9 @@
-import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomMount, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { SnapPoint } from "@ui-sdk/react/drawer";
 import { cn } from "cn";
 import { memoize } from "effect/Function";
+import { Atom } from "effect/reactivity";
 import type OlMap from "ol/Map";
 import { boundingExtent } from "ol/extent";
 import {
@@ -56,9 +57,11 @@ import { phaseId, useCatalog } from "../data/useCatalog.ts";
 import { regionNamesAtom } from "../data/region-names.ts";
 import {
   QuestId,
+  QuestType,
   type Feature,
   type FeatureId,
   type FloorId,
+  type GwentFaction,
   type ObjectiveId,
   type Quest,
   type RegionId,
@@ -282,6 +285,12 @@ function RegionPage(): ReactNode {
   const [lowerOnClose, setLowerOnClose] = useState(false);
   const [shownCard, setShownCard] = useState<string>();
   const [panelOpen, setPanelOpen] = useAtom(panelOpenAtom);
+  const [questGroupsAtom] = useState(() =>
+    Atom.make<ReadonlyArray<QuestType>>([...QuestType.literals]),
+  );
+  const [gwentClosedAtom] = useState(() => Atom.make<ReadonlyArray<GwentFaction>>([]));
+  useAtomMount(questGroupsAtom);
+  useAtomMount(gwentClosedAtom);
   const leftTabs = useRef<HTMLDivElement>(null);
   const leftPanelBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
@@ -783,24 +792,30 @@ function RegionPage(): ReactNode {
             ? []
             : [{ ...marker, found: marked }];
         });
+  const filtersShown = desktop ? panelOpen && leftTab === "filters" : shownTab === "filters";
+  const gwentShown = desktop ? panelOpen && leftTab === "gwent" : shownTab === "gwent";
+  const itemsShown = desktop ? panelOpen && leftTab === "items" : shownTab === "items";
+  const questsPanelShown = desktop ? panelOpen && leftTab === "quests" : shownTab === "quests";
   // The legend's summary counts everything drawn: pins, catalogue layers and quest marks.
   const shownPin = (pin: Feature, pinFilters: Filters) =>
     isVisible(pin, pinFilters) &&
     !(filters.hideFound === true && found(progress, featureKey(pin.id)));
-  const drawn = {
-    visible:
-      mapPins.filter((pin) => shownPin(pin, filters)).length +
-      catalog.herbPins.length +
-      catalog.extraContainers.filter((pin) =>
-        shownPin(pin, ownSwitchFilters(filters.hiddenExpansions)),
-      ).length +
-      drawnMarkers.length,
-    total:
-      allMapPins.length +
-      catalog.herbPins.length +
-      catalog.extraContainers.length +
-      (quests === undefined ? 0 : mapMarkers(quests.quests, search.quest, spoilers, []).length),
-  };
+  const drawn = filtersShown
+    ? {
+        visible:
+          mapPins.filter((pin) => shownPin(pin, filters)).length +
+          catalog.herbPins.length +
+          catalog.extraContainers.filter((pin) =>
+            shownPin(pin, ownSwitchFilters(filters.hiddenExpansions)),
+          ).length +
+          drawnMarkers.length,
+        total:
+          allMapPins.length +
+          catalog.herbPins.length +
+          catalog.extraContainers.length +
+          (quests === undefined ? 0 : mapMarkers(quests.quests, search.quest, spoilers, []).length),
+      }
+    : undefined;
   const questLoadFailed = isSettledFailure(questsResult);
   const interiors = index?.interiors ?? [];
   // docs/ui.md §6.13, Quest camera: an opened quest is fitted into the open map once the journal
@@ -1116,7 +1131,7 @@ function RegionPage(): ReactNode {
     />
   );
   const journal =
-    quests === undefined ? null : (
+    !questsPanelShown || quests === undefined ? null : (
       <QuestPanel
         quests={quests}
         strings={strings}
@@ -1128,6 +1143,7 @@ function RegionPage(): ReactNode {
           shortcutKey === selectedKey || shortcutKey === startKey ? undefined : progressShortcut
         }
         focusedObjective={focusedObjective?.id}
+        openGroupsAtom={questGroupsAtom}
       />
     );
   const tracker = tracking ? (
@@ -1153,43 +1169,45 @@ function RegionPage(): ReactNode {
     </div>
   ) : null;
   const saveChip = <SaveStatusChip onOpenSettings={() => setProgressOpen(true)} />;
-  const filterPanel = (
-    <MapFilters
-      legend={legend}
-      strings={strings}
-      counts={countFeatures(features ?? [], filters, (id) => found(progress, featureKey(id)))}
-      art={art}
-      quests={quests}
-      settings={
-        <>
-          <ProgressSettings
-            atlas={successOf(entry)}
-            open={progressOpen}
-            onOpenChange={setProgressOpen}
-          />
-          {desktop ? saveChip : null}
-        </>
-      }
-      catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
-      summary={
-        <>
-          {/* Below 64 rem the chip heads the Filters tab (docs/ui.md 6.24). */}
-          {desktop ? null : saveChip}
-          <RegionCompletion region={id} legend={legend} strings={strings} />
-        </>
-      }
-      catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
-      onResetCatalog={catalog.reset}
-      onHideCatalog={catalog.hide}
-      drawn={drawn}
-    />
-  );
-  const checklist = (
+  const filterPanel =
+    drawn === undefined ? null : (
+      <MapFilters
+        legend={legend}
+        strings={strings}
+        counts={countFeatures(features ?? [], filters, (id) => found(progress, featureKey(id)))}
+        art={art}
+        quests={quests}
+        settings={
+          <>
+            <ProgressSettings
+              atlas={successOf(entry)}
+              open={progressOpen}
+              onOpenChange={setProgressOpen}
+            />
+            {desktop ? saveChip : null}
+          </>
+        }
+        catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
+        summary={
+          <>
+            {/* Below 64 rem the chip heads the Filters tab (docs/ui.md 6.24). */}
+            {desktop ? null : saveChip}
+            <RegionCompletion region={id} legend={legend} strings={strings} />
+          </>
+        }
+        catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
+        onResetCatalog={catalog.reset}
+        onHideCatalog={catalog.hide}
+        drawn={drawn}
+      />
+    );
+  const checklist = !gwentShown ? null : (
     <GwentChecklist
       gwent={gwent}
       failed={isSettledFailure(gwentResult)}
       strings={strings}
       chosen={itemFound?.kind === "card" ? itemName : undefined}
+      closedAtom={gwentClosedAtom}
       onChoose={(name) => {
         // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.23).
         if (layout === "sheet") moveSheet(PEEK);
@@ -1199,22 +1217,23 @@ function RegionPage(): ReactNode {
   );
   const cardKinds = placeKinds(itemFound, search.sel, gwent);
   const setGiven = givenAt(shownSet, search.sel);
-  const browser = (shown: boolean) => (
-    <ItemBrowser
-      shown={shown}
-      strings={strings}
-      chosen={itemFound?.kind === "card" ? undefined : itemName}
-      onChoose={(name) => {
-        // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.25).
-        if (layout === "sheet") moveSheet(PEEK);
-        openItem(name);
-      }}
-      onShowOnMap={(names) => {
-        if (layout === "sheet") moveSheet(PEEK);
-        openItems(names);
-      }}
-    />
-  );
+  const browser = (shown: boolean) =>
+    !itemsShown ? null : (
+      <ItemBrowser
+        shown={shown}
+        strings={strings}
+        chosen={itemFound?.kind === "card" ? undefined : itemName}
+        onChoose={(name) => {
+          // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.25).
+          if (layout === "sheet") moveSheet(PEEK);
+          openItem(name);
+        }}
+        onShowOnMap={(names) => {
+          if (layout === "sheet") moveSheet(PEEK);
+          openItems(names);
+        }}
+      />
+    );
   const itemPanel = (className: string) =>
     itemNames !== undefined ? (
       <ItemSetPanel

@@ -269,7 +269,6 @@ export function LeftPanel(props: {
   const panel = (id: LeftTab, content: ReactNode) => (
     <TabsPanel
       value={id}
-      keepMounted
       data-map-cover="left"
       className={`${props.panelClassName} ${props.open ? "not-[[data-selected]]:hidden" : "hidden"}`}
     >
