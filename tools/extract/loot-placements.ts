@@ -23,6 +23,8 @@ export const CONTAINER_LIKE = /Container|Stash|Corpse|Beehive/;
 export const DEFAULT_PICK = -1;
 
 const TEMPLATE_SUFFIX = ".w2ent";
+/** The entity properties naming a container the scripts spawn in its place: `monster_clues.ws`, `monsterNestEntity.ws`. */
+const LOOT_ENTITY_PROPERTIES = ["lootEntityTemplate", "lootOnNestDestroyed"];
 const decodePosition = Schema.decodeSync(WorldPosition);
 const ROOT_CLASS = "CEntityTemplate";
 
@@ -44,7 +46,7 @@ export interface LootParamDraft {
 /** What a template says about the loot of what is placed from it. */
 export interface TemplateLoot {
   readonly path: string;
-  /** Its own `CR4LootParam`s, then those of its includes that it lacks by name. */
+  /** Its own `CR4LootParam`s, then those of its includes and loot entity that it lacks by name. */
   readonly params: ReadonlyArray<LootParamDraft>;
   /** The entity object's `minLootParamNumber` and `maxLootParamNumber`, `undefined` when both are the default. */
   readonly pick: Bounds | undefined;
@@ -148,8 +150,8 @@ const paramKey = (param: LootParamDraft): string =>
 /**
  * A reader of the loot of each template of `game`, the rule of `docs/data-sources.md`,
  * section Container loot, part The chain: the template's own `CR4LootParam` chunks, then
- * the parameters of its includes, recursively, that it has no parameter of the same name
- * for. Each template is read at most once; a template the game lacks is `undefined`.
+ * the parameters of its includes and of the loot entity it spawns, recursively, that it has no
+ * parameter of the same name for. Each template is read at most once; a template the game lacks is `undefined`.
  */
 export function createTemplateLootReader(
   game: Game,
@@ -208,6 +210,12 @@ export function createTemplateLootReader(
           )
         : [],
     );
+    const spawned = new Set(
+      LOOT_ENTITY_PROPERTIES.flatMap((name) => {
+        const value = object?.properties[name];
+        return isRecord(value) && typeof value["import"] === "string" ? [value["import"]] : [];
+      }),
+    );
     const params: Array<LootParamDraft> = [...own];
     const names = new Set(params.map(paramKey));
     let hollowTree = includes.some((include) => HOLLOW_TREE_MESHES.has(include));
@@ -218,6 +226,9 @@ export function createTemplateLootReader(
       if (deeper === undefined) continue;
       hollowTree ||= deeper.hollowTree;
       displayName ??= deeper.displayName;
+      // Loot comes only from an include or a loot entity the scripts spawn, not from a remains or
+      // an appearance's template (docs/data-sources.md, Container loot, Referred templates).
+      if (!stated.has(include) && !spawned.has(include)) continue;
       // An inventory a template states itself replaces an included template's: every include pair
       // of the game restates the base's items (docs/data-sources.md, Fixed inventories). A template
       // another only refers to, as a clue stash does its loot entity, is no include.

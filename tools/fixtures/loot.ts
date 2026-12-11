@@ -59,32 +59,64 @@ function paramProperties(param: FixtureLootParam): ReadonlyArray<FixtureProperty
   ];
 }
 
+/** The root's `includes`, naming the first `count` imports, as the game stores the templates it includes. */
+export const includesProp = (count: number): ReadonlyArray<FixtureProperty> =>
+  count === 0
+    ? []
+    : [
+        prop(
+          "includes",
+          "array:2,0,handle:CEntityTemplate",
+          Array.from({ length: count }, (_, at) => ({ import: at })),
+        ),
+      ];
+
+/** Entity properties naming another template each, which the imports list from `first` on. */
+export const refersProps = (
+  refers: Readonly<Record<string, string>>,
+  first: number,
+): ReadonlyArray<FixtureProperty> =>
+  Object.keys(refers).map((name, at) =>
+    prop(name, "handle:CEntityTemplate", { import: first + at }),
+  );
+
 /**
- * A template that imports each of `includes`, as the game's templates import the ones they
- * include: chunk 0 the `CEntityTemplate`, chunk 1 its entity object of class `entityClass`,
- * then one `CR4LootParam` per param.
+ * A template that imports each of `includes` and stores them in `includes`, as the game's
+ * templates do the ones they include, and imports each template of `refers` that its entity
+ * object names by property: chunk 0 the `CEntityTemplate`, chunk 1 its entity object of class
+ * `entityClass`, then one `CR4LootParam` per param.
  */
 export function lootTemplate(
   entityClass: string,
   params: ReadonlyArray<FixtureLootParam>,
   options: {
     readonly includes?: ReadonlyArray<string>;
+    readonly refers?: Readonly<Record<string, string>>;
     readonly pick?: readonly [number, number];
     readonly displayName?: number;
   } = {},
 ): Uint8Array {
   const includes = options.includes ?? [];
+  const refers = options.refers ?? {};
   return writeResource({
-    imports: includes.map((path) => ({ path, className: TEMPLATE_CLASS, flags: 0 })),
+    imports: [...includes, ...Object.values(refers)].map((path) => ({
+      path,
+      className: TEMPLATE_CLASS,
+      flags: 0,
+    })),
     chunks: [
       {
         className: TEMPLATE_CLASS,
-        properties: [prop("entityObject", "handle:CEntity", { chunk: 1 })],
+        properties: [
+          ...includesProp(includes.length),
+          prop("entityObject", "handle:CEntity", { chunk: 1 }),
+        ],
       },
       {
         className: entityClass,
         parent: 0,
         properties: [
+          ...refersProps(refers, includes.length),
           ...optionalProp("minLootParamNumber", "Int32", options.pick?.[0]),
           ...optionalProp("maxLootParamNumber", "Int32", options.pick?.[1]),
           ...optionalProp(

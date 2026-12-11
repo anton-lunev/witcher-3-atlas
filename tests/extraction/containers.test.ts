@@ -24,15 +24,18 @@ import { scanLayers } from "../../tools/extract/layers.ts";
 import {
   createLootPlacementCollector,
   createNearIndex,
+  createTemplateLootReader,
   kindByName,
   kindWord,
 } from "../../tools/extract/loot-placements.ts";
 import { readLootIndex } from "../../tools/extract/loot.ts";
 import type { RegionSource } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
+import { lootTemplate } from "../../tools/fixtures/loot.ts";
 import {
   emptyDir,
   fixtureGame,
+  gameWith,
   loadAtlas,
   readJson,
   sourceRow,
@@ -110,6 +113,37 @@ test("a template's loot comes from its own parameters and those of its includes,
     noPosition: 0,
     herbNoPosition: 0,
   });
+});
+
+test("a template takes loot parameters from what it includes and the loot entity it spawns, not from a remains template it names", () => {
+  const base = "fixtures/containers/base_chest.w2ent";
+  const loot = "fixtures/containers/stash_loot.w2ent";
+  const remains = "fixtures/containers/remains.w2ent";
+  const param = (name: string) => [{ name, tables: [`fixture_${name}`] }];
+  const game = gameWith({
+    [base]: lootTemplate("W3Container", param("base")),
+    [loot]: lootTemplate("W3Container", param("loot")),
+    [remains]: lootTemplate("W3ActorRemains", param("remains")),
+    "fixtures/containers/chest.w2ent": lootTemplate("W3Container", param("own"), {
+      includes: [base],
+    }),
+    "fixtures/containers/stash.w2ent": lootTemplate("W3ClueStash", [], {
+      refers: { lootEntityTemplate: loot },
+    }),
+    "fixtures/containers/nest.w2ent": lootTemplate("CMonsterNestEntity", [], {
+      refers: { lootOnNestDestroyed: loot },
+    }),
+    // A body names the bag its inventory drops into, as a crab names its remains: not its loot.
+    "fixtures/containers/body.w2ent": lootTemplate("W3AnimatedContainer", param("own"), {
+      refers: { containerTemplate: remains },
+    }),
+  });
+  const read = createTemplateLootReader(game);
+  const names = (path: string) => read(path)?.params.map(({ name }) => name);
+  expect(names("fixtures/containers/chest.w2ent")).toEqual(["own", "base"]);
+  expect(names("fixtures/containers/stash.w2ent")).toEqual(["loot"]);
+  expect(names("fixtures/containers/nest.w2ent")).toEqual(["loot"]);
+  expect(names("fixtures/containers/body.w2ent")).toEqual(["own"]);
 });
 
 test("a container always holds the guaranteed entries of the parameters and tables it always takes", () => {

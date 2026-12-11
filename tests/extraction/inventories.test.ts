@@ -252,7 +252,7 @@ test("an inventory a template states itself replaces the one of a template it in
       undefined,
       [],
       [],
-      [base],
+      { lootEntityTemplate: base },
     ),
   });
   const read = createTemplateLootReader(game, (entry) => entry.lootable);
