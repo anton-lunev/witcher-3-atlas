@@ -1673,6 +1673,29 @@ test("an agent copies a link to an item's sources", async () => {
   expect(new URL(written[0] ?? "").searchParams.get("item")).toBe("9000702");
 });
 
+test("an agent copies a link to the set of items shown on the map", async () => {
+  serve(CATALOG_FILES);
+  const written: Array<string> = [];
+  vi.spyOn(navigator.clipboard, "writeText").mockImplementation((text) => {
+    written.push(text);
+    return Promise.resolve();
+  });
+  const items = [9000702, 9000703];
+  await openApp(
+    `/fixture-land?x=30&y=30&res=0.25&items=${encodeURIComponent(JSON.stringify(items))}`,
+  );
+  await expect.element(page.getByRole("button", { name: en.share.items })).toBeVisible();
+  const heading = fill(en.items.set.heading_other, { formatted: String(items.length) });
+  const close = fill(en.items.closeLabel, { heading });
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([en.share.items, close]));
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.share.items, action: "press" });
+  await expect.poll(() => written.length).toBe(1);
+  expect(new URL(written[0] ?? "").searchParams.get("items")).toBe(JSON.stringify(items));
+  await act({ ref: close, action: "press" });
+  await expect.poll(() => param("items")).toBeNull();
+});
+
 test("an agent copies a link to a quest start from its card", async () => {
   const written: Array<string> = [];
   vi.spyOn(navigator.clipboard, "writeText").mockImplementation((text) => {
@@ -1686,6 +1709,8 @@ test("an agent copies a link to a quest start from its card", async () => {
   await act({ ref: en.share.place, action: "press" });
   await expect.poll(() => written.length).toBe(1);
   expect(new URL(written[0] ?? "").searchParams.get("start")).toBe(Q1);
+  await act({ ref: en.feature.close, action: "press" });
+  await expect.poll(() => param("start")).toBeNull();
 });
 
 test("an agent turns monster pins and a family on and off, and no two names clash", async () => {
