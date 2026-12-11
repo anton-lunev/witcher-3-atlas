@@ -8,9 +8,10 @@ import {
   addImportedSave,
   clearProgressFileAtom,
   storeProgressFileSave,
-  forgetSaveProgressAtom,
+  forgetSaveSources,
   IMPORTED_LIMIT,
   importedSavesAtom,
+  SAVE_LABELS_KEY,
   SAVE_SOURCE_KEY,
   saveChoiceAtom,
   saveSourceAtom,
@@ -185,18 +186,18 @@ test("save entries stored in atlas.progress move to a progress-file source; manu
   expect(registry.get(saveChoiceAtom)).toMatchObject({ mode: "pinned", imported: true });
 });
 
-test("Forget save progress clears the save source and the imported saves, and keeps manual marks", async () => {
+test("Forgetting the save sources clears the source, the imported saves and the labels, and keeps manual marks", async () => {
   localStorage.setItem(PROGRESS_KEY, MANUAL);
   const registry = AtomRegistry.make();
   await call(registry, writeSaveSourceAtom, source("AutoSave_1.sav"));
   await run(addImportedSave(source("ManualSave_1.sav")));
+  await set(SAVE_LABELS_KEY, {});
   await settled(registry, saveSourceAtom, (value) => value !== undefined);
-  registry.set(saveChoiceAtom, { mode: "manual" });
-  await call(registry, forgetSaveProgressAtom, undefined);
+  await run(forgetSaveSources);
   await settled(registry, saveSourceAtom, (value) => value === undefined);
   expect(await settled(registry, importedSavesAtom)).toEqual([]);
   expect(await get(SAVE_SOURCE_KEY)).toBeUndefined();
-  expect(registry.get(saveChoiceAtom)).toEqual({ mode: "latest" });
+  expect(await get(SAVE_LABELS_KEY)).toBeUndefined();
   expect(localStorage.getItem(PROGRESS_KEY)).toBe(MANUAL);
 });
 

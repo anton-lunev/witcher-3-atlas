@@ -165,6 +165,8 @@ import { usePageTitle } from "../ui/page-title.ts";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
 import { RegionCompletion } from "../ui/RegionCompletion.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
+import { SaveStatusChip } from "../saves/SaveStatus.tsx";
+import { shownSaveAtom, saveDecidesAtom, saveKnowsOf } from "../saves/save-view.ts";
 import { RegionSwitcher } from "../ui/RegionSwitcher.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
@@ -248,6 +250,9 @@ function RegionPage(): ReactNode {
   const storage = useAtomValue(progressStorageAtom);
   // What shows; marking writes the manual source, so the M hint reads that one.
   const progress = useAtomValue(progressAtom);
+  const activeSave = useAtomValue(shownSaveAtom);
+  const saveDecides = useAtomValue(saveDecidesAtom);
+  const saveKnows = saveKnowsOf(activeSave, filters);
   const objectiveDone = (objective: ObjectiveId) =>
     found(progress, objectiveProgressKey(objective));
   const editProgress = useAtomValue(editProgressAtom);
@@ -354,9 +359,10 @@ function RegionPage(): ReactNode {
               containerFloorRow?.position,
           ),
         });
-  const mapPins = withCatalogPins(
+  const allMapPins = withCatalogPins(
     withoutPairedPlayers(features ?? EMPTY_PINS, gwent, catalog.merchants, filters),
   )(catalog.pins);
+  const mapPins = saveKnows === undefined ? allMapPins : allMapPins.filter(saveKnows.pin);
   // The item view (docs/ui.md section 6.22): the item's sources from the search file, and this
   // region's as pins.
   const itemName = itemOf(search);
@@ -416,7 +422,7 @@ function RegionPage(): ReactNode {
   const pinById = (id: string | undefined): Feature | undefined =>
     id === undefined
       ? undefined
-      : (pinsById(mapPins).get(id) ??
+      : (pinsById(allMapPins).get(id) ??
         pinsById(catalog.extraContainers).get(id) ??
         pinsById(catalog.herbPins).get(id) ??
         pinsById(catalog.selectionPins).get(id) ??
@@ -719,6 +725,7 @@ function RegionPage(): ReactNode {
               ? questProgressKey(marker.quest)
               : objectiveProgressKey(marker.source);
           const marked = found(progress, key);
+          if (marker.source === "start" && saveKnows?.quest(marker.quest) === false) return [];
           return marked &&
             filters.hideFound === true &&
             !(focusedRow?.ids.some((id) => id === marker.source) ?? false)
@@ -738,7 +745,7 @@ function RegionPage(): ReactNode {
       ).length +
       drawnMarkers.length,
     total:
-      mapPins.length +
+      allMapPins.length +
       catalog.herbPins.length +
       catalog.extraContainers.length +
       (quests === undefined ? 0 : mapMarkers(quests.quests, search.quest, spoilers, []).length),
@@ -1113,6 +1120,7 @@ function RegionPage(): ReactNode {
       </MessagePanel>
     </div>
   ) : null;
+  const saveChip = <SaveStatusChip onOpenSettings={() => setProgressOpen(true)} />;
   const filterPanel = (
     <MapFilters
       legend={legend}
@@ -1121,14 +1129,23 @@ function RegionPage(): ReactNode {
       art={art}
       quests={quests}
       settings={
-        <ProgressSettings
-          atlas={successOf(entry)}
-          open={progressOpen}
-          onOpenChange={setProgressOpen}
-        />
+        <>
+          <ProgressSettings
+            atlas={successOf(entry)}
+            open={progressOpen}
+            onOpenChange={setProgressOpen}
+          />
+          {desktop ? saveChip : null}
+        </>
       }
       catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
-      summary={<RegionCompletion region={id} legend={legend} strings={strings} />}
+      summary={
+        <>
+          {/* Below 64 rem the chip heads the Filters tab (docs/ui.md 6.24). */}
+          {desktop ? null : saveChip}
+          <RegionCompletion region={id} legend={legend} strings={strings} />
+        </>
+      }
       catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
       onResetCatalog={catalog.reset}
       onHideCatalog={catalog.hide}
@@ -1605,12 +1622,15 @@ function RegionPage(): ReactNode {
             !storage.writable ||
             Object.hasOwn(storage.unreadable, shortcutKey)
               ? undefined
-              : () =>
+              : () => {
+                  const keys = shortcutKeys.filter((key) => key !== undefined);
+                  // The manual mark is written behind the save, which still decides (docs/ui.md 6.24).
+                  if (keys.some(saveDecides)) setPinStatus(t("save.markedByHand"));
                   void editProgress?.((current) => {
-                    const keys = shortcutKeys.filter((key) => key !== undefined);
                     const marked = !keys.every((key) => found(current, key));
                     return keys.reduce((next, key) => setFound(next, key, marked), current);
-                  }),
+                  });
+                },
         }}
       />
       {desktop ? desktopTop : phoneBefore}

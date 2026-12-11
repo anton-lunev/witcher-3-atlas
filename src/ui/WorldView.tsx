@@ -12,6 +12,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Attribution } from "./Attribution.tsx";
 import { AsyncResult } from "effect/reactivity";
@@ -621,7 +622,8 @@ function rowOf(
   return wanted && !AsyncResult.isFailure(result) ? undefined : null;
 }
 
-type Translate = ReturnType<typeof useTranslation>["t"];
+// The hook's own type runs too deep for the compiler with this many keys.
+type Translate = TFunction;
 
 const tallyText = (t: Translate, language: string, tally: Tally): string =>
   tally.found === 0

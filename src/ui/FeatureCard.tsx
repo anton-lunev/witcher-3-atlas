@@ -173,6 +173,7 @@ export function FeatureCard({
             <FoundToggle
               progressKey={props.progressKey}
               label={t("progress.markFeature", { name: props.title })}
+              name={props.title}
               keyShortcut={props.progressShortcut}
             />
           )}

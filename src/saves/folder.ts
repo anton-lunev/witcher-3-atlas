@@ -43,6 +43,7 @@ import {
 import {
   addImportedSave,
   atlasBuildAtom,
+  forgetSaveSources,
   joinIndexAtom,
   pinnedChoiceOf,
   readImportedSaves,
@@ -143,7 +144,9 @@ export type SyncEvent =
   | {
       readonly _tag: "KeptLast";
       readonly reason: "other-playthrough" | "no-valid-save" | "pinned-file-gone";
-    };
+    }
+  // Manual marks only or a Forget: an earlier Skipped or KeptLast no longer applies.
+  | { readonly _tag: "Cleared" };
 
 // The persisted half: the choice in localStorage, the sources and labels in IndexedDB.
 export class SaveStore extends Context.Service<
@@ -158,6 +161,7 @@ export class SaveStore extends Context.Service<
     readonly addImported: (source: SaveSource) => Effect.Effect<void>;
     readonly labels: Effect.Effect<Readonly<Record<string, SaveLabelRead>>>;
     readonly writeLabels: (labels: Readonly<Record<string, SaveLabelRead>>) => Effect.Effect<void>;
+    readonly forget: Effect.Effect<void>;
   }
 >()("atlas/saves/SaveStore") {}
 
@@ -176,6 +180,7 @@ export const SaveStoreLive = Layer.effect(
       addImported: (source) => Effect.orDie(addImportedSave(source)),
       labels: Effect.orDie(readSaveLabels),
       writeLabels: (labels) => Effect.orDie(writeSaveLabels(labels)),
+      forget: Effect.orDie(forgetSaveSources),
     });
   }),
 );
@@ -223,6 +228,9 @@ export class SaveFolder extends Context.Service<
       file: File,
     ) => Effect.Effect<SaveSource, UnsupportedSaveVersion | CorruptSave | FileTooLarge>;
     readonly syncs: Stream.Stream<SyncEvent>;
+    // Forget save progress: unlinks, drops the source, the imported saves and the labels, and goes
+    // back to Latest. Manual marks stay.
+    readonly forget: Effect.Effect<void>;
   }
 >()("atlas/saves/SaveFolder") {}
 
@@ -786,8 +794,25 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
           yield* store.addImported(source);
           yield* store.writeSource(source);
           yield* store.setChoice(pinnedChoiceOf(source));
+          yield* emit({ _tag: "Synced", source });
           return source;
         });
+
+      // Unlinks first, so no sync starts; one already writing finishes before the store is cleared.
+      const forget = Effect.gen(function* () {
+        yield* unlink;
+        yield* syncLock.withPermits(1)(
+          Effect.gen(function* () {
+            labels.clear();
+            attempted.clear();
+            synced = undefined;
+            pinnedPresent = true;
+            yield* store.forget;
+            yield* store.setChoice({ mode: "latest" });
+            yield* emit({ _tag: "Cleared" });
+          }),
+        );
+      });
 
       // A choice made anywhere (this service, Forget save progress, a progress file) applies here.
       let mode: SaveChoice["mode"] | undefined;
@@ -802,6 +827,8 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
               yield* refreshNow;
             } else if (choice.mode === "pinned") {
               pinnedPresent = true;
+            } else {
+              yield* emit({ _tag: "Cleared" });
             }
           }),
         ),
@@ -851,6 +878,7 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
         choose,
         importFile,
         syncs: Stream.fromPubSub(syncs),
+        forget,
       });
     }),
   );

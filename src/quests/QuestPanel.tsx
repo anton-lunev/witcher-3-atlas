@@ -46,6 +46,8 @@ import {
   journalViewAtom,
   spoilersAtom,
 } from "../state/preferences.ts";
+import { failedOf } from "../saves/progress.ts";
+import { shownSaveAtom, questActive, saveDecidesAtom } from "../saves/save-view.ts";
 import { editProgressAtom, progressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import {
   found,
@@ -154,20 +156,28 @@ export function QuestRow(props: {
   // description, so the title alone names the row.
   readonly label?: string | undefined;
   readonly details?: string | undefined;
+  // The quest the game tracks carries the journal's selection mark (docs/ui.md 6.24, Journal).
+  readonly tracked?: boolean | undefined;
+  readonly failed?: boolean | undefined;
   readonly onSelect: () => void;
 }): ReactNode {
+  const { t } = useTranslation();
+  const description = [props.details, props.tracked ? t("save.tracked") : undefined]
+    .filter((part) => part !== undefined)
+    .join(" · ");
   return (
     <Button
       onClick={props.onSelect}
       aria-label={props.label ?? props.title}
-      aria-description={props.details}
+      aria-description={description === "" ? undefined : description}
+      data-selected={props.tracked ? "" : undefined}
       className="group/quest w3-sel-journal block h-12.5 w-143.5 max-w-full cursor-pointer text-left [--w3-sel-h:--spacing(12)] [--w3-sel-inset:--spacing(0.25)_auto_auto_--spacing(3)] [--w3-sel-w:calc(100%_-_--spacing(3))] before:absolute before:[inset:var(--w3-sel-inset)] before:h-(--w3-sel-h) before:w-(--w3-sel-w) before:transition-colors before:ease-out hover:before:bg-w3-frame"
     >
       <GameSymbol name={QUEST_BARS[props.type]} scale={42 / 77} className="absolute top-1 left-4" />
       {/* The crest, the title and the second line centre on the row by their ink (docs/ui.md §6.13). */}
       <GameSymbol name={props.crest} scale={0.6} className="absolute top-1.5 left-6.5" />
       <span
-        className={`absolute right-12 left-17.5 truncate text-xl/[1.2] ${props.details === undefined ? "top-3.5" : "top-0.75"} ${TITLE_COLOURS[props.expansion]}`}
+        className={`absolute right-12 left-17.5 truncate text-xl/[1.2] ${props.details === undefined ? "top-3.5" : "top-0.75"} ${props.failed ? "text-w3-title-failed" : TITLE_COLOURS[props.expansion]}`}
       >
         {props.title}
       </span>
@@ -213,16 +223,23 @@ function ObjectiveCheck(props: {
   readonly label: string;
   readonly keyShortcut?: string | undefined;
 }): ReactNode {
+  const { t } = useTranslation();
   const storage = useAtomValue(progressStorageAtom);
+  const shown = useAtomValue(progressAtom);
   const edit = useAtomValue(editProgressAtom);
-  const checked = props.keys.every((key) => found(storage.progress, key));
+  // A dense row: while the save decides, the box shows the save's state (docs/ui.md 6.24).
+  const decides = props.keys.some(useAtomValue(saveDecidesAtom));
+  const checked = props.keys.every((key) => found(decides ? shown : storage.progress, key));
   const disabled =
+    decides ||
     !storage.writable ||
     edit === undefined ||
     props.keys.some((key) => Object.hasOwn(storage.unreadable, key));
   return (
     <Checkbox
       aria-label={props.label}
+      aria-description={decides ? t("save.decides") : undefined}
+      title={decides ? t("save.decides") : undefined}
       aria-keyshortcuts={disabled ? undefined : props.keyShortcut}
       checked={checked}
       disabled={disabled}
@@ -248,13 +265,14 @@ export function QuestObjectiveRow(props: {
   readonly text: string;
   readonly labels?: ReadonlyArray<string>;
   readonly done?: boolean;
+  readonly failed?: boolean;
   readonly current?: boolean;
   readonly onFocusObjective?: (() => void) | undefined;
   readonly check?: ReactNode;
 }): ReactNode {
   const content = (
     <span
-      className={`relative block w-117.5 max-w-full break-words ${props.done ? "opacity-60" : ""}`}
+      className={`relative block w-117.5 max-w-full break-words ${props.failed ? "text-w3-title-failed" : props.done ? "opacity-60" : ""}`}
     >
       {props.text}
     </span>
@@ -329,6 +347,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
   const { t, i18n } = useTranslation();
   const filters = useAtomValue(filtersAtom);
   const progress = useAtomValue(progressAtom);
+  const source = useAtomValue(shownSaveAtom);
   const view = useAtomValue(journalViewAtom);
   const filter = useAtomValue(journalFilterAtom);
   const listing = props.selected === undefined;
@@ -386,6 +405,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
   const rowDetails = ({ quest: each, region }: Listed): string | undefined => {
     const index = levelLabels.get(region);
     const parts = [
+      failedOf(source, questProgressKey(each.id)) ? t("save.failed") : undefined,
       index === undefined ? undefined : questLevelText(each, index, props.strings, i18n.language),
       each.part === undefined
         ? undefined
@@ -395,20 +415,30 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     return parts.length === 0 ? undefined : parts.join(" · ");
   };
   const onBack = () => props.onSelect(undefined);
+  // While a save is active, its active quests come first, then the journal's order (docs/ui.md 6.24).
+  const activeFirst = (rows: ReadonlyArray<Listed>): ReadonlyArray<Listed> =>
+    source === undefined
+      ? rows
+      : [
+          ...rows.filter(({ quest: each }) => questActive(source, each.id)),
+          ...rows.filter(({ quest: each }) => !questActive(source, each.id)),
+        ];
   const hiddenTypes = filters.hiddenQuestTypes ?? [];
   const groups = QuestType.literals
     .filter((type) => !hiddenTypes.includes(type))
     .map((type) => ({
       type,
-      rows: orderJournal(
-        listed.filter(
-          ({ quest: each, title: name }) =>
-            each.type === type &&
-            !(view.hideDone && found(progress, questProgressKey(each.id))) &&
-            matchesFilter(name, filter),
+      rows: activeFirst(
+        orderJournal(
+          listed.filter(
+            ({ quest: each, title: name }) =>
+              each.type === type &&
+              !(view.hideDone && found(progress, questProgressKey(each.id))) &&
+              matchesFilter(name, filter),
+          ),
+          view.order,
+          i18n.language,
         ),
-        view.order,
-        i18n.language,
       ),
     }))
     .filter(({ rows }) => rows.length > 0);
@@ -445,6 +475,8 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
                       label={rowLabel(row)}
                       details={rowDetails(row)}
                       expansion={row.quest.expansion}
+                      tracked={source?.trackedQuest === row.quest.id}
+                      failed={failedOf(source, questProgressKey(row.quest.id))}
                       onSelect={() =>
                         row.region === props.quests.region
                           ? props.onSelect(row.quest.id)
@@ -604,6 +636,7 @@ function QuestDetail({
   const { t, i18n } = useTranslation();
   const [spoilers, setSpoilers] = useAtom(spoilersAtom);
   const progress = useAtomValue(progressAtom);
+  const source = useAtomValue(shownSaveAtom);
   const labelsOf = useObjectiveLabels();
   const revealed = spoilers.includes(quest.id);
   const done = (id: ObjectiveId) => found(progress, objectiveProgressKey(id));
@@ -626,12 +659,14 @@ function QuestDetail({
     const focus = focusOf(row, quest.id, interiors);
     const keys = row.ids.map(objectiveProgressKey);
     const current = focusedObjective !== undefined && row.ids.includes(focusedObjective);
+    const failed = keys.some((key) => failedOf(source, key));
     return (
       <QuestObjectiveRow
         key={row.id}
         text={row.text}
-        labels={labelsOf(quest.id, row)}
+        labels={failed ? [t("save.failed"), ...labelsOf(quest.id, row)] : labelsOf(quest.id, row)}
         done={keys.every((key) => found(progress, key))}
+        failed={failed}
         current={current}
         onFocusObjective={focus === undefined ? undefined : () => onFocus(focus, row.id)}
         check={
@@ -663,6 +698,7 @@ function QuestDetail({
         <FoundToggle
           progressKey={questProgressKey(quest.id)}
           label={markLabel}
+          name={title}
           text={t("progress.markDone")}
           keyShortcut={questShortcut}
         />

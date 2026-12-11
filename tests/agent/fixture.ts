@@ -1,5 +1,6 @@
 // The fixture region with places, floor plans, quests and merchants together, for the agent and contrast tests.
 import { Schema } from "effect";
+import { clear } from "idb-keyval";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 import {
@@ -361,6 +362,8 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
 export const prepare = async (): Promise<void> => {
   saveUrl();
   localStorage.clear();
+  // A save source another test file left behind would decide found places and owned cards.
+  await clear();
   // A floor in the URL opens its plan in the dialog while indoor maps are off.
   localStorage.setItem("atlas.interiorsOnMap", "false");
   await page.viewport(1920, 1080);

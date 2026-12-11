@@ -13,6 +13,8 @@ export const Filters = Schema.Struct({
   hiddenExpansions: Schema.Array(Expansion),
   hiddenQuestTypes: Schema.optionalKey(Schema.Array(QuestType)),
   hideFound: Schema.optionalKey(Schema.Boolean),
+  // "Show only what my save knows" (docs/ui.md 6.24); applies only while a save is active.
+  onlyKnown: Schema.optionalKey(Schema.Boolean),
 });
 export type Filters = typeof Filters.Type;
 

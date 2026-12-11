@@ -20,8 +20,10 @@ import { SAVE_FILE_LIMIT } from "../../src/saves/formats/sav3.ts";
 import type { SaveJoinIndex, SaveSource } from "../../src/saves/progress.ts";
 import {
   addImportedSave,
+  IMPORTED_SAVES_KEY,
   readImportedSaves,
   readSaveSource,
+  SAVE_LABELS_KEY,
   saveSourceAtom,
 } from "../../src/saves/save-store.ts";
 import { FIXTURE_SAVE, type SaveSpec, writeSave } from "../../tools/fixtures/save.ts";
@@ -368,6 +370,50 @@ describe("choose", () => {
     await expect
       .poll(() => synced(harness.events), { timeout: 3000 })
       .toEqual(["AutoSave_1.sav", "AutoSave_2.sav"]);
+  });
+});
+
+describe("forget", () => {
+  test.each(["latest", "pinned", "manual"] as const)(
+    "from %s it unlinks, drops the source, the imported saves and the labels, and goes back to Latest",
+    async (mode) => {
+      await writeFile(dir, "AutoSave_1.sav", save());
+      const harness = await start();
+      await linked(harness);
+      await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_1.sav"]);
+      await settled(harness);
+      await harness.run(
+        harness.folder.importFile(new File([new Uint8Array(save())], "QuickSave_imported.sav")),
+      );
+      await harness.run(
+        harness.folder.choose(mode === "pinned" ? listingOf(harness, "AutoSave_1.sav") : mode),
+      );
+      await harness.run(harness.folder.forget);
+      expect(harness.status()).toEqual({ _tag: "Unlinked" });
+      expect(harness.events.at(-1)).toEqual({ _tag: "Cleared" });
+      expect(await storedSource()).toBeUndefined();
+      expect(await get(IMPORTED_SAVES_KEY)).toBeUndefined();
+      expect(await get(SAVE_LABELS_KEY)).toBeUndefined();
+      expect(await get(SAVE_FOLDER_KEY)).toBeUndefined();
+      expect(storedChoice()).toEqual({ mode: "latest" });
+      // The next game save brings nothing back until the folder is linked again.
+      const events = harness.events.length;
+      await writeFile(dir, "AutoSave_2.sav", save());
+      changed();
+      await pause(300);
+      expect(harness.events).toHaveLength(events);
+      expect(await storedSource()).toBeUndefined();
+    },
+  );
+
+  test("an import reports Synced, and Manual marks only reports Cleared", async () => {
+    const harness = await start();
+    const source = await harness.run(
+      harness.folder.importFile(new File([new Uint8Array(save())], "QuickSave_imported.sav")),
+    );
+    expect(harness.events.at(-1)).toEqual({ _tag: "Synced", source });
+    await harness.run(harness.folder.choose("manual"));
+    await expect.poll(() => harness.events.at(-1)).toEqual({ _tag: "Cleared" });
   });
 });
 
