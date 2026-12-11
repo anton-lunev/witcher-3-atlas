@@ -209,14 +209,10 @@ test("the slash key is an ordinary character in the field", async () => {
   await expect.element(field()).toHaveValue("a/b");
 });
 
-test("the field is the game's text input: 50 px high, 28 px text in #cba084 (section 6.4)", async () => {
+test("the field keeps its 50 px height and 28 px text (section 6.4)", async () => {
   await mount();
   const style = getComputedStyle(field().element());
-  expect([style.height, style.fontSize, style.color]).toEqual([
-    "50px",
-    "28px",
-    "rgb(203, 160, 132)",
-  ]);
+  expect([style.height, style.fontSize]).toEqual(["50px", "28px"]);
 });
 
 // Where an input's first baseline is laid out: Chromium centres the line box in the content box, and

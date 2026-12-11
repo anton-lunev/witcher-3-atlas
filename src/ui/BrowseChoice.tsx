@@ -9,15 +9,11 @@ import {
 } from "@ui-sdk/react/select";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { FIELD_FRAME, SELECT_OPTION, CONTROL_FRAME } from "./classes.ts";
 
-export const BROWSE_FIELD =
-  "flex min-w-0 w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover";
 // A longer label wraps and the pair beside it grows with it, so no choice is cut off.
-const TRIGGER = `${BROWSE_FIELD} min-h-10 self-stretch w-full py-1 cursor-pointer justify-between gap-2 px-2.25 text-start text-xl text-w3-input hover:text-w3-bright data-open:after:visible`;
-const POPUP =
-  "z-40 max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain w3-frame bg-w3-panel p-1";
-const OPTION =
-  "w3-sel-map flex min-h-10 cursor-pointer items-center gap-2 px-2.5 py-1 text-w3-text w3-type-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-highlighted:bg-w3-row-hover data-highlighted:text-w3-bright data-selected:text-w3-bright pointer-coarse:min-h-11";
+const TRIGGER = `${FIELD_FRAME} min-h-10 self-stretch w-full py-1 cursor-pointer justify-between gap-2 px-2.25 text-start text-xl data-open:after:visible`;
+const POPUP = `${CONTROL_FRAME} max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain p-1`;
 interface Option {
   readonly value: string;
   readonly label: string;
@@ -37,7 +33,7 @@ export function BrowseChoice(props: {
       : [{ type: "group" as const, label: props.group.label, items: [...props.group.options] }]),
   ];
   const option = (each: Option) => (
-    <SelectItem key={each.value} value={each.value} className={OPTION}>
+    <SelectItem key={each.value} value={each.value} className={SELECT_OPTION}>
       <span className="flex-1">{each.label}</span>
       <CheckIcon aria-hidden="true" className="size-4 shrink-0 not-data-selected:invisible" />
     </SelectItem>

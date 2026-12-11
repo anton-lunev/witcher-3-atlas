@@ -7,7 +7,7 @@ import { successOf, useOptionalDataAtom, worldViewAtom } from "../data/atlas-dat
 import type { AtlasEntry, RegionId, StringsFile } from "../data/schema.ts";
 import { worldPlaces } from "../data/world-places.ts";
 import { formatList } from "../i18n/numbers.ts";
-import { HEADER_LINE, PANEL_GLASS } from "./classes.ts";
+import { HEADER_LINE, CONTROL_FRAME } from "./classes.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
 import { useTruncatedTitle } from "./truncated-title.ts";
 
@@ -37,7 +37,7 @@ export function RegionSwitcher(props: {
       >
         <MenuTrigger
           aria-label={t("region.switch", { name: props.name })}
-          className={`${PANEL_GLASS} ${HEADER_LINE} w3-sel-map h-12 max-w-full cursor-pointer gap-2.5 text-w3-muted transition-colors ease-out w3-type-header hover:bg-w3-row-hover hover:text-w3-bright aria-expanded:after:visible`}
+          className={`w3-control w3-frame ${HEADER_LINE} w3-sel-map h-12 max-w-full cursor-pointer gap-2.5 transition-colors ease-out w3-type-header aria-expanded:after:visible`}
         >
           {/* A long name truncates in the narrow header; the tooltip and the open menu show it whole. */}
           <span ref={nameTitle.ref} className="truncate" title={nameTitle.title}>
@@ -49,7 +49,7 @@ export function RegionSwitcher(props: {
           aria-label={t("home.regions")}
           align="start"
           sideOffset={4}
-          className={`w3-frame z-30 w3-glass max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain p-1`}
+          className={`${CONTROL_FRAME} max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain p-1`}
         >
           {places.map(({ key, region, hub, name }) => {
             const current = region === props.current;
@@ -74,7 +74,7 @@ export function RegionSwitcher(props: {
                     aria-current={current ? "page" : undefined}
                   />
                 }
-                className="w3-sel-map flex min-h-12 cursor-pointer items-center gap-2.5 bg-w3-row px-2.5 py-1 text-w3-text transition-colors ease-out w3-type-row hover:bg-w3-row-hover hover:text-w3-bright aria-[current=page]:text-w3-bright data-[highlighted]:after:visible"
+                className="w3-sel-map flex min-h-12 cursor-pointer items-center gap-2.5 bg-w3-list-band px-2.5 py-1 transition-colors ease-out w3-type-row hover:bg-w3-row-hover hover:text-w3-bright aria-[current=page]:text-w3-bright data-[highlighted]:after:visible"
               >
                 {hub === undefined ? (
                   <span aria-hidden="true" className="h-10 w-11 shrink-0" />

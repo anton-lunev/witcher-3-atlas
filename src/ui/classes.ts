@@ -1,4 +1,3 @@
-// Controls inside a panel take its translucent fill without a blur of their own.
 export const PANEL = "w3-frame bg-w3-panel";
 // Every panel over the map: translucent, blurring what lies under it so no pin reads through (docs/ui.md §4.2).
 export const PANEL_GLASS = "w3-frame w3-glass";
@@ -16,11 +15,10 @@ export const HEADER_LINE = "inline-flex min-h-12 items-center px-2.5 pt-px";
 
 // Override the generated button's text-sm and press offset (docs/ui.md §12).
 export const TEXT_BUTTON = [
-  PANEL,
-  "w3-sel-map w3-type-header! text-w3-muted",
+  "w3-control w3-frame w3-sel-map w3-type-header!",
   HEADER_LINE,
   "h-auto justify-center whitespace-nowrap pb-0 font-normal",
-  "cursor-pointer transition-colors ease-out not-disabled:hover:bg-w3-row-hover not-disabled:hover:text-w3-bright focus-visible:border-transparent",
+  "cursor-pointer transition-colors ease-out",
   "active:after:visible active:not-aria-[haspopup]:translate-y-0 data-pressed:after:visible aria-pressed:after:visible",
   "disabled:cursor-default disabled:text-w3-disabled disabled:opacity-100",
 ].join(" ");
@@ -42,10 +40,22 @@ export const PANEL_SCROLL =
 // The game's text input frame (§6.4); the filter fields of the journal, the Gwent list and a
 // merchant's stock share one height with the controls beside them (§9.6).
 export const FIELD_FRAME =
-  "flex w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover";
+  "flex min-w-0 w3-control w3-frame-input items-center w3-sel-map transition-colors ease-out";
 export const FILTER_INPUT =
-  "h-10 pointer-coarse:h-11 min-w-0 flex-1 cursor-text px-2 text-xl text-w3-input placeholder:text-w3-input/60 hover:text-w3-bright";
-export const FILTER_CHECK = `${PANEL} group/shortcut-check w3-sel-check flex min-h-10 pointer-coarse:min-h-11 cursor-pointer items-center gap-1.5 pe-2 ps-0.5 text-w3-muted w3-type-counter transition-colors ease-out hover:text-w3-bright has-focus-visible:after:visible`;
+  "h-10 pointer-coarse:h-11 min-w-0 flex-1 cursor-text px-2 text-xl placeholder:text-w3-muted";
+export const FILTER_CHECK =
+  "w3-control w3-frame group/shortcut-check w3-sel-check flex min-h-10 pointer-coarse:min-h-11 cursor-pointer items-center gap-1.5 pe-2 ps-0.5 w3-type-counter transition-colors ease-out has-focus-visible:after:visible";
+
+export const CHECK_CONTROL =
+  "w3-control w3-frame group/shortcut-check w3-sel-check flex min-h-10.5 pointer-coarse:min-h-11 max-w-full cursor-pointer items-center gap-2.75 px-2 text-w3-check-size [&>span:last-child]:pt-0.5 transition-colors ease-out has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible";
+
+export const CONTROL_FRAME =
+  "w3-frame border border-w3-control-edge bg-w3-control text-w3-control-text";
+export const SELECT_OPTION =
+  "w3-sel-map flex min-h-10 cursor-pointer items-center gap-2 px-2.5 py-1 w3-type-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:bg-w3-row-hover data-[highlighted]:text-w3-bright data-[selected]:text-w3-bright pointer-coarse:min-h-11";
+
+export const LIST_ACTION =
+  "flex w-full cursor-pointer items-center gap-2 w3-list-inset py-1 text-start transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright pointer-coarse:min-h-11";
 
 // The game's key cap (§4.4), in the shortcut list, the hint bar and the About page.
 export const KEY_CAP =

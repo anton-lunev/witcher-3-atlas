@@ -31,12 +31,11 @@ test("on a desktop no glass sits inside glass: a merchant's card, its stock and 
   await open(`/fixture-land?sel=${SMITH}`);
   await field().fill("zzzz");
   await expect.poll(nested).toEqual([]);
-  // The Shortcuts button's own fill gives way to the glass one under its blur.
   const shortcuts = getComputedStyle(
     page.getByRole("button", { name: en.shortcuts.open }).element(),
   );
-  expect(shortcuts.backgroundColor).toBe("rgba(14, 13, 12, 0.85)");
-  expect(shortcuts.backdropFilter).toMatch(/blur/u);
+  expect(shortcuts.backgroundColor).toBe("rgb(14, 13, 12)");
+  expect(shortcuts.backdropFilter).toBe("none");
 });
 
 test("a container's contents keep their sticky headings off a second blur", async () => {

@@ -12,6 +12,7 @@ import {
 } from "../components/ui/dialog.tsx";
 import { singleKeyShortcutsAtom } from "../state/preferences.ts";
 import {
+  CHECK_CONTROL,
   DIALOG_MESSAGE,
   DIALOG_TITLE,
   HINT_LABEL,
@@ -62,7 +63,7 @@ export function ShortcutCheckRow(props: {
 }): ReactNode {
   const { t } = useTranslation();
   return (
-    <label className="group/shortcut-check w3-sel-check flex min-h-10.5 pointer-coarse:min-h-11 cursor-pointer items-center gap-2.75 px-2 text-w3-check-size [&>span:last-child]:pt-0.5 text-w3-check-text transition-colors ease-out hover:text-w3-bright has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible">
+    <label className={CHECK_CONTROL}>
       <GameCheckbox checked={props.checked} onChange={props.onChange} />
       <span>{props.label ?? t("shortcuts.singleKeys")}</span>
     </label>

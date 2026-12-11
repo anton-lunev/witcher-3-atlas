@@ -11,7 +11,7 @@ import type { RegionTotal } from "./sources.ts";
 
 export const ROW_SUB = "text-w3-sub";
 export const ROW_BUTTON =
-  "w3-sel-map flex min-h-11 w-full [contain-intrinsic-size:auto_3rem] [content-visibility:auto] min-w-0 cursor-pointer items-center gap-2 px-1 py-0.5 text-start transition-colors ease-out odd:bg-w3-row hover:bg-w3-row-hover aria-[current=true]:bg-w3-row-pressed";
+  "w3-sel-map flex min-h-11 w-full [contain-intrinsic-size:auto_3rem] [content-visibility:auto] min-w-0 cursor-pointer items-center gap-2 w3-list-inset py-0.5 text-start transition-colors ease-out odd:bg-w3-list-band hover:bg-w3-row-hover aria-[current=true]:bg-w3-row-hover";
 
 // The hook's own type runs too deep for the compiler with this many keys.
 type T = TFunction;

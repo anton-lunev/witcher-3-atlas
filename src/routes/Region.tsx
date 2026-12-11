@@ -1537,13 +1537,11 @@ function RegionPage(): ReactNode {
   const viewToggles = (
     <div className="flex flex-wrap gap-1">
       <InteriorsToggle />
-      <div className={PANEL_GLASS}>
-        <ShortcutCheckRow
-          label={t("filters.placeNames")}
-          checked={placeNames}
-          onChange={setPlaceNames}
-        />
-      </div>
+      <ShortcutCheckRow
+        label={t("filters.placeNames")}
+        checked={placeNames}
+        onChange={setPlaceNames}
+      />
     </div>
   );
   const helpButton = (
@@ -1560,11 +1558,10 @@ function RegionPage(): ReactNode {
           render={
             <button
               type="button"
-              // The outline variant's dark fill yields to the glass one; the blur comes with w3-glass.
               className={cn(
                 buttonVariants({
                   variant: "outline",
-                  className: `${TEXT_BUTTON} min-h-10.5 min-w-34 max-w-full w3-glass dark:bg-(--w3-glass) pointer-coarse:hidden`,
+                  className: `${TEXT_BUTTON} min-h-10.5 min-w-34 max-w-full pointer-coarse:hidden`,
                 }),
               )}
             />

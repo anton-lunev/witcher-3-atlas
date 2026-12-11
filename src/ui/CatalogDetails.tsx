@@ -116,7 +116,9 @@ export function Entries(props: {
 function Group(props: { readonly heading: string; readonly children: ReactNode }): ReactNode {
   return (
     <div>
-      <h5 className={`${HEADING} sticky top-0 z-1 bg-w3-panel-solid py-1`}>{props.heading}</h5>
+      <h5 className={`${HEADING} w3-list-icon-heading sticky top-0 z-1 bg-w3-panel-solid py-1`}>
+        {props.heading}
+      </h5>
       {props.children}
     </div>
   );
@@ -189,7 +191,7 @@ export function ContainerContents(props: {
   return (
     <ItemTipsProvider>
       <section aria-label={t("catalog.contents")} className={SECTION}>
-        <h4 className={HEADING}>{t("catalog.contents")}</h4>
+        <h4 className={`${HEADING} w3-list-icon-heading`}>{t("catalog.contents")}</h4>
         {container?.badges === undefined ? null : (
           <ul className="flex flex-wrap gap-2">
             {container.badges.map((badge) => (
@@ -404,7 +406,7 @@ export function MerchantDetails(props: {
           </Collapsible>
         )}
         <section aria-label={t("catalog.stock")} className="grid gap-1">
-          <h5 className={HEADING}>{t("catalog.stock")}</h5>
+          <h5 className={`${HEADING} w3-list-icon-heading`}>{t("catalog.stock")}</h5>
           {merchant.stock.length === 0 ? (
             <p>{t("catalog.empty")}</p>
           ) : (
@@ -508,7 +510,7 @@ function MerchantStock(props: {
             {/* An open group's row stays under the card's title while its rows scroll; the solid fill stops them showing through. */}
             <div className="sticky top-0 z-1 bg-w3-panel-solid">
               <CollapsibleTrigger
-                className={CATALOG_ACTION}
+                className={`${CATALOG_ACTION} ps-[calc(--spacing(12)-var(--w3-line))]`}
                 aria-description={t("catalog.stockGroupItems", {
                   count: ids.length,
                   number: formatNumber(ids.length, i18n.language),

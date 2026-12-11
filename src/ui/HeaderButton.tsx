@@ -12,11 +12,12 @@ export function HeaderButton(props: {
 }): ReactNode {
   return (
     <Button
+      variant="ghost"
       aria-label={props.label}
       title={props.label}
       onClick={props.onClick}
       className={cn(
-        "grid size-11 shrink-0 cursor-pointer place-items-center rounded-none bg-transparent text-w3-muted transition-colors ease-out not-disabled:hover:bg-w3-row-hover not-disabled:hover:text-w3-bright",
+        "grid size-11 shrink-0 cursor-pointer place-items-center rounded-none bg-transparent text-w3-control-text transition-colors ease-out not-disabled:hover:bg-w3-row-hover not-disabled:hover:text-w3-bright",
         props.className,
       )}
     >

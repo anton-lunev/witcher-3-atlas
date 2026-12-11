@@ -12,7 +12,7 @@ export const toggled = <A extends string>(hidden: ReadonlyArray<A>, id: A): Read
 
 // An odd last row gets an empty band beside it, so the grid reads as whole tiles (docs/ui.md §6.5).
 export const FILTER_GRID =
-  "grid grid-cols-1 gap-1 lg:grid-cols-2 lg:gap-0.5 lg:[&:has(>:last-child:nth-child(odd))]:after:bg-w3-row";
+  "grid grid-cols-1 gap-1 lg:grid-cols-2 lg:gap-0.5 lg:[&:has(>:last-child:nth-child(odd))]:after:bg-w3-list-band";
 
 // The largest found and total among a grid's rows. With tabular figures "largest found / largest
 // total" is the widest badge any row can show, so every badge takes its width (docs/ui.md §6.5).
@@ -47,7 +47,7 @@ export const CAP_TRIM = "[text-box:trim-both_cap_alphabetic]";
 
 // 44 px tall on a touch screen, the touch target of docs/ui.md section 10.
 export const FILTER_CONTROL =
-  "cursor-pointer bg-w3-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright focus-visible:after:visible pointer-coarse:min-h-11";
+  "cursor-pointer bg-w3-list-band transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright focus-visible:after:visible pointer-coarse:min-h-11";
 
 // One Tab stop per legend group, the arrow keys moving inside it (docs/ui.md section 6.5).
 export function FilterGroup(

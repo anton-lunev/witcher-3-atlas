@@ -62,7 +62,7 @@ test("the type roles have the game's sizes and case, and shrink by 0.8 below 48 
   await expect.poll(() => style("select").fontSize).toBe("16.8px");
 });
 
-test("a text button: panel fill, 24 px #a08968 in upper case, square; #ede0ce under the pointer, #635f5e disabled (section 12)", async () => {
+test("a text button: solid panel fill, 24 px cream text in upper case, square; #ede0ce under the pointer, #635f5e disabled (section 12)", async () => {
   await render(
     <>
       <Button className={TEXT_BUTTON}>{LABEL}</Button>
@@ -80,14 +80,7 @@ test("a text button: panel fill, 24 px #a08968 in upper case, square; #ede0ce un
     style.textTransform,
     style.borderRadius,
     style.cursor,
-  ]).toEqual([
-    "rgba(14, 13, 12, 0.9)",
-    "rgb(160, 137, 104)",
-    "24px",
-    "uppercase",
-    "0px",
-    "pointer",
-  ]);
+  ]).toEqual(["rgb(14, 13, 12)", "rgb(235, 227, 217)", "24px", "uppercase", "0px", "pointer"]);
   expect(getComputedStyle(disabled!).color).toBe("rgb(99, 95, 94)");
   await userEvent.hover(active!);
   await expect.poll(() => getComputedStyle(active!).color).toBe("rgb(237, 224, 206)");
