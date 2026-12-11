@@ -89,7 +89,12 @@ import {
   readMerchantSources,
   reportMerchantTemplates,
 } from "./merchants.ts";
-import { type JoinTemplate, buildMonsters, createMonsterCollector } from "./monsters.ts";
+import {
+  type JoinTemplate,
+  buildMonsters,
+  createMonsterCollector,
+  mapWorldDir,
+} from "./monsters.ts";
 import { buildPinSymbols } from "./pin-symbols.ts";
 import { buildCompletion } from "./completion.ts";
 import { buildSearch, type WrittenRegion } from "./search.ts";
@@ -471,6 +476,7 @@ async function extractOpened(
   // Until the bestiary's kill rule lands (monsters plan, lane M1), no template joins an entry.
   const joinMonster: JoinTemplate = () => undefined;
   const monsterTrees = spawnTreesFor(game, (template) => joinMonster(template) !== undefined);
+  const areas = readAreas(game);
   const gwentCatalogue = readGwentCatalogue(game);
   const gwentScan = readGwentGames(
     game,
@@ -511,7 +517,13 @@ async function extractOpened(
           new Set(placedTags.keys()),
         ),
         players: createMerchantCollector(game, gwentSources, hiddenGroups),
-        monsters: createMonsterCollector(game, joinMonster, monsterTrees, hiddenGroups),
+        monsters: createMonsterCollector(
+          game,
+          joinMonster,
+          monsterTrees,
+          hiddenGroups,
+          mapWorldDir(areas, region),
+        ),
       };
       if (detail.includes(region.id)) {
         scanLayers(game, region.worldDirs, [
@@ -628,7 +640,6 @@ async function extractOpened(
   mkdirSync(dataDir, { recursive: true });
   writeFileSync(join(dataDir, EXPORT_MARKER), MARKER_TEXT);
 
-  const areas = readAreas(game);
   const areasEmitted = areas.filter((area) => area.worldFound).length;
   coverage.source({
     family: "areas",

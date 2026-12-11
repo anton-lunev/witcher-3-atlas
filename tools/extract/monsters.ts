@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import { Order, Schema } from "effect";
 import {
   BestiaryId,
@@ -19,7 +20,7 @@ import type { Game } from "./game.ts";
 import { encodeTag } from "./ids.ts";
 import type { LayerEntity, LayerVisitor } from "./layers.ts";
 import { availabilityOf, nameClass } from "./merchants.ts";
-import { expansionOf } from "./regions.ts";
+import { type AreaRecord, type RegionSource, expansionOf } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
 import {
   ENCOUNTER_CLASS,
@@ -98,6 +99,8 @@ export interface MonsterCollector {
   readonly visitor: LayerVisitor;
   // Every `CEncounter` of the layers handed over.
   readonly found: () => number;
+  // Those in another world of the region than the map's, which are left out.
+  readonly otherWorld: () => number;
   // In layer path and chunk order.
   readonly encounters: () => ReadonlyArray<EncounterSpawn>;
   readonly nests: () => ReadonlyArray<NestLink>;
@@ -125,13 +128,26 @@ function areaAcross(entity: LayerEntity): number | undefined {
   );
 }
 
-// The encounters whose spawn trees put a creature `join` names to work, and the layers' nests.
-// `trees` are the spawn trees that define one (`spawnTreesFor`).
+// The region's map world: its first area's folder in the area table, so White Orchard's winter
+// epilogue, a later area on a world file of the same name, is left out (docs/data-sources.md).
+export function mapWorldDir(
+  areas: ReadonlyArray<AreaRecord>,
+  region: Pick<RegionSource, "gameWorld">,
+): string | undefined {
+  const first = areas.find(
+    (area) => area.worldFound && posix.basename(area.worldPath, ".w2w") === region.gameWorld,
+  );
+  return first === undefined ? undefined : posix.basename(posix.dirname(first.worldPath));
+}
+
+// In `worldDir`'s layers (all when undefined): the nests, and the encounters whose spawn trees put
+// a creature `join` names to work. `trees` are the spawn trees that define one (`spawnTreesFor`).
 export function createMonsterCollector(
   game: Game,
   join: JoinTemplate,
   trees: ReadonlySet<string>,
   hidden: ReadonlyArray<string>,
+  worldDir?: string,
 ): MonsterCollector {
   const walk = createEncounterWalker(
     game,
@@ -140,10 +156,20 @@ export function createMonsterCollector(
     hidden,
   );
   let found = 0;
+  let otherWorld = 0;
   const encounters: Array<EncounterSpawn> = [];
   const nests: Array<NestLink> = [];
+  // As `worldLayers` tells a layer's world.
+  const inWorld = (path: string): boolean =>
+    worldDir === undefined || `/${path}`.includes(`/levels/${worldDir}/`);
   const visitor: LayerVisitor = (entities, layer) => {
     let resource: Resource | undefined;
+    if (!inWorld(layer.entry.path)) {
+      const count = entities.filter((entity) => entity.className === ENCOUNTER_CLASS).length;
+      found += count;
+      otherWorld += count;
+      return;
+    }
     for (const entity of entities) {
       if (entity.className === NEST_CLASS) {
         const fields = storedFields(entity.layer, `chunk ${entity.chunk}`, entity.properties);
@@ -178,7 +204,13 @@ export function createMonsterCollector(
       });
     }
   };
-  return { visitor, found: () => found, encounters: () => encounters, nests: () => nests };
+  return {
+    visitor,
+    found: () => found,
+    otherWorld: () => otherWorld,
+    encounters: () => encounters,
+    nests: () => nests,
+  };
 }
 
 // The nest pin under each nest: the nearest nest pin within `NEST_METRES`, as containers own theirs.
@@ -451,8 +483,9 @@ export function buildMonsters(
     skipped: [
       {
         reason: "no creature joins a bestiary entry",
-        count: found - collector.encounters().length,
+        count: found - collector.otherWorld() - collector.encounters().length,
       },
+      { reason: "in another world of the region than the map's", count: collector.otherWorld() },
       { reason: "no position", count: encounters.noPosition },
     ],
   });

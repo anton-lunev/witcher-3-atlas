@@ -8,6 +8,7 @@ import {
   createMonsterCollector,
   encounterDrafts,
   entryRegions,
+  mapWorldDir,
   resolveSpawns,
 } from "../../tools/extract/monsters.ts";
 import { spawnTreesFor } from "../../tools/extract/spawn-tree.ts";
@@ -27,6 +28,8 @@ import { gameWith } from "./helpers.ts";
 // four nests: one linked by `idTag` GUID, one by tag, two linking nothing; and an encounter whose
 // joined definition no entry names (E).
 const LAYER = "levels/fixture_land/living_world/fixture_monsters.w2l";
+// The same layer in a winter copy of the world, as White Orchard's epilogue repeats the village.
+const WINTER_LAYER = "levels/fixture_land_winter/living_world/fixture_monsters.w2l";
 const TREE = "fixtures/monsters/fixture_bats.spawntree";
 const WOLF = "fixtures/monsters/wolf_lvl1.w2ent";
 const WOLF_BIG = "fixtures/monsters/wolf_lvl2.w2ent";
@@ -222,7 +225,7 @@ const tree = writeResource({
   ],
 });
 
-const game = gameWith({ [LAYER]: layer, [TREE]: tree });
+const game = gameWith({ [LAYER]: layer, [WINTER_LAYER]: layer, [TREE]: tree });
 const collector = createMonsterCollector(
   game,
   join,
@@ -333,4 +336,34 @@ test("an entry's spawns are counted per region for the bestiary", () => {
     { region: "fixture-land", spawns: 2 },
     { region: "far-land", spawns: 1 },
   ]);
+});
+
+test("an encounter in another world of the region than the map's makes no spawn", () => {
+  const trees = spawnTreesFor(game, (template) => join(template) !== undefined);
+  const mapOnly = createMonsterCollector(game, join, trees, [], "fixture_land");
+  for (const each of game.list(".w2l")) mapOnly.visitor(readLayer(game, each), each);
+  expect(mapOnly.found()).toBe(10);
+  expect(mapOnly.otherWorld()).toBe(5);
+  expect(mapOnly.encounters().every(({ source }) => source.depotPath === LAYER)).toBe(true);
+  expect(mapOnly.encounters()).toHaveLength(collector.encounters().length);
+});
+
+test("the map's world is the region's first area's, in the game's area order", () => {
+  const area = (areaType: number, worldPath: string) => ({
+    areaType,
+    areaName: `AN_${areaType}`,
+    worldPath,
+    nameKey: undefined,
+    flashAreaName: undefined,
+    source: "game/world.w2am",
+    worldFound: true,
+  });
+  const areas = [
+    area(4, "levels/fixture_land/fixture_land.w2w"),
+    area(7, "levels/the_spiral/spiral.w2w"),
+    area(8, "levels/fixture_land_winter/fixture_land.w2w"),
+  ];
+  expect(mapWorldDir(areas, { gameWorld: "fixture_land" })).toBe("fixture_land");
+  expect(mapWorldDir(areas, { gameWorld: "spiral" })).toBe("the_spiral");
+  expect(mapWorldDir(areas, { gameWorld: "elsewhere" })).toBeUndefined();
 });
