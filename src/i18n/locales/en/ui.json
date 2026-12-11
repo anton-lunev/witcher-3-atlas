@@ -191,7 +191,6 @@
     "close": "Close",
     "found": "Found",
     "done": "Done",
-    "unmark": "Unmark",
     "closeLabel": "Close progress settings",
     "chooseFirst": "Choose a progress file first to merge or replace."
   },
@@ -262,13 +261,7 @@
     "floorUp": "Floor above",
     "help": "Show this list",
     "quests": "Open or close the quest panel",
-    "hints": {
-      "search": "Search",
-      "close": "Close",
-      "filters": "Filters",
-      "help": "Shortcuts",
-      "quests": "Quests"
-    },
+    "withKey": "{{label}} ({{key}})",
     "keys": {
       "space": "Space",
       "enter": "Enter"
@@ -354,7 +347,6 @@
     "mayHoldCount_one": "May be in {{formatted}} place",
     "mayHoldCount_other": "May be in {{formatted}} places",
     "fit": "Show all on the map",
-    "close": "Clear",
     "closeLabel": "Clear {{heading}}",
     "craftedFrom": "Crafted from",
     "craftedFromItem": "Crafted from {{name}}",
@@ -874,5 +866,45 @@
     "copied": "Link copied",
     "manual": "Copy this link",
     "hide": "Hide link"
+  },
+  "monster": {
+    "legend": "Monsters",
+    "layer": "Monster pins",
+    "families": "Monster families",
+    "familyFilter": "{{name}} monster family ({{id}})",
+    "titleMany_one": "{{name}} and {{count}} more",
+    "titleMany_other": "{{name}} and {{count}} more",
+    "level": "Level {{level}}",
+    "levelUpscaled": "Level {{level}}; {{upscaled}} with enemy upscaling",
+    "limit_one": "Up to {{number}} in all",
+    "limit_other": "Up to {{number}} in all",
+    "area": "Roams about {{metres}} m around this point.",
+    "when": {
+      "fromStart": "Here from the start of the game.",
+      "later": "Here once the story brings them.",
+      "nightFromStart": "Out at night, {{begin}} to {{end}}, from the start of the game.",
+      "nightLater": "Out at night, {{begin}} to {{end}}, once the story brings them.",
+      "slotFromStart": "Out from {{begin}} to {{end}}, from the start of the game.",
+      "slotLater": "Out from {{begin}} to {{end}}, once the story brings them."
+    },
+    "weaknesses": "Weaknesses",
+    "weaknessesOf": "Weaknesses of {{name}}",
+    "drops": "Drops",
+    "dropsOf": "Drops of {{name}}",
+    "dropGroup": "{{group}}, {{name}}",
+    "contracts": "Contracts",
+    "contractsOf": "Contracts for {{name}}",
+    "known": "Known in your save",
+    "showAll": "Show all {{name}} on the map",
+    "entry": "Bestiary entry",
+    "entryOf": "Bestiary entry: {{name}}",
+    "picture": "Bestiary picture of {{name}}",
+    "spoilers": "Show spoilers",
+    "spoilersOf": "Show spoilers for {{name}}",
+    "hiddenParagraphs_one": "{{number}} more paragraph unlocks as the story goes on.",
+    "hiddenParagraphs_other": "{{number}} more paragraphs unlock as the story goes on.",
+    "nest": "Monsters from this nest",
+    "numbered": "{{name}} ({{number}})",
+    "nestLink": "Open {{name}}"
   }
 }

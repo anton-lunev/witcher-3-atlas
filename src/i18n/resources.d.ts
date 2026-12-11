@@ -413,7 +413,6 @@ export default interface Resources {
         "tooMany": "Too many to show at once: {{formatted}} items. Narrow the filters to {{max}} or fewer."
       },
       "catalogFailed": "How to get this could not load. Try again later.",
-      "close": "Clear",
       "closeLabel": "Clear {{heading}}",
       "containerLoot": "May turn up as random loot in containers.",
       "craftedFrom": "Crafted from",
@@ -518,6 +517,46 @@ export default interface Resources {
       "startBase": "Quest start, base game",
       "startHoS": "Quest start, Hearts of Stone"
     },
+    "monster": {
+      "area": "Roams about {{metres}} m around this point.",
+      "contracts": "Contracts",
+      "contractsOf": "Contracts for {{name}}",
+      "dropGroup": "{{group}}, {{name}}",
+      "drops": "Drops",
+      "dropsOf": "Drops of {{name}}",
+      "entry": "Bestiary entry",
+      "entryOf": "Bestiary entry: {{name}}",
+      "families": "Monster families",
+      "familyFilter": "{{name}} monster family ({{id}})",
+      "hiddenParagraphs_one": "{{number}} more paragraph unlocks as the story goes on.",
+      "hiddenParagraphs_other": "{{number}} more paragraphs unlock as the story goes on.",
+      "known": "Known in your save",
+      "layer": "Monster pins",
+      "legend": "Monsters",
+      "level": "Level {{level}}",
+      "levelUpscaled": "Level {{level}}; {{upscaled}} with enemy upscaling",
+      "limit_one": "Up to {{number}} in all",
+      "limit_other": "Up to {{number}} in all",
+      "nest": "Monsters from this nest",
+      "nestLink": "Open {{name}}",
+      "numbered": "{{name}} ({{number}})",
+      "picture": "Bestiary picture of {{name}}",
+      "showAll": "Show all {{name}} on the map",
+      "spoilers": "Show spoilers",
+      "spoilersOf": "Show spoilers for {{name}}",
+      "titleMany_one": "{{name}} and {{count}} more",
+      "titleMany_other": "{{name}} and {{count}} more",
+      "weaknesses": "Weaknesses",
+      "weaknessesOf": "Weaknesses of {{name}}",
+      "when": {
+        "fromStart": "Here from the start of the game.",
+        "later": "Here once the story brings them.",
+        "nightFromStart": "Out at night, {{begin}} to {{end}}, from the start of the game.",
+        "nightLater": "Out at night, {{begin}} to {{end}}, once the story brings them.",
+        "slotFromStart": "Out from {{begin}} to {{end}}, from the start of the game.",
+        "slotLater": "Out from {{begin}} to {{end}}, once the story brings them."
+      }
+    },
     "nav": {
       "about": "About",
       "home": "Home",
@@ -615,7 +654,6 @@ export default interface Resources {
       "title": "Atlas progress",
       "tooLarge": "Choose a progress file no larger than {{size}} MiB.",
       "unavailable": "Could not check this file against the atlas. Try again.",
-      "unmark": "Unmark",
       "unreadable": "Some progress entries could not be read. They are kept until you reset progress."
     },
     "quests": {
@@ -854,13 +892,6 @@ export default interface Resources {
       "goInside": "Go inside the selected place (map focused)",
       "heading": "Keyboard shortcuts",
       "help": "Show this list",
-      "hints": {
-        "close": "Close",
-        "filters": "Filters",
-        "help": "Shortcuts",
-        "quests": "Quests",
-        "search": "Search"
-      },
       "keys": {
         "enter": "Enter",
         "space": "Space"
@@ -874,6 +905,7 @@ export default interface Resources {
       "search": "Go to the search field",
       "searchPalette": "Go to the search field, even from another field",
       "singleKeys": "Single-key shortcuts",
+      "withKey": "{{label}} ({{key}})",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out"
     }

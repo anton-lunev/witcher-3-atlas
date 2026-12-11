@@ -31,7 +31,6 @@ import {
   toggled,
 } from "./FilterRow.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
-import { FollowPlayerSetting } from "../saves/FollowPlayerSetting.tsx";
 import { GroupPinsSetting, LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
 import { LanguageSwitch } from "./LanguageSwitch.tsx";
@@ -48,6 +47,8 @@ export function MapFilters(props: {
   readonly counts: FeatureCounts;
   readonly art: PinArtSet | undefined;
   readonly catalog?: ReactNode;
+  // The Monsters group, after the catalogue (docs/ui.md section 6.28).
+  readonly monsters?: ReactNode;
   // Pin types whose rows sit in the catalogue, such as Notable containers, but whose category header
   // still shows and sets them.
   readonly catalogPinTypes?: ReadonlyArray<string>;
@@ -92,6 +93,8 @@ export function MapFilters(props: {
       hiddenCategories: shown ? [] : CATEGORIES.map(({ id }) => id),
       pinTypeOverrides: {},
       hiddenQuestTypes: shown ? [] : QuestType.literals,
+      // Hide all takes the Monsters layer off too; Show all leaves it, as it does All containers.
+      ...(shown ? {} : { monsters: false }),
     }));
     if (!shown) props.onHideCatalog?.();
   };
@@ -119,9 +122,8 @@ export function MapFilters(props: {
             <span className={LEGEND_CHECK_LABEL}>{t("progress.hideFound")}</span>
           </label>
           {saveActive ? (
-            // One full-width row: in the auto column the longer labels would squeeze Guide links.
+            // One full-width row: in the auto column the longer label would squeeze Guide links.
             <div className="flex flex-wrap gap-1 lg:col-span-full lg:gap-x-0.5">
-              <FollowPlayerSetting />
               <label className={LEGEND_CHECK_ROW}>
                 <GameCheckbox
                   checked={filters.onlyKnown === true}
@@ -270,6 +272,7 @@ export function MapFilters(props: {
       ) : null}
       <QuestTypeFilter quests={props.quests} />
       {props.catalog}
+      {props.monsters}
       <MapKey art={props.art} />
     </div>
   );

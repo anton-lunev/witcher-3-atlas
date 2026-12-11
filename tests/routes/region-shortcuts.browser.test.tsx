@@ -13,9 +13,6 @@ import { card, field, levelButton, map, restoreUrl, saveUrl, showing } from "../
 import { resultOption } from "../search-box.tsx";
 
 const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
-// docs/ui.md section 6.3: the panel fill reaches 8 px past the hints, and 32 px stay spare for longer labels.
-const HINT_FILL_PX = 8;
-const HINT_SPARE_PX = 32;
 const DOOR = "fixture-land/Entrance/fixture_house_door";
 const manifest = manifestOf("fixture-land", [
   { ...layerOf("regional"), resolutions: [1, 0.5] },
@@ -109,7 +106,6 @@ const registrations = () => page.getByTestId("registrations");
 // stop 1, the door's level or, without a door, the lowest.
 const ground = (number: number) => levelButton(fill(en.interior.levelGround, { number }));
 const upstairs = (number: number) => levelButton(fill(en.interior.levelAbove, { number }));
-const indoorToggle = () => page.getByRole("checkbox", { name: en.interior.onMap });
 const blur = (): void => {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 };
@@ -132,113 +128,6 @@ const registered = (on: ReadonlyArray<string>): string =>
     .map((id) => `${id}:${on.includes(id) ? "on" : "off"}`)
     .join(",");
 const PAGE_KEYS = ["help", "quests", "search", "searchPalette", "zoomIn", "zoomOut"];
-const hints = () => page.getByTestId("shortcut-hints");
-const hintKeys = () => [...hints().element().querySelectorAll("kbd")].map((key) => key.textContent);
-
-test("desktop map hints show the available shortcuts at the right edge and above the attribution", async () => {
-  await page.viewport(1920, 1080);
-  await open("/fixture-land?x=-100&y=-150&res=0.5");
-  await expect.element(hints()).toBeVisible();
-  await expect.element(hints()).toHaveAttribute("aria-hidden", "true");
-  await document.fonts.ready;
-  expect(hintKeys()).toEqual(["Ctrl+K", "?", "Q"]);
-
-  const pairs = [
-    ["Ctrl+K", en.shortcuts.hints.search],
-    ["?", en.shortcuts.hints.help],
-    ["Q", en.shortcuts.hints.quests],
-  ] as const;
-  let previousRight: number | undefined;
-  for (const [key, text] of pairs) {
-    const cap = hints().getByText(key, { exact: true }).element().closest("kbd");
-    const label = cap?.nextElementSibling;
-    if (cap === null || label == null) throw new Error(`Missing hint for ${key}`);
-    expect(label.textContent).toBe(text);
-    if (previousRight !== undefined) {
-      expect(Math.abs(cap.getBoundingClientRect().left - previousRight - 15)).toBeLessThanOrEqual(
-        1,
-      );
-    }
-    previousRight = label.getBoundingClientRect().right;
-
-    // An empty inline block sits on the text baseline.
-    const mark = document.createElement("span");
-    mark.style.display = "inline-block";
-    label.append(mark);
-    const baseline = mark.getBoundingClientRect().top;
-    mark.remove();
-    expect(Math.abs(baseline - 1040)).toBeLessThanOrEqual(1);
-  }
-  expect(Math.abs((previousRight ?? 0) - 1788)).toBeLessThanOrEqual(1);
-});
-
-test.each([
-  [1920, 1080],
-  [1024, 768],
-])(
-  "selected-place hints stay on one line and clear the panels at %s × %s",
-  async (width, height) => {
-    await page.viewport(width, height);
-    await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
-    await expect.element(card()).toBeVisible();
-    await expect.element(hints()).toBeVisible();
-    await document.fonts.ready;
-    await expect
-      .element(hints().getByText(en.shortcuts.hints.close, { exact: true }))
-      .toBeVisible();
-
-    const bar = hints().element().getBoundingClientRect();
-    const notice = page.getByRole("contentinfo");
-    await expect.element(notice.getByText(en.about.notice)).toBeVisible();
-    expect(notice.element().getBoundingClientRect().top - bar.bottom).toBeGreaterThanOrEqual(4);
-    for (const cap of hints().element().querySelectorAll("kbd")) {
-      const pair = cap.parentElement;
-      if (pair === null) throw new Error("Expected each key cap to have a hint pair");
-      const rect = pair.getBoundingClientRect();
-      expect(rect.top).toBe(bar.top);
-      expect(rect.height).toBe(32);
-      expect(
-        rect.left - bar.left - HINT_FILL_PX,
-        "room for wider hint labels",
-      ).toBeGreaterThanOrEqual(HINT_SPARE_PX);
-      expect(rect.right).toBeLessThanOrEqual(bar.right);
-    }
-    for (const panel of [
-      card(),
-      indoorToggle(),
-      field(),
-      page.getByRole("tablist", { name: en.layout.choose }),
-      page.getByRole("tabpanel", { name: en.filters.heading }),
-      page.getByRole("button", { name: en.shortcuts.open }),
-    ]) {
-      const rect = panel.element().getBoundingClientRect();
-      expect(bar.top, `${panel.element().textContent} bottom`).toBeGreaterThanOrEqual(rect.bottom);
-    }
-    expect(hintKeys()).toEqual(["Ctrl+K", "Esc", "?", "Q", "M"]);
-  },
-);
-
-test("map hints disappear below 64 rem", async () => {
-  await page.viewport(1024, 800);
-  await open("/fixture-land?x=-100&y=-150&res=0.5");
-  await expect.element(hints()).toBeVisible();
-  await page.viewport(1023, 800);
-  await expect.element(hints()).not.toBeInTheDocument();
-});
-
-test("map hints leave the search results room on short desktop viewports", async () => {
-  await page.viewport(1024, 352);
-  await open("/fixture-land?x=-100&y=-150&res=0.5");
-  await field().fill("Fixture");
-  const results = page.getByRole("listbox", { name: en.search.results });
-  await expect.element(results).toBeVisible();
-  await expect.element(hints()).toBeVisible();
-  expect(hints().element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
-    results.element().getBoundingClientRect().bottom,
-  );
-  await page.viewport(1024, 351);
-  await expect.element(hints()).not.toBeVisible();
-});
 
 test("/ and Ctrl+K go to the search field, and keys typed there stay text", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
@@ -306,12 +195,10 @@ test("[ and ] step the floors from the level picker and keep the selected place"
 
 test("? lists every shortcut, and Escape closes only the list", async () => {
   await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
-  await expect.element(hints()).toBeVisible();
   map().element().focus();
   await userEvent.keyboard("?");
   const help = page.getByRole("dialog", { name: en.shortcuts.heading });
   await expect.element(help).toBeVisible();
-  await expect.element(hints()).not.toBeInTheDocument();
   await expect.element(help).toHaveFocus();
   await expect.element(help.getByText(en.shortcuts.help, { exact: true })).toBeVisible();
   await expect.element(registrations()).toHaveTextContent(registered([]));
@@ -345,15 +232,24 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
   ]);
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  await expect.element(hints()).toBeVisible();
   await expect.element(map()).toHaveFocus();
   expect(param("sel")).toBe(MOUTH);
 });
 
 test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls name only those", async () => {
   await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
-  await expect.poll(hintKeys).toEqual(["Ctrl+K", "Esc", "?", "Q", "M"]);
   const helpButton = page.getByRole("button", { name: en.shortcuts.open });
+  const zoomIn = page.getByRole("button", { name: en.overview.zoomIn });
+  const zoomOut = page.getByRole("button", { name: en.overview.zoomOut });
+  await expect
+    .element(zoomIn)
+    .toHaveAttribute("title", fill(en.shortcuts.withKey, { label: en.overview.zoomIn, key: "+" }));
+  await expect
+    .element(zoomOut)
+    .toHaveAttribute("title", fill(en.shortcuts.withKey, { label: en.overview.zoomOut, key: "-" }));
+  await expect
+    .element(helpButton)
+    .toHaveAttribute("title", fill(en.shortcuts.withKey, { label: en.shortcuts.open, key: "?" }));
   expect(helpButton.element().hasAttribute("aria-disabled")).toBe(false);
   expect(helpButton.element().hasAttribute("aria-pressed")).toBe(false);
   await expectHover(helpButton);
@@ -371,7 +267,9 @@ test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls
   await close.click();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await expect.element(helpButton).toHaveFocus();
-  await expect.poll(hintKeys).toEqual(["Ctrl+K", "Esc"]);
+  await expect.element(zoomIn).toHaveAttribute("title", en.overview.zoomIn);
+  await expect.element(zoomOut).toHaveAttribute("title", en.overview.zoomOut);
+  await expect.element(helpButton).toHaveAttribute("title", en.shortcuts.open);
   await expect.element(field()).toHaveAttribute("aria-keyshortcuts", "Control+K");
   blur();
   await userEvent.keyboard("/?");
@@ -382,7 +280,6 @@ test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls
   blur();
   await userEvent.keyboard("{Escape}");
   await expect.poll(() => param("sel")).toBeNull();
-  await expect.poll(hintKeys).toEqual(["Ctrl+K"]);
 });
 
 test("a stored choice of off is read when the page opens", async () => {
@@ -525,10 +422,13 @@ test.each([
 );
 
 test.each([1024, 1100, 1223, 1280])(
-  "at %s px no control covers the card, and the overview toggle yields where it would",
+  "at %s px no control covers the card, and the slim corner column stays visible beside it",
   async (width) => {
     await page.viewport(width, 768);
     await open("/fixture-land?x=100&y=50&res=0.5");
+    const zoomIn = page.getByRole("button", { name: en.overview.zoomIn });
+    const zoomOut = page.getByRole("button", { name: en.overview.zoomOut });
+    const copyView = page.getByRole("button", { name: en.share.view });
     const toggle = page.getByRole("button", { name: en.overview.show });
     await expect.element(toggle).toBeVisible();
     await field().fill("Fixture Crossing");
@@ -551,10 +451,10 @@ test.each([1024, 1100, 1223, 1280])(
     expect(
       covering.map((element) => element.getAttribute("aria-label") ?? element.textContent),
     ).toEqual([]);
-    const button = document.querySelector<HTMLElement>(`[aria-label="${en.overview.show}"]`)!;
-    const reach = button.getBoundingClientRect();
-    const yields = reach.left < box.right && reach.top < box.bottom;
-    await expect.poll(() => button.checkVisibility({ visibilityProperty: true })).toBe(!yields);
+    for (const control of [zoomIn, zoomOut, copyView, toggle]) {
+      await expect.element(control).toBeVisible();
+      expect(box.right).toBeLessThanOrEqual(control.element().getBoundingClientRect().left - 9.5);
+    }
     await page.getByRole("button", { name: en.feature.close }).click();
     await expect.element(toggle).toBeVisible();
   },

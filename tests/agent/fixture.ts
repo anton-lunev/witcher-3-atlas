@@ -20,6 +20,15 @@ import { layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
 import { counted, openApp, saveUrl } from "../open-app.ts";
 import { merchantStrings, merchants } from "../merchants/data.ts";
+import {
+  BESTIARY,
+  BESTIARY_STRINGS,
+  bestiaryJson,
+  bestiaryStringsJson,
+  MONSTERS,
+  monsterStringsJson,
+  monstersJson,
+} from "../monsters/data.ts";
 import { Q1, index, strings } from "../quests/data.ts";
 
 export const DOOR = "fixture-land/Entrance/fixture_house_door";
@@ -57,10 +66,18 @@ export const FILES: Readonly<Record<string, unknown>> = {
         nameStringIds: ["9000000"],
       },
     ],
-    locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
+    locales: [
+      {
+        tag: "en",
+        table: "en",
+        strings: "data/strings/en.cccccccccccccccc.json",
+        bestiaryStrings: BESTIARY_STRINGS,
+      },
+    ],
     coverage: "data/coverage.dddddddddddddddd.json",
     legend: "data/legend.eeeeeeeeeeeeeeee.json",
     worldView: "data/world-view.ffffffffffffffff.json",
+    bestiary: BESTIARY,
   },
   "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": {
     ...manifest,
@@ -69,6 +86,7 @@ export const FILES: Readonly<Record<string, unknown>> = {
       interiors: "interiors.9999999999999999.json",
       quests: "quests.0123456789abcdef.json",
       merchants: "merchants.fedcba9876543210.json",
+      monsters: MONSTERS,
     },
   },
   "/data/regions/fixture-land/features.0000000000000000.json": {
@@ -82,6 +100,9 @@ export const FILES: Readonly<Record<string, unknown>> = {
   "/data/regions/fixture-land/quests.0123456789abcdef.json": Schema.encodeSync(QuestIndex)(index),
   "/data/regions/fixture-land/merchants.fedcba9876543210.json":
     Schema.encodeSync(MerchantsFile)(merchants),
+  [`/data/regions/fixture-land/${MONSTERS}`]: monstersJson,
+  [`/${BESTIARY}`]: bestiaryJson,
+  [`/${BESTIARY_STRINGS}`]: bestiaryStringsJson,
   "/data/legend.eeeeeeeeeeeeeeee.json": {
     pinTypes: [
       { pinType: "Entrance", nameStringId: "9000200" },
@@ -124,6 +145,7 @@ export const FILES: Readonly<Record<string, unknown>> = {
       "9000201": "Signpost",
       ...Schema.encodeSync(StringsFile)(strings).strings,
       ...Schema.encodeSync(StringsFile)(merchantStrings).strings,
+      ...monsterStringsJson.strings,
     },
   },
 };
@@ -331,6 +353,7 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
       interiors: "interiors.9999999999999999.json",
       quests: "quests.0123456789abcdef.json",
       merchants: "merchants.fedcba9876543210.json",
+      monsters: MONSTERS,
       containers: FULL,
       containerFloors: FLOORS,
       featuredContainers: FEATURED,

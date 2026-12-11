@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -60,11 +61,9 @@ import { phaseId, useCatalog } from "../data/useCatalog.ts";
 import { regionNamesAtom } from "../data/region-names.ts";
 import {
   QuestId,
-  QuestType,
   type Feature,
   type FeatureId,
   type FloorId,
-  type GwentFaction,
   type ObjectiveId,
   type Quest,
   type RegionId,
@@ -103,6 +102,11 @@ import { countFeatures, isVisible, ownSwitchFilters } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { zoomBy } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
+import { monsterPinArt } from "../map/monsters.ts";
+import { MonsterCard } from "../monsters/MonsterCard.tsx";
+import { NestMonsters } from "../monsters/NestMonsters.tsx";
+import { spawnTitle, useMonsters } from "../monsters/useMonsters.ts";
+import { MonsterFilters } from "../ui/MonsterFilters.tsx";
 import { RegionOverview } from "../map/RegionOverview.tsx";
 import {
   mapMarkers,
@@ -119,9 +123,9 @@ import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { useTrackerClearance } from "./tracker-clearance.ts";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
 import type { ShortcutId } from "../shortcuts/registry.ts";
-import { ShortcutCheckRow, ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
+import { ShortcutCheckRow, ShortcutHelp } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
-import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
+import { useShortcutAria, useShortcutTooltip } from "../shortcuts/useShortcutAria.ts";
 import {
   FeatureProgressAliases,
   progressKeyOf,
@@ -287,6 +291,7 @@ function OverviewWithCard(props: {
   readonly desktop: boolean;
   readonly zoomKeys: { readonly in: string | undefined; readonly out: string | undefined };
   readonly onCopyView: (opener: HTMLElement) => void;
+  readonly sheetFull: boolean;
 }): ReactNode {
   const card = useAtomValue(props.cardAtom);
   return (
@@ -295,6 +300,7 @@ function OverviewWithCard(props: {
       card={props.desktop ? card : null}
       zoomKeys={props.zoomKeys}
       onCopyView={props.onCopyView}
+      sheetFull={props.sheetFull}
     />
   );
 }
@@ -339,7 +345,8 @@ function RegionPage(): ReactNode {
   const questsResult = useDataAtom(questsAtom(id));
   const quests = successOf(questsResult);
   const legend = successOf(useDataAtom(legendAtom));
-  const art = usePinArt(id, usePixelRatio());
+  const pixelRatio = usePixelRatio();
+  const art = usePinArt(id, pixelRatio);
   const filters = useAtomValue(filtersAtom);
   const storage = useAtomValue(progressStorageAtom);
   // What shows; marking writes the manual source, so the M hint reads that one.
@@ -362,6 +369,7 @@ function RegionPage(): ReactNode {
   const mapRegion = useRef<RegionId>(undefined);
   const searchField = useRef<HTMLInputElement>(null);
   const ariaKeys = useShortcutAria();
+  const shortcutTooltip = useShortcutTooltip();
   const [helpOpen, setHelpOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
   const [helpReturnFocus, setHelpReturnFocus] = useState<HTMLElement>();
@@ -378,18 +386,7 @@ function RegionPage(): ReactNode {
   const [lowerOnClose, setLowerOnClose] = useState(false);
   const [shownCard, setShownCard] = useState<string>();
   const [panelOpen, setPanelOpen] = useAtom(panelOpenAtom);
-  const [questGroupsAtom] = useState(() =>
-    Atom.make<ReadonlyArray<QuestType>>([...QuestType.literals]),
-  );
-  const [gwentClosedAtom] = useState(() => Atom.make<ReadonlyArray<GwentFaction>>([]));
-  const [completionOpenAtom] = useState(() => Atom.make(false));
-  const [herbsOpenAtom] = useState(() => Atom.make(false));
-  const [itemPagesAtom] = useState(() => Atom.make(1));
-  useAtomMount(questGroupsAtom);
-  useAtomMount(gwentClosedAtom);
-  useAtomMount(completionOpenAtom);
-  useAtomMount(herbsOpenAtom);
-  useAtomMount(itemPagesAtom);
+  const [itemsSeen, setItemsSeen] = useState(false);
   const leftTabs = useRef<HTMLDivElement>(null);
   const leftPanelBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
@@ -417,6 +414,17 @@ function RegionPage(): ReactNode {
       : pinsById(features).get(search.sel);
   const indoor = useIndoorFloor({ index, map });
   const catalog = useCatalog(id, search.sel, strings);
+  const monsters = useMonsters(id, search.sel, strings);
+  const spawn = monsters.spawn;
+  const spawnName =
+    spawn === undefined || monsters.index === undefined
+      ? undefined
+      : spawnTitle(spawn, monsters.index, strings);
+  const monsterArt =
+    monsters.index === undefined ||
+    (monsters.pins.length === 0 && monsters.selectionPins.length === 0)
+      ? undefined
+      : monsterPinArt(monsters.index.file, pixelRatio, art);
   const vendor = catalog.vendor?.merchant;
   const gwentResult = useDataAtom(gwentAtom);
   const gwent = successOf(gwentResult);
@@ -429,13 +437,15 @@ function RegionPage(): ReactNode {
         ? merchantName(vendor, catalog.merchants, strings)
         : plant !== undefined
           ? herbName(plant.kind, strings)
-          : catalog.container !== undefined
-            ? containerDetailsTitle(catalog.container, strings)
-            : catalog.wantsContainer
-              ? containerFloorRow === undefined
-                ? search.sel
-                : containerTitle(containerFloorRow.kind, containerFloorRow.nameStringId, strings)
-              : undefined;
+          : spawnName !== undefined
+            ? spawnName
+            : catalog.container !== undefined
+              ? containerDetailsTitle(catalog.container, strings)
+              : catalog.wantsContainer
+                ? containerFloorRow === undefined
+                  ? search.sel
+                  : containerTitle(containerFloorRow.kind, containerFloorRow.nameStringId, strings)
+                : undefined;
   // Guides have pages for game-named things only: a pin type's or container kind's name is not one,
   // nor a name several of the game's characters carry ("Merchant", docs/ui.md §6.8).
   const typeName =
@@ -448,7 +458,13 @@ function RegionPage(): ReactNode {
   const gameNamed =
     (nameStringId !== undefined && legend?.sharedNameStringIds?.includes(nameStringId) !== true) ||
     plant !== undefined;
-  const guideTitle = gameNamed && selectedLabel !== typeName ? selectedLabel : undefined;
+  // A spawn of one entry has that monster's page.
+  const guideTitle =
+    gameNamed && selectedLabel !== typeName
+      ? selectedLabel
+      : spawn?.entries.length === 1
+        ? spawnName
+        : undefined;
   const vendorAt =
     catalog.vendor === undefined ? undefined : merchantPosition(catalog.vendor.phase.location);
   const title =
@@ -466,6 +482,7 @@ function RegionPage(): ReactNode {
             selected?.position ??
               vendorAt ??
               plant?.position ??
+              spawn?.position ??
               catalog.container?.container.position ??
               containerFloorRow?.position,
           ),
@@ -543,6 +560,8 @@ function RegionPage(): ReactNode {
         pinsById(catalog.extraContainers).get(id) ??
         pinsById(catalog.herbPins).get(id) ??
         pinsById(catalog.selectionPins).get(id) ??
+        pinsById(monsters.pins).get(id) ??
+        pinsById(monsters.selectionPins).get(id) ??
         pinsById(itemPins).get(id));
   // The open quest's own start shows no second card: the journal already holds it.
   const startQuest =
@@ -573,8 +592,9 @@ function RegionPage(): ReactNode {
       : panelTab;
   const shownTab: PanelTab = cardKey !== undefined && cardFront ? "card" : leftTab;
   const raised = layout === "side" || snap !== PEEK;
+  const desktopPanelOpen = panelOpen && !viewOpen;
   const journalShown = desktop
-    ? panelOpen && panelTab === "quests" && !viewOpen
+    ? desktopPanelOpen && panelTab === "quests"
     : shownTab === "quests" && raised;
   // Once the user moves the sheet, closing the card leaves it where they put it.
   const moveSheet = (next: SnapPoint) => {
@@ -877,9 +897,6 @@ function RegionPage(): ReactNode {
       ? objectiveProgressKey(focusedObjective.id)
       : (selectedKey ?? startKey ?? (quest === undefined ? undefined : questProgressKey(quest.id)));
   const progressShortcut = ariaKeys(["markFound"]);
-  // Quests and objectives are done, not found (docs/ui.md §6.18).
-  const questTarget =
-    focusedObjective !== undefined || (selectedKey === undefined && shortcutKey !== undefined);
   const shortcutKeys =
     focusedRow === undefined || shortcutKey === undefined
       ? [shortcutKey]
@@ -912,10 +929,10 @@ function RegionPage(): ReactNode {
             ? []
             : [{ ...marker, found: marked }];
         });
-  const filtersShown = desktop ? panelOpen && leftTab === "filters" : shownTab === "filters";
-  const gwentShown = desktop ? panelOpen && leftTab === "gwent" : shownTab === "gwent";
-  const itemsShown = desktop ? panelOpen && leftTab === "items" : shownTab === "items";
-  const questsPanelShown = desktop ? panelOpen && leftTab === "quests" : shownTab === "quests";
+  // Hidden tabs stay mounted (docs/ui.md 9.2), but the Items code loads on the tab's first visit.
+  const itemsShown = desktop ? desktopPanelOpen && leftTab === "items" : shownTab === "items";
+  if (itemsShown && !itemsSeen) setItemsSeen(true);
+  const filtersShown = desktop ? desktopPanelOpen && leftTab === "filters" : shownTab === "filters";
   // The legend's summary counts everything drawn: pins, catalogue layers and quest marks.
   const shownPin = (pin: Feature, pinFilters: Filters) =>
     isVisible(pin, pinFilters) &&
@@ -928,11 +945,14 @@ function RegionPage(): ReactNode {
           catalog.extraContainers.filter((pin) =>
             shownPin(pin, ownSwitchFilters(filters.hiddenExpansions)),
           ).length +
+          monsters.pins.filter((pin) => shownPin(pin, ownSwitchFilters(filters.hiddenExpansions)))
+            .length +
           drawnMarkers.length,
         total:
           allMapPins.length +
           catalog.herbPins.length +
           catalog.extraContainers.length +
+          monsters.pins.length +
           (quests === undefined ? 0 : mapMarkers(quests.quests, search.quest, spoilers, []).length),
       }
     : undefined;
@@ -1000,6 +1020,7 @@ function RegionPage(): ReactNode {
   const selectedFloor =
     (selected === undefined ? undefined : (floors.get(selected.id) ?? selected.floorId)) ??
     plant?.floorId ??
+    spawn?.floorId ??
     catalog.vendor?.phase.interior?.floorId ??
     (containerFloor === undefined
       ? containerFloorRow?.floorId
@@ -1251,7 +1272,7 @@ function RegionPage(): ReactNode {
     />
   );
   const journal =
-    !questsPanelShown || quests === undefined ? null : (
+    quests === undefined ? null : (
       <QuestPanel
         quests={quests}
         strings={strings}
@@ -1264,7 +1285,6 @@ function RegionPage(): ReactNode {
           shortcutKey === selectedKey || shortcutKey === startKey ? undefined : progressShortcut
         }
         focusedObjective={focusedObjective?.id}
-        openGroupsAtom={questGroupsAtom}
       />
     );
   const tracker = tracking ? (
@@ -1290,59 +1310,46 @@ function RegionPage(): ReactNode {
     </div>
   ) : null;
   const saveChip = <SaveStatusChip onOpenSettings={() => setProgressOpen(true)} />;
-  const filterPanel =
-    drawn === undefined ? null : (
-      <MapFilters
-        legend={legend}
-        strings={strings}
-        counts={regionFeatureCounts(features ?? EMPTY_PINS)(filters)(progress)(
-          catalog.progressAliases,
-        )}
-        art={art}
-        quests={quests}
-        settings={
-          <>
-            <ProgressSettings
-              atlas={successOf(entry)}
-              open={progressOpen}
-              onOpenChange={setProgressOpen}
-            />
-            {desktop ? saveChip : null}
-          </>
-        }
-        catalog={
-          <CatalogFilters
-            catalog={catalog.filterState}
-            strings={strings}
-            art={art}
-            herbsOpenAtom={herbsOpenAtom}
+  const filterPanel = (
+    <MapFilters
+      legend={legend}
+      strings={strings}
+      counts={regionFeatureCounts(features ?? EMPTY_PINS)(filters)(progress)(
+        catalog.progressAliases,
+      )}
+      art={art}
+      quests={quests}
+      settings={
+        <>
+          <ProgressSettings
+            atlas={successOf(entry)}
+            open={progressOpen}
+            onOpenChange={setProgressOpen}
           />
-        }
-        summary={
-          <>
-            {/* Below 64 rem the chip heads the Filters tab (docs/ui.md 6.24). */}
-            {desktop ? null : saveChip}
-            <RegionCompletion
-              region={id}
-              legend={legend}
-              strings={strings}
-              openAtom={completionOpenAtom}
-            />
-          </>
-        }
-        catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
-        onResetCatalog={catalog.reset}
-        onHideCatalog={catalog.hide}
-        drawn={drawn}
-      />
-    );
-  const checklist = !gwentShown ? null : (
+          {desktop ? saveChip : null}
+        </>
+      }
+      catalog={<CatalogFilters catalog={catalog.filterState} strings={strings} art={art} />}
+      monsters={<MonsterFilters monsters={monsters} strings={strings} />}
+      summary={
+        <>
+          {/* Below 64 rem the chip heads the Filters tab (docs/ui.md 6.24). */}
+          {desktop ? null : saveChip}
+          <RegionCompletion region={id} legend={legend} strings={strings} />
+        </>
+      }
+      catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
+      onResetCatalog={catalog.reset}
+      onHideCatalog={catalog.hide}
+      {...(drawn === undefined ? {} : { drawn })}
+    />
+  );
+  const checklist = (
     <GwentChecklist
       gwent={gwent}
       failed={isSettledFailure(gwentResult)}
       strings={strings}
       chosen={itemFound?.kind === "card" ? itemName : undefined}
-      closedAtom={gwentClosedAtom}
       onChoose={(name) => {
         // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.23).
         if (layout === "sheet") moveSheet(PEEK);
@@ -1353,7 +1360,7 @@ function RegionPage(): ReactNode {
   const cardKinds = placeKinds(itemFound, search.sel, gwent);
   const setGiven = givenAt(shownSet, search.sel);
   const browser = (shown: boolean) =>
-    !itemsShown ? null : (
+    !itemsSeen ? null : (
       <Suspense
         fallback={
           <p role="status" className="p-2.5 text-w3-body w3-type-body">
@@ -1363,7 +1370,6 @@ function RegionPage(): ReactNode {
       >
         <LazyItemBrowser
           shown={shown}
-          pagesAtom={itemPagesAtom}
           strings={strings}
           chosen={itemFound?.kind === "card" ? undefined : itemName}
           onChoose={(name) => {
@@ -1459,12 +1465,69 @@ function RegionPage(): ReactNode {
             />
           }
           aria-keyshortcuts={ariaKeys(["help"])}
+          title={shortcutTooltip(t("shortcuts.open"), "?")}
         >
           {t("shortcuts.open")}
         </DialogTrigger>
       }
     />
   );
+  const otherDetails =
+    vendor === undefined &&
+    !catalog.wantsContainer &&
+    plant === undefined &&
+    cardKinds.length === 0 &&
+    setGiven.length === 0 ? null : (
+      <>
+        {setGiven.length === 0 ? null : (
+          <Suspense fallback={null}>
+            <LazySetItemsNote given={setGiven} strings={strings} />
+          </Suspense>
+        )}
+        {cardKinds.length === 0 || itemName === undefined ? null : (
+          <ChosenCardNote
+            kinds={cardKinds}
+            card={namedItemText(strings, itemName) ?? t("items.unnamed")}
+          />
+        )}
+        {vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
+          <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
+            <Suspense fallback={null}>
+              {vendor === undefined ? null : (
+                <LazyMerchantDetails
+                  merchant={vendor}
+                  phaseNumber={catalog.vendor?.index ?? 0}
+                  kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
+                  merchants={catalog.merchants}
+                  strings={strings}
+                  onPosition={selectMerchant}
+                />
+              )}
+              {!catalog.wantsContainer ? null : (
+                <LazyContainerContents
+                  details={catalog.container}
+                  loot={catalog.loot}
+                  strings={strings}
+                  failed={catalog.failed}
+                />
+              )}
+            </Suspense>
+          </div>
+        )}
+      </>
+    );
+  const nestSpawns = monsters.nestSpawns(selected?.id);
+  const monsterDetails =
+    monsters.index === undefined ? null : spawn !== undefined ? (
+      <MonsterCard spawn={spawn} index={monsters.index} strings={strings} />
+    ) : (
+      <NestMonsters
+        spawns={nestSpawns}
+        index={monsters.index}
+        strings={strings}
+        onSelect={(linked) => selectPin(linked)}
+      />
+    );
   const featureCard =
     selectedLabel === undefined ? null : (
       <OpenQuest value={questOpener}>
@@ -1490,49 +1553,10 @@ function RegionPage(): ReactNode {
           progressKey={selectedKey}
           progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
           details={
-            vendor === undefined &&
-            !catalog.wantsContainer &&
-            plant === undefined &&
-            cardKinds.length === 0 &&
-            setGiven.length === 0 ? null : (
-              <>
-                {setGiven.length === 0 ? null : (
-                  <Suspense fallback={null}>
-                    <LazySetItemsNote given={setGiven} strings={strings} />
-                  </Suspense>
-                )}
-                {cardKinds.length === 0 || itemName === undefined ? null : (
-                  <ChosenCardNote
-                    kinds={cardKinds}
-                    card={namedItemText(strings, itemName) ?? t("items.unnamed")}
-                  />
-                )}
-                {vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
-                  <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
-                    <Suspense fallback={null}>
-                      {vendor === undefined ? null : (
-                        <LazyMerchantDetails
-                          merchant={vendor}
-                          phaseNumber={catalog.vendor?.index ?? 0}
-                          kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
-                          merchants={catalog.merchants}
-                          strings={strings}
-                          onPosition={selectMerchant}
-                        />
-                      )}
-                      {!catalog.wantsContainer ? null : (
-                        <LazyContainerContents
-                          details={catalog.container}
-                          loot={catalog.loot}
-                          strings={strings}
-                          failed={catalog.failed}
-                        />
-                      )}
-                    </Suspense>
-                  </div>
-                )}
-              </>
-            )
+            <>
+              {otherDetails}
+              {monsterDetails}
+            </>
           }
           onGoInside={
             selectedFloor === undefined || inside
@@ -1613,7 +1637,7 @@ function RegionPage(): ReactNode {
       <div ref={leftPanelBox} className={viewOpen ? "hidden" : "contents"} inert={viewOpen}>
         <LeftPanel
           value={panelTab}
-          open={panelOpen}
+          open={desktopPanelOpen}
           onChoose={chooseLeft}
           questKeys={quests === undefined ? undefined : ariaKeys(["quests"])}
           listRef={leftTabs}
@@ -1654,7 +1678,7 @@ function RegionPage(): ReactNode {
             hasItems ? (
               <LeftBox>
                 <div className="max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 w3-scroll">
-                  {browser(desktop && panelOpen && leftTab === "items")}
+                  {browser(itemsShown)}
                 </div>
               </LeftBox>
             ) : undefined
@@ -1666,17 +1690,6 @@ function RegionPage(): ReactNode {
   const desktopBottom = (
     <div className={STAGE}>
       <div aria-hidden="true" className="absolute inset-0 w3-vignette" />
-      {dialogOpen ? null : (
-        <ShortcutHintBar
-          hints={
-            shortcutKey !== undefined && found(storage.progress, shortcutKey)
-              ? { markFound: t("progress.unmark") }
-              : questTarget
-                ? { markFound: t("progress.markDone") }
-                : {}
-          }
-        />
-      )}
       <div
         data-label-cover=""
         className={`${PART} flex flex-col items-start gap-1 lg:bottom-17 lg:left-15 lg:max-w-w3-legend-wide`}
@@ -1689,7 +1702,7 @@ function RegionPage(): ReactNode {
           key={vendor?.id ?? search.sel}
           ref={setCardBox}
           data-map-cover="bottom"
-          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--tracker-bottom,--spacing(0))-var(--spacing-w3-edge-gutter))] lg:flex lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:flex-col lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
+          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--tracker-bottom,--spacing(0))-var(--spacing-w3-edge-gutter))] lg:flex lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-corner-clearance))] lg:flex-col lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
         >
           {featureCard}
         </div>
@@ -1699,7 +1712,7 @@ function RegionPage(): ReactNode {
           key={cardKey}
           ref={setCardBox}
           data-map-cover="bottom"
-          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
+          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-corner-clearance))] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
         >
           {startCard}
         </div>
@@ -1820,7 +1833,13 @@ function RegionPage(): ReactNode {
 
   const screen = (
     <div
-      className={`${MAP_SCREEN} lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-overview-viewport]]:[--spacing-w3-journal-bottom:--spacing(79)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
+      className={`${MAP_SCREEN} lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-corner-follow]]:[--spacing-w3-journal-bottom:var(--spacing-w3-journal-bottom-follow)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
+      style={
+        {
+          "--sheet-top":
+            snap === PEEK ? "var(--spacing-w3-sheet-peek)" : snap === HALF ? "50dvh" : "100dvh",
+        } as CSSProperties
+      }
     >
       <Button
         className={`${TEXT_BUTTON} sr-only focus:not-sr-only focus:fixed focus:top-2.5 focus:left-2.5 focus:z-50`}
@@ -1923,6 +1942,26 @@ function RegionPage(): ReactNode {
               forceGrouping
             />
           )}
+          {monsters.pins.length === 0 ? null : (
+            <FeatureLayer
+              features={monsters.pins}
+              filters={ownSwitchFilters(filters.hiddenExpansions)}
+              selected={search.sel}
+              art={monsterArt}
+              labels={catalog.herbLabels}
+              indoor={indoor.pins}
+            />
+          )}
+          {monsters.selectionPins.length === 0 ? null : (
+            <FeatureLayer
+              features={monsters.selectionPins}
+              filters={EVERY_PIN}
+              selected={search.sel}
+              art={monsterArt}
+              labels={catalog.herbLabels}
+              indoor={indoor.pins}
+            />
+          )}
           {catalog.selectionPins.length === 0 ? null : (
             <FeatureLayer
               features={catalog.selectionPins}
@@ -1980,6 +2019,7 @@ function RegionPage(): ReactNode {
             region={region}
             cardAtom={cardBoxAtom}
             desktop={desktop}
+            sheetFull={layout === "sheet" && snap !== PEEK && snap !== HALF}
             zoomKeys={{ in: ariaKeys(["zoomIn"]), out: ariaKeys(["zoomOut"]) }}
             // What the map shows without the selection, at the sender's camera (docs/ui.md 6.27).
             onCopyView={(opener) =>

@@ -1,6 +1,6 @@
-import { useAtom, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import { AsyncResult, type Atom } from "effect/reactivity";
+import { AsyncResult } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -27,12 +27,10 @@ export function RegionCompletion(props: {
   readonly region: RegionId;
   readonly legend: LegendFile | undefined;
   readonly strings: StringsFile | undefined;
-  readonly openAtom: Atom.Writable<boolean>;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const progress = useAtomValue(progressAtom);
   const hideCounts = useAtomValue(hideLegendCountsAtom);
-  const [open, setOpen] = useAtom(props.openAtom);
   const features = useDataAtom(featuresAtom(props.region));
   const featured = useDataAtom(featuredContainersAtom(props.region));
   const quests = useDataAtom(questsAtom(props.region));
@@ -83,7 +81,7 @@ export function RegionCompletion(props: {
         total={overall.total}
         className="px-2"
       />
-      <Collapsible open={open} onOpenChange={setOpen}>
+      <Collapsible>
         <CollapsibleTrigger className={CATALOG_ACTION}>
           {t("completion.details")}
           <ExpanderArrow />

@@ -1178,6 +1178,8 @@ export const BestiaryEntry = Schema.Struct({
   // In the journal's index order; their texts are in the locale's `bestiaryStrings` file.
   descriptions: Schema.Array(BestiaryParagraph),
   drops: Schema.Array(LootTableId),
+  // The drops some template of the entry gives only by chance or not at all: never "always".
+  uncertainDrops: Schema.optionalKey(Schema.Array(LootTableId)),
   // Contracts that name the entry (`huntingQuestPath`, `monsterShortcut`), titled in `quests`.
   quests: Schema.Array(QuestId),
   expansion: Expansion,

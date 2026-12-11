@@ -1,5 +1,5 @@
 import { useAtom } from "@effect/atom-react";
-import { useFormatForAria, useFormatForDisplay, type HotkeyChord } from "@tanstack/react-hotkeys";
+import { useFormatForDisplay, type HotkeyChord } from "@tanstack/react-hotkeys";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
@@ -20,7 +20,7 @@ import {
   TEXT_BUTTON,
 } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
-import { GameDialogPanel } from "../ui/GameDialog.tsx";
+import { DialogFooter, GameDialogPanel } from "../ui/GameDialog.tsx";
 import { otherKeys, shortcuts } from "./registry.ts";
 
 export function ShortcutKey(
@@ -52,37 +52,6 @@ export function KeyHint(props: {
         {props.label}
       </span>
     </span>
-  );
-}
-
-export function ShortcutHintBar(props: {
-  // A hint that names what the key acts on now ("Mark as done" while a quest is the target).
-  readonly hints?: { readonly [id in (typeof shortcuts)[number]["id"]]?: string };
-}): ReactNode {
-  const { t } = useTranslation();
-  const available = useFormatForAria();
-  return (
-    // The bottom inset clears the attribution and the height guard clears search results (docs/ui.md §6.3).
-    <div
-      aria-hidden="true"
-      data-testid="shortcut-hints"
-      className="pointer-events-none absolute inset-x-31 bottom-8 hidden justify-end lg:[@media(min-height:22rem)]:flex rtl:justify-start"
-    >
-      <div
-        data-label-cover=""
-        className="flex flex-nowrap gap-x-3.75 w3-glass px-2 whitespace-nowrap"
-      >
-        {shortcuts.map((shortcut) =>
-          "hint" in shortcut && available(shortcut.hotkey) !== undefined ? (
-            <KeyHint
-              key={shortcut.id}
-              hotkey={shortcut.hotkey}
-              label={props.hints?.[shortcut.id] ?? shortcut.hint(t)}
-            />
-          ) : null,
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -137,24 +106,26 @@ export function ShortcutHelpPanel(props: {
           ))}
         </dl>
         <ShortcutCheckRow checked={props.singleKeys} onChange={props.onSingleKeysChange} />
-        <div className="w3-frame-input-area flex justify-center p-1">
-          {props.modal ? (
-            <DialogClose
-              render={<Button className={TEXT_BUTTON} />}
-              aria-label={t("shortcuts.closeLabel")}
-            >
-              {t("shortcuts.closeDialog")}
-            </DialogClose>
-          ) : (
-            <Button
-              className={TEXT_BUTTON}
-              aria-label={t("shortcuts.closeLabel")}
-              onClick={props.onClose}
-            >
-              {t("shortcuts.closeDialog")}
-            </Button>
-          )}
-        </div>
+        <DialogFooter
+          close={
+            props.modal ? (
+              <DialogClose
+                render={<Button className={TEXT_BUTTON} />}
+                aria-label={t("shortcuts.closeLabel")}
+              >
+                {t("shortcuts.closeDialog")}
+              </DialogClose>
+            ) : (
+              <Button
+                className={TEXT_BUTTON}
+                aria-label={t("shortcuts.closeLabel")}
+                onClick={props.onClose}
+              >
+                {t("shortcuts.closeDialog")}
+              </Button>
+            )
+          }
+        />
       </div>
     </GameDialogPanel>
   );

@@ -197,6 +197,13 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
     "9000914": "Fixture Card Strength",
     "9000915": "Long Range<br>",
     "9000916": "Card type",
+    "9001100": "Fixture Beasts",
+    "9001101": "Fixture Wolf",
+    "9001102": "Fixture Hound",
+    "9001103": "Fixture Bat",
+    "9001120": "Wolf",
+    "9001130": "Igni",
+    "9001131": "Aard",
   });
 });
 

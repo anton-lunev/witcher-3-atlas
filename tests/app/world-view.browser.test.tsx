@@ -732,3 +732,48 @@ test("a quest chosen in the world view's search reads in play order and fits the
     .poll(() => Number(new URLSearchParams(location.search).get("x")))
     .toBeGreaterThan(50);
 });
+
+test.each([
+  [1280, 600],
+  [1440, 700],
+])(
+  "on short wide screens (%i × %i) no world-view hub, label, or region button overlaps the attribution",
+  async (width, height) => {
+    await page.viewport(width, height);
+    // Span the full stage height like the real 7-hub world map (Skellige bottom-left, Kaer Morhen top-right).
+    const tallWorld = {
+      ...WORLD,
+      backdrop: { files: art("world-backdrop"), box: [-1150, -750, 2300, 1500] },
+      edge: { files: art("world-edge"), box: [-1165, -770, 2330, 1540] },
+      hubs: [
+        hub("fixture_land", "fixture-land", "9000000", 350, {
+          rest: { files: art("world-fixture_land-rest"), box: [350, -400, 175, 160] },
+          label: { box: [520, -340, 260, 36], align: "left", size: 26 },
+          ...TOTALS,
+        }),
+        hub("fixture_coast", "fixture-land", "9000001", -550, {
+          rest: { files: art("world-fixture_coast-rest"), box: [-550, 340, 175, 160] },
+          label: { box: [-720, 400, 160, 36], align: "right", size: 26 },
+          ...TOTALS,
+        }),
+      ],
+    };
+    serve({
+      ...COMPLETED,
+      "/data/world-view.ffffffffffffffff.json": tallWorld,
+    });
+    await openApp("/");
+    await expect.element(regions().getByRole("link", { name: "Fixture Coast" })).toBeVisible();
+    await document.fonts.ready;
+    const footer = page.getByRole("contentinfo").element().getBoundingClientRect();
+    expect(footer.height).toBeGreaterThan(0);
+    for (const part of document.querySelectorAll("[data-hub], [data-hub] img, [data-label]")) {
+      const box = part.getBoundingClientRect();
+      expect(box.bottom, part.textContent ?? part.tagName).toBeLessThanOrEqual(footer.top + 0.5);
+      expect(intersects(box, footer), part.textContent ?? part.tagName).toBe(false);
+    }
+    const others = page.getByRole("list", { name: en.home.otherRegions });
+    await expect.element(others).toBeVisible();
+    expect(intersects(others.element().getBoundingClientRect(), footer)).toBe(false);
+  },
+);

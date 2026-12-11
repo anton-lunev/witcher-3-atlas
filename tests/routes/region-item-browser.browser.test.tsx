@@ -162,7 +162,7 @@ const rowNames = () =>
     .elements()
     .map((row) => row.getAttribute("aria-label")?.replace("Show where to get ", ""));
 const choose = async (label: string, option: string) => {
-  await panel().getByRole("combobox", { name: label }).click();
+  await panel().getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
 };
 const openTab = async () => {
@@ -210,16 +210,21 @@ test("choosing a row opens the item view with its pins, and Clear brings the tab
   await openRegion("/fixture-land");
   await openTab();
   await choose(en.items.browse.category, "Steel Sword");
+  const tabContent = panel().element().closest('[role="tabpanel"]')?.firstElementChild;
+  if (!(tabContent instanceof HTMLElement)) throw new Error("The Items tab has no content");
   await panel()
     .getByRole("button", { name: fill(en.items.browse.choose, { name: "Fixture Sword" }) })
     .click();
   await expect.poll(() => param("item")).toBe(SWORD);
   const heading = fill(en.items.heading, { name: "Fixture Sword" });
   await expect.element(page.getByRole("heading", { name: heading })).toBeVisible();
+  expect(tabContent.isConnected).toBe(true);
+  expect(tabContent.style.display).toBe("none");
   await expect.poll(highlighted).toEqual([CHEST]);
   await page.getByRole("button", { name: fill(en.items.closeLabel, { heading }) }).click();
   await expect.poll(() => param("item")).toBeNull();
   await expect.element(panel()).toBeVisible();
+  expect(tabContent.style.display).toBe("");
   await expect.poll(rowNames).toEqual(["Fixture Sword"]);
 });
 

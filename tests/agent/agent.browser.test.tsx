@@ -48,6 +48,7 @@ import {
   SMITH,
 } from "./fixture.ts";
 import { clearSaves, PLAYER, SAVE_FILES, storeSave } from "../saves/save-fixture.ts";
+import { BESTIARY, bestiaryJson, MONSTERS, monstersJson, NEST, WOLVES } from "../monsters/data.ts";
 
 beforeEach(prepare);
 afterEach(async () => {
@@ -601,6 +602,7 @@ const LEGEND_ROWS = [
   en.quests.legendType.secondary,
   en.quests.legendType.contract,
   en.quests.legendType.treasureHunt,
+  en.monster.layer,
 ];
 
 const CATEGORY_HEADERS = [
@@ -1542,9 +1544,10 @@ test("an agent follows the player, opens the Character panel's items and filters
   await storeSave();
   await openRegion("/fixture-land?x=0&y=0&res=1");
   expect(expectEveryoneNamed()).toContain(en.save.followPlayer);
-  await act({ ref: en.save.followPlayer, action: "setChecked", args: [true] });
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.save.followPlayer, action: "setPressed", args: [true] });
   await expect.poll(() => [param("x"), param("y")]).toEqual([String(PLAYER.x), String(PLAYER.y)]);
-  await act({ ref: en.save.followPlayer, action: "setChecked", args: [false] });
+  await act({ ref: en.save.followPlayer, action: "setPressed", args: [false] });
   await expect.poll(() => localStorage.getItem("atlas.followPlayer")).toBe("false");
 
   await act({ ref: en.progress.settings, action: "press" });
@@ -1683,4 +1686,134 @@ test("an agent copies a link to a quest start from its card", async () => {
   await act({ ref: en.share.place, action: "press" });
   await expect.poll(() => written.length).toBe(1);
   expect(new URL(written[0] ?? "").searchParams.get("start")).toBe(Q1);
+});
+
+test("an agent turns monster pins and a family on and off, and no two names clash", async () => {
+  await openRegion("/fixture-land?x=40&y=40&res=0.5");
+  await showTab("quests");
+  const family = fill(en.monster.familyFilter, { name: "Beasts", id: "fixturebeasts" });
+  const other = fill(en.monster.familyFilter, { name: "Necrophages", id: "fixturenecrophages" });
+  const row = page.getByRole("button", { name: en.monster.layer, exact: true });
+  await expect.element(row).not.toBeInTheDocument();
+  expect(expectEveryoneNamed()).not.toContain(family);
+  await act({ ref: en.monster.layer, action: "setPressed", args: [true] });
+  await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...SHOWN);
+  const labels = expectEveryoneNamed();
+  expect(labels).toContain(family);
+  expect(labels).toContain(other);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: other, action: "setPressed", args: [false] });
+  await expect.element(page.getByRole("button", { name: other })).toHaveAttribute(...HIDDEN);
+  await act({ ref: other, action: "setPressed", args: [true] });
+  await act({ ref: family, action: "setPressed", args: [false] });
+  await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...HIDDEN);
+  await act({ ref: en.filters.showAll, action: "press" });
+  await expect.element(row).toHaveAttribute(...SHOWN);
+  await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...HIDDEN);
+  await act({ ref: en.filters.hideAll, action: "press" });
+  await expect.element(row).toHaveAttribute(...HIDDEN);
+  await expect.element(page.getByRole("button", { name: family })).not.toBeInTheDocument();
+  await act({ ref: en.filters.showAll, action: "press" });
+  await expect.element(row).toHaveAttribute(...HIDDEN);
+  await act({ ref: en.monster.layer, action: "setPressed", args: [true] });
+  await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...HIDDEN);
+  await act({ ref: en.filters.reset, action: "press" });
+  await expect.element(row).toHaveAttribute(...HIDDEN);
+  await act({ ref: en.monster.layer, action: "setPressed", args: [true] });
+  await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...SHOWN);
+});
+
+test("an agent opens a spawn's bestiary text and shows its spoilers", async () => {
+  await openRegion(`/fixture-land?x=120&y=-40&res=0.5&sel=${WOLVES}`);
+  await showTab("quests");
+  const entry = fill(en.monster.entryOf, { name: "Fixture Wolf" });
+  await expect.element(page.getByRole("button", { name: entry })).toBeVisible();
+  expect(expectEveryoneNamed()).toContain(entry);
+  await act({ ref: entry, action: "press" });
+  await expect.element(card().getByText("Wolves hunt in packs.")).toBeVisible();
+  const spoilers = fill(en.monster.spoilersOf, { name: "Fixture Wolf" });
+  expect(expectEveryoneNamed()).toContain(spoilers);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: spoilers, action: "press" });
+  await expect.element(card().getByText("They fear fire.")).toBeVisible();
+  expect(duplicates()).toEqual([]);
+});
+
+test("an agent can open same-named nest spawns, monster entries, items and contracts", async () => {
+  const wolf = {
+    ...bestiaryJson.entries[0]!,
+    weaknesses: [{ _tag: "Item", item: "fixture_root" }],
+  };
+  const variant = { ...wolf, id: bestiaryJson.entries[1]!.id, tag: "FixtureWolfVariant" };
+  const [first, second] = monstersJson.spawns;
+  const loot = CATALOG_FILES[LOOT_REQUEST] as { tables: ReadonlyArray<unknown> };
+  const quantity = { min: 1, max: 1 };
+  serve({
+    ...CATALOG_FILES,
+    [FEATURES]: {
+      region: "fixture-land",
+      features: [...PLACES, featureJson("fixture_nest", "MonsterNest", -40, 120)],
+    },
+    [`/${BESTIARY}`]: { ...bestiaryJson, entries: [wolf, variant] },
+    [`/data/regions/fixture-land/${MONSTERS}`]: {
+      ...monstersJson,
+      spawns: [{ ...first, nest: NEST, entries: [...first!.entries, ...second!.entries] }, second],
+    },
+    [LOOT_REQUEST]: {
+      ...loot,
+      tables: [
+        ...loot.tables,
+        {
+          id: wolf.drops![0],
+          entries: [{ item: "fixture_sword", quantity, odds: { _tag: "Guaranteed" } }],
+          rolls: quantity,
+          source: 0,
+        },
+      ],
+    },
+  });
+  await openRegion(`/fixture-land?x=-40&y=120&res=0.5&sel=${NEST}`);
+  const name = (number: number) => fill(en.monster.numbered, { name: "Fixture Wolf", number });
+  const nest = (number: number) => fill(en.monster.nestLink, { name: name(number) });
+  await expect.element(card().getByRole("button", { name: nest(2), exact: true })).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  await act({ ref: nest(1), action: "press" });
+  await expect.poll(() => param("sel")).toBe(WOLVES);
+
+  const entry = (number: number) => fill(en.monster.entryOf, { name: name(number) });
+  const weakness = fill(en.catalog.itemIn, {
+    name: "Fixture Root",
+    section: fill(en.monster.weaknessesOf, { name: name(1) }),
+  });
+  const drop = fill(en.catalog.itemIn, {
+    name: "Fixture Sword",
+    section: fill(en.monster.dropGroup, { name: name(2), group: en.catalog.always }),
+  });
+  await expect.element(card().getByRole("button", { name: drop, exact: true })).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  await act({ ref: entry(2), action: "press" });
+  await expect
+    .element(card().getByRole("button", { name: entry(1) }))
+    .toHaveAttribute("aria-expanded", "false");
+  await expect
+    .element(card().getByRole("button", { name: entry(2) }))
+    .toHaveAttribute("aria-expanded", "true");
+  for (const [ref, title] of [
+    [weakness, "Fixture Root"],
+    [drop, "Fixture Sword"],
+  ] as const) {
+    await act({ ref, action: "press" });
+    const tip = page.getByRole("dialog", { name: title });
+    await expect.element(tip).toBeVisible();
+    const opened = onPage().find((component) => component.label === title);
+    expect(opened).toBeDefined();
+    await act({ ref: opened!.ref, action: "setOpen", args: [false] });
+    await expect.element(tip).not.toBeInTheDocument();
+  }
+  const contract = fill(en.catalog.questLinkOf, {
+    label: "Contract: The Fixture Pack",
+    owner: name(2),
+  });
+  await act({ ref: contract, action: "press" });
+  await expect.poll(() => param("quest")).toBe(wolf.quests[0]);
 });

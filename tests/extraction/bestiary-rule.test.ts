@@ -1,0 +1,180 @@
+import { expect, test } from "vitest";
+import {
+  aliasOf,
+  baseLevel,
+  createMonsterJoin,
+  parseKillRule,
+  readAbilityLevels,
+  readKillRules,
+  readTemplateFacts,
+  type TemplateInputs,
+} from "../../tools/extract/bestiary-rule.ts";
+import { entriesByTemplate, readBestiary } from "../../tools/extract/bestiary.ts";
+import { openGame } from "../../tools/extract/game.ts";
+import {
+  BANDIT,
+  BAT,
+  BAT_GUID,
+  BAT_JOURNAL,
+  GHOST,
+  HOUND_CONTRACT,
+  HOUND_GUID,
+  WOLF_GUID,
+  WOLF_JOURNAL,
+  WOLF_LVL1,
+  WOLF_LVL2,
+} from "../../tools/fixtures/bestiary.ts";
+import { caught, fixtureGame } from "./helpers.ts";
+
+const game = openGame(fixtureGame());
+
+const EXCERPT = [
+  "function AddBestiaryKnowledge()",
+  "{",
+  "\tif ( AddBestiaryKnowledgeEP2() ) return;",
+  "\tif ( HasAbility( 'NoJournalEntry' )) return; else",
+  "\tif ( GetSfxTag() == 'sfx_a' && ( HasTag('a_tag') || HasAbility('a_big', true) ) ) activateBaseBestiaryEntryWithAlias(\"BestiaryA\", manager); else",
+  "\tif ( GetSfxTag() != 'sfx_a' && !HasAbility('b_tame') ) activateBaseBestiaryEntryWithAlias(\"BestiaryB\", manager); else",
+  "\tif ( HasAbility('c_old') )",
+  "\t{",
+  '\t\tresource = (CJournalResource)LoadResource( "BestiaryB" );',
+  '\t\tif ( manager.GetEntryStatus( entryBase ) == JS_Inactive ) { activateJournalBestiaryEntryWithAlias("BestiaryC", manager); }',
+  "\t}",
+  "}",
+  "function AddBestiaryKnowledgeEP2() : bool",
+  "{",
+  "\tif ( HasTag('ep2_tag') ) { activateBaseBestiaryEntryWithAlias(\"BestiaryEP2\", manager); return true; }",
+  "\treturn false;",
+  "}",
+].join("\n");
+
+const rules = parseKillRule(EXCERPT, "excerpt.ws");
+const inputs = (spec: Partial<TemplateInputs>): TemplateInputs => ({
+  sfx: spec.sfx,
+  abilities: spec.abilities ?? new Set(),
+  tags: spec.tags ?? new Set(),
+});
+
+test("the add-on's rules come first, then the base chain in order", () => {
+  expect(rules.map(({ alias }) => alias)).toEqual([
+    "BestiaryEP2",
+    undefined,
+    "BestiaryA",
+    "BestiaryB",
+    "BestiaryC",
+  ]);
+  expect(rules.at(-1)?.whileInactive).toBe("BestiaryB");
+});
+
+test("&&, ||, ! and the sfx comparisons pick the first branch that holds", () => {
+  expect(aliasOf(rules, inputs({ sfx: "sfx_a", tags: new Set(["a_tag"]) }))).toBe("BestiaryA");
+  expect(aliasOf(rules, inputs({ sfx: "sfx_a", abilities: new Set(["a_big"]) }))).toBe("BestiaryA");
+  expect(aliasOf(rules, inputs({ sfx: "sfx_a" }))).toBeUndefined();
+  expect(aliasOf(rules, inputs({ sfx: "sfx_x" }))).toBe("BestiaryB");
+  expect(aliasOf(rules, inputs({ sfx: "sfx_x", abilities: new Set(["b_tame", "c_old"]) }))).toBe(
+    "BestiaryC",
+  );
+  expect(aliasOf(rules, inputs({ tags: new Set(["ep2_tag"]), sfx: "sfx_a" }))).toBe("BestiaryEP2");
+});
+
+test("NoJournalEntry stops the chain, the NoBestiaryEntry tag skips it", () => {
+  expect(aliasOf(rules, inputs({ sfx: "sfx_x", abilities: new Set(["NoJournalEntry"]) }))).toBe(
+    undefined,
+  );
+  expect(aliasOf(rules, inputs({ tags: new Set(["ep2_tag", "NoBestiaryEntry"]) }))).toBe(undefined);
+});
+
+test("a chain the parser loses a branch of fails, naming the file", () => {
+  const broken = EXCERPT.replace("\tif ( HasAbility('c_old') )", "\twhile ( HasAbility('c_old') )");
+  expect(caught(() => parseKillRule(broken, "broken.ws"))).toMatchObject({
+    _tag: "CorruptInput",
+    file: "broken.ws",
+  });
+});
+
+test("the installed rule resolves its aliases, and too few rules fail naming the file", () => {
+  const read = readKillRules(game);
+  expect(read.aliases.get("BestiaryFixtureWolf")).toBe(WOLF_JOURNAL);
+  expect(read.aliases.get("BestiaryFixtureBat")).toBe(BAT_JOURNAL);
+  expect(caught(() => readKillRules(game, 60))).toMatchObject({
+    _tag: "CorruptInput",
+    file: expect.stringMatching(/npc\.ws$/),
+  });
+});
+
+test("a template gives its sfx, abilities with the included ones, tags and level", () => {
+  expect(readTemplateFacts(game, WOLF_LVL2)).toEqual({
+    sfx: "sfx_fixture_wolf",
+    abilities: new Set(["mon_fixture_wolf_big", "mon_fixture_wolf"]),
+    tags: new Set(["monster_fixture_wolf"]),
+    level: 7,
+    levelFakeAddon: 0,
+    entityClass: "CNewNPC",
+  });
+  expect(readTemplateFacts(game, "characters/none.w2ent")).toBeUndefined();
+});
+
+test("ability levels add their sub-abilities and skip the abilities_plus copy", () => {
+  const level = readAbilityLevels(game);
+  expect(level("mon_fixture_wolf")).toBe(1);
+  expect(level("mon_fixture_wolf_big")).toBe(2);
+  expect(level("unknown")).toBe(0);
+});
+
+test("the base level is the abilities' sum plus the template level above 1", () => {
+  const level = (name: string) => (name === "big" ? 3 : name === "a" ? 1 : 0);
+  const facts = (abilities: ReadonlyArray<string>, value?: number) => ({
+    sfx: undefined,
+    tags: new Set<string>(),
+    abilities: new Set(abilities),
+    level: value,
+    levelFakeAddon: 0,
+    entityClass: "CNewNPC",
+  });
+  expect(baseLevel(facts(["a"], 5), level)).toBe(5);
+  expect(baseLevel(facts(["a", "big"], 7), level)).toBe(10);
+  expect(baseLevel(facts(["a"]), level)).toBe(1);
+  expect(baseLevel(facts([], 2), level)).toBe(0);
+  expect(baseLevel(facts(["a"], 2), level)).toBe(2);
+  expect(baseLevel(facts(["a", "NPCDoNotGainBoost"], 20), level)).toBe(1);
+  expect(baseLevel({ ...facts(["a"], 5), levelFakeAddon: 10 }, level)).toBe(15);
+});
+
+test("a template joins its entry: the entry's own template first, then the rule", () => {
+  const sources = readBestiary(game);
+  const byTemplate = new Map(
+    sources.creatures.flatMap(({ template, guid }) =>
+      template === undefined ? [] : [[template, guid] as const],
+    ),
+  );
+  const join = createMonsterJoin(game, readKillRules(game), sources.byJournal, byTemplate);
+  expect(join(WOLF_LVL1)).toEqual({ entry: WOLF_GUID, by: "rule", ruleEntry: undefined, level: 5 });
+  expect(join(WOLF_LVL2)).toEqual({ entry: WOLF_GUID, by: "rule", ruleEntry: undefined, level: 9 });
+  expect(join(HOUND_CONTRACT)).toEqual({
+    entry: HOUND_GUID,
+    by: "template",
+    ruleEntry: WOLF_GUID,
+    level: 12,
+  });
+  expect(join(BAT)).toMatchObject({ entry: BAT_GUID, level: 30 });
+  expect(join(GHOST)).toBeUndefined();
+  expect(join(BANDIT)).toBeUndefined();
+});
+
+test("an entry that is not shipped joins nothing; its own template falls back to the rule", () => {
+  const sources = readBestiary(game);
+  const join = createMonsterJoin(
+    game,
+    readKillRules(game),
+    sources.byJournal,
+    entriesByTemplate(sources),
+    (entry) => entry !== HOUND_GUID && entry !== BAT_GUID,
+  );
+  expect(join(HOUND_CONTRACT)).toEqual({
+    entry: WOLF_GUID,
+    by: "rule",
+    ruleEntry: undefined,
+    level: 12,
+  });
+  expect(join(BAT)).toBeUndefined();
+});

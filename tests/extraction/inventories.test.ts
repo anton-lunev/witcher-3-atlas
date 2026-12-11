@@ -187,8 +187,8 @@ test("a creature table is named by the display name its templates name it with",
   });
   expect(data.coverage.sources.find((source) => source.family === "creature-names")).toEqual({
     family: "creature-names",
-    found: 4,
-    emitted: 2,
+    found: 5,
+    emitted: 3,
     skipped: [{ reason: "no template names the table: a readable form of its ID", count: 2 }],
   });
 });

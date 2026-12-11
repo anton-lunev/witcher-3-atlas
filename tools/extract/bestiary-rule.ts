@@ -1,0 +1,425 @@
+// The game's kill rule: which bestiary entry a dead monster unlocks (`AddBestiaryKnowledge` and
+// `AddBestiaryKnowledgeEP2` in `npc.ws`), parsed from the installed scripts, with the aliases of the
+// resource lists (docs/data-sources.md, Bestiary).
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseResource } from "./cr2w.ts";
+import { CorruptInput } from "./errors.ts";
+import type { Game } from "./game.ts";
+import { functionBody, readScript } from "./script-lists.ts";
+import { chunkFields } from "./stored-fields.ts";
+import { elementsUnder, parseXml } from "./xml.ts";
+
+export const NPC_SCRIPT = "game/npc/npc.ws";
+export const BASE_FUNCTION = "AddBestiaryKnowledge";
+export const ADDON_FUNCTION = "AddBestiaryKnowledgeEP2";
+// The last base branch calls the journal variant of the same function.
+const ACTIVATE = "activate(?:Base|Journal)BestiaryEntryWithAlias";
+// The tag `CNewNPC.OnDeath` checks before it calls the rule, and the ability that stops it.
+export const NO_ENTRY_TAG = "NoBestiaryEntry";
+export const NO_ENTRY_ABILITY = "NoJournalEntry";
+// The resource lists: the base game's and each add-on's `gameplay.xml`.
+export const RESOURCE_LIST = /(?:^|\/)gameplay\/globals\/resources\/[^/]+\.xml$/;
+// Build 5.0.0.1145604 has 83 (82 activating); `parseKillRule` also checks every activation is parsed.
+export const MIN_RULES = 1;
+
+export type RuleCondition =
+  | { readonly _tag: "Sfx"; readonly sfx: string; readonly equal: boolean }
+  | { readonly _tag: "Ability"; readonly ability: string }
+  | { readonly _tag: "Tag"; readonly tag: string }
+  | { readonly _tag: "Not"; readonly condition: RuleCondition }
+  | {
+      readonly _tag: "And" | "Or";
+      readonly left: RuleCondition;
+      readonly right: RuleCondition;
+    };
+
+export interface KillRule {
+  readonly condition: RuleCondition;
+  // The alias the branch activates; absent for a branch that only returns (`NoJournalEntry`).
+  readonly alias?: string;
+  // The branch activates its alias only while this alias's entry is inactive in the journal.
+  readonly whileInactive?: string;
+}
+
+export interface TemplateInputs {
+  readonly sfx: string | undefined;
+  readonly abilities: ReadonlySet<string>;
+  readonly tags: ReadonlySet<string>;
+}
+
+const fail = (file: string, reason: string): never => {
+  throw new CorruptInput({ file, offset: 0, reason });
+};
+
+// Each `<res alias path>` of every resource list, the path in forward slashes and lower case as
+// the bundles key it. A base alias an add-on list repeats keeps the first path, by list path.
+export function readAliases(game: Game): ReadonlyMap<string, string> {
+  const aliases = new Map<string, string>();
+  for (const { entry } of game.list(".xml").filter(({ entry }) => RESOURCE_LIST.test(entry.path))) {
+    const root = parseXml(game.read(entry.path), entry.path);
+    for (const res of elementsUnder(root, "resources", "res")) {
+      const alias = res.attributes.get("alias");
+      const path = res.attributes.get("path");
+      if (alias === undefined || path === undefined || aliases.has(alias)) continue;
+      aliases.set(alias, path.replaceAll("\\", "/").toLowerCase());
+    }
+  }
+  return aliases;
+}
+
+// A tiny tokenizer and recursive-descent parser for the conditions the two functions use.
+function parseCondition(text: string, file: string): RuleCondition {
+  const tokens = [
+    ...text.matchAll(/\s*(&&|\|\||==|!=|!|\(|\)|,|'[^']*'|"[^"]*"|[A-Za-z_][A-Za-z0-9_]*)/gy),
+  ].map((match) => match[1]!);
+  if (tokens.join("").length !== text.replace(/\s+/g, "").length) {
+    fail(file, `a kill rule condition the parser does not read: ${text.trim()}`);
+  }
+  let at = 0;
+  const peek = (): string | undefined => tokens[at];
+  const take = (expected?: string): string => {
+    const token = tokens[at++];
+    if (token === undefined || (expected !== undefined && token !== expected)) {
+      fail(file, `expected ${expected ?? "a term"} in the kill rule condition: ${text.trim()}`);
+    }
+    return token!;
+  };
+  const literal = (): string => {
+    const token = take();
+    if (!/^['"]/.test(token)) fail(file, `expected a name in: ${text.trim()}`);
+    return token.slice(1, -1);
+  };
+  const call = (): ReadonlyArray<string> => {
+    take("(");
+    const args: Array<string> = [];
+    while (peek() !== ")") {
+      args.push(literal());
+      if (peek() === ",") take(",");
+      // `HasAbility('x', true)`: the second argument only widens the check to inherited abilities.
+      if (peek() === "true" || peek() === "false") take();
+    }
+    take(")");
+    return args;
+  };
+  const term = (): RuleCondition => {
+    const token = take();
+    if (token === "!") return { _tag: "Not", condition: term() };
+    if (token === "(") {
+      const inner = or();
+      take(")");
+      return inner;
+    }
+    if (token === "HasAbility" || token === "HasTag") {
+      const [name] = call();
+      if (name === undefined) return fail(file, `${token} without a name in: ${text.trim()}`);
+      return token === "HasAbility"
+        ? { _tag: "Ability", ability: name }
+        : { _tag: "Tag", tag: name };
+    }
+    if (token === "GetSfxTag") {
+      call();
+      const operator = take();
+      if (operator !== "==" && operator !== "!=")
+        fail(file, `expected == or != in: ${text.trim()}`);
+      return { _tag: "Sfx", sfx: literal(), equal: operator === "==" };
+    }
+    return fail(file, `a kill rule term the parser does not read: ${token}`);
+  };
+  const and = (): RuleCondition => {
+    let left = term();
+    while (peek() === "&&") {
+      take();
+      left = { _tag: "And", left, right: term() };
+    }
+    return left;
+  };
+  const or = (): RuleCondition => {
+    let left = and();
+    while (peek() === "||") {
+      take();
+      left = { _tag: "Or", left, right: and() };
+    }
+    return left;
+  };
+  const condition = or();
+  if (at !== tokens.length) fail(file, `text after the kill rule condition: ${text.trim()}`);
+  return condition;
+}
+
+// The end of the balanced group that opens at `open` (a `(` or `{`), just past its closing mark.
+function closing(source: string, open: number, file: string): number {
+  const [opener, closer] = source[open] === "(" ? ["(", ")"] : ["{", "}"];
+  let depth = 0;
+  for (let at = open; at < source.length; at++) {
+    if (source[at] === opener) depth++;
+    else if (source[at] === closer && --depth === 0) return at + 1;
+  }
+  return fail(file, `an unclosed ${opener} in the kill rule`);
+}
+
+const quoted = (text: string, callee: string): ReadonlyArray<string> =>
+  [...text.matchAll(new RegExp(String.raw`\b${callee}\s*\(\s*"([^"]+)"`, "g"))].map(
+    (match) => match[1]!,
+  );
+
+// The `if … else if …` statements of one function body, in order: each condition and its branch.
+function statementsOf(body: string, file: string): ReadonlyArray<KillRule | "call"> {
+  const rules: Array<KillRule | "call"> = [];
+  const pattern = /\bif\s*\(/g;
+  let at = 0;
+  for (;;) {
+    pattern.lastIndex = at;
+    const head = pattern.exec(body);
+    if (head === null) break;
+    const open = head.index + head[0].length - 1;
+    const close = closing(body, open, file);
+    const conditionText = body.slice(open + 1, close - 1);
+    let rest = close;
+    while (/\s/.test(body[rest] ?? "")) rest++;
+    const end = body[rest] === "{" ? closing(body, rest, file) : body.indexOf(";", rest) + 1;
+    if (end <= rest) fail(file, `a kill rule branch without an end: ${conditionText.trim()}`);
+    const branch = body.slice(rest, end);
+    at = end;
+    if (/^\s*AddBestiaryKnowledgeEP2\s*\(\s*\)\s*$/.test(conditionText)) {
+      rules.push("call");
+      continue;
+    }
+    const activated = quoted(branch, ACTIVATE);
+    const loaded = quoted(branch, "LoadResource");
+    if (activated.length > 1)
+      fail(file, `a kill rule branch that activates ${activated.join(", ")}`);
+    const whileInactive = /JS_Inactive/.test(branch) ? loaded[0] : undefined;
+    rules.push({
+      condition: parseCondition(conditionText, file),
+      ...(activated[0] === undefined ? {} : { alias: activated[0] }),
+      ...(whileInactive === undefined ? {} : { whileInactive }),
+    });
+  }
+  return rules;
+}
+
+// The rules in the order a death runs them: the add-on's function first, then the base chain.
+export function parseKillRule(source: string, file: string): ReadonlyArray<KillRule> {
+  const bodies = [ADDON_FUNCTION, BASE_FUNCTION].map(
+    (name) => functionBody(source, name) ?? fail(file, `no function ${name}`),
+  );
+  const [addon, base] = bodies.map((body) => statementsOf(body!, file));
+  const rules = [...addon!, ...base!].filter((rule): rule is KillRule => rule !== "call");
+  const calls = bodies.reduce(
+    (sum, body) =>
+      sum + (body!.match(new RegExp(String.raw`\b${ACTIVATE}\s*\(`, "g"))?.length ?? 0),
+    0,
+  );
+  const parsed = rules.filter((rule) => rule.alias !== undefined).length;
+  if (parsed !== calls) fail(file, `${parsed} kill rules for ${calls} activating calls`);
+  return rules;
+}
+
+export function holds(condition: RuleCondition, inputs: TemplateInputs): boolean {
+  switch (condition._tag) {
+    case "Sfx":
+      return (inputs.sfx === condition.sfx) === condition.equal;
+    case "Ability":
+      return inputs.abilities.has(condition.ability);
+    case "Tag":
+      return inputs.tags.has(condition.tag);
+    case "Not":
+      return !holds(condition.condition, inputs);
+    case "And":
+      return holds(condition.left, inputs) && holds(condition.right, inputs);
+    case "Or":
+      return holds(condition.left, inputs) || holds(condition.right, inputs);
+  }
+}
+
+// The alias a death of a monster with `inputs` activates, by the first branch whose condition
+// holds; an inactive-entry branch counts as activating its alias. `undefined` for none.
+export function aliasOf(
+  rules: ReadonlyArray<KillRule>,
+  inputs: TemplateInputs,
+): string | undefined {
+  if (inputs.tags.has(NO_ENTRY_TAG)) return undefined;
+  return rules.find((rule) => holds(rule.condition, inputs))?.alias;
+}
+
+export interface KillRules {
+  readonly rules: ReadonlyArray<KillRule>;
+  readonly aliases: ReadonlyMap<string, string>;
+}
+
+// The installed game's rules and aliases. Stops naming the script when it has fewer than
+// `minRules` rules, and naming the alias when one the rules use is in no resource list.
+export function readKillRules(game: Game, minRules = MIN_RULES): KillRules {
+  const file = `content/content0/scripts/${NPC_SCRIPT}`;
+  const source = readScript(game, NPC_SCRIPT) ?? fail(file, "the script is missing");
+  const rules = parseKillRule(source, file);
+  const activating = rules.filter((rule) => rule.alias !== undefined).length;
+  if (activating < minRules) fail(file, `${activating} kill rules, fewer than ${minRules}`);
+  const aliases = readAliases(game);
+  for (const rule of rules) {
+    for (const alias of [rule.alias, rule.whileInactive]) {
+      if (alias !== undefined && !aliases.has(alias)) {
+        fail(file, `the kill rule's alias ${alias} is in no resource list`);
+      }
+    }
+  }
+  return { rules, aliases };
+}
+
+// What a template gives the rule and the level, read without spawning (monsters plan, section 2.2).
+export interface TemplateFacts extends TemplateInputs {
+  // The entity object's `level`, absent when not stored (the script's default is 1).
+  readonly level: number | undefined;
+  // `levelFakeAddon`, which the shown level adds (`GetExperienceDifferenceLevelName`); 0 when not stored.
+  readonly levelFakeAddon: number;
+  readonly entityClass: string | undefined;
+}
+
+const ROOT_CLASS = "CEntityTemplate";
+
+export function readTemplateFacts(game: Game, path: string): TemplateFacts | undefined {
+  if (game.find(path) === undefined) return undefined;
+  const resource = parseResource(game.read(path), path);
+  const root = resource.chunks[0];
+  if (root?.className !== ROOT_CLASS) return undefined;
+  const objectAt = chunkFields(resource, root).chunk("entityObject");
+  const object = objectAt === undefined ? undefined : resource.chunks[objectAt];
+  const objectFields = object === undefined ? undefined : chunkFields(resource, object);
+  const abilities = new Set<string>();
+  let sfx: string | undefined;
+  for (const chunk of resource.chunks) {
+    const fields = chunkFields(resource, chunk);
+    // Included templates' parameters are compiled in, marked `wasIncluded`.
+    if (chunk.className === "CCharacterStatsParam") {
+      for (const ability of fields.strings("abilities") ?? []) abilities.add(ability);
+    } else if (chunk.className === "CAnimGlobalParam") {
+      sfx ??= fields.string("sfxTag");
+    }
+  }
+  return {
+    sfx,
+    abilities,
+    tags: new Set(objectFields?.strings("tags") ?? []),
+    level: objectFields?.finite("level"),
+    levelFakeAddon: objectFields?.finite("levelFakeAddon") ?? 0,
+    entityClass: object?.className,
+  };
+}
+
+// The abilities' `<level type="add">` (gameplay/abilities/*.xml), each with those its
+// `is_ability` children add. The `abilities_plus` copies are left out.
+export const ABILITY_FILE = /(?:^|\/)gameplay\/abilities\/[^/]+\.xml$/;
+
+export function readAbilityLevels(game: Game): (ability: string) => number {
+  const own = new Map<string, { readonly add: number; readonly children: ReadonlyArray<string> }>();
+  for (const { entry } of game.list(".xml").filter(({ entry }) => ABILITY_FILE.test(entry.path))) {
+    const root = parseXml(game.read(entry.path), entry.path);
+    for (const ability of elementsUnder(root, "abilities", "ability")) {
+      const name = ability.attributes.get("name");
+      if (name === undefined || own.has(name)) continue;
+      const add = ability.children
+        .filter((child) => child.name === "level" && child.attributes.get("type") === "add")
+        .reduce((sum, child) => sum + Number(child.attributes.get("min") ?? 0), 0);
+      const children = ability.children
+        .filter((child) => child.attributes.get("is_ability") === "true")
+        .map((child) => child.name);
+      own.set(name, { add, children });
+    }
+  }
+  const memo = new Map<string, number>();
+  const levelOf = (name: string, seen: ReadonlySet<string>): number => {
+    const known = memo.get(name);
+    if (known !== undefined) return known;
+    const ability = own.get(name);
+    if (ability === undefined || seen.has(name)) return 0;
+    const inner = new Set([...seen, name]);
+    const sum = ability.children.reduce(
+      (total, child) => total + levelOf(child, inner),
+      ability.add,
+    );
+    memo.set(name, sum);
+    return sum;
+  };
+  return (ability) => levelOf(ability, new Set());
+}
+
+// `AddLevelBonuses` gives none to these, so the level is the abilities' sum alone.
+export const NO_LEVEL_BONUS = ["NPCDoNotGainBoost", "animal_rat_base", "mon_djinn"];
+
+// The level the game shows for a monster of `facts` without enemy upscaling: the abilities'
+// `level` sum, one `MonsterLevelBonus` per template level above 1, and `levelFakeAddon`
+// (docs/data-sources.md, Bestiary, Level).
+export function baseLevel(facts: TemplateFacts, abilityLevel: (ability: string) => number): number {
+  const added = [...facts.abilities].reduce((sum, ability) => sum + abilityLevel(ability), 0);
+  const level = facts.level ?? 1;
+  const skipped =
+    NO_LEVEL_BONUS.some((ability) => facts.abilities.has(ability)) || level + added <= 2;
+  return added + (skipped ? 0 : Math.max(0, level - 1)) + facts.levelFakeAddon;
+}
+
+export interface MonsterJoin {
+  // The entry's GUID; by the entry's own `entityTemplate` first, then by the kill rule.
+  readonly entry: string;
+  readonly by: "template" | "rule";
+  // The entry the rule alone gives, when the entry's own template overrides another.
+  readonly ruleEntry: string | undefined;
+  readonly level: number;
+}
+
+export const NPC_CLASS = "CNewNPC";
+
+// `CNewNPC` and every script class that extends it: only they run `OnDeath`'s kill rule.
+export function readNpcClasses(game: Pick<Game, "root">): ReadonlySet<string> {
+  const root = join(game.root, "content", "content0", "scripts");
+  const parents = new Map<string, string>();
+  const files = readdirSync(root, { recursive: true, encoding: "utf8" });
+  for (const file of files.filter((name) => name.endsWith(".ws"))) {
+    const source = readFileSync(join(root, file), "latin1");
+    for (const [, child, parent] of source.matchAll(/\bclass\s+(\w+)\s+extends\s+(\w+)/g)) {
+      if (child !== undefined && parent !== undefined) parents.set(child, parent);
+    }
+  }
+  const isNpc = (name: string, depth = 0): boolean =>
+    name === NPC_CLASS ||
+    (depth < 32 && parents.has(name) && isNpc(parents.get(name) ?? "", depth + 1));
+  return new Set([NPC_CLASS, ...[...parents.keys()].filter((name) => isNpc(name))]);
+}
+
+// The join of a template to its bestiary entry and base level, read once per template. Only
+// `shipped` entries join: an orphan's own template falls back to the rule, as a kill does.
+export function createMonsterJoin(
+  game: Game,
+  rules: KillRules,
+  byJournal: ReadonlyMap<string, string>,
+  byTemplate: ReadonlyMap<string, string>,
+  shipped: (entry: string) => boolean = () => true,
+): (template: string) => MonsterJoin | undefined {
+  const kept = (entry: string | undefined) =>
+    entry !== undefined && shipped(entry) ? entry : undefined;
+  const abilityLevel = readAbilityLevels(game);
+  const npcClasses = readNpcClasses(game);
+  const known = new Map<string, MonsterJoin | undefined>();
+  return (template) => {
+    if (known.has(template)) return known.get(template);
+    const facts = readTemplateFacts(game, template);
+    let join: MonsterJoin | undefined;
+    if (facts?.entityClass !== undefined && npcClasses.has(facts.entityClass)) {
+      const alias = aliasOf(rules.rules, facts);
+      const path = alias === undefined ? undefined : rules.aliases.get(alias);
+      const ruleEntry = kept(path === undefined ? undefined : byJournal.get(path));
+      const own = kept(byTemplate.get(template));
+      const entry = own ?? ruleEntry;
+      if (entry !== undefined) {
+        join = {
+          entry,
+          by: own === undefined ? "rule" : "template",
+          ruleEntry: own !== undefined && ruleEntry !== own ? ruleEntry : undefined,
+          level: baseLevel(facts, abilityLevel),
+        };
+      }
+    }
+    known.set(template, join);
+    return join;
+  };
+}
