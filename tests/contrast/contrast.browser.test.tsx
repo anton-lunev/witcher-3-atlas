@@ -138,7 +138,7 @@ test("a text button at rest, under the pointer, focused and pressed", async () =
   await userEvent.keyboard("{/Space}");
 });
 
-test("the quest-start card's X: its focus outline on the title band, as the place card's", async () => {
+test("the quest-start card's X: its focus outline on the header, as the place card's", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&start=${Q1}`);
   const startCard = page.getByRole("region", { name: en.quests.startCard });
   const button = startCard.getByRole("button", { name: en.feature.close }).element();
@@ -150,13 +150,13 @@ test("the quest-start card's X: its focus outline on the title band, as the plac
     outline: true,
     against: "fill",
   });
-  expectEdge("start card X focus outline against the title band", button, outline, {
+  expectEdge("start card X focus outline against the header", button, outline, {
     outline: true,
     against: "around",
   });
 });
 
-test("the card's X: its focus outline on the title band, and its mark at rest and under the pointer", async () => {
+test("the card's X: its focus outline on the header, and its mark at rest and under the pointer", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
   const x = card().getByRole("button", { name: en.feature.close });
   const button = x.element();
@@ -174,7 +174,7 @@ test("the card's X: its focus outline on the title band, and its mark at rest an
     },
   );
   expectEdge(
-    "the X's focus outline against the title band",
+    "the X's focus outline against the header",
     button,
     getComputedStyle(button).outlineColor,
     {

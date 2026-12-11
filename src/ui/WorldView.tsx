@@ -5,7 +5,6 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@ui-sdk/react/hov
 import {
   type CSSProperties,
   type ReactNode,
-  use,
   useId,
   useLayoutEffect,
   useRef,
@@ -52,7 +51,7 @@ import { progressAtom } from "../state/progress-storage.ts";
 import { CompletionMeter } from "./CompletionMeter.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { HINT_LABEL, PANEL_GLASS, TEXT_BUTTON } from "./classes.ts";
-import { GameSymbol, GameUiContext, artFile, usePixelRatio } from "./gameUi.tsx";
+import { artFile, usePixelRatio } from "./gameUi.tsx";
 import "./world-view.css";
 
 declare module "react" {
@@ -630,7 +629,7 @@ function announcement(t: Translate, language: string, name: string, summary: Sum
   });
 }
 
-// The game's map tooltip (docs/ui.md section 6.8): the title on its band, then the region's counts.
+// The game's map tooltip (docs/ui.md section 6.8): the title, then the region's counts.
 function RegionCard(props: {
   readonly region: Region["id"];
   readonly name: string;
@@ -638,26 +637,15 @@ function RegionCard(props: {
   readonly summary: Summary | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
-  const band = use(GameUiContext)?.symbols.get("tooltipDelimiter");
   const rows = [
     { key: "places", label: t("home.card.places"), row: props.summary?.places },
     { key: "quests", label: t("home.card.quests"), row: props.summary?.quests },
   ].filter(({ row }) => row !== null);
   return (
     <div className={`${PANEL_GLASS} w-72 max-w-[calc(100vw-2*--spacing(2.5))] pb-3`}>
-      <div className="relative">
-        {band === undefined ? null : (
-          <div
-            className="pointer-events-none absolute right-px -bottom-2.25 left-0.5"
-            style={{ height: band.height }}
-          >
-            <GameSymbol name="tooltipDelimiter" className="h-full w-full" />
-          </div>
-        )}
-        <p className="relative px-3.5 pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title">
-          {props.name}
-        </p>
-      </div>
+      <p className="px-3.5 pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title">
+        {props.name}
+      </p>
       {props.sharing.length === 0 ? null : (
         <p className="mt-4 px-3.5 text-center text-balance text-w3-sub w3-type-counter">
           {t("home.card.shared", {

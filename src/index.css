@@ -64,7 +64,6 @@
   --color-w3-row-hover: var(--w3-row-hover);
   --color-w3-row-pressed: var(--w3-row-pressed);
   --color-w3-tooltip: var(--w3-tooltip);
-  --color-w3-tooltip-title: var(--w3-tooltip-title);
   --color-w3-input-fill: var(--w3-input-fill);
   --color-w3-keycap: var(--w3-keycap);
   --color-w3-tracker-band: var(--w3-tracker-band);
@@ -190,7 +189,6 @@
   --w3-row-hover: #211f1d;
   --w3-row-pressed: #000000;
   --w3-tooltip: var(--w3-panel);
-  --w3-tooltip-title: rgb(69 54 45 / 0.66);
   --w3-input-fill: rgb(255 255 255 / 0.1);
   --w3-keycap: #191919;
   --w3-tracker-band: var(--w3-row);

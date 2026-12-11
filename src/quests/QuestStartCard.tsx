@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { use, type ReactNode, type Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import {
@@ -15,10 +15,10 @@ import { MapTip } from "../map/PinTooltip.tsx";
 import { questProgressKey } from "../state/progress-model.ts";
 import { useRegionParam } from "../state/url.ts";
 import { CARD_ACTIONS, CARD_PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import { CardHeader } from "../ui/CardHeader.tsx";
 import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
-import { GameSymbol, GameUiContext } from "../ui/gameUi.tsx";
 import { GuideLinks } from "../ui/GuideLinks.tsx";
 
 const TYPE_KEYS = {
@@ -60,34 +60,24 @@ export function QuestStartCard(props: {
   readonly ref?: Ref<HTMLElement>;
 }): ReactNode {
   const { t, i18n } = useTranslation();
-  const band = use(GameUiContext)?.symbols.get("tooltipDelimiter");
   const title = titleOf(props.strings, props.quest);
   if (title === undefined) return null;
   const level = questLevelText(props.quest, props.index, props.strings, i18n.language);
   return (
     <section ref={props.ref} aria-label={t("quests.startCard")} className={CARD_PANEL}>
-      <div className="relative">
-        {band === undefined ? null : (
-          <div
-            className="pointer-events-none absolute right-px -bottom-2.25 left-0.5"
-            style={{ height: band.height }}
-          >
-            <GameSymbol name="tooltipDelimiter" className="h-full w-full" />
-          </div>
-        )}
-        <h3
-          className={`relative ${props.onCopyLink === undefined ? "px-12" : "px-23"} pt-2.25 text-center leading-w3-card! wrap-anywhere text-w3-title w3-type-title`}
-        >
-          {title}
-        </h3>
-        <div className="absolute right-1 -bottom-2.25 flex">
-          {props.onCopyLink === undefined ? null : (
-            <CopyLinkButton name={t("share.place")} onCopy={props.onCopyLink} />
-          )}
-          <CloseButton label={t("feature.close")} onClick={props.onClose} />
-        </div>
-      </div>
-      <div data-details className="mt-3.25 flex flex-col items-center px-3.5 text-center">
+      <CardHeader
+        title={title}
+        room={props.onCopyLink === undefined ? 1 : 2}
+        controls={
+          <>
+            {props.onCopyLink === undefined ? null : (
+              <CopyLinkButton name={t("share.place")} onCopy={props.onCopyLink} />
+            )}
+            <CloseButton label={t("feature.close")} onClick={props.onClose} />
+          </>
+        }
+      />
+      <div data-details className="mt-1 flex flex-col items-center px-3.5 text-center">
         <p className="text-w3-body w3-type-body">{t(TYPE_KEYS[props.quest.type])}</p>
         {level === undefined ? null : <p className="text-w3-title w3-type-counter">{level}</p>}
       </div>
