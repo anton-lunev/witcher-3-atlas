@@ -33,6 +33,12 @@ import { readLootIndex } from "../../tools/extract/loot.ts";
 import { readMapSettings } from "../../tools/extract/map-settings.ts";
 import { scanMonsterTemplates } from "../../tools/extract/monster-templates.ts";
 import { createMerchantCollector } from "../../tools/extract/merchants.ts";
+import {
+  createMonsterCollector,
+  encounterDrafts,
+  mapWorldDir,
+  resolveSpawns,
+} from "../../tools/extract/monsters.ts";
 import { readPinFile } from "../../tools/extract/pins.ts";
 import {
   createTagIndex,
@@ -49,6 +55,7 @@ import {
   readFonts,
 } from "../../tools/extract/pin-symbols.ts";
 import { runExtract } from "../../tools/extract/run.ts";
+import { spawnTreesFor } from "../../tools/extract/spawn-tree.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
 import { UI_ELEMENTS, UI_MOVIES, type UiElementEntry } from "../../tools/extract/ui-elements.ts";
 import { contentsOf, emptyDir, loadAtlas, readJson } from "./helpers.ts";
@@ -244,6 +251,67 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     );
     expect(scan.joins.size).toBe(832);
     expect(new Set([...scan.joins.values()].map(({ entry }) => entry)).size).toBe(119);
+  });
+
+  test("monster spawns of every region", { timeout: 900_000 }, () => {
+    const game = openGame(root!);
+    const sources = readBestiary(game);
+    const shipped = new Set(
+      sources.creatures.flatMap(({ guid, family }) => (family === undefined ? [] : [guid])),
+    );
+    const join = createMonsterJoin(
+      game,
+      readKillRules(game, 60),
+      sources.byJournal,
+      entriesByTemplate(sources),
+      (entry) => shipped.has(entry),
+    );
+    const trees = spawnTreesFor(game, (template) => join(template) !== undefined);
+    const areas = readAreas(game);
+    const hidden = hiddenLayerGroups(game);
+    const perRegion = discoverRegions(game).map((region) => {
+      const collector = createMonsterCollector(
+        game,
+        join,
+        trees,
+        hidden,
+        mapWorldDir(areas, region),
+      );
+      scanLayers(game, region.worldDirs, [collector.visitor]);
+      const raw = region.pinFiles.flatMap((file) =>
+        readPinFile(game, file.depotPath).map((pin) => pinFeature(pin, file.expansion, undefined)),
+      );
+      const { drafts, nests } = encounterDrafts(
+        collector.encounters(),
+        collector.nests(),
+        assignFeatureIds(region.id, raw).features,
+      );
+      const { spawns } = resolveSpawns(region.id, drafts, join, undefined);
+      return { region: region.id, spawns, nests };
+    });
+    expect(
+      perRegion.map(({ region, spawns, nests }) => [
+        region,
+        spawns.length,
+        nests.linked + nests.noSpawn + nests.noPin,
+        nests.linked,
+      ]),
+    ).toEqual([
+      ["island-of-mist", 1, 0, 0],
+      ["kaer-morhen", 45, 0, 0],
+      ["skellige", 248, 5, 4],
+      ["spiral", 1, 0, 0],
+      ["toussaint", 105, 15, 6],
+      ["velen-novigrad", 277, 29, 16],
+      ["vizima", 0, 0, 0],
+      ["white-orchard", 46, 3, 3],
+    ]);
+    const spawns = perRegion.flatMap((each) => each.spawns);
+    expect(spawns).toHaveLength(723);
+    expect(new Set(spawns.flatMap(({ entries }) => entries.map(({ entry }) => entry))).size).toBe(
+      70,
+    );
+    game.close();
   });
 
   test("regions and pin features", () => {

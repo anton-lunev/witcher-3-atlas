@@ -12,6 +12,7 @@ import {
   type MerchantId,
   type MerchantSource,
   RegionManifest,
+  type MonsterSpawn,
   type RegionId,
   StringId,
   StringsFile,
@@ -20,13 +21,7 @@ import {
 import { writeHashed } from "../hash.ts";
 import { overlaps } from "../paths.ts";
 import { buildRegionTiles } from "../tiles/stage.ts";
-import {
-  buildBestiary,
-  entriesByTemplate,
-  readBestiary,
-  writeBestiary,
-  writeMonsters,
-} from "./bestiary.ts";
+import { buildBestiary, entriesByTemplate, readBestiary, writeBestiary } from "./bestiary.ts";
 import { writeBestiaryArt } from "./bestiary-art.ts";
 import { createMonsterJoin, readKillRules } from "./bestiary-rule.ts";
 import { createCollectibleCollector, hiddenLayerGroups } from "./collectibles.ts";
@@ -99,6 +94,12 @@ import {
   readMerchantSources,
   reportMerchantTemplates,
 } from "./merchants.ts";
+import {
+  buildMonsters,
+  entryRegions,
+  createMonsterCollector,
+  mapWorldDir,
+} from "./monsters.ts";
 import { buildPinSymbols } from "./pin-symbols.ts";
 import { buildCompletion } from "./completion.ts";
 import { buildSearch, type WrittenRegion } from "./search.ts";
@@ -112,6 +113,7 @@ import {
 } from "./quests.ts";
 import { discoverRegions, readAreas } from "./regions.ts";
 import { type CoverageCollector, createCoverage } from "./report.ts";
+import { spawnTreesFor } from "./spawn-tree.ts";
 import { type TextureCache, openTextureCache } from "./textures.ts";
 import { buildUiElements } from "./ui-elements.ts";
 import { buildWorldView } from "./world-view.ts";
@@ -487,7 +489,7 @@ async function extractOpened(
   // A game without bestiary journals (a stage test's) has no kill rule to read.
   const hasBestiary = bestiarySources.creatures.length > 0;
   const killRules = hasBestiary ? readKillRules(game) : { rules: [], aliases: new Map() };
-  const monsterJoin = hasBestiary
+  const joinMonster = hasBestiary
     ? createMonsterJoin(
         game,
         killRules,
@@ -496,13 +498,15 @@ async function extractOpened(
         (entry) => shippedEntries.has(entry),
       )
     : () => undefined;
-  const monsterTemplates = scanMonsterTemplates(game, monsterJoin);
+  const monsterTemplates = scanMonsterTemplates(game, joinMonster);
   const bestiaryByTable = new Map(
     [...monsterTemplates.droppers].flatMap(([table, entries]) => {
       const kept = [...entries].toSorted(Order.String);
       return kept.length === 0 ? [] : [[table, kept.map((entry) => decodeBestiaryId(entry))]];
     }),
   );
+  const monsterTrees = spawnTreesFor(game, (template) => joinMonster(template) !== undefined);
+  const areas = readAreas(game);
   const gwentCatalogue = readGwentCatalogue(game);
   const gwentScan = readGwentGames(
     game,
@@ -543,6 +547,13 @@ async function extractOpened(
           new Set(placedTags.keys()),
         ),
         players: createMerchantCollector(game, gwentSources, hiddenGroups),
+        monsters: createMonsterCollector(
+          game,
+          joinMonster,
+          monsterTrees,
+          hiddenGroups,
+          mapWorldDir(areas, region),
+        ),
       };
       if (detail.includes(region.id)) {
         scanLayers(game, region.worldDirs, [
@@ -553,6 +564,7 @@ async function extractOpened(
           scan.placements.visitor,
           scan.players.visitor,
           scan.givers.visitor,
+          scan.monsters.visitor,
         ]);
       }
       return [region.id, scan] as const;
@@ -658,7 +670,6 @@ async function extractOpened(
   mkdirSync(dataDir, { recursive: true });
   writeFileSync(join(dataDir, EXPORT_MARKER), MARKER_TEXT);
 
-  const areas = readAreas(game);
   const areasEmitted = areas.filter((area) => area.worldFound).length;
   coverage.source({
     family: "areas",
@@ -681,6 +692,11 @@ async function extractOpened(
   const entries: Array<AtlasEntry["regions"][number]> = [];
   const written: Array<WrittenRegion> = [];
   const totals = new Map<RegionId, NonNullable<WorldHub["totals"]>>();
+  // Each region's spawns, for the bestiary's per-region counts.
+  const regionSpawns: Array<{
+    readonly region: RegionId;
+    readonly spawns: ReadonlyArray<MonsterSpawn>;
+  }> = [];
   for (const region of regions) {
     const regionDir = join(dataDir, "regions", region.id);
     const detailed = detail.includes(region.id);
@@ -798,7 +814,14 @@ async function extractOpened(
       );
       for (const table of [...herbs.tables, ...containers.tables]) usedTables.add(table);
       for (const table of containers.tables) containerTables.add(table);
-      monsters = writeMonsters(region.id, regionDir, []);
+      const built = buildMonsters(context, region.id, regionDir, {
+        collector: scan.monsters,
+        features,
+        join: joinMonster,
+        floorAt: interiors?.floorAt,
+      });
+      monsters = built.file;
+      regionSpawns.push({ region: region.id, spawns: built.spawns });
     } else {
       skipQuests(context, region, questSources);
     }
@@ -946,13 +969,14 @@ async function extractOpened(
         art: bestiaryArt,
         tables: lootFile === undefined ? new Set() : new Set(loot.tables.keys()),
         items: new Set(loot.items.keys()),
+        regions: entryRegions(regionSpawns),
       },
       // A blank paragraph counts as missing; buildBestiary lists it.
       (id) => ((english.strings.get(id) ?? "").trim() === "" ? undefined : markDescription(id)),
     ),
   );
   const worldView = await buildWorldView(context, areas, regions, totals);
-  const search = buildSearch(context, written, lootFile?.file, gwentFile);
+  const search = buildSearch(context, written, lootFile?.file, gwentFile, bestiary);
   const completion = buildCompletion(context, written);
 
   // The game's own interface texts the app lays over a catalogue (locales plan, D8).

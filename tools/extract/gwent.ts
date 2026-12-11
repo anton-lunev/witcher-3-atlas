@@ -39,11 +39,11 @@ import {
   type MerchantTemplate,
   readCommunityMerchants,
   resolveMerchants,
-  spawnTreesFor,
 } from "./merchants.ts";
 import { ownQuestAttribution } from "./quest-starts.ts";
 import type { RegionSource } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
+import { spawnTreesFor } from "./spawn-tree.ts";
 import { type StoredFields, chunkFields, isRecord } from "./stored-fields.ts";
 import { type XmlElement, parseXml } from "./xml.ts";
 
@@ -868,7 +868,7 @@ export function readPlayerSources(
   }
   return {
     templates,
-    trees: spawnTreesFor(game, new Set(templates.keys())),
+    trees: spawnTreesFor(game, (template) => templates.has(template)),
     communities: readCommunityMerchants(game, templates),
     inScenes: new Set(),
     inQuestGraphs: new Set(),

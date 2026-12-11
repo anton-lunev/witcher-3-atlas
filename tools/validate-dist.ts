@@ -19,6 +19,7 @@ import {
   LegendFile,
   LootFile,
   MerchantsFile,
+  MonstersFile,
   PinSymbolsFile,
   QuestIndex,
   RegionManifest,
@@ -59,8 +60,9 @@ const decodeInteriors = Schema.decodeUnknownSync(InteriorIndex);
 const decodeFeatures = Schema.decodeUnknownSync(FeaturesFile);
 const decodeQuests = Schema.decodeUnknownSync(QuestIndex);
 const decodeMerchants = Schema.decodeUnknownSync(MerchantsFile);
+const decodeBestiary = Schema.decodeUnknownSync(BestiaryFile);
+const decodeMonsters = Schema.decodeUnknownSync(MonstersFile);
 const decodeStrings = Schema.decodeUnknownSync(StringsFile);
-const decodeBestiaryFile = Schema.decodeUnknownSync(BestiaryFile);
 const decodeLegend = Schema.decodeUnknownSync(LegendFile);
 const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
 const decodeUiElements = Schema.decodeUnknownSync(UiElementsFile);
@@ -319,6 +321,62 @@ export function validateDist(
     if (loot === undefined) problems.add(`no loot file for ${file}`);
     else if (!tableIds.has(table)) problems.add(`unknown loot table: ${table} in ${file}`);
   };
+  // Every bestiary entry a spawn, search row or creature giver names, and every table an entry drops.
+  const bestiary =
+    atlas.bestiary === undefined ? undefined : readManifest(atlas.bestiary, decodeBestiary);
+  const bestiaryIds = new Set<string>(bestiary?.entries.map(({ id }) => id) ?? []);
+  const requireEntry = (file: string, id: string): void => {
+    if (atlas.bestiary === undefined) problems.add(`no bestiary file for ${file}`);
+    else if (bestiary !== undefined && !bestiaryIds.has(id))
+      problems.add(`unknown bestiary entry: ${id} in ${file}`);
+  };
+  for (const entry of bestiary?.entries ?? []) {
+    for (const table of entry.drops) requireTable(atlas.bestiary ?? "", table);
+  }
+  for (const table of loot?.tables ?? []) {
+    if (table.giver?._tag !== "Creature") continue;
+    for (const id of table.giver.bestiary ?? []) requireEntry(atlas.loot ?? "", id);
+  }
+  for (const row of search?.monsters ?? []) {
+    requireEntry(atlas.search ?? "", row.entry);
+    if (row.icon !== undefined) requireHashed(row.icon);
+  }
+  // The bestiary's art, names in the strings file, descriptions in each locale's bestiary strings
+  // with the English IDs (docs/data-sources.md, Bestiary).
+  if (atlas.bestiary !== undefined && bestiary !== undefined) {
+    const file = atlas.bestiary;
+    for (const { icon, picture } of bestiary.entries) {
+      if (icon !== undefined) requireHashed(icon);
+      if (picture !== undefined) requireHashed(picture);
+    }
+    const names = [
+      ...bestiary.families.map(({ nameStringId }) => nameStringId),
+      ...bestiary.entries.flatMap(({ nameStringId, weaknesses }) => [
+        nameStringId,
+        ...weaknesses.map((weakness) =>
+          weakness._tag === "Sign" ? weakness.labelStringId : undefined,
+        ),
+      ]),
+      ...bestiary.quests.map(({ titleStringId }) => titleStringId),
+    ];
+    for (const id of names) {
+      if (id !== undefined && englishIds !== undefined && !englishIds.has(id))
+        problems.add(`unknown string: ${id} in ${file}`);
+    }
+    const paragraphs = new Set<string>(
+      bestiary.entries.flatMap(({ descriptions }) => descriptions.map(({ stringId }) => stringId)),
+    );
+    for (const locale of atlas.locales) {
+      if (locale.bestiaryStrings === undefined) {
+        problems.add(`no bestiary strings for ${locale.tag}`);
+        continue;
+      }
+      const texts = readManifest(locale.bestiaryStrings, decodeStrings);
+      if (texts === undefined) continue;
+      if (!sameIds(Object.keys(texts.strings), paragraphs))
+        problems.add(`bestiary strings of ${locale.tag} do not hold the bestiary's paragraphs`);
+    }
+  }
   // A quest-placed table is a container's and its quest's; docs/data-sources.md, Quest-placed items.
   const lootTables = new Map(loot?.tables.map((table) => [table.id, table]) ?? []);
   const placedNamed = new Set<string>();
@@ -356,6 +414,7 @@ export function validateDist(
       containers,
       featuredContainers,
       containerFloors,
+      monsters,
     } = manifest.files;
     const featuresFile = readManifest(posix.join(manifestDir, features), decodeFeatures);
     if (featuresFile === undefined) regionsRead = false;
@@ -441,6 +500,15 @@ export function validateDist(
       const questTotal =
         quests === undefined ? undefined : (questIndex?.quests.length ?? hub.totals.quests);
       if (hub.totals.quests !== questTotal) problems.add(`world view quests total: ${hub.hub}`);
+    }
+    if (monsters !== undefined) {
+      const file = posix.join(manifestDir, monsters);
+      const featureIds = new Set<string>(featuresFile?.features.map(({ id }) => id) ?? []);
+      for (const spawn of readManifest(file, decodeMonsters)?.spawns ?? []) {
+        for (const { entry } of spawn.entries) requireEntry(file, entry);
+        if (spawn.nest !== undefined && featuresFile !== undefined && !featureIds.has(spawn.nest))
+          problems.add(`unknown nest pin: ${spawn.nest} in ${file}`);
+      }
     }
     let merchantsFile: MerchantsFile | undefined;
     if (merchants !== undefined) {
@@ -579,47 +647,6 @@ export function validateDist(
   if (atlas.gwent === undefined && playerPins.size > 0)
     problems.add("Gwent player pins without a Gwent file");
   checkGwent(gwentFile);
-
-  // The bestiary's art, names in the strings file, descriptions in each locale's bestiary strings
-  // with the English IDs (docs/data-sources.md, Bestiary).
-  const checkBestiaryText = (): void => {
-    if (atlas.bestiary === undefined) return;
-    const file = posix.normalize(atlas.bestiary);
-    const read = readManifest(file, decodeBestiaryFile);
-    if (read === undefined) return;
-    for (const { icon, picture } of read.entries) {
-      if (icon !== undefined) requireHashed(icon);
-      if (picture !== undefined) requireHashed(picture);
-    }
-    const names = [
-      ...read.families.map(({ nameStringId }) => nameStringId),
-      ...read.entries.flatMap(({ nameStringId, weaknesses }) => [
-        nameStringId,
-        ...weaknesses.map((weakness) =>
-          weakness._tag === "Sign" ? weakness.labelStringId : undefined,
-        ),
-      ]),
-      ...read.quests.map(({ titleStringId }) => titleStringId),
-    ];
-    for (const id of names) {
-      if (id !== undefined && englishIds !== undefined && !englishIds.has(id))
-        problems.add(`unknown string: ${id} in ${file}`);
-    }
-    const paragraphs = new Set<string>(
-      read.entries.flatMap(({ descriptions }) => descriptions.map(({ stringId }) => stringId)),
-    );
-    for (const locale of atlas.locales) {
-      if (locale.bestiaryStrings === undefined) {
-        problems.add(`no bestiary strings for ${locale.tag}`);
-        continue;
-      }
-      const texts = readManifest(locale.bestiaryStrings, decodeStrings);
-      if (texts === undefined) continue;
-      if (!sameIds(Object.keys(texts.strings), paragraphs))
-        problems.add(`bestiary strings of ${locale.tag} do not hold the bestiary's paragraphs`);
-    }
-  };
-  checkBestiaryText();
 
   for (const name of files.keys()) {
     if (ART_FOLDERS.some((folder) => name.startsWith(folder)) && !named.has(name))

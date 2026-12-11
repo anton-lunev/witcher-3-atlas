@@ -365,6 +365,7 @@ test("the bestiary ships the entries a family holds, with their links and descri
     drops: ["_monster__Fixture_wolf"],
     quests: [],
     expansion: "base",
+    regions: [{ region: "fixture-land", spawns: 1 }],
     source: { depotPath: WOLF_JOURNAL, recordIndex: 0 },
   });
   expect(wolf?.icon).toMatch(/^data\/bestiary\/bestiary_fixture_wolf_icon\./);
@@ -375,11 +376,16 @@ test("the bestiary ships the entries a family holds, with their links and descri
   expect(bestiary.quests).toEqual([
     { id: "A0000000-00000000-00000000-00000002", titleStringId: "9000413" },
   ]);
-  expect(
-    Schema.decodeUnknownSync(MonstersFile)(
-      readJson(join(out, "data/regions/fixture-land", data.manifest.files.monsters ?? "")),
-    ),
-  ).toEqual({ region: "fixture-land", spawns: [] });
+  // The fixture's wolf encounter joins through the kill rule; its entry lists the region.
+  const monsters = Schema.decodeUnknownSync(MonstersFile)(
+    readJson(join(out, "data/regions/fixture-land", data.manifest.files.monsters ?? "")),
+  );
+  expect(monsters.spawns.map(({ id, entries }) => ({ id, entries }))).toEqual([
+    {
+      id: "fixture-land/Encounter/fixture_wolves",
+      entries: [{ entry: WOLF_GUID, level: 5, levelMax: 9 }],
+    },
+  ]);
   const [english, russian] = entry.locales.map((locale) =>
     Schema.decodeUnknownSync(StringsFile)(readJson(join(out, locale.bestiaryStrings ?? ""))),
   );
