@@ -1,4 +1,8 @@
+import { TEXTURE_FORMAT_DXT5, TEXTURE_FORMAT_RGBA } from "../extract/textures.ts";
+import { ICON_FOLDER, PICTURE_FOLDER } from "../extract/bestiary-art.ts";
 import type { FixturePart } from "./build.ts";
+import { drawRects } from "./draw.ts";
+import type { TextureFixture } from "./write-texture-cache.ts";
 import {
   type FixtureChunk,
   type FixtureProperty,
@@ -323,6 +327,39 @@ const abilities = (wolf: number): Uint8Array =>
     ].join("\r\n"),
   );
 
+// The icons are DXT5 like the game's (channels 0 or 255 for the writer); the pictures raw RGBA. The hound has no picture, the
+// bat's icon is only in its add-on's folder.
+const art = (
+  path: string,
+  size: number,
+  format: number,
+  colour: readonly [number, number, number, number],
+): TextureFixture => ({
+  path,
+  width: size,
+  height: size,
+  format,
+  rgba: drawRects(size, size, [0, 0, 0, 0], [{ rect: [4, 4, size - 8, size - 8], colour }]),
+});
+
+export const BESTIARY_TEXTURES: ReadonlyArray<TextureFixture> = [
+  art(`${ICON_FOLDER}bestiary_fixture_wolf.png`, 64, TEXTURE_FORMAT_DXT5, [255, 255, 255, 255]),
+  art(`${PICTURE_FOLDER}bestiary_fixture_wolf.png`, 48, TEXTURE_FORMAT_RGBA, [96, 96, 96, 255]),
+  art(`${ICON_FOLDER}bestiary_fixture_hound.png`, 64, TEXTURE_FORMAT_DXT5, [255, 0, 0, 255]),
+  art(
+    `dlc/bob/data/${ICON_FOLDER}bestiary_fixture_bat.png`,
+    64,
+    TEXTURE_FORMAT_DXT5,
+    [255, 0, 255, 255],
+  ),
+  art(
+    `dlc/bob/data/${PICTURE_FOLDER}bestiary_fixture_bat.png`,
+    48,
+    TEXTURE_FORMAT_RGBA,
+    [32, 0, 96, 255],
+  ),
+];
+
 const resource = (path: string, bytes: Uint8Array) => ({
   bundle: BUNDLE,
   path,
@@ -445,7 +482,7 @@ export const bestiaryPart: FixturePart = {
       monsterTemplate({ level: 3, displayName: 9001121, abilities: ["fixture_bandit_abl"] }),
     ),
   ],
-  textures: [],
+  textures: BESTIARY_TEXTURES,
   strings: [
     { id: 9001100, text: "Fixture Beasts" },
     { id: 9001105, text: "Fixture Empty Family" },
