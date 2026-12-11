@@ -29,8 +29,8 @@ import { gameWith } from "./helpers.ts";
 
 // An invented layer: wolves of two templates and a bandit at night (A), a disabled encounter of the
 // same tag that spawns a bat through an included tree (B), a bandit camp (C), drowners (D), and
-// four nests: one linked by `idTag` GUID, one by tag, two linking nothing; and an encounter whose
-// joined definition no entry names (E).
+// four nests: one linked by `idTag` GUID, one by tag, two linking nothing; and an encounter (E)
+// whose wolf a node names and whose drowner no node names, so the entries sort by definition name.
 const LAYER = "levels/fixture_land/living_world/fixture_monsters.w2l";
 // The same layer in a winter copy of the world, as White Orchard's epilogue repeats the village.
 const WINTER_LAYER = "levels/fixture_land_winter/living_world/fixture_monsters.w2l";
@@ -206,11 +206,18 @@ const layer = writeResource({
         prop("transform", "EngineTransform", at(1100, 0)),
       ],
       24,
-      [23],
+      [23, 25],
     ),
     /* 23 */ definition(22, "drowner", 4),
-    // An entry that stores no definition name.
-    /* 24 */ { className: "CCreatureEntry", parent: 22, properties: [] },
+    // The wolf entry names its definition. The drowner is never named, and one entry stores no name.
+    /* 24 */ {
+      className: "CSpawnTreeNode",
+      parent: 22,
+      properties: [prop("entries", "array:2,0,ptr:ISpawnTreeBaseNode", handles([26, 27]))],
+    },
+    /* 25 */ definition(22, "wolf", 0),
+    /* 26 */ entry(24, "wolf"),
+    /* 27 */ { className: "CCreatureEntry", parent: 24, properties: [] },
   ],
 });
 
@@ -322,9 +329,12 @@ test("a nest links its spawn by idTag GUID or by tag, through the nest pin under
   expect(drafts.nests).toEqual({ linked: 2, noSpawn: 2, noPin: 0 });
 });
 
-test("a joined definition no entry names still makes a spawn, with the encounter's conditions alone", () => {
+test("entries follow definition name, and a definition no entry names still makes the spawn", () => {
   expect(byId.get("fixture-land/Encounter/fixture_unnamed")).toMatchObject({
-    entries: [{ entry: "DROWNER-GUID", level: 12 }],
+    entries: [
+      { entry: "DROWNER-GUID", level: 12 },
+      { entry: "WOLF-GUID", level: 5 },
+    ],
     conditions: [],
     availability: "new-game",
   });
@@ -335,7 +345,7 @@ test("an entry's spawns are counted per region for the bestiary", () => {
     { region: "fixture-land" as never, spawns },
     { region: "far-land" as never, spawns: spawns.slice(0, 1) },
   ]);
-  expect(regions.get("WOLF-GUID")).toEqual([{ region: "fixture-land", spawns: 1 }]);
+  expect(regions.get("WOLF-GUID")).toEqual([{ region: "fixture-land", spawns: 2 }]);
   expect(regions.get("DROWNER-GUID")).toEqual([
     { region: "fixture-land", spawns: 2 },
     { region: "far-land", spawns: 1 },
