@@ -1,5 +1,5 @@
 import type { FixturePart } from "./build.ts";
-import { lootTemplate } from "./loot.ts";
+import { includesProp, lootTemplate, refersProps } from "./loot.ts";
 import { writeLayer } from "./write-layer.ts";
 import { type FixtureProperty, optionalProp, prop, writeResource } from "./write-resource.ts";
 
@@ -47,11 +47,11 @@ export function inventoryTemplate(
   displayName?: number,
   components: ReadonlyArray<string> = [],
   includes: ReadonlyArray<string> = [],
-  refers: ReadonlyArray<string> = [],
+  refers: Readonly<Record<string, string>> = {},
 ): Uint8Array {
   const entryAt = (index: number) => 3 + index * 2;
   return writeResource({
-    imports: [...includes, ...refers].map((path) => ({
+    imports: [...includes, ...Object.values(refers)].map((path) => ({
       path,
       className: TEMPLATE_CLASS,
       flags: 0,
@@ -60,15 +60,7 @@ export function inventoryTemplate(
       {
         className: TEMPLATE_CLASS,
         properties: [
-          ...(includes.length === 0
-            ? []
-            : [
-                prop(
-                  "includes",
-                  "array:2,0,handle:CEntityTemplate",
-                  includes.map((_, at) => ({ import: at })),
-                ),
-              ]),
+          ...includesProp(includes.length),
           prop("entityObject", "handle:CEntity", { chunk: 1 }),
           prop("templateParams", "array:2,0,handle:CEntityTemplateParam", [{ chunk: 2 }]),
         ],
@@ -76,11 +68,14 @@ export function inventoryTemplate(
       {
         className: entityClass,
         parent: 0,
-        properties: optionalProp(
-          "displayName",
-          "LocalizedString",
-          displayName === undefined ? undefined : { stringId: displayName },
-        ),
+        properties: [
+          ...refersProps(refers, includes.length),
+          ...optionalProp(
+            "displayName",
+            "LocalizedString",
+            displayName === undefined ? undefined : { stringId: displayName },
+          ),
+        ],
       },
       {
         className: "CInventoryDefinition",

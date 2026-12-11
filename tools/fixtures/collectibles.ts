@@ -1,5 +1,5 @@
 import type { FixturePart } from "./build.ts";
-import { HIVE_LOOT_TABLE, TREE_LOOT_TABLE, lootTemplate } from "./loot.ts";
+import { HIVE_LOOT_TABLE, TREE_LOOT_TABLE, includesProp, lootTemplate } from "./loot.ts";
 import { type FixtureEntity, writeLayer } from "./write-layer.ts";
 import { writeResource } from "./write-resource.ts";
 
@@ -20,7 +20,7 @@ const HIDDEN_LAYER = "levels/fixture_land/quest_states/fixture_after/hives.w2l";
 const template = (includes: ReadonlyArray<string>): Uint8Array =>
   writeResource({
     imports: includes.map((path) => ({ path, className: TEMPLATE_CLASS, flags: 0 })),
-    chunks: [{ className: TEMPLATE_CLASS, properties: [] }],
+    chunks: [{ className: TEMPLATE_CLASS, properties: includesProp(includes.length) }],
   });
 
 const at = (x: number, y: number, z: number) => ({ position: { x, y, z } });
