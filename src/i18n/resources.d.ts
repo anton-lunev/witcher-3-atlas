@@ -438,6 +438,7 @@ export default interface Resources {
       "order": "Journal order",
       "orderSuggested": "Suggested order",
       "orderTitle": "A to Z",
+      "orderUnknown": "Order not known",
       "part": "Part {{number}}",
       "reveal": "Reveal later stages",
       "samples": {

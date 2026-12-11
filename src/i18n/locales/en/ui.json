@@ -339,6 +339,7 @@
     "hiddenEntries_one": "{{count}} later journal entry is hidden.",
     "hiddenEntries_other": "{{count}} later journal entries are hidden.",
     "noPosition": "Not marked on the map",
+    "orderUnknown": "Order not known",
     "startsAfter": "Starts after {{quests}}",
     "kind": {
       "area": "Search this area",
