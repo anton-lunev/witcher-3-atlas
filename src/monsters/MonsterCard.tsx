@@ -14,7 +14,7 @@ import {
   timeSlotOf,
   type BestiaryIndex,
 } from "./model.ts";
-import { MonsterEntry } from "./MonsterEntry.tsx";
+import { MonsterDetails } from "./MonsterDetails.tsx";
 
 const formatTime = (seconds: number, language: string | undefined): string =>
   new Intl.DateTimeFormat(language, { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(
@@ -64,7 +64,7 @@ export function MonsterCard(props: {
           <p>{t("monster.area", { metres: formatNumber(spawn.across, i18n.language) })}</p>
         )}
         {entries.map(({ each, entry }, row) => (
-          <MonsterEntry
+          <MonsterDetails
             key={each.entry}
             entry={entry}
             index={index}

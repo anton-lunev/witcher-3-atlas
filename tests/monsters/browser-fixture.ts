@@ -1,8 +1,17 @@
 import { Schema } from "effect";
 import { AtlasEntry, SearchFile, StringsFile } from "../../src/data/schema.ts";
-import { CATALOG_FILES, PLACES } from "../agent/fixture.ts";
+import { CATALOG_FILES, LOOT_REQUEST, PLACES } from "../agent/fixture.ts";
+import { Q1 } from "../quests/data.ts";
 import { featureJson } from "../builders.ts";
-import { BESTIARY, bestiaryJson, MONSTERS, monstersJson, WOLF } from "./data.ts";
+import {
+  BESTIARY,
+  bestiaryJson,
+  MONSTERS,
+  monstersJson,
+  WOLF,
+  dropTables,
+  WOLF_TROPHY,
+} from "./data.ts";
 
 const ATLAS = "/atlas.json";
 const MANIFEST = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
@@ -61,5 +70,46 @@ export const BESTIARY_BROWSER_FILES = {
   [`${OTHER}${MONSTERS}`]: {
     region: "other-land",
     spawns: [{ ...monstersJson.spawns[0], id: "other-land/Encounter/other_wolves" }],
+  },
+};
+
+const loot = CATALOG_FILES[LOOT_REQUEST] as {
+  items: ReadonlyArray<unknown>;
+  tables: ReadonlyArray<unknown>;
+};
+const journal = BESTIARY_BROWSER_FILES[`/${BESTIARY}`];
+export const FULL_ENTRY_FILES = {
+  ...BESTIARY_BROWSER_FILES,
+  [`/${BESTIARY}`]: {
+    ...journal,
+    quests: [{ id: Q1, titleStringId: "9001180" }],
+    entries: journal.entries.map((entry) =>
+      entry.id === WOLF ? { ...entry, quests: [Q1] } : entry,
+    ),
+  },
+  [stringsPath]: {
+    ...strings,
+    strings: {
+      ...strings.strings,
+      "9001200": "Other Land",
+      "9001150": "Beast Oil",
+      "9001151": "Wolf Trophy",
+    },
+  },
+  [LOOT_REQUEST]: {
+    ...loot,
+    tables: [...loot.tables, ...dropTables],
+    items: [
+      ...loot.items,
+      {
+        id: "fixture_oil",
+        nameStringId: "9001150",
+        quality: 2,
+        category: "oil",
+        quest: false,
+        icon: "data/items/fixture_oil.0123456789abcdef.webp",
+      },
+      { id: WOLF_TROPHY, nameStringId: "9001151", quality: 2, category: "trophy", quest: false },
+    ],
   },
 };
