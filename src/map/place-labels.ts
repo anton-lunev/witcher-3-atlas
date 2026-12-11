@@ -1,11 +1,11 @@
-import type { FeatureLike } from "ol/Feature";
+import OlFeature, { type FeatureLike } from "ol/Feature";
 import Point from "ol/geom/Point";
 import LayerGroup from "ol/layer/Group";
 import type OlMap from "ol/Map";
 import { unByKey } from "ol/Observable";
 import VectorLayer from "ol/layer/Vector";
 import type Cluster from "ol/source/Cluster";
-import type VectorSource from "ol/source/Vector";
+import VectorSource from "ol/source/Vector";
 import type Style from "ol/style/Style";
 import ViewHint from "ol/ViewHint";
 import { plainGameText } from "../data/names.ts";
@@ -203,7 +203,9 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   if (source === null) throw new Error("a pin layer without a source");
   let version = 0;
   let lastDataVersion = layerDataVersion(pins);
-  let lastHovered: { readonly id: FeatureId; readonly layer: NameLayer } | undefined;
+  let lastHovered:
+    | { readonly pin: OlFeature; readonly id: FeatureId; readonly layer: NameLayer }
+    | undefined;
   let hoverInvalidated = false;
   let rotation = 0;
   let cover = NO_COVER;
@@ -469,11 +471,48 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     over: FAST_TRAVEL_LABEL_LAYER_Z,
     lit: HIGHLIGHT_LABEL_LAYER_Z,
   };
+  const underSource = new VectorSource();
+  const overSource = new VectorSource();
+  // Holds at most the hovered/selected pin, so a spatial index would only add overhead.
+  const litSource = new VectorSource({ useSpatialIndex: false });
+  const sourceByKind = (kind: NameLayer): VectorSource =>
+    kind === "under" ? underSource : kind === "over" ? overSource : litSource;
+  const replaceSource = (target: VectorSource, next: Array<OlFeature>): boolean => {
+    const current = target.getFeatures();
+    if (current.length === next.length && current.every((item, at) => item === next[at])) {
+      return false;
+    }
+    if (current.length > 0) target.clear(true);
+    if (next.length > 0) target.addFeatures(next);
+    return true;
+  };
+  const syncSources = (): {
+    readonly under: boolean;
+    readonly over: boolean;
+    readonly lit: boolean;
+  } => {
+    const nextUnder: Array<OlFeature> = [];
+    const nextOver: Array<OlFeature> = [];
+    const nextLit: Array<OlFeature> = [];
+    for (const pin of source.getFeatures()) {
+      const place = placeOf(pins, pin);
+      if (place === undefined) continue;
+      const own = ownLayer(place);
+      if (own === "lit") nextLit.push(pin);
+      else if (own === "over") nextOver.push(pin);
+      else nextUnder.push(pin);
+    }
+    return {
+      under: replaceSource(underSource, nextUnder),
+      over: replaceSource(overSource, nextOver),
+      lit: replaceSource(litSource, nextLit),
+    };
+  };
   const ownLayer = (place: Place): NameLayer =>
     place.active ? "lit" : isFastTravel(place.feature.pinType) ? "over" : "under";
-  const layerOf = (kind: NameLayer): VectorLayer<Cluster> => {
+  const layerOf = (kind: NameLayer): VectorLayer<VectorSource> => {
     const layer = new VectorLayer({
-      source,
+      source: sourceByKind(kind),
       zIndex: Z[kind],
       properties: { overlay: PLACE_LABEL_OVERLAY },
       // One group: names under the pins give way to the names over them.
@@ -521,13 +560,16 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   const under = layerOf("under");
   const over = layerOf("over");
   const lit = layerOf("lit");
-  const layerByKind = (kind: NameLayer) =>
-    kind === "under" ? under : kind === "over" ? over : lit;
+  syncSources();
+  source.on("change", () => {
+    syncSources();
+  });
   const invalidate = () => {
     version++;
-    under.changed();
-    over.changed();
-    lit.changed();
+    const changed = syncSources();
+    if (!changed.under) under.changed();
+    if (!changed.over) over.changed();
+    if (!changed.lit) lit.changed();
   };
   // Hover moves at most one pin onto or off `lit` without changing the resting placement plan.
   const restyle = () => {
@@ -540,11 +582,14 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       return;
     }
     const hoveredPin = layerHovered(pins);
-    const nextPlace = hoveredPin === undefined ? undefined : placeOf(pins, hoveredPin);
-    const next: { readonly id: FeatureId; readonly layer: NameLayer } | undefined =
-      nextPlace === undefined
+    const nextPlace = hoveredPin instanceof OlFeature ? placeOf(pins, hoveredPin) : undefined;
+    const next:
+      | { readonly pin: OlFeature; readonly id: FeatureId; readonly layer: NameLayer }
+      | undefined =
+      nextPlace === undefined || !(hoveredPin instanceof OlFeature)
         ? undefined
         : {
+            pin: hoveredPin,
             id: nextPlace.feature.id,
             layer: isFastTravel(nextPlace.feature.pinType) ? "over" : "under",
           };
@@ -556,9 +601,16 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       invalidate();
       return;
     }
-    lit.changed();
-    if (prev !== undefined) layerByKind(prev.layer).changed();
-    if (next !== undefined && next.layer !== prev?.layer) layerByKind(next.layer).changed();
+    if (prev !== undefined && placeOf(pins, prev.pin)?.active !== true) {
+      if (litSource.hasFeature(prev.pin)) litSource.removeFeature(prev.pin);
+      const home = sourceByKind(prev.layer);
+      if (source.hasFeature(prev.pin) && !home.hasFeature(prev.pin)) home.addFeature(prev.pin);
+    }
+    if (next !== undefined) {
+      const home = sourceByKind(next.layer);
+      if (home.hasFeature(next.pin)) home.removeFeature(next.pin);
+      if (!litSource.hasFeature(next.pin)) litSource.addFeature(next.pin);
+    }
   };
   // A panel that opens, closes or resizes while the map rests draws the map once, which reads it.
   let watched: { readonly map: OlMap; readonly stop: () => void } | undefined;
