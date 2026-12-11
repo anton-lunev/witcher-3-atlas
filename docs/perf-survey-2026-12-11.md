@@ -160,49 +160,58 @@ Changes were implemented and verified one concern per commit, ranked by measured
 
 ### 7. Defer `herbs.json` on Region load (`useDeferredDataAtom` + `RegionManifest.hasHerbs`)
 
-**Problem**: `useCatalog` eagerly fetched and Effect-Schema-decoded `herbs.json` on every region mount even though the Herbs collapsible starts collapsed and no herbs are picked by default. On full-game Velen/Novigrad (`tests/extraction/real-game.test.ts`), `herbs.json` holds 31 kinds and 16,606 herb points (~854 KB synthetic JSON).
+**Problem**: `useCatalog` fetched and Effect-Schema-decoded `herbs.json` on every region mount even though the Herbs section starts collapsed and no herbs are picked by default. At full-game Velen and Novigrad scale (31 kinds, 16,606 points) the file is 854 KB.
 
 **Change**:
-- Added optional `hasHerbs: true` to `RegionManifest` (`src/data/schema.ts`, `tools/extract/herbs.ts`, `tools/extract/run.ts`, validated by `tools/validate-dist.ts`), so `CatalogFilters` renders the Herbs collapsible immediately before `herbs.json` loads with no layout jump.
-- Added `scheduleIdle` (`rAF → rAF → requestIdleCallback` with `setTimeout` fallback) in `src/data/schedule.ts` and `useDeferredDataAtom` in `src/data/atlas-data.ts`.
-- Updated `useCatalog`, `CatalogFilters`, and `Region.tsx` to load `herbs.json` immediately when the Herbs section is opened, `pickedHerbs` is non-empty, a herb pin is selected (`isHerbId`), or an herb item source is shown (`herbsWanted`), and otherwise prefetch at idle after the map's first paint.
+- Added optional `hasHerbs: true` to `RegionManifest` (`src/data/schema.ts`, `tools/extract/herbs.ts`, `tools/extract/run.ts`, checked by `tools/validate-dist.ts`), so `CatalogFilters` renders the Herbs section from the manifest with no layout jump.
+- `useDeferredDataAtom` (`src/data/atlas-data.ts`) loads an atom at once when its `immediate` flag is true, and otherwise at the browser's next idle time once the map exists (`requestIdleCallback` with a 2 s timeout, a 200 ms timer where it is missing).
+- Herbs load at once when the Herbs section is opened, `pickedHerbs` is not empty (restored from storage or the URL), a herb pin is selected (`isHerbId`), or an herb item source is shown (`herbsWanted`).
 
-**Before → After**:
-- Initial Region JSON fetches before idle: **-1** (`herbs.json` removed from critical path; saves ~854 KB transfer + ~6.4 ms cold decode at full Velen scale until idle or on demand).
-- Herbs section jump on idle completion: **none** (trigger renders on frame 1 from `manifest.hasHerbs`).
+**Before → After** (`tests/routes/region-deferred-data.browser.test.tsx`, fixture app):
+- JSON files requested before idle: **13 → 11** together with `gwent.json` (step 9); `herbs.json` is requested only on one of the triggers above or at idle.
+- Taken off the first paint at full scale: one 854 KB request and **about 6 ms** of cold `JSON.parse` plus Schema decode (synthetic file, 5.4 to 6.8 ms in three cold runs).
+- The Herbs section is in the first render. The test asserts it before `herbs.json` is requested, and that no request happens until the first idle callback is flushed.
 
-### 8. Cooperative main-thread decode scheduling for large manifests (`src/data/schedule.ts`)
+### 8. Decode stays plain on the main thread (measured: no yielding, no worker)
 
-**Problem**: Synchronous `Schema.decodeEffect(Schema.fromJsonString(schema))` on large manifests (`search.json`, `loot.json`, `containers.json`, `strings/<locale>.json`) can coalesce into `> 50 ms` main-thread long tasks when multiple cached manifests resolve together (opening Items or toggling All containers) or back-to-back with `buildIndex` (opening Search).
+**Question**: do the large manifests (`search.json`, `loot.json`, `containers.json`, `strings/<locale>.json`) cause long main-thread tasks when Search or Items opens, and would yielding between decode steps or a Web Worker help?
 
-**Measurement (synthetic full-game scale, headless Chromium, `tests/data/synthetic-manifests.ts`)**:
+**Measured** (headless Chromium, synthetic full-game scale from `tests/data/synthetic-manifests.ts`):
 
-| Manifest | Synthetic Size | Main `JSON.parse` | Main `Schema.decode` (warm) | Main Total (warm) | Scheduled Total | `structuredClone` | Real Web Worker Total (warm) | Worker Transfer Overhead |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `search.json` (2,000 items, 3,200 spots, 400 quests, 175 cards) | 882.6 KB | 1.3 ms | 8.1 ms | 9.4 ms | 7.4 ms | 3.2 ms | 9.1 ms | 1.7 ms |
-| `loot.json` (1,963 tables, 2,620 items, ~13,741 entries) | 1,629.0 KB | 3.7 ms | 8.2 ms | 11.9 ms | 12.2 ms | 11.2 ms | 15.4 ms | 4.2 ms |
-| `containers.json` (10,104 containers, 500 templates) | 2,221.1 KB | 2.8 ms | 9.0 ms | 11.8 ms | 12.3 ms | 9.5 ms | 16.7 ms | 4.2 ms |
-| `strings/en.json` (10,000 strings) | 631.5 KB | 0.4 ms | 3.5 ms | 3.9 ms | 2.8 ms | 1.7 ms | 4.6 ms | 1.2 ms |
+| Manifest | Size | `JSON.parse` + Schema decode on the main thread |
+| --- | ---: | ---: |
+| `search.json` | 883 KB | 9.8 to 15.2 ms |
+| `loot.json` | 1,629 KB | 14.1 to 19.4 ms |
+| `herbs.json` | 854 KB | 5.4 to 6.8 ms |
 
-- **Why Web Worker decode was rejected**: Cold Web Worker boot + `search.json` took **140.6 ms** to usable data (vs **17.6 ms** cold / **9.4 ms** warm on the main thread). Even warm, `structuredClone` transfer overhead made `loot.json` (+29%), `containers.json` (+42%), and `strings/en.json` (+18%) slower to usable data while adding a ~150+ KB worker bundle.
-- **Why cooperative main-thread scheduling won**: Keeping decode on the main thread and adding `decodeJsonScheduled` (~30 lines in `src/data/schedule.ts`: for payloads `>= 64 KB`, serializes via a 1-permit `Semaphore` and yields via `scheduler.yield()` / `scheduler.postTask()` / `setTimeout(0)` before `JSON.parse`, before `Schema.decodeEffect`, and before returning) keeps single-file latency within ~0.5 ms while breaking concurrent bursts into separate tasks.
+Each manifest decodes in well under 50 ms, so no single decode is a long task.
 
-**Before → After (Chromium `PerformanceObserver({ type: "longtask" })`)**:
-- 3× full-game concurrent 4-manifest burst (15.7 MB JSON total: 2.6 MB search, 4.8 MB loot, 6.4 MB containers, 1.9 MB strings): **103 ms single blocking long task → 0 long tasks** (**89 ms** wall).
-- Full-game synthetic Search open and Items open (`tests/data/decode-schedule.browser.test.ts`): **0 long tasks (`> 50 ms`)** (wall-clock timing assertions skip in `CI` to avoid shared-VM noise; functional decode tests run in CI).
+**Yielding**: a first version yielded to the main thread (`scheduler.yield`, `scheduler.postTask`, `setTimeout`) before `JSON.parse`, before the Schema decode and after it, through a one-permit gate. It was measured against the plain decode in the real app on the synthetic dataset, one cold page per run, six runs per cell. The longest block is the longest gap between two turns of a message loop.
+
+| Action | Decode | Time to usable data, median (range) | Longest block, median (range) | Runs with a task over 50 ms |
+| --- | --- | ---: | ---: | ---: |
+| Open Search (click, type, first result) | plain | 174 ms (134 to 241) | 38 ms (28 to 44) | 0 of 6 |
+| | yielding | 149 ms (136 to 164) | 32 ms (29 to 36) | 0 of 6 |
+| Open Items (tab until "4,900 items") | plain | 407 ms (394 to 430) | 90 ms (79 to 116) | 4 of 6 |
+| | yielding | 411 ms (398 to 986) | 90 ms (80 to 164) | 3 of 6 |
+
+Yielding did not shorten the longest block of Items (90 ms either way), and its few milliseconds on Search lie inside the spread of the plain runs. The longest block is the render and index work after the data arrives, not one decode, so a yield between decode steps does not break it. **The yielding code was removed and the decode is plain.** `tests/data/full-size-manifests.browser.test.ts` keeps both actions on the full-size dataset and, outside CI, asserts that the longest block stays under 300 ms.
+
+A first, in-page run that measured the plain decode and then the yielding decode showed Items at 255 ms against 69 ms. That was the second page of a pair reusing what the data layer keeps from the first (the strings `Cache` in `AtlasData.layer`), not the yielding; runs in one page are not comparable, so each cell above is its own cold page.
+
+**Web Worker**: not worth it, as the owner decided, and one measurement of its transfer cost shows why. A worker that only parses `loot.json` (1,629 KB) and posts the object back, with no Schema and no brands, took 10.3 to 10.7 ms cold and 7.0 to 12.4 ms warm per round trip. `structuredClone` of the parsed object, the send and receive halves together, took 10 to 19 ms, and the receive half runs on the main thread; on the main thread the whole parse and decode costs 14 to 19 ms. For `search.json` (883 KB) the worker took 2.7 to 4.3 ms warm, and parse plus clone on the main thread 5.5 to 7.6 ms, against 9.8 to 15.2 ms for parse plus decode. A worker would save a few milliseconds of parse, add the clone, the Schema decode that still has to run somewhere, a worker bundle and a lifecycle, and not touch the render work that makes up the longest block.
 
 ### 9. Defer `gwent.json` on Region load (`Feature.pairedMerchants` + `useDeferredDataAtom`)
 
-**Problem**: `Region.tsx` unconditionally read `gwentAtom` on every region load solely so `withoutPairedPlayers` could hide `GwentPlayer` pins paired with a merchant, even when the Gwent tab was hidden inside `<Activity>` and no Gwent card/player was open.
+**Problem**: `Region.tsx` read `gwentAtom` on every region load solely so `withoutPairedPlayers` could hide `GwentPlayer` pins paired with a merchant, even with the Gwent tab hidden.
 
 **Change**:
-- Added optional `pairedMerchants: ReadonlyArray<MerchantId>` to `Feature` (`src/data/schema.ts`, `tools/extract/run.ts`, validated against `gwent.json` by `tools/validate-dist.ts`).
-- Updated `withoutPairedPlayers` and `mapSelection` (`src/gwent/pairing.ts`) to use `feature.pairedMerchants` before `gwent.json` loads (with fallback to `gwent.json` for older extracts).
-- Replaced `useDataAtom(gwentAtom)` in `src/routes/Region.tsx` with `useDeferredDataAtom(gwentImmediate, map !== undefined && hasGwent, gwentAtom)`, loading `gwent.json` immediately only when the Gwent tab becomes visible (compatible with `<Activity>`), a Gwent card source is shown, or a `GwentPlayer` / merchant pin is selected, and otherwise prefetching at idle after first paint.
+- Added optional `pairedMerchants` (a `MerchantId` list) to `Feature` (`src/data/schema.ts`, `tools/extract/run.ts`, checked against `gwent.json` by `tools/validate-dist.ts`). `withoutPairedPlayers` and `mapSelection` (`src/gwent/pairing.ts`) read it, and fall back to `gwent.json` for a pin without it.
+- `Region.tsx` loads `gwent.json` with `useDeferredDataAtom`: at once when the Gwent tab is visible (the tabs live in `<Activity>`, so the trigger is visibility and not mount), when a Gwent card source is shown, or when a Gwent player pin or a merchant is selected, which is when pairing needs the file. Otherwise at idle once the map exists. A card's tooltip (`CardTip`) keeps its own read.
 
-**Before → After**:
-- Initial Region JSON fetches before idle: **-1** (`gwent.json` removed from critical path; total initial Region JSON fetches before idle reduced from **12 → 10** vs step 4, **13 → 10** vs baseline).
-- Paired `GwentPlayer` pin flicker: **none** (deduplicated on frame 1 from `features.json` + `merchants.json` alone).
+**Before → After** (`tests/routes/region-deferred-data.browser.test.tsx`):
+- JSON files requested before idle in the fixture app: **13 → 11** together with `herbs.json`. The survey's full-game count goes from 13 on load (baseline) to 10.
+- The paired Gwent player pin is hidden in the first render from `features.json` and `merchants.json`; the test counts 10 pins before `gwent.json` is requested, not 11. The size of `gwent.json` on the real game is not measured here: this checkout holds fixture data only.
 
 ---
 
