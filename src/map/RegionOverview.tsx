@@ -211,6 +211,10 @@ function Overview({ region }: { readonly region: LoadedRegion }): ReactNode {
         view.setResolution(Math.max(getWidth(extent) / width, getHeight(extent) / height));
       }
     };
+    let lastX = Number.NaN;
+    let lastY = Number.NaN;
+    let lastW = Number.NaN;
+    let lastH = Number.NaN;
     const update = () => {
       const size = main.getSize();
       const [width = 0, height = 0] = overview.getSize() ?? [];
@@ -222,9 +226,21 @@ function Overview({ region }: { readonly region: LoadedRegion }): ReactNode {
         return;
       const x = Math.max(0, left);
       const y = Math.max(0, top);
-      rectangle.style.translate = `${x}px ${y}px`;
-      rectangle.style.width = `${Math.max(0, Math.min(width, right) - x)}px`;
-      rectangle.style.height = `${Math.max(0, Math.min(height, bottom) - y)}px`;
+      const w = Math.max(0, Math.min(width, right) - x);
+      const h = Math.max(0, Math.min(height, bottom) - y);
+      if (x !== lastX || y !== lastY) {
+        lastX = x;
+        lastY = y;
+        rectangle.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      }
+      if (w !== lastW) {
+        lastW = w;
+        rectangle.style.width = `${w}px`;
+      }
+      if (h !== lastH) {
+        lastH = h;
+        rectangle.style.height = `${h}px`;
+      }
     };
     fit();
     overview.on("change:size", fit);
@@ -262,7 +278,7 @@ function Overview({ region }: { readonly region: LoadedRegion }): ReactNode {
         ref={box}
         aria-hidden="true"
         data-overview-viewport=""
-        className="pointer-events-none absolute top-0 left-0 border border-w3-bright shadow-sm shadow-black"
+        className="pointer-events-none absolute top-0 left-0 border border-w3-bright shadow-sm shadow-black will-change-transform"
       />
       <Button
         aria-label={t("overview.centre")}

@@ -4,7 +4,7 @@ import type { FeatureLike } from "ol/Feature";
 import OlMap from "ol/Map";
 import View from "ol/View";
 import Point from "ol/geom/Point";
-import type VectorLayer from "ol/layer/Vector";
+import VectorLayer from "ol/layer/Vector";
 import { Projection } from "ol/proj";
 import type RenderEvent from "ol/render/Event";
 import type Cluster from "ol/source/Cluster";
@@ -14,8 +14,10 @@ import {
   clusterMembers,
   createFeatureLayer,
   pinGlides,
+  setLayerLabels,
   setLayerSplitResolution,
 } from "../../src/map/features.ts";
+import { createPlaceLabels } from "../../src/map/place-labels.ts";
 import { GLIDE_MS } from "../../src/map/pin-motion.ts";
 import { pinArtSet } from "../browser.ts";
 import { feature } from "../builders.ts";
@@ -30,13 +32,13 @@ afterEach(async () => {
 });
 
 // Two pins 30 m apart: one cluster at 1 m per px, apart at the split zoom.
-const mount = async () => {
+const mount = async (others: ReadonlyArray<ReturnType<typeof feature>> = []) => {
   const target = document.createElement("div");
   target.style.cssText = "width:400px;height:400px;position:absolute;left:0;top:0";
   document.body.append(target);
   targets.push(target);
   const pins = createFeatureLayer(
-    [feature("a", "NoticeBoard", -15, 0), feature("b", "NoticeBoard", 15, 0)],
+    [feature("a", "NoticeBoard", -15, 0), feature("b", "NoticeBoard", 15, 0), ...others],
     { hiddenCategories: [], hiddenExpansions: [] },
     ART,
   );
@@ -63,6 +65,13 @@ const positions = (pins: VectorLayer<Cluster>) =>
       };
     })
     .toSorted((one, other) => one.members.join().localeCompare(other.members.join()));
+
+// A glide's clock starts with the first frame after the one that made the clusters (docs/ui.md
+// section 8).
+const glideStart = (map: OlMap) =>
+  new Promise<number>((resolve) =>
+    map.once("postrender", (event) => resolve(event.frameState!.time)),
+  );
 
 const sorted = (glides: ReturnType<typeof pinGlides>) =>
   glides.toSorted((one, other) => one.members.join().localeCompare(other.members.join()));
@@ -96,9 +105,9 @@ test("a cluster that splits glides its pins out from where it was to their own s
     const glides = pinGlides(pins, event.frameState!.time);
     drawn.push({ glides, ink: glides.map(({ at }) => inkAt(map, event, at)) });
   });
-  const start = Date.now();
   view.setResolution(SPLIT);
   await new Promise((resolve) => map.once("postrender", resolve));
+  const start = await glideStart(map);
   const settled = positions(pins);
   expect(settled).toEqual([
     { members: ["fixture-land/NoticeBoard/a"], at: [-15, 0] },
@@ -130,9 +139,9 @@ test("clusters that join glide into the new cluster, which shows once they arriv
   view.setResolution(SPLIT);
   await new Promise((resolve) => map.once("postrender", resolve));
   await expect.poll(() => pinGlides(pins), { timeout: GLIDE_MS * 8 }).toEqual([]);
-  const start = Date.now();
   view.setResolution(1);
   await new Promise((resolve) => map.once("postrender", resolve));
+  const start = await glideStart(map);
   expect(positions(pins)).toEqual([
     { members: ["fixture-land/NoticeBoard/a", "fixture-land/NoticeBoard/b"], at: [0, 0] },
   ]);
@@ -149,6 +158,89 @@ test("clusters that join glide into the new cluster, which shows once they arriv
     [0, 0],
   ]);
   await expect.poll(() => hidden(pins), { timeout: GLIDE_MS * 8 }).toHaveLength(0);
+});
+
+test("an animated zoom starts the glide when it lands, from where the cluster was drawn", async () => {
+  const { view, pins } = await mount();
+  view.animate({ resolution: SPLIT, duration: GLIDE_MS * 2 });
+  await new Promise((resolve) => setTimeout(resolve, GLIDE_MS));
+  // The layer keeps its clusters while the view animates (docs/ui.md section 7.2).
+  expect(view.getAnimating()).toBe(true);
+  expect(positions(pins)).toHaveLength(1);
+  expect(pinGlides(pins)).toEqual([]);
+  await expect.poll(() => positions(pins), { timeout: GLIDE_MS * 8 }).toHaveLength(2);
+  const glides = pinGlides(pins, 0);
+  expect(glides.map(({ at }) => at)).toEqual([
+    [0, 0],
+    [0, 0],
+  ]);
+  await expect.poll(() => hidden(pins), { timeout: GLIDE_MS * 8 }).toHaveLength(0);
+});
+
+test("a recluster during a glide carries the pins on from where they are drawn", async () => {
+  const { map, view, pins } = await mount();
+  view.setResolution(SPLIT);
+  await new Promise((resolve) => map.once("postrender", resolve));
+  const start = await glideStart(map);
+  await new Promise((resolve) => setTimeout(resolve, GLIDE_MS / 2));
+  const drawn = sorted(pinGlides(pins));
+  // The indoor levels shown change at `moveend` and recluster the layer the same way.
+  setLayerSplitResolution(pins, SPLIT);
+  const carried = sorted(pinGlides(pins));
+  expect(carried.map(({ members }) => members)).toEqual(drawn.map(({ members }) => members));
+  carried.forEach(({ at }, index) => {
+    expect(at[0]).toBeCloseTo(drawn[index]!.at[0]!, 0);
+    expect(Math.abs(at[0]!)).toBeGreaterThan(0);
+    expect(Math.abs(at[0]!)).toBeLessThan(15);
+  });
+  expect(hidden(pins)).toHaveLength(2);
+  expect(Date.now() - start).toBeLessThan(GLIDE_MS);
+  await expect.poll(() => hidden(pins), { timeout: GLIDE_MS * 8 }).toHaveLength(0);
+  expect(positions(pins).map(({ at }) => at)).toEqual([
+    [-15, 0],
+    [15, 0],
+  ]);
+});
+
+test("a slow frame that makes the clusters does not use up the glide", async () => {
+  const { view, pins } = await mount();
+  // The real data's landing frame takes about half a glide (docs/ui.md section 8).
+  pins.once("prerender", () => {
+    const until = performance.now() + GLIDE_MS * 0.7;
+    while (performance.now() < until);
+  });
+  const drawn: Array<ReturnType<typeof pinGlides>> = [];
+  const record = (event: RenderEvent) => drawn.push(pinGlides(pins, event.frameState!.time));
+  pins.on("postrender", record);
+  view.setResolution(SPLIT);
+  await expect.poll(() => drawn.length).toBeGreaterThan(2);
+  pins.un("postrender", record);
+  // The frames after the slow one start the glide, not end it.
+  for (const frame of drawn.slice(1, 3)) {
+    const left = sorted(frame)[0]!.at[0]!;
+    expect(left).toBeLessThanOrEqual(0);
+    expect(left).toBeGreaterThan(-7.5);
+  }
+});
+
+test("a glide that ends while the view animates stays drawn until the animation lands", async () => {
+  const { map, view, pins } = await mount();
+  view.setResolution(SPLIT);
+  await new Promise((resolve) => map.once("postrender", resolve));
+  expect(hidden(pins)).toHaveLength(2);
+  // The pin layer keeps its replay while the view animates; this pan outlasts the glide.
+  view.animate({ center: [2, 0], duration: GLIDE_MS * 6 });
+  await new Promise((resolve) => setTimeout(resolve, GLIDE_MS * 2));
+  expect(view.getAnimating()).toBe(true);
+  const ink = await new Promise<Array<number>>((resolve) =>
+    pins.once("postrender", (event) =>
+      resolve([inkAt(map, event, [-15, 0]), inkAt(map, event, [15, 0])]),
+    ),
+  );
+  expect(ink.every((alpha) => alpha > 0)).toBe(true);
+  await expect.poll(() => view.getAnimating(), { timeout: GLIDE_MS * 12 }).toBe(false);
+  await expect.poll(() => hidden(pins), { timeout: GLIDE_MS * 8 }).toHaveLength(0);
+  expect(pinGlides(pins)).toEqual([]);
 });
 
 test("with reduced motion a split is drawn at once, without a glide", async () => {
@@ -179,4 +271,41 @@ test("a glide on a dimmed layer is drawn at the layer's opacity", async () => {
     true,
   );
   expect(Math.min(...ink)).toBeLessThanOrEqual(Math.ceil(0.3 * 255) + 1);
+});
+
+test("a split pin's name stays out while it glides and comes back from the same placement", async () => {
+  // A third pin, alone at both zooms, has its name placed while the other two glide.
+  const { map, view, pins } = await mount([feature("c", "NoticeBoard", 0, 48)]);
+  const source = pins.getSource()!;
+  const ids = source.getFeatures().flatMap((cluster) => clusterMembers(cluster));
+  setLayerLabels(pins, new Map(ids.map((id, at) => [id, `Fixture Board ${at}`])));
+  const names = createPlaceLabels(pins);
+  map.addLayer(names.group);
+  pins.on("change", () => names.restyle());
+  const [under] = names.group.getLayers().getArray();
+  if (!(under instanceof VectorLayer)) throw new Error("no name layer");
+  const read = source.getFeatures.bind(source);
+  const gliders = () =>
+    read().filter((cluster) => pins.getStyleFunction()!(cluster, SPLIT) === undefined);
+  const named = () =>
+    read().filter((cluster) => under.getStyleFunction()!(cluster, SPLIT) !== undefined);
+  view.setResolution(SPLIT);
+  await new Promise((resolve) => map.once("postrender", resolve));
+  expect(gliders()).toHaveLength(2);
+  expect(named()).toHaveLength(1);
+  // The frame after the first places once more with the panels the first frame read.
+  await new Promise((resolve) => map.once("postrender", resolve));
+  expect(gliders()).toHaveLength(2);
+  // Placing names reads every cluster; restyling from the plan made at this zoom does not.
+  let reads = 0;
+  source.getFeatures = () => {
+    reads += 1;
+    return read();
+  };
+  const revision = under.getRevision();
+  await expect.poll(gliders, { timeout: GLIDE_MS * 8 }).toHaveLength(0);
+  expect(under.getRevision()).toBeGreaterThan(revision);
+  map.renderSync();
+  expect(reads).toBe(0);
+  expect(named()).toHaveLength(3);
 });
