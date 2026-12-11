@@ -156,6 +156,8 @@ const chest = {
   position: { x: 30, y: 30, z: 1 },
   badges: ["quest", "relic"],
   flags: ["hidden-at-start"],
+  // The errand also leaves a map in it.
+  placed: ["placed fixture_chest"],
   notable: [
     { _tag: "GuaranteedTreasure", entries: [{ table: "treasure", item: "fixture_sword" }] },
   ],
@@ -280,6 +282,11 @@ const loot = {
       entry("fixture_coin", "Guaranteed", 5),
       entry("fixture_coin_old", "Guaranteed", 1),
     ]),
+    {
+      ...table("placed fixture_chest", [entry("fixture_map", "Guaranteed", 1)]),
+      placed: true,
+      giver: { _tag: "Quest", quest: Q1 },
+    },
     table("_herb__Fixture moss", [entry("fixture_moss", "Guaranteed", 1)]),
     table("_herb__Fixture root", [entry("fixture_root", "Guaranteed", 1)]),
   ],

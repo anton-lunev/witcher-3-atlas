@@ -717,6 +717,8 @@
     "always": "Всегда",
     "rolls": "{{number}} из них",
     "may": "Может содержать",
+    "placed": "Положено сюда заданием",
+    "placedDuring": "Положено сюда во время задания «{{quest}}»",
     "range": "{{min}}–{{max}}",
     "quantity": "×{{number}}",
     "minLevel": "с уровня {{level}}",

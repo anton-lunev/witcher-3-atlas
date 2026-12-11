@@ -317,6 +317,9 @@ export function validateDist(
     if (loot === undefined) problems.add(`no loot file for ${file}`);
     else if (!tableIds.has(table)) problems.add(`unknown loot table: ${table} in ${file}`);
   };
+  // A quest-placed table is a container's and its quest's; docs/data-sources.md, Quest-placed items.
+  const lootTables = new Map(loot?.tables.map((table) => [table.id, table]) ?? []);
+  const placedNamed = new Set<string>();
 
   const completion =
     atlas.completion === undefined
@@ -393,6 +396,13 @@ export function validateDist(
           problems.add(`unknown string: ${nameId} in ${name}`);
         }
       }
+      for (const table of (read?.containers ?? []).flatMap((container) => container.placed ?? [])) {
+        requireTable(name, table);
+        placedNamed.add(table);
+        const found = lootTables.get(table);
+        if (found !== undefined && (found.placed !== true || found.giver?._tag !== "Quest"))
+          problems.add(`placed table without placed: true and a quest giver: ${table} in ${name}`);
+      }
     }
     const [fullCount, featuredTotal] = containerCounts;
     if (
@@ -465,6 +475,12 @@ export function validateDist(
     }
     for (const layer of manifest.layers) {
       if (layer._tag === "Available") checkTiles(files, problems, manifestDir, layer);
+    }
+  }
+  if (regionsRead) {
+    for (const table of loot?.tables ?? []) {
+      if (table.placed === true && !placedNamed.has(table.id))
+        problems.add(`placed table no container names: ${table.id} in ${atlas.loot ?? ""}`);
     }
   }
 

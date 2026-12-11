@@ -100,6 +100,8 @@ export default interface Resources {
       "notableFilter": "Notable containers filter",
       "onMap": "Show {{name}} on the map",
       "phase": "Place {{number}}",
+      "placed": "Put here by a quest",
+      "placedDuring": "Put here during {{quest}}",
       "price": "Price",
       "quantity": "×{{number}}",
       "quest": "Quest",

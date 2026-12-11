@@ -262,8 +262,12 @@ export function searchIndex(sources: SearchSources): SearchFile {
     for (const container of featured?.containers ?? []) {
       const owned = container.notable?.some((rule) => rule._tag === "PinnedByGame") === true;
       if (featured === undefined || !owned) continue;
-      const { guaranteed, possible, pools } = contentsOf({ container, file: featured }, tables);
-      const may = [...possible, ...pools.flatMap(({ entries }) => entries)];
+      const contents = contentsOf({ container, file: featured }, tables);
+      const guaranteed = [
+        ...contents.guaranteed,
+        ...contents.placed.flatMap(({ entries }) => entries),
+      ];
+      const may = [...contents.possible, ...contents.pools.flatMap(({ entries }) => entries)];
       if (guaranteed.length + may.length === 0) continue;
       const spot = containerSpot(featured, container);
       for (const entry of guaranteed) giveItem(entry.item, "found", spot);

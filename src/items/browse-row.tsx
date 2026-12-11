@@ -65,7 +65,9 @@ function catalogFacts(
   const notLoot = (quests: CatalogRow["entry"]["givenBy"]) =>
     quests.filter((quest) => !ways?.quests.some((each) => each.id === quest.id)).length;
   const given = notLoot(entry.givenBy);
-  const placed = notLoot(entry.placedBy);
+  // A quest that puts it in a container counts as placing it, as the catalogue's do; an item on
+  // the map has no `placedBy`.
+  const placed = notLoot(entry.placedBy) + (ways?.placed.length ?? 0);
   const plural = (key: "items.browse.kind.given" | "items.browse.kind.placed", value: number) =>
     value === 0 ? [] : [t(key, { count: value, formatted: formatNumber(value, language) })];
   const how = [
@@ -76,7 +78,7 @@ function catalogFacts(
       ? [t("items.browse.kind.questLoot")]
       : entry.unnamedQuest === "given"
         ? [t("items.browse.kind.givenUnknown")]
-        : entry.unnamedQuest === "placed"
+        : entry.unnamedQuest === "placed" || ways?.placedUnknown === true
           ? [t("items.browse.kind.placedUnknown")]
           : []),
     ...(ways?.shop === true ? [t("items.browse.kind.shop")] : []),

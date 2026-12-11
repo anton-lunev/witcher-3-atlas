@@ -97,6 +97,17 @@ export interface LootPlacement {
   readonly factOnOpen: string | undefined;
   readonly lootingDisabled: boolean;
   readonly hiddenAtStart: boolean;
+  // The tables a quest puts in it (docs/data-sources.md, Quest-placed items).
+  readonly placed?: ReadonlyArray<string>;
+}
+
+// A positioned entity that carries a tag a quest puts items on. `placement` is absent when it names
+// no template or the game lacks it, and is the same object as in `containers` when it holds loot.
+export interface TaggedEntity {
+  readonly className: string;
+  readonly templated: boolean;
+  readonly placement: LootPlacement | undefined;
+  readonly listed: boolean;
 }
 
 /** The counts of what a collector passed over. */
@@ -119,6 +130,8 @@ export interface LootPlacementCollector {
   readonly tally: Readonly<PlacementTally>;
   /** `contentHash` of each layer that holds a placement, by depot path. */
   readonly layerHashes: ReadonlyMap<string, string>;
+  // The positioned entities of each tag of `tagged`.
+  readonly tagged: ReadonlyMap<string, ReadonlyArray<TaggedEntity>>;
 }
 
 /** The `min` and `max` of two stored numbers, `undefined` when both are `undefined` or both are the default. */
@@ -274,6 +287,7 @@ export function createLootPlacementCollector(
   game: Game,
   hidden: ReadonlyArray<string>,
   fixedEntry?: FixedEntryRule,
+  tagged: ReadonlySet<string> = new Set(),
 ): LootPlacementCollector {
   const templateLoot = createTemplateLootReader(game, fixedEntry);
   const herbs: Array<LootPlacement> = [];
@@ -285,15 +299,40 @@ export function createLootPlacementCollector(
     herbNoPosition: 0,
   };
   const layerHashes = new Map<string, string>();
+  const taggedEntities = new Map<string, Array<TaggedEntity>>();
   const visitor: LayerVisitor = (entities: ReadonlyArray<LayerEntity>, layer: GameResource) => {
     const isHidden = hiddenAtStart(layer.entry.path, hidden);
     for (const entity of entities) {
-      if (entity.template !== undefined && game.find(entity.template) === undefined) {
+      const tags = entity.transform.positionStored
+        ? entity.tags.filter((tag) => tagged.has(tag))
+        : [];
+      const found = entity.template === undefined || game.find(entity.template) !== undefined;
+      const loot =
+        entity.template === undefined || !found ? undefined : templateLoot(entity.template);
+      const hasLoot = loot !== undefined && loot.params.length > 0;
+      if (tags.length > 0) {
+        const placement =
+          loot === undefined ? undefined : placementOf(entity, loot, isHidden, layerHashes);
+        const listed = hasLoot && placement !== undefined;
+        if (listed) (entity.className === HERB_CLASS ? herbs : containers).push(placement);
+        for (const tag of tags) {
+          taggedEntities.set(tag, [
+            ...(taggedEntities.get(tag) ?? []),
+            {
+              className: entity.className,
+              templated: entity.template !== undefined,
+              placement,
+              listed,
+            },
+          ]);
+        }
+        if (listed) continue;
+      }
+      if (!found) {
         if (CONTAINER_LIKE.test(entity.className)) tally.missingTemplate++;
         continue;
       }
-      const loot = entity.template === undefined ? undefined : templateLoot(entity.template);
-      if (loot === undefined || loot.params.length === 0) {
+      if (!hasLoot) {
         if (CONTAINER_LIKE.test(entity.className)) tally.noLootParam++;
         continue;
       }
@@ -305,28 +344,36 @@ export function createLootPlacementCollector(
         }
         continue;
       }
-      const fields = storedFields(entity.layer, `chunk ${entity.chunk}`, entity.properties);
-      if (!layerHashes.has(entity.layer)) {
-        layerHashes.set(entity.layer, contentHash(game.read(entity.layer)));
-      }
-      const placement: LootPlacement = {
-        layer: entity.layer,
-        bundle: entity.bundle,
-        chunk: entity.chunk,
-        className: entity.className,
-        guid: entity.guid,
-        idTag: fields.struct("idTag")?.string("guid") ?? "",
-        position: decodePosition(entity.transform.position),
-        template: loot,
-        pick: pickOf(fields.number("minLootParamNumber"), fields.number("maxLootParamNumber")),
-        lockedByKey: fields.boolean("lockedByKey"),
-        keyItemName: fields.string("keyItemName"),
-        factOnOpen: fields.string("factOnContainerOpened"),
-        lootingDisabled: fields.boolean("disableLooting") ?? false,
-        hiddenAtStart: isHidden,
-      };
+      const placement = placementOf(entity, loot, isHidden, layerHashes);
       (entity.className === HERB_CLASS ? herbs : containers).push(placement);
     }
+  };
+  const placementOf = (
+    entity: LayerEntity,
+    loot: TemplateLoot,
+    isHidden: boolean,
+    hashes: Map<string, string>,
+  ): LootPlacement => {
+    const fields = storedFields(entity.layer, `chunk ${entity.chunk}`, entity.properties);
+    if (!hashes.has(entity.layer)) {
+      hashes.set(entity.layer, contentHash(game.read(entity.layer)));
+    }
+    return {
+      layer: entity.layer,
+      bundle: entity.bundle,
+      chunk: entity.chunk,
+      className: entity.className,
+      guid: entity.guid,
+      idTag: fields.struct("idTag")?.string("guid") ?? "",
+      position: decodePosition(entity.transform.position),
+      template: loot,
+      pick: pickOf(fields.number("minLootParamNumber"), fields.number("maxLootParamNumber")),
+      lockedByKey: fields.boolean("lockedByKey"),
+      keyItemName: fields.string("keyItemName"),
+      factOnOpen: fields.string("factOnContainerOpened"),
+      lootingDisabled: fields.boolean("disableLooting") ?? false,
+      hiddenAtStart: isHidden,
+    };
   };
   return {
     visitor,
@@ -334,6 +381,7 @@ export function createLootPlacementCollector(
     containers: () => [...containers],
     tally,
     layerHashes,
+    tagged: taggedEntities,
   };
 }
 

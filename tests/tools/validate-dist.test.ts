@@ -560,3 +560,25 @@ test("every listed locale must hold the English string IDs in its own two files"
   writeFileSync(stringsPath, JSON.stringify(strings));
   expect(validateDist(dist)).toEqual([`missing file: ${ru.itemStrings}`]);
 });
+
+test("a quest-placed table must be marked placed, be a quest's, and be named by a container", () => {
+  const dist = goodDist();
+  const manifestPath = entryOf(dist).regions[0]!.manifest;
+  const { containers } = manifestOf(join(dist, manifestPath)).files;
+  const full = posix.join(posix.dirname(manifestPath), containers!);
+  const lootPath = entryOf(dist).loot!;
+  const loot = readJson(join(dist, lootPath)) as {
+    tables: Array<{ id: string; placed?: true; giver?: unknown }>;
+  };
+  const [plain, marked] = loot.tables;
+  marked!.placed = true;
+  marked!.giver = { _tag: "Quest" };
+  writeFileSync(join(dist, lootPath), JSON.stringify(loot));
+  const fullFile = readJson(join(dist, full)) as { containers: Array<{ placed?: Array<string> }> };
+  fullFile.containers[0]!.placed = [plain!.id];
+  writeFileSync(join(dist, full), JSON.stringify(fullFile));
+  expect(validateDist(dist)).toEqual([
+    `placed table no container names: ${marked!.id} in ${lootPath}`,
+    `placed table without placed: true and a quest giver: ${plain!.id} in ${full}`,
+  ]);
+});

@@ -1,5 +1,5 @@
 import type { ContainerDetails } from "./catalog.ts";
-import type { CountRange, LootEntry, LootFile, LootTable, LootTableId } from "./schema.ts";
+import type { CountRange, LootEntry, LootFile, LootTable, LootTableId, QuestId } from "./schema.ts";
 
 const CERTAIN_CHANCE = 100;
 const ALL = -1;
@@ -44,7 +44,19 @@ export function contentsOf(details: ContainerDetails, tables: ReadonlyMap<LootTa
     readonly rolls: CountRange;
     readonly entries: ReadonlyArray<LootEntry>;
   }> = [];
-  if (template === undefined) return { guaranteed, possible, pools };
+  // What a quest puts in the container, by quest; a table that names no quest joins the others like it.
+  const placed: Array<{ readonly quest: QuestId | undefined; readonly entries: Array<LootEntry> }> =
+    [];
+  for (const id of container.placed ?? []) {
+    const table = tables.get(id);
+    if (table === undefined) continue;
+    const quest = table.giver?._tag === "Quest" ? table.giver.quest : undefined;
+    const group = placed.find((each) => each.quest === quest);
+    const entries = table.entries.filter((entry) => entry.quantity.max > 0);
+    if (group === undefined) placed.push({ quest, entries: [...entries] });
+    else group.entries.push(...entries);
+  }
+  if (template === undefined) return { guaranteed, possible, pools, placed };
 
   const allParams = takesAll(container.pick ?? template.pick, template.params.length);
   for (const [index, param] of template.params.entries()) {
@@ -83,5 +95,5 @@ export function contentsOf(details: ContainerDetails, tables: ReadonlyMap<LootTa
       }
     }
   }
-  return { guaranteed, possible, pools };
+  return { guaranteed, possible, pools, placed };
 }

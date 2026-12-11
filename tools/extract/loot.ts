@@ -56,6 +56,8 @@ export interface LootTableDraft {
   readonly entries: ReadonlyArray<LootEntryDraft>;
   /** A template's own inventory (Fixed inventories): each entry given on its own, none drawn. */
   readonly fixed?: boolean;
+  // Items a quest puts in one container (Quest-placed items): each given on its own, none drawn.
+  readonly placed?: boolean;
 }
 
 /** One `<item>`. */
@@ -390,7 +392,7 @@ const certain = (entry: LootEntryDraft): boolean =>
  */
 export function oddsOf(entry: LootEntryDraft, table: LootTableDraft): LootOdds {
   // An inventory gives each entry on its own: no chance is always, a negative one unknown.
-  if (table.fixed === true) {
+  if (table.fixed === true || table.placed === true) {
     const { chance } = entry;
     if (chance === undefined || chance >= CERTAIN_CHANCE) return { _tag: "Guaranteed" };
     return chance < 0 ? { _tag: "Unstated" } : { _tag: "Stated", value: chance };
@@ -452,6 +454,7 @@ function tableJson(table: LootTableDraft): LootTableJson {
     }),
     source: table.file,
     ...(table.fixed === true ? { fixed: true as const } : {}),
+    ...(table.placed === true ? { placed: true as const } : {}),
   };
 }
 

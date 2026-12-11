@@ -815,8 +815,25 @@ test("an agent finds a notable item, and the loot groups stand open", async () =
   await expect
     .element(card().getByRole("button", { name: questLink("Fixture Seal"), exact: true }))
     .toBeVisible();
+  // The errand that left the map links it too, named after its group.
+  await expect
+    .element(
+      card().getByRole("button", {
+        name: questLink(fill(en.catalog.placedDuring, { quest: "The Fixture Errand" })),
+        exact: true,
+      }),
+    )
+    .toBeVisible();
   expect(expectEveryoneNamed()).toEqual(
-    expect.arrayContaining([questLink("Fixture Letter"), questLink("Fixture Seal")]),
+    expect.arrayContaining([
+      questLink("Fixture Letter"),
+      questLink("Fixture Seal"),
+      questLink(fill(en.catalog.placedDuring, { quest: "The Fixture Errand" })),
+      fill(en.catalog.itemIn, {
+        name: "Fixture Map",
+        section: fill(en.catalog.placedDuring, { quest: "The Fixture Errand" }),
+      }),
+    ]),
   );
   expect(duplicates()).toEqual([]);
   // "Chest" is the atlas's word for the kind, so no guide gets a link for it.

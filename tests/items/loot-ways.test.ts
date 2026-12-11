@@ -64,6 +64,8 @@ test("the trophy's ways: creatures with the game's chance and drops per kill, qu
     manyCreatures: false,
     quests: [{ id: "q101", titleStringId: "8" }],
     questLoot: true,
+    placed: [],
+    placedUnknown: false,
     shop: true,
     containers: false,
     herb: false,
@@ -74,4 +76,26 @@ test("a table with no giver gives no way, and a name no table holds has none", (
   expect(hasLootWays(lootWays(loot, id("2")))).toBe(true);
   expect(lootWays(loot, id("2")).creatures.map(({ name }) => name)).toEqual(["Giant", "Wolf"]);
   expect(hasLootWays(lootWays(loot, id("7")))).toBe(false);
+});
+
+test("a quest that puts the item in a container is a placing quest, not quest loot", () => {
+  const placedLoot = Schema.decodeUnknownSync(LootFile)({
+    ...Schema.encodeSync(LootFile)(loot),
+    items: [{ id: "note", nameStringId: "3", category: "misc", quest: false }],
+    tables: [
+      {
+        ...table("placed box", { _tag: "Quest", quest: "q101" }, [stated("note", 100)]),
+        placed: true,
+      },
+      { ...table("placed shelf", { _tag: "Quest" }, [stated("note", 100)]), placed: true },
+    ],
+  });
+  const ways = lootWays(placedLoot, id("3"));
+  expect(ways).toMatchObject({
+    quests: [],
+    questLoot: false,
+    placed: [{ id: "q101", titleStringId: "8" }],
+    placedUnknown: true,
+  });
+  expect(hasLootWays(ways)).toBe(true);
 });

@@ -34,7 +34,8 @@ export function CatalogSources(props: {
   ].filter(({ quests }) => quests.length > 0);
   // The loot's own line says so when a quest's loot holds it.
   const unnamed =
-    ways === undefined || (!ways.questLoot && ways.quests.length === 0)
+    ways === undefined ||
+    (!ways.questLoot && ways.quests.length === 0 && !ways.placedUnknown && ways.placed.length === 0)
       ? entry.unnamedQuest
       : undefined;
   const diagrams = entry.craftedBy.map((diagram) => ({
