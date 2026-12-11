@@ -11,7 +11,7 @@ import {
   successOf,
   useOptionalDataAtom,
 } from "../data/atlas-data.ts";
-import type { ItemId, SaveInventory, StringsFile } from "../data/schema.ts";
+import type { ItemCatalogFile, ItemId, SaveInventory, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { categoryName } from "../items/category-name.ts";
 import { OpenItem } from "../items/open-item.ts";
@@ -30,6 +30,7 @@ import { shownSaveAtom } from "./save-view.ts";
 import { slotName } from "./slot-name.ts";
 
 const NO_ITEMS: ReadonlyMap<ItemId, TipItem> = new Map();
+type Quests = Pick<ItemCatalogFile, "quests"> | undefined;
 const HEADING = "text-w3-title w3-type-counter";
 const SUB = "text-w3-sub";
 const TRIGGER =
@@ -90,6 +91,7 @@ function Contents(props: { readonly inventory: SaveInventory }): ReactNode {
   const items: ReadonlyMap<ItemId, TipItem> =
     catalog === undefined ? NO_ITEMS : new Map(catalog.items.map((item) => [item.id, item]));
   const tips: TipCatalog = { items, strings };
+  const quests = catalog === undefined ? undefined : { quests: catalog.quests };
   const collator = new Intl.Collator(i18n.language);
   const compare = (one: string, other: string) => collator.compare(one, other);
   const carried = characterGroups(props.inventory.items, items, strings, compare);
@@ -99,11 +101,17 @@ function Contents(props: { readonly inventory: SaveInventory }): ReactNode {
       : characterGroups(props.inventory.stash, items, strings, compare);
   return (
     <ItemTipsProvider catalog={tips}>
-      <div className="grid gap-3">
-        <Slots inventory={props.inventory} items={items} strings={strings} />
+      <div className="grid gap-3 w3-type-counter">
+        <Slots inventory={props.inventory} items={items} strings={strings} quests={quests} />
         <section aria-label={t("save.inventory")} className="grid gap-1">
           <h4 className={HEADING}>{t("save.inventory")}</h4>
-          <Groups groups={carried} where={t("save.inventory")} strings={strings} items={items} />
+          <Groups
+            groups={carried}
+            where={t("save.inventory")}
+            strings={strings}
+            items={items}
+            quests={quests}
+          />
         </section>
         {stash === undefined ? null : (
           <section aria-label={t("save.stash")} className="grid gap-1">
@@ -111,7 +119,13 @@ function Contents(props: { readonly inventory: SaveInventory }): ReactNode {
             {stash.length === 0 ? (
               <p className={`${SUB} w3-type-counter`}>{t("save.stashEmpty")}</p>
             ) : (
-              <Groups groups={stash} where={t("save.stash")} strings={strings} items={items} />
+              <Groups
+                groups={stash}
+                where={t("save.stash")}
+                strings={strings}
+                items={items}
+                quests={quests}
+              />
             )}
           </section>
         )}
@@ -124,6 +138,7 @@ function Slots(props: {
   readonly inventory: SaveInventory;
   readonly items: ReadonlyMap<ItemId, TipItem>;
   readonly strings: StringsFile | undefined;
+  readonly quests: Quests;
 }): ReactNode {
   const { t } = useTranslation();
   const held = slotItems(props.inventory);
@@ -136,6 +151,7 @@ function Slots(props: {
           id={held.get(slot)}
           items={props.items}
           strings={props.strings}
+          quests={props.quests}
         />
       ))}
     </ul>
@@ -155,12 +171,13 @@ function Slot(props: {
   readonly id: ItemId | undefined;
   readonly items: ReadonlyMap<ItemId, TipItem>;
   readonly strings: StringsFile | undefined;
+  readonly quests: Quests;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const label = slotName(props.slot, t, i18n.language);
   const item = props.id === undefined ? undefined : props.items.get(props.id);
   const name = props.id === undefined ? undefined : rowName(props.id, item, props.strings);
-  const caption = <span className={`${SUB} w3-type-counter`}>{label}</span>;
+  const caption = <span className={SUB}>{label}</span>;
   if (props.id === undefined || name === undefined) {
     return (
       <li className="flex min-h-10 items-center gap-2 px-2 py-1 odd:bg-w3-row">
@@ -178,6 +195,7 @@ function Slot(props: {
       where={label}
       caption={caption}
       strings={props.strings}
+      quests={props.quests}
     />
   );
 }
@@ -187,6 +205,7 @@ function Groups(props: {
   readonly where: string;
   readonly items: ReadonlyMap<ItemId, TipItem>;
   readonly strings: StringsFile | undefined;
+  readonly quests: Quests;
 }): ReactNode {
   return (
     <ul className="grid">
@@ -197,6 +216,7 @@ function Groups(props: {
           where={props.where}
           items={props.items}
           strings={props.strings}
+          quests={props.quests}
         />
       ))}
     </ul>
@@ -209,6 +229,7 @@ function Group(props: {
   readonly where: string;
   readonly items: ReadonlyMap<ItemId, TipItem>;
   readonly strings: StringsFile | undefined;
+  readonly quests: Quests;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -248,6 +269,7 @@ function Group(props: {
                   where={section}
                   context={contexts[at]}
                   strings={props.strings}
+                  quests={props.quests}
                 />
               ))}
             </ul>
@@ -262,6 +284,7 @@ function Row(props: {
   readonly row: CharacterRow;
   readonly where: string;
   readonly strings: StringsFile | undefined;
+  readonly quests: Quests;
   readonly caption?: ReactNode;
   readonly context?: Parameters<typeof ItemLine>[0]["context"];
 }): ReactNode {
@@ -287,7 +310,7 @@ function Row(props: {
     <ItemLine
       id={row.id}
       item={row.item}
-      loot={undefined}
+      loot={props.quests}
       strings={props.strings}
       section={props.where}
       context={props.context}

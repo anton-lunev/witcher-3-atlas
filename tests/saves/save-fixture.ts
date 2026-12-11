@@ -1,9 +1,13 @@
 // A stored save source with a position and an inventory, written to IndexedDB before the app opens.
 import { Effect, Schema } from "effect";
-import { clear } from "idb-keyval";
+import { delMany } from "idb-keyval";
 import { AtlasEntry, PlaythroughId, RegionId, SaveSnapshot } from "../../src/data/schema.ts";
 import type { SaveSource } from "../../src/saves/progress.ts";
-import { writeSaveSource } from "../../src/saves/save-store.ts";
+import {
+  IMPORTED_SAVES_KEY,
+  SAVE_SOURCE_KEY,
+  writeSaveSource,
+} from "../../src/saves/save-store.ts";
 import { atlasBuildOf } from "../../src/state/progress-model.ts";
 import { CATALOG_FILES } from "../agent/fixture.ts";
 import { layerOf, manifestOf } from "../browser.ts";
@@ -113,4 +117,6 @@ export const saveSource = (overrides: Partial<SaveSource> = {}): SaveSource => (
 export const storeSave = (source: SaveSource = saveSource()): Promise<void> =>
   Effect.runPromise(writeSaveSource(source));
 
-export const clearSaves = (): Promise<void> => clear();
+// Only the keys these tests write: browser test files share one origin, and the folder tests keep
+// their directory handle in the same store.
+export const clearSaves = (): Promise<void> => delMany([SAVE_SOURCE_KEY, IMPORTED_SAVES_KEY]);

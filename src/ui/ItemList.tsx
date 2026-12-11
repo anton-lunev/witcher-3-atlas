@@ -293,7 +293,8 @@ export function lineContexts(
 export function ItemLine(props: {
   readonly id: ItemId;
   readonly item: TipItem | undefined;
-  readonly loot: LootFile | undefined;
+  // Only its quests' titles are read; the item catalogue lists the same.
+  readonly loot: Pick<LootFile, "quests"> | undefined;
   readonly strings: StringsFile | undefined;
   readonly section: string;
   readonly context?: LineContext | undefined;
