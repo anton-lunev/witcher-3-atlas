@@ -409,6 +409,9 @@ export const QuestObjective = Schema.Struct({
   // Its place among the quest's objectives in play order from 0, which the quest graph gives;
   // absent when the graph reaches none of them (docs/data-sources.md, Objective play order).
   playOrder: Schema.optionalKey(Schema.Natural),
+  // True when the graph walk reached other objectives of the quest but not this one, so its
+  // `playOrder` is a guess; the journal lists it apart (docs/data-sources.md, Objective play order).
+  orderUnknown: Schema.optionalKey(Schema.Literal(true)),
 });
 export type QuestObjective = typeof QuestObjective.Type;
 
@@ -525,6 +528,8 @@ export const LootItem = Schema.Struct({
   id: ItemId,
   // Present for an item a shipped container, herb or merchant stock table can give.
   nameStringId: Schema.optionalKey(StringId),
+  // The game's word for the item's category, only for a shown item that has no name text.
+  kindStringId: Schema.optionalKey(StringId),
   category: Schema.String,
   // 4 is relic, 5 witcher gear.
   quality: Schema.optionalKey(ItemQuality),
@@ -624,6 +629,7 @@ export type ItemFacts = typeof ItemFacts.Type;
 export const ItemRef = Schema.Struct({
   item: ItemId,
   nameStringId: Schema.optionalKey(StringId),
+  kindStringId: Schema.optionalKey(StringId),
   icon: Schema.optionalKey(ItemIconFile),
   quality: Schema.optionalKey(ItemQuality),
   quantity: Schema.Int,

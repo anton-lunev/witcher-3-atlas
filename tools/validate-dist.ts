@@ -320,6 +320,18 @@ export function validateDist(
       quests === undefined
         ? undefined
         : readManifest(posix.join(manifestDir, quests), decodeQuests);
+    // `orderUnknown` marks a guessed place after the objectives the graph did order.
+    for (const quest of questIndex?.quests ?? []) {
+      const ordered = quest.objectives.filter(({ orderUnknown }) => orderUnknown !== true);
+      const lastOrdered = Math.max(-1, ...ordered.map(({ playOrder }) => playOrder ?? Infinity));
+      for (const objective of quest.objectives) {
+        if (objective.orderUnknown !== true) continue;
+        if (ordered.length === 0 || (objective.playOrder ?? -1) <= lastOrdered)
+          problems.add(
+            `objective with an unknown order not after the ordered ones: ${objective.id}`,
+          );
+      }
+    }
     // The start page's card shows these totals in place of the region's files.
     for (const hub of world?.hubs ?? []) {
       if (hub.region !== region.id || hub.totals === undefined) continue;

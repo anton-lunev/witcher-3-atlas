@@ -2,7 +2,7 @@ import { Button } from "@ui-sdk/react/button";
 import type { TFunction } from "i18next";
 import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
-import { plainGameText, regionName, textOf } from "../data/names.ts";
+import { namedItemText, plainGameText, regionName, textOf } from "../data/names.ts";
 import type { AtlasEntry, RegionId, SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
@@ -55,11 +55,11 @@ export function ItemSourcesPanel(props: {
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const { state, strings } = props;
-  const game = (id: StringId | undefined) => {
+  const questTitle = (id: StringId) => {
     const text = textOf(strings, id);
     return text === undefined ? undefined : plainGameText(text);
   };
-  const name = game(props.name) ?? t("items.unnamed");
+  const name = namedItemText(strings, props.name) ?? t("items.unnamed");
   const heading = t("items.heading", { name });
   const found = state._tag === "ready" ? state.found : undefined;
   const file = state._tag === "ready" ? state.file : undefined;
@@ -75,7 +75,7 @@ export function ItemSourcesPanel(props: {
   });
   const diagrams = (found?.crafted ?? []).flatMap((at) => {
     const diagram = file?.items[at];
-    const diagramName = game(diagram?.nameStringId);
+    const diagramName = namedItemText(strings, diagram?.nameStringId);
     return diagram === undefined || diagramName === undefined
       ? []
       : [{ diagram, name: diagramName }];
@@ -153,7 +153,7 @@ export function ItemSourcesPanel(props: {
         <div className="grid gap-1">
           <h3 className={HEADING}>{t("items.rewards")}</h3>
           {quests.map((quest) => (
-            <QuestLink key={quest.id} quest={quest.id} title={game(quest.titleStringId)} />
+            <QuestLink key={quest.id} quest={quest.id} title={questTitle(quest.titleStringId)} />
           ))}
         </div>
       )}

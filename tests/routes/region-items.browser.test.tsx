@@ -167,6 +167,7 @@ test("an item line's popover opens the item's sources and keeps the card", async
     name: fill(en.catalog.itemIn, { name: "Fixture Sword", section: en.catalog.always }),
   });
   await line.click();
+  const camera = param("x");
   const where = page.getByRole("button", {
     name: fill(en.items.openLabel, { name: "Fixture Sword" }),
   });
@@ -176,8 +177,8 @@ test("an item line's popover opens the item's sources and keeps the card", async
   await expect.element(heading()).toBeVisible();
   await expect.element(where).not.toBeInTheDocument();
   await expect.element(card()).toBeVisible();
-  // A link with a camera keeps it.
-  expect(param("x")).toBe("30");
+  // Opening from a card keeps the camera the card left.
+  expect(param("x")).toBe(camera);
 });
 
 test("another region's button opens that region with the item", async () => {

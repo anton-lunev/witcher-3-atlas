@@ -1224,8 +1224,8 @@ export async function buildPinSymbols(
     emitted: set.symbols.length,
     skipped: set.skipped.map(({ reason }) => ({ reason, count: 1 })),
   });
-  const extra = collectibleSymbols(set, new Set(pinTypes), coverage);
-  const all = [...set.symbols, ...extra.symbols].toSorted(
+  const extra = collectibleSymbols(new Set(pinTypes));
+  const all = [...set.symbols, ...extra].toSorted(
     Order.mapInput(Order.String, (symbol) => symbol.id),
   );
   const ids = new Set<string>(all.map((symbol) => symbol.id));
@@ -1244,7 +1244,7 @@ export async function buildPinSymbols(
   }
 
   const writer = new ArtWriter(context.dataDir);
-  const bitmaps = new Map([...set.bitmaps, ...extra.bitmaps]);
+  const bitmaps = set.bitmaps;
   const symbols = await Promise.all(
     all.map(async ({ id, viewBox, layers }): Promise<PinArt> => ({
       id,

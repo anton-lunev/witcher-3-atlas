@@ -13,7 +13,7 @@ import {
 } from "../data/atlas-data.ts";
 import { itemShard } from "../data/item-details.ts";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
-import { plainGameText, textOf } from "../data/names.ts";
+import { itemName, namedItemText, plainGameText, textOf } from "../data/names.ts";
 import type {
   ItemFacts,
   ItemIconFile,
@@ -28,7 +28,6 @@ import { CardFactList, cardFacts } from "../gwent/GwentCardView.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { OpenItem } from "../items/open-item.ts";
-import { HOVER_DELAY_MS } from "../map/selection.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 
 export const QUALITY = new Map<number, string>([
@@ -68,12 +67,6 @@ export function ItemIcon(props: {
   );
 }
 
-const itemName = (
-  strings: StringsFile | undefined,
-  id: StringId | undefined,
-  fallback: string,
-): string => plainGameText(textOf(strings, id) ?? fallback);
-
 interface Tips {
   readonly list: { readonly current: HTMLElement | null };
   // In a merchant's stock an item takes the player's level (docs/data-sources.md, Item tooltip).
@@ -82,21 +75,29 @@ interface Tips {
 
 const ItemTips = createContext<Tips | undefined>(undefined);
 
-// The popover's width, w-72, in rem.
+// The popover's width, w-72, in rem, and the 4 px gap and 8 px of margin it keeps (docs/ui.md §12).
 const TIP_REM = 18;
+const TIP_EDGE_PX = 12;
 const SCROLL_BOX = "[data-item-details]";
 
-// Beside the list when a side has room for the popover, else under or over the line, so it never
-// covers the line on a narrow screen either.
-const sideFor = (list: HTMLElement | null): "right" | "bottom" => {
-  if (list === null) return "right";
-  const room = TIP_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const { left, right } = list.getBoundingClientRect();
-  return window.innerWidth - right >= room || left >= room ? "right" : "bottom";
+// The card the list stands in; a list outside a card is its own frame.
+const frameOf = (list: HTMLElement | null): HTMLElement | null =>
+  list?.closest<HTMLElement>("[data-item-frame]") ?? list;
+
+// Left of the card, else right of it, else under or over the line, so it never covers the line on
+// a narrow screen either.
+const sideFor = (list: HTMLElement | null): "left" | "right" | "bottom" => {
+  const frame = frameOf(list);
+  if (frame === null) return "left";
+  const room =
+    TIP_REM * parseFloat(getComputedStyle(document.documentElement).fontSize) + TIP_EDGE_PX;
+  const { left, right } = frame.getBoundingClientRect();
+  if (left >= room) return "left";
+  return window.innerWidth - right >= room ? "right" : "bottom";
 };
 
-// The item lines inside open popovers anchored to the whole list's width at the line's height, so a
-// popover never covers its line's count or quest.
+// The item lines inside open popovers anchored to the card's width at the line's height, so a
+// popover never covers its line.
 export function ItemTipsProvider(props: {
   readonly children: ReactNode;
   readonly stock?: boolean;
@@ -125,12 +126,12 @@ function ItemPopover(props: {
   const openItem = use(OpenItem);
   const { nameStringId } = props;
   const trigger = useRef<HTMLButtonElement>(null);
-  const [side, setSide] = useState<"right" | "bottom">("right");
+  const [side, setSide] = useState<"left" | "right" | "bottom">("left");
   // Held here so Where to get it can close it as the map takes over.
   const [open, setOpen] = useState(false);
   const [anchor] = useState(() => ({
     getBoundingClientRect: (): DOMRect => {
-      const outer = props.tips.list.current?.getBoundingClientRect();
+      const outer = frameOf(props.tips.list.current)?.getBoundingClientRect();
       const row = trigger.current?.closest("li")?.getBoundingClientRect();
       if (outer === undefined || row === undefined) return row ?? outer ?? new DOMRect();
       return new DOMRect(outer.left, row.top, outer.width, row.height);
@@ -140,7 +141,8 @@ function ItemPopover(props: {
     <Popover
       open={open}
       openOnHover
-      delay={HOVER_DELAY_MS}
+      delay={0}
+      closeDelay={0}
       onOpenChange={(next) => {
         if (next) setSide(sideFor(props.tips.list.current));
         setOpen(next);
@@ -149,25 +151,26 @@ function ItemPopover(props: {
       <PopoverTrigger
         ref={trigger}
         aria-label={props.label}
-        className="flex min-w-0 items-center gap-2 text-start hover:bg-w3-row-hover"
+        className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1 text-start hover:bg-w3-row-hover"
       >
         {props.children}
       </PopoverTrigger>
       <PopoverContent
         anchor={anchor}
         side={side}
+        align="start"
         collisionPadding={8}
         initialFocus={SCROLL_BOX}
-        // A popover can be taller than the window: its inside scrolls, so the frame, drawn on the
-        // outside, stays put.
-        className="z-50 flex max-h-(--available-height) w-72 max-w-[calc(100vw-2rem)] flex-col w3-frame bg-w3-panel-solid p-3 text-w3-body w3-type-counter"
+        // Only a popover taller than the window scrolls inside, so the frame, drawn on the outside,
+        // stays put.
+        className="z-50 flex max-h-[calc(100dvh-1rem)] w-72 max-w-[calc(100vw-2rem)] flex-col w3-frame bg-w3-panel-solid p-3 text-w3-body w3-type-counter"
       >
         <div
           data-item-details=""
           role="region"
           aria-label={t("catalog.itemDetails")}
           tabIndex={0}
-          className="min-h-0 overflow-y-auto"
+          className="min-h-0 overflow-y-auto w3-scroll"
         >
           {/* The craft's lines open their own view, closing this popover as the map takes over. */}
           <OpenItem
@@ -200,6 +203,11 @@ function ItemPopover(props: {
   );
 }
 
+// A nameless item has no item view, as it has no search row: a view titled by its kind word would
+// stand for every nameless item of that kind (docs/ui.md 6.21).
+const viewable = (strings: StringsFile | undefined, id: StringId | undefined) =>
+  namedItemText(strings, id) === undefined ? undefined : id;
+
 // What sets lines apart whose names would read the same: their place among the lines of their name
 // in their section, and whether their name is shared anywhere in the card.
 export interface LineContext {
@@ -212,7 +220,7 @@ export function lineContexts(
   items: ReadonlyMap<ItemId, LootItem>,
   strings: StringsFile | undefined,
 ): ReadonlyArray<ReadonlyArray<LineContext>> {
-  const nameOf = (id: ItemId) => itemName(strings, items.get(id)?.nameStringId, id);
+  const nameOf = (id: ItemId) => itemName(strings, items.get(id));
   const keyOf = (id: ItemId, section: string) => `${nameOf(id)}\u0000${section}`;
   const totals = new Map<string, number>();
   const names = new Map<string, number>();
@@ -250,7 +258,7 @@ export function ItemLine(props: {
   const { t, i18n } = useTranslation();
   const tips = use(ItemTips);
   const { item, strings } = props;
-  const name = itemName(strings, item?.nameStringId, props.id);
+  const name = itemName(strings, item);
   const quest = item?.questId;
   const ordinal = props.context?.ordinal;
   const label =
@@ -262,38 +270,46 @@ export function ItemLine(props: {
           number: formatNumber(ordinal[0], i18n.language),
           total: formatNumber(ordinal[1], i18n.language),
         });
+  // The button spans the row up to the quest link, so its hover, focus and click cover the count
+  // and the empty space too.
   const content = (
     <>
-      <ItemIcon icon={item?.icon} />
-      <span className={QUALITY.get(item?.quality ?? 1)}>{name}</span>
+      <span className="flex items-center gap-2">
+        <ItemIcon icon={item?.icon} />
+        <span className={QUALITY.get(item?.quality ?? 1)}>{name}</span>
+      </span>
+      {props.children}
     </>
   );
   return (
-    <li className="flex flex-wrap items-center gap-x-2 px-2 py-0.5 odd:bg-w3-row">
+    <li className="flex flex-wrap items-center odd:bg-w3-row">
       {tips === undefined ? (
-        <span className="flex items-center gap-2">{content}</span>
+        <span className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1">
+          {content}
+        </span>
       ) : (
         <ItemPopover
           id={props.id}
           tips={tips}
           label={label}
           name={name}
-          nameStringId={item?.nameStringId}
+          nameStringId={viewable(strings, item?.nameStringId)}
         >
           {content}
         </ItemPopover>
       )}
-      {props.children}
       {quest === undefined ? null : (
-        <QuestLink
-          quest={quest}
-          // Named after its item, so two items of one quest in a card each keep a link of their own.
-          owner={props.context?.nameShared === true ? label : name}
-          title={textOf(
-            strings,
-            props.loot?.quests?.find((each) => each.id === quest)?.titleStringId,
-          )}
-        />
+        <span className="px-2 pb-1">
+          <QuestLink
+            quest={quest}
+            // Named after its item, so two items of one quest in a card each keep a link of their own.
+            owner={props.context?.nameShared === true ? label : name}
+            title={textOf(
+              strings,
+              props.loot?.quests?.find((each) => each.id === quest)?.titleStringId,
+            )}
+          />
+        </span>
       )}
     </li>
   );
@@ -417,8 +433,8 @@ function RefLine(props: {
   const { t, i18n } = useTranslation();
   const openItem = use(OpenItem);
   const { item, strings } = props;
-  const name = itemName(strings, item.nameStringId, item.item);
-  const { nameStringId } = item;
+  const name = itemName(strings, item);
+  const nameStringId = viewable(strings, item.nameStringId);
   return (
     <li className="flex items-center gap-2">
       <ItemIcon icon={item.icon} />
@@ -462,7 +478,7 @@ function ItemTip(props: { readonly id: ItemId }): ReactNode {
         <ItemIcon icon={item?.icon} large />
         <div className="grid min-w-0">
           <PopoverTitle render={<span className={QUALITY.get(item?.quality ?? 1)} />}>
-            {itemName(strings, item?.nameStringId, props.id)}
+            {itemName(strings, item)}
           </PopoverTitle>
           {detail?.typeStringId === undefined ? null : (
             <span className={SUB}>{plainGameText(textOf(strings, detail.typeStringId) ?? "")}</span>
