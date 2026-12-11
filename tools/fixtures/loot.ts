@@ -183,7 +183,16 @@ const MONSTERS_XML = xml([
   "<redxml><definitions><loot_definitions>",
   '\t<loot name="_monster__Werewolf" quantity_min="1" quantity_max="1">',
   entry("Fixture Essence", 35),
-  entry("Fixture Bread", 78),
+  entry("Fixture Bread", 68),
+  entry("Fixture Fang", 10),
+  "\t</loot>",
+  // Every creature of a kind adds this table to its own drop.
+  '\t<loot name="_monster_add__Fixture_trophies" quantity_min="1" quantity_max="1">',
+  entry("Fixture Fang", 1),
+  "\t</loot>",
+  // A nest's pool that no placed container draws from.
+  '\t<loot name="_monster__Fixture_Nest" quantity_min="1" quantity_max="1">',
+  entry("Fixture Fang", 1),
   "\t</loot>",
   '\t<loot name="_monster__Panther_guardian" quantity_min="1" quantity_max="1">',
   entry("Fixture Essence", 2.5),
@@ -192,6 +201,16 @@ const MONSTERS_XML = xml([
   '\t<loot name="Fixture Nest" quantity_min="1" quantity_max="1">',
   entry("Fixture Essence", 1),
   entry("Fixture Coin", 3),
+  "\t</loot>",
+  "</loot_definitions></definitions></redxml>",
+]);
+
+// A quest's loot table whose quest no journal's code names.
+const QUESTS_XML = xml([
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  "<redxml><definitions><loot_definitions>",
+  '\t<loot name="q999_fixture_pouch" quantity_min="1" quantity_max="1">',
+  entry("Fixture Pouch", 1),
   "\t</loot>",
   "</loot_definitions></definitions></redxml>",
 ]);
@@ -234,6 +253,8 @@ const CATEGORIES = new Map([
   ["Fixture Crossbow schematic", "crafting_schematic"],
   ["Fixture Blade", "steelsword"],
   ["Fixture Essence", "crafting_ingredient"],
+  ["Fixture Fang", "crafting_ingredient"],
+  ["Fixture Pouch", "junk"],
   ["fixture_sword_test", "steelsword"],
 ]);
 
@@ -367,6 +388,9 @@ const ITEMS_XML = xml([
   ...item("Fixture Blade", "item_name_fixture_blade", ["\t\t\t<tags>WolfSet</tags>"]),
   // Dropped by creatures and drawn from the nest's table, never always held.
   ...item("Fixture Essence", "item_name_fixture_essence"),
+  // Only creatures drop the fang, and only a quest's loot holds the pouch: no placed source names them.
+  ...item("Fixture Fang", "item_name_fixture_fang"),
+  ...item("Fixture Pouch", "item_name_fixture_pouch"),
   // Left out of the catalogue: a test item that borrows the sword's name, and a scabbard with no name.
   ...item("fixture_sword_test", "item_name_fixture_sword"),
   '\t\t<item name="Fixture Scabbard" category="steel_scabbards" />',
@@ -461,6 +485,12 @@ export const lootPart: FixturePart = {
       path: "gameplay/items/def_loot_monsters.xml",
       compression: 1,
       bytes: MONSTERS_XML,
+    },
+    {
+      bundle: BUNDLE,
+      path: "gameplay/items/def_loot_quests.xml",
+      compression: 1,
+      bytes: QUESTS_XML,
     },
     {
       bundle: BUNDLE,
@@ -694,5 +724,7 @@ export const lootPart: FixturePart = {
     { id: 9000746, text: "Fixture Blade", key: "item_name_fixture_blade" },
     { id: 9000750, text: "Fixture Essence", key: "item_name_fixture_essence" },
     { id: 9000751, text: "Werewolf", key: "fixture_werewolf" },
+    { id: 9000753, text: "Fixture Fang", key: "item_name_fixture_fang" },
+    { id: 9000754, text: "Fixture Pouch", key: "item_name_fixture_pouch" },
   ],
 };

@@ -505,6 +505,8 @@ export const LootGiver = Schema.Union([
     name: Schema.String,
     nameStringId: Schema.optionalKey(StringId),
   }),
+  // A `_monster_add__` table, which every creature of a kind adds to its own drop.
+  Schema.TaggedStruct("ManyCreatures", {}),
   Schema.TaggedStruct("Quest", { quest: Schema.optionalKey(QuestId) }),
   Schema.TaggedStruct("Shop", {}),
   Schema.TaggedStruct("Container", {}),

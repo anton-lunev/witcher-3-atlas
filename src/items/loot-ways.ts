@@ -1,6 +1,13 @@
 // No browser import: the unit tests run this module in Node.
 import { memoize } from "effect/Function";
-import type { LootFile, LootTable, QuestId, StringId } from "../data/schema.ts";
+import type {
+  ItemCatalogFile,
+  ItemId,
+  LootFile,
+  LootTable,
+  QuestId,
+  StringId,
+} from "../data/schema.ts";
 
 export interface Creature {
   readonly name: string;
@@ -14,6 +21,8 @@ export interface Creature {
 // random pool can give it.
 export interface LootWays {
   readonly creatures: ReadonlyArray<Creature>;
+  // A table every creature of a kind adds to its own drop.
+  readonly manyCreatures: boolean;
   readonly quests: ReadonlyArray<{ readonly id: QuestId; readonly titleStringId?: StringId }>;
   // A quest's loot whose quest the atlas does not know.
   readonly questLoot: boolean;
@@ -23,26 +32,37 @@ export interface LootWays {
 
 const NONE: LootWays = {
   creatures: [],
+  manyCreatures: false,
   quests: [],
   questLoot: false,
   shop: false,
   containers: false,
 };
 
-const tablesByName = memoize((loot: LootFile): ReadonlyMap<StringId, ReadonlyArray<LootTable>> => {
-  const names = new Map(loot.items.map((item) => [item.id, item.nameStringId]));
-  const byName = new Map<StringId, Array<LootTable>>();
+// The loot file names only the items of the tables a placed source draws from; the catalogue
+// names every item, so a drop or a quest's loot is found by item ID.
+const tablesByItem = memoize((loot: LootFile): ReadonlyMap<ItemId, ReadonlyArray<LootTable>> => {
+  const byItem = new Map<ItemId, Array<LootTable>>();
   for (const table of loot.tables) {
-    const seen = new Set<StringId>();
-    for (const entry of table.entries) {
-      const name = names.get(entry.item);
-      if (name === undefined || seen.has(name)) continue;
-      seen.add(name);
-      byName.set(name, [...(byName.get(name) ?? []), table]);
+    for (const { item } of table.entries) {
+      const known = byItem.get(item) ?? [];
+      if (known.at(-1) !== table) known.push(table);
+      byItem.set(item, known);
     }
   }
-  return byName;
+  return byItem;
 });
+
+const idsByName = memoize(
+  (items: ReadonlyArray<{ readonly id: ItemId; readonly nameStringId?: StringId | undefined }>) => {
+    const byName = new Map<StringId, Set<ItemId>>();
+    for (const { id, nameStringId } of items) {
+      if (nameStringId === undefined) continue;
+      byName.set(nameStringId, (byName.get(nameStringId) ?? new Set()).add(id));
+    }
+    return byName as ReadonlyMap<StringId, ReadonlySet<ItemId>>;
+  },
+);
 
 const chanceOf = (table: LootTable, names: ReadonlySet<string>): Creature["chance"] => {
   const weights = table.entries.map(({ odds }) => (odds._tag === "Stated" ? odds.value : NaN));
@@ -53,19 +73,30 @@ const chanceOf = (table: LootTable, names: ReadonlySet<string>): Creature["chanc
   return { weight, total: weights.reduce((sum, value) => sum + value, 0) };
 };
 
-const lastWays = new WeakMap<LootFile, Map<StringId, LootWays>>();
+const lastWays = new WeakMap<LootFile, WeakMap<object, Map<StringId, LootWays>>>();
+const NO_CATALOG = {};
 
-// The ways of the item of that name, cached per file and name.
-export function lootWays(loot: LootFile, name: StringId): LootWays {
-  const cached = lastWays.get(loot) ?? new Map<StringId, LootWays>();
-  lastWays.set(loot, cached);
+// The ways of the item of that name, by every definition of it the loot file or the catalogue
+// names; cached per file, catalogue and name.
+export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFile): LootWays {
+  const perCatalog = lastWays.get(loot) ?? new WeakMap<object, Map<StringId, LootWays>>();
+  lastWays.set(loot, perCatalog);
+  const cached = perCatalog.get(catalog ?? NO_CATALOG) ?? new Map<StringId, LootWays>();
+  perCatalog.set(catalog ?? NO_CATALOG, cached);
   const known = cached.get(name);
   if (known !== undefined) return known;
-  const tables = tablesByName(loot).get(name) ?? [];
-  const ids = new Set(loot.items.flatMap((item) => (item.nameStringId === name ? [item.id] : [])));
+  const ids = new Set([
+    ...(idsByName(loot.items).get(name) ?? []),
+    ...(catalog === undefined ? [] : (idsByName(catalog.items).get(name) ?? [])),
+  ]);
+  const byItem = tablesByItem(loot);
+  const drawn = new Set([...ids].flatMap((id) => byItem.get(id) ?? []));
+  // In the file's order of tables, which is by ID.
+  const tables = drawn.size === 0 ? [] : loot.tables.filter((table) => drawn.has(table));
   const titles = new Map((loot.quests ?? []).map((quest) => [quest.id, quest]));
   const creatures = new Map<string, Creature>();
   const quests = new Map<QuestId, { readonly id: QuestId; readonly titleStringId?: StringId }>();
+  let manyCreatures = false;
   let questLoot = false;
   let shop = false;
   let containers = false;
@@ -79,6 +110,9 @@ export function lootWays(loot: LootFile, name: StringId): LootWays {
             nameStringId: giver.nameStringId,
             chance: chanceOf(table, ids),
           });
+        break;
+      case "ManyCreatures":
+        manyCreatures = true;
         break;
       case "Quest":
         if (giver.quest === undefined) questLoot = true;
@@ -99,6 +133,7 @@ export function lootWays(loot: LootFile, name: StringId): LootWays {
       ? NONE
       : {
           creatures: [...creatures.values()],
+          manyCreatures,
           quests: [...quests.values()],
           questLoot,
           shop,
@@ -109,4 +144,8 @@ export function lootWays(loot: LootFile, name: StringId): LootWays {
 }
 
 export const hasLootWays = (ways: LootWays): boolean =>
-  ways.creatures.length + ways.quests.length > 0 || ways.questLoot || ways.shop || ways.containers;
+  ways.creatures.length + ways.quests.length > 0 ||
+  ways.manyCreatures ||
+  ways.questLoot ||
+  ways.shop ||
+  ways.containers;

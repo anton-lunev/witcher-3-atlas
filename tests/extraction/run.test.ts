@@ -522,11 +522,11 @@ test("the coverage report counts every family", () => {
     // The crafted-only armour and its diagram, the reward trophy, the test item and the scabbard.
     {
       family: "items",
-      found: 23,
-      emitted: 16,
+      found: 25,
+      emitted: 18,
       skipped: [{ reason: "in no loot table", count: 7 }],
     },
-    { family: "loot-tables", found: 15, emitted: 15, skipped: [] },
+    { family: "loot-tables", found: 18, emitted: 18, skipped: [] },
     { family: "pin-symbols", found: 12, emitted: 12, skipped: [] },
     { family: "pin-types", found: 9, emitted: 9, skipped: [] },
     { family: "pins", found: 11, emitted: 11, skipped: [] },

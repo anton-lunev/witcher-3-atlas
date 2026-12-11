@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { LootFile, SearchFile, StringsFile } from "../../src/data/schema.ts";
-import { lootWays } from "../../src/items/loot-ways.ts";
+import { ItemCatalogFile, LootFile, SearchFile, StringsFile } from "../../src/data/schema.ts";
+import { hasLootWays, lootWays } from "../../src/items/loot-ways.ts";
 import { readableCreature } from "../../tools/extract/loot-givers.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { emptyDir, fixtureGame, loadAtlas, readJson } from "./helpers.ts";
@@ -15,6 +15,8 @@ const read = <S extends Schema.ConstraintDecoder<unknown>>(path: string | undefi
 const loot = read(data.atlas.loot, LootFile);
 const search = read(data.atlas.search, SearchFile);
 const strings = read(data.atlas.locales[0]?.strings, StringsFile);
+const catalog = read(data.atlas.itemCatalog, ItemCatalogFile);
+const catalogName = (id: string) => catalog.items.find((item) => item.id === id)?.nameStringId;
 const giver = (id: string) => loot.tables.find((table) => table.id === id)?.giver;
 const nameOf = (id: string) => loot.items.find((item) => item.id === id)?.nameStringId;
 
@@ -41,6 +43,10 @@ test("each table names its giver: a creature by the game's text, a nest's pool, 
   // The nest's table sits with the creatures', but a container draws from it.
   expect(giver("Fixture Nest")).toEqual({ _tag: "Container" });
   expect(giver("_store__fixture_trader")).toEqual({ _tag: "Shop" });
+  expect(giver("_monster_add__Fixture_trophies")).toEqual({ _tag: "ManyCreatures" });
+  // A nest's pool keeps a nest's giver though no placed container draws from it.
+  expect(giver("_monster__Fixture_Nest")).toEqual({ _tag: "Container" });
+  expect(giver("q999_fixture_pouch")).toEqual({ _tag: "Quest" });
 });
 
 test("an essence lists the creatures that drop it, a chance only where the weights are whole", () => {
@@ -56,4 +62,28 @@ test("an essence lists the creatures that drop it, a chance only where the weigh
   expect(lootWays(loot, essence!)).toBe(ways);
   // The fixture's nest has no pin, so it is no place the essence may be.
   expect(search.items.find((item) => item.nameStringId === essence)?.mayHold).toBeUndefined();
+});
+
+test("an item only a creature drops or only a quest's loot holds has its ways through the catalogue", () => {
+  // No placed source names them, so the loot file has no name for either.
+  expect(nameOf("Fixture Fang")).toBeUndefined();
+  expect(nameOf("Fixture Pouch")).toBeUndefined();
+  const fang = catalogName("Fixture Fang");
+  const pouch = catalogName("Fixture Pouch");
+  expect(search.items.some((item) => item.nameStringId === fang)).toBe(false);
+  expect(lootWays(loot, fang!, catalog)).toMatchObject({
+    creatures: [{ name: "Werewolf", nameStringId: "9000751", chance: { weight: 10, total: 113 } }],
+    manyCreatures: true,
+    containers: true,
+    quests: [],
+    questLoot: false,
+  });
+  expect(lootWays(loot, pouch!, catalog)).toMatchObject({
+    creatures: [],
+    questLoot: true,
+    shop: false,
+    containers: false,
+  });
+  // Without the catalogue the loot file alone cannot find them.
+  expect(hasLootWays(lootWays(loot, fang!))).toBe(false);
 });

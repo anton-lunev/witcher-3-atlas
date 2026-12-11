@@ -49,6 +49,7 @@ test("the trophy's ways: creatures with a chance only when it reads cleanly, que
       // Both definitions of the name count: 1 + 2 of 10.
       { name: "Wolf", nameStringId: "9", chance: { weight: 3, total: 10 } },
     ],
+    manyCreatures: false,
     quests: [{ id: "q101", titleStringId: "8" }],
     questLoot: true,
     shop: true,

@@ -359,6 +359,7 @@
     "craftedFromItem": "Crafted from {{name}}",
     "rewards": "Reward in",
     "droppedBy": "Dropped by",
+    "droppedByMany": "Many kinds of creature may drop it.",
     "dropChance": "{{name}} ({{weight}} of {{total}})",
     "questLoot": "Quest loot",
     "questLootUnknown": "In a quest's loot the atlas cannot name.",
@@ -456,6 +457,7 @@
         "noPlace": "No place on the map",
         "noSource": "No known source",
         "dropped": "Dropped by {{formatted}}",
+        "droppedByMany": "Dropped by many creatures",
         "questLoot": "Quest loot",
         "shop": "Sold by merchants",
         "containers": "Random container loot"

@@ -1502,12 +1502,14 @@ Who gives a table's items, written as each table's `giver` in the loot file sinc
 
 1. A `_monster__` table of `def_loot_monsters.xml` is a creature's drop (`Creature`) even when a container template also draws from it, as a corpse holds the drop (`_monster__Werewolf`, `_monster__Giant knight`, `_monster__Ice Giant` on build 5.0.0.1145604), unless its name ends in `_Nest` (`_monster__Kikimore_Nest`), which is a nest's pool.
 2. Any other table a container template draws from is a container's pool (`Container`), whatever file defines it: a nest's tables (`Nest addon ingr`, `Drowner Nest`) sit in the creatures' file.
-3. Any other table of `def_loot_monsters.xml` or `def_loot_animals.xml` is a creature's drop, except the `_monster_add__` tables every creature of a kind adds to its own. A creature's `name` (rules 1 and 3) is the table's name without `_monster__`, underscores as spaces, camel case split and a quest or living-world code in front dropped (`q701_Bruxa` → "Bruxa", `lw_kenny` → "Kenny"). Its `nameStringId` is the lowest string ID whose English text equals that name, ignoring case, marked for the strings file; a name with no such text keeps the readable form only.
+3. A `_monster_add__` table, which every creature of a kind adds to its own drop (`_monster_add__Mutagens_lesser`), is many creatures' (`ManyCreatures`). A `_Nest` table no container draws from is still a nest's pool. Any other table of `def_loot_monsters.xml` or `def_loot_animals.xml` is a creature's drop. A creature's `name` (rules 1 and 3) is the table's name without `_monster__`, underscores as spaces, camel case split and a quest or living-world code in front dropped (`q701_Bruxa` → "Bruxa", `lw_kenny` → "Kenny"). Its `nameStringId` is the lowest string ID whose English text equals that name, ignoring case, marked for the strings file; a name with no such text keeps the readable form only.
 4. A table of `def_loot_quest.xml` or `def_loot_quests.xml` is a quest's loot (`Quest`), its `quest` the one journal whose code the table's name starts with (Quest items, `journalsByCode`), absent when no journal or several match. The loot file's `quests` titles it.
 5. A table of a shop file, or one whose name holds `_store_`, is a shop's stock (`Shop`).
 6. A table of the containers, living-world, treasure-hunt or unique files is a container's pool.
 
-Any other table has no giver. The chance the page shows is the table's own stated weights, the item's of their sum, only when every weight is a whole number.
+Any other table has no giver: on build 5.0.0.1145604 the herb tables, whose plants are placed, and `def_loot_test.xml`'s one table. Every loot file of that build matches a rule above, the add-ons' too (`dlc/bob/.../def_loot_quest.xml`, `dlc10_def_loot_quests.xml`, `dlc5_shop.xml`).
+
+The loot file names only the items of the tables a placed source draws from (Loot definitions, Items), so the page finds an item's tables by item ID: every definition the loot file or the item catalogue gives that name. An item only a creature drops or only a quest's loot holds is thus found through the catalogue, which the item view loads for every item without a search row. The chance the page shows is the table's own stated weights, the item's of their sum, only when every weight is a whole number.
 
 ## Item icons
 

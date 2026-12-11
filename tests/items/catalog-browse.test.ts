@@ -9,6 +9,7 @@ import {
   catalogEntry,
   catalogRows,
   listRows,
+  withCatalogStrings,
 } from "../../src/items/catalog-browse.ts";
 
 const id = Schema.decodeSync(StringId);
@@ -88,14 +89,12 @@ test("a name without a search row is one entry: its levels spanned, its sources 
     level: 14,
     levelMax: 24,
     setTag: "WolfSet",
-    randomLoot: false,
     rewardOf: [],
   });
   expect(catalogEntry(catalog, id("2"))?.craftedBy.map((item) => item.id)).toEqual([
     "crossbow_diagram",
   ]);
   expect(catalogEntry(catalog, id("4"))?.rewardOf).toEqual([{ id: "q1", titleStringId: "7" }]);
-  expect(catalogEntry(catalog, id("3"))?.randomLoot).toBe(true);
   const added = addedEntries(catalog, search);
   expect(addedCategories(added)).toEqual(["crossbow", "crafting_schematic", "steelsword", "junk"]);
   expect(addedSets(added)).toEqual(["WolfSet"]);
@@ -146,4 +145,74 @@ test("Source keeps the map rows, the added rows or both, sorted together by leve
     "Wolven crossbow",
     "Wolven crossbow diagram",
   ]);
+});
+
+test("a shared name is dropped only when every definition is a quest's, and filters match any definition", () => {
+  const shared = Schema.decodeSync(ItemCatalogFile)({
+    items: [
+      // A quest's copy of a book anyone can find stays listed through the other copy.
+      { id: "book_quest", nameStringId: "6", category: "book", quest: true, questId: "q1" },
+      { id: "book", nameStringId: "6", category: "book", expansion: "hearts-of-stone" },
+      { id: "only_quest", nameStringId: "7", category: "quest", quest: true, questId: "q1" },
+      // The second definition is a crossbow from Blood and Wine that a diagram crafts.
+      { id: "bow_1", nameStringId: "2", category: "junk" },
+      {
+        id: "bow_2",
+        nameStringId: "2",
+        category: "crossbow",
+        expansion: "blood-and-wine",
+        craftedBy: ["bow_diagram"],
+      },
+      { id: "bow_3", nameStringId: "2", category: "junk", rewardOf: ["q1"] },
+      { id: "bow_diagram", nameStringId: "3", category: "crafting_schematic" },
+    ],
+    quests: [{ id: "q1", titleStringId: "7" }],
+  });
+  const rows = (filters: Partial<typeof NO_FILTERS>) =>
+    catalogRows(shared, search, { ...NO_FILTERS, ...filters }, strings).map(({ name }) => name);
+  expect(rows({ sort: "name" }).toSorted()).toEqual([
+    "Letter",
+    "Wolven crossbow",
+    "Wolven crossbow diagram",
+  ]);
+  expect(rows({ category: "crossbow" })).toEqual(["Wolven crossbow"]);
+  expect(rows({ expansion: "blood-and-wine" })).toEqual(["Wolven crossbow"]);
+  expect(rows({ expansion: "hearts-of-stone" })).toEqual(["Letter"]);
+  expect(rows({ expansion: "base" }).toSorted()).toEqual([
+    "Letter",
+    "Wolven crossbow",
+    "Wolven crossbow diagram",
+  ]);
+  const bow = catalogEntry(shared, id("2"));
+  expect(bow?.craftedBy.map((item) => item.id)).toEqual(["bow_diagram"]);
+  expect(bow?.rewardOf).toEqual([{ id: "q1", titleStringId: "7" }]);
+  expect(addedCategories(addedEntries(shared, search))).toEqual([
+    "book",
+    "junk",
+    "crossbow",
+    "crafting_schematic",
+  ]);
+});
+
+test("the merged list is kept until its inputs change", () => {
+  const map = browseRows(search, NO_FILTERS, strings, "en");
+  const added = catalogRows(catalog, search, NO_FILTERS, strings);
+  const first = listRows(map, added, "all", "level", "en");
+  expect(listRows(map, added, "all", "level", "en")).toBe(first);
+  expect(listRows(map, added, "all", "name", "en")).not.toBe(first);
+});
+
+test("the catalogue's texts fill only the IDs the page's own locale lacks", () => {
+  const arabic = Schema.decodeSync(StringsFile)({
+    locale: "ar",
+    strings: { "1": "سيف موضوع" },
+  });
+  const catalogTexts = Schema.decodeSync(StringsFile)({
+    locale: "en",
+    strings: { "1": "Placed sword", "5": "Plain ring" },
+  });
+  const merged = withCatalogStrings(arabic, catalogTexts);
+  expect(merged).toEqual({ locale: "ar", strings: { "1": "سيف موضوع", "5": "Plain ring" } });
+  expect(withCatalogStrings(arabic, catalogTexts)).toBe(merged);
+  expect(withCatalogStrings(undefined, catalogTexts)).toBe(catalogTexts);
 });

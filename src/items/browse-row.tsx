@@ -43,6 +43,7 @@ function catalogFacts(
   const rewards = entry.rewardOf.length;
   const how = [
     ...count("items.browse.kind.dropped", ways?.creatures.length ?? 0),
+    ...(ways?.manyCreatures === true ? [t("items.browse.kind.droppedByMany")] : []),
     ...(ways !== undefined && (ways.quests.length > 0 || ways.questLoot)
       ? [t("items.browse.kind.questLoot")]
       : []),
@@ -59,8 +60,8 @@ function catalogFacts(
         ]),
   ];
   if (how.length > 0) return [t("items.browse.kind.noPlace"), ...how];
-  // Before the loot file says how, a loot table's item is still not one with no source.
-  return [entry.randomLoot ? t("items.browse.kind.noPlace") : t("items.browse.kind.noSource")];
+  // Until the loot file says how, no row claims that nothing gives it.
+  return [ways === undefined ? t("items.browse.kind.noPlace") : t("items.browse.kind.noSource")];
 }
 
 export function CatalogRowButton(props: {

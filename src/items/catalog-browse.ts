@@ -38,15 +38,19 @@ export const itemSourceAtom = Atom.make<ItemSource>("all").pipe(Atom.keepAlive);
 // folded as the search file folds a shared name (docs/data-sources.md, Search index).
 export interface CatalogEntry {
   readonly nameStringId: StringId;
+  // The first definition's, for the row; the filters match any of `categories`.
   readonly category: string;
+  readonly categories: ReadonlyArray<string>;
   readonly quality: number | undefined;
   readonly icon: ItemIconFile | undefined;
   readonly level: number | undefined;
   readonly levelMax: number | undefined;
   readonly setTag: ItemSetTag | undefined;
   readonly expansion: Expansion | undefined;
-  // A container's pool or a stock table may give it, but no fixed place does.
-  readonly randomLoot: boolean;
+  // Each definition's expansion, undefined for the base game.
+  readonly expansions: ReadonlyArray<Expansion | undefined>;
+  // Every definition is a quest's item, which the tab leaves to the journal.
+  readonly quest: boolean;
   readonly craftedBy: ReadonlyArray<CatalogItem>;
   readonly rewardOf: ReadonlyArray<{ readonly id: QuestId; readonly titleStringId?: StringId }>;
 }
@@ -85,13 +89,15 @@ const entriesOf = memoize((catalog: ItemCatalogFile): ReadonlyMap<StringId, Cata
     entries.set(nameStringId, {
       nameStringId,
       category: first.category,
+      categories: [...new Set(items.map(({ category }) => category))],
       quality: items.find((item) => item.quality !== undefined)?.quality,
       icon: items.find((item) => item.icon !== undefined)?.icon,
       level: low,
       levelMax: high === undefined || high === low ? undefined : high,
       setTag: items.find((item) => item.setTag !== undefined)?.setTag,
       expansion: first.expansion,
-      randomLoot: items.some((item) => item.onMap === true),
+      expansions: [...new Set(items.map(({ expansion }) => expansion))],
+      quest: items.every((item) => item.quest === true),
       craftedBy,
       rewardOf,
     });
@@ -103,16 +109,13 @@ const entriesOf = memoize((catalog: ItemCatalogFile): ReadonlyMap<StringId, Cata
 export const catalogEntry = (catalog: ItemCatalogFile, name: StringId): CatalogEntry | undefined =>
   entriesOf(catalog).get(name);
 
-// The names the Items tab adds: catalogue names without a search row and not a quest's item,
-// which the tab leaves to the journal, as the search file leaves out its quest-only items.
+// The names the Items tab adds: catalogue names without a search row, less those whose every
+// definition is a quest's item, which the tab leaves to the journal as the search file does.
 const addedOf = memoize((catalog: ItemCatalogFile) =>
   memoize((search: SearchFile): ReadonlyArray<CatalogEntry> => {
     const listed = new Set(search.items.map(({ nameStringId }) => nameStringId));
-    const quest = new Set(
-      catalog.items.flatMap((item) => (item.quest === true ? (item.nameStringId ?? []) : [])),
-    );
     return [...entriesOf(catalog).values()].filter(
-      (entry) => !listed.has(entry.nameStringId) && !quest.has(entry.nameStringId),
+      (entry) => !listed.has(entry.nameStringId) && !entry.quest,
     );
   }),
 );
@@ -121,6 +124,25 @@ export const addedEntries = (
   catalog: ItemCatalogFile,
   search: SearchFile,
 ): ReadonlyArray<CatalogEntry> => addedOf(catalog)(search);
+
+const merged = new WeakMap<StringsFile, WeakMap<StringsFile, StringsFile>>();
+
+// The page's own texts, with the catalogue's only where the page has none: a name the page's
+// locale holds is never replaced by another locale's.
+export function withCatalogStrings(
+  page: StringsFile | undefined,
+  catalog: StringsFile,
+): StringsFile {
+  if (page === undefined) return catalog;
+  const known = merged.get(page)?.get(catalog);
+  if (known !== undefined) return known;
+  const result: StringsFile = {
+    locale: page.locale,
+    strings: { ...catalog.strings, ...page.strings },
+  };
+  merged.set(page, (merged.get(page) ?? new WeakMap()).set(catalog, result));
+  return result;
+}
 
 interface LastRows {
   readonly search: SearchFile;
@@ -141,9 +163,16 @@ export function catalogRows(
   const last = lastRows.get(catalog);
   if (last?.search === search && last.strings === strings && last.key === key) return last.rows;
   const rows = addedEntries(catalog, search).flatMap((entry): ReadonlyArray<CatalogRow> => {
-    if (filters.category !== ALL_CATEGORIES && browseCategory(entry.category) !== filters.category)
+    if (
+      filters.category !== ALL_CATEGORIES &&
+      !entry.categories.some((category) => browseCategory(category) === filters.category)
+    )
       return [];
-    if (filters.expansion !== "all" && (entry.expansion ?? "base") !== filters.expansion) return [];
+    if (
+      filters.expansion !== "all" &&
+      !entry.expansions.some((expansion) => (expansion ?? "base") === filters.expansion)
+    )
+      return [];
     if (!matchesQuality(entry, filters.quality)) return [];
     if (!matchesLevel(entry, filters.levelFrom, filters.levelTo)) return [];
     const name = namedItemText(strings, entry.nameStringId);
@@ -156,7 +185,15 @@ export function catalogRows(
 
 const levelOf = (row: ListRow) => (row._tag === "map" ? row.row.item.level : row.row.entry.level);
 
+interface LastList {
+  readonly added: ReadonlyArray<CatalogRow>;
+  readonly key: string;
+  readonly rows: ReadonlyArray<ListRow>;
+}
+const lastLists = new WeakMap<ReadonlyArray<BrowseRow>, LastList>();
+
 // The tab's list: the map rows and the added rows the Source choice keeps, in the Sort's order.
+// Kept per input lists, so "Show more" sorts nothing again.
 export function listRows(
   map: ReadonlyArray<BrowseRow>,
   added: ReadonlyArray<CatalogRow>,
@@ -164,11 +201,16 @@ export function listRows(
   sort: BrowseFilters["sort"],
   language: string | undefined,
 ): ReadonlyArray<ListRow> {
+  const key = `${source} ${sort} ${language ?? ""}`;
+  const last = lastLists.get(map);
+  if (last?.added === added && last.key === key) return last.rows;
   const fromMap = source === "none" ? [] : map.map((row) => ({ _tag: "map" as const, row }));
   const fromCatalog =
     source === "map" ? [] : added.map((row) => ({ _tag: "catalog" as const, row }));
-  if (fromCatalog.length === 0) return fromMap;
-  return sorted([...fromMap, ...fromCatalog], sort, language);
+  const rows =
+    fromCatalog.length === 0 ? fromMap : sorted([...fromMap, ...fromCatalog], sort, language);
+  lastLists.set(map, { added, key, rows });
+  return rows;
 }
 
 function sorted(
@@ -189,7 +231,7 @@ function sorted(
 
 // The categories and sets the added names hold, for the tab's Selects.
 export const addedCategories = (entries: ReadonlyArray<CatalogEntry>): ReadonlyArray<string> => [
-  ...new Set(entries.map(({ category }) => category)),
+  ...new Set(entries.flatMap(({ categories }) => categories)),
 ];
 export const addedSets = (entries: ReadonlyArray<CatalogEntry>): ReadonlyArray<ItemSetTag> => [
   ...new Set(entries.flatMap(({ setTag }) => setTag ?? [])),

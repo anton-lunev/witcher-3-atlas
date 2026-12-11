@@ -65,6 +65,7 @@ import {
   catalogRows,
   itemSourceAtom,
   listRows,
+  withCatalogStrings,
 } from "./catalog-browse.ts";
 import { lootWays } from "./loot-ways.ts";
 import { findSources, regionTotals } from "./sources.ts";
@@ -96,6 +97,9 @@ export interface ItemBrowserProps {
   readonly onShowOnMap: (names: ReadonlyArray<StringId>) => void;
 }
 
+// One list for every render, so the merged list stays cached.
+const NO_ROWS: ReadonlyArray<BrowseRow> = [];
+
 // The Items tab (docs/ui.md section 6.25): the player narrows the items down, then a row opens its
 // item view and Show on map draws every listed item's places.
 export function ItemBrowser(props: ItemBrowserProps): ReactNode {
@@ -106,7 +110,8 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   const file = successOf(result);
   // The catalogue adds the items with no place (docs/ui.md section 6.25, Source).
   const catalog = useItemCatalog(wanted);
-  const strings = catalog._tag === "ready" ? catalog.strings : props.strings;
+  const strings =
+    catalog._tag === "ready" ? withCatalogStrings(props.strings, catalog.strings) : props.strings;
   const [filters, setFilters] = useAtom(itemBrowseAtom);
   // Badges and the Owned filter follow the chosen save and need the loot file to name its items;
   // the loot file also says how an item with no place is had.
@@ -147,7 +152,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
       ? undefined
       : ownedNamesOf(owned, (id) => index.get(id) ?? catalogIndex?.get(id));
   const ownedOnly = filters.owned === true && names !== undefined;
-  const listedMap = source === "none" ? [] : browseRows(file, filters, strings, i18n.language);
+  const listedMap = source === "none" ? NO_ROWS : browseRows(file, filters, strings, i18n.language);
   const mapRows = ownedOnly
     ? listedMap.filter(({ item }) => isOwned(names.get(item.nameStringId)))
     : listedMap;
@@ -230,7 +235,9 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
                     <CatalogRowButton
                       row={row.row}
                       ways={
-                        loot === undefined ? undefined : lootWays(loot, row.row.entry.nameStringId)
+                        loot === undefined || catalog._tag !== "ready"
+                          ? undefined
+                          : lootWays(loot, row.row.entry.nameStringId, catalog.catalog)
                       }
                       badges={ownedBadges(names?.get(row.row.entry.nameStringId), t, i18n.language)}
                       current={row.row.entry.nameStringId === props.chosen}

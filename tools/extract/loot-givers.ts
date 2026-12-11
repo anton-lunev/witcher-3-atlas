@@ -64,6 +64,10 @@ export function lootGivers(
       (table.name.startsWith(CREATURE_PREFIX) || !containerTables.has(table.name));
     const giver = ((): LootGiver | undefined => {
       if (!creature && containerTables.has(table.name)) return { _tag: "Container" };
+      if (CREATURE_FILE.test(file) && table.name.startsWith(ADD_ON_PREFIX))
+        return { _tag: "ManyCreatures" };
+      // A nest's pool no placed container draws from still names a nest's loot.
+      if (CREATURE_FILE.test(file) && NEST_SUFFIX.test(table.name)) return { _tag: "Container" };
       if (creature) {
         const name = readableCreature(table.name);
         const found = byText.get(name.toLowerCase());

@@ -18,7 +18,7 @@ import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import { CatalogSources } from "./CatalogSources.tsx";
 import { LootSources } from "./LootSources.tsx";
 import { hasLootWays, lootWays } from "./loot-ways.ts";
-import { catalogEntry } from "./catalog-browse.ts";
+import { catalogEntry, withCatalogStrings } from "./catalog-browse.ts";
 import { type ItemSources, type RegionTotal, regionTotals } from "./sources.ts";
 import type { ItemCatalogState } from "./useItemCatalog.ts";
 
@@ -80,7 +80,8 @@ export function ItemSourcesPanel(props: {
   const headingId = useId();
   const { state } = props;
   const catalog = props.catalog ?? { _tag: "off" };
-  const strings = catalog._tag === "ready" ? catalog.strings : props.strings;
+  const strings =
+    catalog._tag === "ready" ? withCatalogStrings(props.strings, catalog.strings) : props.strings;
   const questTitle = (id: StringId) => {
     const text = textOf(strings, id);
     return text === undefined ? undefined : plainGameText(text);
@@ -114,7 +115,10 @@ export function ItemSourcesPanel(props: {
     const quest = file?.quests[at];
     return quest === undefined ? [] : [quest];
   });
-  const ways = props.loot === undefined ? undefined : lootWays(props.loot, props.name);
+  const ways =
+    props.loot === undefined
+      ? undefined
+      : lootWays(props.loot, props.name, catalog._tag === "ready" ? catalog.catalog : undefined);
   const given = (how: "sold" | "found" | "may") => totals.some((total) => total[how] > 0);
   const status =
     state._tag === "loading"
@@ -127,8 +131,8 @@ export function ItemSourcesPanel(props: {
             ? t("items.catalogFailed")
             : entry !== undefined
               ? entry.craftedBy.length + entry.rewardOf.length > 0 ||
-                entry.randomLoot ||
-                (ways !== undefined && hasLootWays(ways))
+                ways === undefined ||
+                hasLootWays(ways)
                 ? t("items.noPlace")
                 : t("items.noSource")
               : found === undefined ||

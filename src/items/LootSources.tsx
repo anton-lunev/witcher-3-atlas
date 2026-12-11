@@ -34,6 +34,7 @@ export function LootSources(props: {
     };
   });
   const lines = [
+    ...(ways.manyCreatures ? [t("items.droppedByMany")] : []),
     ...(ways.questLoot && ways.quests.length === 0 ? [t("items.questLootUnknown")] : []),
     ...(ways.shop && !props.soldOnMap ? [t("items.soldUnplaced")] : []),
     ...(ways.containers && !props.heldOnMap ? [t("items.containerLoot")] : []),

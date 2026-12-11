@@ -95,7 +95,10 @@ const FILES: Readonly<Record<string, unknown>> = {
         stated("fixture_essence", 2.5),
         stated("fixture_coin", 7.5),
       ]),
-      lootTable("Fixture Nest", { _tag: "Container" }, [stated("fixture_essence", 1)]),
+      lootTable("Fixture Nest", { _tag: "Container" }, [
+        stated("fixture_essence", 1),
+        stated("fixture_bolt", 1),
+      ]),
       lootTable("q001_ration", { _tag: "Quest", quest: Q1 }, [stated("fixture_ration", 1)]),
       lootTable("_store__wanderer", { _tag: "Shop" }, [stated("fixture_ration", 1)]),
     ],
@@ -259,7 +262,7 @@ test("the tab adds the items with no place, marked so, and Source and the filter
     .toBeVisible();
   await expect.element(catalogRow("Fixture Blade").getByText("No known source")).toBeVisible();
   await expect
-    .element(catalogRow("Fixture Bolt").getByText(en.items.browse.kind.noPlace, { exact: true }))
+    .element(catalogRow("Fixture Bolt").getByText("No place on the map · Random container loot"))
     .toBeVisible();
   await expect
     .element(
