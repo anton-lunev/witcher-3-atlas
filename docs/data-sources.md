@@ -2322,7 +2322,7 @@ An encounter in a layer of a group hidden at start (Collectibles, Hidden at star
 
 ### Communities
 
-A `.w2comm` (51 files, 81 merchant entries) lists `communityTable[].entities[].entityTemplate` and `storyPhases[] { storyPhaseName.tags, timetableName, cachedMapPinPosition }`. The timetable `storyPhaseTimetable[] { name, actionCategies[] { time, actions[] { layerName, actionCategories[] { apTags } } } }` names action point tags; `layerName` is `<layer>;<world folder>\<world>`. Each slot runs from its `time` to the next slot's. Spawn point tags are not read.
+A `.w2comm` (51 files, 81 merchant entries) lists `communityTable[].entities[].entityTemplate` and `storyPhases[] { storyPhaseName.tags, timetableName, cachedMapPinPosition }`. The timetable `storyPhaseTimetable[] { name, actionCategies[] { time, actions[] { layerName, actionCategories[] { apTags } } } }` names action point tags; `layerName` is `<layer>;<world folder>\<world>`. Each slot runs from its `time` to the next slot's. The merchants do not use the phases' spawn point tags or spawn quantities; the monsters do (Monsters, Communities).
 
 A phase belongs to the worlds its own actions' `layerName`s name; a phase whose actions name no world falls back to the worlds of its whole file. One file often mixes regions: `keira_metz.w2comm` holds Velen (q104, sq101) and Kaer Morhen (q403) phases in one entry, and `zoltan_chivay.w2comm` adds the winter White Orchard of the epilogue (q504). Each region ships the phases placed in it.
 
@@ -2420,7 +2420,7 @@ game.close();
 
 ## Monsters
 
-Where the monsters live: one spawn per world-layer encounter whose creatures join a bestiary entry (monsters plan, `docs/superpowers/plans/2026-12-11-monsters.md`, B1 and B2). Read on 2026-12-11 from build `5.0.0.1145604` by `tools/extract/monsters.ts`, in every detail region. No monster is placed in a layer as an entity: encounters, communities, nests' encounters and quest graphs spawn them all. This section covers the encounters; communities are the second source (lane M5).
+Where the monsters live: one spawn per world-layer encounter whose creatures join a bestiary entry (monsters plan, `docs/superpowers/plans/2026-12-11-monsters.md`, B1 and B2), and one per place of a community entry whose entity joins one (lane M5). Read on 2026-12-11 from build `5.0.0.1145604` by `tools/extract/monsters.ts`, in every detail region. No monster is placed in a layer as an entity: encounters, communities, nests' encounters and quest graphs spawn them all; quest graphs are not read.
 
 ### Encounters
 
@@ -2435,27 +2435,51 @@ The walker is the merchants' (Merchants, Encounters), moved to `tools/extract/sp
 - **Nests.** A `CMonsterNestEntity` links an encounter by `linkedEncounterHandle`, an entity handle whose GUID is the encounter's `idTag` GUID, else by `linkedEncounterTag`, one of its tags. The nest's pin is the nest pin within 1 m of it (`NEST_METRES`, as containers own theirs); the spawn's `nest` is that pin's feature ID, the lowest when several nests link one encounter.
 - **IDs.** `<region>/Encounter/<first tag>`, else the entity GUID, encoded as a feature's tag; `~n` in layer path and chunk order when several share one, reported in the coverage's `collisions` with kind `Encounter`.
 
+### Communities
+
+The community reader is the merchants' (Merchants, Communities), `readCommunityMerchants` with a template test: here, a template the kill rule joins. 775 entities in 442 `.w2comm` files join, one per table entry (no joined entry holds a second entity), with 950 story phases; they reach 99 entries.
+
+- **Phases and places.** Each phase is placed as the merchants place it (From a phase to a place): `Cached` when the phase's worlds all lie in the region, else its timetable's action points. 481 of the 876 placed phases have no timetable at all, so the merchants' rule places none of them; such a phase stands at its `spawnPointTags`, looked up in the region's tag index, at the spawn point nearest its `cachedMapPinPosition` (the medoid when it has none, 6 phases). The cached position lies on a spawn point in most cases (median 0 m); 41 placed phases stand more than 20 m from it. Placed by spawn point 481, cached 230, action point 165.
+- **One spawn per entry and place.** The phases of one table entry that stand at one position are one spawn, which shows one of them by the encounters' default phase; phases at other positions are other spawns. `across` is 0 and there is no nest.
+- **Conditions.** The phase's story phase names as `StoryPhase`, and `HiddenLayer` when the action point's or spawn point's layer is hidden at start. A phase with no name has no condition and counts as `new-game` by the merchants' rule I5 (31 spawns). No time slot is kept: the timetable's slot only picks the place, the day's as for merchants.
+- **Quantity.** `storyPhases[].spawnTimetable[].quantity`: a phase whose slots all store 0 spawns nobody and is skipped (23, the `mq1005_monsters_wave_*` and q704 files); otherwise the largest stored quantity is the entry's `limit` when every phase at the place stores one (100 spawns).
+- **World.** Only the region's map world places, as for encounters: a phase whose worlds are known and none is the map's is skipped before any lookup, even when its action point tags repeat in the map's world, and the tag index and the action points are those of the map's world. White Orchard's winter world drops 2 phases.
+- **IDs.** `<region>/Community/<file name>`, `~n` in file, entry and place order when several share one (kind `Community` in `collisions`; 183 groups).
+- **Coverage.** The `monster-community-phases` rows count the phases that belong to the region: placed, "nothing places it in the region" (its worlds are the region's, but no action point or spawn point is placed), "in another world of the region than the map's" and "its spawn timetable spawns nobody". 42 of the 950 phases belong to no region: they name no extracted region's world and no spawn point of theirs is placed in a map world. No entry ships in two regions.
+
+Rulings:
+
+- Spawn points place a phase without a timetable — 481 of the placed phases have none and the spawn point is where the community puts the creature; its cached position lies on one at a median of 0 m — cost if wrong: 41 phases stand at a spawn point more than 20 m from the game's cached map pin position (Toussaint 25, Velen 11, Skellige 4, Kaer Morhen 1).
+- One spawn per table entry and place — a spawn has one position, and a monster whose story phases move it stands at each place — cost if wrong: such a monster shows several pins a few metres apart (`bart_the_troll` 5 within 20 m); 81 entries have more than one place (Velen 38, Toussaint 23, Skellige 16, Kaer Morhen 3, White Orchard 1).
+- A phase of a known world other than the map's is skipped before any lookup — the winter epilogue's phases share action point tags with the village's, and the merchants' rule would put them on the village's points — cost if wrong: a phase whose actions name another region's world but which spawns here would be lost; none in this build (the counts are the same without the rule).
+- Quantity 0 spawns nobody — the wave files keep slots at 0 beside their spawning ones — cost if wrong: 23 phases (21 in Velen, 2 in Toussaint) are missing pins.
+- An unstored quantity gives no `limit` — the default is not in the files, as an encounter's `totalSpawnLimit` — cost if wrong: 728 community spawns show no count where the game spawns one.
+- No time slot on a community spawn — the timetable's slot picks the place, not when the creature exists — cost if wrong: a creature present only at night shows no time.
+- The file name is the ID's tag — the names say which quest or place (`mh102_young_arachas_lair_01`), and one file is one quest's — cost if wrong: 589 of 828 IDs carry `~n`, which a patch that adds an entry or a phase to a file would shift.
+
 ### Counts
 
-Build 5.0.0.1145604, every region a detail region, with lane M1's kill rule as of 2026-12-11 (the `monster-spawns` and `monster-nests` rows and the monsters files):
+Build 5.0.0.1145604, every region a detail region, with the bestiary's kill rule on main as of 2026-12-11 (the `monster-spawns`, `monster-community-phases` and `monster-nests` rows and the monsters files; `real-game.test.ts` checks the spawn and phase counts):
 
-| Region | Encounters | Spawns | Nests | Nests linked |
-|---|---|---|---|---|
-| Velen and Novigrad | 565 | 277 | 29 | 16 |
-| Skellige | 358 | 248 | 5 | 4 |
-| Toussaint | 218 | 105 | 15 | 6 |
-| White Orchard | 154 (64 in the winter world) | 46 | 3 | 3 |
-| Kaer Morhen | 49 | 45 | 0 | 0 |
-| Isle of Mists, The Spiral | 1 each | 1 each | 0 | 0 |
-| Vizima | 1 | 0 | 0 | 0 |
-| Total | 1,347 | 723 | 52 | 29 |
+| Region | Encounters | Spawns | Nests | Nests linked | Community phases placed | Community spawns |
+|---|---|---|---|---|---|---|
+| Velen and Novigrad | 565 | 277 | 29 | 16 | 369 of 392 | 364 |
+| Skellige | 358 | 248 | 5 | 4 | 200 of 201 | 187 |
+| Toussaint | 218 | 105 | 15 | 6 | 224 of 230 | 211 |
+| White Orchard | 154 (64 in the winter world) | 46 | 3 | 3 | 21 of 23 | 14 |
+| Kaer Morhen | 49 | 45 | 0 | 0 | 49 of 49 | 39 |
+| Isle of Mists | 1 | 1 | 0 | 0 | 8 of 8 | 8 |
+| The Spiral | 1 | 1 | 0 | 0 | 5 of 5 | 5 |
+| Vizima | 1 | 0 | 0 | 0 | 0 | 0 |
+| Total | 1,347 | 723 | 52 | 29 | 876 of 908 | 828 |
 
 - **Spawns.** 723. With the winter world, 768 of the plan's 778, whose counts include it: a count of definitions alone with the same join gives 770, and the 2 more are the overridden definitions above. The 8 less than the plan's measurement follow from the join, which reaches 70 entries where the plan's research reached 66 (Bestiary). The winter world held 45 spawns and 2 nests.
 - **Areas.** `across` p10 90 m, median 300 m, p90 920 m; every spawn has a trigger area.
 - **Entries per spawn.** Median 1, p90 4, max 19; 87 spawns show a level range, 508 a spawn limit. Levels 1 to 49. The spawns reach 70 entries.
 - **Conditions.** 386 spawns are `story`: 183 in a hidden-at-start layer, 132 disabled at start, 96 with an encounter phase, 57 with a fact. 62 have a time slot. 61 stand on an interior floor; 27 carry a nest pin.
 - **IDs.** 570 spawns are named by a tag, 153 by their GUID. 4 groups of 8 spawns share an ID base, all by tag in Skellige; the 16 other groups were the winter world's copies of White Orchard's encounters.
-- **Payload.** Monsters files, raw: Velen and Novigrad 160 KB, Skellige 136 KB, Toussaint 65 KB, Kaer Morhen 28 KB, White Orchard 25 KB.
+- **Communities.** 828 spawns from 707 table entries; 797 are `story`, 321 stand on an interior floor, 418 in a layer hidden at start. Together with the encounters the spawns reach 110 entries, 40 of them through communities alone (plan section 1.4 counted 43 with the research join); 110 of the bestiary's 130 entries list a region. Hearts of Stone's communities give 39 Velen spawns, Blood and Wine's all 211 in Toussaint.
+- **Payload.** Monsters files, raw, encounters and communities: Velen and Novigrad 380 KB, Skellige 246 KB, Toussaint 186 KB, Kaer Morhen 51 KB, White Orchard 33 KB. Encounters alone were 160, 136, 65, 28 and 25 KB.
 
 ### Reproduce
 
@@ -2471,13 +2495,15 @@ const atlas = read("public/atlas.json");
 const coverage = read(join("public", atlas.coverage));
 console.log(coverage.sources.filter((row) => row.family.startsWith("monster-")));
 console.log(coverage.collisions.filter((row) => row.kind === "Encounter").length);
+console.log(coverage.collisions.filter((row) => row.kind === "Community").length);
 for (const region of atlas.regions) {
   const manifestFile = join("public", region.manifest);
   const { files } = read(manifestFile);
   if (files.monsters === undefined) continue;
   const { spawns } = read(join(dirname(manifestFile), files.monsters));
   const count = (test) => spawns.filter(test).length;
-  console.log(region.id, spawns.length, "story", count((s) => s.availability === "story"),
+  console.log(region.id, spawns.length, "community", count((s) => s.source._tag === "Community"),
+    "story", count((s) => s.availability === "story"),
     "nest", count((s) => s.nest), "floor", count((s) => s.floorId),
     "slot", count((s) => s.conditions.some((c) => c._tag === "TimeSlot")));
 }
@@ -2487,7 +2513,7 @@ for (const region of atlas.regions) {
 ### References and what was not verified
 
 - Game scripts: `npc.ws` for the kill rule (Bestiary); the encounter conditions as for merchants (Merchants, References).
-- Not verified: that the engine spawns a definition no node names (an entry with no stored name, or a definition the entries never use), which plan B1 counts; that the bounding box of the trigger area is in world space, inferred from the encounter's position lying inside it in 761 of 778 cases (plan section 1.2); which phase of an encounter with several is active, as for merchants; whether the winter epilogue's encounters differ from the village's in more than their copies.
+- Not verified: that a community spawns its creature at a spawn point of the phase's tag, and which one when a tag repeats; that a `spawnTimetable` slot of quantity 0 spawns nobody and what an unstored quantity spawns; that a community phase with no name is active in a new game; that the engine spawns a definition no node names (an entry with no stored name, or a definition the entries never use), which plan B1 counts; that the bounding box of the trigger area is in world space, inferred from the encounter's position lying inside it in 761 of 778 cases (plan section 1.2); which phase of an encounter with several is active, as for merchants; whether the winter epilogue's encounters differ from the village's in more than their copies.
 
 ## Gwent
 

@@ -17,9 +17,19 @@ import { writeMonsters } from "./bestiary.ts";
 import { NEST_CLASS, NEST_METRES, NEST_PIN_TYPES } from "./containers.ts";
 import { type Resource, parseResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
+import { hiddenAtStart } from "./collectibles.ts";
 import { encodeTag } from "./ids.ts";
 import type { LayerEntity, LayerVisitor } from "./layers.ts";
-import { availabilityOf, nameClass } from "./merchants.ts";
+import {
+  type CommunityMerchant,
+  type PhasePlaces,
+  availabilityOf,
+  medoid,
+  nameClass,
+  phaseWorlds,
+  placeCommunityPhase,
+} from "./merchants.ts";
+import type { TagIndex, TaggedPlace } from "./quests.ts";
 import { type AreaRecord, type RegionSource, expansionOf } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
 import {
@@ -32,7 +42,7 @@ import {
 import { storedFields } from "./stored-fields.ts";
 
 // The monsters' spawns (docs/superpowers/plans/2026-12-11-monsters.md, section 1; docs/data-sources.md,
-// Monsters). A source (encounters now, communities later) turns into `SpawnDraft`s; `resolveSpawns`
+// Monsters). A source (encounters, communities) turns into `SpawnDraft`s; `resolveSpawns`
 // joins their creatures to the bestiary and gives IDs, conditions and floors.
 
 // What the bestiary's kill rule gives a template: its entry's GUID and its base level.
@@ -43,6 +53,8 @@ export interface MonsterJoin {
 export type JoinTemplate = (template: string) => MonsterJoin | undefined;
 
 const AREA_CLASS = "CTriggerAreaComponent";
+const ACTION_POINT_CLASS = "CActionPoint";
+const COMMUNITY_SUFFIX = ".w2comm";
 const NO_GUID = "00000000-00000000-00000000-00000000";
 const ROUND_ACROSS = 10;
 
@@ -104,6 +116,10 @@ export interface MonsterCollector {
   // In layer path and chunk order.
   readonly encounters: () => ReadonlyArray<EncounterSpawn>;
   readonly nests: () => ReadonlyArray<NestLink>;
+  // The map's world folder; undefined when every world of the region is read.
+  readonly worldDir: string | undefined;
+  // The `CActionPoint`s of the layers the communities' actions name, by lower-case depot path.
+  readonly actionPoints: () => ReadonlyMap<string, ReadonlyArray<TaggedPlace>>;
 }
 
 const positionOf = (entity: LayerEntity): WorldPosition | undefined =>
@@ -128,6 +144,10 @@ function areaAcross(entity: LayerEntity): number | undefined {
   );
 }
 
+// As `worldLayers` tells a layer's world; every world when `worldDir` is undefined.
+const inWorldDir = (worldDir: string | undefined, depotPath: string): boolean =>
+  worldDir === undefined || `/${depotPath}`.includes(`/levels/${worldDir}/`);
+
 // The region's map world: its first area's folder in the area table, so White Orchard's winter
 // epilogue, a later area on a world file of the same name, is left out (docs/data-sources.md).
 export function mapWorldDir(
@@ -140,14 +160,16 @@ export function mapWorldDir(
   return first === undefined ? undefined : posix.basename(posix.dirname(first.worldPath));
 }
 
-// In `worldDir`'s layers (all when undefined): the nests, and the encounters whose spawn trees put
-// a creature `join` names to work. `trees` are the spawn trees that define one (`spawnTreesFor`).
+// In `worldDir`'s layers (all when undefined): the nests, the encounters whose spawn trees put a
+// creature `join` names to work, and the action points of the layers `communities` name. `trees` are
+// the spawn trees that define one (`spawnTreesFor`).
 export function createMonsterCollector(
   game: Game,
   join: JoinTemplate,
   trees: ReadonlySet<string>,
   hidden: ReadonlyArray<string>,
   worldDir?: string,
+  communities: ReadonlyArray<CommunityMerchant> = [],
 ): MonsterCollector {
   const walk = createEncounterWalker(
     game,
@@ -159,18 +181,31 @@ export function createMonsterCollector(
   let otherWorld = 0;
   const encounters: Array<EncounterSpawn> = [];
   const nests: Array<NestLink> = [];
-  // As `worldLayers` tells a layer's world.
-  const inWorld = (path: string): boolean =>
-    worldDir === undefined || `/${path}`.includes(`/levels/${worldDir}/`);
+  const named = new Set(
+    communities.flatMap((community) =>
+      community.phases.flatMap((phase) => phase.slots.flatMap((slot) => slot.layers)),
+    ),
+  );
+  const points = new Map<string, Array<TaggedPlace>>();
   const visitor: LayerVisitor = (entities, layer) => {
     let resource: Resource | undefined;
-    if (!inWorld(layer.entry.path)) {
+    if (!inWorldDir(worldDir, layer.entry.path)) {
       const count = entities.filter((entity) => entity.className === ENCOUNTER_CLASS).length;
       found += count;
       otherWorld += count;
       return;
     }
+    const path = layer.entry.path.toLowerCase();
     for (const entity of entities) {
+      if (entity.className === ACTION_POINT_CLASS && named.has(path)) {
+        const position = positionOf(entity);
+        if (position !== undefined) {
+          points.set(path, [
+            ...(points.get(path) ?? []),
+            { position, bundle: entity.bundle, depotPath: entity.layer, chunk: entity.chunk },
+          ]);
+        }
+      }
       if (entity.className === NEST_CLASS) {
         const fields = storedFields(entity.layer, `chunk ${entity.chunk}`, entity.properties);
         const tag = fields.string("linkedEncounterTag");
@@ -210,6 +245,8 @@ export function createMonsterCollector(
     otherWorld: () => otherWorld,
     encounters: () => encounters,
     nests: () => nests,
+    worldDir,
+    actionPoints: () => points,
   };
 }
 
@@ -311,6 +348,129 @@ export function encounterDrafts(
 
 const keyOf = (value: unknown): string => JSON.stringify(value);
 
+export interface CommunityDrafts {
+  readonly drafts: ReadonlyArray<SpawnDraft>;
+  // The phases of the communities' joined entries that belong to the region: placed, or why not.
+  readonly phases: {
+    readonly placed: number;
+    readonly unplaced: number;
+    readonly otherWorld: number;
+    readonly none: number;
+  };
+}
+
+// The spawn point among `places` nearest the phase's cached position, else their medoid.
+function spawnPointOf(
+  places: ReadonlyArray<TaggedPlace>,
+  cached: WorldPosition | undefined,
+): TaggedPlace | undefined {
+  if (cached === undefined) return medoid(places);
+  const distance = (place: TaggedPlace): number =>
+    Math.hypot(place.position.x - cached.x, place.position.y - cached.y);
+  return places.reduce<TaggedPlace | undefined>(
+    (best, place) => (best === undefined || distance(place) < distance(best) ? place : best),
+    undefined,
+  );
+}
+
+// Spawn drafts of the community entries whose entity joins (docs/data-sources.md, Monsters,
+// Communities): each phase placed as the merchants place it, else at its spawn points when its worlds
+// are the region's or unknown; one draft per entry and place, its phases the story phases there.
+// Only `mapWorld` places (every world of the region when undefined), as for encounters.
+export function communityDrafts(
+  communities: ReadonlyArray<CommunityMerchant>,
+  region: PhasePlaces,
+  worlds: { readonly mapWorld: string | undefined; readonly regionWorlds: ReadonlyArray<string> },
+): CommunityDrafts {
+  const { mapWorld, regionWorlds } = worlds;
+  const here = (world: string): boolean =>
+    mapWorld === undefined ? regionWorlds.includes(world) : world === mapWorld;
+  const input: PhasePlaces = {
+    ...region,
+    places: {
+      find: (tag) =>
+        region.places.find(tag).filter(({ depotPath }) => inWorldDir(mapWorld, depotPath)),
+    },
+  };
+  const entries = new Map<string, Array<CommunityMerchant>>();
+  for (const community of communities) {
+    const key = `${community.source.depotPath}#${community.source.entry}`;
+    entries.set(key, [...(entries.get(key) ?? []), community]);
+  }
+  const counts = { placed: 0, unplaced: 0, otherWorld: 0, none: 0 };
+  const drafts = [...entries.values()].flatMap((members): ReadonlyArray<SpawnDraft> => {
+    const first = members[0]!;
+    const places = new Map<
+      string,
+      {
+        readonly position: WorldPosition;
+        readonly phases: Array<SpawnPhase>;
+        readonly quantities: Array<number | undefined>;
+      }
+    >();
+    for (const phase of first.phases) {
+      const worlds = phaseWorlds(first, phase);
+      // A phase of another world never borrows a place here, though its tags may repeat in the map's.
+      if (worlds.length > 0 && !worlds.some(here)) {
+        if (worlds.some((world) => regionWorlds.includes(world))) counts.otherWorld++;
+        continue;
+      }
+      const placed = placeCommunityPhase(input, first, phase, here);
+      let position: WorldPosition | undefined;
+      let conditions: ReadonlyArray<MerchantCondition> = [];
+      if (placed?.location._tag === "ActionPoint" || placed?.location._tag === "Cached") {
+        position = placed.location.position;
+        conditions = placed.conditions;
+      } else {
+        const point = spawnPointOf(
+          phase.spawnTags.flatMap((tag) => input.places.find(tag)),
+          phase.cached,
+        );
+        if (point !== undefined) {
+          position = point.position;
+          conditions = [
+            ...phase.names.map((name) => ({ _tag: "StoryPhase" as const, phase: name })),
+            ...(hiddenAtStart(point.depotPath, input.hidden)
+              ? [{ _tag: "HiddenLayer" as const, layer: point.depotPath }]
+              : []),
+          ];
+        }
+      }
+      if (position === undefined) {
+        if (worlds.length > 0) counts.unplaced++;
+        continue;
+      }
+      // Wave files hold slots of quantity 0, which spawn nobody.
+      if (phase.quantity === 0) {
+        counts.none++;
+        continue;
+      }
+      counts.placed++;
+      const key = keyOf(position);
+      const known = places.get(key) ?? { position, phases: [], quantities: [] };
+      known.phases.push({ conditions, slot: undefined });
+      known.quantities.push(phase.quantity);
+      places.set(key, known);
+    }
+    return [...places.values()].map(({ position, phases, quantities }) => {
+      const limit = quantities.every((quantity) => quantity !== undefined)
+        ? Math.max(...quantities.map((quantity) => quantity ?? 0))
+        : undefined;
+      return {
+        kind: "Community",
+        tag: posix.basename(first.source.depotPath, COMMUNITY_SUFFIX),
+        position,
+        across: 0,
+        creatures: members.map(({ template }) => ({ template, limit })),
+        phases,
+        nest: undefined,
+        source: first.source,
+      };
+    });
+  });
+  return { drafts, phases: counts };
+}
+
 const distinct = <T>(values: ReadonlyArray<T>): ReadonlyArray<T> => {
   const seen = new Set<string>();
   return values.filter((value) => {
@@ -373,10 +533,13 @@ function entriesOf(
   });
 }
 
-const sourceOrder = Order.combine(
-  Order.mapInput(Order.String, (source: MonsterSource) => source.depotPath),
-  Order.mapInput(Order.Number, (source: MonsterSource) => source.chunk),
-);
+const sourceOrder = Order.combineAll<MonsterSource>([
+  Order.mapInput(Order.String, (source) => source.depotPath),
+  Order.mapInput(Order.Number, (source) =>
+    source._tag === "Encounter" ? source.chunk : source.entry,
+  ),
+  Order.mapInput(Order.Number, (source) => (source._tag === "Community" ? source.entity : 0)),
+]);
 
 export interface ResolvedSpawns {
   readonly spawns: ReadonlyArray<MonsterSpawn>;
@@ -459,7 +622,8 @@ export function resolveSpawns(
   };
 }
 
-// Writes the region's `monsters.<hash>.json` and its `monster-spawns` and `monster-nests` rows.
+// Writes the region's `monsters.<hash>.json` and its `monster-spawns`, `monster-community-phases`
+// and `monster-nests` rows.
 export function buildMonsters(
   context: Pick<ExtractContext, "coverage">,
   region: RegionId,
@@ -469,17 +633,33 @@ export function buildMonsters(
     readonly features: ReadonlyArray<Feature>;
     readonly join: JoinTemplate;
     readonly floorAt: ((position: WorldPosition) => FloorId | undefined) | undefined;
+    // The community entries whose entity joins (`readCommunityMerchants`).
+    readonly communities: ReadonlyArray<CommunityMerchant>;
+    readonly places: Pick<TagIndex, "find">;
+    readonly hidden: ReadonlyArray<string>;
+    readonly worldDirs: ReadonlyArray<string>;
   },
 ): { readonly file: string; readonly spawns: ReadonlyArray<MonsterSpawn> } {
   const { collector, join } = input;
   const encounters = encounterDrafts(collector.encounters(), collector.nests(), input.features);
-  const { spawns, collisions } = resolveSpawns(region, encounters.drafts, join, input.floorAt);
+  const communities = communityDrafts(
+    input.communities,
+    { places: input.places, layerPoints: collector.actionPoints(), hidden: input.hidden },
+    { mapWorld: collector.worldDir, regionWorlds: input.worldDirs },
+  );
+  const { spawns, collisions } = resolveSpawns(
+    region,
+    [...encounters.drafts, ...communities.drafts],
+    join,
+    input.floorAt,
+  );
   const found = collector.found();
+  const fromCommunities = spawns.filter(({ source }) => source._tag === "Community").length;
   context.coverage.source({
     family: "monster-spawns",
     region,
     found,
-    emitted: spawns.length,
+    emitted: spawns.length - fromCommunities,
     skipped: [
       {
         reason: "no creature joins a bestiary entry",
@@ -487,6 +667,18 @@ export function buildMonsters(
       },
       { reason: "in another world of the region than the map's", count: collector.otherWorld() },
       { reason: "no position", count: encounters.noPosition },
+    ],
+  });
+  const { phases } = communities;
+  context.coverage.source({
+    family: "monster-community-phases",
+    region,
+    found: phases.placed + phases.unplaced + phases.otherWorld + phases.none,
+    emitted: phases.placed,
+    skipped: [
+      { reason: "its spawn timetable spawns nobody", count: phases.none },
+      { reason: "nothing places it in the region", count: phases.unplaced },
+      { reason: "in another world of the region than the map's", count: phases.otherWorld },
     ],
   });
   const { nests } = encounters;

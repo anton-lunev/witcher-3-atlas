@@ -667,8 +667,8 @@ function readGivers(
       }
     }
   }
-  const communities = readCommunityMerchants(game, templates).filter(({ source }) =>
-    carriers.has(`${source.depotPath}#${source.entry}#${source.entity}`),
+  const communities = readCommunityMerchants(game, (template) => templates.has(template)).filter(
+    ({ source }) => carriers.has(`${source.depotPath}#${source.entry}#${source.entity}`),
   );
   return {
     templates,
