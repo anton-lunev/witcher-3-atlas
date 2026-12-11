@@ -5,6 +5,8 @@ import { page, userEvent } from "vitest/browser";
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import {
+  answerArtImages,
+  artIndexFiles,
   expectHover,
   layerOf,
   manifestOf,
@@ -18,7 +20,7 @@ import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
 import { card, field, inOpenMap, map, openApp, restoreUrl, saveUrl } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
-import { Q1, errand, index, strings, vaultFloor } from "../quests/data.ts";
+import { Q1, Q2, errand, index, strings, vaultFloor } from "../quests/data.ts";
 
 const MANIFEST = manifestOf("fixture-land", [layerOf("regional"), layerOf("outdoor")]);
 const VAULT = interior("vault", [
@@ -47,21 +49,22 @@ const QUEST_MANIFEST = {
     interiors: "interiors.0123456789abcdef.json",
   },
 };
+const ATLAS = {
+  schemaVersion: 1,
+  gameBuild: "0.0.0.1",
+  regions: [
+    {
+      id: "fixture-land",
+      manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
+      nameStringIds: ["9000000"],
+    },
+  ],
+  locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
+  coverage: "data/coverage.dddddddddddddddd.json",
+  legend: "data/legend.eeeeeeeeeeeeeeee.json",
+};
 const FILES: Readonly<Record<string, unknown>> = {
-  "/atlas.json": {
-    schemaVersion: 1,
-    gameBuild: "0.0.0.1",
-    regions: [
-      {
-        id: "fixture-land",
-        manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
-        nameStringIds: ["9000000"],
-      },
-    ],
-    locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
-    coverage: "data/coverage.dddddddddddddddd.json",
-    legend: "data/legend.eeeeeeeeeeeeeeee.json",
-  },
+  "/atlas.json": ATLAS,
   [MANIFEST_FILE]: QUEST_MANIFEST,
   [FEATURE_FILE]: {
     region: "fixture-land",
@@ -822,4 +825,66 @@ test("a selected place under the overview inset stays there when Q opens the jou
   await expect.element(panel()).toBeVisible();
   await quiet();
   expect(location.search).toBe(before);
+});
+
+test("N and Shift+N step through the quest starts the map draws with the pins, each opening its card", async () => {
+  // The two starts and the signpost south of them lie in the open part of the map at 1 m per px.
+  await page.viewport(1920, 1080);
+  const { entry, ...art } = artIndexFiles(["QuestAvailable", "QuestAvailableHoS", "RoadSign"], []);
+  serve({
+    ...FILES,
+    ...art,
+    "/atlas.json": { ...ATLAS, ...entry },
+    [FEATURE_FILE]: {
+      region: "fixture-land",
+      features: [featureJson("south", "RoadSign", 160, -120)],
+    },
+  });
+  answerArtImages();
+  await open("/fixture-land?x=100&y=-90&res=1");
+  await expect.element(map()).toBeVisible();
+  map().element().focus();
+  const status = page.getByRole("status").filter({ hasText: /in view$/ });
+  await quiet();
+  await userEvent.keyboard("n");
+  await expect.poll(() => param("start")).toBe(Q1);
+  await expect.element(status).toHaveTextContent("The Fixture Errand: quest start 1 of 3 in view");
+  await expect.element(page.getByRole("region", { name: en.quests.startCard })).toBeVisible();
+  await userEvent.keyboard("n");
+  await expect.poll(() => param("start")).toBe(Q2);
+  await expect
+    .element(status)
+    .toHaveTextContent("The Fixture Contract: quest start 2 of 3 in view");
+  await userEvent.keyboard("n");
+  await expect.poll(() => param("sel")).toBe("fixture-land/RoadSign/south");
+  expect(param("start")).toBeNull();
+  await userEvent.keyboard("{Shift>}n{/Shift}{Shift>}n{/Shift}");
+  await expect.poll(() => param("start")).toBe(Q1);
+  await expect.element(map()).toHaveFocus();
+});
+
+test("N leaves out the open quest's own start, which the journal holds, and keeps the journal open", async () => {
+  await page.viewport(1920, 1080);
+  const { entry, ...art } = artIndexFiles(["QuestAvailable", "QuestAvailableHoS", "RoadSign"], []);
+  serve({
+    ...FILES,
+    ...art,
+    "/atlas.json": { ...ATLAS, ...entry },
+    [FEATURE_FILE]: {
+      region: "fixture-land",
+      features: [featureJson("south", "RoadSign", 160, -120)],
+    },
+  });
+  answerArtImages();
+  await open(`/fixture-land?quest=${Q1}&x=100&y=-90&res=1`);
+  await expect.element(map()).toBeVisible();
+  map().element().focus();
+  await quiet();
+  await userEvent.keyboard("n");
+  await expect.poll(() => param("sel")).toBe("fixture-land/RoadSign/south");
+  await expect
+    .element(page.getByRole("status").filter({ hasText: /in view$/ }))
+    .toHaveTextContent("south: pin 1 of 1 in view");
+  expect(param("quest")).toBe(Q1);
+  await expect.element(panel()).toBeVisible();
 });

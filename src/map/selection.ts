@@ -536,3 +536,27 @@ export function pinsInExtent(map: OlMap, extent: Extent): ReadonlyArray<AtlasFea
   }
   return [...pins.values()];
 }
+
+// The quest starts the map draws inside `extent` and a click on them reaches: a drawn pin over a
+// start wins the click, so that start is left to the pin's card (docs/ui.md section 6.20).
+export function startsInExtent(
+  map: OlMap,
+  extent: Extent,
+): ReadonlyArray<{ readonly quest: QuestId; readonly position: { x: number; y: number } }> {
+  const found: Array<{ quest: QuestId; position: { x: number; y: number } }> = [];
+  for (const { layer } of map.getLayerGroup().getLayerStatesArray()) {
+    if (!isObjectiveLayer(layer) || !(layer instanceof VectorLayer) || !layer.getVisible())
+      continue;
+    for (const start of layer.getSource()?.getFeaturesInExtent(extent) ?? []) {
+      const quest: unknown = start.get("quest");
+      const centre = startCentre(start);
+      if (!isQuestId(quest) || centre === undefined || startPinStyle(layer, start) === undefined)
+        continue;
+      const [x = 0, y = 0] = centre;
+      if (!containsXY(extent, x, y)) continue;
+      if (pinAt(map, map.getPixelFromCoordinate(centre)) !== undefined) continue;
+      found.push({ quest, position: { x, y } });
+    }
+  }
+  return found;
+}

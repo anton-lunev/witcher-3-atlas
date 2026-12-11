@@ -344,7 +344,8 @@ export default interface Resources {
       },
       "label": "Region view",
       "pinStatus": "{{name}}: pin {{current}} of {{total}} in view",
-      "pinWithLevel": "{{name}}, {{level}}"
+      "pinWithLevel": "{{name}}, {{level}}",
+      "startStatus": "{{name}}: quest start {{current}} of {{total}} in view"
     },
     "mapKey": {
       "above": "Pin on floor 2, above the floor drawn",
@@ -599,10 +600,10 @@ export default interface Resources {
         "enter": "Enter",
         "space": "Space"
       },
-      "nextPin": "Next pin in view, while the map has focus",
+      "nextPin": "Next pin or quest start in view, while the map has focus",
       "open": "Shortcuts",
       "pan": "Move the map (map focused)",
-      "previousPin": "Previous pin in view, while the map has focus",
+      "previousPin": "Previous pin or quest start in view, while the map has focus",
       "quests": "Open or close the quest panel",
       "results": "Move through and choose search results",
       "search": "Go to the search field",
