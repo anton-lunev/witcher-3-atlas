@@ -119,7 +119,8 @@ export function ItemSourcesPanel(props: {
     props.loot === undefined
       ? undefined
       : lootWays(props.loot, props.name, catalog._tag === "ready" ? catalog.catalog : undefined);
-  const given = (how: "sold" | "found" | "may" | "picked") => totals.some((total) => total[how] > 0);
+  const given = (how: "sold" | "found" | "may" | "picked") =>
+    totals.some((total) => total[how] > 0);
   const baseName = namedItemText(strings, found?.ngPlusOf);
   const status =
     state._tag === "loading"

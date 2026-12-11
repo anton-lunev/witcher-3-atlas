@@ -95,7 +95,10 @@ export function readAccountRewards(game: Game): ReadonlySet<string> {
     const [header = "", ...rows] = new TextDecoder()
       .decode(game.read(resource.entry.path))
       .split(/\r?\n/);
-    const column = header.replace(/^\uFEFF/, "").split(";").indexOf(ITEM_COLUMN);
+    const column = header
+      .replace(/^\uFEFF/, "")
+      .split(";")
+      .indexOf(ITEM_COLUMN);
     if (column < 0) continue;
     for (const row of rows) {
       const name = row.split(";")[column]?.trim() ?? "";

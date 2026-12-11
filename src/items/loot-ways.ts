@@ -105,13 +105,15 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
     const giver = table.giver;
     switch (giver?._tag) {
       case "Creature": {
-        const entry = table.entries.find(({ item }) => ids.has(item));
+        const held = table.entries.filter(({ item }) => ids.has(item));
+        const [entry] = held;
+        // Two definitions of the name roll on their own, so no one value is the name's chance.
         if (entry !== undefined)
           creatures.push({
             table: table.id,
             name: giver.name,
             nameStringId: giver.nameStringId,
-            odds: entry.odds,
+            odds: held.length === 1 ? entry.odds : { _tag: "Unstated" },
             rolls: table.fixed === true ? undefined : table.rolls,
           });
         break;

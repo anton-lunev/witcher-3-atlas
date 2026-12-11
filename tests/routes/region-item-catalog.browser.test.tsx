@@ -459,9 +459,11 @@ test("an essence lists the creatures that drop it and lights up the nests that m
   await panel().getByRole("button", { name: "Show where to get Fixture Essence" }).click();
   await expect.element(viewHeading("Fixture Essence")).toBeVisible();
   await expect.element(page.getByText(en.items.droppedBy, { exact: true })).toBeVisible();
-  await expect.element(page.getByText("Werewolf (35 of 113)")).toBeVisible();
-  // The guardian's weights are not whole numbers, so it shows no chance.
-  await expect.element(page.getByText("Panther guardian", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Werewolf · chance 35 · 1 drop per kill")).toBeVisible();
+  // The game's own value, even where it is not a whole number.
+  await expect
+    .element(page.getByText("Panther guardian · chance 2.5 · 1 drop per kill"))
+    .toBeVisible();
   await expect
     .element(page.getByText(fill(en.items.mayHoldCount_one, { formatted: "1" }), { exact: false }))
     .toBeVisible();
@@ -497,5 +499,5 @@ test("the atlas search finds an item only a nest may hold", async () => {
   });
   expect(result.ok, result.error?.message).toBe(true);
   await expect.poll(() => param("item")).toBe(ESSENCE);
-  await expect.element(page.getByText("Werewolf (35 of 113)")).toBeVisible();
+  await expect.element(page.getByText("Werewolf · chance 35 · 1 drop per kill")).toBeVisible();
 });

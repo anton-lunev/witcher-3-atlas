@@ -28,14 +28,14 @@ test("a creature's name is a readable form of its table, without the quest or li
   expect(readableCreature("_monster__lw_kenny")).toBe("kenny");
 });
 
-test("each table names its giver: a creature by the game's text, a nest's pool, a shop", () => {
+test("each table names its giver: a creature by its templates' name, a nest's pool, a shop", () => {
   expect(giver("_monster__Werewolf")).toEqual({
     _tag: "Creature",
     name: "Werewolf",
     nameStringId: "9000751",
   });
   expect(Object.entries(strings.strings)).toContainEqual(["9000751", "Werewolf"]);
-  // The English table has no "Panther guardian": the readable table name stands in.
+  // No template names the panther's table: the readable table name stands in.
   expect(giver("_monster__Panther_guardian")).toEqual({
     _tag: "Creature",
     name: "Panther guardian",
@@ -49,14 +49,26 @@ test("each table names its giver: a creature by the game's text, a nest's pool, 
   expect(giver("q999_fixture_pouch")).toEqual({ _tag: "Quest" });
 });
 
-test("an essence lists the creatures that drop it, a chance only where the weights are whole", () => {
+test("an essence lists the creatures that drop it with each entry's chance and the drops per kill", () => {
   const essence = nameOf("Fixture Essence");
   expect(essence).toBeDefined();
   const ways = lootWays(loot, essence!);
   // In the loot file's order of tables, which is by ID.
   expect(ways.creatures).toEqual([
-    { name: "Panther guardian", nameStringId: undefined, chance: undefined },
-    { name: "Werewolf", nameStringId: "9000751", chance: { weight: 35, total: 113 } },
+    {
+      table: "_monster__Panther_guardian",
+      name: "Panther guardian",
+      nameStringId: undefined,
+      odds: { _tag: "Stated", value: 2.5 },
+      rolls: { min: 1, max: 1 },
+    },
+    {
+      table: "_monster__Werewolf",
+      name: "Werewolf",
+      nameStringId: "9000751",
+      odds: { _tag: "Stated", value: 35 },
+      rolls: { min: 1, max: 1 },
+    },
   ]);
   expect(ways).toMatchObject({ containers: true, shop: false, questLoot: false, quests: [] });
   expect(lootWays(loot, essence!)).toBe(ways);
@@ -72,7 +84,7 @@ test("an item only a creature drops or only a quest's loot holds has its ways th
   const pouch = catalogName("Fixture Pouch");
   expect(search.items.some((item) => item.nameStringId === fang)).toBe(false);
   expect(lootWays(loot, fang!, catalog)).toMatchObject({
-    creatures: [{ name: "Werewolf", nameStringId: "9000751", chance: { weight: 10, total: 113 } }],
+    creatures: [{ name: "Werewolf", nameStringId: "9000751", odds: { _tag: "Stated", value: 10 } }],
     manyCreatures: true,
     containers: true,
     quests: [],

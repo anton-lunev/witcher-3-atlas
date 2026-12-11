@@ -237,7 +237,8 @@ async function buildItems(
   containerTables: ReadonlySet<string>,
   journals: QuestSources["journals"],
 ): Promise<{ readonly file: string; readonly catalog: string }> {
-  const shown = usedItemsOf(loot, usedTables);
+  const ngPlus = readNewGamePlusSwaps(context.game);
+  const shown = usedItemsOf(loot, usedTables, ngPlus);
   const catalog = catalogItemsOf(context, loot, shown);
   const drafts = (names: Iterable<string>): ReadonlyArray<ItemDraft> =>
     [...names].flatMap((name) => loot.items.get(name) ?? []);
@@ -275,7 +276,7 @@ async function buildItems(
       people: templates?.people ?? new Map(),
       herbs: usedTables,
     }),
-    ngPlus: readNewGamePlusSwaps(context.game),
+    ngPlus,
   });
   reportTemplates(context, loot, templates);
   return {

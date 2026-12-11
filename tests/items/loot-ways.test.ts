@@ -16,7 +16,7 @@ const table = (name: string, giver: object | undefined, entries: ReadonlyArray<o
   source: 0,
   ...(giver === undefined ? {} : { giver }),
 });
-// Two definitions share the trophy's name; the giant's weights are not whole numbers.
+// Two definitions share the trophy's name, and the wolf's table holds both.
 const loot = Schema.decodeUnknownSync(LootFile)({
   files: [{ bundle: "b", depotPath: "def_loot_quests.xml", contentHash: "0000000000000000" }],
   items: [
@@ -42,18 +42,31 @@ const loot = Schema.decodeUnknownSync(LootFile)({
   quests: [{ id: "q101", titleStringId: "8" }],
 });
 
-test("the trophy's ways: creatures with a chance only when it reads cleanly, quests, a shop", () => {
+test("the trophy's ways: creatures with the game's chance and drops per kill, quests, a shop", () => {
   expect(lootWays(loot, id("1"))).toEqual({
     creatures: [
-      { name: "Giant", nameStringId: undefined, chance: undefined },
-      // Both definitions of the name count: 1 + 2 of 10.
-      { name: "Wolf", nameStringId: "9", chance: { weight: 3, total: 10 } },
+      {
+        table: "_monster__Giant",
+        name: "Giant",
+        nameStringId: undefined,
+        odds: { _tag: "Stated", value: 4.17 },
+        rolls: { min: 1, max: 1 },
+      },
+      // Each definition rolls on its own, so the name has no one chance.
+      {
+        table: "_monster__Wolf",
+        name: "Wolf",
+        nameStringId: "9",
+        odds: { _tag: "Unstated" },
+        rolls: { min: 1, max: 1 },
+      },
     ],
     manyCreatures: false,
     quests: [{ id: "q101", titleStringId: "8" }],
     questLoot: true,
     shop: true,
     containers: false,
+    herb: false,
   });
 });
 

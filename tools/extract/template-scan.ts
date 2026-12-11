@@ -92,9 +92,9 @@ export function scanTemplates(
     files.push({ bundle, depotPath: path, contentHash: contentHash(bytes) });
     return files.length - 1;
   };
-  for (const resource of game.list(TEMPLATE_SUFFIX).toSorted((one, other) =>
-    byPath(one.entry.path, other.entry.path),
-  )) {
+  for (const resource of game
+    .list(TEMPLATE_SUFFIX)
+    .toSorted((one, other) => byPath(one.entry.path, other.entry.path))) {
     const path = resource.entry.path;
     const bytes = game.read(path);
     const names = namesText(bytes);
@@ -181,14 +181,12 @@ function fixedTable(
     level: NO_LEVEL,
     chance: undefined,
     fixed: true,
-    entries: unique.map(
-      (entry): LootEntryDraft => ({
-        item: entry.item,
-        quantity: entry.quantity,
-        level: NO_LEVEL,
-        chance: entry.probability,
-      }),
-    ),
+    entries: unique.map((entry): LootEntryDraft => ({
+      item: entry.item,
+      quantity: entry.quantity,
+      level: NO_LEVEL,
+      chance: entry.probability,
+    })),
   };
 }
 
@@ -207,14 +205,12 @@ function personTable(
   }
   const entries = [...items.values()]
     .toSorted((one, other) => byPath(one.entry.item, other.entry.item))
-    .map(
-      ({ entry, holders: count }): LootEntryDraft => ({
-        item: entry.item,
-        quantity: entry.quantity,
-        level: NO_LEVEL,
-        chance: count === holders.length ? entry.probability : SOME_CARRY,
-      }),
-    );
+    .map(({ entry, holders: count }): LootEntryDraft => ({
+      item: entry.item,
+      quantity: entry.quantity,
+      level: NO_LEVEL,
+      chance: count === holders.length ? entry.probability : SOME_CARRY,
+    }));
   return {
     name: id,
     file,

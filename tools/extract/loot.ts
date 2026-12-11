@@ -455,11 +455,19 @@ function tableJson(table: LootTableDraft): LootTableJson {
 }
 
 /** The items a table of `used` can give that an item file defines: the items the atlas lists. */
-export function usedItemsOf(index: LootIndex, used: ReadonlySet<string>): ReadonlySet<string> {
+export function usedItemsOf(
+  index: LootIndex,
+  used: ReadonlySet<string>,
+  ngPlus: ReadonlyMap<string, string> = new Map(),
+): ReadonlySet<string> {
   const items = new Set<string>();
   for (const table of index.tables.values()) {
     if (!used.has(table.name)) continue;
     for (const entry of table.entries) if (index.items.has(entry.item)) items.add(entry.item);
+  }
+  // A New Game+ diagram is shown where its base diagram is: the game swaps it in there.
+  for (const [item, base] of ngPlus) {
+    if (items.has(base) && index.items.has(item)) items.add(item);
   }
   return items;
 }

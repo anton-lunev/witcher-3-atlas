@@ -56,13 +56,7 @@ import {
   heldSets,
 } from "./browse.ts";
 import { categoryName } from "./category-name.ts";
-import {
-  type CardTotal,
-  CatalogRowButton,
-  ROW_BUTTON,
-  ROW_SUB,
-  levelText,
-} from "./browse-row.tsx";
+import { type CardTotal, CatalogRowButton, ROW_BUTTON, ROW_SUB, levelText } from "./browse-row.tsx";
 import {
   ItemSource,
   addedCategories,
