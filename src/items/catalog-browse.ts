@@ -52,11 +52,21 @@ export interface CatalogEntry {
   // Every definition is a quest's item, which the tab leaves to the journal.
   readonly quest: boolean;
   readonly craftedBy: ReadonlyArray<CatalogItem>;
-  readonly rewardOf: ReadonlyArray<{ readonly id: QuestId; readonly titleStringId?: StringId }>;
+  readonly rewardOf: ReadonlyArray<QuestRef>;
+  // The quests that hand it to Geralt or put it in the world, and whether a quest the atlas cannot
+  // name does so (docs/data-sources.md, Quest givers).
+  readonly givenBy: ReadonlyArray<QuestRef>;
+  readonly placedBy: ReadonlyArray<QuestRef>;
+  readonly unnamedQuest: boolean;
   // Any definition: known from the start, an account reward; every definition never given.
   readonly known: boolean;
   readonly account: boolean;
   readonly notGiven: boolean;
+}
+
+export interface QuestRef {
+  readonly id: QuestId;
+  readonly titleStringId?: StringId;
 }
 
 export interface CatalogRow {
@@ -87,8 +97,19 @@ const entriesOf = memoize((catalog: ItemCatalogFile): ReadonlyMap<StringId, Cata
     const craftedBy = [...new Set(items.flatMap((item) => item.craftedBy ?? []))].flatMap(
       (id) => byId.get(id) ?? [],
     );
-    const rewardOf = [...new Set(items.flatMap((item) => item.rewardOf ?? []))].map(
-      (id) => quests.get(id) ?? { id },
+    const questsOf = (ids: ReadonlyArray<QuestId>, except: ReadonlyArray<QuestRef> = []) =>
+      [...new Set(ids)]
+        .filter((id) => !except.some((quest) => quest.id === id))
+        .map((id) => quests.get(id) ?? { id });
+    const rewardOf = questsOf(items.flatMap((item) => item.rewardOf ?? []));
+    // Each definition drops its own repeats; across definitions a quest still names one group.
+    const givenBy = questsOf(
+      items.flatMap((item) => item.givenBy ?? []),
+      rewardOf,
+    );
+    const placedBy = questsOf(
+      items.flatMap((item) => item.placedBy ?? []),
+      [...rewardOf, ...givenBy],
     );
     entries.set(nameStringId, {
       nameStringId,
@@ -104,6 +125,11 @@ const entriesOf = memoize((catalog: ItemCatalogFile): ReadonlyMap<StringId, Cata
       quest: items.every((item) => item.quest === true),
       craftedBy,
       rewardOf,
+      givenBy,
+      placedBy,
+      unnamedQuest:
+        rewardOf.length + givenBy.length + placedBy.length === 0 &&
+        items.some((item) => item.unnamedQuest === true),
       known: items.some((item) => item.known === true),
       account: items.some((item) => item.account === true),
       notGiven: items.every((item) => item.notGiven !== undefined),

@@ -754,6 +754,15 @@ export const CatalogItem = Schema.Struct({
   // The files show it is never given: every inventory that holds it marks it unlootable, or the
   // game defines it as an NPC's weapon only.
   notGiven: Schema.optionalKey(Schema.Literals(["unlootable", "npc-weapon"])),
+  // The rest are absent before 2026-12-12, and written only for an item with no place on the map
+  // (docs/data-sources.md, Quest givers). The quests whose graphs or scenes hand it to Geralt, less
+  // those of `rewardOf`.
+  givenBy: Schema.optionalKey(Schema.Array(QuestId)),
+  // The quests that put it on another entity, a container, a person or a notice board, less those
+  // of `rewardOf` and `givenBy`.
+  placedBy: Schema.optionalKey(Schema.Array(QuestId)),
+  // A quest or scene file no known quest plays gives it, and no named quest does.
+  unnamedQuest: Schema.optionalKey(Schema.Literal(true)),
 });
 export type CatalogItem = typeof CatalogItem.Type;
 
@@ -770,7 +779,12 @@ export const ItemCatalogFile = Schema.Struct({
         ...(item.craftedBy ?? []).flatMap((by) =>
           ids.has(by) ? [] : [`${item.id} is crafted by ${by}, which is not listed`],
         ),
-        ...[...(item.rewardOf ?? []), ...(item.questId === undefined ? [] : [item.questId])]
+        ...[
+          ...(item.rewardOf ?? []),
+          ...(item.givenBy ?? []),
+          ...(item.placedBy ?? []),
+          ...(item.questId === undefined ? [] : [item.questId]),
+        ]
           .filter((quest) => !titled.has(quest))
           .map((quest) => `${item.id} names the quest ${quest}, which is not listed`),
         ...(item.levelMax !== undefined && (item.level === undefined || item.levelMax < item.level)

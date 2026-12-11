@@ -16,6 +16,7 @@ import { RUSSIAN_LANGUAGE_KEY, RUSSIAN_MISSING, RUSSIAN_TEXTS } from "./locales.
 import { lootPart } from "./loot.ts";
 import { pinSymbolsPart } from "./pin-symbols.ts";
 import { pinsPart } from "./pins.ts";
+import { questGiversPart } from "./quest-givers.ts";
 import { questsPart } from "./quests.ts";
 import { fixtureSaves } from "./save.ts";
 import { denseTilesPart, tilesPart } from "./tiles.ts";
@@ -55,6 +56,7 @@ export const FIXTURE_PARTS: ReadonlyArray<FixturePart> = [
   lootPart,
   gwentPart,
   inventoriesPart,
+  questGiversPart,
   gameUiPart,
 ];
 

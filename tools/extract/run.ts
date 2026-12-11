@@ -59,6 +59,7 @@ import {
   withoutUnplaced,
 } from "./template-scan.ts";
 import { mayBelongToQuest, readQuestItems } from "./quest-items.ts";
+import { readQuestGivers } from "./quest-givers.ts";
 import { readRewardItems } from "./quest-rewards.ts";
 import { type StringTable, keyHash } from "./locales.ts";
 import {
@@ -258,7 +259,20 @@ async function buildItems(
     shown.has(name) ? context : itemContext,
   );
   const questItems = drafts(catalog.items).filter(mayBelongToQuest);
-  const quests = readQuestItems(context.game, questItems, journals, readRewardItems(context.game));
+  const rewardItems = readRewardItems(context.game);
+  const quests = readQuestItems(context.game, questItems, journals, rewardItems);
+  const givers = readQuestGivers(context.game, catalog.items, journals, rewardItems);
+  context.coverage.source({
+    family: "quest-givers",
+    found: givers.found,
+    emitted: givers.named,
+    skipped: [
+      {
+        reason: "no quest the atlas knows plays the file: an unnamed quest",
+        count: givers.found - givers.named,
+      },
+    ],
+  });
   const shownQuestItems = questItems.filter((item) => shown.has(item.name));
   const shownWithQuest = shownQuestItems.filter((item) => quests.quests.has(item.name)).length;
   context.coverage.source({
@@ -304,6 +318,7 @@ async function buildItems(
         known: readStartingKnowledge(context.game),
         account: readAccountRewards(context.game),
         unlootable: templates?.unlootable ?? new Set(),
+        givers,
       },
       catalog.skipped,
     ),

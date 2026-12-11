@@ -1,6 +1,7 @@
 import { QUEST_LEVELS_FILE, QUEST_MOUNTER_CLASS } from "../extract/quest-levels.ts";
 import { QUEST_PINS_CLASS } from "../extract/quests.ts";
 import type { FixturePart } from "./build.ts";
+import { THANKS_SCENE } from "./quest-givers.ts";
 import { flatPicture, roomEntity } from "./interiors.ts";
 import { pinRecord } from "./pins.ts";
 import { DLC_DEFINITION_CLASS, pinFile, pinsMounter } from "./regions.ts";
@@ -426,7 +427,12 @@ export const dynamicMappin = (
 /** `AddErrandsToTheNoticeBoard('fq_board', errands)` with one errand of `errand`'s stored fields. */
 const boardErrand = (
   parent: number,
-  errand: { readonly key?: string; readonly fact?: string; readonly fluff?: boolean },
+  errand: {
+    readonly key?: string;
+    readonly fact?: string;
+    readonly fluff?: boolean;
+    readonly added?: string;
+  },
 ): FixtureChunk =>
   scriptBlock(parent, "AddErrandsToTheNoticeBoard", [
     param("boardTag", "CName", "fq_board"),
@@ -436,6 +442,7 @@ const boardErrand = (
           ...optionalProp("errandStringKey", "String", errand.key),
           ...optionalProp("newQuestFact", "String", errand.fact),
           ...optionalProp("displayAsFluff", "Bool", errand.fluff),
+          ...optionalProp("addedItemName", "CName", errand.added),
         ],
       },
     ]),
@@ -503,6 +510,7 @@ const errandGraph = writeResource({
   imports: [
     { path: ROASTER_COMMUNITY, className: "CCommunity", flags: 0 },
     { path: PLAYED_GRAPH, className: "CQuestPhase", flags: 0 },
+    { path: THANKS_SCENE, className: "CStoryScene", flags: 0 },
   ],
   chunks: [
     { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
@@ -546,6 +554,28 @@ const errandGraph = writeResource({
       className: "CQuestRewardBlock",
       parent: 1,
       properties: [prop("rewardName", "CName", "fixture_errand_reward")],
+    },
+    // Quest 1 hands over the medal its scene's reward also gives, puts a lantern in the strongbox
+    // and a notice on the board, and plays the scene that gives the ring (tools/fixtures/quest-givers.ts).
+    scriptBlock(1, "AddItemQuest", [
+      param("targetTag", "CName", "PLAYER"),
+      param("itemName", "CName", "Fixture Medal"),
+      param("quantity", "Int32", 1),
+    ]),
+    scriptBlock(1, "AddItemQuest", [
+      param("targetTag", "CName", "fq_strongbox"),
+      param("itemName", "CName", "Fixture Lantern"),
+    ]),
+    // Arms a bandit with a halberd no bandit ever drops (tools/fixtures/inventories.ts).
+    scriptBlock(1, "AddItemQuest", [
+      param("targetTag", "CName", "fq_bandit"),
+      param("itemName", "CName", "Fixture Halberd"),
+    ]),
+    boardErrand(1, { key: "fixture_notice", added: "Fixture Notice" }),
+    {
+      className: "CQuestSceneBlock",
+      parent: 1,
+      properties: [prop("scene", "soft:CStoryScene", { import: 2 })],
     },
   ],
 });
@@ -710,6 +740,26 @@ const looseGraph = writeResource({
     { className: "CQuest", properties: [] },
     { className: "CQuestGraph", parent: 0, properties: [] },
     dynamicMappin(1, "fq_miller", true, "EDM_QuestAvailable"),
+    // A graph no quest plays hands Geralt a towel and a spear: an unnamed quest's.
+    scriptBlock(1, "AddItemQuestExt", [
+      param("targetTag", "CName", "PLAYER"),
+      param("items", "array:2,0,SItemExt", [
+        {
+          struct: [
+            prop("itemName", "SItemNameProperty", {
+              struct: [prop("itemName", "CName", "Fixture Towel")],
+            }),
+          ],
+        },
+        {
+          struct: [
+            prop("itemName", "SItemNameProperty", {
+              struct: [prop("itemName", "CName", "Fixture Spear")],
+            }),
+          ],
+        },
+      ]),
+    ]),
   ],
 });
 
