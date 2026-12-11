@@ -14,6 +14,7 @@ import { lootPart } from "./loot.ts";
 import { pinSymbolsPart } from "./pin-symbols.ts";
 import { pinsPart } from "./pins.ts";
 import { questsPart } from "./quests.ts";
+import { fixtureSaves } from "./save.ts";
 import { denseTilesPart, tilesPart } from "./tiles.ts";
 import { writeBundle } from "./write-bundle.ts";
 import { writeExecutable } from "./write-executable.ts";
@@ -82,7 +83,8 @@ function writeFile(file: string, bytes: Uint8Array): void {
 /**
  * Writes the fixture game root of `parts` to `outDir`: the bundles,
  * the texture cache, an obfuscated English table, a plain `ar` table with the
- * same strings, an executable whose build is `0.0.0.1`, and the marker file.
+ * same strings, an executable whose build is `0.0.0.1`, the fixture saves in `saves/`
+ * (`tools/fixtures/save.ts`) and the marker file.
  * Bundle entries and textures are sorted by path, strings by ID, keys by hash.
  *
  * Throws a plain `Error` naming `outDir`, and deletes nothing, when `outDir`
@@ -137,6 +139,7 @@ export function buildFixtureGame(
   );
   const [, x64Executable] = paths.executables;
   writeFile(x64Executable, writeExecutable(BUILD));
+  for (const save of fixtureSaves()) writeFile(join(outDir, "saves", save.name), save.bytes);
   writeFile(join(outDir, MARKER), new Uint8Array(0));
 }
 
