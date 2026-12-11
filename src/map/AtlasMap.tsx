@@ -84,9 +84,14 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
       view.setResolution(coverResolution(extent, size));
     }
     // Before the first frame, so the first `moveend` reports the URL's camera, not the default.
+    // Recorded as an echo so the effect below does not apply it again. On a cold load Follow
+    // starts in the same commit as that effect, and a second apply cancels its move.
     echoes.current = [];
     const camera = initialCamera();
-    if (camera !== undefined) applyCamera(view, camera);
+    if (camera !== undefined) {
+      applyCamera(view, camera);
+      echoes.current.push(camera);
+    }
     created.on("moveend", () => cameraChanged(readCamera(view)));
     // OpenLayers rebuilds its limits from the stored options when a zoom limit is set.
     created.on("change:size", () => {
