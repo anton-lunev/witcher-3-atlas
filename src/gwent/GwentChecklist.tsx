@@ -27,6 +27,7 @@ import { found, gwentProgressKey } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { FIELD_FRAME, FILTER_CHECK, FILTER_INPUT } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
+import { useTruncatedTitle } from "../ui/truncated-title.ts";
 import {
   cardLabels,
   cardName,
@@ -244,10 +245,20 @@ function CardFace(props: {
       <CardThumb file={props.card.picture?.small} />
       {/* 2 px on top centre the two lines on the art by their caps (docs/ui.md §6.23). */}
       <span className="grid min-w-0 pt-0.5">
-        <span className="truncate text-w3-title">{props.label}</span>
-        <span className={`truncate ${SUB}`}>{props.kinds}</span>
+        <CutLine text={props.label} className="text-w3-title" />
+        <CutLine text={props.kinds} className={SUB} />
       </span>
     </>
+  );
+}
+
+// The row's pin leaves a long line less room; its tooltip completes it.
+function CutLine(props: { readonly text: string; readonly className: string }): ReactNode {
+  const cut = useTruncatedTitle(props.text);
+  return (
+    <span ref={cut.ref} title={cut.title} className={`truncate ${props.className}`}>
+      {props.text}
+    </span>
   );
 }
 
