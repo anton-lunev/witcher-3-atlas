@@ -7,6 +7,15 @@ export const SAVE_FILE_LIMIT = 64 * 1024 * 1024;
 export const SAVE_HEADER_SIZE = 3084;
 export const SAVE_CHUNK_SIZE = 1_048_576;
 export const SAVE_CHUNK_LIMIT = 64;
+// Name indexes are u16, so a larger string table could not be addressed.
+export const SAVE_NAME_LIMIT = 0xffff;
+// 34 roots in the newest save.
+export const SAVE_ROOT_LIMIT = 1 << 10;
+// 89,823 variables in a 5.7 MB body; at that density a 64 MiB body holds about 1.05 million.
+export const SAVE_VARIABLE_LIMIT = 1 << 21;
+// Per list (journal, pin tags, containers, Gwent cards): the newest save's largest is 2,264, and
+// the atlas has about 57,726 save-tracked keys in all, so 131,072 leaves more than twice that.
+export const SAVE_LIST_LIMIT = 1 << 17;
 
 export interface SaveVersions {
   readonly saveVersion: number;
@@ -142,16 +151,19 @@ class SaveTree {
   readonly rootIndex: number;
   readonly #ids: ReadonlyMap<string, number>;
   readonly #sizes: ReadonlyMap<number, number>;
+  readonly #saveVersion: number;
 
-  constructor(body: Uint8Array) {
+  constructor(body: Uint8Array, saveVersion: number) {
     const reader = new SaveReader(body, SAVE_HEADER_SIZE);
     this.reader = reader;
+    this.#saveVersion = saveVersion;
     const end = body.length;
     reader.need(0, 22, "the body");
     reader.expect(end - 2, "SE");
     const variables = this.#offset(reader.u32(end - 6), end - 6);
     reader.expect(variables - 2, "SC");
     const count = reader.u32(variables);
+    limit(reader, count, SAVE_VARIABLE_LIMIT, "variables", variables);
     if (count * 8 !== end - 6 - (variables + 4)) {
       reader.fail(
         `the variable index lists ${count} variables in ${end - 10 - variables} bytes`,
@@ -167,6 +179,7 @@ class SaveTree {
     reader.expect(table, "NMMANU");
     const nameCount = reader.u32(table + 6);
     let at = table + 14;
+    limit(reader, nameCount, SAVE_NAME_LIMIT, "names", table + 6);
     if (nameCount > enod - at) {
       reader.fail(`the string table lists ${nameCount} names in ${enod - at} bytes`, table + 6);
     }
@@ -185,6 +198,7 @@ class SaveTree {
 
     reader.expect(rootIndex, "RB");
     const rootCount = reader.u32(rootIndex + 2);
+    limit(reader, rootCount, SAVE_ROOT_LIMIT, "roots", rootIndex + 2);
     if (rootCount * 6 > table - (rootIndex + 6)) {
       reader.fail(
         `the root index lists ${rootCount} roots in ${table - rootIndex - 6} bytes`,
@@ -207,6 +221,7 @@ class SaveTree {
       const offset = view.getUint32(entry, true) - SAVE_HEADER_SIZE;
       const size = view.getUint32(entry + 4, true);
       if (offset < 0 || offset + size > end) reader.fail("a variable lies outside the body", entry);
+      if (sizes.has(offset)) reader.fail("two variables share an offset", entry);
       sizes.set(offset, size);
     }
     this.#sizes = sizes;
@@ -300,7 +315,8 @@ class SaveTree {
   // A String's header has bit 7 set for one byte per character and the length in the low 7 bits.
   // Version 64 writes StringAnsi instead: a plain u8 length, and text that ends with a NUL.
   string(at: number): string {
-    const ansi = this.reader.is(at, "VL") && this.nameAt(at + 4) === "StringAnsi";
+    const ansi =
+      this.#saveVersion === 64 && this.reader.is(at, "VL") && this.nameAt(at + 4) === "StringAnsi";
     const { start, length } = this.value(at, ansi ? "StringAnsi" : "String");
     const header = this.reader.u8(start);
     if (!ansi && (header & 0x80) === 0)
@@ -309,7 +325,7 @@ class SaveTree {
     if (length !== 1 + count)
       this.reader.fail("a string's length disagrees with its record", start);
     const text = this.reader.text(start + 1, count, "a string");
-    return text.endsWith("\0") ? text.slice(0, -1) : text;
+    return ansi && text.endsWith("\0") ? text.slice(0, -1) : text;
   }
 
   guidAt(at: number): string {
@@ -343,6 +359,7 @@ class SaveTree {
     if (this.nameAt(sizeAt + 2) !== "Size")
       this.reader.fail("a list does not start with its Size", sizeAt);
     const count = this.reader.u32(this.fixed(sizeAt, "Uint32", 4));
+    limit(this.reader, count, SAVE_LIST_LIMIT, "items", sizeAt);
     const first = sizeAt + this.size(sizeAt);
     if (count * least > end - first) {
       this.reader.fail(`a list of ${count} items has only ${end - first} bytes`, sizeAt);
@@ -369,6 +386,11 @@ class SaveTree {
     if (field + 2 !== end) this.reader.fail(`a ${type} has bytes after its fields`, field);
     return fields;
   }
+}
+
+// Checked before the bytes, since a list of repeated entries compresses into a small file.
+function limit(reader: SaveReader, count: number, most: number, what: string, at: number): void {
+  if (count > most) reader.fail(`${count} ${what} exceed the limit of ${most}`, at);
 }
 
 function field(
@@ -503,6 +525,7 @@ function readContainers(tree: SaveTree): ReadonlyArray<SaveContainer> {
     reader.fail("the container stream's size disagrees with the index", stream);
   reader.expect(stream + 6, "SXAP");
   const count = reader.u32(stream + 22);
+  limit(reader, count, SAVE_LIST_LIMIT, "containers", stream + 22);
   const first = stream + 26;
   if (count * 19 > end - first)
     reader.fail(`the container list of ${count} has only ${end - first} bytes`, stream + 22);
@@ -550,8 +573,8 @@ function readTrackedQuest(tree: SaveTree): string | undefined {
   return text === "00000000-00000000-00000000-00000000" ? undefined : text;
 }
 
-export function readBody(body: Uint8Array): SaveBody {
-  const tree = new SaveTree(body);
+export function readBody(body: Uint8Array, saveVersion: number): SaveBody {
+  const tree = new SaveTree(body, saveVersion);
   const saveInfo = tree.requireRoot("saveInfo");
   const playthrough = tree.child(saveInfo, "playthroughId");
   const world = tree.requireChild(tree.requireRoot("worldInfo"), "world");

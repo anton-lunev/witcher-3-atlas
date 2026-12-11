@@ -37,11 +37,17 @@ export function decodeSave(bytes: Uint8Array): SaveDecodeResult {
     const versions = readVersions(body);
     const { saveVersion } = versions;
     if (!supported(saveVersion)) return unsupported(versions);
-    const save = readBody(body);
+    const save = readBody(body, saveVersion);
     if (save.playthrough === undefined) {
       // Version 64 from game version 18 has no playthrough ID, so a switch could not be detected.
       if (saveVersion === 64) return unsupported(versions);
       return new SaveReader(body, SAVE_HEADER_SIZE).fail("saveInfo has no playthroughId", 0);
+    }
+    if (!/^[0-9a-f]{16}$/.test(save.playthrough)) {
+      return new SaveReader(body, SAVE_HEADER_SIZE).fail(
+        "the playthroughId is not 16 hex digits",
+        0,
+      );
     }
     const { x, y, z, yaw, level } = save.player;
     const snapshot: SaveSnapshot = {

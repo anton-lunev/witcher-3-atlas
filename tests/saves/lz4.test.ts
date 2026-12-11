@@ -42,6 +42,10 @@ describe("each operation round-trips", () => {
     roundTrip([run(60_000, 11), run(5, 2), match(60_003, 32)]);
   });
 
+  test("a long match at an offset of at least its length, the copyWithin path", () => {
+    roundTrip([run(60_000, 11), run(5, 2), match(60_003, 100), run(2, 7)]);
+  });
+
   test.each([18, 19, 20, 274, 600])("a match of length %i", (length) => {
     roundTrip([run(40, 1), match(40, length), run(3, 4)]);
   });

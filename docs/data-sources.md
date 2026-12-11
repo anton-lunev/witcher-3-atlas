@@ -2453,7 +2453,7 @@ A block's children follow one another with no gap, so the decoder steps from a c
 - `Bool`, `Uint8`: 1 byte.
 - `Int32`, `Uint32`, `Float`: 4 bytes. `Uint64`: 8 bytes.
 - `String` (versions 66 and 68): a u8 header, then the bytes. Bit 7 set means one byte per character, and the low 7 bits are the length. No string the atlas reads lacks bit 7.
-- `StringAnsi` (version 64, in place of `String`): a u8 length, then the bytes, which end with a NUL. The NUL is stripped.
+- `StringAnsi` (version 64 only, in place of `String`): a u8 length, then the bytes, which end with a NUL. The NUL is stripped; a `String`'s bytes are kept as they are.
 - `CName` and enums: a u16 name index.
 - `CGUID`: 16 bytes, written in the atlas as four little-endian u32 in upper-case hex joined by `-`, the extractor's `readGuid` form.
 - `IdTag`: a u8 dynamic flag, then a `CGUID`.
@@ -2484,9 +2484,10 @@ The counts are from the newest save.
 - A file over 64 MiB (`SAVE_FILE_LIMIT`), a header size other than 3,084 (`SAVE_HEADER_SIZE`), a chunk count outside 1 to 64, a chunk over 1 MiB, a short chunk before the last, a wrong next-chunk offset, or bytes after the last chunk are corrupt.
 - Compressed sizes that add up to more than the bytes after the header give `truncated: true`, as does a file shorter than its header: a save still being written. Nothing else is truncated.
 - LZ4 fails on output past the declared size, on a block that ends early or decodes short, and on a match offset of 0 or one that reaches before the block's start.
-- Every stored file offset minus 3,084 must fall inside the body. The variable index must end exactly at end − 6.
+- Every stored file offset minus 3,084 must fall inside the body. The variable index must end exactly at end − 6, and no two variables may share an offset.
+- Counts have caps, checked before the bytes because a list of repeated entries compresses into a small file: names at most 65,535 (`SAVE_NAME_LIMIT`; name indexes are u16), roots at most 1,024 (`SAVE_ROOT_LIMIT`; 34 in the newest save), variables at most 2,097,152 (`SAVE_VARIABLE_LIMIT`; the newest save's density gives about 1.05 million in a 64 MiB body), and each journal, pin tag, container and Gwent list at most 131,072 (`SAVE_LIST_LIMIT`; the newest save's largest list is 2,264, and the atlas has about 57,726 keys a save can mark).
 - Every count is checked against the bytes left before the loop that reads it: names (1 byte each), roots (6), variables (8), journal entries (38), pin tags (8), containers (19) and Gwent cards (24). A list must end where its block ends.
-- A name index of 0 or past the string table, a value of an unexpected type, a journal status outside the four, a container flag other than 0 or 1 and a float that is not finite are corrupt.
+- A playthrough ID that is not 16 lower-case hex digits (all 51 decodable saves match), a name index of 0 or past the string table, a value of an unexpected type, `StringAnsi` outside version 64, a journal status outside the four, a container flag other than 0 or 1 and a float that is not finite are corrupt.
 - Save versions other than 64, 66 and 68 are `UnsupportedVersion`, and so is a version 64 save without `playthroughId`, with its game version: switch detection needs the ID.
 
 ### Measured
@@ -2501,7 +2502,7 @@ The counts are from the newest save.
 | 64 / 23 | 25 | Decoded |
 | 64 / 18 | 4 | `UnsupportedVersion` (no playthrough ID) |
 
-The newest save (a 1.5 MB file, a 5.7 MB body in 6 chunks) decodes in 21.5 ms median, about 7 ms of it LZ4. Over 10 runs of each of the 13 version 68 saves, the slowest run took 32.8 ms.
+The newest save (a 1.5 MB file, a 5.7 MB body in 6 chunks) decodes in about 20 ms median, about 7 ms of it LZ4. Over 10 runs of each of the 13 version 68 saves, the slowest run took 26.1 ms.
 
 ### Not verified
 

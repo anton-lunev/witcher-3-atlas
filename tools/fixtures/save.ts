@@ -5,9 +5,26 @@ import { compressLz4 } from "./lz4.ts";
 
 export type SaveFixtureStatus = "JS_Inactive" | "JS_Active" | "JS_Success" | "JS_Failed";
 
-// A damage the decoder must report: a string count larger than the bytes left, a pin Size larger
-// than the bytes left, or a record name index of 0 (on worldInfo/world).
-export type SaveFault = "none" | "string-count" | "pin-size" | "name-zero";
+// A damage the decoder must report. `StringCount` with `fill` pads the table with empty names up
+// to `count`, so the count fits the bytes; `NameZero` names worldInfo/world with index 0.
+export type SaveFault =
+  | { readonly _tag: "None" }
+  | { readonly _tag: "StringCount"; readonly count: number; readonly fill: boolean }
+  | { readonly _tag: "NameZero" }
+  | {
+      readonly _tag: "ListSize";
+      readonly list: "journal" | "known" | "cards";
+      readonly size: number;
+    }
+  | { readonly _tag: "ContainerCount"; readonly count: number }
+  | { readonly _tag: "RootCount"; readonly count: number }
+  | { readonly _tag: "VariableCount"; readonly count: number }
+  | { readonly _tag: "DuplicateVariable" };
+
+const NO_FAULT: SaveFault = { _tag: "None" };
+
+const listSize = (spec: SaveSpec, list: "journal" | "known" | "cards", size: number): number =>
+  spec.fault._tag === "ListSize" && spec.fault.list === list ? spec.fault.size : size;
 
 export interface SaveSpec {
   readonly saveVersion: number;
@@ -240,7 +257,9 @@ function worldStore(spec: SaveSpec, names: Names): Uint8Array {
 
 function containerStore(spec: SaveSpec): Uint8Array {
   return build((writer) => {
-    sxap(spec, writer).u32(spec.opened.length);
+    sxap(spec, writer).u32(
+      spec.fault._tag === "ContainerCount" ? spec.fault.count : spec.opened.length,
+    );
     for (const { guid, dynamic } of spec.opened)
       writer
         .u8(dynamic ? 1 : 0)
@@ -260,9 +279,10 @@ function cardsNode(
   name: string,
   item: string,
   cards: ReadonlyArray<readonly [number, number]>,
+  size: number,
 ): SaveNode {
   return block(name, [
-    sizeNode(cards.length),
+    sizeNode(size),
     ...cards.map(([card, copies]) =>
       block(item, [
         variable("cardIndex", "Int32", i32Value(card)),
@@ -286,7 +306,7 @@ function roots(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
     ]),
     block("CJournalManager", [
       block("JActiveEntries", [
-        sizeNode(spec.journal.length),
+        sizeNode(listSize(spec, "journal", spec.journal.length)),
         ...spec.journal.map(({ path, status }) =>
           block("SJournalEntryStatus", [
             block(
@@ -305,21 +325,26 @@ function roots(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
     ]),
     block("CWitcherJournalManager", [block("JTrackedQuest", [variable("guid", "CGUID", tracked)])]),
     block("CCommonMapManager", [
-      tagsNode(
-        names,
-        "KnownMapPinTags",
-        spec.known,
-        spec.known.length + (spec.fault === "pin-size" ? 1_000_000 : 0),
-      ),
+      tagsNode(names, "KnownMapPinTags", spec.known, listSize(spec, "known", spec.known.length)),
       tagsNode(names, "DiscoveredMapPinTags", spec.discovered, spec.discovered.length),
       tagsNode(names, "DisabledMapPinTags", spec.disabled, spec.disabled.length),
     ]),
     block("CR4GwintManager", [
-      cardsNode("SBCollectionCardSize", "SBCollectionCard", spec.cards),
-      cardsNode("SBLeaderCollectionCardSize", "SBLeaderCollectionCard", spec.leaderCards),
+      cardsNode(
+        "SBCollectionCardSize",
+        "SBCollectionCard",
+        spec.cards,
+        listSize(spec, "cards", spec.cards.length),
+      ),
+      cardsNode(
+        "SBLeaderCollectionCardSize",
+        "SBLeaderCollectionCard",
+        spec.leaderCards,
+        spec.leaderCards.length,
+      ),
     ]),
     block("worldInfo", [
-      spec.fault === "name-zero" && world.kind === "VL" ? { ...world, nameId: 0 } : world,
+      spec.fault._tag === "NameZero" && world.kind === "VL" ? { ...world, nameId: 0 } : world,
     ]),
     block("ContainerManagerSaveInfo", [{ kind: "SS", payload: containerStore(spec) }]),
     block("universe", [
@@ -382,15 +407,18 @@ export function writeBody(spec: SaveSpec): Uint8Array {
   });
 
   const rootIndex = writer.length;
-  writer.ascii("RB").u32(rootOffsets.length);
+  writer.ascii("RB").u32(spec.fault._tag === "RootCount" ? spec.fault.count : rootOffsets.length);
   for (const [name, at] of rootOffsets) writer.u16(name).u32(HEADER_SIZE + at);
 
   const table = writer.length;
   writer
     .ascii("NMMANU")
-    .u32(spec.fault === "string-count" ? 0x7fff_ffff : names.list.length)
+    .u32(spec.fault._tag === "StringCount" ? spec.fault.count : names.list.length)
     .u32(0);
   for (const name of names.list) writer.u8(name.length).ascii(name);
+  if (spec.fault._tag === "StringCount" && spec.fault.fill) {
+    writer.bytes(new Uint8Array(Math.max(0, spec.fault.count - names.list.length)));
+  }
   writer.u32(0);
 
   writer
@@ -399,8 +427,10 @@ export function writeBody(spec: SaveSpec): Uint8Array {
     .u32(HEADER_SIZE + rootIndex);
   writer.ascii("SC");
   const variables = writer.length;
-  writer.u32(index.length);
-  for (const [at, size] of index) writer.u32(HEADER_SIZE + at).u32(size);
+  const entries =
+    spec.fault._tag === "DuplicateVariable" ? [...index, ...index.slice(0, 1)] : index;
+  writer.u32(spec.fault._tag === "VariableCount" ? spec.fault.count : entries.length);
+  for (const [at, size] of entries) writer.u32(HEADER_SIZE + at).u32(size);
   writer.u32(HEADER_SIZE + variables).ascii("SE");
   return writer.done();
 }
@@ -463,7 +493,7 @@ export const FIXTURE_SAVE: SaveSpec = {
   leaderCards: [[1001, 1]],
   trackedQuest: "00000001-00000002-00000003-00000004",
   padding: 0,
-  fault: "none",
+  fault: NO_FAULT,
 };
 
 export function fixtureSaves(): ReadonlyArray<{

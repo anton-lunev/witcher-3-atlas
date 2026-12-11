@@ -1,8 +1,19 @@
 import { describe, expect, test } from "vitest";
 import type { CorruptSave, SaveDecodeResult } from "../../src/data/schema.ts";
 import { decodeSave } from "../../src/saves/decode.ts";
-import { SAVE_HEADER_SIZE } from "../../src/saves/formats/sav3.ts";
-import { type SaveSpec, fixtureSaves, writeSave } from "../../tools/fixtures/save.ts";
+import {
+  SAVE_HEADER_SIZE,
+  SAVE_LIST_LIMIT,
+  SAVE_NAME_LIMIT,
+  SAVE_ROOT_LIMIT,
+  SAVE_VARIABLE_LIMIT,
+} from "../../src/saves/formats/sav3.ts";
+import {
+  type SaveFault,
+  type SaveSpec,
+  fixtureSaves,
+  writeSave,
+} from "../../tools/fixtures/save.ts";
 
 const GROUP = "1A2B3C4D-00000001-00000002-00000003";
 const QUEST = "51E57000-00000001-00000002-00000003";
@@ -37,7 +48,7 @@ const SPEC: SaveSpec = {
   leaderCards: [[1001, 1]],
   trackedQuest: QUEST,
   padding: 0,
-  fault: "none",
+  fault: { _tag: "None" },
 };
 
 const SNAPSHOT = {
@@ -173,14 +184,79 @@ describe("a damaged save is corrupt", () => {
     expect(error).toMatchObject({ offset: at, reason, truncated: false });
   });
 
-  test.each([
-    ["string-count", /^the string table lists 2147483647 names in \d+ bytes$/],
-    ["pin-size", /^a list of 1000002 items has only 16 bytes$/],
-    ["name-zero", /^the name index 0 is outside the string table$/],
-  ] as const)("the fault %s", (fault, reason) => {
+  test("a chunk whose compressed bytes stop early, with consistent sizes, fails in LZ4", () => {
+    const whole = writeSave(SPEC);
+    const bytes = whole.slice(0, whole.length - 5);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(16, view.getUint32(16, true) - 5, true);
+    const error = corrupt(decodeSave(bytes));
+    expect(error).toMatchObject({
+      reason: "the LZ4 block ends inside a literal run",
+      truncated: false,
+    });
+  });
+
+  test.each<readonly [string, SaveFault, RegExp]>([
+    [
+      "a string count larger than the bytes left",
+      { _tag: "StringCount", count: 60_000, fill: false },
+      /^the string table lists 60000 names in \d+ bytes$/,
+    ],
+    [
+      "a pin Size larger than the bytes left",
+      { _tag: "ListSize", list: "known", size: 1002 },
+      /^a list of 1002 items has only 16 bytes$/,
+    ],
+    ["a name index of 0", { _tag: "NameZero" }, /^the name index 0 is outside the string table$/],
+    [
+      "two variables at one offset",
+      { _tag: "DuplicateVariable" },
+      /^two variables share an offset$/,
+    ],
+    [
+      "65,536 names that fit in the bytes",
+      { _tag: "StringCount", count: SAVE_NAME_LIMIT + 1, fill: true },
+      /^65536 names exceed the limit of 65535$/,
+    ],
+    [
+      "a journal over the list limit",
+      { _tag: "ListSize", list: "journal", size: SAVE_LIST_LIMIT + 1 },
+      /^131073 items exceed the limit of 131072$/,
+    ],
+    [
+      "pin tags over the list limit",
+      { _tag: "ListSize", list: "known", size: SAVE_LIST_LIMIT + 1 },
+      /^131073 items exceed the limit of 131072$/,
+    ],
+    [
+      "Gwent cards over the list limit",
+      { _tag: "ListSize", list: "cards", size: SAVE_LIST_LIMIT + 1 },
+      /^131073 items exceed the limit of 131072$/,
+    ],
+    [
+      "containers over the list limit",
+      { _tag: "ContainerCount", count: SAVE_LIST_LIMIT + 1 },
+      /^131073 containers exceed the limit of 131072$/,
+    ],
+    [
+      "roots over their limit",
+      { _tag: "RootCount", count: SAVE_ROOT_LIMIT + 1 },
+      /^1025 roots exceed the limit of 1024$/,
+    ],
+    [
+      "variables over their limit",
+      { _tag: "VariableCount", count: SAVE_VARIABLE_LIMIT + 1 },
+      /^2097153 variables exceed the limit of 2097152$/,
+    ],
+  ])("%s", (_, fault, reason) => {
     const error = corrupt(decodeSave(writeSave({ ...SPEC, fault })));
     expect(error.reason).toMatch(reason);
     expect(error.truncated).toBe(false);
     expect(error.offset).toBeGreaterThan(SAVE_HEADER_SIZE);
+  });
+
+  test("a playthrough ID that is not 16 hex digits", () => {
+    const error = corrupt(decodeSave(writeSave({ ...SPEC, playthrough: "not-a-playthrough" })));
+    expect(error.reason).toBe("the playthroughId is not 16 hex digits");
   });
 });
