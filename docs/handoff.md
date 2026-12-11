@@ -59,10 +59,8 @@ Nothing below is decided. Ask the owner.
 - Gwent card labels are the game strings "Unit Card Combat Row/Strength/Special Ability". Shorten (English only) or keep?
 - Item names ending in "- untranslated" (4 Ofieri diagrams). Hide the suffix?
 - 35 items without a name string show their ID ("Guard Lvl1 A Armor 1"). Hide the name, or use a kind word?
-- 7 "other" containers once titled "Treasure Chest" (one a casino casket) now show the kind word. Keep or restore?
 - Kaer Trolde armorer: the atlas reads it as no merchant; needs an in-game check.
 - Unreached quest steps listed apart under "Order not known" (needs a schema flag).
-- "hive" as a search word.
 - Push, the Worker name, deploy and the first CI run. Never run `wrangler deploy` or log in to Cloudflare without the owner.
 
 ### Unmerged branches

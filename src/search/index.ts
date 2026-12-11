@@ -85,6 +85,11 @@ interface SearchDocument {
 
 type Giving = "sold" | "won" | "found" | "picked";
 
+// Extra search words per pin type, English only; other locales fall back to it.
+const PIN_SEARCH_WORDS = new Map<string, () => string>([
+  ["Beehive", () => i18next.t("search.words.beehive")],
+]);
+
 const QUEST_TYPES = {
   main: "quests.type.main",
   secondary: "quests.type.secondary",
@@ -199,14 +204,11 @@ class MiniSearchIndex implements SearchIndex {
     return told.length === 0 ? undefined : told.join(", ");
   }
 
-  // The game names a beehive pin by its honeycomb; "Beehive" finds it too but never shows.
+  // Words that find a pin without showing on its row, such as "hive" for a pin the game names by its honeycomb.
   #spotAliases(spot: SearchSpot): string | undefined {
     const kind = this.#spotKind(spot);
-    const hive =
-      spot._tag === "Pin" && spot.pinType === "Beehive"
-        ? i18next.t("catalog.kind.beehive")
-        : undefined;
-    return [kind, hive].filter((part) => part !== undefined).join(", ") || undefined;
+    const words = spot._tag === "Pin" ? PIN_SEARCH_WORDS.get(spot.pinType)?.() : undefined;
+    return [kind, words].filter((part) => part !== undefined).join(", ") || undefined;
   }
 
   #kindName(pinType: string): string {
