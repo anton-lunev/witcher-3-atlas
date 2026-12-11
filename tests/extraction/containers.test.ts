@@ -136,7 +136,7 @@ test("the notable chest has N1 with its relic and quest item, N3 from the treasu
     className: "W3AnimatedContainer",
     kind: "chest",
     position: { x: 60, y: -40, z: 2 },
-    template: 7,
+    template: 8,
     notable: [
       {
         _tag: "GuaranteedTreasure",
@@ -158,7 +158,7 @@ test("the notable chest has N1 with its relic and quest item, N3 from the treasu
     pins: ["fixture-land/TreasureHuntMappin/fixture_treasure"],
     source: { layer: 1, chunk: 5 },
   });
-  expect(containers.templates[7]?.path).toBe("fixtures/containers/treasure_chest.w2ent");
+  expect(containers.templates[8]?.path).toBe("fixtures/containers/treasure_chest.w2ent");
 });
 
 test("the sack is not notable, the diagram chest has N1 and N2, and in a quest layer a relic counts but a quest item alone does not (C1)", () => {
@@ -633,4 +633,79 @@ test("an Abandoned Site or Hanse Base pin owns only a container with treasure ev
   const base = feature("Hideout", "fixture_base", 63, -40);
   const { file: junkOnly } = await buildWith([placement("11")], [base]);
   expect(junkOnly.containers.map((entry) => entry.pins)).toEqual([undefined]);
+});
+
+const ownersOf = async (
+  pins: ReadonlyArray<Feature>,
+  placements: ReadonlyArray<ReturnType<typeof placement>>,
+) => {
+  const file = await withStageContext({}, (context) => {
+    const written = buildContainers(
+      context,
+      region,
+      join(context.dataDir, "regions", "fixture-land"),
+      placements,
+      { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
+      pins,
+      undefined,
+      lootIndex,
+      collector.layerHashes,
+    );
+    return Schema.decodeUnknownSync(ContainersFile)(
+      readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
+    );
+  });
+  return new Map(file.containers.map((entry) => [entry.id.slice(-2), entry]));
+};
+
+test("a monster nest is a container of kind other, and the nest pin on it owns it without a second pin", async () => {
+  expect(placement("18").className).toBe("CMonsterNestEntity");
+  const nest = row("18");
+  expect(nest.kind).toBe("other");
+  expect(nest.pins).toBeUndefined();
+  // The pin stands 0.003 m off the nest, as the game's nest pins do (at most 0.007 m).
+  const owned = await ownersOf(
+    [feature("MonsterNest", "fixture_nest", -20.003, 60)],
+    [placement("18"), placement("11")],
+  );
+  expect(owned.get("18")?.pins).toEqual(["fixture-land/MonsterNest/fixture_nest"]);
+  expect(owned.get("18")?.notable).toEqual([
+    { _tag: "PinnedByGame", featureId: "fixture-land/MonsterNest/fixture_nest", distance: 0.003 },
+  ]);
+  expect(owned.get("11")?.pins).toBeUndefined();
+});
+
+test("a nest pin owns only a nest within a metre: a sack beside it is never taken, nor a nest 2 m off", async () => {
+  // The sack is 1 m from the pin and the nest 2 m: the pin owns neither.
+  const none = await ownersOf(
+    [feature("MonsterNest", "quest_rat_nest", 59, -40)],
+    [
+      placement("11"),
+      { ...placement("18"), position: Schema.decodeSync(WorldPosition)({ x: 61, y: -40, z: 2 }) },
+    ],
+  );
+  expect([...none.values()].flatMap((entry) => entry.pins ?? [])).toEqual([]);
+  // An infested vineyard stands on its nest the same way.
+  const vineyard = await ownersOf(
+    [feature("InfestedVineyard", "fixture_vineyard", -20, 60.5)],
+    [placement("18")],
+  );
+  expect(vineyard.get("18")?.pins).toEqual(["fixture-land/InfestedVineyard/fixture_vineyard"]);
+});
+
+test("a treasure pin never takes a nest, even the nearest container", async () => {
+  const owned = await ownersOf(
+    [feature("BossAndTreasure", "fixture_boss", -20, 61)],
+    [placement("18"), placement("10")],
+  );
+  expect(owned.get("18")?.pins).toBeUndefined();
+  expect(owned.get("10")?.pins).toBeUndefined();
+});
+
+test("the discoverable player stash is a treasure pin like the plain one", async () => {
+  const owned = await ownersOf(
+    [feature("PlayerStashDiscoverable", "fixture_stash", 60.1, -40)],
+    [placement("10")],
+  );
+  expect(owned.get("10")?.pins).toEqual(["fixture-land/PlayerStashDiscoverable/fixture_stash"]);
 });

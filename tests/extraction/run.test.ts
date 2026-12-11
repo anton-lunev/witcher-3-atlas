@@ -472,8 +472,8 @@ test("the coverage report counts every family", () => {
     // hanging hive by its GUID and the standing one 0.1 m away.
     {
       family: "containers",
-      found: 15,
-      emitted: 12,
+      found: 16,
+      emitted: 13,
       skipped: [
         { reason: "less than 0.2 m from a hollow tree or beehive of its kind", count: 1 },
         { reason: "no-loot-param", count: 1 },
@@ -483,8 +483,8 @@ test("the coverage report counts every family", () => {
     {
       family: "containers",
       region: "fixture-land",
-      found: 15,
-      emitted: 12,
+      found: 16,
+      emitted: 13,
       skipped: [
         { reason: "less than 0.2 m from a hollow tree or beehive of its kind", count: 1 },
         { reason: "no-loot-param", count: 1 },
