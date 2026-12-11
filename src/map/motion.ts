@@ -25,16 +25,17 @@ export function zoomBy(view: View, delta: 1 | -1): void {
   if (base === undefined) return;
   const zoom = view.getConstrainedZoom(base + delta, delta);
   if (zoom === undefined) return;
-  const current = view.getZoom();
-  if (zoom === current && !view.getAnimating()) return;
+  // At the limit, or already heading there: an in-flight pan carries on.
+  if (zoom === base) return;
   view.cancelAnimations();
   if (prefersReducedMotion()) {
     zoomTargets.delete(view);
     view.setZoom(zoom);
   } else {
     zoomTargets.set(view, zoom);
-    view.animate({ zoom, duration: ZOOM_DURATION_MS, easing: easeOut }, (completed) => {
-      if (completed && zoomTargets.get(view) === zoom) zoomTargets.delete(view);
+    // Cancelled too: a later zoom stacks onto where the view stopped, not onto this target.
+    view.animate({ zoom, duration: ZOOM_DURATION_MS, easing: easeOut }, () => {
+      if (zoomTargets.get(view) === zoom) zoomTargets.delete(view);
     });
   }
 }

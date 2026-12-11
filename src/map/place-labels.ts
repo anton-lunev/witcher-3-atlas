@@ -32,6 +32,7 @@ import {
   yieldsToName,
   clusterFeatures,
 } from "./features.ts";
+import { ZoomFrozenLayer } from "./zoom-frozen-layer.ts";
 import { imageBox, LABEL_ROOM, type LabelSide, type RestingBox } from "./symbols.ts";
 
 export const PLACE_LABEL_OVERLAY = "place-labels";
@@ -444,9 +445,10 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       .sort((a, b) => ranked(a.place.feature, b.place.feature));
     const others = close
       ? candidates.filter(
-          ({ place }) =>
+          ({ pin, place }) =>
             !isFastTravel(place.feature.pinType) &&
-            !place.active &&
+            // A hovered name keeps its resting side: unhover reuses this plan.
+            (!place.active || pin === layerHovered(pins)) &&
             !suppressed.has(place.feature.id),
         )
       : [];
@@ -515,15 +517,14 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   const ownLayer = (place: Place): NameLayer =>
     place.active ? "lit" : isFastTravel(place.feature.pinType) ? "over" : "under";
   const layerOf = (kind: NameLayer): VectorLayer<VectorSource> => {
-    const layer = new VectorLayer({
+    const layer = new ZoomFrozenLayer({
       source: sourceByKind(kind),
       zIndex: Z[kind],
       properties: { overlay: PLACE_LABEL_OVERLAY },
       // One group: names under the pins give way to the names over them.
       declutter: "place-names",
-      // Existing label sprites stay crisp while transformed during zoom animations; rebuilding only on rest avoids sorting every pin per zoom frame.
+      // A zoom animating keeps the names as drawn; they are placed once it lands.
       updateWhileInteracting: true,
-      updateWhileAnimating: false,
       renderBuffer: PIN_RENDER_BUFFER,
       // OpenLayers maxResolution is exclusive; ordinary names appear at resolution <= MAX_RESOLUTION.
       ...(kind === "under" ? { maxResolution: MAX_RESOLUTION + 1e-9 } : {}),
@@ -581,20 +582,6 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   };
   // Hover moves at most one pin onto or off `lit` without changing the resting placement plan.
   const restyle = () => {
-    const dataVersion = layerDataVersion(pins);
-    if (dataVersion !== lastDataVersion) {
-      lastDataVersion = dataVersion;
-      lastHovered = undefined;
-      hoverInvalidated = false;
-      invalidate();
-      return;
-    }
-    if (glideHidden && !pinsGliding(pins)) {
-      glideHidden = false;
-      under.changed();
-      over.changed();
-      lit.changed();
-    }
     const hoveredPin = layerHovered(pins);
     const nextPlace = hoveredPin instanceof OlFeature ? placeOf(pins, hoveredPin) : undefined;
     const next:
@@ -607,6 +594,21 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
             id: nextPlace.feature.id,
             layer: isFastTravel(nextPlace.feature.pinType) ? "over" : "under",
           };
+    const dataVersion = layerDataVersion(pins);
+    if (dataVersion !== lastDataVersion) {
+      lastDataVersion = dataVersion;
+      // The sources are filled again with the hovered pin on `lit`, so unhover must move it back.
+      lastHovered = next;
+      hoverInvalidated = false;
+      invalidate();
+      return;
+    }
+    if (glideHidden && !pinsGliding(pins)) {
+      glideHidden = false;
+      under.changed();
+      over.changed();
+      lit.changed();
+    }
     const prev = lastHovered;
     lastHovered = next;
     if (prev?.id === next?.id) return;

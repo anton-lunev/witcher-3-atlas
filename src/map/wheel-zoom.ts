@@ -4,6 +4,7 @@ import Interaction from "ol/interaction/Interaction";
 import type MapBrowserEvent from "ol/MapBrowserEvent";
 import type OlMap from "ol/Map";
 import { clamp } from "ol/math";
+import type { Pixel } from "ol/pixel";
 import type View from "ol/View";
 import { prefersReducedMotion, ZOOM_DURATION_MS } from "./motion.ts";
 
@@ -24,6 +25,8 @@ export class WheelZoom extends Interaction {
   private lastEventTime = 0;
   private trackpadTimer: ReturnType<typeof setTimeout> | undefined;
   private pendingZoom: number | undefined;
+  private lastDelta = 0;
+  private lastPixel: Pixel = [0, 0];
 
   override setMap(map: OlMap | null): void {
     if (map === null) this.clearTrackpad();
@@ -51,7 +54,14 @@ export class WheelZoom extends Interaction {
       this.trackpadTimer = undefined;
       this.mode = undefined;
       const currentMap = this.getMap();
-      if (currentMap !== null) currentMap.getView().endInteraction();
+      if (currentMap === null) return;
+      // As MouseWheelZoom ends it: a constrained view settles toward the last notch, about the pointer.
+      const settling = currentMap.getView();
+      settling.endInteraction(
+        settling.getConstrainResolution() ? 100 : undefined,
+        Math.sign(this.lastDelta),
+        currentMap.getCoordinateFromPixel(this.lastPixel),
+      );
     }, TRACKPAD_IDLE_MS);
   }
 
@@ -69,6 +79,8 @@ export class WheelZoom extends Interaction {
     const map = mapBrowserEvent.map;
     const view = map.getView();
     const anchor = map.getCoordinateFromPixel(mapBrowserEvent.pixel);
+    this.lastDelta = delta;
+    this.lastPixel = mapBrowserEvent.pixel;
     const isPinch = original.ctrlKey;
     const now = Date.now();
     if (this.mode === undefined || now - this.lastEventTime > TRACKPAD_GAP_MS) {
