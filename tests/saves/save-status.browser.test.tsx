@@ -53,9 +53,10 @@ beforeEach(async () => {
   await prepare();
   await resetSaves();
 });
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
   restoreUrl();
+  await resetSaves();
 });
 
 const settings = () => page.getByRole("dialog", { name: en.progress.title });
@@ -336,7 +337,21 @@ test("Show only what my save knows hides the activity pins the save has no tag f
     writeSaveSource(saveSource({ knownTags: ["fixture_known_camp"], journalQuests: [] })),
   );
   const stub = folderStub({ _tag: "Unsupported" });
+  await page.viewport(1440, 900);
   await open("/fixture-land", stub);
+  await expect.element(page.getByRole("checkbox", { name: en.save.onlyKnown })).toBeVisible();
+  // Its longer label once widened the first column and laid Guide links over Hide found.
+  const guide = page
+    .getByRole("button", { name: en.guides.settings })
+    .element()
+    .getBoundingClientRect();
+  const hide = page
+    .getByRole("checkbox", { name: en.progress.hideFound })
+    .element()
+    .closest("label");
+  if (hide === null) throw new Error("No Hide found row");
+  expect(guide.right).toBeLessThanOrEqual(hide.getBoundingClientRect().left + 0.5);
+  expect(guide.width).toBeGreaterThan(60);
   const before = document.body.textContent?.match(/(\d+) of (\d+) shown/u);
   if (before === null || before === undefined) throw new Error("No pin count");
   const [visible, total] = [Number(before[1]), Number(before[2])];
@@ -364,15 +379,26 @@ test("Forget save progress clears the save source and keeps the manual marks", a
   await expect.element(picker(true)).not.toBeInTheDocument();
 });
 
-test("importing a save sends nothing over the network", async () => {
+test("importing a save sends nothing over the network", { timeout: 45_000 }, async () => {
   // The real folder service and decoder worker, with the generated version 68 fixture.
   await openApp("/fixture-land", AtomRegistry.make());
   await expect.element(counted()).toBeVisible();
   await openSettings();
   await expect.element(settings().getByRole("button", { name: en.save.import })).toBeVisible();
   // The join's atlas files and the worker load while the dialog opens, before a file is chosen.
-  await quiet();
-  await quiet();
+  // The dev server hands the worker its modules one by one, slower on a cold cache: wait for the last.
+  let seen = -1;
+  await expect
+    .poll(
+      () => {
+        const count = performance.getEntriesByType("resource").length;
+        const settled = count === seen;
+        seen = count;
+        return settled;
+      },
+      { interval: 750, timeout: 20_000 },
+    )
+    .toBe(true);
   const fetchSpy = vi.spyOn(globalThis, "fetch");
   fetchSpy.mockClear();
   const xhr = vi.spyOn(XMLHttpRequest.prototype, "open");

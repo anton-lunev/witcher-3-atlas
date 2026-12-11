@@ -110,7 +110,8 @@ export function MapFilters(props: {
             <span>{t("progress.hideFound")}</span>
           </label>
           {saveActive ? (
-            <label className={LEGEND_CHECK_ROW}>
+            // Its own row: in the auto column its longer label would squeeze Guide links.
+            <label className={`${LEGEND_CHECK_ROW} lg:col-span-full`}>
               <GameCheckbox
                 checked={filters.onlyKnown === true}
                 onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
