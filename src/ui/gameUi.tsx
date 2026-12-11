@@ -40,6 +40,12 @@ export function installGameUi(
   for (const { name, file: path } of file.bitmaps) {
     root.style.setProperty(`--w3-bitmap-${kebab(name)}`, `url("${base}${path}")`);
   }
+  for (const symbol of file.symbols) {
+    root.style.setProperty(
+      `--w3-symbol-${kebab(symbol.name)}`,
+      `url("${base}${artFile(symbol.files, pixelRatio)}")`,
+    );
+  }
 }
 
 export interface GameSymbols {

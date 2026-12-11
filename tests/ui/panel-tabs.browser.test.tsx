@@ -1,0 +1,89 @@
+/// <reference types="@vitest/browser-playwright" />
+import { Schema } from "effect";
+import { useState, type ReactNode } from "react";
+import { afterEach, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-react";
+import { UiElementsFile } from "../../src/data/schema.ts";
+import { i18nReady } from "../../src/i18n/i18n.ts";
+import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import "../../src/index.css";
+import type { LeftTab } from "../../src/state/preferences.ts";
+import { installGameUi } from "../../src/ui/gameUi.tsx";
+import { LeftPanel } from "../../src/ui/MapPanels.tsx";
+
+const band = (ratio: number) => `data/ui/tabSelectedBand.000000000000000${ratio}.svg`;
+const FILE = Schema.decodeSync(UiElementsFile)({
+  sources: [],
+  frames: [],
+  symbols: [
+    { name: "tabSelectedBand", files: [band(1), band(2), band(3)], width: 122, height: 77 },
+  ],
+  bitmaps: [],
+});
+const root = document.documentElement;
+
+afterEach(() => {
+  for (const name of [...root.style]) root.style.removeProperty(name);
+});
+
+function Harness(): ReactNode {
+  const [tab, setTab] = useState<LeftTab>("filters");
+  const [open, setOpen] = useState(true);
+  return (
+    <div className="w-112">
+      <LeftPanel
+        value={tab}
+        open={open}
+        onChoose={(next) => {
+          if (next === tab && open) setOpen(false);
+          else {
+            setTab(next);
+            setOpen(true);
+          }
+        }}
+        filters={<p>filters</p>}
+        quests={<p>quests</p>}
+        gwent={<p>gwent</p>}
+        listClassName=""
+        panelClassName=""
+      />
+    </div>
+  );
+}
+
+const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
+const boxes = () =>
+  tabs().map((tab) => {
+    const { x, width } = tab.getBoundingClientRect();
+    return [x, width];
+  });
+
+test("the left panel's tabs keep equal fixed boxes, draw the game's band without a pulse and show no arrow", async () => {
+  await i18nReady;
+  installGameUi(FILE, root, 1, "/");
+  const view = await render(<Harness />);
+  const filters = page.getByRole("tab", { name: en.filters.heading });
+  const quests = page.getByRole("tab", { name: en.quests.heading });
+  await expect.element(filters).toHaveAttribute("aria-expanded", "true");
+  const first = boxes();
+  expect(new Set(first.map(([, width]) => width)).size).toBe(1);
+  expect(document.querySelector('[role="tab"] svg')).toBeNull();
+
+  const before = getComputedStyle(filters.element(), "::before");
+  expect(before.borderImageSource).toBe(`url("${location.origin}/${band(1)}")`);
+  for (const tab of tabs()) {
+    for (const pseudo of [null, "::before", "::after"]) {
+      expect(getComputedStyle(tab, pseudo).animationName).toBe("none");
+    }
+  }
+  expect(getComputedStyle(quests.element(), "::before").borderImageSource).toBe("none");
+
+  await userEvent.click(quests);
+  await expect.element(quests).toHaveAttribute("aria-selected", "true");
+  expect(boxes()).toEqual(first);
+  await userEvent.click(quests);
+  await expect.element(quests).toHaveAttribute("aria-expanded", "false");
+  expect(boxes()).toEqual(first);
+  await view.unmount();
+});
