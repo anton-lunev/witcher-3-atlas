@@ -8,8 +8,8 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { HIGHLIGHT_PIN_LAYER_Z } from "../../src/map/layer-order.ts";
 import { knownBestiaryAtom } from "../../src/saves/save-view.ts";
 import { param, prepare } from "../agent/fixture.ts";
-import { atRest, fill, quiet, serve } from "../browser.ts";
-import { inOpenMap, openApp, restoreUrl } from "../open-app.ts";
+import { atRest, fill, layerOf, quiet, serve } from "../browser.ts";
+import { inOpenMap, map, openApp, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
 import { BESTIARY_BROWSER_FILES } from "./browser-fixture.ts";
 import { bestiary, DROWNERS, NEST, WOLF } from "./data.ts";
@@ -258,4 +258,38 @@ test("the view's Copy link sits in the header beside its ×, and Show all on the
   within(Math.abs(c!.right - x!.left));
   expect(f!.top).toBeGreaterThan(title!.bottom);
   expect(f!.top).toBeGreaterThanOrEqual(c!.bottom - 0.5 - 6);
+});
+
+test.each([
+  [1440, 900],
+  [390, 844],
+])("fitting a monster near the northwest edge covers the map at %i × %i", async (width, height) => {
+  const path = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
+  const manifest = (BESTIARY_BROWSER_FILES as Record<string, object>)[path];
+  const bounds = { minX: -680, minY: -1748, maxX: 1368, maxY: 300 };
+  const layers = ["regional", "outdoor"].map((kind) => ({
+    ...layerOf(kind),
+    origin: { x: bounds.minX, y: bounds.maxY },
+    tileSize: 512,
+    resolutions: [2, 1],
+    levels: [1, 3].map((max, z) => ({ z, minX: 0, minY: 0, maxX: max, maxY: max, absent: [] })),
+  }));
+  serve({ ...BESTIARY_BROWSER_FILES, [path]: { ...manifest, bounds, layers } });
+  await page.viewport(width, height);
+  const added = vi.spyOn(OlMap.prototype, "addLayer");
+  await openApp(`/fixture-land?monster=${WOLF}`);
+  await expect.element(page.getByRole("button", { name: en.monster.view.fit })).toBeVisible();
+  const target = map().element();
+  const mapOfRegion = () =>
+    added.mock.contexts.find(
+      (each): each is OlMap => each instanceof OlMap && each.getTargetElement() === target,
+    );
+  await expect.poll(mapOfRegion).toBeDefined();
+  const atlas = mapOfRegion()!;
+  await expect
+    .poll(() => inOpenMap(120, -40) && !atlas.getView().getAnimating() && param("res") === "0.5")
+    .toBe(true);
+  const [left, top] = atlas.getPixelFromCoordinate([bounds.minX, bounds.maxY])!;
+  const [right, bottom] = atlas.getPixelFromCoordinate([bounds.maxX, bounds.minY])!;
+  expect(Math.max(left!, top!, width - right!, height - bottom!)).toBeLessThanOrEqual(0.5);
 });

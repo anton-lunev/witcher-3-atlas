@@ -52,15 +52,21 @@ export function LanguageSwitch(props: {
           aria-busy={pending !== undefined}
           className={`${props.triggerClassName ?? NOTICE_TRIGGER} pointer-events-auto aria-busy:text-w3-muted`}
         >
-          {/* The globe sits in the text's own line: as a flex item of its own it would take the
+          {props.triggerClassName === undefined ? (
+            <>
+              {/* The globe sits in the text's own line: as a flex item of its own it would take the
               trigger's baseline from the notice's text line, 2 px off. */}
-          <span>
-            <GlobeIcon aria-hidden="true" className="mr-0.5 inline size-3 align-text-bottom" />
-            <span lang={shown} className={props.triggerClassName === undefined ? "underline" : ""}>
-              {localeName(shown)}
-            </span>
-          </span>
-          <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0" />
+              <span>
+                <GlobeIcon aria-hidden="true" className="mr-0.5 inline size-3 align-text-bottom" />
+                <span lang={shown} className="underline">
+                  {localeName(shown)}
+                </span>
+              </span>
+              <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0" />
+            </>
+          ) : (
+            <GlobeIcon aria-hidden="true" className="size-5" />
+          )}
         </MenuTrigger>
         <MenuContent
           aria-label={t("language.heading")}

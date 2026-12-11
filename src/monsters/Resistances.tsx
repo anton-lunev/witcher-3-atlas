@@ -25,8 +25,8 @@ export function Resistances(props: {
     ({ type }) => type === "Force" || type === "Shock" || type === "Will" || type === "Burning",
   );
   return (
-    <section className="grid gap-1">
-      <h5 className="font-medium text-w3-title w3-type-counter">{t("monster.full.resistances")}</h5>
+    <section className="grid gap-w3-heading">
+      <h5 className="text-w3-title w3-type-counter">{t("monster.full.resistances")}</h5>
       <table aria-label={t("monster.full.resistances")} className="w-full">
         <tbody>
           {rows.map((row) => (

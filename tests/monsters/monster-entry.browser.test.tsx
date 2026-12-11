@@ -368,6 +368,35 @@ test.each([
     expect(bounds.left).toBeGreaterThanOrEqual(0);
     expect(bounds.right).toBeLessThanOrEqual(width);
     expect(bounds.bottom).toBeLessThanOrEqual(height);
+    const checkBlocks = (parent: Element) => {
+      const blocks = [...parent.children]
+        .map((node) => node.getBoundingClientRect())
+        .filter((rect) => rect.height > 0);
+      expect(blocks.length).toBeGreaterThan(1);
+      for (const [index, block] of blocks.entries()) {
+        if (index > 0) near(block.top - blocks[index - 1]!.bottom, 10);
+      }
+    };
+    const previewPanel = card.element();
+    checkBlocks(previewPanel);
+    near(previewPanel.firstElementChild!.getBoundingClientRect().top - bounds.top, 8);
+    near(bounds.bottom - previewPanel.lastElementChild!.getBoundingClientRect().bottom, 8);
+    for (const heading of previewPanel.querySelectorAll("h4,h5")) {
+      const range = document.createRange();
+      range.selectNodeContents(heading);
+      near(range.getBoundingClientRect().left, bounds.left + 8);
+      near(
+        heading.nextElementSibling!.getBoundingClientRect().top -
+          heading.getBoundingClientRect().bottom,
+        4,
+      );
+    }
+    const [entryAction, mapAction] = [...previewPanel.querySelectorAll("button")].map((node) =>
+      node.getBoundingClientRect(),
+    );
+    near(entryAction!.height, 40);
+    near(mapAction!.height, 40);
+    near(mapAction!.left - entryAction!.right, 10);
     await card.getByText(full.open, { exact: true }).click();
     await expect.element(dialog().getByText("Wolf Trophy")).toBeVisible();
     await document.fonts.ready;
@@ -390,17 +419,20 @@ test.each([
     near(title.left + title.width / 2, frame.left + frame.width / 2);
     near(title.top + title.height / 2, copy.top + copy.height / 2);
     const article = dialog().getByRole("article").element();
+    near(article.getBoundingClientRect().left, frame.left + 8);
+    near(article.getBoundingClientRect().top, title.bottom + 8);
+    for (const column of article.children) checkBlocks(column);
     const [left, right] = [...article.children].map((node) => node.getBoundingClientRect());
     if (width >= 1024) {
       near(left!.top, right!.top);
-      near(left!.right + 32, right!.left);
+      near(left!.right + 10, right!.left);
       near(left!.width * 1.5, right!.width);
     } else {
       near(frame.width, width);
       near(frame.height, height);
       near(left!.left, right!.left);
       near(left!.right, right!.right);
-      near(left!.bottom + 20, right!.top);
+      near(left!.bottom + 10, right!.top);
     }
     expect(article.scrollWidth).toBeLessThanOrEqual(article.clientWidth);
     const headings = article.querySelectorAll("h5,h6");

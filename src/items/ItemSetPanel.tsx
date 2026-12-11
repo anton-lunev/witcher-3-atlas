@@ -34,6 +34,7 @@ export function ItemSetPanel(props: {
   readonly onRegion: (region: RegionId) => void;
   readonly onClose: () => void;
   readonly onCopyLink?: ((opener: HTMLElement) => void) | undefined;
+  readonly embedded?: boolean;
   readonly className?: string;
 }): ReactNode {
   const { t, i18n } = useTranslation();
@@ -63,7 +64,7 @@ export function ItemSetPanel(props: {
     <section
       ref={props.ref}
       aria-labelledby={headingId}
-      className={`${PANEL_GLASS} grid gap-2 p-2.5 text-w3-body ${props.className ?? ""}`}
+      className={`${props.embedded ? "" : PANEL_GLASS} grid gap-w3-block p-w3-inset text-w3-body w3-type-counter ${props.className ?? ""}`}
     >
       <div className="flex items-start gap-2.5">
         <div className="grid min-w-0 flex-1">
@@ -82,8 +83,8 @@ export function ItemSetPanel(props: {
             </p>
           )}
         </div>
-        {/* 6 px out, so the × sits 4 px inside the frame, as the place card's does. */}
-        <div className="-me-1.5 -mt-1.5 flex">
+        {/* 4 px out, so the × sits 4 px inside the frame. */}
+        <div className="-me-1 -mt-1 flex">
           {props.onCopyLink === undefined ? null : (
             <CopyLinkButton name={t("share.items")} onCopy={props.onCopyLink} />
           )}
@@ -92,14 +93,14 @@ export function ItemSetPanel(props: {
       </div>
       {props.onFit === undefined ? null : (
         <div className="flex flex-wrap items-stretch gap-2.5">
-          <Button onClick={props.onFit} className={`${TEXT_BUTTON} min-h-10`}>
+          <Button onClick={props.onFit} className={TEXT_BUTTON}>
             {t("items.fit")}
           </Button>
         </div>
       )}
       {others.length === 0 ? null : (
-        <div className="grid gap-1">
-          <h3 className={`${HEADING} w3-list-inset`}>{t("items.otherRegions")}</h3>
+        <div className="grid gap-w3-heading">
+          <h3 className={HEADING}>{t("items.otherRegions")}</h3>
           <ul>
             {others.map((other) => {
               const summary = sourceSummary(other.total, t, i18n.language);
@@ -120,8 +121,8 @@ export function ItemSetPanel(props: {
         </div>
       )}
       {items.length === 0 ? null : (
-        <div className="grid gap-1">
-          <h3 className={`${HEADING} w3-list-icon-heading`}>{t("items.set.shown")}</h3>
+        <div className="grid gap-w3-heading">
+          <h3 className={HEADING}>{t("items.set.shown")}</h3>
           <ul>
             {items.map(({ name, text, found }) => (
               <li key={name} className="odd:bg-w3-list-band">

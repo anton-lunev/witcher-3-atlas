@@ -127,7 +127,6 @@
   --spacing-w3-tracker-title: 48px;
   --text-w3-tracker-objective: 23px;
   --text-w3-quest-detail: 25px;
-  --spacing-w3-legend: 349px;
   --spacing-w3-legend-wide: 28rem;
   /* Section 9.2: the room between the Filters toggle and the Shortcuts button. */
   --spacing-w3-legend-desktop: max(--spacing(0), 100svh - --spacing(88));
@@ -137,6 +136,13 @@
   --spacing-w3-card-anchor: 318px;
   --spacing-w3-card-bottom: --spacing(16.5);
   --spacing-w3-edge-gutter: 10px;
+  /* The spacing scale by role, docs/ui.md section 9.6. */
+  --spacing-w3-control: --spacing(10);
+  --spacing-w3-control-coarse: --spacing(11);
+  --spacing-w3-inset: --spacing(2);
+  --spacing-w3-tools: --spacing(1.5);
+  --spacing-w3-block: --spacing(2.5);
+  --spacing-w3-heading: --spacing(1);
   /* Section 9.4: the phone's top row, its 48 px controls between two 10 px gutters. */
   --spacing-w3-top-row: calc(48px + 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-sheet-peek: --spacing(26);
@@ -157,8 +163,8 @@
   );
   /* Section 6.16: Other regions stops above the bottom-left attribution. */
   --spacing-w3-world-list: calc(100dvh - --spacing(29));
-  /* Section 9.2: a group label and three result rows. */
-  --spacing-w3-search-rows: 164px;
+  /* Section 9.2: a group label, four two-line results and their frame. */
+  --spacing-w3-search-rows: --spacing(64);
   --spacing-w3-search-results: max(var(--spacing-w3-search-rows), 100dvh - --spacing(134.25));
   --container-w3-dialog: 45rem;
   --leading-w3-card: 1.16;
@@ -166,7 +172,6 @@
   --tracking-w3-dialog: 1px;
   --text-w3-keycap-size: 21px;
   --text-w3-hint-size: 22px;
-  --text-w3-check-size: 23px;
   /* Section 6.4: the search field's text keeps the game's 28 px on every screen. */
   --text-w3-field: 28px;
 }
@@ -445,6 +450,17 @@
 @utility w3-type-counter {
   font-size: calc(var(--w3-size-counter) * var(--w3-type-scale));
   line-height: 1.15;
+}
+/* Every control's label: buttons, check rows, disclosures and links in a frame (section 9.6). */
+@utility w3-type-control {
+  font-size: var(--w3-size-counter);
+  line-height: 1.15;
+}
+@utility w3-control-size {
+  min-height: var(--spacing-w3-control);
+  @media (pointer: coarse) {
+    min-height: var(--spacing-w3-control-coarse);
+  }
 }
 @utility w3-type-tab {
   font-size: calc(var(--w3-size-tab) * var(--w3-type-scale));

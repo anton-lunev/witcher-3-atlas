@@ -44,7 +44,9 @@ const show = (
 ) =>
   render(
     <RegistryContext.Provider value={AtomRegistry.make()}>
-      <GameUiContext value={gameSymbols({ questRowGradient: [187, 80] })}>
+      <GameUiContext
+        value={gameSymbols({ questRowGradient: [187, 80], checkOn: [12, 12], checkOff: [16, 16] })}
+      >
         <Suspense fallback={null}>
           <Collapsible defaultOpen>
             <TrackerTitle title={en.quests.heading} toggle={{ keys: "Q" }} />
@@ -402,8 +404,23 @@ test("each objective has one done box, and a text the quest repeats is one row t
     name: "Mark objective as done: Search the old orchard. (2)",
     exact: true,
   });
+  const check = orchard.element();
+  const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(0.5);
+  const expectArt = (name: string) => {
+    const icon = check.querySelector(`img[src*="${name}"]`);
+    expect(icon).not.toBeNull();
+    const art = icon!.getBoundingClientRect();
+    const slot = check.parentElement!.getBoundingClientRect();
+    const target = check.closest("label")!.getBoundingClientRect();
+    near(slot.width, 28);
+    near(slot.height, 28);
+    near(art.left + art.width / 2, target.left + target.width / 2);
+    near(art.top + art.height / 2 - 1, target.top + target.height / 2);
+  };
+  expectArt("checkOff");
   await orchard.click();
   await expect.element(orchard).toBeChecked();
+  expectArt("checkOn");
   const stored = Object.keys(JSON.parse(localStorage.getItem("atlas.progress") ?? "{}").entries);
   expect(stored.sort()).toEqual(
     [errand!.objectives[1]!.id, errand!.objectives[4]!.id].map((id) => `objective:${id}`).sort(),

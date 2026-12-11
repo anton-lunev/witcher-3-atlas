@@ -34,8 +34,8 @@ export function MonsterTraits(props: {
   );
   if (!health && !entry.flies && !entry.regenerates && oils.length === 0) return null;
   return (
-    <section className="grid gap-1">
-      <h5 className="font-medium text-w3-title w3-type-counter">{t("monster.full.traits")}</h5>
+    <section className="grid gap-w3-heading">
+      <h5 className="text-w3-title w3-type-counter">{t("monster.full.traits")}</h5>
       {health ? <p>{health}</p> : null}
       {entry.flies ? <p>{t("monster.full.flies")}</p> : null}
       {entry.regenerates ? <p>{t("monster.full.regenerates")}</p> : null}

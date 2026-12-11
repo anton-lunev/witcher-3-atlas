@@ -12,7 +12,7 @@ import { QuestLink } from "../quests/QuestLink.tsx";
 import type { Creature, LootWays, MonsterDrop } from "./loot-ways.ts";
 import { QUEST_LIST } from "./quest-list.ts";
 
-const HEADING = "w3-list-inset w3-type-counter text-w3-title";
+const HEADING = "w3-type-counter text-w3-title";
 const SUB = "w3-type-counter text-w3-sub";
 const LINK =
   "justify-self-start text-start text-w3-quest underline underline-offset-2 hover:text-w3-bright pointer-coarse:min-h-11";
@@ -43,7 +43,7 @@ function MonsterLinks(props: {
   );
   return (
     <div className="grid gap-0.5">
-      <h4 className={`${SUB} w3-list-inset`}>{t("items.droppedByMonsters")}</h4>
+      <h4 className={SUB}>{t("items.droppedByMonsters")}</h4>
       <ul className="grid gap-0.5 w3-type-row">
         {rows.map(({ id, name: original, uncertain, placed }, at) => {
           const name = names[at] ?? original;

@@ -8,7 +8,7 @@ import { regionName } from "../../data/names.ts";
 import type { AtlasEntry, BestiaryEntry, StringsFile } from "../../data/schema.ts";
 import { formatNumber } from "../../i18n/numbers.ts";
 import { saveBestiaryAtom } from "../../saves/save-view.ts";
-import { TEXT_BUTTON } from "../../ui/classes.ts";
+import { PANEL_STACK, TEXT_BUTTON } from "../../ui/classes.ts";
 import { ItemTipsProvider } from "../../ui/ItemList.tsx";
 import { Paragraphs } from "../BestiaryText.tsx";
 import { Contracts } from "../Contracts.tsx";
@@ -68,9 +68,9 @@ export function MonsterEntry(props: {
     <ItemTipsProvider catalog={catalog} linkNames>
       <article
         aria-label={owner}
-        className="grid min-w-0 items-start gap-5 wrap-anywhere text-w3-body w3-type-counter lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-8"
+        className={`${PANEL_STACK} items-start wrap-anywhere text-w3-body w3-type-counter lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]`}
       >
-        <div className="grid min-w-0 gap-5 empty:hidden">
+        <div className={`${PANEL_STACK} empty:hidden`}>
           {entry.picture === undefined ? null : (
             <MonsterPicture
               src={`${import.meta.env.BASE_URL}${entry.picture}`}
@@ -79,7 +79,7 @@ export function MonsterEntry(props: {
             />
           )}
           {props.titled && kind === undefined && level === undefined ? null : (
-            <div className="grid gap-1">
+            <div className="grid gap-w3-heading">
               {props.titled ? null : <h2 className="text-w3-title w3-type-title">{name}</h2>}
               {kind === undefined ? null : <p className="text-w3-title w3-type-row">{kind}</p>}
               {level === undefined ? null : (
@@ -89,10 +89,8 @@ export function MonsterEntry(props: {
           )}
           <MonsterTraits entry={entry} name={name} catalog={catalog} names={names} />
           {count === 0 ? null : (
-            <section className="grid gap-1">
-              <h5 className="font-medium text-w3-title w3-type-counter">
-                {t("monster.full.where")}
-              </h5>
+            <section className="grid gap-w3-heading">
+              <h5 className="text-w3-title w3-type-counter">{t("monster.full.where")}</h5>
               <p>{t("monster.full.places", { count, number: number(count) })}</p>
               <ul>
                 {props.regions.map((region) => {
@@ -111,7 +109,7 @@ export function MonsterEntry(props: {
                 })}
               </ul>
               <Button
-                className={`${TEXT_BUTTON} mt-1 justify-self-start`}
+                className={`${TEXT_BUTTON} mt-w3-tools justify-self-start`}
                 aria-label={t("monster.full.mapOf", { name })}
                 onClick={props.onMap}
               >
@@ -120,25 +118,17 @@ export function MonsterEntry(props: {
             </section>
           )}
         </div>
-        <div className="grid min-w-0 gap-5 empty:hidden">
+        <div className={`${PANEL_STACK} empty:hidden`}>
           {entry.descriptions.length === 0 ? null : (
-            <div className="grid gap-2 empty:hidden">
+            <div className="grid gap-w3-block empty:hidden">
               <Paragraphs entry={entry} name={owner} unlocked={save?.unlocked} full />
             </div>
           )}
-          <Weaknesses
-            flushHeading
-            weaknesses={entry.weaknesses}
-            name={owner}
-            loot={loot}
-            strings={strings}
-          />
+          <Weaknesses weaknesses={entry.weaknesses} name={owner} loot={loot} strings={strings} />
           <Resistances values={entry.resistances ?? []} names={names} />
           {immunities.length === 0 ? null : (
-            <section className="grid gap-1">
-              <h5 className="font-medium text-w3-title w3-type-counter">
-                {t("monster.full.immune")}
-              </h5>
+            <section className="grid gap-w3-heading">
+              <h5 className="text-w3-title w3-type-counter">{t("monster.full.immune")}</h5>
               <p>{traitList(immunities, i18n.language)}</p>
             </section>
           )}

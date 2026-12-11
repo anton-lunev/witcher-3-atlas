@@ -40,7 +40,7 @@ export function BestiaryText(props: {
         {t("monster.entry")}
         <ExpanderArrow />
       </CollapsibleTrigger>
-      <CollapsiblePanel className="grid gap-2 pt-2">
+      <CollapsiblePanel className="grid gap-w3-block pt-w3-heading">
         {open ? (
           <>
             {entry.picture === undefined ? null : (
