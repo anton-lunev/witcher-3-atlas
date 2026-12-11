@@ -2046,6 +2046,25 @@ test("an agent can open same-named nest spawns, monster entries, items and contr
   await expect.poll(() => param("quest")).toBe(wolf.quests[0]);
 });
 
+test("an agent can choose the second of two identically named monsters that drop an item", async () => {
+  const loot = CATALOG_FILES[LOOT_REQUEST] as { tables: ReadonlyArray<unknown> };
+  const entries = bestiaryWithDropsJson.entries.map((entry) => ({
+    ...entry,
+    nameStringId: "9001102",
+  }));
+  serve({
+    ...CATALOG_FILES,
+    [`/${BESTIARY}`]: { ...bestiaryWithDropsJson, entries },
+    [LOOT_REQUEST]: { ...loot, tables: [...loot.tables, ...dropTables] },
+  });
+  await openApp("/fixture-land?item=9000702");
+  await expect.element(page.getByText(en.items.droppedByMonsters)).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  const name = fill(en.monster.numbered, { name: "Fixture Wolf", number: 2 });
+  await act({ ref: fill(en.items.monsterShow, { name }), action: "press" });
+  await expect.poll(() => param("monster")).toBe(entries[1]!.id);
+});
+
 test("an agent opens a monster that drops an item from the item's view, each name once", async () => {
   const loot = CATALOG_FILES[LOOT_REQUEST] as { tables: ReadonlyArray<unknown> };
   serve({

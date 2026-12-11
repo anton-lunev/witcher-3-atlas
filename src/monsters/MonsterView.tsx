@@ -65,6 +65,7 @@ export function MonsterView(props: {
   return (
     <section
       ref={props.ref}
+      tabIndex={-1}
       aria-labelledby={headingId}
       className={`${props.embedded ? PANEL : PANEL_GLASS} grid min-w-0 gap-2 p-2.5 text-w3-body ${props.className}`}
     >

@@ -251,6 +251,7 @@ const STATE = `${MAP_SCREEN} flex items-center justify-center p-2.5`;
 const EMPTY_PINS: ReadonlyArray<Feature> = [];
 const NOTABLE_ROW = [CONTAINER_PIN];
 const NO_ROWS: ReadonlyArray<string> = [];
+const CLOSED_VIEW = { item: undefined, items: undefined, monster: undefined };
 // An item's sources answer no legend row: the user asked for them (docs/ui.md section 6.22).
 const EVERY_PIN: Filters = { hiddenCategories: [], hiddenExpansions: [] };
 const withCatalogPins = memoize((features: ReadonlyArray<Feature>) =>
@@ -398,6 +399,7 @@ function RegionPage(): ReactNode {
   const [pinStatus, setPinStatus] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [viewPanelBox, setViewPanelBox] = useState<HTMLElement | null>(null);
+  const focusMonster = useRef<BestiaryId | undefined>(undefined);
   // The left panel's tab, on the desktop and below 64 rem, where the card can be in front of it,
   // and how far the sheet is raised (docs/ui.md sections 9.2 and 9.4).
   const [panelTab, setPanelTab] = useAtom(leftTabAtom);
@@ -723,7 +725,7 @@ function RegionPage(): ReactNode {
       );
       return;
     }
-    setSearch({ sel: undefined, start: undefined }, { replace: true });
+    setSearch({ sel: undefined, start: undefined, ...CLOSED_VIEW }, { replace: true });
     showJournal();
     // After the journal has opened and laid out its detail.
     requestAnimationFrame(() =>
@@ -922,19 +924,27 @@ function RegionPage(): ReactNode {
     const extent = boundingExtent(sourcePins.map(({ position }) => [position.x, position.y]));
     fitOpen(map, extent, (fit) => levelAtLeast(map, Math.max(fit, PIN_ZOOM)));
   };
-  const viewKey = !viewOpen ? undefined : `${id} ${monsterId ?? itemName ?? itemNames?.join(",")}`;
-  const fittedView = useRef(hasCamera ? viewKey : undefined);
-  const fitArrivedSources = useEffectEvent(() => afterLayout(fitSources));
+  const viewKey = monsterId ?? itemName ?? (itemNames && `set:${itemNames.join(",")}`);
+  // Back and Forward already carry the camera. Only a fresh choice or a camera-less link asks to fit.
+  const pendingFit = useRef(hasCamera ? undefined : viewKey);
   useEffect(() => {
-    if (viewKey === undefined) {
-      fittedView.current = undefined;
+    if (monsterId === undefined || focusMonster.current !== monsterId || !viewPanelBox?.isConnected)
+      return;
+    focusMonster.current = undefined;
+    viewPanelBox.focus({ preventScroll: true });
+  }, [monsterId, viewPanelBox]);
+  const fitArrivedSources = useEffectEvent((key: string) => {
+    if (key === viewKey && viewPanelBox?.isConnected) fitSources();
+  });
+  useEffect(() => {
+    if (viewKey === undefined || pendingFit.current !== viewKey) {
+      pendingFit.current = undefined;
       return;
     }
-    if (!sourceReady || viewPanelBox === null || map === undefined || mapRegion.current !== id)
+    if (!sourceReady || !viewPanelBox?.isConnected || map === undefined || mapRegion.current !== id)
       return;
-    if (fittedView.current === viewKey) return;
-    fittedView.current = viewKey;
-    fitArrivedSources();
+    pendingFit.current = undefined;
+    afterLayout(() => fitArrivedSources(viewKey));
   }, [viewKey, sourceReady, viewPanelBox, map, id]);
 
   if (region === undefined) {
@@ -1057,9 +1067,8 @@ function RegionPage(): ReactNode {
         sel: undefined,
         start: undefined,
         floor: undefined,
-        ...(search.entity === undefined
-          ? {}
-          : { entity: undefined, monster: undefined, item: undefined, items: undefined }),
+        entity: undefined,
+        ...CLOSED_VIEW,
       },
       { state: { focusedObjective: undefined } },
     );
@@ -1217,6 +1226,7 @@ function RegionPage(): ReactNode {
   const openItem = (name: StringId, fromSearch = false) => {
     // The same item again keeps its key, so the fit runs here.
     if (name === itemName) afterLayout(fitSources);
+    else pendingFit.current = name;
     setSearch(
       {
         item: itemParam(name),
@@ -1230,6 +1240,7 @@ function RegionPage(): ReactNode {
   };
   const openItems = (names: ReadonlyArray<StringId>) => {
     if (names.join(",") === itemNames?.join(",")) afterLayout(fitSources);
+    else pendingFit.current = `set:${names.join(",")}`;
     setSearch(
       { item: undefined, items: names.map(itemParam), monster: undefined },
       { replace: names.join(",") === itemNames?.join(","), state: { focusedObjective: undefined } },
@@ -1237,7 +1248,13 @@ function RegionPage(): ReactNode {
   };
   const openMonster = (entry: BestiaryId, clearPlace = false) => {
     if (layout === "sheet") moveSheet(PEEK);
-    if (entry === monsterId) afterLayout(fitSources);
+    if (entry === monsterId) {
+      viewPanelBox?.focus({ preventScroll: true });
+      afterLayout(fitSources);
+    } else {
+      focusMonster.current = entry;
+      pendingFit.current = entry;
+    }
     setSearch(
       {
         monster: entry,
@@ -1249,8 +1266,7 @@ function RegionPage(): ReactNode {
       { replace: entry === monsterId, state: { focusedObjective: undefined } },
     );
   };
-  const closeView = () =>
-    setSearch({ item: undefined, items: undefined, monster: undefined }, { replace: true });
+  const closeView = () => setSearch(CLOSED_VIEW, { replace: true });
   // Clear removes the focused button: focus goes to the selected tab, back in the panel's place,
   // or below 64 rem to the map the panel lay over.
   const clearView = () => {
@@ -1337,7 +1353,11 @@ function RegionPage(): ReactNode {
     if (selected !== undefined || startQuest !== undefined) close = clearSelection;
     else if (layout === "sheet" && snap !== PEEK) close = () => moveSheet(PEEK);
     else if (search.sel !== undefined) close = clearSelection;
-    else if (viewOpen) close = closeView;
+    else if (viewOpen)
+      close = () => {
+        if (viewPanelBox?.contains(document.activeElement)) clearView();
+        else closeView();
+      };
     else if (search.quest !== undefined) close = closeQuest;
   }
 
@@ -1405,7 +1425,7 @@ function RegionPage(): ReactNode {
       revealed={revealed}
       highlighted={historyState?.focusedObjective}
       onFocus={focusObjective}
-      onShowAll={showJournal}
+      onShowAll={viewOpen ? toggleQuests : showJournal}
     />
   ) : null;
   const questFailure = questLoadFailed ? (

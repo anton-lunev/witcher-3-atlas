@@ -402,6 +402,7 @@ export interface MonsterJoin {
   // Absent when a quest sets it at run time or the monster is not hostile to the player
   // (docs/data-sources.md, Bestiary, Level).
   readonly level: number | undefined;
+  readonly peaceful: (spawn: SpawnFacts) => boolean;
   // After a spawn's level initializer, with the tags and attitude group the spawn gives.
   readonly levelWith: (change: LevelChange | undefined, spawn?: SpawnFacts) => number | undefined;
 }
@@ -658,6 +659,7 @@ export function createMonsterJoin(
           by: own === undefined ? "rule" : "template",
           ruleEntry: own !== undefined && ruleEntry !== own ? ruleEntry : undefined,
           level: levelAt(facts.level, NO_SPAWN),
+          peaceful,
           levelWith: (change, spawn = NO_SPAWN) =>
             levelAt(
               change === undefined
