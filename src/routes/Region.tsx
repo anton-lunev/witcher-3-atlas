@@ -7,6 +7,8 @@ import { Atom } from "effect/reactivity";
 import type OlMap from "ol/Map";
 import { boundingExtent } from "ol/extent";
 import {
+  lazy,
+  Suspense,
   useEffect,
   useEffectEvent,
   useRef,
@@ -67,11 +69,10 @@ import {
   type RegionId,
   type StringId,
 } from "../data/schema.ts";
-import { ItemSourcesPanel, type ItemSourcesState } from "../items/ItemSourcesPanel.tsx";
+import type { ItemSourcesState } from "../items/ItemSourcesPanel.tsx";
 import { useItemCatalog } from "../items/useItemCatalog.ts";
 import { givenAt, setSources } from "../items/browse.ts";
-import { ItemBrowser } from "../items/ItemBrowser.tsx";
-import { ItemSetPanel, type ItemSetState, SetItemsNote } from "../items/ItemSetPanel.tsx";
+import type { ItemSetState } from "../items/ItemSetPanel.tsx";
 import { OpenItem } from "../items/open-item.ts";
 import { findSources, regionSourcePins } from "../items/sources.ts";
 import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
@@ -152,7 +153,6 @@ import {
 } from "../state/url.ts";
 import { PANEL_GLASS, PANEL_SCROLL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
-import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
 import { ChosenCardNote } from "../gwent/ChosenCardNote.tsx";
 import { placeKinds } from "../gwent/checklist.ts";
 import { gwentAtom } from "../gwent/gwent-data.ts";
@@ -167,24 +167,38 @@ import { usePageTitle } from "../ui/page-title.ts";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
 import { RegionCompletion } from "../ui/RegionCompletion.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
-import { SaveStatusChip } from "../saves/SaveStatus.tsx";
+import { SaveStatusChip } from "../saves/SaveStatusChip.tsx";
 import { shownSaveAtom, saveDecidesAtom, saveKnowsOf } from "../saves/save-view.ts";
 import { RegionSwitcher } from "../ui/RegionSwitcher.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
 import { Attribution } from "../ui/Attribution.tsx";
 import { useLayout } from "../ui/layout.ts";
-import {
-  HALF,
-  LeftPanel,
-  MapTopRow,
-  PanelSheet,
-  PanelTabs,
-  PEEK,
-  type PanelTab,
-} from "../ui/MapPanels.tsx";
+import { HALF, LeftPanel, MapTopRow, PanelTabs, PEEK, type PanelTab } from "../ui/MapPanels.tsx";
 import { FollowPlayer } from "../saves/FollowPlayer.tsx";
 import { PlayerMarker } from "../saves/PlayerMarker.tsx";
+
+// One lazy chunk for item browsing, item sources and merchant/container details.
+const loadItemPanels = () => import("../items/lazy-panels.ts");
+const LazyItemBrowser = lazy(() => loadItemPanels().then((mod) => ({ default: mod.ItemBrowser })));
+const LazyItemSourcesPanel = lazy(() =>
+  loadItemPanels().then((mod) => ({ default: mod.ItemSourcesPanel })),
+);
+const LazyItemSetPanel = lazy(() =>
+  loadItemPanels().then((mod) => ({ default: mod.ItemSetPanel })),
+);
+const LazySetItemsNote = lazy(() =>
+  loadItemPanels().then((mod) => ({ default: mod.SetItemsNote })),
+);
+const LazyMerchantDetails = lazy(() =>
+  loadItemPanels().then((mod) => ({ default: mod.MerchantDetails })),
+);
+const LazyContainerContents = lazy(() =>
+  loadItemPanels().then((mod) => ({ default: mod.ContainerContents })),
+);
+const LazyPanelSheet = lazy(() =>
+  import("../ui/PanelSheet.tsx").then((mod) => ({ default: mod.PanelSheet })),
+);
 
 // The map fills the window at every width; from 64 rem its panels float over it, and below it
 // they sit in a side panel or a bottom sheet (docs/ui.md section 9.4).
@@ -1219,51 +1233,57 @@ function RegionPage(): ReactNode {
   const setGiven = givenAt(shownSet, search.sel);
   const browser = (shown: boolean) =>
     !itemsShown ? null : (
-      <ItemBrowser
-        shown={shown}
-        strings={strings}
-        chosen={itemFound?.kind === "card" ? undefined : itemName}
-        onChoose={(name) => {
-          // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.25).
-          if (layout === "sheet") moveSheet(PEEK);
-          openItem(name);
-        }}
-        onShowOnMap={(names) => {
-          if (layout === "sheet") moveSheet(PEEK);
-          openItems(names);
-        }}
-      />
+      <Suspense fallback={null}>
+        <LazyItemBrowser
+          shown={shown}
+          strings={strings}
+          chosen={itemFound?.kind === "card" ? undefined : itemName}
+          onChoose={(name) => {
+            // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.25).
+            if (layout === "sheet") moveSheet(PEEK);
+            openItem(name);
+          }}
+          onShowOnMap={(names) => {
+            if (layout === "sheet") moveSheet(PEEK);
+            openItems(names);
+          }}
+        />
+      </Suspense>
     );
   const itemPanel = (className: string) =>
     itemNames !== undefined ? (
-      <ItemSetPanel
-        names={itemNames}
-        state={setState}
-        region={id}
-        regions={successOf(entry)?.regions ?? []}
-        strings={strings}
-        onFit={itemPins.length === 0 ? undefined : fitItem}
-        onOpenItem={(name) => openItem(name)}
-        onRegion={showItemIn}
-        onClose={clearItem}
-        className={className}
-      />
-    ) : itemName === undefined ? null : (
-      <OpenQuest value={questOpener}>
-        <ItemSourcesPanel
-          name={itemName}
-          state={itemState}
+      <Suspense fallback={null}>
+        <LazyItemSetPanel
+          names={itemNames}
+          state={setState}
           region={id}
           regions={successOf(entry)?.regions ?? []}
           strings={strings}
-          catalog={itemCatalog}
-          loot={itemLoot}
           onFit={itemPins.length === 0 ? undefined : fitItem}
           onOpenItem={(name) => openItem(name)}
           onRegion={showItemIn}
           onClose={clearItem}
           className={className}
         />
+      </Suspense>
+    ) : itemName === undefined ? null : (
+      <OpenQuest value={questOpener}>
+        <Suspense fallback={null}>
+          <LazyItemSourcesPanel
+            name={itemName}
+            state={itemState}
+            region={id}
+            regions={successOf(entry)?.regions ?? []}
+            strings={strings}
+            catalog={itemCatalog}
+            loot={itemLoot}
+            onFit={itemPins.length === 0 ? undefined : fitItem}
+            onOpenItem={(name) => openItem(name)}
+            onRegion={showItemIn}
+            onClose={clearItem}
+            className={className}
+          />
+        </Suspense>
       </OpenQuest>
     );
   const viewToggles = (
@@ -1339,7 +1359,11 @@ function RegionPage(): ReactNode {
             cardKinds.length === 0 &&
             setGiven.length === 0 ? null : (
               <>
-                {setGiven.length === 0 ? null : <SetItemsNote given={setGiven} strings={strings} />}
+                {setGiven.length === 0 ? null : (
+                  <Suspense fallback={null}>
+                    <LazySetItemsNote given={setGiven} strings={strings} />
+                  </Suspense>
+                )}
                 {cardKinds.length === 0 || itemName === undefined ? null : (
                   <ChosenCardNote
                     kinds={cardKinds}
@@ -1348,24 +1372,26 @@ function RegionPage(): ReactNode {
                 )}
                 {vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
                   <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
-                    {vendor === undefined ? null : (
-                      <MerchantDetails
-                        merchant={vendor}
-                        phaseNumber={catalog.vendor?.index ?? 0}
-                        kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
-                        merchants={catalog.merchants}
-                        strings={strings}
-                        onPosition={selectMerchant}
-                      />
-                    )}
-                    {!catalog.wantsContainer ? null : (
-                      <ContainerContents
-                        details={catalog.container}
-                        loot={catalog.loot}
-                        strings={strings}
-                        failed={catalog.failed}
-                      />
-                    )}
+                    <Suspense fallback={null}>
+                      {vendor === undefined ? null : (
+                        <LazyMerchantDetails
+                          merchant={vendor}
+                          phaseNumber={catalog.vendor?.index ?? 0}
+                          kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
+                          merchants={catalog.merchants}
+                          strings={strings}
+                          onPosition={selectMerchant}
+                        />
+                      )}
+                      {!catalog.wantsContainer ? null : (
+                        <LazyContainerContents
+                          details={catalog.container}
+                          loot={catalog.loot}
+                          strings={strings}
+                          failed={catalog.failed}
+                        />
+                      )}
+                    </Suspense>
                   </div>
                 )}
               </>
@@ -1636,9 +1662,9 @@ function RegionPage(): ReactNode {
             data-map-cover="bottom"
             className={`pointer-events-none absolute inset-x-0 bottom-0 ${snap === PEEK ? "h-w3-sheet-peek" : snap === HALF ? "h-[50dvh]" : "h-[calc(100dvh-var(--spacing-w3-top-row))]"}`}
           />
-          <PanelSheet snap={snap} onSnapChange={moveSheet} onEscape={close}>
+          <LazyPanelSheet snap={snap} onSnapChange={moveSheet} onEscape={close}>
             {panels}
-          </PanelSheet>
+          </LazyPanelSheet>
         </>
       ) : null}
     </>

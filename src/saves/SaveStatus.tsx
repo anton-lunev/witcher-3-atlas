@@ -330,10 +330,10 @@ export function ForgetSaveProgress(props: {
 
 // Beside Progress settings while a save source exists; at the top of the Filters tab below 64 rem.
 export function SaveStatusChip(props: { readonly onOpenSettings: () => void }): ReactNode {
-  return useSource() === undefined ? null : <Chip onOpenSettings={props.onOpenSettings} />;
+  return useSource() === undefined ? null : <SaveChip onOpenSettings={props.onOpenSettings} />;
 }
 
-function Chip(props: { readonly onOpenSettings: () => void }): ReactNode {
+export function SaveChip(props: { readonly onOpenSettings: () => void }): ReactNode {
   const { t, i18n } = useTranslation();
   const source = useSource();
   const statusResult = useAtomValue(folderStatusAtom);

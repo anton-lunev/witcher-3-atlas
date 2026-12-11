@@ -1,11 +1,5 @@
 import { Button } from "@ui-sdk/react/button";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHandle,
-  DrawerTitle,
-  type SnapPoint,
-} from "@ui-sdk/react/drawer";
+import type { SnapPoint } from "@ui-sdk/react/drawer";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
@@ -20,7 +14,6 @@ export type PanelTab = "card" | "quests" | "filters" | "gwent" | "items";
 // Section 9.4: the peek shows the handle and the tabs, as --spacing-w3-sheet-peek.
 export const PEEK: SnapPoint = "6.5rem";
 export const HALF: SnapPoint = 0.5;
-const SNAP_POINTS: Array<SnapPoint> = [PEEK, HALF, 1];
 
 const ICON_BUTTON = `${PANEL_GLASS} w3-sel-map grid size-12 shrink-0 cursor-pointer place-items-center text-w3-muted transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright`;
 // The game menu's tab: its label colour at rest, its band and a black label when selected, no pulse
@@ -173,62 +166,6 @@ export function PanelTabs(props: {
         </TabsPanel>
       )}
     </Tabs>
-  );
-}
-
-export function PanelSheet(props: {
-  readonly snap: SnapPoint;
-  readonly onSnapChange: (snap: SnapPoint) => void;
-  // The page's Escape: the drawer takes every Escape inside it, even when it is not dismissible.
-  readonly onEscape: (() => void) | undefined;
-  readonly children: ReactNode;
-}): ReactNode {
-  const { t } = useTranslation();
-  return (
-    // Always open and never modal: the map stays usable beside it, and it rests at its peek.
-    <Drawer
-      open
-      modal={false}
-      dismissible={false}
-      driver="pointer"
-      expandOnScroll
-      snapPoints={SNAP_POINTS}
-      snapPoint={props.snap}
-      onSnapPointChange={props.onSnapChange}
-    >
-      <DrawerContent
-        initialFocus="none"
-        onKeyDownCapture={(event) => {
-          const own = event.target instanceof Element && event.target.closest('[role="dialog"]');
-          if (
-            event.key !== "Escape" ||
-            event.nativeEvent.isComposing ||
-            props.onEscape === undefined ||
-            own !== event.currentTarget
-          )
-            return;
-          event.preventDefault();
-          event.stopPropagation();
-          props.onEscape();
-        }}
-        className="flex h-[calc(100dvh-var(--spacing-w3-top-row))] w-full flex-col w3-frame w3-glass px-2.5"
-      >
-        {/* The drawer keeps its full height for its snap points, but what it holds ends at the
-            screen's bottom, so a scroller's last row can scroll into view at every height. */}
-        <div
-          className={`flex min-h-0 flex-1 flex-col gap-2.5 pb-2.5 ${props.snap === PEEK ? "max-h-w3-sheet-peek" : props.snap === HALF ? "max-h-[50dvh]" : ""}`}
-        >
-          <DrawerTitle className="sr-only">{t("layout.panels")}</DrawerTitle>
-          <DrawerHandle
-            aria-label={t("layout.handle")}
-            className="-mb-2.5 grid h-11 w-full shrink-0 cursor-grab place-items-center text-w3-muted hover:text-w3-bright"
-          >
-            <span aria-hidden="true" className="h-1 w-12 rounded-full bg-current" />
-          </DrawerHandle>
-          {props.children}
-        </div>
-      </DrawerContent>
-    </Drawer>
   );
 }
 
