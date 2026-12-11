@@ -1080,3 +1080,35 @@ test("just above the split the grouped layer clusters by its distance, not the s
   await redraw(() => map.getView().setResolution(0.65));
   expect(groups(layer)).toEqual(["pq"]);
 });
+
+test("hovering an unnamed pin leaves the place-label layers untouched, and hovering a named pin only restyles its layers", async () => {
+  const sign = feature("sign", "RoadSign", -100, 0, { nameStringId: "9000001" });
+  const unnamed = feature("board", "NoticeBoard", 100, 0);
+  const { layer, map, redraw } = await mount(DEFAULT, [sign, unnamed]);
+  setLayerLabels(layer, new Map([[sign.id, "Fixture Crossing"]]));
+  const names = createPlaceLabels(layer);
+  map.addLayer(names.group);
+  const restyle = () => names.restyle();
+  layer.on("change", restyle);
+  await new Promise((resolve) => map.once("rendercomplete", resolve));
+  const [under, over, lit] = names.group.getLayers().getArray();
+  const revisions = () => [under!.getRevision(), over!.getRevision(), lit!.getRevision()];
+  const featureOf = (id: typeof sign.id) =>
+    layer
+      .getSource()!
+      .getFeatures()
+      .find((cluster) => clusterMembers(cluster).includes(id))!;
+
+  const before = revisions();
+  await redraw(() => setLayerHover(layer, featureOf(unnamed.id)));
+  expect(revisions()).toEqual(before);
+
+  await redraw(() => setLayerHover(layer, featureOf(sign.id)));
+  const hovered = revisions();
+  // Only `over` (where the signpost moved from) and `lit` (where it moved to) restyle; `under` stays untouched.
+  expect(hovered).toEqual([before[0], before[1]! + 1, before[2]! + 1]);
+
+  await redraw(() => setLayerHover(layer, undefined));
+  expect(revisions()).toEqual([before[0], hovered[1]! + 1, hovered[2]! + 1]);
+  layer.un("change", restyle);
+});

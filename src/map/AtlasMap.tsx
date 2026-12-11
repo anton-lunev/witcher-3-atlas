@@ -9,6 +9,7 @@ import "./atlas-map.css";
 import { applyCamera, readCamera, sameCamera, type Camera } from "./camera.ts";
 import { createBaseLayers } from "./layers.ts";
 import { MapContext } from "./MapContext.ts";
+import { ZOOM_DURATION_MS } from "./motion.ts";
 import {
   coverResolution,
   fitFor,
@@ -18,6 +19,7 @@ import {
   zoomLevels,
   zoomOutLimit,
 } from "./region.ts";
+import { WheelZoom } from "./wheel-zoom.ts";
 
 export interface AtlasMapProps {
   readonly region: LoadedRegion;
@@ -67,8 +69,11 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
       target: element,
       view,
       controls: [],
-      // The map's own default wheel zoom and drag act only while its focusable target has focus.
-      interactions: defaultInteractions(),
+      // WheelZoom drops MouseWheelZoom's 80 ms debounce; zoomDuration keeps dblclick/keys/pinch snappy.
+      interactions: defaultInteractions({
+        mouseWheelZoom: false,
+        zoomDuration: ZOOM_DURATION_MS,
+      }).extend([new WheelZoom()]),
       layers: [...createBaseLayers(props.region, projection)],
     });
     // After the target is set: the fit needs the map's size.

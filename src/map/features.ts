@@ -9,6 +9,7 @@ import type Projection from "ol/proj/Projection";
 import Cluster, { type Options as ClusterOptions } from "ol/source/Cluster";
 import VectorSource from "ol/source/Vector";
 import type Style from "ol/style/Style";
+import ViewHint from "ol/ViewHint";
 import { plainGameText } from "../data/names.ts";
 import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
 import { type IndoorAt, levelShown } from "../interiors/plans.ts";
@@ -25,6 +26,7 @@ import {
   drawnPins,
   glidesAt,
   planGlides,
+  startedAt,
   type Drawn,
   type PinMotion,
 } from "./pin-motion.ts";
@@ -100,8 +102,10 @@ interface PinLayerState {
   hovered: FeatureLike | undefined;
   indoor: IndoorPins;
   progress: Progress;
+  hasProgress: boolean;
   aliases: ProgressAliases;
   hideFound: boolean;
+  dataVersion: number;
   readonly styles: PinStyles;
   readonly features: WeakMap<
     FeatureLike,
@@ -110,7 +114,7 @@ interface PinLayerState {
 }
 
 const isFound = (state: PinLayerState, id: FeatureId): boolean =>
-  found(state.progress, progressKeyOf(state.aliases, id));
+  state.hasProgress && found(state.progress, progressKeyOf(state.aliases, id));
 
 const states = new WeakMap<BaseLayer, PinLayerState>();
 
@@ -145,7 +149,10 @@ function styleOf(
   resting = false,
 ): Style | Array<Style> {
   const { members, shared } = factsOf(cluster);
-  const selected = !resting && members.some((member) => member.id === state.selected);
+  const selected =
+    !resting &&
+    state.selected !== undefined &&
+    members.some((member) => member.id === state.selected);
   const hovered = !resting && cluster === state.hovered;
   const [only] = members;
   if (members.length === 1 && only !== undefined) {
@@ -160,7 +167,7 @@ function styleOf(
     shared,
     selected,
     hovered,
-    members.length > 0 && members.every(({ id }) => isFound(state, id)),
+    state.hasProgress && members.length > 0 && members.every(({ id }) => isFound(state, id)),
   );
 }
 
@@ -276,37 +283,156 @@ class PinCluster extends Cluster<PinFeature> {
     this.addFeature(next.selected);
   }
 
+  // Fast-clear drops old cluster features in O(1) instead of removing them one by one from the R-tree.
+  override refresh(): void {
+    // A recluster during a glide, as the indoor levels change at `moveend`, carries the pins on from
+    // where they are drawn instead of dropping them at their ends.
+    const carried = this.before === undefined && this.motion !== undefined;
+    if (carried) {
+      this.before = drawnPins(
+        this.features,
+        this.motion,
+        (cluster) => factsOf(cluster).pins,
+        Date.now(),
+      );
+    }
+    try {
+      this.clear(true);
+      this.cluster();
+      this.addFeatures(this.features);
+    } finally {
+      if (carried) this.before = undefined;
+    }
+  }
+
+  // Exact-parity L∞ clustering using a 3×3 spatial hash grid instead of O(N) R-tree queries per pin.
+  private clusterBox(resolution: number, distance: number, splitAlone: boolean): void {
+    const mapDistance = resolution * distance;
+    const sourcePins = this.source?.getFeatures() ?? [];
+    const eligible: Array<PinFeature> = [];
+    const xs: Array<number> = [];
+    const ys: Array<number> = [];
+    const aloneClusters: Array<Feature> = [];
+    const grid = new Map<number, Map<number, Array<number>>>();
+
+    for (let i = 0; i < sourcePins.length; i++) {
+      const pin = sourcePins[i];
+      if (pin === undefined) continue;
+      const geometry = this.geometryFunction(pin);
+      if (geometry === null) continue;
+      if (splitAlone && this.alone(pin)) {
+        aloneClusters.push(this.makeCluster(geometry.clone(), [pin]));
+        continue;
+      }
+      const [x = 0, y = 0] = geometry.getCoordinates();
+      if (mapDistance <= 0) {
+        this.features.push(this.makeCluster(new Point([x, y]), [pin]));
+        continue;
+      }
+      const index = eligible.length;
+      eligible.push(pin);
+      xs.push(x);
+      ys.push(y);
+      const cx = Math.floor(x / mapDistance);
+      const cy = Math.floor(y / mapDistance);
+      let col = grid.get(cx);
+      if (col === undefined) {
+        col = new Map<number, Array<number>>();
+        grid.set(cx, col);
+      }
+      const bucket = col.get(cy);
+      if (bucket === undefined) col.set(cy, [index]);
+      else bucket.push(index);
+    }
+
+    if (eligible.length > 0) {
+      const visited = new Uint8Array(eligible.length);
+      for (let i = 0; i < eligible.length; i++) {
+        if (visited[i] === 1) continue;
+        const px = xs[i] ?? 0;
+        const py = ys[i] ?? 0;
+        // OpenLayers' buffered extent, rounding included, so the clusters are its own (docs/ui.md
+        // section 7.2).
+        const left = px - mapDistance;
+        const right = px + mapDistance;
+        const bottom = py - mapDistance;
+        const top = py + mapDistance;
+        let sumX = 0;
+        let sumY = 0;
+        const members: Array<PinFeature> = [];
+        // Division rounds monotonically, so the extent's cells hold every pin inside it.
+        for (let cx = Math.floor(left / mapDistance); cx <= Math.floor(right / mapDistance); cx++) {
+          const col = grid.get(cx);
+          if (col === undefined) continue;
+          for (
+            let cy = Math.floor(bottom / mapDistance);
+            cy <= Math.floor(top / mapDistance);
+            cy++
+          ) {
+            const bucket: ReadonlyArray<number> | undefined = col.get(cy);
+            if (bucket === undefined) continue;
+            for (let k = 0; k < bucket.length; k++) {
+              const j = bucket[k];
+              if (j === undefined || visited[j] === 1) continue;
+              const qx = xs[j] ?? 0;
+              const qy = ys[j] ?? 0;
+              if (qx >= left && qx <= right && qy >= bottom && qy <= top) {
+                visited[j] = 1;
+                const member = eligible[j];
+                if (member !== undefined) members.push(member);
+                sumX += qx;
+                sumY += qy;
+              }
+            }
+          }
+        }
+        const point = new Point([sumX / members.length, sumY / members.length]);
+        this.features.push(this.makeCluster(point, members));
+      }
+    }
+
+    for (let i = 0; i < aloneClusters.length; i++) {
+      const cluster = aloneClusters[i];
+      if (cluster !== undefined) this.features.push(cluster);
+    }
+  }
+
   private clusterGrid(resolution: number, distance: number): void {
     const width = resolution * distance;
-    const cells = new Map<string, { x: number; y: number; members: Array<PinFeature> }>();
+    const grid = new Map<
+      number,
+      Map<number, { x: number; y: number; members: Array<PinFeature> }>
+    >();
     for (const pin of this.source?.getFeatures() ?? []) {
       const point = this.geometryFunction(pin);
       if (point === null) continue;
       const [x = 0, y = 0] = point.getCoordinates();
-      const key = `${Math.floor(x / width)},${Math.floor(y / width)}`;
-      const cell = cells.get(key);
-      if (cell === undefined) cells.set(key, { x, y, members: [pin] });
+      const cx = Math.floor(x / width);
+      const cy = Math.floor(y / width);
+      let col = grid.get(cx);
+      if (col === undefined) {
+        col = new Map<number, { x: number; y: number; members: Array<PinFeature> }>();
+        grid.set(cx, col);
+      }
+      const cell = col.get(cy);
+      if (cell === undefined) col.set(cy, { x, y, members: [pin] });
       else {
         cell.x += x;
         cell.y += y;
         cell.members.push(pin);
       }
     }
-    for (const { x, y, members } of cells.values()) {
-      const point = new Point([x / members.length, y / members.length]);
-      this.features.push(this.makeCluster(point, members));
+    for (const col of grid.values()) {
+      for (const { x, y, members } of col.values()) {
+        const point = new Point([x / members.length, y / members.length]);
+        this.features.push(this.makeCluster(point, members));
+      }
     }
   }
   // Pins that would draw over each other each stand alone on a ring round their middle, in source
   // order from the left, so every one can be read and clicked; their spots are kept in the data.
   private fanOut(resolution: number): void {
-    const distance = this.distance;
-    this.distance = FAN_DISTANCE;
-    try {
-      super.cluster();
-    } finally {
-      this.distance = distance;
-    }
+    this.clusterBox(resolution, FAN_DISTANCE, false);
     const piles = this.features;
     this.features = [];
     for (const pile of piles) {
@@ -341,21 +467,8 @@ class PinCluster extends Cluster<PinFeature> {
       }
     } else {
       // At the split zoom only pins at about one spot stay together (docs/ui.md section 7.2).
-      const distance = this.distance;
-      const geometryOf = this.geometryFunction;
-      // A null geometry keeps a pin out of every group; it is added alone below.
-      this.geometryFunction = (pin) => (this.alone(pin) ? null : geometryOf(pin));
-      if (this.resolution <= split * SPLIT_TOLERANCE) this.distance = STACK_DISTANCE;
-      try {
-        super.cluster();
-      } finally {
-        this.geometryFunction = geometryOf;
-        this.distance = distance;
-      }
-      for (const pin of this.source?.getFeatures() ?? []) {
-        const geometry = this.alone(pin) ? geometryOf(pin) : null;
-        if (geometry !== null) this.features.push(this.makeCluster(geometry.clone(), [pin]));
-      }
+      const distance = this.resolution <= split * SPLIT_TOLERANCE ? STACK_DISTANCE : this.distance;
+      this.clusterBox(this.resolution, distance, true);
     }
     this.normal.clear();
     for (const cluster of this.features) {
@@ -404,8 +517,10 @@ export function createFeatureLayer(
     hovered: undefined,
     indoor: NO_INDOOR,
     progress: EMPTY_PROGRESS,
+    hasProgress: false,
     aliases: EMPTY_ALIASES,
     hideFound: false,
+    dataVersion: 0,
     // The map's pixel ratio is fixed when it is made (section 7.3).
     styles: new PinStyles(
       art,
@@ -419,17 +534,35 @@ export function createFeatureLayer(
   const orderOf = (member: FeatureLike): number => state.features.get(member)?.order ?? 0;
   // The members in source order; every change to membership makes new clusters.
   const makeCluster = (point: Point, members: Array<PinFeature>): Feature => {
+    if (members.length === 1) {
+      const only = members[0];
+      const feature = new Feature({ geometry: point, features: members });
+      const entry = only === undefined ? undefined : state.features.get(only);
+      clusterFacts.set(
+        feature,
+        entry === undefined
+          ? { members: [], pins: members, shared: undefined }
+          : { members: [entry.feature], pins: members, shared: entry.feature.pinType },
+      );
+      return feature;
+    }
     const ordered = members.toSorted((one, other) => orderOf(one) - orderOf(other));
     const feature = new Feature({ geometry: point, features: ordered });
-    const atlas = ordered.flatMap((member) => {
-      const entry = state.features.get(member);
-      return entry === undefined ? [] : [entry.feature];
-    });
-    const [first] = atlas;
-    const shared =
-      first !== undefined && atlas.every((member) => member.pinType === first.pinType)
-        ? first.pinType
-        : undefined;
+    const atlas: Array<AtlasFeature> = [];
+    let shared: string | undefined;
+    let mixed = false;
+    for (let i = 0; i < ordered.length; i++) {
+      const member = ordered[i];
+      const entry = member === undefined ? undefined : state.features.get(member);
+      if (entry === undefined) continue;
+      const pin = entry.feature;
+      atlas.push(pin);
+      if (shared === undefined && !mixed) shared = pin.pinType;
+      else if (pin.pinType !== shared) {
+        shared = undefined;
+        mixed = true;
+      }
+    }
     clusterFacts.set(feature, { members: atlas, pins: ordered, shared });
     return feature;
   };
@@ -464,19 +597,25 @@ export function createFeatureLayer(
     source: cluster,
     zIndex: PIN_LAYER_Z,
     properties: { overlay: PIN_OVERLAY },
-    // Drawn on every frame of a drag or zoom, not after it (docs/ui.md section 7.2).
+    // Drawn on every frame of a drag (`updateWhileInteracting`); during short zoom animations the
+    // existing replay group transforms pin sprites crisply and reclusters once when the zoom lands.
     updateWhileInteracting: true,
-    updateWhileAnimating: true,
+    updateWhileAnimating: false,
     renderBuffer: PIN_RENDER_BUFFER,
     style: (feature) => (cluster.motion?.hidden.has(feature) ? undefined : styleOf(state, feature)),
   });
   layer.on("postrender", (event) => {
-    const { motion } = cluster;
-    if (motion === undefined) return;
+    const { frameState } = event;
+    if (cluster.motion === undefined || frameState === undefined) return;
+    const motion = startedAt(cluster.motion, frameState.time);
+    cluster.motion = motion;
     if (!drawGlides(event, motion, (feature) => styleOf(state, feature), PIN_RENDER_BUFFER)) {
-      if (event.frameState !== undefined) event.frameState.animate = true;
+      frameState.animate = true;
       return;
     }
+    // A zoom animating keeps the layer's last replay, which lacks the hidden clusters: they stay
+    // drawn here, at their spots, until it lands.
+    if ((frameState.viewHints[ViewHint.ANIMATING] ?? 0) > 0) return;
     // One restyle when the glide ends draws the clusters it hid and their names.
     cluster.motion = undefined;
     layer.changed();
@@ -486,7 +625,9 @@ export function createFeatureLayer(
 }
 
 const recluster = (layer: VectorLayer<Cluster>): void => {
-  stateOf(layer).hovered = undefined;
+  const state = stateOf(layer);
+  state.hovered = undefined;
+  state.dataVersion += 1;
   layer.getSource()?.refresh();
 };
 
@@ -500,6 +641,7 @@ export function setLayerFeatures(
   if (state.inventory === features || !cluster || !source) return;
   state.inventory = features;
   state.hovered = undefined;
+  state.dataVersion += 1;
   // Detached first, so a kept pin that moves does not recluster the layer.
   cluster.setSource(null);
   // Pins whose ids stay are kept, so toggling one herb kind does not rebuild every herb pin.
@@ -555,10 +697,14 @@ export function setLayerProgress(
     return;
   const wasHidden = state.hideFound;
   state.progress = progress;
+  state.hasProgress = Object.keys(progress.entries).length > 0;
   state.aliases = aliases;
   state.hideFound = hideFound;
   if (wasHidden || hideFound) recluster(layer);
-  else layer.changed();
+  else {
+    state.dataVersion += 1;
+    layer.changed();
+  }
 }
 
 export function setLayerSelection(
@@ -572,13 +718,16 @@ export function setLayerSelection(
   if (state.selected === own) return;
   state.selected = own;
   state.hovered = undefined;
+  state.dataVersion += 1;
   const cluster = layer.getSource();
   if (cluster instanceof PinCluster) cluster.select();
   layer.changed();
 }
 
 export function setLayerArt(layer: VectorLayer<Cluster>, art: PinArtSet | undefined): void {
-  stateOf(layer).styles.setArt(art);
+  const state = stateOf(layer);
+  state.styles.setArt(art);
+  state.dataVersion += 1;
   layer.changed();
 }
 
@@ -586,30 +735,32 @@ export function setLayerLabels(
   layer: VectorLayer<Cluster>,
   labels: ReadonlyMap<FeatureId, string>,
 ): void {
-  stateOf(layer).labels = labels;
+  const state = stateOf(layer);
+  state.labels = labels;
+  state.dataVersion += 1;
   layer.changed();
 }
 
 export function setPlaceNames(layer: BaseLayer, shown: boolean): void {
-  stateOf(layer).placeNames = shown;
+  const state = stateOf(layer);
+  state.placeNames = shown;
+  state.dataVersion += 1;
   layer.changed();
 }
 
+export const layerDataVersion = (layer: BaseLayer): number => stateOf(layer).dataVersion;
+
+export const layerHovered = (layer: BaseLayer): FeatureLike | undefined => stateOf(layer).hovered;
+
 export function placeOf(layer: BaseLayer, pin: FeatureLike) {
   const state = stateOf(layer);
+  if (!state.placeNames) return undefined;
   const { members } = factsOf(pin);
   const [feature] = members;
-  if (
-    !state.placeNames ||
-    members.length !== 1 ||
-    feature === undefined ||
-    !isVisible(feature, state.filters)
-  )
-    return undefined;
+  if (members.length !== 1 || feature === undefined) return undefined;
   const text = state.labels.get(feature.id);
-  return text === undefined
-    ? undefined
-    : { feature, text, active: feature.id === state.selected || pin === state.hovered };
+  if (text === undefined || !isVisible(feature, state.filters)) return undefined;
+  return { feature, text, active: feature.id === state.selected || pin === state.hovered };
 }
 
 const restingStyles = (state: PinLayerState, pin: FeatureLike): Array<Style> => {
@@ -617,10 +768,8 @@ const restingStyles = (state: PinLayerState, pin: FeatureLike): Array<Style> => 
   return Array.isArray(styles) ? styles : [styles];
 };
 
-// The pin's ink at rest, in CSS px round its anchor: what covers a name drawn under it.
-export function pinInkBox(layer: BaseLayer, pin: FeatureLike): RestingBox {
-  const state = stateOf(layer);
-  return restingStyles(state, pin).reduce<RestingBox>(
+const inkBoxOf = (state: PinLayerState, styles: ReadonlyArray<Style>): RestingBox =>
+  styles.reduce<RestingBox>(
     (box, style) => {
       const ink = state.styles.inkBox(style);
       if (ink === undefined) return box;
@@ -633,6 +782,11 @@ export function pinInkBox(layer: BaseLayer, pin: FeatureLike): RestingBox {
     },
     [0, 0, 0, 0],
   );
+
+// The pin's ink at rest, in CSS px round its anchor: what covers a name drawn under it.
+export function pinInkBox(layer: BaseLayer, pin: FeatureLike): RestingBox {
+  const state = stateOf(layer);
+  return inkBoxOf(state, restingStyles(state, pin));
 }
 
 export function placeLabelStyle(
@@ -643,13 +797,14 @@ export function placeLabelStyle(
   placed = false,
 ): Style {
   const state = stateOf(layer);
-  const glowBottom = restingStyles(state, pin).reduce(
+  const resting = restingStyles(state, pin);
+  const glowBottom = resting.reduce(
     (bottom, style) => Math.max(bottom, state.styles.restingBox(style)?.[3] ?? 0),
     0,
   );
   return state.styles.placeLabel(
     plainGameText(name).replaceAll(/\s+/gu, " ").trim(),
-    pinInkBox(layer, pin),
+    inkBoxOf(state, resting),
     Math.ceil(glowBottom),
     side,
     placed,
@@ -705,6 +860,11 @@ export function pinGlides(
   }));
 }
 
+export function pinsGliding(layer: BaseLayer): boolean {
+  const source = layer instanceof VectorLayer ? layer.getSource() : null;
+  return source instanceof PinCluster && source.motion !== undefined;
+}
+
 // A cluster drawn gliding is left out of the layer's frame, its name too.
 export function gliding(layer: BaseLayer, cluster: FeatureLike): boolean {
   const source = layer instanceof VectorLayer ? layer.getSource() : null;
@@ -720,9 +880,10 @@ export function setLayerHover(layer: BaseLayer, cluster: FeatureLike | undefined
 }
 
 export function refreshLayerTokens(layer: VectorLayer<Cluster>): void {
-  const { styles } = stateOf(layer);
-  styles.setTokens(readMapTokens(document.documentElement));
-  layer.getSource()?.setDistance(CLUSTER_DISTANCE * styles.groupScale());
+  const state = stateOf(layer);
+  state.styles.setTokens(readMapTokens(document.documentElement));
+  layer.getSource()?.setDistance(CLUSTER_DISTANCE * state.styles.groupScale());
+  state.dataVersion += 1;
   layer.changed();
 }
 
@@ -751,6 +912,7 @@ export function setLayerRegionPins(
   const state = stateOf(layer);
   if (state.regionPins === pins) return;
   state.regionPins = pins;
+  state.dataVersion += 1;
   layer.changed();
 }
 
