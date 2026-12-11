@@ -1,6 +1,8 @@
 // The game's kill rule: which bestiary entry a dead monster unlocks (`AddBestiaryKnowledge` and
 // `AddBestiaryKnowledgeEP2` in `npc.ws`), parsed from the installed scripts, with the aliases of the
 // resource lists (docs/data-sources.md, Bestiary).
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { parseResource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
@@ -18,8 +20,8 @@ export const NO_ENTRY_TAG = "NoBestiaryEntry";
 export const NO_ENTRY_ABILITY = "NoJournalEntry";
 // The resource lists: the base game's and each add-on's `gameplay.xml`.
 export const RESOURCE_LIST = /(?:^|\/)gameplay\/globals\/resources\/[^/]+\.xml$/;
-// Build 5.0.0.1145604 has 81; far fewer means the functions changed shape.
-export const MIN_RULES = 60;
+// Build 5.0.0.1145604 has 83 (82 activating); `parseKillRule` also checks every activation is parsed.
+export const MIN_RULES = 1;
 
 export type RuleCondition =
   | { readonly _tag: "Sfx"; readonly sfx: string; readonly equal: boolean }
@@ -269,6 +271,7 @@ export function readKillRules(game: Game, minRules = MIN_RULES): KillRules {
 export interface TemplateFacts extends TemplateInputs {
   // The entity object's `level`, absent when not stored (the script's default is 1).
   readonly level: number | undefined;
+  readonly entityClass: string | undefined;
 }
 
 const ROOT_CLASS = "CEntityTemplate";
@@ -297,6 +300,7 @@ export function readTemplateFacts(game: Game, path: string): TemplateFacts | und
     abilities,
     tags: new Set(objectFields?.strings("tags") ?? []),
     level: objectFields?.finite("level"),
+    entityClass: object?.className,
   };
 }
 
@@ -359,6 +363,25 @@ export interface MonsterJoin {
   readonly level: number;
 }
 
+export const NPC_CLASS = "CNewNPC";
+
+// `CNewNPC` and every script class that extends it: only they run `OnDeath`'s kill rule.
+export function readNpcClasses(game: Pick<Game, "root">): ReadonlySet<string> {
+  const root = join(game.root, "content", "content0", "scripts");
+  const parents = new Map<string, string>();
+  const files = readdirSync(root, { recursive: true, encoding: "utf8" });
+  for (const file of files.filter((name) => name.endsWith(".ws"))) {
+    const source = readFileSync(join(root, file), "latin1");
+    for (const [, child, parent] of source.matchAll(/\bclass\s+(\w+)\s+extends\s+(\w+)/g)) {
+      if (child !== undefined && parent !== undefined) parents.set(child, parent);
+    }
+  }
+  const isNpc = (name: string, depth = 0): boolean =>
+    name === NPC_CLASS ||
+    (depth < 32 && parents.has(name) && isNpc(parents.get(name) ?? "", depth + 1));
+  return new Set([NPC_CLASS, ...[...parents.keys()].filter((name) => isNpc(name))]);
+}
+
 // The join of a template to its bestiary entry and base level, read once per template.
 export function createMonsterJoin(
   game: Game,
@@ -367,12 +390,13 @@ export function createMonsterJoin(
   byTemplate: ReadonlyMap<string, string>,
 ): (template: string) => MonsterJoin | undefined {
   const abilityLevel = readAbilityLevels(game);
+  const npcClasses = readNpcClasses(game);
   const known = new Map<string, MonsterJoin | undefined>();
   return (template) => {
     if (known.has(template)) return known.get(template);
     const facts = readTemplateFacts(game, template);
     let join: MonsterJoin | undefined;
-    if (facts !== undefined) {
+    if (facts?.entityClass !== undefined && npcClasses.has(facts.entityClass)) {
       const alias = aliasOf(rules.rules, facts);
       const path = alias === undefined ? undefined : rules.aliases.get(alias);
       const ruleEntry = path === undefined ? undefined : byJournal.get(path);

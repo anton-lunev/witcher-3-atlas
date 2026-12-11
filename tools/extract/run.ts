@@ -3,6 +3,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { Array as Arr, Order, Record, Schema } from "effect";
 import {
   AtlasEntry,
+  BestiaryId,
   CoverageReport,
   type FeatureId,
   type FloorId,
@@ -19,9 +20,18 @@ import {
 import { writeHashed } from "../hash.ts";
 import { overlaps } from "../paths.ts";
 import { buildRegionTiles } from "../tiles/stage.ts";
-import { writeBestiary, writeMonsters } from "./bestiary.ts";
+import {
+  buildBestiary,
+  entriesByTemplate,
+  readBestiary,
+  writeBestiary,
+  writeMonsters,
+} from "./bestiary.ts";
+import { writeBestiaryArt } from "./bestiary-art.ts";
+import { createMonsterJoin, readKillRules } from "./bestiary-rule.ts";
 import { createCollectibleCollector, hiddenLayerGroups } from "./collectibles.ts";
 import { type RegionContainers, buildContainers } from "./containers.ts";
+import { scanMonsterTemplates } from "./monster-templates.ts";
 import { ForeignOutput, GameNotFound, UnknownRegion, UnsafeOutput } from "./errors.ts";
 import { buildFeatures, writeFeatures } from "./features.ts";
 import { type Game, gamePaths, openGame } from "./game.ts";
@@ -163,6 +173,7 @@ export const EXPORT_MARKER = ".atlas-export";
 const MARKER_TEXT = "This folder is written by the atlas extractor and replaced on every run.\n";
 
 const decodeStringId = Schema.decodeSync(StringId);
+const decodeBestiaryId = Schema.decodeSync(BestiaryId);
 const encodeManifest = Schema.encodeSync(RegionManifest);
 const encodeStrings = Schema.encodeSync(StringsFile);
 const encodeCoverage = Schema.encodeSync(CoverageReport);
@@ -254,6 +265,7 @@ async function buildItems(
   journals: QuestSources["journals"],
   gives: QuestGiveScan,
   placedGivers: ReadonlyMap<string, LootGiver>,
+  bestiary: ReadonlyMap<string, ReadonlyArray<BestiaryId>>,
 ): Promise<{ readonly file: string; readonly catalog: string }> {
   const { index: loot, dropped } = withoutUnplaced(allLoot, usedTables);
   const ngPlus = readNewGamePlusSwaps(context.game);
@@ -331,6 +343,7 @@ async function buildItems(
         votes: templates?.votes ?? new Map(),
         people: templates?.people ?? new Map(),
         herbs: usedTables,
+        bestiary,
       }),
       ...placedGivers,
     ]),
@@ -528,6 +541,28 @@ async function extractOpened(
     new Map([...scans].map(([id, scan]) => [id, scan.placements.tagged])),
   );
   const loot = withPlacedTables(scannedLoot, questPlacements);
+  // The bestiary's entries and the templates the kill rule joins to them (docs/data-sources.md, Bestiary).
+  const bestiarySources = readBestiary(game);
+  // A game without bestiary journals (a stage test's) has no kill rule to read.
+  const hasBestiary = bestiarySources.creatures.length > 0;
+  const killRules = hasBestiary ? readKillRules(game) : { rules: [], aliases: new Map() };
+  const monsterJoin = hasBestiary
+    ? createMonsterJoin(
+        game,
+        killRules,
+        bestiarySources.byJournal,
+        entriesByTemplate(bestiarySources),
+      )
+    : () => undefined;
+  const monsterTemplates = scanMonsterTemplates(game, monsterJoin);
+  const shippedCreatures = bestiarySources.creatures.filter(({ family }) => family !== undefined);
+  const shippedEntries = new Set(shippedCreatures.map(({ guid }) => guid));
+  const bestiaryByTable = new Map(
+    [...monsterTemplates.droppers].flatMap(([table, entries]) => {
+      const kept = [...entries].filter((entry) => shippedEntries.has(entry)).toSorted(Order.String);
+      return kept.length === 0 ? [] : [[table, kept.map((entry) => decodeBestiaryId(entry))]];
+    }),
+  );
   // Before the regions: a picture is fitted over its floors in every region.
   const pictures = picturePass(
     game,
@@ -894,8 +929,24 @@ async function extractOpened(
           questSources.journals,
           gives,
           questPlacements.givers,
+          bestiaryByTable,
         );
-  const bestiary = writeBestiary(dataDir, { families: [], entries: [], quests: [] });
+  const bestiaryArt = await writeBestiaryArt(context, shippedCreatures);
+  const bestiary = writeBestiary(
+    dataDir,
+    buildBestiary(
+      context,
+      {
+        sources: bestiarySources,
+        rules: killRules,
+        templates: monsterTemplates,
+        art: bestiaryArt,
+        tables: lootFile === undefined ? new Set() : new Set(loot.tables.keys()),
+        items: new Set(loot.items.keys()),
+      },
+      marker(bestiaryMarked, new Set()),
+    ),
+  );
   const worldView = await buildWorldView(context, areas, regions, totals);
   const search = buildSearch(context, written, lootFile?.file, gwentFile);
   const completion = buildCompletion(context, written);

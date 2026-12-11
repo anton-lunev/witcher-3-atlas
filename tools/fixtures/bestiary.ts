@@ -2,6 +2,7 @@ import { TEXTURE_FORMAT_DXT5, TEXTURE_FORMAT_RGBA } from "../extract/textures.ts
 import { ICON_FOLDER, PICTURE_FOLDER } from "../extract/bestiary-art.ts";
 import type { FixturePart } from "./build.ts";
 import { drawRects } from "./draw.ts";
+import { paramProperties } from "./loot.ts";
 import type { TextureFixture } from "./write-texture-cache.ts";
 import {
   type FixtureChunk,
@@ -178,6 +179,8 @@ interface MonsterTemplate {
   // Abilities of a template it includes, compiled in and marked `wasIncluded`.
   readonly included?: ReadonlyArray<string>;
   readonly sfx?: string;
+  // The loot tables of its one `CR4LootParam`.
+  readonly loot?: ReadonlyArray<string>;
 }
 
 // A template as the game cooks one: the entity object, then its parameters as children of chunk 0.
@@ -220,6 +223,15 @@ const monsterTemplate = (spec: MonsterTemplate): Uint8Array =>
                 prop("name", "String", "base_abilities"),
                 prop("abilities", "array:2,0,CName", spec.included),
               ],
+            },
+          ]),
+      ...(spec.loot === undefined
+        ? []
+        : [
+            {
+              className: "CR4LootParam",
+              parent: 0,
+              properties: paramProperties({ name: "monster", tables: spec.loot }),
             },
           ]),
       ...(spec.sfx === undefined
@@ -448,6 +460,7 @@ export const bestiaryPart: FixturePart = {
         displayName: 9001120,
         abilities: ["mon_fixture_wolf"],
         sfx: "sfx_fixture_wolf",
+        loot: ["_monster__Fixture_wolf"],
       }),
     ),
     resource(
@@ -464,7 +477,12 @@ export const bestiaryPart: FixturePart = {
     // The rule names the wolf; the hound entry names this template itself, and wins.
     resource(
       HOUND_CONTRACT,
-      monsterTemplate({ level: 12, abilities: ["mon_fixture_wolf"], sfx: "sfx_fixture_wolf" }),
+      monsterTemplate({
+        level: 12,
+        abilities: ["mon_fixture_wolf"],
+        sfx: "sfx_fixture_wolf",
+        loot: ["_monster__Fixture_wolf", "_monster_add__Fixture_trophies"],
+      }),
     ),
     resource(
       BAT,
@@ -497,6 +515,9 @@ export const bestiaryPart: FixturePart = {
     { id: 9001114, text: "A creature no family lists." },
     { id: 9001120, text: "Wolf" },
     { id: 9001121, text: "Bandit" },
+    // The menu labels a sign by the key of its name.
+    { id: 9001130, text: "Igni", key: "Igni" },
+    { id: 9001131, text: "Aard", key: "Aard" },
   ],
   scripts: [{ path: "game/npc/npc.ws", text: NPC_SCRIPT }],
 };

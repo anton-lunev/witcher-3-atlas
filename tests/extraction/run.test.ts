@@ -31,6 +31,13 @@ import { GAME_UI_FIXTURE } from "../../tools/fixtures/game-ui.ts";
 import gameUi from "../../src/i18n/game-ui.json" with { type: "json" };
 import { UI_MOVIES } from "../../tools/extract/ui-elements.ts";
 import { WORLD_CLASS, areaFile, areaRecord, emptyResource } from "../../tools/fixtures/regions.ts";
+import {
+  HOUND_CONTRACT,
+  WOLF_GUID,
+  WOLF_JOURNAL,
+  WOLF_N,
+  paragraphGuid,
+} from "../../tools/fixtures/bestiary.ts";
 import { contentHash } from "../../tools/hash.ts";
 import {
   contentsOf,
@@ -104,6 +111,11 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "atlas.json",
     "data/.atlas-export",
     "data/bestiary.<hash>.json",
+    "data/bestiary/bestiary_fixture_bat_icon.<hash>.webp",
+    "data/bestiary/bestiary_fixture_bat_picture.<hash>.webp",
+    "data/bestiary/bestiary_fixture_hound_icon.<hash>.webp",
+    "data/bestiary/bestiary_fixture_wolf_icon.<hash>.webp",
+    "data/bestiary/bestiary_fixture_wolf_picture.<hash>.webp",
     "data/completion-keys.<hash>.json",
     "data/completion.<hash>.json",
     "data/coverage.<hash>.json",
@@ -327,24 +339,79 @@ test("the region manifest has the map's bounds and both layers", () => {
   expect(data.features.region).toBe("fixture-land");
 });
 
-test("the bestiary, the region's monsters and each locale's descriptions decode", () => {
-  expect(Schema.decodeUnknownSync(BestiaryFile)(readJson(join(out, entry.bestiary ?? "")))).toEqual(
-    {
-      families: [],
-      entries: [],
-      quests: [],
-    },
+test("the bestiary ships the entries a family holds, with their links and descriptions", () => {
+  const bestiary = Schema.decodeUnknownSync(BestiaryFile)(
+    readJson(join(out, entry.bestiary ?? "")),
   );
+  expect(bestiary.families).toEqual([{ id: "FixtureBeasts", nameStringId: "9001100" }]);
+  expect(bestiary.entries.map(({ tag }) => tag)).toEqual([
+    "FixtureBat",
+    "FixtureHound",
+    "FixtureWolf",
+  ]);
+  const wolf = bestiary.entries.find(({ tag }) => tag === "FixtureWolf");
+  expect(wolf).toMatchObject({
+    id: WOLF_GUID,
+    nameStringId: "9001101",
+    family: 0,
+    weaknesses: [
+      { _tag: "Item", item: "Fixture Bolt" },
+      { _tag: "Sign", sign: "Igni", labelStringId: "9001130" },
+    ],
+    descriptions: [
+      { stringId: "9001110", guid: paragraphGuid(WOLF_N, 0) },
+      { stringId: "9001111", guid: paragraphGuid(WOLF_N, 1) },
+    ],
+    drops: ["_monster__Fixture_wolf"],
+    quests: [],
+    expansion: "base",
+    source: { depotPath: WOLF_JOURNAL, recordIndex: 0 },
+  });
+  expect(wolf?.icon).toMatch(/^data\/bestiary\/bestiary_fixture_wolf_icon\./);
+  expect(bestiary.entries.find(({ tag }) => tag === "FixtureHound")).toMatchObject({
+    drops: ["_monster__Fixture_wolf", "_monster_add__Fixture_trophies"],
+    quests: ["A0000000-00000000-00000000-00000002"],
+  });
+  expect(bestiary.quests).toEqual([
+    { id: "A0000000-00000000-00000000-00000002", titleStringId: "9000413" },
+  ]);
   expect(
     Schema.decodeUnknownSync(MonstersFile)(
       readJson(join(out, "data/regions/fixture-land", data.manifest.files.monsters ?? "")),
     ),
   ).toEqual({ region: "fixture-land", spawns: [] });
-  for (const locale of entry.locales) {
-    expect(
-      Schema.decodeUnknownSync(StringsFile)(readJson(join(out, locale.bestiaryStrings ?? ""))),
-    ).toEqual({ locale: locale.tag, strings: {} });
-  }
+  const [english, russian] = entry.locales.map((locale) =>
+    Schema.decodeUnknownSync(StringsFile)(readJson(join(out, locale.bestiaryStrings ?? ""))),
+  );
+  expect(english?.strings).toEqual({
+    "9001110": "The fixture wolf hunts in packs.",
+    "9001111": "Later in the story, more about the fixture wolf.",
+    "9001112": "A hound a contract asks for.",
+    "9001113": "A bat of the add-on.",
+  });
+  expect(Object.keys(russian?.strings ?? {})).toEqual(Object.keys(english?.strings ?? {}));
+  // The descriptions ship in the bestiary strings only.
+  const main = Schema.decodeUnknownSync(StringsFile)(
+    readJson(join(out, entry.locales[0]?.strings ?? "")),
+  );
+  expect(Object.keys(main.strings)).not.toContain("9001110");
+  expect(Object.entries(main.strings)).toContainEqual(["9001101", "Fixture Wolf"]);
+  const row = (family: string) => data.coverage.sources.find((source) => source.family === family);
+  expect(row("bestiary-entries")).toEqual({
+    family: "bestiary-entries",
+    found: 4,
+    emitted: 3,
+    skipped: [{ reason: "no family", count: 1 }],
+  });
+  expect(row("bestiary-rules")).toMatchObject({ found: 4, emitted: 4 });
+  // The wolf's two templates, the hound's contract and the bat; not the ghost or the bandit.
+  expect(row("monster-templates")).toMatchObject({ found: 6, emitted: 4 });
+  expect(row("bestiary-art")).toMatchObject({ found: 6, emitted: 5 });
+  expect(data.coverage.unresolved).toContainEqual({
+    kind: "monster-template",
+    reference: HOUND_CONTRACT,
+    reason: `the rule gives ${WOLF_GUID}; the entry's own template wins`,
+  });
 });
 
 test("the two same-named pins become ~1 and ~2 with different sources and one collision entry", () => {
@@ -569,6 +636,13 @@ test("the strings file holds only the strings a manifest or the legend refers to
       "9000914": "Fixture Card Strength",
       "9000915": "Long Range<br>",
       "9000916": "Card type",
+      "9001100": "Fixture Beasts",
+      "9001101": "Fixture Wolf",
+      "9001102": "Fixture Hound",
+      "9001103": "Fixture Bat",
+      "9001120": "Wolf",
+      "9001130": "Igni",
+      "9001131": "Aard",
     },
   });
 });
@@ -633,12 +707,12 @@ test("the coverage report counts every family", () => {
       emitted: 24,
       skipped: [{ reason: "in no loot table", count: 27 }],
     },
-    { family: "loot-tables", found: 22, emitted: 22, skipped: [] },
+    { family: "loot-tables", found: 23, emitted: 23, skipped: [] },
     { family: "pin-symbols", found: 12, emitted: 12, skipped: [] },
     { family: "pin-types", found: 9, emitted: 9, skipped: [] },
     { family: "pins", found: 11, emitted: 11, skipped: [] },
     { family: "pins", region: "fixture-land", found: 11, emitted: 11, skipped: [] },
-    { family: "strings", found: 91, emitted: 91, skipped: [] },
+    { family: "strings", found: 98, emitted: 98, skipped: [] },
     // The 18 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
     { family: "ui-elements", found: 16, emitted: 0, skipped: [] },
   ]);

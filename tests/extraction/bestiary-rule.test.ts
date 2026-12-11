@@ -93,10 +93,10 @@ test("a chain the parser loses a branch of fails, naming the file", () => {
 });
 
 test("the installed rule resolves its aliases, and too few rules fail naming the file", () => {
-  const read = readKillRules(game, 3);
+  const read = readKillRules(game);
   expect(read.aliases.get("BestiaryFixtureWolf")).toBe(WOLF_JOURNAL);
   expect(read.aliases.get("BestiaryFixtureBat")).toBe(BAT_JOURNAL);
-  expect(caught(() => readKillRules(game))).toMatchObject({
+  expect(caught(() => readKillRules(game, 60))).toMatchObject({
     _tag: "CorruptInput",
     file: expect.stringMatching(/npc\.ws$/),
   });
@@ -108,6 +108,7 @@ test("a template gives its sfx, abilities with the included ones, tags and level
     abilities: new Set(["mon_fixture_wolf_big", "mon_fixture_wolf"]),
     tags: new Set(["monster_fixture_wolf"]),
     level: 7,
+    entityClass: "CNewNPC",
   });
   expect(readTemplateFacts(game, "characters/none.w2ent")).toBeUndefined();
 });
@@ -126,6 +127,7 @@ test("the base level is the abilities' sum plus the template level above 1", () 
     tags: new Set<string>(),
     abilities: new Set(abilities),
     level: value,
+    entityClass: "CNewNPC",
   });
   expect(baseLevel(facts(["a"], 5), level)).toBe(5);
   expect(baseLevel(facts(["a", "big"], 7), level)).toBe(10);
@@ -142,7 +144,7 @@ test("a template joins its entry: the entry's own template first, then the rule"
       template === undefined ? [] : [[template, guid] as const],
     ),
   );
-  const join = createMonsterJoin(game, readKillRules(game, 3), sources.byJournal, byTemplate);
+  const join = createMonsterJoin(game, readKillRules(game), sources.byJournal, byTemplate);
   expect(join(WOLF_LVL1)).toEqual({ entry: WOLF_GUID, by: "rule", ruleEntry: undefined, level: 5 });
   expect(join(WOLF_LVL2)).toEqual({ entry: WOLF_GUID, by: "rule", ruleEntry: undefined, level: 9 });
   expect(join(HOUND_CONTRACT)).toEqual({

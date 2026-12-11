@@ -2,19 +2,35 @@
 // them (docs/data-sources.md, Bestiary), and the writers of the bestiary and monsters files.
 import { Order, Schema } from "effect";
 import {
+  type BestiaryEntry,
   BestiaryFile,
+  BestiaryId,
+  type BestiarySign,
+  type BestiaryWeakness,
   type Expansion,
+  ItemId,
+  LootTableId,
   MonstersFile,
   type MonsterSpawn,
+  QuestId,
   type RegionId,
+  type StringId,
 } from "../../src/data/schema.ts";
 import { contentHash, writeHashed } from "../hash.ts";
+import type { BestiaryArt } from "./bestiary-art.ts";
+import type { KillRules } from "./bestiary-rule.ts";
 import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
 import { stableJson } from "./json.ts";
+import type { MonsterTemplateScan } from "./monster-templates.ts";
+import type { ExtractContext } from "./run.ts";
 import { chunkFields } from "./stored-fields.ts";
 
 const encodeBestiary = Schema.encodeSync(BestiaryFile);
+const decodeBestiaryId = Schema.decodeSync(BestiaryId);
+const decodeItemId = Schema.decodeSync(ItemId);
+const decodeTable = Schema.decodeSync(LootTableId);
+const decodeQuestId = Schema.decodeSync(QuestId);
 const encodeMonsters = Schema.encodeSync(MonstersFile);
 
 export const BESTIARY_FOLDER = /(?:^|\/)journal\/bestiary\//;
@@ -213,6 +229,146 @@ export function readBestiary(game: Game): BestiarySources {
     questTitles,
   };
 }
+
+// The menu labels a sign by the localisation key of its name (`glossaryBestiaryMenu.ws`, `TryGetSignData`).
+const SIGNS: ReadonlyArray<BestiarySign> = ["Aard", "Axii", "Igni", "Quen", "Yrden"];
+const isSign = (name: string): name is BestiarySign => SIGNS.some((sign) => sign === name);
+
+export interface BestiaryInputs {
+  readonly sources: BestiarySources;
+  readonly rules: KillRules;
+  readonly templates: MonsterTemplateScan;
+  readonly art: ReadonlyMap<string, BestiaryArt>;
+  // The loot file's tables and the items it defines, by name.
+  readonly tables: ReadonlySet<string>;
+  readonly items: ReadonlySet<string>;
+  readonly regions?: ReadonlyMap<string, BestiaryEntry["regions"]>;
+}
+
+// The shipped bestiary: the entries a family holds, names marked for the strings file and
+// descriptions for `markDescription`'s. Adds the bestiary's coverage rows.
+export function buildBestiary(
+  context: Pick<ExtractContext, "useString" | "useKey" | "coverage">,
+  inputs: BestiaryInputs,
+  markDescription: (id: number) => StringId | undefined,
+): BestiaryFile {
+  const { sources, rules, templates, art, tables, items } = inputs;
+  const { coverage } = context;
+  const shipped = sources.creatures.filter((creature) => creature.family !== undefined);
+  const familyTags = [...new Set(shipped.flatMap(({ family }) => family ?? []))].toSorted(
+    Order.mapInput(Order.Number, (tag) => sources.families.get(tag)?.order ?? 0),
+  );
+  const familyIndex = new Map(familyTags.map((tag, at) => [tag, at]));
+  const quests = new Set<string>();
+  const entries = shipped.map((creature): BestiaryEntry => {
+    const nameStringId =
+      creature.nameStringId === undefined ? undefined : context.useString(creature.nameStringId);
+    const weaknesses = creature.weaknesses.flatMap((name): ReadonlyArray<BestiaryWeakness> => {
+      if (isSign(name)) {
+        const labelStringId = context.useKey(name);
+        return [
+          { _tag: "Sign", sign: name, ...(labelStringId === undefined ? {} : { labelStringId }) },
+        ];
+      }
+      if (items.has(name)) return [{ _tag: "Item", item: decodeItemId(name) }];
+      coverage.unresolved({
+        kind: "bestiary-weakness",
+        reference: creature.tag,
+        reason: `${name} is no item the loot file defines`,
+      });
+      return [];
+    });
+    const descriptions = creature.paragraphs.flatMap(({ stringId, guid }) => {
+      const id = markDescription(stringId);
+      return id === undefined ? [] : [{ stringId: id, guid }];
+    });
+    const contracts = [...(sources.contracts.get(creature.guid) ?? [])].toSorted(Order.String);
+    for (const quest of contracts) quests.add(quest);
+    const { icon, picture } = art.get(creature.guid) ?? { icon: undefined, picture: undefined };
+    const family = creature.family === undefined ? undefined : familyIndex.get(creature.family);
+    return {
+      id: decodeBestiaryId(creature.guid),
+      tag: creature.tag,
+      ...(nameStringId === undefined ? {} : { nameStringId }),
+      ...(family === undefined ? {} : { family }),
+      ...(icon === undefined ? {} : { icon }),
+      ...(picture === undefined ? {} : { picture }),
+      weaknesses,
+      descriptions,
+      drops: [...(templates.drops.get(creature.guid) ?? [])]
+        .filter((table) => tables.has(table))
+        .toSorted(Order.String)
+        .map((table) => decodeTable(table)),
+      quests: contracts.map((quest) => decodeQuestId(quest)),
+      expansion: creature.expansion,
+      regions: inputs.regions?.get(creature.guid) ?? [],
+      source: {
+        bundle: creature.bundle,
+        depotPath: creature.depotPath,
+        recordIndex: 0,
+        contentHash: creature.contentHash,
+      },
+    };
+  });
+  coverage.source({
+    family: "bestiary-entries",
+    found: sources.creatures.length,
+    emitted: entries.length,
+    skipped: [{ reason: "no family", count: sources.creatures.length - entries.length }],
+  });
+  const activating = rules.rules.filter(({ alias }) => alias !== undefined);
+  const resolved = activating.filter(({ alias }) => {
+    const path = alias === undefined ? undefined : rules.aliases.get(alias);
+    return path !== undefined && sources.byJournal.has(path);
+  });
+  coverage.source({
+    family: "bestiary-rules",
+    found: activating.length,
+    emitted: resolved.length,
+    skipped: [
+      { reason: "alias names no bestiary journal", count: activating.length - resolved.length },
+    ],
+  });
+  const joins = [...templates.joins];
+  coverage.source({
+    family: "monster-templates",
+    found: templates.read,
+    emitted: joins.length,
+    skipped: [{ reason: "no entry by the kill rule", count: templates.read - joins.length }],
+  });
+  for (const [path, join] of joins) {
+    if (join.ruleEntry === undefined) continue;
+    coverage.unresolved({
+      kind: "monster-template",
+      reference: path,
+      reason: `the rule gives ${join.ruleEntry}; the entry's own template wins`,
+    });
+  }
+  return {
+    families: familyTags.map((tag) => {
+      const nameStringId = sources.families.get(tag)?.nameStringId;
+      const id = nameStringId === undefined ? undefined : context.useString(nameStringId);
+      return { id: tag, ...(id === undefined ? {} : { nameStringId: id }) };
+    }),
+    entries,
+    quests: [...quests].toSorted(Order.String).map((quest) => {
+      const title = sources.questTitles.get(quest);
+      const titleStringId = title === undefined ? undefined : context.useString(title);
+      return {
+        id: decodeQuestId(quest),
+        ...(titleStringId === undefined ? {} : { titleStringId }),
+      };
+    }),
+  };
+}
+
+// The entry GUID each entry's own `entityTemplate` names, by template path.
+export const entriesByTemplate = (sources: BestiarySources): ReadonlyMap<string, string> =>
+  new Map(
+    sources.creatures.flatMap(({ template, guid }) =>
+      template === undefined ? [] : [[template, guid] as const],
+    ),
+  );
 
 // The bestiary file in `dataDir`; its name relative to `dataDir`.
 export function writeBestiary(dataDir: string, file: BestiaryFile): string {
