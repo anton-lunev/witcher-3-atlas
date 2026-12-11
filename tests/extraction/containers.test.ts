@@ -572,6 +572,44 @@ test("a name that names another kind of container is left out; one that names no
   ]);
 });
 
+test("a template of kind other keeps a name that names another kind; the other kinds lose it", async () => {
+  const chest = placement("10");
+  const sack = placement("11");
+  const casket = {
+    ...chest,
+    template: { ...chest.template, path: "fixtures/containers/casino_casket.w2ent" },
+  };
+  expect(kindByName(casket.template.path)).toBe("other");
+  const named = await withStageContext(
+    { useString: (id) => Schema.decodeSync(StringId)(String(id)) },
+    (context) => {
+      const strings = new Map(context.english.strings);
+      strings.set(9000903, "Treasure Chest");
+      const written = buildContainers(
+        { ...context, english: { ...context.english, strings } },
+        region,
+        join(context.dataDir, "regions", "fixture-land"),
+        [
+          { ...casket, template: { ...casket.template, displayName: 9000903 } },
+          { ...sack, template: { ...sack.template, displayName: 9000903 } },
+        ],
+        { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
+        [],
+        undefined,
+        lootIndex,
+        collector.layerHashes,
+      );
+      return Schema.decodeUnknownSync(ContainersFile)(
+        readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
+      );
+    },
+  );
+  expect(named.templates.map(({ path, nameStringId }) => [path, nameStringId])).toEqual([
+    ["fixtures/containers/casino_casket.w2ent", "9000903"],
+    ["fixtures/containers/supply_sack.w2ent", undefined],
+  ]);
+});
+
 test("the featured file counts the full file's containers, and a container in an add-on's layer keeps its expansion", async () => {
   expect(featured.total).toBe(containers.containers.length);
   expect(containers.total).toBeUndefined();

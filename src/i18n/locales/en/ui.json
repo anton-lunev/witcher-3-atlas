@@ -262,6 +262,9 @@
     "placesOf": "Where to get {{name}}",
     "back": "Back to all results",
     "reward": "Reward in {{quest}}",
+    "words": {
+      "beehive": "Beehive, hive, bee hive"
+    },
     "groups": {
       "places": "Places",
       "quests": "Quests",

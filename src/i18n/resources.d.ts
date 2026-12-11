@@ -494,7 +494,10 @@ export default interface Resources {
       "soldBy": "Sold by {{name}}",
       "soldByCount_one": "Sold by {{formatted}} merchant",
       "soldByCount_other": "Sold by {{formatted}} merchants",
-      "wonFrom": "Won from {{name}}"
+      "wonFrom": "Won from {{name}}",
+      "words": {
+        "beehive": "Beehive, hive, bee hive"
+      }
     },
     "shortcuts": {
       "close": "Close the card or the filter panel, or clear the selection",
