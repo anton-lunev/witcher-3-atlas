@@ -305,8 +305,24 @@ export function floorLocator(
   };
 }
 
-/** The kind of container a lower-case text names by its words (Container loot, Kinds), `other` for none. */
-export function kindWord(text: string): "chest" | "barrel" | "sack" | "crate" | "corpse" | "other" {
+type NamedContainerKind = "chest" | "barrel" | "sack" | "crate" | "corpse" | "other";
+
+// Whole-word match for English display names, so compound words like "strongbox" do not match "box".
+export function kindWord(text: string): NamedContainerKind {
+  return /\b(?:corpses?|remains|bod(?:y|ies)|dead)\b/.test(text)
+    ? "corpse"
+    : /\bbarrels?\b/.test(text)
+      ? "barrel"
+      : /\b(?:chests?|trunks?)\b/.test(text)
+        ? "chest"
+        : /\b(?:sacks?|bags?)\b/.test(text)
+          ? "sack"
+          : /\b(?:crates?|box(?:es)?)\b/.test(text)
+            ? "crate"
+            : "other";
+}
+
+function kindInPath(text: string): NamedContainerKind {
   return /corpse|remains|body|dead/.test(text)
     ? "corpse"
     : /barrel/.test(text)
@@ -321,12 +337,10 @@ export function kindWord(text: string): "chest" | "barrel" | "sack" | "crate" | 
 }
 
 /** The kind of container a template's file name suggests (Container loot, Kinds). */
-export function kindByName(
-  templatePath: string,
-): "chest" | "barrel" | "sack" | "crate" | "corpse" | "other" {
+export function kindByName(templatePath: string): NamedContainerKind {
   const path = templatePath.toLowerCase();
-  const byFile = kindWord(posix.basename(path));
-  return byFile === "other" ? kindWord(posix.dirname(path)) : byFile;
+  const byFile = kindInPath(posix.basename(path));
+  return byFile === "other" ? kindInPath(posix.dirname(path)) : byFile;
 }
 
 /** Remembers placements by a key and answers whether one of the same key was near a position. */
