@@ -508,7 +508,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     >
       <div
         data-part="quest-scroll"
-        className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]"
+        className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto w3-scroll"
       >
         <div className="p-2.5">{content}</div>
       </div>

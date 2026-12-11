@@ -440,7 +440,6 @@
     "always": "Always",
     "rolls": "{{number}} of these",
     "may": "May contain",
-    "otherContents": "Possible contents",
     "range": "{{min}}–{{max}}",
     "quantity": "×{{number}}",
     "minLevel": "from level {{level}}",

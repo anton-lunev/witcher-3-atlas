@@ -26,7 +26,6 @@ import type {
 import { CardFactList, cardFacts } from "../gwent/GwentCardView.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { HOVER_DELAY_MS } from "../map/selection.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 
 export const QUALITY = new Map<number, string>([
@@ -80,21 +79,29 @@ interface Tips {
 
 const ItemTips = createContext<Tips | undefined>(undefined);
 
-// The popover's width, w-72, in rem.
+// The popover's width, w-72, in rem, and the 4 px gap and 8 px of margin it keeps (docs/ui.md §12).
 const TIP_REM = 18;
+const TIP_EDGE_PX = 12;
 const SCROLL_BOX = "[data-item-details]";
 
-// Beside the list when a side has room for the popover, else under or over the line, so it never
-// covers the line on a narrow screen either.
-const sideFor = (list: HTMLElement | null): "right" | "bottom" => {
-  if (list === null) return "right";
-  const room = TIP_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const { left, right } = list.getBoundingClientRect();
-  return window.innerWidth - right >= room || left >= room ? "right" : "bottom";
+// The card the list stands in; a list outside a card is its own frame.
+const frameOf = (list: HTMLElement | null): HTMLElement | null =>
+  list?.closest<HTMLElement>("[data-item-frame]") ?? list;
+
+// Left of the card, else right of it, else under or over the line, so it never covers the line on
+// a narrow screen either.
+const sideFor = (list: HTMLElement | null): "left" | "right" | "bottom" => {
+  const frame = frameOf(list);
+  if (frame === null) return "left";
+  const room =
+    TIP_REM * parseFloat(getComputedStyle(document.documentElement).fontSize) + TIP_EDGE_PX;
+  const { left, right } = frame.getBoundingClientRect();
+  if (left >= room) return "left";
+  return window.innerWidth - right >= room ? "right" : "bottom";
 };
 
-// The item lines inside open popovers anchored to the whole list's width at the line's height, so a
-// popover never covers its line's count or quest.
+// The item lines inside open popovers anchored to the card's width at the line's height, so a
+// popover never covers its line.
 export function ItemTipsProvider(props: {
   readonly children: ReactNode;
   readonly stock?: boolean;
@@ -118,10 +125,10 @@ function ItemPopover(props: {
 }): ReactNode {
   const { t } = useTranslation();
   const trigger = useRef<HTMLButtonElement>(null);
-  const [side, setSide] = useState<"right" | "bottom">("right");
+  const [side, setSide] = useState<"left" | "right" | "bottom">("left");
   const [anchor] = useState(() => ({
     getBoundingClientRect: (): DOMRect => {
-      const outer = props.tips.list.current?.getBoundingClientRect();
+      const outer = frameOf(props.tips.list.current)?.getBoundingClientRect();
       const row = trigger.current?.closest("li")?.getBoundingClientRect();
       if (outer === undefined || row === undefined) return row ?? outer ?? new DOMRect();
       return new DOMRect(outer.left, row.top, outer.width, row.height);
@@ -130,7 +137,8 @@ function ItemPopover(props: {
   return (
     <Popover
       openOnHover
-      delay={HOVER_DELAY_MS}
+      delay={0}
+      closeDelay={0}
       onOpenChange={(open) => {
         if (open) setSide(sideFor(props.tips.list.current));
       }}
@@ -138,25 +146,26 @@ function ItemPopover(props: {
       <PopoverTrigger
         ref={trigger}
         aria-label={props.label}
-        className="flex min-w-0 items-center gap-2 text-start hover:bg-w3-row-hover"
+        className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1 text-start hover:bg-w3-row-hover"
       >
         {props.children}
       </PopoverTrigger>
       <PopoverContent
         anchor={anchor}
         side={side}
+        align="start"
         collisionPadding={8}
         initialFocus={SCROLL_BOX}
-        // A popover can be taller than the window: its inside scrolls, so the frame, drawn on the
-        // outside, stays put.
-        className="z-50 flex max-h-(--available-height) w-72 max-w-[calc(100vw-2rem)] flex-col w3-frame bg-w3-panel-solid p-3 text-w3-body w3-type-counter"
+        // Only a popover taller than the window scrolls inside, so the frame, drawn on the outside,
+        // stays put.
+        className="z-50 flex max-h-[calc(100dvh-1rem)] w-72 max-w-[calc(100vw-2rem)] flex-col w3-frame bg-w3-panel-solid p-3 text-w3-body w3-type-counter"
       >
         <div
           data-item-details=""
           role="region"
           aria-label={t("catalog.itemDetails")}
           tabIndex={0}
-          className="min-h-0 overflow-y-auto"
+          className="min-h-0 overflow-y-auto w3-scroll"
         >
           <ItemTip id={props.id} />
         </div>
@@ -227,32 +236,40 @@ export function ItemLine(props: {
           number: formatNumber(ordinal[0], i18n.language),
           total: formatNumber(ordinal[1], i18n.language),
         });
+  // The button spans the row up to the quest link, so its hover, focus and click cover the count
+  // and the empty space too.
   const content = (
     <>
-      <ItemIcon icon={item?.icon} />
-      <span className={QUALITY.get(item?.quality ?? 1)}>{name}</span>
+      <span className="flex items-center gap-2">
+        <ItemIcon icon={item?.icon} />
+        <span className={QUALITY.get(item?.quality ?? 1)}>{name}</span>
+      </span>
+      {props.children}
     </>
   );
   return (
-    <li className="flex flex-wrap items-center gap-x-2 px-2 py-0.5 odd:bg-w3-row">
+    <li className="flex flex-wrap items-center odd:bg-w3-row">
       {tips === undefined ? (
-        <span className="flex items-center gap-2">{content}</span>
+        <span className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1">
+          {content}
+        </span>
       ) : (
         <ItemPopover id={props.id} tips={tips} label={label}>
           {content}
         </ItemPopover>
       )}
-      {props.children}
       {quest === undefined ? null : (
-        <QuestLink
-          quest={quest}
-          // Named after its item, so two items of one quest in a card each keep a link of their own.
-          owner={props.context?.nameShared === true ? label : name}
-          title={textOf(
-            strings,
-            props.loot?.quests?.find((each) => each.id === quest)?.titleStringId,
-          )}
-        />
+        <span className="px-2 pb-1">
+          <QuestLink
+            quest={quest}
+            // Named after its item, so two items of one quest in a card each keep a link of their own.
+            owner={props.context?.nameShared === true ? label : name}
+            title={textOf(
+              strings,
+              props.loot?.quests?.find((each) => each.id === quest)?.titleStringId,
+            )}
+          />
+        </span>
       )}
     </li>
   );

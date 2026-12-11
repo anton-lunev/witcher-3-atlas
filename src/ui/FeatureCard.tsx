@@ -28,7 +28,7 @@ import type {
 } from "../data/schema.ts";
 import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
 import { formatList } from "../i18n/numbers.ts";
-import { CARD_ACTIONS, CARD_PANEL, TEXT_BUTTON } from "./classes.ts";
+import { CARD_ACTIONS_FLUSH, CARD_PANEL, TEXT_BUTTON } from "./classes.ts";
 import { FoundToggle } from "./FoundToggle.tsx";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
 import { GuideLinks } from "./GuideLinks.tsx";
@@ -72,9 +72,10 @@ export function FeatureCard({
       aria-description={
         props.levelNote === undefined ? props.level : `${props.level ?? ""} ${props.levelNote}`
       }
-      className={CARD_PANEL}
+      data-item-frame=""
+      className={`${CARD_PANEL} mb-4 flex max-h-full min-h-0 flex-col`}
     >
-      <div className="relative">
+      <div className="relative shrink-0">
         {/* The band follows the last line when the title wraps (docs/ui.md §6.8). */}
         {band === undefined ? null : (
           <div
@@ -88,42 +89,45 @@ export function FeatureCard({
           {props.title}
         </h3>
       </div>
-      {props.level === undefined ? null : (
-        <p className="mt-3.25 px-3.5 text-center text-w3-title w3-type-counter">{props.level}</p>
-      )}
-      {props.levelNote === undefined ? null : (
-        <p className="px-3.5 text-center text-w3-sub w3-type-counter">{props.levelNote}</p>
-      )}
-      {props.feature === undefined ? null : (
-        <FeatureDetails {...props.feature} owner={props.title} entrance={props.entrance} />
-      )}
-      {props.details}
-      {props.feature?.pin.pinType === "GwentPlayer" ? (
-        <GwentPlayerSection
-          feature={props.feature.pin.id}
-          region={props.feature.region}
-          onSelectPlace={props.onSelectPlace}
-        />
-      ) : props.merchant === undefined ? null : (
-        <GwentPlayerSection merchant={props.merchant.id} region={props.merchant.region} />
-      )}
-      <div className={CARD_ACTIONS}>
-        {props.onGoInside === undefined ? null : (
-          <Button className={TEXT_BUTTON} onClick={props.onGoInside}>
-            {t("feature.goInside")}
-          </Button>
+      {/* Only the body scrolls, so the title stays in view and a group heading sticks under it. */}
+      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain w3-scroll">
+        {props.level === undefined ? null : (
+          <p className="mt-3.25 px-3.5 text-center text-w3-title w3-type-counter">{props.level}</p>
         )}
-        <Button className={TEXT_BUTTON} onClick={props.onClose}>
-          {t("feature.close")}
-        </Button>
-        {props.progressKey === undefined ? null : (
-          <FoundToggle
-            progressKey={props.progressKey}
-            label={t("progress.markFeature", { name: props.title })}
-            keyShortcut={props.progressShortcut}
+        {props.levelNote === undefined ? null : (
+          <p className="px-3.5 text-center text-w3-sub w3-type-counter">{props.levelNote}</p>
+        )}
+        {props.feature === undefined ? null : (
+          <FeatureDetails {...props.feature} owner={props.title} entrance={props.entrance} />
+        )}
+        {props.details}
+        {props.feature?.pin.pinType === "GwentPlayer" ? (
+          <GwentPlayerSection
+            feature={props.feature.pin.id}
+            region={props.feature.region}
+            onSelectPlace={props.onSelectPlace}
           />
+        ) : props.merchant === undefined ? null : (
+          <GwentPlayerSection merchant={props.merchant.id} region={props.merchant.region} />
         )}
-        {props.guideTitle === undefined ? null : <GuideLinks title={props.guideTitle} />}
+        <div className={CARD_ACTIONS_FLUSH}>
+          {props.onGoInside === undefined ? null : (
+            <Button className={TEXT_BUTTON} onClick={props.onGoInside}>
+              {t("feature.goInside")}
+            </Button>
+          )}
+          <Button className={TEXT_BUTTON} onClick={props.onClose}>
+            {t("feature.close")}
+          </Button>
+          {props.progressKey === undefined ? null : (
+            <FoundToggle
+              progressKey={props.progressKey}
+              label={t("progress.markFeature", { name: props.title })}
+              keyShortcut={props.progressShortcut}
+            />
+          )}
+          {props.guideTitle === undefined ? null : <GuideLinks title={props.guideTitle} />}
+        </div>
       </div>
     </section>
   );

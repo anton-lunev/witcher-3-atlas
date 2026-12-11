@@ -98,7 +98,6 @@ export default interface Resources {
       "notableContainers": "Notable containers",
       "notableFilter": "Notable containers filter",
       "onMap": "Show {{name}} on the map",
-      "otherContents": "Possible contents",
       "phase": "Place {{number}}",
       "price": "Price",
       "quantity": "×{{number}}",
