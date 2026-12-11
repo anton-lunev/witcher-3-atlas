@@ -1,0 +1,110 @@
+import { easeOut } from "ol/easing";
+import EventType from "ol/events/EventType";
+import Interaction from "ol/interaction/Interaction";
+import type MapBrowserEvent from "ol/MapBrowserEvent";
+import type OlMap from "ol/Map";
+import { clamp } from "ol/math";
+import { prefersReducedMotion, ZOOM_DURATION_MS } from "./motion.ts";
+
+// Match OpenLayers' MouseWheelZoom delta normalisation so one notch covers the same zoom distance.
+const DELTA_LINE_MULTIPLIER = 40;
+const DELTA_PAGE_MULTIPLIER = 300;
+const DELTA_PINCH_MULTIPLIER = 3;
+const DELTA_PER_ZOOM = 300;
+const MAX_DELTA = 2;
+const TRACKPAD_THRESHOLD = 4;
+const TRACKPAD_GAP_MS = 400;
+const TRACKPAD_IDLE_MS = 80;
+
+// Replaces OpenLayers' MouseWheelZoom, whose 80 ms debounce stalls the first frame of every wheel
+// notch and whose cancelAnimations drops the remaining delta during rapid scrolling (docs/ui.md §8).
+export class WheelZoom extends Interaction {
+  private mode: "trackpad" | "wheel" | undefined;
+  private lastEventTime = 0;
+  private trackpadTimer: ReturnType<typeof setTimeout> | undefined;
+  private pendingZoom: number | undefined;
+
+  override setMap(map: OlMap | null): void {
+    if (map === null) this.clearTrackpad();
+    super.setMap(map);
+  }
+
+  private clearTrackpad(): void {
+    if (this.trackpadTimer !== undefined) {
+      clearTimeout(this.trackpadTimer);
+      this.trackpadTimer = undefined;
+    }
+    this.mode = undefined;
+    this.pendingZoom = undefined;
+  }
+
+  override handleEvent(mapBrowserEvent: MapBrowserEvent): boolean {
+    if (mapBrowserEvent.type !== EventType.WHEEL) return true;
+    const original = mapBrowserEvent.originalEvent;
+    if (!(original instanceof WheelEvent)) return true;
+    original.preventDefault();
+
+    let delta = original.deltaY;
+    if (original.deltaMode === WheelEvent.DOM_DELTA_LINE) delta *= DELTA_LINE_MULTIPLIER;
+    else if (original.deltaMode === WheelEvent.DOM_DELTA_PAGE) delta *= DELTA_PAGE_MULTIPLIER;
+    if (delta === 0) return false;
+
+    const map = mapBrowserEvent.map;
+    const view = map.getView();
+    const anchor = map.getCoordinateFromPixel(mapBrowserEvent.pixel);
+    const isPinch = original.ctrlKey;
+    const now = Date.now();
+    if (this.mode === undefined || now - this.lastEventTime > TRACKPAD_GAP_MS) {
+      this.mode = isPinch || Math.abs(delta) < TRACKPAD_THRESHOLD ? "trackpad" : "wheel";
+    }
+    this.lastEventTime = now;
+
+    if (this.mode === "trackpad") {
+      this.pendingZoom = undefined;
+      if (this.trackpadTimer !== undefined) {
+        clearTimeout(this.trackpadTimer);
+      } else {
+        if (view.getAnimating()) view.cancelAnimations();
+        view.beginInteraction();
+      }
+      this.trackpadTimer = setTimeout(() => {
+        this.trackpadTimer = undefined;
+        this.mode = undefined;
+        const currentMap = this.getMap();
+        if (currentMap !== null) currentMap.getView().endInteraction();
+      }, TRACKPAD_IDLE_MS);
+      const scaled = isPinch ? delta * DELTA_PINCH_MULTIPLIER : delta;
+      view.adjustZoom(-scaled / DELTA_PER_ZOOM, anchor);
+      return false;
+    }
+
+    const base = view.getAnimating() ? (this.pendingZoom ?? view.getZoom()) : view.getZoom();
+    if (base === undefined) return false;
+    const step = clamp(-delta / DELTA_PER_ZOOM, -MAX_DELTA, MAX_DELTA);
+    const targetZoom = view.getConstrainedZoom(base + step);
+    if (targetZoom === undefined) return false;
+    const targetResolution = view.getResolutionForZoom(targetZoom);
+    if (targetResolution === undefined) return false;
+
+    if (view.getAnimating()) view.cancelAnimations();
+    if (prefersReducedMotion()) {
+      this.pendingZoom = undefined;
+      const currentResolution = view.getResolution();
+      if (currentResolution !== undefined) {
+        view.adjustResolution(targetResolution / currentResolution, anchor);
+      } else {
+        view.setResolution(targetResolution);
+      }
+      return false;
+    }
+
+    this.pendingZoom = targetZoom;
+    view.animate(
+      { resolution: targetResolution, anchor, duration: ZOOM_DURATION_MS, easing: easeOut },
+      (completed) => {
+        if (completed && this.pendingZoom === targetZoom) this.pendingZoom = undefined;
+      },
+    );
+    return false;
+  }
+}

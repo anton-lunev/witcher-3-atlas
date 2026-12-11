@@ -886,7 +886,8 @@ Below 64 rem names draw at 0.8 of their size (`--w3-map-label-scale`, 18.4 px fo
 | Selection pulse, map | 1.25 s, 30 steps, 1 → 0.398 → 1, endless | game files (611) | Off; the frame stays at full strength |
 | Selection pulse, journal | 1.16667 s, 35 steps, 1 → 0.398 → 1 | game files (112) | Off |
 | Selection pulse, check box row | 1.45833 s, 35 steps, 1 → 0.41 → 1 | game files (406) | Off |
-| Pan or zoom the atlas starts | 250 ms (`MOVE_DURATION_MS`) | Plan 04 | Instant |
+| Pan or focus move the atlas starts | 250 ms (`MOVE_DURATION_MS`) | Plan 04 | Instant |
+| Interactive zoom (wheel, double-click, +/- buttons, keyboard) | 120 ms (`ZOOM_DURATION_MS`); wheel starts with 0 ms debounce and stacks rapid ticks onto the in-flight target | atlas | Instant |
 | A pin's name on hover | At once, on the pointermove whose hit test finds the pin; gone when the pointer leaves it or the map starts to move | atlas | Unchanged |
 | Hover before a cluster's card | 350 ms (`HOVER_DELAY_MS`); at once while another card shows | atlas | Unchanged; a delay, not motion |
 | A cluster's card after the pointer leaves | 300 ms (`CLUSTER_CARD_GRACE_MS`), time to reach the card; it stays while the pointer is on it or the focus is in it | atlas | Unchanged; a delay, not motion |
