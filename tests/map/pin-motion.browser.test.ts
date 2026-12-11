@@ -31,14 +31,14 @@ afterEach(async () => {
   await cdp().send("Emulation.setEmulatedMedia", { features: [] });
 });
 
-// Two pins 30 m apart: one cluster at 1 m per px, apart at the split zoom.
+// Two pins 24 m apart: one cluster at 1 m per px, apart at the split zoom.
 const mount = async (others: ReadonlyArray<ReturnType<typeof feature>> = []) => {
   const target = document.createElement("div");
   target.style.cssText = "width:400px;height:400px;position:absolute;left:0;top:0";
   document.body.append(target);
   targets.push(target);
   const pins = createFeatureLayer(
-    [feature("a", "NoticeBoard", -15, 0), feature("b", "NoticeBoard", 15, 0), ...others],
+    [feature("a", "NoticeBoard", -12, 0), feature("b", "NoticeBoard", 12, 0), ...others],
     { hiddenCategories: [], hiddenExpansions: [] },
     ART,
   );
@@ -110,17 +110,17 @@ test("a cluster that splits glides its pins out from where it was to their own s
   const start = await glideStart(map);
   const settled = positions(pins);
   expect(settled).toEqual([
-    { members: ["fixture-land/NoticeBoard/a"], at: [-15, 0] },
-    { members: ["fixture-land/NoticeBoard/b"], at: [15, 0] },
+    { members: ["fixture-land/NoticeBoard/a"], at: [-12, 0] },
+    { members: ["fixture-land/NoticeBoard/b"], at: [12, 0] },
   ]);
   // Halfway through, each pin is between the cluster's spot and its own, and drawn there.
   const middle = sorted(pinGlides(pins, start + GLIDE_MS / 2));
   expect(middle.map(({ members }) => members)).toEqual(settled.map(({ members }) => members));
   const [left, right] = middle.map(({ at }) => at[0] ?? 0);
   expect(left).toBeLessThan(0);
-  expect(left).toBeGreaterThan(-15);
+  expect(left).toBeGreaterThan(-12);
   expect(right).toBeGreaterThan(0);
-  expect(right).toBeLessThan(15);
+  expect(right).toBeLessThan(12);
   expect(hidden(pins)).toHaveLength(2);
   // At the end each glide stops on the spot the layer draws the pin at without one.
   expect(sorted(pinGlides(pins, start + GLIDE_MS * 4))).toEqual(settled);
@@ -130,7 +130,7 @@ test("a cluster that splits glides its pins out from where it was to their own s
   expect(frames.length).toBeGreaterThan(1);
   expect(frames.flatMap(({ ink }) => ink).every((alpha) => alpha > 0)).toBe(true);
   expect(
-    frames.some(({ glides }) => glides.some(({ at }) => Math.abs(at[0] ?? 0) % 15 !== 0)),
+    frames.some(({ glides }) => glides.some(({ at }) => Math.abs(at[0] ?? 0) % 12 !== 0)),
   ).toBe(true);
 });
 
@@ -151,7 +151,7 @@ test("clusters that join glide into the new cluster, which shows once they arriv
     ["fixture-land/NoticeBoard/a"],
     ["fixture-land/NoticeBoard/b"],
   ]);
-  expect(glides[0]!.at[0]).toBeGreaterThan(-15);
+  expect(glides[0]!.at[0]).toBeGreaterThan(-12);
   expect(glides[0]!.at[0]).toBeLessThan(0);
   expect(sorted(pinGlides(pins, start + GLIDE_MS * 4)).map(({ at }) => at)).toEqual([
     [0, 0],
@@ -191,14 +191,14 @@ test("a recluster during a glide carries the pins on from where they are drawn",
   carried.forEach(({ at }, index) => {
     expect(at[0]).toBeCloseTo(drawn[index]!.at[0]!, 0);
     expect(Math.abs(at[0]!)).toBeGreaterThan(0);
-    expect(Math.abs(at[0]!)).toBeLessThan(15);
+    expect(Math.abs(at[0]!)).toBeLessThan(12);
   });
   expect(hidden(pins)).toHaveLength(2);
   expect(Date.now() - start).toBeLessThan(GLIDE_MS);
   await expect.poll(() => hidden(pins), { timeout: GLIDE_MS * 8 }).toHaveLength(0);
   expect(positions(pins).map(({ at }) => at)).toEqual([
-    [-15, 0],
-    [15, 0],
+    [-12, 0],
+    [12, 0],
   ]);
 });
 
@@ -219,7 +219,7 @@ test("a slow frame that makes the clusters does not use up the glide", async () 
   for (const frame of drawn.slice(1, 3)) {
     const left = sorted(frame)[0]!.at[0]!;
     expect(left).toBeLessThanOrEqual(0);
-    expect(left).toBeGreaterThan(-7.5);
+    expect(left).toBeGreaterThan(-6);
   }
 });
 
@@ -235,7 +235,7 @@ test("a glide that ends while the view animates stays drawn until the animation 
   expect(view.getAnimating()).toBe(true);
   const ink = await new Promise<Array<number>>((resolve) =>
     pins.once("postrender", (event) =>
-      resolve([inkAt(map, event, [-15, 0]), inkAt(map, event, [15, 0])]),
+      resolve([inkAt(map, event, [-12, 0]), inkAt(map, event, [12, 0])]),
     ),
   );
   expect(ink.every((alpha) => alpha > 0)).toBe(true);

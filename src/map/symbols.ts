@@ -403,10 +403,6 @@ export class PinStyles {
     this.clear();
   }
 
-  groupScale(): number {
-    return this.tokens.groupScale;
-  }
-
   // `level`: the floor of an indoor pin that is not the floor drawn at its spot.
   pin(
     pinType: string,

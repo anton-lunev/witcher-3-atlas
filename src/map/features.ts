@@ -35,8 +35,10 @@ import { readMapTokens } from "./tokens.ts";
 import { ZoomFrozenLayer } from "./zoom-frozen-layer.ts";
 
 export const PIN_OVERLAY = "pins";
-// docs/ui.md section 12.
-export const CLUSTER_DISTANCE = 40;
+// docs/ui.md section 12: about the drawn pin's size, so pins group once they almost touch.
+export const CLUSTER_DISTANCE = 28;
+// docs/ui.md section 7.2: the dense layers' grid cell, wider, since a grid cannot tell touching.
+export const DENSE_CELL = 40;
 // docs/ui.md section 7.2: the zoom levels, counted from the deepest, where clusters split.
 export const SPLIT_LEVELS = 1;
 
@@ -212,7 +214,8 @@ class PinCluster extends Cluster<PinFeature> {
     this.alone = alone;
   }
 
-  // Clusters are reused across the frames of a zoom, in half-octave steps (docs/ui.md section 7.2).
+  // Clusters are reused across the frames of a zoom, in steps of a half or a quarter octave
+  // (docs/ui.md section 7.2).
   override loadFeatures(extent: Extent, resolution: number, projection: Projection): void {
     const { grouped, split } = this.mode();
     let step = resolution;
@@ -224,8 +227,8 @@ class PinCluster extends Cluster<PinFeature> {
     } else if (grouped && split > 0) {
       // From the split, so every zoom level but the farthest clusters at its own resolution; above
       // the split never at the split itself, whose stacks only the split zoom shows.
-      const near = split * 2 ** (Math.round(2 * Math.log2(resolution / split)) / 2);
-      step = resolution <= split * SPLIT_TOLERANCE ? near : Math.max(split * Math.SQRT2, near);
+      const near = split * 2 ** (Math.round(4 * Math.log2(resolution / split)) / 4);
+      step = resolution <= split * SPLIT_TOLERANCE ? near : Math.max(split * 2 ** 0.25, near);
     }
     // Only a zoom step glides; ungrouped pins recluster on every frame and never change members.
     const glides =
@@ -570,7 +573,7 @@ export function createFeatureLayer(
   const source = new VectorSource<PinFeature>({ features: pins });
   const cluster = new PinCluster(
     {
-      distance: CLUSTER_DISTANCE * state.styles.groupScale(),
+      distance: dense ? DENSE_CELL : CLUSTER_DISTANCE,
       source,
       geometryFunction: (pin) => {
         const entry = state.features.get(pin);
@@ -890,7 +893,6 @@ export function setLayerHover(layer: BaseLayer, cluster: FeatureLike | undefined
 export function refreshLayerTokens(layer: VectorLayer<Cluster>): void {
   const state = stateOf(layer);
   state.styles.setTokens(readMapTokens(document.documentElement));
-  layer.getSource()?.setDistance(CLUSTER_DISTANCE * state.styles.groupScale());
   state.dataVersion += 1;
   layer.changed();
 }

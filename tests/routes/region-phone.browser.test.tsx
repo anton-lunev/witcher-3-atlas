@@ -430,13 +430,13 @@ test("with the on-screen keyboard up the result list keeps three rows", async ()
   await expect.poll(visibleRows).toBeGreaterThanOrEqual(3);
 });
 
-test("phone widths draw place names smaller and group pins from farther apart", async () => {
-  const scale = (name: string) =>
-    getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+test("phone widths draw place names smaller", async () => {
+  const scale = () =>
+    getComputedStyle(document.documentElement).getPropertyValue("--w3-map-label-scale").trim();
   await page.viewport(390, 844);
-  expect([scale("--w3-map-label-scale"), scale("--w3-map-group-scale")]).toEqual(["0.8", "1.5"]);
+  expect(scale()).toBe("0.8");
   await page.viewport(1280, 800);
-  expect([scale("--w3-map-label-scale"), scale("--w3-map-group-scale")]).toEqual(["1", "1"]);
+  expect(scale()).toBe("1");
 });
 
 describe.each([
