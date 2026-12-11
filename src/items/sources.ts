@@ -150,10 +150,27 @@ export function busiestRegion(totals: ReadonlyArray<RegionTotal>): number | unde
 }
 
 // Where a choice without a page region lands: the item's busiest region, else for an item only a
-// craft gives the busiest region of its diagrams' sources (docs/ui.md 6.22).
+// craft gives the busiest region of its diagrams' sources, else the busiest region of the quests
+// that give it (docs/ui.md 6.22).
 export function itemHome(file: SearchFile, found: ItemSources): number | undefined {
   const own = busiestRegion(regionTotals(found));
   if (own !== undefined) return own;
+  return craftedHome(file, found) ?? questsHome(file, found);
+}
+
+function questsHome(file: SearchFile, found: ItemSources): number | undefined {
+  const counts = new Map<number, number>();
+  for (const at of found.quests) {
+    const region = file.quests[at]?.region;
+    if (region !== undefined) counts.set(region, (counts.get(region) ?? 0) + 1);
+  }
+  let best: number | undefined;
+  for (const [region, count] of [...counts].toSorted(([one], [other]) => one - other))
+    if (best === undefined || count > (counts.get(best) ?? 0)) best = region;
+  return best;
+}
+
+function craftedHome(file: SearchFile, found: ItemSources): number | undefined {
   const merged = new Map<number, RegionTotal>();
   for (const at of found.crafted) {
     const diagram = file.items[at];

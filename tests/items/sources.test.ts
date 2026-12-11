@@ -13,6 +13,7 @@ import { i18nReady } from "../../src/i18n/i18n.ts";
 import {
   busiestRegion,
   findSources,
+  itemHome,
   regionSourcePins,
   regionTotals,
   sourcePins,
@@ -77,7 +78,10 @@ const file = Schema.decodeSync(SearchFile)({
     { nameStringId: "42", sold: [0, 1, 3], found: [4], picked: [2] },
     { nameStringId: "43", sold: [], found: [], picked: [], crafted: [0] },
   ],
-  cards: [{ nameStringId: "50", won: [5], sold: [], found: [], quests: [0] }],
+  cards: [
+    { nameStringId: "50", won: [5], sold: [], found: [], quests: [0] },
+    { nameStringId: "51", won: [], sold: [], found: [], quests: [0] },
+  ],
   random: [],
 });
 
@@ -115,6 +119,23 @@ test("a name no item has finds the Gwent card, its players and its quest rewards
   const card = findSources(file, name("50"));
   expect(card).toMatchObject({ kind: "card", crafted: [], quests: [0] });
   expect(card?.sources.map(({ how }) => how)).toEqual(["won"]);
+});
+
+test("a card only a quest gives lands in the region of that quest, an item of no source nowhere", () => {
+  const rewarded = findSources(file, name("51"));
+  expect(rewarded?.sources).toEqual([]);
+  expect(rewarded === undefined ? undefined : itemHome(file, rewarded)).toBe(1);
+  const won = findSources(file, name("50"));
+  expect(won === undefined ? undefined : itemHome(file, won)).toBe(1);
+});
+
+test("a card that shares its name with an item is refused, as findSources would hide it", () => {
+  expect(() =>
+    Schema.decodeSync(SearchFile)({
+      ...Schema.encodeSync(SearchFile)(file),
+      cards: [{ nameStringId: "42", won: [], sold: [], found: [], quests: [0] }],
+    }),
+  ).toThrow(/card 42 shares its name with an item/);
 });
 
 test("a crafted item lists its diagrams and has no place of its own", () => {

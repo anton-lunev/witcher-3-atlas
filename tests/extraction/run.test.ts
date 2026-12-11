@@ -599,9 +599,9 @@ test("the coverage report counts every family", () => {
     // the twelve items only quests give.
     {
       family: "items",
-      found: 49,
+      found: 51,
       emitted: 24,
-      skipped: [{ reason: "in no loot table", count: 25 }],
+      skipped: [{ reason: "in no loot table", count: 27 }],
     },
     { family: "loot-tables", found: 22, emitted: 22, skipped: [] },
     { family: "pin-symbols", found: 12, emitted: 12, skipped: [] },
