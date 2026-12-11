@@ -210,11 +210,16 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9001121, "Bandit"],
     [9001130, "Igni"],
     [9001131, "Aard"],
+    [9001140, "Fixture Beast Oil"],
+    [9001141, "Enhanced Fixture Beast Oil"],
+    [9001142, "Fixture Vampire Oil"],
+    [9001143, "Fixture wolf trophy"],
+    [9001144, "Fixture bat mutagen"],
   ]);
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
   expect(en.keys.get(keyHash("map_location_fixture_crossing"))).toBe(9000001);
-  expect(en.keys.size).toBe(99);
+  expect(en.keys.size).toBe(104);
   game.close();
 });
 
@@ -244,8 +249,10 @@ test("building twice gives the same bytes, and a folder that is not a fixture is
     "content/content0/en.w3strings",
     "content/content0/ru.w3strings",
     "content/content0/scripts/game/gameplay/containers/container.ws",
+    "content/content0/scripts/game/gameplay/effects/effectTypes.ws",
     "content/content0/scripts/game/npc/npc.ws",
     "content/content0/scripts/game/player/playerWitcher.ws",
+    "content/content0/scripts/game/types.ws",
     "content/content0/texture.cache",
     "saves/fixture-64-no-playthrough.sav",
     "saves/fixture-64.sav",

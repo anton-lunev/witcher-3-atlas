@@ -22,6 +22,7 @@ const EMPTY = {
   item: undefined,
   items: undefined,
   monster: undefined,
+  entity: undefined,
 };
 
 test("valid fields are kept, every key is always present, and the retired layer is dropped", () => {
@@ -30,6 +31,7 @@ test("valid fields are kept, every key is always present, and the retired layer 
   expect(parsed.layer).toBeUndefined();
   expect(parseRegionSearch({})).toEqual(EMPTY);
   expect(Object.keys(parseRegionSearch({})).sort()).toEqual([
+    "entity",
     "floor",
     "item",
     "items",
@@ -47,6 +49,11 @@ test("valid fields are kept, every key is always present, and the retired layer 
 test("a monster view keeps its entry GUID in the URL", () => {
   const monster = "BE570000-00000000-00000000-00000001";
   expect(parseRegionSearch({ monster }).monster).toBe(monster);
+  expect(parseRegionSearch({ entity: "bestiary/fixture-wolf" }).entity).toBe(
+    "bestiary/fixture-wolf",
+  );
+  expect(parseRegionSearch({ entity: [monster] }).entity).toBeUndefined();
+  expect(parseRegionSearch({ entity: "bestiary/../wolf" }).entity).toBeUndefined();
   expect(parseRegionSearch({ monster: [monster] }).monster).toBeUndefined();
 });
 

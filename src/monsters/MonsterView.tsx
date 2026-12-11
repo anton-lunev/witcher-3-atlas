@@ -14,7 +14,7 @@ import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { ItemTipsProvider } from "../ui/ItemList.tsx";
 import { LIST_ACTION, PANEL, PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
 import { entryLevel, entryName, type BestiaryIndex, type LevelRange } from "./model.ts";
-import { MonsterEntry } from "./MonsterEntry.tsx";
+import { MonsterDetails } from "./MonsterDetails.tsx";
 
 export function MonsterView(props: {
   readonly ref: Ref<HTMLElement>;
@@ -25,6 +25,7 @@ export function MonsterView(props: {
   readonly regions: AtlasEntry["regions"];
   readonly strings: StringsFile | undefined;
   readonly localLevel: LevelRange | undefined;
+  readonly onEntry: ((entry: BestiaryId, opener: HTMLElement) => void) | undefined;
   readonly onFit: (() => void) | undefined;
   readonly onCopy: (opener: HTMLElement) => void;
   readonly onClose: () => void;
@@ -83,11 +84,21 @@ export function MonsterView(props: {
           <CloseButton label={t("monster.view.close", { heading })} onClick={props.onClose} />
         </div>
       </div>
-      {props.onFit === undefined ? null : (
+      {name === undefined ? null : (
         <div className="flex flex-wrap items-stretch gap-2.5">
-          <Button className={`${TEXT_BUTTON} min-h-10`} onClick={props.onFit}>
-            {t("monster.view.fit")}
+          <Button
+            className={TEXT_BUTTON}
+            aria-label={t("monster.full.openOf", { name })}
+            disabled={props.onEntry === undefined}
+            onClick={(event) => props.onEntry?.(props.id, event.currentTarget)}
+          >
+            {t("monster.full.open")}
           </Button>
+          {props.onFit === undefined ? null : (
+            <Button className={`${TEXT_BUTTON} min-h-10`} onClick={props.onFit}>
+              {t("monster.view.fit")}
+            </Button>
+          )}
         </div>
       )}
       {others.length === 0 ? null : (
@@ -126,7 +137,7 @@ export function MonsterView(props: {
       )}
       {entry === undefined || index === undefined || name === undefined ? null : (
         <ItemTipsProvider>
-          <MonsterEntry
+          <MonsterDetails
             entry={entry}
             index={index}
             strings={strings}

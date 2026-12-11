@@ -1173,6 +1173,95 @@ export const BestiaryFamily = Schema.Struct({
 });
 export type BestiaryFamily = typeof BestiaryFamily.Type;
 
+// The monsters' traits from their templates (docs/data-sources.md, Monster traits).
+// The `<type>_resistance_perc` attributes `GetResistForDamage` reads (damageManagerTypes.ws), by stem.
+export const ResistanceType = Schema.Literals([
+  "Physical",
+  "Slashing",
+  "Piercing",
+  "Bludgeoning",
+  "Rending",
+  "Elemental",
+  "Fire",
+  "Frost",
+  "Poison",
+  "Bleeding",
+  "Burning",
+  "Force",
+  "Shock",
+  "Will",
+]);
+export type ResistanceType = typeof ResistanceType.Type;
+
+// The `EEffectType` values without `EET_` (effectTypes.ws) that a template's `CBuffImmunityParam`
+// can block and the player can cause.
+export const EffectKind = Schema.Literals([
+  "Knockdown",
+  "HeavyKnockdown",
+  "Stagger",
+  "LongStagger",
+  "Burning",
+  "Frozen",
+  "SlowdownFrost",
+  "Slowdown",
+  "Poison",
+  "PoisonCritical",
+  "Bleeding",
+  "Confusion",
+  "Hypnotized",
+  "AxiiGuardMe",
+  "Blindness",
+  "Paralyzed",
+  "Immobilized",
+]);
+export type EffectKind = typeof EffectKind.Type;
+
+export const HealthType = Schema.Literals(["Vitality", "Essence"]);
+export type HealthType = typeof HealthType.Type;
+
+// A resistance as a fraction, capped at 1 as `MinF(1, …)` caps it; negative when the damage grows.
+const ResistanceValue = Schema.Finite.check(Schema.isLessThanOrEqualTo(1));
+
+const uniqueBy = <T>(key: (each: T) => string, what: string) =>
+  Schema.makeFilter((list: ReadonlyArray<T>) =>
+    new Set(list.map(key)).size === list.length ? undefined : `${what} repeats`,
+  );
+
+export const SpawnResistance = Schema.Struct({
+  type: ResistanceType,
+  value: ResistanceValue,
+  // Only when the spawn's templates differ, and only above `value`.
+  valueMax: Schema.optionalKey(ResistanceValue),
+}).check(
+  Schema.makeFilter(({ value, valueMax }) =>
+    value !== 0 && (valueMax === undefined || value < valueMax)
+      ? undefined
+      : "a resistance needs a nonzero value below valueMax",
+  ),
+);
+export type SpawnResistance = typeof SpawnResistance.Type;
+
+export const EntryResistance = Schema.Struct({
+  type: ResistanceType,
+  min: ResistanceValue,
+  max: ResistanceValue,
+}).check(
+  Schema.makeFilter(({ min, max }) =>
+    min <= max && (min !== 0 || max !== 0)
+      ? undefined
+      : "a resistance range needs min ≤ max, not both 0",
+  ),
+);
+export type EntryResistance = typeof EntryResistance.Type;
+
+const Resistances = <S extends typeof SpawnResistance | typeof EntryResistance>(item: S) =>
+  Schema.Array(item).check(
+    uniqueBy(({ type }: { readonly type: string }) => type, "a resistance type"),
+  );
+
+const Immunities = Schema.Array(EffectKind).check(uniqueBy((kind: string) => kind, "an effect"));
+const Carried = Schema.Array(ItemId).check(uniqueBy((item: string) => item, "an item"));
+
 export const BestiaryEntry = Schema.Struct({
   id: BestiaryId,
   // The creature's script identifier, never shown.
@@ -1191,7 +1280,24 @@ export const BestiaryEntry = Schema.Struct({
   // Contracts that name the entry (`huntingQuestPath`, `monsterShortcut`), titled in `quests`.
   quests: Schema.Array(QuestId),
   expansion: Expansion,
+  // From encounter levels only, without the shown `levelFakeAddon`.
   levels: Schema.optionalKey(CountRange),
+  // Across the entry's live templates (not `_base`, health above 1): how many use each.
+  healthTypes: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ type: HealthType, kinds: Schema.Natural })).check(
+      uniqueBy(({ type }: { readonly type: string }) => type, "a health type"),
+    ),
+  ),
+  flies: Schema.optionalKey(Schema.Literal(true)),
+  // `vitalityRegen` or `essenceRegen` with its `AutoVitalityRegen` or `AutoEssenceRegen` auto effect.
+  regenerates: Schema.optionalKey(Schema.Literal(true)),
+  // Across the live templates at their encounter levels.
+  resistances: Schema.optionalKey(Resistances(EntryResistance)),
+  // The effects every live template blocks.
+  immunities: Schema.optionalKey(Immunities),
+  // The base oil of each `monsterCategory` the templates use.
+  oils: Schema.optionalKey(Carried),
+  carries: Schema.optionalKey(Carried),
   // How many spawns each region places, for the tab and the search row.
   regions: Schema.Array(Schema.Struct({ region: RegionId, spawns: Schema.Natural })),
   source: SourceRef,
@@ -1253,6 +1359,16 @@ export const MonsterSpawnEntry = Schema.Struct({
   levelMax: Schema.optionalKey(MonsterLevel),
   // `totalSpawnLimit`.
   limit: Schema.optionalKey(Schema.Natural),
+  // The traits of the templates the spawn places for this entry. The health type only when they agree.
+  healthType: Schema.optionalKey(HealthType),
+  // `CAIFlyingMonsterCombat` in a template's AI; only `true`.
+  flies: Schema.optionalKey(Schema.Literal(true)),
+  // At the spawn's level; only nonzero ones.
+  resistances: Schema.optionalKey(Resistances(SpawnResistance)),
+  // The effects every template of the entry blocks.
+  immunities: Schema.optionalKey(Immunities),
+  // Trophies and mutagens a template's inventory holds, which go to the body.
+  carries: Schema.optionalKey(Carried),
 }).check(
   Schema.makeFilter(({ level, levelMax }) =>
     levelMax === undefined || (level !== undefined && level < levelMax)
