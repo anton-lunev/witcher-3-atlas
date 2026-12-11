@@ -293,3 +293,18 @@ test.each([
     expect(overflowing(document.body)).toEqual([]);
   }
 });
+
+test("in Russian the view toggles end within the left column, and the region name keeps a tooltip", async () => {
+  await open();
+  await toRussian();
+  await quiet();
+  const column = page.getByRole("tablist").element().getBoundingClientRect();
+  for (const label of [ru.interior.onMap, ru.filters.placeNames]) {
+    const chip = page.getByText(label, { exact: true }).element().closest(".w3-frame");
+    expect(chip?.getBoundingClientRect().right).toBeLessThanOrEqual(column.right + 0.5);
+  }
+  const name = page.getByRole("button", {
+    name: fill(ru.region.switch, { name: "Фикстурный край" }),
+  });
+  expect(name.element().querySelector("[title]")?.getAttribute("title")).toBe("Фикстурный край");
+});

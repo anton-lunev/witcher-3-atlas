@@ -551,7 +551,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
 }
 
 const SEGMENT =
-  "w3-sel-map min-h-10 pointer-coarse:min-h-11 min-w-0 flex-auto cursor-pointer truncate px-2 text-w3-muted w3-type-counter transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-checked:bg-w3-row-pressed data-checked:text-w3-bright";
+  "w3-sel-map min-h-10 pointer-coarse:min-h-11 min-w-0 flex-auto cursor-pointer px-2 text-w3-muted w3-type-counter transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-checked:bg-w3-row-pressed data-checked:text-w3-bright";
 
 // The list's filter field and switches (docs/ui.md §6.13, Journal tools).
 function JournalTools(): ReactNode {
@@ -570,6 +570,7 @@ function JournalTools(): ReactNode {
           className={FILTER_INPUT}
         />
       </div>
+      {/* Each switch is as wide as its labels, so a longer language wraps the second to its own row. */}
       <div className="flex flex-wrap gap-1.5">
         <SegmentedControl
           aria-label={t("quests.order")}
@@ -577,7 +578,7 @@ function JournalTools(): ReactNode {
           onValueChange={(order) => {
             if (order !== null) setView({ ...view, order });
           }}
-          className={`${PANEL} flex min-w-0 flex-1 basis-56`}
+          className={`${PANEL} flex min-w-0 flex-auto`}
         >
           <SegmentedControlItem value="suggested" className={SEGMENT}>
             {t("quests.orderSuggested")}
@@ -590,7 +591,7 @@ function JournalTools(): ReactNode {
           aria-label={t("quests.scope")}
           value={view.allRegions ? "all" : "region"}
           onValueChange={(scope) => setView({ ...view, allRegions: scope === "all" })}
-          className={`${PANEL} flex min-w-0 flex-1 basis-56`}
+          className={`${PANEL} flex min-w-0 flex-auto`}
         >
           <SegmentedControlItem value="region" className={SEGMENT}>
             {t("quests.scopeRegion")}

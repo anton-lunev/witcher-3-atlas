@@ -1486,7 +1486,7 @@ function RegionPage(): ReactNode {
       )}
       <div
         data-label-cover=""
-        className={`${PART} flex flex-col items-start gap-1 lg:bottom-17 lg:left-15`}
+        className={`${PART} flex flex-col items-start gap-1 lg:bottom-17 lg:left-15 lg:max-w-w3-legend-wide`}
       >
         {helpButton}
         {viewToggles}

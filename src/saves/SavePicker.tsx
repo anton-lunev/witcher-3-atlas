@@ -264,9 +264,13 @@ export function SavePicker(props: { readonly compact?: boolean }): ReactNode {
         {props.compact ? t("save.pickerCompact") : t("save.picker")}
       </SelectLabel>
       <SelectTrigger
-        className={`${FIELD} cursor-pointer justify-between gap-2 text-start text-w3-input hover:text-w3-bright data-open:after:visible ${props.compact ? "h-8.75 max-w-full px-1.5 w3-type-counter" : "h-10 w-full px-2 text-xl"}`}
+        className={`${FIELD} cursor-pointer justify-between gap-2 text-start text-w3-input hover:text-w3-bright data-open:after:visible ${props.compact ? "h-8.75 max-w-full px-1.5 w3-type-counter" : "min-h-10 w-full px-2 py-1 text-xl"}`}
       >
-        <span className="min-w-0 truncate pt-px">
+        {/* The compact chip truncates beside the status; the full picker wraps a longer label. */}
+        <span
+          className={`min-w-0 pt-px ${props.compact ? "truncate" : "text-pretty"}`}
+          title={props.compact ? short : undefined}
+        >
           {props.compact
             ? short
             : (items.flatMap(flat).find((each) => each.value === value)?.label ?? short)}

@@ -31,7 +31,10 @@ export function RegionSwitcher(props: {
           aria-label={t("region.switch", { name: props.name })}
           className={`${PANEL_GLASS} ${HEADER_LINE} w3-sel-map h-12 max-w-full cursor-pointer gap-2.5 text-w3-muted transition-colors ease-out w3-type-header hover:bg-w3-row-hover hover:text-w3-bright aria-expanded:after:visible`}
         >
-          <span className="truncate">{props.name}</span>
+          {/* A long name truncates in the narrow header; the tooltip and the open menu show it whole. */}
+          <span className="truncate" title={props.name}>
+            {props.name}
+          </span>
           <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
         </MenuTrigger>
         <MenuContent
