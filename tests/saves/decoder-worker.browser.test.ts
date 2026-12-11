@@ -182,6 +182,8 @@ describe("one decode at a time", () => {
     expect((await b).saveVersion).toBe(64);
     const staleExit = await gated.runPromise(Fiber.await(stale));
     expect(Exit.hasInterrupts(staleExit)).toBe(true);
+    // "end" can land after the result; a late one would leak into the next test's events.
+    await vi.waitFor(() => expect(events).toContain(`end ${B}`));
   });
 
   test("never sends a call interrupted while it waits for the decode before it", async () => {

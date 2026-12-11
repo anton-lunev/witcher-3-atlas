@@ -133,7 +133,7 @@ import {
   questProgressKey,
   setFound,
 } from "../state/progress-model.ts";
-import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
+import { editProgressAtom, progressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import {
   itemOf,
   itemParam,
@@ -240,7 +240,8 @@ function RegionPage(): ReactNode {
   const art = usePinArt(id, usePixelRatio());
   const filters = useAtomValue(filtersAtom);
   const storage = useAtomValue(progressStorageAtom);
-  const progress = storage.progress;
+  // What shows; marking writes the manual source, so the M hint reads that one.
+  const progress = useAtomValue(progressAtom);
   const objectiveDone = (objective: ObjectiveId) =>
     found(progress, objectiveProgressKey(objective));
   const editProgress = useAtomValue(editProgressAtom);
@@ -1344,7 +1345,7 @@ function RegionPage(): ReactNode {
       {dialogOpen ? null : (
         <ShortcutHintBar
           hints={
-            shortcutKey !== undefined && found(progress, shortcutKey)
+            shortcutKey !== undefined && found(storage.progress, shortcutKey)
               ? { markFound: t("progress.unmark") }
               : questTarget
                 ? { markFound: t("progress.markDone") }

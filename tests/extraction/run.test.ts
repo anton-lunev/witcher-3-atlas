@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { Order, Schema } from "effect";
 import { expect, test } from "vitest";
 import { ITEM_DETAIL_SHARDS } from "../../src/data/item-details.ts";
-import { completionKeys } from "../../src/data/completion.ts";
+import { completionKeys, completionTags } from "../../src/data/completion.ts";
 import {
   type AtlasEntry,
   CompletionFile,
@@ -149,6 +149,8 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
           "levels/fixture_land/fixture_land.w2w",
           "levels/fixture_land_winter/fixture_land.w2w",
         ],
+        // Its herbs file carries IdTags, so a save tracks its herbs.
+        herbTags: true,
       },
     ],
     locales: [
@@ -176,19 +178,24 @@ test("the completion files hold the region's legend counts, by the region page's
     schema: S,
   ): S["Type"] =>
     Schema.decodeUnknownSync(schema)(readJson(join(out, "data/regions/fixture-land", file ?? "")));
-  const groups = completionKeys({
+  const sources = {
     features: data.features.features,
     featured: regionFile(data.manifest.files.featuredContainers, ContainersFile),
     quests: regionFile(data.manifest.files.quests, QuestIndex),
     merchants: regionFile(data.manifest.files.merchants, MerchantsFile),
-  });
+  };
+  const groups = completionKeys(sources);
+  const tags = completionTags(sources);
   const keys = Schema.decodeUnknownSync(CompletionKeysFile)(
     readJson(join(out, entry.completionKeys ?? "")),
   );
   const totals = Schema.decodeUnknownSync(CompletionFile)(
     readJson(join(out, entry.completion ?? "")),
   );
-  expect(keys).toEqual({ regions: [{ region: "fixture-land", groups }] });
+  expect(keys).toEqual({ regions: [{ region: "fixture-land", groups, tags }] });
+  // Every pin a save gives evidence for carries its tag, under the key its mark is stored by.
+  expect(tags.length).toBeGreaterThan(0);
+  expect(tags.map(([, , pinType]) => pinType)).toContain("RoadSign");
   expect(totals.regions[0]?.groups).toEqual(
     groups.map(({ group, keys: members }) => ({ group, total: members.length })),
   );

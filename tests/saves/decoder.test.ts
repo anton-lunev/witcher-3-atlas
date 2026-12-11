@@ -47,6 +47,36 @@ const SPEC: SaveSpec = {
   ],
   leaderCards: [[1001, 1]],
   trackedQuest: QUEST,
+  inventory: {
+    items: [
+      {
+        name: "Viper silver sword",
+        quantity: 1,
+        uid: 4,
+        tags: ["silversword"],
+        abilities: ["edge_1", "edge_2"],
+        runes: ["Rune of fire"],
+      },
+      { name: "Crossbow bolts", quantity: 40, uid: 9, tags: [], abilities: [], runes: [] },
+      { name: "Swallow 2", quantity: 3, uid: 11, tags: ["Potion"], abilities: [], runes: [] },
+      { name: "Crowns", quantity: 1210, uid: 12, tags: [], abilities: [], runes: [] },
+      { name: "Crossbow bolts", quantity: 12, uid: 13, tags: [], abilities: [], runes: [] },
+    ],
+    // EES_SilverSword, EES_Potion1 and EES_Bolt.
+    slots: [
+      [1, 4],
+      [14, 11],
+      [17, 9],
+    ],
+  },
+  horse: {
+    items: [
+      { name: "Horse blinders", quantity: 1, uid: 2, tags: [], abilities: [], runes: [] },
+      { name: "Beast oil", quantity: 1, uid: 3, tags: [], abilities: [], runes: [] },
+    ],
+    // EES_HorseBlinders.
+    slots: [[26, 2]],
+  },
   padding: 0,
   fault: { _tag: "None" },
 };
@@ -72,6 +102,22 @@ const SNAPSHOT = {
     [1001, 1],
   ],
   trackedQuest: QUEST,
+  inventory: {
+    items: [
+      { item: "Viper silver sword", quantity: 1 },
+      { item: "Crossbow bolts", quantity: 40 },
+      { item: "Swallow 2", quantity: 3 },
+      { item: "Crowns", quantity: 1210 },
+      { item: "Crossbow bolts", quantity: 12 },
+    ],
+    equipped: [
+      { slot: "silverSword", item: "Viper silver sword" },
+      { slot: "potion1", item: "Swallow 2" },
+      { slot: "bolt", item: "Crossbow bolts" },
+      { slot: "horseBlinders", item: "Horse blinders" },
+    ],
+    stash: [{ item: "Beast oil", quantity: 1 }],
+  },
 };
 
 const corrupt = (result: SaveDecodeResult): CorruptSave => {
@@ -111,14 +157,32 @@ describe("a supported save decodes to the spec's values", () => {
     expect(decodeSave(bytes)).toEqual({ _tag: "Decoded", snapshot: SNAPSHOT });
   });
 
-  test("no level manager gives no level, and no tracked quest gives none", () => {
+  test("no level manager gives no level and no inventory, and no tracked quest gives none", () => {
     const result = decodeSave(
       writeSave({ ...SPEC, player: { ...SPEC.player, level: undefined }, trackedQuest: undefined }),
     );
-    const { trackedQuest: _, ...rest } = SNAPSHOT;
+    const { trackedQuest: _, inventory: __, ...rest } = SNAPSHOT;
     expect(result).toEqual({
       _tag: "Decoded",
       snapshot: { ...rest, player: { x: 2510.5, y: 2418.75, z: 3.5, yaw: 35.5 } },
+    });
+  });
+
+  test("an empty inventory with nothing equipped, and no horse manager", () => {
+    const result = decodeSave(
+      writeSave({ ...SPEC, inventory: { items: [], slots: [] }, horse: undefined }),
+    );
+    expect(result).toEqual({
+      _tag: "Decoded",
+      snapshot: { ...SNAPSHOT, inventory: { items: [], equipped: [] } },
+    });
+  });
+
+  test("a player store with no inventory component gives no inventory", () => {
+    const { inventory: _, ...rest } = SNAPSHOT;
+    expect(decodeSave(writeSave({ ...SPEC, inventory: undefined }))).toEqual({
+      _tag: "Decoded",
+      snapshot: rest,
     });
   });
 
@@ -242,6 +306,22 @@ describe("a damaged save is corrupt", () => {
       "roots over their limit",
       { _tag: "RootCount", count: SAVE_ROOT_LIMIT + 1 },
       /^1025 roots exceed the limit of 1024$/,
+    ],
+    [
+      "an item count larger than the bytes left",
+      { _tag: "ItemCount", count: 1000 },
+      /^an inventory of 1000 items has only \d+ bytes$/,
+    ],
+    [
+      "an inventory with a byte too many after its items",
+      { _tag: "ItemTrailer" },
+      /^the inventory has 7 bytes after its items, not 6$/,
+    ],
+    ["33 item slots", { _tag: "SlotCount", count: 33 }, /^itemSlots has 33 slots, not 32$/],
+    [
+      "a slot that holds an item the inventory lacks",
+      { _tag: "LostSlotItem" },
+      /^the silverSword slot holds item 1004, which the inventory lacks$/,
     ],
     [
       "variables over their limit",
