@@ -43,7 +43,7 @@ export function FeatureLayer(props: {
 }): null {
   const map = useMap();
   const grouped = useAtomValue(groupPinsAtom);
-  const hideFound = useAtomValue(filtersAtom).hideFound === true;
+  const hideFound = useAtomValue(filtersAtom, (filters) => filters.hideFound === true);
   const aliases = use(FeatureProgressAliases);
   const progress = useAtomValue(progressAtom);
   const [layers] = useState(() => {

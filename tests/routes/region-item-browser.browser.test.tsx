@@ -331,6 +331,9 @@ test("an agent reaches every control of the tab and of the set view, each named 
   await expect.poll(() => rowNames().length).toBe(ROWS_PER_PAGE);
   await act(more, "press");
   await expect.poll(() => rowNames().length).toBe(total);
+  await act(en.layout.choose, "setValue", ["filters"]);
+  await act(en.layout.choose, "setValue", ["items"]);
+  await expect.poll(() => rowNames().length).toBe(total);
   await act(en.items.browse.category, "setValue", ["alchemy_ingredient"]);
   await act(en.items.browse.filter, "setValue", ["moss"]);
   await expect.poll(rowNames).toEqual(["Fixture Moss"]);

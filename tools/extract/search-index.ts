@@ -3,6 +3,7 @@ import { containerId } from "../../src/data/catalog.ts";
 import { contentsOf } from "../../src/data/loot-contents.ts";
 import { isRandomCard } from "../../src/gwent/random.ts";
 import {
+  type BestiaryFile,
   type ContainersFile,
   type Feature,
   type FeatureId,
@@ -14,12 +15,14 @@ import {
   type LootFile,
   type MerchantId,
   type MerchantsFile,
+  type MonstersFile,
   type QuestIndex,
   type QuestLocation,
   type RegionId,
   type SearchFile,
   type SearchCard,
   type SearchItem,
+  type SearchMonster,
   type SearchQuest,
   type SearchSpot,
   type StringId,
@@ -37,6 +40,7 @@ export interface SearchRegion {
   /** Every container: the ones a Gwent card's table names are where the card is found. */
   readonly containers?: ContainersFile | undefined;
   readonly herbs?: HerbsFile | undefined;
+  readonly monsters?: MonstersFile | undefined;
 }
 
 export interface SearchSources {
@@ -45,6 +49,7 @@ export interface SearchSources {
   readonly gwent?: GwentFile | undefined;
   /** The item tooltip shards: a diagram's or formula's `craft` is where its item is crafted from. */
   readonly details?: ReadonlyArray<ItemDetailsFile> | undefined;
+  readonly bestiary?: BestiaryFile | undefined;
 }
 
 /**
@@ -560,6 +565,9 @@ export function searchIndex(sources: SearchSources): SearchFile {
 
   return {
     regions: sources.regions.map(({ id }) => id),
+    ...(sources.bestiary === undefined
+      ? {}
+      : { monsters: monsterRows(sources.bestiary, sources.regions) }),
     kinds: [...kinds]
       .map(([pinType, nameStringId]) => ({ pinType, nameStringId }))
       .toSorted(byPinType),
@@ -580,4 +588,34 @@ export function searchIndex(sources: SearchSources): SearchFile {
           },
         }),
   };
+}
+
+// One row per named entry, in the bestiary's order: how many spawns of each region list it.
+function monsterRows(
+  bestiary: BestiaryFile,
+  regions: ReadonlyArray<SearchRegion>,
+): ReadonlyArray<SearchMonster> {
+  const counts = new Map<string, Map<number, number>>();
+  for (const [region, { monsters }] of regions.entries()) {
+    for (const spawn of monsters?.spawns ?? []) {
+      for (const entry of new Set(spawn.entries.map(({ entry }) => entry))) {
+        const byRegion = counts.get(entry) ?? new Map<number, number>();
+        counts.set(entry, byRegion.set(region, (byRegion.get(region) ?? 0) + 1));
+      }
+    }
+  }
+  return bestiary.entries.flatMap(({ id, nameStringId, icon }): ReadonlyArray<SearchMonster> =>
+    nameStringId === undefined
+      ? []
+      : [
+          {
+            entry: id,
+            nameStringId,
+            ...(icon === undefined ? {} : { icon }),
+            spawns: [...(counts.get(id) ?? [])]
+              .toSorted(([one], [other]) => one - other)
+              .map(([region, count]) => ({ region, count })),
+          },
+        ],
+  );
 }

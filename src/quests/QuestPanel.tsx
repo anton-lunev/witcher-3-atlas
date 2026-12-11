@@ -1,4 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
 import {
   Accordion,
   AccordionHeader,
@@ -338,8 +339,9 @@ export interface QuestPanelProps {
   readonly onFocus: (focus: Focus, objective?: ObjectiveId) => void;
   readonly progressShortcut?: string | undefined;
   readonly focusedObjective?: ObjectiveId | undefined;
-  // Copies a link to the open quest.
   readonly onCopyLink?: ((opener: HTMLElement) => void) | undefined;
+  // Keeps collapsed quest groups across tab switches without keeping the panel mounted.
+  readonly openGroupsAtom?: Atom.Writable<ReadonlyArray<QuestType>>;
 }
 
 interface Listed extends JournalEntry {
@@ -358,7 +360,10 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
   const everyRegion = successOf(everyResult);
   const everyFailed = view.allRegions && isSettledFailure(everyResult);
   const entry = successOf(useOptionalDataAtom(listing && view.allRegions, entryAtom));
-  const [openGroups, setOpenGroups] = useState<QuestType[]>(() => [...QuestType.literals]);
+  const [fallbackGroupsAtom] = useState(() =>
+    Atom.make<ReadonlyArray<QuestType>>([...QuestType.literals]),
+  );
+  const [openGroups, setOpenGroups] = useAtom(props.openGroupsAtom ?? fallbackGroupsAtom);
   // UI SDK looks up accordion actions by item value, even when it reads the trigger's caption.
   const groupName = (type: QuestType) => t(QUEST_TYPE_KEYS[type]);
   const crest = crestOf(props.quests.region);
@@ -373,7 +378,11 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     }),
   );
   const titles = new Map<string, Array<Listed>>();
-  for (const each of listed) titles.set(each.title, [...(titles.get(each.title) ?? []), each]);
+  for (const each of listed) {
+    const group = titles.get(each.title);
+    if (group === undefined) titles.set(each.title, [each]);
+    else group.push(each);
+  }
   const levelLabels = new Map(indexes.map((index) => [index.region, index]));
   const regionLabel = (region: RegionId): string | undefined => {
     const listedRegion = entry?.regions.find(({ id }) => id === region);

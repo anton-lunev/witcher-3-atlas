@@ -1,6 +1,7 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { memoize } from "effect/Function";
+import type { Atom } from "effect/reactivity";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -16,7 +17,7 @@ import {
   type ContainerFilter,
   type HerbRows,
 } from "../data/catalog.ts";
-import type { Catalog } from "../data/useCatalog.ts";
+import type { CatalogFilterState } from "../data/useCatalog.ts";
 import type { ContainersFile, MerchantsFile, ItemId, StringsFile } from "../data/schema.ts";
 import { pinTypeShown } from "../map/filters.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
@@ -107,9 +108,10 @@ const herbCounts = memoize((rows: HerbRows) =>
 );
 
 export function CatalogFilters(props: {
-  readonly catalog: Catalog;
+  readonly catalog: CatalogFilterState;
   readonly strings: StringsFile | undefined;
   readonly art: PinArtSet | undefined;
+  readonly herbsOpenAtom: Atom.Writable<boolean>;
 }): ReactNode {
   const { t } = useTranslation();
   const merchantsId = useId();
@@ -117,6 +119,7 @@ export function CatalogFilters(props: {
   const [filters, setFilters] = useAtom(filtersAtom);
   const hideCounts = useAtomValue(hideLegendCountsAtom);
   const progress = useAtomValue(progressAtom);
+  const [herbsOpen, setHerbsOpen] = useAtom(props.herbsOpenAtom);
   const { catalog, art, strings } = props;
   const iconOf = (id: string) => {
     const symbol = art?.symbols.get(id);
@@ -201,7 +204,7 @@ export function CatalogFilters(props: {
         </div>
       ) : null}
       {catalog.herbs === undefined || catalog.herbs.length === 0 ? null : (
-        <Collapsible>
+        <Collapsible open={herbsOpen} onOpenChange={setHerbsOpen}>
           <CollapsibleTrigger className={CATALOG_ACTION}>
             {t("catalog.herbs")}
             <ExpanderArrow />

@@ -105,6 +105,19 @@ const idsByName = memoize(
   },
 );
 
+const tableOrder = memoize((loot: LootFile): ReadonlyMap<LootTable, number> => {
+  const order = new Map<LootTable, number>();
+  loot.tables.forEach((table, index) => order.set(table, index));
+  return order;
+});
+
+const questTitles = memoize(
+  (
+    loot: LootFile,
+  ): ReadonlyMap<QuestId, { readonly id: QuestId; readonly titleStringId?: StringId }> =>
+    new Map((loot.quests ?? []).map((quest) => [quest.id, quest])),
+);
+
 const lastWays = new WeakMap<LootFile, WeakMap<object, Map<StringId, LootWays>>>();
 const NO_CATALOG = {};
 
@@ -124,8 +137,14 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
   const byItem = tablesByItem(loot);
   const drawn = new Set([...ids].flatMap((id) => byItem.get(id) ?? []));
   // In the file's order of tables, which is by ID.
-  const tables = drawn.size === 0 ? [] : loot.tables.filter((table) => drawn.has(table));
-  const titles = new Map((loot.quests ?? []).map((quest) => [quest.id, quest]));
+  let tables: ReadonlyArray<LootTable>;
+  if (drawn.size === 0) tables = [];
+  else if (drawn.size === 1) tables = [...drawn];
+  else {
+    const order = tableOrder(loot);
+    tables = [...drawn].toSorted((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+  }
+  const titles = questTitles(loot);
   const creatures = new Map<string, Creature>();
   const quests = new Map<QuestId, { readonly id: QuestId; readonly titleStringId?: StringId }>();
   let manyCreatures = false;
