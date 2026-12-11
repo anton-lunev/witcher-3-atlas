@@ -29,7 +29,7 @@ import { saveChoiceAtom, saveSourceAtom } from "./save-store.ts";
 const FIELD =
   "flex min-w-0 w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover";
 const POPUP =
-  "z-50 max-h-(--available-height) min-w-(--anchor-width) max-w-w3-viewport-inner overflow-y-auto overscroll-y-contain w3-frame bg-w3-panel p-1 backdrop-blur-sm";
+  "z-50 max-h-(--available-height) min-w-(--anchor-width) max-w-w3-viewport-inner overflow-y-auto overscroll-y-contain w3-frame w3-glass p-1";
 const OPTION =
   "w3-sel-map flex min-h-10 cursor-pointer items-center gap-2 px-2.5 py-1 text-w3-text w3-type-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-disabled:cursor-default data-disabled:text-w3-disabled data-highlighted:bg-w3-row-hover data-highlighted:text-w3-bright data-selected:text-w3-bright pointer-coarse:min-h-11";
 
@@ -264,9 +264,9 @@ export function SavePicker(props: { readonly compact?: boolean }): ReactNode {
         {props.compact ? t("save.pickerCompact") : t("save.picker")}
       </SelectLabel>
       <SelectTrigger
-        className={`${FIELD} cursor-pointer justify-between gap-2 text-start text-w3-input hover:text-w3-bright data-open:after:visible ${props.compact ? "h-8.75 max-w-full px-1.5 w3-type-counter" : "h-10 w-full px-2.25 text-xl"}`}
+        className={`${FIELD} cursor-pointer justify-between gap-2 text-start text-w3-input hover:text-w3-bright data-open:after:visible ${props.compact ? "h-8.75 max-w-full px-1.5 w3-type-counter" : "h-10 w-full px-2 text-xl"}`}
       >
-        <span className="min-w-0 truncate">
+        <span className="min-w-0 truncate pt-px">
           {props.compact
             ? short
             : (items.flatMap(flat).find((each) => each.value === value)?.label ?? short)}

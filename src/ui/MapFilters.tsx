@@ -101,7 +101,7 @@ export function MapFilters(props: {
       </p>
       {props.summary}
       <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
-        <div className="grid items-start gap-1 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <div className="grid items-start gap-1 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-0.5">
           <GroupPinsSetting />
           <GuideLinksSetting />
           <label className={LEGEND_CHECK_ROW}>
@@ -113,7 +113,7 @@ export function MapFilters(props: {
           </label>
           {saveActive ? (
             // One full-width row: in the auto column the longer labels would squeeze Guide links.
-            <div className="flex flex-wrap gap-1 lg:col-span-full">
+            <div className="flex flex-wrap gap-1 lg:col-span-full lg:gap-x-0.5">
               <FollowPlayerSetting />
               <label className={LEGEND_CHECK_ROW}>
                 <GameCheckbox
