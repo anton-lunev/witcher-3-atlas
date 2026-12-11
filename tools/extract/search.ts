@@ -20,7 +20,7 @@ import { searchIndex } from "./search-index.ts";
 
 const encodeSearch = Schema.encodeSync(SearchFile);
 
-const readJson = <S extends Schema.ConstraintDecoder<unknown>>(
+export const readJson = <S extends Schema.ConstraintDecoder<unknown>>(
   path: string,
   schema: S,
 ): S["Type"] => Schema.decodeSync(Schema.fromJsonString(schema))(readFileSync(path, "utf8"));

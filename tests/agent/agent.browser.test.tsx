@@ -244,6 +244,96 @@ test("an agent marks places, quests and objectives and hides found pins without 
   await expect.element(mark(quest)).not.toBeChecked();
 });
 
+const regionMeter = () => page.getByRole("meter", { name: en.completion.region });
+const reading = () => {
+  const meter = regionMeter().element();
+  return [meter.getAttribute("aria-valuenow"), meter.getAttribute("aria-valuemax")].map(Number);
+};
+// The rows of Completion by category, as their category name and "found / total".
+const categoryRows = () =>
+  [...document.querySelectorAll("dl div")].flatMap((row) => {
+    const [name, count] = [row.querySelector("dt"), row.querySelector("dd")];
+    return name === null || count === null ? [] : [[name.textContent, count.textContent]];
+  });
+
+test("an agent reads the region's completion and its categories, and a found mark raises both", async () => {
+  await openRegion(`/fixture-land?x=100&y=50&res=0.5&sel=${CROSSING}`);
+  await expect.element(regionMeter()).toBeVisible();
+  const [found, total] = reading();
+  expect(found).toBe(0);
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([en.completion.region, en.completion.details]),
+  );
+  await act({ ref: en.completion.details, action: "press" });
+  await expect
+    .poll(categoryRows)
+    .toContainEqual([
+      en.filters.category.general,
+      fill(en.progress.foundCount, { found: 0, total: 1 }),
+    ]);
+  // The categories add up to the region's figure.
+  const sum = categoryRows().reduce(
+    (count, [, figure]) => count + Number(figure?.split(" / ")[1]),
+    0,
+  );
+  expect(sum).toBe(total);
+  await act({
+    ref: fill(en.progress.markFeature, { name: "Fixture Crossing" }),
+    action: "setChecked",
+    args: [true],
+  });
+  await expect.poll(reading).toEqual([1, total]);
+  await expect
+    .poll(categoryRows)
+    .toContainEqual([
+      en.filters.category.general,
+      fill(en.progress.foundCount, { found: 1, total: 1 }),
+    ]);
+  // Hide found and the filters leave the totals as they are, as they leave the badges.
+  await act({ ref: en.progress.hideFound, action: "setChecked", args: [true] });
+  await act({ ref: en.filters.hideAll, action: "press" });
+  expect(reading()).toEqual([1, total]);
+  await act({ ref: en.filters.showAll, action: "press" });
+  await act({ ref: en.progress.hideFound, action: "setChecked", args: [false] });
+  // Hide counts takes the figure away with the badges.
+  await act({ ref: en.filters.hideCounts, action: "press" });
+  await expect.element(regionMeter()).not.toBeInTheDocument();
+  await act({ ref: en.filters.showCounts, action: "press" });
+  await expect.element(regionMeter()).toBeVisible();
+});
+
+test("on a phone the Filters tab starts with the region's completion, which a found mark raises", async () => {
+  await page.viewport(390, 844);
+  await openApp("/fixture-land?x=100&y=50&res=0.5");
+  await expect.element(page.getByRole("button", { name: en.layout.handle })).toBeVisible();
+  await act({ ref: en.layout.choose, action: "setValue", args: ["filters"] });
+  await expect.element(regionMeter()).toBeVisible();
+  const [, total] = reading();
+  expect(duplicates()).toEqual([]);
+  // Marked in another tab: the page hears the storage event as it hears its own marks.
+  const value = JSON.stringify({
+    version: 1,
+    entries: { [`feature:${CROSSING}`]: { manual: { source: "manual", state: "found" } } },
+  });
+  localStorage.setItem("atlas.progress", value);
+  dispatchEvent(new StorageEvent("storage", { key: "atlas.progress", newValue: value }));
+  await expect.poll(reading).toEqual([1, total]);
+  await act({ ref: en.completion.details, action: "press" });
+  await expect.poll(() => categoryRows().length).toBeGreaterThan(1);
+});
+
+test("a counted file that fails takes the region's figure away rather than drop its groups", async () => {
+  const merchantsUrl = "/data/regions/fixture-land/merchants.fedcba9876543210.json";
+  const spy = serve(FILES, { [merchantsUrl]: 500 });
+  await openApp("/fixture-land?x=100&y=50&res=0.5");
+  // The legend has counted its rows from the features file, so the figure would show by now.
+  await expect.element(page.getByRole("button", { name: en.filters.hideCounts })).toBeVisible();
+  await expect.poll(() => requestedUrls(spy).includes(merchantsUrl)).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(regionMeter().query()).toBeNull();
+  expect(page.getByRole("button", { name: en.completion.details }).query()).toBeNull();
+});
+
 test("panning with All containers on does not recluster its layer", async () => {
   const requests = serve(CATALOG_FILES);
   await openApp("/fixture-land?x=-100&y=-150&res=0.5");
@@ -483,6 +573,8 @@ test("the bridge lists every legend control, the journal sections and the indoor
     en.filters.hideAll,
     en.filters.reset,
     en.filters.hideCounts,
+    en.completion.region,
+    en.completion.details,
     en.quests.journalGroups,
     en.interior.onMap,
   ]) {

@@ -56,6 +56,7 @@ import {
   reportMerchantTemplates,
 } from "./merchants.ts";
 import { buildPinSymbols } from "./pin-symbols.ts";
+import { buildCompletion } from "./completion.ts";
 import { buildSearch, type WrittenRegion } from "./search.ts";
 import {
   buildQuests,
@@ -602,6 +603,7 @@ async function extractOpened(
       : await buildItems(context, loot, usedTables, questSources.journals);
   const worldView = await buildWorldView(context, areas, regions, totals);
   const search = buildSearch(context, written, lootFile?.file, gwentFile);
+  const completion = buildCompletion(context, written);
 
   const strings = Record.fromEntries(marked);
   const locale = Schema.decodeSync(LocaleTag)(ENGLISH);
@@ -638,6 +640,8 @@ async function extractOpened(
     ...(worldView === undefined ? {} : { worldView: `${DATA}/${worldView}` }),
     ...(gwentFile === undefined ? {} : { gwent: `${DATA}/${gwentFile}` }),
     search: `${DATA}/${search}`,
+    completion: `${DATA}/${completion.totals}`,
+    completionKeys: `${DATA}/${completion.keys}`,
   };
   writeFileSync(join(out, ATLAS_FILE), stableJson(encodeAtlas(atlas)));
   return atlas;
