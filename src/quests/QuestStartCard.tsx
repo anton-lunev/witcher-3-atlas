@@ -15,6 +15,7 @@ import { MapTip } from "../map/PinTooltip.tsx";
 import { questProgressKey } from "../state/progress-model.ts";
 import { useRegionParam } from "../state/url.ts";
 import { CARD_ACTIONS, CARD_PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
 import { GameSymbol, GameUiContext } from "../ui/gameUi.tsx";
@@ -74,9 +75,14 @@ export function QuestStartCard(props: {
             <GameSymbol name="tooltipDelimiter" className="h-full w-full" />
           </div>
         )}
-        <h3 className="relative px-3.5 pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title">
+        <h3 className="relative px-11 pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title">
           {title}
         </h3>
+        <CloseButton
+          label={t("feature.close")}
+          onClick={props.onClose}
+          className="absolute right-1 -bottom-2.25"
+        />
       </div>
       <div data-details className="mt-3.25 flex flex-col items-center px-3.5 text-center">
         <p className="text-w3-body w3-type-body">{t(TYPE_KEYS[props.quest.type])}</p>
@@ -85,9 +91,6 @@ export function QuestStartCard(props: {
       <div className={CARD_ACTIONS}>
         <Button className={TEXT_BUTTON} onClick={props.onOpen}>
           {t("quests.openInJournal")}
-        </Button>
-        <Button className={TEXT_BUTTON} onClick={props.onClose}>
-          {t("feature.close")}
         </Button>
         <FoundToggle
           progressKey={questProgressKey(props.quest.id)}

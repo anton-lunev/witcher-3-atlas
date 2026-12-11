@@ -81,11 +81,13 @@ export function overflowingText(root: Element = document.body): Array<string> {
     const edge = control.getBoundingClientRect();
     const range = document.createRange();
     range.selectNodeContents(element);
+    // A range runs on past a box that cuts it; only the part inside that box is drawn.
+    const clip = style.overflowX === "visible" ? undefined : block.getBoundingClientRect();
     const outside = [...range.getClientRects()].some(
       (line) =>
         line.width > 0.5 &&
-        (line.left < edge.left - 0.5 ||
-          line.right > edge.right + 0.5 ||
+        (Math.max(line.left, clip?.left ?? -Infinity) < edge.left - 0.5 ||
+          Math.min(line.right, clip?.right ?? Infinity) > edge.right + 0.5 ||
           // A box trimmed to its caps (`text-box`) is shorter than its line box by design.
           line.top < edge.top - line.height / 2 ||
           line.bottom > edge.bottom + line.height / 2),

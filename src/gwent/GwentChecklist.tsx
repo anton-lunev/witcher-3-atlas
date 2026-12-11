@@ -1,5 +1,4 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
 import {
   Accordion,
   AccordionHeader,
@@ -9,6 +8,7 @@ import {
 } from "@ui-sdk/react/accordion";
 import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
+import { MapPinIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { textOf } from "../data/names.ts";
@@ -27,6 +27,7 @@ import { found, gwentProgressKey } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { FIELD_FRAME, FILTER_CHECK, FILTER_INPUT } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
+import { useTruncatedTitle } from "../ui/truncated-title.ts";
 import {
   cardLabels,
   cardName,
@@ -48,8 +49,6 @@ export interface GwentChecklistProps {
   readonly chosen: StringId | undefined;
   // Opens the item view for the card's name (docs/ui.md §6.22).
   readonly onChoose: (name: StringId) => void;
-  // Keeps collapsed decks across tab switches without keeping the panel mounted.
-  readonly closedAtom?: Atom.Writable<ReadonlyArray<GwentFaction>>;
 }
 
 // Every Gwent card by deck, with the owned marks; choosing a card opens its item view
@@ -65,8 +64,7 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
     textOf(strings, gwent?.factions.find((each) => each.faction === faction)?.nameStringId) ??
     faction;
   // UI SDK looks up accordion actions by item value, so the values are the visible names.
-  const [fallbackClosedAtom] = useState(() => Atom.make<ReadonlyArray<GwentFaction>>([]));
-  const [closed, setClosed] = useAtom(props.closedAtom ?? fallbackClosedAtom);
+  const [closed, setClosed] = useState<ReadonlyArray<GwentFaction>>([]);
   if (gwent === undefined) {
     return (
       <Shell>
@@ -166,27 +164,36 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
                 </AccordionTrigger>
               </AccordionHeader>
               <AccordionPanel>
-                <ul className="grid gap-0.5 py-1 [content-visibility:auto]">
+                <ul className="grid gap-0.5 py-1">
                   {group.rows.map((card) => (
-                    <li key={card.id} className="flex items-center gap-1 ps-1">
-                      <OwnedCheck
-                        card={card.id}
-                        label={t("gwent.checklist.owned", { name: labelOf(card) })}
-                      />
-                      {card.nameStringId === undefined ? (
-                        // A card with no name has no item view to open (docs/ui.md §6.22).
-                        <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-1 py-0.5">
+                    <li
+                      key={card.id}
+                      data-current={
+                        card.nameStringId !== undefined && card.nameStringId === props.chosen
+                          ? ""
+                          : undefined
+                      }
+                      // A row is 3.5 rem: the 52 px art and 2 px above and below it. Its estimate keeps the
+                      // list's height, so a scroll position comes back whole (docs/ui.md 9.2).
+                      className="flex items-stretch [contain-intrinsic-size:auto_3.5rem] [content-visibility:auto] data-current:bg-w3-row-pressed"
+                    >
+                      <label className="group/shortcut-check w3-sel-map flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-1 py-0.5 ps-1 pe-1 transition-colors ease-out hover:bg-w3-row-hover has-focus-visible:after:visible">
+                        <OwnedCheck
+                          card={card.id}
+                          label={t("gwent.checklist.owned", { name: labelOf(card) })}
+                        />
+                        <span className="flex min-w-0 flex-1 items-center gap-2 px-1">
                           <CardFace card={card} label={labelOf(card)} kinds={kindWords(card)} />
-                        </div>
-                      ) : (
+                        </span>
+                      </label>
+                      {card.nameStringId === undefined ? null : (
+                        // A card with no name has no item view to open (docs/ui.md §6.22).
                         <ChooseCard
                           name={card.nameStringId}
                           label={labelOf(card)}
                           current={card.nameStringId === props.chosen}
                           onChoose={props.onChoose}
-                        >
-                          <CardFace card={card} label={labelOf(card)} kinds={kindWords(card)} />
-                        </ChooseCard>
+                        />
                       )}
                     </li>
                   ))}
@@ -217,7 +224,6 @@ function ChooseCard(props: {
   readonly label: string;
   readonly current: boolean;
   readonly onChoose: (name: StringId) => void;
-  readonly children: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   return (
@@ -225,9 +231,9 @@ function ChooseCard(props: {
       aria-label={t("gwent.checklist.choose", { name: props.label })}
       aria-current={props.current ? "true" : undefined}
       onClick={() => props.onChoose(props.name)}
-      className="w3-sel-map flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 px-1 py-0.5 text-start transition-colors ease-out hover:bg-w3-row-hover aria-[current=true]:bg-w3-row-pressed"
+      className="w3-sel-map grid w-11 shrink-0 cursor-pointer place-items-center text-w3-muted transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright aria-[current=true]:text-w3-bright"
     >
-      {props.children}
+      <MapPinIcon aria-hidden="true" className="size-5" />
     </Button>
   );
 }
@@ -242,10 +248,20 @@ function CardFace(props: {
       <CardThumb file={props.card.picture?.small} />
       {/* 2 px on top centre the two lines on the art by their caps (docs/ui.md §6.23). */}
       <span className="grid min-w-0 pt-0.5">
-        <span className="truncate text-w3-title">{props.label}</span>
-        <span className={`truncate ${SUB}`}>{props.kinds}</span>
+        <CutLine text={props.label} className="text-w3-title" />
+        <CutLine text={props.kinds} className={SUB} />
       </span>
     </>
+  );
+}
+
+// The row's pin leaves a long line less room; its tooltip completes it.
+function CutLine(props: { readonly text: string; readonly className: string }): ReactNode {
+  const cut = useTruncatedTitle(props.text);
+  return (
+    <span ref={cut.ref} title={cut.title} className={`truncate ${props.className}`}>
+      {props.text}
+    </span>
   );
 }
 

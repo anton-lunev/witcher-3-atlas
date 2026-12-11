@@ -413,7 +413,6 @@ export default interface Resources {
         "tooMany": "Too many to show at once: {{formatted}} items. Narrow the filters to {{max}} or fewer."
       },
       "catalogFailed": "How to get this could not load. Try again later.",
-      "close": "Clear",
       "closeLabel": "Clear {{heading}}",
       "containerLoot": "May turn up as random loot in containers.",
       "craftedFrom": "Crafted from",

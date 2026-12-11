@@ -84,6 +84,8 @@ Changes were implemented and verified one concern per commit, ranked by measured
 
 ### 2. Unmount inactive desktop left-panel tabs (`106050f`)
 
+> Superseded the same day: hidden tabs now sit under a hidden React `<Activity>` with their scroll kept, and the region-scoped atoms are gone (`docs/ui.md` 9.2, Hidden tabs). The numbers below are the ones measured for this step.
+
 **Problem**: Desktop `LeftPanel` passed `keepMounted` to every tab panel (`Filters`, `Quest journal`, `Gwent cards`, `Items`), keeping all four panels mounted in React and the DOM simultaneously. Once Items was opened, every card open/close, filter toggle, and search keystroke paid to reconcile hundreds of hidden fibers and DOM nodes.
 
 **Change**:
