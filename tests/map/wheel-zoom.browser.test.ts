@@ -23,7 +23,7 @@ const mount = () => {
   const wheelZoom = new WheelZoom();
   const map = new OlMap({ target, view, controls: [], interactions: [wheelZoom] });
   map.renderSync();
-  const viewport = map.getViewport();
+  const viewport = map.getViewport()!;
   const box = viewport.getBoundingClientRect();
   // A small delta reads as a trackpad, which holds one interaction until the scroll goes idle.
   const scroll = () =>
@@ -40,7 +40,7 @@ const mount = () => {
 };
 
 test("removing the wheel zoom mid-scroll ends the interaction it held", async () => {
-  const { map, view, wheelZoom, scroll } = await mount();
+  const { map, view, wheelZoom, scroll } = mount();
   scroll();
   expect(view.getInteracting()).toBe(true);
   map.removeInteraction(wheelZoom);
@@ -53,7 +53,7 @@ test("removing the wheel zoom mid-scroll ends the interaction it held", async ()
 });
 
 test("a removed wheel zoom ignores the map it left", async () => {
-  const { map, view, wheelZoom, scroll } = await mount();
+  const { map, view, wheelZoom, scroll } = mount();
   map.removeInteraction(wheelZoom);
   scroll();
   expect(view.getInteracting()).toBe(false);
