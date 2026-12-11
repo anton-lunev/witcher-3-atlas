@@ -19,7 +19,7 @@ import {
 import { useTranslation } from "react-i18next";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import { overviewAtom } from "../state/preferences.ts";
-import { PANEL } from "../ui/classes.ts";
+import { PANEL_GLASS } from "../ui/classes.ts";
 import { createOverviewLayer } from "./layers.ts";
 import { useMap } from "./MapContext.ts";
 import { zoomBy } from "./motion.ts";
@@ -99,7 +99,7 @@ export function RegionOverview(props: {
       {requested ? (
         <div
           ref={frame}
-          className={`${PANEL} pointer-events-auto p-1 ${overlapsCard ? "invisible" : ""}`}
+          className={`${PANEL_GLASS} pointer-events-auto p-1 ${overlapsCard ? "invisible" : ""}`}
         >
           <div
             style={{ "--w3-overview-aspect": aspect } as CSSProperties}
@@ -119,7 +119,7 @@ export function RegionOverview(props: {
         onPressedChange={setChoice}
         aria-label={t("overview.show")}
         title={t("overview.show")}
-        className={`${PANEL} pointer-events-auto ${CORNER_BUTTON} ${toggleOverlapsCard ? "invisible" : ""} aria-pressed:text-w3-bright`}
+        className={`${PANEL_GLASS} pointer-events-auto ${CORNER_BUTTON} ${toggleOverlapsCard ? "invisible" : ""} aria-pressed:text-w3-bright`}
       >
         <MapIcon aria-hidden="true" className="size-4" />
       </Toggle>
@@ -142,7 +142,7 @@ function ZoomButtons(props: {
   );
   const button = `${CORNER_BUTTON} disabled:cursor-default disabled:text-w3-disabled disabled:hover:bg-transparent`;
   return (
-    <div className={`${PANEL} flex`}>
+    <div className={`${PANEL_GLASS} flex`}>
       <Button
         aria-label={t("overview.zoomOut")}
         title={t("overview.zoomOut")}

@@ -43,8 +43,10 @@ test("the card's title stays put and a group heading sticks under it while the r
   // The first group's heading scrolled away with its rows.
   const always = page.getByRole("heading", { name: en.catalog.always }).element();
   expect(rect(always).bottom).toBeLessThanOrEqual(rect(body).top + 1);
-  // The heading's fill is solid, so rows do not show through it.
-  expect(getComputedStyle(pool).backgroundColor).not.toMatch(/rgba\(.*, 0(\.\d+)?\)$/u);
+  // Rows pass under the heading, so its fill is solid: inside the card's glass it takes no blur of
+  // its own (docs/ui.md section 4.2).
+  expect(getComputedStyle(pool).backgroundColor).toMatch(/^rgb\(/u);
+  expect(getComputedStyle(pool).backdropFilter).toBe("none");
   await view.unmount();
 });
 
@@ -181,9 +183,9 @@ test("the compact card's title and a group heading stay in view while its rows s
   const body = scroller();
   const band = titleBand();
   const titleTop = rect(title).top;
-  // The scrolling body starts at the band's lower edge, not under it, and the band is opaque.
+  // The scrolling body starts at the band's lower edge, not under it, so the band needs no fill of
+  // its own over the card's glass.
   expect(rect(body).top).toBeGreaterThanOrEqual(rect(band).bottom - 1);
-  expect(getComputedStyle(band).backgroundColor).not.toMatch(/rgba\(.*, 0(\.\d+)?\)$|transparent/u);
   // A few pixels in, the first heading is cut at that edge; the pixel just above it is the band's.
   body.scrollTop = 6;
   await expect.poll(() => body.scrollTop).toBe(6);
@@ -215,7 +217,6 @@ test("the action row is a footer inside the frame with even padding, and the las
   await expect.element(control(en.feature.expand)).toBeVisible();
   const body = scroller();
   const bar = footer();
-  expect(getComputedStyle(bar).backgroundColor).not.toMatch(/rgba\(.*, 0(\.\d+)?\)$|transparent/u);
   expect(rect(bar).bottom).toBeLessThanOrEqual(rect(section()).bottom);
   expect(rect(bar).top).toBeGreaterThanOrEqual(rect(body).bottom);
   // The buttons have the same room above and below, inside the frame.

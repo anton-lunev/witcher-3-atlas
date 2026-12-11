@@ -33,6 +33,9 @@ import { OpenItem } from "../items/open-item.ts";
 import { findSources } from "../items/sources.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 
+// 1 px on top centres a line's text on its 32 px icon by the caps, as in every row (docs/ui.md §6.8).
+export const LINE_TEXT = "pt-px";
+
 export const QUALITY = new Map<number, string>([
   [1, "text-w3-quality-common"],
   [2, "text-w3-quality-master"],
@@ -180,7 +183,7 @@ function ItemPopover(props: {
         initialFocus={SCROLL_BOX}
         // Only a popover taller than the window scrolls inside, so the frame, drawn on the outside,
         // stays put.
-        className="z-50 flex max-h-[calc(100dvh-1rem)] w-72 max-w-[calc(100vw-2rem)] flex-col w3-frame bg-w3-panel-solid p-3 text-w3-body w3-type-counter"
+        className="z-50 flex max-h-[calc(100dvh-1rem)] w-72 max-w-[calc(100vw-2rem)] flex-col w3-frame w3-glass p-3 text-w3-body w3-type-counter"
       >
         <div
           data-item-details=""
@@ -321,7 +324,7 @@ export function ItemLine(props: {
     <>
       <span className="flex items-center gap-2">
         <ItemIcon icon={item?.icon} />
-        <span className={QUALITY.get(item?.quality ?? 1)}>{name}</span>
+        <span className={`${LINE_TEXT} ${QUALITY.get(item?.quality ?? 1) ?? ""}`}>{name}</span>
       </span>
       {props.children}
     </>

@@ -29,7 +29,14 @@ import {
   regionContainerPrefix,
 } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
-import { FILTER_GRID, FilterGroup, FilterHeader, FilterRow, LegendIcon } from "./FilterRow.tsx";
+import {
+  badgeFit,
+  FilterGrid,
+  FilterGroup,
+  FilterHeader,
+  FilterRow,
+  LegendIcon,
+} from "./FilterRow.tsx";
 import { CATALOG_ACTION } from "./CatalogDetails.tsx";
 import { ExpanderArrow } from "./ExpanderArrow.tsx";
 
@@ -163,7 +170,14 @@ export function CatalogFilters(props: {
           {catalog.allContainers ? (
             <FilterGroup labelledBy={kindsId}>
               <FilterHeader id={kindsId} name={t("catalog.containerKinds")} />
-              <div className={FILTER_GRID}>
+              <FilterGrid
+                fit={badgeFit(
+                  containerFilters.flatMap((kind) => {
+                    const count = containers?.counts.get(kind);
+                    return count === undefined ? [] : [{ found: count.marked, total: count.total }];
+                  }),
+                )}
+              >
                 {containerFilters.map((kind) => {
                   const count = containers?.counts.get(kind);
                   return (
@@ -181,7 +195,7 @@ export function CatalogFilters(props: {
                     />
                   );
                 })}
-              </div>
+              </FilterGrid>
             </FilterGroup>
           ) : null}
         </div>
@@ -194,7 +208,14 @@ export function CatalogFilters(props: {
           </CollapsibleTrigger>
           <CollapsiblePanel className="mt-1">
             <FilterGroup label={t("catalog.herbKinds")}>
-              <div className={FILTER_GRID}>
+              <FilterGrid
+                fit={badgeFit(
+                  catalog.herbs.map((kind) => ({
+                    found: herbs.get(kind.item) ?? 0,
+                    total: kind.count,
+                  })),
+                )}
+              >
                 {catalog.herbs.map((kind) => {
                   const name = herbName(kind, strings);
                   const marked = herbs.get(kind.item);
@@ -212,7 +233,7 @@ export function CatalogFilters(props: {
                     />
                   );
                 })}
-              </div>
+              </FilterGrid>
             </FilterGroup>
           </CollapsiblePanel>
         </Collapsible>
@@ -220,7 +241,11 @@ export function CatalogFilters(props: {
       {counts.size === 0 ? null : (
         <FilterGroup labelledBy={merchantsId}>
           <FilterHeader id={merchantsId} name={t("catalog.merchants")} />
-          <div className={FILTER_GRID}>
+          <FilterGrid
+            fit={badgeFit(
+              Array.from(counts.values(), (count) => ({ found: count.marked, total: count.total })),
+            )}
+          >
             {Array.from(counts, ([id, count]) => {
               const name = merchantKindName(id, catalog.merchants, strings);
               return (
@@ -242,7 +267,7 @@ export function CatalogFilters(props: {
                 />
               );
             })}
-          </div>
+          </FilterGrid>
         </FilterGroup>
       )}
     </>

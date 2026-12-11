@@ -21,7 +21,7 @@ export function Root(): ReactNode {
         </main>
         <Attribution
           data-map-cover="bottom"
-          className="pointer-events-none relative z-26 m-1 max-w-[calc(100%-2*--spacing(1))] self-start bg-w3-panel-solid px-1.5 group-has-[.atlas-map]/root:fixed group-has-[.atlas-map]/root:bottom-1 group-has-[.atlas-map]/root:left-1 group-has-[.atlas-map]/root:m-0 group-has-[.atlas-map]/root:max-lg:hidden group-has-[[data-world-list]]/root:hidden"
+          className="pointer-events-none relative z-26 m-1 max-w-[calc(100%-2*--spacing(1))] self-start w3-glass px-1.5 group-has-[.atlas-map]/root:fixed group-has-[.atlas-map]/root:bottom-1 group-has-[.atlas-map]/root:left-1 group-has-[.atlas-map]/root:m-0 group-has-[.atlas-map]/root:max-lg:hidden group-has-[[data-world-list]]/root:hidden"
         />
       </div>
     </GameUiProvider>

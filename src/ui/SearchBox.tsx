@@ -463,47 +463,50 @@ export function SearchBox({
         if (row !== undefined) choose(row);
       }}
     >
-      {/* Solid, so no map label shows through the field (docs/ui.md section 6.4). */}
-      <div className="relative bg-w3-panel-solid">
-        <SearchInput
-          ref={ref}
-          live
-          aria-keyshortcuts={keyShortcuts}
-          onFocus={() => setWanted(true)}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
-            // The list's own Escape keeps the text and reaches the page, whose Escape clears the
-            // map's selection. Here Escape clears the field, and while results show it stops there.
-            if (shown) event.stopPropagation();
-            setQuery("");
-            setExpanded([]);
-            setOpen(false);
-          }}
-        />
+      <div className="relative">
+        {/* The blur keeps map labels from reading through the field (docs/ui.md section 6.4). */}
+        <div className="w3-glass">
+          <SearchInput
+            ref={ref}
+            live
+            aria-keyshortcuts={keyShortcuts}
+            onFocus={() => setWanted(true)}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+              // The list's own Escape keeps the text and reaches the page, whose Escape clears the
+              // map's selection. Here Escape clears the field, and while results show it stops there.
+              if (shown) event.stopPropagation();
+              setQuery("");
+              setExpanded([]);
+              setOpen(false);
+            }}
+          />
+        </div>
         {/* Outside the popup, so the status is in the page before its message; it lies over
-            what follows the field, as the list does. */}
+            what follows the field, as the list does. A sibling of the field's glass, not inside
+            it: a blur inside another blurs nothing but its parent. */}
         <AutocompleteEmpty
           data-label-cover=""
-          className={`${RESULT_ROW} absolute inset-x-0 top-full z-1 bg-w3-screen text-w3-sub empty:hidden`}
+          className={`${RESULT_ROW} absolute inset-x-0 top-full z-1 w3-glass text-w3-sub empty:hidden`}
         >
           {status}
         </AutocompleteEmpty>
       </div>
-      {/* Below 64 rem the list lies over the map and its panels on the page's fill, so they do not
-          show through the translucent rows. Place names keep clear of it while it is open. */}
+      {/* Below 64 rem the list lies over the map and its panels on the glass fill, so they do not
+          read through its rows. Place names keep clear of it while it is open. */}
       <AutocompleteContent
         data-label-cover=""
         sideOffset={0}
         collisionPadding={0}
-        className="w-(--anchor-width) overflow-visible bg-w3-screen lg:bg-transparent [--list-height:var(--available-height)] lg:[--list-height:min(var(--available-height),var(--search-results-max-height,100dvh))]"
+        className="w-(--anchor-width) overflow-visible bg-transparent [--list-height:var(--available-height)] lg:[--list-height:min(var(--available-height),var(--search-results-max-height,100dvh))]"
       >
         <AutocompleteList
           aria-label={t("search.results")}
-          className="max-h-(--list-height) overflow-y-auto bg-w3-screen"
+          className="max-h-(--list-height) overflow-y-auto w3-glass"
         >
           {groups.map(({ group, label, rows, more }) => (
             <AutocompleteGroup key={group}>
-              <AutocompleteGroupLabel className="bg-w3-panel-solid px-2.5 pt-1.5 pb-0.5 w3-type-tab text-w3-sub">
+              <AutocompleteGroupLabel className="px-2.5 pt-1.5 pb-0.5 w3-type-tab text-w3-sub">
                 {label}
               </AutocompleteGroupLabel>
               {rows.map((row) => (

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { namedItemText, regionName } from "../data/names.ts";
 import type { AtlasEntry, RegionId, SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
+import { PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import type { GivenThing, SetSources } from "./browse.ts";
 import { sourceSummary } from "./ItemSourcesPanel.tsx";
@@ -60,7 +60,7 @@ export function ItemSetPanel(props: {
   return (
     <section
       aria-labelledby={headingId}
-      className={`${PANEL_SOLID} grid gap-2 p-2.5 text-w3-body ${props.className ?? ""}`}
+      className={`${PANEL_GLASS} grid gap-2 p-2.5 text-w3-body ${props.className ?? ""}`}
     >
       <div className="flex items-start gap-2.5">
         <div className="grid min-w-0 flex-1">

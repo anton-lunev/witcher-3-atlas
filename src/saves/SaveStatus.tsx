@@ -345,7 +345,7 @@ function Chip(props: { readonly onOpenSettings: () => void }): ReactNode {
     <div
       role="group"
       aria-label={t("save.statusChip")}
-      className={`${FILTER_CONTROL} flex min-h-8.75 max-w-full min-w-0 flex-wrap items-center gap-1.5 rounded-sm border border-w3-frame bg-w3-panel px-1.5 backdrop-blur-sm w3-type-counter`}
+      className={`${FILTER_CONTROL} flex min-h-8.75 max-w-full min-w-0 flex-wrap items-center gap-1.5 rounded-sm border border-w3-frame ps-3.25 pe-2 w3-type-counter`}
     >
       <HardDriveDownloadIcon aria-hidden="true" className="size-4 shrink-0 text-w3-title" />
       <SavePicker compact />
@@ -358,11 +358,11 @@ function Chip(props: { readonly onOpenSettings: () => void }): ReactNode {
           {t("save.reconnect")}
         </Button>
       ) : notRead !== undefined ? (
-        <span title={notRead} aria-description={notRead} className="text-w3-sub">
+        <span title={notRead} aria-description={notRead} className="pt-px text-w3-sub">
           {t("save.notRead")}
         </span>
       ) : source === undefined ? null : (
-        <span className="text-w3-sub">
+        <span className="pt-px text-w3-sub">
           {t("save.synced", { when: relativeTime(source.syncedAt, now, i18n.language) })}
         </span>
       )}

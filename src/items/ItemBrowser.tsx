@@ -39,7 +39,7 @@ import { isOwned, type Owned, ownedNamesOf } from "../saves/owned.ts";
 import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
 import { itemBrowseAtom } from "../state/preferences.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
-import { LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
+import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
 import { TEXT_BUTTON } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import {
@@ -63,7 +63,7 @@ const FIELD =
   "flex min-w-0 w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover";
 const TRIGGER = `${FIELD} h-10 w-full cursor-pointer justify-between gap-2 px-2.25 text-start text-xl text-w3-input hover:text-w3-bright data-open:after:visible`;
 const POPUP =
-  "z-40 max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain w3-frame bg-w3-panel-solid p-1";
+  "z-40 max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain w3-frame w3-glass p-1";
 const OPTION =
   "w3-sel-map flex min-h-10 cursor-pointer items-center gap-2 px-2.5 py-1 text-w3-text w3-type-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-highlighted:bg-w3-row-hover data-highlighted:text-w3-bright data-selected:text-w3-bright pointer-coarse:min-h-11";
 const EXPANSIONS: ReadonlyArray<Expansion> = ["base", "hearts-of-stone", "blood-and-wine"];
@@ -488,7 +488,7 @@ function Tools(props: {
               describedBy={props.ownedFilter === "failed" ? ownedWhy : undefined}
               onChange={(owned) => onChange({ owned })}
             />
-            <span>{t("items.owned")}</span>
+            <span className={LEGEND_CHECK_LABEL}>{t("items.owned")}</span>
           </label>
           {props.ownedFilter === "failed" ? (
             <p id={ownedWhy} className={SUB}>

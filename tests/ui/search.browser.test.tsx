@@ -390,18 +390,18 @@ test("the result count is announced in the page's language once typing pauses", 
     .toEqual([en.search.resultCount_one.replace("{{formatted}}", "1")]);
 });
 
-test("below 64 rem the list has the page's fill under its rows, and from 64 rem none", async () => {
-  for (const [width, fill] of [
-    [390, "rgb(0, 0, 0)"],
-    [1280, "rgba(0, 0, 0, 0)"],
-  ] as const) {
+test("the list is on the glass fill at every width, with no other fill under it (section 4.2)", async () => {
+  for (const width of [390, 1280]) {
     await page.viewport(width, 800);
     const { screen } = await mount();
     await field().fill("fixture");
     const list = page.getByRole("listbox", { name: en.search.results });
     await expect.element(list).toBeVisible();
     const content = list.element().parentElement;
-    expect(content === null ? null : getComputedStyle(content).backgroundColor).toBe(fill);
+    expect(content === null ? null : getComputedStyle(content).backgroundColor).toBe(
+      "rgba(0, 0, 0, 0)",
+    );
+    expect(getComputedStyle(list.element()).backdropFilter).toMatch(/blur/u);
     await screen.unmount();
   }
   await page.viewport(414, 896);

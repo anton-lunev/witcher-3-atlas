@@ -6,7 +6,7 @@ import { namedItemText, plainGameText, regionName, textOf } from "../data/names.
 import type { AtlasEntry, RegionId, SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
-import { PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
+import { PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import { type ItemSources, type RegionTotal, regionTotals } from "./sources.ts";
 
@@ -102,7 +102,7 @@ export function ItemSourcesPanel(props: {
   return (
     <section
       aria-labelledby={headingId}
-      className={`${PANEL_SOLID} grid gap-2 p-2.5 text-w3-body ${props.className ?? ""}`}
+      className={`${PANEL_GLASS} grid gap-2 p-2.5 text-w3-body ${props.className ?? ""}`}
     >
       <div className="flex items-start gap-2.5">
         <ItemIcon icon={found?.icon} />

@@ -24,7 +24,13 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { FIELD_FRAME, FILTER_INPUT } from "./classes.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
 import { ExpanderArrow } from "./ExpanderArrow.tsx";
-import { ItemLine, ItemTipsProvider, type LineContext, lineContexts } from "./ItemList.tsx";
+import {
+  ItemLine,
+  ItemTipsProvider,
+  LINE_TEXT,
+  type LineContext,
+  lineContexts,
+} from "./ItemList.tsx";
 
 const ENTRY_LIMIT = 10;
 
@@ -65,16 +71,16 @@ export function Entries(props: {
           section={props.section}
           context={props.contexts?.[index]}
         >
-          <span className="text-w3-sub tabular-nums">
+          <span className={`${LINE_TEXT} text-w3-sub tabular-nums`}>
             {t("catalog.quantity", { number: range(entry.quantity) })}
           </span>
           {entry.minLevel === undefined ? null : (
-            <span className="text-w3-sub">
+            <span className={`${LINE_TEXT} text-w3-sub`}>
               {t("catalog.minLevel", { level: formatNumber(entry.minLevel, i18n.language) })}
             </span>
           )}
           {entry.maxLevel === undefined ? null : (
-            <span className="text-w3-sub">
+            <span className={`${LINE_TEXT} text-w3-sub`}>
               {t("catalog.maxLevel", { level: formatNumber(entry.maxLevel, i18n.language) })}
             </span>
           )}

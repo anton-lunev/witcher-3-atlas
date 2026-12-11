@@ -17,6 +17,7 @@ export function GameCheckbox(props: {
   const symbols = use(GameUiContext)?.symbols;
   const hasArt = symbols?.has("checkOn") && symbols.has("checkOff");
   return (
+    // The box's art draws 1 px above its file's middle at both ratios, so it is set 1 px lower.
     <span className="relative inline-grid size-7 shrink-0 place-items-center">
       <Checkbox
         aria-label={props.label}
@@ -37,9 +38,9 @@ export function GameCheckbox(props: {
               <>
                 <GameSymbol
                   name="checkOff"
-                  className="pointer-events-none absolute top-1/2 left-1/2 -translate-1/2 group-data-checked/game-check:hidden"
+                  className="pointer-events-none absolute top-1/2 left-1/2 mt-px -translate-1/2 group-data-checked/game-check:hidden"
                 />
-                <CheckboxIndicator className="pointer-events-none absolute top-1/2 left-1/2 -translate-1/2">
+                <CheckboxIndicator className="pointer-events-none absolute top-1/2 left-1/2 mt-px -translate-1/2">
                   <GameSymbol name="checkOn" />
                   {/* The game's checked box is a light square, which reads as an empty box on the web;
                   an atlas tick on the square says checked (docs/ui.md, 5.1). */}

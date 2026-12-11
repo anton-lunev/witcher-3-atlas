@@ -20,7 +20,7 @@ import { FeatureProgressAliases, progressKeyOf } from "../state/feature-progress
 import { filtersAtom } from "../state/preferences.ts";
 import { found } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
-import { PANEL_SOLID } from "../ui/classes.ts";
+import { PANEL_GLASS } from "../ui/classes.ts";
 import { LegendIcon } from "../ui/FilterRow.tsx";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
 import { usePixelRatio } from "../ui/gameUi.tsx";
@@ -145,7 +145,7 @@ export function ClusterCard(props: {
         count: rows.length,
         formatted: formatNumber(rows.length, i18n.language),
       })}
-      className={`${PANEL_SOLID} absolute z-20 flex w-max max-w-80 min-w-60 flex-col p-1.5`}
+      className={`${PANEL_GLASS} absolute z-20 flex w-max max-w-80 min-w-60 flex-col p-1.5`}
       data-cluster-card=""
       onPointerEnter={props.onPointerEnter}
       onPointerLeave={props.onPointerLeave}

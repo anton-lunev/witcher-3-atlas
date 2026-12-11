@@ -70,7 +70,7 @@ export function ShortcutHintBar(props: {
     >
       <div
         data-label-cover=""
-        className="flex flex-nowrap gap-x-3.75 bg-w3-panel-solid px-2 whitespace-nowrap"
+        className="flex flex-nowrap gap-x-3.75 w3-glass px-2 whitespace-nowrap"
       >
         {shortcuts.map((shortcut) =>
           "hint" in shortcut && available(shortcut.hotkey) !== undefined ? (
@@ -93,7 +93,7 @@ export function ShortcutCheckRow(props: {
 }): ReactNode {
   const { t } = useTranslation();
   return (
-    <label className="group/shortcut-check w3-sel-check flex min-h-10.5 pointer-coarse:min-h-11 cursor-pointer items-center gap-2.75 px-2 text-w3-check-size text-w3-check-text transition-colors ease-out hover:text-w3-bright has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible">
+    <label className="group/shortcut-check w3-sel-check flex min-h-10.5 pointer-coarse:min-h-11 cursor-pointer items-center gap-2.75 px-2 text-w3-check-size [&>span:last-child]:pt-0.5 text-w3-check-text transition-colors ease-out hover:text-w3-bright has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible">
       <GameCheckbox checked={props.checked} onChange={props.onChange} />
       <span>{props.label ?? t("shortcuts.singleKeys")}</span>
     </label>

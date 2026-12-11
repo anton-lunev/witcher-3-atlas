@@ -11,7 +11,7 @@ import { SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import type { LeftTab } from "../state/preferences.ts";
-import { PANEL, PANEL_SOLID } from "./classes.ts";
+import { PANEL_GLASS } from "./classes.ts";
 
 // The panels below 64 rem: one top row over the map, and the card, filters, journal and Gwent cards
 // as tabs in a bottom sheet (upright) or a side panel (turned), docs/ui.md section 9.4.
@@ -22,13 +22,13 @@ export const PEEK: SnapPoint = "6.5rem";
 export const HALF: SnapPoint = 0.5;
 const SNAP_POINTS: Array<SnapPoint> = [PEEK, HALF, 1];
 
-const ICON_BUTTON = `${PANEL} w3-sel-map grid size-12 shrink-0 cursor-pointer place-items-center text-w3-muted transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright`;
+const ICON_BUTTON = `${PANEL_GLASS} w3-sel-map grid size-12 shrink-0 cursor-pointer place-items-center text-w3-muted transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright`;
 // The game menu's tab: its label colour at rest, its band and a black label when selected, no pulse
 // and widths from the labels, not the selection, so a change of tab moves nothing (docs/ui.md section 12).
 const TAB =
   "w3-tab flex h-10 pointer-coarse:h-11 min-w-0 flex-auto cursor-pointer items-center justify-center px-2 pt-px text-w3-arrow-tab w3-type-tab transition-colors ease-out not-aria-selected:hover:bg-w3-row-hover not-aria-selected:hover:text-w3-bright aria-selected:text-black";
-// Solid like the panel it opens, so no map label shows through its labels (docs/ui.md §9.6).
-const TAB_LIST = `${PANEL_SOLID} flex shrink-0 gap-1 p-1`;
+// Glass over the map like the panel it opens; inside the phone's glass sheet it takes the plain fill (docs/ui.md §4.2).
+const TAB_LIST = `${PANEL_GLASS} flex shrink-0 gap-1 p-1`;
 
 export function MapTopRow(props: {
   readonly start: ReactNode;
@@ -155,7 +155,7 @@ export function PanelTabs(props: {
         keepMounted
         onFocus={props.onPanelFocus}
         // The other panels' 4 px of focus room; the journal scrolls inside its own box.
-        className="-mx-1 flex min-h-0 flex-1 flex-col not-[[data-selected]]:hidden"
+        className="-m-1 flex min-h-0 flex-1 flex-col not-[[data-selected]]:hidden"
       >
         {props.quests}
       </TabsPanel>
@@ -211,7 +211,7 @@ export function PanelSheet(props: {
           event.stopPropagation();
           props.onEscape();
         }}
-        className="flex h-[calc(100dvh-var(--spacing-w3-top-row))] w-full flex-col w3-frame bg-w3-panel-solid px-2.5"
+        className="flex h-[calc(100dvh-var(--spacing-w3-top-row))] w-full flex-col w3-frame w3-glass px-2.5"
       >
         {/* The drawer keeps its full height for its snap points, but what it holds ends at the
             screen's bottom, so a scroller's last row can scroll into view at every height. */}

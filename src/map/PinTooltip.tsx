@@ -13,7 +13,7 @@ import type { Feature } from "../data/schema.ts";
 import { levelWords } from "../interiors/level-words.ts";
 import { indoorAt } from "../interiors/plans.ts";
 import { useRegionParam } from "../state/url.ts";
-import { PANEL_SOLID } from "../ui/classes.ts";
+import { PANEL_GLASS } from "../ui/classes.ts";
 
 // docs/ui.md section 12: beside the pin's symbol, as the cluster card sits beside its badge.
 const TIP_OFFSET = 20;
@@ -62,7 +62,7 @@ export function MapTip(props: {
     <div
       ref={box}
       role="tooltip"
-      className={`${PANEL_SOLID} pointer-events-none absolute z-20 px-2.5 py-1 whitespace-nowrap w3-pin-label`}
+      className={`${PANEL_GLASS} pointer-events-none absolute z-20 px-2.5 py-1 whitespace-nowrap w3-pin-label`}
     >
       {name}
       {lines.map((line) => (
