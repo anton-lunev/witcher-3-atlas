@@ -9,17 +9,14 @@ import {
   SearchFile,
   StringsFile,
 } from "../../src/data/schema.ts";
-import { chosenPlaces, pinsWithout, placesHere, sourcePins } from "../../src/gwent/card-map.ts";
 import {
   cardLabels,
   cardName,
-  cardPlaces,
   checklistGroups,
-  otherRegions,
-  placeOf,
-  placePinIds,
+  placeKinds,
   sourceKinds,
 } from "../../src/gwent/checklist.ts";
+import { findSources, regionTotals } from "../../src/items/sources.ts";
 import {
   gwentProgressKey,
   setFound,
@@ -148,8 +145,9 @@ const SEARCH = Schema.decodeSync(SearchFile)({
   ],
   items: [],
   cards: [
-    { card: "nilf_hero", nameStringId: "9002", won: [1], sold: [0], found: [], quests: [] },
-    { card: "ballista", nameStringId: "9004", won: [], sold: [], found: [2], quests: [0] },
+    { nameStringId: "9002", won: [1], sold: [0], found: [], quests: [] },
+    { nameStringId: "9004", won: [], sold: [], found: [2], quests: [0] },
+    { nameStringId: "9001", won: [], sold: [], found: [], quests: [], random: true },
   ],
   random: [3],
 });
@@ -186,67 +184,26 @@ test("a row says how a card is had, a Random origin counting as a random reward"
   expect(sourceKinds(cardOf("ballista2"))).toEqual([]);
 });
 
-test("a card's places come from the search index, each with every way it gives the card", () => {
-  const hero = cardPlaces(cardOf("nilf_hero"), SEARCH);
-  expect(hero.places.map(({ spot, region, kinds }) => [spot.sel, region, kinds])).toEqual([
-    [GUARD, "other-land", ["won"]],
-    [`${INN}/phase/1`, "fixture-land", ["sold"]],
+test("a random card's item view counts every player whose win may give one", () => {
+  const fog = findSources(SEARCH, cardOf("neutral_weather").nameStringId!);
+  expect(fog?.sources.map(({ spot, how }) => [spot.sel, how])).toEqual([[INN, "random"]]);
+  expect(regionTotals(fog!)).toEqual([
+    { region: 0, sold: 0, found: 0, picked: 0, won: 0, random: 1 },
   ]);
-  const ballista = cardPlaces(cardOf("ballista"), SEARCH);
-  expect(ballista.places.map(({ kinds }) => kinds)).toEqual([["found"]]);
-  expect(ballista.quests.map(({ id, regionId }) => [id, regionId])).toEqual([
-    ["A0000000-00000000-00000000-00000001", "other-land"],
-  ]);
-  expect(
-    cardPlaces(cardOf("neutral_weather"), SEARCH).places.map(({ spot, kinds }) => [
-      spot.sel,
-      kinds,
-    ]),
-  ).toEqual([[INN, ["random"]]]);
-  expect(cardPlaces(cardOf("ballista2"), SEARCH)).toEqual({ places: [], quests: [] });
-  expect(cardPlaces(cardOf("ballista2"), undefined)).toEqual({ places: [], quests: [] });
-  expect(otherRegions(hero.places, FIXTURE_LAND, [FIXTURE_LAND, OTHER_LAND])).toEqual([
-    { region: OTHER_LAND, count: 1 },
-  ]);
-  expect(otherRegions(hero.places, OTHER_LAND, [FIXTURE_LAND, OTHER_LAND])).toEqual([
-    { region: FIXTURE_LAND, count: 1 },
-  ]);
+  // A card off the random list has no random places.
+  const hero = findSources(SEARCH, cardOf("nilf_hero").nameStringId!);
+  expect(hero?.sources.map(({ how }) => how)).toEqual(["won", "sold"]);
 });
 
-test("a place stands for its merchant's every phase and the Gwent pin of a merchant who plays", () => {
-  const { places } = cardPlaces(cardOf("nilf_hero"), SEARCH);
-  const here = places.filter(({ region }) => region === FIXTURE_LAND);
-  expect([...placePinIds(here, GWENT)].toSorted()).toEqual(
-    [INN, PLAYER, `${INN}/phase/1`].toSorted(),
-  );
-  expect(placeOf(here, INN, GWENT)?.kinds).toEqual(["sold"]);
-  expect(placeOf(here, `${INN}/phase/2`, GWENT)?.kinds).toEqual(["sold"]);
-  expect(placeOf(here, PLAYER, GWENT)?.kinds).toEqual(["sold"]);
-  expect(placeOf(here, GUARD, GWENT)).toBeUndefined();
-  expect(placeOf(here, undefined, GWENT)).toBeUndefined();
-});
-
-test("the map's pin arrays keep their identity while nothing changes", () => {
-  const hero = cardOf("nilf_hero");
-  const places = chosenPlaces(hero, SEARCH);
-  expect(chosenPlaces(hero, SEARCH)).toBe(places);
-  expect(chosenPlaces(undefined, SEARCH)).toBeUndefined();
-  const here = placesHere(places, GWENT, FIXTURE_LAND);
-  expect(placesHere(places, GWENT, FIXTURE_LAND)).toBe(here);
-  expect(here.points).toEqual([[60, -40]]);
-  const own = feature("fixture_innkeeper", "Innkeeper", 60, -40);
-  const other = feature("fixture_crossing", "RoadSign", 100, 50);
-  const pins = [own, other];
-  expect(pinsWithout(pins, here.ids)).toEqual([other]);
-  expect(pinsWithout(pins, here.ids)).toBe(pinsWithout(pins, here.ids));
-  // The phase-1 spot has no pin of its own here, so one is made from the spot.
-  const drawn = sourcePins(here, pins);
-  expect(drawn).toBe(sourcePins(here, pins));
-  expect(drawn.map(({ id, pinType, position }) => [id, pinType, position.x, position.y])).toEqual([
-    [`${INN}/phase/1`, "Innkeeper", 60, -40],
-  ]);
-  const random = placesHere(chosenPlaces(cardOf("neutral_weather"), SEARCH), GWENT, FIXTURE_LAND);
-  expect(sourcePins(random, pins)).toEqual([own]);
+test("a selected place says how it gives the card in view, for any phase and its Gwent pin", () => {
+  const hero = findSources(SEARCH, cardOf("nilf_hero").nameStringId!);
+  expect(placeKinds(hero, INN, GWENT)).toEqual(["sold"]);
+  expect(placeKinds(hero, `${INN}/phase/2`, GWENT)).toEqual(["sold"]);
+  expect(placeKinds(hero, PLAYER, GWENT)).toEqual(["sold"]);
+  expect(placeKinds(hero, GUARD, GWENT)).toEqual(["won"]);
+  expect(placeKinds(hero, "fixture-land/Container/chest", GWENT)).toEqual([]);
+  expect(placeKinds(hero, undefined, GWENT)).toEqual([]);
+  expect(placeKinds(undefined, INN, GWENT)).toEqual([]);
 });
 
 test("a card's owned mark is a manual observation under gwent:", () => {
@@ -257,7 +214,7 @@ test("a card's owned mark is a manual observation under gwent:", () => {
   expect(found(setFound(marked, key, false), key)).toBe(false);
 });
 
-test("the search index names each card and lists the players whose win may give a random card", () => {
+test("the search index marks a random card, keeps one only a random win gives, and lists its players", () => {
   const index = searchIndex({
     regions: [
       {
@@ -279,5 +236,8 @@ test("the search index names each card and lists the players whose win may give 
   });
   const at = (sel: string) => index.spots.findIndex((spot) => spot.sel === sel);
   expect(index.random).toEqual([at(PLAYER)]);
-  expect(index.cards.map(({ card: id, won }) => [id, won])).toEqual([["nilf_hero", [at(GUARD)]]]);
+  expect(index.cards.map(({ nameStringId, won, random }) => [nameStringId, won, random])).toEqual([
+    ["9001", [], true],
+    ["9002", [at(GUARD)], undefined],
+  ]);
 });

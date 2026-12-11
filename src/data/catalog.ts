@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import i18next from "i18next";
-import { plainGameText, textOf } from "./names.ts";
+import { itemName, plainGameText, textOf } from "./names.ts";
 import {
   FeatureId,
   type Container,
@@ -69,14 +69,8 @@ export const isContainerId = (region: RegionId, id: string | undefined): boolean
 export const containerId = (region: RegionId, raw: Container["id"]): FeatureId =>
   featureId(containerIdPrefix(region) + raw.slice(region.length + 1));
 
-const itemName = (
-  strings: StringsFile | undefined,
-  item: ItemId,
-  nameStringId: StringId | undefined,
-): string => plainGameText(textOf(strings, nameStringId) ?? item);
-
 export const herbName = (kind: HerbKind, strings: StringsFile | undefined): string =>
-  itemName(strings, kind.item, kind.nameStringId);
+  itemName(strings, kind);
 
 export function merchantKindName(
   pinType: string,
@@ -157,6 +151,10 @@ export function containerPin(details: ContainerDetails, strings: StringsFile | u
 
 const containersByFile = new WeakMap<ContainersFile, ReadonlyMap<FeatureId, ContainerDetails>>();
 const emptyContainers: ReadonlyMap<FeatureId, ContainerDetails> = new Map();
+
+// A notable container that no pin of the features file stands for: the map draws its own pin.
+export const isFeatured = (container: Container): boolean =>
+  container.notable !== undefined && container.pins === undefined;
 
 export function containerDetails(
   file: ContainersFile | undefined,

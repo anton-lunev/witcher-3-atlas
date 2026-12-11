@@ -16,8 +16,7 @@ import type {
   GwentCardId,
   GwentFaction,
   GwentFile,
-  QuestId,
-  RegionId,
+  StringId,
   StringsFile,
 } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
@@ -27,13 +26,11 @@ import { found, gwentProgressKey } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { PANEL } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
-import { ChosenCard } from "./ChosenCard.tsx";
 import {
   cardLabels,
   cardName,
   checklistGroups,
   sourceKinds,
-  type CardPlaces,
   type SourceKind,
 } from "./checklist.ts";
 import { OwnedCheck } from "./OwnedCheck.tsx";
@@ -46,20 +43,14 @@ export interface GwentChecklistProps {
   readonly gwent: GwentFile | undefined;
   readonly failed: boolean;
   readonly strings: StringsFile | undefined;
-  readonly chosen: GwentCardId | undefined;
-  // The chosen card's places, once the search index has loaded.
-  readonly places: CardPlaces | undefined;
-  readonly region: RegionId;
-  readonly regions: ReadonlyArray<RegionId>;
-  readonly regionName: (region: RegionId) => string;
-  readonly onChoose: (card: GwentCardId | undefined) => void;
-  readonly onShowHere: () => void;
-  readonly onJump: (region: RegionId) => void;
-  readonly onQuest: (quest: QuestId, region: RegionId) => void;
+  // The item view's item, by its name: a card of that name shows as chosen.
+  readonly chosen: StringId | undefined;
+  // Opens the item view for the card's name (docs/ui.md §6.22).
+  readonly onChoose: (name: StringId) => void;
 }
 
-// Every Gwent card by deck, with the owned marks; a card chosen here shows its places on the map
-// (docs/ui.md §6.21).
+// Every Gwent card by deck, with the owned marks; choosing a card opens its item view
+// (docs/ui.md §6.23).
 export function GwentChecklist(props: GwentChecklistProps): ReactNode {
   const { t, i18n } = useTranslation();
   const progress = useAtomValue(progressAtom);
@@ -96,7 +87,6 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
   const groups = checklistGroups(gwent, owned);
   const total = gwent.cards.length;
   const ownedTotal = groups.reduce((sum, group) => sum + group.owned, 0);
-  const chosen = gwent.cards.find((card) => card.id === props.chosen);
   const shown = groups
     .map((group) => ({
       ...group,
@@ -133,22 +123,6 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
           total: formatNumber(total, i18n.language),
         })}
       </p>
-      {chosen === undefined ? null : (
-        <ChosenCard
-          card={chosen}
-          label={labelOf(chosen)}
-          gwent={gwent}
-          strings={strings}
-          places={props.places}
-          region={props.region}
-          regions={props.regions}
-          regionName={props.regionName}
-          onClear={() => props.onChoose(undefined)}
-          onShowHere={props.onShowHere}
-          onJump={props.onJump}
-          onQuest={props.onQuest}
-        />
-      )}
       <ChecklistTools />
       {shown.length === 0 ? (
         <p className="text-w3-body w3-type-body">{t("gwent.checklist.none")}</p>
@@ -195,20 +169,21 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
                         card={card.id}
                         label={t("gwent.checklist.owned", { name: labelOf(card) })}
                       />
-                      <Button
-                        aria-label={t("gwent.checklist.choose", { name: labelOf(card) })}
-                        aria-pressed={card.id === props.chosen}
-                        onClick={() =>
-                          props.onChoose(card.id === props.chosen ? undefined : card.id)
-                        }
-                        className="w3-sel-map flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 px-1 py-0.5 text-start transition-colors ease-out hover:bg-w3-row-hover aria-pressed:bg-w3-row-pressed aria-pressed:after:visible"
-                      >
-                        <CardThumb file={card.picture?.small} />
-                        <span className="grid min-w-0">
-                          <span className="truncate text-w3-title">{labelOf(card)}</span>
-                          <span className={`truncate ${SUB}`}>{kindWords(card)}</span>
-                        </span>
-                      </Button>
+                      {card.nameStringId === undefined ? (
+                        // A card with no name has no item view to open (docs/ui.md §6.22).
+                        <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-1 py-0.5">
+                          <CardFace card={card} label={labelOf(card)} kinds={kindWords(card)} />
+                        </div>
+                      ) : (
+                        <ChooseCard
+                          name={card.nameStringId}
+                          label={labelOf(card)}
+                          current={card.nameStringId === props.chosen}
+                          onChoose={props.onChoose}
+                        >
+                          <CardFace card={card} label={labelOf(card)} kinds={kindWords(card)} />
+                        </ChooseCard>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -230,6 +205,42 @@ function Shell(props: { readonly children: ReactNode }): ReactNode {
     >
       {props.children}
     </section>
+  );
+}
+
+function ChooseCard(props: {
+  readonly name: StringId;
+  readonly label: string;
+  readonly current: boolean;
+  readonly onChoose: (name: StringId) => void;
+  readonly children: ReactNode;
+}): ReactNode {
+  const { t } = useTranslation();
+  return (
+    <Button
+      aria-label={t("gwent.checklist.choose", { name: props.label })}
+      aria-current={props.current ? "true" : undefined}
+      onClick={() => props.onChoose(props.name)}
+      className="w3-sel-map flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 px-1 py-0.5 text-start transition-colors ease-out hover:bg-w3-row-hover aria-[current=true]:bg-w3-row-pressed"
+    >
+      {props.children}
+    </Button>
+  );
+}
+
+function CardFace(props: {
+  readonly card: GwentCard;
+  readonly label: string;
+  readonly kinds: string;
+}): ReactNode {
+  return (
+    <>
+      <CardThumb file={props.card.picture?.small} />
+      <span className="grid min-w-0">
+        <span className="truncate text-w3-title">{props.label}</span>
+        <span className={`truncate ${SUB}`}>{props.kinds}</span>
+      </span>
+    </>
   );
 }
 

@@ -97,7 +97,7 @@ export const containerProgressKey = (id: ContainerId): string => `container:${id
 export const regionContainerPrefix = (region: RegionId): string => `container:${region}/`;
 export const questProgressKey = (id: QuestId): string => `quest:${id}`;
 export const objectiveProgressKey = (id: ObjectiveId): string => `objective:${id}`;
-// A Gwent card the player owns (docs/ui.md §6.21).
+// A Gwent card the player owns (docs/ui.md §6.23).
 export const gwentProgressKey = (id: GwentCardId): string => `gwent:${id}`;
 
 export function found(progress: Progress, key: string): boolean {

@@ -409,6 +409,9 @@ export const QuestObjective = Schema.Struct({
   // Its place among the quest's objectives in play order from 0, which the quest graph gives;
   // absent when the graph reaches none of them (docs/data-sources.md, Objective play order).
   playOrder: Schema.optionalKey(Schema.Natural),
+  // True when the graph walk reached other objectives of the quest but not this one, so its
+  // `playOrder` is a guess; the journal lists it apart (docs/data-sources.md, Objective play order).
+  orderUnknown: Schema.optionalKey(Schema.Literal(true)),
 });
 export type QuestObjective = typeof QuestObjective.Type;
 
@@ -525,6 +528,8 @@ export const LootItem = Schema.Struct({
   id: ItemId,
   // Present for an item a shipped container, herb or merchant stock table can give.
   nameStringId: Schema.optionalKey(StringId),
+  // The game's word for the item's category, only for a shown item that has no name text.
+  kindStringId: Schema.optionalKey(StringId),
   category: Schema.String,
   // 4 is relic, 5 witcher gear.
   quality: Schema.optionalKey(ItemQuality),
@@ -624,6 +629,7 @@ export type ItemFacts = typeof ItemFacts.Type;
 export const ItemRef = Schema.Struct({
   item: ItemId,
   nameStringId: Schema.optionalKey(StringId),
+  kindStringId: Schema.optionalKey(StringId),
   icon: Schema.optionalKey(ItemIconFile),
   quality: Schema.optionalKey(ItemQuality),
   quantity: Schema.Int,
@@ -1165,7 +1171,8 @@ export const SearchQuest = Schema.Struct({
 export type SearchQuest = typeof SearchQuest.Type;
 
 // How the item is had, as indexes in the file's `spots`: the merchants who sell it, the notable
-// containers or treasure pins that always hold it, and the herb kinds it is picked from.
+// containers or treasure pins that always hold it, and the herb kinds it is picked from; and as
+// indexes in `items`, the diagrams and formulae that craft it (absent before 2026-12-10).
 export const SearchItem = Schema.Struct({
   nameStringId: StringId,
   icon: Schema.optionalKey(ItemIconFile),
@@ -1173,19 +1180,21 @@ export const SearchItem = Schema.Struct({
   sold: Schema.Array(Schema.Natural),
   found: Schema.Array(Schema.Natural),
   picked: Schema.Array(Schema.Natural),
+  crafted: Schema.optionalKey(Schema.Array(Schema.Natural)),
 });
 export type SearchItem = typeof SearchItem.Type;
 
 // Who gives the card: the players who give it for a win, the merchants who sell it, the
-// containers that hold it (indexes in `spots`) and the quests that give it (in `quests`).
+// containers that hold it (indexes in `spots`) and the quests that give it (in `quests`). A random
+// card is also given by every player of the file's `random`.
 export const SearchCard = Schema.Struct({
-  card: GwentCardId,
   nameStringId: StringId,
   picture: Schema.optionalKey(GwentArtFile),
   won: Schema.Array(Schema.Natural),
   sold: Schema.Array(Schema.Natural),
   found: Schema.Array(Schema.Natural),
   quests: Schema.Array(Schema.Natural),
+  random: Schema.optionalKey(Schema.Literal(true)),
 });
 export type SearchCard = typeof SearchCard.Type;
 
@@ -1197,8 +1206,8 @@ export const SearchFile = Schema.Struct({
   quests: Schema.Array(SearchQuest),
   items: Schema.Array(SearchItem),
   cards: Schema.Array(SearchCard),
-  // The players whose win may give a random card (`randomReward`), as spots: the cards with a
-  // `Random` origin (docs/data-sources.md, Search index).
+  // The players whose win may give a random card (`randomReward`), as spots: the places of every
+  // card marked `random` (docs/data-sources.md, Search index).
   random: Schema.Array(Schema.Natural),
 }).check(
   Schema.makeFilter(({ regions, spots, quests, items, cards, random }) => {
@@ -1215,9 +1224,16 @@ export const SearchFile = Schema.Struct({
     return [
       ...[...spots, ...quests].flatMap((entry) => region(entry.region) ?? []),
       ...items.flatMap((item) => [
-        ...(item.sold.length + item.found.length + item.picked.length === 0
+        ...(item.sold.length +
+          item.found.length +
+          item.picked.length +
+          (item.crafted?.length ?? 0) ===
+        0
           ? [`item ${item.nameStringId} has no place`]
           : []),
+        ...(item.crafted ?? []).flatMap((at) =>
+          at < items.length ? [] : [`diagram ${at} is past the ${items.length} items`],
+        ),
         ...item.sold.flatMap((at) => merchant(at) ?? []),
         ...item.found.flatMap((at) => holder(at) ?? []),
         ...item.picked.flatMap((at) => spot(["Herb"], "a herb")(at) ?? []),
@@ -1382,6 +1398,49 @@ export const WorldViewFile = Schema.Struct({
 });
 export type WorldViewFile = typeof WorldViewFile.Type;
 
+// What a region's completion counts, as the legend's badges count it (docs/ui.md section 6.5):
+// the five pin categories, the four quest types, the notable containers and the placed merchants.
+export const CompletionGroup = Schema.Literals([
+  "general",
+  "exploration",
+  "buffs",
+  "other",
+  "hidden",
+  "main",
+  "secondary",
+  "contract",
+  "treasure-hunt",
+  "notable",
+  "merchants",
+]);
+export type CompletionGroup = typeof CompletionGroup.Type;
+
+// Each region's group totals, small enough for the start page's first load. A group with no
+// members is left out, and so is a region with no group.
+export const CompletionFile = Schema.Struct({
+  regions: Schema.Array(
+    Schema.Struct({
+      region: RegionId,
+      groups: Schema.Array(Schema.Struct({ group: CompletionGroup, total: Schema.Natural })),
+    }),
+  ),
+});
+export type CompletionFile = typeof CompletionFile.Type;
+
+// The progress keys behind each total, as `atlas.progress` stores them, loaded only once
+// something is marked. A key repeats where the legend counts two pins of one container.
+export const CompletionKeysFile = Schema.Struct({
+  regions: Schema.Array(
+    Schema.Struct({
+      region: RegionId,
+      groups: Schema.Array(
+        Schema.Struct({ group: CompletionGroup, keys: Schema.Array(Schema.String) }),
+      ),
+    }),
+  ),
+});
+export type CompletionKeysFile = typeof CompletionKeysFile.Type;
+
 // The game's names of the pin types that occur in this build and of the five filter categories.
 // A type or category whose key the English table lacks has no `nameStringId`.
 // `sharedNameStringIds`: character names more than one of the game's characters carries ("Merchant").
@@ -1433,5 +1492,9 @@ export const AtlasEntry = Schema.Struct({
   // The search index relative to atlas.json, loaded when the search field is first used; absent
   // in extracts before 2026-12-10.
   search: Schema.optionalKey(Schema.String),
+  // Each region's completion totals and, loaded once something is marked, the keys behind them,
+  // both relative to atlas.json; absent in extracts before 2026-12-10.
+  completion: Schema.optionalKey(Schema.String),
+  completionKeys: Schema.optionalKey(Schema.String),
 });
 export type AtlasEntry = typeof AtlasEntry.Type;

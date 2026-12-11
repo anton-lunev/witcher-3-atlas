@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { CardPlace, PlaceKind } from "./checklist.ts";
+import type { PlaceKind } from "./checklist.ts";
 
-// How the selected place gives the card chosen in the Gwent cards panel (docs/ui.md §6.21).
+// How the selected place gives the Gwent card the item view shows (docs/ui.md §6.23).
 export function ChosenCardNote(props: {
-  readonly place: CardPlace;
+  readonly kinds: ReadonlyArray<PlaceKind>;
   readonly card: string;
 }): ReactNode {
   const { t } = useTranslation();
@@ -22,7 +22,7 @@ export function ChosenCardNote(props: {
   };
   return (
     <div data-details className="mt-3.25 grid gap-1 px-3.5 text-w3-quest w3-type-counter">
-      {props.place.kinds.map((kind) => (
+      {props.kinds.map((kind) => (
         <p key={kind}>{line(kind)}</p>
       ))}
     </div>

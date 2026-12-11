@@ -55,16 +55,20 @@ export const placeNamesAtom = Atom.kvs({
   defaultValue: () => true,
 });
 
-export const questJournalAtom = Atom.kvs({
+// The left panel's tab, Filters, Quest journal or Gwent cards, on the desktop and in the sheet
+// (docs/ui.md section 9.2).
+export const LeftTab = Schema.Literals(["filters", "quests", "gwent"]);
+export type LeftTab = typeof LeftTab.Type;
+export const leftTabAtom = Atom.kvs({
   runtime,
-  key: "atlas.questJournal",
-  schema: Schema.Boolean,
-  defaultValue: () => false,
+  key: "atlas.leftTab",
+  schema: LeftTab,
+  defaultValue: (): LeftTab => "filters",
 });
 
-// The desktop legend: until it is first toggled, open only from 90 rem (1440 px), where it leaves
-// room for the map (docs/ui.md section 9.2).
-export const legendOpenAtom = Atom.kvs({
+// The desktop left panel: until it is first toggled, open only from 90 rem (1440 px), where it
+// leaves room for the map (docs/ui.md section 9.2). The key is the legend's, which it replaced.
+export const panelOpenAtom = Atom.kvs({
   runtime,
   key: "atlas.legendOpen",
   schema: Schema.Boolean,
@@ -164,15 +168,8 @@ export const journalViewAtom = Atom.kvs({
 
 export const journalFilterAtom = Atom.make("").pipe(Atom.keepAlive);
 
-// The Gwent cards panel (docs/ui.md §6.21): open on the desktop, and Hide owned. The filter text
-// is kept for the visit only, as the journal's.
-export const gwentPanelAtom = Atom.kvs({
-  runtime,
-  key: "atlas.gwentPanel",
-  schema: Schema.Boolean,
-  defaultValue: () => false,
-});
-
+// The Gwent cards tab's Hide owned (docs/ui.md §6.23). The filter text is kept for the visit only,
+// as the journal's.
 export const hideOwnedCardsAtom = Atom.kvs({
   runtime,
   key: "atlas.hideOwnedCards",

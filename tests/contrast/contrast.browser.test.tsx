@@ -212,7 +212,6 @@ test("the map hint labels stay readable over black and white tiles", async () =>
 
 test("the tracker's rows, the greyed and the highlighted objective", async () => {
   await openRegion(`/fixture-land?quest=${Q1}`);
-  await page.getByRole("button", { name: en.quests.heading, exact: true }).click();
   const tracker = page.getByRole("region", { name: en.quests.tracker });
   await expect.element(tracker).toBeVisible();
   const objective = "Read the notice at the crossing.";

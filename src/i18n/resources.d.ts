@@ -72,6 +72,7 @@ export default interface Resources {
       "herbs": "Herbs",
       "ingredients": "Ingredients",
       "itemDetails": "Item details",
+      "itemFallback": "Item",
       "itemIn": "{{name}}, {{section}}",
       "itemInNumbered": "{{name}} ({{number}} of {{total}}), {{section}}",
       "kind": {
@@ -98,7 +99,6 @@ export default interface Resources {
       "notableContainers": "Notable containers",
       "notableFilter": "Notable containers filter",
       "onMap": "Show {{name}} on the map",
-      "otherContents": "Possible contents",
       "phase": "Place {{number}}",
       "price": "Price",
       "quantity": "×{{number}}",
@@ -147,16 +147,18 @@ export default interface Resources {
         "nightLater": "Here at night, once the story has moved them here."
       }
     },
-    "cycler": {
-      "count": "{{current}} of {{total}}",
-      "next": "Next {{name}} pin ({{id}})",
-      "nextMerchant": "Next {{name}} merchant pin ({{id}})",
-      "nextStart": "Next {{name}} start",
-      "previous": "Previous {{name}} pin ({{id}})",
-      "previousMerchant": "Previous {{name}} merchant pin ({{id}})",
-      "previousStart": "Previous {{name}} start",
-      "startStatus": "{{name}} start {{current}} of {{total}}",
-      "status": "{{name}} ({{id}}): pin {{current}} of {{total}}"
+    "completion": {
+      "details": "Completion by category",
+      "figure": "{{found}} / {{total}} · {{percent}}",
+      "game": "Whole game",
+      "gameMeter": "Whole game completion",
+      "heading": "Completion",
+      "region": "Region completion",
+      "regionMeter": "Completion of {{name}}",
+      "totalOnly_one": "{{total}} place or quest",
+      "totalOnly_other": "{{total}} places and quests",
+      "value_one": "{{found}} of {{total}} place or quest found, {{percent}}",
+      "value_other": "{{found}} of {{total}} places and quests found, {{percent}}"
     },
     "design": {
       "family": {
@@ -221,8 +223,6 @@ export default interface Resources {
       "cardIn": "{{name}}, {{section}}",
       "checklist": {
         "choose": "Show where to get {{name}}",
-        "chosen": "Chosen card",
-        "clear": "Clear chosen card",
         "empty": "This atlas has no Gwent cards.",
         "failed": "The Gwent cards did not load.",
         "filter": "Filter cards",
@@ -230,9 +230,6 @@ export default interface Resources {
         "groupCount": "{{owned}} / {{total}}",
         "groups": "Gwent decks",
         "heading": "Gwent cards",
-        "hereNone": "No place in this region",
-        "here_one": "{{formatted}} place in this region",
-        "here_other": "{{formatted}} places in this region",
         "hideOwned": "Hide owned",
         "kind": {
           "found": "Found",
@@ -242,7 +239,6 @@ export default interface Resources {
           "won": "Won"
         },
         "loading": "Loading the Gwent cards…",
-        "noSource": "No merchant, player, quest or container in the game files gives this card.",
         "noSourceShort": "No known source",
         "none": "No card matches.",
         "note": {
@@ -252,19 +248,16 @@ export default interface Resources {
           "won": "Gives {{card}} for a win."
         },
         "numbered": "{{name}} ({{number}})",
-        "otherRegions": "In other regions",
         "owned": "Owned: {{name}}",
-        "ownedChosen": "Owned: {{name}}, chosen card",
-        "ownedText": "Owned",
-        "questRewards": "Quest rewards",
-        "random": "Any Gwent player whose win gives a random card may give it.",
-        "showHere": "Show on the map",
-        "showIn_one": "{{region}}: {{formatted}} place",
-        "showIn_other": "{{region}}: {{formatted}} places",
         "tab": "Gwent",
         "total": "{{owned}} of {{total}} cards owned"
       },
       "deck": "Deck",
+      "label": {
+        "ability": "Ability",
+        "row": "Row",
+        "strength": "Strength"
+      },
       "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
       "player": "Gwent player",
       "quest": "Quest",
@@ -278,6 +271,8 @@ export default interface Resources {
       "allRegions": "All regions",
       "card": {
         "announcement": "{{name}}: places {{places}}, quests {{quests}}",
+        "announcementCompletion": "{{name}}: places {{places}}, quests {{quests}}, completion {{completion}}",
+        "completion": "Completion",
         "label": "{{name}} summary",
         "places": "Places",
         "quests": "Quests",
@@ -301,6 +296,30 @@ export default interface Resources {
       "onMap": "Indoor maps",
       "planNear": "Near {{place}}",
       "unpictured": "The game has no plan of this floor"
+    },
+    "items": {
+      "close": "Clear",
+      "closeLabel": "Clear {{heading}}",
+      "craftedFrom": "Crafted from",
+      "craftedFromItem": "Crafted from {{name}}",
+      "failed": "Where to get it could not load. Try again later.",
+      "fit": "Show all on the map",
+      "heading": "Where to get {{name}}",
+      "headingRich": "Where to get <name>{{name}}</name>",
+      "here": "Here: {{summary}}",
+      "loading": "Loading where to get it…",
+      "noneHere": "None in this region",
+      "open": "Where to get it",
+      "openLabel": "Where to get {{name}}",
+      "otherRegions": "Other regions",
+      "randomFromCount_one": "Maybe won as a random card from {{formatted}} player",
+      "randomFromCount_other": "Maybe won as a random card from {{formatted}} players",
+      "regionLabel": "{{region}}, {{summary}}",
+      "rewards": "Reward in",
+      "unknown": "The atlas knows no merchant, fixed container, plant or recipe that gives this.",
+      "unnamed": "This item",
+      "wonFromCount_one": "Won from {{formatted}} player",
+      "wonFromCount_other": "Won from {{formatted}} players"
     },
     "layout": {
       "card": "Place",
@@ -483,6 +502,7 @@ export default interface Resources {
       "order": "Journal order",
       "orderSuggested": "Suggested order",
       "orderTitle": "A to Z",
+      "orderUnknown": "Order not known",
       "part": "Part {{number}}",
       "reveal": "Reveal later stages",
       "samples": {
@@ -494,12 +514,6 @@ export default interface Resources {
       "scopeRegion": "This region",
       "showAll": "Show all objectives",
       "startCard": "Quest start",
-      "startType": {
-        "contract": "contract",
-        "main": "main quest",
-        "secondary": "secondary quest",
-        "treasureHunt": "treasure hunt"
-      },
       "startsAfter": "Starts after {{quests}}",
       "tracker": "Tracked quest",
       "type": {
@@ -519,7 +533,8 @@ export default interface Resources {
       "switch": "{{name}}, choose another region"
     },
     "search": {
-      "back": "Back to all results",
+      "craftedCount_one": "Crafted from {{formatted}} diagram or formula",
+      "craftedCount_other": "Crafted from {{formatted}} diagrams or formulae",
       "failed": "The search could not load. Try again later.",
       "foundIn": "Found in {{container}}",
       "foundInCount_one": "Found in {{formatted}} place",
@@ -547,7 +562,6 @@ export default interface Resources {
       "picked_one": "Picked at {{formatted}} spot",
       "picked_other": "Picked at {{formatted}} spots",
       "placeholder": "Search…",
-      "placesOf": "Where to get {{name}}",
       "resultCount_one": "{{formatted}} result found",
       "resultCount_other": "{{formatted}} results found",
       "results": "Search results",
@@ -556,7 +570,10 @@ export default interface Resources {
       "soldBy": "Sold by {{name}}",
       "soldByCount_one": "Sold by {{formatted}} merchant",
       "soldByCount_other": "Sold by {{formatted}} merchants",
-      "wonFrom": "Won from {{name}}"
+      "wonFrom": "Won from {{name}}",
+      "words": {
+        "beehive": "Beehive, hive, bee hive"
+      }
     },
     "shortcuts": {
       "close": "Close the card or the filter panel, or clear the selection",

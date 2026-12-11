@@ -3,9 +3,9 @@ import { Option, Schema } from "effect";
 import {
   FeatureId,
   FloorId,
-  GwentCardId,
   QuestId,
   RegionId,
+  StringId,
   type ObjectiveId,
 } from "../data/schema.ts";
 import type { Camera } from "../map/camera.ts";
@@ -24,8 +24,9 @@ export const SEARCH_FIELDS = {
   quest: QuestId,
   // A quest-start pin chosen on the map; never together with `sel`.
   start: QuestId,
-  // The Gwent card whose sources the map shows (docs/ui.md §6.21).
-  card: GwentCardId,
+  // The item whose sources the map shows, by its name's string ID (docs/ui.md section 6.22). A
+  // number, as the router reads a bare `item=1077`; a string would be written quoted.
+  item: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 } as const;
 
 export type RegionSearch = {
@@ -35,8 +36,13 @@ export type RegionSearch = {
   readonly layer: undefined;
 };
 
-interface RegionHistory {
+export interface RegionHistory {
   readonly focusedObjective?: ObjectiveId | undefined;
+  // Who wrote the URL's floor: a selection (its plan hides with it) or, when absent, the player
+  // (docs/ui.md, 6.17, Ruling: a plan follows its selection).
+  readonly floorBy?: "selection" | undefined;
+  // The floor of a plan the player deselected away; it stays hidden while the view is over it.
+  readonly hiddenFloor?: FloorId | undefined;
 }
 
 interface SearchWriteOptions {
@@ -65,7 +71,7 @@ export function parseRegionSearch(input: Record<string, unknown>): RegionSearch 
     floor: pick(SEARCH_FIELDS.floor, input["floor"]),
     quest: pick(SEARCH_FIELDS.quest, input["quest"]),
     start: pick(SEARCH_FIELDS.start, input["start"]),
-    card: pick(SEARCH_FIELDS.card, input["card"]),
+    item: pick(SEARCH_FIELDS.item, input["item"]),
     layer: undefined,
   };
 }
@@ -76,6 +82,11 @@ export function oneSelection(patch: Partial<RegionSearch>): Partial<RegionSearch
   if (patch.start !== undefined) return { ...patch, sel: undefined };
   return patch;
 }
+
+const decodeStringId = Schema.decodeSync(StringId);
+export const itemOf = (search: Pick<RegionSearch, "item">): StringId | undefined =>
+  search.item === undefined ? undefined : decodeStringId(String(search.item));
+export const itemParam = (name: StringId): number => Number(name);
 
 export function cameraOf(search: RegionSearch): Camera | undefined {
   const { x, y, res } = search;

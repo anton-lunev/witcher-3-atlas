@@ -260,15 +260,19 @@ test("the region name opens a menu of every region, the current one marked, that
   }
 });
 
-test("the quest journal starts closed and keeps the visitor's choice", async () => {
+test("the left panel starts on Filters and keeps the visitor's tab", async () => {
   await page.viewport(1280, 800);
   try {
     await openApp("/fixture-land");
-    const toggle = page.getByRole("button", { name: en.quests.heading, exact: true });
-    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
-    await toggle.click();
-    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect.poll(() => localStorage.getItem("atlas.questJournal")).toBe("true");
+    const tab = page.getByRole("tab", { name: en.quests.heading });
+    await expect
+      .element(page.getByRole("tab", { name: en.filters.heading }))
+      .toHaveAttribute("aria-selected", "true");
+    await expect.element(tab).toHaveAttribute("aria-selected", "false");
+    await tab.click();
+    await expect.element(tab).toHaveAttribute("aria-selected", "true");
+    await expect.element(tab).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(() => localStorage.getItem("atlas.leftTab")).toBe('"quests"');
   } finally {
     await page.viewport(414, 896);
   }
@@ -310,6 +314,8 @@ const DYING = Layer.succeed(
     pinSymbols: Effect.die("boom"),
     worldView: Effect.die("boom"),
     search: Effect.die("boom"),
+    completion: Effect.die("boom"),
+    completionKeys: Effect.die("boom"),
   }),
 );
 // A registry whose region atom already holds a failure, as after an earlier failed load.

@@ -1,6 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import type { SnapPoint } from "@ui-sdk/react/drawer";
 import { cn } from "cn";
 import { memoize } from "effect/Function";
@@ -9,7 +8,6 @@ import { boundingExtent } from "ol/extent";
 import {
   useEffect,
   useEffectEvent,
-  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -22,20 +20,27 @@ import {
   DEFAULT_LOCALE,
   entryAtom,
   failureOf,
-  searchAtom,
-  useOptionalDataAtom,
   featuresAtom,
   interiorsAtom,
   isSettledFailure,
   legendAtom,
   questsAtom,
   regionAtom,
+  searchAtom,
   stringsAtom,
   successOf,
   useDataAtom,
+  useOptionalDataAtom,
 } from "../data/atlas-data.ts";
 import { cardTitle, namedPlaces, nearestPlace } from "../data/card-title.ts";
-import { featureLabel, pinTypeLabel, plainGameText, regionName, textOf } from "../data/names.ts";
+import {
+  featureLabel,
+  namedItemText,
+  pinTypeLabel,
+  plainGameText,
+  regionName,
+  textOf,
+} from "../data/names.ts";
 import {
   CONTAINER_PIN,
   containerDetailsTitle,
@@ -51,13 +56,16 @@ import {
   QuestId,
   type Feature,
   type FeatureId,
-  type GwentCardId,
   type FloorId,
   type InteriorIndex,
   type ObjectiveId,
   type Quest,
   type RegionId,
+  type StringId,
 } from "../data/schema.ts";
+import { ItemSourcesPanel, type ItemSourcesState } from "../items/ItemSourcesPanel.tsx";
+import { OpenItem } from "../items/open-item.ts";
+import { findSources, regionSourcePins } from "../items/sources.ts";
 import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
 import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
 import { shownLevelsAtom } from "../interiors/indoor-state.ts";
@@ -108,12 +116,12 @@ import {
   DEFAULT_FILTERS,
   filtersAtom,
   type Filters,
-  gwentPanelAtom,
   interiorsOnMapAtom,
   lastViewAtom,
-  legendOpenAtom,
+  leftTabAtom,
+  type LeftTab,
+  panelOpenAtom,
   placeNamesAtom,
-  questJournalAtom,
   spoilersAtom,
 } from "../state/preferences.ts";
 import {
@@ -123,33 +131,45 @@ import {
   setFound,
 } from "../state/progress-model.ts";
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
-import { cameraOf, parseRegionSearch, useRegionParam, useRegionSearch } from "../state/url.ts";
+import {
+  cameraOf,
+  itemOf,
+  itemParam,
+  parseRegionSearch,
+  useRegionParam,
+  useRegionSearch,
+} from "../state/url.ts";
 import { PANEL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
-import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
-import { gwentAtom } from "../gwent/gwent-data.ts";
-import { CardSourceLayer } from "../gwent/CardSourceLayer.tsx";
-import { chosenPlaces, pinsWithout, placesHere, sourcePins } from "../gwent/card-map.ts";
-import { cardName, placeOf } from "../gwent/checklist.ts";
 import { ChosenCardNote } from "../gwent/ChosenCardNote.tsx";
+import { placeKinds } from "../gwent/checklist.ts";
+import { gwentAtom } from "../gwent/gwent-data.ts";
 import { GwentChecklist } from "../gwent/GwentChecklist.tsx";
 import { OpenQuest } from "../quests/open-quest.ts";
 import { mapSelection, withoutPairedPlayers } from "../gwent/pairing.ts";
 import { CatalogFilters } from "../ui/CatalogFilters.tsx";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
-import { PinCycles, type StartStop } from "../ui/PinCycler.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { usePageTitle } from "../ui/page-title.ts";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
+import { RegionCompletion } from "../ui/RegionCompletion.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { RegionSwitcher } from "../ui/RegionSwitcher.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
 import { Attribution } from "../ui/Attribution.tsx";
 import { useLayout } from "../ui/layout.ts";
-import { HALF, MapTopRow, PanelSheet, PanelTabs, PEEK, type PanelTab } from "../ui/MapPanels.tsx";
+import {
+  HALF,
+  LeftPanel,
+  MapTopRow,
+  PanelSheet,
+  PanelTabs,
+  PEEK,
+  type PanelTab,
+} from "../ui/MapPanels.tsx";
 
 // The map fills the window at every width; from 64 rem its panels float over it, and below it
 // they sit in a side panel or a bottom sheet (docs/ui.md section 9.4).
@@ -161,7 +181,8 @@ const STATE = `${MAP_SCREEN} flex items-center justify-center p-2.5`;
 const EMPTY_PINS: ReadonlyArray<Feature> = [];
 const NOTABLE_ROW = [CONTAINER_PIN];
 const NO_ROWS: ReadonlyArray<string> = [];
-const NO_EXPANSIONS: Filters["hiddenExpansions"] = [];
+// An item's sources answer no legend row: the user asked for them (docs/ui.md section 6.22).
+const EVERY_PIN: Filters = { hiddenCategories: [], hiddenExpansions: [] };
 const withCatalogPins = memoize((features: ReadonlyArray<Feature>) =>
   memoize((pins: ReadonlyArray<Feature>) => features.concat(pins)),
 );
@@ -180,8 +201,8 @@ function subscribeFocus(change: () => void): () => void {
 // After React has laid out the panels the change opens, so the open part of the map is measured.
 const afterLayout = (run: () => void) => requestAnimationFrame(() => requestAnimationFrame(run));
 
-// Shared with the card to clear the legend's focus outline (docs/ui.md §6.8).
-const JOURNAL_WIDTH =
+// The tracker keeps clear of the left column (docs/ui.md §6.13).
+const TRACKER_WIDTH =
   "lg:max-w-[calc(100%-var(--spacing-w3-left-clearance)-var(--spacing-w3-journal-right))]";
 
 function RegionPage(): ReactNode {
@@ -223,17 +244,16 @@ function RegionPage(): ReactNode {
   );
   const [pinStatus, setPinStatus] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  // Below 64 rem: the tab chosen last besides the card, whether the card is in front, and how far
-  // the sheet is raised (docs/ui.md section 9.4).
-  const [panelTab, setPanelTab] = useState<"quests" | "filters" | "gwent">("filters");
+  // The left panel's tab, on the desktop and below 64 rem, where the card can be in front of it,
+  // and how far the sheet is raised (docs/ui.md sections 9.2 and 9.4).
+  const [panelTab, setPanelTab] = useAtom(leftTabAtom);
   const [cardFront, setCardFront] = useState(true);
   const [snap, setSnap] = useState<SnapPoint>(PEEK);
   const [lowerOnClose, setLowerOnClose] = useState(false);
   const [shownCard, setShownCard] = useState<string>();
-  const [questsOpen, setQuestsOpen] = useAtom(questJournalAtom);
-  const [legendOpen, setLegendOpen] = useAtom(legendOpenAtom);
-  const [gwentOpen, setGwentOpen] = useAtom(gwentPanelAtom);
-  const journalBox = useRef<HTMLDivElement>(null);
+  const [panelOpen, setPanelOpen] = useAtom(panelOpenAtom);
+  const leftTabs = useRef<HTMLDivElement>(null);
+  const leftPanelBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
   const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
   const { search, setSearch, historyState } = useRegionSearch();
@@ -301,16 +321,39 @@ function RegionPage(): ReactNode {
   const mapPins = withCatalogPins(
     withoutPairedPlayers(features ?? EMPTY_PINS, gwent, catalog.merchants, filters),
   )(catalog.pins);
-  // The Gwent card chosen in its panel: its places here get rings and pins that stay drawn, in
-  // place of the region's own copies (docs/ui.md §6.21).
-  const hasGwent = successOf(entry)?.gwent !== undefined;
-  const searchResult = useOptionalDataAtom(search.card !== undefined, searchAtom);
-  const chosenCard = gwent?.cards.find((card) => card.id === search.card);
-  const cardPlaces = chosenPlaces(chosenCard, successOf(searchResult));
-  const cardHere = placesHere(cardPlaces, gwent, id);
-  const layerPins = pinsWithout(mapPins, cardHere.ids);
-  const cardPins = sourcePins(cardHere, mapPins);
-  const chosenPlace = placeOf(cardHere.places, search.sel, gwent);
+  // The item view (docs/ui.md section 6.22): the item's sources from the search file, and this
+  // region's as pins.
+  const itemName = itemOf(search);
+  const searchResult = useOptionalDataAtom(itemName !== undefined, searchAtom);
+  const searchFile = successOf(searchResult);
+  const itemFound =
+    itemName === undefined || searchFile === undefined
+      ? undefined
+      : findSources(searchFile, itemName);
+  const itemState: ItemSourcesState =
+    searchFile !== undefined
+      ? { _tag: "ready", file: searchFile, found: itemFound }
+      : isSettledFailure(searchResult) || searchResult._tag === "Success"
+        ? { _tag: "failed" }
+        : { _tag: "loading" };
+  const itemRegion = searchFile?.regions.indexOf(id) ?? -1;
+  const itemPins =
+    itemFound === undefined
+      ? EMPTY_PINS
+      : regionSourcePins(
+          itemFound,
+          itemRegion,
+          features ?? EMPTY_PINS,
+          catalog.pins,
+          catalog.herbRows,
+          strings,
+          legend,
+        );
+  const herbsWanted =
+    itemFound?.sources.some(({ spot }) => spot.region === itemRegion && spot._tag === "Herb") ===
+    true;
+  const itemReady =
+    itemFound !== undefined && features !== undefined && (!herbsWanted || catalog.herbsSettled);
   const featureKey = (id: FeatureId) => progressKeyOf(catalog.progressAliases, id);
   const selectedKey =
     search.sel !== undefined &&
@@ -326,7 +369,8 @@ function RegionPage(): ReactNode {
       : (mapPins.find((pin) => pin.id === id) ??
         catalog.extraContainers.find((pin) => pin.id === id) ??
         catalog.herbPins.find((pin) => pin.id === id) ??
-        catalog.selectionPins.find((pin) => pin.id === id));
+        catalog.selectionPins.find((pin) => pin.id === id) ??
+        itemPins.find((pin) => pin.id === id));
   // The open quest's own start shows no second card: the journal already holds it.
   const startQuest =
     selectedLabel === undefined && search.start !== search.quest
@@ -349,20 +393,39 @@ function RegionPage(): ReactNode {
   }
   const shownTab: PanelTab = cardKey !== undefined && cardFront ? "card" : panelTab;
   const raised = layout === "side" || snap !== PEEK;
-  const journalShown = desktop ? questsOpen : shownTab === "quests" && raised;
+  const journalShown = desktop
+    ? panelOpen && panelTab === "quests" && itemName === undefined
+    : shownTab === "quests" && raised;
   // Once the user moves the sheet, closing the card leaves it where they put it.
   const moveSheet = (next: SnapPoint) => {
     setSnap(next);
     setLowerOnClose(false);
   };
-  const showPanel = (tab: "quests" | "filters" | "gwent") => {
+  const showPanel = (tab: LeftTab) => {
     setCardFront(false);
     setPanelTab(tab);
     moveSheet(snap === PEEK ? HALF : snap);
   };
+  // The desktop's open tab, which a closing panel or a cleared item view gives the focus to.
+  const focusTab = () =>
+    leftTabs.current
+      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      ?.focus({ preventScroll: true });
+  // A press of the open tab closes the panel, as the Filters toggle did (docs/ui.md 9.2).
+  const chooseLeft = (tab: LeftTab) => {
+    if (panelOpen && panelTab === tab) {
+      if (leftPanelBox.current?.contains(document.activeElement)) focusTab();
+      setPanelOpen(false);
+      return;
+    }
+    setPanelTab(tab);
+    setPanelOpen(true);
+  };
   const showJournal = () => {
-    if (desktop) setQuestsOpen(true);
-    else showPanel("quests");
+    if (desktop) {
+      setPanelTab("quests");
+      setPanelOpen(true);
+    } else showPanel("quests");
   };
   // A second press lowers the sheet; beside the map, where nothing lowers, it shows the other tab.
   const togglePanel = (tab: "quests" | "filters") => {
@@ -373,8 +436,11 @@ function RegionPage(): ReactNode {
   const selectStart = (start: QuestId) => {
     if (start !== search.quest) {
       setSearch(
-        { start },
-        { replace: start === search.start, state: { focusedObjective: undefined } },
+        { start, ...indoor.leaving.patch },
+        {
+          replace: start === search.start,
+          state: { focusedObjective: undefined, ...indoor.leaving.state },
+        },
       );
       return;
     }
@@ -411,24 +477,6 @@ function RegionPage(): ReactNode {
     );
     requestAnimationFrame(() => requestAnimationFrame(() => fitQuest(map, points)));
   }, [arrival, map, quests, spoilers, index, progress]);
-  const journalClearance =
-    desktop && questsOpen && (selectedLabel !== undefined || startQuest !== undefined);
-  // Reflowing card titles and actions change the journal's clearance.
-  useLayoutEffect(() => {
-    const journal = journalBox.current;
-    const card = cardBox;
-    if (!journalClearance || journal === null || card === null) return;
-    const property = "--w3-quest-card-height";
-    const measure = () =>
-      journal.style.setProperty(property, `${Math.ceil(card.getBoundingClientRect().height)}px`);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(card);
-    return () => {
-      observer.disconnect();
-      journal.style.removeProperty(property);
-    };
-  }, [journalClearance, cardBox]);
   const listed = successOf(entry)?.regions.find((candidate) => candidate.id === id);
   const name = listed === undefined ? id : regionName(listed, strings);
   const quest = quests?.quests.find(({ id }) => id === search.quest);
@@ -482,7 +530,7 @@ function RegionPage(): ReactNode {
   const kept = pinById(search.sel)?.position;
   const keptX = kept?.x;
   const keptY = kept?.y;
-  const panelKey = [layout, questsOpen, legendOpen, gwentOpen, snap, shownTab].join(" ");
+  const panelKey = [layout, panelOpen, panelTab, snap, shownTab, search.item].join(" ");
   const keptCause = `${search.sel} ${panelKey}`;
   // What sizes the panels over the map, for the plan in focus: the data that fills them included.
   const panelState = [panelKey, cardKey, quests, features, strings]
@@ -520,27 +568,26 @@ function RegionPage(): ReactNode {
     });
   }, [map, keptX, keptY, keptCause, floorLink, search.sel]);
 
-  // Choosing a card, or a page that opens on one with no camera, fits its places here once.
-  const cardArrival = () => ({
-    region: id,
-    card: cameraOf(search) === undefined ? search.card : undefined,
-  });
-  const [cardFit, setCardFit] = useState(cardArrival);
-  if (cardFit.region !== id) setCardFit(cardArrival());
-  const cardFitted = useRef<typeof cardFit>(undefined);
-  const fitCard = (ready: OlMap, points: ReadonlyArray<readonly [number, number]>) => {
-    const extent = boundingExtent(points.map(([x, y]) => [x, y]));
-    afterLayout(() =>
-      fitOpen(ready, extent, (fit) => levelAtLeast(ready, Math.max(fit, PIN_ZOOM))),
-    );
+  // Opening an item fits its sources into the open map, never closer than the place-name zoom; a
+  // link with a camera keeps it.
+  const fitItem = () => {
+    if (map === undefined || itemPins.length === 0) return;
+    const extent = boundingExtent(itemPins.map(({ position }) => [position.x, position.y]));
+    fitOpen(map, extent, (fit) => levelAtLeast(map, Math.max(fit, PIN_ZOOM)));
   };
+  const itemKey = itemName === undefined ? undefined : `${id} ${itemName}`;
+  const itemFitted = useRef(cameraOf(search) === undefined ? undefined : itemKey);
+  const fitArrivedItem = useEffectEvent(() => afterLayout(fitItem));
   useEffect(() => {
-    if (map === undefined || mapRegion.current !== cardFit.region) return;
-    if (cardFitted.current === cardFit || cardFit.card === undefined) return;
-    if (cardFit.card !== search.card || cardPlaces === undefined) return;
-    cardFitted.current = cardFit;
-    if (cardHere.points.length > 0) fitCard(map, cardHere.points);
-  });
+    if (itemKey === undefined) {
+      itemFitted.current = undefined;
+      return;
+    }
+    if (!itemReady || map === undefined || mapRegion.current !== id) return;
+    if (itemFitted.current === itemKey) return;
+    itemFitted.current = itemKey;
+    fitArrivedItem();
+  }, [itemKey, itemReady, map, id]);
 
   if (region === undefined) {
     if (!isSettledFailure(result)) {
@@ -617,14 +664,6 @@ function RegionPage(): ReactNode {
             ? []
             : [{ ...marker, found: marked }];
         });
-  // The quest-type cyclers stop at the starts the map draws, one per quest (docs/ui.md §6.20).
-  const startTypes = new Map(quests?.quests.map(({ id, type }) => [id, type]));
-  const drawnStarts = new Map<QuestId, StartStop>();
-  for (const marker of drawnMarkers) {
-    const type = startTypes.get(marker.quest);
-    if (marker.source !== "start" || type === undefined || drawnStarts.has(marker.quest)) continue;
-    drawnStarts.set(marker.quest, { id: marker.quest, type, position: marker.position });
-  }
   // The legend's summary counts everything drawn: pins, catalogue layers and quest marks.
   const shownPin = (pin: Feature, pinFilters: Filters) =>
     isVisible(pin, pinFilters) &&
@@ -665,11 +704,7 @@ function RegionPage(): ReactNode {
     if (quest !== undefined) fitToQuest(quest);
   };
   const closeQuest = () => {
-    if (journalPanel.current?.contains(document.activeElement)) {
-      journalBox.current
-        ?.querySelector<HTMLElement>('[data-slot="collapsible-trigger"]')
-        ?.focus({ preventScroll: true });
-    }
+    if (desktop && journalPanel.current?.contains(document.activeElement)) focusTab();
     selectQuest(undefined);
   };
   // Quest references open the quest in the journal.
@@ -773,11 +808,17 @@ function RegionPage(): ReactNode {
     setSearch(
       floor === undefined
         ? indoorMaps
-          ? { sel: feature.id }
+          ? { sel: feature.id, ...indoor.leaving.patch }
           : { sel: feature.id, floor: undefined }
         : { sel: feature.id, floor },
       // A new selection is a history entry Back undoes (docs/ui.md section 6.12).
-      { replace: feature.id === search.sel, state: { focusedObjective: undefined } },
+      {
+        replace: feature.id === search.sel,
+        state: {
+          focusedObjective: undefined,
+          ...(floor === undefined ? indoor.leaving.state : indoor.byChoosing(ownPlan)),
+        },
+      },
     );
     if (move && map !== undefined) {
       const { x, y } = feature.position;
@@ -793,25 +834,6 @@ function RegionPage(): ReactNode {
     const floor = phase?.interior?.floorId;
     selectPin({ id: merchantId, position: at, ...(floor === undefined ? {} : { floorId: floor }) });
   };
-  // A stepped-to pin lands in the open map at one zoom rule (docs/ui.md section 6.20); with indoor
-  // maps an indoor pin's plan draws there, otherwise it goes inside.
-  const jumpToPin = (feature: Feature) => {
-    const floor = feature.floorId ?? floors.get(feature.id);
-    const limit = pinZoom(feature);
-    if (floor === undefined) {
-      selectPin(feature, false);
-      if (map !== undefined) afterLayout(() => showOpen(map, feature.position, limit ?? PIN_ZOOM));
-    } else if (
-      indoorMaps &&
-      limit !== undefined &&
-      (map === undefined || map.getView().getMinResolution() <= limit)
-    ) {
-      selectPin({ ...feature, floorId: floor }, false);
-      if (map !== undefined) afterLayout(() => showOpen(map, feature.position, limit));
-    } else {
-      indoor.goInside(floor, feature.id);
-    }
-  };
   // The focused map zooms with its own keys.
   const zoomFromKeys = (delta: 1 | -1) => {
     if (map !== undefined && document.activeElement !== map.getTargetElement())
@@ -825,16 +847,8 @@ function RegionPage(): ReactNode {
     }
   };
   const toggleQuests = () => {
-    if (!desktop) {
-      togglePanel("quests");
-      return;
-    }
-    if (questsOpen && journalPanel.current?.contains(document.activeElement)) {
-      journalBox.current
-        ?.querySelector<HTMLElement>('[data-slot="collapsible-trigger"]')
-        ?.focus({ preventScroll: true });
-    }
-    setQuestsOpen(!questsOpen);
+    if (desktop) chooseLeft("quests");
+    else togglePanel("quests");
   };
   const showHelp = () => {
     const focused = document.activeElement;
@@ -847,10 +861,35 @@ function RegionPage(): ReactNode {
     if (cardBox?.contains(document.activeElement))
       map?.getTargetElement()?.focus({ preventScroll: true });
     setSearch(
-      { sel: undefined, start: undefined },
-      { replace: true, state: { focusedObjective: undefined } },
+      { sel: undefined, start: undefined, ...indoor.leaving.patch },
+      { replace: true, state: { focusedObjective: undefined, ...indoor.leaving.state } },
     );
   };
+  // Opening an item is a choice Back undoes; closing it clears, as clearing a selection does.
+  const openItem = (name: StringId, fromSearch = false) => {
+    // The same item again keeps its key, so the fit runs here.
+    if (name === itemName) afterLayout(fitItem);
+    setSearch(
+      {
+        item: itemParam(name),
+        ...(fromSearch ? { sel: undefined, start: undefined, floor: undefined } : {}),
+      },
+      { replace: name === itemName, state: { focusedObjective: undefined } },
+    );
+  };
+  const closeItem = () => setSearch({ item: undefined }, { replace: true });
+  // Clear removes the focused button: focus goes to the legend's toggle, back in the panel's place,
+  // or below 64 rem to the map the panel lay over.
+  const clearItem = () => {
+    closeItem();
+    requestAnimationFrame(() => (desktop ? focusTab() : map?.getTargetElement()?.focus()));
+  };
+  const showItemIn = (other: RegionId) =>
+    void navigate({
+      to: "/$region",
+      params: { region: other },
+      search: parseRegionSearch({ item: search.item }),
+    });
   // N and Shift+N on the focused map step through the pins no panel covers, top to bottom, so a
   // card that hides some keeps the others' order (docs/ui.md section 6.12).
   const stepPin = (direction: 1 | -1) => {
@@ -899,48 +938,14 @@ function RegionPage(): ReactNode {
     if (selected !== undefined || startQuest !== undefined) close = clearSelection;
     else if (layout === "sheet" && snap !== PEEK) close = () => moveSheet(PEEK);
     else if (search.sel !== undefined) close = clearSelection;
+    else if (itemName !== undefined) close = closeItem;
     else if (search.quest !== undefined) close = closeQuest;
   }
 
-  const chooseCard = (card: GwentCardId | undefined) => {
-    setSearch({ card });
-    if (card !== undefined) setCardFit({ region: id, card });
-  };
-  const listedRegions = successOf(entry)?.regions ?? [];
-  const checklist = (
-    <GwentChecklist
-      gwent={gwent}
-      failed={isSettledFailure(gwentResult)}
-      strings={strings}
-      chosen={search.card}
-      places={cardPlaces}
-      region={id}
-      regions={listedRegions.map((each) => each.id)}
-      regionName={(other) => {
-        const listedRegion = listedRegions.find((each) => each.id === other);
-        return listedRegion === undefined ? other : regionName(listedRegion, strings);
-      }}
-      onChoose={chooseCard}
-      onShowHere={() => {
-        if (map !== undefined && cardHere.points.length > 0) fitCard(map, cardHere.points);
-      }}
-      onJump={(other) =>
-        void navigate({
-          to: "/$region",
-          params: { region: other },
-          search: parseRegionSearch({ card: search.card }),
-        })
-      }
-      onQuest={(quest, other) => (other === id ? openQuest(quest) : selectQuest(quest, other))}
-    />
-  );
   const searchBox = (
     <SearchBox
       region={id}
-      centre={() => {
-        const [x, y] = map?.getView().getCenter() ?? [];
-        return x === undefined || y === undefined ? undefined : { x, y };
-      }}
+      onItem={(name) => openItem(name, true)}
       ref={searchField}
       keyShortcuts={ariaKeys(["search", "searchPalette"])}
       onChosen={() => {
@@ -1010,40 +1015,59 @@ function RegionPage(): ReactNode {
     </div>
   ) : null;
   const filterPanel = (
-    <PinCycles
-      regional={features ?? EMPTY_PINS}
-      merchant={catalog.pins}
-      selected={search.sel}
-      start={startQuest?.id ?? search.quest}
-      starts={[...drawnStarts.values()]}
-      centre={() => map?.getView().getCenter() ?? [camera?.x ?? 0, camera?.y ?? 0]}
-      jump={jumpToPin}
-      jumpStart={(stop) => {
-        selectStart(stop.id);
-        if (map !== undefined) afterLayout(() => showOpen(map, stop.position, PIN_ZOOM));
-      }}
-    >
-      <MapFilters
-        legend={legend}
-        strings={strings}
-        counts={countFeatures(features ?? [], filters, (id) => found(progress, featureKey(id)))}
-        art={art}
-        quests={quests}
-        settings={
-          <ProgressSettings
-            atlas={successOf(entry)}
-            open={progressOpen}
-            onOpenChange={setProgressOpen}
-          />
-        }
-        catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
-        catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
-        onResetCatalog={catalog.reset}
-        onHideCatalog={catalog.hide}
-        drawn={drawn}
-      />
-    </PinCycles>
+    <MapFilters
+      legend={legend}
+      strings={strings}
+      counts={countFeatures(features ?? [], filters, (id) => found(progress, featureKey(id)))}
+      art={art}
+      quests={quests}
+      settings={
+        <ProgressSettings
+          atlas={successOf(entry)}
+          open={progressOpen}
+          onOpenChange={setProgressOpen}
+        />
+      }
+      catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
+      summary={<RegionCompletion region={id} legend={legend} strings={strings} />}
+      catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
+      onResetCatalog={catalog.reset}
+      onHideCatalog={catalog.hide}
+      drawn={drawn}
+    />
   );
+  const hasGwent = successOf(entry)?.gwent !== undefined;
+  const checklist = (
+    <GwentChecklist
+      gwent={gwent}
+      failed={isSettledFailure(gwentResult)}
+      strings={strings}
+      chosen={itemFound?.kind === "card" ? itemName : undefined}
+      onChoose={(name) => {
+        // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.23).
+        if (layout === "sheet") moveSheet(PEEK);
+        openItem(name);
+      }}
+    />
+  );
+  const cardKinds = placeKinds(itemFound, search.sel, gwent);
+  const itemPanel = (className: string) =>
+    itemName === undefined ? null : (
+      <OpenQuest value={questOpener}>
+        <ItemSourcesPanel
+          name={itemName}
+          state={itemState}
+          region={id}
+          regions={successOf(entry)?.regions ?? []}
+          strings={strings}
+          onFit={itemPins.length === 0 ? undefined : fitItem}
+          onOpenItem={(name) => openItem(name)}
+          onRegion={showItemIn}
+          onClose={clearItem}
+          className={className}
+        />
+      </OpenQuest>
+    );
   const viewToggles = (
     <div className="flex flex-wrap gap-1">
       <InteriorsToggle />
@@ -1109,33 +1133,41 @@ function RegionPage(): ReactNode {
           progressKey={selectedKey}
           progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
           details={
-            <>
-              {chosenPlace === undefined || chosenCard === undefined ? null : (
-                <ChosenCardNote place={chosenPlace} card={cardName(chosenCard, strings)} />
-              )}
-              {vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
-                <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
-                  {vendor === undefined ? null : (
-                    <MerchantDetails
-                      merchant={vendor}
-                      phaseNumber={catalog.vendor?.index ?? 0}
-                      kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
-                      merchants={catalog.merchants}
-                      strings={strings}
-                      onPosition={selectMerchant}
-                    />
-                  )}
-                  {!catalog.wantsContainer ? null : (
-                    <ContainerContents
-                      details={catalog.container}
-                      loot={catalog.loot}
-                      strings={strings}
-                      failed={catalog.failed}
-                    />
-                  )}
-                </div>
-              )}
-            </>
+            vendor === undefined &&
+            !catalog.wantsContainer &&
+            plant === undefined &&
+            cardKinds.length === 0 ? null : (
+              <>
+                {cardKinds.length === 0 || itemName === undefined ? null : (
+                  <ChosenCardNote
+                    kinds={cardKinds}
+                    card={namedItemText(strings, itemName) ?? t("items.unnamed")}
+                  />
+                )}
+                {vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
+                  <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
+                    {vendor === undefined ? null : (
+                      <MerchantDetails
+                        merchant={vendor}
+                        phaseNumber={catalog.vendor?.index ?? 0}
+                        kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
+                        merchants={catalog.merchants}
+                        strings={strings}
+                        onPosition={selectMerchant}
+                      />
+                    )}
+                    {!catalog.wantsContainer ? null : (
+                      <ContainerContents
+                        details={catalog.container}
+                        loot={catalog.loot}
+                        strings={strings}
+                        failed={catalog.failed}
+                      />
+                    )}
+                  </div>
+                )}
+              </>
+            )
           }
           onGoInside={
             selectedFloor === undefined || inside ? undefined : () => indoor.goInside(selectedFloor)
@@ -1179,93 +1211,75 @@ function RegionPage(): ReactNode {
       >
         {searchBox}
       </div>
-      <Collapsible
-        ref={journalBox}
-        data-map-cover={questsOpen ? "right" : undefined}
-        open={questsOpen}
-        onOpenChange={setQuestsOpen}
-        className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-2.5 lg:right-w3-journal-right lg:bottom-(--spacing-w3-journal-bottom) lg:items-end ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
-      >
-        <div data-label-cover="" className="pointer-events-auto lg:z-1">
-          <TrackerTitle title={t("quests.heading")} toggle={{ keys: ariaKeys(["quests"]) }} />
-        </div>
-        {/* The outgoing panel must leave the tracker grid while UI SDK finishes closing. */}
-        {journal === null ? null : (
-          <CollapsiblePanel ref={journalPanel} keepMounted className="contents data-closed:hidden">
-            {journal}
-          </CollapsiblePanel>
-        )}
-        {tracker}
-        {questFailure}
-      </Collapsible>
-      {/* The legend and the Gwent cards share the left column, one at a time (docs/ui.md §6.21). */}
-      <Collapsible
-        open={legendOpen && !gwentOpen}
-        onOpenChange={(open) => {
-          setLegendOpen(open);
-          if (open) setGwentOpen(false);
-        }}
-        className="contents"
-      >
-        <div data-map-cover="left" className={`${PART} flex gap-2.5 lg:top-32 lg:left-15`}>
-          <CollapsibleTrigger
-            render={
-              <button
-                type="button"
-                className={cn(buttonVariants({ className: `${TEXT_BUTTON} gap-2.5` }))}
-              />
-            }
-          >
-            {t("filters.heading")}
-            <ExpanderArrow />
-          </CollapsibleTrigger>
-          {hasGwent ? (
-            <Button
-              aria-expanded={gwentOpen}
-              className={`${TEXT_BUTTON} gap-2.5`}
-              onClick={() => {
-                setGwentOpen(!gwentOpen);
-                if (!gwentOpen) setLegendOpen(false);
-              }}
-            >
-              {t("gwent.checklist.heading")}
-              <ExpanderArrow />
-            </Button>
-          ) : null}
-        </div>
-        <CollapsiblePanel
-          keepMounted
-          render={<section aria-label={t("filters.heading")} data-map-cover="left" />}
-          className={`${PART} lg:top-46.5 lg:left-15`}
+      {tracker === null && questFailure === null ? null : (
+        <div
+          data-map-cover="right"
+          className={`${PART} ${TRACKER_WIDTH} flex min-w-0 flex-col items-end gap-2.5 lg:pointer-events-none lg:top-2.5 lg:right-w3-journal-right lg:max-h-[calc(100dvh-var(--spacing-w3-journal-bottom))] lg:*:pointer-events-auto`}
         >
-          <div
-            className={`${PANEL_SOLID} relative max-h-w3-legend-desktop w-(--spacing-w3-legend-wide) overflow-hidden`}
-          >
-            <div
-              className={cn(
-                "max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 [scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]",
-                (catalog.hasContainers ||
-                  catalog.herbs !== undefined ||
-                  catalog.merchants !== undefined) &&
-                  "pb-6",
-              )}
-            >
-              {filterPanel}
-            </div>
-          </div>
-        </CollapsiblePanel>
-      </Collapsible>
-      {hasGwent && gwentOpen ? (
-        <div data-map-cover="left" className={`${PART} lg:top-46.5 lg:left-15`}>
-          <div
-            className={`${PANEL_SOLID} relative max-h-w3-legend-desktop w-(--spacing-w3-legend-wide) overflow-hidden`}
-          >
-            <div className="max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 [scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]">
-              {checklist}
-            </div>
-          </div>
+          {tracker === null ? null : <TrackerTitle title={t("quests.heading")} />}
+          {tracker}
+          {questFailure}
         </div>
-      ) : null}
+      )}
+      {itemName === undefined ? null : (
+        <div
+          data-map-cover="left"
+          className={`${PART} lg:top-32 lg:left-15 lg:w-(--spacing-w3-legend-wide)`}
+        >
+          {itemPanel("max-h-w3-legend-desktop overflow-y-auto overscroll-y-contain")}
+        </div>
+      )}
+      {/* While an item's sources show, its panel takes the tabs' place (docs/ui.md 6.22); hidden
+          keeps the tab and its state, inert keeps them from keys and the agent bridge too. */}
+      <div
+        ref={leftPanelBox}
+        className={itemName === undefined ? "contents" : "hidden"}
+        inert={itemName !== undefined}
+      >
+        <LeftPanel
+          value={panelTab}
+          open={panelOpen}
+          onChoose={chooseLeft}
+          questKeys={quests === undefined ? undefined : ariaKeys(["quests"])}
+          filterKeys={ariaKeys(["filters"])}
+          listRef={leftTabs}
+          listClassName={`${PART} lg:top-32 lg:left-15 lg:w-(--spacing-w3-legend-wide)`}
+          panelClassName={`${PART} lg:top-46.5 lg:left-15`}
+          filters={
+            <LeftBox>
+              <div
+                className={cn(
+                  "max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 w3-scroll",
+                  (catalog.hasContainers ||
+                    catalog.herbs !== undefined ||
+                    catalog.merchants !== undefined) &&
+                    "pb-6",
+                )}
+              >
+                {filterPanel}
+              </div>
+            </LeftBox>
+          }
+          quests={
+            // The journal draws its own frame; it narrows to the tab row's width.
+            <div
+              ref={journalPanel}
+              className="flex max-h-w3-legend-desktop w-(--spacing-w3-legend-wide) flex-col"
+            >
+              {journal}
+            </div>
+          }
+          gwent={
+            hasGwent ? (
+              <LeftBox>
+                <div className="max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 w3-scroll">
+                  {checklist}
+                </div>
+              </LeftBox>
+            ) : undefined
+          }
+        />
+      </div>
     </div>
   );
   const desktopBottom = (
@@ -1294,7 +1308,7 @@ function RegionPage(): ReactNode {
           key={vendor?.id ?? search.sel}
           ref={setCardBox}
           data-map-cover="bottom"
-          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--spacing-w3-edge-gutter))] lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:overflow-y-auto lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
+          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--spacing-w3-edge-gutter))] lg:flex lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:flex-col lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
         >
           {featureCard}
         </div>
@@ -1363,7 +1377,6 @@ function RegionPage(): ReactNode {
           {questFailure}
         </div>
       }
-      gwent={hasGwent ? checklist : undefined}
       filters={
         <div className="flex flex-col items-start gap-2.5">
           <div className="w-full">{filterPanel}</div>
@@ -1372,6 +1385,7 @@ function RegionPage(): ReactNode {
           <Attribution className="px-1" />
         </div>
       }
+      gwent={hasGwent ? checklist : undefined}
     />
   );
   const phoneBefore =
@@ -1383,6 +1397,7 @@ function RegionPage(): ReactNode {
       >
         {topRow}
         <ProgressNotice />
+        {itemPanel("max-h-[45svh] shrink-0 overflow-y-auto")}
         {panels}
       </aside>
     ) : (
@@ -1392,6 +1407,7 @@ function RegionPage(): ReactNode {
       >
         {topRow}
         <ProgressNotice className="bg-w3-panel-solid p-1 text-center" />
+        {itemPanel("max-h-[35svh] overflow-y-auto")}
       </div>
     );
   const phoneAfter = (
@@ -1438,7 +1454,7 @@ function RegionPage(): ReactNode {
           search: dialogOpen ? undefined : focusSearch,
           searchPalette: dialogOpen ? undefined : focusSearch,
           close,
-          // The desktop legend has its own toggle; F stays a key of the panels below 64 rem.
+          // The desktop tabs are their own control; F stays a key of the panels below 64 rem.
           filters: dialogOpen || desktop ? undefined : () => togglePanel("filters"),
           zoomIn: dialogOpen ? undefined : () => zoomFromKeys(1),
           zoomOut: dialogOpen ? undefined : () => zoomFromKeys(-1),
@@ -1487,7 +1503,7 @@ function RegionPage(): ReactNode {
           )}
           {features === undefined ? null : (
             <FeatureLayer
-              features={layerPins}
+              features={mapPins}
               regionPins={features}
               filters={filters}
               selected={mapSelection(search.sel, mapPins, gwent, filters)}
@@ -1529,15 +1545,17 @@ function RegionPage(): ReactNode {
               indoor={indoorPins}
             />
           )}
-          {cardHere.points.length === 0 ? null : <CardSourceLayer points={cardHere.points} />}
-          {cardPins.length === 0 ? null : (
+          {itemPins.length === 0 ? null : (
             <FeatureLayer
-              features={cardPins}
-              filters={ownSwitchFilters(NO_EXPANSIONS)}
+              key={itemKey}
+              features={itemPins}
+              filters={EVERY_PIN}
               selected={search.sel}
               art={art}
-              labels={labels}
+              labels={catalog.herbLabels}
               indoor={indoorPins}
+              forceGrouping
+              highlight
             />
           )}
           {quests === undefined ? null : (
@@ -1553,8 +1571,11 @@ function RegionPage(): ReactNode {
               const feature = pinById(id);
               if (feature === undefined)
                 setSearch(
-                  { sel: id },
-                  { replace: id === search.sel, state: { focusedObjective: undefined } },
+                  { sel: id, ...indoor.leaving.patch },
+                  {
+                    replace: id === search.sel,
+                    state: { focusedObjective: undefined, ...indoor.leaving.state },
+                  },
                 );
               else selectPin(feature, false);
             }}
@@ -1575,7 +1596,11 @@ function RegionPage(): ReactNode {
       {desktop ? desktopBottom : phoneAfter}
     </div>
   );
-  return <FeatureProgressAliases value={catalog.progressAliases}>{screen}</FeatureProgressAliases>;
+  return (
+    <FeatureProgressAliases value={catalog.progressAliases}>
+      <OpenItem value={openItem}>{screen}</OpenItem>
+    </FeatureProgressAliases>
+  );
 }
 
 // Hotkeys load with this route. The home page has none, so the library stays out of the entry.
@@ -1584,5 +1609,16 @@ export function Region(): ReactNode {
     <ShortcutsProvider>
       <RegionPage />
     </ShortcutsProvider>
+  );
+}
+
+// The left panel's frame, at the legend's width and height (docs/ui.md section 9.2).
+function LeftBox(props: { readonly children: ReactNode }): ReactNode {
+  return (
+    <div
+      className={`${PANEL_SOLID} relative max-h-w3-legend-desktop w-(--spacing-w3-legend-wide) overflow-hidden`}
+    >
+      {props.children}
+    </div>
   );
 }

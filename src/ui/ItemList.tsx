@@ -1,3 +1,5 @@
+import { RegistryContext } from "@effect/atom-react";
+import { Button } from "@ui-sdk/react/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { createContext, type ReactNode, use, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -5,6 +7,7 @@ import {
   DEFAULT_LOCALE,
   isSettledFailure,
   lootAtom,
+  searchAtom,
   stringsAtom,
   successOf,
   useDataAtom,
@@ -12,7 +15,7 @@ import {
 } from "../data/atlas-data.ts";
 import { itemShard } from "../data/item-details.ts";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
-import { plainGameText, textOf } from "../data/names.ts";
+import { itemName, namedItemText, plainGameText, textOf } from "../data/names.ts";
 import type {
   ItemFacts,
   ItemIconFile,
@@ -26,7 +29,8 @@ import type {
 import { CardFactList, cardFacts } from "../gwent/GwentCardView.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { HOVER_DELAY_MS } from "../map/selection.ts";
+import { OpenItem } from "../items/open-item.ts";
+import { findSources } from "../items/sources.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 
 export const QUALITY = new Map<number, string>([
@@ -66,12 +70,6 @@ export function ItemIcon(props: {
   );
 }
 
-const itemName = (
-  strings: StringsFile | undefined,
-  id: StringId | undefined,
-  fallback: string,
-): string => plainGameText(textOf(strings, id) ?? fallback);
-
 interface Tips {
   readonly list: { readonly current: HTMLElement | null };
   // In a merchant's stock an item takes the player's level (docs/data-sources.md, Item tooltip).
@@ -80,21 +78,29 @@ interface Tips {
 
 const ItemTips = createContext<Tips | undefined>(undefined);
 
-// The popover's width, w-72, in rem.
+// The popover's width, w-72, in rem, and the 4 px gap and 8 px of margin it keeps (docs/ui.md §12).
 const TIP_REM = 18;
+const TIP_EDGE_PX = 12;
 const SCROLL_BOX = "[data-item-details]";
 
-// Beside the list when a side has room for the popover, else under or over the line, so it never
-// covers the line on a narrow screen either.
-const sideFor = (list: HTMLElement | null): "right" | "bottom" => {
-  if (list === null) return "right";
-  const room = TIP_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const { left, right } = list.getBoundingClientRect();
-  return window.innerWidth - right >= room || left >= room ? "right" : "bottom";
+// The card the list stands in; a list outside a card is its own frame.
+const frameOf = (list: HTMLElement | null): HTMLElement | null =>
+  list?.closest<HTMLElement>("[data-item-frame]") ?? list;
+
+// Left of the card, else right of it, else under or over the line, so it never covers the line on
+// a narrow screen either.
+const sideFor = (list: HTMLElement | null): "left" | "right" | "bottom" => {
+  const frame = frameOf(list);
+  if (frame === null) return "left";
+  const room =
+    TIP_REM * parseFloat(getComputedStyle(document.documentElement).fontSize) + TIP_EDGE_PX;
+  const { left, right } = frame.getBoundingClientRect();
+  if (left >= room) return "left";
+  return window.innerWidth - right >= room ? "right" : "bottom";
 };
 
-// The item lines inside open popovers anchored to the whole list's width at the line's height, so a
-// popover never covers its line's count or quest.
+// The item lines inside open popovers anchored to the card's width at the line's height, so a
+// popover never covers its line.
 export function ItemTipsProvider(props: {
   readonly children: ReactNode;
   readonly stock?: boolean;
@@ -113,15 +119,22 @@ export function ItemTipsProvider(props: {
 function ItemPopover(props: {
   readonly id: ItemId;
   readonly label: string;
+  // The item's own name and its string ID, which the item view opens by.
+  readonly name: string;
+  readonly nameStringId: StringId | undefined;
   readonly tips: Tips;
   readonly children: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
+  const openItem = use(OpenItem);
+  const { nameStringId } = props;
   const trigger = useRef<HTMLButtonElement>(null);
-  const [side, setSide] = useState<"right" | "bottom">("right");
+  const [side, setSide] = useState<"left" | "right" | "bottom">("left");
+  // Held here so Where to get it can close it as the map takes over.
+  const [open, setOpen] = useState(false);
   const [anchor] = useState(() => ({
     getBoundingClientRect: (): DOMRect => {
-      const outer = props.tips.list.current?.getBoundingClientRect();
+      const outer = frameOf(props.tips.list.current)?.getBoundingClientRect();
       const row = trigger.current?.closest("li")?.getBoundingClientRect();
       if (outer === undefined || row === undefined) return row ?? outer ?? new DOMRect();
       return new DOMRect(outer.left, row.top, outer.width, row.height);
@@ -129,41 +142,99 @@ function ItemPopover(props: {
   }));
   return (
     <Popover
+      open={open}
       openOnHover
-      delay={HOVER_DELAY_MS}
-      onOpenChange={(open) => {
-        if (open) setSide(sideFor(props.tips.list.current));
+      delay={0}
+      closeDelay={0}
+      onOpenChange={(next) => {
+        if (next) setSide(sideFor(props.tips.list.current));
+        setOpen(next);
       }}
     >
       <PopoverTrigger
         ref={trigger}
         aria-label={props.label}
-        className="flex min-w-0 items-center gap-2 text-start hover:bg-w3-row-hover"
+        className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1 text-start hover:bg-w3-row-hover"
       >
         {props.children}
       </PopoverTrigger>
       <PopoverContent
         anchor={anchor}
         side={side}
+        align="start"
         collisionPadding={8}
         initialFocus={SCROLL_BOX}
-        // A popover can be taller than the window: its inside scrolls, so the frame, drawn on the
-        // outside, stays put.
-        className="z-50 flex max-h-(--available-height) w-72 max-w-[calc(100vw-2rem)] flex-col w3-frame bg-w3-panel-solid p-3 text-w3-body w3-type-counter"
+        // Only a popover taller than the window scrolls inside, so the frame, drawn on the outside,
+        // stays put.
+        className="z-50 flex max-h-[calc(100dvh-1rem)] w-72 max-w-[calc(100vw-2rem)] flex-col w3-frame bg-w3-panel-solid p-3 text-w3-body w3-type-counter"
       >
         <div
           data-item-details=""
           role="region"
           aria-label={t("catalog.itemDetails")}
           tabIndex={0}
-          className="min-h-0 overflow-y-auto"
+          className="min-h-0 overflow-y-auto w3-scroll"
         >
-          <ItemTip id={props.id} />
+          {/* The craft's lines open their own view, closing this popover as the map takes over. */}
+          <OpenItem
+            value={
+              openItem === undefined
+                ? undefined
+                : (name) => {
+                    setOpen(false);
+                    openItem(name);
+                  }
+            }
+          >
+            <ItemTip id={props.id} />
+          </OpenItem>
         </div>
+        {openItem === undefined || nameStringId === undefined ? null : (
+          <WhereToGet
+            name={props.name}
+            nameStringId={nameStringId}
+            onOpen={() => {
+              setOpen(false);
+              openItem(nameStringId);
+            }}
+          />
+        )}
       </PopoverContent>
     </Popover>
   );
 }
+
+// False only when the search file is already loaded and holds no row of the item; the check never
+// fetches the file, which the item view loads when opened (docs/ui.md 6.22).
+function useKnownToSearch(name: StringId | undefined): boolean {
+  const registry = use(RegistryContext);
+  const [loaded] = useState(() => registry.has(searchAtom));
+  const file = successOf(useOptionalDataAtom(loaded && name !== undefined, searchAtom));
+  return name !== undefined && (file === undefined || findSources(file, name) !== undefined);
+}
+
+function WhereToGet(props: {
+  readonly name: string;
+  readonly nameStringId: StringId;
+  readonly onOpen: () => void;
+}): ReactNode {
+  const { t } = useTranslation();
+  if (!useKnownToSearch(props.nameStringId)) return null;
+  return (
+    <Button
+      onClick={props.onOpen}
+      aria-label={t("items.openLabel", { name: props.name })}
+      className="mt-2 self-start text-start text-w3-quest underline underline-offset-2 transition-colors ease-out hover:text-w3-bright pointer-coarse:min-h-11"
+    >
+      {t("items.open")}
+    </Button>
+  );
+}
+
+// A nameless item has no item view, as it has no search row: a view titled by its kind word would
+// stand for every nameless item of that kind (docs/ui.md 6.22).
+const viewable = (strings: StringsFile | undefined, id: StringId | undefined) =>
+  namedItemText(strings, id) === undefined ? undefined : id;
 
 // What sets lines apart whose names would read the same: their place among the lines of their name
 // in their section, and whether their name is shared anywhere in the card.
@@ -177,7 +248,7 @@ export function lineContexts(
   items: ReadonlyMap<ItemId, LootItem>,
   strings: StringsFile | undefined,
 ): ReadonlyArray<ReadonlyArray<LineContext>> {
-  const nameOf = (id: ItemId) => itemName(strings, items.get(id)?.nameStringId, id);
+  const nameOf = (id: ItemId) => itemName(strings, items.get(id));
   const keyOf = (id: ItemId, section: string) => `${nameOf(id)}\u0000${section}`;
   const totals = new Map<string, number>();
   const names = new Map<string, number>();
@@ -215,7 +286,7 @@ export function ItemLine(props: {
   const { t, i18n } = useTranslation();
   const tips = use(ItemTips);
   const { item, strings } = props;
-  const name = itemName(strings, item?.nameStringId, props.id);
+  const name = itemName(strings, item);
   const quest = item?.questId;
   const ordinal = props.context?.ordinal;
   const label =
@@ -227,32 +298,46 @@ export function ItemLine(props: {
           number: formatNumber(ordinal[0], i18n.language),
           total: formatNumber(ordinal[1], i18n.language),
         });
+  // The button spans the row up to the quest link, so its hover, focus and click cover the count
+  // and the empty space too.
   const content = (
     <>
-      <ItemIcon icon={item?.icon} />
-      <span className={QUALITY.get(item?.quality ?? 1)}>{name}</span>
+      <span className="flex items-center gap-2">
+        <ItemIcon icon={item?.icon} />
+        <span className={QUALITY.get(item?.quality ?? 1)}>{name}</span>
+      </span>
+      {props.children}
     </>
   );
   return (
-    <li className="flex flex-wrap items-center gap-x-2 px-2 py-0.5 odd:bg-w3-row">
+    <li className="flex flex-wrap items-center odd:bg-w3-row">
       {tips === undefined ? (
-        <span className="flex items-center gap-2">{content}</span>
+        <span className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1">
+          {content}
+        </span>
       ) : (
-        <ItemPopover id={props.id} tips={tips} label={label}>
+        <ItemPopover
+          id={props.id}
+          tips={tips}
+          label={label}
+          name={name}
+          nameStringId={viewable(strings, item?.nameStringId)}
+        >
           {content}
         </ItemPopover>
       )}
-      {props.children}
       {quest === undefined ? null : (
-        <QuestLink
-          quest={quest}
-          // Named after its item, so two items of one quest in a card each keep a link of their own.
-          owner={props.context?.nameShared === true ? label : name}
-          title={textOf(
-            strings,
-            props.loot?.quests?.find((each) => each.id === quest)?.titleStringId,
-          )}
-        />
+        <span className="px-2 pb-1">
+          <QuestLink
+            quest={quest}
+            // Named after its item, so two items of one quest in a card each keep a link of their own.
+            owner={props.context?.nameShared === true ? label : name}
+            title={textOf(
+              strings,
+              props.loot?.quests?.find((each) => each.id === quest)?.titleStringId,
+            )}
+          />
+        </span>
       )}
     </li>
   );
@@ -374,13 +459,25 @@ function RefLine(props: {
   readonly strings: StringsFile | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
+  const openItem = use(OpenItem);
   const { item, strings } = props;
+  const name = itemName(strings, item);
+  const viewableName = viewable(strings, item.nameStringId);
+  const nameStringId = useKnownToSearch(viewableName) ? viewableName : undefined;
   return (
     <li className="flex items-center gap-2">
       <ItemIcon icon={item.icon} />
-      <span className={QUALITY.get(item.quality ?? 1)}>
-        {itemName(strings, item.nameStringId, item.item)}
-      </span>
+      {openItem === undefined || nameStringId === undefined ? (
+        <span className={QUALITY.get(item.quality ?? 1)}>{name}</span>
+      ) : (
+        <Button
+          onClick={() => openItem(nameStringId)}
+          aria-label={t("items.openLabel", { name })}
+          className={`text-start underline decoration-w3-sub underline-offset-2 hover:text-w3-bright ${QUALITY.get(item.quality ?? 1) ?? ""}`}
+        >
+          {name}
+        </Button>
+      )}
       <span className={`${SUB} tabular-nums`}>
         {t("catalog.quantity", { number: formatNumber(item.quantity, i18n.language) })}
       </span>
@@ -410,7 +507,7 @@ function ItemTip(props: { readonly id: ItemId }): ReactNode {
         <ItemIcon icon={item?.icon} large />
         <div className="grid min-w-0">
           <PopoverTitle render={<span className={QUALITY.get(item?.quality ?? 1)} />}>
-            {itemName(strings, item?.nameStringId, props.id)}
+            {itemName(strings, item)}
           </PopoverTitle>
           {detail?.typeStringId === undefined ? null : (
             <span className={SUB}>{plainGameText(textOf(strings, detail.typeStringId) ?? "")}</span>

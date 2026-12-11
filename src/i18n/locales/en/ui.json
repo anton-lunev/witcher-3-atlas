@@ -20,10 +20,25 @@
       "shared": "Shares its map with {{names}}",
       "places": "Places",
       "quests": "Quests",
-      "announcement": "{{name}}: places {{places}}, quests {{quests}}"
+      "announcement": "{{name}}: places {{places}}, quests {{quests}}",
+      "announcementCompletion": "{{name}}: places {{places}}, quests {{quests}}, completion {{completion}}",
+      "completion": "Completion"
     },
     "noData": "No map data was found. Run the extractor first.",
     "otherRegionsNote": "Not on the world map: the game reaches them only through the story."
+  },
+  "completion": {
+    "heading": "Completion",
+    "figure": "{{found}} / {{total}} · {{percent}}",
+    "region": "Region completion",
+    "game": "Whole game",
+    "gameMeter": "Whole game completion",
+    "regionMeter": "Completion of {{name}}",
+    "value_one": "{{found}} of {{total}} place or quest found, {{percent}}",
+    "value_other": "{{found}} of {{total}} places and quests found, {{percent}}",
+    "details": "Completion by category",
+    "totalOnly_one": "{{total}} place or quest",
+    "totalOnly_other": "{{total}} places and quests"
   },
   "region": {
     "loading": "Loading the region…",
@@ -79,17 +94,6 @@
     "centre": "Centre map on region",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out"
-  },
-  "cycler": {
-    "previous": "Previous {{name}} pin ({{id}})",
-    "next": "Next {{name}} pin ({{id}})",
-    "previousMerchant": "Previous {{name}} merchant pin ({{id}})",
-    "nextMerchant": "Next {{name}} merchant pin ({{id}})",
-    "count": "{{current}} of {{total}}",
-    "status": "{{name}} ({{id}}): pin {{current}} of {{total}}",
-    "previousStart": "Previous {{name}} start",
-    "nextStart": "Next {{name}} start",
-    "startStatus": "{{name}} start {{current}} of {{total}}"
   },
   "feature": {
     "card": "Selected place",
@@ -199,6 +203,11 @@
     "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
     "alsoMerchant": "Also trades here as <merchant>{{kind}}</merchant>.",
     "cardIn": "{{name}}, {{section}}",
+    "label": {
+      "row": "Row",
+      "strength": "Strength",
+      "ability": "Ability"
+    },
     "player": "Gwent player",
     "checklist": {
       "heading": "Gwent cards",
@@ -210,23 +219,9 @@
       "filterPlaceholder": "Card name",
       "hideOwned": "Hide owned",
       "owned": "Owned: {{name}}",
-      "ownedText": "Owned",
-      "ownedChosen": "Owned: {{name}}, chosen card",
       "numbered": "{{name}} ({{number}})",
-      "chosen": "Chosen card",
       "choose": "Show where to get {{name}}",
-      "clear": "Clear chosen card",
-      "here_one": "{{formatted}} place in this region",
-      "here_other": "{{formatted}} places in this region",
-      "hereNone": "No place in this region",
-      "showHere": "Show on the map",
-      "showIn_one": "{{region}}: {{formatted}} place",
-      "showIn_other": "{{region}}: {{formatted}} places",
-      "otherRegions": "In other regions",
-      "random": "Any Gwent player whose win gives a random card may give it.",
-      "noSource": "No merchant, player, quest or container in the game files gives this card.",
       "noSourceShort": "No known source",
-      "questRewards": "Quest rewards",
       "none": "No card matches.",
       "loading": "Loading the Gwent cards…",
       "failed": "The Gwent cards did not load.",
@@ -315,9 +310,12 @@
     "soldByCount_other": "Sold by {{formatted}} merchants",
     "foundInCount_one": "Found in {{formatted}} place",
     "foundInCount_other": "Found in {{formatted}} places",
-    "placesOf": "Where to get {{name}}",
-    "back": "Back to all results",
+    "craftedCount_one": "Crafted from {{formatted}} diagram or formula",
+    "craftedCount_other": "Crafted from {{formatted}} diagrams or formulae",
     "reward": "Reward in {{quest}}",
+    "words": {
+      "beehive": "Beehive, hive, bee hive"
+    },
     "groups": {
       "places": "Places",
       "quests": "Quests",
@@ -332,6 +330,30 @@
       "items": "Show all {{formatted}} items",
       "cards": "Show all {{formatted}} Gwent card results"
     }
+  },
+  "items": {
+    "heading": "Where to get {{name}}",
+    "headingRich": "Where to get <name>{{name}}</name>",
+    "unnamed": "This item",
+    "loading": "Loading where to get it…",
+    "failed": "Where to get it could not load. Try again later.",
+    "unknown": "The atlas knows no merchant, fixed container, plant or recipe that gives this.",
+    "noneHere": "None in this region",
+    "here": "Here: {{summary}}",
+    "wonFromCount_one": "Won from {{formatted}} player",
+    "wonFromCount_other": "Won from {{formatted}} players",
+    "randomFromCount_one": "Maybe won as a random card from {{formatted}} player",
+    "randomFromCount_other": "Maybe won as a random card from {{formatted}} players",
+    "fit": "Show all on the map",
+    "close": "Clear",
+    "closeLabel": "Clear {{heading}}",
+    "craftedFrom": "Crafted from",
+    "craftedFromItem": "Crafted from {{name}}",
+    "rewards": "Reward in",
+    "otherRegions": "Other regions",
+    "regionLabel": "{{region}}, {{summary}}",
+    "open": "Where to get it",
+    "openLabel": "Where to get {{name}}"
   },
   "about": {
     "heading": "About this atlas",
@@ -384,6 +406,7 @@
     "hiddenEntries_one": "{{count}} later journal entry is hidden.",
     "hiddenEntries_other": "{{count}} later journal entries are hidden.",
     "noPosition": "Not marked on the map",
+    "orderUnknown": "Order not known",
     "startsAfter": "Starts after {{quests}}",
     "kind": {
       "area": "Search this area",
@@ -398,12 +421,6 @@
       "secondary": "Secondary quest filter",
       "contract": "Contract filter",
       "treasureHunt": "Treasure hunt filter"
-    },
-    "startType": {
-      "main": "main quest",
-      "secondary": "secondary quest",
-      "contract": "contract",
-      "treasureHunt": "treasure hunt"
     },
     "journalType": {
       "main": "Main quests",
@@ -485,7 +502,6 @@
     "always": "Always",
     "rolls": "{{number}} of these",
     "may": "May contain",
-    "otherContents": "Possible contents",
     "range": "{{min}}–{{max}}",
     "quantity": "×{{number}}",
     "minLevel": "from level {{level}}",
@@ -524,6 +540,7 @@
       "RichQuickStart": "Rich (quick start)",
       "Broke": "Broke"
     },
+    "itemFallback": "Item",
     "itemIn": "{{name}}, {{section}}",
     "itemInNumbered": "{{name}} ({{number}} of {{total}}), {{section}}",
     "itemDetails": "Item details",

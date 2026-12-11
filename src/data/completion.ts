@@ -1,0 +1,136 @@
+// No browser import: the extractor and validate-dist run this module in Node.
+import { categoryOf } from "../map/categories.ts";
+import {
+  containerProgressKey,
+  featureProgressKey,
+  found,
+  type Progress,
+  questProgressKey,
+} from "../state/progress-model.ts";
+import { containerDetails, isFeatured, merchantPosition } from "./catalog.ts";
+import {
+  CompletionGroup,
+  type CompletionFile,
+  type CompletionKeysFile,
+  type ContainersFile,
+  type Feature,
+  type MerchantsFile,
+  type QuestIndex,
+  type RegionId,
+} from "./schema.ts";
+
+export interface CompletionSources {
+  readonly features: ReadonlyArray<Feature>;
+  readonly featured: ContainersFile | undefined;
+  readonly quests: QuestIndex | undefined;
+  readonly merchants: MerchantsFile | undefined;
+}
+
+export interface GroupKeys {
+  readonly group: CompletionGroup;
+  readonly keys: ReadonlyArray<string>;
+}
+
+// `found` is undefined when marks exist but the keys file failed: the count is unknown, not 0.
+export interface GroupTally {
+  readonly group: CompletionGroup;
+  readonly total: number;
+  readonly found: number | undefined;
+}
+
+export const PIN_GROUPS: ReadonlyArray<CompletionGroup> = [
+  "general",
+  "exploration",
+  "buffs",
+  "other",
+  "hidden",
+];
+export const QUEST_GROUPS: ReadonlyArray<CompletionGroup> = [
+  "main",
+  "secondary",
+  "contract",
+  "treasure-hunt",
+];
+
+// What the legend's badges count, by the key its mark is stored under (docs/ui.md section 6.5);
+// herbs and All containers are opt-in layers and stay out.
+export function completionKeys(sources: CompletionSources): ReadonlyArray<GroupKeys> {
+  const keys = new Map<CompletionGroup, Array<string>>();
+  const add = (group: CompletionGroup, key: string): void => {
+    const list = keys.get(group);
+    if (list === undefined) keys.set(group, [key]);
+    else list.push(key);
+  };
+  const containers = containerDetails(sources.featured);
+  for (const { id, pinType } of sources.features) {
+    const container = containers.get(id)?.container;
+    add(
+      categoryOf(pinType),
+      container === undefined ? featureProgressKey(id) : containerProgressKey(container.id),
+    );
+  }
+  for (const quest of sources.quests?.quests ?? []) add(quest.type, questProgressKey(quest.id));
+  for (const container of sources.featured?.containers ?? []) {
+    if (isFeatured(container)) add("notable", containerProgressKey(container.id));
+  }
+  for (const merchant of sources.merchants?.merchants ?? []) {
+    if (merchantPosition(merchant.location) !== undefined)
+      add("merchants", featureProgressKey(merchant.id));
+  }
+  return CompletionGroup.literals.flatMap((group) => {
+    const list = keys.get(group);
+    return list === undefined ? [] : [{ group, keys: list }];
+  });
+}
+
+export const tallyGroups = (
+  groups: ReadonlyArray<GroupKeys>,
+  progress: Progress,
+): ReadonlyArray<GroupTally & { readonly found: number }> =>
+  groups.map(({ group, keys }) => ({
+    group,
+    total: keys.length,
+    found: keys.filter((key) => found(progress, key)).length,
+  }));
+
+export function sumTallies(
+  tallies: ReadonlyArray<GroupTally>,
+  only?: ReadonlyArray<CompletionGroup>,
+): { readonly total: number; readonly found: number | undefined } {
+  let total = 0;
+  let marked: number | undefined = 0;
+  for (const tally of tallies) {
+    if (only !== undefined && !only.includes(tally.group)) continue;
+    total += tally.total;
+    marked = marked === undefined || tally.found === undefined ? undefined : marked + tally.found;
+  }
+  return { total, found: marked };
+}
+
+// Floored, so a region one mark short of complete never reads 100 %.
+export const completionShare = (found: number, total: number): number =>
+  total === 0 ? 0 : Math.floor((found * 100) / total) / 100;
+
+export type RegionTallies = ReadonlyMap<RegionId, ReadonlyArray<GroupTally>>;
+
+// The start page's figures. Without the keys a found count is 0 only while nothing is marked;
+// with marks and no keys (a failed load) it is unknown.
+export function regionTallies(
+  totals: CompletionFile,
+  keys: CompletionKeysFile | undefined,
+  progress: Progress,
+): RegionTallies {
+  const unknown = hasFound(progress) ? undefined : 0;
+  const counted = new Map(
+    (keys?.regions ?? []).map(({ region, groups }) => [region, tallyGroups(groups, progress)]),
+  );
+  return new Map(
+    totals.regions.map(({ region, groups }) => [
+      region,
+      counted.get(region) ?? groups.map(({ group, total }) => ({ group, total, found: unknown })),
+    ]),
+  );
+}
+
+export const hasFound = (progress: Progress): boolean =>
+  Object.keys(progress.entries).some((key) => found(progress, key));

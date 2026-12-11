@@ -1,7 +1,13 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { FeatureId, QuestId } from "../../src/data/schema.ts";
-import { cameraOf, oneSelection, parseRegionSearch } from "../../src/state/url.ts";
+import { FeatureId, QuestId, StringId } from "../../src/data/schema.ts";
+import {
+  cameraOf,
+  itemOf,
+  itemParam,
+  oneSelection,
+  parseRegionSearch,
+} from "../../src/state/url.ts";
 
 const EMPTY = {
   x: undefined,
@@ -12,7 +18,7 @@ const EMPTY = {
   floor: undefined,
   quest: undefined,
   start: undefined,
-  card: undefined,
+  item: undefined,
 };
 
 test("valid fields are kept, every key is always present, and the retired layer is dropped", () => {
@@ -21,8 +27,8 @@ test("valid fields are kept, every key is always present, and the retired layer 
   expect(parsed.layer).toBeUndefined();
   expect(parseRegionSearch({})).toEqual(EMPTY);
   expect(Object.keys(parseRegionSearch({})).sort()).toEqual([
-    "card",
     "floor",
+    "item",
     "layer",
     "quest",
     "res",
@@ -31,11 +37,6 @@ test("valid fields are kept, every key is always present, and the retired layer 
     "x",
     "y",
   ]);
-});
-
-test("a chosen Gwent card is kept by its ID, and anything else is dropped", () => {
-  expect(parseRegionSearch({ card: "fixture_hero" }).card).toBe("fixture_hero");
-  expect(parseRegionSearch({ card: 7 }).card).toBeUndefined();
 });
 
 test("each invalid field is dropped on its own", () => {
@@ -62,6 +63,13 @@ test("a pin and a quest start are never selected together", () => {
   expect(oneSelection({ sel })).toEqual({ sel, start: undefined });
   expect(oneSelection({ start })).toEqual({ start, sel: undefined });
   expect(oneSelection({ quest: start })).toEqual({ quest: start });
+});
+
+test("an item is its name's string ID, written bare", () => {
+  expect(itemOf(parseRegionSearch({ item: 1077 }))).toBe("1077");
+  expect(itemParam(Schema.decodeSync(StringId)("1077"))).toBe(1077);
+  expect(parseRegionSearch({ item: "swallow" }).item).toBeUndefined();
+  expect(parseRegionSearch({ item: -1 }).item).toBeUndefined();
 });
 
 test("a camera needs all three numbers", () => {

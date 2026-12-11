@@ -456,6 +456,21 @@ export interface LootExtras {
   readonly titles: ReadonlyMap<string, number | undefined>;
 }
 
+/** The categories whose game word, "Currency" and "Other", says nothing of an item (`item_category_other`, `item_category_misc`). */
+const NO_KIND_WORD: ReadonlySet<string> = new Set(["other", "misc"]);
+
+/** The key of the game's word for an item category: `item_category_<category>`, spaces as `_`. */
+export const kindKey = (category: string): string =>
+  `item_category_${category.toLowerCase().replaceAll(" ", "_")}`;
+
+/** What an item with no name text is called instead: the game's word for its category, when that tells anything. */
+export function kindStringId(
+  context: Pick<ExtractContext, "useKey">,
+  category: string,
+): StringId | undefined {
+  return NO_KIND_WORD.has(category) ? undefined : context.useKey(kindKey(category));
+}
+
 const decodeQuestId = Schema.decodeSync(QuestId);
 const encodeLoot = Schema.encodeSync(LootFile);
 const decodeLoot = Schema.decodeSync(LootFile);
@@ -496,6 +511,7 @@ export function buildLoot(
     .toSorted(Order.mapInput(byName, (item: ItemDraft) => item.name))
     .map((item) => {
       let nameStringId: StringId | undefined;
+      let kindId: StringId | undefined;
       if (usedItems.has(item.name)) {
         nameStringId = item.nameKey === undefined ? undefined : context.useKey(item.nameKey);
         if (nameStringId === undefined) {
@@ -507,6 +523,7 @@ export function buildLoot(
                 ? "the item has no localisation_key_name"
                 : `the key ${item.nameKey} is not in the English table`,
           });
+          kindId = kindStringId(context, item.category);
         }
       }
       const shown = usedItems.has(item.name);
@@ -516,6 +533,7 @@ export function buildLoot(
       return {
         id: item.name,
         ...(nameStringId === undefined ? {} : { nameStringId }),
+        ...(kindId === undefined ? {} : { kindStringId: kindId }),
         category: item.category,
         ...(item.quality === undefined ? {} : { quality: item.quality }),
         quest: item.quest,

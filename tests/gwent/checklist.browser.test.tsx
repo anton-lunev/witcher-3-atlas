@@ -1,17 +1,13 @@
 /// <reference types="@vitest/browser-playwright" />
-import OlMap from "ol/Map";
-import VectorLayer from "ol/layer/Vector";
-import Point from "ol/geom/Point";
-import { afterEach, beforeEach, expect, test, vi, type MockInstance } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
-import { CARD_SOURCE_OVERLAY } from "../../src/gwent/card-source-layer.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { fill, layerOf, manifestOf, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import { quiet } from "../browser.ts";
 import { FILES, PLACES, param, prepare } from "../agent/fixture.ts";
-import { card, counted, map, openApp, restoreUrl } from "../open-app.ts";
+import { card, inOpenMap, map, openApp, restoreUrl } from "../open-app.ts";
 
 const PIN = "fixture-land/GwentPlayer/fixture_innkeeper";
 const MERCHANT = "fixture-land/Innkeeper/fixture_innkeeper";
@@ -137,11 +133,9 @@ const files: Readonly<Record<string, unknown>> = {
   },
 };
 
-let addLayer: MockInstance<OlMap["addLayer"]> | undefined;
 beforeEach(async () => {
   await prepare();
   serve(files);
-  addLayer = vi.spyOn(OlMap.prototype, "addLayer");
 });
 afterEach(() => {
   unmount = async () => {};
@@ -149,19 +143,13 @@ afterEach(() => {
   restoreUrl();
 });
 
-// A reload: the open page goes before the next one renders. With the Gwent panel open the legend's
-// count is hidden, so the map's own name says the page is up.
+// A reload: the open page goes before the next one renders.
 let unmount = async (): Promise<void> => {};
 const openRegion = async (url: string) => {
   await unmount();
   const { screen } = await openApp(url);
   unmount = () => screen.unmount();
   await expect.element(map()).toBeVisible();
-  await expect
-    .poll(
-      () => document.querySelector("[data-pin-count]") !== null || counted().elements().length > 0,
-    )
-    .toBe(true);
   await quiet();
 };
 
@@ -169,35 +157,27 @@ const act = async (...steps: Array<{ ref: string; action: string; args?: Array<u
   const result = await agent.act({ steps });
   expect(result.ok, result.error?.message).toBe(true);
 };
+const HERO = "9000952";
+const FOG = "9000955";
 const panel = () => page.getByRole("region", { name: en.gwent.checklist.heading });
-const chosen = () => page.getByRole("region", { name: en.gwent.checklist.chosen });
+const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+const itemView = (name: string) =>
+  page.getByRole("region", { name: fill(en.items.heading, { name }) });
 const owned = (name: string) => fill(en.gwent.checklist.owned, { name });
 const choose = (name: string) => fill(en.gwent.checklist.choose, { name });
-// The rings' centres, from the ring layer on the newest map.
-const rings = (): Array<Array<number>> =>
-  (addLayer?.mock.contexts.findLast((context) => context instanceof OlMap)?.getAllLayers() ?? [])
-    .filter((layer) => layer.get("overlay") === CARD_SOURCE_OVERLAY)
-    .flatMap((layer) => (layer instanceof VectorLayer ? layer.getSource().getFeatures() : []))
-    .flatMap((feature) => {
-      const geometry = feature.getGeometry();
-      return geometry instanceof Point ? [geometry.getCoordinates()] : [];
-    });
+const total = (count: number) =>
+  panel().getByText(fill(en.gwent.checklist.total, { owned: count, total: 4 }));
 
 const openChecklist = async () => {
-  await act({ ref: en.gwent.checklist.heading, action: "press" });
+  await act({ ref: en.layout.choose, action: "setValue", args: ["gwent"] });
   await expect.element(panel()).toBeVisible();
 };
 
-test("on a desktop the checklist lists the decks with their totals and keeps the owned marks", async () => {
+test("on a desktop the Gwent cards tab lists the decks with their totals and keeps the owned marks", async () => {
   await openRegion("/fixture-land?x=0&y=0&res=1");
   await openChecklist();
-  // It takes the legend's place: one panel at a time.
-  await expect
-    .element(page.getByRole("region", { name: en.filters.heading }))
-    .not.toBeInTheDocument();
-  await expect
-    .element(panel().getByText(fill(en.gwent.checklist.total, { owned: 0, total: 4 })))
-    .toBeVisible();
+  await expect.element(tab(en.gwent.checklist.heading)).toHaveAttribute("aria-selected", "true");
+  await expect.element(total(0)).toBeVisible();
   await expect.element(panel().getByRole("button", { name: /Nilfgaardian Empire/u })).toBeVisible();
   await expect
     .element(
@@ -214,9 +194,7 @@ test("on a desktop the checklist lists the decks with their totals and keeps the
     )
     .toBeVisible();
   await act({ ref: owned("Fixture Hero"), action: "setChecked", args: [true] });
-  await expect
-    .element(panel().getByText(fill(en.gwent.checklist.total, { owned: 1, total: 4 })))
-    .toBeVisible();
+  await expect.element(total(1)).toBeVisible();
   await expect.poll(() => localStorage.getItem("atlas.progress")).toContain("gwent:fixture_hero");
   // Hide owned leaves the totals and drops the row.
   await act({ ref: en.gwent.checklist.hideOwned, action: "setChecked", args: [true] });
@@ -230,89 +208,87 @@ test("on a desktop the checklist lists the decks with their totals and keeps the
     .not.toBeInTheDocument();
   await act({ ref: en.gwent.checklist.filter, action: "setValue", args: [""] });
 
-  // The mark outlives a reload, and the panel stays open.
+  // The mark outlives a reload, and the tab stays chosen.
   await openRegion("/fixture-land?x=0&y=0&res=1");
   await expect.element(page.getByRole("checkbox", { name: owned("Fixture Hero") })).toBeChecked();
-  await expect
-    .element(panel().getByText(fill(en.gwent.checklist.total, { owned: 1, total: 4 })))
-    .toBeVisible();
+  await expect.element(total(1)).toBeVisible();
+  expect(localStorage.getItem("atlas.leftTab")).toBe('"gwent"');
 });
 
-test("choosing a card rings its places here, the place's card says how, and a jump opens the other region", async () => {
+test("a card's Show where to get opens its item view, Clear returns to the tab, and a place's card says how", async () => {
   await openRegion("/fixture-land?x=0&y=0&res=1");
   await openChecklist();
   await act({ ref: choose("Fixture Hero"), action: "press" });
-  await expect.poll(() => param("card")).toBe("fixture_hero");
+  await expect.poll(() => param("item")).toBe(HERO);
+  const view = itemView("Fixture Hero");
   await expect
-    .element(chosen().getByText(fill(en.gwent.checklist.here_one, { formatted: 1 })))
+    .element(view.getByText(fill(en.items.here, { summary: "Sold by 1 merchant" })))
     .toBeVisible();
-  await expect.poll(rings).toEqual([[60, -40]]);
-  // The map is fitted to the place.
+  // The view takes the tabs' place while it is open.
+  await expect.element(panel()).not.toBeInTheDocument();
   await expect.poll(() => [param("x"), param("y")]).not.toEqual(["0", "0"]);
+  await act({
+    ref: fill(en.items.closeLabel, { heading: fill(en.items.heading, { name: "Fixture Hero" }) }),
+    action: "press",
+  });
+  await expect.poll(() => param("item")).toBeNull();
+  await expect.element(panel()).toBeVisible();
+  await expect.element(tab(en.gwent.checklist.heading)).toHaveFocus();
 
-  // The innkeeper's own card names the chosen card.
-  await openRegion(`/fixture-land?x=60&y=-40&res=0.5&card=fixture_hero&sel=${MERCHANT}`);
+  // The innkeeper's own card names the card in view.
+  await openRegion(`/fixture-land?x=60&y=-40&res=0.5&item=${HERO}&sel=${MERCHANT}`);
   await expect
     .element(card().getByText(fill(en.gwent.checklist.note.sold, { card: "Fixture Hero" })))
     .toBeVisible();
 
-  const jump = fill(en.gwent.checklist.showIn_one, { region: "Other Land", formatted: 1 });
-  await act({ ref: jump, action: "press" });
-  await expect
-    .poll(() => [location.pathname, param("card")])
-    .toEqual(["/other-land", "fixture_hero"]);
-  await expect.poll(rings).toContainEqual([10, 20]);
-  await expect
-    .element(chosen().getByText(fill(en.gwent.checklist.here_one, { formatted: 1 })))
-    .toBeVisible();
-  // Fitted to the guard, round (10, 20); the open panel covers the left, so the centre lies left of it.
-  await expect.poll(() => Number(param("y"))).toBeCloseTo(20, 0);
-  expect(Number(param("x"))).toBeGreaterThanOrEqual(10);
-});
-
-test("a card no place here gives offers only the jump, and a random card says so and rings the random players", async () => {
-  await openRegion("/fixture-land?x=0&y=0&res=1&card=fixture_far");
-  await openChecklist();
-  await expect.element(chosen().getByText(en.gwent.checklist.hereNone)).toBeVisible();
-  await expect
-    .element(chosen().getByRole("button", { name: en.gwent.checklist.showHere }))
-    .not.toBeInTheDocument();
-  await act({ ref: choose("Fixture Fog"), action: "press" });
-  await expect.element(chosen().getByText(en.gwent.checklist.random)).toBeVisible();
-  await expect.poll(rings).toEqual([[60, -40]]);
-  await act({ ref: en.gwent.checklist.clear, action: "press" });
-  await expect.poll(() => param("card")).toBeNull();
-  await expect.poll(rings).toEqual([]);
-});
-
-test("on a phone the checklist is a panel tab, where a card is ticked and chosen", async () => {
-  await page.viewport(414, 896);
-  await openRegion("/fixture-land?x=0&y=0&res=1");
-  await act({ ref: en.layout.choose, action: "setValue", args: ["gwent"] });
-  await expect
-    .element(page.getByRole("tab", { name: en.gwent.checklist.tab }))
-    .toHaveAttribute("aria-selected", "true");
-  await expect.element(panel()).toBeVisible();
-  await act({ ref: owned("Fixture Far Card"), action: "setChecked", args: [true] });
-  await expect
-    .element(panel().getByText(fill(en.gwent.checklist.total, { owned: 1, total: 4 })))
-    .toBeVisible();
-  await act({ ref: choose("Fixture Hero"), action: "press" });
-  await expect.poll(() => param("card")).toBe("fixture_hero");
-  await expect.poll(rings).toEqual([[60, -40]]);
+  const other = fill(en.items.regionLabel, { region: "Other Land", summary: "Won from 1 player" });
+  await act({ ref: other, action: "press" });
+  await expect.poll(() => [location.pathname, param("item")]).toEqual(["/other-land", HERO]);
   await expect
     .element(
-      page.getByRole("checkbox", {
-        name: fill(en.gwent.checklist.ownedChosen, { name: "Fixture Hero" }),
-      }),
+      itemView("Fixture Hero").getByText(fill(en.items.here, { summary: "Won from 1 player" })),
     )
-    .not.toBeChecked();
+    .toBeVisible();
+});
+
+test("a card only a random win gives has the random players as its sources", async () => {
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await openChecklist();
+  await act({ ref: choose("Fixture Fog"), action: "press" });
+  await expect.poll(() => param("item")).toBe(FOG);
+  const summary = fill(en.items.randomFromCount_one, { formatted: 1 });
+  await expect
+    .element(itemView("Fixture Fog").getByText(fill(en.items.here, { summary })))
+    .toBeVisible();
+  await openRegion(`/fixture-land?x=60&y=-40&res=0.5&item=${FOG}&sel=${MERCHANT}`);
+  await expect
+    .element(card().getByText(fill(en.gwent.checklist.note.random, { card: "Fixture Fog" })))
+    .toBeVisible();
+});
+
+test("on a phone the Gwent tab ticks a card, and choosing one lowers the sheet before the fit", async () => {
+  await page.viewport(414, 896);
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await openChecklist();
+  await expect.element(tab(en.gwent.checklist.tab)).toHaveAttribute("aria-selected", "true");
+  const handle = page.getByRole("button", { name: en.layout.handle });
+  await expect.element(handle).toHaveAttribute("data-snap-point", "0.5");
+  await act({ ref: owned("Fixture Far Card"), action: "setChecked", args: [true] });
+  await expect.element(total(1)).toBeVisible();
+  await act({ ref: choose("Fixture Hero"), action: "press" });
+  await expect.poll(() => param("item")).toBe(HERO);
+  await expect.element(handle).toHaveAttribute("data-snap-point", "6.5rem");
+  await expect.element(itemView("Fixture Hero")).toBeVisible();
+  // Fitted into the map between the item panel and the sheet's peek: no panel covers the innkeeper.
+  await expect.poll(() => inOpenMap(60, -40)).toBe(true);
 });
 
 test("an owned mark is exported, and an import keeps the atlas's cards and skips unknown ones", async () => {
   await openRegion("/fixture-land?x=0&y=0&res=1");
   await openChecklist();
   await act({ ref: owned("Fixture Hero"), action: "setChecked", args: [true] });
+  // Progress settings sit in the Filters tab.
+  await act({ ref: en.layout.choose, action: "setValue", args: ["filters"] });
   await act({ ref: en.progress.settings, action: "press" });
   const settings = page.getByRole("dialog", { name: en.progress.title });
   const createUrl = vi.spyOn(URL, "createObjectURL");
@@ -349,9 +325,6 @@ test("an owned mark is exported, and an import keeps the atlas's cards and skips
     .toEqual(["gwent:fixture_far", "gwent:fixture_hero"]);
   await act({ ref: en.progress.title, action: "press", args: [en.progress.close] });
   await expect.element(settings).not.toBeInTheDocument();
-  // Progress settings sit in the legend, which took the Gwent panel's place.
   await openChecklist();
-  await expect
-    .element(panel().getByText(fill(en.gwent.checklist.total, { owned: 2, total: 4 })))
-    .toBeVisible();
+  await expect.element(total(2)).toBeVisible();
 });

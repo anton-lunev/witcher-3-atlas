@@ -18,7 +18,16 @@ import { EMPTY_PROGRESS, found, type Progress } from "../state/progress-model.ts
 import { PIN_ZOOM } from "./camera.ts";
 import { isVisible } from "./filters.ts";
 import { PIN_LAYER_Z } from "./layer-order.ts";
+import { prefersReducedMotion } from "./motion.ts";
 import type { PinArtSet } from "./pin-art.ts";
+import {
+  drawGlides,
+  drawnPins,
+  glidesAt,
+  planGlides,
+  type Drawn,
+  type PinMotion,
+} from "./pin-motion.ts";
 import { type LabelSide, PinStyles, type RestingBox } from "./symbols.ts";
 import { readMapTokens } from "./tokens.ts";
 
@@ -169,6 +178,8 @@ class PinCluster extends Cluster<PinFeature> {
   private readonly dense: boolean;
   private readonly alone: (pin: FeatureLike) => boolean;
   private readonly normal = new Map<string | number, Feature>();
+  private before: ReadonlyMap<PinFeature, Drawn> | undefined;
+  motion: PinMotion | undefined;
   private selection:
     | {
         readonly original: Feature | undefined;
@@ -208,7 +219,20 @@ class PinCluster extends Cluster<PinFeature> {
       const near = split * 2 ** (Math.round(2 * Math.log2(resolution / split)) / 2);
       step = resolution <= split * SPLIT_TOLERANCE ? near : Math.max(split * Math.SQRT2, near);
     }
-    super.loadFeatures(extent, step, projection);
+    // Only a zoom step glides; ungrouped pins recluster on every frame and never change members.
+    const glides =
+      step !== this.resolution &&
+      this.resolution !== undefined &&
+      (this.dense || (grouped && split > 0)) &&
+      !prefersReducedMotion();
+    this.before = glides
+      ? drawnPins(this.features, this.motion, (cluster) => factsOf(cluster).pins, Date.now())
+      : undefined;
+    try {
+      super.loadFeatures(extent, step, projection);
+    } finally {
+      this.before = undefined;
+    }
   }
 
   private selectedParts() {
@@ -236,6 +260,7 @@ class PinCluster extends Cluster<PinFeature> {
   }
 
   select(): void {
+    this.motion = undefined;
     if (this.resolution === undefined) return;
     const old = this.selection;
     if (old !== undefined) {
@@ -338,13 +363,24 @@ class PinCluster extends Cluster<PinFeature> {
     }
     const selection = this.selectedParts();
     this.selection = selection;
-    if (selection === undefined) return;
-    if (selection.original !== undefined) {
-      const at = this.features.indexOf(selection.original);
-      this.features.splice(at, 1);
+    if (selection !== undefined) {
+      if (selection.original !== undefined) {
+        const at = this.features.indexOf(selection.original);
+        this.features.splice(at, 1);
+      }
+      if (selection.rest !== undefined) this.features.push(selection.rest);
+      this.features.push(selection.selected);
     }
-    if (selection.rest !== undefined) this.features.push(selection.rest);
-    this.features.push(selection.selected);
+    this.motion =
+      this.before === undefined
+        ? undefined
+        : planGlides(
+            this.before,
+            this.features,
+            (cluster) => factsOf(cluster).pins,
+            (from, pins) => this.makeCluster(new Point(from), pins),
+            Date.now(),
+          );
   }
 }
 
@@ -432,7 +468,25 @@ export function createFeatureLayer(
     updateWhileInteracting: true,
     updateWhileAnimating: true,
     renderBuffer: PIN_RENDER_BUFFER,
-    style: (feature) => styleOf(state, feature),
+    style: (feature) => (cluster.motion?.hidden.has(feature) ? undefined : styleOf(state, feature)),
+  });
+  layer.on("postrender", (event) => {
+    const { motion } = cluster;
+    if (motion === undefined) return;
+    // OpenLayers hands postrender the full-opacity target, not the layer's dimmed canvas
+    // (docs/ui.md 6.22), so a glide on a dimmed layer takes the layer's opacity itself.
+    const context = event.context as CanvasRenderingContext2D | undefined;
+    const alpha = context?.globalAlpha ?? 1;
+    if (context !== undefined) context.globalAlpha = alpha * layer.getOpacity();
+    const done = drawGlides(event, motion, (feature) => styleOf(state, feature), PIN_RENDER_BUFFER);
+    if (context !== undefined) context.globalAlpha = alpha;
+    if (!done) {
+      if (event.frameState !== undefined) event.frameState.animate = true;
+      return;
+    }
+    // One restyle when the glide ends draws the clusters it hid and their names.
+    cluster.motion = undefined;
+    layer.changed();
   });
   states.set(layer, state);
   return layer;
@@ -642,6 +696,26 @@ export function nameShown(layer: BaseLayer, cluster: FeatureLike): boolean {
     (only.id === state.selected ||
       (state.separateLabels ? placeOf(layer, cluster) !== undefined : state.labels.has(only.id)))
   );
+}
+
+// Where each gliding cluster is drawn at `time`, by its members; empty when nothing glides.
+export function pinGlides(
+  layer: BaseLayer,
+  time = Date.now(),
+): Array<{ readonly members: ReadonlyArray<FeatureId>; readonly at: Coordinate }> {
+  const source = layer instanceof VectorLayer ? layer.getSource() : null;
+  const motion = source instanceof PinCluster ? source.motion : undefined;
+  if (motion === undefined) return [];
+  return glidesAt(motion, time).map(({ feature, at }) => ({
+    members: clusterMembers(feature),
+    at,
+  }));
+}
+
+// A cluster drawn gliding is left out of the layer's frame, its name too.
+export function gliding(layer: BaseLayer, cluster: FeatureLike): boolean {
+  const source = layer instanceof VectorLayer ? layer.getSource() : null;
+  return source instanceof PinCluster && source.motion?.hidden.has(cluster) === true;
 }
 
 // Restyles without clustering again, which would replace the hovered cluster.

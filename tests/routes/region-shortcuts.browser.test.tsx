@@ -75,8 +75,6 @@ beforeEach(async () => {
   localStorage.setItem("atlas.legendOpen", "true");
   // Indoor maps off: only a floor chosen in the URL is drawn.
   localStorage.setItem("atlas.interiorsOnMap", "false");
-  // These tests start from the open journal; a first visit opens it closed (docs/ui.md 6.13).
-  localStorage.setItem("atlas.questJournal", "true");
   await page.viewport(1280, 800);
   serve(FILES);
   recordImages();
@@ -209,10 +207,9 @@ test.each([
       card(),
       indoorToggle(),
       field(),
-      page.getByRole("region", { name: en.filters.heading }),
-      page.getByRole("region", { name: en.quests.heading }),
+      page.getByRole("tablist", { name: en.layout.choose }),
+      page.getByRole("tabpanel", { name: en.filters.heading }),
       page.getByRole("button", { name: en.shortcuts.open }),
-      page.getByRole("button", { name: en.quests.heading, exact: true }),
     ]) {
       const rect = panel.element().getBoundingClientRect();
       expect(bar.top, `${panel.element().textContent} bottom`).toBeGreaterThanOrEqual(rect.bottom);
@@ -496,14 +493,7 @@ test.each([
     const backPosition = back.element().getBoundingClientRect().toJSON();
     const togglePosition = toggle.element().getBoundingClientRect().toJSON();
     const initialInset = inset.element().getBoundingClientRect();
-    // docs/ui.md §9.6: the header's top edge lines up with the journal toggle's.
     expect([backPosition.left, backPosition.top, backPosition.width]).toEqual([60, 10, 48]);
-    expect(
-      page
-        .getByRole("button", { name: en.quests.heading, exact: true })
-        .element()
-        .getBoundingClientRect().top,
-    ).toBe(10);
 
     await field().fill("Fixture Crossing");
     await resultOption("Fixture Crossing").click();

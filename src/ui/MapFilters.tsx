@@ -31,7 +31,6 @@ import { GameCheckbox } from "./GameCheckbox.tsx";
 import { GroupPinsSetting, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
 import { MapKey } from "./MapKey.tsx";
-import { PinCycler } from "./PinCycler.tsx";
 
 const ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 rounded-sm border border-w3-frame px-1.5 text-w3-text w3-type-counter`;
 
@@ -46,6 +45,8 @@ export function MapFilters(props: {
   readonly catalogPinTypes?: ReadonlyArray<string>;
   readonly quests?: QuestIndex | undefined;
   readonly settings?: ReactNode;
+  // The region's completion figure, above the legend's settings (docs/ui.md section 6.21).
+  readonly summary?: ReactNode;
   readonly onResetCatalog?: () => void;
   // Hide all also takes the catalogue's own layers off: all containers and picked herbs.
   readonly onHideCatalog?: () => void;
@@ -94,6 +95,7 @@ export function MapFilters(props: {
           total: formatNumber(drawn.total, i18n.language),
         })}
       </p>
+      {props.summary}
       <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
         <div className="grid items-start gap-1 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
           <GroupPinsSetting />
@@ -187,7 +189,6 @@ export function MapFilters(props: {
                     hideCount={hideCounts}
                     shown={shown}
                     icon={symbol === undefined ? null : <LegendIcon symbol={symbol} />}
-                    cycle={<PinCycler name={name} pinType={pinType} />}
                     onToggle={(next) =>
                       setFilters((current) => ({
                         ...current,

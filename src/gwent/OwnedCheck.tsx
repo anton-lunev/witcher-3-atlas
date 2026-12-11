@@ -5,7 +5,7 @@ import { found, gwentProgressKey, setFound } from "../state/progress-model.ts";
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 
-// A card the player owns is a manual mark under `gwent:` in the progress record (docs/ui.md §6.21).
+// A card the player owns is a manual mark under `gwent:` in the progress record (docs/ui.md §6.23).
 export function OwnedCheck(props: {
   readonly card: GwentCardId;
   readonly label: string;

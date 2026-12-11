@@ -15,7 +15,18 @@ import { TrackerRow, TrackerTitle } from "../../src/quests/QuestTracker.tsx";
 import { QuestTypeFilter } from "../../src/quests/QuestTypeFilter.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { expectHover, gameSymbols } from "../browser.ts";
-import { Q1, Q2, entrance, errand, index, interiors, q1, q2, strings } from "./data.ts";
+import {
+  Q1,
+  Q2,
+  entrance,
+  errand,
+  index,
+  interiors,
+  q1,
+  q2,
+  strings,
+  withUnorderedErrand,
+} from "./data.ts";
 
 beforeAll(async () => {
   await i18nReady;
@@ -426,4 +437,72 @@ test("a status line says how each place is shown, in the reader's words", async 
   ]) {
     await expect.element(page.getByText(line, { exact: true })).toBeVisible();
   }
+});
+
+// The panel's headings and objective lines in document order.
+const journalLines = (): ReadonlyArray<string> =>
+  [...document.querySelectorAll("h3, li")].map((element) =>
+    element.matches("h3") ? "#heading" : (element.textContent ?? ""),
+  );
+
+test("objectives the graph never reached are listed after the ordered ones, under their own heading", async () => {
+  await show(q1, vi.fn(), vi.fn(), strings, withUnorderedErrand([0, 3]));
+  // The ordered ones fill the three shown first, so the heading waits for the reveal.
+  await expect
+    .element(page.getByRole("heading", { level: 3, name: en.quests.orderUnknown }))
+    .not.toBeInTheDocument();
+  await expect.element(page.getByText("Read the notice at the crossing.")).not.toBeInTheDocument();
+  await reveal();
+  const heading = page.getByRole("heading", { level: 3, name: en.quests.orderUnknown });
+  await expect.element(heading).toBeVisible();
+  const expected = [
+    "Search the old orchard.",
+    "Find the strongbox in the vault.",
+    "Talk to the courier.",
+    "Open the sealed door.",
+    "#heading",
+    "Read the notice at the crossing.",
+    "Wait until dusk.",
+  ];
+  const lines = journalLines();
+  expect(lines).toHaveLength(expected.length);
+  expected.forEach((text, line) => expect(lines[line]).toContain(text));
+  // The flagged lines are a list of their own, named by the heading; the numbers run on.
+  await expect
+    .poll(
+      () =>
+        page.getByRole("list", { name: en.quests.orderUnknown }).getByRole("listitem").elements()
+          .length,
+    )
+    .toBe(2);
+  await expect
+    .element(
+      page.getByRole("checkbox", {
+        name: "Mark objective as done: Read the notice at the crossing. (5)",
+        exact: true,
+      }),
+    )
+    .toBeVisible();
+});
+
+test("the heading shows only once a flagged step is visible, and no flag means no heading", async () => {
+  await show(q1, vi.fn(), vi.fn(), strings, withUnorderedErrand([0, 1, 2, 3]));
+  // Two ordered steps, then the first flagged one is the third shown; the rest stay hidden.
+  await expect
+    .element(page.getByRole("heading", { level: 3, name: en.quests.orderUnknown }))
+    .toBeVisible();
+  await expect.element(page.getByText("Read the notice at the crossing.")).toBeVisible();
+  await expect.element(page.getByText("Search the old orchard.")).not.toBeInTheDocument();
+  await expect
+    .element(page.getByText(en.quests.hidden_other.replace("{{count}}", "3")))
+    .toBeVisible();
+});
+
+test("a quest with no flagged objective has no such heading", async () => {
+  await show(q1);
+  await reveal();
+  await expect.element(page.getByText("Wait until dusk.")).toBeVisible();
+  await expect
+    .element(page.getByRole("heading", { level: 3, name: en.quests.orderUnknown }))
+    .not.toBeInTheDocument();
 });

@@ -211,22 +211,21 @@ test("collapsing the legend while the map rests brings back the names it covered
   await quiet();
   expect(named).not.toContain(CROSSING);
   // No pan and no zoom: the map draws again only because a panel changed.
-  await page.getByRole("button", { name: en.filters.heading }).click();
+  await page.getByRole("tab", { name: en.filters.heading }).click();
   await expect.poll(() => named).toContain(CROSSING);
-  await page.getByRole("button", { name: en.filters.heading }).click();
+  await page.getByRole("tab", { name: en.filters.heading }).click();
   await expect.poll(() => named).not.toContain(CROSSING);
 });
 
-test("names keep clear of the region switcher row and the closed journal's button", async () => {
+test("names keep clear of the region switcher row and the left panel's tab row", async () => {
   await open("/fixture-land?x=100&y=50&res=2");
   await expect.element(showing(5, 6)).toBeVisible();
   const covers = "[data-map-cover], [data-label-cover]";
   const switcher = page.getByRole("button", {
     name: fill(en.region.switch, { name: "Fixture Land" }),
   });
-  const journal = page.getByRole("button", { name: en.quests.heading, exact: true });
-  await expect.element(journal).toHaveAttribute("aria-expanded", "false");
-  for (const control of [switcher, journal]) {
+  const tabs = page.getByRole("tablist", { name: en.layout.choose });
+  for (const control of [switcher, tabs]) {
     const cover = control.element().closest(covers);
     expect(cover).not.toBeNull();
     // The cover is the control's own box, not a column of empty map round it.
@@ -248,7 +247,7 @@ test("names keep clear of the open search results", async () => {
 
 test("the filter panel shows game names and regional counts for individual pin types", async () => {
   await open("/fixture-land?x=100&y=50&res=2");
-  await expect.element(page.getByRole("region", { name: en.filters.heading })).toBeVisible();
+  await expect.element(page.getByRole("tabpanel", { name: en.filters.heading })).toBeVisible();
   await expect.element(showing(5, 6)).toBeVisible();
   await expect.element(categoryFilter("Common places", "general")).toHaveAttribute(...SHOWN);
   await expect.element(categoryFilter("Workshops", "buffs")).toHaveAttribute(...SHOWN);
@@ -261,16 +260,16 @@ test("the filter panel shows game names and regional counts for individual pin t
   await expect.element(pinFilter("Rift", "Rift")).toHaveAttribute(...HIDDEN);
   await expect.element(row(en.filters.expansion.base)).toHaveAttribute(...SHOWN);
   // On a desktop the legend folds away under its own toggle, and stays as it was left.
-  const toggle = page.getByRole("button", { name: en.filters.heading });
+  const toggle = page.getByRole("tab", { name: en.filters.heading });
   await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
   expect(toggle.element().hasAttribute("aria-keyshortcuts")).toBe(false);
   await toggle.click();
   await expect
-    .element(page.getByRole("region", { name: en.filters.heading }))
+    .element(page.getByRole("tabpanel", { name: en.filters.heading }))
     .not.toBeInTheDocument();
   expect(localStorage.getItem("atlas.legendOpen")).toBe("false");
   await toggle.click();
-  await expect.element(page.getByRole("region", { name: en.filters.heading })).toBeVisible();
+  await expect.element(page.getByRole("tabpanel", { name: en.filters.heading })).toBeVisible();
 });
 
 test("a 26-type legend shows every label at 1920 × 1080 and scrolls clear of the Shortcuts button", async () => {
@@ -278,14 +277,17 @@ test("a 26-type legend shows every label at 1920 × 1080 and scrolls clear of th
   serve(LARGE_LEGEND_FILES);
   answerArtImages();
   await open("/fixture-land?x=100&y=50&res=2");
-  const legend = page.getByRole("region", { name: en.filters.heading });
+  const legend = page.getByRole("tabpanel", { name: en.filters.heading });
   await expect.element(pinFilter("Bed", "Bed")).toBeVisible();
   await document.fonts.ready;
   const panel = legend.element().querySelector<HTMLElement>(".overflow-y-auto")!;
   expect.soft(legend.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(416);
   // docs/ui.md §9.6: 10 px between panels.
   const guide = page.getByRole("button", { name: en.shortcuts.open }).element();
-  expect.soft(guide.getBoundingClientRect().top - panel.getBoundingClientRect().bottom).toBe(10);
+  // Without the arrow buttons the 26 rows fit the panel, which stops short of its cap.
+  expect
+    .soft(guide.getBoundingClientRect().top - panel.getBoundingClientRect().bottom)
+    .toBeGreaterThanOrEqual(10);
   const groupingLabel = legend.getByText(en.filters.groupPins, { exact: true }).element();
   expect.soft(groupingLabel.parentElement!.getBoundingClientRect().height).toBe(30);
   const clipped = LEGEND_TYPES.filter(([type, name]) => {
@@ -328,7 +330,7 @@ test("at 1024 px the legend fits Guarded Treasure in its row and keeps the badge
   expect(Math.abs(middle(badge) - middle(first))).toBeLessThanOrEqual(
     Math.abs(middle(badge) - middle(second)),
   );
-  const wholeRow = row.parentElement!;
+  const wholeRow = row;
   const rowBox = wholeRow.getBoundingClientRect();
   const peer = [...wholeRow.parentElement!.children].find(
     (child) => child !== wholeRow && child.getBoundingClientRect().top === rowBox.top,
@@ -351,7 +353,7 @@ test("desktop pin symbols stay readable and centred inside the row on padded can
   const art = `<svg xmlns="http://www.w3.org/2000/svg" width="76" height="84"><rect x="${ink.left}" y="${ink.top}" width="${ink.width}" height="${ink.height}" fill="orange"/></svg>`;
   answerArtImages(`data:image/svg+xml,${encodeURIComponent(art)}`);
   await open("/fixture-land?x=100&y=50&res=2");
-  const legend = page.getByRole("region", { name: en.filters.heading });
+  const legend = page.getByRole("tabpanel", { name: en.filters.heading });
   const icons = () => [...legend.element().querySelectorAll("img")];
   await expect.poll(() => icons().filter((icon) => icon.complete).length).toBe(26);
   for (const [type, name] of LEGEND_TYPES) {
@@ -389,7 +391,7 @@ test("desktop search at 1366 × 768 can overlay the legend and Escape restores i
   await expect.element(results).toBeVisible();
   const box = results.element().getBoundingClientRect();
   const legendBox = page
-    .getByRole("region", { name: en.filters.heading })
+    .getByRole("tabpanel", { name: en.filters.heading })
     .element()
     .getBoundingClientRect();
   expect.soft(box.left).toBe(legendBox.left);
@@ -616,7 +618,7 @@ test("search sits at its stage position from 64 rem", async () => {
   await expect.element(searchField()).toBeVisible();
   const field = searchField().element();
   const heading = page.getByRole("heading", { level: 2, name: "Fixture Land" }).element();
-  const legend = page.getByRole("region", { name: en.filters.heading }).element();
+  const legend = page.getByRole("tabpanel", { name: en.filters.heading }).element();
   expect(heading.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(field.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const desktop = field.getBoundingClientRect();
@@ -729,17 +731,4 @@ test("a region whose pins gather in a small part of it opens on all of them, not
   await open("/fixture-land");
   await expect.poll(() => viewParam("res")).toBe(1);
   for (const { position } of FEATURES) expect(inOpenMap(position.x, position.y)).toBe(true);
-});
-
-test("a stepped-to pin comes into the open map at the place-name zoom from farther out", async () => {
-  serve(BIG_LAND);
-  await open("/fixture-land?x=0&y=0&res=8");
-  const next = page.getByRole("button", {
-    name: fill(en.cycler.next, { name: "Signpost", id: "RoadSign" }),
-  });
-  await next.click();
-  await expect.poll(sel).not.toBe(null);
-  await expect.poll(() => viewParam("res")).toBe(1);
-  const [x, y] = sel() === MILL ? [-100, 150] : [100, 50];
-  expect(inOpenMap(x, y)).toBe(true);
 });

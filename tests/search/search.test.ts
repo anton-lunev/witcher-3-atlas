@@ -27,6 +27,7 @@ const strings = Schema.decodeSync(StringsFile)({
     "14": "Hidden Treasure",
     "42": "Celandine",
     "50": "Crach an Craite",
+    "15": "Honeycomb",
   },
 });
 
@@ -111,6 +112,7 @@ const file = Schema.decodeSync(SearchFile)({
       name: "14",
       near: "11",
     },
+    { _tag: "Pin", region: 0, sel: "velen/Beehive/hive", pinType: "Beehive", name: "15" },
   ],
   quests: [
     {
@@ -143,9 +145,7 @@ const file = Schema.decodeSync(SearchFile)({
     { nameStringId: "41", sold: [], found: [5], picked: [] },
     { nameStringId: "42", sold: [2, 3], found: [], picked: [8] },
   ],
-  cards: [
-    { card: "fixture_card", nameStringId: "50", won: [4], sold: [], found: [5, 9], quests: [1] },
-  ],
+  cards: [{ nameStringId: "50", won: [4], sold: [], found: [5, 9], quests: [1] }],
   random: [],
 });
 
@@ -197,6 +197,13 @@ test("a region is a place that opens its map", () => {
   });
 });
 
+test.each(["hive", "beehive", "bee hive", "honeycomb"])(
+  "%s finds the honeycomb pin, which shows under the game's name",
+  (query) => {
+    expect(names(query, "places")).toContain("Honeycomb");
+  },
+);
+
 test("groups come in a fixed order, places and quests before the items in containers", () => {
   expect(groups("griffin").map(([group]) => group)).toEqual(["quests", "items"]);
   expect(names("griffin", "quests")).toEqual([
@@ -244,26 +251,43 @@ test("an item is one row that sums up where it is had", () => {
   ]);
 });
 
-test("an item's places say how each gives it: sold by a merchant, found in a container or a pin, picked from a herb", () => {
+test("an item row opens the item by its name's string ID, not by a place", () => {
   const sword = index.search("silver sword").get("items")?.[0] ?? fail();
-  expect(index.places(sword.key, SKELLIGE)?.map(labelOf)).toEqual([
-    "Griffin silver sword, Found in Chest · near Kaer Trolde · Skellige",
-    "Griffin silver sword, Found in Hidden Treasure · near Kaer Trolde · Skellige",
-    "Griffin silver sword, Sold by Blacksmith · near Crow's Perch · Velen",
-  ]);
+  expect(sword.target).toEqual({ kind: "item", item: 0, name: "40" });
+  expect(
+    index
+      .search("griffin")
+      .get("items")
+      ?.map((row) => row.target.kind),
+  ).toEqual(["item", "item"]);
 });
 
-test("an item's places start in the current region, nearest the view, and a herb's spots never come after its sellers for being a herb", () => {
-  const celandine = index.search("celandine").get("items")?.[0] ?? fail();
-  const picked = "Celandine, Picked at 12 spots · near Crow's Perch · Velen";
-  // A herb's spots spread over its region, so they are as near as any place in it.
-  expect(index.places(celandine.key, VELEN, { x: 400, y: 400 })?.map(labelOf)).toEqual([
-    picked,
-    "Celandine (1), Sold by Blacksmith · near Crow's Perch · Velen",
-    "Celandine (2), Sold by Blacksmith · near Crow's Perch · Velen",
+test("a crafted item counts its diagrams, and an item only crafted still needs a diagram", () => {
+  const decode = Schema.decodeUnknownSync(SearchFile);
+  const crafted = buildIndex({
+    file: decode({
+      ...encoded,
+      items: [
+        ...encoded.items,
+        { nameStringId: "43", sold: [], found: [], picked: [], crafted: [0] },
+      ],
+    }),
+    strings: Schema.decodeSync(StringsFile)({
+      locale: "en",
+      strings: { ...strings.strings, "43": "Griffin armour" },
+    }),
+    legend: undefined,
+    entry,
+  });
+  expect(crafted.search("armour").get("items")?.map(labelOf)).toEqual([
+    "Griffin armour, Crafted from 1 diagram or formula",
   ]);
-  expect(index.places(celandine.key, SKELLIGE)?.map(labelOf)[0]).toBe(picked);
-  expect(index.places("quest:0", VELEN)).toBeUndefined();
+  expect(() =>
+    decode({
+      ...encoded,
+      items: [{ nameStringId: "43", sold: [], found: [], picked: [], crafted: [7] }],
+    }),
+  ).toThrow();
 });
 
 test("the file never names a non-merchant as a seller, nor a merchant as a container, nor a pin as a herb", () => {
@@ -282,9 +306,7 @@ test("the file never names a non-merchant as a seller, nor a merchant as a conta
   expect(() =>
     decode({
       ...encoded,
-      cards: [
-        { card: "fixture_card", nameStringId: "50", won: [5], sold: [], found: [], quests: [] },
-      ],
+      cards: [{ nameStringId: "50", won: [5], sold: [], found: [], quests: [] }],
     }),
   ).toThrow();
   // The random-reward players are players: a container spot there is refused.
@@ -309,19 +331,14 @@ test("a row is found again by its key, also one the list would number", () => {
   });
   const sword = index.search("steel sword").get("items")?.[0] ?? fail();
   expect(index.row(sword.key)).toEqual(sword);
-  const chest = index.places(sword.key)?.[0] ?? fail();
-  expect(index.row(chest.key)).toEqual(chest);
-  expect(index.row("item:99@0")).toBeUndefined();
+  expect(index.row("item:99")).toBeUndefined();
   expect(index.row("nonsense")).toBeUndefined();
 });
 
 test("every key in a result is unique", () => {
   for (const query of ["crach", "griffin", "blacksmith", "sword", "celandine"]) {
     const rows = [...index.search(query).values()].flat();
-    const keys = [
-      ...rows.map((row) => row.key),
-      ...rows.flatMap((row) => index.places(row.key) ?? []).map((row) => row.key),
-    ];
+    const keys = rows.map((row) => row.key);
     expect(new Set(keys).size).toBe(keys.length);
   }
 });
@@ -335,7 +352,7 @@ test("no tokens and no match both return nothing", () => {
 test("an index is reused for the same file and strings", () => {
   expect(buildIndex({ file, strings, legend: undefined, entry })).toBe(index);
   expect(buildIndex({ file, strings: undefined, legend: undefined, entry })).not.toBe(index);
-  expect(index.size).toBe(2 + 8 + 3 + 3 + 1);
+  expect(index.size).toBe(2 + 9 + 3 + 3 + 1);
 });
 
 function fail(): never {

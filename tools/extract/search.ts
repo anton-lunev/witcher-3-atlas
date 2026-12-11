@@ -6,6 +6,7 @@ import {
   FeaturesFile,
   GwentFile,
   HerbsFile,
+  ItemDetailsFile,
   LootFile,
   MerchantsFile,
   QuestIndex,
@@ -20,7 +21,7 @@ import { searchIndex } from "./search-index.ts";
 
 const encodeSearch = Schema.encodeSync(SearchFile);
 
-const readJson = <S extends Schema.ConstraintDecoder<unknown>>(
+export const readJson = <S extends Schema.ConstraintDecoder<unknown>>(
   path: string,
   schema: S,
 ): S["Type"] => Schema.decodeSync(Schema.fromJsonString(schema))(readFileSync(path, "utf8"));
@@ -48,6 +49,11 @@ export function buildSearch(
     file: string | undefined,
     schema: S,
   ): S["Type"] | undefined => (file === undefined ? undefined : readJson(join(dir, file), schema));
+  const lootFile = optional(context.dataDir, loot, LootFile);
+  // Shard paths are relative to atlas.json, one folder above the data folder.
+  const details = (lootFile?.details ?? []).map((path) =>
+    readJson(join(context.dataDir, "..", path), ItemDetailsFile),
+  );
   const index = searchIndex({
     regions: regions.map(({ id, dir, files }) => ({
       id,
@@ -58,8 +64,9 @@ export function buildSearch(
       containers: optional(dir, files.containers, ContainersFile),
       herbs: optional(dir, files.herbs, HerbsFile),
     })),
-    loot: optional(context.dataDir, loot, LootFile),
+    loot: lootFile,
     gwent: optional(context.dataDir, gwent, GwentFile),
+    details,
   });
   context.coverage.source({
     family: "search",

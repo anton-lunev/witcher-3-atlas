@@ -1,5 +1,6 @@
 import { Order } from "effect";
 import { containerId } from "../../src/data/catalog.ts";
+import { isRandomCard } from "../../src/gwent/random.ts";
 import {
   type ContainersFile,
   type Feature,
@@ -7,6 +8,7 @@ import {
   type FloorId,
   type GwentFile,
   type HerbsFile,
+  type ItemDetailsFile,
   type LootFile,
   type MerchantId,
   type MerchantsFile,
@@ -39,6 +41,8 @@ export interface SearchSources {
   readonly regions: ReadonlyArray<SearchRegion>;
   readonly loot?: LootFile | undefined;
   readonly gwent?: GwentFile | undefined;
+  /** The item tooltip shards: a diagram's or formula's `craft` is where its item is crafted from. */
+  readonly details?: ReadonlyArray<ItemDetailsFile> | undefined;
 }
 
 /** How an item is had: the merchants who sell it, what always holds it, the herbs it grows on. */
@@ -304,14 +308,54 @@ export function searchIndex(sources: SearchSources): SearchFile {
     }
     for (const how of PLACE_KINDS) for (const spot of given[how]) known.places[how].add(spot);
   }
-  const items = [...byName].map(([nameStringId, { first, places }]): SearchItem => ({
-    nameStringId,
-    ...(first.icon === undefined ? {} : { icon: first.icon }),
-    ...(first.quality === undefined ? {} : { quality: first.quality }),
-    sold: ascending(places.sold),
-    found: ascending(places.found),
-    picked: ascending(places.picked),
-  }));
+  // What a diagram or formula with a place crafts is crafted from it, so an item only crafted
+  // gets a row too; the diagrams are rows of their own, named here by index.
+  const lootNames = new Map(sources.loot?.items.map((item) => [item.id, item.nameStringId]));
+  const rows = [...byName.keys()];
+  const rowOf = new Map(rows.map((name, at) => [name, at]));
+  const craftedFrom = new Map<StringId, Set<number>>();
+  const craftedLook = new Map<StringId, Pick<SearchItem, "icon" | "quality">>();
+  for (const file of sources.details ?? []) {
+    for (const detail of file.items) {
+      const crafted = detail.craft?.crafted;
+      const diagramName = lootNames.get(detail.id);
+      const diagram = diagramName === undefined ? undefined : rowOf.get(diagramName);
+      if (crafted?.nameStringId === undefined || diagram === undefined) continue;
+      if (crafted.nameStringId === diagramName || cardItems.has(crafted.item)) continue;
+      const known = craftedFrom.get(crafted.nameStringId);
+      if (known === undefined) craftedFrom.set(crafted.nameStringId, new Set([diagram]));
+      else known.add(diagram);
+      if (!byName.has(crafted.nameStringId) && !craftedLook.has(crafted.nameStringId)) {
+        craftedLook.set(crafted.nameStringId, {
+          ...(crafted.icon === undefined ? {} : { icon: crafted.icon }),
+          ...(crafted.quality === undefined ? {} : { quality: crafted.quality }),
+        });
+      }
+    }
+  }
+  const withCrafts = (nameStringId: StringId): Partial<Pick<SearchItem, "crafted">> => {
+    const diagrams = craftedFrom.get(nameStringId);
+    return diagrams === undefined ? {} : { crafted: ascending(diagrams) };
+  };
+  const items = [
+    ...[...byName].map(([nameStringId, { first, places }]): SearchItem => ({
+      nameStringId,
+      ...(first.icon === undefined ? {} : { icon: first.icon }),
+      ...(first.quality === undefined ? {} : { quality: first.quality }),
+      sold: ascending(places.sold),
+      found: ascending(places.found),
+      picked: ascending(places.picked),
+      ...withCrafts(nameStringId),
+    })),
+    ...[...craftedLook].map(([nameStringId, look]): SearchItem => ({
+      nameStringId,
+      ...look,
+      sold: [],
+      found: [],
+      picked: [],
+      ...withCrafts(nameStringId),
+    })),
+  ];
 
   const players = new Map(sources.gwent?.players.map((player) => [player.id, player]));
   const playerSpots = (features: ReadonlyArray<FeatureId>): ReadonlyArray<number> =>
@@ -345,16 +389,17 @@ export function searchIndex(sources: SearchSources): SearchFile {
         }
       }
     }
-    if (won.length + sold.length + found.length + given.length === 0) return [];
+    const random = isRandomCard(card);
+    if (won.length + sold.length + found.length + given.length === 0 && !random) return [];
     return [
       {
-        card: card.id,
         nameStringId: card.nameStringId,
         ...(card.picture === undefined ? {} : { picture: card.picture.small }),
         won: ascending(won),
         sold: ascending(sold),
         found: ascending(found),
         quests: ascending(given),
+        ...(random ? { random: true as const } : {}),
       },
     ];
   });
