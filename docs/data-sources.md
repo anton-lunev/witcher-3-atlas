@@ -2459,7 +2459,7 @@ Rulings:
 
 ### Counts
 
-Build 5.0.0.1145604, every region a detail region, with lane M1's kill rule as of 2026-12-11 (the `monster-spawns` and `monster-nests` rows and the monsters files):
+Build 5.0.0.1145604, every region a detail region, with the bestiary's kill rule on main as of 2026-12-11 (the `monster-spawns`, `monster-community-phases` and `monster-nests` rows and the monsters files; `real-game.test.ts` checks the spawn and phase counts):
 
 | Region | Encounters | Spawns | Nests | Nests linked | Community phases placed | Community spawns |
 |---|---|---|---|---|---|---|
@@ -2478,7 +2478,7 @@ Build 5.0.0.1145604, every region a detail region, with lane M1's kill rule as o
 - **Entries per spawn.** Median 1, p90 4, max 19; 87 spawns show a level range, 508 a spawn limit. Levels 1 to 49. The spawns reach 70 entries.
 - **Conditions.** 386 spawns are `story`: 183 in a hidden-at-start layer, 132 disabled at start, 96 with an encounter phase, 57 with a fact. 62 have a time slot. 61 stand on an interior floor; 27 carry a nest pin.
 - **IDs.** 570 spawns are named by a tag, 153 by their GUID. 4 groups of 8 spawns share an ID base, all by tag in Skellige; the 16 other groups were the winter world's copies of White Orchard's encounters.
-- **Communities.** 828 spawns from 707 table entries; 797 are `story`, 321 stand on an interior floor, 418 in a layer hidden at start. Together with the encounters the spawns reach 110 entries, 40 of them through communities alone (plan section 1.4 counted 43 with the research join). Hearts of Stone's communities give 39 Velen spawns, Blood and Wine's all 211 in Toussaint.
+- **Communities.** 828 spawns from 707 table entries; 797 are `story`, 321 stand on an interior floor, 418 in a layer hidden at start. Together with the encounters the spawns reach 110 entries, 40 of them through communities alone (plan section 1.4 counted 43 with the research join); 110 of the bestiary's 130 entries list a region. Hearts of Stone's communities give 39 Velen spawns, Blood and Wine's all 211 in Toussaint.
 - **Payload.** Monsters files, raw, encounters and communities: Velen and Novigrad 380 KB, Skellige 246 KB, Toussaint 186 KB, Kaer Morhen 51 KB, White Orchard 33 KB. Encounters alone were 160, 136, 65, 28 and 25 KB.
 
 ### Reproduce
