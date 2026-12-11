@@ -20,7 +20,7 @@ export const TEXT_BUTTON = [
   "h-auto justify-center whitespace-nowrap pb-0 font-normal",
   "cursor-pointer transition-colors ease-out not-disabled:hover:bg-w3-row-hover not-disabled:hover:text-w3-bright focus-visible:border-transparent",
   "active:after:visible active:not-aria-[haspopup]:translate-y-0 data-pressed:after:visible aria-pressed:after:visible",
-  "disabled:cursor-default disabled:text-w3-disabled disabled:opacity-100 disabled:hover:bg-w3-panel",
+  "disabled:cursor-default disabled:text-w3-disabled disabled:opacity-100",
 ].join(" ");
 
 export const NOTICE = "text-xs leading-4 text-w3-quiet max-[22rem]:tracking-tight";
