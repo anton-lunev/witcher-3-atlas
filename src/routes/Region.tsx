@@ -646,9 +646,10 @@ function RegionPage(): ReactNode {
           setEntryOpener(opener);
           setSearch({ entity }, { state: { entitySession: performance.timeOrigin } });
         };
+  // History state survives reload, while this document's time origin does not.
+  const pushedEntry = historyState?.entitySession === performance.timeOrigin;
   const closeEntry = () => {
-    // History state survives reload, while this document's time origin does not.
-    if (historyState?.entitySession === performance.timeOrigin) router.history.back();
+    if (pushedEntry) router.history.back();
     else setSearch({ entity: undefined }, { replace: true });
   };
 
@@ -1067,10 +1068,10 @@ function RegionPage(): ReactNode {
         sel: undefined,
         start: undefined,
         floor: undefined,
-        ...CLOSED_VIEW,
         entity: undefined,
+        ...CLOSED_VIEW,
       },
-      { state: { focusedObjective: undefined } },
+      { replace: search.entity !== undefined, state: { focusedObjective: undefined } },
     );
     if (quest !== undefined) fitToQuest(quest);
   };
@@ -1235,7 +1236,10 @@ function RegionPage(): ReactNode {
         monster: undefined,
         ...(fromSearch ? { sel: undefined, start: undefined, floor: undefined } : {}),
       },
-      { replace: name === itemName, state: { focusedObjective: undefined } },
+      {
+        replace: search.entity !== undefined || name === itemName,
+        state: { focusedObjective: undefined },
+      },
     );
   };
   const openItems = (names: ReadonlyArray<StringId>) => {
@@ -1263,7 +1267,10 @@ function RegionPage(): ReactNode {
         items: undefined,
         ...(clearPlace ? { sel: undefined, start: undefined, floor: undefined } : {}),
       },
-      { replace: entry === monsterId, state: { focusedObjective: undefined } },
+      {
+        replace: search.entity !== undefined || entry === monsterId,
+        state: { focusedObjective: undefined },
+      },
     );
   };
   const closeView = () => setSearch(CLOSED_VIEW, { replace: true });
@@ -2237,7 +2244,7 @@ function RegionPage(): ReactNode {
                 index={english === undefined ? undefined : monsters.index}
                 failed={monsters.failed || isSettledFailure(englishResult)}
                 strings={strings}
-                opener={entryOpener}
+                opener={pushedEntry ? entryOpener : undefined}
                 onMap={(id) => openMonster(id, true)}
                 onClose={closeEntry}
               />

@@ -44,24 +44,26 @@ export function MonsterDialog(props: {
     >
       <DialogBackdrop className="fixed inset-0" />
       <DialogContent
-        aria-label={name}
+        aria-label={t("monster.full.dialog", { name })}
         initialFocus="content"
         {...(props.opener === undefined ? {} : { finalFocus: props.opener })}
-        className={`${DIALOG_FILL} fixed inset-0 z-50 m-auto flex h-dvh w-full w3-frame-dialog flex-col pt-1 outline-none lg:h-fit lg:max-h-w3-dialog-height lg:max-w-5xl`}
+        className={`${DIALOG_FILL} fixed inset-0 z-50 m-auto flex h-dvh w-full w3-frame-dialog flex-col overflow-clip outline-none lg:h-fit lg:max-h-w3-dialog-height lg:max-w-5xl`}
       >
-        <CardHeader
-          room={2}
-          title={name}
-          controls={
-            <>
-              <CopyLinkButton
-                name={t("monster.full.copy")}
-                onCopy={(from) => copy.copy({ entity: props.entity }, from)}
-              />
-              <CloseButton label={t("monster.full.close", { name })} onClick={onClose} />
-            </>
-          }
-        />
+        <div className="shrink-0 bg-w3-panel-solid pt-1">
+          <CardHeader
+            room={2}
+            title={name}
+            controls={
+              <>
+                <CopyLinkButton
+                  name={t("monster.full.copy")}
+                  onCopy={(from) => copy.copy({ entity: props.entity }, from)}
+                />
+                <CloseButton label={t("monster.full.close", { name })} onClick={onClose} />
+              </>
+            }
+          />
+        </div>
         <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-3 pb-5 w3-scroll lg:px-6 lg:pb-6">
           {entry === undefined || index === undefined ? (
             <p role="status" className="text-w3-body w3-type-body">

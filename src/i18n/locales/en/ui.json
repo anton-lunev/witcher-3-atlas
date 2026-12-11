@@ -968,6 +968,7 @@
     },
     "full": {
       "open": "Full entry",
+      "dialog": "{{name}} · Full bestiary entry",
       "openOf": "Full entry for {{name}}",
       "preview": "Preview of {{name}}",
       "map": "Show on map",

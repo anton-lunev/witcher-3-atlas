@@ -65,12 +65,12 @@ export function MonsterEntry(props: {
   const names = useTraitNames(strings);
   const immunities = (entry.immunities ?? []).map((effect) => names.effect(effect));
   return (
-    <ItemTipsProvider catalog={catalog}>
+    <ItemTipsProvider catalog={catalog} linkNames>
       <article
         aria-label={owner}
         className="grid min-w-0 items-start gap-5 wrap-anywhere text-w3-body w3-type-counter lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-8"
       >
-        <div className="grid min-w-0 gap-5">
+        <div className="grid min-w-0 gap-5 empty:hidden">
           {entry.picture === undefined ? null : (
             <MonsterPicture
               src={`${import.meta.env.BASE_URL}${entry.picture}`}
@@ -120,13 +120,19 @@ export function MonsterEntry(props: {
             </section>
           )}
         </div>
-        <div className="grid min-w-0 gap-5">
+        <div className="grid min-w-0 gap-5 empty:hidden">
           {entry.descriptions.length === 0 ? null : (
-            <div className="grid gap-2">
+            <div className="grid gap-2 empty:hidden">
               <Paragraphs entry={entry} name={owner} unlocked={save?.unlocked} full />
             </div>
           )}
-          <Weaknesses weaknesses={entry.weaknesses} name={owner} loot={loot} strings={strings} />
+          <Weaknesses
+            flushHeading
+            weaknesses={entry.weaknesses}
+            name={owner}
+            loot={loot}
+            strings={strings}
+          />
           <Resistances values={entry.resistances ?? []} names={names} />
           {immunities.length === 0 ? null : (
             <section className="grid gap-1">

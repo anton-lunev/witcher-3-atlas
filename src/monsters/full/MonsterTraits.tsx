@@ -3,8 +3,10 @@ import { use, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { namedItemText } from "../../data/names.ts";
 import type { BestiaryEntry } from "../../data/schema.ts";
+import { formatNumber } from "../../i18n/numbers.ts";
 import { OpenItem } from "../../items/open-item.ts";
-import { QUALITY, type TipCatalog } from "../../ui/ItemList.tsx";
+import { ITEM_LINK, QUALITY, type TipCatalog } from "../../ui/ItemList.tsx";
+import { distinctMonsterNames } from "../model.ts";
 import type { TraitNames } from "../trait-names.ts";
 import { healthLabel } from "../traits.ts";
 
@@ -26,6 +28,10 @@ export function MonsterTraits(props: {
       ? []
       : [{ id, key, name, color: QUALITY.get(item?.quality ?? 1) }];
   });
+  const oilNames = distinctMonsterNames(
+    oils.map(({ name }) => name),
+    (name, number) => t("monster.numbered", { name, number: formatNumber(number, i18n.language) }),
+  );
   if (!health && !entry.flies && !entry.regenerates && oils.length === 0) return null;
   return (
     <section className="grid gap-1">
@@ -33,7 +39,7 @@ export function MonsterTraits(props: {
       {health ? <p>{health}</p> : null}
       {entry.flies ? <p>{t("monster.full.flies")}</p> : null}
       {entry.regenerates ? <p>{t("monster.full.regenerates")}</p> : null}
-      {oils.map(({ id, key, name, color }) => (
+      {oils.map(({ id, key, name, color }, at) => (
         <p key={id}>
           <Trans
             i18nKey="monster.full.oil"
@@ -44,8 +50,11 @@ export function MonsterTraits(props: {
                   <span className={color} />
                 ) : (
                   <Button
-                    aria-label={t("monster.full.oilOf", { oil: name, name: props.name })}
-                    className={`${color ?? ""} cursor-pointer underline underline-offset-2 hover:text-w3-bright pointer-coarse:min-h-11`}
+                    aria-label={t("monster.full.oilOf", {
+                      oil: oilNames[at] ?? name,
+                      name: props.name,
+                    })}
+                    className={`${color ?? ""} ${ITEM_LINK} cursor-pointer pointer-coarse:min-h-11`}
                     onClick={() => open(key)}
                   />
                 ),
