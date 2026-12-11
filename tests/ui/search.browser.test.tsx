@@ -522,6 +522,7 @@ const WOLFSBANE = Schema.decodeSync(SearchFile)({
     { nameStringId: "9100111", sold: [0], found: [], picked: [] },
   ],
   cards: [],
+  random: [],
 });
 const WOLFSBANE_NAMES = {
   "9100101": "Ada",

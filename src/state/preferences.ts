@@ -163,3 +163,21 @@ export const journalViewAtom = Atom.kvs({
 });
 
 export const journalFilterAtom = Atom.make("").pipe(Atom.keepAlive);
+
+// The Gwent cards panel (docs/ui.md §6.21): open on the desktop, and Hide owned. The filter text
+// is kept for the visit only, as the journal's.
+export const gwentPanelAtom = Atom.kvs({
+  runtime,
+  key: "atlas.gwentPanel",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
+
+export const hideOwnedCardsAtom = Atom.kvs({
+  runtime,
+  key: "atlas.hideOwnedCards",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
+
+export const cardFilterAtom = Atom.make("").pipe(Atom.keepAlive);

@@ -22,6 +22,8 @@ import {
   DEFAULT_LOCALE,
   entryAtom,
   failureOf,
+  searchAtom,
+  useOptionalDataAtom,
   featuresAtom,
   interiorsAtom,
   isSettledFailure,
@@ -49,6 +51,7 @@ import {
   QuestId,
   type Feature,
   type FeatureId,
+  type GwentCardId,
   type FloorId,
   type InteriorIndex,
   type ObjectiveId,
@@ -105,6 +108,7 @@ import {
   DEFAULT_FILTERS,
   filtersAtom,
   type Filters,
+  gwentPanelAtom,
   interiorsOnMapAtom,
   lastViewAtom,
   legendOpenAtom,
@@ -125,6 +129,11 @@ import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
+import { CardSourceLayer } from "../gwent/CardSourceLayer.tsx";
+import { chosenPlaces, pinsWithout, placesHere, sourcePins } from "../gwent/card-map.ts";
+import { cardName, placeOf } from "../gwent/checklist.ts";
+import { ChosenCardNote } from "../gwent/ChosenCardNote.tsx";
+import { GwentChecklist } from "../gwent/GwentChecklist.tsx";
 import { OpenQuest } from "../quests/open-quest.ts";
 import { mapSelection, withoutPairedPlayers } from "../gwent/pairing.ts";
 import { CatalogFilters } from "../ui/CatalogFilters.tsx";
@@ -152,6 +161,7 @@ const STATE = `${MAP_SCREEN} flex items-center justify-center p-2.5`;
 const EMPTY_PINS: ReadonlyArray<Feature> = [];
 const NOTABLE_ROW = [CONTAINER_PIN];
 const NO_ROWS: ReadonlyArray<string> = [];
+const NO_EXPANSIONS: Filters["hiddenExpansions"] = [];
 const withCatalogPins = memoize((features: ReadonlyArray<Feature>) =>
   memoize((pins: ReadonlyArray<Feature>) => features.concat(pins)),
 );
@@ -215,13 +225,14 @@ function RegionPage(): ReactNode {
   const [searchOpen, setSearchOpen] = useState(false);
   // Below 64 rem: the tab chosen last besides the card, whether the card is in front, and how far
   // the sheet is raised (docs/ui.md section 9.4).
-  const [panelTab, setPanelTab] = useState<"quests" | "filters">("filters");
+  const [panelTab, setPanelTab] = useState<"quests" | "filters" | "gwent">("filters");
   const [cardFront, setCardFront] = useState(true);
   const [snap, setSnap] = useState<SnapPoint>(PEEK);
   const [lowerOnClose, setLowerOnClose] = useState(false);
   const [shownCard, setShownCard] = useState<string>();
   const [questsOpen, setQuestsOpen] = useAtom(questJournalAtom);
   const [legendOpen, setLegendOpen] = useAtom(legendOpenAtom);
+  const [gwentOpen, setGwentOpen] = useAtom(gwentPanelAtom);
   const journalBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
   const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
@@ -235,7 +246,8 @@ function RegionPage(): ReactNode {
   const indoor = useIndoorFloor({ index, map });
   const catalog = useCatalog(id, search.sel, strings);
   const vendor = catalog.vendor?.merchant;
-  const gwent = successOf(useDataAtom(gwentAtom));
+  const gwentResult = useDataAtom(gwentAtom);
+  const gwent = successOf(gwentResult);
   const plant = catalog.herb;
   const containerFloorRow = catalog.containerFloorRow;
   const selectedLabel =
@@ -289,6 +301,16 @@ function RegionPage(): ReactNode {
   const mapPins = withCatalogPins(
     withoutPairedPlayers(features ?? EMPTY_PINS, gwent, catalog.merchants, filters),
   )(catalog.pins);
+  // The Gwent card chosen in its panel: its places here get rings and pins that stay drawn, in
+  // place of the region's own copies (docs/ui.md §6.21).
+  const hasGwent = successOf(entry)?.gwent !== undefined;
+  const searchResult = useOptionalDataAtom(search.card !== undefined, searchAtom);
+  const chosenCard = gwent?.cards.find((card) => card.id === search.card);
+  const cardPlaces = chosenPlaces(chosenCard, successOf(searchResult));
+  const cardHere = placesHere(cardPlaces, gwent, id);
+  const layerPins = pinsWithout(mapPins, cardHere.ids);
+  const cardPins = sourcePins(cardHere, mapPins);
+  const chosenPlace = placeOf(cardHere.places, search.sel, gwent);
   const featureKey = (id: FeatureId) => progressKeyOf(catalog.progressAliases, id);
   const selectedKey =
     search.sel !== undefined &&
@@ -333,7 +355,7 @@ function RegionPage(): ReactNode {
     setSnap(next);
     setLowerOnClose(false);
   };
-  const showPanel = (tab: "quests" | "filters") => {
+  const showPanel = (tab: "quests" | "filters" | "gwent") => {
     setCardFront(false);
     setPanelTab(tab);
     moveSheet(snap === PEEK ? HALF : snap);
@@ -460,7 +482,7 @@ function RegionPage(): ReactNode {
   const kept = pinById(search.sel)?.position;
   const keptX = kept?.x;
   const keptY = kept?.y;
-  const panelKey = [layout, questsOpen, legendOpen, snap, shownTab].join(" ");
+  const panelKey = [layout, questsOpen, legendOpen, gwentOpen, snap, shownTab].join(" ");
   const keptCause = `${search.sel} ${panelKey}`;
   // What sizes the panels over the map, for the plan in focus: the data that fills them included.
   const panelState = [panelKey, cardKey, quests, features, strings]
@@ -497,6 +519,28 @@ function RegionPage(): ReactNode {
       else keptOpen.current = place === "open";
     });
   }, [map, keptX, keptY, keptCause, floorLink, search.sel]);
+
+  // Choosing a card, or a page that opens on one with no camera, fits its places here once.
+  const cardArrival = () => ({
+    region: id,
+    card: cameraOf(search) === undefined ? search.card : undefined,
+  });
+  const [cardFit, setCardFit] = useState(cardArrival);
+  if (cardFit.region !== id) setCardFit(cardArrival());
+  const cardFitted = useRef<typeof cardFit>(undefined);
+  const fitCard = (ready: OlMap, points: ReadonlyArray<readonly [number, number]>) => {
+    const extent = boundingExtent(points.map(([x, y]) => [x, y]));
+    afterLayout(() =>
+      fitOpen(ready, extent, (fit) => levelAtLeast(ready, Math.max(fit, PIN_ZOOM))),
+    );
+  };
+  useEffect(() => {
+    if (map === undefined || mapRegion.current !== cardFit.region) return;
+    if (cardFitted.current === cardFit || cardFit.card === undefined) return;
+    if (cardFit.card !== search.card || cardPlaces === undefined) return;
+    cardFitted.current = cardFit;
+    if (cardHere.points.length > 0) fitCard(map, cardHere.points);
+  });
 
   if (region === undefined) {
     if (!isSettledFailure(result)) {
@@ -858,6 +902,38 @@ function RegionPage(): ReactNode {
     else if (search.quest !== undefined) close = closeQuest;
   }
 
+  const chooseCard = (card: GwentCardId | undefined) => {
+    setSearch({ card });
+    if (card !== undefined) setCardFit({ region: id, card });
+  };
+  const listedRegions = successOf(entry)?.regions ?? [];
+  const checklist = (
+    <GwentChecklist
+      gwent={gwent}
+      failed={isSettledFailure(gwentResult)}
+      strings={strings}
+      chosen={search.card}
+      places={cardPlaces}
+      region={id}
+      regions={listedRegions.map((each) => each.id)}
+      regionName={(other) => {
+        const listedRegion = listedRegions.find((each) => each.id === other);
+        return listedRegion === undefined ? other : regionName(listedRegion, strings);
+      }}
+      onChoose={chooseCard}
+      onShowHere={() => {
+        if (map !== undefined && cardHere.points.length > 0) fitCard(map, cardHere.points);
+      }}
+      onJump={(other) =>
+        void navigate({
+          to: "/$region",
+          params: { region: other },
+          search: parseRegionSearch({ card: search.card }),
+        })
+      }
+      onQuest={(quest, other) => (other === id ? openQuest(quest) : selectQuest(quest, other))}
+    />
+  );
   const searchBox = (
     <SearchBox
       region={id}
@@ -1033,28 +1109,33 @@ function RegionPage(): ReactNode {
           progressKey={selectedKey}
           progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
           details={
-            vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
-              <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
-                {vendor === undefined ? null : (
-                  <MerchantDetails
-                    merchant={vendor}
-                    phaseNumber={catalog.vendor?.index ?? 0}
-                    kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
-                    merchants={catalog.merchants}
-                    strings={strings}
-                    onPosition={selectMerchant}
-                  />
-                )}
-                {!catalog.wantsContainer ? null : (
-                  <ContainerContents
-                    details={catalog.container}
-                    loot={catalog.loot}
-                    strings={strings}
-                    failed={catalog.failed}
-                  />
-                )}
-              </div>
-            )
+            <>
+              {chosenPlace === undefined || chosenCard === undefined ? null : (
+                <ChosenCardNote place={chosenPlace} card={cardName(chosenCard, strings)} />
+              )}
+              {vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
+                <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
+                  {vendor === undefined ? null : (
+                    <MerchantDetails
+                      merchant={vendor}
+                      phaseNumber={catalog.vendor?.index ?? 0}
+                      kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
+                      merchants={catalog.merchants}
+                      strings={strings}
+                      onPosition={selectMerchant}
+                    />
+                  )}
+                  {!catalog.wantsContainer ? null : (
+                    <ContainerContents
+                      details={catalog.container}
+                      loot={catalog.loot}
+                      strings={strings}
+                      failed={catalog.failed}
+                    />
+                  )}
+                </div>
+              )}
+            </>
           }
           onGoInside={
             selectedFloor === undefined || inside ? undefined : () => indoor.goInside(selectedFloor)
@@ -1117,8 +1198,16 @@ function RegionPage(): ReactNode {
         {tracker}
         {questFailure}
       </Collapsible>
-      <Collapsible open={legendOpen} onOpenChange={setLegendOpen} className="contents">
-        <div data-map-cover="left" className={`${PART} lg:top-32 lg:left-15`}>
+      {/* The legend and the Gwent cards share the left column, one at a time (docs/ui.md §6.21). */}
+      <Collapsible
+        open={legendOpen && !gwentOpen}
+        onOpenChange={(open) => {
+          setLegendOpen(open);
+          if (open) setGwentOpen(false);
+        }}
+        className="contents"
+      >
+        <div data-map-cover="left" className={`${PART} flex gap-2.5 lg:top-32 lg:left-15`}>
           <CollapsibleTrigger
             render={
               <button
@@ -1130,6 +1219,19 @@ function RegionPage(): ReactNode {
             {t("filters.heading")}
             <ExpanderArrow />
           </CollapsibleTrigger>
+          {hasGwent ? (
+            <Button
+              aria-expanded={gwentOpen}
+              className={`${TEXT_BUTTON} gap-2.5`}
+              onClick={() => {
+                setGwentOpen(!gwentOpen);
+                if (!gwentOpen) setLegendOpen(false);
+              }}
+            >
+              {t("gwent.checklist.heading")}
+              <ExpanderArrow />
+            </Button>
+          ) : null}
         </div>
         <CollapsiblePanel
           keepMounted
@@ -1153,6 +1255,17 @@ function RegionPage(): ReactNode {
           </div>
         </CollapsiblePanel>
       </Collapsible>
+      {hasGwent && gwentOpen ? (
+        <div data-map-cover="left" className={`${PART} lg:top-46.5 lg:left-15`}>
+          <div
+            className={`${PANEL_SOLID} relative max-h-w3-legend-desktop w-(--spacing-w3-legend-wide) overflow-hidden`}
+          >
+            <div className="max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 [scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]">
+              {checklist}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
   const desktopBottom = (
@@ -1250,6 +1363,7 @@ function RegionPage(): ReactNode {
           {questFailure}
         </div>
       }
+      gwent={hasGwent ? checklist : undefined}
       filters={
         <div className="flex flex-col items-start gap-2.5">
           <div className="w-full">{filterPanel}</div>
@@ -1373,7 +1487,7 @@ function RegionPage(): ReactNode {
           )}
           {features === undefined ? null : (
             <FeatureLayer
-              features={mapPins}
+              features={layerPins}
               regionPins={features}
               filters={filters}
               selected={mapSelection(search.sel, mapPins, gwent, filters)}
@@ -1412,6 +1526,17 @@ function RegionPage(): ReactNode {
               selected={search.sel}
               art={art}
               labels={catalog.herbLabels}
+              indoor={indoorPins}
+            />
+          )}
+          {cardHere.points.length === 0 ? null : <CardSourceLayer points={cardHere.points} />}
+          {cardPins.length === 0 ? null : (
+            <FeatureLayer
+              features={cardPins}
+              filters={ownSwitchFilters(NO_EXPANSIONS)}
+              selected={search.sel}
+              art={art}
+              labels={labels}
               indoor={indoorPins}
             />
           )}

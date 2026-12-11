@@ -143,7 +143,10 @@ const file = Schema.decodeSync(SearchFile)({
     { nameStringId: "41", sold: [], found: [5], picked: [] },
     { nameStringId: "42", sold: [2, 3], found: [], picked: [8] },
   ],
-  cards: [{ nameStringId: "50", won: [4], sold: [], found: [5, 9], quests: [1] }],
+  cards: [
+    { card: "fixture_card", nameStringId: "50", won: [4], sold: [], found: [5, 9], quests: [1] },
+  ],
+  random: [],
 });
 
 const encoded = Schema.encodeSync(SearchFile)(file);
@@ -279,9 +282,14 @@ test("the file never names a non-merchant as a seller, nor a merchant as a conta
   expect(() =>
     decode({
       ...encoded,
-      cards: [{ nameStringId: "50", won: [5], sold: [], found: [], quests: [] }],
+      cards: [
+        { card: "fixture_card", nameStringId: "50", won: [5], sold: [], found: [], quests: [] },
+      ],
     }),
   ).toThrow();
+  // The random-reward players are players: a container spot there is refused.
+  expect(() => decode({ ...encoded, random: [5] })).toThrow();
+  expect(() => decode({ ...encoded, random: [4] })).not.toThrow();
 });
 
 test("the current region's place comes first among equal matches", () => {

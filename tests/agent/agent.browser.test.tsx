@@ -843,6 +843,53 @@ test("no two components share a name in a merchant's stock and Gwent section wit
   expect(duplicates()).toEqual([]);
 });
 
+test("an agent opens the Gwent cards, ticks and chooses a card, and every control is named once", async () => {
+  serve(CATALOG_FILES);
+  await openRegion("/fixture-land");
+  await act({ ref: en.gwent.checklist.heading, action: "press" });
+  const lute = "Fixture Lute Card";
+  const owned = fill(en.gwent.checklist.owned, { name: lute });
+  const choose = fill(en.gwent.checklist.choose, { name: lute });
+  await act({ ref: owned, action: "setChecked", args: [true] }, { ref: choose, action: "press" });
+  await expect.poll(() => param("card")).toBe("fixture_lute_card");
+  const ownedChosen = fill(en.gwent.checklist.ownedChosen, { name: lute });
+  await expect.element(page.getByRole("checkbox", { name: ownedChosen })).toBeChecked();
+  // The places come with the search index; the fixture's smith plays at no pin of its own, and the
+  // card's quest is a link.
+  await expect.element(page.getByText(en.gwent.checklist.hereNone)).toBeVisible();
+  const labels = expectEveryoneNamed();
+  for (const label of [
+    en.gwent.checklist.heading,
+    en.gwent.checklist.filter,
+    en.gwent.checklist.hideOwned,
+    en.gwent.checklist.groups,
+    en.gwent.checklist.clear,
+    owned,
+    choose,
+    ownedChosen,
+  ]) {
+    expect(labels, `${label} is missing from the snapshot`).toContain(label);
+  }
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.gwent.checklist.clear, action: "press" });
+  await expect.poll(() => param("card")).toBeNull();
+  await act({ ref: en.gwent.checklist.heading, action: "press" });
+  await expect
+    .element(page.getByRole("region", { name: en.gwent.checklist.heading }))
+    .not.toBeInTheDocument();
+  expect(localStorage.getItem("atlas.gwentPanel")).toBe("false");
+});
+
+test("on a phone the Gwent tab's controls are named once", async () => {
+  await page.viewport(390, 844);
+  serve(CATALOG_FILES);
+  await openApp("/fixture-land?card=fixture_lute_card");
+  await act({ ref: en.layout.choose, action: "setValue", args: ["gwent"] });
+  await expect.element(page.getByRole("region", { name: en.gwent.checklist.chosen })).toBeVisible();
+  expectEveryoneNamed();
+  expect(duplicates()).toEqual([]);
+});
+
 test("the All containers row counts marked containers against the featured file's total, without the full file", async () => {
   const barrel = "container:fixture-land/W3AnimatedContainer/fixture_barrel";
   const entry = { manual: { source: "manual", state: "found" } };

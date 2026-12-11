@@ -199,7 +199,52 @@
     "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
     "alsoMerchant": "Also trades here as <merchant>{{kind}}</merchant>.",
     "cardIn": "{{name}}, {{section}}",
-    "player": "Gwent player"
+    "player": "Gwent player",
+    "checklist": {
+      "heading": "Gwent cards",
+      "tab": "Gwent",
+      "total": "{{owned}} of {{total}} cards owned",
+      "groupCount": "{{owned}} / {{total}}",
+      "groups": "Gwent decks",
+      "filter": "Filter cards",
+      "filterPlaceholder": "Card name",
+      "hideOwned": "Hide owned",
+      "owned": "Owned: {{name}}",
+      "ownedText": "Owned",
+      "ownedChosen": "Owned: {{name}}, chosen card",
+      "numbered": "{{name}} ({{number}})",
+      "chosen": "Chosen card",
+      "choose": "Show where to get {{name}}",
+      "clear": "Clear chosen card",
+      "here_one": "{{formatted}} place in this region",
+      "here_other": "{{formatted}} places in this region",
+      "hereNone": "No place in this region",
+      "showHere": "Show on the map",
+      "showIn_one": "{{region}}: {{formatted}} place",
+      "showIn_other": "{{region}}: {{formatted}} places",
+      "otherRegions": "In other regions",
+      "random": "Any Gwent player whose win gives a random card may give it.",
+      "noSource": "No merchant, player, quest or container in the game files gives this card.",
+      "noSourceShort": "No known source",
+      "questRewards": "Quest rewards",
+      "none": "No card matches.",
+      "loading": "Loading the Gwent cards…",
+      "failed": "The Gwent cards did not load.",
+      "empty": "This atlas has no Gwent cards.",
+      "kind": {
+        "won": "Won",
+        "sold": "Sold",
+        "found": "Found",
+        "quest": "Quest reward",
+        "random": "Random reward"
+      },
+      "note": {
+        "won": "Gives {{card}} for a win.",
+        "sold": "Sells {{card}}.",
+        "found": "{{card}} can be found here.",
+        "random": "May give {{card}} for a win, as a random card."
+      }
+    }
   },
   "shortcuts": {
     "heading": "Keyboard shortcuts",

@@ -1,0 +1,284 @@
+import { useAtom, useAtomValue } from "@effect/atom-react";
+import {
+  Accordion,
+  AccordionHeader,
+  AccordionItem,
+  AccordionPanel,
+  AccordionTrigger,
+} from "@ui-sdk/react/accordion";
+import { Button } from "@ui-sdk/react/button";
+import { Input } from "@ui-sdk/react/input";
+import { useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { textOf } from "../data/names.ts";
+import type {
+  GwentCard,
+  GwentCardId,
+  GwentFaction,
+  GwentFile,
+  QuestId,
+  RegionId,
+  StringsFile,
+} from "../data/schema.ts";
+import { formatNumber } from "../i18n/numbers.ts";
+import { matchesFilter } from "../quests/model.ts";
+import { cardFilterAtom, hideOwnedCardsAtom } from "../state/preferences.ts";
+import { found, gwentProgressKey } from "../state/progress-model.ts";
+import { progressAtom } from "../state/progress-storage.ts";
+import { PANEL } from "../ui/classes.ts";
+import { GameCheckbox } from "../ui/GameCheckbox.tsx";
+import { ChosenCard } from "./ChosenCard.tsx";
+import {
+  cardLabels,
+  cardName,
+  checklistGroups,
+  sourceKinds,
+  type CardPlaces,
+  type SourceKind,
+} from "./checklist.ts";
+import { OwnedCheck } from "./OwnedCheck.tsx";
+
+const SUB = "text-w3-sub";
+const SCROLL =
+  "[scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]";
+
+export interface GwentChecklistProps {
+  readonly gwent: GwentFile | undefined;
+  readonly failed: boolean;
+  readonly strings: StringsFile | undefined;
+  readonly chosen: GwentCardId | undefined;
+  // The chosen card's places, once the search index has loaded.
+  readonly places: CardPlaces | undefined;
+  readonly region: RegionId;
+  readonly regions: ReadonlyArray<RegionId>;
+  readonly regionName: (region: RegionId) => string;
+  readonly onChoose: (card: GwentCardId | undefined) => void;
+  readonly onShowHere: () => void;
+  readonly onJump: (region: RegionId) => void;
+  readonly onQuest: (quest: QuestId, region: RegionId) => void;
+}
+
+// Every Gwent card by deck, with the owned marks; a card chosen here shows its places on the map
+// (docs/ui.md §6.21).
+export function GwentChecklist(props: GwentChecklistProps): ReactNode {
+  const { t, i18n } = useTranslation();
+  const progress = useAtomValue(progressAtom);
+  const hideOwned = useAtomValue(hideOwnedCardsAtom);
+  const filter = useAtomValue(cardFilterAtom);
+  const { gwent, strings } = props;
+  const owned = (card: GwentCardId) => found(progress, gwentProgressKey(card));
+  const factionName = (faction: GwentFaction) =>
+    textOf(strings, gwent?.factions.find((each) => each.faction === faction)?.nameStringId) ??
+    faction;
+  // UI SDK looks up accordion actions by item value, so the values are the visible names.
+  const [closed, setClosed] = useState<ReadonlyArray<GwentFaction>>([]);
+  if (gwent === undefined) {
+    return (
+      <Shell>
+        <p className="text-w3-body w3-type-body">
+          {props.failed ? t("gwent.checklist.failed") : t("gwent.checklist.loading")}
+        </p>
+      </Shell>
+    );
+  }
+  if (gwent.cards.length === 0) {
+    return (
+      <Shell>
+        <p className="text-w3-body w3-type-body">{t("gwent.checklist.empty")}</p>
+      </Shell>
+    );
+  }
+  const nameOf = (card: GwentCard) => cardName(card, strings);
+  const labels = cardLabels(gwent.cards, nameOf, (name, number) =>
+    t("gwent.checklist.numbered", { name, number: formatNumber(number, i18n.language) }),
+  );
+  const labelOf = (card: GwentCard) => labels.get(card.id) ?? nameOf(card);
+  const groups = checklistGroups(gwent, owned);
+  const total = gwent.cards.length;
+  const ownedTotal = groups.reduce((sum, group) => sum + group.owned, 0);
+  const chosen = gwent.cards.find((card) => card.id === props.chosen);
+  const shown = groups
+    .map((group) => ({
+      ...group,
+      rows: group.cards.filter(
+        (card) => !(hideOwned && owned(card.id)) && matchesFilter(nameOf(card), filter),
+      ),
+    }))
+    .filter(({ rows }) => rows.length > 0);
+  const kindWord = (kind: SourceKind): string => {
+    switch (kind) {
+      case "won":
+        return t("gwent.checklist.kind.won");
+      case "sold":
+        return t("gwent.checklist.kind.sold");
+      case "found":
+        return t("gwent.checklist.kind.found");
+      case "quest":
+        return t("gwent.checklist.kind.quest");
+      case "random":
+        return t("gwent.checklist.kind.random");
+    }
+  };
+  const kindWords = (card: GwentCard) => {
+    const kinds = sourceKinds(card);
+    return kinds.length === 0
+      ? t("gwent.checklist.noSourceShort")
+      : kinds.map(kindWord).join(" · ");
+  };
+  return (
+    <Shell>
+      <p className="text-w3-title w3-type-counter">
+        {t("gwent.checklist.total", {
+          owned: formatNumber(ownedTotal, i18n.language),
+          total: formatNumber(total, i18n.language),
+        })}
+      </p>
+      {chosen === undefined ? null : (
+        <ChosenCard
+          card={chosen}
+          label={labelOf(chosen)}
+          gwent={gwent}
+          strings={strings}
+          places={props.places}
+          region={props.region}
+          regions={props.regions}
+          regionName={props.regionName}
+          onClear={() => props.onChoose(undefined)}
+          onShowHere={props.onShowHere}
+          onJump={props.onJump}
+          onQuest={props.onQuest}
+        />
+      )}
+      <ChecklistTools />
+      {shown.length === 0 ? (
+        <p className="text-w3-body w3-type-body">{t("gwent.checklist.none")}</p>
+      ) : (
+        <Accordion
+          multiple
+          aria-label={t("gwent.checklist.groups")}
+          value={shown.flatMap(({ faction }) =>
+            closed.includes(faction) ? [] : [factionName(faction)],
+          )}
+          onValueChange={(names) =>
+            setClosed(
+              groups.flatMap(({ faction }) => {
+                const listed = shown.some((group) => group.faction === faction);
+                const shut = listed
+                  ? !names.includes(factionName(faction))
+                  : closed.includes(faction);
+                return shut ? [faction] : [];
+              }),
+            )
+          }
+          className="grid gap-1"
+        >
+          {shown.map((group) => (
+            <AccordionItem key={group.faction} value={factionName(group.faction)}>
+              <AccordionHeader render={<h3 />}>
+                <AccordionTrigger className="group/deck w3-sel-map flex min-h-11 w-full cursor-pointer items-center gap-2 bg-w3-row px-2.5 text-start text-w3-muted uppercase transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-open:text-w3-header-open">
+                  <span className="min-w-0 flex-1 truncate text-xl/[1.1]">
+                    {factionName(group.faction)}
+                  </span>
+                  <span className="text-w3-title normal-case w3-type-counter">
+                    {t("gwent.checklist.groupCount", {
+                      owned: formatNumber(group.owned, i18n.language),
+                      total: formatNumber(group.cards.length, i18n.language),
+                    })}
+                  </span>
+                </AccordionTrigger>
+              </AccordionHeader>
+              <AccordionPanel>
+                <ul className="grid gap-0.5 py-1 [content-visibility:auto]">
+                  {group.rows.map((card) => (
+                    <li key={card.id} className="flex items-center gap-1 ps-1">
+                      <OwnedCheck
+                        card={card.id}
+                        label={t("gwent.checklist.owned", { name: labelOf(card) })}
+                      />
+                      <Button
+                        aria-label={t("gwent.checklist.choose", { name: labelOf(card) })}
+                        aria-pressed={card.id === props.chosen}
+                        onClick={() =>
+                          props.onChoose(card.id === props.chosen ? undefined : card.id)
+                        }
+                        className="w3-sel-map flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 px-1 py-0.5 text-start transition-colors ease-out hover:bg-w3-row-hover aria-pressed:bg-w3-row-pressed aria-pressed:after:visible"
+                      >
+                        <CardThumb file={card.picture?.small} />
+                        <span className="grid min-w-0">
+                          <span className="truncate text-w3-title">{labelOf(card)}</span>
+                          <span className={`truncate ${SUB}`}>{kindWords(card)}</span>
+                        </span>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </AccordionPanel>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      )}
+    </Shell>
+  );
+}
+
+function Shell(props: { readonly children: ReactNode }): ReactNode {
+  const { t } = useTranslation();
+  return (
+    <section
+      aria-label={t("gwent.checklist.heading")}
+      className={`grid content-start gap-2.5 text-w3-body w3-type-counter ${SCROLL}`}
+    >
+      {props.children}
+    </section>
+  );
+}
+
+function CardThumb(props: { readonly file: string | undefined }): ReactNode {
+  if (props.file === undefined) {
+    return (
+      <span aria-hidden="true" className="h-13 w-9 shrink-0 border border-w3-frame bg-w3-row" />
+    );
+  }
+  return (
+    <img
+      src={`${import.meta.env.BASE_URL}${props.file}`}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      width={36}
+      height={52}
+      className="h-13 w-9 shrink-0 object-contain"
+    />
+  );
+}
+
+// The list's filter field and Hide owned, as the journal's tools (docs/ui.md §6.13).
+function ChecklistTools(): ReactNode {
+  const { t } = useTranslation();
+  const [filter, setFilter] = useAtom(cardFilterAtom);
+  const [hideOwned, setHideOwned] = useAtom(hideOwnedCardsAtom);
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      <div className="flex min-w-0 flex-1 basis-48 w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover">
+        <Input
+          type="search"
+          aria-label={t("gwent.checklist.filter")}
+          placeholder={t("gwent.checklist.filterPlaceholder")}
+          value={filter}
+          onValueChange={setFilter}
+          className="h-10 min-w-0 flex-1 cursor-text px-2.25 text-xl text-w3-input placeholder:text-w3-input/60 hover:text-w3-bright"
+        />
+      </div>
+      <label
+        className={`${PANEL} group/shortcut-check w3-sel-check flex min-h-10 cursor-pointer items-center gap-1.5 pe-2 ps-0.5 text-w3-muted w3-type-counter transition-colors ease-out hover:text-w3-bright has-focus-visible:after:visible`}
+      >
+        <GameCheckbox
+          label={t("gwent.checklist.hideOwned")}
+          checked={hideOwned}
+          onChange={setHideOwned}
+        />
+        {t("gwent.checklist.hideOwned")}
+      </label>
+    </div>
+  );
+}

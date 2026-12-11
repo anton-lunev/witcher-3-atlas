@@ -12,6 +12,7 @@ const EMPTY = {
   floor: undefined,
   quest: undefined,
   start: undefined,
+  card: undefined,
 };
 
 test("valid fields are kept, every key is always present, and the retired layer is dropped", () => {
@@ -20,6 +21,7 @@ test("valid fields are kept, every key is always present, and the retired layer 
   expect(parsed.layer).toBeUndefined();
   expect(parseRegionSearch({})).toEqual(EMPTY);
   expect(Object.keys(parseRegionSearch({})).sort()).toEqual([
+    "card",
     "floor",
     "layer",
     "quest",
@@ -29,6 +31,11 @@ test("valid fields are kept, every key is always present, and the retired layer 
     "x",
     "y",
   ]);
+});
+
+test("a chosen Gwent card is kept by its ID, and anything else is dropped", () => {
+  expect(parseRegionSearch({ card: "fixture_hero" }).card).toBe("fixture_hero");
+  expect(parseRegionSearch({ card: 7 }).card).toBeUndefined();
 });
 
 test("each invalid field is dropped on its own", () => {

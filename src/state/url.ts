@@ -1,6 +1,13 @@
 import { getRouteApi, useRouterState } from "@tanstack/react-router";
 import { Option, Schema } from "effect";
-import { FeatureId, FloorId, QuestId, RegionId, type ObjectiveId } from "../data/schema.ts";
+import {
+  FeatureId,
+  FloorId,
+  GwentCardId,
+  QuestId,
+  RegionId,
+  type ObjectiveId,
+} from "../data/schema.ts";
 import type { Camera } from "../map/camera.ts";
 
 // By ID, not the route object: this file does not import the router, so no cycle forms.
@@ -17,6 +24,8 @@ export const SEARCH_FIELDS = {
   quest: QuestId,
   // A quest-start pin chosen on the map; never together with `sel`.
   start: QuestId,
+  // The Gwent card whose sources the map shows (docs/ui.md §6.21).
+  card: GwentCardId,
 } as const;
 
 export type RegionSearch = {
@@ -56,6 +65,7 @@ export function parseRegionSearch(input: Record<string, unknown>): RegionSearch 
     floor: pick(SEARCH_FIELDS.floor, input["floor"]),
     quest: pick(SEARCH_FIELDS.quest, input["quest"]),
     start: pick(SEARCH_FIELDS.start, input["start"]),
+    card: pick(SEARCH_FIELDS.card, input["card"]),
     layer: undefined,
   };
 }

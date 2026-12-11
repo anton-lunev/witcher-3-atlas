@@ -2228,6 +2228,8 @@ Build 5.0.0.1145604, every region a detail region:
 - **Rewards handed to someone else** (`gwent-reward`): `zoltan` to `q001_academic_book_container` (`bugfixing_phase`), `fringilla`, `natalis` and `isengrim` to `q310_wh_officer` (`q310_pregeels_new`), and `isengrim` to `sq310_zeds_mobster_1` (`sq310_dangerous_game`). `isengrim` and `zoltan` lose their only source; `fringilla` keeps a container and `natalis` another quest reward.
 - **One template's `displayName`** (string 163363) is not in the English table. The player takes the name of its next template, and only names the table has are marked, so the string is not reported.
 
+- **The Gwent cards panel** (`docs/ui.md` section 6.21) lists all 228 cards: Skellige 31, Nilfgaard 42, Monsters 46, Northern Realms 40, Scoia'tael 43, Neutral 26. 174 have a source, 124 their own and 50 only a random reward; 169 of them have a place on the map. `emhyr_silver`, `eredin_silver`, `iorveth` and `natalis` are quest rewards whose quest has no region, and `mysterious_elf` is won from a player with no pin. 54 have no source: 28 have no item (the starter Northern Realms cards, the copper leaders, the GOG cards, `cow_czart`, the transformed vildkaarls and `Crach_an_Craite`), 26 have an item nothing gives (the Skellige clan cards, the gold leaders, `olgierd`, `roach`, `toad`, `zoltan`, `isengrim`, `hjalmar`, `siegfried`, `stennis` and others).
+
 ### Reproduce
 
 ```sh
@@ -2263,13 +2265,15 @@ console.log(coverage.unresolved.filter((row) => row.kind.startsWith("gwent")));
 | `spots` | Where a result opens: per region, every pin (`Pin`), every merchant at its default phase or, when that phase has no place, its first placed alternative (`Merchant`, `sel` `<merchant id>/phase/<n>`), the notable containers that always hold an item and the containers a Gwent card's loot table names (`Container`), and one spot per herb kind at its first plant (`Herb`, with the kind's plant `count`) |
 | `quests` | One row per quest ID, at its first region, placed by its first start that has a point |
 | `items` | One row per item name, its places as spot indexes in three lists by how each gives it: `sold` by the merchants whose stock tables give it, `found` in the notable containers (or the pins that show them) that always hold it, and `picked` from the herbs that give it. Gwent card items are left to `cards` |
-| `cards` | The Gwent cards someone gives: `won` from a player (the paired merchant's spot when the player's pin stands at a merchant, Gwent, Players on the map), `sold` by a merchant, `found` in a container or the pin that shows it, and `quests` that reward it. A card nobody gives is left out |
+| `cards` | The Gwent cards someone gives, each named by its `card` ID: `won` from a player (the paired merchant's spot when the player's pin stands at a merchant, Gwent, Players on the map), `sold` by a merchant, `found` in a container or the pin that shows it, and `quests` that reward it. A card nobody gives is left out |
 | `kinds` | The merchants' trade names, by pin type |
+| `random` | The spots of the players whose game has `randomReward`, the Gwent cards panel's places for a random card (`docs/ui.md` section 6.21); a player at a merchant is the merchant's spot |
 
 - **Nearest named place.** Each spot and quest names the nearest signpost or harbour of its region by horizontal distance (`near`), other than itself. A harbour less than 500 m from a signpost of the same name is the signpost's destination (`docs/ui.md` section 7.6): it gets no spot of its own.
 - **How a place gives a thing** is the list that names it, never the spot's kind: the schema checks that `sold` names only merchants, `found` only containers and pins, `picked` only herbs, and `won` only players and merchants, so the page's "Sold by", "Found in", "Picked at" and "Won from" follow the data.
 - **A container a pin shows** is that pin's spot: a notable container whose first pin is a map pin, such as a treasure hunt's hoard or a bandit camp's chest, gives its items `found` in the pin ("Found in Hidden Treasure").
 - **One character, one spot.** A Gwent player whose pin stands at a merchant of its template is that merchant; the player's pin gets no spot.
+- **A random card** is one whose `origins` name the area `Random`: `card_sources.csv` marks exactly the 52 cards of `GiveMerchantRandomGwintCardToPlayerQuest`'s list that way (51 cards; `fire_elemental` is on the list and also sold). The search file does not repeat them; the page reads the Gwent file's origins and draws every `random` spot.
 - **Positions** are rounded to 0.1 m. A spot without a position (a merchant the game never places) opens its region with the selection only.
 
 ### Counts
@@ -2284,8 +2288,9 @@ Build 5.0.0.1145604, every region a detail region:
 | Quests | 389; 160 have no named place (no start with a point, or no signpost in the region) |
 | Items | 1,329 names, 18,265 places that give one: 17,766 sold, 335 found (133 of them in a pin: 109 treasure hunts, 18 bandit camps, 3 hideouts, 1 each of spoils of war, a boss's treasure and a rescued town), 164 picked; 32 items are picked, 310 found |
 | Gwent cards | 123: 41 won, 75 sold, 8 found, 6 quest rewards |
+| Random-card spots | 76, all merchants: Velen and Novigrad 46, Skellige 29, White Orchard 1 |
 | Coverage row (`search`) | 4,107 found and emitted |
-| File size | 693,179 bytes, 110,449 gzipped (level 9); 114,752 at gzip's default level |
+| File size | 696,009 bytes, 111,192 gzipped (level 9), with `card` and `random` |
 
 ### Reproduce
 
@@ -2300,6 +2305,7 @@ const search = JSON.parse(raw);
 const tally = (values) => Object.fromEntries([...values.reduce((m, v) => m.set(v, (m.get(v) ?? 0) + 1), new Map())]);
 console.log(raw.length, gzipSync(raw, { level: 9 }).length);
 console.log(tally(search.spots.map((spot) => spot._tag)), search.quests.length, search.items.length, search.cards.length);
+console.log(tally(search.random.map((spot) => search.regions[search.spots[spot].region])));
 '
 ```
 

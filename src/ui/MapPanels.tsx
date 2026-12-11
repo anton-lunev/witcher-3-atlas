@@ -14,7 +14,7 @@ import { HEADER_LINE, PANEL } from "./classes.ts";
 
 // The panels below 64 rem: one top row over the map, and the card, journal and filters as tabs in a
 // bottom sheet (upright) or a side panel (turned), docs/ui.md section 9.4.
-export type PanelTab = "card" | "quests" | "filters";
+export type PanelTab = "card" | "quests" | "filters" | "gwent";
 
 // Section 9.4: the peek shows the handle and the tabs, as --spacing-w3-sheet-peek.
 export const PEEK: SnapPoint = "6.5rem";
@@ -89,6 +89,8 @@ export function PanelTabs(props: {
   readonly card: ReactNode;
   readonly quests: ReactNode;
   readonly filters: ReactNode;
+  // Absent when the atlas has no Gwent cards.
+  readonly gwent?: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   // The negative margin and padding leave room for a focused row's outline inside the scroller.
@@ -124,6 +126,11 @@ export function PanelTabs(props: {
         >
           <span className="truncate">{t("filters.heading")}</span>
         </TabsTab>
+        {props.gwent === undefined ? null : (
+          <TabsTab value="gwent" className={TAB} onClick={() => props.onValueChange("gwent")}>
+            <span className="truncate">{t("gwent.checklist.tab")}</span>
+          </TabsTab>
+        )}
       </TabsList>
       {props.card === undefined ? null : (
         <TabsPanel value="card" keepMounted className={scroll} onFocus={props.onPanelFocus}>
@@ -141,6 +148,11 @@ export function PanelTabs(props: {
       <TabsPanel value="filters" keepMounted className={scroll} onFocus={props.onPanelFocus}>
         {props.filters}
       </TabsPanel>
+      {props.gwent === undefined ? null : (
+        <TabsPanel value="gwent" className={scroll} onFocus={props.onPanelFocus}>
+          {props.gwent}
+        </TabsPanel>
+      )}
     </Tabs>
   );
 }
