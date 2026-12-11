@@ -12,6 +12,7 @@ import { knownBestiaryAtom, saveBestiaryAtom } from "../saves/save-view.ts";
 import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { ItemTipsProvider } from "../ui/ItemList.tsx";
+import { ROW_BUTTON } from "../items/browse-row.tsx";
 import { PANEL, PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
 import { entryLevel, entryName, type BestiaryIndex, type LevelRange } from "./model.ts";
 import { MonsterEntry } from "./MonsterEntry.tsx";
@@ -102,7 +103,7 @@ export function MonsterView(props: {
             return (
               <Button
                 key={listed.id}
-                className={`${TEXT_BUTTON} min-h-10 text-start`}
+                className={`${ROW_BUTTON} flex-col items-start gap-0`}
                 aria-label={t("monster.view.region", { name, spawns })}
                 render={
                   <Link
@@ -112,8 +113,8 @@ export function MonsterView(props: {
                   />
                 }
               >
-                <span>{name}</span>
-                <span className="text-w3-sub">{spawns}</span>
+                <span className="w3-type-row text-w3-text">{name}</span>
+                <span className="text-w3-sub w3-type-counter">{spawns}</span>
               </Button>
             );
           })}

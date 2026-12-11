@@ -157,3 +157,14 @@ test("the filters stay through a visit to another region's view", async () => {
   await expect.element(row(wolf)).toBeVisible();
   expect(row(en.monster.browse.unnamed).query()).toBeNull();
 });
+
+test("a region link in the view stacks its name over its count on one left edge, as the item view's do", async () => {
+  await openApp(`/fixture-land?monster=${WOLF}`);
+  const view = page.getByRole("region", { name: heading(wolf) });
+  const link = view.getByRole("link", { name: /^Other Land, / });
+  await expect.element(link).toBeVisible();
+  await document.fonts.ready;
+  const [name, count] = [...link.element().children].map((each) => each.getBoundingClientRect());
+  expect(Math.abs(name!.left - count!.left)).toBeLessThanOrEqual(0.5);
+  expect(count!.top).toBeGreaterThanOrEqual(name!.bottom - 0.5);
+});
