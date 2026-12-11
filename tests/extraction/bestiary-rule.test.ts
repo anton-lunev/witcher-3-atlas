@@ -6,12 +6,14 @@ import {
   parseKillRule,
   readAbilityLevels,
   readKillRules,
+  readQuestLevels,
   readTemplateFacts,
   type TemplateInputs,
 } from "../../tools/extract/bestiary-rule.ts";
 import { entriesByTemplate, readBestiary } from "../../tools/extract/bestiary.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import {
+  ALPHA_WOLF,
   BANDIT,
   BAT,
   BAT_GUID,
@@ -19,6 +21,7 @@ import {
   GHOST,
   HOUND_CONTRACT,
   HOUND_GUID,
+  SPIRIT_WOLF,
   WOLF_GUID,
   WOLF_JOURNAL,
   WOLF_LVL1,
@@ -148,9 +151,19 @@ test("a template joins its entry: the entry's own template first, then the rule"
     ),
   );
   const join = createMonsterJoin(game, readKillRules(game), sources.byJournal, byTemplate);
-  expect(join(WOLF_LVL1)).toEqual({ entry: WOLF_GUID, by: "rule", ruleEntry: undefined, level: 5 });
-  expect(join(WOLF_LVL2)).toEqual({ entry: WOLF_GUID, by: "rule", ruleEntry: undefined, level: 9 });
-  expect(join(HOUND_CONTRACT)).toEqual({
+  expect(join(WOLF_LVL1)).toMatchObject({
+    entry: WOLF_GUID,
+    by: "rule",
+    ruleEntry: undefined,
+    level: 5,
+  });
+  expect(join(WOLF_LVL2)).toMatchObject({
+    entry: WOLF_GUID,
+    by: "rule",
+    ruleEntry: undefined,
+    level: 9,
+  });
+  expect(join(HOUND_CONTRACT)).toMatchObject({
     entry: HOUND_GUID,
     by: "template",
     ruleEntry: WOLF_GUID,
@@ -170,11 +183,40 @@ test("an entry that is not shipped joins nothing; its own template falls back to
     entriesByTemplate(sources),
     (entry) => entry !== HOUND_GUID && entry !== BAT_GUID,
   );
-  expect(join(HOUND_CONTRACT)).toEqual({
+  expect(join(HOUND_CONTRACT)).toMatchObject({
     entry: WOLF_GUID,
     by: "rule",
     ruleEntry: undefined,
     level: 12,
   });
   expect(join(BAT)).toBeUndefined();
+});
+
+test("a level set outside the template: by an initializer, by a quest, or by a quest at run time", () => {
+  const sources = readBestiary(game);
+  const join = createMonsterJoin(
+    game,
+    readKillRules(game),
+    sources.byJournal,
+    entriesByTemplate(sources),
+  );
+  // An initializer replaces the template level, or adds to it, before the bonuses.
+  expect(join(WOLF_LVL2)?.levelWith({ _tag: "Set", level: 12 })).toBe(14);
+  expect(join(WOLF_LVL2)?.levelWith({ _tag: "Add", level: 2 })).toBe(11);
+  // Upscaled to the player by a quest: unknown until it runs, whatever an initializer says.
+  expect(join(SPIRIT_WOLF)).toMatchObject({ entry: WOLF_GUID, level: undefined });
+  expect(join(SPIRIT_WOLF)?.levelWith({ _tag: "Set", level: 12 })).toBeUndefined();
+  // Set by a quest, which runs after the spawn, so an initializer gives way.
+  expect(join(ALPHA_WOLF)).toMatchObject({ entry: WOLF_GUID, level: 20 });
+  expect(join(ALPHA_WOLF)?.levelWith({ _tag: "Set", level: 4 })).toBe(20);
+});
+
+test("the quests' level calls by NPC tag; two levels for one tag read as run time", () => {
+  expect(readQuestLevels(game)).toEqual(
+    new Map([
+      ["fixture_wolf_spirit", { _tag: "Runtime" }],
+      ["fixture_wolf_alpha", { _tag: "Set", level: 20 }],
+      ["fixture_wolf_feral", { _tag: "Runtime" }],
+    ]),
+  );
 });

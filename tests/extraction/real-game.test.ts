@@ -20,7 +20,11 @@ import { isMapped, worldToFloor } from "../../src/interiors/model.ts";
 import { markersOf } from "../../src/quests/model.ts";
 import { createCollectibleCollector, hiddenLayerGroups } from "../../tools/extract/collectibles.ts";
 import { entriesByTemplate, readBestiary } from "../../tools/extract/bestiary.ts";
-import { createMonsterJoin, readKillRules } from "../../tools/extract/bestiary-rule.ts";
+import {
+  createMonsterJoin,
+  readKillRules,
+  readQuestLevels,
+} from "../../tools/extract/bestiary-rule.ts";
 import { RawValue } from "../../tools/extract/cr2w-values.ts";
 import { parseResource } from "../../tools/extract/cr2w.ts";
 import { pinFeature, pinNameKey } from "../../tools/extract/features.ts";
@@ -252,6 +256,14 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     );
     expect(scan.joins.size).toBe(832);
     expect(new Set([...scan.joins.values()].map(({ entry }) => entry)).size).toBe(119);
+    // docs/data-sources.md, Bestiary, Level: the quests' level calls by NPC tag.
+    expect(readQuestLevels(game)).toEqual(
+      new Map([
+        ["mq1060_evil_spirit", { _tag: "Runtime" }],
+        ["rosa", { _tag: "Set", level: 10 }],
+        ["lugos", { _tag: "Set", level: 31 }],
+      ]),
+    );
   });
 
   test("monster spawns of every region", { timeout: 900_000 }, () => {

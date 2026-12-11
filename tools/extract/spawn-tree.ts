@@ -49,6 +49,17 @@ export interface Slot {
   readonly end: number;
 }
 
+// What a creature entry's level initializer does (encounterInitializers.ws): `SetLevel(level)`, or
+// `SetLevel(GetLevel() + level)`.
+export type LevelChange =
+  | { readonly _tag: "Set"; readonly level: number }
+  | { readonly _tag: "Add"; readonly level: number };
+
+const LEVEL_INITIALIZERS: ReadonlyMap<string, LevelChange["_tag"]> = new Map([
+  ["ISpawnSetNPCLevelInitializer", "Set"],
+  ["ISpawnAddNPCLevelInitializer", "Add"],
+]);
+
 // One place in a spawn tree or timetable where a creature is put to work.
 export interface Occurrence {
   readonly conditions: ReadonlyArray<MerchantCondition>;
@@ -56,6 +67,20 @@ export interface Occurrence {
   readonly apTags: ReadonlyArray<string>;
   // Layers a community action names, in depot path form; empty for an encounter.
   readonly layers: ReadonlyArray<string>;
+  // The creature entry's level initializer, the last when it has several, as they run in order.
+  readonly level?: LevelChange | undefined;
+}
+
+function levelChangeOf(file: Resource, chunk: Cr2wChunk): LevelChange | undefined {
+  let change: LevelChange | undefined;
+  for (const index of handlesIn(chunk.properties["initializers"], [])) {
+    const initializer = file.chunks[index];
+    const tag =
+      initializer === undefined ? undefined : LEVEL_INITIALIZERS.get(initializer.className);
+    if (initializer === undefined || tag === undefined) continue;
+    change = { _tag: tag, level: chunkFields(file, initializer).finite("level") ?? 0 };
+  }
+  return change;
 }
 
 // A wanted creature of a spawn tree with its occurrences in tree order.
@@ -295,11 +320,13 @@ export function walkSpawnTree(
           const key = `${name}\u0000${definition.spawnTree ?? ""}`;
           const entry = found.get(key) ?? { name, definition, occurrences: [] };
           found.set(key, entry);
+          const level = levelChangeOf(file, chunk);
           entry.occurrences.push({
             conditions: context.conditions,
             slot: context.slot,
             apTags: [...new Set([...context.inherited, ...actionPointTags(file, [chunk.index])])],
             layers: [],
+            ...(level === undefined ? {} : { level }),
           });
         } else {
           children(context);
