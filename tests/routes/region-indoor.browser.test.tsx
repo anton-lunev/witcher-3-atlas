@@ -498,10 +498,14 @@ test("a plan an entrance drew hides when a click on the empty map clears the sel
 test("a plan an entrance drew hides when a place outside it is selected, and Back brings both back", async () => {
   await open("/fixture-land?x=100&y=50&res=4");
   await chooseMouth();
+  const atMouth = param("x");
   await field().fill("crossing");
   await expect.element(resultOption("Fixture Crossing")).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => param("sel")).toBe(CROSSING);
+  // The move to the crossing writes its camera when it lands; Back before that would land it on
+  // the entrance's entry, as a player's Back mid-move does.
+  await expect.poll(() => param("x"), { timeout: 3000 }).not.toBe(atMouth);
   expect(param("floor")).toBeNull();
   await expect.element(planDrawn()).not.toBeInTheDocument();
   // Clearing replaces the entry, so Back returns to the entrance's: its selection and its plan.

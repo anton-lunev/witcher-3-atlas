@@ -28,9 +28,11 @@ export function sameCamera(a: Camera, b: Camera): boolean {
   return a.x === b.x && a.y === b.y && a.res === b.res;
 }
 
-// A view that already reads as `camera` stays put: the URL echo must not snap it.
+// A view that already reads as `camera` stays put: the URL echo must not snap it. A camera from
+// elsewhere (Back) stops a running move, whose last frame would otherwise win and be written back.
 export function applyCamera(view: View, camera: Camera): void {
   if (sameCamera(readCamera(view), camera)) return;
+  view.cancelAnimations();
   view.setCenter([camera.x, camera.y]);
   view.setResolution(camera.res);
 }
