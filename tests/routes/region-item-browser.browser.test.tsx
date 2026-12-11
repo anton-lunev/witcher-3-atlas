@@ -7,7 +7,7 @@ import type BaseLayer from "ol/layer/Base";
 import type VectorLayer from "ol/layer/Vector";
 import type Cluster from "ol/source/Cluster";
 import { afterEach, beforeEach, expect, type MockInstance, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import { AtlasEntry, SearchFile, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
@@ -77,6 +77,46 @@ const MANY_FILES: Readonly<Record<string, unknown>> = {
       ...extra.map((nameStringId) => ({ ...coin, nameStringId })),
     ],
     itemLabels: labels,
+  },
+};
+// Above the bound, and with a second region, Other Land, where a smith sells the moss too.
+const many = MANY_FILES[SEARCH] as typeof encoded;
+const mossAt = many.items.findIndex((item) => item.nameStringId === MOSS);
+const AGENT_FILES: Readonly<Record<string, unknown>> = {
+  ...MANY_FILES,
+  "/atlas.json": {
+    ...Schema.encodeSync(AtlasEntry)(atlas),
+    regions: [
+      ...Schema.encodeSync(AtlasEntry)(atlas).regions,
+      {
+        id: "other-land",
+        manifest: "data/regions/other-land/manifest.aaaaaaaaaaaaaaaa.json",
+        nameStringIds: ["9000990"],
+      },
+    ],
+  },
+  [STRINGS]: {
+    ...(MANY_FILES[STRINGS] as object),
+    strings: { ...(MANY_FILES[STRINGS] as { strings: object }).strings, "9000990": "Other Land" },
+  },
+  [SEARCH]: {
+    ...many,
+    regions: [...many.regions, "other-land"],
+    spots: [
+      ...many.spots,
+      {
+        _tag: "Merchant",
+        region: many.regions.length,
+        sel: "other-land/Herbalist/herbalist",
+        pinType: "Herbalist",
+        kinds: ["Herbalist"],
+        x: 5,
+        y: 5,
+      },
+    ],
+    items: many.items.map((item, at) =>
+      at === mossAt ? { ...item, sold: [...item.sold, many.spots.length] } : item,
+    ),
   },
 };
 
@@ -234,23 +274,29 @@ test("above the bound Show on map is disabled and says why", async () => {
   await expect.element(button).not.toHaveAttribute("aria-disabled");
 });
 
-test("an agent reaches every control of the tab, each named once", async () => {
+test("an agent reaches every control of the tab and of the set view, each named once", async () => {
+  serve(AGENT_FILES);
   await openRegion("/fixture-land");
-  await agent.act({ steps: [{ ref: en.layout.choose, action: "setValue", args: ["items"] }] });
+  const act = async (ref: string, action: string, args?: Array<unknown>) => {
+    const result = await agent.act({
+      steps: [{ ref, action, ...(args === undefined ? {} : { args }) }],
+    });
+    expect(result.ok, result.error?.message).toBe(true);
+  };
+  const labels = () =>
+    agent
+      .snapshot()
+      .filter((entry) => entry.offPage !== true)
+      .map((entry) => entry.label ?? "");
+  const unique = () => {
+    const named = labels().filter((label) => label !== "");
+    expect(named.filter((label, at) => named.indexOf(label) !== at)).toEqual([]);
+  };
+  await act(en.layout.choose, "setValue", ["items"]);
   await expect.element(panel()).toBeVisible();
-  await expect.element(panel().getByText(count(5))).toBeVisible();
-  const result = await agent.act({
-    steps: [
-      { ref: en.items.browse.category, action: "setValue", args: ["alchemy_ingredient"] },
-      { ref: en.items.browse.filter, action: "setValue", args: ["moss"] },
-    ],
-  });
-  expect(result.ok, result.error?.message).toBe(true);
-  await expect.poll(rowNames).toEqual(["Fixture Moss"]);
-  const labels = agent
-    .snapshot()
-    .filter((entry) => entry.offPage !== true)
-    .map((entry) => entry.label);
+  const total = 5 + MAP_ITEMS_MAX;
+  await expect.element(panel().getByText(count(total))).toBeVisible();
+  const more = fill(en.items.browse.more_other, { formatted: 5, left: 5 });
   for (const label of [
     en.items.browse.filter,
     en.items.browse.category,
@@ -260,23 +306,58 @@ test("an agent reaches every control of the tab, each named once", async () => {
     en.items.browse.levelFrom,
     en.items.browse.levelTo,
     en.items.browse.showOnMap,
-    fill(en.items.browse.choose, { name: "Fixture Moss" }),
   ]) {
-    expect(labels, `${label} is missing from the snapshot`).toContain(label);
+    expect(labels(), `${label} is missing from the snapshot`).toContain(label);
   }
-  const named = labels.filter((label) => label !== undefined && label !== "");
-  expect(named.filter((label, at) => named.indexOf(label) !== at)).toEqual([]);
-  const shown = await agent.act({
-    steps: [{ ref: en.items.browse.showOnMap, action: "press" }],
-  });
-  expect(shown.ok, shown.error?.message).toBe(true);
+  // After a hundred rows the snapshot stops; the agent finds the button by query.
+  const found = await agent.query({ text: "Show 5 more" });
+  expect(Array.isArray(found) ? found.map((entry) => entry.label) : found).toEqual([more]);
+  unique();
+  await act(more, "press");
+  await expect.poll(() => rowNames().length).toBe(total);
+  await act(en.items.browse.category, "setValue", ["alchemy_ingredient"]);
+  await act(en.items.browse.filter, "setValue", ["moss"]);
+  await expect.poll(rowNames).toEqual(["Fixture Moss"]);
+  const moss = fill(en.items.browse.choose, { name: "Fixture Moss" });
+  expect(labels()).toContain(moss);
+  unique();
+  await act(en.items.browse.showOnMap, "press");
   await expect.poll(() => param("items")).toBe(JSON.stringify([Number(MOSS)]));
+  // The set view: Clear, fit, the other region and each shown item, once each.
   const heading = fill(en.items.set.heading_one, { formatted: 1 });
-  const closed = await agent.act({
-    steps: [{ ref: fill(en.items.closeLabel, { heading }), action: "press" }],
+  const other = fill(en.items.regionLabel, {
+    region: "Other Land",
+    summary: fill(en.search.soldByCount_one, { formatted: 1 }),
   });
-  expect(closed.ok, closed.error?.message).toBe(true);
+  const own = [fill(en.items.closeLabel, { heading }), en.items.fit, other, moss];
+  await expect.poll(labels).toContain(other);
+  for (const label of own)
+    expect(labels(), `${label} is missing from the snapshot`).toContain(label);
+  unique();
+  await act(en.items.fit, "press");
+  await act(moss, "press");
+  await expect.poll(() => param("item")).toBe(MOSS);
+  expect(param("items")).toBeNull();
+  history.back();
+  await expect.poll(() => param("items")).toBe(JSON.stringify([Number(MOSS)]));
+  await expect.poll(labels).toContain(other);
+  await act(other, "press");
+  await expect.poll(() => location.pathname).toBe("/other-land");
+  expect(param("items")).toBe(JSON.stringify([Number(MOSS)]));
+});
+
+test("Escape leaves the set view for the tab as it was", async () => {
+  await openRegion("/fixture-land");
+  await openTab();
+  await choose(en.items.browse.category, "Alchemy Ingredient");
+  await panel().getByRole("button", { name: en.items.browse.showOnMap }).click();
+  const heading = fill(en.items.set.heading_other, { formatted: 2 });
+  await expect.element(page.getByRole("heading", { name: heading })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
   await expect.poll(() => param("items")).toBeNull();
+  await expect.element(panel()).toBeVisible();
+  await expect.poll(rowNames).toEqual(["Fixture Moss", "Fixture Root"]);
+  expect(highlighted()).toEqual([]);
 });
 
 test("on a phone the Items tab opens a row's view over the lowered sheet", async () => {

@@ -590,7 +590,7 @@ function RegionPage(): ReactNode {
     snap,
     shownTab,
     search.item,
-    itemNames?.length,
+    itemNames?.join(","),
   ].join(" ");
   const keptCause = `${search.sel} ${panelKey}`;
   // What sizes the panels over the map, for the plan in focus: the data that fills them included.

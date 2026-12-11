@@ -22,7 +22,7 @@ import {
   successOf,
   useOptionalDataAtom,
 } from "../data/atlas-data.ts";
-import { namedItemText, textOf } from "../data/names.ts";
+import { textOf } from "../data/names.ts";
 import type {
   Expansion,
   ItemSetTag,
@@ -37,6 +37,7 @@ import { TEXT_BUTTON } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import {
   ALL_CATEGORIES,
+  type BrowseCategory,
   type BrowseFilters,
   type BrowseRow,
   LEVEL_MAX,
@@ -96,8 +97,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
       </Shell>
     );
   }
-  const nameOf = (id: StringId) => namedItemText(props.strings, id);
-  const rows = browseRows(file, filters, nameOf, i18n.language);
+  const rows = browseRows(file, filters, props.strings, i18n.language);
   const shown = rows.slice(0, pages * ROWS_PER_PAGE);
   const left = rows.length - shown.length;
   const update = (patch: Partial<BrowseFilters>) => setFilters({ ...filters, ...patch });
@@ -129,7 +129,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
       {rows.length === 0 ? (
         <p className="text-w3-body w3-type-body">{t("items.browse.none")}</p>
       ) : (
-        <ul className="grid gap-0.5 [content-visibility:auto]">
+        <ul className="grid gap-0.5">
           {shown.map((row) => (
             <li key={row.item.nameStringId} className="contents">
               <Row
@@ -217,7 +217,7 @@ function Row(props: {
       aria-label={t("items.browse.choose", { name })}
       aria-current={props.current ? "true" : undefined}
       onClick={() => props.onChoose(item.nameStringId)}
-      className="w3-sel-map flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-2 px-1 py-0.5 text-start transition-colors ease-out odd:bg-w3-row hover:bg-w3-row-hover aria-[current=true]:bg-w3-row-pressed"
+      className="w3-sel-map flex min-h-11 w-full [contain-intrinsic-size:auto_3rem] [content-visibility:auto] min-w-0 cursor-pointer items-center gap-2 px-1 py-0.5 text-start transition-colors ease-out odd:bg-w3-row hover:bg-w3-row-hover aria-[current=true]:bg-w3-row-pressed"
     >
       <ItemIcon icon={item.icon} />
       <span className="grid min-w-0">
@@ -264,6 +264,75 @@ function kindCounts(file: SearchFile, item: SearchItem, t: T, language: string):
   ];
 }
 
+// The atlas's own word for a category or rarity whose game word the data lacks.
+function categoryName(category: BrowseCategory, t: T): string {
+  switch (category) {
+    case "steelsword":
+      return t("items.browse.categoryName.steelsword");
+    case "silversword":
+      return t("items.browse.categoryName.silversword");
+    case "secondary":
+      return t("items.browse.categoryName.secondary");
+    case "crossbow":
+      return t("items.browse.categoryName.crossbow");
+    case "bolt":
+      return t("items.browse.categoryName.bolt");
+    case "armor":
+      return t("items.browse.categoryName.armor");
+    case "gloves":
+      return t("items.browse.categoryName.gloves");
+    case "pants":
+      return t("items.browse.categoryName.pants");
+    case "boots":
+      return t("items.browse.categoryName.boots");
+    case "upgrade":
+      return t("items.browse.categoryName.upgrade");
+    case "crafting_schematic":
+      return t("items.browse.categoryName.crafting_schematic");
+    case "alchemy_recipe":
+      return t("items.browse.categoryName.alchemy_recipe");
+    case "potion":
+      return t("items.browse.categoryName.potion");
+    case "oil":
+      return t("items.browse.categoryName.oil");
+    case "petard":
+      return t("items.browse.categoryName.petard");
+    case "crafting_ingredient":
+      return t("items.browse.categoryName.crafting_ingredient");
+    case "alchemy_ingredient":
+      return t("items.browse.categoryName.alchemy_ingredient");
+    case "edibles":
+      return t("items.browse.categoryName.edibles");
+    case "book":
+      return t("items.browse.categoryName.book");
+    case "dye":
+      return t("items.browse.categoryName.dye");
+    case "mask":
+      return t("items.browse.categoryName.mask");
+    case "key":
+      return t("items.browse.categoryName.key");
+    case "junk":
+      return t("items.browse.categoryName.junk");
+    case "misc":
+      return t("items.browse.categoryName.misc");
+  }
+}
+
+function qualityName(quality: number, t: T): string {
+  switch (quality) {
+    case 2:
+      return t("items.browse.qualityName.2");
+    case 3:
+      return t("items.browse.qualityName.3");
+    case 4:
+      return t("items.browse.qualityName.4");
+    case 5:
+      return t("items.browse.qualityName.5");
+    default:
+      return t("items.browse.qualityName.1");
+  }
+}
+
 function schoolName(tag: ItemSetTag, t: T): string {
   switch (tag) {
     case "GryphonSet":
@@ -308,14 +377,17 @@ function Tools(props: {
   const word = (id: StringId) => textOf(props.strings, id);
   const categories = [
     { value: ALL_CATEGORIES, label: t("items.browse.allCategories") },
-    ...browseCategories(file, word).map(({ category, name }) => ({ value: category, label: name })),
+    ...browseCategories(file, word).map(({ category, name }) => ({
+      value: category,
+      label: name ?? categoryName(category, t),
+    })),
   ];
   const rarities = file.itemLabels?.rarity ?? [];
   const qualities = [
     { value: "any", label: t("items.browse.anyQuality") },
     ...rarities.map(({ quality, nameStringId }) => ({
       value: String(quality),
-      label: word(nameStringId) ?? String(quality),
+      label: word(nameStringId) ?? qualityName(quality, t),
     })),
   ];
   const schools = heldSets(file).map((tag) => ({ value: tag, label: schoolName(tag, t) }));

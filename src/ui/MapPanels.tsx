@@ -24,7 +24,7 @@ const SNAP_POINTS: Array<SnapPoint> = [PEEK, HALF, 1];
 
 const ICON_BUTTON = `${PANEL} w3-sel-map grid size-12 shrink-0 cursor-pointer place-items-center text-w3-muted transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright`;
 // The game menu's tab: its label colour at rest, its band and a black label when selected, no pulse
-// and equal widths, so a change of tab moves nothing (docs/ui.md section 12).
+// and widths from the labels, not the selection, so a change of tab moves nothing (docs/ui.md section 12).
 const TAB =
   "w3-tab flex h-10 pointer-coarse:h-11 min-w-0 flex-auto cursor-pointer items-center justify-center px-2 pt-px text-w3-arrow-tab w3-type-tab transition-colors ease-out not-aria-selected:hover:bg-w3-row-hover not-aria-selected:hover:text-w3-bright aria-selected:text-black";
 const TAB_LIST = `${PANEL} flex shrink-0 gap-1 p-1`;

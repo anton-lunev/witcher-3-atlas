@@ -6,7 +6,9 @@ import {
   type SearchFile,
   type SearchItem,
   type StringId,
+  type StringsFile,
 } from "../data/schema.ts";
+import { namedItemText } from "../data/names.ts";
 import { baseOf } from "../gwent/checklist.ts";
 import { matchesFilter } from "../quests/model.ts";
 import { type ItemSources, type Source, type SourceHow, findSources } from "./sources.ts";
@@ -21,7 +23,7 @@ export const LEVEL_MAX = 100;
 // The categories the tab names, in the game inventory's order (docs/ui.md section 6.25). Every
 // other category, whose game word is missing, repeated or a sentence, is listed under "misc",
 // whose word is the game's "Other".
-export const CATEGORY_ORDER: ReadonlyArray<string> = [
+export const CATEGORY_ORDER = [
   "steelsword",
   "silversword",
   "secondary",
@@ -45,11 +47,14 @@ export const CATEGORY_ORDER: ReadonlyArray<string> = [
   "mask",
   "key",
   "junk",
-];
+] as const;
 export const OTHER_CATEGORY = "misc";
+export type BrowseCategory = (typeof CATEGORY_ORDER)[number] | typeof OTHER_CATEGORY;
 
-export const browseCategory = (category: string | undefined): string =>
-  category !== undefined && CATEGORY_ORDER.includes(category) ? category : OTHER_CATEGORY;
+const isListed = (category: string): category is (typeof CATEGORY_ORDER)[number] =>
+  (CATEGORY_ORDER as ReadonlyArray<string>).includes(category);
+export const browseCategory = (category: string | undefined): BrowseCategory =>
+  category !== undefined && isListed(category) ? category : OTHER_CATEGORY;
 
 // The school sets first, in the tab's order, then the other set tags.
 export const SET_ORDER: ReadonlyArray<ItemSetTag> = [
@@ -114,11 +119,41 @@ export function matchesQuality(item: SearchItem, choice: QualityChoice): boolean
   return (item.quality ?? 1) === Number(choice);
 }
 
+const collators = new Map<string, Intl.Collator>();
+const collatorOf = (language: string | undefined): Intl.Collator => {
+  const key = language ?? "";
+  const known = collators.get(key) ?? new Intl.Collator(language);
+  collators.set(key, known);
+  return known;
+};
+
+interface LastRows {
+  readonly strings: StringsFile | undefined;
+  readonly key: string;
+  readonly rows: ReadonlyArray<BrowseRow>;
+}
+const lastRows = new WeakMap<SearchFile, LastRows>();
+
 // The listed items, sorted (docs/ui.md section 6.25). A nameless item has no row: it has no view.
+// The last result is kept per file, so a render that changes no filter does not refilter.
 export function browseRows(
   file: SearchFile,
   filters: BrowseFilters,
-  nameOf: (id: StringId) => string | undefined,
+  strings: StringsFile | undefined,
+  language: string | undefined,
+): ReadonlyArray<BrowseRow> {
+  const key = `${language ?? ""} ${JSON.stringify(filters)}`;
+  const last = lastRows.get(file);
+  if (last !== undefined && last.strings === strings && last.key === key) return last.rows;
+  const rows = sortedRows(file, filters, strings, language);
+  lastRows.set(file, { strings, key, rows });
+  return rows;
+}
+
+function sortedRows(
+  file: SearchFile,
+  filters: BrowseFilters,
+  strings: StringsFile | undefined,
   language: string | undefined,
 ): ReadonlyArray<BrowseRow> {
   const rows = file.items.flatMap((item): ReadonlyArray<BrowseRow> => {
@@ -127,11 +162,11 @@ export function browseRows(
     if (filters.expansion !== "all" && (item.expansion ?? "base") !== filters.expansion) return [];
     if (!matchesQuality(item, filters.quality)) return [];
     if (!matchesLevel(item, filters.levelFrom, filters.levelTo)) return [];
-    const name = nameOf(item.nameStringId);
+    const name = namedItemText(strings, item.nameStringId);
     if (name === undefined || !matchesFilter(name, filters.text)) return [];
     return [{ item, name }];
   });
-  const collator = new Intl.Collator(language);
+  const collator = collatorOf(language);
   const byName = (one: BrowseRow, other: BrowseRow) => collator.compare(one.name, other.name);
   if (filters.sort === "name") return rows.toSorted(byName);
   return rows.toSorted((one, other) => {
@@ -142,17 +177,18 @@ export function browseRows(
   });
 }
 
-// The categories the file's items hold, in the tab's order, each with its game word.
+// The categories the file's items hold, in the tab's order, each with its game word if it has one.
 export function browseCategories(
   file: SearchFile,
   wordOf: (id: StringId) => string | undefined,
-): ReadonlyArray<{ readonly category: string; readonly name: string }> {
+): ReadonlyArray<{ readonly category: BrowseCategory; readonly name: string | undefined }> {
   const held = new Set(file.items.map(({ category }) => browseCategory(category)));
-  return [...CATEGORY_ORDER, OTHER_CATEGORY].flatMap((category) => {
+  const order: ReadonlyArray<BrowseCategory> = [...CATEGORY_ORDER, OTHER_CATEGORY];
+  return order.flatMap((category) => {
     if (!held.has(category)) return [];
     const word = file.itemLabels?.categories.find((each) => each.category === category);
     const name = word === undefined ? undefined : wordOf(word.nameStringId);
-    return [{ category, name: name ?? category }];
+    return [{ category, name }];
   });
 }
 
@@ -172,17 +208,15 @@ export interface SetSources extends ItemSources {
   readonly given: ReadonlyMap<number, ReadonlyArray<GivenThing>>;
 }
 
-const bySets = new WeakMap<SearchFile, Map<string, SetSources>>();
+const lastSet = new WeakMap<SearchFile, { readonly key: string; readonly sources: SetSources }>();
 
 // The places of several items at once (docs/ui.md section 6.25): each item's own places and those
-// of the diagrams and formulae that craft it, one source per place and way it gives. Cached per
-// file and list, so the map's layer keeps its pins.
+// of the diagrams and formulae that craft it, one source per place and way it gives. The last list
+// is kept per file, so the map's layer keeps its pins.
 export function setSources(file: SearchFile, names: ReadonlyArray<StringId>): SetSources {
   const key = names.join(",");
-  const cached = bySets.get(file) ?? new Map<string, SetSources>();
-  bySets.set(file, cached);
-  const known = cached.get(key);
-  if (known !== undefined) return known;
+  const known = lastSet.get(file);
+  if (known?.key === key) return known.sources;
   const sources = new Map<string, Source>();
   const given = new Map<number, Array<GivenThing>>();
   const add = (name: StringId, found: ItemSources | undefined) => {
@@ -213,7 +247,7 @@ export function setSources(file: SearchFile, names: ReadonlyArray<StringId>): Se
     quests: [],
     given,
   };
-  cached.set(key, result);
+  lastSet.set(file, { key, sources: result });
   return result;
 }
 

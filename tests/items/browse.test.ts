@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { SearchFile, StringId } from "../../src/data/schema.ts";
+import { SearchFile, StringId, StringsFile } from "../../src/data/schema.ts";
 import {
   NO_FILTERS,
   OTHER_CATEGORY,
@@ -24,6 +24,7 @@ const NAMES: Readonly<Record<string, string>> = {
   "9": "Common item",
 };
 const nameOf = (name: StringId) => NAMES[name];
+const strings = Schema.decodeSync(StringsFile)({ locale: "en", strings: NAMES });
 const merchant = (region: number, sel: string) => ({
   _tag: "Merchant" as const,
   region,
@@ -100,7 +101,7 @@ const file = Schema.decodeSync(SearchFile)({
   },
 });
 const rows = (filters: Partial<typeof NO_FILTERS>) =>
-  browseRows(file, { ...NO_FILTERS, ...filters }, nameOf, "en").map(
+  browseRows(file, { ...NO_FILTERS, ...filters }, strings, "en").map(
     ({ item }) => item.nameStringId,
   );
 
@@ -132,8 +133,9 @@ test("category, quality, school set, expansion and text narrow the rows", () => 
 test("the categories follow the game inventory's order, Other last, named by the game's words", () => {
   expect(browseCategories(file, nameOf)).toEqual([
     { category: "silversword", name: "Silver Sword" },
-    { category: "crafting_schematic", name: "crafting_schematic" },
-    { category: "alchemy_ingredient", name: "alchemy_ingredient" },
+    // A category the game names nowhere has no word here; the tab gives it the atlas's own.
+    { category: "crafting_schematic", name: undefined },
+    { category: "alchemy_ingredient", name: undefined },
     { category: OTHER_CATEGORY, name: "Other" },
   ]);
   expect(heldSets(file)).toEqual(["GryphonSet"]);
