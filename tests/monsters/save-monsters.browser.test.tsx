@@ -230,6 +230,12 @@ test("an item's Dropped by links each placed monster to its view, and Back retur
 test("a monster placed only in another region still links to its view", async () => {
   serve({
     ...WITH_DROPS,
+    [`/${BESTIARY}`]: {
+      ...bestiaryWithDropsJson,
+      entries: bestiaryWithDropsJson.entries.map((each) =>
+        each.id === DROWNER ? { ...each, regions: [{ region: "other-land", spawns: 1 }] } : each,
+      ),
+    },
     [`/data/regions/fixture-land/${MONSTERS}`]: {
       ...monstersJson,
       spawns: monstersJson.spawns.filter(({ id }) => id === WOLVES),
@@ -242,4 +248,6 @@ test("a monster placed only in another region still links to its view", async ()
   await expect.element(drowner).toBeVisible();
   await drowner.click();
   await expect.poll(() => param("monster")).toBe(DROWNER);
+  await expect.element(page.getByText(en.monster.view.noneHere)).toBeVisible();
+  await expect.element(page.getByRole("link", { name: "Other Land, 1 spawn site" })).toBeVisible();
 });

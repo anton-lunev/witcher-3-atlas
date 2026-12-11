@@ -1,11 +1,14 @@
 /// <reference types="@vitest/browser-playwright" />
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
+import i18n from "../../src/i18n/i18n.ts";
+import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { prepare } from "../agent/fixture.ts";
-import { fill, quiet, serve } from "../browser.ts";
-import { BESTIARY_BROWSER_FILES } from "../monsters/browser-fixture.ts";
-import { openApp, restoreUrl } from "../open-app.ts";
+import { prepare, SMITH } from "../agent/fixture.ts";
+import { atRest, fill, quiet, serve } from "../browser.ts";
+import { FULL_ENTRY_FILES } from "../monsters/browser-fixture.ts";
+import { WOLF } from "../monsters/data.ts";
+import { card, field, openApp, restoreUrl } from "../open-app.ts";
 
 // The scale in docs/ui.md §9.6, measured on the real panels to 0.5 px.
 const CONTROL = 40;
@@ -18,9 +21,13 @@ const CONTENT = "h2, h3, p.w3-type-counter, ul";
 
 beforeEach(async () => {
   await prepare();
-  serve(BESTIARY_BROWSER_FILES);
+  serve(FULL_ENTRY_FILES);
 });
-afterEach(() => restoreUrl());
+afterEach(async () => {
+  restoreUrl();
+  if (i18n.language !== "en") await i18n.changeLanguage("en");
+  await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
+});
 
 const box = (element: Element) => element.getBoundingClientRect();
 const near = (actual: number, expected: number, label: string) =>
@@ -53,7 +60,7 @@ const tops = (panel: HTMLElement, from: number) =>
 // A panel's tools are the controls above its first heading, count line or list.
 const toolsOf = (panel: HTMLElement): ReadonlyArray<HTMLElement> => {
   const end = Math.min(Infinity, ...tops(panel, -Infinity));
-  const tool = ".w3-control-size, .w3-frame-input, [role='radiogroup']";
+  const tool = "label:has([role=checkbox]), button, .w3-frame-input, [role=radiogroup]";
   return [...panel.querySelectorAll<HTMLElement>(tool)].filter((element) => {
     const bounds = box(element);
     return bounds.height > 0 && bounds.top < end && element.parentElement?.closest(tool) === null;
@@ -118,7 +125,14 @@ test.each(TABS)(
     const outer = box(panel);
     const tools = toolsOf(panel);
     expect(tools.length).toBeGreaterThan(1);
-    for (const tool of tools) near(box(tool).height, CONTROL, `${tool.textContent} height`);
+    for (const tool of tools) {
+      near(box(tool).height, CONTROL, `${tool.textContent} height`);
+      const label = tool.querySelector("input, [role=radio]") ?? tool;
+      expect(getComputedStyle(label).fontSize).toBe("20px");
+      expect(getComputedStyle(label).textTransform).toBe("none");
+      if (tool.matches(".w3-frame-input"))
+        near(parseFloat(getComputedStyle(label).paddingInlineStart), INSET, "field padding");
+    }
     near(Math.min(...tools.map((tool) => box(tool).left)) - outer.left, INSET, "left inset");
     near(outer.right - Math.max(...tools.map((tool) => box(tool).right)), INSET, "right inset");
     const rows = rowsOf(tools);
@@ -144,13 +158,14 @@ test.each(TABS)(
   },
 );
 
-test("every tab's first tool sits one inset below the panel's top", async () => {
+test("every tab starts one inset below the panel top, including the Filters completion meter", async () => {
   await page.viewport(1440, 900);
   await openApp("/fixture-land");
-  for (const name of TABS.slice(1)) {
+  for (const name of TABS) {
     const panel = await openTab(name);
-    const first = toolsOf(panel)[0];
-    expect(first, name).toBeDefined();
+    const first =
+      name === en.filters.heading ? panel.querySelector('[role="meter"]') : toolsOf(panel)[0];
+    expect(first, name).toBeTruthy();
     near(box(first ?? panel).top - box(panel).top, INSET, `${name} top inset`);
   }
 });
@@ -166,6 +181,9 @@ test("a count line stands one block gap under its tools, at one size and colour 
     if (count === null) continue;
     const style = getComputedStyle(count);
     looks.add(`${style.fontSize} ${style.fontWeight} ${style.color}`);
+    near(box(count).left, box(panel).left + INSET, name);
+    expect(style.fontSize).toBe("20px");
+    expect(style.fontWeight).toBe("400");
     const top = box(count).top;
     const above = toolsOf(panel)
       .map((tool) => box(tool).bottom)
@@ -176,7 +194,7 @@ test("a count line stands one block gap under its tools, at one size and colour 
 });
 
 const controlsShown = (root: ParentNode) =>
-  [...root.querySelectorAll<HTMLElement>(".w3-control-size")].filter(
+  [...root.querySelectorAll<HTMLElement>(".w3-control.w3-frame, .w3-frame-input")].filter(
     (element) => box(element).height > 0,
   );
 
@@ -193,12 +211,16 @@ const expectControls = (root: ParentNode, surface: string) => {
 
 test("an item view's controls are 40 px tall with their caps on the middle", async () => {
   await page.viewport(1440, 900);
-  await openApp("/fixture-land?item=9000901");
-  const heading = fill(en.items.heading, { name: "Fixture Lute Card" });
+  await openApp("/fixture-land?item=9000704");
+  const heading = fill(en.items.heading, { name: "Fixture Coin" });
   await expect.element(page.getByRole("heading", { name: heading })).toBeVisible();
   await quiet();
   await document.fonts.ready;
-  expectControls(document, "item view");
+  const view = page.getByRole("region", { name: heading });
+  await expect.element(view.getByRole("button", { name: en.items.fit })).toBeVisible();
+  expectControls(view.element(), "item view");
+  for (const node of view.element().querySelectorAll("h2,h3,h4"))
+    near(textLeft(node), box(view.element()).left + INSET, node.textContent);
 });
 
 test.each([
@@ -213,4 +235,195 @@ test.each([
   await quiet();
   await document.fonts.ready;
   expectControls(dialog.element(), title);
+});
+
+const textLeft = (node: Element) => {
+  const text = document.createRange();
+  text.selectNodeContents(node);
+  return text.getBoundingClientRect().left;
+};
+
+const sizes = [
+  [1440, 900],
+  [390, 844],
+] as const;
+
+test.each(sizes)("monster headings share one text edge at %i × %i", async (width, height) => {
+  await page.viewport(width, height);
+  await openApp(`/fixture-land?monster=${WOLF}`);
+  const view = page.getByRole("region", {
+    name: fill(en.monster.view.heading, { name: "Fixture Wolf" }),
+  });
+  await expect.element(view.getByRole("heading", { name: en.monster.drops })).toBeVisible();
+  await document.fonts.ready;
+  const headings = view.element().querySelectorAll("h2,h3,h4,h5,h6");
+  expect(headings.length).toBeGreaterThanOrEqual(7);
+  for (const heading of headings) {
+    near(textLeft(heading), box(view.element()).left + INSET, heading.textContent);
+    if (heading.matches("h3,h5,h6")) {
+      near(box(heading.nextElementSibling!).top - box(heading).bottom, RULE, "heading gap");
+      expect(getComputedStyle(heading).fontWeight).toBe("400");
+    }
+  }
+  expectControls(view.element(), "monster view");
+});
+
+test.each(sizes)(
+  "merchant stock starts at the usual place heading at %i × %i",
+  async (width, height) => {
+    await page.viewport(width, height);
+    await openApp(`/fixture-land?sel=${SMITH}`);
+    const stock = card().getByRole("heading", { name: en.catalog.stock });
+    await expect.element(stock).toBeVisible();
+    const usual = card().getByRole("heading", { name: en.catalog.defaultPosition }).element();
+    near(textLeft(stock.element()), textLeft(usual), "stock heading");
+    near(
+      box(stock.element().nextElementSibling!).top - box(stock.element()).bottom,
+      RULE,
+      "stock field",
+    );
+  },
+);
+
+test.each(sizes)(
+  "the framed search list opens and ends on complete rows at %i × %i",
+  async (width, height) => {
+    await page.viewport(width, height);
+    await openApp("/fixture-land");
+    if (width < 1024) await page.getByRole("button", { name: en.layout.openSearch }).click();
+    await field().fill("fixture");
+    const list = page.getByRole("listbox", { name: en.search.results });
+    await expect.element(list).toBeVisible();
+    await document.fonts.ready;
+    await quiet();
+    const popup = list.element();
+    const style = getComputedStyle(popup);
+    expect(style.borderBottomStyle).toBe("solid");
+    near(parseFloat(style.borderBottomWidth), 1, "bottom frame");
+    const frame = box(popup);
+    near(frame.width, box(field().element()).width, "field width");
+    expect(frame.bottom).toBeLessThanOrEqual(height + 0.5);
+    const options = [...popup.querySelectorAll('[role="option"]')];
+    const visible = options.filter((row) => box(row).top < frame.bottom - 1);
+    expect(visible.length).toBeGreaterThanOrEqual(3);
+    near(box(visible.at(-1)!).bottom, frame.bottom - 1, "last visible row");
+    expect(popup.scrollHeight).toBeGreaterThan(popup.clientHeight);
+    popup.scrollTop = popup.scrollHeight;
+    const last = box(options.at(-1)!);
+    near(last.bottom, frame.bottom - 1, "last result");
+    expect(last.top).toBeGreaterThanOrEqual(frame.top + 1);
+  },
+);
+
+test("touch fields, selects and check rows in every tab have room for their labels", async () => {
+  await page.viewport(390, 844);
+  await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  await openApp("/fixture-land");
+  for (const name of [
+    en.filters.heading,
+    en.layout.quests,
+    en.gwent.checklist.tab,
+    en.items.browse.tab,
+    en.monster.browse.tab,
+  ]) {
+    const panel = await openTab(name);
+    const tools = toolsOf(panel);
+    for (const tool of tools) {
+      expect(box(tool).height, tool.textContent).toBeGreaterThanOrEqual(43.5);
+      expect(tool.scrollWidth, tool.textContent).toBeLessThanOrEqual(tool.clientWidth);
+      expect(tool.scrollHeight, tool.textContent).toBeLessThanOrEqual(tool.clientHeight + 2);
+      if (tool.querySelector("input") || tool.matches("[role=combobox]"))
+        near(box(tool).height, 44, name);
+    }
+  }
+});
+
+for (const [width, height, size, budget] of [
+  [1440, 900, 40, 94],
+  [390, 844, 44, 102],
+] as const) {
+  test.each(["en", "ru"] as const)(
+    `Filters fits between its rules in two rows at ${width} px in %s`,
+    async (locale) => {
+      await page.viewport(width, height);
+      if (size === 44)
+        await cdp().send("Emulation.setTouchEmulationEnabled", {
+          enabled: true,
+          maxTouchPoints: 1,
+        });
+      await openApp("/fixture-land");
+      await openTab(en.filters.heading);
+      if (size === 44) {
+        page.getByRole("button", { name: en.layout.handle }).element().focus();
+        await userEvent.keyboard("{End}");
+        await atRest(page.getByRole("dialog", { name: en.layout.panels }).element());
+      }
+      const labels = locale === "ru" ? ru : en;
+      await i18n.changeLanguage(locale);
+      const actions = page.getByRole("button", { name: labels.filters.actions, exact: true });
+      await expect.element(actions).toBeVisible();
+      await quiet();
+      await document.fonts.ready;
+      if (width === 1440) {
+        for (const tab of page.getByRole("tab").elements()) {
+          const label = tab.querySelector("span")!;
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          expect(range.getClientRects().length, tab.textContent).toBeLessThanOrEqual(
+            label.textContent.split(" ").length,
+          );
+        }
+      }
+      const row = actions.element().parentElement!;
+      const toolbar = row.parentElement!;
+      const first = toolbar.firstElementChild!;
+      const top = box(toolbar.previousElementSibling!).bottom;
+      const bottom = box(toolbar).bottom - parseFloat(getComputedStyle(toolbar).borderBottomWidth);
+      near(box(first).top - top, RULE, "completion rule to first row");
+      near(box(first).height, size, "check row");
+      near(box(row).top - box(first).bottom, TOOLS, "tool gap");
+      near(box(row).height, size, "settings row");
+      near(bottom - box(row).bottom, RULE, "settings to rule");
+      near(bottom - top, budget, "toolbar height");
+      const controls = [...toolbar.querySelectorAll("button, label")].filter(
+        (e) => box(e).height > 0 && !e.matches("[role=checkbox]"),
+      );
+      expect(controls).toHaveLength(size === 44 ? 6 : 5);
+      for (const control of controls) {
+        near(box(control).height, size, control.textContent);
+        expect(control.scrollWidth).toBeLessThanOrEqual(control.clientWidth);
+      }
+      await actions.click();
+      for (const name of [
+        labels.filters.showAll,
+        labels.filters.hideAll,
+        labels.filters.reset,
+        labels.filters.hideCounts,
+      ]) {
+        const item = page.getByRole("menuitem", { name, exact: true });
+        await expect.element(item).toBeVisible();
+        near(box(item.element()).height, size, name);
+      }
+      await userEvent.keyboard("{Escape}");
+      await expect.element(actions).toHaveAttribute("aria-expanded", "false");
+      await expect.element(actions).toHaveFocus();
+      await quiet();
+      near(box(actions.element()).top, bottom - RULE - size, "Escape keeps the sheet open");
+    },
+  );
+}
+
+test.each([
+  `monster=${WOLF}`,
+  "item=9000704",
+  `items=${encodeURIComponent(JSON.stringify([9000702, 9000704]))}`,
+])("the landscape side panel provides the only frame around %s", async (query) => {
+  await page.viewport(844, 390);
+  await openApp(`/fixture-land?${query}`);
+  const fit = page.getByRole("button", { name: en.items.fit, exact: true });
+  await expect.element(fit).toBeVisible();
+  const section = fit.element().closest("section")!;
+  const aside = section.closest("aside.w3-glass.w3-frame")!;
+  expect(section.closest(".w3-frame, .w3-glass")).toBe(aside);
+  near(box(section).left - box(aside).left, BLOCK, "side panel inset");
 });

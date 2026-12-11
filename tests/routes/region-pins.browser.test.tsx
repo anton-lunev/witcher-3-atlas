@@ -388,8 +388,8 @@ test("desktop search at 1366 × 768 can overlay the legend and Escape restores i
   await page.viewport(1366, 768);
   serve(LARGE_LEGEND_FILES);
   await open("/fixture-land?x=100&y=50&res=2");
-  const hideAll = page.getByRole("button", { name: en.filters.hideAll, exact: true });
-  await expect.element(hideAll).toBeVisible();
+  const actions = page.getByRole("button", { name: en.filters.actions, exact: true });
+  await expect.element(actions).toBeVisible();
   const grouping = page.getByText(en.filters.groupPins, { exact: true }).element().parentElement!;
   await searchField().fill("fixture");
   const results = page.getByRole("listbox", { name: en.search.results });
@@ -406,7 +406,8 @@ test("desktop search at 1366 × 768 can overlay the legend and Escape restores i
   expect.soft(box.bottom).toBeGreaterThan(grouping.getBoundingClientRect().bottom);
   await userEvent.keyboard("{Escape}");
   await expect.element(results).not.toBeInTheDocument();
-  await hideAll.click();
+  await actions.click();
+  await page.getByRole("menuitem", { name: en.filters.hideAll, exact: true }).click();
   await expect.element(showing(0, 26)).toBeVisible();
 });
 

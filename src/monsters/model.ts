@@ -8,6 +8,7 @@ import type {
   BestiaryFamily,
   BestiaryFile,
   BestiaryId,
+  BestiaryWeakness,
   CountRange,
   ItemCatalogFile,
   ItemId,
@@ -80,6 +81,23 @@ export function familyName(
 ): string | undefined {
   const text = textOf(strings, family.nameStringId);
   return text === undefined ? undefined : plainGameText(text);
+}
+
+const SIGN_LABEL = {
+  Aard: "monster.sign.Aard",
+  Axii: "monster.sign.Axii",
+  Igni: "monster.sign.Igni",
+  Quen: "monster.sign.Quen",
+  Yrden: "monster.sign.Yrden",
+} as const;
+
+export function signName(
+  sign: Extract<BestiaryWeakness, { readonly _tag: "Sign" }>,
+  strings: StringsFile | undefined,
+  t: TFunction,
+): string {
+  const label = textOf(strings, sign.labelStringId);
+  return label === undefined ? t(SIGN_LABEL[sign.sign]) : plainGameText(label);
 }
 
 export function distinctMonsterNames(

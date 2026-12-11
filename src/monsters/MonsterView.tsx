@@ -12,9 +12,9 @@ import { knownBestiaryAtom, saveBestiaryAtom } from "../saves/save-view.ts";
 import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { ItemTipsProvider } from "../ui/ItemList.tsx";
-import { LIST_ACTION, PANEL, PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
+import { LIST_ACTION, PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
 import { entryLevel, entryName, type BestiaryIndex, type LevelRange } from "./model.ts";
-import { MonsterEntry } from "./MonsterEntry.tsx";
+import { MonsterDetails } from "./MonsterDetails.tsx";
 
 export function MonsterView(props: {
   readonly ref: Ref<HTMLElement>;
@@ -25,6 +25,7 @@ export function MonsterView(props: {
   readonly regions: AtlasEntry["regions"];
   readonly strings: StringsFile | undefined;
   readonly localLevel: LevelRange | undefined;
+  readonly onEntry: ((entry: BestiaryId, opener: HTMLElement) => void) | undefined;
   readonly onFit: (() => void) | undefined;
   readonly onCopy: (opener: HTMLElement) => void;
   readonly onClose: () => void;
@@ -64,8 +65,9 @@ export function MonsterView(props: {
   return (
     <section
       ref={props.ref}
+      tabIndex={-1}
       aria-labelledby={headingId}
-      className={`${props.embedded ? PANEL : PANEL_GLASS} grid min-w-0 gap-w3-block p-w3-inset text-w3-body w3-type-counter ${props.className}`}
+      className={`${props.embedded ? "" : PANEL_GLASS} grid min-w-0 gap-w3-block p-w3-inset text-w3-body w3-type-counter ${props.className}`}
     >
       <div className="flex items-start gap-2">
         <div className="grid min-w-0 flex-1">
@@ -82,18 +84,26 @@ export function MonsterView(props: {
           <CloseButton label={t("monster.view.close", { heading })} onClick={props.onClose} />
         </div>
       </div>
-      {props.onFit === undefined ? null : (
-        <div className="flex flex-wrap items-stretch gap-2.5">
-          <Button className={`${TEXT_BUTTON}`} onClick={props.onFit}>
-            {t("monster.view.fit")}
+      {name === undefined ? null : (
+        <div className="flex flex-wrap items-stretch gap-w3-block">
+          <Button
+            className={TEXT_BUTTON}
+            aria-label={t("monster.full.openOf", { name })}
+            disabled={props.onEntry === undefined}
+            onClick={(event) => props.onEntry?.(props.id, event.currentTarget)}
+          >
+            {t("monster.full.open")}
           </Button>
+          {props.onFit === undefined ? null : (
+            <Button className={TEXT_BUTTON} onClick={props.onFit}>
+              {t("monster.view.fit")}
+            </Button>
+          )}
         </div>
       )}
       {others.length === 0 ? null : (
-        <section className="grid gap-1">
-          <h3 className="w3-list-inset text-w3-title w3-type-counter">
-            {t("monster.view.otherRegions")}
-          </h3>
+        <section className="grid gap-w3-heading">
+          <h3 className="text-w3-title w3-type-counter">{t("monster.view.otherRegions")}</h3>
           <ul>
             {others.map(({ listed, count }) => {
               const name = regionName(listed, strings);
@@ -125,7 +135,7 @@ export function MonsterView(props: {
       )}
       {entry === undefined || index === undefined || name === undefined ? null : (
         <ItemTipsProvider>
-          <MonsterEntry
+          <MonsterDetails
             entry={entry}
             index={index}
             strings={strings}

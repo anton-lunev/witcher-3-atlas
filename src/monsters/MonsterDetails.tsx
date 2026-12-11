@@ -1,10 +1,9 @@
 import { Button } from "@ui-sdk/react/button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { textOf } from "../data/names.ts";
 import type { BestiaryEntry, LootFile, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { QuestLink } from "../quests/QuestLink.tsx";
+import { Contracts } from "./Contracts.tsx";
 import { CATALOG_ACTION } from "../ui/CatalogDetails.tsx";
 import { BestiaryText } from "./BestiaryText.tsx";
 import {
@@ -24,7 +23,7 @@ const HEADING = "text-w3-title w3-type-counter";
 // One bestiary entry: its icon, name, family and level, what it is weak to, what it drops, its
 // contracts and its bestiary text. The card shows one per entry of a spawn; the monster view shows
 // one alone (docs/ui.md section 6.28).
-export function MonsterEntry(props: {
+export function MonsterDetails(props: {
   readonly entry: BestiaryEntry;
   readonly index: BestiaryIndex;
   readonly strings: StringsFile | undefined;
@@ -53,13 +52,12 @@ export function MonsterEntry(props: {
     props.level === undefined || props.playerLevel === undefined
       ? undefined
       : upscaledLevel(props.level, props.playerLevel);
-  const titles = new Map(index.file.quests.map((quest) => [quest.id, quest.titleStringId]));
   return (
     <section
       aria-label={controlName}
       className="grid gap-w3-block border-t border-w3-frame pt-w3-block"
     >
-      <div className="flex items-center gap-2">
+      <div className="flex flex-row-reverse items-center gap-2">
         {entry.icon === undefined ? null : (
           <img
             src={`${import.meta.env.BASE_URL}${entry.icon}`}
@@ -69,7 +67,7 @@ export function MonsterEntry(props: {
             className="size-12 shrink-0 rounded-full border border-w3-frame"
           />
         )}
-        <div className="grid min-w-0">
+        <div className="grid min-w-0 flex-1 gap-w3-heading">
           <h4 className={HEADING}>{name}</h4>
           {kind === undefined ? null : <p className="text-w3-sub">{kind}</p>}
           {level === undefined ? null : (
@@ -103,23 +101,7 @@ export function MonsterEntry(props: {
         loot={props.loot}
         strings={strings}
       />
-      {entry.quests.length === 0 ? null : (
-        <section
-          aria-label={t("monster.contractsOf", { name: controlName })}
-          className="grid gap-1"
-        >
-          <h5 className={HEADING}>{t("monster.contracts")}</h5>
-          {entry.quests.map((quest) => (
-            <QuestLink
-              key={quest}
-              quest={quest}
-              title={textOf(strings, titles.get(quest))}
-              bare
-              owner={controlName}
-            />
-          ))}
-        </section>
-      )}
+      <Contracts entry={entry} index={index} strings={strings} name={controlName} />
       <BestiaryText
         entry={entry}
         name={controlName}

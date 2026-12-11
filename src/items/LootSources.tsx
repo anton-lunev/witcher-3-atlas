@@ -6,13 +6,13 @@ import { bestiaryAtom, successOf, useOptionalDataAtom } from "../data/atlas-data
 import { plainGameText, textOf } from "../data/names.ts";
 import type { StringsFile } from "../data/schema.ts";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
-import { bestiaryIndex, entryName } from "../monsters/model.ts";
+import { bestiaryIndex, distinctMonsterNames, entryName } from "../monsters/model.ts";
 import { OpenMonster } from "../monsters/open-monster.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import type { Creature, LootWays, MonsterDrop } from "./loot-ways.ts";
 import { QUEST_LIST } from "./quest-list.ts";
 
-const HEADING = "w3-list-inset w3-type-counter text-w3-title";
+const HEADING = "w3-type-counter text-w3-title";
 const SUB = "w3-type-counter text-w3-sub";
 const LINK =
   "justify-self-start text-start text-w3-quest underline underline-offset-2 hover:text-w3-bright pointer-coarse:min-h-11";
@@ -23,7 +23,7 @@ function MonsterLinks(props: {
   readonly monsters: ReadonlyArray<MonsterDrop>;
   readonly strings: StringsFile | undefined;
 }): ReactNode {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const openMonster = useContext(OpenMonster);
   const file = successOf(useOptionalDataAtom(props.monsters.length > 0, bestiaryAtom));
   if (file === undefined) return null;
@@ -37,29 +37,38 @@ function MonsterLinks(props: {
     return [{ id, name, uncertain, placed }];
   });
   if (rows.length === 0) return null;
+  const names = distinctMonsterNames(
+    rows.map(({ name }) => name),
+    (name, number) => t("monster.numbered", { name, number: formatNumber(number, i18n.language) }),
+  );
   return (
     <div className="grid gap-0.5">
-      <h4 className={`${SUB} w3-list-inset`}>{t("items.droppedByMonsters")}</h4>
+      <h4 className={SUB}>{t("items.droppedByMonsters")}</h4>
       <ul className="grid gap-0.5 w3-type-row">
-        {rows.map(({ id, name, uncertain, placed }) => (
-          <li
-            key={id}
-            className="flex flex-wrap items-baseline gap-x-1.5 w3-list-inset odd:bg-w3-list-band"
-          >
-            {openMonster === undefined || !placed ? (
-              <span className="text-w3-text">{name}</span>
-            ) : (
-              <Button
-                onClick={() => openMonster(id)}
-                aria-label={t("items.monsterShow", { name })}
-                className={LINK}
-              >
-                {name}
-              </Button>
-            )}
-            {uncertain ? <span className="text-w3-sub">{t("items.monsterUncertain")}</span> : null}
-          </li>
-        ))}
+        {rows.map(({ id, name: original, uncertain, placed }, at) => {
+          const name = names[at] ?? original;
+          return (
+            <li
+              key={id}
+              className="flex flex-wrap items-baseline gap-x-1.5 w3-list-inset odd:bg-w3-list-band"
+            >
+              {openMonster === undefined || !placed ? (
+                <span className="text-w3-text">{name}</span>
+              ) : (
+                <Button
+                  onClick={() => openMonster(id)}
+                  aria-label={t("items.monsterShow", { name })}
+                  className={LINK}
+                >
+                  {name}
+                </Button>
+              )}
+              {uncertain ? (
+                <span className="text-w3-sub">{t("items.monsterUncertain")}</span>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { lootIndex } from "../data/loot-contents.ts";
-import { plainGameText, textOf } from "../data/names.ts";
 import type { BestiaryWeakness, LootFile, StringsFile } from "../data/schema.ts";
 import { ItemLine, LINE_TEXT, lineContexts } from "../ui/ItemList.tsx";
+import { signName } from "./model.ts";
 import { useNamedItems } from "./useNamedItems.ts";
 
 // What the game's bestiary lists under an entry, in its order: items open their view, signs read
@@ -24,14 +24,11 @@ export function Weaknesses(props: {
   const [contexts] = lineContexts([{ section, ids }], items, strings);
   const rows = new Map(ids.map((id, row) => [id, row]));
   return (
-    <section aria-label={section} className="grid gap-1">
-      <h5 className="w3-list-icon-heading text-w3-title w3-type-counter">
-        {t("monster.weaknesses")}
-      </h5>
+    <section aria-label={section} className="grid gap-w3-heading">
+      <h5 className="text-w3-title w3-type-counter">{t("monster.weaknesses")}</h5>
       <ul className="grid">
         {props.weaknesses.map((weakness) => {
           if (weakness._tag === "Sign") {
-            const label = textOf(props.strings, weakness.labelStringId);
             return (
               <li
                 key={weakness.sign}
@@ -39,9 +36,7 @@ export function Weaknesses(props: {
               >
                 {/* The item icon's slot, so a sign's name lines up with the items' names. */}
                 <span aria-hidden="true" className="size-8 shrink-0" />
-                <span className={LINE_TEXT}>
-                  {label === undefined ? weakness.sign : plainGameText(label)}
-                </span>
+                <span className={LINE_TEXT}>{signName(weakness, props.strings, t)}</span>
               </li>
             );
           }

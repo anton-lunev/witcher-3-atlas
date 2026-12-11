@@ -79,6 +79,34 @@ const symbolFilesById = memoize(
 
 const RESULT_ROW = "bg-w3-list-band w3-type-row px-2.5 py-1 text-w3-text";
 const RESULT_OPTION = `w3-sel-map ${RESULT_ROW} min-h-8.75 cursor-pointer wrap-anywhere pointer-coarse:min-h-11 transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:after:visible`;
+// Wrapped descriptions give rows different heights. Keep the frame below a whole option
+// without changing the scroll position when the keyboard moves the highlight.
+function fitResults(list: HTMLElement | null) {
+  if (list === null) return;
+  const measure = () => {
+    const style = getComputedStyle(list);
+    const limit = parseFloat(style.maxHeight);
+    const edge = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+    const start =
+      list.getBoundingClientRect().top + parseFloat(style.borderTopWidth) - list.scrollTop;
+    let height = 0;
+    for (const row of list.querySelectorAll("[data-result-id]")) {
+      const bottom = row.getBoundingClientRect().bottom - start + edge;
+      if (bottom > limit) break;
+      height = bottom;
+    }
+    list.style.height = height > 0 ? `${height}px` : "";
+  };
+  const observer = new ResizeObserver(measure);
+  observer.observe(list);
+  if (list.firstElementChild) observer.observe(list.firstElementChild);
+  window.addEventListener("resize", measure);
+  return () => {
+    observer.disconnect();
+    window.removeEventListener("resize", measure);
+  };
+}
+
 const MORE = "more:";
 const LIMIT = "limit:";
 // docs/ui.md section 6.4: the zoom a result in another region opens at, in metres per CSS pixel.
@@ -576,43 +604,46 @@ export function SearchBox({
       >
         <AutocompleteList
           aria-label={t("search.results")}
-          className="max-h-(--list-height) overflow-y-auto w3-glass"
+          ref={fitResults}
+          className="max-h-(--list-height) overflow-y-auto overscroll-contain border border-w3-control-edge w3-glass w3-scroll"
         >
-          {groups.map(({ group, label, rows, more }) => (
-            <AutocompleteGroup key={group}>
-              <AutocompleteGroupLabel className="px-2.5 pt-1.5 pb-0.5 w3-type-tab text-w3-sub">
-                {label}
-              </AutocompleteGroupLabel>
-              {rows.map(({ row, optionLabel, iconSrc }) => (
-                <AutocompleteItem
-                  key={row.key}
-                  value={row.key}
-                  data-result-id={row.key}
-                  label={optionLabel}
-                  // The name and the detail are two lines, which the content would run together.
-                  aria-label={optionLabel}
-                  className={RESULT_OPTION}
-                >
-                  <ResultRow row={row} iconSrc={iconSrc} />
-                </AutocompleteItem>
-              ))}
-              {more === undefined ? null : (
-                <AutocompleteItem
-                  value={more.value}
-                  data-result-id={more.value}
-                  label={more.label}
-                  disabled={more.disabled}
-                  className={
-                    more.disabled
-                      ? `${RESULT_ROW} w3-type-counter cursor-default text-w3-sub`
-                      : `${RESULT_OPTION} text-w3-title`
-                  }
-                >
-                  {more.label}
-                </AutocompleteItem>
-              )}
-            </AutocompleteGroup>
-          ))}
+          <div>
+            {groups.map(({ group, label, rows, more }) => (
+              <AutocompleteGroup key={group}>
+                <AutocompleteGroupLabel className="px-2.5 pt-1.5 pb-0.5 w3-type-tab text-w3-sub">
+                  {label}
+                </AutocompleteGroupLabel>
+                {rows.map(({ row, optionLabel, iconSrc }) => (
+                  <AutocompleteItem
+                    key={row.key}
+                    value={row.key}
+                    data-result-id={row.key}
+                    label={optionLabel}
+                    // The name and the detail are two lines, which the content would run together.
+                    aria-label={optionLabel}
+                    className={RESULT_OPTION}
+                  >
+                    <ResultRow row={row} iconSrc={iconSrc} />
+                  </AutocompleteItem>
+                ))}
+                {more === undefined ? null : (
+                  <AutocompleteItem
+                    value={more.value}
+                    data-result-id={more.value}
+                    label={more.label}
+                    disabled={more.disabled}
+                    className={
+                      more.disabled
+                        ? `${RESULT_ROW} w3-type-counter cursor-default text-w3-sub`
+                        : `${RESULT_OPTION} text-w3-title`
+                    }
+                  >
+                    {more.label}
+                  </AutocompleteItem>
+                )}
+              </AutocompleteGroup>
+            ))}
+          </div>
         </AutocompleteList>
       </AutocompleteContent>
     </Autocomplete>

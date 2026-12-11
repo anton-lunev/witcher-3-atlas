@@ -60,7 +60,7 @@ import {
   WOLVES,
 } from "../monsters/data.ts";
 import { knownBestiaryAtom } from "../../src/saves/save-view.ts";
-import { BESTIARY_BROWSER_FILES } from "../monsters/browser-fixture.ts";
+import { BESTIARY_BROWSER_FILES, FULL_ENTRY_FILES } from "../monsters/browser-fixture.ts";
 import { bestiary, WOLF } from "../monsters/data.ts";
 
 beforeEach(prepare);
@@ -86,6 +86,9 @@ const expectEveryoneNamed = (): Array<string> => {
   }
   return entries.map((entry) => entry.label ?? "");
 };
+
+const filterAction = (name: string) =>
+  act({ ref: en.filters.actions, action: "press" }, { ref: name, action: "press" });
 
 const act = async (...steps: Array<{ ref: string; action: string; args?: Array<unknown> }>) => {
   const result = await agent.act({ steps });
@@ -284,7 +287,7 @@ test("an agent marks places, quests and objectives and hides found pins without 
     .toHaveAttribute("aria-description", "1 of 1 found");
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [true] });
   await expect.element(showing(8, 9)).toBeVisible();
-  await act({ ref: en.filters.hideCounts, action: "press" });
+  await filterAction(en.filters.hideCounts);
   await expect.element(pinFilter("Signpost", "RoadSign")).not.toHaveAttribute("aria-description");
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [false] });
   await showTab("quests");
@@ -347,14 +350,14 @@ test("an agent reads the region's completion and its categories, and a found mar
     ]);
   // Hide found and the filters leave the totals as they are, as they leave the badges.
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [true] });
-  await act({ ref: en.filters.hideAll, action: "press" });
+  await filterAction(en.filters.hideAll);
   expect(reading()).toEqual([1, total]);
-  await act({ ref: en.filters.showAll, action: "press" });
+  await filterAction(en.filters.showAll);
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [false] });
   // Hide counts takes the figure away with the badges.
-  await act({ ref: en.filters.hideCounts, action: "press" });
+  await filterAction(en.filters.hideCounts);
   await expect.element(regionMeter()).not.toBeInTheDocument();
-  await act({ ref: en.filters.showCounts, action: "press" });
+  await filterAction(en.filters.showCounts);
   await expect.element(regionMeter()).toBeVisible();
 });
 
@@ -383,7 +386,7 @@ test("a counted file that fails takes the region's figure away rather than drop 
   const spy = serve(FILES, { [merchantsUrl]: 500 });
   await openApp("/fixture-land?x=100&y=50&res=0.5");
   // The legend has counted its rows from the features file, so the figure would show by now.
-  await expect.element(page.getByRole("button", { name: en.filters.hideCounts })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: en.filters.actions })).toBeVisible();
   await expect.poll(() => requestedUrls(spy).includes(merchantsUrl)).toBe(true);
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect(regionMeter().query()).toBeNull();
@@ -630,16 +633,18 @@ test("the bridge lists every legend control, the journal sections and the indoor
     ...LEGEND_ROWS,
     // A category's header button is a part of its group's toolbar, pressed by its name.
     ...CATEGORY_HEADERS.map(([name]) => name),
-    en.filters.showAll,
-    en.filters.hideAll,
-    en.filters.reset,
-    en.filters.hideCounts,
+    en.filters.actions,
     en.completion.region,
     en.completion.details,
     en.interior.onMap,
   ]) {
     expect(labels, `${label} is missing from the snapshot`).toContain(label);
   }
+  await act({ ref: en.filters.actions, action: "press" });
+  await expect
+    .poll(() => onPage().find((entry) => entry.label === en.filters.actions)?.buttons)
+    .toEqual([en.filters.showAll, en.filters.hideAll, en.filters.reset, en.filters.hideCounts]);
+  await act({ ref: en.filters.actions, action: "setOpen", args: [false] });
   await showTab("quests");
   expect(expectEveryoneNamed()).toContain(en.quests.journalGroups);
 });
@@ -1264,16 +1269,16 @@ test("an agent can toggle every category header", async () => {
 test("an agent can hide all pins, show them again, hide counts and reset", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   const entrance = pinFilter("Entrance", "Entrance");
-  await act({ ref: en.filters.hideAll, action: "press" });
+  await filterAction(en.filters.hideAll);
   await expect.element(showing(0, 9)).toBeVisible();
-  await act({ ref: en.filters.showAll, action: "press" });
+  await filterAction(en.filters.showAll);
   await expect.element(showing(9, 9)).toBeVisible();
-  await act({ ref: en.filters.hideCounts, action: "press" });
+  await filterAction(en.filters.hideCounts);
   await expect.element(entrance).not.toHaveAttribute("aria-description");
-  await act({ ref: en.filters.showCounts, action: "press" });
+  await filterAction(en.filters.showCounts);
   await expect.element(entrance).toHaveAccessibleDescription("0 of 2 found");
-  await act({ ref: en.filters.hideCounts, action: "press" });
-  await act({ ref: en.filters.reset, action: "press" });
+  await filterAction(en.filters.hideCounts);
+  await filterAction(en.filters.reset);
   await expect.element(entrance).toHaveAccessibleDescription("0 of 2 found");
 });
 
@@ -1745,17 +1750,17 @@ test("an agent turns monster pins and a family on and off, and no two names clas
   await act({ ref: other, action: "setPressed", args: [true] });
   await act({ ref: family, action: "setPressed", args: [false] });
   await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...HIDDEN);
-  await act({ ref: en.filters.showAll, action: "press" });
+  await filterAction(en.filters.showAll);
   await expect.element(row).toHaveAttribute(...SHOWN);
   await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...HIDDEN);
-  await act({ ref: en.filters.hideAll, action: "press" });
+  await filterAction(en.filters.hideAll);
   await expect.element(row).toHaveAttribute(...HIDDEN);
   await expect.element(page.getByRole("button", { name: family })).not.toBeInTheDocument();
-  await act({ ref: en.filters.showAll, action: "press" });
+  await filterAction(en.filters.showAll);
   await expect.element(row).toHaveAttribute(...HIDDEN);
   await act({ ref: en.monster.layer, action: "setPressed", args: [true] });
   await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...HIDDEN);
-  await act({ ref: en.filters.reset, action: "press" });
+  await filterAction(en.filters.reset);
   await expect.element(row).toHaveAttribute(...HIDDEN);
   await act({ ref: en.monster.layer, action: "setPressed", args: [true] });
   await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...SHOWN);
@@ -1862,6 +1867,127 @@ test("an agent filters the Bestiary, opens the monster view and follows its cont
   await expect.poll(() => param("monster")).toBeNull();
 });
 
+test("an agent can distinguish two oils with the same name", async () => {
+  const journal = FULL_ENTRY_FILES[`/${BESTIARY}`];
+  const loot = FULL_ENTRY_FILES[LOOT_REQUEST];
+  serve({
+    ...FULL_ENTRY_FILES,
+    [`/${BESTIARY}`]: {
+      ...journal,
+      entries: journal.entries.map((entry) =>
+        entry.id === WOLF ? { ...entry, oils: ["fixture_oil", "second_oil"] } : entry,
+      ),
+    },
+    [LOOT_REQUEST]: {
+      ...loot,
+      items: [
+        ...loot.items,
+        { id: "second_oil", nameStringId: "9001150", quality: 2, category: "oil", quest: false },
+      ],
+    },
+  });
+  await openApp("/fixture-land?entity=bestiary/fixture-wolf");
+  const labels = [1, 2].map((number) =>
+    fill(en.monster.full.oilOf, { oil: `Beast Oil (${number})`, name: "Fixture Wolf" }),
+  );
+  for (const name of labels) await expect.element(page.getByRole("button", { name })).toBeVisible();
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining(labels));
+  expect(duplicates()).toEqual([]);
+  await act({ ref: labels[1]!, action: "press" });
+  await expect.poll(() => param("item")).toBe("9001150");
+});
+
+test("an agent previews and reads a full entry, then follows the map and oil links", async () => {
+  serve(FULL_ENTRY_FILES);
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  await openApp("/fixture-land");
+  const { full, browse } = en.monster;
+  const name = "Fixture Wolf";
+  const preview = fill(full.preview, { name });
+  const open = fill(full.openOf, { name });
+  const fromPreview = fill(full.openPreview, { name });
+  const mapPreview = fill(full.mapPreview, { name });
+  const show = fill(full.mapOf, { name });
+  const close = fill(full.close, { name });
+  const owner = fill(en.monster.entryOf, { name });
+  const spoilers = fill(en.monster.spoilersOf, { name: owner });
+  const enlarge = fill(en.monster.pictureEnlarge, { name: owner });
+  const oil = fill(full.oilOf, { oil: "Beast Oil", name });
+  const quest = fill(en.catalog.questLinkOf, { label: "Contract: The Fixture Pack", owner });
+  const visible = async (label: string) =>
+    expect.element(page.getByRole("button", { name: label, exact: true })).toBeVisible();
+  await expect.element(page.getByRole("tab", { name: browse.tab })).toBeVisible();
+  await act({ ref: en.layout.choose, action: "setValue", args: ["bestiary"] });
+  await visible(preview);
+  expect(expectEveryoneNamed()).toContain(preview);
+  expect(expectEveryoneNamed()).not.toContain(open);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: preview, action: "setOpen", args: [true] });
+  await visible(fromPreview);
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([fromPreview, mapPreview]));
+  expect(duplicates()).toEqual([]);
+  await act({ ref: fromPreview, action: "press" });
+  await visible(spoilers);
+  await visible(oil);
+
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([full.copy, close, show, spoilers, enlarge, oil, quest]),
+  );
+  expect(duplicates()).toEqual([]);
+  for (const [title, section] of [
+    ["Beast Oil", fill(en.monster.weaknessesOf, { name: owner })],
+    ["Wolf Trophy", fill(en.monster.dropGroup, { group: full.carries, name: owner })],
+    ["Fixture Sword", fill(en.monster.dropGroup, { group: en.catalog.may, name: owner })],
+  ] as const) {
+    const ref = fill(en.catalog.itemIn, { name: title, section });
+    expect(expectEveryoneNamed()).toContain(ref);
+    await act({ ref, action: "setOpen", args: [true] });
+    const tip = page.getByRole("dialog", { name: title, exact: true });
+    await expect.element(tip).toBeVisible();
+    await act({ ref: title, action: "setOpen", args: [false] });
+    await expect.element(tip).not.toBeInTheDocument();
+  }
+  await act({ ref: spoilers, action: "press" });
+  await expect.element(page.getByText("They fear fire.")).toBeVisible();
+  await act({ ref: enlarge, action: "press" });
+  const done = fill(en.monster.pictureCloseOf, { name: owner });
+  await visible(done);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: done, action: "press" });
+  await act({ ref: full.copy, action: "press" });
+  await expect
+    .poll(() => new URL(write.mock.lastCall?.[0] ?? location.origin).searchParams.get("entity"))
+    .toBe("bestiary/fixture-wolf");
+  await act({ ref: close, action: "press" });
+  await expect.poll(() => param("entity")).toBeNull();
+  await act({ ref: preview, action: "setOpen", args: [true] });
+  await visible(fromPreview);
+  await act({ ref: fromPreview, action: "press" });
+  await visible(show);
+  await act({ ref: show, action: "press" });
+  await expect.poll(() => param("monster")).toBe(WOLF);
+  await visible(open);
+  await act({ ref: open, action: "press" });
+  await visible(quest);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: quest, action: "press" });
+  await expect.poll(() => param("quest")).toBe(Q1);
+  expect(param("entity")).toBeNull();
+  await act({ ref: en.layout.choose, action: "setValue", args: ["bestiary"] });
+  await visible(preview);
+  await act({ ref: preview, action: "setOpen", args: [true] });
+  await visible(mapPreview);
+  await act({ ref: mapPreview, action: "press" });
+  await expect.poll(() => param("monster")).toBe(WOLF);
+  await visible(open);
+  await act({ ref: open, action: "press" });
+  await visible(oil);
+  await act({ ref: oil, action: "press" });
+  await expect.poll(() => param("item")).toBe("9001150");
+  await expect.element(page.getByRole("heading", { name: "Where to get Beast Oil" })).toBeVisible();
+  expect(param("entity")).toBeNull();
+});
+
 test("an agent opens a spawn's shared view and chooses one monster search result", async () => {
   serve(BESTIARY_BROWSER_FILES);
   await openRegion(`/fixture-land?x=120&y=-40&res=0.5&sel=${WOLVES}`);
@@ -1959,6 +2085,25 @@ test("an agent can open same-named nest spawns, monster entries, items and contr
   });
   await act({ ref: contract, action: "press" });
   await expect.poll(() => param("quest")).toBe(wolf.quests[0]);
+});
+
+test("an agent can choose the second of two identically named monsters that drop an item", async () => {
+  const loot = CATALOG_FILES[LOOT_REQUEST] as { tables: ReadonlyArray<unknown> };
+  const entries = bestiaryWithDropsJson.entries.map((entry) => ({
+    ...entry,
+    nameStringId: "9001102",
+  }));
+  serve({
+    ...CATALOG_FILES,
+    [`/${BESTIARY}`]: { ...bestiaryWithDropsJson, entries },
+    [LOOT_REQUEST]: { ...loot, tables: [...loot.tables, ...dropTables] },
+  });
+  await openApp("/fixture-land?item=9000702");
+  await expect.element(page.getByText(en.items.droppedByMonsters)).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  const name = fill(en.monster.numbered, { name: "Fixture Wolf", number: 2 });
+  await act({ ref: fill(en.items.monsterShow, { name }), action: "press" });
+  await expect.poll(() => param("monster")).toBe(entries[1]!.id);
 });
 
 test("an agent opens a monster that drops an item from the item's view, each name once", async () => {

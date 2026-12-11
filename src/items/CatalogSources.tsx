@@ -10,7 +10,7 @@ import type { CatalogEntry, QuestRef } from "./catalog-browse.ts";
 import type { LootWays } from "./loot-ways.ts";
 import { QUEST_LIST } from "./quest-list.ts";
 
-const HEADING = "w3-list-inset w3-type-counter text-w3-title";
+const HEADING = "w3-type-counter text-w3-title";
 const SUB = "w3-type-counter text-w3-sub";
 const ROW = "flex w-full items-center gap-2 w3-list-inset py-1";
 
@@ -49,9 +49,7 @@ export function CatalogSources(props: {
       {entry.account ? <p className={SUB}>{t("items.account")}</p> : null}
       {diagrams.length === 0 ? null : (
         <div className="grid gap-1">
-          <h3 className="w3-list-icon-heading w3-type-counter text-w3-title">
-            {t("items.craftedFrom")}
-          </h3>
+          <h3 className={HEADING}>{t("items.craftedFrom")}</h3>
           <ul>
             {diagrams.map(({ diagram, name }) => {
               const label = (

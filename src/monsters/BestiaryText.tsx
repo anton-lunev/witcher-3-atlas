@@ -40,19 +40,28 @@ export function BestiaryText(props: {
         {t("monster.entry")}
         <ExpanderArrow />
       </CollapsibleTrigger>
-      <CollapsiblePanel className="grid gap-2 pt-2">
+      <CollapsiblePanel className="grid gap-w3-block pt-w3-heading">
         {open ? (
-          <Paragraphs entry={entry} name={name} title={props.title} unlocked={props.unlocked} />
+          <>
+            {entry.picture === undefined ? null : (
+              <MonsterPicture
+                src={`${import.meta.env.BASE_URL}${entry.picture}`}
+                name={name}
+                title={props.title}
+              />
+            )}
+            <Paragraphs entry={entry} name={name} unlocked={props.unlocked} />
+          </>
         ) : null}
       </CollapsiblePanel>
     </Collapsible>
   );
 }
 
-function Paragraphs(props: {
+export function Paragraphs(props: {
   readonly entry: BestiaryEntry;
   readonly name: string;
-  readonly title: string;
+  readonly full?: boolean;
   readonly unlocked: ReadonlySet<string> | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
@@ -68,13 +77,6 @@ function Paragraphs(props: {
   const { shown, hidden } = shownParagraphs(entry, props.unlocked, revealed.has(entry.id));
   return (
     <>
-      {entry.picture === undefined ? null : (
-        <MonsterPicture
-          src={`${import.meta.env.BASE_URL}${entry.picture}`}
-          name={name}
-          title={props.title}
-        />
-      )}
       {entry.descriptions.length > 0 && texts === undefined ? (
         <p role="status">{unavailable ? t("catalog.unavailable") : t("catalog.loading")}</p>
       ) : null}
@@ -90,18 +92,25 @@ function Paragraphs(props: {
           })}
       {texts === undefined || hidden === 0 ? null : (
         <div className="grid gap-1">
-          <p className="text-w3-sub">
-            {t("monster.hiddenParagraphs", {
-              count: hidden,
-              number: formatNumber(hidden, i18n.language),
-            })}
-          </p>
+          {props.full ? null : (
+            <p className="text-w3-sub">
+              {t("monster.hiddenParagraphs", {
+                count: hidden,
+                number: formatNumber(hidden, i18n.language),
+              })}
+            </p>
+          )}
           <Button
             className={CATALOG_ACTION}
             aria-label={t("monster.spoilersOf", { name })}
             onClick={() => setRevealed((current) => new Set([...current, entry.id]))}
           >
-            {t("monster.spoilers")}
+            {props.full
+              ? t("monster.full.spoilers", {
+                  count: hidden,
+                  number: formatNumber(hidden, i18n.language),
+                })
+              : t("monster.spoilers")}
           </Button>
         </div>
       )}

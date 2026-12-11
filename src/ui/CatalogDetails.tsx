@@ -409,7 +409,7 @@ export function MerchantDetails(props: {
         )}
       </div>
       <section aria-label={t("catalog.stock")} className={SECTION}>
-        <h5 className={`${HEADING} w3-list-icon-heading`}>{t("catalog.stock")}</h5>
+        <h5 className={HEADING}>{t("catalog.stock")}</h5>
         {merchant.stock.length === 0 ? (
           <p>{t("catalog.empty")}</p>
         ) : (
@@ -512,7 +512,7 @@ function MerchantStock(props: {
             {/* An open group's row stays under the card's title while its rows scroll; the solid fill stops them showing through. */}
             <div className="sticky top-0 z-1 bg-w3-panel-solid">
               <CollapsibleTrigger
-                className={`${CATALOG_ACTION} ps-[calc(--spacing(12)-var(--w3-line))]`}
+                className={CATALOG_ACTION}
                 aria-description={t("catalog.stockGroupItems", {
                   count: ids.length,
                   number: formatNumber(ids.length, i18n.language),

@@ -62,6 +62,7 @@ export function GuideLinksSetting(): ReactNode {
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <Collapsible
+      className="contents"
       open={open}
       onOpenChange={setOpen}
       // Escape folds the open list first, as it closes the other panels, before it reaches the map.
@@ -75,12 +76,14 @@ export function GuideLinksSetting(): ReactNode {
     >
       <CollapsibleTrigger
         ref={trigger}
-        className={`${CONTROL} w3-sel-map relative flex w-full cursor-pointer items-center px-2 pt-px text-start transition-colors ease-out focus-visible:after:visible`}
+        aria-label={t("guides.settings")}
+        title={t("guides.settings")}
+        className={`${CONTROL} w3-sel-map relative flex grow cursor-pointer items-center justify-center px-1.5 pt-px text-start transition-colors ease-out focus-visible:after:visible`}
       >
-        {t("guides.settings")}
+        {t("guides.settingsLabel")}
         <ExpanderArrow />
       </CollapsibleTrigger>
-      <CollapsiblePanel className="mt-1 grid gap-1">
+      <CollapsiblePanel className="order-last flex basis-full flex-wrap gap-w3-tools">
         {GuideSite.literals.map((site) => (
           <label key={site} className={LEGEND_CHECK_ROW}>
             <GameCheckbox

@@ -8,8 +8,9 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { HIGHLIGHT_PIN_LAYER_Z } from "../../src/map/layer-order.ts";
 import { knownBestiaryAtom } from "../../src/saves/save-view.ts";
 import { param, prepare } from "../agent/fixture.ts";
-import { atRest, fill, quiet, serve } from "../browser.ts";
-import { inOpenMap, openApp, restoreUrl } from "../open-app.ts";
+import { atRest, fill, layerOf, quiet, serve } from "../browser.ts";
+import { inOpenMap, map, openApp, restoreUrl } from "../open-app.ts";
+import { Q1 } from "../quests/data.ts";
 import { BESTIARY_BROWSER_FILES } from "./browser-fixture.ts";
 import { bestiary, DROWNERS, NEST, WOLF } from "./data.ts";
 
@@ -30,6 +31,72 @@ beforeEach(async () => {
 afterEach(() => {
   vi.restoreAllMocks();
   restoreUrl();
+});
+
+test("keyboard selection moves focus into the view and Escape returns it to the tab", async () => {
+  await openApp("/fixture-land");
+  await tab().click();
+  await expect.element(row(wolf)).toBeVisible();
+  row(wolf).element().focus();
+  await userEvent.keyboard("{Enter}");
+  const view = page.getByRole("region", { name: heading(wolf) });
+  await expect.element(view).toBeVisible();
+  await expect.poll(() => view.element().contains(document.activeElement)).toBe(true);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(tab()).toHaveFocus();
+});
+
+test("Show all objectives can reveal the journal behind a monster view", async () => {
+  await openApp(`/fixture-land?monster=${WOLF}&quest=${Q1}`);
+  await page.getByRole("button", { name: en.quests.showAll }).click();
+  await expect.poll(() => param("monster")).toBeNull();
+  await expect.element(page.getByRole("region", { name: en.quests.heading })).toBeVisible();
+  expect(param("quest")).toBe(Q1);
+});
+
+test("the picture owns the keyboard until Escape returns focus to the monster view", async () => {
+  await openApp(`/fixture-land?monster=${WOLF}`);
+  const name = fill(en.monster.view.detailsOf, { name: wolf });
+  const picture = page.getByRole("button", { name: fill(en.monster.pictureEnlarge, { name }) });
+  await expect.element(picture).toBeInTheDocument();
+  picture.element().focus();
+  await userEvent.keyboard("{Enter}");
+  const dialog = page.getByRole("dialog", { name: wolf });
+  await expect.element(dialog).toBeVisible();
+  const glass = dialog.element().querySelector(".w3-frame-dialog")!;
+  expect(getComputedStyle(glass).backdropFilter).not.toBe("none");
+  await userEvent.keyboard("q");
+  await quiet();
+  await expect.element(dialog).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(picture).toHaveFocus();
+  expect(param("monster")).toBe(WOLF);
+  await userEvent.keyboard("q");
+  await expect.poll(() => param("monster")).toBeNull();
+});
+
+test("a monster contract opens its journal and Back restores the view", async () => {
+  const strings = "/data/strings/en.cccccccccccccccc.json";
+  const file = (BESTIARY_BROWSER_FILES as Record<string, unknown>)[strings] as { strings: object };
+  serve({
+    ...BESTIARY_BROWSER_FILES,
+    [strings]: { ...file, strings: { ...file.strings, "9000599": "Contract: The Fixture Pack" } },
+  });
+  const { router } = await openApp(`/fixture-land?monster=${WOLF}&x=-100&y=-150&res=0.5`);
+  const view = page.getByRole("region", { name: heading(wolf) });
+  await view.getByRole("button", { name: /Contract: The Fixture Pack/ }).click();
+  await expect.poll(() => param("quest")).toBe(bestiary.entries[0]!.quests[0]);
+  const journal = page.getByRole("region", { name: en.quests.heading });
+  await expect
+    .element(journal.getByRole("heading", { name: "Contract: The Fixture Pack" }))
+    .toBeVisible();
+  expect(param("monster")).toBeNull();
+  router.history.back();
+  await expect.element(view).toBeVisible();
+  expect(param("quest")).toBeNull();
+  await quiet();
+  await quiet();
+  expect([param("x"), param("y"), param("res")]).toEqual(["-100", "-150", "0.5"]);
 });
 
 test.each([
@@ -191,4 +258,38 @@ test("the view's Copy link sits in the header beside its ×, and Show all on the
   within(Math.abs(c!.right - x!.left));
   expect(f!.top).toBeGreaterThan(title!.bottom);
   expect(f!.top).toBeGreaterThanOrEqual(c!.bottom - 0.5 - 6);
+});
+
+test.each([
+  [1440, 900],
+  [390, 844],
+])("fitting a monster near the northwest edge covers the map at %i × %i", async (width, height) => {
+  const path = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
+  const manifest = (BESTIARY_BROWSER_FILES as Record<string, object>)[path];
+  const bounds = { minX: -680, minY: -1748, maxX: 1368, maxY: 300 };
+  const layers = ["regional", "outdoor"].map((kind) => ({
+    ...layerOf(kind),
+    origin: { x: bounds.minX, y: bounds.maxY },
+    tileSize: 512,
+    resolutions: [2, 1],
+    levels: [1, 3].map((max, z) => ({ z, minX: 0, minY: 0, maxX: max, maxY: max, absent: [] })),
+  }));
+  serve({ ...BESTIARY_BROWSER_FILES, [path]: { ...manifest, bounds, layers } });
+  await page.viewport(width, height);
+  const added = vi.spyOn(OlMap.prototype, "addLayer");
+  await openApp(`/fixture-land?monster=${WOLF}`);
+  await expect.element(page.getByRole("button", { name: en.monster.view.fit })).toBeVisible();
+  const target = map().element();
+  const mapOfRegion = () =>
+    added.mock.contexts.find(
+      (each): each is OlMap => each instanceof OlMap && each.getTargetElement() === target,
+    );
+  await expect.poll(mapOfRegion).toBeDefined();
+  const atlas = mapOfRegion()!;
+  await expect
+    .poll(() => inOpenMap(120, -40) && !atlas.getView().getAnimating() && param("res") === "0.5")
+    .toBe(true);
+  const [left, top] = atlas.getPixelFromCoordinate([bounds.minX, bounds.maxY])!;
+  const [right, bottom] = atlas.getPixelFromCoordinate([bounds.maxX, bounds.minY])!;
+  expect(Math.max(left!, top!, width - right!, height - bottom!)).toBeLessThanOrEqual(0.5);
 });

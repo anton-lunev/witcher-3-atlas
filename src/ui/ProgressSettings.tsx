@@ -51,9 +51,11 @@ export function ProgressSettings(props: {
       }}
     >
       <DialogTrigger
-        className={`${CONTROL} w3-sel-map relative w-full cursor-pointer px-2 pt-px transition-colors ease-out`}
+        aria-label={t("progress.settings")}
+        className={`${CONTROL} w3-sel-map relative w-full cursor-pointer px-1.5 pt-px transition-colors ease-out`}
       >
-        {t("progress.settings")}
+        <span className="max-lg:hidden">{t("progress.settings")}</span>
+        <span className="lg:hidden">{t("progress.settingsLabel")}</span>
       </DialogTrigger>
       {props.open ? (
         <ProgressDialog

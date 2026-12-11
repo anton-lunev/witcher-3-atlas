@@ -16,9 +16,9 @@ export function GroupPinsSetting(): ReactNode {
   const { t } = useTranslation();
   const [grouped, setGrouped] = useAtom(groupPinsAtom);
   return (
-    <label className={LEGEND_CHECK_ROW}>
-      <GameCheckbox checked={grouped} onChange={setGrouped} />
-      <span className={LEGEND_CHECK_LABEL}>{t("filters.groupPins")}</span>
+    <label className={LEGEND_CHECK_ROW} title={t("filters.groupPins")}>
+      <GameCheckbox label={t("filters.groupPins")} checked={grouped} onChange={setGrouped} />
+      <span className={LEGEND_CHECK_LABEL}>{t("filters.groupPinsLabel")}</span>
     </label>
   );
 }

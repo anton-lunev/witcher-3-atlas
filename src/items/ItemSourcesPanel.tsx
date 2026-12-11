@@ -77,6 +77,7 @@ export function ItemSourcesPanel(props: {
   readonly catalog?: ItemCatalogState;
   // How the loot tables give the item; undefined until the loot file loads.
   readonly loot?: LootFile | undefined;
+  readonly embedded?: boolean;
   readonly className?: string;
 }): ReactNode {
   const { t, i18n } = useTranslation();
@@ -157,10 +158,9 @@ export function ItemSourcesPanel(props: {
     <section
       ref={props.ref}
       aria-labelledby={headingId}
-      className={`${PANEL_GLASS} grid gap-w3-block p-w3-inset text-w3-body w3-type-counter ${props.className ?? ""}`}
+      className={`${props.embedded ? "" : PANEL_GLASS} grid gap-w3-block p-w3-inset text-w3-body w3-type-counter ${props.className ?? ""}`}
     >
       <div className="flex items-start gap-2.5">
-        <ItemIcon icon={found?.icon ?? entry?.icon} />
         <div className="grid min-w-0 flex-1">
           {/* One sentence, so a language may put the name anywhere in it. */}
           <h2 id={headingId} className="w3-type-row text-w3-sub">
@@ -184,6 +184,7 @@ export function ItemSourcesPanel(props: {
             </p>
           )}
         </div>
+        <ItemIcon icon={found?.icon ?? entry?.icon} />
         {/* 4 px out, so the × sits 4 px inside the frame. */}
         <div className="-me-1 -mt-1 flex">
           {props.onCopyLink === undefined ? null : (
@@ -197,7 +198,7 @@ export function ItemSourcesPanel(props: {
       )}
       {props.onFit === undefined ? null : (
         <div className="flex flex-wrap items-stretch gap-2.5">
-          <Button onClick={props.onFit} className={`${TEXT_BUTTON}`}>
+          <Button onClick={props.onFit} className={TEXT_BUTTON}>
             {t("items.fit")}
           </Button>
         </div>
@@ -220,8 +221,8 @@ export function ItemSourcesPanel(props: {
         />
       )}
       {diagrams.length === 0 ? null : (
-        <div className="grid gap-1">
-          <h3 className={`${HEADING} w3-list-icon-heading`}>{t("items.craftedFrom")}</h3>
+        <div className="grid gap-w3-heading">
+          <h3 className={HEADING}>{t("items.craftedFrom")}</h3>
           <ul>
             {diagrams.map(({ diagram, name: diagramName }) => (
               <li key={diagram.nameStringId} className="odd:bg-w3-list-band">
@@ -239,8 +240,8 @@ export function ItemSourcesPanel(props: {
         </div>
       )}
       {quests.length === 0 ? null : (
-        <div className="grid gap-1">
-          <h3 className={`${HEADING} w3-list-inset`}>{t("items.rewards")}</h3>
+        <div className="grid gap-w3-heading">
+          <h3 className={HEADING}>{t("items.rewards")}</h3>
           <div className={QUEST_LIST}>
             {quests.map((quest) => (
               <QuestLink key={quest.id} quest={quest.id} title={questTitle(quest.titleStringId)} />
@@ -249,8 +250,8 @@ export function ItemSourcesPanel(props: {
         </div>
       )}
       {others.length === 0 ? null : (
-        <div className="grid gap-1">
-          <h3 className={`${HEADING} w3-list-inset`}>{t("items.otherRegions")}</h3>
+        <div className="grid gap-w3-heading">
+          <h3 className={HEADING}>{t("items.otherRegions")}</h3>
           <ul>
             {others.map((other) => {
               const summary = sourceSummary(other.total, t, i18n.language);

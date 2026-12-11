@@ -142,6 +142,74 @@ test("a spawn without entries, or with a level range upside down, fails", () => 
   ).toThrow(/levelMax needs a lower level/);
 });
 
+const traits = {
+  healthTypes: [
+    { type: "Vitality", kinds: 41 },
+    { type: "Essence", kinds: 6 },
+  ],
+  flies: true,
+  regenerates: true,
+  resistances: [
+    { type: "Fire", min: -0.2, max: -0.2 },
+    { type: "Force", min: 0, max: 0.322 },
+    { type: "Poison", min: 1, max: 1 },
+  ],
+  immunities: ["Knockdown", "AxiiGuardMe"],
+  oils: ["Beast Oil 1"],
+  carries: ["Wyvern trophy"],
+};
+
+const spawnTraits = {
+  entry: WOLF,
+  level: 5,
+  healthType: "Essence",
+  flies: true,
+  resistances: [
+    { type: "Fire", value: -0.2 },
+    { type: "Force", value: 0.028, valueMax: 0.042 },
+  ],
+  immunities: ["Burning"],
+  carries: ["Wyvern mutagen"],
+};
+
+test("an entry's and a spawn's traits round-trip", () => {
+  const file = { ...bestiary, entries: [{ ...entry, ...traits }] };
+  expect(roundTrip(BestiaryFile, file)).toEqual(file);
+  const monsters = { region: "fixture-land", spawns: [{ ...spawn, entries: [spawnTraits] }] };
+  expect(roundTrip(MonstersFile, monsters)).toEqual(monsters);
+});
+
+test("a resistance above 100%, zero, a range upside down or a repeat fails", () => {
+  const spawnWith = (changes: object) => ({
+    region: "fixture-land",
+    spawns: [{ ...spawn, entries: [{ ...spawnTraits, ...changes }] }],
+  });
+  const decodeSpawn = (changes: object) => () =>
+    Schema.decodeUnknownSync(MonstersFile)(spawnWith(changes));
+  expect(decodeSpawn({ resistances: [{ type: "Fire", value: 1.1 }] })).toThrow();
+  expect(decodeSpawn({ resistances: [{ type: "Fire", value: 0 }] })).toThrow(/nonzero/);
+  expect(decodeSpawn({ resistances: [{ type: "Fire", value: 0.5, valueMax: 0.5 }] })).toThrow(
+    /below valueMax/,
+  );
+  expect(
+    decodeSpawn({
+      resistances: [
+        { type: "Fire", value: 0.5 },
+        { type: "Fire", value: 0.6 },
+      ],
+    }),
+  ).toThrow(/a resistance type repeats/);
+  expect(decodeSpawn({ immunities: ["Burning", "Burning"] })).toThrow(/an effect repeats/);
+  expect(decodeSpawn({ immunities: ["WellFed"] })).toThrow();
+  expect(decodeSpawn({ healthType: "Mixed" })).toThrow();
+  const entryWith = (changes: object) => () =>
+    Schema.decodeUnknownSync(BestiaryFile)({ ...bestiary, entries: [{ ...entry, ...changes }] });
+  expect(entryWith({ resistances: [{ type: "Fire", min: 0.5, max: 0.2 }] })).toThrow(/min ≤ max/);
+  expect(entryWith({ resistances: [{ type: "Fire", min: 0, max: 0 }] })).toThrow(/not both 0/);
+  expect(entryWith({ carries: ["Wyvern trophy", "Wyvern trophy"] })).toThrow(/an item repeats/);
+  expect(entryWith({ flies: false })).toThrow();
+});
+
 test("a creature giver may name its bestiary entries", () => {
   const giver = { _tag: "Creature", name: "Fixture wolf", bestiary: [WOLF] };
   expect(roundTrip(LootGiver, giver)).toEqual(giver);

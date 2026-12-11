@@ -29,8 +29,8 @@ const ICON_BUTTON =
 // The game menu's tab: its label colour at rest, its band and a black label when selected, no pulse
 // and widths from the labels, not the selection, so a change of tab moves nothing (docs/ui.md section 12).
 const TAB =
-  "w3-tab flex h-10 pointer-coarse:h-11 min-w-0 flex-auto cursor-pointer items-center justify-center px-1 lg:px-2 pt-px text-center text-w3-control-text w3-type-panel-tab transition-colors ease-out not-aria-selected:hover:bg-w3-row-hover not-aria-selected:hover:text-w3-bright aria-selected:text-black";
-const TAB_LABEL = "min-w-0 wrap-anywhere leading-none";
+  "w3-tab flex h-10 pointer-coarse:h-11 min-w-0 flex-auto cursor-pointer items-center justify-center px-1 lg:min-w-min pt-px text-center text-w3-control-text w3-type-panel-tab transition-colors ease-out not-aria-selected:hover:bg-w3-row-hover not-aria-selected:hover:text-w3-bright aria-selected:text-black";
+const TAB_LABEL = "min-w-0 wrap-anywhere leading-none lg:wrap-normal";
 // In the side panel, labels too long for one row wrap to a second; elsewhere a panel or the sheet's
 // peek sits one tab row below.
 const TAB_LIST = `${CONTROL_FRAME} flex shrink-0 side:flex-wrap gap-1 p-[calc(--spacing(1)-var(--w3-line))]`;

@@ -67,10 +67,10 @@ export interface BestiaryCreature {
 // such as `bigbadwolf.journal` names a string no table holds, and nothing unlocks it.
 export const shipsCreature = (
   creature: BestiaryCreature,
-  hasText: (stringId: number) => boolean,
+  english: ReadonlyMap<number, string>,
 ): boolean =>
   creature.family !== undefined &&
-  (creature.nameStringId === undefined || hasText(creature.nameStringId));
+  (creature.nameStringId === undefined || (english.get(creature.nameStringId) ?? "").trim() !== "");
 
 export interface BestiaryFamilyDraft {
   readonly tag: string;
@@ -246,8 +246,7 @@ const isSign = (name: string): name is BestiarySign => SIGNS.some((sign) => sign
 
 export interface BestiaryInputs {
   readonly sources: BestiarySources;
-  // Whether a creature's name has English text (`shipsCreature`); every name has by default.
-  readonly hasText?: (stringId: number) => boolean;
+  readonly english: ReadonlyMap<number, string>;
   readonly rules: KillRules;
   readonly templates: MonsterTemplateScan;
   readonly art: ReadonlyMap<string, BestiaryArt>;
@@ -271,8 +270,7 @@ export function buildBestiary(
       .toSorted(Order.String)
       .map((table) => decodeTable(table));
   const { coverage } = context;
-  const hasText = inputs.hasText ?? (() => true);
-  const shipped = sources.creatures.filter((creature) => shipsCreature(creature, hasText));
+  const shipped = sources.creatures.filter((creature) => shipsCreature(creature, inputs.english));
   const familyless = sources.creatures.filter(({ family }) => family === undefined).length;
   const familyTags = [...new Set(shipped.flatMap(({ family }) => family ?? []))].toSorted(
     Order.mapInput(Order.Number, (tag) => sources.families.get(tag)?.order ?? 0),

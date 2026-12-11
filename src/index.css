@@ -127,7 +127,6 @@
   --spacing-w3-tracker-title: 48px;
   --text-w3-tracker-objective: 23px;
   --text-w3-quest-detail: 25px;
-  --spacing-w3-legend: 349px;
   --spacing-w3-legend-wide: 28rem;
   /* Section 9.2: the room between the Filters toggle and the Shortcuts button. */
   --spacing-w3-legend-desktop: max(--spacing(0), 100svh - --spacing(88));
@@ -164,8 +163,8 @@
   );
   /* Section 6.16: Other regions stops above the bottom-left attribution. */
   --spacing-w3-world-list: calc(100dvh - --spacing(29));
-  /* Section 9.2: a group label and three result rows. */
-  --spacing-w3-search-rows: 164px;
+  /* Section 9.2: a group label, four two-line results and their frame. */
+  --spacing-w3-search-rows: --spacing(64);
   --spacing-w3-search-results: max(var(--spacing-w3-search-rows), 100dvh - --spacing(134.25));
   --container-w3-dialog: 45rem;
   --leading-w3-card: 1.16;
@@ -173,7 +172,6 @@
   --tracking-w3-dialog: 1px;
   --text-w3-keycap-size: 21px;
   --text-w3-hint-size: 22px;
-  --text-w3-check-size: 23px;
   /* Section 6.4: the search field's text keeps the game's 28 px on every screen. */
   --text-w3-field: 28px;
 }
@@ -334,7 +332,7 @@
     --w3-type-scale: 0.8;
   }
 }
-/* Five panel tabs share the 20 rem side panel of a turned phone or tablet (docs/ui.md section 9.4). */
+/* Panel tabs share the 20 rem side panel of a turned phone or tablet (docs/ui.md section 9.4). */
 @media (width < 64rem) and (orientation: landscape) {
   :root {
     --w3-panel-tab-scale: 0.8;
@@ -455,7 +453,7 @@
 }
 /* Every control's label: buttons, check rows, disclosures and links in a frame (section 9.6). */
 @utility w3-type-control {
-  font-size: calc(var(--w3-size-counter) * var(--w3-type-scale));
+  font-size: var(--w3-size-counter);
   line-height: 1.15;
 }
 @utility w3-control-size {
@@ -511,9 +509,9 @@
   background-color: var(--w3-glass);
   -webkit-backdrop-filter: blur(var(--w3-panel-blur));
   backdrop-filter: blur(var(--w3-panel-blur));
-  /* A blur inside a blurred panel would blur only that panel's painting, so the map behind would
-     read through it sharply; there a second glass takes the plain panel fill. */
-  & .w3-glass {
+  /* A nested blur sees only the panel's painting. A modal dialog is in the browser's top layer
+     even when its DOM parent is a panel. */
+  & .w3-glass:not(.w3-frame-dialog) {
     background-color: var(--w3-panel);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

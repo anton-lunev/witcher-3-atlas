@@ -1,47 +1,36 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { lootAtom, successOf, useOptionalDataAtom } from "../data/atlas-data.ts";
 import { lootIndex } from "../data/loot-contents.ts";
-import { namedItemText, plainGameText, regionName, textOf } from "../data/names.ts";
+import { namedItemText, regionName } from "../data/names.ts";
 import type { AtlasEntry, BestiaryId, BestiaryWeakness, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { ROW_BUTTON } from "../items/browse-row.tsx";
+import { BestiaryRow, type OpenEntry } from "./BestiaryRow.tsx";
 import { knownBestiaryAtom } from "../saves/save-view.ts";
 import { fold } from "../search/normalize.ts";
 import { bestiaryBrowseAtom, type BestiaryFilters } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
-import { COUNT_LINE, FIELD_FRAME, PANEL_STACK, PANEL_TOOLS } from "../ui/classes.ts";
+import { COUNT_LINE, FIELD_FRAME, FILTER_INPUT, PANEL_STACK, PANEL_TOOLS } from "../ui/classes.ts";
+import { useLayout } from "../ui/layout.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
 import {
   distinctMonsterNames,
-  entryLevel,
   entryName,
   familyName,
   familyOf,
-  levelLabel,
+  signName,
   type BestiaryIndex,
 } from "./model.ts";
-import { MonsterIcon } from "./MonsterIcon.tsx";
 import { useNamedItems } from "./useNamedItems.ts";
 
 const ANY = "all";
-const FIELD_INPUT = "h-10 w-full min-w-0 cursor-text px-2 text-xl placeholder:text-w3-muted";
 
 const weaknessKey = (weakness: BestiaryWeakness): string =>
   weakness._tag === "Sign" ? `sign:${weakness.sign}` : `item:${weakness.item}`;
-
-const SIGN_LABEL = {
-  Aard: "monster.sign.Aard",
-  Axii: "monster.sign.Axii",
-  Igni: "monster.sign.Igni",
-  Quen: "monster.sign.Quen",
-  Yrden: "monster.sign.Yrden",
-} as const;
 
 export function BestiaryBrowser(props: {
   readonly shown: boolean;
@@ -49,6 +38,7 @@ export function BestiaryBrowser(props: {
   readonly failed: boolean;
   readonly strings: StringsFile | undefined;
   readonly regions: AtlasEntry["regions"];
+  readonly onEntry: OpenEntry | undefined;
   readonly onChoose: (entry: BestiaryId) => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
@@ -83,7 +73,7 @@ export function BestiaryBrowser(props: {
                 placeholder={t("monster.browse.nameFilter")}
                 value={query}
                 onValueChange={setQuery}
-                className={FIELD_INPUT}
+                className={FILTER_INPUT}
               />
             </div>
             <div className="grid min-w-0 grid-cols-2 gap-w3-tools">
@@ -147,6 +137,7 @@ export function BestiaryBrowser(props: {
           <BestiaryRows
             index={index}
             strings={strings}
+            onEntry={props.onEntry}
             onChoose={props.onChoose}
             query={fold(query.trim())}
             family={family}
@@ -180,7 +171,7 @@ function LevelBound(props: {
         <NumberInputControl
           aria-label={props.label}
           placeholder={props.placeholder}
-          className={FIELD_INPUT}
+          className={FILTER_INPUT}
         />
       </NumberInputGroup>
     </NumberInput>
@@ -211,14 +202,11 @@ function WeaknessChoice(props: {
     wanted,
   );
   const options = [...all].map(([value, each]) => {
-    const sign = each._tag === "Sign" ? textOf(props.strings, each.labelStringId) : undefined;
     return {
       value,
       label:
         each._tag === "Sign"
-          ? sign === undefined
-            ? t(SIGN_LABEL[each.sign])
-            : plainGameText(sign)
+          ? signName(each, props.strings, t)
           : (namedItemText(strings, items.get(each.item)?.nameStringId) ??
             t("monster.browse.unnamedWeakness")),
     };
@@ -254,10 +242,12 @@ function BestiaryRows(props: {
   readonly to: number | null;
   readonly known: ReadonlySet<BestiaryId> | undefined;
   readonly language: string;
+  readonly onEntry: OpenEntry | undefined;
   readonly onChoose: (entry: BestiaryId) => void;
 }): ReactNode {
   const { t } = useTranslation();
   const { index, strings, from, to, known, language } = props;
+  const layout = useLayout();
   const unnamed = t("monster.browse.unnamed");
   const entries = index.file.entries.map((entry) => ({
     entry,
@@ -300,32 +290,23 @@ function BestiaryRows(props: {
         if (group.length === 0) return null;
         const label = family === undefined ? undefined : familyName(family, strings);
         return (
-          <div key={family?.id ?? ANY} className="grid min-w-0 gap-1">
-            <h3 className="px-1 text-w3-title w3-type-counter">
+          <div key={family?.id ?? ANY} className="grid min-w-0 gap-w3-heading">
+            <h3 className="text-w3-title w3-type-counter">
               {label ?? t("monster.browse.otherFamily")}
             </h3>
             <div className="grid min-w-0">
-              {group.map(({ entry, name }) => {
-                const level = entryLevel(entry);
-                return (
-                  <Button
-                    key={entry.id}
-                    aria-label={t("monster.browse.choose", { name })}
-                    className={ROW_BUTTON}
-                    onClick={() => props.onChoose(entry.id)}
-                  >
-                    <MonsterIcon file={entry.icon} />
-                    <span className="grid min-w-0">
-                      <span className="text-w3-title w3-type-row">{name}</span>
-                      <span className="text-w3-sub w3-type-counter">
-                        {level === undefined
-                          ? t("monster.browse.levelUnknown")
-                          : t("monster.level", { level: levelLabel(level, t, language) })}
-                      </span>
-                    </span>
-                  </Button>
-                );
-              })}
+              {group.map(({ entry, name }) => (
+                <BestiaryRow
+                  sheet={layout === "sheet"}
+                  key={entry.id}
+                  entry={entry}
+                  strings={strings}
+                  name={name}
+                  family={label ?? t("monster.browse.otherFamily")}
+                  onEntry={props.onEntry}
+                  onChoose={props.onChoose}
+                />
+              ))}
             </div>
           </div>
         );

@@ -30,7 +30,14 @@ import { itemBrowseAtom } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
-import { FIELD_FRAME, TEXT_BUTTON } from "../ui/classes.ts";
+import {
+  COUNT_LINE,
+  FIELD_FRAME,
+  FILTER_INPUT,
+  PANEL_STACK,
+  PANEL_TOOLS,
+  TEXT_BUTTON,
+} from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import {
   ALL_CATEGORIES,
@@ -182,8 +189,8 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
         <p className="text-w3-body w3-type-body">{t("items.ownedLoading")}</p>
       ) : (
         <>
-          <div className="grid gap-1.5">
-            <p className="text-w3-title w3-type-counter" aria-live="polite">
+          <div className={PANEL_TOOLS}>
+            <p className={COUNT_LINE} aria-live="polite">
               {t("items.browse.count", {
                 count: rows.length,
                 formatted: formatNumber(rows.length, i18n.language),
@@ -259,7 +266,7 @@ function Shell(props: { readonly children: ReactNode }): ReactNode {
   return (
     <section
       aria-label={t("items.browse.heading")}
-      className="grid content-start gap-2.5 text-w3-body w3-type-counter"
+      className={`${PANEL_STACK} content-start text-w3-body w3-type-counter`}
     >
       {props.children}
     </section>
@@ -497,7 +504,7 @@ function Tools(props: {
     { value: "name", label: t("items.browse.sortName") },
   ];
   return (
-    <div className="grid gap-1.5">
+    <div className={PANEL_TOOLS}>
       <div className={`${FIELD_FRAME} w-full`}>
         <Input
           type="search"
@@ -505,7 +512,7 @@ function Tools(props: {
           placeholder={t("items.browse.filterPlaceholder")}
           value={filters.text}
           onValueChange={(text) => onChange({ text })}
-          className="h-10 min-w-0 flex-1 cursor-text px-2 text-xl placeholder:text-w3-muted"
+          className={FILTER_INPUT}
         />
       </div>
       {props.source === undefined ? null : (
@@ -522,7 +529,7 @@ function Tools(props: {
           }}
         />
       )}
-      <div className="grid grid-cols-2 gap-1.5">
+      <div className="grid grid-cols-2 gap-w3-tools">
         <BrowseChoice
           label={t("items.browse.category")}
           value={filters.category}
@@ -599,16 +606,12 @@ function Levels(props: {
       }}
     >
       <NumberInputGroup className={FIELD_FRAME}>
-        <NumberInputControl
-          aria-label={label}
-          placeholder={label}
-          className="h-10 w-full min-w-0 cursor-text px-2 text-xl placeholder:text-w3-muted"
-        />
+        <NumberInputControl aria-label={label} placeholder={label} className={FILTER_INPUT} />
       </NumberInputGroup>
     </NumberInput>
   );
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-w3-tools">
       {bound("levelFrom", t("items.browse.levelFrom"))}
       {bound("levelTo", t("items.browse.levelTo"))}
     </div>

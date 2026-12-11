@@ -1,6 +1,6 @@
 import type OlMap from "ol/Map";
 import type { Coordinate } from "ol/coordinate";
-import { boundingExtent, type Extent } from "ol/extent";
+import { boundingExtent, getForViewAndSize, type Extent } from "ol/extent";
 import { coversOver, MAP_COVER } from "../map/covers.ts";
 import { prefersReducedMotion, MOVE_DURATION_MS } from "../map/motion.ts";
 import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION } from "./overlay.ts";
@@ -123,7 +123,7 @@ export function fitOpen(
   map: OlMap,
   extent: Extent,
   pick: (fit: number) => number,
-  animate = true,
+  { animate = true, artwork }: { readonly animate?: boolean; readonly artwork?: Extent } = {},
 ): void {
   const size = map.getSize();
   if (size === undefined) return;
@@ -136,15 +136,29 @@ export function fitOpen(
     [...extent],
     [Math.max(1, openWidth), Math.max(1, openHeight)],
   );
-  const resolution = pick(fit);
+  let resolution = pick(fit);
   const [minX = 0, minY = 0, maxX = 0, maxY = 0] = extent;
-  const center = centreFor(
-    [(minX + maxX) / 2, (minY + maxY) / 2],
-    [width, height],
-    [left + openWidth / 2, top + openHeight / 2],
-    resolution,
-    view.getRotation(),
-  );
+  const middle = [(minX + maxX) / 2, (minY + maxY) / 2];
+  const position: [number, number] = [left + openWidth / 2, top + openHeight / 2];
+  const rotation = view.getRotation();
+  let center = centreFor(middle, [width, height], position, resolution, rotation);
+  if (artwork !== undefined) {
+    // Prefer a closer level that keeps every spawn clear of the panels. At the last usable
+    // level shift the centre just far enough to keep the map's edge off screen.
+    const [west = 0, south = 0, east = 0, north = 0] = artwork;
+    const constrain = (value: number, low: number, high: number) =>
+      low > high ? (low + high) / 2 : Math.max(low, Math.min(high, value));
+    const closer = (view.getResolutions() ?? []).filter(
+      (level) => level < resolution && level >= fit,
+    );
+    for (const level of [resolution, ...closer]) {
+      resolution = level;
+      const [x = 0, y = 0] = centreFor(middle, [width, height], position, level, rotation);
+      const [, , dx = 0, dy = 0] = getForViewAndSize([0, 0], level, rotation, size);
+      center = [constrain(x, west + dx, east - dx), constrain(y, south + dy, north - dy)];
+      if (center[0] === x && center[1] === y) break;
+    }
+  }
   view.cancelAnimations();
   if (!animate || prefersReducedMotion()) {
     view.setCenter(center);
@@ -180,7 +194,9 @@ export function showOpen(
 ): void {
   const current = map.getView().getResolution() ?? limit;
   const { x, y } = position;
-  fitOpen(map, [x, y, x, y], () => (current <= limit ? current : levelAtMost(map, limit)), animate);
+  fitOpen(map, [x, y, x, y], () => (current <= limit ? current : levelAtMost(map, limit)), {
+    animate,
+  });
 }
 
 // Fits the plan into the part of the map no panel covers, but never zooms out past the zoom that

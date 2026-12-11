@@ -14,6 +14,7 @@ import {
   WorldPosition,
 } from "../../src/data/schema.ts";
 import { writeMonsters } from "./bestiary.ts";
+import type { SpawnFacts } from "./bestiary-rule.ts";
 import { NEST_CLASS, NEST_METRES, NEST_PIN_TYPES } from "./containers.ts";
 import { type Resource, parseResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
@@ -52,15 +53,10 @@ import { storedFields } from "./stored-fields.ts";
 export interface MonsterJoin {
   readonly entry: string;
   readonly level: number | undefined;
+  readonly peaceful?: (spawn: SpawnFacts) => boolean;
   readonly levelWith?:
     | ((change: LevelChange | undefined, spawn: SpawnFacts) => number | undefined)
     | undefined;
-}
-// The tags a spawn gives a creature and, per occurrence or story phase, the attitude group it
-// gives at spawn (undefined: the template's own).
-export interface SpawnFacts {
-  readonly tags: ReadonlyArray<string>;
-  readonly attitudeGroups?: ReadonlyArray<string | undefined> | undefined;
 }
 
 export type JoinTemplate = (template: string) => MonsterJoin | undefined;
@@ -568,32 +564,36 @@ function entriesOf(
 ): ReadonlyArray<MonsterSpawnEntry> {
   const groups = new Map<
     string,
-    Array<{ readonly level: number | undefined; readonly limit: number | undefined }>
+    Array<{
+      readonly level: number | undefined;
+      readonly peaceful: boolean;
+      readonly limit: number | undefined;
+    }>
   >();
   for (const creature of creatures) {
     const joined = join(creature.template);
     if (joined === undefined) continue;
     const change = creature.level;
+    const spawn = { tags: creature.tags ?? [], attitudeGroups: creature.attitudeGroups };
     const level =
       change === "Mixed"
         ? undefined
         : joined.levelWith === undefined
           ? joined.level
-          : joined.levelWith(change, {
-              tags: creature.tags ?? [],
-              attitudeGroups: creature.attitudeGroups,
-            });
+          : joined.levelWith(change, spawn);
+    const peaceful = level === undefined && joined.peaceful?.(spawn) === true;
     groups.set(joined.entry, [
       ...(groups.get(joined.entry) ?? []),
-      { level, limit: creature.limit },
+      { level, peaceful, limit: creature.limit },
     ]);
   }
   return [...groups].map(([entry, members]) => {
-    // A member whose level the data cannot give leaves the entry without one, not a wrong range.
-    const known = members.flatMap(({ level }) =>
+    // Peaceful members count toward the limit. Only an unknown combat level invalidates the range.
+    const combatants = members.filter(({ peaceful }) => !peaceful);
+    const known = combatants.flatMap(({ level }) =>
       level === undefined ? [] : [Math.max(0, Math.round(level))],
     );
-    const shown = known.length === members.length && known.length > 0;
+    const shown = known.length === combatants.length && known.length > 0;
     const [level, levelMax] = shown ? [Math.min(...known), Math.max(...known)] : [0, 0];
     const limits = members.map(({ limit }) => limit);
     const limit = limits.every((each) => each !== undefined)
