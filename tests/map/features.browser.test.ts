@@ -467,11 +467,20 @@ test("a name beyond the map's edge is placed too, so a pan brings it in before t
     .getArray()
     .some((names) => names instanceof VectorLayer && names.getStyleFunction()?.(cluster, 1));
   expect(styled).toBe(true);
-  const view = map.getView();
-  view.animate({ center: [160, 0], duration: 600 });
-  await expect.poll(() => view.getCenter()![0]! > 120).toBe(true);
-  expect(view.getAnimating()).toBe(true);
-  expect(await drawn()).toContain(far.id);
+  // OpenLayers' animation reads Date.now(): a held clock stops the pan at 450 of its 600 ms.
+  let now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+  try {
+    const view = map.getView();
+    view.animate({ center: [160, 0], duration: 600 });
+    now += 450;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(view.getCenter()![0]!).toBeGreaterThan(120);
+    expect(view.getAnimating()).toBe(true);
+    expect(await drawn()).toContain(far.id);
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 test("no name runs under a panel over the map, a fast-travel name either", async () => {

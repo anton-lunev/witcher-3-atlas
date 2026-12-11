@@ -535,7 +535,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         properties: { overlay: PLACE_LABEL_OVERLAY },
         // One group: names under the pins give way to the names over them.
         declutter: "place-names",
-        // A zoom animating keeps the names as drawn; they are placed once it lands.
+        // An animated zoom places the names every NAME_STEP and once it lands (docs/ui.md 7.6).
         updateWhileInteracting: true,
         renderBuffer: PIN_RENDER_BUFFER,
         // OpenLayers maxResolution is exclusive; ordinary names appear at resolution <= MAX_RESOLUTION.

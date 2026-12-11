@@ -27,6 +27,9 @@ export const easeFrom =
 
 const slopeAt = (slope: number, t: number): number => (1 - t) * (slope * (1 - 3 * t) + 6 * t);
 
+// How far a negative slope's ease turns back past its start, as a share of its distance (≤ 0).
+const dip = (slope: number): number => (slope >= 0 ? 0 : easeFrom(slope)(slope / (3 * slope - 6)));
+
 // The wheel zoom under way, in resolution, which OpenLayers' animation moves in a straight line.
 interface Flight {
   readonly from: number;
@@ -147,16 +150,32 @@ export class WheelZoom extends Interaction {
 
     this.pendingZoom = targetZoom;
     // A tick mid-zoom carries on at the zoom's speed: the next ease starts at that slope, and
-    // shorter where the target is too near to reach at it without overshooting.
+    // shorter where the target is too near to reach at it without overshooting. A reversal's
+    // negative slope turns back past the start by its momentum, about 0.15 × speed × duration,
+    // held within the view's resolutions, which OpenLayers does not hold an animation to.
     const distance = from === undefined ? 0 : targetResolution - from;
     const reach = distance === 0 ? 0 : (speed * ZOOM_DURATION_MS) / distance;
-    const slope = clamp(reach, -MAX_SLOPE, MAX_SLOPE);
+    let slope = speed === 0 ? MAX_SLOPE : Math.min(reach, MAX_SLOPE);
+    if (slope < 0 && from !== undefined) {
+      const limit = distance > 0 ? view.getMinResolution() : view.getMaxResolution();
+      const room = (limit - from) / distance;
+      if (dip(slope) < room) {
+        let low = slope;
+        let high = 0;
+        for (let step = 0; step < 32; step++) {
+          const middle = (low + high) / 2;
+          if (dip(middle) < room) low = middle;
+          else high = middle;
+        }
+        slope = high;
+      }
+    }
     const flight: Flight = {
       from: from ?? targetResolution,
       to: targetResolution,
       start: Date.now(),
-      duration: speed === 0 || reach === slope ? ZOOM_DURATION_MS : (slope * distance) / speed,
-      slope: speed === 0 ? MAX_SLOPE : slope,
+      duration: reach > MAX_SLOPE ? (MAX_SLOPE * distance) / speed : ZOOM_DURATION_MS,
+      slope,
     };
     this.flight = flight;
     view.animate(

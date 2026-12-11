@@ -610,8 +610,8 @@ export function createFeatureLayer(
     source: cluster,
     zIndex: PIN_LAYER_Z,
     properties: { overlay: PIN_OVERLAY },
-    // Drawn on every frame of a drag or a pan; a zoom animating keeps the layer's frame, and the
-    // pins recluster once it lands (docs/ui.md section 7.2).
+    // Drawn on every frame of a drag or a pan; an animated zoom keeps its start's clusters, drawn
+    // for the frame's extent, and the pins recluster once it lands (docs/ui.md section 7.2).
     updateWhileInteracting: true,
     renderBuffer: PIN_RENDER_BUFFER,
     style: (feature) => (cluster.motion?.hidden.has(feature) ? undefined : styleOf(state, feature)),

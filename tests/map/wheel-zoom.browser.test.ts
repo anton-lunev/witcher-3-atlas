@@ -13,7 +13,7 @@ afterEach(() => {
   for (const target of targets.splice(0)) target.remove();
 });
 
-const mount = () => {
+const mount = (limits: { readonly minResolution?: number } = {}) => {
   const target = document.createElement("div");
   target.style.cssText = "width:400px;height:400px;position:absolute;left:0;top:0";
   document.body.append(target);
@@ -22,6 +22,7 @@ const mount = () => {
     projection: new Projection({ code: "atlas:test", units: "m", extent: [-256, -256, 256, 256] }),
     center: [0, 0],
     resolution: 1,
+    ...limits,
   });
   const wheelZoom = new WheelZoom();
   const map = new OlMap({ target, view, controls: [], interactions: [wheelZoom] });
@@ -228,4 +229,27 @@ test("the point under the pointer stays put through a burst that reverses", asyn
     expect(x).toBeCloseTo(pixel[0], 0);
     expect(y).toBeCloseTo(pixel[1], 0);
   }
+});
+
+test("a reversal at the zoom-in limit turns back without passing it", async () => {
+  const advance = clock();
+  // A zoom level in, where OpenLayers puts limits; three notches stop at it, at full speed.
+  const minResolution = 0.5;
+  const { map, view } = mount({ minResolution });
+  const notch = notches(map, [200, 200]);
+  notch(-100);
+  notch(-100);
+  notch(-100);
+  await advance(105);
+  const resolutions = [view.getResolution()!];
+  // A small step back, late in the zoom: its momentum would carry it past the limit.
+  notch(20);
+  for (let elapsed = 0; elapsed <= ZOOM_DURATION_MS; elapsed += 4) {
+    await advance(4);
+    resolutions.push(view.getResolution()!);
+  }
+  expect(view.getAnimating()).toBe(false);
+  // The turn still carries on in first, as far as the limit allows.
+  expect(resolutions[1]!).toBeLessThan(resolutions[0]!);
+  expect(Math.min(...resolutions)).toBeGreaterThanOrEqual(minResolution - 1e-9);
 });

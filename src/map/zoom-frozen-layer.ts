@@ -1,19 +1,21 @@
+import { containsExtent, type Extent, getCenter, getHeight, getWidth } from "ol/extent";
 import type { FeatureLike } from "ol/Feature";
 import type { FrameState } from "ol/Map";
 import VectorLayer, { type Options } from "ol/layer/Vector";
 import type VectorSource from "ol/source/Vector";
 import ViewHint from "ol/ViewHint";
 
-// Built at the resolution of the last frame at rest while a zoom animates, so it neither
-// reclusters nor places names mid-zoom, yet built again for the frame's extent once the view
-// leaves the drawn one, so a zoom out shows the pins and names it uncovers (docs/ui.md 7.2).
-// `step`: octaves of zoom after which it is built at the frame's resolution after all.
+// Styled at the zoom's start resolution while it animates, or again each `step` octaves, but
+// drawn for the frame's extent, so a zoom out shows what it uncovers (docs/ui.md section 7.2).
 export class ZoomFrozenLayer<
   Feature extends FeatureLike,
   Source extends VectorSource<Feature> = VectorSource<Feature>,
 > extends VectorLayer<Source, Feature> {
   readonly #step: number;
   #built: number | undefined;
+  #index = -1;
+  // The extent the frozen build covers; a zoom out builds it twice the frame's size.
+  #cover: Extent | undefined;
 
   constructor(options: Options<Source, Feature>, step = Number.POSITIVE_INFINITY) {
     super(options);
@@ -29,23 +31,39 @@ export class ZoomFrozenLayer<
     return true;
   }
 
+  // OpenLayers 10.11's Layer.render with a frozen resolution for prepareFrame: recheck on upgrade.
   override render(frameState: FrameState | null, target: HTMLElement): HTMLElement | null {
     if (frameState === null) return super.render(frameState, target);
-    const { viewState, viewHints } = frameState;
+    const { viewState, viewHints, extent, index } = frameState;
     const { resolution } = viewState;
+    // A layer out of its resolution range is not rendered, so its last build is stale.
+    const skipped = index !== this.#index + 1;
+    this.#index = index;
     if (
       this.#built === undefined ||
+      skipped ||
       (viewHints[ViewHint.ANIMATING] ?? 0) === 0 ||
       Math.abs(Math.log2(resolution / this.#built)) >= this.#step
     ) {
       this.#built = resolution;
     }
     const renderer = this.getRenderer();
-    if (renderer === null) return null;
-    const prepared =
-      this.#built === resolution
-        ? frameState
-        : { ...frameState, viewState: { ...viewState, resolution: this.#built } };
+    if (renderer === null || extent === null) return null;
+    let prepared = frameState;
+    if (this.#built === resolution) this.#cover = extent;
+    else {
+      if (this.#cover === undefined || !containsExtent(this.#cover, extent)) {
+        const [x = 0, y = 0] = getCenter(extent);
+        const width = getWidth(extent);
+        const height = getHeight(extent);
+        this.#cover = [x - width, y - height, x + width, y + height];
+      }
+      prepared = {
+        ...frameState,
+        extent: this.#cover,
+        viewState: { ...viewState, resolution: this.#built },
+      };
+    }
     if (!renderer.prepareFrame(prepared)) return null;
     this.rendered = true;
     return renderer.renderFrame(frameState, target);
