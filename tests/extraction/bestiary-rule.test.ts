@@ -9,7 +9,7 @@ import {
   readTemplateFacts,
   type TemplateInputs,
 } from "../../tools/extract/bestiary-rule.ts";
-import { readBestiary } from "../../tools/extract/bestiary.ts";
+import { entriesByTemplate, readBestiary } from "../../tools/extract/bestiary.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import {
   BANDIT,
@@ -159,4 +159,22 @@ test("a template joins its entry: the entry's own template first, then the rule"
   expect(join(BAT)).toMatchObject({ entry: BAT_GUID, level: 30 });
   expect(join(GHOST)).toBeUndefined();
   expect(join(BANDIT)).toBeUndefined();
+});
+
+test("an entry that is not shipped joins nothing; its own template falls back to the rule", () => {
+  const sources = readBestiary(game);
+  const join = createMonsterJoin(
+    game,
+    readKillRules(game),
+    sources.byJournal,
+    entriesByTemplate(sources),
+    (entry) => entry !== HOUND_GUID && entry !== BAT_GUID,
+  );
+  expect(join(HOUND_CONTRACT)).toEqual({
+    entry: WOLF_GUID,
+    by: "rule",
+    ruleEntry: undefined,
+    level: 12,
+  });
+  expect(join(BAT)).toBeUndefined();
 });

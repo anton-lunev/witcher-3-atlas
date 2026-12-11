@@ -479,6 +479,30 @@ async function extractOpened(
   const questSources = readQuestSources(game, regions);
   const hiddenGroups = hiddenLayerGroups(game);
   const merchantSources = readMerchantSources(game);
+  // The bestiary's entries and the templates the kill rule joins to them (docs/data-sources.md,
+  // Bestiary); before the layer scan, whose monster collector joins as it reads.
+  const bestiarySources = readBestiary(game);
+  const shippedCreatures = bestiarySources.creatures.filter(({ family }) => family !== undefined);
+  const shippedEntries = new Set(shippedCreatures.map(({ guid }) => guid));
+  // A game without bestiary journals (a stage test's) has no kill rule to read.
+  const hasBestiary = bestiarySources.creatures.length > 0;
+  const killRules = hasBestiary ? readKillRules(game) : { rules: [], aliases: new Map() };
+  const monsterJoin = hasBestiary
+    ? createMonsterJoin(
+        game,
+        killRules,
+        bestiarySources.byJournal,
+        entriesByTemplate(bestiarySources),
+        (entry) => shippedEntries.has(entry),
+      )
+    : () => undefined;
+  const monsterTemplates = scanMonsterTemplates(game, monsterJoin);
+  const bestiaryByTable = new Map(
+    [...monsterTemplates.droppers].flatMap(([table, entries]) => {
+      const kept = [...entries].toSorted(Order.String);
+      return kept.length === 0 ? [] : [[table, kept.map((entry) => decodeBestiaryId(entry))]];
+    }),
+  );
   const gwentCatalogue = readGwentCatalogue(game);
   const gwentScan = readGwentGames(
     game,
@@ -541,28 +565,6 @@ async function extractOpened(
     new Map([...scans].map(([id, scan]) => [id, scan.placements.tagged])),
   );
   const loot = withPlacedTables(scannedLoot, questPlacements);
-  // The bestiary's entries and the templates the kill rule joins to them (docs/data-sources.md, Bestiary).
-  const bestiarySources = readBestiary(game);
-  // A game without bestiary journals (a stage test's) has no kill rule to read.
-  const hasBestiary = bestiarySources.creatures.length > 0;
-  const killRules = hasBestiary ? readKillRules(game) : { rules: [], aliases: new Map() };
-  const monsterJoin = hasBestiary
-    ? createMonsterJoin(
-        game,
-        killRules,
-        bestiarySources.byJournal,
-        entriesByTemplate(bestiarySources),
-      )
-    : () => undefined;
-  const monsterTemplates = scanMonsterTemplates(game, monsterJoin);
-  const shippedCreatures = bestiarySources.creatures.filter(({ family }) => family !== undefined);
-  const shippedEntries = new Set(shippedCreatures.map(({ guid }) => guid));
-  const bestiaryByTable = new Map(
-    [...monsterTemplates.droppers].flatMap(([table, entries]) => {
-      const kept = [...entries].filter((entry) => shippedEntries.has(entry)).toSorted(Order.String);
-      return kept.length === 0 ? [] : [[table, kept.map((entry) => decodeBestiaryId(entry))]];
-    }),
-  );
   // Before the regions: a picture is fitted over its floors in every region.
   const pictures = picturePass(
     game,

@@ -386,13 +386,17 @@ export function readNpcClasses(game: Pick<Game, "root">): ReadonlySet<string> {
   return new Set([NPC_CLASS, ...[...parents.keys()].filter((name) => isNpc(name))]);
 }
 
-// The join of a template to its bestiary entry and base level, read once per template.
+// The join of a template to its bestiary entry and base level, read once per template. Only
+// `shipped` entries join: an orphan's own template falls back to the rule, as a kill does.
 export function createMonsterJoin(
   game: Game,
   rules: KillRules,
   byJournal: ReadonlyMap<string, string>,
   byTemplate: ReadonlyMap<string, string>,
+  shipped: (entry: string) => boolean = () => true,
 ): (template: string) => MonsterJoin | undefined {
+  const kept = (entry: string | undefined) =>
+    entry !== undefined && shipped(entry) ? entry : undefined;
   const abilityLevel = readAbilityLevels(game);
   const npcClasses = readNpcClasses(game);
   const known = new Map<string, MonsterJoin | undefined>();
@@ -403,8 +407,8 @@ export function createMonsterJoin(
     if (facts?.entityClass !== undefined && npcClasses.has(facts.entityClass)) {
       const alias = aliasOf(rules.rules, facts);
       const path = alias === undefined ? undefined : rules.aliases.get(alias);
-      const ruleEntry = path === undefined ? undefined : byJournal.get(path);
-      const own = byTemplate.get(template);
+      const ruleEntry = kept(path === undefined ? undefined : byJournal.get(path));
+      const own = kept(byTemplate.get(template));
       const entry = own ?? ruleEntry;
       if (entry !== undefined) {
         join = {
