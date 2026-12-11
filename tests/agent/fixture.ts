@@ -359,6 +359,7 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
       featuredContainers: FEATURED,
       herbs: HERBS,
     },
+    hasHerbs: true,
   },
   [STRINGS]: {
     locale: "en",

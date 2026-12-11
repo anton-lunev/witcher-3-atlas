@@ -9,6 +9,9 @@ export type FeatureId = typeof FeatureId.Type;
 export const FloorId = Schema.String.pipe(Schema.brand("FloorId"));
 export type FloorId = typeof FloorId.Type;
 
+export const MerchantId = Schema.String.pipe(Schema.brand("MerchantId"));
+export type MerchantId = typeof MerchantId.Type;
+
 export const StringId = Schema.String.check(Schema.isPattern(/^[0-9]+$/)).pipe(
   Schema.brand("StringId"),
 );
@@ -71,6 +74,9 @@ export const Feature = Schema.Struct({
   descriptionStringId: Schema.optionalKey(StringId),
   // The interior floor a pin stands on: inside its footprint and height range, on its picture.
   floorId: Schema.optionalKey(FloorId),
+  // Merchants of the same character standing at this Gwent player pin, so the map hides the
+  // duplicate pin before gwent.json loads (absent before 2026-12-12 and for unpaired pins).
+  pairedMerchants: Schema.optionalKey(Schema.Array(MerchantId)),
 });
 export type Feature = typeof Feature.Type;
 
@@ -156,6 +162,9 @@ export const RegionManifest = Schema.Struct({
     // The region's monster spawns (absent before 2026-12-11).
     monsters: Schema.optionalKey(Schema.String),
   }),
+  // True when the region's herbs file holds at least one herb kind, so CatalogFilters can render
+  // its Herbs section without waiting for herbs.json (absent before 2026-12-12 and without herbs).
+  hasHerbs: Schema.optionalKey(Schema.Literal(true)),
 });
 export type RegionManifest = typeof RegionManifest.Type;
 
@@ -989,8 +998,7 @@ export type FloorContainers = typeof FloorContainers.Type;
 
 // Merchants and craftsmen: where the game spawns each vendor, what kind it is and what it sells
 // (docs/data-sources.md, Merchants).
-export const MerchantId = Schema.String.pipe(Schema.brand("MerchantId"));
-export type MerchantId = typeof MerchantId.Type;
+// Merchants (docs/data-sources.md, Merchants).
 
 // "day" when the time slot holds 12:00.
 export const MerchantSchedule = Schema.Literals(["day", "night"]);

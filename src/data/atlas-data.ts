@@ -1,7 +1,8 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Cache, Context, Duration, Effect, Exit, Layer, Option, Schedule, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { use, useEffect } from "react";
+import { use, useEffect, useState } from "react";
+import { decodeJsonScheduled, scheduleIdle } from "./schedule.ts";
 import {
   AtlasEntry,
   BestiaryFile,
@@ -89,9 +90,7 @@ export const fetchJson = <S extends Schema.ConstraintDecoder<unknown>>(
   }).pipe(
     Effect.retry({ times: MANIFEST_RETRIES, schedule: Schedule.spaced(MANIFEST_RETRY_DELAY) }),
     Effect.flatMap((text) =>
-      Schema.decodeEffect(Schema.fromJsonString(schema))(text).pipe(
-        Effect.mapError((issue) => new ManifestDecodeError({ url, issue: String(issue) })),
-      ),
+      decodeJsonScheduled(text, schema, (issue) => new ManifestDecodeError({ url, issue })),
     ),
   );
 
@@ -417,4 +416,20 @@ export function useOptionalDataAtom<A, E>(
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
 ): AsyncResult.AsyncResult<A, E> {
   return useDataAtom(enabled ? atom : inactive);
+}
+
+// Loads `atom` at once when `immediate` is true; otherwise waits until `canPrefetch` is true and
+// triggers a low-priority idle load after first paint.
+export function useDeferredDataAtom<A, E>(
+  immediate: boolean,
+  canPrefetch: boolean,
+  atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
+): AsyncResult.AsyncResult<A, E> {
+  const [prefetched, setPrefetched] = useState<Atom.Atom<unknown>>();
+  const active = immediate || prefetched === atom;
+  useEffect(() => {
+    if (active || !canPrefetch) return;
+    return scheduleIdle(() => setPrefetched(atom));
+  }, [active, canPrefetch, atom]);
+  return useOptionalDataAtom(active, atom);
 }
