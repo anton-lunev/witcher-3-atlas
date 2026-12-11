@@ -295,24 +295,22 @@ test.each([
   }
 });
 
-test("in Russian the view toggles end within the left column, and the region name's tooltip shows while it is cut", async () => {
+test("in Russian both map layers fit in the popover, and the region name's tooltip shows while it is cut", async () => {
   await open();
   await toRussian();
   await quiet();
-  const column = page.getByRole("tablist").element().getBoundingClientRect();
-  for (const label of [ru.interior.onMap, ru.filters.placeNames]) {
-    const chip = page.getByText(label, { exact: true }).element().closest(".w3-frame");
-    expect(chip?.getBoundingClientRect().right).toBeLessThanOrEqual(column.right + 0.5);
-    // One row: the two chips share a top.
-    expect(chip?.getBoundingClientRect().top).toBeCloseTo(
-      page
-        .getByText(ru.interior.onMap, { exact: true })
-        .element()
-        .closest(".w3-frame")
-        ?.getBoundingClientRect().top ?? 0,
-      0,
-    );
+  const layers = page.getByRole("button", { name: ru.filters.layers });
+  await layers.click();
+  const popup = page.getByRole("dialog", { name: ru.filters.layers });
+  await expect.element(popup).toBeVisible();
+  await quiet();
+  expect(overflowing(popup.element())).toEqual([]);
+  for (const name of [ru.interior.onMap, ru.filters.placeNames]) {
+    const row = popup.getByRole("checkbox", { name }).element().closest("label")!;
+    expect(row.getBoundingClientRect().height).toBe(40);
+    expect(row.scrollWidth).toBe(row.clientWidth);
   }
+  await layers.click();
   const label = page
     .getByRole("button", { name: fill(ru.region.switch, { name: "Фикстурный край" }) })
     .element()

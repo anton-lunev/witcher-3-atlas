@@ -209,6 +209,7 @@ const drawn = (name: string) => images.some((src) => src.endsWith(`/${name}.webp
 
 test("indoor maps are on by default", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
+  await page.getByRole("button", { name: en.filters.layers }).click();
   await expect.element(page.getByRole("checkbox", { name: en.interior.onMap })).toBeChecked();
   await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
 });

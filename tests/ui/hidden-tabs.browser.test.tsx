@@ -54,7 +54,8 @@ test("on a desktop the hidden tabs stay in the page under a hidden Activity, out
 
 test("a tab opens as it was left: the journal's groups, the Gwent decks and its scroll position", async () => {
   localStorage.setItem("atlas.legendOpen", "true");
-  await page.viewport(1280, 440);
+  // With the first deck collapsed the fixture needs a short panel to scroll (docs/ui.md §9.2).
+  await page.viewport(1280, 312);
   await openRegion("/fixture-land");
   await tab(en.quests.heading).click();
   const group = journal().getByRole("button", { expanded: true }).first();
@@ -67,7 +68,9 @@ test("a tab opens as it was left: the journal's groups, the Gwent decks and its 
   await expect.element(firstDeck()).toHaveAttribute("aria-expanded", "false");
   const scroller = gwent().element().closest<HTMLElement>(".w3-scroll");
   if (scroller === null) throw new Error("The Gwent tab has no scroller");
-  expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+  await expect.element(gwent().getByRole("checkbox", { name: lute })).not.toBeInTheDocument();
+  expect(scroller.clientHeight).toBe(88);
+  expect(scroller.scrollHeight - scroller.clientHeight).toBeGreaterThanOrEqual(40);
   const scrolled = new Promise((resolve) =>
     scroller.addEventListener("scroll", resolve, { once: true }),
   );
