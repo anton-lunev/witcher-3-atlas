@@ -475,7 +475,6 @@ test("the strings file holds only the strings a manifest or the legend refers to
     gameUi: {
       "filters.heading": "1065949",
       "nav.worldMap": "1065955",
-      "shortcuts.hints.filters": "1065949",
     },
     strings: {
       "175619": "Innkeeper",

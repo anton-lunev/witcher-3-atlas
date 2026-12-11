@@ -461,20 +461,14 @@ test("Show only what my save knows hides the activity pins the save has no tag f
   if (hide === null) throw new Error("No Hide found row");
   expect(guide.right).toBeLessThanOrEqual(hide.getBoundingClientRect().left + 0.5);
   expect(guide.width).toBeGreaterThan(60);
-  // Follow player and the save filter share one row below, apart from each other and from Hide found.
+  // The save filter sits on its own row below Hide found.
   const row = (name: string) => {
     const label = page.getByRole("checkbox", { name }).element().closest("label");
     if (label === null) throw new Error(`No ${name} row`);
     return label.getBoundingClientRect();
   };
-  const [follow, known, hidden] = [
-    row(en.save.followPlayer),
-    row(en.save.onlyKnown),
-    row(en.progress.hideFound),
-  ];
-  expect(follow.top).toBeGreaterThanOrEqual(hidden.bottom - 0.5);
-  expect(Math.abs(known.top - follow.top)).toBeLessThanOrEqual(0.5);
-  expect(follow.right).toBeLessThanOrEqual(known.left + 0.5);
+  const [known, hidden] = [row(en.save.onlyKnown), row(en.progress.hideFound)];
+  expect(known.top).toBeGreaterThanOrEqual(hidden.bottom - 0.5);
   const before = document.body.textContent?.match(/(\d+) of (\d+) shown/u);
   if (before === null || before === undefined) throw new Error("No pin count");
   const [visible, total] = [Number(before[1]), Number(before[2])];

@@ -1544,9 +1544,10 @@ test("an agent follows the player, opens the Character panel's items and filters
   await storeSave();
   await openRegion("/fixture-land?x=0&y=0&res=1");
   expect(expectEveryoneNamed()).toContain(en.save.followPlayer);
-  await act({ ref: en.save.followPlayer, action: "setChecked", args: [true] });
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.save.followPlayer, action: "setPressed", args: [true] });
   await expect.poll(() => [param("x"), param("y")]).toEqual([String(PLAYER.x), String(PLAYER.y)]);
-  await act({ ref: en.save.followPlayer, action: "setChecked", args: [false] });
+  await act({ ref: en.save.followPlayer, action: "setPressed", args: [false] });
   await expect.poll(() => localStorage.getItem("atlas.followPlayer")).toBe("false");
 
   await act({ ref: en.progress.settings, action: "press" });
