@@ -1750,6 +1750,21 @@ test("an agent opens a spawn's bestiary text and shows its spoilers", async () =
   await act({ ref: spoilers, action: "press" });
   await expect.element(card().getByText("They fear fire.")).toBeVisible();
   expect(duplicates()).toEqual([]);
+  const enlarge = fill(en.monster.pictureEnlarge, { name: "Fixture Wolf" });
+  expect(expectEveryoneNamed()).toContain(enlarge);
+  await act({ ref: enlarge, action: "press" });
+  const picture = page.getByRole("dialog", { name: "Fixture Wolf" });
+  await expect.element(picture).toBeVisible();
+  const closePicture = fill(en.monster.pictureCloseOf, { name: "Fixture Wolf" });
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([closePicture, "Fixture Wolf"]));
+  expect(duplicates()).toEqual([]);
+  await act({ ref: closePicture, action: "press" });
+  await expect.element(picture).not.toBeInTheDocument();
+  await act({ ref: enlarge, action: "press" });
+  await expect.element(picture).toBeVisible();
+  // The footer's Close is the dialog's own press, as in the other dialogs.
+  await act({ ref: "Fixture Wolf", action: "press", args: [en.monster.pictureClose] });
+  await expect.element(picture).not.toBeInTheDocument();
 });
 
 test("an agent filters the Bestiary, opens the monster view and follows its controls", async () => {
