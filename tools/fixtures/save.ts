@@ -23,7 +23,18 @@ export type SaveFault =
   | { readonly _tag: "ItemCount"; readonly count: number }
   | { readonly _tag: "ItemTrailer" }
   | { readonly _tag: "SlotCount"; readonly count: number }
-  | { readonly _tag: "LostSlotItem" };
+  | { readonly _tag: "LostSlotItem" }
+  // The entity has no itemSlots property.
+  | { readonly _tag: "NoSlots" }
+  // One byte follows the 32 slots inside itemSlots.
+  | { readonly _tag: "SlotsTrailer" }
+  // Every item declares 255 attributes, or every rune 255 enhancements.
+  | { readonly _tag: "AttributeCount" }
+  | { readonly _tag: "EnhancementCount" }
+  // The last item's tags have no ending 0, and its inventory ends in bytes that are no 0 either.
+  | { readonly _tag: "TagsNoEnd" }
+  // The entity's one component is not an inventory.
+  | { readonly _tag: "OtherComponent" };
 
 const NO_FAULT: SaveFault = { _tag: "None" };
 
@@ -265,6 +276,7 @@ function slotsProperty(
   names: Names,
   slots: SaveFixtureInventory["slots"],
 ): Uint8Array {
+  if (spec.fault._tag === "NoSlots") return new Uint8Array(0);
   const count = spec.fault._tag === "SlotCount" ? spec.fault.count : SLOT_COUNT;
   const value = build((writer) => {
     writer.u32(count);
@@ -277,6 +289,7 @@ function slotsProperty(
       }
       writer.u16(0);
     }
+    if (spec.fault._tag === "SlotsTrailer") writer.u8(0);
   });
   return build((writer) =>
     writer
@@ -288,7 +301,13 @@ function slotsProperty(
   );
 }
 
-function writeItem(spec: SaveSpec, names: Names, writer: ByteWriter, item: SaveFixtureItem): void {
+function writeItem(
+  spec: SaveSpec,
+  names: Names,
+  writer: ByteWriter,
+  item: SaveFixtureItem,
+  last: boolean,
+): void {
   if (spec.saveVersion === 64 && item.tags.length > 1) {
     throw new Error(`version 64 writes one tag, and ${item.name} has ${item.tags.length}`);
   }
@@ -297,14 +316,21 @@ function writeItem(spec: SaveSpec, names: Names, writer: ByteWriter, item: SaveF
   writer.bytes(new Uint8Array(6));
   writer.u16(names.id("Dye Default")).u16(names.id("dye_default"));
   writer.u16(item.quantity).f32(-1);
-  writer.u8(1).u16(names.id("is_initialized")).u32(1).u8(2);
+  writer
+    .u8(spec.fault._tag === "AttributeCount" ? 255 : 1)
+    .u16(names.id("is_initialized"))
+    .u32(1)
+    .u8(2);
   writer.u16(item.uid);
   writer.u8(item.runes.length);
-  for (const rune of item.runes) writer.u16(names.id("rune")).u32(0).u8(1).u16(names.id(rune));
+  const enhanced = spec.fault._tag === "EnhancementCount" ? 255 : 1;
+  for (const rune of item.runes) {
+    writer.u16(names.id("rune")).u32(0).u8(enhanced).u16(names.id(rune));
+  }
   writer.u8(item.abilities.length);
   for (const ability of item.abilities) writer.u16(names.id(ability));
   for (const tag of item.tags) writer.u16(names.id(tag));
-  if (spec.saveVersion > 64) writer.u16(0);
+  if (spec.saveVersion > 64 && !(last && spec.fault._tag === "TagsNoEnd")) writer.u16(0);
 }
 
 // An entity store: SXAP, a BLCK of the entity's properties, the 0 that ends the records, then one
@@ -326,11 +352,16 @@ function entityStore(
     writer.ascii("BLCK").u16(names.id("Entity")).u32(entity.length).bytes(entity);
     writer.ascii("AVAL").u16(names.id("a")).u16(names.id("Bool")).u32(1).u8(0);
     writer.u16(0);
-    writer.u8(1).u32(0).u16(names.id("CInventoryComponent"));
+    const component =
+      spec.fault._tag === "OtherComponent" ? "CRadialComponent" : "CInventoryComponent";
+    writer.u8(1).u32(0).u16(names.id(component));
     const count = spec.fault._tag === "ItemCount" ? spec.fault.count : inventory.items.length;
     writer.u16(inventory.items.reduce((most, item) => Math.max(most, item.uid), 0) + 1).u16(count);
-    for (const item of inventory.items) writeItem(spec, names, writer, item);
-    writer.u8(1).bytes(new Uint8Array(spec.fault._tag === "ItemTrailer" ? 6 : 5));
+    inventory.items.forEach((item, index) =>
+      writeItem(spec, names, writer, item, index === inventory.items.length - 1),
+    );
+    const trailer = new Uint8Array(spec.fault._tag === "ItemTrailer" ? 6 : 5);
+    writer.u8(1).bytes(spec.fault._tag === "TagsNoEnd" ? trailer.fill(0xff) : trailer);
   });
 }
 

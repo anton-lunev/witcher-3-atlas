@@ -303,10 +303,9 @@ export function joinSnapshot(
     } else if (chain.length === 4) {
       const objective = objectiveOf(chain);
       if (index.objectives.has(objective)) put(objectiveProgressKey(objective), state);
-      // Under a known quest only a phase's entries are objectives; the rest are descriptions.
-      else if (questOf(chain[1]) === undefined || phases.has(chain[2] ?? "")) {
-        unmatched.objectives += 1;
-      }
+      // A phase is known through a known objective. An unknown quest's entries cannot be told
+      // objectives from descriptions, so they are left out and the quest counts once.
+      else if (phases.has(chain[2] ?? "")) unmatched.objectives += 1;
     }
   }
 

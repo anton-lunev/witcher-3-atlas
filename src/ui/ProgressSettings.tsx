@@ -18,7 +18,9 @@ import { CharacterPanel } from "../saves/CharacterPanel.tsx";
 import { progressFileOf, splitProgress } from "../saves/progress.ts";
 import {
   clearProgressFileAtom,
+  restoreSavesAtom,
   saveSourceAtom,
+  snapshotSavesAtom,
   storeProgressFileAtom,
 } from "../saves/save-store.ts";
 import { validateImportAtom } from "../state/progress-import.ts";
@@ -95,6 +97,8 @@ function ProgressDialog({
   const validate = useAtomSet(validateImportAtom, { mode: "promise" });
   const storeSave = useAtomSet(storeProgressFileAtom, { mode: "promise" });
   const clearProgressFile = useAtomSet(clearProgressFileAtom, { mode: "promise" });
+  const snapshotSaves = useAtomSet(snapshotSavesAtom, { mode: "promise" });
+  const restoreSaves = useAtomSet(restoreSavesAtom, { mode: "promise" });
   const sourceResult = useAtomValue(saveSourceAtom);
   const source = AsyncResult.isSuccess(sourceResult) ? sourceResult.value : undefined;
   const fileHint = useId();
@@ -136,19 +140,31 @@ function ProgressDialog({
         return;
       }
       const result = await validate(incoming);
-      // Each source takes its own half of the file; neither touches the other source.
+      // Each source takes its own half of the file; neither touches the other source. The save,
+      // the larger write, goes first, and a marks write that fails puts the saves and the pin back.
       const { manual, save } = splitProgress(result.progress);
-      const written = await edit((current) => (replace ? manual : mergeProgress(current, manual)));
-      if (!written) return;
-      if (Object.keys(save).length > 0) {
-        await storeSave({
-          save,
-          label: incoming.save,
-          replace,
-          atlasBuild: incoming.atlasBuild,
-          now: Date.now(),
-        });
-      } else if (replace) await clearProgressFile();
+      const prior = await snapshotSaves();
+      const putBack = () => restoreSaves(prior).catch(() => undefined);
+      let written = false;
+      try {
+        if (Object.keys(save).length > 0) {
+          await storeSave({
+            save,
+            label: incoming.save,
+            replace,
+            atlasBuild: incoming.atlasBuild,
+            now: Date.now(),
+          });
+        } else if (replace) await clearProgressFile();
+        written = await edit((current) => (replace ? manual : mergeProgress(current, manual)));
+      } catch {
+        // The throw is shown below, once the saves are back.
+      }
+      if (!written) {
+        await putBack();
+        setStatus({ kind: "unavailable" });
+        return;
+      }
       setFiles([]);
       setStatus({
         kind: "imported",
