@@ -8,6 +8,8 @@ import type {
   BestiaryFile,
   BestiaryId,
   CountRange,
+  ItemCatalogFile,
+  ItemId,
   LootEntry,
   LootTable,
   LootTableId,
@@ -16,6 +18,33 @@ import type {
   MonstersFile,
   StringsFile,
 } from "../data/schema.ts";
+import type { TipItem } from "../ui/ItemList.tsx";
+
+const catalogById = memoize(
+  (catalog: ItemCatalogFile): ReadonlyMap<ItemId, TipItem> =>
+    new Map(catalog.items.map((item) => [item.id, item])),
+);
+
+// The loot file names only items a placed source draws (docs/data-sources.md, Loot definitions),
+// so a weakness or a creature's drop is named by the item catalogue, as in the item view.
+export const unnamedIn = (loot: ReadonlyMap<ItemId, TipItem>, id: ItemId): boolean =>
+  loot.get(id)?.nameStringId === undefined;
+
+// The items by ID: the loot file's when it names them, else the catalogue's, else the loot file's.
+export function namedItems(
+  ids: ReadonlyArray<ItemId>,
+  loot: ReadonlyMap<ItemId, TipItem>,
+  catalog: ItemCatalogFile | undefined,
+): ReadonlyMap<ItemId, TipItem> {
+  return new Map(
+    ids.flatMap((id) => {
+      const own = loot.get(id);
+      const item =
+        (unnamedIn(loot, id) ? catalog && catalogById(catalog).get(id) : undefined) ?? own;
+      return item === undefined ? [] : [[id, item] as const];
+    }),
+  );
+}
 
 export interface BestiaryIndex {
   readonly file: BestiaryFile;

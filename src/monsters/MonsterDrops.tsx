@@ -6,6 +6,7 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { Entries } from "../ui/CatalogDetails.tsx";
 import { lineContexts } from "../ui/ItemList.tsx";
 import { dropsOf } from "./model.ts";
+import { useNamedItems } from "./useNamedItems.ts";
 
 // What a kill can leave, grouped as a container's contents are (docs/ui.md sections 6.8, 6.28).
 export function MonsterDrops(props: {
@@ -16,9 +17,14 @@ export function MonsterDrops(props: {
   readonly strings: StringsFile | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
-  const { items, tables } = lootIndex(props.loot);
+  const loot = lootIndex(props.loot);
+  const { guaranteed, possible, pools } = dropsOf(props.drops, loot.tables, props.uncertain);
+  const { items, strings } = useNamedItems(
+    [...guaranteed, ...pools.flatMap((pool) => pool.entries), ...possible].map(({ item }) => item),
+    loot.items,
+    props.strings,
+  );
   if (props.drops.length === 0 || props.loot === undefined) return null;
-  const { guaranteed, possible, pools } = dropsOf(props.drops, tables, props.uncertain);
   const number = (value: number) => formatNumber(value, i18n.language);
   const rolls = ({ min, max }: CountRange) =>
     t("catalog.rolls", {
@@ -39,7 +45,7 @@ export function MonsterDrops(props: {
   const contexts = lineContexts(
     groups.map(({ section, entries }) => ({ section, ids: entries.map(({ item }) => item) })),
     items,
-    props.strings,
+    strings,
   );
   const label = t("monster.dropsOf", { name: props.name });
   return (
@@ -52,7 +58,7 @@ export function MonsterDrops(props: {
             entries={group.entries}
             items={items}
             loot={props.loot}
-            strings={props.strings}
+            strings={strings}
             section={group.section}
             contexts={contexts[index]}
           />

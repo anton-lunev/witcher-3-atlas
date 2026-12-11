@@ -1,6 +1,12 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { LootFile, type LootTableId } from "../../src/data/schema.ts";
+import {
+  ItemCatalogFile,
+  ItemId,
+  LootFile,
+  StringId,
+  type LootTableId,
+} from "../../src/data/schema.ts";
 import {
   bestiaryIndex,
   dropsOf,
@@ -13,6 +19,7 @@ import {
   shownParagraphs,
   spawnShown,
   timeSlotOf,
+  namedItems,
 } from "../../src/monsters/model.ts";
 import { bestiary, monsterStrings, monsters, PARAGRAPH_GUIDS, WOLF } from "./data.ts";
 
@@ -127,4 +134,29 @@ test("drops split into guaranteed, pooled and possible entries by the containers
     "rare_trophy",
   ]);
   expect(some.pools.map(({ rolls }) => rolls)).toStrictEqual([{ min: 0, max: 1 }]);
+});
+
+test("a card item is the loot file's when it names it, else the item catalogue's", () => {
+  const catalog = Schema.decodeSync(ItemCatalogFile)({
+    items: [
+      { id: "fixture_oil", nameStringId: "2", category: "oil" },
+      { id: "fixture_bomb", nameStringId: "3", category: "bomb" },
+    ],
+    quests: [],
+  });
+  const fromLoot = { nameStringId: Schema.decodeSync(StringId)("1"), category: "oil" };
+  const [oil, bomb, nowhere] = ["fixture_oil", "fixture_bomb", "nowhere"].map((id) =>
+    Schema.decodeSync(ItemId)(id),
+  ) as [ItemId, ItemId, ItemId];
+  const ids = [oil, bomb, nowhere];
+  const loot = new Map([[oil, fromLoot]]);
+  const items = namedItems(ids, loot, catalog);
+  expect([...items.keys()]).toStrictEqual(["fixture_oil", "fixture_bomb"]);
+  expect(items.get(oil)).toBe(fromLoot);
+  expect(items.get(bomb)?.nameStringId).toBe("3");
+  expect(namedItems(ids, loot, undefined).size).toBe(1);
+  // A loot item without a name gives way to the catalogue's.
+  const unnamed = new Map([[bomb, { category: "bomb" }]]);
+  expect(namedItems([bomb], unnamed, catalog).get(bomb)?.nameStringId).toBe("3");
+  expect(namedItems([bomb], unnamed, undefined).get(bomb)).toStrictEqual({ category: "bomb" });
 });
