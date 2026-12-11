@@ -561,20 +561,58 @@ function RegionPage(): ReactNode {
   // A link without a camera opens on its pin; with no stored view either, a region whose pins
   // gather in a small part of it opens on them (docs/ui.md section 6.20).
   const opening = useRef<
-    { readonly sel: string | undefined; readonly pins: boolean; view?: string } | undefined
+    | {
+        readonly sel: string | undefined;
+        readonly pins: boolean;
+        view?: string;
+        moved?: boolean;
+      }
+    | undefined
   >(hasCamera ? undefined : { sel: search.sel, pins: search.sel === undefined && !viewStored });
   // Set once the view moved before the link's pin resolved: the pin then pulls the view no more.
   const openingLeft = useRef(false);
+  // Only a gesture or a fly leaves the link's pin. A resize's constraints move the view as well,
+  // and the first move OpenLayers reports changes nothing.
+  useEffect(() => {
+    if (map === undefined) return;
+    let resized = false;
+    const sized = () => {
+      resized = true;
+    };
+    const started = () => {
+      const wanted = opening.current;
+      if (wanted?.view === undefined) return;
+      const view = map.getView();
+      const moving = view.getAnimating() || view.getInteracting();
+      if (moving || (!resized && JSON.stringify(cameraOfView(view)) !== wanted.view))
+        wanted.moved = true;
+    };
+    const rendered = () => {
+      resized = false;
+    };
+    map.on("change:size", sized);
+    map.on("movestart", started);
+    map.on("postrender", rendered);
+    return () => {
+      map.un("change:size", sized);
+      map.un("movestart", started);
+      map.un("postrender", rendered);
+    };
+  }, [map]);
   const openView = useEffectEvent((ready: OlMap) => {
     const wanted = opening.current;
     if (wanted === undefined || region === undefined || features === undefined) return;
     if (wanted.sel !== undefined) {
       // A pin that resolves late (a container file) moves the view only while nothing else has:
       // once the player pans or another fly lands, the link's pin no longer pulls it.
-      const view = JSON.stringify(cameraOfView(ready.getView()));
-      wanted.view ??= view;
+      if (wanted.view === undefined) {
+        const view = ready.getView();
+        wanted.view = JSON.stringify(cameraOfView(view));
+        // A gesture or fly under way began before its `movestart` could count.
+        if (view.getAnimating() || view.getInteracting()) wanted.moved = true;
+      }
       // Another choice since, even one that moved nothing, replaces the link's pin.
-      if (wanted.view !== view || wanted.sel !== search.sel) {
+      if (wanted.moved === true || wanted.sel !== search.sel) {
         opening.current = undefined;
         openingLeft.current = true;
         return;

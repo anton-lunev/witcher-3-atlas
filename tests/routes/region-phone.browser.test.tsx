@@ -2,9 +2,11 @@
 // Below 64 rem the map fills the screen; one row sits over its top and the panels share a bottom
 // sheet (upright) or a side panel (turned), docs/ui.md section 9.4.
 import { Schema } from "effect";
+import OlMap from "ol/Map";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { QuestIndex } from "../../src/data/schema.ts";
+import { clusterMembers } from "../../src/map/features.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { FILES } from "../agent/fixture.ts";
 import { fill, quiet, recordImages, serve } from "../browser.ts";
@@ -494,6 +496,39 @@ test("with the on-screen keyboard up the result list keeps three rows", async ()
   await field().fill("fixture post");
   await expect.element(results()).toBeVisible();
   await expect.poll(visibleRows).toBeGreaterThanOrEqual(3);
+});
+
+test("in the upright sheet names keep clear of the half-height sheet and are placed above it", async () => {
+  await page.viewport(390, 844);
+  const added = vi.spyOn(OlMap.prototype, "addLayer");
+  // At 2 px per metre the crossing lies 200 px below the map's middle, under the half-height
+  // sheet; the post lies 100 px above it, so the selection moves no camera.
+  await openApp(`/fixture-land?x=100&y=150&res=0.5&sel=${POST}`);
+  await expect.element(card()).toBeVisible();
+  await expect.poll(snapOf).toBe("0.5");
+  await atRest();
+  const olMap: unknown = added.mock.contexts.at(-1);
+  if (!(olMap instanceof OlMap)) throw new Error(`no map in ${added.mock.contexts.length} calls`);
+  const sheet = bounds(handle().element().closest('[role="dialog"]')!);
+  const [, crossingY = 0] = olMap.getPixelFromCoordinate([100, 50]);
+  const [, postY = 0] = olMap.getPixelFromCoordinate([170, 200]);
+  expect(crossingY).toBeGreaterThan(sheet.top);
+  expect(postY).toBeLessThan(sheet.top);
+  let named: ReadonlyArray<string> = [];
+  olMap.on("postrender", ({ frameState }) => {
+    named =
+      frameState?.declutter?.["place-names"]?.all().flatMap(({ value }) => clusterMembers(value)) ??
+      [];
+  });
+  olMap.render();
+  await expect.poll(() => named).toContain(POST);
+  expect(named).not.toContain(CROSSING);
+  // Lowered to its peek, the sheet uncovers the crossing, whose name is placed again.
+  await card().getByRole("button", { name: en.feature.close }).click();
+  await expect.poll(snapOf).toBe(PEEK);
+  await atRest();
+  olMap.render();
+  await expect.poll(() => named).toContain(CROSSING);
 });
 
 test("phone widths draw place names smaller", async () => {

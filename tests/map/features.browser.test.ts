@@ -1338,3 +1338,70 @@ test("a quest start over a group is drawn beside it, clear of the group's count,
   const hit = startAt(map, map.getPixelFromCoordinate([x, y]));
   expect(hit?.start).toBe(onGroup);
 });
+
+const questStart = (x: number, y: number): Marker => ({
+  quest: Schema.decodeSync(QuestId)("A0000000-00000000-00000000-00000001"),
+  source: "start",
+  kind: "point",
+  position: Schema.decodeSync(WorldPosition)({ x, y, z: 0 }),
+  radius: 0,
+  conditional: false,
+  floorId: undefined,
+  featureId: undefined,
+  pin: "QuestAvailable",
+});
+const startAtX = (marks: ReturnType<typeof createObjectiveLayer>, x: number) =>
+  marks
+    .getSource()!
+    .getFeatures()
+    .find((each) => each.get("geometry").getCoordinates()[0] === x)!;
+// The left and right edges of a drawn mark in world units at resolution 1.
+const markEdges = (marks: ReturnType<typeof createObjectiveLayer>, x: number) => {
+  const { at, box } = restingMark(marks, startAtX(marks, x), 1)!;
+  return [at[0]! + box[0], at[0]! + box[2]] as const;
+};
+
+test("a quest start moved off a group passes another start it would land on", async () => {
+  const { map } = await mount();
+  const art = await pinArtSet(["QuestAvailable"]);
+  const alone = createObjectiveLayer([questStart(12, 0)], art);
+  map.addLayer(alone);
+  await settled(map);
+  const [spot = 0] = nudgeStart(alone, startAtX(alone, 12), 1) ?? [];
+  map.removeLayer(alone);
+  // A second start where the first would go: it covers no group, so it stays.
+  const marks = createObjectiveLayer([questStart(12, 0), questStart(spot, 0)], art);
+  map.addLayer(marks);
+  await settled(map);
+  expect(nudgeStart(marks, startAtX(marks, spot), 1)).toBeUndefined();
+  const [, movedRight] = markEdges(marks, 12);
+  const [standingLeft] = markEdges(marks, spot);
+  expect(movedRight).toBeCloseTo(standingLeft - 2, 1);
+  expect(restingMark(marks, startAtX(marks, 12), 1)!.at).toEqual(
+    nudgeStart(marks, startAtX(marks, 12), 1),
+  );
+});
+
+test("a quest start moved off a group passes a second group it would land on", async () => {
+  const { map, layer } = await mount(DEFAULT, [
+    ...FEATURES,
+    feature("g", "NoticeBoard", -44, 0),
+    feature("h", "NoticeBoard", -36, 0),
+  ]);
+  expect(groups(layer)).toEqual(expect.arrayContaining(["ab", "gh"]));
+  const marks = createObjectiveLayer([questStart(12, 0)], await pinArtSet(["QuestAvailable"]));
+  map.addLayer(marks);
+  await settled(map);
+  const second = layer
+    .getSource()!
+    .getFeatures()
+    .find((each) => clusterMembers(each).join().endsWith("g,fixture-land/NoticeBoard/h"))!;
+  const [secondX = 0] = (second.getGeometry() as Point).getCoordinates();
+  const [, movedRight] = markEdges(marks, 12);
+  expect(movedRight).toBeCloseTo(secondX + pinInkBox(layer, second)[0] - 2, 1);
+  const hit = startAt(
+    map,
+    map.getPixelFromCoordinate(restingMark(marks, startAtX(marks, 12), 1)!.at),
+  );
+  expect(hit?.start).toBe(startAtX(marks, 12));
+});
