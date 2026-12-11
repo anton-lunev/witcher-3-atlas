@@ -36,7 +36,7 @@ import { CloseButton } from "./CloseButton.tsx";
 import { CopyLinkButton } from "./CopyLinkButton.tsx";
 import { FoundToggle } from "./FoundToggle.tsx";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
-import { GuideLinks } from "./GuideLinks.tsx";
+import { GuideLinks, useGuideSites } from "./GuideLinks.tsx";
 import { HeaderButton } from "./HeaderButton.tsx";
 
 // Header control insets are derived in docs/ui.md §6.8.
@@ -84,10 +84,9 @@ export function FeatureCard({
   const titleProbe = useRef<HTMLDivElement>(null);
   const compact = props.floating === true && !expanded;
   const expandable = props.floating === true && tall;
+  const guideSites = useGuideSites(props.guideTitle);
   const hasActions =
-    props.onGoInside !== undefined ||
-    props.progressKey !== undefined ||
-    props.guideTitle !== undefined;
+    props.onGoInside !== undefined || props.progressKey !== undefined || guideSites.length > 0;
   const baseControls = props.onCopyLink === undefined ? 1 : 2;
   const controls = expandable ? (baseControls === 1 ? 2 : 3) : baseControls;
   function watchHeight(content: HTMLElement | null) {
@@ -107,6 +106,7 @@ export function FeatureCard({
     };
     const observer = new ResizeObserver(measure);
     observer.observe(content);
+    observer.observe(body);
     observer.observe(card);
     observer.observe(probe);
     addEventListener("resize", measure);

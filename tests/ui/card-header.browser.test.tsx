@@ -1,7 +1,7 @@
 /// <reference types="@vitest/browser-playwright" />
 // The card's header holds Copy link and Expand beside the × (docs/ui.md section 6.8, Header
 // controls), measured to 0.5 px at the desktop and phone sizes.
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { i18nReady } from "../../src/i18n/i18n.ts";
@@ -107,6 +107,29 @@ test("a card with no other action has no footer and no spacing where it stood", 
   const body = section().querySelector<HTMLElement>(".overflow-y-auto")!;
   expect(section().lastElementChild).toBe(body);
   expect(Math.abs(rect(section()).bottom - rect(body).bottom)).toBeLessThanOrEqual(2);
+  await view.unmount();
+});
+
+test("a guide-only card has no footer while guide sites are disabled", async () => {
+  await i18nReady;
+  const readSetting = Object.getOwnPropertyDescriptor(Storage.prototype, "getItem")?.value;
+  using _settings = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+    this: Storage,
+    key,
+  ) {
+    return key === "atlas.guideSites" ? "[]" : Reflect.apply(readSetting, this, [key]);
+  });
+  const view = await render(
+    <FeatureCard
+      title={SHORT}
+      guideTitle={SHORT}
+      onGoInside={undefined}
+      onCopyLink={() => {}}
+      onClose={() => {}}
+    />,
+  );
+  await expect.element(control(en.share.place)).toBeVisible();
+  await expect.poll(() => section().querySelector("[data-card-actions]")).toBeNull();
   await view.unmount();
 });
 
