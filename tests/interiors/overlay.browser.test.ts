@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { Schema } from "effect";
 import { InteriorId } from "../../src/data/schema.ts";
 import { createIndoorOverlay } from "../../src/interiors/overlay.ts";
+import { SameOriginIcon } from "../../src/map/same-origin-icon.ts";
 import { cavePiece, floor, index, interior, rect } from "../builders.ts";
 
 const id = Schema.decodeSync(InteriorId);
@@ -225,5 +226,104 @@ test("the plan pictures and the shade are drawn without reading a canvas back", 
   await rendered(map);
   expect(reads).not.toHaveBeenCalled();
   reads.mockRestore();
+  map.setTarget(undefined);
+});
+
+// A plan picture: `metres` wide at x, painted `colour`, its piece's floor at minZ.
+const square = (name: string, x: number, metres: number, minZ: number, colour = "#c08040") => ({
+  ...floor(
+    name,
+    `fixture_${name}`,
+    { x, y: 0 },
+    0,
+    rect(x - metres / 2, -metres / 2, x + metres / 2, metres / 2),
+    minZ,
+    minZ + 2.5,
+  ),
+  image: { path: solidPicture(metres * 8, colour), width: metres * 8, height: metres * 8 },
+});
+
+test("the layer holds only the shown levels' pictures, already in drawing order", async () => {
+  // Created high first, so creation order alone would draw the higher cave under the lower one.
+  const plans = index([
+    cavePiece("high", square("high.t", 30, 10, 10)),
+    cavePiece("low", square("low.t", 10, 10, 2), [], "levels/fixture_land/other.w2l"),
+    interior("house", [square("house.1", -20, 4, 20), square("house.2", -20, 6, 23)]),
+  ]);
+  const overlay = createIndoorOverlay(plans, "", 0.0625);
+  const shownXs = () =>
+    (overlay.layer.getSource()?.getFeatures() ?? []).map((feature) => {
+      const [minX = 0, , maxX = 0] = feature.getGeometry()?.getExtent() ?? [];
+      return (minX + maxX) / 2;
+    });
+  overlay.show(
+    new Map([
+      [id("high"), 0],
+      [id("low"), 0],
+      [id("house"), 1],
+    ]),
+    undefined,
+  );
+  // Per frame the layer draws its source's features in their order: it sorts none of them.
+  expect(overlay.layer.getRenderOrder()).toBeNull();
+  expect(shownXs()).toEqual([10, 30, -20]);
+  overlay.show(new Map([[id("house"), 0]]), undefined);
+  expect(shownXs()).toEqual([-20]);
+});
+
+test("a higher cave piece draws over a lower one where they overlap", async () => {
+  const plans = index([
+    cavePiece("high", square("high.t", 5, 20, 10, "#ff0000")),
+    cavePiece("low", square("low.t", -5, 20, 2, "#0000ff"), [], "levels/fixture_land/other.w2l"),
+  ]);
+  Object.assign(host.style, { width: "400px", height: "300px" });
+  document.body.append(host);
+  const overlay = createIndoorOverlay(plans, "", 0.0625);
+  const map = new OlMap({
+    target: host,
+    layers: [overlay.layer],
+    controls: [],
+    interactions: [],
+    view: new View({ center: [0, 0], resolution: 0.125 }),
+  });
+  overlay.show(
+    new Map([
+      [id("high"), 0],
+      [id("low"), 0],
+    ]),
+    undefined,
+  );
+  // 2 m east of the centre lies inside both.
+  await expect
+    .poll(async () => (await rendered(map), colourRightOfCentre(16)))
+    .toEqual([255, 0, 0, 255]);
+  map.setTarget(undefined);
+});
+
+test("a pan at one zoom draws the pictures again without restyling them", async () => {
+  const plans = index([cavePiece("cave", square("cave.t", 0, 10, 0))]);
+  Object.assign(host.style, { width: "400px", height: "300px" });
+  document.body.append(host);
+  const overlay = createIndoorOverlay(plans, "", 0.0625);
+  overlay.show(new Map([[id("cave"), 0]]), undefined);
+  const view = new View({ center: [0, 0], resolution: 0.125 });
+  const map = new OlMap({
+    target: host,
+    layers: [overlay.layer],
+    controls: [],
+    interactions: [],
+    view,
+  });
+  await expect.poll(async () => (await rendered(map), paintedAtCentre())).toBe(true);
+  const scaled = vi.spyOn(SameOriginIcon.prototype, "setScale");
+  // 4 m steps, past the 80 px (10 m) render buffer after three, so the layer builds its frame again.
+  for (const x of [4, 8, 12, 16]) {
+    view.setCenter([x, 0]);
+    await rendered(map);
+  }
+  // The picture's west edge, 5 m west of its centre, now lies 21 m west of the view's centre.
+  expect(colourRightOfCentre(-160)).toEqual([192, 128, 64, 255]);
+  expect(scaled).not.toHaveBeenCalled();
+  scaled.mockRestore();
   map.setTarget(undefined);
 });
