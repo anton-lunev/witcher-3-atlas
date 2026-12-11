@@ -18,14 +18,14 @@ const block = { bundle: "startup.bundle", depotPath: "quests/fixture.w2phase", c
 const cardJson = (
   id: string,
   index: number,
-  nameStringId: string,
+  nameStringId: string | undefined,
   faction: string,
   sources: ReadonlyArray<object>,
   origins: ReadonlyArray<object> = [],
 ) => ({
   id,
   index,
-  nameStringId,
+  ...(nameStringId === undefined ? {} : { nameStringId }),
   faction,
   power: 5,
   types: ["Melee"],
@@ -91,6 +91,7 @@ const files: Readonly<Record<string, unknown>> = {
       ]),
       cardJson("fixture_ballista", 1, "9000954", "NorthernRealms", []),
       cardJson("fixture_fog", 1, "9000955", "Neutral", [], [{ area: "Random", copies: 1 }]),
+      cardJson("fixture_nameless", 2, undefined, "Neutral", []),
     ],
     decks: [{ id: "FixtureDeck", faction: "Nilfgaard", source: 0 }],
     players: [
@@ -171,7 +172,7 @@ const row = (name: string) =>
     .getByRole("listitem")
     .filter({ has: page.getByRole("button", { name: choose(name), exact: true }) });
 const total = (count: number) =>
-  panel().getByText(fill(en.gwent.checklist.total, { owned: count, total: 4 }));
+  panel().getByText(fill(en.gwent.checklist.total, { owned: count, total: 5 }));
 
 const openChecklist = async () => {
   await act({ ref: en.layout.choose, action: "setValue", args: ["gwent"] });
@@ -240,6 +241,16 @@ test("a press anywhere on a card's row ticks Owned, and the row's pin is its own
   expect(pin.height).toBe(line.height);
   expect(line.height).toBeGreaterThanOrEqual(44);
   expect(Math.abs(pin.right - line.right)).toBeLessThanOrEqual(0.5);
+});
+
+test("a nameless card offers Owned without appearing to be the current card", async () => {
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await openChecklist();
+  const check = page.getByRole("checkbox", { name: owned("fixture_nameless") });
+  await expect.element(check).toBeVisible();
+  const row = check.element().closest("li");
+  expect(row?.hasAttribute("data-current")).toBe(false);
+  expect(page.getByRole("button", { name: choose("fixture_nameless") }).query()).toBeNull();
 });
 
 test("a card's Show where to get opens its item view, Clear returns to the tab, and a place's card says how", async () => {

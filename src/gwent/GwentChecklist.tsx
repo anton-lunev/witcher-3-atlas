@@ -168,12 +168,15 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
                   {group.rows.map((card) => (
                     <li
                       key={card.id}
-                      data-current={card.nameStringId === props.chosen ? "" : undefined}
+                      data-current={
+                        card.nameStringId !== undefined && card.nameStringId === props.chosen
+                          ? ""
+                          : undefined
+                      }
                       // A row is 3.5 rem: the 52 px art and 2 px above and below it. Its estimate keeps the
                       // list's height, so a scroll position comes back whole (docs/ui.md 9.2).
                       className="flex items-stretch [contain-intrinsic-size:auto_3.5rem] [content-visibility:auto] data-current:bg-w3-row-pressed"
                     >
-                      {/* The whole row ticks Owned, like a checklist's; the pin opens where to get it. */}
                       <label className="group/shortcut-check w3-sel-map flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-1 py-0.5 ps-1 pe-1 transition-colors ease-out hover:bg-w3-row-hover has-focus-visible:after:visible">
                         <OwnedCheck
                           card={card.id}
