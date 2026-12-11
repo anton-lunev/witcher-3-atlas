@@ -6,6 +6,7 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import "../../src/index.css";
 import "../../src/i18n/i18n.ts";
+import type { Feature } from "../../src/data/schema.ts";
 import { countFeatures } from "../../src/map/filters.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import { LEGEND_SCALE, TWIPS_PER_PIXEL } from "../../src/map/pin-symbols.ts";
@@ -25,7 +26,10 @@ const FEATURES = [
   feature("f", "Entrance", 0, 0, { expansion: "hearts-of-stone" }),
 ];
 
-function Harness(props: { readonly art: PinArtSet }) {
+function Harness(props: {
+  readonly art: PinArtSet;
+  readonly found?: (id: Feature["id"]) => boolean;
+}) {
   const filters = useAtomValue(filtersAtom);
   return (
     // The 32 rem panel's content box: 512 px less its 8 px inset on each side.
@@ -33,7 +37,7 @@ function Harness(props: { readonly art: PinArtSet }) {
       <MapFilters
         legend={undefined}
         strings={undefined}
-        counts={countFeatures(FEATURES, filters)}
+        counts={countFeatures(FEATURES, filters, props.found)}
         art={props.art}
       />
     </div>
@@ -42,8 +46,8 @@ function Harness(props: { readonly art: PinArtSet }) {
 
 const box = (element: Element) => element.getBoundingClientRect();
 const middle = (element: Element) => box(element).top + box(element).height / 2;
-const rows = () =>
-  [...document.querySelectorAll('[data-part="label"]')].map((label) => {
+const rows = (root: ParentNode = document) =>
+  [...root.querySelectorAll('[data-part="label"]')].map((label) => {
     const row = label.closest("button")!;
     const [icon] = [...row.children].filter((child) => child.querySelector("img") !== null);
     const badge = row.lastElementChild === label ? undefined : row.lastElementChild!;
@@ -99,6 +103,31 @@ test("the badges share one width and, per column, one right edge", () => {
       parseFloat(getComputedStyle(left).paddingRight),
     );
   }
+});
+
+test("with a save's marks a badge reads 100 / 123, and its grid's badges widen together to fit it", async () => {
+  // A save marks 100 of the 123 notice boards: the widest badge a 32 rem legend shows in practice.
+  // FEATURES lists one road sign and 12 harbours before the notice boards.
+  const marked = new Set(FEATURES.slice(13, 113).map(({ id }) => id));
+  const view = await render(
+    <Suspense fallback={null}>
+      <RegistryContext.Provider value={AtomRegistry.make()}>
+        <Harness art={art} found={(id) => marked.has(id)} />
+      </RegistryContext.Provider>
+    </Suspense>,
+  );
+  await expect.poll(() => rows(view.container).length).toBeGreaterThan(5);
+  const general = rows(view.container).slice(0, 3);
+  expect(general.map(({ badge }) => badge!.firstElementChild!.textContent)).toContain("100 / 123");
+  const widths = new Set(general.map(({ badge }) => box(badge!).width));
+  expect(widths.size).toBe(1);
+  for (const { row, badge } of general) {
+    const text = badge!.firstElementChild!;
+    expect(box(text).width).toBeLessThanOrEqual(box(badge!).width - 2);
+    expect(box(row).right - box(badge!).right).toBe(parseFloat(getComputedStyle(row).paddingRight));
+    expect(capMiddle(text)).toBeCloseTo(middle(row), 0);
+  }
+  await view.unmount();
 });
 
 test("the label's caps, the icon box and the badge's caps share the row's middle", () => {

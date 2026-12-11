@@ -1,6 +1,6 @@
 import { Toggle } from "@ui-sdk/react/toggle";
 import { Toolbar } from "@ui-sdk/react/toolbar";
-import type { CSSProperties, ReactNode } from "react";
+import { createContext, use, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { PinArt } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
@@ -13,6 +13,32 @@ export const toggled = <A extends string>(hidden: ReadonlyArray<A>, id: A): Read
 // An odd last row gets an empty band beside it, so the grid reads as whole tiles (docs/ui.md §6.5).
 export const FILTER_GRID =
   "grid grid-cols-1 gap-1 lg:grid-cols-2 lg:gap-0.5 lg:[&:has(>:last-child:nth-child(odd))]:after:bg-w3-row";
+
+// The largest found and total among a grid's rows. With tabular figures "largest found / largest
+// total" is the widest badge any row can show, so every badge takes its width (docs/ui.md §6.5).
+export interface BadgeFit {
+  readonly found: number;
+  readonly total: number;
+}
+const BadgeFitContext = createContext<BadgeFit | undefined>(undefined);
+
+export const badgeFit = (rows: Iterable<{ readonly found: number; readonly total: number }>) => {
+  let fit: BadgeFit = { found: 0, total: 0 };
+  for (const row of rows)
+    fit = { found: Math.max(fit.found, row.found), total: Math.max(fit.total, row.total) };
+  return fit;
+};
+
+export function FilterGrid(props: {
+  readonly fit: BadgeFit;
+  readonly children: ReactNode;
+}): ReactNode {
+  return (
+    <BadgeFitContext value={props.fit}>
+      <div className={FILTER_GRID}>{props.children}</div>
+    </BadgeFitContext>
+  );
+}
 
 // A whole-pixel band with its text trimmed to the caps and centred in it (docs/ui.md §6.5).
 export const FILTER_HEADING =
@@ -60,6 +86,9 @@ export function FilterRow(props: {
   const number = count === undefined ? undefined : formatNumber(count, i18n.language);
   // Every row that tracks progress reads found / total, none marked too (docs/ui.md §6.5).
   const found = props.found === undefined ? undefined : formatNumber(props.found, i18n.language);
+  const fit = use(BadgeFitContext);
+  const badge = (shownFound: string | undefined, total: string) =>
+    shownFound === undefined ? total : t("progress.foundCount", { found: shownFound, total });
   return (
     <Toggle
       pressed={props.shown}
@@ -98,11 +127,17 @@ export function FilterRow(props: {
       {number === undefined ? null : (
         <span
           aria-hidden="true"
-          className="ms-0.5 flex h-5.5 min-w-13 shrink-0 items-center justify-center rounded-sm border border-w3-frame bg-w3-panel px-0.25 text-base text-w3-sub tabular-nums group-aria-pressed/filter:text-w3-body"
+          className="ms-0.5 grid h-5.5 min-w-13 shrink-0 place-items-center rounded-sm border border-w3-frame bg-w3-panel px-0.25 text-base text-w3-sub tabular-nums group-aria-pressed/filter:text-w3-body"
         >
-          <span className={CAP_TRIM}>
-            {found === undefined ? number : t("progress.foundCount", { found, total: number })}
-          </span>
+          <span className={`${CAP_TRIM} col-start-1 row-start-1`}>{badge(found, number)}</span>
+          {fit === undefined ? null : (
+            <span className={`${CAP_TRIM} invisible col-start-1 row-start-1`}>
+              {badge(
+                found === undefined ? undefined : formatNumber(fit.found, i18n.language),
+                formatNumber(fit.total, i18n.language),
+              )}
+            </span>
+          )}
         </span>
       )}
     </Toggle>

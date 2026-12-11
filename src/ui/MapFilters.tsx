@@ -21,8 +21,9 @@ import { DEFAULT_FILTERS, filtersAtom, hideLegendCountsAtom } from "../state/pre
 import {
   CAP_TRIM,
   FILTER_CONTROL,
-  FILTER_GRID,
+  badgeFit,
   FILTER_HEADING,
+  FilterGrid,
   FilterGroup,
   FilterHeader,
   FilterRow,
@@ -31,7 +32,7 @@ import {
 } from "./FilterRow.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
 import { FollowPlayerSetting } from "../saves/FollowPlayerSetting.tsx";
-import { GroupPinsSetting, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
+import { GroupPinsSetting, LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
 import { MapKey } from "./MapKey.tsx";
 
@@ -109,7 +110,7 @@ export function MapFilters(props: {
               checked={filters.hideFound === true}
               onChange={(hideFound) => setFilters((current) => ({ ...current, hideFound }))}
             />
-            <span>{t("progress.hideFound")}</span>
+            <span className={LEGEND_CHECK_LABEL}>{t("progress.hideFound")}</span>
           </label>
           {saveActive ? (
             // One full-width row: in the auto column the longer labels would squeeze Guide links.
@@ -120,7 +121,7 @@ export function MapFilters(props: {
                   checked={filters.onlyKnown === true}
                   onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
                 />
-                <span>{t("save.onlyKnown")}</span>
+                <span className={LEGEND_CHECK_LABEL}>{t("save.onlyKnown")}</span>
               </label>
             </div>
           ) : null}
@@ -194,7 +195,14 @@ export function MapFilters(props: {
                 </span>
               </ToolbarButton>
             </h3>
-            <div className={FILTER_GRID}>
+            <FilterGrid
+              fit={badgeFit(
+                rows.map(({ pinType, number }) => ({
+                  found: counts.found?.pinTypes.get(pinType) ?? 0,
+                  total: number,
+                })),
+              )}
+            >
               {rows.map(({ pinType, number, shown }) => {
                 const name = pinTypeLabel(pinType, props.strings, props.legend);
                 const symbol = props.art?.symbols.get(pinType);
@@ -217,14 +225,21 @@ export function MapFilters(props: {
                   />
                 );
               })}
-            </div>
+            </FilterGrid>
           </FilterGroup>
         );
       })}
       {expansions.length > 0 ? (
         <FilterGroup labelledBy={expansionsId}>
           <FilterHeader id={expansionsId} name={t("filters.expansions")} />
-          <div className={FILTER_GRID}>
+          <FilterGrid
+            fit={badgeFit(
+              expansions.map((id) => ({
+                found: counts.found?.expansions.get(id) ?? 0,
+                total: counts.expansions[id],
+              })),
+            )}
+          >
             {expansions.map((id) => (
               <FilterRow
                 key={id}
@@ -241,7 +256,7 @@ export function MapFilters(props: {
                 }
               />
             ))}
-          </div>
+          </FilterGrid>
         </FilterGroup>
       ) : null}
       <QuestTypeFilter quests={props.quests} />

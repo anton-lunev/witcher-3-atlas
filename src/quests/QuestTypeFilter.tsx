@@ -5,7 +5,14 @@ import { QuestType, type QuestIndex } from "../data/schema.ts";
 import { filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { found, questProgressKey } from "../state/progress-model.ts";
-import { FILTER_GRID, FilterGroup, FilterHeader, FilterRow, toggled } from "../ui/FilterRow.tsx";
+import {
+  badgeFit,
+  FilterGrid,
+  FilterGroup,
+  FilterHeader,
+  FilterRow,
+  toggled,
+} from "../ui/FilterRow.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
 
@@ -80,15 +87,16 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
     props.quests?.quests.some((quest) => quest.type === type),
   );
   if (types.length === 0) return null;
+  const rows = types.map((type) => {
+    const quests = props.quests?.quests.filter((quest) => quest.type === type) ?? [];
+    const marked = quests.filter((quest) => found(progress, questProgressKey(quest.id))).length;
+    return { type, found: marked, total: quests.length };
+  });
   return (
     <FilterGroup labelledBy={id}>
       <FilterHeader id={id} name={t("quests.typeFilter")} />
-      <div className={FILTER_GRID}>
-        {types.map((type) => {
-          const quests = props.quests?.quests.filter((quest) => quest.type === type) ?? [];
-          const done = (quest: (typeof quests)[number]) =>
-            found(progress, questProgressKey(quest.id));
-          const marked = quests.filter(done).length;
+      <FilterGrid fit={badgeFit(rows)}>
+        {rows.map(({ type, found: marked, total }) => {
           const shown = !hidden.includes(type);
           return (
             <QuestTypeRow
@@ -96,7 +104,7 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
               type={type}
               shown={shown}
               found={marked}
-              total={quests.length}
+              total={total}
               hideCount={hideCounts}
               onToggle={() =>
                 setFilters((current) => ({
@@ -107,7 +115,7 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
             />
           );
         })}
-      </div>
+      </FilterGrid>
     </FilterGroup>
   );
 }
