@@ -262,6 +262,8 @@
   --w3-size-select: 21px;
   --w3-size-counter: 20px;
   --w3-size-tab: 16px;
+  /* The band's ragged edge and top rule stay unstretched (docs/ui.md section 12). */
+  --w3-tab-band-slice: 10;
 
   --w3-pulse-map: 1.25s;
   --w3-pulse-journal: 1.17s;
@@ -488,6 +490,28 @@
     --_slice: var(--w3-frame-input-area-slice);
   }
 
+  /* The game menu's selected tab band, nine-sliced to the tab without a pulse (docs/ui.md section 12). */
+  .w3-tab {
+    position: relative;
+    isolation: isolate;
+  }
+  .w3-tab[aria-selected="true"]::before {
+    content: "";
+    position: absolute;
+    /* The band's file is 3.3 px wider and 0.8 px taller than its clipped bitmap (docs/ui.md section 12). */
+    inset: 0 calc(-3.3 * var(--w3-line)) calc(-0.8 * var(--w3-line)) 0;
+    z-index: -1;
+    pointer-events: none;
+    border: var(--w3-line) solid transparent;
+    border-image-source: var(--w3-symbol-tab-selected-band);
+    border-image-slice: var(--w3-tab-band-slice) fill;
+    border-image-width: calc(var(--w3-tab-band-slice) * var(--w3-line));
+    border-image-repeat: stretch;
+    /* Under the band's opaque middle, so the black label stays readable without the game's art. */
+    padding: calc(3 * var(--w3-line));
+    background: var(--w3-arrow-tab) content-box;
+  }
+
   .w3-key::before {
     content: "";
     position: absolute;
@@ -621,6 +645,7 @@
     [data-slot="toggle-group-item"][aria-pressed="true"],
     [data-pressed][aria-pressed="true"],
     .w3-sel-map[data-highlighted],
+    .w3-tab[aria-selected="true"],
     .w3-sel-tracker[aria-current="true"],
     .w3-sel-header[data-open],
     .w3-sel-check:has(> input:checked)

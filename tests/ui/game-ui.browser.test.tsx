@@ -76,7 +76,7 @@ test("a picture's file is the one for the device pixel ratio, rounded down and k
   ]);
 });
 
-test("installGameUi sets each frame's file for the ratio and its slice, and each bitmap's file, on the root", () => {
+test("installGameUi sets each frame's file for the ratio and its slice, each bitmap's file and each symbol's file, on the root", () => {
   expect(frameProperty("frameSelectMap")).toBe("--w3-frame-select-map");
   expect(frameProperty("frameMap")).toBe("--w3-frame-map");
   installGameUi(FILE, root, 2, "/base/");
@@ -85,7 +85,13 @@ test("installGameUi sets each frame's file for the ratio and its slice, and each
     style.getPropertyValue("--w3-frame-select-map"),
     style.getPropertyValue("--w3-frame-select-map-slice"),
     style.getPropertyValue("--w3-bitmap-vignette"),
-  ]).toEqual([`url("/base/${frameFile(2)}")`, "9", `url("/base/${FILE.bitmaps[0]!.file}")`]);
+    style.getPropertyValue("--w3-symbol-change-arrow"),
+  ]).toEqual([
+    `url("/base/${frameFile(2)}")`,
+    "9",
+    `url("/base/${FILE.bitmaps[0]!.file}")`,
+    `url("/base/${FILE.symbols[1]!.files[1]}")`,
+  ]);
 });
 
 test("a selected row draws the installed frame with its slice", async () => {

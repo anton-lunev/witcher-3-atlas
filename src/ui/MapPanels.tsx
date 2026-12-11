@@ -1,5 +1,4 @@
 import { Button } from "@ui-sdk/react/button";
-import { cn } from "cn";
 import {
   Drawer,
   DrawerContent,
@@ -12,8 +11,7 @@ import { SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import type { LeftTab } from "../state/preferences.ts";
-import { HEADER_LINE, PANEL } from "./classes.ts";
-import { ExpanderArrow } from "./ExpanderArrow.tsx";
+import { PANEL } from "./classes.ts";
 
 // The panels below 64 rem: one top row over the map, and the card, filters, journal and Gwent cards
 // as tabs in a bottom sheet (upright) or a side panel (turned), docs/ui.md section 9.4.
@@ -25,7 +23,11 @@ export const HALF: SnapPoint = 0.5;
 const SNAP_POINTS: Array<SnapPoint> = [PEEK, HALF, 1];
 
 const ICON_BUTTON = `${PANEL} w3-sel-map grid size-12 shrink-0 cursor-pointer place-items-center text-w3-muted transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright`;
-const TAB = `${PANEL} w3-sel-map ${HEADER_LINE} min-w-0 flex-1 basis-0 cursor-pointer justify-center text-w3-muted w3-type-header transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright aria-selected:text-w3-bright aria-selected:after:visible`;
+// The game menu's tab: its label colour at rest, its band and a black label when selected, no pulse
+// and equal widths, so a change of tab moves nothing (docs/ui.md section 12).
+const TAB =
+  "w3-tab flex h-10 pointer-coarse:h-11 min-w-0 flex-1 basis-0 cursor-pointer items-center justify-center px-2 pt-px text-w3-arrow-tab w3-type-tab transition-colors ease-out not-aria-selected:hover:bg-w3-row-hover not-aria-selected:hover:text-w3-bright aria-selected:text-black";
+const TAB_LIST = `${PANEL} flex shrink-0 gap-1 p-1`;
 
 export function MapTopRow(props: {
   readonly start: ReactNode;
@@ -107,7 +109,7 @@ export function PanelTabs(props: {
       }}
       className="flex min-h-0 flex-1 flex-col gap-2.5"
     >
-      <TabsList aria-label={t("layout.choose")} className="flex shrink-0 gap-1">
+      <TabsList aria-label={t("layout.choose")} className={TAB_LIST}>
         {props.card === undefined ? null : (
           <TabsTab value="card" className={TAB} onClick={() => props.onValueChange("card")}>
             <span className="truncate">{t("layout.card")}</span>
@@ -238,12 +240,10 @@ export function LeftPanel(props: {
       value={id}
       aria-keyshortcuts={keys}
       aria-expanded={id === value ? props.open : undefined}
-      // Widths follow the labels, so "Quest journal" is not cut to the phone tabs' equal thirds.
-      className={cn(TAB, "basis-auto gap-1 px-2")}
+      className={TAB}
       onClick={() => props.onChoose(id)}
     >
       <span className="truncate">{label}</span>
-      {id === value ? <ExpanderArrow /> : null}
     </TabsTab>
   );
   const panel = (id: LeftTab, content: ReactNode) => (
@@ -270,7 +270,7 @@ export function LeftPanel(props: {
         ref={props.listRef}
         data-map-cover="left"
         aria-label={t("layout.choose")}
-        className={`flex gap-1 ${props.listClassName}`}
+        className={`${TAB_LIST} ${props.listClassName}`}
       >
         {tab("filters", t("filters.heading"))}
         {tab("quests", t("quests.heading"), props.questKeys)}
