@@ -317,7 +317,8 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
       );
       const list = yield* SubscriptionRef.make<ReadonlyArray<SaveListing>>([]);
       const syncs = yield* PubSub.unbounded<SyncEvent>();
-      // The debounced refresh: a newer change interrupts it, which drops a stale decode's result.
+      // The debounced refresh: a newer change interrupts it. A decode the worker has started still
+      // runs to its end (decoder-client.ts) and only its result is dropped, as section 5 asks.
       const work = yield* FiberHandle.make();
       // A sync or a choose holds this, so a pin never races a sync of the latest save.
       const syncLock = yield* Semaphore.make(1);
@@ -506,8 +507,10 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
               return yield* emit({ _tag: "KeptLast", reason: "other-playthrough" });
             }
             const source = yield* sourceOf(file, snapshot, false);
-            yield* store.writeSource(source);
-            return yield* emit({ _tag: "Synced", source });
+            // A written source always reports, even when a newer change interrupts the sync.
+            return yield* Effect.uninterruptible(
+              Effect.andThen(store.writeSource(source), emit({ _tag: "Synced", source })),
+            );
           }
           if (candidates.length > 0) yield* emit({ _tag: "KeptLast", reason: "no-valid-save" });
         });
@@ -518,7 +521,7 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
           if (choice.mode === "latest") {
             const seen = fingerprint(entries);
             if (seen === synced) return;
-            yield* withPriority(syncLatest(folder));
+            yield* syncLatest(folder);
             synced = seen;
           } else if (choice.mode === "pinned" && choice.imported !== true) {
             const present = entries.some((entry) => sameFile(entry, choice));
@@ -538,8 +541,9 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
             );
             if (next === undefined) return;
             yield* idle;
-            attempted.add(keyOf(next));
             const read = yield* Effect.result(readEntry(folder, next.file, false));
+            // Only after a finished read: an interrupted one is tried again by the next refresh.
+            attempted.add(keyOf(next));
             if (Result.isSuccess(read)) {
               yield* recordRead(read.success.file, read.success.snapshot);
             } else if (read.failure._tag !== "FileGone") {
@@ -596,7 +600,7 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
         if (scanned === undefined) return;
         entries = scanned;
         yield* publish;
-        yield* syncLock.withPermits(1)(syncByChoice(folder));
+        yield* withPriority(syncLock.withPermits(1)(syncByChoice(folder)));
         yield* readLabels(folder);
       }).pipe(
         Effect.catchCause((cause) =>
@@ -750,11 +754,16 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
           const { file, snapshot } = read.success;
           yield* recordRead(file, snapshot);
           const source = yield* sourceOf(file, snapshot, false);
-          yield* store.writeSource(source);
-          pinnedPresent = true;
-          yield* store.setChoice(pinnedChoiceOf(source));
-          yield* emit({ _tag: "Synced", source });
-        }).pipe(withPriority, syncLock.withPermits(1));
+          yield* Effect.uninterruptible(
+            Effect.gen(function* () {
+              yield* store.writeSource(source);
+              pinnedPresent = true;
+              yield* store.setChoice(pinnedChoiceOf(source));
+              yield* emit({ _tag: "Synced", source });
+            }),
+          );
+          // Priority is raised before waiting for the lock, so queued label reads already yield.
+        }).pipe(syncLock.withPermits(1), withPriority);
 
       const choose = (choice: SaveListing | "latest" | "manual") =>
         Effect.gen(function* () {
@@ -805,13 +814,16 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
         yield* Effect.forkIn(
           Effect.gen(function* () {
             const stored = yield* Effect.promise(() => idbGet<unknown>(SAVE_FOLDER_KEY));
+            // A Link made meanwhile wins over the handle of the earlier visit.
             if (
+              handle !== undefined ||
               typeof FileSystemDirectoryHandle === "undefined" ||
               !(stored instanceof FileSystemDirectoryHandle)
             ) {
               return;
             }
             const state = yield* permission(stored, false);
+            if (handle !== undefined) return;
             if (state === "granted") return yield* startWatching(stored);
             if (state === "prompt") {
               handle = stored;

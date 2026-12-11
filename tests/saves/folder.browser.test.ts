@@ -268,6 +268,9 @@ describe("latest mode", () => {
     await expect
       .poll(() => synced(harness.events), { timeout: 3000 })
       .toEqual(["AutoSave_0.sav", "AutoSave_1.sav"]);
+    // One read and three retries; the label reads leave a truncated save alone.
+    expect(readsOf("QuickSave_2.sav")).toBe(4);
+    await pause(200);
     expect(readsOf("QuickSave_2.sav")).toBe(4);
     expect(harness.events[1]).toMatchObject({
       _tag: "Skipped",
@@ -657,6 +660,30 @@ describe("one decode at a time", () => {
     expect(control.started.slice(0, 2)).toEqual([older.length, newer.length]);
     await pause(200);
     expect(synced(harness.events)).toEqual(["AutoSave_2.sav"]);
+    control.close();
+  });
+
+  test("a label read interrupted by a change is read again", async () => {
+    const control = gate();
+    const older = save();
+    const newer = save({ padding: 100 });
+    await writeFile(dir, "AutoSave_1.sav", older);
+    await writeFile(dir, "AutoSave_2.sav", newer);
+    const harness = await start({ decoder: gatedDecoder() });
+    await linked(harness);
+    await expect.poll(() => control.started).toEqual([newer.length]);
+    control.open();
+    // The label read of the older save starts and is held.
+    await expect.poll(() => control.started).toEqual([newer.length, older.length]);
+    // The game writes the .json beside the .sav: the observer fires and the refresh restarts.
+    await writeFile(dir, "AutoSave_2.json", new TextEncoder().encode("{}"));
+    changed();
+    await pause(300);
+    control.openAll();
+    await expect
+      .poll(() => listingOf(harness, "AutoSave_1.sav").read._tag, { timeout: 3000 })
+      .toBe("Read");
+    expect(control.started).toEqual([newer.length, older.length, older.length]);
     control.close();
   });
 
