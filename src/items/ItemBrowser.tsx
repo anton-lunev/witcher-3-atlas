@@ -56,7 +56,13 @@ import {
   heldSets,
 } from "./browse.ts";
 import { categoryName } from "./category-name.ts";
-import { CatalogRowButton, ROW_BUTTON, ROW_SUB, levelText } from "./browse-row.tsx";
+import {
+  type CardTotal,
+  CatalogRowButton,
+  ROW_BUTTON,
+  ROW_SUB,
+  levelText,
+} from "./browse-row.tsx";
 import {
   ItemSource,
   addedCategories,
@@ -239,6 +245,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
                           ? undefined
                           : lootWays(loot, row.row.entry.nameStringId, catalog.catalog)
                       }
+                      card={cardTotal(file, row.row.entry.nameStringId)}
                       badges={ownedBadges(names?.get(row.row.entry.nameStringId), t, i18n.language)}
                       current={row.row.entry.nameStringId === props.chosen}
                       onChoose={props.onChoose}
@@ -383,7 +390,17 @@ function ownedBadges(owned: Owned | undefined, t: T, language: string): Array<st
   ];
 }
 
-// "Sold by 3 · Found in 2 · Picked at 40 · Crafted from 1": only the kinds the item has.
+// The places of the Gwent card of that name, summed over the regions; undefined for no card.
+function cardTotal(file: SearchFile, name: StringId): CardTotal | undefined {
+  const found = findSources(file, name);
+  if (found?.kind !== "card") return undefined;
+  const totals = regionTotals(found);
+  const sum = (how: keyof CardTotal) => totals.reduce((total, region) => total + region[how], 0);
+  return { won: sum("won"), sold: sum("sold"), found: sum("found"), random: sum("random") };
+}
+
+// "Sold by 3 · Found in 2 · Picked at 40 · Crafted from 1": only the kinds the item has; a New
+// Game+ diagram says so first, since its places are its base diagram's.
 function kindCounts(file: SearchFile, item: SearchItem, t: T, language: string): Array<string> {
   const found = findSources(file, item.nameStringId);
   const totals = found === undefined ? [] : regionTotals(found);
@@ -399,6 +416,7 @@ function kindCounts(file: SearchFile, item: SearchItem, t: T, language: string):
     count: number,
   ) => (count === 0 ? [] : [t(key, { formatted: formatNumber(count, language) })]);
   return [
+    ...(item.ngPlusOf === undefined ? [] : [t("items.browse.kind.ngPlus")]),
     ...part("items.browse.kind.sold", sum("sold")),
     ...part("items.browse.kind.found", sum("found")),
     ...part("items.browse.kind.picked", sum("picked")),

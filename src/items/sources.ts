@@ -39,6 +39,8 @@ export interface ItemSources {
   readonly crafted: ReadonlyArray<number>;
   // The quests that reward it, as indexes in the file's `quests`; only a Gwent card has any.
   readonly quests: ReadonlyArray<number>;
+  // The base diagram's name, for a New Game+ diagram the game swaps in where the base is held.
+  readonly ngPlusOf?: StringId | undefined;
 }
 
 export interface RegionTotal {
@@ -98,6 +100,7 @@ function resolve(file: SearchFile, name: StringId): ItemSources | undefined {
       ]),
       crafted: item.crafted ?? [],
       quests: [],
+      ngPlusOf: item.ngPlusOf === undefined ? undefined : file.items[item.ngPlusOf]?.nameStringId,
     };
   }
   const card = cardsByName(file.cards).get(name);

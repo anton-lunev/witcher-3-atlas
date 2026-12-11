@@ -457,6 +457,32 @@ export function searchIndex(sources: SearchSources): SearchFile {
       ...withCrafts(nameStringId),
     })),
   ];
+  // A New Game+ diagram is found in the containers that hold its base diagram, which the game
+  // swaps it in for (docs/data-sources.md, Search index).
+  const lootById = new Map(sources.loot?.items.map((item) => [item.id, item]));
+  for (const { item, base } of sources.loot?.ngPlus ?? []) {
+    const swapped = lootById.get(item);
+    const baseName = lootById.get(base)?.nameStringId;
+    const baseRow = baseName === undefined ? undefined : rowOf.get(baseName);
+    const places = baseName === undefined ? undefined : byName.get(baseName)?.places;
+    if (swapped?.nameStringId === undefined || baseRow === undefined || places === undefined)
+      continue;
+    if (byName.has(swapped.nameStringId)) continue;
+    const found = ascending(places.found);
+    const may = mayHoldOf(places);
+    if (found.length === 0 && may.mayHold === undefined) continue;
+    items.push({
+      nameStringId: swapped.nameStringId,
+      ...(swapped.icon === undefined ? {} : { icon: swapped.icon }),
+      ...(swapped.quality === undefined ? {} : { quality: swapped.quality }),
+      ...browseOf(swapped.nameStringId),
+      sold: [],
+      found,
+      picked: [],
+      ...may,
+      ngPlusOf: baseRow,
+    });
+  }
   const usedCategories = new Set(items.flatMap(({ category }) => category ?? []));
   const rarity = sources.loot?.labels?.rarity ?? [];
 

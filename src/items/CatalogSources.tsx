@@ -8,6 +8,7 @@ import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import type { CatalogEntry } from "./catalog-browse.ts";
 
 const HEADING = "w3-type-counter text-w3-title";
+const SUB = "w3-type-counter text-w3-sub";
 const ROW_BUTTON =
   "flex w-full cursor-pointer items-center gap-2 px-2 py-1 text-start odd:bg-w3-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright pointer-coarse:min-h-11";
 const ROW = "flex w-full items-center gap-2 px-2 py-1 odd:bg-w3-row";
@@ -29,6 +30,8 @@ export function CatalogSources(props: {
   }));
   return (
     <>
+      {entry.known ? <p className={SUB}>{t("items.known")}</p> : null}
+      {entry.account ? <p className={SUB}>{t("items.account")}</p> : null}
       {diagrams.length === 0 ? null : (
         <div className="grid gap-1">
           <h3 className={HEADING}>{t("items.craftedFrom")}</h3>

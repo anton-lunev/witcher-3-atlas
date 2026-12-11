@@ -52,6 +52,8 @@ import { writeItemIcons } from "./item-icons.ts";
 import { writeGwentPictures } from "./gwent-art.ts";
 import { type ItemDraft, type LootIndex, buildLoot, readLootIndex, usedItemsOf } from "./loot.ts";
 import { lootGivers } from "./loot-givers.ts";
+import { readAccountRewards, readNewGamePlusSwaps, readStartingKnowledge } from "./script-lists.ts";
+import { lootableEntry, scanTemplates, withTemplateTables } from "./template-scan.ts";
 import { mayBelongToQuest, readQuestItems } from "./quest-items.ts";
 import { readRewardItems } from "./quest-rewards.ts";
 import { type StringTable, keyHash, readStringTable } from "./locales.ts";
@@ -255,13 +257,20 @@ async function buildItems(
     ],
   });
   const titles = new Map(journals.map((journal) => [journal.guid, journal.titleStringId]));
+  const templates = loot.templates;
   const { file } = buildLoot(context, loot, usedTables, {
     icons,
     details,
     quests: quests.quests,
     titles,
-    givers: lootGivers(context, loot, containerTables, journals),
+    givers: lootGivers(context, loot, containerTables, journals, {
+      votes: templates?.votes ?? new Map(),
+      people: templates?.people ?? new Map(),
+      herbs: usedTables,
+    }),
+    ngPlus: readNewGamePlusSwaps(context.game),
   });
+  reportTemplates(context, loot, templates);
   return {
     file,
     catalog: buildItemCatalog(
@@ -276,10 +285,44 @@ async function buildItems(
         quests: quests.quests,
         rewards: quests.rewards,
         titles,
+        known: readStartingKnowledge(context.game),
+        account: readAccountRewards(context.game),
+        unlootable: templates?.unlootable ?? new Set(),
       },
       catalog.skipped,
     ),
   };
+}
+
+/** The `templates` coverage row: what the template pass read and what it made tables of. */
+function reportTemplates(
+  context: ExtractContext,
+  loot: LootIndex,
+  templates: LootIndex["templates"],
+): void {
+  if (templates === undefined) return;
+  const { counts } = templates;
+  const creatureTables = [...loot.tables.keys()].filter((name) => name.startsWith("_monster__"));
+  context.coverage.source({
+    family: "templates",
+    found: counts.templates,
+    emitted: counts.fixed + counts.people,
+    skipped: [
+      { reason: "an actor with lootable items but no named displayName", count: counts.nameless },
+      { reason: "inventory entries that name no one item", count: counts.unread },
+    ],
+  });
+  context.coverage.source({
+    family: "creature-names",
+    found: creatureTables.length,
+    emitted: creatureTables.filter((name) => templates.votes.has(name)).length,
+    skipped: [
+      {
+        reason: "no template names the table: a readable form of its ID",
+        count: creatureTables.filter((name) => !templates.votes.has(name)).length,
+      },
+    ],
+  });
 }
 
 /** `runExtract` from the English table on, with the game and the texture cache open. */
@@ -352,6 +395,13 @@ async function extractOpened(
     new Set(questSources.journals.map((journal) => journal.guid)),
   );
   const gwentPlayers = groupPlayers(gwentScan.games);
+  // Card items some loot tables name that only a card definition defines, then the tables of the
+  // templates' own inventories (docs/data-sources.md, Fixed inventories).
+  const definedLoot = withCardItems(readLootIndex(game), gwentCatalogue).index;
+  const loot = withTemplateTables(
+    definedLoot,
+    scanTemplates(game, definedLoot, (id) => english.strings.has(id)),
+  );
   const gwentSources = readPlayerSources(game, gwentPlayers);
   // One pass over each detailed region's layers feeds the picture pass and the region stage.
   const scans = new Map(
@@ -362,7 +412,7 @@ async function extractOpened(
         collectibles: createCollectibleCollector(game, hiddenGroups),
         merchants: createMerchantCollector(game, merchantSources, hiddenGroups),
         givers: createMerchantCollector(game, questSources.givers, hiddenGroups),
-        placements: createLootPlacementCollector(game, hiddenGroups),
+        placements: createLootPlacementCollector(game, hiddenGroups, lootableEntry(loot)),
         players: createMerchantCollector(game, gwentSources, hiddenGroups),
       };
       if (detail.includes(region.id)) {
@@ -488,8 +538,6 @@ async function extractOpened(
   const gwentMerchants = new Map<FeatureId, ReadonlyArray<MerchantId>>();
   const stockTables = new Map<string, Set<MerchantId>>();
   const containerTables = new Set<string>();
-  // Card items some loot tables name that only a card definition defines.
-  const loot = withCardItems(readLootIndex(game), gwentCatalogue).index;
   // The tables a shipped container, herb or merchant draws from; only their items' names ship.
   const usedTables = new Set<string>();
   const pinTypes = new Set<string>();

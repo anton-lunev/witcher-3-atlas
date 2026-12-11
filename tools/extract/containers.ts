@@ -422,11 +422,18 @@ export function buildContainers(
       .map((feature) => [`${feature.pinType}/${feature.sourceTag}`, feature.id]),
   );
 
+  // A fixed item is what the game put in that one container, so it is a find like a relic
+  // (docs/data-sources.md, Fixed inventories).
+  const fixedFind = ({ table, item }: { readonly table: string; readonly item: string }) =>
+    loot.tables.get(table)?.fixed === true && loot.items.get(item)?.quest === false;
   const rows = drafts.map((draft, at) => {
     const { placement, kind, guaranteed } = draft;
-    const treasure = guaranteed.filter(({ item }) => {
-      const known = loot.items.get(item);
-      return known !== undefined && (known.quest || (known.quality ?? 0) >= RELIC_QUALITY);
+    const treasure = guaranteed.filter((entry) => {
+      const known = loot.items.get(entry.item);
+      return (
+        known !== undefined &&
+        (known.quest || (known.quality ?? 0) >= RELIC_QUALITY || fixedFind(entry))
+      );
     });
     const owned = (owners.get(at) ?? []).toSorted(
       Order.mapInput(byText, (entry: { readonly featureId: string }) => entry.featureId),
@@ -435,9 +442,13 @@ export function buildContainers(
     const treasureHunt = !collectible && placement.className === TREASURE_HUNT_CLASS;
     const questLayer = draft.flags.includes("quest-layer");
     // A quest prop whose only treasure is a quest item is the journal's business, not a find.
-    const keepsRelic = treasure.some(({ item }) => {
-      const known = loot.items.get(item);
-      return known !== undefined && !known.quest && (known.quality ?? 0) >= RELIC_QUALITY;
+    const keepsRelic = treasure.some((entry) => {
+      const known = loot.items.get(entry.item);
+      return (
+        known !== undefined &&
+        !known.quest &&
+        ((known.quality ?? 0) >= RELIC_QUALITY || fixedFind(entry))
+      );
     });
     const [firstTreasure, ...moreTreasure] = treasure;
     const guaranteedTreasure =

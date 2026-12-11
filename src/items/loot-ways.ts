@@ -1,19 +1,25 @@
 // No browser import: the unit tests run this module in Node.
 import { memoize } from "effect/Function";
 import type {
+  CountRange,
   ItemCatalogFile,
   ItemId,
   LootFile,
+  LootOdds,
   LootTable,
   QuestId,
   StringId,
 } from "../data/schema.ts";
 
+// One drop table's line (docs/ui.md section 6.22, Loot): the entry's odds as the game writes them,
+// never a computed percentage, and the table's drops per kill.
 export interface Creature {
+  readonly table: string;
   readonly name: string;
   readonly nameStringId: StringId | undefined;
-  // The entry's stated weight of the table's whole, when every weight is a whole number.
-  readonly chance: { readonly weight: number; readonly total: number } | undefined;
+  readonly odds: LootOdds;
+  // Absent for a carried inventory, whose items are each given on their own.
+  readonly rolls: CountRange | undefined;
 }
 
 // How the loot tables give an item that no fixed place gives (docs/ui.md section 6.22, Loot): the
@@ -28,6 +34,8 @@ export interface LootWays {
   readonly questLoot: boolean;
   readonly shop: boolean;
   readonly containers: boolean;
+  // A herb table no placed herb draws from.
+  readonly herb: boolean;
 }
 
 const NONE: LootWays = {
@@ -37,6 +45,7 @@ const NONE: LootWays = {
   questLoot: false,
   shop: false,
   containers: false,
+  herb: false,
 };
 
 // The loot file names only the items of the tables a placed source draws from; the catalogue
@@ -64,15 +73,6 @@ const idsByName = memoize(
   },
 );
 
-const chanceOf = (table: LootTable, names: ReadonlySet<string>): Creature["chance"] => {
-  const weights = table.entries.map(({ odds }) => (odds._tag === "Stated" ? odds.value : NaN));
-  if (!weights.every((weight) => Number.isInteger(weight) && weight > 0)) return undefined;
-  const weight = table.entries
-    .filter(({ item }) => names.has(item))
-    .reduce((sum, { odds }) => sum + (odds._tag === "Stated" ? odds.value : 0), 0);
-  return { weight, total: weights.reduce((sum, value) => sum + value, 0) };
-};
-
 const lastWays = new WeakMap<LootFile, WeakMap<object, Map<StringId, LootWays>>>();
 const NO_CATALOG = {};
 
@@ -94,23 +94,28 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
   // In the file's order of tables, which is by ID.
   const tables = drawn.size === 0 ? [] : loot.tables.filter((table) => drawn.has(table));
   const titles = new Map((loot.quests ?? []).map((quest) => [quest.id, quest]));
-  const creatures = new Map<string, Creature>();
+  const creatures: Array<Creature> = [];
   const quests = new Map<QuestId, { readonly id: QuestId; readonly titleStringId?: StringId }>();
   let manyCreatures = false;
   let questLoot = false;
   let shop = false;
   let containers = false;
+  let herb = false;
   for (const table of tables) {
     const giver = table.giver;
     switch (giver?._tag) {
-      case "Creature":
-        if (!creatures.has(giver.name))
-          creatures.set(giver.name, {
+      case "Creature": {
+        const entry = table.entries.find(({ item }) => ids.has(item));
+        if (entry !== undefined)
+          creatures.push({
+            table: table.id,
             name: giver.name,
             nameStringId: giver.nameStringId,
-            chance: chanceOf(table, ids),
+            odds: entry.odds,
+            rolls: table.fixed === true ? undefined : table.rolls,
           });
         break;
+      }
       case "ManyCreatures":
         manyCreatures = true;
         break;
@@ -124,6 +129,9 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
       case "Container":
         containers = true;
         break;
+      case "Herb":
+        herb = true;
+        break;
       case undefined:
         break;
     }
@@ -132,12 +140,13 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
     tables.length === 0
       ? NONE
       : {
-          creatures: [...creatures.values()],
+          creatures,
           manyCreatures,
           quests: [...quests.values()],
           questLoot,
           shop,
           containers,
+          herb,
         };
   cached.set(name, ways);
   return ways;
@@ -148,4 +157,9 @@ export const hasLootWays = (ways: LootWays): boolean =>
   ways.manyCreatures ||
   ways.questLoot ||
   ways.shop ||
-  ways.containers;
+  ways.containers ||
+  ways.herb;
+
+// How many creatures or people, by name: a name with several tables counts once.
+export const creatureCount = (ways: LootWays): number =>
+  new Set(ways.creatures.map(({ name }) => name)).size;
