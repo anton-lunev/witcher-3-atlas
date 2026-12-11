@@ -31,7 +31,6 @@ import { progressAtom } from "../state/progress-storage.ts";
 import { FILTER_GRID, FilterGroup, FilterHeader, FilterRow, LegendIcon } from "./FilterRow.tsx";
 import { CATALOG_ACTION } from "./CatalogDetails.tsx";
 import { ExpanderArrow } from "./ExpanderArrow.tsx";
-import { PinCycler } from "./PinCycler.tsx";
 
 type Count = { total: number; marked: number };
 const noCounts: ReadonlyMap<never, Count> = new Map<never, Count>();
@@ -45,7 +44,7 @@ function tally<K>(counts: Map<K, Count>, kind: K, marked: boolean): void {
 const merchantCounts = memoize((file: MerchantsFile) =>
   memoize((progress: Progress) => {
     const counts = new Map<string, Count>();
-    // Only merchants the map can place, so the badge counts the pins its cycler steps through.
+    // Only merchants the map can place, so the badge counts the pins the map draws.
     for (const merchant of file.merchants) {
       if (merchantPosition(merchant.location) === undefined) continue;
       tally(counts, merchant.pinType, found(progress, featureProgressKey(merchant.id)));
@@ -233,7 +232,6 @@ export function CatalogFilters(props: {
                   hideCount={hideCounts}
                   icon={iconOf(id)}
                   shown={pinTypeShown(id, filters)}
-                  cycle={<PinCycler name={name} pinType={id} scope="merchant" />}
                   onToggle={(shown) =>
                     setFilters((current) => ({
                       ...current,

@@ -49,7 +49,6 @@ export function FilterRow(props: {
   readonly hideCount?: boolean;
   readonly shown: boolean;
   readonly icon?: ReactNode;
-  readonly cycle?: ReactNode;
   readonly onToggle: (shown: boolean) => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
@@ -57,7 +56,7 @@ export function FilterRow(props: {
   const number = count === undefined ? undefined : formatNumber(count, i18n.language);
   // Every row that tracks progress reads found / total, none marked too (docs/ui.md §6.5).
   const found = props.found === undefined ? undefined : formatNumber(props.found, i18n.language);
-  const control = (
+  return (
     <Toggle
       pressed={props.shown}
       aria-label={
@@ -76,7 +75,7 @@ export function FilterRow(props: {
               : t("filters.pinCount", { count, number })
       }
       onPressedChange={props.onToggle}
-      className={`${FILTER_CONTROL} group/filter w3-sel-map relative flex min-h-8.75 min-w-0 max-w-full items-start gap-1 pe-1.5 text-start text-w3-text lg:min-h-7.5 lg:gap-0.5 lg:pe-1 ${props.cycle === undefined ? "w-full" : "grow basis-[min-content]"}`}
+      className={`${FILTER_CONTROL} group/filter w3-sel-map relative flex w-full min-h-8.75 min-w-0 max-w-full items-start gap-1 pe-1.5 text-start text-w3-text lg:min-h-7.5 lg:gap-0.5 lg:pe-1`}
     >
       {props.icon === undefined ? null : (
         <span
@@ -88,7 +87,7 @@ export function FilterRow(props: {
       )}
       <span
         data-part="label"
-        className={`min-w-0 grow py-1.5 wrap-break-word whitespace-normal text-w3-sub w3-type-counter group-aria-pressed/filter:text-inherit lg:py-0.75 lg:leading-4.5 ${props.cycle === undefined ? "" : "lg:max-2xl:py-1.75 lg:max-2xl:text-base/4"} ${props.icon === undefined ? "ps-2" : ""}`}
+        className={`min-w-0 grow py-1.5 wrap-break-word whitespace-normal text-w3-sub w3-type-counter group-aria-pressed/filter:text-inherit lg:py-0.75 lg:leading-4.5 ${props.icon === undefined ? "ps-2" : ""}`}
       >
         {props.name}
       </span>
@@ -101,14 +100,6 @@ export function FilterRow(props: {
         </span>
       )}
     </Toggle>
-  );
-  return props.cycle === undefined ? (
-    control
-  ) : (
-    <div className="flex min-w-0 flex-wrap items-stretch gap-0.5">
-      {control}
-      {props.cycle}
-    </div>
   );
 }
 

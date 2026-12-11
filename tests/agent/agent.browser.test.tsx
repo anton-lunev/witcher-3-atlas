@@ -13,7 +13,6 @@ import {
   field,
   levelButton,
   HIDDEN,
-  inOpenMap,
   map,
   openApp,
   pinFilter,
@@ -175,36 +174,17 @@ test("an agent presses Skip to map, which puts the focus on the map", async () =
   await expect.element(map()).toHaveFocus();
 });
 
-const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
-
-test("an agent cycles through visible pins of a type and sees the filtered total", async () => {
+test("legend rows have no previous or next buttons, and a row still toggles through the bridge", async () => {
   localStorage.setItem("atlas.interiorsOnMap", "true");
   await openRegion("/fixture-land?x=100&y=50&res=0.5");
-  const label = { name: "Entrance", id: "Entrance" };
-  const next = fill(en.cycler.next, label);
-  const previous = fill(en.cycler.previous, label);
-  // A cycled pin comes to the middle of the part of the map no panel covers, at the zoom already
-  // in, finer than the place-name zoom.
-  await act({ ref: next, action: "press" });
-  await expect.poll(() => param("sel")).toBe(MOUTH);
-  await expect.poll(() => inOpenMap(-108, -100)).toBe(true);
-  await act({ ref: next, action: "press" });
-  await expect.poll(() => param("sel")).toBe(DOOR);
-  await expect.poll(() => param("floor")).toBe("house.1");
+  const stepper = /^(previous|next) .*\b(pin|start)\b/i;
+  expect(expectEveryoneNamed().filter((label) => stepper.test(label))).toEqual([]);
+  await expect.element(page.getByRole("button", { name: stepper })).not.toBeInTheDocument();
+  const entrance = pinFilterName("Entrance", "Entrance");
+  await act({ ref: entrance, action: "setPressed", args: [false] });
   await expect
-    .element(page.getByText(fill(en.cycler.count, { current: 2, total: 2 }), { exact: true }))
-    .toBeVisible();
-  await act({ ref: previous, action: "press" });
-  await expect.poll(() => param("sel")).toBe(MOUTH);
-  await expect.poll(() => inOpenMap(-108, -100)).toBe(true);
-  expect(param("res")).toBe("0.5");
-  await act({ ref: pinFilterName("Entrance", "Entrance"), action: "setPressed", args: [false] });
-  await expect.element(page.getByRole("button", { name: next })).toBeDisabled();
-  const merchant = { name: "Herbalist", id: "Herbalist" };
-  await act({ ref: fill(en.cycler.nextMerchant, merchant), action: "press" });
-  await expect.poll(() => param("sel")).toBe("fixture-land/Herbalist/fixture_herbalist");
-  await act({ ref: fill(en.cycler.previousMerchant, merchant), action: "press" });
-  await expect.poll(() => param("floor")).toBe("house.1");
+    .element(page.getByRole("button", { name: entrance, exact: true }))
+    .toHaveAttribute(...HIDDEN);
 });
 
 test("an agent opens the shortcut list, turns single-key shortcuts off and closes the list", async () => {
@@ -410,16 +390,6 @@ test("an agent reads a quest start's card, marks the quest done and opens it in 
   await expect.element(questPanel()).toBeVisible();
 });
 
-test("an agent opens a quest's start card from its type's cycler, as a click on the start does", async () => {
-  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
-  const next = fill(en.cycler.nextStart, { name: en.quests.startType.secondary });
-  await act({ ref: next, action: "press" });
-  await expect.poll(() => param("start")).toBe(Q1);
-  const startCard = page.getByRole("region", { name: en.quests.startCard });
-  await expect.element(startCard.getByText("The Fixture Errand")).toBeVisible();
-  expect(duplicates()).toEqual([]);
-});
-
 test("the open quest's own start shows no second card, and no two names clash", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&quest=${Q1}&start=${Q1}`);
   await expect
@@ -428,47 +398,6 @@ test("the open quest's own start shows no second card, and no two names clash", 
   await expect
     .element(page.getByRole("region", { name: en.quests.startCard }))
     .not.toBeInTheDocument();
-  expect(duplicates()).toEqual([]);
-});
-
-test("with a quest open the start cyclers stop at the starts the map draws, from the keyboard and the bridge", async () => {
-  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&quest=${Q1}`);
-  const secondary = { name: en.quests.startType.secondary };
-  const contract = { name: en.quests.startType.contract };
-  const button = (key: string, name: { readonly name: string }) =>
-    page.getByRole("button", { name: fill(key, name), exact: true });
-  // The map draws the open quest's start alone: it is the current stop, and no other is left.
-  await expect
-    .element(
-      page.getByRole("status", {
-        name: fill(en.cycler.startStatus, { ...secondary, current: 1, total: 1 }),
-      }),
-    )
-    .toBeInTheDocument();
-  for (const [key, name] of [
-    [en.cycler.nextStart, secondary],
-    [en.cycler.previousStart, secondary],
-    [en.cycler.nextStart, contract],
-  ] as const) {
-    await expect.element(button(key, name)).toBeDisabled();
-    const pressed = await agent.act({ steps: [{ ref: fill(key, name), action: "press" }] });
-    expect(pressed.ok, fill(key, name)).toBe(false);
-  }
-  expect(param("start")).toBeNull();
-  await expect
-    .element(page.getByRole("region", { name: en.quests.startCard }))
-    .not.toBeInTheDocument();
-  expect(duplicates()).toEqual([]);
-
-  // Back in the list, every start is drawn again and the keyboard reaches the contract's.
-  await act({ ref: en.quests.back, action: "press" });
-  await expect.poll(() => param("quest")).toBeNull();
-  const next = button(en.cycler.nextStart, contract);
-  await expect.element(next).toBeEnabled();
-  next.element().focus();
-  await userEvent.keyboard("{Enter}");
-  await expect.poll(() => param("start")).toBe(Q2);
-  await expect.element(page.getByRole("region", { name: en.quests.startCard })).toBeVisible();
   expect(duplicates()).toEqual([]);
 });
 

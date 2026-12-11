@@ -147,17 +147,6 @@ export default interface Resources {
         "nightLater": "Here at night, once the story has moved them here."
       }
     },
-    "cycler": {
-      "count": "{{current}} of {{total}}",
-      "next": "Next {{name}} pin ({{id}})",
-      "nextMerchant": "Next {{name}} merchant pin ({{id}})",
-      "nextStart": "Next {{name}} start",
-      "previous": "Previous {{name}} pin ({{id}})",
-      "previousMerchant": "Previous {{name}} merchant pin ({{id}})",
-      "previousStart": "Previous {{name}} start",
-      "startStatus": "{{name}} start {{current}} of {{total}}",
-      "status": "{{name}} ({{id}}): pin {{current}} of {{total}}"
-    },
     "design": {
       "family": {
         "barlow": "Barlow Condensed",
@@ -449,12 +438,6 @@ export default interface Resources {
       "scopeRegion": "This region",
       "showAll": "Show all objectives",
       "startCard": "Quest start",
-      "startType": {
-        "contract": "contract",
-        "main": "main quest",
-        "secondary": "secondary quest",
-        "treasureHunt": "treasure hunt"
-      },
       "startsAfter": "Starts after {{quests}}",
       "tracker": "Tracked quest",
       "type": {
