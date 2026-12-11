@@ -18,11 +18,22 @@ import type { PinArt, PinPicture, RegionId } from "../data/schema.ts";
 import { artFile, artScale } from "../ui/gameUi.tsx";
 import { disabledPinType } from "./pin-symbols.ts";
 
-export interface PinArtSet {
+// What the map layers draw a pin with: a symbol's box and its map picture's size and anchor.
+export interface MapSymbol {
+  readonly viewBox: PinArt["viewBox"];
+  readonly map: Pick<PinPicture, "width" | "height" | "anchor">;
+}
+
+export interface MapArt {
+  readonly symbols: ReadonlyMap<string, MapSymbol>;
+  readonly images: ReadonlyMap<string, HTMLImageElement>;
+  readonly glow: { readonly picture: PinPicture; readonly image: HTMLImageElement } | undefined;
+}
+
+export interface PinArtSet extends MapArt {
   readonly symbols: ReadonlyMap<string, PinArt>;
   // Only the pictures of the region's pin types.
   readonly images: ReadonlyMap<string, HTMLImageElement>;
-  readonly glow: { readonly picture: PinPicture; readonly image: HTMLImageElement } | undefined;
 }
 
 const decodedImage = async (url: string): Promise<HTMLImageElement> => {

@@ -20,7 +20,7 @@ import { PIN_ZOOM } from "./camera.ts";
 import { isVisible } from "./filters.ts";
 import { PIN_LAYER_Z } from "./layer-order.ts";
 import { prefersReducedMotion } from "./motion.ts";
-import type { PinArtSet } from "./pin-art.ts";
+import type { MapArt } from "./pin-art.ts";
 import {
   drawGlides,
   drawnPins,
@@ -514,7 +514,7 @@ class PinCluster extends Cluster<PinFeature> {
 export function createFeatureLayer(
   features: ReadonlyArray<AtlasFeature>,
   filters: Filters,
-  art: PinArtSet | undefined,
+  art: MapArt | undefined,
   dense = false,
   separateLabels = false,
 ): VectorLayer<Cluster> {
@@ -745,7 +745,7 @@ export function setLayerSelection(
   layer.changed();
 }
 
-export function setLayerArt(layer: VectorLayer<Cluster>, art: PinArtSet | undefined): void {
+export function setLayerArt(layer: VectorLayer<Cluster>, art: MapArt | undefined): void {
   const state = stateOf(layer);
   state.styles.setArt(art);
   state.dataVersion += 1;

@@ -1,0 +1,103 @@
+import { useAtom, useAtomValue } from "@effect/atom-react";
+import { Button } from "@ui-sdk/react/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  activeLocaleAtom,
+  bestiaryStringsAtom,
+  isSettledFailure,
+  successOf,
+  useOptionalDataAtom,
+} from "../data/atlas-data.ts";
+import { plainGameText, textOf } from "../data/names.ts";
+import type { BestiaryEntry } from "../data/schema.ts";
+import { formatNumber } from "../i18n/numbers.ts";
+import { revealedEntriesAtom } from "../state/preferences.ts";
+import { CATALOG_ACTION } from "../ui/CatalogDetails.tsx";
+import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
+import { shownParagraphs } from "./model.ts";
+
+// The entry's picture and paragraphs behind a disclosure, so the card stays compact and the
+// descriptions file loads only when one opens (docs/ui.md section 6.28). `unlocked`: the paragraph
+// GUIDs a save has unlocked; without a save only the first paragraph shows until spoilers are on.
+export function BestiaryText(props: {
+  readonly entry: BestiaryEntry;
+  readonly name: string;
+  readonly unlocked?: ReadonlySet<string> | undefined;
+}): ReactNode {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const { entry, name } = props;
+  if (entry.descriptions.length === 0 && entry.picture === undefined) return null;
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className={CATALOG_ACTION} aria-label={t("monster.entryOf", { name })}>
+        {t("monster.entry")}
+        <ExpanderArrow />
+      </CollapsibleTrigger>
+      <CollapsiblePanel className="grid gap-2 pt-2">
+        {open ? <Paragraphs entry={entry} name={name} unlocked={props.unlocked} /> : null}
+      </CollapsiblePanel>
+    </Collapsible>
+  );
+}
+
+function Paragraphs(props: {
+  readonly entry: BestiaryEntry;
+  readonly name: string;
+  readonly unlocked: ReadonlySet<string> | undefined;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const { entry, name } = props;
+  const [revealed, setRevealed] = useAtom(revealedEntriesAtom);
+  const result = useOptionalDataAtom(
+    entry.descriptions.length > 0,
+    bestiaryStringsAtom(useAtomValue(activeLocaleAtom)),
+  );
+  const texts = successOf(result);
+  const { shown, hidden } = shownParagraphs(entry, props.unlocked, revealed.has(entry.id));
+  return (
+    <>
+      {entry.picture === undefined ? null : (
+        <img
+          src={`${import.meta.env.BASE_URL}${entry.picture}`}
+          alt={t("monster.picture", { name })}
+          className="mx-auto block h-auto w-full max-w-64"
+        />
+      )}
+      {entry.descriptions.length > 0 && texts === undefined ? (
+        <p role="status">
+          {isSettledFailure(result) ? t("catalog.unavailable") : t("catalog.loading")}
+        </p>
+      ) : null}
+      {texts === undefined
+        ? null
+        : shown.map(({ stringId }) => {
+            const text = textOf(texts, stringId);
+            return text === undefined ? null : (
+              <p key={stringId} className="whitespace-pre-line text-w3-body w3-type-body">
+                {plainGameText(text)}
+              </p>
+            );
+          })}
+      {hidden === 0 ? null : (
+        <div className="grid gap-1">
+          <p className="text-w3-sub">
+            {t("monster.hiddenParagraphs", {
+              count: hidden,
+              number: formatNumber(hidden, i18n.language),
+            })}
+          </p>
+          <Button
+            className={CATALOG_ACTION}
+            aria-label={t("monster.spoilersOf", { name })}
+            onClick={() => setRevealed((current) => new Set([...current, entry.id]))}
+          >
+            {t("monster.spoilers")}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}

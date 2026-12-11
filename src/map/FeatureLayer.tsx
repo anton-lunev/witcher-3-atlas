@@ -24,7 +24,7 @@ import {
 import { dimOtherPins } from "./highlight.ts";
 import { HIGHLIGHT_PIN_LAYER_Z } from "./layer-order.ts";
 import { useMap } from "./MapContext.ts";
-import type { PinArtSet } from "./pin-art.ts";
+import type { MapArt } from "./pin-art.ts";
 import { createPlaceLabels } from "./place-labels.ts";
 import { refreshWhenMapTokensReady } from "./tokens.ts";
 
@@ -32,7 +32,7 @@ export function FeatureLayer(props: {
   readonly features: ReadonlyArray<Feature>;
   readonly filters: Filters;
   readonly selected: FeatureId | undefined;
-  readonly art: PinArtSet | undefined;
+  readonly art: MapArt | undefined;
   readonly labels: ReadonlyMap<FeatureId, string>;
   readonly forceGrouping?: boolean;
   readonly placeNames?: boolean;

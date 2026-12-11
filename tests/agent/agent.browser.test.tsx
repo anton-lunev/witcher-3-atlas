@@ -48,6 +48,7 @@ import {
   SMITH,
 } from "./fixture.ts";
 import { clearSaves, PLAYER, SAVE_FILES, storeSave } from "../saves/save-fixture.ts";
+import { WOLVES } from "../monsters/data.ts";
 
 beforeEach(prepare);
 afterEach(async () => {
@@ -568,6 +569,7 @@ const LEGEND_ROWS = [
   en.quests.legendType.secondary,
   en.quests.legendType.contract,
   en.quests.legendType.treasureHunt,
+  en.monster.layer,
 ];
 
 const CATEGORY_HEADERS = [
@@ -1650,4 +1652,37 @@ test("an agent copies a link to a quest start from its card", async () => {
   await act({ ref: en.share.place, action: "press" });
   await expect.poll(() => written.length).toBe(1);
   expect(new URL(written[0] ?? "").searchParams.get("start")).toBe(Q1);
+});
+
+test("an agent turns monster pins and a family on and off, and no two names clash", async () => {
+  await openRegion("/fixture-land?x=40&y=40&res=0.5");
+  const family = fill(en.monster.familyFilter, { name: "Beasts", id: "fixturebeasts" });
+  expect(expectEveryoneNamed()).not.toContain(family);
+  await act({ ref: en.monster.layer, action: "setPressed", args: [true] });
+  await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...SHOWN);
+  const labels = expectEveryoneNamed();
+  expect(labels).toContain(family);
+  expect(labels).toContain(
+    fill(en.monster.familyFilter, { name: "Necrophages", id: "fixturenecrophages" }),
+  );
+  expect(duplicates()).toEqual([]);
+  await act({ ref: family, action: "setPressed", args: [false] });
+  await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...HIDDEN);
+  await act({ ref: en.monster.layer, action: "setPressed", args: [false] });
+  await expect.element(page.getByRole("button", { name: family })).not.toBeInTheDocument();
+});
+
+test("an agent opens a spawn's bestiary text and shows its spoilers", async () => {
+  await openRegion(`/fixture-land?x=120&y=-40&res=0.5&sel=${WOLVES}`);
+  const entry = fill(en.monster.entryOf, { name: "Fixture Wolf" });
+  await expect.element(page.getByRole("button", { name: entry })).toBeVisible();
+  expect(expectEveryoneNamed()).toContain(entry);
+  await act({ ref: entry, action: "press" });
+  await expect.element(card().getByText("Wolves hunt in packs.")).toBeVisible();
+  const spoilers = fill(en.monster.spoilersOf, { name: "Fixture Wolf" });
+  expect(expectEveryoneNamed()).toContain(spoilers);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: spoilers, action: "press" });
+  await expect.element(card().getByText("They fear fire.")).toBeVisible();
+  expect(duplicates()).toEqual([]);
 });

@@ -1,0 +1,71 @@
+import type { TFunction } from "i18next";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { lootAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
+import type { BestiaryId, MonsterSpawn, StringsFile } from "../data/schema.ts";
+import { formatNumber } from "../i18n/numbers.ts";
+import { ItemTipsProvider } from "../ui/ItemList.tsx";
+import { isNight, levelOf, minutesOfDay, timeSlotOf, type BestiaryIndex } from "./model.ts";
+import { MonsterEntry } from "./MonsterEntry.tsx";
+
+const formatTime = (seconds: number, language: string | undefined): string =>
+  new Intl.DateTimeFormat(language, { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(
+    minutesOfDay(seconds) * 60_000,
+  );
+
+// When the spawn is out: by its time slot, from a new game or once the story enables it. Story
+// conditions stay unsaid, as on a merchant's card (docs/ui.md sections 6.8, 6.28).
+function whenText(spawn: MonsterSpawn, t: TFunction, language: string | undefined): string {
+  const slot = timeSlotOf(spawn);
+  const later = spawn.availability === "story";
+  if (slot === undefined) return later ? t("monster.when.later") : t("monster.when.fromStart");
+  const times = { begin: formatTime(slot.begin, language), end: formatTime(slot.end, language) };
+  if (isNight(slot))
+    return later ? t("monster.when.nightLater", times) : t("monster.when.nightFromStart", times);
+  return later ? t("monster.when.slotLater", times) : t("monster.when.slotFromStart", times);
+}
+
+// The body of a monster pin's card: where and when the spawn is out, then each of its entries.
+// The save's knowledge comes from the save join: `known` entries and `unlocked` paragraph GUIDs.
+export function MonsterCard(props: {
+  readonly spawn: MonsterSpawn;
+  readonly index: BestiaryIndex;
+  readonly strings: StringsFile | undefined;
+  readonly known?: ReadonlySet<BestiaryId> | undefined;
+  readonly unlocked?: ReadonlySet<string> | undefined;
+  readonly upscaled?: ((entry: BestiaryId) => number | undefined) | undefined;
+  readonly onShowAll?: ((entry: BestiaryId) => void) | undefined;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const loot = successOf(useDataAtom(lootAtom));
+  const { spawn, index, strings } = props;
+  const onShowAll = props.onShowAll;
+  return (
+    <ItemTipsProvider>
+      <div data-details className="mt-1 grid gap-2 px-3.5 pb-2 text-w3-body w3-type-counter">
+        <p>{whenText(spawn, t, i18n.language)}</p>
+        {spawn.across === 0 ? null : (
+          <p>{t("monster.area", { metres: formatNumber(spawn.across, i18n.language) })}</p>
+        )}
+        {spawn.entries.map((each) => {
+          const entry = index.entries.get(each.entry);
+          return entry === undefined ? null : (
+            <MonsterEntry
+              key={each.entry}
+              entry={entry}
+              index={index}
+              strings={strings}
+              loot={loot}
+              level={levelOf(each)}
+              upscaled={props.upscaled?.(each.entry)}
+              limit={each.limit}
+              known={props.known?.has(each.entry)}
+              unlocked={props.unlocked}
+              onShowAll={onShowAll === undefined ? undefined : () => onShowAll(each.entry)}
+            />
+          );
+        })}
+      </div>
+    </ItemTipsProvider>
+  );
+}

@@ -5,7 +5,7 @@ import Style, { type DeclutterMode } from "ol/style/Style";
 import type { PinPicture } from "../data/schema.ts";
 import type { LevelBadge } from "../interiors/plans.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import type { PinArtSet } from "./pin-art.ts";
+import type { MapArt } from "./pin-art.ts";
 import {
   COUNT_BOX_OFFSET,
   countBoxAbove,
@@ -319,7 +319,11 @@ export function levelBadgeIcon(
 
 // An Icon sized in CSS px crops a raster of ratio 2 or 3, so it takes the natural size and scales
 // down (docs/ui.md section 7.1).
-export const pictureIcon = (image: HTMLImageElement, picture: PinPicture, opacity = 1): Icon => {
+export const pictureIcon = (
+  image: HTMLImageElement,
+  picture: Pick<PinPicture, "width" | "anchor">,
+  opacity = 1,
+): Icon => {
   const perCss = image.naturalWidth / picture.width;
   return new SameOriginIcon({
     img: image,
@@ -374,14 +378,14 @@ export class PinStyles {
   private readonly boxes = new WeakMap<Style, RestingBox>();
   private readonly inks = new WeakMap<Style, RestingBox>();
   private extent: RestingBox = [0, 0, 0, 0];
-  private art: PinArtSet | undefined;
+  private art: MapArt | undefined;
   private tokens: MapTokens;
   private readonly pixelRatio: number;
   private readonly language: () => string | undefined;
   private lastLanguage: string | undefined;
 
   constructor(
-    art: PinArtSet | undefined,
+    art: MapArt | undefined,
     tokens: MapTokens,
     pixelRatio: number,
     language: () => string | undefined,
@@ -393,7 +397,7 @@ export class PinStyles {
     this.lastLanguage = language();
   }
 
-  setArt(art: PinArtSet | undefined): void {
+  setArt(art: MapArt | undefined): void {
     this.art = art;
     this.clear();
   }
