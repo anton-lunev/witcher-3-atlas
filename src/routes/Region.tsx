@@ -179,6 +179,8 @@ import {
   PEEK,
   type PanelTab,
 } from "../ui/MapPanels.tsx";
+import { FollowPlayer } from "../saves/FollowPlayer.tsx";
+import { PlayerMarker } from "../saves/PlayerMarker.tsx";
 
 // The map fills the window at every width; from 64 rem its panels float over it, and below it
 // they sit in a side panel or a bottom sheet (docs/ui.md section 9.4).
@@ -1698,6 +1700,8 @@ function RegionPage(): ReactNode {
               focused={focusedRow?.ids}
             />
           )}
+          <PlayerMarker region={id} />
+          <FollowPlayer region={id} selected={search.sel} />
           <MapInteractions
             floorOf={(feature) => floors.get(feature)}
             onSelect={(id) => {

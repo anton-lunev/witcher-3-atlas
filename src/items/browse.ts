@@ -86,6 +86,8 @@ export const BrowseFilters = Schema.Struct({
   quality: QualityChoice,
   expansion: Schema.Union([Schema.Literal("all"), Expansion]),
   sort: ItemSort,
+  // Only what the chosen save holds anywhere (docs/ui.md 6.25); ignored without one.
+  owned: Schema.optionalKey(Schema.Boolean),
 });
 export type BrowseFilters = typeof BrowseFilters.Type;
 
