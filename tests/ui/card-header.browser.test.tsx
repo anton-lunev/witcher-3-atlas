@@ -2,12 +2,13 @@
 // The card's header holds Copy link and Expand beside the × (docs/ui.md section 6.8, Header
 // controls), measured to 0.5 px at the desktop and phone sizes.
 import { expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
-import { card, rect } from "./card-fixture.tsx";
+import { FeatureCard } from "../../src/ui/FeatureCard.tsx";
+import { card, rect, scroller } from "./card-fixture.tsx";
 import { expectHeaderRow } from "./header-geometry.ts";
 
 const SHORT = "Barrel, Fixture Tree";
@@ -93,5 +94,64 @@ test("a card with no other action has no footer and no spacing where it stood", 
   const body = section().querySelector<HTMLElement>(".overflow-y-auto")!;
   expect(section().lastElementChild).toBe(body);
   expect(Math.abs(rect(section()).bottom - rect(body).bottom)).toBeLessThanOrEqual(2);
+  await view.unmount();
+});
+
+test("Expand disappears when the card fits with the title space it has without Expand", async () => {
+  await i18nReady;
+  await page.viewport(1440, 900);
+  const title = "Endrega warriors, Hindhold";
+  const view = await render(
+    <div className="fixed right-4 bottom-4 flex w-125 flex-col">
+      <FeatureCard
+        title={title}
+        floating
+        details={<div className="h-60" />}
+        onGoInside={undefined}
+        onCopyLink={() => {}}
+        onClose={() => {}}
+      />
+    </div>,
+  );
+  await document.fonts.ready;
+  const oneLine = rect(heading(title)).height;
+  const natural = rect(section()).height;
+  const expand = control(en.feature.expand);
+  expect(expand.query()).toBeNull();
+
+  await page.viewport(1440, Math.floor(2 * (natural - 8)));
+  await expect.element(expand).toBeVisible();
+  expect(rect(heading(title)).height).toBeGreaterThan(oneLine);
+
+  await page.viewport(1440, Math.ceil(2 * (natural + 8)));
+  await expect.element(expand).not.toBeInTheDocument();
+  expect(rect(heading(title)).height).toBe(oneLine);
+  await view.unmount();
+});
+
+test("keyboard focus goes through the header before the body and stays on the size control", async () => {
+  await i18nReady;
+  await page.viewport(1440, 900);
+  const view = await render(card(500, { floating: true, maxHeight: 740 }));
+  const expand = control(en.feature.expand);
+  const collapse = control(en.feature.collapse);
+  await expect.element(expand).toBeVisible();
+
+  for (const name of [en.share.place, en.feature.expand, en.feature.close]) {
+    await userEvent.tab();
+    const target = control(name);
+    await expect.element(target).toHaveFocus();
+    expect(target.element().matches(":focus-visible")).toBe(true);
+    expect(getComputedStyle(target.element()).outlineStyle).toBe("solid");
+  }
+  await userEvent.tab();
+  expect(scroller().contains(document.activeElement)).toBe(true);
+  await userEvent.tab({ shift: true });
+  await userEvent.tab({ shift: true });
+  await expect.element(expand).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(collapse).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(expand).toHaveFocus();
   await view.unmount();
 });
