@@ -72,6 +72,8 @@ test("the fixture has an obfuscated English table and a plain second table", () 
   expect([en.languageKey, ar.languageKey]).toEqual([ENGLISH_LANGUAGE_KEY, PLAIN_LANGUAGE_KEY]);
   expect([...en.strings]).toEqual([
     [175619, "Innkeeper"],
+    [1065949, "Filters"],
+    [1065955, "World Map"],
     [9000000, "Fixture Land"],
     [9000001, "Fixture Crossing"],
     [9000002, "Unused Text"],

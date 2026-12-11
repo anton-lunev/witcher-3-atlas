@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import { Button, buttonVariants } from "../components/ui/button.tsx";
 import { DialogTrigger } from "../components/ui/dialog.tsx";
 import {
-  DEFAULT_LOCALE,
+  activeLocaleAtom,
   entryAtom,
   failureOf,
   featuresAtom,
@@ -241,7 +241,7 @@ function RegionPage(): ReactNode {
   const id = useRegionParam();
   const result = useDataAtom(regionAtom(id));
   const entry = useDataAtom(entryAtom);
-  const stringsResult = useDataAtom(stringsAtom(DEFAULT_LOCALE));
+  const stringsResult = useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom)));
   const featuresResult = useDataAtom(featuresAtom(id));
   const index = successOf(useDataAtom(interiorsAtom(id)));
   const questsResult = useDataAtom(questsAtom(id));

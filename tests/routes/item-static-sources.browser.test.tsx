@@ -237,9 +237,9 @@ test("one name's tables are one line, with each chance, and the row counts the n
       page.getByText("Fixture Hound · chance 25 or 35 · 2–4 drops per kill", { exact: true }),
     )
     .toBeVisible();
-  await expect(
-    page.getByRole("listitem").filter({ hasText: "Fixture Hound" }).elements(),
-  ).toHaveLength(1);
+  expect(page.getByRole("listitem").filter({ hasText: "Fixture Hound" }).elements()).toHaveLength(
+    1,
+  );
 });
 
 test("a New Game+ diagram's view says it takes the place of its base item", async () => {

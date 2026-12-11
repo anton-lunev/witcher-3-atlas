@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { About } from "../../src/routes/About.tsx";
-import { expectHover, serve } from "../browser.ts";
+import { expectHover, fill, serve } from "../browser.ts";
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
 
 const agent = createAgent({ allow: () => true });
@@ -104,7 +104,13 @@ test("every link on the home page is a button an agent can press, each with a na
     [en.nav.about, "button", null, null],
   ]);
   const names = pressable();
-  expect(names).toEqual(["Fixture Land", "outdoor-only", en.nav.about]);
+  // The language switch ends the attribution after About; it is a menu, not a link.
+  expect(names).toEqual([
+    "Fixture Land",
+    "outdoor-only",
+    en.nav.about,
+    fill(en.language.choose, { name: "English" }),
+  ]);
   for (const name of names) {
     expect(names.filter((other) => contains(other, name))).toEqual([name]);
   }

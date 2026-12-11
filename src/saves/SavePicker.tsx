@@ -12,7 +12,7 @@ import { AsyncResult } from "effect/reactivity";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { DEFAULT_LOCALE, entryAtom, stringsAtom, successOf } from "../data/atlas-data.ts";
+import { activeLocaleAtom, entryAtom, stringsAtom, successOf } from "../data/atlas-data.ts";
 import { regionName } from "../data/names.ts";
 import type { AtlasEntry, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
@@ -81,7 +81,7 @@ export function useSaveOptions(): {
   const sourceResult = useAtomValue(saveSourceAtom);
   const source = AsyncResult.isSuccess(sourceResult) ? sourceResult.value : undefined;
   const entry = successOf(useAtomValue(entryAtom));
-  const strings = successOf(useAtomValue(stringsAtom(DEFAULT_LOCALE)));
+  const strings = successOf(useAtomValue(stringsAtom(useAtomValue(activeLocaleAtom))));
   const time = new Intl.DateTimeFormat(i18n.language, {
     day: "numeric",
     month: "short",

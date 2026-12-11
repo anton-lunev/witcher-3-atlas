@@ -1,6 +1,6 @@
 import { lstatSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
-import { Order, Record, Schema } from "effect";
+import { Array as Arr, Order, Record, Schema } from "effect";
 import {
   AtlasEntry,
   CoverageReport,
@@ -69,6 +69,8 @@ import {
   readLocaleTable,
 } from "./locale-tables.ts";
 import { byKey, stableJson } from "./json.ts";
+import { gameUiIds } from "./game-ui.ts";
+import { catalogueFile, catalogueLeaves, readGameUiMap, readJson } from "../i18n/catalogue.ts";
 import type { FitVerdict } from "./picture-fit.ts";
 import type { RoomVerdict } from "./room-fit.ts";
 import {
@@ -801,6 +803,26 @@ async function extractOpened(
   const search = buildSearch(context, written, lootFile?.file, gwentFile);
   const completion = buildCompletion(context, written);
 
+  // The game's own interface texts the app lays over a catalogue (locales plan, D8).
+  const gameUiMap = readGameUiMap();
+  const gameUi = gameUiIds(
+    english.strings,
+    new Map(catalogueLeaves(readJson(catalogueFile(ENGLISH_TABLE)))),
+    gameUiMap,
+  );
+  for (const [, id] of gameUi.shipped) markString(id);
+  for (const { key, id, reason } of gameUi.drift) {
+    coverage.unresolved({ kind: "game-ui", reference: `${key} ${id}`, reason });
+  }
+  coverage.source({
+    family: "game-ui",
+    found: Object.keys(gameUiMap).length,
+    emitted: gameUi.shipped.length,
+    skipped: Object.entries(Arr.groupBy(gameUi.drift, ({ reason }) => reason)).map(
+      ([reason, rows]) => ({ reason, count: rows.length }),
+    ),
+  });
+
   const englishItems = new Map([...itemMarked].filter(([id]) => !marked.has(id)));
   const stringsDir = join(dataDir, "strings");
   const writtenLocales = new Map<string, AtlasEntry["locales"][number]>();
@@ -825,7 +847,20 @@ async function extractOpened(
       stringsDir,
       locale,
       "json",
-      stableJson(encodeStrings({ locale, strings: Record.fromEntries(main.strings) })),
+      stableJson(
+        encodeStrings({
+          locale,
+          strings: Record.fromEntries(main.strings),
+          // A key whose ID falls back to English here keeps the catalogue's drafted line.
+          gameUi: Object.fromEntries(
+            gameUi.shipped.flatMap(([key, id]) =>
+              found.table === ENGLISH_TABLE || (table.strings.get(id) ?? "") !== ""
+                ? [[key, decodeStringId(String(id))]]
+                : [],
+            ),
+          ),
+        }),
+      ),
     );
     const itemStringsFile =
       lootFile === undefined

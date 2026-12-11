@@ -1,7 +1,8 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  DEFAULT_LOCALE,
+  activeLocaleAtom,
   interiorsAtom,
   legendAtom,
   stringsAtom,
@@ -25,7 +26,7 @@ export function PinTooltip(props: {
   readonly x: number;
   readonly y: number;
 }): ReactNode {
-  const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
+  const strings = successOf(useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom))));
   const legend = successOf(useDataAtom(legendAtom));
   const index = successOf(useDataAtom(interiorsAtom(useRegionParam())));
   const { t, i18n } = useTranslation();

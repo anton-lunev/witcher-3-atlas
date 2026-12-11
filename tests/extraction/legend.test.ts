@@ -107,6 +107,8 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
   );
   expect(strings.strings).toEqual({
     "175619": "Innkeeper",
+    "1065949": "Filters",
+    "1065955": "World Map",
     "9000000": "Fixture Land",
     "9000001": "Fixture Crossing",
     "9000200": "Entrance",

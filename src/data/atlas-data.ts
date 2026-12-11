@@ -58,6 +58,9 @@ export interface LoadedRegion {
 }
 
 export const DEFAULT_LOCALE = Schema.decodeSync(LocaleTag)("en");
+// The locale whose strings file names places, quests and items. `applyLocale` writes it once that
+// file has loaded, so game text changes with the interface; English when the extract lacks the file.
+export const activeLocaleAtom = Atom.make(DEFAULT_LOCALE).pipe(Atom.keepAlive);
 export const MANIFEST_RETRIES = 1;
 export const MANIFEST_RETRY_DELAY = "300 millis";
 export const MANIFEST_IDLE = "5 minutes";

@@ -11,6 +11,7 @@ import { gwentPart } from "./gwent.ts";
 import { interiorsPart } from "./interiors.ts";
 import { inventoriesPart } from "./inventories.ts";
 import { merchantsPart } from "./merchants.ts";
+import { GAME_UI_FIXTURE, gameUiPart } from "./game-ui.ts";
 import { RUSSIAN_LANGUAGE_KEY, RUSSIAN_MISSING, RUSSIAN_TEXTS } from "./locales.ts";
 import { lootPart } from "./loot.ts";
 import { pinSymbolsPart } from "./pin-symbols.ts";
@@ -54,7 +55,11 @@ export const FIXTURE_PARTS: ReadonlyArray<FixturePart> = [
   lootPart,
   gwentPart,
   inventoriesPart,
+  gameUiPart,
 ];
+
+const russianText = (id: number): string | undefined =>
+  RUSSIAN_TEXTS.get(id) ?? GAME_UI_FIXTURE.find((entry) => entry.id === id)?.russian;
 
 /** The empty file that marks a folder as one `buildFixtureGame` may replace. */
 const MARKER = ".atlas-fixture";
@@ -160,7 +165,7 @@ export function buildFixtureGame(
       languageKey: RUSSIAN_LANGUAGE_KEY,
       strings: strings
         .filter(({ id }) => !RUSSIAN_MISSING.has(id))
-        .map((entry) => ({ ...entry, text: RUSSIAN_TEXTS.get(entry.id) ?? entry.text })),
+        .map((entry) => ({ ...entry, text: russianText(entry.id) ?? entry.text })),
       keys,
     }),
   );

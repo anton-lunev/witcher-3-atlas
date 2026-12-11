@@ -1,11 +1,11 @@
-import { useAtom } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import { XIcon } from "lucide-react";
 import { use, useState, type MouseEventHandler, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { Button } from "../components/ui/button.tsx";
 import {
-  DEFAULT_LOCALE,
+  activeLocaleAtom,
   legendAtom,
   questsAtom,
   stringsAtom,
@@ -206,7 +206,7 @@ function FeatureDetails({
   readonly entrance: Entrance | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
-  const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
+  const strings = successOf(useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom))));
   const legend = successOf(useDataAtom(legendAtom));
   const quests = successOf(useDataAtom(questsAtom(region)));
   const description = featureDescription(feature, strings, legend);

@@ -1,9 +1,10 @@
 import { BrowserKeyValueStore } from "@effect/platform-browser";
 import { Schema } from "effect";
 import { Atom } from "effect/reactivity";
-import { DEFAULT_LOCALE } from "../data/atlas-data.ts";
 import { containerFilters, type ContainerFilter } from "../data/catalog.ts";
-import { Expansion, ItemId, LocaleTag, QuestId, QuestType, type RegionId } from "../data/schema.ts";
+import { Expansion, ItemId, QuestId, QuestType, type RegionId } from "../data/schema.ts";
+import { browserLocale, type Locale } from "../i18n/locales.ts";
+import { locales } from "../i18n/settings.ts";
 import { type BrowseFilters, NO_FILTERS } from "../items/browse.ts";
 
 // `hiddenCategories` is plain strings, so a later version's extra categories still decode.
@@ -126,11 +127,12 @@ export const hideLegendCountsAtom = Atom.kvs({
   defaultValue: () => false,
 });
 
+// Written only when the user picks a language; a locale no longer shipped reads as the browser's.
 export const localeAtom = Atom.kvs({
   runtime,
   key: "atlas.locale",
-  schema: LocaleTag,
-  defaultValue: () => DEFAULT_LOCALE,
+  schema: Schema.Literals(locales),
+  defaultValue: (): Locale => browserLocale(),
 });
 
 export const lastViewAtom = Atom.family((region: RegionId) =>
