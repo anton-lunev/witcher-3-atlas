@@ -87,6 +87,9 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
+          // The extractor and validator tests take 0.1 to 0.8 s alone, but run beside three Chromium
+          // projects on the same cores; a loaded run stretches them past the default 5 s.
+          testTimeout: 30_000,
           include: ["tests/**/*.test.ts"],
           exclude: ["tests/**/*.browser.test.ts"],
         },

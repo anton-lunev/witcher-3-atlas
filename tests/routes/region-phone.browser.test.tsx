@@ -9,7 +9,7 @@ import { QuestIndex } from "../../src/data/schema.ts";
 import { clusterMembers } from "../../src/map/features.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { FILES } from "../agent/fixture.ts";
-import { fill, quiet, recordImages, serve } from "../browser.ts";
+import { atRest as elementAtRest, fill, quiet, recordImages, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import {
   card,
@@ -103,21 +103,7 @@ const snapOf = () => handle().element().getAttribute("data-snap-point");
 const PEEK = "6.5rem";
 // A press on a sheet that is still settling catches it as a drag, whose release snaps to the nearest
 // height, so a second press waits until the sheet has come to rest: its top reads the same twice.
-const atRest = async () => {
-  const sheet = handle().element().closest('[role="dialog"]')!;
-  let last = Number.NaN;
-  await expect
-    .poll(
-      () => {
-        const top = sheet.getBoundingClientRect().top;
-        const still = top === last;
-        last = top;
-        return still;
-      },
-      { interval: 50 },
-    )
-    .toBe(true);
-};
+const atRest = () => elementAtRest(handle().element().closest('[role="dialog"]')!);
 
 // The height of the map that shows on screen, the least of three columns: the pixels where the map,
 // not a panel over it, is the topmost element.
@@ -244,6 +230,9 @@ describe.each([
     await expect.poll(snapOf).toBe("0.5");
     await expect.element(showing(39, 39)).toBeVisible();
     const legend = filtersPanel().element();
+    // The sheet keeps settling after it reports its snap point, and a panel caught on the way up
+    // still ends below the screen.
+    await atRest();
     await expect.poll(() => bounds(legend).bottom).toBeLessThanOrEqual(innerHeight);
     const last = [...legend.querySelectorAll("button, input")].at(-1);
     if (last === undefined) throw new Error("Expected a control in the legend");

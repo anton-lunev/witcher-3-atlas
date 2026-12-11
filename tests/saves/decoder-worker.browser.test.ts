@@ -49,7 +49,8 @@ const decode = (bytes: Uint8Array<ArrayBuffer>) =>
 const decodeError = (bytes: Uint8Array<ArrayBuffer>) =>
   runtime.runPromise(Effect.flatMap(SaveDecoder, (decoder) => Effect.flip(decoder.decode(bytes))));
 
-describe("the decoder worker", () => {
+// Booting a worker and a decode take 0.1 s alone, which a loaded run stretches past the default 5 s.
+describe("the decoder worker", { timeout: 30_000 }, () => {
   test("returns the snapshot of a save", async () => {
     await expect(decode(fixture("fixture-68.sav"))).resolves.toEqual(expected("fixture-68.sav"));
   });
@@ -116,7 +117,7 @@ describe("the decoder worker", () => {
   }, 15_000);
 });
 
-describe("one decode at a time", () => {
+describe("one decode at a time", { timeout: 30_000 }, () => {
   const channel = new BroadcastChannel("atlas-decoder-gate");
   const events: Array<string> = [];
   channel.addEventListener("message", (event: MessageEvent<{ event: string; size: number }>) => {
@@ -130,6 +131,9 @@ describe("one decode at a time", () => {
   );
   const decodeGated = (bytes: Uint8Array<ArrayBuffer>) =>
     gated.runPromise(Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(bytes)));
+  // The gated worker boots on its first request, which a loaded run stretches past waitFor's
+  // default second; a test that gives up there leaves its calls pending for the dispose to interrupt.
+  const EVENT = { timeout: 15_000 };
   // Long enough for a second request to reach the worker if nothing held it back.
   const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
   afterAll(() => {
@@ -150,25 +154,26 @@ describe("one decode at a time", () => {
     const a = decodeGated(first());
     const bBytes = second();
     const b = decodeGated(bBytes);
-    await vi.waitFor(() => expect(events).toEqual([`start ${A}`]));
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`]), EVENT);
     await settle();
     expect(events).toEqual([`start ${A}`]);
     expect(bBytes.byteLength).toBeGreaterThan(0);
     open();
     expect((await a).playthrough).toBe("0123456789abcdef");
-    await vi.waitFor(() => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`]));
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`]), EVENT);
     open();
     expect((await b).saveVersion).toBe(64);
     // The channel and the RPC reply are separate queues, so "end" may land after the result.
-    await vi.waitFor(() =>
-      expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`, `end ${B}`]),
+    await vi.waitFor(
+      () => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`, `end ${B}`]),
+      EVENT,
     );
   });
 
   test("drops an interrupted call's result, and the next call waits for its decode", async () => {
     events.length = 0;
     const stale = gated.runFork(Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(first())));
-    await vi.waitFor(() => expect(events).toEqual([`start ${A}`]));
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`]), EVENT);
     // The interrupt returns at once: the decode already sent is left to finish.
     await gated.runPromise(Fiber.interrupt(stale));
     const bBytes = second();
@@ -177,19 +182,19 @@ describe("one decode at a time", () => {
     expect(events).toEqual([`start ${A}`]);
     expect(bBytes.byteLength).toBeGreaterThan(0);
     open();
-    await vi.waitFor(() => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`]));
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`]), EVENT);
     open();
     expect((await b).saveVersion).toBe(64);
     const staleExit = await gated.runPromise(Fiber.await(stale));
     expect(Exit.hasInterrupts(staleExit)).toBe(true);
     // "end" can land after the result; a late one would leak into the next test's events.
-    await vi.waitFor(() => expect(events).toContain(`end ${B}`));
+    await vi.waitFor(() => expect(events).toContain(`end ${B}`), EVENT);
   });
 
   test("never sends a call interrupted while it waits for the decode before it", async () => {
     events.length = 0;
     const a = decodeGated(first());
-    await vi.waitFor(() => expect(events).toEqual([`start ${A}`]));
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`]), EVENT);
     const queuedBytes = fixture("fixture-66.sav");
     const queued = gated.runFork(
       Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(queuedBytes)),
@@ -199,7 +204,7 @@ describe("one decode at a time", () => {
     const b = decodeGated(second());
     open();
     await a;
-    await vi.waitFor(() => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`]));
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`]), EVENT);
     open();
     expect((await b).saveVersion).toBe(64);
     expect(queuedBytes.byteLength).toBeGreaterThan(0);
