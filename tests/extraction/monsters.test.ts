@@ -7,6 +7,7 @@ import {
   type MonsterJoin,
   createMonsterCollector,
   encounterDrafts,
+  entryRegions,
   resolveSpawns,
 } from "../../tools/extract/monsters.ts";
 import { spawnTreesFor } from "../../tools/extract/spawn-tree.ts";
@@ -320,4 +321,16 @@ test("a joined definition no entry names still makes a spawn, with the encounter
     conditions: [],
     availability: "new-game",
   });
+});
+
+test("an entry's spawns are counted per region for the bestiary", () => {
+  const regions = entryRegions([
+    { region: "fixture-land" as never, spawns },
+    { region: "far-land" as never, spawns: spawns.slice(0, 1) },
+  ]);
+  expect(regions.get("WOLF-GUID")).toEqual([{ region: "fixture-land", spawns: 1 }]);
+  expect(regions.get("DROWNER-GUID")).toEqual([
+    { region: "fixture-land", spawns: 2 },
+    { region: "far-land", spawns: 1 },
+  ]);
 });

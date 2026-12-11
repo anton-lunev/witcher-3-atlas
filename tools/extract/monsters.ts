@@ -472,3 +472,25 @@ export function buildMonsters(
   }
   return { file: writeMonsters(region, regionDir, spawns), spawns };
 }
+
+// Each entry's spawns per region, for `BestiaryEntry.regions`: regions in the order given.
+export function entryRegions(
+  byRegion: ReadonlyArray<{
+    readonly region: RegionId;
+    readonly spawns: ReadonlyArray<MonsterSpawn>;
+  }>,
+): ReadonlyMap<string, ReadonlyArray<{ readonly region: RegionId; readonly spawns: number }>> {
+  const counts = new Map<string, Array<{ readonly region: RegionId; spawns: number }>>();
+  for (const { region, spawns } of byRegion) {
+    for (const spawn of spawns) {
+      for (const entry of new Set(spawn.entries.map(({ entry }) => entry))) {
+        const rows = counts.get(entry) ?? [];
+        const row = rows.find((each) => each.region === region);
+        if (row === undefined) rows.push({ region, spawns: 1 });
+        else row.spawns++;
+        counts.set(entry, rows);
+      }
+    }
+  }
+  return counts;
+}
