@@ -199,6 +199,11 @@
     "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
     "alsoMerchant": "Also trades here as <merchant>{{kind}}</merchant>.",
     "cardIn": "{{name}}, {{section}}",
+    "label": {
+      "row": "Row",
+      "strength": "Strength",
+      "ability": "Ability"
+    },
     "player": "Gwent player"
   },
   "shortcuts": {
@@ -479,6 +484,7 @@
       "RichQuickStart": "Rich (quick start)",
       "Broke": "Broke"
     },
+    "itemFallback": "Item",
     "itemIn": "{{name}}, {{section}}",
     "itemInNumbered": "{{name}} ({{number}} of {{total}}), {{section}}",
     "itemDetails": "Item details",

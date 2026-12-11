@@ -21,7 +21,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { OpenQuest } from "../../src/quests/open-quest.ts";
 import { Entries } from "../../src/ui/CatalogDetails.tsx";
-import { ItemLine, ItemTipsProvider } from "../../src/ui/ItemList.tsx";
+import { ItemLine, ItemTipsProvider, lineContexts } from "../../src/ui/ItemList.tsx";
 import { Q1 } from "../quests/data.ts";
 
 const SWORD_ICON = "data/items/fixture_sword_64x128.0000000000000000.webp";
@@ -389,5 +389,57 @@ test("a long list shows its first ten entries and a +N more button that shows th
   await more.click();
   await expect.element(more).not.toBeInTheDocument();
   expect(rows()).toBe(13);
+  await view.unmount();
+});
+
+test("an item with no name shows the game's word for its kind, numbered when two share it, and a diagram loses its untranslated suffix", async () => {
+  await i18nReady;
+  const nameless = Schema.decodeSync(LootFile)({
+    files: [],
+    tables: [],
+    items: [
+      { id: "Guard Armor 1", kindStringId: "9000725", category: "armor", quest: false },
+      { id: "Guard Armor 2", kindStringId: "9000725", category: "armor", quest: false },
+      { id: "Odd Stamp", category: "other", quest: false },
+      { id: "Fixture Diagram", nameStringId: "9000726", category: "misc", quest: false },
+    ],
+  });
+  const own = Schema.decodeSync(StringsFile)({
+    locale: "en",
+    strings: { "9000725": "Chest Armor", "9000726": "Trousers diagram - untranslated" },
+  });
+  const ids = nameless.items.map((item) => item.id);
+  const byId = new Map(nameless.items.map((item) => [item.id, item]));
+  const contexts = lineContexts([{ section: SECTION, ids }], byId, own)[0] ?? [];
+  const view = await render(
+    <RegistryContext.Provider value={registry()}>
+      <ItemTipsProvider>
+        <ul>
+          {nameless.items.map((item, at) => (
+            <ItemLine
+              key={item.id}
+              id={item.id}
+              item={item}
+              loot={nameless}
+              strings={own}
+              section={SECTION}
+              context={contexts[at]}
+            />
+          ))}
+        </ul>
+      </ItemTipsProvider>
+    </RegistryContext.Provider>,
+  );
+  const numbered = (number: number) =>
+    en.catalog.itemInNumbered
+      .replace("{{name}}", "Chest Armor")
+      .replace("{{number}}", String(number))
+      .replace("{{total}}", "2")
+      .replace("{{section}}", SECTION);
+  await expect.element(page.getByRole("button", { name: numbered(1) })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: numbered(2) })).toBeVisible();
+  await expect.element(trigger(en.catalog.itemFallback)).toBeVisible();
+  await expect.element(trigger("Trousers diagram")).toBeVisible();
+  expect(document.body.textContent).not.toMatch(/Guard Armor|Odd Stamp|untranslated/u);
   await view.unmount();
 });

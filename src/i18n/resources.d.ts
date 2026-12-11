@@ -72,6 +72,7 @@ export default interface Resources {
       "herbs": "Herbs",
       "ingredients": "Ingredients",
       "itemDetails": "Item details",
+      "itemFallback": "Item",
       "itemIn": "{{name}}, {{section}}",
       "itemInNumbered": "{{name}} ({{number}} of {{total}}), {{section}}",
       "kind": {
@@ -220,6 +221,11 @@ export default interface Resources {
       "alsoMerchant": "Also trades here as <merchant>{{kind}}</merchant>.",
       "cardIn": "{{name}}, {{section}}",
       "deck": "Deck",
+      "label": {
+        "ability": "Ability",
+        "row": "Row",
+        "strength": "Strength"
+      },
       "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
       "player": "Gwent player",
       "quest": "Quest",

@@ -19,7 +19,7 @@ import type {
   MerchantsFile,
   StringsFile,
 } from "../data/schema.ts";
-import { plainGameText, textOf } from "../data/names.ts";
+import { itemName, plainGameText, textOf } from "../data/names.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
 import { ExpanderArrow } from "./ExpanderArrow.tsx";
@@ -414,8 +414,7 @@ function MerchantStock(props: {
     );
   }
   if (stock.length === 0) return <p>{t("catalog.empty")}</p>;
-  const nameOf = (id: ItemId) =>
-    plainGameText(textOf(props.strings, items.get(id)?.nameStringId) ?? id);
+  const nameOf = (id: ItemId) => itemName(props.strings, items.get(id));
   const wanted = fold(query.trim());
   const shown = wanted === "" ? stock : stock.filter((id) => fold(nameOf(id)).includes(wanted));
   const groups = [...STOCK_GROUPS.map(([group]) => group), "other" as const].flatMap((group) => {

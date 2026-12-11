@@ -14,10 +14,11 @@ import {
   type QuestId,
   StringsFile,
 } from "../../src/data/schema.ts";
+import { CardFactList, cardFacts } from "../../src/gwent/GwentCardView.tsx";
 import { GwentPlayerSection } from "../../src/gwent/GwentPlayerSection.tsx";
 import { gwentAtom } from "../../src/gwent/gwent-data.ts";
 import { withoutPairedPlayers } from "../../src/gwent/pairing.ts";
-import { i18nReady } from "../../src/i18n/i18n.ts";
+import i18next, { i18nReady } from "../../src/i18n/i18n.ts";
 import { OpenQuest } from "../../src/quests/open-quest.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
@@ -158,8 +159,9 @@ test("a Gwent player's card names the deck, what a win gives, the cards sold, th
   const result = await agent.act({ steps: [{ ref: named, action: "press" }] });
   expect(result.ok, result.error?.message).toBe(true);
   await expect.element(hero).toHaveAttribute("aria-expanded", "true");
-  await expect.element(section.getByText("Fixture Card Strength")).toBeVisible();
-  await expect.element(section.getByText("Fixture Card Range")).toBeVisible();
+  await expect.element(section.getByText(en.gwent.label.strength)).toBeVisible();
+  await expect.element(section.getByText(en.gwent.label.row)).toBeVisible();
+  expect(section.getByText("Fixture Card Strength").query()).toBeNull();
   await expect
     .element(section.getByText("No special card or ability touches this one."))
     .toBeVisible();
@@ -189,6 +191,32 @@ test("a Gwent player's card names the deck, what a win gives, the cards sold, th
   expect(trade.ok, trade.error?.message).toBe(true);
   expect(places).toEqual([MERCHANT]);
   await card.unmount();
+});
+
+test("the card's fact labels are short in English and the game's own words in another language", async () => {
+  await i18nReady;
+  const hero = gwent.cards[0];
+  if (hero === undefined) throw new Error("the fixture has no card");
+  const facts = cardFacts(hero, gwent, strings, "en");
+  const labels = async (language: string) => {
+    await i18next.changeLanguage(language);
+    const list = await render(<CardFactList facts={facts} gwent={gwent} strings={strings} />);
+    const texts = [...document.querySelectorAll("dt")].map((term) => term.textContent);
+    await list.unmount();
+    return texts;
+  };
+  try {
+    expect(await labels("en")).toEqual([
+      "Faction",
+      en.gwent.label.row,
+      en.gwent.label.strength,
+      en.gwent.label.ability,
+    ]);
+    // Only English ships, so "de" has no atlas words and keeps the game's.
+    expect(await labels("de")).toEqual(["Faction", "Fixture Card Range", "Fixture Card Strength"]);
+  } finally {
+    await i18next.changeLanguage("en");
+  }
 });
 
 test("the merchant's card shows the same Gwent section, without pointing at itself", async () => {

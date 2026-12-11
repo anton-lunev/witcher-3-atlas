@@ -1451,6 +1451,7 @@ Every loot table and item the game defines is read from XML files in the bundles
 - **Quest item:** the tag `Quest` in `<tags>`.
 - **Name:** `localisation_key_name` through the text table's key hash (`useKey`). An empty key counts as none.
 - The loot file holds every item a table names, defined or not. Only items of a table that a shipped container, herb or merchant (its `stock`) can draw from carry a `nameStringId`, so only their names go into the strings files. An item without a key, or whose key is not in the English table, is an `item-name` row; an item a table names that no file defines is a `loot-item` row.
+- **Kind word (owner's ruling, 2026-12-10).** A shown item with no name text, and a diagram's or formula's `ItemRef` of one, carries `kindStringId`: the key `item_category_<category>` of its definition, the same word the tooltip's type line reads ("Chest Armor", "Gauntlets", "Boots", "Trousers", "Crafting Diagram"; `kindStringId` in `tools/extract/loot.ts`). The `item-name` row stays, as the name is still missing. The categories `other` and `misc` get none, as the game's words for them, "Currency" and "Other", name no kind. On the build of 2026-12-10, 39 shown items have no name: 32 `Guard Lvl1/2 A` and `Knight Geralt A` pieces (8 of the Guard ones are diagrams), a Gwent card item ("Gwent Card"), a lore book ("Book") and 5 of `other` or `misc` (`Armor maintenancet`, `Recipe for Broadhead Bolt`, `Sea shell`, `poi_gor_a_01_note`, `q205_gaelnos_root`) that read "Item". The 12 crafted results of the Guard and Knight diagrams are refs without a name too. The page shows the kind word, else "Item", and never the ID (`itemName`, `src/data/names.ts`).
 
 ### Counts
 
@@ -1510,7 +1511,7 @@ What the game's inventory tooltip shows of an item that its definition holds (`t
 | "Scales with level" | 199 (the Superior Dol Blathanna sword, Arbitrator) |
 | "Scales with level" in merchant stock | 301, the 199 and 102 with a level range |
 
-The "Trousers diagram - untranslated" row of the Bowdon-area camp is the game's own text: the name key of `th1010_schematic_pants` (string 1137013) reads so in the English table. The item is a `Quest`-tagged readable of the Ofieri armour hunt and links to "From Ofier's Distant Shores". Its neighbour "Letter with orders" is `th1010_pants_note` (string 1137001), which the game tags only `ReadableItem`; it finds the same quest by its code.
+The page hides the suffix " - untranslated" of the four Ofieri diagrams ("Trousers diagram", "Gauntlets diagram", "Boots diagram", "Armor diagram"; owner's ruling of 2026-12-10, `itemName` in `src/data/names.ts`); the strings files keep the game's text. The "Trousers diagram - untranslated" row of the Bowdon-area camp is the game's own text: the name key of `th1010_schematic_pants` (string 1137013) reads so in the English table. The item is a `Quest`-tagged readable of the Ofieri armour hunt and links to "From Ofier's Distant Shores". Its neighbour "Letter with orders" is `th1010_pants_note` (string 1137001), which the game tags only `ReadableItem`; it finds the same quest by its code.
 
 ## Quest items
 

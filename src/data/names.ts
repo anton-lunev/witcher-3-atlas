@@ -74,6 +74,30 @@ export function plainGameText(text: string): string {
   return text.replaceAll(/<br\s*\/?>/giu, "\n").replaceAll(/<[^>]*>/gu, "");
 }
 
+// The game's English table ends four diagram names with this (docs/ui.md §6.8).
+const UNTRANSLATED_SUFFIX = /\s+-\s+untranslated$/iu;
+
+// What an item is called: its name, else the game's word for its kind, else a plain "Item". Never its ID.
+export function itemName(
+  strings: StringsFile | undefined,
+  item:
+    | { readonly nameStringId?: StringId | undefined; readonly kindStringId?: StringId | undefined }
+    | undefined,
+): string {
+  const text = textOf(strings, item?.nameStringId) ?? textOf(strings, item?.kindStringId);
+  if (text === undefined) return i18next.t("catalog.itemFallback");
+  return plainGameText(text).replace(UNTRANSLATED_SUFFIX, "").trim();
+}
+
+// An item name that a search index or the stock filter reads: only a name, so an item with none has no text.
+export function namedItemText(
+  strings: StringsFile | undefined,
+  id: StringId | undefined,
+): string | undefined {
+  const text = textOf(strings, id);
+  return text === undefined ? undefined : itemName(strings, { nameStringId: id });
+}
+
 function pointFeature(location: QuestLocation): Feature["id"] | undefined {
   if (location._tag === "ConditionalTarget") return pointFeature(location.target);
   return location._tag === "Point" ? location.featureId : undefined;

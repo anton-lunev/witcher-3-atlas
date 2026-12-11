@@ -8,6 +8,7 @@ import {
   buildLoot,
   guaranteedItems,
   oddsOf,
+  kindStringId,
   readLootIndex,
 } from "../../tools/extract/loot.ts";
 import { gameWith, readJson, text, withStageContext } from "./helpers.ts";
@@ -31,7 +32,7 @@ const BASE = xml(`
     </item>
     <item name="Bread" category="edibles" localisation_key_name="item_name_bread"><tags>Edibles</tags></item>
     <item name="Unused" category="misc" localisation_key_name="item_name_unused" />
-    <item name="Keyless" category="misc" localisation_key_name="" />
+    <item name="Keyless" category="armor" localisation_key_name="" />
   </items>`);
 const ABILITIES = xml(`
   <abilities>
@@ -174,6 +175,7 @@ test("the loot file holds every table and every named item, and names only the i
   const keys = new Map([
     ["item_name_sword", "1001"],
     ["item_name_map", "1002"],
+    ["item_category_armor", "1003"],
   ]);
   const { file, coverage } = await withStageContext({ useString: () => undefined }, (context) => {
     const stage = {
@@ -197,7 +199,8 @@ test("the loot file holds every table and every named item, and names only the i
   ]);
   // Unused is in no table; Bread was only in the replaced base table.
   expect(file.items).toEqual([
-    { id: "Keyless", category: "misc", quest: false },
+    // Without a name text a shown item takes the game's word for its category.
+    { id: "Keyless", kindStringId: "1003", category: "armor", quest: false },
     { id: "Map", category: "misc", quest: true },
     { id: "Sword", nameStringId: "1001", category: "steelsword", quality: 4, quest: false },
   ]);
@@ -229,4 +232,20 @@ test("the loot file holds every table and every named item, and names only the i
       skipped: [{ reason: "defined again in a later file", count: 1 }],
     },
   ]);
+});
+
+test("an item's kind is the game's word for its category, which `other` and `misc` lack", () => {
+  const asked: Array<string> = [];
+  const context = {
+    useKey: (key: string) => {
+      asked.push(key);
+      return Schema.decodeSync(StringId)("7");
+    },
+  };
+  expect(kindStringId(context, "Crafting Schematic")).toBe("7");
+  expect(asked).toEqual(["item_category_crafting_schematic"]);
+  // The game's words for these two, "Currency" and "Other", name no kind.
+  expect(kindStringId(context, "other")).toBeUndefined();
+  expect(kindStringId(context, "misc")).toBeUndefined();
+  expect(asked).toHaveLength(1);
 });
