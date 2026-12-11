@@ -20,6 +20,7 @@ import {
   spawnShown,
   timeSlotOf,
   namedItems,
+  upscaledLevel,
 } from "../../src/monsters/model.ts";
 import { bestiary, monsterStrings, monsters, PARAGRAPH_GUIDS, WOLF } from "./data.ts";
 
@@ -72,6 +73,20 @@ test("a level range keeps its top only when the templates differ", () => {
   expect(levelOf(wolves.entries[0])).toStrictEqual({ level: 5, levelMax: 7 });
   expect(levelOf(drowners.entries[0])).toStrictEqual({ level: 3, levelMax: undefined });
   expect(levelOf({ entry: wolves.entries[0].entry })).toBeUndefined();
+});
+
+test("enemy upscaling raises a level below the player's to it, and a range's top only past it", () => {
+  expect(upscaledLevel({ level: 24, levelMax: undefined }, 31)).toStrictEqual({
+    level: 31,
+    levelMax: undefined,
+  });
+  expect(upscaledLevel({ level: 24, levelMax: undefined }, 24)).toBeUndefined();
+  expect(upscaledLevel({ level: 24, levelMax: undefined }, 10)).toBeUndefined();
+  expect(upscaledLevel({ level: 5, levelMax: 7 }, 6)).toStrictEqual({ level: 6, levelMax: 7 });
+  expect(upscaledLevel({ level: 5, levelMax: 7 }, 7)).toStrictEqual({
+    level: 7,
+    levelMax: undefined,
+  });
 });
 
 test("without a save only the first paragraph shows; a save shows its unlocked ones; spoilers show all", () => {

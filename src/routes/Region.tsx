@@ -61,6 +61,7 @@ import { phaseId, useCatalog } from "../data/useCatalog.ts";
 import { regionNamesAtom } from "../data/region-names.ts";
 import {
   QuestId,
+  type BestiaryId,
   type Feature,
   type FeatureId,
   type FloorId,
@@ -179,7 +180,13 @@ import { ProgressNotice } from "../ui/ProgressNotice.tsx";
 import { RegionCompletion } from "../ui/RegionCompletion.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { SaveStatusChip } from "../saves/SaveStatusChip.tsx";
-import { shownSaveAtom, saveDecidesAtom, saveKnowsOf } from "../saves/save-view.ts";
+import {
+  knownBestiaryAtom,
+  saveBestiaryAtom,
+  shownSaveAtom,
+  saveDecidesAtom,
+  saveKnowsOf,
+} from "../saves/save-view.ts";
 import { RegionSwitcher } from "../ui/RegionSwitcher.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
@@ -354,6 +361,8 @@ function RegionPage(): ReactNode {
   const activeSave = useAtomValue(shownSaveAtom);
   const saveDecides = useAtomValue(saveDecidesAtom);
   const saveKnows = saveKnowsOf(activeSave, filters);
+  const saveBestiary = useAtomValue(saveBestiaryAtom);
+  const knownBestiary = useAtomValue(knownBestiaryAtom);
   const objectiveDone = (objective: ObjectiveId) =>
     found(progress, objectiveProgressKey(objective));
   const editProgress = useAtomValue(editProgressAtom);
@@ -1076,6 +1085,11 @@ function RegionPage(): ReactNode {
       afterLayout(() => showInOpen(map, [x, y]));
     }
   };
+  // A monster that drops the item opens the card of its spawn nearest the view (docs/ui.md 6.22).
+  const monsterOpener = (entry: BestiaryId) => {
+    const spawnHere = monsters.spawnOf(entry, map?.getView().getCenter());
+    return spawnHere === undefined ? undefined : () => selectPin(spawnHere);
+  };
   // Lowered first, so the fly fits the plan into the map the sheet leaves open (docs/ui.md 6.17).
   const goInsideSelected = (floor: FloorId) => {
     if (layout === "sheet") moveSheet(PEEK);
@@ -1419,6 +1433,7 @@ function RegionPage(): ReactNode {
             strings={strings}
             catalog={itemCatalog}
             loot={itemLoot}
+            onOpenMonster={monsterOpener}
             onFit={itemPins.length === 0 ? undefined : fitItem}
             onOpenItem={(name) => openItem(name)}
             onRegion={showItemIn}
@@ -1519,7 +1534,14 @@ function RegionPage(): ReactNode {
   const nestSpawns = monsters.nestSpawns(selected?.id);
   const monsterDetails =
     monsters.index === undefined ? null : spawn !== undefined ? (
-      <MonsterCard spawn={spawn} index={monsters.index} strings={strings} />
+      <MonsterCard
+        spawn={spawn}
+        index={monsters.index}
+        strings={strings}
+        known={knownBestiary}
+        unlocked={saveBestiary?.unlocked}
+        playerLevel={saveBestiary?.playerLevel}
+      />
     ) : (
       <NestMonsters
         spawns={nestSpawns}

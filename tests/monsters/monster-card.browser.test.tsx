@@ -178,7 +178,7 @@ test("a story spawn without a slot says it comes later, and a save's upscaled le
         index={index}
         strings={strings}
         known={new Set<BestiaryId>([drowners.entries[0].entry])}
-        upscaled={() => 12}
+        playerLevel={12}
       />,
     ),
   );

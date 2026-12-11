@@ -1,15 +1,63 @@
+import { Button } from "@ui-sdk/react/button";
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { bestiaryAtom, successOf, useOptionalDataAtom } from "../data/atlas-data.ts";
 import { plainGameText, textOf } from "../data/names.ts";
-import type { StringsFile } from "../data/schema.ts";
+import type { BestiaryId, StringsFile } from "../data/schema.ts";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
+import { bestiaryIndex, entryName } from "../monsters/model.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
-import type { Creature, LootWays } from "./loot-ways.ts";
+import type { Creature, LootWays, MonsterDrop } from "./loot-ways.ts";
 import { QUEST_LIST } from "./quest-list.ts";
 
 const HEADING = "w3-type-counter text-w3-title";
 const SUB = "w3-type-counter text-w3-sub";
+const LINK =
+  "justify-self-start text-start text-w3-quest underline underline-offset-2 hover:text-w3-bright pointer-coarse:min-h-11";
+
+// The opener of the entry's card, or undefined where this region has no spawn of it.
+export type MonsterOpener = (entry: BestiaryId) => (() => void) | undefined;
+
+// docs/ui.md section 6.22, Loot: the bestiary entries that drop the item, each a link to the card
+// of a spawn of it here. An entry some of whose kinds may not drop the item says so.
+function MonsterLinks(props: {
+  readonly monsters: ReadonlyArray<MonsterDrop>;
+  readonly strings: StringsFile | undefined;
+  readonly onOpen: MonsterOpener | undefined;
+}): ReactNode {
+  const { t } = useTranslation();
+  const file = successOf(useOptionalDataAtom(props.monsters.length > 0, bestiaryAtom));
+  if (file === undefined) return null;
+  const index = bestiaryIndex(file);
+  const rows = props.monsters.flatMap(({ entry: id, tables }) => {
+    const entry = index.entries.get(id);
+    if (entry === undefined) return [];
+    const name = entryName(entry, props.strings);
+    const uncertain = tables.every((table) => entry.uncertainDrops?.includes(table) === true);
+    return [{ id, name, uncertain, open: props.onOpen?.(id) }];
+  });
+  if (rows.length === 0) return null;
+  return (
+    <div className="grid gap-0.5">
+      <h4 className={SUB}>{t("items.droppedByMonsters")}</h4>
+      <ul className="grid gap-0.5 px-2 w3-type-row">
+        {rows.map(({ id, name, uncertain, open }) => (
+          <li key={id} className="flex flex-wrap items-baseline gap-x-1.5">
+            {open === undefined ? (
+              <span className="text-w3-text">{name}</span>
+            ) : (
+              <Button onClick={open} aria-label={t("items.monsterShow", { name })} className={LINK}>
+                {name}
+              </Button>
+            )}
+            {uncertain ? <span className="text-w3-sub">{t("items.monsterUncertain")}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 // "Drowner · chance 4 · 2–3 drops per kill", "Bandit · always": the game's own number and the
 // table's drops, never a computed percentage (docs/ui.md section 6.22, Loot).
@@ -49,6 +97,7 @@ export function LootSources(props: {
   readonly soldOnMap: boolean;
   readonly heldOnMap: boolean;
   readonly pickedOnMap?: boolean;
+  readonly onOpenMonster?: MonsterOpener | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const { ways, strings } = props;
@@ -81,6 +130,7 @@ export function LootSources(props: {
               </li>
             ))}
           </ul>
+          <MonsterLinks monsters={ways.monsters} strings={strings} onOpen={props.onOpenMonster} />
         </div>
       )}
       {ways.quests.length === 0 ? null : (

@@ -124,3 +124,26 @@ export const bestiaryStringsJson = {
   },
 };
 export const bestiaryStrings = Schema.decodeSync(StringsFile)(bestiaryStringsJson);
+
+// The wolf always drops the fixture sword; the drowner may, as some of its templates name the
+// table only by chance (`uncertainDrops`).
+export const WOLF_DROPS = "_monster__Fixture wolf";
+export const DROWNER_DROPS = "_monster__Fixture drowner";
+const dropTable = (id: string, name: string, entry: string) => ({
+  id,
+  entries: [{ item: "fixture_sword", quantity: { min: 1, max: 1 }, odds: { _tag: "Guaranteed" } }],
+  rolls: { min: 1, max: 1 },
+  source: 0,
+  giver: { _tag: "Creature", name, bestiary: [entry] },
+});
+export const dropTables = [
+  dropTable(WOLF_DROPS, "Fixture wolf", WOLF),
+  dropTable(DROWNER_DROPS, "Fixture drowner", DROWNER),
+];
+export const bestiaryWithDropsJson = {
+  ...bestiaryJson,
+  entries: [
+    { ...bestiaryJson.entries[0], drops: [WOLF_DROPS] },
+    { ...bestiaryJson.entries[1], drops: [DROWNER_DROPS], uncertainDrops: [DROWNER_DROPS] },
+  ],
+} satisfies typeof BestiaryFile.Encoded;

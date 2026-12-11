@@ -1,10 +1,12 @@
 import { BrowserKeyValueStore } from "@effect/platform-browser";
 import { Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import type { QuestId } from "../data/schema.ts";
+import { bestiaryAtom, successOf } from "../data/atlas-data.ts";
+import type { BestiaryId, QuestId } from "../data/schema.ts";
 import { saveEvidenceAtom } from "../state/progress-storage.ts";
 import type { Filters } from "../state/preferences.ts";
 import { questProgressKey } from "../state/progress-model.ts";
+import { knownEntries, saveBestiaryOf } from "./bestiary.ts";
 import { ownedItemsOf, shownSaveOf } from "./owned.ts";
 import { ACTIVITY_PIN_TYPES, type SaveSource, type SaveState } from "./progress.ts";
 import { saveChoiceAtom, saveSourceAtom } from "./save-store.ts";
@@ -16,6 +18,22 @@ export const shownSaveAtom: Atom.Atom<SaveSource | undefined> = Atom.make((get) 
 });
 
 export const ownedItemsAtom = Atom.map(shownSaveAtom, (source) => ownedItemsOf(source?.snapshot));
+
+// The shown save's unlocked journal GUIDs and player level; undefined with no save.
+export const saveBestiaryAtom = Atom.map(shownSaveAtom, (source) =>
+  saveBestiaryOf(source?.snapshot),
+);
+
+// The bestiary entries the shown save knows, for the card's line and the Bestiary tab's "known in
+// my save" filter (docs/ui.md 6.28); undefined with no save, empty until the bestiary file loads.
+export const knownBestiaryAtom: Atom.Atom<ReadonlySet<BestiaryId> | undefined> = Atom.make(
+  (get) => {
+    const save = get(saveBestiaryAtom);
+    return save === undefined
+      ? undefined
+      : knownEntries(save.unlocked, successOf(get(bestiaryAtom)));
+  },
+);
 
 // Stored, so a following view comes back after a reload (save-sync plan, Rulings).
 export const followPlayerAtom = Atom.kvs({

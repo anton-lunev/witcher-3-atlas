@@ -18,7 +18,7 @@ import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import { CatalogSources } from "./CatalogSources.tsx";
-import { LootSources } from "./LootSources.tsx";
+import { LootSources, type MonsterOpener } from "./LootSources.tsx";
 import { hasLootWays, lootWays } from "./loot-ways.ts";
 import { QUEST_LIST } from "./quest-list.ts";
 import { catalogEntry, withCatalogStrings } from "./catalog-browse.ts";
@@ -79,6 +79,7 @@ export function ItemSourcesPanel(props: {
   readonly catalog?: ItemCatalogState;
   // How the loot tables give the item; undefined until the loot file loads.
   readonly loot?: LootFile | undefined;
+  readonly onOpenMonster?: MonsterOpener | undefined;
   readonly className?: string;
 }): ReactNode {
   const { t, i18n } = useTranslation();
@@ -223,6 +224,7 @@ export function ItemSourcesPanel(props: {
           soldOnMap={given("sold")}
           heldOnMap={given("found") || given("may")}
           pickedOnMap={given("picked")}
+          onOpenMonster={props.onOpenMonster}
         />
       )}
       {diagrams.length === 0 ? null : (

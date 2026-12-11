@@ -48,7 +48,16 @@ import {
   SMITH,
 } from "./fixture.ts";
 import { clearSaves, PLAYER, SAVE_FILES, storeSave } from "../saves/save-fixture.ts";
-import { BESTIARY, bestiaryJson, MONSTERS, monstersJson, NEST, WOLVES } from "../monsters/data.ts";
+import {
+  BESTIARY,
+  bestiaryJson,
+  bestiaryWithDropsJson,
+  dropTables,
+  MONSTERS,
+  monstersJson,
+  NEST,
+  WOLVES,
+} from "../monsters/data.ts";
 
 beforeEach(prepare);
 afterEach(async () => {
@@ -1816,4 +1825,25 @@ test("an agent can open same-named nest spawns, monster entries, items and contr
   });
   await act({ ref: contract, action: "press" });
   await expect.poll(() => param("quest")).toBe(wolf.quests[0]);
+});
+
+test("an agent opens a monster that drops an item from the item's view, each name once", async () => {
+  const loot = CATALOG_FILES[LOOT_REQUEST] as { tables: ReadonlyArray<unknown> };
+  serve({
+    ...CATALOG_FILES,
+    [`/${BESTIARY}`]: bestiaryWithDropsJson,
+    [LOOT_REQUEST]: { ...loot, tables: [...loot.tables, ...dropTables] },
+  });
+  await openApp("/fixture-land?item=9000702");
+  const wolf = fill(en.items.monsterShow, { name: "Fixture Wolf" });
+  const drowner = fill(en.items.monsterShow, { name: "FixtureDrowner" });
+  await expect.element(page.getByRole("button", { name: wolf })).toBeVisible();
+  const labels = expectEveryoneNamed();
+  expect(labels).toContain(wolf);
+  expect(labels).toContain(drowner);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: wolf, action: "press" });
+  await expect.poll(() => param("sel")).toBe(WOLVES);
+  await expect.element(card().getByRole("heading", { name: "Fixture Wolf" })).toBeVisible();
+  expect(duplicates()).toEqual([]);
 });

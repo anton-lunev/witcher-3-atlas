@@ -4,7 +4,14 @@ import { Schema } from "effect";
 import { memoize } from "effect/Function";
 import { bestiaryAtom, monstersAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
 import { catalogFeature } from "../data/catalog.ts";
-import type { Feature, FeatureId, MonsterSpawn, MonstersFile, RegionId } from "../data/schema.ts";
+import type {
+  BestiaryId,
+  Feature,
+  FeatureId,
+  MonsterSpawn,
+  MonstersFile,
+  RegionId,
+} from "../data/schema.ts";
 import { StringsFile } from "../data/schema.ts";
 import { formatList } from "../i18n/numbers.ts";
 import { monsterPinType } from "../map/monsters.ts";
@@ -72,6 +79,27 @@ const selectionPin = memoize((spawn: MonsterSpawn) =>
   ),
 );
 
+// The region's spawn of the entry nearest `near`, the first in the file without it.
+export function nearestSpawn(
+  file: MonstersFile,
+  entry: BestiaryId,
+  near: ReadonlyArray<number> | undefined,
+): MonsterSpawn | undefined {
+  const [x = 0, y = 0] = near ?? [];
+  let best: MonsterSpawn | undefined;
+  let bestDistance = Infinity;
+  for (const spawn of file.spawns) {
+    if (!spawn.entries.some((each) => each.entry === entry)) continue;
+    const distance =
+      near === undefined ? 0 : Math.hypot(spawn.position.x - x, spawn.position.y - y);
+    if (distance < bestDistance) {
+      best = spawn;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
 export function useMonsters(
   region: RegionId,
   selected: FeatureId | undefined,
@@ -110,6 +138,8 @@ export function useMonsters(
     pins,
     selectionPins,
     spawn,
+    spawnOf: (entry: BestiaryId, near: ReadonlyArray<number> | undefined) =>
+      file === undefined ? undefined : nearestSpawn(file, entry, near),
     // The spawns a nest pin links (docs/ui.md section 6.28).
     nestSpawns: (nest: FeatureId | undefined): ReadonlyArray<MonsterSpawn> =>
       nest === undefined || file === undefined
