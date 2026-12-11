@@ -442,6 +442,47 @@ test("a name takes a side inside the map's edges", async () => {
   expect(right).toBeLessThan(-40);
 });
 
+test("a name beyond the map's edge is placed too, so a pan brings it in before the view rests", async () => {
+  const near = feature("near", "RoadSign", 0, 0);
+  // 130 px past the right edge: every side of its name lies wholly outside the map.
+  const far = feature("far", "RoadSign", 330, 0);
+  const { map, layer } = await mount(DEFAULT, [near, far], true);
+  const { drawn, names } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [near.id, "Fixture Crossing"],
+      [far.id, "Fixture Ford"],
+    ]),
+  );
+  await drawn();
+  await drawn();
+  const cluster = layer
+    .getSource()
+    ?.getFeatures()
+    .find((each) => clusterMembers(each)[0] === far.id);
+  if (cluster === undefined) throw new Error("no cluster for the far signpost");
+  const styled = names.group
+    .getLayers()
+    .getArray()
+    .some((names) => names instanceof VectorLayer && names.getStyleFunction()?.(cluster, 1));
+  expect(styled).toBe(true);
+  // OpenLayers' animation reads Date.now(): a held clock stops the pan at 450 of its 600 ms.
+  let now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+  try {
+    const view = map.getView();
+    view.animate({ center: [160, 0], duration: 600 });
+    now += 450;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(view.getCenter()![0]!).toBeGreaterThan(120);
+    expect(view.getAnimating()).toBe(true);
+    expect(await drawn()).toContain(far.id);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 test("no name runs under a panel over the map, a fast-travel name either", async () => {
   const east = feature("east", "RoadSign", 60, 0);
   const west = feature("west", "RoadSign", -100, 0);
